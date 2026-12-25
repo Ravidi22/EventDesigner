@@ -1606,7 +1606,7 @@ export function StageSchedule({
             </table>
             <p className="mt-1.5 text-sm text-ink-soft">
               {flights.length > 0
-                ? `מדרגות: ${flights.length} ${flights.length === 1 ? "גרם" : "גרמים"} — ${flights.map((f) => `${m(f.widthMm)} מ׳, ${f.risers} רומים של ${cm(f.riserMm)} ס״מ${f.inner ? " (שקועות בבמה)" : ""}`).join("; ")}`
+                ? `מדרגות: ${flights.length} ${flights.length === 1 ? "גרם" : "גרמים"} - ${flights.map((f) => `${m(f.widthMm)} מ׳, ${f.risers} רומים של ${cm(f.riserMm)} ס״מ${f.inner ? " (שקועות בבמה)" : ""}`).join("; ")}`
                 : "מדרגות: אין"}
               {benchMm > 0 ? ` · בנקט: ${m(benchMm)} מ׳ (${[benchChairs > 0 ? `${benchChairs} כיסאות` : null, sofaSeats > 0 ? `${sofaSeats} על ספה` : null].filter(Boolean).join(", ") || "ללא ישיבה"})` : ""}
               {barrierMm > 0 ? ` · מחסום: ${m(barrierMm)} מ׳` : ""}

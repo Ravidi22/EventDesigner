@@ -34,7 +34,7 @@ export interface PhotoRequest {
 }
 
 const FAILED = "השמירה נכשלה. נסו שוב בעוד רגע.";
-const GONE = "המוצר (או הגוון) כבר לא בקטלוג — אולי הועבר לארכיון בינתיים.";
+const GONE = "המוצר (או הגוון) כבר לא בקטלוג - אולי הועבר לארכיון בינתיים.";
 
 /** Where a photo came from, for the audit — without its query, which may carry someone's signed token. */
 const sourceOf = (raw: string): string => {
@@ -55,12 +55,12 @@ export async function attachPhoto(
   // A first look, so nothing is downloaded for a product that is not this business's to change. The
   // write below checks again, under a lock: this read is only to fail fast.
   const before = await readProduct(input.productId);
-  if (!before) return { error: "אין בקטלוג מוצר עם המזהה הזה — חפשו אותו ב־search_catalog." };
+  if (!before) return { error: "אין בקטלוג מוצר עם המזהה הזה - חפשו אותו ב־search_catalog." };
   // The same rows update_product refuses: archived, composite and aisle rows are Eve's alone.
   const refusal = editRefusal(before);
   if (refusal) return { error: refusal };
   const shade = input.shadeId ? before.variants.find((v) => v.id === input.shadeId) : undefined;
-  if (input.shadeId && (!shade || shade.archived)) return { error: `ל"${before.name}" אין גוון עם המזהה הזה — הגוונים מופיעים ב־search_catalog.` };
+  if (input.shadeId && (!shade || shade.archived)) return { error: `ל"${before.name}" אין גוון עם המזהה הזה - הגוונים מופיעים ב־search_catalog.` };
 
   const downloaded = await fetchImage(input.imageUrl);
   if ("error" in downloaded) return { error: downloaded.error };

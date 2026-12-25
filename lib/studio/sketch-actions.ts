@@ -85,7 +85,7 @@ export async function saveSketchTemplate(input: {
   if (!cleaned) return { error: "לא ניתן לשמור את הסקיצה" };
   // A cloth part's picture is kept only when it is this studio's own upload (lib/design-document/files.ts).
   const content = mapDocumentFiles(cleaned, (url) => ownedFileUrl(url, organizationId));
-  if (content.tables.length + content.placements.length === 0) return { error: "הסקיצה ריקה — אין מה לשמור" };
+  if (content.tables.length + content.placements.length === 0) return { error: "הסקיצה ריקה - אין מה לשמור" };
   const [{ n }] = await db()
     .select({ n: sql<number>`count(*)` })
     .from(sketchTemplates)

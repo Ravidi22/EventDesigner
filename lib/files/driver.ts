@@ -99,7 +99,7 @@ function r2Config(): R2Config | null {
 
   const raw = process.env.R2_JURISDICTION?.trim().toLowerCase();
   if (raw && !(JURISDICTIONS as readonly string[]).includes(raw)) {
-    throw new Error(`R2_JURISDICTION must be one of ${JURISDICTIONS.join(", ")} (or unset) — got "${raw}"`);
+    throw new Error(`R2_JURISDICTION must be one of ${JURISDICTIONS.join(", ")} (or unset) - got "${raw}"`);
   }
   const jurisdiction = (raw || null) as Jurisdiction | null;
 

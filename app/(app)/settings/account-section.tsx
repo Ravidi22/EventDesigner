@@ -101,7 +101,7 @@ export function AccountSection({
           <TextField label="שם מלא" value={me.name} onChange={rename} />
           <div className="flex flex-col gap-1.5">
             <TextField
-              label="אימייל — כתובת הכניסה"
+              label="אימייל - כתובת הכניסה"
               type="email"
               dir="ltr"
               value={me.email}
@@ -180,7 +180,7 @@ export function TwoStepPanel({
   const landing = useAccountLanding();
   if (!me) return null;
   return (
-    <Panel className="min-w-0 flex-1" title="אימות דו־שלבי" hint="קוד מאפליקציה בטלפון בכל כניסה עם סיסמה — מסמכי החיוב ופרטי הלקוחות נפתחים מהחשבון הזה.">
+    <Panel className="min-w-0 flex-1" title="אימות דו־שלבי" hint="קוד מאפליקציה בטלפון בכל כניסה עם סיסמה - מסמכי החיוב ופרטי הלקוחות נפתחים מהחשבון הזה.">
       <div className="max-w-3xl">
         <TwoStepSection
           initialOn={twoFactor}
@@ -231,7 +231,7 @@ function PasswordFields() {
       setCurrent("");
       setNext("");
       setConfirm("");
-      setDone("הסיסמה עודכנה. אם הייתם מחוברים במכשירים אחרים — הם נותקו.");
+      setDone("הסיסמה עודכנה. אם הייתם מחוברים במכשירים אחרים - הם נותקו.");
     } catch {
       setError("לא ניתן לעדכן את הסיסמה כרגע");
     } finally {

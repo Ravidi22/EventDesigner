@@ -207,16 +207,16 @@ function blockedZoneNote(b: BlockedZone): string {
   // Blocked, but by a row this studio cannot see (see the left join in saveVenuePlan) — which no
   // designer should ever hit. The old wording is exactly right for it, and inventing a name would
   // be worse than admitting there isn't one.
-  if (b.events.length === 0) return `${b.name} — לא נמחק, יש אירועים שמשובצים לשטח הזה`;
+  if (b.events.length === 0) return `${b.name} - לא נמחק, יש אירועים שמשובצים לשטח הזה`;
   const shown = b.events.slice(0, 3).map((e) => (e.archived ? `״${e.name}״ (בארכיון)` : `״${e.name}״`));
   const rest = b.events.length - shown.length;
   const list = shown.join(", ") + (rest > 0 ? ` ועוד ${rest}` : "");
   const verb = b.events.length === 1 ? "משובץ" : "משובצים";
   const noun = b.events.length === 1 ? "האירוע" : "האירועים";
   const hint = b.events.some((e) => e.archived)
-    ? " — אירוע בארכיון לא מופיע בלוח השנה; אפשר להגיע אליו במסך ״הפקה״, בלשונית ״הסתיים״"
+    ? " - אירוע בארכיון לא מופיע בלוח השנה; אפשר להגיע אליו במסך ״הפקה״, בלשונית ״הסתיים״"
     : "";
-  return `${b.name} — לא נמחק: ${noun} ${list} ${verb} לשטח הזה${hint}`;
+  return `${b.name} - לא נמחק: ${noun} ${list} ${verb} לשטח הזה${hint}`;
 }
 
 type Mode = "select" | "walls" | "zones";
@@ -532,7 +532,7 @@ export function HallsScreen() {
       // answer that has already come back wrong.
       if (!live) return;
       setFailedFor(venueId);
-      setPlanNote("לא ניתן לטעון את תוכנית המתחם — רעננו את הדף כדי לנסות שוב.");
+      setPlanNote("לא ניתן לטעון את תוכנית המתחם - רעננו את הדף כדי לנסות שוב.");
     });
     return () => {
       live = false;
@@ -989,9 +989,9 @@ export function HallsScreen() {
   }, [hint]);
   const refusal = (reason: EdgeRefusal, kind: VenueEdgeKind): string =>
     reason === "wall"
-      ? "הצד הזה צמוד לקיר — אין מקום. בחרו צד אחר"
+      ? "הצד הזה צמוד לקיר - אין מקום. בחרו צד אחר"
       : reason === "flat"
-        ? "הבמה לא גבוהה מהרצפה — אין לאן לעלות"
+        ? "הבמה לא גבוהה מהרצפה - אין לאן לעלות"
         : reason === "solid"
           ? "אי אפשר לשקוע מדרגות בצד הזה"
           : kind === "ramp"
@@ -1025,7 +1025,7 @@ export function HallsScreen() {
       editStructure(() => r.structure);
       setSelection([{ kind: "feature", id: featureId }]);
       setActiveEdge({ featureId, itemId: r.item.id });
-      if (r.item.inner) setHint("אין מספיק מקום מחוץ לבמה בצד הזה — המדרגות שוקעות לתוך הבמה");
+      if (r.item.inner) setHint("אין מספיק מקום מחוץ לבמה בצד הזה - המדרגות שוקעות לתוך הבמה");
     },
     [edgePick, structure, wallDistance, doors, editStructure],
   );
@@ -1033,7 +1033,7 @@ export function HallsScreen() {
     (featureId: string, itemId: string, patch: { kind?: VenueEdgeKind; widthMm?: number; risers?: number | null; full?: boolean; inner?: boolean }) => {
       const r = changeEdgeItem(structure, featureId, itemId, patch, wallDistance, doors);
       if (!r.ok) {
-        setHint(r.reason === "solid" ? "אי אפשר לשקוע מדרגות בצד הזה" : patch.inner ? "הצד הזה צמוד לקיר ואין בו דלת — אין מאיפה לעלות" : "אין מספיק מקום מחוץ לבמה בצד הזה — רק פנימי");
+        setHint(r.reason === "solid" ? "אי אפשר לשקוע מדרגות בצד הזה" : patch.inner ? "הצד הזה צמוד לקיר ואין בו דלת - אין מאיפה לעלות" : "אין מספיק מקום מחוץ לבמה בצד הזה - רק פנימי");
         return;
       }
       editStructure(() => r.structure);
@@ -1566,7 +1566,7 @@ export function HallsScreen() {
         // never saved — a plan that looks moved but reverts on reload is worse than one that never
         // moved, because the walls traced in between would be against a position nobody has.
         setUnderlay(venue.plan.underlay);
-        setUnderlayNote("לא ניתן לשמור את תוכנית הרקע — נסו שוב");
+        setUnderlayNote("לא ניתן לשמור את תוכנית הרקע - נסו שוב");
       }
     },
     [venue],
@@ -1591,7 +1591,7 @@ export function HallsScreen() {
       await persistUnderlay(placed);
       setUnderlayNote("כעת כיילו: סמנו קטע שאורכו ידוע לכם");
     } catch {
-      setUnderlayNote("ההעלאה נכשלה — נסו שוב");
+      setUnderlayNote("ההעלאה נכשלה - נסו שוב");
     } finally {
       setUnderlayBusy(false);
     }
@@ -1800,7 +1800,7 @@ export function HallsScreen() {
       return;
     }
     if (!hit || !wall || wall.kind === "edge") {
-      setHint("וילון נתלה על קיר או על צד של מבנה — לחצו לידו, או ״וילון על מוט״");
+      setHint("וילון נתלה על קיר או על צד של מבנה - לחצו לידו, או ״וילון על מוט״");
       return;
     }
     const made = newCurtain(structure, wall.id, p);
@@ -1821,7 +1821,7 @@ export function HallsScreen() {
     const rail = ledDropRail(structure, p, hit && wall && wall.kind !== "edge" ? hit : null, ledSideCandidates(structure.features), 0, (t) => t !== "run");
     const made = rail ? newLedFeature(structure, rail) : null;
     if (!made) {
-      setHint("פס לד רץ לאורך קיר או צד של אלמנט — לחצו לידו, או ״פס לד חופשי״");
+      setHint("פס לד רץ לאורך קיר או צד של אלמנט - לחצו לידו, או ״פס לד חופשי״");
       return;
     }
     const { structure: next, featureId } = addFeature(structure, made);
@@ -2213,7 +2213,7 @@ export function HallsScreen() {
                 <SceneToggleButton
                   open={scenePane.open}
                   onToggle={toggleScene}
-                  title={scenePane.open ? "סגירת התלת־ממד" : "התלת־ממד של המתחם — עוקב אחרי מה שנבחר"}
+                  title={scenePane.open ? "סגירת התלת־ממד" : "התלת־ממד של המתחם - עוקב אחרי מה שנבחר"}
                 />
               </>
             }
@@ -2489,7 +2489,7 @@ export function HallsScreen() {
             {readOnly && ready && (
               <HintPill tone="quiet">
                 צפייה בלבד
-                {venue?.ownerName ? ` — המתחם של ${venue.ownerName}` : ""}. רק מי שמנהל את המתחם יכול לאפשר עריכה.
+                {venue?.ownerName ? ` - המתחם של ${venue.ownerName}` : ""}. רק מי שמנהל את המתחם יכול לאפשר עריכה.
               </HintPill>
             )}
             {planNote && <HintPill tone="warn">{planNote}</HintPill>}
@@ -2591,7 +2591,7 @@ export function HallsScreen() {
                       <PanelRow label="גובה (ס״מ)" htmlFor="new-wall-height">
                         <NumberField id="new-wall-height" decimals={0} min={0} step={10} commitOnBlur hideZero placeholder="לפי החדר" value={newWallHeightMm ? Math.round(newWallHeightMm / 10) : 0} onChange={(cm) => setNewWallHeightMm(cm > 0 ? cm * 10 : null)} className="w-20" />
                       </PanelRow>
-                      <Note>הקיר נצמד לפינות קיימות. הגובה חל על הקירות שמשרטטים מעכשיו; ריק — לפי החדר.</Note>
+                      <Note>הקיר נצמד לפינות קיימות. הגובה חל על הקירות שמשרטטים מעכשיו; ריק - לפי החדר.</Note>
                     </>
                   ),
                 },
@@ -2652,7 +2652,7 @@ export function HallsScreen() {
             products={NO_PRODUCTS}
             selection={sceneRefs}
             settings={DEFAULT_SETTINGS}
-            emptyText="אין עדיין מה להציג — שרטטו קירות או הוסיפו אלמנט"
+            emptyText="אין עדיין מה להציג - שרטטו קירות או הוסיפו אלמנט"
             following={sceneFollowing}
             author
             railingAboveMm={null}

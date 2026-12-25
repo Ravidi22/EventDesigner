@@ -91,7 +91,7 @@ export function ColourPicker({ value, label, onChange, onLive, onCommit, extraTa
   return (
     <div className="flex flex-col gap-3">
       <UnderlineTabs
-        label={`${label} — סוג`}
+        label={`${label} - סוג`}
         idBase={idBase}
         value={tab}
         options={[
@@ -176,8 +176,8 @@ function NameSearch({ label, onPick }: { label: string; onPick: (hex: string) =>
       <SearchInput
         value={query}
         onChange={setQuery}
-        placeholder="חיפוש לפי שם — שמנת, זהב…"
-        aria-label={`${label} — חיפוש צבע לפי שם`}
+        placeholder="חיפוש לפי שם - שמנת, זהב…"
+        aria-label={`${label} - חיפוש צבע לפי שם`}
         inputProps={{ "aria-controls": hits.length ? listId : undefined, "aria-autocomplete": "list" }}
         // The catalog's shade names are read the first time the search is used, not on every open.
         onFocus={() => void catalogNames().then(setCatalog)}
@@ -488,7 +488,7 @@ function SvSquare({ hsv, label, onLive, onSettle }: SliderProps) {
     <div
       role="slider"
       tabIndex={0}
-      aria-label={`${label} — רוויה ובהירות`}
+      aria-label={`${label} - רוויה ובהירות`}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(hsv.s * 100)}
@@ -535,7 +535,7 @@ function HueBar({ hsv, label, onLive, onSettle }: SliderProps) {
     <div
       role="slider"
       tabIndex={0}
-      aria-label={`${label} — גוון`}
+      aria-label={`${label} - גוון`}
       aria-valuemin={0}
       aria-valuemax={360}
       aria-valuenow={Math.round(hsv.h)}
@@ -579,7 +579,7 @@ function ExactFields({
   const channel = (k: "r" | "g" | "b", name: string) => (
     <NumberField
       label={k.toUpperCase()}
-      aria-label={`${label} — ${name}`}
+      aria-label={`${label} - ${name}`}
       size="sm"
       decimals={0}
       min={0}
@@ -620,7 +620,7 @@ function ExactFields({
               take();
             }
           }}
-          aria-label={`${label} — קוד hex`}
+          aria-label={`${label} - קוד hex`}
           className={`${controlClassName} h-7 w-full px-2 text-start text-xs nums`}
         />
       </label>

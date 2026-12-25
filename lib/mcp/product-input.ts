@@ -115,10 +115,10 @@ export function categoryFor(text: string): CategoryDef | undefined {
 }
 
 function categoryProblem(c: CategoryDef | undefined, text: string, isSupplier: boolean): string | null {
-  if (!c) return `אין בקטלוג קטגוריה "${text}" — בחרו אחת מ־list_categories.`;
-  if (EDITOR_ONLY_CATEGORIES.has(c.id)) return `"${c.label}" נבנית מפריטים אחרים — יוצרים אותה ב־Eve עצמה.`;
+  if (!c) return `אין בקטלוג קטגוריה "${text}" - בחרו אחת מ־list_categories.`;
+  if (EDITOR_ONLY_CATEGORIES.has(c.id)) return `"${c.label}" נבנית מפריטים אחרים - יוצרים אותה ב־Eve עצמה.`;
   if (!aiCreatable(c.id, isSupplier)) {
-    return c.supplierOnly ? `"${c.label}" היא קטגוריה של ספקים — פרחים נבחרים בשורות המפרט של סידור פרחים.` : `"${c.label}" היא קטגוריה מובנית — יש בקטלוג פריט אחד כזה, ועורכים אותו ב־Eve.`;
+    return c.supplierOnly ? `"${c.label}" היא קטגוריה של ספקים - פרחים נבחרים בשורות המפרט של סידור פרחים.` : `"${c.label}" היא קטגוריה מובנית - יש בקטלוג פריט אחד כזה, ועורכים אותו ב־Eve.`;
   }
   return null;
 }
@@ -140,13 +140,13 @@ export function sizeProblem(p: Product, c: CategoryDef): string | null {
 function sizeInputProblem(size: SizeCm | undefined, c: CategoryDef): string | null {
   if (!size) return null;
   for (const [k, v] of Object.entries(size)) {
-    if (v !== undefined && !(Number.isFinite(v) && v >= 0 && v * 10 <= MAX_SIZE_MM)) return `המידה "${k}" לא תקינה — מספר ס״מ, 0 או יותר.`;
+    if (v !== undefined && !(Number.isFinite(v) && v >= 0 && v * 10 <= MAX_SIZE_MM)) return `המידה "${k}" לא תקינה - מספר ס״מ, 0 או יותר.`;
   }
   const hasRound = size.diameter !== undefined;
   const hasBox = size.width !== undefined || size.depth !== undefined;
-  if (hasRound && hasBox) return "מידה עגולה (קוטר) או רוחב ועומק — לא שניהם.";
+  if (hasRound && hasBox) return "מידה עגולה (קוטר) או רוחב ועומק - לא שניהם.";
   if (c.front && hasRound) return `"${c.label}" נמדדת ברוחב ובגובה, בלי קוטר.`;
-  if (c.sizing === "stretch" && (hasRound || hasBox)) return `"${c.label}" נמתחת לפי המקום בתוכנית — יש לה רק גובה.`;
+  if (c.sizing === "stretch" && (hasRound || hasBox)) return `"${c.label}" נמתחת לפי המקום בתוכנית - יש לה רק גובה.`;
   if (c.dims === "round" && hasBox) return `"${c.label}" נמדדת בקוטר, לא ברוחב ועומק.`;
   if (c.dims === "box" && hasRound) return `"${c.label}" נמדדת ברוחב ועומק, לא בקוטר.`;
   return null;
@@ -156,7 +156,7 @@ function fieldsProblem(fields: Record<string, number> | undefined, c: CategoryDe
   if (!fields) return null;
   const allowed = settableFields(c);
   for (const [k, v] of Object.entries(fields)) {
-    if (!allowed.includes(k)) return allowed.length ? `ל"${c.label}" אין שדה "${k}" — השדות: ${allowed.join(", ")}.` : `ל"${c.label}" אין שדות ספירה.`;
+    if (!allowed.includes(k)) return allowed.length ? `ל"${c.label}" אין שדה "${k}" - השדות: ${allowed.join(", ")}.` : `ל"${c.label}" אין שדות ספירה.`;
     if (!(Number.isInteger(v) && v >= 0 && v <= 10_000)) return `השדה "${k}" הוא מספר שלם, 0 או יותר.`;
   }
   return null;
@@ -169,7 +169,7 @@ function supplierOf(name: string, ctx: InputContext): { id: string } | { error: 
   if (found) return { id: found.id };
   const known = ctx.suppliers.slice(0, 20).map((s) => s.name);
   // Only a role that sees money names a supplier, and that role may add one (create_supplier).
-  return { error: known.length ? `אין ספק בשם "${name}". הספקים בקטלוג: ${known.join(", ")}. ספק חדש אפשר להוסיף עם create_supplier.` : `אין ספק בשם "${name}" — עדיין אין ספקים בקטלוג; אפשר להוסיף אותו עם create_supplier.` };
+  return { error: known.length ? `אין ספק בשם "${name}". הספקים בקטלוג: ${known.join(", ")}. ספק חדש אפשר להוסיף עם create_supplier.` : `אין ספק בשם "${name}" - עדיין אין ספקים בקטלוג; אפשר להוסיף אותו עם create_supplier.` };
 }
 
 function tagsOf(tags: readonly string[]): string[] {
@@ -284,8 +284,8 @@ export const simpleLook = (p: Product): boolean => !p.appearance || (!p.appearan
 /** Why no AI tool may change this row at all, or null. Archived, composite and aisle rows are Eve's
  *  alone — every write tool asks this one question (update_product, attach_photo; PR #54 review). */
 export function editRefusal(p: Pick<Product, "name" | "archived" | "composition" | "category">): string | null {
-  if (p.archived) return `"${p.name}" בארכיון — מחזירים אותו ב־Eve קודם.`;
-  if (p.composition || EDITOR_ONLY_CATEGORIES.has(p.category)) return `"${p.name}" נבנה מפריטים אחרים — עורכים אותו ב־Eve.`;
+  if (p.archived) return `"${p.name}" בארכיון - מחזירים אותו ב־Eve קודם.`;
+  if (p.composition || EDITOR_ONLY_CATEGORIES.has(p.category)) return `"${p.name}" נבנה מפריטים אחרים - עורכים אותו ב־Eve.`;
   return null;
 }
 
@@ -301,14 +301,14 @@ export function changedProduct(existing: Product, changes: ProductChanges, ctx: 
     // An unknown category is "no such category", whatever the row is (PR #53 review).
     if (!c) return { error: categoryProblem(undefined, changes.category, ctx.isSupplier) ?? "" };
     if (c.id !== existing.category) {
-      if (existing.builtIn) return { error: `"${existing.name}" הוא פריט מובנה — הקטגוריה שלו קבועה.` };
+      if (existing.builtIn) return { error: `"${existing.name}" הוא פריט מובנה - הקטגוריה שלו קבועה.` };
       const refused = categoryProblem(c, changes.category, ctx.isSupplier);
       if (refused || !c) return { error: refused ?? "" };
       p = recategorized(p, c.id);
     }
   }
   const c = CATEGORY_BY_ID[p.category];
-  if (!c) return { error: `הקטגוריה של "${existing.name}" לא מוכרת — עורכים אותו ב־Eve.` };
+  if (!c) return { error: `הקטגוריה של "${existing.name}" לא מוכרת - עורכים אותו ב־Eve.` };
 
   if (changes.name !== undefined) {
     const name = changes.name.trim();
@@ -322,7 +322,7 @@ export function changedProduct(existing: Product, changes: ProductChanges, ctx: 
     // A front panel's height is its face's (and a round face's diameter moves with it), and a drawn
     // outline is rescaled to its sizes — both are the editor's.
     const footprint = size.diameter !== undefined || size.width !== undefined || size.depth !== undefined;
-    if ((footprint || p.appearance?.plane === "front") && !simpleLook(p)) return { error: `הצורה של "${p.name}" צוירה בעורך של Eve — משנים את המידות שלה שם.` };
+    if ((footprint || p.appearance?.plane === "front") && !simpleLook(p)) return { error: `הצורה של "${p.name}" צוירה בעורך של Eve - משנים את המידות שלה שם.` };
     if (size.height !== undefined) p.dimensions.heightMm = mm(size.height) ?? 0;
     if (size.diameter !== undefined) {
       p.dimensions = { ...p.dimensions, diameterMm: mm(size.diameter), widthMm: undefined, depthMm: undefined };

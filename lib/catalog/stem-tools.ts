@@ -41,7 +41,7 @@ const unit = (a: V3): V3 => {
 };
 
 /** The words when the cap stops a tool. */
-export const capWords = (n: number) => `עד ${MAX_STEMS} גבעולים בסידור — יש בו ${n}.`;
+export const capWords = (n: number) => `עד ${MAX_STEMS} גבעולים בסידור - יש בו ${n}.`;
 
 // ── the base ────────────────────────────────────────────────────────────────────────────────────
 
@@ -359,7 +359,7 @@ export function patchedStems(st: FlowerStructure, ids: readonly string[], p: Ste
 export function deletedStems(st: FlowerStructure, ids: readonly string[]): StemEdit {
   const pick = new Set(ids);
   const stems = st.stems.filter((s) => !pick.has(s.id));
-  if (!stems.length) return { structure: st, refused: "סידור חופשי צריך לפחות גבעול אחד. חזרה לסידור אוטומטי — בפאנל שבצד." };
+  if (!stems.length) return { structure: st, refused: "סידור חופשי צריך לפחות גבעול אחד. חזרה לסידור אוטומטי - בפאנל שבצד." };
   return { structure: stems.length === st.stems.length ? st : { ...st, stems } };
 }
 

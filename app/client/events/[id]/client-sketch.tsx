@@ -135,7 +135,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
         try {
           result = await saveProposal(eventId, next, revision.current);
         } catch {
-          result = { error: "השינויים לא נשמרו — בדקו את החיבור" };
+          result = { error: "השינויים לא נשמרו - בדקו את החיבור" };
         }
         if ("error" in result) {
           // A refused write is not retried on a timer: a stale one needs a reload, and a failed one
@@ -503,7 +503,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
               הצעת שינויים בסקיצה
             </Button>
           )}
-          {mode === "view" && !canEdit && <p className="mt-3 text-[13px] text-muted">אפשר לצפות בסקיצה ולהתקרב אליה. להצעת שינויים — בקשו מהמעצב הרשאת עריכה.</p>}
+          {mode === "view" && !canEdit && <p className="mt-3 text-[13px] text-muted">אפשר לצפות בסקיצה ולהתקרב אליה. להצעת שינויים - בקשו מהמעצב הרשאת עריכה.</p>}
 
           {mode === "sent" && (
             <>

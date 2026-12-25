@@ -35,8 +35,8 @@ export const QUOTE_DRAFT_FIELDS = {
   sectionNotes: z.record(z.string().max(200), z.string().max(1000)).optional().describe("A note per section key (from get_quote); \"\" removes one."),
   sectionTitles: z.record(z.string().max(200), z.string().max(120)).optional().describe("A title per section key; \"\" goes back to the default."),
   hiddenSections: z.array(z.string().max(200)).max(200).optional().describe("Section keys left out of the quote (replaces the list)."),
-  gifts: z.array(z.string().max(200)).max(500).optional().describe("Line keys given as a gift — shown, not charged (replaces the list)."),
-  extras: z.array(z.object({ label: z.string().min(1).max(120), price: z.number().min(0).max(100_000_000) })).max(MAX_EXTRAS).optional().describe("Lines the drawing cannot know (הובלה, פיזור ואיסוף) with their price in ₪ — replaces the list."),
+  gifts: z.array(z.string().max(200)).max(500).optional().describe("Line keys given as a gift - shown, not charged (replaces the list)."),
+  extras: z.array(z.object({ label: z.string().min(1).max(120), price: z.number().min(0).max(100_000_000) })).max(MAX_EXTRAS).optional().describe("Lines the drawing cannot know (הובלה, פיזור ואיסוף) with their price in ₪ - replaces the list."),
 } as const;
 
 type DraftChanges = { [K in keyof typeof QUOTE_DRAFT_FIELDS]?: z.infer<(typeof QUOTE_DRAFT_FIELDS)[K]> };
@@ -113,7 +113,7 @@ export const QUOTE_TOOLS = {
       {
         title: "Fill in an event's quote draft",
         description:
-          "Changes the quote DRAFT's choices — only what is named: price mode, agreed price, discount line, concept, palette note, closing, notes and titles per section, hidden sections, gifts and extra lines. Section and line keys come from get_quote. The quote's lines themselves come from the drawing. It is never issued or sent: the person reviews and sends it in Eve. Roles without money access are refused.",
+          "Changes the quote DRAFT's choices - only what is named: price mode, agreed price, discount line, concept, palette note, closing, notes and titles per section, hidden sections, gifts and extra lines. Section and line keys come from get_quote. The quote's lines themselves come from the drawing. It is never issued or sent: the person reviews and sends it in Eve. Roles without money access are refused.",
         inputSchema: { eventId: z.string().uuid().describe("The event's id from list_events."), ...QUOTE_DRAFT_FIELDS },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       },

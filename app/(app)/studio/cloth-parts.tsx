@@ -108,7 +108,7 @@ export function ClothParts({ cloth, product, swatch, onCloth }: { cloth: Placeme
                     <NumberField id={`${id}-inset`} decimals={0} min={0} max={SKIRT_INSET_MAX_MM / 10} step={5} commitOnBlur value={toCm(view.skirt.insetMm)} onChange={(cm) => onCloth(part, { insetMm: toMm(cm) })} className="w-20" />
                   </PanelRow>
                 )}
-                <Note>{part === "skirt" && view.skirt.insetMm === 0 ? "0 — חצאית ישרה, יורדת ישר משפת השולחן." : HINT[part]}</Note>
+                <Note>{part === "skirt" && view.skirt.insetMm === 0 ? "0 - חצאית ישרה, יורדת ישר משפת השולחן." : HINT[part]}</Note>
               </>
             )}
           </section>

@@ -165,7 +165,7 @@ const CURTAIN_AT_WORDS: Record<CurtainAt, { label: string; hint: string }> = {
   covered: { label: "מכסה", hint: "הווילון עובר מעל הפתח ומסתיר אותו מהרצפה עד המוט." },
   parted: { label: "נפתח", hint: "הווילון נפתח מול הפתח לכל הגובה, 15 ס״מ מכל צד." },
   header: { label: "כותרת", hint: "הווילון נפתח מול הפתח, ומעליו ממשיך עד 5 ס״מ מעל המשקוף." },
-  tied: { label: "אסוף", hint: "וילון אחד, אסוף לשני הצדדים וקשור — סגור למעלה, הפתח נשאר פנוי." },
+  tied: { label: "אסוף", hint: "וילון אחד, אסוף לשני הצדדים וקשור - סגור למעלה, הפתח נשאר פנוי." },
 };
 
 /** The "מבנה" chip's panel: the height a closed shape is built to, and the one button that builds it. */
@@ -366,7 +366,7 @@ export function HallsSelection({
           { defaultOpen: ["material"] },
         );
       return (
-        <Bar icon={Grid2x2} title="משטח חדש" facts="בחרו ממה הוא עשוי — בלוח שבצד" onClose={onCancelDraftZone}>
+        <Bar icon={Grid2x2} title="משטח חדש" facts="בחרו ממה הוא עשוי - בלוח שבצד" onClose={onCancelDraftZone}>
           <SurfaceTiles label="" columns={9} onChange={(m) => m && onDraftSurface?.(m)} />
         </Bar>
       );
@@ -426,7 +426,7 @@ export function HallsSelection({
               onBuild={onDraftBuilding}
               note={
                 src.type === "face"
-                  ? "השטח הסגור הופך למבנה בנוי עם תקרה — בלי להגדיר אותו כאזור: הוא לא נכנס לרשימת האזורים, ובמבט התלת־ממדי הוא גוש סגור בגובה הזה. המבנה זז עם הקירות שסביבו."
+                  ? "השטח הסגור הופך למבנה בנוי עם תקרה - בלי להגדיר אותו כאזור: הוא לא נכנס לרשימת האזורים, ובמבט התלת־ממדי הוא גוש סגור בגובה הזה. המבנה זז עם הקירות שסביבו."
                   : "השטח המסומן הופך למבנה בנוי עם תקרה, בלי להגדיר אותו כאזור. אפשר להזיז אותו ולשנות את קוויו אחר כך."
               }
             />,
@@ -512,13 +512,13 @@ export function HallsSelection({
       ownZone ? ownZone.name || "ללא שם" : "הגדרה",
       <>
         {ownZone ? (
-          <Note>{`${ids.length === 1 ? "האלמנט הזה הוא" : "האלמנטים האלה הם"} האזור ״${ownZone.name || "ללא שם"}״ — הוא עוטף אותם וזז איתם. שם, סוג ומרווח: בעריכת האזור ברשימה.`}</Note>
+          <Note>{`${ids.length === 1 ? "האלמנט הזה הוא" : "האלמנטים האלה הם"} האזור ״${ownZone.name || "ללא שם"}״ - הוא עוטף אותם וזז איתם. שם, סוג ומרווח: בעריכת האזור ברשימה.`}</Note>
         ) : (
           <>
             <Button size="sm" className="w-full" onClick={() => onFeatureZone(ids)}>
               {`הגדרת ${what} כאזור`}
             </Button>
-            <Note>בלי לצייר סביבם: האזור עוטף את האלמנטים במרווח שתבחרו, וזז ומשתנה איתם — למשל חופה: הבמה, המסלול והבריכה.</Note>
+            <Note>בלי לצייר סביבם: האזור עוטף את האלמנטים במרווח שתבחרו, וזז ומשתנה איתם - למשל חופה: הבמה, המסלול והבריכה.</Note>
           </>
         )}
         {others.length > 0 && onSetZoneFeatures && (
@@ -583,7 +583,7 @@ export function HallsSelection({
           <>
             <QuickSep />
             <Menu
-              label="יישור — לפי הראשון שנבחר"
+              label="יישור - לפי הראשון שנבחר"
               trigger="pill"
               triggerText="יישור"
               icon={AlignCenterVertical}
@@ -614,7 +614,7 @@ export function HallsSelection({
   // ── a zone: its fields live in its dialog; the bar has its verbs ─────────────────────────────
   if (one.kind === "zone") {
     if (!zone) return null;
-    if (!bar) return groupsOf("halls:zone", zone.name || "ללא שם", "אזור", [], { note: "השדות של האזור — בחלון ״עריכת האזור״. כאן: הרשימה, והאזור מסומן בה." });
+    if (!bar) return groupsOf("halls:zone", zone.name || "ללא שם", "אזור", [], { note: "השדות של האזור - בחלון ״עריכת האזור״. כאן: הרשימה, והאזור מסומן בה." });
     return (
       <Bar icon={SquareDashed} title={zone.name || "ללא שם"} facts={zone.facts} onClose={onClose}>
         {onEditZone && <ModeVerb icon={Pencil} label="עריכת האזור" onClick={() => onEditZone(zone.id)} />}
@@ -677,7 +677,7 @@ export function HallsSelection({
                 className="w-20"
               />
             </PanelRow>
-            <Note>{wall.kind === "edge" ? "גובה לגבול הופך אותו לגדר או לקיר נמוך בתלת־ממד. 0 — גבול נמוך בלבד, כמו עד היום." : "0 — לפי החדר: כגובה התקרה של האזור או המבנה שהקיר גובל בו."}</Note>
+            <Note>{wall.kind === "edge" ? "גובה לגבול הופך אותו לגדר או לקיר נמוך בתלת־ממד. 0 - גבול נמוך בלבד, כמו עד היום." : "0 - לפי החדר: כגובה התקרה של האזור או המבנה שהקיר גובל בו."}</Note>
           </>,
         ),
         wall.kind === "wall" &&
@@ -735,7 +735,7 @@ export function HallsSelection({
               }
               ariaLabel="סוג הקיר" fill
             />
-            <Note>קיר יכול לשאת דלתות וחלונות; גבול שטח הוא קו שרואים ולא נכנסים בו — מעבר אליו מוריד את הפתחים שבקיר.</Note>
+            <Note>קיר יכול לשאת דלתות וחלונות; גבול שטח הוא קו שרואים ולא נכנסים בו - מעבר אליו מוריד את הפתחים שבקיר.</Note>
           </>,
         ),
         G(
@@ -942,7 +942,7 @@ export function HallsSelection({
                     className="w-20"
                   />
                 </PanelRow>
-                <Note>{vitrine ? "ויטרינה — זכוכית מהרצפה עד גובה הקיר. בתוכנית היא קטע מזוגג בקיר; במבט התלת־ממדי, זכוכית במקום הקיר." : "חלון בקיר: הקיר נשאר מתחתיו ומעליו, ובין שניהם זכוכית. גובה החלון 0 — הזכוכית עד ראש הקיר."}</Note>
+                <Note>{vitrine ? "ויטרינה - זכוכית מהרצפה עד גובה הקיר. בתוכנית היא קטע מזוגג בקיר; במבט התלת־ממדי, זכוכית במקום הקיר." : "חלון בקיר: הקיר נשאר מתחתיו ומעליו, ובין שניהם זכוכית. גובה החלון 0 - הזכוכית עד ראש הקיר."}</Note>
               </>,
             )
           : G(
@@ -1010,7 +1010,7 @@ export function HallsSelection({
                   onChange={(colour) => setLook({ colour: colour ?? null })}
                   onClear={() => setLook({ colour: null })}
                 />
-                <Note>{"כך הדלת נבנית בתלת־ממד: ידית משני הצדדים, ובכנף זכוכית — ידית משיכה. בתוכנית כנף זכוכית מסומנת חלולה. החלפת גימור מחזירה את הגוון שלו."}</Note>
+                <Note>{"כך הדלת נבנית בתלת־ממד: ידית משני הצדדים, ובכנף זכוכית - ידית משיכה. בתוכנית כנף זכוכית מסומנת חלולה. החלפת גימור מחזירה את הגוון שלו."}</Note>
               </div>,
             );
           })(),
@@ -1042,9 +1042,9 @@ export function HallsSelection({
               />
               <p className="text-xs text-ink-soft">
                 {glassToTop && curtainMode === "header"
-                  ? `${glassToTop} — אין מקום לכותרת, הווילון נפתח לכל הגובה.`
+                  ? `${glassToTop} - אין מקום לכותרת, הווילון נפתח לכל הגובה.`
                   : glassToTop && curtainMode === "tied"
-                    ? `${glassToTop} — הווילון אסוף לשני הצדדים וקשור, ופתוח עד המוט.`
+                    ? `${glassToTop} - הווילון אסוף לשני הצדדים וקשור, ופתוח עד המוט.`
                     : CURTAIN_AT_WORDS[curtainMode].hint}
               </p>
             </div>,
@@ -1133,7 +1133,7 @@ export function HallsSelection({
           VENUE_EDGE_LABEL[it.kind],
           <>
             <Segmented label="מה עומד בצד הזה" value={it.kind} options={VENUE_EDGE_KINDS.map((k) => [k, VENUE_EDGE_LABEL[k]] as const)} onChange={(k) => change({ kind: k })} />
-            <Note>{it.kind === "stairs" ? "עלייה לבמה. מספר המדרגות נקבע מהגובה." : "עלייה בשיפוע 1:12 לכיסא גלגלים — האורך נקבע מגובה הבמה."}</Note>
+            <Note>{it.kind === "stairs" ? "עלייה לבמה. מספר המדרגות נקבע מהגובה." : "עלייה בשיפוע 1:12 לכיסא גלגלים - האורך נקבע מגובה הבמה."}</Note>
           </>,
         ),
         it.kind === "stairs" &&
@@ -1155,7 +1155,7 @@ export function HallsSelection({
                 />
               ) : !it.outerFits && it.innerFits ? (
                 <>
-                  <p className="text-sm text-ink">{it.inner ? "פנימי — " : ""}הצד קרוב לקיר: אין מקום לגרם המדרגות מחוץ לבמה, רק בתוכה.</p>
+                  <p className="text-sm text-ink">{it.inner ? "פנימי - " : ""}הצד קרוב לקיר: אין מקום לגרם המדרגות מחוץ לבמה, רק בתוכה.</p>
                   {!it.inner && (
                     <Button size="sm" variant="outline" className="mt-2 w-full" onClick={() => change({ inner: true })}>
                       להעביר לתוך הבמה
@@ -1167,7 +1167,7 @@ export function HallsSelection({
                   {it.inner ? "בתוך הבמה." : "מחוץ לבמה."} {it.innerFits || it.inner ? "" : "אי אפשר לשקוע מדרגות בצד הזה."}
                 </p>
               )}
-              <Note>מדרגות פנימיות שקועות בתוך קו הבמה — עולים מהרצפה בשפה. זו הדרך היחידה למדרגות בצד שקרוב לקיר.</Note>
+              <Note>מדרגות פנימיות שקועות בתוך קו הבמה - עולים מהרצפה בשפה. זו הדרך היחידה למדרגות בצד שקרוב לקיר.</Note>
             </>,
             !it.inner && !it.outerFits,
           ),
@@ -1200,7 +1200,7 @@ export function HallsSelection({
                 {it.manual && it.risers !== it.autoRisers && <BarButton icon={Undo2} label={`חזרה לאוטומטי (${it.autoRisers})`} onClick={() => change({ risers: null })} />}
                 <NumberField id="edge-r" decimals={0} min={1} max={20} value={it.risers} onChange={(n) => change({ risers: n })} className="w-20" />
               </PanelRow>
-              {it.riserMm > 200 && <p className="text-xs text-alert-ink">מדרגה של {cmOf(it.riserMm)} ס״מ גבוהה לעלייה — כדאי להוסיף מדרגה.</p>}
+              {it.riserMm > 200 && <p className="text-xs text-alert-ink">מדרגה של {cmOf(it.riserMm)} ס״מ גבוהה לעלייה - כדאי להוסיף מדרגה.</p>}
             </>,
             it.riserMm > 200,
           ),
@@ -1264,7 +1264,7 @@ export function HallsSelection({
         {bound && (
           <>
             <QuickSep />
-            <BarButton icon={Unlink} label="ניתוק מהקירות — נשאר בצורתו, ואפשר להזיז אותו ולשנות את קוויו" onClick={() => patch({ fillsFace: undefined })} />
+            <BarButton icon={Unlink} label="ניתוק מהקירות - נשאר בצורתו, ואפשר להזיז אותו ולשנות את קוויו" onClick={() => patch({ fillsFace: undefined })} />
           </>
         )}
         {canEditOutline(feature) && onToggleOutline && (
@@ -1338,7 +1338,7 @@ export function HallsSelection({
             />
           )}
         </PickRow>
-        {surface && <Note>לכל צורה אחרת: ״עריכת הקווים״ בסרגל — גוררים פינות, מוסיפים ומוחקים.</Note>}
+        {surface && <Note>לכל צורה אחרת: ״עריכת הקווים״ בסרגל - גוררים פינות, מוסיפים ומוחקים.</Note>}
       </>,
     );
   })();
@@ -1352,7 +1352,7 @@ export function HallsSelection({
       SURFACE_MATERIAL_LABEL[surfaceMaterial(feature)],
       <>
         <SurfaceTiles label="" value={surfaceMaterial(feature)} onChange={(mat) => mat && patch(surfaceMaterialPatch(feature, mat))} />
-        {feature.style?.fill && <Note>החלפת החומר מחזירה את הצבע שלו — הגוון שנבחר לחומר הקודם יורד.</Note>}
+        {feature.style?.fill && <Note>החלפת החומר מחזירה את הצבע שלו - הגוון שנבחר לחומר הקודם יורד.</Note>}
         {bound && (
           <Button size="sm" variant="outline" icon={<Unlink className="h-3.5 w-3.5" strokeWidth={2} />} className="mt-2 w-full" onClick={() => patch({ fillsFace: undefined })}>
             ניתוק מהקירות
@@ -1387,7 +1387,7 @@ export function HallsSelection({
             <NumberField id="feature-h" decimals={0} min={0} step={10} commitOnBlur hideZero={feature.kind === "pool"} placeholder={feature.kind === "pool" ? "שקועה" : undefined} value={cmOf(feature.heightMm)} onChange={(cm) => patch({ heightMm: Math.round(cm * 10) })} className="w-20" />
           </PanelRow>
         )}
-        {feature.kind === "pool" && <Note>ריק — הבריכה שקועה ברצפה. גובה — הדופן עומדת מעל הרצפה והמים מעט מתחת לראשה (בתלת־ממד).</Note>}
+        {feature.kind === "pool" && <Note>ריק - הבריכה שקועה ברצפה. גובה - הדופן עומדת מעל הרצפה והמים מעט מתחת לראשה (בתלת־ממד).</Note>}
         {/* A ח's counter (and a curved bar's band) is a depth of its own. */}
         {band !== null && (
           <>
@@ -1431,7 +1431,7 @@ export function HallsSelection({
           <PanelRow label="עומק כיסא (ס״מ)" htmlFor="seat-d">
             <NumberField id="seat-d" decimals={0} min={30} max={120} step={5} commitOnBlur value={cmOf(chair.depthMm)} onChange={(cm) => patch(seatingPatch(feature, { chairDepthMm: cm * 10 }))} className="w-20" />
           </PanelRow>
-          <Note>הכיסאות של המקום עצמו: כך הם מצוירים כאן, בכל סקיצה ובהדפסה. גוון הכיסאות — ב״מראה״.</Note>
+          <Note>הכיסאות של המקום עצמו: כך הם מצוירים כאן, בכל סקיצה ובהדפסה. גוון הכיסאות - ב״מראה״.</Note>
         </>,
       ),
     );
@@ -1464,7 +1464,7 @@ export function HallsSelection({
               <PanelRow label="גובה (ס״מ, 0 = עד התקרה)" htmlFor="curtain-h">
                 <NumberField id="curtain-h" decimals={0} min={0} step={10} commitOnBlur value={cmOf(feature.heightMm)} onChange={(cm) => patch({ heightMm: Math.round(cm * 10) })} className="w-20" />
               </PanelRow>
-              <Note>הווילון תלוי על הקיר וזז איתו. בסקיצה אפשר להסיר אותו לאירוע אחד או להחליף אותו בווילון מהקטלוג — המתחם עצמו לא משתנה.</Note>
+              <Note>הווילון תלוי על הקיר וזז איתו. בסקיצה אפשר להסיר אותו לאירוע אחד או להחליף אותו בווילון מהקטלוג - המתחם עצמו לא משתנה.</Note>
             </>
           ) : curtainLine ? (
             <VenueRailFields feature={feature} line={curtainLine} apply={apply} />
@@ -1498,7 +1498,7 @@ export function HallsSelection({
           <PanelRow label="טבעת בסיס (ס״מ)" htmlFor="column-base">
             <NumberField id="column-base" decimals={0} min={0} step={5} commitOnBlur value={column.baseMm ? cmOf(column.baseMm) : 0} onChange={(cm) => patch(columnPatch(feature, { baseMm: cm * 10 }))} className="w-20" />
           </PanelRow>
-          <Note>הבסיס המרובע או העגול שהעמוד עומד עליו הוא האלמנט עצמו — הגודל שלו ב״מידות״. עמוד ברוחב הבסיס הוא עמוד בלי בסיס; טבעת 0 היא בלי טבעת.</Note>
+          <Note>הבסיס המרובע או העגול שהעמוד עומד עליו הוא האלמנט עצמו - הגודל שלו ב״מידות״. עמוד ברוחב הבסיס הוא עמוד בלי בסיס; טבעת 0 היא בלי טבעת.</Note>
         </>,
       ),
     );
@@ -1529,7 +1529,7 @@ export function HallsSelection({
               {it.shade && <span className="block text-muted">גוון: {it.shade.name}</span>}
             </span>
           </div>
-          <Note>עותק של הפריט מהקטלוג, שנשמר עם המקום ומצויר כמו בקטלוג. בלי מחיר — לא נספר ולא מתומחר באירועים. שינוי בקטלוג לא משנה אותו.</Note>
+          <Note>עותק של הפריט מהקטלוג, שנשמר עם המקום ומצויר כמו בקטלוג. בלי מחיר - לא נספר ולא מתומחר באירועים. שינוי בקטלוג לא משנה אותו.</Note>
         </>,
       ),
     );
@@ -1550,11 +1550,11 @@ export function HallsSelection({
           <PanelRow label="מספר השולחן" htmlFor="venue-table-number">
             <NumberField id="venue-table-number" decimals={0} min={1} max={999} commitOnBlur value={t.number} onChange={(n) => setTable({ number: Math.max(1, Math.round(n)) })} className="w-20" />
           </PanelRow>
-          {clash && <Note>שולחן אחר כבר נושא את המספר הזה — בסקיצה יקבל אחד מהם את המספר הפנוי הבא.</Note>}
+          {clash && <Note>שולחן אחר כבר נושא את המספר הזה - בסקיצה יקבל אחד מהם את המספר הפנוי הבא.</Note>}
           <PanelRow label="מקומות ישיבה" htmlFor="venue-table-seats">
             <NumberField id="venue-table-seats" decimals={0} min={0} max={60} commitOnBlur value={t.seats} onChange={(n) => setTable({ seats: Math.max(0, Math.round(n)) })} className="w-20" />
           </PanelRow>
-          <Note>פריסת ברירת המחדל של המקום: כל סקיצה חדשה כאן מתחילה עם השולחנות האלה כשולחנות שלה — ממוספרים, עם הכיסאות, וניתנים להזזה ולמחיקה. סקיצות שכבר קיימות לא משתנות.</Note>
+          <Note>פריסת ברירת המחדל של המקום: כל סקיצה חדשה כאן מתחילה עם השולחנות האלה כשולחנות שלה - ממוספרים, עם הכיסאות, וניתנים להזזה ולמחיקה. סקיצות שכבר קיימות לא משתנות.</Note>
         </>,
       ),
     );
@@ -1586,8 +1586,8 @@ export function HallsSelection({
           )}
           <Note>
             {feature.kind === "pool"
-              ? "השפה בתוך קו הבריכה: המים מצטמצמים, והגודל של הבריכה לא משתנה. השפה היא רצפה — המרחק לשולחנות נמדד משפת המים. רוחב 0 — בלי שפה."
-              : "השוליים בתוך קו המשטח: המשטח מצטמצם, והגודל לא משתנה. ״מוגבהת״ — אבן שפה בתלת־ממד. רוחב 0 — בלי שוליים."}
+              ? "השפה בתוך קו הבריכה: המים מצטמצמים, והגודל של הבריכה לא משתנה. השפה היא רצפה - המרחק לשולחנות נמדד משפת המים. רוחב 0 - בלי שפה."
+              : "השוליים בתוך קו המשטח: המשטח מצטמצם, והגודל לא משתנה. ״מוגבהת״ - אבן שפה בתלת־ממד. רוחב 0 - בלי שוליים."}
           </Note>
         </>,
       ),
@@ -1635,14 +1635,14 @@ export function HallsSelection({
         )}
         {open && (
           <div className="mt-2 space-y-1.5">
-            <p className={`text-xs ${warn ? "text-warn-ink" : "text-muted"}`}>{warn ? `${m(gapsMm)} מ׳ של שפה פתוחה — מסומנים באדום בתוכנית.` : `${m(gapsMm)} מ׳ של שפה בלי מדרגות.`}</p>
+            <p className={`text-xs ${warn ? "text-warn-ink" : "text-muted"}`}>{warn ? `${m(gapsMm)} מ׳ של שפה פתוחה - מסומנים באדום בתוכנית.` : `${m(gapsMm)} מ׳ של שפה בלי מדרגות.`}</p>
             <Button size="sm" variant="outline" className="w-full" onClick={() => onFillEdges(feature.id, "stairs")}>
               מדרגות בכל הצדדים הפתוחים
             </Button>
           </div>
         )}
         <div className="mt-3">
-          <span className="mb-1 block text-xs font-medium text-ink-soft">הוספה — ואז לחיצה על צד הבמה</span>
+          <span className="mb-1 block text-xs font-medium text-ink-soft">הוספה - ואז לחיצה על צד הבמה</span>
           <div className="grid grid-cols-2 gap-1">
             {VENUE_EDGE_KINDS.map((k) => (
               <Button key={k} size="sm" variant={picking === k ? "primary" : "soft"} icon={<Plus className="h-3.5 w-3.5" strokeWidth={2.25} />} onClick={() => onStartEdge(feature.id, k)}>
@@ -1739,7 +1739,7 @@ function VenueRailFields({ feature, line, apply }: { feature: StructureFeature; 
             }}
           />
         </label>
-        <Note>{`מוט עומד על עמודים בכל קצה ופינה. בלי עמוד בקצה — הזרוע יוצאת מהעמוד האחרון, עד ${CANTILEVER_MAX_MM / 1000} מ׳. גוררים את קצוות המוט על הקנבס.`}</Note>
+        <Note>{`מוט עומד על עמודים בכל קצה ופינה. בלי עמוד בקצה - הזרוע יוצאת מהעמוד האחרון, עד ${CANTILEVER_MAX_MM / 1000} מ׳. גוררים את קצוות המוט על הקנבס.`}</Note>
       </>
     );
   }
@@ -1845,7 +1845,7 @@ function PergolaPopover({ bare = false, feature, onPatch }: { bare?: boolean; fe
         </PanelRow>
       )}
       <Note>
-        {legs === "auto" ? "העמודים עומדים בפינות הקו (ולאורך קשת — כל כ־3 מ׳). " : ""}הרפפות שומרות על המרווח כשמשנים את הגודל. שולחנות עומדים מתחתיה — רק העמודים נחשבים למכשול. לצורה אחרת: ״עריכת הקווים״.
+        {legs === "auto" ? "העמודים עומדים בפינות הקו (ולאורך קשת - כל כ־3 מ׳). " : ""}הרפפות שומרות על המרווח כשמשנים את הגודל. שולחנות עומדים מתחתיה - רק העמודים נחשבים למכשול. לצורה אחרת: ״עריכת הקווים״.
       </Note>
     </>
   );

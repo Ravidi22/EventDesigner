@@ -291,7 +291,7 @@ export function OutputsScreen({
     pg.kind === "map"
       ? [{ sheet: pg.n, label: pg.sheet.label, zone: pg.z.zone?.zone.name }]
       : pg.kind === "detail"
-        ? [{ sheet: pg.n, label: `פרט שולחן — ערכה ${pg.kit.letter}` }]
+        ? [{ sheet: pg.n, label: `פרט שולחן - ערכה ${pg.kit.letter}` }]
         : pg.kind === "setting"
           ? [{ sheet: pg.n, label: "כרטיס סט כלי שולחן" }]
         : pg.kind === "stages"
@@ -344,7 +344,7 @@ export function OutputsScreen({
   const [shareNote, setShareNote] = useState<string | null>(null);
   const pending = useRef<{ key: string; file: File } | null>(null);
   const setKey = JSON.stringify([entries, paper, orient, mono]);
-  const shareTitle = ["חוברת הפקה", event?.clientName?.trim()].filter(Boolean).join(" — ");
+  const shareTitle = ["חוברת הפקה", event?.clientName?.trim()].filter(Boolean).join(" - ");
   const share = async () => {
     if (sharing) return;
     setShareNote(null);
@@ -364,15 +364,15 @@ export function OutputsScreen({
       const outcome = await shareFile(file, shareTitle);
       if (outcome === "blocked") {
         pending.current = { key: setKey, file };
-        setShareNote("ה-PDF מוכן — לחצו שוב על שיתוף");
+        setShareNote("ה-PDF מוכן - לחצו שוב על שיתוף");
       } else {
         pending.current = null;
-        if (outcome === "downloaded") setShareNote("הדפדפן לא תומך בשיתוף קבצים — ה-PDF הורד");
+        if (outcome === "downloaded") setShareNote("הדפדפן לא תומך בשיתוף קבצים - ה-PDF הורד");
       }
       done?.();
     } catch (e) {
       console.error("booklet PDF failed", e);
-      setShareNote("הפקת ה-PDF נכשלה — נסו שוב");
+      setShareNote("הפקת ה-PDF נכשלה - נסו שוב");
     } finally {
       setSharing(false);
     }
@@ -610,7 +610,7 @@ export function OutputsScreen({
                   </span>
                 </div>
               ))}
-              <p className="mt-1.5 text-xs leading-relaxed text-muted">רזרבה מזינים בעמודת ״רזרבה״ שבגיליון — היא נשמרת עם האירוע ונכללת בסה״כ.</p>
+              <p className="mt-1.5 text-xs leading-relaxed text-muted">רזרבה מזינים בעמודת ״רזרבה״ שבגיליון - היא נשמרת עם האירוע ונכללת בסה״כ.</p>
             </div>,
           ),
           paperGroup,
@@ -655,7 +655,7 @@ export function OutputsScreen({
                 {f}
               </div>
             ))}
-            <p className="mt-1 text-xs leading-relaxed text-muted">האפליקציה לא שומרת אותם עדיין — הדף משאיר להם שורה ריקה לכתיבה ביד.</p>
+            <p className="mt-1 text-xs leading-relaxed text-muted">האפליקציה לא שומרת אותם עדיין - הדף משאיר להם שורה ריקה לכתיבה ביד.</p>
           </div>,
           true,
         ),

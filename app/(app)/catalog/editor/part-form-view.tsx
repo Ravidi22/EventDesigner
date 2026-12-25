@@ -319,11 +319,11 @@ export type PartModeView = "front" | "3d";
 
 /** The kind chip's words: how a part of each kind is drawn in part mode. */
 const KIND_CHIP: Record<"turned" | "rod" | "cut" | "shell" | "stems", string> = {
-  turned: "מסובב — מציירים חצי, הוא מסתובב סביב הציר",
-  rod: "מסלול — קו, חתך ועובי",
-  cut: "חיתוך — קו מתאר, עובי ופתחים",
-  shell: "מעטפת — קו מתאר, צדדים, קפלים ודופן",
-  stems: "גבעולים — נעוצים בבסיס, אחד אחד",
+  turned: "מסובב - מציירים חצי, הוא מסתובב סביב הציר",
+  rod: "מסלול - קו, חתך ועובי",
+  cut: "חיתוך - קו מתאר, עובי ופתחים",
+  shell: "מעטפת - קו מתאר, צדדים, קפלים ודופן",
+  stems: "גבעולים - נעוצים בבסיס, אחד אחד",
 };
 
 /** Part mode's strip across the view's top (boards S2, S3, S4): the way back, what is edited, its kind,

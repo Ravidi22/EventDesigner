@@ -253,7 +253,7 @@ export function FinishCard({
           // The switch says its own label: its dot and reset stand after it, never over it.
           <div className="flex items-start gap-1.5">
             <div className="min-w-0 flex-1">
-              <SwitchRow checked={!!resolved.open} onChange={(on) => onChange({ open: on ? true : undefined })} label="מסגרת פתוחה" hint="צלעות וטבעות בלבד — כלוב, אהיל במבוק." />
+              <SwitchRow checked={!!resolved.open} onChange={(on) => onChange({ open: on ? true : undefined })} label="מסגרת פתוחה" hint="צלעות וטבעות בלבד - כלוב, אהיל במבוק." />
             </div>
             {value.open !== undefined && (
               <span className="flex shrink-0 items-center gap-1.5 pt-1">

@@ -258,7 +258,7 @@ export function toOrder(
 
 /** A rental line names its event, so the supplier knows which day — the order drawer's words. */
 export function describeLine(l: CardLine): string {
-  return isRental(l) ? `${l.label} — ${l.eventLabel} (${l.date})` : l.label;
+  return isRental(l) ? `${l.label} - ${l.eventLabel} (${l.date})` : l.label;
 }
 
 /** A card's lines as they are sent. */
@@ -281,7 +281,7 @@ export function waitedWords(sentDay: string, today: string): string {
 /** The reminder a studio sends a supplier who has not answered — a WhatsApp message, since an
  *  unlinked supplier has no inbox and a linked one reads WhatsApp sooner than an app. */
 export function reminderText(order: Order, studioName?: string): string {
-  const lines = order.lines.map((l) => `• ${l.description} — ${l.quantity} ${l.unitLabel}`).join("\n");
+  const lines = order.lines.map((l) => `• ${l.description} - ${l.quantity} ${l.unitLabel}`).join("\n");
   // The local day it was sent — at 1am in Israel the UTC date is still yesterday.
   const sent = new Date(order.sentAt);
   const day = `${sent.getDate()}.${sent.getMonth() + 1}`;

@@ -39,15 +39,15 @@ const PERSON = z.object({
 
 /** The fields create_event takes; update_event's `changes` is the same, every one optional. */
 export const EVENT_FIELDS = {
-  name: z.string().min(1).max(120).describe("The event's name as the studio calls it — usually the client's (״נועה ואיתי״)."),
+  name: z.string().min(1).max(120).describe("The event's name as the studio calls it - usually the client's (״נועה ואיתי״)."),
   date: DAY.describe("The event day."),
   time: CLOCK.optional().describe("When it starts."),
   guests: z.number().int().min(0).max(20_000).optional(),
   venue: z.string().max(120).optional().describe("A venue by its name, from list_venues."),
-  zones: z.array(z.string().max(120)).max(20).optional().describe("Zones of that venue by name (get_venue) — where the event stands."),
+  zones: z.array(z.string().max(120)).max(20).optional().describe("Zones of that venue by name (get_venue) - where the event stands."),
   type: z.string().max(EVENT_TYPE_MAX).optional().describe("חתונה, בר מצווה, אירוע חברה…"),
   setupDate: DAY.optional().describe("The load-in day, when it is not the event day."),
-  clients: z.array(PERSON).max(6).optional().describe("The clients (the couple, the company) — names and phones. On an edit: matched by name; a new name is added; nobody is removed."),
+  clients: z.array(PERSON).max(6).optional().describe("The clients (the couple, the company) - names and phones. On an edit: matched by name; a new name is added; nobody is removed."),
   contacts: z.array(PERSON).max(12).optional().describe("Other people to reach (a parent, a planner), with their role. Same rule as clients."),
 } as const;
 
@@ -102,7 +102,7 @@ async function writeAs(c: Caller, event: EventSummary, kind: "created" | "update
         actorUserId: c.userId,
         action: "ai.event_created",
         target: { kind: "event", id: event.id },
-        summary: `דרך ${app}: אירוע חדש — ״${auditText(event.clientName)}״${event.date ? ` (${event.date})` : ""}`,
+        summary: `דרך ${app}: אירוע חדש - ״${auditText(event.clientName)}״${event.date ? ` (${event.date})` : ""}`,
         people: await auditPeople(tx, [c.userId]),
         details: { clientId: c.clientId, app, eventId: event.id },
       });
@@ -130,7 +130,7 @@ export const EVENT_WRITE_TOOLS = {
       {
         title: "Create an event",
         description:
-          "Opens a new event, as the details form in Eve does: name and date are required; the venue and its zones by name; clients and contacts with phones. Its drawing is started at the venue's scale, with the venue's default tables when it has them. An event of the same name on the same day is refused unless `allowSameDay` — check list_events first. The event opens with status ״פרטים״: confirming, sending a quote or archiving is done in Eve.",
+          "Opens a new event, as the details form in Eve does: name and date are required; the venue and its zones by name; clients and contacts with phones. Its drawing is started at the venue's scale, with the venue's default tables when it has them. An event of the same name on the same day is refused unless `allowSameDay` - check list_events first. The event opens with status ״פרטים״: confirming, sending a quote or archiving is done in Eve.",
         inputSchema: { ...EVENT_FIELDS, allowSameDay: z.boolean().optional().describe("Create even though an event of this name is already on this day.") },
         annotations: WRITE,
       },
@@ -171,7 +171,7 @@ export const EVENT_WRITE_TOOLS = {
       {
         title: "Edit an event",
         description:
-          "Changes only what `changes` names: name, date, time, guests, type, setup date, the venue and zones (by name — a new venue starts with no zones unless they are named), and clients/contacts (matched by name: a phone or role changed, a new person added; nobody is removed, and ID numbers are never touched). Never the status, a quote or billing details — those are done in Eve. \"\" clears an optional field.",
+          "Changes only what `changes` names: name, date, time, guests, type, setup date, the venue and zones (by name - a new venue starts with no zones unless they are named), and clients/contacts (matched by name: a phone or role changed, a new person added; nobody is removed, and ID numbers are never touched). Never the status, a quote or billing details - those are done in Eve. \"\" clears an optional field.",
         inputSchema: {
           eventId: z.string().uuid().describe("The event's id from list_events."),
           changes: z

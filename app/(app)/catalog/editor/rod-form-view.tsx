@@ -335,7 +335,7 @@ export function RodFormView({
                   onPointerDown={(ev) => pressHandle(ev, e, which)}
                   onClick={(ev) => ev.stopPropagation()}
                 >
-                  <title>{ghost ? "ידית — גרירה מעקלת את הקטע" : "ידית עיקול"}</title>
+                  <title>{ghost ? "ידית - גרירה מעקלת את הקטע" : "ידית עיקול"}</title>
                 </rect>
               ))}
             </g>
@@ -374,7 +374,7 @@ export function RodFormView({
         {sel !== null && selArm && (
           <div className="nums flex w-[172px] flex-col gap-2 rounded-md border border-border bg-surface p-3 text-[13px] text-ink-soft shadow-lifted">
             {sel === 0 ? (
-              <b className="text-ink">נקודת ההתחלה — קבועה</b>
+              <b className="text-ink">נקודת ההתחלה - קבועה</b>
             ) : (
               <>
                 <b className="text-ink">{`נקודה ${sel + 1}`}</b>

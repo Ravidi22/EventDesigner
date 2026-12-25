@@ -36,10 +36,10 @@ export const REDRAW_QUEUE = 4;
 export const REDRAW_WAIT_MS = 20_000;
 
 export const CLEAN_IMAGE_ERRORS = {
-  broken: "לא הצלחנו לקרוא את התמונה — ייתכן שהקובץ פגום.",
-  huge: "התמונה גדולה מדי בפיקסלים — נסו קישור לגרסה קטנה יותר שלה.",
+  broken: "לא הצלחנו לקרוא את התמונה - ייתכן שהקובץ פגום.",
+  huge: "התמונה גדולה מדי בפיקסלים - נסו קישור לגרסה קטנה יותר שלה.",
   busy: "כרגע מעבדים תמונות אחרות. נסו שוב בעוד כמה שניות.",
-  format: "סוג התמונה לא נתמך — רק JPEG, PNG, WebP או AVIF.",
+  format: "סוג התמונה לא נתמך - רק JPEG, PNG, WebP או AVIF.",
 } as const;
 
 /** What sharp may report for each allowed type. */

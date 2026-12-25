@@ -44,7 +44,7 @@ function check(label: string, ok: boolean, detail = "") {
   if (ok) console.log(`  ok   ${label}`);
   else {
     failures++;
-    console.error(`  FAIL ${label}${detail ? ` — ${detail}` : ""}`);
+    console.error(`  FAIL ${label}${detail ? ` - ${detail}` : ""}`);
   }
 }
 const isError = (v: unknown): v is { error: string } => !!v && typeof v === "object" && "error" in v;
@@ -150,7 +150,7 @@ async function main() {
     await database.insert(venues).values({ id: venueId, organizationId: ORG, name: "אולם הבדיקה", plan: { mmPerUnit: 1 } });
     const sameNumber = await saveLegalEntity(null, { name: "כפולה", vatStatus: "company", number: "123456789" });
     check("an entity with the business's own number is refused", isError(sameNumber), JSON.stringify(sameNumber));
-    const made = await saveLegalEntity(null, { name: "אמרה — שותפות", vatStatus: "partnership", number: "55-1234567", address: "המושבה 3", bankDetails: "בנק השותפות" });
+    const made = await saveLegalEntity(null, { name: "אמרה - שותפות", vatStatus: "partnership", number: "55-1234567", address: "המושבה 3", bankDetails: "בנק השותפות" });
     if (isError(made)) throw new Error(made.error);
     const entity = made[0];
     check("the entity is saved with its number as digits", entity.number === "551234567" && entity.vatStatus === "partnership");
@@ -195,10 +195,10 @@ async function main() {
 
     const renumber = await saveLegalEntity(entity.id, { ...entity, number: "559999999" });
     check("a used entity's number cannot change", isError(renumber), JSON.stringify(renumber));
-    const renamed = await saveLegalEntity(entity.id, { ...entity, name: "אמרה — שם חדש" });
-    check("…its name can", !isError(renamed) && renamed[0].name === "אמרה — שם חדש");
+    const renamed = await saveLegalEntity(entity.id, { ...entity, name: "אמרה - שם חדש" });
+    check("…its name can", !isError(renamed) && renamed[0].name === "אמרה - שם חדש");
     const reread = await fetchDocument(eOrder.id);
-    check("an issued document still prints the name it was issued under", reread?.issuer.name === "אמרה — שותפות");
+    check("an issued document still prints the name it was issued under", reread?.issuer.name === "אמרה - שותפות");
     const removed = await deleteLegalEntity(entity.id);
     check("a used entity cannot be deleted", isError(removed), JSON.stringify(removed));
     // ── The races (PR #99 review) ─────────────────────────────────────────────────────────────────
@@ -291,7 +291,7 @@ async function main() {
     try {
       actAsUserForScript(crewId);
       const crewIssuer = await fetchEventIssuer(atVenue);
-      check("crew reads the event's issuer as a letterhead — the entity's name and number…", crewIssuer.entityId === entity.id && crewIssuer.number === "551234567");
+      check("crew reads the event's issuer as a letterhead - the entity's name and number…", crewIssuer.entityId === entity.id && crewIssuer.number === "551234567");
       check("…and never its bank account", !("bankDetails" in crewIssuer) && !JSON.stringify(crewIssuer).includes("בנק השותפות"), JSON.stringify(crewIssuer));
       const crewDrawer = await fetchEventBilling(atVenue).catch((e: unknown) => e);
       check("the drawer's read hands crew no bank account either", !JSON.stringify(crewDrawer).includes("בנק השותפות"));
@@ -300,10 +300,10 @@ async function main() {
       // receipt@entity is still empty (the owner typed 300 above), so only the role can refuse these.
       check("crew cannot set where an entity's series starts", await refusedAs(crewId, () => setCounterStart(`receipt@${entity.id}`, 50)));
       check("crew cannot set where the business's own series starts", await refusedAs(crewId, () => setCounterStart("payment_request", 50)));
-      check("a designer cannot set where an entity's series starts — the owner's", await refusedAs(designerId, () => setCounterStart(`receipt@${entity.id}`, 50)));
+      check("a designer cannot set where an entity's series starts - the owner's", await refusedAs(designerId, () => setCounterStart(`receipt@${entity.id}`, 50)));
       actAsUserForScript(designerId);
       const designerIssuer = await fetchEventIssuer(atVenue);
-      check("the quote's issuer read carries no bank account for anyone — no screen that reads it prints one", !("bankDetails" in designerIssuer));
+      check("the quote's issuer read carries no bank account for anyone - no screen that reads it prints one", !("bankDetails" in designerIssuer));
       const designerDrawer = await fetchEventBilling(atVenue);
       check("a designer's drawer still has the entity's bank (designers see the money)", designerDrawer.basis.bankDetails === "בנק השותפות");
     } finally {

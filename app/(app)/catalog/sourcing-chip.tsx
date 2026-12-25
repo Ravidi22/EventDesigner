@@ -25,7 +25,7 @@ export function SourcingChip({ product, className = "" }: { product: Product; cl
         " " +
         className
       }
-      title={unsourced ? `${STOCK_KIND_LABEL[kind]} — בלי ספק, לא יגיע להזמנה` : STOCK_KIND_LABEL[kind]}
+      title={unsourced ? `${STOCK_KIND_LABEL[kind]} - בלי ספק, לא יגיע להזמנה` : STOCK_KIND_LABEL[kind]}
     >
       <Icon className="h-3 w-3" strokeWidth={2} />
       {unsourced ? "ללא ספק" : SHORT[kind]}

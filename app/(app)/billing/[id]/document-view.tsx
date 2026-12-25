@@ -74,7 +74,7 @@ export function DocumentView({ view, settings, venueName }: { view: View; settin
       await settle();
       window.print();
     } catch {
-      setNotice({ tone: "warn", text: "הפקת המקור נכשלה — נסו שוב" });
+      setNotice({ tone: "warn", text: "הפקת המקור נכשלה - נסו שוב" });
     } finally {
       setBusy(null);
     }
@@ -100,15 +100,15 @@ export function DocumentView({ view, settings, venueName }: { view: View; settin
     setNotice(null);
     try {
       const file = await makePdf();
-      const outcome = await shareFile(file, `${documentName(doc)} — ${doc.customer.name}`);
+      const outcome = await shareFile(file, `${documentName(doc)} - ${doc.customer.name}`);
       if (outcome === "shared") {
         setDoc(await markSent(doc.id, "שיתוף PDF"));
         setNotice({ tone: "ok", text: "המסמך שותף ונרשם כנשלח (העתק)" });
-      } else if (outcome === "downloaded") setNotice({ tone: "ok", text: "הדפדפן לא תומך בשיתוף קבצים — ה-PDF הורד" });
-      else if (outcome === "blocked") setNotice({ tone: "warn", text: "ה-PDF מוכן — לחצו שוב על שיתוף" });
+      } else if (outcome === "downloaded") setNotice({ tone: "ok", text: "הדפדפן לא תומך בשיתוף קבצים - ה-PDF הורד" });
+      else if (outcome === "blocked") setNotice({ tone: "warn", text: "ה-PDF מוכן - לחצו שוב על שיתוף" });
     } catch (e) {
       console.error("document PDF failed", e);
-      setNotice({ tone: "warn", text: "הפקת ה-PDF נכשלה — נסו שוב" });
+      setNotice({ tone: "warn", text: "הפקת ה-PDF נכשלה - נסו שוב" });
     } finally {
       setBusy(null);
     }
@@ -119,7 +119,7 @@ export function DocumentView({ view, settings, venueName }: { view: View; settin
     try {
       downloadFile(await makePdf());
     } catch {
-      setNotice({ tone: "warn", text: "הפקת ה-PDF נכשלה — נסו שוב" });
+      setNotice({ tone: "warn", text: "הפקת ה-PDF נכשלה - נסו שוב" });
     } finally {
       setBusy(null);
     }
@@ -172,7 +172,7 @@ export function DocumentView({ view, settings, venueName }: { view: View; settin
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {fiscal && !doc.originalAt && !dead && (
-              <Button size="sm" onClick={() => void printOriginal()} disabled={!!busy} title="מדפיס את המקור — פעם אחת; אחריו כל הדפסה היא העתק">
+              <Button size="sm" onClick={() => void printOriginal()} disabled={!!busy} title="מדפיס את המקור - פעם אחת; אחריו כל הדפסה היא העתק">
                 <Printer className="h-4 w-4" strokeWidth={2} />
                 הדפסת מקור
               </Button>
@@ -240,7 +240,7 @@ export function DocumentView({ view, settings, venueName }: { view: View; settin
                     >
                       המסמך נמסר ללקוח
                     </Button>
-                    <p className="text-[12.5px] leading-relaxed text-muted">{fiscal ? "מסמך שנמסר אינו ניתן לביטול — רק לזיכוי." : "ההזמנה נרשמת כנמסרה."}</p>
+                    <p className="text-[12.5px] leading-relaxed text-muted">{fiscal ? "מסמך שנמסר אינו ניתן לביטול - רק לזיכוי." : "ההזמנה נרשמת כנמסרה."}</p>
                   </div>
                 )}
               </Popover>

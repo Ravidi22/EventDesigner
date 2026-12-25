@@ -103,7 +103,7 @@ async function main() {
   // lib/db connects lazily off DATABASE_URL on its first call (nothing above has called it), so
   // every write below goes to the database --db named and to no other.
   process.env.DATABASE_URL = url;
-  console.log(`database: ${new URL(url).host}${dryRun ? " (dry run — nothing is written)" : ""}`);
+  console.log(`database: ${new URL(url).host}${dryRun ? " (dry run - nothing is written)" : ""}`);
 
   const all = await db().select({ id: organizations.id, name: organizations.name, kind: organizations.kind }).from(organizations);
   // STUDIOS only, the sign-up rule (lib/auth/actions.ts): a supplier's catalog is what it sells and a
@@ -117,14 +117,14 @@ async function main() {
     process.exit(1);
   }
   if (targets.length === 0) {
-    console.log("no organisations yet — sign up, and the base library arrives with the studio.");
+    console.log("no organisations yet - sign up, and the base library arrives with the studio.");
     process.exit(0);
   }
 
   for (const org of targets) {
     if (dryRun) {
       const { offered, missing, redrawn, retired } = await dryRunFor(org.id);
-      console.log(`${org.name} (${org.id}) — lacks ${missing.length} of ${offered.length}${skippedNote(offered.length)}`);
+      console.log(`${org.name} (${org.id}) - lacks ${missing.length} of ${offered.length}${skippedNote(offered.length)}`);
       for (const item of missing) console.log(`    + ${item.product.name}`);
       if (retired.length) console.log(`  --retire would archive ${retired.length}: ${retired.join(" · ")}`);
       if (redrawn.length) console.log(`  --redraw would redraw ${redrawn.length}: ${redrawn.join(" · ")}`);
@@ -138,7 +138,7 @@ async function main() {
     const drawing = redraw ? `, redrew ${redrawn}` : "";
     const retiring = retire ? `, archived ${retired} retired` : "";
     console.log(
-      `${org.name} — added ${added} of ${offered} (the rest were already there)${skippedNote(offered)}${drawing}${retiring}`,
+      `${org.name} - added ${added} of ${offered} (the rest were already there)${skippedNote(offered)}${drawing}${retiring}`,
     );
   }
   process.exit(0);

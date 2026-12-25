@@ -121,7 +121,7 @@ export function packingList(
         void _o;
         return rest;
       });
-    if (c.untypedChairs > 0) parts.push({ label: "כיסאות — אין כיסא בקטלוג", quantity: c.untypedChairs, unit: "unit" });
+    if (c.untypedChairs > 0) parts.push({ label: "כיסאות - אין כיסא בקטלוג", quantity: c.untypedChairs, unit: "unit" });
     const g = groups.get(info.categoryId) ?? { categoryId: info.categoryId, label: info.categoryLabel, rows: [], order: info.categoryOrder };
     g.rows.push({ variantId: productId, label: info.variantLabel, quantity: c.count, unit: "unit", ...(parts.length ? { parts } : {}) });
     groups.set(info.categoryId, g);
@@ -151,7 +151,7 @@ export function packingList(
     groups.set(UNTYPED_CHAIRS, {
       categoryId: UNTYPED_CHAIRS,
       label: "כיסאות",
-      rows: [{ variantId: UNTYPED_CHAIRS, label: "כיסאות — אין כיסא בקטלוג", quantity: untyped, unit: "unit" }],
+      rows: [{ variantId: UNTYPED_CHAIRS, label: "כיסאות - אין כיסא בקטלוג", quantity: untyped, unit: "unit" }],
       order: -1,
     });
   }

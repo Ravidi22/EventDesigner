@@ -29,7 +29,7 @@ export function QuoteExtras({ extras, onChange }: { extras: QuoteExtra[]; onChan
 
   return (
     <div>
-      <span className="mb-2 block text-xs text-muted">שורות שאינן בשרטוט — הובלה, פיזור, השכרת תאורה.</span>
+      <span className="mb-2 block text-xs text-muted">שורות שאינן בשרטוט - הובלה, פיזור, השכרת תאורה.</span>
       <div className="space-y-2">
         {extras.map((e) => (
           <div key={e.id} className="flex items-center gap-2">

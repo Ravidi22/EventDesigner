@@ -82,7 +82,7 @@ const SECTION_SLOTS: Record<string, QuotePhoto[]> = {
   "zone:g": [slot("g1", "החופה"), slot("g2", "ענן הפרחים")],
 };
 const PAGE_SLOTS: Record<string, QuotePhoto> = {
-  "page:cover": slot("cover", "תמונת שער — עבודה קודמת או השראה"),
+  "page:cover": slot("cover", "תמונת שער - עבודה קודמת או השראה"),
   "page:concept": slot("concept", "תמונת השראה"),
 };
 
@@ -113,7 +113,7 @@ export function sampleQuote(settings: BusinessSettings): Omit<QuoteDocumentProps
       phone: settings.phone || "052-555-0101",
       quoteTerms:
         settings.quoteTerms ||
-        ["מקדמה של 30% עם החתימה; היתרה עד שבעה ימים לפני האירוע.", "שינויים בכמויות — עד ארבעה־עשר ימים לפני האירוע.", "הפרחים טריים ועונתיים; זן שאינו זמין יוחלף בזן דומה.", "ההצעה בתוקף שלושים יום מיום הפקתה."].join("\n"),
+        ["מקדמה של 30% עם החתימה; היתרה עד שבעה ימים לפני האירוע.", "שינויים בכמויות - עד ארבעה־עשר ימים לפני האירוע.", "הפרחים טריים ועונתיים; זן שאינו זמין יוחלף בזן דומה.", "ההצעה בתוקף שלושים יום מיום הפקתה."].join("\n"),
     },
     event: EVENT,
     venueName: "אחוזת אמרה",
@@ -143,6 +143,6 @@ export function sampleQuote(settings: BusinessSettings): Omit<QuoteDocumentProps
 export const SAMPLE_PACKING = [
   { label: "שולחנות וכיסאות", rows: [["שולחן עגול ⌀180", 28, "—", 28], ["שולחן אבירים 6 מ׳", 1, "—", 1], ["כיסא צ׳יאוורי זהב", 284, 10, 294]] },
   { label: "מפות וטקסטיל", rows: [["מפה פשתן שמנת 3.2 מ׳", 28, 2, 30], ["ראנר קטיפה ירוק מרווה", 29, 2, 31]] },
-  { label: "פרחים", rows: [["מרכז שולחן נמוך — ורוד עתיק", 28, 1, 29], ["קו פרחים לשולחן אבירים", 1, "—", 1]] },
+  { label: "פרחים", rows: [["מרכז שולחן נמוך - ורוד עתיק", 28, 1, 29], ["קו פרחים לשולחן אבירים", 1, "—", 1]] },
   { label: "תאורה ונרות", rows: [["פמוט זכוכית 3 קנים", 56, 3, 59]] },
 ] as const;

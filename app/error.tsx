@@ -20,7 +20,7 @@ export default function RootError({
 }) {
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center bg-bg px-6 py-16">
-      <Link href="/" aria-label="Eve — לדף הבית" className="mb-4">
+      <Link href="/" aria-label="Eve - לדף הבית" className="mb-4">
         <Wordmark tone="solid" className="text-[34px]" />
       </Link>
 

@@ -69,7 +69,7 @@ export async function inviteDesigner(venueEventId: string, email: string): Promi
   const existing = await linkRowOf(venueEventId);
   // A link to a designer whose business closed reads as ended (reads.ts) — the hall may link another.
   const designerGone = !!existing?.studioOrgId && !!(await closureOf(existing.studioOrgId));
-  if (existing?.state === "active" && !designerGone) return { error: "האירוע כבר מקושר למעצב — יש לבטל את הקישור קודם" };
+  if (existing?.state === "active" && !designerGone) return { error: "האירוע כבר מקושר למעצב - יש לבטל את הקישור קודם" };
 
   // Any account at this address, of either kind: a CLIENT account can never open a studio under the
   // same address (users.email is unique), so its invitation would wait forever and its signup link

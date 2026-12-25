@@ -14,7 +14,7 @@ export function ShadeCard({ shade, differs, onReset }: { shade: Variant; differs
         </span>
         <p className="min-w-0">
           עריכה בגוון <strong className="font-bold text-ink">{name}</strong>
-          {differs ? " — שונה מכל הגוונים." : " — שינוי כאן חל רק על הגוון הזה."}
+          {differs ? " - שונה מכל הגוונים." : " - שינוי כאן חל רק על הגוון הזה."}
         </p>
       </div>
       {differs && (
