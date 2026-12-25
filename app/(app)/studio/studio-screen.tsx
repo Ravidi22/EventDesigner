@@ -817,7 +817,8 @@ export function StudioScreen({
       const run = p ? kantRunIn(doc, p) : undefined;
       if (run?.block) {
         const points = sides ? kantSidePoints(run.table, sides, run.block.widthMm, run.block.depthMm) : null;
-        act({ type: "setKantBlockSides", ids: [...run.block.group], points });
+        // Taken in the block's frame NOW (its first member's facing): each placement keeps it.
+        act({ type: "setKantBlockSides", ids: [...run.block.group], points, frame: run.rotation });
       } else act({ type: "setPlacementEdgeSides", id, sides: sides ?? null });
     },
     [act, doc],

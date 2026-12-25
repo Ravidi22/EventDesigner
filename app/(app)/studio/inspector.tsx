@@ -2708,11 +2708,33 @@ export function Inspector({
             const names = named ? ["עליון", "ימני", "תחתון", "שמאלי"] : n === 1 ? ["מסביב"] : Array.from({ length: n }, (_, i) => `צד ${i + 1}`);
             const on = run.sides ?? Array.from({ length: n }, (_, i) => i);
             const metres = (kantRunMm(kt, run.sides) / 1000).toFixed(2);
+            // On a block, ONE band of every קאנט of the row: the first draws it and, by the metre,
+            // bills it (absorbedKant); a row sold by the unit bills a piece per קאנט all the same.
+            const band = "block" in run ? run.block : undefined;
+            const byUnit = (r.product.priceUnit ?? "unit") === "unit";
+            const absorbed = !!band && "shown" in run && !run.shown;
+            // The table that carries it, named as the block's list of its tables names them.
+            const carrierOn = (() => {
+              if (!absorbed || !band) return "";
+              const carrier = doc.placements.find((q) => q.id === band.group[0]);
+              if (carrier?.tableId === table.id) return "על השולחן הזה";
+              const i = table.groupId ? doc.tables.filter((t) => t.groupId === table.groupId).findIndex((t) => t.id === carrier?.tableId) : -1;
+              return i >= 0 ? `על שולחן ${i + 1} בבלוק` : "על שולחן אחר בבלוק";
+            })();
+            const note = !band
+              ? `הקאנט מחושב לפי המטרים של הצדדים שנבחרו - ${metres} מ׳.`
+              : absorbed
+                ? byUnit
+                  ? `הקאנט הזה הוא חלק מהפס שמקיף את הבלוק, והפס מצויר מהקאנט ש${carrierOn}. כל קאנט נמכר ביחידה, ולכן גם הזה מחושב כיחידה.`
+                  : `הקאנט הזה הוא חלק מהפס שמקיף את הבלוק. הפס מצויר ומחושב בקאנט ש${carrierOn} - ${metres} מ׳, ולכן כאן 0 מ׳.`
+                : band.group.length > 1
+                  ? `בבלוק ${band.group.length} קאנטים, והם פס אחד שמקיף את הבלוק כולו כשולחן אחד. ${byUnit ? "כל קאנט נמכר ביחידה, ומחושב כיחידה." : `הפס מחושב פעם אחת, כאן, לפי המטרים של הצדדים שנבחרו - ${metres} מ׳.`}`
+                  : `הקאנט מקיף את הבלוק כולו כשולחן אחד, ומחושב לפי המטרים של הצדדים שנבחרו - ${metres} מ׳.`;
             return G(
               "kant",
               Ruler,
               "צדדים",
-              ltr(`${metres} מ׳`),
+              ltr(`${absorbed && !byUnit ? "0.00" : metres} מ׳`),
               <div className="space-y-1.5">
                 {names.map((label, i) => (
                   <SwitchRow
@@ -2727,9 +2749,7 @@ export function Inspector({
                     label={label}
                   />
                 ))}
-                <Note>
-                  {"block" in run && run.block ? "הקאנט מקיף את הבלוק כולו כשולחן אחד, ומחושב לפי המטרים של הצדדים שנבחרו" : "הקאנט מחושב לפי המטרים של הצדדים שנבחרו"} - {metres} מ׳.
-                </Note>
+                <Note>{note}</Note>
               </div>,
             );
           })(),

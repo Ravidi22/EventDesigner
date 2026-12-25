@@ -164,8 +164,10 @@ export type Action =
   /** A קאנט's sides (Placement.edgeSides) — `null` = every side again. */
   | { type: "setPlacementEdgeSides"; id: string; sides: number[] | null }
   /** A BLOCK's קאנט's sides (Placement.blockSides, EVE-160): written to every קאנט of the band at once
-   *  (`KantRun.block.group`) — `null` = every side of the outline again. */
-  | { type: "setKantBlockSides"; ids: string[]; points: Point[] | null }
+   *  (`KantRun.block.group`) — `null` = every side of the outline again. `frame` is the facing the
+   *  points were taken in (`KantRun.rotation`): each placement keeps it against its own table's
+   *  (`blockSidesTurn`). */
+  | { type: "setKantBlockSides"; ids: string[]; points: Point[] | null; frame: number }
   | { type: "removePlacement"; id: string }
   // A stage re-drawn, re-fronted, or stretched by its handles — its build, and where it now stands.
   // `mirrored: false` when the outline was re-drawn in the room: a new outline is already the way
@@ -812,7 +814,7 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
         placements: doc.placements.map((p) => {
           if (p.id !== action.id) return p;
           // Picked on its own table now: an older pick on a block it stood in no longer says anything.
-          const { edgeSides: _old, blockSides: _block, ...rest } = p;
+          const { edgeSides: _old, blockSides: _block, blockSidesTurn: _turn, ...rest } = p;
           return action.sides ? { ...rest, edgeSides: [...new Set(action.sides)].sort((a, b) => a - b) } : rest;
         }),
       };
@@ -825,13 +827,21 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
             .slice(0, 64)
             .map((q) => ({ x: Math.round(Math.max(-1, Math.min(1, q.x)) * 1e4) / 1e4, y: Math.round(Math.max(-1, Math.min(1, q.y)) * 1e4) / 1e4 }))
         : [];
+      // The frame they were taken in, kept against each placement's OWN table (Placement.blockSidesTurn):
+      // the block's frame is its first member's, and that member can be taken away.
+      const frame = typeof action.frame === "number" && Number.isFinite(action.frame) ? action.frame : null;
+      const facing = new Map(doc.tables.map((t) => [t.id, t.rotation ?? 0]));
       let changed = false;
       const placements = doc.placements.map((p) => {
         if (!ids.has(p.id)) return p;
         changed = true;
         // Every side again: neither list says otherwise (a table's own old pick would bring sides back).
-        const { blockSides: _old, edgeSides: _own, ...rest } = p;
-        return points.length ? { ...p, blockSides: points } : rest;
+        const { blockSides: _old, blockSidesTurn: _turn, edgeSides: _own, ...rest } = p;
+        if (!points.length) return rest;
+        const own = p.tableId ? facing.get(p.tableId) : undefined;
+        const turn = frame === null || own === undefined ? null : Math.round(((((frame - own) % 360) + 360) % 360) * 1e4) / 1e4;
+        const { blockSidesTurn: _was, ...kept } = p;
+        return { ...kept, blockSides: points, ...(turn === null ? {} : { blockSidesTurn: turn === 360 ? 0 : turn }) };
       });
       return changed ? { ...doc, placements } : doc;
     }

@@ -230,6 +230,11 @@ export interface Placement {
    *  along it, so they still name the same sides when a table is added or taken away. Written to
    *  every קאנט of the band at once; absent = what `edgeSides` says on the outline, else every side. */
   blockSides?: Point[];
+  /** The frame `blockSides` were picked in: the block's facing then (its first member's), in degrees,
+   *  less THIS placement's own table's facing. The block's first member can be taken away and the
+   *  next face another way, so the shares are read in the frame they were made in, never the block's
+   *  current one. Absent = the block's current frame (a pick from before this was kept). */
+  blockSidesTurn?: number;
   /** A RUG's or a CLOTH's contour on THIS plan (lib/catalog/border.ts) — overriding its row's
    *  (MapAppearance.border); null = none on this plan, whatever the row says; absent = the row's own.
    *  The vessel's rule. A drawing fact like `bows`: nothing priced or packed reads it. */

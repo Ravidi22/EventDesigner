@@ -48,7 +48,7 @@ import { isAdditiveClick, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
 import { KantSideHandles } from "./kant-side-handles";
 import { KANT_CATEGORY } from "@/lib/catalog/kant";
-import { FootprintShape, blockClothOf, blockLabelRoom, dressBlockOf, dressingSpots, kantRunIn, pointOnTable, type BlockClothView, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, type DressingSpot } from "@/components/footprint-shape";
+import { FootprintShape, blockClothOf, blockSpotsEach, blockLabelRoom, dressBlockOf, dressingSpots, kantRunIn, pointOnTable, type BlockClothView, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, type DressingSpot } from "@/components/footprint-shape";
 import { chairLookOf, type ChairLook } from "@/lib/catalog/chairs";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { vesselOf } from "@/lib/catalog/vessel";
@@ -5100,27 +5100,38 @@ function DressingOverlay({
   const bf = blk ? { position: blk.centre, rotation: blk.rotation, mirrored: false } : null;
   // Dressed alike, the block wears its ONE cloth here too (EVE-131).
   const blockCloth = blk ? cachedBlockCloth(members.map((m) => m.table), (id) => members.find((m) => m.table.id === id)?.cloth, blk) : null;
-  const gesture = useRef<{ pressed: string; origins: Map<string, { local: Point; own: Point; box: { widthMm: number; depthMm: number }; tableId: string }>; moving: Set<string> } | null>(null);
+  const gesture = useRef<{
+    pressed: string;
+    origins: Map<string, { local: Point; own: Point; box: { widthMm: number; depthMm: number }; tableId: string }>;
+    /** Where each spot is DRAWN, in the block's frame: the lines a held item snaps to. */
+    drawn: Map<string, Point>;
+    moving: Set<string>;
+  } | null>(null);
   const [snapped, setSnapped] = useState<{ x?: number; y?: number } | null>(null);
   const snapMm = ctx.mm(8);
   const blockMove =
     blk && bf
       ? (pressed: string) => (world: Point) => {
           if (!gesture.current) {
-            const spots = members.flatMap((m) => dressingSpots(m.table, m.chips, dressBlock).map((sp) => ({ sp, tableId: m.table.id })));
+            // Read back per table (eachBed): an item that does not move keeps the place it has, and
+            // the block's one band or bed never hands the block's middle to the קאנט or bed under it.
+            const spots = blockSpotsEach(members, dressBlock);
             const picked = selectedIds.filter((id) => spots.some((s) => s.sp.p.id === id));
+            const drawn = new Map(members.flatMap((m) => dressingSpots(m.table, m.chips, dressBlock).map((sp) => [sp.p.id, toTableFrame(bf, sp.at)] as const)));
             gesture.current = {
               pressed,
               origins: new Map(spots.map((s) => [s.sp.p.id, { local: toTableFrame(bf, s.sp.at), own: s.sp.local, box: s.sp.box, tableId: s.tableId }])),
+              drawn,
               moving: new Set(picked.includes(pressed) ? picked : [pressed]),
             };
           }
           const g = gesture.current;
-          const o = g.origins.get(pressed)?.local ?? { x: 0, y: 0 };
+          // The pointer is held against where the pressed thing is DRAWN (a band at the block's middle).
+          const o = g.drawn.get(pressed) ?? g.origins.get(pressed)?.local ?? { x: 0, y: 0 };
           const local = toTableFrame(bf, world);
           let dx = local.x - o.x;
           let dy = local.y - o.y;
-          const still = [...g.origins].filter(([id]) => !g.moving.has(id)).map(([, v]) => v.local);
+          const still = [...g.drawn].filter(([id]) => !g.moving.has(id)).map(([, at]) => at);
           const nearest = (v: number, options: number[]) => {
             let best: number | undefined;
             for (const c of options) if (Math.abs(v - c) < snapMm && (best === undefined || Math.abs(v - c) < Math.abs(v - best))) best = c;

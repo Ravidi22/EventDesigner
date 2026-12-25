@@ -524,6 +524,15 @@ export function dressingSpots(
   ];
 }
 
+/** Every member's spots as a drag across a BLOCK reads them back into placements (canvas-stage's
+ *  block dressing): each item where it is laid, and every bed and קאנט on its own table (`eachBed`),
+ *  so what the drag does not move is handed back where it stood. Read as drawn, the block's one bed
+ *  and one band stand at the block's middle, and a drag of anything else wrote that middle into the
+ *  first member's קאנט (EVE-160 review). */
+export function blockSpotsEach(members: readonly { table: DesignTable; chips: readonly Placement[] }[], block?: DressBlock): { sp: DressingSpot; tableId: string }[] {
+  return members.flatMap((m) => dressingSpots(m.table, m.chips, block, true).map((sp) => ({ sp, tableId: m.table.id })));
+}
+
 /** The shape a placed item is drawn with — its catalog footprint, at the size it was stretched to
  *  when its row is resizable (Product.resize). Stretch items (a carpet) are drawn by their own node
  *  from `sizeMm` directly and never come through here. */

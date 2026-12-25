@@ -3,7 +3,7 @@
 // touches the catalog graph.
 import { KANT_CATEGORY, kantRunMm } from "@/lib/catalog/kant";
 import { KANT_LOOK, bedRunMm, kantTableOfTable } from "@/components/footprint-shape";
-import { kantRunBilledMm, kantRuns } from "@/lib/design-document/block-kant";
+import { absorbedKant, kantRunBilledMm, kantRuns } from "@/lib/design-document/block-kant";
 import { aisleBrings, benchOf, deckOf, resolve } from "@/lib/studio/catalog-resolver";
 import { loadProducts } from "@/lib/catalog/storage";
 import { CATEGORIES, CATEGORY_BY_ID } from "@/lib/catalog/categories";
@@ -130,7 +130,8 @@ export function measureContext(structure?: VenueStructure, doc?: DesignDocumentC
           return bedRunMm(t, product.appearance);
         }
       : undefined,
-    absorbed: doc ? (p) => kantRuns(doc, KANT_LOOK).get(p.id)?.shown === false : undefined,
+    // …by the metre; a קאנט sold by the unit is a piece per placement (absorbedKant).
+    absorbed: doc ? (p) => absorbedKant(kantRuns(doc, KANT_LOOK).get(p.id), resolve(p.variantId)?.product.priceUnit) : undefined,
     unitOf: (variantId) => resolve(variantId)?.product.priceUnit ?? "unit",
     // Along the wall — a drape round a bowed wall covers the arc, not the chord.
     wallLengthMm: structure ? (wallId) => wallTrack(structure, wallId)?.lengthMm : undefined,

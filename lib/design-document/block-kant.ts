@@ -21,6 +21,10 @@
 //     every placement of the band as `Placement.blockSides`: each side's middle as a share of the
 //     outline's box, so they still name the same sides when the outline changes (a third table
 //     pushed on keeps the front the front and the far end the far end). Absent = every side.
+//     The box is the block's, in the block's frame, which is its FIRST member's facing — and the
+//     first member can be taken away, the next facing another way. So each placement keeps the
+//     frame its points were taken in against its OWN table (`Placement.blockSidesTurn`), and they
+//     are read in that frame: the outline turned back into it and boxed there (`pickedIn`).
 //   - BEFORE BLOCKS HAD SIDES (or picked while the table stood alone): a band whose placements carry
 //     no `blockSides` runs the outline's sides that lie along their own tables' chosen sides
 //     (`edgeSides`, read on the outline: `kantSidesAlong`), all of them together; one that says
@@ -30,12 +34,13 @@
 //
 // ONE answer for every surface: the plan and the printed map (dressingSpots), the room
 // (lib/scene/tables.ts), the side picker and the panel, and the quote, the packing list and
-// procurement (`edgeRunMm`/`absorbed`, lib/design-document/measure.ts). Pure: the caller hands in how
+// procurement (`edgeRunMm`/`absorbed`, lib/design-document/measure.ts). Only a row priced by the
+// METRE bills the band once: one sold by the unit counts a piece per קאנט, as before (`absorbedKant`). Pure: the caller hands in how
 // it reads a table's shape (`KantLook`), the browser off the catalog, the server off its rows.
 import type { DesignDocumentContent, DesignTable, Placement, Point } from "./types";
 import { blockFrame, blockPointInRoom, blockShape, RAD } from "./block";
 import type { Footprint } from "../studio/footprint";
-import { kantRunMm, kantSegments, kantSideRuns, kantSidesAlong, kantSidesAt, sideCount, type KantTable } from "../catalog/kant";
+import { kantRunMm, kantSegments, kantSideRuns, kantSidesAlong, kantSidesAt, sideCount, tableSides, type KantTable } from "../catalog/kant";
 
 /** How the caller reads a table and an item. */
 export interface KantLook {
@@ -75,7 +80,16 @@ export function kantRunBilledMm(run: KantRun): number {
   return run.shown ? kantRunMm(run.table, run.sides) : 0;
 }
 
-const runsCache = new Map<string, Map<string, KantRun> | null>();
+/** Billed, packed and carried on the crew's card as NOTHING (`MeasureContext.absorbed`): an absorbed
+ *  קאנט of a row priced by measure — the metres of its band are the first one's, round the block.
+ *  A row sold BY THE UNIT is a piece per placement, billed and packed one each as it always was: a
+ *  block of two bills two (`unit` is the row's `priceUnit`; absent = by the unit). */
+export function absorbedKant(run: KantRun | undefined, unit: string | undefined): boolean {
+  return !!run && !run.shown && (unit ?? "unit") !== "unit";
+}
+
+/** Per look (the browser's, the server's), the runs by everything they are made of. */
+const runsCache = new WeakMap<KantLook, Map<string, Map<string, KantRun> | null>>();
 
 /**
  * Every קאנט on a block's members, by placement id — or null when the members make no ONE outline,
@@ -90,12 +104,14 @@ export function blockKantRuns(members: readonly DesignTable[], kantsOn: (tableId
   const footprints = members.map((m) => look.footprintOf(m));
   const key = JSON.stringify([
     members.map((m, i) => [m.id, m.position.x, m.position.y, m.rotation ?? 0, m.mirrored ? 1 : 0, footprints[i]]),
-    kants.map((q) => [q.id, q.tableId, q.variantId, q.edgeSides ?? null, q.blockSides ?? null]),
+    kants.map((q) => [q.id, q.tableId, q.variantId, q.edgeSides ?? null, q.blockSides ?? null, q.blockSidesTurn ?? null]),
   ]);
-  if (runsCache.has(key)) return runsCache.get(key) ?? null;
+  let cache = runsCache.get(look);
+  if (!cache) runsCache.set(look, (cache = new Map()));
+  if (cache.has(key)) return cache.get(key) ?? null;
   const out = buildRuns(members, footprints, kants, look);
-  if (runsCache.size > 300) runsCache.clear();
-  runsCache.set(key, out);
+  if (cache.size > 300) cache.clear();
+  cache.set(key, out);
   return out;
 }
 
@@ -137,12 +153,32 @@ function buildRuns(members: readonly DesignTable[], footprints: readonly Footpri
     return (q: Point): Point => ({ x: piece.at.x + q.x * c - q.y * s - one.at.x, y: piece.at.y + q.x * s + q.y * c - one.at.y });
   };
   const n = sideCount(table);
+  // The sides a placement's `blockSides` name, read in the frame they were taken in: its own table's
+  // facing plus `blockSidesTurn` (absent = the block's frame now, as a pick from before that was kept).
+  const pickedIn = (q: Placement, points: readonly Point[]): number[] => {
+    const own = members[order.get(q.tableId!)!]?.rotation ?? 0;
+    const turn = typeof q.blockSidesTurn === "number" && Number.isFinite(q.blockSidesTurn) ? (((own + q.blockSidesTurn - blk.rotation) % 360) + 360) % 360 : 0;
+    if (turn < 1e-6 || 360 - turn < 1e-6) return kantSidesAt(table, points, widthMm, depthMm);
+    // The outline turned back into that frame, about its box's centre THERE (a box turned a quarter
+    // swaps its width and depth); point i is still point i, so every segment keeps its side.
+    const c = Math.cos(-turn * RAD);
+    const s = Math.sin(-turn * RAD);
+    const turned = tableSides(table).points.map((v) => ({ x: v.x * c - v.y * s, y: v.x * s + v.y * c }));
+    const xs = turned.map((v) => v.x);
+    const ys = turned.map((v) => v.y);
+    const cx = (Math.max(...xs) + Math.min(...xs)) / 2;
+    const cy = (Math.max(...ys) + Math.min(...ys)) / 2;
+    const ring = turned.map((v) => ({ x: v.x - cx, y: v.y - cy }));
+    // A rectangle's sides are its four segments, by index; an outline's, its own sideOf.
+    const there: KantTable = { outline: ring, ...(table.sideOf ? { sideOf: table.sideOf } : {}) };
+    return kantSidesAt(there, points, Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  };
   const sidesOf = (band: readonly Placement[]): number[] | undefined => {
     // The block's own pick, the first of the band that has one (a table pushed on later, with its
     // own קאנט, does not undo it).
     for (const q of band) {
       if (!Array.isArray(q.blockSides) || !q.blockSides.length) continue;
-      const at = kantSidesAt(table, q.blockSides, widthMm, depthMm);
+      const at = pickedIn(q, q.blockSides);
       if (at.length) return at.length >= n ? undefined : at;
     }
     // Picked per table: the outline's sides along each one's chosen sides, together.

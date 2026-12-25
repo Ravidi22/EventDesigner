@@ -9,7 +9,7 @@
 // ⚠ COST SIDE. The item index carries `costPrice`, so this module is under lib/suppliers/ and
 // `npm run check:costs` keeps it out of every client-facing surface.
 import { KANT_CATEGORY, kantRunMm, type KantTable } from "@/lib/catalog/kant";
-import { kantRunBilledMm, kantRuns, type KantLook } from "@/lib/design-document/block-kant";
+import { absorbedKant, kantRunBilledMm, kantRuns, type KantLook } from "@/lib/design-document/block-kant";
 import { bedFootprint, bedLengthMm, bedOf } from "@/lib/catalog/table-bed";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -158,8 +158,10 @@ function buildItemIndex(
 }
 
 /** A MeasureContext built from product ROWS rather than the browser's primed catalog cache
- *  (lib/studio/catalog-resolver.ts is client-only). Same three questions, same fallbacks. */
-function serverMeasureContext(byVariant: Map<string, Product>, structure?: VenueStructure, doc?: DesignDocumentContent): MeasureContext {
+ *  (lib/studio/catalog-resolver.ts is client-only). Same three questions, same fallbacks. Exported
+ *  for its self-check only (lib/design-document/block-kant.check.ts): this module is plain, never
+ *  an action. */
+export function serverMeasureContext(byVariant: Map<string, Product>, structure?: VenueStructure, doc?: DesignDocumentContent): MeasureContext {
   // A קאנט on a block is one band round the block's outline (lib/design-document/block-kant.ts,
   // EVE-160), the outline read off the product ROWS as the browser reads it off the catalog. A table
   // alone keeps the stored-size reading it always had here.
@@ -213,7 +215,8 @@ function serverMeasureContext(byVariant: Map<string, Product>, structure?: Venue
           return bedLengthMm(bedFootprint({ widthMm: w, depthMm: t.diameterMm ?? t.depthMm ?? w, round }, spec));
         }
       : undefined,
-    absorbed: doc ? (p) => runs(doc).get(p.id)?.shown === false : undefined,
+    // …by the metre; a קאנט sold by the unit is a piece per placement (absorbedKant).
+    absorbed: doc ? (p) => absorbedKant(runs(doc).get(p.id), byVariant.get(p.variantId)?.priceUnit) : undefined,
     unitOf: (variantId) => (byVariant.get(variantId)?.priceUnit ?? "unit") as MeasureUnit,
     // A stage's rug surface runs down its flights (lib/design-document/stair-carpet.ts, EVE-126).
     isCarpet: (variantId) => surfaceIsCarpet(byVariant.get(variantId)),

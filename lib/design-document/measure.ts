@@ -32,9 +32,9 @@ export interface MeasureContext {
   /** A קאנט's run along its table's sides (lib/catalog/kant.ts kantRunMm), or round its block's
    *  outline (lib/design-document/block-kant.ts, EVE-160); undefined for anything else. */
   edgeRunMm?: (p: Placement) => number | undefined;
-  /** A placement another one stands for: a block's second קאנט of one row, whose band the first draws
-   *  and bills (block-kant.ts `shown: false`, EVE-160). Measured as nothing, whatever its unit.
-   *  Absent = none is. */
+  /** A placement another one stands for: a block's second קאנט of one row priced by the metre, whose
+   *  band the first draws and bills (block-kant.ts `absorbedKant`, EVE-160). Measured as nothing. A
+   *  row sold by the unit is never absorbed: a piece per placement. Absent = none is. */
   absorbed?: (p: Placement) => boolean;
   /** The product's catalog footprint, in mm — the fallback size for a stretch item that has not
    *  been resized on the plan yet. */
