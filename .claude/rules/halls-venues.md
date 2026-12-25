@@ -15,7 +15,7 @@ paths:
 
 # /halls and venue structures
 
-The venue's own plan: walls, doors and windows, features, zones, curtains, LED, pergolas, pools, the venue's default tables. The studio's sketch reads all of it. This is the short form: each rule's reasoning, history and "how it breaks" list is in `docs/decisions/halls-venues.md` under the same bold title — Grep for the title there and read that entry before changing the code it covers.
+The venue's own plan: walls, doors and windows, features, zones, curtains, LED, pergolas, pools, the venue's default tables. This is the short form: each rule's reasoning, history and "how it breaks" list is in `docs/decisions/halls-venues.md` under the same bold title — Grep for the title there and read that entry before changing the code it covers.
 
 - **/halls is the sketch's canvas, not a cousin of it (2026-10-16, the user: "match the /halls canvas to the updated sketch canvas").**
   - A zone is edited from its row's ✎ (`zone-dialog.tsx`); its outline is reshaped point by point with `RegionOutlineEditor`.
@@ -31,11 +31,11 @@ The venue's own plan: walls, doors and windows, features, zones, curtains, LED, 
 - **The /halls round of 2026-10-17 (the user's list).**
   - A sketch takes a MOVABLE venue feature out with `FeaturePlacement.removed` (`arrangedStructure` drops it); nothing at the venue is ever deleted.
   - `StructureEntrance.measureFrom` only names the corner the fields measure from; storage stays `distanceMm` from node a to the middle (`doorOffsets`/`doorDistanceFrom`).
-  - The rotate knob is painted in PlanCanvas's `topmost` layer on both canvases; figures keep off it (`rotateKnobPoint`). Never draw a handle where a figure painted later can cover it.
+  - The rotate knob is painted in PlanCanvas's `topmost` layer on both canvases; figures keep off it (`rotateKnobPoint`).
   - A face-filling surface (`StructureFeature.fillsFace`, `lib/venues/face-surfaces.ts`, `check:face-surfaces`) is re-laid by `syncFaceSurfaces` inside the SAME history entry (`settleWalls`). Its face is read off its own outline, never a stored point. No drag, resize, turn, nudge, align or group carry (`followsWalls`). `asOutline` is EXACT.
   - Changing a surface's material drops the old tint (`surfaceMaterialPatch`); /halls' band takes a surface only when it holds all of it; the sketch's clearance skips surfaces.
   - A zone made of features (`lib/venues/feature-zones.ts`, `check:feature-zones`) is re-derived on every read from the VENUE's features: a sketch's nudge does NOT move it.
-  - Stairs only where somebody climbs (`takesEdgeItems`, lib/venues/stage-edges.ts); only a STAGE's bare edge is a warning (`edgesMatter`). Never add a venue-only stairs rule.
+  - Stairs only where somebody climbs (`takesEdgeItems`, lib/venues/stage-edges.ts); only a STAGE's bare edge is a warning (`edgesMatter`).
   - "הצגת מידות" draws ONE door chain per wall, never a chain per door.
 
 - **The קוליסאום round of 2026-10-24 (the user: "the pool should be on the stage, in each pool section there are 2 עמודים… add to the hall option to add עמוד… improve the trees and vegetation").**
@@ -80,3 +80,5 @@ The venue's own plan: walls, doors and windows, features, zones, curtains, LED, 
 - **A door opens the same way on every surface (EVE-123, 2026-12-16).** "Inward" is ONE rule, `lib/venues/door-swing.ts` (`check:door-swing`): probed at the door, the SMALLER enclosed room wins; read off the walls alone, never a centroid or the event's zones. Plan surfaces pass `doorInteriorHint`, 3D `doorInward`. A single leaf's jamb is `hingeAt` ("a" absent / "b", `hingeOf`), node-relative — `mergeNodes` flips it onto a reversed wall.
 
 - **A door's LOOK is one reader (EVE-135, 2026-12-20).** `leafStyle`/`finish`/`colour` (optional) are read ONLY by `doorLookOf` (lib/venues/door-look.ts, `check:door-look`); written by `doorLookPatch` (defaults stored absent, a new finish drops the colour). 3D builds the leaf from `doorLeafPieces` (lib/scene/door.ts, `check:scene-door`) — a flush leaf stays ONE slab; the plan draws `DoorSymbol` (components/door-symbol.tsx) on every surface.
+
+- **A wall round its openings is ONE face (EVE-168).** A `panel` per stretch (`wallFaceLoops`, `check:wall-face`), never jambs + a lintel box.

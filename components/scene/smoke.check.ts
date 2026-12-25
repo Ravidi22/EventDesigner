@@ -26,6 +26,7 @@ import { COMPOSED_ASPECT, FIT_FOV_MAX_DEG, UPRIGHT_REACH_MAX, UPRIGHT_WALL_CLEAR
   tourFrom,
   turnedLook,
   walkKeysLive,
+  walkKeyRoute,
   wheelHead,
   zoomedFov,
   arrivalPose,
@@ -978,6 +979,28 @@ assert(walkKeysLive({ hidden: false, onlyWhileOver: true, over: true }), "walk k
   assert(!keyOwnedByControl("ArrowUp", inside("[role='toolbar']")) && !keyOwnedByControl("KeyW", inside("[role='toolbar']")), "walk keys: …↑/↓ and WASD still walk from a chip just clicked");
   assert(keyOwnedByControl("KeyW", inside("input")) && keyOwnedByControl("ArrowLeft", inside("[role='radiogroup']")) && keyOwnedByControl("KeyA", inside("dialog")), "walk keys: a field, a radio row, a dialog take every key");
   assert(!keyOwnedByControl("ArrowLeft", inside()) && !keyOwnedByControl("ArrowLeft", null), "walk keys: a key on the page (the canvas, the body) walks");
+}
+
+// A walking key the camera takes is the camera's ALONE (EVE-168): its listener ran on the window in the
+// bubble phase and only called preventDefault, so the same press also reached the screen behind the
+// card: /halls' W started or stopped wall drawing, and the studio's fill tool moved its picked deck
+// with the arrows (deckKey never asks defaultPrevented).
+{
+  const live = { hidden: false, onlyWhileOver: true, over: true };
+  const press = { walkKey: true, modifier: false, owned: false, held: false };
+  assert(walkKeyRoute(press, live) === "walk", "walk route: W over the card is the camera's");
+  assert(walkKeyRoute({ ...press, walkKey: false }, live) === "pass", "walk route: a key the camera does not walk with (H, Space, Delete) is the page's");
+  assert(walkKeyRoute({ ...press, modifier: true }, live) === "pass", "walk route: Ctrl, Cmd or Alt with a walk key is the page's shortcut");
+  assert(walkKeyRoute({ ...press, owned: true }, live) === "pass", "walk route: a key a field or a toolbar owns is not the camera's");
+  assert(walkKeyRoute(press, { ...live, over: false }) === "pass", "walk route: off the card, the sketch's");
+  assert(walkKeyRoute({ ...press, held: true }, { ...live, over: false }) === "walk", "walk route: a key held for a walk stays the camera's (its repeats) after the pointer leaves");
+  assert(walkKeyRoute({ ...press, held: true }, { ...live, hidden: true }) === "pass" && walkKeyRoute(press, { ...live, hidden: true }) === "pass", "walk route: a hidden card takes nothing, held or not");
+  assert(walkKeyRoute(press, { hidden: false, onlyWhileOver: false, over: false }) === "walk", "walk route: a full viewer (/scene) walks wherever the pointer is");
+  const camera = readFileSync("components/scene/scene-camera.tsx", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  const at = camera.indexOf("const down = (e: KeyboardEvent)");
+  const down = at >= 0 ? camera.slice(at, camera.indexOf("const up = (e: KeyboardEvent)", at)) : "";
+  assert(/window\.addEventListener\("keydown", down, true\)/.test(camera) && /window\.removeEventListener\("keydown", down, true\)/.test(camera), "camera: the walk keys are read on the window in the CAPTURE phase, ahead of every screen's shortcut");
+  assert(down.includes("walkKeyRoute(") && /e\.preventDefault\(\);\s*e\.stopPropagation\(\);/.test(down), "camera: a key it walks with goes no further (preventDefault and stopPropagation)");
 }
 
 // The client's free camera ARRIVES stepped back on an upright canvas (EVE-47 review): the curated eye

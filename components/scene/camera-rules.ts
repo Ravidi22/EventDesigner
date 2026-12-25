@@ -289,6 +289,26 @@ export function walkKeysLive(at: { hidden: boolean; onlyWhileOver: boolean; over
   return !at.hidden && (!at.onlyWhileOver || at.over);
 }
 
+/** A key press as the author camera reads it: `walkKey` it walks with (WASD, the arrows, Q/E);
+ *  `modifier` Ctrl, Cmd or Alt held (Shift is a fast step, not a modifier); `owned` the control it went
+ *  to takes it (`keyOwnedByControl`); `held` this key is already down for a walk (an auto-repeat). */
+export interface WalkKeyPress {
+  walkKey: boolean;
+  modifier: boolean;
+  owned: boolean;
+  held: boolean;
+}
+
+/** Whose a key press is (EVE-168): "walk" is the camera's ALONE, so the camera stops it on the window
+ *  in the capture phase and no screen behind the 3D card sees it (/halls' W started or stopped wall
+ *  drawing on the same press, the studio's fill tool moved its picked deck with the arrows); "pass" is
+ *  the page's, untouched. A key held for a walk stays the camera's until it is let go, even after the
+ *  pointer leaves the card, so its repeats never reach the plan; a hidden viewer takes none. */
+export function walkKeyRoute(press: WalkKeyPress, at: { hidden: boolean; onlyWhileOver: boolean; over: boolean }): "walk" | "pass" {
+  if (!press.walkKey || press.modifier || press.owned) return "pass";
+  return walkKeysLive({ ...at, over: at.over || press.held }) ? "walk" : "pass";
+}
+
 /** What takes EVERY key: a field, a select, a list, a menu, a radio row, a dialog. */
 const KEY_OWNERS = "input, textarea, select, [contenteditable=''], [contenteditable='true'], [role='listbox'], [role='menu'], [role='radiogroup'], dialog";
 

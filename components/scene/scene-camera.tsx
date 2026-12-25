@@ -70,7 +70,7 @@ import {
   turnedLook,
   uprightEye,
   uprightReach,
-  walkKeysLive,
+  walkKeyRoute,
   fitFov,
   wheelHead,
   zoomedFov,
@@ -830,11 +830,16 @@ export function SceneCamera(props: SceneCameraProps) {
       place.current.viewpointId = null;
     };
 
+    // Read on the window in the CAPTURE phase, and a key the camera walks with goes no further
+    // (walkKeyRoute, EVE-168): in the bubble phase with only preventDefault, the screen behind the card
+    // ran the same press (/halls' W, the studio's fill-tool deck arrows).
     const down = (e: KeyboardEvent) => {
       fast.current = e.shiftKey;
-      if (!WALK_KEYS[e.code] || e.ctrlKey || e.metaKey || e.altKey || keyOwnedByControl(e.code, e.target as Element | null)) return;
-      if (!walkKeysLive({ hidden: !!latest.current.hidden, onlyWhileOver: !!latest.current.keysOnlyWhileOver, over: pointerOver.current })) return;
+      const walkKey = !!WALK_KEYS[e.code];
+      const press = { walkKey, modifier: e.ctrlKey || e.metaKey || e.altKey, owned: walkKey && keyOwnedByControl(e.code, e.target as Element | null), held: held.current.has(e.code) };
+      if (walkKeyRoute(press, { hidden: !!latest.current.hidden, onlyWhileOver: !!latest.current.keysOnlyWhileOver, over: pointerOver.current }) === "pass") return;
       e.preventDefault();
+      e.stopPropagation();
       if (tour.current) endTour(true);
       else if (fly.current) {
         fly.current = null;
@@ -855,15 +860,15 @@ export function SceneCamera(props: SceneCameraProps) {
       walkedAt.current = 0;
     };
     el.addEventListener("dblclick", focus);
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
+    window.addEventListener("keydown", down, true);
+    window.addEventListener("keyup", up, true);
     window.addEventListener("blur", letGo);
     return () => {
       el.removeEventListener("pointerenter", enter);
       el.removeEventListener("pointerleave", exit);
       el.removeEventListener("dblclick", focus);
-      window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
+      window.removeEventListener("keydown", down, true);
+      window.removeEventListener("keyup", up, true);
       window.removeEventListener("blur", letGo);
       letGo();
     };

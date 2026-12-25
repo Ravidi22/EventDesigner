@@ -17,6 +17,12 @@ import type { Product } from "@/lib/catalog/types";
 import type { Placement } from "@/lib/design-document/types";
 import { SKIRT_INSET_MM } from "@/lib/catalog/cloth";
 import { SKIRT_FOLD_CLEAR_MM } from "@/lib/scene/cloth";
+import { SceneCollector } from "@/lib/scene/collect";
+import { envelopeNodes } from "@/lib/scene/envelope";
+import { DEFAULT_SETTINGS } from "@/lib/scene/types";
+import { eventPlan } from "@/lib/events/plan";
+import { emptyDocument } from "@/lib/design-document/types";
+import type { VenueStructure } from "@/lib/venues/structure";
 
 let failed = 0;
 const assert = (ok: boolean, msg: string) => {
@@ -748,6 +754,90 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
     .find((g) => !!g);
   const sc = shadow ? fromAbove(shadow) : null;
   assert(!!sc && close(sc.far.v, 0) && close(sc.near.v, 1), `a contact shadow keeps its own UVs, v along +z (v ${sc ? sc.far.v.toFixed(2) : "-"} at −y)`);
+}
+
+// EVE-168: the wall over a door or a window was a box of its own, butted against two full-height
+// jambs. Its lower corner sat in the middle of the jambs' edges (a T-junction: pixels fell between the
+// two edges) and the jambs' end faces stood inside the wall, lit from the side, so a hairline showed
+// up each side of the wall over every opening. A hall's north wall, 12 m along +x and 3.2 m high, with
+// a door, a double door and a window, built by the room's own builder: what it draws in the wall's
+// material must be watertight, every face on the wall's outside, no corner part way along an edge.
+{
+  const structure: VenueStructure = {
+    nodes: [
+      { id: "n1", x: 0, y: 0 },
+      { id: "n2", x: 12000, y: 0 },
+      { id: "n3", x: 12000, y: 8000 },
+      { id: "n4", x: 0, y: 8000 },
+    ],
+    walls: [
+      { id: "w-n", a: "n1", b: "n2", kind: "wall" },
+      { id: "w-e", a: "n2", b: "n3", kind: "wall" },
+      { id: "w-s", a: "n3", b: "n4", kind: "wall" },
+      { id: "w-w", a: "n4", b: "n1", kind: "wall" },
+    ],
+    entrances: [
+      { id: "d1", wallId: "w-n", distanceMm: 3000, widthMm: 1000, swingInward: true, doubleDoor: false },
+      { id: "d2", wallId: "w-n", distanceMm: 8000, widthMm: 1800, swingInward: true, doubleDoor: true },
+      { id: "win", wallId: "w-n", distanceMm: 10500, widthMm: 1400, swingInward: false, doubleDoor: false, kind: "window", sillMm: 900, headMm: 2200 },
+    ],
+    features: [],
+  };
+  const plan = eventPlan({ venueId: "v", zoneIds: ["z"] }, { structure, zones: [{ id: "z", venueId: "v", name: "אולם", kind: "hall", source: { type: "face", anchor: { x: 6000, y: 4000 } }, ceilingHeightMm: 3200, createdAt: 0 }], mmPerUnit: 1, access: "granted" });
+  const out = new SceneCollector();
+  envelopeNodes({ doc: emptyDocument(), plan, structure, settings: DEFAULT_SETTINGS, author: true }, out);
+  // The wall, and whatever else is drawn in the wall's own material for its openings (before
+  // EVE-168, a box over each, tagged door or window).
+  const drawn = out.nodes().filter((n): n is BodyNode => n.kind === "body" && (n.id === "wall:w-n" || n.id.startsWith("door:")));
+  const tris: Vector3[][] = [];
+  for (const b of drawn) {
+    for (const { geometry } of bodyGeometry(b)) {
+      const pos = geometry.getAttribute("position");
+      for (let i = 0; i + 2 < pos.count; i += 3) tris.push([0, 1, 2].map((k) => new Vector3(pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k))));
+      geometry.dispose();
+    }
+  }
+  // The wall in three's metres: x along it, y up, z across (+z toward plan +y, into the hall).
+  const H = 3.2;
+  const T = 0.1;
+  const openings = [
+    { s: 2.5, e: 3.5, lo: 0, hi: 2.1 },
+    { s: 7.1, e: 8.9, lo: 0, hi: 2.1 },
+    { s: 9.8, e: 11.2, lo: 0.9, hi: 2.2 },
+  ];
+  const inWall = (p: Vector3) => p.x > 0 && p.x < 12 && p.y > 0 && p.y < H && Math.abs(p.z) < T && !openings.some((o) => p.x > o.s && p.x < o.e && p.y > o.lo && p.y < o.hi);
+  let inside = 0;
+  let inverted = 0;
+  for (const [a, b, c] of tris) {
+    const n = new Vector3().subVectors(b, a).cross(new Vector3().subVectors(c, a));
+    if (n.length() < 1e-12) continue;
+    n.normalize();
+    const mid = new Vector3().add(a).add(b).add(c).multiplyScalar(1 / 3);
+    if (inWall(mid.clone().addScaledVector(n, 1e-3))) inside++; // a face with wall in FRONT of it: hidden inside
+    if (!inWall(mid.clone().addScaledVector(n, -1e-3))) inverted++; // nothing behind it: not on the wall
+  }
+  assert(tris.length > 0 && inside === 0 && inverted === 0, `the wall round its openings has every face on its outside, facing out (${inside} inside it, ${inverted} with no wall behind)`);
+  // The face toward the hall: what it covers is the wall's own area (no overlap, no gap), and no corner
+  // of it lies part way along another's edge.
+  const front = tris.filter(([a, b, c]) => [a, b, c].every((v) => Math.abs(v.z - T) < 1e-6));
+  const area = front.reduce((t, [a, b, c]) => t + new Vector3().subVectors(b, a).cross(new Vector3().subVectors(c, a)).length() / 2, 0);
+  const wallArea = 12 * H - openings.reduce((t, o) => t + (o.e - o.s) * (o.hi - o.lo), 0);
+  const corners = front.flat();
+  let tees = 0;
+  for (const t of front)
+    for (let k = 0; k < 3; k++) {
+      const a = t[k];
+      const b = t[(k + 1) % 3];
+      const ab = new Vector3().subVectors(b, a);
+      const len2 = ab.lengthSq();
+      for (const v of corners) {
+        const u = new Vector3().subVectors(v, a).dot(ab) / len2;
+        if (u <= 1e-6 || u >= 1 - 1e-6) continue;
+        if (new Vector3().subVectors(v, a).addScaledVector(ab, -u).length() < 1e-6) tees++;
+      }
+    }
+  assert(Math.abs(area - wallArea) < 1e-4 && tees === 0, `the wall's face toward the hall is watertight: ${area.toFixed(4)} m² drawn of ${wallArea.toFixed(4)}, ${tees} corners part way along an edge`);
+  assert(!out.nodes().some((n) => n.kind === "body" && n.id.startsWith("door:")), "nothing over an opening is a body of its own: it is the wall's face");
 }
 
 if (failed) {
