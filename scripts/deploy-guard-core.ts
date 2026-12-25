@@ -18,7 +18,9 @@
 // compared all the same, against the LF and the CRLF form of the file: a row whose hash is neither was
 // edited after it ran (a warning), and an unknown row whose hash is a missing entry's file is the same
 // migration renumbered after it was applied. ONLY that hash twin is "already applied": an unknown row
-// with no twin says nothing about a missing entry, which stays db:migrate:prod's to apply.
+// with no twin says nothing about a missing entry, which stays db:migrate:prod's to apply. And the fix
+// for a twin keeps an ORDER: moving its row to the new `when` makes that `when` the newest, so every
+// other missing entry older than it is applied first, or drizzle-kit would skip it (`renumberOrder`).
 //
 // No message names a host. The repository is public and the build log is only as private as a Vercel
 // setting, so the log says "the production database", and a driver's message loses its host, its
@@ -54,6 +56,10 @@ export const DOC_REF = 'docs/decisions/platform.md, "A production build refuses 
 
 /** The flag for the run Ravid makes on his machine before a merge (`npm run deploy-guard:dry-run`). */
 export const DRY_RUN_FLAG = "--dry-run";
+
+/** The dry run's other argument: the .env.local to read (./.env.local when absent). Not `--env-file`:
+ *  Node reads that one itself, wherever it stands in the command line. */
+export const ENV_LOCAL_FLAG = "--env-local";
 
 // ── The journal ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -158,6 +164,31 @@ export function migrationGap(entries: HashedEntry[], rows: AppliedRow[]): Migrat
 const day = (when: number) => new Date(when).toISOString().slice(0, 16).replace("T", " ");
 /** A created_at as the number to type in SQL, with its date for a person. */
 const stamp = (n: number) => `${n}, ${day(n)}`;
+const tags = (list: { tag: string }[]) => list.map((e) => e.tag).join(", ");
+
+/** The order a renumbering's fix must keep. Moving an ALREADY APPLIED row to its new `when` makes that
+ *  `when` the newest, and drizzle-kit migrate then SKIPS every missing migration older than it. So the
+ *  missing entries that are neither skipped nor renumbered split in two: `first`, older than the newest
+ *  new `when` among the renumbered, to apply BEFORE any UPDATE (each is newer than every row today, so
+ *  it still can be); and `after`, newer, for db:migrate:prod once the rows are moved. Both tools print it. */
+export function renumberOrder(gap: Pick<MigrationGap, "missing" | "skipped" | "renumbered">): { first: HashedEntry[]; after: HashedEntry[] } {
+  if (!gap.renumbered.length) return { first: [], after: [] };
+  const aside = new Set([...gap.skipped.map((e) => e.tag), ...gap.renumbered.map((r) => r.tag)]);
+  const top = Math.max(...gap.renumbered.map((r) => r.when));
+  const plain = gap.missing.filter((e) => !aside.has(e.tag));
+  return { first: plain.filter((e) => e.when < top), after: plain.filter((e) => e.when > top) };
+}
+
+/** The line for `first`, shared with db:migrate:prod. From this checkout db:migrate:prod refuses (a
+ *  renumbered entry is listed), so it names the two ways that work. */
+export function applyFirstLine(first: JournalEntry[], renumbered: JournalEntry[]): string {
+  const one = first.length === 1;
+  return (
+    `Apply ${tags(first)} FIRST, before any UPDATE: moving a row to its new \`when\` makes every missing migration older than that \`when\` SKIPPED. ` +
+    `Apply ${one ? "it" : "them"} with \`npm run db:migrate:prod\` from a checkout whose journal holds ${one ? "it" : "them"} but not ${tags(renumbered)} ` +
+    `(for example the commit that merged ${first[first.length - 1].tag}), or as ${one ? "its" : "each one's"} SQL and row by hand (${DOC_REF}).`
+  );
+}
 
 /** The message for rows with no created_at, shared with db:migrate:prod (which refuses on them too). */
 export function nullRowsLine(nulls: number): string {
@@ -219,10 +250,14 @@ export function verdict(gap: MigrationGap, total: number): { ok: boolean; lines:
   }
   const plain = gap.missing.filter((e) => !skipped.has(e.tag) && !renumbered.has(e.tag));
   if (renumbered.size) {
+    const { first, after } = renumberOrder(gap);
     lines.push(
-      "Do NOT run db:migrate:prod while an ALREADY APPLIED one is listed: its statements already ran, a second run fails, and db:migrate:prod refuses.",
-      `Move each one's row to its new \`when\` by hand, one UPDATE (${DOC_REF})` +
-        (plain.length ? "; then run `npm run db:migrate:prod` for the rest" : "") +
+      "Do NOT run db:migrate:prod from this commit's checkout while an ALREADY APPLIED one is listed: its statements already ran, a second run fails, and db:migrate:prod refuses.",
+    );
+    if (first.length) lines.push(applyFirstLine(first, gap.renumbered));
+    lines.push(
+      `${first.length ? "Only then move" : "Move"} each ALREADY APPLIED row to its new \`when\` by hand, one UPDATE (${DOC_REF})` +
+        (after.length ? `; then run \`npm run db:migrate:prod\` from this commit's checkout for ${tags(after)}` : "") +
         "; then redeploy this deployment in Vercel.",
     );
   } else if (plain.length) {
@@ -274,28 +309,76 @@ export function guardMode(env: Record<string, string | undefined>): GuardMode {
   return { action: "skip", why: "VERCEL_ENV is not set (a local or CI build), and only a Vercel production build is checked" };
 }
 
-/** `--dry-run`: the production check, run by hand on Ravid's machine before a merge, with .env.local
+/** The runner's arguments. A build passes none. The dry run is `--dry-run`, with `--env-local <path>`
+ *  when the .env.local to read is not ./.env.local (the main checkout's, from a worktree of a branch).
+ *  Anything else is refused, and never printed (it could be a pasted connection string): a build reads
+ *  no file, and an argument the guard ignored would only look as if it did something. */
+export function guardArgs(argv: string[]): { dryRun: boolean; envLocal: string | null; problem?: string } {
+  let dryRun = false;
+  let envLocal: string | null = null;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === DRY_RUN_FLAG) dryRun = true;
+    else if (a === ENV_LOCAL_FLAG || a.startsWith(`${ENV_LOCAL_FLAG}=`)) {
+      const value = a === ENV_LOCAL_FLAG ? argv[++i] : a.slice(ENV_LOCAL_FLAG.length + 1);
+      if (!value?.trim() || value.startsWith("--")) return { dryRun, envLocal, problem: `${ENV_LOCAL_FLAG} needs the path of a .env.local after it` };
+      envLocal = value;
+    } else {
+      return { dryRun, envLocal, problem: `the guard was handed an argument it does not take (not printed); it takes ${DRY_RUN_FLAG} and ${ENV_LOCAL_FLAG} <path> only` };
+    }
+  }
+  if (envLocal !== null && !dryRun) return { dryRun, envLocal, problem: `${ENV_LOCAL_FLAG} belongs to ${DRY_RUN_FLAG}: a build reads no .env.local` };
+  return { dryRun, envLocal };
+}
+
+/** `--dry-run`: the production check, run by hand on Ravid's machine before a merge, with a .env.local
  *  read and its PROD_DATABASE_URL standing in for the DATABASE_URL Vercel gives a production build. It
  *  can only check MORE (it never skips), and it is refused inside any build, so a `--dry-run` left in
- *  the `build` script fails every build instead of passing one. Why it is refused, or null; `env` is
- *  read after .env.local is loaded (dotenv never overwrites a variable already set). */
-export function dryRunProblem(env: Record<string, string | undefined>): string | null {
+ *  the `build` script fails every build instead of passing one. Why it is refused as a build, or null.
+ *  `env` is the process's own environment, read BEFORE any file is loaded: a build sets these three
+ *  there, and a file written by `vercel env pull` holds VERCEL and VERCEL_ENV, which must not make a
+ *  run by hand look like a build. */
+export function dryRunInBuild(env: Record<string, string | undefined>): string | null {
   const inBuild = ["VERCEL", "VERCEL_ENV", "CI"].filter((k) => env[k]?.trim());
-  if (inBuild.length) {
-    return `${DRY_RUN_FLAG} is for a run by hand before a merge, and this is a build (${inBuild.join(", ")} set). A build runs the guard without it`;
-  }
+  if (!inBuild.length) return null;
+  return `${DRY_RUN_FLAG} is for a run by hand before a merge, and this is a build (${inBuild.join(", ")} set). A build runs the guard without it`;
+}
+
+/** After the .env.local is loaded: why the dry run cannot go on, or null. */
+export function dryRunProblem(env: Record<string, string | undefined>): string | null {
   if (!env.PROD_DATABASE_URL?.trim()) {
-    return `${DRY_RUN_FLAG} reads PROD_DATABASE_URL (in .env.local) as the app's production DATABASE_URL, and it is not set`;
+    return `${DRY_RUN_FLAG} reads PROD_DATABASE_URL (from the .env.local) as the app's production DATABASE_URL, and it is not set`;
   }
   return null;
 }
 
-/** The dry run's message when the guard's own variable is missing. */
-export function dryRunMissingVariableLines(): string[] {
+/** The prompt for the guard's value, when the dry run has none: typed or pasted, never shown. */
+export const DRY_RUN_PROMPT = `${GUARD_VARIABLE}, the value you are about to put in Vercel (paste it; nothing is shown), then Enter: `;
+
+/** The dry run's message when the value is not set and there is no terminal to type it in unseen. It
+ *  never falls back to an echoing read. */
+export function dryRunNoPromptLines(): string[] {
   return [
-    `deploy guard: STOP - ${GUARD_VARIABLE} is not set. For the dry run, add the value you are about to put in Vercel`,
-    `as a line of .env.local (${GUARD_VARIABLE}=...), or set it in this shell, then run it again.`,
+    `deploy guard: STOP - ${GUARD_VARIABLE} is not set, and there is no terminal to type it in unseen (stdin is not a`,
+    "TTY, or cannot be put in raw mode: Git Bash's own window hands Node a pipe). Run it from PowerShell, Windows Terminal",
+    "or VS Code's terminal, where it asks for the value without showing it.",
   ];
+}
+
+/** The hidden prompt's keys: what one raw-mode chunk does to what is typed so far. Enter ends it;
+ *  Ctrl+C, or Ctrl+D on an empty line, cancels; Backspace takes one character back; an escape sequence
+ *  (an arrow key, a bracketed-paste marker) and any other control character are dropped, so a pasted
+ *  value ending in a newline is read whole. */
+export function hiddenKeys(value: string, chunk: string): { value: string; end?: "enter" | "cancel" } {
+  const keys = chunk.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "").replace(/\x1b[\s\S]?/g, "");
+  let typed = value;
+  for (const ch of keys) {
+    if (ch === "\r" || ch === "\n") return { value: typed, end: "enter" };
+    if (ch === "\u0003" || (ch === "\u0004" && !typed)) return { value: "", end: "cancel" };
+    if (ch === "\u007f" || ch === "\b") typed = [...typed].slice(0, -1).join("");
+    else if (ch >= " ") typed += ch;
+  }
+  return { value: typed };
 }
 
 /** The message for a production build with no connection string to check with. */

@@ -80,15 +80,17 @@ An entry that is older than the newest row and was never applied is therefore sk
 What it adds:
 - **An applied row whose hash is neither form** gets a warning, and the build goes on: the file was edited after it ran, or the row was typed.
 - **An unknown row whose hash IS a missing entry's file** is the same migration RENUMBERED after it ran. That happens when production was migrated from a branch and another PR merged first. The log says ALREADY APPLIED, gives the row's `created_at` and the new `when`, and warns off `db:migrate:prod` (which refuses while one is listed).
+
+  The fix keeps an ORDER (PR #117 third review). Moving the row to its new `when` makes that `when` the newest, so drizzle-kit would then SKIP every other missing entry older than it. The usual shape: PR A migrated from its branch, PR B merged first unmigrated, A regenerated on top of master, so A's new `when` is newer than B's. So when a missing entry with no twin is older than a renumbered one's new `when`, the log says `Apply <it> FIRST, before any UPDATE`, and how: `db:migrate:prod` from a checkout whose journal holds it but not the renumbered entry, or its SQL and row by hand. Only then the UPDATE, then `db:migrate:prod` from this checkout for the ones newer than the new `when`. `db:migrate:prod` prints the same order. Done the other way round, nothing is falsely recorded, but the slip becomes SKIPPED and costs the data step below.
 - **An unknown row with no twin, beside a missing entry,** says nothing about that entry. It is a branch's migration applied before its merge, or the old row of a renumbering whose SQL changed. The missing entry is still `db:migrate:prod`'s, and the log says so, names the unknown rows, and adds that an "already exists" failure means the second case.
 
   The first version (round 1 of the review) warned off `db:migrate:prod` for any unknown row beside a missing entry. Its own renumber remedy (an INSERT) left the old row on production for good, so every ordinary slip after one renumbering would have been told to record, by hand, a migration that never ran, and the guard would then have passed code without its columns (PR #117 re-review). Two things fix it: only a hash twin is held back, and the remedy now moves the old row instead of adding one. A failed `db:migrate:prod` is harmless: drizzle runs the batch in one transaction.
 
 `check:deploy-guard` holds all of this. It also spawns the runner itself, as the build does:
 - for every refusal that needs no network, a refused connection (no address printed), and a build with an `.env.local` holding the variable (still skipped);
-- for the dry run's refusals: inside a build, without `PROD_DATABASE_URL`, without the variable;
-- against a fake Postgres on loopback that answers the one query: a pass, a missing migration, a renumbered one, a slip beside an unknown row with no twin, a NULL row, an edited file, a permission error, a journal naming a .sql file that is not there, a server that offers no TLS, and the dry run passing and stopping;
-- `db-migrate.ts --status` against the same fake: up to date, a NULL row, a renumbered one, the slip beside an unknown row.
+- for the dry run's refusals: inside a build, without `PROD_DATABASE_URL`, an `--env-local` naming no file, and no value with no terminal (a piped stdin that must not be read or echoed); and for the arguments a build refuses (`--env-local` without `--dry-run`, an unknown one, unprinted);
+- against a fake Postgres on loopback that answers the one query: a pass, a missing migration, a renumbered one alone and with an older slip (the slip FIRST), a slip beside an unknown row with no twin, a NULL row, an edited file, a permission error, a journal naming a .sql file that is not there, a server that offers no TLS, and the dry run passing and stopping, from a `vercel env pull` file and through `--env-local`;
+- `db-migrate.ts --status` against the same fake: up to date, a NULL row, a renumbered one alone and with an older slip, the slip beside an unknown row.
 
 No line of any guard run may name a host or a port, or any run a password.
 
@@ -100,7 +102,7 @@ It asserts the exit codes, because a STOP that exits 0 is a guard that does noth
 
 `npm run db:migrate:prod` (scripts/db-migrate.ts) shares the comparison:
 - It names a skipped migration and exits 1, where it used to say "Up to date".
-- It refuses outright when a pending migration is a renumbered one, naming the row to move.
+- It refuses outright when a pending migration is a renumbered one, naming the row to move, and, first, any slip older than its new `when`.
 - It refuses on a row with no `created_at`, as the guard does. Otherwise `--status` would say "Up to date" while the first production build stops.
 - Its prompt says how many skipped ones stay unapplied.
 - A failed run says what "already exists" means.
@@ -108,10 +110,11 @@ It asserts the exit codes, because a STOP that exits 0 is a guard that does noth
 Its two reads are simple queries with no type fetch, so the check's fake can answer them.
 
 **Before the merge: the dry run (`npm run deploy-guard:dry-run`).** `db:migrate:prod -- --status` reads production through the owner role and the direct host. So it never exercises the new role, verified TLS against Neon, or the `DATABASE_URL` comparison; the first production build would. The dry run is the guard itself, by hand, read-only, on Ravid's machine: `tsx scripts/deploy-guard.ts --dry-run`.
-- It loads `.env.local`, which a build never does, and takes `PROD_DATABASE_URL` as the app's `DATABASE_URL`, as Vercel gives a production build. `DEPLOY_GUARD_DATABASE_URL` comes from the shell or from a line added to `.env.local` for the run.
+- It reads a `.env.local`, which a build never does: `./.env.local`, or the one `--env-local <path>` names. From a worktree of the branch that is the main checkout's, so no copy of production's URLs is made. (Not `--env-file`: Node reads that flag itself, wherever it stands in the command line.) It takes `PROD_DATABASE_URL` as the app's `DATABASE_URL`, as Vercel gives a production build.
+- `DEPLOY_GUARD_DATABASE_URL` comes from the shell or the file, and when neither has it, from a prompt that shows nothing: stdin in raw mode, no echo, nothing in shell history, no file edit to undo. The prompt prints only how many characters it read. With no terminal (CI, a pipe, Git Bash's own mintty window, which hands Node a pipe) it refuses; it never falls back to an echoing read. PowerShell, Windows Terminal and VS Code's terminal are terminals.
 - It then runs exactly the production path: the same refusals, verified TLS, the endpoint comparison, the one SELECT.
-- It ends with `deploy guard (dry run): PASS - exit 0` or `... STOP - exit 1`.
-- It can only check MORE: it never skips. It is refused (exit 1) when `VERCEL`, `VERCEL_ENV` or `CI` is set, so a `--dry-run` left in the `build` script fails every build and CI's `build` job, never passes one. `check:deploy-guard` asserts both, and that `build` carries no flag.
+- It ends with `deploy guard (dry run): PASS - exit 0` or `... STOP - exit 1`. A STOP on the production path adds "A production build would be refused the same way"; a refusal of the dry run's own steps (a build, no file, no `PROD_DATABASE_URL`, no value) says it is the dry run's own and says nothing about a production build.
+- It can only check MORE: it never skips. It is refused (exit 1) when `VERCEL`, `VERCEL_ENV` or `CI` is set in the process's own environment, which it reads BEFORE loading the file: a build sets them there, and a file written by `vercel env pull` holds `VERCEL` and `VERCEL_ENV`, which must not make a run by hand look like a build. So a `--dry-run` left in the `build` script fails every build and CI's `build` job, never passes one. A build takes no argument at all: `--env-local` without `--dry-run`, or anything else, is refused, and never printed (it could be a pasted connection string). `check:deploy-guard` asserts all of it, and that `build` carries no flag.
 
 **Access: a read-only role, Production only.** The guard never uses the app's own role: that role can write every table, and a build step needs one table's timestamps. The variable lives in Vercel's Production environment only. A preview builds whatever a branch holds, so a credential in Preview would be readable by any branch's code.
 
@@ -173,11 +176,12 @@ An endpoint mismatch says that the two differ, never what they are.
 
      The hash is `node -e "console.log(require('crypto').createHash('sha256').update(require('fs').readFileSync('drizzle/NNNN_<name>.sql','utf8')).digest('hex'))"`, and `when` is its journal entry's.
   3. `db:migrate:prod -- --status` must then say up to date. Then Redeploy.
-- **Renumbered (`ALREADY APPLIED`: an unknown row carries the entry's own hash):** its statements already ran under the old `when`. Do not run `db:migrate:prod`, which refuses anyway.
+- **Renumbered (`ALREADY APPLIED`: an unknown row carries the entry's own hash):** its statements already ran under the old `when`. Do not run `db:migrate:prod` from that checkout, which refuses anyway.
+  0. **If the log also says `Apply <tag> FIRST, before any UPDATE`,** a slip older than the new `when` is listed too: apply it before step 1, or the UPDATE leaves it SKIPPED. Either run `db:migrate:prod` from a checkout whose journal holds it but not the renumbered entry: the commit that merged it, `git log --first-parent --diff-filter=A --format=%h origin/master -- drizzle/<tag>.sql`, when the renumbered one merged after it. Or apply it as the skipped-after-merge data step above, its SQL and its row in one transaction. Then `--status` from this checkout names only the renumbered row.
   1. Move its row to the new `when`, in one statement. The guard's line gives both numbers (the row's `created_at` and the entry's `when`), and so does `db:migrate:prod -- --status`:
      `UPDATE drizzle.__drizzle_migrations SET created_at = <its new when>, hash = '<sha256 of the file on master>' WHERE created_at = <the row's created_at>;`
      It must say `UPDATE 1`. drizzle reads only the newest `created_at`, so this is what a run under the new `when` would have left, and no unknown row stays behind.
-  2. `--status` (now Up to date, or the rest pending), then `db:migrate:prod` for any rest, then Redeploy.
+  2. `--status` (now Up to date, or the ones newer than the new `when` pending), then `db:migrate:prod` for those, then Redeploy.
 - **`db:migrate:prod` fails with "already exists"** for an entry the guard listed as merely missing: it ran before under another `when` with different SQL (renumbered and edited), so no hash matches. The run changed nothing (one transaction). Its old row is one of the unknown rows the log lists by `created_at`. Compare that branch's file with the one on master, then, as a data step in one transaction, run only the difference and the same `UPDATE` (new `when`, master's hash).
 - **A row with no `created_at`:** give it the `when` of the migration it records (its hash says which) with an `UPDATE`, as a data step. `db:migrate:prod` refuses until then too.
 - **The variable missing, or the role refused:** the message names what to fix. Fix it in Vercel or Neon, then Redeploy.

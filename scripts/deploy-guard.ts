@@ -10,9 +10,11 @@
 //   VERCEL set, VERCEL_ENV unset                  stop: the build cannot tell whether it is production
 //   anything else                                 skip
 //   --dry-run (npm run deploy-guard:dry-run)      check as production, by hand on Ravid's machine before
-//                                                 a merge, with .env.local's PROD_DATABASE_URL standing in
-//                                                 for DATABASE_URL; refused inside any build (VERCEL,
-//                                                 VERCEL_ENV or CI set), so it can only ever check more
+//                                                 a merge, with a .env.local's PROD_DATABASE_URL standing
+//                                                 in for DATABASE_URL (./.env.local, or --env-local <path>)
+//                                                 and the guard's value asked for unseen when it is not
+//                                                 set; refused inside any build (VERCEL, VERCEL_ENV or CI
+//                                                 in the environment), so it can only ever check more
 //
 // It reads through a READ-ONLY role (USAGE on schema drizzle, SELECT on the one table), over VERIFIED TLS
 // whatever the URL says, and only when the URL names the app's own endpoint and database. Every refusal
@@ -29,6 +31,8 @@ import postgres from "postgres";
 import {
   DEADLINE_MS,
   DRY_RUN_FLAG,
+  DRY_RUN_PROMPT,
+  ENV_LOCAL_FLAG,
   GUARD_VARIABLE,
   JOURNAL_PATH,
   MIGRATIONS_DIR,
@@ -36,11 +40,14 @@ import {
   MIGRATIONS_TABLE,
   connectionOptions,
   databaseMismatch,
-  dryRunMissingVariableLines,
+  dryRunInBuild,
+  dryRunNoPromptLines,
   dryRunProblem,
   explainError,
+  guardArgs,
   guardMode,
   hashedEntries,
+  hiddenKeys,
   isPostgresUrl,
   journalProblem,
   migrationGap,
@@ -53,29 +60,93 @@ import {
   type JournalEntry,
 } from "./deploy-guard-core";
 
-const dryRun = process.argv.slice(2).includes(DRY_RUN_FLAG);
+const args = guardArgs(process.argv.slice(2));
+const dryRun = args.dryRun;
+/** False while the dry run is on its own steps (the build check, the file, the value): a refusal there
+ *  says nothing about a production build. True from the first step a production build takes too. */
+let productionPath = !dryRun;
 
 function stop(lines: string[]): never {
   for (const line of lines) console.error(line);
-  if (dryRun) console.error("deploy guard (dry run): STOP - exit 1. A production build would be refused the same way.");
+  if (dryRun) {
+    console.error(
+      productionPath
+        ? "deploy guard (dry run): STOP - exit 1. A production build would be refused the same way."
+        : "deploy guard (dry run): STOP - exit 1. The dry run's own refusal: it says nothing about a production build.",
+    );
+  }
   process.exit(1);
 }
 
-/** The dry run's environment: .env.local loaded (only here: a build never reads it), and the app's
- *  production URL as DATABASE_URL, as Vercel gives a production build. */
-function dryRunMode(): GuardMode {
-  config({ path: ".env.local", quiet: true });
+type Asked = { value: string } | { refused: "no terminal" | "cancelled" };
+
+/** Asks for a value without showing it: raw mode, so the terminal echoes nothing, and nothing is
+ *  written back but the prompt. "no terminal" when stdin cannot do that; it never falls back to an
+ *  echoing read. */
+function askUnseen(prompt: string): Promise<Asked> {
+  const stdin = process.stdin;
+  if (!stdin.isTTY || typeof stdin.setRawMode !== "function") return Promise.resolve({ refused: "no terminal" });
+  try {
+    stdin.setRawMode(true);
+  } catch {
+    return Promise.resolve({ refused: "no terminal" });
+  }
+  process.stdout.write(prompt);
+  return new Promise((resolve) => {
+    let typed = "";
+    const done = (value: Asked) => {
+      stdin.off("data", onData);
+      stdin.setRawMode(false);
+      stdin.pause();
+      process.stdout.write("\n");
+      resolve(value);
+    };
+    const onData = (chunk: Buffer | string) => {
+      const next = hiddenKeys(typed, chunk.toString("utf8"));
+      typed = next.value;
+      if (next.end === "enter") done({ value: typed });
+      else if (next.end === "cancel") done({ refused: "cancelled" });
+    };
+    stdin.on("data", onData);
+    stdin.resume();
+  });
+}
+
+/** The dry run's environment: the process's own checked for a build first, then a .env.local loaded
+ *  (only here: a build never reads one), the app's production URL as DATABASE_URL, as Vercel gives a
+ *  production build, and the guard's value asked for unseen when neither the shell nor the file has it. */
+async function dryRunMode(): Promise<GuardMode> {
+  const inBuild = dryRunInBuild(process.env);
+  if (inBuild) stop([`deploy guard: STOP - ${inBuild}.`]);
+  const file = path.resolve(args.envLocal ?? ".env.local");
+  if (!existsSync(file)) {
+    stop([`deploy guard: STOP - ${DRY_RUN_FLAG} reads PROD_DATABASE_URL from a .env.local, and there is none at ${file}. Name one with ${ENV_LOCAL_FLAG} <path>.`]);
+  }
+  config({ path: file, quiet: true });
   const refused = dryRunProblem(process.env);
-  if (refused) stop([`deploy guard: STOP - ${refused}.`]);
+  if (refused) stop([`deploy guard: STOP - ${refused} in ${file}.`]);
   process.env.DATABASE_URL = process.env.PROD_DATABASE_URL!.trim();
+  if (!process.env[GUARD_VARIABLE]?.trim()) {
+    // A typed value is still a value from outside: every check below holds it as it holds Vercel's.
+    const asked = await askUnseen(DRY_RUN_PROMPT);
+    if ("refused" in asked) {
+      stop(asked.refused === "no terminal" ? dryRunNoPromptLines() : ["deploy guard: STOP - cancelled; nothing was read."]);
+    }
+    const typed = asked.value.trim();
+    if (!typed) stop(["deploy guard: STOP - nothing was typed."]);
+    process.env[GUARD_VARIABLE] = typed;
+    console.log(`deploy guard: ${GUARD_VARIABLE} read (${typed.length} characters, not shown).`);
+  }
   return {
     action: "run",
-    note: `dry run - checked exactly as a production build is, with PROD_DATABASE_URL as its DATABASE_URL. Read-only: one SELECT, nothing written`,
+    note: `dry run - checked exactly as a production build is, with PROD_DATABASE_URL from ${file} as its DATABASE_URL. Read-only: one SELECT, nothing written`,
   };
 }
 
 async function main() {
-  const mode = dryRun ? dryRunMode() : guardMode(process.env);
+  if (args.problem) stop([`deploy guard: STOP - ${args.problem}.`]);
+  const mode = dryRun ? await dryRunMode() : guardMode(process.env);
+  productionPath = true;
   if (mode.action === "skip") {
     console.log(`deploy guard: skipped - ${mode.why}.`);
     return;
@@ -84,7 +155,7 @@ async function main() {
 
   // ── Everything that can be refused without the network ─────────────────────────────────────────
   const url = process.env[GUARD_VARIABLE]?.trim();
-  if (!url) stop(dryRun ? dryRunMissingVariableLines() : missingVariableLines());
+  if (!url) stop(missingVariableLines());
   if (!isPostgresUrl(url)) {
     stop([`deploy guard: STOP - ${GUARD_VARIABLE} is set but is not a postgres:// connection string. Its value is not printed.`]);
   }
