@@ -173,7 +173,7 @@ function Plan({
                 aria-hidden
                 className={
                   "nums flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-sm text-[13px] font-bold " +
-                  (confirm ? "bg-ink text-canvas" : "bg-accent-tint text-accent")
+                  (confirm ? "bg-cta text-on-cta" : "bg-accent-tint text-accent")
                 }
               >
                 {first + i}
@@ -283,7 +283,7 @@ function Timeline({ offsets }: { offsets: CheckpointOffsets }) {
       })}
 
       <div className="absolute top-[61px] flex -translate-x-1/2 flex-col items-center" style={{ left: `${PAD}%` }}>
-        <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-ink text-canvas">
+        <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-cta text-on-cta">
           <Flag className="h-2.5 w-2.5" strokeWidth={2.25} />
         </span>
         <span className="mt-0.5 whitespace-nowrap text-xs font-bold text-ink">האירוע</span>

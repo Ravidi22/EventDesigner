@@ -132,7 +132,7 @@ export function BrandingSection({ initialSettings }: { initialSettings: Business
   );
 
   return (
-    <section className="flex h-[calc(100dvh-140px)] min-h-[620px] flex-col overflow-hidden rounded-md border border-border bg-surface">
+    <section className="flex h-[calc(100dvh-140px)] min-h-[620px] flex-col overflow-hidden rounded-lg card">
       <header className="flex items-start justify-between gap-4 border-b border-border-soft px-6 py-5">
         <div className="min-w-0">
           <h2 className="font-display text-h2 text-ink">מיתוג מסמכים</h2>

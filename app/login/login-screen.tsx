@@ -127,7 +127,7 @@ export function LoginScreen({ google, canReset }: { google: boolean; canReset: b
       // Which door they came in by, when they came in by one (the landing page's entry menu). It
       // changes the words and where "new account" leads — never the form, which signs in whoever
       // the account turns out to be.
-      // Board 1b/2b's headline on the plain door: "מסקיצה / לאירוע." with the event in plum. Which
+      // Board 1b/2b's headline on the plain door: "מסקיצה / לאירוע." with the event in peony. Which
       // door they came in by, when they came in by one (the landing page's entry menu), changes the
       // words and where "new account" leads — never the form, which signs in whoever the account
       // turns out to be.

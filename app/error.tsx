@@ -24,7 +24,7 @@ export default function RootError({
         <Wordmark tone="solid" className="text-[34px]" />
       </Link>
 
-      <div className="w-full max-w-md rounded-lg bg-surface px-6 shadow-floating">
+      <div className="w-full max-w-md rounded-lg bg-surface px-6 shadow-card">
         <ErrorPanel error={error} retry={unstable_retry} />
       </div>
 

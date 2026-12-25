@@ -5,7 +5,7 @@ import { NO_INDEX, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, TITLE_TEMPLATE, open
 import { THEME_SCRIPT } from "@/lib/theme/script";
 import "./globals.css";
 
-// Paper & Ink's faces (DESIGN.md). Assistant carries every Hebrew word: headlines at 800, the UI and
+// The faces (DESIGN.md). Assistant carries every Hebrew word: headlines at 800, the UI and
 // running text at 400–700.
 const assistant = Assistant({
   variable: "--font-assistant",

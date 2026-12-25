@@ -146,7 +146,7 @@ const FAQ: { q: string; a: string }[] = [
 
 // The drawing sheet's two link-buttons (components/button.tsx's primary and outline, as links).
 const inkCta =
-  "press inline-flex h-11 items-center justify-center rounded-full bg-ink px-5 text-sm font-bold whitespace-nowrap text-canvas transition-colors hover:bg-ink-hover";
+  "press inline-flex h-11 items-center justify-center rounded-full bg-cta px-5 text-sm font-bold whitespace-nowrap text-on-cta transition-colors hover:bg-cta-hover";
 const lineCta =
   "press inline-flex h-11 items-center justify-center rounded-full border-[1.5px] border-ink px-5 text-sm font-bold whitespace-nowrap text-ink transition-colors hover:bg-tray";
 

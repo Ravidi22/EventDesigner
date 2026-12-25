@@ -65,7 +65,7 @@ export function LegalPage({ slug }: { slug: LegalSlug }) {
         <div className="grid grid-cols-1 items-start min-[901px]:grid-cols-[248px_minmax(0,calc(68ch+130px))] min-[901px]:gap-12">
           <LegalToc entries={entries} slug={slug} />
 
-          <article className="min-w-0 rounded-lg border border-border bg-surface px-5 pt-7 pb-8 min-[901px]:px-16 min-[901px]:pt-14 min-[901px]:pb-16">
+          <article className="min-w-0 rounded-lg card px-5 pt-7 pb-8 min-[901px]:px-16 min-[901px]:pt-14 min-[901px]:pb-16">
             <div className="max-w-[68ch] text-body text-ink-soft">
               <h1 className="font-display text-h1 text-ink">{doc.title}</h1>
               <p className="mt-3 text-caption text-ink-soft">
@@ -140,7 +140,7 @@ function Block({ block, slug }: { block: LegalBlock; slug: LegalSlug }) {
 function ContactCard({ contact, slug }: { contact: LegalContact; slug: LegalSlug }) {
   const Icon = CONTACT_ICON[slug];
   return (
-    <div className="mt-4 rounded-md border border-border bg-surface">
+    <div className="mt-4 rounded-lg card">
       <div className="flex items-center gap-3 border-b border-border-soft p-4 min-[901px]:px-6 min-[901px]:py-[18px]">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-accent-tint text-accent">
           <Icon aria-hidden className="h-[18px] w-[18px]" strokeWidth={1.75} />

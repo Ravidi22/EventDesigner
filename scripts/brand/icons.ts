@@ -4,9 +4,9 @@
 //
 //   npm run brand:icons   — writes the three files; commit them.
 //
-// The mark is the wordmark's "E." in the Paper & Ink language (2026-12-10, the redesign): the E in ink,
-// the dot in plum, on a sheet of paper. The earlier lavender-mesh tile belonged to the Lit Studio
-// system this replaced. No gradient, no shadow: the language has neither, and at 16px they were mud.
+// The mark is the wordmark's "E." in the colours of "The Garden" (DESIGN.md, 2026-12-25): the E in
+// cream and the dot a peony, on the bottle green of the app's own rail — so the tab looks like the
+// product. No gradient and no shadow: at 16px they were mud.
 // It is DRAWN, not set in Urbanist: a browser draws a favicon without the page's web fonts, so a <text>
 // would fall back to whatever sans the machine has. The E is Urbanist 900's geometry — a stem and three
 // square-ended arms, the middle one shorter.
@@ -16,10 +16,9 @@ import sharp from "sharp";
 
 const APP = join(process.cwd(), "app");
 
-const PAPER = "#f4f1eb"; // --color-canvas
-const RULE = "#cfc7ba"; // --color-border: the sheet's edge, so the tile holds on a white tab strip
-const E_INK = "#1d1a16"; // --color-ink
-const DOT_INK = "#93398e"; // --color-accent, oklch(0.5 0.16 330) in sRGB
+const LEAF = "#0d3b2b"; // the rail (.rail in app/globals.css)
+const E_INK = "#f7fbf4"; // --color-on-hero
+const DOT_INK = "#ff8fbd"; // --color-peony
 
 /** The mark on a 512 grid. `rounded` = the tile's own corners (the tab); an Apple icon is full-bleed
  *  and iOS rounds it. */
@@ -32,15 +31,8 @@ function markSvg({ rounded }: { rounded: boolean }): string {
   const mid = 170; // the middle arm is the short one
   const r = 36; // the dot
   const rx = rounded ? 112 : 0;
-  // The sheet's edge, drawn inside the tile so a corner never clips it — on the tab only: iOS cuts its
-  // own corners into the full-bleed Apple icon, which would slice a drawn edge.
-  const edge = 10;
-  const sheetEdge = rounded
-    ? `<rect x="${edge / 2}" y="${edge / 2}" width="${512 - edge}" height="${512 - edge}" rx="${rx - edge / 2}" fill="none" stroke="${RULE}" stroke-width="${edge}"/>`
-    : "";
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="${rx}" fill="${PAPER}"/>
-  ${sheetEdge}
+  <rect width="512" height="512" rx="${rx}" fill="${LEAF}"/>
   <g fill="${E_INK}">
     <rect x="${x}" y="${top}" width="${S}" height="${h}"/>
     <rect x="${x}" y="${top}" width="${w}" height="${S}"/>

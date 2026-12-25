@@ -17,7 +17,7 @@ export function TwoStepNudge() {
   // Read after mount: the server cannot know what this browser put away.
   if (!mounted || hidden || twoStepNudgeDismissed()) return null;
   return (
-    <div role="status" className="mb-6 flex flex-wrap items-center gap-3.5 rounded-md bg-surface px-[18px] py-3.5 shadow-floating">
+    <div role="status" className="mb-6 flex flex-wrap items-center gap-3.5 rounded-lg bg-surface px-[18px] py-3.5 shadow-card">
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-accent-tint text-accent">
         <ShieldCheck className="h-[18px] w-[18px]" strokeWidth={1.75} />
       </span>

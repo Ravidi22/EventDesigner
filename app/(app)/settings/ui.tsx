@@ -22,7 +22,7 @@ export function Panel({
   className?: string;
 }) {
   return (
-    <section className={`rounded-md border border-border bg-surface ${className}`}>
+    <section className={`rounded-lg card ${className}`}>
       <header className="flex items-start justify-between gap-4 border-b border-border-soft px-6 py-5">
         <div className="min-w-0">
           <h2 className="font-display text-h2 text-ink">{title}</h2>

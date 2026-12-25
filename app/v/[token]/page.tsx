@@ -20,7 +20,7 @@ export default async function SharedScenePage({ params }: { params: Promise<{ to
   if (!scene) {
     return (
       <div dir="rtl" className="flex min-h-dvh items-center justify-center bg-bg p-4">
-        <div className="flex max-w-sm flex-col items-center gap-3 rounded-md bg-surface p-6 text-center shadow-floating">
+        <div className="flex max-w-sm flex-col items-center gap-3 rounded-lg bg-surface p-6 text-center shadow-card">
           <Wordmark tone="mono" className="text-[26px]" />
           <p className="text-sm text-ink">הקישור אינו פעיל.</p>
           <p className="text-[13px] text-muted">אם קיבלתם אותו מהסטודיו, בקשו קישור חדש.</p>
@@ -32,7 +32,7 @@ export default async function SharedScenePage({ params }: { params: Promise<{ to
   const { event, studio } = scene;
   return (
     <div dir="rtl" className="flex h-dvh flex-col gap-3 bg-bg p-3">
-      <header className="flex min-h-14 shrink-0 items-center gap-3 rounded-md bg-surface px-4 py-2 shadow-floating">
+      <header className="flex min-h-14 shrink-0 items-center gap-3 rounded-lg bg-surface px-4 py-2 shadow-card">
         <Wordmark tone="mono" className="hidden text-[22px] sm:block" />
         <div className="min-w-0 flex-1 leading-tight">
           <h1 className="truncate text-base font-bold text-ink">{event.title}</h1>
@@ -49,7 +49,7 @@ export default async function SharedScenePage({ params }: { params: Promise<{ to
           )}
         </span>
       </header>
-      <main className="min-h-0 flex-1 overflow-hidden rounded-md bg-surface shadow-floating">
+      <main className="min-h-0 flex-1 overflow-hidden rounded-lg bg-surface shadow-card">
         <ClientSceneView scene={scene} />
       </main>
     </div>

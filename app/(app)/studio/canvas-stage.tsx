@@ -3569,7 +3569,7 @@ const DrapeNode = memo(function DrapeNode({
       />
       {/* Its pleats — the fabric gathered on the rail, in the row's style — so a drape reads as
           cloth, not as paint. */}
-      {!bare && <DrapePleatsAlong line={cloth} depthMm={DRAPE_MM} ink={isDark(colour) ? "#ffffff" : "var(--color-ink)"} opacity={isDark(colour) ? 0.45 : 0.35} style={style} />}
+      {!bare && <DrapePleatsAlong line={cloth} depthMm={DRAPE_MM} ink={isDark(colour) ? "#ffffff" : "var(--color-item-ink)"} opacity={isDark(colour) ? 0.45 : 0.35} style={style} />}
       {/* A rod's own marks: the rod and a post at every end and bend but a cantilevered tip — a bare
           rod in its own shade, at its thickness. */}
       {line.posts && <RodMarks path={line.path} posts={line.posts} postMm={postMm} ink={bare ? "var(--color-ink)" : "var(--color-ink-soft)"} rodMm={bare ? rodMm : undefined} fill={bare ? colour : undefined} />}
@@ -4195,7 +4195,7 @@ const TableNode = memo(function TableNode({
     fillOpacity: overflow || !clothColour ? style.fillOpacity : 1,
     // Under a cloth the table's own edge is only a crease in the fabric — still there, so the
     // tabletop reads, but quiet. Selection and overflow keep their full weight.
-    stroke: selected ? "var(--color-accent)" : overflow ? "var(--color-warn)" : clothColour ? "var(--color-ink)" : style.stroke,
+    stroke: selected ? "var(--color-accent)" : overflow ? "var(--color-warn)" : clothColour ? "var(--color-item-ink)" : style.stroke,
     strokeOpacity: selected || overflow || !clothColour ? style.strokeOpacity : 0.22,
     strokeWidth: selected ? 4 : clothColour && !overflow ? 1 : style.strokeWidth,
     strokeDasharray: style.dashArray.length ? style.dashArray.join(" ") : undefined,
@@ -4209,6 +4209,8 @@ const TableNode = memo(function TableNode({
   const labelAt = labelled ? labelAnchor(footprint) : { x: 0, y: 0 };
   const upright = uprightTransform(table.rotation, table.mirrored);
   const darkCloth = !!clothColour && isDark(clothColour);
+  // A bare table painted by its row or by hand keeps its colour at night, as a cloth does (`.on-item`).
+  const ownFill = !style.fill.startsWith("var(") && style.fillOpacity > 0.5;
   const tableProduct = table.variantId ? resolve(table.variantId)?.product : undefined;
   const tableSurface = clothColour || overflow ? undefined : anySurface(tableProduct?.appearance) ? tableProduct?.appearance : undefined;
 
@@ -4262,7 +4264,7 @@ const TableNode = memo(function TableNode({
           count also gives up its full/over colours (neither reads on it; the bar still says which) —
           accent while selected. */}
       {labelled && (
-        <g transform={`translate(${labelAt.x} ${labelAt.y})${upright ? ` ${upright}` : ""}`} className="pointer-events-none">
+        <g transform={`translate(${labelAt.x} ${labelAt.y})${upright ? ` ${upright}` : ""}`} className={"pointer-events-none" + (clothColour || overflow || ownFill ? " on-item" : "")}>
           <TableLabel
             x={0}
             y={0}
@@ -4882,7 +4884,8 @@ function PlacementNodeView({
   const fillOpacity = shade ? 1 : style.fillOpacity;
   // What is written inside has to stay readable on whatever the fill is (TableNode's rule for a
   // cloth): dark ink on a light fill, light on a dark one. An overhead item is never filled.
-  const dark = !overhead && !!own && fillOpacity > 0.5 && isDark(own);
+  const onOwn = !overhead && !!own && fillOpacity > 0.5;
+  const dark = onOwn && isDark(own);
   // At the size it was stretched to, when its row is resizable (Product.resize).
   const footprint: Footprint = shape ?? placementFootprint(placement);
   // A stage writes nothing inside itself — its outline, front and stairs already say what it is,
@@ -5115,7 +5118,7 @@ function PlacementNodeView({
           dominantBaseline="central"
           fill={dark ? "var(--color-canvas)" : "var(--color-ink)"}
           style={{ fontSize }}
-          className="pointer-events-none"
+          className={"pointer-events-none" + (onOwn ? " on-item" : "")}
         >
           {shown}
         </text>
@@ -5126,7 +5129,7 @@ function PlacementNodeView({
       {Icon && (
         <g
           transform={`translate(${labelAt.x - iconSize / 2} ${labelAt.y - iconSize / 2}) scale(${iconSize / 24})`}
-          className="pointer-events-none"
+          className={"pointer-events-none" + (onOwn ? " on-item" : "")}
         >
           {createElement(Icon, {
             width: 24,

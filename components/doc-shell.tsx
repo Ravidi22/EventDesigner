@@ -95,7 +95,7 @@ export function CollapsedAction({ action }: { action: FootAction }) {
       disabled={action.disabled}
       title={action.label}
       aria-label={action.label}
-      className="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-canvas transition-colors hover:bg-ink-hover disabled:cursor-not-allowed disabled:opacity-50"
+      className="flex h-9 w-9 items-center justify-center rounded-full bg-cta text-on-cta transition-colors hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-50"
     >
       <action.icon className="h-4 w-4" strokeWidth={2} />
     </button>
@@ -133,7 +133,7 @@ export function CheckRow({
         aria-hidden
         className={
           "flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border-[1.5px] " +
-          (on ? "border-ink bg-ink text-canvas" : disabled ? "border-border bg-surface" : "border-quiet bg-surface")
+          (on ? "border-ink bg-cta text-on-cta" : disabled ? "border-border bg-surface" : "border-quiet bg-surface")
         }
       >
         {on && <Check className="h-3 w-3" strokeWidth={3} />}

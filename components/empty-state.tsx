@@ -16,8 +16,8 @@ import type { ReactNode } from "react";
 // instead of re-deriving it.
 
 /** The same four elements at two scales. `page` owns a whole screen on the light plane; `card` is
- *  the compact sibling that sits on the dashboard's plum sheet (today's events), where
- *  `text-ink` on plum would be unreadable and `py-20` would burst the box. Named for the surface
+ *  the compact sibling that sits on the dashboard's hero (today's events), where
+ *  `text-ink` on the green would be unreadable and `py-20` would burst the box. Named for the surface
  *  rather than the colour, because the scale and the palette follow from it together. */
 const SHAPE = {
   page: {
@@ -28,7 +28,7 @@ const SHAPE = {
     body: "mt-2 text-sm leading-relaxed text-ink-soft",
     action: "mt-6",
   },
-  /** `card`'s scale on a WHITE dashboard tile (today's meetings, beside the plum events tile). */
+  /** `card`'s scale on a WHITE dashboard tile (today's meetings, beside the hero events tile). */
   tile: {
     root: "flex-1 px-4 py-8",
     frame: "mb-4 h-11 w-11 rounded-md border border-border bg-canvas",
@@ -40,11 +40,11 @@ const SHAPE = {
   card: {
     // flex-1 so it centres in a card that stretches to its grid row rather than to this content.
     root: "flex-1 px-4 py-8",
-    // On the plum sheet: paper type, and a frame drawn in a line of it.
-    frame: "mb-4 h-11 w-11 rounded-md border border-on-plum/30 bg-on-plum/10",
-    glyph: "h-5 w-5 text-on-plum",
-    title: "text-base font-semibold text-on-plum",
-    body: "mt-1.5 text-[13px] leading-relaxed text-on-plum/80",
+    // On the hero: cream type, and a frame drawn in a line of it.
+    frame: "mb-4 h-11 w-11 rounded-md border border-on-hero/30 bg-on-hero/10",
+    glyph: "h-5 w-5 text-on-hero",
+    title: "text-base font-semibold text-on-hero",
+    body: "mt-1.5 text-[13px] leading-relaxed text-on-hero/80",
     action: "mt-5",
   },
 } as const;

@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 // Board 1b of the sign-in redesign (claude.ai/design "Login Redesign", 2026-12-09): "from sketch to
 // event" on paper. A hall is drawn in pencil — the walls, the stage, the dance floor, twenty round
 // tables as dashed circles — and then the event is wiped in over it from the reading edge, the same
-// hall dressed: linen on the tables, chairs set, light on the floor, a flower on every table. A plum
+// hall dressed: linen on the tables, chairs set, light on the floor, a flower on every table. A peony
 // scan line carries the wipe. FIG. 01 / FIG. 02 under the frame name the two states.
 //
 // Pure SVG and CSS (the ev-* keyframes in app/globals.css), one 10 s loop. Every element's RESTING
@@ -67,7 +67,7 @@ function Sketch() {
 }
 
 /** The same hall dressed — FIG. 02. Ink lines, linen rounds with their chairs, the stage and the
- *  floor laid, warm light on the floor and a plum flower on every table. */
+ *  floor laid, warm light on the floor and a peony on every table. */
 function Dressed() {
   return (
     <svg viewBox="0 0 560 640" className="h-full w-full overflow-visible">

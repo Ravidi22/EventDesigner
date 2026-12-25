@@ -73,7 +73,7 @@ export function WeekView({
   }));
 
   return (
-    <div className="overflow-hidden rounded-md border border-border bg-surface">
+    <div className="overflow-hidden rounded-lg card">
       <div className="grid grid-cols-7 border-b border-border text-xs font-semibold text-muted">
         {WEEK_DAYS.map((d) => (
           <div key={d} className="px-2.5 py-2">
@@ -92,7 +92,7 @@ export function WeekView({
           return (
             <div key={day} className={"flex min-h-[128px] flex-col gap-1 border-border-soft p-1.5 " + (i % 7 !== 6 ? "border-e " : "") + (i < 7 ? "border-b " : "") + (day < today ? "bg-inset/60" : "")}>
               <div className="flex items-center gap-1.5 px-1 text-xs">
-                <span className={"nums font-bold " + (isToday ? "rounded-pill bg-ink px-1.5 text-canvas" : "text-ink-soft")}>{dm(day)}</span>
+                <span className={"nums font-bold " + (isToday ? "rounded-pill bg-peony px-1.5 text-on-peony" : "text-ink-soft")}>{dm(day)}</span>
                 {isToday && <span className="font-semibold text-accent">היום</span>}
               </div>
               {deliveries.map((d, k) => (

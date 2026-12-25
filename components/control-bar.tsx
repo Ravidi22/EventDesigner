@@ -23,7 +23,7 @@ export function ControlBar({
   className?: string;
 }) {
   return (
-    <div data-control-bar className={`mb-4 rounded-lg border border-border bg-surface px-4 py-3 ${className}`}>
+    <div data-control-bar className={`mb-4 rounded-lg card px-4 py-3 ${className}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-[1_1_352px] flex-wrap items-center gap-2">{start}</div>
         {end && <div className="ms-auto flex h-10 shrink-0 items-center gap-1.5">{end}</div>}

@@ -57,7 +57,7 @@ export function TextField({
    *  answer to them (a flower name, a tag). Single-line only; a textarea has no list. */
   list?: string;
 }) {
-  const inputClass = `${multiline ? `${boxedControlClassName} h-auto resize-y px-2.5 py-2` : `${controlClassName} px-0.5`} w-full placeholder:text-quiet ${
+  const inputClass = `${multiline ? `${boxedControlClassName} h-auto resize-y px-2.5 py-2` : `${controlClassName} px-3`} w-full placeholder:text-quiet ${
     error ? "border-alert hover:border-alert" : ""
   } ${className}`;
 

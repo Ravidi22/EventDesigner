@@ -1,201 +1,148 @@
-<!-- Paper & Ink (2026-12-09, feat/2026-12-06-redesign). Imported from the claude.ai/design project
-     "עיצוב מחדש של כניסה לחשבון" — "Design Language.dc.html" (the language) and "Login Redesign.dc.html"
-     (boards 1b and 2b, the sign-in). Replaces "The drawing sheet" (blueprint blue, Plex; 2026-12-06),
-     which replaced "The Lit Studio" (violet mesh). Reconciled with app/globals.css (Next.js + Tailwind v4
-     @theme). The token NAMES are the old systems' (accent, indigo-*, tint, wash) so every screen took the
-     new values without an edit. -->
+<!-- The Garden (2026-12-25, feat/2026-12-06-redesign). Replaces "Paper & Ink" (ivory, black ink, one plum;
+     2026-12-09), which replaced "The drawing sheet" and "The Lit Studio". The source of truth for values is
+     app/globals.css (Tailwind v4 @theme); the token NAMES are the old systems' (accent, indigo-*, tint, wash)
+     so every screen took the new values without an edit. `npm run check:theme` holds the contrast. -->
 ---
 name: Eve
-description: A drafting table — ivory paper, black ink, and one plum for the event's moment. Light and dark.
+description: A garden by day and the same garden at night — foliage is the structure, blooms are what happens.
 colors:
-  light:
-    paper (bg): "#f4f1eb"
-    paper-2 (tray): "#ebe6dc"
-    sheet (surface, canvas): "#fbf9f5"
-    rule (border, control-line): "#cfc7ba"
-    pencil (faint, control-line-hover): "#8a8378"
-    ink-3 (muted): "#6b655b"
-    ink-2 (ink-soft): "#5c564d"
-    ink: "#1d1a16"
-    plum (accent): "oklch(0.5 0.16 330)"
-    plum-tint (accent-wash): "oklch(0.92 0.045 330)"
-    gold: "oklch(0.78 0.11 80)"
-    alert: "oklch(0.52 0.15 30)"
-  dark:
-    paper (bg, canvas): "#14120f"
-    paper-2 (surface): "#1c1915"
-    sheet (tray): "#24201b"
-    rule (border, control-line): "#3a342d"
-    pencil (faint): "#6f685e"
-    ink-3 (muted): "#a39b8e"
-    ink-2 (ink-soft): "#c9c1b4"
-    ink: "#f2ede4"
-    plum (accent): "oklch(0.74 0.11 330)"
-    plum-tint (accent-wash): "oklch(0.30 0.05 330)"
-    gold: "oklch(0.86 0.10 85)"
-    alert: "oklch(0.72 0.14 30)"
+  light: { bg: "#e6eee3", surface: "#fcfef9", inset: "#f0f5ec", tray: "#dce7d8", border: "#cfdcca", ink: "#0d2b20", ink-soft: "#35503f", muted: "#4d6456", accent: "#b3125b", accent-wash: "#ffd0e3", cta: "#0d2b20", peony: "#ffb3d2", hero: "#0f5b41", rail: "#0d3b2b" }
+  dark: { bg: "#06140e", surface: "#0f281c", inset: "#0b2016", tray: "#1a3c2c", border: "#24493a", ink: "#f3faef", ink-soft: "#c6d9cc", muted: "#9ab5a6", accent: "#ff9fc8", accent-wash: "#5a2440", cta: "#ffa9cd", peony: "#ffb3d2", hero: "#0f5b41" }
 typography:
   ui: "Assistant — every Hebrew word; headlines 800, UI and body 400–700"
   figures: "Space Grotesk — numbers, measurements, Latin FIG captions; never running text"
   wordmark: "Urbanist 900 — the Eve. wordmark only"
-rounded:
-  sheet: "0 (rounded-none) — a page, a sheet"
-  card: "6px (rounded-md, rounded-lg) — a card, an illustration"
-  small: "4px (rounded-sm) — a menu row, a swatch"
-  action: "999px (rounded-full, rounded-pill) — actions and chips only"
+rounded: { small: "8px (rounded-sm)", field: "12px (rounded-field)", control: "14px (rounded-md)", card: "22px (rounded-lg)", action: "999px (rounded-pill)" }
 ---
 
-# Design System: Eve — Paper & Ink
+# Design System: Eve — The Garden
 
 ## 1. Overview
 
-**A drafting table: ivory paper and black ink.** The interface is as quiet as a blank sheet, and the
-one colour allowed to stand out is the **plum** — the event's moment. Three principles, from the
-design project:
+**Foliage is the structure; blooms are what happens.** Everything that holds the work — the page, the
+rail, the ink, the primary action — is a green. Everything that happens on it — the screen you are on,
+the chosen chip, today, an event — is a flower. Colour therefore always means something, and the app
+looks like the thing it makes.
 
-1. **Paper, not a screen.** Warm grounds, lines instead of boxes. A field is an underline, not a frame.
-2. **Ink for the action, plum for the moment.** The primary action is always ink. The plum marks one
-   word, a link or a dot — never a surface, save the one plum sheet (below).
-3. **Motion tells the product.** No animation for decoration. Every movement shows a sketch becoming
-   a plan, and a plan becoming an event.
+1. **Green holds, peony points.** One peony row in the rail, one hero on the dashboard, one headline
+   word: the eye finds where it is before it reads.
+2. **Cards lie on the garden; they are not drawn on it.** No outlines on a card: its own tone, a soft
+   green shade, 22px corners. A line is for a division INSIDE a card.
+3. **The designer's work is the picture.** Where a surface has room, it shows the event's own drawing
+   (the dashboard's hero draws tonight's hall) — never an illustration standing in for it.
+4. **Motion tells the product.** A sketch becomes a plan, a plan an event, day turns to night.
 
 Anti-references (PRODUCT.md): the generic SaaS dashboard, the dark-mode terminal, consumer flash, the
-cluttered CRM. The dark theme is NOT a terminal: it is the same paper turned over, warm, with the same
-roles.
+cluttered CRM. Night is not a terminal: it is green, and lit.
 
 ## 2. Colour
 
-**Dark is the light one turned over, not another world.** The same token names and roles; only the
-values change (`[data-theme="dark"]` in app/globals.css). The plum lightens in the dark to keep its
-contrast.
+Night is the same names under `html[data-theme="dark"]` (app/globals.css).
 
-| Role | Token | Light | Dark |
+| Role | Token | Day | Night |
 | --- | --- | --- | --- |
-| The page | `bg` | paper `#F4F1EB` | `#14120F` |
-| Card / panel | `surface` | sheet `#FBF9F5` | paper-2 `#1C1915` |
-| Plan surface, text on ink | `canvas` | sheet `#FBF9F5` | `#14120F` |
-| A well inside a card | `inset` | paper | `#181612` |
-| Frames, illustrations, hover | `tray` | paper-2 `#EBE6DC` | sheet `#24201B` |
-| Field lines, dividers | `border`, `control-line` | rule `#CFC7BA` | `#3A342D` |
-| Drawing only, never text | `faint` | pencil `#8A8378` | `#6F685E` |
-| Captions, meta | `muted`, `quiet` | ink-3 `#6B655B` (5.3:1) | `#A39B8E` (7.4:1) |
-| Body text, labels | `ink-soft` | ink-2 `#5C564D` (6.6:1) | `#C9C1B4` (11:1) |
-| Headlines, the primary action | `ink` | `#1D1A16` (15:1) | `#F2EDE4` (17:1) |
-| The accent: a word, a link, a dot | `accent` | plum `oklch(.50 .16 330)` | `oklch(.74 .11 330)` |
-| A selection, a chosen chip | `accent-wash` | plum-tint `oklch(.92 .045 330)` | `oklch(.30 .05 330)` |
-| Light, in illustrations only | `gold` | `oklch(.78 .11 80)` | `oklch(.86 .10 85)` |
-| Error | `alert`, `alert-ink` | `oklch(.52 .15 30)` | `oklch(.72 .14 30)` |
+| The page | `bg` | pale leaf `#E6EEE3` | `#06140E` |
+| Card / panel | `surface` | `#FCFEF9` | `#0F281C` |
+| A well, a field at rest | `inset` | `#F0F5EC` | `#0B2016` |
+| Hover, a segmented rail | `tray` | `#DCE7D8` | `#1A3C2C` |
+| A division inside a card | `border`, `border-soft` | `#CFDCCA` | `#24493A` |
+| Headlines, body | `ink`, `ink-soft` | `#0D2B20`, `#35503F` | `#F3FAEF`, `#C6D9CC` |
+| Captions, meta | `muted`, `quiet` | `#4D6456` | `#9AB5A6` |
+| Drawing only, never text | `faint` | `#7D9584` | `#668775` |
+| **The primary action** | `cta` / `on-cta` | deep leaf | **peony** |
+| **Where you are** (rail row, today) | `peony` / `on-peony` | `#FFB3D2` | `#FFB3D2` |
+| **The one lit surface** | `.hero-card` / `on-hero` | leaf gradient | the same |
+| A link, an icon that acts | `accent` | `#B3125B` | `#FF9FC8` |
+| A chosen chip, option or row | `accent-wash` + `accent-deep` | `#FFD0E3` | `#5A2440` |
 
-`on-ink`, `on-ink-soft`, `on-ink-accent` are text on the always-dark ink sheet (`.mesh`, a dark photo)
-and do not turn with the theme.
+**The blooms** — each names a kind of thing, never decoration: peony an event and what is chosen;
+lilac (`magenta-*`) a delivery; cornflower (`blush-*`) personal; marigold (`warn-*`) time away, a
+warning; leaf (`success-*`) done, a site visit; poppy (`alert-*`) a clash, an error, lateness.
 
 ### Named rules
 
-- **The plum is a surface once a screen, and only as `plum-sheet`.** No `bg-accent` fill behind words:
-  a filled control is ink; a chosen chip, option or row is `bg-accent-wash text-accent-deep`. A dot,
-  a 2px underline, a scan line, a progress tick may be plum. The one exception is the plum SHEET
-  (`bg-plum-sheet text-on-plum`): the dashboard's today card (2026-12-10, Ravid), deeper in the dark
-  (`oklch(.37 .085 330)`) so its paper type holds in both themes. A second one on a screen is a no.
-- **The light plum is as loud as the dark one.** 2026-12-10, Ravid: the first light plum
-  (`oklch(.45 .11)`) read as a muddy near-ink and its wash vanished, so the light theme looked as if it
-  had less plum than the dark. The light accent is `.50 .16` (5.8:1 on paper) and the wash `.92 .045`
-  — change one theme's plum and look at both.
-- **One plum word per headline.** A big headline carries at most one plum word, on its own line when
-  it is the sign-in's.
-- **Text always uses the inks** (`ink`, `ink-soft`, `muted`, the semantic `*-ink`), never a fill.
-- **Hex goes through a token**, never `bg-[#…]`.
+- **Text uses the inks** (`ink`, `ink-soft`, `muted`, the semantic `*-ink`), never a fill.
+- **A filled control is `bg-cta text-on-cta`**, never `bg-ink`: ink does not turn into a flower at
+  night. `bg-ink text-canvas` is left for a hint bubble over a drawing.
+- **One hero a screen** (`.hero-card`): a second is a no.
+- **One peony word per headline.**
+- **An alert is ink and a glyph, with one tinted button** — never a full-width tinted band. A list of
+  late events in red bands is a list nobody reads.
+- **Hex goes through a token**, never `bg-[#…]`; never `bg-white` / `text-white`.
+- **Change a value, run `npm run check:theme`**: every ink on every ground it is used on, 4.5:1, in all
+  six token sets.
 
-### Light islands
+### The six sets
 
-Some things are paper whatever the room's lights are: **the plan canvas** (every catalog picture is
-coloured for a sheet — PlanCanvas sets `data-theme="light"` on its svg and underlay) and **documents**
-(`.sheet`, `.quote-page`, and `.paper` on any other preview of a printed thing — the settings
-letterhead and branding previews). In the dark they are light sheets on the dark desk. Printing turns
-the whole page light (the theme script's `beforeprint`).
+Day and night; the **rail** (`.rail`, bottle green in both, so components inside it need no variant);
+the **plan at night** (`.plan-ground`: the hall is LIT — a mid-green floor in a darker garden, walls in
+cream, so a black chair still shows. PlanCanvas's svg and underlay, and a catalog tile, wear it; a line
+drawn there takes its colour from a token, never a fixed near-black. The ITEMS keep their colours, so
+what is drawn ON one — a crease, a petal's edge, a chair's shade — is `--color-item-ink`, and what is
+WRITTEN on one wears `.on-item`, the day's inks); and **documents** (`.sheet`,
+`.quote-page`, `.paper`, and `[data-theme="light"]` on a part of a page — ivory paper and black ink in
+both themes, B&W-legible). Printing turns the page light.
 
 ### The theme
 
 `lib/theme/` — a cookie `eve-theme` = `light | dark | system` (default system), per DEVICE, read by an
-inline script in `<head>` (lib/theme/script.ts) before the first paint. `ThemeToggle` (the sidebar's
-profile card, the account screens) flips paper ↔ ink; `ThemeField` (/settings › פרופיל וכניסה) offers
-the third choice, "לפי המכשיר". A component that draws differently in the dark reads `useTheme()`.
+inline script in `<head>` before the first paint. `ThemeToggle` (the rail's profile card, the account
+screens) flips it, `ThemeField` (/settings › פרופיל וכניסה) offers "לפי המכשיר". The change is one
+320 ms crossfade of the page (a view transition; none under reduced motion).
 
 ## 3. Typography
 
 | Step | Size / line / weight | Use |
 | --- | --- | --- |
 | `text-display-xl` | 68 / 0.98 / 800 | the sign-in's one headline, the landing's |
-| `text-display` | 46 / 1.05 / 800 | an account screen's headline, a big brand moment |
-| `text-h1` | 32 / 1.15 / 700 | a page header |
-| `text-h2` | 22 / 1.3 / 700 | a section or panel header |
-| `text-lede` | 17 / 1.55 / 400 | a page's intro line |
-| `text-body` | 16 / 1.6 / 400 | running text |
+| `text-display` | 46 / 1.05 / 800 | an account screen's headline |
+| `text-title` | 38 / 1.1 / 800 | the screen's name, on the page itself |
+| `text-h1` | 32 / 1.15 / 700 | a header inside a page |
+| `text-h2` | 22 / 1.3 / 700 | a section or card header |
+| `text-lede` · `text-body` | 17 / 1.55 · 16 / 1.6 | an intro line · running text |
 | label | 13 / 1.4 / 600 (`fieldLabelClassName`) | a field's label |
-| `.fig` | Space Grotesk 11 / 500 / +3px | `FIG. 02 — THE EVENT`, `1:100` — Latin only, `dir="ltr"` |
+| `.fig` | Space Grotesk 11 / 500 / +3px | Latin only, `dir="ltr"` |
 
-`.font-display` is Assistant 700; the display steps add `font-extrabold`. **Hebrew never takes
-letter-spacing**; the 3px track is for Latin in Space Grotesk only. Counts, dimensions and prices are
-`.nums` (tabular).
+**Hebrew never takes letter-spacing.** Counts, dimensions and prices are `.nums` (tabular).
 
-## 4. Space, lines, corners
+## 4. Space, corners, depth
 
-Spacing steps 4 · 8 · 12 · 16 · 24 · 36 · 52 · 80: icon↔text 4, label↔field 8, buttons in a row 12,
-title↔paragraph 16, field↔field 24, between groups 36, a page's vertical margin 52, horizontal 80.
+Spacing 4 · 8 · 12 · 16 · 24 · 36 · 52 · 80.
 
-Lines: **1.5px ink** — the focus line, a chapter's opening rule; **1.5px rule** — a field at rest;
-**1px rule** — a row divider.
+Corners: **8** a swatch, a menu row · **12** a field · **14** a menu, popover, nav row, tile inside a
+card · **22** a card, panel, dialog · **999** actions and chips only.
 
-Corners: **0** sheets and pages · **6** cards and illustrations · **999** actions only (buttons,
-chips, segmented rails, round icon buttons). Never a pill on a card, a nav row or a panel.
-
-**No shadows in the interface.** Depth comes from lines and layers of paper; the shadow is kept for
-the 3D illustration. The `shadow-*` tokens are 1px rule rings, so every floating card, popover and
-document sheet is held by a line.
+Depth: `card` (the utility: surface, 22px's companion, `--elev-card`), `shadow-floating` a puck,
+`shadow-lifted` a menu or popover (with its own border), `shadow-dialog`. The shade is GREEN, soft and
+low by day; at night a card is told by its tone. The values are per theme in `--elev-*`, because
+Tailwind inlines a `shadow-*` token into its utility.
 
 ## 5. Components
 
-- **`Button`** (components/button.tsx) — a pill, weight 700. `primary` is ink with the paper colour
-  for its label (in the dark: light ink, dark label). `outline` a 1.5px ink line; `soft` a step of
-  paper (`bg-tray`); `ghost`; `danger` (alert ink on hover). `buttonClass()` for a Link.
-- **`ArrowButton`** — the screen's one way forward, 56px: the ink pill with a paper puck at its start
-  holding the arrow that points onward (left). `running` sends the arrow out and back while it works.
-  The account screens' submit.
-- **`RoundButton`** — a 56px round action with a 1.5px rule (Google beside "כניסה").
-- **Fields** (`controlClassName`) — an underline: 1.5px rule, pencil on hover, ink when focused
-  (`.field-line` draws the focus instead of a ring). A textarea is `boxedControlClassName`, a 6px box.
-  The account screens' `Field` is 44px, 17px text, the label 13/600 in ink-2, an error in alert ink
-  under an alert line.
-- **Chips and tags** — pills; chosen = `bg-accent-wash text-accent-deep`; at rest a 1px rule.
-- **`Segmented`** — a pill rail; the chosen option the plum wash.
-- **Toggle** — ink when on, rule when off.
-- **Close button, popover, menu, drawer, dialog** — unchanged geometry; held by a rule (no shadow).
+- **The rail** — bottle green in both themes; the current screen is a peony row with leaf-dark type.
+- **The header** — no card: the screen's name sits on the page, its one action at the far end.
+- **`Button`** — a pill, 700. `primary` = `cta`; `outline` a 1.5px ink line; `soft` a `tray` pill;
+  `ghost`; `danger`. `ArrowButton` is a screen's one way forward, 56px; `RoundButton` beside it.
+- **Fields** (`controlClassName`) — a soft well, 12px corners; focused it opens to the card's ground
+  and its line turns to ink (`.field-line` draws that instead of a ring).
+- **Chips, `Segmented`** — chosen = `bg-accent-wash text-accent-deep`; at rest a 1px line.
+- **Toggle** — `cta` when on. Close button, popover, menu, drawer, dialog: unchanged geometry.
 
-## 6. The brand moment: the sign-in
+## 6. The brand moments
 
-`AuthShell` (components/auth-shell.tsx) is every account screen: the form column on the paper (the
-wordmark and the theme toggle; the headline with its plum word; the form; the other door at the
-foot) beside the drawing — `components/auth-art/`:
+- **Sign-in and landing**: `components/auth-art/` — by day the pencil hall dressed behind a peony scan
+  line (CSS, 10 s); by night the garden hall that draws itself, tilts, blooms and lights (16 s). Both
+  stop on the finished picture under reduced motion.
+- **The dashboard's hero** (`dashboard/today-plan.tsx`): tonight's hall from the event's own document,
+  every table in its cloth with its flowers, coming up one after another.
+- **The mark**: a cream E and a peony dot on the rail's green (`npm run brand:icons`, `brand:og`).
 
-- **Light — board 1b, "מסקיצה לאירוע"** (`sketch-to-event.tsx`): a hall drawn in pencil, then the same
-  hall dressed wiped in over it from the reading edge with a plum scan line. FIG. 01 / FIG. 02 under
-  the frame. CSS only (`ev-*` keyframes), a 10 s loop.
-- **Dark — board 2b, the live hall** (`hall-scene.tsx`): a garden hall with an apse draws itself in
-  pencil, fills in, and the camera tilts into 3D — walls and columns rise, flowers bloom, strings of
-  light come on — while counters read seats, arrangements and bulbs. The pointer moves the camera.
-  Imperative SVG + CSS 3D, one `requestAnimationFrame` loop, 16 s.
-
-Both stop on the finished picture under reduced motion. The landing's first screen shows the same
-drawing.
-
-Motion: one curve, `cubic-bezier(.22,1,.36,1)` (`ease-fluid`); 160 ms a press · 320 ms a state · 720 ms
-a page.
+Motion: one curve, `cubic-bezier(.22,1,.36,1)` (`ease-fluid`); 160 ms a press · under 300 ms a state.
 
 ## 7. Do's and don'ts
 
-**Do:** ink for the action; plum for one word, a link, a dot; underline fields; a rule where a shadow
-used to be; keep the plan and documents paper; check every new surface in both themes.
+**Do:** let one thing on a screen be a flower; show the event's drawing where there is room; check
+every new surface in both themes.
 
-**Don't:** fill anything with plum but the one plum sheet; add a shadow, gradient, glow, grain or glass (`.mesh`, `.glass`,
-`.grad-cta`, `.grain` are retired fallbacks); letter-space Hebrew; use Space Grotesk for words; put a
-pill on a card or a nav row; hard-code a hex in a className; draw something white with `bg-white` —
-use `bg-canvas` / `bg-surface` so it turns with the theme.
+**Don't:** outline a card; tint a whole band red; fill with `accent`; add glow, grain or glass;
+letter-space Hebrew; use Space Grotesk for words; put a pill on a card or a nav row.

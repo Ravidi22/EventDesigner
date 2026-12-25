@@ -35,7 +35,7 @@ export default async function ClientScenePage({ params }: { params: Promise<{ id
 
   return (
     <div dir="rtl" className="flex h-dvh flex-col gap-3 bg-bg p-3">
-      <header className="flex min-h-14 shrink-0 items-center gap-3 rounded-md bg-surface px-4 py-2 shadow-floating">
+      <header className="flex min-h-14 shrink-0 items-center gap-3 rounded-lg bg-surface px-4 py-2 shadow-card">
         <Link
           href={`/client/events/${event.id}`}
           title="חזרה לסקיצה"
@@ -60,7 +60,7 @@ export default async function ClientScenePage({ params }: { params: Promise<{ id
         <NotificationBell side="client" />
         <ClientAccountMenu name={session.name} email={session.email} needsPassword={needsPassword} />
       </header>
-      <main className="min-h-0 flex-1 overflow-hidden rounded-md bg-surface shadow-floating">
+      <main className="min-h-0 flex-1 overflow-hidden rounded-lg bg-surface shadow-card">
         <ClientSceneView scene={scene} />
       </main>
     </div>

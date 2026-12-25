@@ -3,7 +3,7 @@
 import { Moon, Sun } from "lucide-react";
 import { setThemeChoice, useTheme } from "@/lib/theme/theme";
 
-/** Turns the lights: paper ↔ ink. One press flips to the other theme and keeps it on this device;
+/** Turns the lights: day ↔ night. One press flips to the other theme and keeps it on this device;
  *  "follow the device" is the third choice, in /settings (ThemeField). Round, because it is an
  *  action (DESIGN.md: 999 is for actions). */
 export function ThemeToggle({ className = "" }: { className?: string }) {

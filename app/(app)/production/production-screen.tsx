@@ -147,7 +147,7 @@ export function ProductionScreen({ data, venueId, money = false }: { data: Produ
       {/* Scoped to one venue (page.tsx's `?venue=`): say so, and give the whole book back. Without
           this line the lane counts would quietly disagree with every other visit to this screen. */}
       {venueId && (
-        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-surface px-4 py-2.5 text-sm">
+        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg card px-4 py-2.5 text-sm">
           <span className="font-semibold text-ink">אירועים ב״{venueName}״</span>
           <span className="nums text-muted">{scope ? scope.rows.length : <SkeletonText width="1ch" />}</span>
           {scope && scope.rows.length > 0 && (

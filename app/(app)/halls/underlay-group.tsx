@@ -181,7 +181,7 @@ export function UnderlayGroupBody({
                   onClick={() =>
                     calib.from && calib.to && onCalibrate(calib.from, calib.to, calibAnswer)
                   }
-                  className="rounded-full bg-ink px-3.5 py-1.5 text-sm font-bold text-canvas hover:bg-ink-hover"
+                  className="rounded-full bg-cta px-3.5 py-1.5 text-sm font-bold text-on-cta hover:bg-cta-hover"
                 >
                   כיול
                 </button>

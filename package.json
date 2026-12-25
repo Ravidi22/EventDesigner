@@ -174,6 +174,7 @@
     "check:page-gutter": "tsx components/page-gutter.check.ts",
     "check:tab-keys": "tsx components/tab-keys.check.ts",
     "check:doc-style": "tsx lib/documents/style.check.ts",
+    "check:theme": "tsx lib/theme/palette.check.ts",
     "check:doc-theme": "tsx lib/documents/theme.check.ts",
     "check:scale": "tsx lib/outputs/scale.check.ts",
     "check:sheets": "tsx lib/outputs/sheets.check.ts",

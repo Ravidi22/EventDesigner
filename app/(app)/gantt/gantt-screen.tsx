@@ -406,7 +406,7 @@ function NewStageColumn({
             instead of a big box that reads as a different kind of control. */}
         {editing &&
           (disabledSteps.length === 0 ? (
-            <p className="rounded-md border border-border bg-surface p-3 text-center text-xs font-normal leading-relaxed text-muted">
+            <p className="rounded-lg card p-3 text-center text-xs font-normal leading-relaxed text-muted">
               כל שלבי הפגישה כבר פעילים בצינור. סדר השלבים נקבע ב״הגדרות ← מצב פגישה״.
             </p>
           ) : (
@@ -561,7 +561,7 @@ function EventCard({
   const status = eventStatus(e, flow);
 
   return (
-    <article className="group flex flex-col gap-5 rounded-lg border border-border bg-surface p-6 transition-all hover:border-accent-line hover:shadow-lifted">
+    <article className="group flex flex-col gap-5 rounded-lg card p-6 transition-all hover:border-accent-line hover:shadow-lifted">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3.5">
           <span className="flex h-13 w-13 shrink-0 items-center justify-center rounded-full bg-accent-wash font-display text-lede text-accent-hover">

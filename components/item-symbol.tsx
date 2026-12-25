@@ -213,7 +213,7 @@ function ItemSymbolView({ kind, footprint, count, flowers, detail = true, tone, 
     inkOpacity: print ? 1 : 0.6,
     // The modelling inside a piece (a sofa's back and arms, a chair's backrest) is a shade OF its
     // colour: darker on a light piece, lighter on a dark one, or a navy sofa is one flat block.
-    shade: print ? "#ffffff" : isDark(t) ? "#ffffff" : ink,
+    shade: print ? "#ffffff" : isDark(t) ? "#ffffff" : "var(--color-item-ink)",
     shadeOpacity: print ? 1 : isDark(t) ? 0.16 : 0.14,
     print: !!print,
     overhead: !!overhead || kind === "chandelier",
@@ -228,7 +228,7 @@ function ItemSymbolView({ kind, footprint, count, flowers, detail = true, tone, 
       body = lamp(w, h, round, c, line, drawStyle as LampStyle | undefined);
       break;
     case "flowers":
-      body = <FlowerDrawing spec={flowers ?? (flowered ? shapedFlowers(footprint, tone) : plainFlowers(w, h, tone))} ink={ink} print={c.print} detail={detail} />;
+      body = <FlowerDrawing spec={flowers ?? (flowered ? shapedFlowers(footprint, tone) : plainFlowers(w, h, tone))} ink={c.print ? ink : undefined} print={c.print} detail={detail} />;
       break;
     case "centerpiece":
       // The base it stands on, faint, under the flowers spilling over it.
@@ -240,7 +240,7 @@ function ItemSymbolView({ kind, footprint, count, flowers, detail = true, tone, 
               <circle r={w * 0.43} fill="none" {...line} strokeOpacity={line.strokeOpacity * 0.35} />
             </>
           )}
-          <FlowerDrawing spec={flowers ?? (flowered ? shapedFlowers(footprint, tone) : plainFlowers(w, h, tone))} ink={ink} print={c.print} detail={detail} />
+          <FlowerDrawing spec={flowers ?? (flowered ? shapedFlowers(footprint, tone) : plainFlowers(w, h, tone))} ink={c.print ? ink : undefined} print={c.print} detail={detail} />
         </>
       );
       break;
@@ -360,7 +360,7 @@ function benchSymbol(footprint: Footprint, lay: BenchLayout, chairs: boolean, c:
   // A table's chair — the very drawing SeatChair is (chair(), turned so +x faces what it is pulled
   // up to), in the chair's own quiet tone, so a banquette's chairs match the tables' round the room.
   const seatTone = c.print ? "#ffffff" : "#F4F2F9";
-  const seat: Colours = { ...c, tone: seatTone, inkOpacity: c.print ? 1 : 0.75, shade: c.print ? "#ffffff" : isDark(seatTone) ? "#ffffff" : c.ink };
+  const seat: Colours = { ...c, tone: seatTone, inkOpacity: c.print ? 1 : 0.75, shade: c.print ? "#ffffff" : isDark(seatTone) ? "#ffffff" : "var(--color-item-ink)" };
   const seatLine = { ...line, strokeOpacity: seat.inkOpacity };
   // The top: a straight strip as the rounded rectangle it always was; any other band (a crescent, a
   // ח, an oval) as its own outline, with the chairs and cushions laid along it (benchLayoutFor).
@@ -1282,7 +1282,7 @@ function SeatChairView({
     tone: t,
     ink,
     inkOpacity: print ? 1 : 0.75,
-    shade: print ? "#ffffff" : isDark(t) ? "#ffffff" : ink,
+    shade: print ? "#ffffff" : isDark(t) ? "#ffffff" : "var(--color-item-ink)",
     shadeOpacity: print ? 1 : isDark(t) ? 0.16 : 0.14,
     print: !!print,
     overhead: false,
@@ -1803,7 +1803,7 @@ function chandelier(w: number, h: number, n: number, c: Colours, line: Line, sty
           })}
           {ringAt(0.8, k, -72).map((p, i) => (
             <g key={`f${i}`} transform={`translate(${p.x} ${p.y})`}>
-              <FlowerDrawing spec={plainFlowers(R * 0.42, R * 0.42, undefined, "dome")} ink={ink} print={c.print} detail={detail} />
+              <FlowerDrawing spec={plainFlowers(R * 0.42, R * 0.42, undefined, "dome")} ink={c.print ? ink : undefined} print={c.print} detail={detail} />
             </g>
           ))}
           {ringAt(0.8, k, -36).map((p, i) => glow(`b${i}`, p.x, p.y, R * 0.05))}
@@ -2005,10 +2005,10 @@ function arch(L: number, D: number, c: Colours, line: Line, ink: string, detail:
         <>
           {frame}
           <g transform={`translate(${-L / 2 + foot * 0.4 + big / 2} 0)`}>
-            <FlowerDrawing spec={plainFlowers(big, D * 0.95, tone, "runner")} ink={ink} print={c.print} detail={detail} />
+            <FlowerDrawing spec={plainFlowers(big, D * 0.95, tone, "runner")} ink={c.print ? ink : undefined} print={c.print} detail={detail} />
           </g>
           <g transform={`translate(${L / 2 - foot * 0.4 - small / 2} 0)`}>
-            <FlowerDrawing spec={plainFlowers(small, D * 0.7, tone, "runner")} ink={ink} print={c.print} detail={detail} />
+            <FlowerDrawing spec={plainFlowers(small, D * 0.7, tone, "runner")} ink={c.print ? ink : undefined} print={c.print} detail={detail} />
           </g>
         </>
       );
@@ -2047,7 +2047,7 @@ function arch(L: number, D: number, c: Colours, line: Line, ink: string, detail:
   return (
     <>
       {frame}
-      <FlowerDrawing spec={plainFlowers(L - foot * 1.2, D * 0.9, tone, "runner")} ink={ink} print={c.print} detail={detail} />
+      <FlowerDrawing spec={plainFlowers(L - foot * 1.2, D * 0.9, tone, "runner")} ink={c.print ? ink : undefined} print={c.print} detail={detail} />
     </>
   );
 }
@@ -2109,7 +2109,7 @@ function chuppahBuilt(w: number, h: number, round: boolean, footprint: Footprint
   const bloom = r.bloom;
   const posy = (s: { x: number; y: number; size: number; form: FlowerForm }, key: string) => (
     <g key={key} transform={`translate(${s.x} ${s.y})`}>
-      <FlowerDrawing spec={plainFlowers(s.size, s.size, bloom, s.form)} ink={ink} print={c.print} detail={detail} />
+      <FlowerDrawing spec={plainFlowers(s.size, s.size, bloom, s.form)} ink={c.print ? ink : undefined} print={c.print} detail={detail} />
     </g>
   );
   const finish = CHUPPAH_FINISH_COLOUR[r.finish];
@@ -2162,7 +2162,7 @@ function chuppahBuilt(w: number, h: number, round: boolean, footprint: Footprint
     r.roof === "flowers"
       ? cloudPieces(w, h, round).map((piece, k) => (
           <g key={`cloud${k}`} transform={`translate(${piece.x} ${piece.y})`}>
-            <FlowerDrawing spec={cloudFlowers(piece.w * 0.98, piece.d * 0.98, bloom, "plan")} ink={ink} print={c.print} detail={detail} />
+            <FlowerDrawing spec={cloudFlowers(piece.w * 0.98, piece.d * 0.98, bloom, "plan")} ink={c.print ? ink : undefined} print={c.print} detail={detail} />
           </g>
         ))
       : [];
@@ -2200,7 +2200,7 @@ function chuppah(w: number, h: number, round: boolean, c: Colours, line: Line, i
   // The flowers on the poles are the blush every arrangement defaults to, not the canopy's colour.
   const posy = (p: { x: number; y: number }, key: string) => (
     <g key={key} transform={`translate(${p.x} ${p.y})`}>
-      <FlowerDrawing spec={plainFlowers(m * 0.28, m * 0.28, undefined, "dome")} ink={ink} print={c.print} detail={detail} />
+      <FlowerDrawing spec={plainFlowers(m * 0.28, m * 0.28, undefined, "dome")} ink={c.print ? ink : undefined} print={c.print} detail={detail} />
     </g>
   );
   const post = (p: { x: number; y: number }, i: number) => (
@@ -2376,7 +2376,7 @@ function shapedBar(f: Footprint, c: Colours, line: Line) {
  *  The growth is a round-joined stroke as wide as twice the drop — which is exactly the outline
  *  offset outward, for every shape, the same trick the safety halos use — so an arc, a ח or a
  *  serpentine wears its cloth as faithfully as a round does. */
-function ClothDrapeView({ footprint, colour, ink = "var(--color-ink)", border }: { footprint: Footprint; colour: string; ink?: string; border?: Border }) {
+function ClothDrapeView({ footprint, colour, ink = "var(--color-item-ink)", border }: { footprint: Footprint; colour: string; ink?: string; border?: Border }) {
   const D = CLOTH_DROP_MM;
   // Its contour (lib/catalog/border.ts): the bands laid in the strip of fabric past the table's edge,
   // counted from the cloth's edge in (clothHem), and a tasselled edge only when it asks for one.

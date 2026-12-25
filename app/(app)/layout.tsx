@@ -6,7 +6,7 @@ import { MeetingFlowProvider } from "@/lib/meeting/use-flow";
 import { fetchVenues } from "@/lib/venues/actions";
 import { VenuesProvider } from "@/lib/venues/use-venues";
 
-// Every route under (app) renders inside the persistent shell (plum sidebar + topbar).
+// Every route under (app) renders inside the persistent shell (the rail + topbar).
 // The marketing home (/) and the account screens sit outside the group and have no shell.
 //
 // THIS is the authorization check, not proxy.ts. The guard out there sees only whether a cookie is

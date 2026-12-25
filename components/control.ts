@@ -1,14 +1,13 @@
 // Shared base for text inputs / selects. Consumers append padding/width as needed.
-// Paper & Ink (DESIGN.md): a field is a LINE, not a frame — a 1.5px rule under the value, on the
-// paper itself, that turns to pencil under the pointer and to ink when focused (`.field-line` in
-// app/globals.css draws the focus instead of the ring). A multi-line field is the exception: a box
-// you write in, `boxedControlClassName`.
+// A field is a soft WELL (DESIGN.md "The Garden"): the inset ground, a hairline, 12px corners. The line
+// darkens under the pointer; focused, the well opens to the card's ground and the line turns to ink
+// (`.field-line` in app/globals.css draws the focus instead of the ring).
 export const controlClassName =
-  "field-line h-10 rounded-none border-0 border-b-[1.5px] border-control-line bg-transparent text-sm text-ink transition-colors hover:border-control-line-hover";
+  "field-line h-10 rounded-field border border-border bg-inset text-sm text-ink transition-colors hover:border-control-line-hover";
 
-// A textarea: several lines need a page edge on both sides, so it is a 6px box of the same rule.
+// A textarea: the same well, as tall as it needs.
 export const boxedControlClassName =
-  "field-line rounded-md border-[1.5px] border-control-line bg-transparent text-sm text-ink transition-colors hover:border-control-line-hover";
+  "field-line rounded-field border border-border bg-inset text-sm text-ink transition-colors hover:border-control-line-hover";
 
 // Shared label style for a field with its input stacked below it (TextField, NumberField, and the
 // ad hoc labeled inputs across the app before them).

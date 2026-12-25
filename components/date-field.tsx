@@ -235,7 +235,7 @@ export function DateField({
                   onKeyDown={onGridKeyDown}
                   className={`nums flex h-8 w-8 items-center justify-center rounded-full text-sm transition-colors ${
                     isSelected
-                      ? "bg-ink font-semibold text-canvas"
+                      ? "bg-cta font-semibold text-on-cta"
                       : isToday
                         ? "border border-accent-line text-ink"
                         : inMonth

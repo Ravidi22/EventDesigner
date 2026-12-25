@@ -1211,7 +1211,7 @@ const FeatureNode = memo(function FeatureNode({
                       depthMm={CURTAIN_DEPTH_MM}
                       fill={f.style?.fill ?? CURTAIN_FILL}
                       fillOpacity={f.style?.fillOpacity}
-                      ink={isDark(f.style?.fill ?? CURTAIN_FILL) ? "#ffffff" : "var(--color-ink)"}
+                      ink={isDark(f.style?.fill ?? CURTAIN_FILL) ? "#ffffff" : "var(--color-item-ink)"}
                       opacity={isDark(f.style?.fill ?? CURTAIN_FILL) ? 0.45 : 0.35}
                       style={f.curtain?.style}
                     />

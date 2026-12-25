@@ -19,6 +19,7 @@ import { EmptyState } from "@/components/empty-state";
 import { useEventLook } from "./calendar-card";
 import type { EventLook } from "./calendar-cards";
 import { KIND_ICON, kindTheme, toISODate } from "./dashboard-view-utils";
+import { TodayPlan } from "./today-plan";
 import { WeekAhead } from "./week-ahead";
 
 // TODAY + THIS WEEK, AS THREE TILES (2026-11-10, the "Dashboard structure design" board, 1b). The
@@ -28,8 +29,8 @@ import { WeekAhead } from "./week-ahead";
 // tile keeps a job on an empty day: events say what is next, meetings offer to book one, the week
 // says it is free. The dashboard (designer's and hall's) renders this component as the row's cells.
 //
-// ONE PLUM SHEET, NOT TWO. The EVENTS tile is the screen's one plum surface (the day's work —
-// Ravid, 2026-12-10: the ink sheet read as a hole in the page) and the other two are paper cards,
+// ONE HERO, NOT TWO. The EVENTS tile is the screen's one lit surface (`.hero-card`, the day's work,
+// with tonight's hall drawn on it) and the other two are plain cards,
 // which is also where the diary's kind inks (KIND_CARD_THEME) were tuned to be read: on a coloured
 // sheet they go muddy and the rows would have to give up their colour for paper type.
 //
@@ -120,13 +121,12 @@ function TodayEvents({
     .sort((a, b) => (a.date < b.date ? -1 : 1))[0];
 
   return (
-    // The one plum sheet on this page (`--color-plum-sheet`, deeper in the dark so the paper type holds
-    // in both themes). No gradient and no shadow. No `h-fit`: it stretches to the grid row so it stays
-    // level with the tiles beside it.
-    <div className="flex flex-col gap-4 rounded-md bg-plum-sheet p-5">
+    // The one hero on this page (`.hero-card`, the same lit green in both themes, so its cream type
+    // holds in both). No `h-fit`: it stretches to the grid row so it stays level with the tiles beside it.
+    <div className="flex flex-col gap-4 rounded-lg hero-card p-5">
       <div>
-        <h3 className="font-display text-h2 text-on-plum">אירועים היום</h3>
-        <p className="mt-0.5 text-xs text-on-plum/80">{dateLine(today)}</p>
+        <h3 className="font-display text-h2 text-on-hero">אירועים היום</h3>
+        <p className="mt-0.5 text-xs text-on-hero/80">{dateLine(today)}</p>
       </div>
 
       {todayEvents.length === 0 ? (
@@ -139,24 +139,25 @@ function TodayEvents({
       ) : (
         // Capped and scrolling, so a Saturday in season with six events does not push the calendar
         // below the fold.
-        <div className="scroll-slim flex max-h-72 flex-col gap-3 overflow-y-auto pe-0.5">
-          {todayEvents.map((e) => (
-            <TodayEventCard key={e.id} event={e} look={lookOf(e)} todayIso={todayIso} onOpen={() => onOpenEvent(e)} />
+        <div className="scroll-slim flex max-h-[22rem] flex-col gap-3 overflow-y-auto pe-0.5">
+          {todayEvents.map((e, i) => (
+            // The first one with its hall drawn (TodayPlan): one picture is a stage, six are a list.
+            <TodayEventCard key={e.id} event={e} look={lookOf(e)} todayIso={todayIso} drawn={i === 0} onOpen={() => onOpenEvent(e)} />
           ))}
         </div>
       )}
 
       {nextEvent && (
-        <div className="mt-auto flex items-center gap-2.5 border-t border-on-plum/25 pt-3.5">
-          <span className="min-w-0 flex-1 truncate text-[13px] text-on-plum/85">
-            הבא: <b className="font-bold text-on-plum">{nextEvent.clientName}</b> · {nextLine(nextEvent.date)}
+        <div className="mt-auto flex items-center gap-2.5 border-t border-on-hero/25 pt-3.5">
+          <span className="min-w-0 flex-1 truncate text-[13px] text-on-hero/85">
+            הבא: <b className="font-bold text-on-hero">{nextEvent.clientName}</b> · {nextLine(nextEvent.date)}
           </span>
           {/* Not the shared Button: every variant is tuned for the light plane. The card's own pill. */}
           <button
             type="button"
             onClick={() => onOpenEvent(nextEvent)}
             aria-label={`פתיחת האירוע של ${nextEvent.clientName}`}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-on-plum px-3.5 py-1.5 text-[13px] font-bold text-plum-sheet transition-opacity hover:opacity-90"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-peony px-3.5 py-1.5 text-[13px] font-bold text-on-peony transition-opacity hover:opacity-90"
           >
             פתיחה
             <ArrowLeft className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden />
@@ -167,9 +168,9 @@ function TodayEvents({
   );
 }
 
-const CHIP = "inline-flex items-center gap-1.5 rounded-sm bg-on-plum/15 px-2 py-0.5 text-xs font-medium text-on-plum";
+const CHIP = "inline-flex items-center gap-1.5 rounded-sm bg-on-hero/15 px-2 py-0.5 text-xs font-medium text-on-hero";
 
-function TodayEventCard({ event: e, look, todayIso, onOpen }: { event: EventSummary; look: EventLook; todayIso: string; onOpen: () => void }) {
+function TodayEventCard({ event: e, look, todayIso, drawn, onOpen }: { event: EventSummary; look: EventLook; todayIso: string; drawn: boolean; onOpen: () => void }) {
   // On the day itself: when it starts, which zones, how many — not the stage it is parked on.
   const meta = [zonesLabelOf(e), e.guests > 0 ? `${e.guests} אורחים` : ""].filter(Boolean).join(" · ");
   // The load-in is a DAY, never an hour — there is no typed load-in hour (.claude/rules/production-runway.md). An
@@ -177,25 +178,25 @@ function TodayEventCard({ event: e, look, todayIso, onOpen }: { event: EventSumm
   const setupEarlier = !!e.setupDate && e.setupDate < todayIso;
   const [, sm, sd] = (e.setupDate ?? "").split("-").map(Number);
   return (
-    // ⚠ A ROW OF THE SAME PLUM, NOT `bg-canvas`: a paper card on the plum sheet reads as a hole punched
-    // in it. A faint wash of the paper colour and a line of it keep the row a surface; the hover is a
+    // ⚠ A ROW OF THE SAME GREEN, NOT `bg-canvas`: a white card on the hero reads as a hole punched in
+    // it. A faint wash of the cream and a line of it keep the row a surface; the hover is a
     // lift, not a colour.
     <button
       type="button"
       onClick={onOpen}
-      className="flex shrink-0 flex-col gap-1.5 rounded-md border border-on-plum/25 bg-on-plum/[0.08] p-3.5 text-start transition-transform hover:-translate-y-px"
+      className="flex shrink-0 flex-col gap-1.5 rounded-md border border-on-hero/25 bg-on-hero/[0.08] p-3.5 text-start transition-transform hover:-translate-y-px"
     >
       <div className="flex items-center gap-2">
-        <span className={"min-w-0 flex-1 truncate text-base font-bold text-on-plum " + (look.struck ? "line-through opacity-75" : "")}>
+        <span className={"min-w-0 flex-1 truncate text-base font-bold text-on-hero " + (look.struck ? "line-through opacity-75" : "")}>
           {e.clientName}
         </span>
         {e.time && (
-          <span className="nums shrink-0 font-mono text-xs text-on-plum/85" dir="ltr">
+          <span className="nums shrink-0 font-mono text-xs text-on-hero/85" dir="ltr">
             {e.time}
           </span>
         )}
       </div>
-      <span className="truncate text-[13px] text-on-plum/85">{meta}</span>
+      <span className="truncate text-[13px] text-on-hero/85">{meta}</span>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         <span className={CHIP}>
           {look.tone === "success" && <BadgeCheck className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden />}
@@ -206,6 +207,7 @@ function TodayEventCard({ event: e, look, todayIso, onOpen }: { event: EventSumm
           {setupEarlier ? `הקמה מ־${sd}.${sm}` : "הקמה היום"}
         </span>
       </div>
+      {drawn && <TodayPlan event={e} />}
     </button>
   );
 }
@@ -315,7 +317,7 @@ function TodayMeetings({
   );
 
   return (
-    <div className="flex flex-col gap-3.5 rounded-lg border border-border bg-surface p-5">
+    <div className="flex flex-col gap-3.5 rounded-lg card p-5">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <h3 className="font-display text-h2 text-ink">פגישות היום</h3>

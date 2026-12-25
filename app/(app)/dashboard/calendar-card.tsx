@@ -297,7 +297,7 @@ export function CalendarCard({
       : anchor.getMonth() === today.getMonth() && anchor.getFullYear() === today.getFullYear();
 
   return (
-    <div ref={rootRef} className="rounded-lg border border-border bg-surface px-3 py-5">
+    <div ref={rootRef} className="rounded-lg card px-3 py-5">
       {/* NO TITLE, THE MONTH IS THE HEADING (2026-10-30, the user: "remove the title 'החודש שלי' and
           put the month navigator like in billing"). The range itself stands where the title stood,
           between its two arrows in the /billing screen's own shape (app/(app)/billing/billing-
@@ -441,7 +441,7 @@ export function CalendarCard({
                     <span
                       className={
                         "nums inline-flex h-6 min-w-6 items-center justify-center rounded-pill px-1 text-xs font-semibold " +
-                        (isToday ? "bg-ink text-canvas" : inMonth ? "text-ink-soft" : "text-muted")
+                        (isToday ? "bg-peony font-bold text-on-peony" : inMonth ? "text-ink-soft" : "text-muted")
                       }
                     >
                       {d.getDate()}

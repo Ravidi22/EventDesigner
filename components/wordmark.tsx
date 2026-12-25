@@ -1,6 +1,6 @@
 type Tone = "gradient" | "solid" | "mono" | "on-dark" | "gold" | "outline";
 
-// Flat ink, always, with the dot in plum (DESIGN.md "Paper & Ink"): the wordmark is printed, not
+// Flat ink, always, with the dot in peony (DESIGN.md "The Garden"): the wordmark is printed, not
 // lit. The tone names are the old system's so no caller had to change. "on-dark" / "outline" sit on
 // the always-dark ink sheet, so their colours do not turn with the theme.
 const tones: Record<Tone, { word: string; dot: string }> = {

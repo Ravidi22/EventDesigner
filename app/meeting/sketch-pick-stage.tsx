@@ -202,7 +202,7 @@ export function SketchPickStage({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="mx-auto w-full max-w-6xl py-6">
-      <div className="grid gap-6 rounded-md bg-surface p-6 shadow-floating lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid gap-6 rounded-lg bg-surface p-6 shadow-card lg:grid-cols-[minmax(0,1fr)_380px]">
         <section className="min-w-0">
           <h2 className="font-display text-h2 text-ink">מאיפה מתחילים?</h2>
           <p className="mb-4 mt-1 text-sm text-muted">
@@ -389,7 +389,7 @@ function Card({
           <span className={"absolute start-2 top-2 rounded-pill bg-surface/90 px-2 py-0.5 text-[11px] " + (warn ? "text-warn-ink" : "text-ink-soft")}>{badge}</span>
         )}
         {on && (
-          <span className="absolute end-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-ink text-canvas">
+          <span className="absolute end-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-cta text-on-cta">
             <Check className="h-3.5 w-3.5" strokeWidth={3} />
           </span>
         )}

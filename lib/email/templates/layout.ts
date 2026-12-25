@@ -3,9 +3,9 @@
 // Email clients are not browsers. Gmail strips <style> blocks in some views, Outlook renders with
 // Word, and nobody loads web fonts reliably — so the layout is a table, every style is inline, the
 // font stack falls back to Arial (which has Hebrew everywhere), and the button is a padded link
-// rather than a <button>. Paper & Ink (2026-12-10): a sheet on paper held by a rule, ink type, an
-// ink pill for the one action and plum only for the link and the wordmark's dot. Colours are the
-// light tokens of app/globals.css in sRGB — mail clients do not read oklch().
+// rather than a <button>. The Garden (DESIGN.md): a white card on pale leaf, green ink, a
+// deep-leaf pill for the one action and peony only for the link and the wordmark's dot. Colours are the
+// light tokens of app/globals.css, literal: a mail client reads no custom properties.
 //
 // EVERY PIECE OF TEXT IS ESCAPED HERE. A studio name or a person's name is user input, and an
 // unescaped one is HTML injected into a message that arrives from our domain.
@@ -27,13 +27,13 @@ export interface EmailBody {
   footnote: string;
 }
 
-const INK = "#1d1a16"; // --color-ink
-const INK_SOFT = "#5c564d"; // --color-ink-soft
-const MUTED = "#6b655b"; // --color-muted
-const ACCENT = "#93398e"; // --color-accent, oklch(0.5 0.16 330)
-const PAPER = "#f4f1eb"; // --color-canvas
-const SHEET = "#fbf9f5"; // --color-surface
-const RULE = "#cfc7ba"; // --color-border
+const INK = "#0d2b20"; // --color-ink
+const INK_SOFT = "#38584a"; // --color-ink-soft
+const MUTED = "#4a6758"; // --color-muted
+const ACCENT = "#b8125c"; // --color-accent
+const PAPER = "#e6eee3"; // --color-bg
+const SHEET = "#fcfefa"; // --color-surface
+const RULE = "#c9d8c8"; // --color-border
 const FONT = "Assistant, Arial, 'Helvetica Neue', sans-serif";
 
 export function escapeHtml(value: string): string {
@@ -62,7 +62,7 @@ export function renderEmail(body: EmailBody): RenderedEmail {
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${e(body.preheader)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PAPER};">
 <tr><td align="center" style="padding:32px 16px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:${SHEET};border:1px solid ${RULE};border-radius:6px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:${SHEET};border:1px solid ${RULE};border-radius:22px;">
 <tr><td dir="rtl" style="padding:36px 32px 32px;text-align:right;font-family:${FONT};">
 <div dir="ltr" style="text-align:right;font-family:Urbanist, Arial, sans-serif;font-size:26px;font-weight:900;letter-spacing:-1px;color:${INK};margin:0 0 24px;">Eve<span style="color:${ACCENT};">.</span></div>
 <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;font-weight:800;color:${INK};">${e(body.heading)}</h1>

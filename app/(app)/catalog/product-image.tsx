@@ -18,7 +18,7 @@ export function ProductImage({ product, className = "" }: { product: Product; cl
     // Loads as its card nears the screen and fades in over the inset tile (spec 2026-11-29 §4.5). A
     // photo that will not load (gone from the bucket, a stale URL) gives way to the drawing.
     return (
-      <span className={`paper block h-full w-full bg-inset ${className}`}>
+      <span className={`plan-ground block h-full w-full bg-inset ${className}`}>
         <FadeImg
           src={product.imageUrl}
           alt={product.name}
@@ -34,7 +34,7 @@ export function ProductImage({ product, className = "" }: { product: Product; cl
 function DrawnProduct({ product, className = "" }: { product: Product; className?: string }) {
   return (
     <div
-      className={`paper flex h-full w-full items-center justify-center bg-canvas p-[8%] ${className}`}
+      className={`plan-ground flex h-full w-full items-center justify-center bg-inset p-[8%] ${className}`}
       style={{
         backgroundImage: "radial-gradient(var(--color-border) 1px, transparent 1px)",
         backgroundSize: "10px 10px",

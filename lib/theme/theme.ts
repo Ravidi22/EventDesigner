@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-// Light and dark (DESIGN.md "Paper & Ink": dark is the light one turned over — the same token names,
+// Light and dark (DESIGN.md "The Garden": dark is the same garden at night — the same token names,
 // other values, under [data-theme="dark"] in app/globals.css).
 //
 // What a person CHOSE is one of three: light, dark, or "system" (follow the device). It lives in a
@@ -29,7 +29,16 @@ function systemTheme(): Theme {
 export function setThemeChoice(choice: ThemeChoice) {
   const secure = location.protocol === "https:" ? "; secure" : "";
   document.cookie = `${THEME_COOKIE}=${choice}; path=/; max-age=${YEAR}; samesite=lax${secure}`;
-  document.documentElement.dataset.theme = choice === "system" ? systemTheme() : choice;
+  const root = document.documentElement;
+  const next = choice === "system" ? systemTheme() : choice;
+  if (root.dataset.theme === next) return;
+  const turn = () => {
+    root.dataset.theme = next;
+  };
+  // Dusk, not a switch: the whole page crossfades (the browser's own view transition, 320 ms —
+  // app/globals.css). Where there is none, or a person asked for less motion, it simply turns.
+  if (!document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) turn();
+  else document.startViewTransition(turn);
 }
 
 // --- Reading the theme in render ---------------------------------------------------------------

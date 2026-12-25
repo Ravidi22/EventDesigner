@@ -1029,7 +1029,7 @@ export function ProductDrawer({
                         <span className="mt-0.5 block text-[11px] leading-snug text-muted">{hint}</span>
                       </span>
                       {current && (
-                        <span className="absolute end-2 top-2 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-ink text-canvas">
+                        <span className="absolute end-2 top-2 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-cta text-on-cta">
                           <Check className="h-3 w-3" strokeWidth={2.5} />
                         </span>
                       )}
@@ -1137,7 +1137,7 @@ export function ProductDrawer({
       >
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
           {/* ── הבסיס: the four answers a row cannot be saved without ── */}
-          <section className="rounded-md border border-border bg-surface">
+          <section className="rounded-lg card">
             <div className="space-y-2 border-b border-border-soft px-4 pb-2.5 pt-3">
               <div className="flex items-baseline gap-2">
                 <span className="text-sm font-bold text-ink">הבסיס</span>
@@ -1405,7 +1405,7 @@ export function ProductDrawer({
           <SectionDivider label="אפשר להשלים אחר כך" />
 
           {/* ── Everything else, folded: each row reads back what it holds on its end ── */}
-          <section className="overflow-hidden rounded-md border border-border bg-surface">
+          <section className="overflow-hidden rounded-lg card">
             <FoldRow icon={ImagePlus} title="תמונה ותגיות" summary={sum.img} open={rows.has("img")} onToggle={() => toggleRow("img")}>
               <div className="space-y-3.5">
                 {/* Was a "קישור תמונה" text field — a stopgap from before lib/files/ was wired, which

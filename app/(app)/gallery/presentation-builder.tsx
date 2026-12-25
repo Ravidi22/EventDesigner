@@ -243,7 +243,7 @@ export function PresentationBuilder({
   return (
     <div className="h-full p-3">
       {/* A floating card on the plane — rounded-xl, a soft lift, its own surface. */}
-      <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl bg-surface shadow-floating">
+      <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg bg-surface shadow-card">
         {/* Header — a quiet inset strip held by its hairline (DESIGN.md: no gradient, no coloured shadow). */}
         <div className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-border bg-inset px-5 py-3">
           <input

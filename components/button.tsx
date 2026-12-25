@@ -4,18 +4,16 @@ import { ArrowLeft } from "lucide-react";
 type Variant = "primary" | "soft" | "outline" | "ghost" | "danger";
 type Size = "sm" | "md" | "lg";
 
-// Paper & Ink's button (DESIGN.md, 2026-12-09): every action is a pill (999 is for actions only),
-// the primary one is INK — "ink for the action, plum for the moment": the plum never fills a
-// button. No gradient, no glow, no shadow. A press gives a little under the finger (.press); hover
-// changes a colour and nothing else.
+// The Garden's button (DESIGN.md, 2026-12-25): every action is a pill. The primary one is `cta` —
+// deep leaf by day, a peony by night, when a dark button would vanish into the garden. No gradient,
+// no glow. A press gives a little under the finger (.press); hover changes a colour and nothing else.
 const base =
   "press inline-flex items-center justify-center rounded-full font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
 
 const variants: Record<Variant, string> = {
-  // The one filled control on a screen: ink, the colour of the drawing. In the dark it is the
-  // light ink with the dark paper for its label — the same token, turned over.
-  primary: "bg-ink text-canvas hover:bg-ink-hover",
-  // Secondary weight without competing: a step of paper, not a colour.
+  // The one filled control on a screen.
+  primary: "bg-cta text-on-cta hover:bg-cta-hover",
+  // Secondary weight without competing: a step of the ground, not a colour.
   soft: "bg-tray text-ink hover:bg-inset-border",
   // The secondary action: a 1.5px ink line on nothing.
   outline: "border-[1.5px] border-ink bg-transparent text-ink hover:bg-tray",
@@ -70,9 +68,9 @@ export function ArrowButton({
     <button
       type="button"
       {...props}
-      className={`press group flex h-14 items-center gap-3 rounded-full bg-ink py-1.5 ps-1.5 pe-[22px] text-[15px] font-bold text-canvas transition-colors hover:bg-ink-hover disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+      className={`press group flex h-14 items-center gap-3 rounded-full bg-cta py-1.5 ps-1.5 pe-[22px] text-[15px] font-bold text-on-cta transition-colors hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
     >
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-canvas text-ink">
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-on-cta text-cta">
         <ArrowLeft className={`h-[18px] w-[18px] ${running ? "arrow-run" : "arrow-nudge"}`} strokeWidth={1.8} />
       </span>
       <span className="flex-1 text-start">{children}</span>

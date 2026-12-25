@@ -157,6 +157,8 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
 
   const meta = TITLES.find((t) => t.test(pathname));
   const surface = isEventSurface(pathname);
+  // A canvas page sits flush under the header and never scrolls (components/page-gutter.ts CANVAS_PAGE).
+  const flush = surface || pathname.startsWith("/halls") || /^\/bookings\/[^/]+\/sketch/.test(pathname);
   const settingsActive = pathname.startsWith("/settings");
   // The "new event" CTA is a dashboard/events action — everywhere else (the venue plan, the
   // catalog, the gallery, settings…) it is chrome with nothing to act on. The BELL is on every studio
@@ -203,7 +205,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
         collapsed={collapsed}
         onToggle={() => setCollapsed((c) => !c)}
         label="סרגל הצד"
-        className="no-print shrink-0 py-6"
+        className="rail no-print shrink-0 py-6"
         expandedClassName="w-[258px] px-4"
         collapsedClassName="w-[96px] px-2"
       >
@@ -311,7 +313,15 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
           sheet with a sidebar down its edge. Every output already marks its own chrome no-print
           (outputs-screen, event-surface, quote-sheet); the shell around them never did. */}
       <div className="flex min-w-0 flex-1 flex-col gap-3 print:block">
-        <header className="no-print flex h-16 shrink-0 items-center gap-4 rounded-md bg-surface px-8 shadow-floating">
+        {/* No card of its own: the name of the screen sits on the page. So a list scrolled under it would
+            be cut by an invisible edge — on those pages a strip of the page's own colour fades it out
+            (12px, less than PAGE_GUTTER's top, so nothing at rest is under it). */}
+        <header
+          className={
+            "no-print relative z-10 flex h-16 shrink-0 items-center gap-4 px-8" +
+            (flush ? "" : " after:pointer-events-none after:absolute after:inset-x-0 after:top-[calc(100%+0.75rem)] after:h-3 after:bg-linear-to-b after:from-bg after:to-transparent")
+          }
+        >
           {surface ? (
             // Filled by the event surface (EventSurface → HeaderSlot): the event's name, the way
             // between its studio and its outputs, and into the meeting.
@@ -319,7 +329,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
           ) : (
             <>
               {meta ? (
-                <h1 className="shrink-0 font-display text-h2 text-ink">{meta.title}</h1>
+                <h1 className="shrink-0 font-display text-title font-extrabold text-ink">{meta.title}</h1>
               ) : (
                 <Wordmark tone="mono" className="shrink-0 text-[22px]" />
               )}
@@ -389,14 +399,14 @@ function NavRow({ item, pathname, collapsed }: { item: NavItem; pathname: string
         (collapsed ? "justify-center px-0" : "px-3.5") +
         " " +
         (active
-          ? "bg-accent-tint font-bold text-accent"
-          : "font-semibold text-muted hover:bg-accent-tint hover:text-accent-hover")
+          ? "bg-peony font-bold text-on-peony"
+          : "font-semibold text-muted hover:bg-tray hover:text-ink")
       }
     >
       <item.icon
         className={
           "h-[18px] w-[18px] shrink-0 " +
-          (active ? "text-accent" : "text-muted")
+          (active ? "text-on-peony" : "text-muted")
         }
         strokeWidth={1.4}
       />

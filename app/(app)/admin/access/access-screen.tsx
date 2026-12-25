@@ -105,7 +105,7 @@ export function AccessScreen({ initial }: { initial: AccessAdmin }) {
         {data.waiting.length === 0 ? (
           <p className="rounded-md border border-inset-border bg-inset px-4 py-3 text-[13px] text-ink-soft">אין כרגע בקשות שממתינות.</p>
         ) : (
-          <ul className="overflow-hidden rounded-md border border-border bg-surface">
+          <ul className="overflow-hidden rounded-lg card">
             {data.waiting.map((r) => (
               <li key={r.userId} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border-soft px-4 py-3 last:border-0">
                 <Person row={r} />
@@ -122,7 +122,7 @@ export function AccessScreen({ initial }: { initial: AccessAdmin }) {
       {data.approved.length > 0 && (
         <section className="flex flex-col gap-2">
           <h3 className="text-[13px] font-semibold text-muted">אושרו לאחרונה</h3>
-          <ul className="overflow-hidden rounded-md border border-border bg-surface">
+          <ul className="overflow-hidden rounded-lg card">
             {data.approved.map((r) => (
               <li key={r.userId} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border-soft px-4 py-3 last:border-0">
                 <Person row={r} />
