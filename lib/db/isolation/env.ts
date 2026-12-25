@@ -1,7 +1,7 @@
 // Imported FIRST by lib/db/verify-isolation.ts: the run reaches no outside service. No mail is sent, no
 // bucket or calendar is touched — files go to the local driver's folder, and every vendor seam reads
 // "not configured". The database is the one given in DATABASE_URL, and the runner refuses anything
-// that is not this machine — CI's service container is localhost too. Nothing in the environment
+// that is not this machine — CI's own Postgres is on localhost too. Nothing in the environment
 // switches that off: CI=true used to, and one workflow that read DATABASE_URL from a secret would have
 // run this against a real database (PR #2 review).
 import postgres from "postgres";
@@ -38,7 +38,7 @@ export const LOCAL_HOSTS = ["localhost", "127.0.0.1", "::1", "[::1]"];
 export function refusal(url: string | undefined, ci: boolean): string | null {
   if (!url) return "DATABASE_URL is not set - point it at a local Postgres (see the script's header).";
   const elsewhere = (host: string) =>
-    `DATABASE_URL points at ${host || "no host (the driver would use PGHOST)"}. This test creates and deletes organisations: it runs only against a Postgres on this machine${ci ? " (CI's service container is localhost)" : ""}.`;
+    `DATABASE_URL points at ${host || "no host (the driver would use PGHOST)"}. This test creates and deletes organisations: it runs only against a Postgres on this machine${ci ? " (CI's own Postgres is on localhost)" : ""}.`;
   let host: string;
   let driverHosts: string[];
   try {
