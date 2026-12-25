@@ -16,6 +16,7 @@ import { venueByDefault } from "../catalog/categories";
 import { tableFootprint, tableSeats } from "@/components/footprint-shape";
 import type { Action } from "./actions";
 import type { DesignTable, PlaceSetting, Point, SettingPiece } from "./types";
+import { sameSetting } from "./setting-count";
 
 // The counting (packing, procurement, the quote) is ./setting-count.ts — catalog- and geometry-free.
 export { cleanSetting } from "./setting-clean";
@@ -235,6 +236,21 @@ export function presetSetting(
     });
   }
   return { pieces };
+}
+
+/** What a table's setting is CALLED on screen (the דפוס dialog's chips and title): the saved set it was
+ *  worn from, by its row's name; else the preset it is laid as, unchanged (`sameSetting` against each
+ *  preset laid with the studio's rows: ids and spare % aside); else "מותאם". DERIVED, as "changed from
+ *  its set" is: a preset leaves no mark on the copy (EVE-166, QA on #107: a preset read "מותאם"). */
+export function settingName(
+  setting: PlaceSetting,
+  rowName: (id: string) => string | undefined,
+  presets: readonly { kind: SettingPreset; laid: Pick<PlaceSetting, "pieces"> }[],
+): string {
+  const row = setting.fromId ? rowName(setting.fromId) : undefined;
+  if (row) return row;
+  const preset = presets.find((p) => p.laid.pieces.length > 0 && sameSetting(setting, p.laid));
+  return preset ? PRESET_LABEL[preset.kind] : "מותאם";
 }
 
 

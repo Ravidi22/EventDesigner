@@ -7,7 +7,7 @@ import { BackToStudio } from "./back-to-studio";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import type { EventPlan } from "@/lib/events/plan";
 import type { EventSummary } from "@/lib/events/types";
-import { numberedUnits } from "@/lib/design-document/groups";
+import { numberedUnits, reserveLabels } from "@/lib/design-document/groups";
 import { quoteSections } from "@/lib/outputs/quote-sections";
 import type { ZoneSheet } from "@/lib/outputs/zone-sheets";
 import type { PlanSheet } from "@/lib/outputs/sheets";
@@ -44,7 +44,7 @@ import { chairOf, defaultChair } from "@/lib/catalog/chairs";
 import { catalogShades, shadeKey } from "@/lib/catalog/shades";
 import { isRunner } from "@/lib/catalog/categories";
 import { resolve, seatLookups } from "@/lib/studio/catalog-resolver";
-import { seatCount } from "@/lib/design-document/seat-count";
+import { reserveLine, seatCount } from "@/lib/design-document/seat-count";
 import { formatPrice } from "@/lib/catalog/format";
 import { panelGroup as G, type PanelGroup } from "@/components/end-panel";
 import { GroupLine } from "@/components/doc-shell";
@@ -273,9 +273,16 @@ export function Quote({
     hidden: hiddenCount,
   });
   // Everyone who sits — at the tables, on the banquettes, on the sofas (lib/design-document/seat-count.ts).
-  const seating = useMemo(() => ({ tables: numberedUnits(doc).length, seats: seatCount(doc, seatLookups).total }), [doc]);
+  // A reserve table (EVE-175) is neither one of the tables nor one of the places: it is its own line.
+  const seating = useMemo(() => {
+    const c = seatCount(doc, seatLookups);
+    return { tables: numberedUnits(doc).filter((u) => !u.reserve).length, seats: c.total, reserve: reserveLine(c) };
+  }, [doc]);
 
   // ── The sketch: one drawing per zone with something in it ─────────────────────────────────────
+  // A reserve table's name over the whole event, as the studio shows it — a zone's drawing holding
+  // one of two still says R2 (EVE-175).
+  const reserveOf = useMemo(() => reserveLabels(doc), [doc]);
   const sketches: QuoteSketch[] = useMemo(() => {
     const shown = zonePlans.filter((z) => z.doc.tables.length > 0 || z.doc.placements.some((p) => p.layer === "floor"));
     return shown.map((z) => {
@@ -295,11 +302,12 @@ export function Quote({
             colour
             seatCounts
             title=""
+            reserve={reserveOf}
           />
         ),
       };
     });
-  }, [zonePlans, plan]);
+  }, [zonePlans, plan, reserveOf]);
 
   // ── Photographs ─────────────────────────────────────────────────────────────────────────────
   const products = loadProducts();

@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-24-apply-tables-dialog-design.md`. **Blocked on its §7 answers.** The tasks below assume every recommended answer (1a 2a 3a 4a 5a 6a); a different answer changes Tasks 2–4 as noted in each.
 
+**Since built (2026-12-25, EVE-166):** the "שסימנתם" pool below was removed (Ravid: the map does the picking), and with it `TableScope`'s "selected", `scopedPattern`'s `selectedIds` and the dialog's `selectedTableIds`. The plan is kept as it was written.
+
 ## Global Constraints
 
 - RTL-first: logical properties only (`ms-*`, `me-*`, `start`, `end`); arrow keys in the tile grid follow RTL (→ = previous).
