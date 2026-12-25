@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/app-shell";
+import { ViewAsBand, ViewOnlyProvider } from "@/components/view-as-band";
 import { requireStudio } from "@/lib/auth/guard";
 import { operatorOf } from "@/lib/access/gate";
 import { fetchMeetingFlow } from "@/lib/settings/actions";
@@ -33,16 +34,26 @@ import { VenuesProvider } from "@/lib/venues/use-venues";
 // requireStudio() stays sequential ahead of them on purpose — it decides whether this person may
 // see any of it, and starting the reads before that answer is in would be issuing a studio's
 // queries on behalf of someone who may turn out to be a client.
+//
+// An Eve operator's view of this business (EVE-41): `session.viewing` is set, the session is the
+// owner's and the request is already read-only (lib/auth/session.ts). The band says so, and
+// ViewOnlyProvider tells the screens that save by themselves not to try.
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await requireStudio();
   const [flow, venues] = await Promise.all([fetchMeetingFlow(), fetchVenues()]);
+  const viewing = session.viewing ?? null;
   return (
-    <MeetingFlowProvider flow={flow}>
-      <VenuesProvider initialVenues={venues}>
-        <AppShell user={{ name: session.name, email: session.email, orgKind: session.organizationKind ?? "studio", operator: operatorOf(session) }}>
-          {children}
-        </AppShell>
-      </VenuesProvider>
-    </MeetingFlowProvider>
+    <ViewOnlyProvider viewing={!!viewing}>
+      <MeetingFlowProvider flow={flow}>
+        <VenuesProvider initialVenues={venues}>
+          <AppShell
+            user={{ name: session.name, email: session.email, orgKind: session.organizationKind ?? "studio", operator: operatorOf(session) }}
+            band={viewing ? <ViewAsBand orgName={viewing.orgName} endsAt={viewing.endsAt} /> : null}
+          >
+            {children}
+          </AppShell>
+        </VenuesProvider>
+      </MeetingFlowProvider>
+    </ViewOnlyProvider>
   );
 }

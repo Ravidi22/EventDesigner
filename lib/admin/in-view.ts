@@ -9,9 +9,9 @@
 // TRUE ONLY ONCE currentSession() HAS RESOLVED THE VIEW in this request — that is where the request is
 // marked. Code that never asks who is signed in acts as nobody's business, so it is not the view's.
 import { isReadOnly } from "@/lib/db/read-only";
+import { VIEW_ONLY } from "./rules";
 
-/** What a refused change says (the ViewAs board's toast). */
-export const VIEW_ONLY = "השינוי לא נשמר. זו צפייה בלבד.";
+export { VIEW_ONLY };
 
 export function inViewAs(): boolean {
   return isReadOnly();

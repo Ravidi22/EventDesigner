@@ -7,7 +7,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { PageTabs } from "@/components/page-tabs";
 import { segmentClass, segmentFrameClass } from "@/components/segmented";
 
-export type AdminTab = "businesses" | "people" | "access";
+export type AdminTab = "businesses" | "people" | "access" | "views";
 
 const Waiting = createContext(0);
 
@@ -27,6 +27,7 @@ export function AdminTabs({ active, children }: { active: AdminTab; children?: R
             { id: "businesses", label: "עסקים", href: "/admin" },
             { id: "people", label: "אנשים", href: "/admin/people" },
             { id: "access", label: "רשימת המתנה", href: "/admin/access", ...(waiting > 0 ? { count: waiting } : {}) },
+            { id: "views", label: "יומן צפייה", href: "/admin/views" },
           ]}
         />
         <span className="text-[13px] text-muted">נראה רק לכתובות ברשימת המפעילים</span>

@@ -1,14 +1,16 @@
 "use client";
-// One business, opened from the עסקים table (EVE-41, the Business board): its activity, its halls,
+// One business, opened from the עסקים table (EVE-41, the Business board): "צפייה כעסק" (a read-only
+// view of the real app as its owner sees it, the drawer's one filled button), its activity, its halls,
 // its people, its storage (counted from the bucket when the drawer opens, D3), and stopping it —
 // which is stopping each of its people (DECIDE 4a).
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
+import { Eye } from "lucide-react";
 import { Drawer } from "@/components/drawer";
 import { Button } from "@/components/button";
 import { StatusChip } from "@/components/status-chip";
-import { fetchBusiness, fetchStorage, restorePerson } from "@/lib/admin/actions";
-import { KIND_WORD, ROLE_WORD, drawsHalls, formatBytes, lastSeenLabel } from "@/lib/admin/rules";
+import { fetchBusiness, fetchStorage, restorePerson, startView } from "@/lib/admin/actions";
+import { KIND_WORD, ROLE_WORD, VIEW_MINUTES, drawsHalls, formatBytes, lastSeenLabel } from "@/lib/admin/rules";
 import type { BusinessDetail, PersonRow, StorageUse } from "@/lib/admin/types";
 import { DisableDialog, type DisableTarget } from "./disable-dialog";
 
@@ -67,6 +69,19 @@ export function BusinessDrawer({ id, onClose, onChanged }: { id: string; onClose
   const [asking, setAsking] = useState<DisableTarget | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [viewRefused, setViewRefused] = useState<string | null>(null);
+  const [opening, startOpening] = useTransition();
+  // On success the action redirects into the business; only a refusal comes back.
+  const view = () =>
+    startOpening(async () => {
+      setViewRefused(null);
+      try {
+        const r = await startView({ id });
+        if (r && "error" in r) setViewRefused(r.error);
+      } catch {
+        setViewRefused("לא ניתן לפתוח צפייה כרגע. נסו שוב.");
+      }
+    });
 
   const load = useCallback(async () => {
     try {
@@ -132,6 +147,28 @@ export function BusinessDrawer({ id, onClose, onChanged }: { id: string; onClose
         )}
         {detail && b && (
           <>
+            {!detail.isOperatorsOwn && (
+              <section className="flex flex-col gap-2 rounded-md bg-surface px-5 py-4">
+                {b.state === "closed" ? (
+                  <p className="text-[13px] text-ink-soft">העסק סגור, ולכן אין בו צפייה.</p>
+                ) : (
+                  <>
+                    <Button className="self-start" icon={<Eye className="h-4 w-4 text-accent" strokeWidth={1.8} />} disabled={opening} onClick={view}>
+                      {opening ? "פותחים…" : "צפייה כעסק"}
+                    </Button>
+                    <p className="text-[13px] text-ink-soft">
+                      קריאה בלבד, עד {VIEW_MINUTES} דקות, כפי שהבעלים רואים את העסק. כל שינוי חסום, והצפייה נרשמת ביומן הפעולות של העסק.
+                    </p>
+                  </>
+                )}
+                {viewRefused && (
+                  <p role="alert" className="text-[13px] font-medium text-alert-ink">
+                    {viewRefused}
+                  </p>
+                )}
+              </section>
+            )}
+
             <Section title="פעילות">
               <div className="grid grid-cols-4 gap-2">
                 <Tile value={drawsHalls(b.kind) ? b.hallsDrawn : "—"} label="אולמות משורטטים" />

@@ -153,6 +153,13 @@ export function reasonOf(v: unknown): string | null {
 /** The most rows a list returns; the screen says so under a capped table. */
 export const LIST_CAP = 500;
 
+/** DECIDE 9 (D4): a view lasts at most half an hour, then ends by itself. */
+export const VIEW_MINUTES = 30;
+
+/** What a refused change says during a view (the ViewAs board's toast). Here, not in ./in-view.ts, so
+ *  the browser's band can say it without importing the server's read-only mark. */
+export const VIEW_ONLY = "השינוי לא נשמר. זו צפייה בלבד.";
+
 /** How long a view lasted, in whole minutes (at least 1), or null while it is live (EVE-41 view-as).
  *  An unended row past its end lasted until `endsAt`. */
 export function viewMinutes(view: { startedAt: Date; endsAt: Date; endedAt: Date | null }, now: Date = new Date()): number | null {

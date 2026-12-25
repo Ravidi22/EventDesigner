@@ -13,11 +13,12 @@ import { and, asc, eq, gt, isNull } from "drizzle-orm";
 import { adminViews, organizationClosures, organizations, users } from "@/lib/db/schema";
 import { recordAudit, type Database } from "@/lib/audit/write";
 import type { OrgKind } from "@/lib/auth/kinds";
+import { VIEW_MINUTES } from "./rules";
+
+export { VIEW_MINUTES };
 
 /** The httpOnly cookie that names the operator's live view. */
 export const VIEW_COOKIE = "eve.viewAs";
-/** DECIDE 9 (D4): at most half an hour, then the view ends by itself. */
-export const VIEW_MINUTES = 30;
 
 export interface LiveView {
   viewId: string;

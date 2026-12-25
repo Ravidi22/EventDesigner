@@ -13,6 +13,7 @@
 // browser as a generic "an error occurred", which is the right amount of detail for a bug and the
 // wrong amount for "that password is incorrect" — a person needs to be told which field to fix.
 import { and, eq, gt, sql } from "drizzle-orm";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { checkRedirectUri, googleConfig } from "@/lib/google/config";
@@ -36,7 +37,9 @@ import { hashPassword, passwordProblem } from "./password";
 import { safeNext } from "./next-path";
 import { codePath, mayChangePassword, sessionIsFresh, signInOutcome, twoFactorError } from "./two-factor";
 import { homeOf } from "./home";
-import { currentSession, sessionStartedAt, type Session } from "./session";
+import { currentSession, sessionIgnoringView, sessionStartedAt, type Session } from "./session";
+import { closeView, VIEW_COOKIE } from "@/lib/admin/view-as";
+import { parseId } from "@/lib/admin/rules";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -456,6 +459,13 @@ export async function acceptInvite(input: {
 }
 
 export async function signOut(): Promise<void> {
+  // An operator who signs out in the middle of a view of a business (EVE-41) ends the view too. Read
+  // without currentSession(), which would mark this request read-only (lib/auth/session.ts).
+  const store = await cookies();
+  const viewId = parseId(store.get(VIEW_COOKIE)?.value);
+  if (store.has(VIEW_COOKIE)) store.delete(VIEW_COOKIE);
+  const real = viewId ? await sessionIgnoringView() : null;
+  if (viewId && real) await closeView(db(), real.userId, viewId).catch((e) => console.error("ending a view at sign-out", e));
   await callAuth("/sign-out", {});
 }
 

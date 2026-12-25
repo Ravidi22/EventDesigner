@@ -66,7 +66,7 @@ Better Auth's `/send-verification-email` with a session answers EMAIL_MISMATCH u
 
 R2 has no "size of a prefix" call: the answer is a listing, a page of up to 1000 keys per request, each request billed. Doing that for every business on every list load would be slow and would cost money for a number nobody asked for. So the drawer asks once when it opens, says when it counted ("חושב לפני רגע"), and "חישוב מחדש" asks again. The listing parser learned to keep `<Size>` beside each key; the local driver stats each file it holds.
 
-## **The read-only pool exists for view-as and is inert until it ships (lib/db/read-only.ts).**
+## **The read-only pool (lib/db/read-only.ts).**
 
 Decision 1a: view-as is the real app, so the only guarantee that it cannot change anything is one the database gives. A request that is marked read-only gets a second pool whose every session starts with `default_transaction_read_only=on` (sent as `options`, since Neon's pooler drops a bare startup parameter but forwards `options`). Any INSERT, UPDATE or DELETE then fails in Postgres, including in an action nobody remembered to guard.
 
@@ -74,7 +74,47 @@ The mark lives on Next's per-request WorkStore. The file records the two holders
 
 **Known limit:** `SET TRANSACTION READ WRITE` inside the read-only pool is accepted by Postgres, so no app code may issue it. Nothing does today.
 
-In the first PR nothing marks a request; the pool and its verify ship first so the view-as PR changes only who marks.
+The first PR (#112) shipped the pool with nothing marking a request; the view-as PR added the one place that marks.
+
+## **View as is the real app as the business's OWNER sees it, read-only by the database (2026-12-25, DECIDE 1a).**
+
+**Why the real app.** When a designer writes "the quote is wrong on my screen", the only useful thing is to see their screen. A separate "admin view" of their data would be a second rendering of it, with its own bugs, and it would never show the one they reported. So the view is every page of the app, as the business's owner sees it. The owner, because the owner sees everything a member can (billing, the audit log, settings); viewing as a particular member is not in this round (DECIDE 11).
+
+**Why the database enforces it.** The app has over two hundred server actions, and more every week. A guard in each would be a guard someone forgets. Instead, `currentSession()` marks the request the moment it answers "you are the owner", and from then on every `db()` hands out a connection Postgres itself will not let write. An action nobody thought about fails closed.
+
+**One branch, in the seam.** `currentSession()` reads the real person first (Better Auth's own refresh write happens there, on Better Auth's handle, before anything is read-only). Only if that person is an operator does it look at the `eve.viewAs` cookie, and only a row that is theirs, unended and unexpired counts. A non-operator holding a copied cookie is themselves; so is an operator whose view expired. The AI path never views: a token is a person's, not a support session.
+
+**Why the row and the audit line are one transaction.** The business must always be able to see that Eve looked (DECIDE 2a). If the row existed without the line, there would be a view the owner cannot know about.
+
+**Ending a view must write**, so `endView` cannot ask `currentSession()` (that would mark the request). It reads the cookie and `sessionIgnoringView()` itself, and ends only a view whose `operator_user_id` is the person really signed in. For anyone else it clears a cookie that meant nothing, which is why it needs no operator gate. Signing out in the middle of a view ends it the same way.
+
+**While viewing, /admin is a 404**, because the session is the owner's and the owner is not an operator. The band's "יציאה מצפייה" is the way back.
+
+**30 minutes, one at a time (D4).** Long enough to follow a bug report through the app, short enough that a forgotten tab does not stay a view for the afternoon. The band counts down and ends the view at 0; the cookie expires with the row in any case.
+
+## **A `db()` handle taken before `currentSession()` is the WRITABLE pool.**
+
+The mark is read when `db()` is CALLED. A handle taken earlier in the same request is the ordinary pool and stays writable. Most actions call `currentOrg()` / `currentActor()` first, so this is rarely a question; but it is exactly what a guard-free design has to prove, so `db:verify:view-as` proves it. It seeds the isolation fixture and calls every case of the isolation test (lib/db/isolation/cases/) under a view of the business the case was written for. Studio cases view A, supplier cases view S, and venue cases view V; a client's cases are skipped, since a client has no business to view. It fingerprints the whole database before and after each call (row count and newest `xmin` of every table). The isolation run's positive control proves each of those calls writes when the owner makes it; the sweep requires that the same call under a view writes nothing. Two of them are run again outside a view in the same script, to show the fingerprint does see a write. On 2026-12-25: 209 actions, none changed anything.
+
+A failure names an action. The fix is to make the action ask who is signed in before it takes `db()`, never an allow-list entry.
+
+## **What does not go through the database asks `inViewAs()` (lib/admin/in-view.ts) and refuses (D5).**
+
+Postgres stops writes. It does not stop a mail, a file, or a call to Google. So each of those asks `inViewAs()`:
+
+- **Mail:** `sendEmail`, and `sendLater` decided at the time it is queued. The task runs after the response, and the refusal must not depend on what the request still knows by then.
+- **Deferred work:** `afterResponse`, for the same reason. It carries the Google pushes.
+- **Notifications:** `notify`. Its insert would fail anyway, but the mail after it would not.
+- **Files:** `fileDriver()` returns a store that reads but refuses `upload` and `remove`. Every upload ticket and every delete goes through it. The local upload route checks too.
+- **The export route:** nothing is downloaded on the business's behalf.
+- **Better Auth:** `callAuth`. Better Auth writes through the handle it was built with, not the view's, and it acts on the cookie it is sent, which is the OPERATOR's. A password change during a view would have changed the operator's password while the action believed it was the owner's.
+- **Google:** the API seam and the token exchange. The owner's calendars are not read on their behalf; `fetchGoogleBusy` answers an empty list.
+
+`auth()` throws if it would be built for the first time inside a view: it keeps its handle for the life of the process, and a read-only one would break every sign-in after it. In the app this cannot happen, since `currentSession()` builds it to read the cookie before the view marks the request; the throw makes sure it would fail loudly if it ever did.
+
+## **The band (components/view-as-band.tsx)**
+
+The band is the (app) layout's, drawn from `session.viewing`: "צפייה בלבד · <business>", what is blocked, the minutes left and "יציאה מצפייה". It only says it: the database is what enforces it. `useViewOnly()` lets a screen that saves by itself (the studio's autosave) skip the write and show the toast, rather than show a save error. An action a screen did not hold back fails in Postgres; its error reaches the browser redacted, and if nothing catches it, the band's provider shows the same toast on the unhandled rejection. Buttons are not disabled screen by screen: the band says every change is blocked, and the database makes it true.
 
 ## **Proved by `npm run db:verify:admin` (CI's isolation job).**
 
