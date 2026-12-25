@@ -100,10 +100,13 @@ export function OutputsScreen({
   frame = "studio",
   initialProducts,
   initialView,
+  owner = false,
 }: {
   frame?: "studio" | "meeting";
   initialProducts?: Product[];
   initialView?: View;
+  /** The signed-in person owns the business — the quote's studio details are theirs to edit (EVE-162). */
+  owner?: boolean;
 }) {
   const meeting = frame === "meeting";
   const [view, setView] = useState<View>(initialView ?? "quote");
@@ -855,6 +858,7 @@ export function OutputsScreen({
         zonePlans={zonePlans}
         documentVersion={workspace?.document?.version ?? null}
         client={client}
+        owner={owner}
         onStatus={setQuoteMeta}
       >
         {shell}
