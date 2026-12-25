@@ -111,11 +111,17 @@ export function ApplyTablesDialog({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const poolsRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   // Mounted only while open (the studio renders it under a condition), so it opens on mount.
+  // showModal() puts the focus on the first control, the header's ✕ (PR #107 review): it starts at
+  // step 1's chosen pool instead, where the dialog's work starts. The ✕ stays in the Tab order.
   useEffect(() => {
     const d = ref.current;
-    if (d && !d.open) d.showModal();
+    if (d && !d.open) {
+      d.showModal();
+      poolsRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]:enabled')?.focus();
+    }
   }, []);
   // Every way out CLOSES the <dialog> first and lets its `close` event tell the studio: a modal closed
   // with close() hands the focus back to the button that opened it, one unmounted while still open
@@ -173,6 +179,8 @@ export function ApplyTablesDialog({
   const itemVariant = what.kind === "item" ? what.variantId : undefined;
   const shadeOf = (id: string | undefined) => (what.kind === "item" ? what.shades.find((sh) => sh.id === id) : undefined);
   const fillFor = (key: string) => (twoShades ? (shadeOf(sameHalf.has(key) ? itemVariant : second)?.swatch ?? "var(--color-accent-wash)") : "var(--color-accent-wash)");
+  // The same split by name, for a screen reader: the map's colours alone say nothing (EVE-166).
+  const shadeName = twoShades ? (key: string) => shadeOf(sameHalf.has(key) ? itemVariant : second)?.name : undefined;
 
   const keyOf = (tableId: string) => (inBlock ? tableId : (unitOf(units, tableId)?.key ?? tableId));
   const isSource = (tableId: string) => (inBlock ? tableId === sourceId : keyOf(tableId) === sourceKey);
@@ -199,7 +207,11 @@ export function ApplyTablesDialog({
 
   const pools: { id: Pool; label: string; sub: string; disabled?: boolean }[] = [
     { id: "all", label: "כל השולחנות", sub: tablesN(poolCount("all")) },
-    { id: "type", label: "אותו סוג", sub: tablesN(poolCount("type")) },
+    // Nothing else of the source's type: nothing to choose (QA on #107), as "שסימנתם" with nothing marked.
+    (() => {
+      const n = poolCount("type");
+      return { id: "type" as const, label: "אותו סוג", sub: n ? tablesN(n) : "אין עוד מהסוג הזה", disabled: n === 0 };
+    })(),
     (() => {
       const n = poolCount("selected");
       return { id: "selected" as const, label: "שסימנתם", sub: n ? tablesN(n) : "אין סימון כרגע", disabled: n === 0 };
@@ -241,7 +253,7 @@ export function ApplyTablesDialog({
 
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 py-4">
           <Step n={1} title="מאיפה בוחרים">
-            <div role="group" aria-label="מאיפה בוחרים" className="grid grid-cols-2 gap-2 sm:flex">
+            <div ref={poolsRef} role="group" aria-label="מאיפה בוחרים" className="grid grid-cols-2 gap-2 sm:flex">
               {pools.map((p) => {
                 const on = pool === p.id;
                 return (
@@ -332,10 +344,12 @@ export function ApplyTablesDialog({
           >
             <PatternMap
               tables={tables}
+              units={units}
               keyOf={keyOf}
               isSource={isSource}
               picked={picked}
               fillFor={fillFor}
+              shadeName={shadeName}
               interactive={!inBlock}
               onToggle={togglePick}
               label={`מפת השולחנות - ${noun} יקבלו את ${VERB[what.kind]}`}

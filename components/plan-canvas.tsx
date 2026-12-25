@@ -1469,6 +1469,12 @@ export function PlanCanvas({
       // and the side view while the plan does) takes no keys: + would zoom it unseen, M arm its tape.
       const svg = svgRef.current;
       if (svg && typeof svg.checkVisibility === "function" && !svg.checkVisibility({ visibilityProperty: true })) return;
+      // A key pressed in a dialog over the plan is the dialog's (EVE-166): Space must press its
+      // buttons, not arm the pan behind it (that preventDefault left every button there to Enter
+      // alone), and M, + and - must not reach a plan nobody can see. A canvas INSIDE that dialog
+      // (the shape editor's) still takes them — as the studio's own handlers ignore a dialog.
+      const inDialog = e.target instanceof Element ? e.target.closest("dialog") : null;
+      if (inDialog && !(svg && inDialog.contains(svg))) return;
       if (e.code === "Space") { e.preventDefault(); setSpaceHeld(true); return; }
       // Alt is tracked in both modes — it releases the angle lock while drawing and the 5°
       // rotation lock while editing. preventDefault keeps Chrome's menu bar out of it.

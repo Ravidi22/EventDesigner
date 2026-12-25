@@ -50,8 +50,9 @@ export interface PatternTable {
 }
 
 /** Cluster coordinates into bands: sorted, and a new band starts where the gap from the band's mean
- *  is more than half a table. Returns band index per table id. */
-function bands(tables: PatternTable[], coord: (t: PatternTable) => number): Map<string, number> {
+ *  is more than half a table. Returns band index per table id, from the lowest coordinate up. The
+ *  rows the patterns read — and the rows the דפוס map's arrow keys walk (./pattern-map-keys.ts). */
+export function bands<T extends { id: string; sizeMm: number }>(tables: readonly T[], coord: (t: T) => number): Map<string, number> {
   const sorted = [...tables].sort((a, b) => coord(a) - coord(b));
   const sizes = tables.map((t) => t.sizeMm).sort((a, b) => a - b);
   const tol = Math.max(300, (sizes[Math.floor(sizes.length / 2)] ?? 1000) * 0.5);
