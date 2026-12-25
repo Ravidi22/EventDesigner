@@ -13,6 +13,7 @@
 // caller, because "the caller validates" is a rule that survives exactly until the second caller.
 import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, relative, resolve, sep } from "node:path";
+import { refuseInView } from "@/lib/admin/in-view";
 import { isSafeKey } from "./keys";
 
 /** Where the bytes go. Relative to the project root, and gitignored — it is a bucket stand-in, not
@@ -36,6 +37,10 @@ function pathFor(key: string): string {
 }
 
 export async function writeLocalFile(key: string, bytes: Buffer): Promise<void> {
+  // An operator's read-only view stores nothing (EVE-41). The R2 path is refused at its upload ticket
+  // (driver.ts viewOnly); the local folder is written straight from here, by putFile, copyFileInto and
+  // the files route, so it refuses here, whoever the caller (PR #118 review).
+  refuseInView();
   const full = pathFor(key);
   await mkdir(dirname(full), { recursive: true });
   await writeFile(full, bytes);
@@ -51,6 +56,7 @@ export async function readLocalFile(key: string): Promise<Buffer | null> {
 }
 
 export async function removeLocalFile(key: string): Promise<void> {
+  refuseInView();
   // `force` so deleting something already gone is success, which is what the R2 driver does with a
   // 404 — the two backends have to agree about what "removed" means.
   await rm(pathFor(key), { force: true });

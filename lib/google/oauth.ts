@@ -189,6 +189,9 @@ export async function refreshAccessToken(
 
 /** Which account consented. Used once, at connect time, so settings can name it. */
 export async function fetchGoogleEmail(accessToken: string): Promise<string> {
+  // Only ever after exchangeCode, which refuses a view already; refused here too, so no call to Google
+  // leaves a view by any route (EVE-41).
+  refuseInView();
   const response = await fetch(USERINFO_ENDPOINT, {
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
