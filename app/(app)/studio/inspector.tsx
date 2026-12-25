@@ -1,6 +1,6 @@
 "use client";
 
-import { KANT_CATEGORY, kantRunMm, sideCount } from "@/lib/catalog/kant";
+import { KANT_CATEGORY, kantRunMm, sameKantSides, sideCount, toggleKantSide } from "@/lib/catalog/kant";
 import { Fragment, memo, useCallback, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   Minus,
@@ -2707,8 +2707,10 @@ export function Inspector({
                     key={i}
                     checked={on.includes(i)}
                     onChange={(v) => {
-                      const next = v ? [...on, i] : on.filter((s) => s !== i);
-                      onEdgeSides(p.id, next.length === n ? null : next);
+                      // The plan's rule too (toggleKantSide): the last side on stays on.
+                      if (v === on.includes(i)) return;
+                      const next = toggleKantSide(kt, p.edgeSides, i);
+                      if (!sameKantSides(next, p.edgeSides)) onEdgeSides(p.id, next ?? null);
                     }}
                     label={label}
                   />

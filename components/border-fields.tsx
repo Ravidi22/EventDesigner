@@ -7,6 +7,7 @@
 // "ללא קונטור" (none on this plan, the vessel's null).
 import { RotateCcw, Trash2 } from "lucide-react";
 import { fringeOf, newBorder, newInner, type Border } from "@/lib/catalog/border";
+import { KANT_CATEGORY } from "@/lib/catalog/kant";
 import { Button } from "./button";
 import { Note, PanelRow } from "./inspector-bar";
 import { NumberField } from "./number-field";
@@ -38,6 +39,8 @@ const toMm = (cm: number) => Math.round(Math.max(0, cm) * 10);
  *  one entry. `category` decides the fringe's default (a rug has one, a cloth does not). */
 export function BorderFields({ border, category, onChange, idPrefix }: { border: Border; category: string; onChange: (border: Border) => void; idPrefix: string }) {
   const fringe = fringeOf(border, category);
+  // A קאנט's contour is ONE band along the bottom of its drop: no second band, no fringe.
+  const oneBand = category === KANT_CATEGORY;
   const set = (patch: Partial<Border>) => onChange({ ...border, ...patch });
   const withoutInner = (): Border => {
     const { inner: _inner, ...rest } = border;
@@ -52,6 +55,7 @@ export function BorderFields({ border, category, onChange, idPrefix }: { border:
       <PanelRow label="צבע">
         <ColourSwatch value={border.colour} onChange={(colour) => set({ colour })} label="צבע הקונטור" />
       </PanelRow>
+      {!oneBand && (
       <div className="mt-2 space-y-2">
         <SwitchRow
           checked={!!border.inner}
@@ -114,6 +118,7 @@ export function BorderFields({ border, category, onChange, idPrefix }: { border:
         )}
         {fringe.on && !border.fringeColour && <Note>בלי צבע משלהם — בצבע הקונטור.</Note>}
       </div>
+      )}
     </div>
   );
 }

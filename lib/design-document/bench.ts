@@ -33,6 +33,7 @@ import { footprintOutlines, type Footprint } from "../studio/footprint";
 import { footprintSpine, pointAlong, spineLength } from "../studio/spine";
 import { flatRing } from "../studio/label-anchor";
 import { polygonAreaMm2 } from "../studio/geometry";
+import type { EdgeRunMember } from "./edge-runs";
 
 /** A banquette nobody sits AT: as deep as a seat (a sofa side, a bare strip). */
 export const BENCH_DEPTH_MM = 450;
@@ -486,6 +487,67 @@ export function standaloneBench(p: Placement, benches: BenchLookup | undefined):
   const box = benches(p);
   if (!box) return null;
   return box.footprint ? benchLayoutFor(box.footprint, p.bench) : benchLayout(box.widthMm, box.depthMm, p.bench);
+}
+
+/** A loose banquette as an edge item of its own, in the ROOM's coordinates, for the runs and corners
+ *  that join items (./edge-runs.ts): its strip's back side (−y, where a stage banquette's stage side
+ *  is) is its edge line, its depth runs on to the front. The placement is the "stage" — `stageId` is
+ *  its own id, so no two loose ones are ever one stage's. Its chairs are left to its own drawing; its
+ *  sofa cushions and backrests come, as a stage banquette's do. A strip laid along a shape (`shaped`)
+ *  is no rectangle and is never asked for. */
+export function looseBenchMember(p: Placement, lay: BenchLayout): EdgeRunMember {
+  const s = p.scale ?? 1;
+  const t = ((p.rotation || 0) * Math.PI) / 180;
+  const cos = Math.cos(t);
+  const sin = Math.sin(t);
+  // The drawing's own transform: scale, flip, turn, then the place (canvas-stage PlacementNode).
+  const r = (q: Point): Point => {
+    const x = (p.mirrored ? -q.x : q.x) * s;
+    const y = q.y * s;
+    return { x: p.position.x + x * cos - y * sin, y: p.position.y + x * sin + y * cos };
+  };
+  const w = lay.widthMm;
+  const d = lay.depthMm;
+  const a = { x: -w / 2, y: -d / 2 };
+  const b = { x: w / 2, y: -d / 2 };
+  const c = { x: w / 2, y: d / 2 };
+  const e = { x: -w / 2, y: d / 2 };
+  const polygon = [a, b, c, e].map(r);
+  const midline = [{ x: -w / 2, y: 0 }, { x: w / 2, y: 0 }].map(r);
+  const base = r({ x: 0, y: -d / 2 });
+  const ahead = r({ x: 1, y: -d / 2 });
+  return {
+    stageId: p.id,
+    itemId: p.id,
+    shape: {
+      kind: "bench",
+      inner: false,
+      outer: false,
+      floorMm: 0,
+      polygon,
+      treads: [],
+      lines: [[polygon[0], polygon[1]], midline, [polygon[3], polygon[2]]],
+      ends: ["free", "free"],
+      base,
+      foot: r({ x: 0, y: d / 2 }),
+      farLine: [polygon[3], polygon[2]],
+      midline,
+      angleDeg: (Math.atan2(ahead.y - base.y, ahead.x - base.x) * 180) / Math.PI,
+      widthMm: w * s,
+      depthMm: d * s,
+      risers: 0,
+      riserMm: 0,
+      riseMm: 0,
+      heightMm: lay.heightMm,
+      seats: lay.seats,
+      chairs: [],
+      sofaSeats: lay.sofaSeats,
+      sofaHeightMm: lay.sofaHeightMm,
+      cushions: lay.cushions.map((q) => q.map(r)),
+      backs: lay.backs.map(([u, v]) => [r(u), r(v)] as [Point, Point]),
+      bench: lay,
+    },
+  };
 }
 
 /** Everyone a document's standalone banquettes seat, as the seating readout COUNTS them — a sofa side

@@ -16,7 +16,7 @@ import { ChairBlock } from "@/components/chair-block";
 import { AisleDrawing } from "@/components/placed-piece";
 import { aisleWords } from "@/lib/catalog/aisle";
 import { CompositionPieces } from "@/components/composition-drawing";
-import { benchIsNumbered, standaloneBench, type BenchLayout } from "@/lib/design-document/bench";
+import { benchIsNumbered, looseBenchMember, standaloneBench, type BenchLayout } from "@/lib/design-document/bench";
 import { catalogVersion } from "@/lib/catalog/storage";
 import { framesInRoom, ringFrames, type SeatFrame } from "@/lib/design-document/place-setting";
 import { blockSettingCache, settingLookUnion, type BlockSettingView, type PieceLookSpec } from "@/lib/studio/setting-draw";
@@ -46,6 +46,8 @@ import { zoneBounds } from "@/lib/venues/zone";
 import { isDark, resolveStyle } from "@/lib/element-style";
 import { isAdditiveClick, isTypingTarget } from "@/lib/keyboard";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
+import { KantSideHandles } from "./kant-side-handles";
+import { KANT_CATEGORY } from "@/lib/catalog/kant";
 import { FootprintShape, blockClothOf, blockLabelRoom, dressBlockOf, dressingSpots, pointOnTable, type BlockClothView, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, type DressingSpot } from "@/components/footprint-shape";
 import { chairLookOf, type ChairLook } from "@/lib/catalog/chairs";
 import { startPointerGesture } from "@/lib/studio/gesture";
@@ -53,7 +55,7 @@ import { vesselOf } from "@/lib/catalog/vessel";
 import { VesselMark } from "@/components/vessel-mark";
 import { tableAreaMm2 } from "@/lib/studio/geometry";
 import { clampToTable, fromTableFrame, toTableFrame } from "@/lib/design-document/dressing";
-import { ClothDrape, ItemSymbol, RugPattern, SeatChair, SofaCushions } from "@/components/item-symbol";
+import { ClothDrape, DEFAULT_TONE, ItemSymbol, RugPattern, SeatChair, SofaCushions } from "@/components/item-symbol";
 import { DanceFloorPattern } from "@/components/dance-floor";
 import { borderOf } from "@/lib/catalog/border";
 import type { RugJoin } from "@/lib/studio/rug-join";
@@ -62,6 +64,7 @@ import { WalkingLine, slopeTextSize } from "@/components/climb-glyph";
 import { EdgeItemHandles } from "@/components/stage-edge-handles";
 import { ItemSurface, edgeFootprint } from "@/components/surface-fill";
 import { anySurface } from "@/lib/catalog/textures";
+import { materialLook } from "@/lib/catalog/material-look";
 import { chairStyleOf, drawStyleOf, symbolCount, symbolOf } from "@/lib/catalog/symbols";
 import { pergolaFromStyle, pergolaGeometry, pergolaPostOf, postSquare, type Pergola } from "@/lib/venues/pergola";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
@@ -81,7 +84,6 @@ import { constrainNext, cornerAngle, DRAW_ANGLE_STEP_DEG, ellipseArea, firstSide
 import {
   benchInRoom,
   edgeGaps,
-  edgeItemInRoom,
   edgeItemShape,
   edgeItemStrokes,
   stageCorners,
@@ -100,7 +102,7 @@ import {
   type EdgeRun,
   type StagePlacement,
 } from "@/lib/design-document/stage";
-import { joinEdgeRuns, joinedItemsByStage, type JoinedRun } from "@/lib/design-document/edge-runs";
+import { joinBenches, joinedItemsByStage, stageEdgeMembers, type AcrossCorner, type EdgeRunMember, type JoinedRun } from "@/lib/design-document/edge-runs";
 import type { StageBuild, StageStair } from "@/lib/design-document/types";
 import { signedArea } from "@/lib/studio/stage-fill";
 import { MIRROR_TRANSFORM, uprightTransform } from "@/lib/design-document/mirror";
@@ -172,6 +174,7 @@ const JOIN_WORDS: Record<JoinHit["mark"], string> = { corner: "פינה", middle
 // its row has loaded).
 
 const EMPTY_CHIPS: Placement[] = [];
+const EMPTY_PLACEMENTS: Placement[] = [];
 const sameItems = <T,>(a: readonly T[], b: readonly T[]) => a === b || (a.length === b.length && a.every((x, i) => x === b[i]));
 const spotsCache = new WeakMap<DesignTable, { version: number; chips: Placement[]; spots: DressingSpot[] }>();
 function cachedSpots(t: DesignTable, chips: Placement[], block?: DressBlock): DressingSpot[] {
@@ -183,6 +186,40 @@ function cachedSpots(t: DesignTable, chips: Placement[], block?: DressBlock): Dr
   const spots = dressingSpots(t, chips);
   spotsCache.set(t, { version: catalogVersion, chips, spots });
   return spots;
+}
+// A LOOSE banquette as an edge item of the room (EVE-67 D6), remembered per placement object like the
+// rest: a drag frame of something else re-lays no banquette. Null for anything that is not a plain
+// strip on the floor.
+const looseCache = new WeakMap<Placement, { version: number; member: EdgeRunMember | null }>();
+function cachedLooseBench(p: Placement): EdgeRunMember | null {
+  if (p.stage || p.perch || p.tableId || p.layer !== "floor") return null;
+  const hit = looseCache.get(p);
+  if (hit && hit.version === catalogVersion) return hit.member;
+  const lay = standaloneBench(p, benchOf);
+  const member = lay && !lay.shaped && lay.widthMm > 0 && lay.depthMm > 0 ? looseBenchMember(p, lay) : null;
+  looseCache.set(p, { version: catalogVersion, member });
+  return member;
+}
+// What a set of members join to, remembered while the members (cached objects) stay the same — so a
+// pan, or a drag of an unrelated thing, joins nothing again. One memo per canvas (`joinMemos`).
+interface BenchJoins {
+  runs: JoinedRun[];
+  corners: AcrossCorner[];
+  /** The banquettes the joins were made of, by placement id (loose ones) — what a drawing of them needs. */
+  ids: string[];
+}
+const NO_JOINS: BenchJoins = { runs: [], corners: [], ids: [] };
+function joinsMemo(loose: boolean): (members: EdgeRunMember[]) => BenchJoins {
+  let last: EdgeRunMember[] | null = null;
+  let out = NO_JOINS;
+  return (members) => {
+    if (last && sameItems(last, members)) return out;
+    last = members;
+    const { runs, corners } = joinBenches(members, loose);
+    if (runs.length === 0 && corners.length === 0) return (out = NO_JOINS);
+    out = { runs, corners, ids: loose ? [...new Set([...runs.flatMap((r) => r.members), ...corners.flatMap((c) => c.members)].map((m) => m.stageId))] : [] };
+    return out;
+  };
 }
 // A table's ring AND the chair it is laid in, remembered together per table object: the chair look
 // is one object for as long as the ring is, so the memo'd SeatRing it is handed holds.
@@ -399,6 +436,7 @@ export function CanvasStage({
   onFocusTable,
   onExitDressing,
   onArrangeDressing,
+  onSetEdgeSides,
   onArrangeBlock,
   showTableNumbers = false,
   extraOverlay,
@@ -612,6 +650,8 @@ export function CanvasStage({
   /** Items dragged on the table being dressed: where every item on it now stands, in the table's own
    *  frame — one frame of a gesture, closed by onEndDrag. */
   onArrangeDressing?: (tableId: string, positions: { id: string; position: Point }[]) => void;
+  /** A קאנט's sides picked on the plan (Placement.edgeSides; undefined = every side) — one undo entry. */
+  onSetEdgeSides?: (placementId: string, sides: number[] | undefined) => void;
   /** The same over a BLOCK being dressed — each item on the table of the block it now stands on. */
   onArrangeBlock?: (positions: { id: string; tableId: string; position: Point }[]) => void;
   /** Write each table's number and its `seated/seats` on it (a block's once, on the block) — the
@@ -1451,6 +1491,15 @@ export function CanvasStage({
     if (!lay || lay.shaped) return null;
     return lay.back.kind === "sofa" || lay.front.kind === "sofa" ? { p, lay } : null;
   }, [selection, doc]);
+  // A lone קאנט picked on a table with more than one side: its sides are drawn as lines to click.
+  const kantSides = useMemo(() => {
+    if (!onSetEdgeSides || selection.length !== 1 || selection[0].kind !== "placement") return null;
+    const p = placementById.get(selection[0].id);
+    if (!p || p.locked || p.stage || !p.tableId) return null;
+    if (resolve(p.variantId)?.product.category !== KANT_CATEGORY) return null;
+    const table = tableById.get(p.tableId);
+    return table ? { p, table } : null;
+  }, [selection, placementById, tableById, onSetEdgeSides]);
   const edgingStage = useMemo(() => {
     if (selection.length !== 1 || selection[0].kind !== "placement") return null;
     const p = doc.placements.find((x) => x.id === selection[0].id);
@@ -1469,19 +1518,25 @@ export function CanvasStage({
    *  two stages pushed flush and grouped — drawn as ONE run (lib/design-document/edge-runs.ts): the
    *  runs, in room coordinates, and the items each stage then leaves out of its own drawing. Nothing
    *  to join with one stage. */
-  const joinedRuns = useMemo(() => {
+  // The corners banquettes of two stages make between them (an outside corner's seat, an inside corner's
+  // mitre), and the loose banquettes that touch (D6) — both derived per placement object.
+  // One memo per canvas: the studio's and a drawer's or a proposal's canvas, open together, would otherwise
+  // keep replacing each other's.
+  const [joinMemos] = useState(() => ({ stage: joinsMemo(false), loose: joinsMemo(true) }));
+  const benchJoins = useMemo(() => {
     const stages = doc.placements.filter((p): p is StagePlacement => !!p.stage);
-    if (stages.length < 2) return [];
-    return joinEdgeRuns(
-      stages.flatMap((p) =>
-        (p.stage.stairs ?? []).flatMap((st) => {
-          const shape = edgeItemShape(p.stage, st, deckOf);
-          return shape ? [{ stageId: p.id, itemId: st.id, shape: edgeItemInRoom(p, shape) }] : [];
-        }),
-      ),
-    );
-  }, [doc.placements]);
-  const joinedIds = useMemo(() => joinedItemsByStage(joinedRuns), [joinedRuns]);
+    const stageMembers = stages.length > 1 ? stages.flatMap((p) => stageEdgeMembers(p, deckOf)) : [];
+    const loose = doc.placements.flatMap((p) => {
+      const m = cachedLooseBench(p);
+      return m ? [m] : [];
+    });
+    const joins = joinMemos.loose(loose);
+    // What the loose drawing needs of the placements it covers, held while those objects are the same.
+    const ids = new Set(joins.ids);
+    return { stage: joinMemos.stage(stageMembers), loose: joins, looseMembers: loose.filter((m) => ids.has(m.stageId)), loosePlacements: ids.size ? doc.placements.filter((p) => ids.has(p.id)) : EMPTY_PLACEMENTS };
+  }, [doc.placements, joinMemos]);
+  const joinedRuns = benchJoins.stage.runs;
+  const joinedIds = useMemo(() => joinedItemsByStage(joinedRuns, benchJoins.stage.corners), [joinedRuns, benchJoins.stage.corners]);
 
   const shapingStage = useMemo(() => {
     if (selection.length !== 1 || selection[0].kind !== "placement") return null;
@@ -2804,9 +2859,20 @@ export function CanvasStage({
 
           {/* Edge items that run on from one stage onto the next, drawn once as the one run they are
               (each stage left its share out above). On the floor plane with the stages. */}
-          {joinedRuns.length > 0 && layerVisible.floor && (
+          {(joinedRuns.length > 0 || benchJoins.stage.corners.length > 0) && layerVisible.floor && (
             <g {...layerAttrs("floor")}>
               <JoinedRuns runs={joinedRuns} active={activeEdgeItem} />
+              {/* …and where banquettes of two stages turn a corner: the seat at an outside one, the
+                  mitred pair at an inside one (edge-runs.ts edgeCornersAcross). */}
+              <AcrossCorners corners={benchJoins.stage.corners} active={activeEdgeItem} />
+            </g>
+          )}
+          {/* LOOSE banquettes that touch are drawn as one (D6) — over their bodies so no end line shows
+              at the joint, and below the selection layer: a picked one still wears its own outline and
+              grips. Two pieces all the same: the quote counts each, and nothing is counted for a square. */}
+          {(benchJoins.loose.runs.length > 0 || benchJoins.loose.corners.length > 0) && layerVisible.floor && (
+            <g {...layerAttrs("floor")}>
+              <LooseBenchJoins joins={benchJoins.loose} members={benchJoins.looseMembers} placements={benchJoins.loosePlacements} selection={selection} showLabel={showTableNumbers} ctx={ctx} />
             </g>
           )}
 
@@ -2869,9 +2935,11 @@ export function CanvasStage({
                 // the table (its whole block) from where it stands — and a click that never moved
                 // picks the item. Not draggable on their own outside the focus mode, the items used
                 // to catch every press on a table's middle and move nothing.
-                return (spotsByTable.get(t.id) ?? []).map(({ p, at, rotation, footprint }) => (
+                return (spotsByTable.get(t.id) ?? []).map((spot) => {
+                  const { p, at, rotation, footprint } = spot;
+                  return (
+                  <Fragment key={p.id}>
                   <PlacementNode
-                    key={p.id}
                     shape={footprint}
                     placement={turned(p, rotation)}
                     x={at.x}
@@ -2885,7 +2953,10 @@ export function CanvasStage({
                     onOpen={focusTable}
                     openId={t.id}
                   />
-                ));
+                  <SpotTrim spot={spot} />
+                  </Fragment>
+                  );
+                });
               })}
             {/* …and on a stage's banquettes, spread along each one. Not dragged — they belong to the
                 banquette, as a centrepiece belongs to its table. */}
@@ -2958,6 +3029,8 @@ export function CanvasStage({
               }}
             />
           )}
+
+          {kantSides && onSetEdgeSides && <KantSideHandles table={kantSides.table} placementId={kantSides.p.id} edgeSides={kantSides.p.edgeSides} onSetEdgeSides={onSetEdgeSides} />}
 
           {sofaBench && onBenchSofa && (
             <BenchSofaHandles
@@ -4010,6 +4083,9 @@ const CarpetNode = memo(function CarpetNode({
     strokeWidth: 1.5,
   });
 
+  // What it is woven of: its own texture, else its row's material (lib/catalog/material-look.ts), tinted by its shade.
+  const rugLook = materialLook(r?.product.appearance, placement.variantId, r?.swatch ?? r?.product.appearance?.style?.fill);
+
   const shape = {
     ...draggable(placement.position, ctx, drag),
     fill: swatchOf(r, style.fill),
@@ -4039,9 +4115,9 @@ const CarpetNode = memo(function CarpetNode({
       {/* A lawn runner, a sisal mat, a printed rug: what it is woven of (or the designer's own
           picture of it), tinted by its shade. Over the rect (which keeps the pointer), under the
           border and the handles. */}
-      {anySurface(r?.product.appearance) && (
+      {anySurface(rugLook) && (
         <g transform={`translate(${x + (bowed?.centre.x ?? 0)} ${y + (bowed?.centre.y ?? 0)})`} className="pointer-events-none">
-          <ItemSurface appearance={r?.product.appearance} footprint={carpetFp ?? bowed?.footprint ?? { kind: "rect", widthMm: size.widthMm, depthMm: size.depthMm }} color={r?.swatch ?? r?.product.appearance?.style?.fill} seed={placement.id} />
+          <ItemSurface appearance={rugLook} footprint={carpetFp ?? bowed?.footprint ?? { kind: "rect", widthMm: size.widthMm, depthMm: size.depthMm }} color={r?.swatch ?? r?.product.appearance?.style?.fill} seed={placement.id} />
         </g>
       )}
       {/* A rug's border and fringe — the two things that make a rectangle on the floor a rug. On a
@@ -4670,7 +4746,10 @@ const TableNode = memo(function TableNode({
   const upright = uprightTransform(table.rotation, table.mirrored);
   const darkCloth = !!clothColour && isDark(clothColour);
   const tableProduct = table.variantId ? resolve(table.variantId)?.product : undefined;
-  const tableSurface = clothColour || overflow ? undefined : anySurface(tableProduct?.appearance) ? tableProduct?.appearance : undefined;
+  // What it is made of (its row's material too — lib/catalog/material-look.ts). Under a cloth, or on an
+  // overflow warning, the top is not seen: no look is asked for, so none can paint over either.
+  const tableLook = clothColour || overflow ? undefined : materialLook(tableProduct?.appearance, table.variantId, table.style?.fill ?? (table.variantId ? resolve(table.variantId)?.swatch : undefined) ?? tableProduct?.appearance?.style?.fill);
+  const tableSurface = anySurface(tableLook) ? tableLook : undefined;
 
   return (
     <g
@@ -4704,7 +4783,7 @@ const TableNode = memo(function TableNode({
       {tableSurface && (
         <>
           <g className="pointer-events-none">
-            <ItemSurface appearance={tableSurface} footprint={footprint} color={table.style?.fill ?? tableSurface.style?.fill} seed={table.id} />
+            <ItemSurface appearance={tableSurface} footprint={footprint} color={table.style?.fill ?? tableProduct?.appearance?.style?.fill} seed={table.id} />
           </g>
           {/* Selected, the whole edge says so; at rest a shape with a line of its own keeps it. */}
           {(() => {
@@ -4984,7 +5063,7 @@ function DressingOverlay({
           };
           const ids = [
             ...members.flatMap((m) =>
-              dressingSpots(m.table, m.chips, dressBlock)
+              dressingSpots(m.table, m.chips, dressBlock, true)
                 .filter((sp) => touches(sp.at, sp.box.widthMm, sp.box.depthMm, m.table.rotation ?? 0))
                 .map((sp) => sp.p.id),
             ),
@@ -5246,11 +5325,12 @@ function DressedTable({
           <line x1={-box.widthMm / 2} y1={snapped.y} x2={box.widthMm / 2} y2={snapped.y} stroke="var(--color-accent)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
         )}
       </g>
-      {spots.map(({ p, at, rotation, footprint }) => {
+      {spots.map((spot) => {
+        const { p, at, rotation, footprint } = spot;
         const d = chipDrag(p.id);
         return (
+          <Fragment key={p.id}>
           <PlacementNode
-            key={p.id}
             shape={footprint}
             placement={rotation === p.rotation ? p : { ...p, rotation }}
             x={at.x}
@@ -5269,11 +5349,24 @@ function DressedTable({
                   },
             }}
           />
+          <SpotTrim spot={spot} />
+          </Fragment>
         );
       })}
     </>
   );
 }
+
+/** A קאנט's contour on the plan (lib/catalog/border.ts, `DressingSpot.trim`): the outer strip of its
+ *  band in the contour's colour, over the band and under nothing — it takes no pointer. */
+const SpotTrim = memo(function SpotTrim({ spot }: { spot: DressingSpot }) {
+  if (!spot.trim) return null;
+  return (
+    <g transform={`translate(${spot.at.x} ${spot.at.y})${spot.rotation ? ` rotate(${spot.rotation})` : ""}`} className="pointer-events-none">
+      <FootprintShape footprint={spot.trim} fill={spot.trimColour} stroke="none" />
+    </g>
+  );
+});
 
 /** React.memo's comparison for a node: every prop by identity, a `shape` by value — the trimmed
  *  footprint of a runner is rebuilt per layout, and two equal ones must not re-render the node. */
@@ -5401,7 +5494,9 @@ function PlacementNodeView({
   const rise = symbol === "stairs" || symbol === "ramp" ? climbRise(product, placement.climb) : undefined;
   // What it is made of (MapAppearance.texture) — timber, marble, a lawn — as its fill. A picture is
   // its own fill, and an overhead item is never filled at all.
-  const surfaced = !symbol && !block && !aisle && !overhead && anySurface(product?.appearance);
+  // A stage and a deck are drawn empty (the user asked), so they are never given a look from a material.
+  const look = placement.stage || symbol || block || aisle || overhead ? undefined : materialLook(product?.appearance, placement.variantId, own);
+  const surfaced = anySurface(look);
   const content = placement.stage || symbol || block || aisle
     ? { mode: "none" as const }
     : product
@@ -5580,10 +5675,10 @@ function PlacementNodeView({
       {surfaced && (
         <>
           <g className="pointer-events-none">
-            <ItemSurface appearance={product?.appearance} footprint={footprint} color={own} seed={placement.id} />
+            <ItemSurface appearance={look} footprint={footprint} color={own} seed={placement.id} />
           </g>
           {(() => {
-            const edged = selected ? footprint : edgeFootprint(product?.appearance, footprint);
+            const edged = selected ? footprint : edgeFootprint(look, footprint);
             return edged && <FootprintShape footprint={edged} fill="none" {...edge} className="pointer-events-none" />;
           })()}
         </>
@@ -5996,6 +6091,129 @@ function JoinedRuns({ runs, active }: { runs: JoinedRun[]; active?: string | nul
     </g>
   );
 }
+
+/** Corners banquettes of two stages make between them (edge-runs.ts edgeCornersAcross), in room
+ *  coordinates: an OUTSIDE corner's seat, filled as a stage's own corner seat is; an INSIDE corner's two
+ *  banquettes cut on the mitre, replacing what each stage drew of them (joinedItemsByStage). */
+function AcrossCorners({ corners, active }: { corners: AcrossCorner[]; active?: string | null }) {
+  if (corners.length === 0) return null;
+  return (
+    <g className="pointer-events-none">
+      {corners.map((c, i) => (
+        <g key={i}>
+          {c.seat && (
+            <polygon points={c.seat.map((q) => `${q.x},${q.y}`).join(" ")} fill="var(--color-accent-tint)" fillOpacity={0.7} stroke="var(--color-border)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+          )}
+          {c.mitred?.map((m) => {
+            const on = !!active && active === m.itemId;
+            return (
+              <g key={m.stageId + m.itemId}>
+                <polygon points={m.polygon.map((q) => `${q.x},${q.y}`).join(" ")} fill="var(--color-accent-tint)" stroke={on ? "var(--color-accent)" : "var(--color-border)"} strokeWidth={on ? 2.5 : 1.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                <SofaCushions cushions={m.cushions} backs={m.backs} />
+              </g>
+            );
+          })}
+        </g>
+      ))}
+    </g>
+  );
+}
+
+/** The colour a loose banquette's top is drawn in — what its own picture uses (ItemSymbol's `tone`: the
+ *  shade picked for this placement, else the row's fill, else the picture's quiet default). A banquette is a
+ *  symbol item, which never wears a material look (see PlacementNode's `look`), so this is all of its look. */
+const looseToneOf = (p: Placement): string => {
+  const r = resolve(p.variantId);
+  return r?.swatch ?? r?.product.appearance?.style?.fill ?? DEFAULT_TONE.bench;
+};
+/** The look of a loose banquette's top outline, as its own picture draws it (ItemSymbol `line`). */
+const LOOSE_EDGE = { stroke: "var(--color-ink-soft)", strokeOpacity: 0.6, strokeWidth: 1, vectorEffect: "non-scaling-stroke" } as const;
+
+/** Loose banquettes that stand end to end along one line, drawn as ONE run, and a square filled where
+ *  two meet at a corner (D6) — over their bodies, under the selection layer. Each member keeps ITS OWN
+ *  colour (the product's, as its own drawing paints it), the run's outline lies over them with no end line
+ *  between, and a corner square wears the first member's. A picked one is outlined again in the accent
+ *  (its own outline lies under the run), and a numbered one's number and count are written again over it. */
+const LooseBenchJoins = memo(
+  function LooseBenchJoins({
+    joins,
+    members,
+    placements,
+    selection,
+    showLabel,
+    ctx,
+  }: {
+    joins: BenchJoins;
+    members: EdgeRunMember[];
+    placements: readonly Placement[];
+    selection: readonly { kind: string; id: string }[];
+    showLabel: boolean;
+    ctx: CanvasLayerContext;
+  }) {
+    const byId = new Map(members.map((m) => [m.stageId, m]));
+    const placeOf = new Map(placements.map((p) => [p.id, p]));
+    const pts = (q: Point[]) => q.map((u) => `${u.x},${u.y}`).join(" ");
+    const inRun = joins.runs.flatMap((r) => r.members.map((m) => byId.get(m.stageId))).filter((m): m is EdgeRunMember => !!m);
+    return (
+      <g className="pointer-events-none">
+        {/* Every member's own colour, its seam covered by a same-coloured hairline… */}
+        {inRun.map((m) => {
+          const p = placeOf.get(m.stageId);
+          return p ? <polygon key={`fill-${p.id}`} points={pts(m.shape.polygon)} fill={looseToneOf(p)} stroke={looseToneOf(p)} strokeWidth={1} vectorEffect="non-scaling-stroke" /> : null;
+        })}
+        {/* …the run's outline over them, end to end… */}
+        {joins.runs.map((r, i) => (
+          <g key={`run-${i}`}>
+            <polygon points={pts(r.polygon)} fill="none" {...LOOSE_EDGE} strokeLinejoin="round" />
+            <SofaCushions cushions={r.cushions} backs={r.backs} />
+          </g>
+        ))}
+        {/* …and a corner's square in the first member's colour, outlined on its two OUTER sides only (the
+            other two are the members' own end faces — the L reads as one piece, no seam between). */}
+        {joins.corners.map((c, i) => {
+          const p = placeOf.get(c.members[0].stageId);
+          if (!c.seat || !p) return null;
+          const tone = looseToneOf(p);
+          return (
+            <g key={`corner-${i}`}>
+              <polygon points={pts(c.seat)} fill={tone} stroke={tone} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+              <polyline points={pts(c.seat.slice(1))} fill="none" {...LOOSE_EDGE} strokeLinejoin="round" />
+            </g>
+          );
+        })}
+        {inRun.map((m) => {
+          const p = placeOf.get(m.stageId);
+          if (!p) return null;
+          const picked = selection.some((r) => r.kind === "placement" && r.id === p.id);
+          const lay = m.shape.bench;
+          const number = lay && benchIsNumbered(p, lay) ? p.bench!.number! : null;
+          const seats = lay?.seats ?? 0;
+          const write = showLabel && (number !== null || seats > 0);
+          return (
+            <g key={p.id}>
+              {picked && <polygon points={pts(m.shape.polygon)} fill="none" stroke="var(--color-accent)" strokeWidth={3} vectorEffect="non-scaling-stroke" />}
+              {write && (
+                <g transform={`translate(${p.position.x} ${p.position.y}) ${uprightTransform(p.rotation, p.mirrored) ?? ""}`.trim()}>
+                  <TableLabel
+                    x={0}
+                    y={0}
+                    number={number !== null && number > 0 ? number : null}
+                    seated={p.bench?.seated ?? 0}
+                    seats={seats}
+                    shortSideMm={Math.min(m.shape.widthMm, m.shape.depthMm)}
+                    ctx={ctx}
+                    ink={picked ? "var(--color-accent)" : "var(--color-muted)"}
+                  />
+                </g>
+              )}
+            </g>
+          );
+        })}
+      </g>
+    );
+  },
+  (a, b) => a.joins === b.joins && sameItems(a.members, b.members) && a.selection === b.selection && a.showLabel === b.showLabel && a.ctx === b.ctx && sameItems(a.placements, b.placements),
+);
 
 /** The stairs, banquettes and barriers of the selected stage, as things to take hold of. A click
  *  selects one (the bar then edits it); a drag on it slides it along its side; the selected one has a

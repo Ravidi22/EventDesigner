@@ -17,6 +17,7 @@
 // Pure; self-checked: npm run check:border.
 import type { Product } from "./types";
 import type { Point } from "../design-document/types";
+import { KANT_CATEGORY } from "./kant";
 import { footprintOutlines, evenInset, flattenEdge, type BuiltOutline, type Footprint } from "../studio/footprint";
 
 export interface Border {
@@ -32,8 +33,8 @@ export interface Border {
   fringeColour?: string;
 }
 
-/** The categories a contour belongs to. A runner is a `tablecloths` row too, so it takes one. */
-export const BORDER_CATEGORIES: readonly string[] = ["rugs", "tablecloths"];
+/** The categories a contour belongs to. A runner is a `tablecloths` row too, so it takes one; a קאנט (EVE-67) wears one along the bottom of its drop. */
+export const BORDER_CATEGORIES: readonly string[] = ["rugs", "tablecloths", KANT_CATEGORY];
 
 export const takesBorder = (product: Pick<Product, "category"> | undefined): boolean => !!product && BORDER_CATEGORIES.includes(product.category);
 
