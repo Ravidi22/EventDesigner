@@ -97,7 +97,7 @@ export function BusinessesScreen({ initialFilter, initial }: { initialFilter: Bu
         <table className="nums w-full min-w-[980px] border-separate border-spacing-0 text-sm">
           <thead>
             <tr className="text-start text-[13px] font-semibold text-ink-soft">
-              {["עסק", "בעלים", "נרשם", "נראה לאחרונה", "אולמות משורטטים", "אירועים", "קטלוג", "מצב"].map((h) => (
+              {["עסק", "בעלים", "הרשמה", "פעילות אחרונה", "אולמות משורטטים", "אירועים", "קטלוג", "מצב"].map((h) => (
                 <th key={h} scope="col" className="border-b border-border bg-inset px-3.5 py-3 text-start font-semibold">
                   {h}
                 </th>
@@ -146,7 +146,7 @@ export function BusinessesScreen({ initialFilter, initial }: { initialFilter: Bu
       </div>
       <p className="text-[13px] text-ink-soft">
         {data.capped && `מוצגים ${LIST_CAP} העסקים האחרונים שנרשמו. אפשר לצמצם בחיפוש או בסינון. `}
-        לחיצה על שם עסק פותחת את פרטיו. &quot;נראה לאחרונה&quot; מתעדכן פעם ביום לכל מכשיר מחובר.
+        לחיצה על שם עסק פותחת את פרטיו. &quot;פעילות אחרונה&quot; מתעדכנת בכל כניסה, ופעם ביום לכל מכשיר מחובר.
       </p>
 
       {open && <BusinessDrawer id={open} onClose={() => setOpen(null)} onChanged={reload} />}

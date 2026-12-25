@@ -5,10 +5,19 @@
 // app/api/google/callback, past the server action's own rules; from outside it is not found here
 // (PR #4 review, PR #5's re-review).
 import { auth } from "@/lib/auth/auth";
-import { refusedPublicly } from "@/lib/auth/public-routes";
+import { disabledLanding, refusedPublicly } from "@/lib/auth/public-routes";
 
-const handle = (request: Request) =>
-  refusedPublicly(request.url, request.method) ? new Response(null, { status: 404 }) : auth().handler(request);
+async function handle(request: Request): Promise<Response> {
+  if (refusedPublicly(request.url, request.method)) return new Response(null, { status: 404 });
+  const response = await auth().handler(request);
+  // A disabled person following a mailed link (EVE-41): the sign-in page says so, not a JSON 403.
+  if (request.method.toUpperCase() === "GET" && response.status === 403) {
+    const code = ((await response.clone().json().catch(() => null)) as { code?: unknown } | null)?.code;
+    const to = disabledLanding(request.method, response.status, code);
+    if (to) return new Response(null, { status: 302, headers: { location: to } });
+  }
+  return response;
+}
 
 export const GET = handle;
 export const POST = handle;

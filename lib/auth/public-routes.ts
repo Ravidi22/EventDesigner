@@ -49,3 +49,11 @@ export function refusedPublicly(url: string, method: string): boolean {
   if (verb !== "GET") return true;
   return !BROWSER_LINKS.some((link) => link.test(path));
 }
+
+/** Where a browser goes instead of Better Auth's bare JSON answer, when a link it was MAILED (the
+ *  confirmation link signs the person in) meets a person an Eve operator disabled (EVE-41): the
+ *  sign-in page, which says "החשבון הושבת" for `?error=ACCOUNT_DISABLED` (PR #112 review). Only a GET,
+ *  which is a browser following a link; anything else keeps the answer it got. Null = no change. */
+export function disabledLanding(method: string, status: number, code: unknown): string | null {
+  return method.toUpperCase() === "GET" && status === 403 && code === "ACCOUNT_DISABLED" ? "/login?error=ACCOUNT_DISABLED" : null;
+}

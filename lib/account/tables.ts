@@ -57,7 +57,8 @@ export const ACCOUNT_TABLES: Record<string, TableRule> = {
   organizations: { reach: "self", export: "all", erase: { skip: "the tombstone - lib/account/erase.ts" } },
   organization_closures: org({ skip: "the tombstone - lib/account/erase.ts" }),
   studio_settings: org(),
-  users: org("delete", { omit: ["password_hash", "invite_token_hash", "invite_expires_at"] }),
+  // disabled_reason: the operator's own note on a disable (EVE-41), "נראית רק כאן, לא נשלחת".
+  users: org("delete", { omit: ["password_hash", "invite_token_hash", "invite_expires_at", "disabled_reason"] }),
   legal_acceptances: { reach: { user: "user_id" }, export: "all", erase: "cascade" },
   access_requests: { reach: { user: "user_id" }, export: "all", erase: "cascade" },
   notification_settings: { reach: { user: "user_id" }, export: "all", erase: "cascade" },

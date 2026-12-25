@@ -81,12 +81,14 @@ export async function resendVerification(input: unknown): Promise<Result> {
   const userId = parseId(field(input, "userId"));
   if (!userId) return { error: "החשבון לא נמצא" };
   const [person] = await db()
-    .select({ email: users.email, verified: users.emailVerified, state: users.state })
+    .select({ email: users.email, verified: users.emailVerified, state: users.state, disabledAt: users.disabledAt })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
   if (!person) return { error: "החשבון לא נמצא" };
   if (person.verified) return { error: "כתובת המייל כבר אומתה" };
+  // Its link would sign them in, which a disabled account is refused (PR #112 review).
+  if (person.disabledAt) return { error: "החשבון מושבת. החזירו אותו קודם, ואז שלחו שוב." };
   if (person.state !== "active") return { error: "זו הזמנה שעוד לא התקבלה. אין כתובת לאמת." };
   // Mail off here (no provider): Better Auth would answer "sent" and nothing would leave.
   if (!emailEnabled()) return { error: "שליחת מיילים כבויה בסביבה הזו, ולכן לא נשלח דבר." };

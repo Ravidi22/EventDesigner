@@ -46,7 +46,7 @@ function PersonLine({ p }: { p: PersonRow }) {
   ) : p.invited ? (
     <StatusChip tone="warn">הזמנה ממתינה</StatusChip>
   ) : !p.verified ? (
-    <StatusChip tone="warn">ממתין לאימות</StatusChip>
+    <StatusChip tone="warn">בהמתנה לאימות</StatusChip>
   ) : (
     <span className="text-ink-soft">{lastSeenLabel(p.lastSeenAt)}</span>
   );
@@ -95,8 +95,8 @@ export function BusinessDrawer({ id, onClose, onChanged }: { id: string; onClose
   }, [load, count]);
 
   const b = detail?.business;
-  // Everyone the operator may stop: not their own account, not already stopped.
-  const stoppable = detail ? detail.people.filter((p) => !p.isSelf && !p.disabledAt) : [];
+  // Everyone the operator may stop: not their own account, not another operator's, not already stopped.
+  const stoppable = detail ? detail.people.filter((p) => !p.isSelf && !p.isOperator && !p.disabledAt) : [];
   const stopped = detail ? detail.people.filter((p) => !!p.disabledAt) : [];
 
   const restoreAll = async () => {
@@ -147,7 +147,7 @@ export function BusinessDrawer({ id, onClose, onChanged }: { id: string; onClose
                 ))}
                 {drawsHalls(b.kind) && detail.hallsList.length === 0 && <li>עוד לא נוסף אולם.</li>}
                 <li>שינוי אחרון בעיצוב: {detail.lastDesignAt ? dateTime(detail.lastDesignAt) : "אין עדיין"}</li>
-                <li>נראה לאחרונה: {lastSeenLabel(b.lastSeenAt)}</li>
+                <li>פעילות אחרונה: {lastSeenLabel(b.lastSeenAt)}</li>
               </ul>
             </Section>
 

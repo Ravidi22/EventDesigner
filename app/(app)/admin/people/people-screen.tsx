@@ -33,7 +33,7 @@ function Verification({ p }: { p: PersonRow }) {
   if (p.invited) return <StatusChip tone="warn">הזמנה ממתינה</StatusChip>;
   if (!p.verified) {
     const days = daysWaiting(p.signedUpAt);
-    return <StatusChip tone="warn">{days === 0 ? "ממתין מהיום" : days === 1 ? "ממתין יום אחד" : `ממתין ${days} ימים`}</StatusChip>;
+    return <StatusChip tone="warn">{days === 0 ? "בהמתנה מהיום" : days === 1 ? "בהמתנה יום אחד" : `בהמתנה ${days} ימים`}</StatusChip>;
   }
   return <StatusChip tone="success">{p.google ? "Google" : "אומת"}</StatusChip>;
 }
@@ -42,14 +42,11 @@ function Verification({ p }: { p: PersonRow }) {
 // items calls nothing that touches the screen's request counter.
 function RowMenu({ p, onResend, onRestore, onDisable }: { p: PersonRow; onResend: () => void; onRestore: () => void; onDisable: () => void }) {
   const items: MenuItem[] = [];
-  if (!p.verified && !p.invited) items.push({ label: "שליחת מייל אימות מחדש", icon: MailCheck, onSelect: onResend });
-  if (!p.isSelf) {
-    items.push(
-      p.disabledAt
-        ? { label: "החזרת החשבון", icon: RotateCcw, separated: items.length > 0, onSelect: onRestore }
-        : { label: "השבתת החשבון", icon: Ban, danger: true, separated: items.length > 0, onSelect: onDisable },
-    );
-  }
+  if (!p.verified && !p.invited && !p.disabledAt) items.push({ label: "שליחת מייל אימות מחדש", icon: MailCheck, onSelect: onResend });
+  // Never your own account; never another operator's (they are managed in OPERATOR_EMAILS), though
+  // one disabled before that rule is still restored here.
+  if (!p.isSelf && p.disabledAt) items.push({ label: "החזרת החשבון", icon: RotateCcw, separated: items.length > 0, onSelect: onRestore });
+  else if (!p.isSelf && !p.isOperator) items.push({ label: "השבתת החשבון", icon: Ban, danger: true, separated: items.length > 0, onSelect: onDisable });
   if (items.length === 0) return null;
   return <Menu label={`אפשרויות ל${p.name || p.email}`} items={items} fixed />;
 }
@@ -128,7 +125,7 @@ export function PeopleScreen({ initialFilter, initial }: { initialFilter: People
         <table className="nums w-full min-w-[960px] border-separate border-spacing-0 text-sm">
           <thead>
             <tr className="text-[13px] text-ink-soft">
-              {["שם", "אימייל", "עסק", "נרשם", "אימות מייל", "נראה לאחרונה"].map((h) => (
+              {["שם", "אימייל", "עסק", "הרשמה", "אימות מייל", "פעילות אחרונה"].map((h) => (
                 <th key={h} scope="col" className="border-b border-border bg-inset px-3.5 py-3 text-start font-semibold">
                   {h}
                 </th>
@@ -153,7 +150,7 @@ export function PeopleScreen({ initialFilter, initial }: { initialFilter: People
                   ) : p.business ? (
                     `${p.business.name} · ${p.role ? ROLE_WORD[p.role] : ""}`
                   ) : (
-                    <span className="text-muted">טרם פתח עסק</span>
+                    <span className="text-muted">עדיין אין עסק</span>
                   )}
                 </td>
                 <td className="px-3.5 py-3">{shortDate(p.signedUpAt)}</td>
