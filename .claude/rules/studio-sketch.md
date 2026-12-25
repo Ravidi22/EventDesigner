@@ -16,7 +16,7 @@ The studio screen (`app/(app)/studio/`), the meeting's sketch, and the design do
 - **THE SHELL (2026-11-09, the user's claude.ai/design board "Studio + Halls - Anatomy"; spec docs/superpowers/specs/2026-11-09-studio-halls-shell-design.md, top bar option 1b — "everything floats").** No header, no document ⋯, never a venue chip.
   - `Inspector` (inspector.tsx) is rendered TWICE from ONE `inspectorProps` object (`part="bar"`, `part="groups"`); a new prop needs a home in the bar, a group or the ⋯.
   - A Popover is a picker or a menu; FIELDS live in groups. Toggles wear ONE look (`segmentClass`), never a filled violet chip.
-  - The swap picker's list (`SwapList`, inspector.tsx) is a `VirtualSectionList` of memo'd `SwapRow`s (2026-12-10) — never a plain map of every row.
+  - The swap picker's list (`SwapList`, inspector.tsx) is a `VirtualSectionList` of memo'd `SwapRow`s — never a plain map of every row.
   - The user asked: the 3D toggle NAMED "תלת־ממד", the DOCUMENT groups ABOVE the list, the tool cards at the HEAD of the rail, no venue features in the list.
   - The panel is HELD during a canvas drag (`HoldWhileDragging`); Escape is field-first (`escapeLeavesField`); `mode === "hall"` passes no `onDressTable`.
 
@@ -26,7 +26,7 @@ The studio screen (`app/(app)/studio/`), the meeting's sketch, and the design do
 
 - **Saved sketches are rows, not a settings list (`sketch_templates`, `lib/studio/sketch-actions.ts`).** `adoptSketch` (`lib/studio/sketches.ts`, `check:sketches`) drops drapes and feature arrangements in another venue. The meeting's `app/meeting/sketch-pick-stage.tsx` draws AND writes the filtered document.
 
-- **The floor stack settles itself after a drag (`autoStack`, `lib/design-document/stacking.ts`).** The smaller thing stands on the bigger, in the drag's own undo entry. Only a NEW landing lifts; a standing pair with a stored `order` (`StackEntry.ordered`) is left alone. What is NEW lands on top (`landOnTop`). `check:stacking`. A rug never rises over a stage by itself (`liftsOnto`; stages rule, EVE-124).
+- **The floor stack settles itself after a drag (`autoStack`, `lib/design-document/stacking.ts`).** The smaller thing stands on the bigger, in the drag's undo entry. Only a NEW landing lifts, on top (`landOnTop`); a standing pair with a stored `order` (`StackEntry.ordered`) is left alone. `check:stacking`. A rug never rises over a stage alone (`liftsOnto`; stages rule, EVE-124).
   - `restackTo(…, boxes)` brings along what stands on the moved things ("לחזית"); "לאחור" carries nothing, and a thing deliberately sent behind is never cargo.
 
 - **Multi-select on the sketch:** the rubber-band takes what it TOUCHES; the hall editor still encloses.
@@ -54,7 +54,8 @@ The studio screen (`app/(app)/studio/`), the meeting's sketch, and the design do
   - Focus mode is sealed: a drop lands only on the dressed tables. `pasteInto` never moves a table-frame offset.
   - A proposal's member changes are decided WHOLE (`blockOfChange`, `check:delta`). Ungrouping returns the members' own numbers — deliberate.
   - `batch()` pushes ONE undo entry, and only if something changed. Clips let go of groups of one (`wholeGroups` in clipboard.ts); `pruneGroups` drops stray ids.
-  - **A block dressed alike wears ONE cloth (EVE-131)** — `blockCloth`/`blockClothOf`: drawn once over `blockOutline`, members draw no fall or crease. A drawing only: covers stay per table.
+  - **A block dressed alike wears ONE cloth (EVE-131)** — `blockCloth`/`blockClothOf`: drawn once over `blockOutline`, members draw no fall or crease. Drawing only; covers stay per table.
+  - A קאנט's sides: `toggleKantSide`.
 
 - **Where a design item lands is decided by what is UNDER the pointer, before any snap (2026-10-17, the user: "when dragging a design it snaps to another table / also when clicking").** `CarriedItem.landing` (`landingOf`, drag-payload.ts): "table"/"wall"/"hang" items reach `dropProduct` and the armed click at the RAW point. Table hit-tests use the drawn outline (`pointOnTable`/`tableUnder`), not the stored size. Nothing snaps before 10px of travel. A press on an item on a table drags the TABLE.
   - A chandelier takes the pointer by its whole body only when selected or the ceiling plane is active (`grabbable`) — otherwise a press on the table under it drags the chandelier off.

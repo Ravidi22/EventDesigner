@@ -122,7 +122,7 @@ import { heldPieces, keepDeckPick } from "@/lib/studio/deck-move";
 import { crossesWalls, wallPolylines } from "@/lib/studio/wall-clip";
 import { WALL_HUG_MM } from "@/lib/design-document/stage";
 import { catalogBox, clampSize, footprintBounds, resizeAxes, resizeSpecOf, sizedFootprint } from "@/lib/studio/footprint";
-import { chipBox, dressBlockOf, dressingSpots, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
+import { chipBox, dressBlockOf, dressingSpots, kantTableOfTable, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
 import { arrange, clampToTable, fromTableFrame, spineOf, toTableFrame, type ArrangeKind, type TableBox } from "@/lib/design-document/dressing";
 import { alongRuns, runsParam, spanAlong } from "@/lib/studio/spine";
 import { blockTableBox } from "@/lib/design-document/block";
@@ -150,6 +150,7 @@ import { addPiece, laidPreset, movePiece, patchPiece, removePiece, retarget, sea
 import type { PlaceSettingPanel } from "./place-setting-group";
 import { escapeLeavesField, hasTextSelection, isShortcut, isTypingTarget } from "@/lib/keyboard";
 import { CatalogRail } from "./catalog-rail";
+import { KANT_CATEGORY, sideCount } from "@/lib/catalog/kant";
 import { HintPill, HintRow, SavePill, ViewCluster } from "@/components/canvas-chrome";
 import { Menu } from "@/components/menu";
 import { ProductDrawer, blankProduct } from "../catalog/product-drawer";
@@ -1630,7 +1631,7 @@ export function StudioScreen({
     doc.placements.filter((p) => p.layer === "table" && p.tableId === tableId && resolve(p.variantId)?.anchor !== "table");
   /** Where what stands on a table is DRAWN — its own places, or its block's automatic layout when
    *  the block is laid out as one (dressBlockOf). Every reader of positions goes through this. */
-  const spotsOn = (t: DesignTable) => dressingSpots(t, chipsOn(t.id), dressBlockOf(doc.tables, t, chipsOn));
+  const spotsOn = (t: DesignTable) => dressingSpots(t, chipsOn(t.id), dressBlockOf(doc.tables, t, chipsOn), true);
   /** What hangs OVER a table (Placement.over) — its ceiling design, arranged and applied like its dressing. */
   const hungOn = (tableId: string) => doc.placements.filter((p) => p.layer === "ceiling" && p.over === tableId);
   /** Every table as the designer sees it — a lone table, or a whole BLOCK (./dressing-units.ts) — for
@@ -6906,6 +6907,7 @@ export function StudioScreen({
             onExitDressing={() => setDressing(null)}
             onArrangeDressing={(tableId, positions) => drag({ type: "arrangeDressing", tableId, positions })}
             onArrangeBlock={(positions) => drag({ type: "arrangeOnTables", positions })}
+            onSetEdgeSides={(id, sides) => act({ type: "setPlacementEdgeSides", id, sides: sides ?? null })}
           />
           {/* A client sent changes: the review over the canvas (the line that says so is in the hint
               row, below). */}
@@ -7106,6 +7108,14 @@ export function StudioScreen({
                     : `לחצו על צד של הבמה או של מפלס — שם ${stageTool.edgeKind === "bench" ? "יעמוד הבנקט" : stageTool.edgeKind === "barrier" ? "יעמוד המחסום" : "יעמדו המדרגות"} · לחיצה על קטע פתוח ממלאת את כולו · Esc ליציאה`}
               </HintPill>
             )}
+            {/* A קאנט picked on a table: its sides are lines on the plan (KantSideHandles). */}
+            {!placing &&
+              (() => {
+                const sel = selected.length === 1 && selected[0].kind === "placement" ? doc.placements.find((x) => x.id === selected[0].id) : undefined;
+                if (!sel || sel.stage || sel.locked || !sel.tableId || resolve(sel.variantId)?.product.category !== KANT_CATEGORY) return null;
+                const table = doc.tables.find((t) => t.id === sel.tableId);
+                return table && sideCount(kantTableOfTable(table)) > 1 ? <HintPill tone="quiet">לחיצה מוסיפה או מסירה צד</HintPill> : null;
+              })()}
             {placing && <HintPill>{`לחיצה על התוכנית מציבה את ״${placing.name}״ · Esc לביטול`}</HintPill>}
             {/* Cloth being drawn in the air — what the next press does, standing while the tool is up. */}
             {rodTool && !rodDraw && (

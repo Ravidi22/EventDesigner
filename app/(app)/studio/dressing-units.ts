@@ -150,8 +150,9 @@ export function carriedDressing(doc: DesignDocumentContent, from: DressUnit, to:
     const src = tables.get(id);
     if (!src) continue;
     const chipsOf = (tableId: string) => doc.placements.filter((p) => p.layer === "table" && p.tableId === tableId && resolve(p.variantId)?.anchor !== "table");
-    // Where they stand as DRAWN — a block laid out automatically is laid out as one (dressBlockOf).
-    for (const sp of dressingSpots(src, chipsOf(id), dressBlockOf(doc.tables, src, chipsOf))) {
+    // Where they stand as DRAWN — a block laid out automatically is laid out as one (dressBlockOf) —
+    // but each table's garden bed is its own (the last argument): a block's one drawn bed is not a spot to carry.
+    for (const sp of dressingSpots(src, chipsOf(id), dressBlockOf(doc.tables, src, chipsOf), true)) {
       const landed = landOn(doc, from.frame, to, sp.at, sp.box);
       if (!landed) continue;
       const entry = out.get(landed.table.id);
