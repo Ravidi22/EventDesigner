@@ -16,9 +16,11 @@
 // number, the status stamps and the superseding link may ever change. A mistake is a NEW document.
 //
 // Same rules as every action module: every export starts with currentOrg()/currentActor(), nothing
-// trusts an id it was handed, user-correctable failures return `{ error }`. Here every write, and
-// every read that carries the books, starts with moneyActor() instead: crew never touches the money
-// (EVE-162), and a role refusal THROWS. A series' start is the owner's alone (setCounterStart).
+// trusts an id it was handed, user-correctable failures return `{ error }`. Here every write, and the
+// three reads that carry the books (fetchDocument, fetchLedger, fetchCollections), start with
+// moneyActor() instead: crew never touches the money (EVE-162), and a role refusal THROWS.
+// fetchEventBilling strips the bank for crew but still answers it, and so does fetchCounters: both
+// are EVE-172. A series' start is the owner's alone (setCounterStart).
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { db } from "@/lib/db";

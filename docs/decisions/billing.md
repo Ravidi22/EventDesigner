@@ -86,7 +86,7 @@ An entity's NUMBER cannot change, and it cannot be deleted, once a document has 
 - Every billing write refuses a role without `money`, by a THROW (an authorization failure is not a correction a person can make): `moneyActor()` in `lib/billing/actions.ts` is the first line of each of the nine, and of the reads that carry the books (`fetchDocument`, `fetchLedger`, `fetchCollections`). Designers keep every billing write they had.
 - `saveSettings` is OWNER-ONLY: a designer is refused as well as crew. It rewrites the whole row from the copy the screen holds, and that copy is not the same for everyone (below), so the row's only writer is the person whose business it is.
 - `fetchSettings` empties `bankDetails` for a role without `money`. Every member still reads the row: the quote, the crew sheets, the build sheet and the 3D export print the letterhead.
-- `setCounterStart` is owner-only for EVERY series: the business's own, which a designer could set until now, as well as an entity's. Where a series starts is where a taxpayer's books begin. An entity series' start stays audited (`billing.entity_changed`); the business's own is not (no audit action was asked for).
+- `setCounterStart` is owner-only for EVERY series: the business's own, which a designer could set until now, as well as an entity's. Where a series starts is where a taxpayer's books begin. Every start leaves an audit row as `billing.entity_changed`: an entity's against the entity, as before, and the business's own against the organisation (`target_kind` "organization", the line "פרטי העסק: <kind> - המספור מתחיל מ־<n>"). Both are numbering changes only the owner may make, and the business is the default issuer, so one action reads right on the audit screen, which draws the line and the מסמכים chip (PR #110 review).
 
 **The screens.** Nothing offers a call that would throw.
 
@@ -94,7 +94,7 @@ An entity's NUMBER cannot change, and it cannot be deleted, once a document has 
 - Crew keeps the חיוב ומספור row in the nav (the sidebar keeps "חשבונות" for crew too, and the page redirects), and the section is one line saying it is for owners and designers: a read-only copy would show an empty bank field and no entities, which reads as "none set".
 - The quote's "פרטי הסטודיו" (on /outputs and the meeting's quote stage) is inert for a non-owner: `owner` comes from the server page's session (`app/(app)/outputs/page.tsx`, `app/meeting/page.tsx`) through `OutputsScreen` and `Quote` to `QuoteStudioDetails readOnly`.
 
-**Proved.** `db:verify:billing` (section "money (EVE-162)"), with real crew, designer and owner users: each of the nine writes is refused to crew by a throw and numbers and moves nothing, then the same call WORKS for a designer (so the refusal is the role's, not a bad input's); crew reads the settings with an empty bank, a designer and the owner with it; crew and a designer are refused `saveSettings` by a throw and the row does not move, a signed-in owner saves; a designer is refused the business's own series start by a throw, a signed-in owner sets it. 18 of its 29 new checks failed on master's actions.
+**Proved.** `db:verify:billing` (section "money (EVE-162)"), with real crew, designer and owner users: each of the nine writes is refused to crew by a throw and numbers and moves nothing, then the same call WORKS for a designer (so the refusal is the role's, not a bad input's); crew reads the settings with an empty bank, a designer and the owner with it; crew and a designer are refused `saveSettings` by a throw and the row does not move, a signed-in owner saves; a designer is refused the business's own series start by a throw, a signed-in owner sets it and leaves exactly one audit row, and a refused start leaves none. 18 of its 29 new checks failed on master's actions. Each refusal must be the role guard's OWN throw (`ROLE_REFUSED`, the three guards' messages): a bad id or a broken query throws too, and counting any throw would keep the checks green on the wrong failure (PR #110 review). The script refuses a DATABASE_URL that is not this machine (`refusal`, as `db:verify:isolation`) and runs in CI's isolation job; its two races wait until the action's backend is queued behind the held lock (`pg_blocking_pids`), never on a fixed sleep.
 
 **How it breaks.**
 
@@ -105,6 +105,9 @@ An entity's NUMBER cannot change, and it cannot be deleted, once a document has 
 
 **Not done (open).**
 
-- The event drawer's "הצעת מחיר ותשלומים" fold is still drawn for crew (PR #99 decided crew reads it without the bank). Its issue buttons are offered to crew and now fail with the dialogs' own failure line. Hiding the fold, or its verbs, for a role without `money` is a separate UI change.
-- `fetchCounters` and `fetchEventBilling` still answer crew: the counters carry no money, and the drawer's read strips the bank but still carries the documents and their amounts.
-- The other settings writes (`saveDocStyle`, the meeting flow, the checkpoint offsets, the setup and stage rules, the stage templates) still check only the organisation.
+- **EVE-172**, crew and the rest of the money:
+  - The event drawer's "הצעת מחיר ותשלומים" fold is still drawn for crew (PR #99 decided crew reads it without the bank). Its issue buttons are offered to crew and now fail with the dialogs' own failure line. Hiding the fold, or its verbs, for a role without `money` is a separate UI change.
+  - `fetchEventBilling` and `fetchCounters` still answer crew: the drawer's read strips the bank but still carries the documents and their amounts, and the counters carry no money.
+  - The quote actions (`fetchIssuedQuote`, `fetchQuoteDraft`, `saveQuoteDraft`, `issueQuote` in `lib/quotes/actions.ts`) and the expense actions (`fetchExpenses`, `saveExpense`, `removeExpense`, `fetchEventMargin` in `lib/suppliers/actions.ts`) still answer crew.
+  - The studio-wide settings writes (`saveDocStyle`, the meeting flow, the checkpoint offsets, the setup and stage rules, the stage templates) still check only the organisation.
+- **EVE-173**: the branding logo is saved from a stale copy of the settings row.
