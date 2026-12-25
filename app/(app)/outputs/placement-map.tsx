@@ -41,7 +41,7 @@ import { anySurface } from "@/lib/catalog/textures";
 import { materialLook } from "@/lib/catalog/material-look";
 import { PlantGlyph } from "@/components/plant-glyph";
 import { ItemSurface, SurfaceFill, ZoneSurface } from "@/components/surface-fill";
-import { FootprintShape, blockClothOf, blockLabelRoom, dressBlockOf, type BlockClothView, dressingSpots, tableBlock, tableFootprint, tableLabelPoint, tableSeats, placementFootprint, productStyle, OVERHEAD_DASH } from "@/components/footprint-shape";
+import { FootprintShape, blockClothOf, blockLabelRoom, dressBlockOf, type BlockClothView, dressingSpots, paintOrder, tableBlock, tableFootprint, tableLabelPoint, tableSeats, placementFootprint, productStyle, OVERHEAD_DASH } from "@/components/footprint-shape";
 import { blockSeats } from "@/lib/design-document/block";
 import { ClothDrape, ItemSymbol, RugPattern, SeatChair, SofaCushions } from "@/components/item-symbol";
 import { DanceFloorPattern } from "@/components/dance-floor";
@@ -1098,12 +1098,18 @@ export function PlacementMap({
             <AcrossCornerGlyph key={`across-${i}`} corner={c} />
           ))}
 
-          {/* Table-layer items — clustered on their table, like the studio canvas draws them. */}
-          {[...chipsByTable.entries()].flatMap(([tableId, chips]) => {
-            const t = tableById.get(tableId);
-            if (!t) return [];
-            // A block laid out automatically is laid out as one, as on screen (dressBlockOf).
-            return dressingSpots(t, chips, dressBlockOf(doc.tables, t, (id) => chipsByTable.get(id) ?? [])).map(({ p, at, rotation, footprint, trim, trimColour }) => (
+          {/* Table-layer items — clustered on their table, like the studio canvas draws them, and in
+              ONE paint order (paintOrder) as the canvas does: a block's one garden bed is drawn by its
+              first member, and an item set down in it on another member was drawn UNDER it whenever
+              that member's items came first in the plan (EVE-161). */}
+          {paintOrder(
+            [...chipsByTable.entries()].flatMap(([tableId, chips]) => {
+              const t = tableById.get(tableId);
+              if (!t) return [];
+              // A block laid out automatically is laid out as one, as on screen (dressBlockOf).
+              return dressingSpots(t, chips, dressBlockOf(doc.tables, t, (id) => chipsByTable.get(id) ?? []));
+            }),
+          ).map(({ p, at, rotation, footprint, trim, trimColour }) => (
               <Fragment key={p.id}>
                 <PlacementGlyph placement={{ ...p, rotation }} x={at.x} y={at.y} shape={footprint} colour={colour} />
                 {/* A קאנט's contour, along the outside of its band (lib/catalog/border.ts) — ink in the grey booklet. */}
@@ -1113,8 +1119,7 @@ export function PlacementMap({
                   </g>
                 )}
               </Fragment>
-            ));
-          })}
+          ))}
 
           {perchedSpots.map(({ p, at }) => (
             <PlacementGlyph key={p.id} placement={p} x={at.x} y={at.y} colour={colour} />

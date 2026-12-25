@@ -10,6 +10,10 @@
 //
 // A BLOCK of tables dressed with the same bed (EVE-67, D4) wears ONE bed along its spine and arms
 // (bedAlongRuns) — a drawing only: each member's bed is still its own quote line (bedLengthMm).
+//
+// What is set down on a bed stands IN it (DECIDE 12, EVE-161): an item whose middle is over a bed's
+// outline stands on the bed's height in the room (DressingSpot.inBed, components/footprint-shape.tsx),
+// and every plan draws it over the bed (paintOrder). Derived every draw, like the bed: nothing stored.
 
 import type { Point } from "@/lib/design-document/types";
 import type { Footprint } from "@/lib/studio/footprint";
@@ -25,6 +29,13 @@ export const BED_HEIGHT_MM = 250;
 
 export interface BedSpec {
   widthMm?: number;
+}
+
+/** How high a bed stands on the top: the row's own height, else BED_HEIGHT_MM. The room builds the
+ *  bed to it and stands what is set down IN the bed on it (EVE-161), so the two never disagree. */
+export function bedHeightMm(product: { dimensions?: { heightMm?: number } } | undefined): number {
+  const h = product?.dimensions?.heightMm;
+  return h && h > 0 ? h : BED_HEIGHT_MM;
 }
 
 /** The row says it is a bed: `arrangement.bed` set. */

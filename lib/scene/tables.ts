@@ -644,12 +644,17 @@ export function dressingOf(
     const footprint = spot.footprint ?? placementFootprint(p);
     const kind = symbolOf(product, footprint);
     const ctx = itemContextOf(p, product, resolved, footprint, author);
+    // A table garden is built to the height the plan reads for it (bedHeightMm): a row with no height
+    // of its own stands BED_HEIGHT_MM, and what is set down in it stands on that (EVE-161).
+    if (spot.bed) ctx.heightMm = spot.bed.heightMm;
     const standAt = (z: number) => transform(vec3(spot.at.x, spot.at.y, z), spot.rotation, !!p.mirrored, p.scale || 1);
-    let z = topZ;
+    // What is set down IN a table garden stands on the bed, not on the top under it (DECIDE 12).
+    let z = topZ + (spot.inBed?.heightMm ?? 0);
     // Its contact on the top (./contact.ts), once — under the vase when it stands in one — the size
     // of its FOOT, not its spread (a candelabrum's arms reach far over a small base). A runner is a
-    // cover, not a mass.
-    if (!spot.runner && casts(kind)) {
+    // cover, not a mass; an item in a bed stands among flowers, and a dark patch on the top under the
+    // bed would only show through its stems.
+    if (!spot.runner && !spot.inBed && casts(kind)) {
       const box = footprintBox(footprint, FOOT_SHARE_BY_KIND[kind ?? ""] ?? 1);
       // A candlestick stands on its foot: never less than CANDLE_FOOT_MM, never more than two.
       const foot = (v: number) => Math.min(Math.max(v, CANDLE_FOOT_MM), 2 * CANDLE_FOOT_MM);

@@ -48,7 +48,7 @@ import { isAdditiveClick, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
 import { KantSideHandles } from "./kant-side-handles";
 import { KANT_CATEGORY } from "@/lib/catalog/kant";
-import { FootprintShape, blockClothOf, blockSpotsEach, blockLabelRoom, dressBlockOf, dressingSpots, kantRunIn, pointOnTable, type BlockClothView, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, type DressingSpot } from "@/components/footprint-shape";
+import { FootprintShape, blockClothOf, blockSpotsEach, blockLabelRoom, dressBlockOf, dressingSpots, kantRunIn, paintOrder, pointOnTable, spotRank, type BlockClothView, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, type DressingSpot } from "@/components/footprint-shape";
 import { chairLookOf, type ChairLook } from "@/lib/catalog/chairs";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { vesselOf } from "@/lib/catalog/vessel";
@@ -870,6 +870,13 @@ export function CanvasStage({
       return new Map(doc.tables.map((t) => [t.id, cachedSpots(t, chipsOf(t.id), dressBlockOf(doc.tables, t, chipsOf))]));
     },
     [doc.tables, sorted],
+  );
+  // …and every table's items in ONE paint order (paintOrder): what lies on a top under what stands on
+  // it, across tables too — a block's one garden bed is drawn by its first member, and a block-mate's
+  // runner must not lie over it nor its centrepiece under it (EVE-161).
+  const orderedSpots = useMemo(
+    () => paintOrder(doc.tables.flatMap((t) => (spotsByTable.get(t.id) ?? []).map((spot) => ({ spot, t }))), (x) => x.spot),
+    [doc.tables, spotsByTable],
   );
 
   /** The lookups the merged pass needs: a table or placement by id, without walking a list per entry. */
@@ -2933,7 +2940,7 @@ export function CanvasStage({
           <g {...layerAttrs("table")}>
             {layerVisible.table &&
               layerVisible.tables &&
-              doc.tables.map((t) => {
+              orderedSpots.map(({ spot, t }) => {
                 // The table being dressed (its whole block) draws its items over the scrim, below —
                 // not twice.
                 if (dressingIds.has(t.id)) return null;
@@ -2943,9 +2950,8 @@ export function CanvasStage({
                 // the table (its whole block) from where it stands — and a click that never moved
                 // picks the item. Not draggable on their own outside the focus mode, the items used
                 // to catch every press on a table's middle and move nothing.
-                return (spotsByTable.get(t.id) ?? []).map((spot) => {
-                  const { p, at, rotation, footprint } = spot;
-                  return (
+                const { p, at, rotation, footprint } = spot;
+                return (
                   <Fragment key={p.id}>
                   <PlacementNode
                     shape={footprint}
@@ -2963,8 +2969,7 @@ export function CanvasStage({
                   />
                   <SpotTrim spot={spot} />
                   </Fragment>
-                  );
-                });
+                );
               })}
             {/* …and on a stage's banquettes, spread along each one. Not dragged — they belong to the
                 banquette, as a centrepiece belongs to its table. */}
@@ -5211,24 +5216,30 @@ function DressingOverlay({
           )}
         </g>
       )}
-      {members.map((m) => (
-        <DressedTable
-          key={`dressed-${m.table.id}`}
-          table={m.table}
-          chips={m.chips}
-          active={m.table.id === activeId}
-          grouped={grouped}
-          ctx={ctx}
-          isSelected={isSelected}
-          selectedIds={selectedIds}
-          chipDrag={chipDrag}
-          onArrange={(positions) => onArrange(m.table.id, positions)}
-          onEnd={onEnd}
-          blockMove={blockMove}
-          onBlockEnd={endBlockMove}
-          block={dressBlock}
-        />
-      ))}
+      {/* A block in two passes (paintOrder): every member's קאנט, runners and beds, then every
+          member's items — the block's one bed is drawn by its first member, and a block-mate's
+          centrepiece set down in it must be drawn over it (EVE-161). */}
+      {(grouped ? (["under", "over"] as const) : [undefined]).flatMap((only) =>
+        members.map((m) => (
+          <DressedTable
+            key={`dressed-${only ?? "all"}-${m.table.id}`}
+            table={m.table}
+            chips={m.chips}
+            active={m.table.id === activeId}
+            grouped={grouped}
+            ctx={ctx}
+            isSelected={isSelected}
+            selectedIds={selectedIds}
+            chipDrag={chipDrag}
+            onArrange={(positions) => onArrange(m.table.id, positions)}
+            onEnd={onEnd}
+            blockMove={blockMove}
+            onBlockEnd={endBlockMove}
+            block={dressBlock}
+            only={only}
+          />
+        )),
+      )}
       <rect
         ref={bandRef}
         style={{ display: "none" }}
@@ -5260,6 +5271,7 @@ function DressedTable({
   blockMove,
   onBlockEnd,
   block,
+  only,
 }: {
   table: DesignTable;
   chips: Placement[];
@@ -5276,11 +5288,16 @@ function DressedTable({
   onBlockEnd?: () => void;
   /** The block it is laid out in (dressBlockOf). */
   block?: DressBlock;
+  /** Inside a block, drawn in two passes (paintOrder): only what lies on the top ("under") or only
+   *  what stands on it ("over"). Absent: everything, already in paint order. */
+  only?: "under" | "over";
 }) {
   const gesture = useRef<{ pressed: string; origins: Map<string, Point>; moving: Set<string> } | null>(null);
   /** The lines the held item has just snapped to, in the table's frame — drawn while it is held. */
   const [snapped, setSnapped] = useState<{ x?: number; y?: number } | null>(null);
   const spots = dressingSpots(table, chips, block);
+  // What this pass draws; the gesture still reads every spot of the table.
+  const drawn = only ? spots.filter((sp) => (spotRank(sp) < 3) === (only === "under")) : spots;
   const box = tableBox(table);
   const sizes = new Map(spots.map((sp) => [sp.p.id, sp.box]));
   const transform = `translate(${table.position.x} ${table.position.y})${table.rotation ? ` rotate(${table.rotation})` : ""}${table.mirrored ? ` ${MIRROR_TRANSFORM}` : ""}`;
@@ -5326,7 +5343,7 @@ function DressedTable({
   return (
     <>
       <g transform={transform} className="pointer-events-none">
-        {active && (
+        {active && only !== "over" && (
           <>
             {!blockMove && <line x1={-box.widthMm / 2} y1={0} x2={box.widthMm / 2} y2={0} {...guide} />}
             {!blockMove && <line x1={0} y1={-box.depthMm / 2} x2={0} y2={box.depthMm / 2} {...guide} />}
@@ -5344,7 +5361,7 @@ function DressedTable({
           <line x1={-box.widthMm / 2} y1={snapped.y} x2={box.widthMm / 2} y2={snapped.y} stroke="var(--color-accent)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
         )}
       </g>
-      {spots.map((spot) => {
+      {drawn.map((spot) => {
         const { p, at, rotation, footprint } = spot;
         const d = chipDrag(p.id);
         return (
