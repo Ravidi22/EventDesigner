@@ -99,6 +99,11 @@ jobs:
       # lock, the frozen-row trigger, the entity races, who may touch the money (EVE-162) and who may
       # read an event's money or change the studio-wide settings (EVE-172).
       - run: npm run db:verify:billing
+      # Crew and the catalog, with real owner, designer and crew users: crew reads no price or cost
+      # (catalog, marketplace, source status, a venue's menu, a supplier's incoming orders), every
+      # catalog and supplier write refuses crew, the stock-only save and deleting an event still
+      # work for crew, and every write works for a designer and the owner (EVE-182).
+      - run: npm run db:verify:crew-catalog
       # The letterhead's logo and signature, each saved alone: business details and a new logo in one
       # visit both stand, and a row saved from an older copy never puts the old picture back (EVE-173).
       - run: npm run db:verify:settings
