@@ -126,7 +126,7 @@ export const mustReencodeStills = (
  *  anything there. pencil.ts never writes script, an event handler, a link or foreign HTML; null when clean. */
 export function planSvgProblem(name: string, svg: string): string | null {
   if (/<script|<foreignObject|\bon[a-z]+\s*=|\bhref\s*=|javascript:/i.test(svg))
-    return `${name} carries script, an event handler or a link — the pencil plan never does; render it again from /dev/dive`;
+    return `${name} carries script, an event handler or a link: the pencil plan never does; render it again from /dev/dive`;
   return null;
 }
 
@@ -177,9 +177,9 @@ export function sourceSizeProblem(
   target: { w: number; h: number },
 ): string | null {
   if (src.w < target.w || src.h < target.h)
-    return `${name} is ${src.w}×${src.h}, smaller than the ${target.w}×${target.h} it is encoded at (it would be upscaled) — render it again`;
+    return `${name} is ${src.w}×${src.h}, smaller than the ${target.w}×${target.h} it is encoded at (it would be upscaled): render it again`;
   if (Math.abs(src.w / src.h - target.w / target.h) > 0.01)
-    return `${name} is ${src.w}×${src.h}, not the ${target.w}×${target.h} shape — render it again`;
+    return `${name} is ${src.w}×${src.h}, not the ${target.w}×${target.h} shape: render it again`;
   return null;
 }
 

@@ -223,7 +223,7 @@ export const SHOWCASE_COUNTS = {
 };
 
 /** No venue name: an invented one may be someone's real hall. */
-export const SHOWCASE_CAPTION = `FIG. 01 — אולם 30×18, ${SHOWCASE_COUNTS.seats} מקומות`;
+export const SHOWCASE_CAPTION = `FIG. 01 - אולם 30×18, ${SHOWCASE_COUNTS.seats} מקומות`;
 
 // --- one state of the film -----------------------------------------------------------------------
 

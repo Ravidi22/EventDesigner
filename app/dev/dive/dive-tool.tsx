@@ -46,6 +46,7 @@ import { DEFAULT_SETTINGS, type Mood, type Scene, type SceneSettings } from "@/l
 import type { ResolvedZone } from "@/lib/venues/zone";
 import { SHOWCASE_CEILING_MM, dressedIds, showcaseInput, type ShowcaseState } from "@/lib/showcase/event";
 import { FILM, LIGHTS_OFF_MOOD, LIGHTS_ON_MOOD, WELCOME_SHOTS, diveAt, type DiveFrame, type FilmSet } from "@/lib/showcase/dive-path";
+import { parseFrames } from "@/lib/showcase/frame-list";
 import { pencilPlan } from "@/lib/showcase/pencil";
 
 type ExportModule = typeof import("@/components/scene/export");
@@ -56,8 +57,8 @@ export type Quality = "placeholder" | "final";
 export interface DiveToolInitial {
   job?: Job;
   quality?: Quality;
-  from?: number;
-  to?: number;
+  /** The film frames to render, as typed: "120-131, 150" (lib/showcase/frame-list.ts); "" = all. */
+  frames?: string;
   /** Press Render once the viewer and the renderer are up. */
   auto?: boolean;
 }
@@ -173,7 +174,7 @@ interface Item {
   frame: DiveFrame;
 }
 
-function itemsOf(job: Job, from: number, to: number): Item[] {
+function itemsOf(job: Job, frames: string): Item[] {
   if (job === "welcome") {
     return [
       { name: "venue.png", frame: WELCOME_SHOTS.venue },
@@ -181,9 +182,7 @@ function itemsOf(job: Job, from: number, to: number): Item[] {
       { name: "supplier.png", frame: WELCOME_SHOTS.supplier },
     ];
   }
-  const out: Item[] = [];
-  for (let i = from; i <= to; i++) out.push({ name: `${pad3(i)}.png`, frame: diveAt(job, i) });
-  return out;
+  return parseFrames(frames, FILM[job].frames).map((i) => ({ name: `${pad3(i)}.png`, frame: diveAt(job, i) }));
 }
 
 const sizeOf = (job: Job) => (job === "welcome" ? WELCOME_SIZE : { w: FILM[job].w, h: FILM[job].h });
@@ -232,8 +231,7 @@ const HiddenViewer = memo(function HiddenViewer({ view, onHandle }: { view: View
 export function DiveTool({ initial }: { initial: DiveToolInitial }) {
   const [job, setJob] = useState<Job>(initial.job ?? "wide");
   const [quality, setQuality] = useState<Quality>(initial.quality ?? "placeholder");
-  const [from, setFrom] = useState(initial.from ?? 0);
-  const [to, setTo] = useState(initial.to ?? FILM[initial.job === "tall" ? "tall" : "wide"].frames - 1);
+  const [frames, setFrames] = useState(initial.frames ?? "");
   const [status, setStatus] = useState<Status>({ kind: "idle", text: "" });
   const [handle, setHandle] = useState<ViewerHandle | null>(null);
 
@@ -285,15 +283,10 @@ export function DiveTool({ initial }: { initial: DiveToolInitial }) {
     };
     const size = sizeOf(job);
     const folder = job;
-    const set: FilmSet | null = job === "welcome" ? null : job;
     try {
       await prev;
       if (signal.aborted) return;
-      if (set) {
-        const last = FILM[set].frames - 1;
-        if (!(Number.isInteger(from) && Number.isInteger(to) && from >= 0 && to <= last && from <= to)) throw new Error(`frames run 0..${last}, from ≤ to`);
-      }
-      const items = itemsOf(job, from, to);
+      const items = itemsOf(job, frames);
       say("running", "Loading the renderer…");
       const m = await loadExport();
       if (signal.aborted) return;
@@ -410,10 +403,10 @@ export function DiveTool({ initial }: { initial: DiveToolInitial }) {
         if (signal.aborted) return;
         const res = await fetch(`/api/dev/dive-frame?folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}`, { method: "POST", body: blob, signal });
         // The proxy answers a signed-out request with a redirect to /login (200 after following it).
-        if (!res.ok || res.redirected) throw new Error(res.redirected ? "the sink redirected (signed out?) — sign in and run again" : `the sink answered ${res.status}`);
+        if (!res.ok || res.redirected) throw new Error(res.redirected ? "the sink redirected (signed out?): sign in and run again" : `the sink answered ${res.status}`);
         if (signal.aborted) return;
         const per = (performance.now() - t0) / 1000 / (k + 1);
-        say("running", `${at} · saved · ${per.toFixed(1)} s a frame`);
+        say("running", `${at} · saved · ${per.toFixed(1)} s a frame · about ${Math.ceil((per * (items.length - k - 1)) / 60)} min left`);
         await nextTask();
         if (signal.aborted) return;
       }
@@ -439,7 +432,7 @@ export function DiveTool({ initial }: { initial: DiveToolInitial }) {
       if (ctrl.current === ac) ctrl.current = null;
       release();
     }
-  }, [handle, job, quality, from, to]);
+  }, [handle, job, quality, frames]);
 
   const cancel = useCallback(() => {
     ctrl.current?.abort();
@@ -464,7 +457,7 @@ export function DiveTool({ initial }: { initial: DiveToolInitial }) {
     try {
       for (const set of ["wide", "tall"] as const) {
         const res = await fetch(`/api/dev/dive-frame?folder=plan&name=plan-${set}.svg`, { method: "POST", body: new Blob([pencilPlan(set)], { type: "image/svg+xml" }) });
-        if (!res.ok || res.redirected) throw new Error(res.redirected ? "the sink redirected (signed out?) — sign in and run again" : `the sink answered ${res.status}`);
+        if (!res.ok || res.redirected) throw new Error(res.redirected ? "the sink redirected (signed out?): sign in and run again" : `the sink answered ${res.status}`);
       }
       setStatus({ kind: "done", text: "Done: plan-wide.svg, plan-tall.svg → .dive-out/plan/" });
     } catch (e) {
@@ -495,12 +488,8 @@ export function DiveTool({ initial }: { initial: DiveToolInitial }) {
             value={job}
             disabled={running}
             onChange={(e) => {
-              const j = e.target.value as Job;
-              setJob(j);
-              if (j !== "welcome") {
-                setFrom(0);
-                setTo(FILM[j].frames - 1);
-              }
+              setJob(e.target.value as Job);
+              setFrames("");
             }}
           >
             <option value="wide">wide (1920×1080)</option>
@@ -516,27 +505,14 @@ export function DiveTool({ initial }: { initial: DiveToolInitial }) {
           </select>
         </label>
         <label className="flex flex-col gap-1">
-          From
+          Frames (of 0-{last})
           <input
-            type="number"
-            className="w-24 rounded-md border border-border bg-surface px-2 py-1"
-            min={0}
-            max={last}
-            value={from}
+            type="text"
+            className="w-56 rounded-md border border-border bg-surface px-2 py-1"
+            placeholder="all, or 120-131, 150, 167"
+            value={frames}
             disabled={running || !film}
-            onChange={(e) => setFrom(Math.trunc(Number(e.target.value)))}
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          To
-          <input
-            type="number"
-            className="w-24 rounded-md border border-border bg-surface px-2 py-1"
-            min={0}
-            max={last}
-            value={to}
-            disabled={running || !film}
-            onChange={(e) => setTo(Math.trunc(Number(e.target.value)))}
+            onChange={(e) => setFrames(e.target.value)}
           />
         </label>
         {running ? (
