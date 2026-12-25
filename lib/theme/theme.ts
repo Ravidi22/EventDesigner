@@ -31,10 +31,12 @@ export function setThemeChoice(choice: ThemeChoice) {
   document.cookie = `${THEME_COOKIE}=${choice}; path=/; max-age=${YEAR}; samesite=lax${secure}`;
   const root = document.documentElement;
   const next = choice === "system" ? systemTheme() : choice;
-  if (root.dataset.theme === next) return;
   const turn = () => {
     root.dataset.theme = next;
   };
+  // The lights may not change ("light" to "system" on a light device) but the choice did: writing the
+  // attribute anyway is what tells useThemeChoice to read it again.
+  if (root.dataset.theme === next) return turn();
   // Dusk, not a switch: the whole page crossfades (the browser's own view transition, 320 ms —
   // app/globals.css). Where there is none, or a person asked for less motion, it simply turns.
   if (!document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) turn();
@@ -63,6 +65,6 @@ export function useTheme(): Theme {
 
 /** The person's choice (light / dark / system), for a control that changes it. */
 export function useThemeChoice(): ThemeChoice {
-  // The theme attribute changes whenever the choice does, so the same subscription serves.
+  // setThemeChoice writes the theme attribute on every choice, so the same subscription serves.
   return useSyncExternalStore(subscribe, readThemeChoice, () => "system");
 }

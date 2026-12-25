@@ -70,7 +70,7 @@ export function MeetingGalleryScreen() {
           <span
             className={
               "nums ms-1.5 rounded-sm px-1.5 text-xs font-semibold " +
-              (view === "folder" ? "bg-canvas/20 text-canvas" : "bg-accent-tint text-accent")
+              (view === "folder" ? "bg-surface text-accent-deep" : "bg-accent-tint text-accent")
             }
           >
             {folder.length}
