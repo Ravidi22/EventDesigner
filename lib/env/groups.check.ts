@@ -34,6 +34,7 @@ const good: EnvMap = {
   ACCESS_WAITLIST: "on",
   OPERATOR_EMAILS: "ops@example.com",
   AI_CONNECTIONS_BETA: "6d9c2f1e-4b3a-4c8d-9e7f-1a2b3c4d5e6f",
+  DEPLOY_GUARD_DATABASE_URL: "postgresql://eve_deploy_guard:guard-pw-0123456789@ep-x.eu-central-1.aws.neon.tech/eve?sslmode=verify-full",
 };
 const TURNSTILE_SECRET = "0x4AAAAAAAturnstile-secret";
 const prod = (patch: EnvMap) => judgeEnv({ ...good, ...patch }, { production: true });
@@ -42,7 +43,19 @@ const text = (findings: ReturnType<typeof judgeEnv>) => findings.map((f) => f.te
 
 const all = prod({});
 assert(envPasses(all) && all.every((f) => f.level === "ok"), "a complete production environment passes with nothing to say");
-assert(new Set(all.map((f) => f.group)).size === 9, "…and every one of the nine groups is judged");
+assert(new Set(all.map((f) => f.group)).size === 10, "…and every one of the ten groups is judged");
+
+// The deploy guard (EVE-164): the production build fails closed without it, so production must have it.
+assert(level(prod({ DEPLOY_GUARD_DATABASE_URL: undefined }), "deploy-guard") === "error", "production without the deploy guard's variable is an error - the build refuses to deploy");
+assert(level(judgeEnv({ DATABASE_URL: good.DATABASE_URL }, { production: false }), "deploy-guard") === "off", "…a laptop without it is simply off");
+assert(level(judgeEnv({ ...good }, { production: false }), "deploy-guard") === "warn", "…and one holding it is told it belongs in Production only");
+assert(level(prod({ DEPLOY_GUARD_DATABASE_URL: "https://x.example" }), "deploy-guard") === "error", "a guard value that is not postgres:// is an error");
+assert(level(prod({ DEPLOY_GUARD_DATABASE_URL: "postgresql://g:p@localhost:5432/eve" }), "deploy-guard") === "error", "a guard on this machine's database in production is an error");
+assert(level(prod({ DEPLOY_GUARD_DATABASE_URL: "postgresql://u:other@ep-x.eu-central-1.aws.neon.tech/eve" }), "deploy-guard") === "warn", "the app's own role in the guard's place is said");
+assert(level(prod({ DEPLOY_GUARD_DATABASE_URL: "postgresql://g:p@ep-x.eu-central-1.aws.neon.tech/eve?sslmode=disable" }), "deploy-guard") === "error", "a guard URL asking for no TLS is an error - the build refuses it");
+assert(level(prod({ DEPLOY_GUARD_DATABASE_URL: "postgresql://g:p@ep-x.eu-central-1.aws.neon.tech/eve?sslmode=verify-full" }), "deploy-guard") === "ok", "…and sslmode=verify-full is fine");
+assert(level(prod({ DEPLOY_GUARD_DATABASE_URL: "postgresql://g:p@ep-x.eu-central-1.aws.neon.tech/eve?ssl=no" }), "deploy-guard") === "error", "…and so is ssl=no, as the guard reads it (check:deploy-guard holds the whole list to the guard's)");
+assert(!text(prod({ DEPLOY_GUARD_DATABASE_URL: "postgresql://u:other@ep-x.eu-central-1.aws.neon.tech/eve" })).includes("guard-pw") && !text(all).includes("guard-pw"), "…and the guard's password is never printed");
 
 // AI connections' beta (EVE-117): unset is nobody — said, never a fault; a value that is no id is.
 assert(level(prod({ AI_CONNECTIONS_BETA: undefined }), "ai-beta") === "off" && envPasses(prod({ AI_CONNECTIONS_BETA: "" })), "no beta list: AI connections are off, and that passes");

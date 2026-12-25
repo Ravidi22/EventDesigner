@@ -5,7 +5,8 @@
 // of theirs is missing). That is right for a laptop and wrong for production, where "off" is
 // silent: email off means anyone signs up as any address and a password reset sends nothing; files
 // off means uploads land on a disk that vanishes with the instance. Nothing on screen says so.
-// This names every group that is off, half-set or mis-set — and NEVER prints a value.
+// This names every group that is off, half-set or mis-set — and NEVER prints a value. A tenth group,
+// the deploy guard's (EVE-164), is read by the production BUILD, not the app.
 import { parseBases } from "@/lib/files/keys";
 import { operatorEmails, waitlistArmed } from "@/lib/access/rules";
 import { isTestSecret } from "@/lib/bot-check/rules";
@@ -35,6 +36,9 @@ function urlOf(value: string | undefined): URL | null {
 }
 
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "::1", "[::1]"];
+/** The sslmode (or ssl) values below verified TLS, which the deploy guard refuses: the same list as
+ *  PLAIN_TLS_MODES in scripts/deploy-guard-core.ts, and check:deploy-guard holds the two together. */
+const GUARD_PLAIN_TLS = ["disable", "allow", "prefer", "false", "0", "no"];
 const ADDRESS = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 
 /** The decoded length of a base64 value, or -1 when it is not base64. */
@@ -63,6 +67,7 @@ export const KNOWN_VARIABLES = [
   "ACCESS_WAITLIST",
   "OPERATOR_EMAILS",
   "AI_CONNECTIONS_BETA",
+  "DEPLOY_GUARD_DATABASE_URL",
 ];
 
 const BUSINESS_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -171,6 +176,22 @@ export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] 
   else if (notIds.length) say("ai-beta", "error", `AI_CONNECTIONS_BETA holds ${notIds.length} value(s) that are not a business id or "all" - they open nothing`);
   else if (beta.some((v) => v.toLowerCase() === "all")) say("ai-beta", "ok", "AI connections open to every business");
   else say("ai-beta", "ok", `AI connections open to ${beta.length} business(es)`);
+
+  // ── The deploy guard (scripts/deploy-guard.ts, EVE-164) ──────────────────────────────────────
+  // Read by the BUILD, not the app: a production build compares the migrations through a read-only
+  // role and refuses to deploy without it (it fails closed). Vercel's Production environment only.
+  const guard = urlOf(env.DEPLOY_GUARD_DATABASE_URL);
+  if (!set(env, "DEPLOY_GUARD_DATABASE_URL")) {
+    say("deploy-guard", production ? "error" : "off", "DEPLOY_GUARD_DATABASE_URL is not set - a production build refuses to deploy without it (the read-only role: docs/decisions/platform.md)");
+  } else if (!guard || !/^postgres(ql)?:$/.test(guard.protocol)) say("deploy-guard", "error", "DEPLOY_GUARD_DATABASE_URL is not a postgres:// address");
+  else if (!production) say("deploy-guard", "warn", "DEPLOY_GUARD_DATABASE_URL is set outside production - it belongs in Vercel's Production environment only");
+  else if (LOCAL_HOSTS.includes(guard.hostname)) say("deploy-guard", "error", "DEPLOY_GUARD_DATABASE_URL points at this machine");
+  else if (GUARD_PLAIN_TLS.includes((guard.searchParams.get("sslmode") ?? guard.searchParams.get("ssl") ?? "").trim().toLowerCase())) {
+    say("deploy-guard", "error", "DEPLOY_GUARD_DATABASE_URL asks for an sslmode below verified TLS - the build refuses it; use sslmode=verify-full");
+  }
+  else if (db && guard.username && guard.username === db.username) {
+    say("deploy-guard", "warn", "DEPLOY_GUARD_DATABASE_URL signs in as the app's own role - give it the read-only role (docs/decisions/platform.md)");
+  } else say("deploy-guard", "ok", "DEPLOY_GUARD_DATABASE_URL");
 
   // ── What a paste left round a value ───────────────────────────────────────────────────────────
   // Said for every variable, cleaned by its reader or not: a secret with a line break after it
