@@ -104,6 +104,7 @@ import type { OutlinePart } from "@/components/venue-plan";
 import { PergolaPostHandles } from "@/components/pergola-post-handles";
 import { pergolaOf, pergolaPatch, type PergolaPostSpot } from "@/lib/venues/pergola";
 import { setWallHeight } from "@/lib/venues/structure";
+import { structureWrites, zoneWrites } from "@/lib/venues/colour-writes";
 import { detectFaces, faceAt, pointInPolygon, type Face } from "@/lib/venues/faces";
 import {
   detachedNote,
@@ -166,6 +167,7 @@ import { CANVAS_PAGE } from "@/components/page-gutter";
 import { useHistory } from "@/lib/studio/use-history";
 import { isAdditiveClick, isShortcut, isTypingTarget } from "@/lib/keyboard";
 import type { Point } from "@/lib/studio/hall";
+import { useViewOnly } from "@/components/view-only";
 
 // Everything one Ctrl+Z has to be able to take back, in one snapshot. The structure and the zones
 // are edited in the same breath — draw a wall, name the room it just closed — so two separate
@@ -433,6 +435,9 @@ export function HallsScreen() {
   const inFlight = useRef(false);
   const persisted = useRef<PlanState | null>(null);
   const [saveState, setSaveState] = useState<"saving" | "saved" | "error">("saved");
+  // An Eve operator's read-only view (EVE-41): the plan is not sent (Postgres would refuse it, see
+  // lib/db/read-only.ts); the pill reads "צפייה בלבד" and the toast says the change was not saved.
+  const viewOnly = useViewOnly();
   // Something the save did differently from what the screen shows — today, only a zone it refused
   // to delete. Not an error: everything else was written.
   const [planNote, setPlanNote] = useState<string | null>(null);
@@ -453,6 +458,7 @@ export function HallsScreen() {
     if (inFlight.current) return; // the running save will pick up whatever is pending when it lands
     const next = pending.current;
     if (!next?.venueId) return;
+    if (viewOnly.active) return viewOnly.refused();
 
     inFlight.current = true;
     setSaveState("saving");
@@ -480,7 +486,7 @@ export function HallsScreen() {
     } else {
       void flush(); // an edit arrived while this write was in the air — send that one too
     }
-  }, []);
+  }, [viewOnly]);
 
   useEffect(() => {
     void fetchVenues()
@@ -627,16 +633,13 @@ export function HallsScreen() {
     return featuresBoundary(structure.features, src.featureIds, src.marginMm);
   }, [draftZone, faces, structure.features]);
 
-  const editStructure = useCallback(
-    (fn: (s: VenueStructure) => VenueStructure) => hist.set((p) => ({ ...p, structure: settleWalls(p.structure, fn(p.structure)) })),
-    [hist],
-  );
-  // A drag: the first move opens the entry, every later one overwrites it, `commit` closes it — so
-  // dragging a corner across the plan is one undo step, not two hundred.
-  const dragStructure = useCallback(
-    (fn: (s: VenueStructure) => VenueStructure) => hist.amend((p) => ({ ...p, structure: settleWalls(p.structure, fn(p.structure)) })),
-    [hist],
-  );
+  // The plan's three ways in (lib/venues/colour-writes.ts `structureWrites`): one edit is one undo
+  // step; a drag's first move opens the entry, every later one overwrites it, `commit` closes it — so
+  // dragging a corner across the plan, or a colour across the picker (EVE-167), is one undo step, not
+  // two hundred. The selection bar gets the same three (`selectionProps.writes`).
+  const planWrites = useMemo(() => structureWrites(hist, settleWalls), [hist]);
+  const editStructure = planWrites.apply;
+  const dragStructure = planWrites.live;
   const editZones = useCallback(
     (fn: (z: Zone[]) => Zone[]) => hist.set((p) => ({ ...p, zones: fn(p.zones) })),
     [hist],
@@ -1495,8 +1498,7 @@ export function HallsScreen() {
     setHint(`האזור ״${zone.name || "ללא שם"}״ מוגדר עכשיו לפי ${ids.length === 1 ? "אלמנט אחד" : `${ids.length} אלמנטים`}`);
   };
 
-  const patchZone = (id: string, patch: Partial<Zone>) =>
-    editZones((zs) => zs.map((z) => (z.id === id ? { ...z, ...patch } : z)));
+  const patchZone = (id: string, patch: Partial<Zone>) => zoneWrites(hist, id).apply(patch);
   const removeZone = (id: string) => {
     editZones((zs) => zs.filter((z) => z.id !== id));
     setSelection((s) => s.filter((r) => !(r.kind === "zone" && r.id === id)));
@@ -1944,7 +1946,8 @@ export function HallsScreen() {
   const selectionProps: Omit<HallsSelectionProps, "part"> = {
     selection,
     structure,
-    apply: editStructure,
+    // Every edit the bar makes, and a colour dragged in its picker as ONE undo step (EVE-167).
+    writes: planWrites,
     onDelete: deleteSelection,
     onDuplicate: featureSelection.length > 0 ? duplicateSelection : undefined,
     onClose: () => setSelection([]),
@@ -2682,9 +2685,9 @@ export function HallsScreen() {
         detached={!!editingZone?.detached}
         dotColor={editingZone ? ZONE_DOT_COLOR[editingZone.zone.kind] : "transparent"}
         addTools={tools}
-        onChange={(patch) => {
-          if (editingZone) patchZone(editingZone.zone.id, patch);
-        }}
+        // Its every edit, and a colour dragged in its picker as ONE undo step (EVE-167). Closed, it
+        // has no zone and makes no edit.
+        writes={zoneWrites(hist, editingZone?.zone.id ?? "")}
         onDelete={() => {
           if (editingZone) removeZone(editingZone.zone.id);
           setEditingZoneId(null);

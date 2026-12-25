@@ -112,12 +112,13 @@ import { PieceFields, SettingFields, settingSummary, type PlaceSettingPanel } fr
 import { UtensilsCrossed } from "lucide-react";
 import { Bar, BarButton, ModeVerb, Note, PanelRow, QuickLead, QuickNumber, QuickSep, QuickTail, QuickTurn, QuickUnit, ltr } from "@/components/inspector-bar";
 import { PanelGroups, PanelListRow, PickRow, panelGroup as G, type PanelGroup } from "@/components/end-panel";
-import type { ElementStyle } from "@/lib/element-style";
 import type { FeatureKind, VenueStructure } from "@/lib/venues/structure";
 import { FEATURE_KIND_LABEL } from "@/lib/venues/structure";
 import { Button } from "@/components/button";
 import { NumberField } from "@/components/number-field";
 import { StyleFields } from "@/components/style-fields";
+import { colourWrites, styleWrites, type PlanWrites } from "@/lib/colour/live-writes";
+import { aisleWrite, borderWrite, tablesStyleWrite, type DesignEdit } from "@/lib/studio/colour-writes";
 import { Swatch, SwatchPicker } from "@/components/swatch-field";
 import { Segmented } from "@/components/segmented";
 import { RUG_FORM_LABEL, RUG_FORMS, rugFormOf, type RugForm } from "@/lib/studio/rug-shape";
@@ -130,7 +131,7 @@ import { LAYER_LABEL } from "@/lib/catalog/categories";
 import { productVessel, takesVessel } from "@/lib/catalog/vessel";
 import { borderOf, cleanBorder, takesBorder, type Border } from "@/lib/catalog/border";
 import { BorderPanel } from "@/components/border-fields";
-import { ClothParts, type ClothGesture, type OnCloth } from "./cloth-parts";
+import { ClothParts, type OnCloth } from "./cloth-parts";
 import type { ClothPart } from "@/lib/catalog/cloth";
 import { LedRailPopover } from "./led-popover";
 import { isLedStrip } from "@/lib/venues/led";
@@ -489,12 +490,9 @@ export type InspectorProps = {
   /** The vase an arrangement stands in (lib/catalog/vessel.ts): a variant, null = none, undefined =
    *  its catalog row's own. */
   onVessel?: (placementIds: string[], vessel: string | null | undefined) => void;
-  /** A rug's or a cloth's contour on this plan (Placement.border, lib/catalog/border.ts): a contour,
-   *  null = none here, undefined = its catalog row's again. Several ids: a block's cloths at once. */
-  onBorder?: (placementIds: string[], border: Border | null | undefined) => void;
-  /** One part of these cloths on this plan (EVE-130, Placement.cloth): a patch, and for a colour drag
-   *  its frames ("live", one undo entry) and its end ("commit"). */
-  onCloth?: (placementIds: string[], part: ClothPart, patch: Record<string, unknown>, gesture?: ClothGesture) => void;
+  /** One part of these cloths on this plan (EVE-130, Placement.cloth): a patch. Its colour goes
+   *  through `writes`. */
+  onCloth?: (placementIds: string[], part: ClothPart, patch: Record<string, unknown>) => void;
   /** An AISLE's own answers on this plan (lib/catalog/aisle.ts): a patch over what it carries; a
    *  field given as null goes back to its row's. */
   onAisle?: (placementIds: string[], patch: AislePatch) => void;
@@ -539,7 +537,12 @@ export type InspectorProps = {
    *  מותאם…" (a new row of the studio's own). Empty / absent = none offered. */
   stageCoverItems?: MenuItem[];
   onRenumber: (id: string, number: number) => void;
-  onStyleTable: (id: string, style: ElementStyle | undefined) => void;
+  /** Every colour field's writes (EVE-186, lib/studio/colour-writes.ts): a table's look (one table, a
+   *  block's, a multi-selection's), a rug's or a cloth's contour (Placement.border: a contour, null =
+   *  none here, undefined = its catalog row's again), an aisle's runner and a cloth part's colour. A
+   *  pick is one undo step and a drag in the picker ONE step; every field spreads `colourWrites` /
+   *  `styleWrites` over these, as they are. */
+  writes: PlanWrites<DesignEdit>;
   /** Copy + paste in one press — offered by every bar, because "another one of these" is the same
    *  wish whatever is selected. */
   onDuplicate: () => void;
@@ -694,8 +697,6 @@ export type InspectorProps = {
   /** A BLOCK's cloth — every table of it at once, as the one table it is: another shade, another
    *  cloth, or off. */
   onBlockCloth?: (tableIds: string[], op: { variantId: string } | { productId: string } | "remove") => void;
-  /** One look over several tables (a block's), in one history entry. */
-  onStyleTables?: (tableIds: string[], style: ElementStyle | undefined) => void;
   /** The clipboard (Ctrl+C / Ctrl+X) — the first rows of a converted kind's ⋯. The quick bar's copy
    *  button duplicates (onDuplicate); this copy can be pasted into another sketch. */
   onCopy?: () => void;
@@ -753,7 +754,6 @@ export function Inspector({
   onSpreadRow,
   onHangOverDressing,
   onVessel,
-  onBorder,
   onCloth,
   onAisle,
   onClimb,
@@ -775,7 +775,7 @@ export function Inspector({
   onDetachCover,
   stageCoverItems,
   onRenumber,
-  onStyleTable,
+  writes,
   onDuplicate,
   onRemovePlacement,
   zoneFocused,
@@ -842,7 +842,6 @@ export function Inspector({
   onEditProduct,
   onSaveComposite,
   onBlockCloth,
-  onStyleTables,
   onCopy,
   onCut,
   onSelectItems,
@@ -1114,7 +1113,9 @@ export function Inspector({
               onProduct={(productId) => onBlockCloth(group.tableIds, { productId })}
               onShade={(variantId) => onBlockCloth(group.tableIds, { variantId })}
               // Its parts — the first cloth's shown, a change reaches every cloth of the block.
-              onCloth={onCloth ? (part, patch, g) => onCloth(covers.map((c) => c.id), part, patch, g) : undefined}
+              onCloth={onCloth ? (part, patch) => onCloth(covers.map((c) => c.id), part, patch) : undefined}
+              clothIds={covers.map((c) => c.id)}
+              writes={writes}
               onAll={() => onApplyToAllTables(blockCloth.id)}
               onRemove={() => onBlockCloth(group.tableIds, "remove")}
               note={covers.length < members.length ? `${members.length - covers.length} מהשולחנות בבלוק בלי מפה - שינוי כאן חל על מי שיש לו. להלבשת כולם: גוררים מפה מהסרגל על הבלוק.` : undefined}
@@ -1126,7 +1127,7 @@ export function Inspector({
         // relative places. The design pass's only.
         !!onDressTable && !!lead && G("designs", BookmarkPlus, "עיצובי שולחן", "שמירה והחלה", renderDesigns(lead.id)),
         !!onDressTable && !!lead && blockDressed && G("pattern", LayoutGrid, "דפוס", "החלה על שולחנות", renderPattern(lead.id, undefined, true)),
-        !!lead && !!onStyleTables && tableLookGroup(lead, (style) => onStyleTables(group.tableIds, style)),
+        !!lead && tableLookGroup(lead, writes, group.tableIds),
       ],
       ["members", "seating", "setting-piece"],
     );
@@ -1470,7 +1471,9 @@ export function Inspector({
               options={clothOptions}
               onProduct={(productId) => onBlockCloth(selectedTableIds, { productId })}
               onShade={(variantId) => onBlockCloth(selectedTableIds, { variantId })}
-              onCloth={onCloth ? (part, patch, g) => onCloth(covers.map((c) => c.id), part, patch, g) : undefined}
+              onCloth={onCloth ? (part, patch) => onCloth(covers.map((c) => c.id), part, patch) : undefined}
+              clothIds={covers.map((c) => c.id)}
+              writes={writes}
               onAll={() => onApplyToAllTables(covers[0].id)}
               onRemove={() => onBlockCloth(selectedTableIds, "remove")}
               note={
@@ -1497,7 +1500,7 @@ export function Inspector({
         // block aimed at the room), or turn each where it stands (twelve tables scattered across a
         // hall, which would otherwise all orbit the middle of the room). Set once per selection.
         G("spin", Orbit, "סיבוב", SPIN_LABEL[spin], <SpinFields spin={spin} onSpin={onSpin} />),
-        !!lead && !!onStyleTables && tableLookGroup(lead, (style) => onStyleTables(selectedTableIds, style)),
+        !!lead && tableLookGroup(lead, writes, selectedTableIds),
       ],
       ["seating", "spacing"],
     );
@@ -2488,7 +2491,7 @@ export function Inspector({
         // while no piece is chosen (it stands bare and counts nothing).
         !!aisle &&
           !!onAisle &&
-          G("aisle", Route, "שדרה", aisle.piece ? aisleWords(aisle.layout) : "לא נבחר פריט", <AislePanel id={p.id} view={aisle} own={p.aisle} onAisle={(patch) => onAisle([p.id], patch)} />, !aisle.piece),
+          G("aisle", Route, "שדרה", aisle.piece ? aisleWords(aisle.layout) : "לא נבחר פריט", <AislePanel id={p.id} view={aisle} own={p.aisle} onAisle={(patch) => onAisle([p.id], patch)} writes={writes} />, !aisle.piece),
         // A STANDALONE BANQUETTE: its number, its height and its two sides — as a table's ״שולחן״ and
         // ״ישיבה״.
         !!bench &&
@@ -2671,8 +2674,7 @@ export function Inspector({
           r.product.layer !== "ceiling" &&
           G("vessel", Amphora, "כלי", vesselView(p.vessel, rowVessel).name, <VesselPickRow own={p.vessel} rowVessel={rowVessel} onVessel={(v) => onVessel([p.id], v)} />),
         // A rug's or a runner's contour on THIS plan — its row's until it is given its own.
-        !!onBorder &&
-          !!r &&
+        !!r &&
           takesBorder(r.product) &&
           (r.product.category !== "tablecloths" || isRunner(r.product)) &&
           G(
@@ -2683,7 +2685,7 @@ export function Inspector({
               {contour && <Swatch color={contour.colour} size={12} />}
               {borderWords(contour)}
             </>,
-            <BorderPanel own={p.border} row={cleanBorder(r.product.appearance?.border)} category={r.product.category} onBorder={(b) => onBorder([p.id], b)} idPrefix={`border-${p.id}`} />,
+            <BorderPanel own={p.border} row={cleanBorder(r.product.appearance?.border)} category={r.product.category} {...colourWrites(writes, borderWrite([p.id]))} idPrefix={`border-${p.id}`} />,
           ),
         scaled && G("scale", Scaling, "גודל על התוכנית", ltr(`${pct}%`), <ScaleFields scale={p.scale || 1} onScale={(v) => onScale(p.id, v)} />),
         !!sizePanel &&
@@ -2981,7 +2983,9 @@ export function Inspector({
             onProduct={(productId) => onReplaceCloth(cloth.id, productId)}
             onShade={(variantId) => onVariant(cloth.id, variantId)}
             // Its three parts — top, קונטור and skirt (EVE-130).
-            onCloth={onCloth ? (part, patch, g) => onCloth([cloth.id], part, patch, g) : undefined}
+            onCloth={onCloth ? (part, patch) => onCloth([cloth.id], part, patch) : undefined}
+            clothIds={[cloth.id]}
+            writes={writes}
             onAll={() => onApplyToAllTables(cloth.id)}
             onRemove={() => onRemovePlacement(cloth.id)}
           />,
@@ -3002,7 +3006,7 @@ export function Inspector({
       // pattern. The design pass's — the hall pass lays tables out and does not dress them.
       !!onDressTable && G("designs", BookmarkPlus, "עיצובי שולחן", "שמירה והחלה", renderDesigns(t.id)),
       !!onDressTable && (count > 0 || !!t.setting?.pieces.length) && G("pattern", LayoutGrid, "דפוס", "החלה על שולחנות", renderPattern(t.id)),
-      tableLookGroup(t, (style) => onStyleTable(t.id, style)),
+      tableLookGroup(t, writes, [t.id]),
     ],
     ["seating", "cloth", "setting-piece"],
   );
@@ -3168,8 +3172,10 @@ function SeatingFields({
 
 /** A table's (or a block's) ״מראה״: its own look, read back as its fill. At rest a table is drawn at
  *  its catalog row's weight (productStyle, components/footprint-shape.tsx), so that is the number
- *  shown for it — not the canvas's own 2.5 when the row says otherwise. */
-function tableLookGroup(table: DesignTable, onChange: (style: ElementStyle | undefined) => void): PanelGroup {
+ *  shown for it — not the canvas's own 2.5 when the row says otherwise. `ids`: the tables it writes
+ *  (a block's, a multi-selection's), one undo step for all; a colour dragged in its picker is ONE
+ *  step too (EVE-186). */
+function tableLookGroup(table: DesignTable, writes: PlanWrites<DesignEdit>, ids: readonly string[]): PanelGroup {
   return G(
     "look",
     Palette,
@@ -3177,7 +3183,7 @@ function tableLookGroup(table: DesignTable, onChange: (style: ElementStyle | und
     table.style?.fill ? <Swatch color={table.style.fill} size={12} /> : "ברירת מחדל",
     <StyleFields
       style={table.style}
-      onChange={onChange}
+      {...styleWrites(writes, tablesStyleWrite(ids))}
       strokeWidthDefault={(table.variantId ? resolve(table.variantId)?.product.appearance?.style?.strokeWidthPx : undefined) ?? 2.5}
     />,
   );
@@ -3264,6 +3270,8 @@ function ClothFields({
   onProduct,
   onShade,
   onCloth,
+  clothIds,
+  writes,
   onAll,
   onRemove,
   note,
@@ -3274,6 +3282,9 @@ function ClothFields({
   onProduct: (productId: string) => void;
   onShade: (variantId: string) => void;
   onCloth?: OnCloth;
+  /** The cloths a part's edit reaches (a block's, at once) and the colour writes (EVE-186). */
+  clothIds: string[];
+  writes: PlanWrites<DesignEdit>;
   onAll: () => void;
   onRemove: () => void;
   note?: string;
@@ -3313,7 +3324,7 @@ function ClothFields({
       )}
       {onCloth && (
         <div className="mt-3 border-t border-border-soft pt-2">
-          <ClothParts cloth={cloth} product={product} swatch={shade?.swatch} onCloth={onCloth} />
+          <ClothParts cloth={cloth} product={product} swatch={shade?.swatch} onCloth={onCloth} clothIds={clothIds} writes={writes} />
         </div>
       )}
       {note && <Note>{note}</Note>}
@@ -4661,7 +4672,7 @@ export type AislePatch = { [K in keyof AislePlacement]?: AislePlacement[K] | nul
 /** The ״שדרה״ group: the piece as a pick row (its picker beside the panel), then the lining's fields.
  *  Everything shown is what is IN FORCE — the row's answers under this plan's own — and every edit is
  *  this plan's; "כמו בקטלוג" hands them all back. */
-function AislePanel({ id, view, own, onAisle }: { id: string; view: AisleView; own: AislePlacement | undefined; onAisle: (patch: AislePatch) => void }) {
+function AislePanel({ id, view, own, onAisle, writes }: { id: string; view: AisleView; own: AislePlacement | undefined; onAisle: (patch: AislePatch) => void; writes: PlanWrites<DesignEdit> }) {
   const choices = aislePieceChoices(loadProducts());
   const mine = !!own && Object.keys(own).length > 0;
   return (
@@ -4694,7 +4705,7 @@ function AislePanel({ id, view, own, onAisle }: { id: string; view: AisleView; o
           />
         )}
       </PickRow>
-      <AisleFields spec={view.spec} layout={view.layout} onChange={onAisle} idPrefix={`aisle-${id}`} />
+      <AisleFields spec={view.spec} layout={view.layout} {...colourWrites(writes, aisleWrite([id]))} idPrefix={`aisle-${id}`} />
       {mine && (
         <Button variant="outline" size="sm" className="w-full" onClick={() => onAisle({ piece: null, pitchMm: null, sides: null, stagger: null, runner: null })}>
           כמו בקטלוג

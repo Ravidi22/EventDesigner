@@ -15,7 +15,7 @@ import {
   Inbox,
   CalendarHeart,
   UtensilsCrossed,
-  DoorOpen,
+  ShieldCheck,
   LogOut,
   type LucideIcon,
 } from "lucide-react";
@@ -68,8 +68,9 @@ interface NavItem {
   money?: true;
 }
 
-/** The operator's desk (lib/access/, spec 2026-12-04) — only for OPERATOR_EMAILS, last in the list. */
-const WAITLIST_ROW: NavItem = { href: "/admin/access", label: "רשימת המתנה", icon: DoorOpen };
+/** Eve's own desk (/admin, EVE-41: businesses, people, the waitlist) — only for OPERATOR_EMAILS, last
+ *  in the list. */
+const ADMIN_ROW: NavItem = { href: "/admin", label: "ניהול Eve", icon: ShieldCheck, match: (p) => p.startsWith("/admin") };
 
 const GENERAL: NavItem[] = [
   { href: "/dashboard", label: "לוח בקרה", icon: LayoutDashboard, for: ["studio", "venue"] },
@@ -106,7 +107,7 @@ const TITLES: { test: (p: string) => boolean; title: string }[] = [
   { test: (p) => p.startsWith("/orders"), title: "הזמנות" },
   { test: (p) => p.startsWith("/gallery"), title: "גלריה ומצגות" },
   { test: (p) => p.startsWith("/settings"), title: "הגדרות" },
-  { test: (p) => p.startsWith("/admin/access"), title: "רשימת המתנה" },
+  { test: (p) => p.startsWith("/admin"), title: "ניהול Eve" },
 ];
 
 /** The surfaces OF an event (components/event-surface.tsx): their top bar names the event, not the
@@ -120,11 +121,13 @@ export interface ShellUser {
   email: string;
   /** A designer's studio or a supplier — which rows the sidebar has, and where the wordmark goes. */
   orgKind: OrgKind;
-  /** One of OPERATOR_EMAILS (lib/access/): the sidebar gets the waitlist's row. */
+  /** One of OPERATOR_EMAILS (lib/access/): the sidebar gets ניהול Eve's row. */
   operator?: boolean;
 }
 
-export function AppShell({ children, user }: { children: ReactNode; user: ShellUser }) {
+/** `band`: the strip across the very top while an Eve operator views this business (EVE-41,
+ *  components/view-as-band.tsx). Null otherwise, and the shell is exactly as it always was. */
+export function AppShell({ children, user, band = null }: { children: ReactNode; user: ShellUser; band?: ReactNode }) {
   const pathname = usePathname() || "";
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
@@ -183,7 +186,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
   const money = useRoleCan("money");
   const nav = [
     ...GENERAL.filter((item) => (item.for ?? ["studio"]).includes(user.orgKind) && (money || !item.money)),
-    ...(user.operator ? [WAITLIST_ROW] : []),
+    ...(user.operator ? [ADMIN_ROW] : []),
   ];
 
   // Someone who signed up without giving a name still needs something to see themselves as, and the
@@ -201,8 +204,8 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
     router.refresh();
   };
 
-  return (
-    <div dir="rtl" className="flex h-dvh w-full gap-3 overflow-hidden bg-bg p-3 print:block print:h-auto print:overflow-visible print:p-0">
+  const shell = (
+    <div dir="rtl" className={`flex ${band ? "min-h-0 flex-1" : "h-dvh"} w-full gap-3 overflow-hidden bg-bg p-3 print:block print:h-auto print:overflow-visible print:p-0`}>
       {/* Sidebar — a floating card on the bg plane: subtle rounded corners, a soft lift, ink
           text, one muted accent. Internal panels (nav, profile, venue switcher) use a smaller
           radius than this outer card so the nesting reads as proportional, not arbitrary.
@@ -386,6 +389,13 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
             has no bearing on where it appears. */}
         {dialogMounted && <EventDialog open={creating} onClose={() => setCreating(false)} />}
       </div>
+    </div>
+  );
+  if (!band) return shell;
+  return (
+    <div dir="rtl" className="flex h-dvh w-full flex-col bg-bg print:block print:h-auto">
+      {band}
+      {shell}
     </div>
   );
 }

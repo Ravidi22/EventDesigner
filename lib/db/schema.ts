@@ -245,6 +245,15 @@ export const users = pgTable(
      *  abandoned halfway leaves it false. Migration 0031 must reach production BEFORE the code that
      *  reads it: Better Auth reads whole users rows. */
     twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
+    /** Set when an Eve operator disabled this person (EVE-41, lib/admin/): sign-in is refused and
+     *  every session and AI token is ended. Null = enabled. Migration 0042 must reach production
+     *  BEFORE the code that reads it: Better Auth reads whole users rows. */
+    disabledAt: timestamp("disabled_at", { withTimezone: true }),
+    /** The operator's own note on the disable; shown only in /admin, never sent to the person. */
+    disabledReason: text("disabled_reason"),
+    /** The last time this person was seen, written by Better Auth's session hooks (≈ once a day per
+     *  device). Stored, not derived: sessions are deleted at sign-out, so their dates would forget. */
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
     createdAt: created(),
     updatedAt: updated(),
   },
@@ -2120,4 +2129,24 @@ export const auditLog = pgTable(
     details: jsonb("details").$type<Record<string, unknown>>(),
   },
   (t) => [index("audit_log_org_at_idx").on(t.organizationId, t.at.desc())],
+);
+
+/** One support view of a business by an Eve operator (EVE-41, lib/admin/): the `eve.viewAs` cookie
+ *  names a row, a row is live until `endsAt` or `endedAt`, and the יומן צפייה tab and the business's
+ *  audit line read the duration from here. Erased with the business. */
+export const adminViews = pgTable(
+  "admin_views",
+  {
+    id: id(),
+    /** Who looked. No foreign key, as audit_log's actor: an operator's account may be erased, the
+     *  record of the views they made stays (PR #112 review). */
+    operatorUserId: uuid("operator_user_id").notNull(),
+    /** The business that was looked at; erased with it (ERASE_ORDER). */
+    organizationId: orgId(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    /** Null while the view is live; set when it was ended before `endsAt`. */
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (t) => [index("admin_views_operator_ended_idx").on(t.operatorUserId, t.endedAt)],
 );

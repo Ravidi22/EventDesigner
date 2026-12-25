@@ -13,6 +13,7 @@ import { TERMS_REQUIRED } from "@/lib/legal/acceptance";
 import { legalPublished } from "@/lib/legal/status";
 import { BotCheck, type BotCheckHandle } from "@/components/bot-check";
 import { BOT_CHECK_WAITING } from "@/lib/bot-check/rules";
+import { ACCOUNT_DISABLED_CODE, ACCOUNT_DISABLED_LINE } from "@/lib/auth/disabled";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -20,6 +21,8 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  *  nothing; the rest are /login's sentences in the sign-up's words. */
 function returnedError(code: string | null): string | null {
   if (!code || code === "access_denied") return null;
+  // An account an Eve operator disabled (EVE-41): Google's return says so, as /login does.
+  if (code === ACCOUNT_DISABLED_CODE) return ACCOUNT_DISABLED_LINE;
   if (code.includes("state") || code === "please_restart_the_process") return "ההרשמה עם Google לא הושלמה בזמן. נסו שוב.";
   // A session refused: the address holds an invitation never accepted (lib/auth/auth.ts).
   if (code.includes("session")) return "הכתובת הזו הוזמנה לסטודיו. הצטרפו דרך קישור ההזמנה שקיבלתם.";
