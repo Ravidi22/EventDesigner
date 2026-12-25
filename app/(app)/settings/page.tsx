@@ -11,6 +11,7 @@ import { twoStepFacts } from "@/lib/auth/two-factor-actions";
 import { checkRedirectUri, googleConfig } from "@/lib/google/config";
 import { redirectUriBlocks } from "@/lib/google/types";
 import { showsAiSection } from "@/lib/ai-connections/section";
+import { ROLE_CAPABILITIES } from "@/lib/team/types";
 import { SettingsScreen, type SettingsData } from "./settings-screen";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -48,8 +49,9 @@ export default async function SettingsPage() {
     fetchCheckpointOffsets(),
     fetchStageRules(),
     fetchSetupRules(),
-    // The document series' next numbers, for the billing section — one small read, same reason.
-    fetchCounters(),
+    // The document series' next numbers, for the billing section — one small read, same reason. Not
+    // for crew: its billing section is one line, and fetchCounters refuses the role (EVE-172).
+    ROLE_CAPABILITIES[session.role].money ? fetchCounters() : Promise.resolve([]),
     // Whether the delete question asks for a password (a Google-only account has none).
     hasPasswordLogin(session.userId),
     // Two-step sign-in's facts while it is on (EVE-49): since when, and backup codes left.

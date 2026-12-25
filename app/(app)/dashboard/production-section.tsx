@@ -11,6 +11,7 @@ import { formatAmount } from "@/lib/catalog/format";
 import { CrewDialog } from "@/components/crew-dialog";
 import { Skeleton } from "@/components/skeleton";
 import { StatusChip } from "@/components/status-chip";
+import { useRoleCan } from "@/components/studio-role-context";
 import { DrawerSection, SectionAction } from "./drawer-section";
 
 // THE PRODUCTION OF ONE EVENT — the drawer's answer to "is this going to be there on the day".
@@ -27,7 +28,7 @@ import { DrawerSection, SectionAction } from "./drawer-section";
 //   לקוח    changes the client sent and nobody answered
 //
 // No price anywhere in it: equipment is counted, orders are counted, and the cost of either stays
-// on the suppliers screen. Quiet when nothing is wrong — alert ink only where something is short,
+// on the suppliers screen (which crew does not open, EVE-172: no link to it for them). Quiet when nothing is wrong — alert ink only where something is short,
 // missing, refused, or stale.
 export function ProductionSection({ event, onChanged }: { event: EventSummary; onChanged: () => void }) {
   const [data, setData] = useState<EventProduction | null>(null);
@@ -35,6 +36,7 @@ export function ProductionSection({ event, onChanged }: { event: EventSummary; o
   const [crewOpen, setCrewOpen] = useState(false);
   // Bumped after the crew is saved, so the section re-reads itself without the drawer remounting.
   const [tick, setTick] = useState(0);
+  const money = useRoleCan("money");
 
   useEffect(() => {
     let live = true;
@@ -74,7 +76,7 @@ export function ProductionSection({ event, onChanged }: { event: EventSummary; o
               {data.crew.length ? data.crew.map((c) => c.name).join(", ") : <Quiet>עוד לא נבחר צוות</Quiet>}
             </Row>
 
-            <Equipment data={data} />
+            <Equipment data={data} money={money} />
 
             <Row label="הזמנות">
               {data.orders.length === 0 ? (
@@ -94,7 +96,7 @@ export function ProductionSection({ event, onChanged }: { event: EventSummary; o
                   ))}
                 </ul>
               )}
-              <Go href="/suppliers">להזמנות</Go>
+              {money && <Go href="/suppliers">להזמנות</Go>}
             </Row>
 
             <Row label="פלטים">
@@ -143,7 +145,7 @@ const TONE: Record<OrderStatus, "neutral" | "success" | "warn" | "alert"> = {
 
 /** The equipment line, and under it only what is wrong: the owned items the day is short of, and
  *  the sourced lines no confirmed order covers. Covered lines are a count, not a list. */
-function Equipment({ data }: { data: EventProduction }) {
+function Equipment({ data, money }: { data: EventProduction; money: boolean }) {
   const r = data.readiness;
   if (!r) {
     return (
@@ -208,7 +210,7 @@ function Equipment({ data }: { data: EventProduction }) {
           ))}
         </ul>
       )}
-      <Go href="/suppliers">לרכש</Go>
+      {money && <Go href="/suppliers">לרכש</Go>}
     </Row>
   );
 }

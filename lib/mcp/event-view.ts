@@ -15,6 +15,7 @@ import type { ResolvedZone } from "@/lib/venues/zone";
 import type { StructureFeature } from "@/lib/venues/structure";
 import type { PackGroup } from "@/lib/outputs/aggregate";
 import { pointInPolygon } from "@/lib/venues/faces";
+import { reserveLabels } from "@/lib/design-document/groups";
 
 const cm = (mm: number | undefined): number | undefined => (typeof mm === "number" && Number.isFinite(mm) ? Math.round(mm / 10) : undefined);
 const m2 = (mm: number) => Math.round(mm / 10) / 100;
@@ -150,7 +151,9 @@ export function designView(doc: DesignDocumentContent, plan: Pick<EventPlan, "zo
     const z = zoneAt(mm, own, all);
     return z ? { zone: z.name, atCm: { x: Math.round((mm.x - z.minX) / 10), y: Math.round((mm.y - z.minY) / 10) } } : {};
   };
-  const tableNo = new Map(doc.tables.map((t) => [t.id, t.unnumbered ? null : t.number]));
+  // A reserve table (EVE-175) has no number: it is named R (R1, R2… with several), as the plan says.
+  const reserve = reserveLabels(doc);
+  const tableNo = new Map<string, number | string | null>(doc.tables.map((t) => [t.id, reserve.get(t.id) ?? (t.unnumbered ? null : t.number)]));
   const groupNo = new Map((doc.groups ?? []).map((g) => [g.id, g.number]));
   const onTable = new Map<string, Placement[]>();
   for (const p of doc.placements) if (p.tableId) onTable.set(p.tableId, [...(onTable.get(p.tableId) ?? []), p]);
@@ -163,6 +166,7 @@ export function designView(doc: DesignDocumentContent, plan: Pick<EventPlan, "zo
       return {
         id: t.id,
         number: t.unnumbered ? null : t.number,
+        ...(reserve.has(t.id) ? { reserve: reserve.get(t.id) } : {}),
         ...(t.variantId && names.label(t.variantId) ? { row: names.label(t.variantId) } : {}),
         shape: t.type,
         sizeCm: t.sizeMm
@@ -199,7 +203,9 @@ export function designView(doc: DesignDocumentContent, plan: Pick<EventPlan, "zo
     items,
     totals: {
       tables: doc.tables.length,
-      seats: doc.tables.reduce((n, t) => n + (t.seats ?? 0), 0),
+      // The reserve tables' places are counted apart, as on every sheet (seat-count.ts).
+      seats: doc.tables.reduce((n, t) => n + (reserve.has(t.id) ? 0 : (t.seats ?? 0)), 0),
+      ...(reserve.size ? { reserveSeats: doc.tables.reduce((n, t) => n + (reserve.has(t.id) ? (t.seats ?? 0) : 0), 0) } : {}),
       items: doc.placements.reduce((n, p) => n + (p.quantity || 1), 0),
     },
   };
