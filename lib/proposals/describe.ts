@@ -16,7 +16,7 @@ const ASPECT_WORD: Record<TableAspect, (b: DesignTable, a: DesignTable) => strin
   seats: (b, a) => `מקומות ${arrow(b.seats, a.seats)}`,
   seated: (b, a) => `תפוסה ${arrow(b.seated, a.seated)}`,
   number: (b, a) => `מספר ${arrow(b.number, a.number)}`,
-  numbered: (_b, a) => (a.unnumbered ? "ללא מספור" : "קיבל מספר"),
+  numbered: (_b, a) => (a.reserve ? "סומן כרזרבה" : a.unnumbered ? "ללא מספור" : "קיבל מספר"),
 };
 
 export interface ChangeWords {
@@ -36,7 +36,7 @@ export function describeChange(c: DocChange, base: DesignDocumentContent, propos
   if (c.op === "add") {
     const t = c.after!;
     const seats = t.seats ? ` · ${iso(String(t.seats))} מקומות` : "";
-    return { title: t.unnumbered ? "שולחן חדש" : `שולחן חדש ${iso(String(t.number))}`, detail: `${t.type}${seats}`, tone: "add" };
+    return { title: t.reserve ? "שולחן רזרבה חדש" : t.unnumbered ? "שולחן חדש" : `שולחן חדש ${iso(String(t.number))}`, detail: `${t.type}${seats}`, tone: "add" };
   }
   if (c.op === "remove") return { title: tableLabel(base, c.before!), detail: "הוסר", tone: "remove" };
   const words = c.aspects.map((a) => ASPECT_WORD[a](c.before!, c.after!));

@@ -313,6 +313,13 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   const gone = view.items.find((i) => i.id === "p3");
   assert(gone?.name === "פריט שאינו בקטלוג" && !("zone" in gone), "an item outside every zone, of a row gone from the catalog, is still listed");
   assert(view.totals.tables === 2 && view.totals.seats === 22 && view.totals.items === 5, "the totals count tables, seats and items");
+  assert(!("reserveSeats" in view.totals) && !view.tables.some((t) => "reserve" in t), "…and a plan without a reserve table says nothing of one");
+  // A reserve table (EVE-175): no number, named as the plan names it, its seats apart.
+  const spare = { ...doc, tables: [...doc.tables, { id: "t3", type: "round", number: 3, position: { x: 8000, y: 5000 }, rotation: 0, diameterMm: 1800, seats: 8, unnumbered: true, reserve: true }] } as unknown as DesignDocumentContent;
+  const spareView = designView(spare, { zones: [hall], all: [hall, garden], mmPerUnit: 10 }, { label: () => undefined, category: () => undefined, chairOf: () => undefined });
+  const t3 = spareView.tables.find((t) => t.id === "t3");
+  assert(t3?.number === null && t3.reserve === "R", "a reserve table is reported with no number, as reserve R");
+  assert(spareView.totals.seats === 22 && spareView.totals.reserveSeats === 8, "…its seats out of the total, counted as reserveSeats");
   assert(!/cost|price|margin/i.test(JSON.stringify(view)), "a drawing's view carries no money");
 }
 

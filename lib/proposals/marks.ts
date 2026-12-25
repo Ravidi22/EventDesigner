@@ -28,7 +28,7 @@ const TAG: Partial<Record<TableAspect, (b: DesignTable, a: DesignTable) => strin
   number: (b, a) => `מספר ${a.number} (היה ${b.number})`,
   type: (_b, a) => a.type,
   size: () => "גודל חדש",
-  numbered: (_b, a) => (a.unnumbered ? "ללא מספר" : "עם מספר"),
+  numbered: (_b, a) => (a.reserve ? "רזרבה" : a.unnumbered ? "ללא מספר" : "עם מספר"),
 };
 
 export interface MarkOptions {

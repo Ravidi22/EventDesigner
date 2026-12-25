@@ -38,7 +38,7 @@ import { zoneSheets } from "@/lib/outputs/zone-sheets";
 import { kitLetters, seatingSummary, tableKits, tablesPhrase } from "@/lib/outputs/table-kits";
 import { itemLookup, measureContext } from "@/lib/outputs/lookup";
 import { packingList } from "@/lib/outputs/aggregate";
-import { numberedUnits } from "@/lib/design-document/groups";
+import { numberedUnits, reserveLabels } from "@/lib/design-document/groups";
 import type { StagePlacement } from "@/lib/design-document/stage";
 import { nearestWall } from "@/lib/studio/anchor";
 import { fetchSettings, fetchStageRules } from "@/lib/settings/actions";
@@ -245,6 +245,9 @@ export function OutputsScreen({
   // The vase each arrangement stands in is part of its kit (lib/catalog/vessel.ts).
   const kits = useMemo(() => tableKits(doc, (p) => vesselOf(p, (id) => resolve(id)?.product)), [doc]);
   const letters = useMemo(() => kitLetters(kits), [kits]);
+  // A reserve table's name over the whole event, like the kit letters: every zone's sheet says R2
+  // for the same table (EVE-175).
+  const reserveOf = useMemo(() => reserveLabels(doc), [doc]);
   const cards = useMemo(() => settingCards(doc), [doc]);
   // Which kits get a detail sheet. Overrides over the suggestion rather than a list of ids, so a
   // kit the designer never touched follows `recommended` as the drawing changes.
@@ -771,6 +774,7 @@ export function OutputsScreen({
             sheetNumber={pg.n}
             railingAboveMm={railingAboveMm}
             letters={sheet.tables === "full" ? letters : undefined}
+            reserve={reserveOf}
             summary={sheet.tables === "full" ? seatingSummary(z.doc, seatLookups) || undefined : undefined}
             mono={mono}
             // Colour = every element filled by its kind, named in the sheet's legend (KEY in
