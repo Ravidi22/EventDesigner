@@ -1,6 +1,6 @@
 # Platform — decisions
 
-The long form of `.claude/rules/platform.md`: each entry's reasoning, its history and the ways it breaks, under the same bold title as the rule. This file began with EVE-164 (2026-12-25); the two older rules were written before it and still carry their whole decision.
+The long form of `.claude/rules/platform.md`: each entry's reasoning, its history and the ways it breaks, under the same bold title as the rule. This file began with EVE-164 (2026-12-25); the rules written before it, and EVE-174 beside it, still carry their whole decision.
 
 ## **Production is backed up every night by `.github/workflows/backup.yml` (2026-12-04, EVE-13), and a dump is RESTORED before it is kept.**
 
@@ -9,6 +9,10 @@ The rule carries the whole decision; restoring is docs/runbooks/restore.md. Noth
 ## **A stored file is a full URL, and the address in front of it may move (2026-12-03, EVE-93).**
 
 The rule carries the whole decision; the procedure's commands are in `scripts/files-rebase.ts` and `.env.example` (`NEXT_PUBLIC_R2_RETIRED_URLS`). Nothing further was recorded at the time.
+
+## **CI's throwaway Postgres comes from npm, never from a container registry (2026-12-25, EVE-174).**
+
+The rule carries the whole decision (PR #116). The server is `scripts/local-postgres/server.ts` (`npm run db:local`), the job is `isolation` in `.github/workflows/ci.yml`, and running it on a laptop is the `local-postgres` skill.
 
 ## **A production build refuses to deploy until the production database holds every migration in its journal (2026-12-25, EVE-164).**
 
