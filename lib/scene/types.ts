@@ -242,7 +242,9 @@ export type PartShape =
    *  (lib/element/front.ts panelPoint), turned `rotDeg` on the plan. `at` is the centre of its plan
    *  band's box, z its bottom. `holes` (in the face's frame, each cut from the face outline round it)
    *  and `bevel` (its front and back chamfered, the silhouette and thickness kept) are a FLAT panel's:
-   *  a bent one ignores both. */
+   *  a bent one ignores both. `boxUv` (a WALL's face round its openings, ./envelope.ts doorPieces):
+   *  its faces are laid as a box's are, metres from its start and its base, so a wall's plaster sits
+   *  the same with a door in it and without (a flat panel's only). */
   | {
       shape: "panel";
       face: BuiltOutline[];
@@ -254,6 +256,7 @@ export type PartShape =
       rotDeg?: number;
       holes?: BuiltOutline[];
       bevel?: Bevel;
+      boxUv?: boolean;
       material?: MaterialRef;
     }
   /** A smooth 3D swept rod/tube along `points` in the part's frame (plan mm, z up) about `at`:

@@ -6,6 +6,8 @@ paths:
   - "components/*-handles.tsx"
   - "components/rod-draw-pane.tsx"
   - "components/scene-preview.tsx"
+  - "components/scene/scene-camera.tsx"
+  - "components/scene/camera-rules.ts"
   - "app/*/catalog/elevation-canvas.tsx"
   - "app/*/catalog/revolve-editor.tsx"
   - "app/*/catalog/editor/plan-view.tsx"
@@ -32,7 +34,7 @@ Rules for `PlanCanvas` and everything drawn on it (studio, /halls, the shape edi
 
 - **The canvas takes no keys from a `<dialog>` it is not in (EVE-166).** Its window keydown cancels Space (the pan) and takes M, + and -; from a dialog over the plan that left every button there to Enter alone. Ask `keyIsDialogs(e, svg)` (lib/keyboard.ts; its decision `dialogTakesKey`, `check:keyboard`): the target's dialog, or any open modal when the focus fell to `<body>` (it let Delete through). A canvas INSIDE the dialog (the shape editor's) still takes them.
 
-- **A key the 3D card walks with is the card's alone (EVE-168).** The camera reads WASD, the arrows and Q/E on the window in the CAPTURE phase and stops each one it takes (`walkKeyRoute`, components/scene/camera-rules.ts, `check:scene-viewer`): /halls' W and the studio's deck arrows never see it. The card takes them only while the pointer is on it; a key held for a walk stays the card's until let go. A screen shortcut on a walk key stays in the BUBBLE phase.
+- **A key the 3D card walks with is the card's alone (EVE-168).** The camera reads WASD, the arrows and Q/E on the window in the CAPTURE phase and stops each one it takes (`walkKeyRoute`, components/scene/camera-rules.ts, `check:scene-viewer`): /halls' W and the studio's deck arrows never see it. A field, a slider, a tab row, a combobox, a dialog and an open modal keep theirs (`keyOwnedByControl`, `keyIsDialogs`). The card takes them only while the pointer is on it; a key held for a walk stays the card's until let go. A screen shortcut on a walk key stays in the BUBBLE phase.
 
 - **Every drag is `startPointerGesture` (`lib/studio/gesture.ts`).** Never hand-roll `setPointerCapture` + `onPointerMove` on an element; no `suppressNextClick` flags and no module-level maps keyed by pointerId. Node handlers in canvas-stage come from `nodeProps(ref, movable?)` — ONE `DragProps` object per node for its lifetime — which is what keeps `TableNode`/`PlacementNode`/`CarpetNode`/`DrapeNode`/`SeatRing` memoised. Per-frame derivations go through the per-item caches (`cachedSpots`, `cachedSeats`, `turned`, `itemGeometry`, `usedByTable`, the lazy `measureTargets`).
 

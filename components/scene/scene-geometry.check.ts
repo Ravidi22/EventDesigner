@@ -760,9 +760,11 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 // jambs. Its lower corner sat in the middle of the jambs' edges (a T-junction: pixels fell between the
 // two edges) and the jambs' end faces stood inside the wall, lit from the side, so a hairline showed
 // up each side of the wall over every opening. A hall's north wall, 12 m along +x and 3.2 m high, with
-// a door, a double door and a window, built by the room's own builder: what it draws in the wall's
-// material must be watertight, every face on the wall's outside, no corner part way along an edge.
-{
+// its openings, built by the room's own builder: what it draws in the wall's material must be
+// watertight, every face on the wall's outside, and on BOTH faces no corner part way along an edge.
+// Windows in a row at one sill (the usual hall) are cases of their own (PR #126 review): the face's
+// triangulation laid one long edge along the sill line, through the other windows' corners.
+function wallWithOpenings(what: string, entrances: VenueStructure["entrances"]): void {
   const structure: VenueStructure = {
     nodes: [
       { id: "n1", x: 0, y: 0 },
@@ -776,11 +778,7 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
       { id: "w-s", a: "n3", b: "n4", kind: "wall" },
       { id: "w-w", a: "n4", b: "n1", kind: "wall" },
     ],
-    entrances: [
-      { id: "d1", wallId: "w-n", distanceMm: 3000, widthMm: 1000, swingInward: true, doubleDoor: false },
-      { id: "d2", wallId: "w-n", distanceMm: 8000, widthMm: 1800, swingInward: true, doubleDoor: true },
-      { id: "win", wallId: "w-n", distanceMm: 10500, widthMm: 1400, swingInward: false, doubleDoor: false, kind: "window", sillMm: 900, headMm: 2200 },
-    ],
+    entrances,
     features: [],
   };
   const plan = eventPlan({ venueId: "v", zoneIds: ["z"] }, { structure, zones: [{ id: "z", venueId: "v", name: "אולם", kind: "hall", source: { type: "face", anchor: { x: 6000, y: 4000 } }, ceilingHeightMm: 3200, createdAt: 0 }], mmPerUnit: 1, access: "granted" });
@@ -790,21 +788,27 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
   // EVE-168, a box over each, tagged door or window).
   const drawn = out.nodes().filter((n): n is BodyNode => n.kind === "body" && (n.id === "wall:w-n" || n.id.startsWith("door:")));
   const tris: Vector3[][] = [];
+  const uvs: [number, number][][] = [];
   for (const b of drawn) {
     for (const { geometry } of bodyGeometry(b)) {
       const pos = geometry.getAttribute("position");
-      for (let i = 0; i + 2 < pos.count; i += 3) tris.push([0, 1, 2].map((k) => new Vector3(pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k))));
+      const uv = geometry.getAttribute("uv");
+      for (let i = 0; i + 2 < pos.count; i += 3) {
+        tris.push([0, 1, 2].map((k) => new Vector3(pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k))));
+        uvs.push([0, 1, 2].map((k) => [uv.getX(i + k), uv.getY(i + k)] as [number, number]));
+      }
       geometry.dispose();
     }
   }
   // The wall in three's metres: x along it, y up, z across (+z toward plan +y, into the hall).
   const H = 3.2;
   const T = 0.1;
-  const openings = [
-    { s: 2.5, e: 3.5, lo: 0, hi: 2.1 },
-    { s: 7.1, e: 8.9, lo: 0, hi: 2.1 },
-    { s: 9.8, e: 11.2, lo: 0.9, hi: 2.2 },
-  ];
+  const openings = entrances.map((e) => ({
+    s: (e.distanceMm - e.widthMm / 2) / 1000,
+    e: (e.distanceMm + e.widthMm / 2) / 1000,
+    lo: e.kind === "window" ? (e.sillMm ?? 0) / 1000 : 0,
+    hi: e.kind === "window" ? (e.headMm ?? 0) / 1000 : 2.1,
+  }));
   const inWall = (p: Vector3) => p.x > 0 && p.x < 12 && p.y > 0 && p.y < H && Math.abs(p.z) < T && !openings.some((o) => p.x > o.s && p.x < o.e && p.y > o.lo && p.y < o.hi);
   let inside = 0;
   let inverted = 0;
@@ -816,29 +820,59 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
     if (inWall(mid.clone().addScaledVector(n, 1e-3))) inside++; // a face with wall in FRONT of it: hidden inside
     if (!inWall(mid.clone().addScaledVector(n, -1e-3))) inverted++; // nothing behind it: not on the wall
   }
-  assert(tris.length > 0 && inside === 0 && inverted === 0, `the wall round its openings has every face on its outside, facing out (${inside} inside it, ${inverted} with no wall behind)`);
-  // The face toward the hall: what it covers is the wall's own area (no overlap, no gap), and no corner
-  // of it lies part way along another's edge.
-  const front = tris.filter(([a, b, c]) => [a, b, c].every((v) => Math.abs(v.z - T) < 1e-6));
-  const area = front.reduce((t, [a, b, c]) => t + new Vector3().subVectors(b, a).cross(new Vector3().subVectors(c, a)).length() / 2, 0);
+  assert(tris.length > 0 && inside === 0 && inverted === 0, `${what}: every face on the wall's outside, facing out (${inside} inside it, ${inverted} with no wall behind)`);
+  // Each face (toward the hall, and away from it): what it covers is the wall's own area (no overlap,
+  // no gap), and no corner of it lies part way along another's edge.
   const wallArea = 12 * H - openings.reduce((t, o) => t + (o.e - o.s) * (o.hi - o.lo), 0);
-  const corners = front.flat();
-  let tees = 0;
-  for (const t of front)
-    for (let k = 0; k < 3; k++) {
-      const a = t[k];
-      const b = t[(k + 1) % 3];
-      const ab = new Vector3().subVectors(b, a);
-      const len2 = ab.lengthSq();
-      for (const v of corners) {
-        const u = new Vector3().subVectors(v, a).dot(ab) / len2;
-        if (u <= 1e-6 || u >= 1 - 1e-6) continue;
-        if (new Vector3().subVectors(v, a).addScaledVector(ab, -u).length() < 1e-6) tees++;
+  for (const [side, z] of [["toward the hall", T], ["away from it", -T]] as const) {
+    const face = tris.filter(([a, b, c]) => [a, b, c].every((v) => Math.abs(v.z - z) < 1e-6));
+    const area = face.reduce((t, [a, b, c]) => t + new Vector3().subVectors(b, a).cross(new Vector3().subVectors(c, a)).length() / 2, 0);
+    const corners = face.flat();
+    let tees = 0;
+    for (const t of face)
+      for (let k = 0; k < 3; k++) {
+        const a = t[k];
+        const b = t[(k + 1) % 3];
+        const ab = new Vector3().subVectors(b, a);
+        const len2 = ab.lengthSq();
+        for (const v of corners) {
+          const u = new Vector3().subVectors(v, a).dot(ab) / len2;
+          if (u <= 1e-6 || u >= 1 - 1e-6) continue;
+          if (new Vector3().subVectors(v, a).addScaledVector(ab, -u).length() < 1e-6) tees++;
+        }
       }
-    }
-  assert(Math.abs(area - wallArea) < 1e-4 && tees === 0, `the wall's face toward the hall is watertight: ${area.toFixed(4)} m² drawn of ${wallArea.toFixed(4)}, ${tees} corners part way along an edge`);
-  assert(!out.nodes().some((n) => n.kind === "body" && n.id.startsWith("door:")), "nothing over an opening is a body of its own: it is the wall's face");
+    assert(Math.abs(area - wallArea) < 1e-4 && tees === 0, `${what}: the face ${side} is watertight: ${area.toFixed(4)} m² drawn of ${wallArea.toFixed(4)}, ${tees} corners part way along an edge`);
+  }
+  assert(!out.nodes().some((n) => n.kind === "body" && n.id.startsWith("door:")), `${what}: nothing over an opening is a body of its own: it is the wall's face`);
+  // Its uv is a box's (PR #126 review): metres from the wall's start and its base, each face read from
+  // outside, so the plaster lies the same with an opening cut in the wall and without (the case with
+  // no opening IS a box, and holds this same rule).
+  const x0 = Math.min(...tris.flat().map((v) => v.x));
+  const x1 = Math.max(...tris.flat().map((v) => v.x));
+  const want = (n: Vector3, p: Vector3): [number, number] => {
+    const [ax, ay, az] = [Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)];
+    if (az >= ax && az >= ay) return [n.z > 0 ? p.x - x0 : x1 - p.x, p.y];
+    if (ay >= ax) return [p.x - x0, n.y > 0 ? T - p.z : p.z + T];
+    return [n.x > 0 ? T - p.z : p.z + T, p.y];
+  };
+  let offUv = 0;
+  tris.forEach(([a, b, c], i) => {
+    const n = new Vector3().subVectors(b, a).cross(new Vector3().subVectors(c, a));
+    if (n.length() < 1e-12) return;
+    [a, b, c].forEach((p, k) => {
+      const [u, v] = want(n, p);
+      if (Math.abs(uvs[i][k][0] - u) > 1e-4 || Math.abs(uvs[i][k][1] - v) > 1e-4) offUv++;
+    });
+  });
+  assert(offUv === 0, `${what}: the wall's uv is laid as a box's, metres from its start and its base (${offUv} corners off)`);
 }
+const door = (id: string, at: number, w: number, doubleDoor = false) => ({ id, wallId: "w-n", distanceMm: at, widthMm: w, swingInward: true, doubleDoor });
+const win = (id: string, at: number, w: number, sillMm = 900, headMm = 2200) => ({ id, wallId: "w-n", distanceMm: at, widthMm: w, swingInward: false, doubleDoor: false, kind: "window" as const, sillMm, headMm });
+wallWithOpenings("no opening (the box a wall always was)", []);
+wallWithOpenings("a door, a double door and a window", [door("d1", 3000, 1000), door("d2", 8000, 1800, true), win("win", 10500, 1400)]);
+wallWithOpenings("two windows at one sill beside two doors", [win("a", 1500, 1400), win("b", 4000, 1400), door("c", 7000, 1000), door("d", 9000, 1000)]);
+wallWithOpenings("three windows at one sill", [win("a", 2500, 1400), win("b", 6000, 1400), win("c", 9500, 1400)]);
+wallWithOpenings("five windows at one sill and head", [1500, 3750, 6000, 8250, 10500].map((at, i) => win(`w${i}`, at, 1400, 1000, 2600)));
 
 if (failed) {
   console.error(`${failed} check(s) failed`);

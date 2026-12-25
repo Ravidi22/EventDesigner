@@ -283,15 +283,17 @@ export function nextChip(count: number, lit: number, focused: number | null, onw
 
 /** Whether the author camera takes its walking keys (WASD, the arrows, Q/E) at all. A hidden viewer
  *  takes none — the studio keeps its 3D card mounted when closed, and its camera used to take every
- *  arrow on the page from the sketch, whose arrows move the selection. The studio's card
- *  (`onlyWhileOver`) walks only while the pointer is on it; a full viewer (/scene) wherever it is. */
+ *  arrow on the page from the sketch, whose arrows move the selection. A compact viewer (the cards,
+ *  /scene: `onlyWhileOver`) walks only while the pointer is on it; any other (the client's room, the
+ *  product dialog) wherever it is. */
 export function walkKeysLive(at: { hidden: boolean; onlyWhileOver: boolean; over: boolean }): boolean {
   return !at.hidden && (!at.onlyWhileOver || at.over);
 }
 
 /** A key press as the author camera reads it: `walkKey` it walks with (WASD, the arrows, Q/E);
  *  `modifier` Ctrl, Cmd or Alt held (Shift is a fast step, not a modifier); `owned` the control it went
- *  to takes it (`keyOwnedByControl`); `held` this key is already down for a walk (an auto-repeat). */
+ *  to takes it (`keyOwnedByControl`) or an open modal does (`keyIsDialogs`, lib/keyboard.ts); `held`
+ *  this key is already down for a walk (an auto-repeat). */
 export interface WalkKeyPress {
   walkKey: boolean;
   modifier: boolean;
@@ -309,8 +311,12 @@ export function walkKeyRoute(press: WalkKeyPress, at: { hidden: boolean; onlyWhi
   return walkKeysLive({ ...at, over: at.over || press.held }) ? "walk" : "pass";
 }
 
-/** What takes EVERY key: a field, a select, a list, a menu, a radio row, a dialog. */
-const KEY_OWNERS = "input, textarea, select, [contenteditable=''], [contenteditable='true'], [role='listbox'], [role='menu'], [role='radiogroup'], dialog";
+/** What takes EVERY key: a field, a select, a list, a menu, a radio row, a dialog, and a control with
+ *  arrows of its own (a slider, a tab row or a tab, a combobox, a spinbutton). Since the camera STOPS
+ *  a key it walks with (`walkKeyRoute`), one of these under a pointer resting on the card would lose
+ *  its arrows altogether, not only share them (PR #126 review). */
+const KEY_OWNERS =
+  "input, textarea, select, [contenteditable=''], [contenteditable='true'], [role='listbox'], [role='menu'], [role='radiogroup'], [role='slider'], [role='tablist'], [role='tab'], [role='combobox'], [role='spinbutton'], dialog";
 
 /** Whether a walking key (`KeyboardEvent.code`) belongs to the control it went to, not to the camera.
  *  A toolbar takes ← and →: the 3D bar's chips move between viewpoints with them (./scene-bar.tsx), and

@@ -89,7 +89,6 @@ export function wallFaceLoops(len: number, h: number, cuts: readonly FaceCut[]):
     if (list) list.push(e);
     else leaving.set(k, [e]);
   }
-  const dir = (e: Edge): [number, number] => [e.to[0] - e.from[0], e.to[1] - e.from[1]];
   const outer: Point[][] = [];
   const holes: Point[][] = [];
   for (const start of edges) {
@@ -99,19 +98,13 @@ export function wallFaceLoops(len: number, h: number, cuts: readonly FaceCut[]):
     while (e && !e.used) {
       e.used = true;
       loop.push(e);
-      const [dx, dz] = dir(e);
-      // Where two cells of wall meet only at a corner, two sides leave it: take the LEFT-most turn,
-      // which keeps each piece of wall's loop to itself.
-      const next: Edge[] = (leaving.get(key(e.to)) ?? []).filter((n) => !n.used);
-      next.sort((p, q) => {
-        const [px, pz] = dir(p);
-        const [qx, qz] = dir(q);
-        return dx * qz - dz * qx - (dx * pz - dz * px);
-      });
-      e = next[0];
+      // Where two cells of wall meet only at a corner, two sides leave it, and either will do: the walk
+      // then passes that corner twice, and the split below is what keeps every ring to itself.
+      e = (leaving.get(key(e.to)) ?? []).find((n) => !n.used);
     }
     // Where two openings meet only at a corner the walk passes that corner twice: each pass closes a
-    // ring of its own, so no ring touches itself (two windows corner to corner are two holes).
+    // ring of its own, so no ring touches itself (two windows corner to corner are two holes). Split
+    // there, either way round the walk turned gives the same rings (a figure-8 cut at its waist).
     const rings: [number, number][][] = [];
     const stack: [number, number][] = [];
     const seen = new Map<number, number>();

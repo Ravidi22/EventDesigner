@@ -48,6 +48,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import type { Bounds } from "@/lib/studio/geometry";
 import type { ResolvedZone } from "@/lib/venues/zone";
 import { startPointerGesture } from "@/lib/studio/gesture";
+import { keyIsDialogs } from "@/lib/keyboard";
 import { MM_PER_M, fromWorld as planFromWorld, toWorld } from "@/lib/scene/frame";
 import { DEFAULT_FOV_DEG, type Tour, type Vec3, type Viewpoint } from "@/lib/scene/types";
 import { crossesZones, flyPose, overview, tourAt, tourSchedule } from "@/lib/scene/viewpoints";
@@ -836,7 +837,9 @@ export function SceneCamera(props: SceneCameraProps) {
     const down = (e: KeyboardEvent) => {
       fast.current = e.shiftKey;
       const walkKey = !!WALK_KEYS[e.code];
-      const press = { walkKey, modifier: e.ctrlKey || e.metaKey || e.altKey, owned: walkKey && keyOwnedByControl(e.code, e.target as Element | null), held: held.current.has(e.code) };
+      // A key behind an open modal is the modal's, unless the modal holds this viewer (keyIsDialogs).
+      const owned = walkKey && (keyOwnedByControl(e.code, e.target as Element | null) || keyIsDialogs(e, el));
+      const press = { walkKey, modifier: e.ctrlKey || e.metaKey || e.altKey, owned, held: held.current.has(e.code) };
       if (walkKeyRoute(press, { hidden: !!latest.current.hidden, onlyWhileOver: !!latest.current.keysOnlyWhileOver, over: pointerOver.current }) === "pass") return;
       e.preventDefault();
       e.stopPropagation();

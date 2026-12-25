@@ -965,7 +965,7 @@ assert(near(w[0], 1) && near(w[1], 0.75) && near(w[2], 2), "toWorld as frame.ts 
 
 // --- whose keys the arrows are (2026-11-30 review): the studio's 3D card stays mounted when closed, and
 // its camera took every arrow on the page — the sketch's arrows, which move the selection, went dead.
-assert(walkKeysLive({ hidden: false, onlyWhileOver: false, over: false }), "walk keys: a full viewer (/scene) walks wherever the pointer is");
+assert(walkKeysLive({ hidden: false, onlyWhileOver: false, over: false }), "walk keys: a viewer that is not compact (the client's room) walks wherever the pointer is");
 assert(!walkKeysLive({ hidden: true, onlyWhileOver: false, over: true }), "walk keys: a hidden viewer takes no key");
 assert(!walkKeysLive({ hidden: false, onlyWhileOver: true, over: false }), "walk keys: the studio card leaves the arrows to the sketch unless the pointer is on it");
 assert(walkKeysLive({ hidden: false, onlyWhileOver: true, over: true }), "walk keys: …and walks while the pointer is on it");
@@ -979,6 +979,11 @@ assert(walkKeysLive({ hidden: false, onlyWhileOver: true, over: true }), "walk k
   assert(!keyOwnedByControl("ArrowUp", inside("[role='toolbar']")) && !keyOwnedByControl("KeyW", inside("[role='toolbar']")), "walk keys: …↑/↓ and WASD still walk from a chip just clicked");
   assert(keyOwnedByControl("KeyW", inside("input")) && keyOwnedByControl("ArrowLeft", inside("[role='radiogroup']")) && keyOwnedByControl("KeyA", inside("dialog")), "walk keys: a field, a radio row, a dialog take every key");
   assert(!keyOwnedByControl("ArrowLeft", inside()) && !keyOwnedByControl("ArrowLeft", null), "walk keys: a key on the page (the canvas, the body) walks");
+  // A control with arrows of its own keeps them (PR #126 review): the camera now STOPS what it takes,
+  // so a slider, a tab row, a select's combobox or a number's spinbutton under it lost its arrows
+  // while the pointer rested on the card.
+  for (const role of ["slider", "tablist", "tab", "combobox", "spinbutton"])
+    assert(keyOwnedByControl("ArrowUp", inside(`[role='${role}']`)) && keyOwnedByControl("ArrowLeft", inside(`[role='${role}']`)), `walk keys: a ${role} keeps its arrows`);
 }
 
 // A walking key the camera takes is the camera's ALONE (EVE-168): its listener ran on the window in the
@@ -995,12 +1000,15 @@ assert(walkKeysLive({ hidden: false, onlyWhileOver: true, over: true }), "walk k
   assert(walkKeyRoute(press, { ...live, over: false }) === "pass", "walk route: off the card, the sketch's");
   assert(walkKeyRoute({ ...press, held: true }, { ...live, over: false }) === "walk", "walk route: a key held for a walk stays the camera's (its repeats) after the pointer leaves");
   assert(walkKeyRoute({ ...press, held: true }, { ...live, hidden: true }) === "pass" && walkKeyRoute(press, { ...live, hidden: true }) === "pass", "walk route: a hidden card takes nothing, held or not");
-  assert(walkKeyRoute(press, { hidden: false, onlyWhileOver: false, over: false }) === "walk", "walk route: a full viewer (/scene) walks wherever the pointer is");
+  assert(walkKeyRoute(press, { hidden: false, onlyWhileOver: false, over: false }) === "walk", "walk route: a viewer that is not compact (the client's room, the product dialog) walks wherever the pointer is");
   const camera = readFileSync("components/scene/scene-camera.tsx", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   const at = camera.indexOf("const down = (e: KeyboardEvent)");
   const down = at >= 0 ? camera.slice(at, camera.indexOf("const up = (e: KeyboardEvent)", at)) : "";
   assert(/window\.addEventListener\("keydown", down, true\)/.test(camera) && /window\.removeEventListener\("keydown", down, true\)/.test(camera), "camera: the walk keys are read on the window in the CAPTURE phase, ahead of every screen's shortcut");
+  assert(/window\.addEventListener\("keyup", up, true\)/.test(camera) && /window\.removeEventListener\("keyup", up, true\)/.test(camera), "camera: …and let go of there too, added and removed in the same phase");
   assert(down.includes("walkKeyRoute(") && /e\.preventDefault\(\);\s*e\.stopPropagation\(\);/.test(down), "camera: a key it walks with goes no further (preventDefault and stopPropagation)");
+  assert(/held:\s*held\.current\.has\(e\.code\)/.test(down), "camera: the route is told whether THIS key is already held for a walk");
+  assert(/const owned = [^;]*keyOwnedByControl\([^)]*\)\s*\|\|\s*keyIsDialogs\(e, el\)/.test(down) && /\bowned,/.test(down), "camera: a key behind an open modal is the modal's (keyIsDialogs), as a field's is the field's");
 }
 
 // The client's free camera ARRIVES stepped back on an upright canvas (EVE-47 review): the curated eye

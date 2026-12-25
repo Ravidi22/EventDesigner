@@ -356,6 +356,8 @@ export function doorPieces(
       bendDeg: 0,
       at: at(0, len, 0),
       rotDeg: rot,
+      // Laid as the box it replaces is, so the plaster does not move when a door is cut in.
+      boxUv: true,
     });
   }
   // The glass: one pane per window, each from where the one before it ends.
