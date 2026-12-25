@@ -16,10 +16,11 @@
 //      halls-screen builds is `structureWrites(hist, settleWalls)` / `zoneWrites(hist, …)`, every
 //      field spreads `colourWrites` / `styleWrites` over `writes` itself, and nothing in a host
 //      builds three ways of its own (PR #129's review: six mutations of the screen's mapping passed
-//      the first version of this check).
-import ts from "typescript";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, posix } from "node:path";
+//      the first version of this check). The scan and the pins are shared with the studio's check
+//      (lib/colour/control-wiring.ts, EVE-186).
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import { filesUnder, hostPins, reachedFrom, readSource as read, unwired, type PinRules } from "@/lib/colour/control-wiring";
 import { gestureOpenAfter, stackAfter, type HistoryOp, type Stack } from "@/lib/studio/use-history";
 import type { ElementStyle } from "@/lib/element-style";
 import { doorLookOf } from "./door-look";
@@ -235,64 +236,6 @@ assert(doorColour(plan) === "#aa0000" && ledColour(led) === LED_COLOUR, "the pla
 
 // ── 2. The wiring ─────────────────────────────────────────────────────────────────────────────────
 
-/** Each colour control, and the prop that is its live path (with `onCommit`), or null where it has
- *  none: a /halls colour is a ColorField, a ColourPopover or a StyleFields, never one of those. */
-const CONTROLS: Record<string, { live: string; via: string } | null> = {
-  ColorField: { live: "onLive", via: "colourWrites" },
-  ColourPopover: { live: "onLive", via: "colourWrites" },
-  ColourPicker: { live: "onLive", via: "colourWrites" },
-  StyleFields: { live: "onLiveChange", via: "styleWrites" },
-  SwatchField: null,
-  BorderFields: null,
-};
-
-/** An attribute's expression as written (`{x}` → "x", a string → its text), or null when absent. */
-function attrText(sf: ts.SourceFile, a: ts.JsxAttribute | undefined): string | null {
-  if (!a) return null;
-  const init = a.initializer;
-  if (!init) return "true";
-  if (ts.isStringLiteral(init)) return init.text;
-  const e = ts.isJsxExpression(init) ? init.expression : undefined;
-  if (!e) return "";
-  return ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e) ? e.text : e.getText(sf).trim();
-}
-
-/** A live pair that is no live path: an absent or empty value, or the field's own `onChange` passed
- *  again as its live prop (each move a step, as with `onChange` alone). */
-const EMPTY = /^(undefined|null|\(\)\s*=>\s*\{\s*\}|\(\)\s*=>\s*undefined)$/;
-
-/** A colour control in `text` that is not wired to the live path, as "file:line <Tag>"; and any
- *  native colour input (`type="color"`), which the app's picker replaced (EVE-142) and which has no
- *  live path to give. */
-function unwired(rel: string, text: string): string[] {
-  const sf = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const out: string[] = [];
-  const at = (node: ts.Node) => `${rel}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
-  const visit = (node: ts.Node) => {
-    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-      const tag = node.tagName.getText(sf);
-      const attrs = new Map<string, ts.JsxAttribute>();
-      const spreads: string[] = [];
-      for (const a of node.attributes.properties) {
-        if (ts.isJsxAttribute(a)) attrs.set(a.name.getText(sf), a);
-        else if (ts.isCallExpression(a.expression)) spreads.push(a.expression.expression.getText(sf));
-      }
-      if (attrText(sf, attrs.get("type")) === "color") out.push(`${at(node)} <${tag} type="color">`);
-      if (tag in CONTROLS) {
-        const spec = CONTROLS[tag];
-        const live = attrText(sf, spec ? attrs.get(spec.live) : undefined);
-        const commit = attrText(sf, attrs.get("onCommit"));
-        const pair = live !== null && commit !== null && !EMPTY.test(live) && !EMPTY.test(commit) && live !== attrText(sf, attrs.get("onChange"));
-        const ok = !!spec && (pair || spreads.includes(spec.via));
-        if (!ok) out.push(`${at(node)} <${tag}>`);
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sf);
-  return out;
-}
-
 // The canary: the scan finds exactly what it is written to find.
 assert(unwired("x.tsx", `<ColorField label="צבע" value={v} onChange={(c) => setLook({ colour: c })} onClear={clear} />`).length === 1, "canary: a ColorField with onChange alone is unwired");
 assert(unwired("x.tsx", `<ColorField label="צבע" value={v} onChange={f} onLive={g} />`).length === 1, "canary: a live path with no commit is unwired");
@@ -300,105 +243,50 @@ assert(unwired("x.tsx", `<ColorField label="צבע" {...colourWrites(writes, w)}
 assert(unwired("x.tsx", `<StyleFields style={s} {...colourWrites(writes, w)} />`).length === 1, "canary: a StyleFields takes styleWrites, not colourWrites");
 assert(unwired("x.tsx", `<StyleFields style={s} onChange={f} onLiveChange={g} onCommit={h} />`).length === 0, "canary: StyleFields with its own live pair is wired");
 assert(unwired("x.tsx", `<ColourPopover label="x" value={v} onChange={f} onLive={g} onCommit={h}><Swatch /></ColourPopover>`).length === 0, "canary: a ColourPopover with its pair is wired");
-assert(unwired("x.tsx", `<div>{a && <SwatchField value={v} onChange={f} label="x" />}</div>`).length === 1, "canary: a SwatchField has no live path at all");
+assert(unwired("x.tsx", `<div>{a && <SwatchField value={v} onChange={f} label="x" />}</div>`).length === 1, "canary: a SwatchField with onChange alone is unwired");
 assert(unwired("x.tsx", `<ColorField label="x" value={v} onChange={f} onLive={f} onCommit={h} />`).length === 1, "canary: onChange passed again as the live prop is no live path");
 assert(unwired("x.tsx", `<ColorField label="x" value={v} onChange={f} onLive={g} onCommit={() => {}} />`).length === 1, "canary: an empty commit is no live path");
 assert(unwired("x.tsx", `<StyleFields style={s} onChange={f} onLiveChange={undefined} onCommit={h} />`).length === 1, "canary: an undefined live prop is no live path");
 assert(unwired("x.tsx", `<input type="color" value={v} onChange={f} />`).length === 1 && unwired("x.tsx", `<Swatchy type={"color"} />`).length === 1, "canary: a native colour input is refused, whatever the tag");
 
-const ROOT = process.cwd();
-const filesUnder = (dir: string): string[] =>
-  readdirSync(join(ROOT, dir)).flatMap((name) => {
-    const rel = posix.join(dir, name);
-    return statSync(join(ROOT, rel)).isDirectory() ? filesUnder(rel) : [rel];
-  });
 const HALLS_DIR = "app/(app)/halls";
-const HOSTS = [...filesUnder(HALLS_DIR).filter((f) => f.endsWith(".tsx")), ...readdirSync(join(ROOT, "components")).filter((n) => /^venue-.*\.tsx$/.test(n)).map((n) => `components/${n}`)];
+const HOSTS = [...filesUnder(HALLS_DIR).filter((f) => f.endsWith(".tsx")), ...readdirSync(join(process.cwd(), "components")).filter((n) => /^venue-.*\.tsx$/.test(n)).map((n) => `components/${n}`)];
 assert(HOSTS.includes(`${HALLS_DIR}/halls-selection.tsx`) && HOSTS.includes(`${HALLS_DIR}/zone-dialog.tsx`) && HOSTS.includes(`${HALLS_DIR}/led-panel.tsx`), "the scan reads the /halls files");
 
-const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
 const hostFindings = HOSTS.flatMap((rel) => unwired(rel, read(rel)));
 assert(hostFindings.length === 0, `every /halls colour control goes through colourWrites / styleWrites (or its own live pair), so a drag is one undo step; unwired:\n  ${hostFindings.join("\n  ")}`);
 
 // The hosts only PASS the factories' writes through (PR #129's review). Which history call a frame
 // makes is decided in `structureWrites` / `zoneWrites`, which the replay above drives; a host may
-// only build them from the plan's history and hand them on. So, in every host:
-//   - `colourWrites(…)` / `styleWrites(…)` spread over `writes` itself, never over a hand-made object;
-//   - no object with a `live` or a `settle` of its own, and no local `writes`;
-//   - a `writes` handed on is `writes`, halls-screen's `planWrites`, or `zoneWrites(hist, …)`;
-//   - `planWrites` is `structureWrites(hist, settleWalls)`.
+// only build them from the plan's history and hand them on (`hostPins`, lib/colour/control-wiring.ts).
+// On /halls a `writes` handed on is `writes`, halls-screen's `planWrites`, or `zoneWrites(hist, …)`,
+// and `planWrites` is `structureWrites(hist, settleWalls)`.
 const PLAN_WRITES = "useMemo(() => structureWrites(hist, settleWalls), [hist])";
-function hostPins(rel: string, text: string): string[] {
-  const sf = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const out: string[] = [];
-  const at = (node: ts.Node) => `${rel}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
-  const handedOn = (node: ts.Node, value: ts.Expression | undefined) => {
-    const t = value?.getText(sf).trim() ?? "";
-    if (!(t === "writes" || t === "planWrites" || /^zoneWrites\(hist, [^{}]*\)$/.test(t))) out.push(`${at(node)} hands on writes that are not the factories' (${t.slice(0, 60)})`);
-  };
-  const visit = (node: ts.Node) => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && (node.expression.text === "colourWrites" || node.expression.text === "styleWrites")) {
-      const first = node.arguments[0];
-      if (!first || !ts.isIdentifier(first) || first.text !== "writes") out.push(`${at(node)} ${node.expression.text} over ${first?.getText(sf).slice(0, 60) ?? "nothing"}, not the writes passed in`);
-    }
-    if (ts.isObjectLiteralExpression(node)) {
-      for (const pr of node.properties) {
-        const name = pr.name && (ts.isIdentifier(pr.name) || ts.isStringLiteral(pr.name)) ? pr.name.text : "";
-        if (name === "live" || name === "settle") out.push(`${at(pr)} builds a "${name}" of its own`);
-      }
-    }
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
-      if (node.name.text === "writes") out.push(`${at(node)} declares a writes of its own`);
-      if (node.name.text === "planWrites" && node.initializer?.getText(sf).trim() !== PLAN_WRITES) out.push(`${at(node)} planWrites is not ${PLAN_WRITES}`);
-    }
-    if (ts.isJsxAttribute(node) && node.name.getText(sf) === "writes") handedOn(node, node.initializer && ts.isJsxExpression(node.initializer) ? node.initializer.expression : undefined);
-    if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && node.name.text === "writes") handedOn(node, node.initializer);
-    if (ts.isShorthandPropertyAssignment(node) && node.name.text === "writes") out.push(`${at(node)} hands on a writes by shorthand`);
-    ts.forEachChild(node, visit);
-  };
-  visit(sf);
-  return out;
-}
-// The canaries: each way the six mutations of the review come back is refused.
-assert(hostPins("x.tsx", `const a = { ...planWrites, live: planWrites.apply };`).length === 1, "pin canary: a hand-made live");
-assert(hostPins("x.tsx", `<ZoneDialog writes={{ ...zoneWrites(hist, id), settle: () => {} }} />`).length === 2, "pin canary: a zone dialog handed a hand-made settle");
-assert(hostPins("x.tsx", `<StyleFields {...styleWrites({ ...writes, live: onChange }, w)} />`).length === 2, "pin canary: styleWrites over a hand-made object");
-assert(hostPins("x.tsx", `const planWrites = useMemo(() => structureWrites({ ...hist, amend: hist.set }, settleWalls), [hist]);`).length === 1, "pin canary: planWrites over another history");
-assert(hostPins("x.tsx", `const props = { writes: { apply, live: apply, settle: () => {} } };`).length === 3, "pin canary: selection props with writes of their own");
-assert(hostPins("x.tsx", `<ZoneDialog writes={zoneWrites(hist, z?.id ?? "")} /><Bar writes={writes} />`).length === 0, "pin canary: the factories' writes handed on");
+const HALLS_PINS: PinRules = {
+  passes: (t) => t === "writes" || t === "planWrites" || /^zoneWrites\(hist, [^{}]*\)$/.test(t),
+  built: { name: "planWrites", init: PLAN_WRITES },
+};
+const pins = (rel: string, text: string) => hostPins(rel, text, HALLS_PINS);
 
-const pinFindings = HOSTS.flatMap((rel) => hostPins(rel, read(rel)));
+// The canaries: each way the six mutations of the review come back is refused.
+assert(pins("x.tsx", `const a = { ...planWrites, live: planWrites.apply };`).length === 1, "pin canary: a hand-made live");
+assert(pins("x.tsx", `<ZoneDialog writes={{ ...zoneWrites(hist, id), settle: () => {} }} />`).length === 2, "pin canary: a zone dialog handed a hand-made settle");
+assert(pins("x.tsx", `<StyleFields {...styleWrites({ ...writes, live: onChange }, w)} />`).length === 2, "pin canary: styleWrites over a hand-made object");
+assert(pins("x.tsx", `const planWrites = useMemo(() => structureWrites({ ...hist, amend: hist.set }, settleWalls), [hist]);`).length === 1, "pin canary: planWrites over another history");
+assert(pins("x.tsx", `const props = { writes: { apply, live: apply, settle: () => {} } };`).length === 3, "pin canary: selection props with writes of their own");
+assert(pins("x.tsx", `<ZoneDialog writes={zoneWrites(hist, z?.id ?? "")} /><Bar writes={writes} />`).length === 0, "pin canary: the factories' writes handed on");
+assert(pins("x.tsx", `<ColorField label="x" value={v} onChange={(c) => apply(w(c))} onLive={(c) => apply(w(c)) } onCommit={settle} />`).length === 1, "pin canary: a control in a host wired by a pair of its own, not the spread (EVE-186)");
+
+const pinFindings = HOSTS.flatMap((rel) => pins(rel, read(rel)));
 assert(pinFindings.length === 0, `a /halls host builds or bends the colour writes instead of passing the factories' through:\n  ${pinFindings.join("\n  ")}`);
 const screen = read(`${HALLS_DIR}/halls-screen.tsx`);
 assert(screen.includes(`const planWrites = ${PLAN_WRITES};`) && /\bwrites: planWrites,/.test(screen) && /writes=\{zoneWrites\(hist, /.test(screen), "halls-screen builds the bar's writes and the zone dialog's from the factories");
 
 // The rest of what /halls renders: every module the page reaches (imports, re-exports, `import()`),
 // read for a colour control that is not wired. One that hosts one is a /halls colour field too.
-// swatch-field.tsx is read past: /halls takes its `Swatch` and never its SwatchField, which the
-// host scan above refuses on /halls.
-const PASSED = new Set(["components/swatch-field.tsx"]);
-function resolve(from: string, spec: string): string | null {
-  const base = spec.startsWith("@/") ? spec.slice(2) : spec.startsWith(".") ? posix.normalize(posix.join(posix.dirname(from), spec)) : null;
-  if (base === null) return null;
-  for (const c of [base, `${base}.tsx`, `${base}.ts`, `${base}/index.tsx`, `${base}/index.ts`]) {
-    if (/\.tsx?$/.test(c) && existsSync(join(ROOT, c)) && statSync(join(ROOT, c)).isFile()) return c;
-  }
-  return null;
-}
-const SPEC = /(?:^|[\s;])(?:import|export)\s+(?!type\s)(?:[^"';]*?\sfrom\s+)?["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/g;
-const seen = new Set<string>();
-const queue = [`${HALLS_DIR}/page.tsx`];
-while (queue.length) {
-  const rel = queue.pop()!;
-  if (seen.has(rel)) continue;
-  seen.add(rel);
-  for (const m of read(rel).matchAll(SPEC)) {
-    const next = resolve(rel, m[1] ?? m[2]);
-    if (next && !seen.has(next)) queue.push(next);
-  }
-}
+const seen = reachedFrom(`${HALLS_DIR}/page.tsx`);
 assert(seen.has(`${HALLS_DIR}/halls-selection.tsx`) && seen.has("components/style-fields.tsx") && seen.has("components/colour-picker.tsx"), "the walk reaches the bar and the colour components from the page");
-const rendered = [...seen].filter((rel) => rel.endsWith(".tsx") && !HOSTS.includes(rel) && !PASSED.has(rel) && !/\.check\.tsx$/.test(rel));
+const rendered = [...seen].filter((rel) => rel.endsWith(".tsx") && !HOSTS.includes(rel) && !/\.check\.tsx$/.test(rel));
 const renderedFindings = rendered.flatMap((rel) => unwired(rel, read(rel)));
 assert(renderedFindings.length === 0, `a module /halls renders hosts a colour control with no live path (add it to the hosts and wire it):\n  ${renderedFindings.join("\n  ")}`);
 

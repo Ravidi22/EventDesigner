@@ -18,12 +18,14 @@ import { SwitchRow } from "./toggle";
 /** A colour that is never "none": SwatchField's swatch-as-button, without its clear. It opens the
  *  app's colour picker (components/colour-picker.tsx, EVE-142); a named or token colour that is not a
  *  hex opens it on the app's violet, and the pick replaces it. */
-function ColourSwatch({ value, onChange, label }: { value: string; onChange: (colour: string) => void; label: string }) {
+function ColourSwatch({ value, onChange, onLive, onCommit, label }: { value: string; onChange: (colour: string) => void; onLive?: (colour: string) => void; onCommit?: () => void; label: string }) {
   return (
     <ColourPopover
       label={label}
       value={/^#[0-9a-f]{6}$/i.test(value) ? value : undefined}
       onChange={onChange}
+      onLive={onLive}
+      onCommit={onCommit}
       triggerClassName="inline-flex shrink-0 cursor-pointer rounded-md border border-border p-1 transition-colors hover:border-accent-line focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-tint aria-expanded:border-accent aria-expanded:ring-2 aria-expanded:ring-accent-tint"
     >
       <Swatch color={value} size={20} />
@@ -36,12 +38,30 @@ const toCm = (mm: number) => Math.round(mm) / 10;
 const toMm = (cm: number) => Math.round(Math.max(0, cm) * 10);
 
 /** The fields of one contour. Every change hands back the whole contour, so a caller writes it in
- *  one entry. `category` decides the fringe's default (a rug has one, a cloth does not). */
-export function BorderFields({ border, category, onChange, idPrefix }: { border: Border; category: string; onChange: (border: Border) => void; idPrefix: string }) {
+ *  one entry. `category` decides the fringe's default (a rug has one, a cloth does not). A colour
+ *  dragged in the picker hands back each frame through `onLive` and its end through `onCommit`
+ *  (lib/colour/live-writes.ts): a host with history passes both, so the drag is ONE undo step. */
+export function BorderFields({
+  border,
+  category,
+  onChange,
+  onLive,
+  onCommit,
+  idPrefix,
+}: {
+  border: Border;
+  category: string;
+  onChange: (border: Border) => void;
+  onLive?: (border: Border) => void;
+  onCommit?: () => void;
+  idPrefix: string;
+}) {
   const fringe = fringeOf(border, category);
   // A קאנט's contour is ONE band along the bottom of its drop: no second band, no fringe.
   const oneBand = category === KANT_CATEGORY;
   const set = (patch: Partial<Border>) => onChange({ ...border, ...patch });
+  /** A colour's frames, when the host takes them; otherwise each frame is a change of its own. */
+  const live = (patch: (colour: string) => Partial<Border>) => (onLive ? (colour: string) => onLive({ ...border, ...patch(colour) }) : undefined);
   const withoutInner = (): Border => {
     const { inner: _inner, ...rest } = border;
     void _inner;
@@ -53,7 +73,7 @@ export function BorderFields({ border, category, onChange, idPrefix }: { border:
         <NumberField id={`${idPrefix}-width`} decimals={1} min={0} max={300} step={0.5} value={toCm(border.widthMm)} onChange={(v) => set({ widthMm: toMm(v) })} className="w-20" />
       </PanelRow>
       <PanelRow label="צבע">
-        <ColourSwatch value={border.colour} onChange={(colour) => set({ colour })} label="צבע הקונטור" />
+        <ColourSwatch value={border.colour} onChange={(colour) => set({ colour })} onLive={live((colour) => ({ colour }))} onCommit={onCommit} label="צבע הקונטור" />
       </PanelRow>
       {!oneBand && (
       <div className="mt-2 space-y-2">
@@ -90,7 +110,13 @@ export function BorderFields({ border, category, onChange, idPrefix }: { border:
               />
             </PanelRow>
             <PanelRow label="צבע הפס הפנימי">
-              <ColourSwatch value={border.inner.colour} onChange={(colour) => set({ inner: { ...border.inner!, colour } })} label="צבע הפס הפנימי" />
+              <ColourSwatch
+                value={border.inner.colour}
+                onChange={(colour) => set({ inner: { ...border.inner!, colour } })}
+                onLive={live((colour) => ({ inner: { ...border.inner!, colour } }))}
+                onCommit={onCommit}
+                label="צבע הפס הפנימי"
+              />
             </PanelRow>
           </div>
         )}
@@ -112,6 +138,8 @@ export function BorderFields({ border, category, onChange, idPrefix }: { border:
                   onChange(rest);
                 }
               }}
+              onLive={live((fringeColour) => ({ fringeColour }))}
+              onCommit={onCommit}
               label="צבע הפרנזים"
             />
           </PanelRow>
@@ -125,18 +153,25 @@ export function BorderFields({ border, category, onChange, idPrefix }: { border:
 
 /** The studio's contour panel for one placement (or a block's cloths): the contour in force — this
  *  plan's own, else its row's — its fields (any change makes it this plan's own), and the way back to
- *  the row's or to none here. `own` is Placement.border, `row` the catalog row's (cleaned). */
+ *  the row's or to none here. `own` is Placement.border, `row` the catalog row's (cleaned).
+ *  `onChange` is every edit (a contour, null = none here, undefined = the row's again); `onLive` /
+ *  `onCommit` a colour drag's frames and its end, as BorderFields'. The studio spreads
+ *  `colourWrites` over the three (lib/studio/colour-writes.ts). */
 export function BorderPanel({
   own,
   row,
   category,
-  onBorder,
+  onChange,
+  onLive,
+  onCommit,
   idPrefix,
 }: {
   own: Border | null | undefined;
   row: Border | undefined;
   category: string;
-  onBorder: (border: Border | null | undefined) => void;
+  onChange: (border: Border | null | undefined) => void;
+  onLive?: (border: Border) => void;
+  onCommit?: () => void;
   idPrefix: string;
 }) {
   const current = own === null ? undefined : (own ?? row);
@@ -147,23 +182,23 @@ export function BorderPanel({
       <Note>{status}</Note>
       {current ? (
         <div className="mt-2">
-          <BorderFields border={current} category={category} onChange={(b) => onBorder(b)} idPrefix={idPrefix} />
+          <BorderFields border={current} category={category} onChange={(b) => onChange(b)} onLive={onLive} onCommit={onCommit} idPrefix={idPrefix} />
         </div>
       ) : (
-        <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => onBorder(newBorder(category))}>
+        <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => onChange(newBorder(category))}>
           הוספת קונטור
         </Button>
       )}
       {(own !== undefined || current) && (
         <div className="mt-3 flex gap-2">
           {own !== undefined && (
-            <Button size="sm" variant="outline" className="flex-1" onClick={() => onBorder(undefined)}>
+            <Button size="sm" variant="outline" className="flex-1" onClick={() => onChange(undefined)}>
               <RotateCcw className="h-3.5 w-3.5" strokeWidth={2} />
               כמו בקטלוג
             </Button>
           )}
           {current && (
-            <Button size="sm" variant="danger" className="flex-1" onClick={() => onBorder(null)}>
+            <Button size="sm" variant="danger" className="flex-1" onClick={() => onChange(null)}>
               <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
               ללא קונטור
             </Button>

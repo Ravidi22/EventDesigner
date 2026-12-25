@@ -16,6 +16,7 @@
 // the factories over the real history rules (lib/studio/use-history.ts), and reads every colour
 // control on /halls for its live path and every host for the pass-through (PR #129's review: the
 // mapping used to sit in the screen, where no check reached it).
+import type { PlanWrites } from "@/lib/colour/live-writes";
 import type { ElementStyle } from "@/lib/element-style";
 import { doorLookPatch } from "./door-look";
 import { ledColourPatch } from "./led";
@@ -23,34 +24,9 @@ import { rimPatch } from "./rim";
 import { updateEntrance, updateFeature, type VenueStructure } from "./structure";
 import type { Zone } from "./zone";
 
-/** The three ways an edit reaches the history. `W` is what one edit is: a structure updater on the
- *  selection bar, a zone patch in the zone dialog. */
-export interface PlanWrites<W> {
-  /** One undo step. */
-  apply: (w: W) => void;
-  /** A frame of a gesture still running: the first opens the step, every later one overwrites it. */
-  live: (w: W) => void;
-  /** The gesture's end: the step closes, so the next edit is a step of its own. */
-  settle: () => void;
-}
-
-/** ColorField's and ColourPopover's three callbacks, from ONE writer of the value. */
-export function colourWrites<V, W>(to: PlanWrites<W>, write: (value: V) => W) {
-  return {
-    onChange: (value: V) => to.apply(write(value)),
-    onLive: (value: V) => to.live(write(value)),
-    onCommit: () => to.settle(),
-  };
-}
-
-/** The same for StyleFields, whose live path is `onLiveChange`. */
-export function styleWrites<S, W>(to: PlanWrites<W>, write: (style: S) => W) {
-  return {
-    onChange: (style: S) => to.apply(write(style)),
-    onLiveChange: (style: S) => to.live(write(style)),
-    onCommit: () => to.settle(),
-  };
-}
+// The three ways and the two spreads are shared with the studio (EVE-186): lib/colour/live-writes.ts.
+// Re-exported here for the /halls files.
+export { colourWrites, styleWrites, type PlanWrites } from "@/lib/colour/live-writes";
 
 export type StructureEdit = (s: VenueStructure) => VenueStructure;
 
