@@ -220,13 +220,12 @@ export interface HallsSelectionProps {
   part: "bar" | "groups";
   selection: PlanSelection[];
   structure: VenueStructure;
-  /** One discrete, undoable edit. Every mutation here goes through lib/venues/structure.ts. */
-  apply: (fn: (s: VenueStructure) => VenueStructure) => void;
-  /** A frame of a gesture still running (a colour dragged in the picker): the first frame opens ONE
-   *  undo step and every later one overwrites it; `settleLive` closes it (EVE-167,
-   *  lib/venues/colour-writes.ts). Every colour field here goes through both. */
-  applyLive: (fn: (s: VenueStructure) => VenueStructure) => void;
-  settleLive: () => void;
+  /** The plan's three ways in, built by `structureWrites` (lib/venues/colour-writes.ts) and passed
+   *  through: `apply` is one discrete, undoable edit (every mutation here goes through
+   *  lib/venues/structure.ts); a colour dragged in the picker goes to `live` frame by frame and its end
+   *  to `settle`, ONE undo step (EVE-167). Every colour field spreads `colourWrites` / `styleWrites`
+   *  over it as it is. */
+  writes: PlanWrites<StructureEdit>;
   /** Deletes the whole selection. The host owns it — a mixed group spans four collections. */
   onDelete: () => void;
   /** Copies the selected features (Ctrl+C · Ctrl+V does the same). Absent = no duplicate button. */
@@ -313,9 +312,7 @@ export function HallsSelection({
   part,
   selection,
   structure,
-  apply,
-  applyLive,
-  settleLive,
+  writes,
   onDelete,
   onDuplicate,
   onClose,
@@ -356,6 +353,8 @@ export function HallsSelection({
   zoneOutlining,
   onToggleZoneOutline,
 }: HallsSelectionProps) {
+  // Every discrete edit here is the plan's `apply`; colours spread the whole of `writes`.
+  const { apply } = writes;
   const bar = part === "bar";
   const groupsOf = (kind: string, title: string, sub: string | undefined, groups: (PanelGroup | false | null | undefined)[], opts: { note?: string; defaultOpen?: string[] } = {}) => (
     <PanelGroups kind={kind} title={title} sub={sub} note={opts.note} defaultOpen={opts.defaultOpen} groups={groups.filter((g): g is PanelGroup => !!g)} />
@@ -491,9 +490,6 @@ export function HallsSelection({
     return items;
   };
 
-  // How a colour field writes (EVE-167): a pick is one undo step, a drag in the picker is ONE too —
-  // its moves go through `applyLive` and its end through `settleLive` (lib/venues/colour-writes.ts).
-  const writes: PlanWrites<StructureEdit> = { apply, live: applyLive, settle: settleLive };
 
   // `tintOnly` for what is drawn as a picture (a lawn, a palm): its drawing reads the fill as its
   // tint and has no line to style, so the line rows did nothing there.

@@ -104,6 +104,7 @@ import type { OutlinePart } from "@/components/venue-plan";
 import { PergolaPostHandles } from "@/components/pergola-post-handles";
 import { pergolaOf, pergolaPatch, type PergolaPostSpot } from "@/lib/venues/pergola";
 import { setWallHeight } from "@/lib/venues/structure";
+import { structureWrites, zoneWrites } from "@/lib/venues/colour-writes";
 import { detectFaces, faceAt, pointInPolygon, type Face } from "@/lib/venues/faces";
 import {
   detachedNote,
@@ -627,16 +628,13 @@ export function HallsScreen() {
     return featuresBoundary(structure.features, src.featureIds, src.marginMm);
   }, [draftZone, faces, structure.features]);
 
-  const editStructure = useCallback(
-    (fn: (s: VenueStructure) => VenueStructure) => hist.set((p) => ({ ...p, structure: settleWalls(p.structure, fn(p.structure)) })),
-    [hist],
-  );
-  // A drag: the first move opens the entry, every later one overwrites it, `commit` closes it — so
-  // dragging a corner across the plan is one undo step, not two hundred.
-  const dragStructure = useCallback(
-    (fn: (s: VenueStructure) => VenueStructure) => hist.amend((p) => ({ ...p, structure: settleWalls(p.structure, fn(p.structure)) })),
-    [hist],
-  );
+  // The plan's three ways in (lib/venues/colour-writes.ts `structureWrites`): one edit is one undo
+  // step; a drag's first move opens the entry, every later one overwrites it, `commit` closes it — so
+  // dragging a corner across the plan, or a colour across the picker (EVE-167), is one undo step, not
+  // two hundred. The selection bar gets the same three (`selectionProps.writes`).
+  const planWrites = useMemo(() => structureWrites(hist, settleWalls), [hist]);
+  const editStructure = planWrites.apply;
+  const dragStructure = planWrites.live;
   const editZones = useCallback(
     (fn: (z: Zone[]) => Zone[]) => hist.set((p) => ({ ...p, zones: fn(p.zones) })),
     [hist],
@@ -1495,12 +1493,7 @@ export function HallsScreen() {
     setHint(`האזור ״${zone.name || "ללא שם"}״ מוגדר עכשיו לפי ${ids.length === 1 ? "אלמנט אחד" : `${ids.length} אלמנטים`}`);
   };
 
-  const patchZone = (id: string, patch: Partial<Zone>) =>
-    editZones((zs) => zs.map((z) => (z.id === id ? { ...z, ...patch } : z)));
-  // The same, for a frame of a gesture still running (a colour dragged in the zone dialog's picker):
-  // the first frame opens the undo step, every later one overwrites it, `hist.commit` closes it.
-  const patchZoneLive = (id: string, patch: Partial<Zone>) =>
-    hist.amend((p) => ({ ...p, zones: p.zones.map((z) => (z.id === id ? { ...z, ...patch } : z)) }));
+  const patchZone = (id: string, patch: Partial<Zone>) => zoneWrites(hist, id).apply(patch);
   const removeZone = (id: string) => {
     editZones((zs) => zs.filter((z) => z.id !== id));
     setSelection((s) => s.filter((r) => !(r.kind === "zone" && r.id === id)));
@@ -1948,10 +1941,8 @@ export function HallsScreen() {
   const selectionProps: Omit<HallsSelectionProps, "part"> = {
     selection,
     structure,
-    apply: editStructure,
-    // A colour dragged in the picker: ONE undo step, like a drag on the plan (EVE-167).
-    applyLive: dragStructure,
-    settleLive: hist.commit,
+    // Every edit the bar makes, and a colour dragged in its picker as ONE undo step (EVE-167).
+    writes: planWrites,
     onDelete: deleteSelection,
     onDuplicate: featureSelection.length > 0 ? duplicateSelection : undefined,
     onClose: () => setSelection([]),
@@ -2689,13 +2680,9 @@ export function HallsScreen() {
         detached={!!editingZone?.detached}
         dotColor={editingZone ? ZONE_DOT_COLOR[editingZone.zone.kind] : "transparent"}
         addTools={tools}
-        onChange={(patch) => {
-          if (editingZone) patchZone(editingZone.zone.id, patch);
-        }}
-        onLiveChange={(patch) => {
-          if (editingZone) patchZoneLive(editingZone.zone.id, patch);
-        }}
-        onSettle={hist.commit}
+        // Its every edit, and a colour dragged in its picker as ONE undo step (EVE-167). Closed, it
+        // has no zone and makes no edit.
+        writes={zoneWrites(hist, editingZone?.zone.id ?? "")}
         onDelete={() => {
           if (editingZone) removeZone(editingZone.zone.id);
           setEditingZoneId(null);
