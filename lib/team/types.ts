@@ -33,6 +33,11 @@ export interface StudioCapabilities {
   money: boolean;
   /** Add and edit catalog products. */
   catalog: boolean;
+  /** Change the settings every member of the studio works BY (EVE-172, Ravid 2026-12-25): how the
+   *  documents look, the meeting's stages, the checkpoint schedule, the setup and stage rules, the
+   *  stage templates, the saved colours. Every member still READS them. Not the business row — its
+   *  name, VAT and bank are the owner's alone (lib/settings/actions.ts saveSettings). */
+  studioSettings: boolean;
   /** Invite people, change roles, edit business details. */
   people: boolean;
   /** Every venue the studio owns, or only the ones explicitly granted (lib/venues/access.ts). */
@@ -40,9 +45,9 @@ export interface StudioCapabilities {
 }
 
 export const ROLE_CAPABILITIES: Record<StudioRole, StudioCapabilities> = {
-  owner: { events: true, money: true, catalog: true, people: true, venues: "all" },
-  designer: { events: true, money: true, catalog: true, people: false, venues: "granted" },
-  crew: { events: true, money: false, catalog: false, people: false, venues: "granted" },
+  owner: { events: true, money: true, catalog: true, studioSettings: true, people: true, venues: "all" },
+  designer: { events: true, money: true, catalog: true, studioSettings: true, people: false, venues: "granted" },
+  crew: { events: true, money: false, catalog: false, studioSettings: false, people: false, venues: "granted" },
 };
 
 /** One line of plain Hebrew per role, for the settings legend. Kept next to the capabilities it
