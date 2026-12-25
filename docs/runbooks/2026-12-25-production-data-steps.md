@@ -283,16 +283,16 @@ When it holds, copy the second cell (the ids) into a file:
 notepad backups/redraw-ids.txt
 ```
 
-Paste (replacing whatever an earlier command left in it), save, close. Then, in Git Bash, turn the backup's values for those ids into SQL. It reads the ids from the file, never from the command line (a Windows command line holds about 32,000 characters, about 15 studios of ids):
+Paste (replacing whatever an earlier command left in it), save it as **UTF-8** (File, Save as, Encoding: UTF-8; never "Unicode" or UTF-16), and close. Then, in Git Bash, turn the backup's values for those ids into SQL. It reads the ids from the file, never from the command line (a Windows command line holds about 32,000 characters, about 15 studios of ids):
 
 ```
-node -e 'const fs = require("fs"); const q = String.fromCharCode(39); const [backup, idsFile] = process.argv.slice(1); const want = new Set(fs.readFileSync(idsFile, "utf8").split(/[\s,]+/).filter(Boolean)); const rows = JSON.parse(fs.readFileSync(backup, "utf8")).tables.products.filter((r) => want.has(r.id)); for (const r of rows) console.log("update products set appearance = " + (r.appearance == null ? "null" : "$eve$" + JSON.stringify(r.appearance) + "$eve$::jsonb") + ", updated_at = " + q + r.updated_at + q + " where id = " + q + r.id + q + ";"); console.error(rows.length + " of " + want.size + " ids found in the backup");' backups/2026-12-25-production-before-data-steps.json backups/redraw-ids.txt > backups/undo-redraw.sql
+node -e 'const fs = require("fs"); const q = String.fromCharCode(39); const [backup, idsFile] = process.argv.slice(1); const raw = fs.readFileSync(idsFile); if (raw.includes(0)) { console.error(idsFile + " is not UTF-8 (saved as Unicode?): save it again as UTF-8 and run this again"); process.exit(1); } const want = new Set(raw.toString("utf8").split(/[\s,]+/).filter(Boolean)); const rows = JSON.parse(fs.readFileSync(backup, "utf8")).tables.products.filter((r) => want.has(r.id)); for (const r of rows) console.log("update products set appearance = " + (r.appearance == null ? "null" : "$eve$" + JSON.stringify(r.appearance) + "$eve$::jsonb") + ", updated_at = " + q + r.updated_at + q + " where id = " + q + r.id + q + ";"); console.error(rows.length + " of " + want.size + " ids found in the backup");' backups/2026-12-25-production-before-data-steps.json backups/redraw-ids.txt > backups/undo-redraw.sql
 ```
 
-It says `N of M ids found in the backup`, where M is the count above.
+It says `N of M ids found in the backup`, where M is the count above. If it says instead that the file `is not UTF-8`, save `redraw-ids.txt` again as UTF-8 and run it again (a file saved as "Unicode" would otherwise match nothing and give `0 of M`).
 
 - **N equal to M:** the usual case.
-- **N lower than M:** the missing rows were created after the backup was taken and before this command ran: the base library of a studio that signed up in between, or the rows an earlier plain run of yours added. Their drawing was already the library's when they were created, so the redraw changed nothing that needs undoing, and the file leaves them alone. At `0 of M` the file is empty and there is nothing to run.
+- **N lower than M:** the missing rows were created after the backup was taken and before this command ran: the base library of a studio that signed up in between, or the rows an earlier plain run of yours added. Their drawing was already the library's when they were created, so the redraw changed nothing that needs undoing, and the file leaves them alone. At `0 of M` the file is empty and there is nothing to run, but still run the dry run below: if a studio that had a redraw line before the apply now shows none, STOP. The ids did not match, probably because of the ids file's encoding, and the redraw is still in place.
 
 Open `backups/undo-redraw.sql`, paste it into the SQL Editor and run it: each line puts one row's `appearance` and `updated_at` back as the backup has them. Then the dry run should print the same redraw lines it printed before the apply.
 
