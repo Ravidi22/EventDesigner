@@ -6,7 +6,7 @@ import { emptyDocument } from "./types";
 import type { Product } from "@/lib/catalog/types";
 import { primeCatalog } from "@/lib/catalog/storage";
 import { KANT_LOOK, blockSpotsEach, dressBlockOf, dressingSpots, kantRunIn, kantTableOfTable } from "@/components/footprint-shape";
-import { kantRunMm, kantSegments, kantSidePoints, sideCount, tableSides, toggleKantSide } from "@/lib/catalog/kant";
+import { kantRunMm, kantSegments, kantSideMap, kantSidePoints, sideCount, tableSides, toggleKantSide } from "@/lib/catalog/kant";
 import { apply } from "./actions";
 import { measureTotals } from "./measure";
 import { measureContext } from "@/lib/outputs/lookup";
@@ -14,9 +14,10 @@ import { tableKits } from "@/lib/outputs/table-kits";
 import { SceneCollector } from "@/lib/scene/collect";
 import { dressingOf } from "@/lib/scene/tables";
 import type { BodyNode } from "@/lib/scene/types";
-import { kantRuns, loneKantRun, type KantRun } from "./block-kant";
+import { carryKantPick, kantRuns, loneKantRun, type KantRun } from "./block-kant";
 import { serverMeasureContext } from "@/lib/suppliers/demand";
 import { copySelection, pasteInto } from "@/lib/studio/clipboard";
+import { carriedDressing, unitsOf } from "@/app/(app)/studio/dressing-units";
 
 let failed = 0;
 const assert = (ok: boolean, what: string, detail?: unknown) => {
@@ -370,6 +371,99 @@ console.log("- an L, a U, a round end -");
   const kiss = [table("r1", "round", 0, 0, 0, "g"), table("r2", "round", 1800, 0, 0, "g")];
   const kd = docOf(kiss, [kant("k1", "r1"), kant("k2", "r2")]);
   assert(!kantRunIn(kd, kd.placements[0])!.block && drawn(kd).filter((sp) => sp.p.variantId === "kant").length === 2, "two rounds that only kiss make no outline: each its own band");
+}
+
+// ── a block's picked sides carried onto other tables (EVE-190) ─────────────────────────────────
+// "החלה על שולחנות" (studio-screen's applyItemTo) and a table's whole design carried elsewhere
+// (carriedDressing) take a copy of the קאנט through carryKantPick: the pick names sides of ONE
+// outline, so it goes only onto a block of the same outline, side for side, re-named there.
+console.log("- a block's picked sides carried onto other tables -");
+{
+  const worn = (p: Placement): Omit<Placement, "id" | "tableId"> => {
+    const { id: _i, tableId: _t, groupId: _g, ...rest } = p;
+    void _i; void _t; void _g;
+    return rest;
+  };
+  // The source: a head table of two at y = 0, only its side along y = -600 picked.
+  const src = [table("a", "rect", 0, 0, 0, "g"), table("b", "rect", 2400, 0, 0, "g")];
+  const targets = [
+    table("c", "rect", 0, 5000, 0, "h"), table("d", "rect", 2400, 5000, 0, "h"), // the same row
+    table("e", "rect", 0, 10000, 0, "i"), table("f", "rect", 2400, 10000, 0, "i"), table("e3", "rect", 4800, 10000, 0, "i"), // a row of three
+    table("t1", "rect", 2400, 15000, 180, "j"), table("t2", "rect", 0, 15000, 180, "j"), // a row facing the other way
+    table("l1", "rect", 0, 20000, 0, "k"), table("l2", "rect", 1800, 20600, 90, "k"), // an L
+    table("solo", "rect", 0, 25000), // a table alone
+  ];
+  let d = docOf([...src, ...targets], [kant("k1", "a")]);
+  d = pick(d, "k1", [sideAtY(runOf(d, "k1"), -600)!]);
+  const k1 = d.placements.find((p) => p.id === "k1")!;
+  assert(!!k1.blockSides?.length && onlyAtY(runOf(d, "k1"), -600), "the source: its block's front picked", k1.blockSides);
+  /** A copy of k1 worn on `tableId`, as the studio's carries write one. */
+  const onto = (tableId: string) => {
+    const w = carryKantPick(d, KANT_LOOK, k1, worn(k1), tableId);
+    const next = { ...d, placements: [...d.placements, { ...w, id: "copy", tableId }] } as Doc;
+    return { w, run: runOf(next, "copy"), doc: next };
+  };
+
+  const same = onto("c");
+  assert(same.run.sides?.length === 1 && onlyAtY(same.run, 4400), "onto the same row: its front, the same side", same.run.sides);
+  assert(JSON.stringify(Object.keys(same.w.blockSidesTurns ?? {}).sort()) === JSON.stringify(["c", "d"]), "…its frame kept against the target's own tables, not the source's", same.w.blockSidesTurns);
+  const longer = onto("e");
+  assert(longer.run.sides?.length === 1 && onlyAtY(longer.run, 9400) && near(ctxOf(longer.doc).edgeRunMm!(longer.doc.placements.find((p) => p.id === "copy")!)!, 7200), "onto a row of three: its front, 7.2 m", longer.run.sides);
+  const facing = onto("t1");
+  assert(facing.run.sides?.length === 1 && onlyAtY(facing.run, 15600), "onto a row whose tables face the other way: the side its tables face as the source's do", facing.run.sides);
+
+  const ell = onto("l1");
+  assert(ell.w.blockSides === undefined && ell.w.blockSidesTurns === undefined, "onto an L: no pick carried (a row's sides name none of an L's)", ell.w.blockSides);
+  assert(!!ell.run.block && ell.run.sides === undefined && sideCount(ell.run.table) === 6, "…its band runs every side of the L until they are picked there", ell.run.sides);
+  const alone = onto("solo");
+  assert(alone.w.blockSides === undefined && alone.w.blockSidesTurns === undefined && !alone.run.block && alone.run.sides === undefined, "onto a table alone: no pick (none to wake up in a block it joins later), every side");
+  const inBlock = onto("b");
+  assert(JSON.stringify(inBlock.w.blockSides) === JSON.stringify(k1.blockSides) && JSON.stringify(inBlock.w.blockSidesTurns) === JSON.stringify(k1.blockSidesTurns), "onto another table of its own block: the pick as it is");
+  const plain = docOf([...src, ...targets], [kant("k1", "a", { edgeSides: [0] })]);
+  const plainK = plain.placements[0];
+  const perTable = carryKantPick(plain, KANT_LOOK, plainK, worn(plainK), "c");
+  assert(JSON.stringify(perTable) === JSON.stringify(worn(plainK)), "a קאנט picked per table (edgeSides, no block pick): carried as before");
+
+  // The source's pick taken in ANOTHER frame: an L whose turned first table went, leaving a row whose
+  // pick is still read in the L's frame. The copy names the side the source RUNS, not its raw points.
+  const l = [table("A", "rect", -600, 1200, 90, "g"), table("B", "rect", 1200, 0, 0, "g"), table("C", "rect", 3600, 0, 0, "g")];
+  let ld = docOf([...l, table("c", "rect", 0, 5000, 0, "h"), table("d", "rect", 2400, 5000, 0, "h")], [kant("kA", "A"), kant("kB", "B"), kant("kC", "C")]);
+  ld = pick(ld, "kA", [sideAtY(runOf(ld, "kA"), -600)!]);
+  ld = without(ld, "A");
+  const kB = ld.placements.find((p) => p.id === "kB")!;
+  const wB = carryKantPick(ld, KANT_LOOK, kB, worn(kB), "c");
+  const reFramed = runOf({ ...ld, placements: [...ld.placements, { ...wB, id: "copy", tableId: "c" }] } as Doc, "copy");
+  assert(onlyAtY(runOf(ld, "kB"), -600) && reFramed.sides?.length === 1 && onlyAtY(reFramed, 4400), "a source picked in another frame: the copy runs the side the source runs", reFramed.sides);
+
+  // Side for side: rows and Ls of other lengths answer; an L opening the other way, or a U and a T,
+  // do not (the same number of sides, another outline).
+  const runFor = (tables: DesignTable[]) => runOf(docOf(tables, [kant("kx", tables[0].id)]), "kx");
+  const ellA = runFor([table("a", "rect", 0, 0, 0, "g"), table("b", "rect", 1800, 600, 90, "g")]);
+  const ellB = runFor([table("a", "long", 0, 0, 0, "g"), table("b", "rect", 2400, 600, 90, "g")]);
+  const ellM = runFor([table("a", "rect", 0, 0, 0, "g"), table("b", "rect", -1800, 600, 90, "g")]);
+  const u = runFor([table("a", "long", 0, 0, 0, "g"), table("b", "rect", -1200, 1800, 90, "g"), table("c", "rect", 1200, 1800, 90, "g")]);
+  const tee = runFor([table("a", "long", 0, 0, 0, "g"), table("b", "rect", 0, 1800, 90, "g")]);
+  const mapOf = (x: KantRun, y: KantRun) => kantSideMap(x.table, x.block!.widthMm, x.block!.depthMm, y.table, y.block!.widthMm, y.block!.depthMm);
+  assert(JSON.stringify(mapOf(ellA, ellB)) === "[0,1,2,3,4,5]", "an L onto a longer L: side for side", mapOf(ellA, ellB));
+  assert(mapOf(ellA, ellM) === null && sideCount(u.table) === sideCount(tee.table) && mapOf(u, tee) === null && mapOf(tee, u) === null, "an L onto one opening the other way, a U onto a T: not side for side");
+
+  // The studio's whole-design carry (carriedDressing) goes the same way.
+  const units = unitsOf(d);
+  const unit = (key: string) => units.find((x) => x.key === key)!;
+  const carriedTo = (key: string) => [...carriedDressing(d, unit("g:g"), unit(key)).values()].flatMap((x) => x.items).filter((it) => it.variantId === "kant");
+  const toRow = carriedTo("g:h");
+  const toEll = carriedTo("g:k");
+  assert(toRow.length === 1 && JSON.stringify(toRow[0].blockSides) === JSON.stringify(same.w.blockSides), "a whole design onto the same row: the pick, re-named there", toRow.map((x) => x.blockSides));
+  assert(toEll.length === 1 && toEll[0].blockSides === undefined && toEll[0].blockSidesTurns === undefined, "a whole design onto an L: no pick", toEll.map((x) => x.blockSides));
+
+  // The reducer has no footprints to compare outlines by: it spreads no pick, and copies one only
+  // within its own block.
+  const spread = apply(d, { type: "applyToTables", tableIds: ["c", "l1", "solo"], placement: worn(k1) }) as Doc;
+  const spreadOn = spread.placements.filter((p) => p.variantId === "kant" && p.id !== "k1");
+  assert(spreadOn.length === 3 && spreadOn.every((p) => p.blockSides === undefined && p.blockSidesTurns === undefined), "applyToTables never spreads a block pick", spreadOn.map((p) => p.blockSides));
+  const copied = apply(d, { type: "copyDressing", fromTableId: "a", toTableIds: ["b", "c", "l1"], mode: "add" }) as Doc;
+  const on = (tableId: string) => copied.placements.find((p) => p.variantId === "kant" && p.tableId === tableId);
+  assert(JSON.stringify(on("b")?.blockSides) === JSON.stringify(k1.blockSides) && on("c")?.blockSides === undefined && on("l1")?.blockSides === undefined && on("c")?.blockSidesTurns === undefined, "copyDressing: the pick onto its own block's table, none onto another block", { b: on("b")?.blockSides, c: on("c")?.blockSides, l1: on("l1")?.blockSides });
 }
 
 // ── a table alone: exactly as before ────────────────────────────────────────────────────────────

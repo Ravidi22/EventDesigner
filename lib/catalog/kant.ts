@@ -273,6 +273,20 @@ export function kantSidesAt(t: KantTable, points: readonly Point[], widthMm: num
   return [...out].sort((a, b) => a - b);
 }
 
+/** Each side of outline `from` (its box `fw` × `fd`) as the side of `to` (its box `tw` × `td`) it
+ *  answers: its middle, as a share of its box (kantSidePoints), read on `to` (kantSidesAt). Null when
+ *  the two are not one outline side for side: another number of sides, or two sides of `from`
+ *  answered by one of `to`. A row of two and a row of three answer side for side, so do two Ls; a row
+ *  and an L do not (EVE-190: where a block's side pick may be carried). */
+export function kantSideMap(from: KantTable, fw: number, fd: number, to: KantTable, tw: number, td: number): number[] | null {
+  const n = sideCount(from);
+  if (n < 2 || sideCount(to) !== n) return null;
+  const middles = kantSidePoints(from, Array.from({ length: n }, (_, i) => i), fw, fd);
+  if (middles.length !== n) return null;
+  const out = middles.map((m) => kantSidesAt(to, [m], tw, td)[0]);
+  return out.every((s) => s !== undefined) && new Set(out).size === n ? out : null;
+}
+
 /** How near, mm, a side of the outline must lie to a table's own side to run along it. */
 const ALONG_MM = 15;
 

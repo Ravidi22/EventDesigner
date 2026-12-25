@@ -987,8 +987,13 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
     case "copyDressing": {
       const source = doc.placements.filter((p) => p.layer === "table" && p.tableId === action.fromTableId);
       const targets = action.toTableIds.filter((id) => id !== action.fromTableId && doc.tables.some((t) => t.id === id));
-      const fromArranged = doc.tables.find((t) => t.id === action.fromTableId)?.arranged;
-      return wearDressing(doc, source, fromArranged, targets, action.mode, action.replaces);
+      const fromTable = doc.tables.find((t) => t.id === action.fromTableId);
+      // A קאנט's block side pick names sides of ITS block's outline: kept onto a table of that block,
+      // let go of onto any other — the reducer has no footprints to compare outlines by (EVE-190;
+      // the studio's carries do: carryKantPick, block-kant.ts).
+      const own = (id: string) => !!fromTable?.groupId && doc.tables.find((t) => t.id === id)?.groupId === fromTable.groupId;
+      const kept = wearDressing(doc, source, fromTable?.arranged, targets.filter(own), action.mode, action.replaces);
+      return wearDressing(kept, source.map(withoutBlockPick), fromTable?.arranged, targets.filter((id) => !own(id)), action.mode, action.replaces);
     }
 
     case "wearItems": {
@@ -1387,12 +1392,25 @@ function foldBorder(p: Placement): Placement {
   return { ...rest, cloth: { ...p.cloth, contour: { ...was, ...p.cloth?.contour } } };
 }
 
+/** A placement less a קאנט's block side pick (Placement.blockSides, EVE-190): what a copy carries to
+ *  a table where no outline can be compared (the same object when it has none). */
+function withoutBlockPick(p: Omit<Placement, "id" | "tableId">): Omit<Placement, "id" | "tableId"> {
+  if (!("blockSides" in p) && !("blockSidesTurns" in p)) return p;
+  const { blockSides: _sides, blockSidesTurns: _turns, ...rest } = p;
+  void _sides;
+  void _turns;
+  return rest;
+}
+
 function spreadOverTables(
   doc: DesignDocumentContent,
   tables: DesignTable[],
-  placement: Omit<Placement, "id" | "tableId">,
+  given: Omit<Placement, "id" | "tableId">,
   replaces?: string[],
 ): DesignDocumentContent {
+  // One item onto many tables: a block side pick names sides of one block's outline, and no caller
+  // sends one (EVE-190) — nor is one spread, whatever an action says.
+  const placement = withoutBlockPick(given);
   const swap = new Set(replaces ?? []);
   const targets = new Set(tables.map((t) => t.id));
   const added: Placement[] = [];
