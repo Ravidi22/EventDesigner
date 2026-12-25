@@ -367,10 +367,15 @@ async function main() {
     check(!(await asOperator(listedDesigner.id)), "a listed address that is a DESIGNER in someone's business is not an operator");
     check(!(await asOperator(listedUnverified.id)), "a listed address whose owner never verified it is not an operator");
 
+    // Each refusal is the answer some ordinary address gets, to the byte (PR #112 re-review): a refusal
+    // no other address gives would tell the inviter the address is special.
+    const same = (listed: unknown, control: unknown) => !threw(listed) && isError(listed) && JSON.stringify(listed) === JSON.stringify(control);
+    const tokenOf = async (id: string) => (await database.select({ hash: users.inviteTokenHash }).from(users).where(eq(users.id, id)))[0]?.hash ?? null;
+
     actAsUserForScript(ownerA.id);
     const invited = await outcome(() => inviteMember("רוח", ghostInvite, "designer"));
-    check(threw(invited), "an owner cannot invite a listed address into their team (it throws)", invited);
-    check(!threw(invited) || !/operator|מפעיל|OPERATOR/i.test((invited as Error).message), "…and the refusal does not say why", invited instanceof Error ? invited.message : undefined);
+    const invitedControl = await outcome(() => inviteMember("רוח", ownerN.email, "designer"));
+    check(same(invited, invitedControl), "an owner cannot invite a listed address, and hears exactly what an address with an account elsewhere hears", { invited: invited instanceof Error ? invited.message : invited, control: invitedControl instanceof Error ? invitedControl.message : invitedControl });
     const ghostRows = async (email: string) => database.select({ state: users.state, verified: users.emailVerified }).from(users).where(eq(users.email, email));
     check((await ghostRows(ghostInvite)).length === 0, "…and no row was written for the address");
 
@@ -389,7 +394,11 @@ async function main() {
     const pending = await pendingInvite(ghostPending, "studio");
     const pendingRow = { id: pending.id };
     const regen = await pendingInvite(ghostRegen, "studio");
-    check(threw(await outcome(() => regenerateInvite(regen.id))), "a fresh link for a listed address is refused (it throws)");
+    const regenToken = await tokenOf(regen.id);
+    const regenerated = await outcome(() => regenerateInvite(regen.id));
+    const regeneratedControl = await outcome(() => regenerateInvite(memberA.id));
+    check(same(regenerated, regeneratedControl), "a fresh link for a listed address is refused, exactly as for a person who has already joined", { regenerated: regenerated instanceof Error ? regenerated.message : regenerated, control: regeneratedControl instanceof Error ? regeneratedControl.message : regeneratedControl });
+    check((await tokenOf(regen.id)) === regenToken, "…and the row's link was not re-minted");
     const claimed = await outcome(() => acceptInvite({ token: pending.token, name: "רוח", password }));
     const afterClaim = await ghostRows(ghostPending);
     check(afterClaim[0]?.state === "pending" && afterClaim[0]?.verified === false, "claiming that link does not activate or verify a listed address", { claimed: claimed instanceof Error ? claimed.message : claimed, row: afterClaim[0] });
@@ -398,11 +407,16 @@ async function main() {
     actAsUserForScript(ownerA.id);
 
     const shared = await outcome(() => shareEventWithClient(eventA.id, { name: "רוח", email: ghostClient }));
-    check(threw(shared), "an owner cannot share an event with a listed address (it throws)", shared);
+    const sharedControl = await outcome(() => shareEventWithClient(eventA.id, { name: "רוח", email: memberA.email }));
+    check(same(shared, sharedControl), "an owner cannot share an event with a listed address, and hears exactly what a studio account's address hears", { shared: shared instanceof Error ? shared.message : shared, control: sharedControl instanceof Error ? sharedControl.message : sharedControl });
     check((await ghostRows(ghostClient)).length === 0, "…and no client account was written for it");
     const clientPending = await pendingInvite(ghostClientPending, "client");
     const clientRegen = await pendingInvite(ghostClientRegen, "client");
-    check(threw(await outcome(() => regenerateClientInvite(eventA.id, clientRegen.id))), "a fresh client link for a listed address is refused (it throws)");
+    const clientRegenToken = await tokenOf(clientRegen.id);
+    const clientRegenerated = await outcome(() => regenerateClientInvite(eventA.id, clientRegen.id));
+    const clientRegeneratedControl = await outcome(() => regenerateClientInvite(eventA.id, client.id));
+    check(same(clientRegenerated, clientRegeneratedControl), "a fresh client link for a listed address is refused, exactly as for a client who has already joined", { listed: clientRegenerated instanceof Error ? clientRegenerated.message : clientRegenerated, control: clientRegeneratedControl instanceof Error ? clientRegeneratedControl.message : clientRegeneratedControl });
+    check((await tokenOf(clientRegen.id)) === clientRegenToken, "…and the row's link was not re-minted");
     await outcome(() => acceptInvite({ token: clientPending.token, name: "רוח", password }));
     const clientAfter = await ghostRows(ghostClientPending);
     check(clientAfter[0]?.state === "pending" && clientAfter[0]?.verified === false, "claiming a client link does not verify a listed address", clientAfter[0]);

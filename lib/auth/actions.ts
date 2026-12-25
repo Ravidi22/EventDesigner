@@ -339,7 +339,7 @@ export async function startGoogleSignUp(): Promise<{ url: string } | { error: st
 /** No invitation to an address on OPERATOR_EMAILS is ever claimed (PR #112 review): its link went to
  *  the INVITER, and claiming marks the address verified, which is half of being an operator. Such a
  *  link reads as one that is no longer valid, like any other dead link. The invitation and share
- *  actions refuse to mint one (lib/access/gate.ts refuseOperatorAddress); this is for a row that
+ *  actions refuse to mint one (they ask isOperator, lib/access/gate.ts); this is for a row that
  *  predates the address being listed. */
 function notOperatorAddress() {
   const listed = operatorAddresses();
