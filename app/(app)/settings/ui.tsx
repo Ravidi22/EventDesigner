@@ -143,11 +143,30 @@ export function ViewOnlyFlag() {
  *  in it can change, so nothing tries a save the server would refuse — under one line saying whose
  *  they are. The owner gets the fields untouched. */
 export function OwnerFields({ owner, children }: { owner: boolean; children: ReactNode }) {
-  if (owner) return <>{children}</>;
+  return (
+    <ReadOnlyFields editable={owner} note="רק בעלי העסק יכולים לשנות את ההגדרות האלה.">
+      {children}
+    </ReadOnlyFields>
+  );
+}
+
+/** The studio-wide settings (the meeting's stages, the checkpoints, יום ההקמה, the stages) are the
+ *  owner's AND designers' to change (lib/settings/actions.ts, EVE-172): crew sees them the same way,
+ *  inert, under one line saying whose they are. */
+export function StudioFields({ editable, children }: { editable: boolean; children: ReactNode }) {
+  return (
+    <ReadOnlyFields editable={editable} note="רק בעלי העסק והמעצבים יכולים לשנות את ההגדרות האלה.">
+      {children}
+    </ReadOnlyFields>
+  );
+}
+
+function ReadOnlyFields({ editable, note, children }: { editable: boolean; note: string; children: ReactNode }) {
+  if (editable) return <>{children}</>;
   return (
     // The inputs wear the read-only field's ground (the currency in חיוב ומספור): bg-bg.
     <fieldset disabled className="m-0 min-w-0 border-0 p-0 [&_input]:bg-bg [&_textarea]:bg-bg">
-      <p className="mb-4 text-[13px] leading-relaxed text-ink-soft">רק בעלי העסק יכולים לשנות את ההגדרות האלה.</p>
+      <p className="mb-4 text-[13px] leading-relaxed text-ink-soft">{note}</p>
       {children}
     </fieldset>
   );

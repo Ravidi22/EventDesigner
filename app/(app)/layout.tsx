@@ -7,6 +7,7 @@ import { fetchMeetingFlow } from "@/lib/settings/actions";
 import { MeetingFlowProvider } from "@/lib/meeting/use-flow";
 import { fetchVenues } from "@/lib/venues/actions";
 import { VenuesProvider } from "@/lib/venues/use-venues";
+import { StudioRoleProvider } from "@/components/studio-role-context";
 
 // Every route under (app) renders inside the persistent shell (plum sidebar + topbar).
 // The marketing home (/) and the account screens sit outside the group and have no shell.
@@ -19,6 +20,9 @@ import { VenuesProvider } from "@/lib/venues/use-venues";
 //
 // requireStudio, not requireSession: this is a whole business's clients, catalog and prices, and a
 // signed-in CLIENT has no more right to it than a stranger.
+//
+// The person's ROLE goes down the tree from here too (components/studio-role-context.tsx), so a screen
+// leaves out what the role may not use (EVE-172) — the actions refuse it whatever the screen shows.
 //
 // The meeting flow is read here, once, for the five components below that measure an event's
 // progress against it — see lib/meeting/use-flow. Resolving it server-side also means the first
@@ -47,12 +51,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <ViewOnlyProvider viewing={!!viewing}>
       <MeetingFlowProvider flow={flow}>
         <VenuesProvider initialVenues={venues}>
-          <AppShell
-            user={{ name: session.name, email: session.email, orgKind: session.organizationKind ?? "studio", operator: operatorOf(session) }}
-            band={viewing ? <ViewAsBand orgName={viewing.orgName} endsAt={viewing.endsAt} /> : null}
-          >
-            {children}
-          </AppShell>
+          <StudioRoleProvider role={session.role}>
+            <AppShell
+              user={{ name: session.name, email: session.email, orgKind: session.organizationKind ?? "studio", operator: operatorOf(session) }}
+              band={viewing ? <ViewAsBand orgName={viewing.orgName} endsAt={viewing.endsAt} /> : null}
+            >
+              {children}
+            </AppShell>
+          </StudioRoleProvider>
         </VenuesProvider>
       </MeetingFlowProvider>
     </ViewOnlyProvider>

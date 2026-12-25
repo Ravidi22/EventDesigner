@@ -230,9 +230,11 @@ function SettingsSection({
   const { settings, counters, entities, me, members, google, offsets, stageRules, setupRules, needsPassword, twoStep } = data;
   const { saved, patch } = draft;
   // The settings row is the owner's to change (saveSettings), the billing is for a role that sees the
-  // money (EVE-162). Unknown person (no row): neither.
+  // money (EVE-162), the studio-wide settings are the owner's and designers' (EVE-172). Unknown person
+  // (no row): none of them.
   const owner = me?.role === "owner";
   const money = me ? ROLE_CAPABILITIES[me.role].money : false;
+  const studioWide = me ? ROLE_CAPABILITIES[me.role].studioSettings : false;
   return (
     <>
       {section === "business" && <BusinessSection s={settings} patch={patch} saved={saved} owner={owner} onBranding={has("branding") ? () => go("branding") : undefined} />}
@@ -240,18 +242,18 @@ function SettingsSection({
       {section === "billing" && (
         <BillingSection s={settings} patch={patch} saved={saved} initialCounters={counters} initialEntities={entities} owner={owner} money={money} />
       )}
-      {section === "branding" && <BrandingSection initialSettings={settings} owner={owner} />}
+      {section === "branding" && <BrandingSection initialSettings={settings} owner={owner} editable={studioWide} />}
       {section === "account" && (
         <AccountSection initialMe={me} needsPassword={needsPassword} emailEnabled={emailEnabled} studioName={settings.businessName} onOpenClose={() => go("close")} />
       )}
       {section === "twostep" && <TwoStepPanel me={me} twoFactor={twoFactor} twoStepFacts={twoStep} needsPassword={needsPassword} googleSignIn={googleSignIn} />}
       {section === "notifications" && <NotificationsSection />}
-      {section === "meeting" && <MeetingSection />}
+      {section === "meeting" && <MeetingSection editable={studioWide} />}
       {section === "checkpoints" && (
-        <CheckpointsSection initialOffsets={offsets} onOffsets={(o) => put({ offsets: o })} onSetup={has("setup") ? () => go("setup") : undefined} />
+        <CheckpointsSection initialOffsets={offsets} onOffsets={(o) => put({ offsets: o })} onSetup={has("setup") ? () => go("setup") : undefined} editable={studioWide} />
       )}
-      {section === "setup" && <SetupSection initialRules={setupRules} onRules={(r) => put({ setupRules: r })} />}
-      {section === "stages" && <StagesSection initialRules={stageRules} />}
+      {section === "setup" && <SetupSection initialRules={setupRules} onRules={(r) => put({ setupRules: r })} editable={studioWide} />}
+      {section === "stages" && <StagesSection initialRules={stageRules} editable={studioWide} />}
       {section === "team" && (
         <TeamSection initialMembers={members} initialMe={me} emailEnabled={emailEnabled} onMembers={(m) => put({ members: m })} onSharing={() => go("sharing")} />
       )}

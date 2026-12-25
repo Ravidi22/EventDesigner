@@ -11,7 +11,7 @@
 //
 // Reads no .env file and reaches no outside service (./isolation/env.ts). Refuses any database that is
 // not this machine's or CI's: it creates and deletes organisations.
-import { LOCAL_HOSTS, refusal } from "./isolation/env";
+import { refusal } from "./isolation/env";
 import { actAsUserForScript } from "@/lib/auth/session";
 import { CASES } from "./isolation/cases";
 import { cleanup, rowsOfA, seed, snapshot, sweep, type Actor, type Fixture } from "./isolation/fixture";
@@ -41,7 +41,6 @@ async function main() {
     console.error(why);
     process.exit(2);
   }
-  void LOCAL_HOSTS;
 
   const seedOnly = process.argv.includes("--seed-only");
   const actions = serverActions(process.cwd());

@@ -7,7 +7,7 @@ import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import type { DesignDocumentContent, DesignTable, Placement, PlaceSetting, RugPrint, WallSpan } from "@/lib/design-document/types";
 import type { Plane } from "@/lib/studio/planes";
-import { groupSeated, groupSeats } from "@/lib/design-document/groups";
+import { groupSeated, groupSeats, reserveLabels } from "@/lib/design-document/groups";
 import { seatTransform, CHAIR_D_MM, CHAIR_W_MM, type Seat } from "@/lib/studio/seating";
 import { arrowDelta } from "@/lib/studio/nudge";
 import { blockSeats, type BlockFrame } from "@/lib/design-document/block";
@@ -44,7 +44,7 @@ import type { EdgeCurve, Point } from "@/lib/studio/hall";
 import type { EventPlan } from "@/lib/events/plan";
 import { zoneBounds } from "@/lib/venues/zone";
 import { isDark, resolveStyle } from "@/lib/element-style";
-import { isAdditiveClick, isTypingTarget } from "@/lib/keyboard";
+import { isAdditiveClick, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
 import { KantSideHandles } from "./kant-side-handles";
 import { KANT_CATEGORY } from "@/lib/catalog/kant";
@@ -1312,7 +1312,7 @@ export function CanvasStage({
       // typed, Backspace takes a character, Enter is the field's. Escape goes on to the studio's
       // handler, which only blurs the field (lib/keyboard.ts escapeLeavesField); the next one is the
       // tool's.
-      if (isTypingTarget() || (e.target instanceof Element && !!e.target.closest("dialog"))) return;
+      if (isTypingTarget() || keyIsDialogs(e)) return;
       if (/^[0-9.]$/.test(e.key) && areaPts.length > 0) {
         setAreaTyped((t) => (t.length < 6 ? t + e.key : t));
       } else if (e.key === "Enter" && areaShape !== "corners") {
@@ -1558,6 +1558,10 @@ export function CanvasStage({
 
   const isSel = (kind: SelectionKind, id: string) => selection.some((r) => r.kind === kind && r.id === id);
 
+  // A reserve table's name ("R", "R1"… — reserveLabels, EVE-175), by table id: it is drawn where a
+  // number would be. Off the tables and groups alone, so a placement's drag never recomputes it.
+  const reserveOf = useMemo(() => reserveLabels({ tables: doc.tables, groups: doc.groups }), [doc.tables, doc.groups]);
+
   // A group of tables read as the ONE larger table the designer said it is: its frame (its first
   // member's facing), the box its members occupy between them in that frame, the number they share,
   // and the chairs that go round the outside of the lot — round the members' REAL shapes where they
@@ -1575,6 +1579,8 @@ export function CanvasStage({
         return {
           id: g.id,
           number: numbered.length === 0 ? null : (g.number ?? Math.min(...numbered.map((t) => t.number))),
+          /** A block of reserve tables is named R (or R1…) where its number would be. */
+          reserve: reserveOf.get(tables[0].id),
           centre: block.centre,
           /** Where its ONE number goes: on the tables, not the box's middle (blockLabelRoom). */
           label: blockLabelRoom(block),
@@ -1598,7 +1604,7 @@ export function CanvasStage({
       })
       .filter((g): g is NonNullable<typeof g> => g !== null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, selection]);
+  }, [doc, selection, reserveOf]);
 
   // Every ring of chairs on the plan, in the frame it is drawn in. A grouped table's chairs belong
   // to the GROUP — the seam between two tables pushed together is not a place anyone sits, and the
@@ -2778,8 +2784,8 @@ export function CanvasStage({
                     drag={nodeProps({ kind: "table", id: t.id }, !t.locked)}
                     onOpen={focusTable}
                     // A grouped table draws neither a number nor a count of its own — its block draws
-                    // the one of each they share.
-                    number={showTableNumbers && !t.groupId && !t.unnumbered && t.number > 0 ? t.number : null}
+                    // the one of each they share. A reserve table draws its R where the number goes.
+                    number={showTableNumbers && !t.groupId ? (reserveOf.get(t.id) ?? (!t.unnumbered && t.number > 0 ? t.number : null)) : null}
                     showSeats={showTableNumbers && !t.groupId}
                   />
                   {groupCloth && lastOfGroup.get(t.groupId!) === t.id && (
@@ -2889,7 +2895,7 @@ export function CanvasStage({
                 <TableLabel
                   x={g.label.x}
                   y={g.label.y}
-                  number={g.number !== null && g.number > 0 ? g.number : null}
+                  number={g.reserve ?? (g.number !== null && g.number > 0 ? g.number : null)}
                   seated={g.seated}
                   seats={g.seats}
                   shortSideMm={Math.min(g.widthMm, g.depthMm, g.shortMm)}
@@ -4703,9 +4709,9 @@ const TableNode = memo(function TableNode({
   drag: DragProps;
   /** Double-click: dress this table (its focus mode). Given the table's id. */
   onOpen?: (tableId: string) => void;
-  /** The number to write on it, or null for none (a block's member, an unnumbered table, the head
-   *  table, the design pass). */
-  number?: number | null;
+  /** The number to write on it — or a reserve table's name, "R1" (reserveLabels) — or null for none
+   *  (a block's member, an unnumbered table, the head table, the design pass). */
+  number?: number | string | null;
   /** Write its `seated/seats` under the number — centred alone on a head table or an unnumbered
    *  one, which have the count without the number. The same passes as the number; a block's member
    *  leaves it to the block. */
@@ -4757,7 +4763,7 @@ const TableNode = memo(function TableNode({
       transform={`translate(${table.position.x} ${table.position.y})${table.rotation ? ` rotate(${table.rotation})` : ""}${table.mirrored ? ` ${MIRROR_TRANSFORM}` : ""}`}
       tabIndex={0}
       role="button"
-      aria-label={`${table.unnumbered ? "שולחן ללא מספר" : `שולחן ${table.number || "ראש"}`}${seats > 0 ? ` - ${table.seated ?? 0} מתוך ${seats} מקומות` : ""} - גרירה להזזה${onOpen ? " · לחיצה כפולה לעיצוב השולחן" : ""}`}
+      aria-label={`${typeof number === "string" ? `שולחן ${number}` : table.reserve && table.unnumbered ? "שולחן רזרבה" : table.unnumbered ? "שולחן ללא מספר" : `שולחן ${table.number || "ראש"}`}${seats > 0 ? ` - ${table.seated ?? 0} מתוך ${seats} מקומות` : ""} - גרירה להזזה${onOpen ? " · לחיצה כפולה לעיצוב השולחן" : ""}`}
       className="cursor-move touch-none focus:outline-none"
       onDoubleClick={
         onOpen
@@ -4867,8 +4873,8 @@ function TableLabel({
 }: {
   x: number;
   y: number;
-  /** The number to write, or null for none. */
-  number: number | null;
+  /** The number to write — or a reserve table's name ("R1") — or null for none. */
+  number: number | string | null;
   seated: number;
   /** 0 writes no count. */
   seats: number;

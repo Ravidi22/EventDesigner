@@ -8,6 +8,7 @@ import { fetchMenu } from "@/lib/menus/actions";
 import { fetchVenues } from "@/lib/venues/actions";
 import { VenuesProvider } from "@/lib/venues/use-venues";
 import { ViewOnlyProvider } from "@/components/view-only";
+import { StudioRoleProvider } from "@/components/studio-role-context";
 
 export const metadata: Metadata = { title: "Meeting" };
 
@@ -42,11 +43,15 @@ export default async function MeetingPage({ searchParams }: { searchParams: Prom
       </ViewOnlyProvider>
     );
   }
+  // Outside the (app) layout, so the role goes down from here (components/studio-role-context.tsx):
+  // the quote stage draws no quote for crew, the design stage offers crew no studio-wide save (EVE-172).
   return (
     <ViewOnlyProvider viewing={!!session.viewing}>
-      <Suspense>
-        <MeetingScreen owner={session.role === "owner"} />
-      </Suspense>
+      <StudioRoleProvider role={session.role}>
+        <Suspense>
+          <MeetingScreen owner={session.role === "owner"} />
+        </Suspense>
+      </StudioRoleProvider>
     </ViewOnlyProvider>
   );
 }
