@@ -7,8 +7,10 @@
 // one, a target's own set is kept (carrySetting, lib/design-document/place-setting.ts).
 //
 // Since PR #115 a table that wears only a place setting may open the dialog, and on "מחליפים" it
-// emptied its targets with nothing on screen saying so. So such a source opens on "מוסיפים", and the
-// footer says what the targets keep or lose. Pure, and self-checked (table-apply.check.ts).
+// emptied its targets with nothing on screen saying so. So a source with NOTHING on its top (a set,
+// or something hung over it) opens on "מוסיפים", and the footer says what the picked targets keep or
+// lose — the same one condition, so the dialog never opens on a warned mode (PR #125 review). Pure,
+// and self-checked (table-apply.check.ts).
 
 export type ApplyMode = "add" | "replace";
 
@@ -22,26 +24,44 @@ export interface Carried {
   setting?: string;
 }
 
-/** A source that wears a place setting and NOTHING else. */
+/** What the PICKED targets hold, counted by unit (a block is one). */
+export interface Held {
+  /** Targets with items on their top. */
+  withItems: number;
+  /** Targets that wear a place setting. */
+  withSets: number;
+}
+
+/** A source that wears a place setting and NOTHING else — the hint after "מוסיפים" counts the tables
+ *  it went onto (setOnlyHint). */
 export const setOnly = (c: Carried): boolean => c.onTable === 0 && c.hung === 0 && !!c.setting;
 
-/** The mode a set-only source opens on: the coordinator's call on EVE-183, which Ravid may veto.
- *  "replace" here puts it back as it was (every source opening on "מחליפים"); the footer's warning
- *  stays either way. */
-export const SET_ONLY_OPENS_ON: ApplyMode = "add";
+/** Nothing stands on the source's top: "מחליפים" would leave every target's top bare. */
+const emptyTop = (c: Carried): boolean => c.onTable === 0;
+
+/** The mode a source with an empty top opens on: the coordinator's call on EVE-183, which Ravid may
+ *  veto. "replace" here puts it back as it was (every source opening on "מחליפים"); the footer's
+ *  lines stay either way. */
+export const EMPTY_TOP_OPENS_ON: ApplyMode = "add";
 
 /** The mode the dialog opens on, for a whole table. */
 export function openingMode(c: Carried): ApplyMode {
-  return setOnly(c) ? SET_ONLY_OPENS_ON : "replace";
+  return emptyTop(c) ? EMPTY_TOP_OPENS_ON : "replace";
 }
 
-/** The footer's line on what the targets keep or lose, or nothing when the chips say it all.
- *  "מחליפים" from a source with nothing on its top is a WARNING, whatever else travels: the targets'
- *  tops are left bare. "מוסיפים" from a set-only source: their items stay. */
-export function applyNotice(c: Carried, mode: ApplyMode): { text: string; alert: boolean } | undefined {
-  if (mode === "replace" && c.onTable === 0) return { text: "השולחנות יאבדו את הפריטים שעליהם", alert: true };
-  if (mode === "add" && setOnly(c)) return { text: "הפריטים שעל השולחנות נשארים", alert: false };
-  return undefined;
+/** The footer's line on what the picked targets keep or lose, or nothing when the chips say it all.
+ *  - "מחליפים" from an empty top, onto targets that HAVE items: a WARNING, the items go (with their
+ *    sets, when the source has none to give them).
+ *  - "מחליפים" from a source with no set, onto targets that wear one: their sets go (carrySetting
+ *    "replace" with nothing). Said plainly, not as a warning: "מחליפים" means make them match.
+ *  - "מוסיפים" from an empty top, onto targets with items: they stay.
+ *  A source with items and a set, the chips say it all; bare targets have nothing to lose. */
+export function applyNotice(c: Carried, mode: ApplyMode, held: Held): { text: string; alert: boolean } | undefined {
+  const items = emptyTop(c) && held.withItems > 0;
+  if (mode === "add") return items ? { text: "הפריטים שעל השולחנות נשארים", alert: false } : undefined;
+  const sets = !c.setting && held.withSets > 0;
+  if (items) return { text: sets ? "הפריטים והסטים שעל השולחנות יוסרו" : "הפריטים שעל השולחנות יוסרו", alert: true };
+  return sets ? { text: "הסטים שעל השולחנות יוסרו", alert: false } : undefined;
 }
 
 /** The set's chip: under "מוסיפים" it goes only onto a table without a set of its own. */

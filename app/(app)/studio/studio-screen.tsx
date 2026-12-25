@@ -128,7 +128,7 @@ import { alongRuns, runsParam, spanAlong } from "@/lib/studio/spine";
 import { blockTableBox } from "@/lib/design-document/block";
 import { isVessel, takesVessel, vesselOf } from "@/lib/catalog/vessel";
 import { hungCopy, relativeSpot, type HeightWave, type OverFrame } from "@/lib/studio/hang-over";
-import { setOnlyHint } from "@/lib/studio/table-apply";
+import { setOnly, setOnlyHint } from "@/lib/studio/table-apply";
 import { tableLine } from "@/lib/studio/table-patterns";
 import { DressingBar } from "./dressing-bar";
 import { ApplyTablesButton, ApplyTablesDialog, applyButtonLabel, type ApplyWhat, type PatternGroup } from "./apply-tables-dialog";
@@ -5549,9 +5549,10 @@ export function StudioScreen({
     if (!from) return;
     // A source with a set and nothing else, on "מוסיפים" (EVE-183): the set went only where there was
     // none, so the hint says how many got it rather than "applied" to them all.
-    const bare = !doc.placements.some((p) => (p.layer === "table" && !!p.tableId && from.ids.includes(p.tableId)) || (p.layer === "ceiling" && !!p.over && from.ids.includes(p.over)));
+    const worn = unitSetting(doc.tables, from.ids)?.setting;
+    const carried = { onTable: doc.placements.filter((p) => p.layer === "table" && !!p.tableId && from.ids.includes(p.tableId)).length, hung: hungOver(from).length, setting: worn ? settingNameOf(worn) : undefined };
     const { count: n, chair, setOn } = applyUnitDressing(from, targetUnits(groups.flatMap((g) => g.keys), inBlock), mode);
-    if (n > 0) showHint(bare && mode === "add" && unitSetting(doc.tables, from.ids) ? setOnlyHint(setOn, n, chair) : dressedHint(n, mode, chair));
+    if (n > 0) showHint(mode === "add" && setOnly(carried) ? setOnlyHint(setOn, n, chair) : dressedHint(n, mode, chair));
   };
 
   // ── עיצובי שולחן: the catalog's TABLE SETS (lib/catalog/composition.ts isTableSet) ─────────────
@@ -5744,6 +5745,13 @@ export function StudioScreen({
         const chair = chairTravels(chairSource, mode, defaultChair() !== undefined) ? (chairNameOf(chairSource) ?? "כיסא ברירת המחדל") : undefined;
         const worn = unitSetting(doc.tables, ids)?.setting;
         return { items, chair, setting: worn ? settingNameOf(worn) : undefined, onTable: onTable.length, hung: hung.length };
+      },
+      // The picked targets, by unit (lib/studio/table-apply.ts applyNotice): how many have items on
+      // their tops, and how many wear a set, so the footer warns only of what a target would lose.
+      held: (keys, inBlock) => {
+        const dressed = new Set(doc.placements.filter((x) => x.layer === "table" && !!x.tableId).map((x) => x.tableId));
+        const to = targetUnits(keys, inBlock);
+        return { withItems: to.filter((u) => u.ids.some((id) => dressed.has(id))).length, withSets: to.filter((u) => !!unitSetting(doc.tables, u.ids)).length };
       },
     };
   };
