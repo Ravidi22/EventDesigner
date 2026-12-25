@@ -46,7 +46,10 @@ const UUID = "[0-9a-fA-F-]{36}";
  *
  * The base stops at a quote, a space, a backslash or a bracket, so a URL inside JSON or inside a
  * sentence is cut where it ends. `http` is matched too: a row written by a local run names
- * `http://localhost:3000/api/files`, and the scan should say so rather than miss it.
+ * `http://localhost:3000/api/files`, and the scan should say so rather than miss it. Such a row keeps
+ * its file: the next save of that row stores it as the relative `/api/files/<key>` (`ownedFileUrl`,
+ * PR #128), which names no base and so is not listed — a relative URL is served by whatever host
+ * runs the app, and has nothing to rebase.
  */
 export const STORED_URL_PATTERN = `(https?://[^"'\\s\\\\<>()]+?)/${UUID}/(?:${FILE_KINDS.join("|")})/${UUID}\\.[a-z0-9]{2,5}`;
 

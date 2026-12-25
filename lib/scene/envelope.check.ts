@@ -94,8 +94,8 @@ import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyli
   const boxH = (id: string) => {
     const b = byId(id);
     assert(!!b, `${id} is in the scene`);
-    const hs = b!.parts.map((p) => (p.shape === "box" ? p.h : NaN));
-    assert(hs.length > 0 && hs.every((h) => h === hs[0]), `${id} is boxes of one height`);
+    const hs = b!.parts.map((p) => (p.shape === "box" ? p.h : p.shape === "panel" ? p.faceHeightMm : NaN));
+    assert(hs.length > 0 && hs.every((h) => h === hs[0]), `${id} is boxes (or a stretch's one face) of one height`);
     return hs[0];
   };
 
@@ -114,6 +114,15 @@ import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyli
   const shed = byId("feature:shed-1")!;
   const roof = shed?.parts[0];
   assert(!!shed && shed.parts.length === 1 && roof.shape === "extrude" && roof.h === ROOF_SLAB_MM && near(roof.at.z + roof.h, 3000 - ROOF_UNDER_MM), "a building is its roof slab, its top a hair under the walls round it");
+  // A stretch with an opening is ONE face (./wall-face.ts, EVE-168): its loops read back as (along the
+  // stretch from its start, up from the floor), the panel's own face being about its middle, y down.
+  type Panel = Extract<Part, { shape: "panel" }>;
+  const faceOf = (id: string): Panel | undefined => {
+    const parts = byId(id)?.parts ?? [];
+    return parts.length === 1 && parts[0].shape === "panel" ? parts[0] : undefined;
+  };
+  const loopsOf = (pn: Panel, which: "face" | "holes") =>
+    (which === "face" ? pn.face : (pn.holes ?? [])).map((o) => o.outline.map((q) => `${Math.round(q.x + pn.widthMm / 2)},${Math.round(pn.faceHeightMm / 2 - q.y)}`).sort().join(" "));
   // A bed: soil, a run of leafy blobs over it, and heads of several sizes and two tones scattered
   // on the foliage — none outside the bed.
   const bedNode = bodies.find((b) => b.id.startsWith("i:plant:flowers:"));
@@ -124,13 +133,14 @@ import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyli
   assert(blobs.length >= 3 && blobs.every((p) => p.material?.kind === "foliage"), `a 3 m bed carries a run of leafy blobs (${blobs.length})`);
   assert(bedHeads.length > 50 && new Set(bedHeads.map((p) => Math.round(p.r))).size >= 3 && new Set(bedHeads.map((p) => p.material?.colour)).size === 2, "…and bedHeads of several sizes in two tones");
   assert(bedHeads.every((p) => Math.abs(p.at.x) <= 1500 && Math.abs(p.at.y) <= 600 && p.at.z > BED_SOIL_MM + 60), "…every head inside the bed, standing on the foliage");
-  // The window: the wall split into two full jambs and the piece under the sill, a lintel over it
-  // from its head to the top, a glass pane between, a frame on four sides — and no leaf.
-  const bot = byId("wall:w-bot-a")!;
-  const botH = bot.parts.map((p) => (p.shape === "box" ? p.h : NaN)).sort((p, q) => p - q);
-  assert(botH.join() === "900,4000,4000", `a windowed wall is two full jambs and the piece under the sill (got ${botH.join()})`);
-  const winLintel = byId("door:win-1")!;
-  assert(!!winLintel && winLintel.tag.type === "window" && winLintel.parts[0].shape === "box" && winLintel.parts[0].at.z === 2100 && winLintel.parts[0].h === 1900, "…the wall over the window from its head to the top, tagged window");
+  // The window: the wall round it ONE face with the window a hole through it, from the sill to the
+  // head (the wall under the sill and over the head the same face as beside it, EVE-168), a glass
+  // pane between, a frame on four sides — and no leaf. w-bot-a runs n3 (6000) → n4 (0): the window,
+  // 1500 from n3 and 1200 wide, is 900…2100 along it.
+  const winWall = faceOf("wall:w-bot-a");
+  assert(!!winWall && winWall.widthMm === 6000 && winWall.faceHeightMm === 4000 && winWall.thicknessMm === WALL_THICK_MM, "a windowed wall is ONE face, the stretch long and the wall high, a wall thick");
+  assert(!!winWall && loopsOf(winWall, "face").join("|") === "0,0 0,4000 6000,0 6000,4000" && loopsOf(winWall, "holes").join("|") === "2100,2100 2100,900 900,2100 900,900", `…the window a hole in it from the sill to the head (got ${winWall ? `${loopsOf(winWall, "face").join("|")} / ${loopsOf(winWall, "holes").join("|")}` : "no face"})`);
+  assert(!byId("door:win-1"), "…and no box of its own over the window");
   const pane = byId("window:win-1")!;
   const glass = pane?.parts[0];
   assert(!!pane && pane.material.kind === "glass" && pane.parts.length === 1 && glass.shape === "box" && glass.at.z === 900 && glass.h === 1200 && near(glass.w, 1200) && glass.d === GLASS_MM, "…a GLASS_MM pane of glass from the sill to the head, the opening wide");
@@ -150,14 +160,15 @@ import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyli
   assert(shared.shape === "box" && shared.d === WALL_THICK_MM && near(shared.at.x, 6000) && near(shared.at.y, 2000) && near(shared.w, 4000), "a wall box is centred on its chord, WALL_THICK_MM thick, the chord long");
 
   // The door: two jambs, a lintel, a frame of two trims, and one leaf standing open INTO the hall.
-  const left = byId("wall:w-left")!;
-  assert(left.parts.length === 2, `the door splits its wall into two jambs (got ${left.parts.length})`);
-  assert(left.parts.every((p) => p.shape === "box" && p.h === 4000 && near(p.w, 1500)), "each jamb is full height and 1500 long (4000 − 1000, split either side of a door 2000 from n4)");
-  const lintel = byId("door:door-1");
-  assert(!!lintel && lintel.tag.type === "door" && lintel.parts.length === 1, "the door is one lintel body tagged door");
-  const l = lintel!.parts[0];
-  assert(l.shape === "box" && l.at.z === DOOR_HEIGHT_MM && l.h === 4000 - DOOR_HEIGHT_MM && near(l.w, 1000) && near(l.at.y, 2000) && near(l.at.x, 0), "the lintel spans the opening from DOOR_HEIGHT_MM to the wall top, over the door's middle");
-  const wallRot = (l as Extract<Part, { shape: "box" }>).rotDeg!;
+  // The wall round the door is ONE face, the door cut from the floor to DOOR_HEIGHT_MM: the wall over
+  // it is the same face as the wall beside it, its corners corners of that face (EVE-168: a lintel box
+  // butted against two full-height jambs showed a hairline up each side). w-left runs n4 (0, 4000) →
+  // n1 (0, 0); the door, 2000 from n4 and 1000 wide, is 1500…2500 along it.
+  const left = faceOf("wall:w-left");
+  assert(!!left && left.widthMm === 4000 && left.faceHeightMm === 4000 && near(left.at.x, 0) && near(left.at.y, 2000) && left.at.z === 0, "the door's wall is ONE face, standing on its stretch's middle");
+  assert(!!left && loopsOf(left, "face").join("|") === `0,0 0,4000 1500,0 1500,${DOOR_HEIGHT_MM} 2500,0 2500,${DOOR_HEIGHT_MM} 4000,0 4000,4000` && !left.holes, `…round the door, cut from the floor to DOOR_HEIGHT_MM (got ${left ? loopsOf(left, "face").join("|") : "no face"})`);
+  assert(!byId("door:door-1"), "…and no box of its own over the door");
+  const wallRot = left!.rotDeg!;
   const frame = byId("door-frame:door-1");
   // EVE-135: a door SET — a trim on each jamb and a head across the top, in the leaf's own finish.
   assert(!!frame && frame.tag.type === "door" && frame.tag.id === "door-1" && frame.parts.length === 3, "the door has a frame of two trims and a head, tagged door");
@@ -168,7 +179,7 @@ import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyli
   assert(headTrim.shape === "box" && headTrim.at.z + headTrim.h === DOOR_HEIGHT_MM + FRAME_TRIM_MM && near(headTrim.w, 1000 + FRAME_TRIM_MM) && near(headTrim.at.y, 2000), "…and the head across the top of the opening, over both trims, FRAME_TRIM_MM over the door");
   // No two faces in one plane (PR #98 review): the head's underside hangs under the lintel's, which
   // would otherwise flicker against it all across the soffit; and the trims stop where the head starts.
-  assert(headTrim.at.z < l.at.z && headTrim.at.z === DOOR_HEIGHT_MM - HEAD_DROP_MM, "…its underside a hair under the lintel's, never in the same plane");
+  assert(headTrim.at.z < DOOR_HEIGHT_MM && headTrim.at.z === DOOR_HEIGHT_MM - HEAD_DROP_MM, "…its underside a hair under the opening's top, never in the same plane");
   assert([trimA, trimB].every((p) => p.shape === "box" && p.at.z === 0 && p.h === headTrim.at.z), "…and the trims stand from the floor to the head's underside");
   assert(frame!.material.colour === ENVELOPE.doorLeaf && frame!.material.texture === "wood", "…in the leaf's finish: an untouched door is wood, in the leaf's old tone");
   const leafBody = byId("door-leaf:door-1");
@@ -191,7 +202,8 @@ import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyli
   const gate = byId("door-leaf:gate-1");
   assert(!!gate && gate.parts.length === 2, "a double door has two leaves");
   assert(gate!.parts.every((p) => p.shape === "box" && near(p.w, 600) && p.h === GARDEN_WALL_MM && p.at.x > 10000), "…each half the opening wide, no taller than the garden wall, standing OUTSIDE the terrace (swingInward false)");
-  assert(!byId("door:gate-1") && byId("door-frame:gate-1")!.parts.every((p) => p.shape === "box" && p.h === GARDEN_WALL_MM), "a gate lower than a door has no lintel and a frame the wall's height");
+  const gateWall = faceOf("wall:w-right");
+  assert(!!gateWall && gateWall.face.length === 2 && !gateWall.holes && byId("door-frame:gate-1")!.parts.every((p) => p.shape === "box" && p.h === GARDEN_WALL_MM), "a gate in a wall lower than a door cuts it to the top: two pieces of one face, nothing over the gate, a frame the wall's height");
   assert(byId("door-frame:gate-1")!.parts.length === 2, "…and no head: the wall stops at the gate's top");
 
   // HOW A DOOR IS MADE, hung in the room (EVE-135; lib/scene/door.ts builds a leaf in its own frame,
@@ -392,7 +404,8 @@ import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyli
     const tRoof = envelopeNodes({ doc: emptyDocument(), plan: tPlan, structure: typed, settings: DEFAULT_SETTINGS, author: true }, t).roofedMm;
     const tb = t.nodes().filter((n): n is Extract<typeof n, { kind: "body" }> => n.kind === "body");
     const tById = (id: string) => tb.find((b) => b.id === id);
-    const heights = (id: string) => [...new Set(tById(id)!.parts.map((p) => (p.shape === "box" ? p.h : NaN)))];
+    const heights = (id: string) => [...new Set(tById(id)!.parts.map((p) => (p.shape === "box" ? p.h : p.shape === "panel" ? p.faceHeightMm : NaN)))];
+    const tFace = (id: string) => tById(id)!.parts.find((p): p is Extract<Part, { shape: "panel" }> => p.shape === "panel");
     assert(heights("wall:w-top-a").join() === "1200", `a wall typed 1.2 m stands 1.2 m inside a 4 m hall (got ${heights("wall:w-top-a").join()})`);
     const tCeil = tb.find((b) => b.id === "ceiling:z-hall")!.parts[0];
     assert(tRoof === 4000 && tCeil.shape === "plane" && tCeil.at.z === 4000, "…and the hall's roof stays at 4 m over it");
@@ -400,11 +413,12 @@ import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyli
     const fence = tById("wall:w-bot-b")!;
     assert(heights("wall:w-bot-b").join() === "2000" && fence.parts.every((p) => p.shape === "box" && p.d === FENCE_THICK_MM), "an edge typed 2 m is a 2 m fence, half a wall thick — no kerb");
     assert(fence.material.colour === ENVELOPE.wall, "…in the wall's tone, not the kerb's");
-    assert(!tById("door:door-1"), "a door in a wall lower than the door has no lintel: the opening is cut to the wall's top");
+    assert(tFace("wall:w-left")?.face.length === 2, "a door in a wall lower than the door is cut to the wall's top: two pieces, nothing over it");
     assert(heights("wall:w-left").join() === "1800" && tById("door-frame:door-1")!.parts.every((p) => p.shape === "box" && p.h === 1800), "…the jambs and the frame stop at the wall's 1.8 m");
     assert(tById("door-leaf:door-1")!.parts.every((p) => p.shape === "box" && p.h === 1800), "…and so does the leaf");
     const tPane = tById("window:win-1")!.parts[0];
-    assert(tPane.shape === "box" && tPane.at.z === 900 && tPane.h === 600 && !tById("door:win-1"), "a window's head is held under its wall's typed 1.5 m: glass from 900 to 1500, nothing over it");
+    const tWin = tFace("wall:w-bot-a");
+    assert(tPane.shape === "box" && tPane.at.z === 900 && tPane.h === 600 && !!tWin && !tWin.holes && tWin.face.length === 1 && tWin.face[0].outline.length === 8, "a window's head is held under its wall's typed 1.5 m: glass from 900 to 1500, nothing over it (the wall's face notched from the top)");
   }
 
   // A POOL'S RIM (StructureFeature.rim, lib/venues/rim.ts, spec 2026-11-07 §9): the floor is cut to

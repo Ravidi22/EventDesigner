@@ -2,8 +2,9 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Banknote, BookImage, Check, Eye, File, Heading, Image as ImageIcon, Images, Palette as PaletteIcon, Rows3, Signature, Type } from "lucide-react";
-import { saveDocStyle, saveSettings } from "@/lib/settings/actions";
+import { saveDocStyle } from "@/lib/settings/actions";
 import type { BusinessSettings } from "@/lib/settings/types";
+import type { LetterheadImageError } from "./letterhead-images";
 import {
   ACCENT_SWATCHES,
   BODY_FONTS,
@@ -40,9 +41,15 @@ import { SAMPLE_PACKING, sampleQuote } from "./doc-sample";
 // Saved through `saveDocStyle` alone — never through the letterhead's `saveSettings`, whose whole-row
 // autosave would write back a stale copy (lib/settings/actions.ts). The logo is the letterhead's own
 // field, shown here too because it is half of what a document looks like — and, like the rest of the
-// letterhead, the OWNER's to change (saveSettings, EVE-162): anyone else sees it, inert. The style
-// itself is the owner's and designers' (saveDocStyle, EVE-172): crew sees every group, inert, and
-// nothing here writes for them.
+// letterhead, the OWNER's to change (saveLetterheadImage, EVE-162): anyone else sees it, inert. The
+// style itself is the owner's and designers' (saveDocStyle, EVE-172): crew sees every group, inert,
+// and nothing here writes for them.
+//
+// NO COPY OF THE ROW HERE (EVE-173). This section used to hold its own `settings` and save the logo
+// as `saveSettings({ ...settings, logoUrl })`: that copy's business details went back over what
+// פרטי העסק had saved, and the screen never learnt the new logo, so its next autosave put the old one
+// back. The row is the screen's (settings-screen.tsx useBusinessDraft): the logo goes up through
+// `onLogo` (saved alone), the style through `onStyle` (handed back, so a remount shows it).
 
 const SAVE_DELAY_MS = 300;
 
@@ -81,9 +88,26 @@ const PAGE_SELECTOR: Record<Exclude<PreviewPage, "crew">, string> = {
 
 type GroupId = "logo" | "color" | "fonts" | "cover" | "section" | "photos" | "prices" | "paper" | "density" | "footer";
 
-export function BrandingSection({ initialSettings, owner, editable }: { initialSettings: BusinessSettings; owner: boolean; editable: boolean }) {
-  const [settings, setSettings] = useState(initialSettings);
-  const [setting, setSetting] = useState<DocStyleSetting>(() => normalizeDocStyle(initialSettings.docStyle));
+export function BrandingSection({
+  settings,
+  onLogo,
+  logoError,
+  onStyle,
+  owner,
+  editable,
+}: {
+  /** The screen's copy of the row, live. */
+  settings: BusinessSettings;
+  /** A new logo, or none: saved alone by the screen (saveLetterheadImage). */
+  onLogo: (url: string | undefined) => void;
+  /** A picture just refused (./letterhead-images.ts) — shown here when it is the logo. */
+  logoError?: LetterheadImageError | null;
+  /** The style just saved, handed back to the screen's copy (nothing is written by it). */
+  onStyle: (style: DocStyleSetting) => void;
+  owner: boolean;
+  editable: boolean;
+}) {
+  const [setting, setSetting] = useState<DocStyleSetting>(() => normalizeDocStyle(settings.docStyle));
   const [saved, setSaved] = useState(false);
   const [open, setOpen] = useState<Set<GroupId>>(() => new Set<GroupId>(["color", "cover"]));
   const [page, setPage] = useState<PreviewPage>("cover");
@@ -91,11 +115,20 @@ export function BrandingSection({ initialSettings, owner, editable }: { initialS
 
   // ── Saving: debounced on the setting itself (a colour picker dragged is one write, not fifty) ──
   const [dirty, setDirty] = useState(false);
+  // The newest `onStyle`, read when a save lands: the screen hands a new one each render, and as a
+  // dependency it would restart the save below after every hand-back.
+  const handBack = useRef(onStyle);
+  useEffect(() => {
+    handBack.current = onStyle;
+  });
   useEffect(() => {
     if (!dirty) return;
     const id = setTimeout(() => {
       void saveDocStyle(setting).then(
-        () => setSaved(true),
+        (stored) => {
+          setSaved(true);
+          handBack.current(stored);
+        },
         () => setSaved(false),
       );
     }, SAVE_DELAY_MS);
@@ -113,9 +146,7 @@ export function BrandingSection({ initialSettings, owner, editable }: { initialS
 
   const setLogo = (logoUrl: string | undefined) => {
     if (!owner) return;
-    const next = { ...settings, logoUrl };
-    setSettings(next);
-    void saveSettings(next).then((s) => setSettings(s));
+    onLogo(logoUrl);
     setPage("cover");
   };
 
@@ -193,7 +224,14 @@ export function BrandingSection({ initialSettings, owner, editable }: { initialS
             TOKEN_LABELS.logoPos[style.logoPos],
             <>
               {owner ? (
-                <ImageField value={settings.logoUrl} onChange={setLogo} kind="logo" className="h-[72px] w-full" />
+                <>
+                  <ImageField value={settings.logoUrl} onChange={setLogo} kind="logo" className="h-[72px] w-full" />
+                  {logoError?.which === "logo" && (
+                    <p role="alert" className="mt-1.5 text-xs font-medium text-alert-ink">
+                      {logoError.message}
+                    </p>
+                  )}
+                </>
               ) : (
                 <fieldset disabled className="m-0 min-w-0 border-0 p-0">
                   <ImageField value={settings.logoUrl} onChange={setLogo} kind="logo" className="h-[72px] w-full" />

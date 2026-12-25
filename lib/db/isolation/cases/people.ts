@@ -1,4 +1,6 @@
 // People and accounts: auth, the team, notifications, Google, settings, files.
+import { openSample, removeSample } from "@/lib/onboarding/actions";
+import { sendHelpMessage } from "@/lib/help/actions";
 import { existsSync } from "node:fs";
 import { currentUser } from "@/lib/auth/actions";
 import { emailInvite, fetchCurrentMember, fetchMembers, fetchTeamLoad, inviteMember, regenerateInvite, removeMember, setMemberRole, updateMyName } from "@/lib/team/actions";
@@ -22,6 +24,7 @@ import {
   fetchSetupRules,
   saveSetupRules,
   saveDocStyle,
+  saveLetterheadImage,
   saveMeetingFlow,
   saveSettings,
   saveStageRules,
@@ -45,6 +48,11 @@ const OPERATOR_ONLY =
 const CREDENTIALS = "a credential flow - takes an email, a password or a token, never an organisation's id; it acts on whoever holds them";
 
 export const PEOPLE_CASES: Cases = {
+  // ── the first steps and help (EVE-37, EVE-38) ──
+  "lib/onboarding/actions.ts#openSample": { call: () => openSample(), control: "it takes no id: the sample is the caller's own business's, its ids derived from that business's" },
+  "lib/onboarding/actions.ts#removeSample": { call: () => removeSample(), control: "it takes no id: it removes the caller's own sample, whose ids are derived" },
+  "lib/help/actions.ts#sendHelpMessage": { call: () => sendHelpMessage("B was here"), control: "it takes the text alone and answers sent or not; the writer is the session's" },
+
   // ── auth: credential flows act on the caller or on a token, never on another tenant's id ──
   "lib/auth/actions.ts#signUp": { reason: `${CREDENTIALS}; opens a NEW person and organisation` },
   "lib/auth/actions.ts#completeOnboarding": { reason: "names the caller's own new organisation; takes no id" },
@@ -144,6 +152,10 @@ export const PEOPLE_CASES: Cases = {
   "lib/settings/actions.ts#fetchSettings": { call: () => fetchSettings(), expect: notAs },
   "lib/settings/actions.ts#saveSettings": { call: async () => saveSettings(await fetchSettings()), expect: notAs },
   "lib/settings/actions.ts#saveDocStyle": { call: () => saveDocStyle({}) },
+  // A's own LOGO file as B's logo (EVE-173): refused, A's file untouched. As A it becomes A's logo — a
+  // file uploaded as a logo, since the letterhead refuses any other kind (a gallery photo would throw
+  // for A too, and the control would prove nothing).
+  "lib/settings/actions.ts#saveLetterheadImage": { call: (a) => saveLetterheadImage("logo", `/api/files/${a.logoKey}`), verify: async (a) => existsSync(a.logoPath) },
   // A's flow has no gallery stage; the default (B's) does.
   "lib/settings/actions.ts#fetchMeetingFlow": { call: () => fetchMeetingFlow(), expect: (r) => isErr(r) || JSON.stringify(r).includes("gallery") },
   "lib/settings/actions.ts#saveMeetingFlow": { call: async () => saveMeetingFlow(await fetchMeetingFlow()) },

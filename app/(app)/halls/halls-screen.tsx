@@ -29,6 +29,7 @@ import {
   Trash2,
   Unlock,
 } from "lucide-react";
+import { FirstVenue } from "./first-venue";
 import { polygonCentroid } from "@/lib/studio/geometry";
 import { doorOpenings } from "@/lib/studio/anchor";
 import {
@@ -398,6 +399,8 @@ export function HallsScreen() {
   const ready = readyFor === venueId;
   // The venue list has been read (a business may have none).
   const [listed, setListed] = useState(false);
+  // Not read is not "no venue": the first-venue screen is for a business that has none.
+  const [listFailed, setListFailed] = useState(false);
   // The card's columns are drawn as bars (./halls-pending.tsx) until the FIRST answer — a plan, no
   // venue at all, or a read that failed — and never again: a venue switch keeps the live card while
   // the next plan is read (spec 2026-11-29 §3.4, DECIDE 4).
@@ -481,7 +484,10 @@ export function HallsScreen() {
 
   useEffect(() => {
     void fetchVenues()
-      .catch(() => [] as Venue[])
+      .catch(() => {
+        setListFailed(true);
+        return [] as Venue[];
+      })
       .then((list) => {
         setVenues(list);
         const stored = loadActiveVenueId();
@@ -2049,6 +2055,8 @@ export function HallsScreen() {
       <section className={HALLS_CARD}>
         {!opened ? (
           <HallsPendingColumns />
+        ) : listed && !listFailed && !venueId ? (
+          <FirstVenue />
         ) : (
           <>
         {!readOnly && (

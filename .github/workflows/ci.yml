@@ -99,6 +99,9 @@ jobs:
       # lock, the frozen-row trigger, the entity races, who may touch the money (EVE-162) and who may
       # read an event's money or change the studio-wide settings (EVE-172).
       - run: npm run db:verify:billing
+      # The letterhead's logo and signature, each saved alone: business details and a new logo in one
+      # visit both stand, and a row saved from an older copy never puts the old picture back (EVE-173).
+      - run: npm run db:verify:settings
       - run: npm run db:verify:signup
       # Two-step sign-in and a change of sign-in address through Better Auth's router (EVE-49/50).
       - run: npm run db:verify:two-step
@@ -114,6 +117,8 @@ jobs:
       # one; disabling a person ends their sessions and AI tokens and refuses their sign-in; the
       # cross-business reads; restore.
       - run: npm run db:verify:admin
+      # A new business's first steps, the sample event made and removed, a message to Eve (EVE-37/38).
+      - run: npm run db:verify:onboarding
       - name: Postgres's log
         if: failure()
         run: cat "$RUNNER_TEMP/postgres/server.log" || true

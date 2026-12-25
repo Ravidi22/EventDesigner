@@ -33,7 +33,7 @@ import type { EventFootprint, EventSummary } from "./types";
 import { toEvent, toEvents } from "./db-mapping";
 import { forRole, keepHidden } from "./people";
 import type { SetupDay } from "./setup-day";
-import { assertPlacement, readEvent, writeEvent, writeSetupDay } from "./event-write";
+import { assertPlacement, readEvent, writeEvent, writeEventShades, writeSetupDay } from "./event-write";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -194,6 +194,17 @@ export async function saveSetupDay(eventId: string, value: unknown): Promise<Set
   const setupDay = await writeSetupDay(organizationId, eventId, value);
   revalidateEvents();
   return setupDay;
+}
+
+/** The event's palette, picked in the drawer or in the studio (components/event-palette.tsx) — the
+ *  shades every item dropped for this event prefers (lib/catalog/shades.ts). One column, like the setup
+ *  day, never a whole-event save. Answers with the list as it was stored. */
+export async function saveEventShades(eventId: string, shades: string[]): Promise<string[]> {
+  assertId(eventId, "eventId");
+  if (!Array.isArray(shades)) throw new Error("shades must be a list");
+  const saved = await writeEventShades(await currentOrg(), eventId, shades);
+  revalidateEvents();
+  return saved;
 }
 
 /** Patch an event in place — a details edit, an archive, a quote stamp.

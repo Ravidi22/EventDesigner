@@ -1,18 +1,28 @@
 // The viewer's geometry grouping: the room merges every part of one material into one geometry; the
 // one-item scene (BodyNode.keepPieces) keeps the parts a recipe named apart, so a later click can
 // say which part it hit. Node-side, no GPU. Run: npm run check:scene-geometry
-import { Matrix4, Vector3, type BufferGeometry } from "three";
+import { BufferGeometry as Geometry, Float32BufferAttribute, Matrix4, Vector3, type BufferGeometry } from "three";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { bevelFor, bodyGeometry, geometrySignature, outlineGeometry, partGeometry } from "@/components/scene/scene-geometry";
+import { bevelFor, bodyGeometry, geometrySignature, outlineGeometry, partGeometry, splitTees } from "@/components/scene/scene-geometry";
 import { mergeBodies } from "@/components/scene/drawn-bodies";
 import { vec3, type BodyNode, type LatheRelief, type MaterialRef, type Part } from "@/lib/scene/types";
 import { rod } from "@/lib/scene/cage";
 import { fittedRound, patternRepeat } from "@/lib/scene/pattern";
 import { blobBox, stoneParts } from "@/lib/scene/stone-parts";
 import type { CustomStone, StoneShape } from "@/lib/catalog/stones";
-import { clothBuild } from "@/lib/scene/tables";
+import { clothBuild, clothLookMaterial } from "@/lib/scene/tables";
+import { itemScene } from "@/lib/scene/item-scene";
+import { printBody } from "@/lib/scene/rug-print";
+import type { Product } from "@/lib/catalog/types";
+import type { Placement } from "@/lib/design-document/types";
 import { SKIRT_INSET_MM } from "@/lib/catalog/cloth";
 import { SKIRT_FOLD_CLEAR_MM } from "@/lib/scene/cloth";
+import { SceneCollector } from "@/lib/scene/collect";
+import { envelopeNodes } from "@/lib/scene/envelope";
+import { DEFAULT_SETTINGS } from "@/lib/scene/types";
+import { eventPlan } from "@/lib/events/plan";
+import { emptyDocument } from "@/lib/design-document/types";
+import type { VenueStructure } from "@/lib/venues/structure";
 
 let failed = 0;
 const assert = (ok: boolean, msg: string) => {
@@ -593,6 +603,288 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
     assert(round > SKIRT_FOLD_CLEAR_MM / 2, `a ⌀${d / 10}'s clamped skirt never folds through its centre (closest ${round.toFixed(1)} mm)`);
   }
 }
+
+// EVE-180: a STRETCHED picture reads as the plan lays it (components/surface-fill.tsx ImageFill): its
+// top toward plan −y, its left toward plan −x. A texture's v runs UP the picture (flipY) and plan +y is
+// three's +z, so seen from above v is 1 at the shape's −z edge and 0 at its +z edge, u 0 at −x and 1 at
+// +x. A catalog rug whose own picture held "R & E" read it backwards in the room and in the product's
+// 3D view: v ran with +z. Every kind that wears one is built here through its own builder.
+{
+  const PIC = "/api/files/0b6f3a52-1c1e-4b52-9f53-1e0c7a1d2b3c/product/7d2a9e14-5b6c-4f1a-8e3d-2c1b0a9f8e7d.png";
+  const stretch = { url: PIC, fit: "stretch" as const };
+  type Uv = { u: number; v: number };
+  const at = (g: BufferGeometry, i: number): Uv => ({ u: g.getAttribute("uv").getX(i), v: g.getAttribute("uv").getY(i) });
+  /** Seen from above: the UV at the topmost face's −z, +z, −x and +x extremes (its own vertices — a
+   *  box's side faces share its top corners with UVs of their own). */
+  const fromAbove = (g: BufferGeometry) => {
+    const pos = g.getAttribute("position");
+    const nrm = g.getAttribute("normal");
+    const up = (i: number) => nrm.getY(i) > 0.99;
+    let top = -Infinity;
+    for (let i = 0; i < pos.count; i++) if (up(i)) top = Math.max(top, pos.getY(i));
+    let far = -1, nearest = -1, left = -1, right = -1;
+    for (let i = 0; i < pos.count; i++) {
+      if (!up(i) || Math.abs(pos.getY(i) - top) > 1e-6) continue;
+      if (far < 0 || pos.getZ(i) < pos.getZ(far)) far = i;
+      if (nearest < 0 || pos.getZ(i) > pos.getZ(nearest)) nearest = i;
+      if (left < 0 || pos.getX(i) < pos.getX(left)) left = i;
+      if (right < 0 || pos.getX(i) > pos.getX(right)) right = i;
+    }
+    return { far: at(g, far), near: at(g, nearest), left: at(g, left), right: at(g, right) };
+  };
+  const close = (a: number, b: number) => Math.abs(a - b) < 1e-3;
+  /** The plan's reading from above: its far (plan −y) edge toward the picture's top, its left toward the
+   *  picture's left — `whole` when the face is the whole box the picture is spread over (a rounded
+   *  edge or a smaller top face shows less of it, the same way round). */
+  const readsFromAbove = (g: BufferGeometry, what: string, whole = false) => {
+    const c = fromAbove(g);
+    const turned = c.far.v - c.near.v > 0.3 && c.right.u - c.left.u > 0.3;
+    const exact = !whole || (close(c.far.v, 1) && close(c.near.v, 0) && close(c.left.u, 0) && close(c.right.u, 1));
+    assert(turned && exact, `${what} reads as the plan draws it: top toward plan −y, left toward −x (v ${c.far.v.toFixed(2)} at −y, ${c.near.v.toFixed(2)} at +y; u ${c.left.u.toFixed(2)} at −x, ${c.right.u.toFixed(2)} at +x)`);
+  };
+  const pictured = (b: BodyNode, url = PIC) => bodyGeometry(b).find((x) => x.material.image?.url === url)?.geometry;
+  const bodyOf = (parts: Part[], material: MaterialRef): BodyNode => ({ kind: "body", id: "p", parts, material, instances: [{ at: vec3(0, 0, 0), rotationDeg: 0 }], tag: { type: "placement" } }) as unknown as BodyNode;
+  const row = (over: Partial<Product>): Product => ({ id: "eve180", name: "פריט", category: "other", layer: "floor", dimensions: { widthMm: 3000, depthMm: 2000, heightMm: 10 }, categoryFields: {}, styleTags: [], variants: [], ...over }) as Product;
+  const roomBodies = (p: Product) => itemScene(p).scene.nodes.filter((n): n is BodyNode => n.kind === "body");
+  const withPicture = (p: Product) => roomBodies(p).map((b) => pictured(b)).find((g) => !!g);
+
+  // 1. A catalog rug's OWN picture (appearance.textureImage, swatchMaterial surfaced) — the bug.
+  const rug = withPicture(row({ category: "rugs", appearance: { shape: "rect", content: "none", textureImage: stretch } }));
+  assert(!!rug, "a catalog rug's own stretched picture reaches its room");
+  if (rug) readsFromAbove(rug, "a catalog rug's own picture", true);
+  // 2. A table top's (the outline-drawn kinds share swatchMaterial's surface).
+  const table = withPicture(row({ category: "tables", dimensions: { widthMm: 1800, depthMm: 900, heightMm: 750 }, appearance: { shape: "rect", content: "none", textureImage: stretch } }));
+  assert(!!table, "a table's own stretched picture reaches its room");
+  if (table) readsFromAbove(table, "a table top's picture");
+  // 3. An added shape's own picture (the element model's partMaterial).
+  const shaped = withPicture(row({ dimensions: { widthMm: 3000, depthMm: 2000, heightMm: 400 }, appearance: { shape: "rect", content: "none", parts: [{ id: "s", shape: "rect", widthMm: 1200, depthMm: 800, x: 600, y: 300, rotation: 0, zMm: 400, heightMm: 20, textureImage: stretch }] } }));
+  assert(!!shaped, "an added shape's own stretched picture reaches its room");
+  if (shaped) readsFromAbove(shaped, "an added shape's own picture", true);
+  // 4. A tablecloth's (clothLookMaterial), on its top.
+  const cloth = pictured(bodyOf(clothBuild({ kind: "rect", widthMm: 1800, depthMm: 900 }, 750).top, clothLookMaterial({ colour: "#f2e6e9", image: stretch })));
+  assert(!!cloth, "a tablecloth's stretched picture is on its top");
+  if (cloth) readsFromAbove(cloth, "a tablecloth's picture", true);
+  // 5. A rug's PRINT (the film, in its own frame — right since #101): unchanged.
+  const rect = { id: "r", variantId: "rug", layer: "floor", quantity: 1, scale: 1, position: { x: 0, y: 0 }, rotation: 0, print: { url: PIC, xMm: 0, yMm: 0, widthMm: 2000, aspect: 1, rotation: 0 } } as Placement;
+  const film = printBody(rect, { widthMm: 2000, depthMm: 2000 }, { at: vec3(0, 0, 0), rotationDeg: 0 }, 12);
+  const filmG = film ? pictured(bodyOf(film.parts, film.material)) : undefined;
+  assert(!!filmG, "a rug's print is a film with its picture");
+  if (filmG) readsFromAbove(filmG, "a rug's print", true);
+  // 5b. A print that OVERHANGS the rug is spread over its own frame (imageFrameMm), never over the part
+  // the rug clips it to (PR #124's review: a centred print the rug's own size could not tell the two
+  // apart). Moved half its width toward +x and half its depth toward +y, only its top-left quarter lies
+  // on the rug: u 0 → 0.5 and v 1 → 0.5, not the whole picture squeezed into the quarter.
+  const over = printBody({ ...rect, print: { ...rect.print!, xMm: 1000, yMm: 1000 } }, { widthMm: 2000, depthMm: 2000 }, { at: vec3(0, 0, 0), rotationDeg: 0 }, 12);
+  const overG = over ? pictured(bodyOf(over.parts, over.material)) : undefined;
+  const oc = overG ? fromAbove(overG) : null;
+  assert(
+    !!oc && close(oc.far.v, 1) && close(oc.near.v, 0.5) && close(oc.left.u, 0) && close(oc.right.u, 0.5),
+    `a print half off the rug keeps its own frame: v 1 → 0.5, u 0 → 0.5 (got v ${oc ? `${oc.far.v.toFixed(2)} → ${oc.near.v.toFixed(2)}` : "-"}, u ${oc ? `${oc.left.u.toFixed(2)} → ${oc.right.u.toFixed(2)}` : "-"})`,
+  );
+  // 6. An item drawn by the element model's fallback in the row's PHOTO (item-context.ts fallbackBody).
+  const photo = withPicture(row({ dimensions: { widthMm: 1200, depthMm: 800, heightMm: 900 }, imageUrl: PIC, appearance: { shape: "rect", content: "none", parts: [{ id: "q", shape: "rect", widthMm: 400, depthMm: 400, x: 0, y: 0, rotation: 0, zMm: 900, heightMm: 300 }] } }));
+  assert(!!photo, "a fallback item wears its row's photo stretched");
+  if (photo) readsFromAbove(photo, "a fallback item's photo, from above");
+
+  // 7. A FRONT panel (a backdrop) — laid from above, its whole face was ONE row of the picture. It is
+  // laid on its face, read from its front (plan +y, three +z): top-left u 0 v 1, bottom-right u 1 v 0.
+  const fromFront = (g: BufferGeometry) => {
+    const pos = g.getAttribute("position");
+    const nrm = g.getAttribute("normal");
+    let tl = -1, br = -1;
+    for (let i = 0; i < pos.count; i++) {
+      if (nrm.getZ(i) < 0.99) continue;
+      if (tl < 0 || pos.getX(i) - pos.getY(i) < pos.getX(tl) - pos.getY(tl)) tl = i;
+      if (br < 0 || pos.getX(i) - pos.getY(i) > pos.getX(br) - pos.getY(br)) br = i;
+    }
+    return tl < 0 ? null : { tl: at(g, tl), br: at(g, br) };
+  };
+  const backdrop = (over: Partial<Product["appearance"]>) =>
+    withPicture(row({ dimensions: { widthMm: 4000, depthMm: 30, heightMm: 2600 }, appearance: { shape: "rect", content: "none", plane: "front", ...over } }));
+  for (const [what, over] of [
+    ["a backdrop's own picture", { textureImage: stretch }],
+    ["a backdrop layer's own picture", { parts: [{ id: "l", plane: "front", shape: "rect", widthMm: 3200, depthMm: 1600, thicknessMm: 30, x: 0, y: 300, rotation: 0, zMm: 200, textureImage: stretch }] }],
+  ] as const) {
+    const g = backdrop(over as Partial<Product["appearance"]>);
+    const face = g ? fromFront(g) : null;
+    assert(!!face && close(face.tl.u, 0) && close(face.tl.v, 1) && close(face.br.u, 1) && close(face.br.v, 0), `${what} reads from the front: top-left u 0 v 1, bottom-right u 1 v 0 (got ${face ? `${face.tl.u.toFixed(2)},${face.tl.v.toFixed(2)} / ${face.br.u.toFixed(2)},${face.br.v.toFixed(2)}` : "no face"})`);
+  }
+  // 7b. A face whose CURVE bulges past its vertices (a hand-drawn bowed side, a face turned by
+  // faceTurnDeg) is spread over the box round its curve, not its corners: a 2 × 2 m face whose top
+  // edge bows 400 mm up reached v 1.2 at the bow, and the repeating texture showed a strip of the
+  // picture's bottom there (PR #124's review). Every UV on either face stays in 0..1, the bow's top at 1.
+  {
+    const bow = { x: 0, y: -1600 / 3 }; // a cubic's middle sits ¾ of the way to its control points: 400 mm
+    const bowed: Part = {
+      shape: "panel",
+      face: [{ outline: [{ x: -1000, y: -1000 }, { x: 1000, y: -1000 }, { x: 1000, y: 1000 }, { x: -1000, y: 1000 }], edgeCurves: [{ c1: bow, c2: bow }, null, null, null] }],
+      widthMm: 2000,
+      faceHeightMm: 2400,
+      thicknessMm: 30,
+      bendDeg: 0,
+      at: vec3(0, 0, 0),
+    };
+    const g = pictured(bodyOf([bowed], { colour: "#ffffff", kind: "matte", image: stretch }));
+    let lo = Infinity, hi = -Infinity, vTop = -Infinity, faces = 0;
+    if (g) {
+      const nrm = g.getAttribute("normal");
+      const uv = g.getAttribute("uv");
+      for (let i = 0; i < uv.count; i++) {
+        if (Math.abs(nrm.getZ(i)) < 0.99) continue;
+        faces++;
+        lo = Math.min(lo, uv.getX(i), uv.getY(i));
+        hi = Math.max(hi, uv.getX(i), uv.getY(i));
+        vTop = Math.max(vTop, uv.getY(i));
+      }
+    }
+    assert(!!g && faces > 0 && lo > -1e-6 && hi < 1 + 1e-6 && close(vTop, 1), `a bowed face's picture stays on it: every UV in 0..1, the bow's top at v 1 (got ${lo.toFixed(3)}..${hi.toFixed(3)}, top v ${vTop.toFixed(3)})`);
+  }
+
+  // Unchanged: a TILED picture keeps its UVs in metres (its repeat is laid by the texture), on a rug's
+  // top and on a panel's face; a contact shadow's falloff keeps v along +z.
+  const tiled = withPicture(row({ category: "rugs", appearance: { shape: "rect", content: "none", textureImage: { url: PIC, fit: "tile", tileMm: 400 } } }));
+  const tc = tiled ? fromAbove(tiled) : null;
+  assert(!!tc && close(tc.right.u - tc.left.u, 3) && close(tc.far.v - tc.near.v, 2), `a tiled rug picture keeps its UVs in metres, its top toward plan −y as before (u spans ${tc ? (tc.right.u - tc.left.u).toFixed(2) : "-"} over 3 m, v ${tc ? (tc.far.v - tc.near.v).toFixed(2) : "-"} over 2 m)`);
+  const tiledPanel = backdrop({ textureImage: { url: PIC, fit: "tile", tileMm: 400 } });
+  const tf = tiledPanel ? fromFront(tiledPanel) : null;
+  assert(!!tf && close(tf.br.u - tf.tl.u, 4) && close(tf.tl.v - tf.br.v, 2.6), `a tiled backdrop keeps its face's metres (u ${tf ? (tf.br.u - tf.tl.u).toFixed(2) : "-"} over 4 m, v ${tf ? (tf.tl.v - tf.br.v).toFixed(2) : "-"} over 2.6 m)`);
+  const shadow = roomBodies(row({ category: "rugs", appearance: { shape: "rect", content: "none", textureImage: stretch } }))
+    .concat(roomBodies(row({ category: "tables", dimensions: { widthMm: 1800, depthMm: 900, heightMm: 750 } })))
+    .map((b) => bodyGeometry(b).find((x) => x.material.kind === "contact")?.geometry)
+    .find((g) => !!g);
+  const sc = shadow ? fromAbove(shadow) : null;
+  assert(!!sc && close(sc.far.v, 0) && close(sc.near.v, 1), `a contact shadow keeps its own UVs, v along +z (v ${sc ? sc.far.v.toFixed(2) : "-"} at −y)`);
+}
+
+// EVE-168: the wall over a door or a window was a box of its own, butted against two full-height
+// jambs. Its lower corner sat in the middle of the jambs' edges (a T-junction: pixels fell between the
+// two edges) and the jambs' end faces stood inside the wall, lit from the side, so a hairline showed
+// up each side of the wall over every opening. A hall's north wall, 12 m along +x and 3.2 m high, with
+// its openings, built by the room's own builder: what it draws in the wall's material must be
+// watertight, every face on the wall's outside, and on BOTH faces no corner part way along an edge.
+// Windows in a row at one sill (the usual hall) are cases of their own (PR #126 review): the face's
+// triangulation laid one long edge along the sill line, through the other windows' corners.
+function wallWithOpenings(what: string, entrances: VenueStructure["entrances"]): void {
+  const structure: VenueStructure = {
+    nodes: [
+      { id: "n1", x: 0, y: 0 },
+      { id: "n2", x: 12000, y: 0 },
+      { id: "n3", x: 12000, y: 8000 },
+      { id: "n4", x: 0, y: 8000 },
+    ],
+    walls: [
+      { id: "w-n", a: "n1", b: "n2", kind: "wall" },
+      { id: "w-e", a: "n2", b: "n3", kind: "wall" },
+      { id: "w-s", a: "n3", b: "n4", kind: "wall" },
+      { id: "w-w", a: "n4", b: "n1", kind: "wall" },
+    ],
+    entrances,
+    features: [],
+  };
+  const plan = eventPlan({ venueId: "v", zoneIds: ["z"] }, { structure, zones: [{ id: "z", venueId: "v", name: "אולם", kind: "hall", source: { type: "face", anchor: { x: 6000, y: 4000 } }, ceilingHeightMm: 3200, createdAt: 0 }], mmPerUnit: 1, access: "granted" });
+  const out = new SceneCollector();
+  envelopeNodes({ doc: emptyDocument(), plan, structure, settings: DEFAULT_SETTINGS, author: true }, out);
+  // The wall, and whatever else is drawn in the wall's own material for its openings (before
+  // EVE-168, a box over each, tagged door or window).
+  const drawn = out.nodes().filter((n): n is BodyNode => n.kind === "body" && (n.id === "wall:w-n" || n.id.startsWith("door:")));
+  const tris: Vector3[][] = [];
+  const uvs: [number, number][][] = [];
+  for (const b of drawn) {
+    for (const { geometry } of bodyGeometry(b)) {
+      const pos = geometry.getAttribute("position");
+      const uv = geometry.getAttribute("uv");
+      for (let i = 0; i + 2 < pos.count; i += 3) {
+        tris.push([0, 1, 2].map((k) => new Vector3(pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k))));
+        uvs.push([0, 1, 2].map((k) => [uv.getX(i + k), uv.getY(i + k)] as [number, number]));
+      }
+      geometry.dispose();
+    }
+  }
+  // The wall in three's metres: x along it, y up, z across (+z toward plan +y, into the hall).
+  const H = 3.2;
+  const T = 0.1;
+  const openings = entrances.map((e) => ({
+    s: (e.distanceMm - e.widthMm / 2) / 1000,
+    e: (e.distanceMm + e.widthMm / 2) / 1000,
+    lo: e.kind === "window" ? (e.sillMm ?? 0) / 1000 : 0,
+    hi: e.kind === "window" ? (e.headMm ?? 0) / 1000 : 2.1,
+  }));
+  const inWall = (p: Vector3) => p.x > 0 && p.x < 12 && p.y > 0 && p.y < H && Math.abs(p.z) < T && !openings.some((o) => p.x > o.s && p.x < o.e && p.y > o.lo && p.y < o.hi);
+  let inside = 0;
+  let inverted = 0;
+  for (const [a, b, c] of tris) {
+    const n = new Vector3().subVectors(b, a).cross(new Vector3().subVectors(c, a));
+    if (n.length() < 1e-12) continue;
+    n.normalize();
+    const mid = new Vector3().add(a).add(b).add(c).multiplyScalar(1 / 3);
+    if (inWall(mid.clone().addScaledVector(n, 1e-3))) inside++; // a face with wall in FRONT of it: hidden inside
+    if (!inWall(mid.clone().addScaledVector(n, -1e-3))) inverted++; // nothing behind it: not on the wall
+  }
+  assert(tris.length > 0 && inside === 0 && inverted === 0, `${what}: every face on the wall's outside, facing out (${inside} inside it, ${inverted} with no wall behind)`);
+  // Each face (toward the hall, and away from it): what it covers is the wall's own area (no overlap,
+  // no gap), and no corner of it lies part way along another's edge.
+  const wallArea = 12 * H - openings.reduce((t, o) => t + (o.e - o.s) * (o.hi - o.lo), 0);
+  for (const [side, z] of [["toward the hall", T], ["away from it", -T]] as const) {
+    const face = tris.filter(([a, b, c]) => [a, b, c].every((v) => Math.abs(v.z - z) < 1e-6));
+    const area = face.reduce((t, [a, b, c]) => t + new Vector3().subVectors(b, a).cross(new Vector3().subVectors(c, a)).length() / 2, 0);
+    const corners = face.flat();
+    let tees = 0;
+    for (const t of face)
+      for (let k = 0; k < 3; k++) {
+        const a = t[k];
+        const b = t[(k + 1) % 3];
+        const ab = new Vector3().subVectors(b, a);
+        const len2 = ab.lengthSq();
+        for (const v of corners) {
+          const u = new Vector3().subVectors(v, a).dot(ab) / len2;
+          if (u <= 1e-6 || u >= 1 - 1e-6) continue;
+          if (new Vector3().subVectors(v, a).addScaledVector(ab, -u).length() < 1e-6) tees++;
+        }
+      }
+    assert(Math.abs(area - wallArea) < 1e-4 && tees === 0, `${what}: the face ${side} is watertight: ${area.toFixed(4)} m² drawn of ${wallArea.toFixed(4)}, ${tees} corners part way along an edge`);
+  }
+  assert(!out.nodes().some((n) => n.kind === "body" && n.id.startsWith("door:")), `${what}: nothing over an opening is a body of its own: it is the wall's face`);
+  // Its uv is a box's (PR #126 review): metres from the wall's start and its base, each face read from
+  // outside, so the plaster lies the same with an opening cut in the wall and without (the case with
+  // no opening IS a box, and holds this same rule).
+  const x0 = Math.min(...tris.flat().map((v) => v.x));
+  const x1 = Math.max(...tris.flat().map((v) => v.x));
+  const want = (n: Vector3, p: Vector3): [number, number] => {
+    const [ax, ay, az] = [Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)];
+    if (az >= ax && az >= ay) return [n.z > 0 ? p.x - x0 : x1 - p.x, p.y];
+    if (ay >= ax) return [p.x - x0, n.y > 0 ? T - p.z : p.z + T];
+    return [n.x > 0 ? T - p.z : p.z + T, p.y];
+  };
+  let offUv = 0;
+  tris.forEach(([a, b, c], i) => {
+    const n = new Vector3().subVectors(b, a).cross(new Vector3().subVectors(c, a));
+    if (n.length() < 1e-12) return;
+    [a, b, c].forEach((p, k) => {
+      const [u, v] = want(n, p);
+      if (Math.abs(uvs[i][k][0] - u) > 1e-4 || Math.abs(uvs[i][k][1] - v) > 1e-4) offUv++;
+    });
+  });
+  assert(offUv === 0, `${what}: the wall's uv is laid as a box's, metres from its start and its base (${offUv} corners off)`);
+}
+// The cut keeps the order the triangles came in, each cut one's halves where it stood, so a
+// see-through panel draws as it did (PR #126 re-check): the first triangle here is cut at the
+// second's corner (1, 0), the others are not.
+{
+  const g = new Geometry();
+  g.setAttribute("position", new Float32BufferAttribute([0, 0, 0, 2, 0, 0, 0, 1, 0, 1, 0, 0, 1, -1, 0, 0.5, -1, 0, 5, 5, 0, 6, 5, 0, 5, 6, 0], 3));
+  const cut = splitTees(g);
+  const pos = cut.getAttribute("position");
+  const seq: string[] = [];
+  for (let i = 0; i < pos.count; i += 3) seq.push([0, 1, 2].map((k) => `${pos.getX(i + k)},${pos.getY(i + k)}`).join(" "));
+  assert(seq.join(" | ") === "0,0 1,0 0,1 | 1,0 2,0 0,1 | 1,0 1,-1 0.5,-1 | 5,5 6,5 5,6", `splitTees keeps the triangles in order, a cut one's halves where it stood (${seq.join(" | ")})`);
+}
+const door = (id: string, at: number, w: number, doubleDoor = false) => ({ id, wallId: "w-n", distanceMm: at, widthMm: w, swingInward: true, doubleDoor });
+const win = (id: string, at: number, w: number, sillMm = 900, headMm = 2200) => ({ id, wallId: "w-n", distanceMm: at, widthMm: w, swingInward: false, doubleDoor: false, kind: "window" as const, sillMm, headMm });
+wallWithOpenings("no opening (the box a wall always was)", []);
+wallWithOpenings("a door, a double door and a window", [door("d1", 3000, 1000), door("d2", 8000, 1800, true), win("win", 10500, 1400)]);
+wallWithOpenings("two windows at one sill beside two doors", [win("a", 1500, 1400), win("b", 4000, 1400), door("c", 7000, 1000), door("d", 9000, 1000)]);
+wallWithOpenings("three windows at one sill", [win("a", 2500, 1400), win("b", 6000, 1400), win("c", 9500, 1400)]);
+wallWithOpenings("five windows at one sill and head", [1500, 3750, 6000, 8250, 10500].map((at, i) => win(`w${i}`, at, 1400, 1000, 2600)));
 
 if (failed) {
   console.error(`${failed} check(s) failed`);

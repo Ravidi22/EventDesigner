@@ -106,7 +106,7 @@ An entity's NUMBER cannot change, and it cannot be deleted, once a document has 
 **Not done (open).**
 
 - **EVE-172**, crew and the rest of the money: done, in the next entry.
-- **EVE-173**: the branding logo is saved from a stale copy of the settings row.
+- **EVE-173**, the branding logo saved from a stale copy of the settings row: done, in docs/decisions/events-dashboard-settings.md ("The letterhead's pictures are written alone").
 
 ## **Crew sees no money for an event; the studio-wide settings are the owner's and designers' (EVE-172, 2026-12-25)**
 

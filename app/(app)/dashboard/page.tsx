@@ -10,6 +10,8 @@ import { DashboardScreen, type StudioDashboardData } from "./dashboard-screen";
 import { VenueDashboard, type VenueDashboardData } from "./venue-dashboard";
 import { TwoStepNudge } from "@/components/two-step-nudge";
 import { hasPasswordLogin } from "@/lib/auth/logins";
+import { FirstStepsCard } from "@/components/first-steps";
+import { readFirstSteps } from "@/lib/onboarding/reads";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -42,8 +44,19 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // An owner whose account is guarded by a password alone (EVE-49): one line above the screen. Not
   // an owner who signs in only with Google — Google guards that account, and settings has no setup
   // to offer it (PR #6 review).
-  const passwordOnly = session.kind === "studio" && session.role === "owner" && !session.twoFactor && (await hasPasswordLogin(session.userId));
-  const notice = passwordOnly ? <TwoStepNudge /> : undefined;
+  // Above it, what a new business does first (EVE-37), until it has done it. Read together, and waited
+  // for: a card arriving later would push the whole screen down.
+  const [passwordOnly, firstSteps] = await Promise.all([
+    session.kind === "studio" && session.role === "owner" && !session.twoFactor ? hasPasswordLogin(session.userId) : false,
+    readFirstSteps(session),
+  ]);
+  const notice =
+    passwordOnly || firstSteps ? (
+      <>
+        {firstSteps && <FirstStepsCard steps={firstSteps} dismissible />}
+        {passwordOnly && <TwoStepNudge />}
+      </>
+    ) : undefined;
 
   // A venue's home is the same screen on its own rows (./venue-dashboard.tsx): its bookings, the
   // menu they are sold from, the diary's tastings and tours, and the owner's Google busy blocks.

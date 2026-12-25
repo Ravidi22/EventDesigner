@@ -41,6 +41,7 @@ import { Button } from "@/components/button";
 import { Menu } from "@/components/menu";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { clearDocument } from "@/lib/studio/actions";
+import { EventPalette } from "@/components/event-palette";
 import { FoldRow } from "@/components/fold-row";
 import { KIND_ICON, kindTheme, toISODate } from "./dashboard-view-utils";
 import { DrawerSection, SectionAction } from "./drawer-section";
@@ -388,16 +389,11 @@ export function EventDetailDrawer({
                 {zonesLabelOf(event)}
               </Fact>
             </dl>
-            {/* Names only: a shade's swatch lives on the catalog row it names, which this drawer
-                does not read. */}
-            {!!event.shades?.length && (
-              <div className="flex items-center gap-2 border-t border-border-soft px-4 py-2.5">
-                <span className="shrink-0 text-xs text-muted">גוונים</span>
-                <span className="min-w-0 flex-1 truncate text-[13px] text-ink-soft" title={event.shades.join(" · ")}>
-                  {event.shades.join(" · ")}
-                </span>
-              </div>
-            )}
+            {/* The palette, picked right here (EVE-40): every item dropped for this event prefers it, and
+                the quote prints it. */}
+            <div className="border-t border-border-soft px-4 py-3">
+              <EventPalette key={event.id} eventId={event.id} shades={event.shades} onSaved={onEventChanged} />
+            </div>
             {contacts.map((c) => (
               <div key={c.key} className="flex items-center gap-2.5 border-t border-border-soft px-4 py-2.5">
                 <span className="min-w-0 flex-1 truncate">

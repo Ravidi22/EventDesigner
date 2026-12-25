@@ -36,7 +36,7 @@ import {
   type CheckpointOffsets,
 } from "@/lib/production/runway";
 import { cleanSetupRules, isDefaultSetupRules, type SetupRules } from "@/lib/production/setup-rules";
-import { DEFAULT_SETTINGS, type BusinessSettings } from "./types";
+import { DEFAULT_SETTINGS, type BusinessSettings, type LetterheadImage } from "./types";
 import { VAT_STATUSES as STATUS_LIST, type VatStatus } from "@/lib/billing/types";
 import { normalizeDocStyle, type DocStyleSetting } from "@/lib/documents/style";
 import type { Point, StageTemplate } from "@/lib/design-document/types";
@@ -101,6 +101,12 @@ const VAT_STATUSES = new Set<VatStatus>(STATUS_LIST);
  *
  * OWNER-ONLY (EVE-162, Ravid 2026-12-25): it rewrites the whole row — the bank account included,
  * which crew reads as "" — so a designer's or crew's call throws, and no screen offers them a save.
+ *
+ * NOT THE PICTURES (EVE-173): the logo and the signature are written only by saveLetterheadImage, and
+ * whatever `logoUrl`/`signatureUrl` this is handed is ignored. A caller of this holds a COPY of the
+ * row, and a copy taken before a picture changed (the settings screen's autosave, waiting its 600ms;
+ * the quote's own studio details) would put the old picture back, and then delete the new one's file
+ * as "replaced". Nor the documents' look (saveDocStyle).
  */
 export async function saveSettings(input: BusinessSettings): Promise<BusinessSettings> {
   const actor = await currentActor();
@@ -113,22 +119,6 @@ export async function saveSettings(input: BusinessSettings): Promise<BusinessSet
   // someone who typed 18 where 0.18 was meant and should not be able to multiply every quote by 18.
   const rate = Number(input.vatRate);
   const vatRate = Number.isFinite(rate) ? Math.min(Math.max(rate, 0), 1) : DEFAULT_SETTINGS.vatRate;
-
-  // The letterhead logo is an uploaded object now, so it gets the same two guarantees as every
-  // other image column (lib/files/owned.ts): only a URL this studio uploaded may be stored, and
-  // replacing one deletes the object it replaced.
-  //
-  // ⚠ Read BEFORE the write — an upsert answers with the new row. And it matters more here than
-  // elsewhere: this form AUTOSAVES on a 600ms debounce, so a designer who picks a logo and then
-  // edits the business name writes twice, and the second write must not think the first one's file
-  // is a stale one to delete. Comparing previous to next is what makes the no-op a no-op.
-  const [before] = await db()
-    .select({ logoUrl: studioSettings.logoUrl, signatureUrl: studioSettings.signatureUrl })
-    .from(studioSettings)
-    .where(eq(studioSettings.organizationId, organizationId))
-    .limit(1);
-  const logoUrl = ownedFileUrl(input.logoUrl, organizationId);
-  const signatureUrl = ownedFileUrl(input.signatureUrl, organizationId);
 
   const values = {
     businessName: clean(input.businessName),
@@ -143,10 +133,8 @@ export async function saveSettings(input: BusinessSettings): Promise<BusinessSet
       .replace(/^https?:\/\/(www\.)?instagram\.com\//i, "")
       .replace(/^@/, "")
       .replace(/\/+$/, ""),
-    logoUrl,
     vatRate: String(vatRate),
     pricesIncludeVat: input.pricesIncludeVat !== false,
-    signatureUrl,
     showBsd: input.showBsd === true,
     // On unless the caller said false in so many words: a missing field keeps the line.
     quotePlaceSettings: input.quotePlaceSettings !== false,
@@ -170,14 +158,58 @@ export async function saveSettings(input: BusinessSettings): Promise<BusinessSet
     .insert(studioSettings)
     .values({ organizationId, ...values })
     // Insert-or-update rather than update: see fetchSettings on why the row may not exist. Note
-    // `meetingFlow` is absent from both halves, so writing the letterhead cannot wipe the meeting.
+    // `meetingFlow` is absent from both halves, so writing the letterhead cannot wipe the meeting;
+    // `logoUrl` and `signatureUrl` too, so it cannot put back an old picture (saveLetterheadImage).
     .onConflictDoUpdate({ target: studioSettings.organizationId, set: values });
-
-  await removeReplacedFile(before?.logoUrl, logoUrl, organizationId);
-  await removeReplacedFile(before?.signatureUrl, signatureUrl, organizationId);
 
   revalidateSettings();
   return fetchSettings();
+}
+
+/**
+ * The letterhead's logo or signature, and nothing else of the row (EVE-173). Its own write because
+ * every other writer of the row holds a copy: the logo saved from מיתוג מסמכים used to send that
+ * section's whole copy, and a business detail typed in פרטי העסק the same visit went back to its old
+ * value; the screen's autosave, later, put the old logo back and deleted the new file.
+ *
+ * OWNER-ONLY, like the rest of the letterhead (saveSettings, EVE-162): anyone else THROWS.
+ *
+ * The picture is an uploaded object, so it gets the two guarantees of every image column
+ * (lib/files/owned.ts): only a URL naming an object THIS studio uploaded — as this picture, a logo
+ * under `logo/` and a signature under `signature/` — is stored, and the object it replaces is
+ * deleted. Unlike saveSettings, which drops an unknown URL as one field of many, a URL
+ * that is not this studio's file THROWS here: the screen only ever hands over what it just uploaded,
+ * and silently clearing the picture instead would delete the one the studio has. `null` (or "")
+ * clears it.
+ *
+ * The old value is read under a row lock in the write's own transaction (an upsert answers with the
+ * new row), so two changes at once delete each other's predecessor and never the picture kept.
+ * Answers the URL now stored.
+ */
+export async function saveLetterheadImage(which: LetterheadImage, url: string | null): Promise<string | null> {
+  const actor = await currentActor();
+  if (actor.role !== "owner") throw new Error("only the owner changes the business settings");
+  if (which !== "logo" && which !== "signature") throw new Error("which must be logo or signature");
+  if (url !== null && typeof url !== "string") throw new Error("url must be a string or null");
+  const organizationId = actor.organizationId;
+  // Uploaded as THIS picture (ImageField's kind="logo" / kind="signature"): a gallery photo named
+  // as the logo would be deleted as "replaced" the day the logo changes.
+  const next = url ? ownedFileUrl(url, organizationId, [which]) : null;
+  if (url && !next) throw new Error("a letterhead picture must be a file this studio uploaded for it");
+
+  const column = which === "logo" ? studioSettings.logoUrl : studioSettings.signatureUrl;
+  const set = which === "logo" ? { logoUrl: next, updatedAt: new Date() } : { signatureUrl: next, updatedAt: new Date() };
+  const previous = await db().transaction(async (tx) => {
+    const [before] = await tx.select({ url: column }).from(studioSettings).where(eq(studioSettings.organizationId, organizationId)).for("update");
+    await tx
+      .insert(studioSettings)
+      .values({ organizationId, ...set })
+      .onConflictDoUpdate({ target: studioSettings.organizationId, set });
+    return before?.url ?? null;
+  });
+  await removeReplacedFile(previous, next, organizationId);
+  revalidateSettings();
+  return next;
 }
 
 /**

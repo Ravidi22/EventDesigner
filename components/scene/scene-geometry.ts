@@ -21,7 +21,8 @@
 // material's texture repeat is one number per material (1 / its repeat size) and the same wood
 // material serves every table in the room. The one exception is a stretched image, whose group's
 // UVs are normalised to 0–1 over its footprint, because "one copy over the whole shape" is a
-// per-body fact.
+// per-body fact — laid from above as the plan lays it, its top toward plan −y (`stretchedUv`), or
+// on a front panel's face, read from its front (`panelFaceUv`).
 //
 // THE TILT RULE (box and cylinder `tiltDeg`): the part is leaned about ITS OWN x axis, about its
 // base centre, before `rotDeg` turns it on the plan — so the base stays put and the part's own x
@@ -55,7 +56,7 @@ import { sweepTriangles } from "@/lib/scene/sweep";
 import { nearestOnLoop, skirtAt, skirtTurnShare } from "@/lib/scene/cloth";
 import { bloomMesh } from "@/lib/scene/flowers";
 import type { Point } from "@/lib/studio/hall";
-import { flattenEdge, type BuiltOutline } from "@/lib/studio/footprint";
+import { flattenEdge, sampledBounds, type BuiltOutline } from "@/lib/studio/footprint";
 import { bendCuts, clipSlab, panelPoint } from "@/lib/element/front";
 import { absoluteControlPoints } from "@/lib/studio/geometry";
 import { MM_PER_M, toWorld, worldRotationY } from "@/lib/scene/frame";
@@ -314,6 +315,149 @@ function insidePoints(p: { x: number; y: number }, pts: readonly { x: number; y:
   return inside;
 }
 
+/** How near a corner must lie to a triangle's edge to be ON it, metres (a panel is split in its own
+ *  frame, about its middle, where float32 holds far finer than this). */
+const TEE_EPS_M = 1e-5;
+
+/** A non-indexed geometry with every T-junction taken out (EVE-168, PR #126 review): a triangle
+ *  whose edge passes through a corner of another is cut in two at that corner, so every corner is a
+ *  vertex of every edge it lies on. three's triangulation (earcut) lays an edge straight along a line
+ *  several corners share — a row of windows at one sill: one edge from the first window's sill to
+ *  the last's, through the others' corners — and there the rasterizer leaves a crack. Every
+ *  attribute is carried along the edge (position, normal and uv are linear on a flat triangle); the
+ *  point itself is the corner's, exactly. The same geometry when there is nothing to cut. */
+export function splitTees(g: BufferGeometry): BufferGeometry {
+  const pos = g.getAttribute("position");
+  if (!pos || g.index || pos.count < 6) return g;
+  const names = Object.keys(g.attributes);
+  const attrs = names.map((n) => g.getAttribute(n));
+  // Each vertex as its attribute values, one after another (position's first).
+  const comp = (a: (typeof attrs)[number], i: number, k: number) => (k === 0 ? a.getX(i) : k === 1 ? a.getY(i) : k === 2 ? a.getZ(i) : a.getW(i));
+  const verts: number[][] = [];
+  for (let i = 0; i < pos.count; i++) {
+    const v: number[] = [];
+    for (const a of attrs) for (let k = 0; k < a.itemSize; k++) v.push(comp(a, i, k));
+    verts.push(v);
+  }
+  const P = (i: number): [number, number, number] => [pos.getX(i), pos.getY(i), pos.getZ(i)];
+  // The corners, once each, sorted along x so an edge asks only those within its own x range.
+  const seen = new Map<string, [number, number, number]>();
+  for (let i = 0; i < pos.count; i++) {
+    const p = P(i);
+    seen.set(`${Math.round(p[0] / TEE_EPS_M)},${Math.round(p[1] / TEE_EPS_M)},${Math.round(p[2] / TEE_EPS_M)}`, p);
+  }
+  const corners = [...seen.values()].sort((a, b) => a[0] - b[0]);
+  const firstAtOrPast = (x: number) => {
+    let lo = 0;
+    let hi = corners.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (corners[mid][0] < x) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  // The first corner strictly inside edge a→b, as its share along the edge and its point.
+  const onEdge = (a: [number, number, number], b: [number, number, number]): { u: number; p: [number, number, number] } | null => {
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const len2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    if (len2 < TEE_EPS_M * TEE_EPS_M) return null;
+    const x0 = Math.min(a[0], b[0]) - TEE_EPS_M;
+    const x1 = Math.max(a[0], b[0]) + TEE_EPS_M;
+    for (let k = firstAtOrPast(x0); k < corners.length && corners[k][0] <= x1; k++) {
+      const c = corners[k];
+      const w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      const u = (w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / len2;
+      if (!(u > 0 && u < 1)) continue;
+      const off = Math.hypot(w[0] - u * d[0], w[1] - u * d[1], w[2] - u * d[2]);
+      const along = Math.sqrt(len2);
+      if (off < TEE_EPS_M && u * along > TEE_EPS_M && (1 - u) * along > TEE_EPS_M) return { u, p: c };
+    }
+    return null;
+  };
+  // Where each attribute's values start in a vertex; position is found by name.
+  const at = names.indexOf("position");
+  const offs: number[] = [];
+  let o = 0;
+  for (const a of attrs) {
+    offs.push(o);
+    o += a.itemSize;
+  }
+  const P3 = (v: number[]): [number, number, number] => [v[offs[at]], v[offs[at] + 1], v[offs[at] + 2]];
+  const out: number[][] = [];
+  let cut = false;
+  // A stack taken from its end, filled last triangle first, and a cut triangle's two halves pushed
+  // second half first: the triangles come out in the order they went in, each cut one's halves where
+  // it stood (a see-through panel draws as it did). The halves go back on it, as they may cross
+  // further corners.
+  const todo: number[][][] = [];
+  for (let i = pos.count - pos.count % 3 - 3; i >= 0; i -= 3) todo.push([verts[i], verts[i + 1], verts[i + 2]]);
+  for (let guard = 0; todo.length; guard++) {
+    // A degenerate input that keeps cutting: the geometry as it came, never one with triangles lost.
+    if (guard >= 200000) return g;
+    const tri = todo.pop()!;
+    let split = false;
+    for (let k = 0; k < 3 && !split; k++) {
+      const a = tri[k];
+      const b = tri[(k + 1) % 3];
+      const c = tri[(k + 2) % 3];
+      const hit = onEdge(P3(a), P3(b));
+      if (!hit) continue;
+      const m = a.map((x, j) => x + (b[j] - x) * hit.u);
+      m[offs[at]] = hit.p[0];
+      m[offs[at] + 1] = hit.p[1];
+      m[offs[at] + 2] = hit.p[2];
+      todo.push([m, b, c], [a, m, c]);
+      split = cut = true;
+    }
+    if (!split) out.push(...tri);
+  }
+  if (!cut) return g;
+  const next = new BufferGeometry();
+  attrs.forEach((a, n) => {
+    const arr = new Float32Array(out.length * a.itemSize);
+    out.forEach((v, i) => {
+      for (let k = 0; k < a.itemSize; k++) arr[i * a.itemSize + k] = v[offs[n] + k];
+    });
+    next.setAttribute(names[n], new Float32BufferAttribute(arr, a.itemSize));
+  });
+  return next;
+}
+
+/** A flat panel's uv laid as boxGeometry lays a box's (`boxUv`: a wall's face round its openings),
+ *  metres in the panel's own frame — x across about its middle, y up from its base, z across its
+ *  thickness about the middle (panelGeometry, before it is placed). Each triangle by the way it
+ *  faces: front (+z) u from its −x end, back (−z) u from its +x end, both v up from the base; a top
+ *  (+y) or an underside (−y) u from the −x end, v across (top: from the +z side, underside: from the
+ *  −z); an end or a jamb facing +x u from the +z side, facing −x from the −z, v up. So a stretch reads
+ *  the same with a door cut in it and without, and where it meets a plain one. */
+function boxLaidUv(g: BufferGeometry, widthMm: number, thicknessMm: number): void {
+  const pos = g.getAttribute("position");
+  const uv = g.getAttribute("uv");
+  if (!pos || !uv || g.index) return;
+  const W = m(widthMm) / 2;
+  const D = m(thicknessMm) / 2;
+  const a = new Vector3();
+  const b = new Vector3();
+  const c = new Vector3();
+  for (let i = 0; i + 2 < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i);
+    b.fromBufferAttribute(pos, i + 1);
+    c.fromBufferAttribute(pos, i + 2);
+    const n = b.sub(a).cross(c.sub(a));
+    const [ax, ay, az] = [Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)];
+    for (let k = i; k < i + 3; k++) {
+      const x = pos.getX(k);
+      const y = pos.getY(k);
+      const z = pos.getZ(k);
+      if (az >= ax && az >= ay) uv.setXY(k, n.z > 0 ? x + W : W - x, y);
+      else if (ay >= ax) uv.setXY(k, x + W, n.y > 0 ? D - z : z + D);
+      else uv.setXY(k, n.x > 0 ? D - z : z + D, y);
+    }
+  }
+  uv.needsUpdate = true;
+}
+
 /** A box with rounded edges: the extrude of its rectangle, bevelled (base centre at 0, as boxGeometry). */
 function bevelledBox(w: number, d: number, h: number, bevelMm: number): BufferGeometry {
   const x = w / 2;
@@ -359,7 +503,13 @@ function panelGeometry(part: Extract<Part, { shape: "panel" }>): BufferGeometry 
       // Each hole is cut from the face outline round it (one outline: every hole).
       const mine = holes && (part.face.length === 1 ? holes : holes.filter((h) => h.outline.length > 0 && insidePoints(h.outline[0], o.outline)));
       const g = extrude(mine?.length ? shapeOf(o, -1, mine) : shapeOf(o, -1));
-      if (g) pieces.push(g);
+      if (!g) continue;
+      // Only a face that can have a T-junction pays for the search: one with holes (a corner of one
+      // ring in line with another's) or a wall's (`boxUv`, every stretch round its openings).
+      const whole = part.boxUv || mine?.length ? splitTees(g) : g;
+      if (whole !== g) g.dispose();
+      if (part.boxUv) boxLaidUv(whole, part.widthMm, t);
+      pieces.push(whole);
       continue;
     }
     // The face as a polygon, its curves sampled, then cut across into slabs.
@@ -1204,22 +1354,78 @@ function withColour(g: BufferGeometry): void {
   g.setAttribute("color", new Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3));
 }
 
-/** The group's UVs as fractions of its own footprint, so a stretched image is one copy over it — or,
- *  given a `frame` (MaterialRef.imageFrameMm), of that box about the body's origin, the picture's TOP
- *  toward plan −y as the plan draws it (a texture's v runs up, and plan +y is world +z: unflipped, a
- *  rug's print read as its mirror). */
-function normaliseUv(g: BufferGeometry, frame?: { w: number; d: number }): void {
+/** A contact shadow's UVs as fractions of its own plane, so its falloff is one copy over it (the
+ *  falloff is round: which way v runs does not show). */
+function normaliseUv(g: BufferGeometry): void {
   g.computeBoundingBox();
-  const box = frame
-    ? { min: { x: -frame.w / 2 / MM_PER_M, z: -frame.d / 2 / MM_PER_M }, max: { x: frame.w / 2 / MM_PER_M, z: frame.d / 2 / MM_PER_M } }
-    : g.boundingBox;
+  const box = g.boundingBox;
   if (!box) return;
   const w = Math.max(1e-6, box.max.x - box.min.x);
   const d = Math.max(1e-6, box.max.z - box.min.z);
   const pos = g.getAttribute("position");
   const uv = g.getAttribute("uv");
   if (!pos || !uv) return;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - box.min.x) / w, frame ? (box.max.z - pos.getZ(i)) / d : (pos.getZ(i) - box.min.z) / d);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - box.min.x) / w, (pos.getZ(i) - box.min.z) / d);
+  uv.needsUpdate = true;
+}
+
+/** A STRETCHED picture laid from above over a group's pieces: one copy over the box round them — or,
+ *  given a `frame` (MaterialRef.imageFrameMm, a print's), over that box about the body's origin — as
+ *  the plan lays it (components/surface-fill.tsx ImageFill): the picture's TOP toward plan −y, its
+ *  left toward −x. A texture's v runs UP the picture (flipY) and plan +y is world +z, so v = 1 is the
+ *  box's −z edge. Laid with v along +z, a rug's own picture, a table's top, a cloth's, a shape's own
+ *  read as their mirror in 3D (EVE-180; the print was turned the right way in #101). A side face
+ *  (a rug's edge) takes the row its top edge has. */
+function stretchedUv(pieces: readonly BufferGeometry[], frame?: { w: number; d: number }): void {
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  if (frame) {
+    minX = -frame.w / 2 / MM_PER_M;
+    maxX = frame.w / 2 / MM_PER_M;
+    minZ = -frame.d / 2 / MM_PER_M;
+    maxZ = frame.d / 2 / MM_PER_M;
+  } else {
+    for (const g of pieces) {
+      g.computeBoundingBox();
+      const b = g.boundingBox;
+      if (!b || b.isEmpty()) continue;
+      minX = Math.min(minX, b.min.x);
+      maxX = Math.max(maxX, b.max.x);
+      minZ = Math.min(minZ, b.min.z);
+      maxZ = Math.max(maxZ, b.max.z);
+    }
+    if (!(maxX >= minX && maxZ >= minZ)) return;
+  }
+  const w = Math.max(1e-6, maxX - minX);
+  const d = Math.max(1e-6, maxZ - minZ);
+  for (const g of pieces) {
+    const pos = g.getAttribute("position");
+    const uv = g.getAttribute("uv");
+    if (!pos || !uv) continue;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - minX) / w, (maxZ - pos.getZ(i)) / d);
+    uv.needsUpdate = true;
+  }
+}
+
+/** A FRONT panel's stretched picture: one copy over its own FACE, read from its front (plan +y, three
+ *  +z), as a tiled picture already lies on it — panelGeometry's faces keep the face's own x across and
+ *  its height up in metres (`walkOutline`'s (x, −y); a bent panel's from before it is bent), taken
+ *  here to 0..1 over the face's box: its top v = 1, its left (−x) u = 0. Laid from above
+ *  (`stretchedUv`), a panel's whole face was ONE row of the picture drawn down it (EVE-180). Its
+ *  edges take what the same map gives them; seen from behind, the picture is its mirror, as a tile's.
+ *  The box is the CURVES' (`sampledBounds`), not the corners': a bowed side or a face turned by
+ *  faceTurnDeg bulges past its vertices, and there v ran past 1 and the repeating texture drew a strip
+ *  of the picture's far edge (PR #124's review). Its 16 steps a curve hold every point the extrude's
+ *  `CURVE_SEGMENTS` 8 take, and a bent face is cut from those same samples. */
+function panelFaceUv(g: BufferGeometry, part: Extract<Part, { shape: "panel" }>): void {
+  const { minX, maxX, minY, maxY } = sampledBounds(part.face);
+  const uv = g.getAttribute("uv");
+  if (!uv || !(maxX > minX && maxY > minY)) return;
+  // The face's y is −up: its top is minY, at uv.y = −m(minY).
+  const u0 = m(minX);
+  const v0 = -m(maxY);
+  const w = m(maxX - minX);
+  const h = m(maxY - minY);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) - u0) / w, (uv.getY(i) - v0) / h);
   uv.needsUpdate = true;
 }
 
@@ -1309,23 +1515,29 @@ function patternFrame(g: BufferGeometry, shape: Part["shape"]): BufferGeometry {
 /** Every part placed in the body's frame and merged per effective material (a part's own, else the
  *  body's) — and, for a `keepPieces` body, per named part too. The caller owns the geometries. */
 export function bodyGeometry(body: BodyNode): Built[] {
-  const groups = new Map<string, { material: MaterialRef; piece?: PartKey; pieces: BufferGeometry[] }>();
+  const groups = new Map<string, { material: MaterialRef; piece?: PartKey; pieces: BufferGeometry[]; fromAbove: BufferGeometry[] }>();
   for (const part of body.parts) {
     const material = part.material ?? body.material;
     const piece = body.keepPieces ? part.piece : undefined;
     const key = JSON.stringify(material) + (piece === undefined ? "" : `|${piece}`);
     let group = groups.get(key);
     if (!group) {
-      group = { material, piece, pieces: [] };
+      group = { material, piece, pieces: [], fromAbove: [] };
       groups.set(key, group);
     }
     let g = partGeometry(part);
+    // A stretched picture lies on a front panel's FACE (`panelFaceUv`), on every other piece from
+    // above over the group (`stretchedUv`, below).
+    const onFace = part.shape === "panel" && isStretched(material);
+    if (onFace) panelFaceUv(g, part);
     g.applyMatrix4(partMatrix(part.at, rotDegOf(part)));
     if (material.pattern) g = patternFrame(g, part.shape);
     group.pieces.push(g);
+    if (!onFace) group.fromAbove.push(g);
   }
   const out: Built[] = [];
-  for (const { material, piece, pieces } of groups.values()) {
+  for (const { material, piece, pieces, fromAbove } of groups.values()) {
+    if (isStretched(material)) stretchedUv(fromAbove, material.imageFrameMm);
     // Foliage and petals are vertex-shaded (a blob's hollows, a frond's stem, a petal's heart): every
     // piece of either carries a colour, white where its shape has none (a hedge's core box, a bed's
     // heads) — a merge of pieces with and without one would drop them all. The same holds for ANY
@@ -1335,7 +1547,7 @@ export function bodyGeometry(body: BodyNode): Built[] {
     const geometry = mergeNonIndexed(pieces);
     for (const p of pieces) p.dispose();
     // A contact shadow's falloff is stretched once over its plane, as a stretched picture is.
-    if (isStretched(material) || material.kind === "contact") normaliseUv(geometry, isStretched(material) ? material.imageFrameMm : undefined);
+    if (material.kind === "contact" && !isStretched(material)) normaliseUv(geometry);
     geometry.computeBoundingSphere();
     out.push(piece === undefined ? { geometry, material } : { geometry, material, piece });
   }
@@ -1541,6 +1753,7 @@ export function geometrySignature(body: BodyNode): string {
           num(p.bevel.mm * 1000);
           num(p.bevel.segments);
         }
+        if (p.boxUv) str("boxUv");
         break;
       case "tube":
         num(p.r);

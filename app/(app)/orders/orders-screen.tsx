@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Inbox, Phone } from "lucide-react";
 import { answerOrder } from "@/lib/orders/actions";
 import { ORDER_STATUS_LABEL, type IncomingOrder, type OrderStatus } from "@/lib/orders/types";
@@ -23,11 +23,13 @@ const ANSWERS: { status: OrderStatus; label: string; variant: "primary" | "outli
 
 // The page hands over the inbox as the read it started and did not wait for (spec 2026-11-29 §3.6):
 // until it lands the screen is order skeletons (./orders-pending.tsx).
-export function OrdersScreen({ data }: { data: IncomingOrder[] | Promise<IncomingOrder[]> }) {
+/** `notice`: a supplier's first steps (components/first-steps.tsx), above the orders whatever their state. */
+export function OrdersScreen({ data, notice }: { data: IncomingOrder[] | Promise<IncomingOrder[]>; notice?: ReactNode }) {
   const { value, error, retry } = useResolved(data);
   if (!value) {
     return (
       <div className={PAGE_GUTTER} aria-busy={!error}>
+        {notice}
         {error ? (
           <p role="alert" className="mb-4 flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
             לא ניתן לטעון את ההזמנות
@@ -41,10 +43,10 @@ export function OrdersScreen({ data }: { data: IncomingOrder[] | Promise<Incomin
       </div>
     );
   }
-  return <OrdersBody initial={value} />;
+  return <OrdersBody initial={value} notice={notice} />;
 }
 
-function OrdersBody({ initial }: { initial: IncomingOrder[] }) {
+function OrdersBody({ initial, notice }: { initial: IncomingOrder[]; notice?: ReactNode }) {
   const [orders, setOrders] = useState(initial);
   const [reply, setReply] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -65,6 +67,7 @@ function OrdersBody({ initial }: { initial: IncomingOrder[] }) {
   if (orders.length === 0) {
     return (
       <div className={PAGE_GUTTER}>
+        {notice}
         <EmptyState
           icon={Inbox}
           title="עדיין אין הזמנות"
@@ -76,6 +79,7 @@ function OrdersBody({ initial }: { initial: IncomingOrder[] }) {
 
   return (
     <div className={PAGE_GUTTER}>
+      {notice}
       {error && (
         <p className="mb-4 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink" role="alert">
           {error}

@@ -29,7 +29,7 @@ import { Tooltip } from "@/components/tooltip";
 import { HeaderSearchProvider } from "@/components/header-search-context";
 import { MainScrollProvider } from "@/components/main-scroll";
 import { HeaderSlotProvider } from "@/components/header-slot";
-import { requestNewEvent } from "@/components/new-event-request";
+import { requestNewEvent, useNewEventRequest } from "@/components/new-event-request";
 import { SidePanel } from "@/components/side-panel";
 import { OrgKindProvider } from "@/components/org-kind-context";
 import { useRoleCan } from "@/components/studio-role-context";
@@ -135,6 +135,13 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
   const [creating, setCreating] = useState(false);
   // Mounted from the first opening on (it keeps its <dialog> for showModal), never before.
   const [dialogMounted, setDialogMounted] = useState(false);
+  // A studio page that asks for a new event (the first steps, the studio with no event open) gets the
+  // shell's own dialog. A hall's pages answer for themselves (components/new-event-request.tsx).
+  useNewEventRequest(() => {
+    if (user.orgKind !== "studio") return;
+    setDialogMounted(true);
+    setCreating(true);
+  });
   // The top bar's own node, for a page that fills it (HeaderSlot). A callback ref into state, so the
   // page renders into it on the pass after the bar mounts.
   const [slot, setSlot] = useState<HTMLElement | null>(null);
