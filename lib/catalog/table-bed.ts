@@ -12,8 +12,9 @@
 // (bedAlongRuns) — a drawing only: each member's bed is still its own quote line (bedLengthMm).
 //
 // What is set down on a bed stands IN it (DECIDE 12, EVE-161): an item whose middle is over a bed's
-// outline stands on the bed's height in the room (DressingSpot.inBed, components/footprint-shape.tsx),
-// and every plan draws it over the bed (paintOrder). Derived every draw, like the bed: nothing stored.
+// outline stands among its heads in the room, at IN_BED_SHARE of its height (DressingSpot.inBed,
+// components/footprint-shape.tsx; lib/scene/tables.ts), and every plan draws it over the bed
+// (paintOrder). Derived every draw, like the bed: nothing stored.
 
 import type { Point } from "@/lib/design-document/types";
 import type { Footprint } from "@/lib/studio/footprint";
@@ -32,7 +33,8 @@ export interface BedSpec {
 }
 
 /** How high a bed stands on the top: the row's own height, else BED_HEIGHT_MM. The room builds the
- *  bed to it and stands what is set down IN the bed on it (EVE-161), so the two never disagree. */
+ *  bed to it and stands what is set down IN the bed among its heads by it (EVE-161), so the two never
+ *  disagree. */
 export function bedHeightMm(product: { dimensions?: { heightMm?: number } } | undefined): number {
   const h = product?.dimensions?.heightMm;
   return h && h > 0 ? h : BED_HEIGHT_MM;

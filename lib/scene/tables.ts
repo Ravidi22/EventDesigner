@@ -94,6 +94,16 @@ export const FOOT_MM = 30;
 export const SQUARE_TOLERANCE = 0.1;
 /** An arrangement in a vessel stands at this share of the vessel's height (DECIDE 7). */
 export const VASE_RIM_SHARE = 0.9;
+/** What is set down IN a table garden (DECIDE 12, EVE-161) stands at this share of the bed's height,
+ *  so its foot is hidden among the heads — never on the bed's top line, where it floated (the review of
+ *  PR #137), nor on the table, where a centrepiece was buried to its shoulders. The cover's heads ride a
+ *  cap from H - min(H, 1.15 x its half-width) up to H (lib/scene/flower-cover.ts sectionOf): measured on
+ *  a 25 cm bed of roses, lisianthus and eucalyptus down a long table, they stand at 146-200 mm (median
+ *  181; 158-200 along its middle line, where items stand), its eucalyptus at 75 mm. At 0.6 the foot is
+ *  150 mm up: under every head of the middle line, so the blooms close round it; on a round table's
+ *  dome, whose middle is higher, a few cm deeper still; and well above the foliage, so the item rises
+ *  out of the flowers whole (lib/catalog/table-bed-items.check.ts holds it between the two). */
+export const IN_BED_SHARE = 0.6;
 /** An author label floats this far above the top. */
 export const LABEL_ABOVE_MM = 400;
 /** A bare table with no shade and no fill: timber. */
@@ -645,11 +655,12 @@ export function dressingOf(
     const kind = symbolOf(product, footprint);
     const ctx = itemContextOf(p, product, resolved, footprint, author);
     // A table garden is built to the height the plan reads for it (bedHeightMm): a row with no height
-    // of its own stands BED_HEIGHT_MM, and what is set down in it stands on that (EVE-161).
+    // of its own stands BED_HEIGHT_MM, and what is set down in it stands among its heads (EVE-161).
     if (spot.bed) ctx.heightMm = spot.bed.heightMm;
     const standAt = (z: number) => transform(vec3(spot.at.x, spot.at.y, z), spot.rotation, !!p.mirrored, p.scale || 1);
-    // What is set down IN a table garden stands on the bed, not on the top under it (DECIDE 12).
-    let z = topZ + (spot.inBed?.heightMm ?? 0);
+    // What is set down IN a table garden stands among its heads, not on the top under it (DECIDE 12):
+    // IN_BED_SHARE of the bed's height as built.
+    let z = topZ + (spot.inBed ? IN_BED_SHARE * spot.inBed.heightMm : 0);
     // Its contact on the top (./contact.ts), once — under the vase when it stands in one — the size
     // of its FOOT, not its spread (a candelabrum's arms reach far over a small base). A runner is a
     // cover, not a mass; an item in a bed stands among flowers, and a dark patch on the top under the
