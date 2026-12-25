@@ -221,7 +221,21 @@ async function main() {
     // An issue under an entity holds the entity's row FOR SHARE from before its number until it
     // commits; a renumber or a delete locks the row FOR UPDATE and asks "used?" only under that lock.
     // Each side is played here by hand, in a transaction held open while the real action runs.
-    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    // The held side waits until the action's backend is QUEUED behind its lock (pg_blocking_pids, read
+    // on another connection of the pool), never a fixed sleep a slow CI runner could outrun: had the
+    // action not reached the lock yet, the race would not be played and the check would pass blind.
+    const queuedBehind = async (holder: number, other: Promise<unknown>) => {
+      let settled = false;
+      void other.then(() => (settled = true));
+      for (const until = Date.now() + 20_000; Date.now() < until && !settled; ) {
+        const waiting = await database.execute(sql`select pid from pg_stat_activity where ${holder} = any(pg_blocking_pids(pid))`);
+        if (waiting.length > 0) return;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      throw new Error(settled ? `the action finished without waiting on backend ${holder}'s lock: ${String(await other)}` : `nothing queued behind backend ${holder} in 20 s`);
+    };
+    const backendOf = async (tx: Parameters<Parameters<typeof database.transaction>[0]>[0]) =>
+      Number((await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`))[0].pid);
     const two = await saveLegalEntity(null, { name: "ישות לשינוי מספר", vatStatus: "company", number: "512222222" });
     if (isError(two)) throw new Error(two.error);
     const three = await saveLegalEntity(null, { name: "ישות למחיקה", vatStatus: "company", number: "513333333" });
@@ -240,7 +254,7 @@ async function main() {
     await database.transaction(async (tx) => {
       await tx.select({ id: legalEntities.id }).from(legalEntities).where(eq(legalEntities.id, renumbered.id)).for("update");
       issuing = issuePaymentRequest(atVenue2, { amount: 100, dueDate: "2027-08-01" }).catch((e: unknown) => e);
-      await sleep(500); // the issue has read the entity and now waits on its row
+      await queuedBehind(await backendOf(tx), issuing); // the issue has read the entity and now waits on its row
       await tx.update(legalEntities).set({ number: "514444444" }).where(eq(legalEntities.id, renumbered.id));
     });
     const midway = await issuing;
@@ -253,7 +267,7 @@ async function main() {
     await database.transaction(async (tx) => {
       await tx.select({ id: legalEntities.id }).from(legalEntities).where(eq(legalEntities.id, doomed.id)).for("share");
       deleting = deleteLegalEntity(doomed.id).catch((e: unknown) => e);
-      await sleep(500); // the delete now waits on the row
+      await queuedBehind(await backendOf(tx), deleting); // the delete now waits on the row
       // The issue's own insert, copied off a real row into the doomed entity's series.
       await tx.execute(
         sql`insert into billing_documents select (jsonb_populate_record(null::billing_documents, to_jsonb(b) || jsonb_build_object('id', gen_random_uuid(), 'kind', 'receipt', 'series', ${`receipt@${doomed.id}`}::text, 'number', 1))).* from billing_documents b where b.id = ${ePay.id}`,
