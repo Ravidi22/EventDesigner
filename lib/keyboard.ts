@@ -15,14 +15,26 @@ export function isTypingTarget(): boolean {
 // a dialog that HOLDS it (the shape editor's plan, in the catalog drawer) still lets it have its keys.
 export function keyIsDialogs(e: Event, inside?: Element | null): boolean {
   if (typeof document === "undefined") return false;
-  const holds = (d: Element) => !!inside && d.contains(inside);
+  const fact = (d: Element) => ({ holds: !!inside && d.contains(inside) });
   const own = e.target instanceof Element ? e.target.closest("dialog") : null;
-  if (own) return !holds(own);
-  try {
-    return [...document.querySelectorAll("dialog")].some((d) => d.matches(":modal") && !holds(d));
-  } catch {
-    return false; // a browser without :modal — the dialog's own keys still went to it above
+  let modals: Element[] = [];
+  if (!own) {
+    try {
+      modals = [...document.querySelectorAll("dialog")].filter((d) => d.matches(":modal"));
+    } catch {
+      // a browser without :modal: no modal is known, and the dialog's own keys still went to it
+    }
   }
+  return dialogTakesKey(own ? fact(own) : null, modals.map(fact));
+}
+
+/** keyIsDialogs's DECISION, apart from the DOM (EVE-183, `check:keyboard`). `own`: the <dialog> the
+ *  key's target is in, null when it is in none; `modals`: every open modal dialog. `holds`: that
+ *  dialog holds the canvas asking. The target's own dialog decides; else any open modal that does not
+ *  hold the canvas takes the key. */
+export function dialogTakesKey(own: { holds: boolean } | null, modals: readonly { holds: boolean }[]): boolean {
+  if (own) return !own.holds;
+  return modals.some((d) => !d.holds);
 }
 
 // Multi-select modifier for every clickable thing on a plan (walls, corners, zones, features,
