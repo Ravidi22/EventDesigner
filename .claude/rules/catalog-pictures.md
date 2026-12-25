@@ -17,13 +17,13 @@ paths:
 
 # How catalog items are drawn and built — symbols, textures, 3D recipes
 
-Per-category pictures on the plan and recipes in the 3D room. For a new category or a 3D rebuild, use the `rebuilding-a-catalog-category-in-3d` skill. This is the short form: each rule's reasoning, history and "how it breaks" list is in `docs/decisions/catalog-pictures.md` under the same bold title — Grep for the title there and read that entry before changing the code it covers.
+Per-category pictures on the plan and recipes in the 3D room. For a new category or a 3D rebuild, use the `rebuilding-a-catalog-category-in-3d` skill. Reasoning, history, how it breaks: `docs/decisions/catalog-pictures.md`, same bold titles — read it before changing that code.
 
 - **The bug round of 2026-11-21 (design docs/superpowers/specs/2026-11-21-bug-round-design.md).**
   - Edge items (`lib/design-document/edge-copy.ts`, `lib/design-document/edge-touch.ts`): copy and paste act on the ONE picked stair or banquette; items that touch stay touching. Dressing perched on a banquette that went is dropped when an edit or gesture ENDS, never on a drag frame (`dropOrphanPerches`, `lib/design-document/perch.ts`). Don't join banquettes that only touch — the user asked for two pieces (`joinRuns` never joins a bench; flights still join).
   - Material: `materialOf` (`lib/catalog/material.ts`) resolves shape → shade → product → the recipe's old guess; never stored as a texture.
   - `MapAppearance.candles` = `CandleSpec` (`lib/catalog/candles.ts`), absent = the old candles. `MapAppearance.fire` = `FireSpec` (`lib/catalog/fire.ts`), one `fireLayout` for plan and room.
-  - קאנט (`lib/catalog/kant.ts`): billed per metre (`MeasureContext.edgeRunMm`), ONE `Border` band (`kantBorderStrips`). The table garden (`lib/catalog/table-bed.ts`) is derived every draw; a block whose members all wear the SAME bed row gets ONE bed (`bedAlongRuns`), billed per table; spot readers pass `eachBed` (`check:dressing-units`).
+  - קאנט (`lib/catalog/kant.ts`): billed per metre (`edgeRunMm`), ONE `Border` band (`kantBorderStrips`). The table garden (`table-bed.ts`) is derived per draw; a block all in the SAME bed row gets ONE bed (`bedAlongRuns`), billed per table; spot readers: `eachBed` (`check:dressing-units`). An item whose MIDDLE is over a bed (a block-mate's too) stands IN it (EVE-161, `inBed`): 3D at `IN_BED_SHARE` of its height, no contact; plans: `paintOrder`.
 
 - **The supplier gaps round of 2026-11-25 (plan docs/superpowers/specs/2026-11-25-supplier-gaps-design.md).**
   - Supplier rows come from `scripts/data/suppliers/`, re-seeded with `supplier-seed.ts all --refresh`. Sami's corrections live in sami.ts's `AUDIT` table; its `pieces` win over every rule.

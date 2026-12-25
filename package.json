@@ -169,6 +169,7 @@
     "check:fire": "tsx lib/catalog/fire.check.ts",
     "check:kant": "tsx lib/catalog/kant.check.ts",
     "check:table-bed": "tsx lib/catalog/table-bed.check.ts",
+    "check:table-bed-items": "tsx lib/catalog/table-bed-items.check.ts",
     "db:seed": "tsx lib/db/seed.ts",
     "db:reset": "tsx lib/db/reset.ts && tsx lib/db/seed.ts",
     "db:verify": "tsx lib/db/verify-roundtrip.ts",
