@@ -215,6 +215,10 @@ export async function completeOnboarding(input: {
   return { home: opened.home, venueId: opened.venueId };
 }
 
+/** What a disabled person hears after the RIGHT password (EVE-41) — and Google's callback says the same
+ *  through /login?error=ACCOUNT_DISABLED (app/login/login-screen.tsx). */
+const ACCOUNT_DISABLED = "החשבון הושבת. לפרטים פנו לתמיכה.";
+
 export async function signIn(input: {
   email: string;
   password: string;
@@ -239,6 +243,9 @@ export async function signIn(input: {
     if (result.code === "EMAIL_NOT_VERIFIED") {
       return { error: "צריך לאשר את כתובת האימייל. שלחנו אליה קישור אימות.", field: "email" };
     }
+    // Disabled by Eve's team (EVE-41, lib/auth/auth.ts session.create.before) — also only reachable
+    // with the right password.
+    if (result.code === "ACCOUNT_DISABLED") return { error: ACCOUNT_DISABLED };
     return { error: "האימייל או הסיסמה שגויים", field: "password" };
   }
 
@@ -261,7 +268,7 @@ export async function signInFromForm(formData: FormData): Promise<void> {
     remember: formData.get("remember") === "on",
   });
   if (result.error) {
-    const query = new URLSearchParams({ error: "credentials" });
+    const query = new URLSearchParams({ error: result.error === ACCOUNT_DISABLED ? "ACCOUNT_DISABLED" : "credentials" });
     if (next) query.set("next", next);
     redirect(`/login?${query}`);
   }

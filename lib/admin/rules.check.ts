@@ -1,6 +1,6 @@
 // npm run check:admin — the admin console's pure rules (EVE-41, lib/admin/rules.ts): a business's
 // state chip, "drew a hall", the storage figure, and how the lists read a date.
-import { daysWaiting, formatBytes, lastSeenLabel, parseBusinessFilter, parseId, parsePeopleFilter, stateOf, STATE_LABEL, type BusinessState } from "./rules";
+import { daysWaiting, formatBytes, summaryLine, lastSeenLabel, parseBusinessFilter, parseId, parsePeopleFilter, stateOf, STATE_LABEL, type BusinessState } from "./rules";
 
 const failures: string[] = [];
 const assert = (c: boolean, m: string) => {
@@ -24,6 +24,11 @@ is({ closed: true, everyoneDisabled: true }, "closed", "a closed business whose 
 is({ closed: true, hallsDrawn: 0 }, "closed", "closed wins over not drawn");
 for (const s of ["active", "not_drawn", "stuck_verification", "disabled", "closed"] as const) assert(!!STATE_LABEL[s], `${s} has a label`);
 assert(STATE_LABEL.not_drawn === "טרם שרטט" && STATE_LABEL.stuck_verification === "תקוע באימות", "the board's words");
+
+// ── The line above the table. ────────────────────────────────────────────────────────────────────
+assert(summaryLine("week", { signedUp: 8, drew: 5, stuck: 2 }) === "השבוע נרשמו 8 עסקים · 5 כבר שרטטו אולם · 2 תקועים באימות המייל", "the board's sentence");
+assert(summaryLine("month", { signedUp: 1, drew: 1, stuck: 1 }) === "החודש נרשם עסק אחד · אחד כבר שרטט אולם · אחד תקוע באימות המייל", "singulars, and the period follows the filter");
+assert(summaryLine("ever", { signedUp: 0, drew: 0, stuck: 0 }).startsWith("מאז ומעולם נרשמו 0 עסקים"), "ever");
 
 // ── Bytes. ───────────────────────────────────────────────────────────────────────────────────────
 assert(formatBytes(0) === "0 ב׳", `0 → ${formatBytes(0)}`);

@@ -28,6 +28,8 @@ const GOOGLE_OUTCOME: Record<string, string> = {
 function returnedError(code: string | null): string | null {
   if (!code || code === "access_denied") return null;
   if (code === "credentials") return "האימייל או הסיסמה שגויים";
+  // Disabled by Eve's team (EVE-41): the form's no-script path and Google's callback both land here.
+  if (code === "ACCOUNT_DISABLED") return "החשבון הושבת. לפרטים פנו לתמיכה.";
   // The code step's ten minutes ran out, or it was opened with no sign-in pending (/login/code).
   if (code === "expired") return "הזמן להזנת הקוד עבר. התחברו שוב.";
   if (code === "signup_disabled") return GOOGLE_OUTCOME["no-account"];

@@ -15,7 +15,7 @@ import {
   Inbox,
   CalendarHeart,
   UtensilsCrossed,
-  DoorOpen,
+  ShieldCheck,
   LogOut,
   type LucideIcon,
 } from "lucide-react";
@@ -64,8 +64,9 @@ interface NavItem {
   for?: readonly OrgKind[];
 }
 
-/** The operator's desk (lib/access/, spec 2026-12-04) — only for OPERATOR_EMAILS, last in the list. */
-const WAITLIST_ROW: NavItem = { href: "/admin/access", label: "רשימת המתנה", icon: DoorOpen };
+/** Eve's own desk (/admin, EVE-41: businesses, people, the waitlist) — only for OPERATOR_EMAILS, last
+ *  in the list. */
+const ADMIN_ROW: NavItem = { href: "/admin", label: "ניהול Eve", icon: ShieldCheck, match: (p) => p.startsWith("/admin") };
 
 const GENERAL: NavItem[] = [
   { href: "/dashboard", label: "לוח בקרה", icon: LayoutDashboard, for: ["studio", "venue"] },
@@ -102,7 +103,7 @@ const TITLES: { test: (p: string) => boolean; title: string }[] = [
   { test: (p) => p.startsWith("/orders"), title: "הזמנות" },
   { test: (p) => p.startsWith("/gallery"), title: "גלריה ומצגות" },
   { test: (p) => p.startsWith("/settings"), title: "הגדרות" },
-  { test: (p) => p.startsWith("/admin/access"), title: "רשימת המתנה" },
+  { test: (p) => p.startsWith("/admin"), title: "ניהול Eve" },
 ];
 
 /** The surfaces OF an event (components/event-surface.tsx): their top bar names the event, not the
@@ -116,7 +117,7 @@ export interface ShellUser {
   email: string;
   /** A designer's studio or a supplier — which rows the sidebar has, and where the wordmark goes. */
   orgKind: OrgKind;
-  /** One of OPERATOR_EMAILS (lib/access/): the sidebar gets the waitlist's row. */
+  /** One of OPERATOR_EMAILS (lib/access/): the sidebar gets ניהול Eve's row. */
   operator?: boolean;
 }
 
@@ -171,7 +172,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
       : user.orgKind === "venue" && (pathname.startsWith("/dashboard") || pathname.startsWith("/bookings"));
   const nav = [
     ...GENERAL.filter((item) => (item.for ?? ["studio"]).includes(user.orgKind)),
-    ...(user.operator ? [WAITLIST_ROW] : []),
+    ...(user.operator ? [ADMIN_ROW] : []),
   ];
 
   // Someone who signed up without giving a name still needs something to see themselves as, and the

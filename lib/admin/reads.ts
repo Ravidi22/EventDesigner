@@ -6,8 +6,9 @@
 // never a query per row. "Drew a hall" (D2) is a venue whose structure has at least one wall, counted
 // in SQL (WALLS below). Storage is not here: it is the bucket's listing, counted when the drawer asks
 // (D3, ./actions.ts fetchStorage).
-import { and, count, desc, eq, gte, ilike, inArray, isNotNull, max, or, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, max, or, sql, type SQL } from "drizzle-orm";
 import {
+  accessRequests,
   authAccounts,
   billingDocuments,
   designDocuments,
@@ -281,4 +282,10 @@ export async function businessDetail(database: Database, organizationId: string,
     lastDesignAt: design?.at ? new Date(design.at).toISOString() : null,
     isOperatorsOwn: organizationId === operator.organizationId,
   };
+}
+
+/** How many wait on the waitlist — the רשימת המתנה tab's count. */
+export async function waitingCount(database: Database): Promise<number> {
+  const [row] = await database.select({ n: count() }).from(accessRequests).where(isNull(accessRequests.approvedAt));
+  return Number(row?.n ?? 0);
 }

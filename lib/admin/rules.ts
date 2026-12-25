@@ -14,6 +14,24 @@ export const STATE_LABEL: Record<BusinessState, string> = {
   closed: "סגור",
 };
 
+/** What a business is, as the lists say it — never guessing a gender (מעצב/ת). */
+export const KIND_WORD: Record<OrgKind, string> = { studio: "מעצב/ת אירועים", supplier: "ספק", venue: "אולם / מתחם" };
+
+/** A studio person's role, the same way. */
+export const ROLE_WORD: Record<"owner" | "designer" | "crew", string> = { owner: "בעלים", designer: "מעצב/ת", crew: "צוות" };
+
+/** The summary sentence's first word, after the period filter. */
+export const SINCE_WORD: Record<Since, string> = { week: "השבוע", month: "החודש", ever: "מאז ומעולם" };
+
+/** "השבוע נרשמו 8 עסקים · 5 כבר שרטטו אולם · 2 תקועים באימות המייל" — the quiet line above the
+ *  table (no hero-metric cards). */
+export function summaryLine(since: Since, s: { signedUp: number; drew: number; stuck: number }): string {
+  const signed = s.signedUp === 1 ? `${SINCE_WORD[since]} נרשם עסק אחד` : `${SINCE_WORD[since]} נרשמו ${s.signedUp} עסקים`;
+  const drew = s.drew === 1 ? "אחד כבר שרטט אולם" : `${s.drew} כבר שרטטו אולם`;
+  const stuck = s.stuck === 1 ? "אחד תקוע באימות המייל" : `${s.stuck} תקועים באימות המייל`;
+  return [signed, drew, stuck].join(" · ");
+}
+
 /** The chip's tone (components/status-chip.tsx): a word AND a fill, so it survives black-and-white print. */
 export const STATE_TONE: Record<BusinessState, "success" | "neutral" | "warn" | "alert"> = {
   active: "success",
