@@ -66,25 +66,14 @@ jobs:
 
   # Studio B calls every server action with studio A's ids (EVE-23), against a throwaway Postgres
   # of Neon's major version that lives only for this job.
+  #
+  # That Postgres comes from npm, not from a container registry (EVE-174): a service container pulled
+  # anonymously from Docker Hub (429 on 2026-12-16) and then from Amazon's public mirror ("Data limit
+  # exceeded" on 2026-12-25) failed every PR's isolation before a line of ours ran; both throttle
+  # GitHub's shared runners. scripts/local-postgres/server.ts starts Postgres 18 from the
+  # embedded-postgres package for DATABASE_URL, detached, so it runs until the job ends.
   isolation:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        # Docker's official image through Amazon's public mirror, not Docker Hub: Docker Hub
-        # rate-limits anonymous pulls from GitHub's shared runners (429 on 2026-12-16 failed every
-        # PR's isolation before a line of ours ran). Same image, same tags.
-        image: public.ecr.aws/docker/library/postgres:18
-        env:
-          POSTGRES_USER: eve
-          POSTGRES_PASSWORD: eve
-          POSTGRES_DB: eve
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U eve"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       DATABASE_URL: postgres://eve:eve@localhost:5432/eve
     steps:
@@ -93,7 +82,14 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          # The binaries' own lockfile too, so the npm cache keeps them.
+          cache-dependency-path: |
+            package-lock.json
+            scripts/local-postgres/package-lock.json
       - run: npm ci
+      # --ignore-scripts: the one install script there (the binaries' symlinks) is run by server.ts.
+      - run: npm ci --prefix scripts/local-postgres --ignore-scripts --no-audit --no-fund
+      - run: npm run db:local -- --dir "$RUNNER_TEMP/postgres"
       - run: npm run db:migrate
       - run: npm run db:verify:isolation
       # The account lifecycle against the same throwaway database: close, reopen, the erase sweep,
@@ -110,6 +106,9 @@ jobs:
       - run: npm run db:verify:venue
       # An AI app connecting (EVE-117): discovery, registration, approval, tokens, refresh, revoke.
       - run: npm run db:verify:ai-connections
+      - name: Postgres's log
+        if: failure()
+        run: cat "$RUNNER_TEMP/postgres/server.log" || true
 
   build:
     runs-on: ubuntu-latest

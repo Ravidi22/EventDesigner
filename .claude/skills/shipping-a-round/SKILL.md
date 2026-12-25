@@ -33,9 +33,10 @@ When asked to "pull the comments and fix them":
 
 ## After a merge
 
+- The release checklist (deployment, both schemas, smoke test, rollback) is `docs/release.md`.
 - If the merged head branch was not deleted, GitHub does not retarget the next stacked PR: `gh pr edit <next> --base master`. Deleting each merged head branch makes the next PR retarget itself.
 - Move Jira tasks to Done only now.
-- Two PRs merged minutes apart can break master together (a shared check). Re-run `npm run checks` on master after a merge pair.
+- Two PRs merged minutes apart can break master together (a shared check). Re-run `npm run typecheck && npm run lint && npm run checks` on master after a merge pair (`checks` alone skips the type errors that usually do it); master's CI run is the answer.
 
 ## Gotchas
 
