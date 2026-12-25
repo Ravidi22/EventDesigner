@@ -6,7 +6,7 @@ Written for whoever operates Eve on the day something was deleted or broken. Rea
 
 ⚠ **Not yet, as of 2026-12-25.** The five `BACKUP_` secrets are missing, so each nightly run is skipped. It still shows green, with the warning "production was NOT backed up", and the bucket holds no dump. Until the secrets are set, the copies that exist are the dump taken by hand before a migration (`docs/release.md` §1 step 2) and Neon's own restore. Everything below describes the job once it runs. Once the secrets are in and the repository variable `BACKUP_REQUIRED` is `true`, a run that finds a secret missing fails instead.
 
-Who hears about a failed run: GitHub emails a failed *scheduled* run to the user who last changed the workflow's `cron:` line (Ravid, since EVE-13), or who last re-enabled the schedule, and only if that account has Actions email notifications on (GitHub → Settings → Notifications → Actions). A failed "Run workflow" goes to whoever started it. Nobody else is told.
+Who hears about a failed run: GitHub emails a failed *scheduled* run to the user who last changed the workflow's `cron:` line (Ravid, since EVE-13), or who last re-enabled the schedule, and only if that account has Actions email notifications on (GitHub → Settings → Notifications → Actions). A failed "Run workflow" goes to whoever started it. Nobody else is told. And in a public repository, GitHub turns a schedule off after 60 days with no activity in the repository; Actions → Backup then offers to turn it back on.
 
 Every night `.github/workflows/backup.yml` does three things:
 
@@ -14,7 +14,7 @@ Every night `.github/workflows/backup.yml` does three things:
 2. Restores that dump into a throwaway Postgres and checks it: the same tables came back, the migrations record and the billing-document trigger are there, and there is at least one business and one person. If any check fails, the run fails.
 3. Stores the dump in the private backup bucket as `db/eve-YYYY-MM-DD-HHMM.dump`, with its size and every table's row count beside it (`db/eve-YYYY-MM-DD-HHMM.dump.counts.json`). Then it copies every photo into `media/` in the same bucket, when the `BACKUP_MEDIA_BUCKET` secret is set; otherwise the summary says "Photos: not copied".
 
-Dumps and their counts are kept for as long as the bucket's lifecycle rule says (30 days on `db/` and `failed/` is what the setup asks for). The photo copy is never pruned: a photo deleted in the app stays in the copy.
+Each night's dump is also copied to `monthly/eve-YYYY-MM.dump` (with its `.counts.json`). Every night of a month overwrites it, so what stays is the month's last night. The bucket's lifecycle rules keep `db/` for 35 days, `monthly/` for 400 days and `failed/` for 14 days. There are two tiers because expiry by age goes on deleting when the nightly stops: after 35 days without a run, `db/` is empty, and `monthly/` still holds a year. The photo copy is never pruned: a photo deleted in the app stays in the copy.
 
 To see that last night's run happened: GitHub → Actions → Backup. The run's summary gives the file name and says every check passed. It shows no row counts and no sizes: the repository is public, and so are its Actions logs and summaries. The figures are in the bucket, in the `.counts.json` beside each dump: compare two nights' files to see whether rows went missing. A rehearsal (a pull request) still lists its row counts, which come from an empty database.
 
@@ -29,7 +29,7 @@ When a run fails, its public log names the step that failed and says nothing els
 ## You need
 
 - PostgreSQL 18 command-line tools (`pg_restore`, `psql`) on your machine. The Windows installer from postgresql.org has a "Command Line Tools" option; nothing else from it is needed.
-- The dump file: Cloudflare dashboard → R2 → the backup bucket → `db/` → download.
+- The dump file: Cloudflare dashboard → R2 → the backup bucket → `db/` → download. `db/` goes back 35 days. For anything older, `monthly/eve-YYYY-MM.dump` is the last night of that month, kept for 400 days. It restores exactly like a file from `db/`, in the steps below.
 
 ## Restore the whole database beside production
 
@@ -68,3 +68,77 @@ The app stores a photo's address, and the last part of the address is its key (`
 The nightly check proves the dump restores into a plain Postgres. It does not prove the steps above on Neon. Do them once on a quiet day, up to step 5, and write the date here:
 
 - Rehearsed on Neon: _not yet_
+
+## The job's credentials and the bucket's rules
+
+Each of these is set up once, and redone the same way to rotate a credential. Each credential may do only what the job does (EVE-181).
+
+### The database: a role that may only read
+
+The job reads production; it never writes. So `BACKUP_DATABASE_URL` is not the owner role's address. It is the address of a role made in SQL: a role made in Neon's console joins `neon_superuser`. In Neon's SQL Editor, on the production branch, run this as the role that runs the migrations (the owner). Neon wants a password of at least 12 characters mixing lower case, upper case, digits and symbols; use a long random one.
+
+```sql
+CREATE ROLE backup_reader LOGIN PASSWORD '<a long random password>';
+GRANT pg_read_all_data TO backup_reader;
+```
+
+If Neon refuses the `GRANT` (its documentation gives `neon_superuser` no ADMIN option on `pg_read_all_data`, so it may), use Neon's own read-only grants instead. Run them as the role that runs the migrations: `ALTER DEFAULT PRIVILEGES` covers the tables that role creates later. If the migrations ever run as another role, add `FOR ROLE <that role>` to the last two lines.
+
+```sql
+GRANT CONNECT ON DATABASE <database> TO backup_reader;
+GRANT USAGE ON SCHEMA public, drizzle TO backup_reader;
+GRANT SELECT ON ALL TABLES IN SCHEMA public, drizzle TO backup_reader;
+GRANT SELECT ON ALL SEQUENCES IN SCHEMA public, drizzle TO backup_reader;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public, drizzle GRANT SELECT ON TABLES TO backup_reader;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public, drizzle GRANT SELECT ON SEQUENCES TO backup_reader;
+```
+
+Then `BACKUP_DATABASE_URL` is `postgresql://backup_reader:<password>@<production's DIRECT host>/<database>?sslmode=require`. A table the grants miss does not get skipped. The run stops with "permission denied for table …", and that message is kept in `failed/`.
+
+Both recipes were tried on PostgreSQL 18.7 on 2026-12-25, with the job's own Dump and Restore scripts:
+- Both dumps restored and passed every check.
+- The `pg_read_all_data` dump's table of contents was identical to the owner's.
+- The role could not insert a row.
+- A table created after the grants was covered by the default privileges. Without them, `pg_dump` stopped on it.
+
+Every pull request's rehearsal also dumps as a role with the second recipe's grants.
+
+### R2: one token, two policies, made through Cloudflare's API
+
+The job writes the backup bucket and only reads the photo bucket. A token made on R2's dashboard page cannot say that: it gives one permission to every bucket it lists. A dashboard token that writes the backup and reads the photos could also overwrite or delete the live photos. Cloudflare's API can give one token two policies:
+
+1. Cloudflare dashboard → My Profile → API Tokens → Create Token → the **Create Additional Tokens** template, with an expiry an hour away. It can only make tokens. Delete it at step 4.
+2. In PowerShell, find the two permission groups' ids:
+   ```powershell
+   $h = @{ Authorization = "Bearer <the token from step 1>" }
+   (Invoke-RestMethod https://api.cloudflare.com/client/v4/user/tokens/permission_groups -Headers $h).result |
+     Where-Object name -like "Workers R2 Storage Bucket Item*" | Select-Object id, name
+   ```
+3. Make the token. `$jur` is `default`, or `eu` when the buckets are under the EU jurisdiction.
+   ```powershell
+   $account = "<account id>"; $jur = "default"
+   $body = @{ name = "eve-backup"; policies = @(
+     @{ effect = "allow"; resources = @{ "com.cloudflare.edge.r2.bucket.${account}_${jur}_<backup bucket>" = "*" }; permission_groups = @(@{ id = "<the Item Write id>" }) },
+     @{ effect = "allow"; resources = @{ "com.cloudflare.edge.r2.bucket.${account}_${jur}_<photo bucket>" = "*" }; permission_groups = @(@{ id = "<the Item Read id>" }) }
+   ) } | ConvertTo-Json -Depth 6
+   $t = (Invoke-RestMethod -Method Post https://api.cloudflare.com/client/v4/user/tokens -Headers $h -ContentType "application/json" -Body $body).result
+   $t.id
+   -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($t.value)) | ForEach-Object { $_.ToString("x2") })
+   ```
+   The first value printed is `BACKUP_R2_ACCESS_KEY_ID`. The second, the SHA-256 of the token's value, is `BACKUP_R2_SECRET_ACCESS_KEY`. The raw value does not work as the secret.
+4. Delete the token from step 1. To rotate later, "Roll" the `eve-backup` token. The key id stays the same, and the new secret is the SHA-256 of the new value.
+
+If you would rather not use the API, you have two choices, and both have a cost:
+- **A dashboard token with Object Read & Write on both buckets.** This works, but it can also overwrite or delete the live photos. Choose it only if you accept that.
+- **A dashboard token on the backup bucket alone, with `BACKUP_MEDIA_BUCKET` unset.** The photos are then not backed up, and every night's summary says so.
+
+Two tokens, one per bucket, are not supported. The photo copy is a copy inside R2, which needs one credential that reads the source and writes the destination. With two tokens, the job would have to download the whole photo bucket through the runner every night.
+
+### The bucket's lifecycle rules
+
+Set these under R2 → the backup bucket → Settings → Object lifecycle rules:
+- `db/`: delete after **35 days**.
+- `monthly/`: delete after **400 days**.
+- `failed/`: delete after **14 days**. Those files can quote client rows, and two weeks is enough to read them.
+
+Optional: if the account offers R2 bucket locks, a 30-day lock on `db/` stops a leaked token from deleting the recent dumps. Do not lock `monthly/`, because every night overwrites it.

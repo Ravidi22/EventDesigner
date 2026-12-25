@@ -34,11 +34,16 @@
 # reach only a job that names it, and its "Deployment branches" rule (master only) refuses a branch
 # or a pull request that does. Create the environment, with its rules, before this file reaches
 # master: a run that names a missing environment creates it, with no rules. If it already exists, a
-# run created it: set the rules before adding any secret.
-#   BACKUP_DATABASE_URL          production's DIRECT Neon address (not the -pooler host)
+# run created it: set the rules before adding any secret. Each credential may do only what the job
+# does (EVE-181); docs/runbooks/restore.md, "The job's credentials", makes both:
+#   BACKUP_DATABASE_URL          production's DIRECT Neon address (not the -pooler host), as a role
+#                                made in SQL that may only READ: never the owner role, and never a
+#                                role made in Neon's console (those join neon_superuser)
 #   BACKUP_R2_ACCOUNT_ID         the Cloudflare account id
-#   BACKUP_R2_ACCESS_KEY_ID      an R2 token that may WRITE the backup bucket and READ the photo bucket
-#   BACKUP_R2_SECRET_ACCESS_KEY
+#   BACKUP_R2_ACCESS_KEY_ID      a token made through Cloudflare's API with two policies: object WRITE
+#   BACKUP_R2_SECRET_ACCESS_KEY  on the backup bucket, object READ on the photo bucket. Not a dashboard
+#                                token: that gives one permission on every bucket it lists, so one
+#                                that writes the backup and reads the photos could overwrite photos
 #   BACKUP_R2_BUCKET             a bucket of its own, with NO public access and no custom domain —
 #                                the photo bucket is public to anyone holding a URL, so a dump stored
 #                                there would be a download link to every client's details
@@ -52,10 +57,13 @@
 #
 # What the bucket holds: db/eve-<UTC time>.dump, and beside it db/eve-<UTC time>.dump.counts.json
 # (its size and every table's row count, which the public summary leaves out, so a night that backed
-# up a mass deletion still shows as one); media/<key> for every photo; failed/<time>-run<id>/ with a
-# failed run's messages. Retention is the bucket's own rule, not this file's: set a lifecycle rule
-# that deletes objects under db/ and failed/ after 30 days. The photo copy is never pruned — a photo
-# deleted from the app stays in the copy, which is the point.
+# up a mass deletion still shows as one); monthly/eve-<UTC month>.dump (+ .counts.json), the last
+# night of each month; media/<key> for every photo; failed/<time>-run<id>/ with a failed run's
+# messages. Retention is the bucket's own lifecycle rules, not this file's: db/ 35 days, monthly/ 400
+# days, failed/ 14 days (its files can quote client rows). Two tiers, because age-based expiry goes on
+# deleting when the nightly stops: 35 days of nothing would leave db/ empty, and monthly/ still holds
+# a year. The photo copy is never pruned — a photo deleted from the app stays in the copy, which is
+# the point.
 #
 # Restoring: docs/runbooks/restore.md.
 name: Backup
@@ -84,6 +92,9 @@ concurrency:
 env:
   NEXT_TELEMETRY_DISABLED: 1
   LOCAL: postgres://eve:eve@127.0.0.1:5432
+  # The rehearsal's source, read as a role that may only read, as production's should be (the setup
+  # in docs/runbooks/restore.md): a schema that such a role cannot dump fails its own pull request.
+  REHEARSAL_SOURCE: postgres://backup_reader:reader@127.0.0.1:5432/eve
 
 jobs:
   backup:
@@ -169,7 +180,9 @@ jobs:
           BACKUP_DATABASE_URL: ${{ steps.mode.outputs.mode == 'production' && secrets.BACKUP_DATABASE_URL || '' }}
         run: |
           set -euo pipefail
-          HOST=$(printf '%s' "$BACKUP_DATABASE_URL" | sed -E 's#^[^@]*@([^/:?]*).*#\1#')
+          # The first line only: a secret pasted with a second line would otherwise print it here.
+          URL="${BACKUP_DATABASE_URL%%$'\n'*}"
+          HOST=$(printf '%s' "${URL%$'\r'}" | sed -E 's#^[^@]*@([^/:?]*).*#\1#')
           ENDPOINT_ID="${HOST%%.*}"
           ENDPOINT_ID="${ENDPOINT_ID%-pooler}"
           if [ -n "$HOST" ]; then echo "::add-mask::$HOST"; fi
@@ -240,13 +253,20 @@ jobs:
           # No dependency's install script is needed to migrate.
           npm ci --ignore-scripts
           npm run db:migrate
+          # The read-only role, with the per-schema grants restore.md gives for Neon. They are narrower
+          # than pg_read_all_data, so a dump that passes with them passes with that too (EVE-181).
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q \
+            -c "create role backup_reader login password 'reader'" \
+            -c "grant usage on schema public, drizzle to backup_reader" \
+            -c "grant select on all tables in schema public, drizzle to backup_reader" \
+            -c "grant select on all sequences in schema public, drizzle to backup_reader"
 
       - name: Dump
         if: steps.mode.outputs.mode != 'off'
         id: dump
         env:
           MODE: ${{ steps.mode.outputs.mode }}
-          # Production's address in a production run only; a rehearsal dumps $LOCAL/eve and gets ''.
+          # Production's address in a production run only; a rehearsal gets '' and dumps $REHEARSAL_SOURCE.
           BACKUP_DATABASE_URL: ${{ steps.mode.outputs.mode == 'production' && secrets.BACKUP_DATABASE_URL || '' }}
         run: |
           set -euo pipefail
@@ -260,7 +280,7 @@ jobs:
           fi
           pg_dump --version
           SOURCE="$BACKUP_DATABASE_URL"
-          [ "$MODE" = "rehearsal" ] && SOURCE="$LOCAL/eve"
+          [ "$MODE" = "rehearsal" ] && SOURCE="$REHEARSAL_SOURCE"
           FILE="eve-$(date -u +%Y-%m-%d-%H%M).dump"
           # `public` is the app; `drizzle` is which migrations have run. Nothing else is ours — the
           # host's own schemas and extensions would not restore anywhere but on that host.
@@ -289,7 +309,7 @@ jobs:
             trap '[ $? -eq 0 ] || echo "::error title=Backup::The restore or its checks failed. The messages of pg_restore and psql can quote production rows, so they are kept out of this public log: see failed/ in the backup bucket."' EXIT
           fi
           SOURCE="$BACKUP_DATABASE_URL"
-          [ "$MODE" = "rehearsal" ] && SOURCE="$LOCAL/eve"
+          [ "$MODE" = "rehearsal" ] && SOURCE="$REHEARSAL_SOURCE"
           psql "$LOCAL/eve" -v ON_ERROR_STOP=1 -qc "create database eve_restore"
           # --clean --if-exists: a new database already has a `public` schema, and whether the dump
           # carries its own depends on who owns it at the source. This restores either way.
@@ -352,6 +372,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the dump
+        id: keep
         if: steps.mode.outputs.mode == 'production'
         env:
           FILE: ${{ steps.dump.outputs.file }}
@@ -369,7 +390,8 @@ jobs:
           aws s3 cp "${FILE}.counts.json" "s3://${R2_BUCKET}/db/${FILE}.counts.json" --endpoint-url "$ENDPOINT" --only-show-errors
           # Read it back: an upload that "succeeded" into the wrong place is the failure this catches.
           # Its exit code is the check; its line (the size) stays out of the public log.
-          aws s3 ls "s3://${R2_BUCKET}/db/${FILE}" --endpoint-url "$ENDPOINT" >/dev/null
+          aws s3 ls "s3://${R2_BUCKET}/db/${FILE}" --endpoint-url "$ENDPOINT" >/dev/null \
+            || { echo "::error title=Backup::The dump is not where it was just written (db/${FILE})."; exit 1; }
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "Stored as \`db/${FILE}\` in the backup bucket, with its row counts beside it (\`.counts.json\`)." >> "$GITHUB_STEP_SUMMARY"
           if [ "$MEDIA" != "true" ]; then
@@ -400,10 +422,40 @@ jobs:
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "The photo copy is up to date." >> "$GITHUB_STEP_SUMMARY"
 
+      # The second tier (EVE-181): tonight's dump again as monthly/eve-YYYY-MM.dump, by the dump's own
+      # UTC month. Each night overwrites it, so what is left of a month is its last night, and the
+      # bucket keeps monthly/ for 400 days against db/'s 35: a mistake noticed six weeks later, or a
+      # month in which the nightly stopped, still has a copy. It runs whenever the dump was stored,
+      # even if the photo copy failed, and a failure here says the dump itself is safe.
+      - name: Keep this month's copy
+        if: ${{ !cancelled() && steps.mode.outputs.mode == 'production' && steps.keep.outcome == 'success' }}
+        env:
+          FILE: ${{ steps.dump.outputs.file }}
+          R2_ACCOUNT_ID: ${{ secrets.BACKUP_R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.BACKUP_R2_BUCKET }}
+        run: |
+          set -euo pipefail
+          ENDPOINT="https://${R2_ACCOUNT_ID}.${R2_JURISDICTION:+${R2_JURISDICTION}.}r2.cloudflarestorage.com"
+          MONTHLY="monthly/eve-${FILE:4:7}.dump"
+          # As in Keep the dump, aws's own messages name only these keys and the masked bucket.
+          if ! { aws s3 cp "$FILE" "s3://${R2_BUCKET}/${MONTHLY}" --endpoint-url "$ENDPOINT" --only-show-errors \
+              && aws s3 cp "${FILE}.counts.json" "s3://${R2_BUCKET}/${MONTHLY}.counts.json" --endpoint-url "$ENDPOINT" --only-show-errors \
+              && aws s3 ls "s3://${R2_BUCKET}/${MONTHLY}" --endpoint-url "$ENDPOINT" >/dev/null; }; then
+            echo "::error title=Backup::Tonight's dump is stored (db/${FILE}), but this month's copy (${MONTHLY}) failed."
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "⚠ Tonight's dump is stored, but this month's copy (\`${MONTHLY}\`) failed." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "This month's copy: \`${MONTHLY}\`." >> "$GITHUB_STEP_SUMMARY"
+
       # Last. A failed production run's messages, which the steps above kept out of the public log,
       # stored where only the backup bucket's owner can read them (EVE-181).
       - name: Keep the failure's messages
-        if: failure() && steps.mode.outputs.mode == 'production'
+        # Also on a cancel: the 30-minute timeout cancels the job, and a hung step's messages matter most.
+        if: (failure() || cancelled()) && steps.mode.outputs.mode == 'production'
         env:
           R2_ACCOUNT_ID: ${{ secrets.BACKUP_R2_ACCOUNT_ID }}
           AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_R2_ACCESS_KEY_ID }}
