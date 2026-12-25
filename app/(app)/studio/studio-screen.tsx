@@ -173,6 +173,7 @@ import { SceneToggleButton } from "@/components/scene-toggle-button";
 import { HoldWhileDragging } from "./hold-while-dragging";
 import { EndPanel, openEndPanel, PanelGroups, PanelList, PanelListFolded, PanelListHeading, PanelListRow, type PanelGroup } from "@/components/end-panel";
 import { Note } from "@/components/inspector-bar";
+import { useRoleCan } from "@/components/studio-role-context";
 import { listCrumb, planListRows, type PlanListRow } from "@/lib/studio/plan-list";
 import { groupMemory } from "@/lib/studio/panel-groups";
 import { clearanceRows, missingRows, type CheckRow } from "@/lib/studio/plan-checks";
@@ -4054,6 +4055,9 @@ export function StudioScreen({
   );
 
   // ── Templates ─────────────────────────────────────────────────────────────────────────────────
+  // A template is the studio's settings: crew places them, never saves or deletes one (the actions
+  // refuse, EVE-172), so for crew the save groups and the draw bar's bins are not offered.
+  const studioWide = useRoleCan("studioSettings");
   const [templates, setTemplates] = useState<StageTemplate[]>([]);
   useEffect(() => {
     let live = true;
@@ -6568,14 +6572,14 @@ export function StudioScreen({
     onStageSurface: setSurface,
     onStageCorners: setCorners,
     onStageExceed: setExceed,
-    onSaveTemplate: (name) => void saveTemplate(name),
+    onSaveTemplate: studioWide ? (name) => void saveTemplate(name) : undefined,
     stageGroup,
     onGroupStageHeight: setGroupStageHeight,
     onGroupFillEdges: fillGroupEdges,
     onGroupStageSurface: setGroupSurface,
     onGroupStageCorners: setGroupCorners,
     onGroupStageExceed: setGroupExceed,
-    onGroupSaveTemplate: (name) => void saveGroupTemplates(name),
+    onGroupSaveTemplate: studioWide ? (name) => void saveGroupTemplates(name) : undefined,
     onGroupExplode: explodeGroup,
     onPickStage: (id) => setSelected([{ kind: "placement", id }]),
     onBackToGroup: backToGroup,
@@ -6959,7 +6963,7 @@ export function StudioScreen({
                     setStageFill(null);
                     setPlacing(t);
                   }}
-                  onRemoveTemplate={(id) => void removeTemplate(id)}
+                  onRemoveTemplate={studioWide ? (id) => void removeTemplate(id) : undefined}
                   onClose={() => setStageFill(null)}
                 />
               ) : fillProps ? (
