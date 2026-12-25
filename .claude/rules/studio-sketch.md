@@ -41,7 +41,7 @@ The studio screen (`app/(app)/studio/`), the meeting's sketch, and the design do
 
 - **A runner is not the table's cloth (`isRunner`/`anchorOf`, lib/catalog/categories.ts).** Filed under `tablecloths`, it resolves to anchor `free`: an item ON the table that never replaces the cloth (`coverOn`), left alone by the arrange actions. Clamp by `DressingSpot.box`, not `chipBox`.
 
-- **Apply to tables in a pattern (`lib/studio/table-patterns.ts`, `check:table-patterns`, `apply-tables-dialog.tsx`).** ONE dialog for table, chair, set, item: pool → rhythm (`scopedPattern`) from the SOURCE; 2nd shade = other half (`shadeGroups`); map: 1 Tab stop (EVE-166).
+- **Apply to tables in a pattern (`lib/studio/table-patterns.ts`, `check:table-patterns`, `apply-tables-dialog.tsx`).** ONE dialog, 4 kinds: pool → rhythm (`scopedPattern`) from the SOURCE; 2nd shade: other half (`shadeGroups`); map: 1 Tab stop; set-only → מוסיפים (EVE-183).
 
 - **A saved table design IS a table set in the catalog — "עיצובי שולחן" (2026-10-19, the user: "yes merge them").** Worn through studio-screen's `wearSet`, saved through `saveDesign` → `saveProduct` with what hangs over the table. `TableDesign` is LEGACY — nothing writes one.
 

@@ -128,6 +128,7 @@ import { alongRuns, runsParam, spanAlong } from "@/lib/studio/spine";
 import { blockTableBox } from "@/lib/design-document/block";
 import { isVessel, takesVessel, vesselOf } from "@/lib/catalog/vessel";
 import { hungCopy, relativeSpot, type HeightWave, type OverFrame } from "@/lib/studio/hang-over";
+import { setOnlyHint } from "@/lib/studio/table-apply";
 import { tableLine } from "@/lib/studio/table-patterns";
 import { DressingBar } from "./dressing-bar";
 import { ApplyTablesButton, ApplyTablesDialog, applyButtonLabel, type ApplyWhat, type PatternGroup } from "./apply-tables-dialog";
@@ -5505,7 +5506,7 @@ export function StudioScreen({
    *  block judged as one: a candlestick the head table already has on either half is not added to
    *  the other. Answers how many units it dressed and, when it re-seated any of them, the chair's
    *  name — for the hint, the one place "העתקת עיצוב" can say so (it has no panel). */
-  const applyUnitDressing = (from: DressUnit, targets: DressUnit[], mode: "add" | "replace"): { count: number; chair?: string } => {
+  const applyUnitDressing = (from: DressUnit, targets: DressUnit[], mode: "add" | "replace"): { count: number; chair?: string; setOn: number } => {
     const actions: Action[] = [];
     // Never onto itself — nor onto the block its source table stands in, which holds it.
     const to = targets.filter((u) => !u.ids.some((id) => from.ids.includes(id)));
@@ -5535,7 +5536,9 @@ export function StudioScreen({
     if (setting) actions.push(setting);
     batch(actions);
     const reseated = !!chair && doc.tables.some((t) => chair.ids.includes(t.id) && (t.chairVariantId ?? null) !== chair.variantId);
-    return { count: to.length, ...(reseated && source ? { chair: chairNameOf(source) ?? "כיסא ברירת המחדל" } : {}) };
+    // How many units the set went onto ("add" skips a table with a set of its own), for the hint.
+    const setOn = setting ? to.filter((u) => u.ids.some((id) => setting.ids.includes(id))).length : 0;
+    return { count: to.length, setOn, ...(reseated && source ? { chair: chairNameOf(source) ?? "כיסא ברירת המחדל" } : {}) };
   };
 
   /** A table's whole dressing onto the units a pattern picked — the source being the table's whole
@@ -5544,8 +5547,11 @@ export function StudioScreen({
     const fromTable = doc.tables.find((t) => t.id === fromTableId);
     const from = fromTable ? (inBlock ? soloUnit(fromTable) : unitOf(units, fromTableId)) : undefined;
     if (!from) return;
-    const { count: n, chair } = applyUnitDressing(from, targetUnits(groups.flatMap((g) => g.keys), inBlock), mode);
-    if (n > 0) showHint(dressedHint(n, mode, chair));
+    // A source with a set and nothing else, on "מוסיפים" (EVE-183): the set went only where there was
+    // none, so the hint says how many got it rather than "applied" to them all.
+    const bare = !doc.placements.some((p) => (p.layer === "table" && !!p.tableId && from.ids.includes(p.tableId)) || (p.layer === "ceiling" && !!p.over && from.ids.includes(p.over)));
+    const { count: n, chair, setOn } = applyUnitDressing(from, targetUnits(groups.flatMap((g) => g.keys), inBlock), mode);
+    if (n > 0) showHint(bare && mode === "add" && unitSetting(doc.tables, from.ids) ? setOnlyHint(setOn, n, chair) : dressedHint(n, mode, chair));
   };
 
   // ── עיצובי שולחן: the catalog's TABLE SETS (lib/catalog/composition.ts isTableSet) ─────────────
@@ -5730,19 +5736,14 @@ export function StudioScreen({
       kind: "table",
       travels: (mode, inBlock) => {
         const ids = inBlock ? [d.sourceId] : (unit?.ids ?? [d.sourceId]);
-        const names = [
-          ...new Set(
-            doc.placements
-              .filter((x) => (x.layer === "table" && !!x.tableId && ids.includes(x.tableId)) || (x.layer === "ceiling" && !!x.over && ids.includes(x.over)))
-              .map((x) => resolve(x.variantId)?.product.name)
-              .filter((n): n is string => !!n),
-          ),
-        ];
+        const onTable = doc.placements.filter((x) => x.layer === "table" && !!x.tableId && ids.includes(x.tableId));
+        const hung = doc.placements.filter((x) => x.layer === "ceiling" && !!x.over && ids.includes(x.over));
+        const names = [...new Set([...onTable, ...hung].map((x) => resolve(x.variantId)?.product.name).filter((n): n is string => !!n))];
         const items = names.length === 0 ? undefined : names.length <= 3 ? names.join(", ") : `${names.slice(0, 2).join(", ")} ועוד ${names.length - 2}`;
         const chairSource = doc.tables.find((t) => t.id === ids[0]) ?? source;
         const chair = chairTravels(chairSource, mode, defaultChair() !== undefined) ? (chairNameOf(chairSource) ?? "כיסא ברירת המחדל") : undefined;
         const worn = unitSetting(doc.tables, ids)?.setting;
-        return { items, chair, setting: worn ? settingNameOf(worn) : undefined };
+        return { items, chair, setting: worn ? settingNameOf(worn) : undefined, onTable: onTable.length, hung: hung.length };
       },
     };
   };

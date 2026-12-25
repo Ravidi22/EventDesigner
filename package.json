@@ -112,6 +112,8 @@
     "check:scene-setting-pieces": "tsx lib/scene/setting-pieces.check.ts",
     "check:setting-edit": "tsx lib/studio/setting-edit.check.ts",
     "check:table-patterns": "tsx lib/studio/table-patterns.check.ts",
+    "check:table-apply": "tsx lib/studio/table-apply.check.ts",
+    "check:keyboard": "tsx lib/keyboard.check.ts",
     "check:pattern-map-keys": "tsx lib/studio/pattern-map-keys.check.ts",
     "check:proximity": "tsx lib/studio/proximity.check.ts",
     "check:tape": "tsx lib/studio/tape.check.ts",
