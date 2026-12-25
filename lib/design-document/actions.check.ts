@@ -1,6 +1,7 @@
 // npm run check:actions — the self-check of ./actions.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { DesignDocumentContent, Placement, DesignTable } from "./types";
 import { amend, apply, dispatch, groupOf, initHistory, redo, undo } from "./actions";
+import { numberedUnits, reserveLabels } from "./groups";
 
 // ponytail: self-check for the reducer + history. Run: npm run check:actions
 const assert = (c: boolean, m: string) => {
@@ -390,6 +391,40 @@ assert(g.present.placements.every((p) => !("cloth" in p)), "…and a plain one t
     const blockTaken = apply(block, { type: "renumberTable", id: "c", number: 12 });
     const blockBack = apply(blockTaken, { type: "setTablesNumbered", tableIds: ["a", "b"], numbered: true });
     assert(blockBack.groups?.[0].number === 13, "a block coming back into the numbering takes a number nobody shows");
+  }
+
+  // A reserve table (EVE-175): out of the numbering too, one undo entry per toggle, a block by all
+  // of its tables, and back as an ordinary numbered table.
+  {
+    let r = dispatch(initHistory(before), { type: "setTablesReserve", tableIds: ["b"], reserve: true });
+    const b = r.present.tables.find((t) => t.id === "b")!;
+    assert(b.reserve === true && b.unnumbered === true && b.number === 7, "a reserve table is out of the numbering too, its number kept underneath");
+    assert(r.past.length === 1 && undo(r).present === before, "…in ONE undo entry, which one undo takes back");
+    assert(dispatch(r, { type: "setTablesReserve", tableIds: ["b"], reserve: true }) === r, "…and turning it on again is no edit and no entry");
+    assert(apply(r.present, { type: "setTablesNumbered", tableIds: ["b"], numbered: false }) === r.present, "\"ללא מספור\" on a reserve table changes nothing: it is out already");
+    const loose = apply(before, { type: "setTablesNumbered", tableIds: ["b"], numbered: false });
+    const promoted = apply(loose, { type: "setTablesReserve", tableIds: ["b"], reserve: true });
+    assert(promoted.tables.find((t) => t.id === "b")?.reserve === true, "an unnumbered table can be made a reserve table");
+    r = dispatch(r, { type: "setTablesReserve", tableIds: ["b"], reserve: false });
+    const plain = r.present.tables.find((t) => t.id === "b")!;
+    assert(r.past.length === 2 && !("reserve" in plain) && !("unnumbered" in plain) && plain.number === 7, "turned off, it is an ordinary table again, its free number back, in one more entry");
+    assert(dispatch(r, { type: "setTablesReserve", tableIds: ["b"], reserve: false }) === r, "…and off again is no edit");
+    const viaNumbering = apply(apply(before, { type: "setTablesReserve", tableIds: ["b"], reserve: true }), { type: "setTablesNumbered", tableIds: ["b"], numbered: true });
+    const vb = viaNumbering.tables.find((t) => t.id === "b")!;
+    assert(!("reserve" in vb) && !("unnumbered" in vb), "\"ללא מספור\" turned off on a reserve table makes it an ordinary numbered table: both flags go");
+    // A block: every table in it, as one; back, the block takes a number nobody shows.
+    const shown = numberedUnits(g.present).find((u) => u.id === "g1")!.number;
+    const blockR = apply(g.present, { type: "setTablesReserve", tableIds: ["a", "b"], reserve: true });
+    assert(blockR.tables.filter((t) => t.groupId === "g1").every((t) => t.reserve && t.unnumbered), "a block is made reserve by every one of its tables");
+    assert(numberedUnits(blockR).find((u) => u.id === "g1")?.reserve === "R", "…and is ONE reserve unit, named R");
+    const blockOff = apply(apply(blockR, { type: "renumberTable", id: "c", number: shown }), { type: "setTablesReserve", tableIds: ["a", "b"], reserve: false });
+    assert(blockOff.tables.every((t) => !t.reserve) && blockOff.groups?.[0].number === shown + 1, "turned off, the block is numbered again, past the number taken meanwhile");
+    // A stray `reserve` without `unnumbered` (a hand-edited or old document) is not a reserve table,
+    // and "ללא מספור" clears it rather than turning the table into one.
+    const stray: DesignDocumentContent = { ...before, tables: before.tables.map((t) => (t.id === "b" ? { ...t, reserve: true as const } : t)) };
+    assert(!numberedUnits(stray).some((u) => u.reserve) && reserveLabels(stray).size === 0, "a stray reserve flag on a numbered table names nothing R");
+    const strayOut = apply(stray, { type: "setTablesNumbered", tableIds: ["b"], numbered: false }).tables.find((t) => t.id === "b")!;
+    assert(strayOut.unnumbered === true && !("reserve" in strayOut), "\"ללא מספור\" on a table with a stray reserve flag makes a PLAIN unnumbered table");
   }
 
   // Tables and placements group together — a stage deck and the tables beside it are one thing if

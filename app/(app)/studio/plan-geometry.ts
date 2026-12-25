@@ -115,15 +115,17 @@ export function itemGeometry(doc: DesignDocumentContent, structure: VenueStructu
   if (ref.kind === "table") {
     const t = indexOf(doc).tables.get(ref.id);
     if (!t) return null;
-    // A grouped table's label is read off its siblings (the block's lowest number), so it follows
-    // the table list; a lone table's answer is its own.
-    return remembered(t, [catalogVersion, doc.groups, t.groupId ? doc.tables : null], () => {
+    // A grouped table's label is read off its siblings (the block's lowest number), and a reserve
+    // table's off every other reserve table ("R" alone, "R2" of three), so those follow the table
+    // list; a lone numbered table's answer is its own.
+    return remembered(t, [catalogVersion, doc.groups, t.groupId || t.reserve ? doc.tables : null], () => {
       const f = tableFootprint(t);
       const polysAt = (c: Point) => footprintPolygons(f, c, t.rotation || 0, !!t.mirrored);
       const product = t.variantId ? resolve(t.variantId)?.product : undefined;
       return {
         ref,
-        // What the plan calls it — a block's number, not the one hidden under it; none for an unnumbered table.
+        // What the plan calls it — a block's number, not the one hidden under it; a reserve table's R;
+        // none for an unnumbered table.
         label: tableLabel(doc, t),
         centre: t.position,
         polysAt,

@@ -296,6 +296,7 @@ export function PlacementMap({
   marginMm,
   railingAboveMm = null,
   letters,
+  reserve,
   summary,
   bare,
   theme,
@@ -322,6 +323,10 @@ export function PlacementMap({
   railingAboveMm?: number | null;
   /** Table id → its design kit's letter (lib/outputs/table-kits.ts), printed under the number. */
   letters?: Map<string, string>;
+  /** Table id → its reserve name ("R", "R1"…) figured over the WHOLE event (reserveLabels, EVE-175),
+   *  as `letters` are: a zone's sheet holding one of two reserve tables still calls it R2, not R.
+   *  Absent = read off `doc` itself. */
+  reserve?: ReadonlyMap<string, string>;
 } & Partial<Omit<SheetFrameProps, "world" | "children" | "sheet">>) {
   // `sheet` and the rest of SheetFrame's own props are optional here, defaulting to the hall plan
   // at page one of one, so the component stays correct and self-contained for any caller that only
@@ -1023,13 +1028,16 @@ export function PlacementMap({
                   : [];
               const k = 3.4 * den;
               const rows: { key: string; h: number; draw: (y: number) => React.ReactNode }[] = [];
-              if (!unit.unnumbered)
+              // A reserve table (EVE-175) is named where the number goes: "R", or "R1"… with several —
+              // the whole event's name for it when the caller hands one (a zone's sheet).
+              const reserveName = unit.reserve ? (reserve?.get(unit.tableIds[0]) ?? unit.reserve) : undefined;
+              if (!unit.unnumbered || reserveName)
                 rows.push({
                   key: "number",
                   h: size,
                   draw: (y) => (
                     <text x={at.x} y={y} textAnchor="middle" dominantBaseline="central" fontSize={size} fontWeight={700} fontFamily="Assistant, sans-serif" fill={INK} {...halo(size * 0.16)}>
-                      {unit.number > 0 ? unit.number : "ראש"}
+                      {reserveName ?? (unit.number > 0 ? unit.number : "ראש")}
                     </text>
                   ),
                 });
@@ -2182,7 +2190,7 @@ export function KitSchedule({
 }: {
   kits: TableKit[];
   /** The table units that carry nothing. */
-  undressed: { number: number; unnumbered?: boolean }[];
+  undressed: { number: number; unnumbered?: boolean; reserve?: string }[];
   lookup: (variantId: string) => { variantLabel: string; components?: { label: string; count: number }[]; imageUrl?: string } | undefined;
   /** Kit keys that have a detail sheet in this set — so the row can say "ראו פרט". */
   details: Set<string>;

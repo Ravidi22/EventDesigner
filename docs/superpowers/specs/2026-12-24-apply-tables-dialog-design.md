@@ -22,7 +22,7 @@ Status: **draft v0.1, waiting on Ravid's answers (§7).** Mockups: the claude.ai
 
 **One dialog, "החלה על שולחנות נוספים", opened by a button from each of the four entries.** It always reads the same three steps:
 
-1. **מאיפה בוחרים** — the pool: כל השולחנות / אותו סוג / שסימנתם, plus שאר הבלוק when the source is one table of a block. Each option shows its count.
+1. **מאיפה בוחרים** — the pool: כל השולחנות / אותו סוג, plus שאר הבלוק when the source is one table of a block. Each option shows its count. (A third, שסימנתם, "the tables marked on the plan", was built and then removed on 2026-12-25, Ravid on EVE-166: no opener can be reached with more than one table marked, and the map does the picking.)
 2. **באיזה דפוס** — five picture tiles inside that pool: כולם / זיגזג / לפי המספור / שורה כן־לא / טור כן־לא. Under them is one line saying what the pattern does and, for a two-half pattern, **איזה חצי**: "the half of table 12" or "the other half".
 3. **בודקים על המפה** — a large map (≈480×340) with a key: the source, the tables that will get it, and the tables that stay. A click on a table adds it or takes it out, as today.
 
@@ -43,9 +43,9 @@ Nothing is stored. The one new pure function, in `lib/studio/table-patterns.ts`:
 
 | Name | Type | Meaning |
 | --- | --- | --- |
-| `TableScope` | `"all" \| "type" \| "selected" \| "block"` | step 1 (block is answered by the caller, as today) |
+| `TableScope` | `"all" \| "type" \| "block"` | step 1 (block is answered by the caller, as today; "selected" removed with שסימנתם, EVE-166) |
 | `TableRhythm` | `"all" \| "checker" \| "alternate" \| "rows" \| "columns"` | step 2 |
-| `scopedPattern(tables, scope, rhythm, { sourceId, selectedIds, invert })` | `{ same: string[]; other: string[] }` | the pool filtered by scope, then the rhythm **read on that pool**. `same` = the source's half (or `invert`'s), `other` = the rest of the pool; for "all", `other` is empty |
+| `scopedPattern(tables, scope, rhythm, { sourceId, invert })` | `{ same: string[]; other: string[] }` | the pool filtered by scope, then the rhythm **read on that pool**. `same` = the source's half (or `invert`'s), `other` = the rest of the pool; for "all", `other` is empty |
 
 `patternTables` stays, and `scopedPattern` is built on it (it runs `patternTables` on the filtered pool). `PatternGroup` (`{ keys, variantId? }`) stays the dialog's `onApply` contract, so `applyItemTo` and `applyDressingFrom` keep their signatures.
 
@@ -53,13 +53,13 @@ Nothing is stored. The one new pure function, in `lib/studio/table-patterns.ts`:
 
 - **Studio, design pass:** the table, block, dressing-bar, item and setting entries each show ONE outline button (`החלת העיצוב / הכיסא / הסט / הפריט על שולחנות נוספים…`) where the inline picker sat. The group summary stays "החלה על שולחנות".
 - **Studio, hall pass:** only the chair entry, as today.
-- **The dialog** is `ModalFrame` (a top-layer `<dialog>`, its own ✕ via `CloseButton`, Escape closes). The selection for "שסימנתם" is read when it opens. Hand picks clear when the scope, the pattern or the half changes (DECIDE 5 of 2026-11-21 still holds).
+- **The dialog** is `ModalFrame` (a top-layer `<dialog>`, its own ✕ via `CloseButton`, Escape closes). Hand picks clear when the scope, the pattern or the half changes (DECIDE 5 of 2026-11-21 still holds).
 - **Undo:** one apply is one `batch()`, as today. Two shades are one batch.
 - **Print, 3D, quote, packing, client:** unchanged. They read what was applied, not how.
 
 ## §4 Checks
 
-- `check:table-patterns` gains `scopedPattern`: the scope filters before the rhythm, `same` ∪ `other` = the pool, "all" gives no `other`, an empty pool gives nothing, and a "selected" pool with the source outside it still reads its half from the source.
+- `check:table-patterns` gains `scopedPattern`: the scope filters before the rhythm, `same` ∪ `other` = the pool, "all" gives no `other`, and an empty pool gives nothing.
 - `npm run typecheck`, `npm run lint`, `npm run checks table` (patterns, chairs, place-settings).
 - Headless (`headless-browser-check` skill): open each of the four entries on a seeded plan, pick type + zig-zag, and see the count on the button match the lit map; apply and count the tables changed.
 
@@ -75,7 +75,7 @@ Nothing is stored. The one new pure function, in `lib/studio/table-patterns.ts`:
 
 1. **The pattern is read on the pool, not on the room.** "Same type, zig-zag" alternates among the round tables only, so no two round neighbours match even with a knights' table between them. The map shows the result before the press.
 2. **"שאר הבלוק" is a fourth pool option** in step 1, shown only for a block member. With it, step 2 is disabled ("all of the block's other tables").
-3. **"שסימנתם" is read when the dialog opens.** Picking more tables happens on the map, not on the plan behind it.
+3. **"שסימנתם" is read when the dialog opens.** Picking more tables happens on the map, not on the plan behind it. (Superseded 2026-12-25: שסימנתם removed, EVE-166.)
 4. **The source is never a target and is drawn filled**, as today. The count excludes it.
 5. **The "add" rules do not change:** a chair travels with "מוסיפים" only when the source names one (`patternChair`), and a set only onto a table without one (`carrySetting`). The header chips show only what WILL travel under the current choice.
 6. **No new copy for an empty result:** the button reads "אין שולחנות בדפוס הזה" and is disabled, as today.
