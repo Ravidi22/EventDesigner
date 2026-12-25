@@ -27,6 +27,9 @@ assert(renderLine(`${personToken(a)} ו${personToken(a)}`, people) === "רוני
 assert(actorLabel(a, people) === "רונית", "the actor by name");
 assert(actorLabel(b, people) === "לקוח/ה לשעבר", "a forgotten actor");
 assert(actorLabel(null, people) === "המערכת", "no actor = a script");
+// Eve's own team acting on the business (EVE-41): actor null, and the line is the team's, never a person's.
+assert(actorLabel(null, people, "admin.person_disabled") === "צוות Eve", "an admin.* row with no actor is צוות Eve");
+assert(actorLabel(null, people, "member.invited") === "המערכת", "any other row with no actor is still the system");
 
 // ── Vocabulary ───────────────────────────────────────────────────────────────────────────────────
 for (const action of AUDIT_ACTIONS) {

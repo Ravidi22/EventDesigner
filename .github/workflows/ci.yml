@@ -110,6 +110,13 @@ jobs:
       - run: npm run db:verify:venue
       # An AI app connecting (EVE-117): discovery, registration, approval, tokens, refresh, revoke.
       - run: npm run db:verify:ai-connections
+      # A request marked read-only (the admin console's view-as, EVE-41) gets a pool Postgres refuses
+      # to write through; with the mark off, writes go through again.
+      - run: npm run db:verify:read-only
+      # The admin console (EVE-41): only an operator reaches it, and no invitation or share can mint
+      # one; disabling a person ends their sessions and AI tokens and refuses their sign-in; the
+      # cross-business reads; restore.
+      - run: npm run db:verify:admin
       # A new business's first steps, the sample event made and removed, a message to Eve (EVE-37/38).
       - run: npm run db:verify:onboarding
       - name: Postgres's log

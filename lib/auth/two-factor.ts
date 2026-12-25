@@ -3,6 +3,7 @@
 // PLAIN — no server-only imports — so the sign-in code screen can print the same number the
 // plugin is configured with. Self-checked: npm run check:two-factor.
 import { safeNext } from "./next-path";
+import { ACCOUNT_DISABLED_CODE, ACCOUNT_DISABLED_LINE } from "./disabled";
 
 /** "לזכור את המכשיר הזה ל־30 יום": how long a trusted device skips the code. */
 export const TRUST_DEVICE_DAYS = 30;
@@ -75,6 +76,10 @@ export function twoFactorError(status: number, code: string | null): { error: st
     // A session older than FRESH_HOURS, refused by our own check (sessionIsFresh) or Better Auth's.
     case "SESSION_NOT_FRESH":
       return { error: "כדי לשנות את זה, התחברו מחדש ונסו שוב." };
+    // Disabled by an Eve operator (EVE-41) between the password and the code: the session the code
+    // would mint is refused (lib/auth/auth.ts session.create.before).
+    case ACCOUNT_DISABLED_CODE:
+      return { error: ACCOUNT_DISABLED_LINE };
   }
   if (status === 429) return { error: TOO_MANY };
   return { error: "הפעולה לא הצליחה. נסו שוב." };
