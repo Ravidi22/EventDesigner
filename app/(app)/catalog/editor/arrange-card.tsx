@@ -113,7 +113,7 @@ export function ArrangeCard({
   return (
     <FoldRow variant="panel" icon={Layers} title="סידור" summary={<span className="nums truncate">{summary}</span>} open={open} onToggle={onToggle}>
       <div className="space-y-3">
-        {bespoke && <p className="text-[13px] leading-relaxed text-muted">{stored?.levels?.length ? "דגם מיוחד — נבנה עכשיו לפי הסגנון, בקומות שלכם" : "דגם מיוחד — שינוי בקומות יבנה אותו לפי הסגנון"}</p>}
+        {bespoke && <p className="text-[13px] leading-relaxed text-muted">{stored?.levels?.length ? "דגם מיוחד - נבנה עכשיו לפי הסגנון, בקומות שלכם" : "דגם מיוחד - שינוי בקומות יבנה אותו לפי הסגנון"}</p>}
         {views.length > 0 && <ArrangeSketch levels={views} heightMm={heightMm} openId={openId} />}
         {!mirrored && part.layouts.length > 0 && <Segmented label="פריסה" value={layout} options={part.layouts.map((l) => [l, LAYOUT_LABEL[l]] as const)} onChange={setLayout} />}
         <ol className="space-y-1.5">

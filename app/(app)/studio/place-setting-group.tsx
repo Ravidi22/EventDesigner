@@ -112,7 +112,7 @@ export function SettingFields({ panel }: { panel: PlaceSettingPanel }) {
       {panel.changed && (
         // Derived, never stored: this table's pieces against its set's row (DECIDE 6).
         <div className="mt-3 rounded-md border border-warn bg-warn-tint p-2.5">
-          <p className="text-caption leading-relaxed text-warn-ink">הוזז על השולחן — שונה מ״{panel.changed.name}״ בקטלוג</p>
+          <p className="text-caption leading-relaxed text-warn-ink">הוזז על השולחן - שונה מ״{panel.changed.name}״ בקטלוג</p>
           <Button size="sm" variant="outline" className="mt-2 w-full" onClick={panel.changed.onUpdate}>
             <RefreshCw className="h-3.5 w-3.5" strokeWidth={2} />
             עדכון הסט
@@ -133,7 +133,7 @@ export function SettingFields({ panel }: { panel: PlaceSettingPanel }) {
               className="w-20"
             />
           </PanelRow>
-          <Note>גוררים צלחת, כוס או סכו״ם מהסרגל אל השולחן — הם נערכים בכל המקומות. לחיצה על חלק בוחרת אותו, גרירה מזיזה אותו בכולם.</Note>
+          <Note>גוררים צלחת, כוס או סכו״ם מהסרגל אל השולחן - הם נערכים בכל המקומות. לחיצה על חלק בוחרת אותו, גרירה מזיזה אותו בכולם.</Note>
           {panel.applyButton && <div className="mt-3">{panel.applyButton}</div>}
           {panel.onSave && <SaveSet onSave={panel.onSave} />}
         </>
@@ -219,7 +219,7 @@ export function PieceFields({ p }: { p: PickedPiecePanel }) {
           onChange={(v) => p.onVenue(v === "venue")}
         />
       </div>
-      <Note>{p.piece.venue ? "האולם מביא אותו — לא נספר בהעמסה ולא בהצעת המחיר." : "נספר בהעמסה ובהצעת המחיר, בכל מקום ובתוספת הרזרבה."}</Note>
+      <Note>{p.piece.venue ? "האולם מביא אותו - לא נספר בהעמסה ולא בהצעת המחיר." : "נספר בהעמסה ובהצעת המחיר, בכל מקום ובתוספת הרזרבה."}</Note>
       {p.folds && (
         <div className="mt-3">
           <Segmented

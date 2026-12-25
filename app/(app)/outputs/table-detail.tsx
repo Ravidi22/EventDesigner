@@ -176,7 +176,7 @@ export function TableDetail({
     // direction and the parts print in the wrong order.
     .join("‏ · ‏");
 
-  const sheet: PlanSheet = { id: "detail", label: `פרט שולחן — ערכה ${kit.letter}`, layers: ["table"], tables: "full", chairs: true, numbers: false };
+  const sheet: PlanSheet = { id: "detail", label: `פרט שולחן - ערכה ${kit.letter}`, layers: ["table"], tables: "full", chairs: true, numbers: false };
 
   return (
     <SheetFrame {...frame} world={world} sheet={sheet} notes={{ heading: `ערכה ${kit.letter}`, sub, rows }}>

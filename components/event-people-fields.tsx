@@ -67,10 +67,10 @@ export function ClientRows({
         <div key={p.id} className="flex items-end gap-2">
           {/* One column on a phone, two from `sm` (tablet and up): name · phone, then ת.ז · כתובת. */}
           <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
-            <TextField aria-label={`שם — לקוח/ה ${i + 1}`} value={p.name} onChange={(name) => set(p.id, { name })} placeholder={i === 0 ? "נועה" : "איתי"} autoFocus={autoFocus && i === 0} />
-            <TextField aria-label={`טלפון — לקוח/ה ${i + 1}`} type="tel" dir="ltr" value={p.phone ?? ""} onChange={(phone) => set(p.id, { phone })} placeholder="052-0000000" className="text-end" />
-            <TextField label="ת.ז" aria-label={`ת.ז — לקוח/ה ${i + 1}`} dir="ltr" value={p.idNumber ?? ""} onChange={(idNumber) => set(p.id, { idNumber })} placeholder="ת.ז" className="text-end" />
-            {i === 0 && address && <TextField label="כתובת לחיוב" aria-label="כתובת לחיוב" value={address.value} onChange={address.onChange} placeholder="כתובת — רחוב, עיר" />}
+            <TextField aria-label={`שם - לקוח/ה ${i + 1}`} value={p.name} onChange={(name) => set(p.id, { name })} placeholder={i === 0 ? "נועה" : "איתי"} autoFocus={autoFocus && i === 0} />
+            <TextField aria-label={`טלפון - לקוח/ה ${i + 1}`} type="tel" dir="ltr" value={p.phone ?? ""} onChange={(phone) => set(p.id, { phone })} placeholder="052-0000000" className="text-end" />
+            <TextField label="ת.ז" aria-label={`ת.ז - לקוח/ה ${i + 1}`} dir="ltr" value={p.idNumber ?? ""} onChange={(idNumber) => set(p.id, { idNumber })} placeholder="ת.ז" className="text-end" />
+            {i === 0 && address && <TextField label="כתובת לחיוב" aria-label="כתובת לחיוב" value={address.value} onChange={address.onChange} placeholder="כתובת - רחוב, עיר" />}
           </div>
           {value.length > 1 && <RemoveRow label={`הסרת לקוח/ה ${i + 1}`} onClick={() => onChange(value.filter((x) => x.id !== p.id))} />}
         </div>
@@ -89,9 +89,9 @@ export function ContactRows({ value, onChange }: { value: EventContact[]; onChan
       {value.map((c, i) => (
         <div key={c.id} className="flex items-end gap-2">
           <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,1fr)]">
-            <TextField aria-label={`שם — איש קשר ${i + 1}`} value={c.name} onChange={(name) => set(c.id, { name })} placeholder="רונית" autoFocus={i === value.length - 1 && !c.name && !c.phone} />
-            <ComboField aria-label={`תפקיד — איש קשר ${i + 1}`} value={c.role ?? ""} onChange={(role) => set(c.id, { role })} options={roles} placeholder="אמא של הכלה" />
-            <TextField aria-label={`טלפון — איש קשר ${i + 1}`} type="tel" dir="ltr" value={c.phone ?? ""} onChange={(phone) => set(c.id, { phone })} placeholder="052-0000000" className="text-end" />
+            <TextField aria-label={`שם - איש קשר ${i + 1}`} value={c.name} onChange={(name) => set(c.id, { name })} placeholder="רונית" autoFocus={i === value.length - 1 && !c.name && !c.phone} />
+            <ComboField aria-label={`תפקיד - איש קשר ${i + 1}`} value={c.role ?? ""} onChange={(role) => set(c.id, { role })} options={roles} placeholder="אמא של הכלה" />
+            <TextField aria-label={`טלפון - איש קשר ${i + 1}`} type="tel" dir="ltr" value={c.phone ?? ""} onChange={(phone) => set(c.id, { phone })} placeholder="052-0000000" className="text-end" />
           </div>
           <RemoveRow label={`הסרת איש קשר ${i + 1}`} onClick={() => onChange(value.filter((x) => x.id !== c.id))} />
         </div>

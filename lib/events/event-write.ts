@@ -44,7 +44,7 @@ export async function assertPlacement(
       .limit(1);
     // A correction the designer can make — another venue — so it is ANSWERED, not thrown: a thrown
     // message is redacted in production (CLAUDE.md; PR #5 review).
-    if (!already) return "המתחם שייך לעסק שנסגר — אי אפשר להוסיף אליו אירועים חדשים";
+    if (!already) return "המתחם שייך לעסק שנסגר - אי אפשר להוסיף אליו אירועים חדשים";
   }
 
   if (!zoneIds.length) return null;

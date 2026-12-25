@@ -48,7 +48,7 @@ export const LIBRARY_MAX = 400;
 export const LIBRARY_NAME_MAX = 60;
 /** Bytes of JSON.stringify(data), UTF-8: a hostile jsonb is refused before it is walked. */
 export const LIBRARY_DATA_MAX = 65_536;
-export const LIBRARY_FULL = `הספרייה מלאה — אפשר עד ${LIBRARY_MAX} פריטים שמורים`;
+export const LIBRARY_FULL = `הספרייה מלאה - אפשר עד ${LIBRARY_MAX} פריטים שמורים`;
 
 /** A name as it may be stored: trimmed, at most LIBRARY_NAME_MAX characters, never empty. */
 export function cleanLibraryName(raw: unknown): string | null {

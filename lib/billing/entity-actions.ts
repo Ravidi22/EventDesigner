@@ -80,8 +80,8 @@ async function lockEntity(tx: Tx, organizationId: string, entityId: string): Pro
   return row;
 }
 
-const USED_NUMBER = "כבר הופקו מסמכים בשם הישות הזו — אי אפשר לשנות את המספר שלה. ישות עם מספר אחר היא ישות חדשה.";
-const USED_DELETE = "כבר הופקו מסמכים בשם הישות הזו — היא נשמרת עם הספרים שלה ואי אפשר למחוק אותה.";
+const USED_NUMBER = "כבר הופקו מסמכים בשם הישות הזו - אי אפשר לשנות את המספר שלה. ישות עם מספר אחר היא ישות חדשה.";
+const USED_DELETE = "כבר הופקו מסמכים בשם הישות הזו - היא נשמרת עם הספרים שלה ואי אפשר למחוק אותה.";
 
 /** The business's legal entities, each with the venues it bills. */
 export async function fetchLegalEntities(): Promise<LegalEntity[]> {

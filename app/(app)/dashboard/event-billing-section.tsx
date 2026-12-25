@@ -84,7 +84,7 @@ export function EventBillingSection({
         onChanged();
       }
     } catch {
-      setError("האישור לא נשמר — נסו שוב");
+      setError("האישור לא נשמר - נסו שוב");
     } finally {
       setBusy(false);
     }
@@ -196,7 +196,7 @@ export function EventBillingSection({
                 {canOrder ? (
                   <Button variant="outline" className="w-full" onClick={() => setDialog("order")}>
                     <FileSignature className="h-4 w-4" strokeWidth={2} />
-                    הלקוח אישר — הפקת הזמנה
+                    הלקוח אישר - הפקת הזמנה
                   </Button>
                 ) : (
                   <p className="text-xs text-muted">הזמנה מופקת על הצעת מחיר שנשלחה.</p>
@@ -204,7 +204,7 @@ export function EventBillingSection({
                 {confirmedAt ? (
                   <p className="nums flex items-center gap-2 text-xs text-success-ink">
                     <BadgeCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                    אושר בעל-פה {formatEventDate(toISODate(new Date(confirmedAt)))} — ללא הזמנה כתובה
+                    אושר בעל-פה {formatEventDate(toISODate(new Date(confirmedAt)))} - ללא הזמנה כתובה
                   </p>
                 ) : (
                   event.quoteSentAt && (

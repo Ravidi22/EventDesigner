@@ -50,7 +50,7 @@ export function AislePiecePicker({ value, onChange, choices, lead, autoFocus, li
       autoFocus={autoFocus}
       listClassName={listClassName}
       searchLabel="חיפוש פריט"
-      placeholder={choices.length ? "חיפוש פריט — קופסת פרחים, עמוד, פנס…" : "אין בקטלוג פריט מתאים"}
+      placeholder={choices.length ? "חיפוש פריט - קופסת פרחים, עמוד, פנס…" : "אין בקטלוג פריט מתאים"}
       emptyText="אין פריט בשם הזה"
       listLabel="פריטים"
     />
@@ -95,7 +95,7 @@ export function AisleFields({
           onChange={(v) => onChange({ sides: v })}
         />
       </div>
-      {layout && <p className="text-xs leading-relaxed text-muted">{aisleWords(layout)} — פריט בכל קצה, והשאר מתחלקים שווה. מרווח קטן מרוחב הפריט נותן גדר רצופה.</p>}
+      {layout && <p className="text-xs leading-relaxed text-muted">{aisleWords(layout)} - פריט בכל קצה, והשאר מתחלקים שווה. מרווח קטן מרוחב הפריט נותן גדר רצופה.</p>}
       {spec.sides !== "one" && (
         <SwitchRow checked={!!spec.stagger} onChange={(v) => onChange({ stagger: v })} label="לסירוגין" hint="הצד השני עומד חצי צעד קדימה, כך שהפריטים מתחלפים משני צדי המעבר." />
       )}

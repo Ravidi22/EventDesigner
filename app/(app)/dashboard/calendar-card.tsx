@@ -333,7 +333,7 @@ export function CalendarCard({
                 <Link
                   href="/settings#calendar"
                   aria-label="חיבור יומן Google"
-                  title="חיבור יומן Google — הפגישות שלך יופיעו ביומן הזה, והיומן יופיע ב-Google"
+                  title="חיבור יומן Google - הפגישות שלך יופיעו ביומן הזה, והיומן יופיע ב-Google"
                   className="inline-flex h-8 w-8 items-center justify-center rounded-pill border border-border bg-canvas transition-colors hover:border-accent-line hover:bg-accent-tint"
                 >
                   <GoogleMark className="h-4 w-4" />

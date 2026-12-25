@@ -172,8 +172,8 @@ async function main() {
   const redirectUri = "https://claude.ai/api/mcp/auth_callback";
 
   const [org] = await database.insert(organizations).values({ name: "בדיקת חיבור AI", kind: "studio" }).returning({ id: organizations.id });
-  const [otherOrg] = await database.insert(organizations).values({ name: "בדיקת חיבור AI — עסק אחר", kind: "studio" }).returning({ id: organizations.id });
-  const [hall] = await database.insert(organizations).values({ name: "בדיקת חיבור AI — אולם", kind: "venue" }).returning({ id: organizations.id });
+  const [otherOrg] = await database.insert(organizations).values({ name: "בדיקת חיבור AI - עסק אחר", kind: "studio" }).returning({ id: organizations.id });
+  const [hall] = await database.insert(organizations).values({ name: "בדיקת חיבור AI - אולם", kind: "venue" }).returning({ id: organizations.id });
   // The beta (DECIDE-8) is open to THIS business only, as production lists its beta's businesses —
   // otherOrg is off it; step 14 takes this one off and back on.
   process.env.AI_CONNECTIONS_BETA = org.id;
@@ -722,7 +722,7 @@ async function main() {
     actAsOrgForScript(org.id);
     const studioOpen = madeId ? await fetchDocument(madeId) : null;
     const crowd = await call("place_items", { eventId: madeId, productId: roundTable?.id, count: 200, zone: "אולם", layout: "grid" });
-    check(toolRefused(crowd) && typeof toolJson(crowd)?.fits === "number" && (await drawing())?.tables?.length === 10, "12h. too many is refused whole, saying how many fit — nothing drawn");
+    check(toolRefused(crowd) && typeof toolJson(crowd)?.fits === "number" && (await drawing())?.tables?.length === 10, "12h. too many is refused whole, saying how many fit - nothing drawn");
     check(toolRefused(await call("place_items", { eventId: madeId, productId: cloth?.id, count: 1, zone: "אולם", layout: "center" })), "12h. a cloth is not put on the floor (dress_tables is)");
     const dressed = await call("dress_tables", { eventId: madeId, tables: { all: true }, items: [{ productId: cloth?.id }, { productId: chandelier?.id }] });
     const afterDress = await drawing();
@@ -731,7 +731,7 @@ async function main() {
     // A studio open since before the dressing: its save names the revision it read, and is refused.
     actAsOrgForScript(org.id);
     const staleSave = await saveDocument(madeId ?? "", studioOpen?.content ?? { calibration: { mmPerUnit: 1 }, tables: [], placements: [] }, studioOpen?.revision ?? "");
-    check(!!studioOpen?.revision && staleSave.conflict === true && (await drawing())?.items?.some((i: { name: string }) => i.name === "שנדליר קריסטל"), "12h. a studio save from before the AI's change is refused — the change stands");
+    check(!!studioOpen?.revision && staleSave.conflict === true && (await drawing())?.items?.some((i: { name: string }) => i.name === "שנדליר קריסטל"), "12h. a studio save from before the AI's change is refused - the change stands");
     const moved4 = await call("move_items", { eventId: madeId, moves: [{ tableNumber: 1, zone: "גן", atCm: { x: 1000, y: 750 } }] });
     const t1 = (await drawing())?.tables?.find((t: { number: number }) => t.number === 1);
     check(!toolRefused(moved4) && t1?.zone === "גן" && t1?.atCm?.x === 1000 && t1?.atCm?.y === 750 && t1?.items?.length >= 1, "12h. move_items takes table 1 to the garden, its cloth with it");
@@ -759,7 +759,7 @@ async function main() {
     const afterOrder1 = await fetchQuoteDraft(madeId ?? "");
     check(
       !!screen1?.revision && !toolRefused(aiWhileOpen) && staleAutosave.conflict === true && staleAutosave.layout.concept === "קונספט מה-AI" && afterOrder1?.layout.concept === "קונספט מה-AI" && afterOrder1?.layout.paletteNote !== "מהמסך, ישן",
-      "12h. EVE-154 order 1: an autosave from before the AI's update_quote_draft is refused and handed the AI's draft — the AI's change stands",
+      "12h. EVE-154 order 1: an autosave from before the AI's update_quote_draft is refused and handed the AI's draft - the AI's change stands",
     );
     // Order 2 — the screen saves first, then the AI writes: the AI reads the screen's draft, so the
     // screen's edit stays under the AI's change, and the screen's next autosave (at its old revision)
@@ -890,7 +890,7 @@ async function main() {
       const threw = why.includes("audit refused");
       actAsUserForScript(null);
       const ownerConsents = await database.select({ id: oauthConsents.id }).from(oauthConsents).where(eq(oauthConsents.userId, ownerId));
-      check(threw && ownerConsents.length === 0, "12d. an approval whose audit row fails stores no consent — no row, no connection");
+      check(threw && ownerConsents.length === 0, "12d. an approval whose audit row fails stores no consent - no row, no connection");
     } finally {
       await database.execute(sql.raw(`drop trigger if exists verify_refuse_ai_audit on audit_log`));
       await database.execute(sql.raw(`drop function if exists verify_refuse_ai_audit()`));
@@ -972,12 +972,12 @@ async function main() {
     const [beforeRace] = await database.select().from(products).where(eq(products.id, table!.id));
     const raced = await asConnection(() =>
       attachPhoto({ productId: table!.id, imageUrl: "https://images.example.com/f.jpg" }, writer, async () => {
-        await database.update(products).set({ unitPrice: "333", name: "שולחן עגול — שונה בזמן ההורדה" }).where(eq(products.id, table!.id));
+        await database.update(products).set({ unitPrice: "333", name: "שולחן עגול - שונה בזמן ההורדה" }).where(eq(products.id, table!.id));
         return { bytes: photoBytes, contentType: "image/jpeg" };
       }),
     );
     const [afterRace] = await database.select().from(products).where(eq(products.id, table!.id));
-    check(!("error" in raced) && Number(afterRace.unitPrice) === 333 && afterRace.name === "שולחן עגול — שונה בזמן ההורדה" && afterRace.imageUrl !== beforeRace.imageUrl, "13. a price and a name changed DURING the download survive it; only the photo changes");
+    check(!("error" in raced) && Number(afterRace.unitPrice) === 333 && afterRace.name === "שולחן עגול - שונה בזמן ההורדה" && afterRace.imageUrl !== beforeRace.imageUrl, "13. a price and a name changed DURING the download survive it; only the photo changes");
     const filesBefore = (await listLocalFiles(`${org.id}/`)).length;
     const archivedMeanwhile = await asConnection(() =>
       attachPhoto({ productId: table!.id, imageUrl: "https://images.example.com/g.jpg" }, writer, async () => {
@@ -1042,7 +1042,7 @@ async function main() {
     await form("/oauth2/revoke", { token: live, token_type_hint: "access_token", client_id: clientId });
     check((await mcp(live, "tools/list")).status === 401, "10. a revoked token is refused at once");
     const getStream = await mcpGet();
-    check(getStream.status === 405, "10. GET is not served (stateless — no stream)");
+    check(getStream.status === 405, "10. GET is not served (stateless - no stream)");
 
     // 14. Settings › חיבורי AI (step 6). A fresh, working connection — the consent is on file, so the
     //     app gets a code straight back — listed, taken off the beta and back, then ended by the owner.

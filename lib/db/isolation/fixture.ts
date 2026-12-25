@@ -198,7 +198,7 @@ function aProduct(name: string, extra: Partial<Product> = {}): Product {
 /** Throw if an action answered with an error while SEEDING — a broken fixture proves nothing. */
 function ok<T>(value: T | { error: string }, what: string): T {
   if (value && typeof value === "object" && "error" in value && typeof (value as { error: unknown }).error === "string") {
-    throw new Error(`fixture: ${what} — ${(value as { error: string }).error}`);
+    throw new Error(`fixture: ${what} - ${(value as { error: string }).error}`);
   }
   return value as T;
 }
@@ -369,7 +369,7 @@ export async function seed(): Promise<Fixture> {
   actAsUserForScript(clientC);
   const propose = async (eid: string, send: boolean) => {
     const draft = await startProposal(eid);
-    if ("error" in draft) throw new Error(`fixture: proposal — ${draft.error}`);
+    if ("error" in draft) throw new Error(`fixture: proposal - ${draft.error}`);
     const saved = ok(await saveProposal(eid, drawing(1500), draft.revision), "a client's proposal");
     if (send) ok(await submitProposal(eid, "נא לאשר", (saved as { revision: number }).revision), "sending a client's proposal");
   };

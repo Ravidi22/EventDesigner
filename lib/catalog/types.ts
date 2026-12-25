@@ -721,7 +721,7 @@ export const STOCK_KIND_LABEL: Record<StockKind, string> = {
 /** The consequence, in the designer's words — what the רכש screen does with the row. */
 export const STOCK_KIND_HINT: Record<StockKind, string> = {
   owned: "ברכש תראו כמה חסר ביום עמוס, מול כמה יש לכם.",
-  rented: "יופיע בהזמנה לספק — שורה לכל אירוע.",
+  rented: "יופיע בהזמנה לספק - שורה לכל אירוע.",
   consumable: "יסוכם להזמנה אחת לספק לכל הטווח.",
 };
 

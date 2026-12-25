@@ -57,17 +57,17 @@ function variantOf(product: Product, shade: string | undefined): string | { erro
 
 /** Why this row cannot be put on the floor by an AI, or null. */
 function floorRefusal(p: Product): string | null {
-  if (p.composition || p.category === "composites") return `״${p.name}״ הוא פריט מורכב — מניחים אותו ב־Eve.`;
+  if (p.composition || p.category === "composites") return `״${p.name}״ הוא פריט מורכב - מניחים אותו ב־Eve.`;
   if (NOT_DRAWN[p.category]) return `${NOT_DRAWN[p.category]} משרטטים ב־Eve, לא דרך החיבור.`;
   const cat = CATEGORY_BY_ID[p.category];
-  if (cat?.anchor === "wall") return `״${p.name}״ נתלה על קיר או על מוט — משרטטים אותו ב־Eve.`;
-  if (p.layer === "table" || anchorOf(p) === "table") return `״${p.name}״ הוא פריט על שולחן — השתמשו ב־dress_tables.`;
+  if (cat?.anchor === "wall") return `״${p.name}״ נתלה על קיר או על מוט - משרטטים אותו ב־Eve.`;
+  if (p.layer === "table" || anchorOf(p) === "table") return `״${p.name}״ הוא פריט על שולחן - השתמשו ב־dress_tables.`;
   return null;
 }
 
 /** The zone a call names — or the event's only zone. */
 function zoneOf(scope: EventScope, name: string | undefined): ZoneBox | { error: string } {
-  if (!scope.event.venueId) return { error: "לאירוע עוד אין מתחם — קבעו אותו ב־update_event." };
+  if (!scope.event.venueId) return { error: "לאירוע עוד אין מתחם - קבעו אותו ב־update_event." };
   const all = zoneBoxes(scope.plan.all, scope.plan.mmPerUnit);
   const own = zoneBoxes(scope.plan.zones, scope.plan.mmPerUnit);
   if (!name) {
@@ -125,10 +125,10 @@ export const DESIGN_TOOLS = {
       {
         title: "Place items on an event's drawing",
         description: [
-          "Puts catalog items on the event's plan, in a zone of its venue: tables (with their seats and chair), chairs in ceremony rows, bars, chuppahs, arches, lounge furniture, plants, columns, backdrops — and ceiling items (a chandelier over the dance floor).",
-          "Layouts: grid (fills the zone, centred, kept clear of the walls and of what stands there), row (one row across the zone, at rowYCm or the middle), center (the zone's middle), at (one point per item, cm from the zone's top-left corner — the frame get_event_design's atCm reads in).",
+          "Puts catalog items on the event's plan, in a zone of its venue: tables (with their seats and chair), chairs in ceremony rows, bars, chuppahs, arches, lounge furniture, plants, columns, backdrops - and ceiling items (a chandelier over the dance floor).",
+          "Layouts: grid (fills the zone, centred, kept clear of the walls and of what stands there), row (one row across the zone, at rowYCm or the middle), center (the zone's middle), at (one point per item, cm from the zone's top-left corner - the frame get_event_design's atCm reads in).",
           "All or none: when they do not all fit, nothing is placed and the answer says how many would. Before a change the drawing as it was is kept as a version (undo_last_change puts it back).",
-          "Not drawn by you: stages, rugs, dance floors, curtains, drapes, sails, LED strips, aisles and composites — the person draws those in Eve. Items ON tables go through dress_tables.",
+          "Not drawn by you: stages, rugs, dance floors, curtains, drapes, sails, LED strips, aisles and composites - the person draws those in Eve. Items ON tables go through dress_tables.",
         ].join(" "),
         inputSchema: {
           eventId: EVENT_ID,
@@ -155,7 +155,7 @@ export const DESIGN_TOOLS = {
       {
         title: "Dress tables",
         description: [
-          "Dresses tables the way the studio's \"apply to tables\" does: items ON the table (cloth, runner, centrepiece, flowers, candlesticks, vases, plates, napkins) — a table wears ONE cloth, so a cloth replaces the cloth it had; another shade of an item already there is recoloured, not doubled; ceiling items (chandeliers, pendants) are hung OVER each table;",
+          "Dresses tables the way the studio's \"apply to tables\" does: items ON the table (cloth, runner, centrepiece, flowers, candlesticks, vases, plates, napkins) - a table wears ONE cloth, so a cloth replaces the cloth it had; another shade of an item already there is recoloured, not doubled; ceiling items (chandeliers, pendants) are hung OVER each table;",
           "the chair round the tables (a chairs row); and a saved place setting (a place-settings row) laid at every seat. clearFirst takes what stands on those tables off before dressing them.",
           "Which tables: all, by number, or by zone.",
         ].join(" "),
@@ -178,7 +178,7 @@ export const DESIGN_TOOLS = {
       {
         title: "Move tables or items",
         description:
-          "Moves tables (by number) or loose items (by id from get_event_design) to a point in a zone — cm from the zone's top-left corner. What stands on a table moves with it. Locked ones are not moved.",
+          "Moves tables (by number) or loose items (by id from get_event_design) to a point in a zone - cm from the zone's top-left corner. What stands on a table moves with it. Locked ones are not moved.",
         inputSchema: {
           eventId: EVENT_ID,
           moves: z
@@ -204,7 +204,7 @@ export const DESIGN_TOOLS = {
       {
         title: "Remove tables or items from a drawing",
         description:
-          "Takes tables (by number — what stands on one goes with it; what hangs over it stays) or items (by id from get_event_design) off the event's plan. Locked ones stay. The drawing as it was is kept as a version: undo_last_change puts it back. The catalog is never touched.",
+          "Takes tables (by number - what stands on one goes with it; what hangs over it stays) or items (by id from get_event_design) off the event's plan. Locked ones stay. The drawing as it was is kept as a version: undo_last_change puts it back. The catalog is never touched.",
         inputSchema: {
           eventId: EVENT_ID,
           tableNumbers: z.array(z.number().int().min(0)).max(500).optional(),
@@ -221,7 +221,7 @@ export const DESIGN_TOOLS = {
       {
         title: "Undo your last change to a drawing",
         description:
-          "Puts the event's drawing back as it was before YOUR last change to it — only while nobody has changed it since (otherwise the person goes back to a version in Eve).",
+          "Puts the event's drawing back as it was before YOUR last change to it - only while nobody has changed it since (otherwise the person goes back to a version in Eve).",
         inputSchema: { eventId: EVENT_ID },
         annotations: WRITE,
       },
@@ -247,7 +247,7 @@ interface PlaceInput {
 
 function planPlace(scope: EventScope, input: PlaceInput): Planned {
   const product = liveProduct(scope, input.productId);
-  if (!product) return { error: "אין מוצר פעיל עם המזהה הזה — חפשו אותו ב־search_catalog." };
+  if (!product) return { error: "אין מוצר פעיל עם המזהה הזה - חפשו אותו ב־search_catalog." };
   const why = floorRefusal(product);
   if (why) return { error: why };
   const variant = variantOf(product, input.shade);
@@ -255,8 +255,8 @@ function planPlace(scope: EventScope, input: PlaceInput): Planned {
   const zone = zoneOf(scope, input.zone);
   if ("error" in zone) return zone;
   const isTable = product.category === "tables";
-  if (input.chairRows && product.category !== "chairs") return { error: "שורות כיסאות — רק לשורת כיסאות מהקטלוג." };
-  if ((input.seats !== undefined || input.chair) && !isTable) return { error: "מקומות ישיבה וכיסא — רק לשולחנות." };
+  if (input.chairRows && product.category !== "chairs") return { error: "שורות כיסאות - רק לשורת כיסאות מהקטלוג." };
+  if ((input.seats !== undefined || input.chair) && !isTable) return { error: "מקומות ישיבה וכיסא - רק לשולחנות." };
 
   const d = product.dimensions;
   const rows = input.chairRows ? cleanRows({ rows: input.chairRows.rows, perRow: input.chairRows.perRow, ...(input.chairRows.aisleCm ? { aisleMm: input.chairRows.aisleCm * 10 } : {}) }) : undefined;
@@ -342,7 +342,7 @@ function planDress(scope: EventScope, input: DressInput): Planned {
   if (zone && "error" in zone) return zone;
   const picked = pickTables(list, { ...input.tables, zone: zone?.name });
   if (picked.missing.length) return { error: `אין בשרטוט שולחנות במספרים ${picked.missing.join(", ")}.` };
-  if (!picked.ids.length) return { error: "לא נבחרו שולחנות — all, numbers או zone." };
+  if (!picked.ids.length) return { error: "לא נבחרו שולחנות - all, numbers או zone." };
   if (!input.items?.length && !input.chair && !input.placeSetting && !input.clearFirst) return { error: "לא נשלח מה לשים על השולחנות." };
   const ids = picked.ids;
   const actions: Action[] = [];
@@ -359,7 +359,7 @@ function planDress(scope: EventScope, input: DressInput): Planned {
   for (const it of input.items ?? []) {
     const product = liveProduct(scope, it.productId);
     if (!product) return { error: `אין מוצר פעיל עם המזהה ${it.productId}.` };
-    if (product.composition || product.category === "composites") return { error: `״${product.name}״ הוא פריט מורכב — מלבישים אותו ב־Eve.` };
+    if (product.composition || product.category === "composites") return { error: `״${product.name}״ הוא פריט מורכב - מלבישים אותו ב־Eve.` };
     const variant = variantOf(product, it.shade);
     if (typeof variant !== "string") return variant;
     names.push(product.name);
@@ -374,7 +374,7 @@ function planDress(scope: EventScope, input: DressInput): Planned {
       });
       continue;
     }
-    if (product.layer !== "table") return { error: `״${product.name}״ לא עומד על שולחן — מניחים אותו ב־place_items.` };
+    if (product.layer !== "table") return { error: `״${product.name}״ לא עומד על שולחן - מניחים אותו ב־place_items.` };
     actions.push({
       type: "applyToTables",
       tableIds: ids,
@@ -419,7 +419,7 @@ function planMove(scope: EventScope, input: MoveInput): Planned {
   const named = new Set(input.moves.map((m) => { const { table, item } = thingOf(m); return (table ?? item)?.id; }));
   const landed: Occupied[] = [];
   for (const m of input.moves) {
-    if ((m.tableNumber === undefined) === (m.itemId === undefined)) return { error: "בכל הזזה — tableNumber או itemId, אחד מהם." };
+    if ((m.tableNumber === undefined) === (m.itemId === undefined)) return { error: "בכל הזזה - tableNumber או itemId, אחד מהם." };
     const { table, item } = thingOf(m);
     if (!table && !item) return { error: m.tableNumber !== undefined ? `אין שולחן ${m.tableNumber} בשרטוט.` : `אין פריט חופשי ${m.itemId} בשרטוט.` };
     const thing = (table ?? item)!;

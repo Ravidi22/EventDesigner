@@ -98,7 +98,7 @@ export const LedStripNode = memo(function LedStripNode({
             style={{ pointerEvents: "stroke" }}
             tabIndex={i === 0 ? 0 : -1}
             role="button"
-            aria-label={`${r?.label ?? "פס לד"} — ${(line.lengthMm / 1000).toFixed(1)} מטר ${where}`}
+            aria-label={`${r?.label ?? "פס לד"} - ${(line.lengthMm / 1000).toFixed(1)} מטר ${where}`}
             className="cursor-pointer touch-none focus:outline-none"
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {

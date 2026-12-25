@@ -68,7 +68,7 @@ export function StructureFields({ preview, tone, onArrangement, onEdit }: { prev
       preview.layer === "ceiling"
         ? "סידור תלוי נשאר אוטומטי בשלב הזה."
         : !named.length
-          ? "הוסיפו שורות למפרט הפרחים — מהן נעשים הגבעולים."
+          ? "הוסיפו שורות למפרט הפרחים - מהן נעשים הגבעולים."
           : !isTemplateForm(current)
             ? `צורה "${FLOWER_FORM_LABEL[current]}" נשארת אוטומטית; בחרו כיפה, כרית, גן, מפל או ראנר.`
             : preview.appearance?.revolve && preview.appearance.revolve.length >= 2
@@ -117,7 +117,7 @@ export function StructureFields({ preview, tone, onArrangement, onEdit }: { prev
           עריכת הסידור
         </Button>
       )}
-      <Note>הכמויות והמידות נספרות מהגבעולים. הוספה, הזזה, הטיה וקיצור של גבעולים — בעריכת הסידור.</Note>
+      <Note>הכמויות והמידות נספרות מהגבעולים. הוספה, הזזה, הטיה וקיצור של גבעולים - בעריכת הסידור.</Note>
       <Button type="button" variant="ghost" size="sm" onClick={() => setAsking("auto")}>
         חזרה לסידור אוטומטי
       </Button>

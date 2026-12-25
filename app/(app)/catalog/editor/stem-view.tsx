@@ -76,10 +76,10 @@ const TOOLS: readonly { id: Tool; label: string; key: string; icon: typeof Plus 
 
 /** What each tool's hint says (the modal's foot bar). */
 export const STEM_TOOL_HINT: Record<Tool, string> = {
-  select: "לחיצה על פרח בוחרת · גרירה מלמעלה מזיזה (Alt — מסובבת את הראש) · גרירה מהחזית מטה ומאריכה · Delete מוחק",
-  place: "לחיצה במבט מלמעלה — כאן יעמוד הפרח; הגבעול נעוץ בבסיס באורך שבחרתם",
+  select: "לחיצה על פרח בוחרת · גרירה מלמעלה מזיזה (Alt - מסובבת את הראש) · גרירה מהחזית מטה ומאריכה · Delete מוחק",
+  place: "לחיצה במבט מלמעלה - כאן יעמוד הפרח; הגבעול נעוץ בבסיס באורך שבחרתם",
   brush: "גרירה במבט מלמעלה מפזרת את השורה לאורך הקו, ראש ליד ראש",
-  group: "לחיצה במבט מלמעלה — כאן תעמוד קבוצת פרחים",
+  group: "לחיצה במבט מלמעלה - כאן תעמוד קבוצת פרחים",
 };
 
 /** A green's leaf from above or the front: an ellipse along its stem. */
@@ -257,7 +257,7 @@ export function StemView({
     // A laying tool, from above.
     if (!palette) {
       thaw();
-      return onRefused("בחרו שורה מהמפרט — ממנה יונחו הגבעולים.");
+      return onRefused("בחרו שורה מהמפרט - ממנה יונחו הגבעולים.");
     }
     if (tool === "place") {
       thaw();
@@ -307,7 +307,7 @@ export function StemView({
     const heads = lines.filter((l) => !isGreen(l));
     const avg = heads.length ? heads.reduce((n, l) => n + l.r, 0) / heads.length : 35;
     const to = take(filledGreens(structure, greenLine.id, palette === greenLine.id ? cutMm : typicalCut(structure, greenLine.id), Math.max(50, 1.8 * avg), rOf), "set");
-    if (to === structure) onRefused(`אין רווחים פנויים ל${greenLine.label} — הסידור מלא. אפשר למחוק כמה פרחים או להניח ירק בכלי ההוספה.`);
+    if (to === structure) onRefused(`אין רווחים פנויים ל${greenLine.label} - הסידור מלא. אפשר למחוק כמה פרחים או להניח ירק בכלי ההוספה.`);
     else onSelected(added(structure, to));
   };
 
@@ -582,7 +582,7 @@ export function StemView({
             </Button>
           </div>
         ) : (
-          <p className="rounded-md bg-inset px-3 py-2 text-xs leading-relaxed text-muted">לחצו על פרח כדי לבחור אותו, או גררו מסגרת סביב כמה. Ctrl+A — הכול.</p>
+          <p className="rounded-md bg-inset px-3 py-2 text-xs leading-relaxed text-muted">לחצו על פרח כדי לבחור אותו, או גררו מסגרת סביב כמה. Ctrl+A - הכול.</p>
         )}
       </EndColumn>
     </div>
@@ -599,7 +599,7 @@ export function StemsCard({ count, base, line, partKey, onEdit }: { count: numbe
         <Shapes className="h-4 w-4" strokeWidth={2} aria-hidden />
         עריכת הסידור
       </Button>
-      <p className="text-xs leading-relaxed text-muted">{line ? "הכמות נספרת מהגבעולים. צבע, זן ואורך — במפרט הפרחים שבטופס." : "לחיצה כפולה על הסידור בתלת־ממד פותחת אותו לעריכה."}</p>
+      <p className="text-xs leading-relaxed text-muted">{line ? "הכמות נספרת מהגבעולים. צבע, זן ואורך - במפרט הפרחים שבטופס." : "לחיצה כפולה על הסידור בתלת־ממד פותחת אותו לעריכה."}</p>
     </div>
   );
 }

@@ -235,7 +235,7 @@ export function ShellFormCard({
         </div>
         <CardLibrarySave canSave={canSave} onSave={onSave} saveName={saveName} />
         {view.copies >= 2 && <p className="text-[13px] text-muted">{`כל ${view.copies} העותקים משתנים יחד`}</p>}
-        {!view.wall && <p className="text-[13px] text-ink-soft">בנוי מחלקים — קו המתאר מכופף את כולם</p>}
+        {!view.wall && <p className="text-[13px] text-ink-soft">בנוי מחלקים - קו המתאר מכופף את כולם</p>}
       </div>
     </FoldRow>
   );

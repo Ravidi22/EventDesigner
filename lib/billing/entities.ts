@@ -196,7 +196,7 @@ export function entityProblem(e: LegalEntityInput, ownNumber: string, others: re
   if (!e.name) return "חסר שם הישות";
   if (!/^\d{9}$/.test(e.number)) return "מספר ע.מ / ח.פ הוא תשע ספרות";
   // One taxpayer, one series: an entity with the business's own number would split its books in two.
-  if (digitsOf(ownNumber) === e.number) return "זה מספר העסק עצמו — מסמכים בפרטי העסק אינם צריכים ישות נפרדת";
+  if (digitsOf(ownNumber) === e.number) return "זה מספר העסק עצמו - מסמכים בפרטי העסק אינם צריכים ישות נפרדת";
   if (others.some((o) => o.number === e.number)) return "כבר קיימת ישות עם המספר הזה";
   return null;
 }

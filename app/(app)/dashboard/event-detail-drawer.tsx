@@ -277,7 +277,7 @@ export function EventDetailDrawer({
         <div className="flex-1 space-y-4 overflow-y-auto px-5 pb-5 pt-4">
           {clearFailed === event.id && (
             <p role="alert" className="rounded-md border border-alert bg-alert-tint px-3.5 py-2.5 text-[13px] font-medium text-alert-ink">
-              מחיקת הסקיצה נכשלה — אפשר לנסות שוב מתפריט האירוע.
+              מחיקת הסקיצה נכשלה - אפשר לנסות שוב מתפריט האירוע.
             </p>
           )}
           {cleared === event.id && (

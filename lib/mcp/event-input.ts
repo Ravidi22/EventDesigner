@@ -64,7 +64,7 @@ export const isMiss = (r: object): r is NameMiss => "error" in r && "options" in
 /** The venue and zones named, as ids and the stored label — or a refusal in Hebrew. */
 export function placeOf(venue: string | undefined, zones: readonly string[] | undefined, ctx: PlaceContext): { venueId?: string; zoneIds: string[]; zonesLabel: string } | { error: string } {
   if (!venue) {
-    if (zones?.length) return { error: "אזורים נבחרים בתוך מתחם — ציינו גם את המתחם." };
+    if (zones?.length) return { error: "אזורים נבחרים בתוך מתחם - ציינו גם את המתחם." };
     return { zoneIds: [], zonesLabel: "" };
   }
   const v = byName(ctx.venues, venue);
@@ -161,7 +161,7 @@ export function newEventFrom(input: EventInput, ctx: PlaceContext, ids: { id: st
 export function changedEvent(current: EventSummary, changes: EventChanges, ctx: PlaceContext, newId: () => string): { event: EventSummary; changed: string[] } | { error: string } {
   const refusal = fieldRefusal(changes);
   if (refusal) return { error: refusal };
-  if (changes.date === "") return { error: "אי אפשר למחוק את תאריך האירוע — רק לשנות אותו." };
+  if (changes.date === "") return { error: "אי אפשר למחוק את תאריך האירוע - רק לשנות אותו." };
   const next: EventSummary = { ...current };
   const changed: string[] = [];
   const set = <K extends keyof EventSummary>(key: K, value: EventSummary[K], label: string) => {

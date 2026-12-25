@@ -690,7 +690,7 @@ export function withLitFalloff(fragmentShader: string): string | null {
 function litFalloff(shader: { fragmentShader: string }): void {
   const patched = withLitFalloff(shader.fragmentShader);
   if (patched === null) {
-    if (process.env.NODE_ENV !== "production") console.warn(`scene-materials: the physical shader has no "${LIT_FALLOFF_ANCHOR}" — lit shades draw without their falloff`);
+    if (process.env.NODE_ENV !== "production") console.warn(`scene-materials: the physical shader has no "${LIT_FALLOFF_ANCHOR}" - lit shades draw without their falloff`);
     return;
   }
   shader.fragmentShader = patched;
@@ -1244,7 +1244,7 @@ export class MaterialCache {
     mat.onBeforeCompile = (shader) => {
       const patched = withShadowShare(shader.fragmentShader);
       if (patched === null) {
-        if (process.env.NODE_ENV !== "production") console.warn(`scene-materials: the depth shader has no "${SHADOW_SHARE_ANCHOR}" — see-through glass casts a solid shadow`);
+        if (process.env.NODE_ENV !== "production") console.warn(`scene-materials: the depth shader has no "${SHADOW_SHARE_ANCHOR}" - see-through glass casts a solid shadow`);
         return;
       }
       shader.uniforms.shadowShare = { value: share };
