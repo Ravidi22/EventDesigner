@@ -80,6 +80,7 @@ import { CURTAIN_AT, CURTAIN_FILL, curtainAtOf, curtainAtPatch, curtainLengthMm,
 import { CANTILEVER_MAX_MM, type RailLine } from "@/lib/studio/rail";
 import { ledLengthMm } from "@/lib/venues/led";
 import { VenueLedPopover } from "./led-panel";
+import { colourWrites, doorColourWrite, featuresStyleWrite, rimStyleWrite, styleWrites, type PlanWrites, type StructureEdit } from "@/lib/venues/colour-writes";
 import { CurtainStyleTiles } from "@/components/curtain-style-tiles";
 import { wallTrack } from "@/lib/studio/anchor";
 import { CHAIR_STYLES, CHAIR_STYLE_LABEL, type ChairStyle } from "@/lib/catalog/symbols";
@@ -219,8 +220,12 @@ export interface HallsSelectionProps {
   part: "bar" | "groups";
   selection: PlanSelection[];
   structure: VenueStructure;
-  /** One discrete, undoable edit. Every mutation here goes through lib/venues/structure.ts. */
-  apply: (fn: (s: VenueStructure) => VenueStructure) => void;
+  /** The plan's three ways in, built by `structureWrites` (lib/venues/colour-writes.ts) and passed
+   *  through: `apply` is one discrete, undoable edit (every mutation here goes through
+   *  lib/venues/structure.ts); a colour dragged in the picker goes to `live` frame by frame and its end
+   *  to `settle`, ONE undo step (EVE-167). Every colour field spreads `colourWrites` / `styleWrites`
+   *  over it as it is. */
+  writes: PlanWrites<StructureEdit>;
   /** Deletes the whole selection. The host owns it — a mixed group spans four collections. */
   onDelete: () => void;
   /** Copies the selected features (Ctrl+C · Ctrl+V does the same). Absent = no duplicate button. */
@@ -307,7 +312,7 @@ export function HallsSelection({
   part,
   selection,
   structure,
-  apply,
+  writes,
   onDelete,
   onDuplicate,
   onClose,
@@ -348,6 +353,8 @@ export function HallsSelection({
   zoneOutlining,
   onToggleZoneOutline,
 }: HallsSelectionProps) {
+  // Every discrete edit here is the plan's `apply`; colours spread the whole of `writes`.
+  const { apply } = writes;
   const bar = part === "bar";
   const groupsOf = (kind: string, title: string, sub: string | undefined, groups: (PanelGroup | false | null | undefined)[], opts: { note?: string; defaultOpen?: string[] } = {}) => (
     <PanelGroups kind={kind} title={title} sub={sub} note={opts.note} defaultOpen={opts.defaultOpen} groups={groups.filter((g): g is PanelGroup => !!g)} />
@@ -483,16 +490,17 @@ export function HallsSelection({
     return items;
   };
 
+
   // `tintOnly` for what is drawn as a picture (a lawn, a palm): its drawing reads the fill as its
   // tint and has no line to style, so the line rows did nothing there.
-  const styleGroup = (style: ElementStyle | undefined, onChange: (style: ElementStyle | undefined) => void, tintOnly = false) =>
+  const styleGroup = (style: ElementStyle | undefined, write: (style: ElementStyle | undefined) => StructureEdit, tintOnly = false) =>
     G(
       "look",
       Palette,
       "מראה",
       style?.fill ? <Swatch color={style.fill} size={12} /> : "ברירת מחדל",
       <>
-        <StyleFields style={style} onChange={onChange} strokeWidthDefault={1.25} fillOnly={tintOnly} fillLabel={tintOnly ? "גוון" : undefined} />
+        <StyleFields style={style} {...styleWrites(writes, write)} strokeWidthDefault={1.25} fillOnly={tintOnly} fillLabel={tintOnly ? "גוון" : undefined} />
         {tintOnly && <Note>הגוון מחליף את הצבע של החומר עצמו. ניקוי השדה מחזיר את הצבע המקורי.</Note>}
       </>,
     );
@@ -568,7 +576,7 @@ export function HallsSelection({
               ariaLabel="סוג הקירות" fill
             />,
           ),
-        features.length > 0 && styleGroup(features[0].style, (style) => apply((s) => features.reduce((acc, f) => updateFeature(acc, f.id, { style }), s))),
+        features.length > 0 && styleGroup(features[0].style, featuresStyleWrite(features.map((f) => f.id))),
         zoneGroup,
       ]);
     return (
@@ -1007,7 +1015,7 @@ export function HallsSelection({
                   value={look.colourSet ? look.colour : undefined}
                   opacity={undefined}
                   emptyLabel={`הגוון של ה${DOOR_FINISH_LABEL[look.finish]}`}
-                  onChange={(colour) => setLook({ colour: colour ?? null })}
+                  {...colourWrites(writes, doorColourWrite(door.id))}
                   onClear={() => setLook({ colour: null })}
                 />
                 <Note>{"כך הדלת נבנית בתלת־ממד: ידית משני הצדדים, ובכנף זכוכית - ידית משיכה. בתוכנית כנף זכוכית מסומנת חלולה. החלפת גימור מחזירה את הגוון שלו."}</Note>
@@ -1436,7 +1444,7 @@ export function HallsSelection({
       ),
     );
   }
-  if (isLed) kindGroups.push(G("led", Zap, "פס לד", ltr(`${m(ledLengthMm(structure, feature))} מ׳`), <VenueLedPopover bare feature={feature} structure={structure} apply={apply} />));
+  if (isLed) kindGroups.push(G("led", Zap, "פס לד", ltr(`${m(ledLengthMm(structure, feature))} מ׳`), <VenueLedPopover bare feature={feature} structure={structure} writes={writes} />));
   if (isCurtain)
     kindGroups.push(
       G(
@@ -1581,7 +1589,7 @@ export function HallsSelection({
               <PanelRow label="מוגבהת (ס״מ)" htmlFor="rim-raised">
                 <NumberField id="rim-raised" decimals={0} min={0} step={5} commitOnBlur value={cmOf(rim.raisedMm ?? 0)} onChange={(cm) => setRim({ raisedMm: cm * 10 })} className="w-20" />
               </PanelRow>
-              <StyleFields style={rim.style} onChange={(style) => setRim({ style })} strokeWidthDefault={1} fillOnly fillLabel="גוון" />
+              <StyleFields style={rim.style} {...styleWrites(writes, rimStyleWrite(feature.id))} strokeWidthDefault={1} fillOnly fillLabel="גוון" />
             </>
           )}
           <Note>
@@ -1680,7 +1688,7 @@ export function HallsSelection({
     nameGroup,
     ...kindGroups,
     edgesGroup,
-    !isLed && styleGroup(feature.style, (style) => patch({ style }), surface || feature.kind === "plant" || seating || isCurtain),
+    !isLed && styleGroup(feature.style, featuresStyleWrite([feature.id]), surface || feature.kind === "plant" || seating || isCurtain),
     sketchGroup,
     zoneGroup,
   ], { defaultOpen: surface ? ["material", "shape"] : ["shape", "size", "plant", "climb", "rows", "span", "led", "table"] });

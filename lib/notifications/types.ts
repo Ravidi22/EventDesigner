@@ -29,6 +29,8 @@ export type NotificationKind =
   | "client.left"
   /** To an operator (OPERATOR_EMAILS): someone is waiting to open a business (lib/access/). */
   | "access.requested"
+  /** To an operator: someone wrote to Eve from the help page (lib/help/write.ts). */
+  | "help.message"
   /** To a linked SUPPLIER's people: a studio sent them an order (lib/orders, sendOrder). */
   | "order.sent"
   /** To the studio: the supplier answered an order — confirmed, partly, delivered or declined. */
@@ -51,6 +53,7 @@ export const KIND_SIDE: Record<NotificationKind, NotificationSide> = {
   "member.left": "studio",
   "client.left": "studio",
   "access.requested": "studio",
+  "help.message": "studio",
   // A supplier's bell is the "studio" side of the shell (app-shell passes "studio" for every
   // business but a venue); the order opens its own page, never an event.
   "order.sent": "studio",
@@ -78,7 +81,8 @@ export interface NotificationPayload {
   facts?: string[];
   /** order.*: the delivery window as it prints ("12.1 עד 14.1"). */
   dates?: string;
-  /** proposal.resolved / order.answered: the note the answer came with, for the email. */
+  /** proposal.resolved / order.answered: the note the answer came with, for the email. help.message:
+   *  the message, shortened; the whole of it is in the operator's email. */
   reply?: string;
   /** order.answered: the answer, as its Hebrew label ("אושרה", "נדחתה"). Frozen as words so this
    *  module never imports lib/orders (the cost side, `check:costs`). */
@@ -152,6 +156,8 @@ export function notificationText(n: Pick<AppNotification, "kind" | "payload">): 
       return { title: `החשבון של ${p.actorName || "משתמש"} נמחק`, detail: p.eventLabel };
     case "access.requested":
       return { title: `בקשת גישה חדשה ${fromName(p.actorName || "משתמש")}`, detail: p.eventLabel };
+    case "help.message":
+      return { title: `פנייה לעזרה ${fromName(p.actorName || "משתמש")}${p.eventLabel ? ` · ${p.eventLabel}` : ""}`, detail: p.reply };
     case "order.sent":
       return { title: `הזמנה חדשה ${fromName(p.actorName || "סטודיו")}`, detail: p.dates ? `לאספקה ${p.dates}` : undefined };
     case "order.answered":
@@ -202,7 +208,9 @@ export function notificationHref(n: Pick<AppNotification, "kind" | "eventId" | "
       return n.eventId ? `/dashboard?event=${n.eventId}` : "/dashboard";
     case "member.left":
       return "/settings";
+    // The operator's desk: an operator answers from their mail, and the page needs none of its own.
     case "access.requested":
+    case "help.message":
       return "/admin/access";
     case "proposal.resolved":
     case "event.shared":

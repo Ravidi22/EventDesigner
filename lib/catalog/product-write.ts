@@ -249,8 +249,8 @@ export async function writeNewProducts(list: Product[], afterWrite?: AfterWrite)
  *  locked, its current photo read, the one column written and `afterWrite` run, in one transaction;
  *  the photo it replaced is deleted after the commit (a shade's too — the whole-row write never did).
  *
- *  `url` must be one of this business's own files (`ownedFileUrl`): a URL the column would drop is a
- *  refusal here, not a success with no photo (finding 9). `null` = the row is gone or archived. */
+ *  `url` must be one of this business's own files (`ownedFileUrl`, and what is stored is what that
+ *  hands back): a URL the column would drop is a refusal here, not a success with no photo (finding 9). `null` = the row is gone or archived. */
 export async function writePhoto(
   target: { productId: string; shadeId?: string },
   url: string,
@@ -259,7 +259,9 @@ export async function writePhoto(
   assertId(target.productId, "productId");
   if (target.shadeId !== undefined) assertId(target.shadeId, "shadeId");
   const organizationId = await currentOrg();
-  if (ownedFileUrl(url, organizationId) !== url) throw new Error("the photo is not one of this business's files");
+  // What is STORED is what ownedFileUrl hands back: an absolute local URL comes back relative.
+  const stored = ownedFileUrl(url, organizationId);
+  if (!stored) throw new Error("the photo is not one of this business's files");
 
   let previous: string | null = null;
   const written = await db().transaction(async (tx) => {
@@ -277,18 +279,18 @@ export async function writePhoto(
       if (!shade || shade.archived) return null;
       previous = shade.imageUrl;
       shadeName = shade.name;
-      await tx.update(productVariants).set({ imageUrl: url }).where(where);
+      await tx.update(productVariants).set({ imageUrl: stored }).where(where);
       await tx.update(products).set({ updatedAt: new Date() }).where(and(eq(products.id, target.productId), eq(products.organizationId, organizationId)));
     } else {
       previous = product.imageUrl;
-      await tx.update(products).set({ imageUrl: url, updatedAt: new Date() }).where(and(eq(products.id, target.productId), eq(products.organizationId, organizationId)));
+      await tx.update(products).set({ imageUrl: stored, updatedAt: new Date() }).where(and(eq(products.id, target.productId), eq(products.organizationId, organizationId)));
     }
     const row = { productName: product.name, ...(shadeName !== undefined ? { shadeName } : {}) };
     if (afterWrite) await afterWrite(tx, row);
     return row;
   });
   if (!written) return null;
-  await removeReplacedFile(previous, url, organizationId);
+  await removeReplacedFile(previous, stored, organizationId);
   revalidateCatalog();
   return written;
 }

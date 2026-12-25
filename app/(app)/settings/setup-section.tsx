@@ -25,14 +25,27 @@ export function SetupSection({ initialRules, onRules, editable }: { initialRules
   const [saved, setSaved] = useState(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(saveTimer.current), []);
+  // The save still waiting out its 600ms is SENT when the section closes, never dropped (the quote
+  // panel's rule, PR #128 review): leaving a moment after a change showed it saved and lost it.
+  const pending = useRef<SetupRules | null>(null);
+  useEffect(
+    () => () => {
+      clearTimeout(saveTimer.current);
+      // Caught and let go: nobody is left to tell, the screen is gone. A refusal here (signed out,
+      // the session over) leaves the row as stored, and the next visit reads it as stored.
+      if (pending.current) saveSetupRules(pending.current).catch(() => {});
+    },
+    [],
+  );
 
   const write = (next: SetupRules, at = 600) => {
     if (!editable) return;
     setRules(next);
     onRules(next);
     clearTimeout(saveTimer.current);
+    pending.current = next;
     saveTimer.current = setTimeout(() => {
+      pending.current = null;
       void saveSetupRules(next);
     }, at);
     setSaved(true);

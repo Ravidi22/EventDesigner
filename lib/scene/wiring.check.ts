@@ -42,7 +42,10 @@ const wallTops = byType("wall").flatMap((b) => b.parts.map(topOf));
 assert(wallTops.some((h) => near(h, 4000)), "the hall's walls stand 4 m");
 assert(wallTops.some((h) => near(h, KERB_MM)), "the terrace's edges are kerbs");
 const door = byType("door");
-assert(door.flatMap((b) => b.parts).some((q) => near(q.at.z, DOOR_HEIGHT_MM)), "the door has a lintel starting at 2.1 m");
+// The wall over the door is the wall's own face, cut from the floor to 2.1 m (EVE-168): no lintel body.
+const faces = byType("wall").flatMap((b) => b.parts).flatMap((q) => (q.shape === "panel" ? q.face.flatMap((o) => o.outline.map((p) => q.faceHeightMm / 2 - p.y)) : []));
+assert(faces.some((up) => near(up, DOOR_HEIGHT_MM)), "the wall is cut round the door up to 2.1 m");
+assert(!bodies.some((b) => b.id.startsWith("door:")), "the wall over the door is the wall's own face, no lintel body");
 assert(door.filter((b) => b.id.startsWith("door-leaf")).flatMap((b) => b.parts).length === 2, "the double door stands open on two leaves");
 // The terrace's pool is cut out of the lawn it lies in; the hall's floor is whole.
 const terrace = ofId("z-terrace").find((b) => b.tag.type === "floor")!;

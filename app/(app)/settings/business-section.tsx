@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import type { BusinessSettings } from "@/lib/settings/types";
+import type { BusinessSettings, LetterheadImage } from "@/lib/settings/types";
 import { TextField } from "@/components/text-field";
 import { ImageField } from "@/components/image-field";
 import { FieldGroup, OwnerFields, Panel, SavedFlag, ViewOnlyFlag } from "./ui";
+import type { LetterheadImageError } from "./letterhead-images";
 
 // F-8.1 פרטי העסק — the letterhead and nothing else (2026-12-03, the user's "Settings" board 5a:
 // "three short groups instead of one 20-field form · the preview shows where each field prints").
@@ -22,12 +23,18 @@ type Spot = "name" | "owner" | "number" | "phone" | "email" | "address" | "insta
 export function BusinessSection({
   s,
   patch,
+  onImage,
+  imageError,
   saved,
   owner,
   onBranding,
 }: {
   s: BusinessSettings;
   patch: (p: Partial<BusinessSettings>) => void;
+  /** The logo or the signature, saved alone (the screen's draft, saveLetterheadImage — EVE-173). */
+  onImage: (which: LetterheadImage, url: string | undefined) => void;
+  /** The picture just refused, if one was (./letterhead-images.ts). */
+  imageError?: LetterheadImageError | null;
   saved: boolean;
   /** Only the owner changes the business settings (lib/settings/actions.ts saveSettings). */
   owner: boolean;
@@ -80,7 +87,7 @@ export function BusinessSection({
               <div className="grid grid-cols-2 gap-4">
                 {/* Wider than square on purpose — a letterhead is a wordmark far more often than a badge. */}
                 <div {...at("logo")}>
-                  <ImageField label="לוגו" hint="רחב, לא ריבועי." value={s.logoUrl} onChange={(logoUrl) => patch({ logoUrl })} kind="logo" className="h-16 w-[104px]" />
+                  <ImageField label="לוגו" hint="רחב, לא ריבועי." value={s.logoUrl} onChange={(url) => onImage("logo", url)} kind="logo" className="h-16 w-[104px]" />
                 </div>
                 {/* The studio's own mark, printed over its line beside the client's. */}
                 <div {...at("signature")}>
@@ -88,12 +95,17 @@ export function BusinessSection({
                     label="חתימת הסטודיו"
                     hint="PNG על רקע שקוף."
                     value={s.signatureUrl}
-                    onChange={(signatureUrl) => patch({ signatureUrl })}
+                    onChange={(url) => onImage("signature", url)}
                     kind="signature"
                     className="h-16 w-[104px]"
                   />
                 </div>
               </div>
+              {imageError && (
+                <p role="alert" className="mt-2 text-xs font-medium text-alert-ink">
+                  {imageError.message}
+                </p>
+              )}
             </FieldGroup>
           </div>
         </OwnerFields>

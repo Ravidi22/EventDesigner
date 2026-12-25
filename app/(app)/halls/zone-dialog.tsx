@@ -18,6 +18,7 @@ import { formatDimensions } from "@/lib/catalog/format";
 import { ZONE_KIND_LABEL, detachedNote, type Zone, type ZoneKind } from "@/lib/venues/zone";
 import { MAX_ZONE_MARGIN_MM } from "@/lib/venues/feature-zones";
 import { SurfaceTiles } from "@/components/surface-tiles";
+import { styleWrites, zoneStyleWrite, type PlanWrites } from "@/lib/venues/colour-writes";
 
 const KIND_OPTIONS = (Object.keys(ZONE_KIND_LABEL) as ZoneKind[]).map((k) => [k, ZONE_KIND_LABEL[k]] as const);
 
@@ -42,7 +43,7 @@ export function ZoneDialog({
   detached,
   dotColor,
   addTools,
-  onChange,
+  writes,
   onDelete,
   onTidy,
   members,
@@ -61,7 +62,10 @@ export function ZoneDialog({
   dotColor: string;
   /** What may be added inside the zone — the same list the canvas's own flyout offers. */
   addTools: AddTool[];
-  onChange: (patch: Partial<Zone>) => void;
+  /** The zone's edits, built by `zoneWrites` (lib/venues/colour-writes.ts) and passed through: every
+   *  field's change is `apply`, one undo step; a colour dragged in the picker goes to `live` frame by
+   *  frame and its end to `settle`, ONE step (EVE-167). */
+  writes: PlanWrites<Partial<Zone>>;
   /** Called after the confirmation, not before it. */
   onDelete: () => void;
   /** Straightens a freehand outline. Absent on a walled zone. */
@@ -77,6 +81,8 @@ export function ZoneDialog({
   onAddElement?: (tool: AddTool) => void;
   onClose: () => void;
 }) {
+  // Every field's change is the zone's `apply`; the colours spread the whole of `writes`.
+  const onChange = writes.apply;
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [confirming, setConfirming] = useState(false);
@@ -177,7 +183,7 @@ export function ZoneDialog({
               <div className="min-w-0">
                 <StyleFields
                   style={zone.style}
-                  onChange={(style) => onChange({ style })}
+                  {...styleWrites(writes, zoneStyleWrite)}
                   strokeWidthDefault={0}
                   fillLabel="גוון"
                   strokeLabel="מסגרת"

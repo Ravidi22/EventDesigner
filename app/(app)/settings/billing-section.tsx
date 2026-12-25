@@ -34,12 +34,18 @@ import { EntitiesPanels } from "./entities-panel";
 // fetchSettings), so crew gets one line in its place.
 const STATUSES: readonly (readonly [VatStatus, string])[] = VAT_STATUSES.map((s) => [s, VAT_STATUS_LABEL[s]] as const);
 
+/** What the billing changed, back to the screen (EVE-173): the section is seeded from the screen's
+ *  read each time it opens, so without it a second visit showed the first read (an entity added
+ *  missing, an edited one under its old name, and saved so from its dialog). */
+type OnLists = (p: { counters?: SeriesCounter[]; entities?: LegalEntity[] }) => void;
+
 export function BillingSection({
   s,
   patch,
   saved,
   initialCounters,
   initialEntities,
+  onLists,
   owner,
   money,
 }: {
@@ -48,6 +54,7 @@ export function BillingSection({
   saved: boolean;
   initialCounters: SeriesCounter[];
   initialEntities: LegalEntity[];
+  onLists: OnLists;
   /** Only the owner changes anything here — the settings, the entities, a series' start (the server
    *  enforces each). */
   owner: boolean;
@@ -62,7 +69,7 @@ export function BillingSection({
         </Panel>
       </div>
     );
-  return <BillingPanels s={s} patch={patch} saved={saved} initialCounters={initialCounters} initialEntities={initialEntities} owner={owner} />;
+  return <BillingPanels s={s} patch={patch} saved={saved} initialCounters={initialCounters} initialEntities={initialEntities} onLists={onLists} owner={owner} />;
 }
 
 function BillingPanels({
@@ -71,6 +78,7 @@ function BillingPanels({
   saved,
   initialCounters,
   initialEntities,
+  onLists,
   owner,
 }: {
   s: BusinessSettings;
@@ -78,10 +86,19 @@ function BillingPanels({
   saved: boolean;
   initialCounters: SeriesCounter[];
   initialEntities: LegalEntity[];
+  onLists: OnLists;
   owner: boolean;
 }) {
-  const [counters, setCounters] = useState<SeriesCounter[]>(initialCounters);
-  const [entities, setEntities] = useState<LegalEntity[]>(initialEntities);
+  const [counters, setCountersHere] = useState<SeriesCounter[]>(initialCounters);
+  const [entities, setEntitiesHere] = useState<LegalEntity[]>(initialEntities);
+  const setCounters = (next: SeriesCounter[]) => {
+    setCountersHere(next);
+    onLists({ counters: next });
+  };
+  const setEntities = (next: LegalEntity[]) => {
+    setEntitiesHere(next);
+    onLists({ entities: next });
+  };
   const [error, setError] = useState<string | null>(null);
 
   // One group of series per issuer, each showing the kinds THAT issuer may issue (a פטור entity has
