@@ -8,14 +8,14 @@
 // instances is forgotten, and the bookkeeping that names parts but does not draw them is dropped.
 //
 // Server/Node only: `sceneHash` uses node:crypto. This module is imported by its self-check and by
-// the script — never by the app or the browser bundle. `normalizeScene` itself has no Node imports.
+// the script — never by the app or the browser bundle (`check:parity-boundary`). `normalizeScene`
+// itself has no Node imports. The app reads `NON_VISUAL_PART_KEYS` from ./parity-keys, which this
+// module re-exports (EVE-171: the build sheet importing it from here 500'd /catalog under webpack).
 import { createHash } from "node:crypto";
+import { NON_VISUAL_PART_KEYS } from "./parity-keys";
 import type { Scene } from "./types";
 
-/** Keys that tag a part without changing what is drawn — stripped from every part before hashing.
- *  Add a name here and every baseline comparison ignores it (a later task adds `keepPieces`, the
- *  body-node flag that keeps pieces apart, the same way). */
-export const NON_VISUAL_PART_KEYS: readonly string[] = ["piece", "stackR", "run", "asBuilt", "tie", "stone", "cutFrame", "link", "notShell", "copy", "shellR", "shellAsBuilt", "whole", "vesselAsBuilt"];
+export { NON_VISUAL_PART_KEYS };
 
 /** Numbers are rounded to this many decimals (a ten-thousandth of a millimetre) so a reordered sum
  *  does not read as a moved part. */
