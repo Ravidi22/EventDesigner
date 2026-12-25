@@ -48,7 +48,7 @@ export const PERGOLA_ROOF_LABEL: Record<PergolaRoof, string> = {
 };
 
 export const PERGOLA_ROOF_HINT: Record<PergolaRoof, string> = {
-  slats: "קורות דקות לרוחב — צל חלקי",
+  slats: "קורות דקות לרוחב - צל חלקי",
   solid: "משטח סגור מעל הקורות",
   fabric: "בד מתוח בין הקורות",
   none: "העמודים והקורות בלבד, בלי גג",

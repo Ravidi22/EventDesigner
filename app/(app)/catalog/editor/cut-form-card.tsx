@@ -185,7 +185,7 @@ export function CutFormCard({
   };
   const addOne = () => {
     const made = addedHole(kind, partKey, form, shape, size);
-    if (!made) return setRefusal("אין מקום לפתח באמצע הצורה — בעריכת הצורה, לחיצה כפולה בתוך הצורה פותחת פתח במקום אחר");
+    if (!made) return setRefusal("אין מקום לפתח באמצע הצורה - בעריכת הצורה, לחיצה כפולה בתוך הצורה פותחת פתח במקום אחר");
     if (onChange(made.form) === "changed") {
       setRefusal(null);
       onOpening(made.index);
@@ -243,7 +243,7 @@ export function CutFormCard({
             </svg>
           )}
         />
-        {shape.asBuilt && <p className="text-[13px] text-ink-soft">כפי שנבנה — השינוי הראשון קובע את הצורה</p>}
+        {shape.asBuilt && <p className="text-[13px] text-ink-soft">כפי שנבנה - השינוי הראשון קובע את הצורה</p>}
 
         <NumberField
           layout="inline"

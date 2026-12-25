@@ -8,7 +8,7 @@ import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
 import { labelAnchor } from "@/lib/studio/label-anchor";
 import { numberedUnits, groupSeats } from "@/lib/design-document/groups";
-import { standaloneBench } from "@/lib/design-document/bench";
+import { looseBenchMember, standaloneBench } from "@/lib/design-document/bench";
 import { productName } from "@/lib/outputs/lookup";
 import {
   absoluteControlPoints,
@@ -21,7 +21,9 @@ import {
 import type { EventPlan } from "@/lib/events/plan";
 import { featureFootprint, isDoor, isWindow, nodeMap, plantSpecies, surfaceMaterial, wallPoints, type StructureFeature } from "@/lib/venues/structure";
 import { WindowGlazing } from "@/components/window-glazing";
-import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainPieces, type CurtainPiece } from "@/lib/venues/curtain";
+import { DoorSymbol } from "@/components/door-symbol";
+import { doorLookOf, isGlazedLeaf } from "@/lib/venues/door-look";
+import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainGaps, curtainPieces, type CurtainGap, type CurtainPiece } from "@/lib/venues/curtain";
 import { CurtainCloth, DrapePleatsAlong, RodMarks, polygonD } from "@/components/curtain-cloth";
 import { isRodRow, railBand, railClothLine, railLines, railOf, rodThickMm, sketchRailContext } from "@/lib/studio/rail";
 import { LED_COLOUR, LED_DEPTH_MM, isLedStrip, ledColour, ledPieces } from "@/lib/venues/led";
@@ -36,6 +38,7 @@ import { ClimbGlyph, WalkingLine, slopeTextSize } from "@/components/climb-glyph
 import { footprintPolygons } from "@/lib/studio/proximity";
 import { isDark, resolveStyle } from "@/lib/element-style";
 import { anySurface } from "@/lib/catalog/textures";
+import { materialLook } from "@/lib/catalog/material-look";
 import { PlantGlyph } from "@/components/plant-glyph";
 import { ItemSurface, SurfaceFill, ZoneSurface } from "@/components/surface-fill";
 import { FootprintShape, blockClothOf, blockLabelRoom, dressBlockOf, type BlockClothView, dressingSpots, tableBlock, tableFootprint, tableLabelPoint, tableSeats, placementFootprint, productStyle, OVERHEAD_DASH } from "@/components/footprint-shape";
@@ -54,7 +57,7 @@ import type { RugJoin } from "@/lib/studio/rug-join";
 import { carpetFootprint, carpetPathD, carpetPolygon, carpetShape, type CarpetShape } from "@/lib/studio/cover";
 import { arrangedStructure } from "@/lib/design-document/features";
 import { autoStack, floorStack, type StackBox } from "@/lib/design-document/stacking";
-import { aisleOf, benchOf, chairBlockOf, deckOf, planRugJoins, resolve, type Resolved } from "@/lib/studio/catalog-resolver";
+import { aisleOf, benchOf, chairBlockOf, clothDraw, deckOf, planRugJoins, resolve, type Resolved } from "@/lib/studio/catalog-resolver";
 import { cornerCarpeted, flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 import { rugLocalOutline } from "@/lib/studio/rug-print";
 import { RugPrintImage } from "@/components/rug-print-image";
@@ -67,7 +70,6 @@ import { RimFill } from "@/components/rim-fill";
 import {
   benchInRoom,
   edgeGaps,
-  edgeItemInRoom,
   edgeItemShape,
   edgeItemStrokes,
   layStage,
@@ -85,7 +87,7 @@ import {
   type WallDistance,
 } from "@/lib/design-document/stage";
 import { pieceName } from "@/lib/studio/stage-rim";
-import { joinEdgeRuns, joinedItemsByStage, type JoinedRun } from "@/lib/design-document/edge-runs";
+import { joinBenches, joinedItemsByStage, stageEdgeMembers, type AcrossCorner, type JoinedRun } from "@/lib/design-document/edge-runs";
 import { uprightTransform } from "@/lib/design-document/mirror";
 import { darkFill, deckLabel, heightColour } from "@/lib/outputs/deck-colours";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
@@ -488,12 +490,12 @@ export function PlacementMap({
     for (const p of doc.placements) {
       if (p.layer !== "table" || !p.tableId) continue;
       const r = resolve(p.variantId);
-      if (r?.anchor === "table") {
-        clothOf.set(p.tableId, r.swatch ?? "#f2eefb");
-        coverOf.set(p.tableId, p);
-      }
-      const hem = r?.anchor === "table" ? borderOf(p, r.product) : undefined;
-      if (hem) clothBorderOf.set(p.tableId, hem);
+      if (r?.anchor !== "table") continue;
+      // The top's colour, and the קונטור as its hem when it looks different (EVE-130).
+      const look = clothDraw(p, "#f2eefb")!;
+      clothOf.set(p.tableId, look.colour);
+      coverOf.set(p.tableId, p);
+      if (look.border) clothBorderOf.set(p.tableId, look.border);
     }
     for (const g of new Set(doc.tables.flatMap((t) => (t.groupId ? [t.groupId] : [])))) {
       const view = blockClothOf(doc.tables.filter((t) => t.groupId === g), (id) => coverOf.get(id));
@@ -512,18 +514,26 @@ export function PlacementMap({
   const stages = floorItems.filter((p): p is StagePlacement => !!p.stage);
   // Stairs of two flush stages that run on into each other print as ONE run (edge-runs.ts), each
   // stage leaving its share out of its own glyph — the same rule the studio canvas draws by.
-  const joinedRuns =
-    stages.length > 1
-      ? joinEdgeRuns(
-          stages.flatMap((p) =>
-            (p.stage.stairs ?? []).flatMap((st) => {
-              const shape = edgeItemShape(p.stage, st, deckOf);
-              return shape ? [{ stageId: p.id, itemId: st.id, shape: edgeItemInRoom(p, shape) }] : [];
-            }),
-          ),
-        )
-      : [];
-  const joinedIds = joinedItemsByStage(joinedRuns);
+  const stageMembers = stages.length > 1 ? stages.flatMap((p) => stageEdgeMembers(p, deckOf)) : [];
+  // …and where banquettes of two stages turn a corner: a seat at an outside one, the pair cut on the
+  // mitre at an inside one — a banquette in a straight run too has the run cut instead (EVE-67).
+  const { runs: joinedRuns, corners: acrossCorners } = joinBenches(stageMembers);
+  const joinedIds = joinedItemsByStage(joinedRuns, acrossCorners);
+  // LOOSE banquettes that touch print as one (D6), their corner square filled; nothing counted for it.
+  const looseMembers = floorItems.flatMap((p) => {
+    if (p.stage || p.perch || p.tableId) return [];
+    const lay = standaloneBench(p, benchOf);
+    return lay && !lay.shaped && lay.widthMm > 0 && lay.depthMm > 0 ? [looseBenchMember(p, lay)] : [];
+  });
+  const { runs: looseRuns, corners: looseCorners } = joinBenches(looseMembers, true);
+  // The colour a loose banquette's top is filled in on THIS sheet, as PlacementGlyph hands it to its
+  // picture: a client's colour sheet, the shade or the row's fill (the quiet default where neither); a crew
+  // booklet, the sheet's item grey/key (MONO / KEY), or white on a plain one.
+  const looseToneOf = (id: string): string => {
+    const r = resolve(doc.placements.find((x) => x.id === id)?.variantId ?? "");
+    if (colour) return r?.swatch ?? r?.product.appearance?.style?.fill ?? DEFAULT_TONE.bench;
+    return flat ? flat.item : "#ffffff";
+  };
   // Design items on a banquette, spread along it as the studio draws them.
   const perchedSpots = (() => {
     const out: { p: Placement; at: { x: number; y: number } }[] = [];
@@ -830,26 +840,27 @@ export function PlacementMap({
                 />
                 {/* A window: the glazing across the gap, a printed millimetre either side of the wall. */}
                 {isWindow(e) && <WindowGlazing a={door.gapStart} b={door.gapEnd} offsetMm={0.9 * den} stroke={INK} strokeWidth={LINE_WEIGHTS.annotation} glassWidth={LINE_WEIGHTS.annotation * 0.7} />}
-                {!isWindow(e) && door.leaves.map((leaf, i) => (
-                  <g key={i}>
-                    <line x1={leaf.hinge.x} y1={leaf.hinge.y} x2={leaf.tip.x} y2={leaf.tip.y} stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />
-                    <path
-                      d={`M ${leaf.tip.x} ${leaf.tip.y} A ${leaf.lenMm} ${leaf.lenMm} 0 0 ${leaf.sweepFlag} ${leaf.arcTo.x} ${leaf.arcTo.y}`}
-                      fill="none"
-                      stroke={INK_SOFT}
-                      strokeWidth={LINE_WEIGHTS.annotation}
-                      strokeDasharray="4 3"
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  </g>
-                ))}
+                {/* The leaf a printed 0.7 mm thick, filled — hollow with its glass when glazed. */}
+                {!isWindow(e) && (
+                  <DoorSymbol
+                    leaves={door.leaves}
+                    glazed={isGlazedLeaf(doorLookOf(e).leafStyle)}
+                    leafMm={0.7 * den}
+                    stroke={INK}
+                    strokeWidth={LINE_WEIGHTS.annotation}
+                    paper="#ffffff"
+                    arcStroke={INK_SOFT}
+                    arcWidth={LINE_WEIGHTS.annotation}
+                    arcDash="4 3"
+                  />
+                )}
               </g>
             );
           })}
           {/* Venue features in their own colours, as the quote and the studio draw them — the crew
               sheets too: a lawn, a palm and a pool read faster in colour than as labelled outlines.
               Flattened to one pale tone each in the B&W booklet (`mono`). */}
-          {groundFirst(structure.features).map((f) => <ColourFeature key={f.id} f={f} den={den} mono={mono} pieces={f.kind === "curtain" ? curtainPieces(structure, f) : f.kind === "led" ? ledPieces(structure, f) : undefined} />)}
+          {groundFirst(structure.features).map((f) => <ColourFeature key={f.id} f={f} den={den} mono={mono} pieces={f.kind === "curtain" ? curtainPieces(structure, f) : f.kind === "led" ? ledPieces(structure, f) : undefined} gaps={f.kind === "curtain" ? curtainGaps(structure, f) : undefined} />)}
 
           {/* THE FLOOR, back to front (stackOrder). Tables: "full" is the studio's own shape and style;
               "ghost" flattens every table to the same faint dot pattern, numbered only where the
@@ -927,6 +938,21 @@ export function PlacementMap({
             );
           })}
 
+
+          {/* Loose banquettes that touch: over their bodies, so no end line prints at the joint — and under the numbers. */}
+          {looseRuns.map((r, i) => (
+            <g key={`loose-run-${i}`}>
+              {r.members.map((m) => {
+                const mem = looseMembers.find((x) => x.stageId === m.stageId);
+                const tone = looseToneOf(m.stageId);
+                return mem ? <polygon key={m.stageId} points={mem.shape.polygon.map((q) => `${q.x},${q.y}`).join(" ")} fill={tone} stroke={tone} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" /> : null;
+              })}
+              <JoinedRunGlyph run={r} fill="none" loose={{ colour: !!colour }} />
+            </g>
+          ))}
+          {looseCorners.map((c, i) => (
+            <AcrossCornerGlyph key={`loose-corner-${i}`} corner={c} fill={looseToneOf(c.members[0].stageId)} outerOnly />
+          ))}
 
           {/* Numbers are drawn per NUMBERED UNIT, not per table: a block of four pushed together
               carries one number, in the middle of the block, exactly as it does on the studio plan.
@@ -1060,14 +1086,25 @@ export function PlacementMap({
           {joinedRuns.map((r, i) => (
             <JoinedRunGlyph key={`run-${i}`} run={r} />
           ))}
+          {acrossCorners.map((c, i) => (
+            <AcrossCornerGlyph key={`across-${i}`} corner={c} />
+          ))}
 
           {/* Table-layer items — clustered on their table, like the studio canvas draws them. */}
           {[...chipsByTable.entries()].flatMap(([tableId, chips]) => {
             const t = tableById.get(tableId);
             if (!t) return [];
             // A block laid out automatically is laid out as one, as on screen (dressBlockOf).
-            return dressingSpots(t, chips, dressBlockOf(doc.tables, t, (id) => chipsByTable.get(id) ?? [])).map(({ p, at, rotation, footprint }) => (
-              <PlacementGlyph key={p.id} placement={{ ...p, rotation }} x={at.x} y={at.y} shape={footprint} colour={colour} />
+            return dressingSpots(t, chips, dressBlockOf(doc.tables, t, (id) => chipsByTable.get(id) ?? [])).map(({ p, at, rotation, footprint, trim, trimColour }) => (
+              <Fragment key={p.id}>
+                <PlacementGlyph placement={{ ...p, rotation }} x={at.x} y={at.y} shape={footprint} colour={colour} />
+                {/* A קאנט's contour, along the outside of its band (lib/catalog/border.ts) — ink in the grey booklet. */}
+                {trim && (
+                  <g transform={`translate(${at.x} ${at.y})${rotation ? ` rotate(${rotation})` : ""}`}>
+                    <FootprintShape footprint={trim} fill={colour ? trimColour : INK} fillOpacity={colour ? 1 : 0.7} stroke="none" />
+                  </g>
+                )}
+              </Fragment>
             ));
           })}
 
@@ -1177,7 +1214,7 @@ function slopeSize(widthMm: number, depthMm: number, den: number): number | unde
 }
 
 /** A run of stairs (a banquette, a barrier) across two stages (edge-runs.ts), in room coordinates. */
-function JoinedRunGlyph({ run }: { run: JoinedRun }) {
+function JoinedRunGlyph({ run, fill = "#ffffff", loose }: { run: JoinedRun; fill?: string; /** A run of LOOSE banquettes, drawn as their own picture is: no middle line, and on a colour sheet the cushions in screen ink. */ loose?: { colour: boolean } }) {
   const points = run.polygon.map((q) => `${q.x},${q.y}`).join(" ");
   if (run.kind === "barrier" || run.kind === "backdrop") {
     return (
@@ -1192,13 +1229,13 @@ function JoinedRunGlyph({ run }: { run: JoinedRun }) {
   }
   return (
     <g>
-      <polygon points={points} fill="#ffffff" stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />
+      <polygon points={points} fill={fill} stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />
       {run.treads.map(([u, v], k) => (
         <line key={k} x1={u.x} y1={u.y} x2={v.x} y2={v.y} stroke={INK} strokeWidth={LINE_WEIGHTS.annotation} vectorEffect="non-scaling-stroke" />
       ))}
       {/* One walking line up the whole run, as the venue's own stairs print theirs. */}
       {run.arrow && <WalkingLine arrow={run.arrow} ink={INK} lineWidth={LINE_WEIGHTS.annotation} fill="#ffffff" textFill={INK} alertFill={INK} />}
-      {run.kind === "bench" && (
+      {run.kind === "bench" && !loose && (
         <polyline
           points={run.midline.map((q) => `${q.x},${q.y}`).join(" ")}
           fill="none"
@@ -1209,7 +1246,29 @@ function JoinedRunGlyph({ run }: { run: JoinedRun }) {
         />
       )}
       {/* Its sofa sides, as each stage prints its own (QA BQ-7). */}
-      {run.kind === "bench" && <SofaCushions cushions={run.cushions} backs={run.backs} ink={INK} print />}
+      {run.kind === "bench" && (loose?.colour ? <SofaCushions cushions={run.cushions} backs={run.backs} ink={MUTED} /> : <SofaCushions cushions={run.cushions} backs={run.backs} ink={INK} print />)}
+    </g>
+  );
+}
+
+/** A corner banquettes of two stages (or two loose ones) make between them, in room coordinates
+ *  (edge-runs.ts edgeCornersAcross): the corner seat, or the pair cut on the mitre. */
+function AcrossCornerGlyph({ corner, fill = "#ffffff", outerOnly = false }: { corner: AcrossCorner; fill?: string; outerOnly?: boolean }) {
+  const seat = corner.seat?.map((q) => `${q.x},${q.y}`).join(" ");
+  // `outerOnly` (two loose banquettes): the square is stroked on the two sides the members do not share
+  // (seat[1]…seat[3]), so the L reads as one piece with no seam where it meets them.
+  const outer = corner.seat?.slice(1).map((q) => `${q.x},${q.y}`).join(" ");
+  return (
+    <g>
+      {seat && (outerOnly ? <polygon points={seat} fill={fill} stroke={fill} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" /> : <polygon points={seat} fill={fill} stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />)}
+      {seat && outerOnly && <polyline points={outer} fill="none" stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+      {corner.mitred?.map((m) => (
+        <g key={m.stageId + m.itemId}>
+          <polygon points={m.polygon.map((q) => `${q.x},${q.y}`).join(" ")} fill="#ffffff" stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          <polyline points={m.midline.map((q) => `${q.x},${q.y}`).join(" ")} fill="none" stroke={INK_SOFT} strokeWidth={LINE_WEIGHTS.annotation} strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />
+          <SofaCushions cushions={m.cushions} backs={m.backs} ink={INK} print />
+        </g>
+      ))}
     </g>
   );
 }
@@ -1547,7 +1606,7 @@ export function StageSchedule({
             </table>
             <p className="mt-1.5 text-sm text-ink-soft">
               {flights.length > 0
-                ? `מדרגות: ${flights.length} ${flights.length === 1 ? "גרם" : "גרמים"} — ${flights.map((f) => `${m(f.widthMm)} מ׳, ${f.risers} רומים של ${cm(f.riserMm)} ס״מ${f.inner ? " (שקועות בבמה)" : ""}`).join("; ")}`
+                ? `מדרגות: ${flights.length} ${flights.length === 1 ? "גרם" : "גרמים"} - ${flights.map((f) => `${m(f.widthMm)} מ׳, ${f.risers} רומים של ${cm(f.riserMm)} ס״מ${f.inner ? " (שקועות בבמה)" : ""}`).join("; ")}`
                 : "מדרגות: אין"}
               {benchMm > 0 ? ` · בנקט: ${m(benchMm)} מ׳ (${[benchChairs > 0 ? `${benchChairs} כיסאות` : null, sofaSeats > 0 ? `${sofaSeats} על ספה` : null].filter(Boolean).join(", ") || "ללא ישיבה"})` : ""}
               {barrierMm > 0 ? ` · מחסום: ${m(barrierMm)} מ׳` : ""}
@@ -1602,7 +1661,9 @@ export function TableGlyph({
     // a bare one shows its row's fill and what it is made of.
     const screen = resolveStyle(productStyle(product, t.style), "screen", { fill: "#ffffff", stroke: INK, strokeWidth: LINE_WEIGHTS.furniture });
     const footprint = tableFootprint(t);
-    const surfaced = !cloth && anySurface(product?.appearance);
+    const tableOwn = t.style?.fill ?? (t.variantId ? resolve(t.variantId)?.swatch : undefined) ?? product?.appearance?.style?.fill;
+    const look = cloth ? undefined : materialLook(product?.appearance, t.variantId, tableOwn);
+    const surfaced = anySurface(look);
     return (
       <g transform={placed(t.position, t.rotation, t.mirrored)}>
         {cloth && !blockCloth && <ClothDrape footprint={footprint} colour={cloth} border={clothBorder} />}
@@ -1616,7 +1677,7 @@ export function TableGlyph({
           strokeDasharray={dash}
           vectorEffect="non-scaling-stroke"
         />
-        {surfaced && <ItemSurface appearance={product?.appearance} footprint={footprint} color={t.style?.fill ?? product?.appearance?.style?.fill} seed={t.id} />}
+        {surfaced && <ItemSurface appearance={look} footprint={footprint} color={t.style?.fill ?? product?.appearance?.style?.fill} seed={t.id} />}
       </g>
     );
   }
@@ -1655,7 +1716,7 @@ function groundFirst(features: StructureFeature[]): StructureFeature[] {
  *  `mono` (the B&W booklet) flattens it instead of greying its colours: the ground one pale tone, a
  *  plant its canopy's outline, a stage and a pool the hatches the key names, any other fixture one
  *  light grey whatever it is painted — so the furniture is what the eye finds, not a dark lawn. */
-function ColourFeature({ f, den, mono = false, pieces }: { f: StructureFeature; den: number; mono?: boolean; pieces?: CurtainPiece[] }) {
+function ColourFeature({ f, den, mono = false, pieces, gaps }: { f: StructureFeature; den: number; mono?: boolean; pieces?: CurtainPiece[]; gaps?: CurtainGap[] }) {
   // The venue's own LED (spec 2026-11-07 §7.3) prints as the hired one does.
   if (f.kind === "led" || f.kind === "screen") return <VenueLedPrint f={f} den={den} mono={mono} pieces={pieces} />;
   // The stage's flights and ramps — the sketch's own edge items, in the room (lib/venues/stage-edges.ts).
@@ -1720,7 +1781,7 @@ function ColourFeature({ f, den, mono = false, pieces }: { f: StructureFeature; 
             ) : f.kind === "curtain" ? (
               // The venue's curtain as a hired drape prints: the band in the elements' grey, pleated,
               // in the pieces its doors leave it, round the bow on a curved wall.
-              <CurtainCloth pieces={pieces ?? []} depthMm={CURTAIN_DEPTH_MM} fill={MONO.feature} ink={INK} opacity={0.6} style={f.curtain?.style} rodInk={INK} />
+              <CurtainCloth pieces={pieces ?? []} gaps={gaps} depthMm={CURTAIN_DEPTH_MM} fill={MONO.feature} ink={INK} opacity={0.6} style={f.curtain?.style} rodInk={INK} />
             ) : f.kind === "fountain" ? (
               // A fountain as the catalog's prints: white basin, ink lines.
               <ItemSymbol kind="fountain" footprint={fp} count={1} print ink={INK} tone="#ffffff" />
@@ -1809,6 +1870,7 @@ function ColourFeature({ f, den, mono = false, pieces }: { f: StructureFeature; 
           ) : f.kind === "curtain" ? (
             <CurtainCloth
               pieces={pieces ?? []}
+              gaps={gaps}
               depthMm={CURTAIN_DEPTH_MM}
               fill={f.style?.fill ?? CURTAIN_FILL}
               fillOpacity={f.style?.fillOpacity}
@@ -2018,7 +2080,8 @@ export function PlacementGlyph({
     // row's own fill, the category's picture in that shade, a material where the row has one.
     const screen = resolveStyle(placement.stage ? undefined : productStyle(r?.product), "screen", { fill: "#ffffff", stroke: MUTED, strokeWidth: LINE_WEIGHTS.furniture });
     const own = placement.stage ? undefined : (r?.swatch ?? r?.product.appearance?.style?.fill);
-    const surfaced = !symbol && !block && !aisle && !overhead && anySurface(r?.product.appearance);
+    const look = placement.stage || symbol || block || aisle || overhead ? undefined : materialLook(r?.product.appearance, placement.variantId, own);
+    const surfaced = anySurface(look);
     const dark = !!own && isDark(own);
     return (
       <g transform={`${placed({ x, y }, placement.rotation, placement.mirrored)}${scale !== 1 ? ` scale(${scale})` : ""}`}>
@@ -2054,7 +2117,7 @@ export function PlacementGlyph({
         )}
         {surfaced && (
           <g transform={lift}>
-            <ItemSurface appearance={r?.product.appearance} footprint={footprint} color={own} seed={placement.id} />
+            <ItemSurface appearance={look} footprint={footprint} color={own} seed={placement.id} />
           </g>
         )}
         {r?.product.category === "rugs" && patternBox && !joined && <RugPattern w={patternBox.w} h={patternBox.h} shape={rugShape} ink={dark ? "#ffffff" : INK} opacity={0.5} border={borderOf(placement, r.product)} footprint={carpetFp} />}

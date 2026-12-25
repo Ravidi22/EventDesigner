@@ -10,11 +10,13 @@ import { featureFootprint, isWindow, nodeMap, plantSpecies, surfaceMaterial, wal
 import { ItemSymbol } from "@/components/item-symbol";
 import { VenueItemGlyph, itemHasPicture } from "@/components/venue-item";
 import { VenueTableGlyph } from "@/components/venue-table";
-import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainEnds, curtainPieces, type CurtainEnds, type CurtainPiece } from "@/lib/venues/curtain";
+import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainEnds, curtainGaps, curtainPieces, type CurtainEnds, type CurtainGap, type CurtainPiece } from "@/lib/venues/curtain";
 import { ledColour, ledEnds, ledPieces } from "@/lib/venues/led";
 import { LedLine } from "@/components/led-glyph";
 import { CurtainCloth } from "@/components/curtain-cloth";
 import { WindowGlazing } from "@/components/window-glazing";
+import { DOOR_LEAF_PX, DoorSymbol } from "@/components/door-symbol";
+import { doorLookOf, isGlazedLeaf, type DoorLeafStyle } from "@/lib/venues/door-look";
 import { FootprintShape } from "@/components/footprint-shape";
 import { PlantGlyph } from "@/components/plant-glyph";
 import { SurfaceFill, ZoneSurface } from "@/components/surface-fill";
@@ -500,7 +502,7 @@ export function RegionOutlineEditor({
         // Too short on screen to fit a third handle between its two corners: offer none.
         if (Math.hypot(b.x - a.x, b.y - a.y) < mm(36)) return null;
         return (
-          <g key={`m${i}`} {...drag(null, i)} role="button" aria-label="הוספת פינה — גרירה" className="group cursor-copy touch-none">
+          <g key={`m${i}`} {...drag(null, i)} role="button" aria-label="הוספת פינה - גרירה" className="group cursor-copy touch-none">
             <circle cx={mx} cy={my} r={mm(10)} fill="transparent" />
             <circle
               cx={mx}
@@ -523,7 +525,7 @@ export function RegionOutlineEditor({
           }}
           tabIndex={0}
           role="button"
-          aria-label={`פינה ${i + 1} — גרירה להזזה · לחיצה כפולה למחיקה`}
+          aria-label={`פינה ${i + 1} - גרירה להזזה · לחיצה כפולה למחיקה`}
           className="group cursor-move touch-none"
         >
           <title>גררו להזזה · לחיצה כפולה מוחקת את הפינה</title>
@@ -692,7 +694,7 @@ function ShapedOutlineHandles({
               onCommit();
             }}
             role="button"
-            aria-label={`צלע ${i + 1} — לחיצה לבחירה · גרירה או לחיצה כפולה מוסיפה בה פינה`}
+            aria-label={`צלע ${i + 1} - לחיצה לבחירה · גרירה או לחיצה כפולה מוסיפה בה פינה`}
             className="cursor-copy touch-none"
           >
             <title>לחיצה בוחרת את הצלע · גרירה או לחיצה כפולה מוסיפה בה פינה</title>
@@ -721,7 +723,7 @@ function ShapedOutlineHandles({
               }}
               tabIndex={0}
               role="button"
-              aria-label={`עיקום צלע ${i + 1} — גרירה · לחיצה כפולה מיישרת`}
+              aria-label={`עיקום צלע ${i + 1} - גרירה · לחיצה כפולה מיישרת`}
               className="cursor-move touch-none focus:outline-none"
             >
               <title>גררו לעיקום הצלע · Alt בלי הצמדה · לחיצה כפולה מיישרת</title>
@@ -758,7 +760,7 @@ function ShapedOutlineHandles({
               className="cursor-move touch-none focus:outline-none"
               tabIndex={0}
               role="button"
-              aria-label={`עיגול פינה ${i + 1} — גרירה (Alt — כל הפינות יחד), לחיצה כפולה מיישרת`}
+              aria-label={`עיגול פינה ${i + 1} - גרירה (Alt - כל הפינות יחד), לחיצה כפולה מיישרת`}
               onPointerDown={cornerDown(i)}
               onDoubleClick={(e) => {
                 e.stopPropagation();
@@ -767,7 +769,7 @@ function ShapedOutlineHandles({
                 onCommit();
               }}
             >
-              <title>גררו לעיגול הפינה · Alt — כל הפינות · לחיצה כפולה מיישרת</title>
+              <title>גררו לעיגול הפינה · Alt - כל הפינות · לחיצה כפולה מיישרת</title>
             </circle>
           );
         })}
@@ -781,7 +783,7 @@ function ShapedOutlineHandles({
           }}
           tabIndex={0}
           role="button"
-          aria-label={`פינה ${i + 1} — גרירה להזזה · לחיצה כפולה למחיקה`}
+          aria-label={`פינה ${i + 1} - גרירה להזזה · לחיצה כפולה למחיקה`}
           className="group cursor-move touch-none"
         >
           <title>גררו להזזה · לחיצה כפולה מוחקת את הפינה</title>
@@ -907,6 +909,12 @@ export function StructureFeatures({
     for (const f of structure.features) if (f.kind === "led") m.set(f.id, ledPieces(structure, f));
     return m;
   }, [structure]);
+  // …and the gaps at its openings, where a header or a tied curtain still runs over the door.
+  const gapsOf = useMemo(() => {
+    const m = new Map<string, CurtainGap[]>();
+    for (const f of structure.features) if (f.kind === "curtain") m.set(f.id, curtainGaps(structure, f));
+    return m;
+  }, [structure]);
   // …and its two ends on the plan, where the grips that slide them stand (round a bow too).
   const endsOf = useMemo(() => {
     const m = new Map<string, CurtainEnds>();
@@ -942,6 +950,7 @@ export function StructureFeatures({
             onRotate={onRotate && stable.onRotate}
             onCurtainEnd={onCurtainEnd && stable.onCurtainEnd}
             pieces={piecesOf.get(f.id)}
+            gaps={gapsOf.get(f.id)}
             ends={selected ? endsOf.get(f.id) : undefined}
             activeEdgeItem={activeEdgeItem?.featureId === f.id ? activeEdgeItem.itemId : null}
             wallDistance={selected ? wallDistance : undefined}
@@ -1009,7 +1018,7 @@ export function FeatureRotateHandles({
             onCommit={onCommit}
             clientToMm={clientToMm}
             mm={mm}
-            label={`סיבוב ${f.label} — גרירה · Alt לזווית חופשית`}
+            label={`סיבוב ${f.label} - גרירה · Alt לזווית חופשית`}
           />
         ))}
     </>
@@ -1055,6 +1064,7 @@ const FeatureNode = memo(function FeatureNode({
   onRotate: onRotateProp,
   onCurtainEnd,
   pieces,
+  gaps,
   ends,
   activeEdgeItem,
   wallDistance,
@@ -1062,7 +1072,7 @@ const FeatureNode = memo(function FeatureNode({
   clientToMm,
   onContextMenu,
   minSizeMm,
-}: FeatureHandlers & { f: StructureFeature; minSizeMm?: number; selected: boolean; labelPx?: number; mm?: (px: number) => number; activeEdgeItem?: string | null; wallDistance?: WallDistance; pieces?: CurtainPiece[]; ends?: CurtainEnds }) {
+}: FeatureHandlers & { f: StructureFeature; minSizeMm?: number; selected: boolean; labelPx?: number; mm?: (px: number) => number; activeEdgeItem?: string | null; wallDistance?: WallDistance; pieces?: CurtainPiece[]; gaps?: CurtainGap[]; ends?: CurtainEnds }) {
         // A locked feature (StructureFeature.locked) keeps its click and its right-click — that is how
         // it gets unlocked — and loses every gesture that would change it. The GROUND does one more
         // thing: a surface moves only once it is already selected. It is the biggest thing on the
@@ -1208,6 +1218,7 @@ const FeatureNode = memo(function FeatureNode({
                   <>
                     <CurtainCloth
                       pieces={pieces ?? curtainPieces(EMPTY_STRUCTURE, f)}
+                      gaps={gaps}
                       depthMm={CURTAIN_DEPTH_MM}
                       fill={f.style?.fill ?? CURTAIN_FILL}
                       fillOpacity={f.style?.fillOpacity}
@@ -1369,7 +1380,7 @@ const FeatureNode = memo(function FeatureNode({
                   {(["from", "to"] as const).map((end) => (
                     <ResizeHandle
                       key={end}
-                      label={end === "from" ? "קצה הווילון — גרירה לאורך הקיר" : "קצה הווילון השני — גרירה לאורך הקיר"}
+                      label={end === "from" ? "קצה הווילון - גרירה לאורך הקיר" : "קצה הווילון השני - גרירה לאורך הקיר"}
                       cursor="cursor-ew-resize"
                       cx={ends[end].p.x + ends[end].out.x * mm(6)}
                       cy={ends[end].p.y + ends[end].out.y * mm(6)}
@@ -1389,7 +1400,7 @@ const FeatureNode = memo(function FeatureNode({
                         key={`r${sx}${sy}`}
                         {...resizableRadius(f, onResize, onCommit, clientToMm, minSizeMm)}
                         cursor={sx === sy ? "cursor-nwse-resize" : "cursor-nesw-resize"}
-                        label={`שינוי גודל של ${f.label} — גרירה`}
+                        label={`שינוי גודל של ${f.label} - גרירה`}
                         cx={f.x + (sx * f.widthMm * Math.SQRT1_2) / 2}
                         cy={f.y + (sy * f.widthMm * Math.SQRT1_2) / 2}
                         mm={mm}
@@ -1405,7 +1416,7 @@ const FeatureNode = memo(function FeatureNode({
                         <ResizeHandle
                           {...resizableAnchored(f, onResize, onCommit, clientToMm, minSizeMm)}
                           cursor="cursor-nesw-resize"
-                          label={`שינוי גודל של ${f.label} — גרירה`}
+                          label={`שינוי גודל של ${f.label} - גרירה`}
                           cx={f.x + g.anchor.x + g.r * Math.SQRT1_2}
                           cy={f.y + g.anchor.y - g.r * Math.SQRT1_2}
                           mm={mm}
@@ -1416,7 +1427,7 @@ const FeatureNode = memo(function FeatureNode({
                     <ResizeHandle
                       {...resizableRadius(f, onResize, onCommit, clientToMm, minSizeMm)}
                       cursor="cursor-nesw-resize"
-                      label={`שינוי קוטר של ${f.label} — גרירה`}
+                      label={`שינוי קוטר של ${f.label} - גרירה`}
                       cx={f.x + f.widthMm / 2}
                       cy={f.y}
                       mm={mm}
@@ -1430,7 +1441,7 @@ const FeatureNode = memo(function FeatureNode({
                       key={`w${sign}`}
                       {...resizable(f, "width", sign, onResize, onCommit, clientToMm, minSizeMm)}
                       cursor="cursor-ew-resize"
-                      label={`שינוי אורך של ${f.label} — גרירה`}
+                      label={`שינוי אורך של ${f.label} - גרירה`}
                       cx={f.x + sign * (f.widthMm / 2)}
                       cy={f.y}
                       mm={mm}
@@ -1456,7 +1467,7 @@ const FeatureNode = memo(function FeatureNode({
                         key={`c${sx}${sy}`}
                         {...resizableCorner(f, sx, sy, onResize, onCommit, clientToMm, minSizeMm)}
                         cursor={sx === sy ? "cursor-nwse-resize" : "cursor-nesw-resize"}
-                        label={`שינוי גודל של ${f.label} — גרירה · Shift לשמירה על יחס הממדים`}
+                        label={`שינוי גודל של ${f.label} - גרירה · Shift לשמירה על יחס הממדים`}
                         cx={f.x + (sx * f.widthMm) / 2}
                         cy={f.y + (sy * f.depthMm) / 2}
                         mm={mm}
@@ -1467,7 +1478,7 @@ const FeatureNode = memo(function FeatureNode({
                         key={`w${sign}`}
                         {...resizable(f, "width", sign, onResize, onCommit, clientToMm, minSizeMm)}
                         cursor="cursor-ew-resize"
-                        label={`שינוי רוחב של ${f.label} — גרירה · Shift לשמירה על יחס הממדים`}
+                        label={`שינוי רוחב של ${f.label} - גרירה · Shift לשמירה על יחס הממדים`}
                         cx={f.x + sign * (f.widthMm / 2)}
                         cy={f.y}
                         mm={mm}
@@ -1478,7 +1489,7 @@ const FeatureNode = memo(function FeatureNode({
                         key={`d${sign}`}
                         {...resizable(f, "depth", sign, onResize, onCommit, clientToMm, minSizeMm)}
                         cursor="cursor-ns-resize"
-                        label={`שינוי עומק של ${f.label} — גרירה · Shift לשמירה על יחס הממדים`}
+                        label={`שינוי עומק של ${f.label} - גרירה · Shift לשמירה על יחס הממדים`}
                         cx={f.x}
                         cy={f.y + sign * (f.depthMm / 2)}
                         mm={mm}
@@ -1503,7 +1514,7 @@ const FeatureNode = memo(function FeatureNode({
                 onCommit={onCommit}
                 clientToMm={clientToMm}
                 mm={mm}
-                label={`סיבוב ${f.label} — גרירה · Alt לזווית חופשית`}
+                label={`סיבוב ${f.label} - גרירה · Alt לזווית חופשית`}
               />
             )}
           </g>
@@ -1777,9 +1788,9 @@ function resizableAnchored(
  *  swing to keep the arc clear, and a gap alone says nothing about which way the door opens or how
  *  far into the room it comes. With `clientToMm`/`mm` the symbol is the hall editor's interactive
  *  EntranceDoor (shared with the outline system's own doors; see plan-canvas.tsx), draggable along
- *  the wall when `onMove` is supplied; without them it is the same geometry drawn still, taking no
- *  pointer at all — the studio's case. Drawn as part of the overlay layer that sits *above* the
- *  walls. */
+ *  the wall when `onMove` is supplied; without `clientToMm` it is the same geometry drawn still, taking
+ *  no pointer at all — the studio's case, which hands `mm` alone so the leaf keeps /halls' screen
+ *  thickness. Drawn as part of the overlay layer that sits *above* the walls. */
 export const StructureDoors = memo(function StructureDoors({
   structure,
   selectedIds,
@@ -1854,7 +1865,7 @@ export const StructureDoors = memo(function StructureDoors({
             ) : isWindow(e) ? (
               <WindowMark entrance={e} a={pts.a} b={pts.b} curve={w.curve ?? null} interiorHint={hint} />
             ) : (
-              <DoorLeaves entrance={e} a={pts.a} b={pts.b} curve={w.curve ?? null} interiorHint={hint} />
+              <DoorLeaves entrance={e} a={pts.a} b={pts.b} curve={w.curve ?? null} interiorHint={hint} mm={mm} />
             )}
           </g>
         );
@@ -1893,29 +1904,28 @@ function DoorLeaves({
   b,
   curve,
   interiorHint,
+  mm,
 }: {
-  entrance: { distanceMm: number; widthMm: number; swingInward: boolean; doubleDoor: boolean; hingeAt?: "a" | "b" };
+  entrance: { distanceMm: number; widthMm: number; swingInward: boolean; doubleDoor: boolean; hingeAt?: "a" | "b"; leafStyle?: DoorLeafStyle };
   a: Point;
   b: Point;
   curve: EdgeCurve | null;
   interiorHint: Point;
+  /** Screen px → world mm at the settled zoom (the canvas's layer context). */
+  mm?: (px: number) => number;
 }) {
   const door = doorGeometry(a, b, entrance.distanceMm, entrance.widthMm, entrance.swingInward, interiorHint, entrance.doubleDoor, curve, entrance.hingeAt);
   return (
-    <g className="pointer-events-none text-ink-soft">
-      {door.leaves.map((leaf, i) => (
-        <g key={i}>
-          <line x1={leaf.hinge.x} y1={leaf.hinge.y} x2={leaf.tip.x} y2={leaf.tip.y} stroke="currentColor" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
-          <path
-            d={`M ${leaf.tip.x} ${leaf.tip.y} A ${leaf.lenMm} ${leaf.lenMm} 0 0 ${leaf.sweepFlag} ${leaf.arcTo.x} ${leaf.arcTo.y}`}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1}
-            strokeDasharray={3}
-            vectorEffect="non-scaling-stroke"
-          />
-        </g>
-      ))}
-    </g>
+    // The leaf in screen px, as /halls draws it: in room mm a glazed leaf filled in solid on a
+    // whole-hall view (PR #98 review). 6 cm of room only where no canvas `mm` is handed down.
+    <DoorSymbol
+      className="pointer-events-none text-ink-soft"
+      leaves={door.leaves}
+      glazed={isGlazedLeaf(doorLookOf(entrance).leafStyle)}
+      leafMm={mm ? mm(DOOR_LEAF_PX) : 60}
+      strokeWidth={1.2}
+      paper="var(--color-canvas)"
+      arcDash={3}
+    />
   );
 }

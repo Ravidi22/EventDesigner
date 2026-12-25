@@ -3,15 +3,15 @@
 // agreed price, the concept and closing words, notes and titles per section, hidden sections, gifts,
 // extra lines. Never issued, sent or confirmed (DECIDE 6): the person does that in Eve.
 //
-// ⚠ An outputs screen open on the same event autosaves its own copy of the draft — the last write
-// stands, as between two of the person's own devices.
+// The draft is read and written by its REVISION (EVE-154): an outputs screen open on the same event
+// that autosaves in between turns this write into a refusal (DRAFT_MOVED — read again, try again),
+// and this write turns the screen's next autosave into a reload with a notice. Neither is lost.
 //
 // ⚠ SERVER ONLY.
 import * as z from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { fetchQuoteDraft } from "@/lib/quotes/actions";
 import { DEFAULT_LAYOUT, MAX_EXTRAS, type QuoteLayout } from "@/lib/quotes/layout";
-import { writeQuoteDraft } from "@/lib/quotes/draft-write";
+import { readQuoteDraft, writeQuoteDraft } from "@/lib/quotes/draft-write";
 import { readEvent } from "@/lib/events/event-write";
 import { appNameOf } from "@/lib/ai-connections/audit";
 import { peopleOf as auditPeople, recordAudit } from "@/lib/audit/write";
@@ -20,6 +20,9 @@ import { NO_EVENT } from "./tools-events";
 import { caller, FAILED, json, NO_MONEY, refused } from "./tool-kit";
 
 type Register = (server: McpServer) => void;
+
+/** The draft changed between this tool's read and its write — on the outputs screen, most likely. */
+export const DRAFT_MOVED = "טיוטת הצעת המחיר השתנתה עכשיו במקום אחר (כנראה ב־Eve). קראו אותה שוב ב־get_quote ונסו שוב.";
 
 export const QUOTE_DRAFT_FIELDS = {
   priceMode: z.enum(["total", "sections", "itemized"]).optional().describe("total = one sum; sections = a sum per area; itemized = every line priced."),
@@ -32,8 +35,8 @@ export const QUOTE_DRAFT_FIELDS = {
   sectionNotes: z.record(z.string().max(200), z.string().max(1000)).optional().describe("A note per section key (from get_quote); \"\" removes one."),
   sectionTitles: z.record(z.string().max(200), z.string().max(120)).optional().describe("A title per section key; \"\" goes back to the default."),
   hiddenSections: z.array(z.string().max(200)).max(200).optional().describe("Section keys left out of the quote (replaces the list)."),
-  gifts: z.array(z.string().max(200)).max(500).optional().describe("Line keys given as a gift — shown, not charged (replaces the list)."),
-  extras: z.array(z.object({ label: z.string().min(1).max(120), price: z.number().min(0).max(100_000_000) })).max(MAX_EXTRAS).optional().describe("Lines the drawing cannot know (הובלה, פיזור ואיסוף) with their price in ₪ — replaces the list."),
+  gifts: z.array(z.string().max(200)).max(500).optional().describe("Line keys given as a gift - shown, not charged (replaces the list)."),
+  extras: z.array(z.object({ label: z.string().min(1).max(120), price: z.number().min(0).max(100_000_000) })).max(MAX_EXTRAS).optional().describe("Lines the drawing cannot know (הובלה, פיזור ואיסוף) with their price in ₪ - replaces the list."),
 } as const;
 
 type DraftChanges = { [K in keyof typeof QUOTE_DRAFT_FIELDS]?: z.infer<(typeof QUOTE_DRAFT_FIELDS)[K]> };
@@ -110,7 +113,7 @@ export const QUOTE_TOOLS = {
       {
         title: "Fill in an event's quote draft",
         description:
-          "Changes the quote DRAFT's choices — only what is named: price mode, agreed price, discount line, concept, palette note, closing, notes and titles per section, hidden sections, gifts and extra lines. Section and line keys come from get_quote. The quote's lines themselves come from the drawing. It is never issued or sent: the person reviews and sends it in Eve. Roles without money access are refused.",
+          "Changes the quote DRAFT's choices - only what is named: price mode, agreed price, discount line, concept, palette note, closing, notes and titles per section, hidden sections, gifts and extra lines. Section and line keys come from get_quote. The quote's lines themselves come from the drawing. It is never issued or sent: the person reviews and sends it in Eve. Roles without money access are refused.",
         inputSchema: { eventId: z.string().uuid().describe("The event's id from list_events."), ...QUOTE_DRAFT_FIELDS },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       },
@@ -119,11 +122,12 @@ export const QUOTE_TOOLS = {
         if (!c.seesMoney) return refused({ error: NO_MONEY });
         const event = await readEvent(c.organizationId, eventId);
         if (!event) return refused({ error: NO_EVENT });
-        const current = (await fetchQuoteDraft(eventId)) ?? DEFAULT_LAYOUT;
+        const stored = await readQuoteDraft(c.organizationId, eventId);
+        const current = stored?.layout ?? DEFAULT_LAYOUT;
         const next = changedDraft(current, changes, () => crypto.randomUUID());
         if (!next.changed.length) return refused({ error: "לא נשלח שום שינוי." });
         try {
-          const saved = await writeQuoteDraft(c.organizationId, eventId, next.layout, async (tx) => {
+          const saved = await writeQuoteDraft(c.organizationId, eventId, next.layout, stored?.revision ?? "", async (tx) => {
             const app = await appNameOf(tx, c.clientId);
             await recordAudit(tx, {
               organizationId: c.organizationId,
@@ -135,7 +139,9 @@ export const QUOTE_TOOLS = {
               details: { clientId: c.clientId, app, eventId, changed: next.changed, ...(next.changed.includes("agreedPrice") ? { money: { before: current.finalPrice, after: next.layout.finalPrice } } : {}) },
             });
           });
-          return json({ eventId, changed: next.changed, agreedPrice: saved.finalPrice, priceMode: saved.priceMode, extras: saved.extras.map((e) => ({ label: e.label, price: e.price })) });
+          if (saved.conflict) return refused({ error: DRAFT_MOVED });
+          const { layout } = saved;
+          return json({ eventId, changed: next.changed, agreedPrice: layout.finalPrice, priceMode: layout.priceMode, extras: layout.extras.map((e) => ({ label: e.label, price: e.price })) });
         } catch (err) {
           console.error("[mcp] update_quote_draft could not save:", err instanceof Error ? err.name : "error");
           return refused({ error: FAILED });

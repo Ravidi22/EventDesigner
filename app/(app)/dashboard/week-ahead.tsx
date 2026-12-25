@@ -92,7 +92,7 @@ export function WeekAhead({
       {week.agenda.length === 0 ? (
         // A free week is an answer, not a blank: the strip above still jumps the calendar.
         <p className="flex flex-1 items-center justify-center rounded-md bg-inset px-4 py-6 text-center text-[13px] text-muted">
-          שבוע פנוי — אין אירועים ורשומות ביומן
+          שבוע פנוי - אין אירועים ורשומות ביומן
         </p>
       ) : (
         <div className="scroll-slim flex max-h-[248px] flex-col gap-3 overflow-y-auto overflow-x-hidden pe-0.5">
@@ -128,7 +128,7 @@ function StripDay({ day: d, onJump }: { day: WeekDay; onJump: (iso: string) => v
     <button
       type="button"
       onClick={() => onJump(d.iso)}
-      aria-label={`יום ${d.weekday} ${d.num}${what ? ` · ${what}` : ""} — הצגת השבוע ביומן`}
+      aria-label={`יום ${d.weekday} ${d.num}${what ? ` · ${what}` : ""} - הצגת השבוע ביומן`}
       title="הצגת השבוע ביומן"
       className={
         "flex min-w-0 flex-col items-center gap-1 rounded-md border pb-2.5 pt-2 transition-colors hover:border-accent-line " +

@@ -58,7 +58,7 @@ export function useSceneLink(eventId: string | null) {
       setFresh(`${window.location.origin}${path}`);
       setLinks(next);
     } catch {
-      setError("הקישור לא נוצר — נסו שוב");
+      setError("הקישור לא נוצר - נסו שוב");
     } finally {
       setBusy(false);
     }
@@ -71,7 +71,7 @@ export function useSceneLink(eventId: string | null) {
       setLinks(await revokeSceneLink(eventId, row.id));
       setFresh(null);
     } catch {
-      setError("הקישור לא בוטל — נסו שוב");
+      setError("הקישור לא בוטל - נסו שוב");
     } finally {
       setBusy(false);
     }
@@ -108,14 +108,14 @@ export function ShareLink({ link, clientName, phone }: { link: SceneLink; client
     }
   };
   const to = waNumber(phone);
-  const text = fresh ? `היי ${clientName}, האירוע שלכם בתלת-ממד — אפשר לעבור בין הזוויות ולראות את הסיור: ${fresh}` : "";
+  const text = fresh ? `היי ${clientName}, האירוע שלכם בתלת-ממד - אפשר לעבור בין הזוויות ולראות את הסיור: ${fresh}` : "";
 
   return (
     <div className="flex flex-col gap-2.5">
       {fresh ? (
         <div className="flex flex-col gap-2">
           <p className="text-[13px] leading-relaxed text-ink-soft">
-            <span className="font-bold text-ink">הקישור מוכן.</span> מוצג פעם אחת — העתיקו או שלחו עכשיו.
+            <span className="font-bold text-ink">הקישור מוכן.</span> מוצג פעם אחת - העתיקו או שלחו עכשיו.
           </p>
           <input
             readOnly
@@ -159,7 +159,7 @@ export function ShareLink({ link, clientName, phone }: { link: SceneLink; client
           </button>
         </div>
       ) : null}
-      <p className="text-xs leading-relaxed text-muted">קישור צפייה בלי סיסמה, תקף 30 יום — הלקוח רואה רק את נקודות המבט והסיור שהכנתם, בלי מחירים. קישור חדש מבטל את הקודם.</p>
+      <p className="text-xs leading-relaxed text-muted">קישור צפייה בלי סיסמה, תקף 30 יום - הלקוח רואה רק את נקודות המבט והסיור שהכנתם, בלי מחירים. קישור חדש מבטל את הקודם.</p>
       {current && !fresh && (
         <Button size="sm" variant="outline" className="w-full" onClick={() => void link.mint()} disabled={busy}>
           קישור חדש (מבטל את הקודם)

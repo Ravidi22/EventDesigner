@@ -3,42 +3,63 @@
 import { useState } from "react";
 import { Info } from "lucide-react";
 import type { BusinessSettings } from "@/lib/settings/types";
-import { setCounterStart, type SeriesCounter } from "@/lib/billing/actions";
-import { KIND_LABEL, VAT_STATUS_LABEL, type DocumentKind, type VatStatus } from "@/lib/billing/types";
+import { fetchCounters, setCounterStart, type SeriesCounter } from "@/lib/billing/actions";
+import { KIND_LABEL, VAT_STATUSES, VAT_STATUS_LABEL, type VatStatus } from "@/lib/billing/types";
+import type { LegalEntity } from "@/lib/billing/entities";
 import { kindsFor } from "@/lib/billing/rules";
 import { Segmented } from "@/components/segmented";
 import { TextField } from "@/components/text-field";
 import { NumberField } from "@/components/number-field";
 import { Button } from "@/components/button";
 import { Note, Panel, Row, SavedFlag } from "./ui";
+import { EntitiesPanels } from "./entities-panel";
 
 // חיוב ומסמכים — what the billing documents (lib/billing) read off the studio, and nothing else:
 //
 //   מעמד מע״מ   which documents the studio may issue at all. A עוסק פטור never prints "חשבונית מס".
 //   פרטי בנק    printed on a payment request, so the client can transfer.
+//   ישויות        the legal entities other than the business's own, and which venue bills under which
+//                (EVE-136, ./entities-panel.tsx).
 //   מספור        where each series starts — typed ONCE, while the series is still empty. After the
-//                first document the counter is the law's (no gaps, no reuse) and the field locks.
+//                first document the counter is the law's (no gaps, no reuse) and the field locks. One
+//                group per issuer: the business's own, then each entity — every taxpayer numbers alone.
 //
 // The letterhead and ע.מ/ח.פ stay in פרטי העסק: a document prints the same letterhead the quote does.
 // The VAT rate is here (2026-12-03, the "Settings" board). The settings row and its autosave are the
 // screen's (useBusinessDraft), shared with the business and quote sections.
-const STATUSES: readonly (readonly [VatStatus, string])[] = (["exempt", "licensed", "company"] as const).map((s) => [s, VAT_STATUS_LABEL[s]] as const);
+const STATUSES: readonly (readonly [VatStatus, string])[] = VAT_STATUSES.map((s) => [s, VAT_STATUS_LABEL[s]] as const);
 
 export function BillingSection({
   s,
   patch,
   saved,
   initialCounters,
+  initialEntities,
+  owner,
 }: {
   s: BusinessSettings;
   patch: (p: Partial<BusinessSettings>) => void;
   saved: boolean;
   initialCounters: SeriesCounter[];
+  initialEntities: LegalEntity[];
+  /** Only the owner adds, edits and assigns legal entities (the server enforces it). */
+  owner: boolean;
 }) {
   const [counters, setCounters] = useState<SeriesCounter[]>(initialCounters);
+  const [entities, setEntities] = useState<LegalEntity[]>(initialEntities);
   const [error, setError] = useState<string | null>(null);
 
-  const allowed = new Set(kindsFor(s.vatStatus));
+  // One group of series per issuer, each showing the kinds THAT issuer may issue (a פטור entity has
+  // no invoice series). An entity just added has no counters until they are read again.
+  const issuers = [
+    { id: undefined as string | undefined, name: s.businessName || "פרטי העסק", status: s.vatStatus },
+    ...entities.map((e) => ({ id: e.id as string | undefined, name: e.name, status: e.vatStatus })),
+  ];
+  const onEntities = async (next: LegalEntity[]) => {
+    setEntities(next);
+    // New entities bring new series; a removed one takes its own away.
+    setCounters(await fetchCounters().catch(() => counters));
+  };
 
   return (
     <div className="min-w-0 flex-1 space-y-4">
@@ -52,8 +73,8 @@ export function BillingSection({
             <Segmented<VatStatus> label="מעמד מול מע״מ" value={s.vatStatus} options={STATUSES} onChange={(vatStatus) => patch({ vatStatus })} />
             <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft">
               {s.vatStatus === "exempt"
-                ? "עוסק פטור אינו גובה מע״מ ואינו מפיק חשבונית מס — על כל תשלום מופקת קבלה."
-                : "על כל תשלום מופקת חשבונית מס / קבלה; ללקוח עסקי שמשלם בתנאי אשראי — חשבונית מס ואחריה קבלה."}
+                ? "עוסק פטור אינו גובה מע״מ ואינו מפיק חשבונית מס - על כל תשלום מופקת קבלה."
+                : "על כל תשלום מופקת חשבונית מס / קבלה; ללקוח עסקי שמשלם בתנאי אשראי - חשבונית מס ואחריה קבלה."}
             </p>
           </div>
           {/* Moved here from פרטי העסק (the "Settings" board): the rate a document computes by sits
@@ -73,22 +94,34 @@ export function BillingSection({
         <p className="mt-2 max-w-3xl text-[13px] leading-relaxed text-ink-soft">מודפס על דרישת תשלום, כדי שהלקוח יוכל להעביר. לא מופיע על חשבונית או קבלה.</p>
       </Panel>
 
-      <Panel title="מספור המסמכים" hint="לכל סוג מסמך סדרה משלו, רצופה וללא דילוגים. אפשר לקבוע מאיפה היא מתחילה רק כל עוד לא הופק בה מסמך — סטודיו שעבר מתוכנה אחרת ממשיך את המספור שלו.">
-        <div className="max-w-3xl">
-          {counters
-            .filter((c) => allowed.has(c.series))
-            .map((c) => (
-              <CounterRow
-                key={c.series}
-                counter={c}
-                onSave={async (next) => {
-                  setError(null);
-                  const out = await setCounterStart(c.series, next);
-                  if ("error" in out) setError(out.error);
-                  else setCounters(out);
-                }}
-              />
-            ))}
+      <EntitiesPanels entities={entities} onEntities={onEntities} owner={owner} />
+
+      <Panel title="מספור המסמכים" hint="לכל סוג מסמך סדרה משלו, רצופה וללא דילוגים. אפשר לקבוע מאיפה היא מתחילה רק כל עוד לא הופק בה מסמך - סטודיו שעבר מתוכנה אחרת ממשיך את המספור שלו.">
+        <div className="max-w-3xl space-y-4">
+          {issuers.map((issuer) => {
+            const allowed = new Set(kindsFor(issuer.status));
+            const rows = counters.filter((c) => c.entityId === issuer.id && allowed.has(c.kind));
+            if (!rows.length) return null;
+            return (
+              <div key={issuer.id ?? "own"}>
+                {issuers.length > 1 && <p className="mb-1 text-xs font-semibold text-muted">{issuer.name}</p>}
+                {rows.map((c) => (
+                  <CounterRow
+                    key={c.series}
+                    counter={c}
+                    // An entity's books start where its OWNER says (setCounterStart refuses anyone else).
+                    readOnly={!!issuer.id && !owner}
+                    onSave={async (next) => {
+                      setError(null);
+                      const out = await setCounterStart(c.series, next);
+                      if ("error" in out) setError(out.error);
+                      else setCounters(out);
+                    }}
+                  />
+                ))}
+              </div>
+            );
+          })}
           {error && (
             <p role="status" className="mt-3 text-xs font-medium text-alert-ink">
               {error}
@@ -103,13 +136,13 @@ export function BillingSection({
             <strong>מסמך שהופק אינו ניתן לעריכה.</strong> טעות מתקנים במסמך חדש: חשבונית זיכוי מול חשבונית, הזמנה מתוקנת מול הזמנה. ביטול במקום אפשרי רק למסמך שהמקור שלו עוד לא הופק ולא נשלח, בתוך החודש שבו הופק.
           </Note>
           <Note icon={<Info className="h-4 w-4" strokeWidth={1.75} />}>
-            <strong>מקור והעתק.</strong> חשבונית, קבלה וזיכוי מודפסים פעם אחת כ״מקור״ — זה העותק שנמסר ללקוח. כל הדפסה נוספת היא ״העתק״. קובץ PDF שנשלח בלי חתימה אלקטרונית מאושרת הוא העתק, לא מקור.
+            <strong>מקור והעתק.</strong> חשבונית, קבלה וזיכוי מודפסים פעם אחת כ״מקור״ - זה העותק שנמסר ללקוח. כל הדפסה נוספת היא ״העתק״. קובץ PDF שנשלח בלי חתימה אלקטרונית מאושרת הוא העתק, לא מקור.
           </Note>
           <Note icon={<Info className="h-4 w-4" strokeWidth={1.75} />}>
             <strong>מספר הקצאה.</strong> חשבונית מס מעל 5,000 ₪ לפני מע״מ צריכה מספר הקצאה מרשות המסים (״חשבוניות ישראל״). עד שהחיבור האוטומטי יוקם, מקלידים אותו על המסמך מתוך האזור האישי ברשות.
           </Note>
           <Note icon={<Info className="h-4 w-4" strokeWidth={1.75} />}>
-            <strong>מזומן.</strong> עד 6,000 ₪ לעסקה, ומעל 6,000 ₪ — הנמוך מבין 6,000 ₪ ו-10% מסכום העסקה. קבלה על שיק מציינת את מספרו; על כרטיס — את ארבע הספרות האחרונות.
+            <strong>מזומן.</strong> עד 6,000 ₪ לעסקה, ומעל 6,000 ₪ - הנמוך מבין 6,000 ₪ ו-10% מסכום העסקה. קבלה על שיק מציינת את מספרו; על כרטיס - את ארבע הספרות האחרונות.
           </Note>
           <Note icon={<Info className="h-4 w-4" strokeWidth={1.75} />}>
             <strong>שמירה.</strong> המסמכים נשמרים שבע שנים ואינם נמחקים לעולם; אירוע שיש לו מסמכים עובר לארכיון ולא נמחק.
@@ -120,18 +153,18 @@ export function BillingSection({
   );
 }
 
-function CounterRow({ counter, onSave }: { counter: SeriesCounter; onSave: (next: number) => Promise<void> }) {
+function CounterRow({ counter, readOnly, onSave }: { counter: SeriesCounter; readOnly: boolean; onSave: (next: number) => Promise<void> }) {
   const [next, setNext] = useState(counter.next);
   const [busy, setBusy] = useState(false);
   const dirty = next !== counter.next;
   return (
     <Row>
-      <span className="min-w-0 flex-1 font-medium text-ink">{KIND_LABEL[counter.series as DocumentKind]}</span>
-      {counter.used ? (
+      <span className="min-w-0 flex-1 font-medium text-ink">{KIND_LABEL[counter.kind]}</span>
+      {counter.used || readOnly ? (
         <span className="nums text-sm text-muted">המספר הבא: {counter.next}</span>
       ) : (
         <>
-          <NumberField aria-label={`המספר הראשון — ${KIND_LABEL[counter.series as DocumentKind]}`} min={1} decimals={0} value={next} onChange={setNext} className="w-28" />
+          <NumberField aria-label={`המספר הראשון - ${KIND_LABEL[counter.kind]}`} min={1} decimals={0} value={next} onChange={setNext} className="w-28" />
           <Button
             variant="outline"
             size="sm"

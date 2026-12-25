@@ -127,7 +127,7 @@ const shapeOf = (p: Product): MapShape => p.appearance?.shape ?? (p.dimensions.d
 const contentOf = (p: Product): MapAppearance["content"] => p.appearance?.content ?? resolveContent(p).mode;
 
 /** Every material, and "none" — the room's own guess (lib/catalog/material.ts). */
-const MATERIAL_OPTIONS = [{ value: "", label: "לא נבחר — לפי הציור" }, ...MATERIALS.map((m) => ({ value: m, label: MATERIAL_LABEL[m] }))];
+const MATERIAL_OPTIONS = [{ value: "", label: "לא נבחר - לפי הציור" }, ...MATERIALS.map((m) => ({ value: m, label: MATERIAL_LABEL[m] }))];
 
 /** What the old-field rewrite and the picture's kind are read from. symbolOf, resolveFootprint and
  *  drawStyleOf read only these and the NAME, which tells a runner from a cloth (isRunner) — never a
@@ -147,7 +147,7 @@ const migratedLook = (d: LookSource): MapAppearance | undefined => {
  *  row material kept, a shade's) — else the recipe's own guess. Worded neutrally, since it may come
  *  from any of those. */
 const rowMaterialOptions = (inherited: Material | undefined) =>
-  inherited ? [{ value: "", label: `לא נבחר — כרגע: ${MATERIAL_LABEL[inherited]}` }, ...MATERIAL_OPTIONS.slice(1)] : MATERIAL_OPTIONS;
+  inherited ? [{ value: "", label: `לא נבחר - כרגע: ${MATERIAL_LABEL[inherited]}` }, ...MATERIAL_OPTIONS.slice(1)] : MATERIAL_OPTIONS;
 
 /** The row with the ROOT's material at one level — the row's (`shade` null) or one shade's — written as
  *  a finish. The old fields are rewritten first, so a shade's own material is never beaten by a row's
@@ -249,8 +249,8 @@ function ResizeFields({
     if (!r) return null;
     return (
       <div className="grid grid-cols-2 gap-3">
-        <NumberField id={`p-rz-${axis}-min`} label={`${label} — מינימום (ס״מ)`} min={1} value={cmOf(r.minMm)} commitOnBlur onChange={(v) => setRange(axis, "minMm", v)} />
-        <NumberField id={`p-rz-${axis}-max`} label={`${label} — מקסימום (ס״מ)`} min={1} value={cmOf(r.maxMm)} commitOnBlur onChange={(v) => setRange(axis, "maxMm", v)} />
+        <NumberField id={`p-rz-${axis}-min`} label={`${label} - מינימום (ס״מ)`} min={1} value={cmOf(r.minMm)} commitOnBlur onChange={(v) => setRange(axis, "minMm", v)} />
+        <NumberField id={`p-rz-${axis}-max`} label={`${label} - מקסימום (ס״מ)`} min={1} value={cmOf(r.maxMm)} commitOnBlur onChange={(v) => setRange(axis, "maxMm", v)} />
       </div>
     );
   };
@@ -271,7 +271,7 @@ function ResizeFields({
               // laid to length — and the switch here is for a row that wants its own module and range.
               !spec && CATEGORY_BY_ID[draft.category]?.defaultResize
               ? "פריטי הקטגוריה הזו נמתחים לאורכם בסקיצה כברירת מחדל. הפעלה כאן קובעת לשורה הזו קפיצות וטווח משלה."
-              : "פריט אחד שנמתח בסקיצה לגודל שהאירוע צריך — במה, בר ישר, ספה, שולחן אבירים — במקום שורה נפרדת לכל מידה."
+              : "פריט אחד שנמתח בסקיצה לגודל שהאירוע צריך (במה, בר ישר, ספה, שולחן אבירים) במקום שורה נפרדת לכל מידה."
         }
       />
       {spec && (
@@ -292,7 +292,7 @@ function ResizeFields({
           {!round && rangeRow("depth", "עומק")}
           <NumberField
             id="p-rz-step"
-            label="קפיצות — גודל המודול (ס״מ)"
+            label="קפיצות - גודל המודול (ס״מ)"
             className="w-44"
             min={1}
             value={cmOf(spec.stepMm)}
@@ -333,11 +333,11 @@ function VesselField({ value, onChange, untitled }: { value: string; onChange: (
     <div>
       {/* Under the "כלי" section of its own (a centrepiece) the heading already says it; under the
           flower spec it is one field among them and names itself. Either way the pick is read back. */}
-      <span className={fieldLabelClassName}>{untitled ? (chosen ?? "ללא כלי") : `כלי${chosen ? ` — ${chosen}` : ""}`}</span>
+      <span className={fieldLabelClassName}>{untitled ? (chosen ?? "ללא כלי") : `כלי${chosen ? ` - ${chosen}` : ""}`}</span>
       <VesselPicker value={value} onChange={onChange} choices={options} lead={[{ value: "", label: "ללא כלי" }]} listClassName="max-h-44" />
       <p className="mt-1 text-xs leading-relaxed text-muted">
         {options.length === 0
-          ? "אין עדיין כלים בקטלוג — מוסיפים אותם בקטגוריה ״אגרטלים וכלים״."
+          ? "אין עדיין כלים בקטלוג - מוסיפים אותם בקטגוריה ״אגרטלים וכלים״."
           : "האגרטל או הכד שהפריט עומד בו: מצויר מתחתיו בסקיצה, נספר ונארז איתו. בסקיצה אפשר להחליף אותו לכל פריט מוצב."}
       </p>
     </div>
@@ -398,14 +398,14 @@ function FlowerLineRow({
           autoFocus={l.name === ""}
         />
         {placed ? (
-          <span className="nums flex h-9 items-baseline gap-1 px-1 text-sm text-ink" title="נספר מהגבעולים שבסידור החופשי" aria-label={`${placed} גבעולים — ${who}, מהסידור`}>
+          <span className="nums flex h-9 items-baseline gap-1 px-1 text-sm text-ink" title="נספר מהגבעולים שבסידור החופשי" aria-label={`${placed} גבעולים - ${who}, מהסידור`}>
             {placed}
             <span className="text-[11px] text-quiet">מהסידור</span>
           </span>
         ) : (
-          <NumberField hideZero min={0} value={l.qty} onChange={(qty) => onPatch({ qty })} placeholder="כמות" aria-label={`כמות גבעולים — ${who}`} />
+          <NumberField hideZero min={0} value={l.qty} onChange={(qty) => onPatch({ qty })} placeholder="כמות" aria-label={`כמות גבעולים - ${who}`} />
         )}
-        <SwatchField value={l.colour} onChange={(colour) => onPatch({ colour })} label={`צבע — ${who} (ריק = לפי הגוון)`} />
+        <SwatchField value={l.colour} onChange={(colour) => onPatch({ colour })} label={`צבע - ${who} (ריק = לפי הגוון)`} />
         <button
           type="button"
           onClick={onRemove}
@@ -418,11 +418,11 @@ function FlowerLineRow({
       {l.name.trim() !== "" && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 ps-1">
           <span className="text-xs text-muted">{plant ? `${plant.label} · ${STRUCTURE_BY_ID[plant.structure].label}` : "לא בספריית הפרחים"}</span>
-          {unplaced && <span className="text-xs text-warn-ink">לא בסידור עדיין — ייכנס כשתונח תבנית מחדש</span>}
+          {unplaced && <span className="text-xs text-warn-ink">לא בסידור עדיין - ייכנס כשתונח תבנית מחדש</span>}
           {plant && varieties.length > 0 && (
             <Select
               className="w-40"
-              aria-label={`זן — ${who}`}
+              aria-label={`זן - ${who}`}
               value={shownVarietyOf(l, plant)?.id ?? ""}
               options={[{ value: "", label: "ללא זן" }, ...varieties.map((v) => ({ value: v.id, label: v.label }))]}
               // A variety whose colour IS the variety (an אושן סונג is lavender) pins it, and leaving it
@@ -445,7 +445,7 @@ function FlowerLineRow({
               onEmpty={() => onPatch({ lengthCm: undefined })}
               emptyValue={plant ? typicalLengthCm(plant) || undefined : undefined}
               placeholder={plant && typicalLengthCm(plant) ? String(typicalLengthCm(plant)) : "—"}
-              aria-label={`אורך גבעול בס״מ — ${who}`}
+              aria-label={`אורך גבעול בס״מ - ${who}`}
             />
             ס״מ
           </span>
@@ -502,7 +502,7 @@ function FlowerSpecFields({
     <div className="space-y-2">
       {lines.length === 0 ? (
         <p className="rounded-md border border-dashed border-border px-3 py-2.5 text-xs leading-relaxed text-muted">
-          אין מפרט. הוסיפו את הפרחים שמרכיבים את הסידור — סוג וכמות גבעולים לכל אחד. סך הגבעולים יחושב
+          אין מפרט. הוסיפו את הפרחים שמרכיבים את הסידור - סוג וכמות גבעולים לכל אחד. סך הגבעולים יחושב
           מהם, רשימת הציוד והרכש יפרטו אותם פרח־פרח, והתוכנית תצייר את הסידור מהם.
         </p>
       ) : (
@@ -1121,7 +1121,7 @@ export function ProductDrawer({
                 onClick={() => setStage("form")}
                 className="mt-2 text-xs font-medium text-accent transition-colors hover:text-accent-hover"
               >
-                חזרה לטופס בלי לשנות — {category.label}
+                חזרה לטופס בלי לשנות - {category.label}
               </button>
             )}
           </div>
@@ -1173,7 +1173,7 @@ export function ProductDrawer({
               className="flex w-full items-center gap-2.5 rounded-md border border-inset-border bg-inset px-3 py-2.5 text-start transition-colors hover:border-accent-line hover:bg-accent-tint"
             >
               <Combine className="h-4 w-4 shrink-0 text-accent" strokeWidth={1.75} />
-              <span className="flex-1 text-[13px] text-ink-soft">פריט מורכב — כמה מוצרים שמוצבים יחד</span>
+              <span className="flex-1 text-[13px] text-ink-soft">פריט מורכב - כמה מוצרים שמוצבים יחד</span>
               <span className="text-xs font-semibold text-accent">טופס נפרד</span>
             </button>
           )}
@@ -1329,7 +1329,7 @@ export function ProductDrawer({
 
                 {stretch && (
                   <p className="rounded-md border border-inset-border bg-inset px-3.5 py-3 text-[13px] leading-relaxed text-ink-soft">
-                    {category.label} נמדדים על התוכנית — הגודל נקבע כשמותחים אותם באירוע.
+                    {category.label} נמדדים על התוכנית - הגודל נקבע כשמותחים אותם באירוע.
                   </p>
                 )}
 
@@ -1465,7 +1465,7 @@ export function ProductDrawer({
                   if (custom && !drawnByHand)
                     return (
                       <>
-                        <p className="text-xs leading-relaxed text-muted">צורה חופשית — מציירים אותה בעורך המראה, ומשם נגזרות המידות.</p>
+                        <p className="text-xs leading-relaxed text-muted">צורה חופשית - מציירים אותה בעורך המראה, ומשם נגזרות המידות.</p>
                         {heightField && <div className="grid grid-cols-3 gap-2.5">{heightField}</div>}
                       </>
                     );
@@ -1523,9 +1523,9 @@ export function ProductDrawer({
                     </div>
                   );
                 })()}
-                {submitted && missing.dims && !stretch && <p className="text-xs text-alert-ink">יש להשלים את המידות — לפיהן מצויר הפריט.</p>}
+                {submitted && missing.dims && !stretch && <p className="text-xs text-alert-ink">יש להשלים את המידות - לפיהן מצויר הפריט.</p>}
                 {!stretch && !(submitted && missing.dims) && (
-                  <p className="text-xs leading-relaxed text-muted">אותן מידות כמו בעורך המראה — שינוי באחד מעדכן את השני.</p>
+                  <p className="text-xs leading-relaxed text-muted">אותן מידות כמו בעורך המראה - שינוי באחד מעדכן את השני.</p>
                 )}
               </div>
             </div>
@@ -1627,12 +1627,12 @@ export function ProductDrawer({
               <FoldRow icon={Route} title="הרכב השדרה" summary={sum.aisle} open={rows.has("aisle")} onToggle={() => toggleRow("aisle")}>
                 <div className="space-y-4">
                   <div>
-                    <span className={fieldLabelClassName}>{pieceLabel ? `הפריט שלאורך השדרה — ${pieceLabel}` : "הפריט שלאורך השדרה"}</span>
+                    <span className={fieldLabelClassName}>{pieceLabel ? `הפריט שלאורך השדרה - ${pieceLabel}` : "הפריט שלאורך השדרה"}</span>
                     <AislePiecePicker value={pieceValue} onChange={setPiece} choices={pieceChoices} lead={[{ value: "", label: "בלי פריט" }]} listClassName="max-h-44" />
                     <p className="mt-1 text-xs leading-relaxed text-muted">
                       {pieceChoices.length === 0
-                        ? "אין עדיין בקטלוג פריט שיכול לעמוד לאורך שדרה — מוסיפים קודם קופסת פרחים, עמוד, פנס או עץ."
-                        : "כל פריט מהקטלוג שעומד במקום — קופסת פרחים, עמוד, פנס, עץ. הוא מצויר בכל נקודה לאורך השדרה, ונספר, נארז ומתומחר לפי השורה שלו."}
+                        ? "אין עדיין בקטלוג פריט שיכול לעמוד לאורך שדרה - מוסיפים קודם קופסת פרחים, עמוד, פנס או עץ."
+                        : "כל פריט מהקטלוג שעומד במקום - קופסת פרחים, עמוד, פנס, עץ. הוא מצויר בכל נקודה לאורך השדרה, ונספר, נארז ומתומחר לפי השורה שלו."}
                     </p>
                   </div>
                   <AisleFields
@@ -1702,7 +1702,7 @@ export function ProductDrawer({
                 </PanelRow>
                 {liveVariants.length === 0 ? (
                   <p className="rounded-md border border-dashed border-border px-3 py-2.5 text-xs leading-relaxed text-muted">
-                    אין גוונים. הוסיפו את הצבעים שיש לכם — הם אלה שייבחרו על התוכנית ויופרדו ברשימת הציוד.
+                    אין גוונים. הוסיפו את הצבעים שיש לכם - הם אלה שייבחרו על התוכנית ויופרדו ברשימת הציוד.
                   </p>
                 ) : (
                   liveVariants.map((v) => (
@@ -1870,7 +1870,7 @@ export function ProductDrawer({
                     onChange={(v) => patch({ clearanceMm: v > 0 ? Math.round(v * 10) : undefined })}
                   />
                   <p className="mt-1 text-xs leading-relaxed text-muted">
-                    כמה מקום פנוי הפריט צריך סביבו — מעבר מאחורי הכסאות, מרחק של וילון מנרות. בסקיצה הפריט
+                    כמה מקום פנוי הפריט צריך סביבו - מעבר מאחורי הכסאות, מרחק של וילון מנרות. בסקיצה הפריט
                     יקבל הילה, ואזהרה כשמשהו מתקרב אליו יותר מזה. ריק = בלי כלל.
                   </p>
                 </div>
@@ -1904,10 +1904,10 @@ export function ProductDrawer({
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-inset-border bg-inset px-3 py-2 text-xs leading-relaxed text-ink-soft">
                       <span>
                         {sourceStatus.gone
-                          ? `הפריט כבר לא מפורסם אצל ${sourceStatus.supplierName || "הספק"} — העותק שלכם נשאר.`
+                          ? `הפריט כבר לא מפורסם אצל ${sourceStatus.supplierName || "הספק"} - העותק שלכם נשאר.`
                           : sourceStatus.updated
                             ? `${sourceStatus.supplierName || "הספק"} עדכן את המחיר: ${formatPrice(sourceStatus.wholesalePrice)}`
-                            : `מהשוק — ${sourceStatus.supplierName || "ספק"}, מחיר ספק ${formatPrice(sourceStatus.wholesalePrice)}`}
+                            : `מהשוק - ${sourceStatus.supplierName || "ספק"}, מחיר ספק ${formatPrice(sourceStatus.wholesalePrice)}`}
                       </span>
                       {sourceStatus.updated && !sourceStatus.gone && (
                         <Button
@@ -2000,7 +2000,7 @@ export function ProductDrawer({
                           <div>
                             <NumberField
                               id="p-spare"
-                              label="פחת — כמה אחוז מזמינים מעבר לספירה"
+                              label="פחת - כמה אחוז מזמינים מעבר לספירה"
                               className="w-44"
                               min={0}
                               max={100}
@@ -2055,7 +2055,7 @@ export function ProductDrawer({
                                 ? `מסך הרכש יזמין ${draft.orderFactor || 1} ${draft.orderUnit} לכל ${draft.name.trim() || "פריט"} שמוצב על התוכנית.`
                                 : category.flowers
                                   ? "הגבעולים כבר נגזרים ממפרט הפרחים ומופיעים ברכש פרח־פרח. מלאו רק אם הספק מוכר את הסידור עצמו ביחידה אחרת. אחרת השאירו ריק."
-                                  : "מלאו רק אם הספק מוכר ביחידה אחרת ממה שמוצב על התוכנית — מארז של 12, גליל, קרטון. אחרת השאירו ריק."}
+                                  : "מלאו רק אם הספק מוכר ביחידה אחרת ממה שמוצב על התוכנית - מארז של 12, גליל, קרטון. אחרת השאירו ריק."}
                             </p>
                           </div>
                         )}
@@ -2077,7 +2077,7 @@ export function ProductDrawer({
                     decision about your OWN work. */}
                 {fromLibrary ? (
                   <p className="rounded-md border border-inset-border bg-inset px-3 py-2 text-xs leading-relaxed text-ink-soft">
-                    פריט מהספרייה הבסיסית — הוא ציבורי אצל כולם, ולכן אין כאן מה להחליט. המחיר, הכמות
+                    פריט מהספרייה הבסיסית - הוא ציבורי אצל כולם, ולכן אין כאן מה להחליט. המחיר, הכמות
                     והמראה על התוכנית הם שלכם ונשארים לעריכה.
                   </p>
                 ) : (
@@ -2088,12 +2088,12 @@ export function ProductDrawer({
                   <SwitchRow
                     checked={draft.visibility === "public"}
                     onChange={(on) => patch({ visibility: on ? "public" : undefined })}
-                    label={supplierOrg ? `מפורסם בשוק הספקים — ${draft.name.trim() || "הפריט"}` : `${VISIBILITY_LABEL.public} — ${draft.name.trim() || "הפריט"}`}
+                    label={supplierOrg ? `מפורסם בשוק הספקים - ${draft.name.trim() || "הפריט"}` : `${VISIBILITY_LABEL.public} - ${draft.name.trim() || "הפריט"}`}
                     hint={
                       supplierOrg
                         ? draft.visibility === "public"
                           ? "כל מעצב ב-Eve רואה את הפריט ואת המחיר, ויכול להוסיף אותו לקטלוג שלו."
-                          : "טיוטה — רק אתם רואים את הפריט. הדליקו כדי לפרסם אותו למעצבים."
+                          : "טיוטה - רק אתם רואים את הפריט. הדליקו כדי לפרסם אותו למעצבים."
                         : VISIBILITY_HINT[draft.visibility ?? "private"]
                     }
                   />

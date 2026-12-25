@@ -199,4 +199,4 @@ export function useCatalog(initial?: Product[] | Promise<Product[]>): CatalogHan
 }
 
 /** What a save that threw is reported as — the network, the database: nothing the form can fix. */
-const SAVE_FAILED = "השמירה נכשלה — השינויים לא נשמרו. נסו שוב.";
+const SAVE_FAILED = "השמירה נכשלה - השינויים לא נשמרו. נסו שוב.";

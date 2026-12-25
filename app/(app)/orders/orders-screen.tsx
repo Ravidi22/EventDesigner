@@ -141,7 +141,7 @@ function OrdersBody({ initial }: { initial: IncomingOrder[] }) {
               ) : (
                 <p className="mt-2 text-[13px] text-ink-soft">
                   {ORDER_STATUS_LABEL[o.status]}
-                  {o.reply && ` — ${o.reply}`}
+                  {o.reply && ` - ${o.reply}`}
                   {o.status !== "delivered" && o.status !== "declined" && (
                     <Button size="sm" variant="outline" className="ms-3" disabled={busy === o.id} onClick={() => void answer(o.id, "delivered")}>
                       סימון כסופק

@@ -42,5 +42,5 @@ export interface ScenePreviewProps {
 
 export function ScenePreview({ eventId, ...rest }: ScenePreviewProps) {
   const { settings } = useSceneSettings(eventId);
-  return <ScenePreviewCard {...rest} settings={settings} emptyText="אין עדיין מה להציג — הניחו שולחן או פריט על התוכנית" />;
+  return <ScenePreviewCard {...rest} settings={settings} emptyText="אין עדיין מה להציג - הניחו שולחן או פריט על התוכנית" />;
 }

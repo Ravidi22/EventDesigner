@@ -5,7 +5,7 @@ import type { DesignDocumentContent, Point } from "@/lib/design-document/types";
 import type { Footprint } from "@/lib/studio/footprint";
 import { footprintBounds } from "@/lib/studio/footprint";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
-import { resolve } from "@/lib/studio/catalog-resolver";
+import { clothDraw, resolve } from "@/lib/studio/catalog-resolver";
 import { resolveStyle } from "@/lib/element-style";
 import { MIRROR_TRANSFORM } from "@/lib/design-document/mirror";
 import { blockSeats } from "@/lib/design-document/block";
@@ -15,7 +15,6 @@ import { chairLookOf, type ChairLook } from "@/lib/catalog/chairs";
 import { FootprintShape, blockClothOf, dressBlockOf, dressingSpots, placementFootprint, productStyle, tableBlock, tableFootprint, tableSeats } from "./footprint-shape";
 import { ClothDrape, SeatChair } from "./item-symbol";
 import { PlacedPiece as Piece } from "./placed-piece";
-import { borderOf } from "@/lib/catalog/border";
 import { useMounted } from "@/lib/use-mounted";
 
 // A composite catalog item (Product.composition, lib/catalog/composition.ts) drawn the way the plan
@@ -87,7 +86,8 @@ export function CompositionPieces({
   // shape, wearing the set's cloth — so the card shows a dressed table, not a cloth lying loose.
   const ghost = setTable(composition);
   const ghostCloth = ghost ? composition.placements.find((p) => !p.tableId && p.layer === "table" && resolve(p.variantId)?.anchor === "table") : undefined;
-  const ghostColour = ghostCloth ? (resolve(ghostCloth.variantId)?.swatch ?? "var(--color-accent-tint)") : undefined;
+  const ghostLook = clothDraw(ghostCloth, "var(--color-accent-tint)");
+  const ghostColour = ghostLook?.colour;
   // A block dressed alike wears ONE cloth (blockClothOf, EVE-131): no fall, crease or hem on a seam.
   const blockCloths = composition.groups.flatMap((g) => {
     const view = blockClothOf(composition.tables.filter((t) => t.groupId === g.id), coverOf, frames.get(g.id) ?? null);
@@ -110,7 +110,7 @@ export function CompositionPieces({
       ))}
       {ghost && (
         <g>
-          {ghostColour && <ClothDrape footprint={ghost} colour={ghostColour} border={ghostCloth ? borderOf(ghostCloth, resolve(ghostCloth.variantId)?.product) : undefined} />}
+          {ghostColour && <ClothDrape footprint={ghost} colour={ghostColour} border={ghostLook?.border} />}
           <FootprintShape
             footprint={ghost}
             fill={ghostColour ?? "var(--color-surface)"}
@@ -125,15 +125,19 @@ export function CompositionPieces({
       {floor.map((p) => (
         <Piece key={p.id} placement={p} at={p.position} rotation={p.rotation} />
       ))}
-      {blockCloths.map((c) => (
-        <g key={`cloth-${c.id}`} transform={c.transform}>
-          <ClothDrape footprint={c.view.footprint} colour={resolve(c.view.cover.variantId)?.swatch ?? "var(--color-accent-tint)"} border={borderOf(c.view.cover, resolve(c.view.cover.variantId)?.product)} />
-        </g>
-      ))}
+      {blockCloths.map((c) => {
+        const look = clothDraw(c.view.cover, "var(--color-accent-tint)")!;
+        return (
+          <g key={`cloth-${c.id}`} transform={c.transform}>
+            <ClothDrape footprint={c.view.footprint} colour={look.colour} border={look.border} />
+          </g>
+        );
+      })}
       {composition.tables.map((t) => {
         const cloth = coverOf(t.id);
         const seamless = !!t.groupId && inBlockCloth.has(t.groupId);
-        const clothColour = cloth ? (resolve(cloth.variantId)?.swatch ?? "var(--color-accent-tint)") : undefined;
+        const clothLook = clothDraw(cloth, "var(--color-accent-tint)");
+        const clothColour = clothLook?.colour;
         const style = resolveStyle(productStyle(t.variantId ? resolve(t.variantId)?.product : undefined, t.style), "screen", {
           fill: "var(--color-surface)",
           stroke: "var(--color-ink)",
@@ -142,7 +146,7 @@ export function CompositionPieces({
         const f = tableFootprint(t);
         return (
           <g key={t.id} transform={tableTransform(t.position, t.rotation, t.mirrored)}>
-            {clothColour && !seamless && <ClothDrape footprint={f} colour={clothColour} border={cloth ? borderOf(cloth, resolve(cloth.variantId)?.product) : undefined} />}
+            {clothColour && !seamless && <ClothDrape footprint={f} colour={clothColour} border={clothLook?.border} />}
             <FootprintShape
               footprint={f}
               fill={clothColour ?? style.fill}

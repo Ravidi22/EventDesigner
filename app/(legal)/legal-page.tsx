@@ -54,7 +54,7 @@ export function LegalPage({ slug }: { slug: LegalSlug }) {
           <div className="mx-auto flex max-w-6xl items-start gap-2.5 px-4 py-3 text-body text-warn-ink min-[901px]:px-6">
             <FilePenLine aria-hidden className="mt-[3px] h-5 w-5 shrink-0" strokeWidth={1.75} />
             <p>
-              <strong className="font-bold">טיוטה</strong> — ממתינה לבדיקה משפטית. הנוסח אינו מחייב עד לפרסומו.
+              <strong className="font-bold">טיוטה</strong> - ממתינה לבדיקה משפטית. הנוסח אינו מחייב עד לפרסומו.
             </p>
           </div>
         </div>

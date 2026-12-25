@@ -46,7 +46,9 @@ The venue's own plan: walls, doors and windows, features, zones, curtains, LED, 
   - A window is an entrance (`StructureEntrance.kind`, absent = door; `sillMm`/`headMm` absent = a ויטרינה; `check:structure`). Its selection kind stays `"door"`; only readers about a SWING filter with `isDoor`.
   - A building is a face-filling `structure`; in 3D its walls plus a roof, never a solid (`buildingsOf` in envelope.ts).
   - The venue's curtain (kind `curtain`, lib/venues/curtain.ts, `check:curtain`): its box is DERIVED from the span and written with it (`curtainPatch`), re-laid by `syncCurtains` in `settleWalls`. Lengths are ALONG the wall (`wallTrack`); the quote bills a drape by the ARC. Pinned, never counted, no snap edge, hang target or clearance obstacle.
-  - Only the marked door parts it (`StructureEntrance.curtainClear`, absent = covered) — the user asked for the main door only. `curtainPieces` derives the pieces on every read; the stored span stays whole.
+  - How it meets each opening: below. `curtainPieces` derives the pieces on every read; the stored span stays whole.
+
+- **The curtain at an opening (2026-12-21; spec docs/superpowers/specs/2026-12-21-curtain-at-openings-design.md).** `curtainAtOf` (lib/venues/curtain.ts) is the ONE reader of `StructureEntrance.curtainAt` (absent = covered / parted / header / tied; doors AND windows); legacy `curtainClear` reads as parted, never written (`curtainAtPatch`). Gaps are DERIVED (`curtainGaps`); a merged gap: the most open mode, the highest head. No header or tied cloth enters an opening's clear box (`check:curtain`, `check:scene-curtain-openings`).
 
 - **The venue-plan round of 2026-11-07 (spec docs/superpowers/specs/2026-11-07-venue-heights-rails-and-covers-design.md; the user's list: wall heights, window heights, curves on any shape, פרגולה, curtains off the wall, LED, a carpet on a surface, a pool's שפה, a rug's קונטור).**
   - `Wall.heightMm` (0 = the room's) is read first by `wallHeightMm` (lib/scene/envelope.ts) and wins over the room either way; a wall curtain hangs from `wallCurtainTop`. Never drawn on the plan or on paper.
@@ -76,3 +78,5 @@ The venue's own plan: walls, doors and windows, features, zones, curtains, LED, 
   - A new event's drawing is seeded on the server (`seedEventDocument`, lib/studio/sketch-actions.ts) marked `layoutAdopted`, and skips an event that already has a drawing. The studio copies them only into an EMPTY drawing not yet `layoutAdopted`, as ONE undo entry.
 
 - **A door opens the same way on every surface (EVE-123, 2026-12-16).** "Inward" is ONE rule, `lib/venues/door-swing.ts` (`check:door-swing`): probed at the door, the SMALLER enclosed room wins; read off the walls alone, never a centroid or the event's zones. Plan surfaces pass `doorInteriorHint`, 3D `doorInward`. A single leaf's jamb is `hingeAt` ("a" absent / "b", `hingeOf`), node-relative — `mergeNodes` flips it onto a reversed wall.
+
+- **A door's LOOK is one reader (EVE-135, 2026-12-20).** `leafStyle`/`finish`/`colour` (optional) are read ONLY by `doorLookOf` (lib/venues/door-look.ts, `check:door-look`); written by `doorLookPatch` (defaults stored absent, a new finish drops the colour). 3D builds the leaf from `doorLeafPieces` (lib/scene/door.ts, `check:scene-door`) — a flush leaf stays ONE slab; the plan draws `DoorSymbol` (components/door-symbol.tsx) on every surface.

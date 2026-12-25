@@ -15,9 +15,11 @@ import {
   DataTexture,
   DoubleSide,
   MeshBasicMaterial,
+  MeshDepthMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   RepeatWrapping,
+  RGBADepthPacking,
   SRGBColorSpace,
   Texture as ThreeTexture,
   TextureLoader,
@@ -28,10 +30,15 @@ import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
 import { LATTICE_BAR_MM, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
 import type { MaterialRef } from "@/lib/scene/types";
-import { MAX_SURFACE_RANK, polygonOffsetOf, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
+import { drawnOpacity, GLASS_OPACITY, LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, SEE_THROUGH, seeThrough, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
 
 /** A contact shadow's polygon offset: in front of the highest-ranked floor surface. */
 const CONTACT_OFFSET = polygonOffsetOf(MAX_SURFACE_RANK + 2);
+
+/** A cut-out's threshold: a texel under half covered is not drawn, the rest is drawn opaque — the leaf
+ *  cards' and a picture with clear pixels' (MaterialRef.imageAlpha). Alpha to coverage smooths the cut
+ *  under MSAA (every renderer here is antialiased). */
+const CUT_ALPHA = 0.5;
 
 // The mix moved to lib/scene/pattern.ts, beside the pattern colours it darkens (ruling R13).
 export { tint };
@@ -655,8 +662,103 @@ const FINISH: Partial<Record<NonNullable<MaterialRef["texture"]>, { roughness: n
   soil: { roughness: 1 },
 };
 
-function baseMaterial(ref: MaterialRef): MeshStandardMaterial {
+/** The warmth of a bulb on the cloth it shines through: the glow is the cloth's colour times this —
+ *  never mixed toward it, which turned a black shade brown. */
+const LIT_WARMTH = new Color("#fff0dc");
+
+type LitLevel = { glow: number; albedo: number };
+/** A lit shade at a mood's level: its glow, and its colour at the mood's albedo of its own. */
+function litLevel(mat: MeshStandardMaterial, level: LitLevel): void {
+  mat.emissiveIntensity = level.glow;
+  const base = mat.userData.base as Color | undefined;
+  if (base) mat.color.copy(base).multiplyScalar(level.albedo);
+}
+
+/** A shade lit from within glows most where it faces the eye and least at its silhouette, as a lit
+ *  cloth does — the falloff that keeps a drum round and a pleat a pleat (round 2a: a flat glow read
+ *  as a white cut-out). One program for every `lit` material (customProgramCacheKey). */
+export const LIT_FALLOFF_ANCHOR = "#include <emissivemap_fragment>";
+/** `fragmentShader` with the falloff written after LIT_FALLOFF_ANCHOR; null when three no longer has
+ *  the anchor (an upgrade moved it) — every lit shade would quietly go back to a flat cut-out. */
+export function withLitFalloff(fragmentShader: string): string | null {
+  if (!fragmentShader.includes(LIT_FALLOFF_ANCHOR)) return null;
+  return fragmentShader.replace(
+    LIT_FALLOFF_ANCHOR,
+    `${LIT_FALLOFF_ANCHOR}\n  totalEmissiveRadiance *= mix(0.12, 1.0, pow(clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 1.6));`,
+  );
+}
+function litFalloff(shader: { fragmentShader: string }): void {
+  const patched = withLitFalloff(shader.fragmentShader);
+  if (patched === null) {
+    if (process.env.NODE_ENV !== "production") console.warn(`scene-materials: the physical shader has no "${LIT_FALLOFF_ANCHOR}" - lit shades draw without their falloff`);
+    return;
+  }
+  shader.fragmentShader = patched;
+}
+
+/** Clear and tinted glass and a crystal vessel as glass: transmission through a thin wall, mirror-
+ *  smooth, its tint carried by the light that passes it. Opaque in three's sense — the transmission
+ *  pass draws what is behind (one extra draw of the room's opaque things a frame, while any is seen). */
+/** How cloudy a see-through glass is, 0 (clear, at GLASS_OPACITY or under) to 1 (at SEE_THROUGH): the
+ *  stored opacity still parts clear glass from cloudy once the glass is physical (PR #96 review —
+ *  frosted holophane globes stored under 0.6 read as smoked when every glass was transmission 1,
+ *  roughness 0.04). Smoothstep, so a clear glass is exactly as it was. */
+export function glassCloud(ref: Pick<MaterialRef, "kind" | "opacity">): number {
+  const t = Math.min(1, Math.max(0, (drawnOpacity(ref) - GLASS_OPACITY) / (SEE_THROUGH - GLASS_OPACITY)));
+  return t * t * (3 - 2 * t);
+}
+
+function physicalGlass(ref: MaterialRef, colour: Color): MeshPhysicalMaterial {
+  // Tinted when the colour is one (amber, smoke, green): it deepens through the wall; near-white is clear.
+  const hsl = colour.getHSL({ h: 0, s: 0, l: 0 });
+  const tinted = hsl.s > 0.25 && hsl.l < 0.85;
+  // Cloudier glass scatters what it passes (a rougher transmission blurs it, as frosting does) and
+  // passes a little less of it.
+  const cloud = glassCloud(ref);
+  const mat = new MeshPhysicalMaterial({
+    color: colour,
+    metalness: 0,
+    roughness: 0.04 + 0.36 * cloud,
+    transmission: 1 - 0.25 * cloud,
+    // Cut glass (a crystal vessel) is denser than window glass: it bends and throws back more.
+    ior: ref.kind === "crystal" ? 1.6 : 1.5,
+    thickness: 0.006,
+    attenuationColor: colour.clone(),
+    attenuationDistance: tinted ? 0.03 : 0.6,
+    specularIntensity: 1,
+    // A second, glossy layer: clear glass in front of a dark wall is read by its EDGES — the room
+    // caught in them at a grazing angle — and one Fresnel layer left a trumpet vase near-black (Decor 016).
+    clearcoat: 1,
+    clearcoatRoughness: 0.03,
+    envMapIntensity: ref.kind === "crystal" ? 2.6 : 2.2,
+  });
+  // Smooth, even for crystal: flat shading turned a turned bowl's rows into horizontal low-poly bands
+  // (Decor 094, tried in round 2a) — its flutes are the relief's to draw, not the shading's.
+  // It writes NO depth (PR #96 review). three draws opaque, then transmissive, then transparent, and the
+  // transmission pass samples only the opaque: a glass writing depth culled every transparent thing
+  // behind or inside it — a float vase's water, an emitter's halo in a clear globe, frosted glass or a
+  // bead behind clear. Now they draw over it (unrefracted, but there); an opaque thing behind is still
+  // refracted and in front still hides it (the glass depth-TESTS). A vessel's inside wall draws before
+  // its outside (MaterialCache.glassOrder), so the near wall is the one seen.
+  mat.depthWrite = false;
+  // FINISH and `shine` are not read here: glass is mirror-smooth by what it is; its cloud is its opacity.
+  if (ref.twoSided) mat.side = DoubleSide;
+  if (ref.side === "back") mat.side = BackSide;
+  return mat;
+}
+
+/** Glass and crystal seen THROUGH (opacity under SEE_THROUGH: clear and tinted glass, a crystal vessel)
+ *  are physical in a product's own room (supplier fidelity round 2a, DECIDE 3b — MaterialCache): they transmit what stands behind them, so a
+ *  bell or a vase reads as clear glass on any backdrop instead of a milky grey sheet. Frosted glass and
+ *  a crystal bead (opacity SEE_THROUGH and over) stay the translucent, sparkling sheet they were. */
+/** A physical glass's inside wall's renderOrder (MaterialCache.glassOrder): before every outside wall. */
+export const INSIDE_GLASS_ORDER = -1;
+
+export const isPhysicalGlass = (ref: Pick<MaterialRef, "kind" | "opacity">): boolean => (ref.kind === "glass" || ref.kind === "crystal") && seeThrough(ref);
+
+function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial {
   const colour = new Color(ref.colour);
+  if (physical && isPhysicalGlass(ref)) return physicalGlass(ref, colour);
   // Fabric is physical: a sheen at grazing angles is what makes a cloth read as cloth and not as
   // painted plastic — the one place the extra shader cost is worth it on every device.
   const mat: MeshStandardMaterial =
@@ -685,7 +787,7 @@ function baseMaterial(ref: MaterialRef): MeshStandardMaterial {
       break;
     case "glass":
       mat.transparent = true;
-      mat.opacity = ref.opacity ?? 0.35;
+      mat.opacity = drawnOpacity(ref);
       mat.depthWrite = false;
       mat.roughness = 0.04;
       mat.envMapIntensity = 1.8;
@@ -695,14 +797,14 @@ function baseMaterial(ref: MaterialRef): MeshStandardMaterial {
       // an octagon bead), mirror-smooth, a little metallic so the environment shows in it like a
       // prism's, and lit from within a touch — a crystal in a lit hall is never darker than the air.
       mat.transparent = true;
-      mat.opacity = ref.opacity ?? 0.78;
+      mat.opacity = drawnOpacity(ref);
       mat.depthWrite = false;
       mat.flatShading = true;
       mat.roughness = 0.02;
-      // A crystal VESSEL (opacity under 0.6 — lib/scene/items.ts VESSEL_CRYSTAL) is seen through:
+      // A crystal VESSEL (opacity under SEE_THROUGH — lib/scene/items.ts VESSEL_CRYSTAL) is seen through:
       // less metal and less glow, or a cut-glass vase read as opaque white plastic (the hard pass of
       // 2026-11-26); a bead keeps the mirror-bright metal that makes it sparkle.
-      const vessel = (ref.opacity ?? 0.78) < 0.6;
+      const vessel = seeThrough(ref);
       mat.metalness = vessel ? 0.15 : 0.45;
       mat.envMapIntensity = vessel ? 2 : 3;
       mat.emissive = colour.clone();
@@ -734,7 +836,7 @@ function baseMaterial(ref: MaterialRef): MeshStandardMaterial {
       mat.roughness = 0.8;
       mat.side = DoubleSide;
       mat.vertexColors = true;
-      mat.alphaTest = 0.5;
+      mat.alphaTest = CUT_ALPHA;
       mat.alphaToCoverage = true;
       break;
     case "emissive":
@@ -742,6 +844,17 @@ function baseMaterial(ref: MaterialRef): MeshStandardMaterial {
       mat.emissiveIntensity = 2.2;
       mat.roughness = 0.6;
       mat.toneMapped = false;
+      break;
+    case "lit":
+      // A shade lit from within (lib/scene/types.ts selfLit): opaque, in its own colour, its glow warmed a
+      // touch and added by the MOOD, fading toward its silhouette (litFalloff) — tone-mapped, so a white
+      // shade keeps its form and never clips flat. How much of the room it reflects is the mood's too
+      // (scene-rules.ts LIT_BY_MOOD): both are set by MaterialCache.get and setLit.
+      mat.roughness = 0.85;
+      mat.emissive = colour.clone().multiply(LIT_WARMTH);
+      mat.emissiveIntensity = 0.4;
+      mat.onBeforeCompile = litFalloff;
+      mat.customProgramCacheKey = () => "lit";
       break;
     case "glow":
       // An LED strip's or a screen's face (lib/scene/led.ts): its own light, brightened by the MOOD
@@ -772,10 +885,11 @@ function baseMaterial(ref: MaterialRef): MeshStandardMaterial {
 /** A colour as a 1×1 map: what a fabric photo's material wears until the photo is in (and for good if
  *  it never comes). Its one texel is the colour's own sRGB bytes, decoded like the photo's, over a
  *  white material colour — so the part is exactly its colour, and the program is compiled WITH a map
- *  behind the frame gate (`USE_MAP`). Needs no document: a DataTexture is bytes. */
-function swatchTexture(colour: string): DataTexture {
+ *  behind the frame gate (`USE_MAP`). Needs no document: a DataTexture is bytes. `alpha` 0 is a CLEAR
+ *  texel: what a cut-out picture wears until it is in (MaterialCache.cutOutPicture). */
+function swatchTexture(colour: string, alpha = 255): DataTexture {
   const hex = new Color(colour).getHex();
-  const t = new DataTexture(new Uint8Array([(hex >> 16) & 255, (hex >> 8) & 255, hex & 255, 255]), 1, 1);
+  const t = new DataTexture(new Uint8Array([(hex >> 16) & 255, (hex >> 8) & 255, hex & 255, alpha]), 1, 1);
   t.colorSpace = SRGBColorSpace;
   t.needsUpdate = true;
   return t;
@@ -802,6 +916,18 @@ interface Picture {
 
 /** Materials and textures of one mounted viewer. `onLoad` fires when a designer's picture
  *  finishes loading, so a demand-rendered canvas can draw the frame that shows it. */
+/** Where a see-through surface's share goes into three's depth shader: just before its alpha hash
+ *  (`#include <alphahash_fragment>`), which the depth program runs but, packing RGBA for the shadow
+ *  map, never feeds an opacity — its alpha is always 1. Null when the anchor is missing (a three
+ *  upgrade moved it): the caller then leaves the shader as it is (a solid shadow) and says so. */
+export const SHADOW_SHARE_ANCHOR = "#include <alphahash_fragment>";
+export function withShadowShare(fragmentShader: string): string | null {
+  if (!fragmentShader.includes(SHADOW_SHARE_ANCHOR)) return null;
+  return fragmentShader
+    .replace("void main() {", "uniform float shadowShare;\nvoid main() {")
+    .replace(SHADOW_SHARE_ANCHOR, `diffuseColor.a = shadowShare;\n${SHADOW_SHARE_ANCHOR}`);
+}
+
 export class MaterialCache {
   private materials = new Map<string, MeshStandardMaterial>();
   private textures = new Map<string, ThreeTexture>();
@@ -810,10 +936,15 @@ export class MaterialCache {
   private loader: TextureLoader | null = null;
 
   /** `anisotropy`: the GPU's most (WebGLRenderer.capabilities.getMaxAnisotropy) — a floor's and a
-   *  surface detail's filtering. 4 where no renderer is at hand (the smoke check). */
+   *  surface detail's filtering. 4 where no renderer is at hand (the smoke check).
+   *  `physicalGlass`: a product's own room (the catalog's 3D dialog, the item editor, the build
+   *  sheet's picture) draws see-through glass and crystal as PHYSICAL glass (isPhysicalGlass); an
+   *  event's room keeps the cheaper translucent sheet — DECIDE 3b, 2026-12-19: the transmission pass
+   *  took a 50-table hall's frame from 0.83 to 1.35 ms (+60%, RTX 3060), a slowdown 3a ruled out. */
   constructor(
     private readonly onLoad?: () => void,
     private readonly anisotropy = 4,
+    private readonly physicalGlass = false,
   ) {}
 
   /** A picture through /api/files, repeated every `tileMm` (absent = stretched once over its body's
@@ -882,12 +1013,34 @@ export class MaterialCache {
     if (pic?.state === "loading") pic.waiting.add(mat);
   }
 
-  /** One 1×1 swatch per colour (`swatchTexture`), shared: it is never written to, only replaced. */
-  private swatch(colour: string): ThreeTexture {
-    const key = `swatch:${colour}`;
+  /** A picture with CLEAR pixels (MaterialRef.imageAlpha — a rug's print, a logo on a clear PNG), CUT
+   *  OUT along them as the leaf cards are (`CUT_ALPHA`, alpha to coverage): drawn opaque where it is
+   *  covered, not at all where it is clear. It stays in three's OPAQUE pass and writes its depth —
+   *  never `transparent`, which sorted the film against glass and crystal (no depth write) by distance,
+   *  so a vase on the rug sorted before it was painted over (PR #101's review). Made WITH a map, as a
+   *  fabric photo is: a CLEAR 1×1 swatch — nothing drawn — until the picture is in (`wearPhoto`, no
+   *  recompile), and for good if it never comes; never a black film while it loads. No document
+   *  (Node), no load: the swatch stays. */
+  private cutOutPicture(image: NonNullable<MaterialRef["image"]>, mat: MeshStandardMaterial): void {
+    mat.color.set("#ffffff");
+    mat.alphaTest = CUT_ALPHA;
+    mat.alphaToCoverage = true;
+    const pic = typeof document === "undefined" ? null : this.picture(image.url, image.fit === "tile" ? (image.tileMm ?? TEXTURE_TILE_MM) : undefined, 0);
+    if (pic?.state === "ready") {
+      mat.map = pic.texture;
+      return;
+    }
+    mat.map = this.swatch("#000000", 0);
+    if (pic?.state === "loading") pic.waiting.add(mat);
+  }
+
+  /** One 1×1 swatch per colour (`swatchTexture`; `alpha` 0 = a clear one), shared: it is never written
+   *  to, only replaced. */
+  private swatch(colour: string, alpha = 255): ThreeTexture {
+    const key = `swatch:${colour}${alpha === 255 ? "" : `:${alpha}`}`;
     const hit = this.textures.get(key);
     if (hit) return hit;
-    const t = swatchTexture(colour);
+    const t = swatchTexture(colour, alpha);
     this.textures.set(key, t);
     return t;
   }
@@ -950,12 +1103,14 @@ export class MaterialCache {
     const key = JSON.stringify(ref) + (mirrored ? "|m" : "") + (floorRank ? `|f${floorRank}` : "") + (detail ? `|d${detail}` : "");
     const hit = this.materials.get(key);
     if (hit) return hit;
-    const mat = baseMaterial(ref);
+    const mat = baseMaterial(ref, this.physicalGlass);
     if (ref.kind === "glow") {
       mat.emissiveIntensity = this.glow;
       this.glows.add(mat);
     }
-    const map = this.textureFor(ref);
+    // A picture with clear pixels (a rug's print) is cut out, never put on at once (`cutOutPicture`).
+    const cut = ref.imageAlpha && ref.image?.url ? ref.image : null;
+    const map = cut ? null : this.textureFor(ref);
     if (map) {
       mat.map = map;
       // The pattern is already tinted; a picture is the designer's as it is.
@@ -965,7 +1120,14 @@ export class MaterialCache {
         mat.bumpMap = map;
         mat.bumpScale = 1.6;
       }
-    } else if (!ref.image) this.photoPattern(ref, mat);
+    } else if (cut) this.cutOutPicture(cut, mat);
+    else if (!ref.image) this.photoPattern(ref, mat);
+    // A lit shade's colour as it now stands (white under a map) is what the mood's albedo scales.
+    if (ref.kind === "lit") {
+      mat.userData.base = mat.color.clone();
+      litLevel(mat, this.lit);
+      this.lits.add(mat);
+    }
     if (detail) {
       const relief = this.detailMap(detail);
       if (relief) {
@@ -1011,6 +1173,25 @@ export class MaterialCache {
     return this.glows.size > 0;
   }
 
+  /** The draw order a mesh in `ref` takes among the room's glass, or undefined for its body's own: a
+   *  PHYSICAL glass's inside wall (`side: "back"`) draws before its outside, since physical glass writes
+   *  no depth and the last drawn wins — the near wall, as with depth. */
+  glassOrder(ref: MaterialRef): number | undefined {
+    return this.physicalGlass && ref.side === "back" && isPhysicalGlass(ref) ? INSIDE_GLASS_ORDER : undefined;
+  }
+
+  /** How every `lit` shade glows and reflects (scene-rules.ts LIT_BY_MOOD), and the shades that do. */
+  private lit: LitLevel = LIT_BY_MOOD.studio;
+  private readonly lits = new Set<MeshStandardMaterial>();
+
+  /** Set the glow of every shade lit from within — a uniform, as `setGlow`. */
+  setLit(level: LitLevel): boolean {
+    if (level.glow === this.lit.glow && level.albedo === this.lit.albedo) return false;
+    this.lit = level;
+    for (const m of this.lits) litLevel(m, level);
+    return this.lits.size > 0;
+  }
+
   /** Every contact shadow in the room is ONE material (lib/scene/contact.ts): unlit — a black sheet
    *  needs no light, and a basic program compiles in a fraction of a standard one's time — its falloff
    *  in the map's alpha, how dark it is the mood's (`setContact`, a uniform). Pulled toward the camera
@@ -1046,6 +1227,34 @@ export class MaterialCache {
     return this.contact !== null;
   }
 
+  /** The depth a SEE-THROUGH surface casts into the shadow map (scene-rules.ts `shadowShare`): three's
+   *  own depth program with its alpha hash on and the share as its alpha, so that share of the
+   *  surface's texels stop the light — a partial shadow the PCF filter softens, not a solid disc.
+   *  One material per rounded share and ONE program for all of them (`customProgramCacheKey`; the
+   *  share is a uniform). Undefined for a surface whose shadow is solid: three's own depth material. */
+  private shadowDepths = new Map<number, MeshDepthMaterial>();
+
+  shadowDepth(ref: MaterialRef): MeshDepthMaterial | undefined {
+    const share = shadowShare(ref);
+    if (share === null) return undefined;
+    const hit = this.shadowDepths.get(share);
+    if (hit) return hit;
+    const mat = new MeshDepthMaterial({ depthPacking: RGBADepthPacking, alphaHash: true });
+    mat.userData.shadowShare = share;
+    mat.onBeforeCompile = (shader) => {
+      const patched = withShadowShare(shader.fragmentShader);
+      if (patched === null) {
+        if (process.env.NODE_ENV !== "production") console.warn(`scene-materials: the depth shader has no "${SHADOW_SHARE_ANCHOR}" - see-through glass casts a solid shadow`);
+        return;
+      }
+      shader.uniforms.shadowShare = { value: share };
+      shader.fragmentShader = patched;
+    };
+    mat.customProgramCacheKey = () => "see-through-depth";
+    this.shadowDepths.set(share, mat);
+    return mat;
+  }
+
   /** The emitters' halo, drawn once. */
   haloMap(): CanvasTexture | null {
     if (this.halo === undefined) this.halo = haloTexture();
@@ -1057,10 +1266,13 @@ export class MaterialCache {
     this.materials.clear();
     this.contact?.dispose();
     this.contact = null;
+    for (const m of this.shadowDepths.values()) m.dispose();
+    this.shadowDepths.clear();
     // A picture still on its way dresses nothing after this.
     for (const p of this.pictures.values()) p.waiting.clear();
     this.pictures.clear();
     this.glows.clear();
+    this.lits.clear();
     for (const t of this.textures.values()) t.dispose();
     this.textures.clear();
     this.halo?.dispose();

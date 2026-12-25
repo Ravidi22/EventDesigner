@@ -115,7 +115,7 @@ export function PlaceSettingCard({
     rows.push({
       mark: markOf.get(k),
       text: `${resolve(p.variantId)?.label ?? "פריט"}${n > 1 ? ` ×${n}` : ""}`,
-      detail: [p.venue ? "מהאולם — לא נארז" : "שלנו", p.fold ? FOLD_WORDS[p.fold] : ""].filter(Boolean).join(" · "),
+      detail: [p.venue ? "מהאולם - לא נארז" : "שלנו", p.fold ? FOLD_WORDS[p.fold] : ""].filter(Boolean).join(" · "),
       image: p.venue ? undefined : resolve(p.variantId)?.variant?.imageUrl || resolve(p.variantId)?.product.imageUrl || undefined,
     });
   }
@@ -134,7 +134,7 @@ export function PlaceSettingCard({
   const heading = from?.product.category === "place-settings" ? from.product.name : "סט כלי שולחן";
   // RLM either side of the separator, as on the table details: "12" next to a bare "·" flips order.
   const sub = [tablesPhrase(named.map((e) => e.n)), `${seats} מקומות`].filter(Boolean).join("‏ · ‏");
-  const sheet: PlanSheet = { id: "setting", label: `כרטיס סט כלי שולחן — ${heading}`, layers: ["table"], tables: "full", chairs: false, numbers: false };
+  const sheet: PlanSheet = { id: "setting", label: `כרטיס סט כלי שולחן - ${heading}`, layers: ["table"], tables: "full", chairs: false, numbers: false };
 
   // Bubbles along the top band, in order across the page, each led to its pieces.
   const firstOf = new Map<string, PieceShape[]>();

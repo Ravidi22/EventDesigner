@@ -219,8 +219,27 @@ export function paymentsOf(docs: BillingDocument[]): DocumentPayment[] {
   return out;
 }
 
+/**
+ * An event's live order — the one the ledger (balance, schedule) and the issuer (entities.ts
+ * entityIdForEvent) both read. ONE ordering for both, so they can never name two different orders
+ * (PR #99 review): the LATEST by when its number was taken (`issuedAt`). Not by number — since
+ * EVE-136 an event's orders may be in two series (an entity's `order@…` #1 and the studio's `order`
+ * #1002), and numbers of two series say nothing about which came last. Within one series a number is
+ * taken under the counter's row lock before `issuedAt` is stamped, so the two orders agree there; a
+ * tie on the millisecond falls back to the higher number. Normally there is one live order anyway
+ * (issueOrder supersedes the previous); two happen only when two issueOrder calls race.
+ */
+export function latestLiveOrder<T extends Pick<BillingDocument, "kind" | "status" | "issuedAt"> & { number?: number }>(docs: readonly T[]): T | undefined {
+  let latest: T | undefined;
+  for (const d of docs) {
+    if (d.kind !== "order" || d.status === "cancelled" || d.status === "superseded") continue;
+    if (!latest || d.issuedAt > latest.issuedAt || (d.issuedAt === latest.issuedAt && (d.number ?? 0) > (latest.number ?? 0))) latest = d;
+  }
+  return latest;
+}
+
 export function liveOrder(docs: BillingDocument[]): BillingDocument | undefined {
-  return docs.filter((d) => d.kind === "order" && d.status !== "cancelled" && d.status !== "superseded").sort((a, b) => b.number - a.number)[0];
+  return latestLiveOrder(docs);
 }
 
 export function eventLedger(docs: BillingDocument[], today: string): EventLedger {
@@ -304,10 +323,10 @@ export function paymentRefusal(p: DocumentPayment, transactionGross: number, cas
 export function cancelRefusal(d: Pick<BillingDocument, "kind" | "status" | "originalAt" | "sentAt" | "documentDate">, today: string): string | null {
   if (d.status === "cancelled") return "המסמך כבר מבוטל";
   if (d.status === "superseded") return "המסמך הוחלף במסמך חדש";
-  if (d.sentAt) return "המסמך נשלח ללקוח — תיקון רק בחשבונית זיכוי";
+  if (d.sentAt) return "המסמך נשלח ללקוח - תיקון רק בחשבונית זיכוי";
   if (isFiscal(d.kind)) {
-    if (d.originalAt) return "המקור הופק — תיקון רק בחשבונית זיכוי";
-    if (d.documentDate.slice(0, 7) !== today.slice(0, 7)) return "תקופת הדיווח של המסמך נסגרה — תיקון רק בחשבונית זיכוי";
+    if (d.originalAt) return "המקור הופק - תיקון רק בחשבונית זיכוי";
+    if (d.documentDate.slice(0, 7) !== today.slice(0, 7)) return "תקופת הדיווח של המסמך נסגרה - תיקון רק בחשבונית זיכוי";
   }
   return null;
 }
@@ -391,6 +410,9 @@ export function frozenText(d: Omit<BillingDocument, "id" | "contentHash" | "stat
     d.payment ?? null,
     d.credit ?? null,
     d.note,
+    // Appended only when present (EVE-136): a document issued before the issuer was frozen hashes
+    // exactly as it did.
+    ...(d.issuer ? [d.issuer] : []),
   ]);
 }
 

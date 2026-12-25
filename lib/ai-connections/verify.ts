@@ -69,6 +69,9 @@ import { TOOL_SCOPES, toolsFor } from "@/lib/mcp/tools";
 import { saveEvent } from "@/lib/events/actions";
 import { readEvent, writeEvent } from "@/lib/events/event-write";
 import { fetchDocument, saveDocument } from "@/lib/studio/actions";
+import { fetchIssuedQuote, fetchQuoteDraft, issueQuote, saveQuoteDraft } from "@/lib/quotes/actions";
+import { writeQuoteDraft } from "@/lib/quotes/draft-write";
+import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
 
 let failures = 0;
 const check = (ok: boolean, what: string) => {
@@ -169,8 +172,8 @@ async function main() {
   const redirectUri = "https://claude.ai/api/mcp/auth_callback";
 
   const [org] = await database.insert(organizations).values({ name: "בדיקת חיבור AI", kind: "studio" }).returning({ id: organizations.id });
-  const [otherOrg] = await database.insert(organizations).values({ name: "בדיקת חיבור AI — עסק אחר", kind: "studio" }).returning({ id: organizations.id });
-  const [hall] = await database.insert(organizations).values({ name: "בדיקת חיבור AI — אולם", kind: "venue" }).returning({ id: organizations.id });
+  const [otherOrg] = await database.insert(organizations).values({ name: "בדיקת חיבור AI - עסק אחר", kind: "studio" }).returning({ id: organizations.id });
+  const [hall] = await database.insert(organizations).values({ name: "בדיקת חיבור AI - אולם", kind: "venue" }).returning({ id: organizations.id });
   // The beta (DECIDE-8) is open to THIS business only, as production lists its beta's businesses —
   // otherOrg is off it; step 14 takes this one off and back on.
   process.env.AI_CONNECTIONS_BETA = org.id;
@@ -719,7 +722,7 @@ async function main() {
     actAsOrgForScript(org.id);
     const studioOpen = madeId ? await fetchDocument(madeId) : null;
     const crowd = await call("place_items", { eventId: madeId, productId: roundTable?.id, count: 200, zone: "אולם", layout: "grid" });
-    check(toolRefused(crowd) && typeof toolJson(crowd)?.fits === "number" && (await drawing())?.tables?.length === 10, "12h. too many is refused whole, saying how many fit — nothing drawn");
+    check(toolRefused(crowd) && typeof toolJson(crowd)?.fits === "number" && (await drawing())?.tables?.length === 10, "12h. too many is refused whole, saying how many fit - nothing drawn");
     check(toolRefused(await call("place_items", { eventId: madeId, productId: cloth?.id, count: 1, zone: "אולם", layout: "center" })), "12h. a cloth is not put on the floor (dress_tables is)");
     const dressed = await call("dress_tables", { eventId: madeId, tables: { all: true }, items: [{ productId: cloth?.id }, { productId: chandelier?.id }] });
     const afterDress = await drawing();
@@ -728,7 +731,7 @@ async function main() {
     // A studio open since before the dressing: its save names the revision it read, and is refused.
     actAsOrgForScript(org.id);
     const staleSave = await saveDocument(madeId ?? "", studioOpen?.content ?? { calibration: { mmPerUnit: 1 }, tables: [], placements: [] }, studioOpen?.revision ?? "");
-    check(!!studioOpen?.revision && staleSave.conflict === true && (await drawing())?.items?.some((i: { name: string }) => i.name === "שנדליר קריסטל"), "12h. a studio save from before the AI's change is refused — the change stands");
+    check(!!studioOpen?.revision && staleSave.conflict === true && (await drawing())?.items?.some((i: { name: string }) => i.name === "שנדליר קריסטל"), "12h. a studio save from before the AI's change is refused - the change stands");
     const moved4 = await call("move_items", { eventId: madeId, moves: [{ tableNumber: 1, zone: "גן", atCm: { x: 1000, y: 750 } }] });
     const t1 = (await drawing())?.tables?.find((t: { number: number }) => t.number === 1);
     check(!toolRefused(moved4) && t1?.zone === "גן" && t1?.atCm?.x === 1000 && t1?.atCm?.y === 750 && t1?.items?.length >= 1, "12h. move_items takes table 1 to the garden, its cloth with it");
@@ -748,6 +751,37 @@ async function main() {
     check(!toolRefused(draftSaved) && quoteNow?.draft?.agreedPrice === 48_000 && quoteNow?.draft?.extras?.[0]?.label === "הובלה" && quoteNow?.issued === null, `12h. update_quote_draft fills the draft, nothing issued (${JSON.stringify(quoteNow?.draft ?? {}).slice(0, 160)})`);
     const draftAudit = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.quote_draft_saved")));
     check(draftAudit.length === 1 && JSON.stringify(draftAudit[0].details).includes("48000"), "12h. …audited, with the agreed price before and after");
+    // EVE-154: the draft is guarded by its revision, like the drawing. Order 1 — the AI writes while
+    // /outputs is open, then the screen's autosave fires: refused, handed the AI's draft to reload.
+    const screen1 = await fetchQuoteDraft(madeId ?? "");
+    const aiWhileOpen = await call("update_quote_draft", { eventId: madeId, concept: "קונספט מה-AI" });
+    const staleAutosave = await saveQuoteDraft(madeId ?? "", { ...(screen1?.layout ?? DEFAULT_LAYOUT), paletteNote: "מהמסך, ישן" }, screen1?.revision ?? "");
+    const afterOrder1 = await fetchQuoteDraft(madeId ?? "");
+    check(
+      !!screen1?.revision && !toolRefused(aiWhileOpen) && staleAutosave.conflict === true && staleAutosave.layout.concept === "קונספט מה-AI" && afterOrder1?.layout.concept === "קונספט מה-AI" && afterOrder1?.layout.paletteNote !== "מהמסך, ישן",
+      "12h. EVE-154 order 1: an autosave from before the AI's update_quote_draft is refused and handed the AI's draft - the AI's change stands",
+    );
+    // Order 2 — the screen saves first, then the AI writes: the AI reads the screen's draft, so the
+    // screen's edit stays under the AI's change, and the screen's next autosave (at its old revision)
+    // is refused rather than written over the AI's.
+    const screen2 = await fetchQuoteDraft(madeId ?? "");
+    const screenFirst = await saveQuoteDraft(madeId ?? "", { ...(screen2?.layout ?? DEFAULT_LAYOUT), paletteNote: "מהמסך" }, screen2?.revision ?? "");
+    const aiAfter = await call("update_quote_draft", { eventId: madeId, closing: "בברכה, מה-AI" });
+    const afterOrder2 = await fetchQuoteDraft(madeId ?? "");
+    const nextAutosave = await saveQuoteDraft(madeId ?? "", { ...(screen2?.layout ?? DEFAULT_LAYOUT), paletteNote: "מהמסך, שוב" }, screenFirst.revision);
+    check(
+      !screenFirst.conflict && screenFirst.revision !== screen2?.revision && !toolRefused(aiAfter) && afterOrder2?.layout.paletteNote === "מהמסך" && afterOrder2?.layout.closing === "בברכה, מה-AI" && nextAutosave.conflict === true && (await fetchQuoteDraft(madeId ?? ""))?.layout.closing === "בברכה, מה-AI",
+      "12h. EVE-154 order 2: the screen's save then the AI's keeps both, and the screen's next autosave at its old revision is refused",
+    );
+    // The AI's side of the clash: a write at a revision that has moved writes nothing and runs no
+    // audit (update_quote_draft answers it as DRAFT_MOVED); two writes in a row never share a revision.
+    let audited = false;
+    const aiStale = await writeQuoteDraft(org.id, madeId ?? "", DEFAULT_LAYOUT, screen2?.revision ?? "", async () => {
+      audited = true;
+    });
+    const r1 = await saveQuoteDraft(madeId ?? "", afterOrder2?.layout ?? DEFAULT_LAYOUT, afterOrder2?.revision ?? "");
+    const r2 = await saveQuoteDraft(madeId ?? "", afterOrder2?.layout ?? DEFAULT_LAYOUT, r1.revision);
+    check(aiStale.conflict === true && !audited && !r1.conflict && !r2.conflict && Number(r2.revision) > Number(r1.revision), "12h. …a stale AI write lands nothing and audits nothing; back-to-back saves move the revision on");
     // PR #94 review: an event with NO drawing row (one from before drawings were seeded) takes the
     // AI's first change at once — the seal makes an empty v1, and the write is guarded by ITS revision.
     const bareEvent = toolJson(await call("create_event", { name: "אירוע בלי שרטוט", date: "2027-10-10", venue: "אולמי הבדיקה", zones: ["אולם"] }))?.eventId as string | undefined;
@@ -757,6 +791,61 @@ async function main() {
     check(
       !!bareEvent && !toolRefused(firstOnBare) && bareRows.length === 2 && bareRows.some((r) => r.version === 1 && r.sealed) && bareRows.some((r) => r.version === 2 && !r.sealed),
       `12h. the first change on an event with no drawing lands, over a sealed empty v1 (${JSON.stringify(toolJson(firstOnBare)).slice(0, 120)})`,
+    );
+    // PR #104 review: the "" revision. The screen opened an event that had NO quote draft yet, and the
+    // AI wrote the first one meanwhile: the screen's first autosave, sent at "", is refused and handed
+    // the AI's draft (the insert does nothing on the clash). It never lands over the AI's.
+    actAsOrgForScript(org.id);
+    const screenOnBare = bareEvent ? await fetchQuoteDraft(bareEvent) : undefined;
+    const aiFirstDraft = await call("update_quote_draft", { eventId: bareEvent, concept: "הטיוטה הראשונה, מה-AI" });
+    const firstAutosave = await saveQuoteDraft(bareEvent ?? "", { ...DEFAULT_LAYOUT, paletteNote: "מהמסך, ראשון" }, screenOnBare?.revision ?? "");
+    const bareDraft = bareEvent ? await fetchQuoteDraft(bareEvent) : null;
+    check(
+      !!bareEvent &&
+        screenOnBare === null &&
+        !toolRefused(aiFirstDraft) &&
+        firstAutosave.conflict === true &&
+        firstAutosave.layout.concept === "הטיוטה הראשונה, מה-AI" &&
+        firstAutosave.revision === bareDraft?.revision &&
+        bareDraft.layout.concept === "הטיוטה הראשונה, מה-AI" &&
+        bareDraft.layout.paletteNote !== "מהמסך, ראשון",
+      `12h. EVE-154: the screen opened an event with no draft and the AI wrote the first one: the screen's first autosave (at "") is refused and handed the AI's draft (${JSON.stringify(firstAutosave).slice(0, 120)})`,
+    );
+    // PR #104 QA: ISSUING is written at the draft's revision too. A tab that had not seen the AI's
+    // change, with nothing typed (so nothing to save), presses share: refused, nothing issued and
+    // nothing sealed, and handed the AI's draft. Pressed again at that revision, it issues it.
+    await database.delete(authRateLimits).where(like(authRateLimits.key, "mcp:%")); // a fresh minute for this block
+    actAsOrgForScript(org.id);
+    const tabOpen = await fetchQuoteDraft(madeId ?? "");
+    const aiPrice = await call("update_quote_draft", { eventId: madeId, agreedPrice: 52_000 });
+    const sealedRows = async () => (madeId ? (await database.select({ sealed: designDocuments.sealed }).from(designDocuments).where(eq(designDocuments.eventId, madeId))).filter((r) => r.sealed).length : -1);
+    const issuedBefore = await fetchIssuedQuote(madeId ?? "");
+    const sealedBefore = await sealedRows();
+    const staleIssue = await issueQuote(madeId ?? "", { layout: tabOpen?.layout ?? DEFAULT_LAYOUT, total: 48_000, discount: 0 }, tabOpen?.revision ?? "");
+    check(
+      !!tabOpen?.revision &&
+        !toolRefused(aiPrice) &&
+        staleIssue.conflict === true &&
+        staleIssue.layout.finalPrice === 52_000 &&
+        JSON.stringify(await fetchIssuedQuote(madeId ?? "")) === JSON.stringify(issuedBefore) &&
+        (await sealedRows()) === sealedBefore,
+      `12h. EVE-154: a share pressed in a tab that never saw the AI's price issues nothing, seals nothing, and is handed the AI's draft (${JSON.stringify(staleIssue).slice(0, 120)})`,
+    );
+    const freshIssue = await issueQuote(madeId ?? "", { layout: staleIssue.layout, total: 52_000, discount: 0 }, staleIssue.revision);
+    const draftAfterIssue = await fetchQuoteDraft(madeId ?? "");
+    check(
+      !freshIssue.conflict && freshIssue.issued.total === 52_000 && freshIssue.issued.layout?.finalPrice === 52_000 && draftAfterIssue?.revision === freshIssue.revision && draftAfterIssue.layout.finalPrice === 52_000,
+      "12h. …pressed again at the draft's revision, it issues the AI's price, and the draft's revision moves on with it",
+    );
+    // The "" path of issuing: an event with no draft, where the AI wrote the first one meanwhile.
+    const quietEvent = toolJson(await call("create_event", { name: "אירוע הנפקה ראשונה", date: "2027-10-11", venue: "אולמי הבדיקה", zones: ["אולם"] }))?.eventId as string | undefined;
+    actAsOrgForScript(org.id);
+    const quietOpen = quietEvent ? await fetchQuoteDraft(quietEvent) : undefined;
+    await call("update_quote_draft", { eventId: quietEvent, agreedPrice: 9_000 });
+    const quietIssue = await issueQuote(quietEvent ?? "", { layout: DEFAULT_LAYOUT, total: 1, discount: 0 }, quietOpen?.revision ?? "");
+    check(
+      !!quietEvent && quietOpen === null && quietIssue.conflict === true && quietIssue.layout.finalPrice === 9_000 && (await fetchIssuedQuote(quietEvent)) === null,
+      "12h. …and at \"\": a share from a screen that opened before the AI wrote the first draft issues nothing",
     );
 
     // 12b. An empty change changes nothing and leaves no line (PR #53 review).
@@ -801,7 +890,7 @@ async function main() {
       const threw = why.includes("audit refused");
       actAsUserForScript(null);
       const ownerConsents = await database.select({ id: oauthConsents.id }).from(oauthConsents).where(eq(oauthConsents.userId, ownerId));
-      check(threw && ownerConsents.length === 0, "12d. an approval whose audit row fails stores no consent — no row, no connection");
+      check(threw && ownerConsents.length === 0, "12d. an approval whose audit row fails stores no consent - no row, no connection");
     } finally {
       await database.execute(sql.raw(`drop trigger if exists verify_refuse_ai_audit on audit_log`));
       await database.execute(sql.raw(`drop function if exists verify_refuse_ai_audit()`));
@@ -883,12 +972,12 @@ async function main() {
     const [beforeRace] = await database.select().from(products).where(eq(products.id, table!.id));
     const raced = await asConnection(() =>
       attachPhoto({ productId: table!.id, imageUrl: "https://images.example.com/f.jpg" }, writer, async () => {
-        await database.update(products).set({ unitPrice: "333", name: "שולחן עגול — שונה בזמן ההורדה" }).where(eq(products.id, table!.id));
+        await database.update(products).set({ unitPrice: "333", name: "שולחן עגול - שונה בזמן ההורדה" }).where(eq(products.id, table!.id));
         return { bytes: photoBytes, contentType: "image/jpeg" };
       }),
     );
     const [afterRace] = await database.select().from(products).where(eq(products.id, table!.id));
-    check(!("error" in raced) && Number(afterRace.unitPrice) === 333 && afterRace.name === "שולחן עגול — שונה בזמן ההורדה" && afterRace.imageUrl !== beforeRace.imageUrl, "13. a price and a name changed DURING the download survive it; only the photo changes");
+    check(!("error" in raced) && Number(afterRace.unitPrice) === 333 && afterRace.name === "שולחן עגול - שונה בזמן ההורדה" && afterRace.imageUrl !== beforeRace.imageUrl, "13. a price and a name changed DURING the download survive it; only the photo changes");
     const filesBefore = (await listLocalFiles(`${org.id}/`)).length;
     const archivedMeanwhile = await asConnection(() =>
       attachPhoto({ productId: table!.id, imageUrl: "https://images.example.com/g.jpg" }, writer, async () => {
@@ -953,7 +1042,7 @@ async function main() {
     await form("/oauth2/revoke", { token: live, token_type_hint: "access_token", client_id: clientId });
     check((await mcp(live, "tools/list")).status === 401, "10. a revoked token is refused at once");
     const getStream = await mcpGet();
-    check(getStream.status === 405, "10. GET is not served (stateless — no stream)");
+    check(getStream.status === 405, "10. GET is not served (stateless - no stream)");
 
     // 14. Settings › חיבורי AI (step 6). A fresh, working connection — the consent is on file, so the
     //     app gets a code straight back — listed, taken off the beta and back, then ended by the owner.

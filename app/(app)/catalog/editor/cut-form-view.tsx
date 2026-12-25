@@ -225,7 +225,7 @@ export function CutFormView({
     const inHole = shape.openings.findIndex((h) => pointInOutline(h.outline, q));
     if (inHole >= 0) return onOpening(inHole);
     const made = addedHole(kind, partKey, form, shape, size, q);
-    if (!made) return onRefused("אין כאן מקום לפתח — הוא צריך להישאר בתוך הצורה, בלי לגעת בפתח אחר");
+    if (!made) return onRefused("אין כאן מקום לפתח - הוא צריך להישאר בתוך הצורה, בלי לגעת בפתח אחר");
     if (onChange(made.form, "set") === "changed") {
       onOpening(made.index);
       setPicked(null);

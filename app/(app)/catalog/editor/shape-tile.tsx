@@ -41,7 +41,7 @@ export function ShapeTile({
       type="button"
       role={radio ? "radio" : undefined}
       aria-checked={radio ? on : undefined}
-      aria-label={title ? `${label} — ${title}` : label}
+      aria-label={title ? `${label} - ${title}` : label}
       tabIndex={tabIndex}
       disabled={disabled}
       onClick={() => {

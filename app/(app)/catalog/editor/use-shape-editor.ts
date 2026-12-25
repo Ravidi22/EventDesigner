@@ -208,7 +208,7 @@ export function useShapeEditor(
     const lost = next ? promotionLoss(next) : [];
     editShapes((l) => l.filter((s) => !ids.includes(s.id)));
     setSel([]);
-    if (next && lost.length) showHint(`${shapeName(next).replace(/ \d+$/, "")} היא עכשיו הבסיס — עומדת על הרצפה בגובה הפריט, בלי ${lost.join(", ")}. Ctrl+Z מחזיר.`, 6000);
+    if (next && lost.length) showHint(`${shapeName(next).replace(/ \d+$/, "")} היא עכשיו הבסיס - עומדת על הרצפה בגובה הפריט, בלי ${lost.join(", ")}. Ctrl+Z מחזיר.`, 6000);
   };
   const addCopies = (list: ShapePart[]) => {
     const copies = list.map((s) => ({ ...s, id: crypto.randomUUID() }));
@@ -291,7 +291,7 @@ export function useShapeEditor(
         const i = shapes.indexOf(part);
         const box = elevationBoxes(shapes, draft.dimensions.heightMm ?? 0, "front")[i];
         if (!box?.front?.asItself) {
-          showHint("כדי לערוך את קווי הצורה היא צריכה לפנות לחזית — בלי סיבוב ובלי כיפוף");
+          showHint("כדי לערוך את קווי הצורה היא צריכה לפנות לחזית - בלי סיבוב ובלי כיפוף");
           return;
         }
         const face = frontFace(part.shape, { ...part, hollow: undefined }).pieces[0];

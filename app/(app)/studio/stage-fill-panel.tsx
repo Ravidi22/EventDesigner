@@ -231,7 +231,7 @@ export function StageFillPanel({
   if (part === "bar")
     return (
       <Bar icon={Grid2x2Plus} title={title} facts={facts}>
-        <Button size="sm" variant="ghost" onClick={onRedraw} title="סימון האזור מחדש — הפלטות שנבחרו נשמרות">
+        <Button size="sm" variant="ghost" onClick={onRedraw} title="סימון האזור מחדש - הפלטות שנבחרו נשמרות">
           <PenLine className="h-3.5 w-3.5" strokeWidth={2} />
           סימון מחדש
         </Button>
@@ -279,7 +279,7 @@ export function StageFillPanel({
             "במה קיימת",
             <Note>
               האזור עולה על במה שכבר בתוכנית. אם זו הרחבה שלה, עדיף לערוך את הבמה הקיימת (״עריכת הפלטות״
-              בסרגל שלה) — כך נשארת במה אחת שהפלטות שלה מחושבות יחד.
+              בסרגל שלה) - כך נשארת במה אחת שהפלטות שלה מחושבות יחד.
             </Note>,
             true,
           ),
@@ -350,19 +350,19 @@ export function StageFillPanel({
                     )}
                     {/* Outline in both states: the bar's ״הוספת הבמה״ is the screen's one filled
                         button, and a filled violet toggle is what the user's note 4 ruled out. */}
-                    <Button size="sm" variant="outline" className="flex-1" aria-pressed={picked.hole} onClick={() => onDeck({ type: "hole", on: !picked.hole })} title="עמוד שעובר דרך הבמה, פתח שירות — אין שם פלטה והבמה פתוחה">
+                    <Button size="sm" variant="outline" className="flex-1" aria-pressed={picked.hole} onClick={() => onDeck({ type: "hole", on: !picked.hole })} title="עמוד שעובר דרך הבמה, פתח שירות - אין שם פלטה והבמה פתוחה">
                       <Square className="h-3.5 w-3.5" strokeWidth={2} />
                       {picked.hole ? "חזרה לפלטה" : "פתח ללא פלטה"}
                     </Button>
                   </div>
                   <Note>
-                    פלטה שגררתם, החלפתם, סובבתם או שכפלתם ננעצת במקומה והמילוי מסדר את השאר סביבה. פתח נשאר ריק —
-                    אין בו פלטה, הוא לא נספר ולא מחופה. במקלדת: חצים מזיזים ס״מ (Shift — 10), R מסובב, Ctrl+D
+                    פלטה שגררתם, החלפתם, סובבתם או שכפלתם ננעצת במקומה והמילוי מסדר את השאר סביבה. פתח נשאר ריק -
+                    אין בו פלטה, הוא לא נספר ולא מחופה. במקלדת: חצים מזיזים ס״מ (Shift - 10), R מסובב, Ctrl+D
                     משכפל, Delete משחרר, Esc מבטל את הבחירה. לחיצה ימנית על פלטה פותחת את אותן פעולות.
                   </Note>
                 </>
               ) : (
-                <Note>{pinnedCount === 1 ? "פלטה אחת נעוצה במקומה" : `${pinnedCount} פלטות נעוצות במקומן`} — המילוי מסדר את השאר סביבן. לחיצה על פלטה בתוכנית בוחרת אותה; גרירה מזיזה.</Note>
+                <Note>{pinnedCount === 1 ? "פלטה אחת נעוצה במקומה" : `${pinnedCount} פלטות נעוצות במקומן`} - המילוי מסדר את השאר סביבן. לחיצה על פלטה בתוכנית בוחרת אותה; גרירה מזיזה.</Note>
               )}
               {pinnedCount > 0 && (
                 <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => onDeck({ type: "releaseAll" })}>
@@ -397,7 +397,7 @@ export function StageFillPanel({
             </div>
             <Note>
               הגדולות מונחות קודם, לאורך החזית, והקטנות משלימות את השורה האחרונה. פלטות בגובה שונה או במידות
-              שלא מתחברות (למשל 200×100 ו־122×244) לא מתערבבות באותה במה — כדאי לבחור גובה אחד. צד באלכסון
+              שלא מתחברות (למשל 200×100 ו־122×244) לא מתערבבות באותה במה - כדאי לבחור גובה אחד. צד באלכסון
               מקבל שורת פלטות מסובבות לאורכו, והשוליים שאף פלטה לא נכנסת אליהם נשארים בצד האחורי.
             </Note>
           </>,
@@ -418,7 +418,7 @@ export function StageFillPanel({
               onChange={(v) => onChange({ ...state, exceed: v === "on" })}
             />
             <Note>
-              כשמותר לחרוג, פלטה שרובה בתוך האזור מונחת גם אם היא עוברת את הקו — חזית של 6.90 מ׳ נבנית
+              כשמותר לחרוג, פלטה שרובה בתוך האזור מונחת גם אם היא עוברת את הקו - חזית של 6.90 מ׳ נבנית
               כשבעה מטרי פלטות במקום שישה ורצועה חשופה. פלטה שרובה מחוץ לקו לא מונחת.
             </Note>
           </>,
@@ -470,7 +470,7 @@ export function StageFillPanel({
                 />
               </PanelRow>
               <Note>
-                0 = פינות ישרות, חזית ישרה. הקשתות נבנות מפלטות בצורה (רבע עיגול, פלטה מעוגלת) — מה שאין בקטלוג
+                0 = פינות ישרות, חזית ישרה. הקשתות נבנות מפלטות בצורה (רבע עיגול, פלטה מעוגלת) - מה שאין בקטלוג
                 מופיע ב״חסר בקטלוג״. הקשתות נשמרות גם כשמשנים מידות אחר כך; המדרגות עוקבות אחריהן.
               </Note>
             </>,
@@ -491,7 +491,7 @@ export function StageFillPanel({
                 ))}
               </ul>
               {pct < 100 && !suggestions.length && !missing.length && (
-                <Note>{100 - pct}% מהאזור לא מכוסה — אפשר להוסיף פלטה קטנה יותר לבחירה, או לסמן אזור בכפולות של הפלטות.</Note>
+                <Note>{100 - pct}% מהאזור לא מכוסה - אפשר להוסיף פלטה קטנה יותר לבחירה, או לסמן אזור בכפולות של הפלטות.</Note>
               )}
             </>,
           ),
@@ -523,8 +523,8 @@ export function StageFillPanel({
 }
 
 const SHAPES: readonly (readonly [AreaShape, string, string])[] = [
-  ["corners", "פינות", "פינה אחר פינה — מלבן, ר׳, ח׳ וכל צורה ישרה"],
-  ["circle", "עיגול", "מרכז, ואז הגודל — מספר ו־Enter קובע קוטר בס״מ"],
+  ["corners", "פינות", "פינה אחר פינה - מלבן, ר׳, ח׳ וכל צורה ישרה"],
+  ["circle", "עיגול", "מרכז, ואז הגודל - מספר ו־Enter קובע קוטר בס״מ"],
   ["ellipse", "אליפסה", "פינה אחת ואז הפינה שמולה · Shift לעיגול"],
   ["half", "חצי עיגול", "הקוטר כמו צלע, ואז הצד שאליו הקשת פונה"],
 ];
@@ -561,7 +561,7 @@ export function StageDrawBar({
   const [asking, setAsking] = useState<{ id: string; name: string } | null>(null);
   return (
     <>
-      <Bar icon={Grid2x2Plus} title="במה חדשה" facts={templates.length > 0 ? `${how} — או במה מתבנית` : how}>
+      <Bar icon={Grid2x2Plus} title="במה חדשה" facts={templates.length > 0 ? `${how} - או במה מתבנית` : how}>
         <SegmentedToggle value={shape} options={SHAPES.map(([value, label]) => ({ value, label }))} onChange={onShape} ariaLabel="צורת הבמה" />
         {templates.length > 0 && <QuickSep />}
         {templates.length > TEMPLATES_INLINE ? (

@@ -376,7 +376,7 @@ export function StrandCard({
               {rest.length > 0 && ` ← ${rest.join(" ← ")}`}
             </span>
             <span>{`אורך המחרוזת ${num(lengthCm)} ס״מ · ${colourWords(colours)}`}</span>
-            {garland && <span>חוט בין שני קצוות קבועים (גרלנדה) — הרצף חוזר עד שהמרווח מתמלא</span>}
+            {garland && <span>חוט בין שני קצוות קבועים (גרלנדה) - הרצף חוזר עד שהמרווח מתמלא</span>}
             {trimmed && !asBuilt && <span role="status" className="font-semibold text-warn-ink">{`המחרוזת קוצרה ל-${num(STONES_MAX)} אבנים בפריט`}</span>}
           </div>
           {asBuilt && <span className="mt-2 inline-flex rounded-pill border border-border bg-inset px-2 py-0.5 text-xs font-semibold text-muted">כפי שנבנה</span>}

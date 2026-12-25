@@ -61,7 +61,7 @@ export function SetupSection({ initialRules, onRules }: { initialRules: SetupRul
       <div className="flex max-w-3xl flex-col gap-[18px]">
         <FieldGroup title="השעות הרגילות">
           <p className="-mt-1 mb-3 text-[13px] leading-relaxed text-ink-soft">
-            יום הקמה שעוד לא הוקלד לאירוע נפתח מהן בפאנל של מסך ההפקה. כל אירוע שומר את שלו — שינוי כאן לא משנה אירוע שכבר מולא.
+            יום הקמה שעוד לא הוקלד לאירוע נפתח מהן בפאנל של מסך ההפקה. כל אירוע שומר את שלו - שינוי כאן לא משנה אירוע שכבר מולא.
           </p>
           <div className="grid grid-cols-3 gap-x-4 gap-y-3.5">
             <TimeField label="העמסה" value={d.loadTime ?? ""} onChange={(t) => day({ loadTime: t })} placeholder="—" />
@@ -87,7 +87,7 @@ export function SetupSection({ initialRules, onRules }: { initialRules: SetupRul
                   min={w.min}
                   max={w.max}
                   decimals={0}
-                  aria-label={`${w.label} — ${w.hint}`}
+                  aria-label={`${w.label} - ${w.hint}`}
                   wrapperClassName="w-[60px] shrink-0"
                   className="text-center"
                 />

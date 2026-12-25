@@ -68,7 +68,7 @@ export function SetEditor({
     if (kind === "empty") return write(undefined);
     const laid = laidPreset(kind, products, newId, defaultVariantId);
     // A layout the catalog has none of the pieces for lays nothing — and never wipes the set (#86).
-    if (!laid.pieces.length) return setLayNote("בקטלוג אין עדיין צלחות, כוסות או סכו״ם לפריסה הזו — הסט נשאר כמו שהיה.");
+    if (!laid.pieces.length) return setLayNote("בקטלוג אין עדיין צלחות, כוסות או סכו״ם לפריסה הזו - הסט נשאר כמו שהיה.");
     write({ ...laid, ...(setting?.spareRate != null ? { spareRate: setting.spareRate } : {}) });
   };
 
@@ -192,20 +192,20 @@ export function SetEditor({
                 <button
                   type="button"
                   aria-pressed={!!p.venue}
-                  aria-label={`של האולם — ${name}`}
+                  aria-label={`של האולם - ${name}`}
                   onClick={() => setting && write(patchPiece(setting, p.id, { venue: !p.venue }))}
                   className={`shrink-0 whitespace-nowrap rounded-pill border px-2.5 py-1 text-xs font-semibold transition-colors ${p.venue ? "border-accent-line bg-accent-tint text-accent" : "border-border text-muted hover:bg-inset"}`}
                 >
                   של האולם
                 </button>
                 {onOpenPiece && r?.product && (
-                  <Tooltip label={openBlocked ? "שומרים קודם את הסט — ואז עורכים את החלק" : "עיצוב החלק"}>
+                  <Tooltip label={openBlocked ? "שומרים קודם את הסט - ואז עורכים את החלק" : "עיצוב החלק"}>
                     <span className="inline-flex">
                       <button
                         type="button"
                         disabled={openBlocked}
                         onClick={() => onOpenPiece(r.product.id)}
-                        aria-label={`עיצוב החלק — ${name}`}
+                        aria-label={`עיצוב החלק - ${name}`}
                         className="rounded-sm p-1.5 text-muted transition-colors hover:bg-inset hover:text-accent disabled:opacity-40"
                       >
                         <UtensilsCrossed className="h-4 w-4" strokeWidth={1.6} aria-hidden />
@@ -217,7 +217,7 @@ export function SetEditor({
                   <button
                     type="button"
                     onClick={() => setting && write(removePiece(setting, p.id))}
-                    aria-label={`הסרה מהסט — ${name}`}
+                    aria-label={`הסרה מהסט - ${name}`}
                     className="rounded-sm p-1.5 text-muted transition-colors hover:bg-alert-tint hover:text-alert-ink"
                   >
                     <Trash2 className="h-4 w-4" strokeWidth={1.6} aria-hidden />

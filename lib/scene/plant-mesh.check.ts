@@ -1,11 +1,12 @@
-// npm run check:scene-flower-stems — the flower library's plant models (./plant-mesh.ts, ./plant-mesh-2.ts),
-// steps 2 and 5 of spec 2026-12-15-flower-library: every batch-1 and batch-2 plant builds its head, its
+// npm run check:scene-flower-stems — the flower library's plant models (./plant-mesh.ts, ./plant-mesh-2.ts, -3.ts, -4.ts),
+// steps 2, 5, 6 and 7 of spec 2026-12-15-flower-library: every plant of batches 1–4 builds its head, its
 // sprig or its whole stem; a head is r across its widest ring and centred on its height (a spike's twice
 // as tall as wide); an accent is in its head's frame; a stem stands on its foot and reaches its
-// length; a sprig stays inside the radius its part reports; the same seed is the same mesh; a plant not
-// modelled yet builds nothing (it draws as its kind); and the budgets hold.
+// length; a sprig stays inside the radius its part reports; the same seed is the same mesh; a plant the
+// library does not know builds nothing (it draws as its kind); a dried flower's stalk is straw; and the budgets hold.
+import { createHash } from "node:crypto";
 import { PLANT_BY_ID, PLANTS } from "@/lib/catalog/flower-library";
-import { bentStem, flowerBuild, headLook, plantOfItem, sprigLook, STEM_BEND_STEP, STEM_LEN_STEP, stemLook, type VesselInside } from "./flowers";
+import { bentStem, flowerBuild, headLook, plantOfItem, sprigLook, GREEN_DRIED_STALK, STEM_BEND_STEP, STEM_DRIED, STEM_GREEN, STEM_LEN_STEP, stemLook, type VesselInside } from "./flowers";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
 import { templateStructure } from "@/lib/catalog/flower-structure";
 import { stemPoint, type FlowerDrawSpec } from "@/lib/catalog/flower-draw";
@@ -24,7 +25,8 @@ function assert(cond: boolean, msg: string): void {
 }
 
 const STRUCTURE_BLOOM = (id: string) => ["head", "spray", "bells", "spike", "drape", "ball", "cloud", "orchid"].includes(PLANT_BY_ID[id]?.structure ?? "");
-const MODELLED = PLANTS.filter((p) => p.batch <= 2).map((p) => p.id);
+const MODELLED = PLANTS.map((p) => p.id);
+const BULK = (id: string) => PLANT_BY_ID[id]?.structure === "bulk";
 
 /** A mesh that can be drawn: whole triangles, every index in range, every number finite, and its
  *  colours one RGB per vertex, never past 1. */
@@ -52,11 +54,11 @@ const span = (m: BloomMesh) => {
 };
 const tris = (m: BloomMesh) => m.indices.length / 3;
 
-// Every batch-1 and batch-2 plant is modelled: a flower has a head and a stem, a green (a plume, a twig)
-// a sprig and a stem — and nothing past batch 2 is.
+// Every plant is modelled (batches 1–4): a flower (batch 3's seed cloud, batch 4's dried flowers) has a head and
+// a stem, a green (a frond, a leaf, a blade, a branch, a twig, a pod, moss, hay) a sprig and a stem.
 for (const id of MODELLED) assert(STEM_PLANTS.has(id), `${id} has its whole stem`);
 for (const id of MODELLED) assert(HEADED_PLANTS.has(id) !== SPRIG_PLANTS.has(id), `${id} is a head or a sprig, never both`);
-assert(HEADED_PLANTS.size === 9 + 37 && SPRIG_PLANTS.size === 3 + 4 && STEM_PLANTS.size === MODELLED.length, `46 flowers and 7 greens in batches 1–2 (${HEADED_PLANTS.size}, ${SPRIG_PLANTS.size})`);
+assert(HEADED_PLANTS.size === 9 + 37 + 1 + 12 && SPRIG_PLANTS.size === 3 + 4 + 52 + 20 && STEM_PLANTS.size === MODELLED.length, `59 heads and 79 greens in batches 1–4 (${HEADED_PLANTS.size}, ${SPRIG_PLANTS.size})`);
 for (const id of HEADED_PLANTS) assert(STRUCTURE_BLOOM(id), `${id}'s head is a flower's (its structure blooms)`);
 // The plants whose head is one fixed shape, the same whatever its seed (a spathe, an orchid's face).
 const FIXED = new Set(["calla", "phalaenopsis", "anthurium", "dendrobium", "vanda", "cymbidium"]);
@@ -81,29 +83,48 @@ for (const id of HEADED_PLANTS) {
   assert(tris(m) + (acc ? tris(acc) : 0) <= 3500, `the ${id} head is light enough to instance by the hundred (${tris(m)} triangles)`);
 }
 
+// The room builds a sprig at SPRIG_UNIT_MM (200) and scales it; it is held small and large too, as its
+// floors are what break at the short end (PR #87 review). Batches 3–4 hold from 40 mm; batches 1–2 are
+// frozen (below) and held from 80 (plumosus and pampas reach 1.15× and 1.05× at 40 — never built so),
+// and so is a batch-4 row that IS a batch-1–2 model (pampas-dried is batch 2's pampas).
+const FROZEN_SPRIG = new Set(["pampas-dried"]);
 for (const id of SPRIG_PLANTS) {
+  for (const len of [...((PLANT_BY_ID[id]?.batch ?? 0) >= 3 && !FROZEN_SPRIG.has(id) ? [40] : []), 80, 200, 500]) {
+    const m = plantSprigMesh(id, len, 3)!;
+    sound(m, `the ${id} sprig at ${len} mm`);
+    const s = span(m);
+    assert(s.reach <= len * 1.05, `the ${id} sprig at ${len} mm stays within the r its part reports (${(s.reach / len).toFixed(3)}×)`);
+  }
   const m = plantSprigMesh(id, 200, 3)!;
-  sound(m, `the ${id} sprig`);
-  const s = span(m);
-  assert(s.reach <= 200 * 1.05, `the ${id} sprig stays within the r its part reports (${s.reach.toFixed(1)})`);
   const acc = plantSprigAccentMesh(id, 200, 3);
   assert(!!acc === !!PLANT_ACCENT[id], `the ${id} sprig has an accent exactly when PLANT_ACCENT colours one`);
   if (acc) assert(span(acc).reach <= 200 * 1.15, `the ${id} sprig's accent (its fruit) is on it`);
   assert(tris(m) + (acc ? tris(acc) : 0) <= 2500, `the ${id} sprig is light (${tris(m)} triangles)`);
 }
 
+// Held over the room's lengths (stemLook's floor is 120 mm), as the floors in its radii and sizes are what
+// break at the short end — moss's 110 mm tray reached 158 mm on a 120 mm row (PR #87 review). A flower's
+// head is its own size whatever the cut, so a short flower stem stands taller than its length: its bounds
+// are held from 600 mm, its foot at every length (below). Batches 1–2 are frozen (below) and their greens
+// held from 300: buddha-fingers' fruit reaches 1.13× its length on a 120 mm row — left for its own round.
+// Batches 3–4 are held from 120 (batch 4's hay, moss and cones overflowed a 120 mm row before their caps).
+const STEM_LENS = (id: string) => (HEADED_PLANTS.has(id) ? [600, 1200] : (PLANT_BY_ID[id]?.batch ?? 0) >= 3 ? [120, 300, 600, 1200] : [300, 600, 1200]);
 for (const id of STEM_PLANTS) {
-  const st = plantStemMesh(id, 600, 11)!;
-  sound(st.green, `the ${id} stem's green`);
-  if (HEADED_PLANTS.has(id)) sound(st.heads, `the ${id} stem's heads`);
-  else assert(st.heads.positions.length === 0, `a green (${id}) has no heads`);
-  const all: BloomMesh = { positions: [...st.heads.positions, ...st.green.positions, ...(st.accent?.positions ?? [])], colours: [], indices: [] };
-  const s = span(all);
-  assert(s.zLo >= -15, `the ${id} stem stands on its foot (${s.zLo.toFixed(1)})`);
-  assert(s.zHi <= 600 * 1.08 && s.zHi >= 600 * 0.55, `the ${id} stem reaches about its length (${s.zHi.toFixed(0)} of 600)`);
-  assert(s.reach <= 600 * 1.1, `the ${id} stem stays within the r its part reports`);
-  const total = tris(st.heads) + tris(st.green) + (st.accent ? tris(st.accent) : 0);
-  assert(total <= 30000, `the ${id} stem is a few thousand triangles, not a scan (${total})`);
+  for (const len of STEM_LENS(id)) {
+    const st = plantStemMesh(id, len, 11)!;
+    sound(st.green, `the ${id} stem's green at ${len} mm`);
+    if (HEADED_PLANTS.has(id)) sound(st.heads, `the ${id} stem's heads at ${len} mm`);
+    else assert(st.heads.positions.length === 0, `a green (${id}) has no heads`);
+    const all: BloomMesh = { positions: [...st.heads.positions, ...st.green.positions, ...(st.accent?.positions ?? [])], colours: [], indices: [] };
+    const s = span(all);
+    assert(s.zLo >= -15, `the ${id} stem at ${len} mm stands on its foot (${s.zLo.toFixed(1)})`);
+    // Moss is no stem: a cushion where its "stem" goes in, as wide as it is low.
+    if (BULK(id)) assert(s.zHi <= len * 0.4, `the ${id} cushion at ${len} mm lies low (${s.zHi.toFixed(0)})`);
+    else assert(s.zHi <= len * 1.08 && s.zHi >= len * 0.55, `the ${id} stem reaches about its length (${s.zHi.toFixed(0)} of ${len})`);
+    assert(s.reach <= len * 1.1, `the ${id} stem at ${len} mm stays within the r its part reports (${(s.reach / len).toFixed(3)}×)`);
+    const total = tris(st.heads) + tris(st.green) + (st.accent ? tris(st.accent) : 0);
+    assert(total <= 30000, `the ${id} stem at ${len} mm is a few thousand triangles, not a scan (${total})`);
+  }
 }
 for (const id of STEM_PLANTS) assert(!!plantStemMesh(id, 600, 1)?.accent === !!PLANT_ACCENT[id], `the ${id} stem carries an accent exactly when it has a colour for one`);
 // A stem cut SHORT keeps its flowers above its foot (PR #71 review, blocking: part mode cuts down to
@@ -133,8 +154,52 @@ for (const d of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]] as V3[
   assert(span(pom.accent!).zHi <= span(pom.green).zHi + 1, `the upright pomegranate's fruit hangs below its twig's end (${span(pom.accent!).zHi.toFixed(0)} vs ${span(pom.green).zHi.toFixed(0)})`);
 }
 
-// Not modelled yet: nothing — the caller draws its kind, as before.
-assert(plantHeadMesh("lavender", 40, 1) === null && plantSprigMesh("monstera", 200, 1) === null && plantStemMesh("lavender", 600, 1) === null && plantHeadAccentMesh("lavender", 40, 1) === null, "a plant not modelled yet (batch 3–4) builds nothing");
+// Batches 1 and 2 are frozen: a later batch (or a shared helper in ./plant-kit.ts) must not move a mesh
+// a saved design already draws (PR #87 review — "318 meshes identical to the base" was a one-off claim).
+// Every head, sprig and stem of theirs, with its accent, at two sizes, hashed (millimetres to 1 µm).
+// A deliberate change to one of them updates FROZEN_1_2 in the same commit, and says why.
+{
+  const FROZEN_1_2 = "3676a259e3088f08530aafa151177d8b835d3e92659c3cf12b128624bef22cac";
+  const h = createHash("sha256");
+  const feed = (m: BloomMesh | null | undefined) => {
+    if (!m) return void h.update("-|");
+    h.update(m.positions.map((x) => Math.round(x * 1000)).join(","));
+    h.update("/");
+    h.update(m.colours.map((x) => Math.round(x * 10000)).join(","));
+    h.update("/");
+    h.update(m.indices.join(","));
+    h.update("|");
+  };
+  for (const id of PLANTS.filter((p) => p.batch <= 2).map((p) => p.id)) {
+    h.update(id);
+    for (const r of [25, 40]) if (HEADED_PLANTS.has(id)) {
+      feed(plantHeadMesh(id, r, 7));
+      feed(plantHeadAccentMesh(id, r, 7));
+    }
+    for (const len of [80, 200]) if (SPRIG_PLANTS.has(id)) {
+      feed(plantSprigMesh(id, len, 3));
+      feed(plantSprigAccentMesh(id, len, 3));
+    }
+    for (const len of [300, 600]) {
+      const st = plantStemMesh(id, len, 11);
+      feed(st?.heads);
+      feed(st?.green);
+      feed(st?.accent);
+    }
+  }
+  const got = h.digest("hex");
+  assert(got === FROZEN_1_2, `batches 1–2 build exactly the meshes they did (${got})`);
+}
+
+// A plant the library does not know: nothing — the caller draws its kind, as before.
+assert(plantHeadMesh("no-such-plant", 40, 1) === null && plantSprigMesh("no-such-plant", 200, 1) === null && plantStemMesh("no-such-plant", 600, 1) === null && plantHeadAccentMesh("no-such-plant", 40, 1) === null, "a plant the library does not know builds nothing");
+// Batch 4: a DRIED flower's stalk is straw, a fresh one's green (a green lavender stalk under a dried head read
+// as a fresh flower); a dried green is all in its row's colour, as every green.
+for (const p of PLANTS.filter((q) => HEADED_PLANTS.has(q.id))) {
+  const want = p.dried && !GREEN_DRIED_STALK.has(p.id) ? STEM_DRIED : STEM_GREEN;
+  assert(stemLook(p.id, "#ffffff", 600, 1).parts.find((q) => q.shape === "bloom" && q.form === "plant-stem-green")?.material?.colour === want, `${p.id}'s stalk is ${want === STEM_DRIED ? "straw (dried)" : "green"}`);
+}
+assert(stemLook("pampas-dried", "#e8a0b4", 600, 1).parts[0].material?.colour === "#e8a0b4", "dyed pampas is its dye to its foot");
 
 // The instance looks: keyed by plant, colour, size and version — bucketed, so a room of roses is a few
 // geometries; an unmodelled kind keeps its old key.
@@ -144,7 +209,7 @@ const keys = new Set(Array.from({ length: 200 }, (_, i) => headLook({ t: "head",
 assert(keys.size === 3, `a dome of roses is three geometries, not two hundred (${keys.size})`);
 const calla = headLook({ t: "head", kind: "calla", r: 40, col: "#ffffff" });
 assert(calla.parts.length === 2 && calla.parts[1].shape === "cylinder" && calla.parts[1].material?.colour === "#e2c14a", "a calla head carries its yellow spadix");
-assert(headLook({ t: "fill", kind: "lavender", r: 30, col: "#ffffff" }).key === "flower:lavender:#ffffff:30", "a kind not modelled keeps its old key");
+assert(headLook({ t: "fill", kind: "filler", r: 30, col: "#ffffff" }).key === "flower:filler:#ffffff:30", "a kind with no plant keeps its old key");
 const sun = headLook({ t: "head", kind: "sunflower", r: 60, col: "#f2c14e" });
 assert(sun.parts.length === 2 && sun.parts[1].shape === "bloom" && sun.parts[1].form === "plant-head-accent" && sun.parts[1].material?.colour === PLANT_ACCENT.sunflower, "a sunflower head carries its dark disc, in its own colour");
 assert(sun.parts[1].shape === "bloom" && sun.parts[1].material?.kind === "petal", "…drawn two-sided and shaded, as a petal (a one-sided matte disc vanished in the room)");
@@ -155,7 +220,12 @@ const lilyStem = stemLook("lily", "#ffffff", 700, 3);
 assert(lilyStem.parts.some((p) => p.shape === "bloom" && p.form === "plant-stem-accent" && p.material?.colour === PLANT_ACCENT.lily), "a lily stem's anthers are rust whatever its colour");
 assert(headLook({ t: "head", kind: "rose", pl: "english-rose", r: 40, col: "#ffffff" }).key.startsWith("flower:english-rose:"), "a line's plant wins over its kind (an English rose is drawn as one)");
 assert(plantOfItem({ kind: "gyps" }) === "gypsophila" && plantOfItem({ kind: "filler" }) === undefined, "an old row's kind reads as its plant (DECIDE 12); a filler is no plant");
-assert(sprigLook("eucalyptus", "#a9bdb0", 0.3)?.key.startsWith("sprig:eucalyptus:#a9bdb0:") === true && sprigLook("monstera", "#000000", 0) === null, "a modelled green is its sprig; another stays one leaf");
+assert(sprigLook("eucalyptus", "#a9bdb0", 0.3)?.key.startsWith("sprig:eucalyptus:#a9bdb0:") === true && sprigLook("no-such-plant", "#000000", 0) === null, "a modelled green is its sprig; another stays one leaf");
+// Batch 3: an old row's fern and monstera are their models now (DECIDE 12); a twig's wood and a
+// variegated edge are accents, in their own colour whatever the green's.
+assert(sprigLook(plantOfItem({ kind: "monstera" }), "#3f6b3a", 0)?.key.startsWith("sprig:monstera:") === true && sprigLook(plantOfItem({ kind: "fern" }), "#3f6b3a", 0)?.key.startsWith("sprig:fern:") === true, "an old monstera or fern row lays its model's sprig");
+const willow = stemLook("salix", "#6f8f4e", 900, 2);
+assert(willow.parts.some((p) => p.shape === "bloom" && p.form === "plant-stem-accent" && p.material?.colour === PLANT_ACCENT.salix), "curly willow's twigs are wood, not the green");
 const stem = stemLook("rose", "#ffffff", 604, 9);
 assert(stem.key === "stem:rose:#ffffff:600:9" && stem.parts.every((p) => p.shape === "bloom" && p.r === 600), "a stem is bucketed to 10 mm of length");
 
@@ -174,7 +244,7 @@ assert(stem.key === "stem:rose:#ffffff:600:9" && stem.parts.every((p) => p.shape
       { id: "r", name: "ורד", qty: 30 },
       { id: "e", name: "אקליפטוס", qty: 10 },
       { id: "o", name: "סחלב", qty: 4 },
-      { id: "t", name: "לבנדר", qty: 6 },
+      { id: "t", name: "פרח לא מוכר", qty: 6 },
     ],
   } as Product;
   const auto = flowerDrawSpecOf(product, { kind: "circle", diameterMm: 500 }, "#e8bcce");
@@ -192,8 +262,8 @@ assert(stem.key === "stem:rose:#ffffff:600:9" && stem.parts.every((p) => p.shape
   const roseStalks = greens.filter((r) => r.key.startsWith("stemgreen:rose:"));
   assert(roseStalks.length > 0 && roseStalks.every((r) => r.lod?.tier === "near") && heads.every((r) => !r.lod), "far off, a flower stem is its head alone");
   assert(greens.filter((r) => r.key.startsWith("stemgreen:eucalyptus:")).every((r) => !r.lod), "a green is all stalk: drawn at every distance");
-  const lavender = b.instanced.filter((r) => r.key.startsWith("flower:lavender:"));
-  assert(lavender.length > 0 && b.parts.some((p) => p.shape === "cylinder"), "a plant not modelled yet is a stalk and its kind's head");
+  const unknown = b.instanced.filter((r) => r.key.startsWith("flower:filler:"));
+  assert(unknown.length > 0 && b.parts.some((p) => p.shape === "cylinder"), "a name the library does not know is a stalk and its kind's head");
   // Each stem's instance stands where it goes in, leaning its way.
   const s0 = st.stems.find((s) => s.line === "r" && s.tilt > 10)!;
   const r0 = heads.find((r) => Math.abs(r.at.at.x - s0.at[0]) < 0.01 && Math.abs(r.at.at.y - s0.at[1]) < 0.01);

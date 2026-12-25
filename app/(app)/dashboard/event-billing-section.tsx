@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { BadgeCheck, ExternalLink, FilePlus2, FileSignature, HandCoins, ReceiptText, TriangleAlert } from "lucide-react";
+import { BadgeCheck, ExternalLink, FilePlus2, FileSignature, HandCoins, Landmark, ReceiptText, TriangleAlert } from "lucide-react";
 import { confirmEvent } from "@/lib/events/actions";
 import type { EventSummary } from "@/lib/events/types";
 import { formatEventDate } from "@/lib/events/types";
@@ -84,7 +84,7 @@ export function EventBillingSection({
         onChanged();
       }
     } catch {
-      setError("האישור לא נשמר — נסו שוב");
+      setError("האישור לא נשמר - נסו שוב");
     } finally {
       setBusy(false);
     }
@@ -139,6 +139,17 @@ export function EventBillingSection({
               )}
             </Line>
 
+            {/* Whose name the documents go out under, when it is not the business's own (EVE-136):
+                the entity chosen for the venue, or the one the live order was issued by. */}
+            {data.basis.issuer.entityId && (
+              <Line icon={<Landmark className="h-4 w-4 shrink-0 text-muted" strokeWidth={1.75} />} label="מופק בשם">
+                <span>
+                  {data.basis.issuer.name}
+                  <span className="nums text-muted"> · {data.basis.issuer.number}</span>
+                </span>
+              </Line>
+            )}
+
             {/* The order, or the way to one. */}
             {order ? (
               <div className="rounded-md border border-border-soft bg-inset px-3.5 py-3">
@@ -185,7 +196,7 @@ export function EventBillingSection({
                 {canOrder ? (
                   <Button variant="outline" className="w-full" onClick={() => setDialog("order")}>
                     <FileSignature className="h-4 w-4" strokeWidth={2} />
-                    הלקוח אישר — הפקת הזמנה
+                    הלקוח אישר - הפקת הזמנה
                   </Button>
                 ) : (
                   <p className="text-xs text-muted">הזמנה מופקת על הצעת מחיר שנשלחה.</p>
@@ -193,7 +204,7 @@ export function EventBillingSection({
                 {confirmedAt ? (
                   <p className="nums flex items-center gap-2 text-xs text-success-ink">
                     <BadgeCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                    אושר בעל-פה {formatEventDate(toISODate(new Date(confirmedAt)))} — ללא הזמנה כתובה
+                    אושר בעל-פה {formatEventDate(toISODate(new Date(confirmedAt)))} - ללא הזמנה כתובה
                   </p>
                 ) : (
                   event.quoteSentAt && (

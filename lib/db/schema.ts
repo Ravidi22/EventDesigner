@@ -80,6 +80,7 @@ import type {
   AllocationStatus,
   DocumentCredit,
   DocumentCustomer,
+  DocumentIssuer,
   DocumentKind,
   DocumentLine,
   DocumentPayment,
@@ -1843,7 +1844,9 @@ export const sceneLinks = pgTable(
  *  back with the row; a number is never handed out and then not stored.
  *
  *  `series` is the document kind (one sequence per kind, continuing forever — DECIDE 5 in the
- *  spec). A studio moving from another program types its next number once, on the settings screen,
+ *  spec), per ISSUER since EVE-136: `kind` for the business's own details, `kind@<legal entity id>`
+ *  for one of its legal entities, each a taxpayer with its own books (lib/billing/entities.ts
+ *  seriesOf). A studio moving from another program types its next number once, on the settings screen,
  *  while the series is still unused. */
 export const documentCounters = pgTable(
   "document_counters",
@@ -1853,6 +1856,52 @@ export const documentCounters = pgTable(
     next: integer("next").notNull().default(1),
   },
   (t) => [primaryKey({ columns: [t.organizationId, t.series] })],
+);
+
+/** LegalEntity (lib/billing/entities.ts, EVE-136) — a legal identity, other than the organisation's
+ *  own (studio_settings), that this business issues documents under: a partnership, a company. Its
+ *  documents run in their own series (`<kind>@<id>`), because each entity is its own taxpayer.
+ *
+ *  Never deleted once a document names it (lib/billing/entity-actions.ts refuses): the documents
+ *  carry their own frozen copy of it (`billing_documents.issuer`), but the series is the entity's
+ *  for as long as the books are kept. */
+export const legalEntities = pgTable(
+  "legal_entities",
+  {
+    id: id(),
+    organizationId: orgId(),
+    name: text("name").notNull(),
+    /** VatStatus — exempt | licensed | partnership | company. Text, as on studio_settings. */
+    vatStatus: text("vat_status").$type<VatStatus>().notNull().default("licensed"),
+    /** ע.מ / ח.פ / מספר שותפות, digits only. Unique within the business (an entity is one taxpayer). */
+    number: text("number").notNull(),
+    address: text("address").notNull().default(""),
+    phone: text("phone").notNull().default(""),
+    email: text("email").notNull().default(""),
+    logoUrl: text("logo_url"),
+    bankDetails: text("bank_details").notNull().default(""),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [uniqueIndex("legal_entities_org_number_key").on(t.organizationId, t.number)],
+);
+
+/** Which entity this business bills an event at a venue under (EVE-136). Keyed by the ISSUING
+ *  organisation and the venue — not a column on `venues`, because every business may open every
+ *  venue and an entity on the venue row would print its owner's ח.פ on a guest studio's invoice. No
+ *  row = the organisation's own details. */
+export const venueBillingEntities = pgTable(
+  "venue_billing_entities",
+  {
+    organizationId: orgId(),
+    venueId: uuid("venue_id")
+      .notNull()
+      .references(() => venues.id, { onDelete: "cascade" }),
+    entityId: uuid("entity_id")
+      .notNull()
+      .references(() => legalEntities.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.venueId] }), index("venue_billing_entities_entity_idx").on(t.entityId)],
 );
 
 /** BillingDocument (lib/billing/types.ts) — הזמנה, דרישת תשלום, חשבונית מס, קבלה, חשבונית מס-קבלה,
@@ -1901,6 +1950,10 @@ export const billingDocuments = pgTable(
     schedule: jsonb("schedule").$type<ScheduleItem[]>(),
     payment: jsonb("payment").$type<DocumentPayment>(),
     credit: jsonb("credit").$type<DocumentCredit>(),
+    /** The seller as printed (DocumentIssuer, EVE-136): the organisation's own details or one of its
+     *  legal entities, copied at issue and frozen with the rest. Null = issued before the column; the
+     *  page then reads the live settings, as it always did. */
+    issuer: jsonb("issuer").$type<DocumentIssuer>(),
     allocationNumber: text("allocation_number"),
     allocationStatus: text("allocation_status").$type<AllocationStatus>().notNull().default("n/a"),
     note: text("note").notNull().default(""),

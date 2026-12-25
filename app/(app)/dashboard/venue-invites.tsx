@@ -54,7 +54,7 @@ export function InviteCard({
       onAnswered();
       router.refresh();
     } catch {
-      setError("לא הצלחנו לשמור את התשובה — נסו שוב");
+      setError("לא הצלחנו לשמור את התשובה - נסו שוב");
     } finally {
       setBusy(false);
     }

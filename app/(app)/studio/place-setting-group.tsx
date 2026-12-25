@@ -4,6 +4,7 @@
 // spare share, take it all off — and the PICKED PIECE's — swap its row, של האולם or ours, a napkin's
 // fold, take it away. Both are fields over the one setting the whole unit wears: every change is a
 // new setting written to every table of the table (or block) by one setTableSetting.
+import type { ReactNode } from "react";
 import { memo, useState } from "react";
 import { Ban, BookmarkPlus, Check, Plus, RefreshCw, Trash2, type LucideIcon } from "lucide-react";
 import { SetDrawing } from "@/components/set-drawing";
@@ -47,6 +48,8 @@ export type PlaceSettingPanel = {
   onSave?: (name: string) => void;
   /** The piece picked on the sketch, if any. */
   piece?: PickedPiecePanel;
+  /** "החלת הסט על שולחנות נוספים…" — opens the דפוס dialog for the set alone (EVE-148). Absent = no set. */
+  applyButton?: ReactNode;
 };
 
 export type PickedPiecePanel = {
@@ -109,7 +112,7 @@ export function SettingFields({ panel }: { panel: PlaceSettingPanel }) {
       {panel.changed && (
         // Derived, never stored: this table's pieces against its set's row (DECIDE 6).
         <div className="mt-3 rounded-md border border-warn bg-warn-tint p-2.5">
-          <p className="text-caption leading-relaxed text-warn-ink">הוזז על השולחן — שונה מ״{panel.changed.name}״ בקטלוג</p>
+          <p className="text-caption leading-relaxed text-warn-ink">הוזז על השולחן - שונה מ״{panel.changed.name}״ בקטלוג</p>
           <Button size="sm" variant="outline" className="mt-2 w-full" onClick={panel.changed.onUpdate}>
             <RefreshCw className="h-3.5 w-3.5" strokeWidth={2} />
             עדכון הסט
@@ -130,7 +133,8 @@ export function SettingFields({ panel }: { panel: PlaceSettingPanel }) {
               className="w-20"
             />
           </PanelRow>
-          <Note>גוררים צלחת, כוס או סכו״ם מהסרגל אל השולחן — הם נערכים בכל המקומות. לחיצה על חלק בוחרת אותו, גרירה מזיזה אותו בכולם.</Note>
+          <Note>גוררים צלחת, כוס או סכו״ם מהסרגל אל השולחן - הם נערכים בכל המקומות. לחיצה על חלק בוחרת אותו, גרירה מזיזה אותו בכולם.</Note>
+          {panel.applyButton && <div className="mt-3">{panel.applyButton}</div>}
           {panel.onSave && <SaveSet onSave={panel.onSave} />}
         </>
       ) : (
@@ -215,7 +219,7 @@ export function PieceFields({ p }: { p: PickedPiecePanel }) {
           onChange={(v) => p.onVenue(v === "venue")}
         />
       </div>
-      <Note>{p.piece.venue ? "האולם מביא אותו — לא נספר בהעמסה ולא בהצעת המחיר." : "נספר בהעמסה ובהצעת המחיר, בכל מקום ובתוספת הרזרבה."}</Note>
+      <Note>{p.piece.venue ? "האולם מביא אותו - לא נספר בהעמסה ולא בהצעת המחיר." : "נספר בהעמסה ובהצעת המחיר, בכל מקום ובתוספת הרזרבה."}</Note>
       {p.folds && (
         <div className="mt-3">
           <Segmented

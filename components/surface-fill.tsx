@@ -397,10 +397,26 @@ function OneLayer({ layer, footprint, w, d, at, color, seed }: { layer: ShapeLay
   const line = own?.stroke ? resolveStyle(own, "screen", { fill: "none", stroke: own.stroke, strokeWidth: OWN_LINE_PX }) : null;
   // Lines only (ShapePart.open) have no inside to fill.
   const open = footprint.kind === "multi" ? footprint.parts.every((p) => p.open) : footprint.kind === "custom" && !!footprint.open;
+  const sheenId = `sh${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   return (
     <>
       {own?.fill && !open && <FootprintShape footprint={footprint} fill={own.fill} fillOpacity={own.fillOpacity ?? 1} stroke="none" />}
       {hasSurface(layer) && <OneSurface surface={layer} footprint={footprint} w={w} d={d} at={at} color={own?.fill ?? color} seed={seed} />}
+      {/* A metal's, a mirror's or a glass's sheen (lib/catalog/material-look.ts): one soft diagonal
+          highlight, white 0 → 0.45 → 0 at 35°, over the fill and the grain. A gradient costs nothing
+          to move, so it needs no `plan-grain`; it is clipped by the footprint it fills. */}
+      {layer.sheen && !open && (
+        <>
+          <defs>
+            <linearGradient id={sheenId} x1="0" y1="0" x2="1" y2="0" gradientTransform="rotate(35 0.5 0.5)">
+              <stop offset="0.2" stopColor="#ffffff" stopOpacity={0} />
+              <stop offset="0.5" stopColor="#ffffff" stopOpacity={0.45} />
+              <stop offset="0.8" stopColor="#ffffff" stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          <FootprintShape footprint={footprint} fill={`url(#${sheenId})`} stroke="none" />
+        </>
+      )}
       {line && (
         <FootprintShape
           footprint={footprint}

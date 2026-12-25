@@ -1,7 +1,7 @@
 // npm run check:overhead — the self-check of ./overhead.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
-import { CASCADE, CHANDELIER_PROFILES, CHANDELIER_STYLES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, SPIRAL, chandelierOf, chandelierTiers, profileAt } from "@/lib/catalog/chandelier";
-import { darkerShade } from "@/lib/catalog/border";
+import { CASCADE, CHANDELIER_PROFILES, CHANDELIER_STYLES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, SPIRAL, chandelierDrawOf, chandelierOf, chandelierTiers, profileAt, sweptCandleZ } from "@/lib/catalog/chandelier";
+import { lampSpecOf } from "@/lib/catalog/lamp";
 import type { MapAppearance, Product } from "@/lib/catalog/types";
 import { finishesFor, type Pattern } from "@/lib/catalog/finish";
 import type { InstanceRequest, ItemBuild } from "./collect";
@@ -102,10 +102,10 @@ assert(hoop.parts.some((p) => p.shape === "torus" && p.material?.kind === "emiss
 // The photographs' three (2026-11-08): drum shades are lit drums, top-widest, with a tail; a cascade
 // of rods a faceted crystal bar per rod; a basket three rings and its hundreds of beads.
 const drums = overheadKindBody("chandelier", ctxOf(1000, 700, { count: 8, drawStyle: "drums" }));
-const drumBands = drums.parts.filter((p): p is Extract<Part, { shape: "cylinder" }> => p.shape === "cylinder" && p.material?.kind === "emissive");
+const drumBands = drums.parts.filter((p): p is Extract<Part, { shape: "cylinder" }> => p.shape === "cylinder" && p.material?.kind === "lit");
 assert(drumBands.length === 3 && drumBands[2].rBottom > drumBands[0].rBottom && near(drumBands[2].rBottom, 500) && drumBands[0].at.z < drumBands[2].at.z, `drum shades: three lit drums, the top the full radius (${drumBands.map((p) => p.rBottom).join(",")})`);
 assert(tori(drums).length === 6 && drums.emitters.length === chandelierTiers(chandelierOf("drums", undefined), 8).reduce((n, t) => n + t.count, 0), "…a rim top and bottom of each, its lamps inside");
-assert(drums.parts.some((p) => p.shape === "cylinder" && near(p.at.z, 0) && p.material?.kind === "metal") && drumBands[0].material?.colour === darkerShade("#c9a24a", 0.45), "…the rod down to the tail; the cloth a darker cut of the tone, lit");
+assert(drums.parts.some((p) => p.shape === "cylinder" && near(p.at.z, 0) && p.material?.kind === "metal") && drumBands[0].material?.colour === "#c9a24a", "…the rod down to the tail; the cloth in the tone itself, lit from within (MaterialKind lit)");
 const prisms = overheadKindBody("chandelier", ctxOf(1200, 1500, { count: 10, drawStyle: "prisms" }));
 const rodsOf = cylinders(prisms).filter((p) => p.material?.kind === "crystal" && p.segments === 6 && p.rTop === p.rBottom);
 const rodTiers = chandelierTiers(chandelierOf("prisms", undefined), 10);
@@ -177,6 +177,52 @@ const cone = overheadKindBody("chandelier", ctxOf(1500, 1300, { count: 16, chand
 const coneR = [...new Set(sleeves(cone).map((p) => Math.round(Math.hypot(p.at.x, p.at.y))))].sort((a, b) => b - a);
 assert(coneR.length === 4 && near(coneR[0], 750 * 0.74 * profileAt(CHANDELIER_PROFILES.cone, 0.12), 1), `a cone of arms: four tiers of candles, the lowest widest (${coneR.join(",")})`);
 assert(!cone.parts.some((p) => p.shape === "lathe" && Math.max(...p.profile.map((q) => q.r)) > 750 * 0.5), "…and no solid the size of the piece");
+
+// EVE-145: ONE tier of arms sweeps its arms along the silhouette. A funnel (wide on top) is a tulip:
+// eight candles still on the plan's ring at 0.74 R, now high (0.7 h); every arm drops from its collar
+// near the column and opens up and out to its candle, in seven runs; the garland rides the climb.
+const tulip3d = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, chandelier: { profile: CHANDELIER_PROFILES.funnel } }));
+const candleZ = (b: ItemBuild) => [...new Set(sleeves(b).map((p) => Math.round(p.at.z)))];
+assert(sleeves(tulip3d).length === 8 && sleeves(tulip3d).every((p) => near(Math.hypot(p.at.x, p.at.y), 444)) && candleZ(tulip3d).length === 1 && candleZ(tulip3d)[0] > 400, `a funnel of arms: eight candles on the plan's ring, high up (z ${candleZ(tulip3d)})`);
+assert(candleZ(eight)[0] < 130, `…where a piece with no silhouette keeps them low (z ${candleZ(eight)})`);
+assert(armRods(tulip3d).length === 8 * 7, `…each arm in seven runs (${armRods(tulip3d).length})`);
+assert(Math.min(...armRods(tulip3d).map((p) => partSpan(p)[0])) < 0.1 * 600, "…dropping to near the underside before it climbs");
+const tulipGarland = crystals(tulip3d).filter((p) => p.shape === "sphere" && near(Math.hypot(p.at.x, p.at.y), 288));
+assert(tulipGarland.length >= 16 && tulipGarland.every((p) => p.at.z > 0.1 * 600 && p.at.z < 0.7 * 600) && tulipGarland.every((p) => !!p.tie && p.tie.piece === "arms"), "…the garland at 0.48 R, tied to the arms where they climb through it");
+const globe3d = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, chandelier: { profile: CHANDELIER_PROFILES.globe } }));
+assert(candleZ(globe3d).length === 1 && near(candleZ(globe3d)[0], 0.5 * 600, 20), `a globe of arms: the candles at its middle (z ${candleZ(globe3d)})`);
+const twoTier = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, chandelier: { tiers: 2, profile: CHANDELIER_PROFILES.funnel } }));
+assert(armRods(twoTier).length % 3 === 0, "two tiers with a silhouette keep their three-run arms (only one tier is swept)");
+// A swept arm leaves the column LOW — out of the foot's bulb — and only climbs: never a collar at
+// candle height with the arm dropping beside the column and climbing back (a tall "V", the review of
+// #103). Its first run starts under 0.2 h; every run after it starts higher than the one before.
+const runsOf = (b: ItemBuild) => {
+  const by = new Map<string, Part[]>();
+  for (const p of armRods(b)) by.set(p.run ?? "", [...(by.get(p.run ?? "") ?? []), p]);
+  return [...by.values()];
+};
+for (const [f, body] of [["funnel", tulip3d], ["globe", globe3d]] as const) {
+  const arms = runsOf(body);
+  assert(arms.length === 8 && arms.every((rods) => rods[0].at.z < 0.2 * 600 && rods.slice(2).every((p, k) => p.at.z > rods[k + 1].at.z)), `a ${f} of arms: every arm leaves the column low and climbs (collars at z ${[...new Set(arms.map((rods) => Math.round(rods[0].at.z)))].join(",")})`);
+}
+// …and the column has no collar left at the candles' height with nothing coming out of it.
+const columnOf = (b: ItemBuild) => b.parts.find((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe" && p.piece === "column");
+const wideAt = (b: ItemBuild, z: number) => Math.max(0, ...columnOf(b)!.profile.filter((q) => Math.abs(q.z - z) < 0.04 * 600).map((q) => q.r));
+assert(wideAt(tulip3d, 0.7 * 600) < wideAt(eight, 0.2 * 600) * 0.8, `…no collar at the candles' height (${Math.round(wideAt(tulip3d, 0.7 * 600))} mm against an arms collar's ${Math.round(wideAt(eight, 0.2 * 600))} mm)`);
+// A row whose lamp draws its arms as fixed SCROLLS (scroll / rococo) is never swept — the same answer
+// as the plan's (chandelierDrawOf carries it): its one tier where the silhouette always put it.
+const scrollRow = { shape: "circle", content: "none", revolve: CHANDELIER_PROFILES.funnel, lamp: { armStyle: "scroll" } } as unknown as MapAppearance;
+const scroll3d = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, chandelier: chandelierDrawOf(scrollRow), lamp: lampSpecOf(scrollRow) }));
+const oldRing = 600 * 0.74 * profileAt(CHANDELIER_PROFILES.funnel, 0.2);
+assert(sleeves(scroll3d).length > 0 && sleeves(scroll3d).every((p) => near(Math.hypot(p.at.x, p.at.y), oldRing, 1)) && candleZ(scroll3d).length === 1 && candleZ(scroll3d)[0] < 130, `one tier of scroll arms with a silhouette: its candles on the old ring (${Math.round(oldRing)} mm), low (z ${candleZ(scroll3d)})`);
+const rococoBare = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, chandelier: { profile: CHANDELIER_PROFILES.funnel }, lamp: { armStyle: "rococo" } }));
+assert(sleeves(rococoBare).every((p) => near(Math.hypot(p.at.x, p.at.y), oldRing, 1)) && candleZ(rococoBare)[0] < 130, "…and so is a rococo lamp whose drawing never said so: the room asks the lamp too");
+// An arranged ring narrower than the garland (0.48 R): the arm never reaches it, so the garland is tied
+// at the arm's END (f = 1) — and hangs there, not at the old dip's height.
+const narrow = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, chandelier: { profile: CHANDELIER_PROFILES.funnel }, arrange: { arms: { levels: [{ id: "0", diameterMm: 400 }] } } }));
+const narrowGarland = crystals(narrow).filter((p) => p.shape === "sphere" && near(Math.hypot(p.at.x, p.at.y), 288));
+const narrowEnd = 600 * sweptCandleZ(CHANDELIER_PROFILES.funnel) - 600 * 0.012;
+assert(narrowGarland.length >= 16 && narrowGarland.every((p) => near(p.tie?.f ?? 0, 1, 1e-9) && near(p.at.z, narrowEnd, 1)), `…a ring narrower than the garland: tied at the arm's end and hung there (z ${[...new Set(narrowGarland.map((p) => Math.round(p.at.z)))].join(",")}, the end at ${Math.round(narrowEnd)})`);
 
 // A hung dome: the same heads as on a table, upside down.
 const product = {
@@ -408,8 +454,8 @@ assert(near(Math.abs(edge[0].y), 600 * 0.7) && near(Math.abs(edge[Math.round((ed
   assert(Math.abs(n - Math.round(n)) < 1e-6 && rep !== 60, `a striped pendant shade: a whole number of repeats round it (${n.toFixed(4)})`);
   // A drum in its own colour, lit; the old shade piece the same as the finish.
   const drum = (appearance: Record<string, unknown>) => overheadKindBody("chandelier", rowCtxOf(1000, 1400, appearance, { count: 6, drawStyle: "drums", chandelier: { tiers: 3 } }));
-  const cloth = (b: ItemBuild) => b.parts.filter((p) => p.piece === "drum" && p.material?.kind === "emissive");
-  assert(cloth(drum({ finishes: { drum: { colour: "#334455" } } })).length === 3 && cloth(drum({ finishes: { drum: { colour: "#334455" } } })).every((p) => p.material?.colour === darkerShade("#334455", 0.45)), "a drum finish of its own: every drum that colour, lit");
+  const cloth = (b: ItemBuild) => b.parts.filter((p) => p.piece === "drum" && p.material?.kind === "lit");
+  assert(cloth(drum({ finishes: { drum: { colour: "#334455" } } })).length === 3 && cloth(drum({ finishes: { drum: { colour: "#334455" } } })).every((p) => p.material?.colour === "#334455"), "a drum finish of its own: every drum that colour, lit");
   assert(same(drum({ pieces: { shade: { colour: "#334455" } } }), drum({ finishes: { shade: { colour: "#334455" } } })), "…the old shade piece and the new shade finish build the same drums");
 }
 
@@ -450,7 +496,7 @@ assert(near(Math.abs(edge[0].y), 600 * 0.7) && near(Math.abs(edge[Math.round((ed
   const L0 = chandelierLookOf(GOLD, undefined, undefined);
   assert(L0.arms === L0.frame && L0.frame.colour === GOLD && L0.frame.kind === "metal" && L0.candles.colour === CANDLE_SLEEVE && L0.stone("crystal") === CRYSTAL && L0.stone("tier:1.stones") === CRYSTAL && L0.ring(1, L0.frame) === L0.frame && !L0.frameSaid, "the look with nothing said: a gold frame, its arms, cream candles, clear crystal, the rings the frame");
   const LM = chandelierLookOf(GOLD, "metal", chandelierFinishesOf({ material: "metal" } as unknown as MapAppearance, "row", undefined, "arms"), "arms");
-  assert(LM.stone("crystal") === CRYSTAL && LM.candles.colour === CANDLE_SLEEVE && LM.armShade(true).kind === "emissive" && !LM.frameSaid && LM.frame.kind === "metal", "a metal row: its metal the frame's alone — not the crystal, the wax or the arm shades");
+  assert(LM.stone("crystal") === CRYSTAL && LM.candles.colour === CANDLE_SLEEVE && LM.armShade(true).kind === "lit" && !LM.frameSaid && LM.frame.kind === "metal", "a metal row: its metal the frame's alone — not the crystal, the wax or the arm shades");
 
   // A tier's stones in their own colour: only that tier's beads — every other stone the clear crystal.
   const TIERED: Partial<ItemContext>[] = [

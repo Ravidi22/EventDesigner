@@ -138,7 +138,7 @@ export function BrandingSection({ initialSettings }: { initialSettings: Business
         <div className="min-w-0">
           <h2 className="font-display text-h2 text-ink">מיתוג מסמכים</h2>
           <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-ink-soft">
-            איך נראים ההצעה, חוברת ההפקה ודפי הצוות — בכל האירועים. השינויים נשמרים מיד ונכנסים למסמך הבא שמפיקים.
+            איך נראים ההצעה, חוברת ההפקה ודפי הצוות - בכל האירועים. השינויים נשמרים מיד ונכנסים למסמך הבא שמפיקים.
           </p>
         </div>
         <span className={"inline-flex shrink-0 items-center gap-1.5 text-caption text-muted transition-opacity " + (saved ? "opacity-100" : "opacity-0")}>
@@ -212,7 +212,7 @@ export function BrandingSection({ initialSettings }: { initialSettings: Business
                   </span>
                 </span>
               </div>
-              <p className="text-caption leading-relaxed text-muted">בדפי הצוות הצבע הופך לדיו — הם מודפסים בשחור-לבן.</p>
+              <p className="text-caption leading-relaxed text-muted">בדפי הצוות הצבע הופך לדיו - הם מודפסים בשחור-לבן.</p>
             </>,
           )}
           {group(
@@ -234,7 +234,7 @@ export function BrandingSection({ initialSettings }: { initialSettings: Business
             TOKEN_LABELS.cover[style.cover],
             <>
               {seg("סגנון", "cover")}
-              {style.cover === "photo" && <p className="text-caption leading-relaxed text-muted">התמונה נבחרת בכל הצעה — מהגלריה של האירוע.</p>}
+              {style.cover === "photo" && <p className="text-caption leading-relaxed text-muted">התמונה נבחרת בכל הצעה - מהגלריה של האירוע.</p>}
             </>,
           )}
           {group("section", Heading, "כותרות אזור", TOKEN_LABELS.section[style.section], seg("סגנון", "section"))}
@@ -246,7 +246,7 @@ export function BrandingSection({ initialSettings }: { initialSettings: Business
             TOKEN_LABELS.prices[style.prices],
             <>
               {seg("סגנון", "prices")}
-              <p className="text-caption leading-relaxed text-muted">האם להציג מחירים לפי אזור — נקבע בכל הצעה, בעריכת ההצעה.</p>
+              <p className="text-caption leading-relaxed text-muted">האם להציג מחירים לפי אזור - נקבע בכל הצעה, בעריכת ההצעה.</p>
             </>,
           )}
           {group("paper", File, "נייר", TOKEN_LABELS.paper[style.paper], seg("רקע", "paper"))}

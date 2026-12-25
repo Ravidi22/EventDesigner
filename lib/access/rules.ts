@@ -40,7 +40,7 @@ export function waNumber(phone: string | null | undefined): string | null {
  *  gender, and it names the business, not the person. */
 export function approvedMessage(studioName: string, appUrl: string | null): string {
   const where = appUrl ? ` ${appUrl}/login` : "";
-  return `שלום! החשבון של ${studioName} ב־Eve נפתח — אפשר להתחבר עם האימייל והסיסמה שבחרתם:${where}`;
+  return `שלום! החשבון של ${studioName} ב־Eve נפתח - אפשר להתחבר עם האימייל והסיסמה שבחרתם:${where}`;
 }
 
 /** The link that sends that message, or null without a phone. */

@@ -264,7 +264,7 @@ export async function deleteEvent(id: string): Promise<EventSummary[] | { error:
     .where(and(eq(billingDocuments.eventId, id), eq(billingDocuments.organizationId, organizationId)))
     .limit(1);
   if (booksRow) {
-    return { error: "לאירוע הופקו מסמכי חיוב (הזמנה, חשבונית או קבלה) והם נשמרים בספרים — העבירו אותו לארכיון במקום למחוק." };
+    return { error: "לאירוע הופקו מסמכי חיוב (הזמנה, חשבונית או קבלה) והם נשמרים בספרים - העבירו אותו לארכיון במקום למחוק." };
   }
 
   // Both reads BEFORE the delete — see above. The appointment ids are this studio's own by the

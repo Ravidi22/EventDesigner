@@ -175,5 +175,5 @@ export function setPieceNote(piece: { venue?: boolean }, price: number | undefin
 /** The set editor's sum of our pieces per place — null in front of a client (the meeting). */
 export function setOursLine(ours: number, internal: boolean): string | null {
   if (!internal) return null;
-  return ours > 0 ? `החלקים שלנו: ${formatPrice(ours)} למקום — המחיר כשלא נקבע אחר.` : "לחלקים שלנו אין עדיין מחיר בקטלוג.";
+  return ours > 0 ? `החלקים שלנו: ${formatPrice(ours)} למקום - המחיר כשלא נקבע אחר.` : "לחלקים שלנו אין עדיין מחיר בקטלוג.";
 }

@@ -86,7 +86,7 @@ export function ShapeQuickBar({
       icon={drawn ? (part.open ? Route : PenLine) : Shapes}
       title={title}
       badge={base ? "בסיס" : undefined}
-      facts={base ? (bakesTurn(part) ? "מסובבת — תישמר כצורה חופשית" : "מידות הפריט וגובהו") : part.repeat ? `חוזרת ${REPEAT_SHORT[part.repeat.along]}` : undefined}
+      facts={base ? (bakesTurn(part) ? "מסובבת - תישמר כצורה חופשית" : "מידות הפריט וגובהו") : part.repeat ? `חוזרת ${REPEAT_SHORT[part.repeat.along]}` : undefined}
       onClose={onClose}
     >
       <Popover label="צורה" icon={Shapes} value={drawn ? "חופשית" : SHAPE_LABEL[part.shape]} variant="picker">
@@ -148,7 +148,7 @@ export function ShapeQuickBar({
       {drawn && (
         <BarButton
           icon={Route}
-          label={part.open ? "סגירת הצורה — מילוי והצלע הסוגרת" : "קווים בלבד — בלי מילוי ובלי הצלע הסוגרת"}
+          label={part.open ? "סגירת הצורה - מילוי והצלע הסוגרת" : "קווים בלבד - בלי מילוי ובלי הצלע הסוגרת"}
           active={!!part.open}
           onClick={() => onChange(part.open ? { open: undefined } : { open: true, hollow: undefined, infill: undefined, texture: undefined, textureImage: undefined })}
         />
@@ -209,7 +209,7 @@ export function DrawingBar({ ed, isNew, onCancel, onFinish }: { ed: OutlineEdito
     ed.mode === "draw"
       ? n === 0
         ? "לחצו על הקנבס כדי להתחיל"
-        : "Alt — זוויות של 45° · הקלידו אורך בס״מ · Enter או הנקודה הראשונה — סגירה"
+        : "Alt - זוויות של 45° · הקלידו אורך בס״מ · Enter או הנקודה הראשונה - סגירה"
       : ed.selected.length > 1
         ? `${ed.selected.length} נבחרו`
         : one?.kind === "wall"
@@ -237,7 +237,7 @@ export function DrawingBar({ ed, isNew, onCancel, onFinish }: { ed: OutlineEdito
               />
             </div>
             <Note>במלבן הצלע שמנגד נמתחת איתה והפינות נשארות ישרות; בכל צורה אחרת זז רק הקצה השני, והצלע הסמוכה לו משתנה.</Note>
-            {locked && <Note>האורך נעול — שחררו אותו כדי לשנות.</Note>}
+            {locked && <Note>האורך נעול - שחררו אותו כדי לשנות.</Note>}
           </Popover>
           <Popover label="זווית" icon={DraftingCompass} value={ltr(`${Math.round(wallAngleDeg(a, b))}°`)}>
             <PanelRow label="זווית (°)" htmlFor="drawing-angle">

@@ -148,10 +148,12 @@ const single = flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "rose
 const sStem = single.instanced.find((r) => r.key.startsWith("stem:rose:"));
 assert(!!sStem && sStem.at.at.z === 0 && sStem.parts.length === 2 && sStem.parts.every((p) => p.shape === "bloom" && p.r === 500) && single.parts.length === 0, "a single rose: its whole stem, 500 tall, from its foot");
 assert(sStem!.parts[0].material?.colour === "#e8bcce" && sStem!.parts[1].material?.kind === "foliage", "…its head in the shade, its stem and leaves green");
-// A plant not modelled yet keeps its head on a stick.
-const lavender = flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "lavender", qty: 1 }], shade: "#e8bcce", seed: 1 }, 500, tag);
-const tHead = lavender.instanced.find((r) => r.key.startsWith("flower:lavender:"));
-assert(!!tHead && Math.abs(centreOf(tHead) + 80 * 0.47 - 500) < 1e-6 && lavender.parts.some((p) => p.shape === "cylinder"), "a single lavender (not modelled yet — batch 4): one head topping at h on a stem");
+// A kind with no plant (a filler) keeps its head on a stick.
+const filler = flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "filler", qty: 1 }], shade: "#e8bcce", seed: 1 }, 500, tag);
+const tHead = filler.instanced.find((r) => r.key.startsWith("flower:filler:"));
+assert(!!tHead && Math.abs(centreOf(tHead) + 80 * 0.47 - 500) < 1e-6 && filler.parts.some((p) => p.shape === "cylinder"), "a single filler (no plant): one head topping at h on a stem");
+// A lavender is batch 4's: its whole stem now.
+assert(flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "lavender", qty: 1 }], shade: "#e8bcce", seed: 1 }, 500, tag).instanced.some((r) => r.key.startsWith("stem:lavender:")), "a single lavender (batch 4): its whole stem");
 // A tulip is batch 2's: its whole stem now.
 const tulip = flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "tulip", qty: 1 }], shade: "#e8bcce", seed: 1 }, 500, tag);
 assert(tulip.instanced.some((r) => r.key.startsWith("stem:tulip:")) && tulip.parts.length === 0, "a single tulip (batch 2): its whole stem");
@@ -176,7 +178,7 @@ assert(phal(flowerBuild({ form: "single", w: 120, h: 600, lines: [{ kind: "orchi
 // supplier specimen builder (./stem-models.ts) takes only the plants with no model.
 const labelled = { ...tag, label: "ורד" };
 assert(flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "rose", qty: 1 }], shade: "#e8bcce", seed: 1 }, 500, labelled).instanced.some((r) => r.key.startsWith("stem:rose:")), "a labelled single rose: its whole stem");
-assert(!flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "lavender", qty: 1 }], shade: "#e8bcce", seed: 1 }, 500, labelled).instanced.some((r) => r.key.startsWith("stem:")), "a labelled single lavender (not modelled — batch 4): the specimen builder, no plant stem");
+assert(!flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "filler", qty: 1 }], shade: "#e8bcce", seed: 1 }, 500, labelled).instanced.some((r) => r.key.startsWith("stem:")), "a labelled single filler (no plant): the specimen builder, no plant stem");
 
 // An ENVELOPE (the base's צללית): the heads on its top and round its side, the mass inside it,
 // never a solid — and no envelope builds exactly what it always built.

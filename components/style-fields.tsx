@@ -97,7 +97,7 @@ export function ColorField({
             focused.current = false;
             setHexText(toHex(value)); // an incomplete hex (1–5 digits) snaps back to the last real value
           }}
-          aria-label={`${label} — קוד צבע`}
+          aria-label={`${label} - קוד צבע`}
           className="w-0 min-w-0 flex-1 bg-transparent text-right text-xs nums text-ink placeholder:text-quiet"
         />
 
@@ -124,7 +124,7 @@ export function ColorField({
                   onOpacityChange(Math.max(0, pct - 5) / 100);
                 }
               }}
-              aria-label={`${label} — שקיפות`}
+              aria-label={`${label} - שקיפות`}
               className="w-7 bg-transparent text-end text-xs nums text-ink"
             />
             <span className="text-xs text-muted">%</span>

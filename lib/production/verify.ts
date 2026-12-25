@@ -21,13 +21,13 @@ function check(label: string, ok: boolean, detail = "") {
   if (ok) console.log(`  ok   ${label}`);
   else {
     failures++;
-    console.error(`  FAIL ${label}${detail ? ` — ${detail}` : ""}`);
+    console.error(`  FAIL ${label}${detail ? ` - ${detail}` : ""}`);
   }
 }
 
 async function main() {
   const runway = await fetchRunway();
-  console.log(`runway: ${runway.rows.length} rows — ${JSON.stringify(runway.counts)} · ${runway.needsAttention} need attention · ${runway.collisions.length} collisions`);
+  console.log(`runway: ${runway.rows.length} rows - ${JSON.stringify(runway.counts)} · ${runway.needsAttention} need attention · ${runway.collisions.length} collisions`);
   for (const r of runway.rows.slice(0, 12)) {
     const open = r.checkpoints.filter((c) => !c.done).map((c) => (c.late ? `${c.label}!` : c.label));
     console.log(`  ${r.event.date || "—"}  ${r.lane.padEnd(10)} ${r.event.clientName.padEnd(24)} open: ${open.join(" ") || "∅"}${r.alert ? `  ⚠ ${r.alert} → ${r.action?.label}` : ""}`);
@@ -51,7 +51,7 @@ async function main() {
     runway.rows.find((r) => r.event.hasDesign) ??
     runway.rows[0];
   if (!pick) {
-    console.log("no events in the dev studio — nothing more to read");
+    console.log("no events in the dev studio - nothing more to read");
     return;
   }
   console.log(`\nevent: ${pick.event.clientName} (${pick.lane}, ${pick.event.date || "undated"})`);

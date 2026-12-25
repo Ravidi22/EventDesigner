@@ -5,7 +5,7 @@
 // (components/item-symbol.tsx), walked along the line instead of a straight x axis.
 import { memo } from "react";
 import type { Point } from "@/lib/studio/hall";
-import type { CurtainPiece } from "@/lib/venues/curtain";
+import type { CurtainGap, CurtainPiece } from "@/lib/venues/curtain";
 import type { CurtainStyle } from "@/lib/catalog/symbols";
 
 const PLEAT_MM = 150;
@@ -120,8 +120,13 @@ function CurtainClothView({
   style,
   postMm,
   rodInk,
+  gaps,
 }: {
   pieces: CurtainPiece[];
+  /** The openings it meets (curtainGaps): over a `header` or a `tied` gap the cloth still runs on the
+   *  rod — drawn as a dashed line across it in the cloth's own colour (the rod's ink on paper), a tied one with a dot where each tie-back holds it — so
+   *  a crew reading the plan from above knows there is cloth over that door. A parted gap is bare. */
+  gaps?: readonly Pick<CurtainGap, "mode" | "line" | "ends">[];
   depthMm: number;
   fill: string;
   fillOpacity?: number;
@@ -143,6 +148,14 @@ function CurtainClothView({
           {pc.rod && pc.posts && <RodMarks path={pc.rod} posts={pc.posts} postMm={postMm ?? 80} ink={rodInk ?? "var(--color-ink-soft)"} />}
         </g>
       ))}
+      {gaps?.map((g, i) =>
+        g.mode === "parted" ? null : (
+          <g key={`gap${i}`} className="pointer-events-none">
+            <polyline points={g.line.map((q) => `${q.x},${q.y}`).join(" ")} fill="none" stroke={rodInk ?? fill} strokeWidth={2} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+            {g.mode === "tied" && g.ends.map((q, k) => <circle key={k} cx={q.x} cy={q.y} r={depthMm * 0.32} fill={rodInk ?? fill} stroke="#ffffff" strokeWidth={1.25} vectorEffect="non-scaling-stroke" />)}
+          </g>
+        ),
+      )}
     </>
   );
 }

@@ -66,7 +66,7 @@ const CATALOG_LINES = [
 ];
 
 const EVENT_READ_LINES = [
-  "Events: list_events finds them (by date, name or client), get_event gives one event's details, get_event_design what is drawn on its plan — tables with their seats, chairs and items, loose items, which zone of the venue each stands in.",
+  "Events: list_events finds them (by date, name or client), get_event gives one event's details, get_event_design what is drawn on its plan - tables with their seats, chairs and items, loose items, which zone of the venue each stands in.",
   "get_packing_list is what goes out to the event; get_venue a venue's zones (sizes in metres, ceilings in cm) and fixed features; get_quote the quote's draft and totals (only for people who see money).",
   "Positions (atCm) are centimetres from the top-left corner of the zone named beside them; read a zone's name rather than coordinates when talking to the person.",
 ];

@@ -2,7 +2,7 @@
 import type { BenchSpec, Placement, Point, StageStair } from "./types";
 import { CHAIR_OFFSET_MM, CHAIR_W_MM } from "../studio/seating";
 import { type Footprint } from "../studio/footprint";
-import { BACKREST_THICK_MM, BENCH_DEPTH_MM, BENCH_TABLE_DEPTH_MM, BENCH_TOP_MM, benchDefaultDepth, benchIsNumbered, benchLayout, benchLayoutFor, benchSideRows, benchSpecOf, CHAIR_TABLE_MM, patchBenchSide, SEAT_WIDTH_MM, SOFA_BACK_MM, SOFA_DEFAULT_RUN_MM, SOFA_SEAT_MM, sofaFacingTable, standaloneBench, standaloneBenchSeats, type BenchLookup } from "./bench";
+import { BACKREST_THICK_MM, BENCH_DEPTH_MM, BENCH_TABLE_DEPTH_MM, BENCH_TOP_MM, benchDefaultDepth, benchIsNumbered, benchLayout, benchLayoutFor, benchSideRows, benchSpecOf, CHAIR_TABLE_MM, patchBenchSide, SEAT_WIDTH_MM, SOFA_BACK_MM, SOFA_DEFAULT_RUN_MM, SOFA_SEAT_MM, sofaFacingTable, standaloneBench, standaloneBenchSeats, looseBenchMember, type BenchLookup } from "./bench";
 
 // ponytail: self-check. Run: npm run check:bench
 const assert = (c: boolean, m: string) => {
@@ -230,4 +230,18 @@ assert(standaloneBenchSeats([loungeOnly, free("a")], benches) === 5, "…and the
 assert(patchBenchSide(undefined, "front", { kind: "sofa", notSeating: true }).front?.notSeating === true, "the switch is written on the side");
 assert(patchBenchSide(lounge, "front", { notSeating: false }).front?.notSeating === undefined, "…and taken off it");
 
+// ── A loose banquette as an edge item in the room (EVE-67): its box turned into the room.
+{
+  const lay = benchLayout(2000, 450, { back: { kind: "sofa" } });
+  const m = looseBenchMember({ id: "lb", variantId: "bench", layer: "floor", position: { x: 1000, y: 0 }, rotation: 90, scale: 1, quantity: 1 }, lay);
+  const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-6;
+  // Local box (±1000, ±225) turned a quarter: (x, y) → (−y, x), then to (1000, 0).
+  const want = [{ x: -1000, y: -225 }, { x: 1000, y: -225 }, { x: 1000, y: 225 }, { x: -1000, y: 225 }].map((q) => ({ x: 1000 - q.y, y: q.x }));
+  assert(m.shape.polygon.length === 4 && m.shape.polygon.every((q, k) => near(q, want[k])), "a loose banquette's polygon is the layout's box turned into the room");
+  assert(m.stageId === "lb" && m.itemId === "lb" && m.shape.kind === "bench" && !m.shape.inner, "…a bench of its own 'stage'");
+  assert(m.shape.widthMm === 2000 && m.shape.depthMm === 450 && m.shape.chairs.length === 0, "…its size, and none of its chairs (its own drawing keeps them)");
+  assert(m.shape.cushions.length === lay.cushions.length && m.shape.backs.length === lay.backs.length && m.shape.cushions.length > 0, "…its sofa cushions and backrests come with it");
+  const flipped = looseBenchMember({ id: "lb", variantId: "bench", layer: "floor", position: { x: 0, y: 0 }, rotation: 0, mirrored: true, scale: 2, quantity: 1 }, lay);
+  assert(near(flipped.shape.polygon[0], { x: 2000, y: -450 }) && flipped.shape.depthMm === 900, "…turned, flipped and scaled as it is drawn");
+}
 console.log("bench self-check passed");

@@ -193,7 +193,7 @@ export function ExpenseDrawer({
               className="w-full"
             />
             <p className="mt-1 text-xs text-muted">
-              משייכים לאירוע כדי לראות כמה הוא באמת הכניס. קנייה כללית למחסן — משאירים ריק.
+              משייכים לאירוע כדי לראות כמה הוא באמת הכניס. קנייה כללית למחסן - משאירים ריק.
             </p>
           </div>
 
@@ -214,7 +214,7 @@ export function ExpenseDrawer({
             checked={draft.paid}
             onChange={(on) => patch({ paid: on })}
             label="שולם"
-            hint={draft.paid ? "הכסף יצא." : "עדיין פתוח — יופיע כחוב בכרטיס הספק."}
+            hint={draft.paid ? "הכסף יצא." : "עדיין פתוח - יופיע כחוב בכרטיס הספק."}
           />
         </div>
 
