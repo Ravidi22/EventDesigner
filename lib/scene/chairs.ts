@@ -844,16 +844,20 @@ function chiavariBase(
   const frameParts: Part[] = [];
   const seatParts: Part[] = [];
   const legRTop = opts.legRTop ?? 14;
-  const legRBot = opts.legRBot ?? 11;
+  const legRBot = opts.legRBot ?? 9.5;
   const seatThick = opts.seatThick ?? 24;
   const seatBottom = seatZ - seatThick;
   const fxTop = w * 0.43;
   const fyTop = d * 0.42;
   const rxTop = w * 0.39;
   const ryTop = -d * 0.41;
-  const frontSplayX = 10;
-  const frontSplayY = 10;
-  const rearKickY = 26;
+  // The stance (Kiss fix cycle 3, round 14: every review read the legs as vertical, parallel and
+  // untapered). A Chiavari's rear legs kick back about 7° below the seat and its front legs splay a
+  // little forward and out; the rear feet stand a little wider than the posts.
+  const frontSplayX = 14;
+  const frontSplayY = 14;
+  const rearKickY = 55;
+  const rearSplayX = 12;
   const backRake = opts.backRakeMm ?? 34;
   const bamboo = opts.bamboo !== false;
 
@@ -872,7 +876,7 @@ function chiavariBase(
     legParts.push(legStick(fBot, fTop, legRBot, legRTop, [0.28, 0.54, 0.82], legsM));
 
     // Rear leg below seat + continuous raked back post above seat
-    const rBot = vec3(sx * (rxTop + 6), ryTop - rearKickY, 0);
+    const rBot = vec3(sx * (rxTop + rearSplayX), ryTop - rearKickY, 0);
     const rSeat = vec3(sx * rxTop, ryTop, seatBottom + 6);
     legParts.push(legStick(rBot, rSeat, legRBot, legRTop, [0.28, 0.54, 0.82], legsM));
 
@@ -897,7 +901,7 @@ function chiavariBase(
   const fR = vec3(-fL.x, fL.y, fz);
   frameParts.push(legStick(vec3(fL.x, fL.y, fz), fR, 8, 8, [0.25, 0.5, 0.75], frameM));
 
-  const rL = lerp3(vec3(-(rxTop + 6), ryTop - rearKickY, 0), vec3(-rxTop, ryTop, seatBottom + 6), 0.34);
+  const rL = lerp3(vec3(-(rxTop + rearSplayX), ryTop - rearKickY, 0), vec3(-rxTop, ryTop, seatBottom + 6), 0.34);
   const rR = vec3(-rL.x, rL.y, fz);
   frameParts.push(legStick(vec3(rL.x, rL.y, fz), rR, 8, 8, [0.25, 0.5, 0.75], frameM));
 
@@ -1180,7 +1184,7 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
 
       const base = chiavariBase(w, d, seatZ, seatZ, legsM, frame, isDiamond ? body : frame, {
         legRTop: isVenezia || isChanel ? 15 : 14,
-        legRBot: 11.5,
+        legRBot: 10,
         finials: false,
         seatThick: 26,
         backRakeMm: 36,
