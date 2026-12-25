@@ -424,8 +424,8 @@ const MASS_NAME: Partial<Record<Part["shape"], string>> = {
 export function signatureOf(s: Solid): string {
   const p = s.part;
   if (s.organic) return `${s.piece ?? "-"}|${p.shape}|${p.shape === "bloom" ? p.form : ""}`;
-  // The keys that are never geometry (parity.ts: run, asBuilt, tie, stackR) stay out too: every arm of a
-  // chandelier would be its own part by its `run`.
+  // The keys that are never geometry (lib/scene/parity-keys.ts NON_VISUAL_PART_KEYS: run, asBuilt, tie,
+  // stackR…) stay out too: every arm of a chandelier would be its own part by its `run`.
   const omit = new Set(["at", "rotDeg", "material", "segments", "seed", "piece", "phiStartDeg", "relief", ...NON_VISUAL_PART_KEYS]);
   const norm = (x: unknown): unknown => {
     if (typeof x === "number") return Math.round(x * 2) / 2;
