@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { amend, apply as applyAction, dispatch, undo, redo, initHistory, type Action, type History, type RetypedTable } from "@/lib/design-document/actions";
+import { amend, dispatch, initHistory, type Action, type History, type RetypedTable } from "@/lib/design-document/actions";
 import { designWrites } from "@/lib/studio/colour-writes";
+import { sketchEdits } from "@/lib/studio/sketch-history";
 import { dropOrphanPerches } from "@/lib/design-document/perch";
 import { keepTouching, typedWidth } from "@/lib/design-document/edge-touch";
 import { deleteSketchTemplate, fetchSketchTemplateContent, fetchSketchTemplates, saveSketchTemplate, setSketchPhoto } from "@/lib/studio/sketch-actions";
@@ -670,11 +671,11 @@ export function StudioScreen({
       // the same object and is not written back at all.
       // …and every carpet laid over a surface or a stage is laid again over it (lib/studio/cover.ts
       // adoptCovers): a lawn reshaped at /halls since reshapes its carpet now.
-      setHistory(initHistory(adoptCovers(adoptHung(saved, arrangedStructure(plan.structure, saved)), plan.structure, deckOf)));
+      resetHistory(initHistory(adoptCovers(adoptHung(saved, arrangedStructure(plan.structure, saved)), plan.structure, deckOf)));
     }
     // …and one with nothing saved yet opens EMPTY, whatever the screen's own history picked up before
     // the read landed (or while it had failed): that was drawn against nothing and saved nowhere.
-    else setHistory(initHistory(emptyDocument()));
+    else resetHistory(initHistory(emptyDocument()));
     // What is already on the server, so the first render after a restore doesn't write it straight
     // back. Against localStorage that redundant save was free; it is a round trip now.
     saves.restore(saved ?? null);
@@ -698,7 +699,7 @@ export function StudioScreen({
     const event = workspace?.event;
     if (!event || !plan.layoutTables.length || !wantsLayout(doc)) return;
     const { base, content, unmatched } = withLayout(doc, plan.layoutTables, catalog, { newId: uid, shades: event.shades, footprintOf: featureFootprint });
-    setHistory(dispatch(initHistory(base), { type: "loadDocument", content }));
+    resetHistory(dispatch(initHistory(base), { type: "loadDocument", content }));
     showHint(`נטענו ${content.tables.length} השולחנות של המקום${unmatched ? ` · ${unmatched} בלי פריט תואם בקטלוג` : ""} - Ctrl+Z מבטל`);
     // Run when the drawing is restored or the catalog lands — not on every edit after.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -801,50 +802,19 @@ export function StudioScreen({
 
   // --- edits, and where one gesture ends ---------------------------------------------------------
   //
-  // `act` is a discrete edit — one thing done once, one entry on the undo stack. `drag` is a frame
-  // of a gesture that is still happening: the FIRST frame opens an entry and every frame after it
-  // amends that same one, so a table dragged the length of the hall is one Ctrl+Z rather than the
-  // hundred it used to be (each of which held a whole copy of the document). `endDrag` closes it —
-  // the canvas calls it on pointerup, once per press that actually moved something.
-  //
-  // Whether the entry is already open is decided BEFORE setHistory is called, never inside the
-  // updater: an updater runs at render time, and a gesture that dispatches two actions in one frame
-  // (a carpet corner: resize, then re-centre) would otherwise see the flag already set by the time
-  // the first of them ran, and amend into the previous, unrelated edit.
+  // `act` is a discrete edit, `drag` a frame of a gesture still happening (the first frame opens ONE
+  // entry and every later one amends it), `endDrag` its end, `batch` several actions as one entry;
+  // `undoStep` / `redoStep` are Ctrl+Z / Ctrl+Y and the strip's pair, and `resetHistory` a drawing read
+  // afresh. They are built in lib (`sketchEdits`, lib/studio/sketch-history.ts) over this history and
+  // ONE gesture flag, which the colour picker's drags share (`designWrites`), so
+  // check:studio-colour-writes replays them over the real reducer.
   const gestureOpen = useRef(false);
-  const act = useCallback((a: Action) => {
-    gestureOpen.current = false;
-    setHistory((h) => prunePerches(dispatch(h, a)));
-  }, []);
-  const drag = useCallback((a: Action) => {
-    const open = gestureOpen.current;
-    gestureOpen.current = true;
-    setHistory((h) => (open ? amend(h, a) : dispatch(h, a)));
-  }, []);
-  const endDrag = useCallback(() => {
-    gestureOpen.current = false;
-    // What a drag cut away for good is settled once it ends — a frame may drop a neighbour banquette
-    // and the next give it back, so its dressing is judged only now (lib/design-document/perch.ts).
-    setHistory(prunePerches);
-  }, []);
+  const sketch = useMemo(() => sketchEdits({ update: setHistory, gesture: gestureOpen, tidy: prunePerches }), []);
+  const { act, drag, endDrag, batch, undo: undoStep, redo: redoStep, reset: resetHistory } = sketch;
   /** The colour fields' three ways into the history (EVE-186, lib/studio/colour-writes.ts): a pick is
    *  one entry, a drag in the picker ONE entry whatever its length, and its end closes it. Built from
    *  this history and its gesture flag, and handed to the inspector as they are. */
   const docWrites = useMemo(() => designWrites({ update: setHistory, gesture: gestureOpen, tidy: prunePerches }), []);
-  /** Several actions that are ONE thing the designer did — a paste, a multi-delete. The first opens
-   *  a history entry and the rest fold into it, so one Ctrl+Z takes the whole thing back. */
-  const batch = useCallback((actions: Action[]) => {
-    if (actions.length === 0) return;
-    gestureOpen.current = false;
-    // Every action run over the document first, and ONE entry pushed if anything changed. Opening
-    // the entry with the first action's dispatch folded the whole batch into the PREVIOUS edit
-    // whenever that first action happened to change nothing (a copy onto a table already wearing it,
-    // a ceiling-only design): one Ctrl+Z then took back both, or — on an empty history — nothing did.
-    setHistory((h) => {
-      const next = dropOrphanPerches(actions.reduce((doc, a) => applyAction(doc, a), h.present));
-      return next === h.present ? h : { present: next, past: [...h.past, h.present], future: [] };
-    });
-  }, []);
 
   // A save refused because the drawing changed elsewhere: say so, and read it again (the restore
   // effect above takes the new drawing, its revision and a fresh undo history).
@@ -6029,10 +5999,11 @@ export function StudioScreen({
         e.preventDefault();
       } else if (mod && !typing && isShortcut(e, "z")) {
         e.preventDefault();
-        setHistory((h) => (e.shiftKey ? redo(h) : undo(h)));
+        if (e.shiftKey) redoStep();
+        else undoStep();
       } else if (mod && !typing && isShortcut(e, "y")) {
         e.preventDefault();
-        setHistory((h) => redo(h));
+        redoStep();
       } else if (mod && !typing && (isShortcut(e, "c") || isShortcut(e, "x"))) {
         // Text the designer highlighted somewhere on the page is what Ctrl+C means there, and the
         // browser is already about to do the right thing with it. The plan waits its turn.
@@ -6132,7 +6103,7 @@ export function StudioScreen({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [deleteSelection, copy, cut, paste, duplicate, groupAny, ungroupAny, selectAll, restack, selected, docRefs, toggleLock, activeEdge, removeStair, stageFill, deckKey, pickDeck, dressing, nudgeDressing, backToGroup, copyEdge, cutEdge, duplicateEdge, pasteEdge, settingPiece, act, doc]);
+  }, [deleteSelection, copy, cut, paste, duplicate, groupAny, ungroupAny, selectAll, restack, selected, docRefs, toggleLock, activeEdge, removeStair, stageFill, deckKey, pickDeck, dressing, nudgeDressing, backToGroup, copyEdge, cutEdge, duplicateEdge, pasteEdge, settingPiece, act, undoStep, redoStep, doc]);
 
   // --- the right-click menu ------------------------------------------------------------------------
   // The same verbs the bar offers, where the pointer already is. The menu is built the instant the
@@ -6737,8 +6708,8 @@ export function StudioScreen({
             onContextMenuAt={coverMenuAt}
             onFloorMenu={floorMenu}
             // The strip's own undo/redo pair — the keyboard's Ctrl+Z / Ctrl+Y stay this screen's.
-            onUndo={() => setHistory(undo)}
-            onRedo={() => setHistory(redo)}
+            onUndo={undoStep}
+            onRedo={redoStep}
             canUndo={history.past.length > 0}
             canRedo={history.future.length > 0}
             onResizePlacement={(id, sizeMm, position) => {

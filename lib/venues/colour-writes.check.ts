@@ -20,7 +20,7 @@
 //      (lib/colour/control-wiring.ts, EVE-186).
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { filesUnder, hostPins, reachedFrom, readSource as read, unwired, type PinRules } from "@/lib/colour/control-wiring";
+import { buildShape, declaredShapes, filesUnder, handedOnAsWrites, hostPins, reachedFrom, readSource as read, unwired, type PinRules } from "@/lib/colour/control-wiring";
 import { gestureOpenAfter, stackAfter, type HistoryOp, type Stack } from "@/lib/studio/use-history";
 import type { ElementStyle } from "@/lib/element-style";
 import { doorLookOf } from "./door-look";
@@ -276,11 +276,27 @@ assert(pins("x.tsx", `const planWrites = useMemo(() => structureWrites({ ...hist
 assert(pins("x.tsx", `const props = { writes: { apply, live: apply, settle: () => {} } };`).length === 3, "pin canary: selection props with writes of their own");
 assert(pins("x.tsx", `<ZoneDialog writes={zoneWrites(hist, z?.id ?? "")} /><Bar writes={writes} />`).length === 0, "pin canary: the factories' writes handed on");
 assert(pins("x.tsx", `<ColorField label="x" value={v} onChange={(c) => apply(w(c))} onLive={(c) => apply(w(c)) } onCommit={settle} />`).length === 1, "pin canary: a control in a host wired by a pair of its own, not the spread (EVE-186)");
+assert(pins("x.tsx", `const writes = { ...planWrites, live: planWrites.apply }; <StyleFields {...styleWrites(writes, w)} />`).length === 2, "pin canary: a local writes that bends the factory's");
+assert(pins("x.tsx", `const writes = mine(); <StyleFields {...styleWrites(writes, w)} />`).length === 1, "pin canary: a local writes of its own, spread");
+
+// The pins pin what the writes DO, not how a line is spelled (EVE-189): somebody else's object with a
+// `live` or a `settle`, a `writes` that is not colour writes, and the factory's build laid out
+// differently all pass.
+assert(pins("x.tsx", `const cam = { live: true }; const t = { settle: 300 };`).length === 0, "pin canary: an object with a live or a settle that is not writes passes");
+assert(pins("x.tsx", `function f() { const writes = rows.filter(Boolean); return writes.length; }`).length === 0, "pin canary: a variable named writes that is not colour writes passes");
+assert(pins("x.tsx", `const writes = planWrites; <StyleFields {...styleWrites(writes, w)} />`).length === 0, "pin canary: a local writes that IS the factory's passes");
+assert(pins("x.tsx", `const planWrites = useMemo(\n  () =>\n    structureWrites(hist, settleWalls),\n  [hist],\n);`).length === 0 && pins("x.tsx", `const planWrites = structureWrites(hist, settleWalls);`).length === 0, "pin canary: planWrites laid out on several lines, or without the memo, is the same build");
+assert(buildShape("useMemo(() => designWrites({ update: setHistory, gesture: gestureOpen, tidy: prunePerches }), [])") === buildShape("designWrites({\n  tidy: prunePerches,\n  gesture: gestureOpen,\n  update: setHistory,\n})"), "pin canary: an object's keys in another order are the same build");
 
 const pinFindings = HOSTS.flatMap((rel) => pins(rel, read(rel)));
 assert(pinFindings.length === 0, `a /halls host builds or bends the colour writes instead of passing the factories' through:\n  ${pinFindings.join("\n  ")}`);
-const screen = read(`${HALLS_DIR}/halls-screen.tsx`);
-assert(screen.includes(`const planWrites = ${PLAN_WRITES};`) && /\bwrites: planWrites,/.test(screen) && /writes=\{zoneWrites\(hist, /.test(screen), "halls-screen builds the bar's writes and the zone dialog's from the factories");
+const SCREEN = `${HALLS_DIR}/halls-screen.tsx`;
+const screen = read(SCREEN);
+const handed = handedOnAsWrites(SCREEN, screen);
+assert(
+  (declaredShapes(SCREEN, screen).get("planWrites") ?? []).includes(buildShape(PLAN_WRITES)) && handed.includes("planWrites") && handed.some((t) => /^zoneWrites\(hist, /.test(t)),
+  "halls-screen builds the bar's writes and the zone dialog's from the factories, and hands them on",
+);
 
 // The rest of what /halls renders: every module the page reaches (imports, re-exports, `import()`),
 // read for a colour control that is not wired. One that hosts one is a /halls colour field too.
