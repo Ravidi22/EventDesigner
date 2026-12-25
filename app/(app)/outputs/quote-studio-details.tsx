@@ -9,8 +9,9 @@ import { SwitchRow } from "@/components/toggle";
 
 // The studio's own details AS THE QUOTE PRINTS THEM — logo, phone, email, Instagram, the owner's
 // name and signature, בס״ד — editable from the quote screen itself. They are the studio's settings
-// (the same row /settings edits), so a designer who notices on the quote that the phone number is
-// missing fixes it once, here, for every quote after this one.
+// (the same row /settings edits), so the owner who notices on the quote that the phone number is
+// missing fixes it once, here, for every quote after this one. That row is the OWNER's alone
+// (saveSettings, EVE-162): anyone else sees the same fields, inert, and nothing here ever saves.
 
 /** Which of the details a client would miss on the quote. */
 export function missingDetails(s: BusinessSettings | null): string[] {
@@ -27,7 +28,16 @@ export function missingDetails(s: BusinessSettings | null): string[] {
 
 /** The fields, as the end panel's "פרטי הסטודיו" group draws them (2026-11-11 — they were a
  *  popover off the quote's edit card, which is gone): one column, the panel is 264px inside. */
-export function QuoteStudioDetails({ settings, onChange }: { settings: BusinessSettings; onChange: (next: BusinessSettings) => void }) {
+export function QuoteStudioDetails({
+  settings,
+  onChange,
+  readOnly = false,
+}: {
+  settings: BusinessSettings;
+  onChange: (next: BusinessSettings) => void;
+  /** Not the owner: the fields are shown as the quote prints them, and never saved. */
+  readOnly?: boolean;
+}) {
   // Debounced like the settings screen: every field here autosaves (lib/settings/actions.ts).
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const latest = useRef<BusinessSettings | null>(null);
@@ -39,6 +49,7 @@ export function QuoteStudioDetails({ settings, onChange }: { settings: BusinessS
     [],
   );
   const patch = (p: Partial<BusinessSettings>) => {
+    if (readOnly) return;
     const next = { ...settings, ...p };
     onChange(next);
     latest.current = next;
@@ -50,8 +61,12 @@ export function QuoteStudioDetails({ settings, onChange }: { settings: BusinessS
   };
 
   return (
-    <div className="space-y-3">
-      <p className="text-xs leading-relaxed text-muted">נשמרים בהגדרות הסטודיו ומופיעים בכל הצעה: הלוגו בראש, פרטי הקשר בתחתית כל עמוד, החתימה בסוף.</p>
+    <fieldset disabled={readOnly} className={`m-0 min-w-0 space-y-3 border-0 p-0 ${readOnly ? "[&_input]:bg-bg" : ""}`}>
+      <p className="text-xs leading-relaxed text-muted">
+        {readOnly
+          ? "נלקחים מפרטי העסק ומופיעים בכל הצעה. רק בעלי העסק יכולים לשנות אותם, בהגדרות."
+          : "נשמרים בהגדרות הסטודיו ומופיעים בכל הצעה: הלוגו בראש, פרטי הקשר בתחתית כל עמוד, החתימה בסוף."}
+      </p>
       <TextField label="טלפון" type="tel" dir="ltr" value={settings.phone} onChange={(phone) => patch({ phone })} className="text-end" />
       <TextField label="דוא״ל" type="email" dir="ltr" value={settings.email} onChange={(email) => patch({ email })} className="text-end" />
       <TextField label="אינסטגרם" dir="ltr" value={settings.instagram} onChange={(instagram) => patch({ instagram })} placeholder="iritdesign" className="text-end" />
@@ -61,6 +76,6 @@ export function QuoteStudioDetails({ settings, onChange }: { settings: BusinessS
         <ImageField label="חתימה" value={settings.signatureUrl} onChange={(signatureUrl) => patch({ signatureUrl })} kind="signature" className="h-20 w-full" />
       </div>
       <SwitchRow checked={settings.showBsd} onChange={(showBsd) => patch({ showBsd })} label="בס״ד בראש כל עמוד" />
-    </div>
+    </fieldset>
   );
 }
