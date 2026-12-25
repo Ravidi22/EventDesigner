@@ -90,13 +90,31 @@ Better Auth's `/send-verification-email` with a session answers EMAIL_MISMATCH u
 
 R2 has no "size of a prefix" call: the answer is a listing, a page of up to 1000 keys per request, each request billed. Doing that for every business on every list load would be slow and would cost money for a number nobody asked for. So the drawer asks once when it opens, says when it counted ("חושב לפני רגע"), and "חישוב מחדש" asks again. The listing parser learned to keep `<Size>` beside each key; the local driver stats each file it holds.
 
-## **The read-only pool (lib/db/read-only.ts).**
+## **The read-only pool runs every statement in its own `BEGIN READ ONLY`, and sets nothing on a session (2026-12-25, PR #118 review).**
 
-Decision 1a: view-as is the real app, so the only guarantee that it cannot change anything is one the database gives. A request that is marked read-only gets a second pool whose every session starts with `default_transaction_read_only=on` (sent as `options`, since Neon's pooler drops a bare startup parameter but forwards `options`). Any INSERT, UPDATE or DELETE then fails in Postgres, including in an action nobody remembered to guard.
+Decision 1a: view-as is the real app, so the only guarantee that it cannot change anything is one the database gives. A request that is marked read-only gets a second pool, and on it any INSERT, UPDATE or DELETE fails in Postgres, including in an action nobody remembered to guard.
+
+**How, now (lib/db/read-only-pool.ts).** The client drizzle gets for that pool runs every statement in a `BEGIN READ ONLY … COMMIT` of its own, and a drizzle transaction is one `BEGIN READ ONLY`, whatever access mode it asked for. Each transaction runs `select 1` first: after a snapshot, Postgres refuses `SET TRANSACTION READ WRITE` ("transaction read-write mode must be set before any query"). Statements that would end the transaction or change the session (COMMIT, END, ROLLBACK, ABORT, PREPARE TRANSACTION, BEGIN, START, SAVEPOINT, RELEASE, SET, RESET, DISCARD, DO, CALL, and any `set_config()`) are refused before they are sent, and every query goes by the extended protocol, which takes one statement only. The client has only what drizzle calls (`unsafe`, `begin`, `savepoint`, `options`), so a caller of `db().$client` fails instead of slipping past.
+
+**Why not the session setting, which the first version used.** It set `default_transaction_read_only=on` on every session of the pool (a `-c` startup option; Neon forwards `options` and drops a bare startup parameter). The review found two problems:
+- **SQL could undo it.** `SET TRANSACTION READ WRITE`, `sql.begin("read write")` (which drizzle's `accessMode: "read write"` emits), `SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE` and `set_config('default_transaction_read_only','off',false)` all went through on PG 18, and the two session-level forms persisted on the pooled connection for every later view request.
+- **The pooler, the other way.** Production reaches Postgres through Neon's pooler (PgBouncer, transaction mode), where one server connection serves whichever client has a transaction next. Nothing proved that a server connection opened with the read-only option would never be handed to an ordinary request, whose writes would then fail for other businesses.
+
+Two fixes were offered: connect the read pool to the DIRECT host with one or two connections, or run each statement in its own read-only transaction. The direct host is `DIRECT_URL`, which the app does not have at runtime (`.env.example`: migrations take it, the app takes the pooled `DATABASE_URL`), so it would have meant a new production variable. The per-statement transaction needs nothing, and it is leak-proof by construction: the pool never changes a session, so there is nothing for the pooler to hand on, and a transaction is exactly the unit the pooler hands out.
+
+**The cost.** A view's statement is four round trips (BEGIN, the snapshot, the statement, COMMIT) instead of one. Only an operator's view pays it.
+
+**The belt: `check:read-only-escapes`.** It fails on `read write`, `accessMode`, `SESSION CHARACTERISTICS`, `transaction_read_only` and `set_config(` anywhere in lib/, app/ and components/, comments included, outside the read-only modules and their verify. It plants each form first, to show it can fail. A Postgres role with SELECT-only grants for the read pool would let SQL undo nothing at all; that is possible later hardening, not needed while this holds.
+
+**Proved by `npm run db:verify:read-only`:** each escape above tried and refused, the session's `default_transaction_read_only` still `off` after all of them, the snapshot rule checked on a raw connection, the next unmarked request writable, and three views held open beside six ordinary requests (each view refused, each ordinary write through).
+
+## **ONE marking path: `markReadOnly()` on Next's WorkStore (lib/db/read-only.ts).**
 
 The mark lives on Next's per-request WorkStore. The file records the two holders that were tried and failed (React `cache()` does not hold inside a server action; `AsyncLocalStorage.enterWith` does not reach the caller of an awaited helper, which is exactly what `currentSession()` is), and the four shapes that were proved under `next dev` and `next build` + `next start`.
 
-**Known limit:** `SET TRANSACTION READ WRITE` inside the read-only pool is accepted by Postgres, so no app code may issue it. Nothing does today.
+**Why one path (PR #118 review, finding 2).** The first version had two: requests called `markReadOnly()`, scripts set a flag of their own (`actReadOnlyForScript`). The review turned `markReadOnly()` into a no-op and `db:verify:view-as` still passed, so CI could not see the path production relies on. Now `currentSession()` always calls `markReadOnly()`, which throws where there is no request; a script runs its view inside `asOneRequestForScript()`, which gives it a store of its own (Next's `workAsyncStorage.run`). A plain tsx script has no `globalThis.AsyncLocalStorage`, so Next's stores would be fakes there: lib/db/script-async-storage.ts, imported first (lib/db/isolation/env.ts does it), supplies the one a server has. With the same no-op, the verify now fails in steps 2 and 3.
+
+**The request-level probe.** The in-process run proves the mark's logic; only a real server proves Next's own store still carries it. `npm run db:probe:view-as`, against a running `next dev` or `next start`, signs an operator in, opens a view and checks that a view request is refused where the same request without the view goes through. Run it on every Next upgrade.
 
 The first PR (#112) shipped the pool with nothing marking a request; the view-as PR added the one place that marks.
 
@@ -112,7 +130,13 @@ The first PR (#112) shipped the pool with nothing marking a request; the view-as
 
 **Ending a view must write**, so `endView` cannot ask `currentSession()` (that would mark the request). It reads the cookie and `sessionIgnoringView()` itself, and ends only a view whose `operator_user_id` is the person really signed in. For anyone else it clears a cookie that meant nothing, which is why it needs no operator gate. Signing out in the middle of a view ends it the same way.
 
-**While viewing, /admin is a 404**, because the session is the owner's and the owner is not an operator. The band's "יציאה מצפייה" is the way back.
+**While viewing, /admin is a 404**, because the session is the owner's and the owner is not an operator. `operatorOf` also answers false for any session with `viewing`, so a view of a business whose owner happens to be another operator does not open that operator's desk. The band's "יציאה מצפייה" is the way back.
+
+**The owner shown is the oldest active owner who is not disabled (PR #118 review).** Before, a disabled oldest owner was shown in place of an active one, and the "no active owner" refusal never fired.
+
+**One live view per operator, atomically (PR #118 review).** Ending the earlier views and inserting the new row ran with no lock, so two `startView` calls at the same moment left two live rows, and the orphan read "צופה עכשיו" for 30 minutes. `openView` now locks the operator's own `users` row `FOR UPDATE` first, then ends every unended view of theirs (a live one now, an expired one at its own `ends_at`, so its length stays true) and inserts. A partial unique index in 0042 was the other way; the lock needs no schema change.
+
+**Not "every write is refused".** Better Auth reads the operator's cookie through its own handle and may refresh the operator's `auth_sessions` row, and `last_seen_at` is stamped as on any visit. Those are the operator's own rows. What the database refuses is every write the view's request makes through `db()`, which is every write to the business.
 
 **30 minutes, one at a time (D4).** Long enough to follow a bug report through the app, short enough that a forgotten tab does not stay a view for the afternoon. The band counts down and ends the view at 0; the cookie expires with the row in any case.
 
@@ -132,11 +156,19 @@ Postgres stops writes. It does not stop a mail, a file, or a call to Google. So 
 - **Files:** `fileDriver()` returns a store that reads but refuses `upload` and `remove`. Every upload ticket and every delete goes through it. The local upload route checks too.
 - **The export route:** nothing is downloaded on the business's behalf.
 - **Better Auth:** `callAuth`. Better Auth writes through the handle it was built with, not the view's, and it acts on the cookie it is sent, which is the OPERATOR's. A password change during a view would have changed the operator's password while the action believed it was the owner's.
-- **Google:** the API seam and the token exchange. The owner's calendars are not read on their behalf; `fetchGoogleBusy` answers an empty list.
+- **Google:** the API seam, the token exchange, the account lookup, and `revokeRefreshTokens`. The owner's calendars are not read on their behalf; `fetchGoogleBusy` answers an empty list. The revoke was the review's must-fix: `disconnect()` revokes the token at Google BEFORE it deletes the row, so under a view the owner's real token died at Google while the database then refused the delete and the row stayed. The refusal is the revoke's first line, which covers its three callers.
+- **The local file folder:** `writeLocalFile` and `removeLocalFile` (lib/files/driver-local.ts), and `putFile` and `copyFileInto` before either store is asked. With the R2 driver the upload ticket was already refused; the local driver wrote straight to `.uploads/`.
+- **Reads that write:** `fetchProducts` adopts a studio's legacy table designs on its first read. Under a view it shows them adopted, in memory, and writes nothing; the owner's own next read adopts them.
+
+**Every outbound call reachable from an action, and what stops it under a view** (grep of `fetch(` in lib/ and app/, 2026-12-25): Resend (`sendEmail`, `sendLater`), Google API (`api.ts` `call`), Google token and account (`oauth.ts`), Google revoke (`sync.ts`), R2 delete (`fileDriver().remove`), R2 PUT (`putFile`, `copyFileInto`, the upload ticket), R2 GET of the source in `copyFileInto` (refused first). R2's listing (`list`, `usage`) is a read with the app's own credentials and stays allowed (the close preview counts photos). Cloudflare Turnstile is asked before anyone is signed in, so never inside a view. `app/(app)/outputs/quote-pdf.ts` runs in the browser.
+
+**The sweep hears the network (PR #118 review, finding 3).** `db:verify:view-as` replaces `globalThis.fetch` with a recorder for the whole run, sets fake Google, R2 and Resend values, and gives every viewed owner a sealed Google connection, so the branches that would call out do run. Any call made under a view fails the run, except a GET or HEAD of the business's own files at R2. With the revoke's refusal taken out, the sweep fails naming `lib/google/actions.ts#disconnectGoogle: POST https://oauth2.googleapis.com/revoke`. A positive control shows the recorder hears the same disconnect when the owner makes it outside a view.
 
 `auth()` throws if it would be built for the first time inside a view: it keeps its handle for the life of the process, and a read-only one would break every sign-in after it. In the app this cannot happen, since `currentSession()` builds it to read the cookie before the view marks the request; the throw makes sure it would fail loudly if it ever did.
 
 ## **The band (components/view-as-band.tsx)**
+
+/meeting and /present sit outside the (app) layout, so they have no band (a client may be watching), but they are wrapped in `ViewOnlyProvider` too, so a refused step or like shows the view's toast instead of a raw error (PR #118 review).
 
 The band is the (app) layout's, drawn from `session.viewing`: "צפייה בלבד · <business>", what is blocked, the minutes left and "יציאה מצפייה". It only says it: the database is what enforces it.
 

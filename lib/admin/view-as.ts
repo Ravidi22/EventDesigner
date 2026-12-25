@@ -9,7 +9,7 @@
 // signed-in operator, be unended and unexpired, or the cookie means nothing and the person is
 // themselves. Writing the row and the business's audit line ("צוות Eve צפה בעסק", DECIDE 2a) happen
 // in one transaction, so there is never a view the business cannot see in its log.
-import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, sql } from "drizzle-orm";
 import { adminViews, organizationClosures, organizations, users } from "@/lib/db/schema";
 import { recordAudit, type Database } from "@/lib/audit/write";
 import type { OrgKind } from "@/lib/auth/kinds";
@@ -30,12 +30,21 @@ export interface LiveView {
   ownerId: string;
 }
 
-/** The person a view shows the business as: the oldest active owner. None = nothing to show. */
+/** The person a view shows the business as: the oldest active owner. None = nothing to show. An owner
+ *  an operator disabled is not active (PR #118 review): the view skips to the next, or refuses. */
 async function ownerOf(database: Database, organizationId: string): Promise<string | null> {
   const [row] = await database
     .select({ id: users.id })
     .from(users)
-    .where(and(eq(users.organizationId, organizationId), eq(users.role, "owner"), eq(users.state, "active"), eq(users.kind, "studio")))
+    .where(
+      and(
+        eq(users.organizationId, organizationId),
+        eq(users.role, "owner"),
+        eq(users.state, "active"),
+        eq(users.kind, "studio"),
+        isNull(users.disabledAt),
+      ),
+    )
     .orderBy(asc(users.createdAt), asc(users.id))
     .limit(1);
   return row?.id ?? null;
@@ -73,7 +82,10 @@ export async function viewRefusal(database: Database, operatorOrgId: string | nu
   return null;
 }
 
-/** Open a view: end the operator's earlier live views, write the row and the business's audit line. */
+/** Open a view: end the operator's earlier views, write the row and the business's audit line. ONE
+ *  LIVE VIEW PER OPERATOR, atomically (PR #118 review): the transaction first locks the operator's own
+ *  users row, so a second startView at the same moment waits, then ends what the first opened. No
+ *  index in 0042 needed for it. */
 export async function openView(
   database: Database,
   operator: { userId: string; organizationId: string | null },
@@ -85,11 +97,13 @@ export async function openView(
   const [org] = await database.select({ kind: organizations.kind }).from(organizations).where(eq(organizations.id, organizationId)).limit(1);
   const orgKind: OrgKind = org?.kind ?? "studio";
   return database.transaction(async (tx) => {
-    // One view at a time (D4): opening a second ends the first.
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, operator.userId)).for("update");
+    // One view at a time (D4): opening a second ends the first. A view that ran out unended is stamped
+    // at its own end, so the יומן צפייה keeps how long it really lasted (viewMinutes).
     await tx
       .update(adminViews)
-      .set({ endedAt: now })
-      .where(and(eq(adminViews.operatorUserId, operator.userId), isNull(adminViews.endedAt), gt(adminViews.endsAt, now)));
+      .set({ endedAt: sql`least(${adminViews.endsAt}, ${now.toISOString()}::timestamptz)` })
+      .where(and(eq(adminViews.operatorUserId, operator.userId), isNull(adminViews.endedAt)));
     const endsAt = new Date(now.getTime() + VIEW_MINUTES * 60_000);
     const [view] = await tx.insert(adminViews).values({ operatorUserId: operator.userId, organizationId, startedAt: now, endsAt }).returning({ id: adminViews.id });
     await recordAudit(tx, { organizationId, actorUserId: null, action: "admin.viewed", summary: "צוות Eve צפה בעסק", people: {}, details: { viewId: view.id } });

@@ -10,6 +10,7 @@
 // clause, always.
 import { and, eq, or, sql, type SQLWrapper } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { inViewAs } from "@/lib/admin/in-view";
 import { currentActor, currentOrg } from "@/lib/db/org";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { revalidateCatalog } from "@/lib/db/revalidate";
@@ -76,17 +77,24 @@ export async function fetchProducts(): Promise<Product[]> {
     readCatalog(),
   ]);
   let [rows, variantRows] = catalog;
-  if (settings?.designs) {
+  // An operator's read-only view (EVE-41) adopts nothing: adopting writes, and the view's database
+  // would refuse it and fail the whole read (PR #118 review). The designs are shown as adopted, in
+  // memory only; the owner's own next read adopts them for real.
+  const viewing = inViewAs();
+  const adoptedInView = settings?.designs && viewing ? tableDesignProducts(organizationId, settings.designs) : [];
+  if (settings?.designs && !viewing) {
     await adoptTableDesigns(organizationId, settings.designs);
     [rows, variantRows] = await readCatalog();
   }
-  if (rows.length === 0) return [];
+  if (rows.length === 0 && adoptedInView.length === 0) return [];
 
   // Which rows are the studio's built-ins is derived from their ids (./standard/built-ins.ts), never
   // stored. A supplier has no kit: what it sells in those categories is ordinary stock.
   // So is which chair a table with none sits in (./standard/default-chair.ts) — by a rule, never by
   // the order these rows came back in.
-  const list = toProducts(rows, variantRows);
+  const stored = toProducts(rows, variantRows);
+  const have = new Set(stored.map((p) => p.id));
+  const list = [...stored, ...adoptedInView.filter((p) => !have.has(p.id))];
   if (organizationKind === "supplier") return list;
   const createdAt = new Map(rows.map((r) => [r.id, r.createdAt]));
   return markDefaultChair(markBuiltIns(list, organizationId), organizationId, (id) => createdAt.get(id));
@@ -99,8 +107,18 @@ export async function fetchProducts(): Promise<Product[]> {
  *  second run after a failure between the two writes) add nothing twice. Handed the setting the
  *  catalog read already fetched; called only when it is not empty. */
 async function adoptTableDesigns(organizationId: string, stored: NonNullable<typeof studioSettings.$inferSelect.tableDesigns>): Promise<void> {
+  const rows = tableDesignProducts(organizationId, stored).map((product) => toProductRow(product, organizationId));
+  await db().transaction(async (tx) => {
+    if (rows.length) await tx.insert(products).values(rows).onConflictDoNothing();
+    await tx.update(studioSettings).set({ tableDesigns: null, updatedAt: new Date() }).where(eq(studioSettings.organizationId, organizationId));
+  });
+}
+
+/** The legacy table designs as the catalog rows they become: what adoptTableDesigns writes, and what
+ *  an operator's view shows without writing it. */
+function tableDesignProducts(organizationId: string, stored: NonNullable<typeof studioSettings.$inferSelect.tableDesigns>): Product[] {
   const designs = stored.filter((d) => d && typeof d.id === "string" && typeof d.name === "string" && Array.isArray(d.items) && d.items.length > 0);
-  const rows = designs.map((d) => {
+  return designs.map((d) => {
     const composition = fromTableDesign(d, (i) => uuidV5(`table-design/${d.id}/${i}`, organizationId));
     // A design with a frame measures the table it was dressed on; one without, the spread of its items.
     const reach = (axis: "x" | "y") => Math.max(...d.items.map((it) => Math.abs(it.position[axis]))) * 2 + 400;
@@ -112,11 +130,7 @@ async function adoptTableDesigns(organizationId: string, stored: NonNullable<typ
       layer: "table",
       composition,
     };
-    return toProductRow(product, organizationId);
-  });
-  await db().transaction(async (tx) => {
-    if (rows.length) await tx.insert(products).values(rows).onConflictDoNothing();
-    await tx.update(studioSettings).set({ tableDesigns: null, updatedAt: new Date() }).where(eq(studioSettings.organizationId, organizationId));
+    return product;
   });
 }
 
