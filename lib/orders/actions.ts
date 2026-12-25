@@ -9,10 +9,12 @@
 // not its catalog, not what it pays anyone else.
 //
 // ⚠ COST SIDE. An order line carries the studio's unit cost, so this module is on the same side of
-// the line as lib/suppliers/ — never imported by a client-facing surface (npm run check:costs).
+// the line as lib/suppliers/ — never imported by a client-facing surface (npm run check:costs). And
+// the studio's half is never crew's (EVE-172): it starts with moneyActor() and refuses crew by a throw.
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentActor } from "@/lib/db/org";
+import { moneyActor } from "@/lib/team/role-guard";
 import { orderLines, orders, organizations, studioSettings, suppliers } from "@/lib/db/schema";
 import { notify, studioRecipients } from "@/lib/notifications/write";
 import { shortDay } from "@/lib/notifications/types";
@@ -93,9 +95,9 @@ async function presentedName(organizationId: string): Promise<string> {
 
 // ── The studio's half ──────────────────────────────────────────────────────────────────────────
 
-/** Every order this studio sent, newest first. */
+/** Every order this studio sent, newest first. Owners and designers: the lines carry the cost. */
 export async function fetchOrders(): Promise<Order[]> {
-  const { organizationId } = await currentActor();
+  const { organizationId } = await moneyActor();
   const rows = await db()
     .select({ order: orders, supplierName: suppliers.name })
     .from(orders)
@@ -138,13 +140,13 @@ export async function sendOrder(input: {
   note?: string;
   lines: OrderLineInput[];
 }): Promise<Order[]> {
+  const { organizationId } = await moneyActor();
   assertId(input?.supplierId, "supplierId");
   assertDate(input.windowFrom, "windowFrom");
   assertDate(input.windowTo, "windowTo");
   if (input.windowFrom > input.windowTo) throw new Error("windowFrom must not be after windowTo");
   assertLines(input.lines);
   const note = String(input.note ?? "").trim().slice(0, 2000);
-  const { organizationId } = await currentActor();
   const database = db();
 
   const [supplier] = await database
@@ -194,9 +196,9 @@ export async function sendOrder(input: {
 /** The studio's own mark on an order — what it does for a supplier with no account, and the one
  *  way to close an order whose supplier never answered in-app. */
 export async function setOrderStatus(id: string, status: OrderStatus): Promise<Order[]> {
+  const { organizationId } = await moneyActor();
   assertId(id, "id");
   if (!isOrderStatus(status)) throw new Error("bad status");
-  const { organizationId } = await currentActor();
   await db()
     .update(orders)
     .set({ status, answeredAt: new Date() })
