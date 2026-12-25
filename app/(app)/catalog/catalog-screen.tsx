@@ -102,7 +102,7 @@ export function CatalogScreen({
 
   const deleteProduct = async (id: string) => {
     const { archived } = await remove(id);
-    setNotice(archived ? "המוצר משובץ באירועים או בפריט מורכב ולכן הועבר לארכיון — ההצבות נשמרו." : null);
+    setNotice(archived ? "המוצר משובץ באירועים או בפריט מורכב ולכן הועבר לארכיון - ההצבות נשמרו." : null);
   };
   const confirmDelete = () => {
     // Closed first, and the delete is not awaited: the row is gone from the list the moment the
@@ -193,7 +193,7 @@ export function CatalogScreen({
     a.click();
     URL.revokeObjectURL(url);
     const scope = hasActiveFilters({ ...filters, search }) ? " (לפי הסינון הפעיל)" : "";
-    setNotice(`יוצאו ${stock.length} מוצרים לקובץ${scope}. הקובץ כולל עלויות — פנימי בלבד.`);
+    setNotice(`יוצאו ${stock.length} מוצרים לקובץ${scope}. הקובץ כולל עלויות - פנימי בלבד.`);
   };
 
   // "No products yet" and "not loaded yet" look identical in the data and mean opposite things —
@@ -225,7 +225,7 @@ export function CatalogScreen({
         <EmptyState
           icon={PackagePlus}
           title="הקטלוג עדיין ריק"
-          body="הקטלוג הוא מאגר הפריטים שאיתו תלביש כל אירוע — מפות, כיסאות, שנדליירים ועוד. כל פריט שתוסיף כאן יהיה זמין לגרירה על מפת האולם, ויזין אוטומטית את רשימת הציוד ואת הצעת המחיר."
+          body="הקטלוג הוא מאגר הפריטים שאיתו תלביש כל אירוע - מפות, כיסאות, שנדליירים ועוד. כל פריט שתוסיף כאן יהיה זמין לגרירה על מפת האולם, ויזין אוטומטית את רשימת הציוד ואת הצעת המחיר."
           action={
             <Button onClick={() => setEditing(blankProduct())}>
               <Plus className="h-4 w-4" strokeWidth={2.5} />

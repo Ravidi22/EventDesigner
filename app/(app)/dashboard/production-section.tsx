@@ -110,7 +110,7 @@ export function ProductionSection({ event, onChanged }: { event: EventSummary; o
 
             {data.proposalSince !== undefined && (
               <Row label="לקוח">
-                <Warn>הלקוח שלח שינויים לסקיצה {sinceLabel(data.proposalSince)} — ממתינים לתשובה</Warn>
+                <Warn>הלקוח שלח שינויים לסקיצה {sinceLabel(data.proposalSince)} - ממתינים לתשובה</Warn>
               </Row>
             )}
           </dl>
@@ -179,7 +179,7 @@ function Equipment({ data }: { data: EventProduction }) {
         </p>
       )}
       {r.owned.length === 0 && r.sourced.length === 0 && <Quiet>אין פריטים בסקיצה</Quiet>}
-      {!data.measured && <Quiet>כמויות הווילונות נספרו לפי הקטלוג — תוכנית המתחם לא נגישה.</Quiet>}
+      {!data.measured && <Quiet>כמויות הווילונות נספרו לפי הקטלוג - תוכנית המתחם לא נגישה.</Quiet>}
       {short.length > 0 && (
         <ul className="mt-2 space-y-1">
           {short.map((l) => (
@@ -201,7 +201,7 @@ function Equipment({ data }: { data: EventProduction }) {
             <li key={l.variantId}>
               <Warn>
                 {l.label}: <span className="nums">{formatAmount(l.needed, "unit")} {l.unitLabel}</span>
-                {l.state === "declined" ? " — הספק דחה" : " — ללא הזמנה"}
+                {l.state === "declined" ? " - הספק דחה" : " - ללא הזמנה"}
                 {l.supplierName && <span className="font-normal"> ({l.supplierName})</span>}
               </Warn>
             </li>

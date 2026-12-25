@@ -54,7 +54,7 @@ export function EntitiesPanels({ entities, onEntities, owner }: { entities: Lega
       >
         <div className="max-w-3xl">
           {entities.length === 0 ? (
-            <p className="text-[13px] leading-relaxed text-ink-soft">אין ישויות נוספות — כל המסמכים מופקים בפרטי העסק.</p>
+            <p className="text-[13px] leading-relaxed text-ink-soft">אין ישויות נוספות - כל המסמכים מופקים בפרטי העסק.</p>
           ) : (
             entities.map((e) => (
               <Row key={e.id}>
@@ -67,7 +67,7 @@ export function EntitiesPanels({ entities, onEntities, owner }: { entities: Lega
                 </span>
                 {owner && (
                   <Menu
-                    label={`פעולות — ${e.name}`}
+                    label={`פעולות - ${e.name}`}
                     items={[
                       { label: "עריכה", icon: Pencil, onSelect: () => setEditing(e) },
                       { label: "מחיקה", icon: Trash2, danger: true, separated: true, onSelect: () => setRemoving(e) },
@@ -202,7 +202,7 @@ function EntityDialog({ entity, onClose, onSaved }: { entity: LegalEntity | null
           onClose={busy ? undefined : onClose}
         />
         <div className="grid grid-cols-2 gap-x-4 gap-y-4 px-5 pb-5 pt-[18px]">
-          <TextField label="שם הישות" value={draft.name} onChange={(name) => patch({ name })} placeholder="אמרה אירועים — שותפות רשומה" wrapperClassName="col-span-2" />
+          <TextField label="שם הישות" value={draft.name} onChange={(name) => patch({ name })} placeholder="אמרה אירועים - שותפות רשומה" wrapperClassName="col-span-2" />
           <div className="col-span-2">
             <Segmented<VatStatus> label="סוג" value={draft.vatStatus} options={STATUSES} onChange={(vatStatus) => patch({ vatStatus })} />
           </div>

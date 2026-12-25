@@ -104,7 +104,7 @@ export function TrailSlider({
           max={max}
           step={step}
           value={value}
-          aria-label={`${label} — כמה המצלמה זזה עד הסוף`}
+          aria-label={`${label} - כמה המצלמה זזה עד הסוף`}
           aria-valuetext={spoken}
           onChange={(e) => onChange(Number(e.target.value))}
           onDoubleClick={() => onChange(0)}

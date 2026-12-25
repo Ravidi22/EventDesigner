@@ -26,7 +26,7 @@ export const LOCAL_HOSTS = ["localhost", "127.0.0.1", "::1", "[::1]"];
 
 /** Why this database must not be used, or null. `ci` is only for the message: it allows nothing. */
 export function refusal(url: string | undefined, ci: boolean): string | null {
-  if (!url) return "DATABASE_URL is not set — point it at a local Postgres (see the script's header).";
+  if (!url) return "DATABASE_URL is not set - point it at a local Postgres (see the script's header).";
   let host: string;
   try {
     host = new URL(url).hostname;

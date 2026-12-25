@@ -149,7 +149,7 @@ export function GanttScreen({ initialEvents }: { initialEvents: EventSummary[] }
         <EmptyState
           icon={CalendarHeart}
           title="אין עדיין אירועים"
-          body="כל אירוע מתחיל בפגישה — שם הלקוח, התאריך והאזורים שהוא לוקח באולם. משם ממשיכים לגלריה, לסטודיו, ולפלטים שהצוות והמחסן מקבלים."
+          body="כל אירוע מתחיל בפגישה - שם הלקוח, התאריך והאזורים שהוא לוקח באולם. משם ממשיכים לגלריה, לסטודיו, ולפלטים שהצוות והמחסן מקבלים."
           action={
             <Button onClick={() => setCreating(true)}>
               <Plus className="h-4 w-4" strokeWidth={2.5} />
@@ -169,7 +169,7 @@ export function GanttScreen({ initialEvents }: { initialEvents: EventSummary[] }
           <NoResults
             icon={Archive}
             title="הארכיון ריק"
-            body="אירוע שהסתיים אפשר להעביר לארכיון מכרטיס האירוע — הוא יורד מהצינור, והעיצוב, ההצעה ורשימת הציוד שלו נשמרים כמו שהם."
+            body="אירוע שהסתיים אפשר להעביר לארכיון מכרטיס האירוע - הוא יורד מהצינור, והעיצוב, ההצעה ורשימת הציוד שלו נשמרים כמו שהם."
           />
         ) : (
           <NoResults

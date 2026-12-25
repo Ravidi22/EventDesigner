@@ -328,7 +328,7 @@ export function BookingDrawer({
             key={`billing-${event.id}`}
             event={event}
             onChanged={onChanged}
-            orderLines={lines.map((l) => ({ label: `${l.label} — ${l.qty} × ${formatPrice(l.unit)}`, amount: l.total }))}
+            orderLines={lines.map((l) => ({ label: `${l.label} - ${l.qty} × ${formatPrice(l.unit)}`, amount: l.total }))}
           />
 
           {hosting.runOfShow.length > 0 && (
@@ -378,7 +378,7 @@ export function BookingDrawer({
                     {link.designerGone ? DESIGNER_GONE : LINK_STATE_LABEL[link.state]} · {link.studioName ?? link.invitedEmail}
                   </p>
                 )}
-                <p className="text-ink-soft">מזמינים את המעצב לפי האימייל שלו. אחרי שיאשר — הוא יראה את פרטי האירוע (בלי מחירים), ואתם את סקיצת האולם שלו.</p>
+                <p className="text-ink-soft">מזמינים את המעצב לפי האימייל שלו. אחרי שיאשר - הוא יראה את פרטי האירוע (בלי מחירים), ואתם את סקיצת האולם שלו.</p>
                 <div className="flex items-end gap-2">
                   <TextField value={email} onChange={setEmail} type="email" dir="ltr" placeholder="designer@studio.co.il" wrapperClassName="min-w-0 flex-1" />
                   <Button size="sm" disabled={busy || !email.trim()} onClick={() => void invite()}>

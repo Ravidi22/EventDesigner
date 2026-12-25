@@ -258,7 +258,7 @@ async function insertDocument(tx: Tx, organizationId: string, issuedBy: string |
       .from(legalEntities)
       .where(and(eq(legalEntities.id, d.issuer.entityId), eq(legalEntities.organizationId, organizationId)))
       .for("share");
-    if (!entity || entity.number !== d.issuer.number) throw new Error("the legal entity changed while the document was being issued — try again");
+    if (!entity || entity.number !== d.issuer.number) throw new Error("the legal entity changed while the document was being issued - try again");
   }
   const number = await takeNumber(tx, organizationId, series);
   const issuedAt = new Date();
@@ -592,7 +592,7 @@ export async function setCounterStart(series: string, next: number): Promise<Ser
       .from(billingDocuments)
       .where(and(eq(billingDocuments.organizationId, organizationId), eq(billingDocuments.series, series)))
       .limit(1);
-    if (used) return "כבר הופקו מסמכים בסדרה הזו — המספור ממשיך מעצמו";
+    if (used) return "כבר הופקו מסמכים בסדרה הזו - המספור ממשיך מעצמו";
     await tx
       .update(documentCounters)
       .set({ next: n })
@@ -603,7 +603,7 @@ export async function setCounterStart(series: string, next: number): Promise<Ser
         actorUserId: actor.userId,
         action: "billing.entity_changed",
         target: { kind: "legal_entity", id: entity.id },
-        summary: `${entity.name}: ${KIND_LABEL[kind]} — המספור מתחיל מ־${n}`,
+        summary: `${entity.name}: ${KIND_LABEL[kind]} - המספור מתחיל מ־${n}`,
         people: await peopleOf(tx, [actor.userId]),
       });
     }
@@ -831,7 +831,7 @@ export async function issueInvoice(eventId: string, input: InvoiceInput): Promis
   const [docs, event] = await Promise.all([documentsOf(organizationId, eventId), fetchEvent(eventId)]);
   if (!event) throw new Error("event not found");
   const basis = await eventBasis(organizationId, event, docs);
-  if (!kindsFor(basis.vatStatus).includes("tax_invoice")) return { error: "עוסק פטור אינו מפיק חשבונית מס — הפיקו קבלה" };
+  if (!kindsFor(basis.vatStatus).includes("tax_invoice")) return { error: "עוסק פטור אינו מפיק חשבונית מס - הפיקו קבלה" };
   const amount = num(input.amount);
   if (!(amount > 0)) return { error: "סכום החשבונית חייב להיות חיובי" };
   const order = eventLedger(docs, today()).order;

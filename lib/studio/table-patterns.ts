@@ -34,7 +34,7 @@ export const RHYTHM_LABEL: Record<TableRhythm, string> = {
 
 export const RHYTHM_HINT: Record<TableRhythm, string> = {
   all: "כל השולחנות שבחרתם בשלב 1.",
-  checker: "כמו לוח שחמט — אף שני שכנים לא זהים.",
+  checker: "כמו לוח שחמט - אף שני שכנים לא זהים.",
   alternate: "כל שולחן שני לפי המספור.",
   rows: "שורה כן, שורה לא.",
   columns: "טור כן, טור לא.",

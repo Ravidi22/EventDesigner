@@ -7,7 +7,7 @@ const assert = (c: boolean, m: string) => {
 
 assert(offersReadRetry(CATALOG_READ_FAILED), "a failed read is retried by reading again");
 assert(!offersReadRetry(null), "no error, no button");
-assert(!offersReadRetry("השמירה נכשלה — השינויים לא נשמרו. נסו שוב."), "a failed save is not retried by a reload (review of PR #7)");
+assert(!offersReadRetry("השמירה נכשלה - השינויים לא נשמרו. נסו שוב."), "a failed save is not retried by a reload (review of PR #7)");
 assert(!offersReadRetry("הייבוא נכשל"), "nor a failed import");
 assert(!offersReadRetry("לא ניתן למחוק פריט מובנה"), "nor a refused delete");
 
@@ -19,7 +19,7 @@ const body = (ready: boolean, error: string | null, visible: number, filtered = 
 assert(body(false, null, 0) === "pending", "not read yet is the skeleton, never the first-run screen");
 assert(body(true, null, 0) === "first-run", "read and empty is the first-run screen");
 assert(body(true, CATALOG_READ_FAILED, 0) === "read-failed", "a failed read with nothing to show is the error alone");
-assert(body(true, "השמירה נכשלה — השינויים לא נשמרו. נסו שוב.", 0) === "first-run", "a refused save on an empty catalog keeps the first-run screen");
+assert(body(true, "השמירה נכשלה - השינויים לא נשמרו. נסו שוב.", 0) === "first-run", "a refused save on an empty catalog keeps the first-run screen");
 assert(body(true, "הייבוא נכשל", 0) === "first-run", "so does a failed import");
 assert(body(true, CATALOG_READ_FAILED, 12) === "list", "a reload that failed leaves the list already on screen");
 assert(body(true, "המחיקה נכשלה", 12) === "list", "a refused delete leaves the list");

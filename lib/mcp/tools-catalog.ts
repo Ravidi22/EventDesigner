@@ -156,14 +156,14 @@ export const CATALOG_TOOLS = {
       "get_product",
       {
         title: "Read one product",
-        description: "One product in full — everything search_catalog returns, plus the addresses of its photo and its shades' photos. Archived products are found too (archived: true).",
+        description: "One product in full - everything search_catalog returns, plus the addresses of its photo and its shades' photos. Archived products are found too (archived: true).",
         inputSchema: { productId: z.string().uuid().describe("The product's id from search_catalog.") },
         annotations: READ_ONLY,
       },
       async ({ productId }) => {
         const c = await caller();
         const p = await readProduct(productId);
-        if (!p) return refused({ error: "אין בקטלוג מוצר עם המזהה הזה — חפשו אותו ב־search_catalog." });
+        if (!p) return refused({ error: "אין בקטלוג מוצר עם המזהה הזה - חפשו אותו ב־search_catalog." });
         return json({ product: { ...detail(p, await summaryContext(c)), ...(p.archived ? { archived: true } : {}) } });
       },
     ),
@@ -174,7 +174,7 @@ export const CATALOG_TOOLS = {
       {
         title: "Find duplicate products",
         description:
-          "Groups of live products that look like the same thing: in one category, the same name, or one name inside the other with every size within 5%. Use it before importing a supplier's list and to tidy the catalog — merging is done by the person in Eve (you cannot delete).",
+          "Groups of live products that look like the same thing: in one category, the same name, or one name inside the other with every size within 5%. Use it before importing a supplier's list and to tidy the catalog - merging is done by the person in Eve (you cannot delete).",
         inputSchema: { category: z.string().max(60).optional().describe("Only this category id.") },
         annotations: READ_ONLY,
       },
@@ -228,7 +228,7 @@ export const CATALOG_TOOLS = {
         // The same fold as supplierOf, which later resolves a product's `supplier: "<name>"`: a name
         // that passes here can never be one that lookup confuses with another (PR #91 review).
         const taken = supplierNameTaken(name, await suppliersOf(c));
-        if (taken) return refused({ error: `כבר יש ספק בשם ״${taken.name}״ — עדכנו אותו ב־update_supplier.` });
+        if (taken) return refused({ error: `כבר יש ספק בשם ״${taken.name}״ - עדכנו אותו ב־update_supplier.` });
         const supplier: Supplier = { id: crypto.randomUUID(), name, ...cleanSupplierText(given) };
         return saveSupplierAs(c, supplier, null);
       },
@@ -256,13 +256,13 @@ export const CATALOG_TOOLS = {
         const c = await caller();
         if (!c.seesMoney) return refused({ error: NO_MONEY });
         const existing = await readSupplier(supplierId);
-        if (!existing) return refused({ error: "אין ספק עם המזהה הזה — חפשו אותו ב־list_suppliers." });
-        if (existing.archived) return refused({ error: `הספק ״${existing.name}״ בארכיון — מחזירים אותו מהארכיון ב־Eve.` });
+        if (!existing) return refused({ error: "אין ספק עם המזהה הזה - חפשו אותו ב־list_suppliers." });
+        if (existing.archived) return refused({ error: `הספק ״${existing.name}״ בארכיון - מחזירים אותו מהארכיון ב־Eve.` });
         const name = changes.name?.trim() || existing.name;
         // A rename may not take another supplier's name: two of one name make a product's
         // `supplier: "<name>"` bind to whichever comes first (PR #91 review).
         const taken = name !== existing.name ? supplierNameTaken(name, await suppliersOf(c), existing.id) : undefined;
-        if (taken) return refused({ error: `כבר יש ספק בשם ״${taken.name}״ — בחרו שם אחר.` });
+        if (taken) return refused({ error: `כבר יש ספק בשם ״${taken.name}״ - בחרו שם אחר.` });
         // The text fields are rebuilt from the merge, so one given as "" is left out — cleared.
         const { contactName: _c, phone: _p, supplies: _s, note: _n, ...rest } = existing;
         const next: Supplier = { ...rest, name, ...cleanSupplierText({ ...existing, ...changes }) };
@@ -278,7 +278,7 @@ export const CATALOG_TOOLS = {
       "create_products",
       {
         title: "Create catalog products",
-        description: `Add 1–${CREATE_MAX} new products to the business's catalog in one call — all of them or none. Sizes in centimetres, prices in ₪. Each product needs a name and a creatable category, plus the sizes its category's measuredBy asks for (and a height unless the category has a default). If any product is refused, nothing is created and the answer lists each refused product by its index with the reason, in Hebrew. Photos cannot be added here.`,
+        description: `Add 1–${CREATE_MAX} new products to the business's catalog in one call - all of them or none. Sizes in centimetres, prices in ₪. Each product needs a name and a creatable category, plus the sizes its category's measuredBy asks for (and a height unless the category has a default). If any product is refused, nothing is created and the answer lists each refused product by its index with the reason, in Hebrew. Photos cannot be added here.`,
         inputSchema: { products: z.array(z.object(PRODUCT_FIELDS)).min(1).max(CREATE_MAX) },
         annotations: WRITES,
       },
@@ -298,7 +298,7 @@ export const CATALOG_TOOLS = {
               actorUserId: w.userId,
               action: "ai.products_created",
               ...(list.length === 1 ? { target: { kind: "product", id: list[0].id } } : {}),
-              summary: list.length === 1 ? `דרך ${app}: מוצר חדש בקטלוג — ״${auditText(list[0].name)}״` : `דרך ${app}: ${list.length} מוצרים חדשים בקטלוג`,
+              summary: list.length === 1 ? `דרך ${app}: מוצר חדש בקטלוג - ״${auditText(list[0].name)}״` : `דרך ${app}: ${list.length} מוצרים חדשים בקטלוג`,
               people: await peopleOf(tx, [w.userId]),
               details: { clientId: w.clientId, app, productIds: list.map((p) => p.id) },
             });
@@ -318,11 +318,11 @@ export const CATALOG_TOOLS = {
       {
         title: "Attach a photo to a product",
         description:
-          "Set a product's photo (or one shade's) from a PUBLIC https address of the image file itself — a JPEG, PNG, WebP or AVIF on a supplier's site or a CDN, not a page that shows it. Eve downloads it, redraws it without its metadata, and stores its own copy; the old photo is replaced. A picture pasted into this chat has no such address: tell the person to add it in Eve's product drawer. Never make up an address.",
+          "Set a product's photo (or one shade's) from a PUBLIC https address of the image file itself - a JPEG, PNG, WebP or AVIF on a supplier's site or a CDN, not a page that shows it. Eve downloads it, redraws it without its metadata, and stores its own copy; the old photo is replaced. A picture pasted into this chat has no such address: tell the person to add it in Eve's product drawer. Never make up an address.",
         inputSchema: {
           productId: z.string().uuid().describe("The product's id from search_catalog."),
           imageUrl: z.string().min(9).max(2048).describe("https:// address of the image file."),
-          shadeId: z.string().uuid().optional().describe("A shade's id from search_catalog — the photo is that shade's. Omit for the product's own photo."),
+          shadeId: z.string().uuid().optional().describe("A shade's id from search_catalog - the photo is that shade's. Omit for the product's own photo."),
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
       },
@@ -348,7 +348,7 @@ export const CATALOG_TOOLS = {
       {
         title: "Edit a catalog product",
         description:
-          "Change one existing product (find its id with search_catalog). Only the fields given change; null clears a value. Shades are matched by name — a listed one is added or changed, an unlisted one stays. A built-in product keeps its category; a product drawn in Eve's shape editor keeps its sizes; composite and archived products are edited in Eve. A refusal comes back in Hebrew.",
+          "Change one existing product (find its id with search_catalog). Only the fields given change; null clears a value. Shades are matched by name - a listed one is added or changed, an unlisted one stays. A built-in product keeps its category; a product drawn in Eve's shape editor keeps its sizes; composite and archived products are edited in Eve. A refusal comes back in Hebrew.",
         inputSchema: { productId: z.string().uuid().describe("The product's id from search_catalog."), changes: z.object(CHANGE_FIELDS) },
         annotations: WRITES,
       },
@@ -359,7 +359,7 @@ export const CATALOG_TOOLS = {
         if (!keys.length) return refused({ error: "לא נאמר מה לשנות." });
         // One row, of the acting person's business only (readProduct scopes it by currentActor()).
         const existing = await readProduct(productId);
-        if (!existing) return refused({ error: "אין בקטלוג מוצר עם המזהה הזה — חפשו אותו ב־search_catalog." });
+        if (!existing) return refused({ error: "אין בקטלוג מוצר עם המזהה הזה - חפשו אותו ב־search_catalog." });
         const built = changedProduct(existing, changes, w.ctx);
         if ("error" in built) return refused({ error: built.error });
         try {
@@ -416,7 +416,7 @@ async function saveSupplierAs(c: Caller, supplier: Supplier, edit: { before: Sup
         actorUserId: c.userId,
         action: "ai.supplier_saved",
         target: { kind: "supplier", id: supplier.id },
-        summary: edit ? `דרך ${app}: עריכת הספק ״${auditText(supplier.name)}״` : `דרך ${app}: ספק חדש — ״${auditText(supplier.name)}״`,
+        summary: edit ? `דרך ${app}: עריכת הספק ״${auditText(supplier.name)}״` : `דרך ${app}: ספק חדש - ״${auditText(supplier.name)}״`,
         people: await peopleOf(tx, [c.userId]),
         details: {
           clientId: c.clientId,

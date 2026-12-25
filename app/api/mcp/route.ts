@@ -78,7 +78,7 @@ export async function POST(request: Request): Promise<Response> {
     { userId: token.userId, organizationId: token.organizationId, clientId: token.clientId, scopes: token.scopes },
     async () => {
       const session = await currentSession();
-      const refusal = session ? connectRefusal(session) : "החיבור כבר לא פעיל — החשבון לא שייך עוד לעסק.";
+      const refusal = session ? connectRefusal(session) : "החיבור כבר לא פעיל - החשבון לא שייך עוד לעסק.";
       if (refusal) return Response.json({ error: "access_denied", error_description: refusal }, { status: 403, headers: NO_STORE });
       const limit = await spendLimit("calls", token);
       if ("retryAfter" in limit) {

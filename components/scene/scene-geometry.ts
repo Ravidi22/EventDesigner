@@ -1188,7 +1188,7 @@ function mergeNonIndexed(pieces: BufferGeometry[]): BufferGeometry {
     if (!merged) {
       mergeFailures.count++;
       mergeFailures.last = live.map((g) => Object.keys(g.attributes).sort().join("+")).join(" | ");
-      if (process.env.NODE_ENV !== "production") console.warn(`scene-geometry: ${live.length} pieces did not merge (attributes ${mergeFailures.last}) — the body is drawn empty`);
+      if (process.env.NODE_ENV !== "production") console.warn(`scene-geometry: ${live.length} pieces did not merge (attributes ${mergeFailures.last}) - the body is drawn empty`);
     }
     out = merged ?? new BufferGeometry();
   }

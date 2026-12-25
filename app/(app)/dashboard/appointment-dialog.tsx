@@ -333,7 +333,7 @@ export function AppointmentDialog({
                     label="שיוך לאירוע"
                     value={link}
                     options={[
-                      ["none", "ללא — פגישה ראשונה"],
+                      ["none", "ללא - פגישה ראשונה"],
                       ["event", "לאירוע קיים", Link2],
                     ]}
                     onChange={chooseLink}
@@ -352,7 +352,7 @@ export function AppointmentDialog({
                       <span className="text-xs leading-normal text-muted">הפגישה תופיע גם במגירת האירוע.</span>
                     </>
                   ) : (
-                    <span className="text-xs leading-normal text-muted">אפשר לשייך לאירוע גם אחר כך — מעריכת הפגישה או ממגירת האירוע.</span>
+                    <span className="text-xs leading-normal text-muted">אפשר לשייך לאירוע גם אחר כך - מעריכת הפגישה או ממגירת האירוע.</span>
                   )}
                 </div>
 

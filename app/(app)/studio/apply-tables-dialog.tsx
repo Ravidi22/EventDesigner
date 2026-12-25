@@ -228,12 +228,12 @@ export function ApplyTablesDialog({
           titleId={titleId}
           facts={
             what.kind === "chair"
-              ? "רק הכיסא מתחלף — המפות, הכלים והסט נשארים"
+              ? "רק הכיסא מתחלף - המפות, הכלים והסט נשארים"
               : what.kind === "setting"
-                ? "בכל מקום ישיבה — לפי מספר הכיסאות של כל שולחן"
+                ? "בכל מקום ישיבה - לפי מספר הכיסאות של כל שולחן"
                 : what.kind === "item"
-                  ? "פריט אחד — במקום היחסי שלו על כל שולחן"
-                  : "מה שעל השולחן עובר — כל אחד במקום היחסי שלו"
+                  ? "פריט אחד - במקום היחסי שלו על כל שולחן"
+                  : "מה שעל השולחן עובר - כל אחד במקום היחסי שלו"
           }
           onClose={close}
         />
@@ -275,7 +275,7 @@ export function ApplyTablesDialog({
             />
             <div className="flex flex-wrap items-center gap-2.5 rounded-md border border-border-soft bg-inset px-3 py-2">
               <p className="min-w-[14rem] flex-1 text-xs leading-relaxed text-ink-soft">
-                {inBlock ? "השולחנות האחרים בבלוק — כל אחד מקבל את מה שעל השולחן הזה, באותו מקום." : RHYTHM_HINT[rhythm]}
+                {inBlock ? "השולחנות האחרים בבלוק - כל אחד מקבל את מה שעל השולחן הזה, באותו מקום." : RHYTHM_HINT[rhythm]}
               </p>
               {halves && !twoShades && (
                 // Never shrunk: when the hint needs the room, the toggle wraps to a line of its own.
@@ -338,7 +338,7 @@ export function ApplyTablesDialog({
               fillFor={fillFor}
               interactive={!inBlock}
               onToggle={togglePick}
-              label={`מפת השולחנות — ${noun} יקבלו את ${VERB[what.kind]}`}
+              label={`מפת השולחנות - ${noun} יקבלו את ${VERB[what.kind]}`}
             />
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft">
               <span className="inline-flex items-center gap-1.5">

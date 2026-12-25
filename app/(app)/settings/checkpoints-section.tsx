@@ -31,12 +31,12 @@ import { Panel, SavedFlag } from "./ui";
 // marks by hand. The copy lives HERE rather than on CheckpointDef: only this screen asks it.
 const DONE_WHEN: Record<CheckpointId, string> = {
   zones: "כשנבחרו אזורי האירוע בטופס הפרטים",
-  gallery: "אחרי מעבר גלריה — כשיש תמונות בתיק",
+  gallery: "אחרי מעבר גלריה - כשיש תמונות בתיק",
   design: "כשיש סקיצה לאירוע בסטודיו",
   quote: "כשיצאה ללקוח הצעת מחיר",
-  confirm: "הלקוח אישר — האירוע עובר ל״בהפקה״",
+  confirm: "הלקוח אישר - האירוע עובר ל״בהפקה״",
   crew: "כשנבחר צוות הקמה לאירוע",
-  orders: "כשכל הספקים אישרו — או שאין הזמנות",
+  orders: "כשכל הספקים אישרו - או שאין הזמנות",
   packing: "אחרי ייצוא ראשון של רשימת הציוד",
   map: "אחרי הדפסה ראשונה של מפות ההצבה",
 };
@@ -134,7 +134,7 @@ export function CheckpointsSection({
       </div>
 
       <p className="mt-5 max-w-2xl text-xs leading-relaxed text-muted">
-        אף אחת מהנקודות אינה סטטוס שמסמנים ביד — כולן נגזרות ממה שכבר קיים באירוע. 0 פירושו ״ביום האירוע עצמו״. אירוע שכבר עבר לא נדלק בהתראות,
+        אף אחת מהנקודות אינה סטטוס שמסמנים ביד - כולן נגזרות ממה שכבר קיים באירוע. 0 פירושו ״ביום האירוע עצמו״. אירוע שכבר עבר לא נדלק בהתראות,
         ואירוע בלי תאריך אינו נמדד: אין ממה לספור אחורה.
       </p>
     </Panel>
@@ -188,7 +188,7 @@ function Plan({
                 min={0}
                 max={365}
                 decimals={0}
-                aria-label={`${label} — ימים לפני האירוע`}
+                aria-label={`${label} - ימים לפני האירוע`}
                 wrapperClassName="w-[60px] shrink-0"
                 className="text-center"
               />

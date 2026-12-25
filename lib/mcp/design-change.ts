@@ -118,7 +118,7 @@ export async function undoLastChange(eventId: string): Promise<ChangeOutcome> {
   }
   const current = await currentRow(c.organizationId, eventId);
   if (!current || revisionOf(current) !== last.revision) {
-    return { ok: false, refusal: { error: "השרטוט השתנה מאז השינוי האחרון שלך — אפשר לחזור לגרסה קודמת רק ב־Eve." } };
+    return { ok: false, refusal: { error: "השרטוט השתנה מאז השינוי האחרון שלך - אפשר לחזור לגרסה קודמת רק ב־Eve." } };
   }
   const before = await versionRow(c.organizationId, eventId, last.fromVersion);
   if (!before) return { ok: false, refusal: { error: "הגרסה הקודמת לא נמצאה." } };

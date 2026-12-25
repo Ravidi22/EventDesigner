@@ -23,7 +23,7 @@ const TAG = "(בדיקת ספרייה)";
 
 let failures = 0;
 const check = (ok: boolean, what: string, detail = "") => {
-  console.log(`  ${ok ? "ok  " : "FAIL"} ${what}${!ok && detail ? ` — ${detail}` : ""}`);
+  console.log(`  ${ok ? "ok  " : "FAIL"} ${what}${!ok && detail ? ` - ${detail}` : ""}`);
   if (!ok) failures++;
 };
 
@@ -179,7 +179,7 @@ async function main() {
     actAsUserForScript(null);
     await cleanup();
   }
-  console.log(failures ? `\ndb:verify:library — ${failures} failed` : "\ndb:verify:library — ok");
+  console.log(failures ? `\ndb:verify:library - ${failures} failed` : "\ndb:verify:library - ok");
   process.exit(failures ? 1 : 0);
 }
 

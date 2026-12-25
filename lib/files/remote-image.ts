@@ -41,16 +41,16 @@ export const FETCH_DEADLINE_MS = 10_000;
 
 /** What the person is told (Hebrew — the AI reads it back to them). */
 export const REMOTE_IMAGE_ERRORS = {
-  url: "הקישור לתמונה לא תקין — צריך כתובת https:// מלאה של תמונה באינטרנט.",
-  local: "הקישור מוביל לכתובת פנימית או מקומית — אפשר רק תמונה שפתוחה לכולם באינטרנט.",
+  url: "הקישור לתמונה לא תקין - צריך כתובת https:// מלאה של תמונה באינטרנט.",
+  local: "הקישור מוביל לכתובת פנימית או מקומית - אפשר רק תמונה שפתוחה לכולם באינטרנט.",
   unreachable: "לא הצלחנו להגיע לתמונה בקישור. בדקו שהוא פתוח לכולם ונסו שוב.",
   status: "השרת לא החזיר את התמונה. בדקו שהקישור מוביל ישר לתמונה (ולא לדף שמציג אותה).",
   redirects: "הקישור מפנה הלאה יותר מדי פעמים.",
   /** The person's link was fine; where it REDIRECTS is not (http, another port, a literal, a local name). */
-  redirectTarget: "הקישור מפנה לכתובת שאי אפשר להוריד ממנה — נסו קישור ישיר לתמונה עצמה.",
+  redirectTarget: "הקישור מפנה לכתובת שאי אפשר להוריד ממנה - נסו קישור ישיר לתמונה עצמה.",
   tooBig: "התמונה גדולה מדי (יותר מ־25MB).",
   timeout: "הורדת התמונה לקחה יותר מדי זמן.",
-  notImage: "בקישור אין תמונה מסוג JPEG, PNG, WebP או AVIF — אולי זה דף אינטרנט ולא התמונה עצמה.",
+  notImage: "בקישור אין תמונה מסוג JPEG, PNG, WebP או AVIF - אולי זה דף אינטרנט ולא התמונה עצמה.",
 } as const;
 
 /** `reason: "blocked"` — the name answered an address inside a network; the person's message is

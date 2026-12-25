@@ -48,9 +48,9 @@ export const ROLE_CAPABILITIES: Record<StudioRole, StudioCapabilities> = {
 /** One line of plain Hebrew per role, for the settings legend. Kept next to the capabilities it
  *  describes so the copy can't drift from what the record actually says. */
 export const ROLE_SUMMARY: Record<StudioRole, string> = {
-  owner: "גישה מלאה — אירועים, קטלוג, מחירים, אנשים וכל המתחמים.",
+  owner: "גישה מלאה - אירועים, קטלוג, מחירים, אנשים וכל המתחמים.",
   designer: "אירועים, קטלוג והצעות מחיר. רואה רק מתחמים שקיבל אליהם גישה.",
-  crew: "מפות הצבה ורשימות הובלה בלבד — בלי מחירים ובלי הצעות מחיר.",
+  crew: "מפות הצבה ורשימות הובלה בלבד - בלי מחירים ובלי הצעות מחיר.",
 };
 
 export interface StudioMember {

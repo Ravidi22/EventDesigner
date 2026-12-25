@@ -96,7 +96,7 @@ export function layoutPoints(req: LayoutRequest): { points: Point[] } | { error:
     const span = req.count * w + (req.count - 1) * gap;
     const x0 = zone.minX + zone.widthMm / 2 - span / 2 + w / 2;
     for (let i = 0; i < req.count; i++) if (!take({ x: x0 + i * step, y })) break;
-    if (placed.length < req.count) return { error: `בשורה אחת ב״${zone.name}״ נכנסים ${placed.length} בלבד — נסו grid או אזור אחר.`, fits: placed.length };
+    if (placed.length < req.count) return { error: `בשורה אחת ב״${zone.name}״ נכנסים ${placed.length} בלבד - נסו grid או אזור אחר.`, fits: placed.length };
     return { points: placed.map(({ x, y }) => ({ x, y })) };
   }
 

@@ -155,6 +155,7 @@ export const DESIGN_ITEMS: DesignItem[] = [
 
   // A drape is cut to the wall it hangs on, so it carries no width — only its DROP, which is the
   // one number that still tells two rolls of the same curtain apart (see CategoryDef.sizing).
+  // eslint-disable-next-line local/no-ui-em-dash -- a seeded catalog row name that existing studios already carry; join-studio matches catalog rows by name
   item("curtain-velvet-400", "וילון קטיפה — נפילה 4.0", "curtains", { heightMm: 4000 }, [
     { name: "שמנת", swatch: CREAM },
     { name: "אפור", swatch: "#8E9299" },
@@ -162,6 +163,7 @@ export const DESIGN_ITEMS: DesignItem[] = [
     { name: "כחול לילה", swatch: "#232B4A" },
   ], { priceUnit: "m", styleTags: ["קלאסי"] }),
 
+  // eslint-disable-next-line local/no-ui-em-dash -- a seeded catalog row name that existing studios already carry; join-studio matches catalog rows by name
   item("curtain-chiffon-320", "וילון שיפון — נפילה 3.2", "curtains", { heightMm: 3200 }, [
     { name: "לבן", swatch: WHITE },
     { name: "שמפניה", swatch: "#EAD8B7" },
@@ -172,6 +174,7 @@ export const DESIGN_ITEMS: DesignItem[] = [
     { name: "קלאסית לבנה", swatch: WHITE },
     { name: "פרחונית" },
     { name: "גיאומטרית שחורה", swatch: BLACK },
+    // eslint-disable-next-line local/no-ui-em-dash -- a seeded shade name is part of its id (uuidV5 of key/name): renaming it here mints a second shade in every studio that has it
     { name: "כפרית — עץ טבעי", swatch: "#A8794C" },
   ], { spec: "4 עמודים, בד עליון ועיצוב לפי הגרסה", styleTags: ["רומנטי"] }),
 
@@ -182,12 +185,14 @@ export const DESIGN_ITEMS: DesignItem[] = [
   ], { styleTags: ["טרופי", "רומנטי"], stockKind: "consumable" }),
 
   // A gate is two columns joined overhead; its picture shows the shape of the entrance between them.
+  // eslint-disable-next-line local/no-ui-em-dash -- a seeded catalog row name that existing studios already carry; join-studio matches catalog rows by name
   item("gate-square-300", "שער עמודים — כניסה מרובעת 300", "gates", { widthMm: 3000, depthMm: 500, heightMm: 2800 }, [
     { name: "לבן אבן", swatch: "#F1ECE3" },
     { name: "שחור", swatch: BLACK },
     { name: "זהב", swatch: GOLD },
   ], { spec: "שני עמודים ומשקוף ישר", styleTags: ["מודרני"], appearance: drawn("rect") }),
 
+  // eslint-disable-next-line local/no-ui-em-dash -- a seeded catalog row name that existing studios already carry; join-studio matches catalog rows by name
   item("gate-arched-300", "שער קשת — כניסה עגולה 300", "gates", { widthMm: 3000, depthMm: 500, heightMm: 3000 }, [
     { name: "לבן אבן", swatch: "#F1ECE3" },
     { name: "שמנת", swatch: CREAM },
@@ -195,6 +200,7 @@ export const DESIGN_ITEMS: DesignItem[] = [
   ], { spec: "שני עמודים וקשת עגולה ביניהם", styleTags: ["קלאסי", "רומנטי"], appearance: drawn("rect", "arched") }),
 
   // A hired pergola (lib/venues/pergola.ts): its roof is its picture's version, its post a field.
+  // eslint-disable-next-line local/no-ui-em-dash -- a seeded catalog row name that existing studios already carry; join-studio matches catalog rows by name
   item("pergola-slats-400", "פרגולת עץ 4×4 — רפפות", "pergolas", { widthMm: 4000, depthMm: 4000, heightMm: 2600 }, [
     { name: "עץ טבעי", swatch: "#B89A74" },
     { name: "לבן", swatch: WHITE },
@@ -205,6 +211,7 @@ export const DESIGN_ITEMS: DesignItem[] = [
     { name: "לבן", swatch: WHITE },
   ], { spec: "מסגרת מתכת, בד מתוח מעל", styleTags: ["רומנטי"], categoryFields: { postMm: 100 }, appearance: drawn("rect", "fabric") }),
 
+  // eslint-disable-next-line local/no-ui-em-dash -- a seeded catalog row name that existing studios already carry; join-studio matches catalog rows by name
   item("arch-corner-220", "קשת עגולה — פרחים בפינות", "arches", { widthMm: 2200, depthMm: 500, heightMm: 2200 }, [
     { name: "לבן־ירוק", swatch: GREENERY },
     { name: "פסטל", swatch: "#F0DCE6" },
@@ -294,6 +301,7 @@ export const DESIGN_ITEMS: DesignItem[] = [
   item("rug-runner", "שטיח מעבר", "rugs", { widthMm: 1200, depthMm: 6000, heightMm: DRAPED }, [
     { name: "שנהב", swatch: CREAM },
     { name: "אפור", swatch: "#8E9299" },
+    // eslint-disable-next-line local/no-ui-em-dash -- a seeded shade name is part of its id (uuidV5 of key/name): renaming it here mints a second shade in every studio that has it
     { name: "נטורל — יוטה", swatch: "#C8B78A" },
   ], { priceUnit: "m2", styleTags: ["כפרי"] }),
 ];
@@ -332,7 +340,7 @@ async function main() {
   // The list is data, and a typo in it is a broken catalog — so it is checked before anything is
   // written: a category that does not exist draws nothing, and two items on one key are one item.
   const keys = DESIGN_ITEMS.map((i) => i.key);
-  if (new Set(keys).size !== keys.length) throw new Error("duplicate key — that is a duplicate row");
+  if (new Set(keys).size !== keys.length) throw new Error("duplicate key - that is a duplicate row");
   for (const it of DESIGN_ITEMS) {
     const cat = CATEGORY_BY_ID[it.product.category];
     if (!cat) throw new Error(`${it.key}: no such category "${it.product.category}"`);
@@ -357,7 +365,7 @@ async function main() {
 
   const { added, shades } = await installDesignItems(org);
   const name = all.find((o) => o.id === org)?.name ?? org;
-  console.log(`${name} — added ${added} of ${DESIGN_ITEMS.length} items and ${shades} shades (the rest were already there).`);
+  console.log(`${name} - added ${added} of ${DESIGN_ITEMS.length} items and ${shades} shades (the rest were already there).`);
   process.exit(0);
 }
 

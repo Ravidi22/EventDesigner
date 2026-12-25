@@ -69,7 +69,7 @@ export function AiSection() {
       hint={
         <>
           {/* Each name isolated: "Claude, ChatGPT" would otherwise be ONE left-to-right run, read backwards in the sentence. */}
-          <bdi>Claude</bdi>, <bdi>ChatGPT</bdi> או <bdi>Gemini</bdi> יכולים ליצור ולערוך מוצרים בקטלוג של העסק בשם מי שחיבר אותם — שמות, מידות, מחירים, גוונים ותמונות. הם לא
+          <bdi>Claude</bdi>, <bdi>ChatGPT</bdi> או <bdi>Gemini</bdi> יכולים ליצור ולערוך מוצרים בקטלוג של העסק בשם מי שחיבר אותם - שמות, מידות, מחירים, גוונים ותמונות. הם לא
           יכולים למחוק, ולא רואים אירועים, לקוחות או הצעות מחיר.
           {view?.everyone && " כבעלים, מוצגים כאן החיבורים של כל הצוות."}
         </>
@@ -89,7 +89,7 @@ export function AiSection() {
           <FieldGroup title="הכתובת לחיבור">
             <Endpoint url={view.endpoint} />
             {!view.open && (
-              <p className="mt-2 text-[13px] text-warn-ink">הבטא עוד לא פתוחה לעסק הזה — אפשר לנתק חיבורים קיימים, אבל לא לחבר חדשים.</p>
+              <p className="mt-2 text-[13px] text-warn-ink">הבטא עוד לא פתוחה לעסק הזה - אפשר לנתק חיבורים קיימים, אבל לא לחבר חדשים.</p>
             )}
           </FieldGroup>
 
@@ -118,7 +118,7 @@ export function AiSection() {
                   <bdi dir="ltr" className="font-mono text-xs text-ink">
                     {h.path}
                   </bdi>{" "}
-                  — {h.then}
+                  - {h.then}
                   <span className="block text-xs text-muted">
                     {h.who}
                     {h.plans && (

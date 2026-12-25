@@ -223,7 +223,7 @@ export function EventPanel({
           {progress === undefined ? (
             <SkeletonText width="70%" />
           ) : !progress || progress.suppliers.length === 0 ? (
-            <p className="text-[13px] text-muted">אין מה להזמין לאירוע הזה — הכול מהמחסן.</p>
+            <p className="text-[13px] text-muted">אין מה להזמין לאירוע הזה - הכול מהמחסן.</p>
           ) : (
             <ul className="flex flex-col gap-1.5 text-[13px]">
               {progress.suppliers.map((x) => {
@@ -249,7 +249,7 @@ export function EventPanel({
           {!billing ? (
             <SkeletonText width="60%" />
           ) : !billing.ledger.order ? (
-            <p className="text-[13px] text-muted">{billing.quote ? `הצעה ${formatPrice(billing.quote.total)} — עוד בלי הזמנה.` : "עוד לא הופקה הזמנה."}</p>
+            <p className="text-[13px] text-muted">{billing.quote ? `הצעה ${formatPrice(billing.quote.total)} - עוד בלי הזמנה.` : "עוד לא הופקה הזמנה."}</p>
           ) : (
             <PaidLine billing={billing} today={today} />
           )}
