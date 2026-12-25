@@ -7,6 +7,7 @@ import { Button } from "@/components/button";
 import { MODAL_CLASS, ModalFooter, ModalHeader, ModalStatus } from "@/components/modal-frame";
 import { Segmented } from "@/components/segmented";
 import { SwatchPicker } from "@/components/swatch-field";
+import { applyNotice, openingMode, settingChip, type Held } from "@/lib/studio/table-apply";
 import { RHYTHM_HINT, scopedPattern, shadeGroups, toggleHandPick, withHandPicks, type PatternTable, type TableRhythm, type TableScope } from "@/lib/studio/table-patterns";
 import { isBlock, patternUnits, unitOf, type DressUnit } from "./dressing-units";
 import { PatternMap } from "./pattern-map";
@@ -36,8 +37,13 @@ export type ApplyWhat =
       kind: "table";
       /** What the apply would carry, as the apply reads it: the whole unit, or — `inBlock`, "שאר
        *  הבלוק" — the source table alone. `items` is "מפה, מרכז שולחן ועוד 2"; `chair` the chair it would
-       *  seat the targets in under `mode` (patternChair); `setting` the set's name, if it wears one. */
-      travels: (mode: "add" | "replace", inBlock: boolean) => { items?: string; chair?: string; setting?: string };
+       *  seat the targets in under `mode` (patternChair); `setting` the set's name, if it wears one.
+       *  `onTable` and `hung` count what stands on it and hangs over it (lib/studio/table-apply.ts:
+       *  a source with nothing on its top empties its targets' tops on "מחליפים"). */
+      travels: (mode: "add" | "replace", inBlock: boolean) => { items?: string; chair?: string; setting?: string; onTable: number; hung: number };
+      /** What the picked targets hold (the keys as `onApply` takes them): how many have items on
+       *  their tops and how many wear a set, so the footer warns only of what one of them would lose. */
+      held: (keys: string[], inBlock: boolean) => Held;
     }
   | { kind: "chair"; name: string }
   | { kind: "setting"; name: string; pieces: number }
@@ -132,7 +138,11 @@ export function ApplyTablesDialog({
   const [pool, setPool] = useState<Pool>("all");
   const [rhythm, setRhythm] = useState<TableRhythm>("all");
   const [invert, setInvert] = useState(false);
-  const [mode, setMode] = useState<"replace" | "add">("replace");
+  // A whole table with nothing on its top (a set alone, a chandelier alone, or both) opens on
+  // "מוסיפים" (EVE-183): on "מחליפים" its targets would lose every item on them - the one condition
+  // of the footer's warning (lib/studio/table-apply.ts openingMode). Read at opening, for the pool it
+  // opens on (every table, not "שאר הבלוק").
+  const [mode, setMode] = useState<"replace" | "add">(() => (what.kind === "table" ? openingMode(what.travels("add", false)) : "replace"));
   // One item in two shades (answer 3a): the pattern's OTHER half takes the second shade.
   const [otherShade, setOtherShade] = useState(false);
   const [second, setSecond] = useState(() => (what.kind === "item" ? (what.shades.find((sh) => sh.id !== what.variantId)?.id ?? "") : ""));
@@ -200,13 +210,15 @@ export function ApplyTablesDialog({
   const tablesN = (n: number) => (n === 0 ? "אין" : n === 1 ? "שולחן אחד" : `${n} שולחנות`);
 
   const travels = what.kind === "table" ? what.travels(mode, inBlock) : undefined;
+  const notice = what.kind === "table" && travels ? applyNotice(travels, mode, what.held(targets, inBlock)) : undefined;
+  const status = [notice?.text, hand ? "דפוס + בחירה ידנית" : undefined].filter(Boolean).join(" · ");
   const icon = (I: typeof Armchair) => <I className="h-3.5 w-3.5 shrink-0 text-accent" strokeWidth={1.8} aria-hidden />;
   const chips: ReactNode[] =
     what.kind === "table"
       ? [
           travels?.items && <Chip key="i" icon={icon(CircleDot)}>{travels.items}</Chip>,
           travels?.chair && <Chip key="c" icon={icon(Armchair)}>{travels.chair}</Chip>,
-          travels?.setting && <Chip key="s" icon={icon(UtensilsCrossed)}>{`סט ״${travels.setting}״`}</Chip>,
+          travels?.setting && <Chip key="s" icon={icon(UtensilsCrossed)}>{settingChip(travels.setting, mode)}</Chip>,
         ]
       : what.kind === "chair"
         ? [<Chip key="c" icon={icon(Armchair)}>{what.name}</Chip>]
@@ -415,7 +427,12 @@ export function ApplyTablesDialog({
         {/* The actions at the far end, the primary outermost (Ravid, EVE-148 answer 6a — as the item
             editor and the 3D export). */}
         <ModalFooter actions="end">
-          {hand && <ModalStatus at="start">דפוס + בחירה ידנית</ModalStatus>}
+          {/* What the targets keep or lose (EVE-183): a warning when "מחליפים" leaves tops bare, a
+              quiet line when it takes sets off. ONE status, always mounted, polite: its text changes
+              and is read once; the alert is the colour, never a role flipped on (PR #125 review). */}
+          <ModalStatus at="start" live tone={notice?.alert ? "alert" : "default"}>
+            {status}
+          </ModalStatus>
           <Button variant="outline" onClick={close}>
             ביטול
           </Button>
