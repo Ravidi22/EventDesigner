@@ -247,6 +247,27 @@ export function tourFrom(tour: Tour, start: number): { tour: Tour; indexOf: (pla
   return { tour: { stops, loop: tour.loop }, indexOf: (k) => (tour.loop ? (k + s) % n : k + s) };
 }
 
+/** What a 3D screen last told its camera to stand at (EVE-170): nothing yet (`opening`), a viewpoint —
+ *  a chip, a tour leg, a `?vp=` link (`viewpoint`) — or nothing any more: the camera was moved off it by
+ *  hand, an orbit, a pan, a zoom, a walk or a double-click focus (`moved`, the viewer's `onLeave`). */
+export type ViewChoice = { at: "opening" } | { at: "viewpoint"; id: string } | { at: "moved" };
+export const OPENING: ViewChoice = { at: "opening" };
+export const MOVED: ViewChoice = { at: "moved" };
+export const chosenView = (id: string): ViewChoice => ({ at: "viewpoint", id });
+
+/** The viewpoint a screen's camera stands at: the chip that is lit AND the viewpoint handed to the
+ *  viewer as `activeId` — one answer, so the light and the camera never disagree. A CLIENT view (the
+ *  portal, `/v`, /scene's "תצוגת לקוח", the meeting) opens on the first viewpoint; the designer's opens
+ *  on none (the overview). Moved by hand, it stands at NONE in every view: its chip goes dark and the
+ *  camera stays where the hand put it. The first viewpoint is the OPENING only — a client view that fell
+ *  back to it after a hand move flew the camera there (why #102 kept its chip lit instead). A chosen
+ *  viewpoint since deleted is the opening again. */
+export function standingViewpoint(choice: ViewChoice, viewpoints: readonly { id: string }[], client: boolean): string | null {
+  if (choice.at === "moved") return null;
+  if (choice.at === "viewpoint" && viewpoints.some((v) => v.id === choice.id)) return choice.id;
+  return client ? (viewpoints[0]?.id ?? null) : null;
+}
+
 /** Whether the author camera takes its walking keys (WASD, the arrows, Q/E) at all. A hidden viewer
  *  takes none — the studio keeps its 3D card mounted when closed, and its camera used to take every
  *  arrow on the page from the sketch, whose arrows move the selection. The studio's card

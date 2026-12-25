@@ -67,7 +67,8 @@ export interface SceneViewerProps {
   onTourStep?: (index: number, viewpointId: string) => void;
   /** The tour stopped by itself (a one-way tour ended, or the designer grabbed the camera). */
   onTourEnd?: () => void;
-  /** Author: the designer orbited off the active viewpoint. */
+  /** Author: the camera was moved off the active viewpoint by hand — the designer's or the client's
+   *  (EVE-170): the screen puts its chip out (camera-rules.ts standingViewpoint). */
   onLeave?: () => void;
   /** A CLIENT's view (the portal, `/v`, /scene's "תצוגת לקוח"): a fly or a jump to a viewpoint lands
    *  stepped back on an upright canvas, as the curated eye stood (./scene-camera.tsx). */

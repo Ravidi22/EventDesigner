@@ -30,6 +30,10 @@ import { COMPOSED_ASPECT, FIT_FOV_MAX_DEG, UPRIGHT_REACH_MAX, UPRIGHT_WALL_CLEAR
   zoomedFov,
   arrivalPose,
   keyOwnedByControl,
+  MOVED,
+  OPENING,
+  chosenView,
+  standingViewpoint,
 } from "@/components/scene/camera-rules";
 import { readFileSync } from "node:fs";
 import { toWorld } from "@/lib/scene/frame";
@@ -735,6 +739,30 @@ assert(walkKeysLive({ hidden: false, onlyWhileOver: true, over: true }), "walk k
   assert(viewer.includes('mode="author"') && !src.includes('mode="curated"'), "client view: the free camera (mode=\"author\"), never curated");
   assert(viewer.includes("author={false}"), "client view: author={false} — no designer marks in the client's room");
   assert(viewer.includes("stepBackUpright"), "client view: an upright phone lands stepped back (stepBackUpright)");
+}
+
+// A camera moved off its viewpoint by hand stands at NONE (EVE-170, Ravid 2026-12-24): its chip goes
+// dark in every client view (the portal, `/v`, /scene's "תצוגת לקוח", the meeting) as in the
+// designer's. The client view's "the first viewpoint when none is chosen" is the OPENING only — the
+// camera told null after a hand move flies nowhere; told the first viewpoint, it flew there.
+{
+  const vps = [{ id: "vp1" }, { id: "vp2" }, { id: "vp3" }];
+  assert(standingViewpoint(OPENING, vps, true) === "vp1" && standingViewpoint(OPENING, vps, false) === null, "standing: a client view opens on the first viewpoint, the designer's on none");
+  assert(standingViewpoint(chosenView("vp3"), vps, true) === "vp3" && standingViewpoint(chosenView("vp3"), vps, false) === "vp3", "standing: a chosen viewpoint is lit in both");
+  assert(standingViewpoint(MOVED, vps, true) === null && standingViewpoint(MOVED, vps, false) === null, "standing: moved by hand, NO chip is lit — and the client view is never sent to viewpoint 1");
+  assert(standingViewpoint(chosenView("gone"), vps, true) === "vp1" && standingViewpoint(chosenView("gone"), vps, false) === null, "standing: a chosen viewpoint deleted from the list is the opening again");
+  assert(standingViewpoint(OPENING, [], true) === null && standingViewpoint(chosenView("vp1"), [], true) === null, "standing: no viewpoints, nothing to stand at");
+
+  // Every client view hands its viewer `onLeave` and reads ONE rule; the first-viewpoint fallback is
+  // written nowhere else (a second copy is what flew the preview back to viewpoint 1).
+  const viewerOf = (src: string) => src.slice(src.indexOf("<LazySceneViewer"), src.indexOf("/>", src.indexOf("<LazySceneViewer")));
+  const portal = readFileSync("components/scene/client-scene-view.tsx", "utf8");
+  const screen = readFileSync("app/(app)/scene/scene-screen.tsx", "utf8");
+  assert(/onLeave=\{/.test(viewerOf(portal)), "client view (/v, the portal): the viewer is told when the camera is moved by hand (onLeave)");
+  assert(/onLeave=\{onLeave\}/.test(viewerOf(screen)), "/scene (its client view and the meeting too): onLeave for every view, never only the designer's");
+  for (const [name, src] of [["client-scene-view", portal], ["scene-screen", screen]] as const) {
+    assert(src.includes("standingViewpoint(") && !/viewpoints\[0\]/.test(src), `${name}: the lit chip is standingViewpoint's — no first-viewpoint fallback of its own`);
+  }
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nscene viewer smoke ok");

@@ -6,8 +6,10 @@
 // The client walks the room as the designer does (2026-12-24, the user: a client on a phone could
 // only stand at the first viewpoint, "let him move freely"): a drag orbits, a pinch zooms, two
 // fingers pan, a mouse has the wheel and WASD. The designer's viewpoints (or the plan's defaults)
-// and the guided tour stay as shortcuts: a chip flies there, the active chip tapped again flies
-// back. `author={false}` still keeps the designer's marks (labels, missing pieces) out of the room.
+// and the guided tour stay as shortcuts: a chip flies there, the lit chip tapped again flies back,
+// and a camera moved by hand stands at none, so its chip goes dark (EVE-170, as in the designer's
+// /scene: ./camera-rules.ts standingViewpoint). `author={false}` still keeps the designer's marks
+// (labels, missing pieces) out of the room.
 //
 // `?vp=<viewpoint id>` opens on that viewpoint — a link that lands on "the chuppah" rather than the
 // first view. No three here: the viewer is lazy (./lazy.tsx).
@@ -20,6 +22,7 @@ import { buildScene } from "@/lib/scene/build";
 import { defaultViewpoints, tourOf, viewpointsOf } from "@/lib/scene/viewpoints";
 import type { Mood } from "@/lib/scene/types";
 import { LazySceneViewer } from "./lazy";
+import { MOVED, OPENING, chosenView, standingViewpoint, type ViewChoice } from "./camera-rules";
 import { SceneBar } from "./scene-bar";
 import { detectDevice } from "./device";
 
@@ -44,7 +47,9 @@ export function ClientSceneView({ scene: given }: { scene: ClientScene }) {
   const tour = useMemo(() => tourOf(given.settings, viewpoints), [given.settings, viewpoints]);
 
   const [mood, setMood] = useState<Mood>(given.settings.mood);
-  const [activeId, setActiveId] = useState<string | null>(() => viewpoints[0]?.id ?? null);
+  // Opens on the first viewpoint (or `?vp=`'s); moved by hand, none is lit and nothing flies.
+  const [choice, setChoice] = useState<ViewChoice>(OPENING);
+  const activeId = standingViewpoint(choice, viewpoints, true);
   const [recentre, setRecentre] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [device] = useState(() => (typeof window !== "undefined" ? detectDevice() : undefined));
@@ -54,7 +59,7 @@ export function ClientSceneView({ scene: given }: { scene: ClientScene }) {
   useEffect(() => {
     const want = new URLSearchParams(window.location.search).get("vp");
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the URL is only readable after mount; once, on mount
-    if (want && viewpoints.some((v) => v.id === want)) setActiveId(want);
+    if (want && viewpoints.some((v) => v.id === want)) setChoice(chosenView(want));
     // Only on mount: a later change of the list must not yank the camera back.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -77,8 +82,10 @@ export function ClientSceneView({ scene: given }: { scene: ClientScene }) {
         recentre={recentre}
         tour={tour}
         playing={playing}
-        onTourStep={(_, id) => setActiveId(id)}
+        onTourStep={(_, id) => setChoice(chosenView(id))}
         onTourEnd={() => setPlaying(false)}
+        // Moved off a viewpoint by hand: its chip goes dark; tapping one flies there.
+        onLeave={() => setChoice(MOVED)}
         className="h-full w-full"
       />
       <SceneBar
@@ -87,7 +94,7 @@ export function ClientSceneView({ scene: given }: { scene: ClientScene }) {
         onActive={(id) => {
           setPlaying(false);
           if (id === activeId) setRecentre((n) => n + 1);
-          setActiveId(id);
+          else setChoice(chosenView(id));
         }}
         playing={playing}
         onPlay={() => setPlaying((p) => !p)}

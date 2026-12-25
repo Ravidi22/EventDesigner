@@ -7,7 +7,8 @@
 // point and field of view — with the controls switched off for the flight and handed back at the
 // end, their target on the look point. A press or a wheel on the canvas mid-flight (or mid-tour)
 // lets go at once: the controls take the very press that interrupted it. When the designer moves
-// the camera off a viewpoint by hand, `onLeave` says so, so the same row can be chosen again.
+// the camera off a viewpoint by hand, `onLeave` says so, so the same row can be chosen again — and,
+// in every view, the client's too, its chip goes dark (EVE-170, camera-rules.ts standingViewpoint).
 //
 // The designer is never tied to the middle of the venue (2026-10-27, the user: "not stuck to the
 // center — I want to move and focus"): the wheel zooms toward the point under the cursor, a DOUBLE-
@@ -104,7 +105,9 @@ export interface SceneCameraProps {
   /** The tour stopped by itself — a one-way tour finished, its viewpoint vanished, or the
    *  designer grabbed the camera. The screen flips ▶ back. */
   onTourEnd?: () => void;
-  /** Author: the designer moved the camera off the active viewpoint by hand. */
+  /** Author: the camera was taken off the active viewpoint by hand — a press or a wheel the controls
+   *  take (an orbit, a pan, a zoom; a press that stops a fly or a tour), a walk, a double-click focus.
+   *  The designer's or the client's: either screen puts the chip out. */
   onLeave?: () => void;
   /** Author, the CLIENT's camera (EVE-47): a fly or a jump to a viewpoint lands stepped back on an
    *  upright canvas (camera-rules.ts arrivalPose) — never while orbiting. The designer's: absent. */
