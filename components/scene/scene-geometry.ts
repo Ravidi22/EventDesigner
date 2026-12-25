@@ -315,6 +315,149 @@ function insidePoints(p: { x: number; y: number }, pts: readonly { x: number; y:
   return inside;
 }
 
+/** How near a corner must lie to a triangle's edge to be ON it, metres (a panel is split in its own
+ *  frame, about its middle, where float32 holds far finer than this). */
+const TEE_EPS_M = 1e-5;
+
+/** A non-indexed geometry with every T-junction taken out (EVE-168, PR #126 review): a triangle
+ *  whose edge passes through a corner of another is cut in two at that corner, so every corner is a
+ *  vertex of every edge it lies on. three's triangulation (earcut) lays an edge straight along a line
+ *  several corners share — a row of windows at one sill: one edge from the first window's sill to
+ *  the last's, through the others' corners — and there the rasterizer leaves a crack. Every
+ *  attribute is carried along the edge (position, normal and uv are linear on a flat triangle); the
+ *  point itself is the corner's, exactly. The same geometry when there is nothing to cut. */
+export function splitTees(g: BufferGeometry): BufferGeometry {
+  const pos = g.getAttribute("position");
+  if (!pos || g.index || pos.count < 6) return g;
+  const names = Object.keys(g.attributes);
+  const attrs = names.map((n) => g.getAttribute(n));
+  // Each vertex as its attribute values, one after another (position's first).
+  const comp = (a: (typeof attrs)[number], i: number, k: number) => (k === 0 ? a.getX(i) : k === 1 ? a.getY(i) : k === 2 ? a.getZ(i) : a.getW(i));
+  const verts: number[][] = [];
+  for (let i = 0; i < pos.count; i++) {
+    const v: number[] = [];
+    for (const a of attrs) for (let k = 0; k < a.itemSize; k++) v.push(comp(a, i, k));
+    verts.push(v);
+  }
+  const P = (i: number): [number, number, number] => [pos.getX(i), pos.getY(i), pos.getZ(i)];
+  // The corners, once each, sorted along x so an edge asks only those within its own x range.
+  const seen = new Map<string, [number, number, number]>();
+  for (let i = 0; i < pos.count; i++) {
+    const p = P(i);
+    seen.set(`${Math.round(p[0] / TEE_EPS_M)},${Math.round(p[1] / TEE_EPS_M)},${Math.round(p[2] / TEE_EPS_M)}`, p);
+  }
+  const corners = [...seen.values()].sort((a, b) => a[0] - b[0]);
+  const firstAtOrPast = (x: number) => {
+    let lo = 0;
+    let hi = corners.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (corners[mid][0] < x) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  // The first corner strictly inside edge a→b, as its share along the edge and its point.
+  const onEdge = (a: [number, number, number], b: [number, number, number]): { u: number; p: [number, number, number] } | null => {
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const len2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    if (len2 < TEE_EPS_M * TEE_EPS_M) return null;
+    const x0 = Math.min(a[0], b[0]) - TEE_EPS_M;
+    const x1 = Math.max(a[0], b[0]) + TEE_EPS_M;
+    for (let k = firstAtOrPast(x0); k < corners.length && corners[k][0] <= x1; k++) {
+      const c = corners[k];
+      const w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      const u = (w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / len2;
+      if (!(u > 0 && u < 1)) continue;
+      const off = Math.hypot(w[0] - u * d[0], w[1] - u * d[1], w[2] - u * d[2]);
+      const along = Math.sqrt(len2);
+      if (off < TEE_EPS_M && u * along > TEE_EPS_M && (1 - u) * along > TEE_EPS_M) return { u, p: c };
+    }
+    return null;
+  };
+  // Where each attribute's values start in a vertex; position is found by name.
+  const at = names.indexOf("position");
+  const offs: number[] = [];
+  let o = 0;
+  for (const a of attrs) {
+    offs.push(o);
+    o += a.itemSize;
+  }
+  const P3 = (v: number[]): [number, number, number] => [v[offs[at]], v[offs[at] + 1], v[offs[at] + 2]];
+  const out: number[][] = [];
+  let cut = false;
+  // A stack taken from its end, filled last triangle first, and a cut triangle's two halves pushed
+  // second half first: the triangles come out in the order they went in, each cut one's halves where
+  // it stood (a see-through panel draws as it did). The halves go back on it, as they may cross
+  // further corners.
+  const todo: number[][][] = [];
+  for (let i = pos.count - pos.count % 3 - 3; i >= 0; i -= 3) todo.push([verts[i], verts[i + 1], verts[i + 2]]);
+  for (let guard = 0; todo.length; guard++) {
+    // A degenerate input that keeps cutting: the geometry as it came, never one with triangles lost.
+    if (guard >= 200000) return g;
+    const tri = todo.pop()!;
+    let split = false;
+    for (let k = 0; k < 3 && !split; k++) {
+      const a = tri[k];
+      const b = tri[(k + 1) % 3];
+      const c = tri[(k + 2) % 3];
+      const hit = onEdge(P3(a), P3(b));
+      if (!hit) continue;
+      const m = a.map((x, j) => x + (b[j] - x) * hit.u);
+      m[offs[at]] = hit.p[0];
+      m[offs[at] + 1] = hit.p[1];
+      m[offs[at] + 2] = hit.p[2];
+      todo.push([m, b, c], [a, m, c]);
+      split = cut = true;
+    }
+    if (!split) out.push(...tri);
+  }
+  if (!cut) return g;
+  const next = new BufferGeometry();
+  attrs.forEach((a, n) => {
+    const arr = new Float32Array(out.length * a.itemSize);
+    out.forEach((v, i) => {
+      for (let k = 0; k < a.itemSize; k++) arr[i * a.itemSize + k] = v[offs[n] + k];
+    });
+    next.setAttribute(names[n], new Float32BufferAttribute(arr, a.itemSize));
+  });
+  return next;
+}
+
+/** A flat panel's uv laid as boxGeometry lays a box's (`boxUv`: a wall's face round its openings),
+ *  metres in the panel's own frame — x across about its middle, y up from its base, z across its
+ *  thickness about the middle (panelGeometry, before it is placed). Each triangle by the way it
+ *  faces: front (+z) u from its −x end, back (−z) u from its +x end, both v up from the base; a top
+ *  (+y) or an underside (−y) u from the −x end, v across (top: from the +z side, underside: from the
+ *  −z); an end or a jamb facing +x u from the +z side, facing −x from the −z, v up. So a stretch reads
+ *  the same with a door cut in it and without, and where it meets a plain one. */
+function boxLaidUv(g: BufferGeometry, widthMm: number, thicknessMm: number): void {
+  const pos = g.getAttribute("position");
+  const uv = g.getAttribute("uv");
+  if (!pos || !uv || g.index) return;
+  const W = m(widthMm) / 2;
+  const D = m(thicknessMm) / 2;
+  const a = new Vector3();
+  const b = new Vector3();
+  const c = new Vector3();
+  for (let i = 0; i + 2 < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i);
+    b.fromBufferAttribute(pos, i + 1);
+    c.fromBufferAttribute(pos, i + 2);
+    const n = b.sub(a).cross(c.sub(a));
+    const [ax, ay, az] = [Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)];
+    for (let k = i; k < i + 3; k++) {
+      const x = pos.getX(k);
+      const y = pos.getY(k);
+      const z = pos.getZ(k);
+      if (az >= ax && az >= ay) uv.setXY(k, n.z > 0 ? x + W : W - x, y);
+      else if (ay >= ax) uv.setXY(k, x + W, n.y > 0 ? D - z : z + D);
+      else uv.setXY(k, n.x > 0 ? D - z : z + D, y);
+    }
+  }
+  uv.needsUpdate = true;
+}
+
 /** A box with rounded edges: the extrude of its rectangle, bevelled (base centre at 0, as boxGeometry). */
 function bevelledBox(w: number, d: number, h: number, bevelMm: number): BufferGeometry {
   const x = w / 2;
@@ -360,7 +503,13 @@ function panelGeometry(part: Extract<Part, { shape: "panel" }>): BufferGeometry 
       // Each hole is cut from the face outline round it (one outline: every hole).
       const mine = holes && (part.face.length === 1 ? holes : holes.filter((h) => h.outline.length > 0 && insidePoints(h.outline[0], o.outline)));
       const g = extrude(mine?.length ? shapeOf(o, -1, mine) : shapeOf(o, -1));
-      if (g) pieces.push(g);
+      if (!g) continue;
+      // Only a face that can have a T-junction pays for the search: one with holes (a corner of one
+      // ring in line with another's) or a wall's (`boxUv`, every stretch round its openings).
+      const whole = part.boxUv || mine?.length ? splitTees(g) : g;
+      if (whole !== g) g.dispose();
+      if (part.boxUv) boxLaidUv(whole, part.widthMm, t);
+      pieces.push(whole);
       continue;
     }
     // The face as a polygon, its curves sampled, then cut across into slabs.
@@ -1604,6 +1753,7 @@ export function geometrySignature(body: BodyNode): string {
           num(p.bevel.mm * 1000);
           num(p.bevel.segments);
         }
+        if (p.boxUv) str("boxUv");
         break;
       case "tube":
         num(p.r);

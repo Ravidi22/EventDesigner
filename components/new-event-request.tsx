@@ -7,6 +7,9 @@ import { useEffect, useRef } from "react";
 // back to the page's own state, so the shell does not open it — it ASKS, and the page on screen
 // (the dashboard, /bookings) answers with its dialog. A window event, the same seam the venue
 // switcher uses to tell its readers the active venue moved (lib/venues/storage.ts).
+//
+// A STUDIO's pages ask the same way and the shell answers (EVE-37): the first steps and the empty studio
+// open the shell's own dialog in place.
 const NEW_EVENT_REQUEST = "eve:new-event";
 
 export function requestNewEvent(): void {

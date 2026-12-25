@@ -10,6 +10,7 @@ import { events, eventZones, venues, zones } from "@/lib/db/schema";
 import type { EventSummary } from "./types";
 import { toEvent, toEventRow, toEventZoneRows } from "./db-mapping";
 import { cleanSetupDay, type SetupDay } from "./setup-day";
+import { cleanShades } from "@/lib/catalog/shades";
 
 type Tx = Parameters<Parameters<ReturnType<typeof db>["transaction"]>[0]>[0];
 export type AfterEventWrite = (tx: Tx) => Promise<void>;
@@ -191,4 +192,18 @@ export async function writeSetupDay(organizationId: string, eventId: string, val
     if (afterWrite) await afterWrite(tx);
   });
   return setupDay;
+}
+
+/** The event's palette (גווני האירוע) — one column, cleaned on the way in; an empty list clears it.
+ *  Its own write, so a pick made in the drawer or the studio never carries a stale copy of the rest of
+ *  the event over a change made meanwhile. Throws "event not found" outside the organisation. */
+export async function writeEventShades(organizationId: string, eventId: string, value: unknown): Promise<string[]> {
+  const shades = cleanShades(value);
+  const done = await db()
+    .update(events)
+    .set({ shades })
+    .where(and(eq(events.id, eventId), eq(events.organizationId, organizationId)))
+    .returning({ id: events.id });
+  if (done.length === 0) throw new Error("event not found");
+  return shades;
 }
