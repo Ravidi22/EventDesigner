@@ -1015,12 +1015,16 @@ export function bleedClear(px: Uint8ClampedArray | Uint8Array, w: number, h: num
 /** What a picture loads as: an image element, drawn on a canvas as it is. */
 type Loaded = CanvasImageSource & { width: number; height: number };
 
-/** The longest side a surface's picture is redrawn at over its colour (`overColour`). One is made per
- *  colour the picture is worn in, and at an upload's 2400 px (LONG_SIDE.product) each came to ~50 MB —
- *  its canvas, its GPU copy and mipmaps (PR #114's review); ~10 MB at 1024. A tile repeating every
- *  40 cm is then 0.4 mm a texel, a picture stretched over a 3 m rug ~3 mm — about a pixel with the rug
- *  filling the studio's 3D card. A print keeps the upload's size: its strokes are thin. */
-export const SURFACE_LONG_SIDE = 1024;
+/** The longest side a surface's picture is redrawn at over its colour (`overColour`), by how it is laid.
+ *  One is made per colour the picture is worn in, its canvas kept beside its GPU copy and mipmaps: at
+ *  an upload's 2400 px (LONG_SIDE.product) a square one came to ~54 MB (PR #114's review). A TILE at
+ *  1024 is 4 MiB RGBA (+⅓ for mipmaps, + the canvas: ~9.3 MiB) and, repeating every 40 cm, 0.4 mm a
+ *  texel. A STRETCHED picture is one copy over the whole shape, so at 1024 a 4 m rug was ~4 mm a
+ *  texel — soft in a close export (EVE-180); at 2048 it is ~2 mm, for 16 MiB (+⅓ mipmaps, + the
+ *  canvas: ~37 MiB square, ~26 MB at 3:2). What the scene stops wearing is swept (`sweepPictures`), so
+ *  that is paid per picture and colour on show, never per colour tried. A print keeps the upload's size:
+ *  its strokes are thin. */
+export const SURFACE_LONG_SIDE = { tile: 1024, stretch: 2048 } as const;
 
 /** The key a MADE picture of `ref` is kept under (MaterialCache.made): a print's bled picture, or a
  *  surface's picture over its colour, one per colour. Null for no designer picture and for a JPEG, which
@@ -1069,9 +1073,9 @@ function pictureCanvas(image: Loaded, longSide: number, read = false): CanvasRen
  *  canvas over a fill of the colour, as the plan draws it over the item's fill (components/surface-fill.tsx
  *  ItemSurface). Opaque, so neither a clear texel nor the black it stores reaches the GPU: no black
  *  square, and no dark rim where the picture meets its clear ground, at any distance (EVE-165). At most
- *  `SURFACE_LONG_SIDE` (one is made per COLOUR the picture is worn in). */
-function overColour(image: Loaded, colour: string): ThreeTexture | null {
-  const ctx = pictureCanvas(image, SURFACE_LONG_SIDE);
+ *  `longSide` (`SURFACE_LONG_SIDE` by how it is laid: one is made per COLOUR the picture is worn in). */
+function overColour(image: Loaded, colour: string, longSide: number): ThreeTexture | null {
+  const ctx = pictureCanvas(image, longSide);
   if (!ctx) return null;
   const { width: w, height: h } = ctx.canvas;
   ctx.fillStyle = colour;
@@ -1248,7 +1252,8 @@ export class MaterialCache {
     const tile = tileOf(image);
     const source = this.picture(image.url, tile, 0);
     const key = madeKeyOf(ref);
-    return key ? this.made(key, source, tile, (img) => overColour(img, ref.colour)) : source;
+    const longSide = tile === undefined ? SURFACE_LONG_SIDE.stretch : SURFACE_LONG_SIDE.tile;
+    return key ? this.made(key, source, tile, (img) => overColour(img, ref.colour, longSide)) : source;
   }
 
   /** What a PRINT's picture is laid as: its clear texels' colour bled in (`bledPicture`), or, a JPEG,
@@ -1276,8 +1281,9 @@ export class MaterialCache {
 
   /** Let go of every MADE picture (a surface's over a colour, a print's bled) that no ref in `refs` —
    *  the scene now drawn — wears, with the materials made for it: its canvas, its GPU copy, its entries.
-   *  A colour tried on a cloth and left made a picture of up to `SURFACE_LONG_SIDE`² a time, and the
-   *  studio's card and /scene are never unmounted (PR #114's review). Run after each build, as the
+   *  A colour tried on a cloth and left made a picture of up to `SURFACE_LONG_SIDE.tile`² a time (a
+   *  stretched one's `.stretch`²), and the studio's card and /scene are never unmounted (PR #114's
+   *  review). Run after each build, as the
    *  geometry's sweep is (scene-nodes.tsx). The materials are DROPPED, not disposed: a disposed
    *  material lets its program go when it was the last to use it, and the next cloth in that look would
    *  compile it again on its first frame — the program stays, as every program here does. A source
