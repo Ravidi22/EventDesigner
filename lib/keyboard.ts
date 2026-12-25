@@ -42,10 +42,12 @@ export function dialogTakesKey(own: { holds: boolean } | null, modals: readonly 
 // underlay chip, the shape editor's own) answered Enter alone. Space now pans when the focus is on
 // nothing (<body>) or on the plan (its <svg>, or a thing drawn in it), and the press is left to
 // whatever else has it, a control in the plan included. One exception keeps the mouse's Space: a
-// control CLICKED (a click leaves the focus on it, and Chrome marks it :focus-visible at the first
-// key, so the key itself cannot tell) gives Space up while the pointer is over the plan. Tabbed to,
-// or handed the focus by a script (a Popover's first button, /halls' underlay chip), it keeps it
-// wherever the pointer rests.
+// focus the POINTER brought (a click leaves the focus on what it clicked, and a script that moves it
+// after a click, a Popover into its panel or back to its trigger, /halls' underlay chip, follows the
+// click) gives Space up while the pointer is over the plan. Which way a focus came is read when it
+// ARRIVES (`pointerFocusAt`: Chrome's :focus-visible heuristic, or a pointer press as the last input);
+// at the key it is too late, since the first key turns :focus-visible on. Tabbed to, or moved by a
+// script after a key, it keeps its Space wherever the pointer rests.
 
 /** Where a Space keydown's target stands, for the plan asking: nowhere (<body>), on the plan, or
  *  away (a control in the plan, or anything focused outside it). */
@@ -56,18 +58,21 @@ export interface SpaceFacts {
   /** Something on the way already took it: a widget's own Space (its onKeyDown's preventDefault). */
   handled: boolean;
   focus: SpaceFocus;
-  /** The focus is where a pointer press put it (`focusCameByPress`, `focusArrivedByPointer`): a
-   *  clicked control, not one Tabbed to or handed the focus. */
+  /** The pointer brought the focus where it is (`pointerFocusAt`): a click, or a script after one;
+   *  not a Tab, nor a script after a key. */
   pointerFocus: boolean;
   /** The pointer is over the plan. */
   overPlan: boolean;
 }
 
-/** Whether a Space keydown is the plan's, to pan with (`check:keyboard`). */
+/** Whether a Space keydown is the plan's, to pan with (`check:keyboard`). A Space something took is
+ *  the plan's only from a thing ON the plan the pointer focused (a clicked wall, whose own Space
+ *  selects it again): the mouse is there, and the hand is the mouse's. */
 export function spacePans(f: SpaceFacts): boolean {
-  if (f.handled) return false;
+  const mouse = f.pointerFocus && f.overPlan;
+  if (f.handled) return f.focus === "plan" && mouse;
   if (f.focus !== "away") return true;
-  return f.pointerFocus && f.overPlan;
+  return mouse;
 }
 
 /** One Space press, held by the plan or not: decided at its FIRST keydown, kept through its repeats
@@ -95,17 +100,12 @@ export function spaceFocusOf(target: EventTarget | null, plan: Element): SpaceFo
   return "plan";
 }
 
-/** Whether a focus that just ARRIVED on `el` (a focusin) was put there by the pointer press on
- *  `pressed`, the last one since any key: a click on it, not a Tab nor a script's focus() after a
- *  click elsewhere (a Popover moving it into its panel, the underlay chip's autoFocus). */
-export function focusCameByPress(el: Element, pressed: Element | null): boolean {
-  return !!pressed && el.contains(pressed);
-}
-
-/** The same asked of a focus that was already somewhere when a canvas mounts (the sidebar link
- *  clicked to get there), whose press is not known: by :focus-visible, which no key has turned on
- *  yet (the first key does). A browser without :focus-visible counts as the keyboard: the focus
- *  keeps its Space. */
+/** Whether the pointer brought the focus `el` holds, asked when it ARRIVES (a focusin) or when a
+ *  canvas mounts with it already somewhere (the sidebar link clicked to get there): no
+ *  :focus-visible yet. Chrome sets it on a Tab and on a script's focus() after a key, and leaves it
+ *  off for a click and a script's focus() after one; the first key turns it on, which is why it is
+ *  read before any. A browser without :focus-visible counts as the keyboard: the focus keeps its
+ *  Space. */
 export function focusArrivedByPointer(el: Element): boolean {
   try {
     return !el.matches(":focus-visible");
@@ -114,8 +114,20 @@ export function focusArrivedByPointer(el: Element): boolean {
   }
 }
 
+/** What PlanCanvas keeps as `pointerFocused` from a focusin's target: the element, when the pointer
+ *  brought the focus there; else none. Brought by the pointer: no :focus-visible as it arrives
+ *  (`focusArrivedByPointer`), or a pointer press the last input before it (`pressedSinceKey`). The
+ *  second is Chrome's one miss, found in the headless pass: a script's focus() after a click is
+ *  :focus-visible when the element it moves from was (a Popover closed with Escape, its trigger then
+ *  clicked: the panel's button arrives :focus-visible). */
+export function pointerFocusAt(target: EventTarget | null, pressedSinceKey = false): Element | null {
+  const t = typeof Element !== "undefined" && target instanceof Element ? target : null;
+  return t && (pressedSinceKey || focusArrivedByPointer(t)) ? t : null;
+}
+
 /** Whether a Space keydown is the plan's (`spacePans` over the DOM). `pointerFocused`: the element
- *  the pointer last put the focus on; `overPlan`: the pointer is over the plan. */
+ *  the pointer last brought the focus to (`pointerFocusAt`); `overPlan`: a mouse or pen is over the
+ *  plan. */
 export function keyIsPlanSpace(e: KeyboardEvent, plan: Element | null, pointerFocused: Element | null, overPlan: boolean): boolean {
   if (typeof document === "undefined" || !plan) return false;
   return spacePans({ handled: e.defaultPrevented, focus: spaceFocusOf(e.target, plan), pointerFocus: !!e.target && e.target === pointerFocused, overPlan });

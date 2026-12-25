@@ -26,7 +26,7 @@ import {
 import { snapPoint, constrainAngleDeg, gridStepMm, type GapGuide, type SnapBox, type SnapResult } from "@/lib/studio/snap";
 import { insidePolys } from "@/lib/studio/proximity";
 import { addTape, anchorAt, pruneTape, removeTape, resolveTape, tapeId, tapeReadout, type TapeAnchor, type TapeLookup, type TapeMeasurement, type TapeSegment } from "@/lib/studio/tape";
-import { focusArrivedByPointer, focusCameByPress, isAdditiveClick, isTypingTarget, keyIsDialogs, keyIsPlanSpace, spaceHold } from "@/lib/keyboard";
+import { isAdditiveClick, isTypingTarget, keyIsDialogs, keyIsPlanSpace, pointerFocusAt, spaceHold } from "@/lib/keyboard";
 import { cancelAllGestures, startPointerGesture, swallowNextClick } from "@/lib/studio/gesture";
 import { resolveStyle } from "@/lib/element-style";
 import { IconButton } from "@/components/icon-button";
@@ -1468,33 +1468,54 @@ export function PlanCanvas({
     return () => svg.removeEventListener("wheel", onWheel);
   }, []);
 
-  // Where the pointer is, and whether the focus is where a pointer press put it (EVE-179): refs, read
-  // only at a Space keydown. The last press since any key is kept to tell a CLICKED control from one
-  // Tabbed to or handed the focus by a script; a focus already somewhere when the canvas mounts (the
-  // sidebar link clicked to get here) is asked by :focus-visible, which no key has turned on yet.
+  // Where the mouse is, and whether the pointer brought the focus where it is (EVE-179): refs, read
+  // only at a Space keydown. Which way a focus came is read when it ARRIVES (`pointerFocusAt`: no
+  // :focus-visible yet, which the first key turns on, or a pointer press as the last input): a click,
+  // or a script's focus() after one (a Popover into its panel and back to its trigger, /halls'
+  // underlay chip), is the pointer's; a Tab, or a script after a key, the keyboard's. A focus already
+  // somewhere when the canvas mounts (the sidebar link clicked to get here) is asked by
+  // :focus-visible alone. The listeners are in the CAPTURE phase, so no stopPropagation hides them.
+  // Only a mouse or a pen is "over the plan": a touch's enter and leave come with its tap and say
+  // nothing about where a hand on the keyboard points.
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
-    let pressed: Element | null = null;
+    let pressedSinceKey = false;
     const active = document.activeElement;
-    pointerFocused.current = active && active !== document.body && focusArrivedByPointer(active) ? active : null;
-    const press = (e: PointerEvent) => { pressed = e.target instanceof Element ? e.target : null; };
-    const key = () => { pressed = null; };
-    const focusIn = (e: FocusEvent) => {
-      pointerFocused.current = e.target instanceof Element && focusCameByPress(e.target, pressed) ? e.target : null;
+    pointerFocused.current = active && active !== document.body ? pointerFocusAt(active) : null;
+    const press = () => {
+      pressedSinceKey = true;
     };
-    const enter = () => { overPlan.current = true; };
-    const leave = () => { overPlan.current = false; };
+    const key = () => {
+      pressedSinceKey = false;
+    };
+    const focusIn = (e: FocusEvent) => {
+      pointerFocused.current = pointerFocusAt(e.target, pressedSinceKey);
+    };
+    const over = (e: PointerEvent) => {
+      if (e.pointerType !== "touch") overPlan.current = true;
+    };
+    const leave = (e: PointerEvent) => {
+      if (e.pointerType !== "touch") overPlan.current = false;
+    };
+    // Back from another window the mouse may be anywhere: over the plan again at its first move.
+    const blur = () => {
+      overPlan.current = false;
+    };
     window.addEventListener("pointerdown", press, true);
     window.addEventListener("keydown", key, true);
-    window.addEventListener("focusin", focusIn);
-    svg.addEventListener("pointerenter", enter);
+    window.addEventListener("focusin", focusIn, true);
+    window.addEventListener("blur", blur);
+    svg.addEventListener("pointerenter", over);
+    svg.addEventListener("pointermove", over);
     svg.addEventListener("pointerleave", leave);
     return () => {
       window.removeEventListener("pointerdown", press, true);
       window.removeEventListener("keydown", key, true);
-      window.removeEventListener("focusin", focusIn);
-      svg.removeEventListener("pointerenter", enter);
+      window.removeEventListener("focusin", focusIn, true);
+      window.removeEventListener("blur", blur);
+      svg.removeEventListener("pointerenter", over);
+      svg.removeEventListener("pointermove", over);
       svg.removeEventListener("pointerleave", leave);
     };
   }, []);
@@ -2032,7 +2053,8 @@ export function PlanCanvas({
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    onSelectGraph({ kind: "wall", id: w.id }, isAdditiveClick(e));
+                    // Once per press: a held Space (a pan, EVE-179) repeats, and must not re-select.
+                    if (!e.repeat) onSelectGraph({ kind: "wall", id: w.id }, isAdditiveClick(e));
                   }
                 }}
               />

@@ -5,8 +5,10 @@
 // modal list forced empty, "holds" always false or the event's own dialog ignored all passed before).
 // Space is pinned the same way (EVE-179): whose a press is (spacePans), how one press is held from its
 // first keydown to its keyup (spaceHold), and, over the same stub, where the focus stands
-// (spaceFocusOf), how it arrived (focusArrivedByPointer) and the whole of keyIsPlanSpace.
-import { dialogTakesKey, focusArrivedByPointer, focusCameByPress, keyIsDialogs, keyIsPlanSpace, spaceFocusOf, spaceHold, spacePans, type SpaceFacts, type SpaceFocus } from "./keyboard";
+// (spaceFocusOf), how it arrived (focusArrivedByPointer, pointerFocusAt: :focus-visible when it
+// arrives, stubbed here as Chrome sets it; the real browser's answer is the headless pass's) and the
+// whole of keyIsPlanSpace.
+import { dialogTakesKey, focusArrivedByPointer, keyIsDialogs, keyIsPlanSpace, pointerFocusAt, spaceFocusOf, spaceHold, spacePans, type SpaceFacts, type SpaceFocus } from "./keyboard";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -31,16 +33,23 @@ assert(dialogTakesKey(null, [holds, apart]) === true, "…but not with another m
 
 // ── Space: the plan's hand only while nothing else has the focus (EVE-179) ──────────────────────
 const facts = (focus: SpaceFocus, o: Partial<SpaceFacts> = {}): SpaceFacts => ({ handled: false, focus, pointerFocus: false, overPlan: false, ...o });
+// A Space something already took (a wall's own Space selects it): the plan's only from a thing ON
+// the plan that the pointer focused, with the pointer over the plan (PR #127 review: "select a wall,
+// then Space-drag" stopped panning). Tabbed to, the wall keeps it; nowhere else does a taken Space pan.
 for (const focus of ["none", "plan", "away"] as const)
   for (const pointerFocus of [false, true])
     for (const overPlan of [false, true])
-      assert(spacePans(facts(focus, { handled: true, pointerFocus, overPlan })) === false, `a Space a widget already took is never the plan's (${focus})`);
+      assert(
+        spacePans(facts(focus, { handled: true, pointerFocus, overPlan })) === (focus === "plan" && pointerFocus && overPlan),
+        `a Space a widget already took (${focus}, pointer ${pointerFocus}, over ${overPlan}): the plan's only from a clicked thing on it`,
+      );
 assert(spacePans(facts("none")) === true && spacePans(facts("none", { overPlan: true, pointerFocus: true })) === true, "the focus on <body>: the plan's, wherever the pointer is");
 assert(spacePans(facts("plan")) === true, "the focus on the plan or a thing drawn in it: the plan's");
 assert(spacePans(facts("away")) === false, "a button, link or field focused by the keyboard keeps its Space (the bug: Enter alone pressed it)");
 assert(spacePans(facts("away", { overPlan: true })) === false, "…even with the pointer resting over the plan");
-assert(spacePans(facts("away", { pointerFocus: true })) === false, "a button the mouse focused keeps it while the pointer is off the plan (the Popover's, the chip's)");
+assert(spacePans(facts("away", { pointerFocus: true })) === false, "a button the pointer focused keeps it while the pointer is off the plan (the Popover's, the chip's)");
 assert(spacePans(facts("away", { pointerFocus: true, overPlan: true })) === true, "…and gives it up to the hand once the pointer is over the plan");
+assert(spacePans(facts("plan", { pointerFocus: true, overPlan: true })) === true && spacePans(facts("none", { pointerFocus: true, overPlan: true })) === true, "the plan or nothing, the pointer's or not: the plan's");
 
 // One press, held or not, from its first keydown to its keyup.
 const down = (pans: boolean, repeat = false) => ({ type: "keydown" as const, pans, repeat });
@@ -173,6 +182,8 @@ planLink.attrs.add("href");
 const planAnchor = new FakeElement("a", studioPlan); // an <a> with no href takes no Space
 const label = new FakeElement("div", box);
 label.isContentEditable = true;
+// Each element that takes Space of its own, alone in the plan with no other taker round it.
+const takers = ["button", "input", "textarea", "select", "summary"].map((tag) => new FakeElement(tag, box));
 const popover = new FakeElement("div", body);
 const popButton = new FakeElement("button", popover);
 const chip = new FakeElement("button", body);
@@ -185,29 +196,56 @@ assert(where({}) === "none", "a target that is no element (the window): nowhere"
 assert(where(studioPlan) === "plan" && where(tableNode) === "plan" && where(tableTop) === "plan", "the plan, a table on it, its top: the plan");
 assert(where(planAnchor) === "plan", "an <a> with no href in the plan: still the plan");
 assert(where(boxButton) === "away" && where(planLink) === "away" && where(label) === "away", "a button, a link, an editable label IN the plan: theirs");
+for (const t of takers) assert(where(t) === "away", `a <${t.tag}> in the plan keeps its Space`);
+assert(where(new FakeElement("span", takers[4])) === "away", "a span inside a <summary>: the summary's");
 assert(where(popButton) === "away" && where(chip) === "away" && where(sideLink) === "away" && where(panel) === "away", "anything focused outside the plan: away");
 assert(where(editorButton) === "away" && spaceFocusOf(as(editorButton), as(editorPlan)) === "away", "the shape editor's own button: away from either plan");
 assert(spaceFocusOf(as(editorPlan), as(editorPlan)) === "plan" && spaceFocusOf(as(editorPlan), as(studioPlan)) === "away", "a plan is the plan only to itself");
 
 const space = (target: FakeElement | null, o: { handled?: boolean; pointerFocused?: FakeElement | null; overPlan?: boolean; plan?: FakeElement | null } = {}) =>
   keyIsPlanSpace({ target, defaultPrevented: !!o.handled } as unknown as KeyboardEvent, as(o.plan === undefined ? studioPlan : o.plan), as(o.pointerFocused ?? null), !!o.overPlan);
+// What PlanCanvas keeps at a focusin: the target when the pointer brought the focus (no
+// :focus-visible as it arrives), else none.
+const arrives = (el: FakeElement, byKeyboard: boolean, pressedSinceKey = false) => {
+  el.focusVisible = byKeyboard;
+  return pointerFocusAt(el as unknown as EventTarget, pressedSinceKey) as unknown as FakeElement | null;
+};
 assert(space(body) === true && space(tableNode) === true, "focus on <body> or a table: Space pans");
-assert(space(tableNode, { handled: true }) === false, "a thing in the plan that takes Space itself (a wall: select) keeps it");
 assert(space(popButton) === false && space(chip, { overPlan: true }) === false, "a Popover's button, the underlay chip, Tabbed to: theirs, the pointer anywhere");
-assert(space(popButton, { pointerFocused: popButton }) === false, "the mouse focused it, the pointer still off the plan: the button's");
-assert(space(chip, { pointerFocused: chip, overPlan: true }) === true, "the mouse focused it and went over the plan: the hand's");
-assert(space(chip, { pointerFocused: popButton, overPlan: true }) === false, "the mouse focused ANOTHER element: this one came by the keyboard, it keeps Space");
+assert(space(popButton, { pointerFocused: popButton }) === false, "the pointer focused it, the pointer still off the plan: the button's");
+assert(space(chip, { pointerFocused: popButton, overPlan: true }) === false, "the pointer focused ANOTHER element: this one came by the keyboard, it keeps Space");
 assert(space(body, { plan: null }) === false, "no plan: nothing to pan");
 
-// How the focus arrived, asked when it does: put there by the last press (a click on it, or on
-// something inside it), or not (a Tab cleared the press; a script moved the focus after a click
-// elsewhere: the Popover's first button after a click on its trigger, the chip's autoFocus after a
-// click on the plan).
-const popLabel = new FakeElement("span", popButton);
-assert(focusCameByPress(as(popButton), as(popButton)) && focusCameByPress(as(popButton), as(popLabel)), "a click on the button, or on its label: the press put the focus there");
-assert(!focusCameByPress(as(popButton), null), "no press since the last key (a Tab): not the pointer's");
-assert(!focusCameByPress(as(chip), as(tableTop)), "the chip's autoFocus after a click on the plan: handed over, not clicked");
-assert(!focusCameByPress(as(popButton), as(sideLink)), "the panel's button after a click on another element: handed over");
+// /halls' underlay chip, opened by a CLICK on the locked plan with "שחרור נעילה" autoFocused: a
+// script's focus right after a click is the pointer's, so a Space-drag pans and a tap of Space does
+// not unlock the underlay (PR #127 review: it made a marquee, and a tap unlocked).
+assert(space(chip, { pointerFocused: arrives(chip, false), overPlan: true }) === true, "the chip after a click on the plan: Space pans");
+// The same chip opened by a key (the focus moved by a script after a key): the keyboard's.
+assert(space(chip, { pointerFocused: arrives(chip, true), overPlan: true }) === false, "the chip after a key: Space presses it");
+// A Popover opened by a click moves the focus into its panel, and on ✕ or a pick hands it back to
+// its trigger: both after a click, both the pointer's (the review: Space pressed the trigger and
+// opened the Popover again).
+const trigger = new FakeElement("button", body);
+assert(space(popButton, { pointerFocused: arrives(popButton, false), overPlan: true }) === true, "the Popover's panel after a click on its trigger: Space pans over the plan");
+assert(space(trigger, { pointerFocused: arrives(trigger, false), overPlan: true }) === true, "its trigger, the focus handed back after a click on ✕: Space pans over the plan");
+assert(space(trigger, { pointerFocused: arrives(trigger, false) }) === false, "…and presses the trigger with the pointer off the plan");
+// Chrome's one miss, found in the headless pass: a Popover closed with Escape (its trigger now
+// :focus-visible) and then CLICKED moves the focus into its panel :focus-visible. A pointer press as
+// the last input still makes it the pointer's.
+assert(space(popButton, { pointerFocused: arrives(popButton, true, true), overPlan: true }) === true, "the panel after Escape then a click on the trigger: Space pans (the press was the last input)");
+// Opened by the keyboard (Tab, Enter): its panel's button keeps Space wherever the pointer rests,
+// and so does a button Tabbed to, or Tabbed away from and back to after a click.
+assert(space(popButton, { pointerFocused: arrives(popButton, true), overPlan: true }) === false, "the panel's button after Tab+Enter: Space presses it");
+assert(space(trigger, { pointerFocused: arrives(trigger, true), overPlan: true }) === false, "a button Tabbed to (or back to): Space presses it");
+// A wall: a <g role=button> on the plan whose own Space selects it and cancels the key. Clicked, a
+// Space-drag still pans; Tabbed to, Space selects it and does not pan.
+const wall = new FakeElement("g", studioPlan);
+assert(space(wall, { handled: true, pointerFocused: arrives(wall, false), overPlan: true }) === true, "a clicked wall: Space pans although its own handler took the key");
+assert(space(wall, { handled: true, pointerFocused: arrives(wall, true), overPlan: true }) === false, "a wall Tabbed to: Space selects it, no pan");
+assert(space(wall, { handled: true, pointerFocused: arrives(wall, false) }) === false, "a clicked wall, the pointer off the plan: its Space");
+assert(space(chip, { handled: true, pointerFocused: chip, overPlan: true }) === false, "a control off the plan that took the key: never the plan's");
+assert(pointerFocusAt(null) === null && pointerFocusAt({ matches: () => false } as unknown as EventTarget) === null, "no element (nothing, or a target that is no Element, though it answers matches): no focus kept");
+
 popButton.focusVisible = false;
 assert(focusArrivedByPointer(as(popButton)) === true, "focused with no :focus-visible: by a pointer");
 popButton.focusVisible = true;
