@@ -1,4 +1,4 @@
-import type { DesignTable, Placement, Point } from "@/lib/design-document/types";
+import type { DesignDocumentContent, DesignTable, Placement, Point } from "@/lib/design-document/types";
 import type { Product } from "@/lib/catalog/types";
 import type { ElementStyle } from "@/lib/element-style";
 import { chairBlockOf, resolve } from "@/lib/studio/catalog-resolver";
@@ -16,6 +16,7 @@ import { CLOTH_DROP_MM } from "@/lib/catalog/symbols";
 import { KANT_CATEGORY, KANT_PLAN_BAND_MM, kantBorderStrips, kantStrips, kantTableOf, type KantTable } from "@/lib/catalog/kant";
 import { bedAlongRuns, bedFootprint, bedLengthMm, bedOf, blockBedAcross } from "@/lib/catalog/table-bed";
 import { climbKindOf } from "@/lib/studio/climb-item";
+import { blockKantRuns, kantRuns, loneKantRun, type KantLook, type KantRun } from "@/lib/design-document/block-kant";
 import { catalogVersion } from "@/lib/catalog/storage";
 import type { RugShape } from "@/lib/studio/rug-shape";
 import { borderOf, sameBorder, type Border } from "@/lib/catalog/border";
@@ -301,6 +302,9 @@ export interface DressingSpot {
    *  the same frame as `footprint`, drawn after it in `trimColour`. */
   trim?: Footprint;
   trimColour?: string;
+  /** A קאנט: the outline it runs round and its sides (lib/design-document/block-kant.ts) — its own
+   *  table's, or, on a block that makes one outline, the block's. What the room builds it from. */
+  kant?: KantRun;
 }
 
 /** The BLOCK a table's dressing is laid out in — every table of its group, and what stands on each. */
@@ -394,6 +398,21 @@ export function kantTableOfTable(table: DesignTable): KantTable {
   return kantTableOf(f as { kind: string }, footprintOutlines(f)[0]?.outline);
 }
 
+/** How the browser reads a קאנט and its table (lib/design-document/block-kant.ts): the catalog's. One
+ *  object, so the per-document memo of `kantRuns` holds. */
+export const KANT_LOOK: KantLook = {
+  footprintOf: tableFootprint,
+  tableKant: kantTableOfTable,
+  isKant: (p) => !p.stage && resolve(p.variantId)?.product.category === KANT_CATEGORY,
+};
+
+/** Where a קאנט of the document runs (lib/design-document/block-kant.ts): round its block's outline,
+ *  or its own table — what the side picker, the panel and the quote read. Undefined for anything that
+ *  is no קאנט on a table. */
+export function kantRunIn(doc: Pick<DesignDocumentContent, "tables" | "placements">, p: Placement): KantRun | undefined {
+  return kantRuns(doc, KANT_LOOK).get(p.id);
+}
+
 const isRunnerChip = (p: Placement) => {
   const product = resolve(p.variantId)?.product;
   return !!product && !p.stage && isRunner(product);
@@ -405,9 +424,10 @@ export function dressingSpots(
   /** The block it stands in (dressBlockOf): laid out by hand, every table keeps its own places; laid
    *  out automatically, the block is one table and its items run along all of it. */
   block?: DressBlock,
-  /** Every table's bed is ITS OWN, at its own table (EVE-67, D4). What reads spots back into
-   *  placements per table — carrying a dressing to another unit, freezing positions, marquee
-   *  hit-tests — asks for it; the drawing wants the block's one bed. */
+  /** Every table's bed is ITS OWN, at its own table (EVE-67, D4), and so is every table's קאנט (its
+   *  own sides, EVE-160). What reads spots back into placements per table — carrying a dressing to
+   *  another unit, freezing positions, marquee hit-tests — asks for it; the drawing wants the
+   *  block's one bed and the block's one band. */
   eachBed?: boolean,
 ): DressingSpot[] {
   // A RUNNER (isRunner) is not one of the things set out on the table — it is what they are set on.
@@ -451,20 +471,28 @@ export function dressingSpots(
       footprint: (ownAlongX ? { kind: "rect", widthMm: length, depthMm: width } : { kind: "rect", widthMm: width, depthMm: length }) as Footprint,
     };
   });
-  const kt = kants.length ? kantTableOfTable(table) : null;
-  const edged = kants.map((p) => {
+  // …and on a block that makes one outline, the block's ONE band (EVE-160, block-kant.ts): drawn by the
+  // first קאנט of its row on the block, round the outline, and by none of the others.
+  const onBlock = kants.length > 0 && !eachBed && block && block.members.length > 1 ? blockKantRuns(block.members, block.chipsOf, KANT_LOOK) : null;
+  const edged = kants.flatMap((p): DressingSpot[] => {
+    const run = onBlock?.get(p.id) ?? loneKantRun(table, p, KANT_LOOK);
+    if (!run.shown) return [];
     const contour = borderOf(p, resolve(p.variantId)?.product);
-    const trim = contour ? kantBorderStrips(kt!, p.edgeSides, CLOTH_DROP_MM, { ...contour, widthMm: Math.min(contour.widthMm, KANT_PLAN_BAND_MM) }) : [];
-    return {
-      p,
-      local: { x: 0, y: 0 },
-      at: table.position,
-      rotation: table.rotation ?? 0,
-      box: { id: p.id, widthMm: box.widthMm, depthMm: box.depthMm },
-      runner: true,
-      footprint: { kind: "multi", parts: kantStrips(kt!, p.edgeSides, CLOTH_DROP_MM - KANT_PLAN_BAND_MM, CLOTH_DROP_MM).map((outline) => ({ outline })) } as Footprint,
-      ...(contour && trim.length ? { trim: { kind: "multi", parts: trim.map((outline) => ({ outline })) } as Footprint, trimColour: contour.colour } : {}),
-    };
+    const trim = contour ? kantBorderStrips(run.table, run.sides, CLOTH_DROP_MM, { ...contour, widthMm: Math.min(contour.widthMm, KANT_PLAN_BAND_MM) }) : [];
+    const own = !run.block;
+    return [
+      {
+        p,
+        local: own ? { x: 0, y: 0 } : toTableFrame(table, run.centre),
+        at: run.centre,
+        rotation: run.rotation,
+        box: own ? { id: p.id, widthMm: box.widthMm, depthMm: box.depthMm } : { id: p.id, widthMm: run.block!.widthMm, depthMm: run.block!.depthMm },
+        runner: true,
+        footprint: { kind: "multi", parts: kantStrips(run.table, run.sides, CLOTH_DROP_MM - KANT_PLAN_BAND_MM, CLOTH_DROP_MM).map((outline) => ({ outline })) } as Footprint,
+        ...(contour && trim.length ? { trim: { kind: "multi", parts: trim.map((outline) => ({ outline })) } as Footprint, trimColour: contour.colour } : {}),
+        kant: run,
+      },
+    ];
   });
   const tf = beds.length ? tableFootprint(table) : null;
   // …but a block whose every member wears the same bed has ONE, along the block (blockBed): the first
@@ -494,6 +522,15 @@ export function dressingSpots(
       return { p, local, at: room ?? fromTableFrame(table, local), rotation: (table.rotation ?? 0) + (p.rotation ?? 0), box: chipBox(p), runner: false };
     }),
   ];
+}
+
+/** Every member's spots as a drag across a BLOCK reads them back into placements (canvas-stage's
+ *  block dressing): each item where it is laid, and every bed and קאנט on its own table (`eachBed`),
+ *  so what the drag does not move is handed back where it stood. Read as drawn, the block's one bed
+ *  and one band stand at the block's middle, and a drag of anything else wrote that middle into the
+ *  first member's קאנט (EVE-160 review). */
+export function blockSpotsEach(members: readonly { table: DesignTable; chips: readonly Placement[] }[], block?: DressBlock): { sp: DressingSpot; tableId: string }[] {
+  return members.flatMap((m) => dressingSpots(m.table, m.chips, block, true).map((sp) => ({ sp, tableId: m.table.id })));
 }
 
 /** The shape a placed item is drawn with — its catalog footprint, at the size it was stretched to

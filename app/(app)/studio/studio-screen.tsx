@@ -124,7 +124,7 @@ import { heldPieces, keepDeckPick } from "@/lib/studio/deck-move";
 import { crossesWalls, wallPolylines } from "@/lib/studio/wall-clip";
 import { WALL_HUG_MM } from "@/lib/design-document/stage";
 import { catalogBox, clampSize, footprintBounds, resizeAxes, resizeSpecOf, sizedFootprint } from "@/lib/studio/footprint";
-import { chipBox, dressBlockOf, dressingSpots, kantTableOfTable, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
+import { chipBox, dressBlockOf, dressingSpots, kantRunIn, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
 import { arrange, clampToTable, fromTableFrame, spineOf, toTableFrame, type ArrangeKind, type TableBox } from "@/lib/design-document/dressing";
 import { alongRuns, runsParam, spanAlong } from "@/lib/studio/spine";
 import { blockTableBox } from "@/lib/design-document/block";
@@ -153,7 +153,7 @@ import { addPiece, laidPreset, movePiece, patchPiece, removePiece, retarget, sea
 import type { PlaceSettingPanel } from "./place-setting-group";
 import { escapeLeavesField, hasTextSelection, isShortcut, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
 import { CatalogRail } from "./catalog-rail";
-import { KANT_CATEGORY, sideCount } from "@/lib/catalog/kant";
+import { KANT_CATEGORY, kantSidePoints, sideCount } from "@/lib/catalog/kant";
 import { HintPill, HintRow, SavePill, ViewCluster } from "@/components/canvas-chrome";
 import { Menu } from "@/components/menu";
 import { ProductDrawer, blankProduct } from "../catalog/product-drawer";
@@ -816,6 +816,22 @@ export function StudioScreen({
     gestureOpen.current = false;
     setHistory((h) => prunePerches(dispatch(h, a)));
   }, []);
+  /** A קאנט's sides, as the picker on the plan and the panel's "צדדים" pick them: sides of its RUN
+   *  (kantRunIn). On a block that makes one outline they are the outline's, stored as shares of its
+   *  box on every קאנט of the band at once (setKantBlockSides, EVE-160); on a table alone, its own
+   *  (setPlacementEdgeSides). One undo entry either way. */
+  const setKantSides = useCallback(
+    (id: string, sides: number[] | undefined) => {
+      const p = doc.placements.find((x) => x.id === id);
+      const run = p ? kantRunIn(doc, p) : undefined;
+      if (run?.block) {
+        const points = sides ? kantSidePoints(run.table, sides, run.block.widthMm, run.block.depthMm) : null;
+        // Taken in the block's frame NOW (its first member's facing): each placement keeps it.
+        act({ type: "setKantBlockSides", ids: [...run.block.group], points, frame: run.rotation });
+      } else act({ type: "setPlacementEdgeSides", id, sides: sides ?? null });
+    },
+    [act, doc],
+  );
   const drag = useCallback((a: Action) => {
     const open = gestureOpen.current;
     gestureOpen.current = true;
@@ -6505,7 +6521,7 @@ export function StudioScreen({
     renderChairPattern,
     renderDesigns,
     onScale: (id, scale) => act({ type: "setPlacementScale", id, scale }),
-    onEdgeSides: (id, sides) => act({ type: "setPlacementEdgeSides", id, sides }),
+    onEdgeSides: (id, sides) => setKantSides(id, sides ?? undefined),
     onHang: (id, heightMm) => act({ type: "setPlacementHang", id, heightMm }),
     roofOf: (pt) => sketchRoofOf()(pt),
     onCentreOver: centreHung,
@@ -6943,7 +6959,7 @@ export function StudioScreen({
             onExitDressing={() => setDressing(null)}
             onArrangeDressing={(tableId, positions) => drag({ type: "arrangeDressing", tableId, positions })}
             onArrangeBlock={(positions) => drag({ type: "arrangeOnTables", positions })}
-            onSetEdgeSides={(id, sides) => act({ type: "setPlacementEdgeSides", id, sides: sides ?? null })}
+            onSetEdgeSides={setKantSides}
           />
           {/* A client sent changes: the review over the canvas (the line that says so is in the hint
               row, below). */}
@@ -7156,8 +7172,8 @@ export function StudioScreen({
               (() => {
                 const sel = selected.length === 1 && selected[0].kind === "placement" ? doc.placements.find((x) => x.id === selected[0].id) : undefined;
                 if (!sel || sel.stage || sel.locked || !sel.tableId || resolve(sel.variantId)?.product.category !== KANT_CATEGORY) return null;
-                const table = doc.tables.find((t) => t.id === sel.tableId);
-                return table && sideCount(kantTableOfTable(table)) > 1 ? <HintPill tone="quiet">לחיצה מוסיפה או מסירה צד</HintPill> : null;
+                const run = kantRunIn(doc, sel);
+                return run && sideCount(run.table) > 1 ? <HintPill tone="quiet">לחיצה מוסיפה או מסירה צד</HintPill> : null;
               })()}
             {placing && <HintPill>{`לחיצה על התוכנית מציבה את ״${placing.name}״ · Esc לביטול`}</HintPill>}
             {/* Cloth being drawn in the air — what the next press does, standing while the tool is up. */}

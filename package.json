@@ -102,6 +102,7 @@
     "check:groups": "tsx lib/design-document/groups.check.ts",
     "check:composites": "tsx lib/design-document/composites.check.ts",
     "check:block": "tsx lib/design-document/block.check.ts",
+    "check:block-kant": "tsx lib/design-document/block-kant.check.ts",
     "check:features": "tsx lib/design-document/features.check.ts",
     "check:stacking": "tsx lib/design-document/stacking.check.ts",
     "check:mirror": "tsx lib/design-document/mirror.check.ts",

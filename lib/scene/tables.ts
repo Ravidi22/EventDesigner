@@ -37,7 +37,8 @@ import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import { ownBodyParts } from "./element-body";
 import { baseProfileOf } from "@/lib/element/adapter";
-import { type BlockClothView, type DressingSpot, blockClothOf, dressBlockOf, dressingSpots, kantTableOfTable, placementFootprint, tableBlock, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
+import { type BlockClothView, type DressingSpot, KANT_LOOK, blockClothOf, dressBlockOf, dressingSpots, placementFootprint, tableBlock, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
+import { loneKantRun } from "@/lib/design-document/block-kant";
 import { KANT_CATEGORY, KANT_OUT_MM, KANT_THICK_MM, kantDropOf, kantStrips } from "@/lib/catalog/kant";
 import { DEFAULT_TONE } from "@/components/item-symbol";
 import { placeSettings, SETTINGS_CELL_MM, SETTINGS_LOD_MM, type Keepout, type SettingSeat } from "./tableware";
@@ -618,20 +619,23 @@ export function dressingOf(
     const resolved = resolve(p.variantId);
     const product = resolved?.product;
     // A קאנט (lib/catalog/kant.ts) hangs DOWN from the top's edge over the cloth, `drop` deep, along
-    // its sides — never stood on the top like the things set out on it.
+    // its sides — never stood on the top like the things set out on it. Its run is the plan's
+    // (DressingSpot.kant): its own table's sides, or round its block's outline (EVE-160), hung from
+    // the top of the table it is on.
     if (product?.category === KANT_CATEGORY) {
       const drop = kantDropOf(product.appearance);
       const tone = hexOf(resolved?.swatch) ?? hexOf(product.appearance?.style?.fill) ?? "#ffffff";
-      const kt = kantTableOfTable(table);
-      const parts = kantStrips(kt, p.edgeSides, KANT_OUT_MM, KANT_OUT_MM + KANT_THICK_MM).map((outline) => ({ shape: "extrude" as const, outline: { outline }, h: drop, at: vec3(0, 0, 0) }));
-      const at = transform(vec3(table.position.x, table.position.y, topZ - drop), table.rotation ?? 0, !!table.mirrored, 1);
+      const run = spot.kant ?? loneKantRun(table, p, KANT_LOOK);
+      const kt = run.table;
+      const parts = kantStrips(kt, run.sides, KANT_OUT_MM, KANT_OUT_MM + KANT_THICK_MM).map((outline) => ({ shape: "extrude" as const, outline: { outline }, h: drop, at: vec3(0, 0, 0) }));
+      const at = transform(vec3(run.centre.x, run.centre.y, topZ - drop), run.rotation, run.mirrored, 1);
       out.item(p.id, { type: "item", id: p.id, label: product.name }, { parts, material: clothMaterial(tone), instanced: [], emitters: [] }, at);
       // Its contour (lib/catalog/border.ts): ONE band, a hem at the bottom of the drop in the contour's
       // colour, a hair proud of the fabric (as a cloth's, hemBands). A second band is a cloth's only.
       const contour = borderOf(p, product);
       if (contour) {
         clothHem({ ...contour, inner: undefined }, drop).forEach((band, k) => {
-          const hemParts = kantStrips(kt, p.edgeSides, KANT_OUT_MM - 0.8, KANT_OUT_MM + KANT_THICK_MM + 0.8).map((outline) => ({ shape: "extrude" as const, outline: { outline }, h: band.toMm - band.fromMm, at: vec3(0, 0, drop - band.toMm) }));
+          const hemParts = kantStrips(kt, run.sides, KANT_OUT_MM - 0.8, KANT_OUT_MM + KANT_THICK_MM + 0.8).map((outline) => ({ shape: "extrude" as const, outline: { outline }, h: band.toMm - band.fromMm, at: vec3(0, 0, drop - band.toMm) }));
           out.item(`${p.id}:hem:${k}`, { type: "item", id: p.id, label: product.name }, { parts: hemParts, material: clothMaterial(hexOf(band.colour) ?? tone), instanced: [], emitters: [] }, at);
         });
       }
