@@ -165,8 +165,8 @@ export type Action =
   | { type: "setPlacementEdgeSides"; id: string; sides: number[] | null }
   /** A BLOCK's קאנט's sides (Placement.blockSides, EVE-160): written to every קאנט of the band at once
    *  (`KantRun.block.group`) — `null` = every side of the outline again. `frame` is the facing the
-   *  points were taken in (`KantRun.rotation`): each placement keeps it against its own table's
-   *  (`blockSidesTurn`). */
+   *  points were taken in (`KantRun.rotation`): kept against every table of the block
+   *  (`blockSidesTurns`). */
   | { type: "setKantBlockSides"; ids: string[]; points: Point[] | null; frame: number }
   | { type: "removePlacement"; id: string }
   // A stage re-drawn, re-fronted, or stretched by its handles — its build, and where it now stands.
@@ -814,7 +814,7 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
         placements: doc.placements.map((p) => {
           if (p.id !== action.id) return p;
           // Picked on its own table now: an older pick on a block it stood in no longer says anything.
-          const { edgeSides: _old, blockSides: _block, blockSidesTurn: _turn, ...rest } = p;
+          const { edgeSides: _old, blockSides: _block, blockSidesTurns: _turns, ...rest } = p;
           return action.sides ? { ...rest, edgeSides: [...new Set(action.sides)].sort((a, b) => a - b) } : rest;
         }),
       };
@@ -827,21 +827,35 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
             .slice(0, 64)
             .map((q) => ({ x: Math.round(Math.max(-1, Math.min(1, q.x)) * 1e4) / 1e4, y: Math.round(Math.max(-1, Math.min(1, q.y)) * 1e4) / 1e4 }))
         : [];
-      // The frame they were taken in, kept against each placement's OWN table (Placement.blockSidesTurn):
-      // the block's frame is its first member's, and that member can be taken away.
+      // The frame they were taken in, kept against EVERY table of the block (Placement.blockSidesTurns):
+      // the block's frame is its first table's, that table can be taken away, a קאנט handed to another
+      // table, one table turned by itself; what most of the block's tables still say is the frame.
       const frame = typeof action.frame === "number" && Number.isFinite(action.frame) ? action.frame : null;
-      const facing = new Map(doc.tables.map((t) => [t.id, t.rotation ?? 0]));
+      const own = new Map(doc.tables.map((t) => [t.id, t]));
+      const onTables = new Set(doc.placements.flatMap((p) => (ids.has(p.id) && p.tableId ? [p.tableId] : [])));
+      const groups = new Set([...onTables].flatMap((id) => (own.get(id)?.groupId ? [own.get(id)!.groupId!] : [])));
+      const turnOf = (deg: number) => {
+        const v = Math.round((((deg % 360) + 360) % 360) * 1e4) / 1e4;
+        return v === 360 ? 0 : v;
+      };
+      const turns =
+        frame === null
+          ? null
+          : Object.fromEntries(
+              doc.tables
+                .filter((t) => onTables.has(t.id) || (!!t.groupId && groups.has(t.groupId)))
+                .slice(0, 64)
+                .map((t) => [t.id, turnOf(frame - (t.rotation ?? 0))]),
+            );
       let changed = false;
       const placements = doc.placements.map((p) => {
         if (!ids.has(p.id)) return p;
         changed = true;
         // Every side again: neither list says otherwise (a table's own old pick would bring sides back).
-        const { blockSides: _old, blockSidesTurn: _turn, edgeSides: _own, ...rest } = p;
+        const { blockSides: _old, blockSidesTurns: _turns, edgeSides: _own, ...rest } = p;
         if (!points.length) return rest;
-        const own = p.tableId ? facing.get(p.tableId) : undefined;
-        const turn = frame === null || own === undefined ? null : Math.round(((((frame - own) % 360) + 360) % 360) * 1e4) / 1e4;
-        const { blockSidesTurn: _was, ...kept } = p;
-        return { ...kept, blockSides: points, ...(turn === null ? {} : { blockSidesTurn: turn === 360 ? 0 : turn }) };
+        const { blockSidesTurns: _was, ...kept } = p;
+        return { ...kept, blockSides: points, ...(turns && Object.keys(turns).length ? { blockSidesTurns: turns } : {}) };
       });
       return changed ? { ...doc, placements } : doc;
     }

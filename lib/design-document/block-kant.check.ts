@@ -16,6 +16,7 @@ import { dressingOf } from "@/lib/scene/tables";
 import type { BodyNode } from "@/lib/scene/types";
 import { kantRuns, loneKantRun, type KantRun } from "./block-kant";
 import { serverMeasureContext } from "@/lib/suppliers/demand";
+import { copySelection, pasteInto } from "@/lib/studio/clipboard";
 
 let failed = 0;
 const assert = (ok: boolean, what: string, detail?: unknown) => {
@@ -170,7 +171,7 @@ console.log("- sides picked on the block -");
   assert(JSON.stringify(run.sides) === "[0,2,3]" && near(metres(three), 7.2 + 7.2 + 1.2, 0.001), "a third table pushed on: front, back and the left end, 15.6 m", { sides: run.sides, m: metres(three) });
   // Every side again: neither list is left.
   const all = apply(reloaded, { type: "setKantBlockSides", ids: ["k1", "k2"], points: null, frame: 0 }) as Doc;
-  assert(all.placements.every((p) => p.blockSides === undefined && p.blockSidesTurn === undefined && p.edgeSides === undefined), "every side again leaves no list behind");
+  assert(all.placements.every((p) => p.blockSides === undefined && p.blockSidesTurns === undefined && p.edgeSides === undefined), "every side again leaves no list behind");
   // A hand-made action: points held to the box, junk dropped.
   const junk = apply(reloaded, { type: "setKantBlockSides", ids: ["k1"], points: [{ x: 9, y: -9 }, { x: NaN, y: 0 } as Point], frame: 0 }) as Doc;
   assert(JSON.stringify(junk.placements[0].blockSides) === JSON.stringify([{ x: 1, y: -1 }]), "a stored point is held to the box, and a broken one dropped", junk.placements[0].blockSides);
@@ -183,7 +184,7 @@ console.log("- sides picked on the block -");
   // A placement that names no side, beside one that names its front: it runs every side, so the band does.
   const mixed = docOf(pair, [kant("k1", "a", { edgeSides: [0] }), kant("k2", "b")]);
   assert(runOf(mixed, "k1").sides === undefined && near(metres(mixed), 12, 0.001), "a קאנט that names no side, beside one that does: every side, 12 m", { sides: runOf(mixed, "k1").sides, m: metres(mixed) });
-  assert(own.placements[0].blockSides === undefined && own.placements[0].blockSidesTurn === undefined && JSON.stringify(own.placements[0].edgeSides) === "[0]", "a side picked on a lone table drops the block's pick");
+  assert(own.placements[0].blockSides === undefined && own.placements[0].blockSidesTurns === undefined && JSON.stringify(own.placements[0].edgeSides) === "[0]", "a side picked on a lone table drops the block's pick");
 }
 
 // ── the block's frame is its FIRST member's, and that member can go ─────────────────────────────
@@ -196,7 +197,7 @@ console.log("- picked on a block whose first table faces another way -");
   const bottom = sideAtY(r, -600);
   assert(!!r.block && r.rotation === 90 && bottom !== undefined, "the L's frame is its first table's, turned a quarter", { rotation: r.rotation, bottom });
   doc = pick(doc, "kA", [bottom!]);
-  assert(near(metres(doc), 4.8, 0.001) && doc.placements.every((p) => typeof p.blockSidesTurn === "number"), "only its bottom: 4.8 m, the frame kept on every קאנט", { m: metres(doc), turns: doc.placements.map((p) => p.blockSidesTurn) });
+  assert(near(metres(doc), 4.8, 0.001) && doc.placements.every((p) => Object.keys(p.blockSidesTurns ?? {}).length === 3), "only its bottom: 4.8 m, the frame kept on every קאנט against every table", { m: metres(doc), turns: doc.placements.map((p) => p.blockSidesTurns) });
   const gone = without(doc, "A");
   const r2 = runOf(gone, "kB");
   assert(r2.rotation === 0 && onlyAtY(r2, -600) && near(metres(gone), 4.8, 0.001), "the turned first table deleted: still the bottom, 4.8 m (not B+C's far end, 1.2)", { rotation: r2.rotation, sides: r2.sides, m: metres(gone) });
@@ -211,7 +212,7 @@ console.log("- picked on a block whose first table faces another way -");
   assert(onlyAtY(runOf(rd, "kA"), -600) && near(metres(rd), 7.2, 0.001), "only its front: 7.2 m", metres(rd));
   // The same points kept against another frame name another side: the frame is part of what a
   // block's runs are remembered by.
-  const otherFrame = { ...rd, placements: rd.placements.map((p) => (p.id === "kA" ? { ...p, blockSidesTurn: 180 } : p)) };
+  const otherFrame = { ...rd, placements: rd.placements.map((p) => (p.id === "kA" ? { ...p, blockSidesTurns: { A: 180, B: 0, C: 0 } } : p)) };
   assert(onlyAtY(runOf(otherFrame, "kA"), 600), "the same points in a frame turned round: the back", runOf(otherFrame, "kA").sides);
   const rowGone = without(rd, "A");
   assert(onlyAtY(runOf(rowGone, "kB"), -600) && near(metres(rowGone), 4.8, 0.001), "the turned first table deleted: still the front, 4.8 m (not the back)", { sides: runOf(rowGone, "kB").sides, m: metres(rowGone) });
@@ -227,6 +228,52 @@ console.log("- picked on a block whose first table faces another way -");
   assert(!!pa.block && onlyAtY(pa, -600) && near(ctxOf(pairAgain).edgeRunMm!(pairAgain.placements.find((p) => p.id === "kB")!)!, 4800), "B and C joined again without A: the front, 4.8 m", { sides: pa.sides });
   const allAgain = apply(split, { type: "group", refs: ["A", "B", "C"].map((id) => ({ kind: "table" as const, id })), groupId: "g3" }) as Doc;
   assert(onlyAtY(runOf(allAgain, "kA"), -600) && near(metres(allAgain), 7.2, 0.001), "all three joined again: the front, 7.2 m", metres(allAgain));
+
+  // The band dragged onto another table of the block, the block standing still (block dressing
+  // hands a dragged item to the table it is let go over: arrangeOnTables).
+  let moved = pick(docOf(row, [kant("kA", "A")]), "kA", [front!]);
+  moved = apply(moved, { type: "arrangeOnTables", positions: [{ id: "kA", tableId: "C", position: { x: 0, y: 0 } }] }) as Doc;
+  assert(moved.placements[0].tableId === "C" && onlyAtY(runOf(moved, "kA"), -600) && near(metres(moved), 7.2, 0.001), "the band dragged onto another table of the block: still the front, 7.2 m", { sides: runOf(moved, "kA").sides, m: metres(moved) });
+  // One table that is not the first turned by itself, while no קאנט stands on the first: pulled
+  // apart, B turned round in place, joined again. With a קאנט on B alone, and on B and C.
+  const plain = [table("A", "rect", 0, 0, 0, "g"), table("B", "rect", 2400, 0, 0, "g"), table("C", "rect", 4800, 0, 0, "g")];
+  for (const on of [["B"], ["B", "C"]]) {
+    let d = docOf(plain, on.map((id) => kant(`k${id}`, id)));
+    d = pick(d, `k${on[0]}`, [sideAtY(runOf(d, `k${on[0]}`), -600)!]);
+    d = apply(d, { type: "ungroup", groupId: "g" }) as Doc;
+    d = apply(d, { type: "rotateTable", id: "B", rotation: 180 }) as Doc;
+    d = apply(d, { type: "group", refs: ["A", "B", "C"].map((id) => ({ kind: "table" as const, id })), groupId: "g5" }) as Doc;
+    const turnedAlone = runOf(d, "kB");
+    assert(!!turnedAlone.block && onlyAtY(turnedAlone, -600) && near(metres(d), 7.2, 0.001), `B turned round by itself (a קאנט on ${on.join(" and ")}): still the front, 7.2 m`, { sides: turnedAlone.sides, m: metres(d) });
+  }
+
+  // The FIRST table turned by itself: in a block of three the other two outvote it; in a pair a tie
+  // goes to the first table, and the pick turns with it, as the block's frame does.
+  {
+    let d = pick(docOf(plain, [kant("kA", "A"), kant("kB", "B")]), "kA", [0]);
+    const frontNow = onlyAtY(runOf(d, "kA"), -600);
+    d = apply(d, { type: "rotateTable", id: "A", rotation: 180 }) as Doc;
+    assert(frontNow && onlyAtY(runOf(d, "kA"), -600), "the first of three turned round by itself: outvoted, still the front", runOf(d, "kA").sides);
+    let two = pick(docOf(pair, [kant("k1", "a")]), "k1", [0]);
+    const pairFront = onlyAtY(runOf(two, "k1"), -600);
+    two = apply(two, { type: "rotateTable", id: "a", rotation: 180 }) as Doc;
+    assert(pairFront && onlyAtY(runOf(two, "k1"), 600), "the first of a pair turned round by itself: a tie, the first table's, so the back (as before)", runOf(two, "k1").sides);
+  }
+  // The whole block turned round its middle: the pick turns with it.
+  const whole = { ...rd, tables: rd.tables.map((t) => ({ ...t, position: { x: 4800 - t.position.x, y: -t.position.y }, rotation: ((t.rotation ?? 0) + 180) % 360 })) };
+  assert(onlyAtY(runOf(whole, "kA"), 600) && near(metres(whole), 7.2, 0.001), "the whole block turned round: the picked side turns with it, now along y = +600", runOf(whole, "kA").sides);
+  // Copied and pasted, then the copy's first table deleted: the copy keeps the pick (its frame is
+  // kept against the COPIES of the tables).
+  {
+    let k = 0;
+    const clip = pasteInto(copySelection(rd, ["A", "B", "C"].map((id) => ({ kind: "table" as const, id })), () => false), { dx: 0, dy: 3000, firstNumber: 9, newId: () => `n${k++}` });
+    const both = { ...rd, tables: [...rd.tables, ...clip.tables], placements: [...rd.placements, ...clip.placements], groups: [...(rd.groups ?? []), ...clip.groups] } as Doc;
+    const firstCopy = clip.tables.find((t) => t.rotation === 180)!;
+    const copyGone = without(both, firstCopy.id);
+    const pastedKant = copyGone.placements.find((p) => clip.placements.some((c) => c.id === p.id))!;
+    const pr = runOf(copyGone, pastedKant.id);
+    assert(!!pr.block && onlyAtY(pr, 2400), "a pasted copy of the block, its turned first table deleted: still its front", pr.sides);
+  }
 
   // Not only quarters: a round turned an eighth first (its facing shows nowhere) on a U. Every side
   // of it, picked alone, is the same side when another table is first, the outline turned back an
@@ -244,8 +291,8 @@ console.log("- picked on a block whose first table faces another way -");
   });
   assert(u0.rotation === 45 && sideCount(u0.table) > 10 && misread.length === 0, "a first table turned an eighth: every side of a U picked alone is the same side with another table first", { rotation: u0.rotation, n: sideCount(u0.table), misread });
 
-  // A pick kept before the frame was (no blockSidesTurn): read in the block's frame now, as it was.
-  const before = { ...rd, placements: rd.placements.map(({ blockSidesTurn: _t, ...p }) => p) };
+  // A pick kept before the frame was (no blockSidesTurns): read in the block's frame now, as it was.
+  const before = { ...rd, placements: rd.placements.map(({ blockSidesTurns: _t, ...p }) => p) };
   assert(onlyAtY(runOf(before, "kA"), -600), "a pick with no frame kept reads in the block's frame now, as before");
   // Old per-table picks, the tables facing different ways: each table's own front, on the outline.
   const perTable = docOf(row, [kant("kA", "A", { edgeSides: [0] }), kant("kB", "B", { edgeSides: [0] })]);

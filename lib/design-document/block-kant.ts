@@ -23,8 +23,9 @@
 //     pushed on keeps the front the front and the far end the far end). Absent = every side.
 //     The box is the block's, in the block's frame, which is its FIRST member's facing — and the
 //     first member can be taken away, the next facing another way. So each placement keeps the
-//     frame its points were taken in against its OWN table (`Placement.blockSidesTurn`), and they
-//     are read in that frame: the outline turned back into it and boxed there (`pickedIn`).
+//     frame its points were taken in against EVERY table of the block (`Placement.blockSidesTurns`),
+//     and they are read in the frame most of the tables still say (`frameOfPick`): the outline
+//     turned back into it and boxed there (`pickedIn`).
 //   - BEFORE BLOCKS HAD SIDES (or picked while the table stood alone): a band whose placements carry
 //     no `blockSides` runs the outline's sides that lie along their own tables' chosen sides
 //     (`edgeSides`, read on the outline: `kantSidesAlong`), all of them together; one that says
@@ -104,7 +105,7 @@ export function blockKantRuns(members: readonly DesignTable[], kantsOn: (tableId
   const footprints = members.map((m) => look.footprintOf(m));
   const key = JSON.stringify([
     members.map((m, i) => [m.id, m.position.x, m.position.y, m.rotation ?? 0, m.mirrored ? 1 : 0, footprints[i]]),
-    kants.map((q) => [q.id, q.tableId, q.variantId, q.edgeSides ?? null, q.blockSides ?? null, q.blockSidesTurn ?? null]),
+    kants.map((q) => [q.id, q.tableId, q.variantId, q.edgeSides ?? null, q.blockSides ?? null, q.blockSidesTurns ?? null]),
   ]);
   let cache = runsCache.get(look);
   if (!cache) runsCache.set(look, (cache = new Map()));
@@ -153,11 +154,28 @@ function buildRuns(members: readonly DesignTable[], footprints: readonly Footpri
     return (q: Point): Point => ({ x: piece.at.x + q.x * c - q.y * s - one.at.x, y: piece.at.y + q.x * s + q.y * c - one.at.y });
   };
   const n = sideCount(table);
-  // The sides a placement's `blockSides` name, read in the frame they were taken in: its own table's
-  // facing plus `blockSidesTurn` (absent = the block's frame now, as a pick from before that was kept).
+  // The frame a placement's `blockSides` were taken in: what the block's tables still in it say, each
+  // its own facing plus its turn kept with the pick (`blockSidesTurns`). The most of them agreeing
+  // win, a tie goes to the first table's (votes are counted in the members' order): so one table
+  // turned by itself, or the קאנט handed to another table, is outvoted, and a block turned whole
+  // turns them all alike. None of them = the block's frame now (a pick from before was kept).
+  const frameOfPick = (q: Placement): number => {
+    const turns = q.blockSidesTurns;
+    if (!turns || typeof turns !== "object") return blk.rotation;
+    const votes: { frame: number; n: number }[] = [];
+    for (const m of members) {
+      const t = Object.prototype.hasOwnProperty.call(turns, m.id) ? turns[m.id] : undefined;
+      if (typeof t !== "number" || !Number.isFinite(t)) continue;
+      const at = ((((m.rotation ?? 0) + t) % 360) + 360) % 360;
+      const same = votes.find((v) => Math.abs(((at - v.frame + 540) % 360) - 180) < 1e-3);
+      if (same) same.n++;
+      else votes.push({ frame: at, n: 1 });
+    }
+    return votes.length ? votes.reduce((best, v) => (v.n > best.n ? v : best)).frame : blk.rotation;
+  };
+  // The sides a placement's `blockSides` name, read in the frame they were taken in.
   const pickedIn = (q: Placement, points: readonly Point[]): number[] => {
-    const own = members[order.get(q.tableId!)!]?.rotation ?? 0;
-    const turn = typeof q.blockSidesTurn === "number" && Number.isFinite(q.blockSidesTurn) ? (((own + q.blockSidesTurn - blk.rotation) % 360) + 360) % 360 : 0;
+    const turn = (((frameOfPick(q) - blk.rotation) % 360) + 360) % 360;
     if (turn < 1e-6 || 360 - turn < 1e-6) return kantSidesAt(table, points, widthMm, depthMm);
     // The outline turned back into that frame, about its box's centre THERE (a box turned a quarter
     // swaps its width and depth); point i is still point i, so every segment keeps its side.
