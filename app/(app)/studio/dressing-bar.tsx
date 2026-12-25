@@ -18,6 +18,9 @@ import type { HeightWave } from "@/lib/studio/hang-over";
 // there, for whatever is selected ON the table (a candlestick's shade, the cloth), and this is about
 // the table as a whole — how its items stand, and which other tables should look like it.
 
+/** The "דפוס" chip's name: its tooltip and what a screen reader says. */
+const PATTERN_LABEL = "החלת העיצוב על שולחנות נוספים";
+
 const ACTIONS: { kind: ArrangeKind; icon: LucideIcon; label: string }[] = [
   { kind: "center", icon: Crosshair, label: "למרכז" },
   { kind: "row", icon: AlignHorizontalSpaceAround, label: "בשורה" },
@@ -29,6 +32,7 @@ export function DressingBar({
   title,
   count,
   hungCount = 0,
+  setting = false,
   selectedCount,
   arranged,
   onArrange,
@@ -45,6 +49,9 @@ export function DressingBar({
   count: number;
   /** …and hung over it (Placement.over) — arranged by the same actions, in the same frame. */
   hungCount?: number;
+  /** The table (or its block) wears a place setting — a design the דפוס carries too (EVE-132's
+   *  carrySetting), so a table dressed with a setting alone has something to apply. */
+  setting?: boolean;
   /** Of them, selected — the arrange actions act on these when there are two or more. */
   selectedCount: number;
   arranged: boolean;
@@ -67,6 +74,22 @@ export function DressingBar({
   const scopeOf = (kind: ArrangeKind) =>
     selectedCount >= 2 ? `${selectedCount} הנבחרים` : selectedCount === 1 && kind === "center" ? "הפריט הנבחר" : "כל הפריטים";
   const any = count + hungCount;
+  // What the דפוס would carry: what is on and over the table, and its place setting (PR #115
+  // review: a table wearing a setting alone was told it had no design).
+  const bare = any === 0 && !setting;
+  const patternChip = (
+    <button
+      type="button"
+      disabled={bare}
+      aria-haspopup="dialog"
+      onClick={onPattern}
+      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-ink-soft transition-colors hover:bg-accent-tint hover:text-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
+    >
+      <LayoutGrid className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+      <span className="sr-only">{PATTERN_LABEL}</span>
+      <span>דפוס</span>
+    </button>
+  );
   return (
     <Bar
       icon={PaintRoller}
@@ -106,19 +129,11 @@ export function DressingBar({
       <Popover label="עיצובי שולחן" icon={BookmarkPlus} value="עיצובים" panelClassName="w-72" side="bottom">
         {designs}
       </Popover>
-      {/* The bar's chip look (Popover's "chip" trigger), opening the dialog rather than a panel. */}
-      <Tooltip label="החלת העיצוב על שולחנות נוספים" describe={false}>
-        <button
-          type="button"
-          disabled={any === 0}
-          aria-haspopup="dialog"
-          onClick={onPattern}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-ink-soft transition-colors hover:bg-accent-tint hover:text-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <LayoutGrid className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-          <span className="sr-only">החלת העיצוב על שולחנות נוספים</span>
-          <span>דפוס</span>
-        </button>
+      {/* The bar's chip look (Popover's "chip" trigger), opening the dialog rather than a panel.
+          Disabled, it still says what it is and why (PR #107 review): a disabled button gets no
+          pointer events, so it is wrapped in a span that takes them, as IconButton does. */}
+      <Tooltip label={bare ? `${PATTERN_LABEL} - אין עדיין עיצוב על השולחן` : PATTERN_LABEL} describe={false}>
+        {bare ? <span className="inline-flex shrink-0 cursor-not-allowed [&>button]:pointer-events-none">{patternChip}</span> : patternChip}
       </Tooltip>
     </Bar>
   );
