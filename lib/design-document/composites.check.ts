@@ -58,6 +58,7 @@ const price: Record<string, { cat: string; price?: number }> = {
   lamp: { cat: "centerpieces", price: 300 },
   bar: { cat: "bars", price: 5000 },
   roses: { cat: "flower-arrangements", price: 80 },
+  napkin: { cat: "napkins", price: 4 },
   "head-set": { cat: "composites", price: 9000 },
   "free-set": { cat: "composites" },
 };
@@ -129,6 +130,17 @@ assert(loosePacked.find((r) => r.variantId === "tbl-rect")?.quantity === 1, "its
 assert(!loosePacked.some((r) => r.variantId === "lamp" || r.variantId === "bar" || r.variantId === "macao"), "nor its lamps, its bar or its chairs");
 const spared = partsWithSpare(row!, 1);
 assert(spared.find((p) => p.label === "macao")?.quantity === 40 && spared.find((p) => p.label === "tbl-rect")?.quantity === 4, "a spare head-set brings its parts: one more copy is 4 tables and 40 chairs");
+
+// A composite's tables wearing a place setting (EVE-132): its pieces are packed among its parts — the
+// block's 20 seats once — and never again loose.
+{
+  const ids = new Set(members.tables.map((t) => t.id));
+  const setting = { pieces: [{ id: "n", variantId: "napkin", x: 0, y: 180, rotationDeg: 0 }] };
+  const dressed: DesignDocumentContent = { ...doc, tables: doc.tables.map((t) => (ids.has(t.id) ? { ...t, setting } : t)) };
+  const rows = packingList(dressed, itemLookup, undefined, chairOf).flatMap((g) => g.rows);
+  assert(rows.find((r) => r.variantId === "head-set")?.parts?.find((p) => p.label === "napkin")?.quantity === 20, "a composite's place settings are packed among its parts, the block's seats once");
+  assert(!rows.some((r) => r.variantId === "napkin"), "…and not counted again loose");
+}
 
 // ── the quote: ONE line at the row's own price ─────────────────────────────────────────────────
 const lines = (d: DesignDocumentContent) => quoteSections(d, { lookup: quoteLookup, chairOf: (t) => t.chairVariantId ?? "macao" }).flatMap((s) => s.lines.map((l) => ({ ...l, section: s.key })));

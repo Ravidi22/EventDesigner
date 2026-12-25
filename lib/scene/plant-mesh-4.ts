@@ -684,7 +684,9 @@ const haySprig: SprigBuilder = (m, o0, dir, up, len, rnd) => {
 /** A hay bale (באלה חציר): a straw block on the floor, bristling with loose straws. */
 const hayStem: StemBuilder = (len, rnd) => {
   const st: StemMesh = { heads: emptyMesh(), green: emptyMesh() };
-  const R = Math.max(100, Math.min(len * 0.3, 160));
+  // Never past the r its part reports, nor taller than a cushion lies (a 120 mm row's 100 mm floor reached
+  // 1.46× its r and 102 mm high), so a very low row is a smaller bale, as batch 3's moss tray.
+  const R = Math.min(Math.max(100, len * 0.3), 160, len / 2.8);
   const [w, d, h] = [R * 2, R * 1.1, R * 0.85];
   boxInto(st.green, [0, 0, 0], X, w, d, h, 0.85);
   strawsInto(st.green, 420, () => {
@@ -716,7 +718,8 @@ function lichenInto(m: BloomMesh, c: V3, along0: V3, up: V3, L: number, W: numbe
 const lichenSprig: SprigBuilder = (m, o0, dir, up, len, rnd) => lichenInto(m, add(o0, mul(unit(dir), len * 0.5)), dir, up, len * 0.9, len * 0.45, 24, rnd);
 const lichenStem: StemBuilder = (len, rnd) => {
   const st: StemMesh = { heads: emptyMesh(), green: emptyMesh() };
-  const R = Math.max(110, Math.min(len * 0.3, 160));
+  // As batch 3's moss tray: never past the r its part reports (a 120 mm row's 110 mm floor reached 1.23×).
+  const R = Math.min(Math.max(110, len * 0.3), 160, len / 2.2);
   lichenInto(st.green, [0, 0, 0], X, Z, R * 2, R * 2, 60, rnd);
   return st;
 };
@@ -743,7 +746,8 @@ const pineconeSprig: SprigBuilder = (m, o0, dir, up, len, rnd) => coneInto(m, ad
 /** A scatter of cones (תפזורת): three lying together on the floor. */
 const pineconeStem: StemBuilder = (len, rnd) => {
   const st: StemMesh = { heads: emptyMesh(), green: emptyMesh() };
-  const L = Math.max(80, Math.min(len * 0.2, 110));
+  // A low row is smaller cones: the 80 mm floor lay 51 mm high on a 120 mm row, past a cushion's 0.4×.
+  const L = Math.min(Math.max(80, len * 0.2), 110, len / 1.75);
   for (let k = 0; k < 3; k++) {
     const az = k * 2.2 + 0.4;
     const at: V3 = [Math.cos(az) * L * 0.45, Math.sin(az) * L * 0.45, L * 0.32];

@@ -2,22 +2,25 @@
 
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
-import { createElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, createElement, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
-import type { DesignDocumentContent, DesignTable, Placement, RugPrint, WallSpan } from "@/lib/design-document/types";
+import type { DesignDocumentContent, DesignTable, Placement, PlaceSetting, RugPrint, WallSpan } from "@/lib/design-document/types";
 import type { Plane } from "@/lib/studio/planes";
 import { groupSeated, groupSeats } from "@/lib/design-document/groups";
 import { seatTransform, CHAIR_D_MM, CHAIR_W_MM, type Seat } from "@/lib/studio/seating";
 import { arrowDelta } from "@/lib/studio/nudge";
 import { blockSeats, type BlockFrame } from "@/lib/design-document/block";
-import { aisleOf, benchOf, chairBlockOf, deckOf, holdKindOf, planRugJoins, resolve, TABLE_SOLID, type Resolved } from "@/lib/studio/catalog-resolver";
+import { aisleOf, benchOf, chairBlockOf, clothDraw, deckOf, holdKindOf, planRugJoins, resolve, TABLE_SOLID, type Resolved } from "@/lib/studio/catalog-resolver";
 import { ChairBlock } from "@/components/chair-block";
 import { AisleDrawing } from "@/components/placed-piece";
 import { aisleWords } from "@/lib/catalog/aisle";
 import { CompositionPieces } from "@/components/composition-drawing";
-import { benchIsNumbered, standaloneBench, type BenchLayout } from "@/lib/design-document/bench";
+import { benchIsNumbered, looseBenchMember, standaloneBench, type BenchLayout } from "@/lib/design-document/bench";
 import { catalogVersion } from "@/lib/catalog/storage";
+import { framesInRoom, ringFrames, type SeatFrame } from "@/lib/design-document/place-setting";
+import { blockSettingCache, settingLookUnion, type BlockSettingView, type PieceLookSpec } from "@/lib/studio/setting-draw";
+import { PlaceSettingLayer, SettingLookDefs } from "./place-setting-layer";
 import { doorOpenings, wallSegment, wallTrack, nearestWall } from "@/lib/studio/anchor";
 import { curtainDrop, type CurtainDrop, isRailed, isRodRow, nearestBareRod, nearestSideRail, rodAt, rodDropLength, railClothLine, railLines, railMoved, railOf, rodPath, rodPointMoved, rodPostMm, rodThickMm, sideCandidates, sketchRailContext, type Rail, type RailLine } from "@/lib/studio/rail";
 import { RodMarks } from "@/components/curtain-cloth";
@@ -43,6 +46,8 @@ import { zoneBounds } from "@/lib/venues/zone";
 import { isDark, resolveStyle } from "@/lib/element-style";
 import { isAdditiveClick, isTypingTarget } from "@/lib/keyboard";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
+import { KantSideHandles } from "./kant-side-handles";
+import { KANT_CATEGORY } from "@/lib/catalog/kant";
 import { FootprintShape, blockClothOf, blockLabelRoom, dressBlockOf, dressingSpots, pointOnTable, type BlockClothView, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, type DressingSpot } from "@/components/footprint-shape";
 import { chairLookOf, type ChairLook } from "@/lib/catalog/chairs";
 import { startPointerGesture } from "@/lib/studio/gesture";
@@ -50,7 +55,7 @@ import { vesselOf } from "@/lib/catalog/vessel";
 import { VesselMark } from "@/components/vessel-mark";
 import { tableAreaMm2 } from "@/lib/studio/geometry";
 import { clampToTable, fromTableFrame, toTableFrame } from "@/lib/design-document/dressing";
-import { ClothDrape, ItemSymbol, RugPattern, SeatChair, SofaCushions } from "@/components/item-symbol";
+import { ClothDrape, DEFAULT_TONE, ItemSymbol, RugPattern, SeatChair, SofaCushions } from "@/components/item-symbol";
 import { DanceFloorPattern } from "@/components/dance-floor";
 import { borderOf } from "@/lib/catalog/border";
 import type { RugJoin } from "@/lib/studio/rug-join";
@@ -59,6 +64,7 @@ import { WalkingLine, slopeTextSize } from "@/components/climb-glyph";
 import { EdgeItemHandles } from "@/components/stage-edge-handles";
 import { ItemSurface, edgeFootprint } from "@/components/surface-fill";
 import { anySurface } from "@/lib/catalog/textures";
+import { materialLook } from "@/lib/catalog/material-look";
 import { chairStyleOf, drawStyleOf, symbolCount, symbolOf } from "@/lib/catalog/symbols";
 import { pergolaFromStyle, pergolaGeometry, pergolaPostOf, postSquare, type Pergola } from "@/lib/venues/pergola";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
@@ -78,7 +84,6 @@ import { constrainNext, cornerAngle, DRAW_ANGLE_STEP_DEG, ellipseArea, firstSide
 import {
   benchInRoom,
   edgeGaps,
-  edgeItemInRoom,
   edgeItemShape,
   edgeItemStrokes,
   stageCorners,
@@ -97,7 +102,7 @@ import {
   type EdgeRun,
   type StagePlacement,
 } from "@/lib/design-document/stage";
-import { joinEdgeRuns, joinedItemsByStage, type JoinedRun } from "@/lib/design-document/edge-runs";
+import { joinBenches, joinedItemsByStage, stageEdgeMembers, type AcrossCorner, type EdgeRunMember, type JoinedRun } from "@/lib/design-document/edge-runs";
 import type { StageBuild, StageStair } from "@/lib/design-document/types";
 import { signedArea } from "@/lib/studio/stage-fill";
 import { MIRROR_TRANSFORM, uprightTransform } from "@/lib/design-document/mirror";
@@ -113,6 +118,8 @@ import { floorStack, type StackKind } from "@/lib/design-document/stacking";
 import { targetUnder, wallRuns } from "@/lib/studio/hang";
 import { hangCentreOf, hangPointOf, hangTargetsCache, overKeyOf, positionHungAt } from "./hang-targets";
 import { HangAxes, HangTies, type HangAxisGuide } from "./hang-ties";
+import { areaRefusal, closeAlong, reachesJoin, roomTargets, snapJoin, startTarget, tidyOutline, type JoinHit, type JoinRef, type JoinTarget } from "@/lib/studio/joins";
+import { JoinMarker } from "./join-marker";
 
 /** What the area pen draws, as its messages name it. */
 export type AreaSubject = "stage" | "rug";
@@ -120,6 +127,12 @@ const AREA_WORDS: Record<AreaSubject, { the: string; she: string; around: string
   stage: { the: "הבמה", she: "ת", around: "לבמה" },
   rug: { the: "השטיח", she: "", around: "לשטיח" },
 };
+/** Where the corners tool's next click lands, and — on a room's wall — the join it lands on
+ *  (lib/studio/joins.ts, EVE-66), with the drawing's start as a ref on that same room. */
+type AreaLanding = { p: Point; hit: (JoinHit & { target: JoinTarget }) | null; start?: JoinRef };
+const roundAll = (pts: readonly Point[]) => pts.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+/** The pill under the pointer while it is on a room's wall (EVE-66 D7). */
+const JOIN_WORDS: Record<JoinHit["mark"], string> = { corner: "פינה", middle: "אמצע הקיר", side: "על הקיר" };
 
 // The studio's design surface — the app's one canvas (components/plan-canvas.tsx) with the design
 // document drawn into its layers.
@@ -161,6 +174,7 @@ const AREA_WORDS: Record<AreaSubject, { the: string; she: string; around: string
 // its row has loaded).
 
 const EMPTY_CHIPS: Placement[] = [];
+const EMPTY_PLACEMENTS: Placement[] = [];
 const sameItems = <T,>(a: readonly T[], b: readonly T[]) => a === b || (a.length === b.length && a.every((x, i) => x === b[i]));
 const spotsCache = new WeakMap<DesignTable, { version: number; chips: Placement[]; spots: DressingSpot[] }>();
 function cachedSpots(t: DesignTable, chips: Placement[], block?: DressBlock): DressingSpot[] {
@@ -173,6 +187,40 @@ function cachedSpots(t: DesignTable, chips: Placement[], block?: DressBlock): Dr
   spotsCache.set(t, { version: catalogVersion, chips, spots });
   return spots;
 }
+// A LOOSE banquette as an edge item of the room (EVE-67 D6), remembered per placement object like the
+// rest: a drag frame of something else re-lays no banquette. Null for anything that is not a plain
+// strip on the floor.
+const looseCache = new WeakMap<Placement, { version: number; member: EdgeRunMember | null }>();
+function cachedLooseBench(p: Placement): EdgeRunMember | null {
+  if (p.stage || p.perch || p.tableId || p.layer !== "floor") return null;
+  const hit = looseCache.get(p);
+  if (hit && hit.version === catalogVersion) return hit.member;
+  const lay = standaloneBench(p, benchOf);
+  const member = lay && !lay.shaped && lay.widthMm > 0 && lay.depthMm > 0 ? looseBenchMember(p, lay) : null;
+  looseCache.set(p, { version: catalogVersion, member });
+  return member;
+}
+// What a set of members join to, remembered while the members (cached objects) stay the same — so a
+// pan, or a drag of an unrelated thing, joins nothing again. One memo per canvas (`joinMemos`).
+interface BenchJoins {
+  runs: JoinedRun[];
+  corners: AcrossCorner[];
+  /** The banquettes the joins were made of, by placement id (loose ones) — what a drawing of them needs. */
+  ids: string[];
+}
+const NO_JOINS: BenchJoins = { runs: [], corners: [], ids: [] };
+function joinsMemo(loose: boolean): (members: EdgeRunMember[]) => BenchJoins {
+  let last: EdgeRunMember[] | null = null;
+  let out = NO_JOINS;
+  return (members) => {
+    if (last && sameItems(last, members)) return out;
+    last = members;
+    const { runs, corners } = joinBenches(members, loose);
+    if (runs.length === 0 && corners.length === 0) return (out = NO_JOINS);
+    out = { runs, corners, ids: loose ? [...new Set([...runs.flatMap((r) => r.members), ...corners.flatMap((c) => c.members)].map((m) => m.stageId))] : [] };
+    return out;
+  };
+}
 // A table's ring AND the chair it is laid in, remembered together per table object: the chair look
 // is one object for as long as the ring is, so the memo'd SeatRing it is handed holds.
 const seatsCache = new WeakMap<DesignTable, { version: number; seats: Seat[]; look: ChairLook }>();
@@ -184,6 +232,26 @@ function cachedRing(t: DesignTable): { seats: Seat[]; look: ChairLook } {
   return entry;
 }
 const cachedSeats = (t: DesignTable): Seat[] => cachedRing(t).seats;
+// A lone table's PLACES for its setting (EVE-132), carried into the room — remembered per table
+// object like its ring, so a drag frame re-lays only the table it moved.
+const settingFramesCache = new WeakMap<DesignTable, { version: number; frames: SeatFrame[] }>();
+function cachedSettingFrames(t: DesignTable): SeatFrame[] {
+  const hit = settingFramesCache.get(t);
+  if (hit && hit.version === catalogVersion) return hit.frames;
+  const frames = framesInRoom(ringFrames(tableFootprint(t), cachedSeats(t)), t);
+  settingFramesCache.set(t, { version: catalogVersion, frames });
+  return frames;
+}
+// A setting's distinct looks (EVE-147), remembered per setting object: the canvas's ONE <defs> is the
+// union of these, so a drag frame merges a few small maps instead of re-deriving every piece.
+const settingLooksCache = new WeakMap<PlaceSetting, { version: number; looks: Map<string, PieceLookSpec> }>();
+function cachedSettingLooks(s: PlaceSetting): Map<string, PieceLookSpec> {
+  const hit = settingLooksCache.get(s);
+  if (hit && hit.version === catalogVersion) return hit.looks;
+  const looks = settingLookUnion([s], (v) => resolve(v));
+  settingLooksCache.set(s, { version: catalogVersion, looks });
+  return looks;
+}
 // A block's ONE cloth (blockClothOf, EVE-131), remembered under its first member: re-derived only when
 // one of its tables or covers is a new object, so a drag frame re-drapes the block it moved and the
 // memo'd BlockClothNode of every other block skips the frame.
@@ -198,6 +266,12 @@ function cachedBlockCloth(members: DesignTable[], coverOf: (tableId: string) => 
   clothCache.set(first, { version: catalogVersion, members, covers, view });
   return view;
 }
+// A block's place setting on the plan (EVE-132): its ring in the room, laid again only when one of
+// its tables, its seats, its chair or the catalog changed (lib/studio/setting-draw.ts).
+const blockSettingView = blockSettingCache<ChairLook | undefined>((members, seats, chair) => {
+  const block = tableBlock(members);
+  return block ? framesInRoom(ringFrames(block.footprint, blockSeats(block, seats, chair)), { position: block.centre, rotation: block.rotation }) : [];
+});
 /** The chair a block's ring is laid in — its first member's, as the frame is — remembered per member. */
 const blockChair = (first: DesignTable | undefined): ChairLook | undefined => (first ? cachedRing(first).look : undefined);
 /** The room a lone table and its chairs take up together, in the room (lib/studio/seat-ring.ts) —
@@ -310,6 +384,8 @@ export function CanvasStage({
   onCornerPlacement,
   onSpanPlacement,
   onRailPlacement,
+  settingPieces,
+  selectedSettingPiece,
   onDropProduct,
   onScale,
   clearance,
@@ -360,6 +436,7 @@ export function CanvasStage({
   onFocusTable,
   onExitDressing,
   onArrangeDressing,
+  onSetEdgeSides,
   onArrangeBlock,
   showTableNumbers = false,
   extraOverlay,
@@ -426,6 +503,16 @@ export function CanvasStage({
    *  stretch, a rod's post. Absent = a host that only knows walls: a wall rail goes to
    *  onSpanPlacement, any other is not offered grips. */
   onRailPlacement?: (id: string, rail: Rail) => void;
+  /** A place setting's pieces on the sketch (EVE-132): a press picks the piece (and its table), a
+   *  drag writes the whole setting to every table of the unit each frame (one undo entry, closed by
+   *  `end`). Absent = settings are drawn but take no pointer (the hall pass, the meeting). */
+  settingPieces?: {
+    press: (tableId: string, pieceId: string, place: number) => void;
+    drag: (tableIds: string[], setting: PlaceSetting) => void;
+    end: () => void;
+  };
+  /** The piece selected on the sketch — drawn in accent at every seat of its table. */
+  selectedSettingPiece?: { tableId: string; pieceId: string } | null;
   onDropProduct: (productId: string, x: number, y: number) => void;
   /** The current zoom, in world mm per screen pixel. Reported up so the catalog rail can draw the
    *  thing being dragged at the size it will actually land — see catalog-rail.tsx. */
@@ -563,6 +650,8 @@ export function CanvasStage({
   /** Items dragged on the table being dressed: where every item on it now stands, in the table's own
    *  frame — one frame of a gesture, closed by onEndDrag. */
   onArrangeDressing?: (tableId: string, positions: { id: string; position: Point }[]) => void;
+  /** A קאנט's sides picked on the plan (Placement.edgeSides; undefined = every side) — one undo entry. */
+  onSetEdgeSides?: (placementId: string, sides: number[] | undefined) => void;
   /** The same over a BLOCK being dressed — each item on the table of the block it now stands on. */
   onArrangeBlock?: (positions: { id: string; tableId: string; position: Point }[]) => void;
   /** Write each table's number and its `seated/seats` on it (a block's once, on the block) — the
@@ -977,7 +1066,11 @@ export function CanvasStage({
   /** Where the armed item would land — the pointer, snapped as a drop would be. Null off the plan. */
   const [armedAt, setArmedAt] = useState<Point | null>(null);
   const [areaPts, setAreaPts] = useState<Point[]>([]);
-  const [areaCursor, setAreaCursor] = useState<Point | null>(null);
+  const [areaCursor, setAreaCursor] = useState<AreaLanding | null>(null);
+  /** The room join the drawing STARTED on — its first corner on a wall — and whether the close along
+   *  that room takes the other way round (Tab). */
+  const [areaStart, setAreaStart] = useState<JoinRef | null>(null);
+  const [closeFlip, setCloseFlip] = useState(false);
   /** A length being typed, in cm — "340" then Enter lays the next side 3.40m along the pointer. */
   const [areaTyped, setAreaTyped] = useState("");
   const areaCtx = useRef<CanvasLayerContext | null>(null);
@@ -987,24 +1080,27 @@ export function CanvasStage({
    *  floor thing is held against during a drag, a drop and a click-to-place. Per venue, not per
    *  frame: the walls are the property's and a sketch never moves them. */
   const wallObstacles = useMemo(() => wallSolids(walls, doorOpenings(plan.structure)), [walls, plan.structure]);
+  /** The venue's walled rooms, as the corners tool's join targets (lib/studio/joins.ts, EVE-66). */
+  const rooms = useMemo(() => roomTargets(plan.structure), [plan.structure]);
   const finishArea = useCallback(
-    (pts: Point[]) => {
-      if (pts.length < 3) return;
+    /** `along`: the outline closed ALONG a room's walls (closeAlong) — taken as it is. */
+    (pts: Point[], along?: { outline: Point[]; smooth: number[] }) => {
+      if (!along && pts.length < 3) return;
       // A shape that is square to within a few degrees is MADE square — the closing side is the one
-      // the designer never draws, and it is the one that comes out 2° off.
-      const clean = squareUp(pts).filter((p, i, all) => {
-        const q = all[(i + 1) % all.length];
-        return Math.hypot(q.x - p.x, q.y - p.y) > 1;
-      });
+      // the designer never draws, and it is the one that comes out 2° off. Not one closed along the
+      // walls: there the walls ARE the closing side, and squaring would pull corners off them (D4).
+      const { outline: clean, smooth } = tidyOutline(along ? roundAll(along.outline) : squareUp(pts), along?.smooth);
       if (clean.length < 3) return;
-      if (selfIntersects(clean)) {
+      // The same two tests closeFor puts to a close along the walls before it offers one (areaRefusal).
+      const refused = areaRefusal(clean, walls);
+      if (refused === "crossed") {
         onAreaRefused?.(`הקווים חוצים זה את זה — סמנו את הפינות לפי הסדר, מסביב ${AREA_WORDS[drawWhat].around}`);
         return;
       }
       // The closed area is judged against the walls as a whole (lib/studio/wall-clip.ts): the closing
       // side is never clipped, nor a wall meeting the first side from the stage's side — the drawing
       // did not yet know which side that was.
-      if (walls.length && crossesWalls(clean, walls)) {
+      if (refused === "wall") {
         onAreaRefused?.(`${AREA_WORDS[drawWhat].the} עובר${AREA_WORDS[drawWhat].she} דרך קיר — Backspace מחזיר את הפינה האחרונה, והקיר נשאר מחוץ ${AREA_WORDS[drawWhat].around}`);
         return;
       }
@@ -1012,7 +1108,9 @@ export function CanvasStage({
       setAreaPts([]);
       setAreaCursor(null);
       setAreaTyped("");
-      onArea(clean);
+      setAreaStart(null);
+      setCloseFlip(false);
+      onArea(clean, smooth.length ? smooth : undefined);
     },
     [onArea, onAreaRefused, walls, drawWhat],
   );
@@ -1028,6 +1126,8 @@ export function CanvasStage({
     setAreaCursor(null);
     setAreaTyped("");
     setRoundDraft(null);
+    setAreaStart(null);
+    setCloseFlip(false);
   }
   /** Where the next corner goes, from the pointer: the first corner snaps to walls and items like
    *  any drag; the first SIDE is held to the room's 45° grid (and along or square to a genuinely
@@ -1063,6 +1163,42 @@ export function CanvasStage({
     const along = (snapped.x - last.x) * u.x + (snapped.y - last.y) * u.y;
     const off = Math.abs((snapped.x - last.x) * u.y - (snapped.y - last.y) * u.x);
     return inRoom(moved && along > 0 && off < ctx.mm(10) ? { x: Math.round(last.x + u.x * along), y: Math.round(last.y + u.y * along) } : c);
+  };
+  /** Where a click of the corners tool lands: nextCorner — unless the pointer is on a room's wall
+   *  (lib/studio/joins.ts, EVE-66), then exactly on it: a corner, a wall's middle, anywhere on the
+   *  wall (10 / 10 / 6 screen px — spec DECIDE 1). The first corner may land on any room; a later one
+   *  only on the room the drawing started in (startTarget — which also carries the start onto that
+   *  room's outline), and none when it did not start on a wall. Never for a level (drawn in its
+   *  stage's frame, D6) and never with Alt. */
+  const landAt = (ctx: CanvasLayerContext, clientX: number, clientY: number, free: boolean): AreaLanding => {
+    const p = nextCorner(ctx, clientX, clientY, free);
+    if (free || areaRefDeg !== undefined || !rooms.length) return { p, hit: null };
+    const started = areaPts.length && areaStart ? startTarget(rooms, areaStart, areaPts[1] ?? p) : null;
+    if (areaPts.length && !started) return { p, hit: null };
+    const targets = started ? [started.target] : rooms;
+    const raw = ctx.clientToMm(clientX, clientY);
+    const reach = { markMm: ctx.mm(10), sideMm: ctx.mm(6) };
+    const hit = snapJoin(raw, targets, reach) ?? (areaPts.length ? snapJoin(p, targets, reach) : null);
+    if (!hit) return { p, hit: null };
+    const at = { x: Math.round(hit.p.x), y: Math.round(hit.p.y) };
+    // A side that would pass THROUGH a partition to reach the wall beyond is no landing — nextCorner's
+    // point stops at the partition. The wall it lands on never stops it, at any slant (reachesJoin).
+    if (!reachesJoin(areaPts, at, walls)) return { p, hit: null };
+    return { p: at, hit, ...(started ? { start: started.ref } : {}) };
+  };
+  /** The close along the started room a click on this landing would make — null when it would not
+   *  close (not on that room, back on the first corner, or no corner off the walls yet: D3), and when
+   *  finishArea would refuse it (round a partition, or crossing itself): the preview never offers what
+   *  the click refuses. `flip`: the other way round from the one Tab has picked. */
+  const closeFor = (land: AreaLanding | null, flip = closeFlip) => {
+    const hit = land?.hit;
+    if (!hit || !land.start || areaPts.length < 2) return null;
+    const first = areaPts[0];
+    if (Math.hypot(hit.p.x - first.x, hit.p.y - first.y) < 1) return null;
+    const close = closeAlong(hit.target, [...areaPts, hit.p], land.start, hit.ref, flip);
+    if (!close) return null;
+    const { outline } = tidyOutline(roundAll(close.outline));
+    return outline.length >= 3 && !areaRefusal(outline, walls) ? close : null;
   };
   /** The angle of the wall nearest the first corner, when one stands within 3m; null otherwise. */
   const nearWallDeg = (first: Point): number | null => {
@@ -1192,16 +1328,30 @@ export function CanvasStage({
           const p = nextCorner(areaCtx.current, at.x, at.y, at.alt, typed.mm);
           setAreaPts((cur) => [...cur, p]);
           setAreaTyped("");
-        } else finishArea(areaPts);
+          setCloseFlip(false);
+        } else {
+          // What the preview shows is what Enter makes: the close along the walls when the pointer is
+          // on the started room's wall, else the straight closing side (EVE-66).
+          finishArea(areaPts, closeFor(areaCursor) ?? undefined);
+        }
       } else if (e.key === "Escape") {
         if (areaTyped) setAreaTyped("");
         else {
           areaCtx.current?.endSnap();
           onCancelArea();
         }
+      } else if (e.key === "Tab" && areaShape === "corners" && (closeFor(areaCursor) || closeFor(areaCursor, !closeFlip))) {
+        // The close along the room takes the other way round (EVE-66 D2) — only while one is shown
+        // ("Tab להפוך" on the pill), or the other way round could be (this way is refused — a
+        // partition in it — and Tab must still bring the other back); otherwise Tab is the page's.
+        setCloseFlip((f) => !f);
       } else if (e.key === "Backspace" || e.key === "Delete") {
         if (areaTyped) setAreaTyped((t) => t.slice(0, -1));
         else {
+          // The first corner going takes the join it started on with it; any corner going takes
+          // the flip — the next close shown starts from the short way round again.
+          if (areaPts.length <= 1) setAreaStart(null);
+          setCloseFlip(false);
           setAreaPts((p) => p.slice(0, -1));
           setRoundDraft(null);
         }
@@ -1211,9 +1361,9 @@ export function CanvasStage({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-    // nextCorner and roundStep read areaPts, which is in the list.
+    // nextCorner and roundStep read areaPts, closeFor areaPts, areaCursor and closeFlip — all in the list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawArea, areaShape, areaPts, areaTyped, finishArea, onCancelArea]);
+  }, [drawArea, areaShape, areaPts, areaTyped, areaCursor, closeFlip, finishArea, onCancelArea]);
 
   /** What the tape can pick up whole — everything on a visible plane that has a place of its own on
    *  the floor, as the outline it is drawn with (./plan-geometry.ts). A drape is on it though it is
@@ -1341,6 +1491,15 @@ export function CanvasStage({
     if (!lay || lay.shaped) return null;
     return lay.back.kind === "sofa" || lay.front.kind === "sofa" ? { p, lay } : null;
   }, [selection, doc]);
+  // A lone קאנט picked on a table with more than one side: its sides are drawn as lines to click.
+  const kantSides = useMemo(() => {
+    if (!onSetEdgeSides || selection.length !== 1 || selection[0].kind !== "placement") return null;
+    const p = placementById.get(selection[0].id);
+    if (!p || p.locked || p.stage || !p.tableId) return null;
+    if (resolve(p.variantId)?.product.category !== KANT_CATEGORY) return null;
+    const table = tableById.get(p.tableId);
+    return table ? { p, table } : null;
+  }, [selection, placementById, tableById, onSetEdgeSides]);
   const edgingStage = useMemo(() => {
     if (selection.length !== 1 || selection[0].kind !== "placement") return null;
     const p = doc.placements.find((x) => x.id === selection[0].id);
@@ -1359,19 +1518,25 @@ export function CanvasStage({
    *  two stages pushed flush and grouped — drawn as ONE run (lib/design-document/edge-runs.ts): the
    *  runs, in room coordinates, and the items each stage then leaves out of its own drawing. Nothing
    *  to join with one stage. */
-  const joinedRuns = useMemo(() => {
+  // The corners banquettes of two stages make between them (an outside corner's seat, an inside corner's
+  // mitre), and the loose banquettes that touch (D6) — both derived per placement object.
+  // One memo per canvas: the studio's and a drawer's or a proposal's canvas, open together, would otherwise
+  // keep replacing each other's.
+  const [joinMemos] = useState(() => ({ stage: joinsMemo(false), loose: joinsMemo(true) }));
+  const benchJoins = useMemo(() => {
     const stages = doc.placements.filter((p): p is StagePlacement => !!p.stage);
-    if (stages.length < 2) return [];
-    return joinEdgeRuns(
-      stages.flatMap((p) =>
-        (p.stage.stairs ?? []).flatMap((st) => {
-          const shape = edgeItemShape(p.stage, st, deckOf);
-          return shape ? [{ stageId: p.id, itemId: st.id, shape: edgeItemInRoom(p, shape) }] : [];
-        }),
-      ),
-    );
-  }, [doc.placements]);
-  const joinedIds = useMemo(() => joinedItemsByStage(joinedRuns), [joinedRuns]);
+    const stageMembers = stages.length > 1 ? stages.flatMap((p) => stageEdgeMembers(p, deckOf)) : [];
+    const loose = doc.placements.flatMap((p) => {
+      const m = cachedLooseBench(p);
+      return m ? [m] : [];
+    });
+    const joins = joinMemos.loose(loose);
+    // What the loose drawing needs of the placements it covers, held while those objects are the same.
+    const ids = new Set(joins.ids);
+    return { stage: joinMemos.stage(stageMembers), loose: joins, looseMembers: loose.filter((m) => ids.has(m.stageId)), loosePlacements: ids.size ? doc.placements.filter((p) => ids.has(p.id)) : EMPTY_PLACEMENTS };
+  }, [doc.placements, joinMemos]);
+  const joinedRuns = benchJoins.stage.runs;
+  const joinedIds = useMemo(() => joinedItemsByStage(joinedRuns, benchJoins.stage.corners), [joinedRuns, benchJoins.stage.corners]);
 
   const shapingStage = useMemo(() => {
     if (selection.length !== 1 || selection[0].kind !== "placement") return null;
@@ -1493,6 +1658,36 @@ export function CanvasStage({
     }
     return out;
   }, [tableGroups, sorted]);
+  // A block's place settings, laid round the block's ring in the room (EVE-132) — drawn over its LAST
+  // member in the stack (`lastOfGroup` below), so no member's top paints over the settings laid on it.
+  // Each view is remembered under its block's first member (blockSettingView): a drag frame hands
+  // every other block's memo'd layer the same one.
+  const groupSettingById = useMemo(() => {
+    const out = new Map<string, BlockSettingView>();
+    for (const g of tableGroups) {
+      const view = blockSettingView(g.tables, g.seats, g.chair, catalogVersion);
+      if (view) out.set(g.id, view);
+    }
+    return out;
+  }, [tableGroups]);
+  // A lone table's id as the one-element list its setting layer is handed — one array per id, so the
+  // memo'd layer is not re-rendered by a fresh one every pass.
+  const soloIdsCache = useRef(new Map<string, readonly string[]>());
+  const soloIds = (id: string): readonly string[] => {
+    let ids = soloIdsCache.current.get(id);
+    if (!ids) soloIdsCache.current.set(id, (ids = [id]));
+    return ids;
+  };
+  /** Where place settings are drawn on the plan: the עיצוב שולחן plane. The table being dressed draws
+   *  its own over the scrim (DressingOverlay's `setting`), so it is skipped here. */
+  const settingsShown = (tableId: string) => layerVisible.table && activeLayer === "table" && !dressingIds.has(tableId);
+  // Every look any table's setting draws, defined ONCE for the canvas (SettingLookDefs).
+  const settingDefsPrefix = "eve-" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const allSettingLooks = new Map<string, PieceLookSpec>();
+  for (const t of doc.tables) if (t.setting?.pieces.length) for (const [k, v] of cachedSettingLooks(t.setting)) allSettingLooks.set(k, v);
+  for (const g of groupSettingById.values()) for (const [k, v] of cachedSettingLooks(g.setting)) allSettingLooks.set(k, v);
+  const settingLooksKey = [...allSettingLooks.keys()].join("\n");
+
   // JOINED RUGS (EVE-128, lib/studio/rug-join.ts): grouped rugs that touch are one surface — each
   // member drawn as its plain fill, the join once over the LAST of them in the DRAWN order (lastOfJoin,
   // beside `drawOrder` below). planRugJoins keeps them per placements array and catalog version, and
@@ -1511,7 +1706,8 @@ export function CanvasStage({
   }, [stack, tableById]);
   /** …and the member after which its one cloth's outer crease is drawn (BlockClothEdge): its highest
    *  table in the stack — over every top of the block, under whatever the designer stacked above it
-   *  (PR #75 review: drawn after the whole stack it ran through a neighbour's fabric). */
+   *  (PR #75 review: drawn after the whole stack it ran through a neighbour's fabric). The block's
+   *  place settings go in there too (EVE-132). */
   const lastOfGroup = useMemo(() => {
     const out = new Map<string, string>();
     for (const entry of stack) {
@@ -2127,6 +2323,9 @@ export function CanvasStage({
       if (onRailPlacement) onRailPlacement(id, rail);
       else if (rail.type === "wall") onSpanPlacement(id, { wallId: rail.wallId, from: rail.from, to: rail.to });
     },
+    settingPress: (tableId: string, pieceId: string, place: number) => settingPieces?.press(tableId, pieceId, place),
+    settingDrag: (tableIds: string[], setting: PlaceSetting) => settingPieces?.drag(tableIds, setting),
+    settingEnd: () => settingPieces?.end(),
   };
   const hostRef = useRef(hostNow);
   useLayoutEffect(() => {
@@ -2146,9 +2345,16 @@ export function CanvasStage({
       selectPlacement: (id: string, additive: boolean) => hostRef.current.selectPlacement(id, additive),
       spanPlacement: (id: string, span: WallSpan) => hostRef.current.spanPlacement(id, span),
       railPlacement: (id: string, rail: Rail) => hostRef.current.railPlacement(id, rail),
+      settingPress: (tableId: string, pieceId: string, place: number) => hostRef.current.settingPress(tableId, pieceId, place),
+      settingDrag: (tableIds: string[], setting: PlaceSetting) => hostRef.current.settingDrag(tableIds, setting),
+      settingEnd: () => hostRef.current.settingEnd(),
     }),
     [],
   );
+  // The handlers every setting layer gets, one identity each (memo'd layers); none when the host
+  // takes no setting edits (the hall pass, the meeting).
+  const settingHandlersOf = (c: CanvasLayerContext) =>
+    settingPieces ? { clientToMm: c.clientToMm, onPress: stable.settingPress, onDrag: stable.settingDrag, onEnd: stable.settingEnd } : {};
   // Present only when the host takes a double-click — the nodes read its presence as the affordance.
   const focusTable = onFocusTable ? stable.focusTable : undefined;
   const dragCache = useRef(new Map<string, DragProps>());
@@ -2414,7 +2620,8 @@ export function CanvasStage({
       )}
       overlay={(ctx) => (
         <>
-          <StructureDoors structure={plan.structure} />
+          {/* The settled zoom's `mm`: a door's leaf is drawn a few screen px thick, as on /halls. */}
+          <StructureDoors structure={plan.structure} mm={ctx.mm} />
           {extraOverlay?.(ctx)}
 
           {/* The alignment KEY of a multi-selection: the one יישור lines the rest up with, and the
@@ -2533,6 +2740,7 @@ export function CanvasStage({
               plane is an opacity per node instead of one over the group; overlapping items held
               back at 35% each read a shade darker where they cross, which is a fair price for
               keeping the z-order the designer set. */}
+          <SettingLookDefs prefix={settingDefsPrefix} looks={allSettingLooks} looksKey={settingLooksKey} />
           {drawOrder.map((entry) => {
             if (entry.ref.kind === "table") {
               if (!layerVisible.tables) return null;
@@ -2545,8 +2753,12 @@ export function CanvasStage({
               const groupRing = t.groupId && firstOfGroup.get(t.groupId) === t.id ? groupRingById.get(t.groupId) : undefined;
               // …and its ONE cloth over it, under the same first member: on the chairs, under every top.
               const groupCloth = t.groupId ? blockClothById.get(t.groupId) : undefined;
+              const groupSetting = t.groupId && lastOfGroup.get(t.groupId) === t.id ? groupSettingById.get(t.groupId) : undefined;
+              // The table (its plane, dimmed outside it) and then its place setting — the עיצוב שולחן
+              // plane's, so OUTSIDE the table's <g>: at full strength and taking the pointer there.
               return (
-                <g key={`t-${t.id}`} {...layerAttrs("tables")}>
+                <Fragment key={`t-${t.id}`}>
+                <g {...layerAttrs("tables")}>
                   {groupRing && <SeatRing transform={groupRing.transform} seats={groupRing.seats} look={groupRing.look} />}
                   {groupCloth && firstOfGroup.get(t.groupId!) === t.id && <BlockClothNode cloth={groupCloth} />}
                   {ring && <SeatRing transform={ring.transform} seats={ring.seats} look={ring.look} />}
@@ -2576,6 +2788,27 @@ export function CanvasStage({
                     </g>
                   )}
                 </g>
+                {!t.groupId && t.setting?.pieces.length && settingsShown(t.id) ? (
+                  <PlaceSettingLayer
+                    defsPrefix={settingDefsPrefix}
+                    setting={t.setting}
+                    frames={cachedSettingFrames(t)}
+                    tableIds={soloIds(t.id)}
+                    selectedPieceId={selectedSettingPiece?.tableId === t.id ? selectedSettingPiece.pieceId : undefined}
+                    {...settingHandlersOf(ctx)}
+                  />
+                ) : null}
+                {groupSetting && settingsShown(t.id) && (
+                  <PlaceSettingLayer
+                    defsPrefix={settingDefsPrefix}
+                    setting={groupSetting.setting}
+                    frames={groupSetting.frames}
+                    tableIds={groupSetting.ids}
+                    selectedPieceId={selectedSettingPiece && groupSetting.ids.includes(selectedSettingPiece.tableId) ? selectedSettingPiece.pieceId : undefined}
+                    {...settingHandlersOf(ctx)}
+                  />
+                )}
+                </Fragment>
               );
             }
             const p = placementById.get(entry.ref.id);
@@ -2626,9 +2859,20 @@ export function CanvasStage({
 
           {/* Edge items that run on from one stage onto the next, drawn once as the one run they are
               (each stage left its share out above). On the floor plane with the stages. */}
-          {joinedRuns.length > 0 && layerVisible.floor && (
+          {(joinedRuns.length > 0 || benchJoins.stage.corners.length > 0) && layerVisible.floor && (
             <g {...layerAttrs("floor")}>
               <JoinedRuns runs={joinedRuns} active={activeEdgeItem} />
+              {/* …and where banquettes of two stages turn a corner: the seat at an outside one, the
+                  mitred pair at an inside one (edge-runs.ts edgeCornersAcross). */}
+              <AcrossCorners corners={benchJoins.stage.corners} active={activeEdgeItem} />
+            </g>
+          )}
+          {/* LOOSE banquettes that touch are drawn as one (D6) — over their bodies so no end line shows
+              at the joint, and below the selection layer: a picked one still wears its own outline and
+              grips. Two pieces all the same: the quote counts each, and nothing is counted for a square. */}
+          {(benchJoins.loose.runs.length > 0 || benchJoins.loose.corners.length > 0) && layerVisible.floor && (
+            <g {...layerAttrs("floor")}>
+              <LooseBenchJoins joins={benchJoins.loose} members={benchJoins.looseMembers} placements={benchJoins.loosePlacements} selection={selection} showLabel={showTableNumbers} ctx={ctx} />
             </g>
           )}
 
@@ -2691,9 +2935,11 @@ export function CanvasStage({
                 // the table (its whole block) from where it stands — and a click that never moved
                 // picks the item. Not draggable on their own outside the focus mode, the items used
                 // to catch every press on a table's middle and move nothing.
-                return (spotsByTable.get(t.id) ?? []).map(({ p, at, rotation, footprint }) => (
+                return (spotsByTable.get(t.id) ?? []).map((spot) => {
+                  const { p, at, rotation, footprint } = spot;
+                  return (
+                  <Fragment key={p.id}>
                   <PlacementNode
-                    key={p.id}
                     shape={footprint}
                     placement={turned(p, rotation)}
                     x={at.x}
@@ -2707,7 +2953,10 @@ export function CanvasStage({
                     onOpen={focusTable}
                     openId={t.id}
                   />
-                ));
+                  <SpotTrim spot={spot} />
+                  </Fragment>
+                  );
+                });
               })}
             {/* …and on a stage's banquettes, spread along each one. Not dragged — they belong to the
                 banquette, as a centrepiece belongs to its table. */}
@@ -2750,6 +2999,16 @@ export function CanvasStage({
               }}
               onExit={() => onExitDressing?.()}
               hung={doc.placements.filter((p) => p.layer === "ceiling" && !!p.over && dressingIds.has(p.over))}
+              setting={(() => {
+                // The setting of what is being dressed — a block's round its ring, a lone table's round it.
+                if (!layerVisible.table) return null;
+                const gs = dressingGroupId ? groupSettingById.get(dressingGroupId) : undefined;
+                const picked = selectedSettingPiece && dressingIds.has(selectedSettingPiece.tableId) ? selectedSettingPiece.pieceId : undefined;
+                if (gs) return <PlaceSettingLayer defsPrefix={settingDefsPrefix} setting={gs.setting} frames={gs.frames} tableIds={gs.ids} selectedPieceId={picked} {...settingHandlersOf(ctx)} />;
+                const t = dressingMembers.length === 1 ? dressingMembers[0] : undefined;
+                if (!t?.setting?.pieces.length) return null;
+                return <PlaceSettingLayer defsPrefix={settingDefsPrefix} setting={t.setting} frames={cachedSettingFrames(t)} tableIds={soloIds(t.id)} selectedPieceId={picked} {...settingHandlersOf(ctx)} />;
+              })()}
               onBand={(ids, mode) => onSelectMany(ids.map((id) => ({ kind: "placement" as const, id })), mode !== "replace", mode)}
             />
           )}
@@ -2770,6 +3029,8 @@ export function CanvasStage({
               }}
             />
           )}
+
+          {kantSides && onSetEdgeSides && <KantSideHandles table={kantSides.table} placementId={kantSides.p.id} edgeSides={kantSides.p.edgeSides} onSetEdgeSides={onSetEdgeSides} />}
 
           {sofaBench && onBenchSofa && (
             <BenchSofaHandles
@@ -3065,7 +3326,7 @@ export function CanvasStage({
                       track(e);
                       const r = roundAt(ctx, e.clientX, e.clientY, e.altKey, e.shiftKey, areaTyped && parseFloat(areaTyped) > 0 && areaShape !== "ellipse" ? parseFloat(areaTyped) * 10 : undefined);
                       setRoundDraft(r.shape);
-                      setAreaCursor(r.point);
+                      setAreaCursor(r.point ? { p: r.point, hit: null } : null);
                     }}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -3086,7 +3347,7 @@ export function CanvasStage({
                     />
                   )}
                   {areaShape === "half" && areaPts.length === 1 && areaCursor && !shape && (
-                    <line x1={areaPts[0].x} y1={areaPts[0].y} x2={areaCursor.x} y2={areaCursor.y} stroke="var(--color-accent)" strokeWidth={2} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" className="pointer-events-none" />
+                    <line x1={areaPts[0].x} y1={areaPts[0].y} x2={areaCursor.p.x} y2={areaCursor.p.y} stroke="var(--color-accent)" strokeWidth={2} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" className="pointer-events-none" />
                   )}
                   {areaPts.map((p, i) => (
                     <circle key={i} cx={p.x} cy={p.y} r={ctx.mm(4)} fill="var(--color-canvas)" stroke="var(--color-accent)" strokeWidth={2} vectorEffect="non-scaling-stroke" className="pointer-events-none" />
@@ -3107,12 +3368,15 @@ export function CanvasStage({
             areaShape === "corners" &&
             (() => {
               areaCtx.current = ctx;
-              const pts = areaCursor ? [...areaPts, areaCursor] : areaPts;
+              const pts = areaCursor ? [...areaPts, areaCursor.p] : areaPts;
               const closeR = ctx.mm(10);
               const track = (e: React.PointerEvent | React.MouseEvent) => {
                 areaPointer.current = { x: e.clientX, y: e.clientY, alt: e.altKey };
-                return nextCorner(ctx, e.clientX, e.clientY, e.altKey);
+                return landAt(ctx, e.clientX, e.clientY, e.altKey);
               };
+              // Clicked here, the drawing would close along the room's walls (EVE-66).
+              const along = closeFor(areaCursor);
+              const hit = areaCursor?.hit;
               // Every side's length, on a small pill beside its middle — the one number a designer
               // is drawing TO ("4 metres along the wall"), live on the side still being drawn.
               const font = ctx.mm(11);
@@ -3147,7 +3411,13 @@ export function CanvasStage({
                     onPointerMove={(e) => setAreaCursor(track(e))}
                     onClick={(e) => {
                       e.stopPropagation();
-                      const p = track(e);
+                      const land = track(e);
+                      const p = land.p;
+                      const closing = closeFor(land);
+                      if (closing) {
+                        finishArea(areaPts, closing);
+                        return;
+                      }
                       const first = areaPts[0];
                       if (areaPts.length >= 3 && (e.detail >= 2 || (first && Math.hypot(p.x - first.x, p.y - first.y) < closeR))) {
                         finishArea(areaPts);
@@ -3160,14 +3430,16 @@ export function CanvasStage({
                       const raw = ctx.clientToMm(e.clientX, e.clientY);
                       if (last && Math.hypot(raw.x - last.x, raw.y - last.y) < ctx.mm(6)) return;
                       setAreaTyped("");
+                      setCloseFlip(false);
+                      if (!areaPts.length) setAreaStart(land.hit?.ref ?? null);
                       setAreaPts((cur) => [...cur, p]);
                     }}
                   />
-                  {pts.length >= 2 && (
+                  {(along || pts.length >= 2) && (
                     <polygon
-                      points={pts.map((p) => `${p.x},${p.y}`).join(" ")}
+                      points={(along?.outline ?? pts).map((p) => `${p.x},${p.y}`).join(" ")}
                       fill="var(--color-accent)"
-                      fillOpacity={pts.length >= 3 ? 0.08 : 0}
+                      fillOpacity={along || pts.length >= 3 ? 0.08 : 0}
                       stroke="var(--color-accent)"
                       strokeWidth={2}
                       strokeDasharray="6 4"
@@ -3189,6 +3461,7 @@ export function CanvasStage({
                     />
                   ))}
                   {labels}
+                  {hit && <JoinMarker at={hit.p} mark={hit.mark} text={along ? `${JOIN_WORDS[hit.mark]} · Tab להפוך` : JOIN_WORDS[hit.mark]} ctx={ctx} />}
                 </g>
               );
             })()}
@@ -3810,6 +4083,9 @@ const CarpetNode = memo(function CarpetNode({
     strokeWidth: 1.5,
   });
 
+  // What it is woven of: its own texture, else its row's material (lib/catalog/material-look.ts), tinted by its shade.
+  const rugLook = materialLook(r?.product.appearance, placement.variantId, r?.swatch ?? r?.product.appearance?.style?.fill);
+
   const shape = {
     ...draggable(placement.position, ctx, drag),
     fill: swatchOf(r, style.fill),
@@ -3839,9 +4115,9 @@ const CarpetNode = memo(function CarpetNode({
       {/* A lawn runner, a sisal mat, a printed rug: what it is woven of (or the designer's own
           picture of it), tinted by its shade. Over the rect (which keeps the pointer), under the
           border and the handles. */}
-      {anySurface(r?.product.appearance) && (
+      {anySurface(rugLook) && (
         <g transform={`translate(${x + (bowed?.centre.x ?? 0)} ${y + (bowed?.centre.y ?? 0)})`} className="pointer-events-none">
-          <ItemSurface appearance={r?.product.appearance} footprint={carpetFp ?? bowed?.footprint ?? { kind: "rect", widthMm: size.widthMm, depthMm: size.depthMm }} color={r?.swatch ?? r?.product.appearance?.style?.fill} seed={placement.id} />
+          <ItemSurface appearance={rugLook} footprint={carpetFp ?? bowed?.footprint ?? { kind: "rect", widthMm: size.widthMm, depthMm: size.depthMm }} color={r?.swatch ?? r?.product.appearance?.style?.fill} seed={placement.id} />
         </g>
       )}
       {/* A rug's border and fringe — the two things that make a rectangle on the floor a rug. On a
@@ -4436,7 +4712,9 @@ const TableNode = memo(function TableNode({
   showSeats?: boolean;
 }) {
   const overflow = util > 1;
-  const clothColour = cloth ? (resolve(cloth.variantId)?.swatch ?? "var(--color-accent-tint)") : undefined;
+  // The cover's top colour, and its קונטור as the hem when it looks different (EVE-130).
+  const clothLook = clothDraw(cloth, "var(--color-accent-tint)");
+  const clothColour = clothLook?.colour;
   // The catalog row's look (its appearance editor) is the table's base, and the table's own style —
   // set in the inspector — overrides it key by key (productStyle); selection and the overflow
   // warning are functional states that must stay legible regardless, so they still override
@@ -4468,7 +4746,10 @@ const TableNode = memo(function TableNode({
   const upright = uprightTransform(table.rotation, table.mirrored);
   const darkCloth = !!clothColour && isDark(clothColour);
   const tableProduct = table.variantId ? resolve(table.variantId)?.product : undefined;
-  const tableSurface = clothColour || overflow ? undefined : anySurface(tableProduct?.appearance) ? tableProduct?.appearance : undefined;
+  // What it is made of (its row's material too — lib/catalog/material-look.ts). Under a cloth, or on an
+  // overflow warning, the top is not seen: no look is asked for, so none can paint over either.
+  const tableLook = clothColour || overflow ? undefined : materialLook(tableProduct?.appearance, table.variantId, table.style?.fill ?? (table.variantId ? resolve(table.variantId)?.swatch : undefined) ?? tableProduct?.appearance?.style?.fill);
+  const tableSurface = anySurface(tableLook) ? tableLook : undefined;
 
   return (
     <g
@@ -4494,7 +4775,7 @@ const TableNode = memo(function TableNode({
         e.preventDefault();
       }}
     >
-      {clothColour && !overflow && !blockCloth && <ClothDrape footprint={footprint} colour={clothColour} border={cloth ? borderOf(cloth, resolve(cloth.variantId)?.product) : undefined} />}
+      {clothColour && !overflow && !blockCloth && <ClothDrape footprint={footprint} colour={clothColour} border={clothLook?.border} />}
       <FootprintShape footprint={footprint} {...shape} />
       {/* Bare (no cloth, no overflow warning) a table shows what it is made of — a farm table's
           planks, a marble top, each of its shapes in its own — over its fill, and its edge drawn
@@ -4502,7 +4783,7 @@ const TableNode = memo(function TableNode({
       {tableSurface && (
         <>
           <g className="pointer-events-none">
-            <ItemSurface appearance={tableSurface} footprint={footprint} color={table.style?.fill ?? tableSurface.style?.fill} seed={table.id} />
+            <ItemSurface appearance={tableSurface} footprint={footprint} color={table.style?.fill ?? tableProduct?.appearance?.style?.fill} seed={table.id} />
           </g>
           {/* Selected, the whole edge says so; at rest a shape with a line of its own keeps it. */}
           {(() => {
@@ -4542,10 +4823,10 @@ const TableNode = memo(function TableNode({
  *  outline its tables make together — drawn once, under every top of the block, where a lone table
  *  draws its own (TableNode). The members wear it as their fill, with no crease of their own. */
 const BlockClothNode = memo(function BlockClothNode({ cloth }: { cloth: BlockClothView }) {
-  const r = resolve(cloth.cover.variantId);
+  const look = clothDraw(cloth.cover, "var(--color-accent-tint)")!;
   return (
     <g transform={blockClothTransform(cloth)} className="pointer-events-none">
-      <ClothDrape footprint={cloth.footprint} colour={r?.swatch ?? "var(--color-accent-tint)"} border={borderOf(cloth.cover, r?.product)} />
+      <ClothDrape footprint={cloth.footprint} colour={look.colour} border={look.border} />
     </g>
   );
 });
@@ -4719,6 +5000,7 @@ function DressingOverlay({
   onEnd,
   onExit,
   hung = [],
+  setting,
   onBand,
 }: {
   members: { table: DesignTable; chips: Placement[]; cloth?: Placement; ring?: { transform: string; seats: Seat[]; look?: ChairLook }; util: number; drag: DragProps }[];
@@ -4734,6 +5016,8 @@ function DressingOverlay({
   onExit: () => void;
   /** What hangs over the tables being dressed — a band catches it too. */
   hung?: Placement[];
+  /** The place setting of what is being dressed (PlaceSettingLayer) — over the cloth, under the items. */
+  setting?: ReactNode;
   /** A band drawn on the table top or the scrim finished: the items it touched. */
   onBand?: (ids: string[], mode: MarqueeMode) => void;
 }) {
@@ -4779,7 +5063,7 @@ function DressingOverlay({
           };
           const ids = [
             ...members.flatMap((m) =>
-              dressingSpots(m.table, m.chips, dressBlock)
+              dressingSpots(m.table, m.chips, dressBlock, true)
                 .filter((sp) => touches(sp.at, sp.box.widthMm, sp.box.depthMm, m.table.rotation ?? 0))
                 .map((sp) => sp.p.id),
             ),
@@ -4894,6 +5178,7 @@ function DressingOverlay({
           <BlockClothEdge cloth={blockCloth} />
         </g>
       )}
+      {setting}
       {/* The BLOCK's centre lines, and what the held item snapped to — in the block's frame. */}
       {blk && bf && (
         <g transform={`translate(${bf.position.x} ${bf.position.y})${bf.rotation ? ` rotate(${bf.rotation})` : ""}`} className="pointer-events-none">
@@ -5040,11 +5325,12 @@ function DressedTable({
           <line x1={-box.widthMm / 2} y1={snapped.y} x2={box.widthMm / 2} y2={snapped.y} stroke="var(--color-accent)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
         )}
       </g>
-      {spots.map(({ p, at, rotation, footprint }) => {
+      {spots.map((spot) => {
+        const { p, at, rotation, footprint } = spot;
         const d = chipDrag(p.id);
         return (
+          <Fragment key={p.id}>
           <PlacementNode
-            key={p.id}
             shape={footprint}
             placement={rotation === p.rotation ? p : { ...p, rotation }}
             x={at.x}
@@ -5063,11 +5349,24 @@ function DressedTable({
                   },
             }}
           />
+          <SpotTrim spot={spot} />
+          </Fragment>
         );
       })}
     </>
   );
 }
+
+/** A קאנט's contour on the plan (lib/catalog/border.ts, `DressingSpot.trim`): the outer strip of its
+ *  band in the contour's colour, over the band and under nothing — it takes no pointer. */
+const SpotTrim = memo(function SpotTrim({ spot }: { spot: DressingSpot }) {
+  if (!spot.trim) return null;
+  return (
+    <g transform={`translate(${spot.at.x} ${spot.at.y})${spot.rotation ? ` rotate(${spot.rotation})` : ""}`} className="pointer-events-none">
+      <FootprintShape footprint={spot.trim} fill={spot.trimColour} stroke="none" />
+    </g>
+  );
+});
 
 /** React.memo's comparison for a node: every prop by identity, a `shape` by value — the trimmed
  *  footprint of a runner is rebuilt per layout, and two equal ones must not re-render the node. */
@@ -5195,7 +5494,9 @@ function PlacementNodeView({
   const rise = symbol === "stairs" || symbol === "ramp" ? climbRise(product, placement.climb) : undefined;
   // What it is made of (MapAppearance.texture) — timber, marble, a lawn — as its fill. A picture is
   // its own fill, and an overhead item is never filled at all.
-  const surfaced = !symbol && !block && !aisle && !overhead && anySurface(product?.appearance);
+  // A stage and a deck are drawn empty (the user asked), so they are never given a look from a material.
+  const look = placement.stage || symbol || block || aisle || overhead ? undefined : materialLook(product?.appearance, placement.variantId, own);
+  const surfaced = anySurface(look);
   const content = placement.stage || symbol || block || aisle
     ? { mode: "none" as const }
     : product
@@ -5374,10 +5675,10 @@ function PlacementNodeView({
       {surfaced && (
         <>
           <g className="pointer-events-none">
-            <ItemSurface appearance={product?.appearance} footprint={footprint} color={own} seed={placement.id} />
+            <ItemSurface appearance={look} footprint={footprint} color={own} seed={placement.id} />
           </g>
           {(() => {
-            const edged = selected ? footprint : edgeFootprint(product?.appearance, footprint);
+            const edged = selected ? footprint : edgeFootprint(look, footprint);
             return edged && <FootprintShape footprint={edged} fill="none" {...edge} className="pointer-events-none" />;
           })()}
         </>
@@ -5790,6 +6091,129 @@ function JoinedRuns({ runs, active }: { runs: JoinedRun[]; active?: string | nul
     </g>
   );
 }
+
+/** Corners banquettes of two stages make between them (edge-runs.ts edgeCornersAcross), in room
+ *  coordinates: an OUTSIDE corner's seat, filled as a stage's own corner seat is; an INSIDE corner's two
+ *  banquettes cut on the mitre, replacing what each stage drew of them (joinedItemsByStage). */
+function AcrossCorners({ corners, active }: { corners: AcrossCorner[]; active?: string | null }) {
+  if (corners.length === 0) return null;
+  return (
+    <g className="pointer-events-none">
+      {corners.map((c, i) => (
+        <g key={i}>
+          {c.seat && (
+            <polygon points={c.seat.map((q) => `${q.x},${q.y}`).join(" ")} fill="var(--color-accent-tint)" fillOpacity={0.7} stroke="var(--color-border)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+          )}
+          {c.mitred?.map((m) => {
+            const on = !!active && active === m.itemId;
+            return (
+              <g key={m.stageId + m.itemId}>
+                <polygon points={m.polygon.map((q) => `${q.x},${q.y}`).join(" ")} fill="var(--color-accent-tint)" stroke={on ? "var(--color-accent)" : "var(--color-border)"} strokeWidth={on ? 2.5 : 1.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                <SofaCushions cushions={m.cushions} backs={m.backs} />
+              </g>
+            );
+          })}
+        </g>
+      ))}
+    </g>
+  );
+}
+
+/** The colour a loose banquette's top is drawn in — what its own picture uses (ItemSymbol's `tone`: the
+ *  shade picked for this placement, else the row's fill, else the picture's quiet default). A banquette is a
+ *  symbol item, which never wears a material look (see PlacementNode's `look`), so this is all of its look. */
+const looseToneOf = (p: Placement): string => {
+  const r = resolve(p.variantId);
+  return r?.swatch ?? r?.product.appearance?.style?.fill ?? DEFAULT_TONE.bench;
+};
+/** The look of a loose banquette's top outline, as its own picture draws it (ItemSymbol `line`). */
+const LOOSE_EDGE = { stroke: "var(--color-ink-soft)", strokeOpacity: 0.6, strokeWidth: 1, vectorEffect: "non-scaling-stroke" } as const;
+
+/** Loose banquettes that stand end to end along one line, drawn as ONE run, and a square filled where
+ *  two meet at a corner (D6) — over their bodies, under the selection layer. Each member keeps ITS OWN
+ *  colour (the product's, as its own drawing paints it), the run's outline lies over them with no end line
+ *  between, and a corner square wears the first member's. A picked one is outlined again in the accent
+ *  (its own outline lies under the run), and a numbered one's number and count are written again over it. */
+const LooseBenchJoins = memo(
+  function LooseBenchJoins({
+    joins,
+    members,
+    placements,
+    selection,
+    showLabel,
+    ctx,
+  }: {
+    joins: BenchJoins;
+    members: EdgeRunMember[];
+    placements: readonly Placement[];
+    selection: readonly { kind: string; id: string }[];
+    showLabel: boolean;
+    ctx: CanvasLayerContext;
+  }) {
+    const byId = new Map(members.map((m) => [m.stageId, m]));
+    const placeOf = new Map(placements.map((p) => [p.id, p]));
+    const pts = (q: Point[]) => q.map((u) => `${u.x},${u.y}`).join(" ");
+    const inRun = joins.runs.flatMap((r) => r.members.map((m) => byId.get(m.stageId))).filter((m): m is EdgeRunMember => !!m);
+    return (
+      <g className="pointer-events-none">
+        {/* Every member's own colour, its seam covered by a same-coloured hairline… */}
+        {inRun.map((m) => {
+          const p = placeOf.get(m.stageId);
+          return p ? <polygon key={`fill-${p.id}`} points={pts(m.shape.polygon)} fill={looseToneOf(p)} stroke={looseToneOf(p)} strokeWidth={1} vectorEffect="non-scaling-stroke" /> : null;
+        })}
+        {/* …the run's outline over them, end to end… */}
+        {joins.runs.map((r, i) => (
+          <g key={`run-${i}`}>
+            <polygon points={pts(r.polygon)} fill="none" {...LOOSE_EDGE} strokeLinejoin="round" />
+            <SofaCushions cushions={r.cushions} backs={r.backs} />
+          </g>
+        ))}
+        {/* …and a corner's square in the first member's colour, outlined on its two OUTER sides only (the
+            other two are the members' own end faces — the L reads as one piece, no seam between). */}
+        {joins.corners.map((c, i) => {
+          const p = placeOf.get(c.members[0].stageId);
+          if (!c.seat || !p) return null;
+          const tone = looseToneOf(p);
+          return (
+            <g key={`corner-${i}`}>
+              <polygon points={pts(c.seat)} fill={tone} stroke={tone} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+              <polyline points={pts(c.seat.slice(1))} fill="none" {...LOOSE_EDGE} strokeLinejoin="round" />
+            </g>
+          );
+        })}
+        {inRun.map((m) => {
+          const p = placeOf.get(m.stageId);
+          if (!p) return null;
+          const picked = selection.some((r) => r.kind === "placement" && r.id === p.id);
+          const lay = m.shape.bench;
+          const number = lay && benchIsNumbered(p, lay) ? p.bench!.number! : null;
+          const seats = lay?.seats ?? 0;
+          const write = showLabel && (number !== null || seats > 0);
+          return (
+            <g key={p.id}>
+              {picked && <polygon points={pts(m.shape.polygon)} fill="none" stroke="var(--color-accent)" strokeWidth={3} vectorEffect="non-scaling-stroke" />}
+              {write && (
+                <g transform={`translate(${p.position.x} ${p.position.y}) ${uprightTransform(p.rotation, p.mirrored) ?? ""}`.trim()}>
+                  <TableLabel
+                    x={0}
+                    y={0}
+                    number={number !== null && number > 0 ? number : null}
+                    seated={p.bench?.seated ?? 0}
+                    seats={seats}
+                    shortSideMm={Math.min(m.shape.widthMm, m.shape.depthMm)}
+                    ctx={ctx}
+                    ink={picked ? "var(--color-accent)" : "var(--color-muted)"}
+                  />
+                </g>
+              )}
+            </g>
+          );
+        })}
+      </g>
+    );
+  },
+  (a, b) => a.joins === b.joins && sameItems(a.members, b.members) && a.selection === b.selection && a.showLabel === b.showLabel && a.ctx === b.ctx && sameItems(a.placements, b.placements),
+);
 
 /** The stairs, banquettes and barriers of the selected stage, as things to take hold of. A click
  *  selects one (the bar then edits it); a drag on it slides it along its side; the selected one has a

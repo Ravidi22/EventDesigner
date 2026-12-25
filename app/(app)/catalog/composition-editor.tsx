@@ -365,7 +365,7 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
           .filter((m) => !m.arranged)
           .map((m) => {
             const chips = (id: string) => chipsOf(doc, id);
-            const spots = dressingSpots(m, chips(m.id), dressBlockOf(doc.tables, m, chips));
+            const spots = dressingSpots(m, chips(m.id), dressBlockOf(doc.tables, m, chips), true);
             return { type: "arrangeDressing", tableId: m.id, positions: spots.map((sp) => ({ id: sp.p.id, position: sp.local })) };
           });
         const position = clampToTable(tableBox(t), catalogBox(product), toTableFrame(t, at));
@@ -441,7 +441,7 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
       ? []
       : members
           .filter((m) => chips(m.id).length)
-          .map((m) => ({ type: "arrangeDressing", tableId: m.id, positions: dressingSpots(m, chips(m.id), dressBlockOf(doc.tables, m, chips)).map((sp) => ({ id: sp.p.id, position: sp.local })) }));
+          .map((m) => ({ type: "arrangeDressing", tableId: m.id, positions: dressingSpots(m, chips(m.id), dressBlockOf(doc.tables, m, chips), true).map((sp) => ({ id: sp.p.id, position: sp.local })) }));
     batch([...freeze, { type: "ungroup", groupId: group }]);
     say("הקבוצה פורקה — הפריטים נשארו במקומם");
   };
@@ -706,7 +706,7 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
 
             {/* The arrangement in a room of its own, in the canvas's corner — above the bar's band, under
                 its popovers. Hidden, never unmounted, once opened. */}
-            {sceneMounted && <ScenePane subject={sceneSubject} open={scene3d} onClose={() => setScene3d(false)} emptyText="אין עדיין פריטים להציג" />}
+            {sceneMounted && <ScenePane subject={sceneSubject} open={scene3d} onClose={() => setScene3d(false)} emptyText="אין עדיין פריטים להציג" physicalGlass={false} />}
 
             {/* The selection's bar, bottom centre — the studio's inspector bar, the few verbs that apply. */}
             {refsNow.length > 0 && (

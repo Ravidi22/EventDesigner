@@ -55,11 +55,14 @@ export function hasSurface(s: Surface | undefined): boolean {
  *  item's look and shade). */
 export interface ShapeLayer extends Surface {
   style?: ElementStyle;
+  /** A soft diagonal highlight over the fill — metal, a mirror, glass (lib/catalog/material-look.ts).
+   *  Draw-only: derived from a material at draw time and never stored. */
+  sheen?: "metal" | "glass";
 }
 
 /** What an appearance is read as for its layers: the base shape's surface and own colours
  *  (MapAppearance.texture / textureImage / baseStyle), then every added part's. */
-export type LayeredLook = Surface & { baseStyle?: ElementStyle; parts?: readonly (Surface & { style?: ElementStyle })[] };
+export type LayeredLook = Surface & { baseStyle?: ElementStyle; sheen?: "metal" | "glass"; parts?: readonly (Surface & { style?: ElementStyle; sheen?: "metal" | "glass" })[] };
 
 /** Whether a layer carries colours of its own. */
 export function hasOwnPaint(l: ShapeLayer | undefined): boolean {
@@ -69,7 +72,7 @@ export function hasOwnPaint(l: ShapeLayer | undefined): boolean {
 /** Whether a layer is drawn over the item's flat fill at all: a material, a picture, or a colour of
  *  its own. */
 export function hasLayer(l: ShapeLayer | undefined): boolean {
-  return hasSurface(l) || hasOwnPaint(l);
+  return hasSurface(l) || hasOwnPaint(l) || !!l?.sheen;
 }
 
 /** Each shape's layer, in the order the item's footprint draws its shapes: the base shape first
@@ -79,8 +82,8 @@ export function hasLayer(l: ShapeLayer | undefined): boolean {
 export function surfaceLayers(a: LayeredLook | undefined): ShapeLayer[] {
   if (!a) return [];
   return [
-    { texture: a.texture, textureImage: a.textureImage, style: a.baseStyle },
-    ...(a.parts ?? []).map((p) => ({ texture: p.texture, textureImage: p.textureImage, style: p.style })),
+    { texture: a.texture, textureImage: a.textureImage, style: a.baseStyle, sheen: a.sheen },
+    ...(a.parts ?? []).map((p) => ({ texture: p.texture, textureImage: p.textureImage, style: p.style, sheen: p.sheen })),
   ];
 }
 

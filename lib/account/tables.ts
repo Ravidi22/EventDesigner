@@ -104,6 +104,10 @@ export const ACCOUNT_TABLES: Record<string, TableRule> = {
   // ── money ──
   billing_documents: org("retain-billing"),
   document_counters: org(),
+  // EVE-136. Retained documents print their own frozen `issuer`, so the entities themselves go with
+  // the business; the per-venue choice goes with the entity or the venue (both cascade).
+  legal_entities: org(),
+  venue_billing_entities: org(),
   expenses: org(),
   orders: org(),
   order_lines: { reach: { via: "orders.order_id" }, export: "all", erase: "cascade" },
@@ -116,6 +120,7 @@ export const ACCOUNT_TABLES: Record<string, TableRule> = {
   presentations: org(),
   presentation_images: { reach: { via: "presentations.presentation_id" }, export: "all", erase: "cascade" },
   sketch_templates: org(),
+  library_items: org(),
   menu_dishes: org(),
   menu_packages: org(),
 
@@ -153,6 +158,8 @@ export const ERASE_ORDER: readonly string[] = [
   "expenses",
   "orders",
   "document_counters",
+  "venue_billing_entities",
+  "legal_entities",
   "design_documents",
   "events",
   "presentations",
@@ -161,6 +168,7 @@ export const ERASE_ORDER: readonly string[] = [
   "products",
   "suppliers",
   "sketch_templates",
+  "library_items",
   "menu_packages",
   "menu_dishes",
   "venue_grants",

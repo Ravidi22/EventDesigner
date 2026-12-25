@@ -5,6 +5,7 @@
 // (`MapAppearance.kant`, default 15 cm). ONE geometry for the plan, the room and the quote: the
 // table's sides in its own frame.
 import type { Point } from "../design-document/types";
+import type { Border } from "./border";
 
 export const KANT_CATEGORY = "table-edges";
 export const KANT_DROP_MM = 150;
@@ -96,4 +97,38 @@ export function kantStrips(t: KantTable, edgeSides: readonly number[] | undefine
     const at = (p: Point, k: number) => ({ x: p.x + n.x * k, y: p.y + n.y * k });
     return [at(a, from), at(b, from), at(b, to), at(a, to)];
   });
+}
+
+/** The contour band of a קאנט on the plan (a `Border`, lib/catalog/border.ts): the outermost
+ *  `border.widthMm` of the strip that runs from the table's edge to `outerMm`, along the chosen sides
+ *  only — a band wider than the strip is the whole strip, never inside the table. One quad per side. */
+export function kantBorderStrips(t: KantTable, edgeSides: readonly number[] | undefined, outerMm: number, border: Border): Point[][] {
+  const width = Math.min(Math.max(border.widthMm, 0), outerMm);
+  if (!(width > 0)) return [];
+  return kantStrips(t, edgeSides, outerMm - width, outerMm);
+}
+
+/** A side clicked on the plan (or ticked in the panel): the list of sides the קאנט runs on after it.
+ *  Absent = every side; turning one off from "all" lists the rest; turning the LAST one off is refused
+ *  (the edgeSides come back as they were — a קאנט with no side is no קאנט); every side on again is
+ *  absent. A round table has one side and nothing to toggle. */
+export function toggleKantSide(t: KantTable, edgeSides: readonly number[] | undefined, side: number): number[] | undefined {
+  const n = sideCount(t);
+  const asIs = edgeSides ? [...edgeSides] : undefined;
+  if (n <= 1 || !Number.isInteger(side) || side < 0 || side >= n) return asIs;
+  const on = edgeSides ?? Array.from({ length: n }, (_, i) => i);
+  let next: number[];
+  if (on.includes(side)) {
+    next = on.filter((s) => s !== side);
+    if (next.length === 0) return asIs;
+  } else {
+    next = [...on, side].sort((a, b) => a - b);
+  }
+  return next.length === n ? undefined : next;
+}
+
+/** Two side lists that say the same (absent = every side, so absent equals only absent). */
+export function sameKantSides(a: readonly number[] | undefined, b: readonly number[] | undefined): boolean {
+  if (!a || !b) return !a && !b;
+  return a.length === b.length && a.every((s, i) => s === b[i]);
 }

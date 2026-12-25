@@ -46,7 +46,7 @@ A stage is ONE placement whose decks are derived. Everything about building, dra
   - Stored as the shape of the PLAIN rectangle and rebuilt from the box (`shapedRect`) — no base polygon is kept; `mergeStages` strips the fields.
   - An arc's INTERIOR vertices are `smooth`, its TANGENT points REAL corners — mark them smooth and the rectangle collapses into one side and loses its front.
   - A CLOSED curved rim is finished by its skirt: `edgeGaps`/`fillGaps` exclude rims unless asked `{ rims: true }`.
-  - Flush edge items on two stages are drawn as one run (`lib/design-document/edge-runs.ts`, `check:edge-runs`) — drawing only; the quote, packing and `EdgeItemHandles` stay per item.
+  - Two stages' edge items (`edge-runs.ts`, `check:edge-runs`): flush ones draw as one run; square banquettes turn a corner — INSIDE a mitre, OUTSIDE a seat only for overlapping stages, billed (`edgeCornersAcross`). Touching LOOSE banquettes draw as one, stay two (EVE-67). Else drawing only; quote, packing, `EdgeItemHandles` per item.
 
 - **A banquette has two sides, and a catalog banquette is a seat on its own (`lib/design-document/bench.ts`, `check:bench`, 2026-10-11).** ONE layout (`benchLayout`) for the edge item (`StageStair.bench`) and a free `stage-benches` row (`Placement.bench`).
   - `back` is the STAGE side of an edge item (default chairs), −y standalone; `front` is the room side, +y (default none).
@@ -97,4 +97,4 @@ A stage is ONE placement whose decks are derived. Everything about building, dra
   - A rug's FORM is read off its outline (`rugFormOf`): מלבן has none; עיגול/אליפסה = `ellipseOutline`; חופשי = the area pen. Billed by TRUE area (`rugAreaMm2`).
   - A JOIN is derived, never stored (`planRugJoins` in catalog-resolver, the ONE member rule): a Ctrl+G group of touching `rugs` rows draws ONE outline; each member stays its own quote line.
   - A stage's SOFT surface runs down its flights (`surfaceIsCarpet`/`flightCarpeted`/`cornerCarpeted`, lib/design-document/stair-carpet.ts, `check:stair-carpet`): read off the row (no `texture`/`textureImage`), never the category alone. `StageStair.bare` opts out; a corner only when both flights are carpeted. Drawings and the m² (`MeasureContext.isCarpet`) ask the same functions.
-  - `Placement.print` (lib/studio/rug-print.ts, `check:rug-print`): one per rug, through `cleanPrint` (our own file URLs only, `printUrlOk`), held on the rug by EVERY size/shape edit (`withPrintHeld`); an upload lands by `setPlacementPrintImage`.
+  - `Placement.print` (lib/studio/rug-print.ts, `check:rug-print`): one per rug, through `cleanPrint` (our own file URLs only, `printUrlOk`), held on the rug by EVERY size/shape edit (`withPrintHeld`); an upload lands by `setPlacementPrintImage`. In 3D its film is CUT OUT along a non-JPEG picture's clear pixels (`imageAlpha`: alpha test + coverage, opaque pass — never `transparent`, which sorts it against glass) and casts no shadow (2026-12-23).

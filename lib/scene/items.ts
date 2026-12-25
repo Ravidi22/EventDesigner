@@ -24,7 +24,10 @@ import type { Footprint } from "@/lib/studio/footprint";
 import { footprintOutlines } from "@/lib/studio/footprint";
 import type { Point } from "@/lib/studio/hall";
 import type { MapAppearance, Product } from "@/lib/catalog/types";
-import type { Resolved } from "@/lib/studio/catalog-resolver";
+import { resolve, type Resolved } from "@/lib/studio/catalog-resolver";
+import { isSettingPiece } from "@/lib/catalog/categories";
+import { hasChosenPieceDesign } from "@/lib/catalog/piece-look";
+import { pieceBuild, setBuild } from "./setting-pieces";
 import { type CandleStyle, type ChairStyle, type ChuppahStyle, type SymbolKind, drawStyleOf, isCandleStyle } from "@/lib/catalog/symbols";
 import { type FlowerDrawSpec, darken, defaultFlowerForm, defaultMix, isPale, seedOf } from "@/lib/catalog/flower-draw";
 import { packCircles } from "@/components/item-symbol";
@@ -87,9 +90,10 @@ function dropsAt(o: CandleOpts | undefined, id: string): CandleOpts | undefined 
 import { hexOf } from "./materials";
 import { arrangedArms, armsOf, levelIdOf, type ArmLevel } from "./candle-levels";
 import { borderBands } from "@/lib/catalog/border";
-import { type MaterialKind, type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
+import { type MaterialKind, selfLit, type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
 import { refKey } from "./item-primitives";
 import { arrangedKeys, levelRods, storedArrange, storedForms, strungKeys, withForms } from "./part-forms";
+import { addedDroopMm, noteDroop } from "./hung-floor";
 import { levelStrands, type Arrangement } from "@/lib/catalog/arrange";
 import { fractionAtReach } from "./rod-forms";
 import { cleanSizes } from "@/lib/catalog/part-sizes";
@@ -649,7 +653,7 @@ const ownMaterial = (ctx: ItemContext): MaterialRef => ({ colour: ctx.tone, kind
 
 /** The surfaces a root finish never re-dresses: each is its own finish already (water, a lit shade, a
  *  glass or crystal, foliage and petals). */
-const OWN_FINISH: ReadonlySet<MaterialKind> = new Set<MaterialKind>(["water", "emissive", "glow", "crystal", "glass", "foliage", "leaves", "petal"]);
+const OWN_FINISH: ReadonlySet<MaterialKind> = new Set<MaterialKind>(["water", "emissive", "lit", "glow", "crystal", "glass", "foliage", "leaves", "petal"]);
 
 /**
  * An UNCONVERTED kind's root (the item editor round, plan 2 task 8): a kind with no parts of its own in
@@ -687,6 +691,18 @@ export function rootDressed(kind: SymbolKind | null, ctx: ItemContext, b: ItemBu
  *  (ItemContext.profile), and nothing is added for it. The bar keeps its recipe, which honours a back
  *  piece's own height itself (floor-kinds shapedBar). */
 export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
+  // A SETTING PIECE (EVE-147) is built from its design by the room's own builder, so a plate looks
+  // the same in the catalog's viewer, set out as dressing and laid at a place; a SET is one place on
+  // a square of cloth (./setting-pieces.ts). A row with a turned profile of its own and no design (a
+  // supplier's glass traced off its photograph, with its relief and finishes) keeps the picture it
+  // was audited in until a design is chosen for it.
+  const row = ctx.product;
+  if (row && isSettingPiece(row.category) && (hasChosenPieceDesign(row) || !row.appearance?.revolve?.length)) return pieceBuild(row, ctx.resolved?.variant?.id, ctx.resolved?.swatch);
+  if (row?.category === "place-settings" && row.appearance?.setting?.pieces.length)
+    return setBuild(row, (v) => {
+      const r = resolve(v);
+      return r ? { product: r.product, swatch: r.swatch } : undefined;
+    });
   // Every part's finishes, read ONCE: handed to the recipe, and to the glass below.
   const finishes = kind ? ctxFinishes(ctx, kind) : undefined;
   // A part's own SHAPE (spec 2026-12-08, ./part-forms.ts): a pass over the finished build — every
@@ -722,14 +738,16 @@ export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   // fields alone — ruling R17: an old `glass.rimBand` keeps its colour against an old lamp trim).
   const relief = ctx.finishes?.[ROOT]?.relief ?? ctx.glass;
   const ownRelief = !!finishes && Object.values(finishes.own).some((f) => f.relief);
-  if (!relief && !ownRelief) return b;
+  // A hung row's arm drooped below its floor by these passes (./hung-floor.ts): noted for the hang.
+  const droop = ctx.product?.layer === "ceiling" ? addedDroopMm(built, b) : 0;
+  if (!relief && !ownRelief) return noteDroop(b, droop);
   const variantId = ctx.resolved?.variant?.id ?? ctx.product?.id;
   // A vessel's rim is laid where its band is (plan 2026-12-16 part shapes 7, G13): its form's section and
   // its typed height.
   const rimSize = kind === "vase" && storedSizes ? cleanSizes("vase", storedSizes, ctx.drawStyle)?.rim : undefined;
   const rimSection = kind === "vase" && forms?.rim ? turnedProfileOf("vase", "rim", forms.rim) : null;
   const rim = rimSection || rimSize?.heightMm !== undefined ? { rim: { section: rimSection, ...(rimSize?.heightMm !== undefined ? { heightMm: rimSize.heightMm } : {}) } } : {};
-  return withGlass(b, relief, { finishes, style: ctx.drawStyle, band: (piece) => statedFinish(ctx.product?.appearance, piece, variantId), ...rim });
+  return noteDroop(withGlass(b, relief, { finishes, style: ctx.drawStyle, band: (piece) => statedFinish(ctx.product?.appearance, piece, variantId), ...rim }), droop);
 }
 
 /**
@@ -761,12 +779,12 @@ export function withGlass(built: ItemBuild, spec: GlassSpec | undefined, reads: 
   // an upright cylinder — a lamp's stem, a column — is read as the closed lathe it is. Never by the whole
   // item's rule below, and only where its kind offers a relief: a row that says none builds what it did.
   const asTurned = (p: Part): Part => {
-    if (p.shape !== "cylinder" || p.tiltDeg || !p.piece || (p.material ?? built.material).kind === "emissive" || !said(p.piece).relief || !offersRelief(p.piece)) return p;
+    if (p.shape !== "cylinder" || p.tiltDeg || !p.piece || selfLit((p.material ?? built.material).kind) || !said(p.piece).relief || !offersRelief(p.piece)) return p;
     const { shape: _shape, rTop, rBottom, h, rotDeg: _rot, tiltDeg: _tilt, ...rest } = p;
     return { ...rest, shape: "lathe", profile: [{ r: 0, z: 0 }, { r: rBottom, z: 0 }, { r: rTop, z: h }, { r: 0, z: h }] };
   };
   const b = built.parts.some((p) => asTurned(p) !== p) ? { ...built, parts: built.parts.map(asTurned) } : built;
-  const turned = new Set(b.parts.filter((p): p is Lathe => p.shape === "lathe" && (p.material ?? b.material).kind !== "emissive"));
+  const turned = new Set(b.parts.filter((p): p is Lathe => p.shape === "lathe" && !selfLit((p.material ?? b.material).kind)));
   if (!turned.size) return b;
   const radius = (p: Lathe) => Math.max(0, ...p.profile.map((q) => q.r));
   // The widest of what was BUILT turned: a cylinder read as a lathe for its own relief never moves the line.
@@ -967,7 +985,10 @@ function itemBuild(kind: SymbolKind | null, ctx: ItemContext, finishes?: PartFin
   const picture = rootDressed(kind, ctx, framed ? shifted(pictureBody(kind, pctx, finishes, candles), framed.x, framed.y) : pictureBody(kind, pctx, finishes, candles));
   // What the shapes said about their own bodies (a shelf a metre up, a raised tier), every shape added
   // beside the first — and the first shape's own profile, unless the picture reads it itself.
-  const own = ownBodyParts(ctx.product, ctx.footprint, ownMaterial(ctx), { variantId: ctx.resolved?.variant?.id, baseProfileIsPicture: PROFILE_IS_PICTURE.has(kind), others: !!framed && ctx.footprint.kind === "multi" });
+  // The picture's own stones (a chandelier's strands) count against the item's STONES_MAX before a
+  // shape's drip fill hangs any — counted by their tagged parts, so never under the real number.
+  const stonesUsed = picture.parts.reduce((n, p) => n + (p.stone ? 1 : 0), 0);
+  const own = ownBodyParts(ctx.product, ctx.footprint, ownMaterial(ctx), { variantId: ctx.resolved?.variant?.id, baseProfileIsPicture: PROFILE_IS_PICTURE.has(kind), others: !!framed && ctx.footprint.kind === "multi", stonesUsed });
   if (!own) return picture;
   if (!candles || !ctx.candles?.holderSet) {
     // A shape of the element model's with no surface of its own is drawn in the picture's — the
@@ -1135,7 +1156,7 @@ export function candlesIn(b: ItemBuild, look: CandlestickLook): ItemBuild {
 function candleDress(look: CandlestickLook): (p: Part) => Part {
   return (p) => {
     const m = p.material;
-    if (!m || m.kind === "water" || m.kind === "emissive") return p;
+    if (!m || m.kind === "water" || selfLit(m.kind)) return p;
     // A part of the frame (its base, neck, body or cup) BUILT IN THE FRAME that states something of its
     // own is built in that — what the frame never reached (a cluster's cups in their own metal), its
     // parts do not either.

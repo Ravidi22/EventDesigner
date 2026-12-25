@@ -12,7 +12,7 @@
 // The public steps go through the PUBLIC routes (the allow-list in lib/auth/public-routes.ts); the
 // approval goes in-process, as app/connect/consent does it.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, eq, like, sql } from "drizzle-orm";
+import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { refusal } from "@/lib/db/isolation/env";
 import { db } from "@/lib/db";
 import {
@@ -21,6 +21,9 @@ import {
   authRateLimits,
   authSessions,
   authVerifications,
+  designDocuments,
+  eventZones,
+  events,
   oauthAccessTokens,
   oauthClients,
   oauthConsents,
@@ -29,7 +32,11 @@ import {
   productVariants,
   products,
   users,
+  venues as venueRows,
+  venueStructures,
+  zones as zoneRows,
 } from "@/lib/db/schema";
+import { emptyStructure } from "@/lib/venues/structure";
 import { actAsOrgForScript } from "@/lib/db/org";
 import { importProducts } from "@/lib/catalog/actions";
 import type { Product } from "@/lib/catalog/types";
@@ -58,6 +65,13 @@ import { attachPhoto } from "@/lib/mcp/photo";
 import { readProduct } from "@/lib/mcp/catalog-read";
 import { PRODUCT_CHANGED_REFUSAL, writeProduct } from "@/lib/catalog/product-write";
 import { limitKey, MCP_LIMITS } from "@/lib/mcp/rate-limit";
+import { TOOL_SCOPES, toolsFor } from "@/lib/mcp/tools";
+import { saveEvent } from "@/lib/events/actions";
+import { readEvent, writeEvent } from "@/lib/events/event-write";
+import { fetchDocument, saveDocument } from "@/lib/studio/actions";
+import { fetchIssuedQuote, fetchQuoteDraft, issueQuote, saveQuoteDraft } from "@/lib/quotes/actions";
+import { writeQuoteDraft } from "@/lib/quotes/draft-write";
+import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
 
 let failures = 0;
 const check = (ok: boolean, what: string) => {
@@ -257,7 +271,7 @@ async function main() {
       response_type: "code",
       client_id: clientId,
       redirect_uri: redirectUri,
-      scope: "catalog:read catalog:write offline_access",
+      scope: "catalog:read catalog:write events:read events:write offline_access",
       state: "state-1",
       code_challenge: challenge,
       code_challenge_method: "S256",
@@ -336,6 +350,66 @@ async function main() {
     // …and a code works once (RFC 6749 §4.1.2).
     const reuse = await form("/oauth2/token", { grant_type: "authorization_code", code, redirect_uri: redirectUri, client_id: clientId, code_verifier: verifier, resource });
     check(reuse.status === 400, "7b. a code works once");
+
+    // 7c. ChatGPT registers a CONFIDENTIAL client (a secret, not only PKCE) and returns to its fixed
+    //     callback; it sends `resource` on both legs and checks `iss` against the issuer (RFC 9207).
+    //     Both ways a confidential client may present its secret: in the form, and as Basic auth.
+    for (const method of ["client_secret_post", "client_secret_basic"] as const) {
+      const gptRedirect = "https://chatgpt.com/connector_platform_oauth_redirect";
+      const gptReg = await authPost(
+        new Request(`${base()}/oauth2/register`, {
+          method: "POST",
+          headers: { "content-type": "application/json", ...fwd() },
+          body: JSON.stringify({
+            client_name: "ChatGPT",
+            redirect_uris: [gptRedirect],
+            token_endpoint_auth_method: method,
+            grant_types: ["authorization_code", "refresh_token"],
+            response_types: ["code"],
+            scope: "catalog:read catalog:write offline_access",
+          }),
+        }),
+      );
+      const gpt = (await gptReg.json().catch(() => ({}))) as Record<string, unknown>;
+      const gptId = String(gpt.client_id ?? "");
+      const gptSecret = String(gpt.client_secret ?? "");
+      check((gptReg.status === 200 || gptReg.status === 201) && !!gptId && !!gptSecret, `7c. ${method}: a confidential client registers and gets a secret (${gptReg.status} ${JSON.stringify(gpt).slice(0, 200)})`);
+      const v = randomBytes(32).toString("base64url");
+      const gptAuthorize = new URLSearchParams({
+        response_type: "code",
+        client_id: gptId,
+        redirect_uri: gptRedirect,
+        scope: "catalog:read catalog:write offline_access",
+        state: `gpt-${method}`,
+        code_challenge: createHash("sha256").update(v).digest("base64url"),
+        code_challenge_method: "S256",
+        resource,
+      });
+      const cookie = await signIn(emailOf(designerId), password);
+      const gptAsk = await authGet(new Request(`${base()}/oauth2/authorize?${gptAuthorize}`, { headers: { accept: "text/html", cookie, ...fwd() } }));
+      const gptAskTo = new URL(gptAsk.headers.get("location") ?? "/", origin);
+      check(gptAsk.status === 302 && gptAskTo.pathname === CONNECT_CONSENT_PAGE, `7c. ${method}: signed in, it reaches the approval page (${gptAsk.status} ${gptAskTo.pathname}${gptAskTo.search.slice(0, 160)})`);
+      const gptConsent = await auth().handler(
+        new Request(`${base()}/oauth2/consent`, {
+          method: "POST",
+          headers: { "content-type": "application/json", cookie, origin, ...fwd() },
+          body: JSON.stringify({ accept: true, oauth_query: gptAskTo.searchParams.toString() }),
+        }),
+      );
+      const gptBack = new URL(((await gptConsent.json().catch(() => ({}))) as { url?: string }).url ?? "https://x.invalid/");
+      check(gptBack.origin + gptBack.pathname === gptRedirect && !!gptBack.searchParams.get("code"), `7c. ${method}: approving returns to ChatGPT with a code (${gptConsent.status})`);
+      check(gptBack.searchParams.get("iss") === base(), `7c. ${method}: …and iss is exactly the published issuer (${gptBack.searchParams.get("iss")} vs ${base()})`);
+      const fields: Record<string, string> = { grant_type: "authorization_code", code: gptBack.searchParams.get("code") ?? "", redirect_uri: gptRedirect, code_verifier: v, resource };
+      const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded", accept: "application/json", ...fwd() };
+      if (method === "client_secret_post") Object.assign(fields, { client_id: gptId, client_secret: gptSecret });
+      else headers.authorization = `Basic ${Buffer.from(`${encodeURIComponent(gptId)}:${encodeURIComponent(gptSecret)}`).toString("base64")}`;
+      const gptTok = await authPost(new Request(`${base()}/oauth2/token`, { method: "POST", headers, body: new URLSearchParams(fields).toString() }));
+      const gptTokens = ((await gptTok.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+      check(gptTok.status === 200 && !!gptTokens.access_token && !!gptTokens.refresh_token, `7c. ${method}: the code buys tokens with the secret (${gptTok.status} ${JSON.stringify(gptTokens).slice(0, 200)})`);
+      const gptInit = await mcp(String(gptTokens.access_token ?? ""), "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "openai-mcp", version: "1.0.0" } });
+      check(gptInit.status === 200 && !!gptInit.body?.result, `7c. ${method}: /api/mcp initializes with its token (${gptInit.status})`);
+      await database.delete(oauthClients).where(eq(oauthClients.clientId, gptId));
+    }
 
     // 8. Crew reaches the approval page too (it says why not); the page's action refuses "yes"
     //    (lib/ai-connections/actions.ts, connectRefusal — check:ai-connections).
@@ -419,7 +493,14 @@ async function main() {
     check(init.status === 200 && serverInfo.serverInfo?.name === "eve" && !!serverInfo.instructions, `10. initialize answers as "eve", with instructions (${init.status})`);
     const listed = await mcp(live, "tools/list");
     const names = ((listed.body?.result as { tools?: { name: string }[] } | undefined)?.tools ?? []).map((t) => t.name).sort();
-    check(names.join() === "attach_photo,create_products,list_categories,search_catalog,update_product", `10. tools/list: ${names.join(", ")}`);
+    const studioTools = [...toolsFor(["catalog:read", "catalog:write", "events:read", "events:write"], "studio")].sort();
+    check(names.join() === studioTools.join() && names.includes("list_events"), `10. tools/list: ${names.join(", ")}`);
+    // A supplier's token may HOLD the event scopes (its page hides them, the grant is what was asked);
+    // what keeps a supplier out is toolsFor's per-request check of the business's kind (PR #92 review).
+    await database.update(organizations).set({ kind: "supplier" }).where(eq(organizations.id, org.id));
+    const asSupplier = ((await mcp(live, "tools/list")).body?.result as { tools?: { name: string }[] } | undefined)?.tools?.map((t) => t.name) ?? [];
+    await database.update(organizations).set({ kind: "studio" }).where(eq(organizations.id, org.id));
+    check(asSupplier.length > 0 && asSupplier.every((n) => !n.includes("event") && !n.includes("venue") && !n.includes("quote")), `10. a supplier holding the event scopes is listed no event tool (${asSupplier.join(", ")})`);
 
     const cats = toolJson(await mcp(live, "tools/call", { name: "list_categories", arguments: {} }));
     check(Array.isArray(cats?.categories) && cats.categories.some((c: { id: string }) => c.id === "tables"), "10. list_categories answers the categories");
@@ -479,6 +560,294 @@ async function main() {
     const money = (updatedRow?.details as { money?: { before: { unitPrice: number }; after: { unitPrice: number } } } | null)?.money;
     check(money?.before.unitPrice === 150 && money?.after.unitPrice === 175, "12. …and the money as it was and as it is (an owner can undo a steered price)");
 
+    // 12e. Round 2, stage 1: everything written reads back; suppliers by name; one product whole;
+    //      paging; duplicates.
+    const readBack = toolJson(await call("search_catalog", { query: "שולחן עגול 180" }))?.products?.[0];
+    check(readBack?.fields?.seats === 12 && readBack?.shades?.some((sh: { colour?: string }) => sh.colour === "#c8a24a"), "12e. search_catalog reads back the count fields and the shades' colours");
+    const handedId = randomUUID();
+    const supplierMade = await call("create_supplier", { name: "פרחי השרון", phone: "050-0000000", supplies: "פרחים", id: handedId });
+    check(!toolRefused(supplierMade) && toolJson(supplierMade)?.created?.id !== handedId, `12e. create_supplier adds a supplier, under an id it mints itself (${JSON.stringify(toolJson(supplierMade)).slice(0, 120)})`);
+    const twice = await call("create_supplier", { name: "פרחי השרון" });
+    check(toolRefused(twice), "12e. …and refuses the same name twice");
+    const folded = await call("create_supplier", { name: "  פרחי   השרון " });
+    check(toolRefused(folded), "12e. …and the same name spaced differently (the fold supplierOf resolves by, PR #91 review)");
+    const suppliersNow = toolJson(await call("list_suppliers", {}))?.suppliers ?? [];
+    const sharon = suppliersNow.find((x: { name: string }) => x.name === "פרחי השרון");
+    check(!!sharon && sharon.phone === "050-0000000", "12e. list_suppliers lists it");
+    const supplierEdit = await call("update_supplier", { supplierId: sharon?.id, changes: { contactName: "דנה", phone: "" } });
+    const sharonAfter = (toolJson(await call("list_suppliers", {}))?.suppliers ?? []).find((x: { id: string }) => x.id === sharon?.id);
+    check(!toolRefused(supplierEdit) && sharonAfter?.contactName === "דנה" && sharonAfter?.phone === undefined, "12e. update_supplier sets one field and clears another");
+    const noChange = await call("update_supplier", { supplierId: sharon?.id, changes: { contactName: "דנה" } });
+    check(toolRefused(noChange), "12e. …refuses an edit that changes nothing (as update_product does)");
+    const green = toolJson(await call("create_supplier", { name: "ירוק עד" }))?.created;
+    const renamedOnto = await call("update_supplier", { supplierId: green?.id, changes: { name: "פרחי השרון" } });
+    check(!!green && toolRefused(renamedOnto), "12e. …and a rename onto another supplier's name");
+    const sourced = await call("update_product", { productId: table?.id, changes: { supplier: "פרחי השרון" } });
+    const withSupplier = toolJson(await call("get_product", { productId: table?.id }))?.product;
+    check(!toolRefused(sourced) && withSupplier?.supplier === "פרחי השרון", "12e. a product names the new supplier, and get_product reads it back");
+    const supplierAudits = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.supplier_saved")));
+    check(supplierAudits.length === 3, `12e. each supplier write is audited, and no refused one (${supplierAudits.length})`);
+    const editAudit = supplierAudits.find((r) => (r.details as { changed?: string[] } | null)?.changed);
+    const editDetails = editAudit?.details as { changed?: string[]; contact?: { phone?: { before: string | null; after: string | null } } } | null;
+    check(
+      editDetails?.changed?.join() === "contactName,phone" && editDetails.contact?.phone?.before === "050-0000000" && editDetails.contact.phone.after === null,
+      "12e. an edit's audit row names what changed, and the phone as it was and as it is",
+    );
+    const firstPage = toolJson(await call("search_catalog", { limit: 1 }));
+    const secondPage = toolJson(await call("search_catalog", { limit: 1, offset: 1 }));
+    check(firstPage?.nextOffset === 1 && secondPage?.products?.[0]?.id !== firstPage?.products?.[0]?.id, "12e. search_catalog pages with offset");
+    // Paging holds while the AI edits what it pages through (PR #91 review): one row a page, each
+    // edited before the next page is asked for, and every row is seen exactly once.
+    const everyId: string[] = (toolJson(await call("search_catalog", { limit: 50 }))?.products ?? []).map((p: { id: string }) => p.id);
+    const paged: string[] = [];
+    for (let at = 0; at < everyId.length; at++) {
+      const page = toolJson(await call("search_catalog", { limit: 1, offset: at }))?.products ?? [];
+      if (page[0]) {
+        paged.push(page[0].id);
+        await call("update_product", { productId: page[0].id, changes: { spec: `נבדק ${at}` } });
+      }
+    }
+    check(everyId.length > 1 && JSON.stringify([...paged].sort()) === JSON.stringify([...everyId].sort()), `12e. …and an edit between two pages skips and repeats nothing (${paged.length}/${everyId.length})`);
+    await call("create_products", { products: [{ name: "שולחן עגול 180", category: "tables", sizeCm: { diameter: 180 } }] });
+    const dupGroups = toolJson(await call("find_duplicates", { category: "tables" }))?.groups ?? [];
+    check(dupGroups.some((g: { name: string }[]) => g.length === 2 && g.every((x) => x.name === "שולחן עגול 180")), "12e. find_duplicates finds the two tables of one name");
+
+    await database.delete(authRateLimits).where(like(authRateLimits.key, "mcp:%")); // a fresh minute for each block of the walk
+    // 12f. Round 2, stage 2: the studio's events, read as the person — and never another business's.
+    actAsOrgForScript(org.id);
+    const eventId = randomUUID();
+    const ev = { createdAt: Date.now(), id: eventId, clientName: "חתונת בדיקה", phone: "050-1111111", date: "2027-06-10", zoneIds: [], zonesLabel: "", guests: 180, step: 1, clients: [{ name: "חתונת בדיקה", phone: "050-1111111", idNumber: "123456782" }] };
+    const savedEvent = await saveEvent(ev as unknown as Parameters<typeof saveEvent>[0]);
+    check(!("error" in savedEvent), "12f. a test event is saved");
+    const chairRow = (await catalogOf(org.id)).find((r) => r.name === "כיסא נפוליאון זהב");
+    await saveDocument(eventId, {
+      calibration: { mmPerUnit: 1 },
+      tables: [{ id: randomUUID(), type: "round", number: 1, position: { x: 3000, y: 3000 }, rotation: 0, diameterMm: 1800, seats: 12 }],
+      placements: chairRow ? [{ id: randomUUID(), variantId: chairRow.id, position: { x: 6000, y: 3000 }, rotation: 0, scale: 1, quantity: 4, layer: "floor" }] : [],
+    } as unknown as Parameters<typeof saveDocument>[1]);
+    actAsOrgForScript(otherOrg.id);
+    await saveEvent({ ...ev, id: randomUUID(), clientName: "אירוע של עסק אחר", clients: [] } as unknown as Parameters<typeof saveEvent>[0]);
+    actAsOrgForScript(org.id);
+    const listedRes = toolJson(await call("list_events", {}));
+    const listedEvents = listedRes?.events ?? [];
+    check(listedEvents.some((e: { id: string }) => e.id === eventId), `12f. list_events lists the studio's event (${JSON.stringify(listedRes).slice(0, 160)})`);
+    check(!listedEvents.some((e: { name: string }) => e.name === "אירוע של עסק אחר"), "12f. …and never another business's");
+    const oneEvent = toolJson(await call("get_event", { eventId }));
+    check(oneEvent?.event?.guests === 180 && !JSON.stringify(oneEvent).includes("123456782"), "12f. get_event gives the event, without a ת.ז");
+    const design = toolJson(await call("get_event_design", { eventId }));
+    check(design?.tables?.[0]?.seats === 12 && design?.tables?.[0]?.sizeCm?.diameter === 180, `12f. get_event_design lists the table with its seats and size (${JSON.stringify(design).slice(0, 200)})`);
+    check(!chairRow || design?.items?.some((i: { name: string; quantity: number }) => i.name === "כיסא נפוליאון זהב" && i.quantity === 4), "12f. …and the loose items by name");
+    const packing = await call("get_packing_list", { eventId });
+    check(!toolRefused(packing) && Array.isArray(toolJson(packing)?.groups), `12f. get_packing_list answers (${JSON.stringify(toolJson(packing)).slice(0, 160)})`);
+    const quote = await call("get_quote", { eventId });
+    check(!toolRefused(quote) && toolJson(quote)?.figures !== undefined, `12f. get_quote answers a designer (${JSON.stringify(toolJson(quote)).slice(0, 160)})`);
+    check(toolRefused(await call("get_event", { eventId: randomUUID() })), "12f. an unknown event is refused, not thrown");
+    const venuesListed = await call("list_venues", {});
+    check(!toolRefused(venuesListed), "12f. list_venues answers");
+
+    await database.delete(authRateLimits).where(like(authRateLimits.key, "mcp:%")); // a fresh minute for each block of the walk
+    // 12g. Round 2, stage 3: events written as the person — venue and zones by name, audited.
+    const venueId = randomUUID();
+    const box = (x0: number) => [{ x: x0, y: 0 }, { x: x0 + 20_000, y: 0 }, { x: x0 + 20_000, y: 15_000 }, { x: x0, y: 15_000 }];
+    await database.insert(venueRows).values({ id: venueId, organizationId: org.id, name: "אולמי הבדיקה", plan: { mmPerUnit: 1 } } as never);
+    await database.insert(venueStructures).values({ venueId, organizationId: org.id, structure: emptyStructure() } as never);
+    const hallZone = randomUUID();
+    const gardenZone = randomUUID();
+    await database.insert(zoneRows).values([
+      { id: hallZone, organizationId: org.id, venueId, name: "אולם", kind: "hall", source: { type: "region", boundary: box(0) }, ceilingHeightMm: 4000 },
+      { id: gardenZone, organizationId: org.id, venueId, name: "גן", kind: "open", source: { type: "region", boundary: box(20_000) }, ceilingHeightMm: 0 },
+    ] as never);
+    const opened = await call("create_event", { name: "נועה ואיתי", date: "2027-09-01", time: "19:30", guests: 220, venue: "אולמי הבדיקה", zones: ["גן"], clients: [{ name: "נועה", phone: "050-2222222" }], contacts: [{ name: "רותי", role: "אמא של הכלה" }] });
+    const madeId = toolJson(opened)?.eventId as string | undefined;
+    check(!toolRefused(opened) && !!madeId, `12g. create_event opens an event (${JSON.stringify(toolJson(opened)).slice(0, 200)})`);
+    const [madeRow] = madeId ? await database.select().from(events).where(eq(events.id, madeId)) : [];
+    const madeZones = madeId ? await database.select().from(eventZones).where(eq(eventZones.eventId, madeId)) : [];
+    check(madeRow?.organizationId === org.id && madeRow?.venueId === venueId && madeZones.map((z) => z.zoneId).join() === gardenZone && madeRow?.zonesLabel === "גן", "12g. …in the person's business, its venue and zone found by name");
+    check(!!madeId && (await database.select().from(designDocuments).where(eq(designDocuments.eventId, madeId))).length === 1, "12g. …with its drawing started");
+    const twinEvent = await call("create_event", { name: "נועה ואיתי", date: "2027-09-01" });
+    check(toolRefused(twinEvent) && toolJson(twinEvent)?.eventId === madeId, "12g. the same name on the same day is refused, naming the one that exists");
+    check(toolRefused(await call("create_event", { name: "x", date: "2027-09-02", venue: "אולמי הבדיקה", zones: ["מרפסת"] })), "12g. a zone the venue does not have is refused");
+    check(toolRefused(await call("update_event", { eventId: madeId, changes: { confirmedAt: 1 } })), "12g. update_event takes no status");
+    const moved = await call("update_event", { eventId: madeId, changes: { guests: 260, zones: ["אולם", "גן"], clients: [{ name: "איתי", phone: "052-3333333" }] } });
+    const movedJson = toolJson(moved);
+    check(!toolRefused(moved) && movedJson?.updated?.guests === 260 && movedJson?.updated?.zones === "אולם · גן" && movedJson?.updated?.clients?.length === 2, `12g. update_event changes guests, zones and adds a client (${JSON.stringify(movedJson).slice(0, 200)})`);
+    actAsOrgForScript(otherOrg.id);
+    const strangerEvent = randomUUID();
+    await saveEvent({ ...ev, createdAt: Date.now(), id: strangerEvent, clientName: "עוד אירוע של עסק אחר", clients: [] } as unknown as Parameters<typeof saveEvent>[0]);
+    actAsOrgForScript(org.id);
+    check(toolRefused(await call("update_event", { eventId: strangerEvent, changes: { guests: 1 } })), "12g. another business's event is not found");
+    const [strangerRow] = await database.select().from(events).where(eq(events.id, strangerEvent));
+    check(strangerRow?.guests === 180, "12g. …and stays as it was");
+    const setup = await call("set_setup_day", { eventId: madeId, loadTime: "11:30", transport: "משאית 12 טון" });
+    const [setupRow] = madeId ? await database.select().from(events).where(eq(events.id, madeId)) : [];
+    check(!toolRefused(setup) && (setupRow?.setupDay as { loadTime?: string } | null)?.loadTime === "11:30", "12g. set_setup_day writes the crew's logistics");
+    const eventAudits = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), inArray(auditLog.action, ["ai.event_created", "ai.event_updated"])));
+    check(eventAudits.length === 3 && eventAudits.every((r) => r.targetId === madeId), `12g. each event write is audited (${eventAudits.length})`);
+    // PR #93 review: update_event reads the event, awaits the venue lookups, then writes. A
+    // confirmation made in Eve inside that window must survive the AI's write.
+    const snapshot = madeId ? await readEvent(org.id, madeId) : null;
+    if (snapshot) {
+      await database.update(events).set({ confirmedAt: new Date() }).where(eq(events.id, snapshot.id));
+      await writeEvent(org.id, { ...snapshot, guests: 270 }, undefined, { keepDesignerOwned: true });
+      const [kept] = await database.select().from(events).where(eq(events.id, snapshot.id));
+      check(kept?.guests === 270 && kept.confirmedAt !== null, "12g. an AI edit written from a snapshot read before a confirmation keeps the confirmation");
+      await writeEvent(org.id, { ...snapshot, guests: 271 });
+      const [overwritten] = await database.select().from(events).where(eq(events.id, snapshot.id));
+      check(overwritten?.confirmedAt === null, "12g. …which the whole-row write would have undone (the hazard is real)");
+      // A foreign id: nothing written, and the other business's zone rows untouched (PR #93 review).
+      await database.insert(eventZones).values({ eventId: strangerEvent, zoneId: gardenZone, position: 0 });
+      const zonesBefore = (await database.select().from(eventZones).where(eq(eventZones.eventId, strangerEvent))).length;
+      const foreign = await writeEvent(org.id, { ...snapshot, id: strangerEvent, zoneIds: [] }).then(() => "written", () => "refused");
+      const zonesAfter = (await database.select().from(eventZones).where(eq(eventZones.eventId, strangerEvent))).length;
+      check(foreign === "refused" && zonesAfter === zonesBefore, `12g. writeEvent refuses another business's event id and leaves its zones (${zonesBefore} → ${zonesAfter})`);
+      check(zonesBefore === 1, "12g. …(the other business's event had a zone row to lose)");
+    }
+
+    await database.delete(authRateLimits).where(like(authRateLimits.key, "mcp:%")); // a fresh minute for each block of the walk
+    // 12h. Round 2, stage 4: the drawing, changed as the person — in a zone, all or none, a version
+    //      kept before each change, never over a change made meanwhile.
+    const stage4 = toolJson(await call("create_products", { products: [{ name: "מפה לבנה", category: "tablecloths", sizeCm: { width: 300, depth: 300 } }, { name: "שנדליר קריסטל", category: "chandeliers", sizeCm: { diameter: 80, height: 100 } }] }));
+    check(stage4?.created?.length === 2, `12h. a cloth and a chandelier for the walk (${JSON.stringify(stage4).slice(0, 160)})`);
+    const rowsNow = await catalogOf(org.id);
+    const roundTable = rowsNow.find((r) => r.name === "שולחן עגול 180" && !r.archived);
+    const cloth = rowsNow.find((r) => r.name === "מפה לבנה");
+    const chandelier = rowsNow.find((r) => r.name === "שנדליר קריסטל");
+    const napoleon = rowsNow.find((r) => r.name === "כיסא נפוליאון זהב");
+    const drawing = async () => toolJson(await call("get_event_design", { eventId: madeId }));
+    const placed = await call("place_items", { eventId: madeId, productId: roundTable?.id, count: 10, zone: "אולם", layout: "grid", chair: napoleon?.id });
+    const afterPlace = await drawing();
+    check(!toolRefused(placed) && afterPlace?.tables?.length === 10 && afterPlace.tables.every((t: { zone?: string; chair?: string }) => t.zone === "אולם" && t.chair === "כיסא נפוליאון זהב"), `12h. place_items lays ten tables in the hall, each with its chair (${JSON.stringify(toolJson(placed)).slice(0, 160)})`);
+    // What a studio open now reads: the drawing and ITS revision (PR #94 review: the stale save below
+    // used a made-up revision that any guard would refuse).
+    actAsOrgForScript(org.id);
+    const studioOpen = madeId ? await fetchDocument(madeId) : null;
+    const crowd = await call("place_items", { eventId: madeId, productId: roundTable?.id, count: 200, zone: "אולם", layout: "grid" });
+    check(toolRefused(crowd) && typeof toolJson(crowd)?.fits === "number" && (await drawing())?.tables?.length === 10, "12h. too many is refused whole, saying how many fit — nothing drawn");
+    check(toolRefused(await call("place_items", { eventId: madeId, productId: cloth?.id, count: 1, zone: "אולם", layout: "center" })), "12h. a cloth is not put on the floor (dress_tables is)");
+    const dressed = await call("dress_tables", { eventId: madeId, tables: { all: true }, items: [{ productId: cloth?.id }, { productId: chandelier?.id }] });
+    const afterDress = await drawing();
+    check(!toolRefused(dressed) && afterDress?.tables?.every((t: { items: { name: string }[] }) => t.items.some((i) => i.name === "מפה לבנה")), `12h. dress_tables puts the cloth on every table (${JSON.stringify(toolJson(dressed)).slice(0, 120)})`);
+    check(afterDress?.items?.filter((i: { name: string; overTable?: number }) => i.name === "שנדליר קריסטל" && i.overTable !== undefined).length === 10, "12h. …and hangs a chandelier over each");
+    // A studio open since before the dressing: its save names the revision it read, and is refused.
+    actAsOrgForScript(org.id);
+    const staleSave = await saveDocument(madeId ?? "", studioOpen?.content ?? { calibration: { mmPerUnit: 1 }, tables: [], placements: [] }, studioOpen?.revision ?? "");
+    check(!!studioOpen?.revision && staleSave.conflict === true && (await drawing())?.items?.some((i: { name: string }) => i.name === "שנדליר קריסטל"), "12h. a studio save from before the AI's change is refused — the change stands");
+    const moved4 = await call("move_items", { eventId: madeId, moves: [{ tableNumber: 1, zone: "גן", atCm: { x: 1000, y: 750 } }] });
+    const t1 = (await drawing())?.tables?.find((t: { number: number }) => t.number === 1);
+    check(!toolRefused(moved4) && t1?.zone === "גן" && t1?.atCm?.x === 1000 && t1?.atCm?.y === 750 && t1?.items?.length >= 1, "12h. move_items takes table 1 to the garden, its cloth with it");
+    // PR #94 review: a move is held like place_items' "at" — not onto another table, not half out.
+    const t3 = (await drawing())?.tables?.find((t: { number: number }) => t.number === 3);
+    check(!!t3 && toolRefused(await call("move_items", { eventId: madeId, moves: [{ tableNumber: 2, zone: t3.zone, atCm: t3.atCm }] })), "12h. move_items refuses a table onto another table");
+    check(toolRefused(await call("move_items", { eventId: madeId, moves: [{ tableNumber: 2, zone: "גן", atCm: { x: 0, y: 0 } }] })), "12h. …and one whose top would stand half outside the zone");
+    const removed = await call("remove_items", { eventId: madeId, tableNumbers: [10] });
+    check(!toolRefused(removed) && (await drawing())?.tables?.length === 9, "12h. remove_items takes table 10 off");
+    const undone = await call("undo_last_change", { eventId: madeId });
+    check(!toolRefused(undone) && (await drawing())?.tables?.length === 10, `12h. undo_last_change puts it back (${JSON.stringify(toolJson(undone)).slice(0, 120)})`);
+    check(toolRefused(await call("undo_last_change", { eventId: madeId })), "12h. …once: an undo is not undone by another");
+    const designAudits = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.design_changed")));
+    check(designAudits.length === 5 && designAudits.every((r) => typeof (r.details as { fromVersion?: number }).fromVersion === "number"), `12h. every change is audited with the version it was made on (${designAudits.length})`);
+    const draftSaved = await call("update_quote_draft", { eventId: madeId, agreedPrice: 48_000, priceMode: "sections", extras: [{ label: "הובלה", price: 800 }], concept: "ערב לבן וזהב" });
+    const quoteNow = toolJson(await call("get_quote", { eventId: madeId }));
+    check(!toolRefused(draftSaved) && quoteNow?.draft?.agreedPrice === 48_000 && quoteNow?.draft?.extras?.[0]?.label === "הובלה" && quoteNow?.issued === null, `12h. update_quote_draft fills the draft, nothing issued (${JSON.stringify(quoteNow?.draft ?? {}).slice(0, 160)})`);
+    const draftAudit = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.quote_draft_saved")));
+    check(draftAudit.length === 1 && JSON.stringify(draftAudit[0].details).includes("48000"), "12h. …audited, with the agreed price before and after");
+    // EVE-154: the draft is guarded by its revision, like the drawing. Order 1 — the AI writes while
+    // /outputs is open, then the screen's autosave fires: refused, handed the AI's draft to reload.
+    const screen1 = await fetchQuoteDraft(madeId ?? "");
+    const aiWhileOpen = await call("update_quote_draft", { eventId: madeId, concept: "קונספט מה-AI" });
+    const staleAutosave = await saveQuoteDraft(madeId ?? "", { ...(screen1?.layout ?? DEFAULT_LAYOUT), paletteNote: "מהמסך, ישן" }, screen1?.revision ?? "");
+    const afterOrder1 = await fetchQuoteDraft(madeId ?? "");
+    check(
+      !!screen1?.revision && !toolRefused(aiWhileOpen) && staleAutosave.conflict === true && staleAutosave.layout.concept === "קונספט מה-AI" && afterOrder1?.layout.concept === "קונספט מה-AI" && afterOrder1?.layout.paletteNote !== "מהמסך, ישן",
+      "12h. EVE-154 order 1: an autosave from before the AI's update_quote_draft is refused and handed the AI's draft — the AI's change stands",
+    );
+    // Order 2 — the screen saves first, then the AI writes: the AI reads the screen's draft, so the
+    // screen's edit stays under the AI's change, and the screen's next autosave (at its old revision)
+    // is refused rather than written over the AI's.
+    const screen2 = await fetchQuoteDraft(madeId ?? "");
+    const screenFirst = await saveQuoteDraft(madeId ?? "", { ...(screen2?.layout ?? DEFAULT_LAYOUT), paletteNote: "מהמסך" }, screen2?.revision ?? "");
+    const aiAfter = await call("update_quote_draft", { eventId: madeId, closing: "בברכה, מה-AI" });
+    const afterOrder2 = await fetchQuoteDraft(madeId ?? "");
+    const nextAutosave = await saveQuoteDraft(madeId ?? "", { ...(screen2?.layout ?? DEFAULT_LAYOUT), paletteNote: "מהמסך, שוב" }, screenFirst.revision);
+    check(
+      !screenFirst.conflict && screenFirst.revision !== screen2?.revision && !toolRefused(aiAfter) && afterOrder2?.layout.paletteNote === "מהמסך" && afterOrder2?.layout.closing === "בברכה, מה-AI" && nextAutosave.conflict === true && (await fetchQuoteDraft(madeId ?? ""))?.layout.closing === "בברכה, מה-AI",
+      "12h. EVE-154 order 2: the screen's save then the AI's keeps both, and the screen's next autosave at its old revision is refused",
+    );
+    // The AI's side of the clash: a write at a revision that has moved writes nothing and runs no
+    // audit (update_quote_draft answers it as DRAFT_MOVED); two writes in a row never share a revision.
+    let audited = false;
+    const aiStale = await writeQuoteDraft(org.id, madeId ?? "", DEFAULT_LAYOUT, screen2?.revision ?? "", async () => {
+      audited = true;
+    });
+    const r1 = await saveQuoteDraft(madeId ?? "", afterOrder2?.layout ?? DEFAULT_LAYOUT, afterOrder2?.revision ?? "");
+    const r2 = await saveQuoteDraft(madeId ?? "", afterOrder2?.layout ?? DEFAULT_LAYOUT, r1.revision);
+    check(aiStale.conflict === true && !audited && !r1.conflict && !r2.conflict && Number(r2.revision) > Number(r1.revision), "12h. …a stale AI write lands nothing and audits nothing; back-to-back saves move the revision on");
+    // PR #94 review: an event with NO drawing row (one from before drawings were seeded) takes the
+    // AI's first change at once — the seal makes an empty v1, and the write is guarded by ITS revision.
+    const bareEvent = toolJson(await call("create_event", { name: "אירוע בלי שרטוט", date: "2027-10-10", venue: "אולמי הבדיקה", zones: ["אולם"] }))?.eventId as string | undefined;
+    if (bareEvent) await database.delete(designDocuments).where(eq(designDocuments.eventId, bareEvent));
+    const firstOnBare = await call("place_items", { eventId: bareEvent, productId: roundTable?.id, count: 2, zone: "אולם", layout: "grid" });
+    const bareRows = bareEvent ? await database.select({ version: designDocuments.version, sealed: designDocuments.sealed }).from(designDocuments).where(eq(designDocuments.eventId, bareEvent)) : [];
+    check(
+      !!bareEvent && !toolRefused(firstOnBare) && bareRows.length === 2 && bareRows.some((r) => r.version === 1 && r.sealed) && bareRows.some((r) => r.version === 2 && !r.sealed),
+      `12h. the first change on an event with no drawing lands, over a sealed empty v1 (${JSON.stringify(toolJson(firstOnBare)).slice(0, 120)})`,
+    );
+    // PR #104 review: the "" revision. The screen opened an event that had NO quote draft yet, and the
+    // AI wrote the first one meanwhile: the screen's first autosave, sent at "", is refused and handed
+    // the AI's draft (the insert does nothing on the clash). It never lands over the AI's.
+    actAsOrgForScript(org.id);
+    const screenOnBare = bareEvent ? await fetchQuoteDraft(bareEvent) : undefined;
+    const aiFirstDraft = await call("update_quote_draft", { eventId: bareEvent, concept: "הטיוטה הראשונה, מה-AI" });
+    const firstAutosave = await saveQuoteDraft(bareEvent ?? "", { ...DEFAULT_LAYOUT, paletteNote: "מהמסך, ראשון" }, screenOnBare?.revision ?? "");
+    const bareDraft = bareEvent ? await fetchQuoteDraft(bareEvent) : null;
+    check(
+      !!bareEvent &&
+        screenOnBare === null &&
+        !toolRefused(aiFirstDraft) &&
+        firstAutosave.conflict === true &&
+        firstAutosave.layout.concept === "הטיוטה הראשונה, מה-AI" &&
+        firstAutosave.revision === bareDraft?.revision &&
+        bareDraft.layout.concept === "הטיוטה הראשונה, מה-AI" &&
+        bareDraft.layout.paletteNote !== "מהמסך, ראשון",
+      `12h. EVE-154: the screen opened an event with no draft and the AI wrote the first one: the screen's first autosave (at "") is refused and handed the AI's draft (${JSON.stringify(firstAutosave).slice(0, 120)})`,
+    );
+    // PR #104 QA: ISSUING is written at the draft's revision too. A tab that had not seen the AI's
+    // change, with nothing typed (so nothing to save), presses share: refused, nothing issued and
+    // nothing sealed, and handed the AI's draft. Pressed again at that revision, it issues it.
+    await database.delete(authRateLimits).where(like(authRateLimits.key, "mcp:%")); // a fresh minute for this block
+    actAsOrgForScript(org.id);
+    const tabOpen = await fetchQuoteDraft(madeId ?? "");
+    const aiPrice = await call("update_quote_draft", { eventId: madeId, agreedPrice: 52_000 });
+    const sealedRows = async () => (madeId ? (await database.select({ sealed: designDocuments.sealed }).from(designDocuments).where(eq(designDocuments.eventId, madeId))).filter((r) => r.sealed).length : -1);
+    const issuedBefore = await fetchIssuedQuote(madeId ?? "");
+    const sealedBefore = await sealedRows();
+    const staleIssue = await issueQuote(madeId ?? "", { layout: tabOpen?.layout ?? DEFAULT_LAYOUT, total: 48_000, discount: 0 }, tabOpen?.revision ?? "");
+    check(
+      !!tabOpen?.revision &&
+        !toolRefused(aiPrice) &&
+        staleIssue.conflict === true &&
+        staleIssue.layout.finalPrice === 52_000 &&
+        JSON.stringify(await fetchIssuedQuote(madeId ?? "")) === JSON.stringify(issuedBefore) &&
+        (await sealedRows()) === sealedBefore,
+      `12h. EVE-154: a share pressed in a tab that never saw the AI's price issues nothing, seals nothing, and is handed the AI's draft (${JSON.stringify(staleIssue).slice(0, 120)})`,
+    );
+    const freshIssue = await issueQuote(madeId ?? "", { layout: staleIssue.layout, total: 52_000, discount: 0 }, staleIssue.revision);
+    const draftAfterIssue = await fetchQuoteDraft(madeId ?? "");
+    check(
+      !freshIssue.conflict && freshIssue.issued.total === 52_000 && freshIssue.issued.layout?.finalPrice === 52_000 && draftAfterIssue?.revision === freshIssue.revision && draftAfterIssue.layout.finalPrice === 52_000,
+      "12h. …pressed again at the draft's revision, it issues the AI's price, and the draft's revision moves on with it",
+    );
+    // The "" path of issuing: an event with no draft, where the AI wrote the first one meanwhile.
+    const quietEvent = toolJson(await call("create_event", { name: "אירוע הנפקה ראשונה", date: "2027-10-11", venue: "אולמי הבדיקה", zones: ["אולם"] }))?.eventId as string | undefined;
+    actAsOrgForScript(org.id);
+    const quietOpen = quietEvent ? await fetchQuoteDraft(quietEvent) : undefined;
+    await call("update_quote_draft", { eventId: quietEvent, agreedPrice: 9_000 });
+    const quietIssue = await issueQuote(quietEvent ?? "", { layout: DEFAULT_LAYOUT, total: 1, discount: 0 }, quietOpen?.revision ?? "");
+    check(
+      !!quietEvent && quietOpen === null && quietIssue.conflict === true && quietIssue.layout.finalPrice === 9_000 && (await fetchIssuedQuote(quietEvent)) === null,
+      "12h. …and at \"\": a share from a screen that opened before the AI wrote the first draft issues nothing",
+    );
+
     // 12b. An empty change changes nothing and leaves no line (PR #53 review).
     const auditedEdits = async () => (await database.select({ id: auditLog.id }).from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.product_updated")))).length;
     const editsBefore = await auditedEdits();
@@ -534,10 +903,12 @@ async function main() {
     check((await catalogOf(otherOrg.id)).length === 1, "12. …and nothing was made in that business");
 
     // The limits: create_products ten a minute (a refused call counts), every call sixty.
-    const spent = 3; // the create_products calls above (two in 12, one in 12d)
+    // A fresh window, whatever the walk above spent of it (rounds 1 and 2 both create products).
+    await database.delete(authRateLimits).where(like(authRateLimits.key, "mcp:%"));
+    const spent = 0;
     for (let i = spent; i < MCP_LIMITS.create_products.max; i++) await call("create_products", { products: [{ name: "x", category: "no-such" }] });
     const over = await call("create_products", { products: [{ name: "x", category: "chairs" }] });
-    check(toolRefused(over) && /יותר מדי/.test(String(toolJson(over)?.error)), `12. the ${MCP_LIMITS.create_products.max + 1}th create_products in a minute is refused`);
+    check(toolRefused(over) && /יותר מדי/.test(String(toolJson(over)?.error)), `12. the ${MCP_LIMITS.create_products.max + 1}th create_products in a minute is refused (${over.status} ${JSON.stringify(over.body).slice(0, 160)})`);
     await database.update(authRateLimits).set({ count: MCP_LIMITS.calls.max }).where(eq(authRateLimits.key, limitKey("calls", { userId: designerId, clientId })));
     const throttled = await mcp(live, "tools/list");
     check(throttled.status === 429, `12. past ${MCP_LIMITS.calls.max} calls a minute → 429 (${throttled.status})`);
@@ -662,7 +1033,8 @@ async function main() {
     const readOnly = await form("/oauth2/token", { grant_type: "authorization_code", code: thirdTo.searchParams.get("code") ?? "", redirect_uri: redirectUri, client_id: clientId, code_verifier: verifier3, resource });
     const readToken = String(readOnly.body.access_token ?? "");
     const readNames = ((await mcp(readToken, "tools/list")).body?.result as { tools?: { name: string }[] } | undefined)?.tools?.map((t) => t.name).sort() ?? [];
-    check(!!readToken && readNames.join() === "list_categories,search_catalog", `12. a catalog:read connection lists only the read tools (${readNames.join(", ")})`);
+    const catalogReads = Object.entries(TOOL_SCOPES).filter(([, scope]) => scope === "catalog:read").map(([name]) => name).sort();
+    check(!!readToken && readNames.join() === catalogReads.join(), `12. a catalog:read connection lists only the read tools (${readNames.join(", ")})`);
     const sneaky = await mcp(readToken, "tools/call", { name: "create_products", arguments: { products: [{ name: "x", category: "chairs" }] } });
     check(toolRefused(sneaky) || !!sneaky.body?.error, "12. …and calling a write tool anyway is refused");
     await form("/oauth2/revoke", { token: readToken, token_type_hint: "access_token", client_id: clientId });

@@ -4,6 +4,7 @@
 // as tall as wide); an accent is in its head's frame; a stem stands on its foot and reaches its
 // length; a sprig stays inside the radius its part reports; the same seed is the same mesh; a plant the
 // library does not know builds nothing (it draws as its kind); a dried flower's stalk is straw; and the budgets hold.
+import { createHash } from "node:crypto";
 import { PLANT_BY_ID, PLANTS } from "@/lib/catalog/flower-library";
 import { bentStem, flowerBuild, headLook, plantOfItem, sprigLook, GREEN_DRIED_STALK, STEM_BEND_STEP, STEM_DRIED, STEM_GREEN, STEM_LEN_STEP, stemLook, type VesselInside } from "./flowers";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
@@ -82,31 +83,48 @@ for (const id of HEADED_PLANTS) {
   assert(tris(m) + (acc ? tris(acc) : 0) <= 3500, `the ${id} head is light enough to instance by the hundred (${tris(m)} triangles)`);
 }
 
+// The room builds a sprig at SPRIG_UNIT_MM (200) and scales it; it is held small and large too, as its
+// floors are what break at the short end (PR #87 review). Batches 3–4 hold from 40 mm; batches 1–2 are
+// frozen (below) and held from 80 (plumosus and pampas reach 1.15× and 1.05× at 40 — never built so),
+// and so is a batch-4 row that IS a batch-1–2 model (pampas-dried is batch 2's pampas).
+const FROZEN_SPRIG = new Set(["pampas-dried"]);
 for (const id of SPRIG_PLANTS) {
+  for (const len of [...((PLANT_BY_ID[id]?.batch ?? 0) >= 3 && !FROZEN_SPRIG.has(id) ? [40] : []), 80, 200, 500]) {
+    const m = plantSprigMesh(id, len, 3)!;
+    sound(m, `the ${id} sprig at ${len} mm`);
+    const s = span(m);
+    assert(s.reach <= len * 1.05, `the ${id} sprig at ${len} mm stays within the r its part reports (${(s.reach / len).toFixed(3)}×)`);
+  }
   const m = plantSprigMesh(id, 200, 3)!;
-  sound(m, `the ${id} sprig`);
-  const s = span(m);
-  assert(s.reach <= 200 * 1.05, `the ${id} sprig stays within the r its part reports (${s.reach.toFixed(1)})`);
   const acc = plantSprigAccentMesh(id, 200, 3);
   assert(!!acc === !!PLANT_ACCENT[id], `the ${id} sprig has an accent exactly when PLANT_ACCENT colours one`);
   if (acc) assert(span(acc).reach <= 200 * 1.15, `the ${id} sprig's accent (its fruit) is on it`);
   assert(tris(m) + (acc ? tris(acc) : 0) <= 2500, `the ${id} sprig is light (${tris(m)} triangles)`);
 }
 
+// Held over the room's lengths (stemLook's floor is 120 mm), as the floors in its radii and sizes are what
+// break at the short end — moss's 110 mm tray reached 158 mm on a 120 mm row (PR #87 review). A flower's
+// head is its own size whatever the cut, so a short flower stem stands taller than its length: its bounds
+// are held from 600 mm, its foot at every length (below). Batches 1–2 are frozen (below) and their greens
+// held from 300: buddha-fingers' fruit reaches 1.13× its length on a 120 mm row — left for its own round.
+// Batches 3–4 are held from 120 (batch 4's hay, moss and cones overflowed a 120 mm row before their caps).
+const STEM_LENS = (id: string) => (HEADED_PLANTS.has(id) ? [600, 1200] : (PLANT_BY_ID[id]?.batch ?? 0) >= 3 ? [120, 300, 600, 1200] : [300, 600, 1200]);
 for (const id of STEM_PLANTS) {
-  const st = plantStemMesh(id, 600, 11)!;
-  sound(st.green, `the ${id} stem's green`);
-  if (HEADED_PLANTS.has(id)) sound(st.heads, `the ${id} stem's heads`);
-  else assert(st.heads.positions.length === 0, `a green (${id}) has no heads`);
-  const all: BloomMesh = { positions: [...st.heads.positions, ...st.green.positions, ...(st.accent?.positions ?? [])], colours: [], indices: [] };
-  const s = span(all);
-  assert(s.zLo >= -15, `the ${id} stem stands on its foot (${s.zLo.toFixed(1)})`);
-  // Moss is no stem: a cushion where its "stem" goes in, as wide as it is low.
-  if (BULK(id)) assert(s.zHi <= 600 * 0.4, `the ${id} cushion lies low (${s.zHi.toFixed(0)})`);
-  else assert(s.zHi <= 600 * 1.08 && s.zHi >= 600 * 0.55, `the ${id} stem reaches about its length (${s.zHi.toFixed(0)} of 600)`);
-  assert(s.reach <= 600 * 1.1, `the ${id} stem stays within the r its part reports`);
-  const total = tris(st.heads) + tris(st.green) + (st.accent ? tris(st.accent) : 0);
-  assert(total <= 30000, `the ${id} stem is a few thousand triangles, not a scan (${total})`);
+  for (const len of STEM_LENS(id)) {
+    const st = plantStemMesh(id, len, 11)!;
+    sound(st.green, `the ${id} stem's green at ${len} mm`);
+    if (HEADED_PLANTS.has(id)) sound(st.heads, `the ${id} stem's heads at ${len} mm`);
+    else assert(st.heads.positions.length === 0, `a green (${id}) has no heads`);
+    const all: BloomMesh = { positions: [...st.heads.positions, ...st.green.positions, ...(st.accent?.positions ?? [])], colours: [], indices: [] };
+    const s = span(all);
+    assert(s.zLo >= -15, `the ${id} stem at ${len} mm stands on its foot (${s.zLo.toFixed(1)})`);
+    // Moss is no stem: a cushion where its "stem" goes in, as wide as it is low.
+    if (BULK(id)) assert(s.zHi <= len * 0.4, `the ${id} cushion at ${len} mm lies low (${s.zHi.toFixed(0)})`);
+    else assert(s.zHi <= len * 1.08 && s.zHi >= len * 0.55, `the ${id} stem reaches about its length (${s.zHi.toFixed(0)} of ${len})`);
+    assert(s.reach <= len * 1.1, `the ${id} stem at ${len} mm stays within the r its part reports (${(s.reach / len).toFixed(3)}×)`);
+    const total = tris(st.heads) + tris(st.green) + (st.accent ? tris(st.accent) : 0);
+    assert(total <= 30000, `the ${id} stem at ${len} mm is a few thousand triangles, not a scan (${total})`);
+  }
 }
 for (const id of STEM_PLANTS) assert(!!plantStemMesh(id, 600, 1)?.accent === !!PLANT_ACCENT[id], `the ${id} stem carries an accent exactly when it has a colour for one`);
 // A stem cut SHORT keeps its flowers above its foot (PR #71 review, blocking: part mode cuts down to
@@ -134,6 +152,43 @@ for (const d of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]] as V3[
 {
   const pom = plantStemMesh("pomegranate", 600, 1)!;
   assert(span(pom.accent!).zHi <= span(pom.green).zHi + 1, `the upright pomegranate's fruit hangs below its twig's end (${span(pom.accent!).zHi.toFixed(0)} vs ${span(pom.green).zHi.toFixed(0)})`);
+}
+
+// Batches 1 and 2 are frozen: a later batch (or a shared helper in ./plant-kit.ts) must not move a mesh
+// a saved design already draws (PR #87 review — "318 meshes identical to the base" was a one-off claim).
+// Every head, sprig and stem of theirs, with its accent, at two sizes, hashed (millimetres to 1 µm).
+// A deliberate change to one of them updates FROZEN_1_2 in the same commit, and says why.
+{
+  const FROZEN_1_2 = "3676a259e3088f08530aafa151177d8b835d3e92659c3cf12b128624bef22cac";
+  const h = createHash("sha256");
+  const feed = (m: BloomMesh | null | undefined) => {
+    if (!m) return void h.update("-|");
+    h.update(m.positions.map((x) => Math.round(x * 1000)).join(","));
+    h.update("/");
+    h.update(m.colours.map((x) => Math.round(x * 10000)).join(","));
+    h.update("/");
+    h.update(m.indices.join(","));
+    h.update("|");
+  };
+  for (const id of PLANTS.filter((p) => p.batch <= 2).map((p) => p.id)) {
+    h.update(id);
+    for (const r of [25, 40]) if (HEADED_PLANTS.has(id)) {
+      feed(plantHeadMesh(id, r, 7));
+      feed(plantHeadAccentMesh(id, r, 7));
+    }
+    for (const len of [80, 200]) if (SPRIG_PLANTS.has(id)) {
+      feed(plantSprigMesh(id, len, 3));
+      feed(plantSprigAccentMesh(id, len, 3));
+    }
+    for (const len of [300, 600]) {
+      const st = plantStemMesh(id, len, 11);
+      feed(st?.heads);
+      feed(st?.green);
+      feed(st?.accent);
+    }
+  }
+  const got = h.digest("hex");
+  assert(got === FROZEN_1_2, `batches 1–2 build exactly the meshes they did (${got})`);
 }
 
 // A plant the library does not know: nothing — the caller draws its kind, as before.

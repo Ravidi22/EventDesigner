@@ -170,3 +170,46 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - decor/J23343-A: the rim's sections; חרוזים at the bead's height and at 2 cm, three gold bands down the wall from the lip.
   - No console errors.
   **Known.** No decor row builds handles (only the parametric urn), so the HANDLE card was checked, not seen. An absent part (שפה, ידיות on a plain glass) says "החלק לא נבנה בעיצוב הזה" and offers its finish alone, as any absent part does.
+
+**THE LIBRARY — saved shapes and finishes (2026-12-18, Plan 8).**
+
+A business saves a shape or a finish it made once and uses it again on any item. One table, `library_items` (`kind` finish | form | stone | shape, `name`, `data` jsonb), per organisation, read and written only through `lib/catalog/library-actions.ts`. It is not `studio_settings`, which is rewritten whole on every save and goes stale.
+
+**Ravid's answers (2026-12-18), all the recommended ones: 1a 2a 3a 4a 5a 6a.**
+- Q1a: all four kinds: a part's shape (a strand carrying its own drawn stones), finishes, drawn stones, free shapes in "+ חלק" → "מהספרייה שלכם".
+- Q2a: a saved part shape is offered on EVERY part of the same construction kind, on any product, wherever it cleans to something.
+- Q3a: a finish saves what the card's sample shows (resolved, inherited fields included); using it REPLACES that level's own finish, keeping the fields the part offers; one undo step, at the level edited.
+- Q4a: every "שמורות" has a "…" menu, "ניהול הספרייה", one shared dialog with rename and delete; deleting asks first. No library page.
+- Q5a: whoever may edit the catalog (owner, designer), checked on the server; every member sees the library.
+- Q6a: up to 400 per business, all kinds together; a name up to 60 characters; one entry's data up to 64 KB. The limit refuses with "הספרייה מלאה — אפשר עד 400 פריטים שמורים".
+
+**Rulings.**
+- L1 Stored geometry, never a gallery key: gallery keys are per (kind, part), so "pear" means a shape on a candlestick and nothing on a lamp.
+- L2 A pick becomes the part's own drawing ("משלכם · 11 נקודות"); the library is not remembered (copied, never linked, DECIDE 12). A `libraryName` could be added later without a migration.
+- L3 A saved part shape keeps every field of its family (a rod's section, thickness, ornament; a cut's thickness, edge, openings; a shell's sides, pleats, ends, wall); the TARGET's cleaner keeps what that part offers.
+- L4 A strand travels with its drawn stones: fresh ids, `customId`s remapped, a stone identical to one in the row reused, refused past `CUSTOM_STONES_MAX` (24). A saved strand that would pass it stays as a tile and refuses with the stone dialog's words, writing nothing.
+- L5 A saved drawn stone is the `CustomStone` without its id; the stone picker lists the row's own first, then the library's ("מהספרייה").
+- L6 A saved free shape keeps geometry, body, finish (all shades), plane, rotation, size; it drops `id`, `x`, `y`, `pin`, `shadeFinishes`. "+ חלק" adds it last, centred on `drawnBounds`, selected, one `hist.set`.
+- L7 Files: only URLs the org owns, on save AND on read. The server maps files to owned, then cleans, then maps and cleans again; an entry that names only a foreign file is refused on save and omitted on read (never invisible yet counted). A delete never removes a file: rows that used it name the same URL.
+- L8 The editor reads the library once when it opens; every write returns the fresh list. A failed read shows the cards without "שמורות", and all four saves answer "הספרייה לא זמינה כרגע" without calling the server.
+- L9 Reads `currentOrg()`; writes `currentActor()`, throwing without `ROLE_CAPABILITIES[role].catalog`. A bad name, a full library or data that cleans to nothing returns `{ error }`.
+- L10 Not on the build sheet, the quote, the outputs or the client's 3D.
+
+**Built while building.**
+- `LIBRARY_DATA_MAX` is measured in UTF-8 bytes (`libraryDataBytes`), the same function on the client and the server; Hebrew would otherwise pass a character count.
+- A candlestick's guards DO take shell sides; a chair's skirt is the shell part without sides; a vase's rim never offers or saves a shape.
+- A saved finish includes the tone its sample shows when it has no colour of its own (a shade's swatch; a shape's fill ?? shade tone); applying on the root rewrites the shade's swatch colour.
+- A disabled save stays focusable (`aria-disabled`, a no-op click) so its reason is reachable.
+- A saved front shape shows in חזית; no add while a drawing is open; an arc's sweep is bounded by `ARC_SWEEP.max`.
+
+**Carrier table.** A stored form is re-cleaned through one carrier part per family, the first that keeps every field of it (`check:library` asserts each keeps a full form unchanged):
+
+| family | carrier |
+|--------|---------|
+| turned | candlestick / body |
+| rod | chandelier / arms |
+| cut | chair / back |
+| shell | lamp / shade |
+| strand | chandelier / crystal |
+
+**Migration.** `drizzle/0040_library_items.sql`, regenerated on top of #79's `0038_saved_colours` and #84's `0039_quote_place_settings` (never hand-edit a number). Production is migrated before this merges.

@@ -1,6 +1,6 @@
 "use client";
 
-import { KANT_CATEGORY, kantRunMm, sideCount } from "@/lib/catalog/kant";
+import { KANT_CATEGORY, kantRunMm, sameKantSides, sideCount, toggleKantSide } from "@/lib/catalog/kant";
 import { Fragment, memo, useCallback, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   Minus,
@@ -60,13 +60,13 @@ import {
   LockOpen,
   RotateCcw,
   Scissors,
-  Shirt,
   Frame,
   Zap,
   Sailboat,
   Waves,
   Package,
 } from "lucide-react";
+import { Tablecloth } from "@/components/tablecloth-icon";
 import type { MirrorAxis } from "@/lib/design-document/mirror";
 import type { Product, ResizeSpec } from "@/lib/catalog/types";
 import { VirtualSectionList } from "@/components/virtual-section-list";
@@ -83,7 +83,6 @@ import { SearchInput } from "@/components/search-input";
 import { ProductImage } from "../catalog/product-image";
 import type { BenchSideKind, BenchSpec, ChairRows, DesignDocumentContent, DesignTable, Placement, RugPrint, WallSpan } from "@/lib/design-document/types";
 import { ChairRowsPopover } from "@/components/chair-rows-popover";
-import { Popover } from "@/components/popover";
 import { TABLE_COPY_GAP_MM } from "@/lib/studio/clipboard";
 import { MAX_PER_ROW, MAX_ROWS } from "@/lib/design-document/chair-rows";
 import { BENCH_SIDE_KINDS, BENCH_SIDE_LABEL, BENCH_TOP_RANGE_MM, SOFA_SEAT_RANGE_MM, type BenchLayout, type BenchSideLayout } from "@/lib/design-document/bench";
@@ -109,6 +108,8 @@ import {
   type ClimbHost,
 } from "@/lib/venues/climb";
 import { SeatSidesPicker } from "@/components/seat-sides-picker";
+import { PieceFields, SettingFields, settingSummary, type PlaceSettingPanel } from "./place-setting-group";
+import { UtensilsCrossed } from "lucide-react";
 import { Bar, BarButton, ModeVerb, Note, PanelRow, QuickLead, QuickNumber, QuickSep, QuickTail, QuickTurn, QuickUnit, ltr } from "@/components/inspector-bar";
 import { PanelGroups, PanelListRow, PickRow, panelGroup as G, type PanelGroup } from "@/components/end-panel";
 import type { ElementStyle } from "@/lib/element-style";
@@ -129,6 +130,8 @@ import { LAYER_LABEL } from "@/lib/catalog/categories";
 import { productVessel, takesVessel } from "@/lib/catalog/vessel";
 import { borderOf, cleanBorder, takesBorder, type Border } from "@/lib/catalog/border";
 import { BorderPanel } from "@/components/border-fields";
+import { ClothParts, type ClothGesture, type OnCloth } from "./cloth-parts";
+import type { ClothPart } from "@/lib/catalog/cloth";
 import { LedRailPopover } from "./led-popover";
 import { isLedStrip } from "@/lib/venues/led";
 import { fieldLabelClassName } from "@/components/control";
@@ -373,6 +376,9 @@ export interface StageGroupPanel {
  *  twice (2026-11-09, the user's "Studio + Halls" board): `part="bar"` is the QUICK BAR at the canvas's
  *  foot, `part="groups"` the END PANEL's groups. Each kind's derived numbers live in one place. */
 export type InspectorProps = {
+  /** The selected table's (or block's) place setting and the piece picked in it (EVE-132). The
+   *  design pass's only — absent in the hall pass. */
+  placeSetting?: PlaceSettingPanel;
   /** "bar" — the quick bar at the canvas's foot; "groups" — the end panel's groups. A kind not yet
    *  turned into groups renders its old bar for "bar" and nothing for "groups". */
   part: "bar" | "groups";
@@ -452,12 +458,12 @@ export type InspectorProps = {
   /** Take tables out of the numbering (DesignTable.unnumbered), or put them back — a block by all of
    *  its tables. */
   onTablesNumbered: (tableIds: string[], numbered: boolean) => void;
-  /** The "which tables" panel (TablePatternPicker), bound to a source table and — when one item is
-   *  being applied rather than the table's whole dressing — that item. */
+  /** The button that opens the דפוס dialog (ApplyTablesDialog, EVE-148), bound to a source table and —
+   *  when one item is being applied rather than the table's whole dressing — that item. */
   renderPattern: (sourceTableId: string, placementId?: string, asBlock?: boolean) => ReactNode;
-  /** The same panel for the CHAIR alone — this table's chair onto the tables a pattern picks (ישיבה's
-   *  "החלה על שולחנות נוספים…"); `done` closes the panel it opens in. Absent = not offered. */
-  renderChairPattern?: (sourceTableId: string, done: () => void) => ReactNode;
+  /** The same for the CHAIR alone — this table's chair onto the tables a pattern picks (ישיבה's
+   *  "החלת הכיסא על שולחנות נוספים…"); `asBlock` as renderPattern's. Absent = not offered. */
+  renderChairPattern?: (sourceTableId: string, asBlock?: boolean) => ReactNode;
   /** The saved table designs panel (TableDesignsPanel), bound to a table. */
   renderDesigns: (tableId: string) => ReactNode;
   /** How big one placed item is DRAWN (Placement.scale) — not what it costs or how many there are. */
@@ -482,6 +488,9 @@ export type InspectorProps = {
   /** A rug's or a cloth's contour on this plan (Placement.border, lib/catalog/border.ts): a contour,
    *  null = none here, undefined = its catalog row's again. Several ids: a block's cloths at once. */
   onBorder?: (placementIds: string[], border: Border | null | undefined) => void;
+  /** One part of these cloths on this plan (EVE-130, Placement.cloth): a patch, and for a colour drag
+   *  its frames ("live", one undo entry) and its end ("commit"). */
+  onCloth?: (placementIds: string[], part: ClothPart, patch: Record<string, unknown>, gesture?: ClothGesture) => void;
   /** An AISLE's own answers on this plan (lib/catalog/aisle.ts): a patch over what it carries; a
    *  field given as null goes back to its row's. */
   onAisle?: (placementIds: string[], patch: AislePatch) => void;
@@ -728,6 +737,7 @@ export function Inspector({
   onTablesNumbered,
   renderPattern,
   renderChairPattern,
+  placeSetting,
   renderDesigns,
   onScale,
   onEdgeSides,
@@ -738,6 +748,7 @@ export function Inspector({
   onHangOverDressing,
   onVessel,
   onBorder,
+  onCloth,
   onAisle,
   onClimb,
   onApplyToAllTables,
@@ -985,7 +996,10 @@ export function Inspector({
     // Mixed only when the members SIT in different chairs — one naming the default outright and one
     // naming none are the same chair (compared resolved, chairOf; PR #76 review).
     const blockChair = members.length > 0 && members.every((m) => chairOf(m) === chairOf(members[0])) ? (members[0].chairVariantId ?? "") : null;
-    const blockDressed = doc.placements.some((p) => (p.layer === "table" && !!p.tableId && group.tableIds.includes(p.tableId)) || (p.layer === "ceiling" && !!p.over && group.tableIds.includes(p.over)));
+    // A place setting (EVE-132) dresses a block as much as what stands on it.
+    const blockDressed =
+      doc.placements.some((p) => (p.layer === "table" && !!p.tableId && group.tableIds.includes(p.tableId)) || (p.layer === "ceiling" && !!p.over && group.tableIds.includes(p.over))) ||
+      doc.tables.some((t) => group.tableIds.includes(t.id) && !!t.setting?.pieces.length);
     const lead = members[0];
     const title = group.unnumbered ? "שולחן ללא מספר" : group.number ? `שולחן ${group.number}` : group.number === 0 ? "שולחן ראש" : "קבוצה";
     const blockMore = moreOf([
@@ -1074,7 +1088,7 @@ export function Inspector({
             chair={blockChair}
             chairLabel="סוג הכיסא סביב הבלוק"
             onChair={onChairForSelection}
-            chairPattern={renderChairPattern && group.tableIds[0] ? (done) => renderChairPattern(group.tableIds[0], done) : undefined}
+            chairPattern={renderChairPattern && group.tableIds[0] ? () => renderChairPattern(group.tableIds[0], true) : undefined}
             note="הכסאות מסודרים סביב הבלוק כולו ומתחלקים בין השולחנות שבו; התפוסה ממלאת כל שולחן עד מלוא הכסאות שלו."
           />,
         ),
@@ -1082,7 +1096,7 @@ export function Inspector({
           !!onBlockCloth &&
           G(
             "cloth",
-            Shirt,
+            Tablecloth,
             "מפה",
             <ClothSummary cloth={blockCloth} />,
             <ClothFields
@@ -1090,13 +1104,14 @@ export function Inspector({
               options={clothOptions}
               onProduct={(productId) => onBlockCloth(group.tableIds, { productId })}
               onShade={(variantId) => onBlockCloth(group.tableIds, { variantId })}
-              // Its contour — the first cloth's shown, a change hems every cloth of the block.
-              onBorder={onBorder ? (b) => onBorder(covers.map((c) => c.id), b) : undefined}
+              // Its parts — the first cloth's shown, a change reaches every cloth of the block.
+              onCloth={onCloth ? (part, patch, g) => onCloth(covers.map((c) => c.id), part, patch, g) : undefined}
               onAll={() => onApplyToAllTables(blockCloth.id)}
               onRemove={() => onBlockCloth(group.tableIds, "remove")}
               note={covers.length < members.length ? `${members.length - covers.length} מהשולחנות בבלוק בלי מפה — שינוי כאן חל על מי שיש לו. להלבשת כולם: גוררים מפה מהסרגל על הבלוק.` : undefined}
             />,
           ),
+        ...settingGroups(placeSetting),
         // The block's design, as a table's: its saved designs, and its whole dressing onto other
         // tables in a pattern — a block landing on a block, a round or a rectangle at the same
         // relative places. The design pass's only.
@@ -1104,7 +1119,7 @@ export function Inspector({
         !!onDressTable && !!lead && blockDressed && G("pattern", LayoutGrid, "דפוס", "החלה על שולחנות", renderPattern(lead.id, undefined, true)),
         !!lead && !!onStyleTables && tableLookGroup(lead, (style) => onStyleTables(group.tableIds, style)),
       ],
-      ["members", "seating"],
+      ["members", "seating", "setting-piece"],
     );
   }
 
@@ -1438,7 +1453,7 @@ export function Inspector({
           !!onBlockCloth &&
           G(
             "cloth",
-            Shirt,
+            Tablecloth,
             "מפה",
             <ClothSummary cloth={covers[0]} />,
             <ClothFields
@@ -1446,7 +1461,7 @@ export function Inspector({
               options={clothOptions}
               onProduct={(productId) => onBlockCloth(selectedTableIds, { productId })}
               onShade={(variantId) => onBlockCloth(selectedTableIds, { variantId })}
-              onBorder={onBorder ? (b) => onBorder(covers.map((c) => c.id), b) : undefined}
+              onCloth={onCloth ? (part, patch, g) => onCloth(covers.map((c) => c.id), part, patch, g) : undefined}
               onAll={() => onApplyToAllTables(covers[0].id)}
               onRemove={() => onBlockCloth(selectedTableIds, "remove")}
               note={
@@ -2650,6 +2665,7 @@ export function Inspector({
         !!onBorder &&
           !!r &&
           takesBorder(r.product) &&
+          (r.product.category !== "tablecloths" || isRunner(r.product)) &&
           G(
             "border",
             Frame,
@@ -2691,8 +2707,10 @@ export function Inspector({
                     key={i}
                     checked={on.includes(i)}
                     onChange={(v) => {
-                      const next = v ? [...on, i] : on.filter((s) => s !== i);
-                      onEdgeSides(p.id, next.length === n ? null : next);
+                      // The plan's rule too (toggleKantSide): the last side on stays on.
+                      if (v === on.includes(i)) return;
+                      const next = toggleKantSide(kt, p.edgeSides, i);
+                      if (!sameKantSides(next, p.edgeSides)) onEdgeSides(p.id, next ?? null);
                     }}
                     label={label}
                   />
@@ -2865,7 +2883,7 @@ export function Inspector({
           chair={t.chairVariantId ?? ""}
           chairLabel="סוג הכיסא"
           onChair={onChair ? (variantId) => onChair(t.id, variantId) : undefined}
-          chairPattern={renderChairPattern ? (done) => renderChairPattern(t.id, done) : undefined}
+          chairPattern={renderChairPattern ? () => renderChairPattern(t.id) : undefined}
         >
           {/* Which sides are laid. The catalog row says what a table of this kind does (a head table
               faces the room); a table pushed against a wall on THIS plan says so here, for itself.
@@ -2916,7 +2934,7 @@ export function Inspector({
       !!cloth &&
         G(
           "cloth",
-          Shirt,
+          Tablecloth,
           "מפה",
           <ClothSummary cloth={cloth} />,
           <ClothFields
@@ -2924,12 +2942,13 @@ export function Inspector({
             options={clothOptions}
             onProduct={(productId) => onReplaceCloth(cloth.id, productId)}
             onShade={(variantId) => onVariant(cloth.id, variantId)}
-            // Its contour — the hem the plan draws round the table (ClothDrape).
-            onBorder={onBorder ? (b) => onBorder([cloth.id], b) : undefined}
+            // Its three parts — top, קונטור and skirt (EVE-130).
+            onCloth={onCloth ? (part, patch, g) => onCloth([cloth.id], part, patch, g) : undefined}
             onAll={() => onApplyToAllTables(cloth.id)}
             onRemove={() => onRemovePlacement(cloth.id)}
           />,
         ),
+      ...settingGroups(placeSetting),
       // What stands on it — the cloth is its own group above. A row selects that item. The design
       // pass's, like the dressing below it: the hall pass does not draw what stands on a table.
       !!onDressTable &&
@@ -2944,11 +2963,22 @@ export function Inspector({
       // Dressing: the designs saved from tables before it, and its whole dressing onto others in a
       // pattern. The design pass's — the hall pass lays tables out and does not dress them.
       !!onDressTable && G("designs", BookmarkPlus, "עיצובי שולחן", "שמירה והחלה", renderDesigns(t.id)),
-      !!onDressTable && count > 0 && G("pattern", LayoutGrid, "דפוס", "החלה על שולחנות", renderPattern(t.id)),
+      !!onDressTable && (count > 0 || !!t.setting?.pieces.length) && G("pattern", LayoutGrid, "דפוס", "החלה על שולחנות", renderPattern(t.id)),
       tableLookGroup(t, (style) => onStyleTable(t.id, style)),
     ],
-    ["seating", "cloth"],
+    ["seating", "cloth", "setting-piece"],
   );
+}
+
+/** The table's "סט כלי שולחן" group and, with a piece picked on the sketch, the piece's own — first,
+ *  as what was just pressed. */
+function settingGroups(panel: PlaceSettingPanel | undefined): PanelGroup[] {
+  if (!panel) return [];
+  const p = panel.piece;
+  return [
+    ...(p ? [G("setting-piece", p.icon ?? UtensilsCrossed, p.name, p.piece.venue ? "של האולם" : "שלנו", <PieceFields p={p} />)] : []),
+    G("setting", UtensilsCrossed, "סט כלי שולחן", settingSummary(panel.setting, panel.places), <SettingFields panel={panel} />),
+  ];
 }
 
 /** "#4", or "ללא מספור" — a table's (or a block's) ״שולחן״ group read back. */
@@ -3044,9 +3074,9 @@ function SeatingFields({
   chairLabel: string;
   /** Absent = no chair question. null = the studio's default again. */
   onChair?: (variantId: string | null) => void;
-  /** "Put this chair on other tables too" — the pattern panel, handed the close of the panel it
-   *  opens in (renderChairPattern). Absent = not offered. */
-  chairPattern?: (done: () => void) => ReactNode;
+  /** "Put this chair on other tables too" — the button that opens the דפוס dialog for the chair
+   *  (renderChairPattern). Absent = not offered. */
+  chairPattern?: () => ReactNode;
   note?: string;
   children?: ReactNode;
 }) {
@@ -3075,11 +3105,7 @@ function SeatingFields({
           />
           {/* The chair onto other tables by pattern — all, zig-zag, rows… — in both passes (the
               דפוס group, which carries the chair with the whole dressing, is the design pass's). */}
-          {chairPattern && chair !== null && (
-            <Popover label="החלת הכיסא על שולחנות נוספים" trigger="pill" triggerText="החלה על שולחנות נוספים…" chevron={false} side="beside" variant="picker">
-              {(close) => chairPattern(close)}
-            </Popover>
-          )}
+          {chairPattern && chair !== null && chairPattern()}
         </PanelRow>
       )}
       {seats > 0 && children}
@@ -3175,14 +3201,14 @@ function ClothSummary({ cloth }: { cloth: Placement }) {
   );
 }
 
-/** A worn cloth's fields — which cloth (a picker), its shade, its contour, onto every table, off.
+/** A worn cloth's fields — which cloth (a picker), its shade, its three parts, onto every table, off.
  *  One body for a table's cloth and a block's, which differ only in what each change reaches. */
 function ClothFields({
   cloth,
   options,
   onProduct,
   onShade,
-  onBorder,
+  onCloth,
   onAll,
   onRemove,
   note,
@@ -3192,7 +3218,7 @@ function ClothFields({
   options: { value: string; label: string }[];
   onProduct: (productId: string) => void;
   onShade: (variantId: string) => void;
-  onBorder?: (border: Border | null | undefined) => void;
+  onCloth?: OnCloth;
   onAll: () => void;
   onRemove: () => void;
   note?: string;
@@ -3204,7 +3230,7 @@ function ClothFields({
   return (
     <>
       {options.length > 1 ? (
-        <PickRow swatch={shade?.swatch} glyph={shade?.swatch ? undefined : <Shirt className="h-4 w-4 text-muted" strokeWidth={1.75} />} name={name} meta={shade?.name} pickerLabel="בחירת מפה" pickerIcon={Shirt}>
+        <PickRow swatch={shade?.swatch} glyph={shade?.swatch ? undefined : <Tablecloth className="h-4 w-4 text-muted" strokeWidth={1.75} />} name={name} meta={shade?.name} pickerLabel="בחירת מפה" pickerIcon={Tablecloth}>
           {(close) => (
             <OptionList
               options={options}
@@ -3230,10 +3256,9 @@ function ClothFields({
           <SwatchPicker options={shades} value={cloth.variantId} onChange={onShade} label="גוון המפה" />
         </div>
       )}
-      {onBorder && (
+      {onCloth && (
         <div className="mt-3 border-t border-border-soft pt-2">
-          <span className={fieldLabelClassName}>קונטור</span>
-          <BorderPanel own={cloth.border} row={cleanBorder(product?.appearance?.border)} category="tablecloths" onBorder={onBorder} idPrefix={`border-${cloth.id}`} />
+          <ClothParts cloth={cloth} product={product} swatch={shade?.swatch} onCloth={onCloth} />
         </div>
       )}
       {note && <Note>{note}</Note>}

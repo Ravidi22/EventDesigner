@@ -70,6 +70,8 @@ export const STONE_THICK_MM: readonly [number, number] = [2, 60];
 export const CUT_MAX_POINTS = 24;
 /** The most drawn stones a row may hold. */
 export const CUSTOM_STONES_MAX = 24;
+/** What the studio is told when an item already holds CUSTOM_STONES_MAX drawn stones. */
+export const CUSTOM_STONES_FULL = `אפשר עד ${CUSTOM_STONES_MAX} אבנים משלכם בפריט`;
 
 /** Every shape, in the picker's order. */
 export const STONE_SHAPE_KEYS: readonly StoneShape[] = ["octagon", "pear", "drop", "prism", "ball", "bead", "square", "star", "k9", "custom"];

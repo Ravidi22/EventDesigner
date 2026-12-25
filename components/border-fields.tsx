@@ -7,29 +7,27 @@
 // "ללא קונטור" (none on this plan, the vessel's null).
 import { RotateCcw, Trash2 } from "lucide-react";
 import { fringeOf, newBorder, newInner, type Border } from "@/lib/catalog/border";
+import { KANT_CATEGORY } from "@/lib/catalog/kant";
 import { Button } from "./button";
 import { Note, PanelRow } from "./inspector-bar";
 import { NumberField } from "./number-field";
 import { Swatch, SwatchField } from "./swatch-field";
+import { ColourPopover } from "./colour-picker";
 import { SwitchRow } from "./toggle";
 
-/** A colour that is never "none": SwatchField's swatch-as-button, without its clear. */
+/** A colour that is never "none": SwatchField's swatch-as-button, without its clear. It opens the
+ *  app's colour picker (components/colour-picker.tsx, EVE-142); a named or token colour that is not a
+ *  hex opens it on the app's violet, and the pick replaces it. */
 function ColourSwatch({ value, onChange, label }: { value: string; onChange: (colour: string) => void; label: string }) {
   return (
-    <label
-      className="relative inline-flex shrink-0 cursor-pointer rounded-md border border-border p-1 transition-colors hover:border-accent-line focus-within:border-accent focus-within:ring-2 focus-within:ring-accent-tint"
-      title={label}
+    <ColourPopover
+      label={label}
+      value={/^#[0-9a-f]{6}$/i.test(value) ? value : undefined}
+      onChange={onChange}
+      triggerClassName="inline-flex shrink-0 cursor-pointer rounded-md border border-border p-1 transition-colors hover:border-accent-line focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-tint aria-expanded:border-accent aria-expanded:ring-2 aria-expanded:ring-accent-tint"
     >
       <Swatch color={value} size={20} />
-      <input
-        type="color"
-        // A named or token colour cannot seed the native picker; it opens on black and the pick replaces it.
-        value={/^#[0-9a-f]{6}$/i.test(value) ? value : "#000000"}
-        onChange={(e) => onChange(e.target.value)}
-        aria-label={label}
-        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-      />
-    </label>
+    </ColourPopover>
   );
 }
 
@@ -41,6 +39,8 @@ const toMm = (cm: number) => Math.round(Math.max(0, cm) * 10);
  *  one entry. `category` decides the fringe's default (a rug has one, a cloth does not). */
 export function BorderFields({ border, category, onChange, idPrefix }: { border: Border; category: string; onChange: (border: Border) => void; idPrefix: string }) {
   const fringe = fringeOf(border, category);
+  // A קאנט's contour is ONE band along the bottom of its drop: no second band, no fringe.
+  const oneBand = category === KANT_CATEGORY;
   const set = (patch: Partial<Border>) => onChange({ ...border, ...patch });
   const withoutInner = (): Border => {
     const { inner: _inner, ...rest } = border;
@@ -55,6 +55,7 @@ export function BorderFields({ border, category, onChange, idPrefix }: { border:
       <PanelRow label="צבע">
         <ColourSwatch value={border.colour} onChange={(colour) => set({ colour })} label="צבע הקונטור" />
       </PanelRow>
+      {!oneBand && (
       <div className="mt-2 space-y-2">
         <SwitchRow
           checked={!!border.inner}
@@ -117,6 +118,7 @@ export function BorderFields({ border, category, onChange, idPrefix }: { border:
         )}
         {fringe.on && !border.fringeColour && <Note>בלי צבע משלהם — בצבע הקונטור.</Note>}
       </div>
+      )}
     </div>
   );
 }

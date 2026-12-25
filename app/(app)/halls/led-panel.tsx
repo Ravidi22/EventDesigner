@@ -12,6 +12,7 @@ import { Note, PanelRow, ltr } from "@/components/inspector-bar";
 import { NumberField } from "@/components/number-field";
 import { Button } from "@/components/button";
 import { Swatch } from "@/components/swatch-field";
+import { ColourPopover } from "@/components/colour-picker";
 
 /** The colours a strip is mostly bought in — warm white first; the field after them takes any. */
 const LED_COLOURS: { colour: string; name: string }[] = [
@@ -58,10 +59,16 @@ export function VenueLedPopover({ bare = false, feature, structure, apply }: { b
               <Swatch color={o.colour} size={18} />
             </button>
           ))}
-          <label className="relative cursor-pointer rounded-md border border-border p-1 hover:border-accent-line" title="צבע אחר">
+          {/* Any other colour: the app's colour picker (EVE-142). Every move writes, as the native
+              picker's every move did. */}
+          <ColourPopover
+            label="צבע אחר"
+            value={colour}
+            onChange={(hex) => re((_s, f) => ledColourPatch(f, hex))}
+            triggerClassName={"cursor-pointer rounded-md border p-1 transition-colors " + (LED_COLOURS.some((o) => o.colour === colour) ? "border-border hover:border-accent-line" : "border-accent ring-2 ring-accent-tint")}
+          >
             <Swatch color={LED_COLOURS.some((o) => o.colour === colour) ? undefined : colour} size={18} />
-            <input type="color" value={colour} onChange={(e) => re((_s, f) => ledColourPatch(f, e.target.value))} aria-label="צבע אחר" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
-          </label>
+          </ColourPopover>
         </div>
       </PanelRow>
       {rail && (rail.type === "wall" || rail.type === "side") && line && L > 0 && (

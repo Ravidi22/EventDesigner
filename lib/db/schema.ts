@@ -65,6 +65,7 @@ import type { QuoteLayout } from "@/lib/quotes/layout";
 import type { EventContact, EventPerson } from "@/lib/events/people";
 import type { SetupDay } from "@/lib/events/setup-day";
 import type { SetupRules } from "@/lib/production/setup-rules";
+import type { SavedColour } from "@/lib/colour/saved";
 import type { NotificationKind, NotificationPayload } from "@/lib/notifications/types";
 import type { EmailGroup } from "@/lib/notifications/email-groups";
 import type { SceneSettings } from "@/lib/scene/types";
@@ -74,10 +75,12 @@ import type { LinkState } from "@/lib/event-links/types";
 import type { IssuerSnapshot, PrintedFacts } from "@/lib/account/rules";
 import type { AuditAction, AuditPeople } from "@/lib/audit/types";
 import type { OrgKind } from "@/lib/auth/kinds";
+import type { LibraryData, LibraryKind } from "@/lib/catalog/library";
 import type {
   AllocationStatus,
   DocumentCredit,
   DocumentCustomer,
+  DocumentIssuer,
   DocumentKind,
   DocumentLine,
   DocumentPayment,
@@ -628,6 +631,9 @@ export const studioSettings = pgTable("studio_settings", {
   signatureUrl: text("signature_url"),
   /** Print בס״ד at the top of every page of the quote. */
   showBsd: boolean("show_bsd").notNull().default(false),
+  /** Whether a table's place setting gets its line on the quote (EVE-132). Off = the pieces are
+   *  still packed and ordered, only the quote leaves the line out (the venue's own china, say). */
+  quotePlaceSettings: boolean("quote_place_settings").notNull().default(true),
   /** How long an issued quote holds its price. Without it the price is open forever. */
   quoteValidityDays: integer("quote_validity_days").notNull().default(14),
   /** Payment schedule, cancellation, what is excluded — free text, one line per clause, printed
@@ -686,6 +692,10 @@ export const studioSettings = pgTable("studio_settings", {
    *  (lib/catalog/actions.ts adoptTableDesigns); nothing writes it any more. The column can be
    *  dropped once every environment has been read past that point. */
   tableDesigns: jsonb("table_designs").$type<TableDesign[]>(),
+  /** The studio's SAVED colours (SavedColour[], lib/colour/saved.ts) — the colour picker's "שמורים"
+   *  row, shared by everyone in the business (EVE-142). jsonb for checkpointOffsets' reason: a short
+   *  list (≤40) rewritten whole by lib/colour/actions.ts, never queried into. Null = none saved. */
+  savedColours: jsonb("saved_colours").$type<SavedColour[]>(),
   updatedAt: updated(),
 });
 
@@ -1221,6 +1231,28 @@ export const sketchTemplates = pgTable(
     updatedAt: updated(),
   },
   (t) => [index("sketch_templates_org_idx").on(t.organizationId)],
+);
+
+/** The library (part shapes Plan 8, lib/catalog/library-actions.ts): what a business keeps to use
+ *  again on any item — a finish, a part's form, a drawn stone, a free shape — under its own name.
+ *  Per organisation, studio or supplier. Using an entry COPIES its data into the product row, never
+ *  links it (spec 2026-12-08 DECIDE 12): renaming or deleting an entry never changes an item that
+ *  already used it, and nothing here is read by the build, the quote or the outputs. Its own table
+ *  rather than a jsonb list on studio_settings: that row is rewritten whole on every save, and a copy
+ *  of it goes stale (the doc_style lesson, spec 2026-11-29 §2.9). `data` is stored as
+ *  `cleanLibraryData` leaves it, and is cleaned again on read. */
+export const libraryItems = pgTable(
+  "library_items",
+  {
+    id: id(),
+    organizationId: orgId(),
+    kind: text("kind").$type<LibraryKind>().notNull(),
+    name: text("name").notNull(),
+    data: jsonb("data").$type<LibraryData>().notNull(),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [index("library_items_org_kind_idx").on(t.organizationId, t.kind)],
 );
 
 // ── Gallery ────────────────────────────────────────────────────────────────────────────────────
@@ -1803,7 +1835,9 @@ export const sceneLinks = pgTable(
  *  back with the row; a number is never handed out and then not stored.
  *
  *  `series` is the document kind (one sequence per kind, continuing forever — DECIDE 5 in the
- *  spec). A studio moving from another program types its next number once, on the settings screen,
+ *  spec), per ISSUER since EVE-136: `kind` for the business's own details, `kind@<legal entity id>`
+ *  for one of its legal entities, each a taxpayer with its own books (lib/billing/entities.ts
+ *  seriesOf). A studio moving from another program types its next number once, on the settings screen,
  *  while the series is still unused. */
 export const documentCounters = pgTable(
   "document_counters",
@@ -1813,6 +1847,52 @@ export const documentCounters = pgTable(
     next: integer("next").notNull().default(1),
   },
   (t) => [primaryKey({ columns: [t.organizationId, t.series] })],
+);
+
+/** LegalEntity (lib/billing/entities.ts, EVE-136) — a legal identity, other than the organisation's
+ *  own (studio_settings), that this business issues documents under: a partnership, a company. Its
+ *  documents run in their own series (`<kind>@<id>`), because each entity is its own taxpayer.
+ *
+ *  Never deleted once a document names it (lib/billing/entity-actions.ts refuses): the documents
+ *  carry their own frozen copy of it (`billing_documents.issuer`), but the series is the entity's
+ *  for as long as the books are kept. */
+export const legalEntities = pgTable(
+  "legal_entities",
+  {
+    id: id(),
+    organizationId: orgId(),
+    name: text("name").notNull(),
+    /** VatStatus — exempt | licensed | partnership | company. Text, as on studio_settings. */
+    vatStatus: text("vat_status").$type<VatStatus>().notNull().default("licensed"),
+    /** ע.מ / ח.פ / מספר שותפות, digits only. Unique within the business (an entity is one taxpayer). */
+    number: text("number").notNull(),
+    address: text("address").notNull().default(""),
+    phone: text("phone").notNull().default(""),
+    email: text("email").notNull().default(""),
+    logoUrl: text("logo_url"),
+    bankDetails: text("bank_details").notNull().default(""),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [uniqueIndex("legal_entities_org_number_key").on(t.organizationId, t.number)],
+);
+
+/** Which entity this business bills an event at a venue under (EVE-136). Keyed by the ISSUING
+ *  organisation and the venue — not a column on `venues`, because every business may open every
+ *  venue and an entity on the venue row would print its owner's ח.פ on a guest studio's invoice. No
+ *  row = the organisation's own details. */
+export const venueBillingEntities = pgTable(
+  "venue_billing_entities",
+  {
+    organizationId: orgId(),
+    venueId: uuid("venue_id")
+      .notNull()
+      .references(() => venues.id, { onDelete: "cascade" }),
+    entityId: uuid("entity_id")
+      .notNull()
+      .references(() => legalEntities.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.venueId] }), index("venue_billing_entities_entity_idx").on(t.entityId)],
 );
 
 /** BillingDocument (lib/billing/types.ts) — הזמנה, דרישת תשלום, חשבונית מס, קבלה, חשבונית מס-קבלה,
@@ -1861,6 +1941,10 @@ export const billingDocuments = pgTable(
     schedule: jsonb("schedule").$type<ScheduleItem[]>(),
     payment: jsonb("payment").$type<DocumentPayment>(),
     credit: jsonb("credit").$type<DocumentCredit>(),
+    /** The seller as printed (DocumentIssuer, EVE-136): the organisation's own details or one of its
+     *  legal entities, copied at issue and frozen with the rest. Null = issued before the column; the
+     *  page then reads the live settings, as it always did. */
+    issuer: jsonb("issuer").$type<DocumentIssuer>(),
     allocationNumber: text("allocation_number"),
     allocationStatus: text("allocation_status").$type<AllocationStatus>().notNull().default("n/a"),
     note: text("note").notNull().default(""),

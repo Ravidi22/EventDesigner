@@ -121,7 +121,7 @@ export function SurfacePicker({
                 <ImagePlus className="h-4 w-4 text-accent" strokeWidth={1.75} />
               )}
             </span>
-            <span className="w-full truncate text-center text-[10px] leading-tight text-ink-soft">{image ? "תמונה" : "תמונה משלך"}</span>
+            <span className="w-full line-clamp-2 text-center text-[10px] leading-tight text-ink-soft">{image ? "תמונה" : "תמונה משלך"}</span>
           </button>
         </div>
         <input

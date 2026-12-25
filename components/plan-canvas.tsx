@@ -4,6 +4,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { Crosshair, Maximize, Minus, Plus, Redo2, Ruler, RulerDimensionLine, Undo2, X, type LucideIcon } from "lucide-react";
 import type { Point, EdgeCurve, Entrance, Fixture, Column } from "@/lib/studio/hall";
 import { WindowGlazing } from "@/components/window-glazing";
+import { DOOR_LEAF_PX, DoorSymbol } from "@/components/door-symbol";
+import { doorLookOf, isGlazedLeaf, type DoorLeafStyle } from "@/lib/venues/door-look";
 import {
   edgePathD,
   edgeMidpoint,
@@ -2549,10 +2551,10 @@ export function PlanCanvas({
           lines up with an existing edge/vertex/centre. Drawn a viewport past the settled view on
           either side, so they still reach the edge of the screen while the view is being moved. */}
       {shownGuides.x !== null && (
-        <line x1={shownGuides.x} y1={span.minY} x2={shownGuides.x} y2={span.maxY} className="text-accent" stroke="currentColor" strokeWidth={1} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+        <line x1={shownGuides.x} y1={span.minY} x2={shownGuides.x} y2={span.maxY} className="pointer-events-none text-accent" stroke="currentColor" strokeWidth={1} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
       )}
       {shownGuides.y !== null && (
-        <line x1={span.minX} y1={shownGuides.y} x2={span.maxX} y2={shownGuides.y} className="text-accent" stroke="currentColor" strokeWidth={1} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+        <line x1={span.minX} y1={shownGuides.y} x2={span.maxX} y2={shownGuides.y} className="pointer-events-none text-accent" stroke="currentColor" strokeWidth={1} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
       )}
 
       {/* Equal-gap markers — a bar with an end tick drawn INSIDE each matching gap, so the two (or
@@ -3232,7 +3234,7 @@ export function EntranceDoor({
 }: {
   /** A window (a venue's StructureEntrance.kind) is the same handle over the same gap, with the
    *  glazing drawn across it instead of a leaf and its swing. */
-  entrance: Pick<Entrance, "distanceMm" | "widthMm" | "swingInward" | "doubleDoor"> & { kind?: "door" | "window"; hingeAt?: "a" | "b" };
+  entrance: Pick<Entrance, "distanceMm" | "widthMm" | "swingInward" | "doubleDoor"> & { kind?: "door" | "window"; hingeAt?: "a" | "b"; leafStyle?: DoorLeafStyle };
   a: Point;
   b: Point;
   /** The wall's own bow, if any — absent/null for a straight wall. Without this, every point below
@@ -3309,19 +3311,17 @@ export function EntranceDoor({
           Ink by default, same as a wall; accent on hover/selection, same as everything else here. */}
       <g className={selected ? "text-accent" : "text-ink-soft group-hover:text-accent"}>
         {window && <WindowGlazing a={gapStart} b={gapEnd} offsetMm={mm(2.5)} strokeWidth={selected ? 1.6 : 1.2} glassWidth={1} />}
-        {!window && door.leaves.map((leaf, i) => (
-          <g key={i}>
-            <line x1={leaf.hinge.x} y1={leaf.hinge.y} x2={leaf.tip.x} y2={leaf.tip.y} stroke="currentColor" strokeWidth={selected ? 2 : 1.5} vectorEffect="non-scaling-stroke" />
-            <path
-              d={`M ${leaf.tip.x} ${leaf.tip.y} A ${leaf.lenMm} ${leaf.lenMm} 0 0 ${leaf.sweepFlag} ${leaf.arcTo.x} ${leaf.arcTo.y}`}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={selected ? 1.4 : 1}
-              strokeDasharray={3}
-              vectorEffect="non-scaling-stroke"
-            />
-          </g>
-        ))}
+        {!window && (
+          <DoorSymbol
+            leaves={door.leaves}
+            glazed={isGlazedLeaf(doorLookOf(entrance).leafStyle)}
+            leafMm={mm(DOOR_LEAF_PX)}
+            strokeWidth={selected ? 1.6 : 1.2}
+            paper="var(--color-canvas)"
+            arcWidth={selected ? 1.4 : 1}
+            arcDash={3}
+          />
+        )}
       </g>
     </g>
   );

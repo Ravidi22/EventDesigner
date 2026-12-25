@@ -7,7 +7,7 @@ import { keepTouching, typedWidth } from "@/lib/design-document/edge-touch";
 import { deleteSketchTemplate, fetchSketchTemplateContent, fetchSketchTemplates, saveSketchTemplate, setSketchPhoto } from "@/lib/studio/sketch-actions";
 import { uploadFile } from "@/lib/files/upload";
 import type { SketchTemplateSummary } from "@/lib/studio/sketches";
-import type { BenchSide, BenchSpec, ChairRows, DesignDocumentContent, DesignTable, Placement, Point as DocPoint, RugPrint, StageBuild, StageEdgeKind, StagePiece, StageStair, StageTemplate } from "@/lib/design-document/types";
+import type { BenchSide, BenchSpec, ChairRows, DesignDocumentContent, DesignTable, PlaceSetting, Placement, Point as DocPoint, RugPrint, StageBuild, StageEdgeKind, StagePiece, StageStair, StageTemplate } from "@/lib/design-document/types";
 import { NEW_BLOCK, chairRowsCount, chairRowsLayout, chairRowsMove, cleanRows } from "@/lib/design-document/chair-rows";
 import { carriedRowsOf, rowsTool, rowsToolId } from "@/lib/studio/drag-payload";
 import { emptyDocument } from "@/lib/design-document/types";
@@ -29,7 +29,7 @@ import { productById } from "@/lib/catalog/storage";
 import type { Composition, Product } from "@/lib/catalog/types";
 import { remapShadeKeys } from "@/lib/catalog/finish";
 import { useCatalog } from "@/lib/catalog/use-catalog";
-import { CATEGORIES, CATEGORY_BY_ID, DESIGN_PASS_GROUPS, anchorOf, categoryInPass, isRunner, passGroups, placesOnce, type CategoryGroupId } from "@/lib/catalog/categories";
+import { CATEGORIES, CATEGORY_BY_ID, DESIGN_PASS_GROUPS, anchorOf, categoryInPass, isRunner, isSettingPiece, passGroups, placesOnce, type CategoryGroupId } from "@/lib/catalog/categories";
 import { builtInRug } from "@/lib/catalog/built-in";
 import { doorOpenings, nearestWall } from "@/lib/studio/anchor";
 import { curtainRail } from "@/lib/venues/curtain";
@@ -122,7 +122,7 @@ import { heldPieces, keepDeckPick } from "@/lib/studio/deck-move";
 import { crossesWalls, wallPolylines } from "@/lib/studio/wall-clip";
 import { WALL_HUG_MM } from "@/lib/design-document/stage";
 import { catalogBox, clampSize, footprintBounds, resizeAxes, resizeSpecOf, sizedFootprint } from "@/lib/studio/footprint";
-import { chipBox, dressBlockOf, dressingSpots, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
+import { chipBox, dressBlockOf, dressingSpots, kantTableOfTable, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
 import { arrange, clampToTable, fromTableFrame, spineOf, toTableFrame, type ArrangeKind, type TableBox } from "@/lib/design-document/dressing";
 import { alongRuns, runsParam, spanAlong } from "@/lib/studio/spine";
 import { blockTableBox } from "@/lib/design-document/block";
@@ -130,8 +130,8 @@ import { isVessel, takesVessel, vesselOf } from "@/lib/catalog/vessel";
 import { hungCopy, relativeSpot, type HeightWave, type OverFrame } from "@/lib/studio/hang-over";
 import { tableLine } from "@/lib/studio/table-patterns";
 import { DressingBar } from "./dressing-bar";
-import { TablePatternPicker, type PatternGroup } from "./table-pattern-picker";
-import { carriedDressing, coverOf, isBlock, landOn, memberAt, patternUnits, tableFrame, unitOf, unitsOf, type DressUnit } from "./dressing-units";
+import { ApplyTablesButton, ApplyTablesDialog, applyButtonLabel, type ApplyWhat, type PatternGroup } from "./apply-tables-dialog";
+import { carriedDressing, coverOf, isBlock, landOn, memberAt, patternUnits, tableFrame, unitOf, unitPlaces, unitsOf, type DressUnit } from "./dressing-units";
 import { clearanceSubjects, itemGeometry, type ItemGeometry } from "./plan-geometry";
 import { adoptHung, hangCentreOf, hangPointOf, hangTargetsOf, positionHungAt, tableUnderHang } from "./hang-targets";
 import { COVERABLE_FEATURES, adoptCovers, featureName, layCover, primeCovers } from "@/lib/studio/cover";
@@ -144,13 +144,17 @@ import { centreOver, hangHeightOf } from "@/lib/studio/hang";
 import { autoStack, floorStack, isStackable, landOnTop, restackTo, type StackBox, type StackEntry, type StackKind, type StackRef } from "@/lib/design-document/stacking";
 import { clipCount, copyBlocked, copySelection, heldClip, heldClipWasCut, holdClip, nextPasteStep, pasteInto, pasteOffset, type Clip } from "@/lib/studio/clipboard";
 import { arrowDelta, arrowsOwnedByControl } from "@/lib/studio/nudge";
-import { carryChair, chairNameOf, defaultChair, patternChair } from "@/lib/catalog/chairs";
+import { carryChair, chairNameOf, chairTravels, defaultChair, patternChair } from "@/lib/catalog/chairs";
+import { carrySetting, changedFromSet, cleanSetting, nearestSeat, PRESET_LABEL, SETTING_PRESETS, unitSetting, wornFrom } from "@/lib/design-document/place-setting";
+import { addPiece, laidPreset, movePiece, patchPiece, removePiece, retarget, seatDelta } from "@/lib/studio/setting-edit";
+import type { PlaceSettingPanel } from "./place-setting-group";
 import { escapeLeavesField, hasTextSelection, isShortcut, isTypingTarget } from "@/lib/keyboard";
 import { CatalogRail } from "./catalog-rail";
+import { KANT_CATEGORY, sideCount } from "@/lib/catalog/kant";
 import { HintPill, HintRow, SavePill, ViewCluster } from "@/components/canvas-chrome";
 import { Menu } from "@/components/menu";
 import { ProductDrawer, blankProduct } from "../catalog/product-drawer";
-import { clipOf, compositeShell, fromSelection, isTableSet } from "@/lib/catalog/composition";
+import { clipOf, compositeShell, fromSelection, isTableSet, settingRow } from "@/lib/catalog/composition";
 import { Inspector, type BenchPanel, type BenchPatch, type BenchSidePatch, type EdgeKindId, type InspectorProps, type LockPanel, type StageEdgeRow, type StageGroupPanel, type StagePanel, type SwapPanel } from "./inspector";
 import { AlignCenterVertical, BringToFront, ClipboardPaste, Copy, FlipHorizontal2, Group, Lock, LockOpen, PackagePlus, Pin, PinOff, RotateCw, ScanEye, Scissors, SendToBack, Square, Trash2, Ungroup, X } from "lucide-react";
 import { duplicateBeside, edgeClipLabel, edgeClipOf, pasteEdgeAt, type EdgeClip } from "@/lib/design-document/edge-copy";
@@ -372,6 +376,9 @@ function prunePerches(h: History): History {
   return present === h.present ? h : { ...h, present };
 }
 
+/** The דפוס dialog's subject (EVE-148): what is applied, from which table — and, for one item, which. */
+type ApplyDialogState = { kind: ApplyWhat["kind"]; sourceId: string; placementId?: string; asBlock?: boolean; selectedTableIds: string[] };
+
 export function StudioScreen({
   mode = "full",
   initialProducts,
@@ -402,6 +409,8 @@ export function StudioScreen({
   // drawer offers no delete from here (a row placed on this very plan is archived, not deleted — that
   // question belongs to /catalog).
   const [drawer, setDrawer] = useState<{ product: Product; mode: "new" | "edit" | "composite" } | null>(null);
+  // The tables a set opened from their "סט חדש" is for (EVE-147): worn once it is saved.
+  const newSetFor = useRef<string[] | null>(null);
   const [addedIds, setAddedIds] = useState<string[]>([]);
   const railCategories = useMemo(() => (mode === "hall" || mode === "design" ? CATEGORIES.filter((c) => categoryInPass(c.id, mode)) : CATEGORIES), [mode]);
   /** The categories the drawer offers: the pass's own, plus whatever the row being edited already is —
@@ -459,6 +468,13 @@ export function StudioScreen({
   // across a corner of the hall is how you get hold of them. One selected thing is the ordinary
   // case and still the only one the inspector has fields for.
   const [selected, setSelected] = useState<SelectionRef[]>([]);
+  // The דפוס dialog (EVE-148), open while set — what it applies, from which table.
+  const [applyDialog, setApplyDialog] = useState<ApplyDialogState | null>(null);
+  // A PLACE-SETTING PIECE picked on the sketch (EVE-132): which table's setting, which piece, and the
+  // place it was pressed at (arrows step in that seat's frame). Not a SelectionRef — the selection
+  // stays the TABLE (its block), so every table verb still works; the piece is read through
+  // `settingPiece` below, which drops it the moment its table is no longer selected or it is gone.
+  const [settingPick, setSettingPick] = useState<{ tableId: string; pieceId: string; place: number } | null>(null);
   // The 3D card on the sketch (./scene-preview.tsx) — whether it is up and how wide: this DEVICE's
   // preference (lib/studio/storage.ts), read once the screen is on the client (null until then, so the default is never written over what was stored). `sceneMounted`
   // is a one-way latch: from its first opening the pane stays mounted and closing only hides it,
@@ -547,13 +563,34 @@ export function StudioScreen({
   // The autosave queue (lib/studio/save-queue.ts): one write in the air at a time, and when it lands
   // what the server holds is compared with what the screen shows. It outlives this screen — see the
   // autosave effects below.
+  // The revision the drawing on screen was read at (StoredDocument.revision), sent with every save:
+  // when something else wrote the drawing meanwhile — an AI app (EVE-117 round 2), another device —
+  // the save is refused rather than written over it, and the screen reads the drawing again
+  // (`conflicted`, set below once the hint exists). Refs: read when a write FIRES.
+  const revision = useRef<string | undefined>(undefined);
+  const conflicted = useRef<(() => void) | undefined>(undefined);
+  // Set by a refused save until the drawing has been read again (the restore effect clears it):
+  // meanwhile nothing more is sent (PR #94 review) — a retry, a further edit or the screen's close()
+  // would each be refused at the same stale revision and start the reload over again.
+  const reloading = useRef(false);
   const [saves] = useState(
     () =>
       new SaveQueue<DesignDocumentContent>({
         delayMs: 500,
-        write: (next) => {
+        write: async (next) => {
           const id = eventId.current;
-          return id ? saveDocument(id, next) : saveScratch(next);
+          if (!id) return saveScratch(next);
+          if (reloading.current) return false;
+          const saved = await saveDocument(id, next, revision.current);
+          if (saved.conflict) {
+            // Not written. The revision is left as it was, so a retry before the reload lands is
+            // refused again rather than written over the newer drawing.
+            reloading.current = true;
+            conflicted.current?.();
+            return false;
+          }
+          revision.current = saved.revision;
+          return saved;
         },
       }),
   );
@@ -564,6 +601,13 @@ export function StudioScreen({
   const [restored, setRestored] = useState(false);
 
   const doc = history.present;
+  // "עדכון הסט" awaits the catalog save (#86 review): the tables it then moves are the drawing's
+  // tables AFTER the save, not the ones of the render it was pressed in, and one press at a time.
+  const latestTables = useRef(doc.tables);
+  useEffect(() => {
+    latestTables.current = doc.tables;
+  });
+  const updatingSet = useRef(false);
   /** What this pass draws. The hall pass (סקיצת אולם) is the furniture alone — tables, chairs,
    *  stages, bars — so the dressing the design pass puts on it is not drawn there: no cloth, no
    *  centrepiece, no chuppah, rug, drape or chandelier, nothing on a banquette. It is still in the
@@ -604,6 +648,8 @@ export function StudioScreen({
     // A studio with no events at all has nothing to attach a drawing to, so that one case still
     // reads the local scratch.
     const saved = event ? workspace?.document?.content : loadScratch();
+    revision.current = event ? (workspace?.document?.revision ?? "") : undefined;
+    reloading.current = false;
     if (saved) {
       // A drawing from before ceiling items were linked to their tables gets its links now, off the
       // drawing (hang-targets.ts adoptHung) — the one edit made on open. The queue is restored with
@@ -780,6 +826,14 @@ export function StudioScreen({
     });
   }, []);
 
+  // A save refused because the drawing changed elsewhere: say so, and read it again (the restore
+  // effect above takes the new drawing, its revision and a fresh undo history).
+  useEffect(() => {
+    conflicted.current = () => {
+      showHint("השרטוט עודכן ממקום אחר — נטען מחדש");
+      retryWorkspace();
+    };
+  });
   const showHint = (msg: string) => {
     setHint(msg);
     clearTimeout(hintTimer.current);
@@ -999,6 +1053,47 @@ export function StudioScreen({
       const compositeId = uid();
       addClip({ ...tagComposite(pasted, compositeId), composites: [{ id: compositeId, productId: product.id }] });
       return true;
+    }
+    // A SAVED PLACE SETTING (״סט כלי שולחן״, EVE-132): worn whole by the table under the pointer — its
+    // block too — in place of the setting it had. Off a table it has nowhere to go.
+    if (product.category === "place-settings") {
+      const t = tableUnder(doc.tables, { x, y });
+      const unit = t ? unitOf(units, t.id) : undefined;
+      const set = cleanSetting(product.appearance?.setting);
+      if (!t || !unit) {
+        showHint(`״${product.name}״ הוא סט כלי שולחן — מניחים אותו על שולחן`);
+        return false;
+      }
+      if (!set) {
+        showHint(`בסט ״${product.name}״ אין חלקים`);
+        return false;
+      }
+      act({ type: "setTableSetting", ids: unit.ids, setting: wornFrom(set, product.id) });
+      setSelected(unit.ids.map((tid) => ({ kind: "table" as const, id: tid })));
+      setSettingPick(null);
+      showHint(`״${product.name}״ ערוך על ${tableLabel(doc, t)}, בכל המקומות`);
+      return true;
+    }
+    // A SETTING PIECE (a plate, a glass, a fork…) let go on a seated table joins the table's setting
+    // where it fell, in front of the nearest place — and so at EVERY place of the table (its block).
+    // On a table with no seats, or off every table, it lands as any item does.
+    if (isSettingPiece(product.category)) {
+      const t = tableUnder(doc.tables, { x, y });
+      const unit = t ? unitOf(units, t.id) : undefined;
+      const places = unit ? unitPlaces(doc, unit) : [];
+      if (t && unit && places.length > 0) {
+        const place = nearestSeat(places, { x, y });
+        const pieceId = uid();
+        act({
+          type: "setTableSetting",
+          ids: unit.ids,
+          setting: addPiece(unitSetting(doc.tables, unit.ids)?.setting, places[place], { x, y }, defaultVariantId(product), product.category, () => pieceId),
+        });
+        setSelected(unit.ids.map((tid) => ({ kind: "table" as const, id: tid })));
+        setSettingPick({ tableId: unit.ids[0], pieceId, place });
+        showHint(`״${product.name}״ נוסף לסט — בכל ${places.length} המקומות`);
+        return true;
+      }
     }
     const cat = CATEGORY_BY_ID[product.category];
     const id = uid();
@@ -1352,6 +1447,9 @@ export function StudioScreen({
 
   const pick = useCallback(
     (ref: SelectionRef | null, additive: boolean) => {
+      // Any other press on the sketch lets go of a picked setting piece (a piece's own press never
+      // comes here — the setting layer takes it).
+      setSettingPick(null);
       let collapse = false;
       if (ref && !additive && ref.kind === "placement") {
         const key = `${ref.kind}:${ref.id}`;
@@ -1533,7 +1631,7 @@ export function StudioScreen({
     doc.placements.filter((p) => p.layer === "table" && p.tableId === tableId && resolve(p.variantId)?.anchor !== "table");
   /** Where what stands on a table is DRAWN — its own places, or its block's automatic layout when
    *  the block is laid out as one (dressBlockOf). Every reader of positions goes through this. */
-  const spotsOn = (t: DesignTable) => dressingSpots(t, chipsOn(t.id), dressBlockOf(doc.tables, t, chipsOn));
+  const spotsOn = (t: DesignTable) => dressingSpots(t, chipsOn(t.id), dressBlockOf(doc.tables, t, chipsOn), true);
   /** What hangs OVER a table (Placement.over) — its ceiling design, arranged and applied like its dressing. */
   const hungOn = (tableId: string) => doc.placements.filter((p) => p.layer === "ceiling" && p.over === tableId);
   /** Every table as the designer sees it — a lone table, or a whole BLOCK (./dressing-units.ts) — for
@@ -1545,6 +1643,31 @@ export function StudioScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [doc.tables, doc.groups, catalog],
   );
+  /** The canvas's hold on setting pieces (EVE-132): a press picks the piece and selects its table's
+   *  whole unit; a drag rewrites the unit's setting every frame as ONE undo entry. */
+  const settingPieceHandlers = useMemo(
+    () => ({
+      press: (tableId: string, pieceId: string, place: number) => {
+        const u = unitOf(units, tableId);
+        setSelected((u?.ids ?? [tableId]).map((id) => ({ kind: "table" as const, id })));
+        setSettingPick({ tableId, pieceId, place });
+      },
+      drag: (ids: string[], setting: PlaceSetting) => drag({ type: "setTableSetting", ids, setting }),
+      end: endDrag,
+    }),
+    [units, drag, endDrag],
+  );
+  /** The setting piece being edited — only while its table is (one of) the selection and the piece
+   *  is still in the setting; anything else is no piece, with nothing to clear. */
+  const settingPiece = useMemo(() => {
+    if (!settingPick || !selected.some((r) => r.kind === "table" && r.id === settingPick.tableId)) return null;
+    const t = doc.tables.find((x) => x.id === settingPick.tableId);
+    const unit = t ? unitOf(units, t.id) : undefined;
+    // The unit's setting, read as the sketch draws it (unitSetting) — never only the picked member's.
+    const setting = unit ? unitSetting(doc.tables, unit.ids)?.setting : undefined;
+    const piece = setting?.pieces.find((p) => p.id === settingPick.pieceId);
+    return t && unit && setting && piece ? { ...settingPick, table: t, setting, piece, unit } : null;
+  }, [settingPick, selected, doc.tables, units]);
   /** Every CLOTH in the catalog, every shade — what an incoming cloth recolours in place of adding a
    *  second one. A table wears one cloth, whatever product it is: spreading cream over a room where
    *  table 5 wears a different product's gold gave table 5 two cloths, both billed and packed. (A
@@ -5402,6 +5525,10 @@ export function StudioScreen({
     const source = doc.tables.find((t) => t.id === from.ids[0]);
     const chair = source ? patternChair(source, to.flatMap((u) => u.ids), mode, defaultChair() !== undefined) : null;
     if (chair) actions.push(chair);
+    // …and so is the place setting (EVE-132): the chair's rule, "add" only onto a table without one —
+    // the unit's setting as the sketch draws it (unitSetting), not only its first member's.
+    const setting = source ? carrySetting({ setting: unitSetting(doc.tables, from.ids)?.setting }, to.flatMap((u) => u.ids), mode, doc.tables) : null;
+    if (setting) actions.push(setting);
     batch(actions);
     const reseated = !!chair && doc.tables.some((t) => chair.ids.includes(t.id) && (t.chairVariantId ?? null) !== chair.variantId);
     return { count: to.length, ...(reseated && source ? { chair: chairNameOf(source) ?? "כיסא ברירת המחדל" } : {}) };
@@ -5445,7 +5572,9 @@ export function StudioScreen({
     }
     // What hangs over it, by its place and facing in the same frame — hangCopies carries it back out.
     for (const p of hungOver(unit)) keep(p, toTableFrame(frameTable, p.position), p.rotation - (unit.frame.rotation ?? 0));
-    if (!placements.some((p) => p.layer === "table")) return;
+    // …and the place setting it wore (EVE-132) — a table dressed with a setting alone is a design too.
+    const setting = unitSetting(doc.tables, unit.ids)?.setting;
+    if (!placements.some((p) => p.layer === "table") && !setting?.pieces.length) return;
     const arranged = unit.ids.some((id) => doc.tables.find((x) => x.id === id)?.arranged);
     const lone = !isBlock(unit) ? doc.tables.find((x) => x.id === unit.ids[0]) : undefined;
     const round = !!lone && ["circle", "ellipse"].includes(tableFootprint(lone).kind);
@@ -5458,7 +5587,7 @@ export function StudioScreen({
       styleTags: [],
       ...compositeShell(frame.widthMm, frame.depthMm),
       layer: "table",
-      composition: { tables: [], placements, groups: [], frame, ...(arranged ? { arranged: true } : {}), ...(chairVariantId ? { chairVariantId } : {}) },
+      composition: { tables: [], placements, groups: [], frame, ...(arranged ? { arranged: true } : {}), ...(chairVariantId ? { chairVariantId } : {}), ...(setting ? { setting } : {}) },
     };
     if (await saveProduct(product)) showHint(`״${name}״ נשמר בקטלוג — מלבישים בו כל שולחן מכאן, או גוררים אותו מהקטלוג`);
     else showHint("השמירה בקטלוג נכשלה — נסו שוב");
@@ -5505,6 +5634,12 @@ export function StudioScreen({
       const chair = carryChair({ chairVariantId: set.chairVariantId }, unit.ids, mode);
       if (chair) actions.push(chair);
     }
+    // …and its place setting, cleaned on the way in (a catalog row is read, not trusted).
+    const setting = cleanSetting(set.setting);
+    if (setting) {
+      const carried = carrySetting({ setting }, unit.ids, mode, doc.tables);
+      if (carried) actions.push(carried);
+    }
     batch(actions);
     showHint(
       mode === "replace"
@@ -5519,7 +5654,7 @@ export function StudioScreen({
     return (
       <TableDesignsPanel
         sets={tableSets}
-        canSave={!!unit && doc.placements.some((p) => p.layer === "table" && !!p.tableId && unit.ids.includes(p.tableId))}
+        canSave={!!unit && (doc.placements.some((p) => p.layer === "table" && !!p.tableId && unit.ids.includes(p.tableId)) || !!unitSetting(doc.tables, unit.ids))}
         onSave={(name) => void saveDesign(tableId, name)}
         onApply={(id, mode) => {
           const set = tableSets.find((x) => x.id === id);
@@ -5535,51 +5670,123 @@ export function StudioScreen({
     );
   };
 
-  /** The "which tables" panel, bound to a source table — and to one item on it, when that is what
-   *  is being applied rather than the whole table. `asBlock`: the source is the WHOLE block (its bar)
-   *  rather than one table of it, so "שאר הבלוק" is not offered. */
+  /** The דפוס dialog (EVE-148) — ONE window behind every "apply to other tables": a table's whole
+   *  design, its chair, its place setting, one item. The entries only open it (a button where the
+   *  inline picker used to sit); the selection for "שסימנתם" is read when it opens (DECIDE 3). */
+  const openApply = (kind: ApplyWhat["kind"], sourceId: string, placementId?: string, asBlock = false) =>
+    setApplyDialog({ kind, sourceId, placementId, asBlock, selectedTableIds: selected.filter((r) => r.kind === "table").map((r) => r.id) });
+
+  /** The button bound to a source table — and to one item on it, when that is what is being applied
+   *  rather than the whole table. `asBlock`: the source is the WHOLE block (its bar) rather than one
+   *  table of it, so "שאר הבלוק" is not offered. */
   const renderPattern = (sourceTableId: string, placementId?: string, asBlock = false) => (
-    <TablePatternPicker
-      tables={doc.tables}
-      units={units}
-      sourceId={sourceTableId}
-      noBlockMates={asBlock}
-      selectedTableIds={selected.filter((r) => r.kind === "table").map((r) => r.id)}
-      whole={!placementId}
-      item={(() => {
-        const p = placementId ? doc.placements.find((x) => x.id === placementId) : undefined;
-        return p ? { variantId: p.variantId, shades: shadesOf(p.variantId) } : undefined;
-      })()}
-      onApply={(groups, mode, inBlock) =>
-        placementId ? applyItemTo(placementId, groups, inBlock) : applyDressingFrom(sourceTableId, groups, mode, inBlock)
-      }
-    />
+    <ApplyTablesButton label={applyButtonLabel(placementId ? "item" : "table")} onOpen={() => openApply(placementId ? "item" : "table", sourceTableId, placementId, asBlock)} />
   );
 
-  /** The same "which tables" panel for the CHAIR alone (the ישיבה group's "החלה על שולחנות נוספים…"):
-   *  this table's chair — the default included — onto every table the pattern picks, a block whole.
-   *  In both passes: a chair is the hall's as much as the design's. One entry. */
-  const renderChairPattern = (sourceTableId: string, done: () => void) => (
-    <TablePatternPicker
-      tables={doc.tables}
-      units={units}
-      sourceId={sourceTableId}
-      selectedTableIds={selected.filter((r) => r.kind === "table").map((r) => r.id)}
-      whole={false}
-      onApply={(groups, _mode, inBlock) => {
-        const source = doc.tables.find((t) => t.id === sourceTableId);
-        if (!source) return;
-        const ids = targetUnits(groups.flatMap((g) => g.keys), inBlock)
-          .flatMap((u) => u.ids)
-          .filter((id) => id !== sourceTableId);
-        const chair = carryChair(source, [...new Set(ids)], "replace");
-        if (!chair) return;
-        act(chair);
-        showHint(`הכיסא הוחל על ${tablesWord(chair.ids.length)}`);
-        done();
-      }}
-    />
+  /** The same for the CHAIR alone (the ישיבה group): this table's chair — the default included — onto
+   *  every table the pattern picks, a block whole. In both passes: a chair is the hall's as much as the
+   *  design's. `asBlock` as renderPattern's: the block's own bar, so no "שאר הבלוק". */
+  const renderChairPattern = (sourceTableId: string, asBlock = false) => (
+    <ApplyTablesButton label={applyButtonLabel("chair")} onOpen={() => openApply("chair", sourceTableId, undefined, asBlock)} />
   );
+
+  /** What the open dialog applies, read from the document NOW — never a name kept from when it opened. */
+  const applyWhat = (d: ApplyDialogState): ApplyWhat | null => {
+    const source = doc.tables.find((t) => t.id === d.sourceId);
+    if (!source) return null;
+    const unit = unitOf(units, d.sourceId);
+    if (d.kind === "item") {
+      const p = d.placementId ? doc.placements.find((x) => x.id === d.placementId) : undefined;
+      if (!p) return null;
+      const r = resolve(p.variantId);
+      const shades = shadesOf(p.variantId);
+      const shade = shades.find((sh) => sh.id === p.variantId)?.name;
+      return { kind: "item", name: `${r?.product.name ?? "הפריט"}${shade && shades.length > 1 ? ` · ${shade}` : ""}`, variantId: p.variantId, shades };
+    }
+    if (d.kind === "chair") return { kind: "chair", name: chairNameOf(source) ?? "כיסא ברירת המחדל" };
+    const setting = unit ? unitSetting(doc.tables, unit.ids)?.setting : undefined;
+    const settingName = setting ? (catalog.find((c) => c.id === setting.fromId)?.name ?? "מותאם") : undefined;
+    if (d.kind === "setting") return setting && settingName ? { kind: "setting", name: settingName, pieces: setting.pieces.length } : null;
+    // A whole table: what stands on it and hangs over it, by name; the chair and the set — each read
+    // as the apply reads it (applyUnitDressing): from the whole unit and its FIRST table, or, "שאר
+    // הבלוק" (inBlock), from the source table alone.
+    return {
+      kind: "table",
+      travels: (mode, inBlock) => {
+        const ids = inBlock ? [d.sourceId] : (unit?.ids ?? [d.sourceId]);
+        const names = [
+          ...new Set(
+            doc.placements
+              .filter((x) => (x.layer === "table" && !!x.tableId && ids.includes(x.tableId)) || (x.layer === "ceiling" && !!x.over && ids.includes(x.over)))
+              .map((x) => resolve(x.variantId)?.product.name)
+              .filter((n): n is string => !!n),
+          ),
+        ];
+        const items = names.length === 0 ? undefined : names.length <= 3 ? names.join(", ") : `${names.slice(0, 2).join(", ")} ועוד ${names.length - 2}`;
+        const chairSource = doc.tables.find((t) => t.id === ids[0]) ?? source;
+        const chair = chairTravels(chairSource, mode, defaultChair() !== undefined) ? (chairNameOf(chairSource) ?? "כיסא ברירת המחדל") : undefined;
+        const worn = unitSetting(doc.tables, ids)?.setting;
+        return { items, chair, setting: worn ? (catalog.find((c) => c.id === worn.fromId)?.name ?? "מותאם") : undefined };
+      },
+    };
+  };
+
+  /** A unit's place setting alone onto the units a pattern picked (EVE-148) — the chair's rule
+   *  (carrySetting): "replace" makes them wear it, "add" gives it only to a table without one. Never
+   *  onto the source's own unit. Nothing to do says so and writes nothing. */
+  const applySettingTo = (sourceTableId: string, groups: PatternGroup[], mode: "add" | "replace", inBlock: boolean) => {
+    const fromTable = doc.tables.find((t) => t.id === sourceTableId);
+    const from = fromTable ? (inBlock ? soloUnit(fromTable) : unitOf(units, sourceTableId)) : undefined;
+    const setting = from ? unitSetting(doc.tables, from.ids)?.setting : undefined;
+    if (!from || !setting) return;
+    const to = targetUnits(groups.flatMap((g) => g.keys), inBlock).filter((u) => !u.ids.some((id) => from.ids.includes(id)));
+    const action = carrySetting({ setting }, to.flatMap((u) => u.ids), mode, doc.tables);
+    if (!action) {
+      showHint("לכל השולחנות האלה כבר יש סט");
+      return;
+    }
+    act(action);
+    showHint(`הסט הוחל על ${tablesWord(to.filter((u) => u.ids.some((id) => action.ids.includes(id))).length)}`);
+  };
+
+  /** The apply behind the dialog, per kind — each one `batch`/`act`, so one undo entry. */
+  const applyFromDialog = (d: ApplyDialogState, groups: PatternGroup[], mode: "add" | "replace", inBlock: boolean) => {
+    if (d.kind === "item") {
+      if (d.placementId) applyItemTo(d.placementId, groups, inBlock);
+      return;
+    }
+    if (d.kind === "table") {
+      applyDressingFrom(d.sourceId, groups, mode, inBlock);
+      return;
+    }
+    if (d.kind === "setting") {
+      applySettingTo(d.sourceId, groups, mode, inBlock);
+      return;
+    }
+    if (d.kind === "chair") {
+      const source = doc.tables.find((t) => t.id === d.sourceId);
+      if (!source) return;
+      const ids = targetUnits(groups.flatMap((g) => g.keys), inBlock)
+        .flatMap((u) => u.ids)
+        .filter((id) => id !== d.sourceId);
+      const chair = carryChair(source, [...new Set(ids)], "replace");
+      if (!chair) return;
+      act(chair);
+      showHint(`הכיסא הוחל על ${tablesWord(chair.ids.length)}`);
+    }
+  };
+
+  // The subject left the plan while the dialog was open (a delete or an undo that reached the plan, a
+  // change from elsewhere): the dialog is not drawn without it, and its state goes too — kept, it
+  // would open again by itself when the subject came back (PR #107 review). The button that opened it
+  // went with the subject, so the focus is handed to the plan rather than left on <body>.
+  const applyNow = applyDialog ? applyWhat(applyDialog) : null;
+  const applyGone = applyDialog !== null && applyNow === null;
+  useEffect(() => {
+    if (!applyGone) return;
+    setApplyDialog(null);
+    if (!document.activeElement || document.activeElement === document.body) columnRef.current?.querySelector<SVGSVGElement>('svg[tabindex="-1"]')?.focus();
+  }, [applyGone]);
 
   // "על כל השולחנות" — the whole room in one cloth, whatever each table's type. `replaces` is every
   // cloth in the catalog, so a table already dressed — in another shade or in another cloth
@@ -5824,7 +6031,22 @@ export function StudioScreen({
         if (activeEdge) {
           removeStair(activeEdge);
           setActiveEdge(null);
+        } else if (settingPiece) {
+          // A picked setting piece: THAT piece, at every place — the table stays.
+          act({ type: "setTableSetting", ids: settingPiece.unit.ids, setting: removePiece(settingPiece.setting, settingPiece.pieceId) });
+          setSettingPick(null);
         } else deleteSelection();
+      } else if (!typing && !mod && !e.defaultPrevented && settingPiece && !arrowsOwnedByControl(e.target as Element | null) && arrowDelta(e)) {
+        // A picked setting piece steps a tenth of what a table does (1 cm, Shift 5 cm, Alt 1 mm), on
+        // the screen's axes read in the frame of the place it was picked at — at every place.
+        e.preventDefault();
+        const d = arrowDelta(e)!;
+        const places = unitPlaces(doc, settingPiece.unit);
+        const frame = places[settingPiece.place] ?? places[0];
+        if (frame) {
+          const step = seatDelta(frame, { x: d.dx / 10, y: d.dy / 10 });
+          act({ type: "setTableSetting", ids: settingPiece.unit.ids, setting: movePiece(settingPiece.setting, settingPiece.pieceId, step.x, step.y) });
+        }
       } else if (!typing && !mod && !e.defaultPrevented && e.key.startsWith("Arrow") && nudgeDressing(e.key, e.shiftKey)) {
         e.preventDefault();
       } else if (!typing && !mod && !e.defaultPrevented && !dressing && !stageFill && !activeEdge && !arrowsOwnedByControl(e.target as Element | null) && arrowDelta(e)) {
@@ -5842,7 +6064,8 @@ export function StudioScreen({
         // One step back at a time: a tool first (the fill tool with its area already drawn), then
         // the edge item, then the selection, then — with nothing left selected — the zone eye and
         // the active layer, which are what keep the empty-selection bar on screen.
-        if (stageFill?.phase === "pick") {
+        if (settingPiece) setSettingPick(null);
+        else if (stageFill?.phase === "pick") {
           // A picked deck first; the tool itself on the next Escape.
           if (stageFill.picked) pickDeck(null);
           else setStageFill(null);
@@ -5859,7 +6082,7 @@ export function StudioScreen({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [deleteSelection, copy, cut, paste, duplicate, groupAny, ungroupAny, selectAll, restack, selected, docRefs, toggleLock, activeEdge, removeStair, stageFill, deckKey, pickDeck, dressing, nudgeDressing, backToGroup, copyEdge, cutEdge, duplicateEdge, pasteEdge]);
+  }, [deleteSelection, copy, cut, paste, duplicate, groupAny, ungroupAny, selectAll, restack, selected, docRefs, toggleLock, activeEdge, removeStair, stageFill, deckKey, pickDeck, dressing, nudgeDressing, backToGroup, copyEdge, cutEdge, duplicateEdge, pasteEdge, settingPiece, act, doc]);
 
   // --- the right-click menu ------------------------------------------------------------------------
   // The same verbs the bar offers, where the pointer already is. The menu is built the instant the
@@ -6063,7 +6286,140 @@ export function StudioScreen({
 
   // The selection's two parts — the quick bar in the dock and the groups in the end panel — are ONE
   // component rendered twice over this ONE object, so each kind's derived numbers live in one place.
+  // THE PLACE SETTING of the selected table — a lone table, or one whole block, and nothing else in
+  // the selection (EVE-132). The design pass's only: the hall pass lays tables out, not their plates.
+  const settingUnit = (() => {
+    if (mode === "hall" || selected.length === 0 || selected.some((r) => r.kind !== "table")) return undefined;
+    const u = unitOf(units, selected[0].id);
+    return u && u.ids.length === selected.length && selected.every((r) => u.ids.includes(r.id)) ? u : undefined;
+  })();
+  // The set tiles' drawings (EVE-147): the studio's sets and the presets laid with its rows, ONCE per
+  // catalog — a drag frame re-renders the panel, and a fresh setting per tile would redraw every one.
+  const setTileSources = useMemo(() => {
+    const sets = catalog.filter((c) => !c.archived && c.category === "place-settings" && c.appearance?.setting?.pieces.length);
+    let i = 0;
+    const previewId = () => `preview-${i++}`;
+    const presets = SETTING_PRESETS.map((k) => ({ k, laid: laidPreset(k, catalog, previewId, defaultVariantId) })).filter((p) => p.laid.pieces.length);
+    return { sets, presets };
+  }, [catalog]);
+  const placeSettingPanel = ((): PlaceSettingPanel | undefined => {
+    if (!settingUnit) return undefined;
+    const ids = settingUnit.ids;
+    const setting = unitSetting(doc.tables, ids)?.setting;
+    const write = (next: PlaceSetting | null) => act({ type: "setTableSetting", ids, setting: next });
+    const piece = settingPiece && ids.includes(settingPiece.tableId) ? settingPiece.piece : undefined;
+    const row = piece ? resolve(piece.variantId)?.product : undefined;
+    const keepSpare = (laid: PlaceSetting): PlaceSetting => (setting?.spareRate !== undefined ? { ...laid, spareRate: setting.spareRate } : laid);
+    // The studio's saved sets (EVE-147, board 3), then the presets laid with its rows.
+    const { sets, presets } = setTileSources;
+    // Changed from its set: DERIVED — against the recipe it was worn with (an older copy of a set
+    // edited since is not "changed"), else against the set's row (DECIDE 6).
+    const fromRow = setting?.fromId ? catalog.find((c) => c.id === setting.fromId && !c.archived) : undefined;
+    const fromRecipe = fromRow?.appearance?.setting;
+    return {
+      setting,
+      places: unitPlaces(doc, settingUnit).length,
+      tiles: [
+        ...sets.map((c) => ({
+          key: c.id,
+          label: c.name,
+          setting: c.appearance!.setting!,
+          on: setting?.fromId === c.id,
+          onPick: () => {
+            const set = cleanSetting(c.appearance?.setting);
+            if (set) write(keepSpare(wornFrom(set, c.id)));
+            setSettingPick(null);
+          },
+        })),
+        ...presets.map(({ k, laid }) => ({
+          key: `preset:${k}`,
+          label: PRESET_LABEL[k],
+          setting: laid,
+          onPick: () => {
+            write(keepSpare(laidPreset(k, catalog, uid, defaultVariantId)));
+            setSettingPick(null);
+          },
+        })),
+      ],
+      onNewSet: () => {
+        // The catalog's set editor, on this table's setting (or קלאסי): saved, the table wears it.
+        newSetFor.current = ids;
+        setDrawer({ product: settingRow("", "", setting ?? laidPreset("classic", catalog, uid, defaultVariantId)), mode: "new" });
+      },
+      changed:
+        setting && fromRow && fromRecipe && changedFromSet(setting, fromRecipe)
+          ? {
+              name: fromRow.name,
+              onUpdate: async () => {
+                if (updatingSet.current) return;
+                updatingSet.current = true;
+                try {
+                  const { fromId: _f, fromStamp: _s, spareRate: _r, ...recipe } = setting;
+                  void _f;
+                  void _s;
+                  void _r;
+                  // The pieces go back to the set; its own spare % stays the set's (this table's is its own).
+                  const saved = fromRecipe.spareRate === undefined ? recipe : { ...recipe, spareRate: fromRecipe.spareRate };
+                  const answer = await saveCatalogRow({ ...fromRow, appearance: { ...fromRow.appearance!, setting: saved } });
+                  if (answer !== true) {
+                    showHint(typeof answer === "string" ? answer : "עדכון הסט נכשל — נסו שוב");
+                    return;
+                  }
+                  const steps = retarget(latestTables.current, fromRow.id, fromRecipe, setting, ids);
+                  batch(steps);
+                  const others = steps.reduce((n, s) => n + s.ids.length, 0) - ids.length;
+                  showHint(`״${fromRow.name}״ עודכן בקטלוג${others > 0 ? ` ובעוד ${others === 1 ? "שולחן אחד" : `${others} שולחנות`} באירוע` : ""}`);
+                } finally {
+                  updatingSet.current = false;
+                }
+              },
+            }
+          : undefined,
+      onRemove: () => {
+        write(null);
+        setSettingPick(null);
+      },
+      // The set alone onto other tables (EVE-148, answer 5a) — from the whole block when a block is it.
+      applyButton: setting?.pieces.length ? (
+        <ApplyTablesButton label={applyButtonLabel("setting")} onOpen={() => openApply("setting", ids[0], undefined, isBlock(settingUnit))} />
+      ) : undefined,
+      onSave: setting?.pieces.length
+        ? async (name) => {
+            if (await saveProduct(settingRow(uid(), name, setting))) showHint(`״${name}״ נשמר בקטלוג — גוררים אותו על כל שולחן`);
+            else showHint("השמירה בקטלוג נכשלה — נסו שוב");
+          }
+        : undefined,
+      onSpare: (pct) => {
+        if (setting) write({ ...setting, spareRate: Math.max(0, Math.min(100, Math.round(pct))) });
+      },
+      piece:
+        piece && setting && settingPiece
+          ? {
+              piece,
+              name: row?.name ?? "חלק",
+              kind: CATEGORY_BY_ID[row?.category ?? ""]?.label ?? "",
+              icon: CATEGORY_BY_ID[row?.category ?? ""]?.icon,
+              swatch: shadesOf(piece.variantId).find((sh) => sh.id === piece.variantId)?.swatch,
+              options: catalog.filter((c) => !c.archived && c.category === row?.category).map((c) => ({ value: c.id, label: c.name })),
+              productId: row?.id ?? "",
+              folds: row?.category === "napkins",
+              onSwap: (productId) => {
+                const next = productById(productId);
+                if (next) write(patchPiece(setting, piece.id, { variantId: defaultVariantId(next) }));
+              },
+              onVenue: (venue) => write(patchPiece(setting, piece.id, { venue })),
+              onFold: (fold) => write(patchPiece(setting, piece.id, { fold })),
+              onRemove: () => {
+                write(removePiece(setting, piece.id));
+                setSettingPick(null);
+              },
+            }
+          : undefined,
+    };
+  })();
+
   const inspectorProps: Omit<InspectorProps, "part"> = {
+    placeSetting: placeSettingPanel,
     selection: sole,
     selectedCount: selected.length,
     feature: featurePanel,
@@ -6115,6 +6471,13 @@ export function StudioScreen({
     onHangOverDressing: hangOverDressing,
     onVessel: (ids, vessel) => act({ type: "setPlacementVessel", ids, vessel }),
     onBorder: (ids, border) => act({ type: "setPlacementBorder", ids, border }),
+    // A cloth's part (EVE-130): a colour drag is ONE undo entry — its frames amend it, its end closes it.
+    onCloth: (ids, part, patch, gesture) => {
+      if (gesture === "commit") return endDrag();
+      const action: Action = { type: "setPlacementCloth", ids, part, patch };
+      if (gesture === "live") drag(action);
+      else act(action);
+    },
     onAisle: (ids, patch) => act({ type: "setPlacementAisle", ids, patch }),
     onClimb: (id, edit) => act({ type: "setPlacementClimb", id, ...edit }),
     onApplyToAllTables: spreadCloth,
@@ -6384,6 +6747,8 @@ export function StudioScreen({
             onCornerPlacement={(id, corners) => drag({ type: "setPlacementCorners", id, corners })}
             onSpanPlacement={(id, span) => drag({ type: "setPlacementSpan", id, span })}
             onRailPlacement={(id, rail) => drag({ type: "setPlacementRail", id, rail })}
+            settingPieces={mode === "hall" ? undefined : settingPieceHandlers}
+            selectedSettingPiece={settingPiece ? { tableId: settingPiece.tableId, pieceId: settingPiece.pieceId } : null}
             onDropProduct={dropProduct}
             onScale={(v) => {
               mmPerPx.current = v;
@@ -6542,6 +6907,7 @@ export function StudioScreen({
             onExitDressing={() => setDressing(null)}
             onArrangeDressing={(tableId, positions) => drag({ type: "arrangeDressing", tableId, positions })}
             onArrangeBlock={(positions) => drag({ type: "arrangeOnTables", positions })}
+            onSetEdgeSides={(id, sides) => act({ type: "setPlacementEdgeSides", id, sides: sides ?? null })}
           />
           {/* A client sent changes: the review over the canvas (the line that says so is in the hint
               row, below). */}
@@ -6562,6 +6928,10 @@ export function StudioScreen({
                 if ("error" in r) {
                   showHint(r.error);
                 } else {
+                  // The merged drawing was written by resolveProposal: the next autosave goes at the
+                  // revision IT left, or this screen would be told its own approval came from
+                  // elsewhere, reload, and lose the Ctrl+Z just promised (PR #94 review).
+                  if ("revision" in r && r.revision) revision.current = r.revision;
                   if (accepted.length) act({ type: "loadDocument", content: merged });
                   showHint(accepted.length ? "השינויים נכנסו לסקיצה · Ctrl+Z מבטל" : "התשובה נשלחה ללקוח");
                 }
@@ -6667,7 +7037,7 @@ export function StudioScreen({
                     const sel = selected.filter((r) => r.kind === "placement");
                     if (sel.length === 1) hangOverDressing(sel[0].id, wave);
                   }}
-                  picker={renderPattern(dressingTable.id)}
+                  onPattern={() => openApply("table", dressingTable.id)}
                   designs={renderDesigns(dressingTable.id)}
                   onClose={() => setDressing(null)}
                 />
@@ -6738,6 +7108,14 @@ export function StudioScreen({
                     : `לחצו על צד של הבמה או של מפלס — שם ${stageTool.edgeKind === "bench" ? "יעמוד הבנקט" : stageTool.edgeKind === "barrier" ? "יעמוד המחסום" : "יעמדו המדרגות"} · לחיצה על קטע פתוח ממלאת את כולו · Esc ליציאה`}
               </HintPill>
             )}
+            {/* A קאנט picked on a table: its sides are lines on the plan (KantSideHandles). */}
+            {!placing &&
+              (() => {
+                const sel = selected.length === 1 && selected[0].kind === "placement" ? doc.placements.find((x) => x.id === selected[0].id) : undefined;
+                if (!sel || sel.stage || sel.locked || !sel.tableId || resolve(sel.variantId)?.product.category !== KANT_CATEGORY) return null;
+                const table = doc.tables.find((t) => t.id === sel.tableId);
+                return table && sideCount(kantTableOfTable(table)) > 1 ? <HintPill tone="quiet">לחיצה מוסיפה או מסירה צד</HintPill> : null;
+              })()}
             {placing && <HintPill>{`לחיצה על התוכנית מציבה את ״${placing.name}״ · Esc לביטול`}</HintPill>}
             {/* Cloth being drawn in the air — what the next press does, standing while the tool is up. */}
             {rodTool && !rodDraw && (
@@ -7024,6 +7402,18 @@ export function StudioScreen({
           />
         )}
       </div>
+      {applyDialog && applyNow && (
+        <ApplyTablesDialog
+          tables={doc.tables}
+          units={units}
+          sourceId={applyDialog.sourceId}
+          noBlockMates={applyDialog.asBlock}
+          selectedTableIds={applyDialog.selectedTableIds}
+          what={applyNow}
+          onApply={(groups, mode, inBlock) => applyFromDialog(applyDialog, groups, mode, inBlock)}
+          onClose={() => setApplyDialog(null)}
+        />
+      )}
       <ProductDrawer
         product={drawer?.product ?? null}
         internal={mode === "full"}
@@ -7034,6 +7424,7 @@ export function StudioScreen({
         // No onDelete: the drawer shows no delete from the studio (see `drawer`).
         onClose={() => {
           setDrawer(null);
+          newSetFor.current = null;
           // A "שטיח מותאם…" let go unsaved lays nothing (a save has already taken it — addProduct).
           coverPending.current = null;
         }}
@@ -7073,6 +7464,15 @@ export function StudioScreen({
       return answer;
     }
     setAddedIds((ids) => [p.id, ...ids]);
+    // A set made from a table's "סט חדש" (EVE-147): that table — its block — wears it at once.
+    const wearer = newSetFor.current;
+    newSetFor.current = null;
+    if (p.category === "place-settings" && wearer) {
+      const set = cleanSetting(p.appearance?.setting);
+      if (set) act({ type: "setTableSetting", ids: wearer, setting: wornFrom(set, p.id) });
+      showHint(`״${p.name}״ נשמר בקטלוג והשולחן לובש אותו`);
+      return answer;
+    }
     if (aim) {
       layCarpet(aim, defaultVariantId(p));
       showHint(`${p.name} נוסף לקטלוג והונח ${aim.kind === "stage" ? "על הבמה" : `על ${aim.name}`} — המחיר נקבע בקטלוג`);

@@ -14,6 +14,7 @@ export type AuditAction =
   | "billing.cancelled"
   | "billing.credited"
   | "billing.original_marked"
+  | "billing.entity_changed"
   | "event.deleted"
   | "product.deleted"
   | "export.downloaded"
@@ -26,7 +27,12 @@ export type AuditAction =
   | "ai.connected"
   | "ai.disconnected"
   | "ai.products_created"
-  | "ai.product_updated";
+  | "ai.product_updated"
+  | "ai.supplier_saved"
+  | "ai.event_created"
+  | "ai.event_updated"
+  | "ai.design_changed"
+  | "ai.quote_draft_saved";
 
 /** Every action, in the order the screen's groups list them. */
 export const AUDIT_ACTIONS: readonly AuditAction[] = [
@@ -42,6 +48,7 @@ export const AUDIT_ACTIONS: readonly AuditAction[] = [
   "billing.cancelled",
   "billing.credited",
   "billing.original_marked",
+  "billing.entity_changed",
   "event.deleted",
   "product.deleted",
   "export.downloaded",
@@ -55,6 +62,11 @@ export const AUDIT_ACTIONS: readonly AuditAction[] = [
   "ai.disconnected",
   "ai.products_created",
   "ai.product_updated",
+  "ai.supplier_saved",
+  "ai.event_created",
+  "ai.event_updated",
+  "ai.design_changed",
+  "ai.quote_draft_saved",
 ];
 
 /** The screen's filter chips (spec §5.9). */
@@ -73,6 +85,9 @@ export const AUDIT_GROUP: Record<AuditAction, AuditGroup> = {
   "billing.cancelled": "documents",
   "billing.credited": "documents",
   "billing.original_marked": "documents",
+  // EVE-136: a legal entity added, edited or removed, or a venue moved onto one — whose name, number
+  // and bank account the next document prints.
+  "billing.entity_changed": "documents",
   "event.deleted": "deletions",
   "product.deleted": "deletions",
   "export.downloaded": "account",
@@ -88,6 +103,11 @@ export const AUDIT_GROUP: Record<AuditAction, AuditGroup> = {
   "ai.disconnected": "ai",
   "ai.products_created": "ai",
   "ai.product_updated": "ai",
+  "ai.supplier_saved": "ai",
+  "ai.event_created": "ai",
+  "ai.event_updated": "ai",
+  "ai.design_changed": "ai",
+  "ai.quote_draft_saved": "ai",
 };
 
 export const AUDIT_GROUP_LABEL: Record<AuditGroup, string> = {

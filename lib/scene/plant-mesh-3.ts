@@ -454,7 +454,7 @@ const grevilleaSprig: SprigBuilder = (m, o0, dir, up, len, rnd, a) => {
     const L = len * 0.3 * (1 - 0.35 * t) * (0.85 + 0.3 * rnd());
     const rib = arc(p, out, up, L, 0.1, 0.4, 6);
     tubeInto(a, rib, 0.6, 0.35, 0.6, 3);
-    pinnaeAlong(m, rib, up, { pairs: 9, t0: 0.1, size: (s) => L * 0.3 * (1 - 0.6 * s), ratio: 0.12, angle: 0.95, shape: "needle", fold: 0.1, droop: 0.15, rows: 3, dark: 0.5, light: 0.85 }, rnd);
+    pinnaeAlong(m, rib, up, { pairs: 8, t0: 0.1, size: (s) => L * 0.3 * (1 - 0.6 * s), ratio: 0.12, angle: 0.95, shape: "needle", fold: 0.1, droop: 0.15, rows: 3, dark: 0.5, light: 0.85 }, rnd);
   }
 };
 
@@ -586,26 +586,22 @@ const splitFanBlade: Blade = (m, base, dir, up, L) => {
 const LEAF_BACK = 0.75;
 /** A big leaf's whole stem: its petiole standing up, bowed to the front, the blade leaning out over it. */
 export const leafStem =
-  (blade: Blade, o: { pet: number; r: number; lean: number; extra?: number }): StemBuilder =>
+  (blade: Blade, o: { pet: number; r: number; lean: number }): StemBuilder =>
   (len, rnd) => {
     const st: StemMesh = { heads: emptyMesh(), green: emptyMesh() };
     const acc = emptyMesh();
-    const leaves = 1 + (o.extra ?? 0);
-    for (let k = 0; k < leaves; k++) {
-      const az = k === 0 ? Math.PI / 2 : Math.PI / 2 + (k % 2 ? 1 : -1) * 1.9;
-      const scale = k === 0 ? 1 : 0.8;
-      const pet = len * o.pet * scale;
-      const lean0: V3 = [Math.cos(az) * 0.08, Math.sin(az) * 0.08, 1];
-      const path = arc([0, 0, 0], unit(lean0), [Math.cos(az), Math.sin(az), 0], pet, 0, -0.25, 10);
-      tubeInto(st.green, path, Math.max(1.5, len * o.r), Math.max(1, len * o.r * 0.7), 0.6, 6);
-      const end = along(path, 1);
-      const out: V3 = [Math.cos(az), Math.sin(az), 0];
-      const bdir = unit(add(end.d, mul(out, o.lean - LEAF_BACK)));
-      // Held up and turned to the front, as a cut leaf stands in a vase — its face set to the BACK, so its
-      // droop carries the tip forward and down over the petiole (laid nearly flat, the blade was seen
-      // edge-on; a face to the front curled the tip back).
-      blade(st.green, end.p, bdir, mul(out, -1), (len - pet) * scale, rnd, acc);
-    }
+    const az = Math.PI / 2;
+    const pet = len * o.pet;
+    const lean0: V3 = [Math.cos(az) * 0.08, Math.sin(az) * 0.08, 1];
+    const path = arc([0, 0, 0], unit(lean0), [Math.cos(az), Math.sin(az), 0], pet, 0, -0.25, 10);
+    tubeInto(st.green, path, Math.max(1.5, len * o.r), Math.max(1, len * o.r * 0.7), 0.6, 6);
+    const end = along(path, 1);
+    const out: V3 = [Math.cos(az), Math.sin(az), 0];
+    const bdir = unit(add(end.d, mul(out, o.lean - LEAF_BACK)));
+    // Held up and turned to the front, as a cut leaf stands in a vase — its face set to the BACK, so its
+    // droop carries the tip forward and down over the petiole (laid nearly flat, the blade was seen
+    // edge-on; a face to the front curled the tip back).
+    blade(st.green, end.p, bdir, mul(out, -1), len - pet, rnd, acc);
     if (acc.positions.length) st.accent = acc;
     return st;
   };
@@ -734,7 +730,9 @@ function jointedReed(m: BloomMesh, a: BloomMesh | null, path0: V3[], len: number
     }
   }
   const tip = along(path, 1);
-  tubeInto(a ?? m, [tip.p, add(tip.p, mul(tip.d, r * 4))], r * 0.85, 0.3, a ? 0.75 : 0.35, 6);
+  // The tip's cone is 4 r long, but never past 5% of the reed (a 40 mm sprig on its 1.2 mm floor radius
+  // reached 1.07× its length, PR #87 review).
+  tubeInto(a ?? m, [tip.p, add(tip.p, mul(tip.d, Math.min(r * 4, len * 0.05)))], r * 0.85, 0.3, a ? 0.75 : 0.35, 6);
 }
 const equisetumSprig: SprigBuilder = (m, o0, dir, up, len, rnd) => jointedReed(m, null, arc(o0, dir, up, len * 0.95, 0.06, 0.04, 8), len, Math.max(1.2, len * 0.012), rnd);
 const chondroSprig: SprigBuilder = (m, o0, dir, up, len, rnd, a) => jointedReed(m, a, arc(o0, dir, up, len * 0.95, 0.06, 0.04, 8), len, Math.max(1, len * 0.009), rnd);
@@ -873,7 +871,7 @@ const pittosporumSprig = branchy({
   leaves: (m, path, L, _main, rnd) => {
     // Crowded and broad enough to read as foliage, not twigs (the board).
     leavesAlong(m, path, Z, { n: 9, t0: 0.2, t1: 0.85, size: () => L * 0.17, ratio: 0.46, shape: "ovate", rise: 0.5, droop: 0.3, light: 0.98, rows: 4 }, rnd);
-    leavesAlong(m, path, Z, { n: 3, t0: 0.92, t1: 1, size: () => L * 0.17, ratio: 0.46, shape: "ovate", set: "whorl", rise: 0.9, droop: 0.4, light: 1, rows: 4 }, rnd);
+    leavesAlong(m, path, Z, { n: 3, t0: 0.92, t1: 1, size: () => L * 0.17, ratio: 0.46, shape: "ovate", set: "whorl", rise: 0.9, droop: 0.4, light: 1, rows: 3 }, rnd);
   },
 });
 
@@ -885,7 +883,7 @@ const myrtleSprig = branchy({
   stemR: 0.005,
   shootLen: 0.55,
   spread: 0.45,
-  leaves: (m, path, L, main, rnd) => leavesAlong(m, path, Z, { n: main ? 22 : 12, t0: 0.1, t1: 1, size: () => Math.max(8, L * (main ? 0.09 : 0.14)), ratio: 0.46, shape: "ovate", set: "opp", rise: 1.0, droop: 0.15, dark: 0.55, light: 0.98, rows: 3 }, rnd),
+  leaves: (m, path, L, main, rnd) => leavesAlong(m, path, Z, { n: main ? 22 : 12, t0: 0.1, t1: 1, size: () => Math.max(Math.min(8, L * 0.1), L * (main ? 0.09 : 0.14)), ratio: 0.46, shape: "ovate", set: "opp", rise: 1.0, droop: 0.15, dark: 0.55, light: 0.98, rows: 3 }, rnd),
 });
 
 /** Olive (זית): thin branches, narrow silvery lance leaves in pairs. */
@@ -948,7 +946,7 @@ const murrayaSprig = branchy({
       const rl = L * (main ? 0.2 : 0.3);
       const rachis = arc(p, out, Z, rl, 0.1, 0.3, 4);
       tubeInto(m, rachis, 0.5, 0.35, 0.5, 3);
-      pinnaeAlong(m, rachis, Z, { pairs: 2, t0: 0.3, size: () => rl * 0.42, ratio: 0.45, angle: 0.8, shape: "ovate", fold: 0.2, droop: 0.25, alt: true, tip: rl * 0.48, rows: 4, dark: 0.55, light: 0.95 }, rnd);
+      pinnaeAlong(m, rachis, Z, { pairs: 2, t0: 0.3, size: () => rl * 0.42, ratio: 0.45, angle: 0.8, shape: "ovate", fold: 0.2, droop: 0.25, alt: true, tip: rl * 0.48, rows: 3, dark: 0.55, light: 0.95 }, rnd);
     }
   },
 });
@@ -1030,7 +1028,7 @@ const ligustrumSprig = branchy({
   shootLen: 0.5,
   spread: 0.7,
   leaves: (m, path, L, _main, rnd, a) => {
-    leavesAlong(m, path, Z, { n: 4, t0: 0.2, t1: 0.75, size: () => L * 0.17, ratio: 0.5, shape: "ovate", set: "opp", rise: 0.5, droop: 0.35, dark: 0.4, light: 0.85, rows: 5 }, rnd);
+    leavesAlong(m, path, Z, { n: 4, t0: 0.2, t1: 0.75, size: () => L * 0.17, ratio: 0.5, shape: "ovate", set: "opp", rise: 0.5, droop: 0.35, dark: 0.4, light: 0.85, rows: 4 }, rnd);
     const top = along(path, 0.82);
     for (let i = 0; i < 6; i++) {
       const [u, v] = across(top.d, Z);
@@ -1111,7 +1109,10 @@ const schinusSprig: SprigBuilder = (m, o0, dir, up, len, rnd) => {
   }
 };
 
-/** Dusty miller (סביון מאפיר): a bunch of silver felted leaves, broad and deeply lobed, rippled. */
+/** Dusty miller (סביון מאפיר): a bunch of silver felted leaves, broad and deeply lobed, rippled. Its lobes
+ *  are leaflets off a strip of blade, as a philodendron's (cut out of one grid they read as paper bags on
+ *  the board) — short, broad and round. */
+const dustyLeaf = lobedBlade({ lobes: 4, core: 0.12, lobe: 0.32, ratio: 0.3, dark: 0.75, light: 1, grid: [8, 4, 5, 4] });
 const dustySprig: SprigBuilder = (m, o0, dir, up, len, rnd) => {
   const d = unit(dir);
   const [face, side] = across(d, up);
@@ -1121,9 +1122,7 @@ const dustySprig: SprigBuilder = (m, o0, dir, up, len, rnd) => {
     const stalk = arc(o0, out, up, len * 0.35 * (0.7 + 0.4 * rnd()), 0.1, 0.1, 4);
     tubeInto(m, stalk, Math.max(1, len * 0.006), 0.6, 0.7, 4);
     const end = along(stalk, 1);
-    // Its lobes are leaflets off a strip of blade, as a philodendron's (cut out of one grid they read as
-    // paper bags on the board) — short, broad and round.
-    lobedBlade({ lobes: 4, core: 0.12, lobe: 0.32, ratio: 0.3, dark: 0.75, light: 1, grid: [8, 4, 5, 4] })(m, end.p, end.d, up, len * 0.5 * (0.8 + 0.3 * rnd()), rnd, m);
+    dustyLeaf(m, end.p, end.d, up, len * 0.5 * (0.8 + 0.3 * rnd()), rnd, m);
   }
 };
 
@@ -1292,8 +1291,10 @@ function mossInto(m: BloomMesh, c: V3, along0: V3, up: V3, L: number, W: number,
 const mossSprig: SprigBuilder = (m, o0, dir, up, len, rnd) => mossInto(m, add(o0, mul(unit(dir), len * 0.5)), dir, up, len * 0.9, len * 0.45, rnd);
 const mossStem: StemBuilder = (len, rnd) => {
   const st: StemMesh = { heads: emptyMesh(), green: emptyMesh() };
-  // A tray's worth whatever the row's height says (a low row made it a blob 7 cm across on the board).
-  const R = Math.max(110, Math.min(len * 0.3, 160));
+  // A tray's worth whatever the row's height says (a low row made it a blob 7 cm across on the board) —
+  // but never past the r its part reports (r = len: a 120 mm row's 110 mm floor reached 158 mm, PR #87
+  // review), so a very low row is a smaller tray.
+  const R = Math.min(Math.max(110, len * 0.3), 160, len / 2.2);
   mossInto(st.green, [0, 0, 0], X, Z, R * 2, R * 2, rnd);
   return st;
 };
@@ -1324,7 +1325,7 @@ const ananHead: HeadBuilder = (m, rnd) => {
     }
   }
 };
-const ananStem: StemBuilder = (len, rnd, seed) => {
+const ananStem: StemBuilder = (len, _rnd, seed) => {
   const st: StemMesh = { heads: emptyMesh(), green: emptyMesh() };
   const r = Math.min(len * 0.3, 160);
   const stalk = arc([0, 0, 0], Z, X, Math.max(40, len - r * 1.6), 0, -0.08, 10);
@@ -1338,7 +1339,6 @@ const ananStem: StemBuilder = (len, rnd, seed) => {
   }
   const top = along(stalk, 1);
   headAt(st, ananHead, add(top.p, mul(top.d, r * 0.5)), top.d, r, seed);
-  void rnd;
   return st;
 };
 
