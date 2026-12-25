@@ -17,6 +17,7 @@ import { db } from "@/lib/db";
 import { appointments, googleConnections, googleEventLinks } from "@/lib/db/schema";
 import { toAppointment } from "@/lib/appointments/db-mapping";
 import type { Appointment } from "@/lib/appointments/types";
+import { refuseInView } from "@/lib/admin/in-view";
 import { googleConfig, requireGoogleConfig } from "./config";
 import { open, seal } from "./secret-box";
 import { exchangeCode, fetchGoogleEmail, isRevoked, refreshAccessToken } from "./oauth";
@@ -501,6 +502,10 @@ export const REVOKE_TIMEOUT_MS = 10_000;
  *  neither may a Google that never answers: each try is cut off after `timeoutMs`, or one hung call
  *  would stall the whole erase sweep (PR #5 re-review). */
 export async function revokeRefreshTokens(tokens: readonly string[], timeoutMs = REVOKE_TIMEOUT_MS): Promise<void> {
+  // Never in an operator's read-only view (EVE-41, PR #118 review): disconnect() revokes BEFORE its
+  // delete, which the view's database then refuses, so the owner's real token would die at Google while
+  // the row stayed. Refused here, the one place every caller goes through, and before the first fetch.
+  refuseInView();
   for (const token of tokens) {
     await fetch("https://oauth2.googleapis.com/revoke", {
       method: "POST",

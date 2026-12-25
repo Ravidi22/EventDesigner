@@ -160,3 +160,31 @@ export function reasonOf(v: unknown): string | null {
 
 /** The most rows a list returns; the screen says so under a capped table. */
 export const LIST_CAP = 500;
+
+/** DECIDE 9 (D4): a view lasts at most half an hour, then ends by itself. */
+export const VIEW_MINUTES = 30;
+
+/** What a refused change says during a view (the ViewAs board's toast). Here, not in ./in-view.ts, so
+ *  the browser's band can say it without importing the server's read-only mark. */
+export const VIEW_ONLY = "השינוי לא נשמר. זו צפייה בלבד.";
+
+/** How long a view lasted, in whole minutes (at least 1), or null while it is live (EVE-41 view-as).
+ *  An unended row past its end lasted until `endsAt`. */
+export function viewMinutes(view: { startedAt: Date; endsAt: Date; endedAt: Date | null }, now: Date = new Date()): number | null {
+  const end = view.endedAt ?? (view.endsAt <= now ? view.endsAt : null);
+  if (!end) return null;
+  return Math.max(1, Math.round((end.getTime() - view.startedAt.getTime()) / 60_000));
+}
+
+/** The business's own audit line for a view (the OwnerLog board): how long, and that nothing changed. */
+export function viewedLine(minutes: number | null): string {
+  if (minutes === null) return "צוות Eve צופה בעסק עכשיו, לקריאה בלבד.";
+  const span = minutes === 1 ? "דקה אחת" : `${minutes} דק׳`;
+  return `צוות Eve צפה בעסק למשך ${span}, לקריאה בלבד. שום דבר לא שונה.`;
+}
+
+/** The band's countdown: whole minutes left, rounded up, never below 0. */
+export function minutesLeft(endsAt: string | Date, now: Date = new Date()): number {
+  const ms = new Date(endsAt).getTime() - now.getTime();
+  return ms <= 0 ? 0 : Math.ceil(ms / 60_000);
+}

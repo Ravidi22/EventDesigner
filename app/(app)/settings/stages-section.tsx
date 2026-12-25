@@ -6,6 +6,7 @@ import { RISER_MAX_MM, TREAD_MM } from "@/lib/design-document/stage";
 import { NumberField } from "@/components/number-field";
 import { SwitchRow } from "@/components/toggle";
 import { Panel, SavedFlag, StudioFields, ViewOnlyFlag } from "./ui";
+import { useViewOnly } from "@/components/view-only";
 
 // How the studio's stages are checked and built.
 //
@@ -34,8 +35,10 @@ export function StagesSection({ initialRules, onRules, editable }: { initialRule
   const [saved, setSaved] = useState(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const viewOnly = useViewOnly(); // an operator's read-only view (EVE-41): not sent, no "נשמר" flash
   // The save still waiting out its 600ms is SENT when the section closes, never dropped (the quote
-  // panel's rule, PR #128 review): leaving a moment after a change showed it saved and lost it.
+  // panel's rule, PR #128 review): leaving a moment after a change showed it saved and lost it. Under
+  // a view nothing is ever pending (`write` stops first), so closing sends nothing.
   const pending = useRef<StageRules | null>(null);
   useEffect(
     () => () => {
@@ -52,6 +55,7 @@ export function StagesSection({ initialRules, onRules, editable }: { initialRule
     if (!editable) return;
     const next = { ...rules, ...patch };
     setRules(next);
+    if (viewOnly.active) return viewOnly.refused();
     onRules(next);
     clearTimeout(saveTimer.current);
     pending.current = next;

@@ -186,6 +186,7 @@ import { flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-car
 import { pieceName } from "@/lib/studio/stage-rim";
 import { NumberingFields, RemovedFeaturesList, SketchList } from "./document-groups";
 import { ArchiveRestore, Armchair, ArrowLeftRight, Circle, Flower2, Lamp, Layers, LayoutTemplate, ListOrdered, Palette, Puzzle, ShieldAlert, TriangleAlert, type LucideIcon } from "lucide-react";
+import { useViewOnly } from "@/components/view-only";
 
 /** The end panel's list: a small glyph per plane for a row with no shade of its own. */
 const PLANE_ICON: Record<Plane, LucideIcon> = { tables: Circle, table: Flower2, floor: Square, ceiling: Lamp };
@@ -578,6 +579,9 @@ export function StudioScreen({
   // meanwhile nothing more is sent (PR #94 review) — a retry, a further edit or the screen's close()
   // would each be refused at the same stale revision and start the reload over again.
   const reloading = useRef(false);
+  // An Eve operator's read-only view of this business (EVE-41): the drawing is not sent at all, and the
+  // toast says why. Postgres would refuse it anyway (lib/db/read-only.ts); this only does not try.
+  const viewOnly = useViewOnly();
   const [saves] = useState(
     () =>
       new SaveQueue<DesignDocumentContent>({
@@ -585,6 +589,10 @@ export function StudioScreen({
         write: async (next) => {
           const id = eventId.current;
           if (!id) return saveScratch(next);
+          if (viewOnly.active) {
+            viewOnly.refused();
+            return false;
+          }
           if (reloading.current) return false;
           const saved = await saveDocument(id, next, revision.current);
           if (saved.conflict) {

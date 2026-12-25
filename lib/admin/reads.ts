@@ -9,6 +9,7 @@
 import { and, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, max, or, sql, type SQL } from "drizzle-orm";
 import {
   accessRequests,
+  adminViews,
   authAccounts,
   billingDocuments,
   designDocuments,
@@ -24,8 +25,8 @@ import {
 import type { Database } from "@/lib/audit/write";
 import type { OrgKind } from "@/lib/auth/kinds";
 import type { Session } from "@/lib/auth/session";
-import { LIST_CAP, SINCE_DAYS, stateOf, type BusinessFilter, type PeopleFilter } from "./rules";
-import type { BusinessDetail, BusinessRow, BusinessesView, PersonRow } from "./types";
+import { LIST_CAP, SINCE_DAYS, stateOf, viewMinutes, type BusinessFilter, type PeopleFilter } from "./rules";
+import type { BusinessDetail, BusinessRow, BusinessesView, PersonRow, ViewRow } from "./types";
 import { isOperator } from "@/lib/access/gate";
 
 /** The walls in a structure, 0 for anything malformed — the SQL form of "drew a hall". */
@@ -284,6 +285,34 @@ export async function businessDetail(database: Database, organizationId: string,
     lastDesignAt: design?.at ? new Date(design.at).toISOString() : null,
     isOperatorsOwn: organizationId === operator.organizationId,
   };
+}
+
+/** The יומן צפייה tab: every view-as by every operator, newest first, the last VIEWS_SHOWN. */
+export const VIEWS_SHOWN = 200;
+export async function viewsList(database: Database, now: Date = new Date()): Promise<ViewRow[]> {
+  const rows = await database
+    .select({
+      id: adminViews.id,
+      startedAt: adminViews.startedAt,
+      endsAt: adminViews.endsAt,
+      endedAt: adminViews.endedAt,
+      operatorName: users.name,
+      operatorEmail: users.email,
+      orgId: organizations.id,
+      orgName: organizations.name,
+    })
+    .from(adminViews)
+    .innerJoin(users, eq(users.id, adminViews.operatorUserId))
+    .innerJoin(organizations, eq(organizations.id, adminViews.organizationId))
+    .orderBy(desc(adminViews.startedAt), desc(adminViews.id))
+    .limit(VIEWS_SHOWN);
+  return rows.map((r) => ({
+    id: r.id,
+    operator: { name: r.operatorName || null, email: r.operatorEmail },
+    business: { id: r.orgId, name: r.orgName },
+    startedAt: r.startedAt.toISOString(),
+    minutes: viewMinutes(r, now),
+  }));
 }
 
 /** How many wait on the waitlist — the רשימת המתנה tab's count. */

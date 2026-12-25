@@ -125,7 +125,9 @@ export interface ShellUser {
   operator?: boolean;
 }
 
-export function AppShell({ children, user }: { children: ReactNode; user: ShellUser }) {
+/** `band`: the strip across the very top while an Eve operator views this business (EVE-41,
+ *  components/view-as-band.tsx). Null otherwise, and the shell is exactly as it always was. */
+export function AppShell({ children, user, band = null }: { children: ReactNode; user: ShellUser; band?: ReactNode }) {
   const pathname = usePathname() || "";
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
@@ -202,8 +204,8 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
     router.refresh();
   };
 
-  return (
-    <div dir="rtl" className="flex h-dvh w-full gap-3 overflow-hidden bg-bg p-3 print:block print:h-auto print:overflow-visible print:p-0">
+  const shell = (
+    <div dir="rtl" className={`flex ${band ? "min-h-0 flex-1" : "h-dvh"} w-full gap-3 overflow-hidden bg-bg p-3 print:block print:h-auto print:overflow-visible print:p-0`}>
       {/* Sidebar — a floating card on the bg plane: subtle rounded corners, a soft lift, ink
           text, one muted accent. Internal panels (nav, profile, venue switcher) use a smaller
           radius than this outer card so the nesting reads as proportional, not arbitrary.
@@ -387,6 +389,13 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
             has no bearing on where it appears. */}
         {dialogMounted && <EventDialog open={creating} onClose={() => setCreating(false)} />}
       </div>
+    </div>
+  );
+  if (!band) return shell;
+  return (
+    <div dir="rtl" className="flex h-dvh w-full flex-col bg-bg print:block print:h-auto">
+      {band}
+      {shell}
     </div>
   );
 }

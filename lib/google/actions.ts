@@ -11,6 +11,7 @@
 // User-correctable failures return `{ error }`; authorization failures throw. Next redacts thrown
 // messages in production, and "התחבר מחדש" is not something to redact.
 import { afterResponse } from "@/lib/after";
+import { inViewAs } from "@/lib/admin/in-view";
 import { currentActor } from "@/lib/db/org";
 import { revalidateAppointments, revalidateSettings } from "@/lib/db/revalidate";
 import { checkRedirectUri, googleConfig } from "./config";
@@ -149,6 +150,8 @@ export async function syncGoogleNow(): Promise<{ pushed: number; failed: number 
 export async function fetchGoogleBusy(fromISO: string, toISO: string): Promise<BusyBlock[]> {
   const { userId, organizationId } = await currentActor();
   if (!userId) return [];
+  // An operator's view (EVE-41): the owner's own Google calendars are not read on their behalf.
+  if (inViewAs()) return [];
 
   const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
   if (!ISO_DATE.test(fromISO) || !ISO_DATE.test(toISO)) throw new Error("window must be yyyy-mm-dd");

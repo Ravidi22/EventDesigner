@@ -31,6 +31,7 @@ import { oauthProvider } from "@better-auth/oauth-provider";
 import { APIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { isReadOnly } from "@/lib/db/read-only";
 import { dropEveryAiConnection } from "@/lib/ai-connections/revoke";
 import {
   authAccounts,
@@ -344,8 +345,14 @@ async function stampLastSeen(database: Database, userId: string | undefined): Pr
 type Auth = ReturnType<typeof buildAuth>;
 const holder = globalThis as typeof globalThis & { __eveAuth?: Auth };
 
-/** The Better Auth instance, built on first use. */
+/** The Better Auth instance, built on first use.
+ *
+ *  It keeps the database handle it was built with for the life of the process, so it must never be
+ *  first built inside an operator's read-only view (EVE-41): it would hold the READ-ONLY pool, and every
+ *  sign-in afterwards, anyone's, would fail. Cannot happen in the app (currentSession() builds it, to
+ *  read the cookie, before the view marks the request), and if it ever did, it fails here, loudly. */
 export function auth(): Auth {
+  if (!holder.__eveAuth && isReadOnly()) throw new Error("auth() first built inside a read-only view");
   holder.__eveAuth ??= buildAuth();
   return holder.__eveAuth;
 }

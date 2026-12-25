@@ -1,6 +1,6 @@
 // npm run check:admin — the admin console's pure rules (EVE-41, lib/admin/rules.ts): a business's
 // state chip, "drew a hall", the storage figure, and how the lists read a date.
-import { daysWaiting, formatBytes, summaryLine, lastSeenLabel, parseBusinessFilter, parseId, parsePeopleFilter, stateOf, STATE_LABEL, type BusinessState } from "./rules";
+import { daysWaiting, formatBytes, summaryLine, lastSeenLabel, minutesLeft, parseBusinessFilter, parseId, parsePeopleFilter, stateOf, STATE_LABEL, viewedLine, viewMinutes, type BusinessState } from "./rules";
 
 const failures: string[] = [];
 const assert = (c: boolean, m: string) => {
@@ -64,6 +64,17 @@ assert(parseBusinessFilter({ since: "ever", kind: "venue", search: "  x  " }).se
 assert(parseBusinessFilter({ since: "forever", kind: "bank" }).since === "week" && parseBusinessFilter({ kind: "bank" }).kind === null, "unknown values fall back");
 assert(parseBusinessFilter({ search: "a".repeat(200) }).search.length === 80, "search is cut to 80");
 assert(parsePeopleFilter({ who: "disabled" }).who === "disabled" && parsePeopleFilter({ who: "x" }).who === "all", "the people filter");
+
+// ── View as: how long, the business's line, the band's countdown. ────────────────────────────────
+const at = (m: number) => new Date(now.getTime() + m * 60_000);
+assert(viewMinutes({ startedAt: now, endsAt: at(30), endedAt: at(18) }, at(40)) === 18, "ended after 18 minutes");
+assert(viewMinutes({ startedAt: now, endsAt: at(30), endedAt: null }, at(10)) === null, "still live");
+assert(viewMinutes({ startedAt: now, endsAt: at(30), endedAt: null }, at(45)) === 30, "never ended: it lasted until its end");
+assert(viewMinutes({ startedAt: now, endsAt: at(30), endedAt: at(0.1) }, at(1)) === 1, "a glance is one minute, never 0");
+assert(viewedLine(18) === "צוות Eve צפה בעסק למשך 18 דק׳, לקריאה בלבד. שום דבר לא שונה.", "the OwnerLog line");
+assert(viewedLine(1).includes("דקה אחת") && viewedLine(null).includes("עכשיו"), "one minute, and a live view");
+assert(minutesLeft(at(24).toISOString(), at(0)) === 24 && minutesLeft(at(23.2), at(0)) === 24, "minutes left round up");
+assert(minutesLeft(at(-1), at(0)) === 0, "never below zero");
 
 if (failures.length) {
   for (const f of failures) console.error(`FAIL: ${f}`);

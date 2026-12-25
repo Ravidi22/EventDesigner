@@ -15,12 +15,15 @@
 //     Caching on globalThis is what survives the re-evaluation.
 //
 // A SECOND, READ-ONLY POOL (EVE-41): when the request is marked read-only (./read-only.ts — an
-// operator viewing a business), db() returns a client whose every session starts with
-// default_transaction_read_only, so Postgres refuses any write. Lazy too: most processes never open it.
+// operator viewing a business), db() returns a client that runs every statement in a read-only
+// transaction of its own and never touches a session's settings (./read-only-pool.ts), so Postgres
+// refuses the request's writes and nothing outlives a transaction on a pooled server connection. Lazy
+// too: most processes never open it.
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema";
 import { isReadOnly } from "./read-only";
+import { readOnlyClient } from "./read-only-pool";
 
 type Pool = ReturnType<typeof postgres>;
 type Db = ReturnType<typeof drizzle<typeof schema>>;
@@ -31,6 +34,9 @@ const holder = globalThis as typeof globalThis & {
   __eveReadPool?: Pool;
   __eveReadDb?: Db;
 };
+
+/** Connections per pool, the writable one and the read-only one alike (see db() below). */
+const POOL_MAX = 10;
 
 function databaseUrl(): string {
   const url = process.env.DATABASE_URL;
@@ -56,26 +62,21 @@ export function db(): Db {
   // `max` is deliberately small. Each Postgres connection costs 1–3MB of server RAM, and a pooled
   // serverless deployment multiplies whatever number sits here by the number of live instances.
   // Ten is plenty for one studio; the ceiling that matters is the provider's, not this app's.
-  holder.__evePool ??= postgres(url, { max: 10, idle_timeout: 20, connect_timeout: 10 });
+  // The read-only pool below takes the same number (PR #118 re-review): a view's statement holds its
+  // connection for four round trips, so a page's parallel reads need as many connections, not fewer.
+  holder.__evePool ??= postgres(url, { max: POOL_MAX, idle_timeout: 20, connect_timeout: 10 });
   holder.__eveDb = drizzle(holder.__evePool, { schema });
   return holder.__eveDb;
 }
 
-/** The client a read-only request gets: the same database, every session read-only from its start
- *  (set at connection, so it holds for every transaction on the connection, implicit or not). */
+/** The client a read-only request gets: the same database, every statement in a `BEGIN READ ONLY`
+ *  of its own (./read-only-pool.ts). NO session setting, on purpose: behind Neon's pooler a server
+ *  connection moves between clients, and a session left read-only could fail an ordinary request's
+ *  writes (PR #118 review). Its own pool all the same, so a view's queries queue apart. */
 function readOnlyDb(): Db {
   if (holder.__eveReadDb) return holder.__eveReadDb;
-  holder.__eveReadPool ??= postgres(databaseUrl(), {
-    max: 5,
-    idle_timeout: 20,
-    connect_timeout: 10,
-    // Through `options` (a `-c` flag), NOT as a bare startup parameter: Neon's proxy forwards
-    // `options` but silently drops startup parameters it does not know, so the bare form left the
-    // session writable (verified on the develop branch's pooled AND direct hosts, 2026-12-24).
-    // db:verify:read-only asserts `SHOW default_transaction_read_only` reads `on`.
-    connection: { options: "-c default_transaction_read_only=on" },
-  });
-  holder.__eveReadDb = drizzle(holder.__eveReadPool, { schema });
+  holder.__eveReadPool ??= postgres(databaseUrl(), { max: POOL_MAX, idle_timeout: 20, connect_timeout: 10 });
+  holder.__eveReadDb = drizzle({ client: readOnlyClient(holder.__eveReadPool), schema });
   return holder.__eveReadDb;
 }
 

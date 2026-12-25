@@ -3,6 +3,7 @@
 // ⚠ SERVER ONLY. A browser's upload never comes here — it asks lib/files/actions.ts for a ticket and
 // PUTs the bytes itself. Callers pass a key from `buildKey` (./keys.ts), whose organisation prefix
 // they took from the session, never from a request.
+import { refuseInView } from "@/lib/admin/in-view";
 import { fileDriver } from "./driver";
 import { isSafeKey } from "./keys";
 
@@ -12,6 +13,8 @@ export const STORE_DEADLINE_MS = 30_000;
 /** Store `bytes` at `key`; answers the public URL. Throws when the store refuses them. */
 export async function putFile(key: string, contentType: string, bytes: Buffer | ArrayBuffer): Promise<string> {
   if (!isSafeKey(key)) throw new Error("not a key this app could have built");
+  // Never in an operator's read-only view (EVE-41): refused before either store is asked.
+  refuseInView();
   const driver = fileDriver();
   if (driver.name === "local") {
     const { writeLocalFile } = await import("./driver-local");

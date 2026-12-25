@@ -15,6 +15,7 @@
 //
 // ⚠ SERVER ONLY. It reads credentials.
 import { cleanEnv } from "@/lib/env/clean";
+import { inViewAs, VIEW_ONLY } from "@/lib/admin/in-view";
 import { parseListObjects } from "./list-objects";
 import { presign } from "./sigv4";
 
@@ -243,7 +244,22 @@ function localDriver(): FileDriver {
 /** The driver this deployment is using. R2 when it is fully configured, local otherwise. */
 export function fileDriver(): FileDriver {
   const config = r2Config();
-  return config ? r2Driver(config) : localDriver();
+  const driver = config ? r2Driver(config) : localDriver();
+  return inViewAs() ? viewOnly(driver) : driver;
+}
+
+/** The store during an operator's read-only view (EVE-41, D5): it reads, and refuses to take a file in
+ *  or throw one away. Every upload ticket and every delete in the app goes through here. */
+function viewOnly(driver: FileDriver): FileDriver {
+  const refuse = () => Promise.reject(new Error(VIEW_ONLY));
+  return {
+    name: driver.name,
+    upload: refuse,
+    publicUrl: (key) => driver.publicUrl(key),
+    remove: refuse,
+    list: (prefix) => driver.list(prefix),
+    usage: (prefix) => driver.usage(prefix),
+  };
 }
 
 export { keyFromUrl } from "./keys";
