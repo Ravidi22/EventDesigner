@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMounted } from "@/lib/use-mounted";
-import type { BusinessSettings } from "@/lib/settings/types";
+import { LETTERHEAD_IMAGE_FIELD, type BusinessSettings, type LetterheadImage } from "@/lib/settings/types";
 import type { CheckpointOffsets } from "@/lib/production/runway";
 import type { GoogleStatus } from "@/lib/google/actions";
 import { ROLE_CAPABILITIES, type StudioMember } from "@/lib/team/types";
@@ -20,7 +20,7 @@ import { CheckpointsSection } from "./checkpoints-section";
 import { SetupSection } from "./setup-section";
 import { QuoteSection } from "./quote-section";
 import type { SetupRules } from "@/lib/production/setup-rules";
-import { saveSettings } from "@/lib/settings/actions";
+import { saveLetterheadImage, saveSettings } from "@/lib/settings/actions";
 import { StagesSection } from "./stages-section";
 import type { StageRules } from "@/lib/settings/actions";
 import { TeamSection } from "./team-section";
@@ -164,6 +164,12 @@ type Draft = ReturnType<typeof useBusinessDraft>;
  *  follows 600ms later (against a database, "שם העסק" would otherwise be one request per character).
  *  The pending write is rescheduled on each keystroke and cleared on unmount.
  *
+ *  The two pictures are NOT in that write (EVE-173): `setImage` saves one alone, at once
+ *  (saveLetterheadImage), and the copy here is updated so every section shows it; saveSettings
+ *  ignores the pictures, so a row save already waiting with the old logo cannot put it back. What
+ *  another section saved by its own action (the documents' look) is handed back with `adopt`, which
+ *  writes nothing: a section that remounts reads it from here, not from the first read.
+ *
  *  The row is the OWNER's (saveSettings, EVE-162): for anyone else the sections are inert, and this
  *  never writes either — a stray patch is dropped rather than sent to be refused. */
 function useBusinessDraft(settings: BusinessSettings | null, put: (p: Partial<SettingsData>) => void, owner: boolean) {
@@ -181,6 +187,21 @@ function useBusinessDraft(settings: BusinessSettings | null, put: (p: Partial<Se
     },
     [],
   );
+  const flash = useCallback(() => {
+    setSaved(true);
+    clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setSaved(false), 1600);
+  }, []);
+  /** Into the copy every section reads, and nothing written. */
+  const adopt = useCallback(
+    (p: Partial<BusinessSettings>) => {
+      if (!latest.current) return;
+      const next = { ...latest.current, ...p };
+      latest.current = next;
+      put({ settings: next });
+    },
+    [put],
+  );
   const patch = useCallback(
     (p: Partial<BusinessSettings>) => {
       if (!latest.current || !owner) return;
@@ -191,13 +212,34 @@ function useBusinessDraft(settings: BusinessSettings | null, put: (p: Partial<Se
       saveTimer.current = setTimeout(() => {
         void saveSettings(next);
       }, 600);
-      setSaved(true);
-      clearTimeout(flashTimer.current);
-      flashTimer.current = setTimeout(() => setSaved(false), 1600);
+      flash();
     },
-    [put, owner],
+    [put, owner, flash],
   );
-  return { saved, patch };
+  // The newest change of each picture wins (an older answer arriving late is dropped), and a refused
+  // one goes back to the picture that was there.
+  const imageTurn = useRef<Record<LetterheadImage, number>>({ logo: 0, signature: 0 });
+  const setImage = useCallback(
+    (which: LetterheadImage, url: string | undefined) => {
+      if (!latest.current || !owner) return;
+      const field = LETTERHEAD_IMAGE_FIELD[which];
+      const was = latest.current[field];
+      const turn = ++imageTurn.current[which];
+      adopt({ [field]: url });
+      saveLetterheadImage(which, url ?? null).then(
+        (stored) => {
+          if (turn !== imageTurn.current[which]) return;
+          adopt({ [field]: stored ?? undefined });
+          flash();
+        },
+        () => {
+          if (turn === imageTurn.current[which]) adopt({ [field]: was });
+        },
+      );
+    },
+    [owner, adopt, flash],
+  );
+  return { saved, patch, setImage, adopt };
 }
 
 /** The open section, seeded from the shared reads. */
@@ -226,7 +268,7 @@ function SettingsSection({
   go: (id: SectionId) => void;
 }) {
   const { settings, counters, entities, me, members, google, offsets, stageRules, setupRules, needsPassword, twoStep, help } = data;
-  const { saved, patch } = draft;
+  const { saved, patch, setImage, adopt } = draft;
   // The settings row is the owner's to change (saveSettings), the billing is for a role that sees the
   // money (EVE-162), the studio-wide settings are the owner's and designers' (EVE-172). Unknown person
   // (no row): none of them.
@@ -235,12 +277,25 @@ function SettingsSection({
   const studioWide = me ? ROLE_CAPABILITIES[me.role].studioSettings : false;
   return (
     <>
-      {section === "business" && <BusinessSection s={settings} patch={patch} saved={saved} owner={owner} onBranding={has("branding") ? () => go("branding") : undefined} />}
+      {section === "business" && (
+        <BusinessSection s={settings} patch={patch} onImage={setImage} saved={saved} owner={owner} onBranding={has("branding") ? () => go("branding") : undefined} />
+      )}
       {section === "quote" && <QuoteSection s={settings} patch={patch} saved={saved} owner={owner} />}
       {section === "billing" && (
-        <BillingSection s={settings} patch={patch} saved={saved} initialCounters={counters} initialEntities={entities} owner={owner} money={money} />
+        <BillingSection
+          s={settings}
+          patch={patch}
+          saved={saved}
+          initialCounters={counters}
+          initialEntities={entities}
+          onLists={(p) => put(p)}
+          owner={owner}
+          money={money}
+        />
       )}
-      {section === "branding" && <BrandingSection initialSettings={settings} owner={owner} editable={studioWide} />}
+      {section === "branding" && (
+        <BrandingSection settings={settings} onLogo={(url) => setImage("logo", url)} onStyle={(docStyle) => adopt({ docStyle })} owner={owner} editable={studioWide} />
+      )}
       {section === "account" && (
         <AccountSection initialMe={me} needsPassword={needsPassword} emailEnabled={emailEnabled} studioName={settings.businessName} onOpenClose={() => go("close")} />
       )}
@@ -251,7 +306,7 @@ function SettingsSection({
         <CheckpointsSection initialOffsets={offsets} onOffsets={(o) => put({ offsets: o })} onSetup={has("setup") ? () => go("setup") : undefined} editable={studioWide} />
       )}
       {section === "setup" && <SetupSection initialRules={setupRules} onRules={(r) => put({ setupRules: r })} editable={studioWide} />}
-      {section === "stages" && <StagesSection initialRules={stageRules} editable={studioWide} />}
+      {section === "stages" && <StagesSection initialRules={stageRules} onRules={(r) => put({ stageRules: r })} editable={studioWide} />}
       {section === "team" && (
         <TeamSection initialMembers={members} initialMe={me} emailEnabled={emailEnabled} onMembers={(m) => put({ members: m })} onSharing={() => go("sharing")} />
       )}

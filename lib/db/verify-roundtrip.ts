@@ -59,6 +59,7 @@ import type { Appointment } from "@/lib/appointments/types";
 import {
   fetchSettings,
   saveSettings,
+  saveLetterheadImage,
   fetchMeetingFlow,
   saveMeetingFlow,
   resetMeetingFlow,
@@ -681,7 +682,7 @@ async function verifySettings() {
   const originalFlow = await fetchMeetingFlow();
 
   // A URL shaped like one this app issued, for THIS organisation. It has to be: the letterhead is
-  // an uploader now, not a "paste a link" field, so saveSettings stores only URLs that name an
+  // an uploader now, not a "paste a link" field, so saveLetterheadImage stores only URLs that name an
   // object this studio uploaded (lib/files/owned.ts). The fixture used to be example.com, which is
   // exactly what the new rule exists to drop.
   const ownLogo = `/api/files/${SINGLE_ORG_ID}/logo/${crypto.randomUUID()}.png`;
@@ -694,7 +695,7 @@ async function verifySettings() {
     businessNumber: "515151515",
     email: "studio@example.com",
     instagram: "@studio.test/",
-    logoUrl: ownLogo,
+    logoUrl: ownLogo, // ignored on purpose: the pictures are saveLetterheadImage's (EVE-173)
     vatRate: 0.17,
     pricesIncludeVat: false,
     showBsd: true,
@@ -723,17 +724,20 @@ async function verifySettings() {
     negativeValidity.quoteValidityDays === 0,
     String(negativeValidity.quoteValidityDays),
   );
-  check("an uploaded logo survives", written.logoUrl === ownLogo, written.logoUrl);
+  // The row's save holds a COPY of the row, so it never writes the pictures (EVE-173): a copy older
+  // than the logo would put the old one back. The logo is saved alone.
+  check("saving the row leaves the logo alone", written.logoUrl === original.logoUrl, written.logoUrl);
+  const storedLogo = await saveLetterheadImage("logo", ownLogo);
+  check("an uploaded logo survives", storedLogo === ownLogo && (await fetchSettings()).logoUrl === ownLogo, storedLogo ?? undefined);
 
   // The rule that replaced "any string is a logo". An address on the internet, and a well-formed
-  // key belonging to somebody else, are both dropped rather than stored — the first would let a
-  // quote's letterhead be pointed anywhere, the second at another studio's object.
-  const external = await saveSettings({ ...written, logoUrl: "https://example.com/logo.png" });
-  check("an external URL is refused as a logo", external.logoUrl === undefined, external.logoUrl);
-
+  // key belonging to somebody else, are both refused — the first would let a quote's letterhead be
+  // pointed anywhere, the second at another studio's object — and the logo kept stays.
+  const refused = async (run: () => Promise<unknown>) => run().then(() => false, () => true);
+  check("an external URL is refused as a logo", await refused(() => saveLetterheadImage("logo", "https://example.com/logo.png")));
   const otherOrg = `/api/files/${crypto.randomUUID()}/logo/${crypto.randomUUID()}.png`;
-  const foreign = await saveSettings({ ...written, logoUrl: otherOrg });
-  check("…and so is another studio's key", foreign.logoUrl === undefined, foreign.logoUrl);
+  check("…and so is another studio's key", await refused(() => saveLetterheadImage("logo", otherOrg)));
+  check("…and the logo kept stays", (await fetchSettings()).logoUrl === ownLogo, (await fetchSettings()).logoUrl);
   // numeric, not float: a VAT rate multiplies every line of every quote.
   check("the VAT rate keeps its decimals", written.vatRate === 0.17, String(written.vatRate));
   // The screen makes this read-only; the ACTION is what enforces it, because the screen is not
@@ -774,6 +778,7 @@ async function verifySettings() {
 
   // ── put it back ──────────────────────────────────────────────────────────────────────────────
   await saveSettings(original);
+  await saveLetterheadImage("logo", original.logoUrl ?? null);
   if (originalFlow.join() === DEFAULT_FLOW.join()) await resetMeetingFlow();
   else await saveMeetingFlow(originalFlow);
 

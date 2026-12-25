@@ -23,7 +23,11 @@ import { Panel, SavedFlag, StudioFields, ViewOnlyFlag } from "./ui";
 //
 // `editable`: the person's role changes the studio-wide settings (owners and designers; EVE-172). Crew
 // sees the rules inert, and nothing here writes for them (saveStageRules refuses crew).
-export function StagesSection({ initialRules, editable }: { initialRules: StageRules; editable: boolean }) {
+//
+// Every change goes back to the screen (`onRules`, EVE-173): the section is seeded from the screen's
+// read each time it opens, and without the hand-back a second visit showed the first read and saved
+// it again, with the one new change, over what the first visit had saved.
+export function StagesSection({ initialRules, onRules, editable }: { initialRules: StageRules; onRules: (next: StageRules) => void; editable: boolean }) {
   const [rules, setRules] = useState<StageRules>(initialRules);
   // The height last typed, kept while the rule is off so turning it back on restores it.
   const [lastMm, setLastMm] = useState(initialRules.railingAboveMm ?? 500);
@@ -37,6 +41,7 @@ export function StagesSection({ initialRules, editable }: { initialRules: StageR
     if (!editable) return;
     const next = { ...rules, ...patch };
     setRules(next);
+    onRules(next);
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => void saveStageRules(next), 600);
     setSaved(true);

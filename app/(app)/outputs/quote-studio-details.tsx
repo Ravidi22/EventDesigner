@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { saveSettings } from "@/lib/settings/actions";
-import type { BusinessSettings } from "@/lib/settings/types";
+import { saveLetterheadImage, saveSettings } from "@/lib/settings/actions";
+import { LETTERHEAD_IMAGE_FIELD, type BusinessSettings, type LetterheadImage } from "@/lib/settings/types";
 import { TextField } from "@/components/text-field";
 import { ImageField } from "@/components/image-field";
 import { SwitchRow } from "@/components/toggle";
@@ -12,6 +12,10 @@ import { SwitchRow } from "@/components/toggle";
 // (the same row /settings edits), so the owner who notices on the quote that the phone number is
 // missing fixes it once, here, for every quote after this one. That row is the OWNER's alone
 // (saveSettings, EVE-162): anyone else sees the same fields, inert, and nothing here ever saves.
+//
+// The logo and the signature are saved ALONE, at once (saveLetterheadImage, EVE-173), never as part of
+// the debounced row: this panel holds its own copy of the row, read when the quote opened, and
+// saveSettings ignores the pictures so that copy can never put an old one back.
 
 /** Which of the details a client would miss on the quote. */
 export function missingDetails(s: BusinessSettings | null): string[] {
@@ -59,6 +63,27 @@ export function QuoteStudioDetails({
       void saveSettings(next);
     }, 600);
   };
+  // The copy as it is now, for a picture's answer that lands after other fields changed.
+  const current = useRef(settings);
+  useEffect(() => {
+    current.current = settings;
+  });
+  // The newest change of each picture wins; a refused one goes back to the picture that was there.
+  const turns = useRef<Record<LetterheadImage, number>>({ logo: 0, signature: 0 });
+  const setImage = (which: LetterheadImage, url: string | undefined) => {
+    if (readOnly) return;
+    const field = LETTERHEAD_IMAGE_FIELD[which];
+    const was = settings[field];
+    const turn = ++turns.current[which];
+    onChange({ ...settings, [field]: url });
+    const settle = (value: string | undefined) => {
+      if (turn === turns.current[which]) onChange({ ...current.current, [field]: value });
+    };
+    saveLetterheadImage(which, url ?? null).then(
+      (stored) => settle(stored ?? undefined),
+      () => settle(was),
+    );
+  };
 
   return (
     <fieldset disabled={readOnly} className={`m-0 min-w-0 space-y-3 border-0 p-0 ${readOnly ? "[&_input]:bg-bg" : ""}`}>
@@ -72,8 +97,8 @@ export function QuoteStudioDetails({
       <TextField label="אינסטגרם" dir="ltr" value={settings.instagram} onChange={(instagram) => patch({ instagram })} placeholder="iritdesign" className="text-end" />
       <TextField label="שם לחתימה" value={settings.ownerName} onChange={(ownerName) => patch({ ownerName })} />
       <div className="grid grid-cols-2 gap-3">
-        <ImageField label="לוגו" value={settings.logoUrl} onChange={(logoUrl) => patch({ logoUrl })} kind="logo" className="h-20 w-full" />
-        <ImageField label="חתימה" value={settings.signatureUrl} onChange={(signatureUrl) => patch({ signatureUrl })} kind="signature" className="h-20 w-full" />
+        <ImageField label="לוגו" value={settings.logoUrl} onChange={(url) => setImage("logo", url)} kind="logo" className="h-20 w-full" />
+        <ImageField label="חתימה" value={settings.signatureUrl} onChange={(url) => setImage("signature", url)} kind="signature" className="h-20 w-full" />
       </div>
       <SwitchRow checked={settings.showBsd} onChange={(showBsd) => patch({ showBsd })} label="בס״ד בראש כל עמוד" />
     </fieldset>
