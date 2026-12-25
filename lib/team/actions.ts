@@ -25,6 +25,7 @@ import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { personToken } from "@/lib/audit/render";
 import { eraseMember } from "@/lib/account/member";
 import { dropAiConnections } from "@/lib/ai-connections/revoke";
+import { refuseOperatorAddress } from "@/lib/access/gate";
 import {
   canManagePeople,
   isStudioRole,
@@ -201,6 +202,9 @@ export async function inviteMember(
       members: await membersOf(actor.organizationId),
     };
   }
+  // An address on OPERATOR_EMAILS is never invited (PR #112 review): the link comes back to the
+  // inviter, and claiming it marks the address verified. Throws, saying nothing of why.
+  refuseOperatorAddress(address);
 
   const invite = mintInviteToken();
   // The invitation and its audit row are one transaction (lib/audit/write.ts; PR #5 review).
@@ -244,6 +248,14 @@ export async function regenerateInvite(id: string): Promise<InviteResult> {
   assertId(id, "id");
   const actor = await currentActor();
   if (!canManagePeople(actor.role)) throw new Error("only the owner can invite people");
+
+  // A pending row may predate the address being listed: no fresh link for it either (inviteMember).
+  const [pendingRow] = await db()
+    .select({ email: users.email })
+    .from(users)
+    .where(and(eq(users.id, id), eq(users.organizationId, actor.organizationId)))
+    .limit(1);
+  refuseOperatorAddress(pendingRow?.email);
 
   const invite = mintInviteToken();
   const [row] = await db()

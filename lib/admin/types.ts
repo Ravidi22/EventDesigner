@@ -50,6 +50,9 @@ export interface PersonRow {
   onlyOwner: boolean;
   /** The operator's own account: no disable, no view-as. */
   isSelf: boolean;
+  /** An address on OPERATOR_EMAILS: operators are managed in that list, so no operator disables
+   *  another here (PR #112 review). */
+  isOperator: boolean;
 }
 
 export interface BusinessDetail {

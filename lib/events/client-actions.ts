@@ -16,6 +16,7 @@ import { currentActor } from "@/lib/db/org";
 import { eventClients, events, organizations, studioSettings, users } from "@/lib/db/schema";
 import { INVITE_TTL_DAYS, hashInviteToken, invitePath, mintInviteToken } from "@/lib/auth/invite-token";
 import { currentSession } from "@/lib/auth/session";
+import { refuseOperatorAddress } from "@/lib/access/gate";
 import { emailConfig } from "@/lib/email/config";
 import { sendEmail } from "@/lib/email/send";
 import { clientInvitationEmail } from "@/lib/email/templates";
@@ -113,6 +114,9 @@ export async function shareEventWithClient(eventId: string, input: { name: strin
   if (existing && existing.kind !== "client") {
     return { error: "הכתובת הזאת שייכת לחשבון סטודיו ולא יכולה לשמש כחשבון לקוח", clients: await clientsOf(event.id) };
   }
+  // Never an account, or a fresh link, under an address on OPERATOR_EMAILS (PR #112 review): the link
+  // goes to the studio, and claiming it marks the address verified. Throws, saying nothing of why.
+  refuseOperatorAddress(address);
 
   // The account, the share and its audit row are one transaction: a share that cannot be recorded
   // is not made (lib/audit/write.ts; PR #5 review).
@@ -184,10 +188,13 @@ export async function regenerateClientInvite(eventId: string, userId: string): P
   const invite = mintInviteToken();
   // Only a pending CLIENT this event is shared with — never a way to reset anybody else's account.
   const [shared] = await db()
-    .select({ userId: eventClients.userId })
+    .select({ userId: eventClients.userId, email: users.email })
     .from(eventClients)
+    .innerJoin(users, eq(users.id, eventClients.userId))
     .where(and(eq(eventClients.eventId, event.id), eq(eventClients.userId, userId)))
     .limit(1);
+  // A row that may predate the address being listed: no fresh link for it (shareEventWithClient).
+  refuseOperatorAddress(shared?.email);
   const [row] = shared
     ? await db()
         .update(users)

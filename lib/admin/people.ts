@@ -19,6 +19,7 @@ import { authSessions, eventClients, events, users } from "@/lib/db/schema";
 import { personToken } from "@/lib/audit/render";
 import { peopleOf, recordAudit, type Database } from "@/lib/audit/write";
 import { dropEveryAiConnection } from "@/lib/ai-connections/revoke";
+import { isOperator } from "@/lib/access/gate";
 
 type Result = { ok: true } | { error: string };
 
@@ -46,8 +47,11 @@ export async function disablePersonRow(database: Database, operatorUserId: strin
   // DECIDE 13: the operator cannot lock themselves out of the desk that would let them back in.
   if (userId === operatorUserId) return { error: "אי אפשר להשבית את החשבון שלך" };
   return database.transaction(async (tx) => {
-    const [person] = await tx.select({ id: users.id, disabledAt: users.disabledAt }).from(users).where(eq(users.id, userId)).for("update").limit(1);
+    const [person] = await tx.select({ id: users.id, email: users.email, disabledAt: users.disabledAt }).from(users).where(eq(users.id, userId)).for("update").limit(1);
     if (!person) return { error: "החשבון לא נמצא" };
+    // Operators are managed in OPERATOR_EMAILS, never from this desk: one operator must not lock
+    // another out with only a script to undo it (PR #112 review).
+    if (isOperator(person.email)) return { error: "חשבונות של צוות Eve מנוהלים ברשימת המפעילים, לא כאן." };
     if (person.disabledAt) return { error: "החשבון כבר מושבת" };
     await tx.update(users).set({ disabledAt: new Date(), disabledReason: reason }).where(eq(users.id, userId));
     await tx.delete(authSessions).where(eq(authSessions.userId, userId));
@@ -66,6 +70,11 @@ export async function restorePersonRow(database: Database, userId: string): Prom
     if (!person) return { error: "החשבון לא נמצא" };
     if (!person.disabledAt) return { error: "החשבון אינו מושבת" };
     await tx.update(users).set({ disabledAt: null, disabledReason: null }).where(eq(users.id, userId));
+    // A sign-in that read disabled_at just before the disable committed may have left a session behind
+    // it (session.create.before reads without a lock). While disabled, currentSession() ignores it; a
+    // restore must not bring it back to life, so the person signs in afresh (PR #112 review).
+    await tx.delete(authSessions).where(eq(authSessions.userId, userId));
+    await dropEveryAiConnection(tx, userId);
     const to = await audience(tx, userId);
     for (const organizationId of to.organizations) {
       await recordAudit(tx, { organizationId, actorUserId: null, action: "admin.person_restored", target: to.target, summary: `צוות Eve החזיר את החשבון של ${personToken(userId)}`, people: to.people });

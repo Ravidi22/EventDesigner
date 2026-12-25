@@ -31,8 +31,14 @@ import {
 } from "@/lib/db/schema";
 import { AUTH_BASE_PATH, authOrigin, buildAuth } from "@/lib/auth/auth";
 import { hashPassword } from "@/lib/auth/password";
-import { actAsUserForScript, currentSession } from "@/lib/auth/session";
+import { actAsUserForScript, currentSession, sessionOf, type SessionUser } from "@/lib/auth/session";
 import { emptyStructure } from "@/lib/venues/structure";
+import { mintInviteToken } from "@/lib/auth/invite-token";
+import { createEmailVerificationToken } from "better-auth/api";
+import { GET as authRoute } from "@/app/api/auth/[...all]/route";
+import { acceptInvite } from "@/lib/auth/actions";
+import { inviteMember, regenerateInvite } from "@/lib/team/actions";
+import { regenerateClientInvite, shareEventWithClient } from "@/lib/events/client-actions";
 import { disablePerson, fetchBusiness, fetchBusinesses, fetchPeople, fetchStorage, resendVerification, restorePerson } from "./actions";
 import { recordResend } from "./people";
 import { removeLocalFile, writeLocalFile } from "@/lib/files/driver-local";
@@ -133,7 +139,15 @@ async function main() {
     const memberA = await newPerson("member-a", { organizationId: orgA, role: "designer" });
     const ownerN = await newPerson("owner-n", { organizationId: orgN, role: "owner", emailVerified: false });
     const client = await newPerson("client", { kind: "client", organizationId: null });
-    process.env.OPERATOR_EMAILS = operator.email;
+    // Operators-to-be, listed with no account yet: what an inviter must not be able to mint (step 7).
+    const ghostInvite = `admin-ghost-invite-${stamp}@example.test`;
+    const ghostPending = `admin-ghost-pending-${stamp}@example.test`;
+    const ghostClient = `admin-ghost-client-${stamp}@example.test`;
+    const ghostClientPending = `admin-ghost-client-pending-${stamp}@example.test`;
+    const ghostRegen = `admin-ghost-regen-${stamp}@example.test`;
+    const ghostClientRegen = `admin-ghost-client-regen-${stamp}@example.test`;
+    const ghosts = [ghostInvite, ghostPending, ghostClient, ghostClientPending, ghostRegen, ghostClientRegen];
+    process.env.OPERATOR_EMAILS = [operator.email, ...ghosts].join(",");
 
     const drawn = randomUUID();
     const empty = randomUUID();
@@ -235,6 +249,23 @@ async function main() {
     const back = await post(a, new Jar(), "/sign-in/email", { email: memberA.email, password });
     check(back.status === 200, `the member signs in again (${back.status})`);
 
+    // ── 3b. A session that raced the disable: on disk, while the person is disabled. ─────────────
+    // session.create.before reads disabled_at without a lock, so a sign-in that read it just before the
+    // disable committed inserts its session after the disable's delete. Made here by signing in, then
+    // stamping disabled_at straight on the row (the delete has already run, as in the race).
+    console.log("3b. a session left on disk while disabled");
+    const raced = new Jar();
+    const racedIn = await post(a, raced, "/sign-in/email", { email: memberA.email, password });
+    check(racedIn.status === 200 && raced.has("session_token"), `the member signs in (${racedIn.status})`);
+    await database.update(users).set({ disabledAt: new Date(), disabledReason: "מרוץ" }).where(eq(users.id, memberA.id));
+    const onDisk = await a.api.getSession({ headers: new Headers({ cookie: raced.header() }) });
+    check(!!onDisk, "Better Auth still reads that session off its cookie (it is on disk)");
+    check(!!(onDisk?.user as SessionUser | undefined)?.disabledAt, "…and the user it reads carries disabledAt (additionalFields reaches the seam)");
+    check((await sessionOf((onDisk?.user as SessionUser | undefined) ?? null)) === null, "currentSession()'s check refuses it: the cookie path's person is signed out while disabled");
+    check(isOk(await outcome(() => restorePerson({ userId: memberA.id }))), "the operator restores the member");
+    check((await count(authSessions)) === 0, "a restore deletes the session that raced the disable, rather than reviving it");
+    check(!(await a.api.getSession({ headers: new Headers({ cookie: raced.header() }) })), "…so its cookie reads no session after the restore");
+
     // ── 4. A client: the row goes to every business they are a client of. ─────────────────────────
     console.log("4. a client");
     check(isOk(await outcome(() => disablePerson({ userId: client.id }))), "the operator disables a client");
@@ -247,6 +278,23 @@ async function main() {
     check(isError(verified), "a verified person is { error }", verified);
     const mailOff = await outcome(() => resendVerification({ userId: ownerN.id }));
     check(isError(mailOff), "with mail off in this environment it says so ({ error }) rather than pretending", mailOff);
+    check(isOk(await outcome(() => disablePerson({ userId: ownerN.id }))), "the operator disables the unverified owner");
+    const toDisabled = await outcome(() => resendVerification({ userId: ownerN.id }));
+    check(isError(toDisabled) && (toDisabled as { error: string }).error.includes("מושבת"), "no verification mail for a disabled person: its link would sign them in", toDisabled);
+    check(isOk(await outcome(() => restorePerson({ userId: ownerN.id }))), "…and restores them");
+    // A confirmation link already in a disabled person's mailbox: it signs them in, so it is refused;
+    // the browser lands on the sign-in page that says so, not on Better Auth's JSON 403.
+    const linkHolder = await newPerson("link-holder", { organizationId: null, role: "owner", emailVerified: false });
+    check(isOk(await outcome(() => disablePerson({ userId: linkHolder.id }))), "the operator disables a person with a confirmation link in their mailbox");
+    const linkToken = await createEmailVerificationToken((await a.$context).secret, linkHolder.email);
+    const landed = await authRoute(
+      new Request(`${authOrigin()}${AUTH_BASE_PATH}/verify-email?token=${linkToken}&callbackURL=%2Fwelcome`, { headers: { "x-forwarded-for": "10.41.9.1" } }),
+    );
+    check(
+      landed.status === 302 && landed.headers.get("location") === "/login?error=ACCOUNT_DISABLED",
+      "their confirmation link lands on /login?error=ACCOUNT_DISABLED, not on JSON",
+      { status: landed.status, location: landed.headers.get("location") },
+    );
     // The sent path's own audit row (the router call itself needs a request's headers): the row lands in
     // N's log, actor null.
     await recordResend(database, ownerN.id);
@@ -300,8 +348,73 @@ async function main() {
     } finally {
       for (const key of keys) await removeLocalFile(key);
     }
+
+    // ── 7. An operator cannot be minted: not by an invitation, not by a client share (PR #112 review). ─
+    console.log("7. an operator cannot be minted by an invitation or a share");
+    // Listed addresses that hold an account but are NOT operators: a designer in someone's business,
+    // and an owner whose address was never verified. And a second, real operator.
+    const orgU = await newOrg("בדיקת ניהול לא מאומת");
+    const orgO2 = await newOrg("בדיקת ניהול מפעיל שני");
+    const listedDesigner = await newPerson("listed-designer", { organizationId: orgA, role: "designer" });
+    const listedUnverified = await newPerson("listed-unverified", { organizationId: orgU, role: "owner", emailVerified: false });
+    const operator2 = await newPerson("operator-2", { organizationId: orgO2, role: "owner" });
+    process.env.OPERATOR_EMAILS = [operator.email, operator2.email, listedDesigner.email, listedUnverified.email, ...ghosts].join(",");
+    const asOperator = async (userId: string) => {
+      actAsUserForScript(userId);
+      return !threw(await outcome(() => fetchPeople({ search: stamp })));
+    };
+    check(await asOperator(operator.id), "the operator (a verified owner of an open business, listed) reaches the desk");
+    check(!(await asOperator(listedDesigner.id)), "a listed address that is a DESIGNER in someone's business is not an operator");
+    check(!(await asOperator(listedUnverified.id)), "a listed address whose owner never verified it is not an operator");
+
+    actAsUserForScript(ownerA.id);
+    const invited = await outcome(() => inviteMember("רוח", ghostInvite, "designer"));
+    check(threw(invited), "an owner cannot invite a listed address into their team (it throws)", invited);
+    check(!threw(invited) || !/operator|מפעיל|OPERATOR/i.test((invited as Error).message), "…and the refusal does not say why", invited instanceof Error ? invited.message : undefined);
+    const ghostRows = async (email: string) => database.select({ state: users.state, verified: users.emailVerified }).from(users).where(eq(users.email, email));
+    check((await ghostRows(ghostInvite)).length === 0, "…and no row was written for the address");
+
+    // Invitations minted before the address was listed: rows on disk, each with its live link. One is
+    // claimed, the other asked for a fresh link (which would spend the first one's token).
+    const pendingInvite = async (email: string, kind: "studio" | "client") => {
+      const invite = mintInviteToken();
+      const [row] = await database
+        .insert(users)
+        .values({ organizationId: kind === "studio" ? orgA : null, kind, email, name: null, role: "designer", state: "pending", passwordHash: null, inviteTokenHash: invite.tokenHash, inviteExpiresAt: invite.expiresAt })
+        .returning({ id: users.id });
+      people.push(row.id);
+      if (kind === "client") await database.insert(eventClients).values({ eventId: eventA.id, userId: row.id });
+      return { id: row.id, token: invite.token };
+    };
+    const pending = await pendingInvite(ghostPending, "studio");
+    const pendingRow = { id: pending.id };
+    const regen = await pendingInvite(ghostRegen, "studio");
+    check(threw(await outcome(() => regenerateInvite(regen.id))), "a fresh link for a listed address is refused (it throws)");
+    const claimed = await outcome(() => acceptInvite({ token: pending.token, name: "רוח", password }));
+    const afterClaim = await ghostRows(ghostPending);
+    check(afterClaim[0]?.state === "pending" && afterClaim[0]?.verified === false, "claiming that link does not activate or verify a listed address", { claimed: claimed instanceof Error ? claimed.message : claimed, row: afterClaim[0] });
+    actAsUserForScript(pendingRow.id);
+    check(!(await asOperator(pendingRow.id)), "…so the inviter holds no operator");
+    actAsUserForScript(ownerA.id);
+
+    const shared = await outcome(() => shareEventWithClient(eventA.id, { name: "רוח", email: ghostClient }));
+    check(threw(shared), "an owner cannot share an event with a listed address (it throws)", shared);
+    check((await ghostRows(ghostClient)).length === 0, "…and no client account was written for it");
+    const clientPending = await pendingInvite(ghostClientPending, "client");
+    const clientRegen = await pendingInvite(ghostClientRegen, "client");
+    check(threw(await outcome(() => regenerateClientInvite(eventA.id, clientRegen.id))), "a fresh client link for a listed address is refused (it throws)");
+    await outcome(() => acceptInvite({ token: clientPending.token, name: "רוח", password }));
+    const clientAfter = await ghostRows(ghostClientPending);
+    check(clientAfter[0]?.state === "pending" && clientAfter[0]?.verified === false, "claiming a client link does not verify a listed address", clientAfter[0]);
+
+    // One operator does not lock another out (PR #112 review): operators are managed in OPERATOR_EMAILS.
+    actAsUserForScript(operator.id);
+    const peer = await outcome(() => disablePerson({ userId: operator2.id }));
+    check(isError(peer), "an operator cannot disable another operator ({ error })", peer);
+    check((await personRow(operator2.id)).disabledAt === null, "…and the other operator is untouched");
   } finally {
     actAsUserForScript(null);
+    await database.delete(users).where(inArray(users.email, [`admin-ghost-invite-${stamp}@example.test`, `admin-ghost-client-${stamp}@example.test`]));
     if (people.length) {
       await database.delete(auditLog).where(inArray(auditLog.organizationId, orgs));
       await database.delete(oauthClients).where(eq(oauthClients.clientId, clientId));

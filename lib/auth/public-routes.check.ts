@@ -6,7 +6,7 @@
 // Better Auth adds, without touching the server actions.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { refusedPublicly } from "./public-routes";
+import { disabledLanding, refusedPublicly } from "./public-routes";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) {
@@ -117,6 +117,13 @@ for (const path of [
 ]) {
   assert(post(`/api/auth${path}`) && get(`/api/auth${path}`), `${path} is refused`);
 }
+
+// A mailed link that meets a disabled account lands on the sign-in page, not on JSON (EVE-41).
+assert(disabledLanding("GET", 403, "ACCOUNT_DISABLED") === "/login?error=ACCOUNT_DISABLED", "a disabled person following a link lands on /login");
+assert(disabledLanding("get", 403, "ACCOUNT_DISABLED") === "/login?error=ACCOUNT_DISABLED", "…whatever the method's case");
+assert(disabledLanding("POST", 403, "ACCOUNT_DISABLED") === null, "a POST keeps its answer (the sign-in form reads the code)");
+assert(disabledLanding("GET", 403, "SOMETHING_ELSE") === null, "another 403 is left alone");
+assert(disabledLanding("GET", 200, "ACCOUNT_DISABLED") === null, "only a refusal");
 
 // Not under the auth base path: not this module's to judge.
 assert(!post("/sign-up/email"), "only under the auth base path");

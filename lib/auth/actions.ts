@@ -12,7 +12,7 @@
 // They return `{ error }` rather than throwing. An unhandled throw in a server action reaches the
 // browser as a generic "an error occurred", which is the right amount of detail for a bug and the
 // wrong amount for "that password is incorrect" — a person needs to be told which field to fix.
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, notInArray, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
@@ -22,7 +22,8 @@ import { emailEnabled } from "@/lib/email/config";
 import { authAccounts, eventClients, events, organizations, users } from "@/lib/db/schema";
 import { acceptedTerms, recordTerms, settleNewAccount } from "./new-account";
 import { openBusiness } from "./open-business";
-import { invitedAddress, notifyOperators, recordRequest, requestOf, waitlistActive } from "@/lib/access/gate";
+import { ACCOUNT_DISABLED_LINE } from "./disabled";
+import { invitedAddress, notifyOperators, operatorAddresses, recordRequest, requestOf, waitlistActive } from "@/lib/access/gate";
 import { notify, studioRecipients } from "@/lib/notifications/write";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { termsAcceptance } from "@/lib/legal/acceptance";
@@ -220,7 +221,7 @@ export async function completeOnboarding(input: {
 
 /** What a disabled person hears after the RIGHT password (EVE-41) — and Google's callback says the same
  *  through /login?error=ACCOUNT_DISABLED (app/login/login-screen.tsx). */
-const ACCOUNT_DISABLED = "החשבון הושבת. לפרטים פנו לתמיכה.";
+const ACCOUNT_DISABLED = ACCOUNT_DISABLED_LINE;
 
 export async function signIn(input: {
   email: string;
@@ -335,6 +336,16 @@ export async function startGoogleSignUp(): Promise<{ url: string } | { error: st
   return { url: result.data.url };
 }
 
+/** No invitation to an address on OPERATOR_EMAILS is ever claimed (PR #112 review): its link went to
+ *  the INVITER, and claiming marks the address verified, which is half of being an operator. Such a
+ *  link reads as one that is no longer valid, like any other dead link. The invitation and share
+ *  actions refuse to mint one (lib/access/gate.ts refuseOperatorAddress); this is for a row that
+ *  predates the address being listed. */
+function notOperatorAddress() {
+  const listed = operatorAddresses();
+  return listed.length ? notInArray(sql`lower(${users.email})`, listed) : undefined;
+}
+
 /**
  * What the join screen shows before anyone types: which studio, and which address was invited.
  *
@@ -359,6 +370,7 @@ export async function inviteInfo(
         eq(users.inviteTokenHash, hashInviteToken(value)),
         eq(users.state, "pending"),
         gt(users.inviteExpiresAt, new Date()),
+        notOperatorAddress(),
       ),
     )
     .limit(1);
@@ -418,6 +430,7 @@ export async function acceptInvite(input: {
           eq(users.inviteTokenHash, hashInviteToken(token)),
           eq(users.state, "pending"),
           gt(users.inviteExpiresAt, new Date()),
+          notOperatorAddress(),
         ),
       )
       .returning({ id: users.id, kind: users.kind, email: users.email });

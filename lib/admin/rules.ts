@@ -85,18 +85,26 @@ export function shortDate(iso: string): string {
   return `${Number(day)}.${Number(m)}`;
 }
 
-/** The "נראה לאחרונה" cell: אף פעם / לפני שעה / היום / אתמול / לפני N ימים / dd.mm. */
+/** The "פעילות אחרונה" cell: אף פעם / עכשיו / לפני N דק׳ / לפני שעה / היום / אתמול / לפני N ימים /
+ *  dd.mm. Minutes under the hour, "לפני שעה" only from 60 to 119 minutes (PR #112 review: a minute
+ *  ago used to read "an hour ago"). By the clock before the calendar, so 23:50 seen at 00:10 is
+ *  twenty minutes ago, not yesterday. */
 export function lastSeenLabel(iso: string | null, now: Date = new Date()): string {
   if (!iso) return "אף פעם";
   const at = new Date(iso);
+  const minutes = Math.floor((now.getTime() - at.getTime()) / 60_000);
+  if (minutes < 1) return "עכשיו";
+  if (minutes === 1) return "לפני דקה";
+  if (minutes < 60) return `לפני ${minutes} דק׳`;
+  if (minutes < 120) return "לפני שעה";
   const days = calendarDays(at, now);
-  if (days <= 0) return now.getTime() - at.getTime() < 2 * 60 * 60 * 1000 ? "לפני שעה" : "היום";
+  if (days <= 0) return "היום";
   if (days === 1) return "אתמול";
   if (days < 7) return `לפני ${days} ימים`;
   return shortDate(iso);
 }
 
-/** How many days a person has waited to verify their address ("ממתין 4 ימים"). */
+/** How many days a person has waited to verify their address ("בהמתנה 4 ימים"). */
 export function daysWaiting(signedUpIso: string, now: Date = new Date()): number {
   return Math.max(0, calendarDays(new Date(signedUpIso), now));
 }

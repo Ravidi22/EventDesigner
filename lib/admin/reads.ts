@@ -27,6 +27,7 @@ import type { OrgKind } from "@/lib/auth/kinds";
 import type { Session } from "@/lib/auth/session";
 import { LIST_CAP, SINCE_DAYS, stateOf, viewMinutes, type BusinessFilter, type PeopleFilter } from "./rules";
 import type { BusinessDetail, BusinessRow, BusinessesView, PersonRow, ViewRow } from "./types";
+import { isOperator } from "@/lib/access/gate";
 
 /** The walls in a structure, 0 for anything malformed — the SQL form of "drew a hall". */
 const WALLS = sql<number>`case when jsonb_typeof(${venueStructures.structure}->'walls') = 'array' then jsonb_array_length(${venueStructures.structure}->'walls') else 0 end`;
@@ -234,6 +235,7 @@ async function peopleWhere(database: Database, where: SQL | undefined, operatorU
       disabledReason: r.disabledReason,
       onlyOwner: studio && r.role === "owner" && !!r.organizationId && (owners.get(r.organizationId) ?? 0) === 1,
       isSelf: r.id === operatorUserId,
+      isOperator: isOperator(r.email),
     };
   });
 }

@@ -41,6 +41,9 @@ export interface Session {
    *  (/welcome). Decides which screens exist, never what data a query may see. */
   organizationKind: OrgKind | null;
   email: string;
+  /** The address was proved to reach this person: the verification mail, Google, or (for an invited
+   *  member or client) the invitation link. What the operator gate asks (lib/access/gate.ts). */
+  emailVerified: boolean;
   name: string | null;
   role: "owner" | "designer" | "crew";
   /** The business was closed by its owner and waits to be erased (lib/account/, EVE-22). Every studio
@@ -83,6 +86,7 @@ async function scriptSession(userId: string) {
       kind: users.kind,
       organizationId: users.organizationId,
       email: users.email,
+      emailVerified: users.emailVerified,
       name: users.name,
       role: users.role,
       state: users.state,
@@ -154,6 +158,7 @@ async function viewedAs(real: Session): Promise<Session | null> {
     organizationId: view.organizationId,
     organizationKind: org.kind,
     email: owner.email,
+    emailVerified: owner.emailVerified === true,
     name: owner.name || null,
     role: "owner",
     closed: org.closed,
@@ -169,34 +174,47 @@ const signedIn = cache(async (): Promise<Session | null> => {
   const ai = actingAiConnection();
   // Checked BEFORE headers(): outside a request there is nothing to ask.
   const asUser = ai?.userId ?? scriptUser;
-  let user: {
-    id: string;
-    email: string;
-    name: string | null;
-    kind?: string;
-    organizationId?: string | null;
-    role?: string;
-    state?: string;
-    twoFactorEnabled?: boolean | null;
-    disabledAt?: Date | string | null;
-  } | null;
+  let user: SessionUser | null;
   if (asUser) {
     user = await scriptSession(asUser);
   } else {
     const found = await auth().api.getSession({ headers: await headers() });
     user = found ? (found.user as NonNullable<typeof user>) : null;
   }
+  // A connection is for the business it was approved for: a person who has since left it (or moved to
+  // another) is no longer that business's, whatever their token says.
+  if (ai && user && user.organizationId !== ai.organizationId) return null;
+  return sessionOf(user);
+});
+
+/** The person as either path reads them: their row (a script, an AI connection) or Better Auth's
+ *  session user (the cookie), whose extra fields come from auth.ts `additionalFields`. */
+export type SessionUser = {
+  id: string;
+  email: string;
+  emailVerified?: boolean | null;
+  name: string | null;
+  kind?: string;
+  organizationId?: string | null;
+  role?: string;
+  state?: string;
+  twoFactorEnabled?: boolean | null;
+  disabledAt?: Date | string | null;
+};
+
+/** The seam's own checks, and the Session they make, for whichever path read the person. Exported for
+ *  db:verify:admin, which hands it what Better Auth reads off a cookie whose session is still on disk
+ *  (PR #112 review): that proves `disabledAt` reaches this check on the cookie path. */
+export async function sessionOf(user: SessionUser | null): Promise<Session | null> {
   if (!user) return null;
   // A member who was invited but never accepted has a row and no usable account. Belt and braces:
   // lib/auth/auth.ts already refuses to create a session for one.
   if (user.state !== "active") return null;
   // Disabled by an Eve operator (EVE-41, lib/admin/people.ts): signed out, whatever cookie or token
   // still names them. The disable deleted their sessions and AI tokens; this is the second lock, for
-  // a request already in flight — and the one /api/mcp meets (it reads the person from their row).
+  // a request already in flight or a session that raced the disable, and the one /api/mcp meets (it
+  // reads the person from their row).
   if (user.disabledAt) return null;
-  // A connection is for the business it was approved for: a person who has since left it (or moved to
-  // another) is no longer that business's, whatever their token says.
-  if (ai && user.organizationId !== ai.organizationId) return null;
 
   const organizationId = user.organizationId ?? null;
   const org = organizationId ? await organizationOf(organizationId) : null;
@@ -207,12 +225,13 @@ const signedIn = cache(async (): Promise<Session | null> => {
     organizationId,
     organizationKind: org?.kind ?? null,
     email: user.email,
+    emailVerified: user.emailVerified === true,
     name: user.name || null,
     role: ROLES.has(user.role ?? "") ? (user.role as Session["role"]) : "designer",
     closed: org?.closed ?? null,
     twoFactor: user.twoFactorEnabled === true,
   };
-});
+}
 
 /** When the caller's session began. Actions that weaken the account — two-step off, new backup
  *  codes, a new sign-in address — ask that it began within FRESH_HOURS (lib/auth/two-factor.ts

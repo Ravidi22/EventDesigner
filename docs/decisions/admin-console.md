@@ -8,9 +8,23 @@ The long form of `.claude/rules/admin-console.md`. Each entry has the same bold 
 
 A non-operator gets `notFound()`, the 404 of a page that does not exist, rather than a "not allowed" page: the console's existence is nobody else's business.
 
-Who is an operator is still the waitlist round's answer (`operatorOf` in lib/access/gate.ts): an address in `OPERATOR_EMAILS`, signed in to a studio of their own that is not closed. The waitlist's own `requireOperator` moved to lib/admin/operator.ts so both desks share one function.
+Who is an operator is `operatorOf` in lib/access/gate.ts (next entry). The waitlist's own `requireOperator` moved to lib/admin/operator.ts so both desks share one function.
 
 The isolation test covers every new action with `expect: refused` for another business and `control: OPERATOR_ONLY`: there is no business that may call them, so the positive control is "an operator only", stated rather than proved per case. `db:verify:admin` proves the positive side.
+
+## **An operator is a VERIFIED OWNER, and no invitation can mint one (2026-12-25, PR #112 review).**
+
+The waitlist round's gate was "an address in `OPERATOR_EMAILS`, signed in to a studio of its own that is not closed". It counted on a stranger who signs up with a listed address being held at /welcome by the very gate they would run. The review reproduced a way round it:
+- a listed address has no account in this database yet (a second operator who has not signed up, a preview or develop database, an operator who changed their sign-in address);
+- the owner of ANY business invites it as a designer. `inviteMember` hands the /join link back to the inviter, and `acceptInvite` marks the address verified, since the link is taken to prove the mailbox;
+- the inviter opens the link, sets a password, and is signed in under the listed address, in an open studio: an operator, with every business and every person's email, and the power to disable anyone.
+
+The hole predated #112, but #112 raised what it opens from "approve a waitlist" to "read and disable everyone". Three locks now, each enough on its own for the case above:
+1. **The gate asks for a verified owner.** `operatorOf` = studio, `role === "owner"`, `emailVerified`, an open business, a listed address. No invitation makes an owner: `inviteMember` refuses the role, `setMemberRole` refuses it, and only opening a business (lib/auth/open-business.ts, for a person with no business yet) makes one. "Verified" shuts the other door: a stranger who signs up with a listed address gets a business of their own when the waitlist is off, but never the mailbox's verification link. `Session.emailVerified` exists for this.
+2. **No invitation or share to a listed address.** `refuseOperatorAddress` throws in `inviteMember`, `regenerateInvite`, `shareEventWithClient` and `regenerateClientInvite`. It throws, as an authorization failure, with a message that says nothing of operators, so an inviter does not learn that the address is Eve's. A client account could never be an operator (wrong kind), but it would squat on the address: one email is one account, so the real operator could then never sign up. The lookups that feed it read only rows the caller may already touch, so the throw does not reveal an arbitrary user id's address.
+3. **No claim of a listed address.** `acceptInvite`'s one conditional UPDATE, and `inviteInfo`, leave out every listed address, so an invitation that predates the address being listed reads as a dead link. acceptInvite is the only place that stamps `emailVerified` without the mailbox; the verification mail, Google and the change of address all go through the mailbox itself.
+
+The same three close the hole in the waitlist approval (/admin/access), which shares the gate. Binding operators by user id (`OPERATOR_USER_IDS`, or a table a script writes) would be sturdier still; it costs a new production variable and a way to learn the id, so it waits. `db:verify:admin` step 7 walks all three; on the code before this fix, 15 of its checks failed.
 
 ## **Cross-business reads are a PLAIN module (lib/admin/reads.ts).**
 
@@ -36,13 +50,23 @@ Decision 4a: a person, reversible, no erase clock. Closing and erasing a busines
 
 **The operator's own account and business are not offered.** Disabling yourself would end your own desk; the server refuses it ("אי אפשר להשבית את החשבון שלך") and the screens do not offer it.
 
-**The reason is the operator's note.** It is shown in /admin under the chip and never sent or shown to the person or the business.
+**No operator disables another (PR #112 review).** Operators are managed in `OPERATOR_EMAILS`, so a listed address is refused as a target ("חשבונות של צוות Eve מנוהלים ברשימת המפעילים, לא כאן."), whether from the people menu or "disable everyone", and the screens leave it out (`PersonRow.isOperator`). Two operators could otherwise lock each other out, with only a script to undo it. One disabled before this rule can still be restored.
+
+**Restoring deletes sessions and AI tokens too (PR #112 review).** `session.create.before` reads `disabled_at` without a lock, so a sign-in that read it just before the disable committed inserts its session after the disable's delete. While the person is disabled, the seam hides that session; a restore that only cleared the stamp would bring it back to life. So a restore deletes them again, and the person signs in afresh.
+
+**The reason is the operator's note.** It is shown in /admin under the chip and never sent or shown to the person or the business. That includes the business's own export: `users.disabled_reason` is on the export's omit list (lib/account/tables.ts), and `check:account-tables` asserts it (it was in the ZIP until the PR #112 review).
 
 ## **A disabled person is refused in three places, and all three stay.**
 
 1. **Sign-in.** Better Auth's `session.create.before` hook throws `APIError("FORBIDDEN", { code: "ACCOUNT_DISABLED" })`. The hook runs when a session is about to be made, that is AFTER the password matched (or Google answered), so a wrong password still answers the ordinary 401 and "החשבון הושבת" never tells a guesser that an address exists. `db:verify:admin` asserts both answers.
 2. **The seam.** `currentSession()` returns null for a row with `disabledAt`, on the cookie path, the script path and the AI-connection path alike. A cookie that somehow outlived the delete is a signed-out visitor, and /api/mcp answers 403 for a token that somehow outlived the drop.
-3. **The message.** /login maps the code to "החשבון הושבת. לפרטים פנו לתמיכה.", from the password form (the action's answer, and the no-script form's `?error=ACCOUNT_DISABLED`) and from Google's callback (Better Auth redirects with `?error=<code>`). The board showed a support address; until Eve has one to publish, the line says "פנו לתמיכה" without it.
+3. **The message.** One line, "החשבון הושבת. לפרטים פנו לתמיכה." (`lib/auth/disabled.ts`), wherever the refusal surfaces:
+   - /login: the password form (the action's answer, and the no-script form's `?error=ACCOUNT_DISABLED`) and Google's callback (Better Auth redirects with `?error=<code>`);
+   - /signup, for Google's return there;
+   - the two-step code step (`twoFactorError`), for a person disabled between the password and the code;
+   - a mailed link: the confirmation link signs the person in, and its refusal was Better Auth's bare JSON 403. `app/api/auth/[...all]` turns a GET's 403 `ACCOUNT_DISABLED` into a redirect to `/login?error=ACCOUNT_DISABLED` (`disabledLanding`, `check:auth-routes`). And no verification mail is sent to a disabled person at all.
+
+   The board showed a support address; until Eve has one to publish, the line says "פנו לתמיכה" without it.
 
 Better Auth types `disabledAt` as an `additionalFields` entry (`input: false`), so no sign-up or profile update can set it.
 
@@ -126,6 +150,20 @@ The two "saved" indicators, settings' `SavedFlag` and the canvas `SavePill`, rea
 
 An action a screen did not hold back fails in Postgres; its error reaches the browser redacted, and if nothing catches it, the provider shows the same toast on the unhandled rejection. Buttons are not disabled screen by screen: the band says every change is blocked, and the database makes it true.
 
+## **`admin_views` has no foreign key to its operator (2026-12-25, PR #112 review).**
+
+0042 first made `admin_views.operator_user_id` a foreign key to `users` with `ON DELETE CASCADE`, so erasing an operator's account would have erased the record of the support views they made. `audit_log.actor_user_id` has no foreign key on purpose ("a person may be erased, their actions stay"), and `admin_views` is the same kind of record. 0042 was regenerated without it before it reached any database but throwaway ones. `organization_id` has no foreign key either, like every `orgId()` table, and `ERASE_ORDER` erases the rows with the business.
+
 ## **Proved by `npm run db:verify:admin` (CI's isolation job).**
 
-It builds its own businesses on a throwaway local Postgres (an operator, a business with an owner, a member, two halls of which one is drawn, an event, a catalog item and a client, and a business whose owner never verified), sets `OPERATOR_EMAILS` for the run, and walks: the gate for a non-operator; disabling the member (sessions, AI tokens and consents, sign-in 403 against a wrong password's 401, the old cookie, the seam, the audit row and its "צוות Eve" label); restoring; disabling a client (one audit row per business that shared with them); the resend refusals; the lists, filters and counts; and storage on the local driver. It deletes what it made in `finally`. Never point it at Neon.
+It builds its own businesses on a throwaway local Postgres (an operator, a business with an owner, a member, two halls of which one is drawn, an event, a catalog item and a client, and a business whose owner never verified), sets `OPERATOR_EMAILS` for the run, and walks:
+- the gate for a non-operator;
+- disabling the member: sessions, AI tokens and consents, sign-in 403 against a wrong password's 401, the seam, the audit row and its "צוות Eve" label;
+- restoring;
+- a session that raced the disable: signed in, then `disabled_at` stamped straight on the row, so the session is on disk. Better Auth still reads it off the cookie, the user it reads carries `disabledAt`, and the seam's `sessionOf` refuses it. A restore deletes it rather than reviving it;
+- disabling a client (one audit row per business that shared with them);
+- the resend refusals, a disabled person's included;
+- the lists, filters and counts, and storage on the local driver;
+- step 7: a listed designer and a listed unverified owner are no operators; an invitation, a fresh link, a share and a fresh client link to a listed address all throw, and no row is written; a claimed link under a listed address stays pending and unverified; no operator disables another.
+
+It deletes what it made in `finally`. Never point it at Neon.

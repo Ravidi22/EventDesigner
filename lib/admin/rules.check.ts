@@ -41,7 +41,13 @@ assert(formatBytes(-5) === "0 ב׳" && formatBytes(Number.NaN) === "0 ב׳", "no
 // ── Dates as the tables read them. ───────────────────────────────────────────────────────────────
 const now = new Date("2026-12-25T12:00:00+02:00");
 assert(lastSeenLabel(null, now) === "אף פעם", "never seen");
-assert(lastSeenLabel("2026-12-25T11:30:00+02:00", now) === "לפני שעה", "within the hour");
+assert(lastSeenLabel(new Date(now.getTime() - 20_000).toISOString(), now) === "עכשיו", "seconds ago is now");
+assert(lastSeenLabel(new Date(now.getTime() - 60_000).toISOString(), now) === "לפני דקה", "a minute ago");
+assert(lastSeenLabel(new Date(now.getTime() - 25 * 60_000).toISOString(), now) === "לפני 25 דק׳", "minutes under the hour");
+assert(lastSeenLabel(new Date(now.getTime() - 59 * 60_000).toISOString(), now) === "לפני 59 דק׳", "59 minutes is still minutes");
+assert(lastSeenLabel(new Date(now.getTime() - 60 * 60_000).toISOString(), now) === "לפני שעה", "60 minutes is an hour ago");
+assert(lastSeenLabel(new Date(now.getTime() - 119 * 60_000).toISOString(), now) === "לפני שעה", "119 minutes is an hour ago");
+assert(lastSeenLabel(new Date(now.getTime() - 120 * 60_000).toISOString(), now) === "היום", "two hours ago, the same day, is today");
 assert(lastSeenLabel("2026-12-25T07:00:00+02:00", now) === "היום", "earlier today");
 assert(lastSeenLabel("2026-12-24T20:00:00+02:00", now) === "אתמול", "yesterday");
 assert(lastSeenLabel("2026-12-22T09:00:00+02:00", now) === "לפני 3 ימים", "three days ago");
