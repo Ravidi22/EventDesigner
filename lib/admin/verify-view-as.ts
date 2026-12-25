@@ -513,7 +513,7 @@ async function main() {
     if (extraPeople.length) await database.delete(adminViews).where(eq(adminViews.operatorUserId, extraPeople[0]));
     if (fixture) {
       const f = fixture;
-      await cleanup([...f.aOrgs, f.orgB, f.orgB2, f.orgB3, ...extraOrgs], [f.clientC, f.users.clientB, ...extraPeople], f.filePath);
+      await cleanup([...f.aOrgs, f.orgB, f.orgB2, f.orgB3, ...extraOrgs], [f.clientC, f.users.clientB, ...extraPeople], [f.filePath, f.logoPath]);
     } else if (extraOrgs.length) {
       await cleanup(extraOrgs, extraPeople);
     }
