@@ -8,24 +8,30 @@
 // METRES, because every geometry's UVs are metres (scene-geometry.ts), so one material serves
 // every body made of it; a stretched image repeats once and its body's UVs are normalised.
 import {
+  AddEquation,
   BackSide,
   CanvasTexture,
   ClampToEdgeWrapping,
   Color,
+  CustomBlending,
   DataTexture,
   DoubleSide,
   MeshBasicMaterial,
   MeshDepthMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
   RepeatWrapping,
   RGBADepthPacking,
   SRGBColorSpace,
   Texture as ThreeTexture,
   TextureLoader,
+  ZeroFactor,
 } from "three";
-import { sameOriginUrl } from "@/lib/files/keys";
-import { TEXTURE_TILE_MM, type Texture } from "@/lib/catalog/textures";
+import { pictureMayBeClear, sameOriginUrl } from "@/lib/files/keys";
+import { LONG_SIDE } from "@/lib/files/shrink-rules";
+import { TEXTURE_TILE_MM, type Texture, type TextureImage } from "@/lib/catalog/textures";
 import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
 import { LATTICE_BAR_MM, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
@@ -39,6 +45,29 @@ const CONTACT_OFFSET = polygonOffsetOf(MAX_SURFACE_RANK + 2);
  *  cards' and a picture with clear pixels' (MaterialRef.imageAlpha). Alpha to coverage smooths the cut
  *  under MSAA (every renderer here is antialiased). */
 const CUT_ALPHA = 0.5;
+
+/** A CUT-OUT (the leaf cards, a print over a rug): a texel under half covered is not drawn, the rest is
+ *  drawn opaque (`CUT_ALPHA`), the cut smoothed by alpha to coverage — and its ALPHA laid over what is
+ *  under it. Coverage keeps the smoothed alpha in the pixel, and the live canvas is see-through (fiber's
+ *  `alpha: true`), so a cut edge under 1 showed the PAGE behind the canvas: a light, dotted rim round a
+ *  print on a white page, green on a green one (QA on PR #101, EVE-169). So the colour REPLACES what is
+ *  under it, as an opaque thing's does, and the alpha is a + under × (1 − a): 1 over anything drawn and
+ *  over the live viewer's clear, which is opaque (scene-viewer.tsx `setClearAlpha` — the sky is drawn
+ *  last, so a leaf against it lies over the clear); its own over a see-through clear (the shape
+ *  editor's side views, ortho-underlay.tsx), as before. Blending is not in
+ *  three's program key (`opaque` is off under coverage already): nothing new compiles, and the cut-out
+ *  stays in the OPAQUE pass, never sorted against glass. */
+function cutOut(mat: MeshStandardMaterial): void {
+  mat.alphaTest = CUT_ALPHA;
+  mat.alphaToCoverage = true;
+  mat.blending = CustomBlending;
+  mat.blendEquation = AddEquation;
+  mat.blendSrc = OneFactor;
+  mat.blendDst = ZeroFactor;
+  mat.blendEquationAlpha = AddEquation;
+  mat.blendSrcAlpha = OneFactor;
+  mat.blendDstAlpha = OneMinusSrcAlphaFactor;
+}
 
 // The mix moved to lib/scene/pattern.ts, beside the pattern colours it darkens (ruling R13).
 export { tint };
@@ -832,12 +861,11 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
       mat.vertexColors = true;
       break;
     case "leaves":
-      // Cut out of the leaf atlas: no sorting, no blending; coverage smooths the cut edges.
+      // Cut out of the leaf atlas: no sorting; coverage smooths the cut edges (`cutOut`).
       mat.roughness = 0.8;
       mat.side = DoubleSide;
       mat.vertexColors = true;
-      mat.alphaTest = CUT_ALPHA;
-      mat.alphaToCoverage = true;
+      cutOut(mat);
       break;
     case "emissive":
       mat.emissive = colour.clone();
@@ -895,23 +923,164 @@ function swatchTexture(colour: string, alpha = 255): DataTexture {
   return t;
 }
 
-/** Put a fabric photo that has arrived on a material made for it (MaterialCache.photoPattern): it takes
- *  the 1×1 swatch's place as the map. Only `!!material.map` enters three's program key, so the program
- *  compiled behind the gate draws the photo as it is — no needsUpdate, no recompile, and one GPU copy
- *  of the photo however many colours wear it. (Never the swatch's own `image` swapped for the photo:
+/** Put a picture that has arrived on a material made for it (MaterialCache.wear — a fabric photo, a
+ *  surface's picture, a print): it takes the 1×1 swatch's place as the map. Only `!!material.map` enters
+ *  three's program key, so the program compiled behind the gate draws the picture as it is — no
+ *  needsUpdate, no recompile, and one GPU copy of a photo however many colours wear it (a picture laid
+ *  over a colour is one per colour). (Never the swatch's own `image` swapped for the photo:
  *  three uploads a DataTexture from its bytes, and a texture's storage keeps its first size.)
  *  Exported for the smoke check. */
 export function wearPhoto(mat: MeshStandardMaterial, photo: ThreeTexture): void {
   mat.map = photo;
 }
 
-/** A picture fetched once per (url, tile, turn): its texture, and whether it has arrived — a fabric
- *  photo goes on a material only once it has (MaterialCache.photoPattern). */
+/** Fill every CLEAR texel's colour (alpha 0) from the covered texels round it, every alpha kept: how a
+ *  print's picture is laid (MaterialCache.printPicture). A clear PNG stores its clear texels black (a
+ *  canvas, which every upload is redrawn on, keeps no colour under alpha 0), and the GPU's filtering
+ *  and mipmaps mix that black into the edge of a straight-alpha picture: a dark rim at the cut, worse
+ *  at a distance and at grazing angles (PR #101's review). Pull-push: the cover is summed down a
+ *  pyramid, weighted by alpha, and each clear texel takes the colour of the finest level with any cover
+ *  over it. In place, RGBA bytes, rows in either order; a picture with no clear texel, or none covered,
+ *  is left as it is. Exported for the smoke check. */
+export function bleedClear(px: Uint8ClampedArray | Uint8Array, w: number, h: number): void {
+  let clear = false;
+  let covered = false;
+  for (let i = 3; i < w * h * 4 && !(clear && covered); i += 4) {
+    if (px[i] === 0) clear = true;
+    else covered = true;
+  }
+  if (!clear || !covered) return;
+  // Half size first, straight off the bytes: each cell the alpha-weighted colour of the four under it,
+  // and their weight; then up to 1×1.
+  let lw = Math.ceil(w / 2);
+  let lh = Math.ceil(h / 2);
+  let c = new Float32Array(lw * lh * 4);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const s = (y * w + x) * 4;
+      const a = px[s + 3] / 255;
+      if (a === 0) continue;
+      const d = ((y >> 1) * lw + (x >> 1)) * 4;
+      c[d] += px[s] * a;
+      c[d + 1] += px[s + 1] * a;
+      c[d + 2] += px[s + 2] * a;
+      c[d + 3] += a;
+    }
+  const levels = [{ w: lw, h: lh, c }];
+  while (lw > 1 || lh > 1) {
+    const nw = Math.ceil(lw / 2);
+    const nh = Math.ceil(lh / 2);
+    const up = new Float32Array(nw * nh * 4);
+    for (let y = 0; y < lh; y++)
+      for (let x = 0; x < lw; x++) {
+        const s = (y * lw + x) * 4;
+        const d = ((y >> 1) * nw + (x >> 1)) * 4;
+        for (let k = 0; k < 4; k++) up[d + k] += c[s + k];
+      }
+    levels.push({ w: nw, h: nh, c: up });
+    c = up;
+    lw = nw;
+    lh = nh;
+  }
+  // Back down: a cell with no cover takes its parent's colour (the top has some — `covered`).
+  const pull = (cur: Float32Array, s: number, par: Float32Array, p: number) => {
+    const k = 1 / par[p + 3];
+    cur[s] = par[p] * k;
+    cur[s + 1] = par[p + 1] * k;
+    cur[s + 2] = par[p + 2] * k;
+    cur[s + 3] = 1;
+  };
+  for (let l = levels.length - 2; l >= 0; l--) {
+    const cur = levels[l];
+    const par = levels[l + 1];
+    for (let y = 0; y < cur.h; y++)
+      for (let x = 0; x < cur.w; x++) {
+        const s = (y * cur.w + x) * 4;
+        if (cur.c[s + 3] === 0) pull(cur.c, s, par.c, ((y >> 1) * par.w + (x >> 1)) * 4);
+      }
+  }
+  const half = levels[0];
+  const rgb = new Float32Array(4);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const s = (y * w + x) * 4;
+      if (px[s + 3] !== 0) continue;
+      pull(rgb, 0, half.c, ((y >> 1) * half.w + (x >> 1)) * 4);
+      px[s] = Math.round(rgb[0]);
+      px[s + 1] = Math.round(rgb[1]);
+      px[s + 2] = Math.round(rgb[2]);
+    }
+}
+
+/** What a picture loads as: an image element, drawn on a canvas as it is. */
+type Loaded = CanvasImageSource & { width: number; height: number };
+
+/** A 2D canvas at the size a loaded picture is redrawn at for the room: its own, never past an upload's
+ *  longest side (lib/files/shrink-rules.ts LONG_SIDE — every upload is redrawn to it), so an older,
+ *  larger file comes down to it. Null without a document or a size. */
+function pictureCanvas(image: Loaded, read = false): CanvasRenderingContext2D | null {
+  if (typeof document === "undefined" || !(image.width > 0 && image.height > 0)) return null;
+  const k = Math.min(1, LONG_SIDE.product / Math.max(image.width, image.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(image.width * k));
+  canvas.height = Math.max(1, Math.round(image.height * k));
+  return canvas.getContext("2d", read ? { willReadFrequently: true } : undefined);
+}
+
+/** A SURFACE's picture laid over the surface's own colour (MaterialCache.surfacePicture): drawn on a
+ *  canvas over a fill of the colour, as the plan draws it over the item's fill (components/surface-fill.tsx
+ *  ItemSurface). Opaque, so neither a clear texel nor the black it stores reaches the GPU: no black
+ *  square, and no dark rim where the picture meets its clear ground, at any distance (EVE-165). */
+function overColour(image: Loaded, colour: string): ThreeTexture | null {
+  const ctx = pictureCanvas(image);
+  if (!ctx) return null;
+  const { width: w, height: h } = ctx.canvas;
+  ctx.fillStyle = colour;
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(image, 0, 0, w, h);
+  return new CanvasTexture(ctx.canvas);
+}
+
+/** A PRINT's picture with its clear texels' colour bled in from the logo (`bleedClear`), every alpha
+ *  kept. Handed to the GPU as the bytes themselves (ImageData, uploaded unpremultiplied and flipped as a
+ *  picture is): a canvas stores its colour premultiplied, and would lose a clear texel's again. */
+function bledPicture(image: Loaded): ThreeTexture | null {
+  const ctx = pictureCanvas(image, true);
+  if (!ctx) return null;
+  const { width: w, height: h } = ctx.canvas;
+  ctx.drawImage(image, 0, 0, w, h);
+  const data = ctx.getImageData(0, 0, w, h);
+  bleedClear(data.data, w, h);
+  const t = new ThreeTexture(data);
+  t.needsUpdate = true;
+  return t;
+}
+
+/** How a picture lies on its surfaces: sRGB, repeated every `tileMm` (absent = stretched once over its
+ *  body's normalised UVs), turned `rotationDeg`. */
+function laid(t: ThreeTexture, tileMm: number | undefined, rotationDeg: number): void {
+  t.colorSpace = SRGBColorSpace;
+  t.wrapS = RepeatWrapping;
+  t.wrapT = RepeatWrapping;
+  const per = tileMm !== undefined ? MM_PER_M / tileMm : 1;
+  t.repeat.set(per, per);
+  if (rotationDeg) t.rotation = (rotationDeg * Math.PI) / 180;
+  t.anisotropy = 4;
+}
+
+/** The repeat a designer's picture is laid at: its tile, or stretched. */
+const tileOf = (image: TextureImage): number | undefined => (image.fit === "tile" ? (image.tileMm ?? TEXTURE_TILE_MM) : undefined);
+
+/** A picture fetched once per (url, tile, turn), or MADE from one once it is in (MaterialCache.made):
+ *  its texture, and whether it has arrived — a picture goes on a material only once it has. */
 interface Picture {
-  texture: ThreeTexture;
+  /** Null, for a made picture, until it is made. */
+  texture: ThreeTexture | null;
   state: "loading" | "ready" | "failed";
   /** Materials to dress the moment it arrives. */
   waiting: Set<MeshStandardMaterial>;
+  /** What to make of it the moment it arrives — or, with null, when it never will (`made`). */
+  makes: Set<(image: Loaded | null) => void>;
 }
 
 /** Materials and textures of one mounted viewer. `onLoad` fires when a designer's picture
@@ -947,8 +1116,8 @@ export class MaterialCache {
     private readonly physicalGlass = false,
   ) {}
 
-  /** A picture through /api/files, repeated every `tileMm` (absent = stretched once over its body's
-   *  normalised UVs) and turned `rotationDeg` — one load per (url, tile, turn), shared. */
+  /** A picture through /api/files, laid at `tileMm` and `rotationDeg` (`laid`) — one load per (url,
+   *  tile, turn), shared. */
   private picture(url: string, tileMm: number | undefined, rotationDeg: number): Picture {
     const key = `img:${url}:${tileMm ?? "stretch"}:${rotationDeg}`;
     const hit = this.pictures.get(key);
@@ -961,6 +1130,8 @@ export class MaterialCache {
         pic.state = "ready";
         for (const m of pic.waiting) wearPhoto(m, t);
         pic.waiting.clear();
+        for (const make of pic.makes) make(t.image as Loaded);
+        pic.makes.clear();
         this.onLoad?.();
       },
       undefined,
@@ -968,30 +1139,86 @@ export class MaterialCache {
       () => {
         pic.state = "failed";
         pic.waiting.clear();
+        for (const make of pic.makes) make(null);
+        pic.makes.clear();
       },
     );
-    t.colorSpace = SRGBColorSpace;
-    t.wrapS = RepeatWrapping;
-    t.wrapT = RepeatWrapping;
-    if (tileMm !== undefined) {
-      const per = MM_PER_M / tileMm;
-      t.repeat.set(per, per);
-    } else {
-      t.repeat.set(1, 1);
-    }
-    if (rotationDeg) t.rotation = (rotationDeg * Math.PI) / 180;
-    t.anisotropy = 4;
-    const pic: Picture = { texture: t, state: "loading", waiting: new Set() };
+    laid(t, tileMm, rotationDeg);
+    const pic: Picture = { texture: t, state: "loading", waiting: new Set(), makes: new Set() };
     this.textures.set(key, t);
     this.pictures.set(key, pic);
     return pic;
   }
 
-  /** The designer's own picture on a surface (MaterialRef.image), put on at once as it always was. */
-  private imageTexture(ref: MaterialRef): ThreeTexture | null {
-    const image = ref.image;
-    if (!image?.url) return null;
-    return this.picture(image.url, image.fit === "tile" ? (image.tileMm ?? TEXTURE_TILE_MM) : undefined, 0).texture;
+  /** A picture MADE from `source` once it is in — drawn by `draw` and laid as the source is — one per
+   *  `key`, sharing the source's load (which itself is never uploaded unless something wears it as it
+   *  is). Made at once when the source is already in; failed with it, or when there is nothing to draw. */
+  private made(key: string, source: Picture, tileMm: number | undefined, draw: (image: Loaded) => ThreeTexture | null): Picture {
+    const hit = this.pictures.get(key);
+    if (hit) return hit;
+    const pic: Picture = { texture: null, state: "loading", waiting: new Set(), makes: new Set() };
+    this.pictures.set(key, pic);
+    const make = (image: Loaded | null) => {
+      const t = image ? draw(image) : null;
+      if (!t) {
+        pic.state = "failed";
+        pic.waiting.clear();
+        return;
+      }
+      laid(t, tileMm, 0);
+      this.textures.set(key, t);
+      pic.texture = t;
+      pic.state = "ready";
+      for (const m of pic.waiting) wearPhoto(m, t);
+      pic.waiting.clear();
+    };
+    if (source.state === "ready") make(source.texture?.image as Loaded);
+    else if (source.state === "failed") make(null);
+    else source.makes.add(make);
+    return pic;
+  }
+
+  /** What a SURFACE's picture is laid as: over the surface's colour (`overColour`) — one per (picture,
+   *  colour) — or, a JPEG, which has no clear pixels, as it is. Null without a document (Node). */
+  private surfaceOf(image: TextureImage, colour: string): Picture | null {
+    if (typeof document === "undefined") return null;
+    const tile = tileOf(image);
+    const source = this.picture(image.url, tile, 0);
+    if (!pictureMayBeClear(image.url)) return source;
+    return this.made(`over:${colour}:${image.url}:${tile ?? "stretch"}`, source, tile, (img) => overColour(img, colour));
+  }
+
+  /** What a PRINT's picture is laid as: its clear texels' colour bled in (`bledPicture`), or, a JPEG,
+   *  as it is. Null without a document (Node). */
+  private printOf(image: TextureImage): Picture | null {
+    if (typeof document === "undefined") return null;
+    const tile = tileOf(image);
+    const source = this.picture(image.url, tile, 0);
+    if (!pictureMayBeClear(image.url)) return source;
+    return this.made(`bled:${image.url}:${tile ?? "stretch"}`, source, tile, bledPicture);
+  }
+
+  /** Dress `mat` in `pic` when it is in, else in `until` while it loads — and for good if it never comes.
+   *  The material is MADE with a map either way, so its program has one when the gate compiles it and the
+   *  picture's arrival only swaps the map (`wearPhoto`): no recompile. */
+  private wear(mat: MeshStandardMaterial, pic: Picture | null, until: ThreeTexture): void {
+    if (pic?.state === "ready" && pic.texture) {
+      mat.map = pic.texture;
+      return;
+    }
+    mat.map = until;
+    if (pic?.state === "loading") pic.waiting.add(mat);
+  }
+
+  /** A designer's picture on a SURFACE (MaterialRef.image without imageAlpha — a catalog rug's or a
+   *  tablecloth's own, a part's): laid OVER the surface's own colour, as the plan lays it over the item's
+   *  fill, so a clear PNG's clear pixels (stored black) show the colour, never black (EVE-165). Never
+   *  cut out: nothing is under a surface to show. Over white, in the colour's 1×1 swatch until the
+   *  picture is in — the colour, never black, while it loads (a JPEG's too), and for good if it never
+   *  comes. No document (Node), no load: the swatch stays. */
+  private surfacePicture(image: TextureImage, colour: string, mat: MeshStandardMaterial): void {
+    mat.color.set("#ffffff");
+    this.wear(mat, this.surfaceOf(image, colour), this.swatch(colour));
   }
 
   /** A FABRIC PHOTO pattern (MaterialRef.pattern kind `image`): tiled at its real size, turned by its
@@ -1003,35 +1230,22 @@ export class MaterialCache {
   private photoPattern(ref: MaterialRef, mat: MeshStandardMaterial): void {
     const p = ref.pattern;
     if (p?.kind !== "image" || !p.url) return;
-    const pic = typeof document === "undefined" ? null : this.picture(p.url, p.tileMm, p.rotationDeg);
     mat.color.set("#ffffff");
-    if (pic?.state === "ready") {
-      mat.map = pic.texture;
-      return;
-    }
-    mat.map = this.swatch(ref.colour);
-    if (pic?.state === "loading") pic.waiting.add(mat);
+    this.wear(mat, typeof document === "undefined" ? null : this.picture(p.url, p.tileMm, p.rotationDeg), this.swatch(ref.colour));
   }
 
-  /** A picture with CLEAR pixels (MaterialRef.imageAlpha — a rug's print, a logo on a clear PNG), CUT
-   *  OUT along them as the leaf cards are (`CUT_ALPHA`, alpha to coverage): drawn opaque where it is
-   *  covered, not at all where it is clear. It stays in three's OPAQUE pass and writes its depth —
-   *  never `transparent`, which sorted the film against glass and crystal (no depth write) by distance,
-   *  so a vase on the rug sorted before it was painted over (PR #101's review). Made WITH a map, as a
-   *  fabric photo is: a CLEAR 1×1 swatch — nothing drawn — until the picture is in (`wearPhoto`, no
-   *  recompile), and for good if it never comes; never a black film while it loads. No document
-   *  (Node), no load: the swatch stays. */
-  private cutOutPicture(image: NonNullable<MaterialRef["image"]>, mat: MeshStandardMaterial): void {
+  /** A picture laid OVER what is under it (MaterialRef.imageAlpha — a rug's print), CUT OUT along its
+   *  clear pixels as the leaf cards are (`cutOut`): drawn opaque where it is covered, not at all where
+   *  it is clear, its alpha laid over the rug's so the page never shows at its edge (EVE-169). It stays
+   *  in three's OPAQUE pass and writes its depth — never `transparent`, which sorted the film against
+   *  glass and crystal (no depth write) by distance, so a vase on the rug sorted before it was painted
+   *  over (PR #101's review). Its clear texels' colour is bled in from the logo (`printOf`), so no
+   *  stored black darkens its edge. A CLEAR 1×1 swatch until the picture is in — the rug shows, never a
+   *  black film, a JPEG's too — and for good if it never comes. No document (Node): the swatch stays. */
+  private cutOutPicture(image: TextureImage, mat: MeshStandardMaterial): void {
     mat.color.set("#ffffff");
-    mat.alphaTest = CUT_ALPHA;
-    mat.alphaToCoverage = true;
-    const pic = typeof document === "undefined" ? null : this.picture(image.url, image.fit === "tile" ? (image.tileMm ?? TEXTURE_TILE_MM) : undefined, 0);
-    if (pic?.state === "ready") {
-      mat.map = pic.texture;
-      return;
-    }
-    mat.map = this.swatch("#000000", 0);
-    if (pic?.state === "loading") pic.waiting.add(mat);
+    cutOut(mat);
+    this.wear(mat, this.printOf(image), this.swatch("#000000", 0));
   }
 
   /** One 1×1 swatch per colour (`swatchTexture`; `alpha` 0 = a clear one), shared: it is never written
@@ -1046,8 +1260,6 @@ export class MaterialCache {
   }
 
   private textureFor(ref: MaterialRef): ThreeTexture | null {
-    const fromImage = this.imageTexture(ref);
-    if (fromImage) return fromImage;
     if (ref.kind === "leaves") {
       const key = `leaves:${ref.colour}`;
       const hit = this.textures.get(key);
@@ -1108,20 +1320,22 @@ export class MaterialCache {
       mat.emissiveIntensity = this.glow;
       this.glows.add(mat);
     }
-    // A picture with clear pixels (a rug's print) is cut out, never put on at once (`cutOutPicture`).
-    const cut = ref.imageAlpha && ref.image?.url ? ref.image : null;
-    const map = cut ? null : this.textureFor(ref);
-    if (map) {
+    // A designer's picture is never put on at once: a print is cut out over the rug (`cutOutPicture`),
+    // a surface's own lies over its colour (`surfacePicture`).
+    const image = ref.image?.url ? ref.image : null;
+    const map = image ? null : this.textureFor(ref);
+    if (image && ref.imageAlpha) this.cutOutPicture(image, mat);
+    else if (image) this.surfacePicture(image, ref.colour, mat);
+    else if (map) {
       mat.map = map;
-      // The pattern is already tinted; a picture is the designer's as it is.
+      // The pattern is already tinted.
       mat.color.set("#ffffff");
       // Leaves have depth: the same dabs, as bumps.
       if (ref.kind === "foliage" && !ref.texture) {
         mat.bumpMap = map;
         mat.bumpScale = 1.6;
       }
-    } else if (cut) this.cutOutPicture(cut, mat);
-    else if (!ref.image) this.photoPattern(ref, mat);
+    } else this.photoPattern(ref, mat);
     // A lit shade's colour as it now stands (white under a map) is what the mood's albedo scales.
     if (ref.kind === "lit") {
       mat.userData.base = mat.color.clone();

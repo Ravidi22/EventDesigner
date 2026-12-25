@@ -6,7 +6,7 @@
 //
 // Pure; held by npm run check:rug-print.
 import type { Placement, RugPrint } from "@/lib/design-document/types";
-import { printClip, printDepthMm, printMayBeClear, printUrlOk, rugLocalOutline } from "@/lib/studio/rug-print";
+import { printClip, printDepthMm, printUrlOk, rugLocalOutline } from "@/lib/studio/rug-print";
 import { compose } from "./frame";
 import { transform, vec3, type MaterialRef, type Part, type Transform } from "./types";
 
@@ -28,10 +28,10 @@ export function printBody(p: Placement, size: { widthMm: number; depthMm: number
   if (!print || !printUrlOk(print.url)) return null;
   const clip = printClip(print, rugLocalOutline(p, size));
   if (clip.length < 3) return null;
-  const material: MaterialRef = { colour: "#ffffff", kind: "fabric", image: { url: print.url, fit: "stretch" }, imageFrameMm: { w: print.widthMm, d: printDepthMm(print) } };
-  // `imageAlpha`: a logo on a clear background shows the rug round it, never a black square. Not on
-  // a JPEG (no clear pixels): its material stays exactly the one it always was.
-  if (printMayBeClear(print.url)) material.imageAlpha = true;
+  // `imageAlpha`: the film lies OVER the rug — a logo on a clear background shows the rug round it,
+  // never a black square (2026-12-23), and every print, a JPEG's too, shows the rug until its picture
+  // is in, never a near-black rectangle (EVE-169).
+  const material: MaterialRef = { colour: "#ffffff", kind: "fabric", image: { url: print.url, fit: "stretch" }, imageFrameMm: { w: print.widthMm, d: printDepthMm(print) }, imageAlpha: true };
   return {
     material,
     parts: [{ shape: "extrude", outline: { outline: clip }, h: PRINT_FILM_MM, at: vec3(0, 0, 0) }],

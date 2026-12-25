@@ -3,10 +3,10 @@
 // faces), plane facing, holes, the tilt rule, the torus, the cache and its far box, the materials
 // table (with the floors' polygon offset), the viewer's pure rules (lights, LOD, floor ranks) and
 // the camera's inverse mapping.
-import { BackSide, DoubleSide, FrontSide, Matrix4, ShaderLib, SRGBColorSpace, Texture, Vector3, type DataTexture } from "three";
+import { AddEquation, BackSide, CustomBlending, DoubleSide, FrontSide, Matrix4, OneFactor, OneMinusSrcAlphaFactor, ShaderLib, SRGBColorSpace, Texture, Vector3, ZeroFactor, type DataTexture, type Material } from "three";
 import { GeometryCache, bodyGeometry, geometrySignature, partGeometry, proxyGeometry } from "@/components/scene/scene-geometry";
 import { previewScene } from "@/components/scene/preview-scene";
-import { glassCloud, INSIDE_GLASS_ORDER, isPhysicalGlass, MaterialCache, SHADOW_SHARE_ANCHOR, tint, wearPhoto, withLitFalloff, withShadowShare } from "@/components/scene/scene-materials";
+import { bleedClear, glassCloud, INSIDE_GLASS_ORDER, isPhysicalGlass, MaterialCache, SHADOW_SHARE_ANCHOR, tint, wearPhoto, withLitFalloff, withShadowShare } from "@/components/scene/scene-materials";
 import { GLOW_BY_MOOD, LIT_BY_MOOD, SHINE_ROUGHNESS, shineApplies, splitMirrored } from "@/components/scene/scene-rules";
 import { SET_MIRROR, instanceMatrix, instanceMatrixIn } from "@/components/scene/drawn-bodies";
 import { CHAIR_BOX_MM, floorRank, intensityOf, lightDistanceM, lodVisibility, pickLit, polygonOffsetOf, renderOrderOf } from "@/components/scene/scene-rules";
@@ -462,6 +462,77 @@ assert(materials.get(paving, false) === floorMat, "materials: rank 0 is the plai
   const logo = new Texture();
   wearPhoto(film, logo);
   assert(film.map === logo && film.version === version && near(film.alphaTest, 0.5), "…the picture takes its place on arrival — no needsUpdate, the program compiled behind the gate stays");
+}
+// A cut-out's ALPHA is laid over what is under it (EVE-169): coverage leaves the smoothed alpha in the
+// pixel, and the live canvas is see-through, so a cut edge under 1 showed the PAGE — a light, dotted rim
+// round a print on a white page (green on a green one). Its colour replaces what is under it, as an
+// opaque thing's does; its alpha is a + under × (1 − a): 1 over the rug or the sky. The leaf cards too.
+{
+  const alphaOver = (m: Material) =>
+    m.blending === CustomBlending &&
+    m.blendEquation === AddEquation && m.blendSrc === OneFactor && m.blendDst === ZeroFactor &&
+    m.blendEquationAlpha === AddEquation && m.blendSrcAlpha === OneFactor && m.blendDstAlpha === OneMinusSrcAlphaFactor &&
+    !m.transparent && m.alphaToCoverage;
+  const film = materials.get({ colour: "#ffffff", kind: "fabric", image: { url: "/api/files/org/product/logo.png", fit: "stretch" }, imageAlpha: true }, false);
+  assert(alphaOver(film), "a print's film: colour replaced, alpha laid over the rug's — never the page through its cut edge");
+  const leaves = materials.get({ colour: "#5d7a4a", kind: "leaves" }, false);
+  assert(alphaOver(leaves) && near(leaves.alphaTest, 0.5), "a leaf card: cut the same way, its alpha over the sky's");
+  // A JPEG print (EVE-169 #3): a film over the rug like any print — CLEAR until its picture is in (it
+  // drew a near-black rectangle while it loaded), then the photo, which has no clear pixel to cut.
+  const jpeg = materials.get({ colour: "#ffffff", kind: "fabric", image: { url: "/api/files/org/product/photo.jpg", fit: "stretch" }, imageAlpha: true }, false);
+  const held = jpeg.map as DataTexture | null;
+  assert(alphaOver(jpeg) && !!held?.isDataTexture && Array.from(held.image.data as Uint8Array).join() === "0,0,0,0", "a JPEG print: the rug shows through it until the photo is in, never black");
+  // …and what is under it is opaque whatever the draw order: the sky is drawn LAST (renderOrder 1000),
+  // and three sorts the opaque pass by material, so a leaf card against the sky, or a print whose
+  // material is older than its rug's, is drawn over the CLEAR. The live viewer clears opaque (the sky
+  // covers every pixel anyway); headless, a leaf edge against the sky still let the page through.
+  const viewer = readFileSync("components/scene/scene-viewer.tsx", "utf8");
+  const created = viewer.slice(viewer.indexOf("onCreated={({ gl }) => {"), viewer.indexOf("}}", viewer.indexOf("onCreated={({ gl }) => {")));
+  assert(created.includes("gl.setClearAlpha(1)"), "the live viewer clears to an opaque alpha: a cut edge drawn before the sky is laid over 1, never the page");
+}
+// A SURFACE'S own picture (MaterialRef.image without imageAlpha — a catalog rug's, a tablecloth's, a
+// part's; EVE-165) lies over the surface's OWN colour: nothing is under a surface to show, so a clear
+// PNG's clear pixels (stored black) show the colour, as on the plan — never a black square, never cut.
+// Until the picture is in (and in Node, for good) it is the colour's 1×1 swatch, a JPEG's too.
+{
+  const rugRef = { colour: "#d8c7a4", kind: "fabric", image: { url: "/api/files/org/product/rug.png", fit: "stretch" } } as const;
+  const rug = materials.get(rugRef, false);
+  const swatch = rug.map as DataTexture | null;
+  assert(
+    !!swatch?.isDataTexture && Array.from(swatch.image.data as Uint8Array).join() === "216,199,164,255" && rug.color.getHexString() === "ffffff",
+    "a clear PNG on a rug's surface: its colour's 1×1 map over white until the picture (laid over that colour) is in — it drew black",
+  );
+  assert(!rug.transparent && rug.alphaTest === 0 && !rug.alphaToCoverage && rug.blending !== CustomBlending, "…opaque, never cut out: nothing is under a surface");
+  const cloth = materials.get({ colour: "#f2e6e9", kind: "fabric", image: { url: "/api/files/org/product/damask.png", fit: "tile", tileMm: 400 } }, false);
+  assert(Array.from((cloth.map as DataTexture).image.data as Uint8Array).join() === "242,230,233,255", "a tablecloth's clear PNG tile: the cloth's colour until it is in");
+  const photo = materials.get({ colour: "#8b2d3a", kind: "matte", image: { url: "/api/files/org/product/wood.jpg", fit: "tile", tileMm: 600 } }, false);
+  assert(Array.from((photo.map as DataTexture).image.data as Uint8Array).join() === "139,45,58,255", "a JPEG surface: its colour until it is in (it drew black while it loaded)");
+  const version = rug.version;
+  const arrived = new Texture();
+  wearPhoto(rug, arrived);
+  assert(rug.map === arrived && rug.version === version, "…the picture takes the swatch's place on arrival, no recompile");
+}
+// A print's picture is laid with its clear texels' colour BLED in from the logo (`bleedClear`), every
+// alpha kept: the GPU's filtering and mipmaps no longer mix the stored black into the cut edge — the
+// dark rim at a distance and at grazing angles (PR #101's review).
+{
+  const W = 4;
+  const px = new Uint8ClampedArray(W * W * 4);
+  const at = (x: number, y: number) => (y * W + x) * 4;
+  px.set([200, 40, 20, 255], at(1, 1));
+  px.set([10, 220, 30, 128], at(2, 1));
+  bleedClear(px, W, W);
+  const clearOk = [0, 1, 2, 3].every((y) => [0, 1, 2, 3].every((x) => (x === 1 || x === 2) && y === 1 ? true : px[at(x, y) + 3] === 0 && px[at(x, y)] > 0));
+  assert(clearOk, "bleed: every clear texel takes a colour from the covered ones, and stays clear");
+  assert(px.slice(at(1, 1), at(1, 1) + 4).join() === "200,40,20,255" && px.slice(at(2, 1), at(2, 1) + 4).join() === "10,220,30,128", "bleed: a covered texel, whole or partly, keeps its own colour and alpha");
+  const near1 = px.slice(at(0, 1), at(0, 1) + 3);
+  assert(near1[0] > near1[1], `bleed: a clear texel beside the red one leans red (got ${near1.join()})`);
+  const blank = new Uint8ClampedArray(16);
+  bleedClear(blank, 2, 2);
+  assert(blank.every((v) => v === 0), "bleed: a picture with no cover at all is left as it is");
+  const solid = new Uint8ClampedArray([1, 2, 3, 255, 4, 5, 6, 255]);
+  bleedClear(solid, 2, 1);
+  assert(solid.join() === "1,2,3,255,4,5,6,255", "bleed: a picture with no clear texel is left as it is");
 }
 materials.dispose();
 
