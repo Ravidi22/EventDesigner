@@ -10,6 +10,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:migrate:prod": "tsx scripts/db-migrate.ts --prod",
+    "deploy-guard:dry-run": "tsx scripts/deploy-guard.ts --dry-run",
     "db:local": "tsx scripts/local-postgres/server.ts",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",

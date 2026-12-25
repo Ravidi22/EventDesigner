@@ -18,14 +18,18 @@
 // applied is "skipped": drizzle-kit migrate passes over it on every run, so this names it and exits 1
 // instead of saying "up to date". A missing entry whose file hashes like a row the journal does not
 // name is the same migration RENUMBERED after it ran: applying it would fail (its DDL exists), so this
-// refuses. (EVE-164: the production build's guard, scripts/deploy-guard.ts, shares this comparison.)
+// refuses, and says which row to move to the new `when`. A row with no created_at is refused too:
+// drizzle-kit migrate would read it as the newest and run every migration again, and the production
+// build's guard stops on it, so "Up to date" here would be a pass the build then refuses.
+// (EVE-164: the guard, scripts/deploy-guard.ts, shares this comparison; check:deploy-guard runs this
+// file's --status against a fake Postgres. Its two reads are simple queries for that reason.)
 import { config } from "dotenv";
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import postgres from "postgres";
-import { DOC_REF, hashedEntries, migrationGap, type JournalEntry } from "./deploy-guard-core";
+import { DOC_REF, hashedEntries, migrationGap, nullRowsLine, type JournalEntry } from "./deploy-guard-core";
 
 config({ path: ".env.local", quiet: true });
 config({ quiet: true });
@@ -53,34 +57,39 @@ const { entries: hashed } = hashedEntries(journal.entries, (tag) => {
   return existsSync(file) ? readFileSync(file, "utf8") : null;
 });
 
-type Pending = { applied: number; missing: JournalEntry[]; skipped: JournalEntry[]; renumbered: JournalEntry[] };
+type Renumbered = JournalEntry & { appliedAt: number };
+type Pending = { applied: number; missing: JournalEntry[]; skipped: JournalEntry[]; renumbered: Renumbered[]; nulls: number };
 
 /** `missing`: what drizzle-kit migrate will apply. `skipped`: never applied, and it never will.
- *  `renumbered`: already applied under an older `when`. */
+ *  `renumbered`: already applied under an older `when` (its row's created_at). `nulls`: rows with no
+ *  created_at. */
 async function pending(): Promise<Pending> {
-  const sql = postgres(url!, { max: 1, idle_timeout: 2, connect_timeout: 20, onnotice: () => {} });
+  const sql = postgres(url!, { max: 1, idle_timeout: 2, connect_timeout: 20, fetch_types: false, onnotice: () => {} });
   try {
-    const [{ exists }] = await sql<{ exists: boolean }[]>`
-      select to_regclass('drizzle.__drizzle_migrations') is not null as exists`;
-    if (!exists) return { applied: 0, missing: journal.entries, skipped: [], renumbered: [] };
-    const rows = await sql<{ hash: string | null; created_at: string | null }[]>`select hash, created_at from drizzle.__drizzle_migrations`;
+    const [{ exists }] = await sql
+      .unsafe<{ exists: boolean }[]>("select to_regclass('drizzle.__drizzle_migrations') is not null as exists")
+      .simple();
+    if (!exists) return { applied: 0, missing: journal.entries, skipped: [], renumbered: [], nulls: 0 };
+    const rows = await sql
+      .unsafe<{ hash: string | null; created_at: string | null }[]>("select hash, created_at from drizzle.__drizzle_migrations")
+      .simple();
     const gap = migrationGap(hashed, rows);
-    const twice = new Set(gap.renumbered.map((r) => r.tag));
-    const renumbered = gap.missing.filter((e) => twice.has(e.tag));
-    const skipped = gap.skipped.filter((e) => !twice.has(e.tag));
+    const twin = new Map(gap.renumbered.map((r) => [r.tag, r.appliedAt]));
+    const renumbered = gap.missing.filter((e) => twin.has(e.tag)).map((e) => ({ ...e, appliedAt: twin.get(e.tag)! }));
+    const skipped = gap.skipped.filter((e) => !twin.has(e.tag));
     const aside = new Set([...renumbered, ...skipped].map((e) => e.tag));
-    return { applied: rows.length, missing: gap.missing.filter((e) => !aside.has(e.tag)), skipped, renumbered };
+    return { applied: rows.length, missing: gap.missing.filter((e) => !aside.has(e.tag)), skipped, renumbered, nulls: gap.nulls };
   } finally {
     await sql.end();
   }
 }
 
 /** Says the renumbered ones, if any: applying them would fail, so nothing is applied. */
-function sayRenumbered(renumbered: JournalEntry[]): boolean {
+function sayRenumbered(renumbered: Renumbered[]): boolean {
   if (!renumbered.length) return false;
   console.error(`Already applied under an older \`when\` (the same SQL: its hash is a row the journal does not name), so NOT applied again:`);
-  for (const e of renumbered) console.error(`  ${e.tag}`);
-  console.error(`Record each under its new \`when\` by hand: ${DOC_REF}.`);
+  for (const e of renumbered) console.error(`  ${e.tag}  (its row: created_at ${e.appliedAt}; its when now: ${e.when})`);
+  console.error(`Move each row to its new \`when\` by hand, one UPDATE, then run this again: ${DOC_REF}.`);
   process.exitCode = 1;
   return true;
 }
@@ -98,6 +107,12 @@ async function main() {
   console.log(`${label} — ${host}`);
   const before = await pending();
   console.log(`${before.applied} applied, ${journal.entries.length} in the journal.`);
+  if (before.nulls) {
+    console.error(nullRowsLine(before.nulls));
+    console.error("Nothing is applied, and nothing is up to date, until they have one.");
+    process.exitCode = 1;
+    return;
+  }
   saySkipped(before.skipped);
   if (sayRenumbered(before.renumbered)) return;
   if (before.missing.length === 0) {
@@ -129,7 +144,8 @@ async function main() {
     env: { ...process.env, DIRECT_URL: url, DATABASE_URL: url },
   });
   if (run.status !== 0) {
-    console.error(`drizzle-kit migrate failed (exit ${run.status}).`);
+    console.error(`drizzle-kit migrate failed (exit ${run.status}). It runs in one transaction, so nothing was applied.`);
+    console.error(`If it says "already exists", a migration above was applied before under another \`when\` (renumbered, its SQL changed): ${DOC_REF}.`);
     process.exit(run.status ?? 1);
   }
 

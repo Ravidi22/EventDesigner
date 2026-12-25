@@ -62,7 +62,7 @@ A checklist for one person taking a pull request to production. It was written o
    - `Already applied under an older when` (exit 1, nothing applied) means production ran this migration from the branch before it was renumbered: §4 again.
    - An extra entry means an earlier release skipped its migration.
 4. **Migrate production.** Run `npm run db:migrate:prod` and type `prod`. Run this one command from PowerShell or Windows Terminal, in the worktree's folder. In Git Bash's own window Node may get no terminal, and the script then refuses and suggests `--yes`. Never add `--yes`. ⚠ That refusal was not reproduced here. You should see `PRODUCTION is up to date — <the count before + k> applied.` There are two ways it can fail:
-   - `drizzle-kit migrate failed (exit N)`: drizzle runs the whole batch in one transaction, so production is unchanged. Run `--status` again, and merge nothing until you understand it.
+   - `drizzle-kit migrate failed (exit N)`: drizzle runs the whole batch in one transaction, so production is unchanged. Run `--status` again, and merge nothing until you understand it. If it says "already exists", the migration ran before under another `when`: §4, "When the deploy guard stops a production build".
    - `Still pending after the run: …`: the run finished but did not apply everything. Treat it the same way.
 5. **Migrate develop**, from the same worktree. Previews and every local `npm run dev` run on develop, which is the real studio. Run `npx tsx scripts/db-migrate.ts --status`, and if it lists anything, `npm run db:migrate`. Develop also takes migrations from feature branches while they are built, so there a branch's newer `when` can leave this one skipped (step 1's rule, and how develop lost #6's 0031). Since EVE-164 the script names a skipped entry (`Never applied, and drizzle-kit migrate will SKIP them`, exit 1) instead of saying `Up to date`.
 6. Delete the copied `.env.local` from the worktree (`rm .env.local`), because it holds production's secrets. Then merge (§2) soon: from now on, production runs the old code on the new schema.
@@ -70,14 +70,14 @@ A checklist for one person taking a pull request to production. It was written o
 **If a migration reaches master before production has it, the production build stops (EVE-164).** The Vercel Production build fails in its first seconds, before `next build`, and the previous deployment stays live. Its build log reads:
 
 ```
-deploy guard: production build - checking 43 migrations in drizzle/meta/_journal.json against ep-<id>.<region>.aws.neon.tech
+deploy guard: production build - checking 43 migrations in drizzle/meta/_journal.json against the production database
 deploy guard: STOP - the production database lacks 1 of the 43 migrations this build's code expects:
   0042_<name>  (when 2026-12-24 10:00)
 Run `npm run db:migrate:prod` from this commit's checkout, then redeploy this deployment in Vercel.
 The build is refused so that no code reading a table or column production lacks goes live (EVE-164).
 ```
 
-A tag followed by `- and drizzle-kit migrate will SKIP it` is step 1's out-of-order case, which `db:migrate:prod` cannot apply. What to do in either case is in §4, "When the deploy guard stops a production build".
+A tag followed by `- and drizzle-kit migrate will SKIP it` is step 1's out-of-order case, which `db:migrate:prod` cannot apply. What to do in either case is in §4, "When the deploy guard stops a production build". The log never names the database's host: it says "the production database".
 
 ### If it needs a production data step
 
@@ -171,9 +171,13 @@ Nothing is down: a refused build never goes live, and the previous deployment ke
   3. `npm run db:migrate:prod -- --status` must say `Up to date`. Then Redeploy.
 
   (Before a merge, the same message from `--status` means regenerate: §1 step 3.)
-- **A tag with `- ALREADY APPLIED under an older when`, or `this looks like a migration renumbered after it was applied`:** production ran it from the branch, then the branch was renumbered. Do NOT run `db:migrate:prod` for it: its statements already ran, and a second run fails. Confirm the SQL is the same (the guard says so when the hashes match), then record it under its new `when` with one `INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ('<sha256 of the file on master>', <its new when>);`, as a data step. Then `--status`, then Redeploy.
-- **`have no created_at`:** a row was inserted by hand without one. drizzle would read it as the newest and run every migration again. Give it the `when` of the migration it records (its hash says which), as a data step, then Redeploy.
-- **`DEPLOY_GUARD_DATABASE_URL is not set`, `asks for sslmode=...`, `DATABASE_URL is not set in this build`, `reads <host>, but the app's DATABASE_URL is <host>`, `the role or its password was refused`, `the role may not read ...`, `the server's TLS certificate is not trusted`, or `no answer from <host> within 15 s`:** the variable, the role or the endpoint is wrong. Fix it as `docs/decisions/platform.md` describes, then Redeploy (a changed variable takes effect only on a new build).
+- **A tag with nothing after it, and below it `The database also holds N migration(s) the journal does not name`:** still the first case. The unknown rows are usually a branch's migration applied before its merge, so run `db:migrate:prod`. If that run fails with "already exists" (one transaction: nothing changed), see the "already exists" bullet below.
+- **A tag with `- ALREADY APPLIED under an older when`:** an unknown row carries this migration's own hash. Production ran it from the branch, then the branch was renumbered. Do NOT run `db:migrate:prod`: its statements already ran, a second run fails, and the script refuses anyway. Move its row to the new `when`, as a data step, in one statement. The log line gives both numbers:
+  `UPDATE drizzle.__drizzle_migrations SET created_at = <its new when>, hash = '<sha256 of the file on master>' WHERE created_at = <the row's created_at>;`
+  It must say `UPDATE 1`. Then `--status`, then `db:migrate:prod` for anything still pending, then Redeploy.
+- **`db:migrate:prod` failed with "already exists":** a migration the guard listed as merely missing ran before under another `when` with different SQL, so no hash matched. Its old row is among the unknown rows the log lists by `created_at`. As a data step, in one transaction: run only the part of master's file that never ran, then the same `UPDATE` (the new `when`, master's hash). See `docs/decisions/platform.md`.
+- **`have no created_at`:** a row was inserted by hand without one. drizzle would read it as the newest and run every migration again, and `db:migrate:prod` refuses until it is fixed. Give it the `when` of the migration it records (its hash says which), as a data step, then Redeploy.
+- **`DEPLOY_GUARD_DATABASE_URL is not set`, `asks for sslmode=...`, `DATABASE_URL is not set in this build`, `name different endpoints`, `names more than one host`, `the role or its password was refused`, `the role may not read ...`, `the server's TLS certificate is not trusted`, or `no answer from the production database within 15 s`:** the variable, the role or the endpoint is wrong. Fix it as `docs/decisions/platform.md` describes. Try the new value with `npm run deploy-guard:dry-run` on your machine first (read-only; it ends `PASS - exit 0` or `STOP - exit 1`). Then Redeploy, since a changed variable takes effect only on a new build.
 - **`VERCEL is set but VERCEL_ENV is not`:** the project hides its system variables. Turn on "Automatically expose System Environment Variables" (Project > Settings > Environment Variables), then Redeploy.
 
 **Never get past the guard** by removing the variable (the build then fails closed anyway), by editing the `build` script, or by typing a Build Command in Vercel's settings. Each of them lets the next unmigrated release go live. There is deliberately no switch that skips it: if the role or Neon is broken, fix the role.

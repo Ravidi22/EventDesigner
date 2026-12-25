@@ -17,9 +17,16 @@
 // carry the hash of a CRLF checkout, and a row inserted by hand carries whatever was typed. It is
 // compared all the same, against the LF and the CRLF form of the file: a row whose hash is neither was
 // edited after it ran (a warning), and an unknown row whose hash is a missing entry's file is the same
-// migration renumbered after it was applied.
+// migration renumbered after it was applied. ONLY that hash twin is "already applied": an unknown row
+// with no twin says nothing about a missing entry, which stays db:migrate:prod's to apply.
+//
+// No message names a host. The repository is public and the build log is only as private as a Vercel
+// setting, so the log says "the production database", and a driver's message loses its host, its
+// addresses and its certificate names along with every piece of the connection string (`redact`).
 import { createHash } from "node:crypto";
+import { isIP } from "node:net";
 import { checkServerIdentity, type PeerCertificate } from "node:tls";
+import { whyNotLocal } from "../lib/db/local-url";
 
 /** One entry of drizzle/meta/_journal.json, the fields this reads. */
 export type JournalEntry = { tag: string; when: number };
@@ -45,7 +52,8 @@ export const DEADLINE_MS = 15_000;
 /** The decisions entry the messages point at. */
 export const DOC_REF = 'docs/decisions/platform.md, "A production build refuses to deploy..."';
 
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+/** The flag for the run Ravid makes on his machine before a merge (`npm run deploy-guard:dry-run`). */
+export const DRY_RUN_FLAG = "--dry-run";
 
 // ── The journal ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -148,8 +156,25 @@ export function migrationGap(entries: HashedEntry[], rows: AppliedRow[]): Migrat
 }
 
 const day = (when: number) => new Date(when).toISOString().slice(0, 16).replace("T", " ");
+/** A created_at as the number to type in SQL, with its date for a person. */
+const stamp = (n: number) => `${n}, ${day(n)}`;
 
-/** What the build log says for a gap, and whether the build goes on. */
+/** The message for rows with no created_at, shared with db:migrate:prod (which refuses on them too). */
+export function nullRowsLine(nulls: number): string {
+  return (
+    `${nulls} row(s) of ${MIGRATIONS_SCHEMA}.${MIGRATIONS_TABLE} have no created_at. drizzle-kit migrate reads such a row ` +
+    `as the newest and would run every migration again. Give each the \`when\` of the migration it records (match its hash), by hand: ${DOC_REF}.`
+  );
+}
+
+/** What the build log says for a gap, and whether the build goes on.
+ *
+ *  Only a missing entry with a hash TWIN (an unknown row whose hash is the entry's file) is "already
+ *  applied", and only it is kept from db:migrate:prod. Any other missing entry is db:migrate:prod's to
+ *  apply, unknown rows or not: an unknown row with no twin is a branch's migration applied before its
+ *  merge, or the old row of a renumbering whose SQL changed, and telling those apart from a plain slip
+ *  is what a failed run ("already exists", one transaction, nothing changed) does. Advice that held a
+ *  plain slip back would have someone record a migration that never ran. */
 export function verdict(gap: MigrationGap, total: number): { ok: boolean; lines: string[] } {
   const lines: string[] = [];
   for (const tag of gap.changed) {
@@ -159,20 +184,19 @@ export function verdict(gap: MigrationGap, total: number): { ok: boolean; lines:
     );
   }
   if (gap.nulls) {
-    lines.push(
-      `deploy guard: STOP - ${gap.nulls} row(s) of ${MIGRATIONS_SCHEMA}.${MIGRATIONS_TABLE} have no created_at. ` +
-        "drizzle-kit migrate reads such a row as the newest and would run every migration again.",
-      `Give each the \`when\` of the migration it records (match its hash), by hand: ${DOC_REF}.`,
-    );
+    lines.push(`deploy guard: STOP - ${nullRowsLine(gap.nulls)}`);
     return { ok: false, lines };
   }
-  if (gap.unknown.length && !gap.missing.length) {
-    lines.push(
-      `deploy guard: note - the database holds ${gap.unknown.length} migration(s) this checkout's journal does not name ` +
-        `(created_at ${gap.unknown.map((u) => day(u.createdAt)).join(", ")}). A branch's migration applied before its merge; nothing to do.`,
-    );
-  }
+  const twinRows = new Set(gap.renumbered.map((r) => r.appliedAt));
+  const strangers = gap.unknown.filter((u) => !twinRows.has(u.createdAt));
+  const strangerList = strangers.map((u) => stamp(u.createdAt)).join("; ");
   if (!gap.missing.length) {
+    if (gap.unknown.length) {
+      lines.push(
+        `deploy guard: note - the database holds ${gap.unknown.length} migration(s) this checkout's journal does not name ` +
+          `(created_at ${gap.unknown.map((u) => stamp(u.createdAt)).join("; ")}). A branch's migration applied before its merge; nothing to do.`,
+      );
+    }
     lines.push(`deploy guard: all ${total} migrations in ${JOURNAL_PATH} are applied to production. Building.`);
     return { ok: true, lines };
   }
@@ -186,21 +210,33 @@ export function verdict(gap: MigrationGap, total: number): { ok: boolean; lines:
     const r = renumbered.get(e.tag);
     lines.push(
       r
-        ? `  ${e.tag}  (when ${day(e.when)}) - ALREADY APPLIED under an older \`when\` (${day(r.appliedAt)}): the same SQL, its hash matches`
+        ? `  ${e.tag}  (when ${stamp(e.when)}) - ALREADY APPLIED under an older \`when\`: its row has created_at ${stamp(r.appliedAt)}, ` +
+            "and its hash is this file's (the same SQL)"
         : skipped.has(e.tag)
           ? `  ${e.tag}  (when ${day(e.when)}) - and drizzle-kit migrate will SKIP it: it is older than the newest applied migration (${day(gap.newest!)})`
           : `  ${e.tag}  (when ${day(e.when)})`,
     );
   }
   const plain = gap.missing.filter((e) => !skipped.has(e.tag) && !renumbered.has(e.tag));
-  if (gap.unknown.length) {
+  if (renumbered.size) {
     lines.push(
-      `The database also holds ${gap.unknown.length} migration(s) the journal does not name: this looks like a migration renumbered ` +
-        "after it was applied. Do NOT run db:migrate:prod for it (its statements already ran; a second run fails).",
-      `Confirm the SQL is the same, then record it under its new \`when\` by hand: ${DOC_REF}.`,
+      "Do NOT run db:migrate:prod while an ALREADY APPLIED one is listed: its statements already ran, a second run fails, and db:migrate:prod refuses.",
+      `Move each one's row to its new \`when\` by hand, one UPDATE (${DOC_REF})` +
+        (plain.length ? "; then run `npm run db:migrate:prod` for the rest" : "") +
+        "; then redeploy this deployment in Vercel.",
     );
   } else if (plain.length) {
     lines.push("Run `npm run db:migrate:prod` from this commit's checkout, then redeploy this deployment in Vercel.");
+  }
+  if (strangers.length) {
+    lines.push(
+      `The database also holds ${strangers.length} migration(s) the journal does not name (created_at ${strangerList}): usually a branch's ` +
+        "migration applied before its merge." +
+        (plain.length
+          ? ` If db:migrate:prod fails with "already exists" (one transaction: it changes nothing), one of them is a migration listed above, ` +
+            `renumbered after it ran with its SQL changed: ${DOC_REF}.`
+          : ""),
+    );
   }
   if (gap.skipped.length) {
     lines.push(`A skipped migration is not applied by db:migrate:prod. What to do: ${DOC_REF}.`);
@@ -238,6 +274,30 @@ export function guardMode(env: Record<string, string | undefined>): GuardMode {
   return { action: "skip", why: "VERCEL_ENV is not set (a local or CI build), and only a Vercel production build is checked" };
 }
 
+/** `--dry-run`: the production check, run by hand on Ravid's machine before a merge, with .env.local
+ *  read and its PROD_DATABASE_URL standing in for the DATABASE_URL Vercel gives a production build. It
+ *  can only check MORE (it never skips), and it is refused inside any build, so a `--dry-run` left in
+ *  the `build` script fails every build instead of passing one. Why it is refused, or null; `env` is
+ *  read after .env.local is loaded (dotenv never overwrites a variable already set). */
+export function dryRunProblem(env: Record<string, string | undefined>): string | null {
+  const inBuild = ["VERCEL", "VERCEL_ENV", "CI"].filter((k) => env[k]?.trim());
+  if (inBuild.length) {
+    return `${DRY_RUN_FLAG} is for a run by hand before a merge, and this is a build (${inBuild.join(", ")} set). A build runs the guard without it`;
+  }
+  if (!env.PROD_DATABASE_URL?.trim()) {
+    return `${DRY_RUN_FLAG} reads PROD_DATABASE_URL (in .env.local) as the app's production DATABASE_URL, and it is not set`;
+  }
+  return null;
+}
+
+/** The dry run's message when the guard's own variable is missing. */
+export function dryRunMissingVariableLines(): string[] {
+  return [
+    `deploy guard: STOP - ${GUARD_VARIABLE} is not set. For the dry run, add the value you are about to put in Vercel`,
+    `as a line of .env.local (${GUARD_VARIABLE}=...), or set it in this shell, then run it again.`,
+  ];
+}
+
 /** The message for a production build with no connection string to check with. */
 export function missingVariableLines(): string[] {
   return [
@@ -250,16 +310,6 @@ export function missingVariableLines(): string[] {
 
 // ── The connection string ───────────────────────────────────────────────────────────────────────────
 
-/** The host of a connection string, for the log. Never the user, the password or the rest. */
-export function hostOf(url: string): string | null {
-  try {
-    const host = new URL(url).hostname;
-    return host || null;
-  } catch {
-    return null;
-  }
-}
-
 /** Is this a postgres:// connection string at all? */
 export function isPostgresUrl(url: string): boolean {
   try {
@@ -269,15 +319,19 @@ export function isPostgresUrl(url: string): boolean {
   }
 }
 
-const isLocal = (host: string) => LOCAL_HOSTS.has(host.toLowerCase());
+/** This machine, as lib/db/local-url.ts answers it for every script (the driver's reading AND WHATWG's,
+ *  no second "@" or ","): the one place a connection without TLS is allowed. */
+const isLocal = (url: string) => whyNotLocal(url) === null;
 const sslModeOf = (u: URL) => (u.searchParams.get("sslmode") ?? u.searchParams.get("ssl") ?? "").trim().toLowerCase();
-const PLAIN_MODES = new Set(["disable", "allow", "prefer", "false", "0", "no"]);
+/** The sslmode (or ssl) values that ask for less than verified TLS. lib/env/groups.ts refuses the same
+ *  ones, and check:deploy-guard holds the two to each other. */
+export const PLAIN_TLS_MODES: readonly string[] = ["disable", "allow", "prefer", "false", "0", "no"];
 
 /** A connection string that asks for less than verified TLS, or null. Only this machine may say "disable". */
 export function sslProblem(url: string): string | null {
   const u = new URL(url);
   const mode = sslModeOf(u);
-  if (PLAIN_MODES.has(mode) && !isLocal(u.hostname)) {
+  if (PLAIN_TLS_MODES.includes(mode) && !isLocal(url)) {
     return `${GUARD_VARIABLE} asks for sslmode=${mode}: the guard connects only with verified TLS. Use sslmode=verify-full`;
   }
   return null;
@@ -310,16 +364,25 @@ export function connectionOptions(url: string): {
     username: safeDecode(u.username),
     password: safeDecode(u.password),
     ssl:
-      isLocal(u.hostname) && sslModeOf(u) === "disable"
+      isLocal(url) && sslModeOf(u) === "disable"
         ? false
         : { rejectUnauthorized: true, checkServerIdentity: (_servername, cert) => checkServerIdentity(host, cert) },
   };
 }
 
+/** A second "@" or a "," in the authority: WHATWG and postgres.js then read different hosts (the last
+ *  "@" against the first, and a fail-over list), so a comparison by one reading proves nothing about
+ *  where the other connects. An "@" or "," a password needs is written percent-encoded. */
+function namesManyHosts(url: string): boolean {
+  const authority = url.slice(url.indexOf("://") + 3).split(/[?/]/)[0];
+  return authority.split("@").length > 2 || authority.includes(",");
+}
+
 /** Does the guard read the database the app runs on? Neon's pooled and direct hosts of one endpoint
- *  differ only by `-pooler` in the first label, so those match. A reason (hosts only) when they do not,
- *  or when the app's DATABASE_URL is missing or no URL: then nothing says which database production
- *  runs on, and develop's host here would pass every build (develop is usually AHEAD of production). */
+ *  differ only by `-pooler` in the first label, so those match. A reason, naming no host, when they do
+ *  not, or when the app's DATABASE_URL is missing or no URL: then nothing says which database
+ *  production runs on, and develop's host here would pass every build (develop is usually AHEAD of
+ *  production). */
 export function databaseMismatch(guardUrl: string, appUrl: string | undefined): string | null {
   if (!appUrl?.trim()) return `DATABASE_URL is not set in this build, so nothing shows that ${GUARD_VARIABLE} reads production's database`;
   let g: URL, a: URL;
@@ -333,31 +396,55 @@ export function databaseMismatch(guardUrl: string, appUrl: string | undefined): 
   } catch {
     return `DATABASE_URL is not a URL, so nothing shows that ${GUARD_VARIABLE} reads production's database`;
   }
+  for (const [name, url] of [[GUARD_VARIABLE, guardUrl], ["DATABASE_URL", appUrl.trim()]] as const) {
+    if (namesManyHosts(url)) {
+      return `${name} names more than one host (a second "@" or a "," before the path), so nothing shows which database it reaches; write an "@" or "," in the password percent-encoded`;
+    }
+  }
   const endpoint = (host: string) => host.toLowerCase().replace(/^([^.]+)-pooler\./, "$1.");
   if (endpoint(g.hostname) !== endpoint(a.hostname)) {
-    return `${GUARD_VARIABLE} reads ${g.hostname}, but the app's DATABASE_URL is ${a.hostname}: the guard must read the database production runs on`;
+    return (
+      `${GUARD_VARIABLE} and the app's DATABASE_URL name different endpoints (neither host is printed: compare the two in Vercel). ` +
+      "The guard must read the database production runs on"
+    );
   }
-  if (safeDecode(g.pathname) !== safeDecode(a.pathname)) return `${GUARD_VARIABLE} names another database than the app's DATABASE_URL, on the same host`;
+  if (safeDecode(g.pathname) !== safeDecode(a.pathname)) return `${GUARD_VARIABLE} names another database than the app's DATABASE_URL, on the same endpoint`;
   return null;
 }
 
-/** A driver's error message with every piece of the connection string taken out but the host: the
- *  password wherever it appears, the user, the database and the query string as whole words (a
- *  database called "eve" must not turn "never" into "n***r"). */
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** A driver's error message with every piece of the connection string taken out, the host too: the
+ *  password wherever it appears; the host, its endpoint and its pooled or direct twin; the user, the
+ *  database and the query string as whole words (a database called "eve" must not turn "never" into
+ *  "n***r"); and any IP address and certificate name, which are the host by another name. */
 export function redact(message: string, url: string): string {
   let out = message.split(url).join("<connection string>");
   try {
     const u = new URL(url);
     for (const p of new Set([u.password, safeDecode(u.password)])) if (p) out = out.split(p).join("***");
+    const host = u.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    if (host && isIP(host)) out = out.replace(new RegExp(escapeRe(host), "gi"), "<host>");
+    else if (host) {
+      const [label, ...rest] = host.split(".");
+      const bare = label.replace(/-pooler$/, "");
+      const domain = rest.length ? `.${rest.join(".")}` : "";
+      const names = [host, `${bare}${domain}`, `${bare}-pooler${domain}`, ...(rest.length ? [label, bare] : [])];
+      for (const n of [...new Set(names)].sort((a, b) => b.length - a.length)) {
+        out = out.replace(new RegExp(escapeRe(n), "gi"), "<host>");
+      }
+    }
     const words = [u.username, safeDecode(u.username), u.pathname.slice(1), safeDecode(u.pathname.slice(1)), u.search.slice(1)];
     for (const w of [...new Set(words)].filter(Boolean).sort((a, b) => b.length - a.length)) {
-      const escaped = w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      out = out.replace(new RegExp(`(?<![A-Za-z0-9_])${escaped}(?![A-Za-z0-9_])`, "g"), "***");
+      out = out.replace(new RegExp(`(?<![A-Za-z0-9_])${escapeRe(w)}(?![A-Za-z0-9_])`, "g"), "***");
     }
   } catch {
     // Not a URL: only the whole string was a secret, and it is gone.
   }
-  return out;
+  return out
+    .replace(/DNS:[^\s,]+/g, "DNS:<name>")
+    .replace(/(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?(?![\w.])/g, "<address>")
+    .replace(/(?<![\w:])\[?(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}\]?(?::\d+)?(?![\w:])/gi, "<address>");
 }
 
 function safeDecode(s: string): string {

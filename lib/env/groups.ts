@@ -36,6 +36,9 @@ function urlOf(value: string | undefined): URL | null {
 }
 
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "::1", "[::1]"];
+/** The sslmode (or ssl) values below verified TLS, which the deploy guard refuses: the same list as
+ *  PLAIN_TLS_MODES in scripts/deploy-guard-core.ts, and check:deploy-guard holds the two together. */
+const GUARD_PLAIN_TLS = ["disable", "allow", "prefer", "false", "0", "no"];
 const ADDRESS = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 
 /** The decoded length of a base64 value, or -1 when it is not base64. */
@@ -183,7 +186,7 @@ export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] 
   } else if (!guard || !/^postgres(ql)?:$/.test(guard.protocol)) say("deploy-guard", "error", "DEPLOY_GUARD_DATABASE_URL is not a postgres:// address");
   else if (!production) say("deploy-guard", "warn", "DEPLOY_GUARD_DATABASE_URL is set outside production - it belongs in Vercel's Production environment only");
   else if (LOCAL_HOSTS.includes(guard.hostname)) say("deploy-guard", "error", "DEPLOY_GUARD_DATABASE_URL points at this machine");
-  else if (["disable", "allow", "prefer"].includes((guard.searchParams.get("sslmode") ?? "").toLowerCase())) {
+  else if (GUARD_PLAIN_TLS.includes((guard.searchParams.get("sslmode") ?? guard.searchParams.get("ssl") ?? "").trim().toLowerCase())) {
     say("deploy-guard", "error", "DEPLOY_GUARD_DATABASE_URL asks for an sslmode below verified TLS - the build refuses it; use sslmode=verify-full");
   }
   else if (db && guard.username && guard.username === db.username) {

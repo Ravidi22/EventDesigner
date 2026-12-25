@@ -34,20 +34,21 @@ The rule carries the whole decision (PR #110 re-review, PR #120 review S2), and 
 | no `VERCEL_ENV`, `VERCEL` set | STOPS: a Vercel build that cannot tell whether it is production |
 | neither (CI's `build` job, a laptop) | skips, with one line |
 
-`VERCEL_ENV` reaches a build only while the project's "Automatically expose System Environment Variables" is on (Vercel's default). The third and fourth rows are why turning it off no longer lets a production build through unchecked. The guard loads no `.env.local`, so a laptop or CI never holds the variable by accident.
+`VERCEL_ENV` reaches a build only while the project's "Automatically expose System Environment Variables" is on (Vercel's default). The third and fourth rows are why turning it off no longer lets a production build through unchecked. A build loads no `.env.local`, so a laptop or CI never holds the variable by accident. Only the dry run reads it (below), and only by hand.
 
 **Fail closed.** Before it touches the network, a checking build stops on each of these, naming what to fix:
 - `DEPLOY_GUARD_DATABASE_URL` missing, or not a `postgres://` string;
 - an `sslmode` (or `ssl`) of `disable`, `allow`, `prefer` or `false` (see TLS below);
 - the app's own `DATABASE_URL` missing or not a URL;
 - `DATABASE_URL` naming another endpoint or database. Neon's `-pooler` host and its direct host of one endpoint are the same endpoint. Develop's host here would pass every build, since develop is usually ahead.
+- either URL with a second "@" or a "," in its authority. WHATWG reads the host after the last "@", and postgres.js reads it after the first and as a fail-over list, so comparing one reading proves nothing about the other (the reasoning of PR #120's rule above).
 - a journal that is unreadable or empty, has an entry with no tag or no numeric `when`, or names a .sql file that does not exist.
 
 So the variable has to exist in Vercel BEFORE this code reaches master, or every production deploy is refused.
 
 **TLS, always verified.** postgres.js does not check the certificate under `sslmode=require`: `require`, `allow` and `prefer` set `rejectUnauthorized = false` (`connection.js`). With no sslmode at all it sends the password in clear text if the server asks. Then someone between the build and Neon could read the role's password, or answer with rows that make an unmigrated build pass. So the guard hands postgres.js its own `ssl` whatever the URL says (an option beats the URL's `sslmode`: `parseOptions` reads `k in o ? o[k] : query`). That `ssl` is an object, not the string `"verify-full"`. It sets `rejectUnauthorized: true`, so the certificate must chain to Node's CA store, and a `checkServerIdentity` that checks the certificate's name against the URL's own host. The string form leaves the name to Node. For a host given as an IP address, postgres.js sends no SNI, and Node then checks the certificate against "localhost": seen locally, a certificate issued for `localhost` passed for `127.0.0.1`. For a Neon host name the two forms behave the same.
 
-It also hands over the URL's PARTS, never the URL. postgres.js sends every query parameter it does not know as a startup parameter, so Neon's `channel_binding=require` would reach the server as a setting it refuses. The one exception is this machine (`localhost`, `127.0.0.1`, `::1`) when its URL says `sslmode=disable`. A production build cannot use it: the endpoint must match the app's `DATABASE_URL`.
+It also hands over the URL's PARTS, never the URL. postgres.js sends every query parameter it does not know as a startup parameter, so Neon's `channel_binding=require` would reach the server as a setting it refuses. The one exception is this machine when its URL says `sslmode=disable`. "This machine" is `whyNotLocal`'s answer (lib/db/local-url.ts): `localhost` or `127.0.0.1` by both the driver's reading and WHATWG's. A production build cannot use it: the endpoint must match the app's `DATABASE_URL`, and `env:check` errors on a local host in production.
 
 Neon's certificate verifies with Node's defaults. This was checked by reasoning, without connecting:
 - Neon serves certificates from Let's Encrypt, whose roots ISRG Root X1 and X2 are in Node's bundled store (Node 24 here: 118 roots, both present; Node uses that store, not the OS's).
@@ -69,7 +70,7 @@ An entry that is older than the newest row and was never applied is therefore sk
 `migrationGap` compares the whole set instead:
 - **missing:** every journal `when` with no row of that `created_at`, named by tag;
 - **skipped:** the missing ones older than the newest row, named apart;
-- **unknown:** rows no journal entry names. Alone they are the database ahead of the journal (a branch's migration applied before its merge), which passes with a note.
+- **unknown:** rows no journal entry names. Alone they are the database ahead of the journal (a branch's migration applied before its merge), which passes with a note. Beside a missing entry, they change nothing about it unless one is its hash twin (below).
 - **a row with no `created_at`:** a STOP. Postgres sorts a NULL first under `desc`, so drizzle-kit migrate would read that row as the newest and run every migration again.
 
 **The hash: compared, never a failure.** The guard reads `hash` too, and compares it with sha256 of each .sql file in its LF and its CRLF form. It is not a failure because:
@@ -78,16 +79,39 @@ An entry that is older than the newest row and was never applied is therefore sk
 
 What it adds:
 - **An applied row whose hash is neither form** gets a warning, and the build goes on: the file was edited after it ran, or the row was typed.
-- **An unknown row whose hash IS a missing entry's file** is the same migration RENUMBERED after it ran. That happens when production was migrated from a branch and another PR merged first. The log says ALREADY APPLIED.
-- **Unknown rows and missing entries together, even without a hash match,** are never "nothing to do". The log calls it a likely renumbering and warns off `db:migrate:prod`: the statements already ran, so a second run fails (in one transaction, so production is left as it was).
+- **An unknown row whose hash IS a missing entry's file** is the same migration RENUMBERED after it ran. That happens when production was migrated from a branch and another PR merged first. The log says ALREADY APPLIED, gives the row's `created_at` and the new `when`, and warns off `db:migrate:prod` (which refuses while one is listed).
+- **An unknown row with no twin, beside a missing entry,** says nothing about that entry. It is a branch's migration applied before its merge, or the old row of a renumbering whose SQL changed. The missing entry is still `db:migrate:prod`'s, and the log says so, names the unknown rows, and adds that an "already exists" failure means the second case.
+
+  The first version (round 1 of the review) warned off `db:migrate:prod` for any unknown row beside a missing entry. Its own renumber remedy (an INSERT) left the old row on production for good, so every ordinary slip after one renumbering would have been told to record, by hand, a migration that never ran, and the guard would then have passed code without its columns (PR #117 re-review). Two things fix it: only a hash twin is held back, and the remedy now moves the old row instead of adding one. A failed `db:migrate:prod` is harmless: drizzle runs the batch in one transaction.
 
 `check:deploy-guard` holds all of this. It also spawns the runner itself, as the build does:
-- for every refusal that needs no network;
-- against a fake Postgres on loopback that answers the one query: a pass, a missing migration, a renumbered one, a NULL row, an edited file, a permission error, and a server that offers no TLS.
+- for every refusal that needs no network, a refused connection (no address printed), and a build with an `.env.local` holding the variable (still skipped);
+- for the dry run's refusals: inside a build, without `PROD_DATABASE_URL`, without the variable;
+- against a fake Postgres on loopback that answers the one query: a pass, a missing migration, a renumbered one, a slip beside an unknown row with no twin, a NULL row, an edited file, a permission error, a journal naming a .sql file that is not there, a server that offers no TLS, and the dry run passing and stopping;
+- `db-migrate.ts --status` against the same fake: up to date, a NULL row, a renumbered one, the slip beside an unknown row.
 
-It asserts the exit codes, because a STOP that exits 0 is a guard that does nothing with CI green. It also asserts that drizzle.config.ts still sets no `migrations` option, that `build` still runs the guard first, and that no two journal entries share a `when`.
+No line of any guard run may name a host or a port, or any run a password.
 
-`npm run db:migrate:prod` (scripts/db-migrate.ts) shares the comparison. It names a skipped migration and exits 1, where it used to say "Up to date". It refuses outright when a pending migration is a renumbered one. Its prompt says how many skipped ones stay unapplied.
+It asserts the exit codes, because a STOP that exits 0 is a guard that does nothing with CI green. It also asserts:
+- that drizzle.config.ts still sets no `migrations` option;
+- that `build` still runs the guard first, with no flag;
+- that no two journal entries share a `when`;
+- that `env:check` refuses exactly the sslmode values the guard refuses.
+
+`npm run db:migrate:prod` (scripts/db-migrate.ts) shares the comparison:
+- It names a skipped migration and exits 1, where it used to say "Up to date".
+- It refuses outright when a pending migration is a renumbered one, naming the row to move.
+- It refuses on a row with no `created_at`, as the guard does. Otherwise `--status` would say "Up to date" while the first production build stops.
+- Its prompt says how many skipped ones stay unapplied.
+- A failed run says what "already exists" means.
+
+Its two reads are simple queries with no type fetch, so the check's fake can answer them.
+
+**Before the merge: the dry run (`npm run deploy-guard:dry-run`).** `db:migrate:prod -- --status` reads production through the owner role and the direct host. So it never exercises the new role, verified TLS against Neon, or the `DATABASE_URL` comparison; the first production build would. The dry run is the guard itself, by hand, read-only, on Ravid's machine: `tsx scripts/deploy-guard.ts --dry-run`.
+- It loads `.env.local`, which a build never does, and takes `PROD_DATABASE_URL` as the app's `DATABASE_URL`, as Vercel gives a production build. `DEPLOY_GUARD_DATABASE_URL` comes from the shell or from a line added to `.env.local` for the run.
+- It then runs exactly the production path: the same refusals, verified TLS, the endpoint comparison, the one SELECT.
+- It ends with `deploy guard (dry run): PASS - exit 0` or `... STOP - exit 1`.
+- It can only check MORE: it never skips. It is refused (exit 1) when `VERCEL`, `VERCEL_ENV` or `CI` is set, so a `--dry-run` left in the `build` script fails every build and CI's `build` job, never passes one. `check:deploy-guard` asserts both, and that `build` carries no flag.
 
 **Access: a read-only role, Production only.** The guard never uses the app's own role: that role can write every table, and a build step needs one table's timestamps. The variable lives in Vercel's Production environment only. A preview builds whatever a branch holds, so a credential in Preview would be readable by any branch's code.
 
@@ -121,9 +145,16 @@ The value of `DEPLOY_GUARD_DATABASE_URL` is `postgresql://eve_deploy_guard:<pass
 
 If the guard reports `permission denied for database`, the database no longer grants CONNECT to PUBLIC: add `GRANT CONNECT ON DATABASE <database> TO eve_deploy_guard;`.
 
-Vercel keeps a Production variable as a Secret by default, and `vercel env pull` cannot return a Secret's value (docs/release.md §1). So `env:check` on a pulled file judges a placeholder for this one. The check that counts is the first production build log after the variable is set: it must say `deploy guard: production build - checking N migrations ... against <host>`, then `all N migrations ... are applied`.
+Vercel keeps a Production variable as a Secret by default, and `vercel env pull` cannot return a Secret's value (docs/release.md §1). So `env:check` on a pulled file judges a placeholder for this one. The check that counts is the dry run before the merge, then the first production build log after it: `deploy guard: production build - checking N migrations ... against the production database`, then `all N migrations ... are applied`.
 
-**Never hang, never leak.** One simple query (`select hash, created_at from drizzle.__drizzle_migrations`), with no type fetch, then the connection closes. The whole check has 15 seconds, connecting included; after that the build fails, saying so. The log names hosts at most: a driver message is printed with the URL, the user, the password, the database and the query string taken out (`redact`).
+**Never hang, never leak.** One simple query (`select hash, created_at from drizzle.__drizzle_migrations`), with no type fetch, then the connection closes. The whole check has 15 seconds, connecting included; after that the build fails, saying so.
+
+The log names no host. It says "the production database". The repository is public, and a Vercel build log is private only while "Build Logs and Source Protection" stays on, which nothing here enforces. A driver's message is printed after `redact` takes out:
+- the URL, the password, the user, the database and the query string;
+- the host, its endpoint id and its pooled or direct twin;
+- any IP address (v4 or v6) and any certificate name (`DNS:...`), which are the host by another name.
+
+An endpoint mismatch says that the two differ, never what they are.
 
 **When it stops a deploy.** The site keeps serving the previous deployment meanwhile, and nothing re-triggers a refused one: Redeploy it in Vercel once the cause is fixed.
 
@@ -138,17 +169,17 @@ Vercel keeps a Production variable as a Secret by default, and `vercel env pull`
      INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ('<sha256 of the file>', <its when>);
      COMMIT;
      ```
-     Either `psql --single-transaction -v ON_ERROR_STOP=1` against `PROD_DIRECT_URL` (the PostgreSQL 18 client tools, restore.md "You need"), or the Neon SQL Editor on the production branch.
+     The file carries its own `BEGIN`/`COMMIT`, so run it as written: either `psql -v ON_ERROR_STOP=1 -f <file>` against `PROD_DIRECT_URL` (the PostgreSQL 18 client tools, restore.md "You need"; on an error psql stops inside the transaction and the disconnect rolls it back), or pasted into the Neon SQL Editor on the production branch.
 
      The hash is `node -e "console.log(require('crypto').createHash('sha256').update(require('fs').readFileSync('drizzle/NNNN_<name>.sql','utf8')).digest('hex'))"`, and `when` is its journal entry's.
   3. `db:migrate:prod -- --status` must then say up to date. Then Redeploy.
-- **Renumbered (ALREADY APPLIED, or an unknown row beside a missing entry):** its statements already ran under the old `when`.
-  1. Confirm the SQL is the same. The guard says so when the hashes match; otherwise compare the old branch's file with the one on master.
-  2. Record it under the new `when`, by hand, in one statement: `INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ('<sha256 of the file on master>', <its new when>);`. The old row stays and is noted as unknown.
-  3. Status, then Redeploy.
-
-  If the SQL differs, run only the difference in the same transaction as the insert, as for a skipped one.
-- **A row with no `created_at`:** give it the `when` of the migration it records (its hash says which) with an `UPDATE`, as a data step.
+- **Renumbered (`ALREADY APPLIED`: an unknown row carries the entry's own hash):** its statements already ran under the old `when`. Do not run `db:migrate:prod`, which refuses anyway.
+  1. Move its row to the new `when`, in one statement. The guard's line gives both numbers (the row's `created_at` and the entry's `when`), and so does `db:migrate:prod -- --status`:
+     `UPDATE drizzle.__drizzle_migrations SET created_at = <its new when>, hash = '<sha256 of the file on master>' WHERE created_at = <the row's created_at>;`
+     It must say `UPDATE 1`. drizzle reads only the newest `created_at`, so this is what a run under the new `when` would have left, and no unknown row stays behind.
+  2. `--status` (now Up to date, or the rest pending), then `db:migrate:prod` for any rest, then Redeploy.
+- **`db:migrate:prod` fails with "already exists"** for an entry the guard listed as merely missing: it ran before under another `when` with different SQL (renumbered and edited), so no hash matches. The run changed nothing (one transaction). Its old row is one of the unknown rows the log lists by `created_at`. Compare that branch's file with the one on master, then, as a data step in one transaction, run only the difference and the same `UPDATE` (new `when`, master's hash).
+- **A row with no `created_at`:** give it the `when` of the migration it records (its hash says which) with an `UPDATE`, as a data step. `db:migrate:prod` refuses until then too.
 - **The variable missing, or the role refused:** the message names what to fix. Fix it in Vercel or Neon, then Redeploy.
 
 **What it does not do.**

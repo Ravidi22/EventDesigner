@@ -1,30 +1,39 @@
 // npm run check:deploy-guard — the deploy guard (EVE-164), both halves.
 //
 //   · the comparison (./deploy-guard-core.ts): every applied, one missing, one skipped out of order,
-//     the database ahead, a renumbered migration, an edited file, a row with no created_at, a bad
-//     journal; when a build checks; the TLS rules; that no line carries the connection string;
+//     the database ahead, a renumbered migration (and an unknown row that is NOT one), an edited file,
+//     a row with no created_at, a bad journal; when a build checks; the dry run's rules; the TLS
+//     rules, and that env:check refuses the same sslmodes; that no line carries the connection string
+//     or the host;
 //   · the RUNNER (./deploy-guard.ts), spawned as the build spawns it, for its exit codes: every
-//     refusal that needs no network, and, against a fake Postgres on this machine's loopback that
-//     answers the one query, a pass, a missing migration, a renumbered one, a row with no created_at,
-//     an edited file, a permission error and a server that does not offer TLS. A refusal that prints
-//     STOP and exits 0 would let the deploy through with CI green, so the exit code is the assertion.
+//     refusal that needs no network, the dry run's refusals, and, against a fake Postgres on this
+//     machine's loopback that answers the one query, a pass, a missing migration, a renumbered one,
+//     a slip beside an unknown row, a row with no created_at, an edited file, a permission error, a
+//     journal naming a file that is not there, a server that does not offer TLS, and the dry run
+//     itself. A refusal that prints STOP and exits 0 would let the deploy through with CI green, so
+//     the exit code is the assertion;
+//   · scripts/db-migrate.ts --status against the same fake: up to date, a row with no created_at, a
+//     renumbered migration, and the slip beside an unknown row;
 //   · that the guard's constants still say what drizzle.config.ts and package.json do.
-import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import type { PeerCertificate } from "node:tls";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { judgeEnv } from "../lib/env/groups";
 import {
+  DRY_RUN_FLAG,
   GUARD_VARIABLE,
   JOURNAL_PATH,
+  PLAIN_TLS_MODES,
   connectionOptions,
   databaseMismatch,
+  dryRunProblem,
   explainError,
   fileHashes,
   guardMode,
   hashedEntries,
-  hostOf,
   isPostgresUrl,
   journalProblem,
   migrationGap,
@@ -115,8 +124,32 @@ const text = (lines: string[]) => lines.join("\n");
   assert(gap.renumbered.map((r) => `${r.tag}@${r.appliedAt}`).join() === `0003_billing@${old}`, "an unknown row hashing like a missing entry's file: the same migration, renumbered");
   assert(!v.ok && /0003_billing.*ALREADY APPLIED/.test(text(v.lines)), "…the build stops, saying it is already applied");
   assert(/Do NOT run db:migrate:prod/.test(text(v.lines)) && !text(v.lines).includes("nothing to do") && !text(v.lines).includes("Run `npm run db:migrate:prod`"), "…warns off db:migrate:prod, and drops \"nothing to do\"");
-  const blind = verdict(migrationGap(journal, [all[0], all[1], all[2], { created_at: String(old), hash: "0".repeat(64) }]), journal.length);
-  assert(!blind.ok && /looks like a migration renumbered/.test(text(blind.lines)) && !text(blind.lines).includes("nothing to do"), "an unknown row and a missing entry together, hashes not matching: still not \"nothing to do\"");
+  assert(text(v.lines).includes(`created_at ${old}`) && text(v.lines).includes(`when ${journal[3].when}`) && /one UPDATE/.test(text(v.lines)), "…and gives both numbers the UPDATE needs: the row's created_at and the new when");
+}
+
+// ── an unknown row beside a missing entry, NO hash twin: an ordinary slip, db:migrate:prod's ─────────
+// The reviewer's case (PR #117 re-review): 0040 and 0041 applied, 0041's row from before a renumbering
+// kept, 0042 merged and never run. Advice to hold 0042 back and "record" it would ship code without
+// its columns. Only a hash twin is already applied.
+{
+  const leftover = 1786830000000; // an old created_at of 0002, which is applied under its new `when` too
+  const rows = [all[0], all[1], all[2], rowOf(journal[2], leftover)];
+  const gap = migrationGap(journal, rows);
+  const v = verdict(gap, journal.length);
+  assert(gap.renumbered.length === 0 && gap.missing.map((e) => e.tag).join() === "0003_billing", "the slip beside a leftover row: missing, and no twin (the leftover's hash is an APPLIED entry's)");
+  assert(!v.ok && text(v.lines).includes("Run `npm run db:migrate:prod`"), "…the build stops and says to run db:migrate:prod");
+  assert(!/Do NOT run/.test(text(v.lines)) && !/ALREADY APPLIED/.test(text(v.lines)) && !/record it/.test(text(v.lines)), "…never \"do not run\", never \"already applied\", never \"record it by hand\"");
+  assert(/also holds 1 migration\(s\) the journal does not name/.test(text(v.lines)) && /"already exists"/.test(text(v.lines)) && !text(v.lines).includes("nothing to do"), "…naming the unknown row, and what a failed run (\"already exists\") would mean");
+  const blind = verdict(migrationGap(journal, [all[0], all[1], all[2], { created_at: String(leftover), hash: "0".repeat(64) }]), journal.length);
+  assert(!blind.ok && text(blind.lines).includes("Run `npm run db:migrate:prod`") && !/Do NOT run/.test(text(blind.lines)), "an unknown row whose hash matches nothing: db:migrate:prod too");
+}
+
+// ── a renumbered one AND a slip: the renumbered row first, then db:migrate:prod for the rest ─────────
+{
+  const old = 1786830000000;
+  const v = verdict(migrationGap(journal, [all[0], all[1], rowOf(journal[2], old)]), journal.length);
+  assert(!v.ok && /0002_suppliers.*ALREADY APPLIED/.test(text(v.lines)) && !/0003_billing.*ALREADY APPLIED/.test(text(v.lines)), "a twin and a slip together: only the twin is already applied");
+  assert(/Do NOT run db:migrate:prod while/.test(text(v.lines)) && /then run `npm run db:migrate:prod` for the rest/.test(text(v.lines)), "…move its row first, then db:migrate:prod for the rest");
 }
 
 // ── an applied file edited afterwards: a warning, never a failure ─────────────────────────────────────
@@ -163,6 +196,11 @@ const blind = guardMode({ VERCEL: "1" });
 assert(blind.action === "stop" && /cannot tell/.test(blind.why), "VERCEL set without VERCEL_ENV: stops");
 assert(guardMode({ VERCEL_ENV: "Production" }).action === "skip" && guardMode({ VERCEL_ENV: "development" }).action === "skip", "only the exact value production checks");
 
+// ── the dry run: by hand, never inside a build ────────────────────────────────────────────────────────
+assert(dryRunProblem({ PROD_DATABASE_URL: "postgres://a@b/c" }) === null, "the dry run goes ahead on a laptop with PROD_DATABASE_URL");
+for (const k of ["VERCEL", "VERCEL_ENV", "CI"]) assert(/is a build/.test(dryRunProblem({ [k]: "1", PROD_DATABASE_URL: "postgres://a@b/c" }) ?? ""), `…and is refused with ${k} set: left in a build script it fails the build, never passes it`);
+assert(/PROD_DATABASE_URL/.test(dryRunProblem({}) ?? ""), "…and without PROD_DATABASE_URL, which stands in for the app's DATABASE_URL");
+
 // ── the variable missing in production: fail closed, naming it ──────────────────────────────────────
 assert(text(missingVariableLines()).includes(GUARD_VARIABLE) && /Production only/.test(text(missingVariableLines())), "the missing-variable message names the variable and where to set it");
 
@@ -183,6 +221,21 @@ assert(text(missingVariableLines()).includes(GUARD_VARIABLE) && /Production only
   for (const mode of ["disable", "allow", "prefer"]) assert(sslProblem(neon.replace("sslmode=require", `sslmode=${mode}`)) !== null, `sslmode=${mode} on a remote host is refused before connecting`);
   assert(sslProblem(neon.replace("sslmode=require", "ssl=false")) !== null, "…and so is ssl=false");
   assert(sslProblem(neon) === null && sslProblem(neon.replace("require", "verify-full")) === null, "require and verify-full are accepted (and verified either way)");
+  // env:check (lib/env/groups.ts) says what the build will do with the same value.
+  const app = "postgresql://neondb_owner:app-pw@ep-cool-name-123456-pooler.eu-central-1.aws.neon.tech/eve?sslmode=require";
+  const envLevel = (guardUrl: string) => judgeEnv({ DATABASE_URL: app, [GUARD_VARIABLE]: guardUrl }, { production: true }).filter((f) => f.group === "deploy-guard").map((f) => f.level).join();
+  const disagree: string[] = [];
+  for (const key of ["sslmode", "ssl"]) {
+    for (const mode of PLAIN_TLS_MODES) {
+      const u = `postgresql://eve_deploy_guard:pw@ep-cool-name-123456.eu-central-1.aws.neon.tech/eve?${key}=${mode}`;
+      if (sslProblem(u) === null || envLevel(u) !== "error") disagree.push(`${key}=${mode}`);
+    }
+  }
+  for (const mode of ["require", "verify-full"]) {
+    const u = `postgresql://eve_deploy_guard:pw@ep-cool-name-123456.eu-central-1.aws.neon.tech/eve?sslmode=${mode}`;
+    if (sslProblem(u) !== null || envLevel(u) !== "ok") disagree.push(`sslmode=${mode}`);
+  }
+  assert(disagree.length === 0, `env:check refuses every sslmode/ssl value the guard refuses, and passes the two it accepts${disagree.length ? ` (they disagree on ${disagree.join(", ")})` : ""}`);
   assert(sslProblem("postgres://u:p@127.0.0.1:5432/db?sslmode=disable") === null && connectionOptions("postgres://u:p@127.0.0.1:5432/db?sslmode=disable").ssl === false, "only this machine may connect in plain text, and only when its URL says disable");
   assert(verified("postgres://u:p@127.0.0.1:5432/db"), "…without disable, this machine too gets verified TLS");
   const parts = connectionOptions("postgresql://u_ser:p%40ss%2Fword@ep-x-pooler.eu-central-1.aws.neon.tech:6543/my%20db?sslmode=require&options=endpoint%3Dx");
@@ -193,8 +246,6 @@ assert(text(missingVariableLines()).includes(GUARD_VARIABLE) && /Production only
 // ── never the connection string ───────────────────────────────────────────────────────────────────────
 const url = "postgresql://eve_deploy_guard:Zx9-very_secret-pw@ep-cool-name-123456.eu-central-1.aws.neon.tech/eve?sslmode=verify-full";
 {
-  assert(hostOf(url) === "ep-cool-name-123456.eu-central-1.aws.neon.tech", "hostOf gives the host alone");
-  assert(hostOf("not a url") === null, "…and nothing for a value that is not one");
   assert(isPostgresUrl(url) && isPostgresUrl("postgres://a@b/c") && !isPostgresUrl("https://x.example") && !isPostgresUrl("garbage"), "isPostgresUrl tells a connection string from anything else");
   const leaked = redact(`connect to ${url} failed; password authentication failed for user "eve_deploy_guard"; pw Zx9-very_secret-pw`, url);
   assert(!leaked.includes("Zx9-very_secret-pw") && !leaked.includes("eve_deploy_guard") && !leaked.includes("sslmode"), "redact takes out the URL, the password and the user");
@@ -203,7 +254,15 @@ const url = "postgresql://eve_deploy_guard:Zx9-very_secret-pw@ep-cool-name-12345
   const db = redact('permission denied for database "eve"; never every; xZx9-very_secret-pwx', url);
   assert(db.includes('database "***"') && db.includes("never every"), "the database name goes as a word, and the words that merely contain it stay");
   assert(!db.includes("Zx9-very_secret-pw"), "…while the password goes even inside a longer word");
-  assert(redact("connect ECONNREFUSED 10.0.0.1:5432", url) === "connect ECONNREFUSED 10.0.0.1:5432", "a message with nothing of the string in it is left alone");
+  assert(redact("permission denied for schema drizzle", url) === "permission denied for schema drizzle", "a message with nothing of the string in it is left alone");
+  const notFound = redact("getaddrinfo ENOTFOUND ep-cool-name-123456.eu-central-1.aws.neon.tech; then ep-cool-name-123456-pooler.eu-central-1.aws.neon.tech", url);
+  assert(!notFound.includes("ep-cool-name") && !notFound.includes("neon.tech") && notFound.includes("ENOTFOUND <host>"), "redact takes out the host, and its pooled twin");
+  const altname = redact("Hostname/IP does not match certificate's altnames: Host: ep-cool-name-123456.eu-central-1.aws.neon.tech. is not in the cert's altnames: DNS:*.us-east-2.aws.neon.tech, DNS:other.example", url);
+  assert(!altname.includes("neon.tech") && !altname.includes("other.example") && altname.includes("altnames"), "…and the certificate's names in a TLS refusal");
+  const addresses = redact("connect ECONNREFUSED 10.0.0.1:5432; connect ECONNREFUSED 2a05:d014:1c06:5f01::3:5432; [::1]:5432", url);
+  assert(!addresses.includes("10.0.0.1") && !addresses.includes("2a05") && !addresses.includes("::1") && addresses.startsWith("connect ECONNREFUSED <address>"), "…and IP addresses, v4 and v6, which are the host by another name");
+  const ipHost = redact("connect ECONNREFUSED 127.0.0.1:55499 after 127 tries", "postgres://u:p@127.0.0.1:55499/db");
+  assert(!ipHost.includes("127.0.0.1") && ipHost.includes("after 127 tries"), "…an IP host goes whole, and a number that merely starts like it stays");
   assert(explainError("42501").includes("USAGE on schema drizzle"), "a permission error says which grants the role needs");
   assert(explainError("DEPTH_ZERO_SELF_SIGNED_CERT").includes("TLS certificate"), "an untrusted certificate is said as such");
   assert(explainError(undefined).length > 0, "an unknown error still has words");
@@ -215,8 +274,10 @@ const url = "postgresql://eve_deploy_guard:Zx9-very_secret-pw@ep-cool-name-12345
   assert(databaseMismatch(url, app) === null, "the guard on the direct host and the app on the pooled host of one endpoint match");
   const develop = "postgresql://neondb_owner:dev-pw-456@ep-other-777777-pooler.eu-central-1.aws.neon.tech/eve?sslmode=require";
   const why = databaseMismatch(url, develop) ?? "";
-  assert(why.includes("ep-other-777777-pooler") && why.includes(GUARD_VARIABLE), "another endpoint (develop's, say) is refused, naming both hosts");
-  assert(!why.includes("app-pw") && !why.includes("dev-pw") && !why.includes("Zx9") && !why.includes("neondb_owner"), "…and nothing but the hosts");
+  assert(/different endpoints/.test(why) && why.includes(GUARD_VARIABLE), "another endpoint (develop's, say) is refused");
+  assert(!why.includes("ep-other") && !why.includes("ep-cool") && !why.includes("neon.tech") && !why.includes("app-pw") && !why.includes("dev-pw") && !why.includes("Zx9") && !why.includes("neondb_owner"), "…naming no host, and nothing else of either string");
+  assert(/more than one host/.test(databaseMismatch("postgres://g:p@ep-cool-name-123456.eu-central-1.aws.neon.tech,x@127.0.0.1/eve", app) ?? ""), "a guard URL with a \",\" in its authority (WHATWG and the driver read different hosts) is refused");
+  assert(/DATABASE_URL names more than one host/.test(databaseMismatch(url, "postgresql://a:b@ep-other-777777.eu-central-1.aws.neon.tech@ep-cool-name-123456.eu-central-1.aws.neon.tech/eve") ?? ""), "…and so is an app URL with a second \"@\"");
   assert(databaseMismatch(url, app.replace("/eve?", "/other?")) !== null, "another database on the same endpoint is refused");
   assert(databaseMismatch(url, undefined) !== null && databaseMismatch(url, "") !== null, "no DATABASE_URL in the build: refused (nothing shows which database production runs on)");
   const notUrl = databaseMismatch(url, "host=elsewhere dbname=x") ?? "";
@@ -228,8 +289,9 @@ const url = "postgresql://eve_deploy_guard:Zx9-very_secret-pw@ep-cool-name-12345
   const config = readFileSync("drizzle.config.ts", "utf8");
   assert(/out:\s*"\.\/drizzle"/.test(config) && JOURNAL_PATH === "drizzle/meta/_journal.json", "drizzle.config.ts writes to ./drizzle, where the guard reads the journal");
   assert(!/\bmigrations\s*:/.test(config), "drizzle.config.ts sets no `migrations` table/schema: the record is drizzle.__drizzle_migrations");
-  const build = JSON.parse(readFileSync("package.json", "utf8")).scripts.build as string;
-  assert(/^tsx scripts\/deploy-guard\.ts && next build$/.test(build), "package.json's build runs the guard before next build");
+  const scripts = JSON.parse(readFileSync("package.json", "utf8")).scripts as Record<string, string>;
+  assert(/^tsx scripts\/deploy-guard\.ts && next build$/.test(scripts.build), "package.json's build runs the guard before next build, with no flag");
+  assert(scripts["deploy-guard:dry-run"] === `tsx scripts/deploy-guard.ts ${DRY_RUN_FLAG}`, "…and deploy-guard:dry-run is the same file with the dry-run flag");
   const real: JournalEntry[] = JSON.parse(readFileSync(JOURNAL_PATH, "utf8")).entries;
   assert(journalProblem({ entries: real }) === null, `the real journal is sound (${real.length} entries)`);
   assert(new Set(real.map((e) => e.when)).size === real.length, "no two of the real journal's entries share a `when` (one row would answer for both)");
@@ -240,6 +302,7 @@ const url = "postgresql://eve_deploy_guard:Zx9-very_secret-pw@ep-cool-name-12345
 const repo = process.cwd();
 const tsxCli = join(repo, "node_modules", "tsx", "dist", "cli.mjs");
 const guard = join(repo, "scripts", "deploy-guard.ts");
+const migrate = join(repo, "scripts", "db-migrate.ts");
 /** Only what node and tsx need from this shell: never a VERCEL_ENV, DATABASE_URL or the guard's variable. */
 const baseEnv: Record<string, string> = Object.fromEntries(
   ["PATH", "Path", "PATHEXT", "SystemRoot", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"]
@@ -249,70 +312,47 @@ const baseEnv: Record<string, string> = Object.fromEntries(
 /** Next's types make NODE_ENV required on ProcessEnv; a child's environment here has none on purpose. */
 const envOf = (vars: Record<string, string>) => ({ ...baseEnv, ...vars }) as unknown as NodeJS.ProcessEnv;
 type Run = { code: number | null; out: string };
-const runSync = (vars: Record<string, string>, cwd = repo): Run => {
-  const r = spawnSync(process.execPath, [tsxCli, guard], { cwd, env: envOf(vars), encoding: "utf8", timeout: 40_000 });
-  return { code: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}` };
-};
-const runAsync = (vars: Record<string, string>): Promise<Run> =>
+type RunOpts = { cwd?: string; args?: string[]; script?: string };
+const run = (vars: Record<string, string>, opts: RunOpts = {}): Promise<Run> =>
   new Promise((resolve) => {
-    const child = spawn(process.execPath, [tsxCli, guard], { cwd: repo, env: envOf(vars) });
+    const child = spawn(process.execPath, [tsxCli, opts.script ?? guard, ...(opts.args ?? [])], { cwd: opts.cwd ?? repo, env: envOf(vars) });
     let out = "";
     child.stdout.on("data", (d: Buffer) => (out += d));
     child.stderr.on("data", (d: Buffer) => (out += d));
-    const kill = setTimeout(() => child.kill(), 40_000);
+    const kill = setTimeout(() => child.kill(), 60_000);
     child.on("close", (code: number | null) => {
       clearTimeout(kill);
       resolve({ code, out });
     });
   });
 
-// ── every refusal that needs no network ──────────────────────────────────────────────────────────────
-// Nothing listens on port 1: should a refusal ever fall through to connecting, it fails another way,
-// and the message assertions below catch that too.
-const NOWHERE = "postgres://g:pw@127.0.0.1:1/eve";
-{
-  const r = runSync({ VERCEL_ENV: "production", DATABASE_URL: NOWHERE });
-  assert(r.code === 1 && r.out.includes(`STOP - ${GUARD_VARIABLE} is not set`), "runner: production with no variable exits 1, saying so");
-}
-{
-  const r = runSync({ VERCEL_ENV: "production", DATABASE_URL: NOWHERE, [GUARD_VARIABLE]: "https://not-postgres.example/x" });
-  assert(r.code === 1 && /not a postgres:\/\/ connection string/.test(r.out), "runner: a value that is not postgres:// exits 1");
-}
-{
-  const plain = "postgres://g:pw@ep-x.eu-central-1.aws.neon.tech/eve?sslmode=disable";
-  const r = runSync({ VERCEL_ENV: "production", DATABASE_URL: plain.replace("?sslmode=disable", ""), [GUARD_VARIABLE]: plain });
-  assert(r.code === 1 && /sslmode=disable/.test(r.out) && !r.out.includes("checking"), "runner: a non-TLS sslmode exits 1 before connecting");
-}
-{
-  const r = runSync({ VERCEL_ENV: "preview", [GUARD_VARIABLE]: NOWHERE });
-  assert(r.code === 0 && /skipped - VERCEL_ENV is "preview"/.test(r.out), "runner: a preview build exits 0, skipped");
-}
-{
-  const r = runSync({});
-  assert(r.code === 0 && /skipped - VERCEL_ENV is not set/.test(r.out), "runner: CI or a laptop exits 0, skipped");
-}
-{
-  const r = runSync({ VERCEL: "1" });
-  assert(r.code === 1 && /STOP - VERCEL is set but VERCEL_ENV is not/.test(r.out), "runner: VERCEL set without VERCEL_ENV exits 1");
-}
-{
-  const r = runSync({ VERCEL_ENV: "production", [GUARD_VARIABLE]: `${NOWHERE}?sslmode=disable` });
-  assert(r.code === 1 && /DATABASE_URL is not set in this build/.test(r.out), "runner: production with no DATABASE_URL exits 1");
-}
-{
-  const r = runSync({ VERCEL_ENV: "production", DATABASE_URL: "postgres://app:x@elsewhere.example/eve", [GUARD_VARIABLE]: `${NOWHERE}?sslmode=disable` });
-  assert(r.code === 1 && /but the app's DATABASE_URL is elsewhere.example/.test(r.out), "runner: another endpoint than the app's exits 1");
-}
-{
+const realJournal: JournalEntry[] = JSON.parse(readFileSync(JOURNAL_PATH, "utf8")).entries;
+const realHashed = hashedEntries(realJournal, (tag) => readFileSync(join("drizzle", `${tag}.sql`), "utf8")).entries;
+const realRows = realHashed.map((e) => ({ hash: e.hashes![0], created_at: String(e.when) }));
+const newest = realHashed[realHashed.length - 1];
+/** An old created_at no journal entry has, for a leftover or a renumbered row. */
+const OLD = "1790000000000";
+
+/** A throwaway copy of the repo's migrations (or a journal of its own), with an .env.local if asked:
+ *  the dry run and db-migrate read .env.local from where they run, so they never run in this checkout. */
+const temps: string[] = [];
+process.on("exit", () => {
+  for (const dir of temps) rmSync(dir, { recursive: true, force: true }); // a failed assert exits too
+});
+function tempRepo(opts: { journal?: unknown; envLocal?: Record<string, string> } = {}): string {
   const dir = mkdtempSync(join(tmpdir(), "deploy-guard-"));
+  temps.push(dir);
   mkdirSync(join(dir, "drizzle", "meta"), { recursive: true });
-  writeFileSync(join(dir, JOURNAL_PATH), JSON.stringify({ version: "7", dialect: "postgresql", entries: [] }));
-  const r = runSync({ VERCEL_ENV: "production", DATABASE_URL: NOWHERE, [GUARD_VARIABLE]: `${NOWHERE}?sslmode=disable` }, dir);
-  rmSync(dir, { recursive: true, force: true });
-  assert(r.code === 1 && /names no migration at all/.test(r.out), "runner: an empty journal exits 1");
+  if (opts.journal !== undefined) writeFileSync(join(dir, JOURNAL_PATH), JSON.stringify(opts.journal));
+  else {
+    copyFileSync(JOURNAL_PATH, join(dir, JOURNAL_PATH));
+    for (const e of realJournal) copyFileSync(join("drizzle", `${e.tag}.sql`), join(dir, "drizzle", `${e.tag}.sql`));
+  }
+  if (opts.envLocal) writeFileSync(join(dir, ".env.local"), Object.entries(opts.envLocal).map(([k, v]) => `${k}=${v}\n`).join(""));
+  return dir;
 }
 
-// ── against a fake Postgres that answers the one query ───────────────────────────────────────────────
+// ── a fake Postgres that answers the guard's one query, and db-migrate's two ────────────────────────
 type Answer = { rows?: { hash: string | null; created_at: string | null }[]; error?: { code: string; message: string } };
 type Seen = { sslRequest: boolean; tlsHello: boolean; queries: string[] };
 
@@ -328,20 +368,22 @@ const i16 = (n: number) => {
 };
 const cstr = (s: string) => Buffer.from(`${s}\0`, "utf8");
 const msg = (type: string, body: Buffer) => Buffer.concat([Buffer.from(type), i32(body.length + 4), body]);
+const field = (name: string, oid: number) => Buffer.concat([cstr(name), i32(0), i16(0), i32(oid), i16(-1), i32(-1), i16(0)]);
+const cell = (v: string | null) => (v === null ? i32(-1) : Buffer.concat([i32(Buffer.byteLength(v)), Buffer.from(v)]));
 
 /** Just enough of the wire protocol for postgres.js's simple query: trust auth, one result, terminate. */
-function reply(answer: Answer): Buffer {
+function reply(answer: Answer, query: string): Buffer {
+  if (/to_regclass/.test(query)) {
+    // db-migrate asks first whether the table exists.
+    return Buffer.concat([msg("T", Buffer.concat([i16(1), field("exists", 16)])), msg("D", Buffer.concat([i16(1), cell("t")])), msg("C", cstr("SELECT 1")), msg("Z", Buffer.from("I"))]);
+  }
   if (answer.error) {
     const body = Buffer.concat([Buffer.from("S"), cstr("ERROR"), Buffer.from("V"), cstr("ERROR"), Buffer.from("C"), cstr(answer.error.code), Buffer.from("M"), cstr(answer.error.message), Buffer.from([0])]);
     return Buffer.concat([msg("E", body), msg("Z", Buffer.from("I"))]);
   }
   const rows = answer.rows ?? [];
-  const field = (name: string, oid: number) => Buffer.concat([cstr(name), i32(0), i16(0), i32(oid), i16(-1), i32(-1), i16(0)]);
   const out = [msg("T", Buffer.concat([i16(2), field("hash", 25), field("created_at", 20)]))];
-  for (const r of rows) {
-    const cell = (v: string | null) => (v === null ? i32(-1) : Buffer.concat([i32(Buffer.byteLength(v)), Buffer.from(v)]));
-    out.push(msg("D", Buffer.concat([i16(2), cell(r.hash), cell(r.created_at)])));
-  }
+  for (const r of rows) out.push(msg("D", Buffer.concat([i16(2), cell(r.hash), cell(r.created_at)])));
   out.push(msg("C", cstr(`SELECT ${rows.length}`)), msg("Z", Buffer.from("I")));
   return Buffer.concat(out);
 }
@@ -384,8 +426,9 @@ function fakePostgres(answer: Answer): Promise<{ port: number; seen: Seen; close
           return;
         }
         if (type === "Q") {
-          seen.queries.push(body.toString("utf8").replace(/\0$/, ""));
-          socket.write(reply(answer));
+          const query = body.toString("utf8").replace(/\0$/, "");
+          seen.queries.push(query);
+          socket.write(reply(answer, query));
         }
       }
     });
@@ -395,44 +438,155 @@ function fakePostgres(answer: Answer): Promise<{ port: number; seen: Seen; close
   );
 }
 
-const realJournal: JournalEntry[] = JSON.parse(readFileSync(JOURNAL_PATH, "utf8")).entries;
-const realHashed = hashedEntries(realJournal, (tag) => readFileSync(join("drizzle", `${tag}.sql`), "utf8")).entries;
-const realRows = realHashed.map((e) => ({ hash: e.hashes![0], created_at: String(e.when) }));
-const newest = realHashed[realHashed.length - 1];
-
-async function against(answer: Answer, opts: { tls?: boolean } = {}): Promise<Run & { seen: Seen }> {
+type Faked = Run & { seen: Seen; port: number };
+/** A fake for one run: `go` gets the fake's URL (no sslmode; add `?sslmode=disable` for plain TCP). */
+async function withFake(answer: Answer, go: (at: string) => Promise<Run>): Promise<Faked> {
   const fake = await fakePostgres(answer);
-  const at = `postgres://eve_deploy_guard:pw-123456@127.0.0.1:${fake.port}/eve`;
-  const r = await runAsync({ VERCEL_ENV: "production", DATABASE_URL: at, [GUARD_VARIABLE]: opts.tls ? at : `${at}?sslmode=disable` });
-  fake.close();
-  return { ...r, seen: fake.seen };
+  try {
+    const r = await go(`postgres://eve_deploy_guard:pw-123456@127.0.0.1:${fake.port}/eve`);
+    return { ...r, seen: fake.seen, port: fake.port };
+  } finally {
+    fake.close();
+  }
+}
+const production = (at: string, plain = true) => ({ VERCEL_ENV: "production", DATABASE_URL: at, [GUARD_VARIABLE]: plain ? `${at}?sslmode=disable` : at });
+
+// Nothing listens on port 1: a refusal that ever fell through to connecting fails another way, and the
+// message assertions catch that too.
+const NOWHERE = "postgres://g:pw@127.0.0.1:1/eve";
+const missingLast = realRows.slice(0, -1);
+
+/** Every run, by name. Four at a time: CI runs eight checks at once. */
+const plan = {
+  // the guard, refusing without the network
+  noVariable: () => run({ VERCEL_ENV: "production", DATABASE_URL: NOWHERE }),
+  notPostgres: () => run({ VERCEL_ENV: "production", DATABASE_URL: NOWHERE, [GUARD_VARIABLE]: "https://not-postgres.example/x" }),
+  plainRemote: () => {
+    const plain = "postgres://g:pw@ep-x.eu-central-1.aws.neon.tech/eve?sslmode=disable";
+    return run({ VERCEL_ENV: "production", DATABASE_URL: plain.replace("?sslmode=disable", ""), [GUARD_VARIABLE]: plain });
+  },
+  preview: () => run({ VERCEL_ENV: "preview", [GUARD_VARIABLE]: NOWHERE }),
+  nothing: () => run({}),
+  vercelOnly: () => run({ VERCEL: "1" }),
+  noDatabaseUrl: () => run({ VERCEL_ENV: "production", [GUARD_VARIABLE]: `${NOWHERE}?sslmode=disable` }),
+  otherEndpoint: () => run({ VERCEL_ENV: "production", DATABASE_URL: "postgres://app:x@elsewhere.example/eve", [GUARD_VARIABLE]: `${NOWHERE}?sslmode=disable` }),
+  emptyJournal: () => run(production(NOWHERE), { cwd: tempRepo({ journal: { version: "7", dialect: "postgresql", entries: [] } }) }),
+  refused: () => run(production(NOWHERE)),
+  ignoresEnvLocal: () => run({}, { cwd: tempRepo({ envLocal: { VERCEL_ENV: "production", DATABASE_URL: NOWHERE, [GUARD_VARIABLE]: `${NOWHERE}?sslmode=disable` } }) }),
+  // the dry run, refusing
+  dryInVercel: () => run({ VERCEL: "1" }, { cwd: tempRepo(), args: [DRY_RUN_FLAG] }),
+  dryInCi: () => run({ CI: "true" }, { cwd: tempRepo(), args: [DRY_RUN_FLAG] }),
+  dryInProduction: () => run({ VERCEL_ENV: "production" }, { cwd: tempRepo(), args: [DRY_RUN_FLAG] }),
+  dryNoProdUrl: () => run({}, { cwd: tempRepo({ envLocal: {} }), args: [DRY_RUN_FLAG] }),
+  dryNoVariable: () => run({}, { cwd: tempRepo({ envLocal: { PROD_DATABASE_URL: NOWHERE } }), args: [DRY_RUN_FLAG] }),
+  // the guard against the fake
+  pass: () => withFake({ rows: realRows }, (at) => run(production(at))),
+  missing: () => withFake({ rows: missingLast }, (at) => run(production(at))),
+  renumbered: () => withFake({ rows: [...missingLast, { hash: newest.hashes![0], created_at: OLD }] }, (at) => run(production(at))),
+  slipBesideLeftover: () => withFake({ rows: [...missingLast, { hash: realRows[3].hash, created_at: OLD }] }, (at) => run(production(at))),
+  nullRow: () => withFake({ rows: [...realRows, { hash: "x", created_at: null }] }, (at) => run(production(at))),
+  edited: () => withFake({ rows: realRows.map((r, i) => (i === 3 ? { ...r, hash: "e".repeat(64) } : r)) }, (at) => run(production(at))),
+  denied: () => withFake({ error: { code: "42501", message: "permission denied for schema drizzle" } }, (at) => run(production(at))),
+  absentFile: () =>
+    withFake({ rows: [{ hash: "x", created_at: "1786699544278" }] }, (at) =>
+      run(production(at), { cwd: tempRepo({ journal: { version: "7", dialect: "postgresql", entries: [{ idx: 0, version: "7", when: 1786699544278, tag: "0000_gone", breakpoints: true }] } }) }),
+    ),
+  plaintext: () => withFake({ rows: realRows }, (at) => run(production(at, false))),
+  // the dry run against the fake: .env.local's develop DATABASE_URL must give way to PROD_DATABASE_URL
+  dryPass: () =>
+    withFake({ rows: realRows }, (at) =>
+      run({}, { cwd: tempRepo({ envLocal: { DATABASE_URL: "postgres://dev:dev-pw@elsewhere.example/eve", PROD_DATABASE_URL: at, [GUARD_VARIABLE]: `${at}?sslmode=disable` } }), args: [DRY_RUN_FLAG] }),
+    ),
+  dryMissing: () =>
+    withFake({ rows: missingLast }, (at) => run({}, { cwd: tempRepo({ envLocal: { PROD_DATABASE_URL: at, [GUARD_VARIABLE]: `${at}?sslmode=disable` } }), args: [DRY_RUN_FLAG] })),
+  // db-migrate --status against the fake (develop's path: DIRECT_URL), in a copy with no .env.local
+  migrateUpToDate: () => withFake({ rows: realRows }, (at) => run({ DIRECT_URL: `${at}?sslmode=disable` }, { cwd: tempRepo(), script: migrate, args: ["--status"] })),
+  migrateNull: () => withFake({ rows: [...realRows, { hash: "x", created_at: null }] }, (at) => run({ DIRECT_URL: `${at}?sslmode=disable` }, { cwd: tempRepo(), script: migrate, args: ["--status"] })),
+  migrateRenumbered: () =>
+    withFake({ rows: [...missingLast, { hash: newest.hashes![0], created_at: OLD }] }, (at) => run({ DIRECT_URL: `${at}?sslmode=disable` }, { cwd: tempRepo(), script: migrate, args: ["--status"] })),
+  migrateSlip: () =>
+    withFake({ rows: [...missingLast, { hash: realRows[3].hash, created_at: OLD }] }, (at) => run({ DIRECT_URL: `${at}?sslmode=disable` }, { cwd: tempRepo(), script: migrate, args: ["--status"] })),
+};
+type Name = keyof typeof plan;
+
+async function runAll(): Promise<Record<Name, Run & Partial<Faked>>> {
+  const names = Object.keys(plan) as Name[];
+  const results = {} as Record<Name, Run & Partial<Faked>>;
+  let next = 0;
+  const worker = async () => {
+    while (next < names.length) {
+      const name = names[next++];
+      results[name] = await plan[name]();
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  return results;
 }
 
-async function runnerAgainstFakes() {
-  const plan: [Answer, { tls?: boolean }?][] = [
-    [{ rows: realRows }],
-    [{ rows: realRows.slice(0, -1) }],
-    [{ rows: [...realRows.slice(0, -1), { hash: realRows[realRows.length - 1].hash, created_at: "1790000000000" }] }],
-    [{ rows: [...realRows, { hash: "x", created_at: null }] }],
-    [{ rows: realRows.map((r, i) => (i === 3 ? { ...r, hash: "e".repeat(64) } : r)) }],
-    [{ error: { code: "42501", message: "permission denied for schema drizzle" } }],
-    [{ rows: realRows }, { tls: true }],
-  ];
-  const cases: (Run & { seen: Seen })[] = [];
-  for (const [answer, opts] of plan) cases.push(await against(answer, opts)); // one at a time: CI runs eight checks at once
-  const [pass, missing, renumbered, nullRow, edited, denied, plaintext] = cases;
+async function runner() {
+  const r = await runAll();
+  const has = (n: Name, re: RegExp) => re.test(r[n].out);
+  const exits = (n: Name, code: number) => r[n].code === code;
+
+  // ── every refusal that needs no network ──
+  assert(exits("noVariable", 1) && r.noVariable.out.includes(`STOP - ${GUARD_VARIABLE} is not set`), "runner: production with no variable exits 1, saying so");
+  assert(exits("notPostgres", 1) && has("notPostgres", /not a postgres:\/\/ connection string/), "runner: a value that is not postgres:// exits 1");
+  assert(exits("plainRemote", 1) && has("plainRemote", /sslmode=disable/) && !has("plainRemote", /checking/), "runner: a non-TLS sslmode exits 1 before connecting");
+  assert(exits("preview", 0) && has("preview", /skipped - VERCEL_ENV is "preview"/), "runner: a preview build exits 0, skipped");
+  assert(exits("nothing", 0) && has("nothing", /skipped - VERCEL_ENV is not set/), "runner: CI or a laptop exits 0, skipped");
+  assert(exits("vercelOnly", 1) && has("vercelOnly", /STOP - VERCEL is set but VERCEL_ENV is not/), "runner: VERCEL set without VERCEL_ENV exits 1");
+  assert(exits("noDatabaseUrl", 1) && has("noDatabaseUrl", /DATABASE_URL is not set in this build/), "runner: production with no DATABASE_URL exits 1");
+  assert(exits("otherEndpoint", 1) && has("otherEndpoint", /name different endpoints/) && !has("otherEndpoint", /elsewhere/), "runner: another endpoint than the app's exits 1, naming neither host");
+  assert(exits("emptyJournal", 1) && has("emptyJournal", /names no migration at all/), "runner: an empty journal exits 1");
+  assert(exits("refused", 1) && has("refused", /nothing is listening/) && !has("refused", /127\.0\.0\.1/), "runner: a refused connection exits 1, printing no address");
+  assert(exits("ignoresEnvLocal", 0) && has("ignoresEnvLocal", /skipped - VERCEL_ENV is not set/), "runner: a build never reads .env.local (one holding VERCEL_ENV and the variable still skips)");
+
+  // ── the dry run, refused ──
+  for (const n of ["dryInVercel", "dryInCi", "dryInProduction"] as const) {
+    assert(exits(n, 1) && has(n, /is a build/) && has(n, /dry run\): STOP - exit 1/) && !has(n, /checking/), `runner: ${n}: the dry run inside a build exits 1 before anything else (left in \`build\`, it fails every build)`);
+  }
+  assert(exits("dryNoProdUrl", 1) && has("dryNoProdUrl", /PROD_DATABASE_URL/), "runner: the dry run without PROD_DATABASE_URL exits 1");
+  assert(exits("dryNoVariable", 1) && has("dryNoVariable", /For the dry run, add the value/), "runner: the dry run without the variable exits 1, saying where to put it for the run");
+
+  // ── the guard against the fake ──
+  const { pass, missing, renumbered, slipBesideLeftover, nullRow, edited, denied, absentFile, plaintext } = r;
   assert(pass.code === 0 && new RegExp(`all ${realJournal.length} migrations`).test(pass.out), `runner: every real migration applied exits 0 (${realJournal.length} checked)`);
-  assert(pass.seen.queries.length === 1 && /^select hash, created_at from drizzle\.__drizzle_migrations$/.test(pass.seen.queries[0]), "…sending exactly one query, and only the one it means to");
-  assert(missing.code === 1 && missing.out.includes(newest.tag) && /STOP - the production database lacks 1/.test(missing.out), `runner: the newest row missing exits 1, naming ${newest.tag}`);
-  assert(renumbered.code === 1 && /ALREADY APPLIED/.test(renumbered.out) && /Do NOT run db:migrate:prod/.test(renumbered.out), "runner: a renumbered migration exits 1, warning off db:migrate:prod");
+  assert(pass.seen!.queries.length === 1 && /^select hash, created_at from drizzle\.__drizzle_migrations$/.test(pass.seen!.queries[0]), "…sending exactly one query, and only the one it means to");
+  assert(/against the production database/.test(pass.out), "…saying \"the production database\" where a host would be");
+  assert(missing.code === 1 && missing.out.includes(newest.tag) && /STOP - the production database lacks 1/.test(missing.out) && missing.out.includes("Run `npm run db:migrate:prod`"), `runner: the newest row missing exits 1, naming ${newest.tag} and the command`);
+  assert(renumbered.code === 1 && /ALREADY APPLIED/.test(renumbered.out) && /Do NOT run db:migrate:prod/.test(renumbered.out) && renumbered.out.includes(`created_at ${OLD}`), "runner: a renumbered migration exits 1, warning off db:migrate:prod, with the row's created_at");
+  assert(
+    slipBesideLeftover.code === 1 && slipBesideLeftover.out.includes(newest.tag) && slipBesideLeftover.out.includes("Run `npm run db:migrate:prod`") && !/Do NOT run|ALREADY APPLIED/.test(slipBesideLeftover.out),
+    "runner: a slip beside a leftover unknown row (no hash twin) exits 1 and says to run db:migrate:prod, never to hold it back",
+  );
   assert(nullRow.code === 1 && /have no created_at/.test(nullRow.out), "runner: a row with no created_at exits 1");
   assert(edited.code === 0 && new RegExp(`warning - the applied row of ${realHashed[3].tag}`).test(edited.out), "runner: an edited file warns and exits 0");
   assert(denied.code === 1 && /USAGE on schema drizzle/.test(denied.out) && !denied.out.includes("pw-123456"), "runner: a permission error exits 1, naming the grants, printing no password");
-  assert(plaintext.code === 1 && plaintext.seen.sslRequest && plaintext.seen.tlsHello && plaintext.seen.queries.length === 0, "runner: a server that offers no TLS gets no query: the guard asks for TLS, insists, and exits 1");
-  assert(![pass, missing, renumbered, nullRow, edited, denied, plaintext].some((r) => r.out.includes("pw-123456")), "runner: no line of any run carries the password");
+  assert(absentFile.code === 1 && absentFile.out.includes("drizzle/0000_gone.sql") && absentFile.seen!.queries.length === 0, "runner: a journal naming a .sql file that is not there exits 1, naming it, before any query");
+  assert(plaintext.code === 1 && plaintext.seen!.sslRequest && plaintext.seen!.tlsHello && plaintext.seen!.queries.length === 0, "runner: a server that offers no TLS gets no query: the guard asks for TLS, insists, and exits 1");
+
+  // ── the dry run against the fake ──
+  const { dryPass, dryMissing } = r;
+  assert(dryPass.code === 0 && /dry run - checked exactly as a production build is/.test(dryPass.out) && /dry run\): PASS - exit 0/.test(dryPass.out), "runner: the dry run on a migrated database exits 0, saying PASS and the exit code");
+  assert(dryPass.seen!.queries.length === 1 && !dryPass.out.includes("elsewhere"), "…with one query, PROD_DATABASE_URL as its DATABASE_URL (.env.local's develop one ignored)");
+  assert(dryMissing.code === 1 && dryMissing.out.includes(newest.tag) && /dry run\): STOP - exit 1/.test(dryMissing.out), "runner: the dry run with a migration missing exits 1, saying STOP and the exit code");
+
+  // ── db-migrate --status against the fake ──
+  const { migrateUpToDate, migrateNull, migrateRenumbered, migrateSlip } = r;
+  assert(migrateUpToDate.code === 0 && /Up to date/.test(migrateUpToDate.out), "db-migrate --status: every migration applied exits 0, up to date");
+  assert(migrateNull.code === 1 && /have no created_at/.test(migrateNull.out) && !/Up to date/.test(migrateNull.out), "db-migrate --status: a row with no created_at exits 1, never \"Up to date\" (the build would stop on it)");
+  assert(migrateRenumbered.code === 1 && /Already applied under an older/.test(migrateRenumbered.out) && migrateRenumbered.out.includes(`created_at ${OLD}`) && /one UPDATE/.test(migrateRenumbered.out), "db-migrate --status: a renumbered migration exits 1, with the row to move");
+  assert(migrateSlip.code === 0 && /Pending \(1\)/.test(migrateSlip.out) && migrateSlip.out.includes(newest.tag) && !/Already applied/.test(migrateSlip.out), "db-migrate --status: the slip beside a leftover row is pending, for db:migrate:prod to apply");
+
+  // ── nothing of the string, and no host, in any line ──
+  const all = Object.entries(r) as [Name, Run & Partial<Faked>][];
+  assert(!all.some(([, x]) => x.out.includes("pw-123456") || x.out.includes("dev-pw")), "runner: no line of any run carries a password");
+  const guardRuns = all.filter(([n]) => !n.startsWith("migrate"));
+  const leaking = guardRuns.filter(([, x]) => x.out.includes("127.0.0.1") || x.out.includes("neon.tech") || (x.port !== undefined && x.out.includes(`:${x.port}`)));
+  assert(leaking.length === 0, `runner: no line of the guard names a host or a port${leaking.length ? ` (${leaking.map(([n]) => n).join(", ")})` : ""}`);
 }
 
-runnerAgainstFakes().then(
+runner().then(
   () => console.log("deploy guard: all checks passed"),
   (e) => {
     console.error(`FAIL: ${e instanceof Error ? e.stack : e}`);

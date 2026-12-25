@@ -54,6 +54,7 @@ assert(level(prod({ DEPLOY_GUARD_DATABASE_URL: "postgresql://g:p@localhost:5432/
 assert(level(prod({ DEPLOY_GUARD_DATABASE_URL: "postgresql://u:other@ep-x.eu-central-1.aws.neon.tech/eve" }), "deploy-guard") === "warn", "the app's own role in the guard's place is said");
 assert(level(prod({ DEPLOY_GUARD_DATABASE_URL: "postgresql://g:p@ep-x.eu-central-1.aws.neon.tech/eve?sslmode=disable" }), "deploy-guard") === "error", "a guard URL asking for no TLS is an error - the build refuses it");
 assert(level(prod({ DEPLOY_GUARD_DATABASE_URL: "postgresql://g:p@ep-x.eu-central-1.aws.neon.tech/eve?sslmode=verify-full" }), "deploy-guard") === "ok", "…and sslmode=verify-full is fine");
+assert(level(prod({ DEPLOY_GUARD_DATABASE_URL: "postgresql://g:p@ep-x.eu-central-1.aws.neon.tech/eve?ssl=no" }), "deploy-guard") === "error", "…and so is ssl=no, as the guard reads it (check:deploy-guard holds the whole list to the guard's)");
 assert(!text(prod({ DEPLOY_GUARD_DATABASE_URL: "postgresql://u:other@ep-x.eu-central-1.aws.neon.tech/eve" })).includes("guard-pw") && !text(all).includes("guard-pw"), "…and the guard's password is never printed");
 
 // AI connections' beta (EVE-117): unset is nobody — said, never a fault; a value that is no id is.

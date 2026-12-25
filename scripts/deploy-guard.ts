@@ -9,19 +9,26 @@
 //   VERCEL_ENV unset, the guard's variable set    check (the variable exists only in Production)
 //   VERCEL set, VERCEL_ENV unset                  stop: the build cannot tell whether it is production
 //   anything else                                 skip
+//   --dry-run (npm run deploy-guard:dry-run)      check as production, by hand on Ravid's machine before
+//                                                 a merge, with .env.local's PROD_DATABASE_URL standing in
+//                                                 for DATABASE_URL; refused inside any build (VERCEL,
+//                                                 VERCEL_ENV or CI set), so it can only ever check more
 //
 // It reads through a READ-ONLY role (USAGE on schema drizzle, SELECT on the one table), over VERIFIED TLS
 // whatever the URL says, and only when the URL names the app's own endpoint and database. Every refusal
 // comes before the network. One query, then the connection closes; the whole check has 15 seconds. It
-// prints hosts at most, never the connection string. The comparison is ./deploy-guard-core.ts, and
-// `check:deploy-guard` runs this file itself for its exits.
+// prints no host and nothing of the connection string ("the production database"): the repository is
+// public, and the build log is only as private as a Vercel setting. The comparison is
+// ./deploy-guard-core.ts, and `check:deploy-guard` runs this file itself for its exits.
 //
 // Never imported by app code: a script, like everything in scripts/.
+import { config } from "dotenv";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import postgres from "postgres";
 import {
   DEADLINE_MS,
+  DRY_RUN_FLAG,
   GUARD_VARIABLE,
   JOURNAL_PATH,
   MIGRATIONS_DIR,
@@ -29,10 +36,11 @@ import {
   MIGRATIONS_TABLE,
   connectionOptions,
   databaseMismatch,
+  dryRunMissingVariableLines,
+  dryRunProblem,
   explainError,
   guardMode,
   hashedEntries,
-  hostOf,
   isPostgresUrl,
   journalProblem,
   migrationGap,
@@ -41,16 +49,33 @@ import {
   sslProblem,
   verdict,
   type AppliedRow,
+  type GuardMode,
   type JournalEntry,
 } from "./deploy-guard-core";
 
+const dryRun = process.argv.slice(2).includes(DRY_RUN_FLAG);
+
 function stop(lines: string[]): never {
   for (const line of lines) console.error(line);
+  if (dryRun) console.error("deploy guard (dry run): STOP - exit 1. A production build would be refused the same way.");
   process.exit(1);
 }
 
+/** The dry run's environment: .env.local loaded (only here: a build never reads it), and the app's
+ *  production URL as DATABASE_URL, as Vercel gives a production build. */
+function dryRunMode(): GuardMode {
+  config({ path: ".env.local", quiet: true });
+  const refused = dryRunProblem(process.env);
+  if (refused) stop([`deploy guard: STOP - ${refused}.`]);
+  process.env.DATABASE_URL = process.env.PROD_DATABASE_URL!.trim();
+  return {
+    action: "run",
+    note: `dry run - checked exactly as a production build is, with PROD_DATABASE_URL as its DATABASE_URL. Read-only: one SELECT, nothing written`,
+  };
+}
+
 async function main() {
-  const mode = guardMode(process.env);
+  const mode = dryRun ? dryRunMode() : guardMode(process.env);
   if (mode.action === "skip") {
     console.log(`deploy guard: skipped - ${mode.why}.`);
     return;
@@ -59,7 +84,7 @@ async function main() {
 
   // ── Everything that can be refused without the network ─────────────────────────────────────────
   const url = process.env[GUARD_VARIABLE]?.trim();
-  if (!url) stop(missingVariableLines());
+  if (!url) stop(dryRun ? dryRunMissingVariableLines() : missingVariableLines());
   if (!isPostgresUrl(url)) {
     stop([`deploy guard: STOP - ${GUARD_VARIABLE} is set but is not a postgres:// connection string. Its value is not printed.`]);
   }
@@ -84,8 +109,7 @@ async function main() {
   });
   if (absent.length) stop([`deploy guard: STOP - the journal names migration files that do not exist: ${absent.map((t) => `${MIGRATIONS_DIR}/${t}.sql`).join(", ")}.`]);
 
-  const where = hostOf(url) ?? "(no host)";
-  console.log(`deploy guard: production build - checking ${journal.length} migrations in ${JOURNAL_PATH} against ${where}`);
+  console.log(`deploy guard: production build - checking ${journal.length} migrations in ${JOURNAL_PATH} against the production database`);
   if (mode.note) console.log(`deploy guard: note - ${mode.note}.`);
 
   // ── One query ───────────────────────────────────────────────────────────────────────────────────
@@ -115,12 +139,12 @@ async function main() {
     sql.end({ timeout: 0 }).catch(() => {});
     if (err.code === "DEADLINE") {
       stop([
-        `deploy guard: STOP - no answer from ${where} within ${DEADLINE_MS / 1000} s. The build is refused rather than left`,
+        `deploy guard: STOP - no answer from the production database within ${DEADLINE_MS / 1000} s. The build is refused rather than left`,
         "to hang; check that the Neon endpoint is up, then redeploy.",
       ]);
     }
     stop([
-      `deploy guard: STOP - could not read ${MIGRATIONS_SCHEMA}.${MIGRATIONS_TABLE} at ${where}: ${explainError(err.code)}` +
+      `deploy guard: STOP - could not read ${MIGRATIONS_SCHEMA}.${MIGRATIONS_TABLE} in the production database: ${explainError(err.code)}` +
         (err.code ? ` (${err.code})` : "") +
         ".",
       `  ${redact(String(err.message ?? e), url)}`,
@@ -133,6 +157,7 @@ async function main() {
   const result = verdict(migrationGap(entries, rows), journal.length);
   if (!result.ok) stop(result.lines);
   for (const line of result.lines) console.log(line);
+  if (dryRun) console.log(`deploy guard (dry run): PASS - exit 0. A production build with this ${GUARD_VARIABLE} passes the guard.`);
 }
 
 main().catch((e) => {
