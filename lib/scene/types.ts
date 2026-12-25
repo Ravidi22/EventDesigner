@@ -118,11 +118,12 @@ export interface MaterialRef {
    *  (lib/scene/rug-print.ts) — and the right way up: its top toward plan −y, as the plan draws it.
    *  Absent = the body's extent, as before. */
   imageFrameMm?: { w: number; d: number };
-  /** The `image`'s own transparency shows what lies UNDER the surface — a rug's print (a logo or a
-   *  monogram on a clear PNG) shows the rug round it, as the plan does. The viewer CUTS the picture
-   *  out along its clear pixels, opaque, as the leaf cards are — never blended (a blended film was
-   *  sorted against glass and could paint over a vase on the rug). Absent = the picture is drawn
-   *  opaque, and a clear pixel (stored black) drew a black square round the logo (2026-12-23). */
+  /** The `image` lies OVER what is under the surface — a rug's print: its clear pixels (a logo or a
+   *  monogram on a clear PNG) show the rug round it, as the plan does, and the whole of it shows the
+   *  rug until the picture is in (a JPEG's too, EVE-169). The viewer CUTS the picture out along its
+   *  clear pixels, opaque, as the leaf cards are — never blended (a blended film was sorted against
+   *  glass and could paint over a vase on the rug). Absent = a SURFACE's own picture, laid over the
+   *  surface's own colour (EVE-165): nothing is under a surface to show. */
   imageAlpha?: boolean;
   /** 0–1; absent = opaque. Glass and halos use it. */
   opacity?: number;

@@ -579,6 +579,11 @@ export default function SceneViewer({
             // toward salmon and crushes a dark one; this is a product shown to a client.
             gl.toneMapping = NeutralToneMapping;
             gl.outputColorSpace = SRGBColorSpace;
+            // Clear OPAQUE (fiber's canvas is `alpha: true`, which clears to 0). The sky dome covers
+            // every pixel, but it is drawn last: a cut-out drawn before it (a leaf card against the
+            // sky, a print older than its rug) laid its alpha over the clear and the PAGE showed at its
+            // cut edge (EVE-169; `cutOut` in scene-materials.ts). Not a program input: nothing compiles.
+            gl.setClearAlpha(1);
             // Each program's first use otherwise reads back its info logs — synchronous round trips
             // to the GPU process, ~320 ms over plan A's programs (profiled 2026-10-27). A broken shader
             // then draws nothing instead of logging; flip this back on to debug one.

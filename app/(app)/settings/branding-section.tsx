@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Banknote, BookImage, Check, File, Heading, Image as ImageIcon, Images, Palette as PaletteIcon, Rows3, Signature, Type } from "lucide-react";
+import { Banknote, BookImage, Check, Eye, File, Heading, Image as ImageIcon, Images, Palette as PaletteIcon, Rows3, Signature, Type } from "lucide-react";
 import { saveDocStyle, saveSettings } from "@/lib/settings/actions";
 import type { BusinessSettings } from "@/lib/settings/types";
 import {
@@ -40,7 +40,9 @@ import { SAMPLE_PACKING, sampleQuote } from "./doc-sample";
 // Saved through `saveDocStyle` alone — never through the letterhead's `saveSettings`, whose whole-row
 // autosave would write back a stale copy (lib/settings/actions.ts). The logo is the letterhead's own
 // field, shown here too because it is half of what a document looks like — and, like the rest of the
-// letterhead, the OWNER's to change (saveSettings, EVE-162): anyone else sees it, inert.
+// letterhead, the OWNER's to change (saveSettings, EVE-162): anyone else sees it, inert. The style
+// itself is the owner's and designers' (saveDocStyle, EVE-172): crew sees every group, inert, and
+// nothing here writes for them.
 
 const SAVE_DELAY_MS = 300;
 
@@ -79,7 +81,7 @@ const PAGE_SELECTOR: Record<Exclude<PreviewPage, "crew">, string> = {
 
 type GroupId = "logo" | "color" | "fonts" | "cover" | "section" | "photos" | "prices" | "paper" | "density" | "footer";
 
-export function BrandingSection({ initialSettings, owner }: { initialSettings: BusinessSettings; owner: boolean }) {
+export function BrandingSection({ initialSettings, owner, editable }: { initialSettings: BusinessSettings; owner: boolean; editable: boolean }) {
   const [settings, setSettings] = useState(initialSettings);
   const [setting, setSetting] = useState<DocStyleSetting>(() => normalizeDocStyle(initialSettings.docStyle));
   const [saved, setSaved] = useState(false);
@@ -100,6 +102,7 @@ export function BrandingSection({ initialSettings, owner }: { initialSettings: B
     return () => clearTimeout(id);
   }, [setting, dirty]);
   const commit = (next: DocStyleSetting, show?: PreviewPage) => {
+    if (!editable) return;
     setSetting(next);
     setDirty(true);
     setSaved(false);
@@ -130,7 +133,14 @@ export function BrandingSection({ initialSettings, owner }: { initialSettings: B
   );
   const group = (id: GroupId, icon: typeof Type, title: string, summary: React.ReactNode, body: React.ReactNode) => (
     <FoldRow key={id} variant="panel" icon={icon} title={title} summary={summary} open={open.has(id)} onToggle={() => toggle(id)}>
-      <div className="space-y-3 pb-1">{body}</div>
+      {editable ? (
+        <div className="space-y-3 pb-1">{body}</div>
+      ) : (
+        // Opens to be read, never changed: the controls are disabled (a fieldset), the fold is not.
+        <fieldset disabled className="m-0 min-w-0 space-y-3 border-0 p-0 pb-1">
+          {body}
+        </fieldset>
+      )}
     </FoldRow>
   );
 
@@ -140,18 +150,26 @@ export function BrandingSection({ initialSettings, owner }: { initialSettings: B
         <div className="min-w-0">
           <h2 className="font-display text-h2 text-ink">מיתוג מסמכים</h2>
           <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-ink-soft">
-            איך נראים ההצעה, חוברת ההפקה ודפי הצוות - בכל האירועים. השינויים נשמרים מיד ונכנסים למסמך הבא שמפיקים.
+            איך נראים ההצעה, חוברת ההפקה ודפי הצוות - בכל האירועים.{" "}
+            {editable ? "השינויים נשמרים מיד ונכנסים למסמך הבא שמפיקים." : "רק בעלי העסק והמעצבים יכולים לשנות את המיתוג."}
           </p>
         </div>
-        <span className={"inline-flex shrink-0 items-center gap-1.5 text-caption text-muted transition-opacity " + (saved ? "opacity-100" : "opacity-0")}>
-          <Check className="h-3.5 w-3.5 text-accent" strokeWidth={2.5} />
-          נשמר
-        </span>
+        {editable ? (
+          <span className={"inline-flex shrink-0 items-center gap-1.5 text-caption text-muted transition-opacity " + (saved ? "opacity-100" : "opacity-0")}>
+            <Check className="h-3.5 w-3.5 text-accent" strokeWidth={2.5} />
+            נשמר
+          </span>
+        ) : (
+          <span className="inline-flex shrink-0 items-center gap-1.5 text-caption text-muted">
+            <Eye className="h-3.5 w-3.5" strokeWidth={2} />
+            צפייה בלבד
+          </span>
+        )}
       </header>
 
       <div className="flex min-h-0 flex-1">
         <div className="w-[340px] shrink-0 overflow-y-auto overflow-x-hidden border-e border-border">
-          <div className="flex flex-col gap-2.5 px-4 pb-4 pt-3.5">
+          <fieldset disabled={!editable} className="m-0 flex min-w-0 flex-col gap-2.5 border-0 px-4 pb-4 pt-3.5">
             <span className="text-caption font-semibold text-muted">כיוון עיצובי</span>
             <div className="grid grid-cols-3 gap-2">
               {DIRECTIONS.map((d) => (
@@ -166,7 +184,7 @@ export function BrandingSection({ initialSettings, owner }: { initialSettings: B
                 </button>
               </div>
             )}
-          </div>
+          </fieldset>
 
           {group(
             "logo",

@@ -16,10 +16,16 @@
 // and crew alike (the letterhead, the VAT standing and rate, the bank a payment request sends the
 // client to). Every member still READS it (the quote, the crew sheets, the build sheet print the
 // letterhead), but the bank account only reaches a role that sees the money (ROLE_CAPABILITIES).
+//
+// The STUDIO-WIDE settings below it (EVE-172, Ravid 2026-12-25) — the documents' look, the meeting's
+// stages, the checkpoint schedule, the setup and stage rules, the stage templates — are changed by the
+// owner AND designers: every write starts with studioSettingsActor() (lib/team/role-guard.ts) and
+// refuses crew by a throw. Every member still reads every one of them; no screen offers crew a write.
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentActor, currentOrg } from "@/lib/db/org";
 import { ROLE_CAPABILITIES } from "@/lib/team/types";
+import { studioSettingsActor } from "@/lib/team/role-guard";
 import { revalidateProduction, revalidateSettings, revalidateShell } from "@/lib/db/revalidate";
 import { studioSettings } from "@/lib/db/schema";
 import { ownedFileUrl, removeReplacedFile } from "@/lib/files/owned";
@@ -180,7 +186,7 @@ export async function saveSettings(input: BusinessSettings): Promise<BusinessSet
  * of the style riding along would undo a change made on the branding screen a second earlier.
  */
 export async function saveDocStyle(input: unknown): Promise<DocStyleSetting> {
-  const organizationId = await currentOrg();
+  const { organizationId } = await studioSettingsActor();
   const docStyle = normalizeDocStyle(input);
   await db()
     .insert(studioSettings)
@@ -215,8 +221,8 @@ export async function fetchMeetingFlow(): Promise<MeetingStepId[]> {
 /** Normalises before writing, so an impossible meeting can never be persisted in the first place —
  *  the details stage stays first and required, and unknown ids are dropped. */
 export async function saveMeetingFlow(flow: readonly MeetingStepId[]): Promise<MeetingStepId[]> {
+  const { organizationId } = await studioSettingsActor();
   if (!Array.isArray(flow)) throw new Error("flow must be an array");
-  const organizationId = await currentOrg();
   const next = normalizeFlow(flow);
 
   await db()
@@ -235,7 +241,7 @@ export async function saveMeetingFlow(flow: readonly MeetingStepId[]): Promise<M
  *  see fetchMeetingFlow: "never customised" has to stay distinguishable from "customised to
  *  something that currently matches the default". */
 export async function resetMeetingFlow(): Promise<MeetingStepId[]> {
-  const organizationId = await currentOrg();
+  const { organizationId } = await studioSettingsActor();
   await db()
     .insert(studioSettings)
     .values({ organizationId, meetingFlow: [], updatedAt: new Date() })
@@ -273,7 +279,7 @@ export async function fetchCheckpointOffsets(): Promise<CheckpointOffsets> {
  *  catch and does not try to — a studio that wants the packing list due on the day itself is
  *  entitled to say so with a 0. */
 export async function saveCheckpointOffsets(input: unknown): Promise<CheckpointOffsets> {
-  const organizationId = await currentOrg();
+  const { organizationId } = await studioSettingsActor();
   const next = normalizeOffsets(input);
 
   await db()
@@ -297,7 +303,7 @@ export async function saveCheckpointOffsets(input: unknown): Promise<CheckpointO
  *  "never configured" stays distinguishable from "configured to match the current default" — the
  *  same argument resetMeetingFlow makes for its empty array. */
 export async function resetCheckpointOffsets(): Promise<CheckpointOffsets> {
-  const organizationId = await currentOrg();
+  const { organizationId } = await studioSettingsActor();
   await db()
     .insert(studioSettings)
     .values({ organizationId, checkpointOffsets: null, updatedAt: new Date() })
@@ -328,7 +334,7 @@ export async function fetchSetupRules(): Promise<SetupRules> {
 /** Cleaned before it is written, whole. Equal to the app's own = NULL, so "never set" follows the app
  *  if its numbers change (resetCheckpointOffsets' argument). */
 export async function saveSetupRules(input: unknown): Promise<SetupRules> {
-  const organizationId = await currentOrg();
+  const { organizationId } = await studioSettingsActor();
   const next = cleanSetupRules(input);
   const stored = isDefaultSetupRules(next) ? null : next;
   await db()
@@ -377,7 +383,7 @@ export async function fetchStageRules(): Promise<StageRules> {
 /** Null turns a rule off (the railing) or falls back to the default (the stair step). A number is
  *  clamped to its sane range and whole millimetres — anything else is a typo, not a rule. */
 export async function saveStageRules(input: unknown): Promise<StageRules> {
-  const organizationId = await currentOrg();
+  const { organizationId } = await studioSettingsActor();
   const o = input && typeof input === "object" ? (input as { railingAboveMm?: unknown; stairRiserMm?: unknown; stairTreadMm?: unknown }) : {};
   const mm = (raw: unknown, min: number, max: number) => (typeof raw === "number" && Number.isFinite(raw) ? Math.round(Math.min(max, Math.max(min, raw))) : null);
   const railingAboveMm = mm(o.railingAboveMm, 100, 3000);
@@ -440,7 +446,7 @@ async function writeTemplates(organizationId: string, templates: StageTemplate[]
 
 /** Save (or replace, by id) one template. A bad shape is a user-correctable failure, not a throw. */
 export async function saveStageTemplate(input: unknown): Promise<StageTemplate[] | { error: string }> {
-  const organizationId = await currentOrg();
+  const { organizationId } = await studioSettingsActor();
   const t = cleanTemplate(input);
   if (!t) return { error: "לא ניתן לשמור את הבמה כתבנית" };
   const current = await fetchStageTemplates();
@@ -450,7 +456,7 @@ export async function saveStageTemplate(input: unknown): Promise<StageTemplate[]
 }
 
 export async function deleteStageTemplate(id: unknown): Promise<StageTemplate[]> {
-  const organizationId = await currentOrg();
+  const { organizationId } = await studioSettingsActor();
   if (typeof id !== "string") throw new Error("id must be a string");
   const current = await fetchStageTemplates();
   return writeTemplates(organizationId, current.filter((x) => x.id !== id));

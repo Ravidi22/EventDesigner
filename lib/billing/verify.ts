@@ -6,7 +6,10 @@
 // confirms the event), a payment (a חשבונית מס/קבלה), an invoice on terms and its receipt, a credit
 // note, a cancellation and its refusal — and asserts the two things `check:billing` cannot: that
 // the counter hands out consecutive numbers under the row lock, and that the database trigger
-// refuses an UPDATE to a frozen column.
+// refuses an UPDATE to a frozen column. And WHO may touch the money, with real crew, designer and
+// owner users: the billing (EVE-162), then the rest of an event's money — the drawer's read, the
+// series, the quote, the expenses and the margin, the supplier orders and the forecast — and the
+// studio-wide settings (EVE-172).
 //
 // ⚠ IN A THROWAWAY ORGANISATION, created and deleted here. Every other verify script acts as
 // SINGLE_ORG_ID, which is a real studio: a billing run there would consume real document numbers
@@ -28,16 +31,21 @@ actAsOrgForScript(ORG);
 
 import { db } from "@/lib/db";
 import { actAsUserForScript } from "@/lib/auth/session";
-import { auditLog, billingDocuments, documentCounters, events, legalEntities, organizations, studioSettings, users, venueBillingEntities, venues } from "@/lib/db/schema";
+import { auditLog, billingDocuments, documentCounters, events, expenses, legalEntities, orders, organizations, studioSettings, suppliers, users, venueBillingEntities, venues } from "@/lib/db/schema";
 import { saveEvent as saveEventAction } from "@/lib/events/actions";
 const saveEvent = async (...a: Parameters<typeof saveEventAction>) => {
   const r = await saveEventAction(...a);
   if (!Array.isArray(r)) throw new Error(r.error);
   return r;
 };
-import { issueQuote } from "@/lib/quotes/actions";
+import { fetchIssuedQuote, fetchQuoteDraft, issueQuote, saveQuoteDraft } from "@/lib/quotes/actions";
 import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
+import { fetchEventMargin, fetchExpenses, fetchProcurement, fetchSuppliers, removeExpense, saveExpense, saveSupplier } from "@/lib/suppliers/actions";
+import type { Expense, SupplierSummary } from "@/lib/suppliers/types";
+import { fetchOrders, sendOrder, setOrderStatus } from "@/lib/orders/actions";
+import { addSavedColour, fetchSavedColours, removeSavedColour } from "@/lib/colour/actions";
 import {
+  type EventBilling,
   cancelDocument,
   creditDocument,
   fetchCounters,
@@ -54,7 +62,24 @@ import {
   setCounterStart,
 } from "./actions";
 import { deleteLegalEntity, fetchEventIssuer, saveLegalEntity, setVenueEntity } from "./entity-actions";
-import { fetchSettings, saveSettings } from "@/lib/settings/actions";
+import {
+  deleteStageTemplate,
+  fetchCheckpointOffsets,
+  fetchMeetingFlow,
+  fetchSettings,
+  fetchSetupRules,
+  fetchStageRules,
+  fetchStageTemplates,
+  resetCheckpointOffsets,
+  resetMeetingFlow,
+  saveCheckpointOffsets,
+  saveDocStyle,
+  saveMeetingFlow,
+  saveSettings,
+  saveSetupRules,
+  saveStageRules,
+  saveStageTemplate,
+} from "@/lib/settings/actions";
 import { defaultSchedule } from "./rules";
 
 let failures = 0;
@@ -239,7 +264,11 @@ async function main() {
         if (waiting.length > 0) return;
         await new Promise((r) => setTimeout(r, 20));
       }
-      throw new Error(settled ? `the action finished without waiting on backend ${holder}'s lock: ${String(await other)}` : `nothing queued behind backend ${holder} in 20 s`);
+      if (!settled) throw new Error(`nothing queued behind backend ${holder} in 20 s`);
+      // What the action answered, readable (PR #110 re-review): an Error by its message, anything else
+      // as JSON — String() of a returned document printed "[object Object]".
+      const answered = await other;
+      throw new Error(`the action finished without waiting on backend ${holder}'s lock: ${answered instanceof Error ? answered.message : JSON.stringify(answered)}`);
     };
     const backendOf = async (tx: Parameters<Parameters<typeof database.transaction>[0]>[0]) =>
       Number((await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`))[0].pid);
@@ -331,7 +360,12 @@ async function main() {
       check("crew reads the event's issuer as a letterhead - the entity's name and number…", crewIssuer.entityId === entity.id && crewIssuer.number === "551234567");
       check("…and never its bank account", !("bankDetails" in crewIssuer) && !JSON.stringify(crewIssuer).includes("בנק השותפות"), JSON.stringify(crewIssuer));
       const crewDrawer = await fetchEventBilling(atVenue).catch((e: unknown) => e);
-      check("the drawer's read hands crew no bank account either", !JSON.stringify(crewDrawer).includes("בנק השותפות"));
+      // Since EVE-172 the read refuses crew outright (it used to answer with every bank stripped).
+      check(
+        "the drawer's read hands crew no bank account either - it refuses crew (EVE-172)",
+        crewDrawer instanceof Error && crewDrawer.message === "not allowed: this role does not handle the money" && !JSON.stringify(crewDrawer).includes("בנק השותפות"),
+        crewDrawer instanceof Error ? crewDrawer.message : JSON.stringify(crewDrawer),
+      );
       actAsUserForScript(null);
       check("crew is refused a document's page data (the page redirects crew)", await refusedAs(crewId, () => fetchDocument(request.id)));
       // receipt@entity is still empty (the owner typed 300 above), so only the role can refuse these.
@@ -371,9 +405,11 @@ async function main() {
     const settingsBefore = await fetchSettings();
     /** Refused BY A THROW — an authorization failure is not a correction a person can make, so it is
      *  never an `{ error }` (which would also pass for, say, a cancel refused by the calendar) — and
-     *  by one of the three role guards' OWN throws (PR #110 review): a bad id, a closed business or a
+     *  by one of the role guards' OWN throws (PR #110 review; the studio-wide settings' since EVE-172):
+     *  a bad id, a closed business or a
      *  broken query throws too, and must not keep these checks green. */
-    const ROLE_REFUSED = /^(not allowed: this role does not handle the money|only the owner changes the business settings|only the owner sets where a document series starts)$/;
+    const ROLE_REFUSED =
+      /^(not allowed: this role does not handle the money|not allowed: this role does not change the studio's settings|only the owner changes the business settings|only the owner sets where a document series starts)$/;
     const throwsAs = async (userId: string, work: () => Promise<unknown>): Promise<boolean> => {
       actAsUserForScript(userId);
       try {
@@ -498,9 +534,165 @@ async function main() {
       actAsUserForScript(null);
       actAsOrgForScript(ORG);
     }
+
+    // ── The rest of the money, and the studio-wide settings (EVE-172) ─────────────────────────────
+    // Crew sees no money for an event (Ravid, 2026-12-25): the drawer's billing read, the series, the
+    // quote's draft and issue, the expenses and the margin, the supplier orders and the forecast's
+    // costs are refused to crew by a THROW (the money guard's own message), and each one WORKS for a
+    // designer and for the owner, so the refusal is the role's and never a bad input's. The
+    // studio-wide settings (the documents' look, the meeting's stages, the checkpoints, the setup and
+    // stage rules, the stage templates, the saved colours) are changed by the owner AND designers;
+    // crew is refused each write by a throw, and still READS every one of them.
+    console.log("the rest of the money and the studio-wide settings (EVE-172)");
+    const ids = { crew: crewId, designer: designerId, owner: ownerId } as const;
+    type Who = keyof typeof ids;
+    const supplierId = randomUUID();
+    await saveSupplier({ id: supplierId, name: "ספק בדיקה" });
+    const expenseOf = (id: string, amount: number): Expense => ({ id, supplierId, eventId, description: "בדיקת הרשאות", amount, spentAt: today, paid: false });
+    // removeExpense's target per person: crew's must still be there after its refused call.
+    const spareExpense: Record<Who, string> = { crew: randomUUID(), designer: randomUUID(), owner: randomUUID() };
+    for (const id of Object.values(spareExpense)) await saveExpense(expenseOf(id, 500));
+    const orderLine = { variantId: randomUUID(), description: "פרחים לבדיקה", quantity: 2, unitLabel: "יח׳", unitCost: 40 };
+    const window = { supplierId, windowFrom: "2027-05-30", windowTo: "2027-06-01" };
+    const [placed] = await sendOrder({ ...window, lines: [orderLine] });
+    // A stage template and a saved colour per person to remove, and a studio that has said something
+    // in every setting, so a refused write would show.
+    const templateOf = (id: string) => ({ id, name: `תבנית ${id}`, stage: { outline: [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 3000 }], decks: [], front: 0 } }) as never;
+    const spareTemplate: Record<Who, string> = { crew: "eve172-kept", designer: "eve172-designer", owner: "eve172-owner" };
+    for (const id of Object.values(spareTemplate)) await saveStageTemplate(templateOf(id));
+    const spareColour: Record<Who, string> = { crew: "#123456", designer: "#22aa22", owner: "#33bb33" };
+    for (const hex of Object.values(spareColour)) await addSavedColour({ hex });
+    await saveStageRules({ railingAboveMm: 1111, stairRiserMm: null, stairTreadMm: null });
+    await saveCheckpointOffsets({ zones: 33 });
+    await saveSetupRules({ quoteWaitDays: 9 });
+    await saveMeetingFlow((await fetchMeetingFlow()).filter((s) => s !== "gallery"));
+    const studioWide = async () =>
+      JSON.stringify([(await fetchSettings()).docStyle, await fetchMeetingFlow(), await fetchCheckpointOffsets(), await fetchSetupRules(), await fetchStageRules(), await fetchStageTemplates(), await fetchSavedColours()]);
+    const settingsSnapshot = await studioWide();
+    // What crew's refused calls would have read or moved: the drawer's ledger, the draft's revision
+    // (read as the owner, so crew's draft save and issue would have gone through but for the guard).
+    const quoteBefore = await fetchIssuedQuote(eventId);
+    const draftBefore = await fetchQuoteDraft(eventId);
+    const crewRevision = draftBefore?.revision ?? "";
+    const crewLayout = { ...(draftBefore?.layout ?? DEFAULT_LAYOUT), paletteNote: "הצוות היה כאן" };
+    const ordersBefore = (await database.select({ id: orders.id }).from(orders).where(eq(orders.organizationId, ORG))).length;
+
+    const isList = (o: unknown): o is unknown[] => Array.isArray(o);
+    const hasId = (o: unknown, id: string) => isList(o) && o.some((x) => (x as { id?: string }).id === id);
+    /** [name, the call as this person, what a working answer looks like]. Crew's call is made with the
+     *  inputs that would go through for anyone else (crew's own targets, the revision as it stands). */
+    const moneyCalls: [string, (who: Who) => Promise<unknown>, (out: unknown, who: Who) => boolean][] = [
+      ["fetchEventBilling", () => fetchEventBilling(eventId), (o) => isList((o as EventBilling).documents) && (o as EventBilling).documents.length > 0],
+      ["fetchCounters", () => fetchCounters(), (o) => isList(o) && o.length > 0],
+      ["fetchIssuedQuote", () => fetchIssuedQuote(eventId), (o) => typeof (o as { total?: unknown }).total === "number"],
+      ["fetchQuoteDraft", () => fetchQuoteDraft(eventId), (o) => typeof (o as { revision?: unknown }).revision === "string"],
+      [
+        "saveQuoteDraft",
+        async (who) => {
+          if (who === "crew") return saveQuoteDraft(eventId, crewLayout, crewRevision);
+          const d = await fetchQuoteDraft(eventId);
+          return saveQuoteDraft(eventId, { ...(d?.layout ?? DEFAULT_LAYOUT), paletteNote: who }, d?.revision ?? "");
+        },
+        (o, who) => !(o as { conflict?: boolean }).conflict && (o as { layout?: { paletteNote?: string } }).layout?.paletteNote === who,
+      ],
+      [
+        "issueQuote",
+        async (who) => {
+          if (who === "crew") return issueQuote(eventId, { layout: crewLayout, total: 1, discount: 0 }, crewRevision);
+          const d = await fetchQuoteDraft(eventId);
+          return issueQuote(eventId, { layout: d?.layout ?? DEFAULT_LAYOUT, total: who === "owner" ? 11800 : 11700, discount: 0 }, d?.revision ?? "");
+        },
+        (o, who) => (o as { issued?: { total?: number } }).issued?.total === (who === "owner" ? 11800 : 11700),
+      ],
+      ["fetchExpenses", () => fetchExpenses(), (o) => hasId(o, spareExpense.crew)],
+      ["saveExpense", () => saveExpense(expenseOf(spareExpense.crew, 501)), (o) => hasId(o, spareExpense.crew)],
+      ["removeExpense", (who) => removeExpense(spareExpense[who]), (o, who) => isList(o) && !hasId(o, spareExpense[who])],
+      ["fetchEventMargin", () => fetchEventMargin(eventId), (o) => typeof (o as { spent?: unknown }).spent === "number"],
+      ["fetchOrders", () => fetchOrders(), (o) => hasId(o, placed.id)],
+      ["sendOrder", () => sendOrder({ ...window, lines: [orderLine] }), (o) => isList(o) && o.length > 0],
+      ["setOrderStatus", (who) => setOrderStatus(placed.id, who === "owner" ? "delivered" : "confirmed"), (o, who) => isList(o) && (o.find((x) => (x as { id: string }).id === placed.id) as { status?: string })?.status === (who === "owner" ? "delivered" : "confirmed")],
+      ["fetchProcurement", () => fetchProcurement(today, "2027-12-31"), (o) => !!o && typeof o === "object" && "coverage" in o],
+    ];
+    const settingsCalls: [string, (who: Who) => Promise<unknown>, (out: unknown, who: Who) => boolean][] = [
+      ["saveDocStyle", () => saveDocStyle({ overrides: { footer: "contact" } }), (o) => !!o && typeof o === "object"],
+      ["saveMeetingFlow", () => saveMeetingFlow(["details", "quote"]), (o) => isList(o) && o.join() === "details,quote"],
+      ["resetMeetingFlow", () => resetMeetingFlow(), (o) => isList(o) && o.length > 2],
+      ["saveCheckpointOffsets", () => saveCheckpointOffsets({ zones: 1 }), (o) => (o as { zones?: number }).zones === 1],
+      ["resetCheckpointOffsets", () => resetCheckpointOffsets(), (o) => !!o && typeof o === "object"],
+      ["saveSetupRules", () => saveSetupRules({ quoteWaitDays: 2 }), (o) => (o as { quoteWaitDays?: number }).quoteWaitDays === 2],
+      ["saveStageRules", () => saveStageRules({ railingAboveMm: 500, stairRiserMm: null, stairTreadMm: null }), (o) => (o as { railingAboveMm?: number }).railingAboveMm === 500],
+      ["saveStageTemplate", (who) => saveStageTemplate(templateOf(`eve172-new-${who}`)), (o, who) => hasId(o, `eve172-new-${who}`)],
+      ["deleteStageTemplate", (who) => deleteStageTemplate(spareTemplate[who]), (o, who) => isList(o) && !hasId(o, spareTemplate[who])],
+      ["addSavedColour", (who) => addSavedColour({ hex: who === "crew" ? "#999999" : who === "owner" ? "#aa0002" : "#aa0001" }), (o, who) => isList(o) && o.some((c) => (c as { hex: string }).hex === (who === "owner" ? "#aa0002" : "#aa0001"))],
+      ["removeSavedColour", (who) => removeSavedColour(spareColour[who]), (o, who) => isList(o) && !o.some((c) => (c as { hex: string }).hex === spareColour[who])],
+    ];
+
+    actAsOrgForScript("");
+    try {
+      for (const [name, call] of moneyCalls) check(`crew is refused ${name}, by a throw`, await throwsAs(crewId, () => call("crew")));
+      for (const [name, call] of settingsCalls) check(`crew is refused ${name}, by a throw`, await throwsAs(crewId, () => call("crew")));
+      actAsUserForScript(ownerId);
+      const quoteAfter = await fetchIssuedQuote(eventId);
+      const draftAfter = await fetchQuoteDraft(eventId);
+      const expensesAfter = await fetchExpenses();
+      const placedAfter = (await fetchOrders()).find((o) => o.id === placed.id);
+      const studioWideAfter = await studioWide();
+      actAsUserForScript(null);
+      const ordersAfter = (await database.select({ id: orders.id }).from(orders).where(eq(orders.organizationId, ORG))).length;
+      check(
+        "…and crew's refused money calls issued, saved, removed and sent nothing",
+        JSON.stringify(quoteAfter) === JSON.stringify(quoteBefore) &&
+          draftAfter?.revision === crewRevision &&
+          expensesAfter.find((e) => e.id === spareExpense.crew)?.amount === 500 &&
+          placedAfter?.status === "sent" &&
+          ordersAfter === ordersBefore,
+        JSON.stringify({ quote: [quoteBefore?.total, quoteAfter?.total], revision: [crewRevision, draftAfter?.revision], expense: expensesAfter.find((e) => e.id === spareExpense.crew)?.amount, order: placedAfter?.status, orders: [ordersBefore, ordersAfter] }),
+      );
+      check("…and crew's refused settings writes moved none of the studio-wide settings", studioWideAfter === settingsSnapshot, `${settingsSnapshot} -> ${studioWideAfter}`);
+
+      // Crew still READS every studio-wide setting a screen needs (the studio draws the railing, the
+      // runway counts the checkpoints, the sheets wear the documents' look, the picker the swatches).
+      const reads: [string, () => Promise<unknown>][] = [
+        ["fetchMeetingFlow", () => fetchMeetingFlow()],
+        ["fetchCheckpointOffsets", () => fetchCheckpointOffsets()],
+        ["fetchSetupRules", () => fetchSetupRules()],
+        ["fetchStageRules", () => fetchStageRules()],
+        ["fetchStageTemplates", () => fetchStageTemplates()],
+        ["fetchSavedColours", () => fetchSavedColours()],
+      ];
+      for (const [name, read] of reads) {
+        const out = await as(crewId, read);
+        check(`crew still reads ${name}`, !(out instanceof Error) && out !== null && out !== undefined, said(out));
+      }
+      // The suppliers' list stays readable to crew (the catalog's sheet names a product's supplier),
+      // without what was paid to them.
+      const crewSuppliers = await as(crewId, () => fetchSuppliers());
+      const crewSupplier = isList(crewSuppliers) ? (crewSuppliers as SupplierSummary[]).find((s) => s.id === supplierId) : undefined;
+      check("crew reads the suppliers' names, never what was spent with them", !!crewSupplier && crewSupplier.spent === 0 && crewSupplier.outstanding === 0, said(crewSuppliers));
+      const designerSuppliers = await as(designerId, () => fetchSuppliers());
+      const designerSupplier = isList(designerSuppliers) ? (designerSuppliers as SupplierSummary[]).find((s) => s.id === supplierId) : undefined;
+      check("a designer still reads what was spent with a supplier", !!designerSupplier && designerSupplier.spent > 0, said(designerSuppliers));
+
+      // The positive control: every one of them works for a designer and for the owner.
+      for (const who of ["designer", "owner"] as const) {
+        const person = who === "owner" ? "the owner" : "a designer";
+        for (const [name, call, ok] of [...moneyCalls, ...settingsCalls]) {
+          const out = await as(ids[who], () => call(who));
+          check(`${person} still calls ${name}`, worked(out) && ok(out, who), said(out));
+        }
+      }
+    } finally {
+      actAsUserForScript(null);
+      actAsOrgForScript(ORG);
+    }
   } finally {
     await database.delete(billingDocuments).where(eq(billingDocuments.organizationId, ORG));
     await database.delete(documentCounters).where(eq(documentCounters.organizationId, ORG));
+    // The supplier side (EVE-172): orders and expenses before their supplier (RESTRICT); an order's
+    // lines go with it.
+    await database.delete(orders).where(eq(orders.organizationId, ORG));
+    await database.delete(expenses).where(eq(expenses.organizationId, ORG));
+    await database.delete(suppliers).where(eq(suppliers.organizationId, ORG));
     await database.delete(events).where(and(eq(events.organizationId, ORG)));
     await database.delete(venueBillingEntities).where(eq(venueBillingEntities.organizationId, ORG));
     await database.delete(legalEntities).where(eq(legalEntities.organizationId, ORG));
