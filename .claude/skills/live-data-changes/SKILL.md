@@ -16,9 +16,9 @@ Never print a database URL — show hosts only. Develop is NOT a scratch databas
 
 ## Every data change, in order
 
-1. **Back up** to `backups/` in the repo (gitignored — the dump holds auth sessions). The scratchpad dies with the session.
-   `npx tsx scripts/backup-db.ts backups/<date>-<what>.json`
-   For production, Ravid runs it with `DATABASE_URL=<prod>`.
+1. **Back up** to `backups/` in the MAIN checkout (gitignored — the dump holds auth sessions; a worktree's `backups/` dies silently with `git worktree remove`). The scratchpad dies with the session.
+   `npx tsx scripts/backup-db.ts backups/<date>-<what>.json` — rows as JSON, for comparing after a data change.
+   For production, Ravid runs it with `DATABASE_URL=<prod>`. Before a production MIGRATION the backup is the `pg_dump` in docs/release.md §1, which restore.md can restore (the JSON cannot).
 2. **Write the script under `scripts/`.** A `.ts` file in the scratchpad cannot resolve `dotenv` or `@/lib/*`. Give it a dry run by default, `--apply` to write, and make it print exactly what it will change (ids, sizes, counts).
 3. **Dry run, read the output, then `--apply`.**
 4. **Compare** the touched rows with the backup, value by value. A jsonb text length differs from a JSON dump by formatting alone.
@@ -41,6 +41,7 @@ A request that names אמרה ("on אמרה — add …") means BOTH the feature
 - Production: **Ravid runs `npm run db:migrate:prod`** (`scripts/db-migrate.ts`, which lists what is pending and asks for "prod"; `-- --status` lists only). Your job is to say which migrations are pending and that they must land BEFORE the code that reads them. If a migration lives only on an unmerged branch, it must be run from that branch's checkout.
 - **The production build checks it too (EVE-164).** On a Vercel production build, `scripts/deploy-guard.ts` compares the journal with production's `drizzle.__drizzle_migrations` (read-only role, `DEPLOY_GUARD_DATABASE_URL`, Vercel Production only) and fails the build, naming every missing tag. The site keeps the previous deployment. Then: `db:migrate:prod` from that commit's checkout, and Redeploy the refused deployment in Vercel (nothing re-triggers it). A tag marked **SKIPPED** is older than production's newest migration: `drizzle-kit migrate` never applies it and `db:migrate:prod` says so and exits 1; regenerate the migration on top of master (docs/decisions/platform.md). The guard is a net: still migrate before merging, and never tell Ravid "the build will catch it".
 - `npm run catalog:standard -- --db PROD_DATABASE_URL --dry-run` is allowed as a read. Installing rows into a customer's catalog is a write to their account — ask Ravid.
+- The whole release, migration order and checks included: `docs/release.md`.
 
 ## Red flags — stop
 

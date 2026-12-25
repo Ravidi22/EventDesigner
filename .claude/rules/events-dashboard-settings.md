@@ -54,6 +54,7 @@ The event and its people, the dashboard and its dialogs, the meeting flow vs the
 
 - **/settings is four groups and an owner fold (2026-12-03, the same design project's board "Settings", 5a–5c; same PR #14).**
   - The settings ROW is held and autosaved ONCE by the screen (`useBusinessDraft`, settings-screen.tsx) — a section holding its own copy would write the others' stale fields back. Other sections hand back what they saved through `put`.
+  - The settings ROW is the OWNER's (EVE-162; long form in docs/decisions/billing.md, "Crew never touches the money"): `saveSettings` throws for anyone else, so פרטי העסק, הצעת מחיר, חיוב ומספור, the branding logo and the quote's "פרטי הסטודיו" render inert for a non-owner (`OwnerFields`/`ViewOnlyFlag` in settings/ui.tsx) and `useBusinessDraft` never writes for them. `fetchSettings` empties the bank for crew.
   - יום ההקמה is typed per studio (`studio_settings.setup_rules`, lib/production/setup-rules.ts, `check:setup-rules`); `chaseList` and `toOrder` read it in place of constants.
   - An old `?setup=two-step#account` link still lands on the two-step section (`hashSection`).
 

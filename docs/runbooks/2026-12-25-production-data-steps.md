@@ -88,7 +88,7 @@ node -e "const d=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));
 
 Good: the production host. If it is the develop host, stop.
 
-The nightly dump (`restore.md`) and Neon's own point-in-time restore are the second and third copies.
+⚠ **No nightly dump yet, as of 2026-12-25.** The five `BACKUP_` secrets are missing (EVE-13), so each nightly run is skipped. The file from this step is the only copy beyond Neon's own point-in-time restore window.
 
 ### 5. Write down the time before each command that may write
 

@@ -112,6 +112,7 @@ export function Quote({
   zonePlans,
   documentVersion,
   client,
+  owner = false,
   onStatus,
   children,
 }: {
@@ -125,6 +126,9 @@ export function Quote({
   documentVersion: number | null;
   /** The client view (the screen's "תצוגת לקוח"): the pages alone, no tools in their margins. */
   client: boolean;
+  /** The signed-in person is the business's owner: "פרטי הסטודיו" below edits the settings row, which
+   *  is the owner's alone (saveSettings, EVE-162). Anyone else reads it there, inert. */
+  owner?: boolean;
   /** Where the quote stands, for the rail's line — kept by the screen while another document is open. */
   onStatus?: (s: { meta: string; warn: boolean }) => void;
   /** The screen's shell, handed this document's parts (./doc-parts.ts). */
@@ -761,7 +765,7 @@ export function Quote({
                   ההצעה מופקת בשם <strong className="font-semibold text-ink">{issuer.name}</strong>, הישות שנבחרה למתחם. השם, המספר והכתובת שלה מחליפים את פרטי העסק בכותרת.
                 </p>
               )}
-              <QuoteStudioDetails settings={settings} onChange={setSettings} />
+              <QuoteStudioDetails settings={settings} onChange={setSettings} readOnly={!owner} />
             </>,
             missing.length > 0,
           ),
