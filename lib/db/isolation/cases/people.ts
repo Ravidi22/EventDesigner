@@ -24,6 +24,7 @@ import {
   fetchSetupRules,
   saveSetupRules,
   saveDocStyle,
+  saveLetterheadImage,
   saveMeetingFlow,
   saveSettings,
   saveStageRules,
@@ -151,6 +152,10 @@ export const PEOPLE_CASES: Cases = {
   "lib/settings/actions.ts#fetchSettings": { call: () => fetchSettings(), expect: notAs },
   "lib/settings/actions.ts#saveSettings": { call: async () => saveSettings(await fetchSettings()), expect: notAs },
   "lib/settings/actions.ts#saveDocStyle": { call: () => saveDocStyle({}) },
+  // A's own LOGO file as B's logo (EVE-173): refused, A's file untouched. As A it becomes A's logo — a
+  // file uploaded as a logo, since the letterhead refuses any other kind (a gallery photo would throw
+  // for A too, and the control would prove nothing).
+  "lib/settings/actions.ts#saveLetterheadImage": { call: (a) => saveLetterheadImage("logo", `/api/files/${a.logoKey}`), verify: async (a) => existsSync(a.logoPath) },
   // A's flow has no gallery stage; the default (B's) does.
   "lib/settings/actions.ts#fetchMeetingFlow": { call: () => fetchMeetingFlow(), expect: (r) => isErr(r) || JSON.stringify(r).includes("gallery") },
   "lib/settings/actions.ts#saveMeetingFlow": { call: async () => saveMeetingFlow(await fetchMeetingFlow()) },

@@ -69,7 +69,18 @@ export function CheckpointsSection({
 
   // Typing stays instant and the write follows 600ms later — NumberField reports every valid
   // keystroke, so "45" is two calls; against Postgres that is a request per digit.
-  useEffect(() => () => clearTimeout(saveTimer.current), []);
+  // The save still waiting out its 600ms is SENT when the section closes, never dropped (the quote
+  // panel's rule, PR #128 review): leaving a moment after a change showed it saved and lost it.
+  const pending = useRef<CheckpointOffsets | null>(null);
+  useEffect(
+    () => () => {
+      clearTimeout(saveTimer.current);
+      // Caught and let go: nobody is left to tell, the screen is gone. A refusal here (signed out,
+      // the session over) leaves the row as stored, and the next visit reads it as stored.
+      if (pending.current) saveCheckpointOffsets(pending.current).catch(() => {});
+    },
+    [],
+  );
 
   const flash = () => {
     setSaved(true);
@@ -83,7 +94,9 @@ export function CheckpointsSection({
     setOffsets(next);
     onOffsets(next);
     clearTimeout(saveTimer.current);
+    pending.current = next;
     saveTimer.current = setTimeout(() => {
+      pending.current = null;
       void saveCheckpointOffsets(next);
     }, 600);
     flash();
@@ -94,6 +107,7 @@ export function CheckpointsSection({
   const reset = () => {
     if (!editable) return;
     clearTimeout(saveTimer.current);
+    pending.current = null;
     flash();
     void resetCheckpointOffsets().then((next) => {
       setOffsets(next);

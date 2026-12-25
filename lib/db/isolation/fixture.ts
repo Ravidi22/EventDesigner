@@ -110,6 +110,9 @@ export interface Fixture {
   pkg: MenuPackage;
   fileKey: string;
   filePath: string;
+  /** A LOGO of A's (kind `logo`): the letterhead takes only a file uploaded as its own picture (EVE-173). */
+  logoKey: string;
+  logoPath: string;
   // ── targets the positive control needs: each a thing A itself COULD act on (round-1 review) ──
   /** A tax invoice-receipt (a payment recorded), to credit. */
   invoiceId: string;
@@ -445,6 +448,10 @@ export async function seed(): Promise<Fixture> {
   const filePath = resolve(process.cwd(), ".uploads", fileKey);
   mkdirSync(dirname(filePath), { recursive: true });
   writeFileSync(filePath, Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+  const logoKey = `${orgA}/logo/${id()}.png`;
+  const logoPath = resolve(process.cwd(), ".uploads", logoKey);
+  mkdirSync(dirname(logoPath), { recursive: true });
+  writeFileSync(logoPath, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
 
   step("B side");
   // ── B's side: its own event and its own client ──
@@ -507,7 +514,7 @@ export async function seed(): Promise<Fixture> {
     product, productId: product.id, variantId, publicProductS: publicS.id, publicVariantS: publicS.variants![0].id, marker, privateProductS: privateS.id,
     appointment, image, presentation, supplier, expense, orderId, billingDocId,
     proposalId: proposalId!, sceneLinkId: sceneLinkId!, sketchTemplateId: sketchTemplateId!, libraryItemId: libraryItemId!, notificationIds,
-    dish, pkg, fileKey, filePath,
+    dish, pkg, fileKey, filePath, logoKey, logoPath,
     invoiceId, paymentRequestId, copyProductId, draftEventId, discardEventId, withdrawEventId, bareEventId,
     spareVenueId, venue, pendingLinkId, pendingBookingId, declineLinkId, freeBookingId,
     entityId, spareEntityId, entityEventId,
@@ -602,9 +609,9 @@ export async function sweep(): Promise<number> {
 }
 
 /** Deletes every throwaway organisation and what hangs off it. Never throws. */
-export async function cleanup(orgIds: string[], extraUserIds: string[] = [], filePath?: string): Promise<void> {
+export async function cleanup(orgIds: string[], extraUserIds: string[] = [], filePaths: readonly string[] = []): Promise<void> {
   const database = db();
-  if (filePath && existsSync(filePath)) rmSync(filePath, { force: true });
+  for (const filePath of filePaths) if (existsSync(filePath)) rmSync(filePath, { force: true });
   // One transaction: `set local` holds for its statements only, on the one connection they share — a
   // plain `set` would land on whichever pooled connection ran it. Replica mode lets the deletes go in
   // any order past the foreign keys (billing documents RESTRICT their event).
