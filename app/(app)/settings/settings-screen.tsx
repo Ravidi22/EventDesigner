@@ -33,6 +33,7 @@ import { AiSection } from "./ai-section";
 import { useAccountExport } from "@/components/account-export";
 import { Button } from "@/components/button";
 import { useResolved } from "@/components/use-resolved";
+import { useViewOnly } from "@/components/view-only";
 import { SettingsNav, SettingsPanelSkeleton, useSettingsSections, type NavMeta, type SectionId } from "./settings-pending";
 
 /** What page.tsx reads, together — the reads more than one section shares (see page.tsx). */
@@ -165,6 +166,9 @@ type Draft = ReturnType<typeof useBusinessDraft>;
  *  never writes either — a stray patch is dropped rather than sent to be refused. */
 function useBusinessDraft(settings: BusinessSettings | null, put: (p: Partial<SettingsData>) => void, owner: boolean) {
   const [saved, setSaved] = useState(false);
+  // An Eve operator's read-only view (EVE-41): nothing is sent and nothing flashes "נשמר"; the toast
+  // says why. Postgres would refuse the write anyway (lib/db/read-only.ts).
+  const viewOnly = useViewOnly();
   const latest = useRef(settings);
   const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -184,6 +188,7 @@ function useBusinessDraft(settings: BusinessSettings | null, put: (p: Partial<Se
       const next = { ...latest.current, ...p };
       latest.current = next;
       put({ settings: next });
+      if (viewOnly.active) return viewOnly.refused();
       clearTimeout(saveTimer.current);
       saveTimer.current = setTimeout(() => {
         void saveSettings(next);
@@ -192,7 +197,7 @@ function useBusinessDraft(settings: BusinessSettings | null, put: (p: Partial<Se
       clearTimeout(flashTimer.current);
       flashTimer.current = setTimeout(() => setSaved(false), 1600);
     },
-    [put, owner],
+    [put, owner, viewOnly],
   );
   return { saved, patch };
 }

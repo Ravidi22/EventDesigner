@@ -1,5 +1,6 @@
 import { AppShell } from "@/components/app-shell";
-import { ViewAsBand, ViewOnlyProvider } from "@/components/view-as-band";
+import { ViewAsBand } from "@/components/view-as-band";
+import { ViewOnlyProvider } from "@/components/view-only";
 import { requireStudio } from "@/lib/auth/guard";
 import { operatorOf } from "@/lib/access/gate";
 import { fetchMeetingFlow } from "@/lib/settings/actions";

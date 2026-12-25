@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { Check, Eye, Trash2 } from "lucide-react";
 import { initialsOf } from "@/lib/team/types";
+import { useViewOnly } from "@/components/view-only";
 
 // The pieces every settings section is built from. Kept here rather than in components/ because
 // nothing outside this route uses them yet — the moment a second screen wants a Panel, it moves.
@@ -114,8 +115,10 @@ export function RemoveButton({
 export { Switch } from "@/components/toggle";
 
 /** "נשמר אוטומטית" — the autosaving forms' header note (the "Settings" board, 5a/5b): always there,
- *  so nobody looks for a save button; it brightens for a moment after each write. */
+ *  so nobody looks for a save button; it brightens for a moment after each write. In an Eve
+ *  operator's read-only view (EVE-41) nothing is saved, so it says "צפייה בלבד" instead. */
 export function SavedFlag({ shown }: { shown: boolean }) {
+  if (useViewOnly().active) return <ViewOnlyFlag />;
   return (
     <span aria-live="polite" className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs transition-colors ${shown ? "text-ink" : "text-muted"}`}>
       <Check className="h-3.5 w-3.5 text-accent" strokeWidth={2.5} />

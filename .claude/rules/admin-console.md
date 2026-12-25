@@ -5,6 +5,7 @@ paths:
   - "lib/access/**"
   - "lib/db/read-only.ts"
   - "components/view-as-band.tsx"
+  - "components/view-only.tsx"
   - "lib/files/driver.ts"
   - "lib/after.ts"
 ---
@@ -37,6 +38,6 @@ Eve's own operator desk: it reads ACROSS businesses on purpose, so every way in 
 
 - **What does not go through the database asks `inViewAs()` (lib/admin/in-view.ts) and refuses (D5).** `sendEmail`, `sendLater`, `afterResponse`, `notify`, `fileDriver()` (no upload ticket, no delete), the local upload route, the data export, `callAuth` (Better Auth writes through its own handle and would act on the OPERATOR's cookie) and Google (`lib/google/api.ts` `call`, `oauth.ts`). `auth()` throws if first built inside a view. A new outbound call or a write that is not `db()` gets the same check.
 
-- **The band (components/view-as-band.tsx)** is the (app) layout's, from `session.viewing`; it counts down and ends the view at 0. `useViewOnly()` tells a screen that saves by itself to skip the write and show "השינוי לא נשמר. זו צפייה בלבד." (the studio's autosave does); an unhandled rejection during a view shows the same toast.
+- **The band (components/view-as-band.tsx)** is the (app) layout's, from `session.viewing`; it counts down and ends the view at 0. `useViewOnly()` (components/view-only.tsx, no admin imports) tells a screen that saves by itself to skip the write and show "השינוי לא נשמר. זו צפייה בלבד.": the studio, /halls, the settings row, the stage rules and the quote draft do; settings' `SavedFlag` and the canvas `SavePill` say "צפייה בלבד". A new autosave asks it too. An unhandled rejection during a view shows the same toast.
 
 - **Proved by `npm run db:verify:admin` (CI's isolation job).** On a throwaway local Postgres, never Neon: the gate, disable (sessions, AI tokens, sign-in 403 vs a wrong password's 401, the old cookie, the seam, the audit rows), restore, a client, the resend refusals, the reads and storage. `npm run db:verify:view-as` (CI too): opening, the seam, the refusals, the sweep, ending.

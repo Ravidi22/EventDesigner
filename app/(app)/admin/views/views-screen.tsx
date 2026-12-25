@@ -2,6 +2,7 @@
 // יומן צפייה (EVE-41): every operator's views, newest first, the last 200. A live one reads
 // "צופה עכשיו". Read-only: a view is ended from its own band, never from here.
 import { StatusChip } from "@/components/status-chip";
+import { VIEW_MINUTES } from "@/lib/admin/rules";
 import type { ViewRow } from "@/lib/admin/types";
 import { AdminTabs } from "../admin-frame";
 
@@ -43,7 +44,7 @@ export function ViewsScreen({ rows }: { rows: ViewRow[] }) {
         </table>
         {rows.length === 0 && <p className="px-4 py-6 text-center text-[13px] text-ink-soft">עוד לא נפתחה צפייה באף עסק.</p>}
       </div>
-      <p className="text-[13px] text-ink-soft">כל צפייה היא לקריאה בלבד, עד 30 דקות, ונרשמת גם ביומן הפעולות של העסק עצמו בשם צוות Eve.</p>
+      <p className="text-[13px] text-ink-soft">כל צפייה היא לקריאה בלבד, עד {VIEW_MINUTES} דקות, ונרשמת גם ביומן הפעולות של העסק עצמו בשם צוות Eve.</p>
     </>
   );
 }

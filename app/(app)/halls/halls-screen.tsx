@@ -165,6 +165,7 @@ import { CANVAS_PAGE } from "@/components/page-gutter";
 import { useHistory } from "@/lib/studio/use-history";
 import { isAdditiveClick, isShortcut, isTypingTarget } from "@/lib/keyboard";
 import type { Point } from "@/lib/studio/hall";
+import { useViewOnly } from "@/components/view-only";
 
 // Everything one Ctrl+Z has to be able to take back, in one snapshot. The structure and the zones
 // are edited in the same breath — draw a wall, name the room it just closed — so two separate
@@ -430,6 +431,9 @@ export function HallsScreen() {
   const inFlight = useRef(false);
   const persisted = useRef<PlanState | null>(null);
   const [saveState, setSaveState] = useState<"saving" | "saved" | "error">("saved");
+  // An Eve operator's read-only view (EVE-41): the plan is not sent (Postgres would refuse it, see
+  // lib/db/read-only.ts); the pill reads "צפייה בלבד" and the toast says the change was not saved.
+  const viewOnly = useViewOnly();
   // Something the save did differently from what the screen shows — today, only a zone it refused
   // to delete. Not an error: everything else was written.
   const [planNote, setPlanNote] = useState<string | null>(null);
@@ -450,6 +454,7 @@ export function HallsScreen() {
     if (inFlight.current) return; // the running save will pick up whatever is pending when it lands
     const next = pending.current;
     if (!next?.venueId) return;
+    if (viewOnly.active) return viewOnly.refused();
 
     inFlight.current = true;
     setSaveState("saving");
@@ -477,7 +482,7 @@ export function HallsScreen() {
     } else {
       void flush(); // an edit arrived while this write was in the air — send that one too
     }
-  }, []);
+  }, [viewOnly]);
 
   useEffect(() => {
     void fetchVenues()

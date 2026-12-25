@@ -181,7 +181,7 @@ import { flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-car
 import { pieceName } from "@/lib/studio/stage-rim";
 import { NumberingFields, RemovedFeaturesList, SketchList } from "./document-groups";
 import { ArchiveRestore, Armchair, ArrowLeftRight, Circle, Flower2, Lamp, Layers, LayoutTemplate, ListOrdered, Puzzle, ShieldAlert, TriangleAlert, type LucideIcon } from "lucide-react";
-import { useViewOnly } from "@/components/view-as-band";
+import { useViewOnly } from "@/components/view-only";
 
 /** The end panel's list: a small glyph per plane for a row with no shade of its own. */
 const PLANE_ICON: Record<Plane, LucideIcon> = { tables: Circle, table: Flower2, floor: Square, ceiling: Lamp };

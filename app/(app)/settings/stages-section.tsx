@@ -6,6 +6,7 @@ import { RISER_MAX_MM, TREAD_MM } from "@/lib/design-document/stage";
 import { NumberField } from "@/components/number-field";
 import { SwitchRow } from "@/components/toggle";
 import { Panel, SavedFlag } from "./ui";
+import { useViewOnly } from "@/components/view-only";
 
 // How the studio's stages are checked and built.
 //
@@ -28,11 +29,13 @@ export function StagesSection({ initialRules }: { initialRules: StageRules }) {
   const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(saveTimer.current), []);
+  const viewOnly = useViewOnly(); // an operator's read-only view (EVE-41): not sent, no "נשמר" flash
 
   // Debounced like every other autosave on this screen (600ms).
   const write = (patch: Partial<StageRules>) => {
     const next = { ...rules, ...patch };
     setRules(next);
+    if (viewOnly.active) return viewOnly.refused();
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => void saveStageRules(next), 600);
     setSaved(true);

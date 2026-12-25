@@ -114,7 +114,17 @@ Postgres stops writes. It does not stop a mail, a file, or a call to Google. So 
 
 ## **The band (components/view-as-band.tsx)**
 
-The band is the (app) layout's, drawn from `session.viewing`: "צפייה בלבד · <business>", what is blocked, the minutes left and "יציאה מצפייה". It only says it: the database is what enforces it. `useViewOnly()` lets a screen that saves by itself (the studio's autosave) skip the write and show the toast, rather than show a save error. An action a screen did not hold back fails in Postgres; its error reaches the browser redacted, and if nothing catches it, the band's provider shows the same toast on the unhandled rejection. Buttons are not disabled screen by screen: the band says every change is blocked, and the database makes it true.
+The band is the (app) layout's, drawn from `session.viewing`: "צפייה בלבד · <business>", what is blocked, the minutes left and "יציאה מצפייה". It only says it: the database is what enforces it.
+
+`useViewOnly()` lives in components/view-only.tsx, apart from the band, so the shared pieces that ask it pull nothing of the admin console into every bundle. A screen that saves by itself asks it, skips the write and shows the toast. Each of these would otherwise say something false, or nothing at all:
+- the studio's autosave would retry every 500 ms and show a save error;
+- /halls would show "לא נשמר · נסו שוב" and warn on leaving;
+- the settings row and the stage rules flash "נשמר" whatever the answer;
+- the quote draft's queue keeps a failed write silently.
+
+The two "saved" indicators, settings' `SavedFlag` and the canvas `SavePill`, read "צפייה בלבד" during a view (the pill's venue-viewer state). This was found in the browser: before it, a settings edit under a view flashed "נשמר" while the toast said it was not saved. A new autosave asks `useViewOnly()` too.
+
+An action a screen did not hold back fails in Postgres; its error reaches the browser redacted, and if nothing catches it, the provider shows the same toast on the unhandled rejection. Buttons are not disabled screen by screen: the band says every change is blocked, and the database makes it true.
 
 ## **Proved by `npm run db:verify:admin` (CI's isolation job).**
 
