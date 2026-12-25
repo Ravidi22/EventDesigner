@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useState } from "react";
-import { Copy, Globe, Layers, Palette, Pencil, Ruler, Trash2 } from "lucide-react";
+import { Copy, Globe, Layers, PackageCheck, Palette, Pencil, Ruler, Trash2 } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
 import { CATEGORY_BY_ID, LAYER_LABEL } from "@/lib/catalog/categories";
 import { formatDimensions, formatPrice } from "@/lib/catalog/format";
@@ -9,6 +9,7 @@ import { flowerSummary } from "@/lib/catalog/flowers";
 import { Menu, type MenuItem } from "@/components/menu";
 import { ProductImage } from "./product-image";
 import { compositeLine, compositeTotal } from "./composite-summary";
+import { derivedSettingPrice } from "./setting-pieces";
 import { SourcingChip } from "./sourcing-chip";
 import { canDelete, canDuplicate } from "@/lib/catalog/built-in";
 import { useIsSupplier } from "@/components/org-kind-context";
@@ -22,10 +23,29 @@ import { View3DChip } from "./view-3d-chip";
 export const PRODUCT_CARD_FRAME = "relative flex flex-col rounded-lg card p-2 text-right";
 export const PRODUCT_CARD_ROW_FRAME = "relative flex items-center gap-3 rounded-lg card p-2 text-right";
 
-/** The price the card shows: a composite's is its parts' sum (none when nothing in it is priced),
- *  anything else its own. The catalog's price sorts read this, so the order follows the cards. */
+/** A set with no typed price: one place's pieces of ours summed (settingPrice, as the quote reads it);
+ *  null for any other row, or a set that has a price. */
+function setPartsPrice(product: Product): number | null {
+  const setting = product.category === "place-settings" && product.unitPrice == null ? product.appearance?.setting : undefined;
+  return setting ? derivedSettingPrice(setting) : null;
+}
+
+/** A set's line: how many pieces one place holds, and how many are the venue's. */
+function setLine(product: Product): string | null {
+  const pieces = product.category === "place-settings" ? product.appearance?.setting?.pieces : undefined;
+  if (!pieces?.length) return null;
+  const venue = pieces.filter((p) => p.venue).length;
+  return [pieces.length === 1 ? "חלק אחד" : `${pieces.length} חלקים`, venue ? `${venue} של האולם` : ""].filter(Boolean).join(" · ");
+}
+
+/** The price the card shows: a composite's package price when it has one (EVE-125), else its parts'
+ *  sum (none when nothing in it is priced); anything else its own. The catalog's price sorts read
+ *  this, so the order follows the cards. */
 export function shownPrice(product: Product): number | undefined {
-  if (!product.composition) return product.unitPrice;
+  // A set with no price of its own (EVE-147): one place's pieces of ours, as the quote reads it.
+  const set = setPartsPrice(product);
+  if (set !== null) return set > 0 ? set : undefined;
+  if (!product.composition || product.unitPrice != null) return product.unitPrice;
   const total = compositeTotal(product.composition).total;
   return total > 0 ? total : undefined;
 }
@@ -54,30 +74,52 @@ export const ProductCard = memo(function ProductCard({
   onDelete,
   onView3D,
   onBuildSheet,
+  editLabel = "עריכה",
+  priced = true,
 }: {
   product: Product;
   layout?: "grid" | "list";
+  /** The card's click and its menu's first row: the drawer — or, for a role that does not edit the
+   *  catalog (crew, EVE-182), the stock count (`editLabel` "ספירת מלאי"). */
   onEdit: (p: Product) => void;
-  onDuplicate: (p: Product) => void;
+  /** Absent = not offered (crew copies and deletes nothing). */
+  onDuplicate?: (p: Product) => void;
   /** ASKS to delete — the card raises the question and the screen owns the confirmation, so there
-   *  is one dialog on the page rather than one per card. */
-  onDelete: (p: Product) => void;
+   *  is one dialog on the page rather than one per card. Absent = not offered. */
+  onDelete?: (p: Product) => void;
   /** Opens the product's 3D dialog (the screen owns the one viewer). The chip shows only on a row
    *  that draws something (`hasItemScene`); a screen with no viewer passes none. */
   onView3D?: (p: Product) => void;
   /** Opens the manufacturing drawing (app/(app)/catalog/build-sheet). The menu row shows for a row that
    *  is built of shapes — never a composite, which is made of other rows. */
   onBuildSheet?: (p: Product) => void;
+  editLabel?: string;
+  /** False for a role without the money: its catalog comes priceless from the server (EVE-182), and
+   *  the card shows no price row at all rather than "חסר מחיר" on every card. */
+  priced?: boolean;
 }) {
   const category = CATEGORY_BY_ID[product.category];
   const tags = product.styleTags;
   // An arrangement's spec, as one line — the thing that tells two "סידור נמוך" cards apart.
   // …and a composite's, what it is made of — its parts are what tell two head tables apart.
-  const flowers = product.composition ? compositeLine(product.composition) : flowerSummary(product.flowers);
-  // A composite has no price of its own: the card shows what its parts add up to, and says so.
-  const parts = product.composition ? compositeTotal(product.composition) : null;
+  // …and a set's, what one place holds — "9 חלקים · 2 של האולם" (EVE-147).
+  const flowers = product.composition ? compositeLine(product.composition) : (setLine(product) ?? flowerSummary(product.flowers));
+  // A composite without a package price shows what its parts add up to, and says so.
+  const parts = product.composition && product.unitPrice == null ? compositeTotal(product.composition) : null;
   const price = shownPrice(product);
-  const priceNote = parts ? (parts.partial && parts.total > 0 ? "לפי הרכיבים, לפחות" : "לפי הרכיבים") : product.unitPrice != null ? "ליחידה" : null;
+  const priceNote = parts
+    ? parts.partial && parts.total > 0
+      ? "לפי הרכיבים, לפחות"
+      : "לפי הרכיבים"
+    : setPartsPrice(product)
+      ? "למקום, לפי החלקים"
+      : product.category === "place-settings" && product.unitPrice != null
+        ? "למקום"
+        : product.composition && product.unitPrice != null
+          ? "מחיר חבילה"
+          : product.unitPrice != null
+            ? "ליחידה"
+            : null;
   // The open panel hangs past the bottom of the card, and the next card in the grid is later in the
   // DOM — so without lifting this one out of the flow the menu is painted underneath its neighbour.
   // (The card also becomes its own stacking context while hovered, because of the -translate-y, so
@@ -89,15 +131,16 @@ export const ProductCard = memo(function ProductCard({
   // category is copied, since a studio makes no second row there.
   const supplierOrg = useIsSupplier();
   const chip3d = onView3D && hasItemScene(product);
+  const editAria = editLabel === "עריכה" ? `עריכת ${product.name}` : `${editLabel} - ${product.name}`;
   const actions: MenuItem[] = [
-    { label: "עריכה", icon: Pencil, onSelect: () => onEdit(product) },
+    { label: editLabel, icon: editLabel === "עריכה" ? Pencil : PackageCheck, onSelect: () => onEdit(product) },
     ...(onBuildSheet && !product.composition ? [{ label: "מפרט ייצור (PDF)", icon: Ruler, onSelect: () => onBuildSheet(product) }] : []),
-    ...(canDuplicate(product, supplierOrg) ? [{ label: "שכפול", icon: Copy, onSelect: () => onDuplicate(product) }] : []),
-    ...(canDelete(product) ? [{ label: "מחיקה", icon: Trash2, onSelect: () => onDelete(product), danger: true }] : []),
+    ...(onDuplicate && canDuplicate(product, supplierOrg) ? [{ label: "שכפול", icon: Copy, onSelect: () => onDuplicate(product) }] : []),
+    ...(onDelete && canDelete(product) ? [{ label: "מחיקה", icon: Trash2, onSelect: () => onDelete(product), danger: true }] : []),
   ];
   // "מובנה" — the studio's one row of this thing, installed with the studio and shaped on the plan.
   const builtInTag = product.builtIn ? (
-    <span className="inline-flex shrink-0 items-center rounded-sm bg-accent-tint px-1.5 py-0.5 text-xs font-medium text-accent" title="פריט מובנה — לא נמחק ולא משוכפל; כל השדות שלו ניתנים לעריכה">
+    <span className="inline-flex shrink-0 items-center rounded-sm bg-accent-tint px-1.5 py-0.5 text-xs font-medium text-accent" title="פריט מובנה - לא נמחק ולא משוכפל; כל השדות שלו ניתנים לעריכה">
       מובנה
     </span>
   ) : null;
@@ -121,7 +164,7 @@ export const ProductCard = memo(function ProductCard({
         <button
           type="button"
           onClick={() => onEdit(product)}
-          aria-label={`עריכת ${product.name}`}
+          aria-label={editAria}
           className="absolute inset-0 z-0 rounded-lg"
         />
 
@@ -161,10 +204,12 @@ export const ProductCard = memo(function ProductCard({
 
         <SourcingChip product={product} className="pointer-events-none relative shrink-0" />
 
-        <span className="pointer-events-none relative flex shrink-0 items-baseline gap-1">
-          <span className="nums text-lg font-bold text-ink">{formatPrice(price)}</span>
-          {priceNote && <span className="text-xs text-muted">{priceNote}</span>}
-        </span>
+        {priced && (
+          <span className="pointer-events-none relative flex shrink-0 items-baseline gap-1">
+            <span className="nums text-lg font-bold text-ink">{formatPrice(price)}</span>
+            {priceNote && <span className="text-xs text-muted">{priceNote}</span>}
+          </span>
+        )}
 
         {chip3d && (
           <View3DChip product={product} onOpen={() => onView3D(product)} className="!relative !bottom-auto !end-auto shrink-0" />
@@ -186,7 +231,7 @@ export const ProductCard = memo(function ProductCard({
       <button
         type="button"
         onClick={() => onEdit(product)}
-        aria-label={`עריכת ${product.name}`}
+        aria-label={editAria}
         className="absolute inset-0 z-0 rounded-lg"
       />
 
@@ -249,10 +294,12 @@ export const ProductCard = memo(function ProductCard({
           </div>
         )}
 
-        <div className="-mx-2 mt-3 flex items-baseline justify-between gap-1 border-t border-border px-4 pb-1 pt-2.5">
-          {priceNote && <span className="text-xs text-muted">{parts ? priceNote : "מחיר ליחידה"}</span>}
-          <span className="nums text-lg font-bold text-ink">{formatPrice(price)}</span>
-        </div>
+        {priced && (
+          <div className="-mx-2 mt-3 flex items-baseline justify-between gap-1 border-t border-border px-4 pb-1 pt-2.5">
+            {priceNote && <span className="text-xs text-muted">{parts || product.composition ? priceNote : "מחיר ליחידה"}</span>}
+            <span className="nums text-lg font-bold text-ink">{formatPrice(price)}</span>
+          </div>
+        )}
       </div>
     </div>
   );

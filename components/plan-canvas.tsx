@@ -4,6 +4,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { Crosshair, Maximize, Minus, Plus, Redo2, Ruler, RulerDimensionLine, Undo2, X, type LucideIcon } from "lucide-react";
 import type { Point, EdgeCurve, Entrance, Fixture, Column } from "@/lib/studio/hall";
 import { WindowGlazing } from "@/components/window-glazing";
+import { DOOR_LEAF_PX, DoorSymbol } from "@/components/door-symbol";
+import { doorLookOf, isGlazedLeaf, type DoorLeafStyle } from "@/lib/venues/door-look";
 import {
   edgePathD,
   edgeMidpoint,
@@ -24,7 +26,7 @@ import {
 import { snapPoint, constrainAngleDeg, gridStepMm, type GapGuide, type SnapBox, type SnapResult } from "@/lib/studio/snap";
 import { insidePolys } from "@/lib/studio/proximity";
 import { addTape, anchorAt, pruneTape, removeTape, resolveTape, tapeId, tapeReadout, type TapeAnchor, type TapeLookup, type TapeMeasurement, type TapeSegment } from "@/lib/studio/tape";
-import { isAdditiveClick, isTypingTarget } from "@/lib/keyboard";
+import { isAdditiveClick, isTypingTarget, keyIsDialogs, keyIsPlanSpace, pointerFocusAt, spaceHold } from "@/lib/keyboard";
 import { cancelAllGestures, startPointerGesture, swallowNextClick } from "@/lib/studio/gesture";
 import { resolveStyle } from "@/lib/element-style";
 import { IconButton } from "@/components/icon-button";
@@ -409,7 +411,7 @@ export function PlanCanvas({
   dropSnap,
   onDragOverAt,
   cursor = "default",
-  ariaLabel = "תרשים האולם — עריכה",
+  ariaLabel = "תרשים האולם - עריכה",
   drawFrom,
   focus,
   padMm = PAD_MM,
@@ -643,6 +645,12 @@ export function PlanCanvas({
   const rectRef = useRef(rect);
   const settledRef = useRef({ cx: center.x, cy: center.y, mmPerPx });
   const [spaceHeld, setSpaceHeld] = useState(false);
+  // Space is the plan's only while nothing else has the focus (EVE-179, lib/keyboard.ts spacePans):
+  // whether this press is held (read in the key handlers, which outlive a render), the element the
+  // pointer last put the focus on, and whether the pointer is over the plan.
+  const spaceHeldRef = useRef(false);
+  const pointerFocused = useRef<Element | null>(null);
+  const overPlan = useRef(false);
   const [altHeld, setAltHeld] = useState(false); // Alt releases the angle lock (Shift is already the big-step modifier)
   const [hoverClose, setHoverClose] = useState(false);
   // Which wall is live: hovered, or mid-drag on its own bulge handle. Pointer capture swallows the
@@ -1460,14 +1468,89 @@ export function PlanCanvas({
     return () => svg.removeEventListener("wheel", onWheel);
   }, []);
 
+  // Where the mouse is, and whether the pointer brought the focus where it is (EVE-179): refs, read
+  // only at a Space keydown. Which way a focus came is read when it ARRIVES (`pointerFocusAt`: no
+  // :focus-visible yet, which the first key turns on, or a pointer press as the last input): a click,
+  // or a script's focus() after one (a Popover into its panel and back to its trigger, /halls'
+  // underlay chip), is the pointer's; a Tab, or a script after a key, the keyboard's. A focus already
+  // somewhere when the canvas mounts (the sidebar link clicked to get here) is asked by
+  // :focus-visible alone. The listeners are in the CAPTURE phase, so no stopPropagation hides them.
+  // Only a mouse or a pen is "over the plan": a touch's enter and leave come with its tap and say
+  // nothing about where a hand on the keyboard points.
   useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    let pressedSinceKey = false;
+    const active = document.activeElement;
+    pointerFocused.current = active && active !== document.body ? pointerFocusAt(active) : null;
+    const press = () => {
+      pressedSinceKey = true;
+    };
+    const key = () => {
+      pressedSinceKey = false;
+    };
+    const focusIn = (e: FocusEvent) => {
+      pointerFocused.current = pointerFocusAt(e.target, pressedSinceKey);
+    };
+    const over = (e: PointerEvent) => {
+      if (e.pointerType !== "touch") overPlan.current = true;
+    };
+    const leave = (e: PointerEvent) => {
+      if (e.pointerType !== "touch") overPlan.current = false;
+    };
+    // Back from another window the mouse may be anywhere: over the plan again at its first move. And
+    // the focus may come back by a key the page never sees (Tab out of an iframe, or in from the
+    // address bar), so a click from before is no longer the last input.
+    const blur = () => {
+      overPlan.current = false;
+      pressedSinceKey = false;
+    };
+    window.addEventListener("pointerdown", press, true);
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("focusin", focusIn, true);
+    window.addEventListener("blur", blur);
+    svg.addEventListener("pointerenter", over);
+    svg.addEventListener("pointermove", over);
+    svg.addEventListener("pointerleave", leave);
+    return () => {
+      window.removeEventListener("pointerdown", press, true);
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("focusin", focusIn, true);
+      window.removeEventListener("blur", blur);
+      svg.removeEventListener("pointerenter", over);
+      svg.removeEventListener("pointermove", over);
+      svg.removeEventListener("pointerleave", leave);
+    };
+  }, []);
+
+  useEffect(() => {
+    const holdSpace = (held: boolean) => {
+      spaceHeldRef.current = held;
+      setSpaceHeld(held);
+    };
+    // A canvas its host keeps mounted but hidden (the shape editor's plan while a side view shows,
+    // and the side view while the plan does) takes no keys: + would zoom it unseen, M arm its tape.
+    const hidden = (svg: SVGSVGElement | null) => !!svg && typeof svg.checkVisibility === "function" && !svg.checkVisibility({ visibilityProperty: true });
     const down = (e: KeyboardEvent) => {
-      if (isTypingTarget()) return; // the value box owns its own keys — Backspace there must not eat a vertex
-      // A canvas its host keeps mounted but hidden (the shape editor's plan while a side view shows,
-      // and the side view while the plan does) takes no keys: + would zoom it unseen, M arm its tape.
       const svg = svgRef.current;
-      if (svg && typeof svg.checkVisibility === "function" && !svg.checkVisibility({ visibilityProperty: true })) return;
-      if (e.code === "Space") { e.preventDefault(); setSpaceHeld(true); return; }
+      if (e.code === "Space") {
+        // Space pans only while nothing else has the focus (EVE-179, lib/keyboard.ts spacePans): a
+        // focused button, link or field outside the plan, or a control in it, keeps its own Space.
+        // A key pressed in a dialog over the plan is the dialog's (EVE-166, keyIsDialogs). Decided at
+        // the press's first keydown and held to its keyup (spaceHold), so it never sticks.
+        const pans = !e.repeat && !isTypingTarget() && !hidden(svg) && !keyIsDialogs(e, svg) && keyIsPlanSpace(e, svg, pointerFocused.current, overPlan.current);
+        const next = spaceHold(spaceHeldRef.current, { type: "keydown", repeat: e.repeat, pans });
+        if (next.prevent) e.preventDefault();
+        if (next.held !== spaceHeldRef.current) holdSpace(next.held);
+        return;
+      }
+      if (isTypingTarget()) return; // the value box owns its own keys — Backspace there must not eat a vertex
+      if (hidden(svg)) return;
+      // A key pressed in a dialog over the plan is the dialog's (EVE-166): M, + and - must not reach a
+      // plan nobody can see — nor may any key while a modal dialog is open and the focus has fallen
+      // to <body> (lib/keyboard.ts keyIsDialogs). A canvas INSIDE that dialog (the shape editor's)
+      // still takes them, as the studio's own handlers do.
+      if (keyIsDialogs(e, svg)) return;
       // Alt is tracked in both modes — it releases the angle lock while drawing and the 5°
       // rotation lock while editing. preventDefault keeps Chrome's menu bar out of it.
       if (e.key === "Alt") { e.preventDefault(); setAltHeld(true); return; }
@@ -1508,12 +1591,31 @@ export function PlanCanvas({
       }
     };
     const up = (e: KeyboardEvent) => {
-      if (e.code === "Space") setSpaceHeld(false);
-      else if (e.key === "Alt") setAltHeld(false);
+      if (e.code === "Space") {
+        // Wherever the focus went meanwhile: a button it moved to is not pressed by a held pan's keyup.
+        const next = spaceHold(spaceHeldRef.current, { type: "keyup" });
+        if (next.prevent) e.preventDefault();
+        if (next.held !== spaceHeldRef.current) holdSpace(next.held);
+      } else if (e.key === "Alt") setAltHeld(false);
+    };
+    // The window lost the focus (Alt+Tab, another app): the keyup goes elsewhere, so let go here.
+    const blur = () => {
+      if (spaceHeldRef.current) holdSpace(spaceHold(true, { type: "blur" }).held);
+      setAltHeld(false);
+    };
+    const hide = () => {
+      if (document.visibilityState === "hidden") blur();
     };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
-    return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
+    window.addEventListener("blur", blur);
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
+      document.removeEventListener("visibilitychange", hide);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, outline.length, onCloseOutline, onCancelDraw]);
 
@@ -1932,7 +2034,7 @@ export function PlanCanvas({
                 strokeLinecap="round"
                 tabIndex={0}
                 role="button"
-                aria-label={`${isEdge ? "גבול שטח" : "קיר"} — בחירה לעריכה${onSplitGraphWall ? " · לחיצה כפולה מוסיפה נקודה" : ""}`}
+                aria-label={`${isEdge ? "גבול שטח" : "קיר"} - בחירה לעריכה${onSplitGraphWall ? " · לחיצה כפולה מוסיפה נקודה" : ""}`}
                 onDoubleClick={
                   onSplitGraphWall
                     ? (e) => {
@@ -1958,7 +2060,8 @@ export function PlanCanvas({
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    onSelectGraph({ kind: "wall", id: w.id }, isAdditiveClick(e));
+                    // Once per press: a held Space (a pan, EVE-179) repeats, and must not re-select.
+                    if (!e.repeat) onSelectGraph({ kind: "wall", id: w.id }, isAdditiveClick(e));
                   }
                 }}
               />
@@ -2013,7 +2116,7 @@ export function PlanCanvas({
                 {...bulgeDrag}
                 tabIndex={0}
                 role="button"
-                aria-label="עיקום הקיר — גרירה"
+                aria-label="עיקום הקיר - גרירה"
                 // The diamond covers the wall's own hit stroke, so entering it reads as leaving the
                 // wall — it has to hold the hover open itself or it vanishes as the pointer arrives.
                 onPointerEnter={() => setHoverGraphWall(w.id)}
@@ -2101,7 +2204,7 @@ export function PlanCanvas({
               {...drag}
               tabIndex={0}
               role="button"
-              aria-label={onMoveGraphNode ? "פינה — גרירה לשינוי המבנה · לחיצה כפולה מסירה אותה" : "פינה"}
+              aria-label={onMoveGraphNode ? "פינה - גרירה לשינוי המבנה · לחיצה כפולה מסירה אותה" : "פינה"}
               onDoubleClick={
                 onRemoveGraphNode
                   ? (e) => {
@@ -2302,7 +2405,7 @@ export function PlanCanvas({
                 {...bulgeDrag}
                 tabIndex={0}
                 role="button"
-                aria-label="עיקום הקיר — גרירה"
+                aria-label="עיקום הקיר - גרירה"
                 // The diamond sits on top of the wall's hit stroke, so entering it reads as leaving
                 // the wall — it has to hold the hover open itself or it would vanish on approach.
                 onPointerEnter={() => setHoverWall(i)}
@@ -2350,7 +2453,7 @@ export function PlanCanvas({
             {...(interactive ? drag : {})}
             tabIndex={interactive ? 0 : undefined}
             role={interactive ? "button" : undefined}
-            aria-label={interactive ? `נקודה ${i + 1} — גרירה לשינוי צורה${onRemoveVertex ? " · לחיצה כפולה מסירה אותה" : ""}` : undefined}
+            aria-label={interactive ? `נקודה ${i + 1} - גרירה לשינוי צורה${onRemoveVertex ? " · לחיצה כפולה מסירה אותה" : ""}` : undefined}
             onDoubleClick={
               interactive && onRemoveVertex
                 ? (e) => {
@@ -2521,7 +2624,7 @@ export function PlanCanvas({
               {rotateDrag && (
                 <>
                   <line x1={pivot.x} y1={minY - pad} x2={pivot.x} y2={handleY} className="text-accent/50" stroke="currentColor" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-                  <g {...rotateDrag} tabIndex={0} role="button" aria-label="סיבוב הקבוצה — גרירה" className={`cursor-alias touch-none ${HANDLE_CLS}`}>
+                  <g {...rotateDrag} tabIndex={0} role="button" aria-label="סיבוב הקבוצה - גרירה" className={`cursor-alias touch-none ${HANDLE_CLS}`}>
                     <circle {...HALO} cx={pivot.x} cy={handleY} r={mm(11)} />
                     <circle cx={pivot.x} cy={handleY} r={mm(6)} className="text-accent hover:text-accent-deep" fill="currentColor" />
                   </g>
@@ -2553,10 +2656,10 @@ export function PlanCanvas({
           lines up with an existing edge/vertex/centre. Drawn a viewport past the settled view on
           either side, so they still reach the edge of the screen while the view is being moved. */}
       {shownGuides.x !== null && (
-        <line x1={shownGuides.x} y1={span.minY} x2={shownGuides.x} y2={span.maxY} className="text-accent" stroke="currentColor" strokeWidth={1} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+        <line x1={shownGuides.x} y1={span.minY} x2={shownGuides.x} y2={span.maxY} className="pointer-events-none text-accent" stroke="currentColor" strokeWidth={1} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
       )}
       {shownGuides.y !== null && (
-        <line x1={span.minX} y1={shownGuides.y} x2={span.maxX} y2={shownGuides.y} className="text-accent" stroke="currentColor" strokeWidth={1} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+        <line x1={span.minX} y1={shownGuides.y} x2={span.maxX} y2={shownGuides.y} className="pointer-events-none text-accent" stroke="currentColor" strokeWidth={1} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
       )}
 
       {/* Equal-gap markers — a bar with an end tick drawn INSIDE each matching gap, so the two (or
@@ -2824,7 +2927,7 @@ export function PlanCanvas({
       {/* Two different questions, two buttons. The one above turns the WALLS' own labels on and off;
           this one measures between any two points you like. */}
       <IconButton
-        label={tapeOn ? "סגירת סרט המדידה · Esc" : "מדידת מרחק — גרירה מנקודה לנקודה · M"}
+        label={tapeOn ? "סגירת סרט המדידה · Esc" : "מדידת מרחק - גרירה מנקודה לנקודה · M"}
         onClick={toggleTape}
         pressed={tapeOn}
       >
@@ -2832,7 +2935,7 @@ export function PlanCanvas({
       </IconButton>
       {centerGuides && (
         <IconButton
-          label={guidesOn ? "הסתרת קווי מרכז" : "קווי מרכז — אמצע התוכנית והפריט הנבחר"}
+          label={guidesOn ? "הסתרת קווי מרכז" : "קווי מרכז - אמצע התוכנית והפריט הנבחר"}
           onClick={() => setGuidesOn((on) => !on)}
           pressed={guidesOn}
         >
@@ -3078,11 +3181,11 @@ function BezierHandles({
     <>
       <line x1={a.x} y1={a.y} x2={c1.x} y2={c1.y} className="text-accent/40" stroke="currentColor" strokeWidth={1} strokeDasharray={4} vectorEffect="non-scaling-stroke" />
       <line x1={b.x} y1={b.y} x2={c2.x} y2={c2.y} className="text-accent/40" stroke="currentColor" strokeWidth={1} strokeDasharray={4} vectorEffect="non-scaling-stroke" />
-      <g {...drag1} tabIndex={0} role="button" aria-label="נקודת בקרה 1 — גרירה לעיצוב הקיר" className={`cursor-move touch-none ${HANDLE_CLS}`}>
+      <g {...drag1} tabIndex={0} role="button" aria-label="נקודת בקרה 1 - גרירה לעיצוב הקיר" className={`cursor-move touch-none ${HANDLE_CLS}`}>
         <circle {...HALO} cx={c1.x} cy={c1.y} r={r + mm(5)} />
         <circle cx={c1.x} cy={c1.y} r={r} className="text-accent hover:text-accent-deep" fill="currentColor" />
       </g>
-      <g {...drag2} tabIndex={0} role="button" aria-label="נקודת בקרה 2 — גרירה לעיצוב הקיר" className={`cursor-move touch-none ${HANDLE_CLS}`}>
+      <g {...drag2} tabIndex={0} role="button" aria-label="נקודת בקרה 2 - גרירה לעיצוב הקיר" className={`cursor-move touch-none ${HANDLE_CLS}`}>
         <circle {...HALO} cx={c2.x} cy={c2.y} r={r + mm(5)} />
         <circle cx={c2.x} cy={c2.y} r={r} className="text-accent hover:text-accent-deep" fill="currentColor" />
       </g>
@@ -3236,7 +3339,7 @@ export function EntranceDoor({
 }: {
   /** A window (a venue's StructureEntrance.kind) is the same handle over the same gap, with the
    *  glazing drawn across it instead of a leaf and its swing. */
-  entrance: Pick<Entrance, "distanceMm" | "widthMm" | "swingInward" | "doubleDoor"> & { kind?: "door" | "window" };
+  entrance: Pick<Entrance, "distanceMm" | "widthMm" | "swingInward" | "doubleDoor"> & { kind?: "door" | "window"; hingeAt?: "a" | "b"; leafStyle?: DoorLeafStyle };
   a: Point;
   b: Point;
   /** The wall's own bow, if any — absent/null for a straight wall. Without this, every point below
@@ -3253,7 +3356,7 @@ export function EntranceDoor({
 }) {
   const half = entrance.widthMm / 2;
   const window = entrance.kind === "window";
-  const door = doorGeometry(a, b, entrance.distanceMm, entrance.widthMm, entrance.swingInward, interiorHint, entrance.doubleDoor, curve);
+  const door = doorGeometry(a, b, entrance.distanceMm, entrance.widthMm, entrance.swingInward, interiorHint, entrance.doubleDoor, curve, entrance.hingeAt);
   // The hitbox/handle and the keyboard nudge still reason in the door's own local jamb-to-jamb
   // frame (gapStart/gapEnd/center), now sourced from the same curve-aware geometry as the leaves —
   // a separate straight-chord copy of these here is exactly how the handle and the symbol it is
@@ -3293,7 +3396,7 @@ export function EntranceDoor({
       {...drag}
       tabIndex={0}
       role="button"
-      aria-label={window ? "חלון — גרירה לאורך הקיר" : "פתח — גרירה לאורך הקיר"}
+      aria-label={window ? "חלון - גרירה לאורך הקיר" : "פתח - גרירה לאורך הקיר"}
       aria-pressed={selected}
       onKeyDown={nudgeAlongWall}
       className={`group cursor-move touch-none ${HANDLE_CLS}`}
@@ -3313,19 +3416,17 @@ export function EntranceDoor({
           Ink by default, same as a wall; accent on hover/selection, same as everything else here. */}
       <g className={selected ? "text-accent" : "text-ink-soft group-hover:text-accent"}>
         {window && <WindowGlazing a={gapStart} b={gapEnd} offsetMm={mm(2.5)} strokeWidth={selected ? 1.6 : 1.2} glassWidth={1} />}
-        {!window && door.leaves.map((leaf, i) => (
-          <g key={i}>
-            <line x1={leaf.hinge.x} y1={leaf.hinge.y} x2={leaf.tip.x} y2={leaf.tip.y} stroke="currentColor" strokeWidth={selected ? 2 : 1.5} vectorEffect="non-scaling-stroke" />
-            <path
-              d={`M ${leaf.tip.x} ${leaf.tip.y} A ${leaf.lenMm} ${leaf.lenMm} 0 0 ${leaf.sweepFlag} ${leaf.arcTo.x} ${leaf.arcTo.y}`}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={selected ? 1.4 : 1}
-              strokeDasharray={3}
-              vectorEffect="non-scaling-stroke"
-            />
-          </g>
-        ))}
+        {!window && (
+          <DoorSymbol
+            leaves={door.leaves}
+            glazed={isGlazedLeaf(doorLookOf(entrance).leafStyle)}
+            leafMm={mm(DOOR_LEAF_PX)}
+            strokeWidth={selected ? 1.6 : 1.2}
+            paper="var(--color-canvas)"
+            arcWidth={selected ? 1.4 : 1}
+            arcDash={3}
+          />
+        )}
       </g>
     </g>
   );
@@ -3465,7 +3566,7 @@ function FixtureMarker({
         {...drag}
         tabIndex={0}
         role="button"
-        aria-label={`${fixture.label} — גרירה למיקום`}
+        aria-label={`${fixture.label} - גרירה למיקום`}
         aria-pressed={selected}
         onKeyDown={(e) => nudge(e, fixture.x, fixture.y, onMove)}
         className={`cursor-move touch-none ${HANDLE_CLS}`}
@@ -3502,7 +3603,7 @@ function FixtureMarker({
             strokeWidth={1}
             vectorEffect="non-scaling-stroke"
           />
-          <g {...rotateDrag} tabIndex={0} role="button" aria-label="סיבוב — גרירה" className={`cursor-alias touch-none ${HANDLE_CLS}`}>
+          <g {...rotateDrag} tabIndex={0} role="button" aria-label="סיבוב - גרירה" className={`cursor-alias touch-none ${HANDLE_CLS}`}>
             <circle {...HALO} cx={fixture.x} cy={fixture.y - halfV - handleGap} r={mm(11)} />
             <circle cx={fixture.x} cy={fixture.y - halfV - handleGap} r={mm(6)} className="text-accent hover:text-accent-deep" fill="currentColor" />
           </g>
@@ -3510,7 +3611,7 @@ function FixtureMarker({
           {shape === "circle" ? (
             <ResizeHandle
               {...resizeRadiusDrag}
-              label="שינוי קוטר — גרירה"
+              label="שינוי קוטר - גרירה"
               cursor="cursor-nesw-resize"
               cx={fixture.x + halfW}
               cy={fixture.y}
@@ -3524,7 +3625,7 @@ function FixtureMarker({
                 <ResizeHandle
                   key={`w${sign}`}
                   {...resizeEdgeDrag("width", sign)}
-                  label="שינוי רוחב — גרירה · Shift לשמירה על יחס הממדים"
+                  label="שינוי רוחב - גרירה · Shift לשמירה על יחס הממדים"
                   cursor="cursor-ew-resize"
                   cx={fixture.x + sign * halfW}
                   cy={fixture.y}
@@ -3536,7 +3637,7 @@ function FixtureMarker({
                 <ResizeHandle
                   key={`d${sign}`}
                   {...resizeEdgeDrag("depth", sign)}
-                  label="שינוי עומק — גרירה · Shift לשמירה על יחס הממדים"
+                  label="שינוי עומק - גרירה · Shift לשמירה על יחס הממדים"
                   cursor="cursor-ns-resize"
                   cx={fixture.x}
                   cy={fixture.y + sign * halfD}

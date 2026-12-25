@@ -27,15 +27,25 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { twoFactor } from "better-auth/plugins/two-factor";
+import { oauthProvider } from "@better-auth/oauth-provider";
 import { APIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { isReadOnly } from "@/lib/db/read-only";
+import { dropEveryAiConnection } from "@/lib/ai-connections/revoke";
 import {
   authAccounts,
   authRateLimits,
   authSessions,
   authTwoFactors,
   authVerifications,
+  oauthAccessTokens,
+  oauthClientAssertions,
+  oauthClientResources,
+  oauthClients,
+  oauthConsents,
+  oauthRefreshTokens,
+  oauthResources,
   users,
 } from "@/lib/db/schema";
 import { appOrigin } from "@/lib/app-url";
@@ -49,6 +59,8 @@ import { hashPassword, verifyPassword } from "./password";
 import { beforePersonErased, personRow, type AfterErased } from "@/lib/account/member";
 import { TRUST_DEVICE_DAYS } from "./two-factor";
 import { emailChanged, emailChangeOf, tokenPurpose } from "./email-change";
+import { oauthProviderOptions } from "./oauth";
+import { mcpTokenPlugin } from "./mcp-token";
 
 /** The longest a "remembered" session lives; an unremembered one is a day (Better Auth's
  *  dontRememberMe) and its cookie dies with the browser — the same two numbers as before. */
@@ -81,6 +93,7 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
   // Better Auth calls afterDelete only once the person is deleted. One per person; a delete that
   // failed leaves its entry until that person's next try overwrites it.
   const afterErased = new Map<string, AfterErased>();
+  const oauth = oauthProviderOptions(origin);
   return betterAuth({
     appName: "Eve",
     baseURL: origin,
@@ -100,6 +113,14 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
         verification: authVerifications,
         rateLimit: authRateLimits,
         twoFactor: authTwoFactors,
+        // AI connections (EVE-117, ./oauth.ts).
+        oauthClient: oauthClients,
+        oauthResource: oauthResources,
+        oauthClientResource: oauthClientResources,
+        oauthRefreshToken: oauthRefreshTokens,
+        oauthAccessToken: oauthAccessTokens,
+        oauthConsent: oauthConsents,
+        oauthClientAssertion: oauthClientAssertions,
       },
     }),
 
@@ -114,6 +135,9 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
         organizationId: { type: "string", input: false, required: false },
         role: { type: "string", input: false, required: false, defaultValue: "designer" },
         state: { type: "string", input: false, required: false, defaultValue: "active" },
+        // Set by an Eve operator (EVE-41, lib/admin/people.ts); read by currentSession(), which treats
+        // a disabled person as signed out. Never settable from a form.
+        disabledAt: { type: "date", input: false, required: false },
       },
       // "מחיקת החשבון" (EVE-22, lib/account/member.ts). A designer, crew member or client deletes
       // their own account; an OWNER cannot — closing the business is their way out. A credential
@@ -157,6 +181,11 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
       requireEmailVerification: emailEnabled(),
       resetPasswordTokenExpiresIn: RESET_TTL_MINUTES * 60,
       revokeSessionsOnPasswordReset: true,
+      // …and every AI connection: a refresh token outlives sessions (offline_access), so a reset that
+      // takes the account back must end those too (lib/ai-connections/revoke.ts).
+      onPasswordReset: async ({ user }) => {
+        await dropEveryAiConnection(db(), user.id);
+      },
       sendResetPassword: async ({ user, url }) => {
         sendLater(() => sendEmail({ to: user.email, ...resetPasswordEmail({ url, expiresInMinutes: RESET_TTL_MINUTES }) }));
       },
@@ -249,13 +278,30 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
         create: {
           // Whatever route reached here — password, Google, a verification link — an account that
           // is not active (an invitation never accepted) gets no session.
+          //
+          // A person an Eve operator DISABLED (EVE-41) is refused with ACCOUNT_DISABLED, so the sign-in
+          // form can say why (lib/auth/actions.ts signIn; Google's callback lands on
+          // /login?error=ACCOUNT_DISABLED). This runs only once the password was checked — a wrong
+          // one never gets here — so the answer tells someone guessing nothing about which addresses
+          // exist. db:verify:admin walks both.
           before: async (session) => {
             const [row] = await database
-              .select({ state: users.state })
+              .select({ state: users.state, disabledAt: users.disabledAt })
               .from(users)
               .where(eq(users.id, session.userId))
               .limit(1);
             if (!row || row.state !== "active") return false;
+            if (row.disabledAt) throw new APIError("FORBIDDEN", { code: "ACCOUNT_DISABLED", message: "This account was disabled" });
+          },
+          after: async (session) => {
+            await stampLastSeen(database, session?.userId);
+          },
+        },
+        // Better Auth renews a session once a day (updateAge) while it is in use: that is the "seen"
+        // of someone who never signs out. No extra query on any other request.
+        update: {
+          after: async (session) => {
+            await stampLastSeen(database, (session as { userId?: string } | null)?.userId);
           },
         },
       },
@@ -266,24 +312,47 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
       // A sign-in with two-step on answers { twoFactorRedirect: true } and sets a short-lived
       // "two_factor" cookie instead of a session; /login/code finishes it. Google sign-in is not
       // asked (DECIDE-9). Turning it off, new backup codes and a new address need a sign-in under a
-      // day old — OUR check (two-factor.ts sessionIsFresh): Better Auth 1.7.10 makes none there.
+      // day old — OUR check (two-factor.ts sessionIsFresh): Better Auth makes none there (checked on 1.7.10 and 1.7.30).
       twoFactor({
         issuer: "Eve",
         trustDeviceMaxAge: TRUST_DEVICE_DAYS * 24 * 60 * 60,
         twoFactorCookieMaxAge: 10 * 60,
         backupCodeOptions: { amount: 10, length: 10 },
       }),
+      // AI connections (EVE-117): OAuth sign-in for AI apps, whose tokens only /api/mcp honours.
+      // Every choice is in ./oauth.ts; what a browser may reach of it, in ./public-routes.ts.
+      oauthProvider(oauth),
+      // The token check /api/mcp makes, in-process only (./mcp-token.ts) — the SAME options object.
+      mcpTokenPlugin(oauth),
       // Last, as Better Auth requires: lets endpoints called from server actions set cookies.
       nextCookies(),
     ],
   });
 }
 
+/** users.last_seen_at (EVE-41): stored, not derived — a session row is DELETED at sign-out, so its
+ *  dates would forget everyone who signs out. Never fails a sign-in: a stamp that cannot be written
+ *  is logged and dropped. */
+async function stampLastSeen(database: Database, userId: string | undefined): Promise<void> {
+  if (!userId) return;
+  try {
+    await database.update(users).set({ lastSeenAt: new Date() }).where(eq(users.id, userId));
+  } catch (e) {
+    console.error("stamping last_seen_at failed", e);
+  }
+}
+
 type Auth = ReturnType<typeof buildAuth>;
 const holder = globalThis as typeof globalThis & { __eveAuth?: Auth };
 
-/** The Better Auth instance, built on first use. */
+/** The Better Auth instance, built on first use.
+ *
+ *  It keeps the database handle it was built with for the life of the process, so it must never be
+ *  first built inside an operator's read-only view (EVE-41): it would hold the READ-ONLY pool, and every
+ *  sign-in afterwards, anyone's, would fail. Cannot happen in the app (currentSession() builds it, to
+ *  read the cookie, before the view marks the request), and if it ever did, it fails here, loudly. */
 export function auth(): Auth {
+  if (!holder.__eveAuth && isReadOnly()) throw new Error("auth() first built inside a read-only view");
   holder.__eveAuth ??= buildAuth();
   return holder.__eveAuth;
 }

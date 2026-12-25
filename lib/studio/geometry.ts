@@ -38,6 +38,30 @@ export function polygonCentroid(outline: Point[]): Point {
   return { x: cx / (3 * a2), y: cy / (3 * a2) };
 }
 
+const turn = (o: Point, a: Point, b: Point) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+
+/** Do segments p1p2 and q1q2 cross at a point inside both? Touching at an end, or lying along each
+ *  other, does not count. The one crossing test: a stage's outline (stage-draw.ts `selfIntersects`), a
+ *  drawn stone's and a chair part's outline and its openings (lib/catalog/stones.ts) all read it. */
+export function segmentsCross(p1: Point, p2: Point, q1: Point, q2: Point): boolean {
+  const d1 = turn(q1, q2, p1);
+  const d2 = turn(q1, q2, p2);
+  const d3 = turn(p1, p2, q1);
+  const d4 = turn(p1, p2, q2);
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+}
+
+/** Does the closed outline cross itself (two sides that are not neighbours cross — `segmentsCross`)? */
+export function selfIntersects(poly: readonly Point[]): boolean {
+  const n = poly.length;
+  for (let i = 0; i < n; i++)
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      if (segmentsCross(poly[i], poly[(i + 1) % n], poly[j], poly[(j + 1) % n])) return true;
+    }
+  return false;
+}
+
 // EdgeCurve stores control points as offsets from their own edge's endpoints (see hall.ts) so
 // that moving a vertex carries its curves along. These resolve an edge's curve to absolute mm.
 export function absoluteControlPoints(a: Point, b: Point, curve: EdgeCurve): { c1: Point; c2: Point } {
@@ -502,16 +526,17 @@ function doorLeaf(hinge: Point, arcTo: Point, leafLenMm: number, swx: number, sw
 // actually is. The swing direction then follows the LOCAL tangent between the two jambs rather than
 // the wall's end-to-end chord — the difference that matters right at the door, not the average over
 // a wall that might bow well past it.
-export function doorGeometry(
+/** Where an opening sits on its wall: its two jambs (`gapStart` toward node a), its middle, and the
+ *  LOCAL frame there — `u` from jamb to jamb (toward node b), `n` its left normal (−u.y, u.x). The
+ *  one placement every door reader shares: the drawing below, and which side is inward
+ *  (lib/venues/door-swing.ts). */
+export function doorFrame(
   a: Point,
   b: Point,
   distanceMm: number,
   widthMm: number,
-  swingInward: boolean,
-  interiorHint: Point,
-  doubleDoor = false,
   curve?: EdgeCurve | null,
-): DoorGeometry {
+): { gapStart: Point; gapEnd: Point; center: Point; u: Point; n: Point } {
   const len = wallLengthMm(a, b) || 1;
   const at = curve
     ? (d: number) => {
@@ -524,10 +549,27 @@ export function doorGeometry(
   const gapEnd = at(distanceMm + half);
   const center = at(distanceMm);
   const localLen = wallLengthMm(gapStart, gapEnd) || 1;
-  const ux = (gapEnd.x - gapStart.x) / localLen;
-  const uy = (gapEnd.y - gapStart.y) / localLen;
-  const nx = -uy;
-  const ny = ux;
+  const u = { x: (gapEnd.x - gapStart.x) / localLen, y: (gapEnd.y - gapStart.y) / localLen };
+  return { gapStart, gapEnd, center, u, n: { x: -u.y, y: u.x } };
+}
+
+export function doorGeometry(
+  a: Point,
+  b: Point,
+  distanceMm: number,
+  widthMm: number,
+  swingInward: boolean,
+  interiorHint: Point,
+  doubleDoor = false,
+  curve?: EdgeCurve | null,
+  /** A single leaf's hinge: the jamb nearer node a (the default) or node b (StructureEntrance.hingeAt). */
+  hingeAt: "a" | "b" = "a",
+): DoorGeometry {
+  const { gapStart, gapEnd, center, u, n } = doorFrame(a, b, distanceMm, widthMm, curve);
+  const ux = u.x;
+  const uy = u.y;
+  const nx = n.x;
+  const ny = n.y;
   const midX = (a.x + b.x) / 2;
   const midY = (a.y + b.y) / 2;
   const normalPointsInward = (interiorHint.x - midX) * nx + (interiorHint.y - midY) * ny > 0;
@@ -535,8 +577,10 @@ export function doorGeometry(
   const swx = nx * sign;
   const swy = ny * sign;
   if (!doubleDoor) {
-    return { gapStart, gapEnd, center, leaves: [doorLeaf(gapStart, gapEnd, widthMm, swx, swy, ux, uy)] };
+    const leaf = hingeAt === "b" ? doorLeaf(gapEnd, gapStart, widthMm, swx, swy, -ux, -uy) : doorLeaf(gapStart, gapEnd, widthMm, swx, swy, ux, uy);
+    return { gapStart, gapEnd, center, leaves: [leaf] };
   }
+  const half = widthMm / 2;
   return {
     gapStart,
     gapEnd,

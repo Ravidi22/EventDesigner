@@ -238,7 +238,7 @@ export function TeamSection({
                     value={m.role}
                     onChange={(v) => void changeRole(m.id, v as StudioRole)}
                     options={ROLE_OPTIONS}
-                    aria-label={`תפקיד — ${m.name}`}
+                    aria-label={`תפקיד - ${m.name}`}
                     className="w-[128px] shrink-0"
                   />
                 ) : (
@@ -246,7 +246,7 @@ export function TeamSection({
                 )}
 
                 {canManage && (
-                  <RemoveButton label={isMe ? "אי אפשר להסיר את עצמכם" : `הסרה — ${m.name}`} disabled={!editable} onClick={() => void remove(m)} />
+                  <RemoveButton label={isMe ? "אי אפשר להסיר את עצמכם" : `הסרה - ${m.name}`} disabled={!editable} onClick={() => void remove(m)} />
                 )}
               </Row>
             );
@@ -358,10 +358,10 @@ function InviteLink({ invite, emailEnabled, onDone }: { invite: Invite; emailEna
     <div className="mb-5 rounded-md border border-accent-line bg-accent-tint/50 p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm font-bold text-ink">ההזמנה מוכנה — שלחו את הקישור</p>
+          <p className="text-sm font-bold text-ink">ההזמנה מוכנה - שלחו את הקישור</p>
           <p className="mt-1 text-xs leading-relaxed text-ink-soft">
             שלחו אותו ל־<span dir="ltr" className="font-semibold">{invite.email}</span>. הקישור תקף
-            שבועיים, ומוצג פעם אחת בלבד — אם יאבד, אפשר להנפיק חדש מהשורה שלהם ברשימה.
+            שבועיים, ומוצג פעם אחת בלבד - אם יאבד, אפשר להנפיק חדש מהשורה שלהם ברשימה.
           </p>
         </div>
         <IconButton label="סגירה" onClick={onDone}>
@@ -386,7 +386,7 @@ function InviteLink({ invite, emailEnabled, onDone }: { invite: Invite; emailEna
           href={whatsapp}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-pill bg-accent px-4 py-2 text-sm font-bold text-canvas transition-colors hover:bg-accent-hover"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-pill bg-cta px-4 py-2 text-sm font-bold text-on-cta transition-colors hover:bg-cta-hover"
         >
           <MessageCircle className="h-4 w-4" strokeWidth={1.8} />
           וואטסאפ

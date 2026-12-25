@@ -8,6 +8,13 @@ import type { AuditPeople } from "./types";
 
 const TOKEN = /\{\{p:([0-9a-f-]{36})\}\}/g;
 
+/** Text from outside — an AI app's self-chosen name, a product name an AI wrote — made safe to put in
+ *  a summary: `{{` is broken up, so it can never be read as a person token (or any token added
+ *  later) and render someone's name, or pass for a line Eve wrote (PR #53 review). */
+export function auditText(text: string): string {
+  return text.replace(/\{\{/g, "{ {").replace(/\}\}/g, "} }");
+}
+
 export function personToken(userId: string): string {
   return `{{p:${userId}}}`;
 }
@@ -22,7 +29,9 @@ export function renderLine(summary: string, people: AuditPeople): string {
   return summary.replace(TOKEN, (_, id: string) => nameOf(id, people));
 }
 
-/** Who did it: their name, a former person, or the system for a script. */
-export function actorLabel(actorUserId: string | null, people: AuditPeople): string {
-  return actorUserId ? nameOf(actorUserId, people) : "המערכת";
+/** Who did it: their name, a former person, Eve's own team (an `admin.*` row, EVE-41 — written with
+ *  no actor and never naming the operator), or the system for a script. */
+export function actorLabel(actorUserId: string | null, people: AuditPeople, action?: string): string {
+  if (actorUserId) return nameOf(actorUserId, people);
+  return action?.startsWith("admin.") ? "צוות Eve" : "המערכת";
 }

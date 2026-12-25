@@ -16,6 +16,7 @@ import { currentActor } from "@/lib/db/org";
 import { eventClients, events, organizations, studioSettings, users } from "@/lib/db/schema";
 import { INVITE_TTL_DAYS, hashInviteToken, invitePath, mintInviteToken } from "@/lib/auth/invite-token";
 import { currentSession } from "@/lib/auth/session";
+import { isOperator } from "@/lib/access/gate";
 import { emailConfig } from "@/lib/email/config";
 import { sendEmail } from "@/lib/email/send";
 import { clientInvitationEmail } from "@/lib/email/templates";
@@ -110,7 +111,10 @@ export async function shareEventWithClient(eventId: string, input: { name: strin
     .from(users)
     .where(eq(users.email, address))
     .limit(1);
-  if (existing && existing.kind !== "client") {
+  // Never an account, or a fresh link, under an address on OPERATOR_EMAILS either (PR #112 review): the
+  // link goes to the studio, and claiming it marks the address verified. Answered EXACTLY as a studio
+  // account's address (PR #112 re-review), so the studio learns nothing it would not for any other.
+  if ((existing && existing.kind !== "client") || isOperator(address)) {
     return { error: "הכתובת הזאת שייכת לחשבון סטודיו ולא יכולה לשמש כחשבון לקוח", clients: await clientsOf(event.id) };
   }
 
@@ -184,11 +188,14 @@ export async function regenerateClientInvite(eventId: string, userId: string): P
   const invite = mintInviteToken();
   // Only a pending CLIENT this event is shared with — never a way to reset anybody else's account.
   const [shared] = await db()
-    .select({ userId: eventClients.userId })
+    .select({ userId: eventClients.userId, email: users.email })
     .from(eventClients)
+    .innerJoin(users, eq(users.id, eventClients.userId))
     .where(and(eq(eventClients.eventId, event.id), eq(eventClients.userId, userId)))
     .limit(1);
-  const [row] = shared
+  // A row that may predate the address being listed: no fresh link for it (shareEventWithClient),
+  // answered as for a client who has already joined (below), word for word.
+  const [row] = shared && !isOperator(shared.email)
     ? await db()
         .update(users)
         .set({ inviteTokenHash: invite.tokenHash, inviteExpiresAt: invite.expiresAt })
@@ -196,7 +203,7 @@ export async function regenerateClientInvite(eventId: string, userId: string): P
         .returning({ id: users.id })
     : [];
   const clients = await clientsOf(event.id);
-  if (!row) return { error: "הלקוח כבר הצטרף — הוא נכנס עם הסיסמה שלו", clients };
+  if (!row) return { error: "הלקוח כבר הצטרף - הוא נכנס עם הסיסמה שלו", clients };
   return { clients, link: invitePath(invite.token), userId };
 }
 

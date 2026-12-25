@@ -13,8 +13,9 @@ import { type ItemContext } from "./item-context";
 import { treeParts } from "./plants";
 import { BILLIARD_POCKET } from "@/lib/catalog/game-tables";
 import { ENVELOPE } from "./materials";
-import { type Part } from "./types";
-import { BATTEN_MM, chairRowsBody, floorKindBody, GATE_VOUSSOIRS, POSY_SHARE, profileBowls, rad, rugBody, SHEER_OPACITY, SLAT_H_MM } from "./floor-kinds";
+import { type Part, transform, vec3 } from "./types";
+import { applyTransform } from "./frame";
+import { BATTEN_MM, chairRowsBody, floorKindBody, GATE_VOUSSOIRS, POSY_SHARE, profileBowls, rad, rugBody, SHEER_OPACITY, SLAT_H_MM, turnPart } from "./floor-kinds";
 
 // ponytail: self-check. Run: npm run check:floor-kinds
 const assert = (ok: boolean, msg: string) => {
@@ -305,4 +306,24 @@ assert(cyls(pool).filter((p) => p.material?.colour === BILLIARD_POCKET).length =
 assert(cyls(pool).filter((p) => p.at.z === 0).length === 6, "billiard: six legs on the floor");
 const turned = floorKindBody("billiard", ctxOf({ kind: "rect", widthMm: 1420, depthMm: 2540 }, 790, "#1f4e8c"));
 assert(cyls(turned).filter((p) => p.material?.colour === BILLIARD_POCKET && Math.abs(p.at.y) < 1e-6).length === 2, "billiard: laid the long way down, its side pockets on the long rails");
+// A part TIED along an arm (Part.tie) carries `from`, where the recipe put its `at`, in the item frame:
+// a turned build (`turnPart`) turns `from` exactly as it turns `at` — else a second rod pass moves it
+// from a stale place (plan 2026-12-11-part-shapes-3-sizes Task 8).
+{
+  const t = transform(vec3(0, 0, 0), 90);
+  const near = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1e-9;
+  const from = vec3(100, 20, 300);
+  const tied: Part[] = [
+    { shape: "sphere", r: 4, at: vec3(110, 25, 310), piece: "crystal", tie: { piece: "arms", runs: "0", f: 0.4, from } },
+    { shape: "box", w: 6, d: 6, h: 20, at: vec3(110, 25, 290), piece: "drops", tie: { piece: "arms", runs: "1", f: 0.7, from } },
+    { shape: "sweep", path: [vec3(0, 0, 0), vec3(40, 0, -10)], r: [3, 3], section: "round", at: vec3(110, 25, 310), piece: "drops", tie: { piece: "arms", runs: "2", f: 0.5, from } },
+  ];
+  for (const p of tied) {
+    const q = turnPart(p, t, 90);
+    assert(near(q.at, applyTransform(t, p.at)) && !!q.tie?.from && near(q.tie.from, applyTransform(t, from)), `floor-kinds turnPart, a tied ${p.shape}: its tie's from turns as its at does`);
+    assert(q.tie!.piece === p.tie!.piece && q.tie!.runs === p.tie!.runs && q.tie!.f === p.tie!.f && p.tie!.from === from && from.x === 100, "…the rest of the tie kept, the one it was given untouched");
+  }
+  const fresh: Part = { shape: "sphere", r: 4, at: vec3(110, 25, 310), piece: "crystal", tie: { piece: "arms", runs: "0", f: 0.4 } };
+  assert(turnPart(fresh, t, 90).tie === fresh.tie, "floor-kinds turnPart, a tie the rod pass has not set: no from invented");
+}
 console.log("scene floor kinds ok");

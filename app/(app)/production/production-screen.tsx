@@ -151,7 +151,7 @@ export function ProductionScreen({ data, venueId, money = false }: { data: Produ
           <span className="font-semibold text-ink">אירועים ב״{venueName}״</span>
           <span className="nums text-muted">{scope ? scope.rows.length : <SkeletonText width="1ch" />}</span>
           {scope && scope.rows.length > 0 && (
-            <span className="text-muted">— כדי למחוק את המתחם, מחקו את האירועים שבו מתפריט ה״…״ של כל אירוע.</span>
+            <span className="text-muted">- כדי למחוק את המתחם, מחקו את האירועים שבו מתפריט ה״…״ של כל אירוע.</span>
           )}
           <Link href="/production" className="ms-auto font-semibold text-accent hover:text-accent-hover">
             הצגת כל האירועים
@@ -607,7 +607,7 @@ function ProductionBody({
       <EmptyState
         icon={CalendarHeart}
         title="אין עדיין אירועים"
-        body="ההפקה נספרת אחורה מתאריך האירוע — עד האישור: אזורים, גלריה, סקיצה והצעה; אחריו: צוות, הזמנות, רשימת ציוד ומפות — כל אחד עם יעד משלו. ברגע שיהיה כאן אירוע ראשון עם תאריך, המסך הזה יתחיל לספור."
+        body="ההפקה נספרת אחורה מתאריך האירוע - עד האישור: אזורים, גלריה, סקיצה והצעה; אחריו: צוות, הזמנות, רשימת ציוד ומפות - כל אחד עם יעד משלו. ברגע שיהיה כאן אירוע ראשון עם תאריך, המסך הזה יתחיל לספור."
         action={
           <Button onClick={onNew}>
             <Plus className="h-4 w-4" strokeWidth={2.5} />
@@ -735,7 +735,7 @@ function ProductionBody({
       <ConfirmDialog
         open={deleting !== null}
         title={deleting ? `למחוק את ${deleting.clientName}?` : ""}
-        body="האירוע יימחק לצמיתות, ואיתו האזורים, העיצוב, ההצעות, הפגישות והגלריה שלו. הוצאות שנרשמו עליו נשארות בספרים, ללא שיוך. אם רק רוצים להסתיר אותו — העברה לארכיון שומרת הכול."
+        body="האירוע יימחק לצמיתות, ואיתו האזורים, העיצוב, ההצעות, הפגישות והגלריה שלו. הוצאות שנרשמו עליו נשארות בספרים, ללא שיוך. אם רק רוצים להסתיר אותו - העברה לארכיון שומרת הכול."
         confirmLabel="מחיקת האירוע"
         onConfirm={confirmDelete}
         onClose={() => setDeleting(null)}

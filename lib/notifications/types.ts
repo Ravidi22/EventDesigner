@@ -28,7 +28,16 @@ export type NotificationKind =
   /** To the studio: a client of one of its events deleted their login. */
   | "client.left"
   /** To an operator (OPERATOR_EMAILS): someone is waiting to open a business (lib/access/). */
-  | "access.requested";
+  | "access.requested"
+  /** To an operator: someone wrote to Eve from the help page (lib/help/write.ts). */
+  | "help.message"
+  /** To a linked SUPPLIER's people: a studio sent them an order (lib/orders, sendOrder). */
+  | "order.sent"
+  /** To the studio: the supplier answered an order — confirmed, partly, delivered or declined. */
+  | "order.answered"
+  /** To the studio: a client's installment passed its day unpaid (lib/notifications/late-payments.ts,
+   *  a sweep). Written once per installment — `payload.dueKey` is what makes it once. */
+  | "installment.late";
 
 /** Whose bell a notification rings in. Every kind is written to exactly ONE side, so a notification's
  *  event id names an event in that side's own world — the studio's event, the hall's booking, the
@@ -44,6 +53,12 @@ export const KIND_SIDE: Record<NotificationKind, NotificationSide> = {
   "member.left": "studio",
   "client.left": "studio",
   "access.requested": "studio",
+  "help.message": "studio",
+  // A supplier's bell is the "studio" side of the shell (app-shell passes "studio" for every
+  // business but a venue); the order opens its own page, never an event.
+  "order.sent": "studio",
+  "order.answered": "studio",
+  "installment.late": "studio",
   "link.accepted": "venue",
   "link.declined": "venue",
   "proposal.resolved": "client",
@@ -64,6 +79,21 @@ export interface NotificationPayload {
   accepted?: number;
   /** link.updated: which shared facts moved, as their Hebrew names. */
   facts?: string[];
+  /** order.*: the delivery window as it prints ("12.1 עד 14.1"). */
+  dates?: string;
+  /** proposal.resolved / order.answered: the note the answer came with, for the email. help.message:
+   *  the message, shortened; the whole of it is in the operator's email. */
+  reply?: string;
+  /** order.answered: the answer, as its Hebrew label ("אושרה", "נדחתה"). Frozen as words so this
+   *  module never imports lib/orders (the cost side, `check:costs`). */
+  status?: string;
+  /** order.answered: the supplier said no — the one answer the studio must act on. */
+  declined?: boolean;
+  /** installment.late: what is owed on it, in shekels, and the day it was due (yyyy-mm-dd). */
+  amount?: number;
+  dueDate?: string;
+  /** installment.late: `<eventId>:<dueDate>` — the sweep writes one notification per key, ever. */
+  dueKey?: string;
 }
 
 export interface AppNotification {
@@ -105,7 +135,7 @@ export function notificationText(n: Pick<AppNotification, "kind" | "payload">): 
         detail: p.eventLabel,
       };
     case "client.joined":
-      return { title: `${p.actorName || "הלקוח"} בפנים — אפשר להציע שינויים`, detail: p.eventLabel };
+      return { title: `${p.actorName || "הלקוח"} בפנים - אפשר להציע שינויים`, detail: p.eventLabel };
     case "event.shared":
       return { title: p.actorName ? `${p.actorName} שיתפו אתכם באירוע` : "אירוע חדש שותף איתכם", detail: p.eventLabel };
     case "link.invited":
@@ -120,21 +150,56 @@ export function notificationText(n: Pick<AppNotification, "kind" | "payload">): 
         detail: p.eventLabel,
       };
     case "link.venue_closed":
-      return { title: `${p.actorName ? `האולם ${p.actorName}` : "האולם"} סגר את החשבון — האירוע נשאר, בלי הקישור`, detail: p.eventLabel };
+      return { title: `${p.actorName ? `האולם ${p.actorName}` : "האולם"} סגר את החשבון - האירוע נשאר, בלי הקישור`, detail: p.eventLabel };
     case "member.left":
     case "client.left":
       return { title: `החשבון של ${p.actorName || "משתמש"} נמחק`, detail: p.eventLabel };
     case "access.requested":
       return { title: `בקשת גישה חדשה ${fromName(p.actorName || "משתמש")}`, detail: p.eventLabel };
+    case "help.message":
+      return { title: `פנייה לעזרה ${fromName(p.actorName || "משתמש")}${p.eventLabel ? ` · ${p.eventLabel}` : ""}`, detail: p.reply };
+    case "order.sent":
+      return { title: `הזמנה חדשה ${fromName(p.actorName || "סטודיו")}`, detail: p.dates ? `לאספקה ${p.dates}` : undefined };
+    case "order.answered":
+      return { title: `${p.actorName || "הספק"}: ההזמנה ${p.status || "נענתה"}`, detail: p.dates ? `לאספקה ${p.dates}` : undefined };
+    case "installment.late":
+      return {
+        title: `תשלום באיחור${p.amount ? `: ${shekels(p.amount)}` : ""}`,
+        detail: [p.eventLabel, p.dueDate ? `היה לתשלום ב־${shortDay(p.dueDate)}` : ""].filter(Boolean).join(" · ") || undefined,
+      };
   }
+}
+
+/** "12,500 ₪" — whole shekels unless there are agorot. */
+export function shekels(n: number): string {
+  return `${n.toLocaleString("he-IL", { maximumFractionDigits: 2 })} ₪`;
+}
+
+/** yyyy-mm-dd → "12.1". */
+export function shortDay(iso: string): string {
+  const [, m, d] = iso.split("-");
+  return m && d ? `${Number(d)}.${Number(m)}` : iso;
 }
 
 /** Where a notification opens. A studio notification about an event opens it in the studio (the
  *  caller sets the active event first); a client's opens their event page. */
 export function notificationHref(n: Pick<AppNotification, "kind" | "eventId" | "payload">): string {
   switch (n.kind) {
-    case "proposal.submitted":
-      return n.payload.proposalId ? `/studio?review=${n.payload.proposalId}` : "/studio";
+    // The event rides along so a link opened on another device (an email) opens THIS event's
+    // drawing — the studio adopts `?event=` as the device's open event (lib/events/use-workspace).
+    case "proposal.submitted": {
+      const q = new URLSearchParams();
+      if (n.eventId) q.set("event", n.eventId);
+      if (n.payload.proposalId) q.set("review", n.payload.proposalId);
+      const s = q.toString();
+      return s ? `/studio?${s}` : "/studio";
+    }
+    case "order.sent":
+      return "/orders";
+    case "order.answered":
+      return "/suppliers";
+    case "installment.late":
+      return "/billing";
     // The dashboard opens an event's drawer from `?event=`.
     case "client.joined":
     case "link.updated":
@@ -143,7 +208,9 @@ export function notificationHref(n: Pick<AppNotification, "kind" | "eventId" | "
       return n.eventId ? `/dashboard?event=${n.eventId}` : "/dashboard";
     case "member.left":
       return "/settings";
+    // The operator's desk: an operator answers from their mail, and the page needs none of its own.
     case "access.requested":
+    case "help.message":
       return "/admin/access";
     case "proposal.resolved":
     case "event.shared":
@@ -156,4 +223,13 @@ export function notificationHref(n: Pick<AppNotification, "kind" | "eventId" | "
     case "link.declined":
       return n.eventId ? `/bookings?event=${n.eventId}` : "/bookings";
   }
+}
+
+/** `?bell=open` on a page opens its bell's sheet once, on arrival — how a studio that just opened
+ *  for a hall's invitation lands on it (EVE-45; lib/auth/open-business.ts). The bell takes the
+ *  parameter out of the URL as it opens, so a reload or Back does not open it again. */
+export const BELL_OPEN = { param: "bell", value: "open" } as const;
+
+export function withBellOpen(path: string): string {
+  return `${path}${path.includes("?") ? "&" : "?"}${BELL_OPEN.param}=${BELL_OPEN.value}`;
 }

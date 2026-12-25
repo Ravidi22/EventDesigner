@@ -369,8 +369,8 @@ export function CatalogRail({
       />
       <p className="border-t border-border px-3 py-2 text-xs leading-relaxed text-muted">
         {armedId
-          ? "לחיצה על התוכנית מניחה את הפריט המסומן. Esc, לחיצה ימנית או לחיצה נוספת על הפריט — לסיום."
-          : (hint ?? "לחצו על פריט ואז על התוכנית, או גררו אותו. פריטי שולחן — על שולחן; רצפה ותקרה — לכל נקודה.")}
+          ? "לחיצה על התוכנית מניחה את הפריט המסומן. Esc, לחיצה ימנית או לחיצה נוספת על הפריט - לסיום."
+          : (hint ?? "לחצו על פריט ואז על התוכנית, או גררו אותו. פריטי שולחן - על שולחן; רצפה ותקרה - לכל נקודה.")}
       </p>
     </aside>
   );
@@ -509,7 +509,7 @@ function RowsCard({
         role={onArm ? "button" : undefined}
         tabIndex={onArm ? 0 : undefined}
         aria-pressed={onArm ? armed : undefined}
-        title={onArm ? (armed ? "לחיצה נוספת מפסיקה את ההנחה" : "לחיצה — הנחה על התוכנית; גרירה — הנחה אחת") : undefined}
+        title={onArm ? (armed ? "לחיצה נוספת מפסיקה את ההנחה" : "לחיצה - הנחה על התוכנית; גרירה - הנחה אחת") : undefined}
         onClick={onArm ? toggle : undefined}
         onKeyDown={
           onArm
@@ -564,7 +564,7 @@ function FillCard({ active, onClick }: { active: boolean; onClick?: () => void }
         role="button"
         tabIndex={0}
         aria-pressed={active}
-        title={active ? "סגירת מילוי הבמות · Esc" : "מילוי אזור בבמות — סימון האזור על התוכנית"}
+        title={active ? "סגירת מילוי הבמות · Esc" : "מילוי אזור בבמות - סימון האזור על התוכנית"}
         onClick={onClick}
         onKeyDown={(e) => {
           if (e.key !== "Enter" && e.key !== " ") return;
@@ -681,7 +681,7 @@ const ProductRow = memo(function ProductRow({
         role={onArm ? "button" : undefined}
         tabIndex={onArm ? 0 : undefined}
         aria-pressed={onArm ? armed : undefined}
-        title={onArm ? (armed ? "לחיצה נוספת מפסיקה את ההנחה" : "לחיצה — הנחה על התוכנית; גרירה — הנחה אחת") : undefined}
+        title={onArm ? (armed ? "לחיצה נוספת מפסיקה את ההנחה" : "לחיצה - הנחה על התוכנית; גרירה - הנחה אחת") : undefined}
         onClick={onArm ? toggle : undefined}
         onKeyDown={
           onArm

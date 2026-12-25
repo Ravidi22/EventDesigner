@@ -11,6 +11,8 @@
 // to, the item's `at` in the room (or a table's frame, composed by the caller) — the SVG nesting,
 // in data.
 import { applyTransform, compose } from "./frame";
+import { contactRequest, footprintBox } from "./contact";
+import type { Footprint } from "@/lib/studio/footprint";
 import { type BodyNode, type EmitterNode, type LabelNode, type MaterialRef, type NodeTag, type Part, type SceneNode, type Transform, type Vec3 } from "./types";
 
 /** "Draw this geometry here, and share it with everything else that asks with the same key." */
@@ -33,6 +35,13 @@ export interface EmitterRequest {
   radiusMm: number;
   colour: string;
   strength: number;
+  /** A light tied to a point of an arm — Part.tie's reading (plan 2026-12-16 part shapes 7, G7): the rod
+   *  pass moves it as that point of the arm moved, the size pass by that arm's lift. A lamp ties EVERY
+   *  light its head carries, at any f — along the arm (a globe on a gooseneck, a candle on an antler) or
+   *  at its end (f = 1, lamps.ts onArm) — so a lamp's lights never go by `riddenBy`. An untied light at a
+   *  run's end (a candlestick's flame) rides that end by where it stands (`riddenBy`). Never drawn:
+   *  `emit` copies the four fields above alone. */
+  tie?: Part["tie"];
 }
 
 /** What an item builder returns: the item's own one-off parts (in the item's frame), the parts it
@@ -73,6 +82,20 @@ export class SceneCollector {
     if (req.lod) node.lod = req.lod;
     if (req.castShadow !== undefined) node.castShadow = req.castShadow;
     this.shared.set(req.key, node);
+  }
+
+  /** A contact shadow (./contact.ts) under a footprint `widthMm` × `depthMm` centred on `at`'s
+   *  origin, on the floor `at` stands on — merged with every contact of its size in the room. */
+  contact(widthMm: number, depthMm: number, at: Transform, centre?: { x: number; y: number }): void {
+    const req = contactRequest(widthMm, depthMm, centre && (centre.x || centre.y) ? { at: { x: centre.x, y: centre.y, z: 0 }, rotationDeg: 0 } : undefined);
+    if (req) this.instance(req, at);
+  }
+
+  /** A contact under a footprint, at the thing's own transform `at` (`share` of its box — ./contact.ts
+   *  footprintBox). */
+  contactUnder(footprint: Footprint, at: Transform, share = 1): void {
+    const box = footprintBox(footprint, share);
+    this.contact(box.w, box.d, at, box.centre);
   }
 
   emit(e: EmitterRequest, outer?: Transform): void {

@@ -1,28 +1,22 @@
 "use server";
 // The operator's waitlist screen (/admin/access, spec docs/superpowers/specs/2026-12-04-waitlist-design.md).
 //
-// OPERATOR ONLY: every action asks `operatorOf(currentSession())` first and throws otherwise — this
+// OPERATOR ONLY: every action asks requireOperator() (lib/admin/operator.ts) first, which throws otherwise — this
 // is the platform's own desk, not any business's, so it reads across businesses ON PURPOSE (who is
 // waiting) and opens a business FOR someone else (openBusiness, with the answers they gave /welcome).
 import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { accessRequests, platformSettings, users } from "@/lib/db/schema";
-import { currentSession, type Session } from "@/lib/auth/session";
+import { requireOperator } from "@/lib/admin/operator";
 import { openBusiness } from "@/lib/auth/open-business";
 import type { OrgKind } from "@/lib/auth/kinds";
 import { appOrigin } from "@/lib/app-url";
-import { armed, operatorOf, waitlistOpened } from "./gate";
+import { armed, waitlistOpened } from "./gate";
 import { approvedWhatsapp } from "./rules";
 import { sendEmail } from "@/lib/email/send";
 import { sendLater } from "@/lib/email/send-later";
 import { accessApprovedEmail } from "@/lib/email/templates";
-
-async function requireOperator(): Promise<Session> {
-  const session = await currentSession();
-  if (!operatorOf(session)) throw new Error("not an operator");
-  return session;
-}
 
 export interface AccessRow {
   userId: string;

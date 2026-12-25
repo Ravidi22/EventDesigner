@@ -14,6 +14,7 @@ export type AuditAction =
   | "billing.cancelled"
   | "billing.credited"
   | "billing.original_marked"
+  | "billing.entity_changed"
   | "event.deleted"
   | "product.deleted"
   | "export.downloaded"
@@ -22,7 +23,20 @@ export type AuditAction =
   | "security.password_changed"
   | "security.2fa_on"
   | "security.2fa_off"
-  | "security.email_changed";
+  | "security.email_changed"
+  | "ai.connected"
+  | "ai.disconnected"
+  | "ai.products_created"
+  | "ai.product_updated"
+  | "ai.supplier_saved"
+  | "ai.event_created"
+  | "ai.event_updated"
+  | "ai.design_changed"
+  | "ai.quote_draft_saved"
+  | "admin.viewed"
+  | "admin.verification_resent"
+  | "admin.person_disabled"
+  | "admin.person_restored";
 
 /** Every action, in the order the screen's groups list them. */
 export const AUDIT_ACTIONS: readonly AuditAction[] = [
@@ -38,6 +52,7 @@ export const AUDIT_ACTIONS: readonly AuditAction[] = [
   "billing.cancelled",
   "billing.credited",
   "billing.original_marked",
+  "billing.entity_changed",
   "event.deleted",
   "product.deleted",
   "export.downloaded",
@@ -47,10 +62,23 @@ export const AUDIT_ACTIONS: readonly AuditAction[] = [
   "security.2fa_on",
   "security.2fa_off",
   "security.email_changed",
+  "ai.connected",
+  "ai.disconnected",
+  "ai.products_created",
+  "ai.product_updated",
+  "ai.supplier_saved",
+  "ai.event_created",
+  "ai.event_updated",
+  "ai.design_changed",
+  "ai.quote_draft_saved",
+  "admin.viewed",
+  "admin.verification_resent",
+  "admin.person_disabled",
+  "admin.person_restored",
 ];
 
 /** The screen's filter chips (spec §5.9). */
-export type AuditGroup = "people" | "places" | "documents" | "deletions" | "account";
+export type AuditGroup = "people" | "places" | "documents" | "deletions" | "account" | "ai" | "eve";
 
 export const AUDIT_GROUP: Record<AuditAction, AuditGroup> = {
   "member.invited": "people",
@@ -65,6 +93,10 @@ export const AUDIT_GROUP: Record<AuditAction, AuditGroup> = {
   "billing.cancelled": "documents",
   "billing.credited": "documents",
   "billing.original_marked": "documents",
+  // EVE-136: a legal entity added, edited or removed, or a venue moved onto one — whose name, number
+  // and bank account the next document prints. Also every series' start (setCounterStart): an
+  // entity's, and the business's own against the organisation (EVE-162).
+  "billing.entity_changed": "documents",
   "event.deleted": "deletions",
   "product.deleted": "deletions",
   "export.downloaded": "account",
@@ -74,6 +106,22 @@ export const AUDIT_GROUP: Record<AuditAction, AuditGroup> = {
   "security.2fa_on": "account",
   "security.2fa_off": "account",
   "security.email_changed": "account",
+  // AI connections (EVE-117): one row per approval and per tool call that wrote, never per product.
+  // Their own chip (PR #53 review): what an AI did to the catalog is not a password change.
+  "ai.connected": "ai",
+  "ai.disconnected": "ai",
+  "ai.products_created": "ai",
+  "ai.product_updated": "ai",
+  "ai.supplier_saved": "ai",
+  "ai.event_created": "ai",
+  "ai.event_updated": "ai",
+  "ai.design_changed": "ai",
+  "ai.quote_draft_saved": "ai",
+  // Eve's own team acting on the business (EVE-41): written with actorUserId null, the line says who.
+  "admin.viewed": "eve",
+  "admin.verification_resent": "eve",
+  "admin.person_disabled": "eve",
+  "admin.person_restored": "eve",
 };
 
 export const AUDIT_GROUP_LABEL: Record<AuditGroup, string> = {
@@ -82,6 +130,8 @@ export const AUDIT_GROUP_LABEL: Record<AuditGroup, string> = {
   documents: "מסמכים",
   deletions: "מחיקות",
   account: "חשבון",
+  ai: "חיבורי AI",
+  eve: "צוות Eve",
 };
 
 /** The people a row's line names, as they were when it was written. A person is never written into

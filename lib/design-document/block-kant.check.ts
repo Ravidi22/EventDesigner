@@ -1,0 +1,393 @@
+// npm run check:block-kant — a קאנט on a block runs round the block's outline (EVE-160,
+// ./block-kant.ts): one band drawn and billed for the whole block, no band down the seams, its sides
+// picked on the outline and kept through a reload and a table added; a table alone exactly as before.
+import type { DesignTable, Placement, Point } from "./types";
+import { emptyDocument } from "./types";
+import type { Product } from "@/lib/catalog/types";
+import { primeCatalog } from "@/lib/catalog/storage";
+import { KANT_LOOK, blockSpotsEach, dressBlockOf, dressingSpots, kantRunIn, kantTableOfTable } from "@/components/footprint-shape";
+import { kantRunMm, kantSegments, kantSidePoints, sideCount, tableSides, toggleKantSide } from "@/lib/catalog/kant";
+import { apply } from "./actions";
+import { measureTotals } from "./measure";
+import { measureContext } from "@/lib/outputs/lookup";
+import { tableKits } from "@/lib/outputs/table-kits";
+import { SceneCollector } from "@/lib/scene/collect";
+import { dressingOf } from "@/lib/scene/tables";
+import type { BodyNode } from "@/lib/scene/types";
+import { kantRuns, loneKantRun, type KantRun } from "./block-kant";
+import { serverMeasureContext } from "@/lib/suppliers/demand";
+import { copySelection, pasteInto } from "@/lib/studio/clipboard";
+
+let failed = 0;
+const assert = (ok: boolean, what: string, detail?: unknown) => {
+  if (ok) console.log(`  ok   ${what}`);
+  else {
+    failed++;
+    console.error(`  FAIL ${what}${detail === undefined ? "" : ` - ${JSON.stringify(detail)}`}`);
+  }
+};
+const near = (a: number, b: number, tol = 1) => Math.abs(a - b) <= tol;
+
+// ── the catalog: tables, and a קאנט priced by the metre ─────────────────────────────────────────
+const base = { layer: "floor" as const, categoryFields: { seats: 8 }, styleTags: [], variants: [] };
+const products: Product[] = [
+  { ...base, id: "rect", name: "שולחן 240×120", category: "tables", dimensions: { widthMm: 2400, depthMm: 1200, heightMm: 750 } },
+  { ...base, id: "long", name: "שולחן 360×120", category: "tables", dimensions: { widthMm: 3600, depthMm: 1200, heightMm: 750 } },
+  { ...base, id: "round", name: "עגול 180", category: "tables", dimensions: { widthMm: 1800, depthMm: 1800, diameterMm: 1800, heightMm: 750 } },
+  { ...base, id: "round120", name: "עגול 120", category: "tables", dimensions: { widthMm: 1200, depthMm: 1200, diameterMm: 1200, heightMm: 750 } },
+  { id: "kant", name: "קאנט לבן", category: "table-edges", layer: "table", priceUnit: "m", unitPrice: 50, dimensions: { widthMm: 1000, depthMm: 50, heightMm: 150 }, categoryFields: {}, styleTags: [], variants: [] },
+  { id: "kant-gold", name: "קאנט זהב", category: "table-edges", layer: "table", priceUnit: "m", unitPrice: 60, dimensions: { widthMm: 1000, depthMm: 50, heightMm: 150 }, categoryFields: {}, styleTags: [], variants: [] },
+  // …and one sold by the piece: a קאנט per table, whatever its sides.
+  { id: "kant-unit", name: "קאנט ליחידה", category: "table-edges", layer: "table", priceUnit: "unit", unitPrice: 300, dimensions: { widthMm: 1000, depthMm: 50, heightMm: 150 }, categoryFields: {}, styleTags: [], variants: [] },
+];
+primeCatalog(products);
+
+const table = (id: string, variantId: string, x: number, y: number, rotation = 0, groupId?: string): DesignTable => ({
+  id,
+  type: variantId.startsWith("round") ? "round" : "rect",
+  number: 1,
+  position: { x, y },
+  rotation,
+  seats: 8,
+  variantId,
+  ...(groupId ? { groupId } : {}),
+});
+const kant = (id: string, tableId: string, extra: Partial<Placement> = {}): Placement => ({ id, variantId: "kant", layer: "table", quantity: 1, tableId, position: { x: 0, y: 0 }, rotation: 0, scale: 1, ...extra });
+/** A document as the studio saves one: every block's group listed (`pruneGroups` keeps the two in step). */
+const docOf = (tables: DesignTable[], placements: Placement[]) => ({ ...emptyDocument(), tables, placements, groups: [...new Set(tables.flatMap((t) => (t.groupId ? [t.groupId] : [])))].map((id) => ({ id })) });
+type Doc = ReturnType<typeof docOf>;
+
+/** What the plan draws: every table's spots, as the canvas and the printed map lay them. */
+const drawn = (doc: Doc) => {
+  const chipsOf = (id: string) => doc.placements.filter((p) => p.tableId === id);
+  return doc.tables.flatMap((t) => dressingSpots(t, chipsOf(t.id), dressBlockOf(doc.tables, t, chipsOf)).map((sp) => ({ ...sp, tableId: t.id })));
+};
+/** A spot's strips in the room. */
+const stripsInRoom = (sp: ReturnType<typeof drawn>[number]): Point[][] => {
+  const parts = sp.footprint?.kind === "multi" ? sp.footprint.parts.map((q) => q.outline) : [];
+  const c = Math.cos((sp.rotation * Math.PI) / 180);
+  const s = Math.sin((sp.rotation * Math.PI) / 180);
+  return parts.map((ring) => ring.map((q) => ({ x: sp.at.x + q.x * c - q.y * s, y: sp.at.y + q.x * s + q.y * c })));
+};
+const mid = (ring: Point[]) => ({ x: ring.reduce((n, q) => n + q.x, 0) / ring.length, y: ring.reduce((n, q) => n + q.y, 0) / ring.length });
+/** Inside a table's top (a box of w × d about its centre, turned). */
+const onTop = (t: DesignTable, p: Point) => {
+  const w = t.variantId === "long" ? 3600 : t.variantId === "round" ? 1800 : 2400;
+  const d = t.variantId === "round" ? 1800 : 1200;
+  if (t.variantId === "round") return Math.hypot(p.x - t.position.x, p.y - t.position.y) < 900 - 1;
+  const r = (-(t.rotation ?? 0) * Math.PI) / 180;
+  const x = (p.x - t.position.x) * Math.cos(r) - (p.y - t.position.y) * Math.sin(r);
+  const y = (p.x - t.position.x) * Math.sin(r) + (p.y - t.position.y) * Math.cos(r);
+  return Math.abs(x) < w / 2 - 1 && Math.abs(y) < d / 2 - 1;
+};
+const ctxOf = (doc: Doc) => measureContext(undefined, doc);
+const metres = (doc: Doc) => measureTotals(doc, ctxOf(doc)).get("kant") ?? 0;
+
+/** A point of a run's frame in the room, to the mm. */
+const roomOf = (r: KantRun, q: Point): Point => {
+  const c = Math.cos((r.rotation * Math.PI) / 180);
+  const s = Math.sin((r.rotation * Math.PI) / 180);
+  return { x: Math.round(r.centre.x + q.x * c - q.y * s), y: Math.round(r.centre.y + q.x * s + q.y * c) };
+};
+const everySide = (r: KantRun) => Array.from({ length: sideCount(r.table) }, (_, i) => i);
+/** The side of a run's outline that lies, all of it, along y = `y` in the room. */
+const sideAtY = (r: KantRun, y: number) => everySide(r).find((i) => kantSegments(r.table, [i]).every(([a, b]) => near(roomOf(r, a).y, y) && near(roomOf(r, b).y, y)));
+/** Every segment the run's band is on lies along y = `y` in the room. */
+const onlyAtY = (r: KantRun, y: number) => kantSegments(r.table, r.sides).every(([a, b]) => near(roomOf(r, a).y, y) && near(roomOf(r, b).y, y));
+/** Sides picked on the block, as the studio's picker writes them (studio-screen's setKantSides). */
+const pick = (doc: Doc, id: string, sides: number[]): Doc => {
+  const run = kantRunIn(doc, doc.placements.find((p) => p.id === id)!)!;
+  return apply(doc, { type: "setKantBlockSides", ids: [...run.block!.group], points: kantSidePoints(run.table, sides, run.block!.widthMm, run.block!.depthMm), frame: run.rotation }) as Doc;
+};
+/** A table deleted, and what is on it. */
+const without = (doc: Doc, tableId: string): Doc => ({ ...doc, tables: doc.tables.filter((t) => t.id !== tableId), placements: doc.placements.filter((p) => p.tableId !== tableId) });
+const runOf = (doc: Doc, id: string) => kantRunIn(doc, doc.placements.find((p) => p.id === id)!)!;
+
+// ── a head table of two: ONE band round the pair, none down the seam ───────────────────────────
+console.log("- a head table of two 240×120s -");
+const pair = [table("a", "rect", 0, 0, 0, "g"), table("b", "rect", 2400, 0, 0, "g")];
+{
+  const doc = docOf(pair, [kant("k1", "a")]);
+  const spots = drawn(doc).filter((sp) => sp.p.variantId === "kant");
+  assert(spots.length === 1, "one band is drawn", spots.length);
+  const strips = spots.flatMap(stripsInRoom);
+  const over = strips.filter((ring) => pair.some((t) => onTop(t, mid(ring))));
+  assert(strips.length > 0 && over.length === 0, "…and none of it lies over a table top (no band down the seam)", over.length);
+  const ctx = ctxOf(doc);
+  assert(near(ctx.edgeRunMm!(doc.placements[0])!, 12000), "billed by the outline: 4.8 + 4.8 + 1.2 + 1.2 = 12 m (alone each, 7.2)", ctx.edgeRunMm!(doc.placements[0]));
+  const run = kantRunIn(doc, doc.placements[0])!;
+  assert(!!run.block && sideCount(run.table) === 4 && !run.table.sideOf, "its sides are the outline's: the four of a rectangle", sideCount(run.table));
+  // The room builds the same band.
+  const out = new SceneCollector();
+  const chipsOf = (id: string) => doc.placements.filter((p) => p.tableId === id);
+  for (const t of doc.tables) dressingOf(doc, t, chipsOf, 750, true, out);
+  const bodies = out.nodes().filter((n): n is BodyNode => n.kind === "body" && n.id === "k1");
+  assert(bodies.length === 1, "the room builds one band", bodies.length);
+  const at = bodies[0]?.instances[0]?.at;
+  const roomStrips = (bodies[0]?.parts ?? []).flatMap((part) => ("outline" in part && part.outline && "outline" in part.outline ? [part.outline.outline as Point[]] : [])).map((ring) => ring.map((q) => ({ x: (at?.x ?? 0) + q.x, y: (at?.y ?? 0) + q.y })));
+  assert(roomStrips.length > 0 && roomStrips.every((ring) => !pair.some((t) => onTop(t, mid(ring)))), "…round the outline, none of it over a table top", roomStrips.length);
+  assert(!!at && near(at.x, 1200) && near(at.y, 0), "…about the block's middle", at);
+}
+
+// ── an old document: a קאנט on EACH member ─────────────────────────────────────────────────────
+console.log("- an old block, a קאנט on each member -");
+{
+  const doc = docOf(pair, [kant("k1", "a"), kant("k2", "b")]);
+  assert(drawn(doc).filter((sp) => sp.p.variantId === "kant").length === 1, "the two are one band on the plan");
+  assert(near(metres(doc), 12, 0.001), "…billed once round the outline: 12 m, not 14.4", metres(doc));
+  const ctx = ctxOf(doc);
+  const kit = tableKits(doc, undefined, ctx.absorbed).find((k) => k.units.some((u) => u.tableIds.includes("a")));
+  assert(kit?.items.find((i) => i.variantId === "kant")?.quantity === 1, "…and the crew's card carries it once", kit?.items);
+  const front = docOf(pair, [kant("k1", "a", { edgeSides: [0] }), kant("k2", "b", { edgeSides: [0] })]);
+  const run = kantRunIn(front, front.placements[0])!;
+  assert(JSON.stringify(run.sides) === "[0]" && near(metres(front), 4.8, 0.001), "each picked on its front alone: the block's front, 4.8 m", { sides: run.sides, m: metres(front) });
+  const ends = docOf(pair, [kant("k1", "a", { edgeSides: [1] })]);
+  // A's right end is the seam now: nothing of it on the outline, so the band runs every side.
+  assert(kantRunIn(ends, ends.placements[0])!.sides === undefined, "a side that is a seam now names nothing, and the band runs every side");
+  // Two rows on one block: not edged as one (two bands round one outline would overlap, and bill the
+  // shared sides twice); each its own table, as a block not dressed alike keeps each member's cloth.
+  const two = docOf(pair, [kant("k1", "a"), { ...kant("k2", "b"), variantId: "kant-gold" }]);
+  const twoRuns = two.placements.map((p) => kantRunIn(two, p)!);
+  assert(drawn(two).filter((sp) => sp.p.variantId.startsWith("kant")).length === 2 && twoRuns.every((r) => !r.block && r.shown), "two different rows: each runs its own table, as before");
+  const twoCtx = ctxOf(two);
+  assert(near(twoCtx.edgeRunMm!(two.placements[0])! + twoCtx.edgeRunMm!(two.placements[1])!, 14400), "…billed as before, 7.2 m each, never twice round the outline", two.placements.map((p) => twoCtx.edgeRunMm!(p)));
+}
+
+// ── sides picked on the block: stored as shares, kept through a reload and a third table ────────
+console.log("- sides picked on the block -");
+{
+  let doc: Doc = docOf(pair, [kant("k1", "a"), kant("k2", "b")]);
+  let run = kantRunIn(doc, doc.placements[0])!;
+  const next = toggleKantSide(run.table, run.sides, 1); // the right end off
+  doc = apply(doc, { type: "setKantBlockSides", ids: [...run.block!.group], points: kantSidePoints(run.table, next!, run.block!.widthMm, run.block!.depthMm), frame: run.rotation }) as Doc;
+  assert(doc.placements.every((p) => p.blockSides?.length === 3), "written to every קאנט of the band", doc.placements.map((p) => p.blockSides));
+  assert(near(metres(doc), 10.8, 0.001), "the right end off: 10.8 m", metres(doc));
+  const reloaded = JSON.parse(JSON.stringify(doc)) as Doc;
+  run = kantRunIn(reloaded, reloaded.placements[0])!;
+  assert(JSON.stringify(run.sides) === "[0,2,3]", "…and after a reload, the same sides", run.sides);
+  // A third table pushed onto the right end: the front is still the front, the far end still off.
+  const three = { ...reloaded, tables: [...reloaded.tables, table("c", "rect", 4800, 0, 0, "g")] };
+  run = kantRunIn(three, three.placements[0])!;
+  assert(JSON.stringify(run.sides) === "[0,2,3]" && near(metres(three), 7.2 + 7.2 + 1.2, 0.001), "a third table pushed on: front, back and the left end, 15.6 m", { sides: run.sides, m: metres(three) });
+  // Every side again: neither list is left.
+  const all = apply(reloaded, { type: "setKantBlockSides", ids: ["k1", "k2"], points: null, frame: 0 }) as Doc;
+  assert(all.placements.every((p) => p.blockSides === undefined && p.blockSidesTurns === undefined && p.edgeSides === undefined), "every side again leaves no list behind");
+  // A hand-made action: points held to the box, junk dropped.
+  const junk = apply(reloaded, { type: "setKantBlockSides", ids: ["k1"], points: [{ x: 9, y: -9 }, { x: NaN, y: 0 } as Point], frame: 0 }) as Doc;
+  assert(JSON.stringify(junk.placements[0].blockSides) === JSON.stringify([{ x: 1, y: -1 }]), "a stored point is held to the box, and a broken one dropped", junk.placements[0].blockSides);
+  // Pulled apart: each runs its own table again.
+  const apart = { ...reloaded, tables: [pair[0], { ...pair[1], position: { x: 5000, y: 0 } }] };
+  const lone = kantRunIn(apart, apart.placements[0])!;
+  assert(!lone.block && lone.shown && near(metres(apart), 14.4, 0.001), "pulled apart: each its own table again, 7.2 m each", { block: !!lone.block, m: metres(apart) });
+  // A table picked on alone forgets a block's pick.
+  const own = apply(reloaded, { type: "setPlacementEdgeSides", id: "k1", sides: [0] }) as Doc;
+  // A placement that names no side, beside one that names its front: it runs every side, so the band does.
+  const mixed = docOf(pair, [kant("k1", "a", { edgeSides: [0] }), kant("k2", "b")]);
+  assert(runOf(mixed, "k1").sides === undefined && near(metres(mixed), 12, 0.001), "a קאנט that names no side, beside one that does: every side, 12 m", { sides: runOf(mixed, "k1").sides, m: metres(mixed) });
+  assert(own.placements[0].blockSides === undefined && own.placements[0].blockSidesTurns === undefined && JSON.stringify(own.placements[0].edgeSides) === "[0]", "a side picked on a lone table drops the block's pick");
+}
+
+// ── the block's frame is its FIRST member's, and that member can go ─────────────────────────────
+console.log("- picked on a block whose first table faces another way -");
+{
+  // An L: A stands up the left (turned a quarter, and first), B and C run along the bottom.
+  const ell = [table("A", "rect", -600, 1200, 90, "g"), table("B", "rect", 1200, 0, 0, "g"), table("C", "rect", 3600, 0, 0, "g")];
+  let doc = docOf(ell, [kant("kA", "A"), kant("kB", "B"), kant("kC", "C")]);
+  const r = runOf(doc, "kA");
+  const bottom = sideAtY(r, -600);
+  assert(!!r.block && r.rotation === 90 && bottom !== undefined, "the L's frame is its first table's, turned a quarter", { rotation: r.rotation, bottom });
+  doc = pick(doc, "kA", [bottom!]);
+  assert(near(metres(doc), 4.8, 0.001) && doc.placements.every((p) => Object.keys(p.blockSidesTurns ?? {}).length === 3), "only its bottom: 4.8 m, the frame kept on every קאנט against every table", { m: metres(doc), turns: doc.placements.map((p) => p.blockSidesTurns) });
+  const gone = without(doc, "A");
+  const r2 = runOf(gone, "kB");
+  assert(r2.rotation === 0 && onlyAtY(r2, -600) && near(metres(gone), 4.8, 0.001), "the turned first table deleted: still the bottom, 4.8 m (not B+C's far end, 1.2)", { rotation: r2.rotation, sides: r2.sides, m: metres(gone) });
+
+  // A row: A turned round (and first), then B and C.
+  const row = [table("A", "rect", 0, 0, 180, "g"), table("B", "rect", 2400, 0, 0, "g"), table("C", "rect", 4800, 0, 0, "g")];
+  let rd = docOf(row, [kant("kA", "A"), kant("kB", "B"), kant("kC", "C")]);
+  const rr = runOf(rd, "kA");
+  const front = sideAtY(rr, -600);
+  assert(rr.rotation === 180 && front !== undefined, "the row's frame is its first table's, turned round", rr.rotation);
+  rd = pick(rd, "kA", [front!]);
+  assert(onlyAtY(runOf(rd, "kA"), -600) && near(metres(rd), 7.2, 0.001), "only its front: 7.2 m", metres(rd));
+  // The same points kept against another frame name another side: the frame is part of what a
+  // block's runs are remembered by.
+  const otherFrame = { ...rd, placements: rd.placements.map((p) => (p.id === "kA" ? { ...p, blockSidesTurns: { A: 180, B: 0, C: 0 } } : p)) };
+  assert(onlyAtY(runOf(otherFrame, "kA"), 600), "the same points in a frame turned round: the back", runOf(otherFrame, "kA").sides);
+  const rowGone = without(rd, "A");
+  assert(onlyAtY(runOf(rowGone, "kB"), -600) && near(metres(rowGone), 4.8, 0.001), "the turned first table deleted: still the front, 4.8 m (not the back)", { sides: runOf(rowGone, "kB").sides, m: metres(rowGone) });
+  const reordered = { ...rd, tables: [rd.tables[1], rd.tables[2], rd.tables[0]] };
+  const ro = runOf(reordered, "kB");
+  assert(ro.rotation === 0 && onlyAtY(ro, -600) && near(metres(reordered), 7.2, 0.001), "the same tables in another order (B first now): still the front", { rotation: ro.rotation, m: metres(reordered) });
+
+  // Pulled apart, and joined again: without A, and then all three in a new block.
+  const split = apply(rd, { type: "ungroup", groupId: "g" }) as Doc;
+  assert(split.placements.every((p) => !runOf(split, p.id).block), "pulled apart: each its own table");
+  const pairAgain = apply(split, { type: "group", refs: [{ kind: "table", id: "B" }, { kind: "table", id: "C" }], groupId: "g2" }) as Doc;
+  const pa = runOf(pairAgain, "kB");
+  assert(!!pa.block && onlyAtY(pa, -600) && near(ctxOf(pairAgain).edgeRunMm!(pairAgain.placements.find((p) => p.id === "kB")!)!, 4800), "B and C joined again without A: the front, 4.8 m", { sides: pa.sides });
+  const allAgain = apply(split, { type: "group", refs: ["A", "B", "C"].map((id) => ({ kind: "table" as const, id })), groupId: "g3" }) as Doc;
+  assert(onlyAtY(runOf(allAgain, "kA"), -600) && near(metres(allAgain), 7.2, 0.001), "all three joined again: the front, 7.2 m", metres(allAgain));
+
+  // The band dragged onto another table of the block, the block standing still (block dressing
+  // hands a dragged item to the table it is let go over: arrangeOnTables).
+  let moved = pick(docOf(row, [kant("kA", "A")]), "kA", [front!]);
+  moved = apply(moved, { type: "arrangeOnTables", positions: [{ id: "kA", tableId: "C", position: { x: 0, y: 0 } }] }) as Doc;
+  assert(moved.placements[0].tableId === "C" && onlyAtY(runOf(moved, "kA"), -600) && near(metres(moved), 7.2, 0.001), "the band dragged onto another table of the block: still the front, 7.2 m", { sides: runOf(moved, "kA").sides, m: metres(moved) });
+  // One table that is not the first turned by itself, while no קאנט stands on the first: pulled
+  // apart, B turned round in place, joined again. With a קאנט on B alone, and on B and C.
+  const plain = [table("A", "rect", 0, 0, 0, "g"), table("B", "rect", 2400, 0, 0, "g"), table("C", "rect", 4800, 0, 0, "g")];
+  for (const on of [["B"], ["B", "C"]]) {
+    let d = docOf(plain, on.map((id) => kant(`k${id}`, id)));
+    d = pick(d, `k${on[0]}`, [sideAtY(runOf(d, `k${on[0]}`), -600)!]);
+    d = apply(d, { type: "ungroup", groupId: "g" }) as Doc;
+    d = apply(d, { type: "rotateTable", id: "B", rotation: 180 }) as Doc;
+    d = apply(d, { type: "group", refs: ["A", "B", "C"].map((id) => ({ kind: "table" as const, id })), groupId: "g5" }) as Doc;
+    const turnedAlone = runOf(d, "kB");
+    assert(!!turnedAlone.block && onlyAtY(turnedAlone, -600) && near(metres(d), 7.2, 0.001), `B turned round by itself (a קאנט on ${on.join(" and ")}): still the front, 7.2 m`, { sides: turnedAlone.sides, m: metres(d) });
+  }
+
+  // The FIRST table turned by itself: in a block of three the other two outvote it; in a pair a tie
+  // goes to the first table, and the pick turns with it, as the block's frame does.
+  {
+    let d = pick(docOf(plain, [kant("kA", "A"), kant("kB", "B")]), "kA", [0]);
+    const frontNow = onlyAtY(runOf(d, "kA"), -600);
+    d = apply(d, { type: "rotateTable", id: "A", rotation: 180 }) as Doc;
+    assert(frontNow && onlyAtY(runOf(d, "kA"), -600), "the first of three turned round by itself: outvoted, still the front", runOf(d, "kA").sides);
+    let two = pick(docOf(pair, [kant("k1", "a")]), "k1", [0]);
+    const pairFront = onlyAtY(runOf(two, "k1"), -600);
+    two = apply(two, { type: "rotateTable", id: "a", rotation: 180 }) as Doc;
+    assert(pairFront && onlyAtY(runOf(two, "k1"), 600), "the first of a pair turned round by itself: a tie, the first table's, so the back (as before)", runOf(two, "k1").sides);
+  }
+  // The whole block turned round its middle: the pick turns with it.
+  const whole = { ...rd, tables: rd.tables.map((t) => ({ ...t, position: { x: 4800 - t.position.x, y: -t.position.y }, rotation: ((t.rotation ?? 0) + 180) % 360 })) };
+  assert(onlyAtY(runOf(whole, "kA"), 600) && near(metres(whole), 7.2, 0.001), "the whole block turned round: the picked side turns with it, now along y = +600", runOf(whole, "kA").sides);
+  // Copied and pasted, then the copy's first table deleted: the copy keeps the pick (its frame is
+  // kept against the COPIES of the tables).
+  {
+    let k = 0;
+    const clip = pasteInto(copySelection(rd, ["A", "B", "C"].map((id) => ({ kind: "table" as const, id })), () => false), { dx: 0, dy: 3000, firstNumber: 9, newId: () => `n${k++}` });
+    const both = { ...rd, tables: [...rd.tables, ...clip.tables], placements: [...rd.placements, ...clip.placements], groups: [...(rd.groups ?? []), ...clip.groups] } as Doc;
+    const firstCopy = clip.tables.find((t) => t.rotation === 180)!;
+    const copyGone = without(both, firstCopy.id);
+    const pastedKant = copyGone.placements.find((p) => clip.placements.some((c) => c.id === p.id))!;
+    const pr = runOf(copyGone, pastedKant.id);
+    assert(!!pr.block && onlyAtY(pr, 2400), "a pasted copy of the block, its turned first table deleted: still its front", pr.sides);
+  }
+
+  // Not only quarters: a round turned an eighth first (its facing shows nowhere) on a U. Every side
+  // of it, picked alone, is the same side when another table is first, the outline turned back an
+  // eighth and boxed again THERE (the box of a turned outline is not centred where it was).
+  const uRound = [table("R", "round120", 0, -600, 45, "g"), table("A", "rect", 0, 0, 0, "g"), table("B", "rect", -1800, 1200, 90, "g"), table("C", "rect", 1800, 1200, 90, "g")];
+  const ud = docOf(uRound, uRound.map((t) => kant(`k${t.id}`, t.id)));
+  const u0 = runOf(ud, "kR");
+  const segsIn = (r: KantRun, sides: number[] | undefined) => kantSegments(r.table, sides).map(([a, b]) => [roomOf(r, a), roomOf(r, b)]);
+  const sameSegs = (a: Point[][], b: Point[][]) => a.length === b.length && a.every(([p, q]) => b.some(([u, v]) => near(p.x, u.x, 3) && near(p.y, u.y, 3) && near(q.x, v.x, 3) && near(q.y, v.y, 3)));
+  const misread = everySide(u0).filter((i) => {
+    const picked = pick(ud, "kR", [i]);
+    const later = { ...picked, tables: [...picked.tables.slice(1), picked.tables[0]] };
+    const u1 = runOf(later, "kA");
+    return !sameSegs(segsIn(u0, [i]), segsIn(u1, u1.sides));
+  });
+  assert(u0.rotation === 45 && sideCount(u0.table) > 10 && misread.length === 0, "a first table turned an eighth: every side of a U picked alone is the same side with another table first", { rotation: u0.rotation, n: sideCount(u0.table), misread });
+
+  // A pick kept before the frame was (no blockSidesTurns): read in the block's frame now, as it was.
+  const before = { ...rd, placements: rd.placements.map(({ blockSidesTurns: _t, ...p }) => p) };
+  assert(onlyAtY(runOf(before, "kA"), -600), "a pick with no frame kept reads in the block's frame now, as before");
+  // Old per-table picks, the tables facing different ways: each table's own front, on the outline.
+  const perTable = docOf(row, [kant("kA", "A", { edgeSides: [0] }), kant("kB", "B", { edgeSides: [0] })]);
+  const pt = runOf(perTable, "kA");
+  assert(pt.sides?.length === 2 && sideAtY(pt, 600) !== undefined && pt.sides.includes(sideAtY(pt, 600)!) && pt.sides.includes(sideAtY(pt, -600)!) && near(metres(perTable), 14.4, 0.001), "picked per table, A turned round: A's own front is the block's back, B's the front, 14.4 m", { sides: pt.sides, m: metres(perTable) });
+  const ptGone = without(perTable, "A");
+  assert(onlyAtY(runOf(ptGone, "kB"), -600) && near(metres(ptGone), 4.8, 0.001), "…A deleted: B's own front, 4.8 m", metres(ptGone));
+}
+
+// ── what a drag across the block writes back ────────────────────────────────────────────────────
+console.log("- a drag across a block -");
+{
+  const doc = docOf(pair, [kant("k1", "a"), kant("k2", "b")]);
+  const chipsOf = (id: string) => doc.placements.filter((p) => p.tableId === id);
+  const back = blockSpotsEach(
+    doc.tables.map((t) => ({ table: t, chips: chipsOf(t.id) })),
+    dressBlockOf(doc.tables, doc.tables[0], chipsOf),
+  );
+  const k1 = back.find((s) => s.sp.p.id === "k1");
+  assert(!!k1 && k1.tableId === "a" && k1.sp.local.x === 0 && k1.sp.local.y === 0 && back.some((s) => s.sp.p.id === "k2" && s.tableId === "b"), "every קאנט is read back on its own table, at its own place, never the block's middle", k1?.sp.local);
+}
+
+// ── money: by the metre the band once, by the unit a piece each ─────────────────────────────────
+console.log("- billed by the unit, and by procurement -");
+{
+  const units = docOf(pair, [{ ...kant("k1", "a"), variantId: "kant-unit" }, { ...kant("k2", "b"), variantId: "kant-unit" }]);
+  assert(drawn(units).filter((sp) => sp.p.variantId === "kant-unit").length === 1, "a קאנט sold by the unit: still ONE band drawn round the block");
+  assert(measureTotals(units, ctxOf(units)).get("kant-unit") === 2, "…but billed a piece per קאנט, 2, as before", measureTotals(units, ctxOf(units)).get("kant-unit"));
+  const kit = tableKits(units, undefined, ctxOf(units).absorbed).find((k) => k.units.some((u) => u.tableIds.includes("a")));
+  assert(kit?.items.find((i) => i.variantId === "kant-unit")?.quantity === 2, "…and the crew's card carries both", kit?.items);
+  // Procurement measures off the product ROWS (lib/suppliers/demand.ts): the same band, once.
+  const byVariant = new Map(products.map((p) => [p.id, p]));
+  // (As the studio saves them: with their stored size, what the server reads a lone table by.)
+  const metred = docOf(pair.map((t) => ({ ...t, widthMm: 2400, depthMm: 1200 })), [kant("k1", "a"), kant("k2", "b")]);
+  assert(near(measureTotals(metred, serverMeasureContext(byVariant, undefined, metred)).get("kant") ?? 0, 12, 0.001), "procurement buys the band once round the outline: 12 m, not 14.4", measureTotals(metred, serverMeasureContext(byVariant, undefined, metred)).get("kant"));
+  assert(measureTotals(units, serverMeasureContext(byVariant, undefined, units)).get("kant-unit") === 2, "…and a piece per קאנט sold by the unit, 2");
+}
+
+// ── shapes that are not a rectangle ──────────────────────────────────────────────────────────────
+console.log("- an L, a U, a round end -");
+{
+  const ell = [table("a", "rect", 0, 0, 0, "g"), table("b", "rect", 1800, 600, 90, "g")];
+  const doc = docOf(ell, [kant("k1", "a")]);
+  const run = kantRunIn(doc, doc.placements[0])!;
+  assert(sideCount(run.table) === 6, "an L has six sides", sideCount(run.table));
+  assert(near(kantRunMm(run.table, undefined), 12000, 2), "…and runs its perimeter, 12 m", kantRunMm(run.table, undefined));
+  const strips = drawn(doc).filter((sp) => sp.p.id === "k1").flatMap(stripsInRoom);
+  assert(strips.length > 0 && strips.every((ring) => !ell.some((t) => onTop(t, mid(ring)))), "…every strip outside the tables, the inside corner too");
+
+  const u = [table("a", "long", 0, 0, 0, "g"), table("b", "rect", -1200, 1800, 90, "g"), table("c", "rect", 1200, 1800, 90, "g")];
+  const ud = docOf(u, [kant("k1", "a")]);
+  const ur = kantRunIn(ud, ud.placements[0])!;
+  // 3.6 across the bottom, 3.6 up each outer side, 1.2 across each arm's top, 2.4 down each arm's
+  // inside, 1.2 across the inside of the bottom: 19.2 m.
+  assert(sideCount(ur.table) === 8 && near(kantRunMm(ur.table, undefined), 19200, 2), "a U has eight sides and runs 19.2 m", { n: sideCount(ur.table), mm: kantRunMm(ur.table, undefined) });
+  const us = drawn(ud).filter((sp) => sp.p.id === "k1").flatMap(stripsInRoom);
+  assert(us.every((ring) => !u.some((t) => onTop(t, mid(ring)))), "…its inner sides hang outside the arms, not inside them");
+
+  const dEnd = [table("a", "rect", 0, 0, 0, "g"), table("r", "round", 1200, 0, 0, "g")];
+  const dd = docOf(dEnd, [kant("k1", "a")]);
+  const dr = kantRunIn(dd, dd.placements[0])!;
+  const ring = tableSides(dr.table).points;
+  const far = ring.reduce((best, q, i) => (q.x > ring[best].x ? i : best), 0);
+  const arcSide = dr.table.sideOf![far];
+  const arcSegments = dr.table.sideOf!.filter((s) => s === arcSide).length;
+  assert(!!dr.block && arcSegments > 10, "a round pushed onto the end: its arc is ONE side, not dozens", arcSegments);
+  // A half-round end as deep as the table: the straight sides run into the arc without a corner,
+  // and still front, arc, back and far end are four sides (the length jump at the slight turn).
+  const half = [table("a", "rect", 0, 0, 0, "g"), table("r", "round120", 1200, 0, 0, "g")];
+  const hd = docOf(half, [kant("k1", "a")]);
+  const hr = kantRunIn(hd, hd.placements[0])!;
+  const hRing = tableSides(hr.table).points;
+  const hFar = hRing.reduce((best, q, i) => (q.x > hRing[best].x ? i : best), 0);
+  assert(!!hr.block && sideCount(hr.table) === 4 && hr.table.sideOf!.filter((s) => s === hr.table.sideOf![hFar]).length > 10, "a half-round end its own depth: four sides, the arc ONE of them", { n: sideCount(hr.table) });
+  const kiss = [table("r1", "round", 0, 0, 0, "g"), table("r2", "round", 1800, 0, 0, "g")];
+  const kd = docOf(kiss, [kant("k1", "r1"), kant("k2", "r2")]);
+  assert(!kantRunIn(kd, kd.placements[0])!.block && drawn(kd).filter((sp) => sp.p.variantId === "kant").length === 2, "two rounds that only kiss make no outline: each its own band");
+}
+
+// ── a table alone: exactly as before ────────────────────────────────────────────────────────────
+console.log("- a table alone -");
+{
+  const t = table("a", "rect", 500, 300, 30);
+  const doc = docOf([t], [kant("k1", "a", { edgeSides: [0, 2] })]);
+  const run = kantRunIn(doc, doc.placements[0])!;
+  const was = loneKantRun(t, doc.placements[0], KANT_LOOK);
+  assert(!run.block && run.shown && JSON.stringify(run) === JSON.stringify(was), "its own sides, its own frame");
+  assert(near(ctxOf(doc).edgeRunMm!(doc.placements[0])!, kantRunMm(kantTableOfTable(t), [0, 2])), "billed as before: its chosen sides, 4.8 m");
+  const sp = drawn(doc).find((s) => s.p.id === "k1")!;
+  assert(sp.at.x === 500 && sp.at.y === 300 && sp.rotation === 30 && sp.box.widthMm === 2400, "drawn at its table, turned with it");
+  assert(kantRuns(doc, KANT_LOOK) === kantRuns(doc, KANT_LOOK), "the document's runs are worked out once");
+}
+
+if (failed) {
+  console.error(`\n${failed} check(s) failed`);
+  process.exit(1);
+}
+console.log("\nblock kant self-check passed");

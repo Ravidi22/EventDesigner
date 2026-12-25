@@ -1,10 +1,13 @@
 import { AppShell } from "@/components/app-shell";
+import { ViewAsBand } from "@/components/view-as-band";
+import { ViewOnlyProvider } from "@/components/view-only";
 import { requireStudio } from "@/lib/auth/guard";
 import { operatorOf } from "@/lib/access/gate";
 import { fetchMeetingFlow } from "@/lib/settings/actions";
 import { MeetingFlowProvider } from "@/lib/meeting/use-flow";
 import { fetchVenues } from "@/lib/venues/actions";
 import { VenuesProvider } from "@/lib/venues/use-venues";
+import { StudioRoleProvider } from "@/components/studio-role-context";
 
 // Every route under (app) renders inside the persistent shell (the rail + topbar).
 // The marketing home (/) and the account screens sit outside the group and have no shell.
@@ -17,6 +20,9 @@ import { VenuesProvider } from "@/lib/venues/use-venues";
 //
 // requireStudio, not requireSession: this is a whole business's clients, catalog and prices, and a
 // signed-in CLIENT has no more right to it than a stranger.
+//
+// The person's ROLE goes down the tree from here too (components/studio-role-context.tsx), so a screen
+// leaves out what the role may not use (EVE-172) — the actions refuse it whatever the screen shows.
 //
 // The meeting flow is read here, once, for the five components below that measure an event's
 // progress against it — see lib/meeting/use-flow. Resolving it server-side also means the first
@@ -33,16 +39,28 @@ import { VenuesProvider } from "@/lib/venues/use-venues";
 // requireStudio() stays sequential ahead of them on purpose — it decides whether this person may
 // see any of it, and starting the reads before that answer is in would be issuing a studio's
 // queries on behalf of someone who may turn out to be a client.
+//
+// An Eve operator's view of this business (EVE-41): `session.viewing` is set, the session is the
+// owner's and the request is already read-only (lib/auth/session.ts). The band says so, and
+// ViewOnlyProvider tells the screens that save by themselves not to try.
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await requireStudio();
   const [flow, venues] = await Promise.all([fetchMeetingFlow(), fetchVenues()]);
+  const viewing = session.viewing ?? null;
   return (
-    <MeetingFlowProvider flow={flow}>
-      <VenuesProvider initialVenues={venues}>
-        <AppShell user={{ name: session.name, email: session.email, orgKind: session.organizationKind ?? "studio", operator: operatorOf(session) }}>
-          {children}
-        </AppShell>
-      </VenuesProvider>
-    </MeetingFlowProvider>
+    <ViewOnlyProvider viewing={!!viewing}>
+      <MeetingFlowProvider flow={flow}>
+        <VenuesProvider initialVenues={venues}>
+          <StudioRoleProvider role={session.role}>
+            <AppShell
+              user={{ name: session.name, email: session.email, orgKind: session.organizationKind ?? "studio", operator: operatorOf(session) }}
+              band={viewing ? <ViewAsBand orgName={viewing.orgName} endsAt={viewing.endsAt} /> : null}
+            >
+              {children}
+            </AppShell>
+          </StudioRoleProvider>
+        </VenuesProvider>
+      </MeetingFlowProvider>
+    </ViewOnlyProvider>
   );
 }

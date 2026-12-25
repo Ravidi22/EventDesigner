@@ -253,6 +253,55 @@
       "when": 1796411915930,
       "tag": "0035_waitlist",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797358224220,
+      "tag": "0036_ai_connections",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797441852243,
+      "tag": "0037_notification_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797581647207,
+      "tag": "0038_saved_colours",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797669687140,
+      "tag": "0039_quote_place_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797673205047,
+      "tag": "0040_library_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797795721823,
+      "tag": "0041_venue_legal_entity",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798198390704,
+      "tag": "0042_admin_console",
+      "breakpoints": true
     }
   ]
 }

@@ -4,7 +4,8 @@ paths:
   - "**/stage-*"
   - "**/stages-*"
   - "app/*/outputs/sheet-stage.tsx"
-  - "lib/studio/rug-shape.ts"
+  - "lib/studio/rug-*.ts"
+  - "**/stair-carpet*"
   - "**/*deck*"
   - "**/bench*"
   - "**/edge-*"
@@ -45,7 +46,7 @@ A stage is ONE placement whose decks are derived. Everything about building, dra
   - Stored as the shape of the PLAIN rectangle and rebuilt from the box (`shapedRect`) — no base polygon is kept; `mergeStages` strips the fields.
   - An arc's INTERIOR vertices are `smooth`, its TANGENT points REAL corners — mark them smooth and the rectangle collapses into one side and loses its front.
   - A CLOSED curved rim is finished by its skirt: `edgeGaps`/`fillGaps` exclude rims unless asked `{ rims: true }`.
-  - Flush edge items on two stages are drawn as one run (`lib/design-document/edge-runs.ts`, `check:edge-runs`) — drawing only; the quote, packing and `EdgeItemHandles` stay per item.
+  - Two stages' edge items (`edge-runs.ts`, `check:edge-runs`): flush ones draw as one run; square banquettes turn a corner — INSIDE a mitre, OUTSIDE a seat only for overlapping stages, billed (`edgeCornersAcross`). Touching LOOSE banquettes draw as one, stay two (EVE-67). Else drawing only; quote, packing, `EdgeItemHandles` per item.
 
 - **A banquette has two sides, and a catalog banquette is a seat on its own (`lib/design-document/bench.ts`, `check:bench`, 2026-10-11).** ONE layout (`benchLayout`) for the edge item (`StageStair.bench`) and a free `stage-benches` row (`Placement.bench`).
   - `back` is the STAGE side of an edge item (default chairs), −y standalone; `front` is the room side, +y (default none).
@@ -87,3 +88,13 @@ A stage is ONE placement whose decks are derived. Everything about building, dra
   - A rug's corners round (`Placement.corners`, four radii in mm; lib/studio/rug-shape.ts, `check:rug-shape`): a drag rounds THAT corner only — the user asked. Every reader passes the SHAPE; stretching keeps a radius.
   - Stages merged at different heights keep them: the stage is at the LOWEST part's height, every higher part a `StageLevel`.
   - Flights of one stage that meet are one run (`edgeJoints`, derived, nothing stored).
+
+- **A rug may run UNDER a stage (EVE-124, 2026-12-16).** A rug is never lifted over a stage, table or object by itself (`liftsOnto` in lib/design-document/stacking.ts, `check:stacking`): only over the stage it is LAID on (`StackEntry.on` ← `Placement.cover.stageId`) or another rug; on a stage by hand = "לחזית".
+  - In 3D a rug lies on a sketch stage or podium only when the plan paints it ABOVE it (`rugBase`, lib/scene/elevation.ts, `check:elevation`); a rug counts only at its own level.
+  - The printed map draws its edge under a stage as a hidden line (`HiddenUnder`, `HIDDEN_DASH`, legend "שטיח מתחת לבמה").
+
+- **The rugs round (2026-12-18, EVE-126–129; spec docs/superpowers/specs/2026-12-18-rugs-round-design.md).**
+  - A rug's FORM is read off its outline (`rugFormOf`): מלבן has none; עיגול/אליפסה = `ellipseOutline`; חופשי = the area pen. Billed by TRUE area (`rugAreaMm2`).
+  - A JOIN is derived, never stored (`planRugJoins` in catalog-resolver, the ONE member rule): a Ctrl+G group of touching `rugs` rows draws ONE outline; each member stays its own quote line.
+  - A stage's SOFT surface runs down its flights (`surfaceIsCarpet`/`flightCarpeted`/`cornerCarpeted`, lib/design-document/stair-carpet.ts, `check:stair-carpet`): read off the row (no `texture`/`textureImage`), never the category alone. `StageStair.bare` opts out; a corner only when both flights are carpeted. Drawings and the m² (`MeasureContext.isCarpet`) ask the same functions.
+  - `Placement.print` (lib/studio/rug-print.ts, `check:rug-print`): one per rug, via `cleanPrint` (our URLs only, `printUrlOk`), held by EVERY size/shape edit (`withPrintHeld`); uploads land by `setPlacementPrintImage`. 3D: every print a film CUT OUT (`imageAlpha`, `cutOut`: alpha test + coverage, alpha OVER an opaque clear or the page shows; opaque pass, never `transparent`: sorts vs glass), clear till in, texels bled (`bleedClear`), no shadow.

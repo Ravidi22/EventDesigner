@@ -50,7 +50,7 @@ export function AislePiecePicker({ value, onChange, choices, lead, autoFocus, li
       autoFocus={autoFocus}
       listClassName={listClassName}
       searchLabel="חיפוש פריט"
-      placeholder={choices.length ? "חיפוש פריט — קופסת פרחים, עמוד, פנס…" : "אין בקטלוג פריט מתאים"}
+      placeholder={choices.length ? "חיפוש פריט - קופסת פרחים, עמוד, פנס…" : "אין בקטלוג פריט מתאים"}
       emptyText="אין פריט בשם הזה"
       listLabel="פריטים"
     />
@@ -62,6 +62,8 @@ export function AisleFields({
   spec,
   layout,
   onChange,
+  onLive,
+  onCommit,
   idPrefix,
 }: {
   /** The answers in force (a placement's own over its row's). */
@@ -69,9 +71,16 @@ export function AisleFields({
   /** As it is laid now — read back under the fields. */
   layout?: AisleLayout;
   onChange: (patch: Partial<AisleSpec>) => void;
+  /** The runner's colour dragged in the picker: each frame, then its end (lib/colour/live-writes.ts).
+   *  The studio passes both, so the drag is ONE undo step; the catalog's drawer, a form with no
+   *  undo, takes each frame as a change. */
+  onLive?: (patch: Partial<AisleSpec>) => void;
+  onCommit?: () => void;
   idPrefix: string;
 }) {
   const runner = spec.runner === false ? null : (spec.runner ?? {});
+  /** The runner's colour as a patch: the row's default colour is stored as absent. */
+  const runnerColour = (c: string | undefined): Partial<AisleSpec> => ({ runner: { ...runner, colour: c && c.toLowerCase() !== AISLE_RUNNER_COLOUR ? c : undefined } });
   const cm = (mm: number) => Math.round(mm / 10);
   return (
     <div className="space-y-3">
@@ -95,7 +104,7 @@ export function AisleFields({
           onChange={(v) => onChange({ sides: v })}
         />
       </div>
-      {layout && <p className="text-xs leading-relaxed text-muted">{aisleWords(layout)} — פריט בכל קצה, והשאר מתחלקים שווה. מרווח קטן מרוחב הפריט נותן גדר רצופה.</p>}
+      {layout && <p className="text-xs leading-relaxed text-muted">{aisleWords(layout)} - פריט בכל קצה, והשאר מתחלקים שווה. מרווח קטן מרוחב הפריט נותן גדר רצופה.</p>}
       {spec.sides !== "one" && (
         <SwitchRow checked={!!spec.stagger} onChange={(v) => onChange({ stagger: v })} label="לסירוגין" hint="הצד השני עומד חצי צעד קדימה, כך שהפריטים מתחלפים משני צדי המעבר." />
       )}
@@ -116,7 +125,13 @@ export function AisleFields({
           />
           <div>
             <span className={fieldLabelClassName}>צבע</span>
-            <SwatchField value={runner.colour ?? AISLE_RUNNER_COLOUR} onChange={(c) => onChange({ runner: { ...runner, colour: c && c.toLowerCase() !== AISLE_RUNNER_COLOUR ? c : undefined } })} label="צבע השביל" />
+            <SwatchField
+              value={runner.colour ?? AISLE_RUNNER_COLOUR}
+              onChange={(c) => onChange(runnerColour(c))}
+              onLive={onLive && ((c) => onLive(runnerColour(c)))}
+              onCommit={onCommit}
+              label="צבע השביל"
+            />
           </div>
         </div>
       )}

@@ -21,13 +21,33 @@ export const armed = (): boolean => waitlistArmed(process.env.ACCESS_WAITLIST);
 /** Is this address one of the operators (OPERATOR_EMAILS)? */
 export const isOperator = (email: string | null | undefined): boolean => isOperatorEmail(email, process.env.OPERATOR_EMAILS);
 
-/** Is this signed-in person an operator? An address on the list AND a business of its own, open:
- *  a stranger who signs up with an operator address that has no account yet is held at /welcome by
- *  the very gate they would run — so every address in OPERATOR_EMAILS must already have an account
- *  in that database before the list names it (the spec's operator note). */
+/** Is this signed-in person an operator? An address on the list, PROVED to be theirs, and the OWNER
+ *  of an open business of their own (PR #112 review).
+ *  - An owner: an invitation never makes one (inviteMember and setMemberRole refuse the role); only
+ *    opening a business does (lib/auth/open-business.ts). A team invitation to a listed address made
+ *    a designer whose link the INVITER held; as a member of someone's business, that is no operator.
+ *  - Verified: a stranger who signs up with a listed address that has no account yet gets a business
+ *    of their own (when the waitlist is off) but never the mailbox's verification link.
+ *  - And invitations and shares to a listed address are refused, answered exactly as for an address
+ *    that already has an account (inviteMember, regenerateInvite, shareEventWithClient,
+ *    regenerateClientInvite ask isOperator), so nobody can squat on one either. */
 export function operatorOf(session: Session | null): session is Session {
-  return !!session && session.kind === "studio" && !!session.organizationId && !session.closed && isOperator(session.email);
+  return (
+    !!session &&
+    // A view is never an operator, whoever owns the business viewed: a view of another operator's
+    // business does not hand its desk over, and a view cannot open a view (EVE-41).
+    !session.viewing &&
+    session.kind === "studio" &&
+    session.role === "owner" &&
+    session.emailVerified &&
+    !!session.organizationId &&
+    !session.closed &&
+    isOperator(session.email)
+  );
 }
+
+/** The listed addresses, lower-case, for a query that must leave them out (acceptInvite's claim). */
+export const operatorAddresses = (): string[] => [...operatorEmails(process.env.OPERATOR_EMAILS)];
 
 /** The operator's switch: has the waitlist been opened to everyone? */
 export async function waitlistOpened(): Promise<boolean> {

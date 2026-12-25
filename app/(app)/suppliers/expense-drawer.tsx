@@ -122,7 +122,7 @@ export function ExpenseDrawer({
     <dialog
       ref={ref}
       onClose={onClose}
-      className="drawer fixed inset-y-0 inset-inline-end-0 m-0 h-dvh w-full max-w-md bg-bg text-ink shadow-[-24px_0_60px_-30px_rgb(22_24_28_/_0.3)]"
+      className="drawer fixed inset-y-0 inset-inline-end-0 m-0 h-dvh w-full max-w-md bg-bg text-ink shadow-dialog"
     >
       <form
         method="dialog"
@@ -193,7 +193,7 @@ export function ExpenseDrawer({
               className="w-full"
             />
             <p className="mt-1 text-xs text-muted">
-              משייכים לאירוע כדי לראות כמה הוא באמת הכניס. קנייה כללית למחסן — משאירים ריק.
+              משייכים לאירוע כדי לראות כמה הוא באמת הכניס. קנייה כללית למחסן - משאירים ריק.
             </p>
           </div>
 
@@ -214,7 +214,7 @@ export function ExpenseDrawer({
             checked={draft.paid}
             onChange={(on) => patch({ paid: on })}
             label="שולם"
-            hint={draft.paid ? "הכסף יצא." : "עדיין פתוח — יופיע כחוב בכרטיס הספק."}
+            hint={draft.paid ? "הכסף יצא." : "עדיין פתוח - יופיע כחוב בכרטיס הספק."}
           />
         </div>
 

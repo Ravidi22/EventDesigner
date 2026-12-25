@@ -2,10 +2,12 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { X } from "lucide-react";
-import type { ElementStyle, DashPattern } from "@/lib/element-style";
+import type { ElementStyle, StyleKey } from "@/lib/element-style";
+import { DASH_MIXED, opacityStep, styleControls, type StyleSink } from "@/lib/style-controls";
 import { controlClassName, fieldLabelClassName } from "./control";
 import { NumberField } from "./number-field";
 import { Select, type SelectOption } from "./select";
+import { ColourPopover, type ColourExtraTab } from "./colour-picker";
 
 const DASH_OPTIONS: SelectOption[] = [
   { value: "solid", label: "רציף" },
@@ -13,23 +15,21 @@ const DASH_OPTIONS: SelectOption[] = [
   { value: "dotted", label: "מנוקד" },
 ];
 
-const DEFAULT_SWATCH = "#6d55bd";
 const HEX_RE = /^[0-9a-fA-F]{0,6}$/;
+
+/** How a field reads when a multi-selection's members differ on it (EVE-187): a colour or the dash
+ *  says it in words, the way the studio's block of mixed chairs does ("כיסאות שונים"); a number is a
+ *  blank box with the dash placeholder, as a mixed rotation is (QuickTurn). */
+const MIXED_LABEL = "שונים";
 
 const toHex = (value: string | undefined) => (value ?? "").replace("#", "").toUpperCase();
 
-const UNSET_SWATCH = {
-  backgroundImage:
-    "linear-gradient(45deg, var(--color-border) 25%, transparent 25%), linear-gradient(-45deg, var(--color-border) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, var(--color-border) 75%), linear-gradient(-45deg, transparent 75%, var(--color-border) 75%)",
-  backgroundSize: "6px 6px",
-  backgroundPosition: "0 0, 0 3px, 3px -3px, -3px 0",
-};
-
 // One paint row, the side panel's colour field (2026-11-09, the user's redesign): the label over a
-// control-high box holding the swatch (the native colour picker, cropped to a small rounded square),
-// the hex code beside it, and — once a colour is set — its opacity and the ✕ that takes it away. A
-// paint that isn't set reads as `emptyLabel` over a checkerboard swatch; typing a full 6-digit hex
-// or picking a colour turns it on, emptying the hex field or the ✕ turns it off.
+// control-high box holding the swatch (it opens THE colour picker, components/colour-picker.tsx —
+// names, saved, recent, the full picker; EVE-142), the hex code beside it, and — once a colour is set
+// — its opacity and the ✕ that takes it away. A paint that isn't set reads as `emptyLabel` over a
+// checkerboard swatch; typing a full 6-digit hex or picking a colour turns it on, emptying the hex
+// field or the ✕ turns it off.
 export function ColorField({
   label,
   value,
@@ -41,6 +41,9 @@ export function ColorField({
   onOpacityChange,
   onClear,
   hideLabel = false,
+  extraTab,
+  mixed = false,
+  opacityMixed = false,
 }: {
   label: string;
   /** The label is not drawn — a heading of the caller's says it. It still names the field. */
@@ -48,13 +51,21 @@ export function ColorField({
   value: string | undefined;
   /** 0–1; undefined reads as fully opaque, same convention as resolveStyle's own default. */
   opacity: number | undefined;
+  /** The colour differs across a multi-selection (EVE-187): the code box is empty and says so
+   *  ("שונים"), and the opacity and the ✕ are offered as for a colour that is set, so one press takes
+   *  it away from every member (`styleControls`, lib/style-controls.ts). */
+  mixed?: boolean;
+  /** The opacity differs across a multi-selection: the box is blank ("—") until one is typed, which
+   *  then reaches every member, and its arrows do nothing (`opacityStep`). */
+  opacityMixed?: boolean;
   emptyLabel: string;
   onChange: (value: string | undefined) => void;
-  /** Given, the OS picker's every move goes here instead of `onChange`, and `onCommit` comes when
-   *  the colour is settled (the picker's `change`, or the swatch losing focus) — so a host with an
-   *  undo history makes one drag ONE step (QA VS-8). */
+  /** Given, every move of a drag in the picker goes here instead of `onChange`, and `onCommit` comes
+   *  when the drag ends — so a host with an undo history makes one drag ONE step (QA VS-8). */
   onLive?: (value: string) => void;
   onCommit?: () => void;
+  /** A second tab in the picker's panel beside "צבע" (an image or texture, EVE-133). */
+  extraTab?: ColourExtraTab;
   /** Absent = no opacity field (a shade's swatch is a colour, no more). */
   onOpacityChange?: (opacity: number | undefined) => void;
   /** The colour AND its opacity gone, in ONE change. Two changes in a row both read the style as it
@@ -62,21 +73,9 @@ export function ColorField({
    *  the ✕ used to do nothing. */
   onClear: () => void;
 }) {
-  const hasColor = value != null;
+  // A mixed colour is set on at least one member: its ✕ and its opacity are offered as for one that is set.
+  const hasColor = value != null || mixed;
   const focused = useRef(false);
-  // React's onChange on a colour input is the native `input` (every move of the picker); the native
-  // `change` — the colour settled — has no React prop of its own.
-  const swatchRef = useRef<HTMLInputElement>(null);
-  const commitRef = useRef(onCommit);
-  // eslint-disable-next-line react-hooks/refs -- the "latest value" ref the pointer-up listener reads; deliberate
-  commitRef.current = onCommit;
-  useEffect(() => {
-    const el = swatchRef.current;
-    if (!el) return;
-    const settled = () => commitRef.current?.();
-    el.addEventListener("change", settled);
-    return () => el.removeEventListener("change", settled);
-  }, []);
   const [hexText, setHexText] = useState(() => toHex(value));
   useEffect(() => {
     if (!focused.current) setHexText(toHex(value));
@@ -91,25 +90,15 @@ export function ColorField({
           NumberFields and Selects round it, and focused like one: `control-group` (app/globals.css)
           moves the focus ring off whichever input inside has it and onto this box. */}
       <div className={`${controlClassName} control-group flex items-center gap-1.5 px-1.5`}>
-        {/* The swatch IS the native colour input, cropped to a square — a click opens the OS picker. */}
-        <label className="relative h-6 w-6 shrink-0 cursor-pointer overflow-hidden rounded-sm border border-border" style={hasColor ? { backgroundColor: value } : UNSET_SWATCH}>
-          <input
-            ref={swatchRef}
-            type="color"
-            value={value ?? DEFAULT_SWATCH}
-            onChange={(e) => (onLive ?? onChange)(e.target.value)}
-            onBlur={() => onCommit?.()}
-            aria-label={label}
-            className="absolute inset-0 h-full w-full cursor-pointer border-none p-0 opacity-0"
-          />
-        </label>
+        {/* The swatch opens the app's colour picker (a press, not the OS dialog). */}
+        <ColourPopover label={label} value={value} onChange={onChange} onLive={onLive} onCommit={onCommit ? () => onCommit() : undefined} extraTab={extraTab} />
 
         {/* The code reads left to right but sits against the swatch, at the box's start. */}
         <input
           type="text"
           dir="ltr"
           value={hexText}
-          placeholder={emptyLabel}
+          placeholder={mixed ? MIXED_LABEL : emptyLabel}
           onFocus={() => {
             focused.current = true;
           }}
@@ -124,7 +113,7 @@ export function ColorField({
             focused.current = false;
             setHexText(toHex(value)); // an incomplete hex (1–5 digits) snaps back to the last real value
           }}
-          aria-label={`${label} — קוד צבע`}
+          aria-label={`${label} - קוד צבע`}
           className="w-0 min-w-0 flex-1 bg-transparent text-right text-xs nums text-ink placeholder:text-quiet"
         />
 
@@ -135,7 +124,8 @@ export function ColorField({
               type="text"
               inputMode="numeric"
               dir="ltr"
-              value={pct}
+              value={opacityMixed ? "" : pct}
+              placeholder={opacityMixed ? "—" : undefined}
               onChange={(e) => {
                 const raw = e.target.value;
                 if (raw !== "" && !/^\d{0,3}$/.test(raw)) return;
@@ -143,16 +133,13 @@ export function ColorField({
                 onOpacityChange(Math.max(0, Math.min(100, n)) / 100);
               }}
               onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
-                if (e.key === "ArrowUp") {
-                  e.preventDefault();
-                  onOpacityChange(Math.min(100, pct + 5) / 100);
-                } else if (e.key === "ArrowDown") {
-                  e.preventDefault();
-                  onOpacityChange(Math.max(0, pct - 5) / 100);
-                }
+                if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+                e.preventDefault();
+                const next = opacityStep(opacity, opacityMixed, e.key === "ArrowUp" ? 1 : -1);
+                if (next !== null) onOpacityChange(next);
               }}
-              aria-label={`${label} — שקיפות`}
-              className="w-7 bg-transparent text-end text-xs nums text-ink"
+              aria-label={`${label} - שקיפות`}
+              className="w-7 bg-transparent text-end text-xs nums text-ink placeholder:text-quiet"
             />
             <span className="text-xs text-muted">%</span>
             <button
@@ -186,12 +173,23 @@ export function StyleFields({
   emptyLabel = "ללא",
   onLiveChange,
   onCommit,
+  fillExtraTab,
+  mixed,
 }: {
   style: ElementStyle | undefined;
-  onChange: (style: ElementStyle | undefined) => void;
+  /** A second way in BESIDE the fill colour, in its picker (EVE-133 — a texture or a picture). */
+  fillExtraTab?: ColourExtraTab;
+  /** The whole style after the edit, and beside it what the edit changed (EVE-187): a host that
+   *  edits several styles at once writes the change alone onto each one's own (`featuresStyleWrite`,
+   *  lib/venues/colour-writes.ts), never the shown style, which holds only what they share. */
+  onChange: StyleSink;
   /** A colour picker being dragged — every move, before the colour is settled; then `onCommit`.
    *  Absent, every move is an `onChange` (ColorField's onLive). */
-  onLiveChange?: (style: ElementStyle | undefined) => void;
+  onLiveChange?: StyleSink;
+  /** The keys a multi-selection's members differ on (`sharedStyle`, lib/element-style.ts): each such
+   *  field reads as mixed, and whatever is set in it reaches all of them. `style` is then what they
+   *  share. */
+  mixed?: ReadonlySet<StyleKey>;
   onCommit?: () => void;
   /** The caller's own default stroke width — shown at rest so the field never displays a number the element isn't actually drawn with. */
   strokeWidthDefault: number;
@@ -207,44 +205,41 @@ export function StyleFields({
   emptyLabel?: string;
 }) {
   const id = useId();
-  const patch = (p: Partial<ElementStyle>, to: (style: ElementStyle | undefined) => void = onChange) => {
-    const next: ElementStyle = { ...style, ...p };
-    // Drop unset keys so an all-cleared style collapses back to `undefined` instead of leaving
-    // an empty `{}` in the saved document.
-    for (const k of Object.keys(next) as (keyof ElementStyle)[]) {
-      if (next[k] === undefined) delete next[k];
-    }
-    to(Object.keys(next).length ? next : undefined);
-  };
-  const live = (key: "fill" | "stroke") => (onLiveChange ? (v: string) => patch({ [key]: v }, onLiveChange) : undefined);
+  // What each control sends is built in lib/style-controls.ts, pure, so a check drives it.
+  const c = styleControls(style, mixed, onChange, onLiveChange);
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-2.5">
       {!lineOnly && (
         <ColorField
           label={fillLabel}
-          value={style?.fill}
-          opacity={style?.fillOpacity}
+          value={c.fill.value}
+          opacity={c.fill.opacity}
+          mixed={c.fill.mixed}
+          opacityMixed={c.fill.opacityMixed}
           emptyLabel={emptyLabel}
-          onChange={(v) => patch({ fill: v })}
-          onLive={live("fill")}
+          onChange={c.fill.pick}
+          onLive={c.fill.live}
           onCommit={onCommit}
-          onOpacityChange={(v) => patch({ fillOpacity: v })}
-          onClear={() => patch({ fill: undefined, fillOpacity: undefined })}
+          onOpacityChange={c.fill.setOpacity}
+          onClear={c.fill.clear}
+          extraTab={fillExtraTab}
         />
       )}
       {!fillOnly && (
         <>
           <ColorField
             label={strokeLabel}
-            value={style?.stroke}
-            opacity={style?.strokeOpacity}
+            value={c.stroke.value}
+            opacity={c.stroke.opacity}
+            mixed={c.stroke.mixed}
+            opacityMixed={c.stroke.opacityMixed}
             emptyLabel={emptyLabel}
-            onChange={(v) => patch({ stroke: v })}
-            onLive={live("stroke")}
+            onChange={c.stroke.pick}
+            onLive={c.stroke.live}
             onCommit={onCommit}
-            onOpacityChange={(v) => patch({ strokeOpacity: v })}
-            onClear={() => patch({ stroke: undefined, strokeOpacity: undefined })}
+            onOpacityChange={c.stroke.setOpacity}
+            onClear={c.stroke.clear}
           />
           {/* Side by side, each label over its field, the two halves of the panel's width. */}
           <div className="grid grid-cols-2 gap-2">
@@ -257,17 +252,18 @@ export function StyleFields({
                 decimals={1}
                 min={0.5}
                 step={0.5}
-                value={style?.strokeWidthPx ?? strokeWidthDefault}
-                onChange={(v) => patch({ strokeWidthPx: v })}
+                value={c.width.value ?? strokeWidthDefault}
+                mixed={c.width.mixed}
+                onChange={c.width.set}
                 className="w-full"
               />
             </div>
             <div className="min-w-0">
               <span className={fieldLabelClassName}>סגנון קו</span>
               <Select
-                value={style?.dash ?? "solid"}
-                onChange={(v) => patch({ dash: v === "solid" ? undefined : (v as DashPattern) })}
-                options={DASH_OPTIONS}
+                value={c.dash.value}
+                onChange={c.dash.pick}
+                options={c.dash.mixed ? [{ value: DASH_MIXED, label: MIXED_LABEL }, ...DASH_OPTIONS] : DASH_OPTIONS}
                 className="w-full"
                 aria-label="סגנון קו"
               />

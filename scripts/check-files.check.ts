@@ -41,12 +41,18 @@ try {
   put("root.check.ts", `console.log("nobody runs me either");\n`);
   // A path with parentheses (a route group, app/(app)/…) is quoted so sh does not read it as a subshell.
   put("app/(app)/s.check.ts", `console.log("s");\n`);
+  // EVE-189: a node-only module (it reads the source tree with node:fs) is for checks and scripts.
+  put("lib/colour/control-wiring.ts", `import { readFileSync } from "node:fs";\nexport const scan = () => readFileSync;\n`);
+  put("components/swatchy.tsx", `import { scan } from "@/lib/colour/control-wiring";\nexport const S = () => <i>{String(scan)}</i>;\n`);
+  put("lib/colour/again.ts", `export { scan } from "./control-wiring.ts";\n`);
+  put("lib/colour/uses.check.ts", `import { scan } from "./control-wiring";\nconsole.log(scan);\n`);
   const scripts = {
     "check:o": "tsx --tsconfig tsconfig.json lib/o.check.ts",
     "check:p": "tsx lib/p.ts",
     "check:q": "tsx lib/o.check.ts && tsx lib/missing.check.ts",
     "check:r": "echo all good",
     "check:s": 'tsx "app/(app)/s.check.ts"',
+    "check:uses": "tsx lib/colour/uses.check.ts",
     build: "next build",
   };
   const problems = checkFiles(dir, scripts);
@@ -71,6 +77,9 @@ try {
   assert(about("root.check.ts").some((p) => p.includes("no check:* script")), "a *.check file at the repo root that no script runs is caught");
   assert(problems.some((p) => p.startsWith("package.json:") && p.includes("check:r") && p.includes("runs no")), "a check:* script that runs no file is caught");
   assert(about("app/(app)/s.check.ts").length === 0 && !problems.some((p) => p.includes("check:s")), "a quoted path (a route group's parentheses) is read as the file it names");
+  assert(about("components/swatchy.tsx").some((p) => p.includes("node-only")), "a component importing a node-only module (by @/) is caught");
+  assert(about("lib/colour/again.ts").some((p) => p.includes("node-only")), "…and a module re-exporting it by a relative path");
+  assert(about("lib/colour/uses.check.ts").length === 0 && about("lib/colour/control-wiring.ts").length === 0, "…but a check may import it, and it is no problem itself");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

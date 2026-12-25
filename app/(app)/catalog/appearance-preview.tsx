@@ -15,6 +15,7 @@ import { FootprintShape } from "@/components/footprint-shape";
 import { ClothDrape, CLOTH_DROP_MM, DrapePleats, ItemSymbol, RugPattern, SeatChair } from "@/components/item-symbol";
 import { ItemSurface, edgeFootprint } from "@/components/surface-fill";
 import { anySurface } from "@/lib/catalog/textures";
+import { materialLook } from "@/lib/catalog/material-look";
 import { CATEGORY_BY_ID, anchorOf } from "@/lib/catalog/categories";
 import { seatsAround, seatTransform, CHAIR_D_MM, CHAIR_W_MM } from "@/lib/studio/seating";
 import { chairStyleOf, curtainStyleOf, drawStyleOf, symbolCount, symbolOf } from "@/lib/catalog/symbols";
@@ -26,6 +27,7 @@ import { VesselMark } from "@/components/vessel-mark";
 import { aisleViewOf, resolve } from "@/lib/studio/catalog-resolver";
 import { AisleDrawing } from "@/components/placed-piece";
 import { borderOf } from "@/lib/catalog/border";
+import { clothPlanLook, clothViewOf } from "@/lib/catalog/cloth";
 import { isLedStrip } from "@/lib/venues/led";
 import { isCeilingClothCategory } from "@/lib/studio/ceiling-cloth";
 import { CeilingDrapeSymbol, SailSymbol } from "@/components/ceiling-cloth";
@@ -149,10 +151,14 @@ function planArt(product: Product): { art: ReactNode; w: number; h: number; reac
     };
   }
   const symbol = symbolOf(product, f);
-  const surfaced = !symbol && anySurface(product.appearance);
+  // What it is made of, as the plan draws it (lib/catalog/material-look.ts) — never a stage's.
+  const look = symbol || product.category === "stages" || product.layer === "ceiling" ? undefined : materialLook(product.appearance, product.id, product.appearance?.style?.fill ?? swatch);
+  const surfaced = anySurface(look);
   // The vase its row is made in (lib/catalog/vessel.ts), drawn with it, as the plan will.
   const vessel = symbol === "flowers" || symbol === "centerpiece" ? vesselOf({ variantId: product.id }, (id) => (id === product.id ? product : resolve(id)?.product)) : undefined;
   const cloth = anchorOf(product) === "table"; // a runner is drawn as itself, not as a cloth
+  // The row's cloth from above: its top's colour, the קונטור as the hem when it looks different (EVE-130).
+  const clothLook = cloth ? clothPlanLook(clothViewOf(undefined, product, resolved.fill, resolved.fill)) : undefined;
   const shape = (
     <FootprintShape
       footprint={f}
@@ -200,13 +206,13 @@ function planArt(product: Product): { art: ReactNode; w: number; h: number; reac
         </>
       ) : (
         <>
-          {cloth && <ClothDrape footprint={f} colour={resolved.fill} border={borderOf(undefined, product)} />}
+          {clothLook && <ClothDrape footprint={f} colour={clothLook.colour} border={clothLook.border} />}
           {shape}
           {surfaced && (
             <>
-              <ItemSurface appearance={product.appearance} footprint={f} color={product.appearance?.style?.fill ?? swatch} seed={product.id} />
+              <ItemSurface appearance={look} footprint={f} color={product.appearance?.style?.fill ?? swatch} seed={product.id} />
               {(() => {
-                const edged = edgeFootprint(product.appearance, f);
+                const edged = edgeFootprint(look, f);
                 return edged && <FootprintShape footprint={edged} fill="none" stroke={resolved.stroke} strokeWidth={resolved.strokeWidth} vectorEffect="non-scaling-stroke" />;
               })()}
             </>

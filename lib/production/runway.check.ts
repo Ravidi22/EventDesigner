@@ -87,7 +87,7 @@ const asked = buildRow(
   DEFAULT_OFFSETS,
   TODAY,
 );
-assert(asked.alert === "הלקוח שלח שינויים לסקיצה — ממתינים לתשובה" && asked.action?.target === "proposal", "the client's changes come first");
+assert(asked.alert === "הלקוח שלח שינויים לסקיצה - ממתינים לתשובה" && asked.action?.target === "proposal", "the client's changes come first");
 
 // The closed lane says which ending it was.
 assert(closedReason({ ...base, lostAt: 3 }) === "lost", "a no is a no");
@@ -110,7 +110,7 @@ const waiting = buildRow(
   TODAY,
 );
 assert(waiting.lane === "proposal" && waiting.lateCount === 0, "far out, nothing late yet");
-assert(waiting.alert === "ההצעה נשלחה לפני 12 ימים — עוד לא אושרה", "silence is reported");
+assert(waiting.alert === "ההצעה נשלחה לפני 12 ימים - עוד לא אושרה", "silence is reported");
 
 // A closed event is never chased.
 const past = buildRow({ ...base, id: "e5", date: "2026-08-01", hasDesign: false }, DEFAULT_OFFSETS, TODAY);
@@ -156,7 +156,7 @@ assert(!sameDay.collisions[0].message.includes("בשניהם"), "nobody shared, 
 assert(ordersLine(undefined) === undefined && ordersLine({ confirmed: 0, open: 0, declined: 0 }) === undefined, "no orders, no line");
 assert(ordersLine({ confirmed: 2, open: 1, declined: 0 }) === "הזמנות: 2 אושרו · 1 ממתינות", "the line counts by answer");
 const refused = buildRow({ ...base, id: "e6", quoteSentAt: 1, confirmedAt: 2, orders: { confirmed: 1, open: 0, declined: 1 } }, DEFAULT_OFFSETS, TODAY);
-assert(refused.alert === "ספק דחה הזמנה — צריך ספק אחר", "a declined order is the row's alert");
+assert(refused.alert === "ספק דחה הזמנה - צריך ספק אחר", "a declined order is the row's alert");
 
 // Work nobody has committed to is not a collision.
 const uncommitted = buildRunway(

@@ -19,7 +19,7 @@ import { formatEventDate, zonesLabelOf } from "@/lib/events/types";
 import { DEFAULT_SETTINGS, MAX_VIEWPOINTS, MOODS, MOOD_LABEL, type Mood, type Scene, type Viewpoint } from "@/lib/scene/types";
 import { LazySceneViewer } from "@/components/scene/lazy";
 import { SceneBar } from "@/components/scene/scene-bar";
-import type { CameraPose } from "@/components/scene/camera-rules";
+import { MOVED, OPENING, chosenView, standingViewpoint, type CameraPose, type ViewChoice } from "@/components/scene/camera-rules";
 import type { ViewerHandle } from "@/components/scene/viewer-handle";
 import { Button } from "@/components/button";
 import { detectDevice } from "@/components/scene/device";
@@ -109,7 +109,8 @@ export function SceneScreen({
   const plan: EventPlan = useMemo(() => (workspace ? eventPlan(event, workspace.geometry) : EMPTY_PLAN), [workspace, event]);
   const structure = useMemo(() => arrangedStructure(plan.structure, doc), [plan, doc]);
 
-  // THE CLIENT VIEW — the client's curated camera and bar, the panel put away. It also builds the
+  // THE CLIENT VIEW — the client's camera and bar, the panel put away. Since 2026-12-24 (EVE-47) the
+  // client's camera is the FREE one (components/scene/client-scene-view.tsx), so this one is too. It also builds the
   // scene without the designer's marks (labels, missing stage pieces): it is meant to show exactly
   // what the client sees.
   const [client, setClient] = useState(meeting);
@@ -139,25 +140,28 @@ export function SceneScreen({
   const tour = useMemo(() => tourOf(settings, viewpoints), [settings, viewpoints]);
 
   // --- the camera's choices: which viewpoint, whether the tour plays ------------------------------
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [choice, setChoice] = useState<ViewChoice>(OPENING);
   const [recentre, setRecentre] = useState(0);
   const [playing, setPlaying] = useState(false);
-  // The curated camera always stands somewhere: the chosen viewpoint, else the first. The designer's
-  // camera may stand nowhere in particular (it opens on the overview and orbits freely).
-  const activeId = chosen && viewpoints.some((v) => v.id === chosen) ? chosen : curated ? (viewpoints[0]?.id ?? null) : null;
+  // Where the camera stands, which is also the lit chip (camera-rules.ts standingViewpoint): the client
+  // view opens on the first viewpoint, the designer's on the overview; a camera moved by hand stands at
+  // none in both (EVE-170), so its chip goes dark and nothing flies it back. The choice outlives the
+  // "תצוגת לקוח" switch: turned on after the designer moved the camera — off a viewpoint or from the
+  // overview, which is why this hears `onHandMove`, not `onLeave` — the view stays where it is.
+  const activeId = standingViewpoint(choice, viewpoints, curated);
 
   const choose = useCallback(
     (id: string) => {
       setPlaying(false);
       if (id === activeId) setRecentre((n) => n + 1);
-      else setChosen(id);
+      else setChoice(chosenView(id));
     },
     [activeId],
   );
   const togglePlay = useCallback(() => setPlaying((p) => !p && tour.stops.length > 0), [tour.stops.length]);
-  const onTourStep = useCallback((_index: number, viewpointId: string) => setChosen(viewpointId), []);
+  const onTourStep = useCallback((_index: number, viewpointId: string) => setChoice(chosenView(viewpointId)), []);
   const onTourEnd = useCallback(() => setPlaying(false), []);
-  const onLeave = useCallback(() => setChosen(null), []);
+  const onHandMove = useCallback(() => setChoice(MOVED), []);
   // The camera's pose, as the viewer reports it — a ref, never state: it changes every frame the
   // camera moves, and only "save the current view" ever reads it.
   const pose = useRef<CameraPose | null>(null);
@@ -278,7 +282,7 @@ export function SceneScreen({
         checked={settings.tableware !== false}
         onChange={(on) => setSettings((s) => ({ ...s, tableware: on ? undefined : false }))}
         label="כלי שולחן להמחשה"
-        hint="צלחות, כוסות וסכו״ם בכל מקום ישיבה — להמחשה בלבד, לא נספרים ולא נכנסים להצעה."
+        hint="צלחות, כוסות וסכו״ם בכל מקום ישיבה - להמחשה בלבד, לא נספרים ולא נכנסים להצעה."
       />,
     ),
     ...(event && !meeting
@@ -319,7 +323,7 @@ export function SceneScreen({
           <LazySceneViewer
             scene={scene}
             settings={settings}
-            mode={curated ? "curated" : "author"}
+            mode="author"
             author={!curated}
             device={device}
             viewpoints={viewpoints}
@@ -330,7 +334,11 @@ export function SceneScreen({
             playing={playing}
             onTourStep={onTourStep}
             onTourEnd={onTourEnd}
-            onLeave={onLeave}
+            // Both views: moved by hand, from a viewpoint or from the overview, the camera stands at no
+            // viewpoint and its chip goes dark, as on the client's own link; tapping a chip flies there.
+            onHandMove={onHandMove}
+            // The client view lands stepped back on an upright canvas, as the client's does.
+            stepBackUpright={curated}
             onCamera={onCamera}
             onHandle={meeting || crew ? undefined : setHandle}
             hidden={exportOpen}
@@ -347,10 +355,10 @@ export function SceneScreen({
         )}
         <FloatStrip
           under={
-            scene && empty ? <span className="rounded-pill bg-surface/90 px-3 py-1 text-xs text-muted shadow-lifted">אין עדיין סקיצה לאירוע — זו דוגמה</span> : undefined
+            scene && empty ? <span className="rounded-pill bg-surface/90 px-3 py-1 text-xs text-muted shadow-lifted">אין עדיין סקיצה לאירוע - זו דוגמה</span> : undefined
           }
         >
-          <CameraLabel curated={curated} />
+          <CameraLabel client={curated} />
           <StripDivider />
           <ClientChip on={client} onChange={setClientView} />
         </FloatStrip>

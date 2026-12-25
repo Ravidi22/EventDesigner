@@ -41,6 +41,8 @@ import {
 import { emptyStructure, type VenueStructure } from "./structure";
 import { emptyPlan, type Venue, type VenueDirectoryEntry, type VenueGeometry } from "./types";
 import type { Zone } from "./zone";
+import { eraseVenue } from "./venue-delete";
+import { isSampleVenue } from "@/lib/onboarding/sample-id";
 import { toGrant, toVenue, toVenueRow, toZone, toZoneRow, toStructureRow } from "./db-mapping";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -202,14 +204,15 @@ export async function fetchVenues(): Promise<Venue[]> {
 export async function fetchVenueDirectory(): Promise<VenueDirectoryEntry[]> {
   const mine = new Set((await fetchVenues()).map((v) => v.id));
   const rows = await db()
-    .select({ id: venues.id, name: venues.name, logoUrl: venues.logoUrl, ownerName: organizations.name })
+    .select({ id: venues.id, name: venues.name, logoUrl: venues.logoUrl, ownerOrgId: venues.organizationId, ownerName: organizations.name })
     .from(venues)
     .leftJoin(organizations, eq(organizations.id, venues.organizationId))
     // A closed business's venues take no new followers or events (EVE-22, DECIDE-14).
     .where(notClosed(venues.organizationId))
     .orderBy(asc(venues.name));
   return rows
-    .filter((r) => !mine.has(r.id))
+    // Nor anybody's SAMPLE (lib/onboarding): it is a drawing to learn on, not a property to book.
+    .filter((r) => !mine.has(r.id) && !isSampleVenue(r.id, r.ownerOrgId))
     .map((r) => ({ id: r.id, name: r.name, logoUrl: r.logoUrl ?? undefined, ownerName: r.ownerName ?? "" }));
 }
 
@@ -569,40 +572,9 @@ export async function deleteVenue(id: string): Promise<Venue[] | { error: string
   // Only the business that owns a property may delete it — a guest manager runs it; it is not theirs
   // to take away from everyone else standing in it.
   if (ownerOrgId !== actor.organizationId) throw new Error("רק בעלי המתחם יכולים למחוק אותו");
-  const database = db();
-
-  // Every business's events, not only ours: events.venue_id is RESTRICT whoever's event it is.
-  const [booked] = await database
-    .select({ count: sql<number>`count(*)::int` })
-    .from(events)
-    .where(eq(events.venueId, id));
-  const eventCount = booked?.count ?? 0;
-  if (eventCount > 0) {
-    return {
-      error:
-        eventCount === 1
-          ? "יש במתחם אירוע אחד — יש למחוק אותו לפני מחיקת המתחם"
-          : `יש במתחם ${eventCount} אירועים — יש למחוק אותם לפני מחיקת המתחם`,
-      eventCount,
-    };
-  }
-
-  // The delete and its audit row are one transaction (lib/audit/write.ts; PR #5 review).
-  await database.transaction(async (tx) => {
-    const gone = await tx
-      .delete(venues)
-      .where(and(eq(venues.id, id), eq(venues.organizationId, actor.organizationId)))
-      .returning({ name: venues.name });
-    if (gone.length === 0) return;
-    await recordAudit(tx, {
-      organizationId: actor.organizationId,
-      actorUserId: actor.userId,
-      action: "venue.deleted",
-      target: { kind: "venue", id },
-      summary: `מחיקת מתחם: ${gone[0].name}`,
-      people: await peopleOf(tx, [actor.userId]),
-    });
-  });
+  // The refusal and the delete are ./venue-delete.ts, shared with the sample's removal.
+  const refused = await eraseVenue(actor, id);
+  if (refused) return refused;
   revalidateShell();
   return fetchVenues();
 }
@@ -718,7 +690,7 @@ export async function shareVenue(input: {
       .where(and(eq(users.email, address), eq(users.kind, "studio")))
       .limit(1);
     if (other?.organizationId === actor.organizationId) {
-      return { error: "האדם הזה חבר בסטודיו — יש לשתף אותו כחבר צוות", grants: await grantsOf(venueId) };
+      return { error: "האדם הזה חבר בסטודיו - יש לשתף אותו כחבר צוות", grants: await grantsOf(venueId) };
     }
     if (other?.organizationId) {
       granteeOrgId = other.organizationId;

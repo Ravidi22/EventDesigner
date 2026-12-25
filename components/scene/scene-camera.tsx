@@ -7,7 +7,9 @@
 // point and field of view — with the controls switched off for the flight and handed back at the
 // end, their target on the look point. A press or a wheel on the canvas mid-flight (or mid-tour)
 // lets go at once: the controls take the very press that interrupted it. When the designer moves
-// the camera off a viewpoint by hand, `onLeave` says so, so the same row can be chosen again.
+// the camera off a viewpoint by hand, `onLeave` says so, so the same row can be chosen again. Every
+// hand move at all, wherever the camera stands, is `onHandMove` — what puts the chip out in /scene and
+// the client's views (EVE-170, camera-rules.ts standingViewpoint).
 //
 // The designer is never tied to the middle of the venue (2026-10-27, the user: "not stuck to the
 // center — I want to move and focus"): the wheel zooms toward the point under the cursor, a DOUBLE-
@@ -15,7 +17,12 @@
 // WASD / the arrows walk the camera and its orbit point together along the floor (Q/E down/up,
 // Shift faster) — physical keys, so a Hebrew layout walks too, and never while a field has focus.
 //
-// CURATED (the meeting, the client): no controls. The camera stands at the active viewpoint; a drag
+// The CLIENT has this free camera too since 2026-12-24 (EVE-47): `stepBackUpright` lands a fly or a
+// jump to a viewpoint stepped back on an upright canvas (camera-rules.ts arrivalPose), as the curated
+// eye stood — only on landing, and again when a phone is turned while it still stands there.
+//
+// CURATED (no screen uses it since 2026-12-24, EVE-47 — the client, /scene's "תצוגת לקוח" and the
+// meeting all have the free camera; kept until that is settled): no controls. The camera stands at the active viewpoint; a drag
 // turns the head about the eye (yaw ±35°, pitch ±20°, ./camera-rules.ts), a wheel or a two-finger
 // pinch zooms the field of view between 40° and 70°, and nothing moves the eye but a viewpoint.
 // Released, the head stays turned; it eases back to centre over 600 ms only when a new viewpoint
@@ -41,12 +48,15 @@ import { useFrame, useThree } from "@react-three/fiber";
 import type { Bounds } from "@/lib/studio/geometry";
 import type { ResolvedZone } from "@/lib/venues/zone";
 import { startPointerGesture } from "@/lib/studio/gesture";
+import { keyIsDialogs } from "@/lib/keyboard";
 import { MM_PER_M, fromWorld as planFromWorld, toWorld } from "@/lib/scene/frame";
 import { DEFAULT_FOV_DEG, type Tour, type Vec3, type Viewpoint } from "@/lib/scene/types";
 import { crossesZones, flyPose, overview, tourAt, tourSchedule } from "@/lib/scene/viewpoints";
 import {
   CENTRED,
   CHIP_TRAVEL_MS,
+  arrivalPose,
+  keyOwnedByControl,
   COMPOSED_ASPECT,
   type CameraPose,
   type Head,
@@ -59,7 +69,9 @@ import {
   samePose,
   tourFrom,
   turnedLook,
-  walkKeysLive,
+  uprightEye,
+  uprightReach,
+  walkKeyRoute,
   fitFov,
   wheelHead,
   zoomedFov,
@@ -95,8 +107,18 @@ export interface SceneCameraProps {
   /** The tour stopped by itself — a one-way tour finished, its viewpoint vanished, or the
    *  designer grabbed the camera. The screen flips ▶ back. */
   onTourEnd?: () => void;
-  /** Author: the designer moved the camera off the active viewpoint by hand. */
+  /** Author: the camera was taken off the active viewpoint by hand — a press or a wheel the controls
+   *  take (an orbit, a pan, a zoom; a press that stops a fly or a tour), a walk, a double-click focus.
+   *  Only off a viewpoint: a camera standing at none (the overview) has nothing to leave. */
   onLeave?: () => void;
+  /** Author: the camera was moved by hand by any of `onLeave`'s paths, WHEREVER it stood — the
+   *  overview too (review of #111: from there `onLeave` never fired, and /scene's client-view switch
+   *  flew a designer who had orbited to viewpoint 1). Before `onLeave`, on every press, so a screen
+   *  sets a constant. /scene and the client's views put the chip out with it. */
+  onHandMove?: () => void;
+  /** Author, the CLIENT's camera (EVE-47): a fly or a jump to a viewpoint lands stepped back on an
+   *  upright canvas (camera-rules.ts arrivalPose) — never while orbiting. The designer's: absent. */
+  stepBackUpright?: boolean;
   /** The pose, at most once per animation frame, through refs. Both modes: the meeting saves a
    *  view from the curated camera, head-turn and zoom included. */
   onCamera?: (pose: CameraPose) => void;
@@ -158,13 +180,6 @@ const WALK_KEYS: Record<string, readonly [number, number, number]> = {
   KeyQ: [0, 0, -1],
   KeyE: [0, 0, 1],
 };
-
-/** Whether a key went to something that types or picks — a field, a select, a menu row. */
-function typingInto(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  if (!el || el === document.body) return false;
-  return !!el.closest?.("input, textarea, select, [contenteditable=''], [contenteditable='true'], [role='listbox'], [role='menu'], [role='radiogroup'], dialog");
-}
 
 /** Where a ray from the eye first meets something real: a drawn mesh (not a hidden far box, not a
  *  halo, not the sky), else the floor plane. World metres; null when the ray points at the sky. */
@@ -280,12 +295,17 @@ export function SceneCamera(props: SceneCameraProps) {
     const b = base.current;
     const curated = latest.current.mode === "curated";
     const h = curated ? head.current : CENTRED;
-    const look = turnedLook(b.eye, b.look, h.yawDeg, h.pitchDeg);
     const camera = get().camera;
     const cam = asPerspective(camera);
-    // Widened on a canvas narrower than the view was composed for (a phone held upright).
-    const fov = fitFov(zoomedFov(b.fovDeg, h.fovDeltaDeg), cam?.aspect ?? COMPOSED_ASPECT);
-    camera.position.set(...toWorld(b.eye));
+    const aspect = cam?.aspect ?? COMPOSED_ASPECT;
+    // Widened on a canvas narrower than the view was composed for (a phone held upright), up to
+    // FIT_FOV_MAX_DEG; past it the CLIENT's eye steps back along its line of sight, inside the room
+    // (camera-rules.ts uprightEye). The designer's free camera is never moved for them.
+    const composedFov = zoomedFov(b.fovDeg, h.fovDeltaDeg);
+    const fov = fitFov(composedFov, aspect);
+    const eye = curated ? uprightEye(b.eye, b.look, uprightReach(composedFov, aspect), latest.current.bounds) : b.eye;
+    const look = turnedLook(eye, b.look, h.yawDeg, h.pitchDeg);
+    camera.position.set(...toWorld(eye));
     tmp.current.set(...toWorld(look));
     camera.lookAt(tmp.current);
     if (cam && Math.abs(cam.fov - fov) > 1e-6) {
@@ -296,23 +316,6 @@ export function SceneCamera(props: SceneCameraProps) {
     lookNow.current = look;
     report();
   };
-
-  // A canvas resized (a phone turned, a panel collapsed): the field of view is re-fitted to the new
-  // aspect — never the pose, which in author mode is wherever the designer orbited to.
-  const size = useThree((st) => st.size);
-  useEffect(() => {
-    const cam = asPerspective(get().camera);
-    if (!cam) return;
-    const h = latest.current.mode === "curated" ? head.current : CENTRED;
-    const fov = fitFov(zoomedFov(base.current.fovDeg, h.fovDeltaDeg), size.width / Math.max(1, size.height));
-    if (Math.abs(cam.fov - fov) > 1e-6) {
-      cam.fov = fov;
-      cam.updateProjectionMatrix();
-      invalidate();
-    }
-    // Only a size change re-fits; the refs are read as they stand.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [size.width, size.height]);
 
   const holdControls = () => {
     const c = controls.current;
@@ -424,11 +427,65 @@ export function SceneCamera(props: SceneCameraProps) {
 
   const viewpointById = (id: string) => latest.current.viewpoints.find((v) => v.id === id) ?? null;
 
-  /** Author: the camera is leaving whatever viewpoint it stood at (the controls' own onStart). */
+  /** Where a fly or a jump to `v` lands: `v` itself, or — the client's camera on an upright canvas —
+   *  stepped back along its line of sight (arrivalPose). */
+  const arrive = <P extends Pose | Viewpoint>(v: P): P => {
+    if (!latest.current.stepBackUpright || latest.current.mode !== "author") return v;
+    const { width, height } = get().size;
+    return arrivalPose(v, width / Math.max(1, height), latest.current.bounds);
+  };
+
+  // A canvas resized (a phone turned, a panel collapsed): the field of view is re-fitted to the new
+  // aspect — never the pose, which in author mode is wherever the designer orbited to.
+  const size = useThree((st) => st.size);
+  useEffect(() => {
+    const cam = asPerspective(get().camera);
+    if (!cam) return;
+    // A curated camera stands where its viewpoint and this aspect put it (uprightEye): placed again.
+    if (latest.current.mode === "curated") {
+      cam.aspect = size.width / Math.max(1, size.height);
+      cam.updateProjectionMatrix();
+      apply();
+      invalidate();
+      return;
+    }
+    // The client's camera still standing where a viewpoint landed it (not moved by hand since —
+    // `leave` clears the place): landed again for this aspect, so a phone turned upright steps back.
+    const standing = latest.current.stepBackUpright && place.current.arrived && !fly.current && !tour.current && place.current.viewpointId;
+    const at = standing ? viewpointById(standing) : null;
+    if (at) {
+      cam.aspect = size.width / Math.max(1, size.height);
+      cam.updateProjectionMatrix();
+      base.current = poseOf(arrive(at));
+      apply();
+      handBack();
+      invalidate();
+      return;
+    }
+    const h = CENTRED;
+    const fov = fitFov(zoomedFov(base.current.fovDeg, h.fovDeltaDeg), size.width / Math.max(1, size.height));
+    if (Math.abs(cam.fov - fov) > 1e-6) {
+      cam.fov = fov;
+      cam.updateProjectionMatrix();
+      invalidate();
+    }
+    // Only a size change re-fits; the refs are read as they stand.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [size.width, size.height]);
+
+  /** Author: the camera is leaving whatever viewpoint it stood at. */
   const leave = () => {
     if (place.current.viewpointId === null) return;
     place.current = { stop: null, viewpointId: null, arrived: true };
     latest.current.onLeave?.();
+  };
+
+  /** Author: a hand moves the camera — the controls' press or wheel (their onStart), the first walking
+   *  key, a double-click focus. The screen hears it wherever the camera stands, and only then does the
+   *  camera leave its viewpoint (if it stood at one). Every hand path comes through here. */
+  const handMove = () => {
+    latest.current.onHandMove?.();
+    leave();
   };
 
   /** Author: one frame of walking — the eye and its orbit point carried together along the floor
@@ -487,7 +544,8 @@ export function SceneCamera(props: SceneCameraProps) {
       const elapsed = now - run.start;
       const at = tourAt(run.tour, elapsed);
       const stop = at.index >= 0 ? run.tour.stops[at.index] : null;
-      const to = stop ? viewpointById(stop.viewpointId) : null;
+      const stopAt = stop ? viewpointById(stop.viewpointId) : null;
+      const to = stopAt ? arrive(stopAt) : null;
       if (!to || run.totalMs <= 0) {
         if (to) {
           base.current = poseOf(to);
@@ -563,7 +621,7 @@ export function SceneCamera(props: SceneCameraProps) {
       placedKey.current = key;
       placedMode.current = mode;
       if (tour.current) endTour(true);
-      jumpTo(active ? poseOf(active) : overviewPose(bounds), active?.id ?? null);
+      jumpTo(arrive(active ? poseOf(active) : overviewPose(bounds)), active?.id ?? null);
       return;
     }
     if (placedMode.current === mode) return;
@@ -607,7 +665,7 @@ export function SceneCamera(props: SceneCameraProps) {
     const to = viewpointById(activeId);
     if (!to) return;
     if (activeId !== place.current.viewpointId) {
-      beginFly(to, CHIP_TRAVEL_MS);
+      beginFly(arrive(to), CHIP_TRAVEL_MS);
       return;
     }
     // Already there (or on the way). Curated: if the viewpoint itself changed under the camera —
@@ -628,7 +686,7 @@ export function SceneCamera(props: SceneCameraProps) {
     const to = activeId ? viewpointById(activeId) : null;
     // Stopped mid-air (⏸ during a leg, then its chip tapped) or the designer's camera: fly on to it.
     if (to && (mode === "author" || (!place.current.arrived && !fly.current))) {
-      beginFly(to, CHIP_TRAVEL_MS);
+      beginFly(arrive(to), CHIP_TRAVEL_MS);
       return;
     }
     if (mode === "curated") {
@@ -767,24 +825,31 @@ export function SceneCamera(props: SceneCameraProps) {
       const dist = Math.min(FOCUS_MAX_M, Math.max(FOCUS_MIN_M, off.length() * FOCUS_SHARE));
       const eye = new Vector3(at.x + Math.cos(az) * Math.cos(pitch) * dist, Math.max(MIN_EYE_M, at.y + Math.sin(pitch) * dist), at.z + Math.sin(az) * Math.cos(pitch) * dist);
       if (tour.current) endTour(true);
-      leave();
+      handMove();
       beginFly({ id: "", name: "", eye: fromWorld(eye), look: fromWorld(at), fovDeg: asPerspective(camera)?.fov ?? DEFAULT_FOV_DEG }, FOCUS_MS);
       // Standing on no viewpoint: the chip the designer chose last can be chosen again.
       place.current.viewpointId = null;
     };
 
+    // Read on the window in the CAPTURE phase, and a key the camera walks with goes no further
+    // (walkKeyRoute, EVE-168): in the bubble phase with only preventDefault, the screen behind the card
+    // ran the same press (/halls' W, the studio's fill-tool deck arrows).
     const down = (e: KeyboardEvent) => {
       fast.current = e.shiftKey;
-      if (!WALK_KEYS[e.code] || e.ctrlKey || e.metaKey || e.altKey || typingInto(e.target)) return;
-      if (!walkKeysLive({ hidden: !!latest.current.hidden, onlyWhileOver: !!latest.current.keysOnlyWhileOver, over: pointerOver.current })) return;
+      const walkKey = !!WALK_KEYS[e.code];
+      // A key behind an open modal is the modal's, unless the modal holds this viewer (keyIsDialogs).
+      const owned = walkKey && (keyOwnedByControl(e.code, e.target as Element | null) || keyIsDialogs(e, el));
+      const press = { walkKey, modifier: e.ctrlKey || e.metaKey || e.altKey, owned, held: held.current.has(e.code) };
+      if (walkKeyRoute(press, { hidden: !!latest.current.hidden, onlyWhileOver: !!latest.current.keysOnlyWhileOver, over: pointerOver.current }) === "pass") return;
       e.preventDefault();
+      e.stopPropagation();
       if (tour.current) endTour(true);
       else if (fly.current) {
         fly.current = null;
         apply();
         handBack();
       }
-      if (!held.current.size) leave();
+      if (!held.current.size) handMove();
       held.current.add(e.code);
       invalidate();
     };
@@ -798,15 +863,15 @@ export function SceneCamera(props: SceneCameraProps) {
       walkedAt.current = 0;
     };
     el.addEventListener("dblclick", focus);
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
+    window.addEventListener("keydown", down, true);
+    window.addEventListener("keyup", up, true);
     window.addEventListener("blur", letGo);
     return () => {
       el.removeEventListener("pointerenter", enter);
       el.removeEventListener("pointerleave", exit);
       el.removeEventListener("dblclick", focus);
-      window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
+      window.removeEventListener("keydown", down, true);
+      window.removeEventListener("keyup", up, true);
       window.removeEventListener("blur", letGo);
       letGo();
     };
@@ -856,8 +921,8 @@ export function SceneCamera(props: SceneCameraProps) {
     }
     report();
   };
-  // A press or a wheel the controls take: the camera is leaving whatever viewpoint it stood at.
-  const onStart = leave;
+  // A press or a wheel the controls take: a hand move, and the camera leaves whatever viewpoint it stood at.
+  const onStart = handMove;
 
   return (
     <OrbitControls

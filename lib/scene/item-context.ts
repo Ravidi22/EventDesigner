@@ -35,18 +35,24 @@
 import { dressedIn, materialRefOf } from "./materials";
 import type { Material } from "@/lib/catalog/material";
 import type { CandleSpec } from "@/lib/catalog/candles";
-import { finishesFor, ownFinish, partKeysOf, resolveIn, type Finish } from "@/lib/catalog/finish";
+import { cleanFinish, finishesFor, ownFinish, partKeysOf, resolveIn, type Finish } from "@/lib/catalog/finish";
+import { cleanSizes } from "@/lib/catalog/part-sizes";
+import { finishFieldsOf } from "@/lib/catalog/part-fields";
 import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { ChairDesign } from "@/lib/catalog/chair";
 import type { GlassSpec } from "@/lib/catalog/glass";
+import type { VesselInside } from "./flowers";
 import type { LampSpec } from "@/lib/catalog/lamp";
 import type { FireSpec } from "@/lib/catalog/fire";
 import type { Footprint } from "@/lib/studio/footprint";
+import type { Point } from "@/lib/design-document/types";
 import { buildHollow, footprintOutlines } from "@/lib/studio/footprint";
 import type { MapAppearance, Product, RevolvePoint } from "@/lib/catalog/types";
 import type { ChandelierDraw } from "@/lib/catalog/chandelier";
 import type { ChuppahDraw } from "@/lib/catalog/chuppah";
+import type { CustomStone, Strand } from "@/lib/catalog/stones";
+import type { Arrangement } from "@/lib/catalog/arrange";
 import type { Resolved } from "@/lib/studio/catalog-resolver";
 import type { ChairStyle, DrawStyle } from "@/lib/catalog/symbols";
 import type { FlowerDrawSpec } from "@/lib/catalog/flower-draw";
@@ -58,6 +64,7 @@ import type { Pergola } from "@/lib/venues/pergola";
 import type { Border } from "@/lib/catalog/border";
 import type { ItemBuild } from "./collect";
 import { LINE_WALL_MM, elementBody } from "./element-body";
+import { storedForms } from "./part-forms";
 import { type MaterialRef, type NodeTag, type Part, vec3 } from "./types";
 
 /** Everything a kind's builder may need, resolved by the caller once per item. Sizes are the
@@ -102,6 +109,9 @@ export interface ItemContext {
   /** How high above the floor the item's own foot stands — a table's top under what is on it: how
    *  far a flower runner's fall hangs (lib/scene/flowers.ts). Absent = unknown (a table's height). */
   standMm?: number;
+  /** The vessel an arrangement stands in, from its mouth down (lib/scene/items.ts vesselInsideOf): where
+   *  a structured arrangement's stems go, seen through it when it is glass. Absent = none. */
+  vessel?: VesselInside;
   climb?: PlacementClimb & { heightMm: number };
   bench?: BenchLayout;
   author: boolean;
@@ -117,6 +127,10 @@ export interface ItemContext {
    *  the slab is that outline extruded with its holes cut, the weave or contour laid along it. Wins
    *  over `rug`. */
   carpet?: CarpetShape;
+  /** One of a JOIN's rugs (EVE-128, lib/studio/rug-join.ts): its slab only — no weave, contour or
+   *  fringe of its own; the LEAD member also lays the join's weave or contour along `outline` (the
+   *  union, in this rug's own frame). */
+  joined?: { lead: boolean; outline?: Point[]; border?: Border; narrowMm?: number };
   /** A rug's or a runner's contour (lib/catalog/border.ts, borderOf — this plan's, else its row's):
    *  its bands laid on top in their colours, its fringe in the fringe's. Absent = the woven band. */
   border?: Border;
@@ -136,6 +150,27 @@ export interface ItemContext {
    *  and the height): what the kind's recipe reads as its own outline (lib/catalog/body-profiles.ts).
    *  Absent = none, and the recipe builds what it always did. */
   profile?: RevolvePoint[];
+  /** The STRAND its crystal is strung with (plan 2026-12-11 part shapes 4, DECIDE 28): a chandelier's
+   *  `crystal` form's, a candlestick's `drops` form's — set by ./items.ts itemBody from the cleaned forms.
+   *  The recipe hangs real stones where lib/catalog/strand-layout.ts lays them. Absent = today's beads. */
+  strand?: Strand;
+  /** The row's drawn stones the strand names (cleaned, lib/catalog/stones.ts cleanCustomStones). */
+  customStones?: CustomStone[];
+  /** סידור (plan 2026-12-16 part shapes 6): the row's levels, cleaned by the style built
+   *  (lib/catalog/arrange.ts cleanArrange) — set by ./items.ts itemBody. The recipe lays its arm tiers,
+   *  an empire's rings, a cascade's bands and a candlestick's arms from them. Absent = the style's own,
+   *  and a bespoke model is built (./overhead.ts chandelierPicture). */
+  arrange?: Record<string, Arrangement>;
+  /** "+ חלק" (plan 2026-12-16 part shapes 6b): the parts the row adds that no switch builds, cleaned
+   *  (lib/catalog/part-registry.ts cleanAddedParts) — set by ./items.ts itemBody. A candlestick stands
+   *  its `finial` on the turned axis. Absent = the style's own parts. */
+  added?: readonly string[];
+  /** The item editor's OWN view (plan 2026-12-16 part shapes 7, G1 b; ./item-scene.ts itemScene's
+   *  `seams`): a recipe that builds a part inside its parent's one lathe (a traced lamp's stem) builds
+   *  it apart, so the editor can pick it, show its card and reshape it. Never set for a room, part-fit or
+   *  `check:item-parity` — the split costs a crease in the shading at the seam. Absent = split only where
+   *  the row asks (`wants`). */
+  seams?: true;
 }
 
 /**
@@ -189,6 +224,34 @@ export function saidBelowRoot(finishes: PartFinishes, key: PartKey, style?: stri
   return resolveIn(own, finishes.kind, key, style);
 }
 
+/** Whether the row asks something of part `key` of a picture of `kind` (plan 2026-12-16 part shapes 7,
+ *  G1 a): a finish of its OWN that says a field the part takes — on the row or in ANY shade, so every
+ *  shade builds the part alike — a form, or a size (each as its cleaner keeps it). A recipe that builds the part inside its parent's one
+ *  lathe (a traced lamp's stem) splits it out only then, or in the editor's own view (`ctx.seams`). */
+export function wants(ctx: ItemContext, kind: SymbolKind, key: PartKey): boolean {
+  const a = ctx.product?.appearance;
+  if (!a) return false;
+  // Only a field the part takes asks anything of it (lib/catalog/part-fields.ts): an `open` stored on a
+  // stem builds nothing, so it splits nothing.
+  const fields = finishFieldsOf(kind, ctx.drawStyle, key);
+  const says = (raw: unknown) => {
+    const f = cleanFinish(raw);
+    return !!f && fields.some((field) => f[field] !== undefined);
+  };
+  if (says(a.finishes?.[key]) || Object.values(a.shadeFinishes ?? {}).some((shade) => says(shade?.[key]))) return true;
+  return wantsShape(ctx, kind, key);
+}
+
+/** Whether the row gives part `key` a shape or a size of its own (`wants` without the finishes). A traced
+ *  lamp splits its stem out for a shape on its BASE too: in the editor's view the base is the foot alone,
+ *  so a base reshaped in the room must be the foot alone as well. */
+export function wantsShape(ctx: ItemContext, kind: SymbolKind, key: PartKey): boolean {
+  const a = ctx.product?.appearance;
+  if (!a) return false;
+  if (a.forms && storedForms(kind, a).forms?.[key]) return true;
+  return !!(a.sizes && cleanSizes(kind, a.sizes, ctx.drawStyle)?.[key]);
+}
+
 /** Whether a finish says anything a surface is drawn in — its colour, material, shine or pattern. */
 export const saysSurface = (f: Finish | undefined): boolean => !!f && (f.colour !== undefined || f.material !== undefined || f.shine !== undefined || f.pattern !== undefined);
 
@@ -211,7 +274,7 @@ export function surfaceIn(ref: MaterialRef, f: Finish): MaterialRef {
  *  it says itself (`f`): a material builds it in that stuff, seen from both sides; with none it is a
  *  lit cloth in its colour, else cream (a pattern waits for a lit texture, as a drum's does). */
 export function candleShadeIn(f: Finish): MaterialRef {
-  return f.material ? dressedIn({ ...materialRefOf(f.material, f.colour), twoSided: true }, f) : { colour: f.colour ?? "#efe7d6", kind: "emissive", twoSided: true };
+  return f.material ? dressedIn({ ...materialRefOf(f.material, f.colour), twoSided: true }, f) : { colour: f.colour ?? "#efe7d6", kind: "lit", twoSided: true };
 }
 
 /** The ADR-5 fallback: the item's PARTS, each stood up at its own z and height in its own surface

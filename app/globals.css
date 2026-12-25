@@ -877,6 +877,31 @@ html[data-theme="dark"] .modal::backdrop {
   }
 }
 
+/* The tooltip (components/tooltip.tsx): fades in from the side it is on, a few px. `data-side` is
+   written by the placement (components/tooltip-place.ts) after the box is measured. The global
+   reduced-motion block below collapses the animation to instant. */
+.tooltip {
+  animation: tooltip-in 120ms var(--ease-fluid);
+}
+.tooltip[data-side="top"] {
+  --tip-y: 3px;
+}
+.tooltip[data-side="bottom"] {
+  --tip-y: -3px;
+}
+.tooltip[data-side="left"] {
+  --tip-x: 3px;
+}
+.tooltip[data-side="right"] {
+  --tip-x: -3px;
+}
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--tip-x, 0), var(--tip-y, 0));
+  }
+}
+
 /* Centered modal (e.g. the custom-shape editor) — the shared backdrop above, middle-of-screen. */
 .modal[open] {
   animation: modal-in 180ms var(--ease-fluid);
@@ -1077,4 +1102,10 @@ svg[data-lod="far"] .fl-f {
   .ev-anim * {
     animation: none !important;
   }
+}
+
+/* A table's place settings (app/(app)/studio/place-setting-layer.tsx, EVE-132): plates and glasses at
+   every seat are drawn only near — at hall zoom a plate is a few pixels and 240 of them are noise. */
+svg[data-lod="far"] .lod-near {
+  display: none;
 }

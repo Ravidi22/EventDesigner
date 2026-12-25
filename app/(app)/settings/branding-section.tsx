@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Banknote, BookImage, Check, File, Heading, Image as ImageIcon, Images, Palette as PaletteIcon, Rows3, Signature, Type } from "lucide-react";
-import { saveDocStyle, saveSettings } from "@/lib/settings/actions";
+import { Banknote, BookImage, Check, Eye, File, Heading, Image as ImageIcon, Images, Palette as PaletteIcon, Rows3, Signature, Type } from "lucide-react";
+import { saveDocStyle } from "@/lib/settings/actions";
 import type { BusinessSettings } from "@/lib/settings/types";
+import type { LetterheadImageError } from "./letterhead-images";
 import {
   ACCENT_SWATCHES,
   BODY_FONTS,
@@ -23,6 +24,7 @@ import {
 } from "@/lib/documents/style";
 import { docTheme, fontStack } from "@/lib/documents/theme";
 import { FoldRow } from "@/components/fold-row";
+import { ColourPopover } from "@/components/colour-picker";
 import { ImageField } from "@/components/image-field";
 import { segmentClass, segmentFrameClass } from "@/components/segmented";
 import { fieldLabelClassName } from "@/components/control";
@@ -38,7 +40,16 @@ import { SAMPLE_PACKING, sampleQuote } from "./doc-sample";
 //
 // Saved through `saveDocStyle` alone — never through the letterhead's `saveSettings`, whose whole-row
 // autosave would write back a stale copy (lib/settings/actions.ts). The logo is the letterhead's own
-// field, shown here too because it is half of what a document looks like.
+// field, shown here too because it is half of what a document looks like — and, like the rest of the
+// letterhead, the OWNER's to change (saveLetterheadImage, EVE-162): anyone else sees it, inert. The
+// style itself is the owner's and designers' (saveDocStyle, EVE-172): crew sees every group, inert,
+// and nothing here writes for them.
+//
+// NO COPY OF THE ROW HERE (EVE-173). This section used to hold its own `settings` and save the logo
+// as `saveSettings({ ...settings, logoUrl })`: that copy's business details went back over what
+// פרטי העסק had saved, and the screen never learnt the new logo, so its next autosave put the old one
+// back. The row is the screen's (settings-screen.tsx useBusinessDraft): the logo goes up through
+// `onLogo` (saved alone), the style through `onStyle` (handed back, so a remount shows it).
 
 const SAVE_DELAY_MS = 300;
 
@@ -77,9 +88,26 @@ const PAGE_SELECTOR: Record<Exclude<PreviewPage, "crew">, string> = {
 
 type GroupId = "logo" | "color" | "fonts" | "cover" | "section" | "photos" | "prices" | "paper" | "density" | "footer";
 
-export function BrandingSection({ initialSettings }: { initialSettings: BusinessSettings }) {
-  const [settings, setSettings] = useState(initialSettings);
-  const [setting, setSetting] = useState<DocStyleSetting>(() => normalizeDocStyle(initialSettings.docStyle));
+export function BrandingSection({
+  settings,
+  onLogo,
+  logoError,
+  onStyle,
+  owner,
+  editable,
+}: {
+  /** The screen's copy of the row, live. */
+  settings: BusinessSettings;
+  /** A new logo, or none: saved alone by the screen (saveLetterheadImage). */
+  onLogo: (url: string | undefined) => void;
+  /** A picture just refused (./letterhead-images.ts) — shown here when it is the logo. */
+  logoError?: LetterheadImageError | null;
+  /** The style just saved, handed back to the screen's copy (nothing is written by it). */
+  onStyle: (style: DocStyleSetting) => void;
+  owner: boolean;
+  editable: boolean;
+}) {
+  const [setting, setSetting] = useState<DocStyleSetting>(() => normalizeDocStyle(settings.docStyle));
   const [saved, setSaved] = useState(false);
   const [open, setOpen] = useState<Set<GroupId>>(() => new Set<GroupId>(["color", "cover"]));
   const [page, setPage] = useState<PreviewPage>("cover");
@@ -87,17 +115,27 @@ export function BrandingSection({ initialSettings }: { initialSettings: Business
 
   // ── Saving: debounced on the setting itself (a colour picker dragged is one write, not fifty) ──
   const [dirty, setDirty] = useState(false);
+  // The newest `onStyle`, read when a save lands: the screen hands a new one each render, and as a
+  // dependency it would restart the save below after every hand-back.
+  const handBack = useRef(onStyle);
+  useEffect(() => {
+    handBack.current = onStyle;
+  });
   useEffect(() => {
     if (!dirty) return;
     const id = setTimeout(() => {
       void saveDocStyle(setting).then(
-        () => setSaved(true),
+        (stored) => {
+          setSaved(true);
+          handBack.current(stored);
+        },
         () => setSaved(false),
       );
     }, SAVE_DELAY_MS);
     return () => clearTimeout(id);
   }, [setting, dirty]);
   const commit = (next: DocStyleSetting, show?: PreviewPage) => {
+    if (!editable) return;
     setSetting(next);
     setDirty(true);
     setSaved(false);
@@ -107,9 +145,8 @@ export function BrandingSection({ initialSettings }: { initialSettings: Business
   const pickDirection = (direction: DocDirection) => commit({ direction, overrides: {} }, "cover");
 
   const setLogo = (logoUrl: string | undefined) => {
-    const next = { ...settings, logoUrl };
-    setSettings(next);
-    void saveSettings(next).then((s) => setSettings(s));
+    if (!owner) return;
+    onLogo(logoUrl);
     setPage("cover");
   };
 
@@ -127,7 +164,14 @@ export function BrandingSection({ initialSettings }: { initialSettings: Business
   );
   const group = (id: GroupId, icon: typeof Type, title: string, summary: React.ReactNode, body: React.ReactNode) => (
     <FoldRow key={id} variant="panel" icon={icon} title={title} summary={summary} open={open.has(id)} onToggle={() => toggle(id)}>
-      <div className="space-y-3 pb-1">{body}</div>
+      {editable ? (
+        <div className="space-y-3 pb-1">{body}</div>
+      ) : (
+        // Opens to be read, never changed: the controls are disabled (a fieldset), the fold is not.
+        <fieldset disabled className="m-0 min-w-0 space-y-3 border-0 p-0 pb-1">
+          {body}
+        </fieldset>
+      )}
     </FoldRow>
   );
 
@@ -137,18 +181,26 @@ export function BrandingSection({ initialSettings }: { initialSettings: Business
         <div className="min-w-0">
           <h2 className="font-display text-h2 text-ink">מיתוג מסמכים</h2>
           <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-ink-soft">
-            איך נראים ההצעה, חוברת ההפקה ודפי הצוות — בכל האירועים. השינויים נשמרים מיד ונכנסים למסמך הבא שמפיקים.
+            איך נראים ההצעה, חוברת ההפקה ודפי הצוות - בכל האירועים.{" "}
+            {editable ? "השינויים נשמרים מיד ונכנסים למסמך הבא שמפיקים." : "רק בעלי העסק והמעצבים יכולים לשנות את המיתוג."}
           </p>
         </div>
-        <span className={"inline-flex shrink-0 items-center gap-1.5 text-caption text-muted transition-opacity " + (saved ? "opacity-100" : "opacity-0")}>
-          <Check className="h-3.5 w-3.5 text-accent" strokeWidth={2.5} />
-          נשמר
-        </span>
+        {editable ? (
+          <span className={"inline-flex shrink-0 items-center gap-1.5 text-caption text-muted transition-opacity " + (saved ? "opacity-100" : "opacity-0")}>
+            <Check className="h-3.5 w-3.5 text-accent" strokeWidth={2.5} />
+            נשמר
+          </span>
+        ) : (
+          <span className="inline-flex shrink-0 items-center gap-1.5 text-caption text-muted">
+            <Eye className="h-3.5 w-3.5" strokeWidth={2} />
+            צפייה בלבד
+          </span>
+        )}
       </header>
 
       <div className="flex min-h-0 flex-1">
         <div className="w-[340px] shrink-0 overflow-y-auto overflow-x-hidden border-e border-border">
-          <div className="flex flex-col gap-2.5 px-4 pb-4 pt-3.5">
+          <fieldset disabled={!editable} className="m-0 flex min-w-0 flex-col gap-2.5 border-0 px-4 pb-4 pt-3.5">
             <span className="text-caption font-semibold text-muted">כיוון עיצובי</span>
             <div className="grid grid-cols-3 gap-2">
               {DIRECTIONS.map((d) => (
@@ -163,7 +215,7 @@ export function BrandingSection({ initialSettings }: { initialSettings: Business
                 </button>
               </div>
             )}
-          </div>
+          </fieldset>
 
           {group(
             "logo",
@@ -171,7 +223,21 @@ export function BrandingSection({ initialSettings }: { initialSettings: Business
             "לוגו",
             TOKEN_LABELS.logoPos[style.logoPos],
             <>
-              <ImageField value={settings.logoUrl} onChange={setLogo} kind="logo" className="h-[72px] w-full" />
+              {owner ? (
+                <>
+                  <ImageField value={settings.logoUrl} onChange={setLogo} kind="logo" className="h-[72px] w-full" />
+                  {logoError?.which === "logo" && (
+                    <p role="alert" className="mt-1.5 text-xs font-medium text-alert-ink">
+                      {logoError.message}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <fieldset disabled className="m-0 min-w-0 border-0 p-0">
+                  <ImageField value={settings.logoUrl} onChange={setLogo} kind="logo" className="h-[72px] w-full" />
+                  <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft">הלוגו נלקח מפרטי העסק. רק בעלי העסק יכולים להחליף אותו.</p>
+                </fieldset>
+              )}
               {seg("מיקום", "logoPos")}
             </>,
           )}
@@ -200,14 +266,18 @@ export function BrandingSection({ initialSettings }: { initialSettings: Business
                   </button>
                 ))}
               </div>
-              <label className="flex items-center gap-2">
+              <div className="flex items-center gap-2">
                 <span className="shrink-0 text-caption font-medium text-ink-soft">גוון מדויק</span>
-                <span className="flex h-8 flex-1 items-center gap-2 rounded-sm border border-border px-2.5" dir="ltr">
-                  <input type="color" value={style.accent} onChange={(e) => set("accent", e.target.value)} className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0" aria-label="בחירת גוון" />
-                  <span className="nums text-sm text-ink">{style.accent}</span>
+                {/* The app's colour picker (EVE-142); every move is a `set`, the save is debounced. The
+                    box is not `dir="ltr"` itself: the picker's panel opens inside it and reads RTL. */}
+                <span className="flex h-8 flex-1 items-center gap-2 rounded-sm border border-border px-2.5">
+                  <ColourPopover label="בחירת גוון" value={style.accent} onChange={(hex) => set("accent", hex)} swatchClassName="h-5 w-6" />
+                  <span dir="ltr" className="nums text-sm text-ink">
+                    {style.accent}
+                  </span>
                 </span>
-              </label>
-              <p className="text-caption leading-relaxed text-muted">בדפי הצוות הצבע הופך לדיו — הם מודפסים בשחור-לבן.</p>
+              </div>
+              <p className="text-caption leading-relaxed text-muted">בדפי הצוות הצבע הופך לדיו - הם מודפסים בשחור-לבן.</p>
             </>,
           )}
           {group(
@@ -229,7 +299,7 @@ export function BrandingSection({ initialSettings }: { initialSettings: Business
             TOKEN_LABELS.cover[style.cover],
             <>
               {seg("סגנון", "cover")}
-              {style.cover === "photo" && <p className="text-caption leading-relaxed text-muted">התמונה נבחרת בכל הצעה — מהגלריה של האירוע.</p>}
+              {style.cover === "photo" && <p className="text-caption leading-relaxed text-muted">התמונה נבחרת בכל הצעה - מהגלריה של האירוע.</p>}
             </>,
           )}
           {group("section", Heading, "כותרות אזור", TOKEN_LABELS.section[style.section], seg("סגנון", "section"))}
@@ -241,7 +311,7 @@ export function BrandingSection({ initialSettings }: { initialSettings: Business
             TOKEN_LABELS.prices[style.prices],
             <>
               {seg("סגנון", "prices")}
-              <p className="text-caption leading-relaxed text-muted">האם להציג מחירים לפי אזור — נקבע בכל הצעה, בעריכת ההצעה.</p>
+              <p className="text-caption leading-relaxed text-muted">האם להציג מחירים לפי אזור - נקבע בכל הצעה, בעריכת ההצעה.</p>
             </>,
           )}
           {group("paper", File, "נייר", TOKEN_LABELS.paper[style.paper], seg("רקע", "paper"))}

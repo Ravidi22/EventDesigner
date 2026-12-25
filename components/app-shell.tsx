@@ -15,7 +15,7 @@ import {
   Inbox,
   CalendarHeart,
   UtensilsCrossed,
-  DoorOpen,
+  ShieldCheck,
   LogOut,
   type LucideIcon,
 } from "lucide-react";
@@ -26,13 +26,15 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Wordmark } from "@/components/wordmark";
 import { VenueSwitcher } from "@/components/venue-switcher";
 import { NotificationBell } from "@/components/notification-bell";
+import { Tooltip } from "@/components/tooltip";
 import { HeaderSearchProvider } from "@/components/header-search-context";
 import { MainScrollProvider } from "@/components/main-scroll";
 import { HeaderSlotProvider } from "@/components/header-slot";
-import { requestNewEvent } from "@/components/new-event-request";
+import { requestNewEvent, useNewEventRequest } from "@/components/new-event-request";
 import { SidePanel } from "@/components/side-panel";
 import { buttonClass } from "@/components/button";
 import { OrgKindProvider } from "@/components/org-kind-context";
+import { useRoleCan } from "@/components/studio-role-context";
 import { EventDialogLoading, EventDialogUnavailable } from "@/components/event-dialog-unavailable";
 import { ORG_HOME, type OrgKind } from "@/lib/auth/kinds";
 
@@ -63,10 +65,14 @@ interface NavItem {
   match?: (path: string) => boolean;
   /** Which organisations get this row. Absent = a designer's studio only. */
   for?: readonly OrgKind[];
+  /** A screen of money: not listed for a role without it (crew), whose page sends it to the
+   *  dashboard anyway (EVE-172). */
+  money?: true;
 }
 
-/** The operator's desk (lib/access/, spec 2026-12-04) — only for OPERATOR_EMAILS, last in the list. */
-const WAITLIST_ROW: NavItem = { href: "/admin/access", label: "רשימת המתנה", icon: DoorOpen };
+/** Eve's own desk (/admin, EVE-41: businesses, people, the waitlist) — only for OPERATOR_EMAILS, last
+ *  in the list. */
+const ADMIN_ROW: NavItem = { href: "/admin", label: "ניהול Eve", icon: ShieldCheck, match: (p) => p.startsWith("/admin") };
 
 const GENERAL: NavItem[] = [
   { href: "/dashboard", label: "לוח בקרה", icon: LayoutDashboard, for: ["studio", "venue"] },
@@ -84,9 +90,9 @@ const GENERAL: NavItem[] = [
   { href: "/orders", label: "הזמנות", icon: Inbox, for: ["supplier"] },
   // The marketplace is this row's third tab, גילוי ספקים (2026-12-03, the "Suppliers" board) — a
   // supplier found there becomes one of yours in the same place, so it has no row of its own.
-  { href: "/suppliers", label: "ספקים ורכש", icon: Truck, match: (p) => p.startsWith("/suppliers") || p.startsWith("/marketplace") },
+  { href: "/suppliers", label: "ספקים ורכש", icon: Truck, match: (p) => p.startsWith("/suppliers") || p.startsWith("/marketplace"), money: true },
   // The income side (lib/billing): orders, invoices, receipts — the studio's own books.
-  { href: "/billing", label: "חשבונות", icon: ReceiptText, for: ["studio", "venue"] },
+  { href: "/billing", label: "חשבונות", icon: ReceiptText, for: ["studio", "venue"], money: true },
   { href: "/gallery", label: "גלריה ומצגות", icon: Images, for: ["studio", "venue"] },
 ];
 
@@ -103,7 +109,7 @@ const TITLES: { test: (p: string) => boolean; title: string }[] = [
   { test: (p) => p.startsWith("/orders"), title: "הזמנות" },
   { test: (p) => p.startsWith("/gallery"), title: "גלריה ומצגות" },
   { test: (p) => p.startsWith("/settings"), title: "הגדרות" },
-  { test: (p) => p.startsWith("/admin/access"), title: "רשימת המתנה" },
+  { test: (p) => p.startsWith("/admin"), title: "ניהול Eve" },
 ];
 
 /** The surfaces OF an event (components/event-surface.tsx): their top bar names the event, not the
@@ -117,11 +123,13 @@ export interface ShellUser {
   email: string;
   /** A designer's studio or a supplier — which rows the sidebar has, and where the wordmark goes. */
   orgKind: OrgKind;
-  /** One of OPERATOR_EMAILS (lib/access/): the sidebar gets the waitlist's row. */
+  /** One of OPERATOR_EMAILS (lib/access/): the sidebar gets ניהול Eve's row. */
   operator?: boolean;
 }
 
-export function AppShell({ children, user }: { children: ReactNode; user: ShellUser }) {
+/** `band`: the strip across the very top while an Eve operator views this business (EVE-41,
+ *  components/view-as-band.tsx). Null otherwise, and the shell is exactly as it always was. */
+export function AppShell({ children, user, band = null }: { children: ReactNode; user: ShellUser; band?: ReactNode }) {
   const pathname = usePathname() || "";
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
@@ -131,6 +139,13 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
   const [creating, setCreating] = useState(false);
   // Mounted from the first opening on (it keeps its <dialog> for showModal), never before.
   const [dialogMounted, setDialogMounted] = useState(false);
+  // A studio page that asks for a new event (the first steps, the studio with no event open) gets the
+  // shell's own dialog. A hall's pages answer for themselves (components/new-event-request.tsx).
+  useNewEventRequest(() => {
+    if (user.orgKind !== "studio") return;
+    setDialogMounted(true);
+    setCreating(true);
+  });
   // The top bar's own node, for a page that fills it (HeaderSlot). A callback ref into state, so the
   // page renders into it on the pass after the bar mounts.
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -172,9 +187,10 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
       ? // Not /production: its own bar carries "אירוע חדש" (the "Production" board, 2026-12-03).
         pathname.startsWith("/dashboard")
       : user.orgKind === "venue" && (pathname.startsWith("/dashboard") || pathname.startsWith("/bookings"));
+  const money = useRoleCan("money");
   const nav = [
-    ...GENERAL.filter((item) => (item.for ?? ["studio"]).includes(user.orgKind)),
-    ...(user.operator ? [WAITLIST_ROW] : []),
+    ...GENERAL.filter((item) => (item.for ?? ["studio"]).includes(user.orgKind) && (money || !item.money)),
+    ...(user.operator ? [ADMIN_ROW] : []),
   ];
 
   // Someone who signed up without giving a name still needs something to see themselves as, and the
@@ -192,8 +208,8 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
     router.refresh();
   };
 
-  return (
-    <div dir="rtl" className="flex h-dvh w-full gap-3 overflow-hidden page-ground p-3 print:block print:h-auto print:overflow-visible print:p-0">
+  const shell = (
+    <div dir="rtl" className={`flex ${band ? "min-h-0 flex-1" : "h-dvh"} w-full gap-3 overflow-hidden page-ground p-3 print:block print:h-auto print:overflow-visible print:p-0`}>
       {/* Sidebar — a floating card on the bg plane: subtle rounded corners, a soft lift, ink
           text, one muted accent. Internal panels (nav, profile, venue switcher) use a smaller
           radius than this outer card so the nesting reads as proportional, not arbitrary.
@@ -211,7 +227,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
       >
         <Link
           href={ORG_HOME[user.orgKind]}
-          aria-label={user.orgKind === "supplier" ? "Eve — הזמנות" : "Eve — לוח בקרה"}
+          aria-label={user.orgKind === "supplier" ? "Eve - הזמנות" : "Eve - לוח בקרה"}
           className={
             "mb-[26px] flex flex-col items-center overflow-hidden " + (collapsed ? "px-1 py-3" : "px-2 py-5")
           }
@@ -262,10 +278,10 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
             (collapsed ? "flex-col gap-2 px-0 py-[11px]" : "gap-[11px] p-[11px]")
           }
         >
+          <Tooltip label={collapsed ? `הגדרות · ${displayName}` : null} side="end">
           <Link
             href="/settings"
             aria-current={settingsActive ? "page" : undefined}
-            title={collapsed ? `הגדרות · ${displayName}` : undefined}
             className={
               "flex min-w-0 items-center gap-[11px] " +
               (collapsed ? "justify-center" : "flex-1") +
@@ -290,19 +306,21 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
               </span>
             )}
           </Link>
+          </Tooltip>
 
-          {/* The room's lights — paper or ink (lib/theme). Beside sign-out, so it is on every screen. */}
+          {/* The room's lights (lib/theme). Beside sign-out, so it is on every screen. */}
           <ThemeToggle />
-          <button
-            type="button"
-            onClick={leave}
-            disabled={leaving}
-            title="יציאה מהחשבון"
-            aria-label="יציאה מהחשבון"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-tray hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40"
-          >
-            <LogOut className="h-[18px] w-[18px]" strokeWidth={1.4} />
-          </button>
+          <Tooltip label="יציאה מהחשבון" side={collapsed ? "end" : "top"}>
+            <button
+              type="button"
+              onClick={leave}
+              disabled={leaving}
+              aria-label="יציאה מהחשבון"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-tray hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40"
+            >
+              <LogOut className="h-[18px] w-[18px]" strokeWidth={1.4} />
+            </button>
+          </Tooltip>
         </div>
       </SidePanel>
 
@@ -383,6 +401,13 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
       </div>
     </div>
   );
+  if (!band) return shell;
+  return (
+    <div dir="rtl" className="flex h-dvh w-full flex-col page-ground print:block print:h-auto">
+      {band}
+      {shell}
+    </div>
+  );
 }
 
 function NavRow({ item, pathname, collapsed }: { item: NavItem; pathname: string; collapsed: boolean }) {
@@ -390,10 +415,10 @@ function NavRow({ item, pathname, collapsed }: { item: NavItem; pathname: string
     ? item.match(pathname)
     : pathname === item.href || pathname.startsWith(item.href + "/");
   return (
+    <Tooltip label={collapsed ? item.label : null} side="end">
     <Link
       href={item.href}
       aria-current={active ? "page" : undefined}
-      title={collapsed ? item.label : undefined}
       className={
         "relative flex items-center gap-3 rounded-md py-[11px] text-sm transition-colors " +
         (collapsed ? "justify-center px-0" : "px-3.5") +
@@ -412,5 +437,6 @@ function NavRow({ item, pathname, collapsed }: { item: NavItem; pathname: string
       />
       {!collapsed && item.label}
     </Link>
+    </Tooltip>
   );
 }

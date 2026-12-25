@@ -48,6 +48,7 @@ import {
   time,
   timestamp,
   primaryKey,
+  foreignKey,
   index,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
@@ -64,7 +65,9 @@ import type { QuoteLayout } from "@/lib/quotes/layout";
 import type { EventContact, EventPerson } from "@/lib/events/people";
 import type { SetupDay } from "@/lib/events/setup-day";
 import type { SetupRules } from "@/lib/production/setup-rules";
+import type { SavedColour } from "@/lib/colour/saved";
 import type { NotificationKind, NotificationPayload } from "@/lib/notifications/types";
+import type { EmailGroup } from "@/lib/notifications/email-groups";
 import type { SceneSettings } from "@/lib/scene/types";
 import type { Course, DishTag, PackageCourse, PackageExtra } from "@/lib/menus/types";
 import type { DaySlot, EventVendor, RunStep, ServiceStyle, SpecialMeal } from "@/lib/hosting/types";
@@ -72,10 +75,12 @@ import type { LinkState } from "@/lib/event-links/types";
 import type { IssuerSnapshot, PrintedFacts } from "@/lib/account/rules";
 import type { AuditAction, AuditPeople } from "@/lib/audit/types";
 import type { OrgKind } from "@/lib/auth/kinds";
+import type { LibraryData, LibraryKind } from "@/lib/catalog/library";
 import type {
   AllocationStatus,
   DocumentCredit,
   DocumentCustomer,
+  DocumentIssuer,
   DocumentKind,
   DocumentLine,
   DocumentPayment,
@@ -240,6 +245,15 @@ export const users = pgTable(
      *  abandoned halfway leaves it false. Migration 0031 must reach production BEFORE the code that
      *  reads it: Better Auth reads whole users rows. */
     twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
+    /** Set when an Eve operator disabled this person (EVE-41, lib/admin/): sign-in is refused and
+     *  every session and AI token is ended. Null = enabled. Migration 0042 must reach production
+     *  BEFORE the code that reads it: Better Auth reads whole users rows. */
+    disabledAt: timestamp("disabled_at", { withTimezone: true }),
+    /** The operator's own note on the disable; shown only in /admin, never sent to the person. */
+    disabledReason: text("disabled_reason"),
+    /** The last time this person was seen, written by Better Auth's session hooks (≈ once a day per
+     *  device). Stored, not derived: sessions are deleted at sign-out, so their dates would forget. */
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
     createdAt: created(),
     updatedAt: updated(),
   },
@@ -289,6 +303,18 @@ export const accessRequests = pgTable("access_requests", {
   /** Set when the business was opened. No FK on the approver: an operator may be erased. */
   approvedAt: timestamp("approved_at", { withTimezone: true }),
   approvedBy: uuid("approved_by"),
+});
+
+/** Which notification emails a person turned OFF (EVE-36; lib/notifications/email-groups.ts). No row
+ *  = every group on. Its own table, never a column on `users` (Better Auth reads whole users rows),
+ *  and per PERSON: two designers of one studio choose for themselves. */
+export const notificationSettings = pgTable("notification_settings", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** EmailGroup ids — checked when written (`isEmailGroup`). */
+  emailOff: text("email_off").array().$type<EmailGroup[]>().notNull().default([]),
+  updatedAt: updated(),
 });
 
 /** The platform's own switches — nobody's business. One row, id 1 (lib/access/gate.ts). */
@@ -403,6 +429,189 @@ export const authRateLimits = pgTable("auth_rate_limits", {
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
 
+// ── AI connections (EVE-117): Better Auth's oauth-provider plugin ──
+// An AI app (claude.ai, ChatGPT, Gemini) signs a person in through OAuth and then acts AS them at
+// /api/mcp only. The shapes are the plugin's own (@better-auth/oauth-provider 1.7.30, its `schema`),
+// mapped in lib/auth/auth.ts; the JS keys must stay the plugin's field names. `reference_id` is the
+// BUSINESS the person approved the app for (lib/auth/oauth.ts consentReferenceId) — a person belongs
+// to exactly one, so it is their users.organization_id at the time of approval.
+
+/** An AI app that registered itself (RFC 7591 dynamic registration). Not any business's: one row
+ *  serves every person who connects that app. */
+export const oauthClients = pgTable("oauth_clients", {
+  id: id(),
+  clientId: text("client_id").notNull().unique(),
+  /** Hashed (storeClientSecret default); a public client (PKCE, no secret) has none. */
+  clientSecret: text("client_secret"),
+  clientDiscoveryId: text("client_discovery_id"),
+  disabled: boolean("disabled").default(false),
+  skipConsent: boolean("skip_consent"),
+  enableEndSession: boolean("enable_end_session"),
+  subjectType: text("subject_type"),
+  scopes: text("scopes").array(),
+  clientCredentialsScopes: text("client_credentials_scopes").array().default([]),
+  /** Set only for a client a signed-in person created (we allow none — registration is open). */
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+  name: text("name"),
+  uri: text("uri"),
+  icon: text("icon"),
+  contacts: text("contacts").array(),
+  tos: text("tos"),
+  policy: text("policy"),
+  softwareId: text("software_id"),
+  softwareVersion: text("software_version"),
+  softwareStatement: text("software_statement"),
+  redirectUris: text("redirect_uris").array().notNull(),
+  postLogoutRedirectUris: text("post_logout_redirect_uris").array(),
+  backchannelLogoutUri: text("backchannel_logout_uri"),
+  backchannelLogoutSessionRequired: boolean("backchannel_logout_session_required"),
+  tokenEndpointAuthMethod: text("token_endpoint_auth_method"),
+  applicationType: text("application_type"),
+  jwks: text("jwks"),
+  jwksUri: text("jwks_uri"),
+  grantTypes: text("grant_types").array(),
+  responseTypes: text("response_types").array(),
+  requirePKCE: boolean("require_pkce"),
+  dpopBoundAccessTokens: boolean("dpop_bound_access_tokens").default(false),
+  referenceId: text("reference_id"),
+  metadata: jsonb("metadata"),
+});
+
+/** A protected resource tokens are issued for (RFC 8707) — /api/mcp. Seeded by the plugin. */
+export const oauthResources = pgTable("oauth_resources", {
+  id: id(),
+  identifier: text("identifier").notNull().unique(),
+  name: text("name").notNull(),
+  accessTokenTtl: integer("access_token_ttl"),
+  refreshTokenTtl: integer("refresh_token_ttl"),
+  signingAlgorithm: text("signing_algorithm"),
+  signingKeyId: text("signing_key_id"),
+  allowedScopes: text("allowed_scopes").array(),
+  customClaims: jsonb("custom_claims"),
+  dpopBoundAccessTokensRequired: boolean("dpop_bound_access_tokens_required").default(false),
+  disabled: boolean("disabled").default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+  policyVersion: integer("policy_version").default(1),
+  metadata: jsonb("metadata"),
+});
+
+/** Which clients may ask for which resource — authoritative only with enforcePerClientResources. */
+export const oauthClientResources = pgTable(
+  "oauth_client_resources",
+  {
+    id: id(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClients.clientId, { onDelete: "cascade" }),
+    resourceId: text("resource_id").notNull(),
+    metadata: jsonb("metadata"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    // Named by hand: the generated name is 64 characters, past Postgres's 63, and a truncated name
+    // would no longer match the snapshot.
+    foreignKey({ name: "oauth_client_resources_resource_fk", columns: [t.resourceId], foreignColumns: [oauthResources.identifier] }).onDelete("cascade"),
+    uniqueIndex("oauth_client_resources_pair_key").on(t.clientId, t.resourceId),
+    index("oauth_client_resources_resource_idx").on(t.resourceId),
+  ],
+);
+
+/** A refresh token (opaque, stored HASHED). With `offline_access` it outlives the browser session
+ *  that approved it; "נתק" deletes the consent and revokes these. */
+export const oauthRefreshTokens = pgTable(
+  "oauth_refresh_tokens",
+  {
+    id: id(),
+    token: text("token").notNull().unique(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClients.clientId, { onDelete: "cascade" }),
+    sessionId: uuid("session_id").references(() => authSessions.id, { onDelete: "set null" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    referenceId: text("reference_id"),
+    authorizationCodeId: text("authorization_code_id"),
+    resources: text("resources").array(),
+    requestedUserInfoClaims: text("requested_user_info_claims").array(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: created(),
+    revoked: timestamp("revoked", { withTimezone: true }),
+    rotatedAt: timestamp("rotated_at", { withTimezone: true }),
+    rotationReplayResponse: text("rotation_replay_response"),
+    rotationReplayExpiresAt: timestamp("rotation_replay_expires_at", { withTimezone: true }),
+    authTime: timestamp("auth_time", { withTimezone: true }),
+    confirmation: jsonb("confirmation"),
+    scopes: text("scopes").array().notNull(),
+  },
+  (t) => [
+    index("oauth_refresh_tokens_client_idx").on(t.clientId),
+    index("oauth_refresh_tokens_session_idx").on(t.sessionId),
+    index("oauth_refresh_tokens_user_idx").on(t.userId),
+    index("oauth_refresh_tokens_code_idx").on(t.authorizationCodeId),
+  ],
+);
+
+/** An access token (opaque, stored HASHED; the JWT plugin is off — lib/auth/oauth.ts). About an hour;
+ *  /api/mcp looks it up on every call, so revoking takes effect at once. */
+export const oauthAccessTokens = pgTable(
+  "oauth_access_tokens",
+  {
+    id: id(),
+    token: text("token").unique(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClients.clientId, { onDelete: "cascade" }),
+    sessionId: uuid("session_id").references(() => authSessions.id, { onDelete: "set null" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    referenceId: text("reference_id"),
+    authorizationCodeId: text("authorization_code_id"),
+    resources: text("resources").array(),
+    requestedUserInfoClaims: text("requested_user_info_claims").array(),
+    refreshId: uuid("refresh_id").references(() => oauthRefreshTokens.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: created(),
+    revoked: timestamp("revoked", { withTimezone: true }),
+    confirmation: jsonb("confirmation"),
+    scopes: text("scopes").array().notNull(),
+  },
+  (t) => [
+    index("oauth_access_tokens_client_idx").on(t.clientId),
+    index("oauth_access_tokens_session_idx").on(t.sessionId),
+    index("oauth_access_tokens_user_idx").on(t.userId),
+    index("oauth_access_tokens_code_idx").on(t.authorizationCodeId),
+    index("oauth_access_tokens_refresh_idx").on(t.refreshId),
+  ],
+);
+
+/** "Person X let app Y into business Z's catalog" — the row Settings › חיבורי AI lists. */
+export const oauthConsents = pgTable(
+  "oauth_consents",
+  {
+    id: id(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClients.clientId, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    referenceId: text("reference_id"),
+    resources: text("resources").array(),
+    requestedUserInfoClaims: text("requested_user_info_claims").array(),
+    scopes: text("scopes").array().notNull(),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [index("oauth_consents_client_idx").on(t.clientId), index("oauth_consents_user_idx").on(t.userId)],
+);
+
+/** Single-use `private_key_jwt` assertion ids. The row id is the plugin's DIGEST, not a uuid. */
+export const oauthClientAssertions = pgTable("oauth_client_assertions", {
+  id: text("id").primaryKey(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
 /** BusinessSettings (lib/settings/types.ts) + the configured meeting flow
  *  (lib/meeting/steps.ts). Both are written by lib/settings/actions.ts — see the note there on why
  *  one module owns both halves. One row per organization, so the organization id IS the key: a studio
@@ -431,6 +640,9 @@ export const studioSettings = pgTable("studio_settings", {
   signatureUrl: text("signature_url"),
   /** Print בס״ד at the top of every page of the quote. */
   showBsd: boolean("show_bsd").notNull().default(false),
+  /** Whether a table's place setting gets its line on the quote (EVE-132). Off = the pieces are
+   *  still packed and ordered, only the quote leaves the line out (the venue's own china, say). */
+  quotePlaceSettings: boolean("quote_place_settings").notNull().default(true),
   /** How long an issued quote holds its price. Without it the price is open forever. */
   quoteValidityDays: integer("quote_validity_days").notNull().default(14),
   /** Payment schedule, cancellation, what is excluded — free text, one line per clause, printed
@@ -489,6 +701,10 @@ export const studioSettings = pgTable("studio_settings", {
    *  (lib/catalog/actions.ts adoptTableDesigns); nothing writes it any more. The column can be
    *  dropped once every environment has been read past that point. */
   tableDesigns: jsonb("table_designs").$type<TableDesign[]>(),
+  /** The studio's SAVED colours (SavedColour[], lib/colour/saved.ts) — the colour picker's "שמורים"
+   *  row, shared by everyone in the business (EVE-142). jsonb for checkpointOffsets' reason: a short
+   *  list (≤40) rewritten whole by lib/colour/actions.ts, never queried into. Null = none saved. */
+  savedColours: jsonb("saved_colours").$type<SavedColour[]>(),
   updatedAt: updated(),
 });
 
@@ -1024,6 +1240,28 @@ export const sketchTemplates = pgTable(
     updatedAt: updated(),
   },
   (t) => [index("sketch_templates_org_idx").on(t.organizationId)],
+);
+
+/** The library (part shapes Plan 8, lib/catalog/library-actions.ts): what a business keeps to use
+ *  again on any item — a finish, a part's form, a drawn stone, a free shape — under its own name.
+ *  Per organisation, studio or supplier. Using an entry COPIES its data into the product row, never
+ *  links it (spec 2026-12-08 DECIDE 12): renaming or deleting an entry never changes an item that
+ *  already used it, and nothing here is read by the build, the quote or the outputs. Its own table
+ *  rather than a jsonb list on studio_settings: that row is rewritten whole on every save, and a copy
+ *  of it goes stale (the doc_style lesson, spec 2026-11-29 §2.9). `data` is stored as
+ *  `cleanLibraryData` leaves it, and is cleaned again on read. */
+export const libraryItems = pgTable(
+  "library_items",
+  {
+    id: id(),
+    organizationId: orgId(),
+    kind: text("kind").$type<LibraryKind>().notNull(),
+    name: text("name").notNull(),
+    data: jsonb("data").$type<LibraryData>().notNull(),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [index("library_items_org_kind_idx").on(t.organizationId, t.kind)],
 );
 
 // ── Gallery ────────────────────────────────────────────────────────────────────────────────────
@@ -1606,7 +1844,9 @@ export const sceneLinks = pgTable(
  *  back with the row; a number is never handed out and then not stored.
  *
  *  `series` is the document kind (one sequence per kind, continuing forever — DECIDE 5 in the
- *  spec). A studio moving from another program types its next number once, on the settings screen,
+ *  spec), per ISSUER since EVE-136: `kind` for the business's own details, `kind@<legal entity id>`
+ *  for one of its legal entities, each a taxpayer with its own books (lib/billing/entities.ts
+ *  seriesOf). A studio moving from another program types its next number once, on the settings screen,
  *  while the series is still unused. */
 export const documentCounters = pgTable(
   "document_counters",
@@ -1616,6 +1856,52 @@ export const documentCounters = pgTable(
     next: integer("next").notNull().default(1),
   },
   (t) => [primaryKey({ columns: [t.organizationId, t.series] })],
+);
+
+/** LegalEntity (lib/billing/entities.ts, EVE-136) — a legal identity, other than the organisation's
+ *  own (studio_settings), that this business issues documents under: a partnership, a company. Its
+ *  documents run in their own series (`<kind>@<id>`), because each entity is its own taxpayer.
+ *
+ *  Never deleted once a document names it (lib/billing/entity-actions.ts refuses): the documents
+ *  carry their own frozen copy of it (`billing_documents.issuer`), but the series is the entity's
+ *  for as long as the books are kept. */
+export const legalEntities = pgTable(
+  "legal_entities",
+  {
+    id: id(),
+    organizationId: orgId(),
+    name: text("name").notNull(),
+    /** VatStatus — exempt | licensed | partnership | company. Text, as on studio_settings. */
+    vatStatus: text("vat_status").$type<VatStatus>().notNull().default("licensed"),
+    /** ע.מ / ח.פ / מספר שותפות, digits only. Unique within the business (an entity is one taxpayer). */
+    number: text("number").notNull(),
+    address: text("address").notNull().default(""),
+    phone: text("phone").notNull().default(""),
+    email: text("email").notNull().default(""),
+    logoUrl: text("logo_url"),
+    bankDetails: text("bank_details").notNull().default(""),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [uniqueIndex("legal_entities_org_number_key").on(t.organizationId, t.number)],
+);
+
+/** Which entity this business bills an event at a venue under (EVE-136). Keyed by the ISSUING
+ *  organisation and the venue — not a column on `venues`, because every business may open every
+ *  venue and an entity on the venue row would print its owner's ח.פ on a guest studio's invoice. No
+ *  row = the organisation's own details. */
+export const venueBillingEntities = pgTable(
+  "venue_billing_entities",
+  {
+    organizationId: orgId(),
+    venueId: uuid("venue_id")
+      .notNull()
+      .references(() => venues.id, { onDelete: "cascade" }),
+    entityId: uuid("entity_id")
+      .notNull()
+      .references(() => legalEntities.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.venueId] }), index("venue_billing_entities_entity_idx").on(t.entityId)],
 );
 
 /** BillingDocument (lib/billing/types.ts) — הזמנה, דרישת תשלום, חשבונית מס, קבלה, חשבונית מס-קבלה,
@@ -1664,6 +1950,10 @@ export const billingDocuments = pgTable(
     schedule: jsonb("schedule").$type<ScheduleItem[]>(),
     payment: jsonb("payment").$type<DocumentPayment>(),
     credit: jsonb("credit").$type<DocumentCredit>(),
+    /** The seller as printed (DocumentIssuer, EVE-136): the organisation's own details or one of its
+     *  legal entities, copied at issue and frozen with the rest. Null = issued before the column; the
+     *  page then reads the live settings, as it always did. */
+    issuer: jsonb("issuer").$type<DocumentIssuer>(),
     allocationNumber: text("allocation_number"),
     allocationStatus: text("allocation_status").$type<AllocationStatus>().notNull().default("n/a"),
     note: text("note").notNull().default(""),
@@ -1839,4 +2129,24 @@ export const auditLog = pgTable(
     details: jsonb("details").$type<Record<string, unknown>>(),
   },
   (t) => [index("audit_log_org_at_idx").on(t.organizationId, t.at.desc())],
+);
+
+/** One support view of a business by an Eve operator (EVE-41, lib/admin/): the `eve.viewAs` cookie
+ *  names a row, a row is live until `endsAt` or `endedAt`, and the יומן צפייה tab and the business's
+ *  audit line read the duration from here. Erased with the business. */
+export const adminViews = pgTable(
+  "admin_views",
+  {
+    id: id(),
+    /** Who looked. No foreign key, as audit_log's actor: an operator's account may be erased, the
+     *  record of the views they made stays (PR #112 review). */
+    operatorUserId: uuid("operator_user_id").notNull(),
+    /** The business that was looked at; erased with it (ERASE_ORDER). */
+    organizationId: orgId(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    /** Null while the view is live; set when it was ended before `endsAt`. */
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (t) => [index("admin_views_operator_ended_idx").on(t.operatorUserId, t.endedAt)],
 );

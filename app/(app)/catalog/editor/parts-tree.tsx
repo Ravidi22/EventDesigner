@@ -7,6 +7,7 @@
 import { ChevronDown, ChevronLeft } from "lucide-react";
 import type { EditorSelection, TreeRow } from "@/lib/catalog/editor-tree";
 import { FinishSwatch } from "./finish-swatch";
+import { FORM_NAME, FormGlyph } from "./form-glyph";
 
 const INDENT = ["ps-2.5", "ps-[30px]", "ps-[50px]"] as const;
 
@@ -41,6 +42,7 @@ export function PartsTree({
             type="button"
             aria-expanded={row.collapsible ? isOpen : undefined}
             aria-current={selected ? "true" : undefined}
+            title={row.form ? `${row.label} · ${FORM_NAME[row.form]}` : undefined}
             onClick={(e) => (row.kind === "shapes" ? onToggle(row.id) : onSelect(row, e.shiftKey || e.ctrlKey || e.metaKey))}
             className={`flex w-full min-w-0 items-center gap-2.5 rounded-md py-[9px] pe-2.5 text-start text-sm transition-colors ${INDENT[row.depth]} ${
               selected ? "bg-accent-tint font-bold text-accent" : `font-semibold hover:bg-inset ${row.absent ? "text-quiet" : "text-ink-soft"}`
@@ -70,13 +72,16 @@ export function PartsTree({
               ))}
             <span className="min-w-0 flex-1 truncate">{row.label}</span>
             {row.badge && <span className="shrink-0 rounded-pill bg-accent-wash px-2 py-px text-[11px] font-semibold text-accent-hover">{row.badge}</span>}
-            {row.differs ? (
-              <span title="שונה בגוון הזה" aria-label="שונה בגוון הזה" className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
-            ) : row.inheritsFrom && !row.absent ? (
+            {row.formWords ? (
+              // The shape it was given takes the place of "כמו …" (which the swatch still says, at 55%).
+              <span className="nums max-w-[96px] shrink-0 truncate text-xs font-normal text-quiet">{row.formWords}</span>
+            ) : row.differs ? null : row.inheritsFrom && !row.absent ? (
               <span className="shrink-0 text-xs font-normal text-quiet">{`כמו ${row.inheritsFromDefinite ?? row.inheritsFrom}`}</span>
             ) : (
               row.note && <span className="nums shrink-0 text-xs font-normal text-quiet">{row.note}</span>
             )}
+            {row.differs && <span title="שונה בגוון הזה" aria-label="שונה בגוון הזה" className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />}
+            {row.form && <FormGlyph form={row.form} className={`shrink-0 ${selected ? "text-accent" : "text-quiet"} ${row.absent ? "opacity-50" : ""}`} />}
           </button>
         );
       })}

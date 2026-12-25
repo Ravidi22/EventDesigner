@@ -96,8 +96,9 @@ export interface QuoteDocumentProps {
   pagePhoto: (key: string) => QuotePhoto | null;
   palette: QuotePalette;
   /** Tables as the client counts them (a joined block is one) and everyone who sits — at the tables,
-   *  on the banquettes, on the sofas (lib/design-document/seat-count.ts). */
-  seating: { tables: number; seats: number };
+   *  on the banquettes, on the sofas (lib/design-document/seat-count.ts). The reserve tables are in
+   *  neither: `reserve` is their own line ("רזרבה: 10 מקומות בשולחן אחד"), empty when there are none. */
+  seating: { tables: number; seats: number; reserve?: string };
   sketches: QuoteSketch[];
   /** "A1B2C3-4" once issued; null = not issued (nothing printed in its place). */
   reference: string | null;
@@ -267,7 +268,7 @@ function eventFacts({ event, venueName, seating }: Parts) {
   const zones = event?.zonesLabel ?? "";
   const place = [venueName, zones && zones !== venueName ? zones : null].filter(Boolean).join(" · ");
   const guests = event?.guests ?? 0;
-  const tables = [seating.tables > 0 ? `${seating.tables} ${seating.tables === 1 ? "שולחן" : "שולחנות"}` : "", seating.seats > 0 ? `${seating.seats} מקומות` : ""].filter(Boolean).join(" · ");
+  const tables = [seating.tables > 0 ? `${seating.tables} ${seating.tables === 1 ? "שולחן" : "שולחנות"}` : "", seating.seats > 0 ? `${seating.seats} מקומות` : "", seating.reserve ?? ""].filter(Boolean).join(" · ");
   return {
     client: event?.clientName?.trim() ?? "",
     date,
@@ -485,7 +486,7 @@ function Foot({ p, n, total }: { p: Parts; n: number; total: number }) {
             </span>
           )}
           <span className="nums" style={{ fontSize: 9.5, fontWeight: 500 }}>
-            {[event?.clientName, quoteTitle(event?.eventType)].filter(Boolean).join(" — ")} · {num}
+            {[event?.clientName, quoteTitle(event?.eventType)].filter(Boolean).join(" - ")} · {num}
           </span>
         </div>
         <div className="flex flex-col items-end" style={{ gap: 1 }}>
@@ -564,7 +565,7 @@ function StationeryCover({ t, photo, ...p }: CoverProps) {
         {!p.settings?.logoUrl && p.settings?.businessNumber && <span className="nums" style={{ fontSize: 9, color: t.muted }}>ע.מ {p.settings.businessNumber}</span>}
       </div>
       {photo !== undefined ? (
-        <PhotoFrame t={t} photo={photo} placeholder="תמונת השער — בכלי שבראש העמוד" shape="arch" outline style={{ marginTop: `${16 * t.k}mm`, width: "84mm", height: `${100 * t.k}mm` }} />
+        <PhotoFrame t={t} photo={photo} placeholder="תמונת השער - בכלי שבראש העמוד" shape="arch" outline style={{ marginTop: `${16 * t.k}mm`, width: "84mm", height: `${100 * t.k}mm` }} />
       ) : (
         letters.length > 0 && (
           <div
@@ -622,7 +623,7 @@ function LookbookCover({ t, g, photo, ...p }: CoverProps) {
     <div className="absolute inset-0 z-[2]">
       {onPhoto && (
         <>
-          <PhotoFrame t={t} photo={photo} placeholder="תמונת שער מלאה — בכלי שבראש העמוד" style={{ position: "absolute", inset: 0 }} />
+          <PhotoFrame t={t} photo={photo} placeholder="תמונת שער מלאה - בכלי שבראש העמוד" style={{ position: "absolute", inset: 0 }} />
           <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(to bottom, rgba(0,0,0,.28) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 48%, rgba(0,0,0,.62) 100%)" }} />
         </>
       )}
@@ -672,7 +673,9 @@ function StudioCover({ t, g, photo, ...p }: CoverProps) {
       ["מקום", f.venue],
       ["אזורים", p.event?.zonesLabel && p.event.zonesLabel !== f.venue ? p.event.zonesLabel : ""],
       ["אורחים", p.event?.guests ? String(p.event.guests) : ""],
-      [p.seating.tables > 0 ? "שולחנות" : "מקומות", f.tables],
+      // Labelled by the main count; a plan with only reserve tables has none, and its reserve line
+      // alone is no seating fact for the cover (EVE-175): left off, as an empty plan's is.
+      [p.seating.tables > 0 ? "שולחנות" : "מקומות", p.seating.tables > 0 || p.seating.seats > 0 ? f.tables : ""],
     ] as [string, string][]
   ).filter(([, v]) => v);
   const lines = nameLines(f.client || "");
@@ -707,7 +710,7 @@ function StudioCover({ t, g, photo, ...p }: CoverProps) {
             <div style={{ gridColumn: "1 / 3" }}>
               <Palette t={t} shades={p.palette.shades} form="squares" />
             </div>
-            <PhotoFrame t={t} photo={photo} placeholder="תמונת שער — בכלי שבראש העמוד" style={{ gridColumn: p.palette.shades.length ? "3 / 13" : "1 / 13", height: "100%" }} />
+            <PhotoFrame t={t} photo={photo} placeholder="תמונת שער - בכלי שבראש העמוד" style={{ gridColumn: p.palette.shades.length ? "3 / 13" : "1 / 13", height: "100%" }} />
           </>
         ) : (
           <div className="self-end" style={{ gridColumn: "1 / 13" }}>
@@ -784,7 +787,7 @@ function Concept(p: Parts & { n: number; photo: DocPhoto | null }) {
       <div className="absolute z-[2] flex flex-col items-center text-center" style={box}>
         <SectionHeading t={t} n={n} title="הקונספט" />
         {text && <p style={{ marginTop: "7mm", maxWidth: "132mm", fontFamily: t.head, fontSize: text.length > 380 ? 16 : 19.5, lineHeight: 1.75, color: t.soft, textWrap: "pretty", whiteSpace: "pre-line" }}>{text}</p>}
-        {shown !== undefined && <PhotoFrame t={t} photo={shown} placeholder="תמונת השראה — בכלי שבראש העמוד" shape="arch" outline style={{ marginTop: "10mm", width: "92mm", flex: "1 1 0", minHeight: "40mm", maxHeight: "122mm" }} />}
+        {shown !== undefined && <PhotoFrame t={t} photo={shown} placeholder="תמונת השראה - בכלי שבראש העמוד" shape="arch" outline style={{ marginTop: "10mm", width: "92mm", flex: "1 1 0", minHeight: "40mm", maxHeight: "122mm" }} />}
         {shown === undefined && <span className="flex-1" />}
         <div style={{ marginTop: "10mm" }}>
           <Palette t={t} shades={palette.shades} />
@@ -801,7 +804,7 @@ function Concept(p: Parts & { n: number; photo: DocPhoto | null }) {
     const withPhoto = shown !== undefined;
     return (
       <div className="absolute inset-0 z-[2]">
-        {withPhoto && <PhotoFrame t={t} photo={shown} placeholder="השראה — לאורך כל העמוד" style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: "47%" }} />}
+        {withPhoto && <PhotoFrame t={t} photo={shown} placeholder="השראה - לאורך כל העמוד" style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: "47%" }} />}
         <div className="absolute flex flex-col" style={{ top: `${g.top + 1}mm`, bottom: `${g.bottom + 2}mm`, right: `${g.m - 1}mm`, left: withPhoto ? "calc(47% + 10mm)" : `${g.m}mm` }}>
           <span className="nums" style={{ fontFamily: t.head, fontSize: 44, lineHeight: 1, color: t.accent }}>
             {chapter(t, n)}
@@ -848,7 +851,7 @@ function Concept(p: Parts & { n: number; photo: DocPhoto | null }) {
 
 function SketchBlock({ t, seating, n, title, w, h, children }: Parts & { n: number | null; title: string; w: number; h: number; children: ReactNode }) {
   const heading = t.dir === "lookbook" ? "הסידור" : t.dir === "studio" ? "תוכנית הצבה" : "סידור האולם";
-  const legend = [seating.tables > 0 ? `${seating.tables} ${seating.tables === 1 ? "שולחן" : "שולחנות"}` : "", seating.seats > 0 ? `${seating.seats} מקומות ישיבה` : ""].filter(Boolean);
+  const legend = [seating.tables > 0 ? `${seating.tables} ${seating.tables === 1 ? "שולחן" : "שולחנות"}` : "", seating.seats > 0 ? `${seating.seats} מקומות ישיבה` : "", seating.reserve ?? ""].filter(Boolean);
   const frame: CSSProperties =
     t.dir === "stationery" ? { border: `0.7px solid ${t.accent}`, padding: "3mm", background: "#fff" } : t.dir === "studio" ? { border: `0.8px solid ${t.text}`, background: "#fbfaf7" } : {};
   return (
@@ -862,7 +865,7 @@ function SketchBlock({ t, seating, n, title, w, h, children }: Parts & { n: numb
           {legend.join(" · ")}
         </p>
       )}
-      <p style={{ marginTop: "1.5mm", fontSize: 11, color: t.muted }}>הסקיצה להמחשה — המיקום הסופי ייקבע מול האולם.</p>
+      <p style={{ marginTop: "1.5mm", fontSize: 11, color: t.muted }}>הסקיצה להמחשה - המיקום הסופי ייקבע מול האולם.</p>
     </div>
   );
 }
@@ -897,7 +900,7 @@ function SectionOpener({ p, s, n, photos, priced, perTable, itemized }: { p: Par
     listHead = (
       <div className="grid" style={{ marginTop: "7mm", gridTemplateColumns: ".6fr 5fr 2fr 4fr", gap: "4mm", padding: "2mm 0", fontSize: 8.5, color: t.muted, borderTop: `1.2px solid ${t.text}`, borderBottom: `0.5px solid ${t.rule}` }}>
         <span>#</span>
-        <span>{perTable ? "פריט — לכל שולחן" : "פריט"}</span>
+        <span>{perTable ? "פריט - לכל שולחן" : "פריט"}</span>
         <span>כמות</span>
         <span>גוון / גימור</span>
       </div>
@@ -1008,7 +1011,7 @@ function ItemizedLine({ t, line: l }: { t: DocTheme; line: ResolvedLine }) {
     <div className="grid items-baseline" style={{ gridTemplateColumns: ITEM_COLS, gap: "2mm", padding: `${1.5 * t.k}mm 0`, fontSize: 12.5, borderBottom: `0.5px solid ${t.hair}` }}>
       <span className="min-w-0">
         {l.label}
-        {l.detail && <span style={{ color: t.muted }}> — {l.detail}</span>}
+        {l.detail && <span style={{ color: t.muted }}> - {l.detail}</span>}
         {l.perUnit !== undefined && l.perUnit !== 1 && (
           <span className="nums" style={{ color: t.muted }}>
             {" "}
@@ -1238,7 +1241,7 @@ function Signatures({ t, settings, event, layout }: Parts) {
   );
   const signers = [
     { title: "הלקוח", name: client, note: "אני מאשר/ת את ההצעה על פרטיה ותנאיה.", img: null as ReactNode },
-    { title: "הסטודיו", name: [studioName, settings?.businessName !== studioName ? settings?.businessName : null].filter(Boolean).join(" — "), note: settings?.businessNumber ? `ע.מ ${settings.businessNumber}` : "", img: sigImg },
+    { title: "הסטודיו", name: [studioName, settings?.businessName !== studioName ? settings?.businessName : null].filter(Boolean).join(" - "), note: settings?.businessNumber ? `ע.מ ${settings.businessNumber}` : "", img: sigImg },
   ];
 
   const greeting = (
@@ -1311,11 +1314,11 @@ function SectionTools({ section: s, edit, first, last }: { section: ResolvedSect
   return (
     <div className="no-print absolute end-0 top-0 z-10 flex items-center gap-0.5 rounded-pill bg-inset px-1" style={{ transform: "translateY(-100%)" }} {...toolsProps}>
       {s.kind !== "extras" && (
-        <Popover label={`תמונות — ${s.title}`} icon={ImagePlus} trigger="icon" side="bottom" panelClassName="w-[380px]">
+        <Popover label={`תמונות - ${s.title}`} icon={ImagePlus} trigger="icon" side="bottom" panelClassName="w-[380px]">
           {edit.photoPanel(s)}
         </Popover>
       )}
-      <Popover label={`כותרת והערה — ${s.title}`} icon={PencilLine} trigger="icon" side="bottom" panelClassName="w-80">
+      <Popover label={`כותרת והערה - ${s.title}`} icon={PencilLine} trigger="icon" side="bottom" panelClassName="w-80">
         <div className="space-y-3">
           <TextField label="כותרת" value={s.title} onChange={(v) => edit.onTitle(s.key, v)} />
           <TextField
@@ -1333,7 +1336,7 @@ function SectionTools({ section: s, edit, first, last }: { section: ResolvedSect
           )}
         </div>
       </Popover>
-      {order.length > 0 && <Menu label={`סדר — ${s.title}`} icon={ArrowUpDown} items={order} />}
+      {order.length > 0 && <Menu label={`סדר - ${s.title}`} icon={ArrowUpDown} items={order} />}
     </div>
   );
 }
@@ -1342,7 +1345,7 @@ function LineTools({ line: l, edit, margin }: { line: ResolvedLine; edit: QuoteE
   return (
     <div className="no-print absolute top-0" style={{ insetInlineEnd: `-${margin - 1.5}mm` }} {...toolsProps}>
       <Menu
-        label={`אפשרויות — ${l.label}`}
+        label={`אפשרויות - ${l.label}`}
         items={[
           { label: l.gift ? "ביטול מתנה" : "סימון כמתנה (ללא חיוב)", icon: Gift, onSelect: () => edit.onGift(l.key, !l.gift) },
           { label: "הסתרה מההצעה", icon: EyeOff, onSelect: () => edit.onHide(l.key) },

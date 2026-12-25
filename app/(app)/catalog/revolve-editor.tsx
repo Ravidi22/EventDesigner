@@ -20,7 +20,7 @@ const fieldLabelClassName = "mb-1 block text-xs font-medium text-muted";
 
 /** A unit body's silhouette as an SVG path in a box `w` × `h` with `pad` round it: the axis at the
  *  middle, the foot at the bottom. */
-function silhouettePath(points: readonly RevolvePoint[], w: number, h: number, pad: number): string {
+export function silhouettePath(points: readonly RevolvePoint[], w: number, h: number, pad: number): string {
   const R = (w - 2 * pad) / 2;
   const H = h - 2 * pad;
   const cx = w / 2;
@@ -143,7 +143,7 @@ export function RevolveFields({
       )}
       {points && !onEditInView && (
         <div>
-          <span className={fieldLabelClassName}>{formLabel ? `${formLabel} — אפשר לגרור את הנקודות` : "פרופיל מותאם"}</span>
+          <span className={fieldLabelClassName}>{formLabel ? `${formLabel} - אפשר לגרור את הנקודות` : "פרופיל מותאם"}</span>
           <svg ref={svg} viewBox={`0 0 ${EW} ${EH}`} width={EW} height={EH} className="block touch-none rounded-sm bg-inset" aria-label="פרופיל הגוף">
             <line x1={EW / 2} x2={EW / 2} y1={EPAD / 2} y2={EH - EPAD / 2} className="stroke-border" strokeWidth={1} strokeDasharray="3 3" />
             <line x1={EPAD / 2} x2={EW - EPAD / 2} y1={EH - EPAD + 0.5} y2={EH - EPAD + 0.5} className="stroke-border" strokeWidth={1} />
@@ -172,7 +172,7 @@ export function RevolveFields({
               );
             })}
           </svg>
-          <Note>{tiles?.note ?? "הקוטר על התוכנית הוא הנקודה הרחבה ביותר; הגובה — שדה הגובה של הצורה."} לחיצה על הקו מוסיפה נקודה, לחיצה כפולה על נקודה מוחקת.</Note>
+          <Note>{tiles?.note ?? "הקוטר על התוכנית הוא הנקודה הרחבה ביותר; הגובה - שדה הגובה של הצורה."} לחיצה על הקו מוסיפה נקודה, לחיצה כפולה על נקודה מוחקת.</Note>
         </div>
       )}
     </div>

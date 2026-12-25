@@ -52,6 +52,7 @@ import { chairParts, chairRequest, darkened, pale } from "./items";
 import { flowerBuild } from "./flowers";
 import { treeEnvelopeParts, treeParts } from "./plants";
 import { applyTransform, compose, turn } from "./frame";
+import { turnSweep } from "./sweep";
 import { BILLIARD_CLOTH, BILLIARD_POCKET, BILLIARD_WOOD, billiardLayout } from "@/lib/catalog/game-tables";
 import { clothMaterial, foliageMaterial, glossMaterial, materialRefOf, metalMaterial, swatchMaterial, waterMaterial } from "./materials";
 import { type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, transform, vec3 } from "./types";
@@ -84,6 +85,10 @@ const ARCH_SPAN_MM = 120;
 const BAR_MM = 1100;
 const SHELF_SHARE = 0.85;
 const COUNTER_MM = 40;
+/** A counter top's rounded edge (EVE-106): it catches the light along the bar. A counter with a
+ *  well (a hole) is built sharp by the viewer. */
+const COUNTER_BEVEL_MM = 12;
+const bevelled = (p: Part): Part => (p.shape === "box" || p.shape === "extrude" ? { ...p, bevelMm: COUNTER_BEVEL_MM } : p);
 const COUNTER_PROUD_MM = 50;
 const SHELF_MM = 30;
 const BACK_BAR_MM = 1500;
@@ -109,7 +114,8 @@ const RAMP_KERB_W_MM = 40;
 const RAMP_LANDING_MM = 200;
 /** A rug's slab, its border band and the fringe off its short ends (item-symbol.tsx:1291). */
 const RUG_MM = 12;
-const RUG_BAND_MM = 2;
+/** A contour's or the weave's band, on the slab — what a rug's print lies above (./rug-print.ts). */
+export const RUG_BAND_MM = 2;
 const RUG_FRINGE_MAX = 20;
 const RUG_FRINGE_PITCH_MM = 45;
 const RUG_FRINGE_W_MM = 3;
@@ -181,7 +187,17 @@ function shifted(b: ItemBuild, dx: number, dy: number, dz: number): ItemBuild {
   };
 }
 
-function turnPart(p: Part, t: Transform, deg: number): Part {
+/** `p` turned by `t` (`deg` on the plan) about the item's origin. A part TIED along an arm (`Part.tie`)
+ *  carries `from`, where the recipe put its `at`, and maybe `near`, where it meets its runs, in the item
+ *  frame: they turn exactly as `at` does. */
+export function turnPart(p: Part, t: Transform, deg: number): Part {
+  const q = turnShape(p, t, deg);
+  const tie = p.tie;
+  if (!tie || (!tie.from && !tie.near)) return q;
+  return { ...q, tie: { ...tie, ...(tie.from ? { from: applyTransform(t, tie.from) } : {}), ...(tie.near ? { near: applyTransform(t, tie.near) } : {}) } };
+}
+
+function turnShape(p: Part, t: Transform, deg: number): Part {
   const at = applyTransform(t, p.at);
   switch (p.shape) {
     case "box":
@@ -189,9 +205,12 @@ function turnPart(p: Part, t: Transform, deg: number): Part {
     case "plane":
     case "panel":
     case "cylinder":
+    case "tube":
       return { ...p, at, rotDeg: (p.rotDeg ?? 0) + deg };
     case "ribbon":
       return { ...p, at, path: p.path.map((q) => turn(q, deg)) };
+    case "sweep":
+      return { ...turnSweep(p, deg), at };
     default:
       return { ...p, at };
   }
@@ -702,7 +721,7 @@ function straightBar(ctx: ItemContext, L: number, D: number, h: number): ItemBui
   const b = make(body);
   b.parts.push(box(L, D - back, h, vec3(0, back / 2, 0), body));
   b.parts.push(box(L, back, shelfZ, vec3(0, -D / 2 + back / 2, 0), body));
-  b.parts.push(box(L, top + COUNTER_PROUD_MM, COUNTER_MM, vec3(0, D / 2 - top / 2 + COUNTER_PROUD_MM / 2, h), counter));
+  b.parts.push(bevelled(box(L, top + COUNTER_PROUD_MM, COUNTER_MM, vec3(0, D / 2 - top / 2 + COUNTER_PROUD_MM / 2, h), counter)));
   const tag = tagOf(ctx, "item");
   for (let i = 0; i < n; i++) b.instanced.push(bottle(-L / 2 + back / 2 + ((i + 0.5) * (L - back)) / n, -D / 2 + back / 2, shelfZ, r, tag));
   return b;
@@ -723,7 +742,7 @@ function roundBar(ctx: ItemContext, h: number): ItemBuild {
   const well = scaleOutline(outline, (rx - top) / rx, (ry - top) / ry);
   const b = make(body);
   b.parts.push(extrude(outline, h, vec3(0, 0, 0), body, [well]));
-  b.parts.push(extrude(scaleOutline(outline, (rx + COUNTER_PROUD_MM) / rx, (ry + COUNTER_PROUD_MM) / ry), COUNTER_MM, vec3(0, 0, h), counter, [well]));
+  b.parts.push(bevelled(extrude(scaleOutline(outline, (rx + COUNTER_PROUD_MM) / rx, (ry + COUNTER_PROUD_MM) / ry), COUNTER_MM, vec3(0, 0, h), counter, [well])));
   const n = Math.max(6, Math.round((2 * Math.PI * R * 0.3) / 220));
   const r = Math.min(R * 0.05, 45);
   const k = w / d > 1 ? w / d : 1;
@@ -837,7 +856,7 @@ function shapedBar(ctx: ItemContext, h: number): ItemBuild {
     const { base, inner, loop } = stripEdges(s);
     const proud = base.map((p, i) => proudVertex(base, inner, i, loop));
     const { outline, holes } = stripShape(proud, inner, loop);
-    b.parts.push(extrude(outline, COUNTER_MM, vec3(0, 0, h), counter, holes));
+    b.parts.push(bevelled(extrude(outline, COUNTER_MM, vec3(0, 0, h), counter, holes)));
   }
 
   const shelfZ = h * SHELF_SHARE;
@@ -1178,6 +1197,7 @@ export function rugBody(ctx: ItemContext): ItemBuild {
   const b1 = Math.min(m * 0.07, 160);
   const b2 = Math.min(m * 0.12, 260);
   const band = b2 - b1;
+  if (ctx.joined) return joinedRugBody(ctx, b, fabric, weave);
   if (ctx.carpet) return outlineRugBody(ctx, b, weave, { m, b1, b2 });
   if (ctx.border) return borderedRugBody(ctx, b, fabric, ctx.border);
   if (ctx.rug) return curvedRugBody(ctx, b, weave, { m, b1, b2 });
@@ -1256,6 +1276,54 @@ function outlineRugBody(ctx: ItemContext, b: ItemBuild, weave: MaterialRef, k: {
   const inner = evenInset(base, k.b1);
   const outer = k.m > k.b2 * 3 ? evenInset(base, k.b2) : null;
   if (inner && outer && k.b2 - k.b1 > 2) b.parts.push({ shape: "extrude", outline: inner, holes: [outer], h: RUG_BAND_MM, at: vec3(0, 0, RUG_MM), material: weave });
+  return b;
+}
+
+/** One of a JOIN's rugs (EVE-128, lib/studio/rug-join.ts): its slab — the carpet outline, the bowed and
+ *  rounded rectangle, or the box — and nothing on it; the LEAD member lays the join's weave or contour
+ *  along the union's outline (in its own frame), so no band or fringe stands at a seam. */
+function joinedRugBody(ctx: ItemContext, b: ItemBuild, fabric: MaterialRef, weave: MaterialRef): ItemBuild {
+  const { widthMm: w, depthMm: d, rug, carpet, joined } = ctx;
+  if (carpet) {
+    const base: BuiltOutline = { outline: carpet.outline, ...(carpet.edgeCurves ? { edgeCurves: carpet.edgeCurves } : {}) };
+    b.parts.push({ shape: "extrude", outline: base, ...(carpet.holes.length ? { holes: carpet.holes.map((h) => ({ outline: h })) } : {}), h: RUG_MM, at: vec3(0, 0, 0) });
+  } else if (rug) {
+    const slab = rugOutline(w, d, rug);
+    b.parts.push({ shape: "extrude", outline: { outline: slab.outline, edgeCurves: slab.edgeCurves }, h: RUG_MM, at: vec3(0, 0, 0) });
+  } else b.parts.push(box(w, d, RUG_MM, vec3(0, 0, 0), fabric));
+  if (!joined?.lead || !joined.outline || joined.outline.length < 3) return b;
+  const union: BuiltOutline = { outline: joined.outline };
+  if (joined.border) {
+    for (const band of borderBands(union, joined.border)) {
+      b.parts.push({
+        shape: "extrude",
+        outline: band.outer,
+        ...(band.inner ? { holes: [band.inner] } : {}),
+        h: RUG_BAND_MM,
+        at: vec3(0, 0, RUG_MM),
+        material: clothMaterial(hexOf(band.colour) ?? darkened(ctx.tone, 0.2)),
+      });
+    }
+    return b;
+  }
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const q of joined.outline) {
+    minX = Math.min(minX, q.x);
+    minY = Math.min(minY, q.y);
+    maxX = Math.max(maxX, q.x);
+    maxY = Math.max(maxY, q.y);
+  }
+  // Measured against the narrowest arm, not the union's box: on an L of runners the box's short
+  // side is the L's breadth, and bands that deep would fold inside an arm.
+  const m = Math.min(maxX - minX, maxY - minY, joined.narrowMm ?? Infinity);
+  const b1 = Math.min(m * 0.07, 160);
+  const b2 = Math.min(m * 0.12, 260);
+  const inner = evenInset(union, b1);
+  const outer = m > b2 * 3 ? evenInset(union, b2) : null;
+  if (inner && outer && b2 - b1 > 2) b.parts.push({ shape: "extrude", outline: inner, holes: [outer], h: RUG_BAND_MM, at: vec3(0, 0, RUG_MM), material: weave });
   return b;
 }
 

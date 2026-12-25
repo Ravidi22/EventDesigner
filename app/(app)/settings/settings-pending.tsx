@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import {
+  BellRing,
+  Bot,
   CalendarClock,
   CalendarSync,
   ChevronDown,
@@ -10,6 +12,7 @@ import {
   FileText,
   Grid2x2,
   KeyRound,
+  LifeBuoy,
   ListChecks,
   Palette,
   ReceiptText,
@@ -39,6 +42,8 @@ import { Skeleton, SkeletonText } from "@/components/skeleton";
 //   מסמכים וכסף    VAT and numbering, the quote's terms, how the documents look.
 //   תהליך העבודה   the meeting, the production clock, the setup day, stages, the calendar.
 //   החשבון שלי     the person: profile and sign-in, two-step.
+//   עזרה           the articles, the shortcuts and a line to Eve (EVE-38), here and not in the sidebar
+//                  (Ravid, 2026-12-25).
 //   ניהול העסק     the owner's: the whole business in a zip, who did what, and the way out
 //                  (lib/account/, lib/audit/; EVE-22/51/52) — one fold, closed unless one is open.
 //
@@ -46,13 +51,14 @@ import { Skeleton, SkeletonText } from "@/components/skeleton";
 // weights of the same thing. One is inside the business; the other is another designer standing in
 // a hall you drew, and sees the property alone.
 
-type GroupId = "business" | "docs" | "work" | "me" | "owner";
+type GroupId = "business" | "docs" | "work" | "me" | "help" | "owner";
 
 export const GROUPS: readonly { id: GroupId; title: string }[] = [
   { id: "business", title: "העסק" },
   { id: "docs", title: "מסמכים וכסף" },
   { id: "work", title: "תהליך העבודה" },
   { id: "me", title: "החשבון שלי" },
+  { id: "help", title: "עזרה" },
 ];
 
 interface SectionDef {
@@ -68,8 +74,8 @@ export const SECTIONS = [
   { id: "business", label: "פרטי העסק", icon: Store, group: "business", words: "שם העסק בעלים טלפון דוא״ל מייל כתובת אינסטגרם ע.מ ח.פ לוגו חתימה" },
   { id: "team", label: "צוות והרשאות", icon: Users, group: "business", words: "חבר צוות הזמנה תפקיד מעצב צוות הקמה בעלים" },
   { id: "sharing", label: "מתחמים ושיתוף", icon: Share2, group: "business", words: "מתחם אולם גישה שיתוף אורח" },
-  { id: "billing", label: "חיוב ומספור", icon: ReceiptText, group: "docs", words: "מע״מ מעמד עוסק פטור מורשה חברה בנק חשבון מספור סדרה חשבונית קבלה מטבע" },
-  { id: "quote", label: "הצעת מחיר", icon: FileText, group: "docs", words: "תנאים תוקף בס״ד כולל מע״מ סעיפים ביטול" },
+  { id: "billing", label: "חיוב ומספור", icon: ReceiptText, group: "docs", words: "מע״מ מעמד עוסק פטור מורשה חברה שותפות ישות משפטית ח.פ מתחם בנק חשבון מספור סדרה חשבונית קבלה מטבע" },
+  { id: "quote", label: "הצעת מחיר", icon: FileText, group: "docs", words: "תנאים תוקף בס״ד כולל מע״מ סעיפים ביטול סט כלי שולחן" },
   { id: "branding", label: "מיתוג מסמכים", icon: Palette, group: "docs", words: "עיצוב גופן צבע כריכה מסמך" },
   { id: "meeting", label: "מצב פגישה", icon: ListChecks, group: "work", words: "שלבים פגישה לקוח" },
   { id: "checkpoints", label: "לוח זמנים להפקה", icon: CalendarClock, group: "work", words: "נקודות בקרה ימים התראות יעדים" },
@@ -78,6 +84,10 @@ export const SECTIONS = [
   { id: "calendar", label: "יומן Google", icon: CalendarSync, group: "work", words: "גוגל סנכרון יומן" },
   { id: "account", label: "פרופיל וכניסה", icon: UserRound, group: "me", words: "שם סיסמה מייל כתובת מחיקה החשבון שלי" },
   { id: "twostep", label: "אימות דו־שלבי", icon: ShieldCheck, group: "me", words: "קוד אפליקציה אבטחה גיבוי" },
+  { id: "notifications", label: "התראות במייל", icon: BellRing, group: "me", words: "מייל אימייל התראה פעמון הודעה" },
+  // EVE-117 step 6. Last in its group, so a row that joins once the reads land moves nothing below it.
+  { id: "ai", label: "חיבורי AI", icon: Bot, group: "me", words: "בינה מלאכותית Claude ChatGPT Gemini צ׳אט חיבור קטלוג MCP" },
+  { id: "help", label: "מדריכים ופנייה אלינו", icon: LifeBuoy, group: "help", words: "עזרה תמיכה איך עושים מדריך קיצורי מקלדת מייל הודעה תקלה צעדים ראשונים אירוע לדוגמה" },
   { id: "export", label: "ייצוא נתונים", icon: Download, group: "owner", words: "הורדה זיפ גיבוי" },
   { id: "audit", label: "יומן פעולות", icon: ScrollText, group: "owner", words: "היסטוריה מי עשה" },
   { id: "close", label: "סגירת העסק", icon: DoorClosed, group: "owner", words: "מחיקה סגירה" },
@@ -94,13 +104,15 @@ export type NavMeta = Partial<Record<SectionId, { text: string; tone?: "ok" | "w
 const DESIGNER_ONLY: ReadonlySet<SectionId> = new Set<SectionId>(["meeting", "checkpoints", "setup", "stages", "branding"]);
 
 /** The sections this person sees: by the business's kind, and the owner's three once it is known
- *  they are the owner (absent while the person's row is still being read). */
-export function useSettingsSections(owner: boolean) {
+ *  they are the owner (absent while the person's row is still being read). חיבורי AI only for a
+ *  person who may connect one (lib/ai-connections/rules.ts connectRefusal — the beta list included). */
+export function useSettingsSections(owner: boolean, ai = false) {
   const venue = useIsVenue();
   // A supplier issues no quote and prints no crew sheet — its documents have nothing to brand.
   const supplier = useIsSupplier();
   return SECTIONS.filter(
-    (s) => (!venue || !DESIGNER_ONLY.has(s.id)) && (!supplier || s.id !== "branding") && (owner || s.group !== "owner"),
+    // A hall's התראות במייל holds one switch, its clients' late payments (lib/notifications/email-groups.ts).
+    (s) => (!venue || !DESIGNER_ONLY.has(s.id)) && (!supplier || s.id !== "branding") && (owner || s.group !== "owner") && (ai || s.id !== "ai"),
   );
 }
 

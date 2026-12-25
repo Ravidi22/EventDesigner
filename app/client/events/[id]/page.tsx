@@ -80,7 +80,7 @@ export default async function ClientEventPage({ params }: { params: Promise<{ id
                 ? "המעצב אישר את השינויים שהצעתם"
                 : `המעצב אישר ${outcome.accepted} מתוך ${outcome.total} שינויים`}
           </span>
-          {outcome.reply && <span className="text-ink-soft"> — {outcome.reply}</span>}
+          {outcome.reply && <span className="text-ink-soft"> - {outcome.reply}</span>}
         </div>
       )}
 

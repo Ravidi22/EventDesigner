@@ -65,7 +65,44 @@ assert(!!arms, "a candlestick lists its arms");
 {
   assert(arms.inheritsFromDefinite === "הגוף והרגל", "a candlestick's arms are \"כמו הגוף והרגל\", never \"הגוף ורגל\"");
   const frameCrumb = breadcrumb(candle, { kind: "part", key: "frame" });
-  assert(frameCrumb.sub === "הגימור עובר גם אל: הזרועות", "a candlestick frame's heirs, gender-free");
+  assert(frameCrumb.sub === "הגימור עובר גם אל: הבסיס, הצוואר, הגוף, הקישוט העליון, כוס הנר, הזרועות", "a candlestick frame's heirs, gender-free — its base, neck, body, finial (plan 6b) and cup (2026-12-08) and its arms");
+  // A frame whose every piece is one of its named parts (a ring candlestick) is still built: its parts are.
+  const ringBuilt = new Set(["base", "neck", "body", "cup", "arms", "candles"]);
+  const ring = editorTree({ product: row("פמוט", "candlesticks", { shape: "circle", content: "none" } as MapAppearance), symbol: "candlestick", shapes: [base], shade: null, built: ringBuilt, looks: null, open });
+  assert(ring.find((r) => r.key === "frame")?.absent !== true && ring.find((r) => r.key === "guards")?.absent === true, "a frame built only as its named parts is not ללא; a guard never built is");
+  // …and wears their look: the room tags no piece "frame" any more, so its swatch is its first part's (PR #29 review).
+  const gold = { colour: "#c8a24a" } as NonNullable<Parameters<typeof editorTree>[0]["looks"]> extends ReadonlyMap<string, infer R> ? R : never;
+  const ringLooks = new Map([["base", gold], ["arms", { colour: "#222222" } as typeof gold]]);
+  const ringLooked = editorTree({ product: row("פמוט", "candlesticks", { shape: "circle", content: "none" } as MapAppearance), symbol: "candlestick", shapes: [base], shade: null, built: ringBuilt, looks: ringLooks, open });
+  assert(ringLooked.find((r) => r.key === "frame")?.look?.colour === "#c8a24a", `a frame built only as its parts takes the first one's swatch (${ringLooked.find((r) => r.key === "frame")?.look?.colour})`);
+  // Each part says what KIND of shape it is; the shape it was given only once one is stored (Plan 1 Task 5).
+  const order = candle.map((r) => r.key ?? r.label).join(" · ");
+  assert(order === "item · frame · base · neck · body · finial · cup · arms · candles · guards · drops · shades · צורות · מלבן", `a candlestick's rows, in order (${order})`);
+  const kinds = (rows: TreeRow[]) => rows.filter((r) => r.kind === "part").map((r) => `${r.key}:${r.form ?? "-"}`).join(" ");
+  assert(kinds(candle) === "frame:- base:turned neck:turned body:turned finial:turned cup:turned arms:rod candles:turned guards:shell drops:cut shades:shell", `every part's kind (${kinds(candle)})`);
+  assert(candle.every((r) => r.formWords === undefined), "no row has a form's words before a form is stored");
+  const shaped = editorTree({
+    product: row("פמוט", "candlesticks", { shape: "circle", content: "none", forms: { body: { preset: "baluster" }, cup: { profile: [{ r: 0.5, z: 0 }, { r: 1, z: 0.6 }, { r: 0.8, z: 1 }] } } } as MapAppearance),
+    symbol: "candlestick",
+    shapes: [base],
+    shade: null,
+    built: null,
+    looks: null,
+    open,
+  });
+  const words = (k: string) => shaped.find((r) => r.key === k)?.formWords;
+  assert(words("body") === "בלוסטר" && words("cup") === "משלכם · 3 נקודות" && words("neck") === undefined, `a stored form is worded on its row — a preset by its name, a drawn one by its points (${words("body")}, ${words("cup")})`);
+  // The arms (a rod) likewise: nothing until a form is stored, then the line it was given.
+  const armsRow = (forms?: Record<string, unknown>) =>
+    editorTree({ product: row("פמוט", "candlesticks", { shape: "circle", content: "none", ...(forms ? { forms } : {}) } as MapAppearance), symbol: "candlestick", shapes: [base], shade: null, built: null, looks: null, open }).find((r) => r.key === "arms")!;
+  assert(armsRow().form === "rod" && armsRow().formWords === undefined, "the arms row is a rod and reads nothing until a form is set");
+  assert(armsRow({ arms: { preset: "s" } }).formWords === "S", `…then "S" (${armsRow({ arms: { preset: "s" } }).formWords})`);
+  const drawnArms = armsRow({ arms: { path: [{ x: 0, y: 0 }, { x: 0.5, y: 0.2 }, { x: 1, y: 0 }], section: "rope", thickMm: [14, 8] } }).formWords;
+  assert(drawnArms === "משלכם · 3 נקודות · חבל · \u206714 ← 8 מ״מ\u2069", `…and a drawn line its points, section and thickness (${drawnArms})`);
+  // Arranged (סידור, plan 2026-12-16 L11): the levels after the line — and alone with no line.
+  const levelled = (forms?: Record<string, unknown>) =>
+    editorTree({ product: row("פמוט", "candlesticks", { shape: "circle", content: "none", ...(forms ? { forms } : {}), arrange: { arms: { levels: [{ id: "0", count: 4 }, { id: "1", count: 4 }] } } } as MapAppearance), symbol: "candlestick", shapes: [base], shade: null, built: null, looks: null, open }).find((r) => r.key === "arms")!.formWords;
+  assert(levelled({ arms: { preset: "s" } }) === "S · שתי קומות" && levelled() === "שתי קומות", `an arranged part says its levels after its shape (${levelled({ arms: { preset: "s" } })})`);
 }
 const allHeirs = breadcrumb(chair.map((r) => (r.key === "cushion" ? { ...r, absent: false, inheritsFrom: "מושב" } : r)), { kind: "part", key: "seat" });
 assert(allHeirs.sub === "הגימור עובר גם אל: הגב, הכרית", "several heirs are listed with commas");
@@ -77,6 +114,20 @@ const lamp = editorTree({ product: row("מנורת שולחן", "lamps", { shape
 const li = lamp.findIndex((r) => r.key === "trim");
 const si = lamp.findIndex((r) => r.key === "shade");
 assert(lamp[li].depth === 2 && si >= 0 && si < li && lamp.slice(si + 1, li).every((r) => r.depth === 2), "the lamp's trim sits at depth 2 under its shade");
+// …and its stem (גבעול) one step in, right under its base (plan 2026-12-16 part shapes 7, Task 5).
+{
+  const bi = lamp.findIndex((r) => r.key === "base");
+  const ti = lamp.findIndex((r) => r.key === "stem");
+  assert(bi >= 0 && ti === bi + 1 && lamp[bi].depth === 1 && lamp[ti].depth === 2 && lamp[ti].label === "גבעול", "the lamp's גבעול sits at depth 2 right under its בסיס");
+}
+// …and its shade is a shell (Plan 5): its glyph, and its form worded on its row once one is stored.
+{
+  const shadeRow = (forms?: Record<string, unknown>) =>
+    editorTree({ product: row("מנורת שולחן", "lamps", { shape: "circle", content: "none", ...(forms ? { forms } : {}) } as MapAppearance), symbol: "lamp", shapes: [base], shade: null, built: null, looks: null, open }).find((r) => r.key === "shade")!;
+  assert(shadeRow().form === "shell" && shadeRow().formWords === undefined, "the lamp's shade row is a shell and reads nothing until a form is set");
+  const hex = shadeRow({ shade: { preset: "bell", sides: 6, wallMm: 3, bottomOpen: false } }).formWords;
+  assert(hex === "פעמון · משושה · דופן 3 מ״מ · סגור למטה", `…then its tile, sides, wall and ends (${hex})`);
+}
 
 // A bar: no parts of its own — the root and its shapes.
 // Task 12 fix round: a part counts as built when one of its slots is — a lamp's shade built as its
@@ -102,4 +153,44 @@ assert(realTree.map((r) => r.label).slice(0, 5).join(",") === "כיסא סן ט�
 const realSeat = realTree.find((r) => r.key === "seat")!;
 assert(realSeat.differs === true && realSeat.look?.pattern?.kind === "stripes", "…its seat differs in the striped shade and is drawn striped, as the room built it");
 assert(realTree.find((r) => r.key === "cushion")?.absent === true, "…and it builds no cushion");
+// A chair's seat and back in words (Plan 4 Task 8), and the cushion, which takes the seat's shape (C10).
+{
+  const rowsWith = (forms?: MapAppearance["forms"]) =>
+    editorTree({ product: row("כיסא", "chairs", { shape: "rect", content: "none", symbolStyle: "dining", ...(forms ? { forms } : {}) } as MapAppearance), symbol: "chair", style: "dining", shapes: [base], shade: null, built: null, looks: null, open });
+  const words = (forms: MapAppearance["forms"] | undefined, k: string) => rowsWith(forms).find((r) => r.key === k)?.formWords;
+  assert(words(undefined, "cushion") === undefined && words(undefined, "seat") === undefined, "no form: neither the seat nor the cushion reads anything");
+  const forms = { seat: { preset: "round", openings: [], edge: "rounded" as const }, back: { preset: "medallion", openings: [{ outline: [{ x: 0.4, y: 0.3 }, { x: 0.6, y: 0.3 }, { x: 0.6, y: 0.6 }, { x: 0.4, y: 0.6 }], fill: "cane" as const }] } };
+  assert(words(forms, "seat") === "עגול · מעוגל", `a round seat, edge rounded: "עגול · מעוגל" (${words(forms, "seat")})`);
+  assert(words(forms, "back") === "מדליון · פתח אחד", `a medallion back with an opening: "מדליון · פתח אחד" (${words(forms, "back")})`);
+  assert(words(forms, "cushion") === "כצורת המושב", "the cushion, once the seat has a shape: \"כצורת המושב\"");
+}
+// — A structured arrangement (flower library step 4): "סידור הפרחים", a row per line, its count —
+{
+  const bouquet = {
+    ...row("כיפה", "flower-arrangements", {
+      arrangement: {
+        structure: {
+          base: { kind: "foam", shape: "dome", wMm: 200, dMm: 200, hMm: 80 },
+          stems: [
+            { id: "s0", line: "l1", at: [0, 0, 80], az: 0, tilt: 0, cutMm: 300, spin: 0 },
+            { id: "s1", line: "l1", at: [20, 0, 78], az: 0, tilt: 20, cutMm: 300, spin: 0 },
+          ],
+        },
+      },
+    } as MapAppearance),
+    flowers: [
+      { id: "l1", name: "ורד", qty: 2, colour: "#ffffff" },
+      { id: "l2", name: "אקליפטוס", qty: 6 },
+      { id: "l3", name: " ", qty: 1 },
+    ],
+  } as Product;
+  const t = editorTree({ product: bouquet, symbol: "flowers", shapes: [], shade: null, built: null, looks: null, open });
+  const arr = t.find((r) => r.key === "stems");
+  assert(!!arr && arr.label === "סידור הפרחים" && arr.note === "2" && arr.depth === 1, "a structured arrangement: one part, its stems counted");
+  const lines = t.filter((r) => r.key?.startsWith("stems:"));
+  assert(lines.length === 2 && lines[0].label === "ורד" && lines[0].note === "×2" && lines[0].look?.colour === "#ffffff" && lines[0].depth === 2, "…a row per named line, its stems and its colour");
+  assert(lines[1].note === "×0" && lines[1].absent === true, "…a line with no stems yet shows as not built");
+  const auto = editorTree({ product: { ...bouquet, appearance: {} as MapAppearance }, symbol: "flowers", shapes: [], shade: null, built: null, looks: null, open });
+  assert(!auto.some((r) => r.key?.startsWith("stems")), "an automatic arrangement has no such rows");
+}
 console.log("editor-tree: all ok");

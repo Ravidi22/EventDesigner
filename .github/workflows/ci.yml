@@ -66,22 +66,14 @@ jobs:
 
   # Studio B calls every server action with studio A's ids (EVE-23), against a throwaway Postgres
   # of Neon's major version that lives only for this job.
+  #
+  # That Postgres comes from npm, not from a container registry (EVE-174): a service container pulled
+  # anonymously from Docker Hub (429 on 2026-12-16) and then from Amazon's public mirror ("Data limit
+  # exceeded" on 2026-12-25) failed every PR's isolation before a line of ours ran; both throttle
+  # GitHub's shared runners. scripts/local-postgres/server.ts starts Postgres 18 from the
+  # embedded-postgres package for DATABASE_URL, detached, so it runs until the job ends.
   isolation:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: eve
-          POSTGRES_PASSWORD: eve
-          POSTGRES_DB: eve
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U eve"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       DATABASE_URL: postgres://eve:eve@localhost:5432/eve
     steps:
@@ -90,15 +82,54 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          # The binaries' own lockfile too, so the npm cache keeps them.
+          cache-dependency-path: |
+            package-lock.json
+            scripts/local-postgres/package-lock.json
       - run: npm ci
+      # --ignore-scripts: the one install script there (the binaries' symlinks) is run by server.ts.
+      - run: npm ci --prefix scripts/local-postgres --ignore-scripts --no-audit --no-fund
+      - run: npm run db:local -- --dir "$RUNNER_TEMP/postgres"
       - run: npm run db:migrate
       - run: npm run db:verify:isolation
       # The account lifecycle against the same throwaway database: close, reopen, the erase sweep,
       # a member's and a client's own delete, the export (EVE-22/51/52).
       - run: npm run db:verify:account
+      # The billing documents in a throwaway studio of their own: consecutive numbers under the row
+      # lock, the frozen-row trigger, the entity races, who may touch the money (EVE-162) and who may
+      # read an event's money or change the studio-wide settings (EVE-172).
+      - run: npm run db:verify:billing
+      # Crew and the catalog, with real owner, designer and crew users: crew reads no price or cost
+      # (catalog, marketplace, source status, a venue's menu, a supplier's incoming orders), every
+      # catalog and supplier write refuses crew, the stock-only save and deleting an event still
+      # work for crew, and every write works for a designer and the owner (EVE-182).
+      - run: npm run db:verify:crew-catalog
+      # The letterhead's logo and signature, each saved alone: business details and a new logo in one
+      # visit both stand, and a row saved from an older copy never puts the old picture back (EVE-173).
+      - run: npm run db:verify:settings
       - run: npm run db:verify:signup
       # Two-step sign-in and a change of sign-in address through Better Auth's router (EVE-49/50).
       - run: npm run db:verify:two-step
+      # The venue ↔ designer link, a hall's invitation to an address with no studio, and who is mailed
+      # which notification (PR #51).
+      - run: npm run db:verify:venue
+      # An AI app connecting (EVE-117): discovery, registration, approval, tokens, refresh, revoke.
+      - run: npm run db:verify:ai-connections
+      # A request marked read-only (the admin console's view-as, EVE-41) gets a pool Postgres refuses
+      # to write through; with the mark off, writes go through again.
+      - run: npm run db:verify:read-only
+      # The admin console (EVE-41): only an operator reaches it, and no invitation or share can mint
+      # one; disabling a person ends their sessions and AI tokens and refuses their sign-in; the
+      # cross-business reads; restore.
+      - run: npm run db:verify:admin
+      # View-as (EVE-41): under an operator's view, EVERY server action the isolation test calls is
+      # called again and the whole database must be unchanged; mail, files, Better Auth and Google refuse.
+      - run: npm run db:verify:view-as
+      # A new business's first steps, the sample event made and removed, a message to Eve (EVE-37/38).
+      - run: npm run db:verify:onboarding
+      - name: Postgres's log
+        if: failure()
+        run: cat "$RUNNER_TEMP/postgres/server.log" || true
 
   build:
     runs-on: ubuntu-latest

@@ -2,11 +2,13 @@
 // the pure aggregations (aggregate.ts, quote.ts) consume. This is the only outputs file that
 // touches the catalog graph.
 import { KANT_CATEGORY, kantRunMm } from "@/lib/catalog/kant";
-import { bedRunMm, kantTableOfTable } from "@/components/footprint-shape";
+import { KANT_LOOK, bedRunMm, kantTableOfTable } from "@/components/footprint-shape";
+import { absorbedKant, kantRunBilledMm, kantRuns } from "@/lib/design-document/block-kant";
 import { aisleBrings, benchOf, deckOf, resolve } from "@/lib/studio/catalog-resolver";
 import { loadProducts } from "@/lib/catalog/storage";
 import { CATEGORIES, CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { stemsOf } from "@/lib/catalog/flowers";
+import { flowerLineLabel } from "@/lib/catalog/flower-library";
 import { resolveFootprint, footprintBounds } from "@/lib/studio/footprint";
 import type { VenueStructure } from "@/lib/venues/structure";
 import { nearestWall, wallTrack } from "@/lib/studio/anchor";
@@ -19,6 +21,8 @@ import { railLengthMm, railOf, sketchRailContext } from "@/lib/studio/rail";
 import { clothAreaMm2 } from "@/lib/studio/ceiling-cloth";
 import type { ItemLookup } from "./aggregate";
 import type { QuoteLookup } from "./quote";
+import type { SettingRowInfo } from "@/lib/design-document/setting-count";
+import { surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 
 const catOrder = new Map(CATEGORIES.map((c, i) => [c.id, i]));
 
@@ -45,8 +49,11 @@ export const itemLookup: ItemLookup = (variantId) => {
       armsField && typeof arms === "number" && arms > 0
         ? { label: armsField.suffix!, count: arms }
         : undefined,
-    components: flowers?.length ? flowers.map((f) => ({ label: f.name, count: f.qty })) : undefined,
+    // Each flower as a spec reads it — its variety and stem length too ("ורד אוולנש 60 ס״מ").
+    components: flowers?.length ? flowers.map((f) => ({ label: flowerLineLabel(f), count: f.qty })) : undefined,
     imageUrl: r.variant?.imageUrl || r.product.imageUrl || undefined,
+    // A composite placed as one thing is packed as itself (lib/design-document/composites.ts).
+    composition: r.product.composition,
   };
 };
 
@@ -64,7 +71,20 @@ export const priceLookup: QuoteLookup = (variantId) => {
     categoryOrder: catOrder.get(r.product.category) ?? 99,
     unitPrice: r.price,
     priceUnit: r.product.priceUnit ?? "unit",
+    // …and quoted as itself, at its own price (lib/outputs/quote-sections.ts).
+    composition: r.product.composition,
   };
+};
+
+/** The quote's place settings (EVE-132, lib/outputs/quote-sections.ts `settings`): a saved set's
+ *  name, package price and recipe — only a live `place-settings` row — and any piece's price. */
+export const placeSettingQuote = {
+  rowOf: (id: string): SettingRowInfo | undefined => {
+    const r = resolve(id);
+    if (!r || r.product.category !== "place-settings") return undefined;
+    return { name: r.product.name, unitPrice: r.price, setting: r.product.appearance?.setting };
+  },
+  priceOf: (variantId: string): number | undefined => resolve(variantId)?.price,
 };
 
 /** How to measure the stretched items, against a real venue plan (F-4.6). A drape charges for the
@@ -93,17 +113,25 @@ export function measureContext(structure?: VenueStructure, doc?: DesignDocumentC
       return p ? (p.variants[0]?.id ?? p.id) : undefined;
     },
     isRod: (variantId) => resolve(variantId)?.product.category === "curtain-rods",
-    // A קאנט: the sides of its table it runs on.
+    // A stage's carpet runs down its flights (lib/design-document/stair-carpet.ts, EVE-126).
+    isCarpet: (variantId) => surfaceIsCarpet(resolve(variantId)?.product),
+    // A קאנט: the sides of its table it runs on — or of its block's outline, the band one קאנט of a
+    // row draws for the whole block, the others of the row billing nothing (EVE-160, block-kant.ts).
     // …and a table garden: its bed's length (lib/catalog/table-bed.ts).
     edgeRunMm: doc
       ? (p) => {
           const product = resolve(p.variantId)?.product;
           const t = p.tableId ? doc.tables.find((x) => x.id === p.tableId) : undefined;
           if (!product || !t) return undefined;
-          if (product.category === KANT_CATEGORY) return kantRunMm(kantTableOfTable(t), p.edgeSides);
+          if (product.category === KANT_CATEGORY) {
+            const run = kantRuns(doc, KANT_LOOK).get(p.id);
+            return run ? kantRunBilledMm(run) : kantRunMm(kantTableOfTable(t), p.edgeSides);
+          }
           return bedRunMm(t, product.appearance);
         }
       : undefined,
+    // …by the metre; a קאנט sold by the unit is a piece per placement (absorbedKant).
+    absorbed: doc ? (p) => absorbedKant(kantRuns(doc, KANT_LOOK).get(p.id), resolve(p.variantId)?.product.priceUnit) : undefined,
     unitOf: (variantId) => resolve(variantId)?.product.priceUnit ?? "unit",
     // Along the wall — a drape round a bowed wall covers the arc, not the chord.
     wallLengthMm: structure ? (wallId) => wallTrack(structure, wallId)?.lengthMm : undefined,

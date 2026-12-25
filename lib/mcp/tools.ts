@@ -1,0 +1,107 @@
+// The tools an AI app may call at /api/mcp (EVE-117) — a FIXED registry (DECIDE-9): nothing here is
+// built from what a request asks for, and every tool is a thin wrapper over the app's own lib/
+// functions, so every rule they enforce holds for the AI too. Each area registers its own tools
+// (./tools-catalog.ts …); this file says which scope each needs and who may be offered it.
+//
+// ⚠ SERVER ONLY. Runs inside runAsAiConnection (lib/auth/acting-person.ts): currentActor() here IS
+// the person who approved the connection.
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { CATALOG_TOOLS } from "./tools-catalog";
+import { EVENT_READ_TOOLS } from "./tools-events";
+import { EVENT_WRITE_TOOLS } from "./tools-event-write";
+import { DESIGN_TOOLS } from "./tools-design";
+import { QUOTE_TOOLS } from "./tools-quote";
+
+export { CHANGE_FIELDS, CREATE_MAX, PRODUCT_FIELDS, SUPPLIER_FIELDS } from "./tools-catalog";
+
+/** Every tool, and the scope it needs. Read tools need a :read scope, writes a :write one. */
+export const TOOL_SCOPES = {
+  list_categories: "catalog:read",
+  search_catalog: "catalog:read",
+  get_product: "catalog:read",
+  find_duplicates: "catalog:read",
+  list_suppliers: "catalog:read",
+  create_products: "catalog:write",
+  update_product: "catalog:write",
+  attach_photo: "catalog:write",
+  create_supplier: "catalog:write",
+  update_supplier: "catalog:write",
+  list_events: "events:read",
+  get_event: "events:read",
+  get_event_design: "events:read",
+  get_packing_list: "events:read",
+  list_venues: "events:read",
+  get_venue: "events:read",
+  get_quote: "events:read",
+  create_event: "events:write",
+  update_event: "events:write",
+  set_setup_day: "events:write",
+  place_items: "events:write",
+  dress_tables: "events:write",
+  move_items: "events:write",
+  remove_items: "events:write",
+  undo_last_change: "events:write",
+  update_quote_draft: "events:write",
+} as const;
+export type ToolName = keyof typeof TOOL_SCOPES;
+
+/** Tools offered only to a STUDIO's connection (DECIDE D2): a supplier has no events or drawings. */
+export const STUDIO_ONLY: ReadonlySet<ToolName> = new Set<ToolName>(
+  (Object.keys(TOOL_SCOPES) as ToolName[]).filter((t) => TOOL_SCOPES[t].startsWith("events:")),
+);
+
+// No cast (PR #91 review): a name in TOOL_SCOPES with no registration fails the build here, instead
+// of `REGISTER[name] is not a function` on every /api/mcp call of that scope. check:mcp-tools also
+// holds the other direction, a registration with no scope.
+const REGISTER = { ...CATALOG_TOOLS, ...EVENT_READ_TOOLS, ...EVENT_WRITE_TOOLS, ...DESIGN_TOOLS, ...QUOTE_TOOLS } satisfies Record<ToolName, (server: McpServer) => void>;
+/** Every tool that has a registration, for check:mcp-tools. */
+export const REGISTERED_TOOLS: readonly string[] = Object.keys(REGISTER);
+
+const CATALOG_LINES = [
+  "Names, categories and shades are Hebrew; keep them in Hebrew unless the person asks otherwise.",
+  "Every size is in centimetres. Prices are in Israeli shekels (₪); `price` is what the client pays, `costPrice` what the business pays.",
+  "Call list_categories before creating products, and search_catalog (or find_duplicates) first to avoid duplicates; a product's supplier is one of list_suppliers' names.",
+  "New products are private to the business. You can create and edit products and suppliers, never delete or archive them.",
+  "A photo is added from a public https address of the image itself (attach_photo); never invent an address, and a picture pasted into the chat is added in Eve's own product drawer.",
+];
+
+const EVENT_READ_LINES = [
+  "Events: list_events finds them (by date, name or client), get_event gives one event's details, get_event_design what is drawn on its plan - tables with their seats, chairs and items, loose items, which zone of the venue each stands in.",
+  "get_packing_list is what goes out to the event; get_venue a venue's zones (sizes in metres, ceilings in cm) and fixed features; get_quote the quote's draft and totals (only for people who see money).",
+  "Positions (atCm) are centimetres from the top-left corner of the zone named beside them; read a zone's name rather than coordinates when talking to the person.",
+];
+
+const EVENT_WRITE_LINES = [
+  "create_event opens an event as Eve's details form does (look in list_events first; venue and zones by name); update_event changes only what it names; set_setup_day the crew's logistics.",
+  "You never confirm, archive or delete an event, send a quote, or see or write ID numbers and billing details: the person does those in Eve.",
+  "The drawing: read it first (get_event_design, get_venue). place_items puts items in a zone by layout (grid, row, center) or at points in the zone's frame; dress_tables dresses tables (cloth, centrepiece, chair, place setting, a chandelier over each); move_items and remove_items by table number or item id. Every change keeps the drawing as it was a version back; undo_last_change puts back your last one.",
+  "Stages, rugs, dance floors, curtains, drapes, aisles and composites are drawn by the person in Eve. If the drawing changed meanwhile your change is refused: read it again.",
+  "update_quote_draft fills the quote's draft (people who see money only); the quote's lines come from the drawing, and the person sends it from Eve.",
+];
+
+/** What the server tells the AI — only what the tools it was given can do. */
+export function serverInstructions(tools: readonly ToolName[]): string {
+  return [
+    "Eve is a Hebrew, right-to-left studio app for event designers and their suppliers.",
+    "You act as the person who connected you, in their business only.",
+    ...(tools.some((t) => TOOL_SCOPES[t].startsWith("catalog")) ? CATALOG_LINES : []),
+    ...(tools.some((t) => TOOL_SCOPES[t] === "events:read") ? EVENT_READ_LINES : []),
+    ...(tools.some((t) => TOOL_SCOPES[t] === "events:write") ? EVENT_WRITE_LINES : []),
+    "Refusals come back in Hebrew: pass them on to the person as they are.",
+  ].join(" ");
+}
+
+/** The tools a connection is offered: what its scopes allow, and only a studio's the studio tools. */
+export function toolsFor(scopes: readonly string[], organizationKind: string | null): ToolName[] {
+  return (Object.keys(TOOL_SCOPES) as ToolName[]).filter(
+    (name) => scopes.includes(TOOL_SCOPES[name]) && (!STUDIO_ONLY.has(name) || organizationKind === "studio"),
+  );
+}
+
+/** A server for one request, with the tools the token's scopes allow — nothing else is listed. */
+export function buildMcpServer(scopes: readonly string[], organizationKind: string | null = null): McpServer {
+  const tools = toolsFor(scopes, organizationKind);
+  const server = new McpServer({ name: "eve", version: "2.0.0" }, { instructions: serverInstructions(tools) });
+  for (const name of tools) REGISTER[name](server);
+  return server;
+}

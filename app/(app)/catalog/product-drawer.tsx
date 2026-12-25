@@ -22,6 +22,7 @@ import {
   Plus,
   Sparkles,
   Trash2,
+  UtensilsCrossed,
 } from "lucide-react";
 import {
   FRONT_THICK_MM,
@@ -42,8 +43,10 @@ import {
   type PriceUnit,
   type StockKind,
 } from "@/lib/catalog/types";
-import { cleanFlowers, knownFlowersOf, stemCount, type KnownFlower } from "@/lib/catalog/flowers";
+import { cleanFlowers, flowerPickPatch, knownFlowersOf, stemCount, type KnownFlower } from "@/lib/catalog/flowers";
+import { structureCounts, withStructure } from "@/lib/catalog/flower-structure";
 import { FLOWER_KIND_BY_ID, type FlowerKindId, type FlowerRole } from "@/lib/catalog/flower-kinds";
+import { LENGTH_MAX_CM, LENGTH_MIN_CM, STRUCTURE_BY_ID, plantOfLine, shownVarietyOf, typicalLengthCm, varietyPatch } from "@/lib/catalog/flower-library";
 import { DEFAULT_SHADE } from "@/lib/catalog/flower-draw";
 import { FlowerHead } from "@/components/flower-symbol";
 import { ComboField, type ComboOption } from "@/components/combo-field";
@@ -54,7 +57,10 @@ import { catalogBox, frontFace, resolveContent, resolveFootprint, roundSizeMm, r
 import { SOFA_CATEGORY, SOFA_SEATS_FIELD, sofaSeatsOf } from "@/lib/catalog/sofa";
 import { RESIZE_DEFAULT_STEP_MM, type ResizeSpec } from "@/lib/catalog/types";
 import { HANG_FIELD, HANG_MAX_MM } from "@/lib/studio/hang";
-import { CATEGORIES, CATEGORY_BY_ID, CATEGORY_GROUPS, LAYERS, PLACES, categoryNamed, styleTagsOf, type CategoryDef } from "@/lib/catalog/categories";
+import { CATEGORIES, CATEGORY_BY_ID, CATEGORY_GROUPS, LAYERS, PLACES, categoryNamed, isSettingPiece, styleTagsOf, type CategoryDef } from "@/lib/catalog/categories";
+import { pieceDesignOf } from "@/lib/catalog/piece-look";
+import { pieceSummary } from "@/lib/catalog/piece-form";
+import { PieceForm } from "./piece-form";
 import { CANDLE_STYLE_LABEL, CHAIR_STYLE_LABEL, SYMBOL_STYLES, chairStyleOf, drawStyleOf, symbolOf } from "@/lib/catalog/symbols";
 import { CHUPPAH_ROOF_LABEL, chuppahDrawOf, chuppahOf } from "@/lib/catalog/chuppah";
 import { rescaleOutline } from "@/lib/catalog/shape-list";
@@ -86,6 +92,7 @@ import { AISLE_CATEGORY, AISLE_PIECE_FIELD, aislePatch, aisleSpecOf, aisleWords 
 import { aisleViewOf } from "@/lib/studio/catalog-resolver";
 import { AisleFields, AislePiecePicker, aislePieceChoices } from "./aisle-fields";
 import { VesselPicker, vesselChoices } from "./vessel-picker";
+import { ShadeNameField } from "./shade-name-field";
 import { TextField } from "@/components/text-field";
 import { NumberField } from "@/components/number-field";
 import { ImageField } from "@/components/image-field";
@@ -98,6 +105,10 @@ import { CompositeDrawer } from "./composite-drawer";
 import { useProductViewer } from "./use-product-viewer";
 import { hasItemScene } from "@/lib/scene/has-item-scene";
 import { COMPOSITE_CATEGORY } from "@/lib/catalog/composition";
+import { derivedSettingPrice } from "./setting-pieces";
+import type { PlaceSetting } from "@/lib/design-document/types";
+import { SetEditor } from "./set-editor";
+import { SetDrawing } from "@/components/set-drawing";
 
 const uid = () => crypto.randomUUID();
 /** The built-in vocabulary alone, made once — a default made per render would re-memo every row. */
@@ -116,7 +127,7 @@ const shapeOf = (p: Product): MapShape => p.appearance?.shape ?? (p.dimensions.d
 const contentOf = (p: Product): MapAppearance["content"] => p.appearance?.content ?? resolveContent(p).mode;
 
 /** Every material, and "none" — the room's own guess (lib/catalog/material.ts). */
-const MATERIAL_OPTIONS = [{ value: "", label: "לא נבחר — לפי הציור" }, ...MATERIALS.map((m) => ({ value: m, label: MATERIAL_LABEL[m] }))];
+const MATERIAL_OPTIONS = [{ value: "", label: "לא נבחר - לפי הציור" }, ...MATERIALS.map((m) => ({ value: m, label: MATERIAL_LABEL[m] }))];
 
 /** What the old-field rewrite and the picture's kind are read from. symbolOf, resolveFootprint and
  *  drawStyleOf read only these and the NAME, which tells a runner from a cloth (isRunner) — never a
@@ -136,7 +147,7 @@ const migratedLook = (d: LookSource): MapAppearance | undefined => {
  *  row material kept, a shade's) — else the recipe's own guess. Worded neutrally, since it may come
  *  from any of those. */
 const rowMaterialOptions = (inherited: Material | undefined) =>
-  inherited ? [{ value: "", label: `לא נבחר — כרגע: ${MATERIAL_LABEL[inherited]}` }, ...MATERIAL_OPTIONS.slice(1)] : MATERIAL_OPTIONS;
+  inherited ? [{ value: "", label: `לא נבחר - כרגע: ${MATERIAL_LABEL[inherited]}` }, ...MATERIAL_OPTIONS.slice(1)] : MATERIAL_OPTIONS;
 
 /** The row with the ROOT's material at one level — the row's (`shade` null) or one shade's — written as
  *  a finish. The old fields are rewritten first, so a shade's own material is never beaten by a row's
@@ -238,8 +249,8 @@ function ResizeFields({
     if (!r) return null;
     return (
       <div className="grid grid-cols-2 gap-3">
-        <NumberField id={`p-rz-${axis}-min`} label={`${label} — מינימום (ס״מ)`} min={1} value={cmOf(r.minMm)} commitOnBlur onChange={(v) => setRange(axis, "minMm", v)} />
-        <NumberField id={`p-rz-${axis}-max`} label={`${label} — מקסימום (ס״מ)`} min={1} value={cmOf(r.maxMm)} commitOnBlur onChange={(v) => setRange(axis, "maxMm", v)} />
+        <NumberField id={`p-rz-${axis}-min`} label={`${label} - מינימום (ס״מ)`} min={1} value={cmOf(r.minMm)} commitOnBlur onChange={(v) => setRange(axis, "minMm", v)} />
+        <NumberField id={`p-rz-${axis}-max`} label={`${label} - מקסימום (ס״מ)`} min={1} value={cmOf(r.maxMm)} commitOnBlur onChange={(v) => setRange(axis, "maxMm", v)} />
       </div>
     );
   };
@@ -260,7 +271,7 @@ function ResizeFields({
               // laid to length — and the switch here is for a row that wants its own module and range.
               !spec && CATEGORY_BY_ID[draft.category]?.defaultResize
               ? "פריטי הקטגוריה הזו נמתחים לאורכם בסקיצה כברירת מחדל. הפעלה כאן קובעת לשורה הזו קפיצות וטווח משלה."
-              : "פריט אחד שנמתח בסקיצה לגודל שהאירוע צריך — במה, בר ישר, ספה, שולחן אבירים — במקום שורה נפרדת לכל מידה."
+              : "פריט אחד שנמתח בסקיצה לגודל שהאירוע צריך (במה, בר ישר, ספה, שולחן אבירים) במקום שורה נפרדת לכל מידה."
         }
       />
       {spec && (
@@ -281,7 +292,7 @@ function ResizeFields({
           {!round && rangeRow("depth", "עומק")}
           <NumberField
             id="p-rz-step"
-            label="קפיצות — גודל המודול (ס״מ)"
+            label="קפיצות - גודל המודול (ס״מ)"
             className="w-44"
             min={1}
             value={cmOf(spec.stepMm)}
@@ -322,13 +333,124 @@ function VesselField({ value, onChange, untitled }: { value: string; onChange: (
     <div>
       {/* Under the "כלי" section of its own (a centrepiece) the heading already says it; under the
           flower spec it is one field among them and names itself. Either way the pick is read back. */}
-      <span className={fieldLabelClassName}>{untitled ? (chosen ?? "ללא כלי") : `כלי${chosen ? ` — ${chosen}` : ""}`}</span>
+      <span className={fieldLabelClassName}>{untitled ? (chosen ?? "ללא כלי") : `כלי${chosen ? ` - ${chosen}` : ""}`}</span>
       <VesselPicker value={value} onChange={onChange} choices={options} lead={[{ value: "", label: "ללא כלי" }]} listClassName="max-h-44" />
       <p className="mt-1 text-xs leading-relaxed text-muted">
         {options.length === 0
-          ? "אין עדיין כלים בקטלוג — מוסיפים אותם בקטגוריה ״אגרטלים וכלים״."
+          ? "אין עדיין כלים בקטלוג - מוסיפים אותם בקטגוריה ״אגרטלים וכלים״."
           : "האגרטל או הכד שהפריט עומד בו: מצויר מתחתיו בסקיצה, נספר ונארז איתו. בסקיצה אפשר להחליף אותו לכל פריט מוצב."}
       </p>
+    </div>
+  );
+}
+
+/** One flower line of the spec: the flower, its stems, its colour — and under them what the flower
+ *  library makes of it (spec 2026-12-15-flower-library): the plant and its structure, the variety and
+ *  the stem length. Picking a name from the list records the plant, the variety and the length the
+ *  name says (flowerPickPatch: a library name "ורד אוולנש" → ורד · אוולנש; a supplier's "ליזיאנטוס 80
+ *  ס״מ ורוד בהיר" keeps its words, 80 the field); typing lets the name decide again, and the זן select
+ *  shows the variety a typed name says. The length is the line's field only: it picks no supplier's
+ *  product (DECIDE 11). */
+function FlowerLineRow({
+  line: l,
+  index: i,
+  columns,
+  options,
+  byName,
+  placed,
+  onPatch,
+  onRemove,
+}: {
+  line: FlowerLine;
+  index: number;
+  columns: string;
+  options: ComboOption[];
+  byName: Map<string, KnownFlower>;
+  /** A STRUCTURED row (lib/catalog/flower-structure.ts): how many of this line's stems are in it — its
+   *  count, read-only (DECIDE 6). 0 = a line added since, laid with the next template. Absent = an
+   *  automatic row: the count is typed. */
+  placed?: number;
+  onPatch: (p: Partial<FlowerLine>) => void;
+  onRemove: () => void;
+}) {
+  const who = l.name || `פרח ${i + 1}`;
+  const plant = plantOfLine(l);
+  const unplaced = placed === 0 && l.name.trim() !== "";
+  const varieties = plant?.varieties ?? [];
+  return (
+    <div className="space-y-1.5">
+      <div className={columns}>
+        <ComboField
+          value={l.name}
+          // Typing drops the picked plant (and an old row's kind): the name decides again
+          // (plantOfName) until the designer picks a suggestion. The length stays — it is the stem's,
+          // whatever the flower is called.
+          onChange={(name) => onPatch({ name, kind: undefined, plant: undefined, variety: undefined })}
+          onPick={(opt) => {
+            const k = byName.get(opt.value);
+            if (k) onPatch(flowerPickPatch(l, k));
+          }}
+          options={options}
+          placeholder="ורד, פיאוני, אקליפטוס…"
+          aria-label={`פרח ${i + 1}`}
+          // A row that mounts empty was just added — put the cursor where the designer is about to
+          // type. Saved rows never mount empty (cleanFlowers drops them).
+          autoFocus={l.name === ""}
+        />
+        {placed ? (
+          <span className="nums flex h-9 items-baseline gap-1 px-1 text-sm text-ink" title="נספר מהגבעולים שבסידור החופשי" aria-label={`${placed} גבעולים - ${who}, מהסידור`}>
+            {placed}
+            <span className="text-[11px] text-quiet">מהסידור</span>
+          </span>
+        ) : (
+          <NumberField hideZero min={0} value={l.qty} onChange={(qty) => onPatch({ qty })} placeholder="כמות" aria-label={`כמות גבעולים - ${who}`} />
+        )}
+        <SwatchField value={l.colour} onChange={(colour) => onPatch({ colour })} label={`צבע - ${who} (ריק = לפי הגוון)`} />
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`הסר ${l.name || "פרח"}`}
+          className="rounded-md p-1.5 text-muted transition-colors hover:bg-alert-tint hover:text-alert-ink"
+        >
+          <Trash2 className="h-4 w-4" strokeWidth={2} />
+        </button>
+      </div>
+      {l.name.trim() !== "" && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 ps-1">
+          <span className="text-xs text-muted">{plant ? `${plant.label} · ${STRUCTURE_BY_ID[plant.structure].label}` : "לא בספריית הפרחים"}</span>
+          {unplaced && <span className="text-xs text-warn-ink">לא בסידור עדיין - ייכנס כשתונח תבנית מחדש</span>}
+          {plant && varieties.length > 0 && (
+            <Select
+              className="w-40"
+              aria-label={`זן - ${who}`}
+              value={shownVarietyOf(l, plant)?.id ?? ""}
+              options={[{ value: "", label: "ללא זן" }, ...varieties.map((v) => ({ value: v.id, label: v.label }))]}
+              // A variety whose colour IS the variety (an אושן סונג is lavender) pins it, and leaving it
+              // unpins it (DECIDE 15); a name that says the old variety is rebuilt from the plant.
+              onChange={(id) => onPatch(varietyPatch(l, plant, id))}
+            />
+          )}
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted">
+            אורך גבעול
+            <NumberField
+              className="w-20"
+              hideZero
+              min={LENGTH_MIN_CM}
+              max={LENGTH_MAX_CM}
+              value={l.lengthCm ?? 0}
+              // Committed on blur, so "60" is never saved as the 5 its first digit clamps to; emptied =
+              // not stated (the placeholder's typical length stands), and the arrows step from it.
+              commitOnBlur
+              onChange={(lengthCm) => onPatch({ lengthCm: lengthCm > 0 ? lengthCm : undefined })}
+              onEmpty={() => onPatch({ lengthCm: undefined })}
+              emptyValue={plant ? typicalLengthCm(plant) || undefined : undefined}
+              placeholder={plant && typicalLengthCm(plant) ? String(typicalLengthCm(plant)) : "—"}
+              aria-label={`אורך גבעול בס״מ - ${who}`}
+            />
+            ס״מ
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -345,11 +467,15 @@ function FlowerSpecFields({
   lines,
   known,
   typedStems,
+  placed,
   onChange,
   onTypedStems,
 }: {
   lines: FlowerLine[];
   known: KnownFlower[];
+  /** A STRUCTURED row's stems per line (lib/catalog/flower-structure.ts structureCounts); absent = an
+   *  automatic row. */
+  placed?: Map<string, number>;
   /** The bare total, used only while there are no rows. */
   typedStems: number;
   onChange: (lines: FlowerLine[]) => void;
@@ -358,13 +484,14 @@ function FlowerSpecFields({
   const setLine = (id: string, p: Partial<FlowerLine>) => onChange(lines.map((l) => (l.id === id ? { ...l, ...p } : l)));
   const add = () => onChange([...lines, { id: uid(), name: "", qty: 0 }]);
   const remove = (id: string) => onChange(lines.filter((l) => l.id !== id));
-  const total = stemCount(lines);
+  // A structured row counts each line from its stems; a line it has none of yet, as typed.
+  const total = stemCount(placed ? lines.map((l) => (placed.get(l.id) ? { ...l, qty: placed.get(l.id)! } : l)) : lines);
   const columns = "grid grid-cols-[1fr_5.5rem_auto_2rem] items-center gap-2";
   const options = useMemo<ComboOption[]>(
     () =>
       known.map((k) => ({
         value: k.name,
-        hint: k.source ?? ROLE_LABEL[FLOWER_KIND_BY_ID[k.kind].role],
+        hint: k.source ?? k.structure ?? ROLE_LABEL[FLOWER_KIND_BY_ID[k.kind].role],
         icon: <FlowerIcon kind={k.kind} colour={k.colour} />,
       })),
     [known],
@@ -375,7 +502,7 @@ function FlowerSpecFields({
     <div className="space-y-2">
       {lines.length === 0 ? (
         <p className="rounded-md border border-dashed border-border px-3 py-2.5 text-xs leading-relaxed text-muted">
-          אין מפרט. הוסיפו את הפרחים שמרכיבים את הסידור — סוג וכמות גבעולים לכל אחד. סך הגבעולים יחושב
+          אין מפרט. הוסיפו את הפרחים שמרכיבים את הסידור - סוג וכמות גבעולים לכל אחד. סך הגבעולים יחושב
           מהם, רשימת הציוד והרכש יפרטו אותם פרח־פרח, והתוכנית תצייר את הסידור מהם.
         </p>
       ) : (
@@ -387,41 +514,17 @@ function FlowerSpecFields({
             <span />
           </div>
           {lines.map((l, i) => (
-            <div key={l.id} className={columns}>
-              <ComboField
-                value={l.name}
-                // Typing drops the picked kind: the name decides again (kindOfName) until the
-                // designer picks a suggestion, which records what it is drawn as.
-                onChange={(name) => setLine(l.id, { name, kind: undefined })}
-                onPick={(opt) => {
-                  const k = byName.get(opt.value);
-                  if (k) setLine(l.id, { name: k.name, kind: k.kind, colour: k.colour ?? l.colour });
-                }}
-                options={options}
-                placeholder="ורד, פיאוני, אקליפטוס…"
-                aria-label={`פרח ${i + 1}`}
-                // A row that mounts empty was just added — put the cursor where the designer is
-                // about to type. Saved rows never mount empty (cleanFlowers drops them).
-                autoFocus={l.name === ""}
-              />
-              <NumberField
-                hideZero
-                min={0}
-                value={l.qty}
-                onChange={(qty) => setLine(l.id, { qty })}
-                placeholder="כמות"
-                aria-label={`כמות גבעולים — ${l.name || `פרח ${i + 1}`}`}
-              />
-              <SwatchField value={l.colour} onChange={(colour) => setLine(l.id, { colour })} label={`צבע — ${l.name || `פרח ${i + 1}`} (ריק = לפי הגוון)`} />
-              <button
-                type="button"
-                onClick={() => remove(l.id)}
-                aria-label={`הסר ${l.name || "פרח"}`}
-                className="rounded-md p-1.5 text-muted transition-colors hover:bg-alert-tint hover:text-alert-ink"
-              >
-                <Trash2 className="h-4 w-4" strokeWidth={2} />
-              </button>
-            </div>
+            <FlowerLineRow
+              key={l.id}
+              line={l}
+              index={i}
+              columns={columns}
+              options={options}
+              byName={byName}
+              placed={placed ? (placed.get(l.id) ?? 0) : undefined}
+              onPatch={(p) => setLine(l.id, p)}
+              onRemove={() => remove(l.id)}
+            />
           ))}
           <p className="text-xs leading-relaxed text-muted">
             צבע ריק = הפרח נצבע לפי גוון הסידור שנבחר באירוע; ירק וגיבסנית בצבעם הטבעי. צבע שנקבע כאן
@@ -476,7 +579,7 @@ function SectionDivider({ label }: { label: string }) {
 /** Whether the drawer opens on the category picker: a new row nobody has started yet. A duplicate
  *  (it carries a name), a row the studio seeded (a rug named for what it covers) and every saved row
  *  open on the form. */
-const startsAtPicker = (p: Product) => !p.id && !p.name.trim() && !p.composition;
+const startsAtPicker = (p: Product) => !p.id && !p.name.trim() && !p.composition && p.category !== "place-settings";
 
 /** What a tile in the picker says the category seeds — the shape it starts as and its height, or that
  *  it is measured on the plan. */
@@ -537,12 +640,21 @@ function pictureLine(p: Product): string | null {
   return label;
 }
 
-type RowKey = "img" | "flowers" | "aisle" | "shades" | "price" | "plan" | "spec" | "stock" | "vis";
+/** A set read back on its fold: "9 חלקים · 2 של האולם", or that it is empty. */
+function setSummary(setting: PlaceSetting | undefined): string {
+  const n = setting?.pieces.length ?? 0;
+  if (!n) return "אין חלקים";
+  const venue = setting!.pieces.filter((p) => p.venue).length;
+  return [n === 1 ? "חלק אחד" : `${n} חלקים`, venue ? `${venue} של האולם` : ""].filter(Boolean).join(" · ");
+}
+
+type RowKey = "img" | "set" | "piece" | "flowers" | "aisle" | "shades" | "price" | "plan" | "spec" | "stock" | "vis";
 type RequiredKey = "name" | "shape" | "dims" | "height";
 
 /** The folded rows a row opens with: every one folded, but an aisle's make-up — the piece that lines
- *  it is the first thing asked of it. */
-const openRowsFor = (p: Product | null): ReadonlySet<RowKey> => new Set<RowKey>(p?.category === AISLE_CATEGORY ? ["aisle"] : []);
+ *  it is the first thing asked of it — and a table piece's design (EVE-147), what it IS. */
+const openRowsFor = (p: Product | null): ReadonlySet<RowKey> =>
+  new Set<RowKey>(p?.category === AISLE_CATEGORY ? ["aisle"] : isSettingPiece(p?.category) ? ["piece"] : p?.category === "place-settings" ? ["set"] : []);
 
 /** "מוצר חדש" / "עריכת מוצר" — the catalog's product drawer (2026-11-09, the user's redesign from
  *  claude.ai/design, "Create Product.dc.html"):
@@ -572,7 +684,11 @@ export function ProductDrawer({
   knownFlowers = NO_KNOWN_FLOWERS,
   onView3D,
   onBuildSheet,
+  onOpenProduct,
 }: {
+  /** Opens another row of the catalog in this drawer — a set's piece, "עיצוב החלק" (EVE-147). Offered
+   *  only while this draft has nothing unsaved, so nothing is lost. Absent = not offered. */
+  onOpenProduct?: (productId: string) => void;
   /** The preview's "תלת־ממד" pill: the screen's OWN product dialog (useProductViewer), so a screen
    *  that has one keeps ONE viewer and one GL context — /catalog passes its own, with no verb (the
    *  drawer IS the edit). Absent = the drawer's own dialog, let go of whenever the drawer closes. */
@@ -837,6 +953,8 @@ export function ProductDrawer({
     if (!draft.id && !dirty) setBaseline(next);
     // An aisle's make-up is the first thing asked of it: its row opens with that fold out.
     if (id === AISLE_CATEGORY) setRows((cur) => new Set([...cur, "aisle"]));
+    if (isSettingPiece(id)) setRows((cur) => new Set([...cur, "piece"]));
+    if (id === "place-settings") setRows((cur) => new Set([...cur, "set"]));
     setStage("form");
     setQuery("");
   };
@@ -901,7 +1019,9 @@ export function ProductDrawer({
     // The flower spec is saved clean, and when it has rows their sum is written INTO the stems
     // field — so the one number every other surface multiplies by can never disagree with the rows
     // beside it (lib/catalog/flowers.ts).
-    const flowers = category.flowers ? cleanFlowers(draft.flowers) : undefined;
+    // A STRUCTURED arrangement counts each line from its stems first, so a line the designer never
+    // typed a count for is not dropped as empty (lib/catalog/flower-structure.ts).
+    const flowers = category.flowers ? cleanFlowers(withStructure(draft).flowers) : undefined;
     const counted = flowers ? { ...draft.categoryFields, stems: stemCount(flowers) } : draft.categoryFields;
     // A row that HANGS stands in no vase (QA PR-7): the field is not offered on the ceiling, so a vase
     // chosen while the row stood on a table would otherwise ride along unseen — counted, packed and
@@ -909,7 +1029,8 @@ export function ProductDrawer({
     const { vessel: _hidden, ...unvased } = counted;
     void _hidden;
     const categoryFields = draft.layer === "ceiling" ? unvased : counted;
-    const p: Product = { ...draft, id: exit.idFor(draft), name: draft.name.trim(), variants, flowers, categoryFields };
+    // …and its size and counts from what its stems say, once the lines are clean (saveProduct does the same).
+    const p: Product = withStructure({ ...draft, id: exit.idFor(draft), name: draft.name.trim(), variants, flowers, categoryFields });
     // The numbers no row may be stored with (a size, a price) — the server asks the same, this only
     // says it without the round trip.
     const problem = productProblem(p);
@@ -924,6 +1045,7 @@ export function ProductDrawer({
   // category's `stems` is filled by the spec's rows (FlowerSpecFields owns it), so it is not asked.
   const countFields = category.fields.filter((f) => !(category.flowers && f.key === "stems"));
   const vesselHolder = VESSEL_HOLDERS.has(draft.category);
+  const draftStructure = category.flowers ? draft.appearance?.arrangement?.structure : undefined;
   const vesselValue = typeof draft.categoryFields.vessel === "string" ? draft.categoryFields.vessel : "";
   const setVessel = (v: string) =>
     setDraft((d) => {
@@ -999,7 +1121,7 @@ export function ProductDrawer({
                 onClick={() => setStage("form")}
                 className="mt-2 text-xs font-medium text-accent transition-colors hover:text-accent-hover"
               >
-                חזרה לטופס בלי לשנות — {category.label}
+                חזרה לטופס בלי לשנות - {category.label}
               </button>
             )}
           </div>
@@ -1051,7 +1173,7 @@ export function ProductDrawer({
               className="flex w-full items-center gap-2.5 rounded-md border border-inset-border bg-inset px-3 py-2.5 text-start transition-colors hover:border-accent-line hover:bg-accent-tint"
             >
               <Combine className="h-4 w-4 shrink-0 text-accent" strokeWidth={1.75} />
-              <span className="flex-1 text-[13px] text-ink-soft">פריט מורכב — כמה מוצרים שמוצבים יחד</span>
+              <span className="flex-1 text-[13px] text-ink-soft">פריט מורכב - כמה מוצרים שמוצבים יחד</span>
               <span className="text-xs font-semibold text-accent">טופס נפרד</span>
             </button>
           )}
@@ -1089,7 +1211,11 @@ export function ProductDrawer({
     .map((f) => ({ f, v: Number(draft.categoryFields[f.key] ?? 0) }))
     .filter(({ v }) => v > 0)
     .map(({ f, v }) => `${v} ${f.suffix ?? f.label}`);
+  const setRecipe = draft.category === "place-settings" ? draft.appearance?.setting : undefined;
+  const pieceDesign = pieceDesignOf(draft);
   const sum: Record<RowKey, string> = {
+    piece: pieceDesign ? pieceSummary(pieceDesign) : "",
+    set: setSummary(setRecipe),
     img: `${draft.imageUrl ? "תמונה" : "ללא תמונה"} · ${tagCount === 0 ? "ללא תגיות" : tagCount === 1 ? "תגית אחת" : `${tagCount} תגיות`}`,
     flowers: category.flowers
       ? [flowerRows ? `${flowerRows === 1 ? "פרח אחד" : `${flowerRows} פרחים`} · ${stems} גבעולים` : stems ? `${stems} גבעולים` : "אין מפרט", vesselLabel].filter(Boolean).join(" · ")
@@ -1203,7 +1329,7 @@ export function ProductDrawer({
 
                 {stretch && (
                   <p className="rounded-md border border-inset-border bg-inset px-3.5 py-3 text-[13px] leading-relaxed text-ink-soft">
-                    {category.label} נמדדים על התוכנית — הגודל נקבע כשמותחים אותם באירוע.
+                    {category.label} נמדדים על התוכנית - הגודל נקבע כשמותחים אותם באירוע.
                   </p>
                 )}
 
@@ -1222,6 +1348,9 @@ export function ProductDrawer({
                   >
                     {stretch ? (
                       <AppearancePreview product={draft} className="absolute inset-0 h-full w-full p-4" />
+                    ) : setRecipe?.pieces.length ? (
+                      // A set (EVE-147) previews as one of its places laid — its box is only a cover's size.
+                      <SetDrawing setting={setRecipe} className="absolute inset-0 h-full w-full p-3" />
                     ) : (
                       <PlanPreview
                         product={draft}
@@ -1336,7 +1465,7 @@ export function ProductDrawer({
                   if (custom && !drawnByHand)
                     return (
                       <>
-                        <p className="text-xs leading-relaxed text-muted">צורה חופשית — מציירים אותה בעורך המראה, ומשם נגזרות המידות.</p>
+                        <p className="text-xs leading-relaxed text-muted">צורה חופשית - מציירים אותה בעורך המראה, ומשם נגזרות המידות.</p>
                         {heightField && <div className="grid grid-cols-3 gap-2.5">{heightField}</div>}
                       </>
                     );
@@ -1394,9 +1523,9 @@ export function ProductDrawer({
                     </div>
                   );
                 })()}
-                {submitted && missing.dims && !stretch && <p className="text-xs text-alert-ink">יש להשלים את המידות — לפיהן מצויר הפריט.</p>}
+                {submitted && missing.dims && !stretch && <p className="text-xs text-alert-ink">יש להשלים את המידות - לפיהן מצויר הפריט.</p>}
                 {!stretch && !(submitted && missing.dims) && (
-                  <p className="text-xs leading-relaxed text-muted">אותן מידות כמו בעורך המראה — שינוי באחד מעדכן את השני.</p>
+                  <p className="text-xs leading-relaxed text-muted">אותן מידות כמו בעורך המראה - שינוי באחד מעדכן את השני.</p>
                 )}
               </div>
             </div>
@@ -1460,16 +1589,50 @@ export function ProductDrawer({
             {/* What an AISLE is made of: the piece that lines it (any floor-standing row of this
                 catalog) and how it is laid — a piece every so far, one side or both, the runner. The
                 preview above draws it as it will land; the count is the plan's, from its length. */}
+            {/* What a table piece IS (EVE-147): a plate's role and rim, a glass's form, a fork's line
+                and metal — drawn from above and from the side as the plan and the room will. */}
+            {/* A set (EVE-147): its layout, its one place, its pieces — the sketch's own edits. */}
+            {draft.category === "place-settings" && (
+              <FoldRow icon={UtensilsCrossed} title="הסט" summary={sum.set} open={rows.has("set")} onToggle={() => toggleRow("set")}>
+                <SetEditor
+                  setting={setRecipe}
+                  onChange={(setting) =>
+                    setDraft((d) => {
+                      const { setting: _old, ...rest } = d.appearance ?? { shape: "rect" as const, content: "none" as const, symbol: false };
+                      return { ...d, appearance: setting ? { ...rest, setting } : rest };
+                    })
+                  }
+                  onOpenPiece={onOpenProduct}
+                  // A set never saved has nothing to come back to: its drawer would lose it whole (review).
+                  openBlocked={dirty || !draft.id}
+                  internal={internal}
+                />
+              </FoldRow>
+            )}
+            {pieceDesign && (
+              <FoldRow icon={UtensilsCrossed} title="עיצוב החלק" summary={sum.piece} open={rows.has("piece")} onToggle={() => toggleRow("piece")}>
+                <PieceForm
+                  product={draft}
+                  onChange={(make) =>
+                    setDraft((d) => {
+                      const piece = make(d);
+                      const { piece: _old, ...rest } = d.appearance ?? { shape: "circle" as const, content: "none" as const };
+                      return { ...d, appearance: piece ? { ...rest, piece } : rest };
+                    })
+                  }
+                />
+              </FoldRow>
+            )}
             {isAisle && (
               <FoldRow icon={Route} title="הרכב השדרה" summary={sum.aisle} open={rows.has("aisle")} onToggle={() => toggleRow("aisle")}>
                 <div className="space-y-4">
                   <div>
-                    <span className={fieldLabelClassName}>{pieceLabel ? `הפריט שלאורך השדרה — ${pieceLabel}` : "הפריט שלאורך השדרה"}</span>
+                    <span className={fieldLabelClassName}>{pieceLabel ? `הפריט שלאורך השדרה - ${pieceLabel}` : "הפריט שלאורך השדרה"}</span>
                     <AislePiecePicker value={pieceValue} onChange={setPiece} choices={pieceChoices} lead={[{ value: "", label: "בלי פריט" }]} listClassName="max-h-44" />
                     <p className="mt-1 text-xs leading-relaxed text-muted">
                       {pieceChoices.length === 0
-                        ? "אין עדיין בקטלוג פריט שיכול לעמוד לאורך שדרה — מוסיפים קודם קופסת פרחים, עמוד, פנס או עץ."
-                        : "כל פריט מהקטלוג שעומד במקום — קופסת פרחים, עמוד, פנס, עץ. הוא מצויר בכל נקודה לאורך השדרה, ונספר, נארז ומתומחר לפי השורה שלו."}
+                        ? "אין עדיין בקטלוג פריט שיכול לעמוד לאורך שדרה - מוסיפים קודם קופסת פרחים, עמוד, פנס או עץ."
+                        : "כל פריט מהקטלוג שעומד במקום - קופסת פרחים, עמוד, פנס, עץ. הוא מצויר בכל נקודה לאורך השדרה, ונספר, נארז ומתומחר לפי השורה שלו."}
                     </p>
                   </div>
                   <AisleFields
@@ -1495,6 +1658,7 @@ export function ProductDrawer({
                       lines={draft.flowers ?? []}
                       known={knownFlowers}
                       typedStems={Number(draft.categoryFields.stems ?? 0)}
+                      placed={draftStructure ? structureCounts(draftStructure) : undefined}
                       onChange={(flowers) => patch({ flowers })}
                       onTypedStems={(v) => setField("stems", v)}
                     />
@@ -1538,7 +1702,7 @@ export function ProductDrawer({
                 </PanelRow>
                 {liveVariants.length === 0 ? (
                   <p className="rounded-md border border-dashed border-border px-3 py-2.5 text-xs leading-relaxed text-muted">
-                    אין גוונים. הוסיפו את הצבעים שיש לכם — הם אלה שייבחרו על התוכנית ויופרדו ברשימת הציוד.
+                    אין גוונים. הוסיפו את הצבעים שיש לכם - הם אלה שייבחרו על התוכנית ויופרדו ברשימת הציוד.
                   </p>
                 ) : (
                   liveVariants.map((v) => (
@@ -1547,7 +1711,13 @@ export function ProductDrawer({
                           rather than a colour — but when it is set, this is the colour the studio
                           paints the item on the plan and the colour the picker shows the client. */}
                       <SwatchField value={v.swatch} onChange={(swatch) => setVariant(v.id, { swatch })} label={`צבע הגוון ${v.name || ""}`.trim()} />
-                      <TextField value={v.name} onChange={(name) => setVariant(v.id, { name })} placeholder="שם הגוון (זהב…)" aria-label="שם הגוון" className="flex-1" />
+                      {/* The name doubles as a colour search: taking a suggestion paints the swatch too. */}
+                      <ShadeNameField
+                        value={v.name}
+                        onChange={(name) => setVariant(v.id, { name })}
+                        onPickColour={(swatch) => setVariant(v.id, { swatch })}
+                        className="flex-1"
+                      />
                       {/* This shade's own material — one vase in clear glass and in gold (§4). */}
                       <Select
                         value={materialAt(v.id)}
@@ -1595,13 +1765,14 @@ export function ProductDrawer({
                 over their shoulder learns nothing from. */}
             {internal ? (
               <FoldRow icon={Banknote} title="מחיר" summary={sum.price} open={rows.has("price")} onToggle={() => toggleRow("price")}>
+                {/* A set's price left blank is its pieces' sum (EVE-132) — the editor above says it. */}
                 <div className="grid grid-cols-2 gap-3">
                   <NumberField
                     id="p-price"
                     label={`מחיר ${PRICE_UNIT_LABEL[draft.priceUnit ?? "unit"]} (₪)`}
                     min={0}
                     hideZero
-                    placeholder="0"
+                    placeholder={setRecipe ? String(derivedSettingPrice(setRecipe) || 0) : "0"}
                     value={draft.unitPrice ?? 0}
                     onChange={(v) => patch({ unitPrice: v || undefined })}
                   />
@@ -1699,7 +1870,7 @@ export function ProductDrawer({
                     onChange={(v) => patch({ clearanceMm: v > 0 ? Math.round(v * 10) : undefined })}
                   />
                   <p className="mt-1 text-xs leading-relaxed text-muted">
-                    כמה מקום פנוי הפריט צריך סביבו — מעבר מאחורי הכסאות, מרחק של וילון מנרות. בסקיצה הפריט
+                    כמה מקום פנוי הפריט צריך סביבו - מעבר מאחורי הכסאות, מרחק של וילון מנרות. בסקיצה הפריט
                     יקבל הילה, ואזהרה כשמשהו מתקרב אליו יותר מזה. ריק = בלי כלל.
                   </p>
                 </div>
@@ -1733,10 +1904,10 @@ export function ProductDrawer({
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-inset-border bg-inset px-3 py-2 text-xs leading-relaxed text-ink-soft">
                       <span>
                         {sourceStatus.gone
-                          ? `הפריט כבר לא מפורסם אצל ${sourceStatus.supplierName || "הספק"} — העותק שלכם נשאר.`
+                          ? `הפריט כבר לא מפורסם אצל ${sourceStatus.supplierName || "הספק"} - העותק שלכם נשאר.`
                           : sourceStatus.updated
                             ? `${sourceStatus.supplierName || "הספק"} עדכן את המחיר: ${formatPrice(sourceStatus.wholesalePrice)}`
-                            : `מהשוק — ${sourceStatus.supplierName || "ספק"}, מחיר ספק ${formatPrice(sourceStatus.wholesalePrice)}`}
+                            : `מהשוק - ${sourceStatus.supplierName || "ספק"}, מחיר ספק ${formatPrice(sourceStatus.wholesalePrice)}`}
                       </span>
                       {sourceStatus.updated && !sourceStatus.gone && (
                         <Button
@@ -1829,7 +2000,7 @@ export function ProductDrawer({
                           <div>
                             <NumberField
                               id="p-spare"
-                              label="פחת — כמה אחוז מזמינים מעבר לספירה"
+                              label="פחת - כמה אחוז מזמינים מעבר לספירה"
                               className="w-44"
                               min={0}
                               max={100}
@@ -1884,7 +2055,7 @@ export function ProductDrawer({
                                 ? `מסך הרכש יזמין ${draft.orderFactor || 1} ${draft.orderUnit} לכל ${draft.name.trim() || "פריט"} שמוצב על התוכנית.`
                                 : category.flowers
                                   ? "הגבעולים כבר נגזרים ממפרט הפרחים ומופיעים ברכש פרח־פרח. מלאו רק אם הספק מוכר את הסידור עצמו ביחידה אחרת. אחרת השאירו ריק."
-                                  : "מלאו רק אם הספק מוכר ביחידה אחרת ממה שמוצב על התוכנית — מארז של 12, גליל, קרטון. אחרת השאירו ריק."}
+                                  : "מלאו רק אם הספק מוכר ביחידה אחרת ממה שמוצב על התוכנית - מארז של 12, גליל, קרטון. אחרת השאירו ריק."}
                             </p>
                           </div>
                         )}
@@ -1906,7 +2077,7 @@ export function ProductDrawer({
                     decision about your OWN work. */}
                 {fromLibrary ? (
                   <p className="rounded-md border border-inset-border bg-inset px-3 py-2 text-xs leading-relaxed text-ink-soft">
-                    פריט מהספרייה הבסיסית — הוא ציבורי אצל כולם, ולכן אין כאן מה להחליט. המחיר, הכמות
+                    פריט מהספרייה הבסיסית - הוא ציבורי אצל כולם, ולכן אין כאן מה להחליט. המחיר, הכמות
                     והמראה על התוכנית הם שלכם ונשארים לעריכה.
                   </p>
                 ) : (
@@ -1917,12 +2088,12 @@ export function ProductDrawer({
                   <SwitchRow
                     checked={draft.visibility === "public"}
                     onChange={(on) => patch({ visibility: on ? "public" : undefined })}
-                    label={supplierOrg ? `מפורסם בשוק הספקים — ${draft.name.trim() || "הפריט"}` : `${VISIBILITY_LABEL.public} — ${draft.name.trim() || "הפריט"}`}
+                    label={supplierOrg ? `מפורסם בשוק הספקים - ${draft.name.trim() || "הפריט"}` : `${VISIBILITY_LABEL.public} - ${draft.name.trim() || "הפריט"}`}
                     hint={
                       supplierOrg
                         ? draft.visibility === "public"
                           ? "כל מעצב ב-Eve רואה את הפריט ואת המחיר, ויכול להוסיף אותו לקטלוג שלו."
-                          : "טיוטה — רק אתם רואים את הפריט. הדליקו כדי לפרסם אותו למעצבים."
+                          : "טיוטה - רק אתם רואים את הפריט. הדליקו כדי לפרסם אותו למעצבים."
                         : VISIBILITY_HINT[draft.visibility ?? "private"]
                     }
                   />

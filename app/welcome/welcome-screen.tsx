@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Hourglass } from "lucide-react";
+import { Hourglass, MailOpen } from "lucide-react";
 import { Button } from "@/components/button";
 import { AuthShell, Field, FormError } from "@/components/auth-shell";
 import { completeOnboarding, signOut } from "@/lib/auth/actions";
@@ -44,16 +44,19 @@ export function WelcomeScreen({
   held = false,
   waiting: initialWaiting = null,
   askTerms = false,
+  invitedBy = [],
 }: {
   name: string;
   held?: boolean;
   waiting?: WaitingRequest | null;
   /** No acceptance on record (a Google sign-up) and the legal texts are published. */
   askTerms?: boolean;
+  /** The halls whose invitation waits on this address for a studio (EVE-45) — the studio leads. */
+  invitedBy?: readonly string[];
 }) {
   const router = useRouter();
   const [waiting, setWaiting] = useState<WaitingRequest | null>(initialWaiting);
-  const [business, setBusiness] = useState<Business>(BUSINESSES[0]);
+  const [business, setBusiness] = useState<Business>(invitedBy.length > 0 ? "designer" : BUSINESSES[0]);
   const [studioName, setStudioName] = useState("");
   const [phone, setPhone] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -103,6 +106,7 @@ export function WelcomeScreen({
     >
       <form onSubmit={submit} className="mt-8 flex flex-col gap-5 short:mt-4 short:gap-3" noValidate>
         <FormError message={formError} />
+        {invitedBy.length > 0 && <InvitationNote halls={invitedBy} forStudio={business === "designer"} />}
         <BusinessChooser value={business} onChange={setBusiness} />
         <Field
           id="studioName"
@@ -153,6 +157,27 @@ export interface WaitingRequest {
 }
 
 const KIND_WORD: Record<OrgKind, string> = { studio: "סטודיו לעיצוב אירועים", supplier: "ספק", venue: "אולם או מתחם" };
+
+/** Whose invitation brought this person here (EVE-45). The studio is chosen for them; if they pick
+ *  another business the line says plainly that the invitation goes only to a studio. Hall names only —
+ *  the evening itself is shown in the bell's sheet, where it is accepted. No gendered verb. */
+function InvitationNote({ halls, forStudio }: { halls: readonly string[]; forStudio: boolean }) {
+  const who = halls.join(", ");
+  return (
+    <div role="status" className="flex items-start gap-3 rounded-md border border-inset-border bg-inset px-4 py-3">
+      <MailOpen className="mt-0.5 h-[18px] w-[18px] shrink-0 text-accent" strokeWidth={1.6} aria-hidden />
+      <p className="min-w-0 text-[13px] leading-relaxed text-ink">
+        {halls.length > 1 ? "הזמנות לעיצוב אירועים מחכות כאן מ־" : "הזמנה לעיצוב אירוע מחכה כאן מ־"}
+        <span className="font-semibold">{who}</span>.{" "}
+        <span className={forStudio ? "text-muted" : "font-semibold text-warn-ink"}>
+          {forStudio
+            ? `אחרי פתיחת הסטודיו אפשר לאשר ${halls.length > 1 ? "אותן" : "אותה"} מיד.`
+            : "הזמנה כזו מגיעה רק לסטודיו לעיצוב אירועים."}
+        </span>
+      </p>
+    </div>
+  );
+}
 
 /** The waitlist's card: what was sent, that it waits, and the two things a person can do meanwhile —
  *  look again (an approval may have landed) or sign out. No form: corrections are not offered (spec

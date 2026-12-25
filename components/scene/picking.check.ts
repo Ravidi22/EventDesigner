@@ -4,7 +4,7 @@
 // keepingPieces). Three's objects in Node — no renderer, no GPU.
 import { Group, Mesh } from "three";
 import { pieceOfHit, mergeBodies } from "@/components/scene/drawn-bodies";
-import { isClick } from "@/components/scene/scene-rules";
+import { DOUBLE_CLICK_MS, isClick, nextClick } from "@/components/scene/scene-rules";
 import { keepingPieces } from "@/lib/scene/item-scene";
 import { body, vec3, type BodyNode, type MaterialRef, type Part, type Scene } from "@/lib/scene/types";
 
@@ -53,6 +53,37 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 assert(isClick({ x: 100, y: 100 }, { x: 103, y: 100 }), "a press let go 3 px from where it went down is a click");
 assert(!isClick({ x: 100, y: 100 }, { x: 105, y: 100 }), "…5 px away it was a drag");
 assert(!isClick({ x: 100, y: 100 }, { x: 103, y: 103 }), "…and the travel is measured straight, not per axis");
+
+// ── a double-click opens a part (nextClick, Plan 1 Task 4) ──
+{
+  const stem = { piece: "body", owner: "i:c" };
+  const cup = { piece: "cup", owner: "i:c" };
+  let r = nextClick(null, { kind: "click", t: 1000, hit: stem });
+  assert(!r.open, "a first click on the stem picks it and opens nothing");
+  r = nextClick(r.pending, { kind: "click", t: 1200, hit: stem });
+  assert(r.open, "a second click on the stem 200 ms later opens it");
+  r = nextClick(r.pending, { kind: "click", t: 1350, hit: stem });
+  assert(!r.open, "…and a third click is the first of a new pair");
+
+  let q = nextClick(null, { kind: "click", t: 0, hit: stem });
+  q = nextClick(q.pending, { kind: "click", t: 150, hit: cup });
+  assert(!q.open, "two clicks on two parts pick twice and open nothing");
+  q = nextClick(null, { kind: "click", t: 0, hit: stem });
+  q = nextClick(q.pending, { kind: "click", t: 150, hit: { piece: "body", owner: "i:other" } });
+  assert(!q.open, "…nor the same part of another body");
+
+  let d = nextClick(null, { kind: "click", t: 0, hit: stem });
+  d = nextClick(d.pending, { kind: "drag" });
+  d = nextClick(d.pending, { kind: "click", t: 120, hit: stem });
+  assert(!d.open, "a drag between the two clicks opens nothing");
+
+  let s = nextClick(null, { kind: "click", t: 0, hit: stem });
+  s = nextClick(s.pending, { kind: "click", t: DOUBLE_CLICK_MS + 1, hit: stem });
+  assert(!s.open, `two clicks more than ${DOUBLE_CLICK_MS} ms apart open nothing`);
+  let e = nextClick(null, { kind: "click", t: 0, hit: null });
+  e = nextClick(e.pending, { kind: "click", t: 100, hit: null });
+  assert(!e.open, "a double-click on empty space opens nothing");
+}
 
 // ── which bodies keep their parts apart, and who owns them ──
 {

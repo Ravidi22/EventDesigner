@@ -70,6 +70,12 @@ const TABS = [
 ] as const;
 const PRESET_IDS: readonly ExportPreset[] = ["story", "square", "tall", "wide", "custom"];
 const MOOD_OPTIONS = MOODS.map((m) => [m, MOOD_LABEL[m], MOOD_ICON[m]] as const);
+/** A video's quality: "סופית" draws every frame several times (smooth edges, motion blur) and takes
+ *  that many times as long; a picture is always at photo quality (components/scene/export/samples.ts). */
+const QUALITY_OPTIONS = [
+  ["standard", "רגילה"],
+  ["final", "סופית"],
+] as const;
 
 /** The setup reaches the scene settings this long after its last change (they debounce their own save). */
 const PUSH_MS = 300;
@@ -79,9 +85,9 @@ const PREVIEW_BOX = { w: 540, h: 480 };
 const THUMB_BOX = { w: 120, h: 160 };
 /** A PNG of the room weighs about this per pixel (the spike: 2.3 MB at 1080 × 1920). */
 const PNG_BYTES_PER_PX = 1.1;
-const NO_TOUR = "אין סיור שמור — בונים אותו ב״סיור מודרך״";
-const STATUS = "הקובץ נוצר כאן במחשב ונשמר אצלכם — לא נשלח לשום מקום";
-const TOO_LONG = "הסיור ארוך מ־30 שנ׳ — קצרו אותו ב״סיור מודרך״ או בחרו תנועה";
+const NO_TOUR = "אין סיור שמור - בונים אותו ב״סיור מודרך״";
+const STATUS = "הקובץ נוצר כאן במחשב ונשמר אצלכם - לא נשלח לשום מקום";
+const TOO_LONG = "הסיור ארוך מ־30 שנ׳ - קצרו אותו ב״סיור מודרך״ או בחרו תנועה";
 
 const fit = (aspect: number, box: { w: number; h: number }) =>
   aspect >= box.w / box.h ? { w: box.w, h: Math.round(box.w / aspect) } : { w: Math.round(box.h * aspect), h: box.h };
@@ -181,7 +187,7 @@ export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onS
   // Every Latin or numeric fact is its own left-to-right isolate (`ltr`) — between "·"s in a Hebrew
   // line the bidi algorithm would otherwise join "MB · 5" into one run and shuffle the line.
   const factsLine = video
-    ? `${sizeText(size)} · ${secondsFact(durationMs)} · ${ltr(String(draft.fps))} תמונות לשנייה · כ־${mb(videoBytes)} · ${videoBytes > WHATSAPP_MAX_BYTES ? "גדול מדי לוואטסאפ" : `${ltr("MP4")} שנפתח בוואטסאפ ובאינסטגרם`}${capped ? ` · וידאו עד ${ltr(String(MAX_VIDEO_LONG_PX))} בצד הארוך` : ""}`
+    ? `${sizeText(size)} · ${secondsFact(durationMs)} · ${ltr(String(draft.fps))} תמונות לשנייה${draft.quality === "final" ? " · איכות סופית: קצוות חלקים ותנועה רכה, הייצוא איטי יותר" : ""} · כ־${mb(videoBytes)} · ${videoBytes > WHATSAPP_MAX_BYTES ? "גדול מדי לוואטסאפ" : `${ltr("MP4")} שנפתח בוואטסאפ ובאינסטגרם`}${capped ? ` · וידאו עד ${ltr(String(MAX_VIDEO_LONG_PX))} בצד הארוך` : ""}`
     : `${sizeText(size)} · ${ltr(ext)}${draft.format === "png" ? ` · כ־${mb(size.w * size.h * PNG_BYTES_PER_PX)} לתמונה` : ""}${count > 1 ? ` · ${ltr(String(count))} תמונות בקובץ ${ltr("ZIP")}` : ""}`;
 
   const header: HeaderFn = (title, headFacts, tile, tileClassName) => (
@@ -238,13 +244,14 @@ export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onS
             <div {...tabPanelProps(tabsId, draft.tab)} className="flex flex-col gap-4">
               {video ? <ExportCamera setup={draft} onSetup={setDraft} ctx={ctx} current={live} /> : <PictureFields setup={draft} ctx={ctx} onPatch={patch} />}
               <SizeTiles setup={draft} onPatch={patch} />
+              {video && <Segmented label="איכות" value={draft.quality} options={QUALITY_OPTIONS} onChange={(quality) => patch({ quality })} />}
               <div className="grid grid-cols-2 items-end gap-3">
                 <Segmented label="תאורה" value={mood} options={MOOD_OPTIONS} onChange={onMood} />
                 <SwitchRow
                   checked={draft.watermark}
                   onChange={(watermark) => patch({ watermark })}
                   label="לוגו הסטודיו בפינה"
-                  hint={draft.watermark && logo && !logo.url ? "אין לוגו בהגדרות העסק — הקובץ ייצא בלעדיו." : undefined}
+                  hint={draft.watermark && logo && !logo.url ? "אין לוגו בהגדרות העסק - הקובץ ייצא בלעדיו." : undefined}
                 />
               </div>
             </div>
@@ -438,7 +445,7 @@ function Running({
   header: HeaderFn;
   onCancel: () => void;
 }) {
-  const share = run.total > 0 ? run.done / run.total : 0;
+  const share = run.total > 0 ? Math.min(1, (run.done + (run.part ?? 0)) / run.total) : 0;
   // Every frame or picture is drawn: the encoder flushing and the file put together (or the ZIP made).
   const finishing = run.total > 0 && run.done >= run.total;
   const title = video ? "מייצאים וידאו" : count > 1 ? "מייצאים תמונות" : "מייצאים תמונה";
@@ -466,7 +473,7 @@ function Running({
           >
             <div className="h-full rounded-pill bg-cta transition-[width] duration-150" style={{ width: `${share * 100}%` }} />
           </div>
-          <span className="text-xs text-muted">אפשר לבטל בכל רגע — שום דבר לא נשמר עד הסוף.</span>
+          <span className="text-xs text-muted">אפשר לבטל בכל רגע - שום דבר לא נשמר עד הסוף.</span>
         </div>
       </div>
       <ModalFooter actions="end">
@@ -491,7 +498,7 @@ function Done({ run, video, header, onAgain }: { run: Extract<ExportRun, { kind:
     : run.count > 1
       ? "כל התמונות בקובץ ZIP אחד."
       : "מוכנה להורדה.";
-  const note = run.share ? `${what} לשיתוף עם הלקוחות — ״שיתוף״ פותח את חלון השיתוף של המחשב.` : what;
+  const note = run.share ? `${what} לשיתוף עם הלקוחות - ״שיתוף״ פותח את חלון השיתוף של המחשב.` : what;
 
   const shareFile = async () => {
     if (!run.share) return;

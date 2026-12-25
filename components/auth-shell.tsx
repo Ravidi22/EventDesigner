@@ -48,7 +48,7 @@ export function AuthShell({
     >
       <section className="flex min-h-0 flex-col overflow-y-auto px-6 pb-11 pt-[52px] sm:px-12 xl:px-20 short:pb-5 short:pt-6">
         <div className="flex items-center justify-between gap-4">
-          <Link href="/" aria-label="Eve — לעמוד הבית">
+          <Link href="/" aria-label="Eve - לעמוד הבית">
             <Wordmark tone="solid" className="text-[30px]" />
           </Link>
           <ThemeToggle />

@@ -4,6 +4,8 @@ Written for whoever operates Eve on the day something was deleted or broken. Rea
 
 ## What exists
 
+⚠ **Not yet, as of 2026-12-25.** The five `BACKUP_` secrets are missing, so each nightly run is skipped. It still shows green, with the warning "production was NOT backed up", and the bucket holds no dump. Until the secrets are set, the copies that exist are the dump taken by hand before a migration (`docs/release.md` §1 step 2) and Neon's own restore. Everything below describes the job once it runs.
+
 Every night `.github/workflows/backup.yml` does three things:
 
 1. Dumps the production database (the `public` and `drizzle` schemas).

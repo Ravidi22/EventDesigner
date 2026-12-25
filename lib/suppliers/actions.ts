@@ -10,6 +10,14 @@
 // they must never reach /present, the client portal, a quote or a packing list. Nothing here is
 // imported by any of those — `npm run check:costs` is what keeps that true as the app grows.
 //
+// ⚠ AND NEVER CREW (EVE-172, Ravid 2026-12-25): crew is a member, so check:costs does not reach it.
+// The expenses, the margin and the forecast's costs start with moneyActor() (lib/team/role-guard.ts)
+// and refuse crew by a throw; fetchSuppliers answers crew the names with no spend. /suppliers
+// redirects crew and /production reads the costs only for a role that sees money.
+// …and crew writes nothing here (EVE-182, Ravid 2026-12-25): a supplier's row (saveSupplier,
+// removeSupplier) is the cost side's, so moneyActor(); who sells a catalog row and how it is stocked
+// (assignSupplier, assignSupplierMany, setSourcing) is a catalog write, so catalogActor(). Both throw.
+//
 // The forecast is computed HERE rather than in the browser, unlike the packing list and the quote.
 // Those two reduce ONE document the screen already has; this one reduces every document in a date
 // window, which would mean shipping a month of drawings to the client to add up numbers. The pure
@@ -18,13 +26,16 @@
 import { and, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentActor, currentOrg } from "@/lib/db/org";
+import { catalogActor, moneyActor } from "@/lib/team/role-guard";
+import { ROLE_CAPABILITIES } from "@/lib/team/types";
 import { events, expenses, issuedQuotes, productVariants, products, suppliers } from "@/lib/db/schema";
 import type { StockKind } from "@/lib/catalog/types";
 import { assertEventOwned } from "@/lib/events/ownership";
 import { procurementReport, type ProcurementReport } from "./procurement";
 import { assembleDemands } from "./demand";
 import { eventMargin, type EventMargin, type Expense, type Supplier, type SupplierSummary } from "./types";
-import { toExpense, toExpenseRow, toSupplier, toSupplierRow } from "./db-mapping";
+import { toExpense, toExpenseRow, toSupplier } from "./db-mapping";
+import { writeSupplier } from "./supplier-write";
 
 // ── Input guards ───────────────────────────────────────────────────────────────────────────────
 // Shallow and hand-written, exactly like the catalog's: enough to keep malformed input out of SQL
@@ -81,7 +92,7 @@ async function assertSupplierOwned(organizationId: string, supplierId: string): 
 export async function assignSupplier(variantId: string, supplierId: string | null): Promise<void> {
   assertId(variantId, "variantId");
   if (supplierId !== null) assertId(supplierId, "supplierId");
-  const organizationId = await currentOrg();
+  const { organizationId } = await catalogActor();
   if (supplierId) await assertSupplierOwned(organizationId, supplierId);
   const database = db();
   const [variant] = await database
@@ -103,7 +114,7 @@ export async function assignSupplierMany(variantIds: string[], supplierId: strin
   assertId(supplierId, "supplierId");
   const ids = variantIds.filter((v): v is string => typeof v === "string" && UUID.test(v));
   if (ids.length === 0) return;
-  const organizationId = await currentOrg();
+  const { organizationId } = await catalogActor();
   await assertSupplierOwned(organizationId, supplierId);
   const database = db();
   const variants = await database
@@ -140,7 +151,7 @@ export async function setSourcing(productIds: string[], patch: SourcingPatch): P
     set.supplierId = patch.supplierId;
   }
   if (set.stockKind === undefined && set.supplierId === undefined) return;
-  const organizationId = await currentOrg();
+  const { organizationId } = await catalogActor();
   if (set.supplierId) await assertSupplierOwned(organizationId, set.supplierId);
   await db()
     .update(products)
@@ -197,9 +208,15 @@ export async function fetchProcurementSetup(to: string): Promise<ProcurementSetu
 /** Every supplier of this studio, with the two numbers its card shows.
  *
  *  Three aggregate queries rather than a card that fetches its own counts: a screen with twenty
- *  suppliers would otherwise fire forty-one requests, and the totals are two GROUP BYs. */
+ *  suppliers would otherwise fire forty-one requests, and the totals are two GROUP BYs.
+ *
+ *  Any member reads the list (the catalog's stock sheet names a product's supplier), but what was
+ *  spent with each supplier is money: a role without it gets 0 for both, and the sums are not read
+ *  (EVE-172). No screen crew opens shows them — /suppliers redirects crew. */
 export async function fetchSuppliers(): Promise<SupplierSummary[]> {
-  const organizationId = await currentOrg();
+  const actor = await currentActor();
+  const organizationId = actor.organizationId;
+  const seesMoney = ROLE_CAPABILITIES[actor.role].money;
   const database = db();
 
   const rows = await database
@@ -215,15 +232,17 @@ export async function fetchSuppliers(): Promise<SupplierSummary[]> {
     .where(and(eq(products.organizationId, organizationId), sql`${products.supplierId} is not null`))
     .groupBy(products.supplierId);
 
-  const spend = await database
-    .select({
-      supplierId: expenses.supplierId,
-      spent: sql<string>`coalesce(sum(${expenses.amount}), 0)`,
-      outstanding: sql<string>`coalesce(sum(${expenses.amount}) filter (where ${expenses.paid} = false), 0)`,
-    })
-    .from(expenses)
-    .where(eq(expenses.organizationId, organizationId))
-    .groupBy(expenses.supplierId);
+  const spend = !seesMoney
+    ? []
+    : await database
+        .select({
+          supplierId: expenses.supplierId,
+          spent: sql<string>`coalesce(sum(${expenses.amount}), 0)`,
+          outstanding: sql<string>`coalesce(sum(${expenses.amount}) filter (where ${expenses.paid} = false), 0)`,
+        })
+        .from(expenses)
+        .where(eq(expenses.organizationId, organizationId))
+        .groupBy(expenses.supplierId);
 
   const byProduct = new Map(productCounts.map((r) => [r.supplierId, r.count]));
   const bySpend = new Map(spend.map((r) => [r.supplierId, r]));
@@ -242,19 +261,11 @@ export async function fetchSuppliers(): Promise<SupplierSummary[]> {
 
 export async function saveSupplier(supplier: Supplier): Promise<SupplierSummary[]> {
   assertSupplier(supplier);
-  const organizationId = await currentOrg();
-  const row = toSupplierRow(supplier, organizationId);
-
-  await db()
-    .insert(suppliers)
-    .values(row)
-    .onConflictDoUpdate({
-      target: suppliers.id,
-      // Scoped: without this, a crafted id would edit another studio's supplier.
-      setWhere: eq(suppliers.organizationId, organizationId),
-      set: { ...row, updatedAt: new Date() },
-    });
-
+  // The supplier directory is the cost side's (EVE-182): crew is refused before the write.
+  await moneyActor();
+  // The write itself (scoped by currentOrg) is shared with the AI tools, which add an audit row to
+  // its transaction (lib/suppliers/supplier-write.ts).
+  await writeSupplier(supplier);
   return fetchSuppliers();
 }
 
@@ -265,7 +276,7 @@ export async function saveSupplier(supplier: Supplier): Promise<SupplierSummary[
  *  screen would show a stack trace. Asking first turns that into an archive and a sentence. */
 export async function removeSupplier(id: string): Promise<{ suppliers: SupplierSummary[]; archived: boolean }> {
   assertId(id, "id");
-  const organizationId = await currentOrg();
+  const { organizationId } = await moneyActor();
   const database = db();
 
   const [spent] = await database
@@ -304,7 +315,7 @@ export async function removeSupplier(id: string): Promise<{ suppliers: SupplierS
 const EXPENSE_LIMIT = 2000;
 
 export async function fetchExpenses(): Promise<Expense[]> {
-  const organizationId = await currentOrg();
+  const { organizationId } = await moneyActor();
   const rows = await db()
     .select()
     .from(expenses)
@@ -315,8 +326,8 @@ export async function fetchExpenses(): Promise<Expense[]> {
 }
 
 export async function saveExpense(expense: Expense): Promise<Expense[]> {
+  const { organizationId } = await moneyActor();
   assertExpense(expense);
-  const organizationId = await currentOrg();
   await assertSupplierOwned(organizationId, expense.supplierId);
   if (expense.eventId) await assertEventOwned(organizationId, expense.eventId);
 
@@ -334,8 +345,8 @@ export async function saveExpense(expense: Expense): Promise<Expense[]> {
 }
 
 export async function removeExpense(id: string): Promise<Expense[]> {
+  const { organizationId } = await moneyActor();
   assertId(id, "id");
-  const organizationId = await currentOrg();
   await db()
     .delete(expenses)
     .where(and(eq(expenses.id, id), eq(expenses.organizationId, organizationId)));
@@ -347,8 +358,8 @@ export async function removeExpense(id: string): Promise<Expense[]> {
  *
  *  ⚠ INTERNAL. Never rendered for a client, on any surface. */
 export async function fetchEventMargin(eventId: string): Promise<EventMargin> {
+  const { organizationId } = await moneyActor();
   assertId(eventId, "eventId");
-  const organizationId = await currentOrg();
   await assertEventOwned(organizationId, eventId);
   const database = db();
 
@@ -384,11 +395,12 @@ export async function fetchEventMargin(eventId: string): Promise<EventMargin> {
  * events it happened to are COUNTED (`coverage.unmeasured`) and the screen says so.
  */
 export async function fetchProcurement(from: string, to: string): Promise<ProcurementReport> {
+  // The forecast prices what to order (costPrice): money, never crew's (EVE-172).
+  const actor = await moneyActor();
   assertDate(from, "from");
   assertDate(to, "to");
   if (from > to) throw new Error("from must not be after to");
 
-  const actor = await currentActor();
   const organizationId = actor.organizationId;
 
   const eventRows = await db()

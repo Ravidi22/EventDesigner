@@ -40,7 +40,6 @@
 // (`OutlineWarmup`), so the first click draws its outline without compiling anything.
 import { type MutableRefObject, type ReactNode, memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { AdditiveBlending, BufferGeometry, Color, type Camera, Float32BufferAttribute, type Group, InstancedBufferAttribute, type InstancedMesh, type Material, Matrix4, type Mesh, Object3D, Quaternion, Vector3 } from "three";
-import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Html, Outlines } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import { fromWorld, toWorld } from "@/lib/scene/frame";
@@ -48,10 +47,10 @@ import { vec3, type BodyNode, type EmitterNode, type LabelNode, type Mood, type 
 import type { PieceHit } from "@/lib/scene/pieces";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import { type DrawnBody, SET_MIRROR, instanceMatrixIn, instanceQuaternion, mergeBodies } from "./drawn-bodies";
-import { GeometryCache } from "./scene-geometry";
-import { MaterialCache } from "./scene-materials";
-import { GLOW_BY_MOOD, OUTLINE_PX, splitMirrored } from "./scene-rules";
-import { HALO_BY_MOOD, floorRank, hasFarBox, lodMatters, lodVisibility, renderOrderOf } from "./scene-rules";
+import { GeometryCache, outlineGeometry } from "./scene-geometry";
+import { MaterialCache, refsOf } from "./scene-materials";
+import { CONTACT_BY_MOOD, GLOW_BY_MOOD, LIT_BY_MOOD, OUTLINE_PX, splitMirrored } from "./scene-rules";
+import { HALO_BY_MOOD, castsShadow, floorRank, hasFarBox, lodMatters, lodVisibility, renderOrderOf, surfaceDetailOf } from "./scene-rules";
 import { useCameraSettle } from "./scene-settle";
 
 /** What a shadow may fall on. Receiving is one lookup per fragment; casting is what costs, and
@@ -134,18 +133,23 @@ function Instanced({
   material,
   instances,
   castShadow,
+  shadowDepth,
   receiveShadow,
   renderOrder,
   vary = false,
   piece,
   owner,
+  roof = false,
   children,
   mirroredSet = false,
 }: {
   geometry: BufferGeometry;
-  material: ReturnType<MaterialCache["get"]>;
+  material: ReturnType<MaterialCache["forBody"]>;
   instances: Transform[];
   castShadow: boolean;
+  /** What it casts into the shadow map when not three's solid depth: a see-through surface's partial
+   *  shadow (MaterialCache.shadowDepth). */
+  shadowDepth?: Material;
   receiveShadow: boolean;
   renderOrder?: number;
   /** Shade each instance a little differently (flower heads, the venue's plants): no two blooms of
@@ -156,6 +160,8 @@ function Instanced({
   piece?: PartKey;
   /** The body it belongs to, for the same read. */
   owner: string;
+  /** A ceiling that casts: the light rig turns its shadow off under a roof (scene-lights.tsx apply). */
+  roof?: boolean;
   /** The picked part's outline, when it is this one. */
   children?: ReactNode;
   /** These are a body's MIRRORED instances (./scene-rules.ts splitMirrored): the mesh wears the mirror
@@ -187,9 +193,10 @@ function Instanced({
       ref={ref}
       args={[geometry, material, instances.length]}
       castShadow={castShadow}
+      customDepthMaterial={shadowDepth}
       receiveShadow={receiveShadow}
       renderOrder={renderOrder}
-      userData={{ piece: piece ?? null, owner }}
+      userData={material.userData.noPick ? { noPick: true } : { piece: piece ?? null, owner, ...(roof ? { roof: true } : {}) }}
       {...(mirroredSet ? { scale: MIRRORED_SET_SCALE } : {})}
     >
       {children}
@@ -205,9 +212,10 @@ type OutlineCarrier = Object3D & { geometry: BufferGeometry; isInstancedMesh?: b
 
 /** The picked part's outline: drei's back-face shell, `OUTLINE_PX` CSS px wide, hung on a CARRIER —
  *  a bare Object3D where the part stands, drawn and picked as nothing, holding a COPY of the part's
- *  geometry with its normals creased smooth (so the shell closes over a hard edge: on the part's own
- *  normals a pad's end, seen edge-on, had no outline at all) and, for an instanced part, the same
- *  instance matrices. Never drei's own crease (`angle`) on the part itself: three's toCreasedNormals
+ *  triangles with smooth normals weighted by angle (./scene-geometry.ts outlineGeometry: the shell
+ *  closes over a hard edge — on the part's own normals a pad's end, seen edge-on, had no outline at
+ *  all — and no sliver of a fan folds onto the face as a dotted line) and, for an instanced part, the
+ *  same instance matrices. Never drei's own crease (`angle`) on the part itself: three's toCreasedNormals
  *  rewrites a NON-indexed geometry's normals in place — every merged part here is one
  *  (./scene-geometry.ts mergeNonIndexed) — and drei then disposes it when the outline goes. A MIRRORED
  *  set's carrier holds the set's own instance matrices and hangs under the set's mirrored mesh, so its
@@ -218,7 +226,7 @@ function PieceOutline({ geometry, instances, mirroredSet = false, colour }: { ge
   const dpr = useThree((s) => s.viewport.dpr);
   const carrier = useMemo(() => {
     const o = new Object3D() as OutlineCarrier;
-    o.geometry = toCreasedNormals(geometry.clone(), Math.PI);
+    o.geometry = outlineGeometry(geometry);
     if (instances) {
       const m = new InstancedBufferAttribute(new Float32Array(instances.length * 16), 16);
       instances.forEach((t, i) => instanceMatrixIn(t, mirroredSet, scratchM).toArray(m.array, i * 16));
@@ -302,6 +310,10 @@ const BodyView = memo(function BodyView({
   const built = caches.geometry.get(body);
   const n = body.instances.length;
   const castShadow = body.castShadow ?? true;
+  // `roof`: a ceiling that casts, whose shadow the light rig turns off under a roof (light-rig.ts) —
+  // on EVERY mesh of it (one or many instances, near or far), or a far proxy would still shade the
+  // hall. One built not to cast is never marked, so the rig never turns its shadow on.
+  const roof = body.tag.type === "ceiling" && castShadow;
   const receiveShadow = RECEIVES.has(body.tag.type);
   const rank = floorRank(body);
   const renderOrder = rank === null ? undefined : renderOrderOf(rank);
@@ -342,11 +354,12 @@ const BodyView = memo(function BodyView({
             <mesh
               key={i}
               geometry={b.geometry}
-              material={caches.material.get(b.material, !!t.mirrored, offsetRank)}
-              castShadow={castShadow && b.material.kind !== "leaves"}
+              material={caches.material.forBody(b.material, !!t.mirrored, offsetRank, surfaceDetailOf(body.tag.type, b.material))}
+              castShadow={castShadow && castsShadow(b.material)}
+              customDepthMaterial={caches.material.shadowDepth(b.material)}
               receiveShadow={receiveShadow}
-              renderOrder={renderOrder}
-              userData={{ piece: b.piece ?? null, owner: body.owner }}
+              renderOrder={caches.material.glassOrder(b.material) ?? renderOrder}
+              userData={b.material.kind === "contact" ? { noPick: true } : { piece: b.piece ?? null, owner: body.owner, ...(roof ? { roof: true } : {}) }}
             >
               {lit !== null && b.piece === lit && <PieceOutline geometry={b.geometry} colour={outlineColour} />}
             </mesh>
@@ -354,7 +367,7 @@ const BodyView = memo(function BodyView({
         </group>
         {proxy && (
           <group ref={farRef}>
-            <mesh geometry={proxy} material={caches.material.get(body.material, !!t.mirrored)} castShadow={castShadow} receiveShadow={receiveShadow} />
+            <mesh geometry={proxy} material={caches.material.forBody(body.material, !!t.mirrored)} castShadow={castShadow} receiveShadow={receiveShadow} userData={roof ? { roof: true } : {}} />
           </group>
         )}
       </group>
@@ -370,15 +383,18 @@ const BodyView = memo(function BodyView({
             <Instanced
               key={`${i}${set.key}`}
               geometry={b.geometry}
-              material={caches.material.get(b.material, false, offsetRank)}
+              material={caches.material.forBody(b.material, false, offsetRank, surfaceDetailOf(body.tag.type, b.material))}
               instances={set.instances}
               mirroredSet={set.mirroredSet}
-              // A leaf card's shadow is its square: the crown's clumps under the cards cast the tree's.
-              castShadow={castShadow && b.material.kind !== "leaves"}
+              // A leaf card's shadow is its square: the crown's clumps under the cards cast the tree's. A
+              // see-through surface casts a partial one (scene-rules.ts shadowShare).
+              castShadow={castShadow && castsShadow(b.material)}
+              shadowDepth={caches.material.shadowDepth(b.material)}
               receiveShadow={receiveShadow}
-              renderOrder={renderOrder}
+              renderOrder={caches.material.glassOrder(b.material) ?? renderOrder}
               piece={b.piece}
               owner={body.owner}
+              roof={roof}
               vary={body.tag.type === "flowers" || body.id.includes(":flower:") || (body.tag.type === "feature" && body.material.kind === "foliage")}
             >
               {lit !== null && b.piece === lit && <PieceOutline geometry={b.geometry} instances={set.instances} mirroredSet={set.mirroredSet} colour={outlineColour} />}
@@ -392,12 +408,13 @@ const BodyView = memo(function BodyView({
             <Instanced
               key={set.key}
               geometry={proxy}
-              material={caches.material.get(body.material, false)}
+              material={caches.material.forBody(body.material, false)}
               instances={set.instances}
               mirroredSet={set.mirroredSet}
               castShadow={castShadow}
               receiveShadow={receiveShadow}
               owner={body.owner}
+              roof={roof}
             />
           ))}
         </group>
@@ -475,6 +492,7 @@ export function SceneNodes({
   highlight = null,
   outlineColour,
   lodRef,
+  physicalGlass = false,
 }: {
   scene: Scene;
   mood: Mood;
@@ -489,12 +507,18 @@ export function SceneNodes({
   highlight?: PieceHit | null;
   /** The outline's colour — the page's accent, read by the viewer. */
   outlineColour?: string;
+  /** A product's own room: see-through glass is physical (MaterialCache, DECIDE 3b). Fixed per viewer. */
+  physicalGlass?: boolean;
 }) {
   const invalidate = useThree((s) => s.invalidate);
   const get = useThree((s) => s.get);
   // Created once per mount; disposed on unmount. A disposed geometry or texture is re-uploaded by
   // three on its next draw, so a StrictMode double-mount costs an upload, never a blank frame.
-  const caches = useMemo<Caches>(() => ({ geometry: new GeometryCache(), material: new MaterialCache(invalidate) }), [invalidate]);
+  const gl = useThree((s) => s.gl);
+  const caches = useMemo<Caches>(
+    () => ({ geometry: new GeometryCache(), material: new MaterialCache(invalidate, gl.capabilities.getMaxAnisotropy(), physicalGlass) }),
+    [invalidate, gl, physicalGlass],
+  );
   const registry = useMemo(() => new LodRegistry(), []);
   const bodies = useMemo(() => mergeBodies(scene.nodes.filter((n): n is BodyNode => n.kind === "body")), [scene]);
   const clouds = useMemo(() => emitterClouds(scene.nodes.filter((n): n is EmitterNode => n.kind === "emitter")), [scene]);
@@ -507,6 +531,9 @@ export function SceneNodes({
   );
   useEffect(() => {
     caches.geometry.sweep(new Set(bodies.map((b) => b.id)));
+    // …and the pictures made for a colour or a print the scene no longer has (a colour tried on a cloth
+    // and left): up to 1024² each, in a viewer that is never unmounted (MaterialCache.sweepPictures).
+    caches.material.sweepPictures(refsOf(bodies));
     invalidate();
   }, [bodies, caches, invalidate]);
   useEffect(() => {
@@ -515,7 +542,12 @@ export function SceneNodes({
   // Every LED face shines by the mood (lib/scene/led.ts): a uniform written in place before the frame,
   // and again whenever a new body may have made a glow material — never a light, never a recompile.
   useLayoutEffect(() => {
-    if (caches.material.setGlow(GLOW_BY_MOOD[mood])) invalidate();
+    const glow = caches.material.setGlow(GLOW_BY_MOOD[mood]);
+    // …every shade lit from within glows over its own shading by the mood too…
+    const lit = caches.material.setLit(LIT_BY_MOOD[mood]);
+    // …and every contact shadow is as dark as the mood says (lib/scene/contact.ts), the same way.
+    const contact = caches.material.setContact(CONTACT_BY_MOOD[mood]);
+    if (glow || lit || contact) invalidate();
   }, [mood, bodies, caches, invalidate]);
 
   // The bodies register in their own layout effects, which run before this one: a new scene is

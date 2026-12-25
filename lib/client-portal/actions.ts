@@ -31,6 +31,7 @@ import {
 } from "@/lib/db/schema";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import { diffDocuments, mergeChanges, rebaseDraft } from "@/lib/design-document/delta";
+import { dropStrayReserve } from "@/lib/design-document/groups";
 import { notify, studioRecipients } from "@/lib/notifications/write";
 import { catalogOf, clientCatalog, designerDocument, eventGeometry, studioContact, variantIdsOf } from "./reads";
 import { clientSceneFor } from "@/lib/scene/reads";
@@ -292,10 +293,12 @@ function assertContent(value: unknown): asserts value is DesignDocumentContent {
 /**
  * What of `sent` a client may keep, carried onto `base`: every table change the delta knows, minus
  * a table of a type that is not one of the studio's own tables and an added table whose dressing
- * names anything the base drawing does not already use (a client copies a dressed table; they never
+ * or place setting names anything the base drawing does not already use (a client copies a dressed table; they never
  * pick a centrepiece). The merge then copies only the fields of the aspects it applies.
  */
-function sanitize(base: DesignDocumentContent, sent: DesignDocumentContent, tableVariants: Set<string>): DesignDocumentContent {
+function sanitize(base: DesignDocumentContent, raw: DesignDocumentContent, tableVariants: Set<string>): DesignDocumentContent {
+  // A `reserve` flag without `unnumbered` names nothing (isReserveTable): it is not carried in.
+  const sent = dropStrayReserve(raw);
   const baseVariants = variantIdsOf(base);
   const okTable = (variantId: string | undefined) => !variantId || tableVariants.has(variantId) || baseVariants.has(variantId);
   let added = 0;
@@ -306,6 +309,9 @@ function sanitize(base: DesignDocumentContent, sent: DesignDocumentContent, tabl
       if (!okTable(c.after?.variantId)) return false;
       if (c.op === "add") {
         if (++added > MAX_ADDED_TABLES) return false;
+        // …its place setting too (EVE-132): a client copies a set table, never picks a plate.
+        const pieces = Array.isArray(c.after?.setting?.pieces) ? c.after.setting.pieces : [];
+        if (!pieces.every((q) => !!q && typeof q === "object" && baseVariants.has((q as { variantId?: unknown }).variantId as string))) return false;
         return sent.placements.filter((p) => p.tableId === c.id || p.over === c.id).every((p) => baseVariants.has(p.variantId));
       }
       return true;

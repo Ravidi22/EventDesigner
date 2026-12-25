@@ -1,7 +1,7 @@
 "use client";
 
-import { ChevronsLeft, ChevronsRight, TriangleAlert, type LucideIcon } from "lucide-react";
-import { useStoredOpen } from "@/components/end-panel";
+import { ChevronsRight, PanelRightOpen, TriangleAlert, type LucideIcon } from "lucide-react";
+import { PanelPuck, useStoredOpen } from "@/components/end-panel";
 import { SkeletonText } from "@/components/skeleton";
 
 // THE START RAIL of /outputs (the "Outputs and 3D Drawers" board, 2026-11-11: "what on the start, how
@@ -9,7 +9,8 @@ import { SkeletonText } from "@/components/skeleton";
 // saying where it stands. Everything about HOW it prints is the end panel's now; the rail used to
 // hold the documents, the booklet's four sections and the page setup at once.
 //
-// Put away it is a 56px column of the documents' icons (a warn dot on one that reports a problem);
+// Put away it is a 56px column — its expand button at the top, then the documents' icons (a warn dot
+// on one that reports a problem);
 // open or not is remembered per device. In the client view it is put away without being remembered.
 
 export interface RailDoc<Id extends string> {
@@ -43,24 +44,24 @@ export function DocRail<Id extends string>({
   const client = docs.filter((d) => d.audience === "client");
   const crew = docs.filter((d) => d.audience === "crew");
 
-  const puck = (
-    <button
-      type="button"
-      onClick={toggle}
-      aria-label={open ? "כיווץ רשימת המסמכים" : "הרחבת רשימת המסמכים"}
-      aria-expanded={open}
-      title={open ? "כיווץ רשימת המסמכים" : "הרחבת רשימת המסמכים"}
-      style={{ insetInlineEnd: "-14px" }}
-      className="absolute top-1/2 z-30 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] border-border bg-surface text-ink-soft opacity-60 transition-all duration-150 hover:bg-tray hover:text-ink hover:opacity-100 focus-visible:opacity-100 group-hover/rail:opacity-100"
-    >
-      {open ? <ChevronsRight className="h-4 w-4" strokeWidth={2} /> : <ChevronsLeft className="h-4 w-4" strokeWidth={2} />}
-    </button>
-  );
-
+  // Put away, the column's own button at its top, as the end panel's (a puck there would sit on the
+  // first icon); open, the puck at the top, level with the light table's strip, and solid — the end
+  // panel's on this screen too (EVE-122: half-way down and see-through it sat in the middle of the
+  // document).
   if (!open)
     return (
-      <aside className="no-print group/rail relative flex w-14 shrink-0 flex-col items-center gap-1 border-e border-border bg-surface pt-3" aria-label="מסמכי האירוע">
-        {puck}
+      <aside className="no-print flex w-14 shrink-0 flex-col items-center gap-1 border-e border-border bg-surface pt-3" aria-label="מסמכי האירוע">
+        <button
+          type="button"
+          onClick={toggle}
+          aria-label="הרחבת רשימת המסמכים"
+          aria-expanded={false}
+          title="הרחבת רשימת המסמכים"
+          className="flex h-9 w-9 items-center justify-center rounded-sm text-muted transition-colors hover:bg-accent-tint hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <PanelRightOpen className="h-[18px] w-[18px]" strokeWidth={1.6} />
+        </button>
+        <div className="my-1 h-px w-6 bg-border" aria-hidden />
         {client.map((d) => (
           <IconRow key={d.id} doc={d} active={d.id === active} onClick={() => onSelect(d.id)} />
         ))}
@@ -72,8 +73,8 @@ export function DocRail<Id extends string>({
     );
 
   return (
-    <aside className="no-print group/rail relative flex w-[220px] shrink-0 flex-col border-e border-border bg-surface" aria-label="מסמכי האירוע">
-      {puck}
+    <aside className="no-print relative flex w-[220px] shrink-0 flex-col border-e border-border bg-surface" aria-label="מסמכי האירוע">
+      <PanelPuck at="top" edge="end" label="כיווץ רשימת המסמכים" icon={ChevronsRight} onClick={toggle} expanded />
       <nav className="scroll-slim flex min-h-0 flex-col gap-0.5 overflow-y-auto px-2.5 pt-3.5">
         {client.length > 0 && <Heading first>ללקוח</Heading>}
         {client.map((d) => (

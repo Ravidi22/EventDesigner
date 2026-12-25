@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Inbox, Phone } from "lucide-react";
 import { answerOrder } from "@/lib/orders/actions";
 import { ORDER_STATUS_LABEL, type IncomingOrder, type OrderStatus } from "@/lib/orders/types";
@@ -11,6 +11,7 @@ import { PAGE_GUTTER } from "@/components/page-gutter";
 import { TextField } from "@/components/text-field";
 import { StatusChip } from "../suppliers/order-status-chip";
 import { useResolved } from "@/components/use-resolved";
+import { useRoleCan } from "@/components/studio-role-context";
 import { ORDER_ROW_FRAME, OrdersSkeletonRegion } from "./orders-pending";
 
 const day = (iso: string) => iso.slice(0, 10);
@@ -23,11 +24,13 @@ const ANSWERS: { status: OrderStatus; label: string; variant: "primary" | "outli
 
 // The page hands over the inbox as the read it started and did not wait for (spec 2026-11-29 §3.6):
 // until it lands the screen is order skeletons (./orders-pending.tsx).
-export function OrdersScreen({ data }: { data: IncomingOrder[] | Promise<IncomingOrder[]> }) {
+/** `notice`: a supplier's first steps (components/first-steps.tsx), above the orders whatever their state. */
+export function OrdersScreen({ data, notice }: { data: IncomingOrder[] | Promise<IncomingOrder[]>; notice?: ReactNode }) {
   const { value, error, retry } = useResolved(data);
   if (!value) {
     return (
       <div className={PAGE_GUTTER} aria-busy={!error}>
+        {notice}
         {error ? (
           <p role="alert" className="mb-4 flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
             לא ניתן לטעון את ההזמנות
@@ -41,11 +44,14 @@ export function OrdersScreen({ data }: { data: IncomingOrder[] | Promise<Incomin
       </div>
     );
   }
-  return <OrdersBody initial={value} />;
+  return <OrdersBody initial={value} notice={notice} />;
 }
 
-function OrdersBody({ initial }: { initial: IncomingOrder[] }) {
+function OrdersBody({ initial, notice }: { initial: IncomingOrder[]; notice?: ReactNode }) {
   const [orders, setOrders] = useState(initial);
+  // A supplier's crew reads the orders without the prices: the lines come with no unit cost
+  // (fetchIncomingOrders, EVE-182), and no total is drawn.
+  const money = useRoleCan("money");
   const [reply, setReply] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +71,7 @@ function OrdersBody({ initial }: { initial: IncomingOrder[] }) {
   if (orders.length === 0) {
     return (
       <div className={PAGE_GUTTER}>
+        {notice}
         <EmptyState
           icon={Inbox}
           title="עדיין אין הזמנות"
@@ -76,6 +83,7 @@ function OrdersBody({ initial }: { initial: IncomingOrder[] }) {
 
   return (
     <div className={PAGE_GUTTER}>
+      {notice}
       {error && (
         <p className="mb-4 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink" role="alert">
           {error}
@@ -105,7 +113,7 @@ function OrdersBody({ initial }: { initial: IncomingOrder[] }) {
                     </div>
                   )}
                 </div>
-                <span className="nums text-sm font-semibold text-ink-soft">{formatPrice(total)}</span>
+                {money && <span className="nums text-sm font-semibold text-ink-soft">{formatPrice(total)}</span>}
                 <StatusChip status={o.status} />
               </div>
 
@@ -141,7 +149,7 @@ function OrdersBody({ initial }: { initial: IncomingOrder[] }) {
               ) : (
                 <p className="mt-2 text-[13px] text-ink-soft">
                   {ORDER_STATUS_LABEL[o.status]}
-                  {o.reply && ` — ${o.reply}`}
+                  {o.reply && ` - ${o.reply}`}
                   {o.status !== "delivered" && o.status !== "declined" && (
                     <Button size="sm" variant="outline" className="ms-3" disabled={busy === o.id} onClick={() => void answer(o.id, "delivered")}>
                       סימון כסופק

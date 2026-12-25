@@ -143,7 +143,8 @@ Tailwind inlines a `shadow-*` token into its utility.
 - **Sign-in and landing**: `components/auth-art/` — by day the pencil hall dressed behind a scan
   line (CSS, 10 s); by night the garden hall that draws itself, tilts, blooms and lights (16 s). Both
   stop on the finished picture under reduced motion.
-- **The mark**: a chocolate E and a cream dot on the rail's baby blue (`npm run brand:icons`, `brand:og`).
+- **The mark**: a chocolate "E." over two baby-blue waves under a cream sky — the waves were asked for by name and
+  stay whatever the colours (`npm run brand:icons`, `brand:og`).
 
 Motion: one curve, `cubic-bezier(.22,1,.36,1)` (`ease-fluid`); 160 ms a press · under 300 ms a state.
 

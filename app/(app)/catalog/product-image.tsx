@@ -1,6 +1,7 @@
 import type { Product } from "@/lib/catalog/types";
 import { AppearancePreview } from "./appearance-preview";
 import { CompositionDrawing } from "@/components/composition-drawing";
+import { SetDrawing } from "@/components/set-drawing";
 import { FadeImg } from "@/components/fade-img";
 
 // The product photo is the card hero. Until the designer uploads one, the card shows the item AS THE
@@ -44,6 +45,9 @@ function DrawnProduct({ product, className = "" }: { product: Product; className
       {/* A composite is drawn as its parts standing together — its own box is only their outline. */}
       {product.composition ? (
         <CompositionDrawing composition={product.composition} className="h-full w-full" />
+      ) : product.category === "place-settings" && product.appearance?.setting?.pieces.length ? (
+        // A set (EVE-147) is drawn as one of its places, laid — its own box is only a cover's size.
+        <SetDrawing setting={product.appearance.setting} className="h-full w-full" />
       ) : (
         <AppearancePreview product={product} className="h-full w-full" />
       )}

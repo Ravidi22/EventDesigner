@@ -77,7 +77,7 @@ const LAST_MINUTE_OF_DAY = 23 * 60 + 59;
 export function toGoogleEvent(a: Appointment): GoogleEvent {
   const title = isClientKind(a.kind)
     ? appointmentLabel(a)
-    : `${APPOINTMENT_KIND_LABEL[a.kind]}${a.clientName.trim() ? ` — ${a.clientName.trim()}` : ""}`;
+    : `${APPOINTMENT_KIND_LABEL[a.kind]}${a.clientName.trim() ? ` - ${a.clientName.trim()}` : ""}`;
 
   const lines: string[] = [];
   if (isClientKind(a.kind) && a.phone.trim()) lines.push(`טלפון: ${a.phone.trim()}`);

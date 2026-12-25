@@ -8,7 +8,8 @@ import { CanvasStage, type SelectionRef } from "@/app/(app)/studio/canvas-stage"
 import { eventPlan } from "@/lib/events/plan";
 import { primeCatalog } from "@/lib/catalog/storage";
 import { seatLookups } from "@/lib/studio/catalog-resolver";
-import { seatCount } from "@/lib/design-document/seat-count";
+import { reserveLine, seatCount } from "@/lib/design-document/seat-count";
+import { reserveLabels } from "@/lib/design-document/groups";
 import { ALL_PLANES_VISIBLE } from "@/lib/studio/planes";
 import type { HallSketch } from "@/lib/event-links/types";
 
@@ -23,8 +24,12 @@ export function HallSketchView({ sketch }: { sketch: HallSketch }) {
     return true;
   });
   const plan = useMemo(() => eventPlan({ venueId: sketch.venueId ?? undefined, zoneIds: sketch.zoneIds }, sketch.geometry), [sketch]);
-  // Everyone who sits — at the tables, on the banquettes, on the sofas (lib/design-document/seat-count.ts).
-  const seats = seatCount(sketch.content, seatLookups).total;
+  // Everyone who sits — at the tables, on the banquettes, on the sofas (lib/design-document/seat-count.ts);
+  // the reserve tables and their places on a line of their own (EVE-175), out of both counts.
+  const count = seatCount(sketch.content, seatLookups);
+  const seats = count.total;
+  const reserve = reserveLine(count);
+  const tables = sketch.content.tables.length - reserveLabels(sketch.content).size;
 
   return (
     <div className="relative min-h-[70dvh] flex-1 overflow-hidden rounded-lg bg-surface shadow-card">
@@ -62,7 +67,8 @@ export function HallSketchView({ sketch }: { sketch: HallSketch }) {
         showTableNumbers
       />
       <p className="nums pointer-events-none absolute start-3 top-3 rounded-md border border-border bg-surface px-3 py-1.5 text-xs text-ink-soft shadow-lifted">
-        {sketch.content.tables.length} שולחנות · {seats} מקומות ישיבה
+        {tables} שולחנות · {seats} מקומות ישיבה
+        {reserve && ` · ${reserve}`}
       </p>
     </div>
   );

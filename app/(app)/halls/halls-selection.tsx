@@ -61,23 +61,26 @@ import { Menu, type MenuItem } from "@/components/menu";
 import { Button } from "@/components/button";
 import { NumberField } from "@/components/number-field";
 import { Select } from "@/components/select";
-import { StyleFields } from "@/components/style-fields";
+import { ColorField, StyleFields } from "@/components/style-fields";
 import { Switch } from "@/components/toggle";
 import { TextField } from "@/components/text-field";
 import { SegmentedToggle } from "@/components/plan-canvas";
 import { ALIGN_LABEL, needsThree, type AlignOp } from "@/lib/studio/align";
-import { bulgeDepthMm, maxBulgeDepthMm, polygonAreaMm2, wallAngleDeg, wallLengthMm } from "@/lib/studio/geometry";
+import { bulgeDepthMm, doorFrame, maxBulgeDepthMm, polygonAreaMm2, wallAngleDeg, wallLengthMm } from "@/lib/studio/geometry";
 import { ringSpecOf, uShapeBandOf } from "@/lib/studio/footprint";
-import type { ElementStyle } from "@/lib/element-style";
+import { sharedStyle, type ElementStyle, type StyleChange, type StyleKey } from "@/lib/element-style";
 import { MAP_SHAPES, SHAPE_LABEL } from "@/lib/catalog/types";
 import { climbRunMm, isClimb } from "@/lib/venues/climb";
 import { seatingChair, seatingCount, seatingOf, seatingPatch } from "@/lib/venues/seating";
 import { canDefineColumns, columnOf, columnPatch } from "@/lib/venues/column";
 import { joinable, openingsAlong } from "@/lib/venues/wall-split";
-import { CURTAIN_FILL, curtainLengthMm, curtainLines, curtainLookPatch, curtainOf, curtainPatch, curtainRail, curtainRailPatch } from "@/lib/venues/curtain";
+import { hingeOf } from "@/lib/venues/door-swing";
+import { DOOR_FINISHES, DOOR_FINISH_LABEL, DOOR_LEAF_STYLES, DOOR_LEAF_STYLE_LABEL, doorLookOf, doorLookPatch, doorLookWords } from "@/lib/venues/door-look";
+import { CURTAIN_AT, CURTAIN_FILL, curtainAtOf, curtainAtPatch, curtainLengthMm, curtainLines, curtainLookPatch, curtainOf, curtainPatch, curtainRail, curtainRailPatch, type CurtainAt } from "@/lib/venues/curtain";
 import { CANTILEVER_MAX_MM, type RailLine } from "@/lib/studio/rail";
 import { ledLengthMm } from "@/lib/venues/led";
 import { VenueLedPopover } from "./led-panel";
+import { colourWrites, doorColourWrite, featuresStyleWrite, rimStyleWrite, styleWrites, type PlanWrites, type StructureEdit } from "@/lib/venues/colour-writes";
 import { CurtainStyleTiles } from "@/components/curtain-style-tiles";
 import { wallTrack } from "@/lib/studio/anchor";
 import { CHAIR_STYLES, CHAIR_STYLE_LABEL, type ChairStyle } from "@/lib/catalog/symbols";
@@ -157,6 +160,15 @@ const ALIGN_OPS: AlignOp[] = ["right", "hcenter", "left", "top", "vmiddle", "bot
 
 const EDGE_ICON: Record<VenueEdgeKind, LucideIcon> = { stairs: Footprints, ramp: Accessibility };
 
+/** How a curtain meets an opening (lib/venues/curtain.ts CurtainAt), in the opening's bar: a short
+ *  label for the four-way toggle and a line saying what it does. */
+const CURTAIN_AT_WORDS: Record<CurtainAt, { label: string; hint: string }> = {
+  covered: { label: "מכסה", hint: "הווילון עובר מעל הפתח ומסתיר אותו מהרצפה עד המוט." },
+  parted: { label: "נפתח", hint: "הווילון נפתח מול הפתח לכל הגובה, 15 ס״מ מכל צד." },
+  header: { label: "כותרת", hint: "הווילון נפתח מול הפתח, ומעליו ממשיך עד 5 ס״מ מעל המשקוף." },
+  tied: { label: "אסוף", hint: "וילון אחד, אסוף לשני הצדדים וקשור - סגור למעלה, הפתח נשאר פנוי." },
+};
+
 /** The "מבנה" chip's panel: the height a closed shape is built to, and the one button that builds it. */
 function BuildingDraft({ onBuild, note }: { onBuild: (heightMm: number) => void; note: string }) {
   const [heightCm, setHeightCm] = useState(BUILDING_HEIGHT_MM / 10);
@@ -181,6 +193,14 @@ function cornerWord(door: { x: number; y: number }, corner: { x: number; y: numb
   const dy = corner.y - door.y;
   return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? "מהפינה הימנית" : "מהפינה השמאלית") : dy > 0 ? "מהפינה התחתונה" : "מהפינה העליונה";
 }
+/** Which side of a door, on the plan as drawn, its `jamb` lies — the hinge's words. Read from the
+ *  door's own frame (`doorFrame`), never toward the wall's corner: on a bowed wall the corner can lie
+ *  in another screen direction than the jamb beside it. */
+function jambWord(door: { x: number; y: number }, jamb: { x: number; y: number }): string {
+  const dx = jamb.x - door.x;
+  const dy = jamb.y - door.y;
+  return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? "מימין" : "משמאל") : dy > 0 ? "למטה" : "למעלה";
+}
 const m = (mm: number) => (mm / 1000).toFixed(2);
 const cmOf = (mm: number) => Math.round(mm / 10);
 
@@ -200,8 +220,12 @@ export interface HallsSelectionProps {
   part: "bar" | "groups";
   selection: PlanSelection[];
   structure: VenueStructure;
-  /** One discrete, undoable edit. Every mutation here goes through lib/venues/structure.ts. */
-  apply: (fn: (s: VenueStructure) => VenueStructure) => void;
+  /** The plan's three ways in, built by `structureWrites` (lib/venues/colour-writes.ts) and passed
+   *  through: `apply` is one discrete, undoable edit (every mutation here goes through
+   *  lib/venues/structure.ts); a colour dragged in the picker goes to `live` frame by frame and its end
+   *  to `settle`, ONE undo step (EVE-167). Every colour field spreads `colourWrites` / `styleWrites`
+   *  over it as it is. */
+  writes: PlanWrites<StructureEdit>;
   /** Deletes the whole selection. The host owns it — a mixed group spans four collections. */
   onDelete: () => void;
   /** Copies the selected features (Ctrl+C · Ctrl+V does the same). Absent = no duplicate button. */
@@ -288,7 +312,7 @@ export function HallsSelection({
   part,
   selection,
   structure,
-  apply,
+  writes,
   onDelete,
   onDuplicate,
   onClose,
@@ -329,6 +353,8 @@ export function HallsSelection({
   zoneOutlining,
   onToggleZoneOutline,
 }: HallsSelectionProps) {
+  // Every discrete edit here is the plan's `apply`; colours spread the whole of `writes`.
+  const { apply } = writes;
   const bar = part === "bar";
   const groupsOf = (kind: string, title: string, sub: string | undefined, groups: (PanelGroup | false | null | undefined)[], opts: { note?: string; defaultOpen?: string[] } = {}) => (
     <PanelGroups kind={kind} title={title} sub={sub} note={opts.note} defaultOpen={opts.defaultOpen} groups={groups.filter((g): g is PanelGroup => !!g)} />
@@ -347,7 +373,7 @@ export function HallsSelection({
           { defaultOpen: ["material"] },
         );
       return (
-        <Bar icon={Grid2x2} title="משטח חדש" facts="בחרו ממה הוא עשוי — בלוח שבצד" onClose={onCancelDraftZone}>
+        <Bar icon={Grid2x2} title="משטח חדש" facts="בחרו ממה הוא עשוי - בלוח שבצד" onClose={onCancelDraftZone}>
           <SurfaceTiles label="" columns={9} onChange={(m) => m && onDraftSurface?.(m)} />
         </Bar>
       );
@@ -407,7 +433,7 @@ export function HallsSelection({
               onBuild={onDraftBuilding}
               note={
                 src.type === "face"
-                  ? "השטח הסגור הופך למבנה בנוי עם תקרה — בלי להגדיר אותו כאזור: הוא לא נכנס לרשימת האזורים, ובמבט התלת־ממדי הוא גוש סגור בגובה הזה. המבנה זז עם הקירות שסביבו."
+                  ? "השטח הסגור הופך למבנה בנוי עם תקרה - בלי להגדיר אותו כאזור: הוא לא נכנס לרשימת האזורים, ובמבט התלת־ממדי הוא גוש סגור בגובה הזה. המבנה זז עם הקירות שסביבו."
                   : "השטח המסומן הופך למבנה בנוי עם תקרה, בלי להגדיר אותו כאזור. אפשר להזיז אותו ולשנות את קוויו אחר כך."
               }
             />,
@@ -464,16 +490,23 @@ export function HallsSelection({
     return items;
   };
 
+
   // `tintOnly` for what is drawn as a picture (a lawn, a palm): its drawing reads the fill as its
-  // tint and has no line to style, so the line rows did nothing there.
-  const styleGroup = (style: ElementStyle | undefined, onChange: (style: ElementStyle | undefined) => void, tintOnly = false) =>
+  // tint and has no line to style, so the line rows did nothing there. `mixed` for a multi-selection
+  // (EVE-187): `style` is what its features share, and each field they differ on reads as mixed.
+  const styleGroup = (
+    style: ElementStyle | undefined,
+    write: (style: ElementStyle | undefined, change: StyleChange) => StructureEdit,
+    tintOnly = false,
+    mixed?: ReadonlySet<StyleKey>,
+  ) =>
     G(
       "look",
       Palette,
       "מראה",
-      style?.fill ? <Swatch color={style.fill} size={12} /> : "ברירת מחדל",
+      mixed?.has("fill") ? "שונים" : style?.fill ? <Swatch color={style.fill} size={12} /> : "ברירת מחדל",
       <>
-        <StyleFields style={style} onChange={onChange} strokeWidthDefault={1.25} fillOnly={tintOnly} fillLabel={tintOnly ? "גוון" : undefined} />
+        <StyleFields style={style} {...styleWrites(writes, write)} mixed={mixed} strokeWidthDefault={1.25} fillOnly={tintOnly} fillLabel={tintOnly ? "גוון" : undefined} />
         {tintOnly && <Note>הגוון מחליף את הצבע של החומר עצמו. ניקוי השדה מחזיר את הצבע המקורי.</Note>}
       </>,
     );
@@ -493,13 +526,13 @@ export function HallsSelection({
       ownZone ? ownZone.name || "ללא שם" : "הגדרה",
       <>
         {ownZone ? (
-          <Note>{`${ids.length === 1 ? "האלמנט הזה הוא" : "האלמנטים האלה הם"} האזור ״${ownZone.name || "ללא שם"}״ — הוא עוטף אותם וזז איתם. שם, סוג ומרווח: בעריכת האזור ברשימה.`}</Note>
+          <Note>{`${ids.length === 1 ? "האלמנט הזה הוא" : "האלמנטים האלה הם"} האזור ״${ownZone.name || "ללא שם"}״ - הוא עוטף אותם וזז איתם. שם, סוג ומרווח: בעריכת האזור ברשימה.`}</Note>
         ) : (
           <>
             <Button size="sm" className="w-full" onClick={() => onFeatureZone(ids)}>
               {`הגדרת ${what} כאזור`}
             </Button>
-            <Note>בלי לצייר סביבם: האזור עוטף את האלמנטים במרווח שתבחרו, וזז ומשתנה איתם — למשל חופה: הבמה, המסלול והבריכה.</Note>
+            <Note>בלי לצייר סביבם: האזור עוטף את האלמנטים במרווח שתבחרו, וזז ומשתנה איתם - למשל חופה: הבמה, המסלול והבריכה.</Note>
           </>
         )}
         {others.length > 0 && onSetZoneFeatures && (
@@ -549,7 +582,12 @@ export function HallsSelection({
               ariaLabel="סוג הקירות" fill
             />,
           ),
-        features.length > 0 && styleGroup(features[0].style, (style) => apply((s) => features.reduce((acc, f) => updateFeature(acc, f.id, { style }), s))),
+        // The look of all of them (EVE-187): what they share shows, a field they differ on reads as
+        // mixed, and a change writes that field alone onto each one's own style.
+        features.length > 0 && (() => {
+          const look = sharedStyle(features.map((f) => f.style));
+          return styleGroup(look.style, featuresStyleWrite(features.map((f) => f.id)), false, look.mixed);
+        })(),
         zoneGroup,
       ]);
     return (
@@ -564,7 +602,7 @@ export function HallsSelection({
           <>
             <QuickSep />
             <Menu
-              label="יישור — לפי הראשון שנבחר"
+              label="יישור - לפי הראשון שנבחר"
               trigger="pill"
               triggerText="יישור"
               icon={AlignCenterVertical}
@@ -595,7 +633,7 @@ export function HallsSelection({
   // ── a zone: its fields live in its dialog; the bar has its verbs ─────────────────────────────
   if (one.kind === "zone") {
     if (!zone) return null;
-    if (!bar) return groupsOf("halls:zone", zone.name || "ללא שם", "אזור", [], { note: "השדות של האזור — בחלון ״עריכת האזור״. כאן: הרשימה, והאזור מסומן בה." });
+    if (!bar) return groupsOf("halls:zone", zone.name || "ללא שם", "אזור", [], { note: "השדות של האזור - בחלון ״עריכת האזור״. כאן: הרשימה, והאזור מסומן בה." });
     return (
       <Bar icon={SquareDashed} title={zone.name || "ללא שם"} facts={zone.facts} onClose={onClose}>
         {onEditZone && <ModeVerb icon={Pencil} label="עריכת האזור" onClick={() => onEditZone(zone.id)} />}
@@ -658,7 +696,7 @@ export function HallsSelection({
                 className="w-20"
               />
             </PanelRow>
-            <Note>{wall.kind === "edge" ? "גובה לגבול הופך אותו לגדר או לקיר נמוך בתלת־ממד. 0 — גבול נמוך בלבד, כמו עד היום." : "0 — לפי החדר: כגובה התקרה של האזור או המבנה שהקיר גובל בו."}</Note>
+            <Note>{wall.kind === "edge" ? "גובה לגבול הופך אותו לגדר או לקיר נמוך בתלת־ממד. 0 - גבול נמוך בלבד, כמו עד היום." : "0 - לפי החדר: כגובה התקרה של האזור או המבנה שהקיר גובל בו."}</Note>
           </>,
         ),
         wall.kind === "wall" &&
@@ -716,7 +754,7 @@ export function HallsSelection({
               }
               ariaLabel="סוג הקיר" fill
             />
-            <Note>קיר יכול לשאת דלתות וחלונות; גבול שטח הוא קו שרואים ולא נכנסים בו — מעבר אליו מוריד את הפתחים שבקיר.</Note>
+            <Note>קיר יכול לשאת דלתות וחלונות; גבול שטח הוא קו שרואים ולא נכנסים בו - מעבר אליו מוריד את הפתחים שבקיר.</Note>
           </>,
         ),
         G(
@@ -820,6 +858,9 @@ export function HallsSelection({
     // The two corners the distance can run from, named by where they lie on the plan as it is drawn.
     const centre = { x: pts.a.x + ((pts.b.x - pts.a.x) * door.distanceMm) / (len || 1), y: pts.a.y + ((pts.b.y - pts.a.y) * door.distanceMm) / (len || 1) };
     const from = door.measureFrom === "b" ? "b" : "a";
+    // The two jambs as drawn (bow included): hinge a is the gap's start, hinge b its end.
+    const frame = doorFrame(pts.a, pts.b, door.distanceMm, door.widthMm, wall?.curve ?? null);
+    const jamb = { a: frame.gapStart, b: frame.gapEnd };
     const setCentre = (centreMm: number) => apply((s) => updateEntrance(s, door.id, { distanceMm: doorDistanceFrom(door, len, centreMm) }));
     const setWidth = (cm: number) =>
       apply((s) => {
@@ -831,10 +872,14 @@ export function HallsSelection({
     const vitrine = window && isVitrine(door);
     const sillMm = door.sillMm ?? 0;
     const glassMm = door.headMm !== undefined ? Math.max(0, door.headMm - sillMm) : null;
+    // A window whose glass runs to the wall's top (no head typed, sill or none) leaves a curtain no
+    // room over it (lib/venues/curtain.ts curtainGapHeights): no header, and tied it is open to the rod.
+    const curtainMode = curtainAtOf(door);
+    const glassToTop = window && door.headMm === undefined ? (vitrine ? "הוויטרינה מגיעה עד התקרה" : "החלון מגיע עד ראש הקיר") : null;
     const glassWords = !window ? (door.doubleDoor ? "כנף כפולה" : "כנף יחידה") : vitrine ? "זכוכית מהרצפה עד התקרה" : `${cmOf(sillMm)} ס״מ מהרצפה · ${glassMm !== null ? `גובה ${cmOf(glassMm)} ס״מ` : "עד הקיר"}`;
     const title = window ? (vitrine ? "ויטרינה" : "חלון") : "כניסה";
     const facts = `${cmOf(door.widthMm)} ס״מ · ${m(off.toEdgeMm)} מ׳ ${cornerWord(centre, from === "a" ? pts.a : pts.b)} · ${glassWords}`;
-    const curtained = !window && structure.features.some((f) => {
+    const curtained = structure.features.some((f) => {
       // On the door's wall, or on the wall it was split from (lib/venues/wall-split.ts).
       const c = f.kind === "curtain" ? curtainOf(f) : null;
       return !!c && openingsAlong(structure, c.wallId).some((o) => o.opening.id === door.id);
@@ -916,14 +961,14 @@ export function HallsSelection({
                     className="w-20"
                   />
                 </PanelRow>
-                <Note>{vitrine ? "ויטרינה — זכוכית מהרצפה עד גובה הקיר. בתוכנית היא קטע מזוגג בקיר; במבט התלת־ממדי, זכוכית במקום הקיר." : "חלון בקיר: הקיר נשאר מתחתיו ומעליו, ובין שניהם זכוכית. גובה החלון 0 — הזכוכית עד ראש הקיר."}</Note>
+                <Note>{vitrine ? "ויטרינה - זכוכית מהרצפה עד גובה הקיר. בתוכנית היא קטע מזוגג בקיר; במבט התלת־ממדי, זכוכית במקום הקיר." : "חלון בקיר: הקיר נשאר מתחתיו ומעליו, ובין שניהם זכוכית. גובה החלון 0 - הזכוכית עד ראש הקיר."}</Note>
               </>,
             )
           : G(
               "swing",
               DoorOpen,
               "פתיחה",
-              `${door.doubleDoor ? "כנף כפולה" : "כנף יחידה"} · ${door.swingInward ? "פנימה" : "החוצה"}`,
+              `${door.doubleDoor ? "כנף כפולה" : "כנף יחידה"} · ${door.swingInward ? "פנימה" : "החוצה"}${door.doubleDoor ? "" : ` · ציר ${jambWord(frame.center, jamb[hingeOf(door)])}`}`,
               <div className="flex flex-col gap-2">
                 <SegmentedToggle
                   value={door.doubleDoor}
@@ -943,8 +988,51 @@ export function HallsSelection({
                   onChange={(swingInward) => apply((s) => updateEntrance(s, door.id, { swingInward }))}
                   ariaLabel="כיוון פתיחה" fill
                 />
+                {/* A single leaf's hinge (EVE-123): its jamb, named by where it lies on the plan as
+                    drawn — as "מדידה מ־" names the corners. A double door hangs on both. */}
+                {!door.doubleDoor && (
+                  <SegmentedToggle
+                    value={hingeOf(door)}
+                    options={[
+                      { value: "a" as const, label: `ציר ${jambWord(frame.center, jamb.a)}` },
+                      { value: "b" as const, label: `ציר ${jambWord(frame.center, jamb.b)}` },
+                    ]}
+                    onChange={(hinge) => apply((s) => updateEntrance(s, door.id, { hingeAt: hinge === "b" ? "b" : undefined }))}
+                    ariaLabel="צד הציר" fill
+                  />
+                )}
               </div>,
             ),
+        // How the door is made (EVE-135, lib/venues/door-look.ts): the leaf, its finish, its colour —
+        // what the 3D room builds and the plan's symbol draws (a glazed leaf drawn hollow).
+        !window &&
+          (() => {
+            const look = doorLookOf(door);
+            const setLook = (change: Parameters<typeof doorLookPatch>[1]) => apply((s) => updateEntrance(s, door.id, doorLookPatch(door, change)));
+            return G(
+              "door-look",
+              Palette,
+              "מראה",
+              doorLookWords(door),
+              <div className="flex flex-col gap-2">
+                <div className="py-1">
+                  <Segmented label="כנף" value={look.leafStyle} options={DOOR_LEAF_STYLES.map((v) => [v, DOOR_LEAF_STYLE_LABEL[v]] as const)} onChange={(leafStyle) => setLook({ leafStyle })} />
+                </div>
+                <div className="py-1">
+                  <Segmented label="גימור" value={look.finish} options={DOOR_FINISHES.map((v) => [v, DOOR_FINISH_LABEL[v]] as const)} onChange={(finish) => setLook({ finish })} />
+                </div>
+                <ColorField
+                  label="צבע"
+                  value={look.colourSet ? look.colour : undefined}
+                  opacity={undefined}
+                  emptyLabel={`הגוון של ה${DOOR_FINISH_LABEL[look.finish]}`}
+                  {...colourWrites(writes, doorColourWrite(door.id))}
+                  onClear={() => setLook({ colour: null })}
+                />
+                <Note>{"כך הדלת נבנית בתלת־ממד: ידית משני הצדדים, ובכנף זכוכית - ידית משיכה. בתוכנית כנף זכוכית מסומנת חלולה. החלפת גימור מחזירה את הגוון שלו."}</Note>
+              </div>,
+            );
+          })(),
         G(
           "size",
           MoveHorizontal,
@@ -954,25 +1042,33 @@ export function HallsSelection({
             <NumberField id="door-width" decimals={0} min={40} step={10} value={door.widthMm / 10} onChange={setWidth} className="w-20" />
           </PanelRow>,
         ),
-        // A curtain on this wall (lib/venues/curtain.ts): over the door, or parted for it — the main
-        // entrance stays clear, a service door is hidden behind the cloth.
+        // A curtain on this wall (lib/venues/curtain.ts curtainAtOf): how it meets this opening —
+        // runs on over it, parts for it, carries a header across above it, or is tied back (the
+        // user, 2026-12-21). A door and a window alike.
         curtained &&
           G(
             "curtain",
             FEATURE_ICON.curtain,
             "וילון",
-            door.curtainClear ? "נפתח מול הדלת" : "מעל הדלת",
-            <SegmentedToggle
-              value={!!door.curtainClear}
-              options={[
-                { value: false, label: "וילון מעל הדלת" },
-                { value: true, label: "הווילון נפתח מול הדלת" },
-              ]}
-              onChange={(clear) => apply((s) => updateEntrance(s, door.id, { curtainClear: clear ? true : undefined }))}
-              ariaLabel="הווילון מול הדלת" fill
-            />,
+            CURTAIN_AT_WORDS[curtainMode].label,
+            <div className="flex flex-col gap-1.5 py-1">
+              <SegmentedToggle
+                value={curtainMode}
+                options={CURTAIN_AT.map((v) => ({ value: v, label: CURTAIN_AT_WORDS[v].label }))}
+                onChange={(mode) => apply((s) => updateEntrance(s, door.id, curtainAtPatch(mode)))}
+                ariaLabel={window ? "הווילון מול החלון" : "הווילון מול הדלת"}
+                fill
+              />
+              <p className="text-xs text-ink-soft">
+                {glassToTop && curtainMode === "header"
+                  ? `${glassToTop} - אין מקום לכותרת, הווילון נפתח לכל הגובה.`
+                  : glassToTop && curtainMode === "tied"
+                    ? `${glassToTop} - הווילון אסוף לשני הצדדים וקשור, ופתוח עד המוט.`
+                    : CURTAIN_AT_WORDS[curtainMode].hint}
+              </p>
+            </div>,
           ),
-      ], { defaultOpen: ["position", "swing", "glass"] });
+      ], { defaultOpen: ["position", "swing", "door-look", "glass"] });
     return (
       <Bar icon={window ? AppWindow : DoorOpen} title={title} facts={facts} onClose={onClose}>
         <QuickLead icon={MoveHorizontal} label="רוחב" />
@@ -1056,7 +1152,7 @@ export function HallsSelection({
           VENUE_EDGE_LABEL[it.kind],
           <>
             <Segmented label="מה עומד בצד הזה" value={it.kind} options={VENUE_EDGE_KINDS.map((k) => [k, VENUE_EDGE_LABEL[k]] as const)} onChange={(k) => change({ kind: k })} />
-            <Note>{it.kind === "stairs" ? "עלייה לבמה. מספר המדרגות נקבע מהגובה." : "עלייה בשיפוע 1:12 לכיסא גלגלים — האורך נקבע מגובה הבמה."}</Note>
+            <Note>{it.kind === "stairs" ? "עלייה לבמה. מספר המדרגות נקבע מהגובה." : "עלייה בשיפוע 1:12 לכיסא גלגלים - האורך נקבע מגובה הבמה."}</Note>
           </>,
         ),
         it.kind === "stairs" &&
@@ -1078,7 +1174,7 @@ export function HallsSelection({
                 />
               ) : !it.outerFits && it.innerFits ? (
                 <>
-                  <p className="text-sm text-ink">{it.inner ? "פנימי — " : ""}הצד קרוב לקיר: אין מקום לגרם המדרגות מחוץ לבמה, רק בתוכה.</p>
+                  <p className="text-sm text-ink">{it.inner ? "פנימי - " : ""}הצד קרוב לקיר: אין מקום לגרם המדרגות מחוץ לבמה, רק בתוכה.</p>
                   {!it.inner && (
                     <Button size="sm" variant="outline" className="mt-2 w-full" onClick={() => change({ inner: true })}>
                       להעביר לתוך הבמה
@@ -1090,7 +1186,7 @@ export function HallsSelection({
                   {it.inner ? "בתוך הבמה." : "מחוץ לבמה."} {it.innerFits || it.inner ? "" : "אי אפשר לשקוע מדרגות בצד הזה."}
                 </p>
               )}
-              <Note>מדרגות פנימיות שקועות בתוך קו הבמה — עולים מהרצפה בשפה. זו הדרך היחידה למדרגות בצד שקרוב לקיר.</Note>
+              <Note>מדרגות פנימיות שקועות בתוך קו הבמה - עולים מהרצפה בשפה. זו הדרך היחידה למדרגות בצד שקרוב לקיר.</Note>
             </>,
             !it.inner && !it.outerFits,
           ),
@@ -1123,7 +1219,7 @@ export function HallsSelection({
                 {it.manual && it.risers !== it.autoRisers && <BarButton icon={Undo2} label={`חזרה לאוטומטי (${it.autoRisers})`} onClick={() => change({ risers: null })} />}
                 <NumberField id="edge-r" decimals={0} min={1} max={20} value={it.risers} onChange={(n) => change({ risers: n })} className="w-20" />
               </PanelRow>
-              {it.riserMm > 200 && <p className="text-xs text-alert-ink">מדרגה של {cmOf(it.riserMm)} ס״מ גבוהה לעלייה — כדאי להוסיף מדרגה.</p>}
+              {it.riserMm > 200 && <p className="text-xs text-alert-ink">מדרגה של {cmOf(it.riserMm)} ס״מ גבוהה לעלייה - כדאי להוסיף מדרגה.</p>}
             </>,
             it.riserMm > 200,
           ),
@@ -1187,7 +1283,7 @@ export function HallsSelection({
         {bound && (
           <>
             <QuickSep />
-            <BarButton icon={Unlink} label="ניתוק מהקירות — נשאר בצורתו, ואפשר להזיז אותו ולשנות את קוויו" onClick={() => patch({ fillsFace: undefined })} />
+            <BarButton icon={Unlink} label="ניתוק מהקירות - נשאר בצורתו, ואפשר להזיז אותו ולשנות את קוויו" onClick={() => patch({ fillsFace: undefined })} />
           </>
         )}
         {canEditOutline(feature) && onToggleOutline && (
@@ -1261,7 +1357,7 @@ export function HallsSelection({
             />
           )}
         </PickRow>
-        {surface && <Note>לכל צורה אחרת: ״עריכת הקווים״ בסרגל — גוררים פינות, מוסיפים ומוחקים.</Note>}
+        {surface && <Note>לכל צורה אחרת: ״עריכת הקווים״ בסרגל - גוררים פינות, מוסיפים ומוחקים.</Note>}
       </>,
     );
   })();
@@ -1275,7 +1371,7 @@ export function HallsSelection({
       SURFACE_MATERIAL_LABEL[surfaceMaterial(feature)],
       <>
         <SurfaceTiles label="" value={surfaceMaterial(feature)} onChange={(mat) => mat && patch(surfaceMaterialPatch(feature, mat))} />
-        {feature.style?.fill && <Note>החלפת החומר מחזירה את הצבע שלו — הגוון שנבחר לחומר הקודם יורד.</Note>}
+        {feature.style?.fill && <Note>החלפת החומר מחזירה את הצבע שלו - הגוון שנבחר לחומר הקודם יורד.</Note>}
         {bound && (
           <Button size="sm" variant="outline" icon={<Unlink className="h-3.5 w-3.5" strokeWidth={2} />} className="mt-2 w-full" onClick={() => patch({ fillsFace: undefined })}>
             ניתוק מהקירות
@@ -1310,7 +1406,7 @@ export function HallsSelection({
             <NumberField id="feature-h" decimals={0} min={0} step={10} commitOnBlur hideZero={feature.kind === "pool"} placeholder={feature.kind === "pool" ? "שקועה" : undefined} value={cmOf(feature.heightMm)} onChange={(cm) => patch({ heightMm: Math.round(cm * 10) })} className="w-20" />
           </PanelRow>
         )}
-        {feature.kind === "pool" && <Note>ריק — הבריכה שקועה ברצפה. גובה — הדופן עומדת מעל הרצפה והמים מעט מתחת לראשה (בתלת־ממד).</Note>}
+        {feature.kind === "pool" && <Note>ריק - הבריכה שקועה ברצפה. גובה - הדופן עומדת מעל הרצפה והמים מעט מתחת לראשה (בתלת־ממד).</Note>}
         {/* A ח's counter (and a curved bar's band) is a depth of its own. */}
         {band !== null && (
           <>
@@ -1354,12 +1450,12 @@ export function HallsSelection({
           <PanelRow label="עומק כיסא (ס״מ)" htmlFor="seat-d">
             <NumberField id="seat-d" decimals={0} min={30} max={120} step={5} commitOnBlur value={cmOf(chair.depthMm)} onChange={(cm) => patch(seatingPatch(feature, { chairDepthMm: cm * 10 }))} className="w-20" />
           </PanelRow>
-          <Note>הכיסאות של המקום עצמו: כך הם מצוירים כאן, בכל סקיצה ובהדפסה. גוון הכיסאות — ב״מראה״.</Note>
+          <Note>הכיסאות של המקום עצמו: כך הם מצוירים כאן, בכל סקיצה ובהדפסה. גוון הכיסאות - ב״מראה״.</Note>
         </>,
       ),
     );
   }
-  if (isLed) kindGroups.push(G("led", Zap, "פס לד", ltr(`${m(ledLengthMm(structure, feature))} מ׳`), <VenueLedPopover bare feature={feature} structure={structure} apply={apply} />));
+  if (isLed) kindGroups.push(G("led", Zap, "פס לד", ltr(`${m(ledLengthMm(structure, feature))} מ׳`), <VenueLedPopover bare feature={feature} structure={structure} writes={writes} />));
   if (isCurtain)
     kindGroups.push(
       G(
@@ -1387,7 +1483,7 @@ export function HallsSelection({
               <PanelRow label="גובה (ס״מ, 0 = עד התקרה)" htmlFor="curtain-h">
                 <NumberField id="curtain-h" decimals={0} min={0} step={10} commitOnBlur value={cmOf(feature.heightMm)} onChange={(cm) => patch({ heightMm: Math.round(cm * 10) })} className="w-20" />
               </PanelRow>
-              <Note>הווילון תלוי על הקיר וזז איתו. בסקיצה אפשר להסיר אותו לאירוע אחד או להחליף אותו בווילון מהקטלוג — המתחם עצמו לא משתנה.</Note>
+              <Note>הווילון תלוי על הקיר וזז איתו. בסקיצה אפשר להסיר אותו לאירוע אחד או להחליף אותו בווילון מהקטלוג - המתחם עצמו לא משתנה.</Note>
             </>
           ) : curtainLine ? (
             <VenueRailFields feature={feature} line={curtainLine} apply={apply} />
@@ -1421,7 +1517,7 @@ export function HallsSelection({
           <PanelRow label="טבעת בסיס (ס״מ)" htmlFor="column-base">
             <NumberField id="column-base" decimals={0} min={0} step={5} commitOnBlur value={column.baseMm ? cmOf(column.baseMm) : 0} onChange={(cm) => patch(columnPatch(feature, { baseMm: cm * 10 }))} className="w-20" />
           </PanelRow>
-          <Note>הבסיס המרובע או העגול שהעמוד עומד עליו הוא האלמנט עצמו — הגודל שלו ב״מידות״. עמוד ברוחב הבסיס הוא עמוד בלי בסיס; טבעת 0 היא בלי טבעת.</Note>
+          <Note>הבסיס המרובע או העגול שהעמוד עומד עליו הוא האלמנט עצמו - הגודל שלו ב״מידות״. עמוד ברוחב הבסיס הוא עמוד בלי בסיס; טבעת 0 היא בלי טבעת.</Note>
         </>,
       ),
     );
@@ -1452,7 +1548,7 @@ export function HallsSelection({
               {it.shade && <span className="block text-muted">גוון: {it.shade.name}</span>}
             </span>
           </div>
-          <Note>עותק של הפריט מהקטלוג, שנשמר עם המקום ומצויר כמו בקטלוג. בלי מחיר — לא נספר ולא מתומחר באירועים. שינוי בקטלוג לא משנה אותו.</Note>
+          <Note>עותק של הפריט מהקטלוג, שנשמר עם המקום ומצויר כמו בקטלוג. בלי מחיר - לא נספר ולא מתומחר באירועים. שינוי בקטלוג לא משנה אותו.</Note>
         </>,
       ),
     );
@@ -1473,11 +1569,11 @@ export function HallsSelection({
           <PanelRow label="מספר השולחן" htmlFor="venue-table-number">
             <NumberField id="venue-table-number" decimals={0} min={1} max={999} commitOnBlur value={t.number} onChange={(n) => setTable({ number: Math.max(1, Math.round(n)) })} className="w-20" />
           </PanelRow>
-          {clash && <Note>שולחן אחר כבר נושא את המספר הזה — בסקיצה יקבל אחד מהם את המספר הפנוי הבא.</Note>}
+          {clash && <Note>שולחן אחר כבר נושא את המספר הזה - בסקיצה יקבל אחד מהם את המספר הפנוי הבא.</Note>}
           <PanelRow label="מקומות ישיבה" htmlFor="venue-table-seats">
             <NumberField id="venue-table-seats" decimals={0} min={0} max={60} commitOnBlur value={t.seats} onChange={(n) => setTable({ seats: Math.max(0, Math.round(n)) })} className="w-20" />
           </PanelRow>
-          <Note>פריסת ברירת המחדל של המקום: כל סקיצה חדשה כאן מתחילה עם השולחנות האלה כשולחנות שלה — ממוספרים, עם הכיסאות, וניתנים להזזה ולמחיקה. סקיצות שכבר קיימות לא משתנות.</Note>
+          <Note>פריסת ברירת המחדל של המקום: כל סקיצה חדשה כאן מתחילה עם השולחנות האלה כשולחנות שלה - ממוספרים, עם הכיסאות, וניתנים להזזה ולמחיקה. סקיצות שכבר קיימות לא משתנות.</Note>
         </>,
       ),
     );
@@ -1504,13 +1600,13 @@ export function HallsSelection({
               <PanelRow label="מוגבהת (ס״מ)" htmlFor="rim-raised">
                 <NumberField id="rim-raised" decimals={0} min={0} step={5} commitOnBlur value={cmOf(rim.raisedMm ?? 0)} onChange={(cm) => setRim({ raisedMm: cm * 10 })} className="w-20" />
               </PanelRow>
-              <StyleFields style={rim.style} onChange={(style) => setRim({ style })} strokeWidthDefault={1} fillOnly fillLabel="גוון" />
+              <StyleFields style={rim.style} {...styleWrites(writes, rimStyleWrite(feature.id))} strokeWidthDefault={1} fillOnly fillLabel="גוון" />
             </>
           )}
           <Note>
             {feature.kind === "pool"
-              ? "השפה בתוך קו הבריכה: המים מצטמצמים, והגודל של הבריכה לא משתנה. השפה היא רצפה — המרחק לשולחנות נמדד משפת המים. רוחב 0 — בלי שפה."
-              : "השוליים בתוך קו המשטח: המשטח מצטמצם, והגודל לא משתנה. ״מוגבהת״ — אבן שפה בתלת־ממד. רוחב 0 — בלי שוליים."}
+              ? "השפה בתוך קו הבריכה: המים מצטמצמים, והגודל של הבריכה לא משתנה. השפה היא רצפה - המרחק לשולחנות נמדד משפת המים. רוחב 0 - בלי שפה."
+              : "השוליים בתוך קו המשטח: המשטח מצטמצם, והגודל לא משתנה. ״מוגבהת״ - אבן שפה בתלת־ממד. רוחב 0 - בלי שוליים."}
           </Note>
         </>,
       ),
@@ -1558,14 +1654,14 @@ export function HallsSelection({
         )}
         {open && (
           <div className="mt-2 space-y-1.5">
-            <p className={`text-xs ${warn ? "text-warn-ink" : "text-muted"}`}>{warn ? `${m(gapsMm)} מ׳ של שפה פתוחה — מסומנים באדום בתוכנית.` : `${m(gapsMm)} מ׳ של שפה בלי מדרגות.`}</p>
+            <p className={`text-xs ${warn ? "text-warn-ink" : "text-muted"}`}>{warn ? `${m(gapsMm)} מ׳ של שפה פתוחה - מסומנים באדום בתוכנית.` : `${m(gapsMm)} מ׳ של שפה בלי מדרגות.`}</p>
             <Button size="sm" variant="outline" className="w-full" onClick={() => onFillEdges(feature.id, "stairs")}>
               מדרגות בכל הצדדים הפתוחים
             </Button>
           </div>
         )}
         <div className="mt-3">
-          <span className="mb-1 block text-xs font-medium text-ink-soft">הוספה — ואז לחיצה על צד הבמה</span>
+          <span className="mb-1 block text-xs font-medium text-ink-soft">הוספה - ואז לחיצה על צד הבמה</span>
           <div className="grid grid-cols-2 gap-1">
             {VENUE_EDGE_KINDS.map((k) => (
               <Button key={k} size="sm" variant={picking === k ? "primary" : "soft"} icon={<Plus className="h-3.5 w-3.5" strokeWidth={2.25} />} onClick={() => onStartEdge(feature.id, k)}>
@@ -1603,7 +1699,7 @@ export function HallsSelection({
     nameGroup,
     ...kindGroups,
     edgesGroup,
-    !isLed && styleGroup(feature.style, (style) => patch({ style }), surface || feature.kind === "plant" || seating || isCurtain),
+    !isLed && styleGroup(feature.style, featuresStyleWrite([feature.id]), surface || feature.kind === "plant" || seating || isCurtain),
     sketchGroup,
     zoneGroup,
   ], { defaultOpen: surface ? ["material", "shape"] : ["shape", "size", "plant", "climb", "rows", "span", "led", "table"] });
@@ -1662,7 +1758,7 @@ function VenueRailFields({ feature, line, apply }: { feature: StructureFeature; 
             }}
           />
         </label>
-        <Note>{`מוט עומד על עמודים בכל קצה ופינה. בלי עמוד בקצה — הזרוע יוצאת מהעמוד האחרון, עד ${CANTILEVER_MAX_MM / 1000} מ׳. גוררים את קצוות המוט על הקנבס.`}</Note>
+        <Note>{`מוט עומד על עמודים בכל קצה ופינה. בלי עמוד בקצה - הזרוע יוצאת מהעמוד האחרון, עד ${CANTILEVER_MAX_MM / 1000} מ׳. גוררים את קצוות המוט על הקנבס.`}</Note>
       </>
     );
   }
@@ -1768,7 +1864,7 @@ function PergolaPopover({ bare = false, feature, onPatch }: { bare?: boolean; fe
         </PanelRow>
       )}
       <Note>
-        {legs === "auto" ? "העמודים עומדים בפינות הקו (ולאורך קשת — כל כ־3 מ׳). " : ""}הרפפות שומרות על המרווח כשמשנים את הגודל. שולחנות עומדים מתחתיה — רק העמודים נחשבים למכשול. לצורה אחרת: ״עריכת הקווים״.
+        {legs === "auto" ? "העמודים עומדים בפינות הקו (ולאורך קשת - כל כ־3 מ׳). " : ""}הרפפות שומרות על המרווח כשמשנים את הגודל. שולחנות עומדים מתחתיה - רק העמודים נחשבים למכשול. לצורה אחרת: ״עריכת הקווים״.
       </Note>
     </>
   );

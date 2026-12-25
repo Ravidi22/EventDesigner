@@ -2561,9 +2561,13 @@ function RugPatternView({
   rx = 0,
   flat,
   footprint,
+  weaveMm,
 }: {
   w: number;
   h: number;
+  /** The short side the weave on a `footprint` is measured against — a JOIN's narrowest rug (EVE-128),
+   *  so an L of runners is never woven deeper than an arm is wide. Default: the shorter of w and h. */
+  weaveMm?: number;
   ink?: string;
   opacity?: number;
   shape?: RugShape;
@@ -2584,7 +2588,7 @@ function RugPatternView({
       );
     }
     // The weave: the same two lines a rectangle's border is drawn with, the outline pulled in.
-    const m = Math.min(w, h);
+    const m = Math.min(w, h, weaveMm ?? Infinity);
     const b1 = Math.min(m * 0.07, 160);
     const b2 = Math.min(m * 0.12, 260);
     const line = { fill: "none", stroke: ink, vectorEffect: "non-scaling-stroke" as const, strokeWidth: 1 };

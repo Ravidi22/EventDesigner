@@ -6,7 +6,7 @@
 // Better Auth adds, without touching the server actions.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { refusedPublicly } from "./public-routes";
+import { disabledLanding, refusedPublicly } from "./public-routes";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) {
@@ -88,6 +88,42 @@ assert(post("/api/auth/verify-email?token=x"), "…but not by POST");
 assert(post("/api/auth/reset-password/abc123"), "…nor the reset link");
 assert(post("/api/auth/reset-password") && get("/api/auth/reset-password"), "the reset FORM's endpoint (no token) is refused");
 assert(get("/api/auth/reset-password/a/b"), "a reset link has exactly one token segment");
+
+// AI connections (EVE-117): what an AI app reaches, by its own method only.
+assert(!get("/api/auth/oauth2/authorize?client_id=x&response_type=code"), "GET /oauth2/authorize stays open (the browser is sent there)");
+assert(post("/api/auth/oauth2/authorize"), "…but not by POST");
+for (const path of ["/oauth2/register", "/oauth2/token", "/oauth2/revoke"]) {
+  assert(!post(`/api/auth${path}`), `POST ${path} stays open (the AI app's server calls it)`);
+  assert(get(`/api/auth${path}`), `…but not by GET (${path})`);
+}
+// The consent and continue steps go in-process, behind the consent page's own checks; the admin
+// endpoints (clients, consents, resources) and introspection are nobody's from outside.
+for (const path of [
+  "/oauth2/consent",
+  "/oauth2/continue",
+  "/oauth2/introspect",
+  "/oauth2/userinfo",
+  "/oauth2/create-client",
+  "/oauth2/get-clients",
+  "/oauth2/delete-client",
+  "/oauth2/get-consents",
+  "/oauth2/update-consent",
+  "/oauth2/delete-consent",
+  "/oauth2/public-client",
+  "/oauth2/end-session",
+  "/admin/oauth2/create-client",
+  "/admin/oauth2/resources",
+  "/.well-known/oauth-authorization-server",
+]) {
+  assert(post(`/api/auth${path}`) && get(`/api/auth${path}`), `${path} is refused`);
+}
+
+// A mailed link that meets a disabled account lands on the sign-in page, not on JSON (EVE-41).
+assert(disabledLanding("GET", 403, "ACCOUNT_DISABLED") === "/login?error=ACCOUNT_DISABLED", "a disabled person following a link lands on /login");
+assert(disabledLanding("get", 403, "ACCOUNT_DISABLED") === "/login?error=ACCOUNT_DISABLED", "…whatever the method's case");
+assert(disabledLanding("POST", 403, "ACCOUNT_DISABLED") === null, "a POST keeps its answer (the sign-in form reads the code)");
+assert(disabledLanding("GET", 403, "SOMETHING_ELSE") === null, "another 403 is left alone");
+assert(disabledLanding("GET", 200, "ACCOUNT_DISABLED") === null, "only a refusal");
 
 // Not under the auth base path: not this module's to judge.
 assert(!post("/sign-up/email"), "only under the auth base path");

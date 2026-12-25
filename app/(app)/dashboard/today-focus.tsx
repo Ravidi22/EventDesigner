@@ -349,7 +349,7 @@ function TodayMeetings({
           body={
             nextAppointment
               ? `הפגישה הקרובה: ${appointmentLabel(nextAppointment)}, ${formatEventDate(nextAppointment.date)}.`
-              : "אפשר לקבוע פגישה גם לפני שיש אירוע — היכרות ראשונה, סיור במתחם."
+              : "אפשר לקבוע פגישה גם לפני שיש אירוע - היכרות ראשונה, סיור במתחם."
           }
           action={
             <button

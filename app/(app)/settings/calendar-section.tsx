@@ -50,7 +50,7 @@ function redirectNotice(verdict: RedirectVerdict): { tone: "warn" | "bad"; text:
     case "preview":
       return {
         tone: "bad",
-        text: "חיבור ל-Google Calendar אינו זמין בפריסת תצוגה מקדימה (preview) — לכל פריסה כזו כתובת משלה, שאינה רשומה אצל Google. יש להתחבר מהכתובת הראשית של המערכת.",
+        text: "חיבור ל-Google Calendar אינו זמין בפריסת תצוגה מקדימה (preview) - לכל פריסה כזו כתובת משלה, שאינה רשומה אצל Google. יש להתחבר מהכתובת הראשית של המערכת.",
       };
     case "local-in-production":
       return {
@@ -60,7 +60,7 @@ function redirectNotice(verdict: RedirectVerdict): { tone: "warn" | "bad"; text:
     case "host-differs":
       return {
         tone: "warn",
-        text: `כתובת החזרה של Google (${verdict.configured}) שונה מהכתובת שבה המערכת עונה (${verdict.deployment}). אם זו כתובת רשומה בפרויקט ב-Google Cloud — אפשר להתעלם.`,
+        text: `כתובת החזרה של Google (${verdict.configured}) שונה מהכתובת שבה המערכת עונה (${verdict.deployment}). אם זו כתובת רשומה בפרויקט ב-Google Cloud - אפשר להתעלם.`,
       };
   }
 }
@@ -192,7 +192,7 @@ export function CalendarSection({ initialStatus }: { initialStatus: GoogleStatus
           <span dir="ltr" className="mx-1 font-medium text-ink">
             Eve · פגישות
           </span>
-          ותכתוב אליו בלבד — היומן הראשי שלך לא ייגע. ניתן לנתק בכל רגע.
+          ותכתוב אליו בלבד - היומן הראשי שלך לא ייגע. ניתן לנתק בכל רגע.
         </Note>
       ) : (
         <>

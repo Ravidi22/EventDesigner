@@ -140,7 +140,7 @@ export function ProposalReview({
       <aside className="flex w-[340px] shrink-0 flex-col overflow-hidden rounded-lg bg-surface shadow-card">
         <div className="flex items-center gap-2 border-b border-border-soft py-2 ps-4 pe-2">
           <h2 className="min-w-0 flex-1 text-sm font-bold text-ink">שינויים מהלקוח</h2>
-          <CloseButton label="סגירה — להחליט אחר כך" onClick={onClose} />
+          <CloseButton label="סגירה - להחליט אחר כך" onClick={onClose} />
         </div>
         <div className="scroll-slim min-h-0 flex-1 overflow-y-auto p-4">
           <p className="text-[13px] text-muted">
@@ -181,7 +181,7 @@ export function ProposalReview({
                     <span className="min-w-0 flex-1">
                       <span className="block text-[13px] font-semibold text-ink">{w.title}</span>
                       <span className="block text-xs text-muted">{w.detail}</span>
-                      {why && <span className="mt-0.5 block text-xs font-semibold text-warn-ink">{why[0]}{on ? " — יוחלף בגרסת הלקוח" : ""}</span>}
+                      {why && <span className="mt-0.5 block text-xs font-semibold text-warn-ink">{why[0]}{on ? " - יוחלף בגרסת הלקוח" : ""}</span>}
                     </span>
                   </label>
                 </li>
@@ -189,7 +189,7 @@ export function ProposalReview({
             })}
           </ul>
           {merged.renumbered.length > 0 && (
-            <p className="mt-2 text-xs text-muted">שולחן חדש קיבל מספר אחר — המספר שבחר הלקוח כבר תפוס.</p>
+            <p className="mt-2 text-xs text-muted">שולחן חדש קיבל מספר אחר - המספר שבחר הלקוח כבר תפוס.</p>
           )}
 
           <label htmlFor="proposal-reply" className="mt-4 block text-[13px] font-semibold text-ink">
@@ -201,7 +201,7 @@ export function ProposalReview({
             onChange={(e) => setReply(e.target.value)}
             rows={3}
             maxLength={2000}
-            placeholder="למשל: הזזנו את הבר — שולחן 12 נשאר ליד הרחבה בגלל המעבר"
+            placeholder="למשל: הזזנו את הבר - שולחן 12 נשאר ליד הרחבה בגלל המעבר"
             className="mt-1.5 w-full resize-none rounded-md border border-border bg-canvas px-3 py-2 text-sm text-ink placeholder:text-quiet focus-visible:border-accent focus-visible:outline-none"
           />
         </div>
@@ -213,7 +213,7 @@ export function ProposalReview({
           <Button variant="outline" size="sm" onClick={() => void answer(false)} disabled={busy} className="w-full">
             לא לאשר אף שינוי
           </Button>
-          <p className="text-center text-xs text-muted">האישור נכנס לסקיצה כפעולה אחת — Ctrl+Z מבטל אותו.</p>
+          <p className="text-center text-xs text-muted">האישור נכנס לסקיצה כפעולה אחת - Ctrl+Z מבטל אותו.</p>
         </div>
       </aside>
     </div>

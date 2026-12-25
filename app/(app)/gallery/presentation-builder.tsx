@@ -26,6 +26,7 @@ import { fieldLabelClassName } from "@/components/control";
 import { Photo } from "@/components/photo";
 import { ImageDropzone } from "@/components/image-dropzone";
 import { Switch } from "@/components/toggle";
+import { useRoleCan } from "@/components/studio-role-context";
 import { PresentationSlide } from "@/components/presentation-slide";
 
 /** A slide the builder is holding that has no gallery row yet — a template slot, a product the
@@ -75,6 +76,8 @@ export function PresentationBuilder({
   onCancel: () => void;
 }) {
   const { products: allProducts, save: saveProduct } = useCatalog();
+  // A slot's photo becomes its product's only for a role that edits the catalog (not crew, EVE-182).
+  const canCatalog = useRoleCan("catalog");
   const products = useMemo(() => allProducts.filter((p) => !p.archived), [allProducts]);
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p] as const)), [products]);
 
@@ -228,7 +231,7 @@ export function PresentationBuilder({
       // when the slot has no photo of its own.
       for (const id of entries) {
         const d = drafts[id];
-        if (!d?.imageUrl || !d.productId || d.syncProductImage === false) continue;
+        if (!canCatalog || !d?.imageUrl || !d.productId || d.syncProductImage === false) continue;
         const product = productById.get(d.productId);
         if (product && !product.imageUrl) {
           await saveProduct({ ...product, imageUrl: d.imageUrl });
@@ -371,7 +374,7 @@ export function PresentationBuilder({
               ) : (
                 <div className="flex flex-1 items-center justify-center p-6">
                   <p className="max-w-xs text-center text-sm text-muted">
-                    בחרו מוצרים מהקטלוג מימין — כאן תראו בדיוק איך המצגת תיראה ללקוח.
+                    בחרו מוצרים מהקטלוג מימין - כאן תראו בדיוק איך המצגת תיראה ללקוח.
                   </p>
                 </div>
               )}
@@ -382,7 +385,7 @@ export function PresentationBuilder({
             <div className="shrink-0 border-t border-border bg-surface px-3 pb-1.5 pt-1.5">
               <p className="mb-1 text-[11px] font-medium text-muted">
                 שקופיות <span className="nums">({total})</span>
-                {total > 1 ? " — גררו לשינוי הסדר" : ""}
+                {total > 1 ? " - גררו לשינוי הסדר" : ""}
               </p>
               <div className="flex gap-1.5 overflow-x-auto pb-1">
                 {entries.map((id, i) => {
@@ -714,7 +717,7 @@ function SlotInspector({
           value={draft.productId}
           onChange={(v) => onChange({ productId: v })}
           options={[
-            { value: "", label: "ללא — מוצר חופשי" },
+            { value: "", label: "ללא - מוצר חופשי" },
             ...products.map((p) => ({ value: p.id, label: p.name })),
           ]}
           className="w-full"
@@ -740,6 +743,7 @@ function SlotPhoto({
   onChange: (patch: Partial<DraftSlide>) => void;
 }) {
   const productImage = product?.imageUrl;
+  const canCatalog = useRoleCan("catalog");
   const [override, setOverride] = useState(false);
 
   if (productImage && !draft.imageUrl && !override) {
@@ -753,7 +757,7 @@ function SlotPhoto({
         />
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold text-ink">התמונה מגיעה מהמוצר</p>
-          <p className="truncate text-xs text-muted">«{product.name}» — אין צורך להעלות שוב</p>
+          <p className="truncate text-xs text-muted">«{product.name}» - אין צורך להעלות שוב</p>
           <button
             type="button"
             onClick={() => setOverride(true)}
@@ -790,7 +794,7 @@ function SlotPhoto({
         </button>
       )}
 
-      {product && !productImage && draft.imageUrl && (
+      {canCatalog && product && !productImage && draft.imageUrl && (
         <div className="flex items-start gap-2.5">
           <Switch
             className="mt-0.5"
@@ -799,7 +803,7 @@ function SlotPhoto({
             label={`עדכון תמונת המוצר «${product.name}»`}
           />
           <span className="text-xs leading-tight text-ink-soft">
-            עדכנו גם את תמונת המוצר «{product.name}» — כך אין צורך להעלות שוב בקטלוג
+            עדכנו גם את תמונת המוצר «{product.name}» - כך אין צורך להעלות שוב בקטלוג
           </span>
         </div>
       )}
@@ -825,7 +829,7 @@ function HqImageTip() {
     <div className="flex items-start gap-2 rounded-lg border border-accent-line bg-accent-tint/60 p-2.5 text-[11px] leading-relaxed text-ink-soft">
       <Camera className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" strokeWidth={2} />
       <p className="flex-1">
-        כדאי להעלות תמונות באיכות גבוהה — המצגת מוצגת ללקוח על מסך גדול. אפשר לבקש מצלמי האירוע את
+        כדאי להעלות תמונות באיכות גבוהה - המצגת מוצגת ללקוח על מסך גדול. אפשר לבקש מצלמי האירוע את
         הקבצים המקוריים.
       </p>
       <button

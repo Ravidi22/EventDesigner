@@ -175,7 +175,7 @@ export function planCollisions(
     const otherId = on === later ? earlier : later;
     const other = allRows.find((r) => r.event.id === otherId);
     const message = other
-      ? `${collision.message} — ${other.event.clientName}, ${rowDateLabel(other.event.date)}`
+      ? `${collision.message} - ${other.event.clientName}, ${rowDateLabel(other.event.date)}`
       : collision.message;
     notes.set(on, [...(notes.get(on) ?? []), message]);
   }

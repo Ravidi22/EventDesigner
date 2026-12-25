@@ -9,12 +9,18 @@
 // not its catalog, not what it pays anyone else.
 //
 // ⚠ COST SIDE. An order line carries the studio's unit cost, so this module is on the same side of
-// the line as lib/suppliers/ — never imported by a client-facing surface (npm run check:costs).
+// the line as lib/suppliers/ — never imported by a client-facing surface (npm run check:costs). And
+// the studio's half is never crew's (EVE-172): it starts with moneyActor() and refuses crew by a throw.
+// A SUPPLIER's crew reads its inbox without the prices (EVE-182): no line's unit cost.
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentActor } from "@/lib/db/org";
+import { moneyActor } from "@/lib/team/role-guard";
+import { ROLE_CAPABILITIES } from "@/lib/team/types";
 import { orderLines, orders, organizations, studioSettings, suppliers } from "@/lib/db/schema";
-import { isOrderStatus, type IncomingOrder, type Order, type OrderLine, type OrderLineInput, type OrderStatus } from "./types";
+import { notify, studioRecipients } from "@/lib/notifications/write";
+import { shortDay } from "@/lib/notifications/types";
+import { ORDER_STATUS_LABEL, isOrderStatus, type IncomingOrder, type Order, type OrderLine, type OrderLineInput, type OrderStatus } from "./types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -65,6 +71,11 @@ async function linesOf(orderIds: string[]): Promise<Map<string, OrderLine[]>> {
   return out;
 }
 
+/** An order line with no unit cost on it — for a role without the money. */
+function withoutCost({ unitCost: _cost, ...line }: OrderLine): OrderLine {
+  return line;
+}
+
 function costOf(lines: OrderLine[]): { cost: number; costPartial: boolean } {
   let cost = 0;
   let costPartial = false;
@@ -75,11 +86,25 @@ function costOf(lines: OrderLine[]): { cost: number; costPartial: boolean } {
   return { cost, costPartial };
 }
 
+/** The delivery window as a bell line prints it: "12.1", or "12.1 עד 14.1". */
+const windowText = (from: string, to: string) => (from === to ? shortDay(from) : `${shortDay(from)} עד ${shortDay(to)}`);
+
+/** A business's name as it presents itself — its settings' business name, else the organisation's. */
+async function presentedName(organizationId: string): Promise<string> {
+  const [row] = await db()
+    .select({ business: studioSettings.businessName, org: organizations.name })
+    .from(organizations)
+    .leftJoin(studioSettings, eq(studioSettings.organizationId, organizations.id))
+    .where(eq(organizations.id, organizationId))
+    .limit(1);
+  return row?.business?.trim() || row?.org || "";
+}
+
 // ── The studio's half ──────────────────────────────────────────────────────────────────────────
 
-/** Every order this studio sent, newest first. */
+/** Every order this studio sent, newest first. Owners and designers: the lines carry the cost. */
 export async function fetchOrders(): Promise<Order[]> {
-  const { organizationId } = await currentActor();
+  const { organizationId } = await moneyActor();
   const rows = await db()
     .select({ order: orders, supplierName: suppliers.name })
     .from(orders)
@@ -122,13 +147,13 @@ export async function sendOrder(input: {
   note?: string;
   lines: OrderLineInput[];
 }): Promise<Order[]> {
+  const { organizationId } = await moneyActor();
   assertId(input?.supplierId, "supplierId");
   assertDate(input.windowFrom, "windowFrom");
   assertDate(input.windowTo, "windowTo");
   if (input.windowFrom > input.windowTo) throw new Error("windowFrom must not be after windowTo");
   assertLines(input.lines);
   const note = String(input.note ?? "").trim().slice(0, 2000);
-  const { organizationId } = await currentActor();
   const database = db();
 
   const [supplier] = await database
@@ -162,15 +187,25 @@ export async function sendOrder(input: {
       })),
     );
   });
+  // A linked supplier hears of it in their bell and by email (EVE-43). An unlinked one has nobody
+  // to tell: the studio hands that order over itself.
+  if (supplier.linkedOrgId) {
+    await notify(await studioRecipients(supplier.linkedOrgId), {
+      kind: "order.sent",
+      organizationId: supplier.linkedOrgId,
+      eventId: null,
+      payload: { actorName: await presentedName(organizationId), dates: windowText(input.windowFrom, input.windowTo) },
+    });
+  }
   return fetchOrders();
 }
 
 /** The studio's own mark on an order — what it does for a supplier with no account, and the one
  *  way to close an order whose supplier never answered in-app. */
 export async function setOrderStatus(id: string, status: OrderStatus): Promise<Order[]> {
+  const { organizationId } = await moneyActor();
   assertId(id, "id");
   if (!isOrderStatus(status)) throw new Error("bad status");
-  const { organizationId } = await currentActor();
   await db()
     .update(orders)
     .set({ status, answeredAt: new Date() })
@@ -193,6 +228,7 @@ export async function fetchIncomingOrders(): Promise<IncomingOrder[]> {
     .orderBy(desc(orders.sentAt))
     .limit(300);
   const lines = await linesOf(rows.map((r) => r.order.id));
+  const seesMoney = ROLE_CAPABILITIES[actor.role].money;
   return rows.map(({ order: o, studio, businessName, phone }) => ({
     id: o.id,
     studioName: businessName?.trim() || studio,
@@ -205,8 +241,8 @@ export async function fetchIncomingOrders(): Promise<IncomingOrder[]> {
     sentAt: o.sentAt.toISOString(),
     answeredAt: o.answeredAt?.toISOString(),
     // The supplier sees the price they quoted, which is what the studio's cost IS for a marketplace
-    // row. Nothing else of the studio's rides along.
-    lines: lines.get(o.id) ?? [],
+    // row. Nothing else of the studio's rides along — and the supplier's crew not even that (EVE-182).
+    lines: (lines.get(o.id) ?? []).map((l) => (seesMoney ? l : withoutCost(l))),
   }));
 }
 
@@ -217,9 +253,27 @@ export async function answerOrder(id: string, status: OrderStatus, reply?: strin
   if (!isOrderStatus(status) || status === "sent") throw new Error("bad status");
   const actor = await currentActor();
   if (actor.organizationKind !== "supplier") throw new Error("only a supplier answers an order");
-  await db()
+  const note = String(reply ?? "").trim().slice(0, 2000);
+  const [answered] = await db()
     .update(orders)
-    .set({ status, reply: String(reply ?? "").trim().slice(0, 2000), answeredAt: new Date() })
-    .where(and(eq(orders.id, id), eq(orders.supplierOrgId, actor.organizationId)));
+    .set({ status, reply: note, answeredAt: new Date() })
+    .where(and(eq(orders.id, id), eq(orders.supplierOrgId, actor.organizationId)))
+    .returning({ studioOrgId: orders.organizationId, supplierId: orders.supplierId, windowFrom: orders.windowFrom, windowTo: orders.windowTo });
+  if (answered) {
+    // The studio knows this supplier by the name on its OWN suppliers row — say it that way.
+    const [known] = await db().select({ name: suppliers.name }).from(suppliers).where(eq(suppliers.id, answered.supplierId)).limit(1);
+    await notify(await studioRecipients(answered.studioOrgId), {
+      kind: "order.answered",
+      organizationId: answered.studioOrgId,
+      eventId: null,
+      payload: {
+        actorName: known?.name || (await presentedName(actor.organizationId)),
+        status: ORDER_STATUS_LABEL[status],
+        declined: status === "declined",
+        dates: windowText(answered.windowFrom, answered.windowTo),
+        reply: note || undefined,
+      },
+    });
+  }
   return fetchIncomingOrders();
 }

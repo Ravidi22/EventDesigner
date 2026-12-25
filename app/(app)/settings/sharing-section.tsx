@@ -134,7 +134,7 @@ export function SharingSection({
     <div className="flex flex-col gap-3">
       <Panel
         title="שיתוף מתחם"
-        hint="התוכנית של המתחם היא נכס שמשתלם לשתף — מי שעובד באולם הזה יקבל את הקירות והאזורים שציירתם, בלי לצייר אותם מחדש. האירועים, הלקוחות והמחירים שלכם לא נכללים בשיתוף."
+        hint="התוכנית של המתחם היא נכס שמשתלם לשתף - מי שעובד באולם הזה יקבל את הקירות והאזורים שציירתם, בלי לצייר אותם מחדש. האירועים, הלקוחות והמחירים שלכם לא נכללים בשיתוף."
         action={
           <Select
             value={venueId ?? ""}
@@ -183,12 +183,12 @@ export function SharingSection({
                   value={g.role}
                   onChange={(v) => void setGrantRole(g.id, v as VenueRole).then(setGrants)}
                   options={ROLE_OPTIONS}
-                  aria-label={`הרשאה — ${g.name}`}
+                  aria-label={`הרשאה - ${g.name}`}
                   className="w-[130px] shrink-0"
                 />
 
                 <RemoveButton
-                  label={`ביטול גישה — ${g.name}`}
+                  label={`ביטול גישה - ${g.name}`}
                   onClick={() =>
                     void revokeGrant(g.id)
                       .then(setGrants)
@@ -279,7 +279,7 @@ export function SharingSection({
         hint={
           kind === "guest"
             ? "אורח הוא מעצב או מנהל אולם מחוץ לסטודיו שלכם."
-            : "חבר צוות רואה את העסק לפי התפקיד שלו — השיתוף רק מוסיף לו את המתחם."
+            : "חבר צוות רואה את העסק לפי התפקיד שלו - השיתוף רק מוסיף לו את המתחם."
         }
       >
         <ul className="flex flex-col gap-2.5">
@@ -300,7 +300,7 @@ export function SharingSection({
         <div className="mt-5 flex flex-col gap-2.5">
           <Note icon={<Eye className="h-4 w-4" strokeWidth={1.6} />}>
             <strong className="font-semibold text-ink">תפוסה אנונימית.</strong> מי שמשותף למתחם רואה
-            אילו תאריכים תפוסים בו — ולא את שם האירוע, הלקוח או מה מוצב בו. זו הסיבה המעשית לשתף
+            אילו תאריכים תפוסים בו - ולא את שם האירוע, הלקוח או מה מוצב בו. זו הסיבה המעשית לשתף
             מתחם ולא רק להעביר קובץ: שני מעצבים באותו אולם לא יתחייבו על אותו תאריך.
           </Note>
           <Note icon={<Share2 className="h-4 w-4" strokeWidth={1.6} />}>

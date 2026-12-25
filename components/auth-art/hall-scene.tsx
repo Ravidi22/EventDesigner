@@ -150,7 +150,7 @@ function mount(host: HTMLDivElement, th: Palette, speed: number): () => void {
   el("line", { x1: 22, y1: 640, x2: 38, y2: 640 }, dims);
   el("text", { x: 0, y: 0, "text-anchor": "middle", stroke: "none", transform: "translate(18 400) rotate(-90)" }, dims).textContent =
     "21.50 M";
-  el("text", { x: 60, y: 22, stroke: "none" }, dims).textContent = "HALL A — GARDEN WING · 1:100";
+  el("text", { x: 60, y: 22, stroke: "none" }, dims).textContent = "HALL A - GARDEN WING · 1:100";
   for (let i = 0; i < 9; i++) el("line", { x1: 60 + i * 60, y1: 668, x2: 60 + i * 60, y2: 676 }, dims);
 
   // The table's shadow, once the room stands up.

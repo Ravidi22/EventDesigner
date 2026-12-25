@@ -97,6 +97,29 @@ export function lampParts(profile: readonly RevolvePoint[]): { base: Pts; shade:
   return shade.length >= 2 ? { base: p.slice(0, neck + 1), shade } : { base: [], shade: p };
 }
 
+/** How slim a lamp base's STEM is: at most this share of the base's widest ring (plan 2026-12-16 part
+ *  shapes 7, G5). */
+export const STEM_SHARE = 0.4;
+/**
+ * The seam between a lamp base's foot and its stem (G5) — an index into `base` (lampParts' base half,
+ * floor to neck), or null when it has no stem. The stem is the run of points from the neck DOWN whose
+ * radius stays within STEM_SHARE of the base's widest; the seam is that run's lowest point, shared by
+ * the foot below it and the stem above. No stem where the run is the neck alone, where it has no height,
+ * or where it reaches the floor (a ginger jar is all base; a stick is all stem).
+ */
+export function stemSeam(base: readonly RevolvePoint[]): number | null {
+  const last = base.length - 1;
+  if (last < 1) return null;
+  const widest = Math.max(...base.map((p) => p.r));
+  const slim = (p: RevolvePoint) => p.r <= widest * STEM_SHARE + 1e-9;
+  if (!(widest > 0) || !slim(base[last])) return null;
+  let i = last;
+  while (i > 0 && slim(base[i - 1])) i--;
+  if (i === 0 || i === last) return null;
+  if (!(base[last].z > base[i].z + 1e-9) || !(base[i].z > base[0].z + 1e-9)) return null;
+  return i;
+}
+
 /** The shade a lamp STYLE (lib/catalog/symbols.ts LampStyle) is, in the room — the plan has drawn
  *  the four from above all along; the room built the first one whatever was picked. */
 export function lampShadeOf(style: string | undefined): Pts {

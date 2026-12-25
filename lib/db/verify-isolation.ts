@@ -11,7 +11,7 @@
 //
 // Reads no .env file and reaches no outside service (./isolation/env.ts). Refuses any database that is
 // not this machine's or CI's: it creates and deletes organisations.
-import { LOCAL_HOSTS, refusal } from "./isolation/env";
+import { refusal } from "./isolation/env";
 import { actAsUserForScript } from "@/lib/auth/session";
 import { CASES } from "./isolation/cases";
 import { cleanup, rowsOfA, seed, snapshot, sweep, type Actor, type Fixture } from "./isolation/fixture";
@@ -28,7 +28,7 @@ function withTimeout<T>(p: Promise<T>, label: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const hung = new Promise<never>(() => {
     timer = setTimeout(() => {
-      console.error(`\nTIMED OUT after ${TIMEOUT_MS / 1000}s: ${label}. The run stops — a call still running could act as the next case's user.`);
+      console.error(`\nTIMED OUT after ${TIMEOUT_MS / 1000}s: ${label}. The run stops - a call still running could act as the next case's user.`);
       process.exit(1);
     }, TIMEOUT_MS);
   });
@@ -41,7 +41,6 @@ async function main() {
     console.error(why);
     process.exit(2);
   }
-  void LOCAL_HOSTS;
 
   const seedOnly = process.argv.includes("--seed-only");
   const actions = serverActions(process.cwd());
@@ -86,7 +85,7 @@ async function withFixture(run: (f: Fixture) => Promise<number>): Promise<number
   } finally {
     if (fixture) {
       const f = fixture;
-      await cleanup([...f.aOrgs, f.orgB, f.orgB2, f.orgB3], [f.clientC, f.users.clientB], f.filePath);
+      await cleanup([...f.aOrgs, f.orgB, f.orgB2, f.orgB3], [f.clientC, f.users.clientB], [f.filePath, f.logoPath]);
     } else {
       await sweep();
     }
@@ -111,7 +110,7 @@ function counterpart(f: Fixture, actor: Actor): string {
 
 /** An action whose call removes or ends something runs LAST in the control pass, so A's own delete
  *  does not leave the cases after it with nothing to act on. */
-const ENDS = /#(delete|remove|archive|revoke|unshare|cancel|unlink|discard|withdraw|decline|markEventLost)/;
+const ENDS = /#(delete|remove|clear|archive|revoke|unshare|cancel|unlink|discard|withdraw|decline|disconnect|markEventLost)/;
 
 /** Every case called again as A's own person: it must WORK — A's data comes back, A's rows change, the
  *  `expect` flips or the `verify` fails — or B's refusal of it proves nothing (round-1 review). */
@@ -136,7 +135,7 @@ async function controlPass(actions: string[], f: Fixture): Promise<number> {
     } else {
       vacuous++;
       const answer = result instanceof Error ? `threw: ${result.message.slice(0, 160)}` : JSON.stringify(result)?.slice(0, 200);
-      console.error(`  VACUOUS ${key}  — A's own call did nothing either, so B's refusal proves nothing. A got: ${answer}`);
+      console.error(`  VACUOUS ${key}  - A's own call did nothing either, so B's refusal proves nothing. A got: ${answer}`);
     }
   }
   return vacuous;

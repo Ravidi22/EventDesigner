@@ -68,8 +68,8 @@ export function ChairFields({ appearance, onChange }: { appearance: MapAppearanc
       <Segmented<ChairSeat> label="מושב" value={design?.seat ?? "square"} options={CHAIR_SEATS.map((s) => [s, CHAIR_SEAT_LABEL[s]] as [ChairSeat, string])} onChange={(seat) => set({ seat })} />
       <Segmented<ChairSkirt> label="חצאית" value={design?.skirt ?? "none"} options={CHAIR_SKIRTS.map((s) => [s, CHAIR_SKIRT_LABEL[s]] as [ChairSkirt, string])} onChange={(skirt) => set({ skirt })} />
       <Segmented<ChairLegs> label="רגליים" value={design?.legs ?? "straight"} options={CHAIR_LEGS.map((s) => [s, CHAIR_LEGS_LABEL[s]] as [ChairLegs, string])} onChange={(legs) => set({ legs })} />
-      <SwitchRow checked={!!design?.backPanel} onChange={(on) => set({ backPanel: on || undefined })} label="מילוי הגב" hint="מסגרת הגב מלאה בלוח בחומר המושב ובדוגמה שלו — רשת קש בתוך טבעת, לוח בין המוטות." />
-      <Note>צורת הגב — בלשונית ״ציור״ (טבעת, לולאות, נפוליאון, סריג, תונט, וישבון, ברזל מסולסל, גליל, כרית מרחפת). צבע, חומר ודוגמה למסגרת, למושב ולכרית — בעץ החלקים.</Note>
+      <SwitchRow checked={!!design?.backPanel} onChange={(on) => set({ backPanel: on || undefined })} label="מילוי הגב" hint="מסגרת הגב מלאה בלוח בחומר המושב ובדוגמה שלו - רשת קש בתוך טבעת, לוח בין המוטות." />
+      <Note>צורת הגב - בלשונית ״ציור״ (טבעת, לולאות, נפוליאון, סריג, תונט, וישבון, ברזל מסולסל, גליל, כרית מרחפת). צבע, חומר ודוגמה למסגרת, למושב ולכרית - בעץ החלקים.</Note>
     </div>
   );
 }

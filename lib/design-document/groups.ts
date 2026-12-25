@@ -14,25 +14,54 @@ export interface GroupRef {
   id: string;
 }
 
-const memberOf = (doc: DesignDocumentContent, r: GroupRef): { groupId?: string } | undefined =>
+const memberOf = (doc: DesignDocumentContent, r: GroupRef): { groupId?: string; compositeId?: string } | undefined =>
   r.kind === "table" ? doc.tables.find((t) => t.id === r.id) : doc.placements.find((p) => p.id === r.id);
 
 /** Pull whole groups into a selection: touching one member is touching all of them.
  *
  *  Every selection on the canvas runs through this — a click, a shift-click, a rubber-band — which
  *  is what makes a group behave like one thing without a single line of the drag, delete or copy
- *  code having to know groups exist. They were already written to work on a list. */
+ *  code having to know groups exist. They were already written to work on a list.
+ *
+ *  A placed COMPOSITE (./composites.ts, EVE-125) is pulled in the same way, and the two chain: a
+ *  composite holding a block of tables brings the block, and a block one of whose tables is in a
+ *  composite brings the composite. */
 export function expandToGroups(doc: DesignDocumentContent, refs: GroupRef[]): GroupRef[] {
-  const ids = new Set<string>();
-  for (const r of refs) {
-    const g = memberOf(doc, r)?.groupId;
-    if (g) ids.add(g);
-  }
-  if (ids.size === 0) return refs;
+  const groups = new Set<string>();
+  const composites = new Set<string>();
+  const take = (x: { groupId?: string; compositeId?: string } | undefined) => {
+    let grew = false;
+    if (x?.groupId && !groups.has(x.groupId)) {
+      groups.add(x.groupId);
+      grew = true;
+    }
+    if (x?.compositeId && !composites.has(x.compositeId)) {
+      composites.add(x.compositeId);
+      grew = true;
+    }
+    return grew;
+  };
+  for (const r of refs) take(memberOf(doc, r));
+  if (groups.size === 0 && composites.size === 0) return refs;
   const out = [...refs];
-  const missing = (kind: GroupRef["kind"], id: string) => !out.some((r) => r.kind === kind && r.id === id);
-  for (const t of doc.tables) if (t.groupId && ids.has(t.groupId) && missing("table", t.id)) out.push({ kind: "table", id: t.id });
-  for (const p of doc.placements) if (p.groupId && ids.has(p.groupId) && missing("placement", p.id)) out.push({ kind: "placement", id: p.id });
+  const seen = new Set(refs.map((r) => `${r.kind}:${r.id}`));
+  const pull = (x: { groupId?: string; compositeId?: string }) => (!!x.groupId && groups.has(x.groupId)) || (!!x.compositeId && composites.has(x.compositeId));
+  // Until nothing new comes in: a thing brought in by its composite may bring its own group.
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const t of doc.tables) {
+      if (seen.has(`table:${t.id}`) || !pull(t)) continue;
+      seen.add(`table:${t.id}`);
+      out.push({ kind: "table", id: t.id });
+      if (take(t)) grew = true;
+    }
+    for (const p of doc.placements) {
+      if (seen.has(`placement:${p.id}`) || !pull(p)) continue;
+      seen.add(`placement:${p.id}`);
+      out.push({ kind: "placement", id: p.id });
+      if (take(p)) grew = true;
+    }
+  }
   return out;
 }
 
@@ -129,6 +158,30 @@ export interface NumberedUnit {
    *  It is still a table: counted, seated, dressed, packed. It just has no number to print, and
    *  `number` is then whatever it was stored with, which nothing may show. */
   unnumbered?: true;
+  /** A RESERVE unit (DesignTable.reserve, EVE-175): its name on every surface, "R" when it is the
+   *  plan's only reserve unit, else "R1", "R2"… in this list's order. Only ever on an `unnumbered`
+   *  unit — a reserve table is out of the numbering too. A block is a reserve unit when every one of
+   *  its tables is (the rule `unnumbered` follows). */
+  reserve?: string;
+}
+
+/** Is this table a reserve table? Both flags, as the reducer writes them: `reserve` alone, on a
+ *  table that still shows a number, is not one (it could only come from a hand-edited document). */
+export const isReserveTable = (t: Pick<DesignTable, "reserve" | "unnumbered">): boolean => !!t.reserve && !!t.unnumbered;
+
+/** The document without a stray `reserve` (the flag on a table that is not `unnumbered`, which
+ *  names nothing): where a document comes in from outside, a client's proposal save. Same object
+ *  when there is none. */
+export function dropStrayReserve<D extends Pick<DesignDocumentContent, "tables">>(doc: D): D {
+  if (!doc.tables.some((t) => t.reserve && !t.unnumbered)) return doc;
+  return {
+    ...doc,
+    tables: doc.tables.map((t) => {
+      if (!t.reserve || t.unnumbered) return t;
+      const { reserve: _stray, ...rest } = t;
+      return rest;
+    }),
+  };
 }
 
 /** Numbered units in number order, the unnumbered ones after them. */
@@ -144,29 +197,58 @@ export const byUnitOrder = (a: NumberedUnit, b: NumberedUnit) => (a.unnumbered ?
  *  A group nobody numbered falls back to the lowest number its numbered members brought with them,
  *  so a document can never produce an unnumbered unit out of a set of numbered tables. A unit the
  *  designer took out of the numbering (every one of its tables `unnumbered`) is still here — it is
- *  still a table — flagged, and sorted last.
+ *  still a table — flagged, and sorted last; a reserve unit (DesignTable.reserve) is one of those,
+ *  and carries its name ("R", "R1"…) in `reserve`.
  *
  *  Without `benches` no placement is a unit: the readers that have no catalog to hand (the legend of
  *  table dressing kits, the kits themselves, the quote's sections) list tables only, which for them
  *  is also the right answer — a banquette has no dressing kit and is quoted by the metre. */
 export function numberedUnits(doc: DesignDocumentContent, benches?: BenchLookup): NumberedUnit[] {
-  const units: NumberedUnit[] = [];
-  for (const t of doc.tables) {
-    if (!t.groupId) units.push({ id: t.id, number: t.number, tableIds: [t.id], kind: "table", ...(t.unnumbered ? { unnumbered: true as const } : {}) });
-  }
-  for (const g of doc.groups ?? []) {
-    const tables = doc.tables.filter((t) => t.groupId === g.id);
-    if (tables.length === 0) continue; // a group of stages is not a table and has no number
-    const numbered = tables.filter((t) => !t.unnumbered);
-    const number = g.number ?? Math.min(...(numbered.length ? numbered : tables).map((t) => t.number));
-    units.push({ id: g.id, number, tableIds: tables.map((t) => t.id), kind: "group", ...(numbered.length === 0 ? { unnumbered: true as const } : {}) });
-  }
+  const units = tableUnits(doc);
   if (benches) {
     for (const p of doc.placements) {
       if (benchIsNumbered(p, standaloneBench(p, benches))) units.push({ id: p.id, number: p.bench!.number!, tableIds: [], kind: "bench", placementId: p.id });
     }
   }
   return units.sort(byUnitOrder);
+}
+
+/** The table and block units of numberedUnits, unsorted, the reserve ones already named. Needs only
+ *  the tables and the groups, so the reserve labels can be read without the catalog. */
+function tableUnits(doc: Pick<DesignDocumentContent, "tables" | "groups">): NumberedUnit[] {
+  const units: NumberedUnit[] = [];
+  const reserve: NumberedUnit[] = [];
+  for (const t of doc.tables) {
+    if (t.groupId) continue;
+    const unit: NumberedUnit = { id: t.id, number: t.number, tableIds: [t.id], kind: "table", ...(t.unnumbered ? { unnumbered: true as const } : {}) };
+    units.push(unit);
+    if (isReserveTable(t)) reserve.push(unit);
+  }
+  for (const g of doc.groups ?? []) {
+    const tables = doc.tables.filter((t) => t.groupId === g.id);
+    if (tables.length === 0) continue; // a group of stages is not a table and has no number
+    const numbered = tables.filter((t) => !t.unnumbered);
+    const number = g.number ?? Math.min(...(numbered.length ? numbered : tables).map((t) => t.number));
+    const unit: NumberedUnit = { id: g.id, number, tableIds: tables.map((t) => t.id), kind: "group", ...(numbered.length === 0 ? { unnumbered: true as const } : {}) };
+    units.push(unit);
+    if (tables.every(isReserveTable)) reserve.push(unit);
+  }
+  // Named in the order the lists print them (byUnitOrder: by the number each keeps underneath, a tie
+  // in the drawing's own order) — R alone when there is one, so a plan with one reserve table never
+  // says R1 about a table that has no R2.
+  reserve.sort((a, b) => a.number - b.number);
+  for (const [i, u] of reserve.entries()) u.reserve = reserve.length === 1 ? "R" : `R${i + 1}`;
+  return units;
+}
+
+/** Table id → the name of the reserve unit it is in ("R", "R1"…), for every table of every reserve
+ *  unit (a block's members each) — the one place a surface that draws or prints a table reads a
+ *  reserve table's name from; none builds "R" itself. Empty when the plan has no reserve table. */
+export function reserveLabels(doc: Pick<DesignDocumentContent, "tables" | "groups">): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!doc.tables.some((t) => t.reserve)) return out;
+  for (const u of tableUnits(doc)) if (u.reserve) for (const id of u.tableIds) out.set(id, u.reserve);
+  return out;
 }
 
 /** The numbers the plan SHOWS — one per numbered unit, the head table's 0 included. Hidden numbers
@@ -216,8 +298,19 @@ export function isUnnumbered(doc: DesignDocumentContent, table: DesignTable): bo
   return doc.tables.filter((t) => t.groupId === table.groupId).every((t) => t.unnumbered);
 }
 
-/** What a table is called on screen: its unit's number, the head table, or no number at all. */
+/** Is this table a reserve table — on its own, or as a block every table of which is? */
+export function isReserve(doc: Pick<DesignDocumentContent, "tables">, table: DesignTable): boolean {
+  if (!table.groupId) return isReserveTable(table);
+  return doc.tables.filter((t) => t.groupId === table.groupId).every(isReserveTable);
+}
+
+/** What a table is called on screen: its unit's number, the head table, its reserve name ("שולחן R",
+ *  "שולחן R1"), or no number at all. */
 export function tableLabel(doc: DesignDocumentContent, table: DesignTable): string {
+  if (table.reserve) {
+    const r = reserveLabels(doc).get(table.id);
+    if (r) return `שולחן ${r}`;
+  }
   if (isUnnumbered(doc, table)) return "שולחן ללא מספר";
   const n = tableNumber(doc, table);
   return n > 0 ? `שולחן ${n}` : "שולחן ראש";

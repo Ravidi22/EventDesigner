@@ -42,7 +42,10 @@ const wallTops = byType("wall").flatMap((b) => b.parts.map(topOf));
 assert(wallTops.some((h) => near(h, 4000)), "the hall's walls stand 4 m");
 assert(wallTops.some((h) => near(h, KERB_MM)), "the terrace's edges are kerbs");
 const door = byType("door");
-assert(door.flatMap((b) => b.parts).some((q) => near(q.at.z, DOOR_HEIGHT_MM)), "the door has a lintel starting at 2.1 m");
+// The wall over the door is the wall's own face, cut from the floor to 2.1 m (EVE-168): no lintel body.
+const faces = byType("wall").flatMap((b) => b.parts).flatMap((q) => (q.shape === "panel" ? q.face.flatMap((o) => o.outline.map((p) => q.faceHeightMm / 2 - p.y)) : []));
+assert(faces.some((up) => near(up, DOOR_HEIGHT_MM)), "the wall is cut round the door up to 2.1 m");
+assert(!bodies.some((b) => b.id.startsWith("door:")), "the wall over the door is the wall's own face, no lintel body");
 assert(door.filter((b) => b.id.startsWith("door-leaf")).flatMap((b) => b.parts).length === 2, "the double door stands open on two leaves");
 // The terrace's pool is cut out of the lawn it lies in; the hall's floor is whole.
 const terrace = ofId("z-terrace").find((b) => b.tag.type === "floor")!;
@@ -58,8 +61,9 @@ assert(tops.length === 3, `three table bodies (got ${tops.length})`);
 const round = tops.find((b) => b.tag.id === "t1")!;
 assert(round.parts.some((q) => q.shape === "extrude" && near(q.at.z, 720)), "the round table's top is a 30 mm slab whose face is at 750");
 assert(near(round.instances[0].at.x, 5000) && near(round.instances[0].at.y, 5000), "…standing where the document puts it");
-const cloth = byType("cloth").filter((b) => !b.id.startsWith("cloth-hem:")); // a contour's hem bands are the cloth's too
-assert(cloth.length === 1 && minZ(cloth[0].parts) < 1, "the cloth falls to the floor");
+// Top, קונטור and skirt are the cloth's three bodies (EVE-130); the skirt is what reaches the floor.
+const cloth = byType("cloth");
+assert(cloth.length === 3 && minZ(cloth.find((b) => b.id.startsWith("cloth-skirt:"))!.parts) < 1, "the cloth is three parts, its skirt falling to the floor");
 for (const id of ["p-ring", "p-cluster", "p-lamp"]) {
   const b = bodies.find((x) => x.tag.id === id && x.instances.length === 1);
   assert(!!b && near(b.instances[0].at.z, 750), `${id} stands on the table top`);
@@ -137,10 +141,12 @@ assert(!!dance && dance.material.kind === "gloss" && dance.material.colour === "
 const panels = dance.parts.filter((q) => q.shape === "extrude" && near(q.at.z, 12) && q.material?.kind === "gloss");
 assert(panels.length > 4 && panels.every((q) => q.material!.colour !== "#1c1b20"), `…its other panels a shade off on top (${panels.length})`);
 assert(dance.parts.some((q) => q.shape === "extrude" && q.material?.kind === "metal" && (q.holes?.length ?? 0) === 1), "…and a metal trim round its edge");
-// The cloth's hem: the bottom 80 of its fall, gold, over the same folds.
-const hem = bodies.find((b) => b.id.startsWith("cloth-hem:p-cloth"));
-const hemFall = hem?.parts[0];
-assert(!!hem && hem.material.colour === "#c9a24a" && hemFall?.shape === "drape" && hemFall.band?.[0] === 0 && hemFall.band?.[1] === 80, "the cloth's contour is the bottom 80 of its fall, in gold");
+// The cloth's OLD contour (a gold band at the floor) is its קונטור now (EVE-130): the band at the
+// table's edge, in that gold, flat; the skirt below it in the cloth's own fabric; no hem at the floor.
+const contour = bodies.find((b) => b.id === "cloth-contour:p-cloth");
+const skirt = bodies.find((b) => b.id === "cloth-skirt:p-cloth");
+assert(!!contour && contour.material.colour === "#c9a24a" && !contour.material.image && !contour.material.texture && contour.parts[0]?.shape === "drape", "an old cloth contour's gold is the קונטור's colour");
+assert(!!skirt && skirt.material.colour !== "#c9a24a" && !bodies.some((b) => b.id.startsWith("cloth-hem:")), "…the skirt in the cloth's own colour, and no hem band left at the floor");
 const chuppah = ofId("p-chuppah").find((b) => b.tag.type === "item")!;
 assert(chuppah.parts.filter((q) => q.shape === "cylinder" && near(topOf(q), 2600)).length === 4, "the chuppah stands on four poles to 2600");
 const chandelier = ofId("p-chandelier")[0];

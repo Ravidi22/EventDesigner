@@ -25,7 +25,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Point } from "@/lib/studio/hall";
 import type { CanvasLayerContext } from "@/components/plan-canvas";
 import { constrainNext, firstSideAngles, laterSideAngles } from "@/lib/studio/stage-draw";
-import { isTypingTarget } from "@/lib/keyboard";
+import { isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
 import { startPointerGesture } from "@/lib/studio/gesture";
 
 /** A rod shorter than this is a slip of the mouse, not a rod. */
@@ -160,7 +160,7 @@ export function RodDrawPane({
       // A field has the keys (the drape's ״מסילה״ fields stay up in the end panel while it is drawn)
       // and so does a dialog over the plan. Escape goes on to the host's handler, which only blurs
       // the field (lib/keyboard.ts escapeLeavesField); the next one is the tool's.
-      if (isTypingTarget() || (e.target instanceof Element && !!e.target.closest("dialog"))) return;
+      if (isTypingTarget() || keyIsDialogs(e)) return;
       // (A snapped tool — a sail's ties — takes no typed lengths: a tie is where it is tied.)
       if (/^[0-9.]$/.test(e.key) && pts.length > 0 && !snap) setTyped((t) => (t.length < 6 ? t + e.key : t));
       else if (e.key === "Enter") {

@@ -30,7 +30,7 @@ function check(label: string, ok: boolean, detail = "") {
   if (ok) console.log(`  ok   ${label}`);
   else {
     failures++;
-    console.error(`  FAIL ${label}${detail ? ` — ${detail}` : ""}`);
+    console.error(`  FAIL ${label}${detail ? ` - ${detail}` : ""}`);
   }
 }
 

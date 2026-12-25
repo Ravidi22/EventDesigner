@@ -50,8 +50,9 @@ export interface Solid {
   box: { min: V3; max: V3 };
 }
 
-/** Bodies that are the room, not the item. */
-const ROOM = new Set(["ground", "floor", "wall", "door", "window", "ceiling"]);
+/** Bodies that are the room, not the item — and the contact shadow under it (lib/scene/contact.ts),
+ *  which is light, not a part to make. */
+const ROOM = new Set(["ground", "floor", "wall", "door", "window", "ceiling", "contact"]);
 const ORGANIC = new Set(["blob", "bloom", "frond", "leaves", "drape", "ribbon", "sheet"]);
 const RING = 28;
 
@@ -195,6 +196,17 @@ function localOf(part: Part): Local {
         }
         out.rims.push({ pts: front, normal: v(0, 1, 0) }, { pts: back, normal: v(0, -1, 0) });
       }
+      // A flat panel's openings (a ladder back's slots, a medallion's cane): each one's front and back rim,
+      // as the extrude's — the sheet draws the holes the room cuts (a bent panel builds none).
+      if (!part.bendDeg)
+        for (const h of part.holes ?? []) {
+          const hl = flatOutline(h);
+          const at = (p: Point, w: number) => {
+            const q = panelPoint(p.x, w, part.widthMm, t, 0);
+            return v(q.x, q.y, part.faceHeightMm / 2 - p.y);
+          };
+          out.rims.push({ pts: hl.map((p) => at(p, t / 2)), normal: v(0, 1, 0) }, { pts: hl.map((p) => at(p, -t / 2)), normal: v(0, -1, 0) });
+        }
       return out;
     }
     case "ribbon": {
@@ -208,7 +220,8 @@ function localOf(part: Part): Local {
     case "drape": {
       const flare = part.flareMm ?? 0;
       const c = part.outline.reduce((s, p) => ({ x: s.x + p.x / part.outline.length, y: s.y + p.y / part.outline.length }), { x: 0, y: 0 });
-      const foot = part.outline.map((p) => {
+      // A tapered skirt (lib/scene/cloth.ts) stands on its own floor line.
+      const foot = part.foot?.length ? part.foot.map((p) => v(p.x, p.y, 0)) : part.outline.map((p) => {
         const dx = p.x - c.x;
         const dy = p.y - c.y;
         const l = Math.hypot(dx, dy) || 1;
@@ -235,6 +248,50 @@ function localOf(part: Part): Local {
       out.hulls.push([v(0, 0, 0), v(-part.w / 2, mid.y, mid.z), v(part.w / 2, mid.y, mid.z), tip]);
       return out;
     }
+    case "sweep": {
+      // A rod bent along its line: a hull per segment (its radius running from r[0] at the start to r[1]
+      // at the end by the length gone), so a bend shows as the chain it is — a small ball round each BEND,
+      // and the rod's two ENDS closed flat across the line as the room closes them (lib/scene/sweep.ts),
+      // never a ball: a leg's foot ends ON the floor, not r under it (plan 2026-12-16 part shapes 7, the
+      // legs' sheet and part-fit). The section (square, flat, rope) is not drawn apart: the sheet
+      // dimensions the line.
+      const path = part.path;
+      const gone = [0];
+      for (let i = 1; i < path.length; i++) gone.push(gone[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y, path[i].z - path[i - 1].z));
+      const total = gone[gone.length - 1] || 1;
+      const ball = (c: V3, r: number): V3[] => {
+        const pts: V3[] = [v(c.x, c.y, c.z + r), v(c.x, c.y, c.z - r)];
+        for (let k = 1; k < 4; k++) {
+          const a = (Math.PI * k) / 4;
+          pts.push(...circle(r * Math.sin(a), -r * Math.cos(a), 12).map((q) => v(c.x + q.x, c.y + q.y, c.z + q.z)));
+        }
+        return pts;
+      };
+      /** A ring of radius r round `c`, square to direction `d` — a flat end. */
+      const disc = (c: V3, d: V3, r: number): V3[] => {
+        const l = Math.hypot(d.x, d.y, d.z) || 1;
+        const n = v(d.x / l, d.y / l, d.z / l);
+        const a = Math.abs(n.z) < 0.9 ? v(0, 0, 1) : v(1, 0, 0);
+        const u0 = v(a.y * n.z - a.z * n.y, a.z * n.x - a.x * n.z, a.x * n.y - a.y * n.x);
+        const ul = Math.hypot(u0.x, u0.y, u0.z) || 1;
+        const u = v(u0.x / ul, u0.y / ul, u0.z / ul);
+        const w = v(n.y * u.z - n.z * u.y, n.z * u.x - n.x * u.z, n.x * u.y - n.y * u.x);
+        return Array.from({ length: RING }, (_, k) => {
+          const t = (2 * Math.PI * k) / RING;
+          return v(c.x + r * (Math.cos(t) * u.x + Math.sin(t) * w.x), c.y + r * (Math.cos(t) * u.y + Math.sin(t) * w.y), c.z + r * (Math.cos(t) * u.z + Math.sin(t) * w.z));
+        });
+      };
+      const rAt = (i: number) => Math.max(0, part.r[0] + (part.r[1] - part.r[0]) * (gone[i] / total));
+      for (let i = 0; i + 1 < path.length; i++) {
+        const a = path[i];
+        const b = path[i + 1];
+        const d = v(b.x - a.x, b.y - a.y, b.z - a.z);
+        // A bend's ball covers the mitre where two segments meet; an end is the flat disc alone.
+        const at = (p: V3, j: number, bend: boolean) => [...disc(p, d, rAt(j)), ...(bend ? ball(p, rAt(j)) : [])];
+        out.hulls.push([...at(a, i, i > 0), ...at(b, i + 1, i + 2 < path.length)]);
+      }
+      return out;
+    }
     case "leaves": {
       for (const c of part.cards) {
         const h = c.size / 2;
@@ -247,23 +304,74 @@ function localOf(part: Part): Local {
       for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < rows[i].length; j++) out.faces.push([rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j]]);
       return out;
     }
+    case "tube": {
+      const pts = part.points;
+      const r = part.r;
+      const step = (i: number) => {
+        const p = pts[i];
+        const ri = part.radii?.[i] ?? r;
+        return [
+          v(p.x - ri, p.y, p.z),
+          v(p.x + ri, p.y, p.z),
+          v(p.x, p.y - ri, p.z),
+          v(p.x, p.y + ri, p.z),
+          v(p.x, p.y, p.z - ri),
+          v(p.x, p.y, p.z + ri),
+        ];
+      };
+      for (let i = 0; i + 1 < pts.length; i++) out.hulls.push([...step(i), ...step(i + 1)]);
+      if (part.closed && pts.length > 2) out.hulls.push([...step(pts.length - 1), ...step(0)]);
+      return out;
+    }
   }
 }
 
 /** A part's point in its body: leaned, turned, at its place. */
-function partPoint(part: Part, p: V3): V3 {
+export function partPoint(part: Part, p: V3): V3 {
   const tilt = "tiltDeg" in part ? part.tiltDeg : undefined;
   const rot = "rotDeg" in part ? part.rotDeg : undefined;
   return add(turn(lean(p, tilt), rot), part.at);
 }
 /** A body's point where its instance stands. */
-function instancePoint(t: Transform, p: V3): V3 {
+export function instancePoint(t: Transform, p: V3): V3 {
   const s = t.scale ?? 1;
   const q = v((t.mirrored ? -1 : 1) * s * p.x, s * p.y, p.z);
   return add(turn(lean(q, t.tiltDeg), t.rotationDeg), t.at);
 }
 const partNormal = (part: Part, n: V3): V3 => turn(lean(n, "tiltDeg" in part ? part.tiltDeg : undefined), "rotDeg" in part ? part.rotDeg : undefined);
 const instanceNormal = (t: Transform, n: V3): V3 => turn(lean(v(t.mirrored ? -n.x : n.x, n.y, n.z), t.tiltDeg), t.rotationDeg);
+
+/** The box round points — null for none. */
+function boxAround(all: readonly V3[]): { min: V3; max: V3 } | null {
+  if (!all.length) return null;
+  const min = v(Infinity, Infinity, Infinity);
+  const max = v(-Infinity, -Infinity, -Infinity);
+  for (const p of all) {
+    min.x = Math.min(min.x, p.x);
+    min.y = Math.min(min.y, p.y);
+    min.z = Math.min(min.z, p.z);
+    max.x = Math.max(max.x, p.x);
+    max.y = Math.max(max.y, p.y);
+    max.z = Math.max(max.z, p.z);
+  }
+  return { min, max };
+}
+
+/** One primitive's points (its hulls and faces as the sheet samples them) in its body's own frame —
+ *  leaned, turned, at its place. What the shell pass (lib/scene/shell-copies.ts) reads a shell built of
+ *  pieces off: its outer edge at each height. */
+export function partSamples(part: Part): V3[] {
+  const local = localOf(part);
+  return [...local.hulls.flat(), ...local.faces.flat()].map((p) => partPoint(part, p));
+}
+
+/** One primitive's box in its body's own frame — leaned, turned, at its place: a solid's `box` before
+ *  any instance moves it (the cut pass, lib/scene/cut-forms.ts, reads a part's envelope off it). Null for
+ *  a primitive with no points. */
+export function partBox(part: Part): { min: V3; max: V3 } | null {
+  const local = localOf(part);
+  return boxAround([...local.hulls.flat(), ...local.faces.flat()].map((p) => partPoint(part, p)));
+}
 
 /** The bodies of the item in an item scene: drawn, near, not the room. */
 export function itemBodies(scene: Scene): BodyNode[] {
@@ -281,19 +389,9 @@ export function solidsOf(scene: Scene): Solid[] {
         const hulls = local.hulls.map((h) => h.map(w));
         const faces = local.faces.map((f) => f.map(w));
         const rims = local.rims.map((r) => ({ ...r, pts: r.pts.map(w), normal: instanceNormal(inst, partNormal(part, r.normal)) }));
-        const all = [...hulls.flat(), ...faces.flat()];
-        if (!all.length) continue;
-        const min = v(Infinity, Infinity, Infinity);
-        const max = v(-Infinity, -Infinity, -Infinity);
-        for (const p of all) {
-          min.x = Math.min(min.x, p.x);
-          min.y = Math.min(min.y, p.y);
-          min.z = Math.min(min.z, p.z);
-          max.x = Math.max(max.x, p.x);
-          max.y = Math.max(max.y, p.y);
-          max.z = Math.max(max.z, p.z);
-        }
-        out.push({ ...(part.piece !== undefined ? { piece: part.piece } : {}), part, material: part.material ?? body.material, hulls, faces, rims, organic: ORGANIC.has(part.shape), box: { min, max } });
+        const box = boxAround([...hulls.flat(), ...faces.flat()]);
+        if (!box) continue;
+        out.push({ ...(part.piece !== undefined ? { piece: part.piece } : {}), part, material: part.material ?? body.material, hulls, faces, rims, organic: ORGANIC.has(part.shape), box });
       }
     }
   }

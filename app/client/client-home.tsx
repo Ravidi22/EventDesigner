@@ -48,7 +48,7 @@ function NothingShared() {
     <div className="rounded-lg card p-8 text-center">
       <h1 className="font-display text-h2 text-ink text-balance">החשבון שלכם מוכן</h1>
       <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-ink-soft">
-        עדיין לא שותף איתכם אירוע. כשהמעצב ישתף את האירוע שלכם, הוא יופיע כאן — עם התאריך, המתחם
+        עדיין לא שותף איתכם אירוע. כשהמעצב ישתף את האירוע שלכם, הוא יופיע כאן - עם התאריך, המתחם
         והסקיצה שהוכנה עבורכם, שאפשר להזיז בה שולחנות ולשלוח למעצב לאישור.
       </p>
       <p className="mx-auto mt-5 max-w-md text-xs leading-relaxed text-muted">
@@ -69,7 +69,7 @@ function EventList({ events }: { events: ClientEvent[] }) {
             <div key={e.id} className="block rounded-lg card p-6">
               <EventFacts event={e} />
               <p className="mt-5 border-t border-border pt-4 text-sm text-ink-soft">
-                הסטודיו סגר את החשבון ב־Eve, והסקיצה כבר לא זמינה כאן. שאלות על האירוע — לסטודיו.
+                הסטודיו סגר את החשבון ב־Eve, והסקיצה כבר לא זמינה כאן. שאלות על האירוע - לסטודיו.
               </p>
             </div>
           ) : (
@@ -80,7 +80,7 @@ function EventList({ events }: { events: ClientEvent[] }) {
             >
               <EventFacts event={e} />
               <p className="mt-5 flex items-center justify-between gap-3 border-t border-border pt-4 text-sm font-semibold text-accent">
-                לסקיצה של האירוע — לצפייה ולהצעת שינויים
+                לסקיצה של האירוע - לצפייה ולהצעת שינויים
                 <ChevronLeft className="h-4 w-4 shrink-0 transition-transform group-hover:-translate-x-0.5" strokeWidth={1.75} />
               </p>
             </Link>

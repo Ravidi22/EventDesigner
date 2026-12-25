@@ -65,10 +65,12 @@ const highest = heads.reduce((a, b) => (centreOf(b) > centreOf(a) ? b : a));
 const nearest = heads.reduce((a, b) => (Math.hypot(b.at.at.x, b.at.at.y) < Math.hypot(a.at.at.x, a.at.at.y) ? b : a));
 assert(highest === nearest, "the head nearest the middle is the highest — the dome law");
 assert(heads.some((r) => r.key.startsWith("flower:rose:")), "the roses are keyed by kind");
-assert(dome.instanced.some((r) => r.key.startsWith("leaf:")), "the eucalyptus is leaves");
+// The eucalyptus is its SPRIG now (the flower library, step 2 — ./plant-mesh.ts): round leaves in pairs
+// up a thin stem, scaled to the sprig the plan laid, at 0.45 h.
+const euca = dome.instanced.filter((r) => r.key.startsWith("sprig:eucalyptus:"));
+assert(euca.length > 0, "the eucalyptus is its sprig");
 assert(dome.instanced.every((r) => r.castShadow === false), "nothing in an arrangement casts a shadow");
-const leaves = dome.instanced.filter((r) => r.key.startsWith("leaf:"));
-assert(leaves.every((r) => (r.at.scale ?? 1) > 0 && r.at.at.z === 350 * LEAF_Z), "a leaf is the unit leaf scaled to its sprig, drooping at 0.45 h");
+assert(euca.every((r) => (r.at.scale ?? 1) > 0 && r.at.at.z === 350 * LEAF_Z && r.parts[0].shape === "bloom" && r.parts[0].form === "plant-sprig"), "a sprig is the unit sprig scaled to its length, at 0.45 h");
 assert(JSON.stringify(flowerBuild(spec, 350, tag)) === JSON.stringify(dome), "the same spec builds the same twice");
 const mass = dome.parts.find((p): p is Extract<Part, { shape: "blob" }> => p.shape === "blob");
 assert(!!mass && near(mass.at.z + mass.r * (mass.squash ?? 1), 350 * 0.8) && near(mass.at.z - mass.r * (mass.squash ?? 1), -350 * MASS_SINK) && mass.material?.kind === "petal", "the heads sit in a mass of greenery, its top under theirs (0.8 h), sinking a little into the vase");
@@ -140,9 +142,43 @@ const bud = flowerBuild({ form: "bud", w: 300, h: 300, lines, shade: "#e8bcce", 
 const bottles = bud.parts.filter((p) => p.shape === "cylinder" && p.material?.kind === "glass");
 assert(bottles.length >= 3 && bud.instanced.filter((r) => r.key.startsWith("flower:")).every((r) => Math.abs(centreOf(r) - 270) < 1e-6), "a bud cluster: glass bottles, heads at 0.9 h");
 
+// A single stem of a MODELLED plant is its whole stem (./plant-mesh.ts), cut to the row's height and
+// standing on its foot: heads in the flower's colour, the stem and leaves in the stem green.
 const single = flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "rose", qty: 1 }], shade: "#e8bcce", seed: 1 }, 500, tag);
-const sHead = single.instanced.find((r) => r.key.startsWith("flower:rose:"));
-assert(!!sHead && Math.abs(centreOf(sHead) + 80 * 0.47 - 500) < 1e-6 && single.parts.some((p) => p.shape === "cylinder"), "a single stem: one head topping at h on a stem");
+const sStem = single.instanced.find((r) => r.key.startsWith("stem:rose:"));
+assert(!!sStem && sStem.at.at.z === 0 && sStem.parts.length === 2 && sStem.parts.every((p) => p.shape === "bloom" && p.r === 500) && single.parts.length === 0, "a single rose: its whole stem, 500 tall, from its foot");
+assert(sStem!.parts[0].material?.colour === "#e8bcce" && sStem!.parts[1].material?.kind === "foliage", "…its head in the shade, its stem and leaves green");
+// A kind with no plant (a filler) keeps its head on a stick.
+const filler = flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "filler", qty: 1 }], shade: "#e8bcce", seed: 1 }, 500, tag);
+const tHead = filler.instanced.find((r) => r.key.startsWith("flower:filler:"));
+assert(!!tHead && Math.abs(centreOf(tHead) + 80 * 0.47 - 500) < 1e-6 && filler.parts.some((p) => p.shape === "cylinder"), "a single filler (no plant): one head topping at h on a stem");
+// A lavender is batch 4's: its whole stem now.
+assert(flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "lavender", qty: 1 }], shade: "#e8bcce", seed: 1 }, 500, tag).instanced.some((r) => r.key.startsWith("stem:lavender:")), "a single lavender (batch 4): its whole stem");
+// A tulip is batch 2's: its whole stem now.
+const tulip = flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "tulip", qty: 1 }], shade: "#e8bcce", seed: 1 }, 500, tag);
+assert(tulip.instanced.some((r) => r.key.startsWith("stem:tulip:")) && tulip.parts.length === 0, "a single tulip (batch 2): its whole stem");
+// An orchid stem row draws ITS orchid (the trail item carries the line's plant), not a phalaenopsis.
+const dendro = flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "orchid", plant: "dendrobium", qty: 1 }], shade: "#c03c9a", seed: 1 }, 600, tag);
+assert(dendro.instanced.some((r) => r.key.startsWith("stem:dendrobium:")) && !dendro.instanced.some((r) => r.key.includes("phalaenopsis")), "a single dendrobium: its own cane, not a phalaenopsis spray");
+
+// Every orchid line keeps ITS plant — in a stem row or a bud cluster, with or without a label — and
+// never draws as a phalaenopsis (PR #58 review: the single form's trail dropped the line's plant, and
+// the room's fallback turned every orchid into a phalaenopsis spray).
+const phal = (b: { instanced: readonly InstanceRequest[] }) => b.instanced.some((r) => r.key.startsWith("stem:phalaenopsis:") || r.key.startsWith("trail:phalaenopsis:"));
+for (const plant of ["vanda", "cymbidium"]) {
+  for (const form of ["single", "bud"] as const) {
+    for (const t of [tag, { ...tag, label: "סחלב" }]) {
+      assert(!phal(flowerBuild({ form, w: 120, h: 600, lines: [{ kind: "orchid", plant, qty: 1 }], shade: "#e8bcce", seed: 3 }, 600, t)), `a ${plant} ${form}${t.label ? " (labelled)" : ""} is no phalaenopsis`);
+    }
+  }
+}
+// …while an old orchid row with no plant still is one (DECIDE 12).
+assert(phal(flowerBuild({ form: "single", w: 120, h: 600, lines: [{ kind: "orchid", qty: 1 }], shade: "#e8bcce", seed: 3 }, 600, tag)), "an old orchid stem row (no plant) draws a phalaenopsis");
+// A LABELLED stem row (every row in a room has one) of a modelled plant is still its whole stem — the
+// supplier specimen builder (./stem-models.ts) takes only the plants with no model.
+const labelled = { ...tag, label: "ורד" };
+assert(flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "rose", qty: 1 }], shade: "#e8bcce", seed: 1 }, 500, labelled).instanced.some((r) => r.key.startsWith("stem:rose:")), "a labelled single rose: its whole stem");
+assert(!flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "filler", qty: 1 }], shade: "#e8bcce", seed: 1 }, 500, labelled).instanced.some((r) => r.key.startsWith("stem:")), "a labelled single filler (no plant): the specimen builder, no plant stem");
 
 // An ENVELOPE (the base's צללית): the heads on its top and round its side, the mass inside it,
 // never a solid — and no envelope builds exactly what it always built.

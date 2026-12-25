@@ -1,9 +1,15 @@
 // Imported FIRST by lib/db/verify-isolation.ts: the run reaches no outside service. No mail is sent, no
 // bucket or calendar is touched — files go to the local driver's folder, and every vendor seam reads
 // "not configured". The database is the one given in DATABASE_URL, and the runner refuses anything
-// that is not this machine — CI's service container is localhost too. Nothing in the environment
+// that is not this machine — CI's own Postgres is on localhost too. Nothing in the environment
 // switches that off: CI=true used to, and one workflow that read DATABASE_URL from a secret would have
 // run this against a real database (PR #2 review).
+//
+// It also gives the run Next's AsyncLocalStorage (../script-async-storage.ts), so that a view inside
+// db:verify:view-as is marked the way a request is.
+import "../script-async-storage";
+import { whyNotLocal } from "@/lib/db/local-url";
+
 for (const key of [
   "RESEND_API_KEY",
   "EMAIL_FROM",
@@ -22,17 +28,15 @@ for (const key of [
 }
 process.env.BETTER_AUTH_SECRET ??= "isolation-test-only-not-a-secret-0123456789";
 
-export const LOCAL_HOSTS = ["localhost", "127.0.0.1", "::1", "[::1]"];
-
-/** Why this database must not be used, or null. `ci` is only for the message: it allows nothing. */
+/** Why this database must not be used, or null. `ci` is only for the message: it allows nothing.
+ *
+ *  The host is read the way the DRIVER reads it (`whyNotLocal`, lib/db/local-url.ts — PR #110
+ *  re-review): a second "@" or any "," in the authority is refused, every host in postgres.js's own
+ *  list must be this machine, and an empty host (which the driver would fill from PGHOST) is refused. */
 export function refusal(url: string | undefined, ci: boolean): string | null {
-  if (!url) return "DATABASE_URL is not set — point it at a local Postgres (see the script's header).";
-  let host: string;
-  try {
-    host = new URL(url).hostname;
-  } catch {
-    return "DATABASE_URL is not a URL.";
-  }
-  if (LOCAL_HOSTS.includes(host)) return null;
-  return `DATABASE_URL points at ${host}. This test creates and deletes organisations: it runs only against a Postgres on this machine${ci ? " (CI's service container is localhost)" : ""}.`;
+  if (!url) return "DATABASE_URL is not set - point it at a local Postgres (see the script's header).";
+  const why = whyNotLocal(url);
+  if (!why) return null;
+  if (why === "is not a URL") return "DATABASE_URL is not a URL.";
+  return `DATABASE_URL ${why}. This test creates and deletes organisations: it runs only against a Postgres on this machine${ci ? " (CI's own Postgres is on localhost)" : ""}.`;
 }

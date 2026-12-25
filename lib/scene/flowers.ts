@@ -22,14 +22,21 @@
 // over further), spun by its seeded `rot` so no two are stamped. The mass under them is the shade
 // gone dark and green — the depth between flowers — not a pale ball, and two rings of the main
 // bloom dress its side, where the plan (seen from above) lays none.
-import { FALL_FLOOR, FORMS, type FlowerDrawSpec, type FlowerItem, composeFlowers } from "@/lib/catalog/flower-draw";
-import type { FlowerKindId } from "@/lib/catalog/flower-kinds";
+import { FALL_FLOOR, FORMS, type FlowerDrawSpec, type FlowerItem, composeFlowers, lineColours, lineHeadRadius, stemPoint } from "@/lib/catalog/flower-draw";
+import { FLOWER_KIND_BY_ID, type FlowerKindId } from "@/lib/catalog/flower-kinds";
 import { profileAt, profileTop } from "@/lib/element/revolve";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import { foliageMaterial } from "./materials";
 import { seedOf } from "./organic";
+import { type BloomMesh, discInto, emptyMesh, normalise, petalInto, ring, rng } from "./petals";
+import { callaSpadix, HEADED_PLANTS, PLANT_ACCENT, plantHeadAccentMesh, plantHeadMesh, plantSprigAccentMesh, plantSprigMesh, plantStemMesh, SPRIG_PLANTS, STEM_PLANTS, type StemMesh } from "./plant-mesh";
+import { PLANT_BY_ID, PLANT_OF_KIND } from "@/lib/catalog/flower-library";
+import { STEMS_PIECE } from "@/lib/catalog/stem-tools";
 import { leafCards } from "./plants";
-import { type BloomForm, type NodeTag, type Part, type Transform, transform, vec3 } from "./types";
+import { buildSingleSpecimen } from "./stem-models";
+import { type BloomForm, isPlantForm, type NodeTag, type Part, type PlantForm, type Transform, transform, vec3 } from "./types";
+
+export type { BloomMesh } from "./petals";
 
 /** The foliage's colour when the spec has no green of its own (item-symbol.tsx LEAF). */
 const LEAF = "#8fae84";
@@ -169,117 +176,9 @@ const petal = (colour: string) => ({ colour, kind: "petal" as const });
 
 // --- the blooms -----------------------------------------------------------------------------------
 
-/** One petal: a three-wide grid of `rows` along a spine that leaves the axis `base` out at azimuth
- *  `az` (radians), `open` from upright at its foot and `curl` further by its tip (+ out, − in); its
- *  edges brought `cup` of its half-width toward the axis, twisted `twist` by the tip, `len` long and
- *  `wid` half-wide at its widest; shaded `dark` at the foot to `light` at the tip. Units of r. */
-interface Petal {
-  az: number;
-  base: number;
-  z0: number;
-  len: number;
-  wid: number;
-  open: number;
-  curl: number;
-  cup: number;
-  twist: number;
-  rows: number;
-  dark: number;
-  light: number;
-}
-
-/** A bloom's geometry in the plan frame (mm, z up, opening up +z), indexed so each petal is smooth;
- *  `colours` are linear RGB multipliers on the material's colour. */
-export interface BloomMesh {
-  positions: number[];
-  colours: number[];
-  indices: number[];
-}
-
-function petalInto(m: BloomMesh, p: Petal): void {
-  const ex = Math.cos(p.az);
-  const ey = Math.sin(p.az);
-  const start = m.positions.length / 3;
-  let sx = p.base * ex;
-  let sy = p.base * ey;
-  let sz = p.z0;
-  const step = p.len / (p.rows - 1);
-  const angle = (v: number) => p.open + p.curl * v * v;
-  for (let k = 0; k < p.rows; k++) {
-    const v = k / (p.rows - 1);
-    if (k > 0) {
-      const a = angle((k - 0.5) / (p.rows - 1));
-      sx += step * Math.sin(a) * ex;
-      sy += step * Math.sin(a) * ey;
-      sz += step * Math.cos(a);
-    }
-    const a = angle(v);
-    // n: the petal's outer face; d: along its spine; across it, the tangent (−ey, ex).
-    const n = [Math.cos(a) * ex, Math.cos(a) * ey, -Math.sin(a)];
-    const d = [Math.sin(a) * ex, Math.sin(a) * ey, Math.cos(a)];
-    const w = p.wid * Math.pow(Math.sin(Math.PI * (0.12 + 0.8 * v)), 0.6);
-    for (const u of [-1, 0, 1]) {
-      const off = -p.cup * u * u * w + p.twist * u * w * v * v;
-      // The middle of the tip stands a little proud: a rounded petal, not a cut-off strip.
-      const tip = u === 0 && k === p.rows - 1 ? 0.16 * p.len : 0;
-      m.positions.push(sx - u * w * ey + off * n[0] + tip * d[0], sy + u * w * ex + off * n[1] + tip * d[1], sz + off * n[2] + tip * d[2]);
-      const s = (p.dark + (p.light - p.dark) * v) * (u === 0 ? 1 : 0.93);
-      m.colours.push(s, s, s);
-    }
-  }
-  for (let k = 0; k + 1 < p.rows; k++) {
-    for (let j = 0; j < 2; j++) {
-      const a = start + k * 3 + j;
-      m.indices.push(a, a + 1, a + 4, a, a + 4, a + 3);
-    }
-  }
-}
-
-/** `n` petals evenly round the axis from `phase`, each nudged by the bloom's seed. */
-function ring(m: BloomMesh, n: number, phase: number, rnd: () => number, p: Omit<Petal, "az">): void {
-  for (let i = 0; i < n; i++) {
-    const j = rnd() - 0.5;
-    petalInto(m, { ...p, az: phase + (i * 2 * Math.PI) / n + j * 0.35, len: p.len * (1 + j * 0.12), open: p.open + j * 0.12 });
-  }
-}
-
-/** sRGB #rrggbb → linear RGB, which is what a vertex colour multiplies in. */
-function linearOf(hex: string): [number, number, number] {
-  const c = (i: number) => {
-    const v = parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16) / 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  };
-  return [c(0), c(1), c(2)];
-}
-
-/** A face's disc: a low dome fanned from its raised middle, in its own colour. */
-function discInto(m: BloomMesh, radius: number, hex: string): void {
-  const [r, g, b] = linearOf(hex);
-  const start = m.positions.length / 3;
-  m.positions.push(0, 0, radius * 0.35);
-  m.colours.push(r * 0.7, g * 0.7, b * 0.7);
-  const n = 12;
-  for (let i = 0; i < n; i++) {
-    const a = (i * 2 * Math.PI) / n;
-    m.positions.push(radius * Math.cos(a), radius * Math.sin(a), 0);
-    m.colours.push(r, g, b);
-  }
-  for (let i = 0; i < n; i++) m.indices.push(start, start + 1 + i, start + 1 + ((i + 1) % n));
-}
-
-/** mulberry32 — the bloom's petals vary by its seed, the same every time. */
-function rng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 /** A bloom of `form`, scaled so its widest ring is `r` and centred on the middle of its height. */
-export function bloomMesh(form: BloomForm, r: number, seed: number, opts: { petals?: number; disc?: string } = {}): BloomMesh {
+export function bloomMesh(form: BloomForm, r: number, seed: number, opts: { petals?: number; disc?: string; plant?: string; bendDeg?: number } = {}): BloomMesh {
+  if (isPlantForm(form)) return plantFormMesh(form, opts.plant ?? "", r, seed, opts.bendDeg);
   const m: BloomMesh = { positions: [], colours: [], indices: [] };
   const rnd = rng(seed);
   switch (form) {
@@ -335,31 +234,27 @@ export function bloomMesh(form: BloomForm, r: number, seed: number, opts: { peta
   }
   // To the plan's size — the widest ring is r — and centred on the middle of its height, so a head
   // leans and flips about its own middle.
-  let rho = 0;
-  let zLo = Infinity;
-  let zHi = -Infinity;
-  for (let i = 0; i < m.positions.length; i += 3) {
-    rho = Math.max(rho, Math.hypot(m.positions[i], m.positions[i + 1]));
-    zLo = Math.min(zLo, m.positions[i + 2]);
-    zHi = Math.max(zHi, m.positions[i + 2]);
-  }
-  const k = rho > 0 ? r / rho : 1;
-  const mid = (zLo + zHi) / 2;
-  for (let i = 0; i < m.positions.length; i += 3) {
-    m.positions[i] *= k;
-    m.positions[i + 1] *= k;
-    m.positions[i + 2] = (m.positions[i + 2] - mid) * k;
-  }
+  normalise(m, r);
   return m;
 }
 
 /** The arrangement described by `spec` (composeFlowers' layout, in the footprint frame) as a
  *  build whose heads are instanced per (kind, colour) across the room. `heightMm` is the row's:
  *  the top of the highest head's centre. */
-export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag, opts: { /** How high above the floor it stands — how far a runner's fall hangs. */ dropMm?: number } = {}): ItemBuild {
+export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag, opts: { /** How high above the floor it stands — how far a runner's fall hangs. */ dropMm?: number; /** The vessel it stands in, from its mouth (z = 0) down. */ vessel?: VesselInside } = {}): ItemBuild {
+  if (spec.structure) return structureBuild(spec, tag, opts.vessel);
   const items = composeFlowers(spec);
   const full = !spec.sparse;
   const H = Math.max(20, heightMm);
+  // A stem on its own: its plant's whole stem when the plant is modelled (`singleStem` below, step 2
+  // of the flower library) — else the supplier specimen builder (./stem-models.ts), as before.
+  const modelledStem = spec.form === "single" && items.some((it) => (it.t === "head" || it.t === "fill" || it.t === "green" || it.t === "trail") && STEM_PLANTS.has(plantOfItem(it.t === "trail" ? { kind: "orchid", pl: it.pl } : it) ?? ""));
+  if (spec.form === "single" && tag.label && !modelledStem) {
+    const first = items[0];
+    const kind = spec.lines[0]?.kind ?? "filler";
+    const col = (first && "col" in first ? first.col : undefined) ?? spec.lines[0]?.colour ?? spec.shade ?? LEAF;
+    return buildSingleSpecimen({ kind, name: tag.label, colour: col, w: spec.w, d: spec.h, h: H, seed: spec.seed, tag });
+  }
   const R = Math.min(spec.w, spec.h) / 2;
   const form = spec.form;
   const F = form === "runner" || form === "bud" || form === "single" || form === "shape" ? undefined : FORMS[form];
@@ -438,17 +333,23 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
   /** A head with its centre at `z`, looking out along `outRad` leant `tiltDeg`; spun by its `rot`.
    *  A ball of florets has no face to turn and only spins. */
   const head = (it: Head, z: number, look: { outRad: number; tiltDeg: number }) => {
-    const part = headPart(it);
+    const { key, parts } = headLook(it);
+    const part = parts[0];
     const jitter = ((it.rot * 5.17) % 1) - 0.5;
     const at: Transform = part.shape === "bloom" ? { ...transform(vec3(it.x, it.y, z), deg(look.outRad) - 90), spinDeg: deg(it.rot) } : transform(vec3(it.x, it.y, z), deg(it.rot));
     const tilt = clamp(look.tiltDeg + jitter * 2 * TILT_JITTER, 0, P ? MAX_TILT_ENVELOPE : MAX_TILT);
     if (part.shape === "bloom" && tilt > 0.5) at.tiltDeg = Math.round(tilt * 10) / 10;
-    const req: InstanceRequest = { key: headKey(it.kind, it.col, it.r), parts: [part], material: petal(it.col), tag, at, castShadow: false };
+    const req: InstanceRequest = { key, parts, material: petal(it.col), tag, at, castShadow: false };
     if (it.t === "fill") req.lod = { tier: "near", beyondMm: FILL_LOD_MM };
     build.instanced.push(req);
   };
   const leaf = (it: Green) => {
     if (it.len <= 0) return;
+    const sprig = sprigLook(plantOfItem(it), it.col, it.ang);
+    if (sprig) {
+      build.instanced.push({ key: sprig.key, parts: sprig.parts, material: foliageMaterial(it.col), tag, at: transform(vec3(it.x, it.y, leafZ), deg(it.ang), false, it.len / SPRIG_UNIT_MM), castShadow: false });
+      return;
+    }
     build.instanced.push({
       key: `leaf:${it.col}`,
       // A blade that rises off the mass and arches down, its halves folded up off the midrib —
@@ -466,9 +367,15 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
     radii.forEach((r, k) => {
       const t = (k + 1) / radii.length;
       const z = from - H * 0.4 * t;
+      // A trail with no plant is an old orchid row (DECIDE 12): PLANT_OF_KIND says which plant.
+      const plant = plantOfItem({ kind: "orchid", pl: it.pl }) ?? "phalaenopsis";
+      const model = HEADED_PLANTS.has(plant);
+      const bloom: Part = model ? { shape: "bloom", form: "plant-head", plant, r, at: vec3(0, 0, 0), seed: seedOf(`${plant}:${r}`) } : { shape: "bloom", form: "orchid", r, at: vec3(0, 0, 0), seed: seedOf(`orchid:${r}`) };
+      // A cymbidium's lip is its accent: its own part, in its own colour.
+      const parts: Part[] = model && plant !== "calla" && PLANT_ACCENT[plant] ? [bloom, { ...bloom, form: "plant-head-accent", material: accentMaterial(plant) }] : [bloom];
       build.instanced.push({
-        key: `trail:${it.col}:${r}`,
-        parts: [{ shape: "bloom", form: "orchid", r, at: vec3(0, 0, 0), seed: seedOf(`orchid:${r}`) }],
+        key: model ? `trail:${plant}:${it.col}:${r}` : `trail:${it.col}:${r}`,
+        parts,
         material: petal(it.col),
         tag,
         at: { ...transform(vec3(it.x + Math.cos(it.ang) * it.len * t, it.y + Math.sin(it.ang) * it.len * t, z), deg(it.ang) - 90), tiltDeg: 70 + 8 * k },
@@ -680,6 +587,15 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
     const turn = onFloor ? 0 : (1 - mid) * (lat >= 0 ? 1 : -1) * (alongX ? 1 : -1) * sgn * 1.1;
     head({ ...it, x: alongX ? a : lat, y: alongX ? lat : a }, z, { outRad: outRad + turn, tiltDeg: onFloor ? 25 : t < 0.06 ? 55 : 88 });
   };
+  /** A stem on its own (a supplier's "ורד אוולנש 60 ס״מ"): its plant's whole stem, cut to the row's
+   *  height, when its plant is modelled — else its head on a stick, as before. */
+  const singleStem = (it: { kind?: string; pl?: string; col: string }, x: number, y: number, rot: number): boolean => {
+    const plant = plantOfItem(it);
+    if (!plant || !STEM_PLANTS.has(plant)) return false;
+    const look = stemLook(plant, it.col, H, spec.seed);
+    build.instanced.push({ key: look.key, parts: look.parts, material: look.parts[0].material!, tag, at: transform(vec3(x, y, 0), deg(rot)) });
+    return true;
+  };
   let afterStem = false;
   for (const it of items) {
     switch (it.t) {
@@ -689,6 +605,7 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
           fallen(it, it.fall);
           continue;
         }
+        if (form === "single" && singleStem(it, it.x, it.y, it.rot)) continue;
         const z = headZ(it, afterStem);
         if (coverZ !== undefined && !afterStem && z < coverZ) {
           afterStem = false;
@@ -707,9 +624,12 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
         afterStem = true;
         continue;
       case "green":
+        if (form === "single" && singleStem(it, 0, 0, it.ang)) break;
         leaf(it);
         break;
       case "trail":
+        // A stem row of an orchid is laid as a trail: its whole spray, when its plant is modelled.
+        if (form === "single" && singleStem({ kind: "orchid", pl: it.pl, col: it.col }, 0, 0, it.ang)) break;
         trail(it, P ? Math.max(wideZ, H * 0.4) : form === "bud" ? H * BUD_HEAD : H * 0.75);
         break;
       case "bottle": {
@@ -723,5 +643,279 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
     }
     afterStem = false;
   }
+  return build;
+}
+
+// --- the flower library's plants (./plant-mesh.ts) -------------------------------------------------
+
+/** A stem's three meshes are read by three parts: built once per (plant, length, seed). */
+const stemCache = new Map<string, StemMesh | null>();
+const STEM_CACHE_MAX = 256;
+
+function plantFormMesh(form: PlantForm, plant: string, r: number, seed: number, bendDeg?: number): BloomMesh {
+  switch (form) {
+    case "plant-head":
+      return plantHeadMesh(plant, r, seed) ?? emptyMesh();
+    case "plant-head-accent":
+      return plantHeadAccentMesh(plant, r, seed) ?? emptyMesh();
+    case "plant-sprig":
+      return plantSprigMesh(plant, r, seed) ?? emptyMesh();
+    case "plant-sprig-accent":
+      return plantSprigAccentMesh(plant, r, seed) ?? emptyMesh();
+    default: {
+      const key = `${plant}|${Math.round(r)}|${seed}`;
+      let stem = stemCache.get(key);
+      if (stem === undefined) {
+        if (stemCache.size >= STEM_CACHE_MAX) stemCache.clear();
+        stem = plantStemMesh(plant, r, seed);
+        stemCache.set(key, stem);
+      }
+      if (!stem) return emptyMesh();
+      const m = form === "plant-stem" ? stem.heads : form === "plant-stem-green" ? stem.green : stem.accent;
+      // A caller may scale the mesh it is handed: hand it a copy — arched, for a bent stem.
+      return m ? bentStem({ positions: m.positions.slice(), colours: m.colours.slice(), indices: m.indices.slice() }, r, bendDeg ?? 0) : emptyMesh();
+    }
+  }
+}
+
+/** A whole stem (standing up +z, `len` long) arched `bendDeg` over its length toward its +y — the
+ *  arc lib/catalog/flower-draw.ts stemPoint walks, so a bent stem's head is where the plan draws it.
+ *  Each point at height z goes onto the arc at that length, its sideways offset along the arc's
+ *  normal there. In place; 0 = untouched. */
+export function bentStem(m: BloomMesh, len: number, bendDeg: number): BloomMesh {
+  const k = (bendDeg * Math.PI) / 180 / Math.max(1, len);
+  if (Math.abs(k) < 1e-9) return m;
+  const p = m.positions;
+  for (let i = 0; i < p.length; i += 3) {
+    const y = p[i + 1];
+    const th = k * p[i + 2];
+    p[i + 1] = (1 - Math.cos(th)) / k + y * Math.cos(th);
+    p[i + 2] = Math.sin(th) / k - y * Math.sin(th);
+  }
+  return m;
+}
+
+/** The library plant an item draws as: its line's, else its kind's — so an old row's heads take the
+ *  models too (DECIDE 12). */
+export const plantOfItem = (it: { kind?: string; pl?: string }): string | undefined => it.pl ?? (it.kind ? PLANT_OF_KIND[it.kind as FlowerKindId] : undefined);
+
+/** Each modelled plant's head comes in this many seeded versions, so a dome of roses is not stamped. */
+const HEAD_VARIANTS = 3;
+/** A calla's spadix. */
+const SPADIX = "#e2c14a";
+/** A plant's accent — a disc, anthers, a spadix, berries, a fruit — in its own colour, whatever the
+ *  arrangement's shade (./plant-mesh.ts PLANT_ACCENT). A petal, not a matte: two-sided and shaded by
+ *  its vertex colours like the head it sits on — a one-sided matte disc dropped out of every sunflower
+ *  in the room (the plan frame reaches three mirrored, so its faces point away; seen headless). */
+const accentMaterial = (plant: string): NonNullable<Part["material"]> => petal(PLANT_ACCENT[plant]);
+
+/** The parts and the instance key a head draws with: its plant's model when the plant is modelled
+ *  (./plant-mesh.ts — about its centre, opening up +z, as any bloom), else its kind's head as before. */
+export function headLook(it: { t: string; kind: string; r: number; col: string; rot?: number; pl?: string }): { key: string; parts: Part[] } {
+  const plant = plantOfItem(it);
+  if (plant && HEADED_PLANTS.has(plant)) {
+    const v = Math.floor(Math.abs((it.rot ?? 0) * 7.31)) % HEAD_VARIANTS;
+    const r = Math.max(4, Math.round(it.r));
+    const head = { shape: "bloom" as const, form: "plant-head" as const, plant, r, at: vec3(0, 0, 0), seed: seedOf(`${plant}:${v}`) };
+    const parts: Part[] = [head];
+    if (plant === "calla") {
+      const s = callaSpadix(r);
+      parts.push({ shape: "cylinder", rTop: s.rad * 0.7, rBottom: s.rad, h: s.h, at: vec3(0, 0, s.from), segments: 6, material: { colour: SPADIX, kind: "matte" } });
+    } else if (PLANT_ACCENT[plant]) parts.push({ ...head, form: "plant-head-accent", material: accentMaterial(plant) });
+    return { key: `flower:${plant}:${it.col}:${r}:${v}`, parts };
+  }
+  return { key: headKey(it.kind, it.col, it.r), parts: [headPart(it)] };
+}
+
+/** A sprig's geometry is this long; each green scales it to its own length. */
+export const SPRIG_UNIT_MM = 200;
+const SPRIG_VARIANTS = 2;
+
+/** A modelled green's sprig (./plant-mesh.ts — from the origin along +x, rising and arching over),
+ *  `ang` picking one of its versions; null for a green not modelled yet (it stays one leaf). */
+export function sprigLook(plant: string | undefined, col: string, ang: number): { key: string; parts: Part[] } | null {
+  if (!plant || !SPRIG_PLANTS.has(plant)) return null;
+  const v = Math.floor(Math.abs(ang * 5.17)) % SPRIG_VARIANTS;
+  const sprig: Part = { shape: "bloom", form: "plant-sprig", plant, r: SPRIG_UNIT_MM, at: vec3(0, 0, 0), seed: seedOf(`${plant}:sprig:${v}`) };
+  const parts: Part[] = [sprig];
+  if (PLANT_ACCENT[plant]) parts.push({ ...sprig, form: "plant-sprig-accent", material: accentMaterial(plant) });
+  return { key: `sprig:${plant}:${col}:${v}`, parts };
+}
+
+/** A flower's stem and leaves when no green is named: a fresh stem green. */
+export const STEM_GREEN = "#5e7d47";
+/** A DRIED flower's stalk and leaves: straw, not the fresh stem green (batch 4 — a dried lavender, an
+ *  achillea, a craspedia: green stalks under them read as fresh flowers). */
+export const STEM_DRIED = "#9a9468";
+/** The colour a modelled FLOWER's stem and leaves are drawn in: straw for a dried plant, else green. */
+/** Dried flowers whose stalk stays green as they are sold (בוקי's craspedia: the photograph wins). */
+export const GREEN_DRIED_STALK: ReadonlySet<string> = new Set(["craspedia"]);
+export const stemGreenOf = (plant: string): string => (PLANT_BY_ID[plant]?.dried && !GREEN_DRIED_STALK.has(plant) ? STEM_DRIED : STEM_GREEN);
+
+/** A modelled plant's whole stem `H` tall standing up from its foot (./plant-mesh.ts): its heads in
+ *  `col`, its stem and leaves in the stem green — a green's all in `col` — and a calla's spadix. */
+export function stemLook(plant: string, col: string, H: number, seed: number): { key: string; parts: Part[] } {
+  const len = Math.max(120, Math.round(H / 10) * 10);
+  const flower = HEADED_PLANTS.has(plant);
+  const at = vec3(0, 0, 0);
+  const parts: Part[] = [];
+  if (flower) parts.push({ shape: "bloom", form: "plant-stem", plant, r: len, at, seed, material: petal(col) });
+  parts.push({ shape: "bloom", form: "plant-stem-green", plant, r: len, at, seed, material: foliageMaterial(flower ? stemGreenOf(plant) : col) });
+  if (PLANT_ACCENT[plant]) parts.push({ shape: "bloom", form: "plant-stem-accent", plant, r: len, at, seed, material: accentMaterial(plant) });
+  return { key: `stem:${plant}:${col}:${len}:${seed}`, parts };
+}
+
+// --- a STRUCTURED arrangement: stems in a base (spec 2026-12-15-flower-library, step 3) ------------
+
+/** The inside of the vessel an arrangement stands in, in the arrangement's frame — its mouth at z = 0
+ *  (lib/scene/items.ts vesselInsideOf): how deep its floor is, how wide there, where its water stands
+ *  (0.6 of its height, DECIDE 18) and how wide that is, and whether it is GLASS — the stems are seen
+ *  through it to the floor. */
+export interface VesselInside {
+  depthMm: number;
+  floorR: number;
+  waterZ: number;
+  waterR: number;
+  glass: boolean;
+}
+
+/** A placed stem is instanced per (plant, colour, length in these steps, bend in these, version) —
+ *  DECIDE 14 — so a room of structured arrangements holds a handful of stem geometries. */
+export const STEM_LEN_STEP = 50;
+export const STEM_BEND_STEP = 10;
+const STEM_VERSIONS = 3;
+/** A stem's leaves and green stalk vanish past this distance; its heads stay (the far detail). */
+export const STEM_LOD_MM = FILL_LOD_MM;
+const WATER = { colour: "#d4e6ec", kind: "glass" as const, opacity: 0.3 };
+
+/** The instance requests of one placed stem of a MODELLED plant (./plant-mesh.ts): its heads in `col`,
+ *  then its stalk and leaves (and a calla's spadix) — the second only near (`lod`), so far off the
+ *  heads alone are drawn. A green is all stalk and leaves, drawn at every distance. Keys bucketed by
+ *  the caller (length, bend). */
+export function stemRequests(plant: string, col: string, len: number, bendDeg: number, version: number): Omit<InstanceRequest, "tag" | "at">[] {
+  const seed = seedOf(`${plant}:stem:${version}`);
+  const at = vec3(0, 0, 0);
+  const b = bendDeg ? { bendDeg } : {};
+  const flower = HEADED_PLANTS.has(plant);
+  const tail = `${len}:${bendDeg}:${version}`;
+  const green: Part[] = [{ shape: "bloom", form: "plant-stem-green", plant, r: len, at, seed, ...b, material: foliageMaterial(flower ? stemGreenOf(plant) : col) }];
+  if (PLANT_ACCENT[plant]) green.push({ shape: "bloom", form: "plant-stem-accent", plant, r: len, at, seed, ...b, material: accentMaterial(plant) });
+  if (!flower) return [{ key: `stemgreen:${plant}:${col}:${tail}`, parts: green, material: green[0].material!, castShadow: false }];
+  return [
+    { key: `stemhead:${plant}:${col}:${tail}`, parts: [{ shape: "bloom", form: "plant-stem", plant, r: len, at, seed, ...b, material: petal(col) }], material: petal(col), castShadow: false },
+    { key: `stemgreen:${plant}:${stemGreenOf(plant)}:${tail}`, parts: green, material: green[0].material!, lod: { tier: "near", beyondMm: STEM_LOD_MM }, castShadow: false },
+  ];
+}
+
+/** A straight rod from `a` to `b` (a stem's part under the mouth, an unmodelled plant's stalk). */
+function rod(a: [number, number, number], b: [number, number, number], r: number, material?: Part["material"]): Part | null {
+  const d: [number, number, number] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const h = Math.hypot(d[0], d[1], d[2]);
+  if (h < 5) return null;
+  const part: Part = { shape: "cylinder", rTop: r, rBottom: r, h, at: vec3(a[0], a[1], a[2]), segments: 5, rotDeg: deg(Math.atan2(d[1], d[0])) - 90, tiltDeg: deg(Math.acos(clamp(d[2] / h, -1, 1))) };
+  if (material) part.material = material;
+  return part;
+}
+
+/**
+ * A structured arrangement (FlowerDrawSpec.structure): each stem its plant's whole model cut to its
+ * length, set into its base at its point, along its way out, turned by its spin. The foam is never
+ * seen — it is dressed as the dark leafy depth an automatic arrangement's heads sit in; a vessel is its
+ * own item, and the stems go into its mouth: in GLASS they are seen to its floor, under a water line.
+ * A plant not modelled yet is a stalk and its kind's head, facing along the stem. Deterministic.
+ */
+function structureBuild(spec: FlowerDrawSpec, tag: NodeTag, vessel?: VesselInside): ItemBuild {
+  const st = spec.structure!;
+  const colours = lineColours(spec.lines, spec.shade);
+  const byId = new Map(spec.lines.map((l, i) => [l.id, { line: l, ...colours[i] }] as const).filter(([id]) => !!id));
+  const greenCol = spec.lines.map((l, i) => (FLOWER_KIND_BY_ID[l.kind].role === "green" ? colours[i].col : null)).find((c) => c) ?? LEAF;
+  const build: ItemBuild = { parts: [], material: foliageMaterial(STEM_GREEN), instanced: [], emitters: [] };
+
+  // The base: foam (or a hung ball's core) dressed in the leaves its stems are packed into.
+  const b = st.base;
+  if (b.kind !== "vessel") {
+    const masses: Extract<Part, { shape: "blob" }>[] = [];
+    const deep = petal(massColour(greenCol));
+    if (b.shape === "brick") {
+      const L = Math.max(b.wMm, b.dMm);
+      const along = b.wMm >= b.dMm;
+      const n = clamp(Math.round(L / Math.max(80, Math.min(b.wMm, b.dMm) * 1.6)), 1, 12);
+      const r = Math.max(30, Math.min(b.wMm, b.dMm) * 0.62);
+      for (let k = 0; k < n; k++) {
+        const u = (k + 0.5) / n - 0.5;
+        masses.push({ shape: "blob", r, at: vec3(along ? u * L * 0.9 : 0, along ? 0 : u * L * 0.9, b.hMm * 0.5), seed: spec.seed + k, squash: clamp((b.hMm * 0.7) / r, 0.35, 1.2), lumps: 12, rough: 0.1, detail: 2, material: deep });
+      }
+    } else {
+      const r = Math.max(30, (Math.max(b.wMm, b.dMm) / 2) * 0.95);
+      masses.push({ shape: "blob", r, at: vec3(0, 0, b.kind === "ball" ? b.hMm / 2 : b.hMm * 0.4), seed: spec.seed, squash: b.kind === "ball" ? 1 : clamp((b.hMm * 0.7) / r, 0.35, 1.2), lumps: 15, rough: 0.1, detail: 3, material: deep });
+    }
+    build.parts.push(...masses);
+    const widest = Math.max(...masses.map((m) => m.r));
+    const cards = leafCards(masses, clamp(widest * CARD_SHARE * 0.6, 45, 110), spec.seed);
+    if (cards.length) build.parts.push({ shape: "leaves", at: vec3(0, 0, 0), centre: vec3(0, 0, b.hMm * 0.4), cards, material: { colour: greenCol, kind: "leaves" } });
+  }
+
+  const inGlass = vessel?.glass ? vessel : undefined;
+  const underMouth = foliageMaterial(STEM_GREEN);
+  for (const s of st.stems) {
+    const hit = byId.get(s.line);
+    if (!hit) continue;
+    const { line } = hit;
+    const col = hit.alt && seedOf(s.id) % 100 < 28 ? hit.alt : hit.col;
+    const plant = plantOfItem({ kind: line.kind, pl: line.plant });
+    const role = FLOWER_KIND_BY_ID[line.kind].role;
+    const bend = Math.round((s.bend ?? 0) / STEM_BEND_STEP) * STEM_BEND_STEP;
+    const turn = transform(vec3(s.at[0], s.at[1], s.at[2]), s.az - 90);
+    if (s.tilt > 0.5) turn.tiltDeg = Math.round(s.tilt * 10) / 10;
+    // A bent stem's arc fixes which way it turns: it is not spun (its versions vary it instead).
+    if (!bend && s.spin) turn.spinDeg = Math.round(s.spin);
+    if (plant && STEM_PLANTS.has(plant)) {
+      const len = Math.max(STEM_LEN_STEP, Math.round(s.cutMm / STEM_LEN_STEP) * STEM_LEN_STEP);
+      for (const req of stemRequests(plant, col, len, bend, seedOf(s.id) % STEM_VERSIONS)) build.instanced.push({ ...req, tag, at: turn });
+    } else if (role === "green") {
+      // An unmodelled green: its stalk, and its one leaf where it ends.
+      const tip = stemPoint(s, s.cutMm);
+      const stalk = rod(s.at, stemPoint(s, s.cutMm * 0.5), STEM_R_MM, foliageMaterial(col));
+      if (stalk) build.parts.push(stalk);
+      const len = s.cutMm * 0.55;
+      build.instanced.push({ key: `leaf:${col}`, parts: [{ shape: "frond", len: LEAF_UNIT_MM, w: LEAF_UNIT_MM * LEAF_WIDTH, at: vec3(0, 0, 0), rotDeg: -90, liftDeg: 18, droopDeg: 55, foldDeg: 22 }], material: foliageMaterial(col), tag, at: transform(vec3((tip[0] + s.at[0]) / 2, (tip[1] + s.at[1]) / 2, (tip[2] + s.at[2]) / 2), s.az, false, len / LEAF_UNIT_MM), castShadow: false });
+    } else {
+      // An unmodelled flower: a stalk to its head, which faces along the stem.
+      const rad = lineHeadRadius(line);
+      const centre = stemPoint(s, Math.max(0, s.cutMm - rad));
+      const stalk = rod(s.at, stemPoint(s, Math.max(0, s.cutMm - rad * 1.6)), STEM_R_MM, foliageMaterial(STEM_GREEN));
+      if (stalk) build.parts.push(stalk);
+      const look = headLook({ t: role === "fill" ? "fill" : "head", kind: line.kind, r: rad, col, rot: (s.spin * Math.PI) / 180, ...(plant ? { pl: plant } : {}) });
+      const at: Transform = { ...transform(vec3(centre[0], centre[1], centre[2]), s.az - 90), spinDeg: Math.round(s.spin) };
+      const lean = s.tilt + bend;
+      if (look.parts[0].shape === "bloom" && lean > 0.5) at.tiltDeg = Math.round(lean * 10) / 10;
+      const req: InstanceRequest = { key: look.key, parts: look.parts, material: petal(col), tag, at, castShadow: false };
+      if (role === "fill") req.lod = { tier: "near", beyondMm: FILL_LOD_MM };
+      build.instanced.push(req);
+    }
+    // Through a glass vessel's mouth to its floor: on along the stem's own line, kept inside the glass.
+    if (inGlass && s.at[2] <= 1) {
+      const u = stemPoint({ ...s, bend: 0 }, 1);
+      const dz = u[2] - s.at[2];
+      const back: [number, number] = [-(u[0] - s.at[0]), -(u[1] - s.at[1])];
+      const t = dz > 0.15 ? inGlass.depthMm / dz : inGlass.depthMm * 0.3;
+      let ex = s.at[0] + back[0] * t;
+      let ey = s.at[1] + back[1] * t;
+      const reach = Math.hypot(ex, ey);
+      const lim = Math.max(4, inGlass.floorR * 0.85);
+      if (reach > lim) {
+        ex *= lim / reach;
+        ey *= lim / reach;
+      }
+      const under = rod([ex, ey, s.at[2] - inGlass.depthMm], s.at, STEM_R_MM, underMouth);
+      if (under) build.parts.push(under);
+    }
+  }
+  if (inGlass && inGlass.waterR > 4) build.parts.push({ shape: "cylinder", rTop: inGlass.waterR, rBottom: inGlass.waterR, h: 1.5, at: vec3(0, 0, inGlass.waterZ), segments: 40, material: WATER });
+  // The whole arrangement is ONE part of the item ("סידור הפרחים", lib/catalog/stem-tools.ts STEMS_PIECE):
+  // a click on any stem in the item editor picks it, a double-click opens its part mode. The tag is not
+  // visual (lib/scene/parity-keys.ts NON_VISUAL_PART_KEYS) and keys no instance, so the room shares as before.
+  for (let i = 0; i < build.parts.length; i++) build.parts[i] = { ...build.parts[i], piece: STEMS_PIECE };
+  build.instanced = build.instanced.map((r) => ({ ...r, parts: r.parts.map((q) => ({ ...q, piece: STEMS_PIECE })) }));
   return build;
 }

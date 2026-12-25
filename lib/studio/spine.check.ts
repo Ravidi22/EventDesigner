@@ -2,7 +2,7 @@
 import type { Point } from "@/lib/design-document/types";
 import { footprintOutlines } from "./footprint";
 import { flatRing, signedDistance } from "./label-anchor";
-import { alongSpine, footprintSpine, pointAlong, spanAlong, spineLength, spineParam } from "./spine";
+import { alongRuns, alongSpine, footprintSpine, pointAlong, runsParam, spanAlong, spineLength, spineParam } from "./spine";
 
 // ponytail: self-check. Run: npm run check:spine
 const assert = (c: boolean, m: string) => {
@@ -75,5 +75,20 @@ for (let k = 47; k >= 0; k--) oval.push({ x: 1400 * Math.cos((k * 2 * Math.PI) /
 // (Two concentric rings joined by a hairline — the keyhole the oval-ring builder draws.)
 const ovalSpine = footprintSpine({ kind: "custom", outline: [...oval, oval[0]] });
 assert(spineLength(ovalSpine) > 8000 && spineLength(ovalSpine) < 13000, `a closed ring's spine is one loop round it (${spineLength(ovalSpine).toFixed(0)}mm)`);
+
+// A spine with ARMS (a T of grouped tables, EVE-120): the items are shared among every run by length.
+const bar: Point[] = [{ x: 0, y: -1800 }, { x: 0, y: 2400 }];
+const arm: Point[] = [{ x: 0, y: 0 }, { x: 1200, y: 0 }];
+const plain = alongRuns(bar, [], 4);
+assert(plain.every((p, i) => near(p, alongSpine(bar, 4)[i], 0)), "no arms: alongRuns is alongSpine");
+const shared = alongRuns(bar, [arm], 6);
+const onArm = shared.filter((p) => p.y === 0 && p.x > 0);
+assert(shared.length === 6 && onArm.length === 1, `six on a 4.2m run with a 1.2m arm: five on the run, one on the arm (${onArm.length})`);
+assert(onArm.every((p) => p.x > 100 && p.x < 1200), "…the arm's not on the junction, nor past its end");
+assert(shared.slice(0, 5).every((p) => p.x === 0), "…the run's first, in order");
+assert(alongRuns(bar, [arm], 1).every((p) => p.x === 0), "one item goes on the run, not an arm");
+// …and an item's place along them reads the run first, then the arm.
+assert(runsParam(bar, [arm], { x: 0, y: -1000 }) < runsParam(bar, [arm], { x: 0, y: 2000 }), "along the run, in its order");
+assert(runsParam(bar, [arm], { x: 900, y: 10 }) > spineLength(bar), "…an item on the arm after everything on the run");
 
 console.log("spine: all checks passed");

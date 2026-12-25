@@ -19,13 +19,18 @@
 //
 // ONE ROW PER EVENT, matching what the app does: re-issuing overwrites. The history that matters —
 // which drawings were ever issued — lives in the sealed document versions, not in a pile of quotes.
+//
+// WHO (EVE-172, Ravid 2026-12-25): a quote is money, so every export starts with moneyActor()
+// (lib/team/role-guard.ts) — owners and designers; crew ("בלי מחירים ובלי הצעות מחיר") is refused by
+// a throw. /outputs and the meeting draw no quote document for crew, and never make these calls.
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { currentOrg } from "@/lib/db/org";
-import { issuedQuotes, quoteDrafts } from "@/lib/db/schema";
+import { moneyActor } from "@/lib/team/role-guard";
+import { issuedQuotes } from "@/lib/db/schema";
 import { assertEventOwned } from "@/lib/events/ownership";
 import { sealDocument } from "@/lib/studio/actions";
 import { normalizeLayout, type QuoteLayout } from "./layout";
+import { DRAFT_REVISION, readQuoteDraft, writeQuoteDraft, type DraftWrite, type QuoteDraft } from "./draft-write";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -71,8 +76,8 @@ function assertMoney(value: unknown, field: string): asserts value is number {
 }
 
 export async function fetchIssuedQuote(eventId: string): Promise<IssuedQuote | null> {
+  const { organizationId } = await moneyActor();
   assertId(eventId, "eventId");
-  const organizationId = await currentOrg();
   const [row] = await db()
     .select()
     .from(issuedQuotes)
@@ -88,37 +93,39 @@ export async function fetchIssuedQuote(eventId: string): Promise<IssuedQuote | n
   };
 }
 
-/** The quote being worked on — the designer's choices so far. Null when none were ever made; the
- *  screen then starts from the issued quote's layout, else the defaults. */
-export async function fetchQuoteDraft(eventId: string): Promise<QuoteLayout | null> {
+/** The quote being worked on — the designer's choices so far — and its revision (EVE-154), which
+ *  the screen sends back with every save. Null when none were ever made; the screen then starts from
+ *  the issued quote's layout, else the defaults. */
+export async function fetchQuoteDraft(eventId: string): Promise<QuoteDraft | null> {
+  const { organizationId } = await moneyActor();
   assertId(eventId, "eventId");
-  const organizationId = await currentOrg();
-  const [row] = await db()
-    .select({ layout: quoteDrafts.layout })
-    .from(quoteDrafts)
-    .where(and(eq(quoteDrafts.eventId, eventId), eq(quoteDrafts.organizationId, organizationId)))
-    .limit(1);
-  return row ? normalizeLayout(row.layout) : null;
+  return readQuoteDraft(organizationId, eventId);
 }
 
 /**
  * Store the designer's choices. ⚠ Callers debounce — a note is typed one character at a time.
  * Never touches issued_quotes: a draft is not a quote that went out (see the table's note).
+ *
+ * `since` — the revision the screen's draft was read at ("" = there was none). REQUIRED: the save is
+ * refused with `conflict` and the draft as it now stands when anything else wrote it in between (an
+ * AI app's update_quote_draft, another device), and the screen reloads it and says so. A public
+ * endpoint must not offer the unguarded last-write-wins write (PR #104 review); only the isolation
+ * fixture writes that way, through the plain writeQuoteDraft.
  */
-export async function saveQuoteDraft(eventId: string, layout: QuoteLayout): Promise<void> {
+export async function saveQuoteDraft(eventId: string, layout: QuoteLayout, since: string): Promise<DraftWrite> {
+  const { organizationId } = await moneyActor();
   assertId(eventId, "eventId");
-  const organizationId = await currentOrg();
+  if (typeof since !== "string" || !DRAFT_REVISION.test(since)) throw new Error("since must be a revision");
   await assertEventOwned(organizationId, eventId);
-  const clean = normalizeLayout(layout);
-  await db()
-    .insert(quoteDrafts)
-    .values({ eventId, organizationId, layout: clean })
-    .onConflictDoUpdate({
-      target: quoteDrafts.eventId,
-      setWhere: eq(quoteDrafts.organizationId, organizationId),
-      set: { layout: clean, updatedAt: new Date() },
-    });
+  return writeQuoteDraft(organizationId, eventId, layout, since);
 }
+
+/** What issuing answers (EVE-154, PR #104 QA): the issued quote, with the draft's revision after it
+ *  — or `conflict` and the draft as it now stands, when the draft changed since the screen last read
+ *  or saved it. Then nothing was issued. */
+export type IssueResult =
+  | { layout: QuoteLayout; revision: string; issued: IssuedQuote; conflict?: undefined }
+  | { layout: QuoteLayout; revision: string; conflict: true; issued?: undefined };
 
 /**
  * Issue (or re-issue) the quote for an event.
@@ -127,16 +134,27 @@ export async function saveQuoteDraft(eventId: string, layout: QuoteLayout): Prom
  * quote names can never be edited, so the client's copy and the studio's agree forever, and the
  * next edit opens a new version whose number no longer matches: the indicator lights, correctly,
  * and only for a real change.
+ *
+ * `draftRevision` — the revision of the draft the issued layout was saved or read at ("" = there
+ * was none), REQUIRED (PR #104 QA). The layout issued IS the draft: it is written as the draft AT
+ * that revision, in one transaction with the issued row. When the draft changed since (an AI app's
+ * update_quote_draft, another tab's save) the write is refused, nothing is issued, and the answer is
+ * the draft as it stands. A tab that had not seen the change used to issue its old layout and total
+ * while the client got whatever it printed.
  */
-export async function issueQuote(eventId: string, input: QuoteInput): Promise<IssuedQuote> {
+export async function issueQuote(eventId: string, input: QuoteInput, draftRevision: string): Promise<IssueResult> {
+  const { organizationId } = await moneyActor();
   assertId(eventId, "eventId");
   if (!input || typeof input !== "object") throw new Error("quote must be an object");
   assertMoney(input.total, "total");
   assertMoney(input.discount, "discount");
+  if (typeof draftRevision !== "string" || !DRAFT_REVISION.test(draftRevision)) throw new Error("draftRevision must be a revision");
   const layout = normalizeLayout(input.layout);
 
-  const organizationId = await currentOrg();
   await assertEventOwned(organizationId, eventId);
+  // Moved already (the usual clash): refused before anything is sealed.
+  const before = await readQuoteDraft(organizationId, eventId);
+  if ((before?.revision ?? "") !== draftRevision) return { layout: before?.layout ?? layout, revision: before?.revision ?? "", conflict: true };
   const sealed = await sealDocument(eventId);
 
   const values = {
@@ -152,14 +170,19 @@ export async function issueQuote(eventId: string, input: QuoteInput): Promise<Is
     issuedAt: new Date(),
   };
 
-  await db()
-    .insert(issuedQuotes)
-    .values({ eventId, organizationId, ...values })
-    .onConflictDoUpdate({
-      target: issuedQuotes.eventId,
-      setWhere: eq(issuedQuotes.organizationId, organizationId),
-      set: values,
-    });
-
-  return (await fetchIssuedQuote(eventId))!;
+  // The guarded draft write and the issued row, together: a write that lands in the moment between
+  // the read above and this still refuses the issue (the seal it leaves is harmless, a version no
+  // quote names).
+  const written = await writeQuoteDraft(organizationId, eventId, layout, draftRevision, async (tx) => {
+    await tx
+      .insert(issuedQuotes)
+      .values({ eventId, organizationId, ...values })
+      .onConflictDoUpdate({
+        target: issuedQuotes.eventId,
+        setWhere: eq(issuedQuotes.organizationId, organizationId),
+        set: values,
+      });
+  });
+  if (written.conflict) return { layout: written.layout, revision: written.revision, conflict: true };
+  return { layout: written.layout, revision: written.revision, issued: (await fetchIssuedQuote(eventId))! };
 }

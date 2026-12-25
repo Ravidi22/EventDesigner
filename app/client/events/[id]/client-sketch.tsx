@@ -17,13 +17,13 @@ import { ArrowRight, Eye, EyeOff, Plus, Redo2, RotateCcw, Send, Table2, Trash2, 
 import { CanvasStage, type SelectionRef } from "@/app/(app)/studio/canvas-stage";
 import { amend, dispatch, initHistory, redo, undo, type Action, type History, type RetypedTable } from "@/lib/design-document/actions";
 import { diffDocuments, mergeChanges, type DocChange } from "@/lib/design-document/delta";
-import { expandToGroups, nextTableNumber, tableLabel, tableNumber, duplicateNumbers } from "@/lib/design-document/groups";
+import { expandToGroups, isUnnumbered, nextTableNumber, reserveLabels, tableLabel, tableNumber, duplicateNumbers } from "@/lib/design-document/groups";
 import type { DesignDocumentContent, DesignTable, Point } from "@/lib/design-document/types";
 import { eventPlan } from "@/lib/events/plan";
 import { primeCatalog } from "@/lib/catalog/storage";
 import type { Product } from "@/lib/catalog/types";
 import { defaultVariantId, resolve, seatLookups } from "@/lib/studio/catalog-resolver";
-import { seatCount } from "@/lib/design-document/seat-count";
+import { reserveLine, seatCount } from "@/lib/design-document/seat-count";
 import { copySelection, pasteInto } from "@/lib/studio/clipboard";
 import { ALL_PLANES_VISIBLE } from "@/lib/studio/planes";
 import { tableBox } from "@/components/footprint-shape";
@@ -135,7 +135,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
         try {
           result = await saveProposal(eventId, next, revision.current);
         } catch {
-          result = { error: "השינויים לא נשמרו — בדקו את החיבור" };
+          result = { error: "השינויים לא נשמרו - בדקו את החיבור" };
         }
         if ("error" in result) {
           // A refused write is not retried on a timer: a stale one needs a reload, and a failed one
@@ -181,7 +181,12 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
   const extraOverlay = useCallback((ctx: { mm: (px: number) => number }) => (marks.length ? <SketchDelta marks={marks} mm={ctx.mm} /> : null), [marks]);
 
   // Everyone who sits — at the tables, on the banquettes, on the sofas (lib/design-document/seat-count.ts).
-  const seats = seatCount(doc, seatLookups).total;
+  // A reserve table is not for a guest (EVE-175): it and its places are out of both counts, said on
+  // their own.
+  const count = seatCount(doc, seatLookups);
+  const seats = count.total;
+  const reserve = reserveLine(count);
+  const tables = doc.tables.length - reserveLabels(doc).size;
   const twice = useMemo(() => duplicateNumbers(doc), [doc]);
 
   // ── selection ───────────────────────────────────────────────────────────────────────────────
@@ -488,7 +493,8 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
             {editing && <SaveLabel state={save} />}
           </div>
           <p className="mt-1.5 text-[13px] leading-relaxed text-muted">
-            {ltr(String(doc.tables.length))} שולחנות · {ltr(String(seats))} מקומות
+            {ltr(String(tables))} שולחנות · {ltr(String(seats))} מקומות
+            {reserve && ` · ${reserve}`}
             {sketch.event.guests > 0 && (
               <>
                 {" "}
@@ -503,7 +509,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
               הצעת שינויים בסקיצה
             </Button>
           )}
-          {mode === "view" && !canEdit && <p className="mt-3 text-[13px] text-muted">אפשר לצפות בסקיצה ולהתקרב אליה. להצעת שינויים — בקשו מהמעצב הרשאת עריכה.</p>}
+          {mode === "view" && !canEdit && <p className="mt-3 text-[13px] text-muted">אפשר לצפות בסקיצה ולהתקרב אליה. להצעת שינויים - בקשו מהמעצב הרשאת עריכה.</p>}
 
           {mode === "sent" && (
             <>
@@ -658,20 +664,24 @@ function TableBar({
   return (
     <Bar icon={Table2} title={label} facts={facts} onClose={onClose}>
       {!block && <Rotation value={table.rotation} onChange={(deg) => act({ type: "rotateTable", id: table.id, rotation: deg })} />}
-      <Popover label="מספר" value={ltr(String(number))} tone={duplicateNumber ? "warn" : "default"}>
-        <PanelRow label="מספר השולחן" htmlFor="client-table-number">
-          <NumberField
-            id="client-table-number"
-            value={number}
-            min={0}
-            decimals={0}
-            commitOnBlur
-            className="w-20"
-            onChange={(n) => act(block ? { type: "renumberGroup", groupId: block, number: n } : { type: "renumberTable", id: table.id, number: n })}
-          />
-        </PanelRow>
-        {duplicateNumber && <p className="mt-2 text-caption text-warn-ink">יש עוד שולחן עם המספר הזה</p>}
-      </Popover>
+      {/* A table out of the numbering (a reserve table too, named R in the title) has no number to
+          change — the one it keeps underneath is shown nowhere. */}
+      {!isUnnumbered(doc, table) && (
+        <Popover label="מספר" value={ltr(String(number))} tone={duplicateNumber ? "warn" : "default"}>
+          <PanelRow label="מספר השולחן" htmlFor="client-table-number">
+            <NumberField
+              id="client-table-number"
+              value={number}
+              min={0}
+              decimals={0}
+              commitOnBlur
+              className="w-20"
+              onChange={(n) => act(block ? { type: "renumberGroup", groupId: block, number: n } : { type: "renumberTable", id: table.id, number: n })}
+            />
+          </PanelRow>
+          {duplicateNumber && <p className="mt-2 text-caption text-warn-ink">יש עוד שולחן עם המספר הזה</p>}
+        </Popover>
+      )}
       {!block && (
         <Popover label="מקומות" value={ltr(`${table.seated ?? 0}/${table.seats ?? 0}`)}>
           <PanelRow label="כמה מקומות סביב השולחן" htmlFor="client-table-seats">

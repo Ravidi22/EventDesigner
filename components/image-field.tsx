@@ -98,7 +98,7 @@ export function ImageField({
             onClick={() => picker.current?.click()}
             disabled={uploading}
             aria-label={shown ? "החלפת התמונה" : "בחירת תמונה"}
-            className={`flex items-center justify-center overflow-hidden rounded-md border transition-colors hover:border-accent disabled:cursor-wait ${
+            className={`flex items-center justify-center overflow-hidden rounded-md border transition-colors hover:border-accent ${uploading ? "cursor-wait" : "disabled:cursor-default"} ${
               shown
                 ? "border-border bg-canvas text-muted hover:text-accent"
                 : "border border-dashed border-control-line bg-inset text-ink-soft hover:bg-tray"
@@ -143,7 +143,7 @@ export function ImageField({
           ) : uploading ? (
             <p className="text-ink-soft">מעלה…</p>
           ) : (
-            <p className="text-muted">{hint ?? "JPG, PNG, WebP או AVIF — עד 25MB."}</p>
+            <p className="text-muted">{hint ?? "JPG, PNG, WebP או AVIF - עד 25MB."}</p>
           )}
         </div>
       </div>

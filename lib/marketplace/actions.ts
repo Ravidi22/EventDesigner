@@ -14,16 +14,24 @@
 // (lib/catalog/standard/): a library seeds a catalog, it does not own it afterwards. The copy
 // remembers where it came from (`sourceProductId`) so the drawer can say the supplier changed the
 // price — and that is all the source ever does to it.
+//
+// NEVER CREW'S (EVE-182, Ravid 2026-12-25): a supplier's price is a cost on the studio's side, and crew
+// sees no money — `wholesalePrice` is left out of every answer to a role without it (fetchMarketplace,
+// fetchSourceStatus) — and a copy or a taken price is a catalog write, which crew never makes
+// (addToCatalog and acceptSourcePrice start with catalogActor and throw). /marketplace sends crew home.
 import { notClosed } from "@/lib/account/closure";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentActor } from "@/lib/db/org";
+import { catalogActor } from "@/lib/team/role-guard";
+import { ROLE_CAPABILITIES } from "@/lib/team/types";
 import { revalidateCatalog } from "@/lib/db/revalidate";
 import { organizations, productVariants, products, studioSettings, suppliers } from "@/lib/db/schema";
 import { toProducts, toProductRow, toVariantRows } from "@/lib/catalog/db-mapping";
 import type { Product } from "@/lib/catalog/types";
 import { remapShadeKeys } from "@/lib/catalog/finish";
 import { appearanceFileUrls, mapAppearanceFiles } from "@/lib/catalog/appearance-files";
+import { withCleanPieceDesign } from "@/lib/catalog/piece-look";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { SUPPLIER_CATEGORY_REFUSAL, isSupplierCategory } from "@/lib/catalog/built-in";
 import { knownFlowerOfProduct, type KnownFlower } from "@/lib/catalog/flowers";
@@ -74,12 +82,13 @@ async function profilesOf(orgIds: string[]): Promise<Map<string, MarketSupplier>
 }
 
 /** A supplier's row as the designer may see it: the price moved to the cost side, the supplier's
- *  own procurement fields (their supplier, their cost, their stock) dropped. */
-function asMarketItem(p: Product, supplier: MarketSupplier, inCatalog?: string): MarketItem {
+ *  own procurement fields (their supplier, their cost, their stock) dropped. For a role without the
+ *  money (crew) the price is not carried at all (EVE-182). */
+function asMarketItem(p: Product, supplier: MarketSupplier, inCatalog: string | undefined, seesMoney: boolean): MarketItem {
   const { unitPrice, supplierId: _s, costPrice: _c, stockQty: _q, orderUnit: _ou, orderFactor: _of, ...rest } = p;
   return {
     product: { ...rest, variants: p.variants.map(({ unitPrice: _vp, ...v }) => v) },
-    wholesalePrice: unitPrice,
+    ...(seesMoney ? { wholesalePrice: unitPrice } : {}),
     supplier,
     inCatalog,
   };
@@ -90,6 +99,7 @@ function asMarketItem(p: Product, supplier: MarketSupplier, inCatalog?: string):
 export async function fetchMarketplace(supplierOrgId?: string): Promise<MarketItem[]> {
   if (supplierOrgId !== undefined) assertId(supplierOrgId, "supplierOrgId");
   const actor = await currentActor();
+  const seesMoney = ROLE_CAPABILITIES[actor.role].money;
   const database = db();
 
   const rows = await database
@@ -116,7 +126,7 @@ export async function fetchMarketplace(supplierOrgId?: string): Promise<MarketIt
   return toProducts(productRows, variantRows)
     .map((p, i) => {
       const supplier = profiles.get(productRows[i].organizationId);
-      return supplier ? asMarketItem(p, supplier, copyOf.get(p.id)) : null;
+      return supplier ? asMarketItem(p, supplier, copyOf.get(p.id), seesMoney) : null;
     })
     .filter((x): x is MarketItem => x !== null)
     .sort((a, b) => a.supplier.name.localeCompare(b.supplier.name, "he") || a.product.name.localeCompare(b.product.name, "he"));
@@ -167,7 +177,8 @@ export async function fetchMarketShops(): Promise<MarketShop[]> {
  */
 export async function addToCatalog(sourceProductId: string): Promise<{ productId: string } | { error: string }> {
   assertId(sourceProductId, "sourceProductId");
-  const actor = await currentActor();
+  // A copy is a catalog write: crew is refused by a throw (EVE-182).
+  const actor = await catalogActor();
   if (actor.organizationKind !== "studio") return { error: "רק סטודיו יכול להוסיף פריטים לקטלוג שלו" };
   const organizationId = actor.organizationId;
   const database = db();
@@ -244,7 +255,8 @@ export async function addToCatalog(sourceProductId: string): Promise<{ productId
   await Promise.all(
     [...new Set(appearanceFileUrls(remapped))].map(async (url) => copiedFiles.set(url, await copyFileInto(url, organizationId, "product").catch(() => null))),
   );
-  const copy: Product = {
+  // A setting piece's design is cleaned as a save would (EVE-147): the copy is never sent through one.
+  const copy: Product = withCleanPieceDesign({
     ...copyable,
     id,
     appearance: mapAppearanceFiles(remapped, (url) => copiedFiles.get(url) ?? null),
@@ -262,7 +274,7 @@ export async function addToCatalog(sourceProductId: string): Promise<{ productId
     sourceProductId: source.id,
     sourceOrgId: source.organizationId,
     variants,
-  };
+  });
 
   await database.transaction(async (tx) => {
     await tx.insert(products).values({ ...toProductRow(copy, organizationId), syncedAt: new Date() });
@@ -274,10 +286,19 @@ export async function addToCatalog(sourceProductId: string): Promise<{ productId
 }
 
 /** What the drawer says under a copied row: the supplier's current price, whether it moved since
- *  the cost was taken, and whether the source is gone. */
+ *  the cost was taken, and whether the source is gone. No price for a role without the money (crew,
+ *  EVE-182) — only whether it moved and whether the source is gone. */
 export async function fetchSourceStatus(productId: string): Promise<SourceStatus | null> {
   assertId(productId, "productId");
-  const { organizationId } = await currentActor();
+  const { organizationId, role } = await currentActor();
+  const status = await sourceStatusOf(productId, organizationId);
+  if (!status || ROLE_CAPABILITIES[role].money) return status;
+  const { wholesalePrice: _price, ...priceless } = status;
+  return priceless;
+}
+
+/** fetchSourceStatus's answer, price and all — for the caller's own business, never handed out. */
+async function sourceStatusOf(productId: string, organizationId: string): Promise<SourceStatus | null> {
   const database = db();
   const [mine] = await database
     .select({ sourceProductId: products.sourceProductId, syncedAt: products.syncedAt, costPrice: products.costPrice })
@@ -314,8 +335,9 @@ export async function fetchSourceStatus(productId: string): Promise<SourceStatus
  *  and it happens because the designer pressed the button. */
 export async function acceptSourcePrice(productId: string): Promise<Product[]> {
   assertId(productId, "productId");
-  const { organizationId } = await currentActor();
-  const status = await fetchSourceStatus(productId);
+  // The row's cost is written: a catalog write, and money — crew is refused by a throw (EVE-182).
+  const { organizationId } = await catalogActor();
+  const status = await sourceStatusOf(productId, organizationId);
   if (status && !status.gone) {
     await db()
       .update(products)

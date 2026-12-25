@@ -54,19 +54,31 @@ const viaEvent = (column = "event_id"): TableRule => ({ reach: { via: `events.${
 
 export const ACCOUNT_TABLES: Record<string, TableRule> = {
   // ── the business and its people ──
-  organizations: { reach: "self", export: "all", erase: { skip: "the tombstone — lib/account/erase.ts" } },
-  organization_closures: org({ skip: "the tombstone — lib/account/erase.ts" }),
+  organizations: { reach: "self", export: "all", erase: { skip: "the tombstone - lib/account/erase.ts" } },
+  organization_closures: org({ skip: "the tombstone - lib/account/erase.ts" }),
   studio_settings: org(),
-  users: org("delete", { omit: ["password_hash", "invite_token_hash", "invite_expires_at"] }),
+  // disabled_reason: the operator's own note on a disable (EVE-41), "נראית רק כאן, לא נשלחת".
+  users: org("delete", { omit: ["password_hash", "invite_token_hash", "invite_expires_at", "disabled_reason"] }),
   legal_acceptances: { reach: { user: "user_id" }, export: "all", erase: "cascade" },
   access_requests: { reach: { user: "user_id" }, export: "all", erase: "cascade" },
+  notification_settings: { reach: { user: "user_id" }, export: "all", erase: "cascade" },
   platform_settings: { reach: "global", export: { skip: "not the business's" }, erase: { skip: "not the business's" } },
   auth_sessions: { reach: { user: "user_id" }, export: { skip: "sessions" }, erase: "cascade" },
   auth_accounts: { reach: { user: "user_id" }, export: { skip: "credentials" }, erase: "cascade" },
   auth_two_factors: { reach: { user: "user_id" }, export: { skip: "credentials" }, erase: "cascade" },
   auth_verifications: { reach: "global", export: { skip: "not the business's" }, erase: { skip: "not the business's" } },
   auth_rate_limits: { reach: "global", export: { skip: "not the business's" }, erase: { skip: "not the business's" } },
+  // AI connections (EVE-117, lib/auth/oauth.ts). The apps themselves are nobody's; a person's
+  // approvals and tokens go with them. The export says which apps were let in — never a token.
+  oauth_clients: { reach: "global", export: { skip: "not the business's" }, erase: { skip: "not the business's" } },
+  oauth_resources: { reach: "global", export: { skip: "not the business's" }, erase: { skip: "not the business's" } },
+  oauth_client_resources: { reach: "global", export: { skip: "not the business's" }, erase: { skip: "not the business's" } },
+  oauth_client_assertions: { reach: "global", export: { skip: "not the business's" }, erase: { skip: "not the business's" } },
+  oauth_consents: { reach: { user: "user_id" }, export: "all", erase: "cascade" },
+  oauth_access_tokens: { reach: { user: "user_id" }, export: { skip: "credentials" }, erase: "cascade" },
+  oauth_refresh_tokens: { reach: { user: "user_id" }, export: { skip: "credentials" }, erase: "cascade" },
   audit_log: org(),
+  admin_views: org("delete", { skip: "the platform's own record of support views" }),
   notifications: org(),
   google_connections: org("delete", { omit: ["refresh_token", "access_token", "access_token_expires_at"] }),
   google_event_links: org(),
@@ -94,6 +106,10 @@ export const ACCOUNT_TABLES: Record<string, TableRule> = {
   // ── money ──
   billing_documents: org("retain-billing"),
   document_counters: org(),
+  // EVE-136. Retained documents print their own frozen `issuer`, so the entities themselves go with
+  // the business; the per-venue choice goes with the entity or the venue (both cascade).
+  legal_entities: org(),
+  venue_billing_entities: org(),
   expenses: org(),
   orders: org(),
   order_lines: { reach: { via: "orders.order_id" }, export: "all", erase: "cascade" },
@@ -106,6 +122,7 @@ export const ACCOUNT_TABLES: Record<string, TableRule> = {
   presentations: org(),
   presentation_images: { reach: { via: "presentations.presentation_id" }, export: "all", erase: "cascade" },
   sketch_templates: org(),
+  library_items: org(),
   menu_dishes: org(),
   menu_packages: org(),
 
@@ -126,6 +143,7 @@ export const ERASE_ORDER: readonly string[] = [
   "google_connections",
   "notifications",
   "audit_log",
+  "admin_views",
   "event_clients",
   "event_liked_images",
   "event_zones",
@@ -143,6 +161,8 @@ export const ERASE_ORDER: readonly string[] = [
   "expenses",
   "orders",
   "document_counters",
+  "venue_billing_entities",
+  "legal_entities",
   "design_documents",
   "events",
   "presentations",
@@ -151,6 +171,7 @@ export const ERASE_ORDER: readonly string[] = [
   "products",
   "suppliers",
   "sketch_templates",
+  "library_items",
   "menu_packages",
   "menu_dishes",
   "venue_grants",

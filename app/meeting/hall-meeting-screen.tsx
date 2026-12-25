@@ -59,7 +59,7 @@ export function HallMeetingScreen({
       await draft.save();
       return true;
     } catch {
-      setError("השינויים לא נשמרו — נסו שוב");
+      setError("השינויים לא נשמרו - נסו שוב");
       return false;
     } finally {
       setSaving(false);

@@ -24,7 +24,8 @@
 // `npm run check:delta`.
 import type { DesignDocumentContent, DesignGroup, DesignTable, Placement } from "./types";
 import { apply } from "./actions";
-import { duplicateNumbers, nextTableNumber, numberedUnits } from "./groups";
+import { cleanSetting } from "./setting-clean";
+import { duplicateNumbers, isReserveTable, nextTableNumber, numberedUnits } from "./groups";
 
 /** One thing about a table that a change can be about. Applied in this order — a retype first, so
  *  a size or a seat count chosen after it lands on the new table rather than being reset by it. */
@@ -45,7 +46,10 @@ const ASPECT_FIELDS: Record<TableAspect, (keyof DesignTable)[]> = {
   seats: ["seats"],
   seated: ["seated"],
   number: ["number"],
-  numbered: ["unnumbered"],
+  // A reserve table (EVE-175) is out of the numbering too: the two flags travel as ONE aspect, so a
+  // merge can never land "reserve" on a table that still shows a number, or drop it from one that
+  // does not.
+  numbered: ["unnumbered", "reserve"],
 };
 
 /** Under these a move or a turn is a hand resting on the mouse, not a decision. */
@@ -136,7 +140,9 @@ function sameAspect(aspect: TableAspect, a: DesignTable, b: DesignTable): boolea
       // Detected on WHICH table it is, not on its dimensions — those follow the type.
       return a.type === b.type && (a.variantId ?? null) === (b.variantId ?? null);
     case "numbered":
-      return !!a.unnumbered === !!b.unnumbered;
+      // Reserve as the plan reads it (isReserveTable): a stray `reserve` on a numbered table is no
+      // change, or a client's save cleaned of it (dropStrayReserve) would show one nobody made.
+      return !!a.unnumbered === !!b.unnumbered && isReserveTable(a) === isReserveTable(b);
     default:
       return ASPECT_FIELDS[aspect].every((f) => sameValue(a[f], b[f]));
   }
@@ -344,6 +350,13 @@ function mergeOnce(
         const to = nextTableNumber(doc);
         renumbered.push({ key: c.key, from: table.number, to });
         table = { ...table, number: to };
+      }
+      // Its place setting only as a CLEANED one: the add copies the proposed table whole, and a
+      // hand-made POST could name anything there (review, EVE-132).
+      if ("setting" in table) {
+        const { setting: sent, ...rest } = table;
+        const setting = cleanSetting(sent);
+        table = setting ? { ...rest, setting } : rest;
       }
       doc = apply(doc, { type: "addTable", table });
       const have = new Set(doc.placements.map((p) => p.id));

@@ -19,8 +19,11 @@ import type { DesignDocumentContent } from "@/lib/design-document/types";
 import type { EventPlan } from "@/lib/events/plan";
 import type { VenueStructure } from "@/lib/venues/structure";
 import type { PartKey } from "@/lib/catalog/part-registry";
+import type { ShellPleats, ShellSides } from "@/lib/catalog/part-forms";
 import type { DrawnPattern, Shine } from "@/lib/catalog/finish";
 import type { ExportSetup } from "./export-setup";
+import type { RodSection } from "@/lib/catalog/part-forms";
+import type { StoneShape } from "@/lib/catalog/stones";
 
 /** A point in plan mm with a height: +y down the plan, z up from the floor. */
 export interface Vec3 {
@@ -61,9 +64,25 @@ export interface LatheRelief {
   rim?: "scalloped" | "wavy";
   rimCount?: number;
   rimDepthMm?: number;
+  /** Optional vertical zone [0..1] where relief applies (defaults to 0.1..0.985). */
+  zMin?: number;
+  zMax?: number;
+  /** The WHOLE body's frame when this lathe is one part of a body split at a seam — a lamp's traced
+   *  foot and stem (lamps.ts stemApart, PR #70 review #4), a vase's foot and its outside (Part.whole):
+   *  its lowest z and its height in the profile's own coordinates, and its widest r (mm). The pattern, its
+   *  fades and its rows are laid in it, so the halves press the one pattern the joined lathe did; only the
+   *  half that holds the whole's lip has a rim. Absent = the lathe's own. */
+  whole?: { z0: number; height: number; rMax: number };
 }
 
-export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "water" | "foliage" | "leaves" | "petal" | "emissive" | "glow" | "crystal";
+export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "water" | "foliage" | "leaves" | "petal" | "emissive" | "lit" | "glow" | "crystal" | "contact";
+/** A surface lit from within that keeps its own shading — a cloth, paper or opal shade with its bulb on
+ *  (supplier fidelity round 2a): opaque, shaded by the room in its own colour, glowing by the MOOD
+ *  (the viewer's LIT_BY_MOOD, a uniform). `emissive` stays for what IS the light — a bulb, a flame, a
+ *  filament, a diffuser seen through a shade — which is flat and clips to white. */
+export const selfLit = (kind: MaterialKind | undefined): boolean => kind === "emissive" || kind === "lit";
+// `contact` is a contact shadow (./contact.ts): black, unlit, its alpha falling off from its middle,
+// its strength the mood's (components/scene/scene-rules.ts CONTACT_BY_MOOD) — never a thing's surface.
 // `crystal` is cut glass — a chandelier's beads, drops and rods: faceted (flat-shaded, so a low sphere
 // is an octagon bead), mirror-bright and clearer-than-clear but never invisible. Plain `glass` at a
 // fifth opacity is a window pane's; on a bead 2 cm across it was a ghost (2026-11-08, the photographs).
@@ -73,7 +92,17 @@ export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "w
 
 /** A flower head's family of petals (./flowers.ts bloomMesh): a rose's spiral, a peony's ruffled
  *  layers, a tulip's cup, a lily's star, a gerbera's ring round its disc, an orchid's five. */
-export type BloomForm = "rose" | "peony" | "cup" | "star" | "face" | "orchid";
+export type BloomForm = "rose" | "peony" | "cup" | "star" | "face" | "orchid" | PlantForm;
+
+/** A flower-library plant's model (./plant-mesh.ts), its `plant` the library id: its HEAD (about its
+ *  centre, `r` its widest ring, as any bloom); a green's SPRIG (from `at` along +x, `r` long); its
+ *  whole STEM standing up from `at` (`r` tall) — the heads, the green parts and its accent (a calla's
+ *  spadix, a lily's anthers, a twig's fruit), each its own part in its own material. A head's or a
+ *  sprig's accent is its own part too, in its head's or sprig's frame. */
+export type PlantForm = "plant-head" | "plant-head-accent" | "plant-sprig" | "plant-sprig-accent" | "plant-stem" | "plant-stem-green" | "plant-stem-accent";
+
+/** Whether a bloom form is one of a plant's models. */
+export const isPlantForm = (form: BloomForm): form is PlantForm => form.startsWith("plant-");
 
 /** What a surface is made of. `colour` is the designer's (a shade's swatch, a style's fill) or the
  *  kind's default tone; a `texture` is one of the plan's materials drawn procedurally by the viewer
@@ -84,6 +113,18 @@ export interface MaterialRef {
   kind: MaterialKind;
   texture?: Texture;
   image?: TextureImage;
+  /** A STRETCHED `image` spread over this box (mm, centred on the body's own origin, plan x × plan y)
+   *  rather than over the body's own extent — a rug's print cut by the rug's edge keeps its proportion
+   *  (lib/scene/rug-print.ts) — and the right way up: its top toward plan −y, as the plan draws it.
+   *  Absent = the body's extent, as before. */
+  imageFrameMm?: { w: number; d: number };
+  /** The `image` lies OVER what is under the surface — a rug's print: its clear pixels (a logo or a
+   *  monogram on a clear PNG) show the rug round it, as the plan does, and the whole of it shows the
+   *  rug until the picture is in (a JPEG's too, EVE-169). The viewer CUTS the picture out along its
+   *  clear pixels, opaque, as the leaf cards are — never blended (a blended film was sorted against
+   *  glass and could paint over a vase on the rug). Absent = a SURFACE's own picture, laid over the
+   *  surface's own colour (EVE-165): nothing is under a surface to show. */
+  imageAlpha?: boolean;
   /** 0–1; absent = opaque. Glass and halos use it. */
   opacity?: number;
   /** Seen from both faces — a lamp shade, a pendant's shade open underneath: its inside shows. */
@@ -106,8 +147,18 @@ export interface MaterialRef {
 
 /** A pattern the room draws: a finish's (never plain — a plain finish is a surface with NO pattern,
  *  lib/catalog/finish.ts drawnPattern), or a woven material's basket weave (rattan, straw), which no
- *  finish offers — it is the material's own surface. */
-export type ScenePattern = DrawnPattern | { kind: "basket"; colour?: string };
+ *  finish offers — it is the material's own surface. `lattice` (שבכה) is a cut part's opening filled
+ *  with a diagonal lattice (plan 2026-12-11 part shapes 4, C11): room-only like `basket`, never offered
+ *  as a finish — bars in `colour` (else the surface's) over a darker ground. */
+export type ScenePattern = DrawnPattern | { kind: "basket"; colour?: string } | { kind: "lattice"; colour?: string };
+
+/** A chamfer round a flat outline's two faces (a cut stone's facets, a rounded seat's edge): `mm` in
+ *  from the outline on each face and `mm` deep, in `segments` (1 = a straight chamfer, more = rounded).
+ *  The SILHOUETTE stays the outline as drawn and the thickness stays the part's: the faces shrink. */
+export interface Bevel {
+  mm: number;
+  segments: number;
+}
 
 /** One primitive in a body's own frame. Every `at` is the primitive's BASE centre — x/y its
  *  middle, z its bottom — except a sphere's, which is its centre; a part grows UP from `at.z`.
@@ -115,16 +166,20 @@ export type ScenePattern = DrawnPattern | { kind: "basket"; colour?: string };
 export type PartShape =
   /** `tiltDeg` leans a box or cylinder about its own x axis AFTER `rotDeg` turns it on the plan
    *  (a crossback's X bar, a garden flower's leaning stem, a chuppah's sagging drape): positive
-   *  tips the top toward +y. */
-  | { shape: "box"; w: number; d: number; h: number; at: Vec3; rotDeg?: number; tiltDeg?: number; material?: MaterialRef }
+   *  tips the top toward +y. `bevelMm` (a box or an extrude) rounds its edges that much — a table
+   *  top, a bar counter, a stage deck catch a lit edge (EVE-106); the viewer builds it, the outline
+   *  stays the outline. Absent = sharp. */
+  | { shape: "box"; w: number; d: number; h: number; at: Vec3; rotDeg?: number; tiltDeg?: number; bevelMm?: number; material?: MaterialRef }
   | { shape: "cylinder"; rTop: number; rBottom: number; h: number; at: Vec3; segments?: number; rotDeg?: number; tiltDeg?: number; material?: MaterialRef }
   | { shape: "sphere"; r: number; at: Vec3; segments?: number; material?: MaterialRef }
   /** A ring lying flat at `at.z`: `r` to the tube's centre line, `tube` its radius (a chandelier's
    *  ring, a rotunda's entablature, a vase's rim). `tiltDeg` leans it about its own x axis through
    *  its centre, AFTER `rotDeg` turns that axis on the plan (a floating ring of light). */
   | { shape: "torus"; r: number; tube: number; at: Vec3; segments?: number; rotDeg?: number; tiltDeg?: number; material?: MaterialRef }
-  /** A closed outline (bezier edges honoured) extruded `h` up from `at.z`; `holes` are cut out. */
-  | { shape: "extrude"; outline: BuiltOutline; holes?: BuiltOutline[]; h: number; at: Vec3; rotDeg?: number; material?: MaterialRef }
+  /** A closed outline (bezier edges honoured) extruded `h` up from `at.z`; `holes` are cut out; a
+   *  `bevel` chamfers its top and bottom exactly as asked, its plan outline and its height kept; without
+   *  one, `bevelMm` rounds its edges (clamped, never with holes — EVE-106). */
+  | { shape: "extrude"; outline: BuiltOutline; holes?: BuiltOutline[]; h: number; at: Vec3; rotDeg?: number; bevel?: Bevel; bevelMm?: number; material?: MaterialRef }
   /** A profile of (radius, height) pairs, bottom to top, revolved about the vertical axis at `at`;
    *  `scaleY` stretches it along the plan's y (an oval bowl: its depth over its width). */
   /** A lathe turned in `segments` steps from `phiStartDeg` (a box shade's 4 flat sides square to the
@@ -137,8 +192,11 @@ export type PartShape =
    *  wall): `pleatMm` is the wavelength of its pleats, absent/0 = flat. */
   | { shape: "ribbon"; path: Point[]; h: number; at: Vec3; pleatMm?: number; amplitudeMm?: number; material?: MaterialRef }
   /** A cloth hanging from a closed RIM (`outline`, the cloth's edge where it leaves the table, a
-   *  flattened polygon about `at`) down `h` to the floor: folds every `foldPitchMm` that deepen to
-   *  `foldDepthMm` at the hem, the hem flaring `flareMm` out. Smooth-shaded — fabric, not facets. */
+   *  flattened polygon about `at`) down `h`: folds every `foldPitchMm` that deepen to `foldDepthMm`
+   *  at the hem, the hem flaring `flareMm` out. Smooth-shaded — fabric, not facets. With `foot` (a
+   *  closed line inside the rim — a skirt that turns in, ./cloth.ts) each rim point turns in to its
+   *  nearest point on it along `skirtEase` over the top SKIRT_TURN_MM, then falls straight, folding
+   *  as it goes. */
   | {
       shape: "drape";
       outline: Point[];
@@ -147,10 +205,7 @@ export type PartShape =
       foldPitchMm?: number;
       foldDepthMm?: number;
       flareMm?: number;
-      /** Only the stretch of the fall between these heights above its foot (mm), laid a hair proud
-       *  of the whole fall's surface — a cloth's coloured hem band (lib/catalog/border.ts) over the
-       *  same folds. Absent = the whole fall. */
-      band?: [number, number];
+      foot?: Point[];
       material?: MaterialRef;
     }
   /** An organic mass — a canopy's clump, a shrub, a hydrangea's mophead: a ball `r` across its
@@ -163,6 +218,10 @@ export type PartShape =
    *  halves folded `foldDeg` up; or, with `leaflets`, pinnate — that many pairs of leaflets up to `w`
    *  long off a thin rachis, hanging `foldDeg` below it (./organic.ts frondTriangles). */
   | { shape: "frond"; len: number; w: number; at: Vec3; rotDeg?: number; liftDeg?: number; droopDeg?: number; leaflets?: number; foldDeg?: number; material?: MaterialRef }
+  /** A rod swept along a PLANAR path (./sweep.ts): `path` in the part's frame about `at` (mm, z up,
+   *  at least 2 points), its radius running from r[0] at the start to r[1] at the end, its section
+   *  (P8 of plan 2026-12-10). Both ends closed. */
+  | { shape: "sweep"; path: Vec3[]; r: [number, number]; section: RodSection; at: Vec3; segments?: number; material?: MaterialRef }
   /** A crown's LEAF CARDS (./plants.ts): square sprites of a leaf cluster, cut out by the `leaves`
    *  material's alpha — what breaks a canopy's outline into leaves and lets the sky through, where
    *  the clumps under them keep its mass. Each card stands about `at`; every card is lit as if the
@@ -171,7 +230,7 @@ export type PartShape =
   /** A flower head of real petals (./flowers.ts bloomMesh), opening up +z, `r` across its widest
    *  ring as the plan draws it. `at` is its CENTRE, as a sphere's; `seed` varies its petals; a face
    *  has `petals` round a `disc` (#rrggbb) of its own colour — a sunflower's brown. */
-  | { shape: "bloom"; form: BloomForm; r: number; at: Vec3; seed: number; disc?: string; petals?: number; material?: MaterialRef }
+  | { shape: "bloom"; form: BloomForm; r: number; at: Vec3; seed: number; disc?: string; petals?: number; plant?: string; /** A plant's whole stem arched this many degrees toward its +y over its length (a structured stem's `bend`). */ bendDeg?: number; material?: MaterialRef }
   /** A cloth stretched in the air — a sail, a swag across a ceiling (./overhead.ts sailBody,
    *  ceilingDrapeBody): a GRID of points, rows × columns (every row the same length), in the part's
    *  frame about `at`. The builder works out every point's sag; the viewer only stitches the grid into
@@ -181,7 +240,11 @@ export type PartShape =
    *  across about its middle, y = −up about its middle, `widthMm` × `faceHeightMm` the face's box —
    *  pushed back `thicknessMm` (the face toward plan +y), bent `bendDeg` along an arc on the plan
    *  (lib/element/front.ts panelPoint), turned `rotDeg` on the plan. `at` is the centre of its plan
-   *  band's box, z its bottom. */
+   *  band's box, z its bottom. `holes` (in the face's frame, each cut from the face outline round it)
+   *  and `bevel` (its front and back chamfered, the silhouette and thickness kept) are a FLAT panel's:
+   *  a bent one ignores both. `boxUv` (a WALL's face round its openings, ./envelope.ts doorPieces):
+   *  its faces are laid as a box's are, metres from its start and its base, so a wall's plaster sits
+   *  the same with a door in it and without (a flat panel's only). */
   | {
       shape: "panel";
       face: BuiltOutline[];
@@ -191,6 +254,25 @@ export type PartShape =
       bendDeg: number;
       at: Vec3;
       rotDeg?: number;
+      holes?: BuiltOutline[];
+      bevel?: Bevel;
+      boxUv?: boolean;
+      material?: MaterialRef;
+    }
+  /** A smooth 3D swept rod/tube along `points` in the part's frame (plan mm, z up) about `at`:
+   *  for bentwood chair hoops, S-scroll chandelier/candelabra arms, arched floor-lamp necks,
+   *  and curving botanical stems. `radii` (optional, same length as `points`) tapers the radius. */
+  | {
+      shape: "tube";
+      points: Vec3[];
+      r: number;
+      radii?: number[];
+      radialSegments?: number;
+      tubularSegments?: number;
+      closed?: boolean;
+      smooth?: boolean;
+      at: Vec3;
+      rotDeg?: number;
       material?: MaterialRef;
     };
 
@@ -198,7 +280,79 @@ export type PartShape =
  *  part-registry.ts — a chair's seat, a lamp's shade outside, a chandelier's tier:0): what a finish
  *  dresses and what the editor picks by clicking the model. Never geometry — the parity guard
  *  (./parity.ts) strips it. Absent = a part no registry names (the room, an unconverted kind). */
-export type Part = PartShape & { piece?: PartKey };
+export type Part = PartShape & {
+  piece?: PartKey;
+  /** On a lathe the reshape pass made (./part-forms.ts withForms): the radius of the stack it
+   *  replaced — r 1 of the part's form — so the editor draws the form at its own scale. Never geometry;
+   *  the parity guard strips it. */
+  stackR?: number;
+  /** On a primitive the shell pass redrew (./shell-forms.ts): the radius r 1 of its shell's form stands
+   *  for — its copy's widest as built, × its typed ⌀ — so the editor draws the form at its own scale while
+   *  the build follows the drawing. Never geometry; the parity guard strips it. */
+  shellR?: number;
+  /** On the FIRST primitive of a copy the shell pass redrew (./shell-forms.ts): the copy AS BUILT,
+   *  before its form and size — its outline (fractions: r of its widest, z of its height), sides, pleats,
+   *  ends and wall — so the editor's "לפי הציור" tile and its grey values show what taking the form out
+   *  gives back, not the form (PR #55 review). Never geometry; the parity guard strips it. */
+  shellAsBuilt?: { outline: { r: number; z: number }[]; sides: ShellSides; pleats: ShellPleats; topOpen: boolean; bottomOpen: boolean; wallMm: number };
+  /** The arm (one copy of a repeated rod part) this primitive is, or a piece of — named by the recipe.
+   *  Never geometry; the parity guard strips it. */
+  run?: string;
+  /** On a sweep the rod pass made (./rod-forms.ts): the run as the recipe built it — its start, end,
+   *  radius, section and points, about the part's `at` as its `path` is — so the editor reads the chord
+   *  as built, never the moved end. Never geometry. */
+  asBuilt?: { a: Vec3; b: Vec3; r: number; section: "round" | "square"; path: Vec3[] };
+  /** Hung ALONG a rod part's runs, not on an end (ruling R17 — a chandelier's garland hangs where it
+   *  crosses the tier-0 arm, a candlestick's "full" chain at 0.7 of its arm): `piece` the rod part,
+   *  `runs` the run it hangs from or the prefix of a set of them ("0" = "0" and every "0:…"), `f` the
+   *  length fraction along the run as built. The rod pass (./rod-forms.ts) moves it by how far that
+   *  point of its arm moved; `from` is where the recipe put it, set once the pass has moved it, so a
+   *  second pass never moves it twice — in the item frame, so a flip or a turn of the part moves it as it
+   *  moves `at` (overhead.ts flipPart, items.ts / floor-kinds.ts turnPart). `near` is where the part
+   *  meets its runs when its `at` is no point of it (a chair's stretcher, a tube laid about the body's
+   *  origin — plan 2026-12-16 part shapes 7, G8): a set of runs' move is read round their centre AT it,
+   *  and it moves with `from`. Read by nothing else — never geometry; the parity guard strips it. */
+  tie?: { piece: PartKey; runs: string; f: number; from?: Vec3; near?: Vec3 };
+  /** One stone of a strand (./stone-parts.ts): its shape, its size along its hanging axis (mm), the
+   *  colour its strand's sequence gave it, a drawn stone's name and hang hole, and the tier it hangs from
+   *  (absent = the piece's own crystal, a candlestick's drops) — what the build sheet counts
+   *  (lib/build-sheet/derive.ts). `trimmed`: the item's stones passed STONES_MAX and its strands were laid
+   *  shorter (lib/catalog/strand-layout.ts `budgeted`) — what the strand card notes. Never geometry: the colour that is SEEN rides on the part's MaterialRef;
+   *  the parity guard strips it. */
+  stone?: { shape: StoneShape; sizeMm: number; colour?: string; name?: string; hang?: "top" | "both"; tier?: number; trimmed?: true };
+  /** The LINK between two stones of a strand (./stone-parts.ts strungParts): a pin or a wire, which the
+   *  build sheet names and stocks by this role whatever its primitive reads as (a 1 mm link is a disc).
+   *  Never geometry; the parity guard strips it. */
+  link?: true;
+  /** On the ONE primitive the cut pass made a chair's seat, back or back fill into (./cut-forms.ts): the
+   *  envelope its fractions are of — the part's box AS BUILT, in the body's frame — and whether it was
+   *  round as built, so the editor draws a part cut smaller in the frame it was cut in (ruling P4). Never
+   *  geometry; the parity guard strips it. */
+  cutFrame?: { min: Vec3; max: Vec3; round: boolean };
+  /** On a primitive tagged a SHELL part that is no part of the shell (plan 2026-12-15 part shapes 5,
+   *  W13): glass tagged a candlestick's `guards` that is no wind guard — a הידורית's cup, a floating
+   *  candle's bowl and its water, a lantern's or a burner's panes — and a tassel tagged a pendant's
+   *  `globes`, hanging under it on its ropes. It keeps the part's finish, but the shell pass
+   *  (./shell-forms.ts) leaves it as built, as it leaves the ropes. Never geometry; the parity guard
+   *  strips it. */
+  notShell?: true;
+  /** Which COPY of its shell part a primitive is (plan 2026-12-15 part shapes 5, W4): primitives of one
+   *  part with the same number are one copy, touching or not — a crystal shade built of beads, rods or
+   *  strips that never touch (a crystal drum lamp's 192 beads are ONE shade). Set by the recipe where
+   *  touching cannot tell; never geometry; the parity guard strips it. */
+  copy?: number;
+  /** On a lathe split out of ONE lathe (a vase's foot and its outside — ./items.ts vaseBody, plan 2026-12-16
+   *  part shapes 7, G11): that lathe's frame — its lowest z, its height, its widest r (mm). withGlass presses
+   *  each half in it (`LatheRelief.whole`) and lays its bands and its rim once, where the one lathe had them,
+   *  so the split cannot be seen. Never geometry; the parity guard strips it. */
+  whole?: { z0: number; h: number; r: number };
+  /** On a vessel's outside (./items.ts vaseBody, plan 2026-12-16 part shapes 7, G12): its BODY as built — the
+   *  clean line (no closed bottom, no lip turned in) as a form's fractions, r of its widest and z of its own
+   *  height, and that widest in mm (r 1 of its form) — so the editor reads the body's card and part mode off
+   *  the vessel, not off the lathe's construction points, and a form laid never moves its scale — and its
+   *  wall (mm), which the build sheet states (Task 16). Never geometry; the parity guard strips it. */
+  vesselAsBuilt?: { outline: { r: number; z: number }[]; r: number; wallMm: number };
+};
 
 /** `p` as part `piece` of its item. */
 export const tagged = <P extends Part>(piece: PartKey, p: P): P => ({ ...p, piece });
@@ -227,7 +381,9 @@ export interface LeafCard {
 export type NodeType =
   | "ground" | "floor" | "wall" | "door" | "window" | "ceiling" | "feature"
   | "table" | "cloth" | "chair" | "item" | "flowers" | "tableware"
-  | "stage" | "deck" | "edge" | "skirt" | "corner" | "railing";
+  | "stage" | "deck" | "edge" | "skirt" | "corner" | "railing"
+  /** A contact shadow under a standing thing (./contact.ts) — never picked, never a shadow's target. */
+  | "contact";
 
 /** What a body is, for the author's hover name and for the self-check's counts. `id` is the
  *  document/venue id of the thing it belongs to, when it has one. */
@@ -325,7 +481,10 @@ export interface SceneSettings {
 }
 
 export const DEFAULT_SETTINGS: SceneSettings = { mood: "evening", viewpoints: [], tour: null };
-export const DEFAULT_FOV_DEG = 55;
+/** The author camera's and every generated viewpoint's vertical field of view. 45° since 2026-12-10
+ *  (EVE-107): 55° gave a game camera's wide-angle stretch at the frame's edges. A saved viewpoint
+ *  keeps the fovDeg it was saved with (viewpoints-panel.tsx stores it). */
+export const DEFAULT_FOV_DEG = 45;
 export const EYE_MM = 1600;
 export const SEATED_EYE_MM = 1200;
 export const MAX_VIEWPOINTS = 40;
@@ -365,6 +524,9 @@ export interface SceneInput {
   /** The studio's stage railing rule (settings → במות, studio_settings.stage_railing_above_mm):
    *  a stage higher than this wears a railing on its open sides. Absent/null = off. */
   railingAboveMm?: number | null;
+  /** The item editor's own view (./item-scene.ts itemScene `seams`, plan 2026-12-16 part shapes 7, G1 b):
+   *  every placement's context gets ItemContext.seams. Never set for a room. */
+  seams?: boolean;
 }
 
 // --- small constructors, so builders read as geometry rather than as object literals -----------

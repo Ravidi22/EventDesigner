@@ -13,9 +13,13 @@ import { CATEGORY_BY_ID } from "./categories";
 import { drawnPattern, ownFinish, resolveFinish, type Finish, type Pattern } from "./finish";
 import { differsInShade, shapeFinishAt } from "./finish-edit";
 import { offeredParts } from "./part-fields";
-import { definiteOf, parentOf, ROOT, type PartKey } from "./part-registry";
+import { definiteOf, formOf, parentOf, ROOT, type FormKind, type PartKey } from "./part-registry";
+import { formWords } from "./part-forms";
+import { treeLevelsWords } from "./arrange";
 import { drawnPieces } from "./shape-list";
 import type { MaterialRef } from "@/lib/scene/types";
+import { flowerLineLabel } from "./flower-library";
+import { STEMS_PIECE, stemsLineKey } from "./stem-tools";
 
 /** The editor's view tabs: the item in its room, its plan, its front, its side. */
 export type EditorView = "3d" | "plan" | "front" | "side";
@@ -64,12 +68,18 @@ export interface TreeRow {
   /** It has a finish of its own in the shade looked at. */
   differs?: boolean;
   note?: string;
+  /** A part's KIND of shape (part-registry.ts formOf) — its glyph at the row's end. */
+  form?: FormKind;
+  /** The shape it was given ("בלוסטר", "משלכם · 7 נקודות") — only once a form is stored. */
+  formWords?: string;
   badge?: string;
   collapsible?: boolean;
 }
 
-/** Parts the tree draws one step in under another — a lamp's trim and fringe hem its shade (board B2). */
-const UNDER: Partial<Record<SymbolKind, Record<PartKey, PartKey>>> = { lamp: { trim: "shade", fringe: "shade" } };
+/** Parts the tree draws one step in under another — a lamp's trim and fringe hem its shade (board B2), its
+ *  stem rises out of its base (plan 2026-12-16 part shapes 7, G2: the stem's parent is the base), a vase's
+ *  foot stands under its body (G11: cut out of the body's outside). */
+const UNDER: Partial<Record<SymbolKind, Record<PartKey, PartKey>>> = { lamp: { trim: "shade", fringe: "shade", stem: "base" }, vase: { foot: "body" } };
 
 /** A shape's name in the tree — its kind's ("מלבן"), a hand-drawn one's "צורה חופשית" / "קווים". */
 export const shapeLabel = (s: ShapePart): string => (s.shape === "custom" ? (s.open ? "קווים" : "צורה חופשית") : SHAPE_LABEL[s.shape]);
@@ -85,7 +95,8 @@ function lookOfFinish(f: Finish, tone: string | undefined): TreeRow["look"] {
 
 /** A built part's swatch: the colour and pattern the room drew it in, the material it was finished in. */
 function lookOfRef(ref: MaterialRef, f: Finish): TreeRow["look"] {
-  const pattern = ref.pattern && ref.pattern.kind !== "basket" ? ref.pattern : drawnPattern(f.pattern);
+  // The room-only patterns (a basket weave, a lattice) are no finish's: the swatch shows the finish's own.
+  const pattern = ref.pattern && ref.pattern.kind !== "basket" && ref.pattern.kind !== "lattice" ? ref.pattern : drawnPattern(f.pattern);
   return { colour: ref.colour, pattern, material: f.material };
 }
 
@@ -119,14 +130,27 @@ export function editorTree(input: {
   const defs = new Map<PartKey, { label: string; definite?: string }>(parts.flatMap((p) => [[p.key, p] as const, ...(p.slots ?? []).map((s) => [s.key, s] as const)]));
   const partRow = (key: PartKey, label: string, rowKind: "part" | "slot", depth: 1 | 2): TreeRow => {
     const resolved = resolveFinish(appearance, kind, key, lookShade, style);
-    const ref = looks?.get(key);
     const parent = parentOf(kind, key, style);
     const states = levels.some((v) => !isEmpty(ownFinish(appearance, kind, key, v, style)));
     // A slot is built as its part until it says something of its own (a lamp shade's lining).
     const slotOf = rowKind === "slot" ? parentOf(kind, key, style) : undefined;
-    // A part counts as built when it or anything under it (a slot, a tier's stones) is — a lamp's shade
-    // is built as its outside and inside — and a slot when its part is.
-    const absent = !!built && !built.has(key) && !(slotOf && built.has(slotOf)) && ![...built].some((b) => b.startsWith(`${key}.`));
+    // A part counts as built when it or anything under it (a slot, a tier's stones, a part whose parent
+    // it is) is — a lamp's shade is built as its outside and inside, a candlestick's frame as its base,
+    // neck, body and cups (2026-12-08) — and a slot when its part is.
+    const under = (b: PartKey): boolean => {
+      for (let k = parentOf(kind, b, style); k !== undefined && k !== ROOT; k = parentOf(kind, k, style)) if (k === key) return true;
+      return false;
+    };
+    // Its swatch: how the room built it — or, for a part built only as the parts under it (a
+    // candlestick's frame is its base, neck, body and cups), the first of those.
+    const ref = looks?.get(key) ?? (looks ? [...looks].find(([b]) => under(b))?.[1] : undefined);
+    const form = formOf(kind, key, style);
+    // A chair's cushion has no shape of its own: it takes the seat's (C10).
+    const shapeWords = kind === "chair" && key === "cushion" ? (appearance?.forms?.seat ? "כצורת המושב" : null) : formWords(kind, key, appearance?.forms?.[key]);
+    // An arranged part says its levels after its shape (סידור, plan 2026-12-16 L11): "S · שתי קומות".
+    const levelWords = treeLevelsWords(appearance?.arrange, key, kind, style, appearance);
+    const words = [shapeWords, levelWords].filter((w): w is string => !!w).join(" · ") || null;
+    const absent = !!built && !built.has(key) && !(slotOf && built.has(slotOf)) && ![...built].some((b) => b.startsWith(`${key}.`) || under(b));
     return {
       id: key,
       kind: rowKind,
@@ -135,6 +159,8 @@ export function editorTree(input: {
       definite: definiteOf(defs.get(key) ?? { label }),
       depth,
       look: ref ? lookOfRef(ref, resolved) : lookOfFinish(resolved, tone),
+      ...(form ? { form } : {}),
+      ...(words ? { formWords: words } : {}),
       ...(parent !== undefined && parent !== ROOT && !states && defs.has(parent) ? { inheritsFrom: defs.get(parent)!.label, inheritsFromDefinite: definiteOf(defs.get(parent)!) } : {}),
       ...(absent ? { absent: true, note: "ללא" } : {}),
       ...(shade !== null && differsInShade(appearance, key, shade) ? { differs: true } : {}),
@@ -155,6 +181,21 @@ export function editorTree(input: {
     },
   ];
   if (!rootOpen) return rows;
+
+  // A STRUCTURED arrangement (spec 2026-12-15-flower-library, step 4): "סידור הפרחים" — the stems, what
+  // a click on them in the room picks — and under it a row per line with its count of stems; each opens
+  // part mode on its stems. A flower line carries no finish: the swatch is the line's colour.
+  const st = appearance?.arrangement?.structure;
+  if (st && (kind === "flowers" || kind === "centerpiece")) {
+    const counts = new Map<string, number>();
+    for (const s of st.stems) counts.set(s.line, (counts.get(s.line) ?? 0) + 1);
+    rows.push({ id: STEMS_PIECE, kind: "part", key: STEMS_PIECE, label: "סידור הפרחים", definite: "סידור הפרחים", depth: 1, look: tone ? { colour: tone } : null, note: String(st.stems.length) });
+    for (const l of product.flowers ?? []) {
+      if (!l.name.trim()) continue;
+      const n = counts.get(l.id) ?? 0;
+      rows.push({ id: stemsLineKey(l.id), kind: "part", key: stemsLineKey(l.id), label: flowerLineLabel(l), depth: 2, look: { colour: l.colour ?? tone }, note: `×${n}`, ...(n ? {} : { absent: true }) });
+    }
+  }
 
   const under = (kind && UNDER[kind]) ?? {};
   for (const p of parts) {

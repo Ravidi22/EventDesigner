@@ -201,7 +201,7 @@ function BookingsBody({
         <EmptyState
           icon={CalendarHeart}
           title="עוד אין אירועים באולם"
-          body="כל ערב שנקבע — פנייה, אופציה או הזמנה — נרשם כאן, עם התפריט, הלו״ז וכמות האורחים."
+          body="כל ערב שנקבע (פנייה, אופציה או הזמנה) נרשם כאן, עם התפריט, הלו״ז וכמות האורחים."
           action={
             <Button onClick={() => setEditing({ booking: null })}>
               <Plus className="h-4 w-4" strokeWidth={2.5} />

@@ -12,7 +12,8 @@
 // They return `{ error }` rather than throwing. An unhandled throw in a server action reaches the
 // browser as a generic "an error occurred", which is the right amount of detail for a bug and the
 // wrong amount for "that password is incorrect" — a person needs to be told which field to fix.
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, notInArray, sql } from "drizzle-orm";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { checkRedirectUri, googleConfig } from "@/lib/google/config";
@@ -21,7 +22,8 @@ import { emailEnabled } from "@/lib/email/config";
 import { authAccounts, eventClients, events, organizations, users } from "@/lib/db/schema";
 import { acceptedTerms, recordTerms, settleNewAccount } from "./new-account";
 import { openBusiness } from "./open-business";
-import { invitedAddress, notifyOperators, recordRequest, requestOf, waitlistActive } from "@/lib/access/gate";
+import { ACCOUNT_DISABLED_LINE } from "./disabled";
+import { invitedAddress, notifyOperators, operatorAddresses, recordRequest, requestOf, waitlistActive } from "@/lib/access/gate";
 import { notify, studioRecipients } from "@/lib/notifications/write";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { termsAcceptance } from "@/lib/legal/acceptance";
@@ -36,7 +38,9 @@ import { hashPassword, passwordProblem } from "./password";
 import { safeNext } from "./next-path";
 import { codePath, mayChangePassword, sessionIsFresh, signInOutcome, twoFactorError } from "./two-factor";
 import { homeOf } from "./home";
-import { currentSession, sessionStartedAt, type Session } from "./session";
+import { currentSession, sessionIgnoringView, sessionStartedAt, type Session } from "./session";
+import { closeView, VIEW_COOKIE } from "@/lib/admin/view-as";
+import { parseId } from "@/lib/admin/rules";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -215,6 +219,10 @@ export async function completeOnboarding(input: {
   return { home: opened.home, venueId: opened.venueId };
 }
 
+/** What a disabled person hears after the RIGHT password (EVE-41) — and Google's callback says the same
+ *  through /login?error=ACCOUNT_DISABLED (app/login/login-screen.tsx). */
+const ACCOUNT_DISABLED = ACCOUNT_DISABLED_LINE;
+
 export async function signIn(input: {
   email: string;
   password: string;
@@ -239,6 +247,9 @@ export async function signIn(input: {
     if (result.code === "EMAIL_NOT_VERIFIED") {
       return { error: "צריך לאשר את כתובת האימייל. שלחנו אליה קישור אימות.", field: "email" };
     }
+    // Disabled by Eve's team (EVE-41, lib/auth/auth.ts session.create.before) — also only reachable
+    // with the right password.
+    if (result.code === "ACCOUNT_DISABLED") return { error: ACCOUNT_DISABLED };
     return { error: "האימייל או הסיסמה שגויים", field: "password" };
   }
 
@@ -261,7 +272,7 @@ export async function signInFromForm(formData: FormData): Promise<void> {
     remember: formData.get("remember") === "on",
   });
   if (result.error) {
-    const query = new URLSearchParams({ error: "credentials" });
+    const query = new URLSearchParams({ error: result.error === ACCOUNT_DISABLED ? "ACCOUNT_DISABLED" : "credentials" });
     if (next) query.set("next", next);
     redirect(`/login?${query}`);
   }
@@ -325,6 +336,16 @@ export async function startGoogleSignUp(): Promise<{ url: string } | { error: st
   return { url: result.data.url };
 }
 
+/** No invitation to an address on OPERATOR_EMAILS is ever claimed (PR #112 review): its link went to
+ *  the INVITER, and claiming marks the address verified, which is half of being an operator. Such a
+ *  link reads as one that is no longer valid, like any other dead link. The invitation and share
+ *  actions refuse to mint one (they ask isOperator, lib/access/gate.ts); this is for a row that
+ *  predates the address being listed. */
+function notOperatorAddress() {
+  const listed = operatorAddresses();
+  return listed.length ? notInArray(sql`lower(${users.email})`, listed) : undefined;
+}
+
 /**
  * What the join screen shows before anyone types: which studio, and which address was invited.
  *
@@ -349,6 +370,7 @@ export async function inviteInfo(
         eq(users.inviteTokenHash, hashInviteToken(value)),
         eq(users.state, "pending"),
         gt(users.inviteExpiresAt, new Date()),
+        notOperatorAddress(),
       ),
     )
     .limit(1);
@@ -408,6 +430,7 @@ export async function acceptInvite(input: {
           eq(users.inviteTokenHash, hashInviteToken(token)),
           eq(users.state, "pending"),
           gt(users.inviteExpiresAt, new Date()),
+          notOperatorAddress(),
         ),
       )
       .returning({ id: users.id, kind: users.kind, email: users.email });
@@ -449,6 +472,13 @@ export async function acceptInvite(input: {
 }
 
 export async function signOut(): Promise<void> {
+  // An operator who signs out in the middle of a view of a business (EVE-41) ends the view too. Read
+  // without currentSession(), which would mark this request read-only (lib/auth/session.ts).
+  const store = await cookies();
+  const viewId = parseId(store.get(VIEW_COOKIE)?.value);
+  if (store.has(VIEW_COOKIE)) store.delete(VIEW_COOKIE);
+  const real = viewId ? await sessionIgnoringView() : null;
+  if (viewId && real) await closeView(db(), real.userId, viewId).catch((e) => console.error("ending a view at sign-out", e));
   await callAuth("/sign-out", {});
 }
 
@@ -552,7 +582,7 @@ export async function deleteMyAccount(input: { password?: string }): Promise<{ o
   const session = await currentSession();
   if (!session) return { error: "יש להתחבר מחדש" };
   if (session.kind === "studio" && session.role === "owner") {
-    return { error: "בעלים לא יכולים למחוק את החשבון — אפשר לסגור את העסק בהגדרות" };
+    return { error: "בעלים לא יכולים למחוק את החשבון - אפשר לסגור את העסק בהגדרות" };
   }
   const password = String(input?.password ?? "");
   const credential = await hasPasswordLogin(session.userId);

@@ -8,6 +8,7 @@ import {
   CalendarDays,
   CheckCircle2,
   ChevronLeft,
+  Eraser,
   HandCoins,
   PenTool,
   Pencil,
@@ -38,10 +39,14 @@ import { StatusChip } from "@/components/status-chip";
 import { Drawer } from "@/components/drawer";
 import { Button } from "@/components/button";
 import { Menu } from "@/components/menu";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { clearDocument } from "@/lib/studio/actions";
+import { EventPalette } from "@/components/event-palette";
 import { FoldRow } from "@/components/fold-row";
 import { KIND_ICON, kindTheme, toISODate } from "./dashboard-view-utils";
 import { DrawerSection, SectionAction } from "./drawer-section";
 import { EventBillingSection } from "./event-billing-section";
+import { useRoleCan } from "@/components/studio-role-context";
 import { ClientAccessCard } from "./client-access-card";
 import { ProductionSection } from "./production-section";
 import { VenueHostingSection } from "./venue-hosting-section";
@@ -116,6 +121,13 @@ export function EventDetailDrawer({
   // disappear with the selection and trip React's "order of Hooks changed" error.
   const flow = useMeetingFlow();
   const router = useRouter();
+  // Crew sees no money for an event (EVE-172, Ravid 2026-12-25): no billing read, no "הצעת מחיר
+  // ותשלומים" fold, no late installment in "ממתין לכם". fetchEventBilling refuses crew anyway.
+  const money = useRoleCan("money");
+  // Crew does not share an event with its client (lib/events/client-actions.ts refuses them): no
+  // sharing fold and no read of who it is shared with. Asked of the capability table, like every
+  // other gate here (PR #120 review N2); the role without money is the one the server refuses.
+  const shares = money;
   // The device's open folds, read straight from storage (lib/events/storage.ts) — the server and the
   // hydrating render take the default, so the two agree.
   const folds = useSyncExternalStore(subscribeDrawerFolds, loadDrawerFolds, () => DEFAULT_DRAWER_FOLDS);
@@ -126,6 +138,14 @@ export function EventDetailDrawer({
   const billingEl = useRef<HTMLDivElement | null>(null);
   const revealBilling = useRef(false);
   const id = event?.id;
+  // "מחיקת הסקיצה" (EVE-137): the event whose sketch is being asked about, and the line a clear
+  // leaves behind — done or failed. All are tagged with an event id, so a drawer switched to another
+  // event never shows the last one's question or answer. The sketch is emptied here, not by the screen: it moves
+  // nothing on the screen's list, so there is nothing for the two screens that wear this drawer to
+  // re-read.
+  const [clearing, setClearing] = useState<string | null>(null);
+  const [clearFailed, setClearFailed] = useState<string | null>(null);
+  const [cleared, setCleared] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -140,18 +160,22 @@ export function EventDetailDrawer({
       (list) => put({ proposal: list.find((p) => p.eventId === id) ?? null }),
       () => put({ proposal: null }),
     );
-    fetchEventBilling(id).then(
-      (billing) => put({ billing }),
-      () => put({ billing: null }),
-    );
-    fetchEventClients(id).then(
-      (clients) => put({ clients }),
-      () => put({ clients: null }),
-    );
+    if (money)
+      fetchEventBilling(id).then(
+        (billing) => put({ billing }),
+        () => put({ billing: null }),
+      );
+    else put({ billing: null });
+    if (shares)
+      fetchEventClients(id).then(
+        (clients) => put({ clients }),
+        () => put({ clients: null }),
+      );
+    else put({ clients: null });
     return () => {
       live = false;
     };
-  }, [id, tick]);
+  }, [id, tick, money, shares]);
 
   if (!event) return null;
 
@@ -188,7 +212,9 @@ export function EventDetailDrawer({
     appointments,
     lateInstallment: late ? { label: late.label, amount: late.amount - late.paid, dueDate: late.dueDate } : null,
     now,
-  });
+    // The quote waiting for an answer and a late payment are answered in the billing fold, which crew
+    // does not have (EVE-172).
+  }).filter((item) => money || (item.kind !== "quote" && item.kind !== "payment"));
 
   const toggle = (key: string) => {
     const open = !!folds[key];
@@ -238,10 +264,11 @@ export function EventDetailDrawer({
     appointments.length === 0
       ? "לא נקבעו"
       : `${appointments.length} · ${next ? `הבאה ${dayWord(next.date, now)}${next.time ? ` ${next.time}` : ""}` : "אין פגישה קרובה"}`;
-  const money = billingSummary(mine ? mine.billing : undefined, late, event.confirmedAt);
+  const billingLine = billingSummary(mine ? mine.billing : undefined, late, event.confirmedAt);
   const todayISO = toISODate(now);
 
   return (
+    <>
     <Drawer
       title={event.clientName}
       subtitle={[event.eventType, event.date ? dayWord(event.date, now) : "טרם נקבע תאריך", event.guests ? `${event.guests} אורחים` : null]
@@ -255,6 +282,7 @@ export function EventDetailDrawer({
           label={`אפשרויות לאירוע של ${event.clientName}`}
           items={[
             { label: "עריכת פרטי האירוע", icon: Pencil, onSelect: () => onEdit(event) },
+            { label: "מחיקת הסקיצה", icon: Eraser, danger: true, onSelect: () => setClearing(event.id) },
             { label: "מחיקת האירוע", icon: Trash2, danger: true, onSelect: () => onDelete(event) },
           ]}
         />
@@ -262,6 +290,16 @@ export function EventDetailDrawer({
     >
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex-1 space-y-4 overflow-y-auto px-5 pb-5 pt-4">
+          {clearFailed === event.id && (
+            <p role="alert" className="rounded-md border border-alert bg-alert-tint px-3.5 py-2.5 text-[13px] font-medium text-alert-ink">
+              מחיקת הסקיצה נכשלה - אפשר לנסות שוב מתפריט האירוע.
+            </p>
+          )}
+          {cleared === event.id && (
+            <p role="status" className="rounded-md bg-success-tint px-3.5 py-2.5 text-[13px] font-medium text-success-ink">
+              הסקיצה נמחקה. האירוע ייפתח על תוכנית ריקה.
+            </p>
+          )}
           {/* Where it stands, and the way on. The meeting is the one filled button; the event's
               three working screens sit under it as equals — 3D was missing from the drawer. */}
           <div className="rounded-lg card p-4">
@@ -351,16 +389,11 @@ export function EventDetailDrawer({
                 {zonesLabelOf(event)}
               </Fact>
             </dl>
-            {/* Names only: a shade's swatch lives on the catalog row it names, which this drawer
-                does not read. */}
-            {!!event.shades?.length && (
-              <div className="flex items-center gap-2 border-t border-border-soft px-4 py-2.5">
-                <span className="shrink-0 text-xs text-muted">גוונים</span>
-                <span className="min-w-0 flex-1 truncate text-[13px] text-ink-soft" title={event.shades.join(" · ")}>
-                  {event.shades.join(" · ")}
-                </span>
-              </div>
-            )}
+            {/* The palette, picked right here (EVE-40): every item dropped for this event prefers it, and
+                the quote prints it. */}
+            <div className="border-t border-border-soft px-4 py-3">
+              <EventPalette key={event.id} eventId={event.id} shades={event.shades} onSaved={onEventChanged} />
+            </div>
             {contacts.map((c) => (
               <div key={c.key} className="flex items-center gap-2.5 border-t border-border-soft px-4 py-2.5">
                 <span className="min-w-0 flex-1 truncate">
@@ -438,24 +471,29 @@ export function EventDetailDrawer({
               </div>
             </FoldRow>
 
-            <FoldRow icon={Share2} title="שיתוף עם הלקוח" summary={sharingSummary(mine ? mine.clients : undefined)} open={!!folds.sharing} onToggle={() => toggle("sharing")}>
-              <ClientAccessCard key={`clients-${event.id}`} event={event} bare />
-            </FoldRow>
+            {shares && (
+              <FoldRow icon={Share2} title="שיתוף עם הלקוח" summary={sharingSummary(mine ? mine.clients : undefined)} open={!!folds.sharing} onToggle={() => toggle("sharing")}>
+                <ClientAccessCard key={`clients-${event.id}`} event={event} bare />
+              </FoldRow>
+            )}
 
-            {/* A late installment warns on the closed row — the money is short before anyone opens it. */}
-            <FoldRow
-              icon={ReceiptText}
-              title="הצעת מחיר ותשלומים"
-              tone={money.warn ? "warn" : "default"}
-              summary={money.text}
-              open={!!folds.billing}
-              onToggle={() => toggle("billing")}
-            >
-              {/* scroll-mt keeps the fold's own row in view when "ממתין לכם" scrolls here. */}
-              <div ref={billingRef} className="scroll-mt-14">
-                <EventBillingSection key={`billing-${event.id}`} event={event} onChanged={changed} bare />
-              </div>
-            </FoldRow>
+            {/* A late installment warns on the closed row — the money is short before anyone opens it.
+                Not drawn for a role without money (crew, EVE-172). */}
+            {money && (
+              <FoldRow
+                icon={ReceiptText}
+                title="הצעת מחיר ותשלומים"
+                tone={billingLine.warn ? "warn" : "default"}
+                summary={billingLine.text}
+                open={!!folds.billing}
+                onToggle={() => toggle("billing")}
+              >
+                {/* scroll-mt keeps the fold's own row in view when "ממתין לכם" scrolls here. */}
+                <div ref={billingRef} className="scroll-mt-14">
+                  <EventBillingSection key={`billing-${event.id}`} event={event} onChanged={changed} bare />
+                </div>
+              </FoldRow>
+            )}
 
             {/* What opens after the yes, said while there is still a yes to come. Confirmed, it is
                 the section under the status card; lost or archived, there is nothing to come. */}
@@ -478,6 +516,37 @@ export function EventDetailDrawer({
         </div>
       </div>
     </Drawer>
+
+    {/* Emptying the sketch keeps the event (EVE-137). What is NOT touched is said out loud — the
+        people, the meetings, the quotes — and so is the one thing that is not obvious: a sketch a
+        quote or an export was made from stays with that quote. */}
+    <ConfirmDialog
+      open={clearing === event.id}
+      title={`למחוק את הסקיצה של ${event.clientName}?`}
+      icon={Eraser}
+      confirmLabel="מחיקת הסקיצה"
+      confirmIcon={Eraser}
+      body={
+        <>
+          <p>השולחנות, הפריטים והעיצוב שעל התוכנית יימחקו, והאירוע ייפתח על תוכנית ריקה.</p>
+          <p>פרטי האירוע, הלקוחות, הפגישות וההצעות נשארים כמו שהם. הסקיצה שממנה הופקה הצעת מחיר או יצוא נשמרת אצלם.</p>
+        </>
+      }
+      onConfirm={() => {
+        const target = event.id;
+        setClearing(null);
+        setClearFailed(null);
+        setCleared(null);
+        // Closed first and not awaited, like every delete here (ConfirmDialog does not wait); the
+        // answer — done or failed — lands as a line in the drawer, where the designer is looking.
+        void clearDocument(target).then(
+          () => setCleared(target),
+          () => setClearFailed(target),
+        );
+      }}
+      onClose={() => setClearing(null)}
+    />
+    </>
   );
 }
 

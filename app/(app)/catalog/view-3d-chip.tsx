@@ -8,6 +8,7 @@
 import { Box } from "lucide-react";
 import type { MouseEvent } from "react";
 import type { Product } from "@/lib/catalog/types";
+import { Tooltip } from "@/components/tooltip";
 
 export function View3DChip({ product, onOpen, className = "" }: { product: Product; onOpen: () => void; className?: string }) {
   const open = (e: MouseEvent<HTMLButtonElement>) => {
@@ -18,18 +19,19 @@ export function View3DChip({ product, onOpen, className = "" }: { product: Produ
     onOpen();
   };
   return (
-    <button
-      type="button"
-      aria-label={`תלת־ממד של ${product.name}`}
-      title="הפריט בתלת־ממד"
-      onClick={open}
-      className={
-        "pointer-events-auto absolute bottom-2 end-2 z-10 inline-flex h-[26px] items-center gap-1 rounded-pill border border-border bg-surface px-[9px] text-xs font-bold text-ink-soft shadow-floating transition-colors hover:border-accent-line hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " +
-        className
-      }
-    >
-      <Box className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
-      <span dir="ltr">3D</span>
-    </button>
+    <Tooltip label="הפריט בתלת־ממד">
+      <button
+        type="button"
+        aria-label={`תלת־ממד של ${product.name}`}
+        onClick={open}
+        className={
+          "pointer-events-auto absolute bottom-2 end-2 z-10 inline-flex h-[26px] items-center gap-1 rounded-pill border border-border bg-surface px-[9px] text-xs font-bold text-ink-soft shadow-floating transition-colors hover:border-accent-line hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " +
+          className
+        }
+      >
+        <Box className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
+        <span dir="ltr">3D</span>
+      </button>
+    </Tooltip>
   );
 }

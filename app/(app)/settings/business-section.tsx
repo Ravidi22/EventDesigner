@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import type { BusinessSettings } from "@/lib/settings/types";
+import type { BusinessSettings, LetterheadImage } from "@/lib/settings/types";
 import { TextField } from "@/components/text-field";
 import { ImageField } from "@/components/image-field";
-import { FieldGroup, Panel, SavedFlag } from "./ui";
+import { FieldGroup, OwnerFields, Panel, SavedFlag, ViewOnlyFlag } from "./ui";
+import type { LetterheadImageError } from "./letterhead-images";
 
 // F-8.1 פרטי העסק — the letterhead and nothing else (2026-12-03, the user's "Settings" board 5a:
 // "three short groups instead of one 20-field form · the preview shows where each field prints").
@@ -14,19 +15,29 @@ import { FieldGroup, Panel, SavedFlag } from "./ui";
 //
 // Studio-level, not venue-level: a designer working three properties still has one letterhead.
 // The settings row and its autosave are the screen's (settings-screen.tsx useBusinessDraft), so the
-// three sections that edit it never write each other's stale copy back.
+// three sections that edit it never write each other's stale copy back. The row is the OWNER's
+// (EVE-162): anyone else reads the fields, inert (./ui.tsx OwnerFields).
 
 type Spot = "name" | "owner" | "number" | "phone" | "email" | "address" | "instagram" | "logo" | "signature";
 
 export function BusinessSection({
   s,
   patch,
+  onImage,
+  imageError,
   saved,
+  owner,
   onBranding,
 }: {
   s: BusinessSettings;
   patch: (p: Partial<BusinessSettings>) => void;
+  /** The logo or the signature, saved alone (the screen's draft, saveLetterheadImage — EVE-173). */
+  onImage: (which: LetterheadImage, url: string | undefined) => void;
+  /** The picture just refused, if one was (./letterhead-images.ts). */
+  imageError?: LetterheadImageError | null;
   saved: boolean;
+  /** Only the owner changes the business settings (lib/settings/actions.ts saveSettings). */
+  owner: boolean;
   /** Opens מיתוג מסמכים — absent where the business has no documents to brand. */
   onBranding?: () => void;
 }) {
@@ -36,61 +47,68 @@ export function BusinessSection({
 
   return (
     <div className="flex min-w-0 flex-1 items-start gap-3">
-      <Panel className="min-w-0 flex-1" title="פרטי העסק" hint="מופיעים בכותרת הצעת המחיר ובכל הפלטים." action={<SavedFlag shown={saved} />}>
-        <div className="flex flex-col gap-[18px]">
-          <FieldGroup title="זהות">
-            <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">
-              <div className="col-span-2" {...at("name")}>
-                <TextField label="שם העסק" value={s.businessName} onChange={(v) => patch({ businessName: v })} />
+      <Panel className="min-w-0 flex-1" title="פרטי העסק" hint="מופיעים בכותרת הצעת המחיר ובכל הפלטים." action={owner ? <SavedFlag shown={saved} /> : <ViewOnlyFlag />}>
+        <OwnerFields owner={owner}>
+          <div className="flex flex-col gap-[18px]">
+            <FieldGroup title="זהות">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">
+                <div className="col-span-2" {...at("name")}>
+                  <TextField label="שם העסק" value={s.businessName} onChange={(v) => patch({ businessName: v })} />
+                </div>
+                <div {...at("owner")}>
+                  <TextField label="שם בעל/ת העסק" value={s.ownerName} onChange={(v) => patch({ ownerName: v })} />
+                </div>
+                {/* The field a client's accountant looks for first, and the one an Instagram-era quote
+                    almost always leaves off. */}
+                <div {...at("number")}>
+                  <TextField label="ע.מ / ח.פ" dir="ltr" value={s.businessNumber} onChange={(v) => patch({ businessNumber: v })} className="nums text-end" />
+                </div>
               </div>
-              <div {...at("owner")}>
-                <TextField label="שם בעל/ת העסק" value={s.ownerName} onChange={(v) => patch({ ownerName: v })} />
-              </div>
-              {/* The field a client's accountant looks for first, and the one an Instagram-era quote
-                  almost always leaves off. */}
-              <div {...at("number")}>
-                <TextField label="ע.מ / ח.פ" dir="ltr" value={s.businessNumber} onChange={(v) => patch({ businessNumber: v })} className="nums text-end" />
-              </div>
-            </div>
-          </FieldGroup>
+            </FieldGroup>
 
-          <FieldGroup title="יצירת קשר">
-            <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">
-              <div {...at("phone")}>
-                <TextField label="טלפון" type="tel" dir="ltr" value={s.phone} onChange={(v) => patch({ phone: v })} className="nums text-end" />
+            <FieldGroup title="יצירת קשר">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">
+                <div {...at("phone")}>
+                  <TextField label="טלפון" type="tel" dir="ltr" value={s.phone} onChange={(v) => patch({ phone: v })} className="nums text-end" />
+                </div>
+                <div {...at("email")}>
+                  <TextField label="דוא״ל" type="email" dir="ltr" value={s.email} onChange={(v) => patch({ email: v })} className="text-end" />
+                </div>
+                <div {...at("address")}>
+                  <TextField label="כתובת" value={s.address} onChange={(v) => patch({ address: v })} />
+                </div>
+                <div {...at("instagram")}>
+                  <TextField label="אינסטגרם" dir="ltr" value={s.instagram} onChange={(v) => patch({ instagram: v })} placeholder="iritdesign" className="text-end" />
+                </div>
               </div>
-              <div {...at("email")}>
-                <TextField label="דוא״ל" type="email" dir="ltr" value={s.email} onChange={(v) => patch({ email: v })} className="text-end" />
-              </div>
-              <div {...at("address")}>
-                <TextField label="כתובת" value={s.address} onChange={(v) => patch({ address: v })} />
-              </div>
-              <div {...at("instagram")}>
-                <TextField label="אינסטגרם" dir="ltr" value={s.instagram} onChange={(v) => patch({ instagram: v })} placeholder="iritdesign" className="text-end" />
-              </div>
-            </div>
-          </FieldGroup>
+            </FieldGroup>
 
-          <FieldGroup title="לוגו וחתימה">
-            <div className="grid grid-cols-2 gap-4">
-              {/* Wider than square on purpose — a letterhead is a wordmark far more often than a badge. */}
-              <div {...at("logo")}>
-                <ImageField label="לוגו" hint="רחב, לא ריבועי." value={s.logoUrl} onChange={(logoUrl) => patch({ logoUrl })} kind="logo" className="h-16 w-[104px]" />
+            <FieldGroup title="לוגו וחתימה">
+              <div className="grid grid-cols-2 gap-4">
+                {/* Wider than square on purpose — a letterhead is a wordmark far more often than a badge. */}
+                <div {...at("logo")}>
+                  <ImageField label="לוגו" hint="רחב, לא ריבועי." value={s.logoUrl} onChange={(url) => onImage("logo", url)} kind="logo" className="h-16 w-[104px]" />
+                </div>
+                {/* The studio's own mark, printed over its line beside the client's. */}
+                <div {...at("signature")}>
+                  <ImageField
+                    label="חתימת הסטודיו"
+                    hint="PNG על רקע שקוף."
+                    value={s.signatureUrl}
+                    onChange={(url) => onImage("signature", url)}
+                    kind="signature"
+                    className="h-16 w-[104px]"
+                  />
+                </div>
               </div>
-              {/* The studio's own mark, printed over its line beside the client's. */}
-              <div {...at("signature")}>
-                <ImageField
-                  label="חתימת הסטודיו"
-                  hint="PNG על רקע שקוף."
-                  value={s.signatureUrl}
-                  onChange={(signatureUrl) => patch({ signatureUrl })}
-                  kind="signature"
-                  className="h-16 w-[104px]"
-                />
-              </div>
-            </div>
-          </FieldGroup>
-        </div>
+              {imageError && (
+                <p role="alert" className="mt-2 text-xs font-medium text-alert-ink">
+                  {imageError.message}
+                </p>
+              )}
+            </FieldGroup>
+          </div>
+        </OwnerFields>
       </Panel>
 
       <aside className="hidden w-[320px] shrink-0 flex-col gap-2.5 xl:flex" aria-label="תצוגה מקדימה של כותרת ההצעה">

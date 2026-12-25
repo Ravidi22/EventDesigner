@@ -21,12 +21,12 @@ export default async function OutputsPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   // A supplier has no outputs; it goes to its inbox before this reads anything (lib/auth/guard.ts).
-  await requireDesigner();
+  const session = await requireDesigner();
   const params = await searchParams;
   const view = Array.isArray(params.view) ? params.view[0] : params.view;
   return (
     <EventSurface active="outputs">
-      <OutputsScreen initialProducts={await fetchProducts()} initialView={isView(view) ? view : undefined} />
+      <OutputsScreen initialProducts={await fetchProducts()} initialView={isView(view) ? view : undefined} owner={session.role === "owner"} />
     </EventSurface>
   );
 }

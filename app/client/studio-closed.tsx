@@ -18,7 +18,7 @@ export function StudioClosed({ studioName }: { studioName: string }) {
       tagline={false}
       title="הסטודיו סגר את החשבון"
       lede={`${studioName ? named(studioName) : "הסטודיו"} סגר את החשבון שלו ב־Eve, והסקיצה והתלת־ממד של האירוע כבר לא זמינים כאן.`}
-      footer={<span>שאלות על האירוע — לסטודיו, ישירות.</span>}
+      footer={<span>שאלות על האירוע - לסטודיו, ישירות.</span>}
     >
       <div className="mt-6 flex justify-center">
         <Link href="/client" className="text-sm font-semibold text-accent hover:underline">

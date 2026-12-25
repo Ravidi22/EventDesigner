@@ -260,7 +260,7 @@ export function SketchPickStage({ onDone }: { onDone: () => void }) {
               );
             })}
           </div>
-          {sketches.length === 0 && <p className="mt-4 text-sm text-muted">עדיין אין סקיצות שמורות — שומרים מהסטודיו, בסרגל ״סקיצות״.</p>}
+          {sketches.length === 0 && <p className="mt-4 text-sm text-muted">עדיין אין סקיצות שמורות - שומרים מהסטודיו, בסרגל ״סקיצות״.</p>}
         </section>
 
         <aside className="flex flex-col gap-4 lg:sticky lg:top-0 lg:self-start lg:border-s lg:border-border lg:ps-6">
@@ -296,16 +296,16 @@ export function SketchPickStage({ onDone }: { onDone: () => void }) {
                 : hasDrawing
                   ? "ממשיכים עם מה שכבר מצויר"
                   : venueLayout
-                    ? "הסקיצה תתחיל עם השולחנות של המתחם — אפשר להזיז, להוסיף ולמחוק"
-                    : "הסקיצה תתחיל ריקה — רק המתחם עצמו"}
+                    ? "הסקיצה תתחיל עם השולחנות של המתחם - אפשר להזיז, להוסיף ולמחוק"
+                    : "הסקיצה תתחיל ריקה - רק המתחם עצמו"}
             </div>
           </div>
           {elsewhere && (
             <p className="rounded-sm bg-inset px-3 py-2 text-xs leading-relaxed text-ink-soft">
-              הסקיצה נשמרה במתחם אחר — וילונות על הקירות שם והזזות של רהיטי המתחם לא עוברים. כל השאר עובר, ואפשר לגרור למקום.
+              הסקיצה נשמרה במתחם אחר - וילונות על הקירות שם והזזות של רהיטי המתחם לא עוברים. כל השאר עובר, ואפשר לגרור למקום.
             </p>
           )}
-          {sketch && source === null && <p className="text-sm text-alert-ink">הסקיצה לא נמצאה — אולי נמחקה.</p>}
+          {sketch && source === null && <p className="text-sm text-alert-ink">הסקיצה לא נמצאה - אולי נמחקה.</p>}
           {sketch && lines && (
             <fieldset className="flex flex-col gap-0.5 rounded-md border border-border bg-inset p-1.5">
               <legend className="sr-only">מה לקחת מהסקיצה?</legend>

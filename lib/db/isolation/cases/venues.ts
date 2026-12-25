@@ -31,16 +31,16 @@ import type { Cases } from "./types";
 const stray = (who: string) => `isolation-stray-${who}-${Date.now()}@example.test`;
 /** Every business opens every venue's PLAN (2026-10-30): the venue and its zones, never its events. */
 const THE_PLAN = (a: Fixture) => [a.venueId, a.zoneId];
-const SHARED = "every signed-in business may open every venue's plan (2026-10-30) — the plan, never events, clients or prices";
+const SHARED = "every signed-in business may open every venue's plan (2026-10-30) - the plan, never events, clients or prices";
 
 export const VENUE_CASES: Cases = {
   // ── venues: everyone READS a plan; editing, sharing and deleting are the owner's and its grants' ──
-  "lib/venues/actions.ts#fetchVenues": { call: () => fetchVenues(), allow: THE_PLAN, reason: "B may have followed A's venue (followVenue) — then it is on B's list" },
+  "lib/venues/actions.ts#fetchVenues": { call: () => fetchVenues(), allow: THE_PLAN, reason: "B may have followed A's venue (followVenue) - then it is on B's list" },
   "lib/venues/actions.ts#fetchVenueDirectory": {
     call: () => fetchVenueDirectory(),
     allow: (a) => [...THE_PLAN(a), a.orgA],
     reason: SHARED,
-    control: "the directory lists OTHER businesses' venues — A's own are not in A's; B's pass is where A's venue shows, by design",
+    control: "the directory lists OTHER businesses' venues - A's own are not in A's; B's pass is where A's venue shows, by design",
   },
   "lib/venues/actions.ts#followVenue": { call: (a) => followVenue(a.venueId), allow: (a) => [...THE_PLAN(a), a.orgA], reason: "following a venue is a viewer grant to B's own organisation, by design" },
   "lib/venues/actions.ts#fetchVenuePlan": { call: (a) => fetchVenuePlan(a.venueId), allow: THE_PLAN, reason: SHARED },

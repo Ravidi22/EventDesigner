@@ -15,15 +15,19 @@ export interface BusinessSettings {
   email: string;
   /** Instagram handle, without the @ — printed on the quote's letterhead. */
   instagram: string;
+  /** Written ALONE, by saveLetterheadImage (EVE-173): saveSettings never writes it. */
   logoUrl?: string;
   vatRate: number; // 0.18 = 18%
   /** Catalog prices and a quote's typed price already include VAT (the quote shows the VAT inside
    *  the total), or exclude it (the quote adds it on top). */
   pricesIncludeVat: boolean;
-  /** The studio's signature, uploaded — printed over the studio's line on the quote. */
+  /** The studio's signature, uploaded — printed over the studio's line on the quote. Written alone,
+   *  like the logo (saveLetterheadImage). */
   signatureUrl?: string;
   /** בס״ד at the top of every quote page. */
   showBsd: boolean;
+  /** A table's place setting is a line on the quote (EVE-132). Off: packed and ordered, not quoted. */
+  quotePlaceSettings: boolean;
   currency: string; // display symbol; phase 1 is ₪
   /** Days an issued quote holds its price, printed as "בתוקף עד …". */
   quoteValidityDays: number;
@@ -40,6 +44,12 @@ export interface BusinessSettings {
   docStyle: DocStyleSetting;
 }
 
+/** The letterhead's two pictures, each saved on its own (lib/settings/actions.ts saveLetterheadImage). */
+export type LetterheadImage = "logo" | "signature";
+
+/** The settings field each picture lives in. */
+export const LETTERHEAD_IMAGE_FIELD = { logo: "logoUrl", signature: "signatureUrl" } as const satisfies Record<LetterheadImage, keyof BusinessSettings>;
+
 /**
  * Shown as the terms field's PLACEHOLDER, never written into the row.
  *
@@ -52,7 +62,7 @@ export const SUGGESTED_QUOTE_TERMS = [
   "תשלום: 50% במעמד אישור ההצעה, היתרה עד 7 ימים לפני האירוע.",
   "המחירים אינם כוללים הובלה, הקמה ופירוק מחוץ לשעות הפעילות, מנוף או חשמל ייעודי.",
   "פריטים המסופקים בהשאלה מוחזרים בתום האירוע; באחריות הלקוח נזק או אובדן.",
-  "ביטול עד 30 יום לפני האירוע — החזר המקדמה בניכוי 10%; לאחר מכן המקדמה אינה מוחזרת.",
+  "ביטול עד 30 יום לפני האירוע - החזר המקדמה בניכוי 10%; לאחר מכן המקדמה אינה מוחזרת.",
   "התמונות בהצעה להמחשה בלבד; זנים ופריטים עשויים להשתנות בהתאם לזמינות בעונה.",
 ].join("\n");
 
@@ -80,6 +90,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   vatRate: 0.18,
   pricesIncludeVat: true,
   showBsd: false,
+  quotePlaceSettings: true,
   currency: "₪",
   quoteValidityDays: 14,
   quoteTerms: "",

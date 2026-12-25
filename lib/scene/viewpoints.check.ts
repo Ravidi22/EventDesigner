@@ -2,6 +2,7 @@
 // primes the catalog and carries test rows, which the viewer's bundle must not import.
 import { fixtureInput } from "./fixture";
 import { DEFAULT_DWELL_MS, EYE_MM, type Tour, type Viewpoint, vec3 } from "./types";
+import type { DesignDocumentContent, DesignTable } from "@/lib/design-document/types";
 import {
   CROSS_ZONE_LIFT_MM,
   INSIDE_DOOR_MM,
@@ -11,6 +12,7 @@ import {
   crossesZones,
   sightOf,
   defaultViewpoints,
+  tablePortraits,
   ease,
   flyPose,
   tourAt,
@@ -107,5 +109,29 @@ assert(crossesZones(a, b, input.plan.zones) === false || true, "crossesZones ans
 const inHall: Viewpoint = { id: "h", name: "h", eye: vec3(10000, 6000, 1600), look: vec3(0, 0, 0) };
 const onTerrace: Viewpoint = { id: "t", name: "t", eye: vec3(25000, 6000, 1600), look: vec3(0, 0, 0) };
 assert(crossesZones(inHall, onTerrace, input.plan.zones) && !crossesZones(inHall, { ...inHall, id: "h2" }, input.plan.zones), "the hall to the terrace crosses a wall; the hall to the hall does not");
+
+// A table's shot is named as the plan names it (EVE-175 review): never by the number a reserve or
+// unnumbered table keeps hidden underneath, and only a NUMBERED 0 is the head table.
+{
+  const tbl = (id: string, number: number, x: number, extra: Partial<DesignTable> = {}): DesignTable => ({ id, type: "round", number, position: { x, y: 0 }, rotation: 0, diameterMm: 1800, seats: 10, ...extra });
+  const chip = (id: string, tableId: string, variantId: string) => ({ id, variantId, layer: "table" as const, tableId, quantity: 1, position: { x: 0, y: 0 }, rotation: 0, scale: 1 });
+  const named = (tables: DesignTable[], dressing: [string, string][]) =>
+    tablePortraits({ calibration: { mmPerUnit: 1 }, tables, placements: dressing.map(([tableId, v], i) => chip(`c${i}`, tableId, v)) } as DesignDocumentContent, { x: 0, y: 0 }).map((v) => v.name);
+  const R = { unnumbered: true, reserve: true } as const;
+  const alike = named([tbl("r", 7, 0, R), tbl("n", 8, 4000)], [["r", "vase"], ["n", "vase"]]);
+  assert(alike.length === 1 && alike[0] === "ליד שולחן R", `a reserve table's shot is named R, not its hidden 7 (${alike.join(" / ")})`);
+  const reserveHead = named([tbl("h", 0, 0, R), tbl("n", 8, 4000)], [["h", "garland"], ["n", "vase"]]);
+  assert(!reserveHead.includes("שולחן ראש"), `a reserve table's hidden 0 is no head table (${reserveHead.join(" / ")})`);
+  const loose = named([tbl("u", 5, 0, { unnumbered: true })], [["u", "vase"]]);
+  assert(loose.length === 1 && !loose[0].includes("5"), `an unnumbered table's shot does not show its hidden number (${loose.join(" / ")})`);
+  assert(named([tbl("h", 0, 0), tbl("n", 8, 4000)], [["h", "garland"], ["n", "vase"]])[0] === "שולחן ראש", "a numbered 0 is still the head table");
+  // With no head table the largest block stands in, but never a reserve block: it seats no guest.
+  const blocked = (tables: DesignTable[]) =>
+    tablePortraits({ calibration: { mmPerUnit: 1 }, tables, groups: [{ id: "g" }], placements: [] } as DesignDocumentContent, { x: 0, y: 0 }).map((v) => v.name);
+  const spareBlock = blocked([tbl("a", 3, 0, { ...R, groupId: "g" }), tbl("b", 4, 1800, { ...R, groupId: "g" }), tbl("n", 5, 6000)]);
+  assert(!spareBlock.includes("השולחן המרכזי"), `a reserve block is never the featured shot (${spareBlock.join(" / ")})`);
+  const guestBlock = blocked([tbl("a", 3, 0, { groupId: "g" }), tbl("b", 4, 1800, { groupId: "g" }), tbl("n", 5, 6000)]);
+  assert(guestBlock[0] === "השולחן המרכזי", `an ordinary block still is (${guestBlock.join(" / ")})`);
+}
 
 console.log(`viewpoints ok: ${defaults.length} defaults (${defaults.map((v) => v.name).join(", ")})`);

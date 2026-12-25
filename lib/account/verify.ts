@@ -812,10 +812,10 @@ async function main() {
       console.error(`  FAIL ${s.name}\n       ${e instanceof Error ? e.message : String(e)}${cause}`);
     } finally {
       actAsUserForScript(null);
-      if (f) await cleanup([...f.aOrgs, f.orgB, f.orgB2, f.orgB3], [f.clientC, f.users.clientB], f.filePath);
+      if (f) await cleanup([...f.aOrgs, f.orgB, f.orgB2, f.orgB3], [f.clientC, f.users.clientB], [f.filePath, f.logoPath]);
     }
   }
-  console.log(failed ? `\ndb:verify:account — ${failed} failed` : "\ndb:verify:account — ok");
+  console.log(failed ? `\ndb:verify:account - ${failed} failed` : "\ndb:verify:account - ok");
   process.exit(failed ? 1 : 0);
 }
 

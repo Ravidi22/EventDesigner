@@ -29,6 +29,7 @@ import {
   Trash2,
   Unlock,
 } from "lucide-react";
+import { FirstVenue } from "./first-venue";
 import { polygonCentroid } from "@/lib/studio/geometry";
 import { doorOpenings } from "@/lib/studio/anchor";
 import {
@@ -103,6 +104,7 @@ import type { OutlinePart } from "@/components/venue-plan";
 import { PergolaPostHandles } from "@/components/pergola-post-handles";
 import { pergolaOf, pergolaPatch, type PergolaPostSpot } from "@/lib/venues/pergola";
 import { setWallHeight } from "@/lib/venues/structure";
+import { structureWrites, zoneWrites } from "@/lib/venues/colour-writes";
 import { detectFaces, faceAt, pointInPolygon, type Face } from "@/lib/venues/faces";
 import {
   detachedNote,
@@ -165,6 +167,7 @@ import { CANVAS_PAGE } from "@/components/page-gutter";
 import { useHistory } from "@/lib/studio/use-history";
 import { isAdditiveClick, isShortcut, isTypingTarget } from "@/lib/keyboard";
 import type { Point } from "@/lib/studio/hall";
+import { useViewOnly } from "@/components/view-only";
 
 // Everything one Ctrl+Z has to be able to take back, in one snapshot. The structure and the zones
 // are edited in the same breath — draw a wall, name the room it just closed — so two separate
@@ -207,16 +210,16 @@ function blockedZoneNote(b: BlockedZone): string {
   // Blocked, but by a row this studio cannot see (see the left join in saveVenuePlan) — which no
   // designer should ever hit. The old wording is exactly right for it, and inventing a name would
   // be worse than admitting there isn't one.
-  if (b.events.length === 0) return `${b.name} — לא נמחק, יש אירועים שמשובצים לשטח הזה`;
+  if (b.events.length === 0) return `${b.name} - לא נמחק, יש אירועים שמשובצים לשטח הזה`;
   const shown = b.events.slice(0, 3).map((e) => (e.archived ? `״${e.name}״ (בארכיון)` : `״${e.name}״`));
   const rest = b.events.length - shown.length;
   const list = shown.join(", ") + (rest > 0 ? ` ועוד ${rest}` : "");
   const verb = b.events.length === 1 ? "משובץ" : "משובצים";
   const noun = b.events.length === 1 ? "האירוע" : "האירועים";
   const hint = b.events.some((e) => e.archived)
-    ? " — אירוע בארכיון לא מופיע בלוח השנה; אפשר להגיע אליו במסך ״הפקה״, בלשונית ״הסתיים״"
+    ? " - אירוע בארכיון לא מופיע בלוח השנה; אפשר להגיע אליו במסך ״הפקה״, בלשונית ״הסתיים״"
     : "";
-  return `${b.name} — לא נמחק: ${noun} ${list} ${verb} לשטח הזה${hint}`;
+  return `${b.name} - לא נמחק: ${noun} ${list} ${verb} לשטח הזה${hint}`;
 }
 
 type Mode = "select" | "walls" | "zones";
@@ -398,6 +401,8 @@ export function HallsScreen() {
   const ready = readyFor === venueId;
   // The venue list has been read (a business may have none).
   const [listed, setListed] = useState(false);
+  // Not read is not "no venue": the first-venue screen is for a business that has none.
+  const [listFailed, setListFailed] = useState(false);
   // The card's columns are drawn as bars (./halls-pending.tsx) until the FIRST answer — a plan, no
   // venue at all, or a read that failed — and never again: a venue switch keeps the live card while
   // the next plan is read (spec 2026-11-29 §3.4, DECIDE 4).
@@ -430,6 +435,9 @@ export function HallsScreen() {
   const inFlight = useRef(false);
   const persisted = useRef<PlanState | null>(null);
   const [saveState, setSaveState] = useState<"saving" | "saved" | "error">("saved");
+  // An Eve operator's read-only view (EVE-41): the plan is not sent (Postgres would refuse it, see
+  // lib/db/read-only.ts); the pill reads "צפייה בלבד" and the toast says the change was not saved.
+  const viewOnly = useViewOnly();
   // Something the save did differently from what the screen shows — today, only a zone it refused
   // to delete. Not an error: everything else was written.
   const [planNote, setPlanNote] = useState<string | null>(null);
@@ -450,6 +458,7 @@ export function HallsScreen() {
     if (inFlight.current) return; // the running save will pick up whatever is pending when it lands
     const next = pending.current;
     if (!next?.venueId) return;
+    if (viewOnly.active) return viewOnly.refused();
 
     inFlight.current = true;
     setSaveState("saving");
@@ -477,11 +486,14 @@ export function HallsScreen() {
     } else {
       void flush(); // an edit arrived while this write was in the air — send that one too
     }
-  }, []);
+  }, [viewOnly]);
 
   useEffect(() => {
     void fetchVenues()
-      .catch(() => [] as Venue[])
+      .catch(() => {
+        setListFailed(true);
+        return [] as Venue[];
+      })
       .then((list) => {
         setVenues(list);
         const stored = loadActiveVenueId();
@@ -532,7 +544,7 @@ export function HallsScreen() {
       // answer that has already come back wrong.
       if (!live) return;
       setFailedFor(venueId);
-      setPlanNote("לא ניתן לטעון את תוכנית המתחם — רעננו את הדף כדי לנסות שוב.");
+      setPlanNote("לא ניתן לטעון את תוכנית המתחם - רעננו את הדף כדי לנסות שוב.");
     });
     return () => {
       live = false;
@@ -621,16 +633,13 @@ export function HallsScreen() {
     return featuresBoundary(structure.features, src.featureIds, src.marginMm);
   }, [draftZone, faces, structure.features]);
 
-  const editStructure = useCallback(
-    (fn: (s: VenueStructure) => VenueStructure) => hist.set((p) => ({ ...p, structure: settleWalls(p.structure, fn(p.structure)) })),
-    [hist],
-  );
-  // A drag: the first move opens the entry, every later one overwrites it, `commit` closes it — so
-  // dragging a corner across the plan is one undo step, not two hundred.
-  const dragStructure = useCallback(
-    (fn: (s: VenueStructure) => VenueStructure) => hist.amend((p) => ({ ...p, structure: settleWalls(p.structure, fn(p.structure)) })),
-    [hist],
-  );
+  // The plan's three ways in (lib/venues/colour-writes.ts `structureWrites`): one edit is one undo
+  // step; a drag's first move opens the entry, every later one overwrites it, `commit` closes it — so
+  // dragging a corner across the plan, or a colour across the picker (EVE-167), is one undo step, not
+  // two hundred. The selection bar gets the same three (`selectionProps.writes`).
+  const planWrites = useMemo(() => structureWrites(hist, settleWalls), [hist]);
+  const editStructure = planWrites.apply;
+  const dragStructure = planWrites.live;
   const editZones = useCallback(
     (fn: (z: Zone[]) => Zone[]) => hist.set((p) => ({ ...p, zones: fn(p.zones) })),
     [hist],
@@ -989,9 +998,9 @@ export function HallsScreen() {
   }, [hint]);
   const refusal = (reason: EdgeRefusal, kind: VenueEdgeKind): string =>
     reason === "wall"
-      ? "הצד הזה צמוד לקיר — אין מקום. בחרו צד אחר"
+      ? "הצד הזה צמוד לקיר - אין מקום. בחרו צד אחר"
       : reason === "flat"
-        ? "הבמה לא גבוהה מהרצפה — אין לאן לעלות"
+        ? "הבמה לא גבוהה מהרצפה - אין לאן לעלות"
         : reason === "solid"
           ? "אי אפשר לשקוע מדרגות בצד הזה"
           : kind === "ramp"
@@ -1025,7 +1034,7 @@ export function HallsScreen() {
       editStructure(() => r.structure);
       setSelection([{ kind: "feature", id: featureId }]);
       setActiveEdge({ featureId, itemId: r.item.id });
-      if (r.item.inner) setHint("אין מספיק מקום מחוץ לבמה בצד הזה — המדרגות שוקעות לתוך הבמה");
+      if (r.item.inner) setHint("אין מספיק מקום מחוץ לבמה בצד הזה - המדרגות שוקעות לתוך הבמה");
     },
     [edgePick, structure, wallDistance, doors, editStructure],
   );
@@ -1033,7 +1042,7 @@ export function HallsScreen() {
     (featureId: string, itemId: string, patch: { kind?: VenueEdgeKind; widthMm?: number; risers?: number | null; full?: boolean; inner?: boolean }) => {
       const r = changeEdgeItem(structure, featureId, itemId, patch, wallDistance, doors);
       if (!r.ok) {
-        setHint(r.reason === "solid" ? "אי אפשר לשקוע מדרגות בצד הזה" : patch.inner ? "הצד הזה צמוד לקיר ואין בו דלת — אין מאיפה לעלות" : "אין מספיק מקום מחוץ לבמה בצד הזה — רק פנימי");
+        setHint(r.reason === "solid" ? "אי אפשר לשקוע מדרגות בצד הזה" : patch.inner ? "הצד הזה צמוד לקיר ואין בו דלת - אין מאיפה לעלות" : "אין מספיק מקום מחוץ לבמה בצד הזה - רק פנימי");
         return;
       }
       editStructure(() => r.structure);
@@ -1489,8 +1498,7 @@ export function HallsScreen() {
     setHint(`האזור ״${zone.name || "ללא שם"}״ מוגדר עכשיו לפי ${ids.length === 1 ? "אלמנט אחד" : `${ids.length} אלמנטים`}`);
   };
 
-  const patchZone = (id: string, patch: Partial<Zone>) =>
-    editZones((zs) => zs.map((z) => (z.id === id ? { ...z, ...patch } : z)));
+  const patchZone = (id: string, patch: Partial<Zone>) => zoneWrites(hist, id).apply(patch);
   const removeZone = (id: string) => {
     editZones((zs) => zs.filter((z) => z.id !== id));
     setSelection((s) => s.filter((r) => !(r.kind === "zone" && r.id === id)));
@@ -1566,7 +1574,7 @@ export function HallsScreen() {
         // never saved — a plan that looks moved but reverts on reload is worse than one that never
         // moved, because the walls traced in between would be against a position nobody has.
         setUnderlay(venue.plan.underlay);
-        setUnderlayNote("לא ניתן לשמור את תוכנית הרקע — נסו שוב");
+        setUnderlayNote("לא ניתן לשמור את תוכנית הרקע - נסו שוב");
       }
     },
     [venue],
@@ -1591,7 +1599,7 @@ export function HallsScreen() {
       await persistUnderlay(placed);
       setUnderlayNote("כעת כיילו: סמנו קטע שאורכו ידוע לכם");
     } catch {
-      setUnderlayNote("ההעלאה נכשלה — נסו שוב");
+      setUnderlayNote("ההעלאה נכשלה - נסו שוב");
     } finally {
       setUnderlayBusy(false);
     }
@@ -1800,7 +1808,7 @@ export function HallsScreen() {
       return;
     }
     if (!hit || !wall || wall.kind === "edge") {
-      setHint("וילון נתלה על קיר או על צד של מבנה — לחצו לידו, או ״וילון על מוט״");
+      setHint("וילון נתלה על קיר או על צד של מבנה - לחצו לידו, או ״וילון על מוט״");
       return;
     }
     const made = newCurtain(structure, wall.id, p);
@@ -1821,7 +1829,7 @@ export function HallsScreen() {
     const rail = ledDropRail(structure, p, hit && wall && wall.kind !== "edge" ? hit : null, ledSideCandidates(structure.features), 0, (t) => t !== "run");
     const made = rail ? newLedFeature(structure, rail) : null;
     if (!made) {
-      setHint("פס לד רץ לאורך קיר או צד של אלמנט — לחצו לידו, או ״פס לד חופשי״");
+      setHint("פס לד רץ לאורך קיר או צד של אלמנט - לחצו לידו, או ״פס לד חופשי״");
       return;
     }
     const { structure: next, featureId } = addFeature(structure, made);
@@ -1938,7 +1946,8 @@ export function HallsScreen() {
   const selectionProps: Omit<HallsSelectionProps, "part"> = {
     selection,
     structure,
-    apply: editStructure,
+    // Every edit the bar makes, and a colour dragged in its picker as ONE undo step (EVE-167).
+    writes: planWrites,
     onDelete: deleteSelection,
     onDuplicate: featureSelection.length > 0 ? duplicateSelection : undefined,
     onClose: () => setSelection([]),
@@ -2022,6 +2031,11 @@ export function HallsScreen() {
     }
     setArmedToolId((id) => (id === toolId ? null : toolId));
   };
+  // Stable for the rail: its build tab memoises each line of tiles (halls-rail.tsx BuildLine), and a
+  // new onPick on every render of this screen would draw every visible line again.
+  const pickRailToolRef = useRef(pickRailTool);
+  pickRailToolRef.current = pickRailTool;
+  const onPickRailTool = useCallback((toolId: string) => pickRailToolRef.current(toolId), []);
   // What the armed tool is waiting for — one pill under the canvas's corners (it used to follow the
   // cursor, a re-render on every pointer move).
   const canvasHint = armedTool
@@ -2044,6 +2058,8 @@ export function HallsScreen() {
       <section className={HALLS_CARD}>
         {!opened ? (
           <HallsPendingColumns />
+        ) : listed && !listFailed && !venueId ? (
+          <FirstVenue />
         ) : (
           <>
         {!readOnly && (
@@ -2056,7 +2072,7 @@ export function HallsScreen() {
             drawingSurface={region !== null && regionFor === "surface"}
             onDrawWalls={startWalls}
             onNewZone={startNewZone}
-            onPick={pickRailTool}
+            onPick={onPickRailTool}
           />
         )}
           <div
@@ -2208,7 +2224,7 @@ export function HallsScreen() {
                 <SceneToggleButton
                   open={scenePane.open}
                   onToggle={toggleScene}
-                  title={scenePane.open ? "סגירת התלת־ממד" : "התלת־ממד של המתחם — עוקב אחרי מה שנבחר"}
+                  title={scenePane.open ? "סגירת התלת־ממד" : "התלת־ממד של המתחם - עוקב אחרי מה שנבחר"}
                 />
               </>
             }
@@ -2484,7 +2500,7 @@ export function HallsScreen() {
             {readOnly && ready && (
               <HintPill tone="quiet">
                 צפייה בלבד
-                {venue?.ownerName ? ` — המתחם של ${venue.ownerName}` : ""}. רק מי שמנהל את המתחם יכול לאפשר עריכה.
+                {venue?.ownerName ? ` - המתחם של ${venue.ownerName}` : ""}. רק מי שמנהל את המתחם יכול לאפשר עריכה.
               </HintPill>
             )}
             {planNote && <HintPill tone="warn">{planNote}</HintPill>}
@@ -2586,7 +2602,7 @@ export function HallsScreen() {
                       <PanelRow label="גובה (ס״מ)" htmlFor="new-wall-height">
                         <NumberField id="new-wall-height" decimals={0} min={0} step={10} commitOnBlur hideZero placeholder="לפי החדר" value={newWallHeightMm ? Math.round(newWallHeightMm / 10) : 0} onChange={(cm) => setNewWallHeightMm(cm > 0 ? cm * 10 : null)} className="w-20" />
                       </PanelRow>
-                      <Note>הקיר נצמד לפינות קיימות. הגובה חל על הקירות שמשרטטים מעכשיו; ריק — לפי החדר.</Note>
+                      <Note>הקיר נצמד לפינות קיימות. הגובה חל על הקירות שמשרטטים מעכשיו; ריק - לפי החדר.</Note>
                     </>
                   ),
                 },
@@ -2647,7 +2663,7 @@ export function HallsScreen() {
             products={NO_PRODUCTS}
             selection={sceneRefs}
             settings={DEFAULT_SETTINGS}
-            emptyText="אין עדיין מה להציג — שרטטו קירות או הוסיפו אלמנט"
+            emptyText="אין עדיין מה להציג - שרטטו קירות או הוסיפו אלמנט"
             following={sceneFollowing}
             author
             railingAboveMm={null}
@@ -2669,9 +2685,9 @@ export function HallsScreen() {
         detached={!!editingZone?.detached}
         dotColor={editingZone ? ZONE_DOT_COLOR[editingZone.zone.kind] : "transparent"}
         addTools={tools}
-        onChange={(patch) => {
-          if (editingZone) patchZone(editingZone.zone.id, patch);
-        }}
+        // Its every edit, and a colour dragged in its picker as ONE undo step (EVE-167). Closed, it
+        // has no zone and makes no edit.
+        writes={zoneWrites(hist, editingZone?.zone.id ?? "")}
         onDelete={() => {
           if (editingZone) removeZone(editingZone.zone.id);
           setEditingZoneId(null);

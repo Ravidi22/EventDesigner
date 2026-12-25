@@ -20,7 +20,11 @@ import { MODAL_CLASS, ModalFooter, ModalHeader } from "./modal-frame";
 // TWO TONES (2026-11-10, the "Modals & popups" board, 4c: "the tile turns alert-tint for
 // destructive questions only"). `danger` — a delete: the tile in the alert tint, the verb in alert
 // ink. `neutral` — a final act that destroys nothing (issuing a numbered billing document): the
-// accent tile and an accent verb. Either way ביטול is the filled answer.
+// accent tile and an accent verb. Either way ביטול is the filled answer — unless the question has TWO
+// answers that both destroy nothing and are both undone by Ctrl+Z (the item editor's starting point,
+// plan 2026-12-16 part shapes 6b, L14: "להחליף הכל" · "להחליף ולשמור את שלי"): `secondaryLabel` adds
+// the other answer as an outline button, and `confirmFilled` makes the safer answer the filled one.
+// ביטול stays FIRST either way (see the footer).
 export function ConfirmDialog({
   open,
   title,
@@ -32,6 +36,9 @@ export function ConfirmDialog({
   tone = "danger",
   hideConfirm = false,
   wide = false,
+  secondaryLabel,
+  onSecondary,
+  confirmFilled = false,
   onConfirm,
   onClose,
 }: {
@@ -51,11 +58,20 @@ export function ConfirmDialog({
   hideConfirm?: boolean;
   /** 440px instead of 400 — for a body that lists things. */
   wide?: boolean;
+  /** A second answer, beside the confirm (an outline button) — "להחליף הכל" beside "להחליף ולשמור את
+   *  שלי". Only for answers that destroy nothing, so it shows only with `confirmFilled`. */
+  secondaryLabel?: string;
+  onSecondary?: () => void;
+  /** The confirm is the filled, safe answer and ביטול plain text — only where every answer is undone
+   *  by Ctrl+Z (never a delete). */
+  confirmFilled?: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const danger = tone === "danger";
+  // A second answer only beside a filled confirm (see the footer).
+  const second = !!(confirmFilled && secondaryLabel && onSecondary);
 
   useEffect(() => {
     const d = ref.current;
@@ -84,16 +100,36 @@ export function ConfirmDialog({
             with one Enter. The SAFE answer is the prominent one: ביטול is the dialog's one filled
             CTA, so the eye and the Enter key both land on it. The destructive choice is borderless
             text at the far end — readable, deliberate to reach, never the thing that looks like
-            "continue". */}
+            "continue". With `confirmFilled` (a question whose answers destroy nothing — the starting
+            point's) ביטול KEEPS first focus but loses its fill: the confirm is the filled CTA there.
+            Don't "fix" that back. A second answer (`secondaryLabel`) is outlined, so it is offered
+            ONLY beside a filled confirm — beside a borderless destructive one it would outshine it. */}
         <ModalFooter>
-          <Button size="sm" variant="primary" onClick={onClose}>
-            ביטול
-          </Button>
-          {!hideConfirm && (
+          {confirmFilled ? (
+            <button type="button" onClick={onClose} className="inline-flex h-9 items-center justify-center rounded-pill px-4 text-[13px] font-bold text-ink-soft transition-colors hover:bg-inset">
+              ביטול
+            </button>
+          ) : (
+            <Button size="sm" variant="primary" onClick={onClose}>
+              ביטול
+            </Button>
+          )}
+          {second && (
+            <Button size="sm" variant="outline" className="ms-auto" onClick={onSecondary}>
+              {secondaryLabel}
+            </Button>
+          )}
+          {!hideConfirm && confirmFilled && (
+            <Button size="sm" variant="primary" className={second ? "" : "ms-auto"} onClick={onConfirm}>
+              {ConfirmIcon && <ConfirmIcon className="h-[15px] w-[15px]" strokeWidth={2} />}
+              {confirmLabel}
+            </Button>
+          )}
+          {!hideConfirm && !confirmFilled && (
             <button
               type="button"
               onClick={onConfirm}
-              className={`ms-auto inline-flex h-9 items-center justify-center gap-1.5 rounded-pill px-4 text-[13px] font-bold transition-colors ${
+              className={`${second ? "" : "ms-auto "}inline-flex h-9 items-center justify-center gap-1.5 rounded-pill px-4 text-[13px] font-bold transition-colors ${
                 danger ? "text-alert-ink hover:bg-alert-tint" : "text-accent hover:bg-accent-tint"
               }`}
             >

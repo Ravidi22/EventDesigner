@@ -16,6 +16,7 @@ import { borderOf } from "@/lib/catalog/border";
 import { anchorOf } from "@/lib/catalog/categories";
 import { ItemSurface, edgeFootprint } from "@/components/surface-fill";
 import { anySurface } from "@/lib/catalog/textures";
+import { materialLook } from "@/lib/catalog/material-look";
 import { chairStyleOf, drawStyleOf, symbolCount, symbolOf } from "@/lib/catalog/symbols";
 import { pergolaPostOf } from "@/lib/venues/pergola";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
@@ -80,6 +81,9 @@ export function PlanGlyph({ product, mmPerPx }: { product: Product; mmPerPx: num
   // Its contour (lib/catalog/border.ts), as it will land: a rug's bands and fringe, a cloth's bands
   // inside its own outline (there is no table under a drag image to fall round), a runner's on it.
   const border = borderOf(undefined, product);
+  // What it is made of, as the plan will draw it (lib/catalog/material-look.ts) — never a stage's.
+  const swatch = product.variants.find((v) => !v.archived && v.swatch)?.swatch;
+  const look = symbol || aisle || product.category === "stages" || product.layer === "ceiling" ? undefined : materialLook(product.appearance, product.id, swatch ?? product.appearance?.style?.fill);
 
   return (
     <svg
@@ -122,16 +126,16 @@ export function PlanGlyph({ product, mmPerPx }: { product: Product; mmPerPx: num
         strokeDasharray={style.dashArray.length ? style.dashArray.join(" ") : undefined}
         vectorEffect="non-scaling-stroke"
       />
-      {!symbol && !aisle && anySurface(product.appearance) && (
+      {anySurface(look) && (
         <>
           <ItemSurface
-            appearance={product.appearance}
+            appearance={look}
             footprint={footprint}
-            color={product.variants.find((v) => !v.archived && v.swatch)?.swatch ?? product.appearance?.style?.fill}
+            color={swatch ?? product.appearance?.style?.fill}
             seed={product.id}
           />
           {(() => {
-            const edged = edgeFootprint(product.appearance, footprint);
+            const edged = edgeFootprint(look, footprint);
             return edged && <FootprintShape footprint={edged} fill="none" stroke={style.stroke} strokeOpacity={style.strokeOpacity} strokeWidth={style.strokeWidth} vectorEffect="non-scaling-stroke" />;
           })()}
         </>

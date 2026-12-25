@@ -111,8 +111,8 @@ export function SketchToEvent() {
         />
       </div>
       <div dir="ltr" className="fig flex justify-between">
-        <span>FIG. 01 — HALL SKETCH</span>
-        <span>FIG. 02 — THE EVENT</span>
+        <span>FIG. 01 - HALL SKETCH</span>
+        <span>FIG. 02 - THE EVENT</span>
       </div>
     </div>
   );

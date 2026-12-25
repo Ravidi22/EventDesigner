@@ -35,6 +35,12 @@ const finite = (v: unknown): v is number => typeof v === "number" && Number.isFi
 const absent = (v: unknown) => v === undefined || v === null;
 const inRange = (v: unknown, max: number) => finite(v) && v >= 0 && v <= max;
 
+/** What is wrong with a stock count — a whole number, 0 or more — or null. Asked by productProblem
+ *  and by the stock-only save crew makes (saveStockCount, EVE-182). */
+export function stockQtyProblem(v: unknown): string | null {
+  return Number.isInteger(v) && inRange(v, MAX_STOCK) ? null : "הכמות במלאי היא מספר שלם - 0 או יותר.";
+}
+
 /** What is wrong with a row's NUMBERS, in words the designer can act on — or null. One answer, the
  *  first: the drawer shows it and stays open, an import refuses the line with it, the server refuses
  *  the write with it. (The SHAPE of the row — an id, a name, a category — is lib/catalog/actions.ts
@@ -43,16 +49,19 @@ export function productProblem(p: Product): string | null {
   for (const key of ["heightMm", "widthMm", "depthMm", "diameterMm"] as const) {
     const v = p.dimensions?.[key];
     if (key !== "heightMm" && absent(v)) continue;
-    if (!inRange(v, MAX_SIZE_MM)) return `${SIZE_WORD[key]} לא תקין — מספר בין 0 ל־${(MAX_SIZE_MM / 10).toLocaleString("he-IL")} ס״מ.`;
+    if (!inRange(v, MAX_SIZE_MM)) return `${SIZE_WORD[key]} לא תקין - מספר בין 0 ל־${(MAX_SIZE_MM / 10).toLocaleString("he-IL")} ס״מ.`;
   }
-  if (!absent(p.clearanceMm) && !inRange(p.clearanceMm, MAX_SIZE_MM)) return "מרחק הביטחון לא תקין — מספר, 0 או יותר.";
-  if (!absent(p.stockQty) && !(Number.isInteger(p.stockQty) && inRange(p.stockQty, MAX_STOCK))) return "הכמות במלאי היא מספר שלם — 0 או יותר.";
+  if (!absent(p.clearanceMm) && !inRange(p.clearanceMm, MAX_SIZE_MM)) return "מרחק הביטחון לא תקין - מספר, 0 או יותר.";
+  if (!absent(p.stockQty)) {
+    const stock = stockQtyProblem(p.stockQty);
+    if (stock) return stock;
+  }
   if (!absent(p.spareRate) && !(Number.isInteger(p.spareRate) && inRange(p.spareRate, 100))) return "הפחת הוא אחוז שלם בין 0 ל־100.";
-  if (!absent(p.unitPrice) && !inRange(p.unitPrice, MAX_PRICE)) return "המחיר לא תקין — מספר, 0 או יותר.";
-  if (!absent(p.costPrice) && !inRange(p.costPrice, MAX_PRICE)) return "העלות לא תקינה — מספר, 0 או יותר.";
-  if (!absent(p.orderFactor) && !inRange(p.orderFactor, MAX_ORDER_FACTOR)) return "מקדם ההזמנה לא תקין — מספר, 0 או יותר.";
+  if (!absent(p.unitPrice) && !inRange(p.unitPrice, MAX_PRICE)) return "המחיר לא תקין - מספר, 0 או יותר.";
+  if (!absent(p.costPrice) && !inRange(p.costPrice, MAX_PRICE)) return "העלות לא תקינה - מספר, 0 או יותר.";
+  if (!absent(p.orderFactor) && !inRange(p.orderFactor, MAX_ORDER_FACTOR)) return "מקדם ההזמנה לא תקין - מספר, 0 או יותר.";
   for (const v of p.variants ?? []) {
-    if (!absent(v.unitPrice) && !inRange(v.unitPrice, MAX_PRICE)) return `המחיר של הגוון ״${v.name}״ לא תקין — מספר, 0 או יותר.`;
+    if (!absent(v.unitPrice) && !inRange(v.unitPrice, MAX_PRICE)) return `המחיר של הגוון ״${v.name}״ לא תקין - מספר, 0 או יותר.`;
   }
   return null;
 }
@@ -64,8 +73,8 @@ export function shadeProblem(variants: readonly Variant[]): string | null {
   const nameless = variants.filter((v) => !v.archived && !v.name.trim() && (!!v.swatch || !absent(v.unitPrice)));
   if (nameless.length === 0) return null;
   return nameless.length === 1
-    ? "לגוון אחד יש צבע או מחיר אבל אין לו שם — תנו לו שם, או הסירו אותו."
-    : `ל־${nameless.length} גוונים יש צבע או מחיר אבל אין להם שם — תנו להם שם, או הסירו אותם.`;
+    ? "לגוון אחד יש צבע או מחיר אבל אין לו שם - תנו לו שם, או הסירו אותו."
+    : `ל־${nameless.length} גוונים יש צבע או מחיר אבל אין להם שם - תנו להם שם, או הסירו אותם.`;
 }
 
 /** The פחת a row stores when the drawer's field reads `typed`: whole percent, 0–100, and nothing at

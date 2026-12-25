@@ -63,7 +63,7 @@ export function SupplierDrawer({
     <dialog
       ref={ref}
       onClose={onClose}
-      className="drawer fixed inset-y-0 inset-inline-end-0 m-0 h-dvh w-full max-w-md bg-bg text-ink shadow-[-24px_0_60px_-30px_rgb(22_24_28_/_0.3)]"
+      className="drawer fixed inset-y-0 inset-inline-end-0 m-0 h-dvh w-full max-w-md bg-bg text-ink shadow-dialog"
     >
       <form
         method="dialog"
@@ -130,7 +130,7 @@ export function SupplierDrawer({
           />
 
           <p className="rounded-md border border-inset-border bg-inset px-3 py-2 text-xs leading-relaxed text-ink-soft">
-            הקישור בין ספק למוצר נעשה בכרטיס המוצר בקטלוג — שם גם נרשמת העלות שלך. כאן נשמר רק מי
+            הקישור בין ספק למוצר נעשה בכרטיס המוצר בקטלוג - שם גם נרשמת העלות שלך. כאן נשמר רק מי
             הספק ומה קונים ממנו.
           </p>
         </div>

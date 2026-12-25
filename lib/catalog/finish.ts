@@ -41,7 +41,7 @@ import type { SymbolKind } from "./symbols";
 import { isMaterial, type Material } from "./material";
 import { glassSpecOf, type GlassSpec } from "./glass";
 import { chairDesignOf, type ChairDesign } from "./chair";
-import { lampSpecOf } from "./lamp";
+import { lampPatch, lampSpecOf } from "./lamp";
 import { PIECE_KEYS } from "./pieces";
 import { parentOf, partsOf, ROOT, type PartKey } from "./part-registry";
 
@@ -432,6 +432,29 @@ export function withFinish(map: MapAppearance["finishes"], key: PartKey, finish:
   if (clean) next[key] = clean as unknown as Record<string, unknown>;
   else delete next[key];
   return Object.keys(next).length ? next : undefined;
+}
+
+/** Whether the shade has a trim: the old spec's colour, or a trim finish on the row or in a shade —
+ *  the room builds one for either (lib/scene/items.ts). The lamp panel's switch, and "+ חלק"'s
+ *  (./added-parts.ts). */
+export const hasTrim = (a: MapAppearance | undefined): boolean =>
+  !!lampSpecOf(a)?.trim || !!a?.finishes?.trim || Object.values(a?.shadeFinishes ?? {}).some((byPart) => !!byPart.trim);
+
+/** The trim switched on — a metal band (its colour and material are the trim part's finish, Plan 2)
+ *  — or off: the old spec colour, the row's trim finish and every shade's taken away. */
+export function trimPatch(a: MapAppearance | undefined, on: boolean): Partial<MapAppearance> {
+  if (on) return hasTrim(a) ? {} : { finishes: withFinish(a?.finishes, "trim", { material: "metal" }) };
+  const shadeFinishes = Object.fromEntries(
+    Object.entries(a?.shadeFinishes ?? {}).flatMap(([shade, byPart]) => {
+      const left = withFinish(byPart, "trim", null);
+      return left ? [[shade, left]] : [];
+    }),
+  );
+  return {
+    lamp: lampPatch(lampSpecOf(a), { trim: undefined }) as MapAppearance["lamp"],
+    finishes: withFinish(a?.finishes, "trim", null),
+    shadeFinishes: Object.keys(shadeFinishes).length ? shadeFinishes : undefined,
+  };
 }
 
 /** `shadeFinishes` with one shade's part set or cleared. Empty = undefined. */

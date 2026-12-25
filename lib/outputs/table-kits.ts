@@ -12,7 +12,7 @@
 // is kit ב on every sheet of the set.
 import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
 import { byUnitOrder, numberedUnits, type NumberedUnit } from "../design-document/groups";
-import { besideTablesWords, seatCount, type SeatLookups } from "../design-document/seat-count";
+import { besideTablesWords, reserveLine, seatCount, type SeatLookups } from "../design-document/seat-count";
 
 export const KIT_LETTERS = "אבגדהוזחטיכלמנסעפצקרשת";
 
@@ -40,8 +40,10 @@ const PLAIN_TYPES = new Set(["round", "rectangle", "square"]);
 
 /** `vesselOf` (lib/catalog/vessel.ts): the vase an arrangement stands in, which the kit carries as an
  *  item of its own — the same flowers in a gold jug and in a glass one are two kits, and the detail
- *  sheet lists the jug. Absent = only what each placement names (`Placement.vessel`). */
-export function tableKits(doc: DesignDocumentContent, vesselOf?: (p: Placement) => string | undefined): TableKit[] {
+ *  sheet lists the jug. Absent = only what each placement names (`Placement.vessel`). `absorbed`
+ *  (MeasureContext's): a placement another stands for — a block's second קאנט of one row is the same
+ *  one band round the block (EVE-160), so the kit carries it once. */
+export function tableKits(doc: DesignDocumentContent, vesselOf?: (p: Placement) => string | undefined, absorbed?: (p: Placement) => boolean): TableKit[] {
   const byKey = new Map<string, Omit<TableKit, "letter">>();
   const tableById = new Map(doc.tables.map((t) => [t.id, t]));
   for (const unit of numberedUnits(doc)) {
@@ -50,6 +52,7 @@ export function tableKits(doc: DesignDocumentContent, vesselOf?: (p: Placement) 
     let pieces = 0;
     for (const p of doc.placements) {
       if (p.layer !== "table" || !p.tableId || !ids.has(p.tableId)) continue;
+      if (absorbed?.(p)) continue;
       counts.set(p.variantId, (counts.get(p.variantId) ?? 0) + p.quantity);
       pieces += 1;
       const vessel = vesselOf ? vesselOf(p) : (p.vessel ?? undefined);
@@ -86,15 +89,16 @@ export function tableKits(doc: DesignDocumentContent, vesselOf?: (p: Placement) 
  *  places as everyone who sits in the drawing (lib/design-document/seat-count.ts: the tables, the
  *  banquettes and the sofas — the studio's readout's number). `detail` adds where the places that are
  *  not at a table are, "(מהם 20 על ספות ובנקטים)" — for a sheet with room for it, never a title-block
- *  cell. Empty when nobody sits and there are no tables, so a sheet with nothing to count prints no
- *  cell for it. */
+ *  cell. The reserve tables (DesignTable.reserve, EVE-175) are in neither count: they end the line
+ *  as their own, "רזרבה: 10 מקומות בשולחן אחד". Empty when nobody sits and there are no tables, so a
+ *  sheet with nothing to count prints no cell for it. */
 export function seatingSummary(doc: DesignDocumentContent, lookups: SeatLookups, opts: { detail?: boolean } = {}): string {
-  const units = numberedUnits(doc).length;
+  const units = numberedUnits(doc).filter((u) => !u.reserve).length;
   const c = seatCount(doc, lookups);
-  if (units === 0 && c.total === 0) return "";
+  if (units === 0 && c.total === 0 && c.reserveTables === 0) return "";
   const rest = c.benches + c.sofas;
   const places = c.total ? `${c.total} מקומות${opts.detail && rest > 0 ? ` (מהם ${rest} ${besideTablesWords(c)})` : ""}` : "";
-  return [units ? `${units} ${units === 1 ? "שולחן" : "שולחנות"}` : "", places].filter(Boolean).join(" · ");
+  return [units ? `${units} ${units === 1 ? "שולחן" : "שולחנות"}` : "", places, reserveLine(c)].filter(Boolean).join(" · ");
 }
 
 const num = (n: number) => (n === 0 ? "ראש" : String(n));
@@ -121,11 +125,16 @@ export function formatTables(nums: number[]): string {
 /** "שולחן 4", "שולחנות 1–3, 5", "שולחנות 1–3 ועוד 2 ללא מספר" — a set of table units in words,
  *  for every printed line that says which tables something applies to. A table out of the numbering
  *  (DesignTable.unnumbered) has no number to print and is COUNTED instead, so it is never silently
- *  missing from the line, and never printed under a number it does not wear on the plan. */
-export function tablesPhrase(units: readonly { number: number; unnumbered?: boolean }[]): string {
+ *  missing from the line, and never printed under a number it does not wear on the plan. A RESERVE
+ *  table (`reserve`, numberedUnits' name for it) is named as the plan names it, after the numbers:
+ *  "שולחן R", "שולחנות 1–3, R1" — each name isolated LRI…PDI, like formatTables' ranges. */
+export function tablesPhrase(units: readonly { number: number; unnumbered?: boolean; reserve?: string }[]): string {
   const numbered = [...new Set(units.filter((u) => !u.unnumbered).map((u) => u.number))];
-  const loose = units.filter((u) => u.unnumbered).length;
-  const base = numbered.length === 0 ? "" : numbered.length === 1 ? `שולחן ${num(numbered[0])}` : `שולחנות ${formatTables(numbered)}`;
+  const reserve = [...new Set(units.flatMap((u) => (u.unnumbered && u.reserve ? [u.reserve] : [])))];
+  const loose = units.filter((u) => u.unnumbered && !u.reserve).length;
+  const names = [numbered.length ? formatTables(numbered) : "", ...reserve.map((r) => `⁦${r}⁩`)].filter(Boolean);
+  const named = numbered.length + reserve.length;
+  const base = named === 0 ? "" : named === 1 ? `שולחן ${numbered.length ? num(numbered[0]) : names[0]}` : `שולחנות ${names.join(", ")}`;
   if (!loose) return base;
   const tail = `${loose === 1 ? "שולחן" : `${loose} שולחנות`} ללא מספר`;
   return base ? `${base} ועוד ${loose === 1 ? "אחד" : loose} ללא מספר` : tail;

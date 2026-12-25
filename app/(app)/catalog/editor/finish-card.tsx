@@ -6,6 +6,11 @@
 // reset back to the inheritance — and, in a shade, the accent dot that says it differs there.
 // Used on a recipe part or slot, on the root (whose colour is the shade's swatch — `colourField`) and
 // on a drawn shape.
+//
+// THE LIBRARY (part shapes Plan 8, Q3a): "שמירת הגימור" at the card's foot keeps what the sample SHOWS
+// (`finishToSave`), and "שמורות" under the sample offers the business's saved finishes, each already
+// narrowed by the editor to the fields this part offers. A swatch REPLACES this level's own finish
+// with it — one undo step, the editor's (`onApply`).
 import type { ReactNode } from "react";
 import { Paintbrush, RotateCcw } from "lucide-react";
 import { fillFrom, SHINE_LABEL, SHINES, withTone, type Finish, type Shine } from "@/lib/catalog/finish";
@@ -19,8 +24,13 @@ import { Select } from "@/components/select";
 import { Segmented } from "@/components/segmented";
 import { SwitchRow } from "@/components/toggle";
 import { IconButton } from "@/components/icon-button";
+import { inlineLabelClassName } from "@/components/control";
+import { finishToLibrary } from "@/lib/catalog/library";
+import { Tooltip } from "@/components/tooltip";
 import { FinishSwatch } from "./finish-swatch";
-import { PATTERN_NAME, PatternFields, repeatLine } from "./pattern-fields";
+import { SaveToLibrary } from "./library-save";
+import { SavedHeading } from "./library-manage-dialog";
+import { ImageCard, PATTERN_NAME, PatternFields, repeatLine } from "./pattern-fields";
 import { ReliefFields } from "../glass-fields";
 
 /** A gesture: "live" = a colour picker moving (fold into one step), "commit" = it settled. */
@@ -38,6 +48,15 @@ export function resolvedOf(value: Finish, inherited: Finish): Finish {
 /** A finish as a swatch's look, its colour falling back to `tone`, then to its material's own tone —
  *  the order the room builds it in. */
 export const lookOfFinish = (f: Finish, tone: string | undefined): TreeRow["look"] => ({ colour: f.colour ?? tone ?? (f.material ? MATERIAL_TONE[f.material] : undefined), pattern: f.pattern, material: f.material });
+
+/** What "שמירת הגימור" keeps (Q3a): what the sample SHOWS, so it looks the same on the next part —
+ *  the finish as resolved, inherited fields included, and the card's `tone` (the shade's swatch; a
+ *  drawn shape's fill) as its colour when it has none of its own: the root's, whose colour is the
+ *  swatch, included. Null when it says nothing. Computed ONCE, in the card: the button's state and
+ *  the finish handed to `onSave` are the same value. */
+export function finishToSave(resolved: Finish, tone: string | undefined): Finish | null {
+  return finishToLibrary(tone && !resolved.colour ? { ...resolved, colour: tone as `#${string}` } : resolved);
+}
 
 const isGlass = (m: Material | undefined) => !!m && (m.startsWith("glass-") || m === "crystal");
 
@@ -84,6 +103,10 @@ export function FinishCard({
   glassDefault = false,
   open,
   onToggle,
+  saved,
+  onApply,
+  onSave,
+  onManage,
 }: {
   title: string;
   /** What this level states (finish-edit.ts finishAt / shapeFinishAt). */
@@ -107,6 +130,16 @@ export function FinishCard({
   glassDefault?: boolean;
   open: boolean;
   onToggle: () => void;
+  /** The library's finishes this part can take, each narrowed to its fields (library.ts
+   *  finishForPart) — "שמורות" shows while there is one. */
+  saved?: { id: string; name: string; finish: Finish }[];
+  /** A saved finish picked: it REPLACES this level's own finish — one undo step (Q3a). */
+  onApply?: (finish: Finish) => void;
+  /** "שמירת הגימור" — the editor saves `finish` (the card's `finishToSave`) under `name`; true, or
+   *  why not. Called only with a finish that says something. */
+  onSave?: (name: string, finish: Finish) => Promise<true | string>;
+  /** "ניהול הספרייה" from the "…" over "שמורות". */
+  onManage?: () => void;
 }) {
   const resolved = resolvedOf(value, inherited);
   const has = (f: FinishField) => fields.includes(f);
@@ -114,6 +147,8 @@ export function FinishCard({
   const reset = (field: keyof Finish) => () => onChange({ [field]: undefined });
   const repeat = repeatLine(resolved.pattern);
   const rest = finishWords({ ...resolved, pattern: undefined });
+  // What the sample shows, as the library keeps it — the ONE answer to both "may it save" and "what".
+  const toSave = onSave ? finishToSave(resolved, tone) : null;
   const summary = (
     <>
       <FinishSwatch look={lookOfFinish(resolved, tone)} size={14} shape="circle" />
@@ -133,6 +168,27 @@ export function FinishCard({
           </div>
         </div>
 
+        {/* The business's saved finishes: a swatch replaces this level's finish with it. */}
+        {!!saved?.length && (
+          <div>
+            {onManage ? <SavedHeading title="שמורות" onManage={onManage} /> : <div className={`mb-1 ${inlineLabelClassName}`}>שמורות</div>}
+            <div className="flex flex-wrap gap-1.5">
+              {saved.map((s) => (
+                <Tooltip key={s.id} label={s.name}>
+                  <button
+                    type="button"
+                    aria-label={s.name}
+                    onClick={() => onApply?.(s.finish)}
+                    className="rounded-full outline-none transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none motion-reduce:hover:scale-100"
+                  >
+                    <FinishSwatch look={lookOfFinish(s.finish, tone)} size={28} shape="circle" />
+                  </button>
+                </Tooltip>
+              ))}
+            </div>
+          </div>
+        )}
+
         {colourField ??
           (has("colour") && (
             <Field label="צבע" stated={value.colour !== undefined} shaded={shaded} onReset={reset("colour")}>
@@ -146,6 +202,16 @@ export function FinishCard({
                 onLive={(colour) => onChange({ colour }, "live")}
                 onCommit={() => onChange({}, "commit")}
                 onClear={() => onChange({ colour: undefined })}
+                // A picture NEXT TO the colour (EVE-133): the finish's fabric photo — the same pattern
+                // the דוגמה select's "תמונת בד" writes, so the two always agree.
+                extraTab={
+                  has("pattern")
+                    ? {
+                        label: "תמונה",
+                        content: <ImageCard value={value.pattern?.kind === "image" ? value.pattern : undefined} onChange={(pattern, gesture) => onChange({ pattern }, gesture)} />,
+                      }
+                    : undefined
+                }
               />
             </Field>
           ))}
@@ -187,7 +253,7 @@ export function FinishCard({
           // The switch says its own label: its dot and reset stand after it, never over it.
           <div className="flex items-start gap-1.5">
             <div className="min-w-0 flex-1">
-              <SwitchRow checked={!!resolved.open} onChange={(on) => onChange({ open: on ? true : undefined })} label="מסגרת פתוחה" hint="צלעות וטבעות בלבד — כלוב, אהיל במבוק." />
+              <SwitchRow checked={!!resolved.open} onChange={(on) => onChange({ open: on ? true : undefined })} label="מסגרת פתוחה" hint="צלעות וטבעות בלבד - כלוב, אהיל במבוק." />
             </div>
             {value.open !== undefined && (
               <span className="flex shrink-0 items-center gap-1.5 pt-1">
@@ -196,6 +262,15 @@ export function FinishCard({
               </span>
             )}
           </div>
+        )}
+
+        {onSave && (
+          <SaveToLibrary
+            label="שמירת הגימור"
+            defaultName={finishWords(resolved) || "גימור"}
+            disabled={toSave ? undefined : "אין גימור לשמור"}
+            onSave={(name) => (toSave ? onSave(name, toSave) : Promise.resolve("אין גימור לשמור"))}
+          />
         )}
       </div>
     </FoldRow>

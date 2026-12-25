@@ -108,7 +108,7 @@ export function SupplierShop({
       const result = await addToCatalog(item.product.id);
       if ("error" in result) setNotice(result.error);
       else {
-        setNotice(`״${item.product.name}״ נוסף לקטלוג שלכם. המחיר ללקוח עדיין ריק — קבעו אותו במגירת המוצר.`);
+        setNotice(`״${item.product.name}״ נוסף לקטלוג שלכם. המחיר ללקוח עדיין ריק - קבעו אותו במגירת המוצר.`);
         router.refresh();
       }
     } catch {

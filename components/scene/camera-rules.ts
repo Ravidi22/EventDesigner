@@ -4,7 +4,9 @@
 // tour picks up. Plan mm with z up (lib/scene/types.ts), the frame every viewpoint is stored in.
 // No three here, no DOM.
 //
-// THE HEAD. A client never walks (spec §5.1, DECIDE 1): between flights they may turn their head
+// THE HEAD (the curated camera, which no screen uses since 2026-12-24 — EVE-47 gave the client the free
+// camera; the walking keys' owner and the client's upright arrival below are the free camera's). It was
+// spec §5.1, DECIDE 1: a client never walked; between flights they may turn their head
 // ±35° and tilt it ±20° from the viewpoint's own look direction, and zoom the field of view a
 // little. A drag is "grab the room": the room follows the finger, so dragging right turns the head
 // LEFT — a pixel of drag is a pixel of the room, at the current field of view. Released, the head
@@ -59,29 +61,87 @@ export function zoomedFov(baseFov: number, deltaDeg: number): number {
 
 /** The aspect a viewpoint is composed for — a laptop's canvas. */
 export const COMPOSED_ASPECT = 16 / 10;
-const FIT_FOV_MAX_DEG = 100;
+/** The widest `fitFov` goes. 100° until 2026-12-10 (EVE-108): a 9:16 story and an upright phone were
+ *  drawn at ~99°, a fish-eye stretch at the frame's edges. Past this the eye steps BACK instead
+ *  (`uprightReach`/`uprightEye`), and where the room stops it the picture holds less breadth. */
+export const FIT_FOV_MAX_DEG = 75;
+/** The farthest an upright canvas moves the eye: this × its distance to the look point. */
+export const UPRIGHT_REACH_MAX = 2;
+/** An eye stepped back inside the room stays this far inside the room's frame. */
+export const UPRIGHT_WALL_CLEAR_MM = 300;
+/** …and never under this (a viewpoint looking up steps back toward the floor). */
+const UPRIGHT_MIN_EYE_MM = 300;
 
 /** A viewpoint's vertical field of view on a canvas of `aspect`: unchanged on one as wide as the
- *  view was composed for, widened on a narrower one so the same breadth of room is in frame. On a
- *  phone held upright the composed 55° showed a slice of the hall (seen headless, 2026-10-23). */
+ *  view was composed for, widened on a narrower one so the same breadth of room is in frame, never
+ *  past FIT_FOV_MAX_DEG. On a phone held upright the composed 55° showed a slice of the hall (seen
+ *  headless, 2026-10-23). */
 export function fitFov(verticalDeg: number, aspect: number): number {
   if (!(aspect > 0) || aspect >= COMPOSED_ASPECT) return verticalDeg;
   const rad = (d: number) => (d * Math.PI) / 180;
   const horizontal = 2 * Math.atan(Math.tan(rad(verticalDeg) / 2) * COMPOSED_ASPECT);
   const fitted = (2 * Math.atan(Math.tan(horizontal / 2) / aspect) * 180) / Math.PI;
-  return Math.min(FIT_FOV_MAX_DEG, Math.max(verticalDeg, fitted));
+  // Never narrower than the viewpoint's own (one saved wider than the ceiling keeps its fov).
+  return Math.max(verticalDeg, Math.min(FIT_FOV_MAX_DEG, fitted));
 }
 
 /** The composed field of view a camera on a canvas of `aspect` was fitted FROM — `fitFov`'s widening
  *  undone, so a pose read off the live camera (its `fov` is already fitted) can be fitted again for
  *  another canvas (the 3D export) without being widened twice. Never wider than what it was handed:
  *  on a canvas as wide as the composition (or wider) fitFov changed nothing, and neither does this.
- *  A fov fitFov held at its 100° ceiling comes back as the composed fov that reaches 100°. */
+ *  A fov fitFov held at its FIT_FOV_MAX_DEG ceiling comes back as the composed fov that reaches it. */
 export function unfitFov(fittedDeg: number, aspect: number): number {
   if (!(aspect > 0) || aspect >= COMPOSED_ASPECT) return fittedDeg;
   const rad = (d: number) => (d * Math.PI) / 180;
   const composed = (2 * Math.atan((Math.tan(rad(fittedDeg) / 2) * aspect) / COMPOSED_ASPECT) * 180) / Math.PI;
   return Math.min(fittedDeg, composed);
+}
+
+/** How many times its distance to the look point an eye must stand for the composed breadth to fit a
+ *  canvas of `aspect` at `fitFov`'s capped field of view: 1 where fitFov reached the breadth on its
+ *  own (a canvas as wide as the composition, or a fit under the ceiling), more on an upright canvas,
+ *  never past UPRIGHT_REACH_MAX. The breadth is judged AT the look point — the subject keeps its
+ *  width in frame, and things behind it, seen from farther, are smaller rather than stretched. */
+export function uprightReach(verticalDeg: number, aspect: number): number {
+  if (!(aspect > 0) || aspect >= COMPOSED_ASPECT) return 1;
+  const half = (d: number) => Math.tan(rad(d) / 2);
+  const want = half(verticalDeg) * COMPOSED_ASPECT; // the composed horizontal half-width at distance 1
+  const have = half(fitFov(verticalDeg, aspect)) * aspect;
+  if (!(have > 0)) return 1;
+  return clamp(want / have, 1, UPRIGHT_REACH_MAX);
+}
+
+/** The eye moved back along its own line of sight (away from `look`) to `reach` × its distance, as far
+ *  as the room allows: an eye standing inside `room` stops UPRIGHT_WALL_CLEAR_MM inside its frame
+ *  (the look direction is kept — the step is shortened, never bent); an eye already outside it (the
+ *  overview, high over the plan) steps the whole way. Never under the floor's sane height. `room`
+ *  null = no frame to keep to. */
+export function uprightEye(eye: Vec3, look: Vec3, reach: number, room: RoomFrame | null): Vec3 {
+  if (!(reach > 1)) return eye;
+  const d = { x: eye.x - look.x, y: eye.y - look.y, z: eye.z - look.z };
+  let t = reach - 1;
+  const inside = room !== null && eye.x >= room.minX && eye.x <= room.maxX && eye.y >= room.minY && eye.y <= room.maxY;
+  // TODO(L-shaped halls): `room` is the plan's bounding rectangle, so in an L- or U-shaped hall an
+  // eye in one wing may step back into the bounding box's empty corner — outside the walls. Clamp
+  // against the zone the eye stands in (or a wall-sight test, viewpoints.ts `sightOf`) when a real
+  // venue shows it.
+  if (inside) {
+    const c = UPRIGHT_WALL_CLEAR_MM;
+    const stop = (at: number, dir: number, lo: number, hi: number) =>
+      dir > 0 ? Math.max(0, (hi - c - at) / dir) : dir < 0 ? Math.max(0, (lo + c - at) / dir) : Infinity;
+    t = Math.min(t, stop(eye.x, d.x, room.minX, room.maxX), stop(eye.y, d.y, room.minY, room.maxY));
+  }
+  if (d.z < 0) t = Math.min(t, Math.max(0, (eye.z - UPRIGHT_MIN_EYE_MM) / -d.z));
+  if (!(t > 0)) return eye;
+  return vec3(eye.x + d.x * t, eye.y + d.y * t, eye.z + d.z * t);
+}
+
+/** What `uprightEye` keeps an eye inside: the plan's frame (lib/studio/geometry Bounds has these). */
+export interface RoomFrame {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
 }
 
 /** The head held to its limits: yaw ±35°, pitch ±20°, and a zoom inside its range. */
@@ -187,10 +247,93 @@ export function tourFrom(tour: Tour, start: number): { tour: Tour; indexOf: (pla
   return { tour: { stops, loop: tour.loop }, indexOf: (k) => (tour.loop ? (k + s) % n : k + s) };
 }
 
+/** What a 3D screen last told its camera to stand at (EVE-170): nothing yet (`opening`), a viewpoint —
+ *  a chip, a tour leg, a `?vp=` link (`viewpoint`) — or nothing any more: the camera was moved by hand,
+ *  an orbit, a pan, a zoom, a walk or a double-click focus, from a viewpoint or from none (`moved`, the
+ *  viewer's `onHandMove`). */
+export type ViewChoice = { at: "opening" } | { at: "viewpoint"; id: string } | { at: "moved" };
+export const OPENING: ViewChoice = { at: "opening" };
+export const MOVED: ViewChoice = { at: "moved" };
+export const chosenView = (id: string): ViewChoice => ({ at: "viewpoint", id });
+
+/** The viewpoint a screen's camera stands at: the chip that is lit AND the viewpoint handed to the
+ *  viewer as `activeId` — one answer, so the light and the camera never disagree. A CLIENT view (the
+ *  portal, `/v`, /scene's "תצוגת לקוח", the meeting) opens on the first viewpoint; the designer's opens
+ *  on none (the overview). Moved by hand, it stands at NONE in every view: its chip goes dark and the
+ *  camera stays where the hand put it. The first viewpoint is the OPENING only — a client view that fell
+ *  back to it after a hand move flew the camera there (why #102 kept its chip lit instead). A chosen
+ *  viewpoint since deleted is the opening again. */
+export function standingViewpoint(choice: ViewChoice, viewpoints: readonly { id: string }[], client: boolean): string | null {
+  if (choice.at === "moved") return null;
+  if (choice.at === "viewpoint" && viewpoints.some((v) => v.id === choice.id)) return choice.id;
+  return client ? (viewpoints[0]?.id ?? null) : null;
+}
+
+/** The chip the 3D bar's ←/→ go to (./scene-bar.tsx), out of `count`: one on (`onward`) or back from the
+ *  lit chip; with none lit, from the chip that has focus — a client who pressed chip 3 and walked away
+ *  keeps chip 3 focused, and the arrows go on from there (review of #111); with neither, the first
+ *  onward and the last back. Round the ends; -1 when there are no chips. */
+export function nextChip(count: number, lit: number, focused: number | null, onward: boolean): number {
+  if (count <= 0) return -1;
+  const inStrip = (i: number | null): i is number => i !== null && Number.isInteger(i) && i >= 0 && i < count;
+  const from = inStrip(lit) ? lit : inStrip(focused) ? focused : -1;
+  if (from < 0) return onward ? 0 : count - 1;
+  return (from + (onward ? 1 : -1) + count) % count;
+}
+
 /** Whether the author camera takes its walking keys (WASD, the arrows, Q/E) at all. A hidden viewer
  *  takes none — the studio keeps its 3D card mounted when closed, and its camera used to take every
- *  arrow on the page from the sketch, whose arrows move the selection. The studio's card
- *  (`onlyWhileOver`) walks only while the pointer is on it; a full viewer (/scene) wherever it is. */
+ *  arrow on the page from the sketch, whose arrows move the selection. A compact viewer (the cards,
+ *  /scene, the product dialog: `onlyWhileOver`) walks only while the pointer is on it; the client's
+ *  room (the portal, /v), the one that is not, wherever it is. */
 export function walkKeysLive(at: { hidden: boolean; onlyWhileOver: boolean; over: boolean }): boolean {
   return !at.hidden && (!at.onlyWhileOver || at.over);
+}
+
+/** A key press as the author camera reads it: `walkKey` it walks with (WASD, the arrows, Q/E);
+ *  `modifier` Ctrl, Cmd or Alt held (Shift is a fast step, not a modifier); `owned` the control it went
+ *  to takes it (`keyOwnedByControl`) or an open modal does (`keyIsDialogs`, lib/keyboard.ts); `held`
+ *  this key is already down for a walk (an auto-repeat). */
+export interface WalkKeyPress {
+  walkKey: boolean;
+  modifier: boolean;
+  owned: boolean;
+  held: boolean;
+}
+
+/** Whose a key press is (EVE-168): "walk" is the camera's ALONE, so the camera stops it on the window
+ *  in the capture phase and no screen behind the 3D card sees it (/halls' W started or stopped wall
+ *  drawing on the same press, the studio's fill tool moved its picked deck with the arrows); "pass" is
+ *  the page's, untouched. A key held for a walk stays the camera's until it is let go, even after the
+ *  pointer leaves the card, so its repeats never reach the plan; a hidden viewer takes none. */
+export function walkKeyRoute(press: WalkKeyPress, at: { hidden: boolean; onlyWhileOver: boolean; over: boolean }): "walk" | "pass" {
+  if (!press.walkKey || press.modifier || press.owned) return "pass";
+  return walkKeysLive({ ...at, over: at.over || press.held }) ? "walk" : "pass";
+}
+
+/** What takes EVERY key: a field, a select, a list, a menu, a radio row, a dialog, and a control with
+ *  arrows of its own (a slider, a tab row or a tab, a combobox, a spinbutton). Since the camera STOPS
+ *  a key it walks with (`walkKeyRoute`), one of these under a pointer resting on the card would lose
+ *  its arrows altogether, not only share them (PR #126 review). */
+const KEY_OWNERS =
+  "input, textarea, select, [contenteditable=''], [contenteditable='true'], [role='listbox'], [role='menu'], [role='radiogroup'], [role='slider'], [role='tablist'], [role='tab'], [role='combobox'], [role='spinbutton'], dialog";
+
+/** Whether a walking key (`KeyboardEvent.code`) belongs to the control it went to, not to the camera.
+ *  A toolbar takes ← and →: the 3D bar's chips move between viewpoints with them (./scene-bar.tsx), and
+ *  the camera's window listener took the same press, cancelled the fly the chip had just started and
+ *  strafed (EVE-47 review, 2026-12-24). ↑/↓, WASD and Q/E still walk from a chip just clicked. */
+export function keyOwnedByControl(code: string, target: { closest?: (selector: string) => unknown } | null | undefined): boolean {
+  if (!target?.closest) return false;
+  if (target.closest(KEY_OWNERS)) return true;
+  return (code === "ArrowLeft" || code === "ArrowRight") && !!target.closest("[role='toolbar']");
+}
+
+/** Where the CLIENT's free camera lands on a viewpoint, on a canvas of `aspect` (EVE-47): on an upright
+ *  canvas its eye steps back along its line of sight (`uprightReach`/`uprightEye`), as the curated eye
+ *  stood, so a phone held upright opens on the composed breadth. Only where a fly or a jump LANDS,
+ *  never while the camera is orbited or walked; the designer's camera never asks. The pose itself when
+ *  nothing moves. */
+export function arrivalPose<P extends { eye: Vec3; look: Vec3; fovDeg?: number }>(pose: P, aspect: number, room: RoomFrame | null): P {
+  const eye = uprightEye(pose.eye, pose.look, uprightReach(pose.fovDeg ?? DEFAULT_FOV_DEG, aspect), room);
+  return eye === pose.eye ? pose : { ...pose, eye };
 }

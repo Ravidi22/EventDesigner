@@ -7,13 +7,11 @@ import { Button } from "./button";
 import { Swatch } from "./swatch-field";
 import { SearchInput } from "./search-input";
 import { controlClassName, fieldLabelClassName } from "./control";
+import { Tooltip } from "./tooltip";
 
-// ⚠ UNUSED UNTIL THE EVENT PALETTE IS RELOCATED. It was the details form's "גווני האירוע" field
-// (components/event-form.tsx) until the "Modals & popups" board took it out of the event dialog —
-// Ravid, 2026-11-10: "drop from the dialog, need to relocate it — think where, don't do". Moved here
-// as it stood, so the place it goes next wears it unchanged. Nothing clears a stored palette in the
-// meantime: the form stops sending `shades`, and `defaultVariantId` still reads what an event has
-// (lib/catalog/shades.ts). Its caller fed it `fetchCatalogShades()` (lib/catalog/actions.ts).
+// The field alone: components/event-palette.tsx feeds it the catalog's shades and writes the pick
+// (EVE-40), in the event drawer and in the studio. It left the event DIALOG on the "Modals & popups"
+// board (Ravid, 2026-11-10: "drop from the dialog, need to relocate it") and does not go back there.
 
 /** גווני האירוע: the catalog's own shade names, several at once, in the order picked — the number
  *  on a tile is its preference. The offer keeps the catalog's order (most stocked first) so nothing
@@ -46,11 +44,17 @@ export function ShadePicker({
   offered,
   value,
   onChange,
+  loading,
+  hideLabel,
   className = "",
 }: {
   offered: CatalogShade[];
   value: string[];
   onChange: (next: string[]) => void;
+  /** The catalog's shades are still being read: the field is there and says so. */
+  loading?: boolean;
+  /** Under a heading that already names it: the label stays for a screen reader. */
+  hideLabel?: boolean;
   /** The field's cell in the caller's grid row — span it when it stands alone. */
   className?: string;
 }) {
@@ -117,7 +121,7 @@ export function ShadePicker({
 
   const stale = value.filter((s) => !offered.some((o) => hasShade([o.name], s)));
   const chips: { name: string; swatch?: string }[] = [...offered, ...stale.map((name) => ({ name }))];
-  if (!chips.length) return null;
+  if (!chips.length && !loading) return null;
   const rankOf = (name: string) => value.findIndex((s) => hasShade([s], name));
   const full = value.length >= MAX_EVENT_SHADES;
   // The palette as picked, wearing the catalog's swatch where it has one.
@@ -127,7 +131,7 @@ export function ShadePicker({
 
   return (
     <div ref={rootRef} className={className}>
-      <span id={labelId} className={fieldLabelClassName}>
+      <span id={labelId} className={hideLabel ? "sr-only" : fieldLabelClassName}>
         גווני האירוע
       </span>
       <button
@@ -137,12 +141,15 @@ export function ShadePicker({
         aria-expanded={open}
         aria-controls={panelId}
         aria-labelledby={`${labelId} ${triggerId}`}
+        disabled={loading && !chips.length}
         onClick={() => (open ? close() : setOpen(true))}
         className={`${controlClassName} flex w-full items-center gap-2 ps-3 pe-2.5 text-start`}
       >
         <span className={`min-w-0 flex-1 truncate ${picked.length ? "text-ink" : "text-muted"}`}>
           {picked.length === 0
-            ? "בחרו גוונים מהקטלוג"
+            ? loading
+              ? "טוען גוונים…"
+              : "בחרו גוונים מהקטלוג"
             : picked.map((c) => (
                 <span key={c.name} className="me-3 whitespace-nowrap">
                   <Swatch color={c.swatch} size={12} className="me-1.5 align-[-1px]" />
@@ -185,15 +192,17 @@ export function ShadePicker({
               const on = rank !== -1;
               const blocked = !on && full;
               return (
+                <Tooltip key={c.name} label={blocked ? `עד ${MAX_EVENT_SHADES} גוונים` : c.name}>
                 <button
-                  key={c.name}
                   type="button"
                   aria-pressed={on}
-                  disabled={blocked}
-                  title={blocked ? `עד ${MAX_EVENT_SHADES} גוונים` : c.name}
-                  onClick={() => onChange(toggleShade(value, c.name))}
-                  className={`flex min-w-0 items-center gap-2 rounded-sm px-2 py-1.5 text-start text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent ${
-                    on ? "bg-accent-wash font-semibold text-accent-hover" : "text-ink-soft hover:bg-accent-tint"
+                  // aria-disabled, not disabled: a disabled button takes no hover, and its tooltip is the reason.
+                  aria-disabled={blocked || undefined}
+                  onClick={() => {
+                    if (!blocked) onChange(toggleShade(value, c.name));
+                  }}
+                  className={`flex min-w-0 items-center gap-2 rounded-sm px-2 py-1.5 text-start text-sm transition-colors ${
+                    on ? "bg-accent-wash font-semibold text-accent-hover" : blocked ? "cursor-not-allowed text-ink-soft opacity-40" : "text-ink-soft hover:bg-accent-tint"
                   }`}
                 >
                   <Swatch color={c.swatch} size={14} />
@@ -205,13 +214,14 @@ export function ShadePicker({
                     </span>
                   )}
                 </button>
+                </Tooltip>
               );
             })}
           </div>
           {shown.length === 0 && <p className="px-2 py-3 text-xs text-muted">אין בקטלוג גוון בשם הזה.</p>}
           <div className="mt-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-border-soft px-1 pt-2">
             <p className="min-w-0 flex-1 text-xs leading-relaxed text-muted">
-              פריט שמונח בסקיצה מקבל את הגוון הראשון ברשימה שיש לו — לפי סדר הבחירה.
+              פריט שמונח בסקיצה מקבל את הגוון הראשון ברשימה שיש לו - לפי סדר הבחירה.
               {full && ` עד ${MAX_EVENT_SHADES} גוונים לאירוע.`}
             </p>
             {value.length > 0 && (

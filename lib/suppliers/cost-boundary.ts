@@ -37,6 +37,28 @@ export const CLIENT_FACING = [
   // The element model: one definition read by the sketch, the print, the room and the client's
   // surfaces alike (spec 2026-11-07-element-model §3) — no price may ever enter it.
   "lib/element",
+  // A part's own shape (spec 2026-12-08-part-shapes): read by the room, so as client-facing as it.
+  "lib/catalog/part-forms.ts",
+  // A part's own size (plan 2026-12-11 Plan 3): read by the room too.
+  "lib/catalog/part-sizes.ts",
+  // How far an item grows to fit its typed parts (same plan, Task 4): built through the room.
+  "lib/catalog/part-fit.ts",
+  // The editor's size door (same plan, Task 5): the draft a typed size makes, grown through the room.
+  "lib/catalog/part-size-edit.ts",
+  // The rod line's maths (same spec, Plan 2): read by the room.
+  "lib/catalog/rod-path.ts",
+  // Stones and strands (Plan 4): read by the room and the build sheet.
+  "lib/catalog/stones.ts",
+  // Where a strand's stones hang at real size (Plan 4, Task 3): read by the room.
+  "lib/catalog/strand-layout.ts",
+  // The strand card's edits (Plan 4, Task 6): the editor's strand and stone picker.
+  "lib/catalog/strand-edit.ts",
+  // A drawn outline's edits (Plan 4, Task 7): the stone dialog, and a chair's part mode (Task 8).
+  "lib/catalog/cut-outline.ts",
+  // A chair's seat and back edited (Plan 4, Task 8): the cut card and part mode.
+  "lib/catalog/cut-edit.ts",
+  // The build sheet's maths (Plan 4): the room's cut forms and parts read its solids and stock.
+  "lib/build-sheet",
 ];
 
 /** What none of them may reference. Import paths and identifiers, not loose words: matching the
@@ -56,6 +78,13 @@ export const FORBIDDEN: { pattern: RegExp; why: string }[] = [
 const SOURCE = /\.(ts|tsx)$/;
 
 function walk(dir: string, out: string[] = []): string[] {
+  // A listed FILE (lib/catalog/part-forms.ts) is scanned itself.
+  if (SOURCE.test(dir)) {
+    try {
+      if (statSync(dir).isFile()) out.push(dir);
+    } catch {}
+    return out;
+  }
   let entries: string[];
   try {
     entries = readdirSync(dir);

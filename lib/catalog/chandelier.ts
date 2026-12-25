@@ -51,9 +51,15 @@ export interface GlassShade {
 
 /** What the plan and the room are handed for a chandelier: its stored build, its silhouette — the
  *  base shape's body (MapAppearance.revolve), which a chandelier reads as its outline from the side
- *  (and a glass pendant as its glass's shape) — and, for a group of pendants each in its own glass,
- *  the row's shades in order. Neither is stored in ChandelierSpec. */
-export type ChandelierDraw = ChandelierSpec & { profile?: RevolvePoint[]; palette?: GlassShade[] };
+ *  (and a glass pendant as its glass's shape) — for a group of pendants each in its own glass, the
+ *  row's shades in order, and whether its lamp draws its arms as fixed scrolls (`scrollArmsOf`). None
+ *  is stored in ChandelierSpec. */
+export type ChandelierDraw = ChandelierSpec & { profile?: RevolvePoint[]; palette?: GlassShade[]; scrollArms?: true };
+
+/** Whether a row's lamp (MapAppearance.lamp, LampSpec.armStyle in ./lamp.ts) draws its arms as FIXED
+ *  scrolls — `scroll` or `rococo`, the room's own curves: such arms are never swept along a silhouette
+ *  (`sweptArms`). The plan learns it through `chandelierDrawOf`, the room from the lamp itself. */
+export const scrollArmsOf = (lamp: { armStyle?: unknown } | undefined): boolean => lamp?.armStyle === "scroll" || lamp?.armStyle === "rococo";
 
 /** A row's appearance read as a chandelier's drawing — undefined when it says nothing. `variants`
  *  are the row's shades: a group whose globes each take the next one needs them. */
@@ -62,7 +68,7 @@ export function chandelierDrawOf(a: MapAppearance | undefined, variants?: readon
   const profile = a.revolve && a.revolve.length >= 2 ? a.revolve : undefined;
   if (!a.chandelier && !profile) return undefined;
   const palette = a.chandelier?.glassMix ? (variants ?? []).filter((v) => !v.archived && v.swatch).map((v) => ({ name: v.name, swatch: v.swatch! })) : [];
-  return { ...a.chandelier, ...(profile ? { profile } : {}), ...(palette.length ? { palette } : {}) };
+  return { ...a.chandelier, ...(profile ? { profile } : {}), ...(palette.length ? { palette } : {}), ...(scrollArmsOf(a.lamp) ? { scrollArms: true as const } : {}) };
 }
 
 // ── glass pendants ──────────────────────────────────────────────────────────────────────────────
@@ -218,6 +224,19 @@ export function rectStrands(widthMm: number, depthMm: number): { x: number; y: n
   });
 }
 
+/** A chandelier whose row has no height (the plan draws it flat) is built this high (lib/scene/
+ *  overhead.ts builds with it; a linear piece's strand as built reads it too). */
+export const CHANDELIER_H_MM = 600;
+/** A linear piece's strands (rectStrands) hang from its frame at this share of h down to their feet at
+ *  this one (the room makes every third a little longer, as hand-hung strands are). */
+export const RECT_STRAND_Z = { top: 0.92, foot: 0.12 } as const;
+/** How thick a linear piece's strand is (mm, its radius): 0.14 of the pitch round its rectangle, 3–7. */
+export function rectStrandR(widthMm: number, depthMm: number): number {
+  const hw = Math.max(40, widthMm / 2);
+  const hd = Math.max(40, depthMm / 2);
+  return Math.min(7, Math.max(3, ((4 * (hw + hd)) / rectStrands(widthMm, depthMm).length) * 0.14));
+}
+
 /** A group of globes all one size, as fractions of the piece's radius: one in the middle; up to six
  *  round a ring, touching their neighbours and the plan's circle; more round a ring with one in the
  *  middle. */
@@ -246,8 +265,8 @@ export const globeRise = (i: number, count: number, cloud = false): number =>
 export type ChandelierProfileForm = "cone" | "funnel" | "spindle" | "crown" | "bell" | "globe";
 export const CHANDELIER_PROFILE_FORMS: ChandelierProfileForm[] = ["cone", "funnel", "spindle", "crown", "bell", "globe"];
 export const CHANDELIER_PROFILE_LABEL: Record<ChandelierProfileForm, string> = {
-  cone: "חרוט — רחב למטה",
-  funnel: "משפך — רחב למעלה",
+  cone: "חרוט - רחב למטה",
+  funnel: "משפך - רחב למעלה",
   spindle: "יהלום",
   crown: "כתר ומפל",
   bell: "פעמון",
@@ -374,6 +393,8 @@ export interface ResolvedChandelier {
   level: boolean;
   /** A small shade on every candle (arms / crystal): a cone, or a frosted tube; false = bare candles. */
   armShades: false | true | "tube";
+  /** The row's lamp draws its arms as fixed scrolls (ChandelierDraw.scrollArms): never swept. */
+  scrollArms?: true;
 }
 
 const ownTiers = (st: ChandelierStyle): number => (st === "crystal" ? 2 : st === "drums" ? 3 : st === "prisms" ? 5 : st === "rings" ? 5 : 1);
@@ -403,6 +424,7 @@ export function chandelierOf(style: string | undefined, spec: ChandelierDraw | u
     armShades: spec?.armShades === "tube" ? "tube" : spec?.armShades === true,
   };
   if (spec?.profile && spec.profile.length >= 2 && PROFILED_STYLES.includes(st)) out.profile = cleanRevolve(spec.profile);
+  if (spec?.scrollArms) out.scrollArms = true;
   return out;
 }
 
@@ -435,17 +457,17 @@ export function strandsLabel(style: ChandelierStyle): string {
 export function chandelierHint(c: ResolvedChandelier): string {
   switch (c.style) {
     case "drums":
-      return "אהילי בד זה מתחת לזה, הרחב למעלה והולכים וצרים — מוארים מבפנים, בגוון הפריט";
+      return "אהילי בד זה מתחת לזה, הרחב למעלה והולכים וצרים - מוארים מבפנים, בגוון הפריט";
     case "prisms":
       return "קומות של מוטות קריסטל תלויים, הרחבה למעלה ומצטמצמות לזנב דק" + (c.strands ? "" : " · 0 = שישה מוטות לכל נורה");
     case "empire":
-      return (c.tiers > 1 ? "סלים זה מעל זה — כל טבעת ומחרוזותיה, והתחתון יורד פנימה לטבעת קטנה" : "כתר, טבעת רחבה ומחרוזות חרוזים שיורדות פנימה לטבעת קטנה — צורת סל") + (c.strands ? "" : ` · 0 = ${EMPIRE.strands} מחרוזות`);
+      return (c.tiers > 1 ? "סלים זה מעל זה - כל טבעת ומחרוזותיה, והתחתון יורד פנימה לטבעת קטנה" : "כתר, טבעת רחבה ומחרוזות חרוזים שיורדות פנימה לטבעת קטנה - צורת סל") + (c.strands ? "" : ` · 0 = ${EMPIRE.strands} מחרוזות`);
     case "spiral":
       return "מחרוזות חרוזים תלויות מצלחת, וכדורי הקריסטל בקצותיהן יורדים בספירלה" + (c.strands ? "" : ` · 0 = ${SPIRAL.strands} מחרוזות`);
     case "rings":
       return "טבעות אור מוטות זו מעל זו, כדור זכוכית מואר בתוך כל טבעת, תלויות בכבלים מהתקרה";
     case "pendants":
-      return "גלובוס זכוכית אחד או קבוצה — המספר הוא ״כמות קנים״ בטופס הפריט; הזכוכית בגוון הפריט (ענבר, עשן, שקוף, כרום…), כל גלובוס בכבל משלו עד התקרה";
+      return "גלובוס זכוכית אחד או קבוצה - המספר הוא ״כמות קנים״ בטופס הפריט; הזכוכית בגוון הפריט (ענבר, עשן, שקוף, כרום…), כל גלובוס בכבל משלו עד התקרה";
     default:
       return CRYSTALS_HINT[c.crystals] + (asksStrands(c) && c.strands === 0 ? " · 0 = שתיים לכל נורה" : "");
   }
@@ -465,6 +487,12 @@ export interface ChandelierTier {
    *  ellipse, its long axis along `turnDeg`, its short one cos(tilt) of it). Level when absent. */
   tiltDeg?: number;
   turnDeg?: number;
+  /** An ARRANGED tier's id (MapAppearance.arrange, ./chandelier-levels.ts arrangedTiers): its finish key
+   *  `tier:<id>` and its arms' run names `<id>:<i>`. Absent = its index, as every tier always was. */
+  id?: string;
+  /** An arranged basket ring's or cascade band's own strands (a level's typed count). Absent = the
+   *  style's (the bag's `strands`, a ring's share of it, a band's six a light). */
+  strands?: number;
 }
 
 /** A point of a tier's ring at plan angle `angleDeg`, its lean applied: `x`/`y` of R, `z` of h —
@@ -510,6 +538,50 @@ export function baseRingOf(style: ChandelierStyle): number {
     default:
       return 0.74;
   }
+}
+
+/** A ONE-TIER ARMS piece reads its silhouette as its ARMS (EVE-145, 2026-12-18 — option (a) of the
+ *  issue, the one it recommended: "shape the arms' rise and reach from the silhouette"). One ring
+ *  cannot show an outline: scaled by the silhouette where it stood (0.2 h), a funnel — wide on top —
+ *  became three short arms at the bottom. Swept, the candles stand on the plan's ring at the
+ *  silhouette's WIDEST height inside the band `min`–`max` of h (under the crown), and every arm leaves
+ *  the column's foot near `low` and climbs to its candle ALONG the outline (`armSweep`, `steps`
+ *  spans): a funnel opens like a tulip, a globe swells out to its middle, a cone reaches out low. From
+ *  above the candles stand where they always did — the widest ring IS the plan's circle (EVE-121) —
+ *  so the plan is the same for every silhouette: a true top view. */
+export const ARM_SWEEP = { low: 0.08, min: 0.2, max: 0.7, steps: 6 } as const;
+
+/** Whether a build's arms are swept along its silhouette: an arms piece of ONE tier with a silhouette
+ *  whose lamp does not draw fixed scrolls (`scrollArmsOf`). Every other build — more tiers, another
+ *  style, scroll or rococo arms, no silhouette — is laid as it always was. */
+export const sweptArms = (c: ResolvedChandelier): boolean => c.style === "arms" && c.tiers === 1 && !c.scrollArms && !!c.profile && c.profile.length >= 2;
+
+/** A swept piece's candle height (of h): where its silhouette is widest INSIDE the band ARM_SWEEP.min
+ *  to .max — the middle of that widest stretch, and of the LOWEST one when two are equally wide (an
+ *  hourglass, two bulges): never midway between them, at a waist. The outline is straight between its
+ *  points, so the band's ends and the points inside it are all that need asking. */
+export function sweptCandleZ(profile: readonly RevolvePoint[]): number {
+  const pts = cleanRevolve(profile);
+  const zs = [ARM_SWEEP.min, ...pts.map((p) => p.z).filter((z) => z > ARM_SWEEP.min && z < ARM_SWEEP.max), ARM_SWEEP.max];
+  const rs = zs.map((z) => profileAt(pts, z));
+  const widest = Math.max(...rs);
+  const first = rs.findIndex((r) => r >= widest - 1e-6);
+  let last = first;
+  while (last + 1 < rs.length && rs[last + 1] >= widest - 1e-6) last++;
+  return Math.round(((zs[first] + zs[last]) / 2) * 1000) / 1000;
+}
+
+/** A swept arm in its bearing's plane, lowest first: (r of R, z of h) from ARM_SWEEP.low up to its
+ *  candle at (`t.r`, `t.z`), each point as far out as the silhouette is at its height, in proportion to
+ *  where the candle stands — never wider than the candle. The recipe puts the collar before it. */
+export function armSweep(profile: readonly RevolvePoint[], t: { r: number; z: number }): { r: number; z: number }[] {
+  const lo = Math.min(ARM_SWEEP.low, t.z);
+  if (t.z - lo < 0.02) return [{ r: t.r, z: t.z }];
+  const ref = Math.max(0.05, profileAt(profile, t.z));
+  return Array.from({ length: ARM_SWEEP.steps + 1 }, (_, k) => {
+    const z = lo + ((t.z - lo) * k) / ARM_SWEEP.steps;
+    return { r: k === ARM_SWEEP.steps ? t.r : t.r * Math.min(1, profileAt(profile, z) / ref), z };
+  });
 }
 
 /** A basket's crown: its own small ring, never wider than three fifths of the top ring under it. */
@@ -569,6 +641,9 @@ export function chandelierTiers(c: ResolvedChandelier, count: number): Chandelie
       return tier(k, r0 * shape(z + hh / 2, f), z, hh);
     });
   }
+  // A one-tier arms piece with a silhouette: its candles on the plan's ring at the widest height, the
+  // arms swept along the outline (sweptArms, EVE-145).
+  if (sweptArms(c)) return [tier(0, r0, sweptCandleZ(P!))];
   // Classic: with a silhouette the tiers spread over the body (0.12 h to 0.84 h) and each takes the
   // silhouette's radius where it stands; without one the old layout, so no row changes by itself.
   return Array.from({ length: n }, (_, k) => {
@@ -615,7 +690,7 @@ export function crystalBeads(c: ResolvedChandelier, tiers: readonly ChandelierTi
   let sid = 0;
   if (c.style === "prisms") {
     tiers.forEach((t, tier) => {
-      const m = c.strands || t.count * 6;
+      const m = t.strands ?? (c.strands || t.count * 6);
       const step = 360 / m;
       for (let i = 0; i < m; i++) {
         const p = polar(t.r, t.angles[0] + step / 2 + i * step);
@@ -640,7 +715,7 @@ export function crystalBeads(c: ResolvedChandelier, tiers: readonly ChandelierTi
     return out;
   }
   if (c.style === "empire") {
-    const m = c.strands || EMPIRE.strands;
+    const m = tiers[0]?.strands ?? (c.strands || EMPIRE.strands);
     const step = 360 / m;
     const t0 = tiers[0];
     const bagH = t0.z - EMPIRE.bottomZ;
@@ -657,7 +732,7 @@ export function crystalBeads(c: ResolvedChandelier, tiers: readonly ChandelierTi
     // Every ring's fringe; every ring over the lowest hangs a curtain down to just over the ring
     // under it, bellied a little, fewer strands the smaller it is.
     tiers.forEach((t, k) => {
-      const mk = k === 0 ? m : Math.max(8, Math.round((m * t.r) / t0.r));
+      const mk = k === 0 ? m : (t.strands ?? Math.max(8, Math.round((m * t.r) / t0.r)));
       const sk = 360 / mk;
       for (let i = 0; i < mk; i++) {
         const a = -90 + i * sk + (k % 2 ? sk / 2 : 0);

@@ -160,7 +160,7 @@ export function LoadInSheet({
         !facts ? (
           <p style={quiet}>טוען…</p>
         ) : facts.deliveries.length === 0 ? (
-          <p style={quiet}>אין הזמנות לספקים לתאריך הזה — הכול מהמלאי.</p>
+          <p style={quiet}>אין הזמנות לספקים לתאריך הזה - הכול מהמלאי.</p>
         ) : (
           <ul className="space-y-3">
             {facts.deliveries.map((d, i) => (
@@ -204,7 +204,7 @@ export function LoadInSheet({
         ) : (
           <>
             <p style={{ ...crewNums(t), fontSize: 13 }}>
-              סה״כ {items} פריטים ב־{groups.length} קטגוריות — הפירוט ברשימת הציוד.
+              סה״כ {items} פריטים ב־{groups.length} קטגוריות - הפירוט ברשימת הציוד.
             </p>
             <ul className="mt-1.5 grid grid-cols-2 gap-x-8" style={{ fontSize: 13 }}>
               {groups.map((g) => (

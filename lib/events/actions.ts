@@ -6,11 +6,10 @@
 // was handed. Here that matters more than usual, because an event carries FOREIGN KEYS — a venue and
 // its zones — and a foreign key checks that a row EXISTS, never that it belongs to you. Without the
 // ownership check below, a caller could attach their event to another studio's property and the
-// database would happily agree. assertPlacement() is that check.
+// database would happily agree. assertPlacement() (./event-write.ts) is that check.
 //
 // WHAT IS *NOT* HERE: which event you currently have open. Like the active venue, that is a
 // per-device pointer — it belongs in this browser and stays in lib/events/storage.ts.
-import { closureOf } from "@/lib/account/closure";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { afterResponse } from "@/lib/after";
 import { db } from "@/lib/db";
@@ -28,14 +27,13 @@ import {
   expenses,
   issuedQuotes,
   users,
-  venues,
-  zones,
 } from "@/lib/db/schema";
 import { linksForAppointments, removeFromGoogle } from "@/lib/google/sync";
 import type { EventFootprint, EventSummary } from "./types";
-import { toEvent, toEvents, toEventRow, toEventZoneRows } from "./db-mapping";
+import { toEvent, toEvents } from "./db-mapping";
 import { forRole, keepHidden } from "./people";
-import { cleanSetupDay, type SetupDay } from "./setup-day";
+import type { SetupDay } from "./setup-day";
+import { assertPlacement, readEvent, writeEvent, writeEventShades, writeSetupDay } from "./event-write";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -103,50 +101,6 @@ function assertEvent(value: unknown): asserts value is EventSummary {
   if (typeof e.createdAt !== "number") throw new Error("event.createdAt must be epoch ms");
 }
 
-/** A venue that exists, and zones that are actually ON that venue.
- *
- *  ⚠ CHANGED 2026-10-30: any business's venue, not only this studio's own. Everybody sees the same
- *  venue (lib/venues/access.ts resolveVenueRole), so a designer books the hall its owner drew rather
- *  than a copy of it — the cross-studio booking roadmap §6 left open. What still matters is the
- *  second half: a plan assembled out of rooms from two different sites is one the geometry layer
- *  has no way to draw and no way to report. */
-async function assertPlacement(
-  organizationId: string,
-  venueId: string | undefined,
-  zoneIds: string[],
-  eventId: string,
-): Promise<string | null> {
-  if (!venueId) {
-    if (zoneIds.length) throw new Error("zones were given without a venue");
-    return null;
-  }
-  const database = db();
-  const [venue] = await database.select({ id: venues.id, owner: venues.organizationId }).from(venues).where(eq(venues.id, venueId)).limit(1);
-  if (!venue) throw new Error("venue not found");
-  // A closed business's venue keeps the events already standing in it and takes no new one
-  // (EVE-22, DECIDE-14) — otherwise it might never stop being used and never be erased.
-  if (venue.owner !== organizationId && (await closureOf(venue.owner))) {
-    const [already] = await database
-      .select({ id: events.id })
-      .from(events)
-      .where(and(eq(events.id, eventId), eq(events.organizationId, organizationId), eq(events.venueId, venueId)))
-      .limit(1);
-    // A correction the designer can make — another venue — so it is ANSWERED, not thrown: a thrown
-    // message is redacted in production (CLAUDE.md; PR #5 review).
-    if (!already) return "המתחם שייך לעסק שנסגר — אי אפשר להוסיף אליו אירועים חדשים";
-  }
-
-  if (!zoneIds.length) return null;
-  const unique = [...new Set(zoneIds)];
-  const found = await database
-    .select({ id: zones.id })
-    .from(zones)
-    .where(
-      and(inArray(zones.id, unique), eq(zones.venueId, venueId)),
-    );
-  if (found.length !== unique.length) throw new Error("zone not found on this venue");
-  return null;
-}
 
 /** Every event this studio has, newest first — the order the dashboard reads in, and the order the
  *  list was in when it lived in this browser.
@@ -196,30 +150,6 @@ export async function fetchEvent(id: string): Promise<EventSummary | null> {
   return event && forRole(event, role);
 }
 
-/** The stored event, whole — for the writes in this file, which must never write back a copy that
- *  had fields taken out of it for the member asking (patchEvent spreads it under a patch). Not an
- *  action: not exported. */
-async function readEvent(organizationId: string, id: string): Promise<EventSummary | null> {
-  const database = db();
-
-  // Both reads key off the id we were handed rather than off each other's results, so they go out
-  // together. The zone read is scoped by the event's own id and the row below is scoped by the
-  // organisation — an event belonging to another studio is simply not found, and its zones are
-  // discarded unread.
-  const [[row], zoneRows] = await Promise.all([
-    database
-      .select()
-      .from(events)
-      .where(and(eq(events.id, id), eq(events.organizationId, organizationId)))
-      .limit(1),
-    database.select().from(eventZones).where(eq(eventZones.eventId, id)),
-  ]);
-  if (!row) return null;
-  return toEvent(
-    row,
-    zoneRows.sort((a, b) => a.position - b.position).map((z) => z.zoneId),
-  );
-}
 
 /** The event a device currently has open, resolved against what exists.
  *
@@ -251,60 +181,7 @@ export async function saveEvent(sent: EventSummary): Promise<EventSummary[] | { 
   const refusal = await assertPlacement(organizationId, event.venueId, zoneIds, event.id);
   if (refusal) return { error: refusal };
 
-  const row = toEventRow(event, organizationId);
-  await db().transaction(async (tx) => {
-    await tx
-      .insert(events)
-      .values(row)
-      .onConflictDoUpdate({
-        target: events.id,
-        setWhere: eq(events.organizationId, organizationId),
-        // createdAt is deliberately absent: re-saving an event must not move the day it was opened.
-        set: {
-          clientName: row.clientName,
-          phone: row.phone,
-          contactName: row.contactName,
-          contact2Name: row.contact2Name,
-          contact2Phone: row.contact2Phone,
-          // The people lists, only when the save carries them: a save from a form that knows nothing
-          // of them (the venue's booking form) must not null a designer event's lists. Same for the
-          // address the details form now edits — the order writes it too (lib/billing), and a save
-          // that does not name it leaves the order's.
-          ...(event.clients !== undefined ? { clients: row.clients, contacts: row.contacts } : {}),
-          ...(event.billingAddress !== undefined ? { billingAddress: row.billingAddress } : {}),
-          eventDate: row.eventDate,
-          startTime: row.startTime,
-          // The load-in day is a details field like the event date, and it has to be listed here or
-          // a patch that sets it would be accepted, revalidated, and silently dropped — a column
-          // missing from this list is invisible on the way in and only shows up as "the truck day I
-          // typed did not stick".
-          setupDate: row.setupDate,
-          // Same rule as setupDate: a details field missing from this list is silently dropped.
-          shades: row.shades,
-          // Same rule again: the quote's title reads it, so a dropped patch is a wrong quote.
-          eventType: row.eventType,
-          venueId: row.venueId,
-          zonesLabel: row.zonesLabel,
-          guests: row.guests,
-          step: row.step,
-          quoteSentAt: row.quoteSentAt,
-          // ⚠ THE CLIENT'S ANSWER GOES THROUGH HERE TOO, and it is the one pair on this list that a
-          // form should never send. confirmEvent/markEventLost/reopenEvent below own these columns:
-          // they are idempotent, they resolve the two against each other, and they are single
-          // statements that two devices in one meeting cannot race. This path is a whole-row
-          // overwrite, so a screen holding an event it loaded BEFORE a confirmation would un-confirm
-          // it on the next unrelated save. They stay writable because clearing a stamp has to be
-          // expressible — `{ confirmedAt: undefined }` is how an event returns to open, and
-          // db:verify asserts exactly that round trip — but every caller in the app patches the one
-          // field it changed (lib/events/use-events.ts), which is what keeps the hazard theoretical.
-          confirmedAt: row.confirmedAt,
-          lostAt: row.lostAt,
-          archived: row.archived,
-        },
-      });
-    await tx.delete(eventZones).where(eq(eventZones.eventId, event.id));
-    if (zoneIds.length) await tx.insert(eventZones).values(toEventZoneRows(event.id, zoneIds));
-  });
+  await writeEvent(organizationId, event);
   revalidateEvents();
   return fetchEvents();
 }
@@ -314,15 +191,20 @@ export async function saveEvent(sent: EventSummary): Promise<EventSummary[] | { 
 export async function saveSetupDay(eventId: string, value: unknown): Promise<SetupDay | null> {
   assertId(eventId, "eventId");
   const organizationId = await currentOrg();
-  const setupDay = cleanSetupDay(value);
-  const done = await db()
-    .update(events)
-    .set({ setupDay })
-    .where(and(eq(events.id, eventId), eq(events.organizationId, organizationId)))
-    .returning({ id: events.id });
-  if (done.length === 0) throw new Error("event not found");
+  const setupDay = await writeSetupDay(organizationId, eventId, value);
   revalidateEvents();
   return setupDay;
+}
+
+/** The event's palette, picked in the drawer or in the studio (components/event-palette.tsx) — the
+ *  shades every item dropped for this event prefers (lib/catalog/shades.ts). One column, like the setup
+ *  day, never a whole-event save. Answers with the list as it was stored. */
+export async function saveEventShades(eventId: string, shades: string[]): Promise<string[]> {
+  assertId(eventId, "eventId");
+  if (!Array.isArray(shades)) throw new Error("shades must be a list");
+  const saved = await writeEventShades(await currentOrg(), eventId, shades);
+  revalidateEvents();
+  return saved;
 }
 
 /** Patch an event in place — a details edit, an archive, a quote stamp.
@@ -377,6 +259,10 @@ export async function patchEvent(id: string, patch: EventPatch): Promise<EventSu
  * Scoped by organisation and nothing else, like every other write in this file: an event is the
  * studio's, and the venue ladder gates properties, not the diary (see the note in
  * lib/appointments/actions.ts).
+ *
+ * …and by NO ROLE, on purpose (EVE-182, Ravid 2026-12-25: "crew may delete events"): crew opens and
+ * runs events, and may delete one. What protects the books is the billing-documents refusal below,
+ * the same for every role; `db:verify:crew-catalog` pins both.
  */
 export async function deleteEvent(id: string): Promise<EventSummary[] | { error: string }> {
   assertId(id, "id");
@@ -393,7 +279,7 @@ export async function deleteEvent(id: string): Promise<EventSummary[] | { error:
     .where(and(eq(billingDocuments.eventId, id), eq(billingDocuments.organizationId, organizationId)))
     .limit(1);
   if (booksRow) {
-    return { error: "לאירוע הופקו מסמכי חיוב (הזמנה, חשבונית או קבלה) והם נשמרים בספרים — העבירו אותו לארכיון במקום למחוק." };
+    return { error: "לאירוע הופקו מסמכי חיוב (הזמנה, חשבונית או קבלה) והם נשמרים בספרים - העבירו אותו לארכיון במקום למחוק." };
   }
 
   // Both reads BEFORE the delete — see above. The appointment ids are this studio's own by the

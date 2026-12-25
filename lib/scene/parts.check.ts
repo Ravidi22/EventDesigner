@@ -39,7 +39,7 @@ const row = (category: string, name: string, dimensions: Dims, appearance: Parti
 /** Every part of the item's bodies (the room's ground is not the item's). */
 const itemParts = (p: Product): Part[] =>
   itemScene(p)
-    .scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground")
+    .scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground" && n.tag.type !== "contact")
     .flatMap((n) => n.parts);
 
 /** The keys a part of `kind` in `style` may carry. */
@@ -180,7 +180,7 @@ for (const style of CANDLE_STYLES)
   }
 assert(true, "every candlestick style: its white wax is its candles, its candles' cylinders wax");
 const turned = holds("candlestick", "a candlestick turned to its own profile", row("candlesticks", "turned", { diameterMm: 200, heightMm: 400 }, { shape: "circle", symbolStyle: "ring", revolve: [{ r: 1, z: 0 }, { r: 0.3, z: 0.2 }, { r: 0.4, z: 1 }] }, { categoryFields: { arms: 5 } }));
-assert(!!turned.get("frame")?.length && !!turned.get("arms")?.length && !!turned.get("candles")?.length, "…its body, arms and candles");
+assert(!!turned.get("body")?.length && !!turned.get("arms")?.length && !!turned.get("candles")?.length, "…its body (its own part since 2026-12-08), arms and candles");
 
 // ── vessels ─────────────────────────────────────────────────────────────────────────────────────
 for (const style of SYMBOL_STYLES.vase!.styles) {

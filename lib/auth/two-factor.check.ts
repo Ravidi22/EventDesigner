@@ -23,6 +23,7 @@ check("…upper case too", same(readCode("AB3DE-9FG2H"), { kind: "backup", code:
 
 // ── what a refusal says ──
 check("a wrong app code", twoFactorError(401, "INVALID_CODE").error === "הקוד שגוי. נסו שוב.");
+check("a disabled account at the code step", twoFactorError(403, "ACCOUNT_DISABLED").error === "החשבון הושבת. לפרטים פנו לתמיכה.");
 check("a wrong backup code", twoFactorError(401, "INVALID_BACKUP_CODE").error === "הקוד שגוי. נסו שוב.");
 const expired = twoFactorError(401, "INVALID_TWO_FACTOR_COOKIE");
 check("a pending sign-in that expired starts again", expired.restart === true && expired.error === "הזמן להזנת הקוד עבר. התחברו שוב.");
@@ -54,7 +55,7 @@ check("the code step keeps next", codePath("/billing") === "/login/code?next=%2F
 check("an off-site next is dropped", codePath("//evil.com") === "/login/code");
 check("a backslash next is dropped", codePath("/\\evil.com") === "/login/code");
 
-// ── a session young enough to weaken the account (Review Focus 4; Better Auth 1.7.10 checks no
+// ── a session young enough to weaken the account (Review Focus 4; Better Auth (checked on 1.7.10 and 1.7.30) checks no
 //    freshness on these paths, so we do) ──
 const now = new Date("2026-11-29T12:00:00Z");
 check("a session from this morning is fresh", sessionIsFresh(new Date("2026-11-29T08:00:00Z"), now));

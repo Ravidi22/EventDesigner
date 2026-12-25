@@ -10,6 +10,7 @@
 // does not carry, and a second code path per driver for one marketplace feature is not worth it.
 // ponytail: the bytes pass through this process once per copy; a server-side CopyObject if photos
 // ever get big enough to matter.
+import { refuseInView } from "@/lib/admin/in-view";
 import { fileDriver } from "./driver";
 import { ALLOWED_TYPES, buildKey, keyFromUrl, type FileKind } from "./keys";
 
@@ -25,6 +26,8 @@ export async function copyFileInto(url: unknown, organizationId: string, kind: F
   const ext = key.slice(key.lastIndexOf(".") + 1);
   const contentType = TYPE_OF_EXT[ext];
   if (!contentType) return null;
+  // Never in an operator's read-only view (EVE-41): refused before the source is fetched.
+  refuseInView();
   const driver = fileDriver();
   const next = buildKey(organizationId, kind, contentType);
 

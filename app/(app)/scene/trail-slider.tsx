@@ -95,7 +95,7 @@ export function TrailSlider({
             style={{ left: `${Math.min(100, Math.max(0, x))}%`, opacity: trail.on ? GHOST_OPACITY[i] : 0 }}
           />
         ))}
-        <span aria-hidden className="absolute inset-y-[3px] -ml-[1.5px] w-[3px] rounded-[2px] bg-accent shadow-[0_0_0_2px_rgb(255_255_255/0.85)]" style={{ left: `${p}%` }} />
+        <span aria-hidden className="absolute inset-y-[3px] -ml-[1.5px] w-[3px] rounded-[2px] bg-accent ring-2 ring-surface" style={{ left: `${p}%` }} />
         <input
           id={id}
           type="range"
@@ -104,7 +104,7 @@ export function TrailSlider({
           max={max}
           step={step}
           value={value}
-          aria-label={`${label} — כמה המצלמה זזה עד הסוף`}
+          aria-label={`${label} - כמה המצלמה זזה עד הסוף`}
           aria-valuetext={spoken}
           onChange={(e) => onChange(Number(e.target.value))}
           onDoubleClick={() => onChange(0)}

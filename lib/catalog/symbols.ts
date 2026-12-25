@@ -165,11 +165,21 @@ export function symbolOf(product: Product | undefined, footprint: Footprint): Sy
   return pictureFrame(footprint) ? kind : null;
 }
 
+/** The most a picture draws: 24 — but an ARRANGED candlestick (its arms in סידור levels) counts its levels’
+ *  arms and the centre candle on the row, up to the item's copies (ITEM_COPIES_MAX, lib/catalog/arrange.ts,
+ *  `check:arrange` holds the two equal; not imported, to keep this module's graph small). Held at 24, a
+ *  row of 20 + 5 arms and a centre candle reached the recipe as 24, under Σ 25, and the centre candle was
+ *  not built (PR #60 review). */
+export const ARRANGED_COUNT_MAX = 49;
+function countMaxOf(product: Product, kind: SymbolKind): number {
+  return kind === "candlestick" && product.appearance?.arrange?.arms?.levels?.length ? ARRANGED_COUNT_MAX : 24;
+}
+
 /** How many candles / arms / bulbs the picture draws — the category's own count-multiplier when the
  *  row has one, so the plan and the packing list agree on what a "5-arm" piece is. */
 export function symbolCount(product: Product, kind: SymbolKind): number {
   const arms = Number(product.categoryFields?.arms);
-  if (Number.isFinite(arms) && arms > 0) return Math.min(24, Math.round(arms));
+  if (Number.isFinite(arms) && arms > 0) return Math.min(countMaxOf(product, kind), Math.round(arms));
   return kind === "chandelier" ? 8 : 1;
 }
 
@@ -236,18 +246,18 @@ export const CANDLE_STYLE_LABEL: Record<CandleStyle, string> = {
 };
 
 export const CANDLE_STYLE_HINT: Record<CandleStyle, string> = {
-  ring: "קנים שיוצאים מעמוד מרכזי לכל הכיוונים — פמוט פלורידה, קנדלברה עגולה",
-  row: "קנים במישור אחד, כמו פמוט 5 קנים קלאסי — מלמעלה הם קו",
-  tiered: "שתי טבעות נרות ונר במרכז, עם נטיפי קריסטל — פמוט 13 או 25 קנים",
+  ring: "קנים שיוצאים מעמוד מרכזי לכל הכיוונים - פמוט פלורידה, קנדלברה עגולה",
+  row: "קנים במישור אחד, כמו פמוט 5 קנים קלאסי - מלמעלה הם קו",
+  tiered: "שתי טבעות נרות ונר במרכז, עם נטיפי קריסטל - פמוט 13 או 25 קנים",
   sleeves: "כל נר בתוך שרוול/הוריקן זכוכית",
-  rods: "מוטות בגבהים שונים על בסיס אחד, נר בראש כל מוט — פמוט אקריליק מדורג",
-  cluster: "צילינדרי זכוכית בגדלים שונים, נר עמוד בכל אחד — מקבץ סוליטר",
+  rods: "מוטות בגבהים שונים על בסיס אחד, נר בראש כל מוט - פמוט אקריליק מדורג",
+  cluster: "צילינדרי זכוכית בגדלים שונים, נר עמוד בכל אחד - מקבץ סוליטר",
   floating: "צילינדר זכוכית עם מים ונר צף",
   pillars: "נרות עמוד על מגש או צלחת",
   powder: "כוסות מלאות שעווה גרגירית ופתיל",
   lantern: "פנס מרובע עם נר בתוכו",
-  fire: "מבער אש לאורך השולחן — שולחן אש",
-  fan: "קנים במניפה מדורגת במישור אחד — האמצעי הגבוה",
+  fire: "מבער אש לאורך השולחן - שולחן אש",
+  fan: "קנים במניפה מדורגת במישור אחד - האמצעי הגבוה",
 };
 
 export const isCandleStyle = (s: string | undefined): s is CandleStyle => !!s && (CANDLE_STYLES as string[]).includes(s);
@@ -356,16 +366,16 @@ export const SYMBOL_STYLES: Partial<Record<SymbolKind, SymbolStyleSet>> = {
       rings: "טבעות מרחפות",
     },
     hint: {
-      arms: "זרועות מרכזיות ונורה או נר בקצה כל אחת — השנדליר הקלאסי",
+      arms: "זרועות מרכזיות ונורה או נר בקצה כל אחת - השנדליר הקלאסי",
       crystal: "טבעות של נטיפי קריסטל סביב הנורות",
       hoop: "חישוק אחד עם נורות לאורכו, תלוי בשלושה כבלים",
       sputnik: "כדור מרכזי ומוטות לכל הכיוונים עם נורה בקצה",
-      pendants: "גוף תלוי אחד או קבוצה מאותה פלטה — גלובוס זכוכית, או אהיל בד, קש או מתכת — כל אחד על הכבל שלו",
-      linear: "מוט ארוך עם מנורות בשורה — מעל שולחן אבירים",
+      pendants: "גוף תלוי אחד או קבוצה מאותה פלטה (גלובוס זכוכית, או אהיל בד, קש או מתכת) כל אחד על הכבל שלו",
+      linear: "מוט ארוך עם מנורות בשורה - מעל שולחן אבירים",
       floral: "חישוק עטוף פרחים וירק",
-      drums: "אהילי בד עגולים זה מתחת לזה, הרחב למעלה — מוארים מבפנים",
+      drums: "אהילי בד עגולים זה מתחת לזה, הרחב למעלה - מוארים מבפנים",
       prisms: "קומות של מוטות קריסטל תלויים, הרחבה למעלה ומצטמצמות לזנב",
-      empire: "כתר, טבעת רחבה ומחרוזות חרוזים שיורדות פנימה — אמפייר; בכמה קומות — סלים זה מעל זה",
+      empire: "כתר, טבעת רחבה ומחרוזות חרוזים שיורדות פנימה - אמפייר; בכמה קומות - סלים זה מעל זה",
       spiral: "מחרוזות חרוזים מצלחת בתקרה, וכדורי הקריסטל בקצותיהן יורדים בספירלה",
       rings: "טבעות אור מוטות בגדלים יורדים, כדור זכוכית מואר בתוך כל טבעת",
     },
@@ -385,10 +395,10 @@ export const SYMBOL_STYLES: Partial<Record<SymbolKind, SymbolStyleSet>> = {
     hint: {
       classic: "גב, ידית בכל צד וכריות ישיבה",
       chesterfield: "ידיות בגובה הגב וריפוד מכופתר",
-      corner: "צורת ר — גב לאורך שני צדדים",
+      corner: "צורת ר - גב לאורך שני צדדים",
       curved: "ספה בקשת, הגב בצד החיצוני",
       armless: "מודולים בלי ידיות, צמודים זה לזה",
-      ottoman: "בלי גב — פוף ארוך או ספסל מרופד",
+      ottoman: "בלי גב - פוף ארוך או ספסל מרופד",
     },
     sample: (s) => (s === "corner" ? rect(2400, 1700) : s === "curved" ? rect(2600, 1100) : s === "ottoman" ? rect(1400, 600) : rect(2100, 900)),
   },
@@ -405,10 +415,10 @@ export const SYMBOL_STYLES: Partial<Record<SymbolKind, SymbolStyleSet>> = {
       bowl: "קערה",
     },
     hint: {
-      cylinder: "צילינדר זכוכית ישר — רואים את התחתית דרכו",
-      trumpet: "גביע רחב על רגל דקה — אגרטל מרטיני / חצוצרה",
+      cylinder: "צילינדר זכוכית ישר - רואים את התחתית דרכו",
+      trumpet: "גביע רחב על רגל דקה - אגרטל מרטיני / חצוצרה",
       urn: "כד בטני עם שתי ידיות",
-      pedestal: "קערה רדודה על רגל — קומפוט",
+      pedestal: "קערה רדודה על רגל - קומפוט",
       bowl: "קערה נמוכה ורחבה",
     },
     sample: (s) => (s === "bowl" || s === "pedestal" ? circle(420) : s === "cylinder" ? circle(220) : circle(320)),
@@ -428,7 +438,7 @@ export const SYMBOL_STYLES: Partial<Record<SymbolKind, SymbolStyleSet>> = {
     hint: {
       canopy: "צמרת מלאה של אשכולות עלים",
       olive: "צמרת פתוחה וכסופה, גזע מפוצל",
-      blossom: "צמרת מכוסה פריחה — דובדבן, שקד",
+      blossom: "צמרת מכוסה פריחה - דובדבן, שקד",
       palm: "כפות ארוכות מכתר אחד",
       cypress: "עץ צר וזקוף",
       topiary: "שיח גזום לכדור מושלם",
@@ -449,7 +459,7 @@ export const SYMBOL_STYLES: Partial<Record<SymbolKind, SymbolStyleSet>> = {
       classic: "פיר מחורץ על בסיס ריבועי",
       smooth: "פיר עגול חלק על בסיס עגול",
       square: "פיר מרובע עם כותרת",
-      pedestal: "תיבה עם משטח עליון — לפסל, לעוגה או לסידור",
+      pedestal: "תיבה עם משטח עליון - לפסל, לעוגה או לסידור",
     },
     sample: (s) => (s === "square" || s === "pedestal" ? rect(450, 450) : circle(450)),
   },
@@ -483,7 +493,7 @@ export const SYMBOL_STYLES: Partial<Record<SymbolKind, SymbolStyleSet>> = {
       floral: "זר פרחים לאורך כל הקשת",
       corner: "מקבץ גדול בפינה אחת ומקבץ קטן בפינה שמנגד",
       draped: "בד שנשפך על הקשת בגלים",
-      bare: "המסגרת עצמה — מתכת, עץ או ניאון",
+      bare: "המסגרת עצמה - מתכת, עץ או ניאון",
     },
     sample: () => rect(2400, 600),
   },
@@ -499,7 +509,7 @@ export const SYMBOL_STYLES: Partial<Record<SymbolKind, SymbolStyleSet>> = {
     hint: {
       empire: "אהיל צר למעלה ורחב למטה",
       drum: "אהיל ישר, אותו רוחב למעלה ולמטה",
-      mushroom: "כיפה אטומה — מנורת פטריה",
+      mushroom: "כיפה אטומה - מנורת פטריה",
       globe: "כדור זכוכית, הבסיס נראה דרכו",
     },
     sample: () => circle(400),
@@ -536,7 +546,7 @@ export const SYMBOL_STYLES: Partial<Record<SymbolKind, SymbolStyleSet>> = {
       ruffle: "סלסול",
     },
     hint: {
-      waves: "גלים רכים לאורך המסילה — הווילון הרגיל",
+      waves: "גלים רכים לאורך המסילה - הווילון הרגיל",
       pinch: "קפלים צרים וסדורים, תפורים למעלה",
       sheer: "בד שקוף ונופל ישר, כמעט בלי גלים",
       swag: "קשתות של בד בין נקודות התלייה",
