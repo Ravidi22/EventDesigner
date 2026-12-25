@@ -23,22 +23,42 @@ import { Panel, SavedFlag, StudioFields, ViewOnlyFlag } from "./ui";
 //
 // `editable`: the person's role changes the studio-wide settings (owners and designers; EVE-172). Crew
 // sees the rules inert, and nothing here writes for them (saveStageRules refuses crew).
-export function StagesSection({ initialRules, editable }: { initialRules: StageRules; editable: boolean }) {
+//
+// Every change goes back to the screen (`onRules`, EVE-173): the section is seeded from the screen's
+// read each time it opens, and without the hand-back a second visit showed the first read and saved
+// it again, with the one new change, over what the first visit had saved.
+export function StagesSection({ initialRules, onRules, editable }: { initialRules: StageRules; onRules: (next: StageRules) => void; editable: boolean }) {
   const [rules, setRules] = useState<StageRules>(initialRules);
   // The height last typed, kept while the rule is off so turning it back on restores it.
   const [lastMm, setLastMm] = useState(initialRules.railingAboveMm ?? 500);
   const [saved, setSaved] = useState(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(saveTimer.current), []);
+  // The save still waiting out its 600ms is SENT when the section closes, never dropped (the quote
+  // panel's rule, PR #128 review): leaving a moment after a change showed it saved and lost it.
+  const pending = useRef<StageRules | null>(null);
+  useEffect(
+    () => () => {
+      clearTimeout(saveTimer.current);
+      // Caught and let go: nobody is left to tell, the screen is gone. A refusal here (signed out,
+      // the session over) leaves the row as stored, and the next visit reads it as stored.
+      if (pending.current) saveStageRules(pending.current).catch(() => {});
+    },
+    [],
+  );
 
   // Debounced like every other autosave on this screen (600ms).
   const write = (patch: Partial<StageRules>) => {
     if (!editable) return;
     const next = { ...rules, ...patch };
     setRules(next);
+    onRules(next);
     clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => void saveStageRules(next), 600);
+    pending.current = next;
+    saveTimer.current = setTimeout(() => {
+      pending.current = null;
+      void saveStageRules(next);
+    }, 600);
     setSaved(true);
     clearTimeout(flashTimer.current);
     flashTimer.current = setTimeout(() => setSaved(false), 1600);

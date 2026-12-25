@@ -7,24 +7,58 @@
 // ⚠ SERVER ONLY. Not a "use server" module: it exports helpers, not endpoints, and is imported by
 // the action modules that are.
 import { fileDriver, keyFromUrl } from "./driver";
-import { orgOfKey } from "./keys";
+import { issuedFileUrl, kindOfKey, orgOfKey, type FileKind } from "./keys";
 
 /**
- * The URL if it names an object THIS studio uploaded, otherwise null.
+ * The URL AS IT IS STORED if it names an object THIS studio uploaded, otherwise null — and, given
+ * `kinds`, one uploaded AS one of them.
  *
- * Both halves matter. `keyFromUrl` recognises the shapes this app issues — a bucket URL or the
- * local route's — and `orgOfKey` proves the tenant prefix. Without both, a caller could point a row
- * at another studio's object, or at any address on the internet, and the screen would render it.
+ * Every part matters. `issuedFileUrl` takes only the shapes this app issues, from the URL's first
+ * character — the local route's path or a configured public base, never a stranger's address with
+ * our path inside it (PR #128 review) — and `orgOfKey` proves the tenant prefix. Without both, a
+ * caller could point a row at another studio's object, or at any address on the internet, and the
+ * screen would render it. `kinds` keeps a column to its own files: a gallery photo stored as the
+ * letterhead's logo would be DELETED as "replaced" the day the logo changes (removeReplacedFile).
  *
- * Anything unrecognised is DROPPED rather than rejected: these fields are optional, and a picture
- * is not worth failing a save over. A designer who had pasted an external link before uploads
- * existed loses the link on their next save of that row, which is the correct end state for a field
- * that is now an uploader.
+ * What comes back is not always what was handed in: the local route as an absolute http(s) URL
+ * (`http://localhost:3000/api/files/<key>`, whatever the host) comes back as the relative
+ * `/api/files/<key>`, so the host is never stored and the row keeps its file. A caller stores THIS,
+ * never the URL it was given.
+ *
+ * Anything unrecognised is null. Most columns DROP it rather than reject the save: those fields are
+ * optional, and a picture is not worth failing a save over, so a designer who had pasted an external
+ * link before uploads existed loses the link on their next save of that row — the correct end state
+ * for a field that is now an uploader. The letterhead's logo and signature are the exception: only
+ * saveLetterheadImage writes them, and it THROWS on a URL this answers null for, so a pasted link the
+ * studio already has stays until the studio uploads a picture in its place (saveSettings never
+ * writes them at all, EVE-173).
  */
-export function ownedFileUrl(url: unknown, organizationId: string): string | null {
+export function ownedFileUrl(url: unknown, organizationId: string, kinds?: readonly FileKind[]): string | null {
   if (typeof url !== "string" || url === "") return null;
-  const key = keyFromUrl(url);
-  return key && orgOfKey(key) === organizationId ? url : null;
+  const issued = issuedFileUrl(url);
+  if (!issued || orgOfKey(issued.key) !== organizationId) return null;
+  if (kinds) {
+    const kind = kindOfKey(issued.key);
+    if (!kind || !kinds.includes(kind)) return null;
+  }
+  return issued.url;
+}
+
+/**
+ * The key of the object a write made stale, or null when there is nothing to delete: no previous
+ * URL, one that is not this studio's, or one naming the SAME object as the new URL.
+ *
+ * Compared by KEY, never by the strings: `ownedFileUrl` stores an absolute local URL as its
+ * relative path, so a row that held `http://localhost:3000/api/files/<key>` is saved again with
+ * `/api/files/<key>`, two strings for one file, and comparing them would delete the file the row
+ * still names.
+ */
+export function replacedKey(previous: string | null | undefined, next: string | null | undefined, organizationId: string): string | null {
+  if (!previous) return null;
+  const stale = keyFromUrl(previous);
+  if (!stale || orgOfKey(stale) !== organizationId) return null;
+  if (next && keyFromUrl(next) === stale) return null;
+  return stale;
 }
 
 /**
@@ -45,9 +79,8 @@ export async function removeReplacedFile(
   next: string | null,
   organizationId: string,
 ): Promise<void> {
-  if (!previous || previous === next) return;
-  const stale = keyFromUrl(previous);
-  if (!stale || orgOfKey(stale) !== organizationId) return;
+  const stale = replacedKey(previous, next, organizationId);
+  if (!stale) return;
   try {
     await fileDriver().remove(stale);
   } catch {
