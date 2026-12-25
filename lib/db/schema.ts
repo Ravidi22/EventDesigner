@@ -246,7 +246,7 @@ export const users = pgTable(
      *  reads it: Better Auth reads whole users rows. */
     twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
     /** Set when an Eve operator disabled this person (EVE-41, lib/admin/): sign-in is refused and
-     *  every session and AI token is ended. Null = enabled. Migration 0041 must reach production
+     *  every session and AI token is ended. Null = enabled. Migration 0042 must reach production
      *  BEFORE the code that reads it: Better Auth reads whole users rows. */
     disabledAt: timestamp("disabled_at", { withTimezone: true }),
     /** The operator's own note on the disable; shown only in /admin, never sent to the person. */
