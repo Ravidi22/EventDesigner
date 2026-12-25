@@ -29,7 +29,7 @@ import { NotificationBell } from "@/components/notification-bell";
 import { HeaderSearchProvider } from "@/components/header-search-context";
 import { MainScrollProvider } from "@/components/main-scroll";
 import { HeaderSlotProvider } from "@/components/header-slot";
-import { requestNewEvent } from "@/components/new-event-request";
+import { requestNewEvent, useNewEventRequest } from "@/components/new-event-request";
 import { SidePanel } from "@/components/side-panel";
 import { buttonClass } from "@/components/button";
 import { OrgKindProvider } from "@/components/org-kind-context";
@@ -181,6 +181,14 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
   // Hebrew, Latin or otherwise — the first character of whatever they are called. Not initials from
   // two words: plenty of people have one.
   const initial = displayName.slice(0, 1).toUpperCase();
+
+  // A studio's new-event dialog is this shell's; a hall's is its page's, which answers the same request
+  // itself (components/new-event-request.tsx). Asked by the button below and by the first steps.
+  useNewEventRequest(() => {
+    if (user.orgKind !== "studio") return;
+    setDialogMounted(true);
+    setCreating(true);
+  });
 
   const leave = async () => {
     setLeaving(true);
@@ -341,11 +349,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
                 type="button"
                 onPointerEnter={user.orgKind === "venue" ? undefined : prefetchEventDialog}
                 onFocus={user.orgKind === "venue" ? undefined : prefetchEventDialog}
-                onClick={() => {
-                  if (user.orgKind === "venue") return requestNewEvent();
-                  setDialogMounted(true);
-                  setCreating(true);
-                }}
+                onClick={requestNewEvent}
                 className={buttonClass("primary")}
               >
                 + יצירת אירוע חדש

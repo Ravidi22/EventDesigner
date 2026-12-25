@@ -96,7 +96,7 @@ export function CodeScreen() {
             name="trust"
             checked={trust}
             onChange={(e) => setTrust(e.target.checked)}
-            className="h-4 w-4 accent-[var(--color-accent)]"
+            className="h-4 w-4 accent-[var(--color-ink)]"
           />
           {/* One text run: the label is a flex row, and its gap would fall between bare text nodes. */}
           <span>

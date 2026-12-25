@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Assistant, Space_Grotesk, Urbanist } from "next/font/google";
 import { docFontVariables } from "./doc-fonts";
 import { NO_INDEX, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, TITLE_TEMPLATE, openGraphBase, siteOrigin } from "@/lib/seo/site";
-import { THEME_SCRIPT } from "@/lib/theme/script";
+import { THEME_GROUND, THEME_SCRIPT } from "@/lib/theme/script";
 import "./globals.css";
 
 // Paper & Ink's faces (DESIGN.md). Assistant carries every Hebrew word: headlines at 800, the UI and
@@ -63,6 +63,8 @@ export default function RootLayout({
       {/* Light or dark before the first paint (lib/theme): the script sets data-theme on <html>,
           which is why <html> carries suppressHydrationWarning — the server never knows the lights. */}
       <head>
+        {/* The phone's own bars take the page's colour; the script below keeps it on the theme's. */}
+        <meta name="theme-color" content={THEME_GROUND.light} suppressHydrationWarning />
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col" suppressHydrationWarning>

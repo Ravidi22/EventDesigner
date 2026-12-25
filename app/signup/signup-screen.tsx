@@ -197,7 +197,7 @@ export function SignupScreen({
             type="checkbox"
             checked={remember}
             onChange={(e) => setRemember(e.target.checked)}
-            className="h-4 w-4 accent-[var(--color-accent)]"
+            className="h-4 w-4 accent-[var(--color-ink)]"
           />
           זכור אותי
         </label>

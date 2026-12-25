@@ -3,6 +3,7 @@ paths:
   - "components/**/*.tsx"
   - "app/**/*.tsx"
   - "app/globals.css"
+  - "lib/theme/**"
   - ".claude/DESIGN.md"
 ---
 
@@ -12,6 +13,7 @@ How the shared components look and behave, against the `@theme` tokens in `app/g
 
 - **Paper & Ink (2026-12-09, DESIGN.md) — light AND dark.**
   - The tokens changed value, not name (`accent`/`indigo-*`/`tint`/`wash` are PLUM). Dark is the same names under `[data-theme="dark"]` (app/globals.css), set from the `eve-theme` cookie by lib/theme's head script.
+  - Theme changes go through `setThemeChoice(choice, fromElement)`; the full choice is `ThemePicker`. A new colour needs its light, light-island and dark values (`check:theme`). Never a bare `:root { color-scheme }`: it beats the dark theme's.
   - Never `bg-white`/`text-white`/a hex class on chrome. Light islands: PlanCanvas's svg and underlay (`data-theme="light"`), `.sheet`, `.quote-page`, `.paper`.
   - The plum never fills: a filled control is `bg-ink text-canvas`, a chosen chip/option/row `bg-accent-wash text-accent-deep`. Buttons are PILLS, weight 700; `rounded-pill` for actions and chips ONLY. Fields are underlines (`controlClassName`). No shadows: the `shadow-*` tokens are 1px rule rings.
   - Where a bullet below names a hex, a blue, a violet or a 12/14px radius, it predates this round: the TOKEN it names is still right.
