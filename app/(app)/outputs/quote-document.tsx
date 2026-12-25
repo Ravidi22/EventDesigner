@@ -673,7 +673,9 @@ function StudioCover({ t, g, photo, ...p }: CoverProps) {
       ["מקום", f.venue],
       ["אזורים", p.event?.zonesLabel && p.event.zonesLabel !== f.venue ? p.event.zonesLabel : ""],
       ["אורחים", p.event?.guests ? String(p.event.guests) : ""],
-      [p.seating.tables > 0 ? "שולחנות" : "מקומות", f.tables],
+      // Labelled by the main count; a plan with only reserve tables has none, and its reserve line
+      // alone is no seating fact for the cover (EVE-175): left off, as an empty plan's is.
+      [p.seating.tables > 0 ? "שולחנות" : "מקומות", p.seating.tables > 0 || p.seating.seats > 0 ? f.tables : ""],
     ] as [string, string][]
   ).filter(([, v]) => v);
   const lines = nameLines(f.client || "");

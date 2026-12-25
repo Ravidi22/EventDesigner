@@ -7247,7 +7247,8 @@ export function StudioScreen({
                         {seating.sofas > 0 && <FactRow label="מהם על ספות" value={seating.sofas} />}
                         {/* A reserve table's places are not for a guest: out of the count above, said apart (EVE-175). */}
                         {seating.reserveTables > 0 && <FactRow label="רזרבה" value={reservePlaces(seating)} />}
-                        <FactRow label="שולחנות" value={doc.tables.length} />
+                        {/* …and no reserve table in the tables either, as the client and hall sketches count them. */}
+                        <FactRow label="שולחנות" value={doc.tables.length - reserveOf.size} />
                       </>
                     ),
                   },

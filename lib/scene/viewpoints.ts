@@ -22,6 +22,7 @@ import { placementFootprint, tableBlock, tableFootprint } from "@/components/foo
 import { footprintBounds } from "@/lib/studio/footprint";
 import { isRailed } from "@/lib/studio/rail";
 import type { DesignTable } from "@/lib/design-document/types";
+import { isUnnumbered, tableLabel, tableNumber } from "@/lib/design-document/groups";
 import {
   DEFAULT_DWELL_MS,
   DEFAULT_FOV_DEG,
@@ -266,8 +267,11 @@ function unitsOf(doc: DesignDocumentContent): Unit[] {
       reachMm = Math.hypot(b.w, b.h) / 2;
     }
     const items = members.flatMap((m) => onTable.get(m.id) ?? []);
-    const number = doc.groups?.find((g) => g.id === t.groupId)?.number ?? t.number;
-    const head = number === 0;
+    // Named as the plan names it (groups.ts tableLabel): a block's number, a reserve table's R
+    // (EVE-175), no number at all for one out of the numbering — never the number a table keeps
+    // hidden underneath. Only a NUMBERED 0 is the head table: an unnumbered or reserve table's
+    // stored 0 is no name.
+    const head = !isUnnumbered(doc, t) && tableNumber(doc, t) === 0;
     units.push({
       key,
       tables: members,
@@ -276,7 +280,7 @@ function unitsOf(doc: DesignDocumentContent): Unit[] {
       design: [...items].sort().join(","),
       dressed: items.length,
       head,
-      label: head ? "שולחן ראש" : `שולחן ${number}`,
+      label: tableLabel(doc, t),
     });
   }
   return units;
