@@ -87,7 +87,8 @@ export function BookingDrawer({
   const { event, hosting, link } = booking;
   const status = bookingStatus(event, hosting, todayIso());
   const pkg = packages.find((p) => p.id === hosting.packageId);
-  const lines = pkg ? packageLines(pkg, hosting, event.guests) : [];
+  // No price lines for crew: its menu comes priceless (fetchMenu, EVE-182), and the table is not drawn.
+  const lines = pkg && money ? packageLines(pkg, hosting, event.guests) : [];
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);

@@ -13,7 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Product } from "./types";
 import { primeCatalog } from "./storage";
 import { CATALOG_READ_FAILED } from "./read-error";
-import { fetchProducts, saveProduct, removeProduct, importProducts, installStageBasics, installStageParts } from "./actions";
+import { fetchProducts, saveProduct, saveStockCount, removeProduct, importProducts, installStageBasics, installStageParts } from "./actions";
 
 export interface CatalogHandle {
   products: Product[];
@@ -26,6 +26,9 @@ export interface CatalogHandle {
    *  refuses (a stock count that is not whole, a size that is no size), else that the save failed. The
    *  product drawer stays open on its draft and shows it (QA 2026-11-20, PR-2). */
   saveExplained: (product: Product) => Promise<true | string>;
+  /** The stock count alone (saveStockCount) — the one catalog write crew makes (EVE-182). True, or
+   *  the reason it did not take. */
+  saveStock: (productId: string, stockQty: number | null) => Promise<true | string>;
   remove: (id: string) => Promise<{ archived: boolean }>;
   importMany: (list: Product[]) => Promise<void>;
   reload: () => Promise<void>;
@@ -147,6 +150,20 @@ export function useCatalog(initial?: Product[] | Promise<Product[]>): CatalogHan
   );
   const save = useCallback(async (product: Product) => (await saveExplained(product)) === true, [saveExplained]);
 
+  const saveStock = useCallback(
+    async (productId: string, stockQty: number | null): Promise<true | string> => {
+      try {
+        const answer = await saveStockCount(productId, stockQty);
+        if ("error" in answer) return answer.error;
+        adopt(answer.products);
+        return true;
+      } catch {
+        return SAVE_FAILED;
+      }
+    },
+    [adopt],
+  );
+
   const remove = useCallback(
     async (id: string) => {
       try {
@@ -195,7 +212,7 @@ export function useCatalog(initial?: Product[] | Promise<Product[]>): CatalogHan
     }
   }, [adopt]);
 
-  return { products, ready, error, save, saveExplained, remove, importMany, reload, installStageBasics: installBasics, installStageParts: installParts };
+  return { products, ready, error, save, saveExplained, saveStock, remove, importMany, reload, installStageBasics: installBasics, installStageParts: installParts };
 }
 
 /** What a save that threw is reported as — the network, the database: nothing the form can fix. */

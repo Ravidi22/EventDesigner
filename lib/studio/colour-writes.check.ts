@@ -18,12 +18,19 @@
 //      them from its history exactly once, every colour field spreads `colourWrites` /
 //      `styleWrites` over `writes` itself, and nothing in a studio file builds three ways of its own
 //      (the review of PR #129 found the screen's mapping unguarded on /halls; this is the same pin).
-import { dispatch, initHistory, redo, undo, type Action, type History } from "@/lib/design-document/actions";
+import { initHistory, type Action, type History } from "@/lib/design-document/actions";
 import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
 import type { Border } from "@/lib/catalog/border";
 import { colourWrites, styleWrites } from "@/lib/colour/live-writes";
-import { filesUnder, hostPins, reachedFrom, readSource as read, unwired, type PinRules } from "@/lib/colour/control-wiring";
+import ts from "typescript";
+import { isValidElement, type ReactElement } from "react";
+import { buildShape, declaredShapes, filesUnder, handedOnAsWrites, hostPins, reachedFrom, readSource as read, unwired, type PinRules } from "@/lib/colour/control-wiring";
+import { BorderFields } from "@/components/border-fields";
+import { AisleFields } from "@/app/(app)/catalog/aisle-fields";
+import { ClothParts } from "@/app/(app)/studio/cloth-parts";
+import type { AisleSpec } from "@/lib/catalog/aisle";
 import { aisleWrite, borderWrite, clothColourWrite, designWrites, tablesStyleWrite } from "./colour-writes";
+import { sketchEdits } from "./sketch-history";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -38,24 +45,26 @@ const TIDY = (h: History) => {
   return h;
 };
 
-/** The drawing's history as studio-screen keeps it: the history, its gesture flag (shared with the
- *  sketch's own `act`, which closes any gesture), and the writes the inspector gets. An updater runs
- *  at once, in order, as React runs them. */
+/** The drawing's history as studio-screen keeps it: the history, its ONE gesture flag, the writes the
+ *  inspector gets (`designWrites`) and the sketch's own ways in (`sketchEdits`: `act`, the canvas's
+ *  `drag` / `endDrag`, `batch`, Ctrl+Z, Ctrl+Y, a drawing read afresh), both built over the same
+ *  three as studio-screen builds them. An updater runs at once, in order, as React runs them. */
 function studio(doc: DesignDocumentContent) {
   let h = initHistory(doc);
   const gesture = { current: false };
   const update = (next: (h: History) => History) => {
     h = next(h);
   };
+  const sketch = sketchEdits({ update, gesture, tidy: TIDY });
   return {
     writes: designWrites({ update, gesture, tidy: TIDY }),
-    /** The sketch's own discrete edit (studio-screen's `act`). */
-    act: (a: Action) => {
-      gesture.current = false;
-      update((x) => dispatch(x, a));
-    },
-    undo: () => update(undo),
-    redo: () => update(redo),
+    act: sketch.act,
+    drag: sketch.drag,
+    endDrag: sketch.endDrag,
+    batch: sketch.batch,
+    undo: sketch.undo,
+    redo: sketch.redo,
+    reset: sketch.reset,
     get doc() {
       return h.present;
     },
@@ -212,6 +221,189 @@ const runner = (d: DesignDocumentContent) => {
   assert(s.steps === 5, `an unsettled drag, an edit, another, a pick, a drag: five steps (got ${s.steps})`);
 }
 
+// ── EVE-189: an undo or a redo in the middle of a gesture ─────────────────────────────────────────
+//
+// Ctrl+Z (or Ctrl+Y, or a drawing read afresh) while a gesture is still running closes the gesture:
+// the next frame opens a NEW step. Before this the gesture flag stayed open across the undo, so the
+// frames after it amended the entry UNDER it: move a table, start a colour drag, Ctrl+Z, keep
+// dragging, release, and one Ctrl+Z took back both the move and the colour. The canvas's drags share
+// the flag, and had the same fault.
+
+const at = (d: DesignDocumentContent, id: string) => d.tables.find((t) => t.id === id)!.position.x;
+const moveT1 = (x: number): Action => ({ type: "moveTable", id: "t1", position: { x, y: 0 } });
+
+// The picker: a table moved, a colour drag, Ctrl+Z mid-drag, the drag goes on, the release.
+{
+  const s = studio(doc);
+  for (const x of [100, 200, 300]) s.drag(moveT1(x));
+  s.endDrag();
+  assert(s.steps === 1 && at(s.doc, "t1") === 300, "the move is one step");
+  const field = styleWrites(s.writes, tablesStyleWrite(["t1"]));
+  for (const hex of hexes(5)) field.onLiveChange({ fill: hex });
+  s.undo();
+  assert(fill(s.doc, "t1") === "#aaaaaa" && at(s.doc, "t1") === 300, "Ctrl+Z mid-drag takes back the drag so far, and the move stays");
+  for (const hex of DRAG) field.onLiveChange({ fill: hex });
+  field.onCommit();
+  assert(fill(s.doc, "t1") === LAST && s.steps === 2, `the drag after the Ctrl+Z is a NEW step, not folded into the move (got ${s.steps} steps)`);
+  s.undo();
+  assert(fill(s.doc, "t1") === "#aaaaaa" && at(s.doc, "t1") === 300, "one Ctrl+Z takes back the colour alone; the table stays moved");
+  s.undo();
+  assert(at(s.doc, "t1") === 0 && s.steps === 0, "the next takes back the move");
+}
+
+// The canvas: an edit, a table dragged, Ctrl+Z mid-drag, the drag goes on, the release.
+{
+  const s = studio(doc);
+  s.act({ type: "styleTable", id: "t2", style: { fill: "#333333" } });
+  for (const x of [100, 200]) s.drag(moveT1(x));
+  s.undo();
+  assert(at(s.doc, "t1") === 0 && fill(s.doc, "t2") === "#333333", "Ctrl+Z mid-drag takes back the drag so far, and the edit before it stays");
+  for (const x of [300, 400]) s.drag(moveT1(x));
+  s.endDrag();
+  assert(at(s.doc, "t1") === 400 && s.steps === 2, `the drag after the Ctrl+Z is a NEW step (got ${s.steps} steps)`);
+  s.undo();
+  assert(at(s.doc, "t1") === 0 && fill(s.doc, "t2") === "#333333", "one Ctrl+Z takes back the drag alone; the edit before it stays");
+}
+
+// Ctrl+Y mid-drag closes the drag too (there is nothing to redo: the drag's first frame cleared it),
+// on the picker and on the canvas.
+{
+  const s = studio(doc);
+  const field = styleWrites(s.writes, tablesStyleWrite(["t1"]));
+  for (const hex of hexes(5)) field.onLiveChange({ fill: hex });
+  s.redo();
+  for (const hex of DRAG) field.onLiveChange({ fill: hex });
+  field.onCommit();
+  assert(s.steps === 2, `a Ctrl+Y mid-drag: the frames after it are a step of their own (got ${s.steps})`);
+  for (const x of [100, 200]) s.drag(moveT1(x));
+  s.redo();
+  for (const x of [300, 400]) s.drag(moveT1(x));
+  s.endDrag();
+  assert(s.steps === 4, `…and on the canvas (got ${s.steps})`);
+}
+
+// A drawing read afresh mid-drag (the restore after a conflict, the venue's layout): the frames after
+// it open a step on the new drawing, so the drag can be taken back.
+{
+  const s = studio(doc);
+  for (const x of [100, 200]) s.drag(moveT1(x));
+  s.reset(initHistory(doc));
+  for (const x of [300, 400]) s.drag(moveT1(x));
+  s.endDrag();
+  assert(s.steps === 1 && at(s.doc, "t1") === 400, `the drag after a fresh drawing is one step on it (got ${s.steps})`);
+  s.undo();
+  assert(at(s.doc, "t1") === 0, "and one Ctrl+Z takes it back");
+}
+
+// No step that undoes nothing. A picker drag whose first frame is the colour already there opens an
+// entry that changes nothing (`gestureFrame`, on purpose); its release drops it again
+// (`gestureEnd`). Whatever ELSE closes the drag before the release (an edit on the sketch, a pick, a
+// batch, Ctrl+Z) drops it too, or it stays on the stack as a Ctrl+Z that does nothing.
+{
+  /** Every Ctrl+Z, from the top, changes the drawing, and there are `n` of them. */
+  const everyStepUndoes = (s: ReturnType<typeof studio>, n: number, what: string) => {
+    assert(s.steps === n, `${what}: ${n} steps (got ${s.steps})`);
+    for (let i = n; i > 0; i--) {
+      const was = JSON.stringify(s.doc);
+      s.undo();
+      assert(JSON.stringify(s.doc) !== was, `${what}: step ${i} of ${n} undoes nothing`);
+    }
+  };
+  const closers: [string, (s: ReturnType<typeof studio>) => void][] = [
+    ["an edit on the sketch", (s) => s.act({ type: "styleTable", id: "t2", style: { fill: "#333333" } })],
+    ["a pick", (s) => colourWrites(s.writes, tablesStyleWrite(["t3"])).onChange({ fill: "#444444" })],
+    ["a batch", (s) => s.batch([{ type: "styleTable", id: "t2", style: { fill: "#555555" } }])],
+  ];
+  for (const [what, close] of closers) {
+    const s = studio(doc);
+    const field = colourWrites(s.writes, borderWrite(["rug"]));
+    field.onChange({ ...GOLD, widthMm: 120 });
+    const wide = item(s.doc, "rug").border!;
+    field.onLive(wide);
+    close(s);
+    for (const colour of DRAG) field.onLive({ ...wide, colour });
+    field.onCommit();
+    everyStepUndoes(s, 3, `the width, ${what} before the release, the rest of the drag`);
+  }
+  // Ctrl+Z right after a press on the colour already there takes back the edit BEFORE it (the width),
+  // not the press that changed nothing.
+  const s = studio(doc);
+  const field = colourWrites(s.writes, borderWrite(["rug"]));
+  field.onChange({ ...GOLD, widthMm: 120 });
+  field.onLive(item(s.doc, "rug").border!);
+  s.undo();
+  assert(item(s.doc, "rug").border?.widthMm === 80 && s.steps === 0, "a Ctrl+Z after a press that changed nothing takes back the width");
+}
+
+// ── The panels, driven (EVE-189) ─────────────────────────────────────────────────────────────────
+//
+// What a panel does inside with the live path it is handed, which the scan below cannot read: each
+// panel is called as the function it is (none holds a hook) and the colour controls in what it
+// returns are fired as the picker fires them. A panel that sent a frame to `onChange`, or a block's
+// colour to one cloth, used to pass.
+
+type Props = Record<string, unknown>;
+/** Every element in what a component returned, unrendered (a nested component's own output is not
+ *  reached): its children, and any element or plain object held in a prop (a picker's `extraTab`). */
+function elementsOf(node: unknown, out: ReactElement<Props>[] = []): ReactElement<Props>[] {
+  if (Array.isArray(node)) for (const n of node) elementsOf(n, out);
+  else if (isValidElement<Props>(node)) {
+    out.push(node);
+    for (const v of Object.values(node.props)) elementsOf(v, out);
+  } else if (node && typeof node === "object" && Object.getPrototypeOf(node) === Object.prototype) for (const v of Object.values(node)) elementsOf(v, out);
+  return out;
+}
+/** The colour controls in it: every element handed a live path (`onLive`), given or not. */
+const colourControls = (tree: unknown) => elementsOf(tree).filter((e) => "onLive" in e.props);
+const fire = (control: ReactElement<Props>, frames: readonly string[]) => {
+  for (const v of frames) (control.props.onLive as (v: string) => void)(v);
+  (control.props.onCommit as () => void)();
+};
+
+// ClothParts over a block's two cloths: the top's colour dragged reaches BOTH, as one step.
+{
+  const s = studio(doc);
+  let cloth = 0;
+  const tree = ClothParts({ cloth: item(doc, "c1"), product: undefined, swatch: undefined, onCloth: () => cloth++, clothIds: ["c1", "c2"], writes: s.writes });
+  const controls = colourControls(tree);
+  assert(controls.length === 1, `a cloth with its parts at the row's shows one colour, the top's (got ${controls.length})`);
+  fire(controls[0], DRAG);
+  const top = (id: string) => item(s.doc, id).cloth?.top?.colour;
+  assert(top("c1") === LAST && top("c2") === LAST && s.steps === 1, `a block's cloth colour dragged in ClothParts reaches every cloth of the block, as ONE step (c1 ${top("c1")}, c2 ${top("c2")}, ${s.steps} steps)`);
+  assert(cloth === 0, "and never goes through the part's other edits (onCloth)");
+}
+
+// BorderFields: each of its three colours (the band, the inner band, the fringe) hands every frame to
+// `onLive` with the whole contour and only that colour changed, and its end to `onCommit`; never one
+// to `onChange`. Without a live path (the catalog's appearance editor, a form with no undo) the
+// controls get none, so the picker's moves are changes.
+{
+  const border: Border = { widthMm: 80, colour: "#c9a24a", inner: { widthMm: 30, gapMm: 20, colour: "#884400" }, fringe: true, fringeColour: "#123123" };
+  const got = { change: 0, live: [] as Border[], commit: 0 };
+  const controls = colourControls(BorderFields({ border, category: "rugs", onChange: () => got.change++, onLive: (b) => got.live.push(b), onCommit: () => got.commit++, idPrefix: "x" }));
+  assert(controls.length === 3, `a contour with an inner band and a fringe shows three colours (got ${controls.length})`);
+  for (const c of controls) fire(c, ["#0a0b0c"]);
+  assert(got.change === 0 && got.live.length === 3 && got.commit === 3, `BorderFields hands each colour's frames to onLive and its end to onCommit, never to onChange (change ${got.change}, live ${got.live.length}, commit ${got.commit})`);
+  const changed = got.live.map((b) => [b.colour !== border.colour && "band", b.inner?.colour !== border.inner!.colour && "inner", b.fringeColour !== border.fringeColour && "fringe"].filter(Boolean).join());
+  assert(changed.sort().join(" ") === "band fringe inner", `each frame changes its own colour alone (got ${changed.join(" / ")})`);
+  assert(got.live.every((b) => b.widthMm === 80 && b.inner?.widthMm === 30 && b.inner.gapMm === 20 && b.fringe === true) && got.live.some((b) => b.colour === "#0a0b0c"), "and keeps the rest of the contour");
+  const bare = colourControls(BorderFields({ border, category: "rugs", onChange: () => got.change++, idPrefix: "x" }));
+  assert(bare.length === 3 && bare.every((c) => c.props.onLive === undefined), "without a live path BorderFields hands its colours none");
+}
+
+// AisleFields: the runner's colour hands every frame to `onLive` as a runner patch, never to
+// `onChange`; without a live path, none.
+{
+  const spec: AisleSpec = { runner: { colour: "#112233", widthMm: 1200 } };
+  const got = { change: 0, live: [] as Partial<AisleSpec>[], commit: 0 };
+  const controls = colourControls(AisleFields({ spec, onChange: () => got.change++, onLive: (p) => got.live.push(p), onCommit: () => got.commit++, idPrefix: "x" }));
+  assert(controls.length === 1, `an aisle with a runner shows one colour (got ${controls.length})`);
+  fire(controls[0], ["#445566", "#556677"]);
+  const r = got.live[1]?.runner;
+  assert(got.change === 0 && got.live.length === 2 && got.commit === 1 && !!r && r.colour === "#556677" && r.widthMm === 1200, `AisleFields hands the runner's frames to onLive and its end to onCommit, never to onChange (change ${got.change}, live ${got.live.length})`);
+  assert(colourControls(AisleFields({ spec, onChange: () => got.change++, idPrefix: "x" })).every((c) => !c.props.onLive), "without a live path AisleFields hands the runner's colour none");
+}
+
 // The control: the wiring this round replaced. With `onChange` alone, the picker sends every move to
 // it (`(onLive ?? onChange)` in ColourBody), and the same drag is thirty steps that one Ctrl+Z does
 // not take back. If this ever stops failing, the replay above proves nothing.
@@ -254,7 +446,7 @@ assert(findings.length === 0, `every studio colour control goes through colourWr
 // studio file may only build it from the drawing's history and hand it on. A `writes` handed on is
 // `writes` or studio-screen's `docWrites`, and `docWrites` is `designWrites` over `setHistory`, the
 // gesture flag the sketch's own drags share, and `prunePerches`.
-const DOC_WRITES = "useMemo(() => designWrites({ update: setHistory, gesture: gestureOpen, tidy: prunePerches }), [])";
+const DOC_WRITES = "designWrites({ update: setHistory, gesture: gestureOpen, tidy: prunePerches })";
 const STUDIO_PINS: PinRules = { passes: (t) => t === "writes" || t === "docWrites", built: { name: "docWrites", init: DOC_WRITES } };
 const pins = (rel: string, text: string) => hostPins(rel, text, STUDIO_PINS);
 
@@ -265,9 +457,75 @@ assert(pins("x.tsx", `const docWrites = useMemo(() => designWrites({ update: set
 assert(pins("x.tsx", `<ClothParts writes={{ ...docWrites, settle: () => {} }} />`).length === 2, "pin canary: a cloth handed a hand-made settle");
 assert(pins("x.tsx", `<ClothParts writes={writes} /><AislePanel writes={writes} />; const props = { writes: docWrites };`).length === 0, "pin canary: the factory's writes handed on");
 
+// What is free (EVE-189): somebody else's object with a `live` or a `settle`, a `writes` that is not
+// colour writes, and `docWrites` laid out another way (lines, key order, the memo).
+assert(pins("x.tsx", `const view = { live: true }; const timer = { settle: 300 };`).length === 0, "pin canary: an object with a live or a settle that is not writes passes");
+assert(pins("x.tsx", `function f() { const writes = saves.pending(); return writes.length; }`).length === 0, "pin canary: a variable named writes that is not colour writes passes");
+assert(pins("x.tsx", `const docWrites = useMemo(\n  () => designWrites({ tidy: prunePerches, update: setHistory, gesture: gestureOpen }),\n  [],\n);`).length === 0, "pin canary: docWrites over the same history, laid out another way, passes");
+
 const pinFindings = HOSTS.flatMap((rel) => pins(rel, read(rel)));
 assert(pinFindings.length === 0, `a studio file builds or bends the colour writes instead of passing the factory's through:\n  ${pinFindings.join("\n  ")}`);
-const screen = read(`${STUDIO_DIR}/studio-screen.tsx`);
-assert(screen.includes(`const docWrites = ${DOC_WRITES};`) && /\bwrites: docWrites,/.test(screen), "studio-screen builds the inspector's writes from the factory and hands them on");
+const SCREEN = `${STUDIO_DIR}/studio-screen.tsx`;
+const screen = read(SCREEN);
+const built = declaredShapes(SCREEN, screen);
+assert((built.get("docWrites") ?? []).includes(buildShape(DOC_WRITES)) && handedOnAsWrites(SCREEN, screen).includes("docWrites"), "studio-screen builds the inspector's writes from the factory and hands them on");
+
+// The sketch's own ways in (EVE-189) are `sketchEdits` over the SAME history and gesture flag as the
+// picker's, and the screen reaches the history's undo and redo, and the flag, only through them: a
+// Ctrl+Z of its own (`setHistory(undo)`, the old wiring) would leave a gesture open again.
+const SKETCH = "sketchEdits({ update: setHistory, gesture: gestureOpen, tidy: prunePerches })";
+/** What the screen does to the history outside the factories: the reducer's undo / redo imported,
+ *  and the gesture flag written. */
+function screenBypasses(rel: string, text: string): string[] {
+  const sf = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const out: string[] = [];
+  const at = (n: ts.Node) => `${rel}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}`;
+  const visit = (n: ts.Node) => {
+    if (ts.isImportDeclaration(n) && ts.isStringLiteral(n.moduleSpecifier) && /design-document\/actions$/.test(n.moduleSpecifier.text)) {
+      const named = n.importClause?.namedBindings;
+      if (named && ts.isNamedImports(named)) for (const el of named.elements) if (["undo", "redo"].includes((el.propertyName ?? el.name).text)) out.push(`${at(el)} imports the reducer's ${(el.propertyName ?? el.name).text}`);
+    }
+    if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && n.left.getText(sf).replace(/\s+/g, "") === "gestureOpen.current") out.push(`${at(n)} writes the gesture flag itself`);
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return out;
+}
+assert(screenBypasses("x.tsx", `import { dispatch, undo as back } from "@/lib/design-document/actions"; const f = () => { gestureOpen.current = false; setHistory(back); };`).length === 2, "pin canary: the screen's own undo and its own write of the flag");
+assert((built.get("sketch") ?? []).includes(buildShape(SKETCH)), `studio-screen builds the sketch's edits as ${SKETCH}`);
+const bypasses = screenBypasses(SCREEN, screen);
+assert(bypasses.length === 0, `studio-screen reaches the history's undo / redo or the gesture flag around sketchEdits:\n  ${bypasses.join("\n  ")}`);
+
+// The table look (EVE-189): a block's writes EVERY table of the block, several tables' all of them,
+// and the look itself writes the ids it is handed. The groups are built inside the Inspector, which
+// no check renders, so this one is read off the tree: the ids each `tableLookGroup` call hands it, and
+// the `tablesStyleWrite` inside it.
+/** The ids each `tableLookGroup` call hands the look, and whether the look writes its own `ids`. */
+function lookIds(rel: string, text: string): { calls: string[]; writesIds: boolean } {
+  const sf = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const calls: string[] = [];
+  let writesIds = false;
+  const visit = (n: ts.Node) => {
+    if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "tableLookGroup") calls.push(n.arguments[2]?.getText(sf).replace(/\s+/g, "") ?? "");
+    if (ts.isFunctionDeclaration(n) && n.name?.text === "tableLookGroup" && n.body) {
+      const ids = n.parameters[2]?.name.getText(sf);
+      const inner = (m: ts.Node): void => {
+        if (ts.isCallExpression(m) && ts.isIdentifier(m.expression) && m.expression.text === "tablesStyleWrite" && m.arguments.length === 1 && m.arguments[0].getText(sf) === ids) writesIds = true;
+        ts.forEachChild(m, inner);
+      };
+      inner(n.body);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return { calls: calls.sort(), writesIds };
+}
+const LOOK_IDS = ["[t.id]", "group.tableIds", "selectedTableIds"];
+const lookOk = (l: { calls: string[]; writesIds: boolean }) => l.writesIds && l.calls.join(" ") === LOOK_IDS.join(" ");
+assert(!lookOk(lookIds("x.tsx", `function tableLookGroup(table, writes, ids) { return styleWrites(writes, tablesStyleWrite(ids)); } tableLookGroup(lead, writes, [lead.id]); tableLookGroup(lead, writes, selectedTableIds); tableLookGroup(t, writes, [t.id]);`)), "look canary: a block's look that writes the lead table alone");
+assert(!lookOk(lookIds("x.tsx", `function tableLookGroup(table, writes, ids) { return styleWrites(writes, tablesStyleWrite([table.id])); } tableLookGroup(lead, writes, group.tableIds); tableLookGroup(lead, writes, selectedTableIds); tableLookGroup(t, writes, [t.id]);`)), "look canary: a look that writes its own table alone");
+const INSPECTOR = `${STUDIO_DIR}/inspector.tsx`;
+const look = lookIds(INSPECTOR, read(INSPECTOR));
+assert(lookOk(look), `the table look writes every table it is the look of: a block's (group.tableIds), several tables' (selectedTableIds), one table's ([t.id]), through tablesStyleWrite(ids); found ${look.calls.join(", ")}${look.writesIds ? "" : ", and the look does not write its own ids"}`);
 
 console.log(`studio-colour-writes: ok (a drag is one step in every field; ${HOSTS.length} studio files and ${rendered.length} modules it renders read)`);

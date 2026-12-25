@@ -14,7 +14,8 @@ import { menuDishes, menuPackages } from "@/lib/db/schema";
 import { revalidateMenus } from "@/lib/db/revalidate";
 import { ownedFileUrl } from "@/lib/files/owned";
 import { requireVenueActor } from "@/lib/hosting/guard";
-import { isCourse, isDishTag, type Dish, type MenuPackage, type PackageCourse, type PackageExtra } from "./types";
+import { ROLE_CAPABILITIES } from "@/lib/team/types";
+import { isCourse, isDishTag, withoutMenuPrices, type Dish, type MenuPackage, type PackageCourse, type PackageExtra } from "./types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -82,11 +83,12 @@ async function packagesOf(organizationId: string): Promise<MenuPackage[]> {
 }
 
 /** The venue's whole menu: every dish and every package, archived ones included (a booking that
- *  chose one still names it). */
+ *  chose one still names it). A role without the money (crew) gets every package's prices as 0
+ *  (withoutMenuPrices, EVE-182): the chef reads the courses, never what they are sold for. */
 export async function fetchMenu(): Promise<{ dishes: Dish[]; packages: MenuPackage[] }> {
   const actor = await requireVenueActor();
   const [dishes, packages] = await Promise.all([dishesOf(actor.organizationId), packagesOf(actor.organizationId)]);
-  return { dishes, packages };
+  return { dishes, packages: ROLE_CAPABILITIES[actor.role].money ? packages : packages.map(withoutMenuPrices) };
 }
 
 export async function saveDish(dish: Dish): Promise<Dish[]> {
