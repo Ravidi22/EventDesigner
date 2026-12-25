@@ -7,7 +7,9 @@
 //      and `colourWrites` / `styleWrites` into the writes /halls hands its fields (`structureWrites`,
 //      `zoneWrites`, built over the plan's history) and the real history rules under them
 //      (`stackAfter` and `gestureOpenAfter`, lib/studio/use-history.ts, which the hook itself runs).
-//      One Ctrl+Z must give back the colour from before the drag, and two drags are two steps.
+//      One Ctrl+Z must give back the colour from before the drag, and two drags are two steps. A
+//      multi-selection's look writes only the field that changed, onto each feature's own style
+//      (EVE-187).
 //   2. The wiring, read off the syntax tree. Every colour control in a /halls file
 //      (app/(app)/halls/**, components/venue-*.tsx) carries its live path, and no other file /halls
 //      renders hosts one without it (nor a native colour input). On master before this round, this
@@ -22,7 +24,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { filesUnder, hostPins, reachedFrom, readSource as read, unwired, type PinRules } from "@/lib/colour/control-wiring";
 import { gestureOpenAfter, stackAfter, type HistoryOp, type Stack } from "@/lib/studio/use-history";
-import type { ElementStyle } from "@/lib/element-style";
+import { sharedStyle, withStyleChange, type ElementStyle, type StyleChange } from "@/lib/element-style";
 import { doorLookOf } from "./door-look";
 import { ledColour, LED_COLOUR } from "./led";
 import { emptyStructure, type StructureEntrance, type StructureFeature, type VenueStructure } from "./structure";
@@ -129,7 +131,7 @@ assert(doorColour(plan) === "#aa0000" && ledColour(led) === LED_COLOUR, "the pla
 {
   const h = history(plan);
   const field = styleWrites(h.writes, featuresStyleWrite(["st"]));
-  const look = (key: "fill" | "stroke") => ({ onLive: (hex: string) => field.onLiveChange({ ...feature(h.present, "st").style, [key]: hex }), onCommit: field.onCommit });
+  const look = (key: "fill" | "stroke") => ({ onLive: (hex: string) => field.onLiveChange({ ...feature(h.present, "st").style, [key]: hex }, { [key]: hex }), onCommit: field.onCommit });
   drag(look("fill"));
   assert(feature(h.present, "st").style?.fill === LAST && h.steps === 1, "a fill drag is one step");
   drag(look("stroke"), hexes(12));
@@ -144,10 +146,61 @@ assert(doorColour(plan) === "#aa0000" && ledColour(led) === LED_COLOUR, "the pla
 {
   const h = history(plan);
   const field = styleWrites(h.writes, featuresStyleWrite(["st", "bar"]));
-  drag({ onLive: (hex) => field.onLiveChange({ ...stage.style, fill: hex }), onCommit: field.onCommit });
+  drag({ onLive: (hex) => field.onLiveChange({ ...stage.style, fill: hex }, { fill: hex }), onCommit: field.onCommit });
   assert(feature(h.present, "bar").style?.fill === LAST && feature(h.present, "st").style?.fill === LAST && h.steps === 1, "a drag over a multi-selection is one step for all");
   h.undo();
   assert(feature(h.present, "st").style?.fill === "#00aa00" && feature(h.present, "bar").style?.fill === "#0000aa", "one Ctrl+Z gives each its own colour back");
+}
+
+// EVE-187: a MIXED selection, one field changed. A tent (green fill, dark line 2 px wide) and a
+// counter (blue fill at half, a dashed line in the same dark) selected together. The bar shows what
+// they share (`sharedStyle`) and each change is StyleFields' own (`withStyleChange` over what it
+// shows, the change beside it). Only the field that changed is written, onto each feature's OWN
+// style: before this the bar wrote the first feature's whole style to every one, so a fill changed
+// on a stage and a bar gave the bar the stage's outline and opacity too.
+{
+  const tent: StructureFeature = { ...stage, id: "tent", style: { fill: "#00aa00", stroke: "#003300", strokeWidthPx: 2 } };
+  const counter: StructureFeature = { ...bar, id: "counter", style: { fill: "#0000aa", fillOpacity: 0.5, stroke: "#003300", dash: "dashed" } };
+  const ids = ["tent", "counter"];
+  const h = history({ ...plan, features: [...plan.features, tent, counter] });
+  const look = () => sharedStyle(ids.map((id) => feature(h.present, id).style));
+  const field = styleWrites(h.writes, featuresStyleWrite(ids));
+  // What StyleFields sends for one edit of the field: the style it shows with the change laid over
+  // it, and the change.
+  const edit = (to: (style: ElementStyle | undefined, change: StyleChange) => void, change: StyleChange) => to(withStyleChange(look().style, change), change);
+  const styleOf = (id: string) => JSON.stringify(feature(h.present, id).style);
+  const was = { tent: styleOf("tent"), counter: styleOf("counter"), others: JSON.stringify(plan.features.map((f) => feature(h.present, f.id))) };
+  assert(look().mixed.has("fill") && look().mixed.has("fillOpacity") && look().mixed.has("dash") && look().mixed.has("strokeWidthPx") && look().style?.stroke === "#003300", "the look of the mixed selection: the line colour shared, the rest mixed");
+
+  // A fill dragged: ONE step, the fill on both, every other field each one's own.
+  drag({ onLive: (hex) => edit(field.onLiveChange, { fill: hex }), onCommit: field.onCommit });
+  assert(h.steps === 1, `a fill drag over a mixed selection is one step (got ${h.steps})`);
+  assert(styleOf("tent") === JSON.stringify({ fill: LAST, stroke: "#003300", strokeWidthPx: 2 }), `the tent takes the fill and keeps its own line (got ${styleOf("tent")})`);
+  assert(styleOf("counter") === JSON.stringify({ fill: LAST, fillOpacity: 0.5, stroke: "#003300", dash: "dashed" }), `the counter takes the fill and keeps its own opacity and dash, never the tent's width (got ${styleOf("counter")})`);
+  assert(look().style?.fill === LAST && !look().mixed.has("fill") && look().mixed.has("fillOpacity"), "after it the fill shows shared and the opacity still mixed");
+  h.undo();
+  assert(styleOf("tent") === was.tent && styleOf("counter") === was.counter, "one Ctrl+Z gives each its own whole style back");
+  h.redo();
+
+  // A line colour picked (one `onChange`): the line alone, on both.
+  edit(field.onChange, { stroke: "#123456" });
+  assert(h.steps === 2 && feature(h.present, "tent").style?.stroke === "#123456" && feature(h.present, "counter").style?.stroke === "#123456", "a line pick reaches both, as a step");
+  assert(feature(h.present, "tent").style?.strokeWidthPx === 2 && feature(h.present, "counter").style?.dash === "dashed" && feature(h.present, "counter").style?.fillOpacity === 0.5, "and nothing else moves");
+
+  // The mixed opacity typed once squares both to it; the mixed dash set to solid takes the dash
+  // away from the one that had it; a width typed reaches both.
+  edit(field.onChange, { fillOpacity: 0.8 });
+  edit(field.onChange, { dash: undefined });
+  edit(field.onChange, { strokeWidthPx: 3 });
+  assert(styleOf("tent") === JSON.stringify({ fill: LAST, stroke: "#123456", strokeWidthPx: 3, fillOpacity: 0.8 }), `the tent after three fields (got ${styleOf("tent")})`);
+  assert(styleOf("counter") === JSON.stringify({ fill: LAST, fillOpacity: 0.8, stroke: "#123456", strokeWidthPx: 3 }), `the counter after three fields (got ${styleOf("counter")})`);
+  assert(look().mixed.size === 0, "now the two look the same in every field");
+
+  // The fill's ✕ takes the colour and its opacity, and leaves the line.
+  edit(field.onChange, { fill: undefined, fillOpacity: undefined });
+  assert(styleOf("tent") === JSON.stringify({ stroke: "#123456", strokeWidthPx: 3 }) && styleOf("counter") === JSON.stringify({ stroke: "#123456", strokeWidthPx: 3 }), "the ✕ clears the fill on both and keeps their line");
+  assert(h.steps === 6, `a drag, a pick, three fields and a clear: six steps (got ${h.steps})`);
+  assert(JSON.stringify(plan.features.map((f) => feature(h.present, f.id))) === was.others, "the features outside the selection are untouched");
 }
 
 // A pool's rim tint (StyleFields fillOnly over rimPatch): the rim keeps its width and material.

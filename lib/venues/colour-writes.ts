@@ -17,7 +17,7 @@
 // control on /halls for its live path and every host for the pass-through (PR #129's review: the
 // mapping used to sit in the screen, where no check reached it).
 import type { PlanWrites } from "@/lib/colour/live-writes";
-import type { ElementStyle } from "@/lib/element-style";
+import { withStyleChange, type ElementStyle, type StyleChange } from "@/lib/element-style";
 import { doorLookPatch } from "./door-look";
 import { ledColourPatch } from "./led";
 import { rimPatch } from "./rim";
@@ -80,12 +80,20 @@ export const doorColourWrite =
     return door ? updateEntrance(s, doorId, doorLookPatch(door, { colour: colour ?? null })) : s;
   };
 
-/** The look of one feature, or of several at once (the multi-selection's "מראה"). */
+/** The look of one feature, or of several at once (the multi-selection's "מראה"). Only the field
+ *  that changed is written (StyleFields' `change`), onto each feature's OWN style as the structure
+ *  holds it, so every other field keeps each one's value (EVE-187: the bar used to write the first
+ *  feature's whole style to every one, and a fill changed on a stage and a bar gave the bar the
+ *  stage's outline and opacity). The whole style StyleFields sends beside it is what the bar SHOWS,
+ *  the shared keys only, and is never written. */
 export const featuresStyleWrite =
   (ids: readonly string[]) =>
-  (style: ElementStyle | undefined): StructureEdit =>
+  (_shown: ElementStyle | undefined, change: StyleChange): StructureEdit =>
   (s) =>
-    ids.reduce((acc, id) => updateFeature(acc, id, { style }), s);
+    ids.reduce((acc, id) => {
+      const f = acc.features.find((x) => x.id === id);
+      return f ? updateFeature(acc, id, { style: withStyleChange(f.style, change) }) : acc;
+    }, s);
 
 /** A pool's or a surface's rim tint (lib/venues/rim.ts). */
 export const rimStyleWrite =
