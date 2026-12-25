@@ -424,6 +424,23 @@ async function main() {
         Array.isArray(ownerStart) && ownerStart.find((c: { series: string }) => c.series === "payment_request")?.next === 40,
         said(ownerStart),
       );
+      // …and leaves a row in the audit log, like an entity series' start (PR #110 review).
+      const ownStartAudited = await database
+        .select({ kind: auditLog.targetKind, summary: auditLog.summary })
+        .from(auditLog)
+        .where(and(eq(auditLog.organizationId, ORG), eq(auditLog.action, "billing.entity_changed"), eq(auditLog.targetId, ORG), eq(auditLog.actorUserId, ownerId)));
+      check(
+        "…and the business's own series' start is audited, named to the owner who set it",
+        ownStartAudited.length === 1 && ownStartAudited[0].kind === "organization" && ownStartAudited[0].summary.includes("המספור מתחיל מ־40"),
+        JSON.stringify(ownStartAudited),
+      );
+      // Two starts of the business's own series went through (the script's "order" at 1000, the
+      // owner's here); the refused ones left no row.
+      const ownStarts = await database
+        .select({ id: auditLog.id })
+        .from(auditLog)
+        .where(and(eq(auditLog.organizationId, ORG), eq(auditLog.action, "billing.entity_changed"), eq(auditLog.targetId, ORG)));
+      check("…and a refused start leaves no row", ownStarts.length === 2, String(ownStarts.length));
 
       for (const [name, work] of crewWrites) check(`crew is refused ${name}, by a throw`, await throwsAs(crewId, work));
       const [spareAfter] = await database.select().from(billingDocuments).where(eq(billingDocuments.id, spare.id));

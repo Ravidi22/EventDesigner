@@ -572,8 +572,9 @@ export async function fetchCounters(): Promise<SeriesCounter[]> {
  *
  *  WHO: the OWNER's, every series (Ravid, 2026-12-25, EVE-162) — where a series starts is where a
  *  taxpayer's books begin. Until then a designer could set the business's own series and crew could
- *  set any (refused since the PR #99 review). A legal entity's series' start is also audited, like
- *  every other write on an entity (EVE-136 decision 6).
+ *  set any (refused since the PR #99 review). Every start is audited as `billing.entity_changed`: a
+ *  legal entity's like every other write on it (EVE-136 decision 6), the business's own against the
+ *  organisation (the business is the default issuer; PR #110 review).
  *
  *  Taken under the counter's own row lock, the one an issue takes (takeNumber): a document numbered
  *  between "is the series empty?" and the write would otherwise be followed by a jump — a gap. */
@@ -607,16 +608,16 @@ export async function setCounterStart(series: string, next: number): Promise<Ser
       .update(documentCounters)
       .set({ next: n })
       .where(and(eq(documentCounters.organizationId, organizationId), eq(documentCounters.series, series)));
-    if (entity) {
-      await recordAudit(tx, {
-        organizationId,
-        actorUserId: actor.userId,
-        action: "billing.entity_changed",
-        target: { kind: "legal_entity", id: entity.id },
-        summary: `${entity.name}: ${KIND_LABEL[kind]} - המספור מתחיל מ־${n}`,
-        people: await peopleOf(tx, [actor.userId]),
-      });
-    }
+    // Every series' start leaves a row, the business's own as well as an entity's (PR #110 review):
+    // both are where a taxpayer's books begin, and the owner is the only one who may set either.
+    await recordAudit(tx, {
+      organizationId,
+      actorUserId: actor.userId,
+      action: "billing.entity_changed",
+      target: entity ? { kind: "legal_entity", id: entity.id } : { kind: "organization", id: organizationId },
+      summary: `${entity ? entity.name : "פרטי העסק"}: ${KIND_LABEL[kind]} - המספור מתחיל מ־${n}`,
+      people: await peopleOf(tx, [actor.userId]),
+    });
     return null;
   });
   if (refused) return { error: refused };
