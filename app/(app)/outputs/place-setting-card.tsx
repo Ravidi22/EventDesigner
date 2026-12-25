@@ -1,7 +1,7 @@
 import type { DesignDocumentContent, PlaceSetting } from "@/lib/design-document/types";
 import type { PlanSheet } from "@/lib/outputs/sheets";
 import { settingKinds, type SeatFrame, type SettingUnit } from "@/lib/design-document/place-setting";
-import { numberedUnits } from "@/lib/design-document/groups";
+import { byUnitOrder, numberedUnits } from "@/lib/design-document/groups";
 import { settingShapes, type PieceShape } from "@/lib/studio/setting-draw";
 import { glyphTurns, pieceTopView } from "@/lib/catalog/piece-glyph";
 import { PieceGlyph } from "@/components/setting-glyph";
@@ -124,10 +124,14 @@ export function PlaceSettingCard({
   const numbered = numberedUnits(doc);
   const unitOf = (u: SettingUnit) => numbered.find((n) => n.tableIds.includes(u.tableIds[0]));
   const named = units.map((u) => ({ u, n: unitOf(u) })).filter((e): e is { u: SettingUnit; n: NonNullable<typeof e.n> } => !!e.n);
+  // The numbered first, in number order, then the ones out of the numbering — a reserve table by
+  // its R name (EVE-175), after the numbers as the lists print it. RLM either side of the separator
+  // (as `sub` below): between two Latin names a bare "·" runs left to right, and a Hebrew reader
+  // met "R2 (8)" before "R1 (10)".
   const perTable = named
-    .sort((a, b) => a.n.number - b.n.number)
-    .map(({ u, n }) => `${n.unnumbered ? "ללא מספר" : n.number} (${u.seats})`)
-    .join(" · ");
+    .sort((a, b) => byUnitOrder(a.n, b.n))
+    .map(({ u, n }) => `${n.reserve ?? (n.unnumbered ? "ללא מספר" : n.number)} (${u.seats})`)
+    .join("‏ · ‏");
   rows.push({ text: "שולחנות (מקומות)", detail: perTable });
 
   const from = setting.fromId ? resolve(setting.fromId) : undefined;

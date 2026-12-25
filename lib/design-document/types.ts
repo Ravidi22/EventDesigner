@@ -30,6 +30,12 @@ export interface DesignTable {
    *  grouped table keeps its own, and is reissued only if another table has taken it by the time it
    *  is numbered again (freeNumbers in ./groups.ts). Absent = numbered, which is every table. */
   unnumbered?: boolean;
+  /** A RESERVE table (שולחן רזרבה, EVE-175): set out in case, not for a guest. Always `unnumbered`
+   *  too (the reducer sets and clears the two together), so it uses up no number; it is named "R" on
+   *  every surface (or "R1", "R2"… when the plan has several — `reserveLabels` in ./groups.ts), and its
+   *  places are counted apart from everyone else's (`SeatCount.reserve`, ./seat-count.ts). Otherwise
+   *  a real table: dressed, set, packed and quoted like any other. Absent = not a reserve table. */
+  reserve?: true;
   position: Point;
   rotation: number; // degrees
   diameterMm?: number;

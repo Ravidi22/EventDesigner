@@ -2,7 +2,7 @@
 // designer's review panel, so both read the same sentence about the same change.
 import type { DesignDocumentContent, DesignTable } from "@/lib/design-document/types";
 import type { ConflictReason, DocChange, TableAspect } from "@/lib/design-document/delta";
-import { tableLabel } from "@/lib/design-document/groups";
+import { isReserveTable, tableLabel } from "@/lib/design-document/groups";
 
 /** Numbers in a Hebrew line read right-to-left unless isolated: "8 → 10" would print as "10 ← 8". */
 const iso = (s: string) => `⁦${s}⁩`;
@@ -16,7 +16,7 @@ const ASPECT_WORD: Record<TableAspect, (b: DesignTable, a: DesignTable) => strin
   seats: (b, a) => `מקומות ${arrow(b.seats, a.seats)}`,
   seated: (b, a) => `תפוסה ${arrow(b.seated, a.seated)}`,
   number: (b, a) => `מספר ${arrow(b.number, a.number)}`,
-  numbered: (_b, a) => (a.unnumbered ? "ללא מספור" : "קיבל מספר"),
+  numbered: (_b, a) => (isReserveTable(a) ? "סומן כרזרבה" : a.unnumbered ? "ללא מספור" : "קיבל מספר"),
 };
 
 export interface ChangeWords {
@@ -36,7 +36,7 @@ export function describeChange(c: DocChange, base: DesignDocumentContent, propos
   if (c.op === "add") {
     const t = c.after!;
     const seats = t.seats ? ` · ${iso(String(t.seats))} מקומות` : "";
-    return { title: t.unnumbered ? "שולחן חדש" : `שולחן חדש ${iso(String(t.number))}`, detail: `${t.type}${seats}`, tone: "add" };
+    return { title: isReserveTable(t) ? "שולחן רזרבה חדש" : t.unnumbered ? "שולחן חדש" : `שולחן חדש ${iso(String(t.number))}`, detail: `${t.type}${seats}`, tone: "add" };
   }
   if (c.op === "remove") return { title: tableLabel(base, c.before!), detail: "הוסר", tone: "remove" };
   const words = c.aspects.map((a) => ASPECT_WORD[a](c.before!, c.after!));

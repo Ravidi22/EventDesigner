@@ -11,7 +11,8 @@
 import * as z from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Action } from "@/lib/design-document/actions";
-import type { DesignTable, Placement, Point } from "@/lib/design-document/types";
+import type { DesignDocumentContent, DesignTable, Placement, Point } from "@/lib/design-document/types";
+import { nextTableNumber } from "@/lib/design-document/groups";
 import type { Product } from "@/lib/catalog/types";
 import { anchorOf, CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { defaultVariantId } from "@/lib/studio/catalog-resolver";
@@ -111,11 +112,12 @@ function tableList(scope: EventScope) {
   return designView(scope.doc, scope.plan, { label: () => undefined, category: () => undefined, chairOf: () => undefined }).tables;
 }
 
-function nextNumbers(scope: EventScope, n: number): number[] {
-  const used = new Set(scope.doc.tables.map((t) => t.number));
-  const out: number[] = [];
-  for (let k = 1; out.length < n; k++) if (!used.has(k)) out.push(k);
-  return out;
+/** Numbers for `n` new tables, as the studio numbers an added table (nextTableNumber): after the
+ *  highest number the plan SHOWS (a block's own, a banquette's held one), never by a table's raw
+ *  `number`, which a block member, an unnumbered or a reserve table keeps hidden underneath. */
+export function nextNumbers(doc: DesignDocumentContent, n: number): number[] {
+  const first = nextTableNumber(doc);
+  return Array.from({ length: n }, (_, i) => first + i);
 }
 
 export const DESIGN_TOOLS = {
@@ -284,7 +286,7 @@ function planPlace(scope: EventScope, input: PlaceInput): Planned {
   const toDoc = (p: Point): Point => ({ x: Math.round(p.x / mmPer), y: Math.round(p.y / mmPer) });
   const actions: Action[] = [];
   if (isTable) {
-    const numbers = nextNumbers(scope, laid.points.length);
+    const numbers = nextNumbers(scope.doc, laid.points.length);
     const seats = input.seats ?? (Number(product.categoryFields?.seats) > 0 ? Number(product.categoryFields?.seats) : undefined);
     const ids: string[] = [];
     laid.points.forEach((p, i) => {
