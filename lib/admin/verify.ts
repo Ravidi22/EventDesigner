@@ -1,0 +1,330 @@
+// npm run db:verify:admin — the admin console (EVE-41) against a real database: who may reach it,
+// disabling and restoring a person (sign-in, sessions, AI tokens, the business's audit log), and the
+// cross-business reads that answer "who signed up this week, and did they draw a hall?".
+//
+//   DATABASE_URL=postgres://eve:eve@127.0.0.1:55432/eve_test npm run db:verify:admin
+//
+// Local databases only (lib/db/isolation/env.ts, imported first: no mail, no bucket): it creates two
+// businesses, their people and a client, and deletes them all at the end, pass or fail. Sign-in goes
+// through Better Auth's own router, as a browser's would; every step sends its own x-forwarded-for,
+// so the router's 5-a-minute limit counts each step apart.
+import { refusal } from "@/lib/db/isolation/env";
+import { randomUUID } from "node:crypto";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { db } from "@/lib/db";
+import {
+  auditLog,
+  authAccounts,
+  authRateLimits,
+  authSessions,
+  eventClients,
+  events,
+  oauthAccessTokens,
+  oauthClients,
+  oauthConsents,
+  oauthRefreshTokens,
+  organizations,
+  products,
+  users,
+  venueStructures,
+  venues,
+} from "@/lib/db/schema";
+import { AUTH_BASE_PATH, authOrigin, buildAuth } from "@/lib/auth/auth";
+import { hashPassword } from "@/lib/auth/password";
+import { actAsUserForScript, currentSession } from "@/lib/auth/session";
+import { emptyStructure } from "@/lib/venues/structure";
+import { disablePerson, fetchBusiness, fetchBusinesses, fetchPeople, fetchStorage, resendVerification, restorePerson } from "./actions";
+import { recordResend } from "./people";
+import { removeLocalFile, writeLocalFile } from "@/lib/files/driver-local";
+
+let failures = 0;
+const check = (ok: boolean, what: string, detail?: unknown) => {
+  console.log(`  ${ok ? "ok  " : "FAIL"} ${what}${!ok && detail !== undefined ? ` (${typeof detail === "string" ? detail : JSON.stringify(detail)})` : ""}`);
+  if (!ok) failures++;
+};
+
+/** The call's result, or the Error it threw: a refusal THROWS, a correctable failure is `{ error }`. */
+async function outcome<T>(work: () => Promise<T>): Promise<T | Error> {
+  try {
+    return await work();
+  } catch (e) {
+    return e instanceof Error ? e : new Error(String(e));
+  }
+}
+const threw = (r: unknown) => r instanceof Error;
+const isError = (r: unknown) => !!r && typeof r === "object" && !(r instanceof Error) && typeof (r as { error?: unknown }).error === "string";
+const isOk = (r: unknown) => !!r && typeof r === "object" && (r as { ok?: unknown }).ok === true;
+
+/** One browser: the cookies Better Auth set on it, sent back on every request. */
+class Jar {
+  private cookies = new Map<string, string>();
+  take(res: Response) {
+    for (const line of res.headers.getSetCookie()) {
+      const [pair, ...attrs] = line.split(";");
+      const at = pair.indexOf("=");
+      const name = pair.slice(0, at).trim();
+      const value = pair.slice(at + 1).trim();
+      if (!value || attrs.some((a) => /^\s*max-age=0\s*$/i.test(a))) this.cookies.delete(name);
+      else this.cookies.set(name, value);
+    }
+  }
+  has(suffix: string) {
+    return [...this.cookies.keys()].some((k) => k.endsWith(suffix));
+  }
+  header() {
+    return [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
+  }
+}
+
+type Auth = ReturnType<typeof buildAuth>;
+let step = 0;
+
+async function post(a: Auth, jar: Jar, path: string, body: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
+  step++;
+  const headers = new Headers({ "content-type": "application/json", origin: authOrigin(), "x-forwarded-for": `10.41.0.${step}` });
+  const cookie = jar.header();
+  if (cookie) headers.set("cookie", cookie);
+  const res = await a.handler(new Request(`${authOrigin()}${AUTH_BASE_PATH}${path}`, { method: "POST", headers, body: JSON.stringify(body) }));
+  jar.take(res);
+  return { status: res.status, body: ((await res.json().catch(() => null)) ?? {}) as Record<string, unknown> };
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+async function main() {
+  const why = refusal(process.env.DATABASE_URL, process.env.CI === "true");
+  if (why) {
+    console.error(why);
+    process.exit(2);
+  }
+  const database = db();
+  const a = buildAuth(database);
+  const stamp = randomUUID().slice(0, 8);
+  const password = `pw-${randomUUID()}`;
+
+  // ── The fixture: O (the operator's own business), A (a business with a member, two halls — one drawn —
+  //    an event, a product and a client), and N (a business opened today whose owner never verified).
+  const orgs: string[] = [];
+  const people: string[] = [];
+  const clientId = `admin-verify-${stamp}`;
+  const newOrg = async (name: string, kind: "studio" | "supplier" | "venue" = "studio", createdAt?: Date) => {
+    const [row] = await database
+      .insert(organizations)
+      .values({ name: `${name} ${stamp}`, kind, ...(createdAt ? { createdAt } : {}) })
+      .returning({ id: organizations.id });
+    orgs.push(row.id);
+    return row.id;
+  };
+  const newPerson = async (who: string, fields: Partial<typeof users.$inferInsert>) => {
+    const id = randomUUID();
+    const email = `admin-${who}-${stamp}@example.test`;
+    await database.insert(users).values({ id, email, name: `${who} ${stamp}`, kind: "studio", role: "designer", state: "active", emailVerified: true, ...fields });
+    await database.insert(authAccounts).values({ userId: id, accountId: id, providerId: "credential", password: await hashPassword(password) });
+    people.push(id);
+    return { id, email };
+  };
+
+  try {
+    const orgO = await newOrg("בדיקת ניהול מפעיל");
+    const orgA = await newOrg("בדיקת ניהול עסק א");
+    const orgN = await newOrg("בדיקת ניהול עסק חדש");
+    const operator = await newPerson("operator", { organizationId: orgO, role: "owner" });
+    const ownerA = await newPerson("owner-a", { organizationId: orgA, role: "owner" });
+    const memberA = await newPerson("member-a", { organizationId: orgA, role: "designer" });
+    const ownerN = await newPerson("owner-n", { organizationId: orgN, role: "owner", emailVerified: false });
+    const client = await newPerson("client", { kind: "client", organizationId: null });
+    process.env.OPERATOR_EMAILS = operator.email;
+
+    const drawn = randomUUID();
+    const empty = randomUUID();
+    await database.insert(venues).values([
+      { id: drawn, organizationId: orgA, name: `אולם משורטט ${stamp}`, plan: { mmPerUnit: 1 } as never },
+      { id: empty, organizationId: orgA, name: `אולם ריק ${stamp}`, plan: { mmPerUnit: 1 } as never },
+    ]);
+    const walls = [
+      { id: "w1", a: "n1", b: "n2", thicknessMm: 200, heightMm: 3000 },
+      { id: "w2", a: "n2", b: "n3", thicknessMm: 200, heightMm: 3000 },
+    ];
+    await database.insert(venueStructures).values([
+      { venueId: drawn, organizationId: orgA, structure: { ...emptyStructure(), walls } as never },
+      { venueId: empty, organizationId: orgA, structure: emptyStructure() },
+    ]);
+    const [eventA] = await database.insert(events).values({ organizationId: orgA, clientName: `אירוע ${stamp}` }).returning({ id: events.id });
+    await database.insert(products).values({ organizationId: orgA, name: `מוצר ${stamp}`, layer: "table", category: "tablecloths", heightMm: 5 });
+    await database.insert(eventClients).values({ eventId: eventA.id, userId: client.id });
+    await database.delete(authRateLimits);
+
+    const auditOf = async (organizationId: string, action: string) =>
+      database
+        .select({ actor: auditLog.actorUserId, summary: auditLog.summary })
+        .from(auditLog)
+        .where(and(eq(auditLog.organizationId, organizationId), eq(auditLog.action, action as never)));
+    const personRow = async (id: string) =>
+      (await database.select({ disabledAt: users.disabledAt, reason: users.disabledReason, lastSeenAt: users.lastSeenAt }).from(users).where(eq(users.id, id)))[0];
+
+    // ── 1. Only an operator. ──────────────────────────────────────────────────────────────────────
+    console.log("1. who may reach it");
+    actAsUserForScript(ownerA.id);
+    for (const [name, call] of [
+      ["disablePerson", () => disablePerson({ userId: memberA.id })],
+      ["restorePerson", () => restorePerson({ userId: memberA.id })],
+      ["resendVerification", () => resendVerification({ userId: ownerN.id })],
+      ["fetchBusinesses", () => fetchBusinesses({})],
+      ["fetchBusiness", () => fetchBusiness({ id: orgA })],
+      ["fetchStorage", () => fetchStorage({ id: orgA })],
+      ["fetchPeople", () => fetchPeople({})],
+    ] as const) {
+      check(threw(await outcome(call as () => Promise<unknown>)), `a business owner who is not an operator is refused ${name} (it throws)`);
+    }
+    check((await personRow(memberA.id)).disabledAt === null, "…and nothing was disabled");
+
+    // ── 2. Disable a member: sessions, AI tokens, sign-in, the session seam, the audit row. ────────
+    console.log("2. disabling a member");
+    const memberBrowser = new Jar();
+    const signedIn = await post(a, memberBrowser, "/sign-in/email", { email: memberA.email, password });
+    check(signedIn.status === 200 && memberBrowser.has("session_token"), `the member signs in before (${signedIn.status})`);
+    const seen = (await personRow(memberA.id)).lastSeenAt;
+    check(!!seen && Date.now() - seen.getTime() < 60_000, "a sign-in stamps users.last_seen_at", seen);
+    await database.insert(oauthClients).values({ clientId, name: "Admin verify AI", redirectUris: ["https://ai.example.test/cb"], tokenEndpointAuthMethod: "none" });
+    await database.insert(oauthConsents).values({ clientId, userId: memberA.id, referenceId: orgA, scopes: ["catalog:read"] });
+    const [refresh] = await database
+      .insert(oauthRefreshTokens)
+      .values({ token: `r-${stamp}`, clientId, userId: memberA.id, referenceId: orgA, expiresAt: new Date(Date.now() + DAY), scopes: ["catalog:read"] })
+      .returning({ id: oauthRefreshTokens.id });
+    await database
+      .insert(oauthAccessTokens)
+      .values({ token: `a-${stamp}`, clientId, userId: memberA.id, referenceId: orgA, refreshId: refresh.id, expiresAt: new Date(Date.now() + DAY), scopes: ["catalog:read"] });
+
+    actAsUserForScript(operator.id);
+    const self = await outcome(() => disablePerson({ userId: operator.id }));
+    check(isError(self), "the operator cannot disable their own account ({ error })", self);
+    const bad = await outcome(() => disablePerson({ userId: "not-a-uuid" }));
+    check(isError(bad), "a malformed id is { error }", bad);
+    const done = await outcome(() => disablePerson({ userId: memberA.id, reason: "  בדיקה  " }));
+    check(isOk(done), "the operator disables the member", done);
+    const after = await personRow(memberA.id);
+    check(!!after.disabledAt && after.reason === "בדיקה", "users.disabled_at is set, the reason trimmed", after);
+    const count = async (table: typeof authSessions | typeof oauthAccessTokens | typeof oauthRefreshTokens | typeof oauthConsents) =>
+      (await database.select({ n: sql<number>`count(*)::int` }).from(table).where(eq(table.userId, memberA.id)))[0].n;
+    check((await count(authSessions)) === 0, "every session of the member is gone");
+    check((await count(oauthAccessTokens)) === 0 && (await count(oauthRefreshTokens)) === 0 && (await count(oauthConsents)) === 0, "every AI token and consent of the member is gone");
+    const again = await outcome(() => disablePerson({ userId: memberA.id }));
+    check(isError(again), "disabling a disabled person is { error }", again);
+
+    const refused = await post(a, new Jar(), "/sign-in/email", { email: memberA.email, password });
+    check(refused.status === 403 && refused.body.code === "ACCOUNT_DISABLED", `the right password is refused with ACCOUNT_DISABLED (${refused.status} ${String(refused.body.code)})`);
+    const guessed = await post(a, new Jar(), "/sign-in/email", { email: memberA.email, password: "wrong-password-1" });
+    check(guessed.status === 401 && guessed.body.code === "INVALID_EMAIL_OR_PASSWORD", `a wrong password gets the ordinary answer, no hint (${guessed.status} ${String(guessed.body.code)})`);
+    const old = await a.api.getSession({ headers: new Headers({ cookie: memberBrowser.header() }) });
+    check(!old, "the cookie the member already held reads no session");
+    actAsUserForScript(memberA.id);
+    check((await currentSession()) === null, "currentSession() is null for a disabled person (the seam AI connections use too)");
+    actAsUserForScript(operator.id);
+    const disabledRows = await auditOf(orgA, "admin.person_disabled");
+    check(disabledRows.length === 1 && disabledRows[0].actor === null && disabledRows[0].summary.includes(memberA.id), "A's own log has one admin.person_disabled row, actor null (צוות Eve)", disabledRows);
+    check((await auditOf(orgO, "admin.person_disabled")).length === 0, "…and the operator's business has none");
+
+    // ── 3. Restore. ───────────────────────────────────────────────────────────────────────────────
+    console.log("3. restoring");
+    const notDisabled = await outcome(() => restorePerson({ userId: ownerA.id }));
+    check(isError(notDisabled), "restoring a person who is not disabled is { error }", notDisabled);
+    const restored = await outcome(() => restorePerson({ userId: memberA.id }));
+    check(isOk(restored), "the operator restores the member", restored);
+    check((await personRow(memberA.id)).disabledAt === null, "users.disabled_at is cleared");
+    check((await auditOf(orgA, "admin.person_restored")).length === 1, "A's log has one admin.person_restored row");
+    const back = await post(a, new Jar(), "/sign-in/email", { email: memberA.email, password });
+    check(back.status === 200, `the member signs in again (${back.status})`);
+
+    // ── 4. A client: the row goes to every business they are a client of. ─────────────────────────
+    console.log("4. a client");
+    check(isOk(await outcome(() => disablePerson({ userId: client.id }))), "the operator disables a client");
+    check((await auditOf(orgA, "admin.person_disabled")).filter((r) => r.summary.includes(client.id)).length === 1, "the business whose event they are a client of gets the row");
+    check(isOk(await outcome(() => restorePerson({ userId: client.id }))), "…and restores them");
+
+    // ── 5. Resend verification. ───────────────────────────────────────────────────────────────────
+    console.log("5. resending the verification mail");
+    const verified = await outcome(() => resendVerification({ userId: ownerA.id }));
+    check(isError(verified), "a verified person is { error }", verified);
+    const mailOff = await outcome(() => resendVerification({ userId: ownerN.id }));
+    check(isError(mailOff), "with mail off in this environment it says so ({ error }) rather than pretending", mailOff);
+    // The sent path's own audit row (the router call itself needs a request's headers): the row lands in
+    // N's log, actor null.
+    await recordResend(database, ownerN.id);
+    check((await auditOf(orgN, "admin.verification_resent")).length === 1, "a resend writes admin.verification_resent into the person's business");
+
+    // ── 6. The reads: "who signed up this week, and did they draw a hall?" ─────────────────────────
+    console.log("6. the reads");
+    actAsUserForScript(operator.id);
+    const week = await outcome(() => fetchBusinesses({ since: "week" }));
+    const rows = week instanceof Error ? [] : week.rows;
+    const rowA = rows.find((r) => r.id === orgA);
+    const rowN = rows.find((r) => r.id === orgN);
+    check(!!rowA && rowA.halls === 2 && rowA.hallsDrawn === 1 && rowA.events === 1 && rowA.products === 1, "A is listed this week with 2 halls, 1 drawn, 1 event, 1 product", rowA);
+    check(rowA?.state === "active" && rowA.owner?.id === ownerA.id, "A is active and its owner is named", rowA);
+    check(rowN?.state === "stuck_verification", "a business whose owner never verified is stuck at verification", rowN?.state);
+    check(!(week instanceof Error) && week.summary.signedUp >= 3 && week.summary.drew >= 1 && week.summary.stuck >= 1, "the summary counts the week", week instanceof Error ? week.message : week.summary);
+    const old2 = await newOrg("בדיקת ניהול ישן", "studio", new Date(Date.now() - 40 * DAY));
+    const month = await fetchBusinesses({ since: "month" });
+    const ever = await fetchBusinesses({ since: "ever" });
+    check(!month.rows.some((r) => r.id === old2) && ever.rows.some((r) => r.id === old2), "a business from 40 days ago is outside the month and inside ever");
+    const searched = await fetchBusinesses({ since: "ever", search: `owner-a-${stamp}` });
+    check(searched.rows.length === 1 && searched.rows[0].id === orgA, "search finds a business by its owner's email", searched.rows.map((r) => r.name));
+    const suppliers = await fetchBusinesses({ since: "ever", kind: "supplier" });
+    check(!suppliers.rows.some((r) => r.id === orgA), "the kind filter leaves a studio out of suppliers");
+    const unverified = await fetchPeople({ who: "unverified", search: stamp });
+    check(unverified.length === 1 && unverified[0].id === ownerN.id, "people › not verified lists exactly the unverified person", unverified.map((p) => p.email));
+    const clients = await fetchPeople({ who: "client", search: stamp });
+    check(clients.length === 1 && clients[0].id === client.id && clients[0].clientEvents === 1, "people › clients lists the client with one event", clients);
+    const detail = await fetchBusiness({ id: orgA });
+    check(
+      !("error" in detail) && detail.people.length === 2 && detail.hallsList.length === 2 && !detail.isOperatorsOwn && detail.hallsList.some((h) => h.walls === 2),
+      "the business drawer has its two people and both halls (one with 2 walls); not the operator's own",
+      detail,
+    );
+    const own = await fetchBusiness({ id: orgO });
+    check(!("error" in own) && own.isOperatorsOwn, "the operator's own business is marked as theirs");
+    check("error" in (await fetchBusiness({ id: "not-a-uuid" })), "a malformed business id is { error }");
+    check("error" in (await fetchBusiness({ id: randomUUID() })), "an unknown business id is { error }");
+    const storage = await fetchStorage({ id: orgA });
+    check(!("error" in storage) && storage.files === 0 && storage.bytes === 0, "storage of a business with no files is 0 files, 0 bytes", storage);
+    check("error" in (await fetchStorage({ id: "../x" })), "storage refuses a malformed id");
+    // This run's driver is the local folder (env.ts unsets R2): two files under A's prefix.
+    const keys = [`${orgA}/product/${randomUUID()}.webp`, `${orgA}/gallery/${randomUUID()}.jpg`];
+    await writeLocalFile(keys[0], Buffer.alloc(1500));
+    await writeLocalFile(keys[1], Buffer.alloc(500));
+    try {
+      const used = await fetchStorage({ id: orgA });
+      check(!("error" in used) && used.files === 2 && used.bytes === 2000, "storage counts A's two files and their 2000 bytes", used);
+      const other = await fetchStorage({ id: orgN });
+      check(!("error" in other) && other.files === 0, "…and none of them under another business's prefix", other);
+    } finally {
+      for (const key of keys) await removeLocalFile(key);
+    }
+  } finally {
+    actAsUserForScript(null);
+    if (people.length) {
+      await database.delete(auditLog).where(inArray(auditLog.organizationId, orgs));
+      await database.delete(oauthClients).where(eq(oauthClients.clientId, clientId));
+      await database.delete(users).where(inArray(users.id, people));
+    }
+    if (orgs.length) {
+      await database.delete(products).where(inArray(products.organizationId, orgs));
+      await database.delete(events).where(inArray(events.organizationId, orgs));
+      await database.delete(venueStructures).where(inArray(venueStructures.organizationId, orgs));
+      await database.delete(venues).where(inArray(venues.organizationId, orgs));
+      await database.delete(organizations).where(inArray(organizations.id, orgs));
+    }
+  }
+
+  if (failures) {
+    console.error(`\nadmin: ${failures} FAILED`);
+    process.exit(1);
+  }
+  console.log("\nadmin: all ok");
+  process.exit(0);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

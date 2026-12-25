@@ -50,7 +50,7 @@ export async function fetchAuditLog(input?: {
       at: r.at.toISOString(),
       action: r.action,
       group: AUDIT_GROUP[r.action],
-      actor: actorLabel(r.actorUserId, r.people),
+      actor: actorLabel(r.actorUserId, r.people, r.action),
       line: renderLine(r.summary, r.people),
     })),
     more: rows.length > PAGE,

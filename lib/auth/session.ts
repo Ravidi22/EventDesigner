@@ -64,6 +64,7 @@ async function scriptSession(userId: string) {
       role: users.role,
       state: users.state,
       twoFactorEnabled: users.twoFactorEnabled,
+      disabledAt: users.disabledAt,
     })
     .from(users)
     .where(eq(users.id, userId))
@@ -113,6 +114,7 @@ export const currentSession = cache(async (): Promise<Session | null> => {
     role?: string;
     state?: string;
     twoFactorEnabled?: boolean | null;
+    disabledAt?: Date | string | null;
   } | null;
   if (asUser) {
     user = await scriptSession(asUser);
@@ -124,6 +126,10 @@ export const currentSession = cache(async (): Promise<Session | null> => {
   // A member who was invited but never accepted has a row and no usable account. Belt and braces:
   // lib/auth/auth.ts already refuses to create a session for one.
   if (user.state !== "active") return null;
+  // Disabled by an Eve operator (EVE-41, lib/admin/people.ts): signed out, whatever cookie or token
+  // still names them. The disable deleted their sessions and AI tokens; this is the second lock, for
+  // a request already in flight — and the one /api/mcp meets (it reads the person from their row).
+  if (user.disabledAt) return null;
   // A connection is for the business it was approved for: a person who has since left it (or moved to
   // another) is no longer that business's, whatever their token says.
   if (ai && user.organizationId !== ai.organizationId) return null;

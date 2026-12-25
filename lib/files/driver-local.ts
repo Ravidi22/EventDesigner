@@ -11,7 +11,7 @@
 // ⚠ SERVER ONLY, and every path that reaches it must have passed `isSafeKey` FIRST. That check is
 // what stands between a key and a path on disk; this module re-asserts it rather than trusting its
 // caller, because "the caller validates" is a rule that survives exactly until the second caller.
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, relative, resolve, sep } from "node:path";
 import { isSafeKey } from "./keys";
 
@@ -66,6 +66,20 @@ export async function listLocalFiles(prefix: string): Promise<string[]> {
     .filter((e) => e.isFile())
     .map((e) => relative(ROOT, resolve(e.parentPath, e.name)).split(sep).join("/"))
     .filter((key) => key.startsWith(prefix));
+}
+
+/** The files under a prefix and their bytes (the admin console's storage figure, EVE-41). */
+export async function localUsage(prefix: string): Promise<{ files: number; bytes: number }> {
+  let bytes = 0;
+  const keys = await listLocalFiles(prefix);
+  for (const key of keys) {
+    try {
+      bytes += (await stat(pathFor(key))).size;
+    } catch {
+      // A file that went meanwhile, or a name this app never minted: it holds nothing to count.
+    }
+  }
+  return { files: keys.length, bytes };
 }
 
 export { ROOT as LOCAL_UPLOAD_ROOT };

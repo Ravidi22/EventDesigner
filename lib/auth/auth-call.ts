@@ -21,10 +21,15 @@ const FORWARDED = ["cookie", "user-agent", "x-forwarded-for", "x-real-ip", "acce
  *  Better Auth just made out of it (lib/auth/two-factor.ts sessionTokenOf). */
 export type AuthCall<T> = { ok: true; data: T; cookies: Record<string, string> } | { ok: false; status: number; code: string | null };
 
-export async function callAuth<T = unknown>(path: string, body: Record<string, unknown>): Promise<AuthCall<T>> {
+/** `anonymous`: the call is made WITHOUT the caller's session cookie — for an endpoint that would
+ *  otherwise act on the caller rather than on the address in the body. The admin console's resend of
+ *  a verification mail (EVE-41) is one: with a session, Better Auth's /send-verification-email answers
+ *  EMAIL_MISMATCH unless the address is the caller's own. The rate limit still counts the caller's IP. */
+export async function callAuth<T = unknown>(path: string, body: Record<string, unknown>, opts: { anonymous?: boolean } = {}): Promise<AuthCall<T>> {
   const incoming = await headers();
   const outgoing = new Headers({ "content-type": "application/json", origin: authOrigin() });
   for (const name of FORWARDED) {
+    if (opts.anonymous && name === "cookie") continue;
     const value = incoming.get(name);
     if (value) outgoing.set(name, value);
   }

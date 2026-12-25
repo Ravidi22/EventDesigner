@@ -1,0 +1,136 @@
+// The admin console's pure rules (EVE-41, spec docs/superpowers/specs/2026-12-24-admin-console-design.md).
+// PURE — no database, no request: `check:admin` (./rules.check.ts) holds every one. The reads
+// (./reads.ts) and the screens (app/(app)/admin/) both use them, so a row and its chip cannot disagree.
+import type { OrgKind } from "@/lib/auth/kinds";
+
+/** A business's one-word state on the עסקים tab. */
+export type BusinessState = "active" | "not_drawn" | "stuck_verification" | "disabled" | "closed";
+
+export const STATE_LABEL: Record<BusinessState, string> = {
+  active: "פעיל",
+  not_drawn: "טרם שרטט",
+  stuck_verification: "תקוע באימות",
+  disabled: "מושבת",
+  closed: "סגור",
+};
+
+/** The chip's tone (components/status-chip.tsx): a word AND a fill, so it survives black-and-white print. */
+export const STATE_TONE: Record<BusinessState, "success" | "neutral" | "warn" | "alert"> = {
+  active: "success",
+  not_drawn: "neutral",
+  stuck_verification: "warn",
+  disabled: "alert",
+  closed: "neutral",
+};
+
+/** First match wins: closed → disabled → stuck at verification → not drawn → active. A supplier
+ *  draws no halls, so it is never "not drawn" (the boards: its halls read "—"). */
+export function stateOf(b: { kind: OrgKind; closed: boolean; ownerVerified: boolean; everyoneDisabled: boolean; hallsDrawn: number }): BusinessState {
+  if (b.closed) return "closed";
+  if (b.everyoneDisabled) return "disabled";
+  if (!b.ownerVerified) return "stuck_verification";
+  if (b.kind !== "supplier" && b.hallsDrawn < 1) return "not_drawn";
+  return "active";
+}
+
+/** Do halls mean anything for this kind of business? A supplier's row reads "—" for halls and events. */
+export const drawsHalls = (kind: OrgKind): boolean => kind !== "supplier";
+
+/** "Drew a hall" (D2) = a venue whose structure has at least one wall. Counted in SQL by the reads
+ *  (./reads.ts WALLS, `jsonb_array_length`), never by loading every hall's whole drawing into memory;
+ *  db:verify:admin holds it (a hall with walls counts, an empty one does not). */
+
+/** A storage figure: "0 ב׳", "812 KB", "1.4 MB", "2.1 GB" (1024-based, one decimal from MB up). */
+export function formatBytes(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return "0 ב׳";
+  if (n < 1024) return `${Math.round(n)} ב׳`;
+  const kb = n / 1024;
+  if (kb < 1024) return `${Math.round(kb)} KB`;
+  const mb = kb / 1024;
+  if (mb < 1024) return `${mb.toFixed(1)} MB`;
+  return `${(mb / 1024).toFixed(1)} GB`;
+}
+
+const TZ = "Asia/Jerusalem";
+const dayKey = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: TZ });
+/** Whole calendar days between two instants, as a person in Israel counts them. */
+function calendarDays(from: Date, to: Date): number {
+  const a = Date.parse(`${dayKey(from)}T00:00:00Z`);
+  const b = Date.parse(`${dayKey(to)}T00:00:00Z`);
+  return Math.round((b - a) / 86_400_000);
+}
+
+/** "dd.mm" — the boards' short date (22.12). */
+export function shortDate(iso: string): string {
+  const d = new Date(iso);
+  const [, m, day] = dayKey(d).split("-");
+  return `${Number(day)}.${Number(m)}`;
+}
+
+/** The "נראה לאחרונה" cell: אף פעם / לפני שעה / היום / אתמול / לפני N ימים / dd.mm. */
+export function lastSeenLabel(iso: string | null, now: Date = new Date()): string {
+  if (!iso) return "אף פעם";
+  const at = new Date(iso);
+  const days = calendarDays(at, now);
+  if (days <= 0) return now.getTime() - at.getTime() < 2 * 60 * 60 * 1000 ? "לפני שעה" : "היום";
+  if (days === 1) return "אתמול";
+  if (days < 7) return `לפני ${days} ימים`;
+  return shortDate(iso);
+}
+
+/** How many days a person has waited to verify their address ("ממתין 4 ימים"). */
+export function daysWaiting(signedUpIso: string, now: Date = new Date()): number {
+  return Math.max(0, calendarDays(new Date(signedUpIso), now));
+}
+
+// ── Input from the browser: every action's argument is `unknown` until one of these says otherwise. ──
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** A uuid (lowercased), or null for anything else. */
+export function parseId(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const s = v.toLowerCase();
+  return UUID.test(s) ? s : null;
+}
+
+const SEARCH_MAX = 80;
+const searchOf = (v: unknown): string => (typeof v === "string" ? v.trim().slice(0, SEARCH_MAX) : "");
+
+export type Since = "week" | "month" | "ever";
+export const SINCE_DAYS: Record<Exclude<Since, "ever">, number> = { week: 7, month: 30 };
+
+export interface BusinessFilter {
+  since: Since;
+  kind: OrgKind | null;
+  search: string;
+}
+
+export function parseBusinessFilter(v: unknown): BusinessFilter {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const since: Since = o.since === "month" || o.since === "ever" ? o.since : "week";
+  const kind: OrgKind | null = o.kind === "studio" || o.kind === "supplier" || o.kind === "venue" ? o.kind : null;
+  return { since, kind, search: searchOf(o.search) };
+}
+
+export type PeopleWho = "all" | "studio" | "client" | "unverified" | "disabled";
+export interface PeopleFilter {
+  who: PeopleWho;
+  search: string;
+}
+
+export function parsePeopleFilter(v: unknown): PeopleFilter {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const who: PeopleWho = o.who === "studio" || o.who === "client" || o.who === "unverified" || o.who === "disabled" ? o.who : "all";
+  return { who, search: searchOf(o.search) };
+}
+
+/** A disable's reason: the operator's own note, trimmed, at most 200 characters; empty = none. */
+export function reasonOf(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const s = v.trim().slice(0, 200);
+  return s || null;
+}
+
+/** The most rows a list returns; the screen says so under a capped table. */
+export const LIST_CAP = 500;
