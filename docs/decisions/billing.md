@@ -90,8 +90,8 @@ An entity's NUMBER cannot change, and it cannot be deleted, once a document has 
 
 **The screens.** Nothing offers a call that would throw.
 
-- /settings: פרטי העסק, הצעת מחיר and חיוב ומספור's first panel render inside a disabled fieldset for anyone but the owner (`OwnerFields`, with `ViewOnlyFlag`'s "צפייה בלבד" where `SavedFlag` stood, in `app/(app)/settings/ui.tsx`), and `useBusinessDraft` drops a patch from a non-owner instead of saving it. The series' start fields are text ("המספר הבא") for a non-owner. מיתוג מסמכים' logo is inert for a non-owner (the document style itself is `saveDocStyle`, untouched).
-- Crew keeps the חיוב ומספור row in the nav (the sidebar keeps "חשבונות" for crew too, and the page redirects), and the section is one line saying it is for owners and designers: a read-only copy would show an empty bank field and no entities, which reads as "none set".
+- /settings: פרטי העסק, הצעת מחיר and חיוב ומספור's first panel render inside a disabled fieldset for anyone but the owner (`OwnerFields`, with `ViewOnlyFlag`'s "צפייה בלבד" where `SavedFlag` stood, in `app/(app)/settings/ui.tsx`), and `useBusinessDraft` drops a patch from a non-owner instead of saving it. The series' start fields are text ("המספר הבא") for a non-owner. מיתוג מסמכים' logo is inert for a non-owner (the document style itself is `saveDocStyle`: the owner's and designers', EVE-172 below).
+- Crew keeps the חיוב ומספור row in the nav (the sidebar kept "חשבונות" for crew too, and the page redirects; since EVE-172 the nav no longer lists it for crew), and the section is one line saying it is for owners and designers: a read-only copy would show an empty bank field and no entities, which reads as "none set".
 - The quote's "פרטי הסטודיו" (on /outputs and the meeting's quote stage) is inert for a non-owner: `owner` comes from the server page's session (`app/(app)/outputs/page.tsx`, `app/meeting/page.tsx`) through `OutputsScreen` and `Quote` to `QuoteStudioDetails readOnly`.
 
 **Proved.** `db:verify:billing` (section "money (EVE-162)"), with real crew, designer and owner users: each of the nine writes is refused to crew by a throw and numbers and moves nothing, then the same call WORKS for a designer (so the refusal is the role's, not a bad input's); crew reads the settings with an empty bank, a designer and the owner with it; crew and a designer are refused `saveSettings` by a throw and the row does not move, a signed-in owner saves; a designer is refused the business's own series start by a throw, a signed-in owner sets it and leaves exactly one audit row, and a refused start leaves none. 18 of its 29 new checks failed on master's actions. Each refusal must be the role guard's OWN throw (`ROLE_REFUSED`, the three guards' messages): a bad id or a broken query throws too, and counting any throw would keep the checks green on the wrong failure (PR #110 review). The script refuses a DATABASE_URL that is not this machine (`refusal`, as `db:verify:isolation`) and runs in CI's isolation job; its two races wait until the action's backend is queued behind the held lock (`pg_blocking_pids`), never on a fixed sleep.
@@ -105,9 +105,40 @@ An entity's NUMBER cannot change, and it cannot be deleted, once a document has 
 
 **Not done (open).**
 
-- **EVE-172**, crew and the rest of the money:
-  - The event drawer's "הצעת מחיר ותשלומים" fold is still drawn for crew (PR #99 decided crew reads it without the bank). Its issue buttons are offered to crew and now fail with the dialogs' own failure line. Hiding the fold, or its verbs, for a role without `money` is a separate UI change.
-  - `fetchEventBilling` and `fetchCounters` still answer crew: the drawer's read strips the bank but still carries the documents and their amounts, and the counters carry no money.
-  - The quote actions (`fetchIssuedQuote`, `fetchQuoteDraft`, `saveQuoteDraft`, `issueQuote` in `lib/quotes/actions.ts`) and the expense actions (`fetchExpenses`, `saveExpense`, `removeExpense`, `fetchEventMargin` in `lib/suppliers/actions.ts`) still answer crew.
-  - The studio-wide settings writes (`saveDocStyle`, the meeting flow, the checkpoint offsets, the setup and stage rules, the stage templates) still check only the organisation.
+- **EVE-172**, crew and the rest of the money: done, in the next entry.
 - **EVE-173**: the branding logo is saved from a stale copy of the settings row.
+
+## **Crew sees no money for an event; the studio-wide settings are the owner's and designers' (EVE-172, 2026-12-25)**
+
+**Found.** What EVE-162 left open (its "Not done" list above), plus a grep for every other export that hands a member a price, a cost or a total. On master a crew session read the event drawer's billing (`fetchEventBilling`, every document and its amounts, the bank stripped) and the counters; read, autosaved and ISSUED the quote (`lib/quotes/actions.ts`: four actions on `currentOrg()`); read, wrote and deleted the event's expenses and read its margin (`lib/suppliers/actions.ts`); and read and sent the orders to suppliers and read the procurement forecast, both carrying unit costs (`fetchOrders`, `sendOrder`, `setOrderStatus` in `lib/orders/actions.ts`, `fetchProcurement`). It could also rewrite every studio-wide setting: the document style, the meeting flow, the checkpoint offsets, the setup day, the stage rules, the stage templates and the saved colours, all checked only by the organisation.
+
+**Decided (Ravid, 2026-12-25).** "Crew sees NO money for an event." "Studio-wide settings: the owner AND designers may change them; crew may not, and crew is refused by throwing. Crew can still READ them wherever a screen needs them."
+
+- The guards live in ONE plain module, `lib/team/role-guard.ts` (not "use server": it is not an endpoint): `moneyActor()` (moved from lib/billing/actions.ts) and `studioSettingsActor()`. Both read `currentActor()` and throw for a role without the capability; `ROLE_CAPABILITIES` gains `studioSettings` (owner and designer true, crew false).
+- `moneyActor()` is the FIRST line of `fetchEventBilling` and `fetchCounters` (the bank-stripping copy for crew is gone: crew gets no copy at all); of the four quote actions; of `fetchExpenses`, `saveExpense`, `removeExpense`, `fetchEventMargin` and `fetchProcurement`; and of the studio's half of the orders (`fetchOrders`, `sendOrder`, `setOrderStatus`). A supplier's half (`fetchIncomingOrders`, `answerOrder`) is the supplier business's own and stays on `currentActor()`.
+- `fetchSuppliers` stays readable to crew (a supplier's name and phone are the day's work: who is bringing what), without the spend: for a role without `money` the expenses are not read, so `spent` and `outstanding` are 0.
+- `studioSettingsActor()` is the first line of `saveDocStyle`, `saveMeetingFlow`, `resetMeetingFlow`, `saveCheckpointOffsets`, `resetCheckpointOffsets`, `saveSetupRules`, `saveStageRules`, `saveStageTemplate`, `deleteStageTemplate`, `addSavedColour` and `removeSavedColour`. Every read stays on `currentOrg()` for every member.
+- The MCP route already refuses crew outright (403), and its quote tools check `seesMoney` before the reads; an AI app acts as the token's person, so a designer's connection keeps working.
+
+**The screens.** Nothing offers crew a call that would throw. The client learns the role through `StudioRoleProvider` / `useRoleCan` (`components/studio-role-context.tsx`), set from the session by the (app) layout and /meeting; it decides which controls exist, never what data comes back, and outside a provider it answers as crew, the narrowest role.
+
+- The event drawer: no billing fold and no `fetchEventBilling`, and the waiting list drops "the quote" and "a late payment". The sharing fold is gone for crew too: `fetchEventClients` already refused crew ("crew cannot share events"), so the fold failed and the server logged a 500 on every open. The booking drawer: no billing section.
+- /outputs and the meeting's outputs: no quote document for crew (DECIDE): the rail drops it, the screen opens on the map set (`openingView`, `shownViews` in outputs-pending.tsx), even for `?view=quote`, and `fetchIssuedQuote` is not called.
+- /settings: the counters are not read for crew; מצב פגישה, לוח זמנים להפקה, יום ההקמה, במות and מיתוג מסמכים render inert for crew (`StudioFields`, with `ViewOnlyFlag`, settings/ui.tsx; the branding groups open to be read in a disabled fieldset).
+- The studio: no "תבנית" save group and no template bins for crew; a template is still placed. The colour picker: crew picks from the saved row, never adds or removes a swatch.
+- /suppliers sends crew to the dashboard, as /billing does; the nav lists neither for crew (`NavItem.money`), and the drawer's production section drops its two links there.
+
+**Proved.** `db:verify:billing`, section "the rest of the money and the studio-wide settings (EVE-172)", with real crew, designer and owner users: each of 14 money calls and 11 settings writes is refused to crew by the guard's OWN throw (`ROLE_REFUSED`), and the quote, the draft's revision, the expense, the order and the settings snapshot do not move; crew still reads the six settings reads, and reads the suppliers with spent and outstanding 0 where a designer reads the spend; then every call WORKS as a designer and as the owner (the positive control). 29 of its checks failed on master's actions (every crew refusal, the two "moved nothing" checks, the spend strip, and a designer's expense read that crew's unguarded delete had emptied).
+
+**How it breaks.**
+
+- A new money read or write that starts with `currentActor()` or `currentOrg()` instead of `moneyActor()`; a new studio-wide setting written without `studioSettingsActor()`.
+- A screen that calls one of them for crew without asking `useRoleCan`: it logs a 500 and shows a failure where the screen should have nothing.
+- Deciding DATA with `useRoleCan`: the server decides what comes back; the context only hides controls.
+
+**Not done (open).**
+
+- `fetchProducts` (lib/catalog/actions.ts) returns `unitPrice` AND `costPrice` to every member, and /catalog renders prices for crew; stripping them first needs `saveProduct` to refuse crew (a save from a stripped copy would zero the prices).
+- The marketplace (lib/marketplace/actions.ts) shows supplier shop prices to any member; a venue's booking drawer shows its menu packages' prices to its crew.
+- `saveSupplier`, `removeSupplier`, `assignSupplier`, `assignSupplierMany` and `setSourcing` are still open to crew (no money, but crew does not run the catalog).
+- The catalog's writes (`saveProduct`, `importProducts`, `removeProduct`, the stage installs; the marketplace's `addToCatalog`, `acceptSourcePrice`, which write `costPrice`) are on `currentOrg()` only, and `deleteEvent` cascades an issued quote for any member: both wait on Ravid (PR #120 review S1, S4).

@@ -13,7 +13,9 @@
 //
 // ⚠ LOCALHOST ONLY, enforced below rather than documented above. A reset script is a loaded gun
 // pointed at whatever DATABASE_URL happens to say, and the entire cost of pointing it at Neon is
-// paid by someone else's evening.
+// paid by someone else's evening. "Local" is read the way the DRIVER reads the URL (whyNotLocal,
+// lib/db/local-url.ts): `postgres://u:p@<neon>,x@127.0.0.1/db` read as localhost to the old
+// `new URL().hostname` test while postgres.js dialled Neon (PR #120 review S2).
 import { config } from "dotenv";
 config({ path: ".env.local" });
 config();
@@ -21,20 +23,15 @@ config();
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
+import { whyNotLocal } from "./local-url";
 
-/** Local, or a throw naming what it found. Hostname only — a password may say anything. */
+/** Local, or a throw naming what it found. Never the password: the reason names only a host. */
 function assertLocal(url: string): void {
-  let host: string;
-  try {
-    host = new URL(url).hostname;
-  } catch {
-    throw new Error("DATABASE_URL is not a URL this script can read.");
-  }
-  const local = host === "localhost" || host === "127.0.0.1" || host === "::1";
-  if (!local) {
+  const why = whyNotLocal(url);
+  if (why) {
     throw new Error(
-      `REFUSING: DATABASE_URL points at "${host}", not localhost. db:reset destroys every row it ` +
-        `can reach. To rebuild a hosted database, do it deliberately and not with this script.`,
+      `REFUSING: DATABASE_URL ${why}. db:reset runs only against a Postgres on this machine: it ` +
+        `destroys every row it can reach. To rebuild a hosted database, do it deliberately and not with this script.`,
     );
   }
 }

@@ -9,9 +9,12 @@
 //
 // Same rules as every action module: currentOrg() first (it throws for a client account), and what
 // arrives is cleaned as if a browser chose it (cleanSavedColours: ≤40 entries, `#rrggbb`, names ≤30).
+// A change is the owner's or a designer's, like every studio-wide setting (EVE-172): add and remove
+// start with studioSettingsActor() and refuse crew by a throw. Every member reads the list.
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentOrg } from "@/lib/db/org";
+import { studioSettingsActor } from "@/lib/team/role-guard";
 import { studioSettings } from "@/lib/db/schema";
 import { cleanSavedColours, withSaved, withoutSaved, type SavedColour } from "./saved";
 
@@ -24,12 +27,12 @@ export async function fetchSavedColours(): Promise<SavedColour[]> {
  *  or had not come back yet held an empty copy, and writing it whole wiped every saved swatch.
  *  Answers the list as stored. */
 export async function addSavedColour(entry: unknown): Promise<SavedColour[]> {
-  return changeList(await currentOrg(), (list) => withSaved(list, entry));
+  return changeList((await studioSettingsActor()).organizationId, (list) => withSaved(list, entry));
 }
 
 /** ONE colour taken off the studio's list, by its hex. Answers the list as stored. */
 export async function removeSavedColour(hex: unknown): Promise<SavedColour[]> {
-  return changeList(await currentOrg(), (list) => withoutSaved(list, hex));
+  return changeList((await studioSettingsActor()).organizationId, (list) => withoutSaved(list, hex));
 }
 
 async function readList(organizationId: string): Promise<SavedColour[]> {

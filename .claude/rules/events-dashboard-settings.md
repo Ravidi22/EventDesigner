@@ -28,7 +28,7 @@ The event and its people, the dashboard and its dialogs, the meeting flow vs the
 
 - **The two drawers are ordered the way their subject happens.**
   - Item drawer (product-drawer.tsx): nothing the old form asked was dropped — fold it, never cut it. A stretch category keeps its small `AppearancePreview` and the editor button — the user kept them.
-  - Event drawer (event-detail-drawer.tsx): it reads its event live off the screen's list by id and stays open behind the delete question.
+  - Event drawer (event-detail-drawer.tsx): it reads its event live off the screen's list by id and stays open behind the delete question. Crew gets no billing fold, no sharing fold and no quote or payment waiting items, and the reads behind them are not called (EVE-172).
   - `Drawer` reacts only to its OWN `close` — React dispatches a nested dialog's close up the fiber tree.
 
 - **Google Calendar is two one-way syncs, not a two-way one (`lib/google/`).**
@@ -55,6 +55,7 @@ The event and its people, the dashboard and its dialogs, the meeting flow vs the
 - **/settings is four groups and an owner fold (2026-12-03, the same design project's board "Settings", 5a–5c; same PR #14).**
   - The settings ROW is held and autosaved ONCE by the screen (`useBusinessDraft`, settings-screen.tsx) — a section holding its own copy would write the others' stale fields back. Other sections hand back what they saved through `put`.
   - The settings ROW is the OWNER's (EVE-162; long form in docs/decisions/billing.md, "Crew never touches the money"): `saveSettings` throws for anyone else, so פרטי העסק, הצעת מחיר, חיוב ומספור, the branding logo and the quote's "פרטי הסטודיו" render inert for a non-owner (`OwnerFields`/`ViewOnlyFlag` in settings/ui.tsx) and `useBusinessDraft` never writes for them. `fetchSettings` empties the bank for crew.
+  - The STUDIO-WIDE settings (מצב פגישה, לוח זמנים להפקה, יום ההקמה, במות and their templates, מיתוג מסמכים' style, saved colours) are the owner's AND designers' (EVE-172; long form in docs/decisions/billing.md, "Crew sees no money for an event"): their writes throw for crew (`studioSettingsActor`), every member reads them, and each section gets `editable` and renders inert for crew (`StudioFields`). The role reaches the client through `StudioRoleProvider`/`useRoleCan` (components/studio-role-context.tsx): it hides controls, never decides data.
   - יום ההקמה is typed per studio (`studio_settings.setup_rules`, lib/production/setup-rules.ts, `check:setup-rules`); `chaseList` and `toOrder` read it in place of constants.
   - An old `?setup=two-step#account` link still lands on the two-step section (`hashSection`).
 
