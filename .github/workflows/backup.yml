@@ -63,22 +63,11 @@ jobs:
   backup:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    services:
-      # Where the dump is restored. The same major version as Neon runs — Docker's official image
-      # through Amazon's public mirror, as in ci.yml: Docker Hub rate-limits GitHub's runners.
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:18
-        env:
-          POSTGRES_USER: eve
-          POSTGRES_PASSWORD: eve
-          POSTGRES_DB: eve
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U eve"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+    # No service container (EVE-178): the Postgres the dump is restored into comes from the same PGDG
+    # apt repository as pg_dump and pg_restore, below. Its image used to be pulled anonymously from
+    # Amazon's public mirror, and both that and Docker Hub throttle GitHub's shared runners ("Data limit
+    # exceeded" failed ci.yml's isolation on 2026-12-25, EVE-174). A service container also starts
+    # before any step, so even a run that backs nothing up pulled it.
     env:
       BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
       R2_ACCOUNT_ID: ${{ secrets.BACKUP_R2_ACCOUNT_ID }}
@@ -108,14 +97,48 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: steps.mode.outputs.mode != 'off'
 
-      # pg_dump must be at least as new as the server it reads; the runner ships an older one.
-      - name: PostgreSQL 18 client
+      # pg_dump must be at least as new as the server it reads; the runner ships an older one. The
+      # server the dump is restored into comes from the same repository: one source, one build of 18,
+      # and nothing from npm in a job that holds production's credentials.
+      - name: PostgreSQL 18
         if: steps.mode.outputs.mode != 'off'
         run: |
+          set -euo pipefail
+          # A mirror that drops a connection mid-download is retried instead of failing the night.
+          echo 'Acquire::Retries "5";' | sudo tee /etc/apt/apt.conf.d/80-retries >/dev/null
           sudo apt-get install -y postgresql-common >/dev/null
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
-          sudo apt-get install -y postgresql-client-18 >/dev/null
+          sudo apt-get install -y postgresql-18 postgresql-client-18 >/dev/null
+          # The package creates and starts a cluster of its own, and the runner has a PostgreSQL 16 of
+          # its own: stop them all, so port 5432 is free for the job's cluster below.
+          sudo systemctl stop postgresql || true
+          pg_lsclusters --no-header | awk '$4 ~ /^online/ { print $1, $2 }' | while read -r version name; do
+            sudo pg_ctlcluster "$version" "$name" stop
+          done
+          pg_lsclusters
           echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+
+      # Where the dump is restored: a cluster of this job's own, run by the runner's user, as the
+      # service container was (eve/eve on 127.0.0.1:5432, database eve). Neon's locale (builtin
+      # C.UTF-8, as on develop) and UTC; none of the durability a throwaway database never needs.
+      - name: Start the restore database
+        if: steps.mode.outputs.mode != 'off'
+        run: |
+          set -euo pipefail
+          DATA="$RUNNER_TEMP/postgres"
+          echo eve > "$RUNNER_TEMP/pwfile"
+          initdb --pgdata="$DATA" --username=eve --pwfile="$RUNNER_TEMP/pwfile" --auth=scram-sha-256 \
+            --encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8 --locale=C.UTF-8 \
+            --no-sync --no-instructions >/dev/null
+          rm "$RUNNER_TEMP/pwfile"
+          printf '%s\n' "listen_addresses = 'localhost'" "port = 5432" "unix_socket_directories = ''" \
+            "timezone = 'UTC'" "log_timezone = 'UTC'" "fsync = off" "synchronous_commit = off" \
+            "full_page_writes = off" >> "$DATA/postgresql.conf"
+          # Detached, so it runs until the job ends; returns once it accepts connections.
+          pg_ctl start --wait --timeout=60 --pgdata="$DATA" --log="$RUNNER_TEMP/postgres.log" \
+            || { cat "$RUNNER_TEMP/postgres.log"; exit 1; }
+          psql "$LOCAL/postgres" -v ON_ERROR_STOP=1 -qc "create database eve"
+          psql "$LOCAL/eve" -Atc "select version(), current_setting('TimeZone')"
 
       # The rehearsal's "production": the real schema, with its triggers, and no rows.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
