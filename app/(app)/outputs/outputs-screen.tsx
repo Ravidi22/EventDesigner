@@ -37,6 +37,7 @@ import { chairOf, defaultChair } from "@/lib/catalog/chairs";
 import { zoneSheets } from "@/lib/outputs/zone-sheets";
 import { kitLetters, seatingSummary, tableKits, tablesPhrase } from "@/lib/outputs/table-kits";
 import { itemLookup, measureContext } from "@/lib/outputs/lookup";
+import { kantRunIn } from "@/components/footprint-shape";
 import { packingList } from "@/lib/outputs/aggregate";
 import { numberedUnits, reserveLabels } from "@/lib/design-document/groups";
 import type { StagePlacement } from "@/lib/design-document/stage";
@@ -247,8 +248,9 @@ export function OutputsScreen({
   //
   // Kits are figured over the WHOLE event (lib/outputs/table-kits.ts), never per zone, so kit ב on
   // the garden's plan is the same ב as on the hall's.
-  // The vase each arrangement stands in is part of its kit (lib/catalog/vessel.ts).
-  const kits = useMemo(() => tableKits(doc, (p) => vesselOf(p, (id) => resolve(id)?.product)), [doc]);
+  // The vase each arrangement stands in is part of its kit (lib/catalog/vessel.ts), and a block's one
+  // band of קאנט is in it once (EVE-160, lib/design-document/block-kant.ts).
+  const kits = useMemo(() => tableKits(doc, (p) => vesselOf(p, (id) => resolve(id)?.product), (p) => kantRunIn(doc, p)?.shown === false), [doc]);
   const letters = useMemo(() => kitLetters(kits), [kits]);
   // A reserve table's name over the whole event, like the kit letters: every zone's sheet says R2
   // for the same table (EVE-175).

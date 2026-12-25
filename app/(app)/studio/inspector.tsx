@@ -86,7 +86,7 @@ import { ChairRowsPopover } from "@/components/chair-rows-popover";
 import { TABLE_COPY_GAP_MM } from "@/lib/studio/clipboard";
 import { MAX_PER_ROW, MAX_ROWS } from "@/lib/design-document/chair-rows";
 import { BENCH_SIDE_KINDS, BENCH_SIDE_LABEL, BENCH_TOP_RANGE_MM, SOFA_SEAT_RANGE_MM, type BenchLayout, type BenchSideLayout } from "@/lib/design-document/bench";
-import { kantTableOfTable, placementFootprint, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
+import { kantRunIn, kantTableOfTable, placementFootprint, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
 import { footprintBounds } from "@/lib/studio/footprint";
 import {
   climbAccessibleEdit,
@@ -471,7 +471,8 @@ export type InspectorProps = {
   renderDesigns: (tableId: string) => ReactNode;
   /** How big one placed item is DRAWN (Placement.scale) — not what it costs or how many there are. */
   onScale: (placementId: string, scale: number) => void;
-  /** A קאנט's sides on its table (Placement.edgeSides) — `null` = every side. */
+  /** A קאנט's sides — of its RUN (kantRunIn: its table's, or its block's outline's, EVE-160) —
+   *  `null` = every side. */
   onEdgeSides?: (placementId: string, sides: number[] | null) => void;
   /** How high one CEILING item hangs above the floor (Placement.hangHeightMm); null = its catalog
    *  row's default again. A rigging fact — nothing priced or packed reads it. */
@@ -2693,17 +2694,20 @@ export function Inspector({
             ltr(sizePanel.axes.uniform ? `⌀${cm(sizePanel.size.widthMm)}` : `${cm(sizePanel.size.widthMm)}×${cm(sizePanel.size.depthMm)}`),
             <SizeFields panel={sizePanel} onSize={onSize} labels={aisle ? { width: "אורך", depth: "רוחב" } : undefined} />,
           ),
-        // A קאנט on a table: which of the table's sides it runs on (lib/catalog/kant.ts) — every side
-        // until one is unticked (DECIDE 14).
+        // A קאנט on a table: which sides it runs on (lib/catalog/kant.ts) — every side until one is
+        // unticked (DECIDE 14). Its table's sides, or on a block that makes one outline, the
+        // outline's (EVE-160, kantRunIn): the band one קאנט of the row draws for the whole block.
         !!table &&
           r?.product.category === KANT_CATEGORY &&
           !!onEdgeSides &&
           (() => {
-            const kt = kantTableOfTable(table);
+            const run = kantRunIn(doc, p) ?? { table: kantTableOfTable(table), sides: p.edgeSides };
+            const kt = run.table;
             const n = sideCount(kt);
-            const names = n === 4 ? ["עליון", "ימני", "תחתון", "שמאלי"] : n === 1 ? ["מסביב"] : Array.from({ length: n }, (_, i) => `צד ${i + 1}`);
-            const on = p.edgeSides ?? Array.from({ length: n }, (_, i) => i);
-            const metres = (kantRunMm(kt, p.edgeSides) / 1000).toFixed(2);
+            const named = n === 4 && !kt.sideOf;
+            const names = named ? ["עליון", "ימני", "תחתון", "שמאלי"] : n === 1 ? ["מסביב"] : Array.from({ length: n }, (_, i) => `צד ${i + 1}`);
+            const on = run.sides ?? Array.from({ length: n }, (_, i) => i);
+            const metres = (kantRunMm(kt, run.sides) / 1000).toFixed(2);
             return G(
               "kant",
               Ruler,
@@ -2717,13 +2721,15 @@ export function Inspector({
                     onChange={(v) => {
                       // The plan's rule too (toggleKantSide): the last side on stays on.
                       if (v === on.includes(i)) return;
-                      const next = toggleKantSide(kt, p.edgeSides, i);
-                      if (!sameKantSides(next, p.edgeSides)) onEdgeSides(p.id, next ?? null);
+                      const next = toggleKantSide(kt, run.sides, i);
+                      if (!sameKantSides(next, run.sides)) onEdgeSides(p.id, next ?? null);
                     }}
                     label={label}
                   />
                 ))}
-                <Note>הקאנט מחושב לפי המטרים של הצדדים שנבחרו - {metres} מ׳.</Note>
+                <Note>
+                  {"block" in run && run.block ? "הקאנט מקיף את הבלוק כולו כשולחן אחד, ומחושב לפי המטרים של הצדדים שנבחרו" : "הקאנט מחושב לפי המטרים של הצדדים שנבחרו"} - {metres} מ׳.
+                </Note>
               </div>,
             );
           })(),

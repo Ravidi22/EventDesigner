@@ -201,6 +201,12 @@ export function blockOutline(block: BlockFrame): Footprint | null {
   return oneShape(block)?.footprint ?? null;
 }
 
+/** The members as ONE shape and where its box centre stands in the block's frame — blockOutline with
+ *  its place, for what is laid round the outline itself (a קאנט, lib/design-document/block-kant.ts). */
+export function blockShape(block: BlockFrame): OneShape | null {
+  return oneShape(block);
+}
+
 // ── The block's ONE cloth (EVE-131) ────────────────────────────────────────────────────────────
 //
 // Each table of a block wears a cloth of its own (a cover placement per table — what the packing

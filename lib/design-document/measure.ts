@@ -29,8 +29,13 @@ export interface MeasureContext {
   /** The full length of a venue wall, in mm. Absent (or undefined for an unknown wall) = no plan
    *  available, so a drape falls back to being counted rather than measured. */
   wallLengthMm?: (wallId: string) => number | undefined;
-  /** A קאנט's run along its table's sides (lib/catalog/kant.ts kantRunMm); undefined for anything else. */
+  /** A קאנט's run along its table's sides (lib/catalog/kant.ts kantRunMm), or round its block's
+   *  outline (lib/design-document/block-kant.ts, EVE-160); undefined for anything else. */
   edgeRunMm?: (p: Placement) => number | undefined;
+  /** A placement another one stands for: a block's second קאנט of one row, whose band the first draws
+   *  and bills (block-kant.ts `shown: false`, EVE-160). Measured as nothing, whatever its unit.
+   *  Absent = none is. */
+  absorbed?: (p: Placement) => boolean;
   /** The product's catalog footprint, in mm — the fallback size for a stretch item that has not
    *  been resized on the plan yet. */
   footprintMm?: (variantId: string) => { widthMm: number; depthMm: number } | undefined;
@@ -129,6 +134,7 @@ export function broughtRodMm(p: Placement, ctx: Pick<MeasureContext, "rodOf" | "
  *  otherwise its plain count. Quantity still multiplies — two identical drapes on two walls are
  *  two runs of fabric. */
 export function measure(p: Placement, ctx: MeasureContext): number {
+  if (ctx.absorbed?.(p)) return 0;
   const unit = ctx.unitOf(p.variantId);
   if (unit === "unit") return p.quantity;
 

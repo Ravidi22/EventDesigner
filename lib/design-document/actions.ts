@@ -163,6 +163,9 @@ export type Action =
   | { type: "setPlacementPrintImage"; id: string; url: string; aspect: number; first?: RugPrint }
   /** A קאנט's sides (Placement.edgeSides) — `null` = every side again. */
   | { type: "setPlacementEdgeSides"; id: string; sides: number[] | null }
+  /** A BLOCK's קאנט's sides (Placement.blockSides, EVE-160): written to every קאנט of the band at once
+   *  (`KantRun.block.group`) — `null` = every side of the outline again. */
+  | { type: "setKantBlockSides"; ids: string[]; points: Point[] | null }
   | { type: "removePlacement"; id: string }
   // A stage re-drawn, re-fronted, or stretched by its handles — its build, and where it now stands.
   // `mirrored: false` when the outline was re-drawn in the room: a new outline is already the way
@@ -808,10 +811,30 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
         ...doc,
         placements: doc.placements.map((p) => {
           if (p.id !== action.id) return p;
-          const { edgeSides: _old, ...rest } = p;
+          // Picked on its own table now: an older pick on a block it stood in no longer says anything.
+          const { edgeSides: _old, blockSides: _block, ...rest } = p;
           return action.sides ? { ...rest, edgeSides: [...new Set(action.sides)].sort((a, b) => a - b) } : rest;
         }),
       };
+    case "setKantBlockSides": {
+      const ids = new Set(Array.isArray(action.ids) ? action.ids : []);
+      // Shares of the outline's box, held to it: a hand-made action names no point a mile away.
+      const points = Array.isArray(action.points)
+        ? action.points
+            .filter((q) => Number.isFinite(q?.x) && Number.isFinite(q?.y))
+            .slice(0, 64)
+            .map((q) => ({ x: Math.round(Math.max(-1, Math.min(1, q.x)) * 1e4) / 1e4, y: Math.round(Math.max(-1, Math.min(1, q.y)) * 1e4) / 1e4 }))
+        : [];
+      let changed = false;
+      const placements = doc.placements.map((p) => {
+        if (!ids.has(p.id)) return p;
+        changed = true;
+        // Every side again: neither list says otherwise (a table's own old pick would bring sides back).
+        const { blockSides: _old, edgeSides: _own, ...rest } = p;
+        return points.length ? { ...p, blockSides: points } : rest;
+      });
+      return changed ? { ...doc, placements } : doc;
+    }
     case "setPlacementOutline": {
       let changed = false;
       const placements = doc.placements.map((p) => {

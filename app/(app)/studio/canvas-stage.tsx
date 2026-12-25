@@ -48,7 +48,7 @@ import { isAdditiveClick, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
 import { KantSideHandles } from "./kant-side-handles";
 import { KANT_CATEGORY } from "@/lib/catalog/kant";
-import { FootprintShape, blockClothOf, blockLabelRoom, dressBlockOf, dressingSpots, pointOnTable, type BlockClothView, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, type DressingSpot } from "@/components/footprint-shape";
+import { FootprintShape, blockClothOf, blockLabelRoom, dressBlockOf, dressingSpots, kantRunIn, pointOnTable, type BlockClothView, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, type DressingSpot } from "@/components/footprint-shape";
 import { chairLookOf, type ChairLook } from "@/lib/catalog/chairs";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { vesselOf } from "@/lib/catalog/vessel";
@@ -650,7 +650,8 @@ export function CanvasStage({
   /** Items dragged on the table being dressed: where every item on it now stands, in the table's own
    *  frame — one frame of a gesture, closed by onEndDrag. */
   onArrangeDressing?: (tableId: string, positions: { id: string; position: Point }[]) => void;
-  /** A קאנט's sides picked on the plan (Placement.edgeSides; undefined = every side) — one undo entry. */
+  /** A קאנט's sides picked on the plan — sides of its RUN (kantRunIn: its table's, or its block's
+   *  outline's, EVE-160); undefined = every side — one undo entry. */
   onSetEdgeSides?: (placementId: string, sides: number[] | undefined) => void;
   /** The same over a BLOCK being dressed — each item on the table of the block it now stands on. */
   onArrangeBlock?: (positions: { id: string; tableId: string; position: Point }[]) => void;
@@ -1491,15 +1492,16 @@ export function CanvasStage({
     if (!lay || lay.shaped) return null;
     return lay.back.kind === "sofa" || lay.front.kind === "sofa" ? { p, lay } : null;
   }, [selection, doc]);
-  // A lone קאנט picked on a table with more than one side: its sides are drawn as lines to click.
+  // A lone קאנט picked on a table with more than one side: its sides are drawn as lines to click —
+  // its table's, or its block's outline's (EVE-160, kantRunIn).
   const kantSides = useMemo(() => {
     if (!onSetEdgeSides || selection.length !== 1 || selection[0].kind !== "placement") return null;
     const p = placementById.get(selection[0].id);
     if (!p || p.locked || p.stage || !p.tableId) return null;
     if (resolve(p.variantId)?.product.category !== KANT_CATEGORY) return null;
-    const table = tableById.get(p.tableId);
-    return table ? { p, table } : null;
-  }, [selection, placementById, tableById, onSetEdgeSides]);
+    const run = kantRunIn(doc, p);
+    return run ? { p, run } : null;
+  }, [selection, placementById, doc, onSetEdgeSides]);
   const edgingStage = useMemo(() => {
     if (selection.length !== 1 || selection[0].kind !== "placement") return null;
     const p = doc.placements.find((x) => x.id === selection[0].id);
@@ -3036,7 +3038,7 @@ export function CanvasStage({
             />
           )}
 
-          {kantSides && onSetEdgeSides && <KantSideHandles table={kantSides.table} placementId={kantSides.p.id} edgeSides={kantSides.p.edgeSides} onSetEdgeSides={onSetEdgeSides} />}
+          {kantSides && onSetEdgeSides && <KantSideHandles run={kantSides.run} placementId={kantSides.p.id} onSetEdgeSides={onSetEdgeSides} />}
 
           {sofaBench && onBenchSofa && (
             <BenchSofaHandles

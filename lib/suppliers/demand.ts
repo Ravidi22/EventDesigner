@@ -8,7 +8,8 @@
 //
 // ⚠ COST SIDE. The item index carries `costPrice`, so this module is under lib/suppliers/ and
 // `npm run check:costs` keeps it out of every client-facing surface.
-import { KANT_CATEGORY, kantRunMm } from "@/lib/catalog/kant";
+import { KANT_CATEGORY, kantRunMm, type KantTable } from "@/lib/catalog/kant";
+import { kantRunBilledMm, kantRuns, type KantLook } from "@/lib/design-document/block-kant";
 import { bedFootprint, bedLengthMm, bedOf } from "@/lib/catalog/table-bed";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -36,11 +37,11 @@ import { arrangedStructure } from "@/lib/design-document/features";
 import { climbKindOf } from "@/lib/studio/climb-item";
 import { vesselOf } from "@/lib/catalog/vessel";
 import { deckTypeOf } from "@/lib/design-document/stage";
-import { catalogBox, resolveFootprint, footprintBounds } from "@/lib/studio/footprint";
+import { catalogBox, resolveFootprint, footprintBounds, sizedFootprint } from "@/lib/studio/footprint";
 import { aisleBringsOf } from "@/lib/catalog/aisle";
 import type { VenueStructure } from "@/lib/venues/structure";
 import { grantedVenueIds } from "@/lib/venues/granted";
-import type { DesignDocumentContent } from "@/lib/design-document/types";
+import type { DesignDocumentContent, DesignTable } from "@/lib/design-document/types";
 import { surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 import type { EventDemand, ProcurementItem, ProcurementLookup } from "./procurement";
 
@@ -159,6 +160,21 @@ function buildItemIndex(
 /** A MeasureContext built from product ROWS rather than the browser's primed catalog cache
  *  (lib/studio/catalog-resolver.ts is client-only). Same three questions, same fallbacks. */
 function serverMeasureContext(byVariant: Map<string, Product>, structure?: VenueStructure, doc?: DesignDocumentContent): MeasureContext {
+  // A קאנט on a block is one band round the block's outline (lib/design-document/block-kant.ts,
+  // EVE-160), the outline read off the product ROWS as the browser reads it off the catalog. A table
+  // alone keeps the stored-size reading it always had here.
+  const ownKant = (t: DesignTable): KantTable => (t.diameterMm ? { diameterMm: t.diameterMm } : { widthMm: t.widthMm, depthMm: t.depthMm });
+  const look: KantLook = {
+    footprintOf: (t) => {
+      const product = t.variantId ? byVariant.get(t.variantId) : undefined;
+      if (product) return sizedFootprint(product, t.sizeMm);
+      if (t.footprint) return t.footprint;
+      return t.diameterMm ? { kind: "circle", diameterMm: t.diameterMm } : { kind: "rect", widthMm: t.widthMm ?? 0, depthMm: t.depthMm ?? 0 };
+    },
+    tableKant: ownKant,
+    isKant: (p) => !p.stage && byVariant.get(p.variantId)?.category === KANT_CATEGORY,
+  };
+  const runs = (d: DesignDocumentContent) => kantRuns(d, look);
   // A drape on a side or a rod (lib/studio/rail.ts), against the whole document and the venue as
   // this event arranged it — read off the product ROWS, as everything here is.
   const railCtx = structure && doc ? sketchRailContext(doc, structure, arrangedStructure(structure, doc), (v) => byVariant.get(v)) : null;
@@ -185,7 +201,10 @@ function serverMeasureContext(byVariant: Map<string, Product>, structure?: Venue
           const product = byVariant.get(p.variantId);
           const t = p.tableId ? doc.tables.find((x) => x.id === p.tableId) : undefined;
           if (!product || !t) return undefined;
-          if (product.category === KANT_CATEGORY) return kantRunMm(t.diameterMm ? { diameterMm: t.diameterMm } : { widthMm: t.widthMm, depthMm: t.depthMm }, p.edgeSides);
+          if (product.category === KANT_CATEGORY) {
+            const run = runs(doc).get(p.id);
+            return run ? kantRunBilledMm(run) : kantRunMm(ownKant(t), p.edgeSides);
+          }
           // …and a table garden's bed, off the table's stored size (lib/catalog/table-bed.ts).
           const spec = bedOf(product.appearance);
           if (!spec) return undefined;
@@ -194,6 +213,7 @@ function serverMeasureContext(byVariant: Map<string, Product>, structure?: Venue
           return bedLengthMm(bedFootprint({ widthMm: w, depthMm: t.diameterMm ?? t.depthMm ?? w, round }, spec));
         }
       : undefined,
+    absorbed: doc ? (p) => runs(doc).get(p.id)?.shown === false : undefined,
     unitOf: (variantId) => (byVariant.get(variantId)?.priceUnit ?? "unit") as MeasureUnit,
     // A stage's rug surface runs down its flights (lib/design-document/stair-carpet.ts, EVE-126).
     isCarpet: (variantId) => surfaceIsCarpet(byVariant.get(variantId)),

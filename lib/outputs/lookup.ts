@@ -2,7 +2,8 @@
 // the pure aggregations (aggregate.ts, quote.ts) consume. This is the only outputs file that
 // touches the catalog graph.
 import { KANT_CATEGORY, kantRunMm } from "@/lib/catalog/kant";
-import { bedRunMm, kantTableOfTable } from "@/components/footprint-shape";
+import { KANT_LOOK, bedRunMm, kantTableOfTable } from "@/components/footprint-shape";
+import { kantRunBilledMm, kantRuns } from "@/lib/design-document/block-kant";
 import { aisleBrings, benchOf, deckOf, resolve } from "@/lib/studio/catalog-resolver";
 import { loadProducts } from "@/lib/catalog/storage";
 import { CATEGORIES, CATEGORY_BY_ID } from "@/lib/catalog/categories";
@@ -114,17 +115,22 @@ export function measureContext(structure?: VenueStructure, doc?: DesignDocumentC
     isRod: (variantId) => resolve(variantId)?.product.category === "curtain-rods",
     // A stage's carpet runs down its flights (lib/design-document/stair-carpet.ts, EVE-126).
     isCarpet: (variantId) => surfaceIsCarpet(resolve(variantId)?.product),
-    // A קאנט: the sides of its table it runs on.
+    // A קאנט: the sides of its table it runs on — or of its block's outline, the band one קאנט of a
+    // row draws for the whole block, the others of the row billing nothing (EVE-160, block-kant.ts).
     // …and a table garden: its bed's length (lib/catalog/table-bed.ts).
     edgeRunMm: doc
       ? (p) => {
           const product = resolve(p.variantId)?.product;
           const t = p.tableId ? doc.tables.find((x) => x.id === p.tableId) : undefined;
           if (!product || !t) return undefined;
-          if (product.category === KANT_CATEGORY) return kantRunMm(kantTableOfTable(t), p.edgeSides);
+          if (product.category === KANT_CATEGORY) {
+            const run = kantRuns(doc, KANT_LOOK).get(p.id);
+            return run ? kantRunBilledMm(run) : kantRunMm(kantTableOfTable(t), p.edgeSides);
+          }
           return bedRunMm(t, product.appearance);
         }
       : undefined,
+    absorbed: doc ? (p) => kantRuns(doc, KANT_LOOK).get(p.id)?.shown === false : undefined,
     unitOf: (variantId) => resolve(variantId)?.product.priceUnit ?? "unit",
     // Along the wall — a drape round a bowed wall covers the arc, not the chord.
     wallLengthMm: structure ? (wallId) => wallTrack(structure, wallId)?.lengthMm : undefined,
