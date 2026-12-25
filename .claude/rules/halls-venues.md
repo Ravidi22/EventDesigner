@@ -17,6 +17,8 @@ paths:
 
 The venue's own plan: walls, doors and windows, features, zones, curtains, LED, pergolas, pools, the venue's default tables. The studio's sketch reads all of it. This is the short form: each rule's reasoning, history and "how it breaks" list is in `docs/decisions/halls-venues.md` under the same bold title — Grep for the title there and read that entry before changing the code it covers.
 
+- **No property, no plane (2026-12-25).** With no venue /halls shows `HallsEmpty`, never the canvas: there is nothing to save to, and an editable grid once said "נשמר" while it dropped every stroke. `createVenue` comes first, always.
+
 - **/halls is the sketch's canvas, not a cousin of it (2026-10-16, the user: "match the /halls canvas to the updated sketch canvas").**
   - A zone is edited from its row's ✎ (`zone-dialog.tsx`); its outline is reshaped point by point with `RegionOutlineEditor`.
   - `StructureFeature.locked`: selectable, no drag or handles, Delete passes over it. The ground (`surface`) moves only once already selected; while a tool is armed no feature or zone takes the pointer. A feature drawn as a pointer-less picture carries a transparent footprint as its hit area.

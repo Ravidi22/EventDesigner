@@ -136,6 +136,7 @@ import { Note, PanelRow } from "@/components/inspector-bar";
 import { NumberField } from "@/components/number-field";
 import { HallsRail } from "./halls-rail";
 import { HALLS_CARD, HallsPendingColumns } from "./halls-pending";
+import { HallsEmpty } from "./halls-empty";
 import { WallDrawBar } from "./wall-draw-bar";
 import { HintPill, HintRow, SavePill } from "@/components/canvas-chrome";
 import { EndPanel, PanelGroups, PanelList, PanelListFolded, PanelListRow } from "@/components/end-panel";
@@ -398,11 +399,14 @@ export function HallsScreen() {
   const ready = readyFor === venueId;
   // The venue list has been read (a business may have none).
   const [listed, setListed] = useState(false);
+  const [listFailed, setListFailed] = useState(false);
+  // No property open: nothing drawn could be saved, so the card says so instead of offering a plane.
+  const noVenue = listed && !venueId;
   // The card's columns are drawn as bars (./halls-pending.tsx) until the FIRST answer — a plan, no
   // venue at all, or a read that failed — and never again: a venue switch keeps the live card while
   // the next plan is read (spec 2026-11-29 §3.4, DECIDE 4).
   const [opened, setOpened] = useState(false);
-  if (!opened && (ready || (listed && !venueId) || (!!venueId && failedFor === venueId))) setOpened(true);
+  if (!opened && (ready || noVenue || (!!venueId && failedFor === venueId))) setOpened(true);
   // The zone-definition / background-plan panel, collapsible exactly like the app's own sidebar
   // (components/app-shell.tsx) — a designer mid-drawing wants the canvas at full width without
   // losing the panel entirely, the same tradeoff the main nav's own collapse toggle makes.
@@ -481,7 +485,10 @@ export function HallsScreen() {
 
   useEffect(() => {
     void fetchVenues()
-      .catch(() => [] as Venue[])
+      .catch(() => {
+        setListFailed(true);
+        return [] as Venue[];
+      })
       .then((list) => {
         setVenues(list);
         const stored = loadActiveVenueId();
@@ -2044,6 +2051,8 @@ export function HallsScreen() {
       <section className={HALLS_CARD}>
         {!opened ? (
           <HallsPendingColumns />
+        ) : noVenue ? (
+          <HallsEmpty failed={listFailed} />
         ) : (
           <>
         {!readOnly && (
