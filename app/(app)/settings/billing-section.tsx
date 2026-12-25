@@ -11,7 +11,7 @@ import { Segmented } from "@/components/segmented";
 import { TextField } from "@/components/text-field";
 import { NumberField } from "@/components/number-field";
 import { Button } from "@/components/button";
-import { Note, Panel, Row, SavedFlag } from "./ui";
+import { Note, OwnerFields, Panel, Row, SavedFlag, ViewOnlyFlag } from "./ui";
 import { EntitiesPanels } from "./entities-panel";
 
 // חיוב ומסמכים — what the billing documents (lib/billing) read off the studio, and nothing else:
@@ -27,9 +27,45 @@ import { EntitiesPanels } from "./entities-panel";
 // The letterhead and ע.מ/ח.פ stay in פרטי העסק: a document prints the same letterhead the quote does.
 // The VAT rate is here (2026-12-03, the "Settings" board). The settings row and its autosave are the
 // screen's (useBusinessDraft), shared with the business and quote sections.
+//
+// WHO (EVE-162, Ravid 2026-12-25): every change here is the OWNER's — the VAT standing and rate and
+// the bank (saveSettings), the entities (./entities-panel.tsx), where each series starts
+// (setCounterStart). A designer reads it all, inert. Crew never reads the billing (no bank reaches it:
+// fetchSettings), so crew gets one line in its place.
 const STATUSES: readonly (readonly [VatStatus, string])[] = VAT_STATUSES.map((s) => [s, VAT_STATUS_LABEL[s]] as const);
 
 export function BillingSection({
+  s,
+  patch,
+  saved,
+  initialCounters,
+  initialEntities,
+  owner,
+  money,
+}: {
+  s: BusinessSettings;
+  patch: (p: Partial<BusinessSettings>) => void;
+  saved: boolean;
+  initialCounters: SeriesCounter[];
+  initialEntities: LegalEntity[];
+  /** Only the owner changes anything here — the settings, the entities, a series' start (the server
+   *  enforces each). */
+  owner: boolean;
+  /** The person's role sees the money (ROLE_CAPABILITIES) — crew does not, and reads none of this. */
+  money: boolean;
+}) {
+  if (!money)
+    return (
+      <div className="min-w-0 flex-1">
+        <Panel title="חיוב ומספור" hint="מעמד העסק מול מע״מ, פרטי הבנק ומספור המסמכים.">
+          <p className="max-w-3xl text-[13px] leading-relaxed text-ink-soft">החיוב והמספור פתוחים לבעלי העסק ולמעצבים בלבד.</p>
+        </Panel>
+      </div>
+    );
+  return <BillingPanels s={s} patch={patch} saved={saved} initialCounters={initialCounters} initialEntities={initialEntities} owner={owner} />;
+}
+
+function BillingPanels({
   s,
   patch,
   saved,
@@ -42,7 +78,6 @@ export function BillingSection({
   saved: boolean;
   initialCounters: SeriesCounter[];
   initialEntities: LegalEntity[];
-  /** Only the owner adds, edits and assigns legal entities (the server enforces it). */
   owner: boolean;
 }) {
   const [counters, setCounters] = useState<SeriesCounter[]>(initialCounters);
@@ -66,37 +101,42 @@ export function BillingSection({
       <Panel
         title="חיוב ומספור"
         hint="מעמד העסק מול מע״מ קובע אילו מסמכים אפשר להפיק. הכותרת וע.מ/ח.פ נלקחים מפרטי העסק."
-        action={<SavedFlag shown={saved} />}
+        action={owner ? <SavedFlag shown={saved} /> : <ViewOnlyFlag />}
       >
-        <div className="grid max-w-3xl grid-cols-2 gap-x-4 gap-y-5">
-          <div className="col-span-2">
-            <Segmented<VatStatus> label="מעמד מול מע״מ" value={s.vatStatus} options={STATUSES} onChange={(vatStatus) => patch({ vatStatus })} />
-            <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft">
-              {s.vatStatus === "exempt"
-                ? "עוסק פטור אינו גובה מע״מ ואינו מפיק חשבונית מס - על כל תשלום מופקת קבלה."
-                : "על כל תשלום מופקת חשבונית מס / קבלה; ללקוח עסקי שמשלם בתנאי אשראי - חשבונית מס ואחריה קבלה."}
-            </p>
+        <OwnerFields owner={owner}>
+          <div className="grid max-w-3xl grid-cols-2 gap-x-4 gap-y-5">
+            <div className="col-span-2">
+              <Segmented<VatStatus> label="מעמד מול מע״מ" value={s.vatStatus} options={STATUSES} onChange={(vatStatus) => patch({ vatStatus })} />
+              <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft">
+                {s.vatStatus === "exempt"
+                  ? "עוסק פטור אינו גובה מע״מ ואינו מפיק חשבונית מס - על כל תשלום מופקת קבלה."
+                  : "על כל תשלום מופקת חשבונית מס / קבלה; ללקוח עסקי שמשלם בתנאי אשראי - חשבונית מס ואחריה קבלה."}
+              </p>
+            </div>
+            {/* Moved here from פרטי העסק (the "Settings" board): the rate a document computes by sits
+                beside the standing that says whether it charges VAT at all. */}
+            <NumberField label="שיעור מע״מ (%)" min={0} max={50} decimals={0} value={Math.round(s.vatRate * 100)} onChange={(v) => patch({ vatRate: v / 100 })} />
+            <TextField label="מטבע" value={s.currency} onChange={() => {}} readOnly className="bg-bg text-muted" />
+            <TextField
+              label="פרטי חשבון בנק"
+              multiline
+              rows={2}
+              value={s.bankDetails}
+              onChange={(v) => patch({ bankDetails: v })}
+              placeholder="בנק · סניף · מספר חשבון · שם המוטב"
+              wrapperClassName="col-span-2"
+            />
           </div>
-          {/* Moved here from פרטי העסק (the "Settings" board): the rate a document computes by sits
-              beside the standing that says whether it charges VAT at all. */}
-          <NumberField label="שיעור מע״מ (%)" min={0} max={50} decimals={0} value={Math.round(s.vatRate * 100)} onChange={(v) => patch({ vatRate: v / 100 })} />
-          <TextField label="מטבע" value={s.currency} onChange={() => {}} readOnly className="bg-bg text-muted" />
-          <TextField
-            label="פרטי חשבון בנק"
-            multiline
-            rows={2}
-            value={s.bankDetails}
-            onChange={(v) => patch({ bankDetails: v })}
-            placeholder="בנק · סניף · מספר חשבון · שם המוטב"
-            wrapperClassName="col-span-2"
-          />
-        </div>
-        <p className="mt-2 max-w-3xl text-[13px] leading-relaxed text-ink-soft">מודפס על דרישת תשלום, כדי שהלקוח יוכל להעביר. לא מופיע על חשבונית או קבלה.</p>
+          <p className="mt-2 max-w-3xl text-[13px] leading-relaxed text-ink-soft">מודפס על דרישת תשלום, כדי שהלקוח יוכל להעביר. לא מופיע על חשבונית או קבלה.</p>
+        </OwnerFields>
       </Panel>
 
       <EntitiesPanels entities={entities} onEntities={onEntities} owner={owner} />
 
-      <Panel title="מספור המסמכים" hint="לכל סוג מסמך סדרה משלו, רצופה וללא דילוגים. אפשר לקבוע מאיפה היא מתחילה רק כל עוד לא הופק בה מסמך - סטודיו שעבר מתוכנה אחרת ממשיך את המספור שלו.">
+      <Panel
+        title="מספור המסמכים"
+        hint={`לכל סוג מסמך סדרה משלו, רצופה וללא דילוגים. אפשר לקבוע מאיפה היא מתחילה רק כל עוד לא הופק בה מסמך - סטודיו שעבר מתוכנה אחרת ממשיך את המספור שלו.${owner ? "" : " את נקודת ההתחלה קובעים בעלי העסק."}`}
+      >
         <div className="max-w-3xl space-y-4">
           {issuers.map((issuer) => {
             const allowed = new Set(kindsFor(issuer.status));
@@ -109,8 +149,8 @@ export function BillingSection({
                   <CounterRow
                     key={c.series}
                     counter={c}
-                    // An entity's books start where its OWNER says (setCounterStart refuses anyone else).
-                    readOnly={!!issuer.id && !owner}
+                    // Every series' books start where the OWNER says (setCounterStart refuses anyone else).
+                    readOnly={!owner}
                     onSave={async (next) => {
                       setError(null);
                       const out = await setCounterStart(c.series, next);

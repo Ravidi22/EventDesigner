@@ -16,11 +16,15 @@
 // number, the status stamps and the superseding link may ever change. A mistake is a NEW document.
 //
 // Same rules as every action module: every export starts with currentOrg()/currentActor(), nothing
-// trusts an id it was handed, user-correctable failures return `{ error }`.
+// trusts an id it was handed, user-correctable failures return `{ error }`. Here every write, and the
+// three reads that carry the books (fetchDocument, fetchLedger, fetchCollections), start with
+// moneyActor() instead: crew never touches the money (EVE-162), and a role refusal THROWS.
+// fetchEventBilling strips the bank for crew but still answers it, and so does fetchCounters: both
+// are EVE-172. A series' start is the owner's alone (setCounterStart).
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { currentActor, currentOrg } from "@/lib/db/org";
+import { currentActor, currentOrg, type Actor } from "@/lib/db/org";
 import { revalidateBilling } from "@/lib/db/revalidate";
 import { billingDocuments, documentCounters, events, issuedQuotes, legalEntities, studioSettings } from "@/lib/db/schema";
 import { ROLE_CAPABILITIES } from "@/lib/team/types";
@@ -81,6 +85,17 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function assertId(value: unknown, field: string): asserts value is string {
   if (typeof value !== "string" || !UUID.test(value)) throw new Error(`${field} must be a uuid`);
+}
+
+/** The person acting, when their role sees the money (ROLE_CAPABILITIES: owners and designers).
+ *
+ *  The first line of every write here, and of every read that carries the books (EVE-162). Every
+ *  export of this module is a public POST endpoint, so a verb the UI does not offer crew is refused
+ *  only if the action refuses it. THROWS: a refusal is not a correction a person can make. */
+async function moneyActor(): Promise<Actor> {
+  const actor = await currentActor();
+  if (!ROLE_CAPABILITIES[actor.role].money) throw new Error("not allowed: this role does not handle the money");
+  return actor;
 }
 
 const str = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -423,8 +438,7 @@ export interface DocumentView {
  *  redirects crew) — it carries the issuer's bank account. */
 export async function fetchDocument(id: string): Promise<DocumentView | null> {
   assertId(id, "id");
-  const actor = await currentActor();
-  if (!ROLE_CAPABILITIES[actor.role].money) throw new Error("not allowed");
+  const actor = await moneyActor();
   const organizationId = actor.organizationId;
   const [row] = await db()
     .select()
@@ -472,8 +486,7 @@ export interface Ledger {
 
 /** The studio's documents over one month, newest first, with the month's totals. */
 export async function fetchLedger(month?: string): Promise<Ledger> {
-  const actor = await currentActor();
-  if (actor.role === "crew") throw new Error("not allowed");
+  const actor = await moneyActor();
   const m = ledgerMonth(month, today());
   const from = `${m}-01`;
   const [y, mo] = m.split("-").map(Number);
@@ -511,8 +524,7 @@ export interface Collections {
 /** לגבייה (the "Billing" board, 4a): who owes the studio and what it owes. Owners and designers
  *  only, like the ledger. */
 export async function fetchCollections(): Promise<Collections> {
-  const actor = await currentActor();
-  if (actor.role === "crew") throw new Error("not allowed");
+  const actor = await moneyActor();
   const [collectEvents, orders, expenses] = await Promise.all([collectEventsOf(actor.organizationId), fetchOrders(), fetchExpenses()]);
   return {
     today: today(),
@@ -560,15 +572,17 @@ export async function fetchCounters(): Promise<SeriesCounter[]> {
 /** Where a series starts — a studio moving from another program continues its own sequence.
  *  Allowed only while the series has no document: after that the counter is the law's.
  *
- *  WHO (PR #99 review): never crew (crew never touches the books). A legal entity's series is the
- *  OWNER's and is audited, like every other write on an entity (EVE-136 decision 6) — its start is
- *  where that taxpayer's books begin. The business's own series stays open to a designer, as before.
+ *  WHO: the OWNER's, every series (Ravid, 2026-12-25, EVE-162) — where a series starts is where a
+ *  taxpayer's books begin. Until then a designer could set the business's own series and crew could
+ *  set any (refused since the PR #99 review). Every start is audited as `billing.entity_changed`: a
+ *  legal entity's like every other write on it (EVE-136 decision 6), the business's own against the
+ *  organisation (the business is the default issuer; PR #110 review).
  *
  *  Taken under the counter's own row lock, the one an issue takes (takeNumber): a document numbered
  *  between "is the series empty?" and the write would otherwise be followed by a jump — a gap. */
 export async function setCounterStart(series: string, next: number): Promise<SeriesCounter[] | { error: string }> {
   const actor = await currentActor();
-  if (!ROLE_CAPABILITIES[actor.role].money) throw new Error("not allowed");
+  if (actor.role !== "owner") throw new Error("only the owner sets where a document series starts");
   const organizationId = actor.organizationId;
   // A series is a kind, or a kind of one of THIS business's entities — never a name a browser made up
   // (it would become a counter row nobody numbers from), never another business's entity.
@@ -577,7 +591,6 @@ export async function setCounterStart(series: string, next: number): Promise<Ser
   if (!kind || series !== seriesOf(kind, entityId)) throw new Error("unknown series");
   const entity = entityId ? (await entitiesOf(organizationId)).find((e) => e.id === entityId) : undefined;
   if (entityId && !entity) throw new Error("unknown series");
-  if (entity && actor.role !== "owner") throw new Error("only the owner sets where a legal entity's numbering starts");
   const n = Math.round(Number(next));
   if (!Number.isFinite(n) || n < 1 || n > 99_999_999) return { error: "מספר התחלה לא תקין" };
   const refused = await db().transaction(async (tx) => {
@@ -597,16 +610,16 @@ export async function setCounterStart(series: string, next: number): Promise<Ser
       .update(documentCounters)
       .set({ next: n })
       .where(and(eq(documentCounters.organizationId, organizationId), eq(documentCounters.series, series)));
-    if (entity) {
-      await recordAudit(tx, {
-        organizationId,
-        actorUserId: actor.userId,
-        action: "billing.entity_changed",
-        target: { kind: "legal_entity", id: entity.id },
-        summary: `${entity.name}: ${KIND_LABEL[kind]} - המספור מתחיל מ־${n}`,
-        people: await peopleOf(tx, [actor.userId]),
-      });
-    }
+    // Every series' start leaves a row, the business's own as well as an entity's (PR #110 review):
+    // both are where a taxpayer's books begin, and the owner is the only one who may set either.
+    await recordAudit(tx, {
+      organizationId,
+      actorUserId: actor.userId,
+      action: "billing.entity_changed",
+      target: entity ? { kind: "legal_entity", id: entity.id } : { kind: "organization", id: organizationId },
+      summary: `${entity ? entity.name : "פרטי העסק"}: ${KIND_LABEL[kind]} - המספור מתחיל מ־${n}`,
+      people: await peopleOf(tx, [actor.userId]),
+    });
     return null;
   });
   if (refused) return { error: refused };
@@ -640,9 +653,9 @@ export interface OrderInput {
  * the client's legal details on the event, and marks the previous live order superseded.
  */
 export async function issueOrder(eventId: string, input: OrderInput): Promise<BillingDocument | { error: string }> {
+  const actor = await moneyActor();
   assertId(eventId, "eventId");
   if (!input || typeof input !== "object") throw new Error("order must be an object");
-  const actor = await currentActor();
   const organizationId = actor.organizationId;
   await assertEventOwned(organizationId, eventId);
 
@@ -758,9 +771,9 @@ export interface PaymentInput {
  * ניהול ספרים s.5 asks a receipt to record; the cash law is applied at the door.
  */
 export async function recordPayment(eventId: string, input: PaymentInput): Promise<BillingDocument | { error: string }> {
+  const actor = await moneyActor();
   assertId(eventId, "eventId");
   if (!input || typeof input !== "object") throw new Error("payment must be an object");
-  const actor = await currentActor();
   const organizationId = actor.organizationId;
   await assertEventOwned(organizationId, eventId);
   const payment = cleanPayment(input.payment);
@@ -823,9 +836,9 @@ export interface InvoiceInput {
 /** A חשבונית מס to be paid later — a business client on terms. A receipt follows when the money
  *  arrives (recordPayment with `againstInvoiceId`). Not offered to an exempt studio. */
 export async function issueInvoice(eventId: string, input: InvoiceInput): Promise<BillingDocument | { error: string }> {
+  const actor = await moneyActor();
   assertId(eventId, "eventId");
   if (!input || typeof input !== "object") throw new Error("invoice must be an object");
-  const actor = await currentActor();
   const organizationId = actor.organizationId;
   await assertEventOwned(organizationId, eventId);
   const [docs, event] = await Promise.all([documentsOf(organizationId, eventId), fetchEvent(eventId)]);
@@ -867,9 +880,9 @@ export interface RequestInput {
 /** A דרישת תשלום for one installment — not fiscal, carries the bank details, titled so it can
  *  never be mistaken for an invoice. */
 export async function issuePaymentRequest(eventId: string, input: RequestInput): Promise<BillingDocument | { error: string }> {
+  const actor = await moneyActor();
   assertId(eventId, "eventId");
   if (!input || typeof input !== "object") throw new Error("request must be an object");
-  const actor = await currentActor();
   const organizationId = actor.organizationId;
   await assertEventOwned(organizationId, eventId);
   const [docs, event] = await Promise.all([documentsOf(organizationId, eventId), fetchEvent(eventId)]);
@@ -911,8 +924,8 @@ export interface CreditInput {
  *  allocation number printed, the reason required (ניהול ספרים s.9(ה)), the refund recorded
  *  when money went back. */
 export async function creditDocument(invoiceId: string, input: CreditInput): Promise<BillingDocument | { error: string }> {
+  const actor = await moneyActor();
   if (!input || typeof input !== "object") throw new Error("credit must be an object");
-  const actor = await currentActor();
   const organizationId = actor.organizationId;
   const invoice = await ownedDocument(organizationId, invoiceId);
   if (invoice.kind !== "tax_invoice" && invoice.kind !== "tax_invoice_receipt" && invoice.kind !== "receipt") return { error: "אפשר לזכות רק חשבונית או קבלה" };
@@ -955,11 +968,11 @@ export async function creditDocument(invoiceId: string, input: CreditInput): Pro
 
 /** מבוטל — in place, number kept, under the narrow rule in rules.ts cancelRefusal. */
 export async function cancelDocument(id: string, reason: string): Promise<BillingDocument | { error: string }> {
-  const organizationId = await currentOrg();
+  const actor = await moneyActor();
+  const organizationId = actor.organizationId;
   const doc = await ownedDocument(organizationId, id);
   const refusal = cancelRefusal(doc, today());
   if (refusal) return { error: refusal };
-  const actor = await currentActor();
   const row = await db().transaction(async (tx) => {
     const [updated] = await tx
       .update(billingDocuments)
@@ -983,10 +996,10 @@ export async function cancelDocument(id: string, reason: string): Promise<Billin
 /** The ORIGINAL is being produced — printed as מקור or shared as the file. Once, ever: after this
  *  every print says העתק and the document can no longer be cancelled in place. */
 export async function markOriginal(id: string): Promise<BillingDocument> {
-  const organizationId = await currentOrg();
+  const actor = await moneyActor();
+  const organizationId = actor.organizationId;
   const doc = await ownedDocument(organizationId, id);
   if (doc.originalAt) return doc;
-  const actor = await currentActor();
   const row = await db().transaction(async (tx) => {
     const [updated] = await tx
       .update(billingDocuments)
@@ -1008,7 +1021,7 @@ export async function markOriginal(id: string): Promise<BillingDocument> {
 
 /** The document left the studio — by hand, WhatsApp or mail — and to whom. */
 export async function markSent(id: string, to: string): Promise<BillingDocument> {
-  const organizationId = await currentOrg();
+  const { organizationId } = await moneyActor();
   const doc = await ownedDocument(organizationId, id);
   const [row] = await db()
     .update(billingDocuments)
@@ -1027,7 +1040,7 @@ export async function markSent(id: string, to: string): Promise<BillingDocument>
 /** The allocation number, typed off the Tax Authority's site (חשבוניות ישראל) — nine digits. The
  *  API that obtains it automatically is a later phase; the field is the law's today. */
 export async function setAllocationNumber(id: string, value: string): Promise<BillingDocument | { error: string }> {
-  const organizationId = await currentOrg();
+  const { organizationId } = await moneyActor();
   const doc = await ownedDocument(organizationId, id);
   const v = str(value, 12);
   if (!validAllocationNumber(v)) return { error: "מספר הקצאה הוא תשע ספרות" };

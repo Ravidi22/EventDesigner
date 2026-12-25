@@ -92,7 +92,8 @@ export const AUDIT_GROUP: Record<AuditAction, AuditGroup> = {
   "billing.credited": "documents",
   "billing.original_marked": "documents",
   // EVE-136: a legal entity added, edited or removed, or a venue moved onto one — whose name, number
-  // and bank account the next document prints.
+  // and bank account the next document prints. Also every series' start (setCounterStart): an
+  // entity's, and the business's own against the organisation (EVE-162).
   "billing.entity_changed": "documents",
   "event.deleted": "deletions",
   "product.deleted": "deletions",

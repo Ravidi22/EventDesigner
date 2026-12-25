@@ -1,6 +1,6 @@
-// The billing documents against a real Postgres (the one .env.local names):
+// The billing documents against a real Postgres, on this machine:
 //
-//   npm run db:verify:billing
+//   DATABASE_URL=postgres://eve:eve@127.0.0.1:55432/eve_billing npm run db:verify:billing
 //
 // Walks the whole chain through the REAL actions — an event, an issued quote, the order (which
 // confirms the event), a payment (a חשבונית מס/קבלה), an invoice on terms and its receipt, a credit
@@ -13,10 +13,12 @@
 // and then delete the documents, leaving a gap in the studio's books — the one thing the series
 // must never have. So this script mints its own studio, and removes it (documents, then events,
 // then the organisation — `billing_documents.event_id` is RESTRICT) whatever happens.
-import { config } from "dotenv";
-config({ path: ".env.local" });
-config();
-
+//
+// Local databases only (lib/db/isolation/env.ts, imported FIRST: no mail, no bucket, no calendar):
+// the database is the one DATABASE_URL names, and a host that is not this machine is refused. It
+// used to read `.env.local`, which names a Neon database (PR #110 review). CI's isolation job runs it
+// against its service container, which is localhost.
+import { refusal } from "@/lib/db/isolation/env";
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { actAsOrgForScript } from "@/lib/db/org";
@@ -35,8 +37,24 @@ const saveEvent = async (...a: Parameters<typeof saveEventAction>) => {
 };
 import { issueQuote } from "@/lib/quotes/actions";
 import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
-import { cancelDocument, creditDocument, fetchCounters, fetchDocument, fetchEventBilling, fetchLedger, issueInvoice, issueOrder, issuePaymentRequest, markOriginal, recordPayment, setCounterStart } from "./actions";
+import {
+  cancelDocument,
+  creditDocument,
+  fetchCounters,
+  fetchDocument,
+  fetchEventBilling,
+  fetchLedger,
+  issueInvoice,
+  issueOrder,
+  issuePaymentRequest,
+  markOriginal,
+  markSent,
+  recordPayment,
+  setAllocationNumber,
+  setCounterStart,
+} from "./actions";
 import { deleteLegalEntity, fetchEventIssuer, saveLegalEntity, setVenueEntity } from "./entity-actions";
+import { fetchSettings, saveSettings } from "@/lib/settings/actions";
 import { defaultSchedule } from "./rules";
 
 let failures = 0;
@@ -50,6 +68,11 @@ function check(label: string, ok: boolean, detail = "") {
 const isError = (v: unknown): v is { error: string } => !!v && typeof v === "object" && "error" in v;
 
 async function main() {
+  const why = refusal(process.env.DATABASE_URL, process.env.CI === "true");
+  if (why) {
+    console.error(why);
+    process.exit(2);
+  }
   const database = db();
   await database.insert(organizations).values({ id: ORG, name: "בדיקת חיוב (זמני)" });
   await database.insert(studioSettings).values({ organizationId: ORG, businessName: "סטודיו בדיקה", businessNumber: "123456789", address: "רחוב הבדיקה 1", vatRate: "0.18", pricesIncludeVat: true });
@@ -205,7 +228,21 @@ async function main() {
     // An issue under an entity holds the entity's row FOR SHARE from before its number until it
     // commits; a renumber or a delete locks the row FOR UPDATE and asks "used?" only under that lock.
     // Each side is played here by hand, in a transaction held open while the real action runs.
-    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    // The held side waits until the action's backend is QUEUED behind its lock (pg_blocking_pids, read
+    // on another connection of the pool), never a fixed sleep a slow CI runner could outrun: had the
+    // action not reached the lock yet, the race would not be played and the check would pass blind.
+    const queuedBehind = async (holder: number, other: Promise<unknown>) => {
+      let settled = false;
+      void other.then(() => (settled = true));
+      for (const until = Date.now() + 20_000; Date.now() < until && !settled; ) {
+        const waiting = await database.execute(sql`select pid from pg_stat_activity where ${holder} = any(pg_blocking_pids(pid))`);
+        if (waiting.length > 0) return;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      throw new Error(settled ? `the action finished without waiting on backend ${holder}'s lock: ${String(await other)}` : `nothing queued behind backend ${holder} in 20 s`);
+    };
+    const backendOf = async (tx: Parameters<Parameters<typeof database.transaction>[0]>[0]) =>
+      Number((await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`))[0].pid);
     const two = await saveLegalEntity(null, { name: "ישות לשינוי מספר", vatStatus: "company", number: "512222222" });
     if (isError(two)) throw new Error(two.error);
     const three = await saveLegalEntity(null, { name: "ישות למחיקה", vatStatus: "company", number: "513333333" });
@@ -224,7 +261,7 @@ async function main() {
     await database.transaction(async (tx) => {
       await tx.select({ id: legalEntities.id }).from(legalEntities).where(eq(legalEntities.id, renumbered.id)).for("update");
       issuing = issuePaymentRequest(atVenue2, { amount: 100, dueDate: "2027-08-01" }).catch((e: unknown) => e);
-      await sleep(500); // the issue has read the entity and now waits on its row
+      await queuedBehind(await backendOf(tx), issuing); // the issue has read the entity and now waits on its row
       await tx.update(legalEntities).set({ number: "514444444" }).where(eq(legalEntities.id, renumbered.id));
     });
     const midway = await issuing;
@@ -237,7 +274,7 @@ async function main() {
     await database.transaction(async (tx) => {
       await tx.select({ id: legalEntities.id }).from(legalEntities).where(eq(legalEntities.id, doomed.id)).for("share");
       deleting = deleteLegalEntity(doomed.id).catch((e: unknown) => e);
-      await sleep(500); // the delete now waits on the row
+      await queuedBehind(await backendOf(tx), deleting); // the delete now waits on the row
       // The issue's own insert, copied off a real row into the doomed entity's series.
       await tx.execute(
         sql`insert into billing_documents select (jsonb_populate_record(null::billing_documents, to_jsonb(b) || jsonb_build_object('id', gen_random_uuid(), 'kind', 'receipt', 'series', ${`receipt@${doomed.id}`}::text, 'number', 1))).* from billing_documents b where b.id = ${ePay.id}`,
@@ -314,6 +351,153 @@ async function main() {
     const entityStart = after2.find((c) => c.series === `receipt@${entity.id}`);
     const ownStart = after2.find((c) => c.series === "payment_request");
     check("…and the refused starts moved nothing", entityStart?.next === 300 && ownStart?.next === 1, JSON.stringify({ entityStart, ownStart }));
+
+    // ── Crew never touches the money; the business settings are the owner's (EVE-162) ─────────────
+    // Every export of a "use server" module is a public POST endpoint: a verb the UI does not offer
+    // crew is refused only if the action refuses it. Each write crew is refused here, a designer then
+    // makes and it WORKS (designers keep every billing write), so the refusal is the role's and never
+    // a bad input's. The settings row is the owner's alone (Ravid, 2026-12-25): a designer is refused
+    // it too, and a signed-in owner is not.
+    console.log("money (EVE-162)");
+    const ownerId = randomUUID();
+    await database.insert(users).values({ id: ownerId, email: `billing-verify-${ownerId}@example.test`, name: "בדיקת חיוב", kind: "studio", organizationId: ORG, role: "owner", state: "active", emailVerified: true });
+    await database.update(studioSettings).set({ bankDetails: "בנק העסק 12-345" }).where(eq(studioSettings.organizationId, ORG));
+    // An unsent invoice of this month, no original, no allocation number: every after-issue verb —
+    // credit, cancel, original, sent, allocation — would go through on it.
+    const spare = await issueInvoice(eventId, { amount: 100, label: "בדיקת הרשאות" });
+    if (isError(spare)) throw new Error(spare.error);
+    const documentCount = async () => (await database.select({ id: billingDocuments.id }).from(billingDocuments).where(eq(billingDocuments.organizationId, ORG))).length;
+    const docsBefore = await documentCount();
+    const settingsBefore = await fetchSettings();
+    /** Refused BY A THROW — an authorization failure is not a correction a person can make, so it is
+     *  never an `{ error }` (which would also pass for, say, a cancel refused by the calendar) — and
+     *  by one of the three role guards' OWN throws (PR #110 review): a bad id, a closed business or a
+     *  broken query throws too, and must not keep these checks green. */
+    const ROLE_REFUSED = /^(not allowed: this role does not handle the money|only the owner changes the business settings|only the owner sets where a document series starts)$/;
+    const throwsAs = async (userId: string, work: () => Promise<unknown>): Promise<boolean> => {
+      actAsUserForScript(userId);
+      try {
+        await work();
+        return false;
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e);
+        if (ROLE_REFUSED.test(message)) return true;
+        console.error(`       threw, but not the role's refusal: ${message}`);
+        return false;
+      } finally {
+        actAsUserForScript(null);
+      }
+    };
+    /** The call's answer as this person, or the Error it threw. */
+    const as = async (userId: string, work: () => Promise<unknown>): Promise<unknown> => {
+      actAsUserForScript(userId);
+      try {
+        return await work();
+      } catch (e) {
+        return e instanceof Error ? e : new Error(String(e));
+      } finally {
+        actAsUserForScript(null);
+      }
+    };
+    const worked = (out: unknown) => !!out && typeof out === "object" && !(out instanceof Error) && !isError(out);
+    const said = (out: unknown) => (out instanceof Error ? out.message : JSON.stringify(out));
+    const orderAgain = { customer: order.customer, lines: [line], schedule: defaultSchedule(11800, "2027-06-01", today) };
+    const crewWrites: [string, () => Promise<unknown>][] = [
+      ["issueOrder", () => issueOrder(eventId, orderAgain)],
+      ["recordPayment", () => recordPayment(eventId, { payment: { means: "transfer", amount: 100, date: today } })],
+      ["issueInvoice", () => issueInvoice(eventId, { amount: 100 })],
+      ["issuePaymentRequest", () => issuePaymentRequest(eventId, { amount: 100, dueDate: "2027-05-01" })],
+      ["creditDocument", () => creditDocument(spare.id, { amount: 10, reason: "בדיקה" })],
+      ["cancelDocument", () => cancelDocument(spare.id, "בדיקה")],
+      ["markOriginal", () => markOriginal(spare.id)],
+      ["markSent", () => markSent(spare.id, "לקוח בדיקה")],
+      ["setAllocationNumber", () => setAllocationNumber(spare.id, "123456789")],
+    ];
+    actAsOrgForScript("");
+    try {
+      // Where a series starts is the owner's, the business's own as well as an entity's (Ravid,
+      // 2026-12-25). payment_request is still empty here, so only the role can refuse it.
+      check("a designer is refused setting where the business's own series starts, by a throw - the owner's", await throwsAs(designerId, () => setCounterStart("payment_request", 50)));
+      const ownerStart = await as(ownerId, () => setCounterStart("payment_request", 40));
+      check(
+        "a signed-in owner still sets where the business's own series starts",
+        Array.isArray(ownerStart) && ownerStart.find((c: { series: string }) => c.series === "payment_request")?.next === 40,
+        said(ownerStart),
+      );
+      // …and leaves a row in the audit log, like an entity series' start (PR #110 review).
+      const ownStartAudited = await database
+        .select({ kind: auditLog.targetKind, summary: auditLog.summary })
+        .from(auditLog)
+        .where(and(eq(auditLog.organizationId, ORG), eq(auditLog.action, "billing.entity_changed"), eq(auditLog.targetId, ORG), eq(auditLog.actorUserId, ownerId)));
+      check(
+        "…and the business's own series' start is audited, named to the owner who set it",
+        ownStartAudited.length === 1 && ownStartAudited[0].kind === "organization" && ownStartAudited[0].summary.includes("המספור מתחיל מ־40"),
+        JSON.stringify(ownStartAudited),
+      );
+      // Two starts of the business's own series went through (the script's "order" at 1000, the
+      // owner's here); the refused ones left no row.
+      const ownStarts = await database
+        .select({ id: auditLog.id })
+        .from(auditLog)
+        .where(and(eq(auditLog.organizationId, ORG), eq(auditLog.action, "billing.entity_changed"), eq(auditLog.targetId, ORG)));
+      check("…and a refused start leaves no row", ownStarts.length === 2, String(ownStarts.length));
+
+      for (const [name, work] of crewWrites) check(`crew is refused ${name}, by a throw`, await throwsAs(crewId, work));
+      const [spareAfter] = await database.select().from(billingDocuments).where(eq(billingDocuments.id, spare.id));
+      check(
+        "…and crew's refused writes numbered nothing and moved nothing",
+        (await documentCount()) === docsBefore && spareAfter.status === "issued" && !spareAfter.originalAt && !spareAfter.sentAt && !spareAfter.allocationNumber,
+        JSON.stringify({ docs: await documentCount(), docsBefore, status: spareAfter.status, original: spareAfter.originalAt, sent: spareAfter.sentAt, allocation: spareAfter.allocationNumber }),
+      );
+      const ownerView = await as(ownerId, () => fetchEventBilling(eventId));
+      const stillLive = worked(ownerView) ? (ownerView as Awaited<ReturnType<typeof fetchEventBilling>>).ledger.order?.id : undefined;
+      check("…the event's live order is still the owner's", stillLive === order2.id, String(stillLive));
+
+      // A designer keeps every one of them — the same calls, in an order the rules allow.
+      const dOrder = await as(designerId, () => issueOrder(eventId, orderAgain));
+      check("a designer still issues an order", worked(dOrder) && (dOrder as { kind?: string }).kind === "order", said(dOrder));
+      const dPay = await as(designerId, () => recordPayment(eventId, { payment: { means: "transfer", amount: 100, date: today } }));
+      check("a designer still records a payment", worked(dPay), said(dPay));
+      const dInvoice = await as(designerId, () => issueInvoice(eventId, { amount: 100 }));
+      check("a designer still issues an invoice", worked(dInvoice), said(dInvoice));
+      const dRequest = await as(designerId, () => issuePaymentRequest(eventId, { amount: 100, dueDate: "2027-05-01" }));
+      check("a designer still issues a payment request", worked(dRequest), said(dRequest));
+      const dCredit = await as(designerId, () => creditDocument(spare.id, { amount: 10, reason: "בדיקה" }));
+      check("a designer still credits an invoice", worked(dCredit), said(dCredit));
+      const dCancel = worked(dRequest) ? await as(designerId, () => cancelDocument((dRequest as { id: string }).id, "בדיקה")) : dRequest;
+      check("a designer still cancels a document", worked(dCancel) && (dCancel as { status?: string }).status === "cancelled", said(dCancel));
+      const dAllocation = await as(designerId, () => setAllocationNumber(spare.id, "123456789"));
+      check("a designer still types an allocation number", worked(dAllocation) && (dAllocation as { allocationNumber?: string }).allocationNumber === "123456789", said(dAllocation));
+      const dOriginal = worked(dInvoice) ? await as(designerId, () => markOriginal((dInvoice as { id: string }).id)) : dInvoice;
+      check("a designer still marks an original", worked(dOriginal) && !!(dOriginal as { originalAt?: number }).originalAt, said(dOriginal));
+      const dSent = worked(dInvoice) ? await as(designerId, () => markSent((dInvoice as { id: string }).id, "לקוח בדיקה")) : dInvoice;
+      check("a designer still marks a document sent", worked(dSent) && !!(dSent as { sentAt?: number }).sentAt, said(dSent));
+
+      // The settings row: the bank only to a role that sees the money; the write only to the owner.
+      const crewSettings = await as(crewId, () => fetchSettings());
+      check(
+        "crew reads the letterhead from the settings, never the bank account",
+        worked(crewSettings) && (crewSettings as { bankDetails: string }).bankDetails === "" && (crewSettings as { businessName: string }).businessName === "סטודיו בדיקה",
+        said(crewSettings),
+      );
+      const designerSettings = await as(designerId, () => fetchSettings());
+      check("a designer still reads the bank account (designers see the money)", (designerSettings as { bankDetails?: string }).bankDetails === "בנק העסק 12-345", said(designerSettings));
+      const ownerSettings = await as(ownerId, () => fetchSettings());
+      check("the owner reads the bank account", (ownerSettings as { bankDetails?: string }).bankDetails === "בנק העסק 12-345", said(ownerSettings));
+      check("crew is refused saving the business settings, by a throw", await throwsAs(crewId, () => saveSettings({ ...settingsBefore, businessName: "צוות היה כאן", bankDetails: "בנק של הצוות", vatRate: 0, vatStatus: "exempt" })));
+      check("a designer is refused saving the business settings, by a throw - they are the owner's", await throwsAs(designerId, () => saveSettings({ ...settingsBefore, businessName: "מעצב היה כאן", bankDetails: "בנק של המעצב" })));
+      const untouched = await as(ownerId, () => fetchSettings());
+      check(
+        "…and the refused saves moved nothing",
+        (untouched as { businessName?: string }).businessName === "סטודיו בדיקה" && (untouched as { bankDetails?: string }).bankDetails === "בנק העסק 12-345" && (untouched as { vatRate?: number }).vatRate === 0.18 && (untouched as { vatStatus?: string }).vatStatus === settingsBefore.vatStatus,
+        said(untouched),
+      );
+      const ownerSave = await as(ownerId, () => saveSettings({ ...settingsBefore, phone: "03-1234567" }));
+      check("a signed-in owner still saves the business settings", worked(ownerSave) && (ownerSave as { phone?: string }).phone === "03-1234567" && (ownerSave as { bankDetails?: string }).bankDetails === "בנק העסק 12-345", said(ownerSave));
+    } finally {
+      actAsUserForScript(null);
+      actAsOrgForScript(ORG);
+    }
   } finally {
     await database.delete(billingDocuments).where(eq(billingDocuments.organizationId, ORG));
     await database.delete(documentCounters).where(eq(documentCounters.organizationId, ORG));

@@ -38,7 +38,9 @@ import { SketchPickStage } from "./sketch-pick-stage";
 //
 // That also settles where glass can go, which is nowhere here — `.glass` is only ever legal over
 // the mesh or the accent gradient, and over a flat white bar it is decoration.
-export function MeetingScreen() {
+/** `owner`: the signed-in person owns the business — the quote stage's studio details are theirs to
+ *  edit (saveSettings is owner-only, EVE-162). */
+export function MeetingScreen({ owner = false }: { owner?: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
   // ⚠ DERIVE PRIMITIVES FROM `params`, NEVER DEPEND ON THE OBJECT. In dev, useSearchParams() hands
@@ -242,7 +244,7 @@ export function MeetingScreen() {
             with two different shapes. */}
         {step.id === "quote" && event && (
           <CanvasCard>
-            <OutputsScreen frame="meeting" />
+            <OutputsScreen frame="meeting" owner={owner} />
           </CanvasCard>
         )}
       </main>
