@@ -45,7 +45,7 @@ import { FoldRow } from "@/components/fold-row";
 import { KIND_ICON, kindTheme, toISODate } from "./dashboard-view-utils";
 import { DrawerSection, SectionAction } from "./drawer-section";
 import { EventBillingSection } from "./event-billing-section";
-import { useRoleCan } from "@/components/studio-role-context";
+import { useRoleCan, useStudioRole } from "@/components/studio-role-context";
 import { ClientAccessCard } from "./client-access-card";
 import { ProductionSection } from "./production-section";
 import { VenueHostingSection } from "./venue-hosting-section";
@@ -123,6 +123,9 @@ export function EventDetailDrawer({
   // Crew sees no money for an event (EVE-172, Ravid 2026-12-25): no billing read, no "הצעת מחיר
   // ותשלומים" fold, no late installment in "ממתין לכם". fetchEventBilling refuses crew anyway.
   const money = useRoleCan("money");
+  // Crew does not share an event with its client (lib/events/client-actions.ts refuses them): no
+  // sharing fold and no read of who it is shared with.
+  const shares = useStudioRole() !== "crew";
   // The device's open folds, read straight from storage (lib/events/storage.ts) — the server and the
   // hydrating render take the default, so the two agree.
   const folds = useSyncExternalStore(subscribeDrawerFolds, loadDrawerFolds, () => DEFAULT_DRAWER_FOLDS);
@@ -161,14 +164,16 @@ export function EventDetailDrawer({
         () => put({ billing: null }),
       );
     else put({ billing: null });
-    fetchEventClients(id).then(
-      (clients) => put({ clients }),
-      () => put({ clients: null }),
-    );
+    if (shares)
+      fetchEventClients(id).then(
+        (clients) => put({ clients }),
+        () => put({ clients: null }),
+      );
+    else put({ clients: null });
     return () => {
       live = false;
     };
-  }, [id, tick, money]);
+  }, [id, tick, money, shares]);
 
   if (!event) return null;
 
@@ -469,9 +474,11 @@ export function EventDetailDrawer({
               </div>
             </FoldRow>
 
-            <FoldRow icon={Share2} title="שיתוף עם הלקוח" summary={sharingSummary(mine ? mine.clients : undefined)} open={!!folds.sharing} onToggle={() => toggle("sharing")}>
-              <ClientAccessCard key={`clients-${event.id}`} event={event} bare />
-            </FoldRow>
+            {shares && (
+              <FoldRow icon={Share2} title="שיתוף עם הלקוח" summary={sharingSummary(mine ? mine.clients : undefined)} open={!!folds.sharing} onToggle={() => toggle("sharing")}>
+                <ClientAccessCard key={`clients-${event.id}`} event={event} bare />
+              </FoldRow>
+            )}
 
             {/* A late installment warns on the closed row — the money is short before anyone opens it.
                 Not drawn for a role without money (crew, EVE-172). */}
