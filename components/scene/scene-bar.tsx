@@ -15,6 +15,7 @@
 import { type KeyboardEvent, type ReactNode, type RefObject, type WheelEvent, useEffect, useRef, useSyncExternalStore } from "react";
 import { Maximize, Minimize, Moon, Pause, Play, Sun, Sunset } from "lucide-react";
 import { MOODS, MOOD_LABEL, type Mood, type Viewpoint } from "@/lib/scene/types";
+import { nextChip } from "./camera-rules";
 
 export interface SceneBarProps {
   viewpoints: Viewpoint[];
@@ -99,8 +100,12 @@ export function SceneBar({ viewpoints, activeId, onActive, playing, onPlay, canP
     e.preventDefault();
     const rtl = getComputedStyle(e.currentTarget).direction === "rtl";
     const forward = rtl ? e.key === "ArrowLeft" : e.key === "ArrowRight";
-    const next = activeIndex < 0 ? (forward ? 0 : n - 1) : (activeIndex + (forward ? 1 : -1) + n) % n;
-    choose(next);
+    // On from the lit chip, else from the focused one (a client who walked off chip 3 still has it
+    // focused), else from an end (camera-rules.ts nextChip).
+    const chipEl = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-index]") : null;
+    const focused = chipEl && strip.current?.contains(chipEl) ? Number(chipEl.dataset.index) : null;
+    const next = nextChip(n, activeIndex, focused, forward);
+    if (next >= 0) choose(next);
   };
   // Space's keyup is where a focused button would fire its click: stopped here as well.
   const onKeyUp = (e: KeyboardEvent<HTMLDivElement>) => {
