@@ -54,7 +54,7 @@ const noopUpdate = () => db().update(users).set({ name: sql`${users.name}` }).wh
 
 async function main() {
   if (!process.env.DATABASE_URL) {
-    console.error("DATABASE_URL is not set — point it at a local Postgres (the local-postgres skill).");
+    console.error("DATABASE_URL is not set: point it at a local Postgres (the local-postgres skill).");
     process.exit(2);
   }
 
