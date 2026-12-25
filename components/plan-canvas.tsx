@@ -1498,9 +1498,12 @@ export function PlanCanvas({
     const leave = (e: PointerEvent) => {
       if (e.pointerType !== "touch") overPlan.current = false;
     };
-    // Back from another window the mouse may be anywhere: over the plan again at its first move.
+    // Back from another window the mouse may be anywhere: over the plan again at its first move. And
+    // the focus may come back by a key the page never sees (Tab out of an iframe, or in from the
+    // address bar), so a click from before is no longer the last input.
     const blur = () => {
       overPlan.current = false;
+      pressedSinceKey = false;
     };
     window.addEventListener("pointerdown", press, true);
     window.addEventListener("keydown", key, true);
