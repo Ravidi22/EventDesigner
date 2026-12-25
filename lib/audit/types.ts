@@ -31,7 +31,11 @@ export type AuditAction =
   | "ai.event_created"
   | "ai.event_updated"
   | "ai.design_changed"
-  | "ai.quote_draft_saved";
+  | "ai.quote_draft_saved"
+  | "admin.viewed"
+  | "admin.verification_resent"
+  | "admin.person_disabled"
+  | "admin.person_restored";
 
 /** Every action, in the order the screen's groups list them. */
 export const AUDIT_ACTIONS: readonly AuditAction[] = [
@@ -65,10 +69,14 @@ export const AUDIT_ACTIONS: readonly AuditAction[] = [
   "ai.event_updated",
   "ai.design_changed",
   "ai.quote_draft_saved",
+  "admin.viewed",
+  "admin.verification_resent",
+  "admin.person_disabled",
+  "admin.person_restored",
 ];
 
 /** The screen's filter chips (spec §5.9). */
-export type AuditGroup = "people" | "places" | "documents" | "deletions" | "account" | "ai";
+export type AuditGroup = "people" | "places" | "documents" | "deletions" | "account" | "ai" | "eve";
 
 export const AUDIT_GROUP: Record<AuditAction, AuditGroup> = {
   "member.invited": "people",
@@ -103,6 +111,11 @@ export const AUDIT_GROUP: Record<AuditAction, AuditGroup> = {
   "ai.event_updated": "ai",
   "ai.design_changed": "ai",
   "ai.quote_draft_saved": "ai",
+  // Eve's own team acting on the business (EVE-41): written with actorUserId null, the line says who.
+  "admin.viewed": "eve",
+  "admin.verification_resent": "eve",
+  "admin.person_disabled": "eve",
+  "admin.person_restored": "eve",
 };
 
 export const AUDIT_GROUP_LABEL: Record<AuditGroup, string> = {
@@ -112,6 +125,7 @@ export const AUDIT_GROUP_LABEL: Record<AuditGroup, string> = {
   deletions: "מחיקות",
   account: "חשבון",
   ai: "חיבורי AI",
+  eve: "צוות Eve",
 };
 
 /** The people a row's line names, as they were when it was written. A person is never written into
