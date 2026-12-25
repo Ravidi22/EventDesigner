@@ -12,6 +12,7 @@ import {
   FileText,
   Grid2x2,
   KeyRound,
+  LifeBuoy,
   ListChecks,
   Palette,
   ReceiptText,
@@ -41,6 +42,8 @@ import { Skeleton, SkeletonText } from "@/components/skeleton";
 //   מסמכים וכסף    VAT and numbering, the quote's terms, how the documents look.
 //   תהליך העבודה   the meeting, the production clock, the setup day, stages, the calendar.
 //   החשבון שלי     the person: profile and sign-in, two-step.
+//   עזרה           the articles, the shortcuts and a line to Eve (EVE-38), here and not in the sidebar
+//                  (Ravid, 2026-12-25).
 //   ניהול העסק     the owner's: the whole business in a zip, who did what, and the way out
 //                  (lib/account/, lib/audit/; EVE-22/51/52) — one fold, closed unless one is open.
 //
@@ -48,13 +51,14 @@ import { Skeleton, SkeletonText } from "@/components/skeleton";
 // weights of the same thing. One is inside the business; the other is another designer standing in
 // a hall you drew, and sees the property alone.
 
-type GroupId = "business" | "docs" | "work" | "me" | "owner";
+type GroupId = "business" | "docs" | "work" | "me" | "help" | "owner";
 
 export const GROUPS: readonly { id: GroupId; title: string }[] = [
   { id: "business", title: "העסק" },
   { id: "docs", title: "מסמכים וכסף" },
   { id: "work", title: "תהליך העבודה" },
   { id: "me", title: "החשבון שלי" },
+  { id: "help", title: "עזרה" },
 ];
 
 interface SectionDef {
@@ -83,6 +87,7 @@ export const SECTIONS = [
   { id: "notifications", label: "התראות במייל", icon: BellRing, group: "me", words: "מייל אימייל התראה פעמון הודעה" },
   // EVE-117 step 6. Last in its group, so a row that joins once the reads land moves nothing below it.
   { id: "ai", label: "חיבורי AI", icon: Bot, group: "me", words: "בינה מלאכותית Claude ChatGPT Gemini צ׳אט חיבור קטלוג MCP" },
+  { id: "help", label: "מדריכים ופנייה אלינו", icon: LifeBuoy, group: "help", words: "עזרה תמיכה איך עושים מדריך קיצורי מקלדת וואטסאפ מייל הודעה תקלה צעדים ראשונים אירוע לדוגמה" },
   { id: "export", label: "ייצוא נתונים", icon: Download, group: "owner", words: "הורדה זיפ גיבוי" },
   { id: "audit", label: "יומן פעולות", icon: ScrollText, group: "owner", words: "היסטוריה מי עשה" },
   { id: "close", label: "סגירת העסק", icon: DoorClosed, group: "owner", words: "מחיקה סגירה" },

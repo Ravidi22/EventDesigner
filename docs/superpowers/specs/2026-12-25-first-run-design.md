@@ -28,7 +28,7 @@ by hand, in one query (`lib/onboarding/reads.ts`):
 - The sample (§2) never ticks a step.
 - The next undone step is the one emphasised; a done step stays readable and still links.
 - It leaves by itself when every step is done, and after 60 days whatever is left (`FIRST_STEPS_DAYS`).
-  "הסתרה" puts it away on this device. The same list stays on `/help` until it is complete.
+  "הסתרה" puts it away on this device. The same list stays in the settings' help until it is complete.
 - Crew see none of it: none of the steps is theirs.
 
 ## 2. The sample
@@ -50,10 +50,10 @@ ceremony rows), with a quote draft that has a price. Studios only.
   which would otherwise open on the sample's hall.
 - The drawing is built from the studio's own rows, and a row it archived or deleted is left out.
 
-## 3. Help (`/help`)
+## 3. Help (`/settings#help`)
 
-A row at the foot of the sidebar for studio, venue and supplier; a link in every client header, to
-`/client/help`. Three parts: contact, short articles for that kind of account, the keyboard shortcuts.
+A section of the settings for studio, venue and supplier (it was a sidebar row and a page of its own until
+Ravid moved it, 2026-12-25); a link in every client header, to `/client/help`. Three parts: contact, short articles for that kind of account, the keyboard shortcuts.
 
 - **Contact.** WhatsApp and email appear when `SUPPORT_WHATSAPP` / `SUPPORT_EMAIL` are set. A message form
   is there whenever there are operators (`OPERATOR_EMAILS`): it reaches their bell and their inbox, and a

@@ -36,7 +36,7 @@ const TEAM: Article = {
     "בהגדרות, תחת **צוות הסטודיו**, לוחצים על **הזמנת חבר צוות** ובוחרים תפקיד. ההזמנה היא קישור אישי.",
     "התפקיד קובע מה רואים: צוות ההקמה לא רואה מחירים. הטבלה **מה כל תפקיד רואה** מפרטת.",
   ],
-  link: { href: "/settings", label: "להגדרות" },
+  link: { href: "/settings#team", label: "לצוות והרשאות" },
 };
 
 export const ARTICLES: Record<HelpKind, readonly Article[]> = {

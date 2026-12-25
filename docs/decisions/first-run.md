@@ -30,6 +30,8 @@ The long form of `.claude/rules/first-run.md`. Each entry sits under the same bo
 
 **Why.** Help goes stale silently: a button is renamed in a round about something else and the article keeps the old word. Each quoted label is looked up in app/, components/ and lib/ (comments stripped) and each shortcut in the line that handles it. The check proves the word exists somewhere, not that it is on the screen the article names; that still needs a reader.
 
+**Where it lives.** It was built as `/help` with a row at the foot of the sidebar. Ravid moved it into the settings before it shipped (2026-12-25), so the sidebar keeps to the places where work is done. It is the settings' fifth group, "עזרה", searchable by "עזרה" and by what is in it. Two things follow. A link in an article that leads to /settings would only change the address of the page it is on, so the section catches it and opens the right section (`stay`). And a client, who has no settings, keeps a page of their own.
+
 **No videos.** EVE-37 asks for a few 60-second ones. They need Ravid's voice or a decision about whose, so they are not here.
 
 - **A message to Eve is only "sent" when somebody got it (2026-12-25, EVE-38).**

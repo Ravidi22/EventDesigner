@@ -9,17 +9,24 @@ import { MESSAGE_MAX, reachable, type Support } from "@/lib/help/support";
 
 // The way to the people behind Eve (EVE-38), first on every help page: WhatsApp and mail in one click when
 // the deployment has them (lib/help/support.ts), and a form that reaches the operators when it has those.
-// What is not set up is not offered.
-export function ContactCard({ support, email }: { support: Support; email: string }) {
-  if (!reachable(support))
-    return (
-      <Card>
-        <p className="mt-1 text-sm leading-relaxed text-ink-soft">אין כרגע דרך לפנות אלינו מכאן. המדריכים שבעמוד הזה פתוחים תמיד.</p>
-      </Card>
-    );
+// What is not set up is not offered. The card is the client's page; a business meets the same insides in a
+// panel of /settings (app/(app)/settings/help-section.tsx).
+export function ContactCard(props: { support: Support; email: string }) {
   return (
-    <Card>
-      <p className="mt-1 text-sm leading-relaxed text-ink-soft">משהו לא עובד, או שחסר לכם משהו? כתבו לנו מה ניסיתם לעשות ובאיזה מסך.</p>
+    <section aria-labelledby="help-contact" className="rounded-md bg-surface p-5 shadow-floating">
+      <h2 id="help-contact" className="mb-1 text-base font-bold text-ink">
+        כתבו לנו
+      </h2>
+      <Contact {...props} />
+    </section>
+  );
+}
+
+export function Contact({ support, email }: { support: Support; email: string }) {
+  if (!reachable(support)) return <p className="text-sm leading-relaxed text-ink-soft">אין כרגע דרך לפנות אלינו מכאן. המדריכים שבעמוד הזה פתוחים תמיד.</p>;
+  return (
+    <>
+      <p className="text-sm leading-relaxed text-ink-soft">משהו לא עובד, או שחסר לכם משהו? כתבו לנו מה ניסיתם לעשות ובאיזה מסך.</p>
       {(support.whatsapp || support.email) && (
         <div className="mt-4 flex flex-wrap gap-2">
           {support.whatsapp && (
@@ -37,18 +44,7 @@ export function ContactCard({ support, email }: { support: Support; email: strin
         </div>
       )}
       {support.form && <MessageForm email={email} />}
-    </Card>
-  );
-}
-
-function Card({ children }: { children: React.ReactNode }) {
-  return (
-    <section aria-labelledby="help-contact" className="rounded-md bg-surface p-5 shadow-floating">
-      <h2 id="help-contact" className="text-base font-bold text-ink">
-        כתבו לנו
-      </h2>
-      {children}
-    </section>
+    </>
   );
 }
 

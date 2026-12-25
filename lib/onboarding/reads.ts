@@ -65,7 +65,7 @@ export async function stepsDone(organizationId: string, kind: OrgKind): Promise<
   return Object.fromEntries(asked.map(([id]) => [id, answers[id] === true]));
 }
 
-/** What the home page and /help show, or null when there is nothing left to say: every step done, the
+/** What the home page and the settings' help show, or null when there is nothing left to say: every step done, the
  *  business no longer new, or a member the steps are not for. NEVER THROWS: a checklist that could not be
  *  read costs itself, not the page round it. */
 export async function readFirstSteps(session: Session): Promise<FirstSteps | null> {

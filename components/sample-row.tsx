@@ -10,8 +10,8 @@ import { openSample, removeSample } from "@/lib/onboarding/actions";
 import { setActiveVenueId } from "@/lib/venues/storage";
 import { useVenues } from "@/lib/venues/use-venues";
 
-// The sample event's one line (EVE-37): open it, and take it away. Under the first steps, and on /help for
-// as long as the studio likes. The first press makes it (lib/onboarding/sample-write.ts), which takes a
+// The sample event's one line (EVE-37): open it, and take it away. Under the first steps, and in the settings'
+// help for as long as the studio likes. The first press makes it (lib/onboarding/sample-write.ts), which takes a
 // moment, so the button says so.
 export function SampleRow({ sample }: { sample: { eventId: string; venueId: string } | null }) {
   const router = useRouter();

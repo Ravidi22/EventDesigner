@@ -27,6 +27,7 @@ const walk = (dir: string) => {
 ["app", "components", "lib"].forEach(walk);
 const app = source.join("\n");
 let labels = 0;
+const settingsNav = readFileSync(join("app", "(app)", "settings", "settings-pending.tsx"), "utf8");
 for (const [kind, articles] of Object.entries(ARTICLES)) {
   assert(new Set(articles.map((a) => a.id)).size === articles.length, `${kind}: every article once`);
   for (const a of articles) {
@@ -41,11 +42,14 @@ for (const [kind, articles] of Object.entries(ARTICLES)) {
       }
     }
     if (a.link) {
-      const at = a.link.href.replace(/^\//, "");
+      const [path, section] = a.link.href.split("#");
+      const at = path.replace(/^\//, "");
       // A route group, (list) or (ledger), is a folder the address does not name.
       const dirs = [join("app", "(app)", at), join("app", at)].filter((dir) => existsSync(dir));
       const pages = dirs.flatMap((dir) => [dir, ...readdirSync(dir).filter((d) => d.startsWith("(")).map((d) => join(dir, d))]);
       assert(pages.some((dir) => existsSync(join(dir, "page.tsx"))), `${kind}/${a.id} links to a page (${a.link.href})`);
+      // The settings open on their first section when the one in the address is not theirs, without a word.
+      if (section) assert(at === "settings" && settingsNav.includes(`{ id: "${section}",`), `${kind}/${a.id} links to a settings section (${a.link.href})`);
     }
   }
 }

@@ -11,22 +11,32 @@ export function HelpArticles({ kind }: { kind: HelpKind }) {
       <h2 id="help-articles" className="px-5 pt-4 pb-3 text-base font-bold text-ink">
         איך עושים
       </h2>
-      {ARTICLES[kind].map((a, i) => (
-        <details key={a.id} open={i === 0} className="group border-t border-border-soft">
-          <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-3.5 text-[15px] font-semibold text-ink transition-colors hover:bg-accent-tint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
-            <span className="flex-1">{a.title}</span>
-            <ChevronDown className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none" strokeWidth={2} aria-hidden />
-          </summary>
-          <Body article={a} />
-        </details>
-      ))}
+      <ArticleList kind={kind} />
     </section>
   );
 }
 
-function Body({ article: a }: { article: Article }) {
+/** The articles alone, for a card or a settings panel that has its own heading. `inset` is the side
+ *  padding of whatever holds them. */
+export function ArticleList({ kind, inset = "px-5" }: { kind: HelpKind; inset?: "px-5" | "px-6" }) {
   return (
-    <div className="max-w-[68ch] px-5 pb-5 text-sm leading-relaxed text-ink-soft">
+    <>
+      {ARTICLES[kind].map((a, i) => (
+        <details key={a.id} open={i === 0} className="group border-t border-border-soft">
+          <summary className={"flex cursor-pointer list-none items-center gap-3 " + inset + " py-3.5 text-[15px] font-semibold text-ink transition-colors hover:bg-accent-tint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden"}>
+            <span className="flex-1">{a.title}</span>
+            <ChevronDown className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none" strokeWidth={2} aria-hidden />
+          </summary>
+          <Body article={a} inset={inset} />
+        </details>
+      ))}
+    </>
+  );
+}
+
+function Body({ article: a, inset }: { article: Article; inset: string }) {
+  return (
+    <div className={"max-w-[68ch] pb-5 text-sm leading-relaxed text-ink-soft " + inset}>
       {a.steps && (
         <ol className="list-decimal space-y-2 ps-5 marker:font-semibold marker:text-accent">
           {a.steps.map((s) => (

@@ -13,7 +13,6 @@ import {
   Truck,
   ReceiptText,
   Inbox,
-  LifeBuoy,
   CalendarHeart,
   UtensilsCrossed,
   DoorOpen,
@@ -92,8 +91,6 @@ const GENERAL: NavItem[] = [
   // The income side (lib/billing): orders, invoices, receipts — the studio's own books.
   { href: "/billing", label: "חשבונות", icon: ReceiptText, for: ["studio", "venue"], money: true },
   { href: "/gallery", label: "גלריה ומצגות", icon: Images, for: ["studio", "venue"] },
-  // Articles, the shortcuts and a line to Eve (EVE-38): every kind of business has it.
-  { href: "/help", label: "עזרה", icon: LifeBuoy, for: ["studio", "venue", "supplier"] },
 ];
 
 const TITLES: { test: (p: string) => boolean; title: string }[] = [
@@ -109,7 +106,6 @@ const TITLES: { test: (p: string) => boolean; title: string }[] = [
   { test: (p) => p.startsWith("/orders"), title: "הזמנות" },
   { test: (p) => p.startsWith("/gallery"), title: "גלריה ומצגות" },
   { test: (p) => p.startsWith("/settings"), title: "הגדרות" },
-  { test: (p) => p.startsWith("/help"), title: "עזרה" },
   { test: (p) => p.startsWith("/admin/access"), title: "רשימת המתנה" },
 ];
 

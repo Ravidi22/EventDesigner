@@ -12,15 +12,16 @@ import { setActiveVenueId } from "@/lib/venues/storage";
 import { useVenues } from "@/lib/venues/use-venues";
 import { STEPS, progress, type FirstSteps, type Step, type StepId } from "@/lib/onboarding/steps";
 
-// צעדים ראשונים (EVE-37): what a business that has just signed up does first, on its home page and on
-// /help. The steps tick themselves (lib/onboarding/reads.ts); nothing here marks one done.
+// צעדים ראשונים (EVE-37): what a business that has just signed up does first, on its home page and in
+// the settings' help. The steps tick themselves (lib/onboarding/reads.ts); nothing here marks one done.
 //
 // ONE CARD, NO SATURATED CONTROL: the header's "+ יצירת אירוע חדש" and the two-step reminder already hold
 // the screen's filled buttons. The next step is said by weight and tint, and by its number, so it reads
 // in black and white too.
 //
-// "הסתרה" puts it away on this device (as the two-step reminder does); /help keeps it.
-export function FirstStepsCard({ steps, dismissible }: { steps: FirstSteps; dismissible?: boolean }) {
+// "הסתרה" puts it away on this device (as the two-step reminder does); the settings' help keeps it.
+// `narrow` is that panel: the nav beside it leaves no room for four columns.
+export function FirstStepsCard({ steps, dismissible, narrow }: { steps: FirstSteps; dismissible?: boolean; narrow?: boolean }) {
   const mounted = useMounted();
   const router = useRouter();
   const { venues, add } = useVenues();
@@ -47,7 +48,7 @@ export function FirstStepsCard({ steps, dismissible }: { steps: FirstSteps; dism
         };
   const { count, total, next } = progress(kind, done);
   return (
-    <section aria-labelledby="first-steps-title" className="mb-6 overflow-hidden rounded-md bg-surface shadow-floating">
+    <section aria-labelledby="first-steps-title" className={"overflow-hidden rounded-md bg-surface " + (narrow ? "border border-border" : "mb-6 shadow-floating")}>
       <header className="flex items-center gap-3 px-[18px] pt-3.5 pb-3">
         <h2 id="first-steps-title" className="text-[15px] font-bold text-ink">
           צעדים ראשונים
@@ -62,7 +63,7 @@ export function FirstStepsCard({ steps, dismissible }: { steps: FirstSteps; dism
         )}
       </header>
       {/* The lines between the steps are the grid's own gaps, so they hold at one, two and four columns. */}
-      <ol className={`grid gap-px border-t border-border-soft bg-border-soft ${total === 4 ? "md:grid-cols-2 xl:grid-cols-4" : "md:grid-cols-3"}`}>
+      <ol className={`grid gap-px border-t border-border-soft bg-border-soft ${total === 4 ? (narrow ? "md:grid-cols-2" : "md:grid-cols-2 xl:grid-cols-4") : "md:grid-cols-3"}`}>
         {STEPS[kind].map((step, i) => (
           <StepCell key={step.id} step={step} n={i + 1} done={!!done[step.id]} next={step.id === next} onPress={done[step.id] ? undefined : inPlace[step.id]} />
         ))}
