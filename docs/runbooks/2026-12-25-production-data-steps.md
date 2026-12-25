@@ -12,7 +12,7 @@ Written 2026-12-25 for Ravid, the one person who runs anything against productio
 - **`--db PROD_DATABASE_URL`, with a space.** `--db=PROD_DATABASE_URL` is not understood: the script falls back to `DATABASE_URL`, which is develop. (Tried on 2026-12-25 with a made-up variable name.)
 - **Read the first line.** It must name the production host you write down in "Before you start". Each script says it its own way:
   - `catalog:refile-setting` and `catalog:standard` print `database: <host>` before anything else, and a dry run says so on the same line;
-  - `db:migrate:prod` prints `PRODUCTION — <host>`;
+  - `db:migrate:prod` prints `PRODUCTION — <host>` with the DIRECT host (it connects through `PROD_DIRECT_URL`): the same endpoint as the one you wrote down, without `-pooler`, so that is not a mismatch;
   - `backup-db.ts` prints no host: it writes it into the backup file, and you check the file right after.
 - **Copy the commands, never retype them.** `catalog:standard` WRITES unless it sees `--dry-run` spelled exactly. A misspelt flag is silently ignored.
 
@@ -262,6 +262,40 @@ A redraw line that comes BACK later for a studio you redrew is not a failed redr
 
 Both undos select by your window, check the result against what the apply printed, and only then write, by id. A designer may have used the app while Step 2 ran, so the window can hold rows the run never touched: a product a customer added, a row a designer saved. Those must survive, and the backup cannot bring back a product created after it. So if a check fails, STOP and send me what the select returned.
 
+To undo both, do the drawings FIRST, then the rows it added: the delete removes rows the drawings' select may count.
+
+**Drawings it overwrote (`--redraw`).** Once per command you ran with `--redraw`, each with that command's own `<T>` and `<T2>`. List the rows it redrew that existed before it ran (Neon):
+
+```sql
+select count(*), string_agg(p.id::text, ',')
+from products p join organizations o on o.id = p.organization_id
+where o.kind = 'studio' and p.updated_at between '<T>' and '<T2>' and p.created_at < '<T>';
+```
+
+Check it before anything else: **the count equals the sum, over the studio lines of THIS command, of `redrew R` minus `added N`.** `redrew` counts every base row the studio has once the add is done, and the rows this command just added are left out by `created_at < '<T>'`.
+
+- **Higher: STOP.** A designer saved some other row of theirs inside the window, and this undo would write the backup's drawing over their edit. (Or the database's clock runs behind your PC's, and some rows the command added look older than `<T>`. STOP either way.)
+- **Lower: STOP. Do not widen the window.** `updated_at` here is written by the script on your PC, the same clock as `<T>` and `<T2>`, so a lower count is not the clock. Either a redrawn row was saved again after `<T2>` (widening would pull it back in, and the undo would overwrite that later save), or the window spans more than this one command.
+
+When it holds, copy the second cell (the ids) into a file:
+
+```
+notepad backups/redraw-ids.txt
+```
+
+Paste (replacing whatever an earlier command left in it), save, close. Then, in Git Bash, turn the backup's values for those ids into SQL. It reads the ids from the file, never from the command line (a Windows command line holds about 32,000 characters, about 15 studios of ids):
+
+```
+node -e 'const fs = require("fs"); const q = String.fromCharCode(39); const [backup, idsFile] = process.argv.slice(1); const want = new Set(fs.readFileSync(idsFile, "utf8").split(/[\s,]+/).filter(Boolean)); const rows = JSON.parse(fs.readFileSync(backup, "utf8")).tables.products.filter((r) => want.has(r.id)); for (const r of rows) console.log("update products set appearance = " + (r.appearance == null ? "null" : "$eve$" + JSON.stringify(r.appearance) + "$eve$::jsonb") + ", updated_at = " + q + r.updated_at + q + " where id = " + q + r.id + q + ";"); console.error(rows.length + " of " + want.size + " ids found in the backup");' backups/2026-12-25-production-before-data-steps.json backups/redraw-ids.txt > backups/undo-redraw.sql
+```
+
+It says `N of M ids found in the backup`, where M is the count above.
+
+- **N equal to M:** the usual case.
+- **N lower than M:** the missing rows were created after the backup was taken and before this command ran: the base library of a studio that signed up in between, or the rows an earlier plain run of yours added. Their drawing was already the library's when they were created, so the redraw changed nothing that needs undoing, and the file leaves them alone. At `0 of M` the file is empty and there is nothing to run.
+
+Open `backups/undo-redraw.sql`, paste it into the SQL Editor and run it: each line puts one row's `appearance` and `updated_at` back as the backup has them. Then the dry run should print the same redraw lines it printed before the apply.
+
 **Rows it added.** List the candidates (Neon):
 
 ```sql
@@ -281,47 +315,18 @@ Higher than the sum, or a name that is not on that studio's `+` lines: STOP. The
 When both hold, the list is exactly the rows the run added. Their ids, ready to paste (with the same `<T>` and `<T2>` the checks held for):
 
 ```sql
-select string_agg(quote_literal(p.id::text), ', ')
+select count(*), string_agg(quote_literal(p.id::text), ', ')
 from products p join organizations o on o.id = p.organization_id
 where o.kind = 'studio' and p.created_at between '<T>' and '<T2>';
 ```
 
-Then delete those ids and no others:
+Its count must be the same sum again (a row that arrived between the two selects would show here). If it is not, STOP. If it is, delete those ids and no others:
 
 ```sql
 delete from products where id in (<paste the ids>);
 ```
 
 Only while nobody has placed one in a design. If somebody has, archive it instead of deleting it (`update products set archived = true where id in (…)`): a placed product is archived, never deleted (F-4.5).
-
-**Drawings it overwrote (`--redraw`).** List the rows it redrew that existed before the run (Neon):
-
-```sql
-select count(*), string_agg(p.id::text, ',')
-from products p join organizations o on o.id = p.organization_id
-where o.kind = 'studio' and p.updated_at between '<T>' and '<T2>' and p.created_at < '<T>';
-```
-
-Check it before anything else: **the count equals the sum, over every studio you ran with `--redraw`, of `redrew R` minus `added N`** on its apply line. `redrew` counts every base row the studio has once the add is done, and the rows it just added are left out by `created_at < '<T>'`. Higher: STOP; a designer saved some other row of theirs inside the window, and this undo would write the backup's drawing over their edit. Lower: the clock again, as above.
-
-When it holds, copy the second cell (the ids) into a file:
-
-```
-notepad backups/redraw-ids.txt
-```
-
-Paste, save, close. Then, in Git Bash, turn the backup's values for those ids into SQL. It reads the ids from the file, never from the command line (a Windows command line holds about 32,000 characters, about 15 studios of ids):
-
-```
-node -e 'const fs = require("fs"); const q = String.fromCharCode(39); const [backup, idsFile] = process.argv.slice(1); const want = new Set(fs.readFileSync(idsFile, "utf8").split(/[\s,]+/).filter(Boolean)); const rows = JSON.parse(fs.readFileSync(backup, "utf8")).tables.products.filter((r) => want.has(r.id)); for (const r of rows) console.log("update products set appearance = " + (r.appearance == null ? "null" : "$eve$" + JSON.stringify(r.appearance) + "$eve$::jsonb") + ", updated_at = " + q + r.updated_at + q + " where id = " + q + r.id + q + ";"); console.error(rows.length + " of " + want.size + " ids found in the backup");' backups/2026-12-25-production-before-data-steps.json backups/redraw-ids.txt > backups/undo-redraw.sql
-```
-
-It says `N of M ids found in the backup`, where M is the count above.
-
-- **N equal to M:** the usual case.
-- **N lower than M:** the missing rows were created after the backup was taken and before the run, for example the base library of a studio that signed up in between. Their drawing was already the library's when they were created, so the redraw changed nothing that needs undoing, and the file leaves them alone.
-
-Open `backups/undo-redraw.sql`, paste it into the SQL Editor and run it: each line puts one row's `appearance` and `updated_at` back as the backup has them. Then the dry run should print the same redraw lines it printed before the apply.
 
 **Everything at once:** Neon's point-in-time restore of the production branch to `<T>` (see `restore.md`, "Before you restore anything"). It also takes back whatever a customer saved after `<T>`, so prefer the queries above.
 
@@ -360,7 +365,7 @@ The ids are fixed: UUIDv5 over the supplier's domain and the product's key (`scr
 | The first query returns nothing, and the count is `0` | Production has no Sami or Decor catalog. Nothing to move: EVE-149's data step does not apply to production. Do NOT run `supplier-seed` against production to make it apply: putting the suppliers on production is its own decision (it opens supplier logins whose passwords are in the repo). |
 | `16` | Stop and tell me. Do not use `supplier-seed --refresh`. The smallest safe tool is below; it does not exist yet. |
 | anything in between | Stop and tell me. |
-| the count is `0`, but the first query returns an organisation (by that name, under another id) | Someone made a Sami or Decor organisation by hand: the seed's rows are not there, but that one may hold its own copies. Stop and tell me. |
+| the count is `0`, but the first query returns anything | Stop and tell me. A Sami or Decor organisation exists (the seed's, or one made by hand under another id) without these rows, and it may hold copies of its own. |
 
 **The tool, if it turns out to be needed** (`scripts/supplier-rows-sync.ts`, about 60 lines, shaped like `refile-setting-rows.ts`):
 
@@ -399,4 +404,9 @@ With that: EVE-132 closes once Steps 1 and 2 are done. EVE-147 closes once the r
   - **A quiet window:** both checks held (64 rows = the sum of `added`; 160 ids = the sum of `redrew − added`), and the generator said `104 of 160` (the late studio's 56 rows). After the undos the dry run was identical to the one before the apply, and every backup row matched value by value.
   - **A busy window:** a customer added a product and a designer saved one of their own rows while the run was in flight. Both checks said STOP (65 against 64, with a name on no `+` line; 161 against 160). Nothing was written, and both rows were intact. The old window delete would have removed the customer's product.
   - The generator read a 90 KB ids file, past what a Windows command line holds.
+- **A third rehearsal, of the Recommended flow** (the plain run for every studio, then `--redraw` for one new studio, then for one with stale rows, each command in its own window).
+  - The drawings undo once per `--redraw` command passed each time (56 = 56). For the new studio the generator said `0 of 56`: its rows came from the earlier plain run, after the backup.
+  - The rows-added undo, over the first `<T>` to the last `<T2>`, passed all three checks (56 rows, the names, and 56 again on the ids query).
+  - Afterwards the dry run was identical to the one before the three commands, and all 226 product rows matched the backup.
+  - Both mistakes stop: one window for the two `--redraw` commands gave 56 against 112, and the drawings check run after the delete gave 0 against 56.
 - The 16 ids, re-derived from `scripts/data/suppliers/`; #84, #85, #86 and #89 are in master; production's deployment is `8e4f6622`.
