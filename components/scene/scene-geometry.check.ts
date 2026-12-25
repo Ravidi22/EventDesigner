@@ -664,6 +664,17 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
   const filmG = film ? pictured(bodyOf(film.parts, film.material)) : undefined;
   assert(!!filmG, "a rug's print is a film with its picture");
   if (filmG) readsFromAbove(filmG, "a rug's print", true);
+  // 5b. A print that OVERHANGS the rug is spread over its own frame (imageFrameMm), never over the part
+  // the rug clips it to (PR #124's review: a centred print the rug's own size could not tell the two
+  // apart). Moved half its width toward +x and half its depth toward +y, only its top-left quarter lies
+  // on the rug: u 0 → 0.5 and v 1 → 0.5, not the whole picture squeezed into the quarter.
+  const over = printBody({ ...rect, print: { ...rect.print!, xMm: 1000, yMm: 1000 } }, { widthMm: 2000, depthMm: 2000 }, { at: vec3(0, 0, 0), rotationDeg: 0 }, 12);
+  const overG = over ? pictured(bodyOf(over.parts, over.material)) : undefined;
+  const oc = overG ? fromAbove(overG) : null;
+  assert(
+    !!oc && close(oc.far.v, 1) && close(oc.near.v, 0.5) && close(oc.left.u, 0) && close(oc.right.u, 0.5),
+    `a print half off the rug keeps its own frame: v 1 → 0.5, u 0 → 0.5 (got v ${oc ? `${oc.far.v.toFixed(2)} → ${oc.near.v.toFixed(2)}` : "-"}, u ${oc ? `${oc.left.u.toFixed(2)} → ${oc.right.u.toFixed(2)}` : "-"})`,
+  );
   // 6. An item drawn by the element model's fallback in the row's PHOTO (item-context.ts fallbackBody).
   const photo = withPicture(row({ dimensions: { widthMm: 1200, depthMm: 800, heightMm: 900 }, imageUrl: PIC, appearance: { shape: "rect", content: "none", parts: [{ id: "q", shape: "rect", widthMm: 400, depthMm: 400, x: 0, y: 0, rotation: 0, zMm: 900, heightMm: 300 }] } }));
   assert(!!photo, "a fallback item wears its row's photo stretched");
@@ -691,6 +702,36 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
     const g = backdrop(over as Partial<Product["appearance"]>);
     const face = g ? fromFront(g) : null;
     assert(!!face && close(face.tl.u, 0) && close(face.tl.v, 1) && close(face.br.u, 1) && close(face.br.v, 0), `${what} reads from the front: top-left u 0 v 1, bottom-right u 1 v 0 (got ${face ? `${face.tl.u.toFixed(2)},${face.tl.v.toFixed(2)} / ${face.br.u.toFixed(2)},${face.br.v.toFixed(2)}` : "no face"})`);
+  }
+  // 7b. A face whose CURVE bulges past its vertices (a hand-drawn bowed side, a face turned by
+  // faceTurnDeg) is spread over the box round its curve, not its corners: a 2 × 2 m face whose top
+  // edge bows 400 mm up reached v 1.2 at the bow, and the repeating texture showed a strip of the
+  // picture's bottom there (PR #124's review). Every UV on either face stays in 0..1, the bow's top at 1.
+  {
+    const bow = { x: 0, y: -1600 / 3 }; // a cubic's middle sits ¾ of the way to its control points: 400 mm
+    const bowed: Part = {
+      shape: "panel",
+      face: [{ outline: [{ x: -1000, y: -1000 }, { x: 1000, y: -1000 }, { x: 1000, y: 1000 }, { x: -1000, y: 1000 }], edgeCurves: [{ c1: bow, c2: bow }, null, null, null] }],
+      widthMm: 2000,
+      faceHeightMm: 2400,
+      thicknessMm: 30,
+      bendDeg: 0,
+      at: vec3(0, 0, 0),
+    };
+    const g = pictured(bodyOf([bowed], { colour: "#ffffff", kind: "matte", image: stretch }));
+    let lo = Infinity, hi = -Infinity, vTop = -Infinity, faces = 0;
+    if (g) {
+      const nrm = g.getAttribute("normal");
+      const uv = g.getAttribute("uv");
+      for (let i = 0; i < uv.count; i++) {
+        if (Math.abs(nrm.getZ(i)) < 0.99) continue;
+        faces++;
+        lo = Math.min(lo, uv.getX(i), uv.getY(i));
+        hi = Math.max(hi, uv.getX(i), uv.getY(i));
+        vTop = Math.max(vTop, uv.getY(i));
+      }
+    }
+    assert(!!g && faces > 0 && lo > -1e-6 && hi < 1 + 1e-6 && close(vTop, 1), `a bowed face's picture stays on it: every UV in 0..1, the bow's top at v 1 (got ${lo.toFixed(3)}..${hi.toFixed(3)}, top v ${vTop.toFixed(3)})`);
   }
 
   // Unchanged: a TILED picture keeps its UVs in metres (its repeat is laid by the texture), on a rug's

@@ -56,7 +56,7 @@ import { sweepTriangles } from "@/lib/scene/sweep";
 import { nearestOnLoop, skirtAt, skirtTurnShare } from "@/lib/scene/cloth";
 import { bloomMesh } from "@/lib/scene/flowers";
 import type { Point } from "@/lib/studio/hall";
-import { flattenEdge, type BuiltOutline } from "@/lib/studio/footprint";
+import { flattenEdge, sampledBounds, type BuiltOutline } from "@/lib/studio/footprint";
 import { bendCuts, clipSlab, panelPoint } from "@/lib/element/front";
 import { absoluteControlPoints } from "@/lib/studio/geometry";
 import { MM_PER_M, toWorld, worldRotationY } from "@/lib/scene/frame";
@@ -1262,17 +1262,13 @@ function stretchedUv(pieces: readonly BufferGeometry[], frame?: { w: number; d: 
  *  its height up in metres (`walkOutline`'s (x, −y); a bent panel's from before it is bent), taken
  *  here to 0..1 over the face's box: its top v = 1, its left (−x) u = 0. Laid from above
  *  (`stretchedUv`), a panel's whole face was ONE row of the picture drawn down it (EVE-180). Its
- *  edges take what the same map gives them; seen from behind, the picture is its mirror, as a tile's. */
+ *  edges take what the same map gives them; seen from behind, the picture is its mirror, as a tile's.
+ *  The box is the CURVES' (`sampledBounds`), not the corners': a bowed side or a face turned by
+ *  faceTurnDeg bulges past its vertices, and there v ran past 1 and the repeating texture drew a strip
+ *  of the picture's far edge (PR #124's review). Its 16 steps a curve hold every point the extrude's
+ *  `CURVE_SEGMENTS` 8 take, and a bent face is cut from those same samples. */
 function panelFaceUv(g: BufferGeometry, part: Extract<Part, { shape: "panel" }>): void {
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  for (const o of part.face) {
-    for (const p of o.outline) {
-      minX = Math.min(minX, p.x);
-      maxX = Math.max(maxX, p.x);
-      minY = Math.min(minY, p.y);
-      maxY = Math.max(maxY, p.y);
-    }
-  }
+  const { minX, maxX, minY, maxY } = sampledBounds(part.face);
   const uv = g.getAttribute("uv");
   if (!uv || !(maxX > minX && maxY > minY)) return;
   // The face's y is −up: its top is minY, at uv.y = −m(minY).
