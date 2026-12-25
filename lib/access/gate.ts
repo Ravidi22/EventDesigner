@@ -28,8 +28,9 @@ export const isOperator = (email: string | null | undefined): boolean => isOpera
  *    a designer whose link the INVITER held; as a member of someone's business, that is no operator.
  *  - Verified: a stranger who signs up with a listed address that has no account yet gets a business
  *    of their own (when the waitlist is off) but never the mailbox's verification link.
- *  - And invitations to a listed address are refused outright (refuseOperatorAddress), so nobody can
- *    squat on one either. */
+ *  - And invitations and shares to a listed address are refused, answered exactly as for an address
+ *    that already has an account (inviteMember, regenerateInvite, shareEventWithClient,
+ *    regenerateClientInvite ask isOperator), so nobody can squat on one either. */
 export function operatorOf(session: Session | null): session is Session {
   return (
     !!session &&
@@ -40,13 +41,6 @@ export function operatorOf(session: Session | null): session is Session {
     !session.closed &&
     isOperator(session.email)
   );
-}
-
-/** An invitation or a share addressed to a listed address is refused: its link goes to the INVITER,
- *  and claiming it marks the address verified. THROWS, with a message that does not say why: an
- *  inviter must not learn that an address is Eve's operator. */
-export function refuseOperatorAddress(email: string | null | undefined): void {
-  if (isOperator(email)) throw new Error("this address cannot be invited");
 }
 
 /** The listed addresses, lower-case, for a query that must leave them out (acceptInvite's claim). */

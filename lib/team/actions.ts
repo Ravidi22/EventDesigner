@@ -25,7 +25,7 @@ import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { personToken } from "@/lib/audit/render";
 import { eraseMember } from "@/lib/account/member";
 import { dropAiConnections } from "@/lib/ai-connections/revoke";
-import { refuseOperatorAddress } from "@/lib/access/gate";
+import { isOperator } from "@/lib/access/gate";
 import {
   canManagePeople,
   isStudioRole,
@@ -193,18 +193,19 @@ export async function inviteMember(
     .from(users)
     .where(eq(users.email, address))
     .limit(1);
-  if (existing) {
+  // An address on OPERATOR_EMAILS is never invited either (PR #112 review): the link comes back to the
+  // inviter, and claiming it marks the address verified. It is answered EXACTLY as an address that
+  // has an account elsewhere (PR #112 re-review): a refusal no other address gets would tell the
+  // inviter the address is special.
+  if (existing || isOperator(address)) {
     return {
       error:
-        existing.organizationId === actor.organizationId
+        existing?.organizationId === actor.organizationId
           ? "האדם הזה כבר בצוות"
           : "כתובת האימייל הזאת כבר משויכת לחשבון אחר",
       members: await membersOf(actor.organizationId),
     };
   }
-  // An address on OPERATOR_EMAILS is never invited (PR #112 review): the link comes back to the
-  // inviter, and claiming it marks the address verified. Throws, saying nothing of why.
-  refuseOperatorAddress(address);
 
   const invite = mintInviteToken();
   // The invitation and its audit row are one transaction (lib/audit/write.ts; PR #5 review).
@@ -236,6 +237,8 @@ export async function inviteMember(
   return { members: await membersOf(actor.organizationId), link: invitePath(invite.token) };
 }
 
+const NO_OPEN_INVITE = "אין הזמנה פתוחה לאדם הזה";
+
 /**
  * A fresh link for someone who is still pending.
  *
@@ -249,13 +252,14 @@ export async function regenerateInvite(id: string): Promise<InviteResult> {
   const actor = await currentActor();
   if (!canManagePeople(actor.role)) throw new Error("only the owner can invite people");
 
-  // A pending row may predate the address being listed: no fresh link for it either (inviteMember).
+  // A pending row may predate the address being listed: no fresh link for it either (inviteMember),
+  // answered as for a person who has already joined (below), word for word.
   const [pendingRow] = await db()
     .select({ email: users.email })
     .from(users)
     .where(and(eq(users.id, id), eq(users.organizationId, actor.organizationId)))
     .limit(1);
-  refuseOperatorAddress(pendingRow?.email);
+  if (isOperator(pendingRow?.email)) return { error: NO_OPEN_INVITE, members: await membersOf(actor.organizationId) };
 
   const invite = mintInviteToken();
   const [row] = await db()
@@ -274,7 +278,7 @@ export async function regenerateInvite(id: string): Promise<InviteResult> {
     .returning({ id: users.id });
 
   const members = await membersOf(actor.organizationId);
-  if (!row) return { error: "אין הזמנה פתוחה לאדם הזה", members };
+  if (!row) return { error: NO_OPEN_INVITE, members };
   revalidateSettings();
   return { members, link: invitePath(invite.token) };
 }
