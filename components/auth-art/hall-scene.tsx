@@ -116,9 +116,7 @@ function mount(host: HTMLDivElement, th: Palette, speed: number): () => void {
   host.appendChild(root);
   const stage = document.createElement("div");
   stage.style.cssText =
-    // ltr: the plan's captions are Latin. In the page's own direction "24.00 M" read "M 24.00" and the
-    // hall's name ran off the frame.
-    "position:absolute;left:50%;top:50%;width:600px;height:700px;direction:ltr;transform-style:preserve-3d;will-change:transform";
+    "position:absolute;left:50%;top:50%;width:600px;height:700px;transform-style:preserve-3d;will-change:transform";
   root.appendChild(stage);
 
   const layers: { s: SVGSVGElement; z: number }[] = [];

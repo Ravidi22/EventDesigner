@@ -21,8 +21,6 @@ export function AuthShell({
   footer,
   wide = false,
   hero = false,
-  art,
-  band,
 }: {
   title: string;
   /** The headline's last word(s), on a line of their own in plum — one word, never more (the
@@ -36,10 +34,6 @@ export function AuthShell({
   wide?: boolean;
   /** The sign-in's 68px headline; every other account screen speaks at the 46px display step. */
   hero?: boolean;
-  /** The drawing beside the form, when it is not the sign-in's: /welcome's sheet answers the form. */
-  art?: ReactNode;
-  /** The same drawing where there is no room beside the form: a band above the headline, below `lg`. */
-  band?: ReactNode;
   /** Kept for callers from before 2026-12-09; the brand's sentence is the lede now. */
   tagline?: boolean;
 }) {
@@ -52,7 +46,7 @@ export function AuthShell({
         wide ? "lg:grid-cols-[minmax(540px,620px)_minmax(0,1fr)]" : "lg:grid-cols-[minmax(460px,560px)_minmax(0,1fr)]"
       }`}
     >
-      <section className="flex min-h-0 flex-col overflow-y-auto px-6 pb-7 pt-7 sm:px-12 sm:pb-11 sm:pt-[52px] xl:px-20 short:pb-5 short:pt-6">
+      <section className="flex min-h-0 flex-col overflow-y-auto px-6 pb-11 pt-[52px] sm:px-12 xl:px-20 short:pb-5 short:pt-6">
         <div className="flex items-center justify-between gap-4">
           <Link href="/" aria-label="Eve — לעמוד הבית">
             <Wordmark tone="solid" className="text-[30px]" />
@@ -60,9 +54,8 @@ export function AuthShell({
           <ThemeToggle />
         </div>
 
-        <div className="flex flex-1 flex-col justify-center py-6 sm:py-10 short:py-4">
+        <div className="flex flex-1 flex-col justify-center py-10 short:py-4">
           <div className={`w-full ${wide ? "max-w-[480px]" : "max-w-[400px]"}`}>
-            {band && <div className="mb-6 lg:hidden short:hidden">{band}</div>}
             <h1
               className={`font-display font-extrabold text-ink ${
                 hero ? "text-display-xl short:text-display" : "text-display short:text-h1"
@@ -85,7 +78,7 @@ export function AuthShell({
       </section>
 
       <aside className="hidden min-h-0 p-6 ps-0 lg:block print:hidden">
-        {art ?? <AuthArt />}
+        <AuthArt />
       </aside>
     </main>
   );

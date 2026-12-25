@@ -2,8 +2,6 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireOrgKind } from "@/lib/auth/guard";
 import { fetchIncomingOrders } from "@/lib/orders/actions";
-import { FirstSteps } from "@/components/first-steps";
-import { firstStepsOf } from "@/lib/onboarding/reads";
 import { OrdersScreen } from "./orders-screen";
 
 export const metadata: Metadata = { title: "Orders" };
@@ -13,17 +11,5 @@ export const metadata: Metadata = { title: "Orders" };
 export default async function OrdersPage() {
   const session = await requireOrgKind(["studio", "supplier"]);
   if (session.organizationKind !== "supplier") redirect("/suppliers");
-  const data = fetchIncomingOrders();
-  const firstSteps = await firstStepsOf(session);
-  return (
-    <>
-      {/* A supplier's home is this page, so its first steps stand here (the dashboard's do there). */}
-      {firstSteps && (
-        <div className="px-8 pt-6">
-          <FirstSteps list={firstSteps} />
-        </div>
-      )}
-      <OrdersScreen data={data} />
-    </>
-  );
+  return <OrdersScreen data={fetchIncomingOrders()} />;
 }

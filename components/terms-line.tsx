@@ -20,7 +20,7 @@ export function TermsLine({ checked, onChange, error }: { checked: boolean; onCh
           onChange={(e) => onChange(e.target.checked)}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? "terms-error" : undefined}
-          className={`mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-ink)] ${error ? "rounded-[3px] outline-2 outline-offset-2 outline-alert" : ""}`}
+          className={`mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)] ${error ? "rounded-[3px] outline-2 outline-offset-2 outline-alert" : ""}`}
         />
         <span>
           קראתי והסכמתי ל

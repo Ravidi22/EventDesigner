@@ -47,9 +47,6 @@ function VenueAvatar({
   );
 }
 
-/** A new studio has no hall yet: the trigger says what it opens to, instead of standing empty. */
-const NO_VENUE = "הוספת מתחם ראשון";
-
 // The venue switcher — sits under the wordmark, scopes the whole shell to one business
 // location. `collapsed` swaps the labeled trigger for an icon-only puck (icon rail mode).
 export function VenueSwitcher({
@@ -194,8 +191,8 @@ export function VenueSwitcher({
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={collapsed ? (active ? `אולם נבחר: ${active.name}` : NO_VENUE) : undefined}
-        title={collapsed ? (active?.name ?? NO_VENUE) : undefined}
+        aria-label={collapsed ? `אולם נבחר: ${active?.name ?? ""}` : undefined}
+        title={collapsed ? active?.name : undefined}
         onClick={() => (open ? closeMenu() : setOpen(true))}
         className={
           "flex w-full items-center gap-2.5 rounded-md border border-border bg-canvas text-start transition-colors hover:border-accent-line " +
@@ -205,13 +202,11 @@ export function VenueSwitcher({
         {active ? (
           <VenueAvatar venue={active} tone="solid" size="lg" />
         ) : (
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-dashed border-control-line-hover text-ink-soft">
-            <Plus className="h-4 w-4" strokeWidth={1.6} aria-hidden />
-          </span>
+          <span className="h-10 w-10 shrink-0 rounded-full bg-accent-tint" />
         )}
         {!collapsed && (
           <>
-            <span className={`flex-1 truncate text-sm font-medium ${active ? "text-ink" : "text-ink-soft"}`}>{active?.name ?? NO_VENUE}</span>
+            <span className="flex-1 truncate text-sm font-medium text-ink">{active?.name}</span>
             <ChevronDown
               className={"h-4 w-4 shrink-0 text-muted transition-transform duration-150 " + (open ? "rotate-180" : "")}
               strokeWidth={2}

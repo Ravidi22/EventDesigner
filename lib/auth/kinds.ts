@@ -62,20 +62,18 @@ export const CHOICE_OF: Record<SignupChoice, { kind: AccountKind; orgKind?: OrgK
   client: { kind: "client" },
 };
 
-/** What each business is called when a person picks theirs (/welcome). The BUSINESS is named, not the
- *  person: "מעצב" and "אני מוכר" guess who is reading. */
 export const CHOICE_LABEL: Record<SignupChoice, string> = {
-  designer: "סטודיו לעיצוב אירועים",
-  supplier: "ספק ציוד לאירועים",
-  venue: "אולם או מתחם אירועים",
-  client: "בעלי אירוע",
+  designer: "מעצב אירועים",
+  supplier: "ספק",
+  venue: "בעל אולם / מתחם אירועים",
+  client: "בעל אירוע",
 };
 
 export const CHOICE_HINT: Record<SignupChoice, string> = {
-  designer: "סקיצות, קטלוג, הצעות מחיר ולוח הפקה.",
-  supplier: "קטלוג שמעצבים מזמינים ממנו, וההזמנות שמגיעות.",
-  venue: "היומן, ההזמנות, התפריטים והחשבונות של המקום.",
-  client: "הסקיצה והתוכנית שהוכנו לאירוע שלכם.",
+  designer: "אני מעצב אירועים — הקטלוג, המתחמים והאירועים שלי מנוהלים כאן.",
+  supplier: "אני מוכר או משכיר ציוד לאירועים — אני מפרסם קטלוג ומקבל הזמנות ממעצבים.",
+  venue: "יש לי אולם או גן אירועים — היומן, ההזמנות, התפריטים והחשבונות של המקום מנוהלים כאן.",
+  client: "יש לי אירוע קרוב — אני רוצה לראות את הסקיצה והתוכנית שהמעצב הכין.",
 };
 
 /** Where a studio account lands by its organisation's kind. A supplier has no dashboard: their

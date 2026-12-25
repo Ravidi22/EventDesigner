@@ -120,14 +120,6 @@ inline script in `<head>` (lib/theme/script.ts) before the first paint. `ThemeTo
 profile card, the account screens) flips paper ↔ ink; `ThemeField` (/settings › פרופיל וכניסה) offers
 the third choice, "לפי המכשיר". A component that draws differently in the dark reads `useTheme()`.
 
-- **The lights turn from the control that was pressed.** `setThemeChoice(choice, from)` opens the new
-  theme as a circle from `from` (a view transition). No element, no API or reduced motion: at once.
-- **`ThemePicker`** (components/theme-picker.tsx) is the full choice, one hall by day and by evening,
-  each drawn in its own `data-theme` island. /welcome's last step and `ThemeField` both use it.
-- The browser's bar (`theme-color`), native controls (`color-scheme`) and the other open tabs follow.
-- `npm run check:theme` holds it: the light island equals `@theme`, the dark answers every colour,
-  and every text colour passes AA on its grounds in both. A new colour gets both values there.
-
 ## 3. Typography
 
 | Step | Size / line / weight | Use |
@@ -194,11 +186,6 @@ foot) beside the drawing — `components/auth-art/`:
 
 Both stop on the finished picture under reduced motion. The landing's first screen shows the same
 drawing.
-
-**/welcome is the same moment, answering back** (`welcome-sheet.tsx`): one hall read as a venue's empty
-plan, a studio's dressed one or a supplier's pieces. The title block fills with the name as it is typed,
-the last step lights it by day or evening, and opening the business opens its doors. On a phone the
-sheet is a band over the form (`AuthShell`'s `band`).
 
 Motion: one curve, `cubic-bezier(.22,1,.36,1)` (`ease-fluid`); 160 ms a press · 320 ms a state · 720 ms
 a page.
