@@ -11,7 +11,7 @@ import { isShortcut, isTypingTarget } from "@/lib/keyboard";
 
 const MAX_HISTORY = 50;
 
-interface Stack<T> {
+export interface Stack<T> {
   past: T[];
   present: T;
   future: T[];
@@ -41,6 +41,35 @@ const apply = <T,>(next: T | ((prev: T) => T), prev: T): T =>
   typeof next === "function" ? (next as (p: T) => T)(prev) : next;
 const push = <T,>(past: T[], present: T) => [...past, present].slice(-MAX_HISTORY);
 
+/** One thing done to the history, as data: what each writer below does to the stack (EVE-167 —
+ *  check:colour-writes replays a colour drag through these, so it drives the hook's own rules). */
+export type HistoryOp<T> =
+  | { type: "set"; next: T | ((prev: T) => T) }
+  | { type: "amend"; next: T | ((prev: T) => T) }
+  | { type: "commit" }
+  | { type: "undo" }
+  | { type: "redo" };
+
+/** The stack after one op. `wasOpen` is whether a gesture was open BEFORE it; the hook reads that
+ *  outside its updater (see `amend`), so it is handed in, never kept by the updater. */
+export function stackAfter<T>(s: Stack<T>, op: HistoryOp<T>, wasOpen: boolean): Stack<T> {
+  switch (op.type) {
+    case "set":
+      return { past: push(s.past, s.present), present: apply(op.next, s.present), future: [] };
+    case "amend":
+      return wasOpen ? { ...s, present: apply(op.next, s.present) } : { past: push(s.past, s.present), present: apply(op.next, s.present), future: [] };
+    case "commit":
+      return s;
+    case "undo":
+      return s.past.length === 0 ? s : { past: s.past.slice(0, -1), present: s.past[s.past.length - 1], future: [s.present, ...s.future] };
+    case "redo":
+      return s.future.length === 0 ? s : { past: push(s.past, s.present), present: s.future[0], future: s.future.slice(1) };
+  }
+}
+
+/** Whether a gesture is open after an op: an amend opens one (or keeps it open), anything else closes it. */
+export const gestureOpenAfter = (op: HistoryOp<unknown>["type"]): boolean => op === "amend";
+
 export function useHistory<T>(initial: T | (() => T), opts: { keyboard?: boolean } = {}): History<T> {
   const [stack, setStack] = useState<Stack<T>>(() => ({
     past: [],
@@ -54,24 +83,23 @@ export function useHistory<T>(initial: T | (() => T), opts: { keyboard?: boolean
   const before = useRef<Stack<T> | null>(null);
 
   const set = useCallback((next: T | ((prev: T) => T)) => {
-    open.current = false;
-    setStack((s) => ({ past: push(s.past, s.present), present: apply(next, s.present), future: [] }));
+    open.current = gestureOpenAfter("set");
+    setStack((s) => stackAfter(s, { type: "set", next }, false));
   }, []);
 
   const amend = useCallback((next: T | ((prev: T) => T)) => {
     // The flag flips outside the updater: React may invoke an updater twice, and the second run
     // must not see a gesture the first one opened and conclude it has already pushed.
     const wasOpen = open.current;
-    open.current = true;
+    open.current = gestureOpenAfter("amend");
     setStack((s) => {
-      if (wasOpen) return { ...s, present: apply(next, s.present) };
-      before.current = s;
-      return { past: push(s.past, s.present), present: apply(next, s.present), future: [] };
+      if (!wasOpen) before.current = s;
+      return stackAfter(s, { type: "amend", next }, wasOpen);
     });
   }, []);
 
   const commit = useCallback(() => {
-    open.current = false;
+    open.current = gestureOpenAfter("commit");
   }, []);
 
   const cancel = useCallback(() => {
@@ -87,19 +115,13 @@ export function useHistory<T>(initial: T | (() => T), opts: { keyboard?: boolean
   }, []);
 
   const undo = useCallback(() => {
-    open.current = false;
-    setStack((s) =>
-      s.past.length === 0
-        ? s
-        : { past: s.past.slice(0, -1), present: s.past[s.past.length - 1], future: [s.present, ...s.future] },
-    );
+    open.current = gestureOpenAfter("undo");
+    setStack((s) => stackAfter(s, { type: "undo" }, false));
   }, []);
 
   const redo = useCallback(() => {
-    open.current = false;
-    setStack((s) =>
-      s.future.length === 0 ? s : { past: push(s.past, s.present), present: s.future[0], future: s.future.slice(1) },
-    );
+    open.current = gestureOpenAfter("redo");
+    setStack((s) => stackAfter(s, { type: "redo" }, false));
   }, []);
 
   // Ctrl/Cmd+Z and Ctrl+Y / Ctrl+Shift+Z, matching the outline editor's own bindings so the two
