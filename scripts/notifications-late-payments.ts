@@ -7,13 +7,15 @@
 // A DRY RUN unless --yes: prints what it would announce.
 // It MAILS REAL PEOPLE, so it refuses any database but this machine's, unless --prod-ok AND
 // DATABASE_URL is exactly PROD_DIRECT_URL — the same door as accounts:erase-due. Develop's Neon
-// branch holds real studios and is never swept from here.
+// branch holds real studios and is never swept from here. "This machine" is read the way the DRIVER
+// reads the URL (sweepTarget, lib/db/local-url.ts, PR #120 review S2); the production door is an exact
+// match of the whole string, as it always was.
 import { config } from "dotenv";
 import { israelToday } from "@/lib/billing/rules";
+import { dialledHosts, sweepTarget } from "@/lib/db/local-url";
 config({ path: ".env.local" });
 config();
 
-const LOCAL = ["localhost", "127.0.0.1", "::1", "[::1]"];
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function arg(name: string): string | undefined {
@@ -24,12 +26,12 @@ function arg(name: string): string | undefined {
 async function main() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not set");
-  const host = new URL(url).hostname;
-  const prod = process.argv.includes("--prod-ok") && !!process.env.PROD_DIRECT_URL && url === process.env.PROD_DIRECT_URL;
-  if (!LOCAL.includes(host) && !prod) {
-    console.error(`DATABASE_URL points at ${host}. This sweep mails real people: local only, or --prod-ok with DATABASE_URL set to PROD_DIRECT_URL.`);
+  const where = sweepTarget(url, process.argv.includes("--prod-ok"), process.env.PROD_DIRECT_URL);
+  if ("refused" in where) {
+    console.error(`${where.refused}. This sweep mails real people: local only, or --prod-ok with DATABASE_URL set to PROD_DIRECT_URL.`);
     process.exit(2);
   }
+  const host = where.target === "production" ? "PRODUCTION" : dialledHosts(url).join(",");
   // The Israeli day, the one לגבייה reads (israelToday, lib/billing/rules.ts) — never UTC's.
   const today = arg("--today") ?? israelToday();
   if (!ISO_DATE.test(today)) throw new Error("--today must be yyyy-mm-dd");
@@ -37,7 +39,7 @@ async function main() {
 
   const { findLatePayments, announceLatePayments } = await import("@/lib/notifications/late-payments");
   const { emailEnabled } = await import("@/lib/email/config");
-  console.log(`database: ${prod ? "PRODUCTION" : host} · today: ${today} · email: ${emailEnabled() ? "on" : "off (bell only)"}`);
+  console.log(`database: ${host} · today: ${today} · email: ${emailEnabled() ? "on" : "off (bell only)"}`);
 
   const found = await findLatePayments(today);
   if (found.length === 0) console.log("nothing new is late");
