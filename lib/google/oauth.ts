@@ -7,6 +7,7 @@
 // only React can dispatch — there is nothing for Google to redirect to. See
 // app/api/google/callback/route.ts, which is deliberately the only route handler this feature adds.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { refuseInView } from "@/lib/admin/in-view";
 import { GOOGLE_SCOPES, requireGoogleConfig, type GoogleConfig } from "./config";
 
 const AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -116,6 +117,7 @@ export function authorizationUrl(state: string, config: GoogleConfig = requireGo
  * row that works for an hour — see `connectGoogle` in ./actions.ts.
  */
 export async function exchangeCode(code: string, config: GoogleConfig = requireGoogleConfig()): Promise<GoogleTokens> {
+  refuseInView();
   const response = await fetch(TOKEN_ENDPOINT, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -154,6 +156,7 @@ export async function refreshAccessToken(
   refreshToken: string,
   config: GoogleConfig = requireGoogleConfig(),
 ): Promise<GoogleTokens> {
+  refuseInView();
   const response = await fetch(TOKEN_ENDPOINT, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },

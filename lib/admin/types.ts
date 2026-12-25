@@ -63,6 +63,16 @@ export interface BusinessDetail {
   isOperatorsOwn: boolean;
 }
 
+/** One view-as in the יומן צפייה tab: who looked, at which business, when, and for how long. */
+export interface ViewRow {
+  id: string;
+  operator: { name: string | null; email: string };
+  business: { id: string; name: string };
+  startedAt: string;
+  /** Whole minutes; null while the view is live. */
+  minutes: number | null;
+}
+
 export interface StorageUse {
   files: number;
   bytes: number;

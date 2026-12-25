@@ -13,6 +13,7 @@
 // ⚠ SERVER ONLY.
 import { cookies, headers } from "next/headers";
 import { parseSetCookieHeader, toCookieOptions } from "better-auth/cookies";
+import { inViewAs } from "@/lib/admin/in-view";
 import { AUTH_BASE_PATH, auth, authOrigin } from "./auth";
 
 const FORWARDED = ["cookie", "user-agent", "x-forwarded-for", "x-real-ip", "accept-language"];
@@ -26,6 +27,10 @@ export type AuthCall<T> = { ok: true; data: T; cookies: Record<string, string> }
  *  a verification mail (EVE-41) is one: with a session, Better Auth's /send-verification-email answers
  *  EMAIL_MISMATCH unless the address is the caller's own. The rate limit still counts the caller's IP. */
 export async function callAuth<T = unknown>(path: string, body: Record<string, unknown>, opts: { anonymous?: boolean } = {}): Promise<AuthCall<T>> {
+  // Refused in an operator's view (EVE-41): Better Auth writes through its own handle, not the view's
+  // read-only one, and it would act on the cookie it is sent, which is the OPERATOR'S, while the
+  // action calling it believes the caller is the business's owner.
+  if (inViewAs()) return { ok: false, status: 403, code: "VIEW_ONLY" };
   const incoming = await headers();
   const outgoing = new Headers({ "content-type": "application/json", origin: authOrigin() });
   for (const name of FORWARDED) {

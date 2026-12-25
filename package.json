@@ -306,6 +306,7 @@
     "db:verify:isolation": "tsx lib/db/verify-isolation.ts",
     "db:verify:read-only": "tsx lib/db/verify-read-only.ts",
     "db:verify:admin": "tsx lib/admin/verify.ts",
+    "db:verify:view-as": "tsx lib/admin/verify-view-as.ts",
     "db:verify:library": "tsx lib/catalog/library-verify.ts",
     "db:verify:account": "tsx lib/account/verify.ts",
     "accounts:erase-due": "tsx scripts/accounts-erase-due.ts",
