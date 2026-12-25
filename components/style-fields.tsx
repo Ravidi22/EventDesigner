@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { X } from "lucide-react";
-import { withStyleChange, type ElementStyle, type DashPattern, type StyleChange, type StyleKey } from "@/lib/element-style";
+import type { ElementStyle, StyleKey } from "@/lib/element-style";
+import { DASH_MIXED, opacityStep, styleControls, type StyleSink } from "@/lib/style-controls";
 import { controlClassName, fieldLabelClassName } from "./control";
 import { NumberField } from "./number-field";
 import { Select, type SelectOption } from "./select";
@@ -20,7 +21,6 @@ const HEX_RE = /^[0-9a-fA-F]{0,6}$/;
  *  says it in words, the way the studio's block of mixed chairs does ("כיסאות שונים"); a number is a
  *  blank box with the dash placeholder, as a mixed rotation is (QuickTurn). */
 const MIXED_LABEL = "שונים";
-const MIXED_DASH = "__mixed";
 
 const toHex = (value: string | undefined) => (value ?? "").replace("#", "").toUpperCase();
 
@@ -42,6 +42,7 @@ export function ColorField({
   onClear,
   hideLabel = false,
   extraTab,
+  mixed = false,
   opacityMixed = false,
 }: {
   label: string;
@@ -50,8 +51,12 @@ export function ColorField({
   value: string | undefined;
   /** 0–1; undefined reads as fully opaque, same convention as resolveStyle's own default. */
   opacity: number | undefined;
-  /** The opacity differs across a multi-selection (EVE-187): the box is blank until one is typed,
-   *  which then reaches every member. */
+  /** The colour differs across a multi-selection (EVE-187): the code box is empty and says so
+   *  ("שונים"), and the opacity and the ✕ are offered as for a colour that is set, so one press takes
+   *  it away from every member (`styleControls`, lib/style-controls.ts). */
+  mixed?: boolean;
+  /** The opacity differs across a multi-selection: the box is blank ("—") until one is typed, which
+   *  then reaches every member, and its arrows do nothing (`opacityStep`). */
   opacityMixed?: boolean;
   emptyLabel: string;
   onChange: (value: string | undefined) => void;
@@ -68,7 +73,8 @@ export function ColorField({
    *  the ✕ used to do nothing. */
   onClear: () => void;
 }) {
-  const hasColor = value != null;
+  // A mixed colour is set on at least one member: its ✕ and its opacity are offered as for one that is set.
+  const hasColor = value != null || mixed;
   const focused = useRef(false);
   const [hexText, setHexText] = useState(() => toHex(value));
   useEffect(() => {
@@ -92,7 +98,7 @@ export function ColorField({
           type="text"
           dir="ltr"
           value={hexText}
-          placeholder={emptyLabel}
+          placeholder={mixed ? MIXED_LABEL : emptyLabel}
           onFocus={() => {
             focused.current = true;
           }}
@@ -127,13 +133,10 @@ export function ColorField({
                 onOpacityChange(Math.max(0, Math.min(100, n)) / 100);
               }}
               onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
-                if (e.key === "ArrowUp") {
-                  e.preventDefault();
-                  onOpacityChange(Math.min(100, pct + 5) / 100);
-                } else if (e.key === "ArrowDown") {
-                  e.preventDefault();
-                  onOpacityChange(Math.max(0, pct - 5) / 100);
-                }
+                if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+                e.preventDefault();
+                const next = opacityStep(opacity, opacityMixed, e.key === "ArrowUp" ? 1 : -1);
+                if (next !== null) onOpacityChange(next);
               }}
               aria-label={`${label} - שקיפות`}
               className="w-7 bg-transparent text-end text-xs nums text-ink placeholder:text-quiet"
@@ -179,10 +182,10 @@ export function StyleFields({
   /** The whole style after the edit, and beside it what the edit changed (EVE-187): a host that
    *  edits several styles at once writes the change alone onto each one's own (`featuresStyleWrite`,
    *  lib/venues/colour-writes.ts), never the shown style, which holds only what they share. */
-  onChange: (style: ElementStyle | undefined, change: StyleChange) => void;
+  onChange: StyleSink;
   /** A colour picker being dragged — every move, before the colour is settled; then `onCommit`.
    *  Absent, every move is an `onChange` (ColorField's onLive). */
-  onLiveChange?: (style: ElementStyle | undefined, change: StyleChange) => void;
+  onLiveChange?: StyleSink;
   /** The keys a multi-selection's members differ on (`sharedStyle`, lib/element-style.ts): each such
    *  field reads as mixed, and whatever is set in it reaches all of them. `style` is then what they
    *  share. */
@@ -202,27 +205,24 @@ export function StyleFields({
   emptyLabel?: string;
 }) {
   const id = useId();
-  // The change laid over the style shown (`withStyleChange` drops what it takes away, and an
-  // all-cleared style collapses back to `undefined` instead of leaving an empty `{}` in the saved
-  // document), handed on with the change itself.
-  const patch = (p: StyleChange, to: (style: ElementStyle | undefined, change: StyleChange) => void = onChange) => to(withStyleChange(style, p), p);
-  const isMixed = (key: StyleKey) => mixed?.has(key) ?? false;
-  const live = (key: "fill" | "stroke") => (onLiveChange ? (v: string) => patch({ [key]: v }, onLiveChange) : undefined);
+  // What each control sends is built in lib/style-controls.ts, pure, so a check drives it.
+  const c = styleControls(style, mixed, onChange, onLiveChange);
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-2.5">
       {!lineOnly && (
         <ColorField
           label={fillLabel}
-          value={style?.fill}
-          opacity={style?.fillOpacity}
-          opacityMixed={isMixed("fillOpacity")}
-          emptyLabel={isMixed("fill") ? MIXED_LABEL : emptyLabel}
-          onChange={(v) => patch({ fill: v })}
-          onLive={live("fill")}
+          value={c.fill.value}
+          opacity={c.fill.opacity}
+          mixed={c.fill.mixed}
+          opacityMixed={c.fill.opacityMixed}
+          emptyLabel={emptyLabel}
+          onChange={c.fill.pick}
+          onLive={c.fill.live}
           onCommit={onCommit}
-          onOpacityChange={(v) => patch({ fillOpacity: v })}
-          onClear={() => patch({ fill: undefined, fillOpacity: undefined })}
+          onOpacityChange={c.fill.setOpacity}
+          onClear={c.fill.clear}
           extraTab={fillExtraTab}
         />
       )}
@@ -230,15 +230,16 @@ export function StyleFields({
         <>
           <ColorField
             label={strokeLabel}
-            value={style?.stroke}
-            opacity={style?.strokeOpacity}
-            opacityMixed={isMixed("strokeOpacity")}
-            emptyLabel={isMixed("stroke") ? MIXED_LABEL : emptyLabel}
-            onChange={(v) => patch({ stroke: v })}
-            onLive={live("stroke")}
+            value={c.stroke.value}
+            opacity={c.stroke.opacity}
+            mixed={c.stroke.mixed}
+            opacityMixed={c.stroke.opacityMixed}
+            emptyLabel={emptyLabel}
+            onChange={c.stroke.pick}
+            onLive={c.stroke.live}
             onCommit={onCommit}
-            onOpacityChange={(v) => patch({ strokeOpacity: v })}
-            onClear={() => patch({ stroke: undefined, strokeOpacity: undefined })}
+            onOpacityChange={c.stroke.setOpacity}
+            onClear={c.stroke.clear}
           />
           {/* Side by side, each label over its field, the two halves of the panel's width. */}
           <div className="grid grid-cols-2 gap-2">
@@ -251,19 +252,18 @@ export function StyleFields({
                 decimals={1}
                 min={0.5}
                 step={0.5}
-                value={style?.strokeWidthPx ?? strokeWidthDefault}
-                blank={isMixed("strokeWidthPx")}
-                placeholder={isMixed("strokeWidthPx") ? "—" : undefined}
-                onChange={(v) => patch({ strokeWidthPx: v })}
+                value={c.width.value ?? strokeWidthDefault}
+                mixed={c.width.mixed}
+                onChange={c.width.set}
                 className="w-full"
               />
             </div>
             <div className="min-w-0">
               <span className={fieldLabelClassName}>סגנון קו</span>
               <Select
-                value={isMixed("dash") ? MIXED_DASH : (style?.dash ?? "solid")}
-                onChange={(v) => v !== MIXED_DASH && patch({ dash: v === "solid" ? undefined : (v as DashPattern) })}
-                options={isMixed("dash") ? [{ value: MIXED_DASH, label: MIXED_LABEL }, ...DASH_OPTIONS] : DASH_OPTIONS}
+                value={c.dash.value}
+                onChange={c.dash.pick}
+                options={c.dash.mixed ? [{ value: DASH_MIXED, label: MIXED_LABEL }, ...DASH_OPTIONS] : DASH_OPTIONS}
                 className="w-full"
                 aria-label="סגנון קו"
               />
