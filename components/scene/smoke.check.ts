@@ -3,10 +3,10 @@
 // faces), plane facing, holes, the tilt rule, the torus, the cache and its far box, the materials
 // table (with the floors' polygon offset), the viewer's pure rules (lights, LOD, floor ranks) and
 // the camera's inverse mapping.
-import { BackSide, DoubleSide, FrontSide, Matrix4, ShaderLib, SRGBColorSpace, Texture, Vector3, type DataTexture } from "three";
+import { AddEquation, BackSide, CustomBlending, DoubleSide, FrontSide, Matrix4, OneFactor, OneMinusSrcAlphaFactor, ShaderLib, SRGBColorSpace, Texture, Vector3, ZeroFactor, type DataTexture, type Material } from "three";
 import { GeometryCache, bodyGeometry, geometrySignature, partGeometry, proxyGeometry } from "@/components/scene/scene-geometry";
 import { previewScene } from "@/components/scene/preview-scene";
-import { glassCloud, INSIDE_GLASS_ORDER, isPhysicalGlass, MaterialCache, SHADOW_SHARE_ANCHOR, tint, wearPhoto, withLitFalloff, withShadowShare } from "@/components/scene/scene-materials";
+import { bleedClear, glassCloud, INSIDE_GLASS_ORDER, isPhysicalGlass, MaterialCache, refsOf, SHADOW_SHARE_ANCHOR, SURFACE_LONG_SIDE, tint, wearPhoto, withLitFalloff, withShadowShare, type PictureLoader } from "@/components/scene/scene-materials";
 import { GLOW_BY_MOOD, LIT_BY_MOOD, SHINE_ROUGHNESS, shineApplies, splitMirrored } from "@/components/scene/scene-rules";
 import { SET_MIRROR, instanceMatrix, instanceMatrixIn } from "@/components/scene/drawn-bodies";
 import { CHAIR_BOX_MM, floorRank, intensityOf, lightDistanceM, lodVisibility, pickLit, polygonOffsetOf, renderOrderOf } from "@/components/scene/scene-rules";
@@ -41,7 +41,7 @@ import { toWorld } from "@/lib/scene/frame";
 import { blendRig, fadeStep, INDOOR_FADE_S, indoorTarget, mixHex, RIGS, roofsOf, toLightPlan, type Roof } from "@/components/scene/light-rig";
 import { castsShadow, CRYSTAL_OPACITY, drawnOpacity, GLASS_OPACITY, seeThrough, shadowShare, surfaceDetailOf } from "@/components/scene/scene-rules";
 import { MOODS } from "@/lib/scene/types";
-import { DEFAULT_FOV_DEG, vec3, type BodyNode, type MaterialKind, type Part, type Transform } from "@/lib/scene/types";
+import { DEFAULT_FOV_DEG, vec3, type BodyNode, type MaterialKind, type MaterialRef, type Part, type Transform } from "@/lib/scene/types";
 
 let failed = 0;
 const assert = (ok: boolean, msg: string) => {
@@ -468,7 +468,262 @@ assert(materials.get(paving, false) === floorMat, "materials: rank 0 is the plai
   wearPhoto(film, logo);
   assert(film.map === logo && film.version === version && near(film.alphaTest, 0.5), "…the picture takes its place on arrival — no needsUpdate, the program compiled behind the gate stays");
 }
+// A cut-out's ALPHA is laid over what is under it (EVE-169): coverage leaves the smoothed alpha in the
+// pixel, and the live canvas is see-through, so a cut edge under 1 showed the PAGE — a light, dotted rim
+// round a print on a white page (green on a green one). Its colour replaces what is under it, as an
+// opaque thing's does; its alpha is a + under × (1 − a): 1 over the rug or the sky. The leaf cards too.
+{
+  const alphaOver = (m: Material) =>
+    m.blending === CustomBlending &&
+    m.blendEquation === AddEquation && m.blendSrc === OneFactor && m.blendDst === ZeroFactor &&
+    m.blendEquationAlpha === AddEquation && m.blendSrcAlpha === OneFactor && m.blendDstAlpha === OneMinusSrcAlphaFactor &&
+    !m.transparent && m.alphaToCoverage;
+  const film = materials.get({ colour: "#ffffff", kind: "fabric", image: { url: "/api/files/org/product/logo.png", fit: "stretch" }, imageAlpha: true }, false);
+  assert(alphaOver(film), "a print's film: colour replaced, alpha laid over the rug's — never the page through its cut edge");
+  const leaves = materials.get({ colour: "#5d7a4a", kind: "leaves" }, false);
+  assert(alphaOver(leaves) && near(leaves.alphaTest, 0.5), "a leaf card: cut the same way, its alpha over the sky's");
+  // A JPEG print (EVE-169 #3): a film over the rug like any print — CLEAR until its picture is in (it
+  // drew a near-black rectangle while it loaded), then the photo, which has no clear pixel to cut.
+  const jpeg = materials.get({ colour: "#ffffff", kind: "fabric", image: { url: "/api/files/org/product/photo.jpg", fit: "stretch" }, imageAlpha: true }, false);
+  const held = jpeg.map as DataTexture | null;
+  assert(alphaOver(jpeg) && !!held?.isDataTexture && Array.from(held.image.data as Uint8Array).join() === "0,0,0,0", "a JPEG print: the rug shows through it until the photo is in, never black");
+  // …and what is under it is opaque whatever the draw order: the sky is drawn LAST (renderOrder 1000),
+  // and three sorts the opaque pass by material, so a leaf card against the sky, or a print whose
+  // material is older than its rug's, is drawn over the CLEAR. The live viewer clears opaque (the sky
+  // covers every pixel anyway); headless, a leaf edge against the sky still let the page through.
+  // Read as CODE: comments out first, so a commented-out call is no call (PR #114's review).
+  const viewer = readFileSync("components/scene/scene-viewer.tsx", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  const createdAt = viewer.indexOf("onCreated={({ gl }) => {");
+  const created = createdAt < 0 ? "" : viewer.slice(createdAt, viewer.indexOf("}}", createdAt));
+  assert(/^\s*gl\.setClearAlpha\(1\);/m.test(created), "the live viewer clears to an opaque alpha: a cut edge drawn before the sky is laid over 1, never the page");
+}
+// A SURFACE'S own picture (MaterialRef.image without imageAlpha — a catalog rug's, a tablecloth's, a
+// part's; EVE-165) lies over the surface's OWN colour: nothing is under a surface to show, so a clear
+// PNG's clear pixels (stored black) show the colour, as on the plan — never a black square, never cut.
+// Until the picture is in (and in Node, for good) it is the colour's 1×1 swatch, a JPEG's too.
+{
+  const rugRef = { colour: "#d8c7a4", kind: "fabric", image: { url: "/api/files/org/product/rug.png", fit: "stretch" } } as const;
+  const rug = materials.get(rugRef, false);
+  const swatch = rug.map as DataTexture | null;
+  assert(
+    !!swatch?.isDataTexture && Array.from(swatch.image.data as Uint8Array).join() === "216,199,164,255" && rug.color.getHexString() === "ffffff",
+    "a clear PNG on a rug's surface: its colour's 1×1 map over white until the picture (laid over that colour) is in — it drew black",
+  );
+  assert(!rug.transparent && rug.alphaTest === 0 && !rug.alphaToCoverage && rug.blending !== CustomBlending, "…opaque, never cut out: nothing is under a surface");
+  const cloth = materials.get({ colour: "#f2e6e9", kind: "fabric", image: { url: "/api/files/org/product/damask.png", fit: "tile", tileMm: 400 } }, false);
+  assert(Array.from((cloth.map as DataTexture).image.data as Uint8Array).join() === "242,230,233,255", "a tablecloth's clear PNG tile: the cloth's colour until it is in");
+  const photo = materials.get({ colour: "#8b2d3a", kind: "matte", image: { url: "/api/files/org/product/wood.jpg", fit: "tile", tileMm: 600 } }, false);
+  assert(Array.from((photo.map as DataTexture).image.data as Uint8Array).join() === "139,45,58,255", "a JPEG surface: its colour until it is in (it drew black while it loaded)");
+  const version = rug.version;
+  const arrived = new Texture();
+  wearPhoto(rug, arrived);
+  assert(rug.map === arrived && rug.version === version, "…the picture takes the swatch's place on arrival, no recompile");
+}
+// A print's picture is laid with its clear texels' colour BLED in from the logo (`bleedClear`), every
+// alpha kept: the GPU's filtering and mipmaps no longer mix the stored black into the cut edge — the
+// dark rim at a distance and at grazing angles (PR #101's review).
+{
+  const W = 4;
+  const px = new Uint8ClampedArray(W * W * 4);
+  const at = (x: number, y: number) => (y * W + x) * 4;
+  px.set([200, 40, 20, 255], at(1, 1));
+  px.set([10, 220, 30, 128], at(2, 1));
+  bleedClear(px, W, W);
+  const clearOk = [0, 1, 2, 3].every((y) => [0, 1, 2, 3].every((x) => (x === 1 || x === 2) && y === 1 ? true : px[at(x, y) + 3] === 0 && px[at(x, y)] > 0));
+  assert(clearOk, "bleed: every clear texel takes a colour from the covered ones, and stays clear");
+  assert(px.slice(at(1, 1), at(1, 1) + 4).join() === "200,40,20,255" && px.slice(at(2, 1), at(2, 1) + 4).join() === "10,220,30,128", "bleed: a covered texel, whole or partly, keeps its own colour and alpha");
+  const near1 = px.slice(at(0, 1), at(0, 1) + 3);
+  assert(near1[0] > near1[1], `bleed: a clear texel beside the red one leans red (got ${near1.join()})`);
+  const blank = new Uint8ClampedArray(16);
+  bleedClear(blank, 2, 2);
+  assert(blank.every((v) => v === 0), "bleed: a picture with no cover at all is left as it is");
+  const solid = new Uint8ClampedArray([1, 2, 3, 255, 4, 5, 6, 255]);
+  bleedClear(solid, 2, 1);
+  assert(solid.join() === "1,2,3,255,4,5,6,255", "bleed: a picture with no clear texel is left as it is");
+}
 materials.dispose();
+
+// --- the BROWSER path of a designer's picture (PR #114's review): a stand-in `document` (a canvas
+// whose 2D context really fills, composites and reads its pixels) and a stand-in loader, so what a
+// picture is MADE into is seen, not only the 1×1 swatch Node wears for good ---
+{
+  type Px = { width: number; height: number; data?: Uint8ClampedArray };
+  const hex = (s: string) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
+  let canvases = 0;
+  class FakeCtx {
+    fillStyle = "#000000";
+    readonly px: Uint8ClampedArray;
+    constructor(readonly canvas: FakeCanvas) {
+      this.px = new Uint8ClampedArray(canvas.width * canvas.height * 4);
+    }
+    fillRect(): void {
+      // A colour no device can draw — the check's stand-in for a canvas that throws (#4).
+      if (this.fillStyle === "#ff00ff") throw new Error("no canvas");
+      const [r, g, b] = hex(this.fillStyle);
+      for (let i = 0; i < this.px.length; i += 4) this.px.set([r, g, b, 255], i);
+    }
+    drawImage(image: Px, _x: number, _y: number, w: number, h: number): void {
+      if (!image.data || image.width !== w || image.height !== h) return;
+      for (let i = 0; i < this.px.length; i += 4) {
+        const a = image.data[i + 3] / 255;
+        const da = this.px[i + 3] / 255;
+        const oa = a + da * (1 - a);
+        for (let k = 0; k < 3; k++) this.px[i + k] = oa === 0 ? 0 : Math.round((image.data[i + k] * a + this.px[i + k] * da * (1 - a)) / oa);
+        this.px[i + 3] = Math.round(oa * 255);
+      }
+    }
+    getImageData(_x: number, _y: number, w: number, h: number) {
+      return { data: this.px.slice(), width: w, height: h };
+    }
+  }
+  class FakeCanvas {
+    width = 0;
+    height = 0;
+    ctx: FakeCtx | null = null;
+    getContext(): FakeCtx {
+      this.ctx ??= new FakeCtx(this);
+      return this.ctx;
+    }
+  }
+  const host = globalThis as { document?: unknown };
+  host.document = {
+    createElement: () => {
+      canvases++;
+      return new FakeCanvas();
+    },
+  };
+  // Pictures by name: a clear PNG tile (one covered texel, one half, two clear), a logo, a photo.
+  const tile: Px = { width: 2, height: 2, data: new Uint8ClampedArray([200, 30, 30, 255, 0, 0, 0, 0, 0, 0, 200, 128, 0, 0, 0, 0]) };
+  const logo: Px = { width: 4, height: 4, data: new Uint8ClampedArray(64) };
+  logo.data!.set([240, 230, 210, 255], (1 * 4 + 1) * 4);
+  const pictures: Record<string, Px> = { "damask.png": tile, "logo.png": logo, "wood.jpg": { width: 2, height: 2 }, "big.png": { width: 4096, height: 2048 } };
+  const loads: { url: string; texture: Texture; arrive: () => void; fail: () => void }[] = [];
+  const loader = {
+    load(url: string, onLoad?: (t: Texture) => void, _progress?: unknown, onError?: (e: unknown) => void): Texture {
+      const texture = new Texture();
+      const name = url.slice(url.lastIndexOf("/") + 1);
+      loads.push({ url, texture, arrive: () => ((texture.image = pictures[name]), onLoad?.(texture)), fail: () => onError?.(new Error("404")) });
+      return texture;
+    },
+  } as unknown as PictureLoader;
+  const loadOf = (name: string) => loads.find((l) => l.url.endsWith(`/${name}`))!;
+  let redraws = 0;
+  const browser = new MaterialCache(() => redraws++, 4, false, loader);
+  const at = (c: FakeCanvas, x: number, y: number) => Array.from(c.ctx!.px.slice((y * c.width + x) * 4, (y * c.width + x) * 4 + 4)).join();
+  const swatchOf = (m: { map: Texture | null }) => Array.from(((m.map as DataTexture | null)?.image.data as Uint8Array | undefined) ?? []).join();
+
+  // A clear PNG tile on a cloth: its colour's swatch while it loads, then the picture laid OVER the
+  // colour — a clear texel IS the colour, never the black it stores — on the same program.
+  const clothRef = (colour: string) => ({ colour, kind: "fabric", image: { url: "/api/files/org/product/damask.png", fit: "tile", tileMm: 400 } }) as const;
+  const cloth = browser.get(clothRef("#f2e6e9"), false);
+  assert(swatchOf(cloth) === "242,230,233,255", "browser: a clear PNG on a cloth wears its colour's swatch while it loads");
+  const version = cloth.version;
+  loadOf("damask.png").arrive();
+  const over = cloth.map?.image instanceof FakeCanvas ? cloth.map.image : undefined;
+  assert(!!over && cloth.version === version && redraws === 1, "browser: …then the picture made over its colour takes the swatch's place, no recompile, and the frame is redrawn");
+  assert(!!over && at(over, 1, 0) === "242,230,233,255" && at(over, 1, 1) === "242,230,233,255", `browser: a clear texel is the cloth's colour, never black (got ${over ? at(over, 1, 0) : "none"})`);
+  assert(!!over && at(over, 0, 0) === "200,30,30,255" && at(over, 0, 1) === "121,115,216,255", `browser: a covered texel is the picture's, a half one laid over the colour (got ${over ? `${at(over, 0, 0)} / ${at(over, 0, 1)}` : "none"})`);
+  assert(cloth.map!.colorSpace === SRGBColorSpace && near(cloth.map!.repeat.x, 2.5), "browser: …laid at its tile (40 cm) in sRGB");
+  // A JPEG on a surface has no clear pixel: worn as it is, no canvas made.
+  const made = canvases;
+  const wood = browser.get({ colour: "#8b2d3a", kind: "matte", image: { url: "/api/files/org/product/wood.jpg", fit: "tile", tileMm: 600 } }, false);
+  loadOf("wood.jpg").arrive();
+  assert(wood.map === loadOf("wood.jpg").texture && canvases === made, "browser: a JPEG surface wears the photo as it is, no canvas");
+  // A picture that never comes leaves the colour for good.
+  const lost = browser.get({ colour: "#334455", kind: "fabric", image: { url: "/api/files/org/product/gone.png", fit: "stretch" } }, false);
+  loadOf("gone.png").fail();
+  assert(swatchOf(lost) === "51,68,85,255", "browser: a picture that fails to load leaves the surface its colour");
+  // A print: a film cut over the rug; once in, its CLEAR texels carry the logo's colour (bled), their
+  // alpha still 0, uploaded straight and the right way up as a loaded picture is.
+  const printRef: MaterialRef = { colour: "#ffffff", kind: "fabric", image: { url: "/api/files/org/product/logo.png", fit: "stretch" }, imageAlpha: true };
+  const film = browser.get(printRef, false);
+  assert(swatchOf(film) === "0,0,0,0", "browser: a print wears the clear swatch while it loads");
+  loadOf("logo.png").arrive();
+  const bledImage = film.map?.image as { data?: Uint8ClampedArray } | undefined;
+  const bled = bledImage?.data ? { data: bledImage.data } : undefined;
+  assert(!!bled?.data && film.map!.flipY && !film.map!.premultiplyAlpha, "browser: a print's picture goes up as its bytes, flipped and unpremultiplied (a canvas would premultiply the bleed away)");
+  assert(!!bled && bled.data[3] === 0 && bled.data[0] === 240 && bled.data[1] === 230 && bled.data[2] === 210, `browser: a print's clear texel carries the logo's colour, still clear (got ${bled ? Array.from(bled.data.slice(0, 4)).join() : "none"})`);
+  // A picture larger than the room needs: a surface's at most SURFACE_LONG_SIDE, a print's the upload's.
+  browser.get({ colour: "#ffffff", kind: "fabric", image: { url: "/api/files/org/product/big.png", fit: "stretch" } }, false);
+  browser.get({ colour: "#ffffff", kind: "fabric", image: { url: "/api/files/org/product/big.png", fit: "stretch" }, imageAlpha: true }, false);
+  const sized: FakeCanvas[] = [];
+  const createElement = (host.document as { createElement: () => FakeCanvas }).createElement;
+  (host.document as { createElement: () => FakeCanvas }).createElement = () => {
+    const c = createElement();
+    sized.push(c);
+    return c;
+  };
+  loadOf("big.png").arrive();
+  (host.document as { createElement: () => FakeCanvas }).createElement = createElement;
+  assert(sized.length === 2 && sized[0].width === SURFACE_LONG_SIDE && sized[0].height === SURFACE_LONG_SIDE / 2 && sized[1].width === 2400, `browser: a big surface picture is redrawn at ${SURFACE_LONG_SIDE}, a print at the upload's 2400 (got ${sized.map((c) => `${c.width}×${c.height}`).join(", ")})`);
+
+  // The SWEEP (PR #114's review): a colour tried on a cloth and left made a picture of its own, kept for
+  // the viewer's life. After each build, what the scene no longer wears goes — canvas, GPU copy, the
+  // materials made for it — and what it still wears stays, the same objects.
+  let freed = 0;
+  let current = cloth;
+  let currentRef: MaterialRef = clothRef("#f2e6e9");
+  const live = (...refs: MaterialRef[]) => refs;
+  browser.sweepPictures(live(currentRef, printRef));
+  assert(browser.get(printRef, false) === film && film.map?.image === bledImage, "browser sweep: a picture the scene still wears is kept, the same objects");
+  const before = canvases;
+  let sweptOk = true;
+  for (let i = 0; i < 20; i++) {
+    const ref = clothRef(`#${(0x204060 + i * 0x0a0b0c).toString(16).padStart(6, "0").slice(-6)}`);
+    const mat = browser.get(ref, false);
+    const was = current.map!;
+    was.addEventListener("dispose", () => freed++);
+    const canvas = was.image as FakeCanvas;
+    const gone = browser.sweepPictures(live(ref, printRef));
+    if (gone !== 1 || canvas.width !== 0 || browser.get(ref, false) !== mat) sweptOk = false;
+    current = mat;
+    currentRef = ref;
+  }
+  assert(sweptOk && freed === 20 && canvases - before === 20, `browser sweep: 20 colours tried on a cloth leave ONE picture made — each left one freed, its canvas emptied, its material let go; the live one kept (freed ${freed})`);
+  const first = browser.get(clothRef("#f2e6e9"), false);
+  assert(first !== cloth && first.map?.image instanceof FakeCanvas && first.map !== cloth.map, "browser sweep: a colour let go is made afresh when it comes back — its material was let go with its picture");
+  assert(loadOf("damask.png").texture.image === tile && browser.sweepPictures(live(currentRef, printRef)) === 1, "browser sweep: the source picture stays, for the next colour");
+  // A picture swept before its source is in draws nothing when it lands.
+  browser.get({ colour: "#abcdef", kind: "fabric", image: { url: "/api/files/org/product/late.png", fit: "stretch" } }, false);
+  browser.sweepPictures(live(currentRef));
+  pictures["late.png"] = tile;
+  const beforeLate = canvases;
+  loadOf("late.png").arrive();
+  assert(canvases === beforeLate, "browser sweep: a picture swept while its source loads makes nothing when the source lands");
+  // The scene's refs, as the sweep is handed them: every body's and every part's.
+  const body = { kind: "body", id: "b", material: clothRef("#111111"), instances: [], tag: { type: "tables" }, parts: [{ shape: "sphere", r: 1, at: vec3(0, 0, 0), material: clothRef("#222222") }, { shape: "sphere", r: 1, at: vec3(0, 0, 0) }] } as unknown as BodyNode;
+  assert([...refsOf([body])].map((r) => r.colour).join() === "#111111,#222222", "refsOf: a body's own ref and each part's own");
+  const nodes = readFileSync("components/scene/scene-nodes.tsx", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  assert(/caches\.material\.sweepPictures\(refsOf\(bodies\)\)/.test(nodes), "scene-nodes: the picture sweep runs after every build, beside the geometry's");
+
+  // A make that throws (a canvas the device cannot give) fails ITS picture alone: the source's other
+  // makes still run and the frame is still redrawn.
+  const warn = console.warn;
+  console.warn = () => {};
+  const broken = browser.get({ colour: "#ff00ff", kind: "fabric", image: { url: "/api/files/org/product/two.png", fit: "stretch" } }, false);
+  const fine = browser.get({ colour: "#00aa00", kind: "fabric", image: { url: "/api/files/org/product/two.png", fit: "stretch" } }, false);
+  pictures["two.png"] = tile;
+  const redrawn = redraws;
+  let escaped = false;
+  try {
+    loadOf("two.png").arrive();
+  } catch {
+    escaped = true;
+  }
+  console.warn = warn;
+  assert(!escaped && swatchOf(broken) === "255,0,255,255" && fine.map?.image instanceof FakeCanvas && redraws === redrawn + 1, "browser: a picture that cannot be drawn keeps its swatch, alone — the others are made and the frame redrawn");
+
+  // A viewer that unmounts before a picture lands makes nothing from it: no canvas, no bleed.
+  const gone = new MaterialCache(undefined, 4, false, loader);
+  gone.get({ colour: "#ffffff", kind: "fabric", image: { url: "/api/files/org/product/after.png", fit: "stretch" }, imageAlpha: true }, false);
+  gone.dispose();
+  pictures["after.png"] = logo;
+  const beforeAfter = canvases;
+  loadOf("after.png").arrive();
+  assert(canvases === beforeAfter, "browser: a picture landing after the viewer is gone makes nothing (dispose clears the makes)");
+  browser.dispose();
+  delete host.document;
+}
 
 // --- mirrored instances: drawn as a set of their own, right side out ---
 {
