@@ -5,35 +5,25 @@ description: Use when a script needs a throwaway local Postgres — any `npm run
 
 # A throwaway local Postgres (no Docker)
 
-`.env.local`'s `DATABASE_URL` is the Neon **develop** branch — real data. The `db:verify:*` scripts create and delete organisations and **refuse any non-local host**. When `docker compose up -d` is unavailable, run Postgres 18 from the scratchpad with `embedded-postgres`.
+`.env.local`'s `DATABASE_URL` is the Neon **develop** branch — real data. The `db:verify:*` scripts create and delete organisations and **refuse any non-local host**. When `docker compose up -d` is unavailable, start Postgres 18 with `npm run db:local`: the same script CI's isolation job uses (`scripts/local-postgres/server.ts`, EVE-174).
 
 ## Steps
 
-1. In a scratchpad folder: `npm i embedded-postgres@18.4.0-beta.17`. npm skips its postinstall; the Windows binaries are already there.
-2. `start.mjs`:
-
-```js
-import EmbeddedPostgres from "embedded-postgres";
-const pg = new EmbeddedPostgres({ databaseDir: "./data", user: "eve", password: "eve", port: 55432, persistent: true });
-await pg.initialise();          // first run only — skip once ./data exists
-await pg.start();
-// UTF8 explicitly: the server initialises in the machine's locale (WIN1255),
-// which refuses characters like "←" that CI and Neon accept.
-const client = pg.getPgClient(); await client.connect();
-await client.query(`create database eve_test encoding 'UTF8' template template0 lc_collate 'C' lc_ctype 'C'`).catch(() => {});
-await client.end();
-console.log("ready on 55432");
-```
-
-   Run it in the background.
-3. Migrate (drizzle.config's dotenv does not override variables already set):
-   `DATABASE_URL=postgres://eve:eve@127.0.0.1:55432/eve_test DIRECT_URL=postgres://eve:eve@127.0.0.1:55432/eve_test npx drizzle-kit migrate`
-4. Run: `DATABASE_URL=postgres://eve:eve@127.0.0.1:55432/eve_test npm run db:verify:isolation` (or `:account`, `:two-step`…).
+1. Once per checkout: `npm ci --prefix scripts/local-postgres`. That folder is its own package (the `embedded-postgres` binaries), kept out of the app's `node_modules` because drizzle-kit would migrate with its `pg`. A worktree whose `node_modules` is a junction still needs this, in the worktree.
+2. One URL, with a port and a folder of your own, for every step below (the script starts the server that URL names: user, password, port, database):
+   `export DATABASE_URL=postgres://eve:eve@127.0.0.1:55432/eve_test`
+3. `npm run db:local -- --dir <scratchpad>/pg`. On first use it initialises the folder (UTF8, locale C), then starts the server detached, creates the database, and returns once it accepts connections. No background task is needed.
+4. Migrate. `drizzle.config.ts` prefers `DIRECT_URL`, and its dotenv never overrides a variable already set, so set both:
+   `DIRECT_URL=$DATABASE_URL npm run db:migrate`
+5. Run: `npm run db:verify:isolation` (or `:account`, `:two-step`, `:billing`…).
+6. Stop: `npm run db:local -- --stop --dir <same folder>`.
 
 ## A dev server on the local database
 
 `next dev -p 3110` with `DATABASE_URL`, `DIRECT_URL`, `APP_URL=http://localhost:3110` and a `BETTER_AUTH_SECRET` set in the shell. `next start` needs the same.
 
-## Stopping
+## Gotchas
 
-Stopping the background task can leave Postgres, or a `next dev` node process, running on Windows. Check with `netstat -ano | findstr <port>` and kill by PID. Use a fresh port when one is stuck.
+- A port another session already holds: `netstat -ano | findstr <port>` before you start. Pick another port and folder rather than stopping someone else's server.
+- On Windows, `npm ci --prefix scripts/local-postgres` fails with EPERM on a `.dll` while a server started from those binaries is running: stop it first.
+- A `next dev` started on the local database can keep running after its task is stopped on Windows. Kill it by PID.
