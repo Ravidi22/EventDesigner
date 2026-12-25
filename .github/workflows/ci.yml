@@ -107,6 +107,8 @@ jobs:
       - run: npm run db:verify:venue
       # An AI app connecting (EVE-117): discovery, registration, approval, tokens, refresh, revoke.
       - run: npm run db:verify:ai-connections
+      # A new business's first steps, the sample event made and removed, a message to Eve (EVE-37/38).
+      - run: npm run db:verify:onboarding
       - name: Postgres's log
         if: failure()
         run: cat "$RUNNER_TEMP/postgres/server.log" || true

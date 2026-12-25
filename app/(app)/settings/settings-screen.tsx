@@ -30,6 +30,7 @@ import { ExportSection } from "./export-section";
 import { AuditSection } from "./audit-section";
 import { CloseSection } from "./close-section";
 import { AiSection } from "./ai-section";
+import { HelpSection, type HelpData } from "./help-section";
 import { useAccountExport } from "@/components/account-export";
 import { Button } from "@/components/button";
 import { useResolved } from "@/components/use-resolved";
@@ -52,6 +53,8 @@ export interface SettingsData {
   needsPassword: boolean;
   /** Two-step sign-in's facts while it is on (EVE-49). */
   twoStep: TwoStepFacts;
+  /** What the help section shows beside its articles (EVE-38). */
+  help: HelpData;
 }
 
 // The shared reads arrive from page.tsx — as ONE pending promise, not waited for (spec 2026-11-29
@@ -222,7 +225,7 @@ function SettingsSection({
   exporter: ReturnType<typeof useAccountExport>;
   go: (id: SectionId) => void;
 }) {
-  const { settings, counters, entities, me, members, google, offsets, stageRules, setupRules, needsPassword, twoStep } = data;
+  const { settings, counters, entities, me, members, google, offsets, stageRules, setupRules, needsPassword, twoStep, help } = data;
   const { saved, patch } = draft;
   // The settings row is the owner's to change (saveSettings), the billing is for a role that sees the
   // money (EVE-162), the studio-wide settings are the owner's and designers' (EVE-172). Unknown person
@@ -258,6 +261,7 @@ function SettingsSection({
       {section === "audit" && <AuditSection />}
       {section === "close" && <CloseSection exporter={exporter} />}
       {section === "ai" && <AiSection />}
+      {section === "help" && <HelpSection help={help} go={(id) => go(has(id as SectionId) ? (id as SectionId) : "business")} />}
     </>
   );
 }

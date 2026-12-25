@@ -1,6 +1,6 @@
 // The studio's own work: events, drawings, quotes, outputs, the 3D scene, production, proposals,
 // gallery and diary. Every call is B's studio owner with A's ids.
-import { fetchActiveEvent, fetchEvent, fetchEventFootprint, fetchEvents, confirmEvent, deleteEvent, markEventLost, patchEvent, saveSetupDay, reachStep, reopenEvent, saveEvent } from "@/lib/events/actions";
+import { fetchActiveEvent, fetchEvent, fetchEventFootprint, fetchEvents, confirmEvent, deleteEvent, markEventLost, patchEvent, saveEventShades, saveSetupDay, reachStep, reopenEvent, saveEvent } from "@/lib/events/actions";
 import { canEmailClients, emailClientInvite, fetchEventClients, regenerateClientInvite, setEventClientRole, shareEventWithClient, unshareEventClient } from "@/lib/events/client-actions";
 import { fetchEventWorkspace } from "@/lib/events/workspace";
 import { clearDocument, fetchDocument, saveDocument, sealDocument } from "@/lib/studio/actions";
@@ -39,6 +39,7 @@ export const STUDIO_CASES: Cases = {
   "lib/events/actions.ts#saveEvent": { call: (a) => saveEvent({ ...a.event, clientName: "B was here" }) },
   "lib/events/actions.ts#patchEvent": { call: (a) => patchEvent(a.eventId, { clientName: "B was here" } as never) },
   "lib/events/actions.ts#saveSetupDay": { call: (a) => saveSetupDay(a.eventId, { loadTime: "04:00", transport: "B was here" }) },
+  "lib/events/actions.ts#saveEventShades": { call: (a) => saveEventShades(a.eventId, ["B was here"]) },
   // The bare event: A's main one holds billing documents, which even A may not delete.
   "lib/events/actions.ts#deleteEvent": { call: (a) => deleteEvent(a.bareEventId) },
   "lib/events/actions.ts#fetchEventFootprint": { call: (a) => fetchEventFootprint(a.eventId), expect: noCounts },
