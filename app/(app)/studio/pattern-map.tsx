@@ -50,6 +50,7 @@ export function PatternMap({
   interactive,
   onToggle,
   label,
+  reserve,
 }: {
   tables: DesignTable[];
   /** Every lone table and block on the plan (unitsOf) — the numbers the plan shows, and what is one. */
@@ -66,6 +67,8 @@ export function PatternMap({
   interactive: boolean;
   onToggle: (key: string) => void;
   label: string;
+  /** A reserve table's name by table id ("R", "R1"… — reserveLabels), worn where its number would be. */
+  reserve?: ReadonlyMap<string, string>;
 }) {
   const hintId = useId();
   // The room's box, padded.
@@ -127,15 +130,17 @@ export function PatternMap({
   const labels = useMemo(() => {
     const byId = new Map(tables.map((t) => [t.id, t]));
     return units.flatMap((u) => {
-      if (u.number <= 0 || u.number >= UNNUMBERED) return [];
+      // A reserve unit wears its R name (reserveLabels, EVE-175) where a number would be.
+      const spare = reserve?.get(u.ids[0]);
+      if (!spare && (u.number <= 0 || u.number >= UNNUMBERED)) return [];
       const members = u.ids.map((id) => byId.get(id)).filter((t): t is DesignTable => !!t);
       if (!members.length) return [];
       const block = members.length > 1 ? tableBlock(members) : null;
       const at = block ? blockLabelRoom(block) : tableLabelPoint(members[0]);
       const host = members.find((t) => pointOnTable(t, at)) ?? members[0];
-      return [{ key: u.key, text: String(u.number), at, host }];
+      return [{ key: u.key, text: spare ?? String(u.number), at, host }];
     });
-  }, [units, tables]);
+  }, [units, tables, reserve]);
   // A table's fill: the source's accent, a lit table's (its shade, with two), else the canvas.
   const fillOf = (t: DesignTable) => (isSource(t.id) ? "var(--color-accent)" : picked.has(keyOf(t.id)) ? fillFor(keyOf(t.id)) : "var(--color-canvas)");
   const nameOf = (key: string, members: DesignTable[], source: boolean) => {
@@ -144,7 +149,8 @@ export function PatternMap({
     // The catalog row's name ("עגול 180"); without one, the shape in Hebrew — a legacy or AI-made
     // table's `type` is "round" or "rectangle" (PR #115 review).
     const kind = members.length === 1 ? ((members[0].variantId ? resolve(members[0].variantId)?.product.name : undefined) ?? (tableShapeWords(members[0].type)[0] || undefined)) : undefined;
-    return mapTableName({ number, kind, tables: members.length }, number === undefined ? mapPlace(rows, key) : undefined, {
+    const spare = reserve?.get(members[0].id);
+    return mapTableName({ number, reserve: spare, kind, tables: members.length }, number === undefined && !spare ? mapPlace(rows, key) : undefined, {
       source,
       shade: !source && picked.has(key) ? shadeName?.(key) : undefined,
     });

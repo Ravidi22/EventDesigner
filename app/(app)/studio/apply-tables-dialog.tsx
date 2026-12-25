@@ -94,6 +94,7 @@ export function ApplyTablesDialog({
   what,
   onApply,
   onClose,
+  reserve,
 }: {
   tables: DesignTable[];
   /** Every lone table and block on the plan (unitsOf). */
@@ -106,6 +107,8 @@ export function ApplyTablesDialog({
   /** `inBlock`: the keys are the source's block-mates (table ids), not units. */
   onApply: (groups: PatternGroup[], mode: "add" | "replace", inBlock: boolean) => void;
   onClose: () => void;
+  /** A reserve table's name by table id (reserveLabels, EVE-175): the map and the source wear it. */
+  reserve?: ReadonlyMap<string, string>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const poolsRef = useRef<HTMLDivElement>(null);
@@ -187,7 +190,7 @@ export function ApplyTablesDialog({
   const keyOf = (tableId: string) => (inBlock ? tableId : (unitOf(units, tableId)?.key ?? tableId));
   const isSource = (tableId: string) => (inBlock ? tableId === sourceId : keyOf(tableId) === sourceKey);
 
-  const num = sourceTable && !sourceTable.unnumbered ? String(sourceTable.number) : "";
+  const num = sourceTable ? (reserve?.get(sourceTable.id) ?? (!sourceTable.unnumbered ? String(sourceTable.number) : "")) : "";
   const sourceName = source && isBlock(source) && noBlockMates ? "הבלוק" : num ? `שולחן ${num}` : "השולחן";
   const noun = inBlock ? (targets.length === 1 ? "שולחן אחד בבלוק" : `${targets.length} שולחנות בבלוק`) : targets.length === 1 ? "שולחן אחד" : `${targets.length} שולחנות`;
   // The verb agrees with the count (PR #115 review): one table "יקבל", more "יקבלו", none at all is
@@ -356,6 +359,7 @@ export function ApplyTablesDialog({
                 interactive={!inBlock}
                 onToggle={togglePick}
                 label={`מפת השולחנות - ${mapSays}`}
+                reserve={reserve}
               />
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft">

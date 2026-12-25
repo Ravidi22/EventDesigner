@@ -24,6 +24,8 @@ const doc = {
   ],
 } as unknown as DesignDocumentContent;
 const NO_CATALOG: SeatLookups = { deckOf: () => undefined, benchOf: () => null, sofaOf: () => null };
+/** A printed line without its bidi isolates (LRI…PDI round ranges and reserve names). */
+const plain = (s: string) => s.replace(/[⁦⁩]/g, "");
 const kits = tableKits(doc);
 const head = kits.find((k) => k.units.some((u) => u.number === 0))!;
 assert(head.letter === "א" && head.recommended, "the head table (number 0) sorts first and is suggested for a detail");
@@ -69,8 +71,20 @@ assert(seatingSummary({ ...doc, tables: [] }, NO_CATALOG) === "", "no tables, no
   assert(tablesPhrase(vaseKit.units) === "שולחן 3 ועוד אחד ללא מספר", "its phrase counts it rather than numbering it");
 }
 
+// A reserve table (EVE-175): still a table in a kit, but not one of the counted tables or places.
+{
+  const seats: SeatLookups = NO_CATALOG;
+  const withSeats = { ...doc, tables: doc.tables.map((x) => ({ ...x, seats: 10 })) } as DesignDocumentContent;
+  const spare = { ...withSeats, tables: [...withSeats.tables, t("spare", 8, { unnumbered: true, reserve: true, seats: 10 })], placements: [...doc.placements, chip("9", "spare", "vase")] } as DesignDocumentContent;
+  const sk = tableKits(spare);
+  const vaseKit = sk.find((k) => k.units.some((u) => u.tableIds.includes("spare")))!;
+  assert(vaseKit.units[vaseKit.units.length - 1].reserve === "R", "a reserve table joins the kit its dressing matches, named R");
+  assert(plain(tablesPhrase(vaseKit.units)) === "שולחנות 3, R", "…and its phrase names it as the plan does");
+  assert(seatingSummary(withSeats, seats) === "6 שולחנות · 70 מקומות", "(the plan without it)");
+  assert(seatingSummary(spare, seats) === "6 שולחנות · 70 מקומות · רזרבה: 10 מקומות בשולחן אחד", "…with it: neither a table nor places of the count, but a line of its own");
+}
+
 // ── printed table lists ───────────────────────────────────────────────────────────────────────
-const plain = (s: string) => s.replace(/[⁦⁩]/g, "");
 assert(plain(formatTables([1, 2, 3, 5])) === "1–3, 5", "consecutive numbers become a range");
 // BUG (was): 0 and 1 are consecutive integers, so the head table was folded into a range.
 assert(plain(formatTables([0, 1, 2, 3])) === "ראש, 1–3", "the head table is named, never the start of a range");
@@ -81,4 +95,7 @@ assert(plain(tablesPhrase([{ number: 2 }, { number: 1 }])) === "שולחנות 1
 assert(tablesPhrase([{ number: 9, unnumbered: true }]) === "שולחן ללא מספר", "one unnumbered table is named as such");
 assert(tablesPhrase([{ number: 9, unnumbered: true }, { number: 0, unnumbered: true }]) === "2 שולחנות ללא מספר", "…and several are counted");
 assert(tablesPhrase([{ number: 0 }]) === "שולחן ראש", "the head table");
+assert(plain(tablesPhrase([{ number: 9, unnumbered: true, reserve: "R" }])) === "שולחן R", "one reserve table is named R");
+assert(tablesPhrase([{ number: 9, unnumbered: true, reserve: "R1" }]).includes("⁦R1⁩"), "…its name isolated LRI…PDI in a Hebrew line");
+assert(plain(tablesPhrase([{ number: 4 }, { number: 9, unnumbered: true, reserve: "R2" }, { number: 8, unnumbered: true, reserve: "R1" }, { number: 0, unnumbered: true }])) === "שולחנות 4, R2, R1 ועוד אחד ללא מספר", "numbers, then reserve names, then the unnumbered counted");
 console.log("table-kits self-check passed");

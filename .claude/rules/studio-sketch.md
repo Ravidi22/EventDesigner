@@ -11,7 +11,7 @@ paths:
 
 # The studio sketch — shell, tables, dressing, hanging
 
-The studio screen (`app/(app)/studio/`), the meeting's sketch, and the design document's reducer (`lib/design-document/`). This is the short form: each rule's reasoning, history and "how it breaks" list is in `docs/decisions/studio-sketch.md` under the same bold title — Grep for the title there and read that entry before changing the code it covers.
+Short form: each rule's reasoning, history and "how it breaks" are in `docs/decisions/studio-sketch.md` under the same bold title — Grep it there; read it before changing the code.
 
 - **THE SHELL (2026-11-09, the user's claude.ai/design board "Studio + Halls - Anatomy"; spec docs/superpowers/specs/2026-11-09-studio-halls-shell-design.md, top bar option 1b — "everything floats").** No header, no document ⋯, never a venue chip.
   - `Inspector` (inspector.tsx) is rendered TWICE from ONE `inspectorProps` object (`part="bar"`, `part="groups"`); a new prop needs a home in the bar, a group or the ⋯.
@@ -33,7 +33,8 @@ The studio screen (`app/(app)/studio/`), the meeting's sketch, and the design do
 
 - **The hall pass draws furniture only** (`shownInPass` in studio-screen; `categoryInPass`, lib/catalog/categories.ts). The rest, and anything on a table or a banquette, stays in the document but off the canvas, Ctrl+A and clearance. A rug is the hall pass's — the user asked; add a category to `HALL_PASS_CATEGORIES`, not a group.
 
-- **Table numbers on the sketch depend on the pass (`CanvasStage.showTableNumbers`).** Numbering reads the numbers the plan SHOWS (`shownNumbers`, `nextTableNumber`, `tableLabel` in `lib/design-document/groups.ts`), never raw `t.number`. `DesignTable.unnumbered` is still a table, without a number. Gaps between tables are edge to edge, WITHOUT the chairs.
+- **Table numbers on the sketch depend on the pass (`CanvasStage.showTableNumbers`).** Numbering reads the numbers the plan SHOWS (`shownNumbers`, `nextTableNumber`, `tableLabel`; lib/design-document/groups.ts), never raw `t.number`. `DesignTable.unnumbered` is a table without a number. Gaps between tables are edge to edge, WITHOUT the chairs.
+  - **A reserve table is named R and seats apart (EVE-175).** Also `unnumbered`; named only by `reserveLabels`; seats in `seatCount().reserve`, not `total`; packed as any table.
 
 - **A block of tables is seated round its REAL shape, in its own frame (`lib/design-document/block.ts`, `check:block`; `tableBlock` in components/footprint-shape.tsx).** `blockFrame` puts the members in the frame of the FIRST member's facing, `blockedSides` carried by index; `blockSeats` lays the ring — never a world-axis bounding box.
 

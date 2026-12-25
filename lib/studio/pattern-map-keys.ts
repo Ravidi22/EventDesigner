@@ -89,13 +89,14 @@ const ORDINAL = ["ראשון", "שני", "שלישי", "רביעי", "חמישי
  *  2 מלמעלה, שלישי מימין" — so two unnumbered tables are never one name. `source`: the one being
  *  applied from; `shade`: with two shades, the one this table gets. */
 export function mapTableName(
-  t: { number?: number; kind?: string; tables: number },
+  t: { number?: number; reserve?: string; kind?: string; tables: number },
   place?: { row: number; fromRight: number },
   opts: { source?: boolean; shade?: string } = {},
 ): string {
   const block = t.tables > 1 ? `בלוק של ${t.tables} שולחנות` : undefined;
-  const parts =
-    t.number !== undefined
+  const parts = t.reserve
+    ? [`שולחן ${t.reserve}`, block]
+    : t.number !== undefined
       ? [t.number > 0 ? `שולחן ${t.number}` : "שולחן ראש", block]
       : [
           block ? `${block} ללא מספר` : "שולחן ללא מספר",
