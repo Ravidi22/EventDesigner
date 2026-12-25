@@ -23,7 +23,7 @@ import { deleteLegalEntity, fetchEventIssuer, fetchLegalEntities, saveLegalEntit
 import { assignSupplier, assignSupplierMany, fetchEventMargin, fetchExpenses, fetchProcurement, fetchProcurementSetup, fetchSuppliers, removeExpense, removeSupplier, saveExpense, saveSupplier, setSourcing } from "@/lib/suppliers/actions";
 import { answerOrder, fetchIncomingOrders, fetchOrders, sendOrder, setOrderStatus } from "@/lib/orders/actions";
 import { acceptSourcePrice, addToCatalog, fetchMarketFlowers, fetchMarketplace, fetchMarketShops, fetchSourceStatus } from "@/lib/marketplace/actions";
-import { fetchCatalogShades, fetchProducts, importProducts, installStageBasics, installStageParts, isPlacedAnywhere, isStandardProduct, removeProduct, saveProduct } from "@/lib/catalog/actions";
+import { fetchCatalogShades, fetchProducts, importProducts, installStageBasics, installStageParts, isPlacedAnywhere, isStandardProduct, removeProduct, saveProduct, saveStockCount } from "@/lib/catalog/actions";
 import type { Fixture } from "../fixture";
 import type { Cases } from "./types";
 
@@ -129,6 +129,8 @@ export const MONEY_CASES: Cases = {
   "lib/catalog/actions.ts#fetchProducts": { call: () => fetchProducts() },
   "lib/catalog/actions.ts#fetchCatalogShades": { call: () => fetchCatalogShades() },
   "lib/catalog/actions.ts#saveProduct": { call: (a) => saveProduct({ ...a.product, name: "B was here" }) },
+  // The stock count alone (EVE-182) — A's owned row, whose count only A may change.
+  "lib/catalog/actions.ts#saveStockCount": { call: (a) => saveStockCount(a.productId, 7) },
   // A's variant IS placed in A's drawing: an outsider must hear "no".
   "lib/catalog/actions.ts#isPlacedAnywhere": { call: (a) => isPlacedAnywhere([a.variantId]), expect: (r) => isError(r) || r === false },
   "lib/catalog/actions.ts#removeProduct": { call: (a) => removeProduct(a.productId) },

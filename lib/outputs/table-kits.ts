@@ -40,8 +40,10 @@ const PLAIN_TYPES = new Set(["round", "rectangle", "square"]);
 
 /** `vesselOf` (lib/catalog/vessel.ts): the vase an arrangement stands in, which the kit carries as an
  *  item of its own — the same flowers in a gold jug and in a glass one are two kits, and the detail
- *  sheet lists the jug. Absent = only what each placement names (`Placement.vessel`). */
-export function tableKits(doc: DesignDocumentContent, vesselOf?: (p: Placement) => string | undefined): TableKit[] {
+ *  sheet lists the jug. Absent = only what each placement names (`Placement.vessel`). `absorbed`
+ *  (MeasureContext's): a placement another stands for — a block's second קאנט of one row is the same
+ *  one band round the block (EVE-160), so the kit carries it once. */
+export function tableKits(doc: DesignDocumentContent, vesselOf?: (p: Placement) => string | undefined, absorbed?: (p: Placement) => boolean): TableKit[] {
   const byKey = new Map<string, Omit<TableKit, "letter">>();
   const tableById = new Map(doc.tables.map((t) => [t.id, t]));
   for (const unit of numberedUnits(doc)) {
@@ -50,6 +52,7 @@ export function tableKits(doc: DesignDocumentContent, vesselOf?: (p: Placement) 
     let pieces = 0;
     for (const p of doc.placements) {
       if (p.layer !== "table" || !p.tableId || !ids.has(p.tableId)) continue;
+      if (absorbed?.(p)) continue;
       counts.set(p.variantId, (counts.get(p.variantId) ?? 0) + p.quantity);
       pieces += 1;
       const vessel = vesselOf ? vesselOf(p) : (p.vessel ?? undefined);
