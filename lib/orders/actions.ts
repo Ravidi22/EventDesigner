@@ -11,10 +11,12 @@
 // ⚠ COST SIDE. An order line carries the studio's unit cost, so this module is on the same side of
 // the line as lib/suppliers/ — never imported by a client-facing surface (npm run check:costs). And
 // the studio's half is never crew's (EVE-172): it starts with moneyActor() and refuses crew by a throw.
+// A SUPPLIER's crew reads its inbox without the prices (EVE-182): no line's unit cost.
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentActor } from "@/lib/db/org";
 import { moneyActor } from "@/lib/team/role-guard";
+import { ROLE_CAPABILITIES } from "@/lib/team/types";
 import { orderLines, orders, organizations, studioSettings, suppliers } from "@/lib/db/schema";
 import { notify, studioRecipients } from "@/lib/notifications/write";
 import { shortDay } from "@/lib/notifications/types";
@@ -67,6 +69,11 @@ async function linesOf(orderIds: string[]): Promise<Map<string, OrderLine[]>> {
     out.set(r.orderId, list);
   }
   return out;
+}
+
+/** An order line with no unit cost on it — for a role without the money. */
+function withoutCost({ unitCost: _cost, ...line }: OrderLine): OrderLine {
+  return line;
 }
 
 function costOf(lines: OrderLine[]): { cost: number; costPartial: boolean } {
@@ -221,6 +228,7 @@ export async function fetchIncomingOrders(): Promise<IncomingOrder[]> {
     .orderBy(desc(orders.sentAt))
     .limit(300);
   const lines = await linesOf(rows.map((r) => r.order.id));
+  const seesMoney = ROLE_CAPABILITIES[actor.role].money;
   return rows.map(({ order: o, studio, businessName, phone }) => ({
     id: o.id,
     studioName: businessName?.trim() || studio,
@@ -233,8 +241,8 @@ export async function fetchIncomingOrders(): Promise<IncomingOrder[]> {
     sentAt: o.sentAt.toISOString(),
     answeredAt: o.answeredAt?.toISOString(),
     // The supplier sees the price they quoted, which is what the studio's cost IS for a marketplace
-    // row. Nothing else of the studio's rides along.
-    lines: lines.get(o.id) ?? [],
+    // row. Nothing else of the studio's rides along — and the supplier's crew not even that (EVE-182).
+    lines: (lines.get(o.id) ?? []).map((l) => (seesMoney ? l : withoutCost(l))),
   }));
 }
 

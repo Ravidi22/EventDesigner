@@ -86,7 +86,7 @@ import { ChairRowsPopover } from "@/components/chair-rows-popover";
 import { TABLE_COPY_GAP_MM } from "@/lib/studio/clipboard";
 import { MAX_PER_ROW, MAX_ROWS } from "@/lib/design-document/chair-rows";
 import { BENCH_SIDE_KINDS, BENCH_SIDE_LABEL, BENCH_TOP_RANGE_MM, SOFA_SEAT_RANGE_MM, type BenchLayout, type BenchSideLayout } from "@/lib/design-document/bench";
-import { kantTableOfTable, placementFootprint, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
+import { kantRunIn, kantTableOfTable, placementFootprint, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
 import { footprintBounds } from "@/lib/studio/footprint";
 import {
   climbAccessibleEdit,
@@ -472,7 +472,8 @@ export type InspectorProps = {
   renderDesigns: (tableId: string) => ReactNode;
   /** How big one placed item is DRAWN (Placement.scale) — not what it costs or how many there are. */
   onScale: (placementId: string, scale: number) => void;
-  /** A קאנט's sides on its table (Placement.edgeSides) — `null` = every side. */
+  /** A קאנט's sides — of its RUN (kantRunIn: its table's, or its block's outline's, EVE-160) —
+   *  `null` = every side. */
   onEdgeSides?: (placementId: string, sides: number[] | null) => void;
   /** How high one CEILING item hangs above the floor (Placement.hangHeightMm); null = its catalog
    *  row's default again. A rigging fact — nothing priced or packed reads it. */
@@ -2695,22 +2696,47 @@ export function Inspector({
             ltr(sizePanel.axes.uniform ? `⌀${cm(sizePanel.size.widthMm)}` : `${cm(sizePanel.size.widthMm)}×${cm(sizePanel.size.depthMm)}`),
             <SizeFields panel={sizePanel} onSize={onSize} labels={aisle ? { width: "אורך", depth: "רוחב" } : undefined} />,
           ),
-        // A קאנט on a table: which of the table's sides it runs on (lib/catalog/kant.ts) — every side
-        // until one is unticked (DECIDE 14).
+        // A קאנט on a table: which sides it runs on (lib/catalog/kant.ts) — every side until one is
+        // unticked (DECIDE 14). Its table's sides, or on a block that makes one outline, the
+        // outline's (EVE-160, kantRunIn): the band one קאנט of the row draws for the whole block.
         !!table &&
           r?.product.category === KANT_CATEGORY &&
           !!onEdgeSides &&
           (() => {
-            const kt = kantTableOfTable(table);
+            const run = kantRunIn(doc, p) ?? { table: kantTableOfTable(table), sides: p.edgeSides };
+            const kt = run.table;
             const n = sideCount(kt);
-            const names = n === 4 ? ["עליון", "ימני", "תחתון", "שמאלי"] : n === 1 ? ["מסביב"] : Array.from({ length: n }, (_, i) => `צד ${i + 1}`);
-            const on = p.edgeSides ?? Array.from({ length: n }, (_, i) => i);
-            const metres = (kantRunMm(kt, p.edgeSides) / 1000).toFixed(2);
+            const named = n === 4 && !kt.sideOf;
+            const names = named ? ["עליון", "ימני", "תחתון", "שמאלי"] : n === 1 ? ["מסביב"] : Array.from({ length: n }, (_, i) => `צד ${i + 1}`);
+            const on = run.sides ?? Array.from({ length: n }, (_, i) => i);
+            const metres = (kantRunMm(kt, run.sides) / 1000).toFixed(2);
+            // On a block, ONE band of every קאנט of the row: the first draws it and, by the metre,
+            // bills it (absorbedKant); a row sold by the unit bills a piece per קאנט all the same.
+            const band = "block" in run ? run.block : undefined;
+            const byUnit = (r.product.priceUnit ?? "unit") === "unit";
+            const absorbed = !!band && "shown" in run && !run.shown;
+            // The table that carries it, named as the block's list of its tables names them.
+            const carrierOn = (() => {
+              if (!absorbed || !band) return "";
+              const carrier = doc.placements.find((q) => q.id === band.group[0]);
+              if (carrier?.tableId === table.id) return "על השולחן הזה";
+              const i = table.groupId ? doc.tables.filter((t) => t.groupId === table.groupId).findIndex((t) => t.id === carrier?.tableId) : -1;
+              return i >= 0 ? `על שולחן ${i + 1} בבלוק` : "על שולחן אחר בבלוק";
+            })();
+            const note = !band
+              ? `הקאנט מחושב לפי המטרים של הצדדים שנבחרו - ${metres} מ׳.`
+              : absorbed
+                ? byUnit
+                  ? `הקאנט הזה הוא חלק מהפס שמקיף את הבלוק, והפס מצויר מהקאנט ש${carrierOn}. כל קאנט נמכר ביחידה, ולכן גם הזה מחושב כיחידה.`
+                  : `הקאנט הזה הוא חלק מהפס שמקיף את הבלוק. הפס מצויר ומחושב בקאנט ש${carrierOn} - ${metres} מ׳, ולכן כאן 0 מ׳.`
+                : band.group.length > 1
+                  ? `בבלוק ${band.group.length} קאנטים, והם פס אחד שמקיף את הבלוק כולו כשולחן אחד. ${byUnit ? "כל קאנט נמכר ביחידה, ומחושב כיחידה." : `הפס מחושב פעם אחת, כאן, לפי המטרים של הצדדים שנבחרו - ${metres} מ׳.`}`
+                  : `הקאנט מקיף את הבלוק כולו כשולחן אחד, ומחושב לפי המטרים של הצדדים שנבחרו - ${metres} מ׳.`;
             return G(
               "kant",
               Ruler,
               "צדדים",
-              ltr(`${metres} מ׳`),
+              ltr(`${absorbed && !byUnit ? "0.00" : metres} מ׳`),
               <div className="space-y-1.5">
                 {names.map((label, i) => (
                   <SwitchRow
@@ -2719,13 +2745,13 @@ export function Inspector({
                     onChange={(v) => {
                       // The plan's rule too (toggleKantSide): the last side on stays on.
                       if (v === on.includes(i)) return;
-                      const next = toggleKantSide(kt, p.edgeSides, i);
-                      if (!sameKantSides(next, p.edgeSides)) onEdgeSides(p.id, next ?? null);
+                      const next = toggleKantSide(kt, run.sides, i);
+                      if (!sameKantSides(next, run.sides)) onEdgeSides(p.id, next ?? null);
                     }}
                     label={label}
                   />
                 ))}
-                <Note>הקאנט מחושב לפי המטרים של הצדדים שנבחרו - {metres} מ׳.</Note>
+                <Note>{note}</Note>
               </div>,
             );
           })(),

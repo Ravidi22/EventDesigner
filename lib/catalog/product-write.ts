@@ -6,9 +6,15 @@
 // as something a browser could try to hand in. They take no organisation id — each asks
 // currentOrg()/currentActor() itself, like every action — so a caller cannot point them at another
 // business; ./actions.ts wraps them as the public endpoints.
+//
+// ⚠ AND NEVER CREW (EVE-182, Ravid 2026-12-25): each starts with catalogActor() (lib/team/role-guard.ts),
+// so a role that does not edit the catalog is refused by a throw whoever calls — the drawer's save, the
+// CSV import, an AI app's tools (whose connection crew is refused anyway, lib/ai-connections/rules.ts).
+// The one write crew makes is the stock count alone (saveStockCount in ./actions.ts), not one of these.
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { currentActor, currentOrg } from "@/lib/db/org";
+import { currentActor } from "@/lib/db/org";
+import { catalogActor } from "@/lib/team/role-guard";
 import { revalidateCatalog } from "@/lib/db/revalidate";
 import { products, productVariants } from "@/lib/db/schema";
 import { ownedFileUrl, removeReplacedFile } from "@/lib/files/owned";
@@ -114,7 +120,7 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
   // cleaned the same way the studio cleans one it reads out of the catalog.
   // …and a setting piece's design (EVE-147): only the fields and values its kind knows.
   const product = withCleanPieceDesign(withCleanSetting(withStructure(input)));
-  const organizationId = await currentOrg();
+  const { organizationId } = await catalogActor();
   // The numbers a row cannot be stored with (./product-values.ts): a stock count of 2.5 or a פחת of
   // 7.5 (integer columns), a negative or absurd size, a price that is no price. The column would
   // refuse them with an error nobody is shown (QA PR-2, PR-9).
@@ -216,7 +222,7 @@ export async function writeNewProducts(list: Product[], afterWrite?: AfterWrite)
   if (!Array.isArray(list)) throw new Error("list must be an array");
   list.forEach(assertProduct);
   if (list.length === 0) return;
-  const { organizationId, organizationKind } = await currentActor();
+  const { organizationId, organizationKind } = await catalogActor();
   // The import screen refuses these rows by name (lib/catalog/csv.ts parseCsvImport); this is a
   // request that skipped it.
   if (organizationKind !== "supplier" && list.some((p) => isBuiltInCategory(p.category) || isSupplierCategory(p.category))) {
@@ -258,7 +264,7 @@ export async function writePhoto(
 ): Promise<{ productName: string; shadeName?: string } | null> {
   assertId(target.productId, "productId");
   if (target.shadeId !== undefined) assertId(target.shadeId, "shadeId");
-  const organizationId = await currentOrg();
+  const { organizationId } = await catalogActor();
   // What is STORED is what ownedFileUrl hands back: an absolute local URL comes back relative.
   const stored = ownedFileUrl(url, organizationId);
   if (!stored) throw new Error("the photo is not one of this business's files");
