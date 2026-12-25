@@ -17,8 +17,9 @@
 // saveSettings is the real guard, lib/settings/verify.ts): a client hook under lib/ with no "use
 // client" of its own; an import through a barrel file that re-exports it under another path; a patch
 // whose object holds a nested `{}` before the picture; a picture sent by a computed key.
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, posix, relative, sep } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, posix, relative, sep } from "node:path";
 
 /** The client copies of the row, each saved by its own debounced autosave. Path → why it may. */
 const HOLDERS: Readonly<Record<string, string>> = {
@@ -108,9 +109,8 @@ if (picturesThroughRow(code(`// it used to save as \`saveSettings({ ...settings,
 if (!importsRowSave(code(`import { saveSettings } from "@/lib/settings/actions"; // the row`))) fail("stripping comments eats the code before them");
 
 // ── the scan ─────────────────────────────────────────────────────────────────────────────────────
-const root = process.cwd();
-const rel = (p: string) => relative(root, p).split(sep).join("/");
 function walk(dir: string, out: string[] = []): string[] {
+  if (!existsSync(dir)) return out;
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
     if (statSync(p).isDirectory()) walk(p, out);
@@ -119,23 +119,55 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-// Every client file: app/ and components/ whole, and what under lib/ says "use client".
-const files = [...walk(join(root, "app")), ...walk(join(root, "components")), ...walk(join(root, "lib")).filter((f) => isClient(readFileSync(f, "utf8")))];
-let holders = 0;
-for (const file of files) {
-  const path = rel(file);
-  const text = code(readFileSync(file, "utf8"));
-  if (importsRowSave(text, path)) {
-    if (!HOLDERS[path]) fail(`${path} saves the whole settings row from a copy of its own. Hand the change to the screen's draft (put/patch), or give the field its own action, as saveDocStyle and saveLetterheadImage are (EVE-173).`);
-    holders++;
+/** One tree's client files (app/ and components/ whole, and what under lib/ says "use client"), as
+ *  paths from `root`, and what is wrong with each. Run on the repo, and first on a planted tree. */
+function scan(root: string): { files: string[]; holders: string[]; problems: string[] } {
+  const rel = (p: string) => relative(root, p).split(sep).join("/");
+  const files = [...walk(join(root, "app")), ...walk(join(root, "components")), ...walk(join(root, "lib")).filter((f) => isClient(readFileSync(f, "utf8")))];
+  const holders: string[] = [];
+  const problems: string[] = [];
+  for (const file of files) {
+    const path = rel(file);
+    const text = code(readFileSync(file, "utf8"));
+    if (importsRowSave(text, path)) {
+      if (!HOLDERS[path]) problems.push(`${path} saves the whole settings row from a copy of its own. Hand the change to the screen's draft (put/patch), or give the field its own action, as saveDocStyle and saveLetterheadImage are (EVE-173).`);
+      holders.push(path);
+    }
+    if (picturesThroughRow(text, path)) problems.push(`${path} sends a logo or a signature through the row's save, which ignores them: save it with saveLetterheadImage (EVE-173). If this file's \`patch\` is its own draft's and not the row's, list the file in OWN_PATCH with why.`);
   }
-  if (picturesThroughRow(text, path)) fail(`${path} sends a logo or a signature through the row's save, which ignores them: save it with saveLetterheadImage (EVE-173).`);
+  return { files: files.map(rel), holders, problems };
 }
+
+// The walk itself, planted: a tree with one file of each kind the scan must and must not flag. The
+// lib/ walk especially, the one place the scan READS a file before deciding to look at it.
+{
+  const planted = mkdtempSync(join(tmpdir(), "row-writers-"));
+  const put = (path: string, text: string) => {
+    mkdirSync(join(planted, dirname(path)), { recursive: true });
+    writeFileSync(join(planted, path), text);
+  };
+  put("lib/zz/use-row.ts", `"use client";\nimport { saveSettings } from "@/lib/settings/actions";\n`);
+  put("lib/zz/server-only.ts", `import { saveSettings } from "@/lib/settings/actions";\n`);
+  put("app/zz/page.tsx", `import { saveSettings } from "../../lib/settings/actions";\n`);
+  put("components/zz/logo.tsx", `"use client";\nexport const f = (patch: (p: object) => void) => patch({ logoUrl: "" });\n`);
+  put("app/zz/row.check.ts", `import { saveSettings } from "@/lib/settings/actions";\n`);
+  const found = scan(planted);
+  rmSync(planted, { recursive: true, force: true });
+  const flagged = (path: string) => found.problems.some((p) => p.startsWith(`${path} `));
+  if (!found.files.includes("lib/zz/use-row.ts") || !flagged("lib/zz/use-row.ts")) fail("the scan no longer walks lib/: a client hook there saving the row passed");
+  if (found.files.includes("lib/zz/server-only.ts")) fail("the scan reads a lib/ module that is not a client one");
+  if (!flagged("app/zz/page.tsx")) fail("the scan no longer walks app/");
+  if (!flagged("components/zz/logo.tsx")) fail("the scan no longer walks components/");
+  if (found.files.includes("app/zz/row.check.ts")) fail("the scan reads a self-check");
+}
+
+const found = scan(process.cwd());
+if (found.problems.length) fail(found.problems.join("\n      "));
 for (const [list, name] of [
   [HOLDERS, "HOLDERS"],
   [OWN_PATCH, "OWN_PATCH"],
 ] as const) {
-  for (const path of Object.keys(list)) if (!files.some((f) => rel(f) === path)) fail(`${path} is listed in ${name} but does not exist: take it off`);
+  for (const path of Object.keys(list)) if (!found.files.includes(path)) fail(`${path} is listed in ${name} but does not exist: take it off`);
 }
-if (holders === 0) fail("no file imports saveSettings: the scan is reading the wrong place");
-console.log(`settings row writers OK: ${files.length} files scanned, ${holders} hold the row (${Object.keys(HOLDERS).length} allowed)`);
+if (found.holders.length === 0) fail("no file imports saveSettings: the scan is reading the wrong place");
+console.log(`settings row writers OK: ${found.files.length} files scanned, ${found.holders.length} hold the row (${Object.keys(HOLDERS).length} allowed)`);

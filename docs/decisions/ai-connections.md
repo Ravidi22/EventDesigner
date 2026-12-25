@@ -146,7 +146,7 @@ Each rule below closes one of those doors, and `check:remote-image` asserts each
 
 **Stored like the business's own upload.**
 - `buildKey` mints the key under the person's business.
-- `writePhoto` keeps the URL (refusing one `ownedFileUrl` does not recognise) and deletes the photo it replaced.
+- `writePhoto` keeps the URL as `ownedFileUrl` hands it back (refusing one it does not recognise) and deletes the photo it replaced.
 - A failed write takes the new file back (`removeStored`).
 - The product (and shade) is checked to be this business's BEFORE anything is downloaded.
 

@@ -1,14 +1,15 @@
 // What a stored file is CALLED, and what may be stored at all.
 //
-// Pure, no I/O, no imports beyond the self-check helper — so this runs under plain node and so the
-// rules below are testable without a bucket, a database or a session. That matters more here than
-// in most of the app: two of these functions are the only thing standing between a filename chosen
-// by whoever is uploading and a path on a disk.
+// Pure, no I/O, no imports beyond lib/env/clean.ts (itself pure, no imports) — so this runs under
+// plain node and so the rules below are testable without a bucket, a database or a session. That
+// matters more here than in most of the app: two of these functions are the only thing standing
+// between a filename chosen by whoever is uploading and a path on a disk.
 //
 // THE KEY IS THE TENANT BOUNDARY. Every object lives under `<organizationId>/…`, so one studio's
 // files cannot be named by another even if a key leaks: the prefix is written by the server from
 // the session, never taken from the caller. A driver that trusted a caller-supplied key would hand
 // the whole bucket to anyone who could guess an id.
+import { cleanEnv } from "../env/clean";
 
 /**
  * A comma-separated list of public bases, cleaned: trimmed, no trailing slash, https only.
@@ -23,9 +24,14 @@ export function parseBases(raw: string | undefined): string[] {
     .filter((b) => /^https:\/\/[^\s,/]+(\/[^\s,]*)?$/.test(b));
 }
 
-/** Where files are served from NOW (NEXT_PUBLIC_R2_PUBLIC_URL), without its trailing slash. */
+/** Where files are served from NOW (NEXT_PUBLIC_R2_PUBLIC_URL), without its trailing slash.
+ *
+ *  Read through `cleanEnv`, as the driver reads it (lib/files/driver.ts r2Config): the driver mints
+ *  every new upload's URL on the CLEANED base, so a direction mark pasted after the value (a copy
+ *  out of a right-to-left page) must not leave this reading a different base, and every new upload
+ *  looking foreign to the check that stores it. */
 function currentBase(): string | null {
-  return process.env.NEXT_PUBLIC_R2_PUBLIC_URL?.trim().replace(/\/+$/, "") || null;
+  return cleanEnv(process.env.NEXT_PUBLIC_R2_PUBLIC_URL)?.replace(/\/+$/, "") || null;
 }
 
 /**
@@ -73,28 +79,58 @@ export function keyFromUrl(url: unknown): string | null {
 }
 
 /**
- * The key inside a URL in a shape this app ISSUES, or null: the local route's own path from its
- * first character (`/api/files/<key>`, what the local driver hands out), or a configured public base
- * followed by a slash — the current one or a retired one, so a row on a base that moved
- * (`npm run files:rebase`, .claude/rules/platform.md) still validates.
+ * The local route's path as an ABSOLUTE http(s) URL: a scheme, a host (any), then `/api/files/<key>`
+ * as the WHOLE path, with no query and no hash. What a local run writes when something builds the
+ * route's URL with its origin, `http://localhost:3000/api/files/<key>` (lib/files/rebase.ts expects
+ * such rows). No backslash in the host: a browser reads one there as a slash.
+ */
+const ABSOLUTE_ROUTE = /^https?:\/\/[^/?#\\\s]+\/api\/files\/([^/?#\s]+\/[^/?#\s]+\/[^/?#\s]+)$/i;
+
+/**
+ * A URL in a shape this app ISSUES, AS IT IS STORED, and the key inside it — or null.
+ *
+ * - The local route's own path from its first character, `/api/files/<key>` (what the local driver
+ *   hands out): stored as it is.
+ * - A configured public base followed by a slash, the current one or a retired one, so a row on a
+ *   base that moved (`npm run files:rebase`, .claude/rules/platform.md) still validates: stored as
+ *   it is.
+ * - The local route as an absolute http(s) URL (`ABSOLUTE_ROUTE`): NORMALISED to the relative
+ *   `/api/files/<key>`, so the host, whoever's it was, is never stored and the row keeps its file.
+ *   Dropping it instead (PR #128's first review round) would have destroyed, on the next autosave of
+ *   its row, the very key `files:rebase` exists to repair.
+ *
+ * The key must be one this app could have minted (`isSafeKey`) in every shape. Everything else is
+ * null: a `javascript:` or `data:` URL, a protocol-relative one, a query or a hash, our path anywhere
+ * but at the start of the URL's path, a host that only STARTS like a base.
  *
  * Stricter than `keyFromUrl` ON PURPOSE, and only for what is about to be STORED (`ownedFileUrl`).
- * `keyFromUrl` finds the marker anywhere, so `https://evil.example/api/files/<our key>`, a
- * `javascript:` URL ending in one, or a data URL naming one all read as ours — harmless when the
- * answer only says which file to delete or erase, but stored, it is a picture the screen loads from
- * an address the uploader controls (a supplier's logo, shown to every business that browses the
- * marketplace, would tell its server who looked). Reading stays lax: the erase and the clean-up must
- * still find the keys in rows written under any old shape.
+ * `keyFromUrl` finds the marker anywhere, so a `javascript:` URL ending in our path or a data URL
+ * naming one read as ours, harmless when the answer only says which file to delete or erase, but
+ * stored, it is a picture the screen loads from an address the uploader controls (a supplier's logo,
+ * shown to every business that browses the marketplace, would tell its server who looked). Reading
+ * stays lax: the erase and the clean-up must still find the keys in rows written under any old shape.
  */
-export function issuedKeyFromUrl(url: unknown): string | null {
+export function issuedFileUrl(url: unknown): { url: string; key: string } | null {
   if (typeof url !== "string") return null;
   const marker = "/api/files/";
-  if (url.startsWith(marker)) return url.slice(marker.length);
+  if (url.startsWith(marker)) {
+    const key = url.slice(marker.length);
+    return isSafeKey(key) ? { url, key } : null;
+  }
   const current = currentBase();
   for (const base of current ? [current, ...retiredBases()] : retiredBases()) {
-    if (url.startsWith(base + "/")) return url.slice(base.length + 1);
+    if (!url.startsWith(base + "/")) continue;
+    const key = url.slice(base.length + 1);
+    if (isSafeKey(key)) return { url, key };
   }
+  const route = ABSOLUTE_ROUTE.exec(url);
+  if (route && isSafeKey(route[1])) return { url: marker + route[1], key: route[1] };
   return null;
+}
+
+/** The key inside a URL in a shape this app issues (`issuedFileUrl`), or null. */
+export function issuedKeyFromUrl(url: unknown): string | null {
+  return issuedFileUrl(url)?.key ?? null;
 }
 
 /** The kind a well-formed key was uploaded as (its middle segment). Null when the key is not one of ours. */

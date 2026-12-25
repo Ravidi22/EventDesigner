@@ -40,7 +40,9 @@ export function StagesSection({ initialRules, onRules, editable }: { initialRule
   useEffect(
     () => () => {
       clearTimeout(saveTimer.current);
-      if (pending.current) void saveStageRules(pending.current);
+      // Caught and let go: nobody is left to tell, the screen is gone. A refusal here (signed out,
+      // the session over) leaves the row as stored, and the next visit reads it as stored.
+      if (pending.current) saveStageRules(pending.current).catch(() => {});
     },
     [],
   );

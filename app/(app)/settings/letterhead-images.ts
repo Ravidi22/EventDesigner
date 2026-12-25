@@ -17,10 +17,12 @@ import { LETTERHEAD_IMAGE_FIELD, type BusinessSettings, type LetterheadImage } f
 
 type ImageField = (typeof LETTERHEAD_IMAGE_FIELD)[LetterheadImage];
 
-/** What a refused picture says, beside the uploader. Impersonal: no guess at who is reading. */
-export const LETTERHEAD_REFUSED: Record<LetterheadImage, string> = {
-  logo: "הלוגו לא נשמר, והוחזר הלוגו הקודם. אפשר לנסות שוב.",
-  signature: "החתימה לא נשמרה, והוחזרה החתימה הקודמת. אפשר לנסות שוב.",
+/** What a refused picture says, beside the uploader. Impersonal: no guess at who is reading. It
+ *  speaks of the picture put back only when there WAS one: a first upload refused leaves the field
+ *  empty, and "the previous logo" would name a logo that never existed. */
+export const LETTERHEAD_REFUSED: Record<LetterheadImage, { restored: string; none: string }> = {
+  logo: { restored: "הלוגו לא נשמר, והוחזר הלוגו הקודם. אפשר לנסות שוב.", none: "הלוגו לא נשמר. אפשר לנסות שוב." },
+  signature: { restored: "החתימה לא נשמרה, והוחזרה החתימה הקודמת. אפשר לנסות שוב.", none: "החתימה לא נשמרה. אפשר לנסות שוב." },
 };
 
 /** The picture last refused, and what it says. Cleared by the next change of either. */
@@ -67,8 +69,9 @@ export function useLetterheadImages({
         },
         () => {
           if (turn !== turns.current[which]) return;
-          show(field, stored.current[which]?.value);
-          setError({ which, message: LETTERHEAD_REFUSED[which] });
+          const back = stored.current[which]?.value;
+          show(field, back);
+          setError({ which, message: back ? LETTERHEAD_REFUSED[which].restored : LETTERHEAD_REFUSED[which].none });
         },
       );
     },
