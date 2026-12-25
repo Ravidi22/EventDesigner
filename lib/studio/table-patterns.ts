@@ -15,13 +15,14 @@ import type { Point } from "@/lib/design-document/types";
 // A BLOCK of grouped tables is ONE table here (app/(app)/studio/dressing-units.ts hands the patterns
 // one PatternTable per lone table or block) — a zig-zag lights a head table whole or not at all.
 //
-// THE דפוס DIALOG'S TWO STEPS (EVE-148): a POOL (step 1 — every table, the source's type, the ones
-// marked), then a RHYTHM read on that pool (step 2), so "same type, zig-zag" alternates among the
-// rounds alone and no two round neighbours match even with a knights' table between them. The pool
-// is `scopedPattern`'s alone; `patternTables` reads a rhythm on whatever it is handed. The block's
-// other tables ("שאר הבלוק", the one pool that looks INSIDE a block) are a pool only the caller knows
-// (it holds the block), so they are not a scope here.
-export type TableScope = "all" | "type" | "selected";
+// THE דפוס DIALOG'S TWO STEPS (EVE-148): a POOL (step 1 — every table, or the source's type), then
+// a RHYTHM read on that pool (step 2), so "same type, zig-zag" alternates among the rounds alone and
+// no two round neighbours match even with a knights' table between them. The pool is
+// `scopedPattern`'s alone; `patternTables` reads a rhythm on whatever it is handed. The block's other
+// tables ("שאר הבלוק", the one pool that looks INSIDE a block) are a pool only the caller knows (it
+// holds the block), so they are not a scope here. There is no "the tables marked on the plan" pool
+// any more (Ravid on EVE-166, 2026-12-25): the map picks tables one by one.
+export type TableScope = "all" | "type";
 export type TableRhythm = "all" | "checker" | "alternate" | "rows" | "columns";
 
 export const RHYTHM_LABEL: Record<TableRhythm, string> = {
@@ -50,8 +51,9 @@ export interface PatternTable {
 }
 
 /** Cluster coordinates into bands: sorted, and a new band starts where the gap from the band's mean
- *  is more than half a table. Returns band index per table id. */
-function bands(tables: PatternTable[], coord: (t: PatternTable) => number): Map<string, number> {
+ *  is more than half a table. Returns band index per table id, from the lowest coordinate up. The
+ *  rows the patterns read — and the rows the דפוס map's arrow keys walk (./pattern-map-keys.ts). */
+export function bands<T extends { id: string; sizeMm: number }>(tables: readonly T[], coord: (t: T) => number): Map<string, number> {
   const sorted = [...tables].sort((a, b) => coord(a) - coord(b));
   const sizes = tables.map((t) => t.sizeMm).sort((a, b) => a - b);
   const tol = Math.max(300, (sizes[Math.floor(sizes.length / 2)] ?? 1000) * 0.5);
@@ -109,26 +111,18 @@ export function patternTables(tables: PatternTable[], rhythm: TableRhythm, opts:
 }
 
 /** The pool a scope picks, then the rhythm read on it: `same` is the source's half (or the other
- *  one, `invert`), `other` the rest of the pool — empty for "all". The source joins the reading
- *  even when it is outside the pool (a selection that leaves it out), so the half is still its own;
- *  it is in the answer only if it is in the pool. */
+ *  one, `invert`), `other` the rest of the pool — empty for "all". Both pools hold the source, so
+ *  the half is always its own. */
 export function scopedPattern(
   tables: PatternTable[],
   scope: TableScope,
   rhythm: TableRhythm,
-  opts: { sourceId: string; selectedIds?: string[]; invert?: boolean },
+  opts: { sourceId: string; invert?: boolean },
 ): { same: string[]; other: string[] } {
   const source = tables.find((t) => t.id === opts.sourceId);
-  const pool =
-    scope === "all"
-      ? tables
-      : scope === "type"
-        ? tables.filter((t) => !source || t.type === source.type)
-        : tables.filter((t) => opts.selectedIds?.includes(t.id));
+  const pool = scope === "type" ? tables.filter((t) => !source || t.type === source.type) : tables;
   if (rhythm === "all") return { same: pool.map((t) => t.id), other: [] };
-  const inPool = new Set(pool.map((t) => t.id));
-  const read = source && !inPool.has(source.id) ? [...pool, source] : pool;
-  const half = new Set(patternTables(read, rhythm, { sourceId: opts.sourceId, invert: opts.invert }));
+  const half = new Set(patternTables(pool, rhythm, { sourceId: opts.sourceId, invert: opts.invert }));
   return { same: pool.filter((t) => half.has(t.id)).map((t) => t.id), other: pool.filter((t) => !half.has(t.id)).map((t) => t.id) };
 }
 

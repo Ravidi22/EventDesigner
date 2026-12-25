@@ -14,7 +14,7 @@ import { resetMeetingFlow, saveMeetingFlow } from "@/lib/settings/actions";
 import { useMeetingFlow } from "@/lib/meeting/use-flow";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/button";
-import { Panel, SavedFlag, Switch } from "./ui";
+import { Panel, SavedFlag, StudioFields, Switch, ViewOnlyFlag } from "./ui";
 
 // The shape of a client meeting (F-1.1), as the designer runs it — not as we imagined it. Which
 // stages exist and in what order is a studio-level setting; /meeting renders whatever this list
@@ -24,7 +24,10 @@ import { Panel, SavedFlag, Switch } from "./ui";
 // exiled to a second "available" column: the designer is deciding what their meeting looks like, and
 // seeing the skipped stage sitting between the two it used to join is the whole point. פרטי האירוע
 // can't be switched off or moved — every later stage reads the event it creates.
-export function MeetingSection() {
+//
+// `editable`: the person's role changes the studio-wide settings (owners and designers; EVE-172). Crew
+// sees the list inert, and nothing here writes for them (saveMeetingFlow refuses crew).
+export function MeetingSection({ editable }: { editable: boolean }) {
   const router = useRouter();
   // The studio's flow already came down with the (app) layout, through MeetingFlowProvider — this
   // section used to fetch it a second time on mount, opening on DEFAULT_FLOW and correcting itself
@@ -59,6 +62,7 @@ export function MeetingSection() {
   // this flow from — without it the dashboard would keep measuring progress against the old list
   // until a full reload.
   const commit = (next: MeetingStepId[]) => {
+    if (!editable) return;
     setFlow(next);
     flash();
     void saveMeetingFlow(next).then((stored) => {
@@ -70,6 +74,7 @@ export function MeetingSection() {
   // Not commit(DEFAULT_FLOW): reset stores an EMPTY list, so a studio that never customised its
   // meeting keeps following the app's default if that default ever changes.
   const reset = () => {
+    if (!editable) return;
     flash();
     void resetMeetingFlow().then((stored) => {
       setFlow(stored);
@@ -95,81 +100,83 @@ export function MeetingSection() {
     <Panel
       title="מצב פגישה"
       hint="השלבים שהפגישה עוברת, בסדר שבו הם מופיעים. אירוע שנפתח לפני שינוי ממשיך מהשלב שבו עצר - לפי הסדר החדש."
-      action={<SavedFlag shown={saved} />}
+      action={editable ? <SavedFlag shown={saved} /> : <ViewOnlyFlag />}
     >
-      <ol className="max-w-3xl">
-        {rows.map((step) => {
-          const at = flow.indexOf(step.id);
-          const on = at !== -1;
-          const locked = !!step.required;
-          return (
-            <li
-              key={step.id}
-              className="flex items-start gap-3 border-b border-border-soft py-3.5 last:border-0"
-            >
-              <span
-                aria-hidden
-                className={
-                  "nums mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[13px] font-bold " +
-                  (on ? "bg-accent-tint text-accent" : "bg-inset text-faint")
-                }
+      <StudioFields editable={editable}>
+        <ol className="max-w-3xl">
+          {rows.map((step) => {
+            const at = flow.indexOf(step.id);
+            const on = at !== -1;
+            const locked = !!step.required;
+            return (
+              <li
+                key={step.id}
+                className="flex items-start gap-3 border-b border-border-soft py-3.5 last:border-0"
               >
-                {on ? at + 1 : "—"}
-              </span>
+                <span
+                  aria-hidden
+                  className={
+                    "nums mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[13px] font-bold " +
+                    (on ? "bg-accent-tint text-accent" : "bg-inset text-faint")
+                  }
+                >
+                  {on ? at + 1 : "—"}
+                </span>
 
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <span className={"text-sm font-semibold " + (on ? "text-ink" : "text-muted")}>{step.label}</span>
-                  {locked && (
-                    <span className="inline-flex items-center gap-1 text-xs text-quiet" title="שלב קבוע - פותח את האירוע">
-                      <Lock className="h-3 w-3" strokeWidth={2} />
-                      קבוע
-                    </span>
-                  )}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className={"text-sm font-semibold " + (on ? "text-ink" : "text-muted")}>{step.label}</span>
+                    {locked && (
+                      <span className="inline-flex items-center gap-1 text-xs text-quiet" title="שלב קבוע - פותח את האירוע">
+                        <Lock className="h-3 w-3" strokeWidth={2} />
+                        קבוע
+                      </span>
+                    )}
+                  </div>
+                  <p className={"mt-0.5 text-[13px] leading-relaxed " + (on ? "text-ink-soft" : "text-muted")}>
+                    {step.hint}
+                  </p>
                 </div>
-                <p className={"mt-0.5 text-[13px] leading-relaxed " + (on ? "text-ink-soft" : "text-muted")}>
-                  {step.hint}
-                </p>
-              </div>
 
-              {/* Reorder sits next to the switch, not on a drag handle: five rows do not need a
-                  drag-and-drop implementation, and two buttons are reachable by keyboard for free.
-                  Up = earlier in the meeting, which in an RTL column is still up. */}
-              <div className="flex shrink-0 items-center gap-1">
-                <MoveButton
-                  label={`הקדמת "${step.label}" בסדר הפגישה`}
-                  icon={ChevronUp}
-                  disabled={!on || locked || at <= 1}
-                  onClick={() => commit(moveStep(flow, step.id, -1))}
-                />
-                <MoveButton
-                  label={`דחיית "${step.label}" בסדר הפגישה`}
-                  icon={ChevronDown}
-                  disabled={!on || locked || at === flow.length - 1}
-                  onClick={() => commit(moveStep(flow, step.id, 1))}
-                />
-                <Switch
-                  checked={on}
-                  onChange={() => commit(toggleStep(flow, step.id))}
-                  disabled={locked}
-                  label={`${step.label} - שלב בפגישה`}
-                  className="ms-1.5"
-                />
-              </div>
-            </li>
-          );
-        })}
-      </ol>
+                {/* Reorder sits next to the switch, not on a drag handle: five rows do not need a
+                    drag-and-drop implementation, and two buttons are reachable by keyboard for free.
+                    Up = earlier in the meeting, which in an RTL column is still up. */}
+                <div className="flex shrink-0 items-center gap-1">
+                  <MoveButton
+                    label={`הקדמת "${step.label}" בסדר הפגישה`}
+                    icon={ChevronUp}
+                    disabled={!on || locked || at <= 1}
+                    onClick={() => commit(moveStep(flow, step.id, -1))}
+                  />
+                  <MoveButton
+                    label={`דחיית "${step.label}" בסדר הפגישה`}
+                    icon={ChevronDown}
+                    disabled={!on || locked || at === flow.length - 1}
+                    onClick={() => commit(moveStep(flow, step.id, 1))}
+                  />
+                  <Switch
+                    checked={on}
+                    onChange={() => commit(toggleStep(flow, step.id))}
+                    disabled={locked}
+                    label={`${step.label} - שלב בפגישה`}
+                    className="ms-1.5"
+                  />
+                </div>
+              </li>
+            );
+          })}
+        </ol>
 
-      <div className="mt-5 flex items-center justify-between gap-4">
-        <p className="text-xs leading-relaxed text-muted">
-          מחירים מוצגים בשלב הצעת המחיר בלבד - גם אם שינית את הסדר.
-        </p>
-        <Button variant="ghost" onClick={reset} disabled={isDefault}>
-          <RotateCcw className="h-4 w-4" strokeWidth={2} />
-          חזרה לסדר המקורי
-        </Button>
-      </div>
+        <div className="mt-5 flex items-center justify-between gap-4">
+          <p className="text-xs leading-relaxed text-muted">
+            מחירים מוצגים בשלב הצעת המחיר בלבד - גם אם שינית את הסדר.
+          </p>
+          <Button variant="ghost" onClick={reset} disabled={isDefault}>
+            <RotateCcw className="h-4 w-4" strokeWidth={2} />
+            חזרה לסדר המקורי
+          </Button>
+        </div>
+      </StudioFields>
     </Panel>
   );
 }

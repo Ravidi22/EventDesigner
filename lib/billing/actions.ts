@@ -16,18 +16,17 @@
 // number, the status stamps and the superseding link may ever change. A mistake is a NEW document.
 //
 // Same rules as every action module: every export starts with currentOrg()/currentActor(), nothing
-// trusts an id it was handed, user-correctable failures return `{ error }`. Here every write, and the
-// three reads that carry the books (fetchDocument, fetchLedger, fetchCollections), start with
-// moneyActor() instead: crew never touches the money (EVE-162), and a role refusal THROWS.
-// fetchEventBilling strips the bank for crew but still answers it, and so does fetchCounters: both
-// are EVE-172. A series' start is the owner's alone (setCounterStart).
+// trusts an id it was handed, user-correctable failures return `{ error }`. Here EVERY export starts
+// with moneyActor() (lib/team/role-guard.ts) instead: crew never touches the money (EVE-162, writes
+// and the books; EVE-172, the drawer's read and the series' counters too), and a role refusal THROWS.
+// A series' start is the owner's alone (setCounterStart).
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { currentActor, currentOrg, type Actor } from "@/lib/db/org";
+import { currentActor } from "@/lib/db/org";
 import { revalidateBilling } from "@/lib/db/revalidate";
 import { billingDocuments, documentCounters, events, issuedQuotes, legalEntities, studioSettings } from "@/lib/db/schema";
-import { ROLE_CAPABILITIES } from "@/lib/team/types";
+import { moneyActor } from "@/lib/team/role-guard";
 import { assertEventOwned } from "@/lib/events/ownership";
 import { fetchEvent } from "@/lib/events/actions";
 import type { EventSummary } from "@/lib/events/types";
@@ -85,17 +84,6 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function assertId(value: unknown, field: string): asserts value is string {
   if (typeof value !== "string" || !UUID.test(value)) throw new Error(`${field} must be a uuid`);
-}
-
-/** The person acting, when their role sees the money (ROLE_CAPABILITIES: owners and designers).
- *
- *  The first line of every write here, and of every read that carries the books (EVE-162). Every
- *  export of this module is a public POST endpoint, so a verb the UI does not offer crew is refused
- *  only if the action refuses it. THROWS: a refusal is not a correction a person can make. */
-async function moneyActor(): Promise<Actor> {
-  const actor = await currentActor();
-  if (!ROLE_CAPABILITIES[actor.role].money) throw new Error("not allowed: this role does not handle the money");
-  return actor;
 }
 
 const str = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -373,20 +361,15 @@ export interface EventBilling {
   today: string;
 }
 
-/** A bank account kept from a role that does not see the money (ROLE_CAPABILITIES — crew). */
-function bankless(i: DocumentIssuer): DocumentIssuer {
-  return { ...i, bankDetails: "" };
-}
-
 /** Everything the event drawer's billing section shows, in one call.
  *
- *  ⚠ Crew opens the same drawer. No bank account reaches crew — the business's or a legal entity's
- *  (EVE-136), on the basis or frozen on a document (PR #99 review). */
+ *  Owners and designers only (EVE-172, Ravid 2026-12-25): crew sees no money for an event. The drawer
+ *  does not draw its "הצעת מחיר ותשלומים" fold for crew and never calls this; a call that arrives
+ *  anyway is refused by a throw. (Until then crew was answered with the bank stripped, PR #99.) */
 export async function fetchEventBilling(eventId: string): Promise<EventBilling> {
+  const actor = await moneyActor();
   assertId(eventId, "eventId");
-  const actor = await currentActor();
   const organizationId = actor.organizationId;
-  const money = ROLE_CAPABILITIES[actor.role].money;
   const [documents, quoteRow, event] = await Promise.all([
     documentsOf(organizationId, eventId),
     db()
@@ -398,13 +381,11 @@ export async function fetchEventBilling(eventId: string): Promise<EventBilling> 
     fetchEvent(eventId),
   ]);
   // Whose name the drawer's next document goes out under — the same resolution the issue makes.
-  const full = event ? await eventBasis(organizationId, event, documents) : await basisOf(organizationId);
-  const basis = money ? full : { ...full, bankDetails: "", issuer: bankless(full.issuer) };
-  const seen = money ? documents : documents.map((d) => (d.issuer ? { ...d, issuer: bankless(d.issuer) } : d));
+  const basis = event ? await eventBasis(organizationId, event, documents) : await basisOf(organizationId);
   const now = today();
   return {
-    documents: seen,
-    ledger: eventLedger(seen, now),
+    documents,
+    ledger: eventLedger(documents, now),
     quote: quoteRow
       ? {
           total: Number(quoteRow.total) || 0,
@@ -547,8 +528,10 @@ export interface SeriesCounter {
   used: boolean;
 }
 
+/** The series' next numbers, for settings → חיוב ומספור. Owners and designers only (EVE-172): the
+ *  section is one line for crew, and /settings does not read this for them. */
 export async function fetchCounters(): Promise<SeriesCounter[]> {
-  const organizationId = await currentOrg();
+  const { organizationId } = await moneyActor();
   const [rows, used, entities] = await Promise.all([
     db().select().from(documentCounters).where(eq(documentCounters.organizationId, organizationId)),
     db()

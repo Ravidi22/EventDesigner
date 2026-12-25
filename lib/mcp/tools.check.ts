@@ -12,6 +12,7 @@ import { inCatalog } from "./catalog-scope";
 import { EDITOR_ONLY_CATEGORIES, categoryFor, changedKeys, changedProduct, editRefusal, meaningfulChanges, newProductFrom, simpleLook, type Built, type InputContext } from "./product-input";
 import { limitKey, spendInOrder } from "./rate-limit";
 import { designView, polygonAreaMm2, zoneBoxes } from "./event-view";
+import { nextNumbers } from "./tools-design";
 import { changedEvent, changedSetupDay, newEventFrom, type PlaceContext } from "./event-input";
 import { EVENT_FIELDS } from "./tools-event-write";
 import { layoutPoints, pickTables, TABLE_GAP_MM, TABLE_MARGIN_MM, type Occupied } from "./design-input";
@@ -313,6 +314,29 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   const gone = view.items.find((i) => i.id === "p3");
   assert(gone?.name === "פריט שאינו בקטלוג" && !("zone" in gone), "an item outside every zone, of a row gone from the catalog, is still listed");
   assert(view.totals.tables === 2 && view.totals.seats === 22 && view.totals.items === 5, "the totals count tables, seats and items");
+  assert(!("reserveSeats" in view.totals) && !view.tables.some((t) => "reserve" in t), "…and a plan without a reserve table says nothing of one");
+  // A reserve table (EVE-175): no number, named as the plan names it, its seats apart.
+  const spare = { ...doc, tables: [...doc.tables, { id: "t3", type: "round", number: 3, position: { x: 8000, y: 5000 }, rotation: 0, diameterMm: 1800, seats: 8, unnumbered: true, reserve: true }] } as unknown as DesignDocumentContent;
+  const spareView = designView(spare, { zones: [hall], all: [hall, garden], mmPerUnit: 10 }, { label: () => undefined, category: () => undefined, chairOf: () => undefined });
+  const t3 = spareView.tables.find((t) => t.id === "t3");
+  assert(t3?.number === null && t3.reserve === "R", "a reserve table is reported with no number, as reserve R");
+  assert(spareView.totals.seats === 22 && spareView.totals.reserveSeats === 8, "…its seats out of the total, counted as reserveSeats");
+  const hung = { ...spare, placements: [...spare.placements, { id: "ch", variantId: "lamp", position: { x: 8000, y: 5000 }, rotation: 0, quantity: 1, over: "t3" }] } as unknown as DesignDocumentContent;
+  const overSpare = designView(hung, { zones: [hall], all: [hall, garden], mmPerUnit: 10 }, { label: () => undefined, category: () => undefined, chairOf: () => undefined }).items.find((i) => i.id === "ch");
+  assert(overSpare?.overTable === "R", "an item over a reserve table names it by its reserve name, as overTable");
+  // A new table an AI places is numbered as the studio numbers one: after the highest number the
+  // plan SHOWS. Here a block shows 6 (its tables keep 2 and 3 underneath) and a reserve table hides 9.
+  const numbering = {
+    ...doc,
+    tables: [
+      { ...doc.tables[1], id: "n1", number: 1 },
+      { ...doc.tables[1], id: "m2", number: 2, groupId: "blk" },
+      { ...doc.tables[1], id: "m3", number: 3, groupId: "blk" },
+      { ...doc.tables[0], id: "r9", number: 9, unnumbered: true, reserve: true },
+    ],
+    groups: [{ id: "blk", number: 6 }],
+  } as unknown as DesignDocumentContent;
+  assert(nextNumbers(numbering, 3).join() === "7,8,9", "new tables are numbered after the highest number the plan shows, never into a block's own");
   assert(!/cost|price|margin/i.test(JSON.stringify(view)), "a drawing's view carries no money");
 }
 

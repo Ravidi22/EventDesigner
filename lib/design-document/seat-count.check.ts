@@ -3,7 +3,7 @@ import type { DesignDocumentContent, Placement } from "./types";
 import { type DeckLookup } from "./stage";
 import { type BenchLookup } from "./bench";
 import { type SofaLookup } from "@/lib/catalog/sofa";
-import { besideTablesWords, seatCount, type SeatLookups } from "./seat-count";
+import { besideTablesWords, reserveLine, reservePlaces, seatCount, type SeatLookups } from "./seat-count";
 
 // ponytail: self-check. Run: npm run check:seat-count
 const assert = (c: boolean, m: string) => {
@@ -60,4 +60,25 @@ assert(all.tables === 10 && all.benches === 14 && all.sofas === 3 && all.total =
 assert(seatCount(doc([item("p", "sofa", { tableId: "t" })]), { ...lookups, sofaOf: (p) => (p.tableId ? null : sofaOf(p)) }).sofas === 0, "what the catalog says is no sofa counts nothing");
 
 assert(besideTablesWords(all) === "על ספות ובנקטים" && besideTablesWords(onStage) === "על בנקטים" && besideTablesWords(sofas) === "על ספות" && besideTablesWords(one) === "", "where the rest sit, in words");
+
+// ── reserve tables (EVE-175): counted apart, never in the main count ──
+{
+  const reserve = (id: string, extra: Record<string, unknown> = {}) => ({ ...table, id, number: 9, seats: 10, seated: 4, unnumbered: true, reserve: true, ...extra });
+  const withReserve = (tables: unknown[]) => ({ tables: [table, ...tables], placements: [] }) as unknown as DesignDocumentContent;
+  const one = seatCount(withReserve([reserve("r")]), lookups);
+  assert(one.tables === 10 && one.total === 10, "a reserve table's places are not in the tables' count nor the total");
+  assert(one.reserve === 10 && one.reserveTables === 1, "…they are the reserve's, at one reserve table");
+  assert(one.seated === 8, "…and its typed occupancy is not in `seated` either");
+  const block = seatCount(withReserve([reserve("r1", { groupId: "G" }), reserve("r2", { groupId: "G" }), reserve("r3")]), lookups);
+  assert(block.reserve === 30 && block.reserveTables === 2, "a block of reserve tables is ONE reserve table (with a lone one, two), its places all reserve");
+  const mixed = seatCount(withReserve([reserve("r1", { groupId: "M" }), { ...table, id: "n", number: 5, groupId: "M" }]), lookups);
+  assert(mixed.reserve === 0 && mixed.reserveTables === 0 && mixed.tables === 30, "a block with one ordinary table is an ordinary block: every place counted");
+  const stray = seatCount(withReserve([reserve("x", { unnumbered: undefined })]), lookups);
+  assert(stray.reserve === 0 && stray.tables === 20, "a reserve flag on a table that still shows a number is no reserve table");
+  assert(seatCount(doc([]), lookups).reserveTables === 0 && reserveLine(seatCount(doc([]), lookups)) === "", "no reserve table, no reserve line");
+  assert(reserveLine(one) === "רזרבה: 10 מקומות בשולחן אחד", "the reserve line, one table");
+  assert(reserveLine(block) === "רזרבה: 30 מקומות ב־2 שולחנות", "…and several");
+  assert(reservePlaces({ reserve: 1, reserveTables: 1 }) === "מקום אחד בשולחן אחד" && reservePlaces({ reserve: 0, reserveTables: 2 }) === "2 שולחנות", "one place in words; a reserve with no chairs is its tables alone");
+}
+
 console.log("seat-count self-check passed");

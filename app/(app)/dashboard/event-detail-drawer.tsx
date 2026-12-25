@@ -46,6 +46,7 @@ import { FoldRow } from "@/components/fold-row";
 import { KIND_ICON, kindTheme, toISODate } from "./dashboard-view-utils";
 import { DrawerSection, SectionAction } from "./drawer-section";
 import { EventBillingSection } from "./event-billing-section";
+import { useRoleCan } from "@/components/studio-role-context";
 import { ClientAccessCard } from "./client-access-card";
 import { ProductionSection } from "./production-section";
 import { VenueHostingSection } from "./venue-hosting-section";
@@ -120,6 +121,13 @@ export function EventDetailDrawer({
   // disappear with the selection and trip React's "order of Hooks changed" error.
   const flow = useMeetingFlow();
   const router = useRouter();
+  // Crew sees no money for an event (EVE-172, Ravid 2026-12-25): no billing read, no "הצעת מחיר
+  // ותשלומים" fold, no late installment in "ממתין לכם". fetchEventBilling refuses crew anyway.
+  const money = useRoleCan("money");
+  // Crew does not share an event with its client (lib/events/client-actions.ts refuses them): no
+  // sharing fold and no read of who it is shared with. Asked of the capability table, like every
+  // other gate here (PR #120 review N2); the role without money is the one the server refuses.
+  const shares = money;
   // The device's open folds, read straight from storage (lib/events/storage.ts) — the server and the
   // hydrating render take the default, so the two agree.
   const folds = useSyncExternalStore(subscribeDrawerFolds, loadDrawerFolds, () => DEFAULT_DRAWER_FOLDS);
@@ -152,18 +160,22 @@ export function EventDetailDrawer({
       (list) => put({ proposal: list.find((p) => p.eventId === id) ?? null }),
       () => put({ proposal: null }),
     );
-    fetchEventBilling(id).then(
-      (billing) => put({ billing }),
-      () => put({ billing: null }),
-    );
-    fetchEventClients(id).then(
-      (clients) => put({ clients }),
-      () => put({ clients: null }),
-    );
+    if (money)
+      fetchEventBilling(id).then(
+        (billing) => put({ billing }),
+        () => put({ billing: null }),
+      );
+    else put({ billing: null });
+    if (shares)
+      fetchEventClients(id).then(
+        (clients) => put({ clients }),
+        () => put({ clients: null }),
+      );
+    else put({ clients: null });
     return () => {
       live = false;
     };
-  }, [id, tick]);
+  }, [id, tick, money, shares]);
 
   if (!event) return null;
 
@@ -200,7 +212,9 @@ export function EventDetailDrawer({
     appointments,
     lateInstallment: late ? { label: late.label, amount: late.amount - late.paid, dueDate: late.dueDate } : null,
     now,
-  });
+    // The quote waiting for an answer and a late payment are answered in the billing fold, which crew
+    // does not have (EVE-172).
+  }).filter((item) => money || (item.kind !== "quote" && item.kind !== "payment"));
 
   const toggle = (key: string) => {
     const open = !!folds[key];
@@ -250,7 +264,7 @@ export function EventDetailDrawer({
     appointments.length === 0
       ? "לא נקבעו"
       : `${appointments.length} · ${next ? `הבאה ${dayWord(next.date, now)}${next.time ? ` ${next.time}` : ""}` : "אין פגישה קרובה"}`;
-  const money = billingSummary(mine ? mine.billing : undefined, late, event.confirmedAt);
+  const billingLine = billingSummary(mine ? mine.billing : undefined, late, event.confirmedAt);
   const todayISO = toISODate(now);
 
   return (
@@ -457,24 +471,29 @@ export function EventDetailDrawer({
               </div>
             </FoldRow>
 
-            <FoldRow icon={Share2} title="שיתוף עם הלקוח" summary={sharingSummary(mine ? mine.clients : undefined)} open={!!folds.sharing} onToggle={() => toggle("sharing")}>
-              <ClientAccessCard key={`clients-${event.id}`} event={event} bare />
-            </FoldRow>
+            {shares && (
+              <FoldRow icon={Share2} title="שיתוף עם הלקוח" summary={sharingSummary(mine ? mine.clients : undefined)} open={!!folds.sharing} onToggle={() => toggle("sharing")}>
+                <ClientAccessCard key={`clients-${event.id}`} event={event} bare />
+              </FoldRow>
+            )}
 
-            {/* A late installment warns on the closed row — the money is short before anyone opens it. */}
-            <FoldRow
-              icon={ReceiptText}
-              title="הצעת מחיר ותשלומים"
-              tone={money.warn ? "warn" : "default"}
-              summary={money.text}
-              open={!!folds.billing}
-              onToggle={() => toggle("billing")}
-            >
-              {/* scroll-mt keeps the fold's own row in view when "ממתין לכם" scrolls here. */}
-              <div ref={billingRef} className="scroll-mt-14">
-                <EventBillingSection key={`billing-${event.id}`} event={event} onChanged={changed} bare />
-              </div>
-            </FoldRow>
+            {/* A late installment warns on the closed row — the money is short before anyone opens it.
+                Not drawn for a role without money (crew, EVE-172). */}
+            {money && (
+              <FoldRow
+                icon={ReceiptText}
+                title="הצעת מחיר ותשלומים"
+                tone={billingLine.warn ? "warn" : "default"}
+                summary={billingLine.text}
+                open={!!folds.billing}
+                onToggle={() => toggle("billing")}
+              >
+                {/* scroll-mt keeps the fold's own row in view when "ממתין לכם" scrolls here. */}
+                <div ref={billingRef} className="scroll-mt-14">
+                  <EventBillingSection key={`billing-${event.id}`} event={event} onChanged={changed} bare />
+                </div>
+              </FoldRow>
+            )}
 
             {/* What opens after the yes, said while there is still a yes to come. Confirmed, it is
                 the section under the status card; lost or archived, there is nothing to come. */}

@@ -21,6 +21,8 @@ import {
   nearestSeat,
   presetSetting,
   seatFrames,
+  settingName,
+  SETTING_PRESETS,
   settingCount,
   toSeat,
   type PresetRole,
@@ -106,6 +108,19 @@ const noCutlery = presetSetting("classic", (r) => (["fork", "knife", "spoon"].in
 assert(!noCutlery.pieces.some((x) => ["fork", "knife", "spoon"].includes(x.variantId)), "a studio with no cutlery row gets a setting without it");
 assert(presetSetting("menu", (r) => ROWS[r], newId).pieces.some((x) => x.variantId === "menu"), "עם תפריט has the menu card");
 assert(presetSetting("minimal", (r) => ROWS[r], newId).pieces.find((x) => x.variantId === "napkin")?.fold === "ring", "מינימלי: the napkin in a ring");
+// EVE-166 (QA on #107): a preset worn as laid is CALLED by its preset on the דפוס chips and dialog —
+// derived like "changed from its set", the copy carries no mark of it. Moved, it is its own ("מותאם").
+{
+  const presets = SETTING_PRESETS.map((kind) => ({ kind, laid: presetSetting(kind, (r) => ROWS[r], newId) }));
+  const noRow = () => undefined;
+  const worn = presetSetting("american", (r) => ROWS[r], newId); // laid again: other piece ids
+  assert(settingName(worn, noRow, presets) === "אמריקאי", "a preset laid on a table is named by it, its ids aside");
+  assert(settingName({ ...worn, spareRate: 8 }, noRow, presets) === "אמריקאי", "…and its spare % aside");
+  const moved = { ...worn, pieces: worn.pieces.map((x, i) => (i === 0 ? { ...x, x: x.x + 20 } : x)) };
+  assert(settingName(moved, noRow, presets) === "מותאם", "moved on the table, it is its own");
+  assert(settingName(wornFrom(worn, "row-1"), (id) => (id === "row-1" ? "ערב לבן" : undefined), presets) === "ערב לבן", "a saved set's copy is named by its row");
+  assert(settingName({ pieces: [] }, noRow, [{ kind: "classic", laid: { pieces: [] } }]) === "מותאם", "a preset that lays nothing names nothing");
+}
 
 // ── The cleaner (a setting is browser-chosen) ──────────────────────────────────────────────────
 const dirty = cleanSetting({

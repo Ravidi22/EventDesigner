@@ -7,6 +7,7 @@ import { CanvasPendingCard } from "@/components/canvas-pending";
 import { EndPanel, PanelGroupsHeader } from "@/components/end-panel";
 import { PanelFoot, PanelSkeleton } from "@/components/doc-shell";
 import { SheetLoading } from "@/components/sheet-loading";
+import { useRoleCan } from "@/components/studio-role-context";
 import { DocRail, type RailDoc } from "./doc-rail";
 import { SheetStage } from "./sheet-stage";
 import { isView, TITLES, type View } from "./views";
@@ -51,9 +52,22 @@ export function idleFoot(view: View, info: string) {
 
 const noop = () => {};
 
+/** The documents a screen lists: the load-in sheet is not the meeting's, and the quote is money, so a
+ *  role without money (crew) never gets it (EVE-172). The loaded screen filters by the same rule. */
+export function shownViews(meeting: boolean, money: boolean): { id: View; icon: LucideIcon }[] {
+  return VIEWS.filter(({ id }) => (!meeting || id !== "loadin") && (money || id !== "quote"));
+}
+
+/** Where a screen opens when nothing was asked for, or what was asked for is not this role's: the
+ *  quote (this is the stage that closes a meeting), the map set for a role without money. */
+export function openingView(asked: View | undefined, money: boolean): View {
+  const view = asked ?? "quote";
+  return !money && view === "quote" ? "map" : view;
+}
+
 /** The rail's documents, their status lines still being worked out. */
-export function pendingDocs(meeting: boolean): RailDoc<View>[] {
-  return VIEWS.filter(({ id }) => !meeting || id !== "loadin").map(({ id, icon }) => ({
+export function pendingDocs(meeting: boolean, money: boolean): RailDoc<View>[] {
+  return shownViews(meeting, money).map(({ id, icon }) => ({
     id,
     icon,
     title: TITLES[id],
@@ -66,13 +80,14 @@ export function pendingDocs(meeting: boolean): RailDoc<View>[] {
 export function OutputsPending() {
   // The document the link asked for (the runway's buttons write `?view=`), as the page will read it.
   const asked = useSearchParams().get("view") ?? undefined;
-  const view: View = isView(asked) ? asked : "quote";
+  const money = useRoleCan("money");
+  const view: View = openingView(isView(asked) ? asked : undefined, money);
   const head = HEADS[view];
   return (
     <PendingSurface active="outputs">
       <CanvasPendingCard
         label="טוען את הפלטים…"
-        rail={<DocRail docs={pendingDocs(false)} active={view} onSelect={noop} />}
+        rail={<DocRail docs={pendingDocs(false, money)} active={view} onSelect={noop} />}
         endPanel={
           <EndPanel screen="outputs" collapsible foot={idleFoot(view, "טוען…")}>
             <PanelGroupsHeader title={head.title} sub={head.sub} />

@@ -33,6 +33,7 @@ import { HeaderSlotProvider } from "@/components/header-slot";
 import { requestNewEvent, useNewEventRequest } from "@/components/new-event-request";
 import { SidePanel } from "@/components/side-panel";
 import { OrgKindProvider } from "@/components/org-kind-context";
+import { useRoleCan } from "@/components/studio-role-context";
 import { EventDialogLoading, EventDialogUnavailable } from "@/components/event-dialog-unavailable";
 import { ORG_HOME, type OrgKind } from "@/lib/auth/kinds";
 
@@ -63,6 +64,9 @@ interface NavItem {
   match?: (path: string) => boolean;
   /** Which organisations get this row. Absent = a designer's studio only. */
   for?: readonly OrgKind[];
+  /** A screen of money: not listed for a role without it (crew), whose page sends it to the
+   *  dashboard anyway (EVE-172). */
+  money?: true;
 }
 
 /** The operator's desk (lib/access/, spec 2026-12-04) — only for OPERATOR_EMAILS, last in the list. */
@@ -84,9 +88,9 @@ const GENERAL: NavItem[] = [
   { href: "/orders", label: "הזמנות", icon: Inbox, for: ["supplier"] },
   // The marketplace is this row's third tab, גילוי ספקים (2026-12-03, the "Suppliers" board) — a
   // supplier found there becomes one of yours in the same place, so it has no row of its own.
-  { href: "/suppliers", label: "ספקים ורכש", icon: Truck, match: (p) => p.startsWith("/suppliers") || p.startsWith("/marketplace") },
+  { href: "/suppliers", label: "ספקים ורכש", icon: Truck, match: (p) => p.startsWith("/suppliers") || p.startsWith("/marketplace"), money: true },
   // The income side (lib/billing): orders, invoices, receipts — the studio's own books.
-  { href: "/billing", label: "חשבונות", icon: ReceiptText, for: ["studio", "venue"] },
+  { href: "/billing", label: "חשבונות", icon: ReceiptText, for: ["studio", "venue"], money: true },
   { href: "/gallery", label: "גלריה ומצגות", icon: Images, for: ["studio", "venue"] },
   // Articles, the shortcuts and a line to Eve (EVE-38): every kind of business has it.
   { href: "/help", label: "עזרה", icon: LifeBuoy, for: ["studio", "venue", "supplier"] },
@@ -180,8 +184,9 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
       ? // Not /production: its own bar carries "אירוע חדש" (the "Production" board, 2026-12-03).
         pathname.startsWith("/dashboard")
       : user.orgKind === "venue" && (pathname.startsWith("/dashboard") || pathname.startsWith("/bookings"));
+  const money = useRoleCan("money");
   const nav = [
-    ...GENERAL.filter((item) => (item.for ?? ["studio"]).includes(user.orgKind)),
+    ...GENERAL.filter((item) => (item.for ?? ["studio"]).includes(user.orgKind) && (money || !item.money)),
     ...(user.operator ? [WAITLIST_ROW] : []),
   ];
 
