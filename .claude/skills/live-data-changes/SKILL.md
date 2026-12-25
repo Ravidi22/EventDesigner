@@ -39,6 +39,7 @@ A request that names אמרה ("on אמרה — add …") means BOTH the feature
 
 - Develop: `npm run db:migrate` (Neon *direct* host; through the pooler it hangs silently).
 - Production: **Ravid runs `npm run db:migrate:prod`** (`scripts/db-migrate.ts`, which lists what is pending and asks for "prod"; `-- --status` lists only). Your job is to say which migrations are pending and that they must land BEFORE the code that reads them. If a migration lives only on an unmerged branch, it must be run from that branch's checkout.
+- **The production build checks it too (EVE-164).** On a Vercel production build, `scripts/deploy-guard.ts` compares the journal with production's `drizzle.__drizzle_migrations` (read-only role, `DEPLOY_GUARD_DATABASE_URL`, Vercel Production only) and fails the build, naming every missing tag. The site keeps the previous deployment. Then: `db:migrate:prod` from that commit's checkout, and Redeploy the refused deployment in Vercel (nothing re-triggers it). A tag marked **SKIPPED** is older than production's newest migration: `drizzle-kit migrate` never applies it and `db:migrate:prod` says so and exits 1; regenerate the migration on top of master (docs/decisions/platform.md). The guard is a net: still migrate before merging, and never tell Ravid "the build will catch it".
 - `npm run catalog:standard -- --db PROD_DATABASE_URL --dry-run` is allowed as a read. Installing rows into a customer's catalog is a write to their account — ask Ravid.
 
 ## Red flags — stop

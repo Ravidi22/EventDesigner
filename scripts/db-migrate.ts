@@ -14,13 +14,17 @@
 //
 // "Pending" is read the way drizzle's migrator decides it — every journal entry newer than the
 // newest `created_at` applied — not by hash: the .sql files are checked out with CRLF on Windows,
-// so their hashes never match the rows written from an LF checkout.
+// so their hashes never match the rows written from an LF checkout. An entry OLDER than that newest
+// row and never applied is "skipped": drizzle-kit migrate passes over it on every run, so this names
+// it and exits 1 instead of saying "up to date" (EVE-164; the production build's guard,
+// scripts/deploy-guard.ts, refuses to deploy over one, and shares this comparison).
 import { config } from "dotenv";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import postgres from "postgres";
+import { DOC_REF, migrationGap, type JournalEntry } from "./deploy-guard-core";
 
 config({ path: ".env.local", quiet: true });
 config({ quiet: true });
@@ -39,31 +43,42 @@ if (!url) {
 const host = new URL(url).host; // printed instead of the URL — it carries the password
 const label = prod ? "PRODUCTION" : "develop";
 
-type JournalEntry = { tag: string; when: number };
 const journal: { entries: JournalEntry[] } = JSON.parse(
   readFileSync(path.join("drizzle", "meta", "_journal.json"), "utf8"),
 );
 
-async function pending(): Promise<{ applied: number; missing: JournalEntry[] }> {
+/** `missing`: what drizzle-kit migrate will apply. `skipped`: never applied, and it never will. */
+async function pending(): Promise<{ applied: number; missing: JournalEntry[]; skipped: JournalEntry[] }> {
   const sql = postgres(url!, { max: 1, idle_timeout: 2, connect_timeout: 20, onnotice: () => {} });
   try {
     const [{ exists }] = await sql<{ exists: boolean }[]>`
       select to_regclass('drizzle.__drizzle_migrations') is not null as exists`;
-    if (!exists) return { applied: 0, missing: journal.entries };
+    if (!exists) return { applied: 0, missing: journal.entries, skipped: [] };
     const rows = await sql<{ created_at: string }[]>`select created_at from drizzle.__drizzle_migrations`;
-    const last = Math.max(0, ...rows.map((r) => Number(r.created_at)));
-    return { applied: rows.length, missing: journal.entries.filter((e) => e.when > last) };
+    const gap = migrationGap(journal.entries, rows);
+    const skipped = new Set(gap.skipped);
+    return { applied: rows.length, missing: gap.missing.filter((e) => !skipped.has(e)), skipped: gap.skipped };
   } finally {
     await sql.end();
   }
+}
+
+/** Says the skipped ones, if any, and makes the exit code 1. */
+function saySkipped(skipped: JournalEntry[]): void {
+  if (!skipped.length) return;
+  console.error(`Never applied, and drizzle-kit migrate will SKIP them (each is older than the newest applied):`);
+  for (const e of skipped) console.error(`  ${e.tag}`);
+  console.error(`This command cannot apply them. What to do: ${DOC_REF}.`);
+  process.exitCode = 1;
 }
 
 async function main() {
   console.log(`${label} — ${host}`);
   const before = await pending();
   console.log(`${before.applied} applied, ${journal.entries.length} in the journal.`);
+  saySkipped(before.skipped);
   if (before.missing.length === 0) {
-    console.log("Up to date — nothing to apply.");
+    if (!before.skipped.length) console.log("Up to date — nothing to apply.");
     return;
   }
   console.log(`Pending (${before.missing.length}):`);
@@ -98,6 +113,10 @@ async function main() {
   if (after.missing.length) {
     console.error(`Still pending after the run: ${after.missing.map((e) => e.tag).join(", ")}`);
     process.exit(1);
+  }
+  if (after.skipped.length) {
+    console.log(`${label}: the pending migrations are applied (${after.applied} rows), but not the skipped ones above.`);
+    return; // exit code 1, from saySkipped
   }
   console.log(`${label} is up to date — ${after.applied} applied.`);
 }
