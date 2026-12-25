@@ -23,8 +23,8 @@ A checklist for one person taking a pull request to production. It was written o
 1. **Check that its number and time come next.** Run `git diff origin/master...origin/<branch> -- drizzle/meta/_journal.json` and compare it with the end of `git show origin/master:drizzle/meta/_journal.json`. The new entry's `idx` must be master's last `idx` + 1, and its `when` must be larger than every `when` on master. `db-migrate.ts` and drizzle treat an entry as pending only if it is NEWER than the newest one the database has applied. An entry with an older `when` is skipped silently and never applied; that is how develop lost PR #6's 0031.
 
    If another migration has landed since the PR was made, regenerate:
-   1. Merge master in, and take master's journal: `git checkout origin/master -- drizzle/meta/_journal.json`.
-   2. Move the PR's `.sql` aside and delete its snapshot.
+   1. Merge master in, then take master's whole meta folder: `git checkout origin/master -- drizzle/meta/`. That brings master's journal and master's snapshot, which has the same `NNNN` name as the PR's (an add/add conflict). Never delete that snapshot: it is master's, and without it `db:generate` diffs against an older one and repeats master's DDL.
+   2. Move the PR's `.sql` out of `drizzle/`. `git diff --name-status origin/master -- drizzle/` should then print nothing: `drizzle/` is exactly master's. Mid-merge, `git status` still lists files, because it compares with the PR branch.
    3. Run `npm run db:generate`.
    4. Copy every hand-written line from the old `.sql` into the new one. `db:generate` writes only the schema diff, and lines written by hand are dropped: 0027's data `UPDATE`s, the trigger 0041 re-creates, and 0039's `IF NOT EXISTS`.
    5. If the old migration has already run on develop or production, make the new one a no-op there (`IF NOT EXISTS` and the like, as in 0039).
@@ -35,9 +35,11 @@ A checklist for one person taking a pull request to production. It was written o
    cd /c/dev/EventDesigner
    mkdir -p backups
    u="$(node -e "require('dotenv').config({path:'.env.local',quiet:true});process.stdout.write(process.env.PROD_DIRECT_URL||'')")"
-   [ -n "$u" ] && pg_dump --format=custom --no-owner --no-privileges --schema=public --schema=drizzle --file c:/dev/EventDesigner/backups/eve-<date>-before-NNNN.dump "$u"
+   if [ -n "$u" ]; then pg_dump --format=custom --no-owner --no-privileges --schema=public --schema=drizzle --file c:/dev/EventDesigner/backups/eve-<date>-before-NNNN.dump "$u"; else echo "PROD_DIRECT_URL is not set"; fi
    unset u
+   ls -l c:/dev/EventDesigner/backups/eve-<date>-before-NNNN.dump
    ```
+   A successful dump prints nothing, so the `ls -l` is the proof: the file is there, and it is not tiny.
    - The address is read from `.env.local`, so no command you type holds the password, and neither does the shell's history.
    - Write to the main checkout's `backups/`, which is gitignored, and never to a worktree's: `git worktree remove` deletes an ignored `backups/` without a word.
    - `restore.md` restores this dump. `scripts/backup-db.ts` writes the rows as JSON, which is only for comparing rows after a data step; it cannot be restored.
@@ -56,10 +58,10 @@ A checklist for one person taking a pull request to production. It was written o
    You should see `PRODUCTION — <host>` with no `-pooler` in the host, then `Pending (k):` listing exactly this PR's migration or migrations. If you see anything else, STOP:
    - `Up to date` means either this migration was already run, or production already has a NEWER migration and this one would be skipped (see step 1).
    - An extra entry means an earlier release skipped its migration.
-4. **Migrate production.** Run `npm run db:migrate:prod` and type `prod`. You should see `PRODUCTION is up to date — <the count before + k> applied.` There are two ways it can fail:
+4. **Migrate production.** Run `npm run db:migrate:prod` and type `prod`. Run this one command from PowerShell or Windows Terminal, in the worktree's folder. In Git Bash's own window Node may get no terminal, and the script then refuses and suggests `--yes`. Never add `--yes`. ⚠ That refusal was not reproduced here. You should see `PRODUCTION is up to date — <the count before + k> applied.` There are two ways it can fail:
    - `drizzle-kit migrate failed (exit N)`: drizzle runs the whole batch in one transaction, so production is unchanged. Run `--status` again, and merge nothing until you understand it.
    - `Still pending after the run: …`: the run finished but did not apply everything. Treat it the same way.
-5. **Migrate develop**, from the same worktree. Previews and every local `npm run dev` run on develop, which is the real studio. Run `npx tsx scripts/db-migrate.ts --status`, and if it lists anything, `npm run db:migrate`.
+5. **Migrate develop**, from the same worktree. Previews and every local `npm run dev` run on develop, which is the real studio. Run `npx tsx scripts/db-migrate.ts --status`, and if it lists anything, `npm run db:migrate`. Develop also takes migrations from feature branches while they are built, so there `Up to date` can hide a skipped entry: a branch's newer `when` hides this one (step 1's rule, and how develop lost #6's 0031). If the PR's author never ran it on develop, suspect that.
 6. Delete the copied `.env.local` from the worktree (`rm .env.local`), because it holds production's secrets. Then merge (§2) soon: from now on, production runs the old code on the new schema.
 
 ### If it needs a production data step
@@ -104,9 +106,13 @@ Until EVE-95 is built there is no staging. A Vercel Preview is not staging: it r
 
    The commit status, `gh api repos/Ravidi22/EventDesigner/commits/$(gh pr view <N> --json mergeCommit --jq .mergeCommit.oid)/status --jq '.statuses[] | select(.context=="Vercel") | .state'`, says only that the build finished. It reads `success` even while a rollback keeps an older deployment live. ⚠ Whether Vercel waits for master's CI before going live was not checked, so treat the two as running in parallel. The tile was checked against Vercel's docs, not here.
 2. **Check master's CI.** The run for the merge commit should be green (see §2).
-3. **Check both schemas**, from a checkout of the new master. That can be the main checkout only if `git status -sb` says `## master...origin/master` with nothing behind; never switch its branch. In a worktree, copy `.env.local` in and delete it afterwards.
+3. **Check both schemas**, from a checkout of the new master. Run `git fetch origin` first, in whichever checkout you use. Without it the local `origin/master` is stale, and the stale journal makes `--status` say `Up to date` while production lacks the migration.
+   - **The main checkout** will do only if `git status -sb` says `## master...origin/master` with nothing behind, AND `git status --short drizzle/` prints nothing (other sessions edit this checkout). Never switch its branch.
+   - **Otherwise use a worktree:** in the release worktree, `git checkout --detach origin/master`, then copy `.env.local` in, and delete it afterwards.
+
+   Then:
    - `npm run db:migrate:prod -- --status` should say `Up to date — nothing to apply.`
-   - `npx tsx scripts/db-migrate.ts --status` should say the same for develop.
+   - `npx tsx scripts/db-migrate.ts --status` should say the same for develop. There, `Up to date` can hide a skipped entry (see §1 step 5).
 
    If production lists anything, the code is live without its migration: run it now (§1, from master). If develop lists anything, run `npm run db:migrate`.
 4. **Check health.** `curl -s https://evestudio.co.il/api/health` should return `{"status":"ok","db":"ok",…}`. A 503 with `"db":"down"` means the app cannot reach Neon.
@@ -123,7 +129,7 @@ Sign in as yourself and work in a **test event in your own studio**. ⚠ Keep on
 4. **The 3D room.** Click תלת־ממד in the drawer to reach `/scene`. The room builds and the camera turns.
 5. **Outputs and the quote.** Click פלטים in the drawer to reach `/outputs`. The placement map and the quote render. Do not issue the quote or export anything.
 6. **/halls.** Open the test event's venue, which your studio owns. Its plan should open with walls and openings. Look only and don't drag anything: /halls autosaves, and every business sees every venue.
-7. **/catalog and an upload.** The list loads. Open a test item of your own and choose a picture with בחירת תמונה (or החלפת התמונה). It should appear once uploaded. If it fails, suspect an R2 variable or the CSP (`lib/security/headers.ts`).
+7. **/catalog and an upload.** The list loads. Open a test item of your own and click its picture tile: the dashed box with a + picture icon, or the current picture if it has one. Choose a picture. It should appear once uploaded. If it fails, suspect an R2 variable or the CSP (`lib/security/headers.ts`).
 8. **A client link.** On `/scene`, take the link from the share panel (make a new one only on the test event). Open it in another private window, signed out. The 3D room should show, with no prices anywhere.
 9. **The PR's own change.** Check whatever the PR changed, on its own screen.
 10. **Errors.** In Vercel, open `eve`, then Logs, filtered to errors since the deployment. ⚠ This is the dashboard, which was not checked from here.
