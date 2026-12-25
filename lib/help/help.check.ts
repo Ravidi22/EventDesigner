@@ -102,10 +102,10 @@ for (const shown of Object.values(SHORTCUTS_FOR)) assert(shown.every((id) => SHO
 
 // ── the way to reach us ──
 const none = supportFrom({});
-assert(!reachable(none) && !none.whatsapp && !none.email && !none.form, "nothing set up, nothing offered");
-const all = supportFrom({ SUPPORT_WHATSAPP: " 050-123-4567 ", SUPPORT_EMAIL: "help@example.test", OPERATOR_EMAILS: "ops@example.test" });
-assert(all.whatsapp!.startsWith("https://wa.me/972501234567?text=") && all.email === "help@example.test" && all.form, "each set variable is offered");
-assert(!supportFrom({ SUPPORT_WHATSAPP: "call us", SUPPORT_EMAIL: 'x"@y' }).whatsapp && !supportFrom({ SUPPORT_EMAIL: "not an address" }).email, "a value that is no number and no address is not offered");
+assert(!reachable(none) && !none.email && !none.form, "nothing set up, nothing offered");
+const all = supportFrom({ SUPPORT_EMAIL: " help@example.test ", OPERATOR_EMAILS: "ops@example.test" });
+assert(all.email === "help@example.test" && all.form, "each set variable is offered");
+assert(!supportFrom({ SUPPORT_EMAIL: "not an address" }).email && !supportFrom({ SUPPORT_EMAIL: 'x"@y' }).email, "a value that is no address is not offered");
 assert(cleanMessage("   ") === null && cleanMessage(7) === null && cleanMessage(null) === null, "an empty message is not sent");
 assert(cleanMessage(" שורה\r\nשנייה\u0000 ") === "שורה\nשנייה", "line breaks stay, control characters go");
 assert(cleanMessage("א".repeat(9000))!.length === MESSAGE_MAX, "a message is cut to size");

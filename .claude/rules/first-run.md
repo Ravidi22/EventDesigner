@@ -31,5 +31,5 @@ What a business meets on its first days (EVE-37, EVE-38). Long form: docs/decisi
 - **A message to Eve is only "sent" when somebody got it (2026-12-25, EVE-38).**
   - `sendHelpMessage` takes the text alone; the writer is the session's. Five an hour (`spendWindow`, lib/db/spend-window.ts, shared with /api/mcp; the key is a digest, never a person's id).
   - The bell's payload holds no address; the mail's reply-to is the writer.
-  - `SUPPORT_WHATSAPP`, `SUPPORT_EMAIL`, `OPERATOR_EMAILS`: what is unset is not offered (lib/help/support.ts).
+  - `SUPPORT_EMAIL`, `OPERATOR_EMAILS`: what is unset is not offered (lib/help/support.ts).
 - Checks: `check:onboarding`, `check:help`, `db:verify:onboarding`.

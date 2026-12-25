@@ -55,9 +55,9 @@ ceremony rows), with a quote draft that has a price. Studios only.
 A section of the settings for studio, venue and supplier (it was a sidebar row and a page of its own until
 Ravid moved it, 2026-12-25); a link in every client header, to `/client/help`. Three parts: contact, short articles for that kind of account, the keyboard shortcuts.
 
-- **Contact.** WhatsApp and email appear when `SUPPORT_WHATSAPP` / `SUPPORT_EMAIL` are set. A message form
+- **Contact.** An email address appears when `SUPPORT_EMAIL` is set (the WhatsApp button waits for a number: Ravid, 2026-12-25). A message form
   is there whenever there are operators (`OPERATOR_EMAILS`): it reaches their bell and their inbox, and a
-  reply goes to the sender's address. With none of the three the page says so instead of offering a dead form.
+  reply goes to the sender's address. With neither the page says so instead of offering a dead form.
 - The form takes the text alone. Who sent it is the session's, never the browser's; five an hour.
 - **Articles** quote the app's own labels, and `check:help` fails when a quoted label is no longer in the
   source. **Shortcuts** carry the line of code that handles them, checked the same way.

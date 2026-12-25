@@ -63,7 +63,6 @@ export const KNOWN_VARIABLES = [
   ...BOT_CHECK,
   "ACCESS_WAITLIST",
   "OPERATOR_EMAILS",
-  "SUPPORT_WHATSAPP",
   "SUPPORT_EMAIL",
   "AI_CONNECTIONS_BETA",
 ];
@@ -180,11 +179,10 @@ export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] 
   // works until the day somebody types the same secret somewhere else without one.
   // ── Help (lib/help/support.ts) ───────────────────────────────────────────────────────────────
   const support = supportFrom(env);
-  const wrong = [set(env, "SUPPORT_WHATSAPP") && !support.whatsapp && "SUPPORT_WHATSAPP is not a phone number", set(env, "SUPPORT_EMAIL") && !support.email && "SUPPORT_EMAIL is not an address"].filter(Boolean);
-  if (wrong.length) say("help", "error", `${wrong.join("; ")} - the help page leaves it out`);
-  else if (!reachable(support)) say("help", production ? "warn" : "off", "SUPPORT_WHATSAPP, SUPPORT_EMAIL and OPERATOR_EMAILS are all unset - the help page has no way to reach you");
-  else if (production && !support.whatsapp) say("help", "warn", "SUPPORT_WHATSAPP is not set - the help page offers no WhatsApp");
-  else say("help", "ok", "the help page's contact");
+  if (set(env, "SUPPORT_EMAIL") && !support.email) say("help", "error", "SUPPORT_EMAIL is not an address - help leaves it out");
+  else if (!reachable(support)) say("help", production ? "warn" : "off", "SUPPORT_EMAIL and OPERATOR_EMAILS are both unset - help has no way to reach you");
+  else if (production && !support.email) say("help", "warn", "SUPPORT_EMAIL is not set - help offers the message form alone");
+  else say("help", "ok", "help's contact");
 
   const stray = KNOWN_VARIABLES.filter((name) => hasStrayEdge(env[name]));
   if (stray.length) {

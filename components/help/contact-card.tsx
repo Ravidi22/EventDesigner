@@ -1,14 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Mail, MessageCircle } from "lucide-react";
+import { Check, Mail } from "lucide-react";
 import { Button, buttonClassName } from "@/components/button";
 import { TextField } from "@/components/text-field";
 import { sendHelpMessage } from "@/lib/help/actions";
 import { MESSAGE_MAX, reachable, type Support } from "@/lib/help/support";
 
-// The way to the people behind Eve (EVE-38), first on every help page: WhatsApp and mail in one click when
-// the deployment has them (lib/help/support.ts), and a form that reaches the operators when it has those.
+// The way to the people behind Eve (EVE-38), on every help page: mail in one click when the deployment
+// has an address (lib/help/support.ts), and a form that reaches the operators when it has those.
 // What is not set up is not offered. The card is the client's page; a business meets the same insides in a
 // panel of /settings (app/(app)/settings/help-section.tsx).
 export function ContactCard(props: { support: Support; email: string }) {
@@ -27,21 +27,11 @@ export function Contact({ support, email }: { support: Support; email: string })
   return (
     <>
       <p className="text-sm leading-relaxed text-ink-soft">משהו לא עובד, או שחסר לכם משהו? כתבו לנו מה ניסיתם לעשות ובאיזה מסך.</p>
-      {(support.whatsapp || support.email) && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {support.whatsapp && (
-            <a href={support.whatsapp} target="_blank" rel="noreferrer" className={buttonClassName(support.form ? "outline" : "primary", "md")}>
-              <MessageCircle className="h-4 w-4" strokeWidth={1.75} aria-hidden />
-              וואטסאפ
-            </a>
-          )}
-          {support.email && (
-            <a href={`mailto:${support.email}`} className={buttonClassName("outline", "md")}>
-              <Mail className="h-4 w-4" strokeWidth={1.75} aria-hidden />
-              <span dir="ltr">{support.email}</span>
-            </a>
-          )}
-        </div>
+      {support.email && (
+        <a href={`mailto:${support.email}`} className={"mt-4 " + buttonClassName(support.form ? "outline" : "primary", "md")}>
+          <Mail className="h-4 w-4" strokeWidth={1.75} aria-hidden />
+          <span dir="ltr">{support.email}</span>
+        </a>
       )}
       {support.form && <MessageForm email={email} />}
     </>

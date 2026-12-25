@@ -33,7 +33,7 @@ const good: EnvMap = {
   TURNSTILE_SECRET_KEY: "0x4AAAAAAAturnstile-secret",
   ACCESS_WAITLIST: "on",
   OPERATOR_EMAILS: "ops@example.com",
-  SUPPORT_WHATSAPP: "050-123-4567",
+  SUPPORT_EMAIL: "support@example.com",
   AI_CONNECTIONS_BETA: "6d9c2f1e-4b3a-4c8d-9e7f-1a2b3c4d5e6f",
 };
 const TURNSTILE_SECRET = "0x4AAAAAAAturnstile-secret";
@@ -58,9 +58,9 @@ assert(level(prod({ OPERATOR_EMAILS: "" }), "access") === "error", "the waitlist
 assert(level(judgeEnv({ ...good, ACCESS_WAITLIST: undefined }, { production: false }), "access") === "off", "a laptop without the waitlist is simply off");
 
 // Help's contact (lib/help/): a way to write is not required, and a value that is none is an error.
-assert(level(prod({ SUPPORT_WHATSAPP: undefined }), "help") === "warn" && envPasses(prod({ SUPPORT_WHATSAPP: "" })), "no WhatsApp for help is said, and passes");
-assert(level(prod({ SUPPORT_WHATSAPP: "call me" }), "help") === "error" && level(prod({ SUPPORT_EMAIL: "help" }), "help") === "error", "a number that is no number, or an address that is none, is an error");
-assert(!text(prod({ SUPPORT_WHATSAPP: "call-hunter" })).includes("hunter"), "…and is not printed");
+assert(level(prod({ SUPPORT_EMAIL: undefined }), "help") === "warn" && envPasses(prod({ SUPPORT_EMAIL: "" })), "no support address is said, and passes");
+assert(level(prod({ SUPPORT_EMAIL: "help" }), "help") === "error", "an address that is none is an error");
+assert(!text(prod({ SUPPORT_EMAIL: "call-hunter" })).includes("hunter"), "…and is not printed");
 
 // It never prints a value.
 const leaky = text(prod({ GOOGLE_REDIRECT_URI: "https://wrong.example.com/cb", EMAIL_FROM: "Eve <x@y.z>", DATABASE_URL: "postgresql://user:hunter2@db.example.com/eve" })) + text(all);

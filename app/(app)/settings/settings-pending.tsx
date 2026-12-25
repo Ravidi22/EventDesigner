@@ -87,7 +87,7 @@ export const SECTIONS = [
   { id: "notifications", label: "התראות במייל", icon: BellRing, group: "me", words: "מייל אימייל התראה פעמון הודעה" },
   // EVE-117 step 6. Last in its group, so a row that joins once the reads land moves nothing below it.
   { id: "ai", label: "חיבורי AI", icon: Bot, group: "me", words: "בינה מלאכותית Claude ChatGPT Gemini צ׳אט חיבור קטלוג MCP" },
-  { id: "help", label: "מדריכים ופנייה אלינו", icon: LifeBuoy, group: "help", words: "עזרה תמיכה איך עושים מדריך קיצורי מקלדת וואטסאפ מייל הודעה תקלה צעדים ראשונים אירוע לדוגמה" },
+  { id: "help", label: "מדריכים ופנייה אלינו", icon: LifeBuoy, group: "help", words: "עזרה תמיכה איך עושים מדריך קיצורי מקלדת מייל הודעה תקלה צעדים ראשונים אירוע לדוגמה" },
   { id: "export", label: "ייצוא נתונים", icon: Download, group: "owner", words: "הורדה זיפ גיבוי" },
   { id: "audit", label: "יומן פעולות", icon: ScrollText, group: "owner", words: "היסטוריה מי עשה" },
   { id: "close", label: "סגירת העסק", icon: DoorClosed, group: "owner", words: "מחיקה סגירה" },
