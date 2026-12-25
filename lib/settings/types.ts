@@ -24,6 +24,8 @@ export interface BusinessSettings {
   signatureUrl?: string;
   /** בס״ד at the top of every quote page. */
   showBsd: boolean;
+  /** A table's place setting is a line on the quote (EVE-132). Off: packed and ordered, not quoted. */
+  quotePlaceSettings: boolean;
   currency: string; // display symbol; phase 1 is ₪
   /** Days an issued quote holds its price, printed as "בתוקף עד …". */
   quoteValidityDays: number;
@@ -52,7 +54,7 @@ export const SUGGESTED_QUOTE_TERMS = [
   "תשלום: 50% במעמד אישור ההצעה, היתרה עד 7 ימים לפני האירוע.",
   "המחירים אינם כוללים הובלה, הקמה ופירוק מחוץ לשעות הפעילות, מנוף או חשמל ייעודי.",
   "פריטים המסופקים בהשאלה מוחזרים בתום האירוע; באחריות הלקוח נזק או אובדן.",
-  "ביטול עד 30 יום לפני האירוע — החזר המקדמה בניכוי 10%; לאחר מכן המקדמה אינה מוחזרת.",
+  "ביטול עד 30 יום לפני האירוע - החזר המקדמה בניכוי 10%; לאחר מכן המקדמה אינה מוחזרת.",
   "התמונות בהצעה להמחשה בלבד; זנים ופריטים עשויים להשתנות בהתאם לזמינות בעונה.",
 ].join("\n");
 
@@ -80,6 +82,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   vatRate: 0.18,
   pricesIncludeVat: true,
   showBsd: false,
+  quotePlaceSettings: true,
   currency: "₪",
   quoteValidityDays: 14,
   quoteTerms: "",

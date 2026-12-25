@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { chairOf, defaultChair } from "@/lib/catalog/chairs";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import { BackToStudio } from "./back-to-studio";
-import { packingList, UNTYPED_CHAIRS } from "@/lib/outputs/aggregate";
+import { packingList, partsWithSpare, UNTYPED_CHAIRS } from "@/lib/outputs/aggregate";
 import { itemLookup, measureContext } from "@/lib/outputs/lookup";
 import { activeEvent } from "@/lib/events/storage";
 import { eventPlan } from "@/lib/events/plan";
@@ -138,7 +138,7 @@ export function PackingList({
   // Countable rows only: metres of drape and square metres of carpet are not "items", and adding
   // them into one headline number would make it mean nothing.
   const total = groups.reduce(
-    (s, g) => s + g.rows.reduce((n, r) => (r.unit === "unit" ? n + r.quantity + (spares[r.variantId] ?? 0) : n), 0),
+    (s, g) => s + g.rows.reduce((n, r) => (r.unit === "unit" ? n + r.quantity + (r.settingSpare ?? 0) + (spares[r.variantId] ?? 0) : n), 0),
     0,
   );
 
@@ -174,7 +174,8 @@ export function PackingList({
             </thead>
             <tbody>
               {g.rows.map((r) => {
-                const spare = spares[r.variantId] ?? 0;
+                // The place settings' own spare (EVE-132) rides with the count; the typed one comes on top.
+                const spare = (spares[r.variantId] ?? 0) + (r.settingSpare ?? 0);
                 // Multiplier math covers spares too: candles = holders × arms (F-6.2).
                 const withSpare = (perPlan: number) => Math.round((perPlan / r.quantity) * (r.quantity + spare));
                 const derivedTotal = r.derived ? withSpare(r.derived.quantity) : 0;
@@ -199,8 +200,28 @@ export function PackingList({
                           )}
                         </span>
                       )}
+                      {/* A placed COMPOSITE (EVE-125): one row for it, and what its copies hold under
+                          it — what the crew loads — spares included, as the multiplier is. */}
+                      {r.parts && (
+                        <span className="mt-0.5 block" style={{ ...crewNums(t), fontSize: 11, color: t.muted }}>
+                          כולל{" "}
+                          {partsWithSpare(r, spare).map((b, i) => (
+                            <span key={`${b.label}-${i}`}>
+                              {i > 0 && " · "}
+                              {b.label} {b.unit === "unit" ? `×${b.quantity}` : formatAmount(b.quantity, b.unit)}
+                            </span>
+                          ))}
+                        </span>
+                      )}
                     </td>
-                    <td className="py-2" style={crewNums(t)}>{formatAmount(r.quantity, r.unit)}</td>
+                    <td className="py-2" style={crewNums(t)}>
+                      {formatAmount(r.quantity, r.unit)}
+                      {r.settingSpare ? (
+                        <span className="block whitespace-nowrap" style={{ fontSize: 11, color: t.muted }}>
+                          +{r.settingSpare} רזרבה
+                        </span>
+                      ) : null}
+                    </td>
                     <td className="py-2">
                       {/* No spares on the untyped chairs row: a spare is stored against a catalog
                           variant, and this row has none until the studio adds a chair. */}
@@ -210,7 +231,7 @@ export function PackingList({
                         decimals={0}
                         min={0}
                         hideZero
-                        value={spare}
+                        value={spares[r.variantId] ?? 0}
                         onChange={(v) => setSpare(r.variantId, v)}
                         placeholder="0"
                         aria-label={`רזרבה עבור ${r.label}`}

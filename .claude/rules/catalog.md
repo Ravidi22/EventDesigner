@@ -11,6 +11,8 @@ paths:
 
 # Catalog — rows, categories, built-ins, composites, flowers, aisles
 
+The table-setting categories and the saved set (`place-settings`, recipe in `appearance.setting`) are `.claude/rules/place-settings.md`.
+
 The catalog's data rules: what a row is, which rows a studio may make, composites, flower specs, vessels, aisles. This is the short form: each rule's reasoning, history and "how it breaks" list is in `docs/decisions/catalog.md` under the same bold title — Grep for the title there and read that entry before changing the code it covers.
 
 - **The built-in kit (2026-11-07, spec docs/superpowers/specs/2026-11-07-built-in-kit-design.md; the user: "some elements don't need an option to create products from them — one built-in product… created at the user's creation, after it fully customisable, he can add a price, shades").**
@@ -24,6 +26,7 @@ The catalog's data rules: what a row is, which rows a studio may make, composite
   - Ids are UUIDv5 over (organisation, item key): a re-run adds only what is new and never overwrites a row.
   - Add items in `items.ts` (+ `npm run check:standard`); never rename a `key` — it mints a second copy in every catalog.
   - A changed DRAWING reaches existing rows only by `npm run catalog:standard -- --redraw` (overwrites `appearance` alone).
+  - The base chairs skip a studio with live chairs of its own (`standardItemsOf`, EVE-140).
 
 - **A flower arrangement's spec is rows, not a note (`Product.flowers`, `lib/catalog/flowers.ts`, `check:flowers`).**
   - The stem count is derived from the `FlowerLine[]` rows: the drawer writes their sum into `categoryFields.stems`; read it through `stemsOf`.
@@ -34,6 +37,15 @@ The catalog's data rules: what a row is, which rows a studio may make, composite
   - Autocomplete is `components/combo-field.tsx`, never a `<datalist>`.
   - Procurement fans an arrangement out into one consumable line PER FLOWER (`derived:<variant>:flower:<line>`).
   - Two levels of detail by CSS, not props: `PlanCanvas` writes `data-lod` on the `<svg>`.
+
+- **The flower library — a line is a PLANT, a variety and a stem length (2026-12-15, spec docs/superpowers/specs/2026-12-15-flower-library-design.md; `lib/catalog/flower-library/`, `check:flower-library`).**
+  - ONE entry per plant (`PLANTS`, ~140, read off בוקי's list), each a `StructureId`; varieties are its numbers, never a stem length. By PLANT, never by supplier (DECIDE 11): nothing reads `scripts/data/buki-flowers.json` at runtime — the check alone, which fails if any of its 293 rows reads as no plant.
+  - `FlowerLine.plant`/`variety`/`lengthCm` only through `cleanLinePlant`; absent `plant` = `plantOfName(name)` (the LONGEST word that STARTS a word wins, `NOT_PLANT_WORDS` blanked first — "ורדרדה" is no rose; a dried plant is told from its fresh twin by the name or `{ dried }`), then an old row's `kind` (`PLANT_OF_KIND`). `kind` is read, no longer written.
+  - The drawer writes a line only through `flowerPickPatch` / `varietyPatch`: leaving a variety unpins ITS colour (a designer's own stays); a library name is stored by the plant's label, any other name as clicked less its length.
+  - The PLAN draws a line's kind (`drawKindOfLine`: old `kind` → the plant's `drawKindOf` → the name's). The ROOM draws its PLANT (`DrawLine.plant` → item `pl`, else `PLANT_OF_KIND[kind]` — old rows too, DECIDE 12) through `lib/scene/plant-mesh.ts` (step 2, `check:scene-flower-stems`): a head (`headLook`), a green's sprig (`sprigLook`), a stem row's WHOLE stem (`stemLook`, form `single`). All are `bloom` parts with a `plant-*` form; an unmodelled plant draws as before. A plant-stem part stands UP from `at` (part-sizes, overhead `partSpan`). Batch 2 (step 5) is `plant-mesh-2.ts`, on the shared `plant-kit.ts`. A plant's OWN colour (a disc, anthers, berries) is its ACCENT mesh, in `PLANT_ACCENT[plant]`, never the line's colour. Batches 1–2 are frozen (`FROZEN_1_2`). Batch 3 (step 6, greens) is `plant-mesh-3.ts`, its helpers BESIDE the kit; a green's wood, cream edge or fruit is its accent; bulk lies low, within its r. Batch 4 (step 7, dried) is `plant-mesh-4.ts`: a dried plant already modelled IS it; a dried stalk is straw (`stemGreenOf`).
+  - Every printed flower is `flowerLineLabel` ("ורד אוולנש 60 ס״מ"): packing list, procurement's label, card, CSV. The length picks no product.
+  - A STRUCTURED arrangement (step 3, `lib/catalog/flower-structure.ts`, `check:flower-structure`): `appearance.arrangement.structure` = a base + stems (line id, point, az, tilt, cutMm, spin, bend). Absent = the automatic layout, unchanged. A line's count, the stems total and the row's size are DERIVED by `withStructure` on save — in the drawer AND `saveProduct`; never hand-write them. The footprint stays centred on the base. The plan draws the stems from above (`composeStructure`), the room builds each (`structureBuild`, keys in 5 cm / 10°; a vessel's inside via `ItemContext.vessel`).
+  - PART MODE on its stems (step 4, `lib/catalog/stem-tools.ts`, `check:stem-tools`; view `editor/stem-view.tsx`): drawn FROM ABOVE + FROM THE FRONT, the room one tab away (DECIDE 20). Every tool is pure and re-runs from the gesture's start — one gesture = one undo step. A laying press marks where the HEAD lands (`headedAt`); never the last stem deleted; ≤ 600. The room tags every stem `piece: "stems"` (non-visual; a click picks "סידור הפרחים"); tree rows `stems` / `stems:<line>` carry no finish card.
 
 - **An arrangement may stand IN A VESSEL (`lib/catalog/vessel.ts`, `check:vessel`; 2026-10-17, the user: "relate סידור פרחים to כד or ואזה").**
   - A FIELD, not a second placement: `categoryFields.vessel` names a `vases` variant, `Placement.vessel` overrides it (`null` = none on this plan), `vesselOf` resolves — only a live `vases` row counts.
@@ -55,7 +67,7 @@ The catalog's data rules: what a row is, which rows a studio may make, composite
 
 - **A COMPOSITE item is a catalog row made of other rows (`Product.composition`, `lib/catalog/composition.ts`, `check:composition`; `products.composition` jsonb, migration 0021 — applied to `develop` only; 2026-10-17, the user: "an item that is a combination of a couple of others, like grouped tables with some design, also from the sketch").**
   - A `Composition` is a CLIPBOARD FRAGMENT (`Clip`) in the item's own frame, origin = the middle of the box its pieces stand in.
-  - Placing one is a PASTE (`dropProduct` → `addClip`): the composite row is never placed, priced or counted; its price is `compositionPrice`, never stored.
+  - Placing one is a PASTE (`dropProduct` → `addClip`) TAGGED as one placed composite (EVE-125 — studio-sketch.md): packed and quoted as the row at its optional PACKAGE price (`unitPrice`; none = `compositionPrice`, never stored). Procurement and stock count the parts.
   - Drapes and other composites are never parts (`canBePart`).
   - `CompositionEditor` is rendered OUTSIDE the drawer's form so an Enter cannot submit it; saving from it LETS THE RECIPE GO.
   - `CompositeDrawer` is dispatched from `ProductDrawer` after its hooks. `composites` is never offered in an ordinary row's category select, CSV import or export.

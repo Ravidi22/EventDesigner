@@ -195,5 +195,5 @@ export function paymentReminder(row: CollectRow, studioName?: string): string {
   const d = row.due;
   const amount = d ? d.amount : row.outstanding;
   const day = d ? d.date.split("-").reverse().slice(0, 2).map(Number).join(".") : "";
-  return `שלום ${row.event.clientName},\nתזכורת לתשלום של ₪${amount.toLocaleString("he-IL")}${day ? ` שמועדו ${day}` : ""}${studioName ? ` — ${studioName}` : ""}.\nתודה!`;
+  return `שלום ${row.event.clientName},\nתזכורת לתשלום של ₪${amount.toLocaleString("he-IL")}${day ? ` שמועדו ${day}` : ""}${studioName ? ` - ${studioName}` : ""}.\nתודה!`;
 }

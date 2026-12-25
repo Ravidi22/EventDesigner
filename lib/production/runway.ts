@@ -78,13 +78,13 @@ export interface CheckpointDef {
 export const CHECKPOINTS: readonly CheckpointDef[] = [
   { id: "zones", label: "אזורים", lateLine: () => "לא נבחרו אזורים באולם" },
   { id: "gallery", label: "גלריה", lateLine: () => "לא נעשה מעבר גלריה" },
-  { id: "design", label: "סקיצה", lateLine: (d) => `אין סקיצה — ${d} ימים לאירוע` },
-  { id: "quote", label: "הצעה", lateLine: (d) => `לא נשלחה הצעה — ${d} ימים לאירוע` },
-  { id: "confirm", label: "אישור", lateLine: (d) => `ההצעה לא אושרה — ${d} ימים לאירוע` },
-  { id: "crew", label: "צוות", lateLine: (d) => `לא נבחר צוות הקמה — ${d} ימים לאירוע` },
-  { id: "orders", label: "הזמנות", lateLine: (d) => `הזמנות לספקים עוד לא אושרו — ${d} ימים לאירוע` },
-  { id: "packing", label: "ציוד", lateLine: (d) => `לא הופקה רשימת ציוד — ${d} ימים לאירוע` },
-  { id: "map", label: "מפות", lateLine: (d) => `לא הודפסו מפות הצבה — ${d} ימים לאירוע` },
+  { id: "design", label: "סקיצה", lateLine: (d) => `אין סקיצה - ${d} ימים לאירוע` },
+  { id: "quote", label: "הצעה", lateLine: (d) => `לא נשלחה הצעה - ${d} ימים לאירוע` },
+  { id: "confirm", label: "אישור", lateLine: (d) => `ההצעה לא אושרה - ${d} ימים לאירוע` },
+  { id: "crew", label: "צוות", lateLine: (d) => `לא נבחר צוות הקמה - ${d} ימים לאירוע` },
+  { id: "orders", label: "הזמנות", lateLine: (d) => `הזמנות לספקים עוד לא אושרו - ${d} ימים לאירוע` },
+  { id: "packing", label: "ציוד", lateLine: (d) => `לא הופקה רשימת ציוד - ${d} ימים לאירוע` },
+  { id: "map", label: "מפות", lateLine: (d) => `לא הודפסו מפות הצבה - ${d} ימים לאירוע` },
 ];
 
 /** What has to be true while the event is being sold. */
@@ -221,9 +221,9 @@ export const LANE_LABEL: Record<LaneId, string> = {
 
 /** One line each, for the empty state of a lane that has nothing in it. */
 export const LANE_HINT: Record<LaneId, string> = {
-  production: "אירועים שהלקוח אישר ושעוד לא קרו — העבודה שצריך להפיק.",
+  production: "אירועים שהלקוח אישר ושעוד לא קרו - העבודה שצריך להפיק.",
   proposal: "הצעה נשלחה והלקוח עוד לא אישר. אלה האירועים שמחכים לתשובה.",
-  early: "אירועים בעבודה שעוד לא נשלחה עליהם הצעה — פרטים, גלריה, סקיצה.",
+  early: "אירועים בעבודה שעוד לא נשלחה עליהם הצעה - פרטים, גלריה, סקיצה.",
   closed: "אירועים שכבר התקיימו, שהלקוח לא סגר, או שהועברו לארכיון.",
 };
 
@@ -374,7 +374,7 @@ function alertFor(
   const { event: e, lane, checkpoints, daysUntil } = row;
   if (lane === "closed") return {};
   if (e.proposalPendingSince !== undefined) {
-    return { alert: "הלקוח שלח שינויים לסקיצה — ממתינים לתשובה", action: { label: "לבדיקת השינויים", target: "proposal" } };
+    return { alert: "הלקוח שלח שינויים לסקיצה - ממתינים לתשובה", action: { label: "לבדיקת השינויים", target: "proposal" } };
   }
   if (e.designChangedSinceQuote && e.quoteSentAt) {
     return { alert: "העיצוב השתנה מאז ההצעה שנשלחה", action: { label: "לעדכון ההצעה", target: "quote" } };
@@ -383,13 +383,13 @@ function alertFor(
   // because the studio buys with it, after the client's own waiting and a misleading quote.
   if (e.paymentLate) {
     return {
-      alert: `${e.paymentLate.label} באיחור — ${Math.round(e.paymentLate.amount).toLocaleString("he-IL")} ₪ טרם התקבלו`,
+      alert: `${e.paymentLate.label} באיחור - ${Math.round(e.paymentLate.amount).toLocaleString("he-IL")} ₪ טרם התקבלו`,
       action: { label: "לתשלומים", target: "billing" },
     };
   }
   if (e.orders?.declined) {
     return {
-      alert: e.orders.declined === 1 ? "ספק דחה הזמנה — צריך ספק אחר" : `${e.orders.declined} הזמנות נדחו — צריך ספק אחר`,
+      alert: e.orders.declined === 1 ? "ספק דחה הזמנה - צריך ספק אחר" : `${e.orders.declined} הזמנות נדחו - צריך ספק אחר`,
       action: { label: "להזמנות", target: "orders" },
     };
   }
@@ -402,7 +402,7 @@ function alertFor(
   if (lane === "proposal" && e.quoteSentAt) {
     const sent = new Date(e.quoteSentAt).toISOString().slice(0, 10);
     const waiting = daysBetween(sent, today);
-    if (waiting >= 7) return { alert: `ההצעה נשלחה לפני ${waiting} ימים — עוד לא אושרה`, action: ACTION_FOR.confirm };
+    if (waiting >= 7) return { alert: `ההצעה נשלחה לפני ${waiting} ימים - עוד לא אושרה`, action: ACTION_FOR.confirm };
   }
   return {};
 }
@@ -466,14 +466,14 @@ export function collisionsIn(rows: readonly RunwayRow[]): Collision[] {
       const days = daysBetween(live[i].event.date, live[j].event.date);
       // Named when it can be: "ציוד וצוות משותפים" is a guess until someone is on both trucks.
       const people = sharedCrew(live[i].event, live[j].event);
-      const who = people.length ? ` — ${people.join(", ")} בשניהם` : "";
+      const who = people.length ? ` - ${people.join(", ")} בשניהם` : "";
       out.push({
         kind: "proximity",
         eventIds: [live[i].event.id, live[j].event.id],
         message:
           days === 0
-            ? `שני אירועים באותו יום — ציוד וצוות משותפים${who}`
-            : `שני אירועים בהפרש ${days} ימים — ההקמה של השני חופפת לפירוק של הראשון${who}`,
+            ? `שני אירועים באותו יום - ציוד וצוות משותפים${who}`
+            : `שני אירועים בהפרש ${days} ימים - ההקמה של השני חופפת לפירוק של הראשון${who}`,
       });
     }
   }

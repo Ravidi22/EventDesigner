@@ -44,7 +44,10 @@
 import type { Point } from "@/lib/studio/hall";
 import { type Bounds } from "@/lib/studio/geometry";
 import { flattenEdge, footprintOutlines, type BuiltOutline } from "@/lib/studio/footprint";
-import { pointInPolygon } from "@/lib/venues/faces";
+import { pointInPolygon, type Face } from "@/lib/venues/faces";
+import { doorFaces, doorInward, hingeOf } from "@/lib/venues/door-swing";
+import { doorLookOf } from "@/lib/venues/door-look";
+import { HANDLE_MATERIAL, doorLeafMaterial, doorLeafPieces } from "./door";
 import { footprintPolygons } from "@/lib/studio/proximity";
 import { seatingChair, seatingLayout, seatingOf } from "@/lib/venues/seating";
 import { PLANT_DEFAULTS, doorOffsets, featureFootprint, isDoor, isWindow, nodeMap, plantSpecies, surfaceMaterial as featureSurface, wallPoints, windowHeights, type PlantSpecies, type StructureEntrance, type StructureFeature, type VenueStructure, type Wall } from "@/lib/venues/structure";
@@ -96,6 +99,9 @@ const TRUNK_PROBE_MM = 400;
 /** A door's frame: a trim this wide on each jamb, standing this far proud of both wall faces. */
 export const FRAME_TRIM_MM = 40;
 export const FRAME_PROUD_MM = 10;
+/** A door's head hangs this far under the lintel, so their undersides never share a plane (they
+ *  flickered against each other across the soffit, PR #98 review). Its top stays FRAME_TRIM_MM over the door. */
+export const HEAD_DROP_MM = 2;
 /** An opening narrower than this (a door clipped off the end of its wall) gets no leaf. */
 const MIN_LEAF_MM = 100;
 /** A window's pane: this thick, down the middle of the wall. */
@@ -128,7 +134,6 @@ export const BASIN_MATERIAL: MaterialRef = { colour: "#efebe4", kind: "matte" };
 const WALL_MATERIAL: MaterialRef = { colour: ENVELOPE.wall, kind: "matte" };
 const KERB_MATERIAL: MaterialRef = { colour: ENVELOPE.kerb, kind: "matte" };
 const CEILING_MATERIAL: MaterialRef = { colour: ENVELOPE.ceiling, kind: "matte" };
-const LEAF_MATERIAL: MaterialRef = { colour: ENVELOPE.doorLeaf, kind: "matte" };
 const FRAME_MATERIAL: MaterialRef = { colour: ENVELOPE.doorFrame, kind: "matte" };
 const SOIL_MATERIAL: MaterialRef = surfaceMaterial("soil");
 const FEATURE_FILL = "#e4e0d8";
@@ -276,22 +281,6 @@ export const FENCE_THICK_MM = WALL_THICK_MM / 2;
 /** Whether a wall carries a typed height of its own (Wall.heightMm). */
 const fenceHeight = (wall: Pick<Wall, "heightMm">): boolean => wall.heightMm !== undefined && wall.heightMm > 0;
 
-/** Which side of a wall, at `p`, is INSIDE: +1 for the `n` side, −1 for the other. The side whose
- *  probe (one wall-thickness off the wall) lands in a roofed zone or a building wins; failing that,
- *  in any zone; a tie (both roofed, neither in a zone) is +n. The same probe rule as `borderingZones`. */
-export function inwardSide(p: Point, n: Point, zones: readonly ResolvedZone[], buildings: readonly Building[] = []): 1 | -1 {
-  const score = (sign: number): number => {
-    const q = { x: p.x + sign * n.x * WALL_THICK_MM, y: p.y + sign * n.y * WALL_THICK_MM };
-    let best = 0;
-    for (const z of zones) {
-      if (z.boundary.length < 3 || !pointInPolygon(q, z.boundary)) continue;
-      best = Math.max(best, (z.zone.ceilingHeightMm || 0) > 0 ? 2 : 1);
-    }
-    for (const b of buildings) if (pointInPolygon(q, b.boundary)) best = Math.max(best, 2);
-    return best;
-  };
-  return score(1) >= score(-1) ? 1 : -1;
-}
 
 /** An opening in a wall, measured along the wall from node a (the convention `distanceMm` keeps). */
 export interface WallOpening {
@@ -386,9 +375,11 @@ function windowBodies(e: StructureEntrance, o: WallOpening, poly: readonly Point
  *  DOOR_LEAF_MM thick, the opening wide (half each for a pair), the door's height (the wall's when
  *  it is lower — a gate in a garden wall), and stands OPEN at 90°: perpendicular to the wall, from
  *  the wall's face on the swing side out into the room, its thickness just inside the opening so it
- *  clears the jamb. The swing side is the inward one (`inwardSide` at the door) when `swingInward`,
- *  the other otherwise. `o` is in mm along the wall's POLYLINE (`along` long), like a lintel's. */
-function doorBodies(e: StructureEntrance, o: WallOpening, poly: readonly Point[], along: number, wallH: number, zones: readonly ResolvedZone[], out: SceneCollector, buildings: readonly Building[] = []): void {
+ *  clears the jamb. The swing side is `inward` — the plan's own answer at this door
+ *  (lib/venues/door-swing.ts, EVE-123: never a second opinion, so 3D opens the door the way /halls
+ *  draws it) — when `swingInward`, the other otherwise; a single leaf hangs on node a's jamb or, for
+ *  `hingeAt: "b"`, node b's. `o` is in mm along the wall's POLYLINE (`along` long), like a lintel's. */
+function doorBodies(e: StructureEntrance, o: WallOpening, poly: readonly Point[], along: number, wallH: number, inward: Point, out: SceneCollector): void {
   const s = Math.max(0, Math.min(along, o.startMm));
   const t = Math.max(0, Math.min(along, o.endMm));
   const width = t - s;
@@ -399,30 +390,57 @@ function doorBodies(e: StructureEntrance, o: WallOpening, poly: readonly Point[]
   const jambB = alongPolyline(poly, t / along);
   const heading = (u: Point) => headingDeg({ x: 0, y: 0 }, u);
 
-  const trim = (j: ReturnType<typeof alongPolyline>): Part => ({ shape: "box", w: FRAME_TRIM_MM, d: WALL_THICK_MM + 2 * FRAME_PROUD_MM, h, at: vec3(j.p.x, j.p.y, 0), rotDeg: heading(j.u) });
-  out.body(`door-frame:${e.id}`, tag, FRAME_MATERIAL, [trim(jambA), trim(jambB)], [here()]);
-
+  // The door set wears the leaf's finish (EVE-135, lib/venues/door-look.ts): the leaf and its frame.
+  const look = doorLookOf(e);
+  const finish = doorLeafMaterial(look);
+  const depth = WALL_THICK_MM + 2 * FRAME_PROUD_MM;
   const mid = alongPolyline(poly, (s + t) / 2 / along);
-  const side = inwardSide(mid.p, mid.n, zones, buildings) * (e.swingInward ? 1 : -1);
+  // The head: a trim across the top of the opening, over both jambs' trims — only where the wall goes
+  // on above the door (a gate the wall's own height has none). Its underside is HEAD_DROP_MM under the
+  // lintel's, and the trims stop there, so no two faces of the set and the wall share a plane.
+  const headed = h + FRAME_TRIM_MM <= wallH;
+  const trimH = headed ? h - HEAD_DROP_MM : h;
+  const trim = (j: ReturnType<typeof alongPolyline>): Part => ({ shape: "box", w: FRAME_TRIM_MM, d: depth, h: trimH, at: vec3(j.p.x, j.p.y, 0), rotDeg: heading(j.u) });
+  const head: Part[] = headed ? [{ shape: "box", w: width + FRAME_TRIM_MM, d: depth, h: FRAME_TRIM_MM + HEAD_DROP_MM, at: vec3(mid.p.x, mid.p.y, trimH), rotDeg: heading(mid.u) }] : [];
+  out.body(`door-frame:${e.id}`, tag, finish, [trim(jambA), trim(jambB), ...head], [here()]);
+
+  const side = (inward.x * mid.n.x + inward.y * mid.n.y >= 0 ? 1 : -1) * (e.swingInward ? 1 : -1);
   const leafW = e.doubleDoor ? width / 2 : width;
-  // `into` is which way along the wall the opening lies from this jamb (+u from the start jamb).
-  const leaf = (j: ReturnType<typeof alongPolyline>, into: 1 | -1): Part => {
+  const pieces = doorLeafPieces(look.leafStyle, leafW, h);
+  const solids: Part[] = [];
+  const glass: Part[] = [];
+  const hardware: Part[] = [];
+  // `into` is which way along the wall the opening lies from this jamb (+u from the start jamb). The
+  // leaf stands open at 90°: its length runs `side`·n from the hinge, its thickness along u.
+  const leaf = (j: ReturnType<typeof alongPolyline>, into: 1 | -1) => {
     const hinge = {
       x: j.p.x + side * j.n.x * (WALL_THICK_MM / 2) + into * j.u.x * (DOOR_LEAF_MM / 2),
       y: j.p.y + side * j.n.y * (WALL_THICK_MM / 2) + into * j.u.y * (DOOR_LEAF_MM / 2),
     };
-    const at = vec3(hinge.x + side * j.n.x * (leafW / 2), hinge.y + side * j.n.y * (leafW / 2), 0);
-    return { shape: "box", w: leafW, d: DOOR_LEAF_MM, h, at, rotDeg: heading(j.u) + 90 };
+    const rotDeg = heading(j.u) + 90;
+    for (const p of pieces) {
+      const tm = (p.t0 + p.t1) / 2;
+      const at = vec3(hinge.x + side * j.n.x * tm + j.u.x * p.f, hinge.y + side * j.n.y * tm + j.u.y * p.f, p.z0);
+      const part: Part = { shape: "box", w: p.t1 - p.t0, d: p.depth, h: p.z1 - p.z0, at, rotDeg, ...(p.bevelMm ? { bevelMm: p.bevelMm } : {}) };
+      (p.kind === "glass" ? glass : p.kind === "handle" ? hardware : solids).push(part);
+    }
   };
-  const leaves = e.doubleDoor ? [leaf(jambA, 1), leaf(jambB, -1)] : [leaf(jambA, 1)];
-  out.body(`door-leaf:${e.id}`, tag, LEAF_MATERIAL, leaves, [here()]);
+  if (e.doubleDoor) {
+    leaf(jambA, 1);
+    leaf(jambB, -1);
+  } else if (hingeOf(e) === "b") leaf(jambB, -1);
+  else leaf(jambA, 1);
+  out.body(`door-leaf:${e.id}`, tag, finish, solids, [here()]);
+  // A glazed leaf's panes cast no shadow, as a window's do not: a glass door lights the hall.
+  if (glass.length) out.body(`door-glass:${e.id}`, tag, GLASS_MATERIAL, glass, [here()], { castShadow: false });
+  if (hardware.length) out.body(`door-handle:${e.id}`, tag, HANDLE_MATERIAL, hardware, [here()]);
 }
 
 /** One wall's boxes: its stretches (and its doors' lintels) along the polyline, openings cut by
  *  distance along it — a door on a bowed wall sits where its chord distance falls along the bow,
  *  scaled by the bow's extra length, which is as exact as a door hung on a chord can be. Then each
  *  door's frame and leaves (a kerb with a gap is just a gap: no leaf on an `edge`). */
-function wallBodies(structure: VenueStructure, wall: Wall, entrances: readonly StructureEntrance[], zones: readonly ResolvedZone[], out: SceneCollector, buildings: readonly Building[] = []): void {
+function wallBodies(structure: VenueStructure, wall: Wall, entrances: readonly StructureEntrance[], zones: readonly ResolvedZone[], out: SceneCollector, buildings: readonly Building[], faces: readonly Face[]): void {
   const pts = wallPoints(structure, wall);
   if (!pts) return;
   const poly = wallPolyline(pts.a, pts.b, wall.curve);
@@ -464,7 +482,7 @@ function wallBodies(structure: VenueStructure, wall: Wall, entrances: readonly S
   for (const e of entrances) {
     const o = openings.find((x) => x.id === e.id);
     if (!o) continue;
-    if (isDoor(e)) doorBodies(e, o, poly, along, h, zones, out, buildings);
+    if (isDoor(e)) doorBodies(e, o, poly, along, h, doorInward(faces, pts.a, pts.b, e, wall.curve), out);
     else windowBodies(e, o, poly, along, out);
   }
 }
@@ -999,9 +1017,11 @@ export function envelopeNodes(input: SceneInput, out: SceneCollector, floorOf: F
     else byWall.set(e.wallId, [e]);
   }
   const nodes = nodeMap(structure);
+  // The rooms the walls enclose — what every door's inward side is read from, as on the plan.
+  const faces = structure.entrances.some(isDoor) ? doorFaces(structure) : [];
   for (const wall of structure.walls) {
     if (!nodes.has(wall.a) || !nodes.has(wall.b)) continue;
-    wallBodies(structure, wall, byWall.get(wall.id) ?? [], zones, out, buildings);
+    wallBodies(structure, wall, byWall.get(wall.id) ?? [], zones, out, buildings, faces);
   }
 
   // Ceilings over the roofed zones; the sky shows over the rest.

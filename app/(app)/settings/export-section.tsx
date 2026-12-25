@@ -88,7 +88,7 @@ export function ExportSection({ exporter }: { exporter: AccountExport }) {
         ) : (
           <>
             <p className="text-sm leading-relaxed text-ink-soft">
-              קובץ zip עם כל האירועים והסקיצות, הלקוחות, הקטלוג, מסמכי החיוב והתמונות — וטבלאות שנפתחות ב־Excel. ההורדה נבנית
+              קובץ zip עם כל האירועים והסקיצות, הלקוחות, הקטלוג, מסמכי החיוב והתמונות - וטבלאות שנפתחות ב־Excel. ההורדה נבנית
               בדפדפן; בעסק עם הרבה תמונות היא לוקחת כמה דקות.
             </p>
             <div className="flex flex-wrap items-center gap-3">

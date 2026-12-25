@@ -16,9 +16,9 @@ Never print a database URL — show hosts only. Develop is NOT a scratch databas
 
 ## Every data change, in order
 
-1. **Back up** to `backups/` in the repo (gitignored — the dump holds auth sessions). The scratchpad dies with the session.
-   `npx tsx scripts/backup-db.ts backups/<date>-<what>.json`
-   For production, Ravid runs it with `DATABASE_URL=<prod>`.
+1. **Back up** to `backups/` in the MAIN checkout (gitignored — the dump holds auth sessions; a worktree's `backups/` dies silently with `git worktree remove`). The scratchpad dies with the session.
+   `npx tsx scripts/backup-db.ts backups/<date>-<what>.json` — rows as JSON, for comparing after a data change.
+   For production, Ravid runs it with `DATABASE_URL=<prod>`. Before a production MIGRATION the backup is the `pg_dump` in docs/release.md §1, which restore.md can restore (the JSON cannot).
 2. **Write the script under `scripts/`.** A `.ts` file in the scratchpad cannot resolve `dotenv` or `@/lib/*`. Give it a dry run by default, `--apply` to write, and make it print exactly what it will change (ids, sizes, counts).
 3. **Dry run, read the output, then `--apply`.**
 4. **Compare** the touched rows with the backup, value by value. A jsonb text length differs from a JSON dump by formatting alone.
@@ -40,6 +40,7 @@ A request that names אמרה ("on אמרה — add …") means BOTH the feature
 - Develop: `npm run db:migrate` (Neon *direct* host; through the pooler it hangs silently).
 - Production: **Ravid runs `npm run db:migrate:prod`** (`scripts/db-migrate.ts`, which lists what is pending and asks for "prod"; `-- --status` lists only). Your job is to say which migrations are pending and that they must land BEFORE the code that reads them. If a migration lives only on an unmerged branch, it must be run from that branch's checkout.
 - `npm run catalog:standard -- --db PROD_DATABASE_URL --dry-run` is allowed as a read. Installing rows into a customer's catalog is a write to their account — ask Ravid.
+- The whole release, migration order and checks included: `docs/release.md`.
 
 ## Red flags — stop
 

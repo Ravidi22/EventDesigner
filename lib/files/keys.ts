@@ -72,6 +72,16 @@ export function keyFromUrl(url: unknown): string | null {
   return null;
 }
 
+/** Whether a stored picture may have CLEAR pixels — a logo on a clear PNG. Every type this app stores
+ *  may, but a JPEG, which has no alpha. Read off the key's extension, which the app derived from the
+ *  file's type (`buildKey`), never the uploader's filename; a picture that is not ours may be. The 3D
+ *  room lays such a picture over its surface's colour, and bleeds a rug's print's colour into its
+ *  clear texels (components/scene/scene-materials.ts); a JPEG goes on as it is. */
+export function pictureMayBeClear(url: string): boolean {
+  const key = keyFromUrl(url);
+  return !key || !/\.jpe?g$/i.test(key);
+}
+
 /** One of our own files on THIS origin (`/api/files/<key>`, which proxies the bucket), so a script
  *  on the page may read its bytes — the bucket's public domain sends no CORS header, and a PDF
  *  built in the browser (app/(app)/outputs/quote-pdf.ts) captured every photo as a blank. Anything

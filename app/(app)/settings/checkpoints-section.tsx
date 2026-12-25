@@ -14,7 +14,7 @@ import {
 import { resetCheckpointOffsets, saveCheckpointOffsets } from "@/lib/settings/actions";
 import { Button } from "@/components/button";
 import { NumberField } from "@/components/number-field";
-import { Panel, SavedFlag } from "./ui";
+import { Panel, SavedFlag, StudioFields, ViewOnlyFlag } from "./ui";
 
 // The studio's backward plan: how long before an event each production checkpoint has to be true —
 // drawn as a timeline you can read (2026-12-03, the user's "Settings" board 5b: "the offsets become a
@@ -31,12 +31,12 @@ import { Panel, SavedFlag } from "./ui";
 // marks by hand. The copy lives HERE rather than on CheckpointDef: only this screen asks it.
 const DONE_WHEN: Record<CheckpointId, string> = {
   zones: "כשנבחרו אזורי האירוע בטופס הפרטים",
-  gallery: "אחרי מעבר גלריה — כשיש תמונות בתיק",
+  gallery: "אחרי מעבר גלריה - כשיש תמונות בתיק",
   design: "כשיש סקיצה לאירוע בסטודיו",
   quote: "כשיצאה ללקוח הצעת מחיר",
-  confirm: "הלקוח אישר — האירוע עובר ל״בהפקה״",
+  confirm: "הלקוח אישר - האירוע עובר ל״בהפקה״",
   crew: "כשנבחר צוות הקמה לאירוע",
-  orders: "כשכל הספקים אישרו — או שאין הזמנות",
+  orders: "כשכל הספקים אישרו - או שאין הזמנות",
   packing: "אחרי ייצוא ראשון של רשימת הציוד",
   map: "אחרי הדפסה ראשונה של מפות ההצבה",
 };
@@ -51,7 +51,11 @@ export function CheckpointsSection({
   initialOffsets,
   onOffsets,
   onSetup,
+  editable,
 }: {
+  /** The person's role changes the studio-wide settings (owners and designers; EVE-172). Crew sees the
+   *  schedule inert, and nothing here writes for them (saveCheckpointOffsets refuses crew). */
+  editable: boolean;
   initialOffsets: CheckpointOffsets;
   /** Hands the saved schedule back to the screen, so coming back to this section shows it. */
   onOffsets: (next: CheckpointOffsets) => void;
@@ -74,6 +78,7 @@ export function CheckpointsSection({
   };
 
   const set = (id: CheckpointId, days: number) => {
+    if (!editable) return;
     const next = { ...offsets, [id]: days };
     setOffsets(next);
     onOffsets(next);
@@ -87,6 +92,7 @@ export function CheckpointsSection({
   // ⚠ CANCEL THE PENDING WRITE FIRST. Reset stores NULL, and a debounced save still in the air would
   // land after it and write the old schedule straight back.
   const reset = () => {
+    if (!editable) return;
     clearTimeout(saveTimer.current);
     flash();
     void resetCheckpointOffsets().then((next) => {
@@ -103,40 +109,46 @@ export function CheckpointsSection({
       title="לוח זמנים להפקה"
       hint="כל נקודת בקרה נמדדת אחורה מתאריך האירוע. נקודה שעבר זמנה ולא סומנה נדלקת כהתראה במסך ההפקה."
       action={
-        <div className="flex items-center gap-3.5">
-          <SavedFlag shown={saved} />
-          <Button variant="ghost" size="sm" onClick={reset} disabled={isDefault}>
-            <RotateCcw className="h-[15px] w-[15px]" strokeWidth={2} />
-            ברירת מחדל
-          </Button>
-        </div>
+        editable ? (
+          <div className="flex items-center gap-3.5">
+            <SavedFlag shown={saved} />
+            <Button variant="ghost" size="sm" onClick={reset} disabled={isDefault}>
+              <RotateCcw className="h-[15px] w-[15px]" strokeWidth={2} />
+              ברירת מחדל
+            </Button>
+          </div>
+        ) : (
+          <ViewOnlyFlag />
+        )
       }
     >
-      <Timeline offsets={offsets} />
+      <StudioFields editable={editable}>
+        <Timeline offsets={offsets} />
 
-      <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Plan title="עד שהלקוח מאשר" hint="בעיצוב ובהצעה" ids={SALES} first={1} offsets={offsets} onSet={set} />
-        <div>
-          <Plan title="אחרי האישור" hint="בהפקה" ids={PRODUCTION} first={SALES.length + 1} offsets={offsets} onSet={set} />
-          {onSetup && (
-            <div className="mt-3 flex gap-2.5 rounded-md border border-inset-border bg-inset px-3.5 py-2.5 text-[13px] leading-relaxed text-ink-soft">
-              <Truck className="mt-[3px] h-4 w-4 shrink-0 text-faint" strokeWidth={2} />
-              <p>
-                שעות ההעמסה, ההגעה והפירוק, ומתי לסמן ספק או לקוח ב״למי לחזור״, נמצאים ב
-                <button type="button" onClick={onSetup} className="font-semibold text-accent hover:text-accent-hover">
-                  יום ההקמה
-                </button>
-                .
-              </p>
-            </div>
-          )}
+        <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <Plan title="עד שהלקוח מאשר" hint="בעיצוב ובהצעה" ids={SALES} first={1} offsets={offsets} onSet={set} />
+          <div>
+            <Plan title="אחרי האישור" hint="בהפקה" ids={PRODUCTION} first={SALES.length + 1} offsets={offsets} onSet={set} />
+            {onSetup && editable && (
+              <div className="mt-3 flex gap-2.5 rounded-md border border-inset-border bg-inset px-3.5 py-2.5 text-[13px] leading-relaxed text-ink-soft">
+                <Truck className="mt-[3px] h-4 w-4 shrink-0 text-faint" strokeWidth={2} />
+                <p>
+                  שעות ההעמסה, ההגעה והפירוק, ומתי לסמן ספק או לקוח ב״למי לחזור״, נמצאים ב
+                  <button type="button" onClick={onSetup} className="font-semibold text-accent hover:text-accent-hover">
+                    יום ההקמה
+                  </button>
+                  .
+                </p>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
 
-      <p className="mt-5 max-w-2xl text-xs leading-relaxed text-muted">
-        אף אחת מהנקודות אינה סטטוס שמסמנים ביד — כולן נגזרות ממה שכבר קיים באירוע. 0 פירושו ״ביום האירוע עצמו״. אירוע שכבר עבר לא נדלק בהתראות,
-        ואירוע בלי תאריך אינו נמדד: אין ממה לספור אחורה.
-      </p>
+        <p className="mt-5 max-w-2xl text-xs leading-relaxed text-muted">
+          אף אחת מהנקודות אינה סטטוס שמסמנים ביד - כולן נגזרות ממה שכבר קיים באירוע. 0 פירושו ״ביום האירוע עצמו״. אירוע שכבר עבר לא נדלק בהתראות,
+          ואירוע בלי תאריך אינו נמדד: אין ממה לספור אחורה.
+        </p>
+      </StudioFields>
     </Panel>
   );
 }
@@ -188,7 +200,7 @@ function Plan({
                 min={0}
                 max={365}
                 decimals={0}
-                aria-label={`${label} — ימים לפני האירוע`}
+                aria-label={`${label} - ימים לפני האירוע`}
                 wrapperClassName="w-[60px] shrink-0"
                 className="text-center"
               />

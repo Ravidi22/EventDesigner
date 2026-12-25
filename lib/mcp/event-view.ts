@@ -1,0 +1,289 @@
+// What an AI app is shown of the studio's events, drawings, venues and packing lists (EVE-117 round 2,
+// stage 2). PLAIN and pure — the tools in ./tools-events.ts hand it what the app's own reads returned,
+// and check:mcp-tools runs it.
+//
+// Sizes in CENTIMETRES as people type them, plan lengths in metres (CLAUDE.md). Never a ת.ז, a
+// billing detail, a cost or a margin (DECIDE 7). A drawing is read as a LIST — tables by number,
+// items by name, each in its zone — never as coordinates (D5); the one position given is `atCm`, an
+// item's centre from its zone's top-left corner, the same frame place_items' `at` takes.
+import type { DesignDocumentContent, DesignTable, Placement, Point } from "@/lib/design-document/types";
+import type { EventSummary } from "@/lib/events/types";
+import { eventStatus, STATUS_LABEL } from "@/lib/events/types";
+import { peopleOf } from "@/lib/events/people";
+import type { EventPlan } from "@/lib/events/plan";
+import type { ResolvedZone } from "@/lib/venues/zone";
+import type { StructureFeature } from "@/lib/venues/structure";
+import type { PackGroup } from "@/lib/outputs/aggregate";
+import { pointInPolygon } from "@/lib/venues/faces";
+import { reserveLabels } from "@/lib/design-document/groups";
+
+const cm = (mm: number | undefined): number | undefined => (typeof mm === "number" && Number.isFinite(mm) ? Math.round(mm / 10) : undefined);
+const m2 = (mm: number) => Math.round(mm / 10) / 100;
+
+// ── events ──
+
+export interface EventRow {
+  id: string;
+  name: string;
+  date: string;
+  time?: string;
+  setupDate?: string;
+  venue?: string;
+  zones: string;
+  guests: number;
+  type?: string;
+  status: string;
+}
+
+export function eventRow(e: EventSummary, venueName: (id: string) => string | undefined): EventRow {
+  return {
+    id: e.id,
+    name: e.clientName,
+    date: e.date,
+    ...(e.time ? { time: e.time } : {}),
+    ...(e.setupDate ? { setupDate: e.setupDate } : {}),
+    ...(e.venueId && venueName(e.venueId) ? { venue: venueName(e.venueId) } : {}),
+    zones: e.zonesLabel,
+    guests: e.guests,
+    ...(e.eventType ? { type: e.eventType } : {}),
+    status: STATUS_LABEL[eventStatus(e)],
+  };
+}
+
+export interface EventFilter {
+  from?: string;
+  to?: string;
+  query?: string;
+  status?: string;
+  archived?: boolean;
+}
+
+const fold = (s: string) => s.normalize("NFKC").toLocaleLowerCase("he").replace(/\s+/g, " ").trim();
+
+/** The events that match, soonest first; an event with no date last. */
+export function filterEvents(list: readonly EventSummary[], f: EventFilter, venueName: (id: string) => string | undefined): EventSummary[] {
+  const words = fold(f.query ?? "").split(" ").filter(Boolean);
+  return list
+    .filter((e) => (f.archived ? true : !e.archived))
+    .filter((e) => !f.from || (!!e.date && e.date >= f.from))
+    .filter((e) => !f.to || (!!e.date && e.date <= f.to))
+    .filter((e) => !f.status || STATUS_LABEL[eventStatus(e)] === f.status || eventStatus(e) === f.status)
+    .filter((e) => {
+      if (!words.length) return true;
+      const hay = fold([e.clientName, e.zonesLabel, e.eventType ?? "", (e.venueId && venueName(e.venueId)) || "", ...peopleOf(e).clients.map((c) => c.name)].join(" "));
+      return words.every((w) => hay.includes(w));
+    })
+    // Soonest first, and by start time within a day (PR #92 review); an event with no date or time last.
+    .sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || (a.time || "99").localeCompare(b.time || "99"));
+}
+
+/** One event, in full — names and phones of its people, never a ת.ז or a billing detail. */
+export function eventDetail(e: EventSummary, venueName: (id: string) => string | undefined) {
+  const people = peopleOf(e);
+  return {
+    ...eventRow(e, venueName),
+    clients: people.clients.map((c) => ({ name: c.name, ...(c.phone ? { phone: c.phone } : {}) })),
+    contacts: people.contacts.map((c) => ({ name: c.name, ...(c.role ? { role: c.role } : {}), ...(c.phone ? { phone: c.phone } : {}) })),
+    ...(e.setupDay ? { setupDay: e.setupDay } : {}),
+    ...(e.shades?.length ? { palette: e.shades } : {}),
+    ...(e.confirmedAt ? { confirmedAt: new Date(e.confirmedAt).toISOString().slice(0, 10) } : {}),
+    ...(e.quoteSentAt ? { quoteSentAt: new Date(e.quoteSentAt).toISOString().slice(0, 10) } : {}),
+  };
+}
+
+// ── zones: where a point of the drawing stands ──
+
+/** A zone's box in mm: its top-left corner (the frame `atCm` and place_items' `at` measure from). */
+export interface ZoneBox {
+  id: string;
+  name: string;
+  polygon: Point[];
+  minX: number;
+  minY: number;
+  widthMm: number;
+  depthMm: number;
+}
+
+export function zoneBoxes(zones: readonly ResolvedZone[], mmPerUnit: number): ZoneBox[] {
+  return zones.flatMap((z) => {
+    if (z.detached || z.boundary.length < 3) return [];
+    const polygon = z.boundary.map((p) => ({ x: p.x * mmPerUnit, y: p.y * mmPerUnit }));
+    const xs = polygon.map((p) => p.x);
+    const ys = polygon.map((p) => p.y);
+    const minX = Math.min(...xs);
+    const minY = Math.min(...ys);
+    return [{ id: z.zone.id, name: z.zone.name, polygon, minX, minY, widthMm: Math.max(...xs) - minX, depthMm: Math.max(...ys) - minY }];
+  });
+}
+
+/** The zone a point (mm) stands in — the event's own first, then any of the venue's. */
+export function zoneAt(p: Point, own: readonly ZoneBox[], all: readonly ZoneBox[]): ZoneBox | undefined {
+  return own.find((z) => pointInPolygon(p, z.polygon)) ?? all.find((z) => pointInPolygon(p, z.polygon));
+}
+
+/** The polygon's area, mm² (shoelace). */
+export function polygonAreaMm2(poly: readonly Point[]): number {
+  let a = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i];
+    const q = poly[(i + 1) % poly.length];
+    a += p.x * q.y - q.x * p.y;
+  }
+  return Math.abs(a) / 2;
+}
+
+// ── the drawing, as a list ──
+
+/** What the view needs to know about a catalog id, resolved by the caller (inside inCatalog). */
+export interface ItemNames {
+  label: (variantId: string) => string | undefined;
+  category: (variantId: string) => string | undefined;
+  /** The chair round a table, its catalog id — chairOf with the studio's default. */
+  chairOf: (t: DesignTable) => string | undefined;
+}
+
+export function designView(doc: DesignDocumentContent, plan: Pick<EventPlan, "zones" | "all" | "mmPerUnit">, names: ItemNames) {
+  const mmPer = doc.calibration?.mmPerUnit || 1;
+  const own = zoneBoxes(plan.zones, plan.mmPerUnit);
+  const all = zoneBoxes(plan.all, plan.mmPerUnit);
+  const at = (p: Point) => {
+    const mm = { x: p.x * mmPer, y: p.y * mmPer };
+    const z = zoneAt(mm, own, all);
+    return z ? { zone: z.name, atCm: { x: Math.round((mm.x - z.minX) / 10), y: Math.round((mm.y - z.minY) / 10) } } : {};
+  };
+  // A reserve table (EVE-175) has no number: it is named R (R1, R2… with several), as the plan says.
+  const reserve = reserveLabels(doc);
+  const tableNo = new Map<string, number | string | null>(doc.tables.map((t) => [t.id, reserve.get(t.id) ?? (t.unnumbered ? null : t.number)]));
+  const groupNo = new Map((doc.groups ?? []).map((g) => [g.id, g.number]));
+  const onTable = new Map<string, Placement[]>();
+  for (const p of doc.placements) if (p.tableId) onTable.set(p.tableId, [...(onTable.get(p.tableId) ?? []), p]);
+  const item = (p: Placement) => ({ id: p.id, name: names.label(p.variantId) ?? "פריט שאינו בקטלוג", quantity: p.quantity });
+
+  const tables = [...doc.tables]
+    .sort((a, b) => a.number - b.number)
+    .map((t) => {
+      const chair = names.chairOf(t);
+      return {
+        id: t.id,
+        number: t.unnumbered ? null : t.number,
+        ...(reserve.has(t.id) ? { reserve: reserve.get(t.id) } : {}),
+        ...(t.variantId && names.label(t.variantId) ? { row: names.label(t.variantId) } : {}),
+        shape: t.type,
+        sizeCm: t.sizeMm
+          ? { width: cm(t.sizeMm.widthMm), depth: cm(t.sizeMm.depthMm) }
+          : t.diameterMm
+            ? { diameter: cm(t.diameterMm) }
+            : { width: cm(t.widthMm), depth: cm(t.depthMm) },
+        seats: t.seats ?? 0,
+        ...(t.seated !== undefined ? { seated: t.seated } : {}),
+        ...(chair && names.label(chair) ? { chair: names.label(chair) } : {}),
+        ...(t.setting ? { placeSetting: t.setting.fromId ? (names.label(t.setting.fromId) ?? "סט כלי שולחן") : "סט כלי שולחן", settingPieces: t.setting.pieces.length } : {}),
+        ...(t.groupId ? { block: groupNo.get(t.groupId) ?? true } : {}),
+        ...(t.locked ? { locked: true } : {}),
+        ...at(t.position),
+        items: (onTable.get(t.id) ?? []).map(item),
+      };
+    });
+
+  const loose = doc.placements.filter((p) => !p.tableId);
+  const items = loose.map((p) => ({
+    ...item(p),
+    category: names.category(p.variantId) ?? "",
+    layer: p.layer,
+    ...(p.over && tableNo.get(p.over) !== undefined ? { overTable: tableNo.get(p.over) } : {}),
+    ...(p.rows ? { chairRows: { rows: p.rows.rows, perRow: p.rows.perRow } } : {}),
+    ...(p.stage ? { stage: true } : {}),
+    ...(p.perch ? { onBanquette: true } : {}),
+    ...(p.locked ? { locked: true } : {}),
+    ...(p.perch ? {} : at(p.position)),
+  }));
+
+  return {
+    tables,
+    items,
+    totals: {
+      tables: doc.tables.length,
+      // The reserve tables' places are counted apart, as on every sheet (seat-count.ts).
+      seats: doc.tables.reduce((n, t) => n + (reserve.has(t.id) ? 0 : (t.seats ?? 0)), 0),
+      ...(reserve.size ? { reserveSeats: doc.tables.reduce((n, t) => n + (reserve.has(t.id) ? (t.seats ?? 0) : 0), 0) } : {}),
+      items: doc.placements.reduce((n, p) => n + (p.quantity || 1), 0),
+    },
+  };
+}
+
+// ── venues ──
+
+const FEATURE_WORD: Partial<Record<StructureFeature["kind"], string>> = {
+  pool: "בריכה",
+  stage: "במה",
+  bar: "בר",
+  structure: "מבנה",
+  column: "עמוד",
+  plant: "צמחייה",
+  surface: "משטח",
+  stairs: "מדרגות",
+  ramp: "רמפה",
+  seating: "ישיבה",
+  fountain: "מזרקה",
+  curtain: "וילון",
+  pergola: "פרגולה",
+  led: "תאורת לד",
+  screen: "מסך",
+  item: "פריט",
+  table: "שולחן",
+  other: "אחר",
+};
+
+const MAX_FEATURES = 150;
+
+export function venueView(venue: { id: string; name: string; owned?: boolean; ownerName?: string }, plan: Pick<EventPlan, "all" | "structure" | "mmPerUnit">) {
+  const boxes = zoneBoxes(plan.all, plan.mmPerUnit);
+  const zones = plan.all.map((z) => {
+    const box = boxes.find((b) => b.id === z.zone.id);
+    return {
+      id: z.zone.id,
+      name: z.zone.name,
+      kind: z.zone.kind,
+      ...(box ? { widthM: m2(box.widthMm), depthM: m2(box.depthMm), areaM2: Math.round(polygonAreaMm2(box.polygon) / 1e6) } : {}),
+      ceilingHeightCm: z.zone.ceilingHeightMm ? cm(z.zone.ceilingHeightMm) : null,
+      ...(z.zone.capacity ? { capacity: z.zone.capacity } : {}),
+      ...(z.detached ? { detached: true } : {}),
+    };
+  });
+  const features = plan.structure.features.filter((f) => f.kind !== "table");
+  const tables = plan.structure.features.length - features.length;
+  return {
+    id: venue.id,
+    name: venue.name,
+    ...(venue.owned ? { owned: true } : venue.ownerName ? { owner: venue.ownerName } : {}),
+    zones,
+    features: features.slice(0, MAX_FEATURES).map((f) => {
+      const z = zoneAt({ x: f.x * plan.mmPerUnit, y: f.y * plan.mmPerUnit }, boxes, []);
+      return {
+        kind: FEATURE_WORD[f.kind] ?? f.kind,
+        ...(f.label ? { label: f.label } : {}),
+        sizeCm: { width: cm(f.widthMm), depth: cm(f.depthMm), ...(f.heightMm ? { height: cm(f.heightMm) } : {}) },
+        ...(z ? { zone: z.name } : {}),
+      };
+    }),
+    ...(features.length > MAX_FEATURES ? { moreFeatures: features.length - MAX_FEATURES } : {}),
+    ...(tables ? { defaultTables: tables } : {}),
+  };
+}
+
+// ── the packing list ──
+
+export function packingView(groups: readonly PackGroup[]) {
+  return groups.map((g) => ({
+    group: g.label,
+    rows: g.rows.map((r) => ({
+      item: r.label,
+      quantity: r.quantity,
+      unit: r.unit === "unit" ? "יח׳" : r.unit === "m" ? "מ׳" : "מ״ר",
+      ...(r.derived ? { derived: r.derived } : {}),
+      ...(r.breakdown?.length ? { breakdown: r.breakdown } : {}),
+      ...(r.parts?.length ? { parts: r.parts } : {}),
+      ...(r.settingSpare ? { spare: r.settingSpare } : {}),
+    })),
+  }));
+}

@@ -163,4 +163,33 @@ const base = doc([T("a", 1, 0), T("b", 2, 3000), T("c", 3, 6000)], [cloth("ca", 
   assert(forced.doc.tables.filter((t) => t.groupId === "g").every((t) => t.position.y === 1000), "forcing one member forces the block");
 }
 
+// ── a table a client ADDS carries its place setting only as a cleaned one (review, EVE-132) ──
+// The add copies the proposed table whole, so a hand-made POST could put `setting: {}` (every reader
+// reads `t.setting?.pieces.length`) or `{ pieces: 5 }` into the studio's drawing.
+{
+  const withSetting = (setting: unknown) => mergeChanges(base, base, doc([...base.tables, T("n", 4, 9000, { setting: setting as DesignTable["setting"] })], base.placements)).doc.tables.find((t) => t.id === "n");
+  assert(withSetting({})?.setting === undefined, "an added table's malformed setting ({}) is dropped");
+  assert(withSetting({ pieces: 5 })?.setting === undefined, "…and { pieces: 5 } too");
+  const good = withSetting({ pieces: [{ id: "p", variantId: "v-plate", x: 1e9, y: 120, rotationDeg: 0 }, { id: "p", variantId: "v-plate", x: 0, y: 0, rotationDeg: 0 }, { id: "q", variantId: 7 }] })?.setting;
+  assert(good?.pieces.length === 1 && good.pieces[0].x === 1500, "…a sane one is kept CLEANED: numbers held, a bad piece and a repeated id dropped");
+  assert(withSetting(undefined) !== undefined && withSetting(undefined)?.setting === undefined, "…and a table without one is added without one");
+}
+
+// ── a reserve table (EVE-175) is the "numbered" aspect: both flags travel together ──
+{
+  const spare = doc([T("a", 1, 0), T("b", 2, 3000, { unnumbered: true, reserve: true }), T("c", 3, 6000)], base.placements);
+  const made = diffDocuments(base, spare).find((c) => c.key === "table:b") as TableChange;
+  assert(made?.aspects.join() === "numbered", "making a table a reserve table is ONE change, the numbered aspect");
+  const merged = mergeChanges(base, base, spare).doc.tables.find((t) => t.id === "b")!;
+  assert(merged.reserve === true && merged.unnumbered === true, "…and merged, it brings both flags");
+  const back = mergeChanges(spare, spare, base).doc.tables.find((t) => t.id === "b")!;
+  assert(!("reserve" in back) && !("unnumbered" in back), "…and taken back, both go");
+  const loose = doc([T("a", 1, 0), T("b", 2, 3000, { unnumbered: true }), T("c", 3, 6000)], base.placements);
+  assert((diffDocuments(loose, spare).find((c) => c.key === "table:b") as TableChange)?.aspects.join() === "numbered", "an unnumbered table made reserve is a change too");
+  // A stray `reserve` on a numbered table names nothing: dropping it (dropStrayReserve, a client's
+  // save) is no change the designer is asked to review.
+  const stray = doc([T("a", 1, 0), T("b", 2, 3000, { reserve: true }), T("c", 3, 6000)], base.placements);
+  assert(!diffDocuments(stray, base).some((c) => c.key === "table:b"), "a stray reserve flag dropped is no change");
+}
+
 console.log("delta: all checks passed");

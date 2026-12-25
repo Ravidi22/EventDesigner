@@ -3,9 +3,11 @@ import { existsSync } from "node:fs";
 import { currentUser } from "@/lib/auth/actions";
 import { emailInvite, fetchCurrentMember, fetchMembers, fetchTeamLoad, inviteMember, regenerateInvite, removeMember, setMemberRole, updateMyName } from "@/lib/team/actions";
 import { fetchNotifications, markNotificationsRead } from "@/lib/notifications/actions";
+import { fetchEmailSettings, setEmailGroup } from "@/lib/notifications/settings-actions";
 import { fetchAuditLog } from "@/lib/audit/actions";
 import { approveAccess, fetchAccessAdmin, setWaitlistOpen } from "@/lib/access/actions";
 import { fetchClosePreview, fetchLastExport } from "@/lib/account/actions";
+import { disconnectAi, fetchAiConnections } from "@/lib/ai-connections/actions";
 import { disconnectGoogle, fetchGoogleBusy, fetchGoogleStatus, setGoogleDirections, startGoogleConnect, syncGoogleNow } from "@/lib/google/actions";
 import {
   deleteStageTemplate,
@@ -26,6 +28,10 @@ import {
   saveStageTemplate,
 } from "@/lib/settings/actions";
 import { deleteFile, fileStorageBackend, requestUpload } from "@/lib/files/actions";
+import { addSavedColour, fetchSavedColours, removeSavedColour } from "@/lib/colour/actions";
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { oauthConsents, studioSettings } from "@/lib/db/schema";
 import type { Cases } from "./types";
 
 const stray = (who: string) => `isolation-stray-${who}-${Date.now()}@example.test`;
@@ -35,8 +41,8 @@ const notAs = (r: unknown) => !JSON.stringify(r ?? null).includes("סטודיו 
 const GOOGLE = "the caller's own Google connection: it takes no id, and Google is not configured in this run";
 const OWN_SETTINGS = "the caller's own settings row; it takes no id";
 const OPERATOR_ONLY =
-  "operator-only (OPERATOR_EMAILS): it reads across businesses BY DESIGN, so the test is that a business owner who is not an operator is refused — A's own owner is refused the same way";
-const CREDENTIALS = "a credential flow — takes an email, a password or a token, never an organisation's id; it acts on whoever holds them";
+  "operator-only (OPERATOR_EMAILS): it reads across businesses BY DESIGN, so the test is that a business owner who is not an operator is refused - A's own owner is refused the same way";
+const CREDENTIALS = "a credential flow - takes an email, a password or a token, never an organisation's id; it acts on whoever holds them";
 
 export const PEOPLE_CASES: Cases = {
   // ── auth: credential flows act on the caller or on a token, never on another tenant's id ──
@@ -46,10 +52,22 @@ export const PEOPLE_CASES: Cases = {
   "lib/auth/actions.ts#signInFromForm": { reason: `${CREDENTIALS}; a form post that redirects` },
   "lib/auth/actions.ts#startGoogleSignIn": { reason: "redirects to Google; takes no id" },
   "lib/auth/actions.ts#startGoogleSignUp": { reason: "redirects to Google; takes no id" },
-  "lib/auth/actions.ts#inviteInfo": { reason: "reads one invitation by its TOKEN — holding the token is the authorisation (/join is public by design)" },
-  "lib/auth/actions.ts#acceptInvite": { reason: "accepts the invitation its TOKEN names — holding the token is the authorisation" },
+  "lib/auth/actions.ts#inviteInfo": { reason: "reads one invitation by its TOKEN - holding the token is the authorisation (/join is public by design)" },
+  "lib/auth/actions.ts#acceptInvite": { reason: "accepts the invitation its TOKEN names - holding the token is the authorisation" },
   "lib/auth/actions.ts#signOut": { reason: "ends the caller's own session" },
-  "lib/account/actions.ts#closeBusiness": { reason: "closes the caller's OWN business (owner only, its typed name); takes no id — db:verify:account walks it" },
+  // AI connections (EVE-117): a SIGNED query names an AI app, never a business; the consent is
+  // stored for the caller's own person and business (lib/auth/oauth.ts consentReferenceId).
+  "lib/ai-connections/actions.ts#decideConnection": {
+    reason: "approves or refuses an AI app for the caller's OWN business, from a query Better Auth signed; takes no id",
+  },
+  // Settings › חיבורי AI (step 6): B lists its own connections and cannot end A's — the delete is
+  // scoped to the CALLER's business (the consent's reference), whatever person and app it names.
+  "lib/ai-connections/actions.ts#fetchAiConnections": { call: () => fetchAiConnections() },
+  "lib/ai-connections/actions.ts#disconnectAi": {
+    call: (a) => disconnectAi({ clientId: a.aiClientId, userId: a.ownerA }),
+    verify: async (a) => (await db().select({ id: oauthConsents.id }).from(oauthConsents).where(eq(oauthConsents.clientId, a.aiClientId))).length === 1,
+  },
+  "lib/account/actions.ts#closeBusiness": { reason: "closes the caller's OWN business (owner only, its typed name); takes no id - db:verify:account walks it" },
   // Take no id: the caller's own business's counts and last download. B's must hold nothing of A's.
   // The preview is counts and the business's name, which an id scan cannot judge: it must name the
   // CALLER's business, never A's ("סטודיו א …", lib/db/isolation/fixture.ts) — A's own call flips it.
@@ -59,15 +77,15 @@ export const PEOPLE_CASES: Cases = {
   },
   "lib/account/actions.ts#fetchLastExport": {
     call: () => fetchLastExport(),
-    control: "takes no id at all — the caller's own audit log, and the fixture downloads nothing, so A's call is null too; fetchAuditLog's case holds the log's scope",
+    control: "takes no id at all - the caller's own audit log, and the fixture downloads nothing, so A's call is null too; fetchAuditLog's case holds the log's scope",
   },
-  "lib/account/actions.ts#reopenBusiness": { reason: "reopens the caller's OWN closed business; takes no id — db:verify:account walks it" },
-  "lib/auth/actions.ts#deleteMyAccount": { reason: "deletes the caller's OWN account through Better Auth's delete-user (password or a fresh session); takes no id — db:verify:account walks it" },
+  "lib/account/actions.ts#reopenBusiness": { reason: "reopens the caller's OWN closed business; takes no id - db:verify:account walks it" },
+  "lib/auth/actions.ts#deleteMyAccount": { reason: "deletes the caller's OWN account through Better Auth's delete-user (password or a fresh session); takes no id - db:verify:account walks it" },
   "lib/auth/actions.ts#changePassword": { reason: `${CREDENTIALS}; the caller's own, checked against the current password` },
   "lib/auth/actions.ts#requestPasswordReset": { reason: `${CREDENTIALS}; answers the same whether or not the address exists` },
   "lib/auth/actions.ts#resetPassword": { reason: `${CREDENTIALS}; the reset token names the person` },
   "lib/auth/actions.ts#currentUser": { call: () => currentUser() },
-  "lib/auth/actions.ts#requestEmailChange": { reason: `${CREDENTIALS}; the caller's own address, password-checked — db:verify:two-step walks it` },
+  "lib/auth/actions.ts#requestEmailChange": { reason: `${CREDENTIALS}; the caller's own address, password-checked - db:verify:two-step walks it` },
   // Two-step sign-in (EVE-49): the caller's own second step; db:verify:two-step walks each one.
   "lib/auth/two-factor-actions.ts#startTwoStep": { reason: `${CREDENTIALS}; the caller's own second step` },
   "lib/auth/two-factor-actions.ts#confirmTwoStep": { reason: `${CREDENTIALS}; the caller's own second step` },
@@ -94,7 +112,7 @@ export const PEOPLE_CASES: Cases = {
   "lib/team/actions.ts#regenerateInvite": { call: (a) => regenerateInvite(a.pendingMemberA) },
   "lib/team/actions.ts#emailInvite": {
     call: (a) => emailInvite(a.pendingMemberA, "x"),
-    control: "mail is off in this run, so even A's call stops at the mail settings; the member is then read only within the caller's organisation (lib/team/actions.ts, users.organizationId = actor's) — not exercised here",
+    control: "mail is off in this run, so even A's call stops at the mail settings; the member is then read only within the caller's organisation (lib/team/actions.ts, users.organizationId = actor's) - not exercised here",
   },
   // "crew": a role an owner may set (owner is refused to everyone, which would prove nothing).
   "lib/team/actions.ts#setMemberRole": { call: (a) => setMemberRole(a.memberA, "crew" as never) },
@@ -104,6 +122,15 @@ export const PEOPLE_CASES: Cases = {
   // ── notifications ──
   "lib/notifications/actions.ts#fetchNotifications": { call: () => fetchNotifications() },
   "lib/notifications/actions.ts#markNotificationsRead": { call: (a) => markNotificationsRead(a.notificationIds) },
+  // Takes no id: the caller's OWN email switches (EVE-36), keyed by the session's user and nothing else.
+  "lib/notifications/settings-actions.ts#fetchEmailSettings": {
+    call: () => fetchEmailSettings(),
+    control: "takes no id at all: it reads the caller's own notification_settings row by session.userId, so there is nothing of A's to name",
+  },
+  "lib/notifications/settings-actions.ts#setEmailGroup": {
+    call: () => setEmailGroup("orders", false),
+    control: "takes no id at all: it writes the caller's own notification_settings row by session.userId, so there is nothing of A's to name",
+  },
 
   // ── Google: every call is about the caller's OWN connection, takes no id — and Google is off here ──
   "lib/google/actions.ts#fetchGoogleStatus": { call: () => fetchGoogleStatus(), control: GOOGLE },
@@ -134,6 +161,14 @@ export const PEOPLE_CASES: Cases = {
   "lib/settings/actions.ts#fetchStageTemplates": { call: () => fetchStageTemplates(), control: `${OWN_SETTINGS}; neither A nor B has a stage template` },
   "lib/settings/actions.ts#saveStageTemplate": { call: () => saveStageTemplate({ name: "B" }), control: `${OWN_SETTINGS}; a template with no stage is refused to everyone` },
   "lib/settings/actions.ts#deleteStageTemplate": { call: () => deleteStageTemplate("00000000-0000-4000-8000-000000000000") },
+  // A saved #a1b2c3 among its colours (EVE-142); nobody else has.
+  "lib/colour/actions.ts#fetchSavedColours": { call: () => fetchSavedColours(), expect: (r) => isErr(r) || !JSON.stringify(r).includes("#a1b2c3") },
+  "lib/colour/actions.ts#addSavedColour": { call: () => addSavedColour({ hex: "#0b0c0d", name: "B" }) },
+  // B taking #a1b2c3 off ITS list must leave A's list holding it.
+  "lib/colour/actions.ts#removeSavedColour": {
+    call: () => removeSavedColour("#a1b2c3"),
+    verify: async (a) => JSON.stringify((await db().select({ c: studioSettings.savedColours }).from(studioSettings).where(eq(studioSettings.organizationId, a.orgA)))[0]?.c ?? null).includes("#a1b2c3"),
+  },
 
   // ── files: a key's first segment is its organisation; A's file must survive B's delete ──
   "lib/files/actions.ts#requestUpload": { call: () => requestUpload({ kind: "gallery", contentType: "image/jpeg", size: 10 }) },

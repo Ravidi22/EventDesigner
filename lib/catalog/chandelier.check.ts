@@ -1,6 +1,6 @@
 // npm run check:chandelier — the self-check of ./chandelier.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { profileAt } from "../element/revolve";
-import { asksStrands, BEAD, BEAD_STEP, CASCADE, CHANDELIER_PROFILE_FORMS, CHANDELIER_PROFILES, CHANDELIER_TIERS_MAX, chandelierDrawOf, chandelierHint, chandelierOf, chandelierPatch, chandelierTiers, crystalBeads, EMPIRE, equalGlobes, glassFinishOf, globeRise, PENDANT_GLASS, PENDANT_GLASS_FORMS, ringPoint, RINGS, SPIRAL, strandsLabel } from "./chandelier";
+import { armSweep, ARM_SWEEP, asksStrands, BEAD, BEAD_STEP, CASCADE, CHANDELIER_PROFILE_FORMS, CHANDELIER_PROFILES, CHANDELIER_TIERS_MAX, chandelierDrawOf, chandelierHint, chandelierOf, chandelierPatch, chandelierTiers, crystalBeads, EMPIRE, equalGlobes, glassFinishOf, globeRise, PENDANT_GLASS, PENDANT_GLASS_FORMS, ringPoint, RINGS, SPIRAL, strandsLabel, sweptArms, sweptCandleZ } from "./chandelier";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -96,6 +96,43 @@ const tree = chandelierTiers(chandelierOf("arms", { tiers: 4, profile: CHANDELIE
 assert(tree[0].z === 0.12 && near(tree[3].z, 0.84) && tree.every((t, k) => k === 0 || t.r < tree[k - 1].r) && tree[0].count > tree[3].count, "a cone of arms: four tiers spread over the body, each narrower, fewer lights");
 assert(JSON.stringify(chandelierTiers(chandelierOf("arms", { tiers: 3 }), 12)) === JSON.stringify(three), "no silhouette: the old layout to the digit");
 assert(chandelierDrawOf({ shape: "circle", content: "none" }) === undefined && chandelierDrawOf({ shape: "circle", content: "none", revolve: CHANDELIER_PROFILES.bell })?.profile?.length === 6, "a row's drawing carries its base's body as the silhouette");
+
+// EVE-145: a ONE-TIER arms piece sweeps its arms along the silhouette. Its candles stand on the plan's
+// ring at the silhouette's widest height; every other build is untouched. The PLAN is therefore the
+// same for every silhouette — pinned here on purpose (a true top view: the widest ring IS the plan's
+// circle). If the plan is ever asked to show the silhouette, this loop is the line that changes.
+const oneTier = (f: keyof typeof CHANDELIER_PROFILES) => chandelierTiers(chandelierOf("arms", { profile: CHANDELIER_PROFILES[f] }), 8);
+for (const f of CHANDELIER_PROFILE_FORMS) {
+  const [t, ...more] = oneTier(f);
+  assert(!more.length && t.r === 0.74 && t.count === 8 && t.z >= ARM_SWEEP.min && t.z <= ARM_SWEEP.max, `${f}, one tier of arms: the candles on the plan's ring (0.74 R, eight) at z ${t.z}`);
+}
+assert(oneTier("cone")[0].z === 0.2 && oneTier("globe")[0].z === 0.5 && oneTier("funnel")[0].z === 0.7 && oneTier("spindle")[0].z === 0.62 && oneTier("crown")[0].z === 0.66 && oneTier("bell")[0].z === 0.3, "the candles at the widest height: a cone low, a globe in the middle, a funnel high (held under the crown)");
+assert(sweptCandleZ([{ r: 0.5, z: 0 }, { r: 1, z: 0.3 }, { r: 1, z: 0.5 }, { r: 0.4, z: 1 }]) === 0.4, "a flat widest stretch: its middle");
+// The widest points need not be next to each other (a designer's own silhouette): the candles stand on
+// ONE widest stretch inside the band, never midway between two of them at the waist.
+const hourglass = sweptCandleZ([{ r: 1, z: 0 }, { r: 0.3, z: 0.5 }, { r: 1, z: 1 }]);
+assert(hourglass === ARM_SWEEP.min, `an hourglass: the candles at the wider end of the band, never at its waist (z ${hourglass})`);
+const twoBulges = sweptCandleZ([{ r: 0.5, z: 0 }, { r: 1, z: 0.25 }, { r: 0.4, z: 0.5 }, { r: 1, z: 0.75 }, { r: 0.5, z: 1 }]);
+assert(twoBulges === 0.25, `two bulges: the candles on the lower one, never at the waist between them (z ${twoBulges})`);
+assert(JSON.stringify(chandelierTiers(chandelierOf("arms", undefined), 8)) === JSON.stringify([{ r: 0.74, z: 0.2, count: 8, angles: Array.from({ length: 8 }, (_, i) => -90 + i * 45) }]), "no silhouette: one tier of arms where it always was");
+assert(!sweptArms(chandelierOf("arms", { tiers: 2, profile: CHANDELIER_PROFILES.funnel })) && !sweptArms(chandelierOf("crystal", { tiers: 1, profile: CHANDELIER_PROFILES.funnel })) && !sweptArms(chandelierOf("arms", undefined)), "only one tier of ARMS with a silhouette is swept");
+// A row whose lamp draws its arms as fixed SCROLLS (LampSpec.armStyle scroll / rococo) is never swept:
+// its one tier stays where the silhouette always put it, on the plan and in the room.
+const old1 = (P: typeof CHANDELIER_PROFILES.funnel) => [{ r: 0.74 * profileAt(P, 0.2), z: 0.2 }];
+for (const armStyle of ["scroll", "rococo"]) {
+  const draw = chandelierDrawOf({ shape: "circle", content: "none", revolve: CHANDELIER_PROFILES.funnel, lamp: { armStyle } });
+  const built = chandelierOf("arms", draw);
+  const [t] = chandelierTiers(built, 8);
+  assert(draw?.scrollArms === true && !sweptArms(built) && JSON.stringify([{ r: t.r, z: t.z }]) === JSON.stringify(old1(CHANDELIER_PROFILES.funnel)), `${armStyle} arms, one tier with a silhouette: never swept, the old ring (r ${t.r.toFixed(3)}, z ${t.z})`);
+}
+assert(chandelierDrawOf({ shape: "circle", content: "none", revolve: CHANDELIER_PROFILES.funnel, lamp: { armStyle: "candle-ring" } })?.scrollArms === undefined && chandelierDrawOf({ shape: "circle", content: "none", revolve: CHANDELIER_PROFILES.funnel })?.scrollArms === undefined, "…and only scroll / rococo arms say so: plain arms carry nothing new");
+const tulip = armSweep(CHANDELIER_PROFILES.funnel, { r: 0.74, z: 0.7 });
+assert(tulip[0].z === ARM_SWEEP.low && tulip.at(-1)!.r === 0.74 && tulip.at(-1)!.z === 0.7 && tulip.every((p, k) => k === 0 || (p.r >= tulip[k - 1].r && p.z > tulip[k - 1].z)), `a funnel's arm: from low and narrow, opening up and out to its candle (${tulip.map((p) => p.r.toFixed(2)).join(",")})`);
+assert(tulip[0].r < 0.2, "a funnel's arm starts near the column");
+const ball = armSweep(CHANDELIER_PROFILES.globe, { r: 0.74, z: 0.5 });
+assert(ball[0].r > 0.3 && ball[0].r < ball.at(-1)!.r && ball.every((p) => p.r <= 0.74), "a globe's arm swells out to its middle, never past its candle");
+assert(armSweep(CHANDELIER_PROFILES.cone, { r: 0.74, z: 0.2 }).every((p) => p.r === 0.74), "a cone's arm reaches out low: its outline is never narrower than the candle below it");
+assert(JSON.stringify(armSweep(CHANDELIER_PROFILES.globe, { r: 0.6, z: 0.05 })) === JSON.stringify([{ r: 0.6, z: 0.05 }]), "a candle at the bottom: no sweep below it");
 
 // A basket in tiers: rings stacked, the lowest widest, its bag down to the small ring, a curtain
 // from every ring over it down to the ring under it, the tent from the top ring.

@@ -4,11 +4,14 @@ import { fetchCheckpointOffsets, fetchSettings, fetchSetupRules, fetchStageRules
 import { fetchCurrentMember, fetchMembers } from "@/lib/team/actions";
 import { fetchGoogleStatus } from "@/lib/google/actions";
 import { fetchCounters } from "@/lib/billing/actions";
+import { fetchLegalEntities } from "@/lib/billing/entity-actions";
 import { emailEnabled } from "@/lib/email/config";
 import { hasPasswordLogin } from "@/lib/auth/logins";
 import { twoStepFacts } from "@/lib/auth/two-factor-actions";
 import { checkRedirectUri, googleConfig } from "@/lib/google/config";
 import { redirectUriBlocks } from "@/lib/google/types";
+import { showsAiSection } from "@/lib/ai-connections/section";
+import { ROLE_CAPABILITIES } from "@/lib/team/types";
 import { SettingsScreen, type SettingsData } from "./settings-screen";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -46,13 +49,16 @@ export default async function SettingsPage() {
     fetchCheckpointOffsets(),
     fetchStageRules(),
     fetchSetupRules(),
-    // The document series' next numbers, for the billing section — one small read, same reason.
-    fetchCounters(),
+    // The document series' next numbers, for the billing section — one small read, same reason. Not
+    // for crew: its billing section is one line, and fetchCounters refuses the role (EVE-172).
+    ROLE_CAPABILITIES[session.role].money ? fetchCounters() : Promise.resolve([]),
     // Whether the delete question asks for a password (a Google-only account has none).
     hasPasswordLogin(session.userId),
     // Two-step sign-in's facts while it is on (EVE-49): since when, and backup codes left.
     twoStepFacts(),
-  ]).then(([settings, me, members, google, offsets, stageRules, setupRules, counters, needsPassword, twoStep]) => ({
+    // The legal entities (EVE-136), for the billing section. Crew is refused the billing: an empty list.
+    fetchLegalEntities().catch(() => []),
+  ]).then(([settings, me, members, google, offsets, stageRules, setupRules, counters, needsPassword, twoStep, entities]) => ({
     settings,
     me,
     members,
@@ -63,11 +69,21 @@ export default async function SettingsPage() {
     counters,
     needsPassword,
     twoStep,
+    entities,
   }));
   // The same test the sign-in page makes before it offers Google.
   const googleAuth = googleConfig();
   const googleSignIn = googleAuth !== null && !redirectUriBlocks(checkRedirectUri(googleAuth));
   return (
-    <SettingsScreen data={data} emailEnabled={emailEnabled()} twoFactor={session.twoFactor} googleSignIn={googleSignIn} />
+    <SettingsScreen
+      data={data}
+      emailEnabled={emailEnabled()}
+      twoFactor={session.twoFactor}
+      googleSignIn={googleSignIn}
+      // Whoever may connect (the approval page's and /api/mcp's answer: on the beta list, a studio or
+      // a supplier, a role that edits the catalog) — and, off the beta, whoever still has a connection
+      // to end: ending one never waits on the beta (PR #57 review). A database read only in that case.
+      aiConnections={await showsAiSection(session)}
+    />
   );
 }

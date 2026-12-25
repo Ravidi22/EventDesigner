@@ -27,15 +27,24 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { twoFactor } from "better-auth/plugins/two-factor";
+import { oauthProvider } from "@better-auth/oauth-provider";
 import { APIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { dropEveryAiConnection } from "@/lib/ai-connections/revoke";
 import {
   authAccounts,
   authRateLimits,
   authSessions,
   authTwoFactors,
   authVerifications,
+  oauthAccessTokens,
+  oauthClientAssertions,
+  oauthClientResources,
+  oauthClients,
+  oauthConsents,
+  oauthRefreshTokens,
+  oauthResources,
   users,
 } from "@/lib/db/schema";
 import { appOrigin } from "@/lib/app-url";
@@ -49,6 +58,8 @@ import { hashPassword, verifyPassword } from "./password";
 import { beforePersonErased, personRow, type AfterErased } from "@/lib/account/member";
 import { TRUST_DEVICE_DAYS } from "./two-factor";
 import { emailChanged, emailChangeOf, tokenPurpose } from "./email-change";
+import { oauthProviderOptions } from "./oauth";
+import { mcpTokenPlugin } from "./mcp-token";
 
 /** The longest a "remembered" session lives; an unremembered one is a day (Better Auth's
  *  dontRememberMe) and its cookie dies with the browser — the same two numbers as before. */
@@ -81,6 +92,7 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
   // Better Auth calls afterDelete only once the person is deleted. One per person; a delete that
   // failed leaves its entry until that person's next try overwrites it.
   const afterErased = new Map<string, AfterErased>();
+  const oauth = oauthProviderOptions(origin);
   return betterAuth({
     appName: "Eve",
     baseURL: origin,
@@ -100,6 +112,14 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
         verification: authVerifications,
         rateLimit: authRateLimits,
         twoFactor: authTwoFactors,
+        // AI connections (EVE-117, ./oauth.ts).
+        oauthClient: oauthClients,
+        oauthResource: oauthResources,
+        oauthClientResource: oauthClientResources,
+        oauthRefreshToken: oauthRefreshTokens,
+        oauthAccessToken: oauthAccessTokens,
+        oauthConsent: oauthConsents,
+        oauthClientAssertion: oauthClientAssertions,
       },
     }),
 
@@ -157,6 +177,11 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
       requireEmailVerification: emailEnabled(),
       resetPasswordTokenExpiresIn: RESET_TTL_MINUTES * 60,
       revokeSessionsOnPasswordReset: true,
+      // …and every AI connection: a refresh token outlives sessions (offline_access), so a reset that
+      // takes the account back must end those too (lib/ai-connections/revoke.ts).
+      onPasswordReset: async ({ user }) => {
+        await dropEveryAiConnection(db(), user.id);
+      },
       sendResetPassword: async ({ user, url }) => {
         sendLater(() => sendEmail({ to: user.email, ...resetPasswordEmail({ url, expiresInMinutes: RESET_TTL_MINUTES }) }));
       },
@@ -266,13 +291,18 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
       // A sign-in with two-step on answers { twoFactorRedirect: true } and sets a short-lived
       // "two_factor" cookie instead of a session; /login/code finishes it. Google sign-in is not
       // asked (DECIDE-9). Turning it off, new backup codes and a new address need a sign-in under a
-      // day old — OUR check (two-factor.ts sessionIsFresh): Better Auth 1.7.10 makes none there.
+      // day old — OUR check (two-factor.ts sessionIsFresh): Better Auth makes none there (checked on 1.7.10 and 1.7.30).
       twoFactor({
         issuer: "Eve",
         trustDeviceMaxAge: TRUST_DEVICE_DAYS * 24 * 60 * 60,
         twoFactorCookieMaxAge: 10 * 60,
         backupCodeOptions: { amount: 10, length: 10 },
       }),
+      // AI connections (EVE-117): OAuth sign-in for AI apps, whose tokens only /api/mcp honours.
+      // Every choice is in ./oauth.ts; what a browser may reach of it, in ./public-routes.ts.
+      oauthProvider(oauth),
+      // The token check /api/mcp makes, in-process only (./mcp-token.ts) — the SAME options object.
+      mcpTokenPlugin(oauth),
       // Last, as Better Auth requires: lets endpoints called from server actions set cookies.
       nextCookies(),
     ],

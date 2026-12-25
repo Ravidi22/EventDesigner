@@ -289,11 +289,11 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
 
     if (product.composition) {
       if (isTableSet(product.composition)) {
-        say(`״${product.name}״ הוא עיצוב שולחן — לובשים אותו על שולחן בסקיצה`);
+        say(`״${product.name}״ הוא עיצוב שולחן - לובשים אותו על שולחן בסקיצה`);
         return false;
       }
       if (dressingIds.size) {
-        say("בעיצוב שולחן — Esc ליציאה כדי להניח על הרצפה");
+        say("בעיצוב שולחן - Esc ליציאה כדי להניח על הרצפה");
         return false;
       }
       const fresh = pasteInto(clipOf(product.composition), { dx: at.x, dy: at.y, firstNumber: nextTableNumber(doc), newId: uid });
@@ -306,12 +306,12 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
       return true;
     }
     if (!canBePart(product)) {
-      say(`״${product.name}״ נתלה על קיר של מתחם — מוסיפים אותו בסקיצה`);
+      say(`״${product.name}״ נתלה על קיר של מתחם - מוסיפים אותו בסקיצה`);
       return false;
     }
     // Dressing a table: what is let go lands on it, or hangs over it — never on the floor behind the scrim.
     if (dressingIds.size && product.layer !== "table" && product.layer !== "ceiling") {
-      say("בעיצוב שולחן — Esc ליציאה כדי להניח על הרצפה");
+      say("בעיצוב שולחן - Esc ליציאה כדי להניח על הרצפה");
       return false;
     }
 
@@ -338,11 +338,11 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
     if (product.layer === "table") {
       const t = tableUnder(doc.tables, at);
       if (!t) {
-        say(doc.tables.length ? "פריט שולחן — מניחים אותו על שולחן" : "פריט שולחן — הניחו קודם שולחן, ועליו את הפריט");
+        say(doc.tables.length ? "פריט שולחן - מניחים אותו על שולחן" : "פריט שולחן - הניחו קודם שולחן, ועליו את הפריט");
         return false;
       }
       if (dressingIds.size && !dressingIds.has(t.id)) {
-        say("בעיצוב שולחן — מניחים על השולחן שבעיצוב (Esc ליציאה)");
+        say("בעיצוב שולחן - מניחים על השולחן שבעיצוב (Esc ליציאה)");
         return false;
       }
       const members = t.groupId ? doc.tables.filter((m) => m.groupId === t.groupId) : [t];
@@ -365,7 +365,7 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
           .filter((m) => !m.arranged)
           .map((m) => {
             const chips = (id: string) => chipsOf(doc, id);
-            const spots = dressingSpots(m, chips(m.id), dressBlockOf(doc.tables, m, chips));
+            const spots = dressingSpots(m, chips(m.id), dressBlockOf(doc.tables, m, chips), true);
             return { type: "arrangeDressing", tableId: m.id, positions: spots.map((sp) => ({ id: sp.p.id, position: sp.local })) };
           });
         const position = clampToTable(tableBox(t), catalogBox(product), toTableFrame(t, at));
@@ -382,7 +382,7 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
       const under = tableUnderHang(doc, targets, at);
       const dressed = under && dressingIds.has(under) ? under : null;
       if (dressingIds.size && !dressed) {
-        say("בעיצוב שולחן — תולים מעל השולחן שבעיצוב (Esc ליציאה)");
+        say("בעיצוב שולחן - תולים מעל השולחן שבעיצוב (Esc ליציאה)");
         return false;
       }
       const over = dressed ? null : centreOver(at, targets);
@@ -429,7 +429,7 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
     if (refsNow.length < 2) return;
     // No number of its own, as layoutRecipe's block: a pasted block takes the next free one.
     act({ type: "group", groupId: uid(), refs: refsNow });
-    say(refsNow.filter((r) => r.kind === "table").length > 1 ? "קובצו לשולחן אחד — כיסאות סביב כולם" : "הפריטים קובצו");
+    say(refsNow.filter((r) => r.kind === "table").length > 1 ? "קובצו לשולחן אחד - כיסאות סביב כולם" : "הפריטים קובצו");
   };
   /** Taken apart, each table would lay out only its own items and they would jump — so each item is
    *  first frozen on its own table where it is drawn, in the same entry (the studio's ungroup). */
@@ -441,9 +441,9 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
       ? []
       : members
           .filter((m) => chips(m.id).length)
-          .map((m) => ({ type: "arrangeDressing", tableId: m.id, positions: dressingSpots(m, chips(m.id), dressBlockOf(doc.tables, m, chips)).map((sp) => ({ id: sp.p.id, position: sp.local })) }));
+          .map((m) => ({ type: "arrangeDressing", tableId: m.id, positions: dressingSpots(m, chips(m.id), dressBlockOf(doc.tables, m, chips), true).map((sp) => ({ id: sp.p.id, position: sp.local })) }));
     batch([...freeze, { type: "ungroup", groupId: group }]);
-    say("הקבוצה פורקה — הפריטים נשארו במקומם");
+    say("הקבוצה פורקה - הפריטים נשארו במקומם");
   };
   /** Arrows nudge what stands on its own, in screen direction (the plan's +x is screen right). */
   const nudge = (key: string, big: boolean): boolean => {
@@ -593,7 +593,7 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
     for (const t of doc.tables) take({ kind: "table", id: t.id });
     for (const p of doc.placements) if (!p.tableId && !p.perch) take({ kind: "placement", id: p.id });
     if (!Number.isFinite(box.minX)) {
-      say("אין בפריט רכיבים — גררו פריטים מהקטלוג אל הקנבס");
+      say("אין בפריט רכיבים - גררו פריטים מהקטלוג אל הקנבס");
       return;
     }
     const clip: Clip = { tables: doc.tables, placements: doc.placements.filter((p) => !isWall(p.variantId)), groups: doc.groups ?? [] };
@@ -619,9 +619,9 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
         <header className="flex shrink-0 items-center gap-3 border-b border-border px-5 py-3">
           <span className="text-sm font-semibold text-ink">סידור הפריט המורכב</span>
           <span className="hidden text-xs text-muted lg:inline">
-            גררו פריטים מהקטלוג אל הקנבס, או לחצו על פריט ואז על הקנבס · פריטי שולחן — על שולחן · לחיצה כפולה על שולחן — סידור מה שעליו
+            גררו פריטים מהקטלוג אל הקנבס, או לחצו על פריט ואז על הקנבס · פריטי שולחן - על שולחן · לחיצה כפולה על שולחן - סידור מה שעליו
           </span>
-          <IconButton label={scene3d ? "סגירת התלת-ממד" : "תלת-ממד — הסידור בחדר"} pressed={scene3d} className="ms-auto" onClick={toggleScene}>
+          <IconButton label={scene3d ? "סגירת התלת-ממד" : "תלת-ממד - הסידור בחדר"} pressed={scene3d} className="ms-auto" onClick={toggleScene}>
             <Box className="h-[18px] w-[18px]" strokeWidth={1.4} />
           </IconButton>
           <CloseButton onClick={onClose} />
@@ -634,7 +634,7 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
             armedId={armed ? armedId : null}
             onArm={setArmedId}
             eventFolder={false}
-            hint="גררו פריט אל הקנבס, או לחצו עליו ואז על הקנבס. פריטי שולחן — על שולחן; פריטי תקרה — מעליו."
+            hint="גררו פריט אל הקנבס, או לחצו עליו ואז על הקנבס. פריטי שולחן - על שולחן; פריטי תקרה - מעליו."
           />
           <div className="relative min-w-0 flex-1 bg-canvas">
             <CanvasStage
@@ -692,7 +692,7 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
                 <span className="rounded-md bg-ink px-3 py-1.5 text-sm text-canvas shadow-dialog">{hint}</span>
               ) : dressing ? (
                 <span className="pointer-events-auto flex items-center gap-2 rounded-pill border border-accent-line bg-surface py-1 ps-4 pe-1 text-[13px] text-ink shadow-floating">
-                  עיצוב השולחן — גררו את הפריטים שעליו · Esc ליציאה
+                  עיצוב השולחן - גררו את הפריטים שעליו · Esc ליציאה
                   <Button size="sm" variant="outline" onClick={() => setDressing(null)}>
                     סיום
                   </Button>
@@ -700,13 +700,13 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
               ) : armed ? (
                 <span className="rounded-pill bg-ink/85 px-4 py-2 text-[13px] text-canvas">לחצו על הקנבס כדי להניח את ״{armed.name}״ · Esc לסיום</span>
               ) : empty ? (
-                <span className="rounded-pill bg-ink/85 px-4 py-2 text-[13px] text-canvas">התחילו משולחן או מפריט רצפה — גררו אותו מהקטלוג אל הקנבס</span>
+                <span className="rounded-pill bg-ink/85 px-4 py-2 text-[13px] text-canvas">התחילו משולחן או מפריט רצפה - גררו אותו מהקטלוג אל הקנבס</span>
               ) : null}
             </div>
 
             {/* The arrangement in a room of its own, in the canvas's corner — above the bar's band, under
                 its popovers. Hidden, never unmounted, once opened. */}
-            {sceneMounted && <ScenePane subject={sceneSubject} open={scene3d} onClose={() => setScene3d(false)} emptyText="אין עדיין פריטים להציג" />}
+            {sceneMounted && <ScenePane subject={sceneSubject} open={scene3d} onClose={() => setScene3d(false)} emptyText="אין עדיין פריטים להציג" physicalGlass={false} />}
 
             {/* The selection's bar, bottom centre — the studio's inspector bar, the few verbs that apply. */}
             {refsNow.length > 0 && (
@@ -751,7 +751,7 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
                               className="w-20"
                             />
                           </PanelRow>
-                          <Note>שני פריטי תקרה באותה נקודה, זה מתחת לזה — למשל אהיל תוף ומפל קריסטל תחתיו — נבדלים בגובה התלייה. ריק = הגובה מהקטלוג.</Note>
+                          <Note>שני פריטי תקרה באותה נקודה, זה מתחת לזה (למשל אהיל תוף ומפל קריסטל תחתיו) נבדלים בגובה התלייה. ריק = הגובה מהקטלוג.</Note>
                         </Popover>
                       )}
                       <div className="ms-auto flex items-center gap-1">

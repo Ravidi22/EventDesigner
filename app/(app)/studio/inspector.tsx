@@ -1,7 +1,7 @@
 "use client";
 
-import { KANT_CATEGORY, kantRunMm, sideCount } from "@/lib/catalog/kant";
-import { Fragment, memo, useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { KANT_CATEGORY, kantRunMm, sameKantSides, sideCount, toggleKantSide } from "@/lib/catalog/kant";
+import { Fragment, memo, useCallback, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   Minus,
   Plus,
@@ -60,12 +60,13 @@ import {
   LockOpen,
   RotateCcw,
   Scissors,
-  Shirt,
   Frame,
   Zap,
   Sailboat,
   Waves,
+  Package,
 } from "lucide-react";
+import { Tablecloth } from "@/components/tablecloth-icon";
 import type { MirrorAxis } from "@/lib/design-document/mirror";
 import type { Product, ResizeSpec } from "@/lib/catalog/types";
 import { VirtualSectionList } from "@/components/virtual-section-list";
@@ -80,9 +81,8 @@ import { coverTarget } from "@/lib/studio/cover";
 import { formatDimensions } from "@/lib/catalog/format";
 import { SearchInput } from "@/components/search-input";
 import { ProductImage } from "../catalog/product-image";
-import type { BenchSideKind, BenchSpec, ChairRows, DesignDocumentContent, DesignTable, Placement, WallSpan } from "@/lib/design-document/types";
+import type { BenchSideKind, BenchSpec, ChairRows, DesignDocumentContent, DesignTable, Placement, RugPrint, WallSpan } from "@/lib/design-document/types";
 import { ChairRowsPopover } from "@/components/chair-rows-popover";
-import { Popover } from "@/components/popover";
 import { TABLE_COPY_GAP_MM } from "@/lib/studio/clipboard";
 import { MAX_PER_ROW, MAX_ROWS } from "@/lib/design-document/chair-rows";
 import { BENCH_SIDE_KINDS, BENCH_SIDE_LABEL, BENCH_TOP_RANGE_MM, SOFA_SEAT_RANGE_MM, type BenchLayout, type BenchSideLayout } from "@/lib/design-document/bench";
@@ -108,6 +108,8 @@ import {
   type ClimbHost,
 } from "@/lib/venues/climb";
 import { SeatSidesPicker } from "@/components/seat-sides-picker";
+import { PieceFields, SettingFields, settingSummary, type PlaceSettingPanel } from "./place-setting-group";
+import { UtensilsCrossed } from "lucide-react";
 import { Bar, BarButton, ModeVerb, Note, PanelRow, QuickLead, QuickNumber, QuickSep, QuickTail, QuickTurn, QuickUnit, ltr } from "@/components/inspector-bar";
 import { PanelGroups, PanelListRow, PickRow, panelGroup as G, type PanelGroup } from "@/components/end-panel";
 import type { ElementStyle } from "@/lib/element-style";
@@ -118,6 +120,7 @@ import { NumberField } from "@/components/number-field";
 import { StyleFields } from "@/components/style-fields";
 import { Swatch, SwatchPicker } from "@/components/swatch-field";
 import { Segmented } from "@/components/segmented";
+import { RUG_FORM_LABEL, RUG_FORMS, rugFormOf, type RugForm } from "@/lib/studio/rug-shape";
 import { Select } from "@/components/select";
 import { TextField } from "@/components/text-field";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -127,6 +130,8 @@ import { LAYER_LABEL } from "@/lib/catalog/categories";
 import { productVessel, takesVessel } from "@/lib/catalog/vessel";
 import { borderOf, cleanBorder, takesBorder, type Border } from "@/lib/catalog/border";
 import { BorderPanel } from "@/components/border-fields";
+import { ClothParts, type ClothGesture, type OnCloth } from "./cloth-parts";
+import type { ClothPart } from "@/lib/catalog/cloth";
 import { LedRailPopover } from "./led-popover";
 import { isLedStrip } from "@/lib/venues/led";
 import { fieldLabelClassName } from "@/components/control";
@@ -139,14 +144,14 @@ import { AISLE_PITCH_MAX_MM, AISLE_PITCH_MIN_MM, AISLE_PITCH_MM, aisleWords, typ
 import { AisleFields, AislePiecePicker, aislePieceChoices } from "../catalog/aisle-fields";
 import { Route } from "lucide-react";
 import { catalogBox } from "@/lib/studio/footprint";
-import { chairOptions, defaultChair } from "@/lib/catalog/chairs";
-import { duplicateNumbers, tableLabel } from "@/lib/design-document/groups";
+import { chairNameOf, chairOf, chairOptions, defaultChair } from "@/lib/catalog/chairs";
+import { duplicateNumbers, reserveLabels, tableLabel } from "@/lib/design-document/groups";
 import { SwitchRow } from "@/components/toggle";
 import { CANTILEVER_MAX_MM, isRodRow, railLengthMm, railOf, ROD_MIN_MM, ROD_THICK_MAX_MM, ROD_THICK_MIN_MM, rodRunMm, rodThickMm, rodWithLength, rodWithThick, sketchRailContext, type Rail } from "@/lib/studio/rail";
 import { clothKindOf, clothRuns, maxSagMm, RUN_SAG_MM, runEndHeight, runEndHeights, runLowestMm, sailSheet, withSag } from "@/lib/studio/ceiling-cloth";
 import { CeilingClothPopover } from "./ceiling-cloth-bar";
 import { arrangedStructure } from "@/lib/design-document/features";
-import { ArrowDownToLine } from "lucide-react";
+import { ArrowDownToLine, ImageUp } from "lucide-react";
 import { hangHeightOf, HANG_MAX_MM } from "@/lib/studio/hang";
 import { ceilingUndersideMm } from "@/lib/scene/overhead";
 import type { Point } from "@/lib/studio/hall";
@@ -211,6 +216,9 @@ export interface StageEdgeRow {
   side: string;
   widthMm: number;
   full: boolean;
+  /** A flight on a stage whose surface is a rug (EVE-126, lib/design-document/stair-carpet.ts): whether
+   *  the carpet runs down it — false when it is set "בלי שטיח" (StageStair.bare). Null: no carpet to run. */
+  carpet: boolean | null;
   risers: number;
   riserMm: number;
   autoRisers: number;
@@ -368,6 +376,9 @@ export interface StageGroupPanel {
  *  twice (2026-11-09, the user's "Studio + Halls" board): `part="bar"` is the QUICK BAR at the canvas's
  *  foot, `part="groups"` the END PANEL's groups. Each kind's derived numbers live in one place. */
 export type InspectorProps = {
+  /** The selected table's (or block's) place setting and the piece picked in it (EVE-132). The
+   *  design pass's only — absent in the hall pass. */
+  placeSetting?: PlaceSettingPanel;
   /** "bar" — the quick bar at the canvas's foot; "groups" — the end panel's groups. A kind not yet
    *  turned into groups renders its old bar for "bar" and nothing for "groups". */
   part: "bar" | "groups";
@@ -406,7 +417,22 @@ export type InspectorProps = {
   /** This table's chair; null = the studio's default (DesignTable.chairVariantId). */
   onChair?: (id: string, variantId: string | null) => void;
   /** Set when the selection is EXACTLY one group — its whole membership and nothing else. */
-  group: { id: string; number?: number; tables: number; items: number; seats: number; seated: number; tableIds: string[]; unnumbered: boolean } | null;
+  group: { id: string; number?: number; tables: number; items: number; seats: number; seated: number; tableIds: string[]; unnumbered: boolean; reserve?: string } | null;
+  /** Set when the selection is EXACTLY one placed composite (lib/design-document/composites.ts, EVE-125):
+   *  its row's name, what is in it now, and whether that still is what the row is made of. */
+  composite?: {
+    id: string;
+    productId: string;
+    name: string;
+    tables: number;
+    items: number;
+    seats: number;
+    placements: Placement[];
+    changed: boolean;
+    known: boolean;
+  } | null;
+  /** ״פירוק״ — the composite broken into the ordinary tables and items it is made of. */
+  onUncomposite?: () => void;
   onGroup: () => void;
   onUngroup: () => void;
   onRenumberGroup: (groupId: string, number: number) => void;
@@ -432,12 +458,15 @@ export type InspectorProps = {
   /** Take tables out of the numbering (DesignTable.unnumbered), or put them back — a block by all of
    *  its tables. */
   onTablesNumbered: (tableIds: string[], numbered: boolean) => void;
-  /** The "which tables" panel (TablePatternPicker), bound to a source table and — when one item is
-   *  being applied rather than the table's whole dressing — that item. */
+  /** Make tables reserve tables (DesignTable.reserve, EVE-175: named R, out of the numbering and of
+   *  the seat count) or ordinary ones again — a block by all of its tables. */
+  onTablesReserve: (tableIds: string[], reserve: boolean) => void;
+  /** The button that opens the דפוס dialog (ApplyTablesDialog, EVE-148), bound to a source table and —
+   *  when one item is being applied rather than the table's whole dressing — that item. */
   renderPattern: (sourceTableId: string, placementId?: string, asBlock?: boolean) => ReactNode;
-  /** The same panel for the CHAIR alone — this table's chair onto the tables a pattern picks (ישיבה's
-   *  "החלה על שולחנות נוספים…"); `done` closes the panel it opens in. Absent = not offered. */
-  renderChairPattern?: (sourceTableId: string, done: () => void) => ReactNode;
+  /** The same for the CHAIR alone — this table's chair onto the tables a pattern picks (ישיבה's
+   *  "החלת הכיסא על שולחנות נוספים…"); `asBlock` as renderPattern's. Absent = not offered. */
+  renderChairPattern?: (sourceTableId: string, asBlock?: boolean) => ReactNode;
   /** The saved table designs panel (TableDesignsPanel), bound to a table. */
   renderDesigns: (tableId: string) => ReactNode;
   /** How big one placed item is DRAWN (Placement.scale) — not what it costs or how many there are. */
@@ -462,6 +491,9 @@ export type InspectorProps = {
   /** A rug's or a cloth's contour on this plan (Placement.border, lib/catalog/border.ts): a contour,
    *  null = none here, undefined = its catalog row's again. Several ids: a block's cloths at once. */
   onBorder?: (placementIds: string[], border: Border | null | undefined) => void;
+  /** One part of these cloths on this plan (EVE-130, Placement.cloth): a patch, and for a colour drag
+   *  its frames ("live", one undo entry) and its end ("commit"). */
+  onCloth?: (placementIds: string[], part: ClothPart, patch: Record<string, unknown>, gesture?: ClothGesture) => void;
   /** An AISLE's own answers on this plan (lib/catalog/aisle.ts): a patch over what it carries; a
    *  field given as null goes back to its row's. */
   onAisle?: (placementIds: string[], patch: AislePatch) => void;
@@ -488,6 +520,15 @@ export type InspectorProps = {
   onBows?: (id: string, bows: [number, number, number, number] | null) => void;
   /** A rug's rounded corners (Placement.corners), radius mm each; null squares them all. */
   onCorners?: (id: string, corners: [number, number, number, number] | null) => void;
+  /** A rug's FORM (EVE-127, lib/studio/rug-shape.ts RugForm): the rectangle, round, an oval — or
+   *  "free", which arms the area pen to draw it. */
+  onRugForm?: (id: string, form: RugForm) => void;
+  /** The rug whose free shape the area pen is drawing right now — its bar shows ״חופשי״ meanwhile. */
+  rugDrawing?: string | null;
+  /** A rug's PRINT (EVE-129, lib/studio/rug-print.ts): a picture uploaded onto it — the answer is a
+   *  Hebrew reason when it could not be — and the print moved, sized, turned or taken off (null). */
+  onRugPrintUpload?: (id: string, file: File) => Promise<string | null>;
+  onRugPrint?: (id: string, print: RugPrint | null) => void;
   /** A carpet laid over a surface or a stage (Placement.cover, lib/studio/cover.ts): how far in from
    *  its edge it stops, mm. */
   onCoverInset?: (id: string, insetMm: number) => void;
@@ -593,6 +634,8 @@ export type InspectorProps = {
       back?: BenchSidePatch;
       front?: BenchSidePatch;
       inner?: boolean;
+      /** "בלי שטיח": the stage's carpet stops at the top of this flight (StageStair.bare). */
+      bare?: boolean;
     },
   ) => void;
   /** Set when the one selected thing is a STANDALONE banquette (lib/design-document/bench.ts). */
@@ -606,8 +649,9 @@ export type InspectorProps = {
   onStageSurface: (variantId: string | null) => void;
   onStageCorners: (on: boolean) => void;
   onStageExceed: (on: boolean) => void;
-  /** Save the selected stage as a named template. */
-  onSaveTemplate: (name: string) => void;
+  /** Save the selected stage as a named template. Absent = no template group: the templates are the
+   *  studio's settings, which crew does not change (saveStageTemplate refuses, EVE-172). */
+  onSaveTemplate?: (name: string) => void;
   /** Set when the selection is a group (or a handful) made only of stages — the bar then speaks of
    *  stages, offers to make them one, and sets what a stage's bar sets on every one of them. */
   stageGroup: StageGroupPanel | null;
@@ -678,6 +722,8 @@ export function Inspector({
   onChairForSelection,
   onChair,
   group,
+  composite,
+  onUncomposite,
   onGroup,
   onUngroup,
   onRenumberGroup,
@@ -693,8 +739,10 @@ export function Inspector({
   onDelete,
   onDressTable,
   onTablesNumbered,
+  onTablesReserve,
   renderPattern,
   renderChairPattern,
+  placeSetting,
   renderDesigns,
   onScale,
   onEdgeSides,
@@ -705,6 +753,7 @@ export function Inspector({
   onHangOverDressing,
   onVessel,
   onBorder,
+  onCloth,
   onAisle,
   onClimb,
   onApplyToAllTables,
@@ -717,6 +766,10 @@ export function Inspector({
   onResize,
   onBows,
   onCorners,
+  onRugForm,
+  rugDrawing,
+  onRugPrintUpload,
+  onRugPrint,
   onCoverInset,
   onDetachCover,
   stageCoverItems,
@@ -822,6 +875,63 @@ export function Inspector({
     );
   };
 
+  // A placed COMPOSITE — one catalog row standing on the plan as ONE thing (EVE-125). Before a group's
+  // bar: a composite that is a block of tables and nothing else is the composite first, and its block
+  // once it is broken apart. Its one verb takes it apart; the ⋯ flips it, opens its row and locks it.
+  if (composite && onUncomposite) {
+    const facts = countLine([
+      [composite.tables, "שולחן אחד", "שולחנות"],
+      [composite.items, "פריט אחד", "פריטים"],
+      [composite.seats, "כסא אחד", "כסאות"],
+    ]);
+    if (bar)
+      return (
+        <Bar icon={Package} title={composite.name} facts={facts} onClose={onClose}>
+          <QuickTurn value={facing} onChange={onFace} />
+          <QuickSep />
+          <ModeVerb icon={Ungroup} label="פירוק" title="פירוק למוצרים נפרדים · Ctrl+Shift+G" onClick={onUncomposite} />
+          <QuickTail
+            onCopy={onDuplicate}
+            copyLabel="שכפול המוצר"
+            onDelete={onDelete}
+            deleteLabel="מחיקת המוצר"
+            more={moreOf([
+              mirrorItems(onMirror),
+              onEditProduct && composite.known ? [{ label: "עריכת המוצר המורכב בקטלוג", icon: Pencil, onSelect: () => onEditProduct(composite.productId) }] : [],
+              lockItems(lock),
+            ])}
+            moreLabel="עוד פעולות למוצר"
+          />
+        </Bar>
+      );
+    return groupsOf(
+      "composite",
+      composite.name,
+      facts,
+      [
+        composite.changed &&
+          G(
+            "changed",
+            Info,
+            "שונה מהקטלוג",
+            "נספר לפי מה שעומד בו",
+            <Note>משהו בו שונה מהמוצר שבקטלוג. הוא עדיין נספר כמוצר אחד, לפי מה שעומד בו עכשיו: הצעת המחיר מוסיפה או מורידה את ההפרש לפי מחירי הרכיבים, ורשימת הציוד מונה את מה שיש בו.</Note>,
+          ),
+        G(
+          "members",
+          Package,
+          "מוצר מורכב",
+          facts ?? "",
+          <>
+            <TableItems items={composite.placements} />
+            <Note>זז, מסתובב ומשוכפל כיחידה אחת, ונספר כמוצר אחד ברשימת הציוד ובהצעת המחיר. ״פירוק״ בסרגל משחרר את הרכיבים - כל אחד נשאר במקומו ונספר מעתה בנפרד.</Note>
+          </>,
+        ),
+      ],
+      ["members"],
+    );
+  }
+
   // A GROUP — the designer pushed these together and said they are one thing. For tables that means
   // one number for the lot, so the number field here edits the group and not any table inside it.
   // (A group made only of stages is a STAGE group — its own bar, below, with the stage tools.)
@@ -871,7 +981,7 @@ export function Inspector({
             items.length === 1 ? "פריט אחד" : `${items.length} פריטים`,
             <>
               <TableItems items={items} />
-              <Note>הקבוצה זזה, מסתובבת ומשוכפלת כיחידה אחת. ״פירוק הקבוצה״ בסרגל משחרר אותם — כל פריט נשאר במקומו.</Note>
+              <Note>הקבוצה זזה, מסתובבת ומשוכפלת כיחידה אחת. ״פירוק הקבוצה״ בסרגל משחרר אותם - כל פריט נשאר במקומו.</Note>
             </>,
           ),
         ],
@@ -888,10 +998,15 @@ export function Inspector({
     const covers = members.map((m) => coverOn(doc, m.id)).filter((c): c is NonNullable<typeof c> => !!c);
     const blockCloth = covers[0];
     const blockVariant = members.length > 0 && members.every((m) => m.variantId && m.variantId === members[0].variantId) ? members[0].variantId : undefined;
-    const blockChair = members.length > 0 && members.every((m) => (m.chairVariantId ?? "") === (members[0].chairVariantId ?? "")) ? (members[0].chairVariantId ?? "") : null;
-    const blockDressed = doc.placements.some((p) => (p.layer === "table" && !!p.tableId && group.tableIds.includes(p.tableId)) || (p.layer === "ceiling" && !!p.over && group.tableIds.includes(p.over)));
+    // Mixed only when the members SIT in different chairs — one naming the default outright and one
+    // naming none are the same chair (compared resolved, chairOf; PR #76 review).
+    const blockChair = members.length > 0 && members.every((m) => chairOf(m) === chairOf(members[0])) ? (members[0].chairVariantId ?? "") : null;
+    // A place setting (EVE-132) dresses a block as much as what stands on it.
+    const blockDressed =
+      doc.placements.some((p) => (p.layer === "table" && !!p.tableId && group.tableIds.includes(p.tableId)) || (p.layer === "ceiling" && !!p.over && group.tableIds.includes(p.over))) ||
+      doc.tables.some((t) => group.tableIds.includes(t.id) && !!t.setting?.pieces.length);
     const lead = members[0];
-    const title = group.unnumbered ? "שולחן ללא מספר" : group.number ? `שולחן ${group.number}` : group.number === 0 ? "שולחן ראש" : "קבוצה";
+    const title = group.reserve ? `שולחן ${group.reserve}` : group.unnumbered ? "שולחן ללא מספר" : group.number ? `שולחן ${group.number}` : group.number === 0 ? "שולחן ראש" : "קבוצה";
     const blockMore = moreOf([
       mirrorItems(onMirror),
       [
@@ -907,6 +1022,7 @@ export function Inspector({
           <NumberAndSeats
             number={group.number ?? 0}
             unnumbered={group.unnumbered}
+            reserve={group.reserve}
             onNumber={(v) => onRenumberGroup(group.id, v)}
             seats={group.seats}
             onSeats={(v) => onGroupSeats(group.id, v)}
@@ -940,14 +1056,14 @@ export function Inspector({
                 />
               ))}
             </div>
-            {onDressTable && <Note>לחיצה על שולחן פותחת את עיצוב הבלוק — הזזה וסידור של הפריטים על כל הבלוק, עם השולחן הזה פעיל.</Note>}
+            {onDressTable && <Note>לחיצה על שולחן פותחת את עיצוב הבלוק - הזזה וסידור של הפריטים על כל הבלוק, עם השולחן הזה פעיל.</Note>}
           </>,
         ),
         G(
           "table",
           TableIcon,
           "שולחן",
-          numberSummary(group.number ?? 0, !!group.unnumbered),
+          numberSummary(group.number ?? 0, !!group.unnumbered, group.reserve),
           <TableNumberFields
             idPrefix="group"
             swap={swap}
@@ -955,9 +1071,11 @@ export function Inspector({
             onSwap={onSwap}
             number={group.number ?? 0}
             unnumbered={!!group.unnumbered}
+            reserve={group.reserve}
             duplicate={!group.unnumbered && group.number !== undefined && group.number > 0 && duplicateNumbers(doc, benchOf).has(group.number)}
             onNumber={(v) => onRenumberGroup(group.id, v)}
             onUnnumbered={(off) => onTablesNumbered(group.tableIds, !off)}
+            onReserve={(on) => onTablesReserve(group.tableIds, on)}
             note="השולחנות נספרים כשולחן אחד, והכסאות מסודרים סביב הבלוק כולו."
           />,
         ),
@@ -968,7 +1086,7 @@ export function Inspector({
           "seating",
           Armchair,
           "ישיבה",
-          seatingSummary(group.seated, group.seats),
+          seatingSummary(group.seated, group.seats, blockChair === null ? null : chairNameOf({ chairVariantId: blockChair || undefined })),
           <SeatingFields
             idPrefix="group"
             seats={group.seats}
@@ -978,7 +1096,7 @@ export function Inspector({
             chair={blockChair}
             chairLabel="סוג הכיסא סביב הבלוק"
             onChair={onChairForSelection}
-            chairPattern={renderChairPattern && group.tableIds[0] ? (done) => renderChairPattern(group.tableIds[0], done) : undefined}
+            chairPattern={renderChairPattern && group.tableIds[0] ? () => renderChairPattern(group.tableIds[0], true) : undefined}
             note="הכסאות מסודרים סביב הבלוק כולו ומתחלקים בין השולחנות שבו; התפוסה ממלאת כל שולחן עד מלוא הכסאות שלו."
           />,
         ),
@@ -986,7 +1104,7 @@ export function Inspector({
           !!onBlockCloth &&
           G(
             "cloth",
-            Shirt,
+            Tablecloth,
             "מפה",
             <ClothSummary cloth={blockCloth} />,
             <ClothFields
@@ -994,13 +1112,14 @@ export function Inspector({
               options={clothOptions}
               onProduct={(productId) => onBlockCloth(group.tableIds, { productId })}
               onShade={(variantId) => onBlockCloth(group.tableIds, { variantId })}
-              // Its contour — the first cloth's shown, a change hems every cloth of the block.
-              onBorder={onBorder ? (b) => onBorder(covers.map((c) => c.id), b) : undefined}
+              // Its parts — the first cloth's shown, a change reaches every cloth of the block.
+              onCloth={onCloth ? (part, patch, g) => onCloth(covers.map((c) => c.id), part, patch, g) : undefined}
               onAll={() => onApplyToAllTables(blockCloth.id)}
               onRemove={() => onBlockCloth(group.tableIds, "remove")}
-              note={covers.length < members.length ? `${members.length - covers.length} מהשולחנות בבלוק בלי מפה — שינוי כאן חל על מי שיש לו. להלבשת כולם: גוררים מפה מהסרגל על הבלוק.` : undefined}
+              note={covers.length < members.length ? `${members.length - covers.length} מהשולחנות בבלוק בלי מפה - שינוי כאן חל על מי שיש לו. להלבשת כולם: גוררים מפה מהסרגל על הבלוק.` : undefined}
             />,
           ),
+        ...settingGroups(placeSetting),
         // The block's design, as a table's: its saved designs, and its whole dressing onto other
         // tables in a pattern — a block landing on a block, a round or a rectangle at the same
         // relative places. The design pass's only.
@@ -1008,7 +1127,7 @@ export function Inspector({
         !!onDressTable && !!lead && blockDressed && G("pattern", LayoutGrid, "דפוס", "החלה על שולחנות", renderPattern(lead.id, undefined, true)),
         !!lead && !!onStyleTables && tableLookGroup(lead, (style) => onStyleTables(group.tableIds, style)),
       ],
-      ["members", "seating"],
+      ["members", "seating", "setting-piece"],
     );
   }
 
@@ -1041,7 +1160,7 @@ export function Inspector({
           {sg.whole && (
             <>
               <QuickLead icon={Ruler} label="מידות הקבוצה" />
-              <span className="nums whitespace-nowrap text-[13px] font-semibold text-ink" title="הקבוצה כולה — מידה מדויקת בבחירת במה אחת">
+              <span className="nums whitespace-nowrap text-[13px] font-semibold text-ink" title="הקבוצה כולה - מידה מדויקת בבחירת במה אחת">
                 {ltr(`${gm(sg.whole.size.widthMm)}×${gm(sg.whole.size.depthMm)}`)}
               </span>
               <QuickUnit>מ׳</QuickUnit>
@@ -1083,7 +1202,7 @@ export function Inspector({
             more={moreOf([
               mirrorItems(onMirror),
               [
-                ...(onStickStages ? [{ label: "הצמדה — סגירת הרווחים ויישור", icon: Magnet, onSelect: onStickStages }] : []),
+                ...(onStickStages ? [{ label: "הצמדה - סגירת הרווחים ויישור", icon: Magnet, onSelect: onStickStages }] : []),
                 ...(align ? alignItems(align) : []),
               ],
               [sg.grouped ? { label: "פירוק הקבוצה", icon: Ungroup, onSelect: onUngroup } : { label: "קיבוץ · Ctrl+G", icon: Group, onSelect: onGroup }],
@@ -1132,7 +1251,7 @@ export function Inspector({
               }
               corners={
                 w && onGroupStageCorners && (w.cornerCount > 0 || w.corners !== true)
-                  ? { label: `פינות בין שתי ריצות — בכל הבמות${w.corners === undefined ? " (כרגע שונות)" : ""}`, value: w.corners, onChange: onGroupStageCorners }
+                  ? { label: `פינות בין שתי ריצות - בכל הבמות${w.corners === undefined ? " (כרגע שונות)" : ""}`, value: w.corners, onChange: onGroupStageCorners }
                   : null
               }
               gapsMm={sg.gapsMm}
@@ -1140,7 +1259,7 @@ export function Inspector({
               closedLine="כל הצדדים הפתוחים סגורים."
               skirtMm={sg.skirtMm}
               onFill={onGroupFillEdges}
-              note="צדדים שצמודים לבמה אחרת אינם פתוחים — במות שעומדות זו לצד זו באותו גובה הן משטח אחד. מדרגות או בנקט בודדים מוסיפים בבחירת במה אחת."
+              note="צדדים שצמודים לבמה אחרת אינם פתוחים - במות שעומדות זו לצד זו באותו גובה הן משטח אחד. מדרגות או בנקט בודדים מוסיפים בבחירת במה אחת."
             />,
             sg.gapsMm > 0,
           ),
@@ -1166,8 +1285,8 @@ export function Inspector({
             "מידות",
             ltr(`${gm(w.size.widthMm)}×${gm(w.size.depthMm)} מ׳`),
             <Note>
-              {`הקבוצה כולה תופסת ${gm(w.size.widthMm)}×${gm(w.size.depthMm)} מ׳ — ${sg.count} חלקים. `}
-              מידה מדויקת לבמה אחת, מפלסים, מדרגות בצד ועריכת הצורה — בלחיצה על אותה במה בתוך הקבוצה, או ב״במה בודדת״ כאן.
+              {`הקבוצה כולה תופסת ${gm(w.size.widthMm)}×${gm(w.size.depthMm)} מ׳ - ${sg.count} חלקים. `}
+              מידה מדויקת לבמה אחת, מפלסים, מדרגות בצד ועריכת הצורה - בלחיצה על אותה במה בתוך הקבוצה, או ב״במה בודדת״ כאן.
             </Note>,
           ),
         !!w &&
@@ -1181,9 +1300,9 @@ export function Inspector({
               skirtMm={sg.skirtMm}
               skirtCounted={w.skirtCounted}
               exceed={w.exceed}
-              exceedLabel={`פלטה שעוברת את הקו — בכל הבמות${w.exceed === undefined ? " (כרגע שונות)" : ""}`}
+              exceedLabel={`פלטה שעוברת את הקו - בכל הבמות${w.exceed === undefined ? " (כרגע שונות)" : ""}`}
               onExceed={onGroupStageExceed}
-              empty="אף פלטה לא נכנסת — אולי הפלטות שנבחרו נמחקו מהקטלוג."
+              empty="אף פלטה לא נכנסת - אולי הפלטות שנבחרו נמחקו מהקטלוג."
               note={
                 <>
                   {w.coverage < 0.995 ? `הפלטות מכסות ${Math.floor(w.coverage * 100)}% מהרצפה המסומנת. ` : ""}
@@ -1237,7 +1356,7 @@ export function Inspector({
                   />
                 ))}
               </div>
-              <Note>בחירת במה אחת מתוך הקבוצה — לסרגל ולקבוצות שלה: מפלסים, מדרגות בצד, עריכת הפלטות ומידות. ״חזרה לקבוצת הבמות״ בסרגל שלה, או Esc.</Note>
+              <Note>בחירת במה אחת מתוך הקבוצה - לסרגל ולקבוצות שלה: מפלסים, מדרגות בצד, עריכת הפלטות ומידות. ״חזרה לקבוצת הבמות״ בסרגל שלה, או Esc.</Note>
             </>,
           ),
       ],
@@ -1274,7 +1393,7 @@ export function Inspector({
           {spacing && (
             <>
               <QuickSep />
-              <QuickLead icon={MoveHorizontal} label={`מרווח — ${SPACING_AXIS_LABEL[spaceAxis]}`} />
+              <QuickLead icon={MoveHorizontal} label={`מרווח - ${SPACING_AXIS_LABEL[spaceAxis]}`} />
               <QuickNumber
                 label="מרווח בין הפריטים (ס״מ)"
                 min={0}
@@ -1304,7 +1423,7 @@ export function Inspector({
               selectItems,
               [
                 ...distribute,
-                ...(onStickStages ? [{ label: "הצמדת הבמות — סגירת הרווחים ויישור", icon: Magnet, onSelect: onStickStages }] : []),
+                ...(onStickStages ? [{ label: "הצמדת הבמות - סגירת הרווחים ויישור", icon: Magnet, onSelect: onStickStages }] : []),
                 ...(onMergeStages ? [{ label: "איחוד הבמות לבמה אחת", icon: Combine, onSelect: onMergeStages }] : []),
               ],
               onSaveComposite ? [{ label: "שמירה כפריט מורכב בקטלוג", icon: PackagePlus, onSelect: onSaveComposite }] : [],
@@ -1342,7 +1461,7 @@ export function Inspector({
           !!onBlockCloth &&
           G(
             "cloth",
-            Shirt,
+            Tablecloth,
             "מפה",
             <ClothSummary cloth={covers[0]} />,
             <ClothFields
@@ -1350,14 +1469,14 @@ export function Inspector({
               options={clothOptions}
               onProduct={(productId) => onBlockCloth(selectedTableIds, { productId })}
               onShade={(variantId) => onBlockCloth(selectedTableIds, { variantId })}
-              onBorder={onBorder ? (b) => onBorder(covers.map((c) => c.id), b) : undefined}
+              onCloth={onCloth ? (part, patch, g) => onCloth(covers.map((c) => c.id), part, patch, g) : undefined}
               onAll={() => onApplyToAllTables(covers[0].id)}
               onRemove={() => onBlockCloth(selectedTableIds, "remove")}
               note={
                 [
-                  mixedCloths ? "המפות בבחירה שונות — מוצגת הראשונה, ושינוי כאן חל על כולן." : null,
+                  mixedCloths ? "המפות בבחירה שונות - מוצגת הראשונה, ושינוי כאן חל על כולן." : null,
                   covers.length < tables.length
-                    ? `${tables.length - covers.length} מהשולחנות שנבחרו בלי מפה — שינוי כאן חל על מי שיש לו. להלבשת כולם: גוררים מפה מהסרגל על כל שולחן.`
+                    ? `${tables.length - covers.length} מהשולחנות שנבחרו בלי מפה - שינוי כאן חל על מי שיש לו. להלבשת כולם: גוררים מפה מהסרגל על כל שולחן.`
                     : null,
                 ]
                   .filter(Boolean)
@@ -1444,7 +1563,7 @@ export function Inspector({
           pinned ? "תלוי על הקיר" : feature.moved ? "הוזז לאירוע הזה" : "במקומו בתוכנית",
           <Note>
             {pinned
-              ? `תלוי על הקיר של המתחם — לא זז ולא מסתובב. אפשר להסיר אותו${feature.kind === "curtain" ? " או להחליף אותו בווילון מהקטלוג" : ""} לאירוע הזה בלבד; `
+              ? `תלוי על הקיר של המתחם - לא זז ולא מסתובב. אפשר להסיר אותו${feature.kind === "curtain" ? " או להחליף אותו בווילון מהקטלוג" : ""} לאירוע הזה בלבד; `
               : "אפשר להזיז, לסובב ולהסיר אותו לאירוע הזה בלבד; "}
             הגודל והמקום הקבוע נקבעים במסך האולמות, ואירועים אחרים באותו מתחם לא מושפעים. פריט שהוסר חוזר מ״פריטי מתחם שהוסרו״ בלוח, כשדבר אינו נבחר.
           </Note>,
@@ -1457,7 +1576,7 @@ export function Inspector({
             `${curtainSwap.options.length} בקטלוג`,
             <>
               <SwapPickRow swap={curtainSwap} onSwap={(productId) => onSwapCurtain(feature.id, productId)} label="החלפה בווילון מהקטלוג" current={{ name, meta: "הווילון של המתחם" }} />
-              <Note>הווילון של המתחם יורד לאירוע הזה, ווילון מהקטלוג נתלה באותו קטע — מתומחר ונארז כמו כל וילון שמזמינים. הווילון המקורי חוזר מ״פריטי מתחם שהוסרו״.</Note>
+              <Note>הווילון של המתחם יורד לאירוע הזה, ווילון מהקטלוג נתלה באותו קטע - מתומחר ונארז כמו כל וילון שמזמינים. הווילון המקורי חוזר מ״פריטי מתחם שהוסרו״.</Note>
             </>,
           ),
       ],
@@ -1556,12 +1675,12 @@ export function Inspector({
                   {it.kind === "stairs"
                     ? "עלייה לבמה. מספר המדרגות נקבע מהגובה."
                     : it.kind === "bench"
-                      ? "ספסל נמוך לאורך הבמה — מקום ישיבה, ומשטח שאפשר לעצב עליו."
+                      ? "ספסל נמוך לאורך הבמה - מקום ישיבה, ומשטח שאפשר לעצב עליו."
                       : it.kind === "barrier"
                         ? "מעקה על שפת הבמה, שלא ייפלו ממנה."
                         : it.kind === "backdrop"
-                          ? "קיר על שפת הבמה — קיר פרחים, מסגרת בד. אפשר גם בצד שצמוד לקיר האולם."
-                          : "עלייה בשיפוע 1:12 לכיסא גלגלים — האורך נקבע מגובה הבמה."}
+                          ? "קיר על שפת הבמה - קיר פרחים, מסגרת בד. אפשר גם בצד שצמוד לקיר האולם."
+                          : "עלייה בשיפוע 1:12 לכיסא גלגלים - האורך נקבע מגובה הבמה."}
                 </Note>
               </>,
             ),
@@ -1584,7 +1703,7 @@ export function Inspector({
                     />
                   ) : !it.outerFits && it.innerFits ? (
                     <>
-                      <p className="text-sm text-ink">{it.inner ? "פנימי — " : ""}הצד קרוב לקיר: אין מקום {it.kind === "stairs" ? "לגרם המדרגות" : "לבנקט"} מחוץ לבמה, רק בתוכה.</p>
+                      <p className="text-sm text-ink">{it.inner ? "פנימי - " : ""}הצד קרוב לקיר: אין מקום {it.kind === "stairs" ? "לגרם המדרגות" : "לבנקט"} מחוץ לבמה, רק בתוכה.</p>
                       {!it.inner && (
                         <Button size="sm" variant="outline" className="mt-2 w-full" onClick={() => onStairChange(it.id, { inner: true })}>
                           {it.kind === "stairs" ? "להעביר לתוך הבמה" : "להעמיד על הבמה"}
@@ -1598,7 +1717,7 @@ export function Inspector({
                   )}
                   <Note>
                     {it.kind === "stairs"
-                      ? "מדרגות פנימיות שקועות בתוך קו הבמה — עולים מהרצפה בשפה, והפלטות מונחות סביבן. זו הדרך היחידה למדרגות בצד שקרוב לקיר."
+                      ? "מדרגות פנימיות שקועות בתוך קו הבמה - עולים מהרצפה בשפה, והפלטות מונחות סביבן. זו הדרך היחידה למדרגות בצד שקרוב לקיר."
                       : "בנקט פנימי עומד על הבמה לאורך השפה, והכיסאות שלו מאחוריו, פונים החוצה."}
                   </Note>
                 </>,
@@ -1633,9 +1752,29 @@ export function Inspector({
                     {it.manual && it.risers !== it.autoRisers && <BarButton icon={Undo2} label={`חזרה לאוטומטי (${it.autoRisers})`} onClick={() => onStairChange(it.id, { risers: null })} />}
                     <NumberField id="edge-r" decimals={0} min={1} max={20} value={it.risers} onChange={(n) => onStairChange(it.id, { risers: n })} className="w-20" />
                   </PanelRow>
-                  {it.riserMm > 200 && <p className="text-xs text-alert-ink">מדרגה של {cmOf(it.riserMm)} ס״מ גבוהה לעלייה — כדאי להוסיף מדרגה.</p>}
+                  {it.riserMm > 200 && <p className="text-xs text-alert-ink">מדרגה של {cmOf(it.riserMm)} ס״מ גבוהה לעלייה - כדאי להוסיף מדרגה.</p>}
                 </>,
                 it.riserMm > 200,
+              ),
+            it.kind === "stairs" &&
+              it.carpet !== null &&
+              G(
+                "carpet",
+                Footprints,
+                "שטיח",
+                it.carpet ? "יורד במדרגות" : "בלי שטיח",
+                <>
+                  <Segmented
+                    label="שטיח במדרגות"
+                    value={it.carpet ? "on" : "bare"}
+                    options={[
+                      ["on", "יורד במדרגות"],
+                      ["bare", "בלי שטיח"],
+                    ] as const}
+                    onChange={(v) => onStairChange(it.id, { bare: v === "bare" })}
+                  />
+                  <Note>השטיח של הבמה ממשיך על המדרגות ועל הרום שלהן, לכל רוחב הגרם, ונספר באותה שורה במ״ר.</Note>
+                </>,
               ),
             it.kind === "bench" &&
               G(
@@ -1652,10 +1791,10 @@ export function Inspector({
                     front={it.front}
                     backLabel="צד הבמה"
                     frontLabel="צד האולם"
-                    frontNote={it.inner ? "בנקט פנימי — צד האולם שלו הוא שפת הבמה, ואין בו ישיבה." : undefined}
+                    frontNote={it.inner ? "בנקט פנימי - צד האולם שלו הוא שפת הבמה, ואין בו ישיבה." : undefined}
                     heightMm={it.heightMm}
                     sofaHeightMm={it.sofaHeightMm}
-                    heightNote="מעל הבמה — שולחן לכיסאות שעליה"
+                    heightNote="מעל הבמה - שולחן לכיסאות שעליה"
                     lengthMm={it.widthMm}
                     depthMm={it.depthMm}
                     onSide={(side, patch) => onStairChange(it.id, { [side]: patch })}
@@ -1667,7 +1806,7 @@ export function Inspector({
                   </PanelRow>
                   <Note>
                     {it.dressed > 0 ? `${it.dressed} פריטי עיצוב על הבנקט. ` : ""}
-                    גררו פרחים, נרות ופמוטים מהקטלוג אל הבנקט — הם מתפרסים לאורכו ונספרים ברשימת הציוד.
+                    גררו פרחים, נרות ופמוטים מהקטלוג אל הבנקט - הם מתפרסים לאורכו ונספרים ברשימת הציוד.
                   </Note>
                 </>,
               ),
@@ -1747,7 +1886,7 @@ export function Inspector({
               totals={totals}
               corners={sp.cornerCount > 0 || !sp.corners ? { label: "פינות בין שתי ריצות", value: sp.corners, onChange: onStageCorners } : null}
               gapsMm={sp.gapsMm}
-              gapLine={`${m(sp.gapsMm)} מ׳ של שפה פתוחה — מסומנים באדום בתוכנית.`}
+              gapLine={`${m(sp.gapsMm)} מ׳ של שפה פתוחה - מסומנים באדום בתוכנית.`}
               onFill={onFillEdges}
               onAdd={onAddEdge}
               note="לחיצה על מדרגות, בנקט או מחסום בתוכנית עורכת אותם; גרירה מזיזה לאורך הצד."
@@ -1779,10 +1918,10 @@ export function Inspector({
               exceed={sp.exceed}
               exceedLabel="פלטה שעוברת את הקו"
               onExceed={onStageExceed}
-              empty="אף פלטה לא נכנסת — אולי הפלטות שנבחרו נמחקו מהקטלוג. ״עריכת הפלטות״ תאפשר לבחור אחרות."
+              empty="אף פלטה לא נכנסת - אולי הפלטות שנבחרו נמחקו מהקטלוג. ״עריכת הפלטות״ תאפשר לבחור אחרות."
               note={
                 <>
-                  הבמה מחושבת מהפלטות בכל פעם — הגדלה או שינוי צורה מחשבים אותן מחדש, והצעת המחיר ורשימת הציוד סופרות
+                  הבמה מחושבת מהפלטות בכל פעם - הגדלה או שינוי צורה מחשבים אותן מחדש, והצעת המחיר ורשימת הציוד סופרות
                   אותן, את המדרגות ואת מטרי החצאית בצדדים הפתוחים.
                   {/* What the size typed in the bar does to the build, said where the build is. */}
                   {size && (
@@ -1792,7 +1931,7 @@ export function Inspector({
                       {sp.round
                         ? "מידה שמוקלדת מגדילה או מקטינה את הצורה כולה, והמדרגות סביבה עוקבות אחרי הקשת. הגב נשאר במקומו."
                         : sp.shaped
-                          ? "המידה היא של התיבה, כולל הקימור. הפינות המעוגלות והחזית הקמורה נבנות מחדש על המלבן החדש; הגב נשאר במקומו. לשינוי הרדיוס — ״עריכת הפלטות״."
+                          ? "המידה היא של התיבה, כולל הקימור. הפינות המעוגלות והחזית הקמורה נבנות מחדש על המלבן החדש; הגב נשאר במקומו. לשינוי הרדיוס - ״עריכת הפלטות״."
                           : "במידה שמוקלדת הגב נשאר במקומו והחזית זזה. בגרירה, ידית נמשכת למידות שהפלטות בונות בדיוק (Alt משחרר)."}
                     </>
                   )}
@@ -1833,7 +1972,7 @@ export function Inspector({
                 <Plus className="h-3.5 w-3.5" strokeWidth={2} />
                 הוספת מפלס מוגבה
               </Button>
-              <Note>מפלס הוא חלק מוגבה של הבמה — פודסט לתופים, עמדת DJ. מסמנים אותו על הבמה, והוא נבנה מאותן פלטות על רגליים ארוכות יותר.</Note>
+              <Note>מפלס הוא חלק מוגבה של הבמה - פודסט לתופים, עמדת DJ. מסמנים אותו על הבמה, והוא נבנה מאותן פלטות על רגליים ארוכות יותר.</Note>
             </>,
           ),
           G(
@@ -1846,7 +1985,7 @@ export function Inspector({
               options={sp.surfaceOptions}
               onPick={onStageSurface}
               pickerLabel="מה מכסה את הבמה"
-              note={`שטיח, רחבת ריקודים — מחושב לפי שטח הבמה (${m(sp.areaMm2 / 1000)} מ״ר).${sp.surfaceOptions.length === 0 ? " אין בקטלוג ״משטחי במה״ — אפשר להוסיף." : ""}`}
+              note={`שטיח, רחבת ריקודים - מחושב לפי שטח הבמה (${m(sp.areaMm2 / 1000)} מ״ר).${sp.surfaceOptions.length === 0 ? " אין בקטלוג ״משטחי במה״ - אפשר להוסיף." : ""}`}
             />,
           ),
           sp.railingMm !== null &&
@@ -1862,7 +2001,7 @@ export function Inspector({
               </Note>,
               true,
             ),
-          G("template", BookmarkPlus, "תבנית", "שמירה", <SaveTemplateFields onSave={onSaveTemplate} />),
+          !!onSaveTemplate && G("template", BookmarkPlus, "תבנית", "שמירה", <SaveTemplateFields onSave={onSaveTemplate} />),
         ],
         ["edges", "built"],
       );
@@ -1963,7 +2102,7 @@ export function Inspector({
         // item makes a catalog item worth having (lib/catalog/composition.ts).
         ...(onSaveComposite && (table || overTable) ? [{ label: "שמירה כפריט מורכב בקטלוג", icon: PackagePlus, onSelect: onSaveComposite }] : []),
       ],
-      onMakeStage ? [{ label: "הפיכה לבמה — מדרגות, גובה ומפלסים", icon: Grid2x2, onSelect: onMakeStage }] : [],
+      onMakeStage ? [{ label: "הפיכה לבמה - מדרגות, גובה ומפלסים", icon: Grid2x2, onSelect: onMakeStage }] : [],
       lockItems(lock),
     ];
 
@@ -1992,7 +2131,7 @@ export function Inspector({
                 ? "על הצד"
                 : "באוויר"
             : bareRod
-              ? "בלי וילון — גוררים עליו וילון כדי לתלות"
+              ? "בלי וילון - גוררים עליו וילון כדי לתלות"
               : onWhat
           : drape.type === "side"
             ? led
@@ -2071,7 +2210,7 @@ export function Inspector({
           "length",
           <>
             <QuickLead icon={sail ? Sailboat : MoveHorizontal} label={sail ? "שטח המפרש" : "אורך לאורך המסילה"} />
-            <span className="nums whitespace-nowrap text-[13px] font-semibold text-ink" title={sail ? "שטח המפרש — הקשירות נגררות על התוכנית" : "האורך לאורך המסילה — מקצרים בידיות שבקצוות, או ב״מסילה״"}>
+            <span className="nums whitespace-nowrap text-[13px] font-semibold text-ink" title={sail ? "שטח המפרש - הקשירות נגררות על התוכנית" : "האורך לאורך המסילה - מקצרים בידיות שבקצוות, או ב״מסילה״"}>
               {sail ? (clothSheet ? ltr((clothSheet.areaMm2 / 1e6).toFixed(1)) : "—") : lengthMm !== undefined ? ltr((lengthMm / 1000).toFixed(2)) : "—"}
             </span>
             <QuickUnit>{sail ? "מ״ר" : "מ׳"}</QuickUnit>
@@ -2091,7 +2230,7 @@ export function Inspector({
           seg(
             "drop",
             <>
-              <QuickLead icon={ArrowDownToLine} label="אורך הבד (ס״מ) — ריק: עד הרצפה" />
+              <QuickLead icon={ArrowDownToLine} label="אורך הבד (ס״מ) - ריק: עד הרצפה" />
               <QuickNumber label="אורך הבד (ס״מ)" min={0} max={1200} value={p.dropMm ? cm(p.dropMm) : 0} hideZero placeholder="רצפה" onChange={(v) => onRail(p.id, drape, v > 0 ? v * 10 : null)} />
               <QuickUnit>ס״מ</QuickUnit>
             </>,
@@ -2399,7 +2538,7 @@ export function Inspector({
                 frontLabel="צד קדמי"
                 heightMm={bench.heightMm}
                 sofaHeightMm={bench.sofaHeightMm}
-                heightNote="מהרצפה — שולחן לכיסאות שלצידו"
+                heightNote="מהרצפה - שולחן לכיסאות שלצידו"
                 heights={false}
                 lengthMm={bench.widthMm}
                 depthMm={bench.depthMm}
@@ -2447,7 +2586,7 @@ export function Inspector({
           G(
             "cover",
             Link2,
-            laid?.present ? `על ${laid.name}` : `${laid?.name ?? "המשטח"} — לא בתוכנית`,
+            laid?.present ? `על ${laid.name}` : `${laid?.name ?? "המשטח"} - לא בתוכנית`,
             coverInset ? ltr(`${coverInset} ס״מ`) : "צמוד לקצה",
             <CoverFields
               id={p.id}
@@ -2474,7 +2613,22 @@ export function Inspector({
               onSize={(size) => onResize(p.id, size)}
               onCorners={onCorners ? (corners) => onCorners(p.id, corners) : undefined}
               onBows={onBows ? (bows) => onBows(p.id, bows) : undefined}
+              onForm={onRugForm && r?.product.category === "rugs" ? (form) => onRugForm(p.id, form) : undefined}
+              drawing={rugDrawing === p.id}
             />,
+          ),
+        // A picture printed on the rug (EVE-129) — one per rug (DECIDE 7).
+        stretch &&
+          !covered &&
+          r?.product.category === "rugs" &&
+          !!onRugPrintUpload &&
+          !!onRugPrint &&
+          G(
+            "print",
+            ImageUp,
+            "הדפס",
+            p.print ? ltr(`${cm(p.print.widthMm)}×${cm(p.print.widthMm * p.print.aspect)}`) : "אין",
+            <RugPrintFields print={p.print} onUpload={(file) => onRugPrintUpload(p.id, file)} onPrint={(print) => onRugPrint(p.id, print)} />,
           ),
         // How high it hangs — the bar's number, with the row's height back and what the room does
         // when neither says.
@@ -2519,6 +2673,7 @@ export function Inspector({
         !!onBorder &&
           !!r &&
           takesBorder(r.product) &&
+          (r.product.category !== "tablecloths" || isRunner(r.product)) &&
           G(
             "border",
             Frame,
@@ -2560,13 +2715,15 @@ export function Inspector({
                     key={i}
                     checked={on.includes(i)}
                     onChange={(v) => {
-                      const next = v ? [...on, i] : on.filter((s) => s !== i);
-                      onEdgeSides(p.id, next.length === n ? null : next);
+                      // The plan's rule too (toggleKantSide): the last side on stays on.
+                      if (v === on.includes(i)) return;
+                      const next = toggleKantSide(kt, p.edgeSides, i);
+                      if (!sameKantSides(next, p.edgeSides)) onEdgeSides(p.id, next ?? null);
                     }}
                     label={label}
                   />
                 ))}
-                <Note>הקאנט מחושב לפי המטרים של הצדדים שנבחרו — {metres} מ׳.</Note>
+                <Note>הקאנט מחושב לפי המטרים של הצדדים שנבחרו - {metres} מ׳.</Note>
               </div>,
             );
           })(),
@@ -2617,13 +2774,15 @@ export function Inspector({
   const onTable = doc.placements.filter((p) => p.layer === "table" && p.tableId === t.id && p.id !== cloth?.id);
   const seats = t.seats ?? 0;
   const title = tableLabel(doc, t);
+  // Its name as a reserve table ("R", "R1"… — EVE-175), worn where its number would be.
+  const reserveName = t.reserve ? reserveLabels(doc).get(t.id) : undefined;
   // How full the top is, read off the title row — the group appears only when it overflows.
   const facts = [t.type, count > 0 ? `${count} פריטים · ${pct}% מהשטח` : "0 פריטים"].join(" · ");
 
   if (bar)
     return (
       <Bar icon={TableIcon} title={title} facts={facts} onClose={onClose}>
-        <NumberAndSeats number={t.number} unnumbered={!!t.unnumbered} onNumber={(v) => onRenumber(t.id, v)} seats={seats} onSeats={(v) => onSeats(t.id, v)} />
+        <NumberAndSeats number={t.number} unnumbered={!!t.unnumbered} reserve={reserveName} onNumber={(v) => onRenumber(t.id, v)} seats={seats} onSeats={(v) => onSeats(t.id, v)} />
         <QuickTurn value={facing} onChange={onFace} />
         {/* Its focus mode — the items on it moved and arranged. The design pass's: the hall pass lays
             tables out and does not dress them. */}
@@ -2704,7 +2863,7 @@ export function Inspector({
         "table",
         TableIcon,
         "שולחן",
-        numberSummary(t.number, !!t.unnumbered),
+        numberSummary(t.number, !!t.unnumbered, reserveName),
         <TableNumberFields
           idPrefix="table"
           swap={swap?.kind === "tables" ? swap : null}
@@ -2712,9 +2871,11 @@ export function Inspector({
           onSwap={onSwap}
           number={t.number}
           unnumbered={!!t.unnumbered}
+          reserve={reserveName}
           duplicate={!t.unnumbered && t.number > 0 && duplicateNumbers(doc, benchOf).has(t.number)}
           onNumber={(v) => onRenumber(t.id, v)}
           onUnnumbered={(off) => onTablesNumbered([t.id], !off)}
+          onReserve={(on) => onTablesReserve([t.id], on)}
           note="המספור רץ מאליו; מה שנקבע כאן גובר עליו, לשולחן הזה בלבד. 0 הוא שולחן הראש."
         />,
       ),
@@ -2724,7 +2885,7 @@ export function Inspector({
         "seating",
         Armchair,
         "ישיבה",
-        seatingSummary(t.seated ?? 0, seats),
+        seatingSummary(t.seated ?? 0, seats, chairNameOf(t)),
         <SeatingFields
           idPrefix="table"
           seats={seats}
@@ -2734,7 +2895,7 @@ export function Inspector({
           chair={t.chairVariantId ?? ""}
           chairLabel="סוג הכיסא"
           onChair={onChair ? (variantId) => onChair(t.id, variantId) : undefined}
-          chairPattern={renderChairPattern ? (done) => renderChairPattern(t.id, done) : undefined}
+          chairPattern={renderChairPattern ? () => renderChairPattern(t.id) : undefined}
         >
           {/* Which sides are laid. The catalog row says what a table of this kind does (a head table
               faces the room); a table pushed against a wall on THIS plan says so here, for itself.
@@ -2753,7 +2914,7 @@ export function Inspector({
               className="h-40 w-full rounded-md bg-canvas"
             />
             <Note>
-              לחיצה על צד חוסמת אותו לישיבה — הכסאות עוברים לצדדים הפתוחים.
+              לחיצה על צד חוסמת אותו לישיבה - הכסאות עוברים לצדדים הפתוחים.
               {t.blockedSides && (
                 <>
                   {" "}
@@ -2778,14 +2939,14 @@ export function Inspector({
             <PanelRow label={round ? "קוטר (ס״מ)" : "רוחב × עומק (ס״מ)"}>
               <span className="nums text-sm font-semibold text-ink">{ltr(round ? cm(box.w).toString() : `${cm(box.w)}×${cm(box.h)}`)}</span>
             </PanelRow>
-            <Note>הגודל של סוג השולחן בקטלוג — שולחן מהסוג הזה לא נמתח על התוכנית. לגודל אחר: סוג שולחן אחר בקבוצה ״שולחן״.</Note>
+            <Note>הגודל של סוג השולחן בקטלוג - שולחן מהסוג הזה לא נמתח על התוכנית. לגודל אחר: סוג שולחן אחר בקבוצה ״שולחן״.</Note>
           </>
         ),
       ),
       !!cloth &&
         G(
           "cloth",
-          Shirt,
+          Tablecloth,
           "מפה",
           <ClothSummary cloth={cloth} />,
           <ClothFields
@@ -2793,12 +2954,13 @@ export function Inspector({
             options={clothOptions}
             onProduct={(productId) => onReplaceCloth(cloth.id, productId)}
             onShade={(variantId) => onVariant(cloth.id, variantId)}
-            // Its contour — the hem the plan draws round the table (ClothDrape).
-            onBorder={onBorder ? (b) => onBorder([cloth.id], b) : undefined}
+            // Its three parts — top, קונטור and skirt (EVE-130).
+            onCloth={onCloth ? (part, patch, g) => onCloth([cloth.id], part, patch, g) : undefined}
             onAll={() => onApplyToAllTables(cloth.id)}
             onRemove={() => onRemovePlacement(cloth.id)}
           />,
         ),
+      ...settingGroups(placeSetting),
       // What stands on it — the cloth is its own group above. A row selects that item. The design
       // pass's, like the dressing below it: the hall pass does not draw what stands on a table.
       !!onDressTable &&
@@ -2813,25 +2975,55 @@ export function Inspector({
       // Dressing: the designs saved from tables before it, and its whole dressing onto others in a
       // pattern. The design pass's — the hall pass lays tables out and does not dress them.
       !!onDressTable && G("designs", BookmarkPlus, "עיצובי שולחן", "שמירה והחלה", renderDesigns(t.id)),
-      !!onDressTable && count > 0 && G("pattern", LayoutGrid, "דפוס", "החלה על שולחנות", renderPattern(t.id)),
+      !!onDressTable && (count > 0 || !!t.setting?.pieces.length) && G("pattern", LayoutGrid, "דפוס", "החלה על שולחנות", renderPattern(t.id)),
       tableLookGroup(t, (style) => onStyleTable(t.id, style)),
     ],
-    ["seating", "cloth"],
+    ["seating", "cloth", "setting-piece"],
   );
 }
 
-/** "#4", or "ללא מספור" — a table's (or a block's) ״שולחן״ group read back. */
-function numberSummary(number: number, unnumbered: boolean): ReactNode {
+/** The table's "סט כלי שולחן" group and, with a piece picked on the sketch, the piece's own — first,
+ *  as what was just pressed. */
+function settingGroups(panel: PlaceSettingPanel | undefined): PanelGroup[] {
+  if (!panel) return [];
+  const p = panel.piece;
+  return [
+    ...(p ? [G("setting-piece", p.icon ?? UtensilsCrossed, p.name, p.piece.venue ? "של האולם" : "שלנו", <PieceFields p={p} />)] : []),
+    G("setting", UtensilsCrossed, "סט כלי שולחן", settingSummary(panel.setting, panel.places), <SettingFields panel={panel} />),
+  ];
+}
+
+/** "#4", "ללא מספור", or "רזרבה R1" — a table's (or a block's) ״שולחן״ group read back. */
+function numberSummary(number: number, unnumbered: boolean, reserve?: string): ReactNode {
+  if (reserve)
+    return (
+      <>
+        רזרבה {ltr(reserve)}
+      </>
+    );
   return unnumbered ? "ללא מספור" : ltr(`#${number}`);
 }
 
 /** "8/12", or "ללא כסאות" — a ״ישיבה״ group read back. */
-function seatingSummary(seated: number, seats: number): ReactNode {
-  return seats > 0 ? ltr(`${seated}/${seats}`) : "ללא כסאות";
+/** "120/120 · כיסא נפוליאון" — the occupancy, and which chair stands round it (EVE-140: the chair was
+ *  settable but said nowhere, so it read as missing). `chair` null = a block of mixed chairs. */
+function seatingSummary(seated: number, seats: number, chair?: string | null): ReactNode {
+  if (seats <= 0) return "ללא כסאות";
+  const name = chair === null ? "כיסאות שונים" : chair;
+  // FoldRow lays the summary as a flex row (gap-1.5): the name is the one part that may be cut short.
+  return name ? (
+    <>
+      {ltr(`${seated}/${seats}`)}
+      <span aria-hidden>·</span>
+      <span className="min-w-0 truncate">{name}</span>
+    </>
+  ) : (
+    ltr(`${seated}/${seats}`)
+  );
 }
 
 /** What a table (or a block, as the one table it is) is and its number: the type picker, the number
- *  field — which another unit may share — "ללא מספור", and a note. One body for both. */
+ *  field — which another unit may share — "ללא מספור", "שולחן רזרבה", and a note. One body for both. */
 function TableNumberFields({
   idPrefix,
   swap,
@@ -2839,9 +3031,11 @@ function TableNumberFields({
   onSwap,
   number,
   unnumbered,
+  reserve,
   duplicate,
   onNumber,
   onUnnumbered,
+  onReserve,
   note,
 }: {
   idPrefix: string;
@@ -2851,10 +3045,13 @@ function TableNumberFields({
   onSwap: (productId: string, all: boolean) => void;
   number: number;
   unnumbered: boolean;
+  /** Its reserve name ("R1"), when it is a reserve table (reserveLabels); absent = not one. */
+  reserve?: string;
   /** Another unit on the plan shows the same number. */
   duplicate: boolean;
   onNumber: (n: number) => void;
   onUnnumbered: (unnumbered: boolean) => void;
+  onReserve: (reserve: boolean) => void;
   note: string;
 }) {
   return (
@@ -2866,8 +3063,11 @@ function TableNumberFields({
         </PanelRow>
       )}
       {duplicate && <DuplicateNumber />}
-      <div className="mt-2">
+      {/* A reserve table is out of the numbering too: "ללא מספור" reads on beside it, and turning
+          that off makes it an ordinary numbered table again (the reducer clears both). */}
+      <div className="mt-2 flex flex-col gap-2">
         <UnnumberedSwitch checked={unnumbered} onChange={onUnnumbered} />
+        <ReserveSwitch checked={!!reserve} onChange={onReserve} />
       </div>
       <Note>{note}</Note>
     </>
@@ -2900,9 +3100,9 @@ function SeatingFields({
   chairLabel: string;
   /** Absent = no chair question. null = the studio's default again. */
   onChair?: (variantId: string | null) => void;
-  /** "Put this chair on other tables too" — the pattern panel, handed the close of the panel it
-   *  opens in (renderChairPattern). Absent = not offered. */
-  chairPattern?: (done: () => void) => ReactNode;
+  /** "Put this chair on other tables too" — the button that opens the דפוס dialog for the chair
+   *  (renderChairPattern). Absent = not offered. */
+  chairPattern?: () => ReactNode;
   note?: string;
   children?: ReactNode;
 }) {
@@ -2931,11 +3131,7 @@ function SeatingFields({
           />
           {/* The chair onto other tables by pattern — all, zig-zag, rows… — in both passes (the
               דפוס group, which carries the chair with the whole dressing, is the design pass's). */}
-          {chairPattern && chair !== null && (
-            <Popover label="החלת הכיסא על שולחנות נוספים" trigger="pill" triggerText="החלה על שולחנות נוספים…" chevron={false} side="beside" variant="picker">
-              {(close) => chairPattern(close)}
-            </Popover>
-          )}
+          {chairPattern && chair !== null && chairPattern()}
         </PanelRow>
       )}
       {seats > 0 && children}
@@ -2988,22 +3184,25 @@ function TableItems({ items, onSelect }: { items: Placement[]; onSelect?: (id: s
           );
         })}
       </div>
-      {onSelect && <Note>לחיצה על פריט בוחרת אותו. להזזה ולסידור על השולחן — הלבשה.</Note>}
+      {onSelect && <Note>לחיצה על פריט בוחרת אותו. להזזה ולסידור על השולחן - הלבשה.</Note>}
     </>
   );
 }
 
 /** A table's (or a block's) number and seats, typed in the quick bar. A table out of the numbering
- *  shows "—" and takes nothing — its ״שולחן״ group puts it back. */
+ *  shows "—" (a reserve table its R) and takes nothing — its ״שולחן״ group puts it back. */
 function NumberAndSeats({
   number,
   unnumbered,
+  reserve,
   onNumber,
   seats,
   onSeats,
 }: {
   number: number;
   unnumbered: boolean;
+  /** Its reserve name ("R1"), when it is a reserve table. */
+  reserve?: string;
   onNumber: (n: number) => void;
   seats: number;
   onSeats: (n: number) => void;
@@ -3011,7 +3210,7 @@ function NumberAndSeats({
   return (
     <>
       <QuickLead icon={Hash} label="מספר השולחן" />
-      <QuickNumber label="מספר השולחן" narrow min={0} value={unnumbered ? 0 : number} hideZero={unnumbered} placeholder={unnumbered ? "—" : undefined} disabled={unnumbered} onChange={onNumber} />
+      <QuickNumber label="מספר השולחן" narrow min={0} value={unnumbered ? 0 : number} hideZero={unnumbered} placeholder={unnumbered ? (reserve ?? "—") : undefined} disabled={unnumbered} onChange={onNumber} />
       <QuickSep />
       <QuickLead icon={Armchair} label="מושבים" />
       <QuickNumber label="מושבים" narrow min={0} value={seats} onChange={onSeats} />
@@ -3031,14 +3230,14 @@ function ClothSummary({ cloth }: { cloth: Placement }) {
   );
 }
 
-/** A worn cloth's fields — which cloth (a picker), its shade, its contour, onto every table, off.
+/** A worn cloth's fields — which cloth (a picker), its shade, its three parts, onto every table, off.
  *  One body for a table's cloth and a block's, which differ only in what each change reaches. */
 function ClothFields({
   cloth,
   options,
   onProduct,
   onShade,
-  onBorder,
+  onCloth,
   onAll,
   onRemove,
   note,
@@ -3048,7 +3247,7 @@ function ClothFields({
   options: { value: string; label: string }[];
   onProduct: (productId: string) => void;
   onShade: (variantId: string) => void;
-  onBorder?: (border: Border | null | undefined) => void;
+  onCloth?: OnCloth;
   onAll: () => void;
   onRemove: () => void;
   note?: string;
@@ -3060,7 +3259,7 @@ function ClothFields({
   return (
     <>
       {options.length > 1 ? (
-        <PickRow swatch={shade?.swatch} glyph={shade?.swatch ? undefined : <Shirt className="h-4 w-4 text-muted" strokeWidth={1.75} />} name={name} meta={shade?.name} pickerLabel="בחירת מפה" pickerIcon={Shirt}>
+        <PickRow swatch={shade?.swatch} glyph={shade?.swatch ? undefined : <Tablecloth className="h-4 w-4 text-muted" strokeWidth={1.75} />} name={name} meta={shade?.name} pickerLabel="בחירת מפה" pickerIcon={Tablecloth}>
           {(close) => (
             <OptionList
               options={options}
@@ -3086,10 +3285,9 @@ function ClothFields({
           <SwatchPicker options={shades} value={cloth.variantId} onChange={onShade} label="גוון המפה" />
         </div>
       )}
-      {onBorder && (
+      {onCloth && (
         <div className="mt-3 border-t border-border-soft pt-2">
-          <span className={fieldLabelClassName}>קונטור</span>
-          <BorderPanel own={cloth.border} row={cleanBorder(product?.appearance?.border)} category="tablecloths" onBorder={onBorder} idPrefix={`border-${cloth.id}`} />
+          <ClothParts cloth={cloth} product={product} swatch={shade?.swatch} onCloth={onCloth} />
         </div>
       )}
       {note && <Note>{note}</Note>}
@@ -3238,7 +3436,7 @@ function BenchSidesFields({
             checked={!!row.notSeating}
             onChange={(off) => onSide(key, { notSeating: off })}
             label="לא נספר כישיבה"
-            hint="היושבים על הספה לא נכנסים לספירת מקומות הישיבה של הסקיצה. הם עדיין יושבים בה — והבנקט שומר על המספר שלו."
+            hint="היושבים על הספה לא נכנסים לספירת מקומות הישיבה של הסקיצה. הם עדיין יושבים בה - והבנקט שומר על המספר שלו."
           />
         </>
       )}
@@ -3529,7 +3727,7 @@ function lockItems(lock: LockPanel | null): MenuItem[] {
   if (!lock) return [];
   return lock.locked
     ? [{ label: "שחרור הנעילה · Ctrl+Shift+L", icon: LockOpen, onSelect: lock.onToggle }]
-    : [{ label: "נעילה במקום — בלי גרירה, ידיות או מחיקה · Ctrl+Shift+L", icon: Lock, onSelect: lock.onToggle }];
+    : [{ label: "נעילה במקום - בלי גרירה, ידיות או מחיקה · Ctrl+Shift+L", icon: Lock, onSelect: lock.onToggle }];
 }
 
 /** Turn the selection over, side to side or top to bottom. Empty where nothing selected can be. */
@@ -3678,7 +3876,7 @@ function EdgeFinishFields({
       {skirtMm !== undefined && skirtMm > 0 && <p className="mt-2 text-xs text-muted">{`חצאית: ${m(skirtMm)} מ׳`}</p>}
       {onAdd && (
         <div className="mt-3">
-          <span className="mb-1 block text-xs font-medium text-ink-soft">הוספה — ואז לחיצה על צד הבמה</span>
+          <span className="mb-1 block text-xs font-medium text-ink-soft">הוספה - ואז לחיצה על צד הבמה</span>
           <div className="grid grid-cols-2 gap-1">
             {EDGE_KINDS.map((k) => (
               <Button key={k} size="sm" variant="soft" aria-label={`הוספת ${EDGE_KIND_LABEL[k]}`} icon={<Plus className="h-3.5 w-3.5" strokeWidth={2.25} />} onClick={() => onAdd(k)}>
@@ -3784,7 +3982,7 @@ function SurfaceFields({
         <PickRow glyph={glyph} name={name} pickerLabel={pickerLabel} pickerIcon={Layers2}>
           {(close) => (
             <OptionList
-              options={[{ value: "", label: "ללא — פלטות חשופות" }, ...options]}
+              options={[{ value: "", label: "ללא - פלטות חשופות" }, ...options]}
               value={value === undefined ? "__mixed" : (value ?? "")}
               onPick={(v) => {
                 onPick(v || null);
@@ -3883,7 +4081,20 @@ function UnnumberedSwitch({ checked, onChange }: { checked: boolean; onChange: (
       checked={checked}
       onChange={onChange}
       label="ללא מספור"
-      hint="שולחן שלא נכנס לספירה — אין לו מספר על התוכנית ועל המפה, והמספור מדלג עליו. הוא עדיין נספר בהצעת המחיר ובליקוט."
+      hint="שולחן שלא נכנס לספירה - אין לו מספר על התוכנית ועל המפה, והמספור מדלג עליו. הוא עדיין נספר בהצעת המחיר ובליקוט."
+    />
+  );
+}
+
+/** "שולחן רזרבה" (EVE-175) — a table set out in case: named R on the plan, out of the numbering and
+ *  of the seat count, and otherwise a table like any other. */
+function ReserveSwitch({ checked, onChange }: { checked: boolean; onChange: (reserve: boolean) => void }) {
+  return (
+    <SwitchRow
+      checked={checked}
+      onChange={onChange}
+      label="שולחן רזרבה"
+      hint="מסומן R על התוכנית ועל המפה, המספור מדלג עליו, והמקומות בו נספרים בנפרד ולא בסך המקומות. הוא עדיין מולבש, נערך, נארז ומתומחר כמו כל שולחן."
     />
   );
 }
@@ -3990,7 +4201,7 @@ function SpacingFields({
       <Note>
         {spacing.first} נשאר במקומו
         {spacing.count === 2 ? " והשני זז." : " והשאר מסתדרים בשורה ממנו."}{" "}
-        {axis === "direct" ? "נמדד מקצה לקצה, לאורך הקו בין המרכזים." : "נמדד בין קצוות הפריטים, לאורך הציר."} שולחן נמדד מקצה השולחן עצמו — בלי הכיסאות.
+        {axis === "direct" ? "נמדד מקצה לקצה, לאורך הקו בין המרכזים." : "נמדד בין קצוות הפריטים, לאורך הציר."} שולחן נמדד מקצה השולחן עצמו - בלי הכיסאות.
         המרווח שבסרגל נמדד לאורך אותו ציר.
       </Note>
     </>
@@ -4026,7 +4237,7 @@ function SpinFields({ spin, onSpin }: { spin: SpinMode; onSpin: (mode: SpinMode)
 function BulkSeatsFields({ count, onSeats, onChair }: { count: number; onSeats: (seats: number) => void; onChair?: (variantId: string | null) => void }) {
   return (
     <>
-      <PanelRow label={`כסאות לכל שולחן — ${count} שולחנות`} htmlFor="bulk-seats">
+      <PanelRow label={`כסאות לכל שולחן - ${count} שולחנות`} htmlFor="bulk-seats">
         {/* Blank rather than 0: this field REPORTS nothing and only WRITES. A resting 0 would read as a
             claim that they all seat nobody. */}
         <NumberField id="bulk-seats" aria-label="כסאות לכל שולחן" decimals={0} min={0} value={0} hideZero placeholder="—" onChange={onSeats} className="w-20" />
@@ -4125,7 +4336,7 @@ function selectionItems({
 function defaultChairLabel(): string {
   const d = defaultChair();
   const name = d ? chairOptions().find((o) => o.value === d)?.label : undefined;
-  return name ? `ברירת מחדל — ${name}` : "ברירת מחדל";
+  return name ? `ברירת מחדל - ${name}` : "ברירת מחדל";
 }
 
 /** "4 שולחנות · 12 פריטים · 40 כסאות" — the parts that are actually there, in Hebrew that reads right
@@ -4190,7 +4401,7 @@ function RowSpreadFields({ doc, sourceId, name, heightMm, onSpread }: RowSpreadP
       </PanelRow>
       <Note>
         {line.length < 2
-          ? `השולחן עומד לבדו ב${axis === "row" ? "שורה" : "טור"} שלו — אין קו למתוח לאורכו.`
+          ? `השולחן עומד לבדו ב${axis === "row" ? "שורה" : "טור"} שלו - אין קו למתוח לאורכו.`
           : `${n} × ${name} מהשולחן הראשון ב${axis === "row" ? "שורה" : "טור"} עד האחרון (${line.length} שולחנות), דרך אמצע כל שולחן, במרווחים שווים; הקצוות מעל שולחנות הקצה. כל אחד נקשר לשולחן שמתחתיו.`}
       </Note>
       <WaveFields on={waveOn} a={aCm} b={bCm} onOn={setWaveOn} onA={setA} onB={setB} />
@@ -4230,7 +4441,7 @@ function DrapeRailFields({
   const whole = (rail.type === "wall" || rail.type === "side") && Math.min(rail.from, rail.to) === 0 && Math.max(rail.from, rail.to) === 1;
   return (
     <>
-      {!run && <Note>{rail.type === "side" ? "הפריט שהווילון היה תלוי עליו הוסר — מוחקים את הווילון ותולים אחד חדש, או ״ציור על מוט״." : "הקיר שהווילון היה תלוי עליו נמחק — מוחקים את הווילון ותולים אחד חדש, או ״ציור על מוט״."}</Note>}
+      {!run && <Note>{rail.type === "side" ? "הפריט שהווילון היה תלוי עליו הוסר - מוחקים את הווילון ותולים אחד חדש, או ״ציור על מוט״." : "הקיר שהווילון היה תלוי עליו נמחק - מוחקים את הווילון ותולים אחד חדש, או ״ציור על מוט״."}</Note>}
       {(rail.type === "wall" || rail.type === "side") && (
         <div className="flex gap-2">
           <Button size="sm" variant="outline" className="flex-1" disabled={!run || whole} onClick={() => onRail({ ...rail, from: 0, to: 1 })}>
@@ -4259,7 +4470,7 @@ function DrapeRailFields({
             checked={rail.cantilever === "end"}
             onChange={(on) => onRail(on ? { ...rail, cantilever: "end" } : (({ cantilever: _c, ...rest }) => (void _c, rest))(rail))}
             label="ללא עמוד בקצה (ר)"
-            hint={`הזרוע יוצאת מהעמוד האחרון בלי עמוד מתחתיה — עד ${CANTILEVER_MAX_MM / 1000} מ׳`}
+            hint={`הזרוע יוצאת מהעמוד האחרון בלי עמוד מתחתיה - עד ${CANTILEVER_MAX_MM / 1000} מ׳`}
           />
         </>
       )}
@@ -4270,15 +4481,15 @@ function DrapeRailFields({
       )}
       {onBareRod && (
         <Button size="sm" variant="outline" className="w-full" onClick={onBareRod}>
-          הורדת הווילון — המוט נשאר
+          הורדת הווילון - המוט נשאר
         </Button>
       )}
       <Note>
         {bare
-          ? "גוררים וילון מהקטלוג אל המוט כדי לתלות אותו. גוררים עמוד כדי להזיז אותו, ואת המוט עצמו כדי להעביר אותו; ״ציור המוט מחדש״ בסרגל — לחיצה לכל עמוד. מתומחר לפי אורכו."
+          ? "גוררים וילון מהקטלוג אל המוט כדי לתלות אותו. גוררים עמוד כדי להזיז אותו, ואת המוט עצמו כדי להעביר אותו; ״ציור המוט מחדש״ בסרגל - לחיצה לכל עמוד. מתומחר לפי אורכו."
           : rail.type === "rod"
             ? "״ציור המוט מחדש״ בסרגל: לחיצה לכל עמוד, Enter או לחיצה כפולה לסיום. גוררים עמוד כדי להזיז אותו, ואת הווילון כדי להעביר אותו עם המוט. המוט מתומחר מהשורה הראשונה בקטגוריית ״מוטות וילון״."
-            : `לקיצור — הידיות ש${onWhat} עצמו. מוט משלו — ״ציור על מוט״ בסרגל.`}
+            : `לקיצור - הידיות ש${onWhat} עצמו. מוט משלו - ״ציור על מוט״ בסרגל.`}
       </Note>
     </>
   );
@@ -4322,7 +4533,7 @@ function HangFields({ own, fallback, underRoof, onHang }: { own?: number; fallba
           {fallback ? `חזרה לגובה מהקטלוג (${Math.round(fallback / 10)} ס״מ)` : "ניקוי הגובה"}
         </Button>
       )}
-      <Note>{own === undefined && fallback ? "הגובה מהקטלוג. " : ""}{roofed ? `בלי גובה — בתלת־ממד נתלה בגובה ${Math.round(roofed / 10)} ס״מ, מתחת למה שמעליו. ` : ""}מודפס ליד הפריט בתוכנית התקרה — לא משפיע על המחיר או על רשימת הציוד.</Note>
+      <Note>{own === undefined && fallback ? "הגובה מהקטלוג. " : ""}{roofed ? `בלי גובה - בתלת־ממד נתלה בגובה ${Math.round(roofed / 10)} ס״מ, מתחת למה שמעליו. ` : ""}מודפס ליד הפריט בתוכנית התקרה - לא משפיע על המחיר או על רשימת הציוד.</Note>
     </>
   );
 }
@@ -4374,7 +4585,7 @@ function ClimbFields({
       {steep ? (
         <>
           <p className="text-xs font-semibold text-alert-ink">
-            שיפוע <span dir="ltr">{formatRatio(rampRatio(host))}</span> — תלול מ־1:12 לרמפת נגישות.
+            שיפוע <span dir="ltr">{formatRatio(rampRatio(host))}</span> - תלול מ־1:12 לרמפת נגישות.
           </p>
           <Button size="sm" variant="outline" className="mt-2 w-full" onClick={onAccessible}>
             התאמה ל־1:12
@@ -4512,13 +4723,13 @@ function VesselFields({ own, rowVessel, onVessel }: { own: string | null | undef
         onChange={(v) => onVessel(v === VESSEL_ROW ? undefined : v === VESSEL_NONE ? null : v)}
         choices={choices}
         lead={[
-          { value: VESSEL_ROW, label: rowVessel ? `כמו בקטלוג — ${nameOf(rowVessel) ?? "כלי"}` : "כמו בקטלוג — ללא כלי" },
+          { value: VESSEL_ROW, label: rowVessel ? `כמו בקטלוג - ${nameOf(rowVessel) ?? "כלי"}` : "כמו בקטלוג - ללא כלי" },
           { value: VESSEL_NONE, label: "ללא כלי" },
         ]}
       />
       <Note>
         {choices.length === 0
-          ? "אין עדיין כלים בקטלוג — מוסיפים אותם בקטגוריה ״אגרטלים וכלים״."
+          ? "אין עדיין כלים בקטלוג - מוסיפים אותם בקטגוריה ״אגרטלים וכלים״."
           : "הכלי מצויר מתחת לסידור, נספר ונארז איתו. אפשר גם לגרור סידור אל כלי שכבר מונח על השולחן."}
       </Note>
     </>
@@ -4543,7 +4754,7 @@ function ScaleFields({ scale, onScale }: { scale: number; onScale: (scale: numbe
         <NumberField id="placement-scale" decimals={0} min={30} max={300} value={pct} onChange={(v) => onScale(v / 100)} className="w-20" />
         <span className="text-xs text-muted">%</span>
       </PanelRow>
-      <Note>גודל הציור בלבד — המחיר, הכמות ורשימת הציוד לא משתנים.</Note>
+      <Note>גודל הציור בלבד - המחיר, הכמות ורשימת הציוד לא משתנים.</Note>
     </>
   );
 }
@@ -4642,7 +4853,7 @@ function BenchNumberFields({
       {duplicate && <DuplicateNumber />}
       <Note>
         {seats > 0
-          ? "בנקט שיושבים בו ממוספר כמו שולחן — במפת ההצבה ובמספור מחדש. בלי מספר הוא נשאר במניין המקומות בלבד."
+          ? "בנקט שיושבים בו ממוספר כמו שולחן - במפת ההצבה ובמספור מחדש. בלי מספר הוא נשאר במניין המקומות בלבד."
           : "המספר יופיע כשיהיו מקומות ישיבה בבנקט."}
       </Note>
     </>
@@ -4661,9 +4872,9 @@ function SofaSeatingFields({ seats, quantity, notSeating, onCounted }: { seats: 
         checked={notSeating}
         onChange={(off) => onCounted(!off)}
         label="לא נספר כישיבה"
-        hint="ספה בפינת לאונג׳ שלא מושיבים בה אורחים — המקומות שלה לא נכנסים לספירת הישיבה של הסקיצה."
+        hint="ספה בפינת לאונג׳ שלא מושיבים בה אורחים - המקומות שלה לא נכנסים לספירת הישיבה של הסקיצה."
       />
-      <Note>מספר המקומות נקבע בקטלוג (״מקומות ישיבה״), ובלעדיו — לפי הכריות שבציור.</Note>
+      <Note>מספר המקומות נקבע בקטלוג (״מקומות ישיבה״), ובלעדיו - לפי הכריות שבציור.</Note>
     </>
   );
 }
@@ -4693,7 +4904,7 @@ function BenchHeightFields({
           <span className="text-xs text-muted">ס״מ מהרצפה</span>
         </PanelRow>
       )}
-      <Note>המשטח הוא השולחן של הכיסאות שלצידו — 75 ס״מ כברירת מחדל. ספה נמוכה ממנו, והיושבים עליה פונים החוצה.</Note>
+      <Note>המשטח הוא השולחן של הכיסאות שלצידו - 75 ס״מ כברירת מחדל. ספה נמוכה ממנו, והיושבים עליה פונים החוצה.</Note>
     </>
   );
 }
@@ -4721,7 +4932,7 @@ function CoverFields({
 }) {
   return (
     <>
-      {!present && <Note>{`${name} כבר לא בתוכנית — השטיח נשאר בצורה שבה הונח עליו.`}</Note>}
+      {!present && <Note>{`${name} כבר לא בתוכנית - השטיח נשאר בצורה שבה הונח עליו.`}</Note>}
       {onInset && (
         <PanelRow label="שוליים (ס״מ)" htmlFor={`cover-inset-${id}`}>
           <NumberField id={`cover-inset-${id}`} decimals={0} min={0} step={5} value={insetCm} onChange={onInset} className="w-20" />
@@ -4738,6 +4949,69 @@ function CoverFields({
   );
 }
 
+/** A rug's ״הדפס״ group (EVE-129): a picture uploaded onto it (or replaced — the new one lies where the
+ *  old one did), its width on the floor (its depth follows the picture), its turn, back to the middle,
+ *  and off again. Moved on the plan by the grip at its middle. */
+function RugPrintFields({ print, onUpload, onPrint }: { print?: RugPrint; onUpload: (file: File) => Promise<string | null>; onPrint: (print: RugPrint | null) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    const problem = await onUpload(file);
+    setBusy(false);
+    setError(problem);
+  };
+  return (
+    <>
+      <input
+        ref={input}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/avif"
+        className="hidden"
+        onChange={(e) => {
+          void pick(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+      {print ? (
+        <>
+          <PanelRow label="רוחב (ס״מ)" htmlFor="print-width">
+            <NumberField id="print-width" decimals={0} min={5} max={3000} value={cm(print.widthMm)} onChange={(v) => onPrint({ ...print, widthMm: Math.max(5, v) * 10 })} className="w-20" />
+          </PanelRow>
+          <PanelRow label="זווית (°)" htmlFor="print-turn">
+            <NumberField id="print-turn" decimals={0} min={-180} max={180} step={15} value={Math.round(print.rotation)} onChange={(v) => onPrint({ ...print, rotation: v })} className="w-20" />
+          </PanelRow>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" className="flex-1" disabled={busy} onClick={() => input.current?.click()}>
+              {busy ? "מעלה…" : "החלפת תמונה"}
+            </Button>
+            <Button size="sm" variant="outline" className="flex-1" disabled={print.xMm === 0 && print.yMm === 0} onClick={() => onPrint({ ...print, xMm: 0, yMm: 0 })}>
+              למרכז
+            </Button>
+          </div>
+          <Button size="sm" variant="danger" className="w-full" disabled={busy} onClick={() => onPrint(null)}>
+            <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
+            הסרת ההדפס
+          </Button>
+          <Note>את ההדפס מזיזים בגרירת העיגול שבאמצעו. הוא נחתך לצורת השטיח.</Note>
+        </>
+      ) : (
+        <>
+          <Button size="sm" variant="outline" className="w-full" disabled={busy} onClick={() => input.current?.click()}>
+            <ImageUp className="h-3.5 w-3.5" strokeWidth={2} />
+            {busy ? "מעלה…" : "העלאת תמונה להדפסה"}
+          </Button>
+          <Note>לוגו, מונוגרמה או עיצוב מודפס - תמונה אחת לשטיח (JPG, PNG, WebP, AVIF). קו דק מחצי ס״מ על השטיח עלול להיעלם בתלת־ממד במבט מרחוק.</Note>
+        </>
+      )}
+      {error && <p className="text-xs text-alert-ink">{error}</p>}
+    </>
+  );
+}
+
 /** A stretched rug's ״גודל ופינות״ group: its size by number (as the bar), its rounded corners — one
  *  radius for all four, and each corner on its own (a rug may be rounded on two corners only,
  *  2026-10-31) — and its bowed sides said, with the ways back to straight. The four corner fields
@@ -4750,6 +5024,8 @@ function RugSizeFields({
   onSize,
   onCorners,
   onBows,
+  onForm,
+  drawing,
 }: {
   placement: Placement;
   /** As the canvas draws it — its own size, else its row's. */
@@ -4757,15 +5033,36 @@ function RugSizeFields({
   onSize: (size: { widthMm: number; depthMm: number }) => void;
   onCorners?: (corners: [number, number, number, number] | null) => void;
   onBows?: (bows: [number, number, number, number] | null) => void;
+  /** The rug's form (EVE-127) — absent for anything that is not a rug, and for a carpet laid over a
+   *  stage or a surface (its shape is that thing's). */
+  onForm?: (form: RugForm) => void;
+  /** The area pen is drawing this rug's free shape: the picker shows ״חופשי״ until it closes. */
+  drawing?: boolean;
 }) {
   const maxRadius = Math.round(Math.min(size.widthMm, size.depthMm) / 20);
+  const form = rugFormOf(p, size);
+  const picked = drawing ? "free" : form;
   return (
     <>
-      <PanelRow label="רוחב × עומק (ס״מ)">
-        <NumberField aria-label="רוחב" decimals={0} min={30} value={cm(size.widthMm)} onChange={(v) => onSize({ widthMm: v * 10, depthMm: size.depthMm })} className="w-20" />
-        <span className="text-xs text-muted">×</span>
-        <NumberField aria-label="עומק" decimals={0} min={30} value={cm(size.depthMm)} onChange={(v) => onSize({ widthMm: size.widthMm, depthMm: v * 10 })} className="w-20" />
-      </PanelRow>
+      {onForm && (
+        <PanelRow label="צורה" stack>
+          <Segmented label="צורת השטיח" hideLabel value={picked} options={RUG_FORMS.map((f) => [f, RUG_FORM_LABEL[f]] as const)} onChange={onForm} />
+        </PanelRow>
+      )}
+      {form === "round" ? (
+        <PanelRow label="קוטר (ס״מ)" htmlFor="rug-diameter">
+          <NumberField id="rug-diameter" decimals={0} min={30} value={cm(size.widthMm)} onChange={(v) => onSize({ widthMm: v * 10, depthMm: v * 10 })} className="w-20" />
+        </PanelRow>
+      ) : (
+        <PanelRow label="רוחב × עומק (ס״מ)">
+          <NumberField aria-label="רוחב" decimals={0} min={30} value={cm(size.widthMm)} onChange={(v) => onSize({ widthMm: v * 10, depthMm: size.depthMm })} className="w-20" />
+          <span className="text-xs text-muted">×</span>
+          <NumberField aria-label="עומק" decimals={0} min={30} value={cm(size.depthMm)} onChange={(v) => onSize({ widthMm: size.widthMm, depthMm: v * 10 })} className="w-20" />
+        </PanelRow>
+      )}
+      {drawing && <Note>ציירו את השטיח על התוכנית - הצורה תתעדכן כשהקו ייסגר.</Note>}
+      {!drawing && form === "free" && onForm && <Note>גרירת הריבוע באמצע כל צד מעקמת אותו; לחיצה כפולה עליו מיישרת. שינוי הגודל מותח את הצורה. ״חופשי״ שוב - לצייר את השטיח מחדש.</Note>}
+      {!drawing && form === "oval" && onForm && <Note>שינוי הרוחב או העומק מותח את האליפסה.</Note>}
       {onCorners && !p.outline && (
         <>
           <PanelRow label="כל הפינות (ס״מ)" htmlFor="rug-corners">
@@ -4809,12 +5106,12 @@ function RugSizeFields({
           </PanelRow>
         </>
       )}
-      {p.outline && <Note>השטיח בצורה שבה הונח על המשטח — שינוי הגודל מותח את הצורה.</Note>}
+      {p.outline && !onForm && <Note>השטיח בצורה שבה הונח על המשטח - שינוי הגודל מותח את הצורה.</Note>}
       {onBows && !p.outline && (
         <>
           <Note>
             גרירת הריבוע באמצע כל צד מעקמת אותו; לחיצה כפולה עליו מיישרת אותו.
-            {onCorners ? " הנקודה שבתוך כל פינה מעגלת את הפינה הזו (Alt — את כל הפינות יחד); לחיצה כפולה עליה מיישרת." : ""}
+            {onCorners ? " הנקודה שבתוך כל פינה מעגלת את הפינה הזו (Alt - את כל הפינות יחד); לחיצה כפולה עליה מיישרת." : ""}
           </Note>
           {(p.bows || (p.corners && onCorners)) && (
             <div className="mt-3 flex gap-2">

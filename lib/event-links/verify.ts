@@ -7,7 +7,9 @@
 // designer reads the hall's card with no price in it → the venue moves the date and the guests, the
 // designer's event follows and its bell says so → everybody sees the venue, nobody but a grant edits
 // it, and a guest editor's save stays in the owner's tenant → the venue sees the designer's PLAIN
-// hall sketch: tables, never the cloth, never a price → the designer unlinks and the sketch is gone.
+// hall sketch: tables, never the cloth, never a price → the designer unlinks and the sketch is gone →
+// an invitation to an address with no studio waits, is refused for a client's address, and is adopted
+// once → who is mailed: the switches, a hall's one switch, the daily cap on mail to typed addresses.
 //
 // Builds two THROWAWAY organisations (a venue, a designer's studio) with one person each, and
 // deletes everything in a `finally`. The real studio's rows are never touched.
@@ -18,7 +20,11 @@ config();
 import { eq, inArray } from "drizzle-orm";
 import { actAsUserForScript } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { eventLinks, events, menuDishes, menuPackages, notifications, organizations, products, users, venueStructures, venues, zones } from "@/lib/db/schema";
+import { authRateLimits, eventLinks, events, menuDishes, menuPackages, notifications, organizations, products, users, venueStructures, venues, zones } from "@/lib/db/schema";
+import { adoptLinkInvites, waitingLinkInvites } from "./sync";
+import { mailTargets } from "@/lib/notifications/write";
+import { fetchEmailSettings, setEmailGroup } from "@/lib/notifications/settings-actions";
+import { takeMailQuota } from "@/lib/email/quota";
 import { emptyStructure } from "@/lib/venues/structure";
 import { fetchVenuePlan, fetchVenues, saveVenuePlan, shareVenue } from "@/lib/venues/actions";
 import { fetchBookings, saveBooking } from "@/lib/hosting/actions";
@@ -35,7 +41,7 @@ function check(label: string, ok: boolean, detail = "") {
   if (ok) console.log(`  ok   ${label}`);
   else {
     failures++;
-    console.error(`  FAIL ${label}${detail ? ` — ${detail}` : ""}`);
+    console.error(`  FAIL ${label}${detail ? ` - ${detail}` : ""}`);
   }
 }
 
@@ -52,6 +58,9 @@ async function main() {
   const studioUser = crypto.randomUUID();
   const venueId = crypto.randomUUID();
   const designerEmail = `verify-designer-${stamp}@example.test`;
+  const newDesignerEmail = `verify-new-designer-${stamp}@example.test`;
+  const clientUser = crypto.randomUUID();
+  const clientEmail = `verify-client-${stamp}@example.test`;
   const square = (x: number) => [
     { x, y: 0 },
     { x: x + 10000, y: 0 },
@@ -214,6 +223,37 @@ async function main() {
     await unlinkFromVenue(studioEventId);
     actAsUserForScript(venueUser);
     check("after unlinking the venue sees no sketch", (await fetchDesignerSketch(bookingId)) === null);
+
+    // ── an invitation to an address with no studio yet (EVE-45, PR #51) ──
+    const secondId = crypto.randomUUID();
+    await saveBooking({ ...event, id: secondId, clientName: "משפחת המשך" }, hosting);
+    await database.insert(users).values({ id: clientUser, kind: "client", email: clientEmail, name: "לקוחה", state: "active" });
+    const toClient = await inviteDesigner(secondId, clientEmail);
+    check("an address that is a CLIENT account is refused, not left waiting forever", "error" in toClient);
+    const toNew = await inviteDesigner(secondId, newDesignerEmail);
+    check("an address with no studio yet waits on the booking", !("error" in toNew) && toNew.state === "pending");
+    check("…and /welcome names the hall that waits on it", (await waitingLinkInvites(newDesignerEmail)).join() === "אולם בדיקה");
+    check("opening the studio adopts it, once", (await adoptLinkInvites(newDesignerEmail, studioOrg)) === 1 && (await adoptLinkInvites(newDesignerEmail, studioOrg)) === 0);
+    check("…and nothing waits any more", (await waitingLinkInvites(newDesignerEmail)).length === 0);
+
+    // ── who is mailed (mail is off here, as in CI: the choice is asked, not the send) ──
+    check("a designer is mailed a hall's invitation", (await mailTargets([studioUser], "links")).length === 1);
+    actAsUserForScript(studioUser);
+    // Two switches at once: both must land (one statement each, PR #51 review).
+    await Promise.all([setEmailGroup("links", false), setEmailGroup("orders", false)]);
+    const settings = await fetchEmailSettings();
+    check("two switches turned off at once both stay off", settings.off.includes("links") && settings.off.includes("orders"));
+    check("…and a turned-off group is not mailed", (await mailTargets([studioUser], "links")).length === 0);
+    await setEmailGroup("links", true);
+    check("turning it back on mails it again, and leaves the other off", (await mailTargets([studioUser], "links")).length === 1 && (await fetchEmailSettings()).off.join() === "orders");
+    check("a hall member is mailed late payments", (await mailTargets([venueUser], "payments")).length === 1);
+    check("…and nothing a hall has no switch for", (await mailTargets([venueUser], "links")).length === 0 && (await mailTargets([venueUser], "orders")).length === 0);
+    actAsUserForScript(venueUser);
+    check("a hall sees the late-payments switch", (await fetchEmailSettings()).groups.join() === "payments");
+
+    // ── the daily cap on mail to typed addresses ──
+    const capped = [await takeMailQuota("verify", venueOrg, 2), await takeMailQuota("verify", venueOrg, 2), await takeMailQuota("verify", venueOrg, 2)];
+    check("a business's daily mail allowance runs out", capped.join() === "true,true,false");
   } finally {
     actAsUserForScript(null);
     const orgs = [venueOrg, studioOrg];
@@ -229,7 +269,8 @@ async function main() {
     await database.delete(menuDishes).where(eq(menuDishes.organizationId, venueOrg));
     await database.delete(venues).where(eq(venues.id, venueId));
     await database.delete(zones).where(eq(zones.venueId, venueId));
-    await database.delete(users).where(inArray(users.id, [venueUser, studioUser]));
+    await database.delete(users).where(inArray(users.id, [venueUser, studioUser, clientUser]));
+    await database.delete(authRateLimits).where(eq(authRateLimits.key, `eve:mail:verify:${venueOrg}`));
     await database.delete(organizations).where(inArray(organizations.id, orgs));
   }
 

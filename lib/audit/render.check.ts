@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { AUDIT_ACTIONS, AUDIT_GROUP, AUDIT_GROUP_LABEL, type AuditPeople } from "./types";
-import { actorLabel, personToken, renderLine } from "./render";
+import { actorLabel, personToken, renderLine, auditText } from "./render";
 
 const failures: string[] = [];
 const assert = (c: boolean, m: string) => {
@@ -15,6 +15,7 @@ const a = "11111111-1111-4111-8111-111111111111";
 const b = "22222222-2222-4222-8222-222222222222";
 const people: AuditPeople = { [a]: { name: "רונית", kind: "member" }, [b]: { name: null, kind: "client" } };
 assert(personToken(a) === `{{p:${a}}}`, "a token names the id");
+assert(renderLine(`דרך ${auditText(`{{p:${a}}}`)}: עריכה`, people) === `דרך { {p:${a}} }: עריכה`, "outside text (an app name, an AI-written product name) is never read as a person token");
 assert(renderLine(`תפקיד: ${personToken(a)} · מעצב/ת ← צוות`, people) === "תפקיד: רונית · מעצב/ת ← צוות", "a person by name");
 assert(renderLine(`ביטול שיתוף: ${personToken(b)}`, people) === "ביטול שיתוף: לקוח/ה לשעבר", "a forgotten client");
 assert(

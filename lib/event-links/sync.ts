@@ -13,7 +13,7 @@
 // the venue's save into an error on its screen. It logs; the next save tries again.
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { eventHosting, eventLinks, eventZones, events } from "@/lib/db/schema";
+import { eventHosting, eventLinks, eventZones, events, organizations } from "@/lib/db/schema";
 import { notify, studioRecipients } from "@/lib/notifications/write";
 import { closureOf } from "@/lib/account/closure";
 import { revalidateBookings } from "@/lib/db/revalidate";
@@ -106,10 +106,25 @@ export async function adoptBookingFacts(venueEventId: string, venueOrgId: string
 }
 
 /** An invitation sent to an address before it had a studio, adopted the day that address opens one
- *  — called from completeOnboarding, where the session has just proved the address is theirs. */
-export async function adoptLinkInvites(email: string, studioOrgId: string): Promise<void> {
-  await db()
+ *  — called from completeOnboarding, where the session has just proved the address is theirs.
+ *  Answers how many it adopted: the new studio then lands with the bell's sheet open on them. */
+export async function adoptLinkInvites(email: string, studioOrgId: string): Promise<number> {
+  const adopted = await db()
     .update(eventLinks)
     .set({ studioOrgId })
-    .where(and(eq(eventLinks.invitedEmail, email.toLowerCase()), eq(eventLinks.state, "pending"), isNull(eventLinks.studioOrgId)));
+    .where(and(eq(eventLinks.invitedEmail, email.toLowerCase()), eq(eventLinks.state, "pending"), isNull(eventLinks.studioOrgId)))
+    .returning({ id: eventLinks.id });
+  return adopted.length;
+}
+
+/** The halls whose invitation waits on this address for a studio to open (EVE-45) — read by
+ *  /welcome for the address its own session proved, so the form can lead with the studio. Names
+ *  only: the evening's details are shown once the invitation is the studio's (the bell's sheet). */
+export async function waitingLinkInvites(email: string): Promise<string[]> {
+  const rows = await db()
+    .selectDistinct({ name: organizations.name })
+    .from(eventLinks)
+    .innerJoin(organizations, eq(organizations.id, eventLinks.venueOrgId))
+    .where(and(eq(eventLinks.invitedEmail, email.trim().toLowerCase()), eq(eventLinks.state, "pending"), isNull(eventLinks.studioOrgId)));
+  return rows.map((r) => r.name.trim()).filter(Boolean);
 }

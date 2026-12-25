@@ -66,22 +66,14 @@ jobs:
 
   # Studio B calls every server action with studio A's ids (EVE-23), against a throwaway Postgres
   # of Neon's major version that lives only for this job.
+  #
+  # That Postgres comes from npm, not from a container registry (EVE-174): a service container pulled
+  # anonymously from Docker Hub (429 on 2026-12-16) and then from Amazon's public mirror ("Data limit
+  # exceeded" on 2026-12-25) failed every PR's isolation before a line of ours ran; both throttle
+  # GitHub's shared runners. scripts/local-postgres/server.ts starts Postgres 18 from the
+  # embedded-postgres package for DATABASE_URL, detached, so it runs until the job ends.
   isolation:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: eve
-          POSTGRES_PASSWORD: eve
-          POSTGRES_DB: eve
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U eve"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       DATABASE_URL: postgres://eve:eve@localhost:5432/eve
     steps:
@@ -90,15 +82,34 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          # The binaries' own lockfile too, so the npm cache keeps them.
+          cache-dependency-path: |
+            package-lock.json
+            scripts/local-postgres/package-lock.json
       - run: npm ci
+      # --ignore-scripts: the one install script there (the binaries' symlinks) is run by server.ts.
+      - run: npm ci --prefix scripts/local-postgres --ignore-scripts --no-audit --no-fund
+      - run: npm run db:local -- --dir "$RUNNER_TEMP/postgres"
       - run: npm run db:migrate
       - run: npm run db:verify:isolation
       # The account lifecycle against the same throwaway database: close, reopen, the erase sweep,
       # a member's and a client's own delete, the export (EVE-22/51/52).
       - run: npm run db:verify:account
+      # The billing documents in a throwaway studio of their own: consecutive numbers under the row
+      # lock, the frozen-row trigger, the entity races, who may touch the money (EVE-162) and who may
+      # read an event's money or change the studio-wide settings (EVE-172).
+      - run: npm run db:verify:billing
       - run: npm run db:verify:signup
       # Two-step sign-in and a change of sign-in address through Better Auth's router (EVE-49/50).
       - run: npm run db:verify:two-step
+      # The venue ↔ designer link, a hall's invitation to an address with no studio, and who is mailed
+      # which notification (PR #51).
+      - run: npm run db:verify:venue
+      # An AI app connecting (EVE-117): discovery, registration, approval, tokens, refresh, revoke.
+      - run: npm run db:verify:ai-connections
+      - name: Postgres's log
+        if: failure()
+        run: cat "$RUNNER_TEMP/postgres/server.log" || true
 
   build:
     runs-on: ubuntu-latest

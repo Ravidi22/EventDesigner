@@ -25,12 +25,14 @@ import { useVenues } from "@/lib/venues/use-venues";
 import { Wordmark } from "@/components/wordmark";
 import { VenueSwitcher } from "@/components/venue-switcher";
 import { NotificationBell } from "@/components/notification-bell";
+import { Tooltip } from "@/components/tooltip";
 import { HeaderSearchProvider } from "@/components/header-search-context";
 import { MainScrollProvider } from "@/components/main-scroll";
 import { HeaderSlotProvider } from "@/components/header-slot";
 import { requestNewEvent } from "@/components/new-event-request";
 import { SidePanel } from "@/components/side-panel";
 import { OrgKindProvider } from "@/components/org-kind-context";
+import { useRoleCan } from "@/components/studio-role-context";
 import { EventDialogLoading, EventDialogUnavailable } from "@/components/event-dialog-unavailable";
 import { ORG_HOME, type OrgKind } from "@/lib/auth/kinds";
 
@@ -61,6 +63,9 @@ interface NavItem {
   match?: (path: string) => boolean;
   /** Which organisations get this row. Absent = a designer's studio only. */
   for?: readonly OrgKind[];
+  /** A screen of money: not listed for a role without it (crew), whose page sends it to the
+   *  dashboard anyway (EVE-172). */
+  money?: true;
 }
 
 /** The operator's desk (lib/access/, spec 2026-12-04) — only for OPERATOR_EMAILS, last in the list. */
@@ -82,9 +87,9 @@ const GENERAL: NavItem[] = [
   { href: "/orders", label: "הזמנות", icon: Inbox, for: ["supplier"] },
   // The marketplace is this row's third tab, גילוי ספקים (2026-12-03, the "Suppliers" board) — a
   // supplier found there becomes one of yours in the same place, so it has no row of its own.
-  { href: "/suppliers", label: "ספקים ורכש", icon: Truck, match: (p) => p.startsWith("/suppliers") || p.startsWith("/marketplace") },
+  { href: "/suppliers", label: "ספקים ורכש", icon: Truck, match: (p) => p.startsWith("/suppliers") || p.startsWith("/marketplace"), money: true },
   // The income side (lib/billing): orders, invoices, receipts — the studio's own books.
-  { href: "/billing", label: "חשבונות", icon: ReceiptText, for: ["studio", "venue"] },
+  { href: "/billing", label: "חשבונות", icon: ReceiptText, for: ["studio", "venue"], money: true },
   { href: "/gallery", label: "גלריה ומצגות", icon: Images, for: ["studio", "venue"] },
 ];
 
@@ -168,8 +173,9 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
       ? // Not /production: its own bar carries "אירוע חדש" (the "Production" board, 2026-12-03).
         pathname.startsWith("/dashboard")
       : user.orgKind === "venue" && (pathname.startsWith("/dashboard") || pathname.startsWith("/bookings"));
+  const money = useRoleCan("money");
   const nav = [
-    ...GENERAL.filter((item) => (item.for ?? ["studio"]).includes(user.orgKind)),
+    ...GENERAL.filter((item) => (item.for ?? ["studio"]).includes(user.orgKind) && (money || !item.money)),
     ...(user.operator ? [WAITLIST_ROW] : []),
   ];
 
@@ -207,7 +213,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
       >
         <Link
           href={ORG_HOME[user.orgKind]}
-          aria-label={user.orgKind === "supplier" ? "Eve — הזמנות" : "Eve — לוח בקרה"}
+          aria-label={user.orgKind === "supplier" ? "Eve - הזמנות" : "Eve - לוח בקרה"}
           className={
             "mb-[26px] flex flex-col items-center overflow-hidden " + (collapsed ? "px-1 py-3" : "px-2 py-5")
           }
@@ -262,10 +268,10 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
             (collapsed ? "flex-col gap-2 px-0 py-[11px]" : "gap-[11px] p-[11px]")
           }
         >
+          <Tooltip label={collapsed ? `הגדרות · ${displayName}` : null} side="end">
           <Link
             href="/settings"
             aria-current={settingsActive ? "page" : undefined}
-            title={collapsed ? `הגדרות · ${displayName}` : undefined}
             className={
               "flex min-w-0 items-center gap-[11px] " +
               (collapsed ? "justify-center" : "flex-1") +
@@ -290,17 +296,19 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
               </span>
             )}
           </Link>
+          </Tooltip>
 
-          <button
-            type="button"
-            onClick={leave}
-            disabled={leaving}
-            title="יציאה מהחשבון"
-            aria-label="יציאה מהחשבון"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40"
-          >
-            <LogOut className="h-[18px] w-[18px]" strokeWidth={1.4} />
-          </button>
+          <Tooltip label="יציאה מהחשבון" side={collapsed ? "end" : "top"}>
+            <button
+              type="button"
+              onClick={leave}
+              disabled={leaving}
+              aria-label="יציאה מהחשבון"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40"
+            >
+              <LogOut className="h-[18px] w-[18px]" strokeWidth={1.4} />
+            </button>
+          </Tooltip>
         </div>
       </SidePanel>
 
@@ -380,10 +388,10 @@ function NavRow({ item, pathname, collapsed }: { item: NavItem; pathname: string
     ? item.match(pathname)
     : pathname === item.href || pathname.startsWith(item.href + "/");
   return (
+    <Tooltip label={collapsed ? item.label : null} side="end">
     <Link
       href={item.href}
       aria-current={active ? "page" : undefined}
-      title={collapsed ? item.label : undefined}
       className={
         "relative flex items-center gap-3 rounded-md py-[11px] text-sm transition-colors " +
         (collapsed ? "justify-center px-0" : "px-3.5") +
@@ -402,5 +410,6 @@ function NavRow({ item, pathname, collapsed }: { item: NavItem; pathname: string
       />
       {!collapsed && item.label}
     </Link>
+    </Tooltip>
   );
 }

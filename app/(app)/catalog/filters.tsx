@@ -1,6 +1,6 @@
 "use client";
 
-import { Combine, FileDown, FileUp, Grid3x3, List, Plus } from "lucide-react";
+import { Combine, FileDown, FileUp, Grid3x3, List, Plus, UtensilsCrossed } from "lucide-react";
 import { CATEGORIES, CATEGORY_BY_ID, CATEGORY_GROUPS, LAYERS } from "@/lib/catalog/categories";
 import { styleTagsOf } from "@/lib/catalog/categories";
 import { shownCategories, shownGroups } from "@/lib/catalog/built-in";
@@ -11,6 +11,7 @@ import { Select } from "@/components/select";
 import { Button } from "@/components/button";
 import { Menu, type MenuItem } from "@/components/menu";
 import { SearchInput } from "@/components/search-input";
+import { Tooltip } from "@/components/tooltip";
 import { matchesSourcing, SOURCING_FILTER_LABEL, SOURCING_FILTERS, type SourcingFilter } from "./sourcing";
 import { CATALOG_SORTS, type CatalogSort } from "@/lib/catalog/order";
 import { SkeletonText } from "@/components/skeleton";
@@ -78,6 +79,7 @@ export function Filters({
   onViewModeChange,
   onAddProduct,
   onAddComposite,
+  onAddSet,
   onImportCsv,
   onExportCsv,
   searchValue,
@@ -98,6 +100,8 @@ export function Filters({
   onAddProduct: () => void;
   /** A composite item — tables and the things on them, as one catalog row (lib/catalog/composition.ts). */
   onAddComposite?: () => void;
+  /** A "סט כלי שולחן" — one place laid with the catalog's plates, glasses and cutlery (EVE-147). */
+  onAddSet?: () => void;
   onImportCsv: () => void;
   onExportCsv: () => void;
   searchValue: string;
@@ -133,7 +137,8 @@ export function Filters({
   // filters narrow the sheet the way they narrow the screen — so it is offered only when some match.
   const more: MenuItem[] = [
     ...(onAddComposite ? [{ label: "פריט מורכב חדש", icon: Combine, onSelect: onAddComposite, hint: "כמה פריטים כאחד" }] : []),
-    { label: "ייבוא מוצרים מקובץ CSV", icon: FileUp, onSelect: onImportCsv, separated: !!onAddComposite },
+    ...(onAddSet ? [{ label: "סט כלי שולחן חדש", icon: UtensilsCrossed, onSelect: onAddSet, hint: "צלחות, כוסות וסכו״ם למקום אחד" }] : []),
+    { label: "ייבוא מוצרים מקובץ CSV", icon: FileUp, onSelect: onImportCsv, separated: !!(onAddComposite || onAddSet) },
     ...(!pending && resultCount > 0
       ? [{ label: filtering ? "ייצוא המסוננים לקובץ CSV" : "ייצוא הקטלוג לקובץ CSV", icon: FileDown, onSelect: onExportCsv }]
       : []),
@@ -238,20 +243,20 @@ export function Filters({
                 ["grid", Grid3x3, "תצוגת רשת"],
                 ["list", List, "תצוגת רשימה"],
               ] as const).map(([m, Icon, label]) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => onViewModeChange(m)}
-                  aria-pressed={viewMode === m}
-                  aria-label={label}
-                  title={label}
-                  className={
-                    "rounded-pill p-1.5 transition-colors " +
-                    (viewMode === m ? "bg-surface text-accent-hover shadow-floating" : "text-ink-soft hover:text-accent-hover")
-                  }
-                >
-                  <Icon className="h-4 w-4" strokeWidth={2} />
-                </button>
+                <Tooltip key={m} label={label}>
+                  <button
+                    type="button"
+                    onClick={() => onViewModeChange(m)}
+                    aria-pressed={viewMode === m}
+                    aria-label={label}
+                    className={
+                      "rounded-pill p-1.5 transition-colors " +
+                      (viewMode === m ? "bg-surface text-accent-hover shadow-floating" : "text-ink-soft hover:text-accent-hover")
+                    }
+                  >
+                    <Icon className="h-4 w-4" strokeWidth={2} />
+                  </button>
+                </Tooltip>
               ))}
             </div>
           </div>

@@ -1,6 +1,7 @@
 // npm run check:actions — the self-check of ./actions.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { DesignDocumentContent, Placement, DesignTable } from "./types";
 import { amend, apply, dispatch, groupOf, initHistory, redo, undo } from "./actions";
+import { numberedUnits, reserveLabels } from "./groups";
 
 // ponytail: self-check for the reducer + history. Run: npm run check:actions
 const assert = (c: boolean, m: string) => {
@@ -120,6 +121,11 @@ g = dispatch(g, { type: "applyToTables", tableIds: g.present.tables.map((t) => t
 assert(g.present.placements.length === 2 && g.present.placements.every((p) => p.border?.colour === "#c9a24a"), "applying a hemmed cloth hems every table's cloth, adding none");
 g = dispatch(g, { type: "applyToTables", tableIds: g.present.tables.map((t) => t.id), placement: { ...cloth, variantId: "gold" }, replaces: ["gold", "cream"] });
 assert(g.present.placements.every((p) => p.variantId === "gold" && !("border" in p)), "…and a plain one takes the hem away again, back to the row's");
+// …and its three parts (EVE-130): "make these match that one" is the cloth's parts as well.
+g = dispatch(g, { type: "applyToTables", tableIds: g.present.tables.map((t) => t.id), placement: { ...cloth, variantId: "gold", cloth: { skirt: { insetMm: 400 } } }, replaces: ["gold", "cream"] });
+assert(g.present.placements.length === 2 && g.present.placements.every((p) => p.cloth?.skirt?.insetMm === 400), "applying a cloth carries its parts to every table's cloth");
+g = dispatch(g, { type: "applyToTables", tableIds: g.present.tables.map((t) => t.id), placement: { ...cloth, variantId: "gold" }, replaces: ["gold", "cream"] });
+assert(g.present.placements.every((p) => !("cloth" in p)), "…and a plain one takes them back to the row's");
 
 // Applying to an explicit list of tables — the general case the two old actions were both
 // special cases of.
@@ -255,6 +261,25 @@ assert(g.present.placements.every((p) => p.variantId === "gold" && !("border" in
   assert(apply(hemmed, { type: "setPlacementBorder", ids: ["a"], border: null }).placements[0].border === null, "…none on this plan with null");
   assert(!("border" in apply(hemmed, { type: "setPlacementBorder", ids: ["a"], border: undefined }).placements[0]), "…and back to its row's own with undefined");
   assert(apply(base, { type: "setPlacementBorder", ids: ["a"], border: { widthMm: 50 } as unknown as typeof gold }) === base, "a contour with no colour is refused");
+  // A cloth's parts on this plan (EVE-130): one part's fields at a time, cleaned; null hands a field back.
+  const tapered = apply(base, { type: "setPlacementCloth", ids: ["a"], part: "skirt", patch: { insetMm: 600.4, colour: "#ABCDEF" } });
+  assert(tapered.placements[0].cloth?.skirt?.insetMm === 600 && tapered.placements[0].cloth?.skirt?.colour === "#abcdef", "a skirt's inset and colour are stored, cleaned");
+  assert(apply(tapered, { type: "setPlacementCloth", ids: ["a"], part: "skirt", patch: { insetMm: 600 } }) === tapered, "…the same again changes nothing");
+  const banded = apply(tapered, { type: "setPlacementCloth", ids: ["a"], part: "contour", patch: { heightMm: 100 } });
+  assert(banded.placements[0].cloth?.contour?.heightMm === 100 && banded.placements[0].cloth?.skirt?.insetMm === 600, "…another part leaves the first alone");
+  assert(!("cloth" in apply(tapered, { type: "setPlacementCloth", ids: ["a"], part: "skirt", patch: { insetMm: null, colour: null } }).placements[0]), "…and null on every field is the row's again");
+  assert(apply(base, { type: "setPlacementCloth", ids: ["a"], part: "legs" as "top", patch: { colour: "#000000" } }) === base, "a part that is no part is refused");
+  // A cloth's OLD contour on this plan (PR #97 review): touching the קונטור folds it into the plan's
+  // own קונטור — on, in its colour — so the look holds and "כמו בקטלוג" then goes back to the ROW's.
+  const deeper = apply(hemmed, { type: "setPlacementCloth", ids: ["a"], part: "contour", patch: { heightMm: 120 } });
+  const c0 = deeper.placements[0];
+  assert(!("border" in c0) && c0.cloth?.contour?.on === true && c0.cloth?.contour?.colour === "#c9a24a" && c0.cloth?.contour?.heightMm === 120, "touching the קונטור turns a cloth's old gold contour into its own קונטור, on, in gold");
+  const backToRow = apply(deeper, { type: "setPlacementCloth", ids: ["a"], part: "contour", patch: { on: null, colour: null, texture: null, textureImage: null, heightMm: null } });
+  assert(!("border" in backToRow.placements[0]) && !("cloth" in backToRow.placements[0]), "…and \"כמו בקטלוג\" then leaves nothing of the plan's: the row's קונטור");
+  const none = apply(apply(base, { type: "setPlacementBorder", ids: ["a"], border: null }), { type: "setPlacementCloth", ids: ["a"], part: "contour", patch: { heightMm: 100 } });
+  assert(!("border" in none.placements[0]) && none.placements[0].cloth?.contour?.on === false, "…an old \"none here\" becomes the קונטור off");
+  const own = apply(apply(hemmed, { type: "setPlacementCloth", ids: ["a"], part: "skirt", patch: { insetMm: 500 } }), { type: "setPlacementCloth", ids: ["a"], part: "skirt", patch: { insetMm: 600 } });
+  assert(own.placements[0].border?.colour === "#c9a24a", "…the other parts leave the old contour alone");
   // An aisle's own answers: laid over what it carries, cleaned, null = back to the row's.
   const walk = apply(base, { type: "setPlacementAisle", ids: ["a"], patch: { pitchMm: 1234.6, piece: "rose-box", sides: "both" } });
   assert(JSON.stringify(walk.placements[0].aisle) === '{"pitchMm":1235,"sides":"both","piece":"rose-box"}', "an aisle's step, sides and piece are stored on the placement");
@@ -366,6 +391,40 @@ assert(g.present.placements.every((p) => p.variantId === "gold" && !("border" in
     const blockTaken = apply(block, { type: "renumberTable", id: "c", number: 12 });
     const blockBack = apply(blockTaken, { type: "setTablesNumbered", tableIds: ["a", "b"], numbered: true });
     assert(blockBack.groups?.[0].number === 13, "a block coming back into the numbering takes a number nobody shows");
+  }
+
+  // A reserve table (EVE-175): out of the numbering too, one undo entry per toggle, a block by all
+  // of its tables, and back as an ordinary numbered table.
+  {
+    let r = dispatch(initHistory(before), { type: "setTablesReserve", tableIds: ["b"], reserve: true });
+    const b = r.present.tables.find((t) => t.id === "b")!;
+    assert(b.reserve === true && b.unnumbered === true && b.number === 7, "a reserve table is out of the numbering too, its number kept underneath");
+    assert(r.past.length === 1 && undo(r).present === before, "…in ONE undo entry, which one undo takes back");
+    assert(dispatch(r, { type: "setTablesReserve", tableIds: ["b"], reserve: true }) === r, "…and turning it on again is no edit and no entry");
+    assert(apply(r.present, { type: "setTablesNumbered", tableIds: ["b"], numbered: false }) === r.present, "\"ללא מספור\" on a reserve table changes nothing: it is out already");
+    const loose = apply(before, { type: "setTablesNumbered", tableIds: ["b"], numbered: false });
+    const promoted = apply(loose, { type: "setTablesReserve", tableIds: ["b"], reserve: true });
+    assert(promoted.tables.find((t) => t.id === "b")?.reserve === true, "an unnumbered table can be made a reserve table");
+    r = dispatch(r, { type: "setTablesReserve", tableIds: ["b"], reserve: false });
+    const plain = r.present.tables.find((t) => t.id === "b")!;
+    assert(r.past.length === 2 && !("reserve" in plain) && !("unnumbered" in plain) && plain.number === 7, "turned off, it is an ordinary table again, its free number back, in one more entry");
+    assert(dispatch(r, { type: "setTablesReserve", tableIds: ["b"], reserve: false }) === r, "…and off again is no edit");
+    const viaNumbering = apply(apply(before, { type: "setTablesReserve", tableIds: ["b"], reserve: true }), { type: "setTablesNumbered", tableIds: ["b"], numbered: true });
+    const vb = viaNumbering.tables.find((t) => t.id === "b")!;
+    assert(!("reserve" in vb) && !("unnumbered" in vb), "\"ללא מספור\" turned off on a reserve table makes it an ordinary numbered table: both flags go");
+    // A block: every table in it, as one; back, the block takes a number nobody shows.
+    const shown = numberedUnits(g.present).find((u) => u.id === "g1")!.number;
+    const blockR = apply(g.present, { type: "setTablesReserve", tableIds: ["a", "b"], reserve: true });
+    assert(blockR.tables.filter((t) => t.groupId === "g1").every((t) => t.reserve && t.unnumbered), "a block is made reserve by every one of its tables");
+    assert(numberedUnits(blockR).find((u) => u.id === "g1")?.reserve === "R", "…and is ONE reserve unit, named R");
+    const blockOff = apply(apply(blockR, { type: "renumberTable", id: "c", number: shown }), { type: "setTablesReserve", tableIds: ["a", "b"], reserve: false });
+    assert(blockOff.tables.every((t) => !t.reserve) && blockOff.groups?.[0].number === shown + 1, "turned off, the block is numbered again, past the number taken meanwhile");
+    // A stray `reserve` without `unnumbered` (a hand-edited or old document) is not a reserve table,
+    // and "ללא מספור" clears it rather than turning the table into one.
+    const stray: DesignDocumentContent = { ...before, tables: before.tables.map((t) => (t.id === "b" ? { ...t, reserve: true as const } : t)) };
+    assert(!numberedUnits(stray).some((u) => u.reserve) && reserveLabels(stray).size === 0, "a stray reserve flag on a numbered table names nothing R");
+    const strayOut = apply(stray, { type: "setTablesNumbered", tableIds: ["b"], numbered: false }).tables.find((t) => t.id === "b")!;
+    assert(strayOut.unnumbered === true && !("reserve" in strayOut), "\"ללא מספור\" on a table with a stray reserve flag makes a PLAIN unnumbered table");
   }
 
   // Tables and placements group together — a stage deck and the tables beside it are one thing if

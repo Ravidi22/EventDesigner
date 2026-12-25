@@ -2,22 +2,25 @@
 
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
-import { createElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, createElement, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
-import type { DesignDocumentContent, DesignTable, Placement, WallSpan } from "@/lib/design-document/types";
+import type { DesignDocumentContent, DesignTable, Placement, PlaceSetting, RugPrint, WallSpan } from "@/lib/design-document/types";
 import type { Plane } from "@/lib/studio/planes";
-import { groupSeated, groupSeats } from "@/lib/design-document/groups";
+import { groupSeated, groupSeats, reserveLabels } from "@/lib/design-document/groups";
 import { seatTransform, CHAIR_D_MM, CHAIR_W_MM, type Seat } from "@/lib/studio/seating";
 import { arrowDelta } from "@/lib/studio/nudge";
-import { blockSeats } from "@/lib/design-document/block";
-import { aisleOf, benchOf, chairBlockOf, deckOf, holdKindOf, resolve, TABLE_SOLID, type Resolved } from "@/lib/studio/catalog-resolver";
+import { blockSeats, type BlockFrame } from "@/lib/design-document/block";
+import { aisleOf, benchOf, chairBlockOf, clothDraw, deckOf, holdKindOf, planRugJoins, resolve, TABLE_SOLID, type Resolved } from "@/lib/studio/catalog-resolver";
 import { ChairBlock } from "@/components/chair-block";
 import { AisleDrawing } from "@/components/placed-piece";
 import { aisleWords } from "@/lib/catalog/aisle";
 import { CompositionPieces } from "@/components/composition-drawing";
-import { benchIsNumbered, standaloneBench, type BenchLayout } from "@/lib/design-document/bench";
+import { benchIsNumbered, looseBenchMember, standaloneBench, type BenchLayout } from "@/lib/design-document/bench";
 import { catalogVersion } from "@/lib/catalog/storage";
+import { framesInRoom, ringFrames, type SeatFrame } from "@/lib/design-document/place-setting";
+import { blockSettingCache, settingLookUnion, type BlockSettingView, type PieceLookSpec } from "@/lib/studio/setting-draw";
+import { PlaceSettingLayer, SettingLookDefs } from "./place-setting-layer";
 import { doorOpenings, wallSegment, wallTrack, nearestWall } from "@/lib/studio/anchor";
 import { curtainDrop, type CurtainDrop, isRailed, isRodRow, nearestBareRod, nearestSideRail, rodAt, rodDropLength, railClothLine, railLines, railMoved, railOf, rodPath, rodPointMoved, rodPostMm, rodThickMm, sideCandidates, sketchRailContext, type Rail, type RailLine } from "@/lib/studio/rail";
 import { RodMarks } from "@/components/curtain-cloth";
@@ -28,34 +31,40 @@ import { CeilingClothNode, TIE_SNAP_PX, useClothTies } from "./ceiling-cloth-nod
 import { clothView, isCeilingClothCategory, SAIL_MAX_TIES } from "@/lib/studio/ceiling-cloth";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { curtainStyleOf } from "@/lib/catalog/symbols";
-import { toLocalFrame, fromLocalFrame, outlinePathD, rotatedExtent } from "@/lib/studio/geometry";
-import { bowFromPoint, bowHandle, cornerFromPoint, cornerHandle, inwardOf, rugOutline, rugShapeOf, withBow, withCorner, type RugBows, type RugCorners } from "@/lib/studio/rug-shape";
+import { bulgeToCurve, edgeMidpoint, toLocalFrame, fromLocalFrame, outlinePathD, rotatedExtent } from "@/lib/studio/geometry";
+import { bowFromPoint, bowHandle, cornerFromPoint, cornerHandle, inwardOf, rugFormOf, rugOutline, rugShapeOf, withBow, withCorner, type RugBows, type RugCorners } from "@/lib/studio/rug-shape";
+import { holdOnRug, rugLocalOutline } from "@/lib/studio/rug-print";
+import { RugPrintImage } from "@/components/rug-print-image";
 import { carpetFootprint, carpetPathD, carpetShape } from "@/lib/studio/cover";
 import { FLOOR_COVER, mayOverlap, nudgeApart, overlappingAtStart, pushApart, wallSolids, type SolidBox } from "@/lib/studio/collide";
 import { ringInRoom, seatRing } from "@/lib/studio/seat-ring";
 import { featureFootprint, featureMovable, type VenueStructure } from "@/lib/venues/structure";
 import { resolveFootprint, resolveContent, footprintBounds, catalogBox, clampSize, resizeAxes, type Footprint } from "@/lib/studio/footprint";
-import type { Point } from "@/lib/studio/hall";
+import type { EdgeCurve, Point } from "@/lib/studio/hall";
 import type { EventPlan } from "@/lib/events/plan";
 import { zoneBounds } from "@/lib/venues/zone";
 import { isDark, resolveStyle } from "@/lib/element-style";
-import { isAdditiveClick, isTypingTarget } from "@/lib/keyboard";
+import { isAdditiveClick, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
-import { FootprintShape, blockLabelRoom, dressBlockOf, dressingSpots, pointOnTable, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, type DressingSpot } from "@/components/footprint-shape";
+import { KantSideHandles } from "./kant-side-handles";
+import { KANT_CATEGORY } from "@/lib/catalog/kant";
+import { FootprintShape, blockClothOf, blockLabelRoom, dressBlockOf, dressingSpots, pointOnTable, type BlockClothView, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, type DressingSpot } from "@/components/footprint-shape";
 import { chairLookOf, type ChairLook } from "@/lib/catalog/chairs";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { vesselOf } from "@/lib/catalog/vessel";
 import { VesselMark } from "@/components/vessel-mark";
 import { tableAreaMm2 } from "@/lib/studio/geometry";
 import { clampToTable, fromTableFrame, toTableFrame } from "@/lib/design-document/dressing";
-import { ClothDrape, ItemSymbol, RugPattern, SeatChair, SofaCushions } from "@/components/item-symbol";
+import { ClothDrape, DEFAULT_TONE, ItemSymbol, RugPattern, SeatChair, SofaCushions } from "@/components/item-symbol";
 import { DanceFloorPattern } from "@/components/dance-floor";
 import { borderOf } from "@/lib/catalog/border";
+import type { RugJoin } from "@/lib/studio/rug-join";
 import { DrapePleatsAlong } from "@/components/curtain-cloth";
 import { WalkingLine, slopeTextSize } from "@/components/climb-glyph";
 import { EdgeItemHandles } from "@/components/stage-edge-handles";
 import { ItemSurface, edgeFootprint } from "@/components/surface-fill";
 import { anySurface } from "@/lib/catalog/textures";
+import { materialLook } from "@/lib/catalog/material-look";
 import { chairStyleOf, drawStyleOf, symbolCount, symbolOf } from "@/lib/catalog/symbols";
 import { pergolaFromStyle, pergolaGeometry, pergolaPostOf, postSquare, type Pergola } from "@/lib/venues/pergola";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
@@ -69,12 +78,12 @@ import { clipToWalls, crossesWalls, wallAt, wallPolylines } from "@/lib/studio/w
 import { boundsOf, deckBox, snapDeck } from "@/lib/studio/deck-move";
 import { sameDeckRef, type DeckRef } from "./stage-fill-panel";
 import type { StageDeck, StageHole } from "@/lib/design-document/stage";
+import { cornerCarpeted, flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 import { STAGE_SETTLE_MS, useSettled } from "./use-settled";
 import { constrainNext, cornerAngle, DRAW_ANGLE_STEP_DEG, ellipseArea, firstSideAngles, halfRoundArea, laterSideAngles, moveVertex, pushSide, removeVertex, selfIntersects, setCornerAngle, setSideLength, splitSide, squareUp, typedSideLength, wallFrameDeg, type AreaShape, type DrawAngles } from "@/lib/studio/stage-draw";
 import {
   benchInRoom,
   edgeGaps,
-  edgeItemInRoom,
   edgeItemShape,
   edgeItemStrokes,
   stageCorners,
@@ -93,7 +102,7 @@ import {
   type EdgeRun,
   type StagePlacement,
 } from "@/lib/design-document/stage";
-import { joinEdgeRuns, joinedItemsByStage, type JoinedRun } from "@/lib/design-document/edge-runs";
+import { joinBenches, joinedItemsByStage, stageEdgeMembers, type AcrossCorner, type EdgeRunMember, type JoinedRun } from "@/lib/design-document/edge-runs";
 import type { StageBuild, StageStair } from "@/lib/design-document/types";
 import { signedArea } from "@/lib/studio/stage-fill";
 import { MIRROR_TRANSFORM, uprightTransform } from "@/lib/design-document/mirror";
@@ -109,6 +118,21 @@ import { floorStack, type StackKind } from "@/lib/design-document/stacking";
 import { targetUnder, wallRuns } from "@/lib/studio/hang";
 import { hangCentreOf, hangPointOf, hangTargetsCache, overKeyOf, positionHungAt } from "./hang-targets";
 import { HangAxes, HangTies, type HangAxisGuide } from "./hang-ties";
+import { areaRefusal, closeAlong, reachesJoin, roomTargets, snapJoin, startTarget, tidyOutline, type JoinHit, type JoinRef, type JoinTarget } from "@/lib/studio/joins";
+import { JoinMarker } from "./join-marker";
+
+/** What the area pen draws, as its messages name it. */
+export type AreaSubject = "stage" | "rug";
+const AREA_WORDS: Record<AreaSubject, { the: string; she: string; around: string }> = {
+  stage: { the: "הבמה", she: "ת", around: "לבמה" },
+  rug: { the: "השטיח", she: "", around: "לשטיח" },
+};
+/** Where the corners tool's next click lands, and — on a room's wall — the join it lands on
+ *  (lib/studio/joins.ts, EVE-66), with the drawing's start as a ref on that same room. */
+type AreaLanding = { p: Point; hit: (JoinHit & { target: JoinTarget }) | null; start?: JoinRef };
+const roundAll = (pts: readonly Point[]) => pts.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+/** The pill under the pointer while it is on a room's wall (EVE-66 D7). */
+const JOIN_WORDS: Record<JoinHit["mark"], string> = { corner: "פינה", middle: "אמצע הקיר", side: "על הקיר" };
 
 // The studio's design surface — the app's one canvas (components/plan-canvas.tsx) with the design
 // document drawn into its layers.
@@ -150,6 +174,7 @@ import { HangAxes, HangTies, type HangAxisGuide } from "./hang-ties";
 // its row has loaded).
 
 const EMPTY_CHIPS: Placement[] = [];
+const EMPTY_PLACEMENTS: Placement[] = [];
 const sameItems = <T,>(a: readonly T[], b: readonly T[]) => a === b || (a.length === b.length && a.every((x, i) => x === b[i]));
 const spotsCache = new WeakMap<DesignTable, { version: number; chips: Placement[]; spots: DressingSpot[] }>();
 function cachedSpots(t: DesignTable, chips: Placement[], block?: DressBlock): DressingSpot[] {
@@ -162,6 +187,40 @@ function cachedSpots(t: DesignTable, chips: Placement[], block?: DressBlock): Dr
   spotsCache.set(t, { version: catalogVersion, chips, spots });
   return spots;
 }
+// A LOOSE banquette as an edge item of the room (EVE-67 D6), remembered per placement object like the
+// rest: a drag frame of something else re-lays no banquette. Null for anything that is not a plain
+// strip on the floor.
+const looseCache = new WeakMap<Placement, { version: number; member: EdgeRunMember | null }>();
+function cachedLooseBench(p: Placement): EdgeRunMember | null {
+  if (p.stage || p.perch || p.tableId || p.layer !== "floor") return null;
+  const hit = looseCache.get(p);
+  if (hit && hit.version === catalogVersion) return hit.member;
+  const lay = standaloneBench(p, benchOf);
+  const member = lay && !lay.shaped && lay.widthMm > 0 && lay.depthMm > 0 ? looseBenchMember(p, lay) : null;
+  looseCache.set(p, { version: catalogVersion, member });
+  return member;
+}
+// What a set of members join to, remembered while the members (cached objects) stay the same — so a
+// pan, or a drag of an unrelated thing, joins nothing again. One memo per canvas (`joinMemos`).
+interface BenchJoins {
+  runs: JoinedRun[];
+  corners: AcrossCorner[];
+  /** The banquettes the joins were made of, by placement id (loose ones) — what a drawing of them needs. */
+  ids: string[];
+}
+const NO_JOINS: BenchJoins = { runs: [], corners: [], ids: [] };
+function joinsMemo(loose: boolean): (members: EdgeRunMember[]) => BenchJoins {
+  let last: EdgeRunMember[] | null = null;
+  let out = NO_JOINS;
+  return (members) => {
+    if (last && sameItems(last, members)) return out;
+    last = members;
+    const { runs, corners } = joinBenches(members, loose);
+    if (runs.length === 0 && corners.length === 0) return (out = NO_JOINS);
+    out = { runs, corners, ids: loose ? [...new Set([...runs.flatMap((r) => r.members), ...corners.flatMap((c) => c.members)].map((m) => m.stageId))] : [] };
+    return out;
+  };
+}
 // A table's ring AND the chair it is laid in, remembered together per table object: the chair look
 // is one object for as long as the ring is, so the memo'd SeatRing it is handed holds.
 const seatsCache = new WeakMap<DesignTable, { version: number; seats: Seat[]; look: ChairLook }>();
@@ -173,6 +232,46 @@ function cachedRing(t: DesignTable): { seats: Seat[]; look: ChairLook } {
   return entry;
 }
 const cachedSeats = (t: DesignTable): Seat[] => cachedRing(t).seats;
+// A lone table's PLACES for its setting (EVE-132), carried into the room — remembered per table
+// object like its ring, so a drag frame re-lays only the table it moved.
+const settingFramesCache = new WeakMap<DesignTable, { version: number; frames: SeatFrame[] }>();
+function cachedSettingFrames(t: DesignTable): SeatFrame[] {
+  const hit = settingFramesCache.get(t);
+  if (hit && hit.version === catalogVersion) return hit.frames;
+  const frames = framesInRoom(ringFrames(tableFootprint(t), cachedSeats(t)), t);
+  settingFramesCache.set(t, { version: catalogVersion, frames });
+  return frames;
+}
+// A setting's distinct looks (EVE-147), remembered per setting object: the canvas's ONE <defs> is the
+// union of these, so a drag frame merges a few small maps instead of re-deriving every piece.
+const settingLooksCache = new WeakMap<PlaceSetting, { version: number; looks: Map<string, PieceLookSpec> }>();
+function cachedSettingLooks(s: PlaceSetting): Map<string, PieceLookSpec> {
+  const hit = settingLooksCache.get(s);
+  if (hit && hit.version === catalogVersion) return hit.looks;
+  const looks = settingLookUnion([s], (v) => resolve(v));
+  settingLooksCache.set(s, { version: catalogVersion, looks });
+  return looks;
+}
+// A block's ONE cloth (blockClothOf, EVE-131), remembered under its first member: re-derived only when
+// one of its tables or covers is a new object, so a drag frame re-drapes the block it moved and the
+// memo'd BlockClothNode of every other block skips the frame.
+const clothCache = new WeakMap<DesignTable, { version: number; members: DesignTable[]; covers: (Placement | undefined)[]; view: BlockClothView | null }>();
+function cachedBlockCloth(members: DesignTable[], coverOf: (tableId: string) => Placement | undefined, block: BlockFrame | null): BlockClothView | null {
+  const first = members[0];
+  if (!first) return null;
+  const covers = members.map((m) => coverOf(m.id));
+  const hit = clothCache.get(first);
+  if (hit && hit.version === catalogVersion && sameItems(hit.members, members) && sameItems(hit.covers, covers)) return hit.view;
+  const view = blockClothOf(members, coverOf, block);
+  clothCache.set(first, { version: catalogVersion, members, covers, view });
+  return view;
+}
+// A block's place setting on the plan (EVE-132): its ring in the room, laid again only when one of
+// its tables, its seats, its chair or the catalog changed (lib/studio/setting-draw.ts).
+const blockSettingView = blockSettingCache<ChairLook | undefined>((members, seats, chair) => {
+  const block = tableBlock(members);
+  return block ? framesInRoom(ringFrames(block.footprint, blockSeats(block, seats, chair)), { position: block.centre, rotation: block.rotation }) : [];
+});
 /** The chair a block's ring is laid in — its first member's, as the frame is — remembered per member. */
 const blockChair = (first: DesignTable | undefined): ChairLook | undefined => (first ? cachedRing(first).look : undefined);
 /** The room a lone table and its chairs take up together, in the room (lib/studio/seat-ring.ts) —
@@ -280,9 +379,13 @@ export function CanvasStage({
   alignGuide,
   onResizePlacement,
   onBowPlacement,
+  onOutlinePlacement,
+  onPrintPlacement,
   onCornerPlacement,
   onSpanPlacement,
   onRailPlacement,
+  settingPieces,
+  selectedSettingPiece,
   onDropProduct,
   onScale,
   clearance,
@@ -297,6 +400,7 @@ export function CanvasStage({
   onArea,
   onCancelArea,
   onAreaRefused,
+  drawWhat = "stage",
   areaRefDeg,
   areaPreview,
   onDeckPick,
@@ -332,6 +436,7 @@ export function CanvasStage({
   onFocusTable,
   onExitDressing,
   onArrangeDressing,
+  onSetEdgeSides,
   onArrangeBlock,
   showTableNumbers = false,
   extraOverlay,
@@ -387,12 +492,27 @@ export function CanvasStage({
   onBowPlacement?: (id: string, bows: RugBows | null) => void;
   /** A rug's corner rounded by its grip; null squares them all. */
   onCornerPlacement?: (id: string, corners: RugCorners | null) => void;
+  /** A FREE rug's side bent by its middle grip (EVE-127): the whole outline, in the rug's frame about
+   *  `position` (the centre the gesture began at) turned `rotation`. */
+  onOutlinePlacement?: (id: string, shape: { outline: Point[]; edgeCurves: (EdgeCurve | null)[]; holes?: Point[][] }, position: Point, rotation: number) => void;
+  /** A rug's print dragged by its centre grip (EVE-129, lib/studio/rug-print.ts). */
+  onPrintPlacement?: (id: string, print: RugPrint) => void;
   /** A drape's run along its wall, after dragging one of its ends. */
   onSpanPlacement: (id: string, span: WallSpan) => void;
   /** A drape's RAIL after dragging one of its grips (lib/studio/rail.ts) — a wall's or a side's
    *  stretch, a rod's post. Absent = a host that only knows walls: a wall rail goes to
    *  onSpanPlacement, any other is not offered grips. */
   onRailPlacement?: (id: string, rail: Rail) => void;
+  /** A place setting's pieces on the sketch (EVE-132): a press picks the piece (and its table), a
+   *  drag writes the whole setting to every table of the unit each frame (one undo entry, closed by
+   *  `end`). Absent = settings are drawn but take no pointer (the hall pass, the meeting). */
+  settingPieces?: {
+    press: (tableId: string, pieceId: string, place: number) => void;
+    drag: (tableIds: string[], setting: PlaceSetting) => void;
+    end: () => void;
+  };
+  /** The piece selected on the sketch — drawn in accent at every seat of its table. */
+  selectedSettingPiece?: { tableId: string; pieceId: string } | null;
   onDropProduct: (productId: string, x: number, y: number) => void;
   /** The current zoom, in world mm per screen pixel. Reported up so the catalog rail can draw the
    *  thing being dragged at the size it will actually land — see catalog-rail.tsx. */
@@ -428,6 +548,9 @@ export function CanvasStage({
   onCancelArea: () => void;
   /** An outline that could not be a stage (it crosses itself) — the screen says so. */
   onAreaRefused?: (message: string) => void;
+  /** What the area pen is drawing — a stage (the fill, a level) or a rug's free shape (EVE-127) — for
+   *  the words of its refusals. Absent = a stage. */
+  drawWhat?: AreaSubject;
   /** The angle the area tool squares its sides to — a level is square to its stage. Absent = square
    *  to the wall nearest the first corner (a stage along an angled wall is square to THAT wall). */
   areaRefDeg?: number;
@@ -527,6 +650,8 @@ export function CanvasStage({
   /** Items dragged on the table being dressed: where every item on it now stands, in the table's own
    *  frame — one frame of a gesture, closed by onEndDrag. */
   onArrangeDressing?: (tableId: string, positions: { id: string; position: Point }[]) => void;
+  /** A קאנט's sides picked on the plan (Placement.edgeSides; undefined = every side) — one undo entry. */
+  onSetEdgeSides?: (placementId: string, sides: number[] | undefined) => void;
   /** The same over a BLOCK being dressed — each item on the table of the block it now stands on. */
   onArrangeBlock?: (positions: { id: string; tableId: string; position: Point }[]) => void;
   /** Write each table's number and its `seated/seats` on it (a block's once, on the block) — the
@@ -941,7 +1066,11 @@ export function CanvasStage({
   /** Where the armed item would land — the pointer, snapped as a drop would be. Null off the plan. */
   const [armedAt, setArmedAt] = useState<Point | null>(null);
   const [areaPts, setAreaPts] = useState<Point[]>([]);
-  const [areaCursor, setAreaCursor] = useState<Point | null>(null);
+  const [areaCursor, setAreaCursor] = useState<AreaLanding | null>(null);
+  /** The room join the drawing STARTED on — its first corner on a wall — and whether the close along
+   *  that room takes the other way round (Tab). */
+  const [areaStart, setAreaStart] = useState<JoinRef | null>(null);
+  const [closeFlip, setCloseFlip] = useState(false);
   /** A length being typed, in cm — "340" then Enter lays the next side 3.40m along the pointer. */
   const [areaTyped, setAreaTyped] = useState("");
   const areaCtx = useRef<CanvasLayerContext | null>(null);
@@ -951,34 +1080,39 @@ export function CanvasStage({
    *  floor thing is held against during a drag, a drop and a click-to-place. Per venue, not per
    *  frame: the walls are the property's and a sketch never moves them. */
   const wallObstacles = useMemo(() => wallSolids(walls, doorOpenings(plan.structure)), [walls, plan.structure]);
+  /** The venue's walled rooms, as the corners tool's join targets (lib/studio/joins.ts, EVE-66). */
+  const rooms = useMemo(() => roomTargets(plan.structure), [plan.structure]);
   const finishArea = useCallback(
-    (pts: Point[]) => {
-      if (pts.length < 3) return;
+    /** `along`: the outline closed ALONG a room's walls (closeAlong) — taken as it is. */
+    (pts: Point[], along?: { outline: Point[]; smooth: number[] }) => {
+      if (!along && pts.length < 3) return;
       // A shape that is square to within a few degrees is MADE square — the closing side is the one
-      // the designer never draws, and it is the one that comes out 2° off.
-      const clean = squareUp(pts).filter((p, i, all) => {
-        const q = all[(i + 1) % all.length];
-        return Math.hypot(q.x - p.x, q.y - p.y) > 1;
-      });
+      // the designer never draws, and it is the one that comes out 2° off. Not one closed along the
+      // walls: there the walls ARE the closing side, and squaring would pull corners off them (D4).
+      const { outline: clean, smooth } = tidyOutline(along ? roundAll(along.outline) : squareUp(pts), along?.smooth);
       if (clean.length < 3) return;
-      if (selfIntersects(clean)) {
-        onAreaRefused?.("הקווים חוצים זה את זה — סמנו את הפינות לפי הסדר, מסביב לבמה");
+      // The same two tests closeFor puts to a close along the walls before it offers one (areaRefusal).
+      const refused = areaRefusal(clean, walls);
+      if (refused === "crossed") {
+        onAreaRefused?.(`הקווים חוצים זה את זה - סמנו את הפינות לפי הסדר, מסביב ${AREA_WORDS[drawWhat].around}`);
         return;
       }
       // The closed area is judged against the walls as a whole (lib/studio/wall-clip.ts): the closing
       // side is never clipped, nor a wall meeting the first side from the stage's side — the drawing
       // did not yet know which side that was.
-      if (walls.length && crossesWalls(clean, walls)) {
-        onAreaRefused?.("הבמה עוברת דרך קיר — Backspace מחזיר את הפינה האחרונה, והקיר נשאר מחוץ לבמה");
+      if (refused === "wall") {
+        onAreaRefused?.(`${AREA_WORDS[drawWhat].the} עובר${AREA_WORDS[drawWhat].she} דרך קיר - Backspace מחזיר את הפינה האחרונה, והקיר נשאר מחוץ ${AREA_WORDS[drawWhat].around}`);
         return;
       }
       areaCtx.current?.endSnap();
       setAreaPts([]);
       setAreaCursor(null);
       setAreaTyped("");
-      onArea(clean);
+      setAreaStart(null);
+      setCloseFlip(false);
+      onArea(clean, smooth.length ? smooth : undefined);
     },
-    [onArea, onAreaRefused, walls],
+    [onArea, onAreaRefused, walls, drawWhat],
   );
   /** The round shape the pointer is drawing (areaShape other than corners), and its size in words. */
   const [roundDraft, setRoundDraft] = useState<{ outline: Point[]; smooth: number[]; label: string } | null>(null);
@@ -992,6 +1126,8 @@ export function CanvasStage({
     setAreaCursor(null);
     setAreaTyped("");
     setRoundDraft(null);
+    setAreaStart(null);
+    setCloseFlip(false);
   }
   /** Where the next corner goes, from the pointer: the first corner snaps to walls and items like
    *  any drag; the first SIDE is held to the room's 45° grid (and along or square to a genuinely
@@ -1027,6 +1163,42 @@ export function CanvasStage({
     const along = (snapped.x - last.x) * u.x + (snapped.y - last.y) * u.y;
     const off = Math.abs((snapped.x - last.x) * u.y - (snapped.y - last.y) * u.x);
     return inRoom(moved && along > 0 && off < ctx.mm(10) ? { x: Math.round(last.x + u.x * along), y: Math.round(last.y + u.y * along) } : c);
+  };
+  /** Where a click of the corners tool lands: nextCorner — unless the pointer is on a room's wall
+   *  (lib/studio/joins.ts, EVE-66), then exactly on it: a corner, a wall's middle, anywhere on the
+   *  wall (10 / 10 / 6 screen px — spec DECIDE 1). The first corner may land on any room; a later one
+   *  only on the room the drawing started in (startTarget — which also carries the start onto that
+   *  room's outline), and none when it did not start on a wall. Never for a level (drawn in its
+   *  stage's frame, D6) and never with Alt. */
+  const landAt = (ctx: CanvasLayerContext, clientX: number, clientY: number, free: boolean): AreaLanding => {
+    const p = nextCorner(ctx, clientX, clientY, free);
+    if (free || areaRefDeg !== undefined || !rooms.length) return { p, hit: null };
+    const started = areaPts.length && areaStart ? startTarget(rooms, areaStart, areaPts[1] ?? p) : null;
+    if (areaPts.length && !started) return { p, hit: null };
+    const targets = started ? [started.target] : rooms;
+    const raw = ctx.clientToMm(clientX, clientY);
+    const reach = { markMm: ctx.mm(10), sideMm: ctx.mm(6) };
+    const hit = snapJoin(raw, targets, reach) ?? (areaPts.length ? snapJoin(p, targets, reach) : null);
+    if (!hit) return { p, hit: null };
+    const at = { x: Math.round(hit.p.x), y: Math.round(hit.p.y) };
+    // A side that would pass THROUGH a partition to reach the wall beyond is no landing — nextCorner's
+    // point stops at the partition. The wall it lands on never stops it, at any slant (reachesJoin).
+    if (!reachesJoin(areaPts, at, walls)) return { p, hit: null };
+    return { p: at, hit, ...(started ? { start: started.ref } : {}) };
+  };
+  /** The close along the started room a click on this landing would make — null when it would not
+   *  close (not on that room, back on the first corner, or no corner off the walls yet: D3), and when
+   *  finishArea would refuse it (round a partition, or crossing itself): the preview never offers what
+   *  the click refuses. `flip`: the other way round from the one Tab has picked. */
+  const closeFor = (land: AreaLanding | null, flip = closeFlip) => {
+    const hit = land?.hit;
+    if (!hit || !land.start || areaPts.length < 2) return null;
+    const first = areaPts[0];
+    if (Math.hypot(hit.p.x - first.x, hit.p.y - first.y) < 1) return null;
+    const close = closeAlong(hit.target, [...areaPts, hit.p], land.start, hit.ref, flip);
+    if (!close) return null;
+    const { outline } = tidyOutline(roundAll(close.outline));
+    return outline.length >= 3 && !areaRefusal(outline, walls) ? close : null;
   };
   /** The angle of the wall nearest the first corner, when one stands within 3m; null otherwise. */
   const nearWallDeg = (first: Point): number | null => {
@@ -1117,7 +1289,7 @@ export function CanvasStage({
     if (finishing) {
       if (!r.shape) return;
       if (walls.length && crossesWalls(r.shape.outline, walls)) {
-        onAreaRefused?.("הבמה עוברת דרך קיר — הקיר צריך להישאר מחוץ לבמה");
+        onAreaRefused?.(`${AREA_WORDS[drawWhat].the} עובר${AREA_WORDS[drawWhat].she} דרך קיר - הקיר צריך להישאר מחוץ ${AREA_WORDS[drawWhat].around}`);
         return;
       }
       ctx.endSnap();
@@ -1140,7 +1312,7 @@ export function CanvasStage({
       // typed, Backspace takes a character, Enter is the field's. Escape goes on to the studio's
       // handler, which only blurs the field (lib/keyboard.ts escapeLeavesField); the next one is the
       // tool's.
-      if (isTypingTarget() || (e.target instanceof Element && !!e.target.closest("dialog"))) return;
+      if (isTypingTarget() || keyIsDialogs(e)) return;
       if (/^[0-9.]$/.test(e.key) && areaPts.length > 0) {
         setAreaTyped((t) => (t.length < 6 ? t + e.key : t));
       } else if (e.key === "Enter" && areaShape !== "corners") {
@@ -1156,16 +1328,30 @@ export function CanvasStage({
           const p = nextCorner(areaCtx.current, at.x, at.y, at.alt, typed.mm);
           setAreaPts((cur) => [...cur, p]);
           setAreaTyped("");
-        } else finishArea(areaPts);
+          setCloseFlip(false);
+        } else {
+          // What the preview shows is what Enter makes: the close along the walls when the pointer is
+          // on the started room's wall, else the straight closing side (EVE-66).
+          finishArea(areaPts, closeFor(areaCursor) ?? undefined);
+        }
       } else if (e.key === "Escape") {
         if (areaTyped) setAreaTyped("");
         else {
           areaCtx.current?.endSnap();
           onCancelArea();
         }
+      } else if (e.key === "Tab" && areaShape === "corners" && (closeFor(areaCursor) || closeFor(areaCursor, !closeFlip))) {
+        // The close along the room takes the other way round (EVE-66 D2) — only while one is shown
+        // ("Tab להפוך" on the pill), or the other way round could be (this way is refused — a
+        // partition in it — and Tab must still bring the other back); otherwise Tab is the page's.
+        setCloseFlip((f) => !f);
       } else if (e.key === "Backspace" || e.key === "Delete") {
         if (areaTyped) setAreaTyped((t) => t.slice(0, -1));
         else {
+          // The first corner going takes the join it started on with it; any corner going takes
+          // the flip — the next close shown starts from the short way round again.
+          if (areaPts.length <= 1) setAreaStart(null);
+          setCloseFlip(false);
           setAreaPts((p) => p.slice(0, -1));
           setRoundDraft(null);
         }
@@ -1175,9 +1361,9 @@ export function CanvasStage({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-    // nextCorner and roundStep read areaPts, which is in the list.
+    // nextCorner and roundStep read areaPts, closeFor areaPts, areaCursor and closeFlip — all in the list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawArea, areaShape, areaPts, areaTyped, finishArea, onCancelArea]);
+  }, [drawArea, areaShape, areaPts, areaTyped, areaCursor, closeFlip, finishArea, onCancelArea]);
 
   /** What the tape can pick up whole — everything on a visible plane that has a place of its own on
    *  the floor, as the outline it is drawn with (./plan-geometry.ts). A drape is on it though it is
@@ -1305,6 +1491,15 @@ export function CanvasStage({
     if (!lay || lay.shaped) return null;
     return lay.back.kind === "sofa" || lay.front.kind === "sofa" ? { p, lay } : null;
   }, [selection, doc]);
+  // A lone קאנט picked on a table with more than one side: its sides are drawn as lines to click.
+  const kantSides = useMemo(() => {
+    if (!onSetEdgeSides || selection.length !== 1 || selection[0].kind !== "placement") return null;
+    const p = placementById.get(selection[0].id);
+    if (!p || p.locked || p.stage || !p.tableId) return null;
+    if (resolve(p.variantId)?.product.category !== KANT_CATEGORY) return null;
+    const table = tableById.get(p.tableId);
+    return table ? { p, table } : null;
+  }, [selection, placementById, tableById, onSetEdgeSides]);
   const edgingStage = useMemo(() => {
     if (selection.length !== 1 || selection[0].kind !== "placement") return null;
     const p = doc.placements.find((x) => x.id === selection[0].id);
@@ -1323,19 +1518,25 @@ export function CanvasStage({
    *  two stages pushed flush and grouped — drawn as ONE run (lib/design-document/edge-runs.ts): the
    *  runs, in room coordinates, and the items each stage then leaves out of its own drawing. Nothing
    *  to join with one stage. */
-  const joinedRuns = useMemo(() => {
+  // The corners banquettes of two stages make between them (an outside corner's seat, an inside corner's
+  // mitre), and the loose banquettes that touch (D6) — both derived per placement object.
+  // One memo per canvas: the studio's and a drawer's or a proposal's canvas, open together, would otherwise
+  // keep replacing each other's.
+  const [joinMemos] = useState(() => ({ stage: joinsMemo(false), loose: joinsMemo(true) }));
+  const benchJoins = useMemo(() => {
     const stages = doc.placements.filter((p): p is StagePlacement => !!p.stage);
-    if (stages.length < 2) return [];
-    return joinEdgeRuns(
-      stages.flatMap((p) =>
-        (p.stage.stairs ?? []).flatMap((st) => {
-          const shape = edgeItemShape(p.stage, st, deckOf);
-          return shape ? [{ stageId: p.id, itemId: st.id, shape: edgeItemInRoom(p, shape) }] : [];
-        }),
-      ),
-    );
-  }, [doc.placements]);
-  const joinedIds = useMemo(() => joinedItemsByStage(joinedRuns), [joinedRuns]);
+    const stageMembers = stages.length > 1 ? stages.flatMap((p) => stageEdgeMembers(p, deckOf)) : [];
+    const loose = doc.placements.flatMap((p) => {
+      const m = cachedLooseBench(p);
+      return m ? [m] : [];
+    });
+    const joins = joinMemos.loose(loose);
+    // What the loose drawing needs of the placements it covers, held while those objects are the same.
+    const ids = new Set(joins.ids);
+    return { stage: joinMemos.stage(stageMembers), loose: joins, looseMembers: loose.filter((m) => ids.has(m.stageId)), loosePlacements: ids.size ? doc.placements.filter((p) => ids.has(p.id)) : EMPTY_PLACEMENTS };
+  }, [doc.placements, joinMemos]);
+  const joinedRuns = benchJoins.stage.runs;
+  const joinedIds = useMemo(() => joinedItemsByStage(joinedRuns, benchJoins.stage.corners), [joinedRuns, benchJoins.stage.corners]);
 
   const shapingStage = useMemo(() => {
     if (selection.length !== 1 || selection[0].kind !== "placement") return null;
@@ -1357,6 +1558,10 @@ export function CanvasStage({
 
   const isSel = (kind: SelectionKind, id: string) => selection.some((r) => r.kind === kind && r.id === id);
 
+  // A reserve table's name ("R", "R1"… — reserveLabels, EVE-175), by table id: it is drawn where a
+  // number would be. Off the tables and groups alone, so a placement's drag never recomputes it.
+  const reserveOf = useMemo(() => reserveLabels({ tables: doc.tables, groups: doc.groups }), [doc.tables, doc.groups]);
+
   // A group of tables read as the ONE larger table the designer said it is: its frame (its first
   // member's facing), the box its members occupy between them in that frame, the number they share,
   // and the chairs that go round the outside of the lot — round the members' REAL shapes where they
@@ -1374,6 +1579,8 @@ export function CanvasStage({
         return {
           id: g.id,
           number: numbered.length === 0 ? null : (g.number ?? Math.min(...numbered.map((t) => t.number))),
+          /** A block of reserve tables is named R (or R1…) where its number would be. */
+          reserve: reserveOf.get(tables[0].id),
           centre: block.centre,
           /** Where its ONE number goes: on the tables, not the box's middle (blockLabelRoom). */
           label: blockLabelRoom(block),
@@ -1387,6 +1594,7 @@ export function CanvasStage({
           widthMm: block.widthMm,
           depthMm: block.depthMm,
           block,
+          tables,
           /** The chair its ring is laid in — its first member's, as its frame is. */
           chair: blockChair(tables[0]),
           seats: groupSeats(doc, g.id),
@@ -1396,7 +1604,7 @@ export function CanvasStage({
       })
       .filter((g): g is NonNullable<typeof g> => g !== null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, selection]);
+  }, [doc, selection, reserveOf]);
 
   // Every ring of chairs on the plan, in the frame it is drawn in. A grouped table's chairs belong
   // to the GROUP — the seam between two tables pushed together is not a place anyone sits, and the
@@ -1446,6 +1654,51 @@ export function CanvasStage({
     () => new Map(seating.filter((r) => !r.forTable).map((r) => [r.key, r])),
     [seating],
   );
+  /** Each block's ONE cloth, by group id — only the blocks dressed alike (blockClothOf). */
+  // Read off tableGroups, whose frame each block already has (PR #75 review: no second blockFrame).
+  const blockClothById = useMemo(() => {
+    const out = new Map<string, BlockClothView>();
+    for (const g of tableGroups) {
+      const view = cachedBlockCloth(g.tables, (id) => sorted.coverByTable.get(id), g.block);
+      if (view) out.set(g.id, view);
+    }
+    return out;
+  }, [tableGroups, sorted]);
+  // A block's place settings, laid round the block's ring in the room (EVE-132) — drawn over its LAST
+  // member in the stack (`lastOfGroup` below), so no member's top paints over the settings laid on it.
+  // Each view is remembered under its block's first member (blockSettingView): a drag frame hands
+  // every other block's memo'd layer the same one.
+  const groupSettingById = useMemo(() => {
+    const out = new Map<string, BlockSettingView>();
+    for (const g of tableGroups) {
+      const view = blockSettingView(g.tables, g.seats, g.chair, catalogVersion);
+      if (view) out.set(g.id, view);
+    }
+    return out;
+  }, [tableGroups]);
+  // A lone table's id as the one-element list its setting layer is handed — one array per id, so the
+  // memo'd layer is not re-rendered by a fresh one every pass.
+  const soloIdsCache = useRef(new Map<string, readonly string[]>());
+  const soloIds = (id: string): readonly string[] => {
+    let ids = soloIdsCache.current.get(id);
+    if (!ids) soloIdsCache.current.set(id, (ids = [id]));
+    return ids;
+  };
+  /** Where place settings are drawn on the plan: the עיצוב שולחן plane. The table being dressed draws
+   *  its own over the scrim (DressingOverlay's `setting`), so it is skipped here. */
+  const settingsShown = (tableId: string) => layerVisible.table && activeLayer === "table" && !dressingIds.has(tableId);
+  // Every look any table's setting draws, defined ONCE for the canvas (SettingLookDefs).
+  const settingDefsPrefix = "eve-" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const allSettingLooks = new Map<string, PieceLookSpec>();
+  for (const t of doc.tables) if (t.setting?.pieces.length) for (const [k, v] of cachedSettingLooks(t.setting)) allSettingLooks.set(k, v);
+  for (const g of groupSettingById.values()) for (const [k, v] of cachedSettingLooks(g.setting)) allSettingLooks.set(k, v);
+  const settingLooksKey = [...allSettingLooks.keys()].join("\n");
+
+  // JOINED RUGS (EVE-128, lib/studio/rug-join.ts): grouped rugs that touch are one surface — each
+  // member drawn as its plain fill, the join once over the LAST of them in the DRAWN order (lastOfJoin,
+  // beside `drawOrder` below). planRugJoins keeps them per placements array and catalog version, and
+  // rugJoins per group by its members' identity, so a drag frame re-derives one join, not every one.
+  const joins = planRugJoins(doc.placements);
   /** …and the member it is drawn under: the group's lowest table in the floor stack, so the whole
    *  block stands on its chairs rather than the chairs standing on it. */
   const firstOfGroup = useMemo(() => {
@@ -1454,6 +1707,19 @@ export function CanvasStage({
       if (entry.ref.kind !== "table") continue;
       const g = tableById.get(entry.ref.id)?.groupId;
       if (g && !out.has(g)) out.set(g, entry.ref.id);
+    }
+    return out;
+  }, [stack, tableById]);
+  /** …and the member after which its one cloth's outer crease is drawn (BlockClothEdge): its highest
+   *  table in the stack — over every top of the block, under whatever the designer stacked above it
+   *  (PR #75 review: drawn after the whole stack it ran through a neighbour's fabric). The block's
+   *  place settings go in there too (EVE-132). */
+  const lastOfGroup = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const entry of stack) {
+      if (entry.ref.kind !== "table") continue;
+      const g = tableById.get(entry.ref.id)?.groupId;
+      if (g) out.set(g, entry.ref.id);
     }
     return out;
   }, [stack, tableById]);
@@ -2055,12 +2321,17 @@ export function CanvasStage({
     resizePlacement: (id: string, sizeMm: { widthMm: number; depthMm: number }, position: Point) => onResizePlacement(id, sizeMm, position),
     bowPlacement: (id: string, bows: RugBows | null) => onBowPlacement?.(id, bows),
     cornerPlacement: (id: string, corners: RugCorners | null) => onCornerPlacement?.(id, corners),
+    outlinePlacement: (id: string, shape: { outline: Point[]; edgeCurves: (EdgeCurve | null)[]; holes?: Point[][] }, position: Point, rotation: number) => onOutlinePlacement?.(id, shape, position, rotation),
+    printPlacement: (id: string, print: RugPrint) => onPrintPlacement?.(id, print),
     selectPlacement: (id: string, additive: boolean) => onSelect({ kind: "placement", id }, additive),
     spanPlacement: (id: string, span: WallSpan) => onSpanPlacement(id, span),
     railPlacement: (id: string, rail: Rail) => {
       if (onRailPlacement) onRailPlacement(id, rail);
       else if (rail.type === "wall") onSpanPlacement(id, { wallId: rail.wallId, from: rail.from, to: rail.to });
     },
+    settingPress: (tableId: string, pieceId: string, place: number) => settingPieces?.press(tableId, pieceId, place),
+    settingDrag: (tableIds: string[], setting: PlaceSetting) => settingPieces?.drag(tableIds, setting),
+    settingEnd: () => settingPieces?.end(),
   };
   const hostRef = useRef(hostNow);
   useLayoutEffect(() => {
@@ -2075,12 +2346,21 @@ export function CanvasStage({
       resizePlacement: (id: string, sizeMm: { widthMm: number; depthMm: number }, position: Point) => hostRef.current.resizePlacement(id, sizeMm, position),
       bowPlacement: (id: string, bows: RugBows | null) => hostRef.current.bowPlacement(id, bows),
       cornerPlacement: (id: string, corners: RugCorners | null) => hostRef.current.cornerPlacement(id, corners),
+      outlinePlacement: (id: string, shape: { outline: Point[]; edgeCurves: (EdgeCurve | null)[]; holes?: Point[][] }, position: Point, rotation: number) => hostRef.current.outlinePlacement(id, shape, position, rotation),
+      printPlacement: (id: string, print: RugPrint) => hostRef.current.printPlacement(id, print),
       selectPlacement: (id: string, additive: boolean) => hostRef.current.selectPlacement(id, additive),
       spanPlacement: (id: string, span: WallSpan) => hostRef.current.spanPlacement(id, span),
       railPlacement: (id: string, rail: Rail) => hostRef.current.railPlacement(id, rail),
+      settingPress: (tableId: string, pieceId: string, place: number) => hostRef.current.settingPress(tableId, pieceId, place),
+      settingDrag: (tableIds: string[], setting: PlaceSetting) => hostRef.current.settingDrag(tableIds, setting),
+      settingEnd: () => hostRef.current.settingEnd(),
     }),
     [],
   );
+  // The handlers every setting layer gets, one identity each (memo'd layers); none when the host
+  // takes no setting edits (the hall pass, the meeting).
+  const settingHandlersOf = (c: CanvasLayerContext) =>
+    settingPieces ? { clientToMm: c.clientToMm, onPress: stable.settingPress, onDrag: stable.settingDrag, onEnd: stable.settingEnd } : {};
   // Present only when the host takes a double-click — the nodes read its presence as the affordance.
   const focusTable = onFocusTable ? stable.focusTable : undefined;
   const dragCache = useRef(new Map<string, DragProps>());
@@ -2127,11 +2407,20 @@ export function CanvasStage({
   };
 
   const liftedKeys = new Set(lifted);
+  // The floor in the order it is DRAWN: what is being dragged (`lifted`) after the rest.
+  const drawOrder = liftedKeys.size ? [...stack.filter((e) => !liftedKeys.has(`${e.ref.kind}:${e.ref.id}`)), ...stack.filter((e) => liftedKeys.has(`${e.ref.kind}:${e.ref.id}`))] : stack;
+  // A join is drawn over its member painted LAST in that order — never under a member lifted for a drag.
+  const lastOfJoin = new Map<string, string>();
+  if (joins.size)
+    for (const entry of drawOrder) {
+      const j = entry.ref.kind === "placement" ? joins.get(entry.ref.id) : undefined;
+      if (j) lastOfJoin.set(j.groupId, entry.ref.id);
+    }
 
   return (
     <PlanCanvas
       mode="edit"
-      ariaLabel="סקיצת האירוע — שולחנות ופריטי עיצוב על תוכנית המתחם"
+      ariaLabel="סקיצת האירוע - שולחנות ופריטי עיצוב על תוכנית המתחם"
       outline={[]}
       edgeCurves={[]}
       selected={[]}
@@ -2326,10 +2615,10 @@ export function CanvasStage({
               // it is.
               label={
                 rotatable.count === 1
-                  ? "סיבוב הפריט — גרירה · Alt לזווית חופשית"
+                  ? "סיבוב הפריט - גרירה · Alt לזווית חופשית"
                   : spin === "each"
-                    ? `סיבוב ${rotatable.count} הפריטים, כל אחד סביב עצמו — גרירה · Alt לזווית חופשית`
-                    : `סיבוב ${rotatable.count} הפריטים יחד סביב מרכז משותף — גרירה · Alt לזווית חופשית`
+                    ? `סיבוב ${rotatable.count} הפריטים, כל אחד סביב עצמו - גרירה · Alt לזווית חופשית`
+                    : `סיבוב ${rotatable.count} הפריטים יחד סביב מרכז משותף - גרירה · Alt לזווית חופשית`
               }
             />
           )}
@@ -2337,7 +2626,8 @@ export function CanvasStage({
       )}
       overlay={(ctx) => (
         <>
-          <StructureDoors structure={plan.structure} />
+          {/* The settled zoom's `mm`: a door's leaf is drawn a few screen px thick, as on /halls. */}
+          <StructureDoors structure={plan.structure} mm={ctx.mm} />
           {extraOverlay?.(ctx)}
 
           {/* The alignment KEY of a multi-selection: the one יישור lines the rest up with, and the
@@ -2456,10 +2746,8 @@ export function CanvasStage({
               plane is an opacity per node instead of one over the group; overlapping items held
               back at 35% each read a shade darker where they cross, which is a fair price for
               keeping the z-order the designer set. */}
-          {(liftedKeys.size
-            ? [...stack.filter((e) => !liftedKeys.has(`${e.ref.kind}:${e.ref.id}`)), ...stack.filter((e) => liftedKeys.has(`${e.ref.kind}:${e.ref.id}`))]
-            : stack
-          ).map((entry) => {
+          <SettingLookDefs prefix={settingDefsPrefix} looks={allSettingLooks} looksKey={settingLooksKey} />
+          {drawOrder.map((entry) => {
             if (entry.ref.kind === "table") {
               if (!layerVisible.tables) return null;
               const t = tableById.get(entry.ref.id);
@@ -2469,9 +2757,16 @@ export function CanvasStage({
               // block, the way a lone table's chairs tuck under its own edge. Drawn after the tables,
               // as it used to be, the chairs sat on top of the block.
               const groupRing = t.groupId && firstOfGroup.get(t.groupId) === t.id ? groupRingById.get(t.groupId) : undefined;
+              // …and its ONE cloth over it, under the same first member: on the chairs, under every top.
+              const groupCloth = t.groupId ? blockClothById.get(t.groupId) : undefined;
+              const groupSetting = t.groupId && lastOfGroup.get(t.groupId) === t.id ? groupSettingById.get(t.groupId) : undefined;
+              // The table (its plane, dimmed outside it) and then its place setting — the עיצוב שולחן
+              // plane's, so OUTSIDE the table's <g>: at full strength and taking the pointer there.
               return (
-                <g key={`t-${t.id}`} {...layerAttrs("tables")}>
+                <Fragment key={`t-${t.id}`}>
+                <g {...layerAttrs("tables")}>
                   {groupRing && <SeatRing transform={groupRing.transform} seats={groupRing.seats} look={groupRing.look} />}
+                  {groupCloth && firstOfGroup.get(t.groupId!) === t.id && <BlockClothNode cloth={groupCloth} />}
                   {ring && <SeatRing transform={ring.transform} seats={ring.seats} look={ring.look} />}
                   <TableNode
                     table={t}
@@ -2482,17 +2777,44 @@ export function CanvasStage({
                     // selected from the table's inspector. (catalog-resolver gives tablecloths zero
                     // footprint for the same reason: a cover consumes no room on the table it covers.)
                     cloth={sorted.coverByTable.get(t.id)}
+                    blockCloth={!!groupCloth}
                     ctx={ctx}
                     // A locked table (DesignTable.locked) still presses, clicks and opens — it
                     // just does not go anywhere.
                     drag={nodeProps({ kind: "table", id: t.id }, !t.locked)}
                     onOpen={focusTable}
                     // A grouped table draws neither a number nor a count of its own — its block draws
-                    // the one of each they share.
-                    number={showTableNumbers && !t.groupId && !t.unnumbered && t.number > 0 ? t.number : null}
+                    // the one of each they share. A reserve table draws its R where the number goes.
+                    number={showTableNumbers && !t.groupId ? (reserveOf.get(t.id) ?? (!t.unnumbered && t.number > 0 ? t.number : null)) : null}
                     showSeats={showTableNumbers && !t.groupId}
                   />
+                  {groupCloth && lastOfGroup.get(t.groupId!) === t.id && (
+                    <g className="pointer-events-none">
+                      <BlockClothEdge cloth={groupCloth} />
+                    </g>
+                  )}
                 </g>
+                {!t.groupId && t.setting?.pieces.length && settingsShown(t.id) ? (
+                  <PlaceSettingLayer
+                    defsPrefix={settingDefsPrefix}
+                    setting={t.setting}
+                    frames={cachedSettingFrames(t)}
+                    tableIds={soloIds(t.id)}
+                    selectedPieceId={selectedSettingPiece?.tableId === t.id ? selectedSettingPiece.pieceId : undefined}
+                    {...settingHandlersOf(ctx)}
+                  />
+                ) : null}
+                {groupSetting && settingsShown(t.id) && (
+                  <PlaceSettingLayer
+                    defsPrefix={settingDefsPrefix}
+                    setting={groupSetting.setting}
+                    frames={groupSetting.frames}
+                    tableIds={groupSetting.ids}
+                    selectedPieceId={selectedSettingPiece && groupSetting.ids.includes(selectedSettingPiece.tableId) ? selectedSettingPiece.pieceId : undefined}
+                    {...settingHandlersOf(ctx)}
+                  />
+                )}
+                </Fragment>
               );
             }
             const p = placementById.get(entry.ref.id);
@@ -2511,8 +2833,15 @@ export function CanvasStage({
                   onResize={stable.resizePlacement}
                   onBow={onBowPlacement ? stable.bowPlacement : undefined}
                   onCorner={onCornerPlacement ? stable.cornerPlacement : undefined}
+                  onOutline={onOutlinePlacement ? stable.outlinePlacement : undefined}
+                  onPrint={onPrintPlacement ? stable.printPlacement : undefined}
                   onEndResize={stable.endGesture}
+                  joined={joins.has(p.id) ? (isSel("placement", p.id) && !joins.get(p.id)!.members.every((id) => isSel("placement", id)) ? "picked" : "plain") : undefined}
                 />
+                {(() => {
+                  const j = joins.get(p.id);
+                  return j && lastOfJoin.get(j.groupId) === p.id ? <RugJoinNode join={j} selected={j.members.some((id) => isSel("placement", id))} /> : null;
+                })()}
               </g>
             ) : (
               <g key={`p-${p.id}`} {...layerAttrs(plane)}>
@@ -2536,9 +2865,20 @@ export function CanvasStage({
 
           {/* Edge items that run on from one stage onto the next, drawn once as the one run they are
               (each stage left its share out above). On the floor plane with the stages. */}
-          {joinedRuns.length > 0 && layerVisible.floor && (
+          {(joinedRuns.length > 0 || benchJoins.stage.corners.length > 0) && layerVisible.floor && (
             <g {...layerAttrs("floor")}>
               <JoinedRuns runs={joinedRuns} active={activeEdgeItem} />
+              {/* …and where banquettes of two stages turn a corner: the seat at an outside one, the
+                  mitred pair at an inside one (edge-runs.ts edgeCornersAcross). */}
+              <AcrossCorners corners={benchJoins.stage.corners} active={activeEdgeItem} />
+            </g>
+          )}
+          {/* LOOSE banquettes that touch are drawn as one (D6) — over their bodies so no end line shows
+              at the joint, and below the selection layer: a picked one still wears its own outline and
+              grips. Two pieces all the same: the quote counts each, and nothing is counted for a square. */}
+          {(benchJoins.loose.runs.length > 0 || benchJoins.loose.corners.length > 0) && layerVisible.floor && (
+            <g {...layerAttrs("floor")}>
+              <LooseBenchJoins joins={benchJoins.loose} members={benchJoins.looseMembers} placements={benchJoins.loosePlacements} selection={selection} showLabel={showTableNumbers} ctx={ctx} />
             </g>
           )}
 
@@ -2555,7 +2895,7 @@ export function CanvasStage({
                 <TableLabel
                   x={g.label.x}
                   y={g.label.y}
-                  number={g.number !== null && g.number > 0 ? g.number : null}
+                  number={g.reserve ?? (g.number !== null && g.number > 0 ? g.number : null)}
                   seated={g.seated}
                   seats={g.seats}
                   shortSideMm={Math.min(g.widthMm, g.depthMm, g.shortMm)}
@@ -2601,9 +2941,11 @@ export function CanvasStage({
                 // the table (its whole block) from where it stands — and a click that never moved
                 // picks the item. Not draggable on their own outside the focus mode, the items used
                 // to catch every press on a table's middle and move nothing.
-                return (spotsByTable.get(t.id) ?? []).map(({ p, at, rotation, footprint }) => (
+                return (spotsByTable.get(t.id) ?? []).map((spot) => {
+                  const { p, at, rotation, footprint } = spot;
+                  return (
+                  <Fragment key={p.id}>
                   <PlacementNode
-                    key={p.id}
                     shape={footprint}
                     placement={turned(p, rotation)}
                     x={at.x}
@@ -2617,7 +2959,10 @@ export function CanvasStage({
                     onOpen={focusTable}
                     openId={t.id}
                   />
-                ));
+                  <SpotTrim spot={spot} />
+                  </Fragment>
+                  );
+                });
               })}
             {/* …and on a stage's banquettes, spread along each one. Not dragged — they belong to the
                 banquette, as a centrepiece belongs to its table. */}
@@ -2660,6 +3005,16 @@ export function CanvasStage({
               }}
               onExit={() => onExitDressing?.()}
               hung={doc.placements.filter((p) => p.layer === "ceiling" && !!p.over && dressingIds.has(p.over))}
+              setting={(() => {
+                // The setting of what is being dressed — a block's round its ring, a lone table's round it.
+                if (!layerVisible.table) return null;
+                const gs = dressingGroupId ? groupSettingById.get(dressingGroupId) : undefined;
+                const picked = selectedSettingPiece && dressingIds.has(selectedSettingPiece.tableId) ? selectedSettingPiece.pieceId : undefined;
+                if (gs) return <PlaceSettingLayer defsPrefix={settingDefsPrefix} setting={gs.setting} frames={gs.frames} tableIds={gs.ids} selectedPieceId={picked} {...settingHandlersOf(ctx)} />;
+                const t = dressingMembers.length === 1 ? dressingMembers[0] : undefined;
+                if (!t?.setting?.pieces.length) return null;
+                return <PlaceSettingLayer defsPrefix={settingDefsPrefix} setting={t.setting} frames={cachedSettingFrames(t)} tableIds={soloIds(t.id)} selectedPieceId={picked} {...settingHandlersOf(ctx)} />;
+              })()}
               onBand={(ids, mode) => onSelectMany(ids.map((id) => ({ kind: "placement" as const, id })), mode !== "replace", mode)}
             />
           )}
@@ -2680,6 +3035,8 @@ export function CanvasStage({
               }}
             />
           )}
+
+          {kantSides && onSetEdgeSides && <KantSideHandles table={kantSides.table} placementId={kantSides.p.id} edgeSides={kantSides.p.edgeSides} onSetEdgeSides={onSetEdgeSides} />}
 
           {sofaBench && onBenchSofa && (
             <BenchSofaHandles
@@ -2975,7 +3332,7 @@ export function CanvasStage({
                       track(e);
                       const r = roundAt(ctx, e.clientX, e.clientY, e.altKey, e.shiftKey, areaTyped && parseFloat(areaTyped) > 0 && areaShape !== "ellipse" ? parseFloat(areaTyped) * 10 : undefined);
                       setRoundDraft(r.shape);
-                      setAreaCursor(r.point);
+                      setAreaCursor(r.point ? { p: r.point, hit: null } : null);
                     }}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -2996,7 +3353,7 @@ export function CanvasStage({
                     />
                   )}
                   {areaShape === "half" && areaPts.length === 1 && areaCursor && !shape && (
-                    <line x1={areaPts[0].x} y1={areaPts[0].y} x2={areaCursor.x} y2={areaCursor.y} stroke="var(--color-accent)" strokeWidth={2} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" className="pointer-events-none" />
+                    <line x1={areaPts[0].x} y1={areaPts[0].y} x2={areaCursor.p.x} y2={areaCursor.p.y} stroke="var(--color-accent)" strokeWidth={2} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" className="pointer-events-none" />
                   )}
                   {areaPts.map((p, i) => (
                     <circle key={i} cx={p.x} cy={p.y} r={ctx.mm(4)} fill="var(--color-canvas)" stroke="var(--color-accent)" strokeWidth={2} vectorEffect="non-scaling-stroke" className="pointer-events-none" />
@@ -3017,12 +3374,15 @@ export function CanvasStage({
             areaShape === "corners" &&
             (() => {
               areaCtx.current = ctx;
-              const pts = areaCursor ? [...areaPts, areaCursor] : areaPts;
+              const pts = areaCursor ? [...areaPts, areaCursor.p] : areaPts;
               const closeR = ctx.mm(10);
               const track = (e: React.PointerEvent | React.MouseEvent) => {
                 areaPointer.current = { x: e.clientX, y: e.clientY, alt: e.altKey };
-                return nextCorner(ctx, e.clientX, e.clientY, e.altKey);
+                return landAt(ctx, e.clientX, e.clientY, e.altKey);
               };
+              // Clicked here, the drawing would close along the room's walls (EVE-66).
+              const along = closeFor(areaCursor);
+              const hit = areaCursor?.hit;
               // Every side's length, on a small pill beside its middle — the one number a designer
               // is drawing TO ("4 metres along the wall"), live on the side still being drawn.
               const font = ctx.mm(11);
@@ -3057,7 +3417,13 @@ export function CanvasStage({
                     onPointerMove={(e) => setAreaCursor(track(e))}
                     onClick={(e) => {
                       e.stopPropagation();
-                      const p = track(e);
+                      const land = track(e);
+                      const p = land.p;
+                      const closing = closeFor(land);
+                      if (closing) {
+                        finishArea(areaPts, closing);
+                        return;
+                      }
                       const first = areaPts[0];
                       if (areaPts.length >= 3 && (e.detail >= 2 || (first && Math.hypot(p.x - first.x, p.y - first.y) < closeR))) {
                         finishArea(areaPts);
@@ -3070,14 +3436,16 @@ export function CanvasStage({
                       const raw = ctx.clientToMm(e.clientX, e.clientY);
                       if (last && Math.hypot(raw.x - last.x, raw.y - last.y) < ctx.mm(6)) return;
                       setAreaTyped("");
+                      setCloseFlip(false);
+                      if (!areaPts.length) setAreaStart(land.hit?.ref ?? null);
                       setAreaPts((cur) => [...cur, p]);
                     }}
                   />
-                  {pts.length >= 2 && (
+                  {(along || pts.length >= 2) && (
                     <polygon
-                      points={pts.map((p) => `${p.x},${p.y}`).join(" ")}
+                      points={(along?.outline ?? pts).map((p) => `${p.x},${p.y}`).join(" ")}
                       fill="var(--color-accent)"
-                      fillOpacity={pts.length >= 3 ? 0.08 : 0}
+                      fillOpacity={along || pts.length >= 3 ? 0.08 : 0}
                       stroke="var(--color-accent)"
                       strokeWidth={2}
                       strokeDasharray="6 4"
@@ -3099,6 +3467,7 @@ export function CanvasStage({
                     />
                   ))}
                   {labels}
+                  {hit && <JoinMarker at={hit.p} mark={hit.mark} text={along ? `${JOIN_WORDS[hit.mark]} · Tab להפוך` : JOIN_WORDS[hit.mark]} ctx={ctx} />}
                 </g>
               );
             })()}
@@ -3243,7 +3612,7 @@ export function CanvasStage({
                         className={onDeckMove ? "cursor-move touch-none" : undefined}
                         style={onDeckMove ? { pointerEvents: "visiblePainted" } : undefined}
                         role={onDeckMove ? "button" : undefined}
-                        aria-label={onDeckMove ? `${hole ? "פתח ללא פלטה" : "פלטה"} ${size} — גרירה למקום, לחיצה לבחירה, לחיצה ימנית לפעולות` : undefined}
+                        aria-label={onDeckMove ? `${hole ? "פתח ללא פלטה" : "פלטה"} ${size} - גרירה למקום, לחיצה לבחירה, לחיצה ימנית לפעולות` : undefined}
                         onPointerDown={press}
                         onClick={onDeckMove ? (e) => e.stopPropagation() : undefined}
                         onContextMenu={menu}
@@ -3559,7 +3928,7 @@ const DrapeNode = memo(function DrapeNode({
         pointerEvents="stroke"
         tabIndex={0}
         role="button"
-        aria-label={`${r?.label ?? (bare ? "מוט וילון" : "וילון")} — ${(line.lengthMm / 1000).toFixed(1)} מטר ${where}`}
+        aria-label={`${r?.label ?? (bare ? "מוט וילון" : "וילון")} - ${(line.lengthMm / 1000).toFixed(1)} מטר ${where}`}
         className={(carries ? "cursor-move" : "cursor-pointer") + " touch-none focus:outline-none"}
         onPointerDown={pressBody}
         onClick={(e) => {
@@ -3618,9 +3987,41 @@ const DrapeNode = memo(function DrapeNode({
   );
 });
 
+// A JOIN of rugs (EVE-128, lib/studio/rug-join.ts): its union outline stroked once, and the weave or
+// its largest member's contour along that outline — over the members, which draw only their fills.
+// Takes no pointer: a press goes through to the member under it, which drags the whole group.
+const RugJoinNode = memo(function RugJoinNode({ join, selected }: { join: RugJoin; selected: boolean }) {
+  const footprint = useMemo<Footprint>(() => ({ kind: "custom", outline: join.local }), [join]);
+  return (
+    <g transform={`translate(${join.centre.x} ${join.centre.y})`} className="pointer-events-none">
+      <RugPattern w={join.widthMm} h={join.depthMm} weaveMm={join.narrowMm} border={join.border} footprint={footprint} />
+      <path
+        d={outlinePathD(join.local)}
+        fill="none"
+        stroke={selected ? "var(--color-accent)" : "var(--color-border)"}
+        strokeWidth={selected ? 3 : 1.5}
+        vectorEffect="non-scaling-stroke"
+      />
+    </g>
+  );
+});
+
 // A carpet laid on the floor: a rectangle in its own colour, sized on the plan rather than in the
 // catalog. Dragging a corner stretches it, keeping the opposite corner where it is — which is what
 // grabbing a corner of a rug means, and why the resize reports a new centre alongside a new size.
+/** A printed rug's outline in its own frame (EVE-129), cached per placement object: a pan or a zoom
+ *  re-renders the node without sampling its curves again. */
+// Kept per placement object WITH the size it was laid at: a rug sized by its row (no sizeMm of its
+// own) changes size when the row does, and the same placement must not keep the old outline.
+const printClips = new WeakMap<Placement, { w: number; d: number; clip: Point[] }>();
+function printClipOf(p: Placement, size: { widthMm: number; depthMm: number }): Point[] {
+  const hit = printClips.get(p);
+  if (hit && hit.w === size.widthMm && hit.d === size.depthMm) return hit.clip;
+  const clip = rugLocalOutline(p, size);
+  printClips.set(p, { w: size.widthMm, d: size.depthMm, clip });
+  return clip;
+}
+
 const CarpetNode = memo(function CarpetNode({
   placement,
   selected,
@@ -3630,7 +4031,10 @@ const CarpetNode = memo(function CarpetNode({
   onResize,
   onBow,
   onCorner,
+  onOutline,
+  onPrint,
   onEndResize,
+  joined,
 }: {
   placement: Placement;
   selected: boolean;
@@ -3643,7 +4047,14 @@ const CarpetNode = memo(function CarpetNode({
   onBow?: (id: string, bows: RugBows | null) => void;
   /** A corner rounded; null = every corner square again. */
   onCorner?: (id: string, corners: RugCorners | null) => void;
+  /** A FREE rug's side bent (EVE-127): its whole outline, about the centre the gesture began at. */
+  onOutline?: (id: string, shape: { outline: Point[]; edgeCurves: (EdgeCurve | null)[]; holes?: Point[][] }, position: Point, rotation: number) => void;
+  /** Its print moved by the grip at its middle (EVE-129). */
+  onPrint?: (id: string, print: RugPrint) => void;
   onEndResize: () => void;
+  /** One of a JOIN's rugs (EVE-128): drawn as its plain fill — no stroke, weave, contour or fringe;
+   *  the join draws those once round the outside (RugJoinNode). */
+  joined?: "plain" | "picked";
 }) {
   const r = resolve(placement.variantId);
   const size = placement.sizeMm ?? fallbackSize(r);
@@ -3663,6 +4074,12 @@ const CarpetNode = memo(function CarpetNode({
   const bows = rugShape?.bows;
   const corners = rugShape?.corners;
   const bowed = rugShape ? rugOutline(size.widthMm, size.depthMm, rugShape) : null;
+  // Its form (EVE-127): a ROUND rug stays round when a corner is dragged; a FREE one (drawn with the
+  // area pen) bends a side by its middle grip, as a rectangle's bows do.
+  const form = r?.product.category === "rugs" ? rugFormOf(placement, size) : "rect";
+  // Its PRINT (EVE-129): cut to the rug's own outline, sampled once per shape.
+  const print = placement.print;
+  const printClipTo = print ? printClipOf(placement, size) : null;
   // Its shade, else the fill its catalog row was given in the appearance editor, else the neutral
   // inset — translucent by default, so whatever stands on the rug still reads through it.
   const style = resolveStyle(productStyle(r?.product), "screen", {
@@ -3672,18 +4089,23 @@ const CarpetNode = memo(function CarpetNode({
     strokeWidth: 1.5,
   });
 
+  // What it is woven of: its own texture, else its row's material (lib/catalog/material-look.ts), tinted by its shade.
+  const rugLook = materialLook(r?.product.appearance, placement.variantId, r?.swatch ?? r?.product.appearance?.style?.fill);
+
   const shape = {
     ...draggable(placement.position, ctx, drag),
     fill: swatchOf(r, style.fill),
     fillOpacity: style.fillOpacity,
-    stroke: selected ? "var(--color-accent)" : style.stroke,
+    // A join's member draws no edge of its own — the join's outline is its edge — except, thin and
+    // dashed, when it is picked WITHOUT the rest of its join: which rug its side grips belong to.
+    stroke: joined === "plain" ? "none" : selected ? "var(--color-accent)" : style.stroke,
     strokeOpacity: selected ? 1 : style.strokeOpacity,
-    strokeWidth: selected ? 3 : style.strokeWidth,
-    strokeDasharray: style.dashArray.length ? style.dashArray.join(" ") : undefined,
+    strokeWidth: joined === "picked" ? 1.5 : selected ? 3 : style.strokeWidth,
+    strokeDasharray: joined === "picked" ? "6 4" : style.dashArray.length ? style.dashArray.join(" ") : undefined,
     vectorEffect: "non-scaling-stroke" as const,
     tabIndex: 0,
     role: "button",
-    "aria-label": `${r?.label ?? "שטיח"} — ${(size.widthMm / 1000).toFixed(1)}×${(size.depthMm / 1000).toFixed(1)} מטר`,
+    "aria-label": `${r?.label ?? "שטיח"} - ${(size.widthMm / 1000).toFixed(1)}×${(size.depthMm / 1000).toFixed(1)} מטר`,
     className: "cursor-move touch-none focus:outline-none",
   };
 
@@ -3699,19 +4121,70 @@ const CarpetNode = memo(function CarpetNode({
       {/* A lawn runner, a sisal mat, a printed rug: what it is woven of (or the designer's own
           picture of it), tinted by its shade. Over the rect (which keeps the pointer), under the
           border and the handles. */}
-      {anySurface(r?.product.appearance) && (
+      {anySurface(rugLook) && (
         <g transform={`translate(${x + (bowed?.centre.x ?? 0)} ${y + (bowed?.centre.y ?? 0)})`} className="pointer-events-none">
-          <ItemSurface appearance={r?.product.appearance} footprint={carpetFp ?? bowed?.footprint ?? { kind: "rect", widthMm: size.widthMm, depthMm: size.depthMm }} color={r?.swatch ?? r?.product.appearance?.style?.fill} seed={placement.id} />
+          <ItemSurface appearance={rugLook} footprint={carpetFp ?? bowed?.footprint ?? { kind: "rect", widthMm: size.widthMm, depthMm: size.depthMm }} color={r?.swatch ?? r?.product.appearance?.style?.fill} seed={placement.id} />
         </g>
       )}
       {/* A rug's border and fringe — the two things that make a rectangle on the floor a rug. On a
           rug with curved sides they follow the curves. */}
-      {r?.product.category === "rugs" && (
+      {r?.product.category === "rugs" && !joined && (
         <g transform={`translate(${x} ${y})`}>
           {/* Its contour (lib/catalog/border.ts) — this plan's, else its row's — in place of the woven
               line; on a plain rug laid inside the rectangle's own rounded corners. */}
           <RugPattern w={size.widthMm} h={size.depthMm} shape={rugShape} border={borderOf(placement, r?.product)} rx={Math.min(size.widthMm, size.depthMm) * 0.03} footprint={carpetFp} />
         </g>
+      )}
+      {/* Its PRINT (EVE-129): the picture over the fill and the contour, cut to the rug. */}
+      {print && printClipTo && (
+        <g transform={`translate(${x} ${y})`}>
+          <RugPrintImage print={print} clip={printClipTo} outlined={selected} />
+        </g>
+      )}
+      {/* …moved by the grip at its middle, held on the rug (holdOnRug). */}
+      {selected && !locked && onPrint && print && (
+        <circle
+          cx={x + print.xMm}
+          cy={y + print.yMm}
+          r={ctx.mm(6)}
+          fill="var(--color-canvas)"
+          stroke="var(--color-accent)"
+          strokeWidth={2.5}
+          vectorEffect="non-scaling-stroke"
+          className="cursor-move touch-none focus:outline-none"
+          tabIndex={0}
+          role="button"
+          aria-label="ההדפס - גרירה או חיצים להזזה על השטיח"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            drag.onPress(false);
+            const centre = { x, y };
+            const from = toLocalFrame(ctx.clientToMm(e.clientX, e.clientY), centre, rot);
+            startPointerGesture(e, {
+              onMove: (ev) => {
+                const local = toLocalFrame(ctx.clientToMm(ev.clientX, ev.clientY), centre, rot);
+                onPrint(placement.id, holdOnRug({ ...print, xMm: Math.round(print.xMm + local.x - from.x), yMm: Math.round(print.yMm + local.y - from.y) }, printClipOf(placement, size)));
+              },
+              onEnd: (_ev, moved) => {
+                if (moved) onEndResize();
+              },
+            });
+          }}
+          onKeyDown={(e) => {
+            // The sketch's own arrow step (lib/studio/nudge.ts: 10cm, Shift 50cm, Alt 1cm) in SCREEN
+            // direction, turned into the rug's frame — the print moves, not the rug.
+            const d = arrowDelta(e);
+            if (!d) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const t = (-rot * Math.PI) / 180;
+            const dx = d.dx * Math.cos(t) - d.dy * Math.sin(t);
+            const dy = d.dx * Math.sin(t) + d.dy * Math.cos(t);
+            onPrint(placement.id, holdOnRug({ ...print, xMm: Math.round(print.xMm + dx), yMm: Math.round(print.yMm + dy) }, printClipOf(placement, size)));
+            onEndResize();
+          }}
+          onClick={(e) => e.stopPropagation()}
+        />
       )}
       {/* A dance floor (lib/catalog/dance-floor.ts): its panels over its fill, cut to its outline —
           bowed, rounded, or laid over a surface or a stage with its holes. Its row's picture switch
@@ -3735,7 +4208,7 @@ const CarpetNode = memo(function CarpetNode({
               className="cursor-move touch-none focus:outline-none"
               tabIndex={0}
               role="button"
-              aria-label="צד השטיח — גרירה לעיקום, לחיצה כפולה ליישור"
+              aria-label="צד השטיח - גרירה לעיקום, לחיצה כפולה ליישור"
               onPointerDown={(e) => {
                 e.stopPropagation();
                 drag.onPress(false);
@@ -3773,6 +4246,67 @@ const CarpetNode = memo(function CarpetNode({
             </g>
           );
         })}
+      {/* A FREE rug's sides (EVE-127): the middle of each, pulled, bends it — the rectangle's bow grip
+          on any outline; a double-click straightens it. Never on a carpet laid over a stage or a
+          surface: that one is `locked`, its shape the thing's. */}
+      {selected && !locked &&
+        onOutline && carpet && form === "free" &&
+        carpet.outline.map((a, side) => {
+          const n = carpet.outline.length;
+          const b = carpet.outline[(side + 1) % n];
+          const curve = carpet.edgeCurves?.[side] ?? null;
+          const h = edgeMidpoint(a, b, curve);
+          const at = { x: x + h.x, y: y + h.y };
+          const write = (next: EdgeCurve | null) => {
+            const edgeCurves = carpet.outline.map((_, i) => (i === side ? next : (carpet.edgeCurves?.[i] ?? null)));
+            onOutline(placement.id, { outline: carpet.outline, edgeCurves, ...(carpet.holes.length ? { holes: carpet.holes } : {}) }, { x, y }, rot);
+          };
+          return (
+            <g
+              key={`side-${side}`}
+              transform={`rotate(45 ${at.x} ${at.y})`}
+              className="cursor-move touch-none focus:outline-none"
+              tabIndex={0}
+              role="button"
+              aria-label="צד השטיח - גרירה לעיקום, לחיצה כפולה ליישור"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                drag.onPress(false);
+                const centre = { x, y };
+                startPointerGesture(e, {
+                  onMove: (ev) => {
+                    const local = toLocalFrame(ctx.clientToMm(ev.clientX, ev.clientY), centre, rot);
+                    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+                    write(Math.hypot(local.x - mid.x, local.y - mid.y) < ctx.mm(4) ? null : bulgeToCurve(a, b, local));
+                  },
+                  onEnd: (_ev, moved) => {
+                    if (moved) onEndResize();
+                  },
+                });
+              }}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                if (curve) {
+                  write(null);
+                  onEndResize();
+                }
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <rect
+                x={at.x - ctx.mm(5)}
+                y={at.y - ctx.mm(5)}
+                width={ctx.mm(10)}
+                height={ctx.mm(10)}
+                rx={ctx.mm(2)}
+                fill={curve ? "var(--color-accent)" : "var(--color-canvas)"}
+                stroke="var(--color-accent)"
+                strokeWidth={2.5}
+                vectorEffect="non-scaling-stroke"
+              />
+            </g>
+          );
+        })}
       {/* Inside each corner, on its diagonal: a round grip that pulls THAT corner's radius — a rug
           may be rounded on two corners and square on the other two (2026-10-31, the user: "dragging
           one should not do all of them") — and every corner's at once with Alt. A double-click
@@ -3799,7 +4333,7 @@ const CarpetNode = memo(function CarpetNode({
               className="cursor-move touch-none focus:outline-none"
               tabIndex={0}
               role="button"
-              aria-label="פינת השטיח — גרירה לעיגול הפינה (Alt — כל הפינות יחד), לחיצה כפולה ליישור"
+              aria-label="פינת השטיח - גרירה לעיגול הפינה (Alt - כל הפינות יחד), לחיצה כפולה ליישור"
               onPointerDown={(e) => {
                 e.stopPropagation();
                 drag.onPress(false);
@@ -3843,7 +4377,7 @@ const CarpetNode = memo(function CarpetNode({
               className={(sx === sy ? "cursor-nwse-resize" : "cursor-nesw-resize") + " touch-none focus:outline-none"}
               tabIndex={0}
               role="button"
-              aria-label="פינה — גרירה לשינוי הגודל"
+              aria-label="פינה - גרירה לשינוי הגודל"
               onPointerDown={(e) => {
                 e.stopPropagation();
                 drag.onPress(false);
@@ -3856,8 +4390,9 @@ const CarpetNode = memo(function CarpetNode({
                     // Work in the carpet's own frame so a rotated one still stretches along its edges
                     // rather than along the world axes.
                     const local = toLocalFrame(ctx.clientToMm(ev.clientX, ev.clientY), centre, rot);
-                    const widthMm = Math.max(MIN_CARPET_MM, Math.abs(local.x - fixed.x));
-                    const depthMm = Math.max(MIN_CARPET_MM, Math.abs(local.y - fixed.y));
+                    let widthMm = Math.max(MIN_CARPET_MM, Math.abs(local.x - fixed.x));
+                    let depthMm = Math.max(MIN_CARPET_MM, Math.abs(local.y - fixed.y));
+                    if (form === "round") widthMm = depthMm = Math.max(widthMm, depthMm);
                     const centreLocal = { x: fixed.x + (sx * widthMm) / 2, y: fixed.y + (sy * depthMm) / 2 };
                     onResize(placement.id, { widthMm: Math.round(widthMm), depthMm: Math.round(depthMm) }, fromLocalFrame(centreLocal, centre, rot));
                   },
@@ -4159,26 +4694,33 @@ const TableNode = memo(function TableNode({
   onOpen,
   number = null,
   showSeats = false,
+  blockCloth = false,
 }: {
   table: DesignTable;
   selected: boolean;
   util: number;
   /** The cover this table wears, if any — drawn as fabric round and over the table (ClothDrape). */
   cloth?: Placement;
+  /** Its block wears ONE cloth over all its tables (blockClothOf, EVE-131), drawn under the block:
+   *  this table draws no fall of its own and no crease at its edge — a seam where it meets the next
+   *  table is exactly what the one cloth is for. Selection and the overflow warning still show. */
+  blockCloth?: boolean;
   ctx: CanvasLayerContext;
   drag: DragProps;
   /** Double-click: dress this table (its focus mode). Given the table's id. */
   onOpen?: (tableId: string) => void;
-  /** The number to write on it, or null for none (a block's member, an unnumbered table, the head
-   *  table, the design pass). */
-  number?: number | null;
+  /** The number to write on it — or a reserve table's name, "R1" (reserveLabels) — or null for none
+   *  (a block's member, an unnumbered table, the head table, the design pass). */
+  number?: number | string | null;
   /** Write its `seated/seats` under the number — centred alone on a head table or an unnumbered
    *  one, which have the count without the number. The same passes as the number; a block's member
    *  leaves it to the block. */
   showSeats?: boolean;
 }) {
   const overflow = util > 1;
-  const clothColour = cloth ? (resolve(cloth.variantId)?.swatch ?? "var(--color-accent-tint)") : undefined;
+  // The cover's top colour, and its קונטור as the hem when it looks different (EVE-130).
+  const clothLook = clothDraw(cloth, "var(--color-accent-tint)");
+  const clothColour = clothLook?.colour;
   // The catalog row's look (its appearance editor) is the table's base, and the table's own style —
   // set in the inspector — overrides it key by key (productStyle); selection and the overflow
   // warning are functional states that must stay legible regardless, so they still override
@@ -4195,7 +4737,7 @@ const TableNode = memo(function TableNode({
     fillOpacity: overflow || !clothColour ? style.fillOpacity : 1,
     // Under a cloth the table's own edge is only a crease in the fabric — still there, so the
     // tabletop reads, but quiet. Selection and overflow keep their full weight.
-    stroke: selected ? "var(--color-accent)" : overflow ? "var(--color-warn)" : clothColour ? "var(--color-ink)" : style.stroke,
+    stroke: selected ? "var(--color-accent)" : overflow ? "var(--color-warn)" : clothColour ? (blockCloth ? "none" : "var(--color-ink)") : style.stroke,
     strokeOpacity: selected || overflow || !clothColour ? style.strokeOpacity : 0.22,
     strokeWidth: selected ? 4 : clothColour && !overflow ? 1 : style.strokeWidth,
     strokeDasharray: style.dashArray.length ? style.dashArray.join(" ") : undefined,
@@ -4210,7 +4752,10 @@ const TableNode = memo(function TableNode({
   const upright = uprightTransform(table.rotation, table.mirrored);
   const darkCloth = !!clothColour && isDark(clothColour);
   const tableProduct = table.variantId ? resolve(table.variantId)?.product : undefined;
-  const tableSurface = clothColour || overflow ? undefined : anySurface(tableProduct?.appearance) ? tableProduct?.appearance : undefined;
+  // What it is made of (its row's material too — lib/catalog/material-look.ts). Under a cloth, or on an
+  // overflow warning, the top is not seen: no look is asked for, so none can paint over either.
+  const tableLook = clothColour || overflow ? undefined : materialLook(tableProduct?.appearance, table.variantId, table.style?.fill ?? (table.variantId ? resolve(table.variantId)?.swatch : undefined) ?? tableProduct?.appearance?.style?.fill);
+  const tableSurface = anySurface(tableLook) ? tableLook : undefined;
 
   return (
     <g
@@ -4218,7 +4763,7 @@ const TableNode = memo(function TableNode({
       transform={`translate(${table.position.x} ${table.position.y})${table.rotation ? ` rotate(${table.rotation})` : ""}${table.mirrored ? ` ${MIRROR_TRANSFORM}` : ""}`}
       tabIndex={0}
       role="button"
-      aria-label={`${table.unnumbered ? "שולחן ללא מספר" : `שולחן ${table.number || "ראש"}`}${seats > 0 ? ` — ${table.seated ?? 0} מתוך ${seats} מקומות` : ""} — גרירה להזזה${onOpen ? " · לחיצה כפולה לעיצוב השולחן" : ""}`}
+      aria-label={`${typeof number === "string" ? `שולחן ${number}` : table.reserve && table.unnumbered ? "שולחן רזרבה" : table.unnumbered ? "שולחן ללא מספר" : `שולחן ${table.number || "ראש"}`}${seats > 0 ? ` - ${table.seated ?? 0} מתוך ${seats} מקומות` : ""} - גרירה להזזה${onOpen ? " · לחיצה כפולה לעיצוב השולחן" : ""}`}
       className="cursor-move touch-none focus:outline-none"
       onDoubleClick={
         onOpen
@@ -4236,7 +4781,7 @@ const TableNode = memo(function TableNode({
         e.preventDefault();
       }}
     >
-      {clothColour && !overflow && <ClothDrape footprint={footprint} colour={clothColour} border={cloth ? borderOf(cloth, resolve(cloth.variantId)?.product) : undefined} />}
+      {clothColour && !overflow && !blockCloth && <ClothDrape footprint={footprint} colour={clothColour} border={clothLook?.border} />}
       <FootprintShape footprint={footprint} {...shape} />
       {/* Bare (no cloth, no overflow warning) a table shows what it is made of — a farm table's
           planks, a marble top, each of its shapes in its own — over its fill, and its edge drawn
@@ -4244,7 +4789,7 @@ const TableNode = memo(function TableNode({
       {tableSurface && (
         <>
           <g className="pointer-events-none">
-            <ItemSurface appearance={tableSurface} footprint={footprint} color={table.style?.fill ?? tableSurface.style?.fill} seed={table.id} />
+            <ItemSurface appearance={tableSurface} footprint={footprint} color={table.style?.fill ?? tableProduct?.appearance?.style?.fill} seed={table.id} />
           </g>
           {/* Selected, the whole edge says so; at rest a shape with a line of its own keeps it. */}
           {(() => {
@@ -4280,6 +4825,30 @@ const TableNode = memo(function TableNode({
   );
 });
 
+/** A block's ONE cloth (blockClothOf, EVE-131): the fabric, its fall, folds and contour round the
+ *  outline its tables make together — drawn once, under every top of the block, where a lone table
+ *  draws its own (TableNode). The members wear it as their fill, with no crease of their own. */
+const BlockClothNode = memo(function BlockClothNode({ cloth }: { cloth: BlockClothView }) {
+  const look = clothDraw(cloth.cover, "var(--color-accent-tint)")!;
+  return (
+    <g transform={blockClothTransform(cloth)} className="pointer-events-none">
+      <ClothDrape footprint={cloth.footprint} colour={look.colour} border={look.border} />
+    </g>
+  );
+});
+
+/** The one cloth's edge, over the tops — the crease a lone table's cloth shows at its own edge
+ *  (TableNode), here only round the OUTSIDE of the block: where its tables meet there is none. */
+function BlockClothEdge({ cloth }: { cloth: BlockClothView }) {
+  return (
+    <g transform={blockClothTransform(cloth)}>
+      <FootprintShape footprint={cloth.footprint} fill="none" stroke="var(--color-ink)" strokeOpacity={0.22} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+    </g>
+  );
+}
+
+const blockClothTransform = (cloth: BlockClothView) => `translate(${cloth.centre.x} ${cloth.centre.y})${cloth.rotation ? ` rotate(${cloth.rotation})` : ""}`;
+
 /** A table's label — its NUMBER over its `seated/seats` — centred together as ONE label on the point
  *  it is given: the shape's visual centre (labelAnchor) for a table, the block's centre for a group.
  *  Either line alone sits dead centre: a head table or an unnumbered one has a count but no number,
@@ -4304,8 +4873,8 @@ function TableLabel({
 }: {
   x: number;
   y: number;
-  /** The number to write, or null for none. */
-  number: number | null;
+  /** The number to write — or a reserve table's name ("R1") — or null for none. */
+  number: number | string | null;
   seated: number;
   /** 0 writes no count. */
   seats: number;
@@ -4437,6 +5006,7 @@ function DressingOverlay({
   onEnd,
   onExit,
   hung = [],
+  setting,
   onBand,
 }: {
   members: { table: DesignTable; chips: Placement[]; cloth?: Placement; ring?: { transform: string; seats: Seat[]; look?: ChairLook }; util: number; drag: DragProps }[];
@@ -4452,6 +5022,8 @@ function DressingOverlay({
   onExit: () => void;
   /** What hangs over the tables being dressed — a band catches it too. */
   hung?: Placement[];
+  /** The place setting of what is being dressed (PlaceSettingLayer) — over the cloth, under the items. */
+  setting?: ReactNode;
   /** A band drawn on the table top or the scrim finished: the items it touched. */
   onBand?: (ids: string[], mode: MarqueeMode) => void;
 }) {
@@ -4497,7 +5069,7 @@ function DressingOverlay({
           };
           const ids = [
             ...members.flatMap((m) =>
-              dressingSpots(m.table, m.chips, dressBlock)
+              dressingSpots(m.table, m.chips, dressBlock, true)
                 .filter((sp) => touches(sp.at, sp.box.widthMm, sp.box.depthMm, m.table.rotation ?? 0))
                 .map((sp) => sp.p.id),
             ),
@@ -4524,6 +5096,8 @@ function DressingOverlay({
   // table, and a candlestick could not be slid from one half to the other.
   const blk = grouped ? tableBlock(members.map((m) => m.table)) : null;
   const bf = blk ? { position: blk.centre, rotation: blk.rotation, mirrored: false } : null;
+  // Dressed alike, the block wears its ONE cloth here too (EVE-131).
+  const blockCloth = blk ? cachedBlockCloth(members.map((m) => m.table), (id) => members.find((m) => m.table.id === id)?.cloth, blk) : null;
   const gesture = useRef<{ pressed: string; origins: Map<string, { local: Point; own: Point; box: { widthMm: number; depthMm: number }; tableId: string }>; moving: Set<string> } | null>(null);
   const [snapped, setSnapped] = useState<{ x?: number; y?: number } | null>(null);
   const snapMm = ctx.mm(8);
@@ -4598,12 +5172,19 @@ function DressingOverlay({
       />
       {groupRing && <SeatRing transform={groupRing.transform} seats={groupRing.seats} look={groupRing.look} />}
       {members.map((m) => m.ring && <SeatRing key={`ring-${m.table.id}`} transform={m.ring.transform} seats={m.ring.seats} look={m.ring.look} />)}
+      {blockCloth && <BlockClothNode cloth={blockCloth} />}
       {/* The tables take the press first (a click picks one), and a drag from their top draws the band. */}
       <g onPointerDownCapture={startBand}>
         {members.map((m) => (
-          <TableNode key={`table-${m.table.id}`} table={m.table} selected={false} util={m.util} cloth={m.cloth} ctx={ctx} drag={m.drag} />
+          <TableNode key={`table-${m.table.id}`} table={m.table} selected={false} util={m.util} cloth={m.cloth} blockCloth={!!blockCloth} ctx={ctx} drag={m.drag} />
         ))}
       </g>
+      {blockCloth && (
+        <g className="pointer-events-none">
+          <BlockClothEdge cloth={blockCloth} />
+        </g>
+      )}
+      {setting}
       {/* The BLOCK's centre lines, and what the held item snapped to — in the block's frame. */}
       {blk && bf && (
         <g transform={`translate(${bf.position.x} ${bf.position.y})${bf.rotation ? ` rotate(${bf.rotation})` : ""}`} className="pointer-events-none">
@@ -4750,11 +5331,12 @@ function DressedTable({
           <line x1={-box.widthMm / 2} y1={snapped.y} x2={box.widthMm / 2} y2={snapped.y} stroke="var(--color-accent)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
         )}
       </g>
-      {spots.map(({ p, at, rotation, footprint }) => {
+      {spots.map((spot) => {
+        const { p, at, rotation, footprint } = spot;
         const d = chipDrag(p.id);
         return (
+          <Fragment key={p.id}>
           <PlacementNode
-            key={p.id}
             shape={footprint}
             placement={rotation === p.rotation ? p : { ...p, rotation }}
             x={at.x}
@@ -4773,11 +5355,24 @@ function DressedTable({
                   },
             }}
           />
+          <SpotTrim spot={spot} />
+          </Fragment>
         );
       })}
     </>
   );
 }
+
+/** A קאנט's contour on the plan (lib/catalog/border.ts, `DressingSpot.trim`): the outer strip of its
+ *  band in the contour's colour, over the band and under nothing — it takes no pointer. */
+const SpotTrim = memo(function SpotTrim({ spot }: { spot: DressingSpot }) {
+  if (!spot.trim) return null;
+  return (
+    <g transform={`translate(${spot.at.x} ${spot.at.y})${spot.rotation ? ` rotate(${spot.rotation})` : ""}`} className="pointer-events-none">
+      <FootprintShape footprint={spot.trim} fill={spot.trimColour} stroke="none" />
+    </g>
+  );
+});
 
 /** React.memo's comparison for a node: every prop by identity, a `shape` by value — the trimmed
  *  footprint of a runner is rebuilt per layout, and two equal ones must not re-render the node. */
@@ -4865,6 +5460,10 @@ function PlacementNodeView({
 }) {
   const r = resolve(placement.variantId);
   const product = r?.product;
+  // A stage whose surface is a CARPET runs it down its flights (EVE-126): their treads wear its colour —
+  // the shade picked for the surface first, as the placement map paints it, then the row's fill.
+  const surface = placement.stage?.surfaceVariant ? resolve(placement.stage.surfaceVariant) : undefined;
+  const carpetFill = surfaceIsCarpet(surface?.product) ? (surface?.swatch ?? productStyle(surface?.product)?.fill ?? "var(--color-accent-tint)") : undefined;
   // The item's own look, from the catalog's appearance editor. The shade picked for THIS placement
   // wins over the row's fill, the way a cloth wins over a table's style — and both show through
   // selection, which says "selected" in the stroke alone, so an item does not lose its colour the
@@ -4901,7 +5500,9 @@ function PlacementNodeView({
   const rise = symbol === "stairs" || symbol === "ramp" ? climbRise(product, placement.climb) : undefined;
   // What it is made of (MapAppearance.texture) — timber, marble, a lawn — as its fill. A picture is
   // its own fill, and an overhead item is never filled at all.
-  const surfaced = !symbol && !block && !aisle && !overhead && anySurface(product?.appearance);
+  // A stage and a deck are drawn empty (the user asked), so they are never given a look from a material.
+  const look = placement.stage || symbol || block || aisle || overhead ? undefined : materialLook(product?.appearance, placement.variantId, own);
+  const surfaced = anySurface(look);
   const content = placement.stage || symbol || block || aisle
     ? { mode: "none" as const }
     : product
@@ -4948,7 +5549,7 @@ function PlacementNodeView({
       transform={`translate(${x} ${y})${placement.rotation ? ` rotate(${placement.rotation})` : ""}${placement.mirrored ? ` ${MIRROR_TRANSFORM}` : ""}${scale !== 1 ? ` scale(${scale})` : ""}`}
       tabIndex={0}
       role="button"
-      aria-label={`${r?.label ?? "פריט"}${block ? ` — ${block.spec.rows} שורות × ${block.spec.perRow}, ${placement.quantity} כיסאות` : ""}${aisle ? ` — ${aisleWords(aisle.layout)}` : ""}${bench ? `${benchNumber ? ` ${benchNumber}` : ""}${benchSeats > 0 ? ` — ${placement.bench?.seated ?? 0} מתוך ${benchSeats} מקומות` : ""}` : ""}${drag.onMove ? " — גרירה להזזה" : ""}`}
+      aria-label={`${r?.label ?? "פריט"}${block ? ` - ${block.spec.rows} שורות × ${block.spec.perRow}, ${placement.quantity} כיסאות` : ""}${aisle ? ` - ${aisleWords(aisle.layout)}` : ""}${bench ? `${benchNumber ? ` ${benchNumber}` : ""}${benchSeats > 0 ? ` - ${placement.bench?.seated ?? 0} מתוך ${benchSeats} מקומות` : ""}` : ""}${drag.onMove ? " - גרירה להזזה" : ""}`}
       className={(drag.onMove ? "cursor-move" : "cursor-pointer") + " touch-none focus:outline-none"}
       onDoubleClick={
         onOpen
@@ -5080,10 +5681,10 @@ function PlacementNodeView({
       {surfaced && (
         <>
           <g className="pointer-events-none">
-            <ItemSurface appearance={product?.appearance} footprint={footprint} color={own} seed={placement.id} />
+            <ItemSurface appearance={look} footprint={footprint} color={own} seed={placement.id} />
           </g>
           {(() => {
-            const edged = selected ? footprint : edgeFootprint(product?.appearance, footprint);
+            const edged = selected ? footprint : edgeFootprint(look, footprint);
             return edged && <FootprintShape footprint={edged} fill="none" {...edge} className="pointer-events-none" />;
           })()}
         </>
@@ -5098,6 +5699,7 @@ function PlacementNodeView({
           gaps={gaps}
           activeItem={activeItem}
           skip={skipItems}
+          carpetFill={carpetFill}
           rotation={placement.rotation}
           mirrored={placement.mirrored}
           labelMm={ctx.mm(11)}
@@ -5205,9 +5807,13 @@ function StageMarks({
   gaps,
   activeItem,
   skip,
+  carpetFill,
 }: {
   stage: StageBuild;
   selected: boolean;
+  /** The colour of the stage's carpet when its surface is a rug row (EVE-126): carpeted flights'
+   *  treads are filled with it (lib/design-document/stair-carpet.ts). */
+  carpetFill?: string;
   railing?: EdgeRun[];
   gaps?: EdgeRun[];
   activeItem?: string | null;
@@ -5306,7 +5912,8 @@ function StageMarks({
         }
         const on = st.id === activeItem;
         const stroke = on ? "var(--color-accent)" : "var(--color-ink-soft)";
-        const fill = shape.kind === "bench" ? "var(--color-accent-tint)" : "var(--color-surface)";
+        const carpeted = !!carpetFill && flightCarpeted(stage, st, true);
+        const fill = shape.kind === "bench" ? "var(--color-accent-tint)" : carpeted ? carpetFill : "var(--color-surface)";
         if (shape.kind === "barrier" || shape.kind === "backdrop") {
           // On the edge: a barrier a thin rail, a backdrop a solid wall.
           return (
@@ -5330,7 +5937,7 @@ function StageMarks({
             ))}
             {/* Filled, then outlined without the end lines where it runs on into another item of the
                 stage — flush, or mitred round an inside corner (edgeItemStrokes) — so two read as one run. */}
-            <polygon points={shape.polygon.map((q) => `${q.x},${q.y}`).join(" ")} fill={fill} fillOpacity={1} stroke="none" />
+            <polygon points={shape.polygon.map((q) => `${q.x},${q.y}`).join(" ")} fill={fill} fillOpacity={carpeted ? 0.85 : 1} stroke="none" />
             {edgeItemStrokes(shape).map((l, k) => (
               <polyline
                 key={`o${k}`}
@@ -5375,8 +5982,8 @@ function StageMarks({
         <g key={`corner-${i}`}>
           <polygon
             points={c.polygon.map((q) => `${q.x},${q.y}`).join(" ")}
-            fill={c.kind === "bench" ? "var(--color-accent-tint)" : "var(--color-surface)"}
-            fillOpacity={c.kind === "bench" ? 0.7 : 1}
+            fill={c.kind === "bench" ? "var(--color-accent-tint)" : carpetFill && cornerCarpeted(stage, c, true) ? carpetFill : "var(--color-surface)"}
+            fillOpacity={c.kind === "bench" ? 0.7 : carpetFill && cornerCarpeted(stage, c, true) ? 0.85 : 1}
             stroke="var(--color-border)"
             strokeWidth={1.5}
             vectorEffect="non-scaling-stroke"
@@ -5490,6 +6097,129 @@ function JoinedRuns({ runs, active }: { runs: JoinedRun[]; active?: string | nul
     </g>
   );
 }
+
+/** Corners banquettes of two stages make between them (edge-runs.ts edgeCornersAcross), in room
+ *  coordinates: an OUTSIDE corner's seat, filled as a stage's own corner seat is; an INSIDE corner's two
+ *  banquettes cut on the mitre, replacing what each stage drew of them (joinedItemsByStage). */
+function AcrossCorners({ corners, active }: { corners: AcrossCorner[]; active?: string | null }) {
+  if (corners.length === 0) return null;
+  return (
+    <g className="pointer-events-none">
+      {corners.map((c, i) => (
+        <g key={i}>
+          {c.seat && (
+            <polygon points={c.seat.map((q) => `${q.x},${q.y}`).join(" ")} fill="var(--color-accent-tint)" fillOpacity={0.7} stroke="var(--color-border)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+          )}
+          {c.mitred?.map((m) => {
+            const on = !!active && active === m.itemId;
+            return (
+              <g key={m.stageId + m.itemId}>
+                <polygon points={m.polygon.map((q) => `${q.x},${q.y}`).join(" ")} fill="var(--color-accent-tint)" stroke={on ? "var(--color-accent)" : "var(--color-border)"} strokeWidth={on ? 2.5 : 1.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                <SofaCushions cushions={m.cushions} backs={m.backs} />
+              </g>
+            );
+          })}
+        </g>
+      ))}
+    </g>
+  );
+}
+
+/** The colour a loose banquette's top is drawn in — what its own picture uses (ItemSymbol's `tone`: the
+ *  shade picked for this placement, else the row's fill, else the picture's quiet default). A banquette is a
+ *  symbol item, which never wears a material look (see PlacementNode's `look`), so this is all of its look. */
+const looseToneOf = (p: Placement): string => {
+  const r = resolve(p.variantId);
+  return r?.swatch ?? r?.product.appearance?.style?.fill ?? DEFAULT_TONE.bench;
+};
+/** The look of a loose banquette's top outline, as its own picture draws it (ItemSymbol `line`). */
+const LOOSE_EDGE = { stroke: "var(--color-ink-soft)", strokeOpacity: 0.6, strokeWidth: 1, vectorEffect: "non-scaling-stroke" } as const;
+
+/** Loose banquettes that stand end to end along one line, drawn as ONE run, and a square filled where
+ *  two meet at a corner (D6) — over their bodies, under the selection layer. Each member keeps ITS OWN
+ *  colour (the product's, as its own drawing paints it), the run's outline lies over them with no end line
+ *  between, and a corner square wears the first member's. A picked one is outlined again in the accent
+ *  (its own outline lies under the run), and a numbered one's number and count are written again over it. */
+const LooseBenchJoins = memo(
+  function LooseBenchJoins({
+    joins,
+    members,
+    placements,
+    selection,
+    showLabel,
+    ctx,
+  }: {
+    joins: BenchJoins;
+    members: EdgeRunMember[];
+    placements: readonly Placement[];
+    selection: readonly { kind: string; id: string }[];
+    showLabel: boolean;
+    ctx: CanvasLayerContext;
+  }) {
+    const byId = new Map(members.map((m) => [m.stageId, m]));
+    const placeOf = new Map(placements.map((p) => [p.id, p]));
+    const pts = (q: Point[]) => q.map((u) => `${u.x},${u.y}`).join(" ");
+    const inRun = joins.runs.flatMap((r) => r.members.map((m) => byId.get(m.stageId))).filter((m): m is EdgeRunMember => !!m);
+    return (
+      <g className="pointer-events-none">
+        {/* Every member's own colour, its seam covered by a same-coloured hairline… */}
+        {inRun.map((m) => {
+          const p = placeOf.get(m.stageId);
+          return p ? <polygon key={`fill-${p.id}`} points={pts(m.shape.polygon)} fill={looseToneOf(p)} stroke={looseToneOf(p)} strokeWidth={1} vectorEffect="non-scaling-stroke" /> : null;
+        })}
+        {/* …the run's outline over them, end to end… */}
+        {joins.runs.map((r, i) => (
+          <g key={`run-${i}`}>
+            <polygon points={pts(r.polygon)} fill="none" {...LOOSE_EDGE} strokeLinejoin="round" />
+            <SofaCushions cushions={r.cushions} backs={r.backs} />
+          </g>
+        ))}
+        {/* …and a corner's square in the first member's colour, outlined on its two OUTER sides only (the
+            other two are the members' own end faces — the L reads as one piece, no seam between). */}
+        {joins.corners.map((c, i) => {
+          const p = placeOf.get(c.members[0].stageId);
+          if (!c.seat || !p) return null;
+          const tone = looseToneOf(p);
+          return (
+            <g key={`corner-${i}`}>
+              <polygon points={pts(c.seat)} fill={tone} stroke={tone} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+              <polyline points={pts(c.seat.slice(1))} fill="none" {...LOOSE_EDGE} strokeLinejoin="round" />
+            </g>
+          );
+        })}
+        {inRun.map((m) => {
+          const p = placeOf.get(m.stageId);
+          if (!p) return null;
+          const picked = selection.some((r) => r.kind === "placement" && r.id === p.id);
+          const lay = m.shape.bench;
+          const number = lay && benchIsNumbered(p, lay) ? p.bench!.number! : null;
+          const seats = lay?.seats ?? 0;
+          const write = showLabel && (number !== null || seats > 0);
+          return (
+            <g key={p.id}>
+              {picked && <polygon points={pts(m.shape.polygon)} fill="none" stroke="var(--color-accent)" strokeWidth={3} vectorEffect="non-scaling-stroke" />}
+              {write && (
+                <g transform={`translate(${p.position.x} ${p.position.y}) ${uprightTransform(p.rotation, p.mirrored) ?? ""}`.trim()}>
+                  <TableLabel
+                    x={0}
+                    y={0}
+                    number={number !== null && number > 0 ? number : null}
+                    seated={p.bench?.seated ?? 0}
+                    seats={seats}
+                    shortSideMm={Math.min(m.shape.widthMm, m.shape.depthMm)}
+                    ctx={ctx}
+                    ink={picked ? "var(--color-accent)" : "var(--color-muted)"}
+                  />
+                </g>
+              )}
+            </g>
+          );
+        })}
+      </g>
+    );
+  },
+  (a, b) => a.joins === b.joins && sameItems(a.members, b.members) && a.selection === b.selection && a.showLabel === b.showLabel && a.ctx === b.ctx && sameItems(a.placements, b.placements),
+);
 
 /** The stairs, banquettes and barriers of the selected stage, as things to take hold of. A click
  *  selects one (the bar then edits it); a drag on it slides it along its side; the selected one has a
@@ -5747,7 +6477,7 @@ function OutlineHandles({
    *  cannot take that, the other end moves (ST-2). */
   const typedLength = (i: number, text: string): Typed => {
     const typed = typedSideLength(text);
-    if (!typed) return { why: "הקלידו אורך — 600 (ס״מ) או 6 (מ׳)" };
+    if (!typed) return { why: "הקלידו אורך - 600 (ס״מ) או 6 (מ׳)" };
     if (Math.abs(typed.mm - sideLength(i)) < 1) return { outline };
     const first = wallGap((i + 1) % n) < wallGap((i - 1 + n) % n) ? "end" : "start";
     const ends = first === "end" ? (["end", "start"] as const) : (["start", "end"] as const);
@@ -5834,7 +6564,7 @@ function OutlineHandles({
             className="cursor-move touch-none focus:outline-none"
             role="button"
             tabIndex={0}
-            aria-label={onSplit ? "צד הבמה — גרירה פנימה או החוצה, לחיצה כפולה מפצלת אותו" : "צד הבמה — גרירה להזזת הצד פנימה או החוצה"}
+            aria-label={onSplit ? "צד הבמה - גרירה פנימה או החוצה, לחיצה כפולה מפצלת אותו" : "צד הבמה - גרירה להזזת הצד פנימה או החוצה"}
             onPointerDown={(e) =>
               grab(e, (ev, was) => {
                 const base = was.outline;
@@ -5875,7 +6605,7 @@ function OutlineHandles({
               at={at}
               px={px}
               unit={typedSideLength(typing.text)?.metres ? "מ׳" : "ס״מ"}
-              label="אורך הצד — בסנטימטרים, או במטרים (6 או 5.5)"
+              label="אורך הצד - בסנטימטרים, או במטרים (6 או 5.5)"
               text={typing.text}
               refused={typing.refused}
               reason={typing.why}
@@ -5892,7 +6622,7 @@ function OutlineHandles({
             px={px}
             label={label}
             tone="accent"
-            aria={`אורך הצד ${label} — לחיצה להקלדת אורך`}
+            aria={`אורך הצד ${label} - לחיצה להקלדת אורך`}
             title="לחיצה להקלדת אורך הצד"
             onOpen={() => openLength(i)}
           />
@@ -5941,7 +6671,7 @@ function OutlineHandles({
             px={px}
             label={label}
             tone="quiet"
-            aria={`זווית הפינה ${label} — לחיצה להקלדת זווית`}
+            aria={`זווית הפינה ${label} - לחיצה להקלדת זווית`}
             title="לחיצה להקלדת הזווית בפינה"
             onOpen={() => openAngle(k)}
           />
@@ -5962,7 +6692,7 @@ function OutlineHandles({
             className="cursor-grab touch-none focus:outline-none"
             role="button"
             tabIndex={0}
-            aria-label={onRemove ? "פינת הבמה — גרירה מזיזה אותה (Shift שומר על זוויות ישרות), לחיצה כפולה מוחקת אותה" : "פינת הבמה — גרירה מזיזה אותה (Shift שומר על זוויות ישרות)"}
+            aria-label={onRemove ? "פינת הבמה - גרירה מזיזה אותה (Shift שומר על זוויות ישרות), לחיצה כפולה מוחקת אותה" : "פינת הבמה - גרירה מזיזה אותה (Shift שומר על זוויות ישרות)"}
             onPointerDown={(e) =>
               grab(e, (ev, was) => {
                 const q = was.fromRoom(ctx.clientToMm(ev.clientX, ev.clientY));
@@ -6075,7 +6805,7 @@ function ResizeHandles({
             className={(corner ? (sx === sy ? "cursor-nwse-resize" : "cursor-nesw-resize") : sx !== 0 ? "cursor-ew-resize" : "cursor-ns-resize") + " touch-none focus:outline-none"}
             role="button"
             tabIndex={0}
-            aria-label={`${sx !== 0 && sy === 0 ? "רוחב" : sx === 0 ? "עומק" : "פינה"} — גרירה לשינוי הגודל`}
+            aria-label={`${sx !== 0 && sy === 0 ? "רוחב" : sx === 0 ? "עומק" : "פינה"} - גרירה לשינוי הגודל`}
             onPointerDown={(e) => {
               e.stopPropagation();
               // The item's frame as the gesture began: the opposite edge is held where it WAS, so a
@@ -6174,7 +6904,7 @@ function BenchSofaHandles({
             strokeDasharray="5 3"
             vectorEffect="non-scaling-stroke"
             className="cursor-ew-resize touch-none"
-            aria-label="ספה — גרירה לאורך הבנקט"
+            aria-label="ספה - גרירה לאורך הבנקט"
             onPointerDown={(e) => {
               if (e.button !== 0) return;
               e.stopPropagation();

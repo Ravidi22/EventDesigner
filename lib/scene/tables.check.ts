@@ -8,7 +8,10 @@ import { primeCatalog } from "@/lib/catalog/storage";
 import { SceneCollector } from "./collect";
 import { applyTransform } from "./frame";
 import { type BodyNode, type LabelNode, transform, vec3 } from "./types";
-import { BARE_TABLE_TONE, CLOTH_THICK_MM, clothHemParts, clothParts, hemBands, itemContextOf, LEG_INSET_MM, LEG_MM, offsetOutline, polySize, tableNodes } from "./tables";
+import { BARE_TABLE_TONE, CLOTH_FOLD_DEPTH_MM, CLOTH_THICK_MM, clothBuild, clothLookMaterial, clothParts, itemContextOf, LEG_INSET_MM, LEG_MM, offsetOutline, polySize, tableNodes } from "./tables";
+import { clothFabric, CONTOUR_HEIGHT_MM, SKIRT_INSET_MM } from "@/lib/catalog/cloth";
+import { nearestOnLoop, skirtAt, skirtTurnShare } from "./cloth";
+import type { Part } from "./types";
 
 // ponytail: self-check. Run: npm run check:tables
 const assert = (ok: boolean, msg: string) => {
@@ -36,9 +39,19 @@ const isLabel = (n: { kind: string }): n is LabelNode => n.kind === "label";
     variants: [{ id: "chair-ivory", name: "שנהב", swatch: "#f7f6fc" }],
     appearance: { shape: "rect", content: "none", symbolStyle: "chiavari" },
   };
-  const cloth: Product = { id: "cloth", name: "מפה עגולה", category: "tablecloths", layer: "table", dimensions: { diameterMm: 3000, heightMm: 0 }, categoryFields: {}, styleTags: [], variants: [{ id: "cloth-plum", name: "חציל", swatch: "#4b3a6e" }] };
+  const cloth: Product = { id: "cloth", name: "מפה עגולה", category: "tablecloths", layer: "table", dimensions: { diameterMm: 3000, heightMm: 0 }, categoryFields: {}, styleTags: [], variants: [{ id: "cloth-plum", name: "חציל", swatch: "#4b3a6e" }], appearance: { shape: "circle", content: "none", cloth: { contour: { on: true }, skirt: { on: true } } } } as Product;
+  // The same cloth with nothing turned on: the plain cloth, the default (Ravid, 2026-12-24).
+  const plainCloth: Product = { ...cloth, id: "cloth-plain", variants: [{ id: "cloth-bare", name: "לבן", swatch: "#ffffff" }], appearance: undefined } as unknown as Product;
   const candle: Product = { id: "candle", name: "פמוט 5 קנים", category: "candlesticks", layer: "table", dimensions: { widthMm: 300, depthMm: 300, heightMm: 600 }, categoryFields: { arms: 5 }, styleTags: [], variants: [] };
-  primeCatalog([round, rect, chair, cloth, candle]);
+  const tall: Product = { ...rect, id: "tbl-rect-tall", name: "שולחן בר 240×120", dimensions: { widthMm: 2400, depthMm: 1200, heightMm: 1100 } };
+  // A table whose row has a body of its own (lib/element): a raised tier down its middle.
+  const tiered: Product = {
+    ...rect,
+    id: "tbl-rect-tier",
+    name: "שולחן עם מדרגה",
+    appearance: { shape: "rect", content: "none", parts: [{ id: "tier", shape: "rect", widthMm: 1800, depthMm: 300, x: 0, y: 0, rotation: 0, zMm: 750, heightMm: 200 }] },
+  };
+  primeCatalog([round, rect, tall, tiered, chair, cloth, plainCloth, candle]);
 
   const onTable = (id: string, variantId: string, tableId: string): Placement => ({ id, variantId, layer: "table", quantity: 1, tableId, position: { x: 0, y: 0 }, rotation: 0, scale: 1 });
 
@@ -73,17 +86,49 @@ const isLabel = (n: { kind: string }): n is LabelNode => n.kind === "label";
   assert(!!table && table.instances.length === 1 && near(table.instances[0].at.x, 5000) && near(table.instances[0].at.y, 5000), "the table body stands at the table's position");
   const top = table!.parts.find((p) => p.shape === "extrude");
   assert(!!top && top.shape === "extrude" && near(top.at.z, 720) && near(top.h, 30 - CLOTH_THICK_MM), "the top is extruded from 720 — its face at the table height, a fabric's thickness under the cloth");
-  assert(table!.parts.filter((p) => p.shape === "cylinder").length === 2, "a round table stands on a pedestal and its foot");
+  assert(table!.parts.filter((p) => p.shape === "cylinder").length === 0, "a table under a cloth has no legs — a pedestal's foot would stand out through a tapered skirt (EVE-130)");
   assert(table!.material.texture === "wood" && table!.material.colour === BARE_TABLE_TONE, "a bare table is timber");
 
-  const clothBody = bodies.find((b) => b.tag.type === "cloth");
-  assert(!!clothBody && clothBody.tag.id === "p-cloth" && clothBody.material.kind === "fabric" && clothBody.material.colour === "#4b3a6e", "the cloth is a fabric body in the variant's swatch, tagged by the cover placement");
-  const [sheet, fall] = clothBody!.parts;
-  assert(sheet.shape === "extrude" && near(sheet.at.z + sheet.h, 750), "a round table's cloth: a sheet over the top at the table height");
-  assert(fall.shape === "drape" && near(fall.at.z, 0) && near(fall.h, 750), "…and a drape from the rim to the floor (DECIDE 2)");
+  // EVE-130: the cloth is three bodies — top, קונטור, skirt — each in its own fabric, all tagged by
+  // the cover, so a click on any of them picks the cloth.
+  const clothBodies = bodies.filter((b) => b.tag.type === "cloth");
+  assert(clothBodies.map((b) => b.id).join() === "cloth:p-cloth,cloth-contour:p-cloth,cloth-skirt:p-cloth", `a cloth is its top, its קונטור and its skirt (got ${clothBodies.map((b) => b.id).join()})`);
+  assert(clothBodies.every((b) => b.tag.id === "p-cloth" && b.material.kind === "fabric" && b.material.colour === "#4b3a6e"), "…each a fabric in the variant's swatch when nothing says otherwise, tagged by the cover placement");
+  const [sheetBody, bandBody, skirtBody] = clothBodies;
+  const sheet = sheetBody.parts[0];
+  assert(sheetBody.parts.length === 1 && sheet.shape === "extrude" && near(sheet.at.z + sheet.h, 750), "the top: a sheet over the table at the table height");
+  const band = bandBody.parts[0];
+  assert(band.shape === "drape" && near(band.at.z, 750 - CONTOUR_HEIGHT_MM) && near(band.h, CONTOUR_HEIGHT_MM) && band.foldDepthMm === 0 && band.flareMm === 0 && !band.foot, "the קונטור: a straight band 8 cm deep hanging from the rim");
+  const fall = skirtBody.parts[0];
+  assert(fall.shape === "drape" && near(fall.at.z, 0) && near(fall.h, 750 - CONTOUR_HEIGHT_MM), "the skirt: from the bottom of the קונטור to the floor");
   const rimR = fall.shape === "drape" ? Math.max(...fall.outline.map((q) => Math.hypot(q.x, q.y))) : 0;
-  assert(near(rimR, 900 + CLOTH_DROP_MM, 2), `…its rim CLOTH_DROP_MM past the top (${Math.round(rimR)})`);
-  assert(fall.shape === "drape" && fall.foldDepthMm! > 0 && fall.flareMm! > 0, "…folding and flaring as it falls");
+  assert(near(rimR, 900 + CLOTH_DROP_MM, 2), `…leaving the rim CLOTH_DROP_MM past the top (${Math.round(rimR)})`);
+  assert(fall.shape === "drape" && fall.foldDepthMm! > 0 && fall.flareMm === 0, "…folding as it falls, no outward flare on a taper");
+  const footR = fall.shape === "drape" && fall.foot ? fall.foot.map((q) => Math.hypot(q.x, q.y)) : [];
+  assert(footR.length > 8 && footR.every((r) => near(r, 900 - SKIRT_INSET_MM, 3)), `…meeting the floor 75 cm inside a ⌀180's outline (${Math.min(...footR).toFixed(0)}–${Math.max(...footR).toFixed(0)})`);
+
+  // Chairs pushed in sit under the edge without passing through the skirt: at the seat's height, the
+  // skirt (its folds at their deepest) is further in than the front of every seat.
+  const skirtClears = (skirt: Part, at: { x: number; y: number }, seats: { at: { x: number; y: number }; rotationDeg: number; mirrored?: boolean }[], depthMm: number, seatZ: number): number => {
+    if (skirt.shape !== "drape" || !skirt.foot) return -Infinity;
+    const t = 1 - seatZ / skirt.h;
+    const turn = skirtTurnShare(skirt.h);
+    const fold = CLOTH_FOLD_DEPTH_MM * Math.pow(t, 1.3);
+    let worst = Infinity;
+    for (const seat of seats) {
+      // The seat's front edge, in the table's frame: its centre less half its depth toward the table.
+      const front = applyTransform(transform(vec3(0, 0, 0), seat.rotationDeg, !!seat.mirrored), vec3(0, 1, 0));
+      const edge = { x: seat.at.x - at.x + (front.x * depthMm) / 2, y: seat.at.y - at.y + (front.y * depthMm) / 2 };
+      // The skirt's rim point nearest that edge, where it falls to at the seat's height.
+      const rim = nearestOnLoop(edge, skirt.outline);
+      const there = skirtAt(rim, nearestOnLoop(rim, skirt.foot), t, turn);
+      // How far the seat's edge is OUTSIDE the skirt there, along the seat's own front (+ = clear).
+      worst = Math.min(worst, -((edge.x - there.x) * front.x + (edge.y - there.y) * front.y) - fold);
+    }
+    return worst;
+  };
+  const roundClear = skirtClears(fall, { x: 5000, y: 5000 }, chairs[0].instances, 500, 450);
+  assert(roundClear > 50, `chairs at a ⌀180 slide in under the edge clear of the skirt (${roundClear.toFixed(0)}mm to spare)`);
 
   const candles = bodies.filter((b) => b.id === "p-c1" || b.id === "p-c2");
   assert(candles.length === 2, `the two candlesticks are two bodies (got ${candles.length})`);
@@ -128,19 +173,119 @@ const isLabel = (n: { kind: string }): n is LabelNode => n.kind === "label";
   const candle3 = bodies2.find((n) => n.id === "p-c3");
   assert(!!candle3 && near(candle3.instances[0].at.z, 750) && near(candle3.instances[0].at.x, 11200, 1), "a lone item on an auto-laid block stands on the block's middle — the seam — at the top height");
 
-  // A cloth's contour in the room (lib/catalog/border.ts): the band at its edge is the bottom of the
-  // fall, the second band above it past the gap, never above the table; each the same fall cut.
-  const hemmed = hemBands({ widthMm: 80, colour: "#c9a24a", inner: { widthMm: 40, gapMm: 50, colour: "#ffffff" } }, 750);
-  assert(hemmed.length === 2 && hemmed[0].range[0] === 0 && hemmed[0].range[1] === 80 && hemmed[1].range[0] === 130 && hemmed[1].range[1] === 170, "a contour is the hem at the floor and a band above it");
-  assert(hemBands({ widthMm: 900, colour: "#000000" }, 750)[0].range[1] === 750, "…never higher than the table");
-  const hemFall = clothHemParts({ kind: "circle", diameterMm: 1800 }, 750, [0, 80]);
-  assert(hemFall.length === 1 && hemFall[0].shape === "drape" && hemFall[0].h === 750 && hemFall[0].band?.[1] === 80, "…a stretch of the very fall the cloth is (its folds, its height)");
+  // THE BLOCK'S ONE CLOTH (EVE-131): the same head table dressed alike wears ONE cloth over its
+  // 480×120 outline — one sheet, one fall round the outside, none down the seam — tagged by the first
+  // member's cover; each table keeps its own cover (packing, the quote).
+  const dressedBlock: DesignDocumentContent = { ...block, placements: [onTable("p-ca", "cloth-plum", "a"), onTable("p-cb", "cloth-plum", "b")] };
+  const out3 = new SceneCollector();
+  tableNodes({ doc: dressedBlock, author: true }, out3, () => 0);
+  const tops = (o: SceneCollector) => o.nodes().filter(isBody).filter((n) => n.tag.type === "cloth" && n.id.startsWith("cloth:"));
+  const cloths3 = tops(out3);
+  assert(cloths3.length === 1 && cloths3[0].id === "cloth:block:g1" && cloths3[0].tag.id === "p-ca", `a block dressed alike wears ONE cloth (got ${cloths3.map((c) => c.id).join(", ")})`);
+  const blockSkirt = out3.nodes().filter(isBody).find((n) => n.id === "cloth-skirt:block:g1");
+  const blockFall = blockSkirt?.parts.find((q) => q.shape === "drape");
+  const blockRim = blockFall?.shape === "drape" ? polySize(blockFall.outline) : { w: 0, h: 0 };
+  assert(near(blockRim.w, 4800 + 2 * CLOTH_DROP_MM, 1) && near(blockRim.h, 1200 + 2 * CLOTH_DROP_MM, 1), `…its fall round the block's outside only (${blockRim.w.toFixed(0)}×${blockRim.h.toFixed(0)})`);
+  const blockAt = cloths3[0].instances[0].at;
+  assert(near(blockAt.x, 11200, 1) && near(blockAt.y, 5000, 1) && near(blockAt.z, 0), "…centred on the block");
+  // Two shades on one block: a cloth each, as before.
+  const mixed: DesignDocumentContent = { ...block, placements: [onTable("p-ca", "cloth-plum", "a"), onTable("p-cb", "cloth", "b")] };
+  const out4 = new SceneCollector();
+  tableNodes({ doc: mixed, author: true }, out4, () => 0);
+  const cloths4 = tops(out4);
+  assert(cloths4.length === 2 && cloths4.every((c) => !c.id.startsWith("cloth:block:")), "a block in two cloths wears a cloth per table");
+  // On two floors (one table on a stage): a cloth each — one sheet would float over the lower one.
+  const out5 = new SceneCollector();
+  tableNodes({ doc: dressedBlock, author: true }, out5, (id) => (id === "a" ? 400 : 0));
+  assert(tops(out5).length === 2, "a block on two floors wears a cloth per table");
+  // At two heights (a bar table against a dining one): a cloth each, for the same reason (PR #75 review).
+  const twoHeights: DesignDocumentContent = { ...dressedBlock, tables: dressedBlock.tables.map((t) => (t.id === "b" ? { ...t, variantId: "tbl-rect-tall" } : t)) };
+  const out6 = new SceneCollector();
+  tableNodes({ doc: twoHeights, author: true }, out6, () => 0);
+  const cloths6 = tops(out6);
+  assert(cloths6.length === 2 && cloths6.every((c) => !c.id.startsWith("cloth:block:")), "a block at two heights wears a cloth per table");
+  // Tables whose rows build a body of their own (a raised tier): each is draped as its own top
+  // (`own.rest`), and one sheet over the outline would run through the tiers — a cloth each (PR #75 review).
+  const tieredBlock: DesignDocumentContent = { ...dressedBlock, tables: dressedBlock.tables.map((t) => ({ ...t, variantId: "tbl-rect-tier" })) };
+  const out8 = new SceneCollector();
+  tableNodes({ doc: tieredBlock, author: true }, out8, () => 0);
+  const cloths8 = tops(out8);
+  assert(cloths8.length === 2 && cloths8.every((c) => !c.id.startsWith("cloth:block:")), `a block of tables with bodies of their own wears a cloth per table (got ${cloths8.map((c) => c.id).join(", ")})`);
+  // An L of three (PR #75 review): ONE cloth whose fall follows the L — the shaped path through
+  // clothParts/offsetOutline, not a box round it.
+  const ellDoc: DesignDocumentContent = {
+    calibration: { mmPerUnit: 1 },
+    tables: [
+      { id: "a", type: "rect", number: 3, position: { x: -1200, y: 0 }, rotation: 0, seats: 8, variantId: "tbl-rect", groupId: "g1" },
+      { id: "b", type: "rect", number: 4, position: { x: 1200, y: 0 }, rotation: 0, seats: 8, variantId: "tbl-rect", groupId: "g1" },
+      { id: "c", type: "rect", number: 5, position: { x: 1800, y: 1800 }, rotation: 90, seats: 8, variantId: "tbl-rect", groupId: "g1" },
+    ],
+    placements: [onTable("p-ca", "cloth-plum", "a"), onTable("p-cb", "cloth-plum", "b"), onTable("p-cc", "cloth-plum", "c")],
+    groups: [{ id: "g1", number: 2 }],
+  };
+  const out7 = new SceneCollector();
+  tableNodes({ doc: ellDoc, author: true }, out7, () => 0);
+  const cloths7 = tops(out7);
+  assert(cloths7.length === 1 && cloths7[0].id === "cloth:block:g1", `an L dressed alike wears ONE cloth (got ${cloths7.length})`);
+  const ellFall = out7.nodes().filter(isBody).find((n) => n.id === "cloth-skirt:block:g1")?.parts.find((q) => q.shape === "drape");
+  assert(ellFall?.shape === "drape", "…with a fall");
+  // In the room: the L's rim, every point the drop off the L — so none stands in the hollow of the L
+  // (x < 1200, y > 600 + drop), where a box round it would put a fall.
+  const ellAt = cloths7[0].instances[0];
+  const rimRoom = ellFall!.shape === "drape" ? ellFall!.outline.map((q) => applyTransform(ellAt, vec3(q.x, q.y, 0))) : [];
+  const ellSize = ellFall!.shape === "drape" ? polySize(ellFall!.outline) : { w: 0, h: 0 };
+  assert(near(ellSize.w, 4800 + 2 * CLOTH_DROP_MM, 1) && near(ellSize.h, 3600 + 2 * CLOTH_DROP_MM, 1), `…its rim the L's box grown by the drop (${ellSize.w.toFixed(0)}×${ellSize.h.toFixed(0)})`);
+  assert(!rimRoom.some((q) => q.x < 1200 - CLOTH_DROP_MM - 1 && q.y > 600 + CLOTH_DROP_MM + 1), "…and none of it out in the hollow of the L");
+  assert(rimRoom.some((q) => near(q.x, 1200 - CLOTH_DROP_MM, 2) && q.y > 1500), "…its inner side the drop off the L's leg");
 
-  // A cloth on a rectangle: the outline grown by the drop, rounded at the corners, to the floor.
-  const rectCloth = clothParts({ kind: "rect", widthMm: 2400, depthMm: 1200 }, 750);
-  assert(rectCloth.length === 2 && rectCloth[0].shape === "extrude" && rectCloth[1].shape === "drape", "a rectangle's cloth is a sheet over the top and a drape to the floor");
-  const fallR = rectCloth[1];
-  assert(fallR.shape === "drape" && near(fallR.at.z, 0) && near(fallR.h, 750), "…the drape from the floor to the table height");
+  // The L's skirt meets the floor inside the L — none of its floor line out in the L's hollow either.
+  const ellFoot = ellFall!.shape === "drape" && ellFall!.foot ? ellFall!.foot.map((q) => applyTransform(ellAt, vec3(q.x, q.y, 0))) : [];
+  assert(ellFoot.length >= 6 && !ellFoot.some((q) => q.x < 1200 - 1 && q.y > 600 + 1), "…and its skirt's floor line inside the L, not in its hollow");
+
+  // A cloth on a rectangle: the outline grown by the drop, rounded at the corners; the skirt under it.
+  const rectCloth = clothParts({ kind: "rect", widthMm: 2400, depthMm: 1200 }, 750, CONTOUR_HEIGHT_MM, SKIRT_INSET_MM);
+  assert(rectCloth.length === 3 && rectCloth[0].shape === "extrude" && rectCloth[1].shape === "drape" && rectCloth[2].shape === "drape", "a rectangle's cloth is a sheet over the top, a קונטור and a skirt");
+  const fallR = rectCloth[2];
+  assert(fallR.shape === "drape" && near(fallR.at.z, 0) && near(fallR.h, 750 - CONTOUR_HEIGHT_MM), "…the skirt from the floor to the bottom of the קונטור");
+  // 120 deep is less than twice 75 cm: the inset is CLAMPED, the floor line a thin loop along the
+  // middle that never crosses itself or the centre.
+  const footRect = fallR.shape === "drape" && fallR.foot ? polySize(fallR.foot) : { w: 0, h: 0 };
+  assert(footRect.h > 0 && footRect.h < 300 && near(footRect.w - footRect.h, 1200, 2), `…its 75 cm inset clamped on a 120-deep table, the same inset from every side (${footRect.w.toFixed(0)}×${footRect.h.toFixed(0)})`);
+  // A straight skirt (inset 0) is the old fall: no floor line, flaring at the hem; no קונטור = one fall.
+  const straight = clothBuild({ kind: "circle", diameterMm: 1800 }, 750, 0, 0);
+  assert(straight.contour.length === 0 && straight.skirt.length === 1 && straight.skirt[0].shape === "drape" && !straight.skirt[0].foot && straight.skirt[0].flareMm! > 0 && near(straight.skirt[0].h, 750), "inset 0, קונטור 0: the cloth that fell straight to the floor before EVE-130");
+  // A small table holds the inset to what fits: ⌀60 with 75 cm in is a floor line round its middle.
+  const small = clothBuild({ kind: "circle", diameterMm: 600 }, 750, CONTOUR_HEIGHT_MM, SKIRT_INSET_MM).skirt[0];
+  assert(JSON.stringify(clothParts({ kind: "circle", diameterMm: 1800 }, 750)) === JSON.stringify([...straight.top, ...straight.skirt]), "no sizes given: the plain cloth");
+  const smallR = small.shape === "drape" && small.foot ? small.foot.map((q) => Math.hypot(q.x, q.y)) : [];
+  assert(smallR.length > 8 && smallR.every((r) => r > 20 && r < 80), `…a ⌀60's skirt clamped, its floor line a small ring round the centre (${smallR.length ? Math.min(...smallR).toFixed(0) : "none"})`);
+
+  // A cloth with nothing turned on (the default): its top and the straight fall, in the top's fabric.
+  {
+    const plain: DesignDocumentContent = { calibration: { mmPerUnit: 1 }, tables: [{ id: "q", type: "round", number: 1, position: { x: 0, y: 0 }, rotation: 0, seats: 10, variantId: "tbl-round" }], placements: [onTable("p-q", "cloth-bare", "q")] };
+    const o = new SceneCollector();
+    tableNodes({ doc: plain, author: true }, o, () => 0);
+    const cb = o.nodes().filter(isBody).filter((b) => b.tag.type === "cloth");
+    assert(cb.map((b) => b.id).join() === "cloth:p-q,cloth-skirt:p-q", `a plain cloth is its top and its fall, no קונטור (got ${cb.map((b) => b.id).join()})`);
+    const fallQ = cb[1].parts[0];
+    assert(fallQ.shape === "drape" && !fallQ.foot && fallQ.flareMm! > 0 && near(fallQ.h, 750) && cb[1].material.colour === "#ffffff", "…falling straight from the rim, flaring at the hem, in the cloth's own colour");
+  }
+
+  // Chairs at a 240×120 slide in clear of its (clamped) skirt too, and at a block's.
+  {
+    const lone: DesignDocumentContent = { calibration: { mmPerUnit: 1 }, tables: [{ id: "r", type: "rect", number: 1, position: { x: 0, y: 0 }, rotation: 0, seats: 8, variantId: "tbl-rect" }], placements: [onTable("p-r", "cloth-plum", "r")] };
+    const o = new SceneCollector();
+    tableNodes({ doc: lone, author: true }, o, () => 0);
+    const ob = o.nodes().filter(isBody);
+    const skirt = ob.find((b) => b.id === "cloth-skirt:p-r")!.parts[0];
+    const ring = ob.find((b) => b.tag.type === "chair")!;
+    const clear = skirtClears(skirt, { x: 0, y: 0 }, ring.instances, 500, 450);
+    assert(clear > 20, `chairs at a 240×120 slide in clear of the skirt (${clear.toFixed(0)}mm to spare)`);
+    const blockRing = out3.nodes().filter(isBody).find((b) => b.tag.type === "chair")!;
+    const blockAtXY = cloths3[0].instances[0].at;
+    const blockClear = skirtClears(blockFall!, blockAtXY, blockRing.instances, 500, 450);
+    assert(blockClear > 20, `…and at a block's one cloth (${blockClear.toFixed(0)}mm to spare)`);
+  }
   const rimSize = fallR.shape === "drape" ? polySize(fallR.outline) : { w: 0, h: 0 };
   assert(near(rimSize.w, 2400 + 2 * CLOTH_DROP_MM) && near(rimSize.h, 1200 + 2 * CLOTH_DROP_MM), "…its rim the top grown by the drop all round");
   // Every point of the rim is exactly the drop from the top's edge — a mitred corner would stand
@@ -158,6 +303,48 @@ const isLabel = (n: { kind: string }): n is LabelNode => n.kind === "label";
   assert(ctx.count === 5 && ctx.tone === DEFAULT_TONE.candlestick.toLowerCase() && ctx.heightMm === 600 && !ctx.flowers, "a candlestick's context: its arms, the kind's tone when it has no shade, its height");
   const chairCtx = itemContextOf(onTable("y", "chair-ivory", "t1"), chair, resolve("chair-ivory"), { kind: "rect", widthMm: 450, depthMm: 500 }, false);
   assert(chairCtx.tone === "#f7f6fc" && chairCtx.chairStyle === "chiavari", "a chair's context: its variant's swatch and its style");
+
+  // A table with its OWN place setting (EVE-132) lays its pieces at every place, the illustration
+  // not at all — and does so even with the illustration switched off; a block shares one setting.
+  {
+    const plate: Product = { id: "plate", name: "צלחת ראשונה", category: "plates", layer: "table", dimensions: { diameterMm: 270, heightMm: 25 }, categoryFields: {}, styleTags: [], variants: [] };
+    const knife: Product = { id: "knife", name: "סכין", category: "cutlery", layer: "table", dimensions: { widthMm: 20, depthMm: 230, heightMm: 5 }, categoryFields: {}, styleTags: [], variants: [], appearance: { shape: "rect", content: "none", symbolStyle: "knife" } };
+    primeCatalog([round, rect, chair, cloth, candle, plate, knife]);
+    const setting = { pieces: [{ id: "s1", variantId: "plate", x: 0, y: 150, rotationDeg: 0 }, { id: "s2", variantId: "knife", x: 170, y: 150, rotationDeg: 0 }] };
+    const kinds = (o: SceneCollector) => o.nodes().filter(isBody).filter((b) => b.tag.type === "tableware");
+    for (const tableware of [true, false]) {
+      const dressed: DesignDocumentContent = { ...doc, tables: [{ ...doc.tables[0], setting }] };
+      const o = new SceneCollector();
+      tableNodes({ doc: dressed, author: true, settings: { tableware } }, o, () => 0);
+      const ware = kinds(o);
+      assert(!ware.some((b) => b.id.includes("tableware:setting")), `a table with its own setting draws no illustration (tableware ${tableware})`);
+      const pl = ware.find((b) => b.id.includes("setting:plate"));
+      const kn = ware.find((b) => b.id.includes("setting:knife"));
+      assert(!!pl && !!kn && pl.instances.length === 10 && kn.instances.length === 10, `…but its plate and knife at each of the ten places (tableware ${tableware}; got ${ware.map((b) => `${b.id}×${b.instances.length}`).join(", ")})`);
+      assert(pl!.instances.every((i) => near(i.at.z, 750) && Math.hypot(i.at.x - 5000, i.at.y - 5000) < 900), "…on the top, inside its rim");
+    }
+    const plain = new SceneCollector();
+    tableNodes({ doc, author: true }, plain, () => 0);
+    assert(kinds(plain).some((b) => b.id.includes("tableware:setting")), "a table with no setting keeps the illustration");
+    const blockDressed: DesignDocumentContent = { ...block, tables: block.tables.map((t, i) => (i === 1 ? { ...t, setting } : t)) };
+    const ob = new SceneCollector();
+    tableNodes({ doc: blockDressed, author: true }, ob, () => 0);
+    // (Its places straddle a cell's edge at x 12000: one body per cell, so count across them.)
+    const bp = kinds(ob).filter((b) => b.id.includes("setting:plate")).reduce((n, b) => n + b.instances.length, 0);
+    assert(bp === 16, `a block's setting is laid at every place of its ring, once (got ${bp})`);
+  }
+  // EVE-133: a cloth row's own picture is laid on the cloth in the room; none = its colour alone.
+  {
+    const pic = { url: "https://example.test/damask.jpg", fit: "tile" as const, tileMm: 400 };
+    const of = (product: Product | undefined) => clothLookMaterial(clothFabric(product, "#eeeeee", "#000000"));
+    const cloth = of({ appearance: { textureImage: pic } } as unknown as Product);
+    assert(cloth.kind === "fabric" && cloth.colour === "#eeeeee" && cloth.image?.url === pic.url && cloth.image.tileMm === 400, "a cloth row's picture: laid on the fabric at its repeat");
+    const plain = of(undefined);
+    assert(plain.image === undefined && plain.texture === undefined && plain.kind === "fabric", "a cloth with no picture: its colour, as before");
+    const marble = of({ appearance: { texture: "marble" } } as unknown as Product);
+    const both = of({ appearance: { texture: "marble", textureImage: pic } } as unknown as Product);
+    assert(marble.texture === "marble" && !marble.image && both.image?.url === pic.url && !both.texture, "…a built-in texture is laid as a rug's is, and a picture wins over it (PR #79 review)");
+  }
 
   console.log("scene tables ok");
 }

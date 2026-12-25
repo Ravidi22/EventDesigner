@@ -23,7 +23,8 @@ const stage: Placement = { ...floor("s", "", 0, 0), stage: { outline: rectOutlin
 const doc: DesignDocumentContent = {
   calibration: { mmPerUnit: 1 },
   tables: [],
-  placements: [stage, floor("pod", "podium", 1500, 0), floor("rug", "rug", -1500, 0), floor("part", "wall", 0, 5000)],
+  // The rug brought to the FRONT of the stage on the plan: it lies on the deck.
+  placements: [stage, floor("pod", "podium", 1500, 0), { ...floor("rug", "rug", -1500, 0), order: 2_000_000 }, floor("part", "wall", 0, 5000)],
 };
 const terrace = { id: "terrace", kind: "structure", label: "", x: 20000, y: 0, widthMm: 4000, depthMm: 4000, heightMm: 1000, shape: "rect", rotationDeg: 0 } as const;
 const el = elevationOf(doc, { nodes: [], walls: [], entrances: [], features: [terrace, { ...terrace, id: "tower", x: 30000, heightMm: 6000 }] });
@@ -41,11 +42,36 @@ assert(el.floorUnder(square(0, 5000)) === 0, "a tall partition is not a platform
 // the outline, not by its box.
 const ell: Placement = {
   ...floor("ell", "rug", 0, 0),
+  cover: { stageId: "s" }, // laid ON the stage: on its deck, though the plan's band would put it under
   sizeMm: { widthMm: 6000, depthMm: 4000 },
   outline: [{ x: -3000, y: -2000 }, { x: 3000, y: -2000 }, { x: 3000, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 2000 }, { x: -3000, y: 2000 }],
 };
 const onEll = elevationOf({ ...doc, placements: [stage, ell] }, { nodes: [], walls: [], entrances: [], features: [] });
 assert(onEll.floorUnder(square(-1500, 1000)) === 500 + RUG_MM && onEll.floorUnder(square(1500, 1000)) === 500, "on an outline carpet a thing stands a rug higher; in its notch, on the bare deck");
+assert(onEll.rugBase("ell") === 500, "a carpet laid on a stage lies on its deck");
+assert(el.rugBase("rug") === 500 && el.rugBase("pod") === undefined, "a rug the plan paints over a stage lies on its deck");
+
+// A RUG UNDER A STAGE (EVE-124). Left in its band, the plan paints the stage over it: the rug lies
+// on the floor beneath the stage, a thing on the deck over it stands on the deck — not a rug's
+// thickness above it — and a thing on the part of the rug that shows stands on the rug.
+const under = elevationOf(
+  { ...doc, placements: [stage, floor("rug", "rug", -1500, 0), { ...floor("half", "rug", -3500, 0) }] },
+  { nodes: [], walls: [], entrances: [], features: [] },
+);
+assert(under.rugBase("rug") === 0, "a rug wholly under a stage lies on the floor beneath it");
+assert(under.rugBase("half") === 0, "…and so does one running out from under it");
+assert(under.floorUnder(square(-1500, 0)) === 500 && under.floorZ({ x: -1500, y: 0 }) === 500, "a thing on the deck over the rug stands on the deck");
+assert(under.floorUnder(square(-4500, 0)) === RUG_MM && under.floorZ({ x: -4500, y: 0 }) === RUG_MM, "a thing on the part of the rug that shows stands on the rug");
+// The same rug brought in front of the stage lies on its deck, and lifts what stands on it there.
+const over = elevationOf({ ...doc, placements: [stage, { ...floor("rug", "rug", -1500, 0), order: 2_000_000 }] }, { nodes: [], walls: [], entrances: [], features: [] });
+assert(over.rugBase("rug") === 500 && over.floorUnder(square(-1500, 0)) === 500 + RUG_MM, "a rug brought in front of the stage lies on the deck");
+// A rug on a rug lies a rug higher, and what stands on both stands on the top one.
+const pile = elevationOf(
+  { ...doc, placements: [{ ...floor("big", "rug", 0, 20000), sizeMm: { widthMm: 6000, depthMm: 6000 } }, floor("small", "rug", 0, 20000)] },
+  { nodes: [], walls: [], entrances: [], features: [] },
+);
+assert(pile.rugBase("big") === 0 && pile.rugBase("small") === RUG_MM, "a rug laid over another lies a rug higher");
+assert(pile.floorUnder(square(0, 20000)) === 2 * RUG_MM && pile.floorUnder(square(2500, 20000)) === RUG_MM, "…and a thing on both stands on the top one");
 // The box asked before the polygon (2026-12-11, EVE-116) changes no answer: off the rug, every
 // point's floor is the highest platform holding it, asked polygon by polygon — right at the
 // platforms' corners and edges too, where a box and its polygon meet.

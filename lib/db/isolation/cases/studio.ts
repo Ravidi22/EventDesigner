@@ -3,10 +3,12 @@
 import { fetchActiveEvent, fetchEvent, fetchEventFootprint, fetchEvents, confirmEvent, deleteEvent, markEventLost, patchEvent, saveSetupDay, reachStep, reopenEvent, saveEvent } from "@/lib/events/actions";
 import { canEmailClients, emailClientInvite, fetchEventClients, regenerateClientInvite, setEventClientRole, shareEventWithClient, unshareEventClient } from "@/lib/events/client-actions";
 import { fetchEventWorkspace } from "@/lib/events/workspace";
-import { fetchDocument, saveDocument, sealDocument } from "@/lib/studio/actions";
+import { clearDocument, fetchDocument, saveDocument, sealDocument } from "@/lib/studio/actions";
+import { deleteLibraryItem, fetchLibrary, renameLibraryItem, saveLibraryItem } from "@/lib/catalog/library-actions";
 import { deleteSketchTemplate, fetchSketchTemplateContent, fetchSketchTemplates, saveSketchTemplate, seedEventDocument, setSketchPhoto } from "@/lib/studio/sketch-actions";
 import { fetchIssuedQuote, fetchQuoteDraft, issueQuote, saveQuoteDraft } from "@/lib/quotes/actions";
 import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
+import { readQuoteDraft } from "@/lib/quotes/draft-write";
 import { fetchExports, fetchNextExportNumber, fetchSpares, recordExport, saveSpare } from "@/lib/outputs/actions";
 import { fetchSceneLinks, fetchSceneSettings, mintSceneLink, revokeSceneLink, saveSceneSettings } from "@/lib/scene/actions";
 import { fetchEventProduction, fetchLoadIn, fetchRunway, setEventCrew } from "@/lib/production/actions";
@@ -56,7 +58,7 @@ export const STUDIO_CASES: Cases = {
   "lib/events/client-actions.ts#regenerateClientInvite": { call: (a) => regenerateClientInvite(a.eventId, a.clientC) },
   "lib/events/client-actions.ts#emailClientInvite": {
     call: (a) => emailClientInvite(a.eventId, a.clientC, "x"),
-    control: "mail is off in this run, so even A's call stops there — but the event's ownership (ownEvent) is checked BEFORE the mail settings, so B's refusal is the tenancy check",
+    control: "mail is off in this run, so even A's call stops there - but the event's ownership (ownEvent) is checked BEFORE the mail settings, so B's refusal is the tenancy check",
   },
   "lib/events/client-actions.ts#setEventClientRole": { call: (a) => setEventClientRole(a.eventId, a.clientC, "viewer" as never) },
   "lib/events/client-actions.ts#unshareEventClient": { call: (a) => unshareEventClient(a.eventId, a.clientC) },
@@ -65,11 +67,14 @@ export const STUDIO_CASES: Cases = {
   "lib/studio/actions.ts#fetchDocument": { call: (a) => fetchDocument(a.eventId) },
   "lib/studio/actions.ts#saveDocument": { call: (a) => saveDocument(a.eventId, EMPTY) },
   "lib/studio/actions.ts#sealDocument": { call: (a) => sealDocument(a.eventId) },
+  // Empties the drawing it is given, so it runs LAST in the control pass (`ENDS`, verify-isolation.ts):
+  // A's drawing is what fetchDocument's positive control has to get back.
+  "lib/studio/actions.ts#clearDocument": { call: (a) => clearDocument(a.eventId) },
   "lib/studio/sketch-actions.ts#fetchSketchTemplates": { call: () => fetchSketchTemplates() },
   "lib/studio/sketch-actions.ts#saveSketchTemplate": {
     call: (a) => saveSketchTemplate({ name: "B", venueId: a.venueId, content: SOMETHING }),
     allow: (a) => [a.venueId],
-    reason: "B may pin its OWN sketch to A's venue — every business opens every venue's plan",
+    reason: "B may pin its OWN sketch to A's venue - every business opens every venue's plan",
   },
   "lib/studio/sketch-actions.ts#deleteSketchTemplate": { call: (a) => deleteSketchTemplate(a.sketchTemplateId) },
   "lib/studio/sketch-actions.ts#setSketchPhoto": { call: (a) => setSketchPhoto(a.sketchTemplateId, "https://example.test/x.jpg") },
@@ -77,11 +82,25 @@ export const STUDIO_CASES: Cases = {
   // The bare event: an event that already has a drawing is never seeded over, even by A.
   "lib/studio/sketch-actions.ts#seedEventDocument": { call: (a) => seedEventDocument(a.bareEventId, a.sketchTemplateId, 1) },
 
+  // ── the library ──
+  "lib/catalog/library-actions.ts#fetchLibrary": { call: () => fetchLibrary() },
+  // B saves its OWN entry: nothing of A's is named, so nothing is allowed — the scan proves A's id is absent.
+  "lib/catalog/library-actions.ts#saveLibraryItem": { call: () => saveLibraryItem({ name: "B", data: { kind: "finish", finish: { colour: "#112233" } } }) },
+  "lib/catalog/library-actions.ts#renameLibraryItem": { call: (a) => renameLibraryItem(a.libraryItemId, "B") },
+  "lib/catalog/library-actions.ts#deleteLibraryItem": { call: (a) => deleteLibraryItem(a.libraryItemId) },
+
   // ── quotes ──
   "lib/quotes/actions.ts#fetchIssuedQuote": { call: (a) => fetchIssuedQuote(a.eventId) },
   "lib/quotes/actions.ts#fetchQuoteDraft": { call: (a) => fetchQuoteDraft(a.eventId) },
-  "lib/quotes/actions.ts#saveQuoteDraft": { call: (a) => saveQuoteDraft(a.eventId, { ...DEFAULT_LAYOUT, paletteNote: "B" }) },
-  "lib/quotes/actions.ts#issueQuote": { call: (a) => issueQuote(a.eventId, { layout: DEFAULT_LAYOUT, total: 1, discount: 0 } as never) },
+  // At the draft's CURRENT revision (read by the harness, not the caller), so A's own call lands and
+  // B's refusal is the ownership check, not a stale revision.
+  "lib/quotes/actions.ts#saveQuoteDraft": {
+    call: async (a) => saveQuoteDraft(a.eventId, { ...DEFAULT_LAYOUT, paletteNote: "B" }, (await readQuoteDraft(a.orgA, a.eventId))?.revision ?? ""),
+  },
+  // At the draft's current revision too, so A's control issues and B's refusal is the ownership check.
+  "lib/quotes/actions.ts#issueQuote": {
+    call: async (a) => issueQuote(a.eventId, { layout: DEFAULT_LAYOUT, total: 1, discount: 0 } as never, (await readQuoteDraft(a.orgA, a.eventId))?.revision ?? ""),
+  },
 
   // ── outputs ──
   "lib/outputs/actions.ts#fetchSpares": { call: (a) => fetchSpares(a.eventId) },

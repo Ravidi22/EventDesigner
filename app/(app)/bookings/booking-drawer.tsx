@@ -31,6 +31,7 @@ import { Menu } from "@/components/menu";
 import { NumberField } from "@/components/number-field";
 import { StatusChip } from "@/components/status-chip";
 import { TextField } from "@/components/text-field";
+import { useRoleCan } from "@/components/studio-role-context";
 import { DrawerSection, SectionAction } from "../dashboard/drawer-section";
 import { KIND_ICON, kindTheme } from "../dashboard/dashboard-view-utils";
 import { EventBillingSection } from "../dashboard/event-billing-section";
@@ -77,6 +78,8 @@ export function BookingDrawer({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  // A role without money (crew) gets no billing section: fetchEventBilling refuses it (EVE-172).
+  const money = useRoleCan("money");
   const [count, setCount] = useState<number | null>(null);
   const [email, setEmail] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
@@ -323,13 +326,15 @@ export function BookingDrawer({
           </DrawerSection>
 
           {/* The money: the order written from the package figure, its schedule, what came in
-              (lib/billing — the same section and dialogs a designer's event uses). */}
-          <EventBillingSection
-            key={`billing-${event.id}`}
-            event={event}
-            onChanged={onChanged}
-            orderLines={lines.map((l) => ({ label: `${l.label} — ${l.qty} × ${formatPrice(l.unit)}`, amount: l.total }))}
-          />
+              (lib/billing — the same section and dialogs a designer's event uses). Never crew's. */}
+          {money && (
+            <EventBillingSection
+              key={`billing-${event.id}`}
+              event={event}
+              onChanged={onChanged}
+              orderLines={lines.map((l) => ({ label: `${l.label} - ${l.qty} × ${formatPrice(l.unit)}`, amount: l.total }))}
+            />
+          )}
 
           {hosting.runOfShow.length > 0 && (
             <DrawerSection title="לו״ז הערב">
@@ -378,7 +383,7 @@ export function BookingDrawer({
                     {link.designerGone ? DESIGNER_GONE : LINK_STATE_LABEL[link.state]} · {link.studioName ?? link.invitedEmail}
                   </p>
                 )}
-                <p className="text-ink-soft">מזמינים את המעצב לפי האימייל שלו. אחרי שיאשר — הוא יראה את פרטי האירוע (בלי מחירים), ואתם את סקיצת האולם שלו.</p>
+                <p className="text-ink-soft">מזמינים את המעצב לפי האימייל שלו. אחרי שיאשר - הוא יראה את פרטי האירוע (בלי מחירים), ואתם את סקיצת האולם שלו.</p>
                 <div className="flex items-end gap-2">
                   <TextField value={email} onChange={setEmail} type="email" dir="ltr" placeholder="designer@studio.co.il" wrapperClassName="min-w-0 flex-1" />
                   <Button size="sm" disabled={busy || !email.trim()} onClick={() => void invite()}>

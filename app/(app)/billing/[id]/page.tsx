@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { requireHost } from "@/lib/auth/guard";
 import { fetchDocument } from "@/lib/billing/actions";
+import { withIssuer } from "@/lib/billing/entities";
 import { fetchSettings } from "@/lib/settings/actions";
 import { fetchVenues } from "@/lib/venues/actions";
 import { DocumentView } from "./document-view";
@@ -32,5 +33,7 @@ async function DocumentLoaded({ id }: { id: string }) {
   const [view, settings, venues] = await Promise.all([fetchDocument(id), fetchSettings(), fetchVenues()]);
   if (!view) notFound();
   const venueName = view.event.venueId ? venues.find((v) => v.id === view.event.venueId)?.name : undefined;
-  return <DocumentView view={view} settings={settings} venueName={venueName} />;
+  // The seller printed is the document's OWN (its frozen issuer — the studio or one of its legal
+  // entities, EVE-136), laid over the studio's brand; one issued before that reads the studio's.
+  return <DocumentView view={view} settings={withIssuer(settings, view.issuer)} venueName={venueName} />;
 }

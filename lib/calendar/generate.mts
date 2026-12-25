@@ -147,7 +147,7 @@ function periodsFor(hyear: number): CalendarPeriod[] {
     },
     {
       id: "omer-mourning",
-      name: "ימי הספירה — מנהגי אבלות",
+      name: "ימי הספירה - מנהגי אבלות",
       short: "ימי הספירה",
       booking: "no-weddings",
       peak: false,

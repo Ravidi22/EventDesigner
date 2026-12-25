@@ -514,7 +514,7 @@ function EveningFields({ draft }: { draft: BookingDraft }) {
           );
         })}
         <AddRow onClick={() => host({ vendors: [...hosting.vendors, { id: crypto.randomUUID(), role: "", name: "", phone: "", arrival: "" }] })}>הוספת ספק</AddRow>
-        <p className="text-xs text-muted">את המעצב מקשרים מכרטיס האירוע — כך הוא רואה את פרטי הערב, ואתם את סקיצת האולם שלו.</p>
+        <p className="text-xs text-muted">את המעצב מקשרים מכרטיס האירוע - כך הוא רואה את פרטי הערב, ואתם את סקיצת האולם שלו.</p>
       </section>
 
       <section className="flex flex-col gap-2.5">
@@ -534,7 +534,7 @@ function NotesFields({ draft }: { draft: BookingDraft }) {
     <div className="flex flex-col gap-4">
       <TextField label="למטבח" value={hosting.kitchenNotes} onChange={(v) => host({ kitchenNotes: v })} multiline rows={4} placeholder="הגשה מאוחרת לשולחן הכלה, עוגה של הלקוח" />
       <TextField label="לאולם ולמלצרים" value={hosting.floorNotes} onChange={(v) => host({ floorNotes: v })} multiline rows={4} placeholder="שולחן מתנות בכניסה, כיסא תינוק בשולחן 4" />
-      <p className="text-xs text-muted">ההערות נשארות אצל הצוות שלכם — המעצב המקושר רואה את פרטי האירוע בלי הערות המטבח ובלי מחירים.</p>
+      <p className="text-xs text-muted">ההערות נשארות אצל הצוות שלכם - המעצב המקושר רואה את פרטי האירוע בלי הערות המטבח ובלי מחירים.</p>
     </div>
   );
 }

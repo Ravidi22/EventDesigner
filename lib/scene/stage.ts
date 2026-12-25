@@ -26,6 +26,7 @@ import type { Point } from "@/lib/studio/hall";
 import type { StageStair } from "@/lib/design-document/types";
 import { BENCH_TOP_MM, TREAD_MM, edgeItemShape, openEdges, railingRuns, stageCorners, stageHeight, type CornerPiece, type EdgeItemShape, type EdgeRun, stageHoles, type StagePlacement } from "@/lib/design-document/stage";
 import { deckOf, resolve } from "@/lib/studio/catalog-resolver";
+import { cornerCarpeted, flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 import { wallDistanceOf } from "@/lib/venues/stage-edges";
 import { featurePlacement, type StructureFeature, type VenueStructure } from "@/lib/venues/structure";
 import type { ChairStyle } from "@/lib/catalog/symbols";
@@ -35,6 +36,10 @@ import { compose, headingDeg, roomTransform, turn } from "./frame";
 import { ENVELOPE, hexOf, metalMaterial, surfaceMaterial, swatchMaterial } from "./materials";
 import { type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, transform, vec3 } from "./types";
 import { chairRequest, type ChairLook } from "./items";
+import type { PartKey } from "@/lib/catalog/part-registry";
+import type { PartForm } from "@/lib/catalog/part-forms";
+import { formsRequest } from "./part-forms";
+import type { PartSize } from "@/lib/catalog/part-sizes";
 
 /** The top slab of a stage — what the surface material is laid on; the dark body is under it. */
 export const DECK_TOP_MM = 40;
@@ -73,6 +78,10 @@ export interface StageChair {
    *  ChairSpec.look, which build.ts hands over whole). Absent = the plain chair in `tone`. A banquette's
    *  chairs wear what the chairs round the tables wear (PR #8 review). */
   look?: ChairLook;
+  /** The default chair row's cleaned part forms and sizes (ChairSpec.forms, .sizes): shaped, sized and cut
+   *  as the row placed alone is (./part-forms.ts formsRequest, G10). Absent = the recipe's chair. */
+  forms?: Record<PartKey, PartForm>;
+  sizes?: Record<PartKey, PartSize>;
 }
 
 export interface StageOpts {
@@ -142,6 +151,13 @@ function buildStage(p: StagePlacement, id: string, out: SceneCollector, opts: St
       ? rowMaterial(stage.surfaceVariant, DECK_TONE, "matte", true)
       : surfaceMaterial("deck", DECK_TONE);
   const deckUnder = matte(opts.built ? sideTone(opts.built) : ENVELOPE.deckUnderside);
+  // A stage CARPET runs down its flights (EVE-126, lib/design-document/stair-carpet.ts): a flight set
+  // "בלי שטיח" — and a corner between two such — is bare deck. Any other surface's treads wear the
+  // deck's top as they always have (a wood or tile floor is not billed down the stairs, but the
+  // steps still look like the stage). A venue's built stage is stone throughout.
+  const carpet = !!stage.surfaceVariant && surfaceIsCarpet(resolve(stage.surfaceVariant)?.product);
+  const bareTread = opts.built ? deckTop : surfaceMaterial("deck", DECK_TONE);
+  const treadOf = (carpeted: boolean) => (carpet && !carpeted ? bareTread : deckTop);
 
   const shapes: { item: StageStair; shape: EdgeItemShape }[] = [];
   for (const item of stage.stairs ?? []) {
@@ -191,7 +207,7 @@ function buildStage(p: StagePlacement, id: string, out: SceneCollector, opts: St
     const bid = `${id}:edge:${item.id}`;
     switch (shape.kind) {
       case "stairs":
-        out.body(bid, tag, deckTop, treadParts(shape, floor), [at]);
+        out.body(bid, tag, treadOf(flightCarpeted(stage, item, carpet)), treadParts(shape, floor), [at]);
         break;
       case "ramp": {
         const { slab, infill } = rampParts(shape, floor);
@@ -203,7 +219,7 @@ function buildStage(p: StagePlacement, id: string, out: SceneCollector, opts: St
         const b = benchParts(shape, floor, top);
         out.body(bid, tag, benchMaterial, b.parts, [at]);
         for (const c of b.chairs) {
-          out.instance(chairRequest(opts.chair.style, opts.chair.widthMm, opts.chair.depthMm, opts.chair.heightMm, opts.chair.look ?? opts.chair.tone, c, { type: "chair", id }), at);
+          out.instance(formsRequest(chairRequest(opts.chair.style, opts.chair.widthMm, opts.chair.depthMm, opts.chair.heightMm, opts.chair.look ?? opts.chair.tone, c, { type: "chair", id }), "chair", opts.chair), at);
           // Its contact on the deck it stands on (./contact.ts), in the chair's own frame.
           out.contact(opts.chair.widthMm, opts.chair.depthMm, compose(at, c));
         }
@@ -219,9 +235,17 @@ function buildStage(p: StagePlacement, id: string, out: SceneCollector, opts: St
   }
 
   // 3. Corner pieces where two runs of stairs or two banquettes meet.
-  const cornerParts: Part[] = [];
-  for (const c of stageCorners(stage, deckOf)) cornerParts.push(...cornerPieceParts(c, shapes, levelFloor(c.level, c.outer), levelTop(c.level)));
-  if (cornerParts.length) out.body(`${id}:corners`, { type: "corner", id, label: "פינה" }, deckTop, cornerParts, [at]);
+  // A banquette corner is upholstered as the banquettes are; a corner of steps carpeted only when both
+  // its flights are (cornerCarpeted), otherwise as a bare flight.
+  const cornerParts = { stairs: [] as Part[], bare: [] as Part[], bench: [] as Part[] };
+  for (const c of stageCorners(stage, deckOf)) {
+    const parts = cornerPieceParts(c, shapes, levelFloor(c.level, c.outer), levelTop(c.level));
+    (c.kind === "bench" ? cornerParts.bench : treadOf(cornerCarpeted(stage, c, carpet)) === deckTop ? cornerParts.stairs : cornerParts.bare).push(...parts);
+  }
+  const cornerTag: NodeTag = { type: "corner", id, label: "פינה" };
+  if (cornerParts.stairs.length) out.body(`${id}:corners`, cornerTag, deckTop, cornerParts.stairs, [at]);
+  if (cornerParts.bare.length) out.body(`${id}:corners:bare`, cornerTag, bareTread, cornerParts.bare, [at]);
+  if (cornerParts.bench.length) out.body(`${id}:corners:bench`, cornerTag, benchMaterial, cornerParts.bench, [at]);
 
   // 4. The skirt: a pleated strip hanging down every open edge nothing stands against.
   const wallDistance = wallDistanceOf(opts.structure);

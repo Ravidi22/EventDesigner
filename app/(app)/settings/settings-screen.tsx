@@ -5,15 +5,17 @@ import { useMounted } from "@/lib/use-mounted";
 import type { BusinessSettings } from "@/lib/settings/types";
 import type { CheckpointOffsets } from "@/lib/production/runway";
 import type { GoogleStatus } from "@/lib/google/actions";
-import type { StudioMember } from "@/lib/team/types";
+import { ROLE_CAPABILITIES, type StudioMember } from "@/lib/team/types";
 import { PAGE_GUTTER } from "@/components/page-gutter";
 import { BusinessSection } from "./business-section";
 import { BillingSection } from "./billing-section";
 import { BrandingSection } from "./branding-section";
 import type { SeriesCounter } from "@/lib/billing/actions";
+import type { LegalEntity } from "@/lib/billing/entities";
 import { AccountSection, TwoStepPanel } from "./account-section";
 import type { TwoStepFacts } from "./two-step-section";
 import { MeetingSection } from "./meeting-section";
+import { NotificationsSection } from "./notifications-section";
 import { CheckpointsSection } from "./checkpoints-section";
 import { SetupSection } from "./setup-section";
 import { QuoteSection } from "./quote-section";
@@ -27,6 +29,7 @@ import { CalendarSection } from "./calendar-section";
 import { ExportSection } from "./export-section";
 import { AuditSection } from "./audit-section";
 import { CloseSection } from "./close-section";
+import { AiSection } from "./ai-section";
 import { useAccountExport } from "@/components/account-export";
 import { Button } from "@/components/button";
 import { useResolved } from "@/components/use-resolved";
@@ -36,6 +39,8 @@ import { SettingsNav, SettingsPanelSkeleton, useSettingsSections, type NavMeta, 
 export interface SettingsData {
   settings: BusinessSettings;
   counters: SeriesCounter[];
+  /** The business's legal entities (EVE-136) — empty for crew, who never read the billing. */
+  entities: LegalEntity[];
   me: StudioMember | null;
   members: StudioMember[];
   google: GoogleStatus;
@@ -61,6 +66,7 @@ export function SettingsScreen({
   emailEnabled,
   twoFactor,
   googleSignIn,
+  aiConnections = false,
 }: {
   data: SettingsData | Promise<SettingsData>;
   /** Whether this deployment can send mail — the team section offers "send by email" only then. */
@@ -69,18 +75,20 @@ export function SettingsScreen({
   twoFactor: boolean;
   /** Google sign-in is offered on this deployment — the two-step note says it asks for no code. */
   googleSignIn: boolean;
+  /** This person may connect an AI app (connectRefusal, the beta list included) — חיבורי AI is shown. */
+  aiConnections?: boolean;
 }) {
   const { value: read, error, retry } = useResolved(data);
   const [over, setOver] = useState<Partial<SettingsData>>({});
   const value = read ? { ...read, ...over } : null;
   const put = useCallback((p: Partial<SettingsData>) => setOver((o) => ({ ...o, ...p })), []);
-  const draft = useBusinessDraft(value?.settings ?? null, put);
+  const owner = value?.me?.role === "owner";
+  const draft = useBusinessDraft(value?.settings ?? null, put, owner);
   // The section lives in the hash rather than in a query param: it makes /settings#sharing
   // linkable from the venue plan editor without pulling this client screen into the
   // useSearchParams / Suspense dance for one string. Read in render after mount; a click wins.
   const mounted = useMounted();
-  const owner = value?.me?.role === "owner";
-  const sections = useSettingsSections(owner);
+  const sections = useSettingsSections(owner, aiConnections);
   // Held here, not in the export section: switching sections must not stop a download.
   const exporter = useAccountExport();
   const fromHash = mounted ? hashSection(window.location.hash.slice(1), window.location.search) : "";
@@ -102,6 +110,7 @@ export function SettingsScreen({
     meta.team = { text: String(value.members.length) };
     if (value.google.connection) meta.calendar = { text: "מחובר", tone: "ok" };
     if (!twoFactor && value.needsPassword) meta.twostep = { text: "כבוי", tone: "warn" };
+    if (aiConnections) meta.ai = { text: "בטא" };
   }
 
   return (
@@ -150,8 +159,11 @@ type Draft = ReturnType<typeof useBusinessDraft>;
 
 /** The settings row, edited by three sections and autosaved once: typing stays instant and the write
  *  follows 600ms later (against a database, "שם העסק" would otherwise be one request per character).
- *  The pending write is rescheduled on each keystroke and cleared on unmount. */
-function useBusinessDraft(settings: BusinessSettings | null, put: (p: Partial<SettingsData>) => void) {
+ *  The pending write is rescheduled on each keystroke and cleared on unmount.
+ *
+ *  The row is the OWNER's (saveSettings, EVE-162): for anyone else the sections are inert, and this
+ *  never writes either — a stray patch is dropped rather than sent to be refused. */
+function useBusinessDraft(settings: BusinessSettings | null, put: (p: Partial<SettingsData>) => void, owner: boolean) {
   const [saved, setSaved] = useState(false);
   const latest = useRef(settings);
   const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -168,7 +180,7 @@ function useBusinessDraft(settings: BusinessSettings | null, put: (p: Partial<Se
   );
   const patch = useCallback(
     (p: Partial<BusinessSettings>) => {
-      if (!latest.current) return;
+      if (!latest.current || !owner) return;
       const next = { ...latest.current, ...p };
       latest.current = next;
       put({ settings: next });
@@ -180,7 +192,7 @@ function useBusinessDraft(settings: BusinessSettings | null, put: (p: Partial<Se
       clearTimeout(flashTimer.current);
       flashTimer.current = setTimeout(() => setSaved(false), 1600);
     },
-    [put],
+    [put, owner],
   );
   return { saved, patch };
 }
@@ -210,24 +222,33 @@ function SettingsSection({
   exporter: ReturnType<typeof useAccountExport>;
   go: (id: SectionId) => void;
 }) {
-  const { settings, counters, me, members, google, offsets, stageRules, setupRules, needsPassword, twoStep } = data;
+  const { settings, counters, entities, me, members, google, offsets, stageRules, setupRules, needsPassword, twoStep } = data;
   const { saved, patch } = draft;
+  // The settings row is the owner's to change (saveSettings), the billing is for a role that sees the
+  // money (EVE-162), the studio-wide settings are the owner's and designers' (EVE-172). Unknown person
+  // (no row): none of them.
+  const owner = me?.role === "owner";
+  const money = me ? ROLE_CAPABILITIES[me.role].money : false;
+  const studioWide = me ? ROLE_CAPABILITIES[me.role].studioSettings : false;
   return (
     <>
-      {section === "business" && <BusinessSection s={settings} patch={patch} saved={saved} onBranding={has("branding") ? () => go("branding") : undefined} />}
-      {section === "quote" && <QuoteSection s={settings} patch={patch} saved={saved} />}
-      {section === "billing" && <BillingSection s={settings} patch={patch} saved={saved} initialCounters={counters} />}
-      {section === "branding" && <BrandingSection initialSettings={settings} />}
+      {section === "business" && <BusinessSection s={settings} patch={patch} saved={saved} owner={owner} onBranding={has("branding") ? () => go("branding") : undefined} />}
+      {section === "quote" && <QuoteSection s={settings} patch={patch} saved={saved} owner={owner} />}
+      {section === "billing" && (
+        <BillingSection s={settings} patch={patch} saved={saved} initialCounters={counters} initialEntities={entities} owner={owner} money={money} />
+      )}
+      {section === "branding" && <BrandingSection initialSettings={settings} owner={owner} editable={studioWide} />}
       {section === "account" && (
         <AccountSection initialMe={me} needsPassword={needsPassword} emailEnabled={emailEnabled} studioName={settings.businessName} onOpenClose={() => go("close")} />
       )}
       {section === "twostep" && <TwoStepPanel me={me} twoFactor={twoFactor} twoStepFacts={twoStep} needsPassword={needsPassword} googleSignIn={googleSignIn} />}
-      {section === "meeting" && <MeetingSection />}
+      {section === "notifications" && <NotificationsSection />}
+      {section === "meeting" && <MeetingSection editable={studioWide} />}
       {section === "checkpoints" && (
-        <CheckpointsSection initialOffsets={offsets} onOffsets={(o) => put({ offsets: o })} onSetup={has("setup") ? () => go("setup") : undefined} />
+        <CheckpointsSection initialOffsets={offsets} onOffsets={(o) => put({ offsets: o })} onSetup={has("setup") ? () => go("setup") : undefined} editable={studioWide} />
       )}
-      {section === "setup" && <SetupSection initialRules={setupRules} onRules={(r) => put({ setupRules: r })} />}
-      {section === "stages" && <StagesSection initialRules={stageRules} />}
+      {section === "setup" && <SetupSection initialRules={setupRules} onRules={(r) => put({ setupRules: r })} editable={studioWide} />}
+      {section === "stages" && <StagesSection initialRules={stageRules} editable={studioWide} />}
       {section === "team" && (
         <TeamSection initialMembers={members} initialMe={me} emailEnabled={emailEnabled} onMembers={(m) => put({ members: m })} onSharing={() => go("sharing")} />
       )}
@@ -236,6 +257,7 @@ function SettingsSection({
       {section === "export" && <ExportSection exporter={exporter} />}
       {section === "audit" && <AuditSection />}
       {section === "close" && <CloseSection exporter={exporter} />}
+      {section === "ai" && <AiSection />}
     </>
   );
 }

@@ -86,7 +86,7 @@ export function SurfacePicker({
                 type="button"
                 role="radio"
                 aria-checked={on}
-                title={tx ? TEXTURE_LABEL[tx] : "ללא — צבע אחיד"}
+                title={tx ? TEXTURE_LABEL[tx] : "ללא - צבע אחיד"}
                 onClick={() => onChange({ texture: tx })}
                 className={tileCls(on)}
               >
@@ -121,7 +121,7 @@ export function SurfacePicker({
                 <ImagePlus className="h-4 w-4 text-accent" strokeWidth={1.75} />
               )}
             </span>
-            <span className="w-full truncate text-center text-[10px] leading-tight text-ink-soft">{image ? "תמונה" : "תמונה משלך"}</span>
+            <span className="w-full line-clamp-2 text-center text-[10px] leading-tight text-ink-soft">{image ? "תמונה" : "תמונה משלך"}</span>
           </button>
         </div>
         <input
@@ -161,8 +161,8 @@ export function SurfacePicker({
           )}
           <Note>
             {image.fit === "tile"
-              ? "התמונה חוזרת על פני הצורה בגודל אמיתי — כמו דוגמה של בד או אריח."
-              : "עותק אחד של התמונה מכסה את כל הצורה — רחבת ריקודים מודפסת, לוגו."}
+              ? "התמונה חוזרת על פני הצורה בגודל אמיתי - כמו דוגמה של בד או אריח."
+              : "עותק אחד של התמונה מכסה את כל הצורה - רחבת ריקודים מודפסת, לוגו."}
           </Note>
           <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => onChange({ texture: value.texture })}>
             הסרת התמונה

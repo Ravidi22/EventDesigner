@@ -14,21 +14,18 @@ import { currentActor, currentOrg } from "@/lib/db/org";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { revalidateCatalog } from "@/lib/db/revalidate";
 import { products, productVariants, designDocuments, sketchProposals, sketchTemplates, studioSettings } from "@/lib/db/schema";
-import { COMPOSITION_VARIANT_PATHS, DRAWING_VARIANT_PATHS, STAGE_TEMPLATE_VARIANT_PATHS, namesAny } from "./variant-refs";
-import { ownedFileUrl, removeReplacedFile } from "@/lib/files/owned";
-import { mapAppearanceFiles } from "./appearance-files";
+import { COMPOSITION_VARIANT_PATHS, DRAWING_VARIANT_PATHS, STAGE_TEMPLATE_VARIANT_PATHS, namesAny, APPEARANCE_VARIANT_PATHS } from "./variant-refs";
 import type { Product } from "./types";
 import { catalogShades, type CatalogShade } from "./shades";
-import { toProducts, toProductRow, toVariantRows } from "./db-mapping";
+import { toProducts, toProductRow } from "./db-mapping";
+import { writeNewProducts, writeProduct } from "./product-write";
 import { STANDARD_ITEMS, STANDARD_STAGE_KEYS, STANDARD_STAGE_PART_KEYS } from "./standard/items";
 import { installStandardCatalog } from "./standard/install";
 import { standardProductId, uuidV5 } from "./standard/id";
 import { compositeShell, fromTableDesign } from "./composition";
 import { markBuiltIns, builtInKeyOf } from "./standard/built-ins";
-import { BUILT_IN_CATEGORY_REFUSAL, BUILT_IN_DELETE_REFUSAL, SUPPLIER_CATEGORY_REFUSAL, isBuiltInCategory, isSupplierCategory } from "./built-in";
-import { productProblem } from "./product-values";
-import { cleanForms } from "./part-forms";
-import { SYMBOL_BY_CATEGORY } from "./symbols";
+import { markDefaultChair } from "./standard/default-chair";
+import { BUILT_IN_DELETE_REFUSAL } from "./built-in";
 
 // ── Input guards ───────────────────────────────────────────────────────────────────────────────
 //
@@ -52,30 +49,6 @@ function assertId(value: unknown, field: string): asserts value is string {
 function assertIdList(value: unknown, field: string): asserts value is string[] {
   if (!Array.isArray(value)) throw new Error(`${field} must be an array`);
   for (const id of value) assertId(id, `${field}[]`);
-}
-
-/** The fields a row cannot be built without. Everything else has a default or is nullable. */
-function assertProduct(value: unknown): asserts value is Product {
-  if (!value || typeof value !== "object") throw new Error("product must be an object");
-  const p = value as Partial<Product>;
-  assertId(p.id, "product.id");
-  if (typeof p.name !== "string" || p.name.trim() === "") throw new Error("product.name is required");
-  if (typeof p.category !== "string" || p.category === "") throw new Error("product.category is required");
-  if (p.layer !== "table" && p.layer !== "floor" && p.layer !== "ceiling") {
-    throw new Error("product.layer must be table | floor | ceiling");
-  }
-  if (!p.dimensions || typeof p.dimensions.heightMm !== "number") {
-    throw new Error("product.dimensions.heightMm is required");
-  }
-  if (!Array.isArray(p.styleTags)) throw new Error("product.styleTags must be an array");
-  if (!Array.isArray(p.variants)) throw new Error("product.variants must be an array");
-  for (const v of p.variants) assertId(v?.id, "variant.id");
-  if (p.composition !== undefined && p.composition !== null) {
-    const c = p.composition;
-    if (typeof c !== "object" || !Array.isArray(c.tables) || !Array.isArray(c.placements) || !Array.isArray(c.groups)) {
-      throw new Error("product.composition must hold tables, placements and groups");
-    }
-  }
 }
 
 /** The whole catalog for this studio, archived items included — the caller filters.
@@ -111,8 +84,12 @@ export async function fetchProducts(): Promise<Product[]> {
 
   // Which rows are the studio's built-ins is derived from their ids (./standard/built-ins.ts), never
   // stored. A supplier has no kit: what it sells in those categories is ordinary stock.
+  // So is which chair a table with none sits in (./standard/default-chair.ts) — by a rule, never by
+  // the order these rows came back in.
   const list = toProducts(rows, variantRows);
-  return organizationKind === "supplier" ? list : markBuiltIns(list, organizationId);
+  if (organizationKind === "supplier") return list;
+  const createdAt = new Map(rows.map((r) => [r.id, r.createdAt]));
+  return markDefaultChair(markBuiltIns(list, organizationId), organizationId, (id) => createdAt.get(id));
 }
 
 /** The studio's saved table designs from before they were catalog rows (studio_settings.table_designs)
@@ -151,17 +128,10 @@ export async function fetchCatalogShades(): Promise<CatalogShade[]> {
 }
 
 /** The appearance with every file it names kept only if THIS studio uploaded it — and its parts' own
- *  shapes (`forms`, lib/catalog/part-forms.ts) cleaned: a browser chose that payload. Cleaned by the
- *  CATEGORY's picture, since a row saved with `symbol: false` may turn its picture back on. */
-function ownedAppearance(appearance: Product["appearance"], organizationId: string, category: string) {
-  const owned = mapAppearanceFiles(appearance, (url) => ownedFileUrl(url, organizationId));
-  if (!owned || !("forms" in owned)) return owned;
-  const forms = cleanForms(SYMBOL_BY_CATEGORY[category], owned.forms);
-  const next = { ...owned };
-  if (forms) next.forms = forms;
-  else delete next.forms;
-  return next;
-}
+ *  shapes (`forms`, lib/catalog/part-forms.ts), sizes (`sizes`, lib/catalog/part-sizes.ts) and drawn
+ *  stones (`stones`, lib/catalog/stones.ts) cleaned: a browser chose that payload. Cleaned by the
+ *  CATEGORY's picture, since a row saved with `symbol: false` may turn its picture back on. The stones
+ *  first: a strand's `customId` is kept only if it names one of them. */
 
 /** Create or update one product and its variants, atomically.
  *
@@ -174,85 +144,9 @@ function ownedAppearance(appearance: Product["appearance"], organizationId: stri
  *  redacts a thrown message in production, and the drawer stays open on the draft and says it (QA
  *  2026-11-20, PR-2). A request no form could have sent still throws. */
 export async function saveProduct(product: Product): Promise<{ products: Product[] } | { error: string }> {
-  assertProduct(product);
-  const organizationId = await currentOrg();
-  // The numbers a row cannot be stored with (./product-values.ts): a stock count of 2.5 or a פחת of
-  // 7.5 (integer columns), a negative or absurd size, a price that is no price. The column would
-  // refuse them with an error nobody is shown (QA PR-2, PR-9).
-  const problem = productProblem(product);
-  if (problem) return { error: problem };
-  const row = toProductRow(product, organizationId);
-  // Every image the row names — each shade's as well as the product's (QA PR-12: a shade's image went
-  // to the outputs and the client portal unchecked) — must be one this studio uploaded.
-  const variantRows = toVariantRows(product, organizationId).map((v) => ({ ...v, imageUrl: ownedFileUrl(v.imageUrl, organizationId) }));
-  // A composite names this studio's own rows (lib/catalog/composition.ts): another studio could
-  // place nothing it is made of, so it is never published, whatever the request says.
-  if (row.composition) row.visibility = "private";
-
-  // The product photograph is an uploaded object now, not a URL somebody typed, so it gets the two
-  // guarantees every such column needs (lib/files/owned.ts): only a URL this studio uploaded may be
-  // stored, and replacing one deletes the object it replaced. Without the second, every re-upload
-  // would leave an orphan on a bill nobody is watching.
-  row.imageUrl = ownedFileUrl(product.imageUrl, organizationId);
-  // …and the pictures inside the look (a fabric photo, a texture) are files too, held in the jsonb
-  // where no column says so: one this studio did not upload is dropped, the part keeps its colour
-  // (./appearance-files.ts).
-  row.appearance = ownedAppearance(product.appearance, organizationId, product.category) ?? null;
-
-  // Read BEFORE the write: an upsert answers with the new row, so the old URL has to be fetched
-  // while it is still the current one.
-  const [existing] = await db()
-    .select({ imageUrl: products.imageUrl, category: products.category })
-    .from(products)
-    .where(and(eq(products.id, product.id), eq(products.organizationId, organizationId)))
-    .limit(1);
-
-  // The built-in kit (./built-in.ts): a studio never makes a NEW row in a built-in-only category —
-  // its one built-in is the category (the forms never offer it; this is a request that skipped
-  // them). A built-in itself stays in its own category and is never archived: hidden, it would be
-  // gone from the rail and the catalog with no way to make another.
-  if (builtInKeyOf(organizationId, product.id)) {
-    if (existing) row.category = existing.category;
-    row.archived = false;
-  } else if (!existing && (isBuiltInCategory(row.category) || isSupplierCategory(row.category)) && (await currentActor()).organizationKind !== "supplier") {
-    // …and a supplier's category (a cut stem) takes no studio row at all — a studio's flowers are
-    // its arrangements, and a stem reaches it as a spec line. Answered, not thrown (QA PR-8): a copy
-    // of an old stem row reached here, and the screen could say only "השמירה נכשלה".
-    return { error: isSupplierCategory(row.category) ? SUPPLIER_CATEGORY_REFUSAL : BUILT_IN_CATEGORY_REFUSAL };
-  }
-
-  await db().transaction(async (tx) => {
-    const written = await tx
-      .insert(products)
-      .values(row)
-      .onConflictDoUpdate({
-        target: products.id,
-        // Scoped: an UPDATE that omitted this would let a crafted id edit another studio's row.
-        setWhere: eq(products.organizationId, organizationId),
-        set: { ...row, updatedAt: new Date() },
-      })
-      .returning({ id: products.id });
-    // An id that is ANOTHER organisation's row: the scoped upsert updated nothing — and the shades
-    // below used to be written under that id anyway, attached to a row this studio does not own, with
-    // a success reported (QA PR-13). Refused before a shade is touched; the transaction rolls back.
-    if (written.length === 0) throw new Error("product id belongs to another organisation");
-
-    await tx
-      .delete(productVariants)
-      .where(
-        and(
-          eq(productVariants.productId, product.id),
-          eq(productVariants.organizationId, organizationId),
-        ),
-      );
-    if (variantRows.length) await tx.insert(productVariants).values(variantRows);
-  });
-
-  // Outside the transaction on purpose: deleting an object in a bucket cannot be rolled back, so
-  // doing it inside would risk destroying a file for a save that then failed.
-  await removeReplacedFile(existing?.imageUrl, row.imageUrl, organizationId);
-
-  revalidateCatalog();
+  // The write itself — every guard listed above — is ./product-write.ts, shared with the AI tools.
+  const written = await writeProduct(product);
+  if ("error" in written) return written;
   return { products: await fetchProducts() };
 }
 
@@ -338,6 +232,15 @@ export async function isPlacedAnywhere(variantIds: string[]): Promise<boolean> {
     .where(and(eq(products.organizationId, organizationId), eq(products.archived, false), sql`(${products.categoryFields} ->> 'vessel' in (${idList}) or ${products.categoryFields} ->> 'piece' in (${idList}))`))
     .limit(1);
   if (vessel) return true;
+
+  // …or a piece of a saved place setting (EVE-132), whose recipe is its appearance — deleted, every
+  // table that wears the set again would lay a piece that resolves to nothing.
+  const [setPiece] = await database
+    .select(one)
+    .from(products)
+    .where(and(eq(products.organizationId, organizationId), eq(products.archived, false), eq(products.category, "place-settings"), namesAny(products.appearance, APPEARANCE_VARIANT_PATHS, variantIds)))
+    .limit(1);
+  if (setPiece) return true;
 
   // …or a part of a composite, which is a design waiting to be placed (isPartOfComposite).
   return isPartOfComposite(variantIds, organizationId);
@@ -475,28 +378,7 @@ export async function installStageParts(): Promise<Product[]> {
 /** Bulk create, for the CSV import (F-4.4). One transaction: a half-imported file is worse than a
  *  rejected one, because the designer cannot tell which half landed. */
 export async function importProducts(list: Product[]): Promise<Product[]> {
-  if (!Array.isArray(list)) throw new Error("list must be an array");
-  list.forEach(assertProduct);
-  if (list.length === 0) return fetchProducts();
-  const { organizationId, organizationKind } = await currentActor();
-  // The import screen refuses these rows by name (lib/catalog/csv.ts parseCsvImport); this is a
-  // request that skipped it.
-  if (organizationKind !== "supplier" && list.some((p) => isBuiltInCategory(p.category) || isSupplierCategory(p.category))) {
-    throw new Error("a built-in or supplier category takes no imported studio row");
-  }
-  // …and so are the numbers no row may be stored with — a negative size, a fractional count
-  // (./product-values.ts; QA PR-9): the import screen refuses such a LINE by name.
-  const problem = list.map(productProblem).find((p) => p !== null);
-  if (problem) throw new Error(`an imported row cannot be stored: ${problem}`);
-
-  // The rows are written as they came, but an image only if this studio uploaded it (QA PR-12): a
-  // sheet names none, a request may name anybody's.
-  await db().transaction(async (tx) => {
-    await tx.insert(products).values(list.map((p) => ({ ...toProductRow(p, organizationId), imageUrl: ownedFileUrl(p.imageUrl, organizationId), appearance: ownedAppearance(p.appearance, organizationId, p.category) ?? null })));
-    const variantRows = list.flatMap((p) => toVariantRows(p, organizationId)).map((v) => ({ ...v, imageUrl: ownedFileUrl(v.imageUrl, organizationId) }));
-    if (variantRows.length) await tx.insert(productVariants).values(variantRows);
-  });
-
-  revalidateCatalog();
+  // The write — its guards and its one transaction — is ./product-write.ts, shared with the AI tools.
+  await writeNewProducts(list);
   return fetchProducts();
 }

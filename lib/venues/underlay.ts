@@ -157,7 +157,7 @@ export function calibrateUnderlay(
   // Caught here rather than after the fact: the image is still on screen and the number is still in
   // the field, so the message can be about what was typed instead of about a plan that vanished.
   if (span < MIN_SPAN_MM || span > MAX_SPAN_MM || !Number.isFinite(span)) {
-    return { ok: false, reason: "הכיול נותן תוכנית בגודל לא סביר — בדקו את האורך שהוזן (במ״מ)" };
+    return { ok: false, reason: "הכיול נותן תוכנית בגודל לא סביר - בדקו את האורך שהוזן (במ״מ)" };
   }
 
   return { ok: true, underlay: scaleUnderlayAbout(u, factor, a), factor };

@@ -79,6 +79,7 @@ const TABLE: Partial<Record<SymbolKind, KindFields>> = {
     parts: {
       [ROOT]: ["material", "shine", "pattern", "relief"],
       base: GLASSY,
+      stem: GLASSY,
       shade: SHADE,
       "shade.outside": SHADE,
       // The lining: built once it says something; never relief of its own (it follows the outside's).
@@ -95,7 +96,7 @@ const TABLE: Partial<Record<SymbolKind, KindFields>> = {
     // relief only where the part is turned (a foot's lathe, a turned body) — a collar and a cup are
     // cylinders, never pressed; a single candle's foot is a plain disc (its own relief comes from the
     // frame's, which still reaches a foot that is turned).
-    parts: { [ROOT]: ["material", "shine", "pattern", "relief"], frame: GLASSY, base: SURFACE, neck: SURFACE, body: GLASSY, cup: SURFACE, arms: SURFACE, candles: SURFACE, guards: GLASSY, drops: SURFACE, shades: GLASSY },
+    parts: { [ROOT]: ["material", "shine", "pattern", "relief"], frame: GLASSY, base: SURFACE, neck: SURFACE, body: GLASSY, finial: SURFACE, cup: SURFACE, arms: SURFACE, candles: SURFACE, guards: GLASSY, drops: SURFACE, shades: GLASSY },
     styles: {
       // Glass sleeves on a metal frame, rods on a base: no glass frame to press a relief into.
       sleeves: { frame: SURFACE, body: SURFACE },
@@ -124,7 +125,7 @@ const TABLE: Partial<Record<SymbolKind, KindFields>> = {
     },
   },
   vase: {
-    parts: { [ROOT]: ["material", "shine", "pattern", "relief"], body: GLASSY, "body.outside": GLASSY, "body.inside": GLASSY, rim: SURFACE, handles: SURFACE },
+    parts: { [ROOT]: ["material", "shine", "pattern", "relief"], body: GLASSY, "body.outside": GLASSY, "body.inside": GLASSY, foot: GLASSY, rim: SURFACE, handles: SURFACE },
   },
   chandelier: {
     parts: {

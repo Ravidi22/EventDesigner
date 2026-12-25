@@ -21,9 +21,9 @@ import { Lock, MapPinOff } from "lucide-react";
 type Tone = "plan" | "measure";
 
 const BODY: Record<Tone, string> = {
-  plan: "האירוע משויך למתחם שלא שותף איתכם, ולכן התוכנית לא נטענת. אפשר להמשיך לעבוד על הפריטים — בעל הסטודיו יכול לשתף את המתחם מהגדרות › שיתוף מתחמים.",
+  plan: "האירוע משויך למתחם שלא שותף איתכם, ולכן התוכנית לא נטענת. אפשר להמשיך לעבוד על הפריטים - בעל הסטודיו יכול לשתף את המתחם מהגדרות › שיתוף מתחמים.",
   measure:
-    "האירוע משויך למתחם שלא שותף איתכם. פריטים הנמכרים לפי מטר — וילונות, שטיחים — מחושבים לפי מידות הקטלוג ולא לפי הקירות בפועל, ולכן הסכום עלול להיות נמוך מהאמיתי.",
+    "האירוע משויך למתחם שלא שותף איתכם. פריטים הנמכרים לפי מטר (וילונות, שטיחים) מחושבים לפי מידות הקטלוג ולא לפי הקירות בפועל, ולכן הסכום עלול להיות נמוך מהאמיתי.",
 };
 
 export function VenueAccessNotice({ tone = "plan", className = "" }: { tone?: Tone; className?: string }) {
@@ -61,7 +61,7 @@ export function VenueUnsetNotice({ className = "" }: { className?: string }) {
       <MapPinOff className="mt-0.5 h-4 w-4 shrink-0 text-muted" strokeWidth={1.8} aria-hidden="true" />
       <div className="min-w-0">
         <p className="font-semibold text-ink">לא נבחר מתחם לאירוע</p>
-        <p className="mt-1">הסקיצה מצוירת על תוכנית המתחם. בחרו מתחם ואזורים בפרטי האירוע — עד אז הדף ריק.</p>
+        <p className="mt-1">הסקיצה מצוירת על תוכנית המתחם. בחרו מתחם ואזורים בפרטי האירוע - עד אז הדף ריק.</p>
       </div>
     </div>
   );

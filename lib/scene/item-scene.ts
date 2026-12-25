@@ -67,6 +67,20 @@ export function isGlassy(product: Product | undefined): boolean {
   return !!crystals && crystals !== "none";
 }
 
+/** The categories whose pieces ARE light (DECIDE 2a of the supplier fidelity plan, 2026-12-18): a
+ *  chandelier, a lamp or a candlestick is photographed lit, so its 3D dialog opens on the studio
+ *  backdrop where its light reads — not on a daylit cream floor, where the mood turns the lamps off. */
+export const LIGHTING: ReadonlySet<string> = new Set(["chandeliers", "lamps", "candlesticks"]);
+// Category ids are plain strings (CategoryDef.id, lib/catalog/categories.ts — no union to type this
+// against), so item-scene.check.ts asserts every id here is a CATEGORY_BY_ID key: a renamed category
+// fails the check instead of silently dropping out of the studio default (PR #96 review).
+
+/** Does this row's 3D view open on the dark studio backdrop — glass and crystal, and every light? The
+ *  device's own choice (scene-pane.tsx useSceneBackdrop) still wins over it. */
+export function opensInStudio(product: Product | undefined): boolean {
+  return isGlassy(product) || (!!product && LIGHTING.has(product.category));
+}
+
 /** The one-item drawing. A table row is a table (its seats round it, as the room seats every
  *  table); a ceiling row hangs at its row's hang height under open sky; anything else — a table
  *  item too, whose own shape is what is being judged — stands on the floor at the origin. Drawn in
@@ -149,13 +163,16 @@ export function keepingPieces(scene: Scene): Scene {
 }
 
 /** The room and the place to look at it from, for `product` as it stands — in the shade `variantId`
- *  (absent = the pane's own, itemDocument). */
-export function itemScene(draft: Product, variantId?: string): { scene: Scene; focus: Viewpoint | null } {
+ *  (absent = the pane's own, itemDocument). `seams` is the item editor's OWN view (plan 2026-12-16 part
+ *  shapes 7, G1 b): a part a recipe builds inside its parent's one lathe (a traced lamp's stem) is built
+ *  apart, to be picked and reshaped — asked by editor/scene-view.tsx's caller alone; every other caller
+ *  builds what the room builds. */
+export function itemScene(draft: Product, variantId?: string, opts: { seams?: boolean } = {}): { scene: Scene; focus: Viewpoint | null } {
   const product = draft.id ? draft : { ...draft, id: DRAFT_ITEM_ID };
   const doc = itemDocument(product, variantId);
   const plan = itemPlan(product);
   return withResolved([product], () => {
-    const scene = keepingPieces(buildScene({ doc, plan, structure: plan.structure, settings: ITEM_SCENE_SETTINGS, author: true, railingAboveMm: null }));
+    const scene = keepingPieces(buildScene({ doc, plan, structure: plan.structure, settings: ITEM_SCENE_SETTINGS, author: true, railingAboveMm: null, ...(opts.seams ? { seams: true } : {}) }));
     const focus = focusViewpoint({
       doc,
       structure: plan.structure,

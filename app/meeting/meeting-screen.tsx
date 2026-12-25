@@ -38,7 +38,9 @@ import { SketchPickStage } from "./sketch-pick-stage";
 //
 // That also settles where glass can go, which is nowhere here — `.glass` is only ever legal over
 // the mesh or the accent gradient, and over a flat white bar it is decoration.
-export function MeetingScreen() {
+/** `owner`: the signed-in person owns the business — the quote stage's studio details are theirs to
+ *  edit (saveSettings is owner-only, EVE-162). */
+export function MeetingScreen({ owner = false }: { owner?: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
   // ⚠ DERIVE PRIMITIVES FROM `params`, NEVER DEPEND ON THE OBJECT. In dev, useSearchParams() hands
@@ -223,7 +225,7 @@ export function MeetingScreen() {
           </CanvasCard>
         )}
         {/* The room the client is about to be quoted for, from the inside (F-9.1): the designer's
-            /scene tab in its meeting frame — it opens in the client view (the curated camera and the
+            /scene tab in its meeting frame — it opens in the client view (the free camera and the
             client's bar, the panel put away); "תצוגת לקוח" off brings the designer's panel back. It edits nothing, so there is nothing for guarded() to keep
             the designer from leaving with unsaved. Only in a flow that turned it on (DEFAULT_FLOW
             does not list it). */}
@@ -242,7 +244,7 @@ export function MeetingScreen() {
             with two different shapes. */}
         {step.id === "quote" && event && (
           <CanvasCard>
-            <OutputsScreen frame="meeting" />
+            <OutputsScreen frame="meeting" owner={owner} />
           </CanvasCard>
         )}
       </main>
@@ -264,7 +266,7 @@ export function MeetingScreen() {
       <ConfirmDialog
         open={leaving !== null}
         title="הסקיצה לא נשמרה"
-        body="השינוי האחרון לא הגיע לשרת. אפשר להישאר ולנסות שוב מסרגל הכלים — או להמשיך, והשינוי עלול ללכת לאיבוד."
+        body="השינוי האחרון לא הגיע לשרת. אפשר להישאר ולנסות שוב מסרגל הכלים - או להמשיך, והשינוי עלול ללכת לאיבוד."
         confirmLabel="להמשיך בכל זאת"
         onConfirm={() => {
           const action = leaving;

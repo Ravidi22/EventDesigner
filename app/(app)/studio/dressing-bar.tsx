@@ -5,6 +5,7 @@ import { useState } from "react";
 import { AlignHorizontalSpaceAround, AlignVerticalSpaceAround, BookmarkPlus, Crosshair, LayoutGrid, Orbit, PaintRoller, AlignHorizontalDistributeCenter, WandSparkles, type LucideIcon } from "lucide-react";
 import { Bar, Note, PanelRow } from "@/components/inspector-bar";
 import { Popover } from "@/components/popover";
+import { Tooltip } from "@/components/tooltip";
 import { Button } from "@/components/button";
 import { NumberField } from "@/components/number-field";
 import { InspectorDivider } from "@/components/plan-canvas";
@@ -17,6 +18,9 @@ import type { HeightWave } from "@/lib/studio/hang-over";
 // there, for whatever is selected ON the table (a candlestick's shade, the cloth), and this is about
 // the table as a whole — how its items stand, and which other tables should look like it.
 
+/** The "דפוס" chip's name: its tooltip and what a screen reader says. */
+const PATTERN_LABEL = "החלת העיצוב על שולחנות נוספים";
+
 const ACTIONS: { kind: ArrangeKind; icon: LucideIcon; label: string }[] = [
   { kind: "center", icon: Crosshair, label: "למרכז" },
   { kind: "row", icon: AlignHorizontalSpaceAround, label: "בשורה" },
@@ -28,6 +32,7 @@ export function DressingBar({
   title,
   count,
   hungCount = 0,
+  setting = false,
   selectedCount,
   arranged,
   onArrange,
@@ -35,7 +40,7 @@ export function DressingBar({
   spread,
   onSpread,
   onAbove,
-  picker,
+  onPattern,
   designs,
   onClose,
 }: {
@@ -44,6 +49,9 @@ export function DressingBar({
   count: number;
   /** …and hung over it (Placement.over) — arranged by the same actions, in the same frame. */
   hungCount?: number;
+  /** The table (or its block) wears a place setting — a design the דפוס carries too (EVE-132's
+   *  carrySetting), so a table dressed with a setting alone has something to apply. */
+  setting?: boolean;
   /** Of them, selected — the arrange actions act on these when there are two or more. */
   selectedCount: number;
   arranged: boolean;
@@ -56,8 +64,8 @@ export function DressingBar({
   onSpread?: (count: number, wave?: HeightWave | null) => void;
   /** One of the selected HUNG item above each item set out on the table. */
   onAbove?: (wave?: HeightWave | null) => void;
-  /** The "which tables" panel (TablePatternPicker), already bound to this table. */
-  picker: ReactNode;
+  /** Opens the דפוס dialog (ApplyTablesDialog, EVE-148) for this table's whole design. */
+  onPattern: () => void;
   /** The saved table designs (TableDesignsPanel), bound to this table. */
   designs: ReactNode;
   onClose: () => void;
@@ -66,14 +74,30 @@ export function DressingBar({
   const scopeOf = (kind: ArrangeKind) =>
     selectedCount >= 2 ? `${selectedCount} הנבחרים` : selectedCount === 1 && kind === "center" ? "הפריט הנבחר" : "כל הפריטים";
   const any = count + hungCount;
+  // What the דפוס would carry: what is on and over the table, and its place setting (PR #115
+  // review: a table wearing a setting alone was told it had no design).
+  const bare = any === 0 && !setting;
+  const patternChip = (
+    <button
+      type="button"
+      disabled={bare}
+      aria-haspopup="dialog"
+      onClick={onPattern}
+      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-ink-soft transition-colors hover:bg-accent-tint hover:text-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
+    >
+      <LayoutGrid className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+      <span className="sr-only">{PATTERN_LABEL}</span>
+      <span>דפוס</span>
+    </button>
+  );
   return (
     <Bar
       icon={PaintRoller}
       title={title}
       facts={
         any === 0
-          ? "גררו פריטי עיצוב מהקטלוג אל השולחן — או מעליו"
-          : `${count} על השולחן${hungCount ? ` · ${hungCount} מעליו` : ""} · ${arranged ? "מסודר ביד" : "סידור אוטומטי"} · גרירה או חיצים מזיזים (Shift — צעד גדול) · Esc ליציאה`
+          ? "גררו פריטי עיצוב מהקטלוג אל השולחן - או מעליו"
+          : `${count} על השולחן${hungCount ? ` · ${hungCount} מעליו` : ""} · ${arranged ? "מסודר ביד" : "סידור אוטומטי"} · גרירה או חיצים מזיזים (Shift - צעד גדול) · Esc ליציאה`
       }
       onClose={onClose}
     >
@@ -83,7 +107,7 @@ export function DressingBar({
           type="button"
           disabled={any === 0}
           onClick={() => onArrange(kind)}
-          title={`${label} — ${scopeOf(kind)}`}
+          title={`${label} - ${scopeOf(kind)}`}
           className="inline-flex items-center gap-1.5 rounded-sm px-2 py-1 text-xs font-semibold text-ink-soft transition-colors hover:bg-accent-tint hover:text-accent disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Icon className="h-3.5 w-3.5" strokeWidth={2} />
@@ -94,7 +118,7 @@ export function DressingBar({
         type="button"
         disabled={!arranged}
         onClick={onAuto}
-        title="חזרה לסידור האוטומטי — הפריטים מסתדרים לפי צורת השולחן"
+        title="חזרה לסידור האוטומטי - הפריטים מסתדרים לפי צורת השולחן"
         className="inline-flex items-center gap-1.5 rounded-sm px-2 py-1 text-xs font-semibold text-ink-soft transition-colors hover:bg-accent-tint hover:text-accent disabled:cursor-not-allowed disabled:opacity-40"
       >
         <WandSparkles className="h-3.5 w-3.5" strokeWidth={2} />
@@ -105,9 +129,12 @@ export function DressingBar({
       <Popover label="עיצובי שולחן" icon={BookmarkPlus} value="עיצובים" panelClassName="w-72" side="bottom">
         {designs}
       </Popover>
-      <Popover label="החלת העיצוב על שולחנות" icon={LayoutGrid} value="דפוס" panelClassName="w-72" side="bottom" disabled={any === 0}>
-        {picker}
-      </Popover>
+      {/* The bar's chip look (Popover's "chip" trigger), opening the dialog rather than a panel.
+          Disabled, it still says what it is and why (PR #107 review): a disabled button gets no
+          pointer events, so it is wrapped in a span that takes them, as IconButton does. */}
+      <Tooltip label={bare ? `${PATTERN_LABEL} - אין עדיין עיצוב על השולחן` : PATTERN_LABEL} describe={false}>
+        {bare ? <span className="inline-flex shrink-0 cursor-not-allowed [&>button]:pointer-events-none">{patternChip}</span> : patternChip}
+      </Tooltip>
     </Bar>
   );
 }
@@ -128,7 +155,7 @@ export interface SpreadSubject {
 export function WaveFields({ on, a, b, onOn, onA, onB }: { on: boolean; a: number; b: number; onOn: (v: boolean) => void; onA: (cm: number) => void; onB: (cm: number) => void }) {
   return (
     <>
-      <SwitchRow checked={on} onChange={onOn} label="גבהים לסירוגין" hint="הראשון, השלישי, החמישי… בגובה א׳; השאר בגובה ב׳ — שורה שעולה ויורדת." />
+      <SwitchRow checked={on} onChange={onOn} label="גבהים לסירוגין" hint="הראשון, השלישי, החמישי… בגובה א׳; השאר בגובה ב׳ - שורה שעולה ויורדת." />
       {on && (
         <PanelRow label="גובה א׳ / ב׳ (ס״מ)">
           <NumberField aria-label="גובה א׳ בס״מ" decimals={0} min={30} max={3000} value={a} onChange={onA} className="w-20" />
@@ -164,7 +191,7 @@ function SpreadPopover({ spread, onSpread, onAbove }: { spread: SpreadSubject | 
             <NumberField id="spread-count" aria-label="כמה" decimals={0} min={1} max={24} value={n} onChange={(v) => setTyped(Math.max(1, Math.min(24, Math.round(v))))} className="w-20" />
           </PanelRow>
           <Note>
-            {`${n} × ${spread.name} ${spread.overhead ? "מעל השולחן" : "על השולחן"}, במרווחים שווים לאורך קו האמצע של השולחן — גם סביב קשת. עותקים נוספים או מוסרים לפי הכמות; שאר הפריטים נשארים במקומם.`}
+            {`${n} × ${spread.name} ${spread.overhead ? "מעל השולחן" : "על השולחן"}, במרווחים שווים לאורך קו האמצע של השולחן - גם סביב קשת. עותקים נוספים או מוסרים לפי הכמות; שאר הפריטים נשארים במקומם.`}
           </Note>
           {spread.overhead && <WaveFields on={waveOn} a={aCm} b={bCm} onOn={setWaveOn} onA={setA} onB={setB} />}
           <Button size="sm" className="mt-2 w-full" onClick={() => onSpread(n, wave)}>
