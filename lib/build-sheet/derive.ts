@@ -27,7 +27,7 @@ import type { Product } from "@/lib/catalog/types";
 import { symbolOf, type SymbolKind } from "@/lib/catalog/symbols";
 import { itemScene } from "@/lib/scene/item-scene";
 import { FLAT_THICKNESS } from "@/lib/scene/sweep";
-import { NON_VISUAL_PART_KEYS } from "@/lib/scene/parity";
+import { NON_VISUAL_PART_KEYS } from "@/lib/scene/parity-keys";
 import { radiusAt } from "@/lib/scene/part-forms";
 import { endRadii } from "@/lib/scene/shell-copies";
 import { STONE_LINK_MM } from "@/lib/scene/stone-parts";
