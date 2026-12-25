@@ -18,7 +18,7 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { actReadOnlyForScript, markReadOnly } from "@/lib/db/read-only";
+import { markReadOnly } from "@/lib/db/read-only";
 import { organizationClosures, organizations, users } from "@/lib/db/schema";
 import { closureState } from "@/lib/account/rules";
 import { operatorOf } from "@/lib/access/gate";
@@ -139,7 +139,8 @@ export async function sessionIgnoringView(): Promise<Session | null> {
 }
 
 /** The business an operator is viewing, as its owner, or null. Marks the request read-only before it
- *  answers: from the moment anyone in this request is told "you are the owner", nothing can write. */
+ *  answers: from the moment anyone in this request is told "you are the owner", every db() it asks for
+ *  refuses writes (Better Auth's own handle, which refreshes the OPERATOR's session row, is not db()). */
 async function viewedAs(real: Session): Promise<Session | null> {
   if (actingAiConnection()) return null;
   if (!operatorOf(real)) return null;
@@ -150,8 +151,9 @@ async function viewedAs(real: Session): Promise<Session | null> {
   const owner = await scriptSession(view.ownerId);
   if (!owner) return null;
   const org = await organizationOf(view.organizationId);
-  if (scriptUser) actReadOnlyForScript(true);
-  else markReadOnly();
+  // One path for a request and a script (a script's view runs inside asOneRequestForScript): it THROWS
+  // where there is no request to mark, so a view never answers unmarked.
+  markReadOnly();
   return {
     userId: owner.id,
     kind: "studio",
