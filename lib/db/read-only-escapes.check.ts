@@ -26,7 +26,8 @@
 //    and must pass the screen. A planted table with a column named "set" shows the half can fail.
 //
 // Comments count too: reword a comment rather than allow-list a file. A role with SELECT-only grants
-// for the read pool would make SQL unable to undo it at all; until that exists, this is the rule.
+// for the read pool would make writes impossible even outside a read-only transaction (it would not
+// stop session changes: lib/db/read-only-pool.ts says why); until that exists, this is the rule.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { drizzle } from "drizzle-orm/postgres-js";

@@ -14,7 +14,9 @@
 // set_config(), a COMMIT inside a transaction, and two statements in one string (the review); a
 // COMMIT or SET behind a leading `;` (`;commit` is COMMIT to Postgres), set_config() behind a comment
 // or a U& escape, LISTEN, a session advisory lock, a WITH HOLD cursor, DEALLOCATE, LOAD and NOTIFY
-// (the re-review). Where the session would show it, the session is checked from outside afterwards.
+// (the re-review); the same set_config() and lock inside the query TEXT of a built-in that runs it,
+// query_to_xml and its kin, ts_stat and ts_rewrite (the re-check). Where the session would show it,
+// the session is checked from outside afterwards.
 //
 // A db:verify script and not a check:* — it needs a Postgres, and CI's `checks` job has none.
 //
@@ -121,6 +123,15 @@ async function main() {
     ["select E'\\''", "an E'' string"],
     ["select 'a\\b'", "a backslash in a string"],
     ["select 'never closed", "an unterminated string"],
+    // The re-check: built-ins that run a query handed to them as text, which the screen never reads.
+    ["select query_to_xml('select 1', true, false, '')", "QUERY_TO_XML"],
+    ["select query_to_xmlschema('select 1', true, false, '')", "QUERY_TO_XMLSCHEMA"],
+    ["select query_to_xml_and_xmlschema('select 1', true, false, '')", "QUERY_TO_XML_AND_XMLSCHEMA"],
+    ["select cursor_to_xml('c', 1, true, false, '')", "CURSOR_TO_XML"],
+    ["select * from ts_stat('select 1')", "TS_STAT"],
+    ["select ts_rewrite('a'::tsquery, 'select 1')", "TS_REWRITE"],
+    ["select * from dblink('x', 'select 1') as t(a int)", "DBLINK"],
+    ["select * from crosstab('select 1')", "CROSSTAB"],
   ] as const) {
     assert(refusedStatement(q) === want, `refuses ${JSON.stringify(q.slice(0, 48))} (${want})`, refusedStatement(q));
   }
@@ -247,6 +258,23 @@ async function main() {
       const tryLock = await refusedWith(() => db().execute(sql.raw(`select pg_try_advisory_lock(${key + 1})`)));
       const heldTry = await advisoryHeld(outside, key + 1);
       assert(!!tryLock?.includes(BY_POOL) && heldTry === 0, "…and pg_try_advisory_lock", tryLock ? `${heldTry} held` : `it went through; ${heldTry} still held`);
+
+      // The re-check: the same session changes inside the query TEXT of a built-in that runs it. The
+      // inner query runs in the same read-only transaction (no write), but its session state stays.
+      const throughText = [
+        ["select query_to_xml('select set_config(''application_name'', ''%'', false)', true, false, '')", `eve-ro-d-${stamp}`, "query_to_xml"],
+        ["select query_to_xml_and_xmlschema('select set_config(''application_name'', ''%'', false)', true, false, '')", `eve-ro-e-${stamp}`, "query_to_xml_and_xmlschema"],
+        ["select * from ts_stat('select to_tsvector(set_config(''application_name'', ''%'', false))')", `eve-ro-f-${stamp}`, "ts_stat"],
+        ["select ts_rewrite('a'::tsquery, 'select ''a''::tsquery, ''b''::tsquery from (select set_config(''application_name'', ''%'', false)) s')", `eve-ro-g-${stamp}`, "ts_rewrite"],
+      ] as const;
+      for (const [form, name, what] of throughText) {
+        const r = await refusedWith(() => db().execute(sql.raw(form.replace("%", name))));
+        const left = await sessionsNamed(outside, name);
+        assert(!!r?.includes(BY_POOL) && left === 0, `set_config() inside ${what}'s query text is refused, and no session carries the name`, r ? `${left} session(s) carry it` : `it went through; ${left} session(s) now carry it`);
+      }
+      const textLock = await refusedWith(() => db().execute(sql.raw(`select query_to_xml('select pg_advisory_lock(${key + 2})', true, false, '')`)));
+      const heldText = await advisoryHeld(outside, key + 2);
+      assert(!!textLock?.includes(BY_POOL) && heldText === 0, "a session advisory lock inside query_to_xml's query text is refused, and none is held after its transaction", textLock ? `${heldText} held` : `it went through; ${heldText} still held after COMMIT`);
 
       for (const [q, what] of [
         ["listen eve_ro_verify", "LISTEN"],

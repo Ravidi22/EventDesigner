@@ -24,20 +24,30 @@
 //     hide a word from it. Then string literals are dropped and double quotes removed (so
 //     `"set_config"(` reads `set_config(`), leading blanks and semicolons are skipped (`;commit` is
 //     COMMIT to Postgres), and the statement is refused if its first word ends or opens a transaction,
-//     or if any word names a session change. An UPDATE is refused here too (its SET), before
-//     Postgres would refuse it.
+//     or if any word names a session change, or names a built-in that RUNS a query given as text
+//     (query_to_xml and its kin, ts_stat, ts_rewrite, cursor_to_xml…): the screen drops string
+//     contents, so the query inside such a string is never read (PR #118 re-check). An UPDATE is
+//     refused here too (its SET), before Postgres would refuse it.
 //  3. One statement per call: every query goes by the extended protocol, which refuses
 //     `select 1; commit; insert …` outright ("cannot insert multiple commands into a prepared
 //     statement"). And only what drizzle uses exists here: `unsafe`, `begin`, `savepoint`, `options`.
 //     The tagged template, `reserve`, `listen` and `file` are absent, so a caller of `db().$client`
 //     fails rather than slips past.
 //
-// What is NOT covered: SQL that calls an existing database function which itself changes the session
-// (the screen reads the statement, not what a function does). None in this schema does; a Postgres
-// role with SELECT-only grants for this pool would close that too, and is the next layer if it ever
-// matters. Proved by npm run db:verify:read-only (every escape both reviews found, tried and refused,
-// with the session checked afterwards) and check:read-only-escapes (every table's drizzle SELECT
-// passes the screen).
+// What does NOT hold: a database function can still change the session, whether one of ours that
+// calls set_config or takes a session lock (none in this schema does) or a built-in that runs query
+// text which is not named below. The screen reads the statement, not what a function does. A Postgres
+// role with SELECT-only grants would NOT close that: EXECUTE on set_config and the advisory locks is
+// PUBLIC's (tried on PG 18: such a role sets application_name and holds a session lock). What would:
+// a direct, unpooled connection for this pool (so a session's state never reaches another client), or
+// revoking EXECUTE on those functions from PUBLIC. Neither is needed while no function of ours does it.
+// Proved by npm run db:verify:read-only (every escape the reviews found, tried and refused, with the
+// session checked afterwards from a connection of its own) and check:read-only-escapes (every
+// table's drizzle SELECT passes the screen).
+//
+// A read must not use, or it fails ONLY under a view: a backslash in a literal (so no regex literal:
+// pass the pattern as a parameter), a comment, a dollar-quoted, E'' or U& string, a `$` in an unquoted
+// name, or an unquoted name ending in `u` right before `&` (write `"menu" &&` or `menu &&`).
 import type postgres from "postgres";
 
 type Sql = postgres.Sql;
@@ -49,10 +59,22 @@ type Runner = <T>(work: Work<T>) => Promise<T>;
  *  `do` is in `ON CONFLICT DO NOTHING`. */
 const REFUSED_FIRST = new Set(["commit", "end", "rollback", "abort", "begin", "start", "savepoint", "release", "do", "call"]);
 
-/** Words refused ANYWHERE in the statement: each changes the session, or acts when the transaction
- *  commits. The `_xact` advisory locks end with their transaction and stay allowed. */
-const SESSION_WORDS =
-  /\b(set_config|set|reset|discard|prepare|deallocate|declare|listen|unlisten|notify|pg_notify|load|pg_(?:try_)?advisory_lock(?:_shared)?|pg_advisory_unlock(?:_shared|_all)?)\b/i;
+/** Words refused ANYWHERE in the statement: each changes the session, acts when the transaction
+ *  commits, or runs a query handed to it as TEXT (which the screen, dropping string contents, never
+ *  reads): the xml exports of a query or a cursor, ts_stat and ts_rewrite, and the extension query
+ *  runners dblink, crosstab and connectby, should one ever be installed. The `_xact` advisory locks
+ *  end with their transaction and stay allowed. */
+const SESSION_WORDS = new RegExp(
+  "\\b(" +
+    [
+      "set_config|set|reset|discard|prepare|deallocate|declare|listen|unlisten|notify|pg_notify|load",
+      "pg_(?:try_)?advisory_lock(?:_shared)?|pg_advisory_unlock(?:_shared|_all)?",
+      "query_to_xml(?:schema|_and_xmlschema)?|cursor_to_xml(?:schema)?|ts_stat|ts_rewrite",
+      "dblink\\w*|crosstab\\d*|connectby",
+    ].join("|") +
+    ")\\b",
+  "i",
+);
 
 /** A character that continues a name in Postgres (so `date'…'` is a name and a string, not E''). */
 const NAME_CHAR = /[A-Za-z0-9_$\u0080-￿]/;
