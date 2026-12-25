@@ -10,14 +10,24 @@
 # does not restore, when a table is missing, or when the business tables come back empty.
 #
 # Three ways it runs:
-#   nightly / "Run workflow"   production, with the secrets below. Until they are set it does
-#                              nothing and says so (a warning, not a failure, so it can be merged
-#                              before the bucket exists).
+#   nightly / "Run workflow"   production, in the `production-backup` environment, with the secrets
+#                              below. Until they are set it does nothing and says so: a warning, not
+#                              a failure, so it could be merged before the bucket existed. Once
+#                              BACKUP_REQUIRED is true, that same "off" FAILS the run (EVE-181).
 #   a pull request that touches this file or drizzle/   a REHEARSAL: the same steps over an empty database built
-#                              from the migrations. Nothing leaves the runner. This is how a change
-#                              to the backup is tested before it is trusted.
+#                              from the migrations, in no environment, so with no secret. Nothing
+#                              leaves the runner. This is how a change to the backup is tested
+#                              before it is trusted.
 #
-# Secrets (repository → Settings → Secrets and variables → Actions):
+# The repository is PUBLIC, and so are its Actions logs and run summaries: a production run prints
+# that its checks passed, never production's row counts or sizes, and masks the database's host.
+#
+# Secrets: environment secrets of `production-backup` (Settings → Environments), NEVER repository
+# secrets. A pull request, a "Run workflow" from a branch, or any workflow a branch adds runs that
+# branch's own copy of the workflows, and gets every repository secret. An environment's secrets
+# reach only a job that names it, and its "Deployment branches" rule (master only) refuses a branch
+# or a pull request that does (EVE-181). Create the environment before this file reaches master: a
+# workflow that names a missing environment creates it, with no rules.
 #   BACKUP_DATABASE_URL          production's DIRECT Neon address (not the -pooler host)
 #   BACKUP_R2_ACCOUNT_ID         the Cloudflare account id
 #   BACKUP_R2_ACCESS_KEY_ID      an R2 token that may WRITE the backup bucket and READ the photo bucket
@@ -25,9 +35,12 @@
 #   BACKUP_R2_BUCKET             a bucket of its own, with NO public access and no custom domain —
 #                                the photo bucket is public to anyone holding a URL, so a dump stored
 #                                there would be a download link to every client's details
-# Variables (same page, "Variables" tab), both optional:
+# Repository variables (Settings → Secrets and variables → Actions → "Variables"), all optional:
 #   BACKUP_R2_JURISDICTION       eu — when the buckets were created under a jurisdiction
 #   BACKUP_MEDIA_BUCKET          the photo bucket's name, to copy it too
+#   BACKUP_REQUIRED              true — set it once the secrets are in: from then on a scheduled or
+#                                manual run that finds them missing fails, and GitHub mails the owner,
+#                                instead of a green run that backed nothing up
 #
 # Retention is the bucket's own rule, not this file's: set a lifecycle rule on the backup bucket
 # that deletes objects under db/ after 30 days. The photo copy is never pruned — a photo deleted
@@ -38,7 +51,8 @@ name: Backup
 
 on:
   schedule:
-    # 03:17 or 04:17 in Israel. Not on the hour: GitHub's scheduler is busiest then and drops runs.
+    # Asked for 01:17 UTC. Not on the hour: GitHub's scheduler is busiest then and drops runs. It
+    # starts scheduled runs late all the same: 06:32 to 07:43 UTC from 20 to 25 December 2026.
     - cron: "17 1 * * *"
   workflow_dispatch:
   pull_request:
@@ -61,16 +75,22 @@ env:
 
 jobs:
   backup:
-    runs-on: ubuntu-latest
+    # Pinned, not ubuntu-latest: the next image comes as a pull request, rehearsed, instead of as a
+    # failed night (EVE-181).
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
+    # Production's credentials are environment secrets of `production-backup`, which only master may
+    # use. A pull request names no environment (an empty name is none), so a rehearsal has no
+    # secret to read whatever its branch's copy of this file says (EVE-181).
+    environment: ${{ github.event_name != 'pull_request' && 'production-backup' || '' }}
     # No service container (EVE-178): the Postgres the dump is restored into comes from the same PGDG
     # apt repository as pg_dump and pg_restore, below. Its image used to be pulled anonymously from
     # Amazon's public mirror, and both that and Docker Hub throttle GitHub's shared runners ("Data limit
     # exceeded" failed ci.yml's isolation on 2026-12-25, EVE-174). A service container also starts
     # before any step, so even a run that backs nothing up pulled it.
     # No secret at job level (EVE-178). Each BACKUP_ secret is given only to the steps that use it,
-    # and only in a production run: a rehearsal runs `npm ci` and the migrations, and on a pull
-    # request from this repository GitHub would hand those steps every secret in a job-level env.
+    # and only in a production run. A rehearsal is in no environment, so it has none to give, and the
+    # steps that run `npm ci` and the migrations get nothing either way.
     env:
       R2_JURISDICTION: ${{ vars.BACKUP_R2_JURISDICTION }}
       MEDIA_BUCKET: ${{ vars.BACKUP_MEDIA_BUCKET }}
@@ -83,24 +103,42 @@ jobs:
         id: mode
         env:
           # Whether all five secrets are set, as true or false: this step never holds a secret's value.
+          # In a production run they are the `production-backup` environment's; a pull request is in
+          # no environment, and is a rehearsal whatever this says.
           BACKUP_CONFIGURED: ${{ secrets.BACKUP_DATABASE_URL != '' && secrets.BACKUP_R2_ACCOUNT_ID != '' && secrets.BACKUP_R2_ACCESS_KEY_ID != '' && secrets.BACKUP_R2_SECRET_ACCESS_KEY != '' && secrets.BACKUP_R2_BUCKET != '' }}
+          # A repository variable, not a secret: once true, "off" fails the run (EVE-181).
+          BACKUP_REQUIRED: ${{ vars.BACKUP_REQUIRED }}
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             echo "mode=rehearsal" >> "$GITHUB_OUTPUT"
             echo "Rehearsal: an empty database built from the migrations. Nothing leaves this runner."
           elif [ "$BACKUP_CONFIGURED" != "true" ]; then
             echo "mode=off" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Backup is not set up::One or more BACKUP_ secrets are missing, so production was NOT backed up. See the top of .github/workflows/backup.yml."
+            MISSING="One or more BACKUP_ secrets are missing from the production-backup environment, so production was NOT backed up. See the top of .github/workflows/backup.yml."
+            echo "### Backup — off" >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "⚠ $MISSING" >> "$GITHUB_STEP_SUMMARY"
+            # Green while the backup was never set up; red once it was (a deleted secret, a renamed
+            # environment): GitHub mails the owner only for a failed run. "True" or " true" counts too.
+            if [ "$(printf '%s' "$BACKUP_REQUIRED" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')" = "true" ]; then
+              echo "::error title=Backup is off::$MISSING BACKUP_REQUIRED is true, so this run fails."
+              exit 1
+            fi
+            echo "::warning title=Backup is not set up::$MISSING"
           else
             echo "mode=production" >> "$GITHUB_OUTPUT"
           fi
 
+      # Only a rehearsal reads the repository (its migrations and package-lock.json); a production
+      # run's steps are all in this file. No token left in .git/config while npm ci and drizzle-kit run.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        if: steps.mode.outputs.mode != 'off'
+        if: steps.mode.outputs.mode == 'rehearsal'
+        with:
+          persist-credentials: false
 
-      # pg_dump must be at least as new as the server it reads; the runner ships an older one. The
-      # server the dump is restored into comes from the same repository: one source, one build of 18,
-      # and nothing from npm in a job that holds production's credentials.
+      # pg_dump must be at least as new as the server it reads: major 18 from PGDG, not whatever the
+      # image happens to ship. The server the dump is restored into comes from the same repository:
+      # one source, one build of 18, and nothing from npm in a job that holds production's credentials.
       - name: PostgreSQL 18
         if: steps.mode.outputs.mode != 'off'
         run: |
@@ -110,8 +148,8 @@ jobs:
           sudo apt-get install -y postgresql-common >/dev/null
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
           sudo apt-get install -y postgresql-18 postgresql-client-18 >/dev/null
-          # The package creates and starts a cluster of its own, and the runner has a PostgreSQL 16 of
-          # its own: stop them all, so port 5432 is free for the job's cluster below.
+          # The package creates and starts a cluster of its own, and the image may ship one too: stop
+          # any packaged cluster, so port 5432 is free for the job's cluster below.
           sudo systemctl stop postgresql || true
           pg_lsclusters --no-header | awk '$4 ~ /^online/ { print $1, $2 }' | while read -r version name; do
             sudo pg_ctlcluster "$version" "$name" stop
@@ -152,7 +190,7 @@ jobs:
         env:
           DATABASE_URL: postgres://eve:eve@127.0.0.1:5432/eve
         run: |
-          # No dependency's install script is needed to migrate (npm 11 skips unapproved ones anyway).
+          # No dependency's install script is needed to migrate.
           npm ci --ignore-scripts
           npm run db:migrate
 
@@ -165,6 +203,11 @@ jobs:
           BACKUP_DATABASE_URL: ${{ steps.mode.outputs.mode == 'production' && secrets.BACKUP_DATABASE_URL || '' }}
         run: |
           set -euo pipefail
+          # The secret is the whole URL, so the host alone is not masked, and a failed connection
+          # prints it in a public log (EVE-181).
+          if [ "$MODE" = "production" ]; then
+            echo "::add-mask::$(printf '%s' "$BACKUP_DATABASE_URL" | sed -E 's#^[^@]*@([^/:?]*).*#\1#')"
+          fi
           pg_dump --version
           SOURCE="$BACKUP_DATABASE_URL"
           [ "$MODE" = "rehearsal" ] && SOURCE="$LOCAL/eve"
@@ -174,7 +217,8 @@ jobs:
           # Custom format: compressed, and pg_restore can take one table out of it.
           pg_dump --format=custom --no-owner --no-privileges --schema=public --schema=drizzle --file "$FILE" "$SOURCE"
           echo "file=$FILE" >> "$GITHUB_OUTPUT"
-          ls -l "$FILE"
+          # A rehearsal's size is an empty schema's; production's would tell a public log how much it holds.
+          if [ "$MODE" = "rehearsal" ]; then ls -l "$FILE"; else echo "dumped $FILE"; fi
 
       - name: Restore it, and compare
         if: steps.mode.outputs.mode != 'off'
@@ -186,6 +230,11 @@ jobs:
           BACKUP_DATABASE_URL: ${{ steps.mode.outputs.mode == 'production' && secrets.BACKUP_DATABASE_URL || '' }}
         run: |
           set -euo pipefail
+          # The secret is the whole URL, so the host alone is not masked, and a failed connection
+          # prints it in a public log (EVE-181).
+          if [ "$MODE" = "production" ]; then
+            echo "::add-mask::$(printf '%s' "$BACKUP_DATABASE_URL" | sed -E 's#^[^@]*@([^/:?]*).*#\1#')"
+          fi
           SOURCE="$BACKUP_DATABASE_URL"
           [ "$MODE" = "rehearsal" ] && SOURCE="$LOCAL/eve"
           psql "$LOCAL/eve" -v ON_ERROR_STOP=1 -qc "create database eve_restore"
@@ -214,21 +263,28 @@ jobs:
           MIGRATIONS=$(psql "$LOCAL/eve_restore" -Atc "select count(*) from drizzle.__drizzle_migrations")
           ORGS=$(awk '$1 == "organizations" { print $2 }' counts.restored)
           USERS=$(awk '$1 == "users" { print $2 }' counts.restored)
-          echo "organizations=$ORGS users=$USERS migrations=$MIGRATIONS frozen-trigger=$FROZEN"
+          # Production's row counts stay out of the public log and summary: only that each check passed.
+          [ "$MODE" = "rehearsal" ] && echo "organizations=$ORGS users=$USERS migrations=$MIGRATIONS frozen-trigger=$FROZEN"
           [ "$FROZEN" = "1" ] || { echo "::error title=Backup::The billing-document trigger did not come back."; exit 1; }
           [ "$MIGRATIONS" -gt 0 ] || { echo "::error title=Backup::The migrations record came back empty."; exit 1; }
           if [ "$MODE" = "production" ]; then
             [ "$ORGS" -gt 0 ] && [ "$USERS" -gt 0 ] || { echo "::error title=Backup::Production restored with no businesses or no people."; exit 1; }
+            echo "checks passed: the source's $(wc -l < tables.restored) tables, $MIGRATIONS migrations recorded, the billing-document trigger, at least one business and one person"
           fi
 
           {
             echo "### Backup — $MODE"
             echo ""
-            echo "\`$FILE\` · $(du -h "$FILE" | cut -f1) · $(wc -l < tables.restored) tables · $MIGRATIONS migrations · restored and compared"
-            echo ""
-            echo "| table | rows |"
-            echo "|---|---|"
-            sort -k2 -n -r counts.restored | head -15 | awk '{ print "| " $1 " | " $2 " |" }'
+            if [ "$MODE" = "rehearsal" ]; then
+              echo "\`$FILE\` · $(du -h "$FILE" | cut -f1) · $(wc -l < tables.restored) tables · $MIGRATIONS migrations · restored and compared"
+              echo ""
+              echo "| table | rows |"
+              echo "|---|---|"
+              sort -k2 -n -r counts.restored | head -15 | awk '{ print "| " $1 " | " $2 " |" }'
+            else
+              # Public, like the log: that the checks passed, not what production holds.
+              echo "\`$FILE\` · $(wc -l < tables.restored) tables · $MIGRATIONS migrations · restored and compared: every check passed"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the dump
@@ -244,7 +300,8 @@ jobs:
           ENDPOINT="https://${R2_ACCOUNT_ID}.${R2_JURISDICTION:+${R2_JURISDICTION}.}r2.cloudflarestorage.com"
           aws s3 cp "$FILE" "s3://${R2_BUCKET}/db/${FILE}" --endpoint-url "$ENDPOINT" --only-show-errors
           # Read it back: an upload that "succeeded" into the wrong place is the failure this catches.
-          aws s3 ls "s3://${R2_BUCKET}/db/${FILE}" --endpoint-url "$ENDPOINT"
+          # Its exit code is the check; its line (the size) stays out of the public log.
+          aws s3 ls "s3://${R2_BUCKET}/db/${FILE}" --endpoint-url "$ENDPOINT" >/dev/null
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "Stored as \`db/${FILE}\` in the backup bucket." >> "$GITHUB_STEP_SUMMARY"
 
@@ -260,5 +317,6 @@ jobs:
           set -euo pipefail
           ENDPOINT="https://${R2_ACCOUNT_ID}.${R2_JURISDICTION:+${R2_JURISDICTION}.}r2.cloudflarestorage.com"
           aws s3 sync "s3://${MEDIA_BUCKET}" "s3://${R2_BUCKET}/media" --endpoint-url "$ENDPOINT" --only-show-errors
-          COUNT=$(aws s3 ls "s3://${R2_BUCKET}/media/" --recursive --endpoint-url "$ENDPOINT" | wc -l)
-          echo "Photos in the copy: $COUNT" >> "$GITHUB_STEP_SUMMARY"
+          # Read back as before (a copy with nothing in it fails here); the count stays out of the public summary.
+          aws s3 ls "s3://${R2_BUCKET}/media/" --recursive --endpoint-url "$ENDPOINT" >/dev/null
+          echo "The photo copy is up to date." >> "$GITHUB_STEP_SUMMARY"
