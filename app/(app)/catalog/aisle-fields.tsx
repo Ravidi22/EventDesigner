@@ -62,6 +62,8 @@ export function AisleFields({
   spec,
   layout,
   onChange,
+  onLive,
+  onCommit,
   idPrefix,
 }: {
   /** The answers in force (a placement's own over its row's). */
@@ -69,9 +71,16 @@ export function AisleFields({
   /** As it is laid now — read back under the fields. */
   layout?: AisleLayout;
   onChange: (patch: Partial<AisleSpec>) => void;
+  /** The runner's colour dragged in the picker: each frame, then its end (lib/colour/live-writes.ts).
+   *  The studio passes both, so the drag is ONE undo step; the catalog's drawer, a form with no
+   *  undo, takes each frame as a change. */
+  onLive?: (patch: Partial<AisleSpec>) => void;
+  onCommit?: () => void;
   idPrefix: string;
 }) {
   const runner = spec.runner === false ? null : (spec.runner ?? {});
+  /** The runner's colour as a patch: the row's default colour is stored as absent. */
+  const runnerColour = (c: string | undefined): Partial<AisleSpec> => ({ runner: { ...runner, colour: c && c.toLowerCase() !== AISLE_RUNNER_COLOUR ? c : undefined } });
   const cm = (mm: number) => Math.round(mm / 10);
   return (
     <div className="space-y-3">
@@ -116,7 +125,13 @@ export function AisleFields({
           />
           <div>
             <span className={fieldLabelClassName}>צבע</span>
-            <SwatchField value={runner.colour ?? AISLE_RUNNER_COLOUR} onChange={(c) => onChange({ runner: { ...runner, colour: c && c.toLowerCase() !== AISLE_RUNNER_COLOUR ? c : undefined } })} label="צבע השביל" />
+            <SwatchField
+              value={runner.colour ?? AISLE_RUNNER_COLOUR}
+              onChange={(c) => onChange(runnerColour(c))}
+              onLive={onLive && ((c) => onLive(runnerColour(c)))}
+              onCommit={onCommit}
+              label="צבע השביל"
+            />
           </div>
         </div>
       )}

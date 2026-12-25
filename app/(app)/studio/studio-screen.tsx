@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { amend, apply as applyAction, dispatch, undo, redo, initHistory, type Action, type History, type RetypedTable } from "@/lib/design-document/actions";
+import { designWrites } from "@/lib/studio/colour-writes";
 import { dropOrphanPerches } from "@/lib/design-document/perch";
 import { keepTouching, typedWidth } from "@/lib/design-document/edge-touch";
 import { deleteSketchTemplate, fetchSketchTemplateContent, fetchSketchTemplates, saveSketchTemplate, setSketchPhoto } from "@/lib/studio/sketch-actions";
@@ -818,6 +819,10 @@ export function StudioScreen({
     // and the next give it back, so its dressing is judged only now (lib/design-document/perch.ts).
     setHistory(prunePerches);
   }, []);
+  /** The colour fields' three ways into the history (EVE-186, lib/studio/colour-writes.ts): a pick is
+   *  one entry, a drag in the picker ONE entry whatever its length, and its end closes it. Built from
+   *  this history and its gesture flag, and handed to the inspector as they are. */
+  const docWrites = useMemo(() => designWrites({ update: setHistory, gesture: gestureOpen, tidy: prunePerches }), []);
   /** Several actions that are ONE thing the designer did — a paste, a multi-delete. The first opens
    *  a history entry and the rest fold into it, so one Ctrl+Z takes the whole thing back. */
   const batch = useCallback((actions: Action[]) => {
@@ -6499,15 +6504,11 @@ export function StudioScreen({
     onSpreadRow: spreadAlongRow,
     onHangOverDressing: hangOverDressing,
     onVessel: (ids, vessel) => act({ type: "setPlacementVessel", ids, vessel }),
-    onBorder: (ids, border) => act({ type: "setPlacementBorder", ids, border }),
-    // A cloth's part (EVE-130): a colour drag is ONE undo entry — its frames amend it, its end closes it.
-    onCloth: (ids, part, patch, gesture) => {
-      if (gesture === "commit") return endDrag();
-      const action: Action = { type: "setPlacementCloth", ids, part, patch };
-      if (gesture === "live") drag(action);
-      else act(action);
-    },
+    // A cloth's part (EVE-130); its colour goes through `writes` below.
+    onCloth: (ids, part, patch) => act({ type: "setPlacementCloth", ids, part, patch }),
     onAisle: (ids, patch) => act({ type: "setPlacementAisle", ids, patch }),
+    // Every colour field's writes (EVE-186): the table look, a contour, an aisle's runner, a cloth part.
+    writes: docWrites,
     onClimb: (id, edit) => act({ type: "setPlacementClimb", id, ...edit }),
     onApplyToAllTables: spreadCloth,
     onVariant: (id, variantId) => act({ type: "setPlacementVariant", id, variantId }),
@@ -6538,7 +6539,6 @@ export function StudioScreen({
     onDetachCover: (id) => act({ type: "setPlacementCover", id, cover: null }),
     stageCoverItems: soleStage ? coverItems(stageAim(soleStage), true) : undefined,
     onRenumber: (id, number) => act({ type: "renumberTable", id, number }),
-    onStyleTable: (id, style) => act({ type: "styleTable", id, style }),
     onDuplicate: duplicate,
     onRemovePlacement: (id) => act({ type: "removePlacement", id }),
     zoneFocused: !!focusZoneId,
@@ -6629,7 +6629,6 @@ export function StudioScreen({
         if (product) replaceItems(covers.map((c) => c.id), product);
       }
     },
-    onStyleTables: (ids, style) => batch(ids.map((id) => ({ type: "styleTable" as const, id, style }))),
     onCopy: copy,
     onCut: cut,
     onSelectItems: (refs) => pickMany(refs, false),

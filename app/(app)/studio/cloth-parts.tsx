@@ -20,10 +20,12 @@ import { Button } from "@/components/button";
 import { Switch } from "@/components/toggle";
 import { fieldLabelClassName } from "@/components/control";
 import { SurfacePicker, surfaceLabel } from "../catalog/surface-picker";
+import { colourWrites, type PlanWrites } from "@/lib/colour/live-writes";
+import { clothColourWrite, type DesignEdit } from "@/lib/studio/colour-writes";
 
-/** `live` is a frame of a colour drag (one undo entry for the whole drag), `commit` its end. */
-export type ClothGesture = "live" | "commit";
-export type OnCloth = (part: ClothPart, patch: Record<string, unknown>, gesture?: ClothGesture) => void;
+/** A part's edit on this plan: a patch of it. Its colour goes through the studio's colour writes
+ *  instead (lib/studio/colour-writes.ts), so a drag in the picker is ONE undo step (EVE-186). */
+export type OnCloth = (part: ClothPart, patch: Record<string, unknown>) => void;
 
 /** A cloth whose shade has no swatch and whose row has no fill: the plan's lavender-white (the
  *  room's BARE_CLOTH_TONE). */
@@ -52,7 +54,22 @@ function surfacePatch(s: Surface): Record<string, unknown> {
   return { texture: "plain", textureImage: null };
 }
 
-export function ClothParts({ cloth, product, swatch, onCloth }: { cloth: Placement; product: Product | undefined; swatch: string | undefined; onCloth: OnCloth }) {
+export function ClothParts({
+  cloth,
+  product,
+  swatch,
+  onCloth,
+  clothIds,
+  writes,
+}: {
+  cloth: Placement;
+  product: Product | undefined;
+  swatch: string | undefined;
+  onCloth: OnCloth;
+  /** The cloths a colour reaches (a block's, at once), and the studio's colour writes. */
+  clothIds: string[];
+  writes: PlanWrites<DesignEdit>;
+}) {
   const view = clothViewOf(cloth, product, swatch, BARE);
   return (
     <div className="space-y-3">
@@ -88,9 +105,7 @@ export function ClothParts({ cloth, product, swatch, onCloth }: { cloth: Placeme
                     <ColourPopover
                       label={`צבע ה${label}`}
                       value={look.colour}
-                      onChange={(colour) => onCloth(part, { colour })}
-                      onLive={(colour) => onCloth(part, { colour }, "live")}
-                      onCommit={() => onCloth(part, {}, "commit")}
+                      {...colourWrites(writes, clothColourWrite(clothIds, part))}
                       extraTab={{
                         label: "טקסטורה",
                         content: <SurfacePicker value={surfaceOfLook(look)} color={look.colour} onChange={(s) => onCloth(part, surfacePatch(s))} idPrefix={`${id}-surface`} />,

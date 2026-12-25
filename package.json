@@ -68,6 +68,7 @@
     "check:door-swing": "tsx lib/venues/door-swing.check.ts",
     "check:door-look": "tsx lib/venues/door-look.check.ts",
     "check:colour-writes": "tsx lib/venues/colour-writes.check.ts",
+    "check:studio-colour-writes": "tsx lib/studio/colour-writes.check.ts",
     "check:wall-edit": "tsx lib/venues/wall-edit.check.ts",
     "check:pool": "tsx lib/venues/pool.check.ts",
     "check:rim": "tsx lib/venues/rim.check.ts",

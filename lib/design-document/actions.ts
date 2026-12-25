@@ -1414,6 +1414,36 @@ export function amend(h: History, action: Action): History {
   return { ...h, present: next, future: [] };
 }
 
+/** Several actions as ONE entry (a colour picked for a block's tables at once): all of them run over
+ *  the document, and one entry is pushed if anything changed. One action is `dispatch`. */
+export function dispatchAll(h: History, actions: readonly Action[]): History {
+  const next = actions.reduce((doc, a) => apply(doc, a), h.present);
+  return next === h.present ? h : { present: next, past: [...h.past, h.present], future: [] };
+}
+
+/** A frame of a colour drag in the picker (EVE-186, lib/colour/live-writes.ts), as history: `open`
+ *  is whether this drag's entry is already open (the studio's `gestureOpen`, read before the update).
+ *
+ *  The FIRST frame opens ONE entry even when it changes nothing, unlike `dispatch`: a press on the
+ *  square's marker, or on the hue bar of a grey, can land on the colour already there, and a drag
+ *  whose first frame pushed nothing would amend every later frame into the edit BEFORE it, so one
+ *  Ctrl+Z would take back both. Every later frame rewrites that entry. `actions` are one frame's
+ *  edits: several tables, a block's cloths. `gestureEnd` drops the entry again if the whole drag
+ *  changed nothing. */
+export function gestureFrame(h: History, actions: readonly Action[], open: boolean): History {
+  const next = actions.reduce((doc, a) => apply(doc, a), h.present);
+  if (!open) return { present: next, past: [...h.past, h.present], future: [] };
+  return next === h.present ? h : { ...h, present: next, future: [] };
+}
+
+/** A colour drag's end: the entry its first frame opened is dropped when nothing ever changed it (the
+ *  document is still the very object pushed), so a drag that settled where it started leaves no step
+ *  that undoes nothing. */
+export function gestureEnd(h: History): History {
+  const last = h.past[h.past.length - 1];
+  return last !== undefined && last === h.present ? { ...h, past: h.past.slice(0, -1) } : h;
+}
+
 export function undo(h: History): History {
   if (h.past.length === 0) return h;
   const previous = h.past[h.past.length - 1];
