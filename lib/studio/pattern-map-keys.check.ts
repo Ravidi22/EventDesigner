@@ -107,6 +107,8 @@ assert(mapTableName({ number: 12, tables: 1 }) === "שולחן 12", "a numbered 
 assert(mapTableName({ number: 0, tables: 1 }) === "שולחן ראש", "0 is the head table");
 assert(mapTableName({ number: 3, tables: 2 }) === "שולחן 3, בלוק של 2 שולחנות", "a block says it is one");
 assert(mapTableName({ kind: "עגול 180", tables: 1 }, { row: 2, fromRight: 3 }) === "שולחן ללא מספר, עגול 180, שורה 2 מלמעלה, שלישי מימין", "no number: the kind and the place");
+assert(mapTableName({ reserve: "R1", kind: "עגול 180", tables: 1 }) === "שולחן R1", "a reserve table is its R name (EVE-175)");
+assert(mapTableName({ reserve: "R", tables: 2 }) === "שולחן R, בלוק של 2 שולחנות", "…a reserve block says it is one");
 assert(mapTableName({ tables: 1 }, { row: 1, fromRight: 1 }) === "שולחן ללא מספר, שורה 1 מלמעלה, ראשון מימין", "no kind either: the place alone");
 assert(mapTableName({ tables: 1 }, { row: 4, fromRight: 12 }) === "שולחן ללא מספר, שורה 4 מלמעלה, ה־12 מימין", "past the tenth, by number");
 assert(mapTableName({ kind: "מלבן 240×120", tables: 3 }, { row: 1, fromRight: 2 }) === "בלוק של 3 שולחנות ללא מספר, שורה 1 מלמעלה, שני מימין", "an unnumbered block: the place");

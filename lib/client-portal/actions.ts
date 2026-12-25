@@ -31,6 +31,7 @@ import {
 } from "@/lib/db/schema";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import { diffDocuments, mergeChanges, rebaseDraft } from "@/lib/design-document/delta";
+import { dropStrayReserve } from "@/lib/design-document/groups";
 import { notify, studioRecipients } from "@/lib/notifications/write";
 import { catalogOf, clientCatalog, designerDocument, eventGeometry, studioContact, variantIdsOf } from "./reads";
 import { clientSceneFor } from "@/lib/scene/reads";
@@ -295,7 +296,9 @@ function assertContent(value: unknown): asserts value is DesignDocumentContent {
  * or place setting names anything the base drawing does not already use (a client copies a dressed table; they never
  * pick a centrepiece). The merge then copies only the fields of the aspects it applies.
  */
-function sanitize(base: DesignDocumentContent, sent: DesignDocumentContent, tableVariants: Set<string>): DesignDocumentContent {
+function sanitize(base: DesignDocumentContent, raw: DesignDocumentContent, tableVariants: Set<string>): DesignDocumentContent {
+  // A `reserve` flag without `unnumbered` names nothing (isReserveTable): it is not carried in.
+  const sent = dropStrayReserve(raw);
   const baseVariants = variantIdsOf(base);
   const okTable = (variantId: string | undefined) => !variantId || tableVariants.has(variantId) || baseVariants.has(variantId);
   let added = 0;

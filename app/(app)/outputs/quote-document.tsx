@@ -96,8 +96,9 @@ export interface QuoteDocumentProps {
   pagePhoto: (key: string) => QuotePhoto | null;
   palette: QuotePalette;
   /** Tables as the client counts them (a joined block is one) and everyone who sits — at the tables,
-   *  on the banquettes, on the sofas (lib/design-document/seat-count.ts). */
-  seating: { tables: number; seats: number };
+   *  on the banquettes, on the sofas (lib/design-document/seat-count.ts). The reserve tables are in
+   *  neither: `reserve` is their own line ("רזרבה: 10 מקומות בשולחן אחד"), empty when there are none. */
+  seating: { tables: number; seats: number; reserve?: string };
   sketches: QuoteSketch[];
   /** "A1B2C3-4" once issued; null = not issued (nothing printed in its place). */
   reference: string | null;
@@ -267,7 +268,7 @@ function eventFacts({ event, venueName, seating }: Parts) {
   const zones = event?.zonesLabel ?? "";
   const place = [venueName, zones && zones !== venueName ? zones : null].filter(Boolean).join(" · ");
   const guests = event?.guests ?? 0;
-  const tables = [seating.tables > 0 ? `${seating.tables} ${seating.tables === 1 ? "שולחן" : "שולחנות"}` : "", seating.seats > 0 ? `${seating.seats} מקומות` : ""].filter(Boolean).join(" · ");
+  const tables = [seating.tables > 0 ? `${seating.tables} ${seating.tables === 1 ? "שולחן" : "שולחנות"}` : "", seating.seats > 0 ? `${seating.seats} מקומות` : "", seating.reserve ?? ""].filter(Boolean).join(" · ");
   return {
     client: event?.clientName?.trim() ?? "",
     date,
@@ -672,7 +673,9 @@ function StudioCover({ t, g, photo, ...p }: CoverProps) {
       ["מקום", f.venue],
       ["אזורים", p.event?.zonesLabel && p.event.zonesLabel !== f.venue ? p.event.zonesLabel : ""],
       ["אורחים", p.event?.guests ? String(p.event.guests) : ""],
-      [p.seating.tables > 0 ? "שולחנות" : "מקומות", f.tables],
+      // Labelled by the main count; a plan with only reserve tables has none, and its reserve line
+      // alone is no seating fact for the cover (EVE-175): left off, as an empty plan's is.
+      [p.seating.tables > 0 ? "שולחנות" : "מקומות", p.seating.tables > 0 || p.seating.seats > 0 ? f.tables : ""],
     ] as [string, string][]
   ).filter(([, v]) => v);
   const lines = nameLines(f.client || "");
@@ -848,7 +851,7 @@ function Concept(p: Parts & { n: number; photo: DocPhoto | null }) {
 
 function SketchBlock({ t, seating, n, title, w, h, children }: Parts & { n: number | null; title: string; w: number; h: number; children: ReactNode }) {
   const heading = t.dir === "lookbook" ? "הסידור" : t.dir === "studio" ? "תוכנית הצבה" : "סידור האולם";
-  const legend = [seating.tables > 0 ? `${seating.tables} ${seating.tables === 1 ? "שולחן" : "שולחנות"}` : "", seating.seats > 0 ? `${seating.seats} מקומות ישיבה` : ""].filter(Boolean);
+  const legend = [seating.tables > 0 ? `${seating.tables} ${seating.tables === 1 ? "שולחן" : "שולחנות"}` : "", seating.seats > 0 ? `${seating.seats} מקומות ישיבה` : "", seating.reserve ?? ""].filter(Boolean);
   const frame: CSSProperties =
     t.dir === "stationery" ? { border: `0.7px solid ${t.accent}`, padding: "3mm", background: "#fff" } : t.dir === "studio" ? { border: `0.8px solid ${t.text}`, background: "#fbfaf7" } : {};
   return (

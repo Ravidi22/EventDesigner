@@ -159,6 +159,11 @@ assert(blockOut.groups[0].number === 6, "the pasted block takes the lowest of it
   const out = pasteInto({ tables: [gift, table("t9", 9)], placements: [], groups: [] }, { dx: 0, dy: 0, firstNumber: 10, newId });
   assert(out.tables[0].unnumbered === true && out.tables[0].number === 4, "a pasted unnumbered table stays unnumbered");
   assert(out.tables[1].number === 10, "…and the numbered one beside it still takes the first free number");
+  // A reserve table (EVE-175) is a table out of the numbering too: copied, it stays reserve.
+  const spare = { ...table("spare", 5), unnumbered: true, reserve: true as const };
+  const copy = pasteInto({ tables: [spare, table("t9", 9)], placements: [], groups: [] }, { dx: 0, dy: 0, firstNumber: 10, newId });
+  assert(copy.tables[0].reserve === true && copy.tables[0].unnumbered === true && copy.tables[0].number === 5, "a pasted reserve table stays a reserve table, out of the numbering");
+  assert(copy.tables[1].number === 10, "…and uses no number up");
 }
 
 // A numbered standalone banquette is numbered like a table on paste: the next number after the
