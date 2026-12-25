@@ -19,7 +19,6 @@ import { EmptyState } from "@/components/empty-state";
 import { useEventLook } from "./calendar-card";
 import type { EventLook } from "./calendar-cards";
 import { KIND_ICON, kindTheme, toISODate } from "./dashboard-view-utils";
-import { TodayPlan } from "./today-plan";
 import { WeekAhead } from "./week-ahead";
 
 // TODAY + THIS WEEK, AS THREE TILES (2026-11-10, the "Dashboard structure design" board, 1b). The
@@ -29,8 +28,8 @@ import { WeekAhead } from "./week-ahead";
 // tile keeps a job on an empty day: events say what is next, meetings offer to book one, the week
 // says it is free. The dashboard (designer's and hall's) renders this component as the row's cells.
 //
-// ONE HERO, NOT TWO. The EVENTS tile is the screen's one lit surface (`.hero-card`, the day's work,
-// with tonight's hall drawn on it) and the other two are plain cards,
+// ONE HERO, NOT TWO. The EVENTS tile is the screen's one lit surface (`.hero-card`, the day's work)
+// and the other two are plain cards,
 // which is also where the diary's kind inks (KIND_CARD_THEME) were tuned to be read: on a coloured
 // sheet they go muddy and the rows would have to give up their colour for paper type.
 //
@@ -139,10 +138,9 @@ function TodayEvents({
       ) : (
         // Capped and scrolling, so a Saturday in season with six events does not push the calendar
         // below the fold.
-        <div className="scroll-slim flex max-h-[22rem] flex-col gap-3 overflow-y-auto pe-0.5">
-          {todayEvents.map((e, i) => (
-            // The first one with its hall drawn (TodayPlan): one picture is a stage, six are a list.
-            <TodayEventCard key={e.id} event={e} look={lookOf(e)} todayIso={todayIso} drawn={i === 0} onOpen={() => onOpenEvent(e)} />
+        <div className="scroll-slim flex max-h-72 flex-col gap-3 overflow-y-auto pe-0.5">
+          {todayEvents.map((e) => (
+            <TodayEventCard key={e.id} event={e} look={lookOf(e)} todayIso={todayIso} onOpen={() => onOpenEvent(e)} />
           ))}
         </div>
       )}
@@ -170,7 +168,7 @@ function TodayEvents({
 
 const CHIP = "inline-flex items-center gap-1.5 rounded-sm bg-on-hero/15 px-2 py-0.5 text-xs font-medium text-on-hero";
 
-function TodayEventCard({ event: e, look, todayIso, drawn, onOpen }: { event: EventSummary; look: EventLook; todayIso: string; drawn: boolean; onOpen: () => void }) {
+function TodayEventCard({ event: e, look, todayIso, onOpen }: { event: EventSummary; look: EventLook; todayIso: string; onOpen: () => void }) {
   // On the day itself: when it starts, which zones, how many — not the stage it is parked on.
   const meta = [zonesLabelOf(e), e.guests > 0 ? `${e.guests} אורחים` : ""].filter(Boolean).join(" · ");
   // The load-in is a DAY, never an hour — there is no typed load-in hour (.claude/rules/production-runway.md). An
@@ -207,7 +205,6 @@ function TodayEventCard({ event: e, look, todayIso, drawn, onOpen }: { event: Ev
           {setupEarlier ? `הקמה מ־${sd}.${sm}` : "הקמה היום"}
         </span>
       </div>
-      {drawn && <TodayPlan event={e} />}
     </button>
   );
 }

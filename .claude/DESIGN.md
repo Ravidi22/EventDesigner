@@ -28,9 +28,7 @@ looks like the thing it makes.
    word: the eye finds where it is before it reads.
 2. **Cards lie on the garden; they are not drawn on it.** No outlines on a card: its own tone, a soft
    green shade, 22px corners. A line is for a division INSIDE a card.
-3. **The designer's work is the picture.** Where a surface has room, it shows the event's own drawing
-   (the dashboard's hero draws tonight's hall) — never an illustration standing in for it.
-4. **Motion tells the product.** A sketch becomes a plan, a plan an event, day turns to night.
+3. **Motion tells the product.** A sketch becomes a plan, a plan an event, day turns to night.
 
 Anti-references (PRODUCT.md): the generic SaaS dashboard, the dark-mode terminal, consumer flash, the
 cluttered CRM. Night is not a terminal: it is green, and lit.
@@ -133,15 +131,13 @@ Tailwind inlines a `shadow-*` token into its utility.
 - **Sign-in and landing**: `components/auth-art/` — by day the pencil hall dressed behind a peony scan
   line (CSS, 10 s); by night the garden hall that draws itself, tilts, blooms and lights (16 s). Both
   stop on the finished picture under reduced motion.
-- **The dashboard's hero** (`dashboard/today-plan.tsx`): tonight's hall from the event's own document,
-  every table in its cloth with its flowers, coming up one after another.
 - **The mark**: a cream E and a peony dot on the rail's green (`npm run brand:icons`, `brand:og`).
 
 Motion: one curve, `cubic-bezier(.22,1,.36,1)` (`ease-fluid`); 160 ms a press · under 300 ms a state.
 
 ## 7. Do's and don'ts
 
-**Do:** let one thing on a screen be a flower; show the event's drawing where there is room; check
+**Do:** let one thing on a screen be a flower; check
 every new surface in both themes.
 
 **Don't:** outline a card; tint a whole band red; fill with `accent`; add glow, grain or glass;

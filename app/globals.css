@@ -473,12 +473,6 @@ body {
   background: radial-gradient(120% 90% at 88% 0%, #17805a 0%, #0f5b41 48%, #0a3e2d 100%);
 }
 
-/* Tonight's hall on the hero card (dashboard/today-plan.tsx): the tables come up one after another,
-   the way a hall is lit. Opacity only; the resting style is the finished picture. */
-.tonight > g {
-  animation: fade-in 260ms var(--ease-fluid) both;
-}
-
 /* Day to night (lib/theme setThemeChoice): one crossfade of the whole page. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -832,8 +826,7 @@ input:-webkit-autofill:focus {
     scroll-behavior: auto !important;
   }
   /* Durations collapse above but delays do not: a staggered line would sit invisible until its turn. */
-  .hero-rise,
-  .tonight > g {
+  .hero-rise {
     animation-delay: 0ms !important;
   }
 }
