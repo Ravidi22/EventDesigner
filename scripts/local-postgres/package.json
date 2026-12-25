@@ -1,0 +1,8 @@
+{
+  "name": "eve-local-postgres",
+  "private": true,
+  "description": "Postgres binaries for server.ts (npm run db:local, EVE-174). Its own package so that embedded-postgres's dependency on pg stays out of the app's node_modules: drizzle-kit migrates with pg whenever it can find it.",
+  "dependencies": {
+    "embedded-postgres": "18.7.0-beta.19"
+  }
+}

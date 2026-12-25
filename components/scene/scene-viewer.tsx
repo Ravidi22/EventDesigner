@@ -67,8 +67,12 @@ export interface SceneViewerProps {
   onTourStep?: (index: number, viewpointId: string) => void;
   /** The tour stopped by itself (a one-way tour ended, or the designer grabbed the camera). */
   onTourEnd?: () => void;
-  /** Author: the designer orbited off the active viewpoint. */
+  /** Author: the camera was moved off the active viewpoint by hand (the studio card, the catalog
+   *  panes: follow the selection again only when it changes). Never from a camera at no viewpoint. */
   onLeave?: () => void;
+  /** Author: the camera was moved by hand WHEREVER it stood, the overview too (./scene-camera.tsx):
+   *  /scene and the client's views put the lit chip out with it (camera-rules.ts standingViewpoint). */
+  onHandMove?: () => void;
   /** A CLIENT's view (the portal, `/v`, /scene's "תצוגת לקוח"): a fly or a jump to a viewpoint lands
    *  stepped back on an upright canvas, as the curated eye stood (./scene-camera.tsx). */
   stepBackUpright?: boolean;
@@ -519,6 +523,7 @@ export default function SceneViewer({
   onTourStep,
   onTourEnd,
   onLeave,
+  onHandMove,
   stepBackUpright = false,
   onCamera,
   className = "",
@@ -574,6 +579,11 @@ export default function SceneViewer({
             // toward salmon and crushes a dark one; this is a product shown to a client.
             gl.toneMapping = NeutralToneMapping;
             gl.outputColorSpace = SRGBColorSpace;
+            // Clear OPAQUE (fiber's canvas is `alpha: true`, which clears to 0). The sky dome covers
+            // every pixel, but it is drawn last: a cut-out drawn before it (a leaf card against the
+            // sky, a print older than its rug) laid its alpha over the clear and the PAGE showed at its
+            // cut edge (EVE-169; `cutOut` in scene-materials.ts). Not a program input: nothing compiles.
+            gl.setClearAlpha(1);
             // Each program's first use otherwise reads back its info logs — synchronous round trips
             // to the GPU process, ~320 ms over plan A's programs (profiled 2026-10-27). A broken shader
             // then draws nothing instead of logging; flip this back on to debug one.
@@ -610,6 +620,7 @@ export default function SceneViewer({
             onTourStep={onTourStep}
             onTourEnd={onTourEnd}
             onLeave={onLeave}
+            onHandMove={onHandMove}
             stepBackUpright={stepBackUpright}
             onCamera={onCamera}
           />

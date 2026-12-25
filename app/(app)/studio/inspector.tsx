@@ -4962,7 +4962,7 @@ function RugPrintFields({ print, onUpload, onPrint }: { print?: RugPrint; onUplo
             <ImageUp className="h-3.5 w-3.5" strokeWidth={2} />
             {busy ? "מעלה…" : "העלאת תמונה להדפסה"}
           </Button>
-          <Note>לוגו, מונוגרמה או עיצוב מודפס - תמונה אחת לשטיח (JPG, PNG, WebP, AVIF).</Note>
+          <Note>לוגו, מונוגרמה או עיצוב מודפס - תמונה אחת לשטיח (JPG, PNG, WebP, AVIF). קו דק מחצי ס״מ על השטיח עלול להיעלם בתלת־ממד במבט מרחוק.</Note>
         </>
       )}
       {error && <p className="text-xs text-alert-ink">{error}</p>}
