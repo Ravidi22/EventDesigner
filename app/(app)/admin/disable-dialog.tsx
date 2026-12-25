@@ -18,7 +18,8 @@ export function DisableDialog({ target, onClose, onDone }: { target: DisableTarg
   const people = !target ? [] : target.kind === "person" ? [target.person] : target.people;
   const one = target?.kind === "person" ? target.person : null;
   const business = one?.business?.name ?? (target?.kind === "business" ? target.name : null);
-  const onlyOwner = people.some((p) => p.onlyOwner);
+  // Said for one person only: disabling a whole business stops it whoever its owners are.
+  const onlyOwner = !!one?.onlyOwner;
 
   const confirm = async () => {
     const note = reason;
@@ -52,7 +53,7 @@ export function DisableDialog({ target, onClose, onDone }: { target: DisableTarg
           <div className="flex flex-col gap-1 rounded-md border border-inset-border bg-inset px-3.5 py-3">
             <b className="font-semibold text-ink">שום דבר לא נמחק</b>
             <span>
-              {business ? `העסק "${business}", האירועים והקטלוג נשארים כמו שהם.` : "האירועים שלהם והקטלוג נשארים כמו שהם."} אפשר להחזיר בכל עת מאותו תפריט.
+              {business ? `העסק "${business}", האירועים והקטלוג נשארים כמו שהם.` : "האירועים שלהם והקטלוג נשארים כמו שהם."} אפשר להחזיר בכל עת.
             </span>
           </div>
           {onlyOwner && <p className="text-[13px]">לעסק אין בעלים נוסף, ולכן העסק כולו ייעצר עד שהחשבון יוחזר.</p>}
