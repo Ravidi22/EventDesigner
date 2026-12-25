@@ -139,32 +139,44 @@ function drawPattern(ctx: Ctx, texture: SceneTexture, base: string): void {
       break;
     }
     case "timber": {
-      // Solid furniture wood (a chair's frame and seat): no plank seams. Long grain lines down the
-      // repeat (v runs along every part: up a leg, along a rail, front to back on a seat), each a
-      // darker latewood stroke of its own width beside a lighter earlywood one, wavering, plus a few
-      // broad soft bands of figure. Every line ends where it began and is drawn a repeat either side,
-      // so the repeat tiles with no seam either way.
-      for (let i = 0; i < 4; i++) {
+      // Solid furniture wood (a chair's frame and seat): no plank seams. Grain lines run down the
+      // repeat (v runs along every part, `timberFrame`). Round 8's reviewers read 22 even lines of one
+      // strength as a barcode, so: broad soft bands of figure, then growth lines at IRREGULAR gaps
+      // (4 to 24 mm), most faint and a few strong, wavering up to ±9 mm over the repeat. Every line
+      // ends where it began and is drawn a repeat either side, so the repeat tiles with no seam.
+      for (let i = 0; i < 6; i++) {
         const x = rnd() * w;
-        const bw = 10 + rnd() * 18;
-        const t = (rnd() - 0.5) * 0.12;
+        const bw = 10 + rnd() * 26;
+        const t = (rnd() - 0.5) * 0.14;
         ctx.fillStyle = tint(base, t < 0 ? "#000000" : "#ffffff", Math.abs(t));
         for (const dx of [-w, 0, w]) ctx.fillRect(x + dx, 0, bw, h);
       }
-      for (let i = 0; i < 22; i++) {
-        const x = rnd() * w;
-        const dark = rnd() < 0.62;
-        const t = dark ? 0.1 + rnd() * 0.2 : 0.06 + rnd() * 0.1;
-        ctx.strokeStyle = tint(base, dark ? "#000000" : "#ffffff", t);
-        ctx.lineWidth = dark ? 0.5 + rnd() * 1.4 : 1 + rnd() * 2;
-        const a = (rnd() - 0.5) * 6;
-        const b = (rnd() - 0.5) * 6;
+      let x = rnd() * 10;
+      while (x < w) {
+        const strong = rnd() < 0.18;
+        const t = strong ? 0.24 + rnd() * 0.1 : 0.08 + rnd() * 0.1;
+        ctx.strokeStyle = tint(base, "#000000", t);
+        ctx.lineWidth = strong ? 1 + rnd() * 0.8 : 0.5 + rnd() * 0.7;
+        const a = (rnd() - 0.5) * 18;
+        const b = (rnd() - 0.5) * 18;
         for (const dx of [-w, 0, w]) {
           ctx.beginPath();
           ctx.moveTo(x + dx, 0);
           ctx.bezierCurveTo(x + dx + a, h * 0.33, x + dx + b, h * 0.66, x + dx, h);
           ctx.stroke();
         }
+        // An earlywood band beside it, lighter, now and then.
+        if (rnd() < 0.4) {
+          ctx.strokeStyle = tint(base, "#ffffff", 0.04 + rnd() * 0.06);
+          ctx.lineWidth = 1.5 + rnd() * 2.5;
+          for (const dx of [-w, 0, w]) {
+            ctx.beginPath();
+            ctx.moveTo(x + dx + 2, 0);
+            ctx.bezierCurveTo(x + dx + 2 + a, h * 0.33, x + dx + 2 + b, h * 0.66, x + dx + 2, h);
+            ctx.stroke();
+          }
+        }
+        x += 4 + rnd() * 20;
       }
       break;
     }
