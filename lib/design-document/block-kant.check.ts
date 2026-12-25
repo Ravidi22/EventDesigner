@@ -224,6 +224,22 @@ console.log("- picked on a block whose first table faces another way -");
   const allAgain = apply(split, { type: "group", refs: ["A", "B", "C"].map((id) => ({ kind: "table" as const, id })), groupId: "g3" }) as Doc;
   assert(onlyAtY(runOf(allAgain, "kA"), -600) && near(metres(allAgain), 7.2, 0.001), "all three joined again: the front, 7.2 m", metres(allAgain));
 
+  // Not only quarters: a round turned an eighth first (its facing shows nowhere) on a U. Every side
+  // of it, picked alone, is the same side when another table is first, the outline turned back an
+  // eighth and boxed again THERE (the box of a turned outline is not centred where it was).
+  const uRound = [table("R", "round120", 0, -600, 45, "g"), table("A", "rect", 0, 0, 0, "g"), table("B", "rect", -1800, 1200, 90, "g"), table("C", "rect", 1800, 1200, 90, "g")];
+  const ud = docOf(uRound, uRound.map((t) => kant(`k${t.id}`, t.id)));
+  const u0 = runOf(ud, "kR");
+  const segsIn = (r: KantRun, sides: number[] | undefined) => kantSegments(r.table, sides).map(([a, b]) => [roomOf(r, a), roomOf(r, b)]);
+  const sameSegs = (a: Point[][], b: Point[][]) => a.length === b.length && a.every(([p, q]) => b.some(([u, v]) => near(p.x, u.x, 3) && near(p.y, u.y, 3) && near(q.x, v.x, 3) && near(q.y, v.y, 3)));
+  const misread = everySide(u0).filter((i) => {
+    const picked = pick(ud, "kR", [i]);
+    const later = { ...picked, tables: [...picked.tables.slice(1), picked.tables[0]] };
+    const u1 = runOf(later, "kA");
+    return !sameSegs(segsIn(u0, [i]), segsIn(u1, u1.sides));
+  });
+  assert(u0.rotation === 45 && sideCount(u0.table) > 10 && misread.length === 0, "a first table turned an eighth: every side of a U picked alone is the same side with another table first", { rotation: u0.rotation, n: sideCount(u0.table), misread });
+
   // A pick kept before the frame was (no blockSidesTurn): read in the block's frame now, as it was.
   const before = { ...rd, placements: rd.placements.map(({ blockSidesTurn: _t, ...p }) => p) };
   assert(onlyAtY(runOf(before, "kA"), -600), "a pick with no frame kept reads in the block's frame now, as before");
@@ -258,7 +274,8 @@ console.log("- billed by the unit, and by procurement -");
   assert(kit?.items.find((i) => i.variantId === "kant-unit")?.quantity === 2, "…and the crew's card carries both", kit?.items);
   // Procurement measures off the product ROWS (lib/suppliers/demand.ts): the same band, once.
   const byVariant = new Map(products.map((p) => [p.id, p]));
-  const metred = docOf(pair, [kant("k1", "a"), kant("k2", "b")]);
+  // (As the studio saves them: with their stored size, what the server reads a lone table by.)
+  const metred = docOf(pair.map((t) => ({ ...t, widthMm: 2400, depthMm: 1200 })), [kant("k1", "a"), kant("k2", "b")]);
   assert(near(measureTotals(metred, serverMeasureContext(byVariant, undefined, metred)).get("kant") ?? 0, 12, 0.001), "procurement buys the band once round the outline: 12 m, not 14.4", measureTotals(metred, serverMeasureContext(byVariant, undefined, metred)).get("kant"));
   assert(measureTotals(units, serverMeasureContext(byVariant, undefined, units)).get("kant-unit") === 2, "…and a piece per קאנט sold by the unit, 2");
 }
