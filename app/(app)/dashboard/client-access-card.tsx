@@ -117,7 +117,7 @@ export function ClientAccessCard({ event, bare }: { event: EventSummary; bare?: 
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-ink">{c.name || c.email}</span>
                   <span className="block truncate text-xs text-muted">
-                    {c.joined ? "נכנס/ה לחשבון" : "הוזמן/ה - עוד לא נכנס/ה"} · {c.role === "editor" ? "יכול/ה להציע שינויים" : "צפייה בלבד"}
+                    {c.joined ? "נכנס/ה לחשבון" : "הוזמן/ה — עוד לא נכנס/ה"} · {c.role === "editor" ? "יכול/ה להציע שינויים" : "צפייה בלבד"}
                   </span>
                 </span>
                 <Menu
@@ -218,13 +218,13 @@ function InviteLink({
     }
   };
   const to = waNumber(phone);
-  const text = `היי ${invite.name}, הסקיצה של האירוע שלכם מחכה לכם - אפשר לראות אותה, להזיז שולחנות ולשלוח לנו שינויים: ${invite.url}`;
+  const text = `היי ${invite.name}, הסקיצה של האירוע שלכם מחכה לכם — אפשר לראות אותה, להזיז שולחנות ולשלוח לנו שינויים: ${invite.url}`;
   const whatsapp = `https://wa.me/${to ?? ""}?text=${encodeURIComponent(text)}`;
   return (
     <div className="mb-3 rounded-md border border-accent-line bg-accent-tint/50 p-3">
       <div className="flex items-start justify-between gap-2">
         <p className="text-[13px] leading-relaxed text-ink-soft">
-          <span className="font-bold text-ink">הקישור מוכן.</span> הוא תקף שבועיים ומוצג פעם אחת - אם יאבד, אפשר להנפיק חדש מה״…״ שבשורה.
+          <span className="font-bold text-ink">הקישור מוכן.</span> הוא תקף שבועיים ומוצג פעם אחת — אם יאבד, אפשר להנפיק חדש מה״…״ שבשורה.
         </p>
         <CloseButton label="סגירה" onClick={onDone} />
       </div>

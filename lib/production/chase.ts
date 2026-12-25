@@ -75,7 +75,7 @@ export function chaseList(input: ChaseInput): ChaseItem[] {
         key: `pay:${e.id}`,
         kind: "client",
         who: e.clientName,
-        what: `תשלום ״${e.paymentLate.label}״ באיחור - ₪${e.paymentLate.amount.toLocaleString("he-IL")}`,
+        what: `תשלום ״${e.paymentLate.label}״ באיחור — ₪${e.paymentLate.amount.toLocaleString("he-IL")}`,
         age: "באיחור",
         late: true,
         action: { kind: "call", phone: input.phoneOf?.(e.id) },

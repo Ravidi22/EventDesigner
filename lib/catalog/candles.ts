@@ -14,7 +14,22 @@ export type CandleKind = "taper" | "pillar" | "hadorit" | "led" | "floating";
 export type CandleGuard = "none" | "cylinder" | "tulip";
 export type CandleHeights = "equal" | "centre" | "ends" | "stepped" | "typed";
 export type CandleDrops = "none" | "some" | "full";
-export type ArmShape = "straight" | "s";
+export type ArmShape = "straight" | "s" | "curve";
+
+export interface CandleTierSpec {
+  /** Number of arms in this ring. */
+  count: number;
+  /** Radial reach as a fraction of the piece's radius R (0..1). */
+  reachShare: number;
+  /** Height of the bobeche/cup as a fraction of bodyH (or piece height h). */
+  zShare: number;
+  /** Height where the arm leaves the central stem as a fraction of bodyH. */
+  hubShare?: number;
+  /** Rotation offset in degrees (e.g. half a step so upper arms stagger between lower arms). */
+  offsetDeg?: number;
+  /** How far the curved arm dips below the hub before sweeping up (fraction of reach). */
+  dipShare?: number;
+}
 
 export interface CandleSpec {
   kind?: CandleKind;
@@ -42,6 +57,22 @@ export interface CandleSpec {
    *  set of three glass holders, each with its candle); absent = added shapes are built beside the
    *  picture, as before (a turned finial, a ball, a drip pan grows no flame). */
   holderSet?: boolean;
+  /** Empty glass/crystal holder or candelabrum — no wax candles standing in the cups (guards & bobeches still drawn). */
+  bare?: boolean;
+  /** Hollow turned cup/votive holder (e.g. a ribbed glass votive cup). */
+  hollow?: boolean;
+  /** Flared crystal bobeche saucer cups under each candle / guard. */
+  bobeche?: boolean;
+  /** Multi-row layout for rods on a base (e.g. 2×3 staggered crystal rods). */
+  layout?: "row" | "grid2x3";
+  /** Optional multi-colour taper palette (e.g. MIAMI 13-arm fan candelabra). */
+  taperPalette?: string[];
+  /** Explicit ring tiers for multi-tier crystal candelabras on a turned baluster stem. */
+  tiers?: CandleTierSpec[];
+  /** Height fraction [0..1] of the turned stem when building a candelabrum with arms (absent = 0.78). */
+  stemShare?: number;
+  /** Whether to place a central crowning cup/guard on top of the stem (default: odd arm count). */
+  crown?: boolean;
 }
 
 export const CANDLE_KINDS: CandleKind[] = ["taper", "pillar", "hadorit", "led", "floating"];
@@ -62,7 +93,7 @@ export const GUARD_SIZE: Record<Exclude<CandleGuard, "none">, { d: number; h: nu
 export const CANDLE_HEIGHTS: CandleHeights[] = ["equal", "centre", "ends", "stepped", "typed"];
 export const CANDLE_HEIGHTS_LABEL: Record<CandleHeights, string> = { equal: "שווים", centre: "המרכז גבוה", ends: "הקצוות גבוהים", stepped: "מדורג", typed: "לכל קנה" };
 export const CANDLE_DROPS_LABEL: Record<CandleDrops, string> = { none: "בלי", some: "מעט", full: "מלא" };
-export const ARM_SHAPE_LABEL: Record<ArmShape, string> = { straight: "ישרה", s: "S" };
+export const ARM_SHAPE_LABEL: Record<ArmShape, string> = { straight: "ישרה", s: "S", curve: "מעוגלת" };
 
 const isKind = (v: unknown): v is CandleKind => typeof v === "string" && (CANDLE_KINDS as string[]).includes(v);
 const isGuard = (v: unknown): v is CandleGuard => typeof v === "string" && (CANDLE_GUARDS as string[]).includes(v);
@@ -107,9 +138,31 @@ export function candleLook(spec: CandleSpec | undefined, sleeves = false): Candl
   };
 }
 
+/** The whole candle (CandleSpec.heightMm) whose wax stands `waxMm` tall above its cup, as the room
+ *  builds a taper or a pillar (lib/scene/items.ts candleAs: its cup min(25, 0.12·h), its wax the rest) —
+ *  the item editor's candle door reads a recipe's own candle in CandleSpec's terms with it (ruling R20),
+ *  so a ⌀ typed alone rebuilds the wax as high as it stood. */
+export function wholeCandleMm(waxMm: number): number {
+  return waxMm >= 25 / 0.12 - 25 ? waxMm + 25 : waxMm / 0.88;
+}
+
+/** A candlestick style's own wind guard when its spec says none — what the candle panel shows and "+ חלק"
+ *  turns off against: a "שרוולי זכוכית" or rods candle stands in a glass. */
+export function styleGuard(style: string | undefined): CandleGuard {
+  return style === "sleeves" || style === "rods" ? "cylinder" : "none";
+}
+/** A candlestick style's own crystal drops when its spec says none: a tiered candelabrum hangs some
+ *  (lib/scene/items.ts candleTiers: `drops ?? "some"`). */
+export function styleDrops(style: string | undefined): CandleDrops {
+  return style === "tiered" ? "some" : "none";
+}
+
 /** The spec with `patch` applied — a field given as undefined/null is cleared, a size equal to its
- *  kind's or its guard's default is not stored; nothing left = undefined. */
-export function candlePatch(cur: CandleSpec | undefined, patch: { [K in keyof CandleSpec]?: CandleSpec[K] | null }): CandleSpec | undefined {
+ *  kind's or its guard's default is not stored; nothing left = undefined. `drops: "none"` is dropped as
+ *  the default only where the style's own drops are none (`styleDrops`): on a tiered piece, which hangs
+ *  some unasked, an explicit "none" IS stored and turns them off (PR #62 review: it used to be dropped,
+ *  and the drops stayed). Without a style, as before. */
+export function candlePatch(cur: CandleSpec | undefined, patch: { [K in keyof CandleSpec]?: CandleSpec[K] | null }, style?: string): CandleSpec | undefined {
   const next: CandleSpec = { ...cur };
   for (const [k, v] of Object.entries(patch) as [keyof CandleSpec, unknown][]) {
     if (v === null || v === undefined) delete next[k];
@@ -127,11 +180,15 @@ export function candlePatch(cur: CandleSpec | undefined, patch: { [K in keyof Ca
   }
   if (next.heights !== "typed") delete next.stepHeightsMm;
   if (next.heights === "equal") delete next.heights;
-  if (next.drops === "none") delete next.drops;
+  if (next.drops === "none" && styleDrops(style) === "none") delete next.drops;
   if (next.armShape === "straight") delete next.armShape;
   if (!next.holderOnly) delete next.holderOnly;
   if (!next.shades) delete next.shades;
   if (!next.holderSet) delete next.holderSet;
+  if (!next.bare) delete next.bare;
+  if (!next.hollow) delete next.hollow;
+  if (!next.bobeche) delete next.bobeche;
+  if (next.layout === "row") delete next.layout;
   return Object.keys(next).length ? next : undefined;
 }
 

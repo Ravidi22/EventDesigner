@@ -73,7 +73,7 @@ assert(
 const t = (kind: AppNotification["kind"], payload: AppNotification["payload"]) => notificationText({ kind, payload }).title;
 assert(t("proposal.submitted", { actorName: "דנה", changes: 3 }) === "3 שינויים בסקיצה מדנה", "submitted, many");
 assert(t("proposal.submitted", { actorName: "Dana", changes: 1 }) === "שינוי אחד בסקיצה מ־Dana", "submitted, one — a Latin name takes a maqaf");
-assert(t("client.joined", { actorName: "שירה" }) === "שירה בפנים - אפשר להציע שינויים", "joined");
+assert(t("client.joined", { actorName: "שירה" }) === "שירה בפנים — אפשר להציע שינויים", "joined");
 assert(t("link.invited", { actorName: "אולמי הגן" }) === "הזמנה לעצב אירוע מאולמי הגן", "invited");
 assert(t("link.accepted", { actorName: "אירית עיצובים" }) === "אירית עיצובים: הקישור אושר", "accepted");
 assert(t("link.declined", {}) === "הסטודיו: הקישור נדחה", "declined, nameless");

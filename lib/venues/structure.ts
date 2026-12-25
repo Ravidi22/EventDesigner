@@ -35,6 +35,7 @@ import { FALLBACK_CHAIR, NEW_BLOCK, chairRowsLayout } from "../design-document/c
 import type { ChairStyle } from "@/lib/catalog/symbols";
 import type { FeatureClimb } from "./climb";
 import type { FeatureCurtain } from "./curtain";
+import type { DoorFinish, DoorLeafStyle } from "./door-look";
 import type { FeatureLed } from "./led";
 import { NEW_PERGOLA, pergolaOfProduct, type Pergola } from "./pergola";
 import { itemSnapshot, type FeatureItem } from "./item";
@@ -95,15 +96,32 @@ export interface StructureEntrance {
   /** iff a window: the top of the glass above the floor. Absent = the wall's own top (floor to
    *  ceiling); never read above the wall. */
   headMm?: number;
-  /** A curtain hung on this wall PARTS for this door — the main entrance, kept clear (the user,
-   *  2026-10-30: "not all doors, only the main"). Absent = the curtain hangs over the door, as it
-   *  does over a service door or a fire exit. Set from the door's bar (./curtain.ts curtainPieces). */
+  /** How a curtain hung on this wall meets this opening, a door's or a window's (the user,
+   *  2026-12-21: "define the curtain above the window better"): `parted` — a full-height gap;
+   *  `header` — the gap, with the cloth carried across above the opening; `tied` — one curtain drawn
+   *  to both sides and tied back. Absent = covered, the cloth runs on over it. Read through
+   *  `curtainAtOf` (./curtain.ts) — never this field or `curtainClear` directly. */
+  curtainAt?: "parted" | "header" | "tied";
+  /** LEGACY (2026-10-30 → 2026-12-21): a door the curtain PARTS for — read as `curtainAt: "parted"`
+   *  when `curtainAt` is absent. Never written again; the bar's write drops it. */
   curtainClear?: true;
   /** Which end of its wall the door is MEASURED from — on screen and in the bar's fields — when
    *  the corner a plan or a tape gives the distance from is node b's (the user asked to choose,
    *  2026-10-17). Storage is unchanged: `distanceMm` is always from node a; this only says which
    *  way to read it (doorOffsets). Absent = node a. */
   measureFrom?: "a" | "b";
+  /** Which jamb a SINGLE leaf hangs on: node a's (absent — every door drawn before EVE-123) or node
+   *  b's. Read through `hingeOf` (./door-swing.ts); a double door hangs on both and ignores it. Like
+   *  `distanceMm` it is node-relative, so a door carried onto a wall drawn the other way flips it
+   *  (./wall-split.ts mergeNodes). */
+  hingeAt?: "a" | "b";
+  /** iff a door: how its leaf is made (EVE-135). Absent = "flush". Read through `doorLookOf`
+   *  (./door-look.ts) — never directly: the reader is what keeps a stray value out of the room. */
+  leafStyle?: DoorLeafStyle;
+  /** iff a door: what the leaf and its frame are finished in. Absent = "wood". */
+  finish?: DoorFinish;
+  /** iff a door: the leaf's colour, a 6-digit hex. Absent = the finish's own tone. */
+  colour?: string;
 }
 
 export function isDoor(e: Pick<StructureEntrance, "kind">): boolean {

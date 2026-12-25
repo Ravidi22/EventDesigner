@@ -18,10 +18,19 @@
 import { isMaterial, MATERIAL_LABEL, type Material } from "@/lib/catalog/material";
 import { resolveFinish } from "@/lib/catalog/finish";
 import { finishWords } from "@/lib/catalog/finish-edit";
-import { partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import { formOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import { cleanForms, formWords, SECTION_LABEL, shellKeyOfPiece, type PartForm, type RodSection } from "@/lib/catalog/part-forms";
+import { cleanArrange } from "@/lib/catalog/arrange";
+import { cleanCustomStones, STONE_LABEL, strandWords, type ColourSequence, type StoneShape, type Strand } from "@/lib/catalog/stones";
+import { colourName } from "@/lib/catalog/strand-edit";
 import type { Product } from "@/lib/catalog/types";
 import { symbolOf, type SymbolKind } from "@/lib/catalog/symbols";
 import { itemScene } from "@/lib/scene/item-scene";
+import { FLAT_THICKNESS } from "@/lib/scene/sweep";
+import { NON_VISUAL_PART_KEYS } from "@/lib/scene/parity";
+import { radiusAt } from "@/lib/scene/part-forms";
+import { endRadii } from "@/lib/scene/shell-copies";
+import { STONE_LINK_MM } from "@/lib/scene/stone-parts";
 import type { MaterialRef, Part } from "@/lib/scene/types";
 import { resolveFootprint, sampledBounds } from "@/lib/studio/footprint";
 import type { EdgeCurve, Point } from "@/lib/studio/hall";
@@ -48,10 +57,13 @@ export type PartCard =
   | { kind: "block"; l: number; w: number; t: number }
   /** A long thin box: a beam, a rail, a square tube. `w × t` is its section, `l` its cut length. */
   | { kind: "bar"; l: number; w: number; t: number }
-  | { kind: "rod"; dTop: number; dBottom: number; length: number }
+  /** `section`: a bent arm's own (the sweep's); absent = round. */
+  | { kind: "rod"; dTop: number; dBottom: number; length: number; section?: RodSection }
   | { kind: "disc"; d: number; t: number }
   | { kind: "ring"; centreD: number; tubeD: number }
-  | { kind: "turned"; profile: { r: number; z: number }[]; widthD: number; height: number }
+  /** `ends`: a SHELL's ⌀ at its bottom and its top (W18, read as the editor reads them — endRadii), so
+   *  a bell reads "⌀400→⌀220"; absent on a turned part of no shell, and on a globe (its widest is its ⌀). */
+  | { kind: "turned"; profile: { r: number; z: number }[]; widthD: number; height: number; ends?: { dBottom: number; dTop: number } }
   | { kind: "ball"; d: number }
   | { kind: "cut"; piece: PartPiece; t: number }
   | { kind: "panel"; piece: PartPiece; t: number; bendDeg: number }
@@ -59,6 +71,9 @@ export type PartCard =
   | { kind: "mass" };
 
 export type PartKind = PartCard["kind"];
+
+/** What the sheet calls a stone and a link, in place of their primitive's word. */
+export const ROLE_LABEL: Record<NonNullable<BuildPart["role"]>, string> = { stone: "אבן", link: "חיבור" };
 
 export const PART_KIND_LABEL: Record<PartKind, string> = {
   board: "לוח",
@@ -83,6 +98,11 @@ export interface BuildPart {
   name: string;
   kind: PartKind;
   card: PartCard;
+  /** A strung piece's stone, or the link between two stones (ruling T9-d): named and stocked as what it
+   *  is, never by its primitive ("חזית"). Absent = a part like any other. */
+  role?: "stone" | "link";
+  /** The part's form in words (`formWords`: "S · מרובע · 14 ← 8 מ״מ", "בלוסטר"); absent when it has none. */
+  form?: string;
   qty: number;
   /** Its solids (indices into the sheet's `solids`), one per copy. */
   solids: number[];
@@ -129,6 +149,76 @@ export interface Spacing {
   letter: string;
 }
 
+/** One line of the stones list (plan 2026-12-11-part-shapes-4-cut Task 9): the stones of one tier of one
+ *  shape, size, colour (and a drawn stone's name and hang hole), counted off the BUILT parts' `stone`
+ *  tags. `tier` null = the piece's own crystal (a candlestick's drops). */
+export interface StoneLine {
+  tier: number | null;
+  shape: StoneShape;
+  /** A drawn stone's name. */
+  name?: string;
+  sizeMm: number;
+  colour?: string;
+  /** The colour in words (ruling T9-e): the crystal tone's name ("ענבר"), else its place in the strand's
+   *  colour sequence ("צבע 2") — never a bare code. Present whenever `colour` is. */
+  colourName?: string;
+  /** A drawn stone's hang hole. */
+  hang?: "top" | "both";
+  count: number;
+}
+
+/** The order the stones list is read in: tier by tier (the piece's own crystal last), then shape · size · colour. */
+export function stoneOrder(a: Omit<StoneLine, "count">, b: Omit<StoneLine, "count">): number {
+  const ta = a.tier ?? Infinity;
+  const tb = b.tier ?? Infinity;
+  if (ta !== tb) return ta < tb ? -1 : 1;
+  return sameStoneOrder(a, b);
+}
+
+/** Shape (the picker's order, a drawn stone by its name) · size · colour · hang. */
+function sameStoneOrder(a: Omit<StoneLine, "count" | "tier">, b: Omit<StoneLine, "count" | "tier">): number {
+  const sa = STONE_KEYS.indexOf(a.shape);
+  const sb = STONE_KEYS.indexOf(b.shape);
+  if (sa !== sb) return sa - sb;
+  if ((a.name ?? "") !== (b.name ?? "")) return (a.name ?? "") < (b.name ?? "") ? -1 : 1;
+  if (a.sizeMm !== b.sizeMm) return a.sizeMm - b.sizeMm;
+  if ((a.colour ?? "") !== (b.colour ?? "")) return (a.colour ?? "") < (b.colour ?? "") ? -1 : 1;
+  return (a.hang ?? "") < (b.hang ?? "") ? -1 : (a.hang ?? "") > (b.hang ?? "") ? 1 : 0;
+}
+const STONE_KEYS = Object.keys(STONE_LABEL) as StoneShape[];
+
+/** The total to order: the stones of every tier summed by shape, size, colour, name and hang hole. */
+export function stoneTotals(lines: readonly StoneLine[]): Omit<StoneLine, "tier">[] {
+  const out = new Map<string, Omit<StoneLine, "tier">>();
+  for (const l of lines) {
+    const k = [l.shape, l.name ?? "", l.sizeMm, l.colour ?? "", l.hang ?? ""].join("|");
+    const t = out.get(k);
+    if (t) t.count += l.count;
+    else out.set(k, { shape: l.shape, ...(l.name ? { name: l.name } : {}), sizeMm: l.sizeMm, ...(l.colour ? { colour: l.colour } : {}), ...(l.colourName ? { colourName: l.colourName } : {}), ...(l.hang ? { hang: l.hang } : {}), count: l.count });
+  }
+  return [...out.values()].sort(sameStoneOrder);
+}
+
+/** A stone's colour in words (ruling T9-e): the crystal tone it is (strand-edit.ts `colourName`), else
+ *  "צבע N" by its first place in `seq` (the strand's colour sequence), else "צבע". */
+export function stoneColourName(hex: string, seq: ColourSequence | undefined): string {
+  const named = colourName(hex);
+  if (!named.includes("#")) return named;
+  const i = seq && seq.kind !== "one" ? seq.colours.findIndex((c) => c.toLowerCase() === hex.toLowerCase()) : -1;
+  return i >= 0 ? `צבע ${i + 1}` : "צבע";
+}
+
+/** A stone's hang hole in the workshop's words. */
+export const STONE_HANG_LABEL: Record<"top" | "both", string> = { top: "למעלה", both: "שני קצוות" };
+
+/** A stone in words: a drawn stone by its name, its size and its hang hole ("עלה 30 מ״מ · נקב: שני
+ *  קצוות"), any other by its shape's word and size ("מתומן 14 מ״מ"). The size in an isolate. */
+export function stoneWords(l: Pick<StoneLine, "shape" | "name" | "sizeMm" | "hang">): string {
+  const word = l.shape === "custom" ? (l.name ?? STONE_LABEL.custom) : STONE_LABEL[l.shape];
+  const size = `${word} ${num(String(l.sizeMm))} מ״מ`;
+  return l.hang ? `${size} · נקב: ${STONE_HANG_LABEL[l.hang]}` : size;
+}
+
 export interface BuildSheet {
   name: string;
   code: string;
@@ -149,6 +239,11 @@ export interface BuildSheet {
   hardware: Hardware[];
   assumptions: string[];
   shade?: string;
+  /** The stones a strung piece is hung with, per tier (`StoneLine`, in `stoneOrder`); empty when it has none. */
+  stones: StoneLine[];
+  /** How they are strung (ruling T9-f): the strand in words (`strandWords`) and its colours ("לסירוגין
+   *  ענבר / שקוף", each by `stoneColourName`), once for the piece. Absent with no stones. */
+  strand?: { words: string; colours?: string };
 }
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -192,6 +287,25 @@ function boxCard(a: number, b: number, c: number): PartCard {
   return { kind: "block", l, w, t };
 }
 
+/** A strand's link as the workshop reads it, whatever its primitive: a pin or a wire STONE_LINK_MM
+ *  thick and as long as it is built (a 1 mm link reads as a "disc" to `cardOf`). */
+function linkCard(part: Part): PartCard {
+  const length = part.shape === "cylinder" ? part.h : 0;
+  return { kind: "rod", dTop: r1(2 * STONE_LINK_MM), dBottom: r1(2 * STONE_LINK_MM), length: r1(length) };
+}
+
+/** A shell lathe's ⌀ at its bottom and its top, mm — by the editor's own rule (endRadii: an end that
+ *  turns in, a lip or a neck, reads the widest just inside it). An oval or box shade (`scaleY`) is read
+ *  across its WIDTH, as a typed ⌀ sizes it (the shell pass scales both ways by it); its depth is that
+ *  ⌀ × scaleY and is not printed (PR #55 review). */
+function lathEnds(part: Extract<Part, { shape: "lathe" }>): { dBottom: number; dTop: number } {
+  const zs = part.profile.map((p) => p.z + part.at.z);
+  const z0 = Math.min(...zs);
+  const h = Math.max(1e-6, Math.max(...zs) - z0);
+  const ends = endRadii((t) => radiusAt(part, z0 + t * h));
+  return { dBottom: r1(2 * ends.bottom), dTop: r1(2 * ends.top) };
+}
+
 /** What a primitive is to the workshop. */
 function cardOf(part: Part): PartCard {
   switch (part.shape) {
@@ -225,6 +339,12 @@ function cardOf(part: Part): PartCard {
     }
     case "plane":
       return { kind: "sheet", piece: pieceOf(part.outline, roundHint(flatOutline(part.outline))) };
+    case "sweep": {
+      // A bent arm is a rod cut to its developed length: the line's own, start thickness to end.
+      let length = 0;
+      for (let i = 1; i < part.path.length; i++) length += Math.hypot(part.path[i].x - part.path[i - 1].x, part.path[i].y - part.path[i - 1].y, part.path[i].z - part.path[i - 1].z);
+      return { kind: "rod", dTop: r1(2 * part.r[1]), dBottom: r1(2 * part.r[0]), length: r1(length), ...(part.section !== "round" ? { section: part.section } : {}) };
+    }
     default:
       return { kind: "mass" };
   }
@@ -235,6 +355,26 @@ function cardOf(part: Part): PartCard {
 const LRI = "⁦";
 const PDI = "⁩";
 const num = (t: string) => LRI + t + PDI;
+
+/** What a rod's SECTION changes on the sheet, in ONE table (R16). `d` is the card's dTop / dBottom, which
+ *  is 2r for every section (lib/scene/sweep.ts): a round rod's diameter, a square rod's SIDE, a flat
+ *  rod's WIDTH (its thickness FLAT_THICKNESS × r — 0.3 of that), a rope's or an ornate rod's envelope.
+ *  `lead` is the Hebrew qualifier that stands before the figure, `fig` the figure itself, `stock` the
+ *  workshop's word for the stock, `stockFig` its figure. */
+const ROD_WORDS: Record<RodSection, { lead: string; fig: (d: number) => string; stock: string; stockFig: (d: number) => string }> = {
+  round: { lead: "", fig: (d) => `⌀${d}`, stock: "מוט עגול", stockFig: (d) => `⌀${d}` },
+  square: { lead: "צלע", fig: (d) => `${d}`, stock: "מוט מרובע", stockFig: (d) => num(`${d}×${d}`) },
+  flat: { lead: "", fig: (d) => `${d}×${r1(FLAT_THICKNESS * d / 2)}`, stock: "פס שטוח", stockFig: (d) => num(`${d}×${r1(FLAT_THICKNESS * d / 2)}`) },
+  rope: { lead: "", fig: (d) => `⌀${d}`, stock: "מוט חבל", stockFig: (d) => `⌀${d}` },
+  ornate: { lead: "", fig: (d) => `⌀${d}`, stock: "מוט מעוטר", stockFig: (d) => `⌀${d}` },
+};
+
+/** A rod's figure at one end, as the drawing labels it: "⌀10", "צלע 14", "10×3". */
+export function rodLabel(section: RodSection | undefined, d: number): string {
+  const w = ROD_WORDS[section ?? "round"];
+  return w.lead ? `${w.lead} ${w.fig(d)}` : w.fig(d);
+}
+
 export function cardWords(c: PartCard): string {
   switch (c.kind) {
     case "board":
@@ -242,14 +382,21 @@ export function cardWords(c: PartCard): string {
       return num(`${c.l} × ${c.w} × ${c.t}`);
     case "bar":
       return `${num(`${c.w}×${c.t}`)}, אורך ${num(String(c.l))}`;
-    case "rod":
-      return c.dTop === c.dBottom ? num(`⌀${c.dTop} × ${c.length}`) : num(`⌀${c.dBottom}→⌀${c.dTop} × ${c.length}`);
+    case "rod": {
+      // The section's word and qualifier stand outside the isolate; the figures (a taper: start→end) inside.
+      const w = ROD_WORDS[c.section ?? "round"];
+      const fig = c.dTop === c.dBottom ? w.fig(c.dTop) : `${w.fig(c.dBottom)}→${w.fig(c.dTop)}`;
+      const size = num(`${fig} × ${c.length}`);
+      const words = [c.section ? SECTION_LABEL[c.section] : "", w.lead].filter(Boolean);
+      return words.length ? `${words.join(" ")} ${size}` : size;
+    }
     case "disc":
       return num(`⌀${c.d} × ${c.t}`);
     case "ring":
       return `${num(`⌀${c.centreD}`)} בציר, צינור ${num(`⌀${c.tubeD}`)}`;
     case "turned":
-      return num(`⌀${c.widthD} × ${c.height}`);
+      // A shell that is not one ⌀ top to bottom: its foot's → its top's, as a tapered rod reads.
+      return c.ends && c.ends.dBottom !== c.ends.dTop ? num(`⌀${c.ends.dBottom}→⌀${c.ends.dTop} × ${c.height}`) : num(`⌀${c.widthD} × ${c.height}`);
     case "ball":
       return num(`⌀${c.d}`);
     case "cut":
@@ -274,10 +421,12 @@ const MASS_NAME: Partial<Record<Part["shape"], string>> = {
 };
 
 /** Two primitives are the same part when they are the same piece, kind and size. */
-function signatureOf(s: Solid): string {
+export function signatureOf(s: Solid): string {
   const p = s.part;
   if (s.organic) return `${s.piece ?? "-"}|${p.shape}|${p.shape === "bloom" ? p.form : ""}`;
-  const omit = new Set(["at", "rotDeg", "material", "segments", "seed", "piece", "phiStartDeg", "relief"]);
+  // The keys that are never geometry (parity.ts: run, asBuilt, tie, stackR) stay out too: every arm of a
+  // chandelier would be its own part by its `run`.
+  const omit = new Set(["at", "rotDeg", "material", "segments", "seed", "piece", "phiStartDeg", "relief", ...NON_VISUAL_PART_KEYS]);
   const norm = (x: unknown): unknown => {
     if (typeof x === "number") return Math.round(x * 2) / 2;
     // A drawn outline is in the body's frame: compare it centred on its own box.
@@ -295,7 +444,31 @@ function signatureOf(s: Solid): string {
     if (x && typeof x === "object") return Object.fromEntries(Object.entries(x as Record<string, unknown>).filter(([k]) => !omit.has(k)).map(([k, v]) => [k, norm(v)]));
     return x;
   };
+  // A sweep's path has its plan bearing baked into x and y (it has no `rotDeg`), so six identical arms
+  // would never group: sign it by what a turn or a mirror on the plan leaves alone.
+  if (p.shape === "sweep") return `${s.piece ?? "-"}|${JSON.stringify(norm({ ...p, path: undefined, profile: sweepProfile(p.path) }))}`;
   return `${s.piece ?? "-"}|${JSON.stringify(norm(p))}`;
+}
+
+/** A sweep's line as the workshop bends it: each point's distance along its chord (start to end on the
+ *  plan) and height above the start, and its distance off the chord with the first bend taken as positive
+ *  — unchanged by turning the arm on the plan or mirroring it. */
+function sweepProfile(path: { x: number; y: number; z: number }[]): { along: number; up: number; off: number }[] {
+  const a = path[0];
+  const b = path[path.length - 1];
+  const cx = b.x - a.x;
+  const cy = b.y - a.y;
+  const cl = Math.hypot(cx, cy);
+  const pts = path.map((q) => {
+    const dx = q.x - a.x;
+    const dy = q.y - a.y;
+    // A chord with no run on the plan (a vertical arm): the plan distance from the start, unsigned.
+    return cl > 1e-6 ? { along: (dx * cx + dy * cy) / cl, up: q.z - a.z, off: (dx * cy - dy * cx) / cl } : { along: Math.hypot(dx, dy), up: q.z - a.z, off: 0 };
+  });
+  const first = pts.find((q) => Math.abs(q.off) > 0.5);
+  const flip = first && first.off < 0 ? -1 : 1;
+  // Zero off the chord is zero whichever way it is signed (not -0 in the JSON).
+  return pts.map((q) => ({ along: q.along, up: q.up, off: q.off * flip + 0 }));
 }
 
 /** The material a 3D look plainly is, when the finish says nothing. */
@@ -315,7 +488,7 @@ function derivedStock(card: PartCard, material: string): string {
   const tidy = (t: string) => t.replace(/\s+/g, " ").replace(" ,", ",").trim();
   return tidy(stockWords(card, materialWord));
 }
-function stockWords(card: PartCard, materialWord: string): string {
+export function stockWords(card: PartCard, materialWord: string): string {
   switch (card.kind) {
     case "board":
       return `לוח ${materialWord} ${card.t} מ״מ`;
@@ -323,8 +496,10 @@ function stockWords(card: PartCard, materialWord: string): string {
       return `בלוק ${materialWord}`;
     case "bar":
       return `פרופיל ${materialWord} ${card.w}×${card.t}`;
-    case "rod":
-      return `מוט עגול ${materialWord} ⌀${Math.max(card.dTop, card.dBottom)}`;
+    case "rod": {
+      const w = ROD_WORDS[card.section ?? "round"];
+      return `${w.stock} ${materialWord} ${w.stockFig(Math.max(card.dTop, card.dBottom))}`;
+    }
     case "disc":
       return `לוח ${materialWord} ${card.t} מ״מ, חיתוך עגול`;
     case "ring":
@@ -361,7 +536,19 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
   const shade = live.find((v) => v.id === options.shadeId) ?? live[0];
   const kind: SymbolKind | undefined = symbolOf(product, resolveFootprint(product)) ?? undefined;
   const style = a?.symbolStyle;
-  const labels = new Map(partsOf(kind, style).map((p) => [p.key, p.label]));
+  // A part's name; a face of it (a shade's `shade.outside`, a body's `body.inside` — a slot) its part's,
+  // and "אהיל · פנים" where both its faces are on the sheet.
+  const labels = new Map<string, string>();
+  const faceLabels = new Map<string, string>();
+  for (const p of partsOf(kind, style)) {
+    labels.set(p.key, p.label);
+    for (const s of p.slots ?? []) {
+      labels.set(s.key, p.label);
+      faceLabels.set(s.key, `${p.label} · ${s.label}`);
+    }
+  }
+  const custom = cleanCustomStones(a?.stones) ?? [];
+  const forms = cleanForms(kind, a?.forms, custom);
 
   const solids = grounded(solidsOf(itemScene(product, shade?.id).scene));
 
@@ -370,11 +557,22 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
   const itemMaterial: Material | undefined = (isMaterial(rootFinish.material) ? rootFinish.material : undefined) ?? (isMaterial(a?.material) ? (a!.material as Material) : undefined);
   const itemColour = shade?.swatch ?? rootFinish.colour ?? a?.style?.fill;
 
+  // A strung piece's stones and the links between them (ruling T9-d): a stone is one part per shape · size
+  // (· name · hang hole) whatever its tier or colour, so the parts list adds up to the stones page; a link
+  // is a part the build TAGGED a link (Part.link, ruling T9-b: never found by its geometry), one part per
+  // length across the tiers.
+  const isLink = (s: Solid) => s.part.link === true && !s.part.stone;
+  const groupOf = (s: Solid): string => {
+    const t = s.part.stone;
+    if (t) return `stone|${t.shape}|${t.name ?? ""}|${t.sizeMm}|${t.hang ?? ""}`;
+    return isLink(s) ? `link|${signatureOf({ ...s, piece: undefined })}` : signatureOf(s);
+  };
+
   // Group the solids into parts, in build order.
   const groups: { sig: string; solids: number[] }[] = [];
   const bySig = new Map<string, number>();
   solids.forEach((s, i) => {
-    const sig = signatureOf(s);
+    const sig = groupOf(s);
     const at = bySig.get(sig);
     if (at === undefined) {
       bySig.set(sig, groups.length);
@@ -382,8 +580,28 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
     } else groups[at].solids.push(i);
   });
   // Made parts first, the organic mass after them.
-  groups.sort((p, q) => Number(solids[p.solids[0]].organic) - Number(solids[q.solids[0]].organic));
+  // (A lumped k9 stone is made — bought — not a mass.)
+  const massy = (s: Solid) => s.organic && !s.part.stone;
+  groups.sort((p, q) => Number(massy(solids[p.solids[0]])) - Number(massy(solids[q.solids[0]])));
 
+  // סידור (plan 2026-12-16 part shapes 6, Task 9): a group of ONE level's arms, on a part laid in two or
+  // more, is that level's ("זרועות · קומה 2"), numbered from the bottom by order (L10); its form is the
+  // level's own where it has one. Arms of several levels built alike stay one part, unnumbered.
+  const arranged = cleanArrange(kind, style, a?.arrange, custom, a);
+  const levelOfGroup = (g: { solids: number[] }): { no: number; form?: PartForm } | null => {
+    const piece = solids[g.solids[0]].piece;
+    const list = piece ? arranged?.[piece]?.levels : undefined;
+    if (!list?.length) return null;
+    const ids = new Set(g.solids.map((i) => {
+      const run = solids[i].part.run;
+      const c = run ? run.indexOf(":") : -1;
+      return c > 0 ? run!.slice(0, c) : null;
+    }));
+    const id = ids.size === 1 ? [...ids][0] : null;
+    const j = id === null ? -1 : list.findIndex((l) => l.id === id);
+    if (j < 0) return null;
+    return { no: list.length > 1 ? j + 1 : 0, ...(list[j].form ? { form: list[j].form } : {}) };
+  };
   const assumptions: string[] = [];
   const perPiece = new Map<string, number>();
   const pieceGroups = new Map<string, number>();
@@ -391,6 +609,9 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
     const k = solids[g.solids[0]].piece ?? "shape";
     pieceGroups.set(k, (pieceGroups.get(k) ?? 0) + 1);
   }
+  const facesOf = new Map<string, number>();
+  for (const k of pieceGroups.keys()) if (faceLabels.has(k)) facesOf.set(k.split(".")[0], (facesOf.get(k.split(".")[0]) ?? 0) + 1);
+  const labelOf = (piece: string) => ((facesOf.get(piece.split(".")[0]) ?? 0) > 1 ? faceLabels.get(piece) : undefined) ?? labels.get(piece);
   const letterOf: string[] = [];
   const parts: BuildPart[] = groups.map((g, gi) => {
     const first = solids[g.solids[0]];
@@ -400,22 +621,45 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
     const key = `${pieceKey}:${n}`;
     const letter = letterAt(gi);
     for (const i of g.solids) letterOf[i] = letter;
-    const card = cardOf(first.part);
+    const tag = first.part.stone;
+    const role: BuildPart["role"] = tag ? "stone" : isLink(first) ? "link" : undefined;
+    // A shell's piece is read by its shell key (a lamp's `shade.outside` / `shade.inside` are its `shade`):
+    // its form in words (W18), and a turned card its ⌀ at each end — a globe's widest is its ⌀ alone.
+    const shellKey = first.piece ? shellKeyOfPiece(first.piece) : undefined;
+    const shell = shellKey && formOf(kind, shellKey) === "shell" ? shellKey : undefined;
+    // A vessel's outside IS its body (plan 2026-12-16 part shapes 7, G12): its form is the body's, and the
+    // workshop is told its wall.
+    const vessel = first.part.vesselAsBuilt;
+    const formKey = shell ?? (vessel ? "body" : first.piece);
+    const plain = cardOf(first.part);
+    const built: PartCard = shell && shell !== "globes" && plain.kind === "turned" && first.part.shape === "lathe" ? { ...plain, ends: lathEnds(first.part) } : plain;
+    // A k9 is a lumped ball: the workshop reads it as a ball of its size. A link is a pin or a wire
+    // whatever its primitive reads as (a 1 mm link is a "disc"): a rod of its thickness and length.
+    const card: PartCard = tag && built.kind === "mass" ? { kind: "ball", d: tag.sizeMm } : role === "link" ? linkCard(first.part) : built;
     const kindWord = PART_KIND_LABEL[card.kind];
-    const label = first.piece ? labels.get(first.piece as PartKey) : undefined;
+    const label = first.piece ? labelOf(first.piece) : undefined;
     const own = card.kind === "mass" ? MASS_NAME[first.part.shape] ?? kindWord : kindWord;
-    const name = label ? ((pieceGroups.get(pieceKey) ?? 1) > 1 ? `${label}, ${own}` : label) : own;
+    const lv = tag || role ? null : levelOfGroup(g);
+    const baseName = tag ? `${ROLE_LABEL.stone} · ${stoneWords(tag)}` : role === "link" ? "חוליית חיבור בין אבנים" : label ? ((pieceGroups.get(pieceKey) ?? 1) > 1 ? `${label}, ${own}` : label) : own;
+    const name = lv?.no ? `${baseName} · קומה ${lv.no}` : baseName;
     const typed: PartBuild = spec.parts?.[key] ?? {};
+    const shapeText = tag ? "הכמות לפי קומה וצבע: בעמוד האבנים" : role ? null : formKey ? formWords(kind, formKey as PartKey, lv?.form ?? forms?.[formKey], { sheet: true, custom }) : null;
+    const formText = vessel ? [shapeText, `דופן ${r1(vessel.wallMm)} מ״מ`].filter(Boolean).join(" · ") : shapeText;
 
-    const finish = first.piece ? resolveFinish(a, kind, first.piece as PartKey, shade?.id, style) : {};
-    const material: Material | undefined = (isMaterial(finish.material) ? finish.material : undefined) ?? materialOfLook(first.material) ?? itemMaterial;
+    const finish = first.piece && role !== "link" ? resolveFinish(a, kind, first.piece as PartKey, shade?.id, style) : {};
+    // A link is a metal pin or wire (its stock "לאישור"), never the crystal its piece is finished in.
+    const material: Material | undefined = role === "link" ? "metal" : (isMaterial(finish.material) ? finish.material : undefined) ?? materialOfLook(first.material) ?? itemMaterial;
     const materialWord = material ? MATERIAL_LABEL[material] : "לא הוגדר";
     const def = stockDefaultOf(material);
-    const stock = typed.stock ?? (card.kind === "mass" ? "" : derivedStock(card, material ? MATERIAL_LABEL[material] : ""));
-    const stockIsDefault = !typed.stock && card.kind !== "mass";
+    // A stone is bought as it is; a link is a pin or a wire of its thickness, the workshop's to confirm.
+    const roleStock = tag ? `אבן מוכנה: ${stoneWords(tag)}` : role === "link" ? `פין או חוט חיבור ⌀${r1(2 * STONE_LINK_MM)}` : undefined;
+    const stock = typed.stock ?? roleStock ?? (card.kind === "mass" ? "" : derivedStock(card, material ? MATERIAL_LABEL[material] : ""));
+    const stockIsDefault = !typed.stock && card.kind !== "mass" && !tag;
     const colour = finish.colour ?? first.material.colour ?? itemColour;
     const finishText = [Object.keys(finish).length ? finishWords(finish) : "", typed.finishCode ?? ""].filter(Boolean).join(" · ");
-    if (card.kind !== "mass" && !material) assumptions.push(`חלק ${letter} (${name}): לא הוגדר חומר. יש להגדיר לפני ייצור.`);
+    if (tag) {
+      // A bought stone asks nothing of the workshop.
+    } else if (card.kind !== "mass" && !material) assumptions.push(`חלק ${letter} (${name}): לא הוגדר חומר. יש להגדיר לפני ייצור.`);
     else if (stockIsDefault && material) assumptions.push(`חלק ${letter}: חומר הגלם נגזר מהחומר והמידה (${stock}). לאשר מול הסדנה.`);
     return {
       key,
@@ -423,6 +667,8 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
       name,
       kind: card.kind,
       card,
+      ...(role ? { role } : {}),
+      ...(formText ? { form: formText } : {}),
       qty: g.solids.length,
       solids: g.solids,
       leanDeg: r1(leanOf(first.part)),
@@ -434,7 +680,7 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
       tradeWord: TRADE_LABEL[def.trade],
       stock,
       stockIsDefault,
-      ...(def.how && card.kind !== "mass" ? { how: def.how } : {}),
+      ...(def.how && card.kind !== "mass" && !tag ? { how: def.how } : {}),
       finish: finishText,
       ...(typed.finishCode ? { finishCode: typed.finishCode } : {}),
       ...(colour ? { colour } : {}),
@@ -506,14 +752,15 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
   const cut = new Map<string, CutLine>();
   for (const p of parts) {
     const c = p.card;
-    const group: CutLine["group"] = c.kind === "mass" ? "mass" : c.kind === "board" || c.kind === "cut" || c.kind === "panel" || c.kind === "sheet" || c.kind === "disc" ? "sheet" : c.kind === "rod" || c.kind === "ring" || c.kind === "bar" ? "linear" : "piece";
+    const group: CutLine["group"] = p.role === "stone" ? "piece" : c.kind === "mass" ? "mass" : c.kind === "board" || c.kind === "cut" || c.kind === "panel" || c.kind === "sheet" || c.kind === "disc" ? "sheet" : c.kind === "rod" || c.kind === "ring" || c.kind === "bar" ? "linear" : "piece";
     const stockWord = c.kind === "mass" ? p.name : p.stock;
     const k = `${group}|${stockWord}|${group === "piece" ? p.letter : ""}`;
     const line = cut.get(k) ?? { group, stock: stockWord, trade: p.trade, tradeWord: p.tradeWord, letters: [], qty: 0 };
     line.letters.push(p.letter);
     line.qty += p.qty;
     let amount: number | undefined;
-    if (c.kind === "board") amount = (c.l * c.w) / 1e6;
+    if (p.role === "stone") amount = undefined;
+    else if (c.kind === "board") amount = (c.l * c.w) / 1e6;
     else if (c.kind === "cut" || c.kind === "panel" || c.kind === "sheet") amount = (Math.abs(polyArea(c.piece.outline)) || c.piece.aMm * c.piece.bMm) / 1e6;
     else if (c.kind === "disc") amount = (Math.PI * (c.d / 2) ** 2) / 1e6;
     else if (c.kind === "rod") amount = c.length / 1000;
@@ -526,6 +773,20 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
     cut.set(k, line);
   }
   const ORDER: CutLine["group"][] = ["sheet", "linear", "piece", "mass"];
+
+  // The strand the stones are hung on (the part that takes one: a chandelier's crystal, a candlestick's drops).
+  const strung: Strand | undefined = Object.values(forms ?? {}).find((f) => f.strand)?.strand;
+  // The stones: every solid the build tagged a stone (one per stone, per instance), counted.
+  const stoneLines = new Map<string, StoneLine>();
+  for (const s of solids) {
+    const t = s.part.stone;
+    if (!t) continue;
+    const line: StoneLine = { tier: t.tier ?? null, shape: t.shape, ...(t.name ? { name: t.name } : {}), sizeMm: t.sizeMm, ...(t.colour ? { colour: t.colour, colourName: stoneColourName(t.colour, strung?.colours) } : {}), ...(t.hang ? { hang: t.hang } : {}), count: 0 };
+    const k = [line.tier ?? "-", line.shape, line.name ?? "", line.sizeMm, line.colour ?? "", line.hang ?? ""].join("|");
+    const known = stoneLines.get(k);
+    if (known) known.count++;
+    else stoneLines.set(k, { ...line, count: 1 });
+  }
   const cutLines = [...cut.values()].sort((p, q) => ORDER.indexOf(p.group) - ORDER.indexOf(q.group));
 
   return {
@@ -545,7 +806,17 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
     hardware: cleanBuildSpec(spec)?.hardware ?? [],
     assumptions,
     ...(shade ? { shade: shade.name } : {}),
+    stones: [...stoneLines.values()].sort(stoneOrder),
+    ...(stoneLines.size && strung ? { strand: strandLine(strung, custom) } : {}),
   };
+}
+
+/** The strand in words for the stones page: `strandWords`, and its colour sequence by name. */
+function strandLine(s: Strand, custom: Parameters<typeof strandWords>[1]): NonNullable<BuildSheet["strand"]> {
+  const c = s.colours;
+  if (!c || c.kind === "one") return { words: strandWords(s, custom) };
+  const how = c.kind === "alternate" ? "לסירוגין" : c.kind === "bands" ? "פסים" : "ערבוב";
+  return { words: strandWords(s, custom), colours: `${how} ${c.colours.map((h) => stoneColourName(h, c)).join(" / ")}` };
 }
 
 function polyArea(pts: Point[]): number {

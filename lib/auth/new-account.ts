@@ -23,7 +23,7 @@ export async function settleNewAccount(userId: string, accepted: { version: stri
     });
     return true;
   } catch (e) {
-    console.error("sign-up: the new account could not be settled - removing it", e);
+    console.error("sign-up: the new account could not be settled — removing it", e);
     await database
       .delete(users)
       .where(eq(users.id, userId))

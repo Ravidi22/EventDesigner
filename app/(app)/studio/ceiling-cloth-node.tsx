@@ -205,7 +205,7 @@ export const CeilingClothNode = memo(function CeilingClothNode({
 
   const showHeights = selected || ctx.dims;
   const hit = grabbable || selected;
-  const label = cloth.kind === "sail" ? `${r?.label ?? "מפרש"} - מפרש` : `${r?.label ?? "בד תקרה"} - בד תקרה`;
+  const label = cloth.kind === "sail" ? `${r?.label ?? "מפרש"} — מפרש` : `${r?.label ?? "בד תקרה"} — בד תקרה`;
   return (
     <g>
       {cloth.kind === "sail" && cloth.sheet ? (

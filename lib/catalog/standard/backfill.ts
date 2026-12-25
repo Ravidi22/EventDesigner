@@ -34,7 +34,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { organizations, products } from "@/lib/db/schema";
 import { standardProductId } from "./id";
-import { installStandardCatalog, redrawStandardCatalog, retireStandardCatalog } from "./install";
+import { installStandardCatalog, redrawStandardCatalog, retireStandardCatalog, standardItemsOf } from "./install";
 import { RETIRED_STANDARD_KEYS, STANDARD_ITEMS } from "./items";
 
 /** Equal as JSON values — jsonb hands keys back in its own order, so never compare strings. */
@@ -64,7 +64,8 @@ async function dryRunFor(organizationId: string) {
     .from(products)
     .where(and(eq(products.organizationId, organizationId), inArray(products.id, ids)));
   const byId = new Map(have.map((r) => [r.id, r]));
-  const missing = STANDARD_ITEMS.filter((item) => !byId.has(idOf(item.key)));
+  const offered = await standardItemsOf(organizationId, STANDARD_ITEMS);
+  const missing = offered.filter((item) => !byId.has(idOf(item.key)));
   const redrawn = STANDARD_ITEMS.flatMap((item) => {
     const row = byId.get(idOf(item.key));
     return row && !sameJson(row.appearance, item.product.appearance ?? null) ? [row.name] : [];
@@ -73,7 +74,14 @@ async function dryRunFor(organizationId: string) {
     const row = byId.get(idOf(key));
     return row && !row.archived ? [row.name] : [];
   });
-  return { missing, redrawn, retired };
+  return { offered, missing, redrawn, retired };
+}
+
+/** "; skipped the 3 base chairs: the studio has chairs of its own" — when the base chairs were held
+ *  back (standardItemsOf), so the run's "N of M" is never read as rows missing. */
+function skippedNote(offered: number): string {
+  const skipped = STANDARD_ITEMS.length - offered;
+  return skipped > 0 ? `; skipped the ${skipped} base chairs: the studio has chairs of its own` : "";
 }
 
 async function main() {
@@ -83,8 +91,9 @@ async function main() {
   const dryRun = args.includes("--dry-run");
   const dbAt = args.indexOf("--db");
   const dbVar = dbAt >= 0 ? args[dbAt + 1] : "DATABASE_URL";
-  // The org id is the one bare argument — not the value that follows --db.
-  const only = args.find((a, i) => !a.startsWith("--") && i !== dbAt + 1);
+  // The org id is the one bare argument — not the value that follows --db. (Without --db, dbAt + 1 is
+  // 0: the old test skipped the FIRST argument, so `<org> --redraw` reached every studio.)
+  const only = args.find((a, i) => !a.startsWith("--") && (dbAt < 0 || i !== dbAt + 1));
 
   const url = dbVar ? process.env[dbVar] : undefined;
   if (!url) {
@@ -94,7 +103,7 @@ async function main() {
   // lib/db connects lazily off DATABASE_URL on its first call (nothing above has called it), so
   // every write below goes to the database --db named and to no other.
   process.env.DATABASE_URL = url;
-  console.log(`database: ${new URL(url).host}${dryRun ? " (dry run - nothing is written)" : ""}`);
+  console.log(`database: ${new URL(url).host}${dryRun ? " (dry run — nothing is written)" : ""}`);
 
   const all = await db().select({ id: organizations.id, name: organizations.name, kind: organizations.kind }).from(organizations);
   // STUDIOS only, the sign-up rule (lib/auth/actions.ts): a supplier's catalog is what it sells and a
@@ -108,26 +117,28 @@ async function main() {
     process.exit(1);
   }
   if (targets.length === 0) {
-    console.log("no organisations yet - sign up, and the base library arrives with the studio.");
+    console.log("no organisations yet — sign up, and the base library arrives with the studio.");
     process.exit(0);
   }
 
   for (const org of targets) {
     if (dryRun) {
-      const { missing, redrawn, retired } = await dryRunFor(org.id);
-      console.log(`${org.name} (${org.id}) - lacks ${missing.length} of ${STANDARD_ITEMS.length}`);
+      const { offered, missing, redrawn, retired } = await dryRunFor(org.id);
+      console.log(`${org.name} (${org.id}) — lacks ${missing.length} of ${offered.length}${skippedNote(offered.length)}`);
       for (const item of missing) console.log(`    + ${item.product.name}`);
       if (retired.length) console.log(`  --retire would archive ${retired.length}: ${retired.join(" · ")}`);
       if (redrawn.length) console.log(`  --redraw would redraw ${redrawn.length}: ${redrawn.join(" · ")}`);
       continue;
     }
+    // Asked before the install, for the log alone — the install asks again itself.
+    const offered = (await standardItemsOf(org.id, STANDARD_ITEMS)).length;
     const added = await installStandardCatalog(org.id);
     const redrawn = redraw ? await redrawStandardCatalog(org.id) : 0;
     const retired = retire ? await retireStandardCatalog(org.id) : 0;
     const drawing = redraw ? `, redrew ${redrawn}` : "";
     const retiring = retire ? `, archived ${retired} retired` : "";
     console.log(
-      `${org.name} - added ${added} of ${STANDARD_ITEMS.length} (the rest were already there)${drawing}${retiring}`,
+      `${org.name} — added ${added} of ${offered} (the rest were already there)${skippedNote(offered)}${drawing}${retiring}`,
     );
   }
   process.exit(0);

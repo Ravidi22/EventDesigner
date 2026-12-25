@@ -3,11 +3,11 @@
 // faces), plane facing, holes, the tilt rule, the torus, the cache and its far box, the materials
 // table (with the floors' polygon offset), the viewer's pure rules (lights, LOD, floor ranks) and
 // the camera's inverse mapping.
-import { BackSide, DoubleSide, FrontSide, Matrix4, SRGBColorSpace, Texture, Vector3, type DataTexture } from "three";
+import { BackSide, DoubleSide, FrontSide, Matrix4, ShaderLib, SRGBColorSpace, Texture, Vector3, type DataTexture } from "three";
 import { GeometryCache, bodyGeometry, geometrySignature, partGeometry, proxyGeometry } from "@/components/scene/scene-geometry";
 import { previewScene } from "@/components/scene/preview-scene";
-import { MaterialCache, tint, wearPhoto } from "@/components/scene/scene-materials";
-import { GLOW_BY_MOOD, SHINE_ROUGHNESS, shineApplies, splitMirrored } from "@/components/scene/scene-rules";
+import { glassCloud, INSIDE_GLASS_ORDER, isPhysicalGlass, MaterialCache, SHADOW_SHARE_ANCHOR, tint, wearPhoto, withLitFalloff, withShadowShare } from "@/components/scene/scene-materials";
+import { GLOW_BY_MOOD, LIT_BY_MOOD, SHINE_ROUGHNESS, shineApplies, splitMirrored } from "@/components/scene/scene-rules";
 import { SET_MIRROR, instanceMatrix, instanceMatrixIn } from "@/components/scene/drawn-bodies";
 import { CHAIR_BOX_MM, floorRank, intensityOf, lightDistanceM, lodVisibility, pickLit, polygonOffsetOf, renderOrderOf } from "@/components/scene/scene-rules";
 import { CAPABLE, MODEST, resolveDevice } from "@/components/scene/device";
@@ -28,10 +28,13 @@ import { COMPOSED_ASPECT, FIT_FOV_MAX_DEG, UPRIGHT_REACH_MAX, UPRIGHT_WALL_CLEAR
   walkKeysLive,
   wheelHead,
   zoomedFov,
+  arrivalPose,
+  keyOwnedByControl,
 } from "@/components/scene/camera-rules";
+import { readFileSync } from "node:fs";
 import { toWorld } from "@/lib/scene/frame";
 import { blendRig, fadeStep, INDOOR_FADE_S, indoorTarget, mixHex, RIGS, roofsOf, toLightPlan, type Roof } from "@/components/scene/light-rig";
-import { surfaceDetailOf } from "@/components/scene/scene-rules";
+import { castsShadow, CRYSTAL_OPACITY, drawnOpacity, GLASS_OPACITY, seeThrough, shadowShare, surfaceDetailOf } from "@/components/scene/scene-rules";
 import { MOODS } from "@/lib/scene/types";
 import { DEFAULT_FOV_DEG, vec3, type BodyNode, type MaterialKind, type Part, type Transform } from "@/lib/scene/types";
 
@@ -342,6 +345,46 @@ assert(materials.get({ colour: "#c9a24a", kind: "metal", side: "back" }, true).s
 assert(materials.get({ colour: "#f4efe6", kind: "fabric", side: "front" }, true).side === FrontSide, "the outside over a shell: its front only, even mirrored");
 const glass = materials.get({ colour: "#e8f0f5", kind: "glass", opacity: 0.35 }, false);
 assert(glass.transparent && near(glass.opacity, 0.35) && glass.depthWrite === false, "glass: transparent, no depth write");
+// Supplier fidelity round 2a (DECIDE 3b): a product's own room draws see-through glass and a crystal
+// vessel as PHYSICAL glass; an event's room keeps the sheet; frosted glass and a bead never transmit.
+{
+  const own = new MaterialCache(undefined, 4, true);
+  const transmits = (m: unknown) => ((m as { transmission?: number }).transmission ?? 0) > 0;
+  assert(transmits(own.get({ colour: "#e8f0f5", kind: "glass", opacity: 0.22 }, false)) && transmits(own.get({ colour: "#f4f8fc", kind: "crystal", opacity: 0.28 }, false)), "glass: a product's room — clear glass and a crystal vessel transmit");
+  assert(!transmits(own.get({ colour: "#f4efe6", kind: "glass", opacity: 0.72 }, false)) && !transmits(own.get({ colour: "#ffffff", kind: "crystal" }, false)), "glass: …frosted glass and a crystal bead do not");
+  assert(!transmits(materials.get({ colour: "#e8f0f5", kind: "glass", opacity: 0.22 }, false)), "glass: an event's room never transmits (the hall's frame — DECIDE 3b)");
+  // A shade lit from within (`lit`): opaque, its glow and albedo the mood's, as uniforms on the SAME material.
+  const lit = own.get({ colour: "#e8c49a", kind: "lit", twoSided: true }, false);
+  assert(!lit.transparent && lit.side === DoubleSide && lit.emissive.r > 0, "lit: an opaque shade, glowing in its own colour");
+  own.setLit({ glow: 0.25, albedo: 0.9 });
+  const dayR = lit.color.r, dayGlow = lit.emissiveIntensity;
+  own.setLit({ glow: 0.7, albedo: 0.22 });
+  assert(own.get({ colour: "#e8c49a", kind: "lit", twoSided: true }, false) === lit && lit.color.r < dayR && lit.emissiveIntensity > dayGlow, "lit: a darker hall dims its albedo and raises its glow, on the same material");
+  // PR #96 review: physical glass writes no depth, so a float vase's water, a halo in a clear globe and
+  // frosted glass behind clear still draw; a vessel's inside wall draws before its outside.
+  const clearGlass = own.get({ colour: "#e8f0f5", kind: "glass", opacity: 0.22 }, false);
+  assert(clearGlass.depthWrite === false && clearGlass.depthTest, "physical glass: no depth write (what is inside or behind still draws), depth-tested");
+  assert(own.glassOrder({ colour: "#e8f0f5", kind: "glass", opacity: 0.22, side: "back" }) === INSIDE_GLASS_ORDER && own.glassOrder({ colour: "#e8f0f5", kind: "glass", opacity: 0.22 }) === undefined, "physical glass: the inside wall draws first, the outside keeps its body's order");
+  assert(materials.glassOrder({ colour: "#e8f0f5", kind: "glass", opacity: 0.22, side: "back" }) === undefined && own.glassOrder({ colour: "#ffffff", kind: "matte", side: "back" }) === undefined, "physical glass: an event's room and anything not physical glass keep their order");
+  // …and its stored opacity still parts clear from cloudy: clear exactly as before, cloudier rougher.
+  const cloudy = own.get({ colour: "#e8f0f5", kind: "glass", opacity: 0.55 }, false) as unknown as { roughness: number; transmission: number };
+  const clear = clearGlass as unknown as { roughness: number; transmission: number };
+  assert(near(clear.roughness, 0.04) && clear.transmission === 1 && glassCloud({ kind: "glass" }) === 0, "physical glass: clear glass (at GLASS_OPACITY or under) is as it was");
+  assert(cloudy.roughness > clear.roughness + 0.2 && cloudy.transmission < 1 && glassCloud({ kind: "glass", opacity: 0.6 }) === 1, "physical glass: a cloudier stored opacity is rougher and passes less");
+  // The ONE see-through rule (scene-rules.ts seeThrough) gates the physical glass, the drawn opacity and the shadow.
+  for (const ref of [{ kind: "glass" }, { kind: "glass", opacity: 0.59 }, { kind: "glass", opacity: 0.6 }, { kind: "crystal" }, { kind: "crystal", opacity: 0.28 }] as const)
+    assert(isPhysicalGlass(ref) === seeThrough(ref) && (shadowShare(ref) !== null) === seeThrough(ref), `see-through: physical glass and the partial shadow agree (${ref.kind} ${"opacity" in ref ? ref.opacity : "default"})`);
+  // The lit falloff's anchor must be in three's physical shader, or every lit shade goes flat.
+  const litPatched = withLitFalloff(ShaderLib.physical.fragmentShader);
+  assert(litPatched !== null && litPatched.includes("totalEmissiveRadiance *= mix("), "lit: three's physical shader still has the emissive-map anchor");
+  // The cache starts at the studio's level (the dialog's default mood): no hand-copied literal to drift.
+  const fresh = new MaterialCache(undefined, 4, true);
+  fresh.get({ colour: "#e8c49a", kind: "lit" }, false);
+  assert(!fresh.setLit(LIT_BY_MOOD.studio) && fresh.setLit(LIT_BY_MOOD.day), "lit: a new cache is at LIT_BY_MOOD.studio already");
+  fresh.dispose();
+  // A phone keeps the sheet whatever a product's room asks (device.ts transmission).
+  assert(CAPABLE.transmission && !MODEST.transmission && resolveDevice({ shadows: false }).transmission, "device: physical glass on a capable machine only");
+}
 const wood = materials.get({ colour: "#b98a5e", kind: "matte", texture: "wood" }, false);
 assert(wood.map === null && wood.color.getHexString() !== "ffffff", "textured ref without a document: no map, the colour kept");
 const paving = { colour: "#d9d3c7", kind: "matte", texture: "paving" } as const;
@@ -401,6 +444,24 @@ assert(materials.get(paving, false) === floorMat, "materials: rank 0 is the plai
   assert(photo.map === arrived && photo.version === version && photo.color.getHexString() === "ffffff", "the photo, once in, takes the 1×1 map's place — no needsUpdate, so the program stays the one compiled behind the gate");
   const basket = materials.get({ colour: "#c8a165", kind: "fabric", pattern: { kind: "basket" } }, false);
   assert(basket !== materials.get({ colour: "#c8a165", kind: "fabric" }, false), "a woven surface is its own material");
+}
+// A rug's print with clear pixels (MaterialRef.imageAlpha, lib/scene/rug-print.ts — a logo on a clear
+// PNG): CUT OUT, as the leaf cards are. Never `transparent`: that put the film in three's sorted pass
+// with glass and crystal, which write no depth, so a vase on the rug could be painted over (PR #101's
+// review). Until the picture is in it wears a CLEAR 1×1 map — nothing drawn, never a black square.
+{
+  const printRef = { colour: "#ffffff", kind: "fabric", image: { url: "/api/files/org/product/logo.png", fit: "stretch" }, imageAlpha: true } as const;
+  const film = materials.get(printRef, false);
+  assert(!film.transparent && film.depthWrite && near(film.alphaTest, 0.5) && film.alphaToCoverage, "a print with clear pixels: cut out at half cover in the opaque pass, writing depth — never sorted against glass");
+  const clear = film.map as DataTexture | null;
+  assert(
+    !!clear?.isDataTexture && clear.image.width === 1 && clear.image.height === 1 && Array.from(clear.image.data as Uint8Array).join() === "0,0,0,0" && film.color.getHexString() === "ffffff",
+    "…a clear 1×1 map over white until the picture is in: nothing drawn while it loads (it drew black), and for good if it never comes",
+  );
+  const version = film.version;
+  const logo = new Texture();
+  wearPhoto(film, logo);
+  assert(film.map === logo && film.version === version && near(film.alphaTest, 0.5), "…the picture takes its place on arrival — no needsUpdate, the program compiled behind the gate stays");
 }
 materials.dispose();
 
@@ -603,6 +664,32 @@ assert(near(w[0], 1) && near(w[1], 0.75) && near(w[2], 2), "toWorld as frame.ts 
   assert(surfaceDetailOf("wall", plain) === "plaster" && surfaceDetailOf("ceiling", plain) === "plaster", "detail: a plain wall and ceiling are plaster");
   assert(surfaceDetailOf("wall", { ...plain, texture: "marble" }) === null && surfaceDetailOf("wall", { ...plain, kind: "gloss" }) === null, "detail: a textured or glossy wall keeps its own look");
   assert(surfaceDetailOf("cloth", { colour: "#ffffff", kind: "fabric" }) === "weave", "detail: a tablecloth has a weave");
+  // Shadows (fix cycle 2 R1; PR #89 review): clear glass and vessel crystal cast a PARTIAL shadow as
+  // dense as they are drawn — never none (a goblet or a place setting's glass has no contact shadow,
+  // lib/scene/contact.ts, so this is its only grounding) and never the solid disc; beads, frosted glass,
+  // a metallised shell at 0.7 and every opaque material cast solid; a leaf card never.
+  assert(castsShadow({ kind: "glass", opacity: 0.22 }) && castsShadow({ kind: "glass" }) && castsShadow({ kind: "crystal", opacity: 0.28 }), "shadow: clear glass and a crystal vessel still cast — they float without it");
+  assert(shadowShare({ kind: "glass" }) === GLASS_OPACITY && shadowShare({ kind: "glass", opacity: 0.22 }) === 0.2 && shadowShare({ kind: "crystal", opacity: 0.28 }) === 0.3, "shadow: a see-through surface's shadow is as dense as it is drawn");
+  assert(shadowShare({ kind: "crystal" }) === null && shadowShare({ kind: "glass", opacity: 0.72 }) === null && shadowShare({ kind: "metal", opacity: 0.7 }) === null && shadowShare({ kind: "matte" }) === null, "shadow: beads, frosted glass, a metallised shell and opaque things cast solid");
+  assert(shadowShare({ kind: "metal", opacity: 0.48 }) === 0.5, "shadow: ANY see-through kind casts partial, not only glass");
+  assert(castsShadow({ kind: "matte" }) && !castsShadow({ kind: "leaves" }), "shadow: opaque things cast; leaf cards never");
+  // One source for what is drawn and what is cast (PR #89 review): baseMaterial's opacity is drawnOpacity.
+  assert(drawnOpacity({ kind: "glass" }) === 0.35 && drawnOpacity({ kind: "crystal" }) === 0.78 && seeThrough({ kind: "crystal", opacity: 0.28 }) && !seeThrough({ kind: "crystal" }), "see-through: the defaults and the cut-off live in scene-rules");
+  {
+    const shadows = new MaterialCache();
+    assert(shadows.get({ colour: "#ffffff", kind: "glass" }, false).opacity === drawnOpacity({ kind: "glass" }) && shadows.get({ colour: "#ffffff", kind: "crystal" }, false).opacity === CRYSTAL_OPACITY, "see-through: the drawn opacity is scene-rules' default");
+    const depth = shadows.shadowDepth({ colour: "#ffffff", kind: "glass" });
+    assert(depth !== undefined && depth.alphaHash && depth.userData.shadowShare === GLASS_OPACITY && depth === shadows.shadowDepth({ colour: "#88aacc", kind: "glass" }), "shadow: clear glass casts through ONE shared alpha-hashed depth material per share");
+    assert(shadows.shadowDepth({ colour: "#ffffff", kind: "matte" }) === undefined && shadows.shadowDepth({ colour: "#ffffff", kind: "crystal" }) === undefined, "shadow: a solid caster keeps three's own depth material");
+    assert(depth!.customProgramCacheKey() === shadows.shadowDepth({ colour: "#ffffff", kind: "glass", opacity: 0.2 })!.customProgramCacheKey(), "shadow: every share is one program (the share is a uniform)");
+    // The anchor the share is written at must be in three's depth shader, or the shadow goes solid.
+    const patched = withShadowShare(ShaderLib.depth.fragmentShader);
+    assert(patched !== null && patched.includes("diffuseColor.a = shadowShare;") && patched.includes("uniform float shadowShare;") && patched.indexOf("diffuseColor.a = shadowShare;") < patched.indexOf(SHADOW_SHARE_ANCHOR), "shadow: three's depth shader still has the alpha-hash anchor");
+    const shader = { fragmentShader: ShaderLib.depth.fragmentShader, vertexShader: ShaderLib.depth.vertexShader, uniforms: {} as Record<string, { value: unknown }> };
+    depth!.onBeforeCompile(shader as never, undefined as never);
+    assert(shader.uniforms.shadowShare?.value === GLASS_OPACITY && shader.fragmentShader === patched, "shadow: the depth material writes its share into the shader");
+    shadows.dispose();
+  }
   assert(surfaceDetailOf("chair", plain) === null && surfaceDetailOf("table", { colour: "#ffffff", kind: "fabric" }) === null, "detail: nothing else gets one — its program is unchanged");
   const cache = new MaterialCache();
   assert(cache.get(plain, false, 0, "plaster") !== cache.get(plain, false, 0) && cache.get(plain, false, 0, "plaster") === cache.get(plain, false, 0, "plaster"), "detail: a wall's plaster is its own material, one per colour");
@@ -614,6 +701,41 @@ assert(walkKeysLive({ hidden: false, onlyWhileOver: false, over: false }), "walk
 assert(!walkKeysLive({ hidden: true, onlyWhileOver: false, over: true }), "walk keys: a hidden viewer takes no key");
 assert(!walkKeysLive({ hidden: false, onlyWhileOver: true, over: false }), "walk keys: the studio card leaves the arrows to the sketch unless the pointer is on it");
 assert(walkKeysLive({ hidden: false, onlyWhileOver: true, over: true }), "walk keys: …and walks while the pointer is on it");
+
+// A key that went to a control is the control's (EVE-47 review, 2026-12-24): the client's bar is a
+// role=toolbar whose ←/→ move between viewpoints and fly there; the camera's window listener took the
+// same press, cancelled the fly the chip had just started and strafed the camera.
+{
+  const inside = (...selectors: string[]) => ({ closest: (q: string) => (selectors.some((s) => q.split(",").map((x) => x.trim()).includes(s)) ? {} : null) });
+  assert(keyOwnedByControl("ArrowLeft", inside("[role='toolbar']")) && keyOwnedByControl("ArrowRight", inside("[role='toolbar']")), "walk keys: ←/→ on the 3D bar's chips are the bar's");
+  assert(!keyOwnedByControl("ArrowUp", inside("[role='toolbar']")) && !keyOwnedByControl("KeyW", inside("[role='toolbar']")), "walk keys: …↑/↓ and WASD still walk from a chip just clicked");
+  assert(keyOwnedByControl("KeyW", inside("input")) && keyOwnedByControl("ArrowLeft", inside("[role='radiogroup']")) && keyOwnedByControl("KeyA", inside("dialog")), "walk keys: a field, a radio row, a dialog take every key");
+  assert(!keyOwnedByControl("ArrowLeft", inside()) && !keyOwnedByControl("ArrowLeft", null), "walk keys: a key on the page (the canvas, the body) walks");
+}
+
+// The client's free camera ARRIVES stepped back on an upright canvas (EVE-47 review): the curated eye
+// used to; the designer's free camera never is (it does not ask).
+{
+  const room = { minX: 0, maxX: 20000, minY: 0, maxY: 12000 };
+  const v = { id: "vp", name: "החופה", eye: vec3(10000, 3000, 1600), look: vec3(10000, 6000, 760), fovDeg: DEFAULT_FOV_DEG };
+  assert(arrivalPose(v, COMPOSED_ASPECT, room) === v && arrivalPose(v, 1, room) === v, "arrival: a laptop's or a square canvas lands on the viewpoint itself");
+  const phone = arrivalPose(v, 390 / 844, room);
+  const was = Math.hypot(v.eye.x - v.look.x, v.eye.y - v.look.y, v.eye.z - v.look.z);
+  const now = Math.hypot(phone.eye.x - v.look.x, phone.eye.y - v.look.y, phone.eye.z - v.look.z);
+  assert(now > was * 1.2 && phone.look === v.look && phone.fovDeg === v.fovDeg && phone.id === v.id, `arrival: an upright phone lands farther back on the same line, same look and fov (${(now / was).toFixed(2)}×)`);
+  const e = uprightEye(v.eye, v.look, uprightReach(DEFAULT_FOV_DEG, 390 / 844), room);
+  assert(near(phone.eye.x, e.x, 1e-9) && near(phone.eye.y, e.y, 1e-9) && near(phone.eye.z, e.z, 1e-9), "arrival: the same eye the curated camera stood at");
+}
+
+// The client's view stays the free camera without the designer's marks — "never back to curated
+// only" is held here, not only in the docs (EVE-47 review).
+{
+  const src = readFileSync("components/scene/client-scene-view.tsx", "utf8");
+  const viewer = src.slice(src.indexOf("<LazySceneViewer"), src.indexOf("/>", src.indexOf("<LazySceneViewer")));
+  assert(viewer.includes('mode="author"') && !src.includes('mode="curated"'), "client view: the free camera (mode=\"author\"), never curated");
+  assert(viewer.includes("author={false}"), "client view: author={false} — no designer marks in the client's room");
+  assert(viewer.includes("stepBackUpright"), "client view: an upright phone lands stepped back (stepBackUpright)");
+}
 
 console.log(failed ? `\n${failed} FAILED` : "\nscene viewer smoke ok");
 process.exit(failed ? 1 : 0);

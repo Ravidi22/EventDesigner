@@ -39,7 +39,7 @@ export function ReliefFields({ value, onChange }: { value: GlassSpec | undefined
       <Segmented<GlassRim> label="שפה" value={value?.rim ?? "plain"} options={GLASS_RIMS.map((r) => [r, GLASS_RIM_LABEL[r]] as [GlassRim, string])} onChange={(rim) => set({ rim })} />
       <ColorField label="פס בשפה" value={value?.rimBand} opacity={undefined} emptyLabel="ללא" onChange={(rimBand) => set({ rimBand })} onClear={() => set({ rimBand: undefined })} />
       <SwitchRow checked={!!value?.lustre} onChange={(lustre) => set({ lustre })} label="ברק מתכתי" hint="זכוכית צבעונית בברק פנינה־מתכת." />
-      <Note>התבליט נבנה בגוף עצמו בתלת־ממד (פסים, חריטת יהלום, נקודות) כך שזכוכית שקופה נראית לפי האור שהיא תופסת.</Note>
+      <Note>התבליט נבנה בגוף עצמו בתלת־ממד — פסים, חריטת יהלום, נקודות — כך שזכוכית שקופה נראית לפי האור שהיא תופסת.</Note>
     </div>
   );
 }

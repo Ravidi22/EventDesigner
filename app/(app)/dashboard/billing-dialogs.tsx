@@ -332,7 +332,7 @@ function AllocationField({ required, value, onChange }: { required: boolean; val
         error={value.length > 0 && !validAllocationNumber(value)}
       />
       <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-soft">
-        חשבונית מס מעל 5,000 ₪ לפני מע״מ צריכה מספר הקצאה מרשות המסים. אפשר להפיק בלעדיו ולהשלים אותו מעמוד המסמך - עד אז הלקוח לא יוכל לקזז את המע״מ.
+        חשבונית מס מעל 5,000 ₪ לפני מע״מ צריכה מספר הקצאה מרשות המסים. אפשר להפיק בלעדיו ולהשלים אותו מעמוד המסמך — עד אז הלקוח לא יוכל לקזז את המע״מ.
       </p>
     </div>
   );
@@ -503,7 +503,7 @@ export function OrderDialog({
       if ("error" in out) setError(out.error);
       else onDone(out);
     } catch {
-      setError("ההזמנה לא הופקה - נסו שוב");
+      setError("ההזמנה לא הופקה — נסו שוב");
     } finally {
       setBusy(false);
       setConfirm(false);
@@ -522,7 +522,7 @@ export function OrderDialog({
       wide
       footer={<Issue label="הפקת ההזמנה" onClick={() => setConfirm(true)} disabled={!canIssue || busy} error={error} />}
     >
-      {!quote && <p className="rounded-md border border-warn bg-warn-tint px-4 py-2.5 text-sm text-ink">הזמנה מופקת על הצעת מחיר שנשלחה - שלחו קודם את ההצעה מהפלטים.</p>}
+      {!quote && <p className="rounded-md border border-warn bg-warn-tint px-4 py-2.5 text-sm text-ink">הזמנה מופקת על הצעת מחיר שנשלחה — שלחו קודם את ההצעה מהפלטים.</p>}
 
       <CustomerFields value={customer} onChange={setCustomer} clients={peopleOf(event).clients} personId={personId} onPerson={setPersonId} />
 
@@ -704,7 +704,7 @@ export function PaymentDialog({ event, billing, onClose, onDone }: { event: Even
       if ("error" in out) setError(out.error);
       else onDone(out);
     } catch {
-      setError("המסמך לא הופק - נסו שוב");
+      setError("המסמך לא הופק — נסו שוב");
     } finally {
       setBusy(false);
       setConfirm(false);
@@ -716,7 +716,7 @@ export function PaymentDialog({ event, billing, onClose, onDone }: { event: Even
       title="התקבל תשלום"
       tile={HandCoins}
       facts={ledgerFacts(event, billing)}
-      status={asked.lacking.length ? `חובה: ${asked.lacking.join(", ")}` : "מספר המסמך סופי - תיקון בזיכוי"}
+      status={asked.lacking.length ? `חובה: ${asked.lacking.join(", ")}` : "מספר המסמך סופי — תיקון בזיכוי"}
       onClose={onClose}
       footer={<Issue label={`הפקת ${KIND_LABEL[kind]}`} onClick={() => setConfirm(true)} disabled={busy || !(payment.amount > 0) || asked.lacking.length > 0} error={error} />}
     >
@@ -739,7 +739,7 @@ export function PaymentDialog({ event, billing, onClose, onDone }: { event: Even
               const inv = openInvoices.find((d) => d.id === id);
               if (inv) setPayment({ ...payment, amount: inv.totals.gross });
             }}
-            options={[{ value: "", label: "לא - תשלום חדש" }, ...openInvoices.map((d) => ({ value: d.id, label: `${documentName(d)} · ${formatPrice(d.totals.gross)}` }))]}
+            options={[{ value: "", label: "לא — תשלום חדש" }, ...openInvoices.map((d) => ({ value: d.id, label: `${documentName(d)} · ${formatPrice(d.totals.gross)}` }))]}
             className="w-full"
             aria-label="על חשבונית"
           />
@@ -788,7 +788,7 @@ export function InvoiceDialog({ event, billing, onClose, onDone }: { event: Even
       if ("error" in out) setError(out.error);
       else onDone(out);
     } catch {
-      setError("החשבונית לא הופקה - נסו שוב");
+      setError("החשבונית לא הופקה — נסו שוב");
     } finally {
       setBusy(false);
       setConfirm(false);
@@ -800,12 +800,12 @@ export function InvoiceDialog({ event, billing, onClose, onDone }: { event: Even
       title="חשבונית מס לתשלום"
       tile={ReceiptText}
       facts={ledgerFacts(event, billing)}
-      status={asked.lacking.length ? `חובה: ${asked.lacking.join(", ")}` : "מספר המסמך סופי - תיקון בזיכוי"}
+      status={asked.lacking.length ? `חובה: ${asked.lacking.join(", ")}` : "מספר המסמך סופי — תיקון בזיכוי"}
       onClose={onClose}
       footer={<Issue label="הפקת חשבונית מס" onClick={() => setConfirm(true)} disabled={busy || !(amount > 0) || asked.lacking.length > 0} error={error} />}
     >
       {asked.fields}
-      <p className="text-[13px] leading-relaxed text-ink-soft">ללקוח שמשלם אחרי קבלת החשבונית. כשהכסף יגיע - ״התקבל תשלום״ על החשבונית הזו מפיק קבלה.</p>
+      <p className="text-[13px] leading-relaxed text-ink-soft">ללקוח שמשלם אחרי קבלת החשבונית. כשהכסף יגיע — ״התקבל תשלום״ על החשבונית הזו מפיק קבלה.</p>
       <div className="grid grid-cols-2 gap-3">
         <NumberField label="סכום כולל מע״מ" min={0} value={amount} onChange={setAmount} />
         <DateField label="תאריך" value={date} onChange={setDate} />
@@ -848,7 +848,7 @@ export function RequestDialog({ event, billing, onClose, onDone }: { event: Even
       if ("error" in out) setError(out.error);
       else onDone(out);
     } catch {
-      setError("הדרישה לא הופקה - נסו שוב");
+      setError("הדרישה לא הופקה — נסו שוב");
     } finally {
       setBusy(false);
     }
@@ -865,8 +865,8 @@ export function RequestDialog({ event, billing, onClose, onDone }: { event: Even
       onClose={onClose}
       footer={<Issue label="הפקת דרישת תשלום" onClick={() => void submit()} disabled={busy || !(amount > 0)} error={error} />}
     >
-      <p className="text-[13px] leading-relaxed text-ink-soft">בקשה בכתב לתשלום אחד, עם פרטי הבנק להעברה. אינה מדווחת - החשבונית מופקת כשהכסף מגיע.</p>
-      {!billing.basis.bankDetails && <p className="rounded-md border border-warn bg-warn-tint px-4 py-2.5 text-sm text-ink">לא הוגדרו פרטי בנק - הגדרות → חיוב ומסמכים.</p>}
+      <p className="text-[13px] leading-relaxed text-ink-soft">בקשה בכתב לתשלום אחד, עם פרטי הבנק להעברה. אינה מדווחת — החשבונית מופקת כשהכסף מגיע.</p>
+      {!billing.basis.bankDetails && <p className="rounded-md border border-warn bg-warn-tint px-4 py-2.5 text-sm text-ink">לא הוגדרו פרטי בנק — הגדרות → חיוב ומסמכים.</p>}
       <div className="grid grid-cols-2 gap-3">
         <NumberField label="סכום (₪)" min={0} value={amount} onChange={setAmount} />
         <DateField label="לתשלום עד" value={dueDate} onChange={setDueDate} />
@@ -897,7 +897,7 @@ export function CreditDialog({ invoice, credits, today, onClose, onDone }: { inv
       if ("error" in out) setError(out.error);
       else onDone(out);
     } catch {
-      setError("הזיכוי לא הופק - נסו שוב");
+      setError("הזיכוי לא הופק — נסו שוב");
     } finally {
       setBusy(false);
       setConfirm(false);
@@ -931,7 +931,7 @@ export function CreditDialog({ invoice, credits, today, onClose, onDone }: { inv
         <NumberField label="סכום הזיכוי (₪, כולל מע״מ)" min={0} max={left} value={amount} onChange={setAmount} />
         <TextField label="סיבת הזיכוי" value={reason} onChange={setReason} required placeholder="ביטול האירוע / שינוי בהזמנה / טעות" />
       </div>
-      <SwitchRow checked={withRefund} onChange={setWithRefund} label="הכסף הוחזר ללקוח" hint="נרשם על הזיכוי כאמצעי ההחזר. כבוי - הזיכוי מקזז חשבונית שטרם שולמה." />
+      <SwitchRow checked={withRefund} onChange={setWithRefund} label="הכסף הוחזר ללקוח" hint="נרשם על הזיכוי כאמצעי ההחזר. כבוי — הזיכוי מקזז חשבונית שטרם שולמה." />
       {withRefund && <PaymentFields value={refund} onChange={setRefund} transaction={amount} />}
       <ConfirmDialog
         open={confirm}

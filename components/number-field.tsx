@@ -55,6 +55,9 @@ export function NumberField({
   wrapperClassName = "",
   "aria-label": ariaLabel,
   disabled,
+  onEmpty,
+  emptyValue,
+  blank = false,
 }: {
   label?: string;
   value: number;
@@ -86,17 +89,28 @@ export function NumberField({
   wrapperClassName?: string;
   "aria-label"?: string;
   disabled?: boolean;
+  /** A box EMPTIED and committed (blur or Enter) — for a field whose empty means "not stated" (its
+   *  placeholder says what that is): the caller takes the value back to unset. Without it an emptied
+   *  box shows `value` again, as it always has. */
+  onEmpty?: () => void;
+  /** What an EMPTY box stands for (its placeholder's number, when `value` is only a "not stated"
+   *  sentinel): ArrowUp/ArrowDown in an empty box step from it, not from `value`. */
+  emptyValue?: number;
+  /** `value` is NOT STATED: the box is empty at rest (its placeholder says what stands), and a number
+   *  typed is committed even when it equals `value` — for a field where every number, 0 included, is a
+   *  real answer (a part's typed rise), so `hideZero`'s 0 cannot be the "not stated" sentinel. */
+  blank?: boolean;
 }) {
   const focused = useRef(false);
   // Typed (or nudged) since the focus — only then does a blur commit (blurValue).
   const edited = useRef(false);
-  const display = (v: number) => (hideZero && v === 0 ? "" : format(v, decimals));
+  const display = (v: number) => (blank || (hideZero && v === 0) ? "" : format(v, decimals));
   const [text, setText] = useState(() => display(value));
 
   useEffect(() => {
     if (!focused.current) setText(display(value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, decimals, hideZero]);
+  }, [value, decimals, hideZero, blank]);
 
   const clamp = (n: number) => {
     let v = n;
@@ -107,15 +121,24 @@ export function NumberField({
 
   const commit = () => {
     focused.current = false;
+    // An emptied box — and, in a `blank` box, anything that is not a number ("-", "."): its `value` is
+    // only a stand-in, so a stray sign must not commit it as if it were typed.
+    if (edited.current && (onEmpty || blank) && (text.trim() === "" || (blank && !Number.isFinite(parseFloat(text))))) {
+      edited.current = false;
+      setText("");
+      onEmpty?.();
+      return;
+    }
     const next = blurValue(text, value, edited.current, clamp);
     edited.current = false;
     setText(display(next ?? value));
-    if (next !== null && next !== value) onChange(next);
+    if (next !== null && (blank || next !== value)) onChange(next);
   };
 
   const nudge = (dir: 1 | -1) => {
     const current = parseFloat(text);
-    const next = clamp((Number.isFinite(current) ? current : value) + dir * step);
+    const base = Number.isFinite(current) ? current : emptyValue !== undefined && text.trim() === "" ? emptyValue : value;
+    const next = clamp(base + dir * step);
     edited.current = true;
     setText(display(next));
     onChange(next);

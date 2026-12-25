@@ -42,6 +42,7 @@ import { numberedUnits } from "@/lib/design-document/groups";
 import type { StagePlacement } from "@/lib/design-document/stage";
 import { nearestWall } from "@/lib/studio/anchor";
 import { fetchSettings, fetchStageRules } from "@/lib/settings/actions";
+import { fetchEventIssuer } from "@/lib/billing/entity-actions";
 import { fetchIssuedQuote } from "@/lib/quotes/actions";
 import type { LoadInFacts } from "@/lib/production/actions";
 import { zonesLabelOf } from "@/lib/events/types";
@@ -55,6 +56,7 @@ import { PackingList } from "./packing-list";
 import { LoadInSheet } from "./load-in-sheet";
 import { KitSchedule, PlacementMap, StageSchedule, mapWorld } from "./placement-map";
 import { TableDetail, detailWorld } from "./table-detail";
+import { PlaceSettingCard, settingCardWorld, settingCards } from "./place-setting-card";
 import { sheetScale } from "./sheet-frame";
 import { SetCover, type SetEntry } from "./set-cover";
 import { CrewFooter, CrewHeader } from "./crew-doc";
@@ -117,8 +119,11 @@ export function OutputsScreen({
   // the read fails — the sheet then simply marks no railing, which is what an unset rule means.
   const [railingAboveMm, setRailingAboveMm] = useState<number | null>(null);
   // The studio's name, for the title block and the cover — it used to print an empty "סטודיו" cell.
-  const [studioName, setStudioName] = useState("");
-  const [studioPhone, setStudioPhone] = useState("");
+  const [ownName, setOwnName] = useState("");
+  const [ownPhone, setOwnPhone] = useState("");
+  // An event billed under one of the business's legal entities (EVE-136) prints that entity's name
+  // and phone on its sheets, as the quote does; else the studio's own.
+  const [entity, setEntity] = useState<{ eventId: string; name: string; phone: string } | null>(null);
   // The studio's document direction (settings → מסמכים): the crew sheets take its type and
   // structure, in ink. Null until read — `docTheme` then answers the default, stationery.
   const [docStyle, setDocStyle] = useState<DocStyleSetting | null>(null);
@@ -131,8 +136,8 @@ export function OutputsScreen({
     fetchSettings()
       .then((r) => {
         if (!live) return;
-        setStudioName(r.businessName);
-        setStudioPhone(r.phone);
+        setOwnName(r.businessName);
+        setOwnPhone(r.phone);
         setDocStyle(r.docStyle);
       })
       .catch(() => {});
@@ -183,6 +188,21 @@ export function OutputsScreen({
   // ever changes them: outputs renders a drawing, it does not edit one. State plus an effect to fill
   // it would have been a second copy that can only ever go stale.
   const event = workspace?.event ?? null;
+  const issuerEventId = event?.id;
+  useEffect(() => {
+    if (!issuerEventId) return;
+    let live = true;
+    fetchEventIssuer(issuerEventId)
+      .then((i) => live && setEntity(i.entityId ? { eventId: issuerEventId, name: i.name, phone: i.phone } : null))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [issuerEventId]);
+  // Read for THIS event only — a sheet never prints the previous event's entity while the next loads.
+  const mine = entity && entity.eventId === issuerEventId ? entity : null;
+  const studioName = mine?.name ?? ownName;
+  const studioPhone = mine?.phone || ownPhone;
 
   // Empty until the event's real document loads. A packing list is the one screen that must never
   // show invented numbers — a crew reading a sample plan would pack for an event that doesn't exist.
@@ -222,6 +242,7 @@ export function OutputsScreen({
   // The vase each arrangement stands in is part of its kit (lib/catalog/vessel.ts).
   const kits = useMemo(() => tableKits(doc, (p) => vesselOf(p, (id) => resolve(id)?.product)), [doc]);
   const letters = useMemo(() => kitLetters(kits), [kits]);
+  const cards = useMemo(() => settingCards(doc), [doc]);
   // Which kits get a detail sheet. Overrides over the suggestion rather than a list of ids, so a
   // kit the designer never touched follows `recommended` as the drawing changes.
   const [detailPick, setDetailPick] = useState<Record<string, boolean>>({});
@@ -250,6 +271,7 @@ export function OutputsScreen({
     | { kind: "map"; sheet: (typeof selectedSheets)[number]; z: (typeof shownZones)[number]; n: number; o: "portrait" | "landscape" }
     | { kind: "stages" }
     | { kind: "detail"; kit: (typeof kits)[number]; n: number; o: "portrait" | "landscape" }
+    | { kind: "setting"; card: (typeof cards)[number]; n: number; o: "portrait" | "landscape" }
     | { kind: "kits" };
   const setPages: SetPage[] = [];
   let framed = 0;
@@ -260,6 +282,8 @@ export function OutputsScreen({
     if (sheet.id === "stage" && stages.length > 0) setPages.push({ kind: "stages" });
   }
   for (const kit of kits) if (detailOn(kit)) setPages.push({ kind: "detail", kit, n: ++framed, o: orientFor(detailWorld(kit, doc), true) });
+  // A card per distinct place setting (EVE-132): one place drawn large, ours and the venue's.
+  for (const card of cards) setPages.push({ kind: "setting", card, n: ++framed, o: orientFor(settingCardWorld(card.setting), true) });
   if (withKits && (kits.length > 0 || undressed.length > 0)) setPages.push({ kind: "kits" });
   if (withCover) setPages.unshift({ kind: "cover" });
   const sheetTotal = framed;
@@ -267,7 +291,9 @@ export function OutputsScreen({
     pg.kind === "map"
       ? [{ sheet: pg.n, label: pg.sheet.label, zone: pg.z.zone?.zone.name }]
       : pg.kind === "detail"
-        ? [{ sheet: pg.n, label: `פרט שולחן - ערכה ${pg.kit.letter}` }]
+        ? [{ sheet: pg.n, label: `פרט שולחן — ערכה ${pg.kit.letter}` }]
+        : pg.kind === "setting"
+          ? [{ sheet: pg.n, label: "כרטיס סט כלי שולחן" }]
         : pg.kind === "stages"
           ? [{ sheet: null, label: "פירוט במות" }]
           : pg.kind === "kits"
@@ -338,15 +364,15 @@ export function OutputsScreen({
       const outcome = await shareFile(file, shareTitle);
       if (outcome === "blocked") {
         pending.current = { key: setKey, file };
-        setShareNote("ה-PDF מוכן - לחצו שוב על שיתוף");
+        setShareNote("ה-PDF מוכן — לחצו שוב על שיתוף");
       } else {
         pending.current = null;
-        if (outcome === "downloaded") setShareNote("הדפדפן לא תומך בשיתוף קבצים - ה-PDF הורד");
+        if (outcome === "downloaded") setShareNote("הדפדפן לא תומך בשיתוף קבצים — ה-PDF הורד");
       }
       done?.();
     } catch (e) {
       console.error("booklet PDF failed", e);
-      setShareNote("הפקת ה-PDF נכשלה - נסו שוב");
+      setShareNote("הפקת ה-PDF נכשלה — נסו שוב");
     } finally {
       setSharing(false);
     }
@@ -385,7 +411,7 @@ export function OutputsScreen({
     [loading, doc, plan.structure, catalog.products],
   );
   const [spares, setSpares] = useState<Spares>({});
-  const packItems = packGroups.reduce((s, g) => s + g.rows.reduce((n, r) => (r.unit === "unit" ? n + r.quantity + (spares[r.variantId] ?? 0) : n), 0), 0);
+  const packItems = packGroups.reduce((s, g) => s + g.rows.reduce((n, r) => (r.unit === "unit" ? n + r.quantity + (r.settingSpare ?? 0) + (spares[r.variantId] ?? 0) : n), 0), 0);
   const [loadFacts, setLoadFacts] = useState<LoadInFacts | null>(null);
 
   const railDocs: RailDoc<View>[] = VIEWS.filter(({ id }) => !meeting || id !== "loadin").map(({ id, icon }) => ({
@@ -584,7 +610,7 @@ export function OutputsScreen({
                   </span>
                 </div>
               ))}
-              <p className="mt-1.5 text-xs leading-relaxed text-muted">רזרבה מזינים בעמודת ״רזרבה״ שבגיליון - היא נשמרת עם האירוע ונכללת בסה״כ.</p>
+              <p className="mt-1.5 text-xs leading-relaxed text-muted">רזרבה מזינים בעמודת ״רזרבה״ שבגיליון — היא נשמרת עם האירוע ונכללת בסה״כ.</p>
             </div>,
           ),
           paperGroup,
@@ -629,7 +655,7 @@ export function OutputsScreen({
                 {f}
               </div>
             ))}
-            <p className="mt-1 text-xs leading-relaxed text-muted">האפליקציה לא שומרת אותם עדיין - הדף משאיר להם שורה ריקה לכתיבה ביד.</p>
+            <p className="mt-1 text-xs leading-relaxed text-muted">האפליקציה לא שומרת אותם עדיין — הדף משאיר להם שורה ריקה לכתיבה ביד.</p>
           </div>,
           true,
         ),
@@ -718,6 +744,12 @@ export function OutputsScreen({
         return textPage(
           "kits",
           <KitSchedule kits={kits} undressed={undressed} lookup={itemLookup} details={new Set(kits.filter(detailOn).map((k) => k.key))} meeting={meeting} />,
+        );
+      if (pg.kind === "setting")
+        return (
+          <article key={`setting-${pg.card.key}`} className={`sheet bg-canvas shadow-lifted${mono ? " grayscale" : ""}`} style={pageOf(pg.o)}>
+            <PlaceSettingCard setting={pg.card.setting} units={pg.card.units} seats={pg.card.seats} doc={doc} title={event ? zonesLabelOf(event) : ""} sheetNumber={pg.n} paper={paperOf(pg.o)} {...frame} />
+          </article>
         );
       if (pg.kind === "detail")
         return (

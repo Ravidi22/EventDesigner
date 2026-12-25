@@ -130,7 +130,7 @@ export function SupplierDrawer({
           />
 
           <p className="rounded-md border border-inset-border bg-inset px-3 py-2 text-xs leading-relaxed text-ink-soft">
-            הקישור בין ספק למוצר נעשה בכרטיס המוצר בקטלוג - שם גם נרשמת העלות שלך. כאן נשמר רק מי
+            הקישור בין ספק למוצר נעשה בכרטיס המוצר בקטלוג — שם גם נרשמת העלות שלך. כאן נשמר רק מי
             הספק ומה קונים ממנו.
           </p>
         </div>

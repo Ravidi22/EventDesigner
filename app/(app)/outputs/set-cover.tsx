@@ -121,7 +121,7 @@ export function SetCover({
       </CrewSection>
 
       <p className="mt-auto pt-6" style={{ fontSize: 10, color: t.muted, textAlign: t.dir === "stationery" ? "center" : undefined }}>
-        השרטוטים בקנה מידה מוצהר - סרגל הקנה בכל גיליון נשאר נכון גם בצילום מוקטן. אותיות בעיגול ליד מספרי השולחנות מפנות לערכת העיצוב ולפרט השולחן שלה.
+        השרטוטים בקנה מידה מוצהר — סרגל הקנה בכל גיליון נשאר נכון גם בצילום מוקטן. אותיות בעיגול ליד מספרי השולחנות מפנות לערכת העיצוב ולפרט השולחן שלה.
       </p>
       <CrewFooter t={t} printed={printed} studio={studio} className="mt-4" />
     </div>

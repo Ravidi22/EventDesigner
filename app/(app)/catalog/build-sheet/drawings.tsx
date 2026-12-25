@@ -6,7 +6,7 @@
 //
 // Ink on white, no colour: a workshop prints this in black and white (PRODUCT.md, B&W-print-legible).
 import type { ReactElement } from "react";
-import { cardWords, explodedOffsets, type BuildPart, type BuildSheet, type PartCard, type PartPiece } from "@/lib/build-sheet/derive";
+import { cardWords, explodedOffsets, rodLabel, type BuildPart, type BuildSheet, type PartCard, type PartPiece } from "@/lib/build-sheet/derive";
 import { boundsOf, pathOf, viewOf, type P2, type Silhouette, type ViewName } from "@/lib/build-sheet/project";
 
 export const INK = "#111111";
@@ -302,7 +302,7 @@ export function PartDrawing({ part, w, h }: { part: BuildPart; w: number; h: num
       );
     }
     case "rod": {
-      // Lying along the card: its length across, its two diameters at its ends.
+      // Lying along the card: its length across, its two sizes at its ends (a diameter, a side, a width × thickness: `rodLabel`).
       const dMax = Math.max(c.dTop, c.dBottom);
       const k = Math.min((w - 2 * pad) / c.length, (h - 2 * pad) / Math.max(dMax, 1), 0.6);
       const L = c.length * k;
@@ -316,8 +316,8 @@ export function PartDrawing({ part, w, h }: { part: BuildPart; w: number; h: num
           <path d={d} fill="#fff" stroke={INK} strokeWidth={MEDIUM} strokeLinejoin="round" />
           <line x1={x1 - 3} y1={cy} x2={x2 + 3} y2={cy} stroke={LIGHT} strokeWidth={THIN} strokeDasharray={CHAIN} />
           <Dim a={{ x: x1, y: cy + Math.max(rb, rt) }} b={{ x: x2, y: cy + Math.max(rb, rt) }} offset={7} label={fmt(c.length)} />
-          <text x={x1} y={cy - Math.max(rb, rt) - 3} fontSize={2.6} fill={INK} textAnchor="middle" direction="ltr">{`⌀${fmt(c.dBottom)}`}</text>
-          {c.dTop !== c.dBottom && <text x={x2} y={cy - Math.max(rb, rt) - 3} fontSize={2.6} fill={INK} textAnchor="middle" direction="ltr">{`⌀${fmt(c.dTop)}`}</text>}
+          <text x={x1} y={cy - Math.max(rb, rt) - 3} fontSize={2.6} fill={INK} textAnchor="middle" direction="ltr">{rodLabel(c.section, c.dBottom)}</text>
+          {c.dTop !== c.dBottom && <text x={x2} y={cy - Math.max(rb, rt) - 3} fontSize={2.6} fill={INK} textAnchor="middle" direction="ltr">{rodLabel(c.section, c.dTop)}</text>}
         </g>
       );
     }

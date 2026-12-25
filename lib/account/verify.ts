@@ -815,7 +815,7 @@ async function main() {
       if (f) await cleanup([...f.aOrgs, f.orgB, f.orgB2, f.orgB3], [f.clientC, f.users.clientB], f.filePath);
     }
   }
-  console.log(failed ? `\ndb:verify:account - ${failed} failed` : "\ndb:verify:account - ok");
+  console.log(failed ? `\ndb:verify:account — ${failed} failed` : "\ndb:verify:account — ok");
   process.exit(failed ? 1 : 0);
 }
 

@@ -196,7 +196,7 @@ export async function regenerateClientInvite(eventId: string, userId: string): P
         .returning({ id: users.id })
     : [];
   const clients = await clientsOf(event.id);
-  if (!row) return { error: "הלקוח כבר הצטרף - הוא נכנס עם הסיסמה שלו", clients };
+  if (!row) return { error: "הלקוח כבר הצטרף — הוא נכנס עם הסיסמה שלו", clients };
   return { clients, link: invitePath(invite.token), userId };
 }
 

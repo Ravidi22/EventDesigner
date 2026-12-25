@@ -94,7 +94,7 @@ export function MeetingSection() {
   return (
     <Panel
       title="מצב פגישה"
-      hint="השלבים שהפגישה עוברת, בסדר שבו הם מופיעים. אירוע שנפתח לפני שינוי ממשיך מהשלב שבו עצר - לפי הסדר החדש."
+      hint="השלבים שהפגישה עוברת, בסדר שבו הם מופיעים. אירוע שנפתח לפני שינוי ממשיך מהשלב שבו עצר — לפי הסדר החדש."
       action={<SavedFlag shown={saved} />}
     >
       <ol className="max-w-3xl">
@@ -121,7 +121,7 @@ export function MeetingSection() {
                 <div className="flex items-center gap-1.5">
                   <span className={"text-sm font-semibold " + (on ? "text-ink" : "text-muted")}>{step.label}</span>
                   {locked && (
-                    <span className="inline-flex items-center gap-1 text-xs text-quiet" title="שלב קבוע - פותח את האירוע">
+                    <span className="inline-flex items-center gap-1 text-xs text-quiet" title="שלב קבוע — פותח את האירוע">
                       <Lock className="h-3 w-3" strokeWidth={2} />
                       קבוע
                     </span>
@@ -152,7 +152,7 @@ export function MeetingSection() {
                   checked={on}
                   onChange={() => commit(toggleStep(flow, step.id))}
                   disabled={locked}
-                  label={`${step.label} - שלב בפגישה`}
+                  label={`${step.label} — שלב בפגישה`}
                   className="ms-1.5"
                 />
               </div>
@@ -163,7 +163,7 @@ export function MeetingSection() {
 
       <div className="mt-5 flex items-center justify-between gap-4">
         <p className="text-xs leading-relaxed text-muted">
-          מחירים מוצגים בשלב הצעת המחיר בלבד - גם אם שינית את הסדר.
+          מחירים מוצגים בשלב הצעת המחיר בלבד — גם אם שינית את הסדר.
         </p>
         <Button variant="ghost" onClick={reset} disabled={isDefault}>
           <RotateCcw className="h-4 w-4" strokeWidth={2} />

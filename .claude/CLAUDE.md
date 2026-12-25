@@ -19,6 +19,7 @@ This file holds only what applies everywhere. The rest lives beside the code it 
   | `catalog-shapes-and-editor` | footprints, the element model, front/elevation drawing, the item editor |
   | `catalog-pictures` | how each category is drawn on the plan and built in 3D |
   | `scene-3d` | `lib/scene` builder, `components/scene` viewer, the shared 3D card (/studio, /halls), the product 3D dialog, picture/video export, client links |
+  | `scene-part-shapes` | a part's own shape and typed size in 3D: the rod pass's `sweep`, the size pass, the cut pass (stones, holes, bevels) |
   | `outputs-documents` | placement map set, the quote, document directions and settings |
   | `billing` | numbered billing documents, collection |
   | `suppliers-procurement` | suppliers, orders, procurement, the marketplace |
@@ -27,6 +28,9 @@ This file holds only what applies everywhere. The rest lives beside the code it 
   | `venue-owners` | venue-owner organisations, bookings, menus, linked events |
   | `client-side` | client proposals, sharing, notifications |
   | `auth-accounts` | Better Auth, two-step sign-in, account lifecycle, audit log |
+  | `ai-connections` | an AI app (Claude, ChatGPT, Gemini) connecting through OAuth and acting at `/api/mcp` |
+  | `catalog-library` | the library of saved shapes, finishes, stones and free shapes |
+  | `place-settings` | a table's place setting (EVE-132): pieces at every seat, 3D, packing, quote line, crew card |
   | `platform` | nightly backups, file URL bases, environment variables |
 
 - **`.claude/skills/`** — procedures to follow: `shipping-a-round` (branch → PR → review → merge), `jira-eve-workflow` (keeping Jira current), `live-data-changes` (develop vs production databases, backups, one-off scripts, throwaway accounts), `headless-browser-check` (seeing the app in headless Chrome), `local-postgres` (a throwaway database for the `db:verify:*` scripts), `defining-a-round` (questions → spec with DECIDEs → build), `rebuilding-a-catalog-category-in-3d`, the design skills (`design-taste-frontend`, `emil-design-eng`) and `prompt-improver`.

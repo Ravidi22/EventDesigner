@@ -53,7 +53,7 @@ export function StagesSection({ initialRules }: { initialRules: StageRules }) {
           checked={on}
           onChange={(next) => write({ railingAboveMm: next ? lastMm : null })}
           label="לדרוש מעקה בצדדים הפתוחים"
-          hint="בצדדים שאינם צמודים לקיר ואינם החזית, כשהבמה (או מפלס עליה) גבוהה מהגובה שנקבע כאן. כבוי - אף במה לא תסומן כדורשת מעקה."
+          hint="בצדדים שאינם צמודים לקיר ואינם החזית, כשהבמה (או מפלס עליה) גבוהה מהגובה שנקבע כאן. כבוי — אף במה לא תסומן כדורשת מעקה."
         />
         {on && (
           <div className="flex items-center gap-2 ps-1">
@@ -80,7 +80,7 @@ export function StagesSection({ initialRules }: { initialRules: StageRules }) {
             checked={ownStep}
             onChange={(next) => write(next ? { stairRiserMm: RISER_MAX_MM, stairTreadMm: TREAD_MM } : { stairRiserMm: null, stairTreadMm: null })}
             label="מדרגות הבמה בנויות ממודול קבוע"
-            hint={`גובה המדרגה ועומקה שהצוות עובד איתם - במה של 60 ס״מ עם מדרגות של 20 ס״מ נבנית בשלוש. כל במה חדשה נבנית לפיהם ושומרת אותם; במה שכבר צוירה לא משתנה. כבוי - ברירת המחדל: עד ${Math.round(RISER_MAX_MM / 10)} ס״מ לרום, ${Math.round(TREAD_MM / 10)} ס״מ לשלח.`}
+            hint={`גובה המדרגה ועומקה שהצוות עובד איתם — במה של 60 ס״מ עם מדרגות של 20 ס״מ נבנית בשלוש. כל במה חדשה נבנית לפיהם ושומרת אותם; במה שכבר צוירה לא משתנה. כבוי — ברירת המחדל: עד ${Math.round(RISER_MAX_MM / 10)} ס״מ לרום, ${Math.round(TREAD_MM / 10)} ס״מ לשלח.`}
           />
           {ownStep && (
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 ps-1">

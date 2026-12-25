@@ -4,7 +4,9 @@
 // tour picks up. Plan mm with z up (lib/scene/types.ts), the frame every viewpoint is stored in.
 // No three here, no DOM.
 //
-// THE HEAD. A client never walks (spec §5.1, DECIDE 1): between flights they may turn their head
+// THE HEAD (the curated camera, which no screen uses since 2026-12-24 — EVE-47 gave the client the free
+// camera; the walking keys' owner and the client's upright arrival below are the free camera's). It was
+// spec §5.1, DECIDE 1: a client never walked; between flights they may turn their head
 // ±35° and tilt it ±20° from the viewpoint's own look direction, and zoom the field of view a
 // little. A drag is "grab the room": the room follows the finger, so dragging right turns the head
 // LEFT — a pixel of drag is a pixel of the room, at the current field of view. Released, the head
@@ -251,4 +253,27 @@ export function tourFrom(tour: Tour, start: number): { tour: Tour; indexOf: (pla
  *  (`onlyWhileOver`) walks only while the pointer is on it; a full viewer (/scene) wherever it is. */
 export function walkKeysLive(at: { hidden: boolean; onlyWhileOver: boolean; over: boolean }): boolean {
   return !at.hidden && (!at.onlyWhileOver || at.over);
+}
+
+/** What takes EVERY key: a field, a select, a list, a menu, a radio row, a dialog. */
+const KEY_OWNERS = "input, textarea, select, [contenteditable=''], [contenteditable='true'], [role='listbox'], [role='menu'], [role='radiogroup'], dialog";
+
+/** Whether a walking key (`KeyboardEvent.code`) belongs to the control it went to, not to the camera.
+ *  A toolbar takes ← and →: the 3D bar's chips move between viewpoints with them (./scene-bar.tsx), and
+ *  the camera's window listener took the same press, cancelled the fly the chip had just started and
+ *  strafed (EVE-47 review, 2026-12-24). ↑/↓, WASD and Q/E still walk from a chip just clicked. */
+export function keyOwnedByControl(code: string, target: { closest?: (selector: string) => unknown } | null | undefined): boolean {
+  if (!target?.closest) return false;
+  if (target.closest(KEY_OWNERS)) return true;
+  return (code === "ArrowLeft" || code === "ArrowRight") && !!target.closest("[role='toolbar']");
+}
+
+/** Where the CLIENT's free camera lands on a viewpoint, on a canvas of `aspect` (EVE-47): on an upright
+ *  canvas its eye steps back along its line of sight (`uprightReach`/`uprightEye`), as the curated eye
+ *  stood, so a phone held upright opens on the composed breadth. Only where a fly or a jump LANDS,
+ *  never while the camera is orbited or walked; the designer's camera never asks. The pose itself when
+ *  nothing moves. */
+export function arrivalPose<P extends { eye: Vec3; look: Vec3; fovDeg?: number }>(pose: P, aspect: number, room: RoomFrame | null): P {
+  const eye = uprightEye(pose.eye, pose.look, uprightReach(pose.fovDeg ?? DEFAULT_FOV_DEG, aspect), room);
+  return eye === pose.eye ? pose : { ...pose, eye };
 }

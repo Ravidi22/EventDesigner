@@ -136,7 +136,7 @@ export function MarketplaceScreen({ data }: { data: MarketShop[] | Promise<Marke
       const result = await addToCatalog(item.product.id);
       if ("error" in result) setNotice(result.error);
       else {
-        setNotice(`״${item.product.name}״ נוסף לקטלוג שלכם, והספק ״${item.supplier.name}״ ברשימת הספקים שלכם. המחיר ללקוח עדיין ריק - קבעו אותו במגירת המוצר.`);
+        setNotice(`״${item.product.name}״ נוסף לקטלוג שלכם, והספק ״${item.supplier.name}״ ברשימת הספקים שלכם. המחיר ללקוח עדיין ריק — קבעו אותו במגירת המוצר.`);
         setItemsWanted((n) => n + 1);
         router.refresh();
       }
@@ -242,7 +242,7 @@ export function MarketplaceScreen({ data }: { data: MarketShop[] | Promise<Marke
         <EmptyState
           icon={Store}
           title="עדיין אין ספקים בשוק"
-          body="ספקים שנרשמים ל-Eve מפרסמים כאן את הקטלוג שלהם. פריט שתוסיפו הופך לשורה בקטלוג שלכם - עם המחיר שלהם כעלות, והמחיר ללקוח שלכם."
+          body="ספקים שנרשמים ל-Eve מפרסמים כאן את הקטלוג שלהם. פריט שתוסיפו הופך לשורה בקטלוג שלכם — עם המחיר שלהם כעלות, והמחיר ללקוח שלכם."
         />
       ) : view === "shops" ? (
         shownShops.length === 0 ? (

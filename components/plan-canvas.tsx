@@ -4,6 +4,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { Crosshair, Maximize, Minus, Plus, Redo2, Ruler, RulerDimensionLine, Undo2, X, type LucideIcon } from "lucide-react";
 import type { Point, EdgeCurve, Entrance, Fixture, Column } from "@/lib/studio/hall";
 import { WindowGlazing } from "@/components/window-glazing";
+import { DOOR_LEAF_PX, DoorSymbol } from "@/components/door-symbol";
+import { doorLookOf, isGlazedLeaf, type DoorLeafStyle } from "@/lib/venues/door-look";
 import {
   edgePathD,
   edgeMidpoint,
@@ -409,7 +411,7 @@ export function PlanCanvas({
   dropSnap,
   onDragOverAt,
   cursor = "default",
-  ariaLabel = "תרשים האולם - עריכה",
+  ariaLabel = "תרשים האולם — עריכה",
   drawFrom,
   focus,
   padMm = PAD_MM,
@@ -1928,7 +1930,7 @@ export function PlanCanvas({
                 strokeLinecap="round"
                 tabIndex={0}
                 role="button"
-                aria-label={`${isEdge ? "גבול שטח" : "קיר"} - בחירה לעריכה${onSplitGraphWall ? " · לחיצה כפולה מוסיפה נקודה" : ""}`}
+                aria-label={`${isEdge ? "גבול שטח" : "קיר"} — בחירה לעריכה${onSplitGraphWall ? " · לחיצה כפולה מוסיפה נקודה" : ""}`}
                 onDoubleClick={
                   onSplitGraphWall
                     ? (e) => {
@@ -2009,7 +2011,7 @@ export function PlanCanvas({
                 {...bulgeDrag}
                 tabIndex={0}
                 role="button"
-                aria-label="עיקום הקיר - גרירה"
+                aria-label="עיקום הקיר — גרירה"
                 // The diamond covers the wall's own hit stroke, so entering it reads as leaving the
                 // wall — it has to hold the hover open itself or it vanishes as the pointer arrives.
                 onPointerEnter={() => setHoverGraphWall(w.id)}
@@ -2097,7 +2099,7 @@ export function PlanCanvas({
               {...drag}
               tabIndex={0}
               role="button"
-              aria-label={onMoveGraphNode ? "פינה - גרירה לשינוי המבנה · לחיצה כפולה מסירה אותה" : "פינה"}
+              aria-label={onMoveGraphNode ? "פינה — גרירה לשינוי המבנה · לחיצה כפולה מסירה אותה" : "פינה"}
               onDoubleClick={
                 onRemoveGraphNode
                   ? (e) => {
@@ -2298,7 +2300,7 @@ export function PlanCanvas({
                 {...bulgeDrag}
                 tabIndex={0}
                 role="button"
-                aria-label="עיקום הקיר - גרירה"
+                aria-label="עיקום הקיר — גרירה"
                 // The diamond sits on top of the wall's hit stroke, so entering it reads as leaving
                 // the wall — it has to hold the hover open itself or it would vanish on approach.
                 onPointerEnter={() => setHoverWall(i)}
@@ -2346,7 +2348,7 @@ export function PlanCanvas({
             {...(interactive ? drag : {})}
             tabIndex={interactive ? 0 : undefined}
             role={interactive ? "button" : undefined}
-            aria-label={interactive ? `נקודה ${i + 1} - גרירה לשינוי צורה${onRemoveVertex ? " · לחיצה כפולה מסירה אותה" : ""}` : undefined}
+            aria-label={interactive ? `נקודה ${i + 1} — גרירה לשינוי צורה${onRemoveVertex ? " · לחיצה כפולה מסירה אותה" : ""}` : undefined}
             onDoubleClick={
               interactive && onRemoveVertex
                 ? (e) => {
@@ -2517,7 +2519,7 @@ export function PlanCanvas({
               {rotateDrag && (
                 <>
                   <line x1={pivot.x} y1={minY - pad} x2={pivot.x} y2={handleY} className="text-accent/50" stroke="currentColor" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-                  <g {...rotateDrag} tabIndex={0} role="button" aria-label="סיבוב הקבוצה - גרירה" className={`cursor-alias touch-none ${HANDLE_CLS}`}>
+                  <g {...rotateDrag} tabIndex={0} role="button" aria-label="סיבוב הקבוצה — גרירה" className={`cursor-alias touch-none ${HANDLE_CLS}`}>
                     <circle {...HALO} cx={pivot.x} cy={handleY} r={mm(11)} />
                     <circle cx={pivot.x} cy={handleY} r={mm(6)} className="text-accent hover:text-accent-deep" fill="currentColor" />
                   </g>
@@ -2549,10 +2551,10 @@ export function PlanCanvas({
           lines up with an existing edge/vertex/centre. Drawn a viewport past the settled view on
           either side, so they still reach the edge of the screen while the view is being moved. */}
       {shownGuides.x !== null && (
-        <line x1={shownGuides.x} y1={span.minY} x2={shownGuides.x} y2={span.maxY} className="text-accent" stroke="currentColor" strokeWidth={1} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+        <line x1={shownGuides.x} y1={span.minY} x2={shownGuides.x} y2={span.maxY} className="pointer-events-none text-accent" stroke="currentColor" strokeWidth={1} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
       )}
       {shownGuides.y !== null && (
-        <line x1={span.minX} y1={shownGuides.y} x2={span.maxX} y2={shownGuides.y} className="text-accent" stroke="currentColor" strokeWidth={1} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+        <line x1={span.minX} y1={shownGuides.y} x2={span.maxX} y2={shownGuides.y} className="pointer-events-none text-accent" stroke="currentColor" strokeWidth={1} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
       )}
 
       {/* Equal-gap markers — a bar with an end tick drawn INSIDE each matching gap, so the two (or
@@ -2820,7 +2822,7 @@ export function PlanCanvas({
       {/* Two different questions, two buttons. The one above turns the WALLS' own labels on and off;
           this one measures between any two points you like. */}
       <IconButton
-        label={tapeOn ? "סגירת סרט המדידה · Esc" : "מדידת מרחק - גרירה מנקודה לנקודה · M"}
+        label={tapeOn ? "סגירת סרט המדידה · Esc" : "מדידת מרחק — גרירה מנקודה לנקודה · M"}
         onClick={toggleTape}
         pressed={tapeOn}
       >
@@ -2828,7 +2830,7 @@ export function PlanCanvas({
       </IconButton>
       {centerGuides && (
         <IconButton
-          label={guidesOn ? "הסתרת קווי מרכז" : "קווי מרכז - אמצע התוכנית והפריט הנבחר"}
+          label={guidesOn ? "הסתרת קווי מרכז" : "קווי מרכז — אמצע התוכנית והפריט הנבחר"}
           onClick={() => setGuidesOn((on) => !on)}
           pressed={guidesOn}
         >
@@ -3074,11 +3076,11 @@ function BezierHandles({
     <>
       <line x1={a.x} y1={a.y} x2={c1.x} y2={c1.y} className="text-accent/40" stroke="currentColor" strokeWidth={1} strokeDasharray={4} vectorEffect="non-scaling-stroke" />
       <line x1={b.x} y1={b.y} x2={c2.x} y2={c2.y} className="text-accent/40" stroke="currentColor" strokeWidth={1} strokeDasharray={4} vectorEffect="non-scaling-stroke" />
-      <g {...drag1} tabIndex={0} role="button" aria-label="נקודת בקרה 1 - גרירה לעיצוב הקיר" className={`cursor-move touch-none ${HANDLE_CLS}`}>
+      <g {...drag1} tabIndex={0} role="button" aria-label="נקודת בקרה 1 — גרירה לעיצוב הקיר" className={`cursor-move touch-none ${HANDLE_CLS}`}>
         <circle {...HALO} cx={c1.x} cy={c1.y} r={r + mm(5)} />
         <circle cx={c1.x} cy={c1.y} r={r} className="text-accent hover:text-accent-deep" fill="currentColor" />
       </g>
-      <g {...drag2} tabIndex={0} role="button" aria-label="נקודת בקרה 2 - גרירה לעיצוב הקיר" className={`cursor-move touch-none ${HANDLE_CLS}`}>
+      <g {...drag2} tabIndex={0} role="button" aria-label="נקודת בקרה 2 — גרירה לעיצוב הקיר" className={`cursor-move touch-none ${HANDLE_CLS}`}>
         <circle {...HALO} cx={c2.x} cy={c2.y} r={r + mm(5)} />
         <circle cx={c2.x} cy={c2.y} r={r} className="text-accent hover:text-accent-deep" fill="currentColor" />
       </g>
@@ -3232,7 +3234,7 @@ export function EntranceDoor({
 }: {
   /** A window (a venue's StructureEntrance.kind) is the same handle over the same gap, with the
    *  glazing drawn across it instead of a leaf and its swing. */
-  entrance: Pick<Entrance, "distanceMm" | "widthMm" | "swingInward" | "doubleDoor"> & { kind?: "door" | "window" };
+  entrance: Pick<Entrance, "distanceMm" | "widthMm" | "swingInward" | "doubleDoor"> & { kind?: "door" | "window"; hingeAt?: "a" | "b"; leafStyle?: DoorLeafStyle };
   a: Point;
   b: Point;
   /** The wall's own bow, if any — absent/null for a straight wall. Without this, every point below
@@ -3249,7 +3251,7 @@ export function EntranceDoor({
 }) {
   const half = entrance.widthMm / 2;
   const window = entrance.kind === "window";
-  const door = doorGeometry(a, b, entrance.distanceMm, entrance.widthMm, entrance.swingInward, interiorHint, entrance.doubleDoor, curve);
+  const door = doorGeometry(a, b, entrance.distanceMm, entrance.widthMm, entrance.swingInward, interiorHint, entrance.doubleDoor, curve, entrance.hingeAt);
   // The hitbox/handle and the keyboard nudge still reason in the door's own local jamb-to-jamb
   // frame (gapStart/gapEnd/center), now sourced from the same curve-aware geometry as the leaves —
   // a separate straight-chord copy of these here is exactly how the handle and the symbol it is
@@ -3289,7 +3291,7 @@ export function EntranceDoor({
       {...drag}
       tabIndex={0}
       role="button"
-      aria-label={window ? "חלון - גרירה לאורך הקיר" : "פתח - גרירה לאורך הקיר"}
+      aria-label={window ? "חלון — גרירה לאורך הקיר" : "פתח — גרירה לאורך הקיר"}
       aria-pressed={selected}
       onKeyDown={nudgeAlongWall}
       className={`group cursor-move touch-none ${HANDLE_CLS}`}
@@ -3309,19 +3311,17 @@ export function EntranceDoor({
           Ink by default, same as a wall; accent on hover/selection, same as everything else here. */}
       <g className={selected ? "text-accent" : "text-ink-soft group-hover:text-accent"}>
         {window && <WindowGlazing a={gapStart} b={gapEnd} offsetMm={mm(2.5)} strokeWidth={selected ? 1.6 : 1.2} glassWidth={1} />}
-        {!window && door.leaves.map((leaf, i) => (
-          <g key={i}>
-            <line x1={leaf.hinge.x} y1={leaf.hinge.y} x2={leaf.tip.x} y2={leaf.tip.y} stroke="currentColor" strokeWidth={selected ? 2 : 1.5} vectorEffect="non-scaling-stroke" />
-            <path
-              d={`M ${leaf.tip.x} ${leaf.tip.y} A ${leaf.lenMm} ${leaf.lenMm} 0 0 ${leaf.sweepFlag} ${leaf.arcTo.x} ${leaf.arcTo.y}`}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={selected ? 1.4 : 1}
-              strokeDasharray={3}
-              vectorEffect="non-scaling-stroke"
-            />
-          </g>
-        ))}
+        {!window && (
+          <DoorSymbol
+            leaves={door.leaves}
+            glazed={isGlazedLeaf(doorLookOf(entrance).leafStyle)}
+            leafMm={mm(DOOR_LEAF_PX)}
+            strokeWidth={selected ? 1.6 : 1.2}
+            paper="var(--color-canvas)"
+            arcWidth={selected ? 1.4 : 1}
+            arcDash={3}
+          />
+        )}
       </g>
     </g>
   );
@@ -3461,7 +3461,7 @@ function FixtureMarker({
         {...drag}
         tabIndex={0}
         role="button"
-        aria-label={`${fixture.label} - גרירה למיקום`}
+        aria-label={`${fixture.label} — גרירה למיקום`}
         aria-pressed={selected}
         onKeyDown={(e) => nudge(e, fixture.x, fixture.y, onMove)}
         className={`cursor-move touch-none ${HANDLE_CLS}`}
@@ -3498,7 +3498,7 @@ function FixtureMarker({
             strokeWidth={1}
             vectorEffect="non-scaling-stroke"
           />
-          <g {...rotateDrag} tabIndex={0} role="button" aria-label="סיבוב - גרירה" className={`cursor-alias touch-none ${HANDLE_CLS}`}>
+          <g {...rotateDrag} tabIndex={0} role="button" aria-label="סיבוב — גרירה" className={`cursor-alias touch-none ${HANDLE_CLS}`}>
             <circle {...HALO} cx={fixture.x} cy={fixture.y - halfV - handleGap} r={mm(11)} />
             <circle cx={fixture.x} cy={fixture.y - halfV - handleGap} r={mm(6)} className="text-accent hover:text-accent-deep" fill="currentColor" />
           </g>
@@ -3506,7 +3506,7 @@ function FixtureMarker({
           {shape === "circle" ? (
             <ResizeHandle
               {...resizeRadiusDrag}
-              label="שינוי קוטר - גרירה"
+              label="שינוי קוטר — גרירה"
               cursor="cursor-nesw-resize"
               cx={fixture.x + halfW}
               cy={fixture.y}
@@ -3520,7 +3520,7 @@ function FixtureMarker({
                 <ResizeHandle
                   key={`w${sign}`}
                   {...resizeEdgeDrag("width", sign)}
-                  label="שינוי רוחב - גרירה · Shift לשמירה על יחס הממדים"
+                  label="שינוי רוחב — גרירה · Shift לשמירה על יחס הממדים"
                   cursor="cursor-ew-resize"
                   cx={fixture.x + sign * halfW}
                   cy={fixture.y}
@@ -3532,7 +3532,7 @@ function FixtureMarker({
                 <ResizeHandle
                   key={`d${sign}`}
                   {...resizeEdgeDrag("depth", sign)}
-                  label="שינוי עומק - גרירה · Shift לשמירה על יחס הממדים"
+                  label="שינוי עומק — גרירה · Shift לשמירה על יחס הממדים"
                   cursor="cursor-ns-resize"
                   cx={fixture.x}
                   cy={fixture.y + sign * halfD}

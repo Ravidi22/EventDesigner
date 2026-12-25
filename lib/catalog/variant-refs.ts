@@ -58,6 +58,12 @@ const PLACEMENT_PATHS: readonly string[] = ["variantId", "vessel", "aisle.piece"
 export const DRAWING_VARIANT_PATHS: readonly VariantPath[] = [
   ...TABLE_VARIANT_FIELDS.map((f) => `$.tables[*].${f}` as const),
   ...PLACEMENT_PATHS.map((p) => `$.placements[*].${p}` as const),
+  // A COMPOSITE placed as one thing names its row (PlacedComposite.productId, EVE-125): deleted, the
+  // copy on the plan would lose the row it is packed and quoted as.
+  "$.composites[*].productId",
+  // A table's PLACE SETTING (EVE-132): every piece, and the saved set it was worn from (its quote line).
+  "$.tables[*].setting.pieces[*].variantId",
+  "$.tables[*].setting.fromId",
 ];
 
 /** …a composite's, which also keeps the list it was laid out from (Composition.recipe): a row there
@@ -67,7 +73,13 @@ export const COMPOSITION_VARIANT_PATHS: readonly VariantPath[] = [
   "$.recipe[*].productId",
   "$.recipe[*].variantId",
   "$.chairVariantId",
+  // …and a table design's place setting.
+  "$.setting.pieces[*].variantId",
 ];
+
+/** …and a catalog row's own APPEARANCE: a saved place setting (`place-settings`) keeps its recipe there
+ *  (MapAppearance.setting, EVE-132), so a piece it names is in use. */
+export const APPEARANCE_VARIANT_PATHS: readonly VariantPath[] = ["$.setting.pieces[*].variantId"];
 
 /** …and the studio's saved stages (studio_settings.stage_templates — a list of StageTemplate): the
  *  stage, and what stood on its banquettes. */

@@ -79,7 +79,7 @@ export function CloseSection({ exporter }: { exporter: AccountExport }) {
           <Well
             title={
               <span className="text-alert-ink">
-                אחרי {CLOSE_GRACE_DAYS} יום - <span className="nums">{eraseOn}</span>
+                אחרי {CLOSE_GRACE_DAYS} יום — <span className="nums">{eraseOn}</span>
               </span>
             }
             foot={preview && <Kept preview={preview} long />}

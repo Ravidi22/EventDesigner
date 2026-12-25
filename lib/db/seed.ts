@@ -53,7 +53,7 @@ async function main() {
     })
     .onConflictDoNothing();
 
-  console.log("seeded - 1 organization, 1 settings row. The catalog is intentionally empty.");
+  console.log("seeded — 1 organization, 1 settings row. The catalog is intentionally empty.");
   process.exit(0);
 }
 

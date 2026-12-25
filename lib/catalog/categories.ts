@@ -40,6 +40,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { Layer, ResizeSpec, StockKind } from "./types";
+import { CHANDELIER_H_MM } from "./chandelier";
 import { Columns3 } from "lucide-react";
 import type { RailType } from "@/lib/studio/rail";
 import { Monitor, Zap } from "lucide-react";
@@ -49,6 +50,7 @@ import { Grid3x3 } from "lucide-react";
 import { GalleryVerticalEnd } from "lucide-react";
 import { Route } from "lucide-react";
 import { Dices } from "lucide-react";
+import { Disc, Utensils, Circle, ScrollText, LayoutGrid } from "lucide-react";
 
 export interface CategoryField {
   key: string;
@@ -263,7 +265,23 @@ export const CATEGORIES: CategoryDef[] = [
   // What a diner drinks from and eats off (the supplier gaps round 7 — דקור ליין's wine, martini and
   // highball glasses): a glass, a goblet, a plate, a charger. Drawn and built as a turned vessel (its
   // body is its silhouette, its glass the "זכוכית" group), placed on a table like any table item.
-  { id: "tableware", label: "כלי שולחן וכוסות", group: "grp-table-design", defaultLayer: "table", icon: GlassWater, dims: "round", fields: [] },
+  // Since EVE-132 (2026-12-18) only the GLASSES: a place setting's other pieces have categories of
+  // their own (below). The id is kept — renaming one breaks every catalog — and the old name files here.
+  { id: "tableware", label: "כוסות", aliases: ["כלי שולחן וכוסות", "כלי שולחן"], group: "grp-table-design", defaultLayer: "table", icon: GlassWater, dims: "round", fields: [] },
+  // THE PLACE SETTING (EVE-132, spec docs/superpowers/specs/2026-12-18-table-setting-design.md): what
+  // stands in front of one chair, a category per kind of piece. A row of these dropped on a seated
+  // table joins the table's setting (DesignTable.setting) and is laid at every seat. Cutlery says
+  // WHICH piece by its picture style (fork / knife / spoon / dessert-spoon) — categoryFields are
+  // count multipliers only.
+  { id: "plates", label: "צלחות ותחתיות", group: "grp-table-design", defaultLayer: "table", icon: Disc, dims: "round", fields: [] },
+  { id: "cutlery", label: "סכו״ם", aliases: ["סכום", "סכו\"ם"], group: "grp-table-design", defaultLayer: "table", icon: Utensils, dims: "box", fields: [] },
+  { id: "napkins", label: "מפיות", group: "grp-table-design", defaultLayer: "table", icon: Square, dims: "box", fields: [], defaultStock: "consumable" },
+  { id: "napkin-rings", label: "חבקים", aliases: ["חבקי מפית"], group: "grp-table-design", defaultLayer: "table", icon: Circle, dims: "round", fields: [] },
+  { id: "menus", label: "תפריטים וכרטיסי שם", aliases: ["תפריטים", "כרטיסי שם"], group: "grp-table-design", defaultLayer: "table", icon: ScrollText, dims: "box", fields: [], defaultStock: "consumable" },
+  { id: "placemats", label: "פלייסמטים", aliases: ["פלייסמט"], group: "grp-table-design", defaultLayer: "table", icon: RectangleHorizontal, dims: "both", fields: [], needsHeight: false },
+  // A SAVED place setting: its pieces and where each stands are its recipe (MapAppearance.setting);
+  // worn by a table as a copy. Never a piece itself.
+  { id: "place-settings", label: "סטי כלי שולחן", group: "grp-table-design", defaultLayer: "table", icon: LayoutGrid, dims: "box", fields: [], needsHeight: false },
   // One flower, as the florist sells it: a cut stem, a sprig of greenery, a dried plume. The size
   // is the HEAD seen from above (what the plan draws — lib/catalog/flower-kinds.ts knows the
   // usual one per kind), the height the stem's length, neither required. Consumable, and what an
@@ -273,7 +291,9 @@ export const CATEGORIES: CategoryDef[] = [
   { id: "flowers", label: "פרחי קטיף", group: "grp-flowers", defaultLayer: "table", icon: Flower, dims: "round", fields: [], needsHeight: false, defaultStock: "consumable", defaultSpareRate: 10, supplierOnly: true },
   { id: "greenery", label: "ירק וענפים", group: "grp-flowers", defaultLayer: "table", icon: Leaf, dims: "round", fields: [], needsHeight: false, defaultStock: "consumable", defaultSpareRate: 10, supplierOnly: true },
   { id: "dried-flowers", label: "פרחים יבשים", group: "grp-flowers", defaultLayer: "table", icon: Wheat, dims: "round", fields: [], needsHeight: false, defaultStock: "consumable", defaultSpareRate: 10, supplierOnly: true },
-  { id: "chandeliers", label: "שנדליירים", group: "grp-ceiling-design", defaultLayer: "ceiling", icon: Lightbulb, dims: "round", fields: [{ key: "arms", label: "כמות קנים", suffix: "נרות" }] },
+  // A new chandelier starts at the height its 3D is built at when it has none (CHANDELIER_H_MM), so
+  // חזית opens on a silhouette to drag instead of a box 0 high (EVE-121).
+  { id: "chandeliers", label: "שנדליירים", group: "grp-ceiling-design", defaultLayer: "ceiling", icon: Lightbulb, dims: "round", defaultHeightMm: CHANDELIER_H_MM, fields: [{ key: "arms", label: "כמות קנים", suffix: "נרות" }] },
   // Cloth in the air (spec 2026-11-07 §6.3/§6.4, lib/studio/ceiling-cloth.ts): a SAIL tied at three or
   // four corners — a wall, a corner of a thing, a post of its own — billed by the square metre of its
   // polygon; a CEILING DRAPE swagged from A to B, or laid over an area as parallel swags, billed by
@@ -481,6 +501,21 @@ export const PLACES: readonly { layer: Layer; label: string; kinds: string }[] =
   { layer: "floor", label: "על הרצפה", kinds: "קיר · קשת · עמוד · מיצב" },
   { layer: "ceiling", label: "תלוי מהתקרה", kinds: "תקרה · ענן · חישוק" },
 ];
+
+/** The categories a place setting is made of (EVE-132), in the order the rail lists them. */
+export const SETTING_PIECE_CATEGORIES: readonly string[] = ["plates", "tableware", "cutlery", "napkins", "napkin-rings", "menus", "placemats"];
+
+/** Is a row of this category a piece of a place setting — laid at every seat when dropped on a seated table? */
+export function isSettingPiece(categoryId: string | undefined): boolean {
+  return !!categoryId && SETTING_PIECE_CATEGORIES.includes(categoryId);
+}
+
+/** Does a NEW piece of this category start "של האולם" — drawn, never packed or quoted? What a hall
+ *  brings to its own tables (plates, glasses, cutlery); the studio brings the rest (DECIDE 9 — the
+ *  user: "mostly it will be the venue's"). */
+export function venueByDefault(categoryId: string): boolean {
+  return categoryId === "plates" || categoryId === "tableware" || categoryId === "cutlery";
+}
 
 /** Does `text` name this category — by its label or a name it went by before? */
 export function categoryNamed(c: { label: string; aliases?: readonly string[] }, text: string): boolean {

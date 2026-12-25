@@ -98,7 +98,7 @@ export function openGraphBase() {
 
 /** app/opengraph-image.jpg's words — app/opengraph-image.alt.txt and twitter-image.alt.txt say the
  *  same (check:seo holds them together). */
-export const PREVIEW_ALT = "Eve - פלטפורמה לעיצוב והפקת אירועים: מהסקיצה, אל האירוע.";
+export const PREVIEW_ALT = "Eve — פלטפורמה לעיצוב והפקת אירועים: מהסקיצה, אל האירוע.";
 
 /**
  * The preview picture, named. The file beside the root layout reaches every page that does not set

@@ -19,7 +19,7 @@ export const PRESENTATION_TEMPLATES: PresentationTemplate[] = [
   {
     key: "chuppah",
     name: "חופה",
-    hint: "מסלול הטקס - מהכניסה ועד הבמה",
+    hint: "מסלול הטקס — מהכניסה ועד הבמה",
     slides: ["שער כניסה", "שביל כניסה", "מתחם החופה", "במה", "כיסאות אורחים"],
   },
   {
@@ -31,7 +31,7 @@ export const PRESENTATION_TEMPLATES: PresentationTemplate[] = [
   {
     key: "hall",
     name: "אולם",
-    hint: "המבט מהשולחן - מרכזים, תקרה, תאורה",
+    hint: "המבט מהשולחן — מרכזים, תקרה, תאורה",
     slides: [
       "מרכז שולחן",
       "שולחן הכלה",
@@ -57,13 +57,13 @@ export const VENUE_PRESENTATION_TEMPLATES: PresentationTemplate[] = [
   {
     key: "venue-menu",
     name: "תפריט",
-    hint: "מהקבלה ועד הקינוח - מנה אחרי מנה",
+    hint: "מהקבלה ועד הקינוח — מנה אחרי מנה",
     slides: ["קבלת פנים", "מנות ראשונות", "מנה עיקרית", "תוספות", "קינוחים", "בר ושתייה"],
   },
   {
     key: "venue-centerpieces",
     name: "מרכזי שולחן",
-    hint: "מה שהאולם מעמיד על השולחן - זה לצד זה",
+    hint: "מה שהאולם מעמיד על השולחן — זה לצד זה",
     slides: ["מרכז גבוה", "מרכז נמוך", "שולחן הכלה", "מפות ומפיות", "כלי הגשה"],
   },
   {
@@ -75,7 +75,7 @@ export const VENUE_PRESENTATION_TEMPLATES: PresentationTemplate[] = [
   {
     key: "venue-evening",
     name: "ערב באולם",
-    hint: "האירוע כפי שהוא מתנהל - לפי הלו״ז",
+    hint: "האירוע כפי שהוא מתנהל — לפי הלו״ז",
     slides: ["קבלת פנים", "חופה", "כניסה לאולם", "ריקודים", "עמדות קינוח"],
   },
 ];

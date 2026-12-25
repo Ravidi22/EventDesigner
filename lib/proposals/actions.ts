@@ -98,7 +98,10 @@ export interface Resolution {
 }
 
 /** Answer a proposal. Refuses one already answered (two designers, one bell) with `{ error }`. */
-export async function resolveProposal(id: string, resolution: Resolution): Promise<{ ok: true } | { error: string }> {
+/** `revision`: the drawing's revision after the merged drawing was written — the studio sends its next
+ *  autosave at it, or that save would be refused as "changed elsewhere" by its own approval (PR #94
+ *  review). Absent when nothing was accepted. */
+export async function resolveProposal(id: string, resolution: Resolution): Promise<{ ok: true; revision?: string } | { error: string }> {
   assertId(id, "id");
   const actor = await currentActor();
   const database = db();
@@ -113,6 +116,7 @@ export async function resolveProposal(id: string, resolution: Resolution): Promi
   const keys = (v: unknown) => (Array.isArray(v) ? v.filter((k): k is string => typeof k === "string").slice(0, 2000) : []);
   const accepted = keys(resolution?.accepted);
   const rejected = keys(resolution?.rejected);
+  const reply = String(resolution?.reply ?? "").trim().slice(0, 2000);
 
   // MARKED FIRST, conditionally, so a client withdrawing at the same moment (or a colleague answering)
   // wins cleanly — and only then is the drawing written. A save that fails puts the proposal back to
@@ -123,7 +127,7 @@ export async function resolveProposal(id: string, resolution: Resolution): Promi
       status: "resolved",
       resolvedBy: actor.userId,
       resolvedAt: new Date(),
-      reply: String(resolution?.reply ?? "").trim().slice(0, 2000),
+      reply,
       accepted,
       rejected,
       updatedAt: new Date(),
@@ -131,9 +135,10 @@ export async function resolveProposal(id: string, resolution: Resolution): Promi
     .where(and(eq(sketchProposals.id, id), eq(sketchProposals.organizationId, actor.organizationId), eq(sketchProposals.status, "submitted")))
     .returning({ eventId: sketchProposals.eventId });
   if (!row) return { error: "ההצעה הזאת כבר נענתה" };
+  let revision: string | undefined;
   if (accepted.length && resolution.content) {
     try {
-      await saveDocument(row.eventId, resolution.content);
+      revision = (await saveDocument(row.eventId, resolution.content)).revision;
     } catch (err) {
       await database
         .update(sketchProposals)
@@ -154,7 +159,15 @@ export async function resolveProposal(id: string, resolution: Resolution): Promi
     kind: "proposal.resolved",
     organizationId: actor.organizationId,
     eventId: row.eventId,
-    payload: { proposalId: id, actorName: label?.studio ?? "", eventLabel: label?.venue ?? "", changes: accepted.length + rejected.length, accepted: accepted.length },
+    payload: {
+      proposalId: id,
+      actorName: label?.studio ?? "",
+      eventLabel: label?.venue ?? "",
+      changes: accepted.length + rejected.length,
+      accepted: accepted.length,
+      // For the client's email (EVE-75): the designer's note, the same string as stored above.
+      reply: reply || undefined,
+    },
   });
-  return { ok: true };
+  return { ok: true, ...(revision ? { revision } : {}) };
 }

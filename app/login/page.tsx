@@ -10,7 +10,7 @@ import { LoginScreen } from "./login-screen";
 export const metadata: Metadata = publicPage({
   path: "/login",
   title: "Sign In",
-  description: "כניסה לחשבון Eve - לסטודיו, לאולם או לקטלוג שלכם.",
+  description: "כניסה לחשבון Eve — לסטודיו, לאולם או לקטלוג שלכם.",
 });
 
 // Suspense because the screen reads ?next= with useSearchParams, which opts the route into client

@@ -37,7 +37,7 @@ export function OrderDrawer({ draft, onSent, onClose }: { draft: OrderDraft; onS
     setError(null);
     try {
       await sendOrder({ supplierId: draft.supplierId, windowFrom: draft.windowFrom, windowTo: draft.windowTo, note, lines: kept });
-      onSent(`ההזמנה ל${draft.supplierName} נשלחה - ${kept.length} שורות.`);
+      onSent(`ההזמנה ל${draft.supplierName} נשלחה — ${kept.length} שורות.`);
       onClose();
     } catch {
       setError("לא ניתן לשלוח את ההזמנה כרגע");
@@ -46,7 +46,7 @@ export function OrderDrawer({ draft, onSent, onClose }: { draft: OrderDraft; onS
   };
 
   return (
-    <Drawer title={`הזמנה - ${draft.supplierName}`} onClose={onClose}>
+    <Drawer title={`הזמנה — ${draft.supplierName}`} onClose={onClose}>
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
           <p className="text-xs leading-relaxed text-muted">
@@ -63,7 +63,7 @@ export function OrderDrawer({ draft, onSent, onClose }: { draft: OrderDraft; onS
                   <td className="py-2 pe-3 text-ink">{l.description}</td>
                   <td className="w-36 py-2">
                     <NumberField
-                      aria-label={`כמות - ${l.description}`}
+                      aria-label={`כמות — ${l.description}`}
                       value={l.quantity}
                       min={0}
                       decimals={2}

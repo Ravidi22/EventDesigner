@@ -67,7 +67,7 @@ export function EventDeleteDialog({
     try {
       await onMarkLost();
     } catch {
-      if (id) setMarkError({ id, text: "לא ניתן לסמן כרגע - נסו שוב." });
+      if (id) setMarkError({ id, text: "לא ניתן לסמן כרגע — נסו שוב." });
     } finally {
       setMarking(false);
     }
@@ -90,7 +90,7 @@ export function EventDeleteDialog({
         <>
           {refused ? (
             <p className="rounded-md border border-alert bg-alert-tint px-3.5 py-3 text-[13px] font-medium leading-relaxed text-alert-ink">
-              לאירוע הופקו מסמכי חיוב והם נשמרים בספרים - אי אפשר למחוק אותו.
+              לאירוע הופקו מסמכי חיוב והם נשמרים בספרים — אי אפשר למחוק אותו.
             </p>
           ) : (
             <div className="flex flex-col gap-2 rounded-md border border-inset-border bg-inset px-3.5 py-3 text-[13px]">
@@ -98,7 +98,7 @@ export function EventDeleteDialog({
               {footprint ? (
                 <Gone footprint={footprint} />
               ) : failed ? (
-                <span className="text-ink-soft">לא ניתן לבדוק כרגע מה שמור באירוע - סגרו ונסו שוב.</span>
+                <span className="text-ink-soft">לא ניתן לבדוק כרגע מה שמור באירוע — סגרו ונסו שוב.</span>
               ) : (
                 <Loading />
               )}

@@ -65,7 +65,7 @@ export function TableDesignsPanel({
                   <button
                     type="button"
                     onClick={() => onApply(d.id, mode)}
-                    title={mode === "replace" ? `הלבשת השולחן ב״${d.name}״ - במקום מה שעליו` : `הוספת ״${d.name}״ למה שעל השולחן`}
+                    title={mode === "replace" ? `הלבשת השולחן ב״${d.name}״ — במקום מה שעליו` : `הוספת ״${d.name}״ למה שעל השולחן`}
                     className="flex min-w-0 flex-1 items-center gap-2 py-2 text-start text-sm font-medium text-ink transition-colors hover:text-accent"
                   >
                     <span className="flex shrink-0 -space-x-1 rtl:space-x-reverse">
@@ -84,7 +84,7 @@ export function TableDesignsPanel({
           </ul>
         </div>
       ) : (
-        <p className="text-caption leading-relaxed text-muted">עוד אין עיצובי שולחן בקטלוג. עצבו שולחן אחד עד שהוא נכון - ושמרו אותו כאן.</p>
+        <p className="text-caption leading-relaxed text-muted">עוד אין עיצובי שולחן בקטלוג. עצבו שולחן אחד עד שהוא נכון — ושמרו אותו כאן.</p>
       )}
 
       <div className="border-t border-border-soft pt-4">
@@ -101,13 +101,13 @@ export function TableDesignsPanel({
           {canSave ? <BookmarkPlus className="h-3.5 w-3.5" strokeWidth={2} /> : <Check className="h-3.5 w-3.5" strokeWidth={2} />}
           {canSave ? "שמירה בקטלוג" : "אין על השולחן מה לשמור"}
         </Button>
-        <Note>נשמר בקטלוג כעיצוב שולחן - עם מה שתלוי מעליו. אפשר גם לגרור אותו משם אל כל שולחן.</Note>
+        <Note>נשמר בקטלוג כעיצוב שולחן — עם מה שתלוי מעליו. אפשר גם לגרור אותו משם אל כל שולחן.</Note>
       </div>
 
       <ConfirmDialog
         open={confirm !== null}
         title={`למחוק את ״${confirm?.name ?? ""}״ מהקטלוג?`}
-        body="העיצוב נמחק מהקטלוג - שולחנות שכבר לובשים אותו נשארים כמו שהם."
+        body="העיצוב נמחק מהקטלוג — שולחנות שכבר לובשים אותו נשארים כמו שהם."
         confirmLabel="מחיקה"
         onConfirm={() => {
           if (confirm) onDelete(confirm.id);

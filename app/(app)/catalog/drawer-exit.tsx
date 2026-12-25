@@ -10,7 +10,7 @@ export type DrawerSaveAnswer = void | boolean | string;
 export type DrawerOnSave = (p: Product) => DrawerSaveAnswer | Promise<DrawerSaveAnswer>;
 
 /** What the drawer says when a save did not take and the screen gave no reason. */
-const SAVE_FAILED = "השמירה נכשלה - השינויים נשארו בטופס. נסו שוב.";
+const SAVE_FAILED = "השמירה נכשלה — השינויים נשארו בטופס. נסו שוב.";
 
 /**
  * A catalog drawer's ways OUT (the product drawer and the composite drawer — QA 2026-11-20):

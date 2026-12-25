@@ -30,19 +30,28 @@ import { chairLookOf, chairOf } from "@/lib/catalog/chairs";
 import { CLOTH_DROP_MM, chairStyleOf, drawStyleOf, symbolCount, symbolOf, type ChairStyle } from "@/lib/catalog/symbols";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
 import { vesselOf } from "@/lib/catalog/vessel";
-import { borderOf, type Border } from "@/lib/catalog/border";
+import { borderOf } from "@/lib/catalog/border";
+import { clothBuildSizes, clothViewOf, type ClothLook, type ClothView } from "@/lib/catalog/cloth";
+import { skirtFoot } from "./cloth";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import { ownBodyParts } from "./element-body";
 import { baseProfileOf } from "@/lib/element/adapter";
-import { type DressingSpot, dressBlockOf, dressingSpots, kantTableOfTable, placementFootprint, tableBlock, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
+import { type BlockClothView, type DressingSpot, blockClothOf, dressBlockOf, dressingSpots, kantTableOfTable, placementFootprint, tableBlock, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
 import { KANT_CATEGORY, KANT_OUT_MM, KANT_THICK_MM, kantDropOf, kantStrips } from "@/lib/catalog/kant";
 import { DEFAULT_TONE } from "@/components/item-symbol";
-import { placeSettings, type Keepout, type SettingSeat } from "./tableware";
+import { placeSettings, SETTINGS_CELL_MM, SETTINGS_LOD_MM, type Keepout, type SettingSeat } from "./tableware";
+import { settingInstances, type PieceLook } from "./setting-pieces";
+import { framesInRoom, ringFrames, seatFrames, unitSetting, type SeatFrame } from "@/lib/design-document/place-setting";
+import type { PlaceSetting } from "@/lib/design-document/types";
 import { SceneCollector } from "./collect";
 import { casts, footprintBox } from "./contact";
 import { applyTransform, roomTransform, seatTransform } from "./frame";
-import { chairLookOfRow, chairRequest, itemBody, vesselRimShare, type ChairLook, type ItemContext } from "./items";
+import { chairLookOfRow, chairRequest, itemBody, vesselInsideOf, vesselRimShare, type ChairLook, type ItemContext } from "./items";
+import type { PartKey } from "@/lib/catalog/part-registry";
+import type { PartForm } from "@/lib/catalog/part-forms";
+import type { PartSize } from "@/lib/catalog/part-sizes";
+import { formsRequest, storedForms, storedSizes } from "./part-forms";
 import { finishesFor } from "@/lib/catalog/finish";
 import { ROOT } from "@/lib/catalog/part-registry";
 import { chairDesignOf } from "@/lib/catalog/chair";
@@ -52,7 +61,7 @@ import { clothMaterial, hexOf, swatchMaterial } from "./materials";
 import { MATERIAL_TONE } from "@/lib/catalog/material";
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
-import { type NodeTag, type Part, type SceneInput, type Transform, transform, vec3 } from "./types";
+import { type MaterialRef, type NodeTag, type Part, type SceneInput, type Transform, transform, vec3 } from "./types";
 
 // --- the rules, as numbers ------------------------------------------------------------------------
 
@@ -248,60 +257,85 @@ export function tableLegs(footprint: Footprint, pieces: readonly BuiltOutline[],
 
 /** The top — the footprint extruded TABLE_TOP_MM with its face at `heightMm` — on its legs, in the
  *  table's own frame. Under a cloth (`covered`) the top is a fabric's thickness shorter, so the
- *  cloth's face is the one at the table height. */
+ *  cloth's face is the one at the table height — and it has NO legs: the cloth hides them, and under
+ *  a tapered skirt (EVE-130) a pedestal's foot or a long table's legs would stand out through it. */
 export function tableTop(footprint: Footprint, heightMm: number, covered = false): Part[] {
   const pieces = footprintOutlines(footprint);
   const underside = heightMm - TABLE_TOP_MM;
   // A bare top's edge is rounded (TOP_BEVEL_MM) so it catches a highlight; under a cloth no one sees it.
   const parts: Part[] = pieces.map((outline) => ({ shape: "extrude", outline, h: TABLE_TOP_MM - (covered ? CLOTH_THICK_MM : 0), at: vec3(0, 0, underside), ...(covered ? {} : { bevelMm: TOP_BEVEL_MM }) }));
-  parts.push(...tableLegs(footprint, pieces, underside));
+  if (!covered) parts.push(...tableLegs(footprint, pieces, underside));
   return parts;
 }
 
 // --- the cloth ------------------------------------------------------------------------------------
 
-/** A cloth over a top at `tableHeightMm`, in the table's frame, falling to the floor (DECIDE 2):
- *  the rim CLOTH_DROP_MM past the top's edge at the table height, the hem CLOTH_HEM_MM further out
- *  and lower, then straight down to z 0. A round table's is a lathe; any other shape's is the
- *  outline grown by `offsetOutline`, extruded from the floor, with the hem as a lip under a thinner
- *  top band — the same profile, as a polygon. */
-export function clothParts(footprint: Footprint, tableHeightMm: number): Part[] {
-  const H = tableHeightMm;
-  const D = CLOTH_DROP_MM;
-  const parts: Part[] = [];
-  for (const piece of footprintOutlines(footprint)) {
-    const rim = offsetOutline(piece, D);
-    // The top: one sheet over the table, its edge rounded over the rim by the drop.
-    parts.push({ shape: "extrude", outline: { outline: rim }, h: CLOTH_THICK_MM, at: vec3(0, 0, H - CLOTH_THICK_MM) });
-    // The fall: from the rim to the floor, folding as it goes and flaring at the hem (spec §3.2,
-    // DECIDE 2 — to the floor). Seen on plan A in a browser: a straight-sided cloth read as a box.
-    parts.push({ shape: "drape", outline: rim, h: H, at: vec3(0, 0, 0), foldPitchMm: CLOTH_FOLD_PITCH_MM, foldDepthMm: CLOTH_FOLD_DEPTH_MM, flareMm: CLOTH_FLARE_MM });
-  }
-  return parts;
+/** A cloth's fabric in the room for one of its parts (lib/catalog/cloth.ts clothViewOf): its colour,
+ *  and its surface laid on it as a rug's is (./materials.ts swatchMaterial) — a picture (EVE-133, at
+ *  the picture's repeat), else a built-in texture, else none. The plan and the printed map keep
+ *  drawing each part in its colour — the surface's readable stand-in, in black and white too. */
+export function clothLookMaterial(look: ClothLook): MaterialRef {
+  const m = clothMaterial(look.colour);
+  if (look.image?.url) m.image = look.image;
+  else if (look.texture) m.texture = look.texture;
+  return m;
 }
 
-/** A cloth's contour in the room (lib/catalog/border.ts): the hem is at the FLOOR, where the fall
- *  ends, so the band at the cloth's edge is the bottom `widthMm` of the fall, the second band
- *  `gapMm` above it — real widths, as the cloth is made (the plan squeezes them into the strip of
- *  fabric it can show from above). Each as heights above the floor, held to the table's height. */
-export function hemBands(border: Border, tableHeightMm: number): { colour: string; range: [number, number] }[] {
-  const out: { colour: string; range: [number, number] }[] = [];
-  const add = (from: number, to: number, colour: string) => {
-    const a = Math.max(0, Math.min(tableHeightMm, from));
-    const b = Math.max(0, Math.min(tableHeightMm, to));
-    if (b - a > 1) out.push({ colour, range: [a, b] });
-  };
-  add(0, border.widthMm, border.colour);
-  if (border.inner) add(border.widthMm + border.inner.gapMm, border.widthMm + border.inner.gapMm + border.inner.widthMm, border.inner.colour);
+/** A cloth's three parts as bodies (EVE-130), in the table's frame:
+ *  - TOP: one sheet over the table, its edge the rim CLOTH_DROP_MM past the top's (the plan's
+ *    ClothDrape stroke, `offsetOutline`).
+ *  - קונטור: a band hanging STRAIGHT from the rim, `contourMm` deep (held to the table's height);
+ *    0 = none (a cloth not wearing one).
+ *  - SKIRT: from the bottom of the band to the floor, folding as it falls (spec §3.2: a straight-sided
+ *    cloth read as a box). With an inset it turns IN under the edge to a line `insetMm` inside the
+ *    TABLE's outline, clamped on a small table (./cloth.ts skirtFoot), and falls straight from there
+ *    to the floor; inset 0 = the straight fall flaring at the hem — the plain cloth, the default. */
+export interface ClothBuild {
+  top: Part[];
+  contour: Part[];
+  skirt: Part[];
+}
+
+export function clothBuild(footprint: Footprint, tableHeightMm: number, contourMm = 0, insetMm = 0): ClothBuild {
+  const H = tableHeightMm;
+  const c = Math.max(0, Math.min(H, contourMm));
+  const out: ClothBuild = { top: [], contour: [], skirt: [] };
+  for (const piece of footprintOutlines(footprint)) {
+    const rim = offsetOutline(piece, CLOTH_DROP_MM);
+    out.top.push({ shape: "extrude", outline: { outline: rim }, h: CLOTH_THICK_MM, at: vec3(0, 0, H - CLOTH_THICK_MM) });
+    if (c > 0) out.contour.push({ shape: "drape", outline: rim, h: c, at: vec3(0, 0, H - c), foldPitchMm: CLOTH_FOLD_PITCH_MM, foldDepthMm: 0, flareMm: 0 });
+    if (H - c > 0) {
+      // Clamped with room for its own folds, so a thin floor line never folds through itself.
+      const taper = skirtFoot(piece, insetMm, CLOTH_FOLD_DEPTH_MM);
+      out.skirt.push({
+        shape: "drape",
+        outline: rim,
+        h: H - c,
+        at: vec3(0, 0, 0),
+        foldPitchMm: CLOTH_FOLD_PITCH_MM,
+        foldDepthMm: CLOTH_FOLD_DEPTH_MM,
+        flareMm: taper ? 0 : CLOTH_FLARE_MM,
+        ...(taper ? { foot: taper.foot } : {}),
+      });
+    }
+  }
   return out;
 }
 
-/** The stretch `range` (heights above the floor) of a cloth's fall — clothParts' drape, the same
- *  folds and flare, cut to a band (Part "drape" `band`). */
-export function clothHemParts(footprint: Footprint, tableHeightMm: number, range: [number, number]): Part[] {
-  return clothParts(footprint, tableHeightMm)
-    .filter((p): p is Extract<Part, { shape: "drape" }> => p.shape === "drape")
-    .map((p) => ({ ...p, band: range }));
+/** Every part of `clothBuild`, top first. */
+export function clothParts(footprint: Footprint, tableHeightMm: number, contourMm?: number, insetMm?: number): Part[] {
+  const b = clothBuild(footprint, tableHeightMm, contourMm, insetMm);
+  return [...b.top, ...b.contour, ...b.skirt];
+}
+
+/** A cloth's parts into `out`, each in its own fabric, under the one pick tag of its cover. A part not
+ *  worn is not built; with no חצאית the fall below is the top's own fabric — the plain cloth. */
+function clothBodies(out: SceneCollector, key: string, tag: NodeTag, view: ClothView, footprint: Footprint, heightMm: number, at: Transform): void {
+  const { contourMm, insetMm } = clothBuildSizes(view);
+  const b = clothBuild(footprint, heightMm, contourMm, insetMm);
+  out.body(`cloth:${key}`, tag, clothLookMaterial(view.top), b.top, [at]);
+  if (b.contour.length) out.body(`cloth-contour:${key}`, tag, clothLookMaterial(view.contour), b.contour, [at]);
+  if (b.skirt.length) out.body(`cloth-skirt:${key}`, tag, clothLookMaterial(view.skirt.on ? view.skirt : view.top), b.skirt, [at]);
 }
 
 // --- the chairs -----------------------------------------------------------------------------------
@@ -316,6 +350,11 @@ export interface ChairSpec {
   /** Its parts in their own finishes (lib/catalog/finish.ts, chairLookOfRow) — the chair row's, in its
    *  shade. Absent = the plain chair in `tone`. */
   look?: ChairLook;
+  /** The chair row's cleaned part forms and sizes (./part-forms.ts storedForms, storedSizes) — its legs,
+   *  seat, back and skirt shaped and sized as the row placed alone is (./part-forms.ts formsRequest; plan
+   *  2026-12-16 part shapes 7, G10). Absent = the recipe's chair. */
+  forms?: Record<PartKey, PartForm>;
+  sizes?: Record<PartKey, PartSize>;
 }
 
 /** The chair round `table`: its own row, else the studio's default (lib/catalog/chairs.ts), in its
@@ -336,6 +375,8 @@ export function chairSpecOf(table: Pick<DesignTable, "chairVariantId">): ChairSp
     heightMm: look.heightMm || DEFAULT_CHAIR_HEIGHT_MM,
     tone,
     ...(row ? { look: chairLookOfRow(row, resolved?.variant?.id, tone) } : {}),
+    ...(row && storedForms("chair", row.appearance).forms ? { forms: storedForms("chair", row.appearance).forms } : {}),
+    ...(row && storedSizes("chair", row.appearance, look.style) ? { sizes: storedSizes("chair", row.appearance, look.style) } : {}),
   };
 }
 
@@ -362,7 +403,7 @@ function placeChairs(seats: readonly Seat[], frame: Transform, spec: ChairSpec, 
     placeSettings(diners, settings.tops, settings.keepouts, settings.topZ, out);
   }
   // The parts are built once; every instance is the same request at its own transform.
-  const base = chairRequest(spec.style, spec.widthMm, spec.depthMm, spec.heightMm, spec.look ?? spec.tone, transform(vec3(0, 0, 0)), tag);
+  const base = formsRequest(chairRequest(spec.style, spec.widthMm, spec.depthMm, spec.heightMm, spec.look ?? spec.tone, transform(vec3(0, 0, 0)), tag), "chair", spec);
   for (const t of at) {
     out.instance({ ...base, at: t });
     out.contact(spec.widthMm, spec.depthMm, t);
@@ -413,6 +454,30 @@ export function keepoutsOf(spots: readonly DressingSpot[]): Keepout[] {
     out.push({ c: spot.at, hw, hd, rotationDeg: spot.rotation, round: footprint.kind === "circle" });
   }
   return out;
+}
+
+/** A piece's row and shade for the room (./setting-pieces.ts). */
+function pieceLook(variantId: string): PieceLook | undefined {
+  const r = resolve(variantId);
+  return r ? { product: r.product, swatch: r.swatch } : undefined;
+}
+
+/** A ring's OWN place setting (EVE-132): every piece the designer laid, at every place, on a top
+ *  `topZ` above the venue floor — cut into the settings' cells and hidden far off, as the
+ *  illustration is. Drawn whatever `SceneSettings.tableware` says: it is the design, not a picture. */
+export function layPlaceSetting(setting: PlaceSetting, frames: readonly SeatFrame[], topZ: number, out: SceneCollector): number {
+  let n = 0;
+  for (const { pieceId: _piece, place: _place, ...req } of settingInstances(setting, frames, topZ, pieceLook)) {
+    const cell = `${Math.floor(req.at.at.x / SETTINGS_CELL_MM)}_${Math.floor(req.at.at.y / SETTINGS_CELL_MM)}`;
+    out.instance({ ...req, key: `${req.key}:${cell}`, lod: { tier: "near", beyondMm: SETTINGS_LOD_MM } });
+    n++;
+  }
+  return n;
+}
+
+/** The setting a block's members share: the first member that has one (as the plan reads it). */
+export function blockSetting(members: readonly DesignTable[]): PlaceSetting | undefined {
+  return unitSetting(members, members.map((t) => t.id))?.setting;
 }
 
 /** The ring round a BLOCK: `blockSeats` in the block's frame — its centre and rotation only, never
@@ -582,7 +647,9 @@ export function dressingOf(
     if (vase) {
       const vaseCtx = contextFor(vase.product, vase, resolveFootprint(vase.product), author);
       out.item(`${p.id}:vase`, { type: "item", id: p.id, label: vase.product.name }, itemBody("vase", vaseCtx), standAt(z));
-      z += vesselRimShare(vase.product) * (vase.product.dimensions.heightMm || 0);
+      z += vesselRimShare(vase.product, vase.variant?.id) * (vase.product.dimensions.heightMm || 0);
+      const inside = vesselInsideOf(vaseCtx);
+      if (inside) ctx.vessel = inside;
     } else if (kind === "flowers" || kind === "centerpiece") {
       const under = vaseUnder(spot, spots);
       if (under) z += VASE_RIM_SHARE * (resolve(under.p.variantId)?.product.dimensions.heightMm || 0);
@@ -635,43 +702,77 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
     }
     return hit;
   };
+  // A ring with its OWN setting lays that instead of the illustration (EVE-132).
   const settingsFor = (members: readonly DesignTable[], z: number, heightMm: number): SettingsAt | undefined =>
-    tableware ? { topZ: z + heightMm, tops: members.flatMap(topsOf), keepouts: members.flatMap((m) => keepoutsOf(spotsOf(m))) } : undefined;
-
-  for (const t of doc.tables) {
+    tableware && !blockSetting(members) ? { topZ: z + heightMm, tops: members.flatMap(topsOf), keepouts: members.flatMap((m) => keepoutsOf(spotsOf(m))) } : undefined;
+  // Each table's top, worked out once (the block's cloth asks before the loop builds it). The top on
+  // its legs — timber when the row says nothing — and the cloth over it. A shape of the row that said
+  // something about its own body (a shelf a metre up, a raised tier — lib/element) is the element
+  // model's, built beside the top; the top, its legs and the cloth are the rest. A shape that is an
+  // outline only is no top (the rest leaves it out); a shape with its own colour or surface is a top
+  // in it, piece by piece (SH-2) — the top's first parts are its pieces, in order.
+  const topCache = new Map<string, ReturnType<typeof topOf>>();
+  const topOf = (t: DesignTable) => {
     const resolved = t.variantId ? resolve(t.variantId) : undefined;
     const product = resolved?.product;
     const footprint = tableFootprint(t);
+    const material = swatchMaterial(resolved, product, BARE_TABLE_TONE, "matte", true);
+    if (!material.texture && !material.image) material.texture = "wood";
+    const own = ownBodyParts(product, footprint, material, { variantId: resolved?.variant?.id });
+    return { resolved, product, footprint, material, own, top: own && !own.whole ? own.rest : footprint };
+  };
+  const topFor = (t: DesignTable) => {
+    let hit = topCache.get(t.id);
+    if (!hit) topCache.set(t.id, (hit = topOf(t)));
+    return hit;
+  };
+
+  // A block dressed alike wears ONE cloth over the outline its tables make (blockClothOf, EVE-131) —
+  // one sheet over the lot, one fall round the outside — where a cloth per table hung a fall down
+  // every seam. Only when its tables stand at one height on one floor (a sheet at one height would
+  // float over a lower table), and when each top is its whole footprint: a row whose own shapes leave
+  // part of it out of the top (a raised tier, a shelf) is draped as `top` alone, and one sheet over the
+  // whole outline would run through those parts. Each table's cover is still its own (packing, the
+  // quote): a drawing.
+  const blockCloths = new Map<string, { view: BlockClothView; z: number; heightMm: number }>();
+  for (const g of new Set(doc.tables.flatMap((t) => (t.groupId ? [t.groupId] : [])))) {
+    const members = doc.tables.filter((t) => t.groupId === g);
+    const view = blockClothOf(members, (id) => coverOn(doc, id));
+    if (!view) continue;
+    const heights = members.map(tableHeightOf);
+    const zs = members.map((m) => floorZ(m.id));
+    if (heights.some((h) => Math.abs(h - heights[0]) > 1) || zs.some((z) => Math.abs(z - zs[0]) > 1)) continue;
+    if (members.some((m) => topFor(m).top !== topFor(m).footprint)) continue;
+    blockCloths.set(g, { view, z: zs[0], heightMm: heights[0] });
+  }
+  const draped = new Set<string>();
+
+  for (const t of doc.tables) {
+    const { product, footprint, material, own, top } = topFor(t);
     const heightMm = tableHeightOf(t);
     const z = floorZ(t.id);
     const frame = roomTransform(t, z);
     const cover = coverOn(doc, t.id);
 
-    // The top on its legs — timber when the row says nothing — and the cloth over it. A shape of the
-    // row that said something about its own body (a shelf a metre up, a raised tier — lib/element)
-    // is the element model's, built beside the top; the top, its legs and the cloth are the rest.
-    const material = swatchMaterial(resolved, product, BARE_TABLE_TONE, "matte", true);
-    if (!material.texture && !material.image) material.texture = "wood";
-    const own = ownBodyParts(product, footprint, material, { variantId: resolved?.variant?.id });
-    // A shape that is an outline only is no top (the rest leaves it out); a shape with its own colour
-    // or surface is a top in it, piece by piece (SH-2) — the top's first parts are its pieces, in order.
-    const top = own && !own.whole ? own.rest : footprint;
     const topParts = tableTop(top, heightMm, !!cover).map((q, i) => (own?.materials[i] && q.shape === "extrude" ? { ...q, material: own.materials[i] } : q));
     out.body(`table:${t.id}`, { type: "table", id: t.id, label: product?.name }, material, [...topParts, ...(own?.parts ?? [])], [frame]);
     // Its contact shadow on the floor it stands on (./contact.ts) — under the cloth's fall too.
     out.contactUnder(footprint, frame);
-    if (cover) {
+    const blockCloth = t.groupId ? blockCloths.get(t.groupId) : undefined;
+    if (blockCloth && t.groupId && !draped.has(t.groupId)) {
+      draped.add(t.groupId);
+      const { view } = blockCloth;
+      const c = resolve(view.cover.variantId);
+      // The block's ONE cloth is its first member's cover (blockClothOf: they all draw alike) — in
+      // that cover's three parts, its picture too (EVE-130; the block's sheet had dropped it).
+      const look = clothViewOf(view.cover, c?.product, c?.swatch, BARE_CLOTH_TONE);
+      const at = transform(vec3(view.centre.x, view.centre.y, blockCloth.z), view.rotation);
+      clothBodies(out, `block:${t.groupId}`, { type: "cloth", id: view.cover.id, label: c?.product.name }, look, view.footprint, blockCloth.heightMm, at);
+    }
+    if (cover && !blockCloth) {
       const c = resolve(cover.variantId);
-      const colour = hexOf(c?.swatch) ?? hexOf(c?.product.appearance?.style?.fill) ?? BARE_CLOTH_TONE;
-      out.body(`cloth:${cover.id}`, { type: "cloth", id: cover.id, label: c?.product.name }, clothMaterial(colour), clothParts(top, heightMm), [frame]);
-      // Its contour (lib/catalog/border.ts): each band a stretch of the same fall at the hem, in its
-      // own colour, a hair proud of the cloth.
-      const hem = borderOf(cover, c?.product);
-      if (hem) {
-        hemBands(hem, heightMm).forEach((band, k) => {
-          out.body(`cloth-hem:${cover.id}:${k}`, { type: "cloth", id: cover.id, label: c?.product.name }, clothMaterial(hexOf(band.colour) ?? colour), clothHemParts(top, heightMm, band.range), [frame]);
-        });
-      }
+      // Top, קונטור and skirt, each in its own fabric (lib/catalog/cloth.ts, EVE-130).
+      clothBodies(out, cover.id, { type: "cloth", id: cover.id, label: c?.product.name }, clothViewOf(cover, c?.product, c?.swatch, BARE_CLOTH_TONE), top, heightMm, frame);
     }
 
     // The chairs: a lone table's own ring; a block's once, the block's (never its members').
@@ -679,10 +780,17 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
     // the 3D") — a number is a crew mark on a plan, and the room is what the client is shown.
     if (!t.groupId) {
       chairRing(t, z, out, undefined, settingsFor([t], z, heightMm));
+      if (t.setting?.pieces.length) layPlaceSetting(t.setting, framesInRoom(seatFrames(t), t), z + heightMm, out);
     } else if (!ringed.has(t.groupId)) {
       ringed.add(t.groupId);
       const members = doc.tables.filter((x) => x.groupId === t.groupId);
-      blockChairRing(members, doc, z, out, settingsFor(members, z, Math.max(...members.map(tableHeightOf))));
+      const blockHeight = Math.max(...members.map(tableHeightOf));
+      const block = blockChairRing(members, doc, z, out, settingsFor(members, z, blockHeight));
+      const shared = blockSetting(members);
+      if (block && shared) {
+        const frames = ringFrames(block.footprint, blockSeats(block, groupSeats(doc, t.groupId), chairSpecOf(members[0]!)));
+        layPlaceSetting(shared, framesInRoom(frames, { position: block.centre, rotation: block.rotation }), z + blockHeight, out);
+      }
     }
 
     dressingOf(doc, t, chipsOf, z + heightMm, author, out, spotsOf(t));

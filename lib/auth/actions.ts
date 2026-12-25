@@ -552,7 +552,7 @@ export async function deleteMyAccount(input: { password?: string }): Promise<{ o
   const session = await currentSession();
   if (!session) return { error: "יש להתחבר מחדש" };
   if (session.kind === "studio" && session.role === "owner") {
-    return { error: "בעלים לא יכולים למחוק את החשבון - אפשר לסגור את העסק בהגדרות" };
+    return { error: "בעלים לא יכולים למחוק את החשבון — אפשר לסגור את העסק בהגדרות" };
   }
   const password = String(input?.password ?? "");
   const credential = await hasPasswordLogin(session.userId);

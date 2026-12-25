@@ -32,6 +32,7 @@
 import {
   BoxGeometry,
   BufferGeometry,
+  CatmullRomCurve3,
   CylinderGeometry,
   ExtrudeGeometry,
   Float32BufferAttribute,
@@ -50,6 +51,8 @@ import {
 } from "three";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { frondTriangles, lumpField } from "@/lib/scene/organic";
+import { sweepTriangles } from "@/lib/scene/sweep";
+import { nearestOnLoop, skirtAt, skirtTurnShare } from "@/lib/scene/cloth";
 import { bloomMesh } from "@/lib/scene/flowers";
 import type { Point } from "@/lib/studio/hall";
 import { flattenEdge, type BuiltOutline } from "@/lib/studio/footprint";
@@ -57,7 +60,7 @@ import { bendCuts, clipSlab, panelPoint } from "@/lib/element/front";
 import { absoluteControlPoints } from "@/lib/studio/geometry";
 import { MM_PER_M, toWorld, worldRotationY } from "@/lib/scene/frame";
 import type { PartKey } from "@/lib/catalog/part-registry";
-import type { BodyNode, LatheRelief, MaterialRef, Part, Vec3 } from "@/lib/scene/types";
+import type { Bevel, BodyNode, LatheRelief, MaterialRef, Part, Vec3 } from "@/lib/scene/types";
 
 const m = (mm: number) => mm / MM_PER_M;
 const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -212,6 +215,36 @@ function torusGeometry(r: number, tube: number, segments: number): BufferGeometr
   return g;
 }
 
+/** The thinnest core a bevel leaves between its two chamfers, mm. */
+const BEVEL_CORE_MM = 0.1;
+
+/** A bevel on a slab `t` thick as three's extrude takes it: at most what leaves BEVEL_CORE_MM between
+ *  the two chamfers (a deeper one is cut back), 1–8 segments — null when none is left. */
+function bevelOn(b: Bevel | undefined, t: number): Bevel | null {
+  if (!b || !Number.isFinite(b.mm) || b.mm <= 0) return null;
+  const mm = Math.min(b.mm, (t - BEVEL_CORE_MM) / 2);
+  if (!(mm > 0)) return null;
+  return { mm, segments: Math.max(1, Math.min(8, Math.round(Number.isFinite(b.segments) ? b.segments : 1))) };
+}
+
+/** `shape` extruded `t` along three's +z with its two faces chamfered by `b`: the silhouette is the
+ *  outline as drawn (three moves a bevel's contour out by bevelSize + bevelOffset = 0 at the middle)
+ *  and the faces the outline `b.mm` in; it spans z 0..t — the core `t − 2·b.mm` deep, lifted by the
+ *  chamfer three hangs below z 0. */
+function bevelledExtrude(shape: Shape, t: number, b: Bevel): ExtrudeGeometry {
+  const g = new ExtrudeGeometry(shape, {
+    depth: m(t - 2 * b.mm),
+    bevelEnabled: true,
+    bevelThickness: m(b.mm),
+    bevelSize: m(b.mm),
+    bevelOffset: -m(b.mm),
+    bevelSegments: b.segments,
+    curveSegments: CURVE_SEGMENTS,
+  });
+  g.translate(0, 0, m(b.mm));
+  return g;
+}
+
 /** How many facets a bevel's quarter-round is cut into (EVE-106): enough for a lit edge, few
  *  enough that a bevelled top costs little more than a sharp one. */
 export const BEVEL_SEGMENTS = 3;
@@ -236,17 +269,21 @@ function outlineMinSide(o: BuiltOutline): number {
   return Math.min(maxX - minX, maxY - minY);
 }
 
-function extrudeGeometry(outline: BuiltOutline, h: number, holes?: BuiltOutline[], bevelMm?: number): BufferGeometry {
+function extrudeGeometry(outline: BuiltOutline, h: number, holes?: BuiltOutline[], bevelAsked?: Bevel, bevelMm?: number): BufferGeometry {
   if (h <= 0) return planeGeometry(outline, "up", holes);
   const shape = shapeOf(outline, -1, holes);
   if (!shape) return new BufferGeometry();
-  // Never with holes: a stage's recess is cut 3 mm inside its rim (lib/scene/stage.ts recessHole), and
-  // a bevel's offset there would cross the outline.
-  const b = holes?.length ? 0 : m(bevelFor(bevelMm, h, bevelMm ? outlineMinSide(outline) : 0));
+  // An exact `bevel` (a cut form's edge, a stone's facets — fitted to its holes by its builder) is
+  // taken as asked; otherwise a `bevelMm` rounds the edges (EVE-106), never with holes: a stage's
+  // recess is cut 3 mm inside its rim (lib/scene/stage.ts recessHole), and a bevel's offset there
+  // would cross the outline.
+  const bevel = bevelOn(bevelAsked, h);
+  const b = bevel || holes?.length ? 0 : m(bevelFor(bevelMm, h, bevelMm ? outlineMinSide(outline) : 0));
   const sharp = () => new ExtrudeGeometry(shape, { depth: m(h), bevelEnabled: false, curveSegments: CURVE_SEGMENTS });
   try {
     let g: ExtrudeGeometry;
-    if (b > 0) {
+    if (bevel) g = bevelledExtrude(shape, h, bevel);
+    else if (b > 0) {
       // three's bevel grows OUT of the depth on both caps and out of the outline by bevelSize; the
       // offset pulls it back in and the depth gives up both caps, so the part keeps its outline and
       // its height exactly — only its edges are rounded.
@@ -265,11 +302,23 @@ function extrudeGeometry(outline: BuiltOutline, h: number, holes?: BuiltOutline[
   }
 }
 
+/** Whether `p` lies inside the polygon `pts` (its curves read as straight — enough to say which face
+ *  outline a hole is cut from). */
+function insidePoints(p: { x: number; y: number }, pts: readonly { x: number; y: number }[]): boolean {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i];
+    const b = pts[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
 /** A box with rounded edges: the extrude of its rectangle, bevelled (base centre at 0, as boxGeometry). */
 function bevelledBox(w: number, d: number, h: number, bevelMm: number): BufferGeometry {
   const x = w / 2;
   const y = d / 2;
-  return extrudeGeometry({ outline: [{ x: -x, y: -y }, { x, y: -y }, { x, y }, { x: -x, y }] }, h, undefined, bevelMm);
+  return extrudeGeometry({ outline: [{ x: -x, y: -y }, { x, y: -y }, { x, y }, { x: -x, y }] }, h, undefined, undefined, bevelMm);
 }
 
 /** A FRONT shape's panel (lib/scene/types.ts Part "panel"), about its plan band's box centre with
@@ -283,10 +332,20 @@ function panelGeometry(part: Extract<Part, { shape: "panel" }>): BufferGeometry 
   const lift = m(part.faceHeightMm / 2);
   const cuts = bendCuts(part.widthMm, part.bendDeg);
   const flat = cuts.length === 2 && Math.abs(part.bendDeg || 0) < 0.5;
+  // Holes and a bevel are a FLAT panel's only: a bent one is cut across into slabs, and a slab's bevel
+  // would chamfer every cut (a seam per slab) — a bent panel ignores both.
+  const bevel = flat ? bevelOn(part.bevel, t) : null;
+  const holes = flat && part.holes?.length ? part.holes : undefined;
   const pieces: BufferGeometry[] = [];
   const extrude = (shape: Shape | null): BufferGeometry | null => {
     if (!shape) return null;
     try {
+      if (bevel) {
+        const b = bevelledExtrude(shape, t, bevel);
+        b.clearGroups();
+        b.translate(0, lift, -m(t / 2));
+        return b;
+      }
       const g = new ExtrudeGeometry(shape, { depth: m(t), bevelEnabled: false, curveSegments: CURVE_SEGMENTS });
       g.clearGroups();
       g.translate(0, lift, -m(t / 2));
@@ -297,7 +356,9 @@ function panelGeometry(part: Extract<Part, { shape: "panel" }>): BufferGeometry 
   };
   for (const o of part.face) {
     if (flat) {
-      const g = extrude(shapeOf(o, -1));
+      // Each hole is cut from the face outline round it (one outline: every hole).
+      const mine = holes && (part.face.length === 1 ? holes : holes.filter((h) => h.outline.length > 0 && insidePoints(h.outline[0], o.outline)));
+      const g = extrude(mine?.length ? shapeOf(o, -1, mine) : shapeOf(o, -1));
       if (g) pieces.push(g);
       continue;
     }
@@ -394,26 +455,62 @@ function reliefLathe(profile: { r: number; z: number }[], segments: number, reli
   if (profile.length < 2) return new BufferGeometry();
   const kind = relief.kind;
   const n = Math.max(3, Math.round(relief.count));
-  const rMax = Math.max(...profile.map((p) => p.r));
+  // One half of a body split at a seam (a lamp's foot and stem, a vase's foot and its outside) is pressed
+  // in the WHOLE body's frame (LatheRelief.whole) — its zones, its pattern and its lip where they were — so
+  // the halves read as the whole; else the lathe's own.
+  const frame = relief.whole;
+  const rMax = frame?.rMax ?? Math.max(...profile.map((p) => p.r));
   const zs = profile.map((p) => p.z);
-  const z0 = Math.min(...zs);
-  const height = Math.max(...zs) - z0;
-  const rows = kind === "cut" || kind === "hobnail" || kind === "swirl" ? resampled(profile, Math.max(2, (2 * Math.PI * rMax) / n / 6)) : profile;
+  const z0 = frame?.z0 ?? Math.min(...zs);
+  const height = frame?.height ?? Math.max(...zs) - z0;
+  // A zone [zMin, zMax] fades the relief by height, read at the rows: a profile whose only points sit
+  // on the zone's ends pressed nothing at all (Decor 002, a bottle's ribs 0 mm deep — fix cycle 2 R1),
+  // so a zoned relief gets rows up its whole length.
+  const zoned = relief.zMin !== undefined || relief.zMax !== undefined;
+  // …but never inside the lip's own last segment: a scalloped lip drops at most to the next row down
+  // (`below`), so a row added 2 mm under the rim flattened a 9 mm crown (Decor J251011 and the footed
+  // bowls — fix cycle 2, Round 3). The lip segment is found in EITHER direction: a profile listed
+  // top-down starts at the rim, so its lip is its FIRST segment, not one ending at the top (PR #89 review).
+  const lipZ = (frame ? frame.z0 + frame.height : Math.max(...zs)) - 0.5;
+  const atLip = (p: { z: number }) => p.z >= lipZ;
+  const zonedRows = (step: number) => {
+    const at = relief.rim ? profile.findIndex(atLip) : -1;
+    // Bottom-up: everything under the first point at the top is resampled, the lip's segment kept whole.
+    if (at > 0) return [...resampled(profile.slice(0, at), step), ...profile.slice(at)];
+    if (at === 0) {
+      // Top-down: the run of points at the top is kept, then the lip's segment down to the next point
+      // whole, and only what lies under that is resampled.
+      let last = 0;
+      while (last + 1 < profile.length && atLip(profile[last + 1])) last++;
+      return last + 1 < profile.length ? [...profile.slice(0, last + 1), ...resampled(profile.slice(last + 1), step)] : profile;
+    }
+    return resampled(profile, step);
+  };
+  const rows =
+    kind === "cut" || kind === "hobnail" || kind === "swirl"
+      ? resampled(profile, Math.max(2, (2 * Math.PI * rMax) / n / 6))
+      : zoned
+        ? zonedRows(Math.max(2, height / 60))
+        : profile;
   const segs = Math.min(320, Math.max(segments, kind || relief.rim ? n * (kind === "cut" || kind === "hobnail" ? 8 : 10) : segments));
   const g = latheGeometry(rows, segs);
   const pos = g.getAttribute("position");
   const per = rows.length;
-  const top = Math.max(...rows.map((p) => p.z));
+  const top = frame ? frame.z0 + frame.height : Math.max(...rows.map((p) => p.z));
   // The lip may drop at most to just above the next point down, so it never folds.
   const below = Math.max(z0, ...rows.filter((p) => p.z < top - 0.5).map((p) => p.z));
   const rimN = Math.max(3, Math.round(relief.rimCount ?? n));
   // A scalloped lip is a gentle sawtooth, not a crown of spikes (the hard pass of 2026-11-26).
   const rimD = Math.min(relief.rimDepthMm ?? Math.min(height * 0.03, rMax * 0.09), (top - below) * 0.8);
   // The relief is pressed into the BODY: it fades out over the foot (the lowest 12 %) and under the
-  // lip, so a goblet's flat foot and a holder's top plate stay smooth.
+  // lip, so a goblet's flat foot and a holder's top plate stay smooth — or over an explicit [zMin, zMax].
+  const zLo = relief.zMin ?? 0.1;
+  const zHi = relief.zMax ?? 0.985;
   const bodyFade = (zz: number) => {
     const t = height > 0 ? (zz - z0) / height : 1;
-    return Math.min(1, Math.max(0, (t - 0.1) / 0.08)) * Math.min(1, Math.max(0, (0.985 - t) / 0.03));
+    const loFade = zLo <= 0 ? 1 : Math.min(1, Math.max(0, (t - zLo) / 0.08));
+    const hiFade = zHi >= 1 ? 1 : Math.min(1, Math.max(0, (zHi - t) / 0.03));
+    return loFade * hiFade;
   };
   for (let i = 0; i <= segs; i++) {
     const phi = (i / segs) * Math.PI * 2;
@@ -573,17 +670,19 @@ function ribbonGeometry(path: Point[], h: number, pleatMm: number | undefined, a
   return g;
 }
 
-/** A cloth falling from a closed rim to the floor (Part "drape"). The rim is resampled every
- *  DRAPE_STEP_MM; each sample is pushed out along its outward normal by the hem's flare (growing as
- *  t² toward the floor) and by a fold — a sine along the rim whose depth grows with t, so the cloth
- *  lies flat where it leaves the table and folds as it falls. A grid of DRAPE_ROWS rows, smooth
- *  normals: fabric, not facets. Built outward-facing whatever way the outline winds. */
+/** A cloth falling from a closed rim (Part "drape"). The rim is resampled every DRAPE_STEP_MM; each
+ *  sample is pushed out along its outward normal by the hem's flare (growing as t² toward the floor)
+ *  and by a fold — a sine along the rim whose depth grows with t, so the cloth lies flat where it
+ *  leaves the table and folds as it falls. With a `foot` (a tapered skirt, lib/scene/cloth.ts) each
+ *  sample first turns in toward its nearest point on the inset line along `skirtEase` — over the top
+ *  `SKIRT_TURN_MM`, then straight down as a column. A grid of rows,
+ *  smooth normals: fabric, not facets. Built outward-facing whatever way the outline winds. */
 const DRAPE_STEP_MM = 25;
 const DRAPE_ROWS = 14;
-/** How far a hem band (Part "drape" `band`) stands off the fall it is laid on — enough that the two
- *  surfaces never fight for a pixel, too little to read as a second layer. */
-const DRAPE_BAND_PROUD_MM = 1.5;
-function drapeGeometry(outline: Point[], h: number, pitchMm: number, depthMm: number, flareMm: number, band?: [number, number]): BufferGeometry {
+/** A skirt that turns in: rows packed into the turn (it bends hard), then the straight column's. */
+const DRAPE_TURN_ROWS = 10;
+const DRAPE_COLUMN_ROWS = 12;
+function drapeGeometry(outline: Point[], h: number, pitchMm: number, depthMm: number, flareMm: number, foot?: Point[]): BufferGeometry {
   // Resample the closed rim.
   const rim: Point[] = [];
   const along: number[] = [];
@@ -619,25 +718,27 @@ function drapeGeometry(outline: Point[], h: number, pitchMm: number, depthMm: nu
     // For a CCW rim (positive area, y up) the outside of an edge is its right: (dy, −dx).
     return { x: (dy / L) * out, y: (-dx / L) * out };
   };
+  // Where each rim sample meets the floor, on a tapered skirt.
+  const feet = foot && foot.length >= 3 ? rim.map((p) => nearestOnLoop(p, foot)) : null;
   // A whole number of folds round the rim, so the seam does not jump.
   const folds = Math.max(3, Math.round(s / Math.max(80, pitchMm)));
   const pos: number[] = [];
   const uv: number[] = [];
-  // A band is the same surface between two heights (t is still measured down the WHOLE fall, so its
-  // folds are the fall's), pushed a hair further out.
-  const zTop = band ? Math.min(h, Math.max(band[0], band[1])) : h;
-  const zBottom = band ? Math.max(0, Math.min(band[0], band[1])) : 0;
-  const rows = band ? Math.max(2, Math.ceil((DRAPE_ROWS * (zTop - zBottom)) / Math.max(1, h))) : DRAPE_ROWS;
-  const proud = band ? DRAPE_BAND_PROUD_MM : 0;
+  const turn = skirtTurnShare(h);
+  const turnRows = turn >= 1 ? DRAPE_TURN_ROWS + DRAPE_COLUMN_ROWS : DRAPE_TURN_ROWS;
+  const rows = feet ? turnRows + (turn >= 1 ? 0 : DRAPE_COLUMN_ROWS) : DRAPE_ROWS;
+  // Down the skirt: evenly, or — turning in — `turnRows` over the turn and the rest over the column.
+  const tAt = (j: number): number => (!feet ? j / rows : j <= turnRows ? (turn * j) / turnRows : turn + ((1 - turn) * (j - turnRows)) / (rows - turnRows));
   for (let j = 0; j <= rows; j++) {
-    const z = zTop - ((zTop - zBottom) * j) / rows;
-    const t = h > 0 ? 1 - z / h : 0;
+    const t = h > 0 ? tAt(j) : 0;
+    const z = h - h * t;
     for (let i = 0; i <= N; i++) {
       const k = i % N;
       const nrm = normal(k);
       const phase = ((i === N ? s : along[k]) / s) * folds * Math.PI * 2;
-      const push = flareMm * t * t + depthMm * Math.pow(t, 1.3) * Math.sin(phase) + proud;
-      pos.push(m(rim[k].x + nrm.x * push), m(z), m(rim[k].y + nrm.y * push));
+      const push = flareMm * t * t + depthMm * Math.pow(t, 1.3) * Math.sin(phase);
+      const at = feet ? skirtAt(rim[k], feet[k], t, turn) : rim[k];
+      pos.push(m(at.x + nrm.x * push), m(z), m(at.y + nrm.y * push));
       uv.push(m(i === N ? s : along[k]), m(z));
     }
   }
@@ -735,6 +836,21 @@ function frondGeometry(part: Extract<Part, { shape: "frond" }>): BufferGeometry 
   return g;
 }
 
+/** A swept rod (Part "sweep"): its triangles from lib/scene/sweep.ts, plan mm about the part's `at`,
+ *  into three metres — plan (x, y, z-up) → three (x, z, y) as a frond's are — smooth-shaded, its uv
+ *  u round the section and v along the rod. */
+function sweepGeometry(part: Extract<Part, { shape: "sweep" }>): BufferGeometry {
+  const mesh = sweepTriangles(part);
+  const pos: number[] = [];
+  for (let i = 0; i < mesh.positions.length; i += 3) pos.push(m(mesh.positions[i]), m(mesh.positions[i + 2]), m(mesh.positions[i + 1]));
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new Float32BufferAttribute(mesh.uv.map(m), 2));
+  g.setIndex(mesh.indices);
+  g.computeVertexNormals();
+  return g;
+}
+
 /** A crown's leaf cards (Part "leaves"): one quad per card in metres, about the part's own `at` —
  *  upright, tipped back `pitchDeg` about its own x, turned `yawDeg` on the plan — its UVs one cell of
  *  the 2×2 leaf atlas (scene-materials.ts leafCardTexture), its NORMAL pointing away from the
@@ -795,7 +911,7 @@ function leavesGeometry(part: Extract<Part, { shape: "leaves" }>): BufferGeometr
  *  up) into three metres (x, z-up → y, y → z), indexed so each petal is smooth-shaded, shaded by its
  *  vertex colours (the petal material is two-sided — a petal is seen from both faces). */
 function bloomGeometry(part: Extract<Part, { shape: "bloom" }>): BufferGeometry {
-  const mesh = bloomMesh(part.form, part.r, part.seed, { petals: part.petals, disc: part.disc });
+  const mesh = bloomMesh(part.form, part.r, part.seed, { petals: part.petals, disc: part.disc, plant: part.plant, bendDeg: part.bendDeg });
   const pos = new Float32Array(mesh.positions.length);
   const uv = new Float32Array((mesh.positions.length / 3) * 2);
   for (let i = 0; i < mesh.positions.length; i += 3) {
@@ -822,6 +938,166 @@ function tilted(g: BufferGeometry, tiltDeg: number | undefined): BufferGeometry 
   return g;
 }
 
+/** A 3D swept tube along `part.points` (plan mm, z up) using Rotation-Minimizing Frames so planar
+ *  S-curves and hoops never kink or twist. Supports per-point radius tapering and optional end caps. */
+function tubeGeometry(part: Extract<Part, { shape: "tube" }>): BufferGeometry {
+  if (part.points.length < 2) return new BufferGeometry();
+  const closed = !!part.closed;
+  const smooth = part.smooth !== false;
+  const radialSegs = Math.max(4, Math.round(part.radialSegments ?? 10));
+  const rawPts = part.points.map((p) => new Vector3(m(p.x), m(p.z), m(p.y)));
+  const nRaw = rawPts.length;
+  const rawRadii = part.radii && part.radii.length === nRaw ? part.radii.map(m) : null;
+  const defaultR = Math.max(0.0005, m(part.r));
+
+  // Sample curve points and radii.
+  let pts: Vector3[];
+  let radii: number[];
+  if (smooth && nRaw >= 3) {
+    const curve = new CatmullRomCurve3(rawPts, closed, "centripetal", 0.5);
+    const segs = Math.max(nRaw * 3, Math.round(part.tubularSegments ?? nRaw * 6));
+    pts = [];
+    radii = [];
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      pts.push(curve.getPoint(closed && i === segs ? 0 : t));
+      if (rawRadii) {
+        const f = t * (closed ? nRaw : nRaw - 1);
+        const i0 = Math.floor(f) % nRaw;
+        const i1 = (i0 + 1) % nRaw;
+        const fracT = f - Math.floor(f);
+        radii.push(Math.max(0.0003, rawRadii[i0] + (rawRadii[i1] - rawRadii[i0]) * fracT));
+      } else {
+        radii.push(defaultR);
+      }
+    }
+  } else {
+    pts = closed ? [...rawPts, rawPts[0].clone()] : rawPts;
+    radii = rawRadii ? (closed ? [...rawRadii, rawRadii[0]] : rawRadii) : pts.map(() => defaultR);
+  }
+
+  const count = pts.length;
+  if (count < 2) return new BufferGeometry();
+
+  // Compute tangents.
+  const tangents: Vector3[] = [];
+  for (let i = 0; i < count; i++) {
+    const t = new Vector3();
+    if (i === 0) t.subVectors(pts[1], pts[0]);
+    else if (i === count - 1) t.subVectors(pts[count - 1], pts[count - 2]);
+    else t.subVectors(pts[i + 1], pts[i - 1]);
+    if (t.lengthSq() < 1e-12) t.set(0, 1, 0);
+    else t.normalize();
+    tangents.push(t);
+  }
+  if (closed && count > 2) {
+    const avg = new Vector3().addVectors(tangents[0], tangents[count - 1]);
+    if (avg.lengthSq() > 1e-12) {
+      avg.normalize();
+      tangents[0].copy(avg);
+      tangents[count - 1].copy(avg);
+    }
+  }
+
+  // Rotation-Minimizing Frames (parallel transport).
+  const normals: Vector3[] = [];
+  const binormals: Vector3[] = [];
+  const t0 = tangents[0];
+  const ref = Math.abs(t0.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0);
+  const n0 = new Vector3().crossVectors(t0, ref).normalize();
+  const b0 = new Vector3().crossVectors(t0, n0).normalize();
+  normals.push(n0);
+  binormals.push(b0);
+  for (let i = 1; i < count; i++) {
+    const prevT = tangents[i - 1];
+    const currT = tangents[i];
+    const axis = new Vector3().crossVectors(prevT, currT);
+    const n = normals[i - 1].clone();
+    if (axis.lengthSq() > 1e-12) {
+      axis.normalize();
+      const angle = Math.acos(Math.max(-1, Math.min(1, prevT.dot(currT))));
+      n.applyAxisAngle(axis, angle);
+    }
+    // Re-orthogonalize against currT.
+    n.addScaledVector(currT, -n.dot(currT));
+    if (n.lengthSq() < 1e-12) n.copy(normals[i - 1]);
+    else n.normalize();
+    normals.push(n);
+    binormals.push(new Vector3().crossVectors(currT, n).normalize());
+  }
+
+  // For closed loops, distribute any closure twist smoothly around the loop.
+  if (closed && count > 2) {
+    const nStart = normals[0];
+    const nEnd = normals[count - 1];
+    const cosA = Math.max(-1, Math.min(1, nStart.dot(nEnd)));
+    let twist = Math.acos(cosA);
+    if (binormals[0].dot(nEnd) < 0) twist = -twist;
+    if (Math.abs(twist) > 1e-4) {
+      for (let i = 1; i < count; i++) {
+        const a = -twist * (i / (count - 1));
+        normals[i].applyAxisAngle(tangents[i], a).normalize();
+        binormals[i].crossVectors(tangents[i], normals[i]).normalize();
+      }
+    }
+  }
+
+  // Cumulative arc length for metre UVs.
+  const arcLen = [0];
+  for (let i = 1; i < count; i++) arcLen.push(arcLen[i - 1] + pts[i].distanceTo(pts[i - 1]));
+  const rMax = Math.max(...radii);
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const ringStride = radialSegs + 1;
+
+  for (let i = 0; i < count; i++) {
+    const p = pts[i];
+    const r = radii[i];
+    const n = normals[i];
+    const b = binormals[i];
+    for (let j = 0; j <= radialSegs; j++) {
+      const phi = (j / radialSegs) * Math.PI * 2;
+      const c = Math.cos(phi);
+      const s = Math.sin(phi);
+      positions.push(p.x + r * (c * n.x + s * b.x), p.y + r * (c * n.y + s * b.y), p.z + r * (c * n.z + s * b.z));
+      uvs.push((j / radialSegs) * 2 * Math.PI * rMax, arcLen[i]);
+    }
+  }
+  for (let i = 0; i < count - 1; i++) {
+    for (let j = 0; j < radialSegs; j++) {
+      const a = i * ringStride + j;
+      const b = (i + 1) * ringStride + j;
+      const c = (i + 1) * ringStride + j + 1;
+      const d = i * ringStride + j + 1;
+      indices.push(a, d, b, b, d, c);
+    }
+  }
+
+  // Flat end caps on open tubes.
+  if (!closed) {
+    // Start cap
+    const sCenter = positions.length / 3;
+    positions.push(pts[0].x, pts[0].y, pts[0].z);
+    uvs.push(0, 0);
+    for (let j = 0; j < radialSegs; j++) indices.push(sCenter, j, j + 1);
+    // End cap
+    const eRing = (count - 1) * ringStride;
+    const eCenter = positions.length / 3;
+    positions.push(pts[count - 1].x, pts[count - 1].y, pts[count - 1].z);
+    uvs.push(0, arcLen[count - 1]);
+    for (let j = 0; j < radialSegs; j++) indices.push(eCenter, eRing + j + 1, eRing + j);
+  }
+
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(positions, 3));
+  g.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+
 /** One part, in metres, about its own base — before its `at`/`rotDeg` is applied. */
 export function partGeometry(part: Part): BufferGeometry {
   switch (part.shape) {
@@ -835,12 +1111,14 @@ export function partGeometry(part: Part): BufferGeometry {
       return blobGeometry(part.r, part.seed, part.lumps ?? 4, part.rough ?? 0.2, part.squash ?? 1, part.detail ?? 3);
     case "frond":
       return frondGeometry(part);
+    case "sweep":
+      return sweepGeometry(part);
     case "leaves":
       return leavesGeometry(part);
     case "bloom":
       return bloomGeometry(part);
     case "extrude":
-      return extrudeGeometry(part.outline, part.h, part.holes, part.bevelMm);
+      return extrudeGeometry(part.outline, part.h, part.holes, part.bevel, part.bevelMm);
     case "lathe": {
       let g = part.relief ? reliefLathe(part.profile, part.segments ?? DEFAULT_RADIAL, part.relief) : latheGeometry(part.profile, part.segments ?? DEFAULT_RADIAL, ((part.phiStartDeg ?? 0) * Math.PI) / 180);
       if (part.faceted && !part.relief) {
@@ -854,7 +1132,7 @@ export function partGeometry(part: Part): BufferGeometry {
       return g;
     }
     case "drape":
-      return drapeGeometry(part.outline, part.h, part.foldPitchMm ?? 230, part.foldDepthMm ?? 20, part.flareMm ?? 40, part.band);
+      return drapeGeometry(part.outline, part.h, part.foldPitchMm ?? 230, part.foldDepthMm ?? 20, part.flareMm ?? 40, part.foot);
     case "torus":
       // Built about its centre, so the lean turns it about its own middle.
       return tilted(torusGeometry(part.r, part.tube, part.segments ?? DEFAULT_TORUS_TUBULAR), part.tiltDeg);
@@ -866,6 +1144,8 @@ export function partGeometry(part: Part): BufferGeometry {
       return sheetGeometry(part.rows);
     case "panel":
       return panelGeometry(part);
+    case "tube":
+      return tubeGeometry(part);
   }
 }
 
@@ -891,13 +1171,27 @@ function rotDegOf(part: Part): number | undefined {
 /** Merge, with every piece made non-indexed first — ExtrudeGeometry is non-indexed and the
  *  parametric shapes are indexed, and mergeGeometries refuses a mix. The pieces are left for the
  *  caller to dispose. */
+/** Every merge of pieces WITH vertices that came back empty — three's mergeGeometries refuses pieces
+ *  whose attributes differ (a colour, a uv set, normals) and returns null, and the body vanished
+ *  without a word (Sami 224, fix cycle 2 R1). Counted so a sweep can fail on one
+ *  (scripts/scene-geometry-sweep.check.ts) and warned of in development. */
+export const mergeFailures: { count: number; last: string | null } = { count: 0, last: null };
+
 function mergeNonIndexed(pieces: BufferGeometry[]): BufferGeometry {
   const flat = pieces.map((g) => (g.index ? g.toNonIndexed() : g));
   const live = flat.filter((g) => (g.getAttribute("position")?.count ?? 0) > 0);
   let out: BufferGeometry;
   if (live.length === 0) out = new BufferGeometry();
   else if (live.length === 1) out = live[0].clone();
-  else out = mergeGeometries(live, false) ?? new BufferGeometry();
+  else {
+    const merged = mergeGeometries(live, false);
+    if (!merged) {
+      mergeFailures.count++;
+      mergeFailures.last = live.map((g) => Object.keys(g.attributes).sort().join("+")).join(" | ");
+      if (process.env.NODE_ENV !== "production") console.warn(`scene-geometry: ${live.length} pieces did not merge (attributes ${mergeFailures.last}) — the body is drawn empty`);
+    }
+    out = merged ?? new BufferGeometry();
+  }
   out.clearGroups();
   for (let i = 0; i < flat.length; i++) if (flat[i] !== pieces[i]) flat[i].dispose();
   return out;
@@ -910,17 +1204,22 @@ function withColour(g: BufferGeometry): void {
   g.setAttribute("color", new Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3));
 }
 
-/** The group's UVs as fractions of its own footprint, so a stretched image is one copy over it. */
-function normaliseUv(g: BufferGeometry): void {
+/** The group's UVs as fractions of its own footprint, so a stretched image is one copy over it — or,
+ *  given a `frame` (MaterialRef.imageFrameMm), of that box about the body's origin, the picture's TOP
+ *  toward plan −y as the plan draws it (a texture's v runs up, and plan +y is world +z: unflipped, a
+ *  rug's print read as its mirror). */
+function normaliseUv(g: BufferGeometry, frame?: { w: number; d: number }): void {
   g.computeBoundingBox();
-  const box = g.boundingBox;
+  const box = frame
+    ? { min: { x: -frame.w / 2 / MM_PER_M, z: -frame.d / 2 / MM_PER_M }, max: { x: frame.w / 2 / MM_PER_M, z: frame.d / 2 / MM_PER_M } }
+    : g.boundingBox;
   if (!box) return;
   const w = Math.max(1e-6, box.max.x - box.min.x);
   const d = Math.max(1e-6, box.max.z - box.min.z);
   const pos = g.getAttribute("position");
   const uv = g.getAttribute("uv");
   if (!pos || !uv) return;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - box.min.x) / w, (pos.getZ(i) - box.min.z) / d);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - box.min.x) / w, frame ? (box.max.z - pos.getZ(i)) / d : (pos.getZ(i) - box.min.z) / d);
   uv.needsUpdate = true;
 }
 
@@ -1029,12 +1328,14 @@ export function bodyGeometry(body: BodyNode): Built[] {
   for (const { material, piece, pieces } of groups.values()) {
     // Foliage and petals are vertex-shaded (a blob's hollows, a frond's stem, a petal's heart): every
     // piece of either carries a colour, white where its shape has none (a hedge's core box, a bed's
-    // heads) — a merge of pieces with and without one would drop them all.
-    if (material.kind === "foliage" || material.kind === "petal") for (const p of pieces) withColour(p);
+    // heads) — a merge of pieces with and without one would drop them all. The same holds for ANY
+    // group where one piece brings a colour (a feather drum: a lathe and its blobs in one cloth —
+    // Sami 224's shade vanished, fix cycle 2 R1): white is what a material that ignores it never reads.
+    if (material.kind === "foliage" || material.kind === "petal" || pieces.some((p) => p.getAttribute("color"))) for (const p of pieces) withColour(p);
     const geometry = mergeNonIndexed(pieces);
     for (const p of pieces) p.dispose();
     // A contact shadow's falloff is stretched once over its plane, as a stretched picture is.
-    if (isStretched(material) || material.kind === "contact") normaliseUv(geometry);
+    if (isStretched(material) || material.kind === "contact") normaliseUv(geometry, isStretched(material) ? material.imageFrameMm : undefined);
     geometry.computeBoundingSphere();
     out.push(piece === undefined ? { geometry, material } : { geometry, material, piece });
   }
@@ -1125,6 +1426,14 @@ export function geometrySignature(body: BodyNode): string {
         num(p.leaflets ?? 0);
         num(p.foldDeg ?? 0);
         break;
+      case "sweep":
+        num(p.r[0]);
+        num(p.r[1]);
+        str(p.section);
+        num(p.segments ?? 0);
+        num(p.path.length);
+        for (const q of p.path) v3(q);
+        break;
       case "torus":
         num(p.r);
         num(p.tube);
@@ -1138,6 +1447,8 @@ export function geometrySignature(body: BodyNode): string {
         num(p.seed);
         num(p.petals ?? 0);
         str(p.disc ?? "");
+        if (p.plant) str(p.plant);
+        if (p.bendDeg) num(p.bendDeg);
         break;
       case "leaves":
         v3(p.centre);
@@ -1160,11 +1471,17 @@ export function geometrySignature(body: BodyNode): string {
         outline(p.outline);
         num(p.holes?.length ?? 0);
         for (const h of p.holes ?? []) outline(h);
+        // Only when set, so every part without one keys as it always did.
+        if (p.bevel) {
+          str("bevel");
+          num(p.bevel.mm * 1000);
+          num(p.bevel.segments);
+        }
         break;
       case "lathe":
         num(p.segments ?? 0);
         num((p.scaleY ?? 1) * 1000);
-        str(p.relief ? `${p.relief.kind ?? ""}:${p.relief.count}:${p.relief.depthMm}:${p.relief.rim ?? ""}:${p.relief.rimCount ?? 0}:${p.relief.rimDepthMm ?? 0}` : "");
+        str(p.relief ? `${p.relief.kind ?? ""}:${p.relief.count}:${p.relief.depthMm}:${p.relief.rim ?? ""}:${p.relief.rimCount ?? 0}:${p.relief.rimDepthMm ?? 0}${p.relief.zMin !== undefined || p.relief.zMax !== undefined ? `:${p.relief.zMin ?? ""}:${p.relief.zMax ?? ""}` : ""}${p.relief.whole ? `:w${p.relief.whole.z0}:${p.relief.whole.height}:${p.relief.whole.rMax}` : ""}` : "");
         num(p.phiStartDeg ?? 0);
         str(p.faceted ? "f" : "");
         for (const q of p.profile) {
@@ -1190,10 +1507,13 @@ export function geometrySignature(body: BodyNode): string {
         num(p.foldPitchMm ?? 0);
         num(p.foldDepthMm ?? 0);
         num(p.flareMm ?? 0);
-        num(p.band ? p.band[0] : -1);
-        num(p.band ? p.band[1] : -1);
         num(p.outline.length);
         for (const q of p.outline) pt(q);
+        // Only when set, so every straight fall keys as it always did.
+        if (p.foot?.length) {
+          num(p.foot.length);
+          for (const q of p.foot) pt(q);
+        }
         break;
       case "sheet":
         num(p.rows.length);
@@ -1210,6 +1530,28 @@ export function geometrySignature(body: BodyNode): string {
         num(p.rotDeg ?? 0);
         num(p.face.length);
         for (const o of p.face) outline(o);
+        // Only when set, so every panel without them keys as it always did.
+        if (p.holes?.length) {
+          str("holes");
+          num(p.holes.length);
+          for (const h of p.holes) outline(h);
+        }
+        if (p.bevel) {
+          str("bevel");
+          num(p.bevel.mm * 1000);
+          num(p.bevel.segments);
+        }
+        break;
+      case "tube":
+        num(p.r);
+        num(p.radialSegments ?? 0);
+        num(p.tubularSegments ?? 0);
+        num(p.closed ? 1 : 0);
+        num(p.smooth === false ? 0 : 1);
+        num(p.rotDeg ?? 0);
+        num(p.points.length);
+        for (const q of p.points) v3(q);
+        if (p.radii) for (const rr of p.radii) num(rr);
         break;
     }
   }
@@ -1242,6 +1584,82 @@ export function proxyGeometry(built: Built[]): BufferGeometry {
   g.translate((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2);
   g.computeBoundingSphere();
   return g;
+}
+
+/** Positions closer than this (metres) are one corner to `outlineGeometry`. */
+const OUTLINE_WELD_M = 1e-5;
+
+/** The shell a picked part's outline is pushed out from (./scene-nodes.tsx PieceOutline): the part's
+ *  triangles, a NEW geometry (the part's own is never touched), each corner's normal the average of
+ *  every face meeting at that point weighted by the face's ANGLE there — smooth across hard edges, so
+ *  the shell closes round a pad's end seen edge-on. The angle weighting is the point: drei pushes each
+ *  corner a few screen pixels along its normal as projected, and a plain average (three's
+ *  toCreasedNormals) counts faces, so a corner that earcut made the apex of a fan — the bottom of a
+ *  round back, a seat's front, twenty slivers reaching up to an opening — got the flat face's own
+ *  normal, nearly at the camera, its push then set by the camera's tilt and not by the outline. A
+ *  sliver whose other corners went outward folded over to face away, and the back-face shell drew it
+ *  ON the face, at the face's own depth: a dotted accent line from the opening to the edge. Weighted
+ *  by angle, a corner's normal does not depend on how its face was cut into triangles. */
+export function outlineGeometry(geometry: BufferGeometry): BufferGeometry {
+  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+  const src = flat.getAttribute("position");
+  const out = new BufferGeometry();
+  if (!src || src.count < 3) {
+    if (flat !== geometry) flat.dispose();
+    return out;
+  }
+  const n = src.count - (src.count % 3);
+  const position = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    position[i * 3] = src.getX(i);
+    position[i * 3 + 1] = src.getY(i);
+    position[i * 3 + 2] = src.getZ(i);
+  }
+  if (flat !== geometry) flat.dispose();
+  // One slot per welded point, its weighted normal summed there.
+  const slotOf = new Map<string, number>();
+  const slots = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    const k = `${Math.round(position[i * 3] / OUTLINE_WELD_M)},${Math.round(position[i * 3 + 1] / OUTLINE_WELD_M)},${Math.round(position[i * 3 + 2] / OUTLINE_WELD_M)}`;
+    let s = slotOf.get(k);
+    if (s === undefined) {
+      s = slotOf.size;
+      slotOf.set(k, s);
+    }
+    slots[i] = s;
+  }
+  const sums = new Float64Array(slotOf.size * 3);
+  const p = [new Vector3(), new Vector3(), new Vector3()];
+  const face = new Vector3();
+  const e1 = new Vector3();
+  const e2 = new Vector3();
+  for (let t = 0; t < n; t += 3) {
+    for (let j = 0; j < 3; j++) p[j].fromArray(position, (t + j) * 3);
+    face.subVectors(p[2], p[1]).cross(e1.subVectors(p[0], p[1]));
+    if (face.lengthSq() === 0) continue; // no area, no direction
+    face.normalize();
+    for (let j = 0; j < 3; j++) {
+      const angle = e1.subVectors(p[(j + 1) % 3], p[j]).angleTo(e2.subVectors(p[(j + 2) % 3], p[j]));
+      const s = slots[t + j] * 3;
+      sums[s] += face.x * angle;
+      sums[s + 1] += face.y * angle;
+      sums[s + 2] += face.z * angle;
+    }
+  }
+  const normal = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const s = slots[i] * 3;
+    const len = Math.hypot(sums[s], sums[s + 1], sums[s + 2]);
+    if (len > 0) {
+      normal[i * 3] = sums[s] / len;
+      normal[i * 3 + 1] = sums[s + 1] / len;
+      normal[i * 3 + 2] = sums[s + 2] / len;
+    } else normal[i * 3 + 1] = 1; // a point on no face with area: pushed nowhere in particular
+  }
+  out.setAttribute("position", new Float32BufferAttribute(position, 3));
+  out.setAttribute("normal", new Float32BufferAttribute(normal, 3));
+  out.computeBoundingSphere();
+  return out;
 }
 
 interface CacheEntry {

@@ -130,7 +130,7 @@ export function regionSource(shape: OutlineShape): Extract<ZoneSource, { type: "
 export function detachedNote(zone: Zone): string {
   return zone.source.type === "features"
     ? "האלמנטים שהאזור הוגדר לפיהם אינם על התוכנית יותר."
-    : "השטח נפתח - הקירות סביבו אינם סוגרים אותו יותר.";
+    : "השטח נפתח — הקירות סביבו אינם סוגרים אותו יותר.";
 }
 
 export function isOpenAir(zone: Zone): boolean {

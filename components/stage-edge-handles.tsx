@@ -429,7 +429,7 @@ export function EdgeItemHandles({
                 at={past(fromPt, fromDir, gap)}
                 r={r}
                 hit={hit}
-                label="קצה - גרירה לשינוי הרוחב"
+                label="קצה — גרירה לשינוי הרוחב"
                 cursor="cursor-ew-resize"
                 onBegin={(ev) => hold(grabbed(ev))}
                 onRelease={release}
@@ -447,7 +447,7 @@ export function EdgeItemHandles({
                 at={past(toPt, toDir, gap)}
                 r={r}
                 hit={hit}
-                label="קצה - גרירה לשינוי הרוחב"
+                label="קצה — גרירה לשינוי הרוחב"
                 cursor="cursor-ew-resize"
                 onBegin={(ev) => hold(grabbed(ev))}
                 onRelease={release}
@@ -474,7 +474,7 @@ export function EdgeItemHandles({
                     strokeDasharray="5 3"
                     vectorEffect="non-scaling-stroke"
                     className="cursor-ew-resize touch-none"
-                    aria-label="ספה - גרירה לאורך הבנקט"
+                    aria-label="ספה — גרירה לאורך הבנקט"
                     onPointerDown={(ev) => {
                       if (ev.button !== 0) return;
                       ev.stopPropagation();
@@ -509,7 +509,7 @@ export function EdgeItemHandles({
                   at={past(foot, outDir, gap)}
                   r={r}
                   hit={hit}
-                  label="עומק הבנקט - גרירה"
+                  label="עומק הבנקט — גרירה"
                   cursor="cursor-ns-resize"
                   onBegin={(ev) => hold(grabbed(ev))}
                   onRelease={release}

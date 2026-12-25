@@ -35,17 +35,17 @@ export function toolTileState(tool: AddTool, structure: VenueStructure): { title
   const needsWall = tool.id === "entrance" || tool.id === "window" || tool.id === "curtain";
   const disabled = needsWall && !structure.walls.some((w) => w.kind === "wall");
   const title = tool.surface
-    ? `${tool.label} - לחיצה בשטח סגור ממלאת אותו מקיר לקיר; בשטח פתוח מניחה משטח לשינוי גודל`
+    ? `${tool.label} — לחיצה בשטח סגור ממלאת אותו מקיר לקיר; בשטח פתוח מניחה משטח לשינוי גודל`
     : tool.pool
       ? tool.pool === "free"
-        ? "בריכה בציור חופשי - לחיצה לכל פינה, Enter לסגירה; הקווים מתעקמים ומתעגלים אחר כך"
-        : `בריכה · ${tool.label} - הקווים מתעקמים והפינות מתעגלות ב״עריכת הקווים״`
+        ? "בריכה בציור חופשי — לחיצה לכל פינה, Enter לסגירה; הקווים מתעקמים ומתעגלים אחר כך"
+        : `בריכה · ${tool.label} — הקווים מתעקמים והפינות מתעגלות ב״עריכת הקווים״`
       : tool.kind === "seating"
-        ? `${tool.label} - חמש שורות של חמישה${tool.chair ? ` · ${tool.chair.name}` : ""}; השורות, הרווחים ומעבר באמצע בסרגל`
+        ? `${tool.label} — חמש שורות של חמישה${tool.chair ? ` · ${tool.chair.name}` : ""}; השורות, הרווחים ומעבר באמצע בסרגל`
         : tool.product
           ? `${tool.label} · ${formatDimensions(tool.product.dimensions)}`
           : tool.label;
-  return { title: disabled ? `${tool.label} - קודם משרטטים קיר` : title, disabled };
+  return { title: disabled ? `${tool.label} — קודם משרטטים קיר` : title, disabled };
 }
 
 
@@ -217,7 +217,7 @@ function BuildTab({
               type="button"
               onClick={onDrawWalls}
               aria-pressed={drawingWalls}
-              title="שרטוט קירות - לחיצה לכל פינה · W"
+              title="שרטוט קירות — לחיצה לכל פינה · W"
               className={
                 "flex h-10 w-full items-center gap-2 rounded-md border px-3 text-[13px] font-semibold transition-colors " +
                 (drawingWalls ? "border-accent bg-accent-tint text-accent-hover" : "border-border bg-surface text-ink hover:border-accent-line hover:bg-inset")
@@ -230,7 +230,7 @@ function BuildTab({
             <button
               type="button"
               onClick={onNewZone}
-              title="אזור חדש - הקפת שטח בנקודות, Enter לסגירה"
+              title="אזור חדש — הקפת שטח בנקודות, Enter לסגירה"
               className="flex h-10 w-full items-center gap-2 rounded-md border border-border bg-surface px-3 text-[13px] font-semibold text-ink transition-colors hover:border-accent-line hover:bg-inset"
             >
               <SquareDashed className="h-4 w-4 shrink-0 text-accent" strokeWidth={1.75} aria-hidden />
@@ -271,7 +271,7 @@ const BuildLine = memo(function BuildLine({
               key={cell}
               icon={PenLine}
               label="ציור חופשי"
-              title="ציור משטח בכל צורה - לחיצה לכל פינה, Enter לסגירה, ואז בחירת החומר"
+              title="ציור משטח בכל צורה — לחיצה לכל פינה, Enter לסגירה, ואז בחירת החומר"
               armed={drawingSurface}
               onClick={() => onPick(DRAW_SURFACE_ID)}
             />
@@ -316,7 +316,7 @@ function CatalogTab({ tools, ready, armedId, onPick }: { tools: AddTool[]; ready
     <div className="flex min-h-0 flex-1 flex-col" {...tabPanelProps("halls-rail", "catalog")}>
       <div className="flex shrink-0 flex-col gap-1.5 p-2.5 pb-1.5">
         <SearchInput value={query} onChange={setQuery} placeholder="חיפוש בקטלוג" aria-label="חיפוש בקטלוג" />
-        <p className="ps-0.5 text-[11px] leading-snug text-muted">נשמר כחלק מהמקום, כפי שהוא מצויר בקטלוג - בלי מחיר, ולא נספר בהצעות.</p>
+        <p className="ps-0.5 text-[11px] leading-snug text-muted">נשמר כחלק מהמקום, כפי שהוא מצויר בקטלוג — בלי מחיר, ולא נספר בהצעות.</p>
       </div>
       {!ready ? (
         <div className="scroll-slim flex min-h-0 flex-1 flex-col gap-0.5 overflow-hidden px-2.5 pb-2.5" aria-busy="true">
@@ -342,7 +342,7 @@ function CatalogTab({ tools, ready, armedId, onPick }: { tools: AddTool[]; ready
           renderRow={(tool) => <CatalogRow tool={tool} armed={armedId === tool.id} onPick={onPick} />}
           after={
             tools.length === 0 ? (
-              <p className="px-1 py-6 text-center text-xs leading-relaxed text-muted">אין בקטלוג פריטים שעומדים בעצמם - נברשות, ספות, עצים ועוד מוסיפים ב״קטלוג מוצרים״.</p>
+              <p className="px-1 py-6 text-center text-xs leading-relaxed text-muted">אין בקטלוג פריטים שעומדים בעצמם — נברשות, ספות, עצים ועוד מוסיפים ב״קטלוג מוצרים״.</p>
             ) : sections.length === 0 ? (
               <p className="px-1 py-6 text-center text-xs text-muted">לא נמצאו פריטים</p>
             ) : null
@@ -384,7 +384,7 @@ const CatalogRow = memo(function CatalogRow({ tool, armed, onPick }: { tool: Add
         type="button"
         draggable
         aria-pressed={armed}
-        title={armed ? "לחיצה על התוכנית מניחה אותו · Esc מפסיק" : `${tool.label} - לחיצה ואז לחיצה על התוכנית, או גרירה`}
+        title={armed ? "לחיצה על התוכנית מניחה אותו · Esc מפסיק" : `${tool.label} — לחיצה ואז לחיצה על התוכנית, או גרירה`}
         onClick={() => onPick(tool.id)}
         onDragStart={(e) => {
           e.dataTransfer.setData("text/plain", tool.id);

@@ -63,7 +63,7 @@ export function AccessScreen({ initial }: { initial: AccessAdmin }) {
             <h2 className="text-sm font-bold text-ink">מי נכנס ל־Eve</h2>
             <p className="text-[13px] text-muted">
               {!data.armed
-                ? "רשימת ההמתנה כבויה בסביבה הזו (ACCESS_WAITLIST לא מוגדר) - מי שנרשם פותח עסק מיד."
+                ? "רשימת ההמתנה כבויה בסביבה הזו (ACCESS_WAITLIST לא מוגדר) — מי שנרשם פותח עסק מיד."
                 : data.open
                   ? "פתוח לכולם: מי שנרשם פותח עסק מיד."
                   : "רשימת המתנה: מי שנרשם מחכה לאישור. מי שהוזמן על ידי עסק קיים נכנס בלי לחכות."}

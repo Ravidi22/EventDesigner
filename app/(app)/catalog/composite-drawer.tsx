@@ -38,9 +38,11 @@ export function blankComposite(): Product {
 /**
  * The form for a COMPOSITE catalog item (lib/catalog/composition.ts) — the product drawer's shell
  * with a different body, because almost nothing the product form asks means anything here: a
- * composite has no shape of its own (it is its parts, drawn), no price (its parts are priced, and the
- * sum is shown, never stored), no shades, no supplier, no stock. What it does have is its name, its
- * photo and tags, and what it is made of.
+ * composite has no shape of its own (it is its parts, drawn), no shades, no supplier, no stock. What it
+ * does have is its name, its photo and tags, what it is made of — and, since EVE-125, a PACKAGE PRICE of
+ * its own (`unitPrice`, optional): a copy placed on a plan as one thing is quoted as ONE line at it, and
+ * without one at what its parts add up to (lib/outputs/quote-sections.ts). The parts' sum is shown
+ * beside it, never stored.
  *
  * Made of — two cases. Put together from a LIST: the list is the item, each row a catalog row and
  * how many, and every edit lays the parts out again (layoutRecipe). ARRANGED — by hand on the
@@ -160,7 +162,7 @@ export function CompositeDrawer({
             >
               {empty ? (
                 <p className="text-center text-sm text-muted">
-                  {recipe ? "בחרו רכיבים מהקטלוג וסדרו אותם על הקנבס - או הוסיפו אותם לרשימה למטה, והם יסודרו כאן כמו שיונחו בסקיצה." : "אין בפריט רכיבים."}
+                  {recipe ? "בחרו רכיבים מהקטלוג וסדרו אותם על הקנבס — או הוסיפו אותם לרשימה למטה, והם יסודרו כאן כמו שיונחו בסקיצה." : "אין בפריט רכיבים."}
                 </p>
               ) : (
                 <CompositionDrawing composition={composition} className="h-full w-full" />
@@ -221,11 +223,11 @@ export function CompositeDrawer({
                     setQuery("");
                   }}
                   options={options}
-                  placeholder="+ הוספת רכיב מהקטלוג - שולחן, מפה, פמוט…"
+                  placeholder="+ הוספת רכיב מהקטלוג — שולחן, מפה, פמוט…"
                   aria-label="הוספת רכיב מהקטלוג"
                 />
                 <p className="text-[13px] leading-relaxed text-muted">
-                  השולחנות נצמדים לשולחן אחד (עגולים - במרחק), מפה על כל שולחן, פריטי שולחן מתחלקים ביניהם, פריטי תקרה נתלים מעליהם, כיסאות הם הכיסאות סביבם, והשאר בשורה לפניהם. רוצים לסדר בעצמכם? ״עריכת הסידור על הקנבס״ - ומשם הסידור הוא הפריט. בסקיצה הכול נשאר שולחנות ופריטים רגילים.
+                  השולחנות נצמדים לשולחן אחד (עגולים — במרחק), מפה על כל שולחן, פריטי שולחן מתחלקים ביניהם, פריטי תקרה נתלים מעליהם, כיסאות הם הכיסאות סביבם, והשאר בשורה לפניהם. רוצים לסדר בעצמכם? ״עריכת הסידור על הקנבס״ — ומשם הסידור הוא הפריט. בסקיצה הכול נשאר שולחנות ופריטים רגילים.
                 </p>
               </div>
             ) : (
@@ -246,8 +248,8 @@ export function CompositeDrawer({
                 </ul>
                 <p className="text-[13px] leading-relaxed text-muted">
                   {tableSet
-                    ? "עיצוב שולחן מלביש שולחן שכבר בסקיצה: גוררים אותו מהקטלוג אל שולחן, או בוחרים אותו ב״עיצובי שולחן״ שבסרגל השולחן. כדי לשנות אותו - מלבישים בו שולחן, משנים ושומרים שוב."
-                    : "הסידור הוא הפריט, בדיוק כפי שהוא עומד. כדי לשנות אותו - ״עריכת הסידור על הקנבס״: מוסיפים פריטים מהקטלוג, מזיזים, מסובבים ומסדרים את מה שעל השולחנות."}
+                    ? "עיצוב שולחן מלביש שולחן שכבר בסקיצה: גוררים אותו מהקטלוג אל שולחן, או בוחרים אותו ב״עיצובי שולחן״ שבסרגל השולחן. כדי לשנות אותו — מלבישים בו שולחן, משנים ושומרים שוב."
+                    : "הסידור הוא הפריט, בדיוק כפי שהוא עומד. כדי לשנות אותו — ״עריכת הסידור על הקנבס״: מוסיפים פריטים מהקטלוג, מזיזים, מסובבים ומסדרים את מה שעל השולחנות."}
                 </p>
               </div>
             )}
@@ -261,9 +263,30 @@ export function CompositeDrawer({
             </div>
           )}
 
+          {/* The PACKAGE price (EVE-125): what a placed copy is quoted at, as one line. Empty = the
+              parts' sum above. Not in front of a client (the meeting) — no price is. A table set is
+              worn into a table's dressing and quoted as its pieces, so it has none. */}
+          {internal && !tableSet && (
+            <NumberField
+              id="c-price"
+              label="מחיר החבילה (₪)"
+              min={0}
+              hideZero
+              placeholder={total && total.total > 0 ? String(Math.round(total.total)) : "0"}
+              value={draft.unitPrice ?? 0}
+              onChange={(v) => setDraft((d) => ({ ...d, unitPrice: v || undefined }))}
+              className="w-40"
+            />
+          )}
+          {internal && !tableSet && (
+            <p className="-mt-3 text-[13px] leading-relaxed text-muted">
+              כך הוא נספר בהצעת המחיר כשהוא מונח בסקיצה כמוצר אחד. ריק — לפי סכום הרכיבים. אחרי ״פירוק״ בסקיצה כל רכיב מתומחר בנפרד.
+            </p>
+          )}
+
           <ImageField
             label="תמונה"
-            hint="אם יש - צילום של הפריט המוכן. בלי תמונה הכרטיס מציג את הסידור."
+            hint="אם יש — צילום של הפריט המוכן. בלי תמונה הכרטיס מציג את הסידור."
             value={draft.imageUrl}
             onChange={(imageUrl) => setDraft((d) => ({ ...d, imageUrl }))}
             kind="product"

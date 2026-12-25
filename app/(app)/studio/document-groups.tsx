@@ -112,7 +112,7 @@ export function NumberingFields({
           checked={options.serpentine ?? false}
           onChange={(serpentine) => set({ serpentine })}
           label="שורה הלוך ושורה חזור"
-          hint="כמו שמסתובבים באולם - בלי לחצות את הרצפה בתחילת כל שורה."
+          hint="כמו שמסתובבים באולם — בלי לחצות את הרצפה בתחילת כל שורה."
         />
       </div>
 
@@ -157,7 +157,7 @@ export function SketchList({
   return (
     <>
       <p className="mb-3 text-caption leading-relaxed text-muted">
-        סקיצה שמורה היא נקודת התחלה: פותחים ממנה אירוע חדש, או טוענים אותה לכל סקיצה - במקום מה שמצויר או
+        סקיצה שמורה היא נקודת התחלה: פותחים ממנה אירוע חדש, או טוענים אותה לכל סקיצה — במקום מה שמצויר או
         בנוסף לו.
       </p>
 
@@ -175,7 +175,7 @@ export function SketchList({
           שמירה
         </Button>
       </div>
-      {sketchEmpty && <p className="mt-1.5 text-caption text-muted">הסקיצה ריקה - אין עדיין מה לשמור.</p>}
+      {sketchEmpty && <p className="mt-1.5 text-caption text-muted">הסקיצה ריקה — אין עדיין מה לשמור.</p>}
 
       <div className="mt-4 border-t border-border-soft pt-3">
         {sketches.length === 0 ? (
@@ -276,7 +276,7 @@ export function RemovedFeaturesList({ features, onRestore }: { features: { id: s
           החזרת כולם
         </Button>
       )}
-      <Note>הוסרו מהסקיצה של האירוע הזה בלבד - בתוכנית המתחם ובאירועים האחרים הם במקומם.</Note>
+      <Note>הוסרו מהסקיצה של האירוע הזה בלבד — בתוכנית המתחם ובאירועים האחרים הם במקומם.</Note>
     </>
   );
 }

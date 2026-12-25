@@ -137,7 +137,7 @@ export function PergolaPostHandles({
                 setPicked(null);
               }}
             >
-              <title>גרירה - הזזת העמוד לאורך הקורה · לחיצה כפולה - הסרה</title>
+              <title>גרירה — הזזת העמוד לאורך הקורה · לחיצה כפולה — הסרה</title>
             </circle>
           </g>
         );

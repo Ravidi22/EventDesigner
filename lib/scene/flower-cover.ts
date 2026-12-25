@@ -23,7 +23,7 @@ import { panelPoint } from "@/lib/element/front";
 import { flattenEdge, footprintOutlines, pieceOf, type BuiltOutline } from "@/lib/studio/footprint";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import { elementOf, elementParts } from "./element-body";
-import { headKey, headPart, massColour } from "./flowers";
+import { headLook, massColour, plantOfItem, SPRIG_UNIT_MM, sprigLook } from "./flowers";
 import type { ItemContext } from "./item-context";
 import { foliageMaterial } from "./materials";
 import { type NodeTag, type Part, type Transform, transform, vec3 } from "./types";
@@ -81,17 +81,24 @@ function pushHead(build: ItemBuild, tag: NodeTag, it: Head, x: number, y: number
     const bz = z - Math.cos(t) * back * BACK_BEHIND;
     build.instanced.push({ key: `flower-mass:${build.material.colour}:${r}`, parts: [{ shape: "sphere", r, at: vec3(0, 0, 0), segments: 8 }], material: { colour: massColour(build.material.colour), kind: "matte" }, tag, at: transform(vec3(bx, by, bz)), castShadow: false });
   }
-  const part = headPart(it);
+  const { key, parts } = headLook(it);
+  const part = parts[0];
   const at: Transform = part.shape === "bloom" ? { ...transform(vec3(x, y, z), deg(outRad) - 90), spinDeg: deg(spin) } : transform(vec3(x, y, z), deg(spin));
   const tilt = Math.max(0, Math.min(180, tiltDeg));
   if (part.shape === "bloom" && tilt > 0.5) at.tiltDeg = Math.round(tilt * 10) / 10;
-  const req: InstanceRequest = { key: headKey(it.kind, it.col, it.r), parts: [part], material: petal(it.col), tag, at, castShadow: false };
+  const req: InstanceRequest = { key, parts, material: petal(it.col), tag, at, castShadow: false };
   if (it.t === "fill") req.lod = { tier: "near", beyondMm: FILL_LOD_MM };
   build.instanced.push(req);
 }
 
-function pushLeaf(build: ItemBuild, tag: NodeTag, col: string, x: number, y: number, z: number, angRad: number, len: number): void {
+function pushLeaf(build: ItemBuild, tag: NodeTag, col: string, x: number, y: number, z: number, angRad: number, len: number, plant?: string): void {
   if (len <= 0) return;
+  // A modelled green is its sprig (./plant-mesh.ts), not one leaf.
+  const sprig = sprigLook(plant, col, angRad);
+  if (sprig) {
+    build.instanced.push({ key: sprig.key, parts: sprig.parts, material: foliageMaterial(col), tag, at: transform(vec3(x, y, z), deg(angRad), false, len / SPRIG_UNIT_MM), castShadow: false });
+    return;
+  }
   build.instanced.push({
     key: `leaf:${col}`,
     parts: [{ shape: "frond", len: LEAF_UNIT_MM, w: LEAF_UNIT_MM * LEAF_WIDTH, at: vec3(0, 0, 0), rotDeg: -90, liftDeg: 18, droopDeg: 55, foldDeg: 22 }],
@@ -229,9 +236,9 @@ export function coverBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cov
     if (piece.skip) return;
     const S = sectionOf(piece, rbar * 2);
     const z = S.base + Math.min(S.cap * 0.5, rbar * 1.1);
-    pushLeaf(build, tag, it.col, it.x, it.y, z, it.ang, it.len * 1.15);
+    pushLeaf(build, tag, it.col, it.x, it.y, z, it.ang, it.len * 1.15, plantOfItem(it));
     if (!leafy) return;
-    pushLeaf(build, tag, it.col, it.x, it.y, z + rbar * 0.7, it.ang + 1.9 + (i % 5) * 0.3, it.len);
+    pushLeaf(build, tag, it.col, it.x, it.y, z + rbar * 0.7, it.ang + 1.9 + (i % 5) * 0.3, it.len, plantOfItem(it));
     if (i % 2 === 0) build.instanced.push({ key: `foliage-clump:${it.col}`, parts: [{ shape: "blob", r: rbar * 1.25, at: vec3(0, 0, 0), seed: 5, lumps: 9, rough: 0.2, detail: 2 }], material: foliageMaterial(it.col), tag, at: transform(vec3(it.x, it.y, z - rbar * 0.2), (i * 67) % 360), castShadow: false });
   });
   return build;
@@ -339,7 +346,10 @@ export function shapedFlowersBody(ctx: ItemContext, tag: NodeTag): ItemBuild {
   const board = { colour: BOARD, kind: "matte" as const };
   el.geometry.parts.forEach((p, k) => {
     if (p.part.op.kind !== "panel") return;
-    for (const part of elementParts({ ...el.geometry, parts: [p] }, board)) {
+    // Flowers hide the face, so a fill pattern (EVE-134) is not built here: drips would replace the
+    // board the blooms stand on. The board stays solid.
+    const plain = { ...p, part: { ...p.part, infill: undefined } };
+    for (const part of elementParts({ ...el.geometry, parts: [plain] }, board)) {
       if (part.shape !== "panel") continue;
       build.parts.push({ ...part, material: board });
       const face = faceCoverBuild(spec, part, tag, k);

@@ -19,6 +19,7 @@ import {
   setAllocationNumber,
   setCounterStart,
 } from "@/lib/billing/actions";
+import { deleteLegalEntity, fetchEventIssuer, fetchLegalEntities, saveLegalEntity, setVenueEntity } from "@/lib/billing/entity-actions";
 import { assignSupplier, assignSupplierMany, fetchEventMargin, fetchExpenses, fetchProcurement, fetchProcurementSetup, fetchSuppliers, removeExpense, removeSupplier, saveExpense, saveSupplier, setSourcing } from "@/lib/suppliers/actions";
 import { answerOrder, fetchIncomingOrders, fetchOrders, sendOrder, setOrderStatus } from "@/lib/orders/actions";
 import { acceptSourcePrice, addToCatalog, fetchMarketFlowers, fetchMarketplace, fetchMarketShops, fetchSourceStatus } from "@/lib/marketplace/actions";
@@ -59,6 +60,14 @@ export const MONEY_CASES: Cases = {
   "lib/billing/actions.ts#markOriginal": { call: (a) => markOriginal(a.billingDocId) },
   "lib/billing/actions.ts#markSent": { call: (a) => markSent(a.billingDocId, "b@example.test") },
   "lib/billing/actions.ts#setAllocationNumber": { call: (a) => setAllocationNumber(a.billingDocId, "123456789") },
+  // ── legal entities (EVE-136): the issuing business's own rows; A's venue is everyone's, A's entity is A's ──
+  "lib/billing/entity-actions.ts#fetchLegalEntities": { call: () => fetchLegalEntities() },
+  "lib/billing/entity-actions.ts#saveLegalEntity": { call: (a) => saveLegalEntity(a.entityId, { name: "B was here", vatStatus: "company", number: "519999999" }) },
+  "lib/billing/entity-actions.ts#deleteLegalEntity": { call: (a) => deleteLegalEntity(a.spareEntityId) },
+  // B may bill its OWN events at A's venue under B's entity — by design; under A's entity, never.
+  "lib/billing/entity-actions.ts#setVenueEntity": { call: (a) => setVenueEntity(a.venueId, a.entityId) },
+  // An event at A's venue billed under A's entity: A's answer names the entity, B's must not.
+  "lib/billing/entity-actions.ts#fetchEventIssuer": { call: (a) => fetchEventIssuer(a.entityEventId) },
 
   // ── suppliers, expenses, procurement ──
   "lib/suppliers/actions.ts#assignSupplier": { call: (a) => assignSupplier(a.variantId, null) },
@@ -104,7 +113,7 @@ export const MONEY_CASES: Cases = {
   "lib/marketplace/actions.ts#addToCatalog": {
     call: (a) => addToCatalog(a.privateProductS),
     verify: noCopyOf((a) => a.privateProductS),
-    control: "a private row is refused to EVERY caller - what this case holds is that one is never copied (the verify), not tenancy",
+    control: "a private row is refused to EVERY caller — what this case holds is that one is never copied (the verify), not tenancy",
   },
   // A's copy, whose supplier has since moved the price.
   "lib/marketplace/actions.ts#fetchSourceStatus": { call: (a) => fetchSourceStatus(a.copyProductId), expect: (r) => isError(r) || r === null },
@@ -132,6 +141,6 @@ export const MONEY_CASES: Cases = {
   "lib/catalog/actions.ts#installStageParts": { call: () => installStageParts() },
   "lib/catalog/actions.ts#importProducts": {
     call: (a) => importProducts([{ ...a.product, name: "B was here" }]),
-    control: "an import only INSERTS new rows (even A's own id collides) so what this case holds is that another tenant's id is never written over (the snapshot)",
+    control: "an import only INSERTS new rows — even A's own id collides — so what this case holds is that another tenant's id is never written over (the snapshot)",
   },
 };

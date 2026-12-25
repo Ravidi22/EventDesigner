@@ -150,7 +150,7 @@ function MenusBody({
           <EmptyState
             icon={UtensilsCrossed}
             title="עוד אין מנות"
-            body="המנות שהמטבח מכין, לפי שלבי הארוחה - עם תיוג (טבעוני, ללא גלוטן) ותמונה. מהן בונים את החבילות, ובמצב פגישה הלקוחות בוחרים מהתמונות."
+            body="המנות שהמטבח מכין, לפי שלבי הארוחה — עם תיוג (טבעוני, ללא גלוטן) ותמונה. מהן בונים את החבילות, ובמצב פגישה הלקוחות בוחרים מהתמונות."
             action={
               <Button onClick={() => setDish(newDish())}>
                 <Plus className="h-4 w-4" strokeWidth={2.5} />
@@ -186,7 +186,7 @@ function MenusBody({
         <EmptyState
           icon={UtensilsCrossed}
           title="עוד אין חבילות"
-          body="חבילה היא מה שהאירוע קונה: מחיר למבוגר, לילד ולמנת ספק, מינימום מנות, והמנות בכל שלב - כמה לבחור מתוך כמה."
+          body="חבילה היא מה שהאירוע קונה: מחיר למבוגר, לילד ולמנת ספק, מינימום מנות, והמנות בכל שלב — כמה לבחור מתוך כמה."
           action={
             <Button onClick={() => setPkg(newPackage())}>
               <Plus className="h-4 w-4" strokeWidth={2.5} />
@@ -402,7 +402,7 @@ function PackageDrawer({ pkg, isNew, dishes, onClose, onSave }: { pkg: MenuPacka
             <NumberField label="מנת ספק" value={p.priceVendor} onChange={(priceVendor) => set({ priceVendor })} min={0} decimals={2} hideZero />
             <NumberField label="מינימום מנות" value={p.minGuests} onChange={(minGuests) => set({ minGuests })} min={0} hideZero />
           </div>
-          <p className="mt-3 text-xs text-muted">מחירים כולל מע״מ - מה שהלקוח משלם.</p>
+          <p className="mt-3 text-xs text-muted">מחירים כולל מע״מ — מה שהלקוח משלם.</p>
         </DrawerSection>
 
         <DrawerSection title="שלבי הארוחה">
@@ -425,7 +425,7 @@ function PackageDrawer({ pkg, isNew, dishes, onClose, onSave }: { pkg: MenuPacka
                   </div>
                   <p className="text-xs text-muted">{chooseLabel(c, dishes)} · 0 = כל המנות שסומנו</p>
                   {offered.length === 0 ? (
-                    <p className="text-xs text-muted">אין עדיין מנות בשלב הזה - מוסיפים אותן בלשונית המנות.</p>
+                    <p className="text-xs text-muted">אין עדיין מנות בשלב הזה — מוסיפים אותן בלשונית המנות.</p>
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
                       {offered.map((d) => {

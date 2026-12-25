@@ -174,11 +174,11 @@ export function parseCsvImport(
       continue;
     }
     if (!isSupplier && cat.builtIn) {
-      refuse(`"${cat.label}" היא קטגוריה מובנית - יש בקטלוג פריט אחד כזה, ועורכים אותו שם.`);
+      refuse(`"${cat.label}" היא קטגוריה מובנית — יש בקטלוג פריט אחד כזה, ועורכים אותו שם.`);
       continue;
     }
     if (!isSupplier && cat.supplierOnly) {
-      refuse(`"${cat.label}" היא קטגוריה של ספקים - פרחים נבחרים בשורות המפרט של סידור פרחים.`);
+      refuse(`"${cat.label}" היא קטגוריה של ספקים — פרחים נבחרים בשורות המפרט של סידור פרחים.`);
       continue;
     }
     // Every number read as written, or the line refused with the column and the cell (QA PR-9).
@@ -186,7 +186,7 @@ export function parseCsvImport(
     const read = (key: string, word: string): number | undefined => {
       const n = csvNumber(row[key]);
       if (n === null) {
-        refuse(`ב"${word}" כתוב "${row[key]}" - זה לא מספר.`);
+        refuse(`ב"${word}" כתוב "${row[key]}" — זה לא מספר.`);
         wrong = true;
       } else if (n !== undefined && n < 0) {
         refuse(`"${word}" לא יכול להיות שלילי (${row[key]}).`);
@@ -207,12 +207,12 @@ export function parseCsvImport(
     // What its prices and stock mean: the sheet's word, else what the category starts a new row as.
     const priceUnit = row.priceUnit ? csvPriceUnit(row.priceUnit) : (cat.defaultPriceUnit ?? "unit");
     if (!priceUnit) {
-      refuse(`"תמחור לפי" - "${row.priceUnit}" אינו ${Object.values(PRICE_UNIT_LABEL).join(" / ")}.`);
+      refuse(`"תמחור לפי" — "${row.priceUnit}" אינו ${Object.values(PRICE_UNIT_LABEL).join(" / ")}.`);
       continue;
     }
     const stockKind = row.stockKind ? csvStockKind(row.stockKind) : (cat.defaultStock ?? "owned");
     if (!stockKind) {
-      refuse(`"סוג מלאי" - "${row.stockKind}" אינו ${Object.values(STOCK_KIND_LABEL).join(" / ")}.`);
+      refuse(`"סוג מלאי" — "${row.stockKind}" אינו ${Object.values(STOCK_KIND_LABEL).join(" / ")}.`);
       continue;
     }
     const product: Product = {

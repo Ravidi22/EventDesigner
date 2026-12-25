@@ -373,7 +373,7 @@ export function PresentationBuilder({
               ) : (
                 <div className="flex flex-1 items-center justify-center p-6">
                   <p className="max-w-xs text-center text-sm text-muted">
-                    בחרו מוצרים מהקטלוג מימין - כאן תראו בדיוק איך המצגת תיראה ללקוח.
+                    בחרו מוצרים מהקטלוג מימין — כאן תראו בדיוק איך המצגת תיראה ללקוח.
                   </p>
                 </div>
               )}
@@ -384,7 +384,7 @@ export function PresentationBuilder({
             <div className="shrink-0 border-t border-border bg-surface px-3 pb-1.5 pt-1.5">
               <p className="mb-1 text-[11px] font-medium text-muted">
                 שקופיות <span className="nums">({total})</span>
-                {total > 1 ? " - גררו לשינוי הסדר" : ""}
+                {total > 1 ? " — גררו לשינוי הסדר" : ""}
               </p>
               <div className="flex gap-1.5 overflow-x-auto pb-1">
                 {entries.map((id, i) => {
@@ -715,7 +715,7 @@ function SlotInspector({
           value={draft.productId}
           onChange={(v) => onChange({ productId: v })}
           options={[
-            { value: "", label: "ללא - מוצר חופשי" },
+            { value: "", label: "ללא — מוצר חופשי" },
             ...products.map((p) => ({ value: p.id, label: p.name })),
           ]}
           className="w-full"
@@ -754,7 +754,7 @@ function SlotPhoto({
         />
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold text-ink">התמונה מגיעה מהמוצר</p>
-          <p className="truncate text-xs text-muted">«{product.name}» - אין צורך להעלות שוב</p>
+          <p className="truncate text-xs text-muted">«{product.name}» — אין צורך להעלות שוב</p>
           <button
             type="button"
             onClick={() => setOverride(true)}
@@ -800,7 +800,7 @@ function SlotPhoto({
             label={`עדכון תמונת המוצר «${product.name}»`}
           />
           <span className="text-xs leading-tight text-ink-soft">
-            עדכנו גם את תמונת המוצר «{product.name}» - כך אין צורך להעלות שוב בקטלוג
+            עדכנו גם את תמונת המוצר «{product.name}» — כך אין צורך להעלות שוב בקטלוג
           </span>
         </div>
       )}
@@ -826,7 +826,7 @@ function HqImageTip() {
     <div className="flex items-start gap-2 rounded-lg border border-accent-line bg-accent-tint/60 p-2.5 text-[11px] leading-relaxed text-ink-soft">
       <Camera className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" strokeWidth={2} />
       <p className="flex-1">
-        כדאי להעלות תמונות באיכות גבוהה - המצגת מוצגת ללקוח על מסך גדול. אפשר לבקש מצלמי האירוע את
+        כדאי להעלות תמונות באיכות גבוהה — המצגת מוצגת ללקוח על מסך גדול. אפשר לבקש מצלמי האירוע את
         הקבצים המקוריים.
       </p>
       <button

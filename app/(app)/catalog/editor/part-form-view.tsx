@@ -13,11 +13,12 @@
 // The outline is FRACTIONS of the part (r 1 = the radius the part stands for, z 1 = its top), so the
 // drawing scales them by `envelope`. A part far taller than it is wide (a candlestick's stem: ⌀3 cm ×
 // 33 cm) is drawn wider than it is, or no handle could be told from the axis — the drawing says so.
-import { useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { RevolvePoint } from "@/lib/catalog/types";
+import type { PartInset } from "@/lib/build-sheet/inset";
 import { addedFormPoint, movedFormPoint, PROFILE_MAX_R, removedFormPoint } from "@/lib/catalog/part-forms";
 import { startPointerGesture } from "@/lib/studio/gesture";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Sprout } from "lucide-react";
 import { NumberField } from "@/components/number-field";
 import { Button } from "@/components/button";
 import { Segmented } from "@/components/segmented";
@@ -49,6 +50,9 @@ export function PartFormView({
   picked,
   onPicked,
   onChange,
+  inset,
+  ribs,
+  figure,
 }: {
   /** The part's name ("גוף"). */
   title: string;
@@ -62,6 +66,13 @@ export function PartFormView({
   picked: number | null;
   onPicked: (i: number | null) => void;
   onChange: (points: RevolvePoint[], gesture: PartFormGesture) => void;
+  /** The whole item from the front, this part marked (lib/build-sheet/inset.ts); null hides it. */
+  inset?: PartInset | null;
+  /** Lines down the outline's face (a shell's pleats, its facets' edges — ./shell-form-view.tsx): each
+   *  the share of the radius it stands at seen from the front (sin of its angle), 0 the axis, 1 the rim. */
+  ribs?: readonly number[];
+  /** A figure of its own under the inset (a shell's top view). */
+  figure?: ReactNode;
 }) {
   const svg = useRef<SVGSVGElement>(null);
   const pts = points.map((p) => ({ ...p }));
@@ -131,7 +142,7 @@ export function PartFormView({
   const widest = Math.max(...pts.map((p) => p.r));
 
   return (
-    <div className="absolute inset-0 bg-surface [background-image:radial-gradient(var(--color-border)_1px,transparent_1px)] [background-size:16px_16px]">
+    <div className="absolute inset-0 bg-surface [container-type:size] [background-image:radial-gradient(var(--color-border)_1px,transparent_1px)] [background-size:16px_16px]">
       {/* The drawing leaves the point card a 204px column at the view's end — fitted beside it, never
           under it (PR #29 review: at 1440 the card covered the upper neighbour). */}
       <svg
@@ -166,6 +177,9 @@ export function PartFormView({
         </g>
         {/* The right half, edited: a click on the outline adds a point there. */}
         <path d={fill} className="fill-accent-wash" />
+        {ribs?.map((s, i) => (
+          <path key={i} d={`M${pts.map((p) => `${(cx + p.r * s * half).toFixed(1)},${yOf(p.z).toFixed(1)}`).join(" L")}`} fill="none" className="stroke-accent/40" strokeWidth={1} />
+        ))}
         <path d={outline} fill="none" className="stroke-accent" strokeWidth={2.5} strokeLinejoin="round" />
         <path d={outline} fill="none" stroke="transparent" strokeWidth={14} style={{ cursor: "copy" }} onClick={add} />
         <line x1={cx} x2={cx} y1={top - 16} y2={bottom + 16} className="stroke-indigo-500" strokeWidth={1} strokeDasharray="6 4" />
@@ -204,35 +218,39 @@ export function PartFormView({
         })}
       </svg>
 
-      {/* The picked point, in ס״מ: its radius off the axis and its height off the part's foot. */}
-      {selPt && sel !== null && (
-        <div className="nums absolute end-4 top-[76px] z-10 flex w-[172px] flex-col gap-2 rounded-md border border-border bg-surface p-3 text-[13px] text-ink-soft shadow-lifted">
-          <b className="text-ink">{`נקודה ${sel + 1}`}</b>
-          <NumberField
-            key={`r${sel}`}
-            layout="inline"
-            label="רדיוס (ס״מ)"
-            decimals={1}
-            min={0}
-            commitOnBlur
-            value={cm(selPt.r * r)}
-            onChange={(v) => onChange(movedFormPoint(pts, sel, (v * 10) / r, selPt.z), "set")}
-            className="w-16"
-          />
-          <NumberField
-            key={`z${sel}`}
-            layout="inline"
-            label="גובה (ס״מ)"
-            decimals={1}
-            min={0}
-            commitOnBlur
-            disabled={sel === 0 || sel === pts.length - 1}
-            value={cm(selPt.z * h)}
-            onChange={(v) => onChange(movedFormPoint(pts, sel, selPt.r, (v * 10) / h), "set")}
-            className="w-16"
-          />
-        </div>
-      )}
+      <EndColumn>
+        <PartInsetFigure inset={inset} title={title} />
+        {figure}
+        {/* The picked point, in ס״מ: its radius off the axis and its height off the part's foot. */}
+        {selPt && sel !== null && (
+          <div className="nums flex w-[172px] flex-col gap-2 rounded-md border border-border bg-surface p-3 text-[13px] text-ink-soft shadow-lifted">
+            <b className="text-ink">{`נקודה ${sel + 1}`}</b>
+            <NumberField
+              key={`r${sel}`}
+              layout="inline"
+              label="רדיוס (ס״מ)"
+              decimals={1}
+              min={0}
+              commitOnBlur
+              value={cm(selPt.r * r)}
+              onChange={(v) => onChange(movedFormPoint(pts, sel, (v * 10) / r, selPt.z), "set")}
+              className="w-16"
+            />
+            <NumberField
+              key={`z${sel}`}
+              layout="inline"
+              label="גובה (ס״מ)"
+              decimals={1}
+              min={0}
+              commitOnBlur
+              disabled={sel === 0 || sel === pts.length - 1}
+              value={cm(selPt.z * h)}
+              onChange={(v) => onChange(movedFormPoint(pts, sel, selPt.r, (v * 10) / h), "set")}
+              className="w-16"
+            />
+          </div>
+        )}
+      </EndColumn>
       {widened > 1.05 && (
         <p className="absolute end-4 bottom-4 w-[172px] rounded-md bg-inset px-3 py-1.5 text-xs text-muted">{`מצויר רחב פי ${widened.toFixed(1)} מהאמת, כדי שהנקודות ייראו`}</p>
       )}
@@ -240,30 +258,109 @@ export function PartFormView({
   );
 }
 
+/** The view's end column, from under the banner (S2) to above the view's foot (`bottom-16` — the keys'
+ *  hint bar sits at the foot): the whole item's inset at its
+ *  top, the picked point's card under it — stacked, so the card never covers the inset — and whatever
+ *  sits at the foot (`mt-auto`: the rod view's copies figure) in the same flow, so nothing in it ever
+ *  meets anything else in it; it only rises to the card when the view is short. */
+export function EndColumn({ children }: { children: ReactNode }) {
+  return <div className="absolute end-4 top-[76px] bottom-16 z-10 flex w-[172px] flex-col gap-2">{children}</div>;
+}
+
+/** The frame of a part view's figures (the inset, the copies from above): one look. */
+export const FIGURE_FRAME = "rounded-md border border-border-soft bg-surface/90 p-2";
+
+/** The drawing's size in the inset (px): the whole item fitted, its proportions kept. */
+const INSET_W = 112;
+const INSET_H = 140;
+/** Room round the drawing for its 1px outline (px). */
+const INSET_PAD = 2;
+
+/** Part mode's inset (board S2, plan S7): the WHOLE item seen from the front, as the build sheet draws
+ *  it, the part being edited in accent and the rest faint, in the view's top-end corner. Each path is
+ *  stroked at twice the line and filled over with the surface, so only its outline is left (the
+ *  build sheet's way — a lathe's slices and the seams between solids leave no line), then washed.
+ *  Hidden where it has no room (the view is a SIZE container): narrower than 560px, or shorter than
+ *  520px — it is 178px tall under the banner's 76, and the rod view's copies figure shares its column
+ *  (`EndColumn`), so on a short view the drawing keeps its room before the inset does. */
+export function PartInsetFigure({ inset, title }: { inset: PartInset | null | undefined; title: string }) {
+  if (!inset) return null;
+  const pad = INSET_PAD / Math.min(INSET_W / Math.max(inset.w, 1), INSET_H / Math.max(inset.h, 1));
+  const layer = (d: string, line: string, wash: string) => (
+    <>
+      <path d={d} className={`fill-none ${line}`} strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+      <path d={d} className="fill-surface" />
+      <path d={d} className={wash} />
+    </>
+  );
+  return (
+    <figure className={`hidden shrink-0 flex-col items-center gap-1 ${FIGURE_FRAME} [@container(min-width:560px)_and_(min-height:520px)]:flex`} data-part-inset>
+      <svg
+        width={INSET_W}
+        height={INSET_H}
+        viewBox={`${(-pad).toFixed(2)} ${(-pad).toFixed(2)} ${(inset.w + 2 * pad).toFixed(2)} ${(inset.h + 2 * pad).toFixed(2)}`}
+        preserveAspectRatio="xMidYMid meet"
+        role="img"
+        aria-label={`הפריט כולו מהחזית · מסומן: ${title}`}
+      >
+        {inset.others && layer(inset.others, "stroke-muted", "fill-ink/5")}
+        {layer(inset.mine, "stroke-accent", "fill-accent/30")}
+      </svg>
+      {/* The drawing's name already says it — read once. */}
+      <figcaption aria-hidden className="text-xs text-muted">
+        הפריט כולו
+      </figcaption>
+    </figure>
+  );
+}
+
 /** What part mode shows: the outline alone, or the room with the part outlined. */
 export type PartModeView = "front" | "3d";
 
-const PART_VIEWS = [
-  ["front", "חזית"],
-  ["3d", "תלת־ממד"],
-] as const;
+/** The kind chip's words: how a part of each kind is drawn in part mode. */
+const KIND_CHIP: Record<"turned" | "rod" | "cut" | "shell" | "stems", string> = {
+  turned: "מסובב — מציירים חצי, הוא מסתובב סביב הציר",
+  rod: "מסלול — קו, חתך ועובי",
+  cut: "חיתוך — קו מתאר, עובי ופתחים",
+  shell: "מעטפת — קו מתאר, צדדים, קפלים ודופן",
+  stems: "גבעולים — נעוצים בבסיס, אחד אחד",
+};
 
-/** Part mode's strip across the view's top (board S2): the way back, what is edited, its kind, and
- *  the view — in place of the editor's view tabs. */
-export function PartModeBanner({ title, view, onView, onBack }: { title: string; view: PartModeView; onView: (v: PartModeView) => void; onBack: () => void }) {
+/** Part mode's strip across the view's top (boards S2, S3, S4): the way back, what is edited, its kind,
+ *  and the view — in place of the editor's view tabs. The drawing's tab is "חזית", or what `drawn` names
+ *  (a seat is drawn from above: "מלמעלה"). */
+export function PartModeBanner({
+  title,
+  kind,
+  view,
+  onView,
+  onBack,
+  drawn = "חזית",
+}: {
+  title: string;
+  kind: "turned" | "rod" | "cut" | "shell" | "stems";
+  view: PartModeView;
+  onView: (v: PartModeView) => void;
+  onBack: () => void;
+  drawn?: string;
+}) {
+  const views = [
+    ["front", drawn],
+    ["3d", "תלת־ממד"],
+  ] as const;
   return (
     <div className="absolute inset-x-0 top-0 z-20 flex items-center gap-2.5 border-b border-border-soft bg-surface/95 px-3.5 py-2.5">
       <Button type="button" variant="outline" size="sm" onClick={onBack}>
         <ChevronRight className="h-4 w-4" strokeWidth={2} aria-hidden />
         חזרה לפריט
       </Button>
-      <span className="truncate text-[15px] font-bold text-ink">{`עריכת צורה · ${title}`}</span>
+      <span className="truncate text-[15px] font-bold text-ink">{kind === "stems" ? `עריכת הסידור · ${title}` : `עריכת צורה · ${title}`}</span>
       <span className="inline-flex shrink-0 items-center gap-1.5 rounded-pill border border-badge-line bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-accent-deep">
-        <FormGlyph form="turned" size={13} />
-        מסובב - מציירים חצי, הוא מסתובב סביב הציר
+        {kind === "stems" ? <Sprout className="h-[13px] w-[13px]" strokeWidth={1.8} aria-hidden /> : <FormGlyph form={kind} size={13} />}
+        {KIND_CHIP[kind]}
       </span>
       <div className="ms-auto w-[168px] shrink-0">
-        <Segmented label="מבט על החלק" hideLabel value={view} options={PART_VIEWS} onChange={onView} />
+        <Segmented label="מבט על החלק" hideLabel value={view} options={views} onChange={onView} />
       </div>
     </div>
   );

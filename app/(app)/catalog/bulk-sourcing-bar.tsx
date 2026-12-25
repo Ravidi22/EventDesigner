@@ -44,7 +44,7 @@ export function BulkSourcingBar({ products, onDone }: { products: Product[]; onD
     <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-accent-line bg-accent-tint/60 px-4 py-2" aria-busy={busy}>
       <PackageCheck className="h-4 w-4 shrink-0 text-accent" strokeWidth={2} />
       <span className="nums text-sm text-ink">
-        {n} המוצרים המסוננים -
+        {n} המוצרים המסוננים —
       </span>
       <Select
         aria-label="מאיפה מגיעים המוצרים המסוננים"

@@ -85,9 +85,9 @@ const PREVIEW_BOX = { w: 540, h: 480 };
 const THUMB_BOX = { w: 120, h: 160 };
 /** A PNG of the room weighs about this per pixel (the spike: 2.3 MB at 1080 × 1920). */
 const PNG_BYTES_PER_PX = 1.1;
-const NO_TOUR = "אין סיור שמור - בונים אותו ב״סיור מודרך״";
-const STATUS = "הקובץ נוצר כאן במחשב ונשמר אצלכם - לא נשלח לשום מקום";
-const TOO_LONG = "הסיור ארוך מ־30 שנ׳ - קצרו אותו ב״סיור מודרך״ או בחרו תנועה";
+const NO_TOUR = "אין סיור שמור — בונים אותו ב״סיור מודרך״";
+const STATUS = "הקובץ נוצר כאן במחשב ונשמר אצלכם — לא נשלח לשום מקום";
+const TOO_LONG = "הסיור ארוך מ־30 שנ׳ — קצרו אותו ב״סיור מודרך״ או בחרו תנועה";
 
 const fit = (aspect: number, box: { w: number; h: number }) =>
   aspect >= box.w / box.h ? { w: box.w, h: Math.round(box.w / aspect) } : { w: Math.round(box.h * aspect), h: box.h };
@@ -251,7 +251,7 @@ export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onS
                   checked={draft.watermark}
                   onChange={(watermark) => patch({ watermark })}
                   label="לוגו הסטודיו בפינה"
-                  hint={draft.watermark && logo && !logo.url ? "אין לוגו בהגדרות העסק - הקובץ ייצא בלעדיו." : undefined}
+                  hint={draft.watermark && logo && !logo.url ? "אין לוגו בהגדרות העסק — הקובץ ייצא בלעדיו." : undefined}
                 />
               </div>
             </div>
@@ -473,7 +473,7 @@ function Running({
           >
             <div className="h-full rounded-pill bg-accent transition-[width] duration-150" style={{ width: `${share * 100}%` }} />
           </div>
-          <span className="text-xs text-muted">אפשר לבטל בכל רגע - שום דבר לא נשמר עד הסוף.</span>
+          <span className="text-xs text-muted">אפשר לבטל בכל רגע — שום דבר לא נשמר עד הסוף.</span>
         </div>
       </div>
       <ModalFooter actions="end">
@@ -498,7 +498,7 @@ function Done({ run, video, header, onAgain }: { run: Extract<ExportRun, { kind:
     : run.count > 1
       ? "כל התמונות בקובץ ZIP אחד."
       : "מוכנה להורדה.";
-  const note = run.share ? `${what} לשיתוף עם הלקוחות - ״שיתוף״ פותח את חלון השיתוף של המחשב.` : what;
+  const note = run.share ? `${what} לשיתוף עם הלקוחות — ״שיתוף״ פותח את חלון השיתוף של המחשב.` : what;
 
   const shareFile = async () => {
     if (!run.share) return;

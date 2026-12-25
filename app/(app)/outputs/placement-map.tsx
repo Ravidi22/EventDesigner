@@ -2,7 +2,7 @@ import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
 import { VenueItemGlyph, itemHasPicture } from "@/components/venue-item";
 import { BackToStudio } from "./back-to-studio";
-import { Fragment } from "react";
+import { Fragment, useId } from "react";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
@@ -21,7 +21,9 @@ import {
 import type { EventPlan } from "@/lib/events/plan";
 import { featureFootprint, isDoor, isWindow, nodeMap, plantSpecies, surfaceMaterial, wallPoints, type StructureFeature } from "@/lib/venues/structure";
 import { WindowGlazing } from "@/components/window-glazing";
-import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainPieces, type CurtainPiece } from "@/lib/venues/curtain";
+import { DoorSymbol } from "@/components/door-symbol";
+import { doorLookOf, isGlazedLeaf } from "@/lib/venues/door-look";
+import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainGaps, curtainPieces, type CurtainGap, type CurtainPiece } from "@/lib/venues/curtain";
 import { CurtainCloth, DrapePleatsAlong, RodMarks, polygonD } from "@/components/curtain-cloth";
 import { isRodRow, railBand, railClothLine, railLines, railOf, rodThickMm, sketchRailContext } from "@/lib/studio/rail";
 import { LED_COLOUR, LED_DEPTH_MM, isLedStrip, ledColour, ledPieces } from "@/lib/venues/led";
@@ -29,7 +31,7 @@ import { LedLine, ScreenGlyph } from "@/components/led-glyph";
 import type { Point } from "@/lib/studio/hall";
 import { clothView, isCeilingClothCategory } from "@/lib/studio/ceiling-cloth";
 import { DrapeRuns, SailCloth } from "@/components/ceiling-cloth";
-import { detectFaces, wallInteriorHint } from "@/lib/venues/faces";
+import { doorFaces, doorInteriorHint } from "@/lib/venues/door-swing";
 import { featureEdgeShapes } from "@/lib/venues/stage-edges";
 import { isClimb } from "@/lib/venues/climb";
 import { ClimbGlyph, WalkingLine, slopeTextSize } from "@/components/climb-glyph";
@@ -38,7 +40,7 @@ import { isDark, resolveStyle } from "@/lib/element-style";
 import { anySurface } from "@/lib/catalog/textures";
 import { PlantGlyph } from "@/components/plant-glyph";
 import { ItemSurface, SurfaceFill, ZoneSurface } from "@/components/surface-fill";
-import { FootprintShape, blockLabelRoom, dressBlockOf, dressingSpots, tableBlock, tableFootprint, tableLabelPoint, tableSeats, placementFootprint, productStyle, OVERHEAD_DASH } from "@/components/footprint-shape";
+import { FootprintShape, blockClothOf, blockLabelRoom, dressBlockOf, type BlockClothView, dressingSpots, tableBlock, tableFootprint, tableLabelPoint, tableSeats, placementFootprint, productStyle, OVERHEAD_DASH } from "@/components/footprint-shape";
 import { blockSeats } from "@/lib/design-document/block";
 import { ClothDrape, ItemSymbol, RugPattern, SeatChair, SofaCushions } from "@/components/item-symbol";
 import { DanceFloorPattern } from "@/components/dance-floor";
@@ -50,10 +52,14 @@ import { DEFAULT_TONE } from "@/components/item-symbol";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
 import { climbRise } from "@/lib/studio/climb-item";
 import { rugOutline, rugPolygon, rugShapeOf } from "@/lib/studio/rug-shape";
+import type { RugJoin } from "@/lib/studio/rug-join";
 import { carpetFootprint, carpetPathD, carpetPolygon, carpetShape, type CarpetShape } from "@/lib/studio/cover";
 import { arrangedStructure } from "@/lib/design-document/features";
 import { autoStack, floorStack, type StackBox } from "@/lib/design-document/stacking";
-import { aisleOf, benchOf, chairBlockOf, deckOf, resolve, type Resolved } from "@/lib/studio/catalog-resolver";
+import { aisleOf, benchOf, chairBlockOf, clothDraw, deckOf, planRugJoins, resolve, type Resolved } from "@/lib/studio/catalog-resolver";
+import { cornerCarpeted, flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
+import { rugLocalOutline } from "@/lib/studio/rug-print";
+import { RugPrintImage } from "@/components/rug-print-image";
 import { AisleDrawing } from "@/components/placed-piece";
 import { ChairBlock, SeatingGlyph } from "@/components/chair-block";
 import { ColumnGlyph } from "@/components/column-glyph";
@@ -99,7 +105,7 @@ import type { Extent } from "@/lib/outputs/scale";
 import { vesselOf } from "@/lib/catalog/vessel";
 import { VesselMark } from "@/components/vessel-mark";
 import { sheetById, type PlanSheet } from "@/lib/outputs/sheets";
-import { SheetFrame, LINE_WEIGHTS, type SheetFrameProps, type LegendRow } from "./sheet-frame";
+import { SheetFrame, HIDDEN_DASH, LINE_WEIGHTS, type SheetFrameProps, type LegendRow } from "./sheet-frame";
 
 // The B&W print ink — matches SheetFrame's own tokens, so the drawing and the frame around it read
 // as one document rather than two components that each remembered the palette separately.
@@ -205,6 +211,26 @@ function fallbackSize(r?: Resolved): { widthMm: number; depthMm: number } {
  *  holes as one even-odd path, in place of FootprintShape (which knows no holes). */
 function CarpetCut({ carpet, ...props }: { carpet: CarpetShape } & Omit<React.SVGProps<SVGPathElement>, "d" | "ref">) {
   return <path d={carpetPathD(carpet)} fillRule="evenodd" {...props} />;
+}
+
+/** The edges of the rugs a stage is painted over, as hidden lines clipped to the stage (EVE-124).
+ *  `useId` for the clip: a sheet may be drawn twice on one page, and a second copy's id would
+ *  capture the first's url(#…). */
+function HiddenUnder({ clip, outlines }: { clip: Pt[]; outlines: Pt[][] }) {
+  const id = `under-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const pts = (o: Pt[]) => o.map((q) => `${q.x},${q.y}`).join(" ");
+  return (
+    <g>
+      <clipPath id={id}>
+        <polygon points={pts(clip)} />
+      </clipPath>
+      <g clipPath={`url(#${id})`}>
+        {outlines.map((o, i) => (
+          <polygon key={i} points={pts(o)} fill="none" stroke={INK} strokeWidth={LINE_WEIGHTS.annotation} strokeDasharray={HIDDEN_DASH} vectorEffect="non-scaling-stroke" />
+        ))}
+      </g>
+    </g>
+  );
 }
 
 /** World mm round the framed zone: room for the overall dimensions (900mm off the room) and their
@@ -317,7 +343,7 @@ export function PlacementMap({
   const structure = arrangedStructure(plan.structure, doc);
   const nodes = nodeMap(structure);
   // Which side of each wall is inside, so a door swings into the room it belongs to.
-  const faces = detectFaces(structure);
+  const faces = doorFaces(structure);
   // A feature counts as on this sheet when it stands inside the frame — the sheet frames one zone
   // and clips the rest of the property, so a pool two courtyards away is not in its key.
   const inFrame = (pt: { x: number; y: number }) =>
@@ -425,6 +451,12 @@ export function PlacementMap({
   // name each kind THIS sheet draws, in the colour it is drawn in. A kind the sheet does not draw is
   // not in its key (the symbol key's own rule, above).
   const flat: Flat | null = mono ? MONO : keyed && !colour ? KEY : null;
+  // A stage whose surface is a CARPET runs it down its flights (EVE-126): filled as this sheet fills a rug.
+  const carpetOf = (variantId: string | undefined): string | undefined => {
+    const r = variantId ? resolve(variantId) : undefined;
+    if (!r || !surfaceIsCarpet(r.product)) return undefined;
+    return colour ? (r.swatch ?? productStyle(r.product)?.fill ?? KEY.rug) : flat ? flat.rug : MONO.rug;
+  };
   const kindKey: LegendRow[] = [];
   if (flat) {
     const row = (label: string, color: string | undefined) => (color ? kindKey.push({ label, swatch: "fill", color }) : 0);
@@ -450,13 +482,24 @@ export function PlacementMap({
   const clothOf = new Map<string, string>();
   // …and its contour (lib/catalog/border.ts), the hem the studio draws round it.
   const clothBorderOf = new Map<string, Border>();
+  // …and a block dressed alike wears ONE cloth over all its tables (blockClothOf, EVE-131), as the
+  // studio draws it: no fall, crease or hem across the seams.
+  const coverOf = new Map<string, Placement>();
+  const blockClothById = new Map<string, BlockClothView>();
   if (colour) {
     for (const p of doc.placements) {
       if (p.layer !== "table" || !p.tableId) continue;
       const r = resolve(p.variantId);
-      if (r?.anchor === "table") clothOf.set(p.tableId, r.swatch ?? "#f2eefb");
-      const hem = r?.anchor === "table" ? borderOf(p, r.product) : undefined;
-      if (hem) clothBorderOf.set(p.tableId, hem);
+      if (r?.anchor !== "table") continue;
+      // The top's colour, and the קונטור as its hem when it looks different (EVE-130).
+      const look = clothDraw(p, "#f2eefb")!;
+      clothOf.set(p.tableId, look.colour);
+      coverOf.set(p.tableId, p);
+      if (look.border) clothBorderOf.set(p.tableId, look.border);
+    }
+    for (const g of new Set(doc.tables.flatMap((t) => (t.groupId ? [t.groupId] : [])))) {
+      const view = blockClothOf(doc.tables.filter((t) => t.groupId === g), (id) => coverOf.get(id));
+      if (view) blockClothById.set(g, view);
     }
   }
 
@@ -536,12 +579,31 @@ export function PlacementMap({
     const g = tableById.get(e.ref.id)?.groupId;
     if (g && !firstOfGroup.has(g)) firstOfGroup.set(g, e.ref.id);
   }
+  // …and its highest: a block's one cloth's outer crease is drawn after it, over every top of the
+  // block and under whatever stands above it in the stack (PR #75 review).
+  const lastOfGroup = new Map<string, string>();
+  for (const e of stackOrder) {
+    if (e.ref.kind !== "table") continue;
+    const g = tableById.get(e.ref.id)?.groupId;
+    if (g) lastOfGroup.set(g, e.ref.id);
+  }
   const placementById = new Map(floorItems.map((p) => [p.id, p]));
+  // JOINED RUGS (EVE-128, lib/studio/rug-join.ts): each member its plain fill, the join's outline and
+  // contour once, over the last of them in the stack.
+  const rugJoinById = planRugJoins(floorItems);
+  const lastOfRugJoin = new Map<string, string>();
+  if (rugJoinById.size)
+    for (const e of stackOrder) {
+      const j = e.ref.kind === "placement" ? rugJoinById.get(e.ref.id) : undefined;
+      if (j) lastOfRugJoin.set(j.groupId, e.ref.id);
+    }
 
   // THE MEASURED THINGS, as world polygons (lib/outputs/measurements.ts): every table without its
   // chairs, and every element the crew places by tape — a stage, a rug, anything with a side of
   // 1.5m or more. Built once here; which figures are drawn from them is the sheet's choice.
   const solids: Solid[] = [];
+  /** Every rug's and dance floor's outline in the room, by id — for the hidden line under a stage. */
+  const laidOutline = new Map<string, Pt[]>();
   if (sheet.tables !== "none") {
     for (const t of doc.tables) solids.push({ id: t.id, kind: "table", polygon: toWorld(outlineOf(tableFootprint(t)), t.position, t.rotation, t.mirrored) });
   }
@@ -571,8 +633,26 @@ export function PlacementMap({
     const curved = rugShape && fp.kind === "rect" ? rugPolygon(fp.widthMm, fp.depthMm, rugShape) : null;
     // …and one laid to an outline (over a surface or a stage, lib/studio/cover.ts) along that.
     const carpet = laid ? carpetShape(p) : null;
-    solids.push({ id: p.id, kind: rug ? "rug" : "item", polygon: toWorld(carpet ? carpetPolygon(carpet) : (curved ?? outlineOf(fp)), p.position, p.rotation, p.mirrored, p.scale || 1) });
+    const polygon = toWorld(carpet ? carpetPolygon(carpet) : (curved ?? outlineOf(fp)), p.position, p.rotation, p.mirrored, p.scale || 1);
+    solids.push({ id: p.id, kind: rug ? "rug" : "item", polygon });
+    if (laid) laidOutline.set(p.id, polygon);
   }
+  // A RUG UNDER A STAGE (EVE-124): the stage is painted over it, so the crew would never learn it is
+  // there. Its edge is drawn across the stage as a hidden line (HIDDEN_DASH), clipped to the stage
+  // and painted straight after it — what stands on the stage still covers it. A rug the plan paints
+  // OVER the stage is simply drawn there.
+  const hiddenUnder = new Map<string, Pt[][]>();
+  stackOrder.forEach((e, i) => {
+    const st = e.ref.kind === "placement" ? placementById.get(e.ref.id) : undefined;
+    const sb = st?.stage ? stackBoxes.get(`placement:${st.id}`) : undefined;
+    if (!st || !sb) return;
+    for (const below of stackOrder.slice(0, i)) {
+      const outline = below.ref.kind === "placement" ? laidOutline.get(below.ref.id) : undefined;
+      const rb = outline ? stackBoxes.get(`placement:${below.ref.id}`) : undefined;
+      if (!outline || !rb || Math.abs(rb.x - sb.x) * 2 > rb.widthMm + sb.widthMm || Math.abs(rb.y - sb.y) * 2 > rb.depthMm + sb.depthMm) continue;
+      hiddenUnder.set(st.id, [...(hiddenUnder.get(st.id) ?? []), outline]);
+    }
+  });
   // The venue's own stairs and ramps (lib/venues/climb.ts). Nobody on the crew places them, so they
   // are never sized or tied — but a table has to keep their foot and head clear, so the gap to the
   // nearest table is measured and flagged, and no figure is written across them. By their real
@@ -632,7 +712,7 @@ export function PlacementMap({
     const wall = structure.walls.find((w) => w.id === e.wallId);
     const pts = wall ? wallPoints(structure, wall, nodes) : null;
     if (!wall || !pts) return [];
-    const door = doorGeometry(pts.a, pts.b, e.distanceMm, e.widthMm, e.swingInward, wallInteriorHint(faces, pts.a, pts.b, wall.a, wall.b), e.doubleDoor, wall.curve ?? null);
+    const door = doorGeometry(pts.a, pts.b, e.distanceMm, e.widthMm, e.swingInward, doorInteriorHint(faces, pts.a, pts.b, e, wall.curve ?? null), e.doubleDoor, wall.curve ?? null, e.hingeAt);
     return [{ e, wall, pts, door }];
   });
   // The whole swing, both sides of the wall: a figure must not sit in the doorway either way. A
@@ -676,7 +756,7 @@ export function PlacementMap({
         version={version}
         date={date}
         north={north}
-        legend={legendRows ?? [...kindKey, ...symbolKey]}
+        legend={legendRows ?? [...kindKey, ...symbolKey, ...(hiddenUnder.size ? [{ label: "שטיח מתחת לבמה", swatch: "hidden" as const }] : [])]}
         summary={summary}
         paper={paper}
         marginMm={marginMm}
@@ -752,26 +832,27 @@ export function PlacementMap({
                 />
                 {/* A window: the glazing across the gap, a printed millimetre either side of the wall. */}
                 {isWindow(e) && <WindowGlazing a={door.gapStart} b={door.gapEnd} offsetMm={0.9 * den} stroke={INK} strokeWidth={LINE_WEIGHTS.annotation} glassWidth={LINE_WEIGHTS.annotation * 0.7} />}
-                {!isWindow(e) && door.leaves.map((leaf, i) => (
-                  <g key={i}>
-                    <line x1={leaf.hinge.x} y1={leaf.hinge.y} x2={leaf.tip.x} y2={leaf.tip.y} stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />
-                    <path
-                      d={`M ${leaf.tip.x} ${leaf.tip.y} A ${leaf.lenMm} ${leaf.lenMm} 0 0 ${leaf.sweepFlag} ${leaf.arcTo.x} ${leaf.arcTo.y}`}
-                      fill="none"
-                      stroke={INK_SOFT}
-                      strokeWidth={LINE_WEIGHTS.annotation}
-                      strokeDasharray="4 3"
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  </g>
-                ))}
+                {/* The leaf a printed 0.7 mm thick, filled — hollow with its glass when glazed. */}
+                {!isWindow(e) && (
+                  <DoorSymbol
+                    leaves={door.leaves}
+                    glazed={isGlazedLeaf(doorLookOf(e).leafStyle)}
+                    leafMm={0.7 * den}
+                    stroke={INK}
+                    strokeWidth={LINE_WEIGHTS.annotation}
+                    paper="#ffffff"
+                    arcStroke={INK_SOFT}
+                    arcWidth={LINE_WEIGHTS.annotation}
+                    arcDash="4 3"
+                  />
+                )}
               </g>
             );
           })}
           {/* Venue features in their own colours, as the quote and the studio draw them — the crew
               sheets too: a lawn, a palm and a pool read faster in colour than as labelled outlines.
               Flattened to one pale tone each in the B&W booklet (`mono`). */}
-          {groundFirst(structure.features).map((f) => <ColourFeature key={f.id} f={f} den={den} mono={mono} pieces={f.kind === "curtain" ? curtainPieces(structure, f) : f.kind === "led" ? ledPieces(structure, f) : undefined} />)}
+          {groundFirst(structure.features).map((f) => <ColourFeature key={f.id} f={f} den={den} mono={mono} pieces={f.kind === "curtain" ? curtainPieces(structure, f) : f.kind === "led" ? ledPieces(structure, f) : undefined} gaps={f.kind === "curtain" ? curtainGaps(structure, f) : undefined} />)}
 
           {/* THE FLOOR, back to front (stackOrder). Tables: "full" is the studio's own shape and style;
               "ghost" flattens every table to the same faint dot pattern, numbered only where the
@@ -785,9 +866,10 @@ export function PlacementMap({
             if (entry.ref.kind === "placement") {
               const p = placementById.get(entry.ref.id);
               if (!p) return null;
+              const hidden = p.stage ? hiddenUnder.get(p.id) : undefined;
               return p.stage ? (
+                <Fragment key={p.id}>
                 <StageGlyph
-                  key={p.id}
                   p={p as StagePlacement}
                   build={buildSheet}
                   railing={buildSheet ? railingRuns(p as StagePlacement, deckOf, railingAboveMm, wallDistance) : []}
@@ -797,15 +879,25 @@ export function PlacementMap({
                   skip={joinedIds.get(p.id)}
                   mono={mono}
                   fill={flat && !buildSheet ? flat.stage : undefined}
+                  carpet={carpetOf(p.stage!.surfaceVariant)}
                 />
+                {hidden && <HiddenUnder clip={toWorld(p.stage.outline, p.position, p.rotation, p.mirrored)} outlines={hidden} />}
+                </Fragment>
               ) : (
-                <PlacementGlyph key={p.id} placement={p} x={p.position.x} y={p.position.y} colour={colour} mono={flat ?? false} textMm={2.6 * den} chairs={sheet.chairs} />
+                <Fragment key={p.id}>
+                  <PlacementGlyph placement={p} x={p.position.x} y={p.position.y} colour={colour} mono={flat ?? false} textMm={2.6 * den} chairs={sheet.chairs} joined={rugJoinById.has(p.id)} />
+                  {(() => {
+                    const j = rugJoinById.get(p.id);
+                    return j && lastOfRugJoin.get(j.groupId) === p.id ? <RugJoinGlyph join={j} colour={colour} mono={flat ?? false} dark={j.members.every((id) => rugIsDark(placementById.get(id)))} /> : null;
+                  })()}
+                </Fragment>
               );
             }
             if (sheet.tables === "none") return null;
             const t = tableById.get(entry.ref.id);
             if (!t) return null;
             const ring = sheet.chairs && t.groupId && firstOfGroup.get(t.groupId) === t.id ? groupBox.get(t.groupId) : undefined;
+            const groupCloth = t.groupId ? blockClothById.get(t.groupId) : undefined;
             return (
               <Fragment key={t.id}>
                 {ring && ring.seats > 0 && (
@@ -822,10 +914,22 @@ export function PlacementMap({
                     ))}
                   </g>
                 ) : null}
-                {sheet.tables === "ghost" ? <GhostTable t={t} /> : <TableGlyph t={t} colour={colour} mono={flat ?? false} cloth={clothOf.get(t.id)} clothBorder={clothBorderOf.get(t.id)} />}
+                {groupCloth && sheet.tables !== "ghost" && firstOfGroup.get(t.groupId!) === t.id && (
+                  <g transform={`translate(${groupCloth.centre.x} ${groupCloth.centre.y})${groupCloth.rotation ? ` rotate(${groupCloth.rotation})` : ""}`}>
+                    <ClothDrape footprint={groupCloth.footprint} colour={clothOf.get(t.id) ?? "#f2eefb"} border={clothBorderOf.get(t.id)} />
+                  </g>
+                )}
+                {sheet.tables === "ghost" ? <GhostTable t={t} /> : <TableGlyph t={t} colour={colour} mono={flat ?? false} cloth={clothOf.get(t.id)} clothBorder={clothBorderOf.get(t.id)} blockCloth={!!groupCloth} />}
+                {/* The block's one cloth's edge, round the outside only (EVE-131). */}
+                {groupCloth && sheet.tables !== "ghost" && lastOfGroup.get(t.groupId!) === t.id && (
+                  <g transform={`translate(${groupCloth.centre.x} ${groupCloth.centre.y})${groupCloth.rotation ? ` rotate(${groupCloth.rotation})` : ""}`}>
+                    <FootprintShape footprint={groupCloth.footprint} fill="none" stroke={INK} strokeOpacity={0.25} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />
+                  </g>
+                )}
               </Fragment>
             );
           })}
+
 
           {/* Numbers are drawn per NUMBERED UNIT, not per table: a block of four pushed together
               carries one number, in the middle of the block, exactly as it does on the studio plan.
@@ -1116,7 +1220,7 @@ function JoinedRunGlyph({ run }: { run: JoinedRun }) {
 /** A stage on the drawing, in its own frame (the same one the studio lays its decks in). `skip`
  *  names the edge items printed as part of a run with another stage's (JoinedRunGlyph) — only
  *  their chairs are this glyph's. */
-function StageGlyph({ p, build, railing, label, carries, den, skip, mono = false, fill }: { p: StagePlacement; build: boolean; railing: EdgeRun[]; label?: string; carries?: boolean; den: number; skip?: ReadonlySet<string>; mono?: boolean; fill?: string }) {
+function StageGlyph({ p, build, railing, label, carries, den, skip, mono = false, fill, carpet }: { p: StagePlacement; build: boolean; railing: EdgeRun[]; label?: string; carries?: boolean; den: number; skip?: ReadonlySet<string>; mono?: boolean; fill?: string; /** The fill of carpeted flights (EVE-126): the stage's rug surface, as this sheet colours a rug. */ carpet?: string }) {
   const stage = p.stage;
   const laid = build ? layStage(stage, deckOf) : null;
   const upright = uprightTransform(p.rotation, p.mirrored);
@@ -1270,7 +1374,9 @@ function StageGlyph({ p, build, railing, label, carries, den, skip, mono = false
               <ChairGlyph key={`chair-${k}`} seat={seat} mono={mono} />
             ))}
             {/* No end line where it runs on into another item of the stage (edgeItemStrokes). */}
-            <polygon points={shape.polygon.map((q) => `${q.x},${q.y}`).join(" ")} fill="#ffffff" stroke="none" />
+            {/* A flight the stage's carpet runs down (lib/design-document/stair-carpet.ts) is filled as
+                the sheet fills a rug, under its tread lines. */}
+            <polygon points={shape.polygon.map((q) => `${q.x},${q.y}`).join(" ")} fill={carpet && flightCarpeted(stage, st, true) ? carpet : "#ffffff"} stroke="none" />
             {edgeItemStrokes(shape).map((l, k) => (
               <polyline key={`o${k}`} points={l.map((q) => `${q.x},${q.y}`).join(" ")} fill="none" stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
             ))}
@@ -1312,7 +1418,7 @@ function StageGlyph({ p, build, railing, label, carries, den, skip, mono = false
       {/* Corner pieces where two runs meet outside a corner. */}
       {stageCorners(stage, deckOf).map((c, i) => (
         <g key={`corner-${i}`}>
-          <polygon points={c.polygon.map((q) => `${q.x},${q.y}`).join(" ")} fill="#ffffff" stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />
+          <polygon points={c.polygon.map((q) => `${q.x},${q.y}`).join(" ")} fill={carpet && cornerCarpeted(stage, c, true) ? carpet : "#ffffff"} stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />
           {c.treads.map(([u, v], k) => (
             <line key={k} x1={u.x} y1={u.y} x2={v.x} y2={v.y} stroke={INK} strokeWidth={LINE_WEIGHTS.annotation} vectorEffect="non-scaling-stroke" />
           ))}
@@ -1470,7 +1576,22 @@ export function StageSchedule({
   );
 }
 
-export function TableGlyph({ t, colour = false, mono = false, cloth, clothBorder }: { t: DesignTable; colour?: boolean; mono?: boolean | Flat; cloth?: string; clothBorder?: Border }) {
+export function TableGlyph({
+  t,
+  colour = false,
+  mono = false,
+  cloth,
+  clothBorder,
+  blockCloth = false,
+}: {
+  t: DesignTable;
+  colour?: boolean;
+  mono?: boolean | Flat;
+  cloth?: string;
+  clothBorder?: Border;
+  /** Its block wears ONE cloth, drawn under the block (blockClothOf): no fall and no crease of its own. */
+  blockCloth?: boolean;
+}) {
   const fl = flatOf(mono);
   // The catalog row's look under the table's own — the studio's merge (productStyle). Colour never
   // survives to print, but a dash or a weight chosen for the row has to: on paper they are what
@@ -1487,12 +1608,12 @@ export function TableGlyph({ t, colour = false, mono = false, cloth, clothBorder
     const surfaced = !cloth && anySurface(product?.appearance);
     return (
       <g transform={placed(t.position, t.rotation, t.mirrored)}>
-        {cloth && <ClothDrape footprint={footprint} colour={cloth} border={clothBorder} />}
+        {cloth && !blockCloth && <ClothDrape footprint={footprint} colour={cloth} border={clothBorder} />}
         <FootprintShape
           footprint={footprint}
           fill={cloth ?? screen.fill}
           fillOpacity={cloth ? 1 : screen.fillOpacity}
-          stroke={INK}
+          stroke={cloth && blockCloth ? "none" : INK}
           strokeOpacity={cloth ? 0.25 : 1}
           strokeWidth={LINE_WEIGHTS.furniture}
           strokeDasharray={dash}
@@ -1537,7 +1658,7 @@ function groundFirst(features: StructureFeature[]): StructureFeature[] {
  *  `mono` (the B&W booklet) flattens it instead of greying its colours: the ground one pale tone, a
  *  plant its canopy's outline, a stage and a pool the hatches the key names, any other fixture one
  *  light grey whatever it is painted — so the furniture is what the eye finds, not a dark lawn. */
-function ColourFeature({ f, den, mono = false, pieces }: { f: StructureFeature; den: number; mono?: boolean; pieces?: CurtainPiece[] }) {
+function ColourFeature({ f, den, mono = false, pieces, gaps }: { f: StructureFeature; den: number; mono?: boolean; pieces?: CurtainPiece[]; gaps?: CurtainGap[] }) {
   // The venue's own LED (spec 2026-11-07 §7.3) prints as the hired one does.
   if (f.kind === "led" || f.kind === "screen") return <VenueLedPrint f={f} den={den} mono={mono} pieces={pieces} />;
   // The stage's flights and ramps — the sketch's own edge items, in the room (lib/venues/stage-edges.ts).
@@ -1602,7 +1723,7 @@ function ColourFeature({ f, den, mono = false, pieces }: { f: StructureFeature; 
             ) : f.kind === "curtain" ? (
               // The venue's curtain as a hired drape prints: the band in the elements' grey, pleated,
               // in the pieces its doors leave it, round the bow on a curved wall.
-              <CurtainCloth pieces={pieces ?? []} depthMm={CURTAIN_DEPTH_MM} fill={MONO.feature} ink={INK} opacity={0.6} style={f.curtain?.style} rodInk={INK} />
+              <CurtainCloth pieces={pieces ?? []} gaps={gaps} depthMm={CURTAIN_DEPTH_MM} fill={MONO.feature} ink={INK} opacity={0.6} style={f.curtain?.style} rodInk={INK} />
             ) : f.kind === "fountain" ? (
               // A fountain as the catalog's prints: white basin, ink lines.
               <ItemSymbol kind="fountain" footprint={fp} count={1} print ink={INK} tone="#ffffff" />
@@ -1691,6 +1812,7 @@ function ColourFeature({ f, den, mono = false, pieces }: { f: StructureFeature; 
           ) : f.kind === "curtain" ? (
             <CurtainCloth
               pieces={pieces ?? []}
+              gaps={gaps}
               depthMm={CURTAIN_DEPTH_MM}
               fill={f.style?.fill ?? CURTAIN_FILL}
               fillOpacity={f.style?.fillOpacity}
@@ -1785,6 +1907,34 @@ export function ChairGlyph({ seat, look, colour = false, mono = false }: { seat:
   );
 }
 
+
+/** Is this rug's own shade dark — so its weave is drawn in white on the colour booklet, as
+ *  PlacementGlyph draws one rug's. */
+function rugIsDark(p: Placement | undefined): boolean {
+  if (!p) return false;
+  const r = resolve(p.variantId);
+  const own = r?.swatch ?? r?.product.appearance?.style?.fill;
+  return !!own && isDark(own);
+}
+
+/** A JOIN of rugs on the sheet (EVE-128): its outline once, and the weave or its largest member's
+ *  contour along it — in ink on the B&W booklet, a step darker than the rug grey, as one rug is. On
+ *  the colour booklet the weave is white when every member is dark (`dark`), as one dark rug's is. */
+function RugJoinGlyph({ join, colour, mono, dark }: { join: RugJoin; colour: boolean; mono: boolean | Flat; dark: boolean }) {
+  const footprint: Footprint = { kind: "custom", outline: join.local };
+  const fl = flatOf(mono);
+  return (
+    <g transform={`translate(${join.centre.x} ${join.centre.y})`}>
+      {colour ? (
+        <RugPattern w={join.widthMm} h={join.depthMm} weaveMm={join.narrowMm} ink={dark ? "#ffffff" : INK} opacity={0.5} border={join.border} footprint={footprint} />
+      ) : (
+        <RugPattern w={join.widthMm} h={join.depthMm} weaveMm={join.narrowMm} ink={INK} opacity={0.8} border={join.border} flat={darkerShade(fl?.rug ?? "#ffffff", 0.18)} footprint={footprint} />
+      )}
+      <path d={outlinePathD(join.local)} fill="none" stroke={colour ? MUTED : INK} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />
+    </g>
+  );
+}
+
 /** One free-standing placement: a stage, a bar, a chandelier, a loose chair — whatever the catalog
  *  says its shape is, outlined at furniture weight. `overhead` forces it unfilled and dashed
  *  (components/footprint-shape.tsx), the one convention every surface that draws this plan shares. */
@@ -1798,6 +1948,7 @@ export function PlacementGlyph({
   mono = false,
   textMm,
   chairs = true,
+  joined = false,
 }: {
   placement: Placement;
   x: number;
@@ -1814,6 +1965,8 @@ export function PlacementGlyph({
   textMm?: number;
   /** Whether a banquette's chairs are drawn — off on a sheet that hides every chair. */
   chairs?: boolean;
+  /** One of a JOIN's rugs (EVE-128): its fill only — the join draws the outline and contour once. */
+  joined?: boolean;
 }) {
   const r = resolve(placement.variantId);
   // A rug with curved sides (lib/studio/rug-shape.ts) is drawn through its bowed outline. The seams
@@ -1896,7 +2049,7 @@ export function PlacementGlyph({
               overhead={overhead}
               fill={own ?? screen.fill}
               fillOpacity={own ? 1 : screen.fillOpacity}
-              stroke={placement.stage ? INK : screen.stroke}
+              stroke={joined ? "none" : placement.stage ? INK : screen.stroke}
               strokeWidth={screen.strokeWidth}
               strokeDasharray={screen.dashArray.length ? screen.dashArray.join(" ") : undefined}
               vectorEffect="non-scaling-stroke"
@@ -1908,7 +2061,9 @@ export function PlacementGlyph({
             <ItemSurface appearance={r?.product.appearance} footprint={footprint} color={own} seed={placement.id} />
           </g>
         )}
-        {r?.product.category === "rugs" && patternBox && <RugPattern w={patternBox.w} h={patternBox.h} shape={rugShape} ink={dark ? "#ffffff" : INK} opacity={0.5} border={borderOf(placement, r.product)} footprint={carpetFp} />}
+        {r?.product.category === "rugs" && patternBox && !joined && <RugPattern w={patternBox.w} h={patternBox.h} shape={rugShape} ink={dark ? "#ffffff" : INK} opacity={0.5} border={borderOf(placement, r.product)} footprint={carpetFp} />}
+        {/* Its print (EVE-129), as the studio draws it. */}
+        {r?.product.category === "rugs" && stretched && placement.print && <RugPrintImage print={placement.print} clip={rugLocalOutline(placement, stretched)} />}
         {dance && patternBox && <DanceFloorPattern w={patternBox.w} h={patternBox.h} shape={rugShape} footprint={carpetFp} holes={carpet?.holes} tone={own ?? screen.fill} ink={MUTED} />}
       </g>
     );
@@ -1933,7 +2088,7 @@ export function PlacementGlyph({
           footprint={footprint}
           overhead={overhead}
           fill={symbol || block || aisle ? "none" : (flat ?? style.fill)}
-          stroke={style.stroke}
+          stroke={joined ? "none" : style.stroke}
           strokeWidth={block || aisle ? LINE_WEIGHTS.annotation : style.strokeWidth}
           strokeDasharray={block || aisle ? "4 3" : style.dashArray.length ? style.dashArray.join(" ") : undefined}
           vectorEffect="non-scaling-stroke"
@@ -1943,9 +2098,12 @@ export function PlacementGlyph({
       {/* Over the fill — drawn before it, the rug's own white covered its border and fringe. Its
           contour (lib/catalog/border.ts) is a step darker than the rug's own grey, so a bordered rug
           still reads as one photocopied. */}
-      {rug && patternBox && (
+      {rug && patternBox && !joined && (
         <RugPattern w={patternBox.w} h={patternBox.h} shape={rugShape} ink={INK} opacity={0.8} border={borderOf(placement, r?.product)} flat={darkerShade(flat ?? "#ffffff", 0.18)} footprint={carpetFp} />
       )}
+      {/* Its print (EVE-129) in grey, lightened, inside a dashed frame: where it lies and which way it
+          faces, without the picture drowning the sheet's ink. */}
+      {rug && stretched && placement.print && <RugPrintImage print={placement.print} clip={rugLocalOutline(placement, stretched)} mono frameInk={INK} frameWidth={LINE_WEIGHTS.annotation} />}
       {/* A dance floor's panels and seams over its grey (the B&W booklet: MONO's item grey). */}
       {dance && patternBox && <DanceFloorPattern w={patternBox.w} h={patternBox.h} shape={rugShape} footprint={carpetFp} holes={carpet?.holes} tone={flat ?? style.fill} ink={INK} print />}
     </g>

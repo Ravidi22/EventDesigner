@@ -12,7 +12,7 @@
 // This module never reads a price: `Resolved.price`, `unitPrice`, the studio's cost and
 // `supplierId` are not read anywhere under lib/scene (`check:costs` scans the folder), and the
 // check proves the fixture's secret price never reaches the scene.
-import { resolve, aisleOf, chairBlockOf, withResolved } from "@/lib/studio/catalog-resolver";
+import { resolve, aisleOf, chairBlockOf, planRugJoins, withResolved } from "@/lib/studio/catalog-resolver";
 import { itemProductOf, itemVariantId } from "@/lib/venues/item";
 import { placementFootprint } from "@/components/footprint-shape";
 import { catalogBox, type Footprint } from "@/lib/studio/footprint";
@@ -22,12 +22,13 @@ import { chairRowsLayout } from "@/lib/design-document/chair-rows";
 import { hangHeightOf } from "@/lib/studio/hang";
 import { resolveSpan } from "@/lib/studio/anchor";
 import { rugShapeOf } from "@/lib/studio/rug-shape";
-import { carpetFootprint, carpetShape } from "@/lib/studio/cover";
+import type { RugJoin } from "@/lib/studio/rug-join";
+import { carpetShape } from "@/lib/studio/cover";
 import { pointInPolygon } from "@/lib/venues/faces";
 import { footprintPolygons } from "@/lib/studio/proximity";
 import type { StructureFeature } from "@/lib/venues/structure";
 import { typedHeightAlong } from "@/lib/venues/wall-split";
-import { CURTAIN_FILL, curtainLines, curtainOf, curtainPieces } from "@/lib/venues/curtain";
+import { CURTAIN_FILL, curtainGapHeights, curtainGaps, curtainLines, curtainOf, curtainPieces } from "@/lib/venues/curtain";
 import { isRailed, isRodRow, offsetPath, railLines, railOf, rodPostMm, rodThickMm, sketchRailContext } from "@/lib/studio/rail";
 import type { Placement } from "@/lib/design-document/types";
 import type { Point } from "@/lib/studio/hall";
@@ -37,15 +38,18 @@ import { LED_COLOUR, isLedStrip, ledColour, ledLines, ledRail } from "@/lib/venu
 import type { RailLine } from "@/lib/studio/rail";
 import { SCREEN_FRAME, ledStripBody, screenBody, stripBaseMm } from "./led";
 import { envelopeNodes } from "./envelope";
-import { elevationOf, RUG_MM, type Elevation } from "./elevation";
+import { RUG_MM, elevationOf, type Elevation } from "./elevation";
 import { roomTransform } from "./frame";
-import { chairLookOfRow, chairRequest, itemBody, rootDressed, vesselRimShare } from "./items";
+import { chairLookOfRow, chairRequest, itemBody, rootDressed, vesselInsideOf, vesselRimShare } from "./items";
+import { droopOf } from "./hung-floor";
+import { formsRequest, storedForms, storedSizes } from "./part-forms";
 import { vesselOf } from "@/lib/catalog/vessel";
 import { type ItemContext } from "./item-context";
-import { aisleRunnerBody, floorKindBody, rugBody } from "./floor-kinds";
+import { aisleRunnerBody, floorKindBody, rugBody, RUG_BAND_MM } from "./floor-kinds";
+import { printBody } from "./rug-print";
 import { danceFloorBody } from "./dance-floor";
 import { hexOf } from "./materials";
-import { ceilingUndersideMm, curtainBody, hungFlowersBody } from "./overhead";
+import { ceilingUndersideMm, curtainBody, hungFlowersBody, tiedBackBody } from "./overhead";
 import { ceilingDrapeBody, sailBody } from "./overhead";
 import { clothView } from "@/lib/studio/ceiling-cloth";
 import { chairSpecOf, itemContextOf, tableNodes, topsOf } from "./tables";
@@ -115,11 +119,27 @@ export function buildScene(input: SceneInput): Scene {
  *  studio's default chair for its banquettes — in its look, as the chairs round the tables wear it —
  *  and the railing rule. */
 function stageOpts(input: SceneInput): StageOpts {
-  const { style, widthMm, depthMm, heightMm, tone, look } = chairSpecOf({});
-  return { structure: input.structure, author: input.author, chair: { style, widthMm, depthMm, heightMm, tone, ...(look ? { look } : {}) }, railingAboveMm: input.railingAboveMm ?? null };
+  const { style, widthMm, depthMm, heightMm, tone, look, forms, sizes } = chairSpecOf({});
+  return { structure: input.structure, author: input.author, chair: { style, widthMm, depthMm, heightMm, tone, ...(look ? { look } : {}), ...(forms ? { forms } : {}), ...(sizes ? { sizes } : {}) }, railingAboveMm: input.railingAboveMm ?? null };
+}
+
+/** What a member of `join` lays (ItemContext.joined): the first member, the union's outline in its own
+ *  frame — turned back and moved by its own place — the join's contour, and its narrowest arm. */
+export function joinedFor(join: RugJoin, p: Placement): NonNullable<ItemContext["joined"]> {
+  if (join.members[0] !== p.id) return { lead: false };
+  const t = (-(p.rotation || 0) * Math.PI) / 180;
+  const c = Math.cos(t);
+  const s = Math.sin(t);
+  const outline = join.outline.map((q) => {
+    const dx = q.x - p.position.x;
+    const dy = q.y - p.position.y;
+    return { x: dx * c - dy * s, y: dx * s + dy * c };
+  });
+  return { lead: true, outline, narrowMm: join.narrowMm, ...(join.border ? { border: join.border } : {}) };
 }
 
 /** A placement's catalog row, picture kind and item context — the one way every kind is asked. */
+
 function contextOf(input: SceneInput, p: Placement, footprint?: Footprint) {
   const resolved = resolve(p.variantId);
   const product = resolved?.product;
@@ -128,6 +148,7 @@ function contextOf(input: SceneInput, p: Placement, footprint?: Footprint) {
     (resolved?.sizing === "stretch" && product ? { kind: "rect", ...(p.sizeMm ?? catalogBox(product)) } : placementFootprint(p));
   const kind = symbolOf(product, fp);
   const ctx = itemContextOf(p, product, resolved, fp, input.author);
+  if (input.seams) ctx.seams = true;
   return { resolved, product, footprint: fp, kind, ctx };
 }
 
@@ -154,7 +175,8 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
     const at = roomTransform(p, z);
     // ONE chair — its look resolved and its parts built once for the whole block; only where each
     // stands differs. Every chair faces the block's front (+y, row 1): a chair body's front is +y already.
-    const chair = chairRequest(style, block.chair.widthMm, block.chair.depthMm, h, chairLookOfRow(block.product, r?.variant?.id, tone), transform(vec3(0, 0, 0), 0), { type: "chair", id: p.id });
+    // Shaped, sized and cut as the row placed alone is (./part-forms.ts formsRequest, G10).
+    const chair = formsRequest(chairRequest(style, block.chair.widthMm, block.chair.depthMm, h, chairLookOfRow(block.product, r?.variant?.id, tone), transform(vec3(0, 0, 0), 0), { type: "chair", id: p.id }), "chair", { forms: storedForms("chair", block.product.appearance).forms, sizes: storedSizes("chair", block.product.appearance, style) });
     for (const c of layout.chairs) {
       out.instance({ ...chair, at: transform(vec3(c.x, c.y, 0), 0) }, at);
       out.contact(block.chair.widthMm, block.chair.depthMm, at, { x: c.x, y: c.y });
@@ -178,14 +200,24 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
   }
   const { product, kind, ctx, footprint } = contextOf(input, p);
   if (product?.category === "rugs" || product?.category === "dance-floors") {
-    // The rug's own top is what floorZ reads under it; its base is a rug lower. A carpet laid to an
-    // outline (over a stage, a lawn — lib/studio/cover.ts) is read by its whole footprint, as anything
-    // standing on a platform is: its middle may be over a hole, or in a ring's hollow.
+    // Where the elevation laid it (./elevation.ts rugBase): on what the plan paints it over — under a
+    // stage painted over it, on the floor beneath (EVE-124). A rug the document does not hold (a
+    // venue's own catalog rug) lies on whatever is under its centre.
     const carpet = carpetShape(p);
-    const z = (carpet ? elevation.floorUnder(footprintPolygons(carpetFootprint(carpet), p.position, p.rotation ?? 0), p.id) : elevation.floorZ(p.position)) - RUG_MM;
+    const z = elevation.rugBase(p.id) ?? elevation.floorZ(p.position);
     // A dance floor lies the same way, as its gloss panels (./dance-floor.ts).
-    const laid = { ...ctx, rug: rugShapeOf(p), ...(carpet ? { carpet } : {}) };
+    // One of a JOIN's rugs (EVE-128, lib/studio/rug-join.ts): its plain slab; the first member also
+    // lays the join's weave or contour along the union, in its own frame.
+    const join = product.category === "rugs" ? planRugJoins(input.doc.placements).get(p.id) : undefined;
+    const laid = { ...ctx, rug: rugShapeOf(p), ...(carpet ? { carpet } : {}), ...(join ? { joined: joinedFor(join, p) } : {}) };
     out.item(p.id, { type: "item", id: p.id, label: product.name }, rootDressed(kind, laid, product.category === "dance-floors" ? danceFloorBody(laid) : rugBody(laid)), roomTransform(p, Math.max(0, z)));
+    // Its PRINT (EVE-129, ./rug-print.ts): a film on its top, cut to its shape — above its border
+    // bands, as the plan draws the picture over the contour.
+    const film = product.category === "rugs" ? printBody(p, { widthMm: ctx.widthMm, depthMm: ctx.depthMm }, roomTransform(p, Math.max(0, z)), RUG_MM + RUG_BAND_MM) : null;
+    // A printed film casts nothing: a decal 1.5 mm over the rug, its own shadow would lie under it, and
+    // casting would cost a depth program of its own (three cuts a cut-out picture in the shadow map
+    // too) — the shader compiles are what make the room slow.
+    if (film) out.body(`${p.id}~print`, { type: "item", id: p.id, label: product.name }, film.material, film.parts, [film.at], { castShadow: false });
     return;
   }
   const z = floorOf(footprint);
@@ -202,7 +234,10 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
     const vase = vaseId ? contextOf(input, { id: `${p.id}:vase`, variantId: vaseId, layer: "floor", quantity: 1, position: p.position, rotation: p.rotation, scale: 1 }) : null;
     if (vase?.product) {
       out.item(`${p.id}:vase`, { type: "item", id: p.id, label: vase.product.name }, itemBody(vase.kind, vase.ctx), roomTransform(p, z));
-      lift = vesselRimShare(vase.product) * (vase.product.dimensions.heightMm || 0);
+      lift = vesselRimShare(vase.product, vase.ctx.resolved?.variant?.id) * (vase.product.dimensions.heightMm || 0);
+      // …and a structured arrangement's stems go into its mouth (seen through glass).
+      const inside = vesselInsideOf(vase.ctx);
+      if (inside) ctx.vessel = inside;
       // …and what falls off it (a runner's fall) hangs that far, to the floor.
       if (lift > 0) ctx.standMm = lift;
     }
@@ -227,8 +262,16 @@ function ceilingPlacement(input: SceneInput, out: SceneCollector, p: Placement, 
   // The chain reaches from the item's top to the ceiling; open sky hangs from nothing.
   const top = z + ctx.heightMm;
   if (roofedMm && roofedMm > top) ctx.chainMm = roofedMm - top;
-  const build = kind === "flowers" || kind === "centerpiece" ? hungFlowersBody(ctx) : itemBody(kind, ctx);
-  out.item(p.id, tagOf(kind, p, product?.name), build, roomTransform(p, z));
+  const flowers = kind === "flowers" || kind === "centerpiece";
+  let build = flowers ? hungFlowersBody(ctx) : itemBody(kind, ctx);
+  // A drooped arm never hangs below the hang height (./hung-floor.ts): the item hangs that much higher,
+  // and its chain is that much shorter.
+  const lift = flowers ? 0 : droopOf(build);
+  if (lift > 0 && ctx.chainMm !== undefined) {
+    ctx.chainMm = Math.max(0, ctx.chainMm - lift);
+    build = itemBody(kind, ctx);
+  }
+  out.item(p.id, tagOf(kind, p, product?.name), build, roomTransform(p, z + lift));
 }
 
 /** A curtain on its RAIL (lib/studio/rail.ts — the canvas's own reading), as a pleated ribbon in the
@@ -338,11 +381,35 @@ function venueCurtain(input: SceneInput, out: SceneCollector, f: StructureFeatur
   const topMm = wallCurtainTop(zone?.ceilingHeightMm, wallTypedHeight(input, c.wallId)) ?? (f.heightMm > 0 ? f.heightMm : 3000);
   // In the pieces its doors leave it (curtainPieces): a doorway stays bare in the room too. Each
   // piece along the wall itself, round the bow of a curved one.
-  curtainPieces(input.structure, f).forEach((pc, i) => {
+  const pieces = curtainPieces(input.structure, f);
+  pieces.forEach((pc, i) => {
     const path = span.track.path(pc.t0, pc.t1, off);
     out.item(`feature:${f.id}:${i}`, tag, curtainBody(path, topMm, colour, tag, opts), transform(vec3(0, 0, 0), 0));
   });
+  // What an opening's gap holds (curtainGaps — spec 2026-12-21-curtain-at-openings §3): a HEADER, the
+  // cloth carried across above the opening from the rod down to its clear box; a TIED curtain, drawn
+  // to both sides above it and held back. Either way the rod runs on across the gap; a parted gap is
+  // bare.
+  const bottomMm = opts.dropMm && opts.dropMm > 0 && opts.dropMm < topMm ? topMm - opts.dropMm : 0;
+  curtainGaps(input.structure, f).forEach((g) => {
+    if (g.mode === "parted") return;
+    const path = span.track.path(g.t0, g.t1, off);
+    const { clearMm, tieMm } = curtainGapHeights(g, topMm);
+    const key = `feature:${f.id}:gap:${g.id}`;
+    if (g.mode === "header") {
+      const dropMm = Math.min(topMm - clearMm, topMm - bottomMm);
+      out.item(key, tag, curtainBody(path, topMm, colour, tag, dropMm >= HEADER_MIN_MM ? { ...opts, dropMm } : { ...opts, bare: true }), transform(vec3(0, 0, 0), 0));
+      return;
+    }
+    // Cloth stands beside an end only where a piece does: a gap clipped at the curtain's end (or by a
+    // piece too short to hang) gathers no cloth past it (PR #100 review).
+    const beside = [pieces.some((pc) => pc.t1 === g.t0), pieces.some((pc) => pc.t0 === g.t1)] as const;
+    out.item(key, tag, tiedBackBody(path, c.side, topMm, clearMm, tieMm, colour, tag, { ...opts, bottomMm, beside }), transform(vec3(0, 0, 0), 0));
+  });
 }
+
+/** A header shallower than this is no header — the rod alone runs across. */
+const HEADER_MIN_MM = 40;
 
 /** A strip's lines in the room, each at the height its light runs (./led.ts): on a WALL a hand off the
  *  wall's face on its side, at the rail's typed height (0 = the floor line; absent = just under the

@@ -472,7 +472,7 @@ function OffDialog({
 /** The ten codes, with copy and a text file to keep. */
 function BackupCodes({ codes, lede }: { codes: string[]; lede: string }) {
   const download = () => {
-    const text = ["Eve - קודי גיבוי לכניסה", "כל קוד עובד פעם אחת.", "", ...codes, ""].join("\n");
+    const text = ["Eve — קודי גיבוי לכניסה", "כל קוד עובד פעם אחת.", "", ...codes, ""].join("\n");
     const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
     // In the document while it is clicked, and the URL kept a moment after: some browsers (older
     // Safari, some Firefox setups) cancel a download whose link is detached or already revoked.

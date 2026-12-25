@@ -1,12 +1,16 @@
 // UI-facing catalog types. This is the seam: today it feeds a seed array, later the
 // same shapes come from mapping Drizzle rows (lib/db/schema.ts) — swap happens here only.
-import type { DesignGroup, DesignTable, Layer, Placement, Point } from "../design-document/types";
+import type { DesignGroup, DesignTable, Layer, Placement, PlaceSetting, Point } from "../design-document/types";
 import type { EdgeCurve } from "../studio/hall";
 import type { Texture, TextureImage } from "./textures";
 import type { ElementStyle } from "../element-style";
 import type { Border } from "./border";
+import type { ClothSpec } from "./cloth";
 import type { AisleSpec } from "./aisle";
 import type { PartForm } from "./part-forms";
+import type { PartSize } from "./part-sizes";
+import type { CustomStone } from "./stones";
+import type { Arrangement } from "./arrange";
 
 export type { Layer };
 
@@ -204,6 +208,14 @@ export interface HollowSpec {
   gapAt?: "start" | "center" | "end";
 }
 
+/** A shape's FILL PATTERN (EVE-134, the "מילוי" fold's "דוגמת מילוי"): `diamond` — a quilted lattice
+ *  across its visible face (a front shape's face, a plan shape's top): raised piping along both
+ *  diagonals every `sizeMm` (a diamond's width), `reliefMm` proud, a button at each crossing; `drips`
+ *  (נטיפים) — the shape FILLED with hanging strands of crystal drops instead of a solid, strands every
+ *  `spacingMm`, drops `dropMm` long. Whole mm, read ONLY through cleanInfill (lib/catalog/infill.ts).
+ *  Absent = the shape as it always was. Offered where מילוי is (canHollow, not lines only, no גוף). */
+export type ShapeInfill = { kind: "diamond"; sizeMm: number; reliefMm?: number } | { kind: "drips"; spacingMm: number; dropMm: number };
+
 /** One point of a round shape's SIDE PROFILE (the element model, lib/element/revolve.ts): `r` the
  *  radius as a fraction of the shape's own radius (1 = its rim as drawn on the plan), `z` the height
  *  as a fraction of the shape's height (0 the bottom, 1 the top). Fractions, so a bowl stays a bowl
@@ -342,6 +354,42 @@ export interface ArrangementSpec {
   /** A TABLE GARDEN (lib/catalog/table-bed.ts): set on a table, the arrangement takes the table's
    *  shape, smaller — a band down a long table, a disc on a round one; `widthMm` a typed width. */
   bed?: { widthMm?: number };
+  /** A STRUCTURED arrangement (lib/catalog/flower-structure.ts, spec 2026-12-15-flower-library §2):
+   *  stems put into a base, one by one. Absent = the automatic layout of the form, exactly as before.
+   *  Per ROW, never per shade; its lines' counts and the row's size are derived from it on save. */
+  structure?: FlowerStructure;
+}
+
+/** What a structured arrangement's stems go into: a foam block (hidden in 3D, dressed in leaves), the
+ *  vessel's mouth, or a hanging ball. mm. */
+export interface StemBase {
+  kind: "foam" | "vessel" | "ball";
+  shape?: "dome" | "brick" | "cylinder";
+  wMm: number;
+  dMm: number;
+  hMm: number;
+}
+
+/** One stem of a structured arrangement, in the item's frame (z = 0 where it stands: the vessel's
+ *  mouth, else the table). It leaves `at` along `az` (degrees on the plan, from +x) leaning `tilt` from
+ *  upright (0 = straight up, 180 = straight down); its head's top is `cutMm` from `at`; `spin` turns it
+ *  about its own axis; `bend` droops it along its length (an orchid's arch). `line` is its FlowerLine's
+ *  id. */
+export interface PlacedStem {
+  id: string;
+  line: string;
+  at: [number, number, number];
+  az: number;
+  tilt: number;
+  cutMm: number;
+  spin: number;
+  bend?: number;
+  group?: string;
+}
+
+export interface FlowerStructure {
+  base: StemBase;
+  stems: PlacedStem[];
 }
 
 /** A shape added to an item beside its base shape — a bar that is a counter with a round end, a
@@ -390,6 +438,8 @@ export interface ShapePart {
   /** Drawn hollow, by the base shape's rule (MapAppearance.hollow). Only read for a shape that
    *  canHollow. */
   hollow?: HollowSpec;
+  /** Its fill pattern (ShapeInfill) — a quilted diamond or hanging drips. Absent = plain. */
+  infill?: ShapeInfill;
   x: number;
   y: number;
   rotation: number;
@@ -503,6 +553,10 @@ export interface MapAppearance {
   /** A turned glass piece's relief, lip, gold band and lustre (lib/catalog/glass.ts GlassSpec). Absent
    *  = smooth, as it always was. Typed loosely here; read through glassSpecOf. */
   glass?: Record<string, unknown>;
+  /** A SETTING PIECE's design (EVE-147, lib/catalog/piece-look.ts): a plate's role, rim, band and
+   *  pattern; a glass's form; a fork's line and metal… — only what was chosen. Absent = derived from
+   *  the row (pieceDesignOf). Read on the setting categories only; cleaned on save (withCleanPieceDesign). */
+  piece?: Record<string, unknown>;
   /** …per SHADE (variant id → its pieces), over `pieces`: the black chair's cushion is black. */
   shadePieces?: Record<string, Record<string, unknown>>;
   /** Every PART's finish — colour, material, shine, pattern, relief, open — keyed by its part path
@@ -524,6 +578,11 @@ export interface MapAppearance {
    *  one inside a gap, the fringe in a colour of its own. The row's; a placement may override it
    *  (Placement.border). Absent = the drawing it always had. Ignored on every other category. */
   border?: Border;
+  /** A TABLECLOTH's three parts (lib/catalog/cloth.ts, EVE-130): top, קונטור and skirt — each its
+   *  own colour and surface (a picture too: the row's files are vetted), the קונטור's depth and the
+   *  skirt's inset at the floor. A placement overrides field by field (Placement.cloth). Absent = the
+   *  cloth's own fabric on every part and the defaults. Read only on a cloth (not a runner). */
+  cloth?: ClothSpec;
   /** On an "arc": its sweep and band; absent = a half ring (ARC_SWEEP.default) with a default band.
    *  On a "circle": only `sweepDeg` is read — how much of the circle (כמה מהעיגול), a solid slice;
    *  absent = the whole circle. Hollowed with its radii open, a slice is the arc. */
@@ -533,6 +592,8 @@ export interface MapAppearance {
    *  drawing is then the OUTSIDE of the band. Absent = solid. Read only for a shape that canHollow;
    *  a row switched to one that cannot keeps nothing of it (the editor drops it). */
   hollow?: HollowSpec;
+  /** The base shape's fill pattern — see ShapeInfill. Absent = plain. */
+  infill?: ShapeInfill;
   /** The base shape's body of revolution — see ShapePart.revolve. Read only for a round base. */
   revolve?: RevolvePoint[];
   /** `none` = the base shape is the item's outline only, with no body in the room — the parts are
@@ -542,6 +603,23 @@ export interface MapAppearance {
    *  outline of a turned part (lib/catalog/part-forms.ts). Absent = the recipe's own, to the digit.
    *  Per row, never per shade. Cleaned on save and on read (cleanForms). */
   forms?: Record<string, PartForm>;
+  /** A part's own size, by part key (plan 2026-12-11 Plan 3): what was TYPED, in mm. Absent = as built,
+   *  to the digit. Per row, never per shade. Cleaned on save and on read (cleanSizes). */
+  sizes?: Record<string, PartSize>;
+  /** The stones this row's studio drew (board B4's "אבן משלכם", lib/catalog/stones.ts), named by a
+   *  strand's `customId` (`forms.crystal.strand`, `forms.drops.strand`). Per row. Cleaned on save and on
+   *  read (cleanCustomStones) — before the forms, whose strands are cleaned against them. */
+  stones?: CustomStone[];
+  /** סידור (plan 2026-12-16 part shapes 6): a repeated part's copies in LEVELS, by part key — each level's
+   *  count, height, turn, ⌀ and own form; ids and only what was typed (lib/catalog/arrange.ts). Absent =
+   *  the recipe's own levels, to the digit. Per row. Cleaned on save and on read (cleanArrange). NOT
+   *  `arrangement` below — that one is the flowers'. */
+  arrange?: Record<string, Arrangement>;
+  /** "+ חלק" (plan 2026-12-16 part shapes 6b): the parts this row ADDS that no panel switch builds — a
+   *  candlestick's finial (lib/catalog/part-registry.ts ADDED_ONLY). A part a switch builds (guards,
+   *  shades, a cushion) is stored by its switch, never here. Absent = the style's own parts, to the
+   *  digit. Per row. Cleaned on save and on read (cleanAddedParts). */
+  addedParts?: string[];
   /** A chandelier's tiers and crystal — see ChandelierSpec. Read for the `chandeliers` picture only. */
   chandelier?: ChandelierSpec;
   /** A chuppah's posts, roof and flowers — see ChuppahSpec. Read for the `chuppahs` picture only. */
@@ -553,6 +631,10 @@ export interface MapAppearance {
    *  runner down its walk. Read for an `aisles` row only; which piece lines it is
    *  `categoryFields.piece`. Absent = the defaults. */
   aisle?: AisleSpec;
+  /** A SAVED place setting's recipe (category `place-settings`, EVE-132): its pieces and where each
+   *  stands in front of one chair. Worn by a table as a copy (DesignTable.setting). Absent on every
+   *  other row. */
+  setting?: PlaceSetting;
   /** THE BUILD SPEC (lib/build-sheet/, 2026-12-05) — what a workshop needs that the look does not say:
    *  stock, thickness, finish code, joint and note per part (keyed by the part's id, "base" for the
    *  first shape), and the sheet's own code, revision, tolerance and general notes. Never drawn, never
@@ -639,7 +721,7 @@ export const STOCK_KIND_LABEL: Record<StockKind, string> = {
 /** The consequence, in the designer's words — what the רכש screen does with the row. */
 export const STOCK_KIND_HINT: Record<StockKind, string> = {
   owned: "ברכש תראו כמה חסר ביום עמוס, מול כמה יש לכם.",
-  rented: "יופיע בהזמנה לספק - שורה לכל אירוע.",
+  rented: "יופיע בהזמנה לספק — שורה לכל אירוע.",
   consumable: "יסוכם להזמנה אחת לספק לכל הטווח.",
 };
 
@@ -701,9 +783,18 @@ export interface FlowerLine {
   id: string;
   name: string; // "ורד", "פיאוני", "אקליפטוס" — singular, as a spec lists them
   qty: number; // stems of it in ONE arrangement; whole and positive
-  /** What the plan draws it as (a FlowerKindId, lib/catalog/flower-kinds.ts) — set when the
-   *  designer picked a known flower in the drawer. Absent = read from the name. */
+  /** What the plan draws it as (a FlowerKindId, lib/catalog/flower-kinds.ts) — written by the drawer
+   *  before the flower library (2026-12-15); still READ, no longer written. Absent = read from the
+   *  plant, else the name. */
   kind?: string;
+  /** The PLANT it is (a PlantId of lib/catalog/flower-library/) — set when the designer picks one.
+   *  Absent = read from the name (`plantOfName`). Spec 2026-12-15-flower-library §2. */
+  plant?: string;
+  /** The variety within the plant ("avalanche" of a rose) — kept only beside a stored `plant`. */
+  variety?: string;
+  /** The stem's length, whole ס״מ (5–250). A field of the line only: it picks no supplier's product
+   *  (DECIDE 11). Absent = the plant's typical length. */
+  lengthCm?: number;
   /** This flower's OWN colour on the plan (hex). Absent = it follows the arrangement's shade — or
    *  its kind's own colour, for a green or gypsophila. Pinned once, it is this colour in every shade
    *  the arrangement is stocked in; the flowers that change with the shade are the ones left
@@ -741,6 +832,10 @@ export interface Product {
    *  the server — the row's id is the built-in's id for this organisation (lib/catalog/standard/
    *  built-ins.ts) — never stored and never trusted from a request. Absent on every other row. */
   builtIn?: string;
+  /** The studio's DEFAULT chair — what a table that names no chair sits in (lib/catalog/chairs.ts).
+   *  DERIVED on read by the server (lib/catalog/standard/default-chair.ts), on exactly one live
+   *  chairs row; never stored (toProductRow has no column for it) and never trusted from a request. */
+  defaultChair?: true;
   /** Absent = a thing of one size (see ResizeSpec). */
   resize?: ResizeSpec;
   /** SAFETY DISTANCE — the clear floor this item needs around it, in mm, and the one number the
@@ -792,12 +887,12 @@ export interface CompositionLine {
  *
  *  It is a fragment of a design document in the item's own frame (its middle at 0,0), the same shape
  *  as the studio's clipboard (lib/studio/clipboard.ts Clip). Putting one on a plan is a PASTE: the
- *  pieces are re-id'd, renumbered and regrouped into real tables and placements (pasteInto), so from
- *  that moment the plan holds ordinary tables and items — the quote, the packing list and procurement
- *  count what is on the plan exactly as they always did, and the composite row itself is never placed,
- *  priced or counted. That is the whole reason it is not a "bundle" with a price of its own: two
- *  places to keep a price true is one too many (the same argument procurement makes for deriving
- *  usage from drawings).
+ *  pieces are re-id'd, renumbered and regrouped into real tables and placements (pasteInto) — and,
+ *  since EVE-125 (2026-12-16), TAGGED as one placed composite (lib/design-document/composites.ts):
+ *  selected, moved and turned as one, and packed and quoted as THIS row — at its package price
+ *  (`Product.unitPrice`, optional; without one, its parts' sum), plus or minus what was changed on
+ *  the copy. Procurement and stock still count the parts: they are what is ordered and loaded. Broken
+ *  apart on the plan (״פירוק״), the pieces are ordinary tables and items, counted one by one.
  *
  *  `recipe` is set when the item was put together in the catalog from a list of parts rather than
  *  saved off a sketch: the list is what the designer edits, and the tables and placements are laid
@@ -823,4 +918,7 @@ export interface Composition {
    *  "במקום מה שעליו", every table of the unit sits in it; worn "בנוסף", chairs stay as they are.
    *  Absent = the table sat in the studio's default chair, and wearing it changes no chair. */
   chairVariantId?: string;
+  /** With `frame`: the place setting the table it was saved off wore (DesignTable.setting) — carried
+   *  like the chair: worn "במקום", every table of the unit wears it. Absent = none. */
+  setting?: PlaceSetting;
 }

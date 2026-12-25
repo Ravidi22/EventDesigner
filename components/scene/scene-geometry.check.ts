@@ -1,11 +1,18 @@
 // The viewer's geometry grouping: the room merges every part of one material into one geometry; the
 // one-item scene (BodyNode.keepPieces) keeps the parts a recipe named apart, so a later click can
 // say which part it hit. Node-side, no GPU. Run: npm run check:scene-geometry
-import { bevelFor, bodyGeometry, geometrySignature, partGeometry } from "@/components/scene/scene-geometry";
+import { Matrix4, Vector3, type BufferGeometry } from "three";
+import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { bevelFor, bodyGeometry, geometrySignature, outlineGeometry, partGeometry } from "@/components/scene/scene-geometry";
 import { mergeBodies } from "@/components/scene/drawn-bodies";
-import { vec3, type BodyNode, type MaterialRef, type Part } from "@/lib/scene/types";
+import { vec3, type BodyNode, type LatheRelief, type MaterialRef, type Part } from "@/lib/scene/types";
 import { rod } from "@/lib/scene/cage";
-import { fittedRound } from "@/lib/scene/pattern";
+import { fittedRound, patternRepeat } from "@/lib/scene/pattern";
+import { blobBox, stoneParts } from "@/lib/scene/stone-parts";
+import type { CustomStone, StoneShape } from "@/lib/catalog/stones";
+import { clothBuild } from "@/lib/scene/tables";
+import { SKIRT_INSET_MM } from "@/lib/catalog/cloth";
+import { SKIRT_FOLD_CLEAR_MM } from "@/lib/scene/cloth";
 
 let failed = 0;
 const assert = (ok: boolean, msg: string) => {
@@ -55,6 +62,13 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
   assert(near(u0, 0) && near(u1, Math.PI), `a sphere of r 0.5 m runs u 0..pi round (${u0}..${u1})`);
   const [v0, v1] = range(partGeometry({ shape: "sphere", r: 500, at: vec3(0, 0, 0) } as Part), "y");
   assert(near(v0, 0) && near(v1, Math.PI / 2), `and v 0..pi/2 pole to pole (${v0}..${v1})`);
+  // A sweep: a 0.3 m rod along plan +x lies along three's x, 5 mm round, v along it in metres.
+  const swept = partGeometry({ shape: "sweep", path: [vec3(0, 0, 0), vec3(300, 0, 0)], r: [5, 5], section: "round", at: vec3(0, 0, 0) });
+  swept.computeBoundingBox();
+  const sb = swept.boundingBox!;
+  assert(near(sb.min.x, 0) && near(sb.max.x, 0.3) && near(sb.max.y, 0.005) && near(sb.max.z, 0.005), "a sweep is a rod in metres, plan x along three x");
+  assert(near(range(swept, "y")[1], 0.3), "…its v runs along it in metres");
+  assert(swept.getAttribute("normal").count === swept.getAttribute("position").count, "…with normals");
   const lathe = partGeometry({ shape: "lathe", profile: [{ r: 300, z: 0 }, { r: 200, z: 400 }], at: vec3(0, 0, 0) } as Part);
   const [lv0, lv1] = range(lathe, "y");
   assert(near(lv0, 0) && near(lv1, Math.hypot(0.1, 0.4)), `a lathe's top ring is its slant length up (${lv1})`);
@@ -215,10 +229,215 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
   assert(near(range(plainHoop, "x")[1], 2 * Math.PI * 0.4) && near(range(plainHoop, "y")[1], 2 * Math.PI * 0.03), "a plain torus keeps u round the ring, v round the tube");
 }
 
-if (failed) {
-  console.error(`${failed} check(s) failed`);
-  process.exit(1);
+// HOLES AND BEVELS ON A PANEL, A BEVEL ON AN EXTRUDE (plan 2026-12-11 part shapes 4, Task 2): a bevel
+// chamfers the two faces and keeps the silhouette as drawn and the thickness as given; a FLAT panel cuts
+// its holes. Read in the part's own frame (three: x across, y up, z the thickness — the front +z).
+{
+  type PanelPart = Extract<Part, { shape: "panel" }>;
+  type Box = { min: { x: number; y: number; z: number }; max: { x: number; y: number; z: number } };
+  const bbox = (g: ReturnType<typeof partGeometry>): Box => {
+    g.computeBoundingBox();
+    return g.boundingBox as Box;
+  };
+  const sameBox = (a: Box, b: Box, tol = 1e-6) => (["x", "y", "z"] as const).every((k) => Math.abs(a.min[k] - b.min[k]) < tol && Math.abs(a.max[k] - b.max[k]) < tol);
+  /** The front (or back) cap's triangles: every vertex on the face's outermost plane. */
+  const capTriangles = (g: ReturnType<typeof partGeometry>, which: "front" | "back") => {
+    const flat = g.index ? g.toNonIndexed() : g;
+    const pos = flat.getAttribute("position");
+    const z = which === "front" ? bbox(flat).max.z : bbox(flat).min.z;
+    const tris: [number, number, number][][] = [];
+    for (let i = 0; i + 2 < pos.count; i += 3) {
+      const t = [0, 1, 2].map((k) => [pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k)] as [number, number, number]);
+      if (t.every((p) => Math.abs(p[2] - z) < 1e-9)) tris.push(t);
+    }
+    return tris;
+  };
+  const area2 = (t: [number, number, number][]) => (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]);
+  const square = (half: number) => [{ x: -half, y: -half }, { x: half, y: -half }, { x: half, y: half }, { x: -half, y: half }];
+  const plate: PanelPart = { shape: "panel", face: [{ outline: square(50) }], widthMm: 100, faceHeightMm: 100, thicknessMm: 20, bendDeg: 0, at: vec3(0, 0, 0) };
+  const plain = partGeometry(plate);
+  const bevelled = partGeometry({ ...plate, bevel: { mm: 5, segments: 1 } });
+  assert(sameBox(bbox(plain), bbox(bevelled)), "a bevelled panel keeps its silhouette and its thickness (the same box)");
+  const front = capTriangles(bevelled, "front").flat();
+  const capW = Math.max(...front.map((p) => p[0])) - Math.min(...front.map((p) => p[0]));
+  assert(Math.abs(capW - 0.09) < 1e-6, `…its front face is the outline 5 mm in (${(capW * 1000).toFixed(2)} mm of 100)`);
+  const rounded = partGeometry({ ...plate, bevel: { mm: 5, segments: 3 } });
+  assert(sameBox(bbox(plain), bbox(rounded)) && rounded.getAttribute("position").count > bevelled.getAttribute("position").count, "a rounded bevel: the same box, more segments");
+  const over = partGeometry({ ...plate, bevel: { mm: 15, segments: 1 } });
+  assert(sameBox(bbox(plain), bbox(over)), "a bevel deeper than half the thickness is cut back: the thickness stays");
+  // A hole in a flat panel: the front cap is the square less the hole.
+  const holed = partGeometry({ ...plate, holes: [{ outline: square(20) }] });
+  const capArea = capTriangles(holed, "front").reduce((s, t) => s + Math.abs(area2(t)) / 2, 0);
+  assert(Math.abs(capArea - (0.1 * 0.1 - 0.04 * 0.04)) < 1e-8, `a panel's hole is cut out of its face (${(capArea * 1e6).toFixed(0)} mm² of ${(0.1 * 0.1 - 0.04 * 0.04) * 1e6})`);
+  assert(sameBox(bbox(plain), bbox(holed)), "…and the panel keeps its box");
+  const both = partGeometry({ ...plate, holes: [{ outline: square(20) }], bevel: { mm: 3, segments: 2 } });
+  assert(sameBox(bbox(plain), bbox(both)) && capTriangles(both, "front").length > 0, "a panel with a hole and a bevel");
+  // Two face outlines: each hole is cut from the outline round it.
+  const pair = partGeometry({ ...plate, face: [{ outline: square(50).map((p) => ({ x: p.x - 100, y: p.y })) }, { outline: square(50).map((p) => ({ x: p.x + 100, y: p.y })) }], holes: [{ outline: square(20).map((p) => ({ x: p.x + 100, y: p.y })) }] });
+  const pairArea = capTriangles(pair, "front").reduce((s, t) => s + Math.abs(area2(t)) / 2, 0);
+  assert(Math.abs(pairArea - (2 * 0.01 - 0.0016)) < 1e-8, `two face outlines: the hole cut from the one round it only (${(pairArea * 1e6).toFixed(0)} mm²)`);
+  // A bent panel ignores both (its slabs would be chamfered at every cut across it).
+  const bent: PanelPart = { ...plate, bendDeg: 40, widthMm: 100 };
+  const bentPlain = partGeometry(bent).getAttribute("position").array;
+  const bentBoth = partGeometry({ ...bent, holes: [{ outline: square(20) }], bevel: { mm: 5, segments: 2 } }).getAttribute("position").array;
+  assert(bentPlain.length === bentBoth.length && bentPlain.every((v, i) => v === bentBoth[i]), "a bent panel ignores its holes and bevel");
+  // The cache key tells them apart, and an absent field keys as today.
+  const sig = (parts: Part[]) => geometrySignature({ ...body, parts } as BodyNode);
+  assert(sig([plate]) === sig([{ ...plate, holes: undefined, bevel: undefined }]), "absent holes and bevel key as today");
+  assert(sig([plate]) !== sig([{ ...plate, bevel: { mm: 5, segments: 1 } }]) && sig([plate]) !== sig([{ ...plate, holes: [{ outline: square(20) }] }]), "a bevel or a hole is in the cache key");
+
+  // An extrude's bevel: the plan outline and the height kept, its top the outline moved in.
+  const slabPart = { shape: "extrude", outline: { outline: square(50) }, h: 40, at: vec3(0, 0, 0) } as Part;
+  const slabBev = { ...slabPart, bevel: { mm: 4, segments: 3 } } as Part;
+  const sb0 = bbox(partGeometry(slabPart));
+  const sb1 = bbox(partGeometry(slabBev));
+  assert(sameBox(sb0, sb1) && Math.abs(sb1.min.y) < 1e-9 && Math.abs(sb1.max.y - 0.04) < 1e-9, "a bevelled extrude: the same box, from 0 to its height");
+  const topXs: number[] = [];
+  {
+    const pos = partGeometry(slabBev).getAttribute("position");
+    for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getY(i) - 0.04) < 1e-9) topXs.push(pos.getX(i));
+  }
+  assert(Math.abs(Math.max(...topXs) - Math.min(...topXs) - 0.092) < 1e-6, "…its top the outline 4 mm in");
+  assert(sig([slabPart]) !== sig([slabBev]), "…and the bevel is in the cache key");
+
+  // EVERY STONE's cap: no triangle turned over (three triangulates the outline as drawn and moves its
+  // corners in — lib/scene/stone-parts.ts capFits), and its box the stone's.
+  const CRYSTAL: MaterialRef = { colour: "#f4f6ff", kind: "crystal" };
+  const leaf: CustomStone = { id: "leaf", name: "עלה", outline: [{ x: 0, y: 0 }, { x: 15, y: -20 }, { x: 0, y: -60 }, { x: -15, y: -20 }], thicknessMm: 6, facet: "cut", hang: "top" };
+  for (const shape of ["octagon", "pear", "drop", "square", "star", "custom"] as StoneShape[]) {
+    for (const size of [14, 80]) {
+      const p = stoneParts(shape === "custom" ? { shape, sizeMm: size, customId: "leaf" } : { shape, sizeMm: size }, vec3(0, 0, 0), 0, 0, CRYSTAL, [leaf], 0)[0] as PanelPart;
+      const g = partGeometry(p);
+      const fr = capTriangles(g, "front");
+      const bk = capTriangles(g, "back");
+      assert(!!p.bevel && fr.length > 0 && fr.every((t) => area2(t) > 0) && bk.every((t) => area2(t) < 0), `${shape} ${size}: a bevelled stone's caps face out, none turned over (${fr.length} + ${bk.length})`);
+      const b = bbox(g);
+      assert(Math.abs((b.max.y - b.min.y) * 1000 - size) < 0.01 && Math.abs((b.max.z - b.min.z) * 1000 - p.thicknessMm) < 0.01, `${shape} ${size}: built ${((b.max.y - b.min.y) * 1000).toFixed(2)} high, ${((b.max.z - b.min.z) * 1000).toFixed(2)} thick`);
+    }
+  }
+  // A k9's box as lib/scene reads it (blobBox) is three's own, to a thousandth of a millimetre.
+  for (const seed of [1, 2, 7, 99]) {
+    for (const detail of [1, 3]) {
+      const part = { shape: "blob", r: 30, at: vec3(0, 0, 0), seed, lumps: 4, rough: 0.3, squash: 1.2, detail } as Extract<Part, { shape: "blob" }>;
+      const tb = bbox(partGeometry(part));
+      const lb = blobBox(part);
+      // three (x, y up, z) is the plan's (x, z up, y).
+      const d = Math.max(
+        Math.abs(tb.min.x * 1000 - lb.min.x), Math.abs(tb.max.x * 1000 - lb.max.x),
+        Math.abs(tb.min.z * 1000 - lb.min.y), Math.abs(tb.max.z * 1000 - lb.max.y),
+        Math.abs(tb.min.y * 1000 - lb.min.z), Math.abs(tb.max.y * 1000 - lb.max.z),
+      );
+      assert(d < 1e-3, `a blob (seed ${seed}, detail ${detail}): blobBox is three's box (off by ${d.toExponential(1)} mm)`);
+    }
+  }
+  const lat = patternRepeat({ kind: "lattice" });
+  assert(lat.wMm === 40 && lat.hMm === 40, "a lattice repeats every 40 mm");
 }
+
+// ── the picked part's outline shell (outlineGeometry) ───────────────────────────────────────────
+// drei's Outlines pushes every corner of a BackSide copy a few screen pixels along its normal as
+// projected; a face triangle that faces the camera before the push and away after it is drawn ON the
+// face, at the face's own depth — the dotted line Task 8 saw on a round back with an opening. Seen
+// orthographically, pitched down and turned: count the flat face's triangles that fold.
+{
+  const folds = (g: BufferGeometry, pushMm: number): number => {
+    const pos = g.getAttribute("position");
+    const nor = g.getAttribute("normal");
+    const v = new Vector3();
+    const nv = new Vector3();
+    let n = 0;
+    for (const pitch of [-20, 0, 10, 20, 30, 45, 70])
+      for (const yaw of [0, 25, -40, 70, 180]) {
+        const view = new Matrix4().makeRotationX((pitch * Math.PI) / 180).multiply(new Matrix4().makeRotationY((yaw * Math.PI) / 180));
+        for (let k = 0; k + 2 < pos.count; k += 3) {
+          // The flat faces only: a slab cut in three's x/y, its faces at one z.
+          if (Math.abs(pos.getZ(k) - pos.getZ(k + 1)) > 1e-7 || Math.abs(pos.getZ(k) - pos.getZ(k + 2)) > 1e-7) continue;
+          const at: number[][] = [];
+          const pushed: number[][] = [];
+          for (let j = 0; j < 3; j++) {
+            v.fromBufferAttribute(pos, k + j).applyMatrix4(view).multiplyScalar(1000);
+            nv.fromBufferAttribute(nor, k + j).transformDirection(view);
+            const l = Math.hypot(nv.x, nv.y) || 1;
+            at.push([v.x, v.y]);
+            pushed.push([v.x + (nv.x / l) * pushMm, v.y + (nv.y / l) * pushMm]);
+          }
+          const cross = (q: number[][]) => (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]);
+          if (cross(at) > 0 && cross(pushed) < 0) n++;
+        }
+      }
+    return n;
+  };
+  // A round back 450 across, 40 thick, a rounded edge, an oval opening low in it: earcut fans the face
+  // from a corner at the bottom up to the opening.
+  const ring = (cx: number, cy: number, rx: number, ry: number, k: number) => Array.from({ length: k }, (_, i) => ({ x: cx + rx * Math.cos((2 * Math.PI * i) / k), y: cy + ry * Math.sin((2 * Math.PI * i) / k) }));
+  const back: Part = { shape: "panel", face: [{ outline: ring(0, -225, 225, 225, 48) }], holes: [{ outline: ring(0, -270, 40, 68, 24) }], widthMm: 450, faceHeightMm: 450, thicknessMm: 40, bendDeg: 0, bevel: { mm: 8, segments: 3 }, at: vec3(0, 0, 0) };
+  const g = partGeometry(back);
+  const before = g.getAttribute("normal").array.slice();
+  const creased = toCreasedNormals(g.clone(), Math.PI);
+  const shell = outlineGeometry(g);
+  assert(folds(creased, 4) > 0, `(the fixture shows it: on three's creased normals ${folds(creased, 4)} slivers fold)`);
+  assert(folds(shell, 3) === 0 && folds(shell, 6) === 0 && folds(shell, 12) === 0, "a round back with an opening: no triangle of its face folds in the outline shell, from any side");
+  const seat = outlineGeometry(partGeometry({ shape: "extrude", outline: { outline: ring(0, 0, 225, 225, 48) }, h: 40, bevel: { mm: 8, segments: 3 }, at: vec3(0, 0, 0) }).rotateX(Math.PI / 2));
+  assert(folds(seat, 6) === 0, "…nor a round seat's, from above");
+  assert(shell !== g && g.getAttribute("normal").array.every((x, i) => x === before[i]), "the part's own geometry is left as it was (the shell is a new one)");
+  assert(shell.getAttribute("position").count === g.getAttribute("position").count && !shell.index, "…the same triangles, unindexed");
+  const cube = outlineGeometry(partGeometry({ shape: "box", w: 100, d: 100, h: 100, at: vec3(0, 0, 0) }));
+  const cp = cube.getAttribute("position");
+  const cn = cube.getAttribute("normal");
+  let corners = true;
+  for (let i = 0; i < cp.count; i++) {
+    const want = new Vector3(Math.sign(cp.getX(i)), Math.sign(cp.getY(i) - 0.05), Math.sign(cp.getZ(i))).normalize();
+    if (new Vector3().fromBufferAttribute(cn, i).distanceTo(want) > 1e-6) corners = false;
+  }
+  assert(corners, "a box: every corner pushed straight out along its diagonal (the shell closes over a hard edge)");
+  const empty = outlineGeometry(partGeometry({ shape: "extrude", outline: { outline: [] }, h: 10, at: vec3(0, 0, 0) }));
+  assert(!empty.getAttribute("position"), "nothing to outline: an empty shell");
+}
+
+// A relief across a seam (PR #70 review, #4): a lamp's traced base split into its foot and its stem keeps
+// the WHOLE body's frame on both halves (LatheRelief.whole), so the pattern runs on across the seam as
+// the one lathe pressed it — every vertex of each half where the joined lathe puts it.
+{
+  const profile = [{ r: 0, z: 0 }, { r: 90, z: 0 }, { r: 92, z: 40 }, { r: 60, z: 120 }, { r: 28, z: 200 }, { r: 22, z: 300 }, { r: 30, z: 420 }, { r: 0, z: 420 }];
+  const seam = 4;
+  for (const kind of ["ribbed", "fluted", "cut", "hobnail", "swirl"] as const) {
+    const relief = { kind, count: 12, depthMm: 5 };
+    const lathe = (q: typeof profile, r: object): Part => ({ shape: "lathe", profile: q, at: vec3(0, 0, 0), segments: 32, relief: r as never });
+    const whole = { z0: 0, height: 420, rMax: 92 };
+    const pos = (p: Part) => {
+      const a = partGeometry(p).getAttribute("position");
+      return Array.from({ length: a.count }, (_, i) => [a.getX(i), a.getY(i), a.getZ(i)]);
+    };
+    // The joined lathe's vertices by (angle, height) — the halves' rows are its rows (resampled per segment).
+    // (Two points of the profile at one height — a flat foot's centre and its rim — share a key: left out.)
+    const joined = new Map<string, number[]>();
+    const twice = new Set<string>();
+    const keyOf = (v: number[]) => `${Math.round(Math.atan2(v[0], v[2]) * 1e4)}|${Math.round(v[1] * 1e6)}`;
+    for (const v of pos(lathe(profile, relief))) {
+      const k = keyOf(v);
+      if (joined.has(k) && Math.hypot(...joined.get(k)!.map((x, i) => x - v[i])) > 1e-9) twice.add(k);
+      joined.set(k, v);
+    }
+    let worst = 0;
+    let missing = 0;
+    for (const half of [profile.slice(0, seam + 1), profile.slice(seam)]) {
+      for (const v of pos(lathe(half, { ...relief, whole }))) {
+        if (twice.has(keyOf(v))) continue;
+        const j = joined.get(keyOf(v));
+        if (!j) {
+          missing++;
+          continue;
+        }
+        worst = Math.max(worst, Math.hypot(v[0] - j[0], v[1] - j[1], v[2] - j[2]));
+      }
+    }
+    assert(missing === 0 && worst < 1e-6, `relief ${kind}: the foot and the stem split at a seam, each pressed in the whole body's frame, are the joined lathe vertex for vertex (worst ${(worst * 1000).toFixed(4)} mm, ${missing} unmatched)`);
+  }
+  const plainBody = { ...body, parts: [{ shape: "lathe", profile, at: vec3(0, 0, 0), relief: { kind: "swirl", count: 12, depthMm: 5 } }] } as BodyNode;
+  const framedBody = { ...body, parts: [{ shape: "lathe", profile, at: vec3(0, 0, 0), relief: { kind: "swirl", count: 12, depthMm: 5, whole: { z0: 0, height: 840, rMax: 92 } } }] } as BodyNode;
+  assert(geometrySignature(plainBody) !== geometrySignature(framedBody), "relief: the cache tells a half pressed in its whole body's frame from a lathe pressed in its own");
+}
+
 // --- bevels (EVE-106): an edge rounded, the outline and the height kept exactly ---
 {
   const sizeOf = (p: Part) => {
@@ -246,6 +465,139 @@ if (failed) {
   assert(geometrySignature(sharpBody) !== geometrySignature(roundBody), "bevel: the cache tells a rounded top from a sharp one");
 }
 
+// A lathe split out of one (a vase's foot and its outside — LatheRelief.whole, plan 2026-12-16 part shapes 7,
+// G11): each half pressed in the whole's frame gives exactly the vertices of the whole with the seam's ring
+// added — its zones, its pattern and its lip where they were, the lip shaped on the upper half alone.
+{
+  const goblet = [{ r: 0, z: 0 }, { r: 62, z: 0 }, { r: 62, z: 2 }, { r: 20, z: 6 }, { r: 9, z: 10 }, { r: 7, z: 60 }, { r: 12, z: 64 }, { r: 8, z: 70 }, { r: 30, z: 90 }, { r: 62, z: 120 }, { r: 100, z: 150 }, { r: 94, z: 150 }];
+  // The seam's ring, read off the line between z 70 and z 90.
+  const ring = { r: 8 + (22 * (80 - 70)) / 20, z: 80 };
+  const ringed = [...goblet.slice(0, 8), ring, ...goblet.slice(8)];
+  const foot = ringed.slice(0, 9);
+  const bowl = ringed.slice(8);
+  const frame = { z0: 0, height: 150, rMax: 100 };
+  const points = (g: BufferGeometry): Set<string> => {
+    const pos = g.getAttribute("position");
+    const out = new Set<string>();
+    for (let i = 0; i < pos.count; i++) out.add(`${pos.getX(i).toFixed(6)},${pos.getY(i).toFixed(6)},${pos.getZ(i).toFixed(6)}`);
+    return out;
+  };
+  const lathe = (profile: { r: number; z: number }[], relief: LatheRelief): Part => ({ shape: "lathe", profile, at: vec3(0, 0, 0), segments: 48, relief });
+  for (const relief of [
+    { kind: "ribbed", count: 24, depthMm: 1.8, zMin: 0.45, zMax: 0.96, rim: "scalloped", rimCount: 12 },
+    { kind: "cut", count: 14, depthMm: 2 },
+    { kind: "hobnail", count: 18, depthMm: 2.4, zMin: 0.05 },
+  ] as LatheRelief[]) {
+    const whole = points(partGeometry(lathe(ringed, relief)));
+    const halves = new Set([...points(partGeometry(lathe(foot, { ...relief, whole: frame }))), ...points(partGeometry(lathe(bowl, { ...relief, whole: frame })))]);
+    const missing = [...whole].filter((p) => !halves.has(p)).length;
+    const extra = [...halves].filter((p) => !whole.has(p)).length;
+    assert(missing === 0 && extra === 0, `a ${relief.kind}${relief.rim ? ` ${relief.rim}` : ""} lathe split at a ring and pressed in the whole's frame IS the whole with that ring (${whole.size} points; ${missing} missing, ${extra} extra)`);
+    const own = points(partGeometry(lathe(foot, relief)));
+    assert([...own].some((p) => !whole.has(p)), `…which the foot pressed in its OWN frame is not (${relief.kind})`);
+  }
+  const framed = { ...body, parts: [lathe(foot, { kind: "ribbed", count: 24, depthMm: 1.8, whole: frame })] } as BodyNode;
+  const unframed = { ...body, parts: [lathe(foot, { kind: "ribbed", count: 24, depthMm: 1.8 })] } as BodyNode;
+  assert(geometrySignature(framed) !== geometrySignature(unframed), "the cache tells a half pressed in its whole's frame from one pressed in its own");
+}
+
+{
+  // A zoned relief on a profile whose only points sit on the zone's ends (Decor 002's bottle, fix cycle
+  // 2 R1): the ribs must still be pressed between them, not faded to nothing at both rows.
+  const bottle: Part = { shape: "lathe", profile: [{ r: 40, z: 0 }, { r: 40, z: 300 }], at: vec3(0, 0, 0), segments: 48, relief: { kind: "ribbed", count: 12, depthMm: 3, zMin: 0, zMax: 1 } } as Part;
+  const pos = partGeometry(bottle).getAttribute("position");
+  let most = 0;
+  for (let i = 0; i < pos.count; i++) most = Math.max(most, Math.hypot(pos.getX(i), pos.getZ(i)) * 1000 - 40);
+  assert(most > 2, `a zoned rib on a two-point profile is pressed (${most.toFixed(2)} mm out at most)`);
+}
+
+{
+  // …and its resampling adds no row inside the lip's own last segment: a 9 mm scalloped crown on a
+  // zoned bowl (Decor J251011) dropped by less than 2 mm when a row landed just under the rim (R3).
+  const bowl: Part = {
+    shape: "lathe", profile: [{ r: 0, z: 0 }, { r: 60, z: 10 }, { r: 140, z: 60 }, { r: 145, z: 90 }], at: vec3(0, 0, 0), segments: 48,
+    relief: { kind: "fluted", count: 24, depthMm: 3.2, rim: "scalloped", rimCount: 24, rimDepthMm: 9, zMin: 0.06, zMax: 0.98 },
+  } as Part;
+  const pos = partGeometry(bowl).getAttribute("position");
+  let low = Infinity;
+  for (let i = 0; i < pos.count; i++) if (Math.hypot(pos.getX(i), pos.getZ(i)) * 1000 > 144) low = Math.min(low, pos.getY(i) * 1000);
+  assert(90 - low > 8, `a zoned bowl's scalloped crown keeps its depth (${(90 - low).toFixed(2)} mm of 9)`);
+}
+
+{
+  // The same bowl listed TOP-DOWN (PR #89 review): its lip is its FIRST segment, and the resampling
+  // must leave it whole too, or the crown flattens as J251011's did.
+  const bowl: Part = {
+    shape: "lathe", profile: [{ r: 145, z: 90 }, { r: 140, z: 60 }, { r: 60, z: 10 }, { r: 0, z: 0 }], at: vec3(0, 0, 0), segments: 48,
+    relief: { kind: "fluted", count: 24, depthMm: 3.2, rim: "scalloped", rimCount: 24, rimDepthMm: 9, zMin: 0.06, zMax: 0.98 },
+  } as Part;
+  const pos = partGeometry(bowl).getAttribute("position");
+  let low = Infinity;
+  for (let i = 0; i < pos.count; i++) if (Math.hypot(pos.getX(i), pos.getZ(i)) * 1000 > 144) low = Math.min(low, pos.getY(i) * 1000);
+  assert(90 - low > 8, `a zoned bowl listed top-down keeps its scalloped crown (${(90 - low).toFixed(2)} mm of 9)`);
+}
+
+{
+  // A lathe and a blob in one cloth (Sami 224's feather drum, fix cycle 2 R1): the blob brings a
+  // vertex colour, the lathe none — the merge must keep both, never fall back to an empty geometry.
+  const drum = {
+    kind: "body",
+    id: "feathers",
+    material: { colour: "#ffffff", kind: "fabric" },
+    instances: [],
+    tag: { type: "item" },
+    parts: [
+      { shape: "lathe", profile: [{ r: 100, z: 0 }, { r: 100, z: 200 }], at: vec3(0, 0, 0) },
+      { shape: "blob", r: 30, at: vec3(100, 0, 100), seed: 3, lumps: 4, rough: 0.3, squash: 1.2 },
+    ],
+  } as unknown as BodyNode;
+  const lone = partGeometry(drum.parts[0]);
+  const lathePoints = (lone.index ? lone.toNonIndexed() : lone).getAttribute("position").count;
+  const built = bodyGeometry(drum);
+  const count = built[0]?.geometry.getAttribute("position")?.count ?? 0;
+  assert(built.length === 1 && count > lathePoints, `a lathe and a coloured blob in one material merge into one geometry holding both (${count} points, the lathe alone ${lathePoints})`);
+}
+
+{
+  // A tapered skirt's FOLDED surface (EVE-130, PR #97 review): the folds push the cloth in as well as
+  // out, so on a clamped table — a 120-deep banquet table's floor line is a thin loop — the front and
+  // back of the skirt must still never pass through each other (nor a small round's, its centre).
+  // Read off the built geometry, folds and all: row 0 of each column is its rim point.
+  const skirtPoints = (fp: Parameters<typeof clothBuild>[0]) => {
+    const part = clothBuild(fp, 750, 0, SKIRT_INSET_MM).skirt[0];
+    assert(part?.shape === "drape" && !!part.foot, `a ${JSON.stringify(fp)} has a tapered skirt`);
+    return partGeometry(part).getAttribute("position");
+  };
+  const crossing = (fp: Parameters<typeof clothBuild>[0], side: (rim: { x: number; y: number }, p: { x: number; y: number }) => number | null) => {
+    const pos = skirtPoints(fp);
+    // The grid is (rows + 1) × (N + 1); the first row is the rim, and its last point repeats its first.
+    let N = 1;
+    while (N < pos.count && !(Math.abs(pos.getX(N) - pos.getX(0)) < 1e-9 && Math.abs(pos.getZ(N) - pos.getZ(0)) < 1e-9 && Math.abs(pos.getY(N) - pos.getY(0)) < 1e-9)) N++;
+    const W = N + 1;
+    let worst = Infinity;
+    for (let i = 0; i < N; i++) {
+      const rim = { x: pos.getX(i) * 1000, y: pos.getZ(i) * 1000 };
+      for (let j = 1; j * W + i < pos.count; j++) {
+        const s = side(rim, { x: pos.getX(j * W + i) * 1000, y: pos.getZ(j * W + i) * 1000 });
+        if (s !== null) worst = Math.min(worst, s);
+      }
+    }
+    return worst;
+  };
+  // 240×120: the long sides' cloth stays on its own side of the centre line.
+  const banquet = crossing({ kind: "rect", widthMm: 2400, depthMm: 1200 }, (rim, p) => (Math.abs(rim.y) > 300 ? p.y * Math.sign(rim.y) : null));
+  assert(banquet > SKIRT_FOLD_CLEAR_MM / 2, `a 240×120's clamped skirt never folds through its other side (closest ${banquet.toFixed(1)} mm from the centre line)`);
+  // A small round: no fold reaches past the centre.
+  for (const d of [600, 300]) {
+    const round = crossing({ kind: "circle", diameterMm: d }, (rim, p) => (p.x * rim.x + p.y * rim.y) / Math.hypot(rim.x, rim.y));
+    assert(round > SKIRT_FOLD_CLEAR_MM / 2, `a ⌀${d / 10}'s clamped skirt never folds through its centre (closest ${round.toFixed(1)} mm)`);
+  }
+}
+
+if (failed) {
+  console.error(`${failed} check(s) failed`);
+  process.exit(1);
+}
 console.log("check:scene-geometry — ok");
 // Done: leave now. tsx runs this file as CommonJS, so three is loaded through its CJS entry, which
 // queues a deprecation notice for the next tick — exiting first keeps the output the check's own

@@ -37,7 +37,7 @@ export const RAIL_BUILT_INS: readonly string[] = [
 export const BUILT_IN_RUG = "builtin-rug";
 
 /** What the server answers a delete of a built-in with (lib/catalog/actions.ts removeProduct). */
-export const BUILT_IN_DELETE_REFUSAL = "פריט מובנה לא נמחק - אפשר לשנות בו כל שדה: שם, תמונה, מחיר וגוונים.";
+export const BUILT_IN_DELETE_REFUSAL = "פריט מובנה לא נמחק — אפשר לשנות בו כל שדה: שם, תמונה, מחיר וגוונים.";
 
 /** Is `id` a category whose one row is the studio's built-in (never offered for a new row)? */
 export function isBuiltInCategory(id: string | undefined): boolean {
@@ -52,7 +52,7 @@ export function isSupplierCategory(id: string | undefined): boolean {
 
 /** What a studio is told when it tries to file a stem (the marketplace's add, an import that skipped
  *  the form). */
-export const SUPPLIER_CATEGORY_REFUSAL = "פרחים חתוכים לא נוספים לקטלוג כפריט - בוחרים אותם בשורות המפרט של סידור פרחים.";
+export const SUPPLIER_CATEGORY_REFUSAL = "פרחים חתוכים לא נוספים לקטלוג כפריט — בוחרים אותם בשורות המפרט של סידור פרחים.";
 
 /** The categories a NEW row may be filed under. A supplier sells LED strips and cut roses and makes
  *  rows of any category; a studio has its one built-in row in each built-in-only category instead,
@@ -102,7 +102,7 @@ export function offeredCategories(
 
 /** What the server answers a NEW studio row in a built-in-only category with (lib/catalog/actions.ts
  *  saveProduct) — a request the forms never make. */
-export const BUILT_IN_CATEGORY_REFUSAL = "בקטגוריה הזו יש פריט מובנה אחד - עורכים אותו, ולא מוסיפים עוד.";
+export const BUILT_IN_CATEGORY_REFUSAL = "בקטגוריה הזו יש פריט מובנה אחד — עורכים אותו, ולא מוסיפים עוד.";
 
 /** May "שכפול" copy this row? Never a built-in, and never a row in a built-in-only category or a
  *  supplier's (a studio's old stem row) — a copy would be a new row of a category the studio cannot

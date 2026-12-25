@@ -25,8 +25,10 @@ import {
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import type { Product } from "@/lib/catalog/types";
 import { cleanFlowers } from "@/lib/catalog/flowers";
+import { flowerLineLabel } from "@/lib/catalog/flower-library";
 import { toProducts } from "@/lib/catalog/db-mapping";
 import { measureTotals, type MeasureContext, type MeasureUnit } from "@/lib/design-document/measure";
+import { settingRows } from "@/lib/design-document/setting-count";
 import { nearestWall, wallTrack } from "@/lib/studio/anchor";
 import { railLengthMm, railOf, sketchRailContext } from "@/lib/studio/rail";
 import { clothAreaMm2 } from "@/lib/studio/ceiling-cloth";
@@ -39,6 +41,7 @@ import { aisleBringsOf } from "@/lib/catalog/aisle";
 import type { VenueStructure } from "@/lib/venues/structure";
 import { grantedVenueIds } from "@/lib/venues/granted";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
+import { surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 import type { EventDemand, ProcurementItem, ProcurementLookup } from "./procurement";
 
 /** What an event row has to carry to be reduced. The callers select exactly these. */
@@ -114,7 +117,9 @@ function buildItemIndex(
           flowers.map((f) => {
             const key = derivedKey(id, `flower:${f.id}`);
             index.set(key, {
-              label: `${f.name} · ${product.name}`,
+              // The flower as the spec reads it — variety and stem length too. A label only: the
+              // length picks no supplier's product (spec 2026-12-15-flower-library, DECIDE 11).
+              label: `${flowerLineLabel(f)} · ${product.name}`,
               categoryLabel,
               stockKind: "consumable",
               supplierId: base.supplierId,
@@ -190,6 +195,8 @@ function serverMeasureContext(byVariant: Map<string, Product>, structure?: Venue
         }
       : undefined,
     unitOf: (variantId) => (byVariant.get(variantId)?.priceUnit ?? "unit") as MeasureUnit,
+    // A stage's rug surface runs down its flights (lib/design-document/stair-carpet.ts, EVE-126).
+    isCarpet: (variantId) => surfaceIsCarpet(byVariant.get(variantId)),
     // Along the wall — a drape round a bowed wall covers the arc, not the chord.
     wallLengthMm: structure ? (wallId) => wallTrack(structure, wallId)?.lengthMm : undefined,
     footprintMm: (variantId) => {
@@ -336,6 +343,9 @@ export async function assembleDemands(
       if (doc) {
         const ctx = serverMeasureContext(byVariant, structure, doc);
         const totals = measureTotals(doc, ctx);
+        // The place settings' studio pieces, their spares included — what the packing list loads
+        // (EVE-132); the venue's pieces are never bought.
+        for (const { variantId, quantity } of settingRows(doc)) totals.set(variantId, (totals.get(variantId) ?? 0) + quantity);
         for (const [variantId, quantity] of totals) rows.push({ variantId, quantity });
       }
 

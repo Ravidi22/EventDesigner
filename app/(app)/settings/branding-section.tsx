@@ -23,6 +23,7 @@ import {
 } from "@/lib/documents/style";
 import { docTheme, fontStack } from "@/lib/documents/theme";
 import { FoldRow } from "@/components/fold-row";
+import { ColourPopover } from "@/components/colour-picker";
 import { ImageField } from "@/components/image-field";
 import { segmentClass, segmentFrameClass } from "@/components/segmented";
 import { fieldLabelClassName } from "@/components/control";
@@ -137,7 +138,7 @@ export function BrandingSection({ initialSettings }: { initialSettings: Business
         <div className="min-w-0">
           <h2 className="font-display text-h2 text-ink">מיתוג מסמכים</h2>
           <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-ink-soft">
-            איך נראים ההצעה, חוברת ההפקה ודפי הצוות - בכל האירועים. השינויים נשמרים מיד ונכנסים למסמך הבא שמפיקים.
+            איך נראים ההצעה, חוברת ההפקה ודפי הצוות — בכל האירועים. השינויים נשמרים מיד ונכנסים למסמך הבא שמפיקים.
           </p>
         </div>
         <span className={"inline-flex shrink-0 items-center gap-1.5 text-caption text-muted transition-opacity " + (saved ? "opacity-100" : "opacity-0")}>
@@ -200,14 +201,18 @@ export function BrandingSection({ initialSettings }: { initialSettings: Business
                   </button>
                 ))}
               </div>
-              <label className="flex items-center gap-2">
+              <div className="flex items-center gap-2">
                 <span className="shrink-0 text-caption font-medium text-ink-soft">גוון מדויק</span>
-                <span className="flex h-8 flex-1 items-center gap-2 rounded-sm border border-border px-2.5" dir="ltr">
-                  <input type="color" value={style.accent} onChange={(e) => set("accent", e.target.value)} className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0" aria-label="בחירת גוון" />
-                  <span className="nums text-sm text-ink">{style.accent}</span>
+                {/* The app's colour picker (EVE-142); every move is a `set`, the save is debounced. The
+                    box is not `dir="ltr"` itself: the picker's panel opens inside it and reads RTL. */}
+                <span className="flex h-8 flex-1 items-center gap-2 rounded-sm border border-border px-2.5">
+                  <ColourPopover label="בחירת גוון" value={style.accent} onChange={(hex) => set("accent", hex)} swatchClassName="h-5 w-6" />
+                  <span dir="ltr" className="nums text-sm text-ink">
+                    {style.accent}
+                  </span>
                 </span>
-              </label>
-              <p className="text-caption leading-relaxed text-muted">בדפי הצוות הצבע הופך לדיו - הם מודפסים בשחור-לבן.</p>
+              </div>
+              <p className="text-caption leading-relaxed text-muted">בדפי הצוות הצבע הופך לדיו — הם מודפסים בשחור-לבן.</p>
             </>,
           )}
           {group(
@@ -229,7 +234,7 @@ export function BrandingSection({ initialSettings }: { initialSettings: Business
             TOKEN_LABELS.cover[style.cover],
             <>
               {seg("סגנון", "cover")}
-              {style.cover === "photo" && <p className="text-caption leading-relaxed text-muted">התמונה נבחרת בכל הצעה - מהגלריה של האירוע.</p>}
+              {style.cover === "photo" && <p className="text-caption leading-relaxed text-muted">התמונה נבחרת בכל הצעה — מהגלריה של האירוע.</p>}
             </>,
           )}
           {group("section", Heading, "כותרות אזור", TOKEN_LABELS.section[style.section], seg("סגנון", "section"))}
@@ -241,7 +246,7 @@ export function BrandingSection({ initialSettings }: { initialSettings: Business
             TOKEN_LABELS.prices[style.prices],
             <>
               {seg("סגנון", "prices")}
-              <p className="text-caption leading-relaxed text-muted">האם להציג מחירים לפי אזור - נקבע בכל הצעה, בעריכת ההצעה.</p>
+              <p className="text-caption leading-relaxed text-muted">האם להציג מחירים לפי אזור — נקבע בכל הצעה, בעריכת ההצעה.</p>
             </>,
           )}
           {group("paper", File, "נייר", TOKEN_LABELS.paper[style.paper], seg("רקע", "paper"))}

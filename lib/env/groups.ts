@@ -1,6 +1,6 @@
 // What a deployment's environment must hold — the pure half of `npm run env:check` (EVE-90).
 //
-// The app reads its variables in eight groups, and every group is all-or-nothing by design
+// The app reads its variables in nine groups, and every group is all-or-nothing by design
 // (lib/files/driver.ts, lib/email/config.ts, lib/google/config.ts, lib/bot-check/config.ts each fall back to "off" when one
 // of theirs is missing). That is right for a laptop and wrong for production, where "off" is
 // silent: email off means anyone signs up as any address and a password reset sends nothing; files
@@ -62,7 +62,10 @@ export const KNOWN_VARIABLES = [
   ...BOT_CHECK,
   "ACCESS_WAITLIST",
   "OPERATOR_EMAILS",
+  "AI_CONNECTIONS_BETA",
 ];
+
+const BUSINESS_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] {
   const out: Finding[] = [];
@@ -77,33 +80,33 @@ export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] 
   else if (production && LOCAL_HOSTS.includes(db.hostname)) say("database", "error", "DATABASE_URL points at this machine");
   else if (db.hostname.endsWith(".neon.tech") && !db.hostname.includes("-pooler")) {
     // A serverless function opens a connection per instance; the direct host runs out of them.
-    say("database", production ? "error" : "warn", "DATABASE_URL is Neon's DIRECT host - the app needs the pooled one (the host with -pooler in it); the direct host is for migrations (DIRECT_URL)");
+    say("database", production ? "error" : "warn", "DATABASE_URL is Neon's DIRECT host — the app needs the pooled one (the host with -pooler in it); the direct host is for migrations (DIRECT_URL)");
   } else say("database", "ok", "DATABASE_URL");
 
   // ── Auth ──────────────────────────────────────────────────────────────────────────────────────
   if (!set(env, "BETTER_AUTH_SECRET")) {
-    say("auth", production ? "error" : "warn", "BETTER_AUTH_SECRET is not set - Better Auth refuses to start in production without it");
+    say("auth", production ? "error" : "warn", "BETTER_AUTH_SECRET is not set — Better Auth refuses to start in production without it");
   } else if (env.BETTER_AUTH_SECRET!.trim().length < 32) {
     say("auth", "error", "BETTER_AUTH_SECRET is shorter than 32 characters");
   } else say("auth", "ok", "BETTER_AUTH_SECRET");
 
   // ── The app's own address ─────────────────────────────────────────────────────────────────────
   if (!set(env, "APP_URL")) {
-    say("address", production ? "error" : "off", "APP_URL is not set - every emailed link and the sign-in origin check are built from it");
+    say("address", production ? "error" : "off", "APP_URL is not set — every emailed link and the sign-in origin check are built from it");
   } else if (!app) say("address", "error", "APP_URL is not an address");
   else if (app.pathname !== "/" || app.search || app.hash) say("address", "error", "APP_URL must be an origin only: no path, no trailing text");
   else if (production && app.protocol !== "https:") say("address", "error", "APP_URL must be https in production");
   else if (production && LOCAL_HOSTS.includes(app.hostname)) say("address", "error", "APP_URL points at this machine");
-  else if (production && app.hostname.endsWith(".vercel.app")) say("address", "warn", "APP_URL is a vercel.app address - emailed links will carry it until the domain is live (EVE-15)");
+  else if (production && app.hostname.endsWith(".vercel.app")) say("address", "warn", "APP_URL is a vercel.app address — emailed links will carry it until the domain is live (EVE-15)");
   else say("address", "ok", "APP_URL");
 
   // ── Email ─────────────────────────────────────────────────────────────────────────────────────
   const emailMissing = missing(env, EMAIL);
   if (emailMissing.length === EMAIL.length) {
-    say("email", production ? "error" : "off", "email is off (RESEND_API_KEY, EMAIL_FROM) - sign-ups are not verified and a password reset sends nothing");
+    say("email", production ? "error" : "off", "email is off (RESEND_API_KEY, EMAIL_FROM) — sign-ups are not verified and a password reset sends nothing");
   } else if (emailMissing.length) say("email", "error", `email is half-set: missing ${emailMissing.join(", ")}`);
   else if (!ADDRESS.test(env.EMAIL_FROM!.trim())) say("email", "error", "EMAIL_FROM must be a bare address (noreply@your-domain), with no display name");
-  else if (!set(env, "APP_URL")) say("email", "error", "email is set but APP_URL is not - the app treats that as email off");
+  else if (!set(env, "APP_URL")) say("email", "error", "email is set but APP_URL is not — the app treats that as email off");
   else say("email", "ok", "RESEND_API_KEY, EMAIL_FROM");
 
   // ── Files ─────────────────────────────────────────────────────────────────────────────────────
@@ -111,19 +114,19 @@ export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] 
   const publicBase = urlOf(env.NEXT_PUBLIC_R2_PUBLIC_URL);
   const jurisdiction = env.R2_JURISDICTION?.trim().toLowerCase();
   if (filesMissing.length === FILES.length) {
-    say("files", production ? "error" : "off", "file storage is off (the five R2 variables) - uploads go to a local folder, which a hosted deployment does not keep");
+    say("files", production ? "error" : "off", "file storage is off (the five R2 variables) — uploads go to a local folder, which a hosted deployment does not keep");
   } else if (filesMissing.length) say("files", "error", `file storage is half-set: missing ${filesMissing.join(", ")}`);
   else if (!publicBase || publicBase.protocol !== "https:") say("files", "error", "NEXT_PUBLIC_R2_PUBLIC_URL is not an https address");
   else if (jurisdiction && !["eu", "fedramp"].includes(jurisdiction)) say("files", "error", "R2_JURISDICTION must be eu, fedramp or unset");
   else if (production && publicBase.hostname.endsWith(".r2.dev")) {
-    say("files", "warn", "NEXT_PUBLIC_R2_PUBLIC_URL is the bucket's r2.dev address - rate-limited and uncached; move to the media domain (EVE-92)");
+    say("files", "warn", "NEXT_PUBLIC_R2_PUBLIC_URL is the bucket's r2.dev address — rate-limited and uncached; move to the media domain (EVE-92)");
   } else say("files", "ok", "R2 (five variables)");
 
   const retiredRaw = (env.NEXT_PUBLIC_R2_RETIRED_URLS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   if (retiredRaw.length) {
     const retired = parseBases(env.NEXT_PUBLIC_R2_RETIRED_URLS);
     const current = env.NEXT_PUBLIC_R2_PUBLIC_URL?.trim().replace(/\/+$/, "");
-    if (retired.length !== retiredRaw.length) say("files", "error", "NEXT_PUBLIC_R2_RETIRED_URLS holds an entry that is not an https address - it retires nothing");
+    if (retired.length !== retiredRaw.length) say("files", "error", "NEXT_PUBLIC_R2_RETIRED_URLS holds an entry that is not an https address — it retires nothing");
     else if (current && retired.includes(current)) say("files", "warn", "NEXT_PUBLIC_R2_RETIRED_URLS lists the address files are served from now");
     else say("files", "ok", `NEXT_PUBLIC_R2_RETIRED_URLS (${retired.length})`);
   }
@@ -141,30 +144,40 @@ export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] 
   // ── The bot check (lib/bot-check/, EVE-21) ────────────────────────────────────────────────────
   const botMissing = missing(env, BOT_CHECK);
   if (botMissing.length === BOT_CHECK.length) {
-    say("bot-check", production ? "warn" : "off", "the bot check is off (NEXT_PUBLIC_TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY) - a script can post sign-ups and reset requests");
+    say("bot-check", production ? "warn" : "off", "the bot check is off (NEXT_PUBLIC_TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY) — a script can post sign-ups and reset requests");
   } else if (botMissing.length) {
-    say("bot-check", "error", `the bot check is half-set: missing ${botMissing.join(", ")} - the app treats that as off`);
+    say("bot-check", "error", `the bot check is half-set: missing ${botMissing.join(", ")} — the app treats that as off`);
   } else if (cleanEnv(env.TURNSTILE_SECRET_KEY) === cleanEnv(env.NEXT_PUBLIC_TURNSTILE_SITE_KEY)) {
-    say("bot-check", "error", "TURNSTILE_SECRET_KEY holds the same value as the site key - paste the SECRET key from the widget's page");
+    say("bot-check", "error", "TURNSTILE_SECRET_KEY holds the same value as the site key — paste the SECRET key from the widget's page");
   } else if (isTestSecret(cleanEnv(env.TURNSTILE_SECRET_KEY))) {
-    say("bot-check", production ? "error" : "ok", production ? "TURNSTILE_SECRET_KEY is one of Cloudflare's TEST secrets - the check passes (or refuses) everyone; use the widget's real secret" : "Turnstile with Cloudflare's test keys");
+    say("bot-check", production ? "error" : "ok", production ? "TURNSTILE_SECRET_KEY is one of Cloudflare's TEST secrets — the check passes (or refuses) everyone; use the widget's real secret" : "Turnstile with Cloudflare's test keys");
   } else say("bot-check", "ok", "Turnstile (two keys)");
 
   // ── The waitlist (lib/access/, spec 2026-12-04) ─────────────────────────────────────────────────
   const waitlistOn = waitlistArmed(env.ACCESS_WAITLIST);
   const operators = operatorEmails(env.OPERATOR_EMAILS);
   if (!waitlistOn) {
-    say("access", production ? "warn" : "off", "the waitlist is off (ACCESS_WAITLIST) - anyone who signs up opens a business at once");
+    say("access", production ? "warn" : "off", "the waitlist is off (ACCESS_WAITLIST) — anyone who signs up opens a business at once");
   } else if (operators.size === 0) {
-    say("access", "error", "ACCESS_WAITLIST is on but OPERATOR_EMAILS names nobody - every request would wait forever");
-  } else say("access", "ok", `waitlist on, ${operators.size} operator(s) - each address must already have an account there`);
+    say("access", "error", "ACCESS_WAITLIST is on but OPERATOR_EMAILS names nobody — every request would wait forever");
+  } else say("access", "ok", `waitlist on, ${operators.size} operator(s) — each address must already have an account there`);
+
+  // ── AI connections' beta (lib/ai-connections/rules.ts betaAllows, EVE-117) ─────────────────────
+  // Unset is NOBODY, by design — "off" is a decision, never a fault. A word that is not a business id
+  // (a name, an email) opens nothing, which is the one mistake worth stopping here.
+  const beta = (cleanEnv(env.AI_CONNECTIONS_BETA) ?? "").split(/[\s,;]+/).filter(Boolean);
+  const notIds = beta.filter((v) => v.toLowerCase() !== "all" && !BUSINESS_ID.test(v));
+  if (beta.length === 0) say("ai-beta", "off", "AI connections are closed to every business (AI_CONNECTIONS_BETA)");
+  else if (notIds.length) say("ai-beta", "error", `AI_CONNECTIONS_BETA holds ${notIds.length} value(s) that are not a business id or "all" — they open nothing`);
+  else if (beta.some((v) => v.toLowerCase() === "all")) say("ai-beta", "ok", "AI connections open to every business");
+  else say("ai-beta", "ok", `AI connections open to ${beta.length} business(es)`);
 
   // ── What a paste left round a value ───────────────────────────────────────────────────────────
   // Said for every variable, cleaned by its reader or not: a secret with a line break after it
   // works until the day somebody types the same secret somewhere else without one.
   const stray = KNOWN_VARIABLES.filter((name) => hasStrayEdge(env[name]));
   if (stray.length) {
-    say("spacing", "warn", `a space, a line break or an invisible character at an end of: ${stray.join(", ")} - clear the field and type the value again`);
+    say("spacing", "warn", `a space, a line break or an invisible character at an end of: ${stray.join(", ")} — clear the field and type the value again`);
   }
 
   return out;

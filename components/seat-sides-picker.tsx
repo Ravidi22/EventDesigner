@@ -58,7 +58,7 @@ export function SeatSidesPicker({
       viewBox={`${-extent.w / 2} ${-extent.h / 2} ${extent.w} ${extent.h}`}
       className={"select-none " + className}
       role="group"
-      aria-label="צדדי השולחן - לחיצה על צד חוסמת אותו לישיבה או פותחת אותו"
+      aria-label="צדדי השולחן — לחיצה על צד חוסמת אותו לישיבה או פותחת אותו"
     >
       <g transform={[rotation ? `rotate(${rotation})` : "", mirrored ? "scale(-1 1)" : ""].filter(Boolean).join(" ") || undefined}>
         <SeatChairs seats={chairs} />

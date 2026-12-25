@@ -90,7 +90,7 @@ export function ClosedScreen({
       }
       footer={
         <div className="flex items-center justify-between gap-3">
-          <span>{owner ? "פתיחה מחדש מחזירה את הכל כמו שהיה, לכל הצוות." : "שאלות על העסק - לבעלים."}</span>
+          <span>{owner ? "פתיחה מחדש מחזירה את הכל כמו שהיה, לכל הצוות." : "שאלות על העסק — לבעלים."}</span>
           {signOutLink}
         </div>
       }

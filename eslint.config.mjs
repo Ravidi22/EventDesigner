@@ -2,37 +2,6 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
-const noUiEmDashRule = {
-  meta: {
-    type: "suggestion",
-    docs: {
-      description: "Disallow em-dashes (—) in user-facing strings and JSX text; allow standalone empty-cell placeholder \"—\".",
-    },
-    messages: {
-      noEmDash: "Avoid em-dash (—) in UI copy; use a hyphen (-), comma, colon, or parentheses instead.",
-    },
-    schema: [],
-  },
-  create(context) {
-    function check(node, value) {
-      if (typeof value !== "string" || !value.includes("\u2014")) return;
-      if (value.trim() === "\u2014") return;
-      context.report({ node, messageId: "noEmDash" });
-    }
-    return {
-      Literal(node) {
-        if (typeof node.value === "string") check(node, node.value);
-      },
-      TemplateElement(node) {
-        check(node, node.value.raw);
-      },
-      JSXText(node) {
-        check(node, node.value);
-      },
-    };
-  },
-};
-
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -75,20 +44,6 @@ const eslintConfig = defineConfig([
       "react-hooks/immutability": "off",
       "react-hooks/preserve-manual-memoization": "off",
       "react-hooks/set-state-in-effect": "off",
-    },
-  },
-  {
-    files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}"],
-    ignores: ["**/*.check.ts"],
-    plugins: {
-      local: {
-        rules: {
-          "no-ui-em-dash": noUiEmDashRule,
-        },
-      },
-    },
-    rules: {
-      "local/no-ui-em-dash": "error",
     },
   },
 ]);

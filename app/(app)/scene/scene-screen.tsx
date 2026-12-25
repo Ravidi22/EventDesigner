@@ -109,7 +109,8 @@ export function SceneScreen({
   const plan: EventPlan = useMemo(() => (workspace ? eventPlan(event, workspace.geometry) : EMPTY_PLAN), [workspace, event]);
   const structure = useMemo(() => arrangedStructure(plan.structure, doc), [plan, doc]);
 
-  // THE CLIENT VIEW — the client's curated camera and bar, the panel put away. It also builds the
+  // THE CLIENT VIEW — the client's camera and bar, the panel put away. Since 2026-12-24 (EVE-47) the
+  // client's camera is the FREE one (components/scene/client-scene-view.tsx), so this one is too. It also builds the
   // scene without the designer's marks (labels, missing stage pieces): it is meant to show exactly
   // what the client sees.
   const [client, setClient] = useState(meeting);
@@ -142,7 +143,7 @@ export function SceneScreen({
   const [chosen, setChosen] = useState<string | null>(null);
   const [recentre, setRecentre] = useState(0);
   const [playing, setPlaying] = useState(false);
-  // The curated camera always stands somewhere: the chosen viewpoint, else the first. The designer's
+  // The client view always stands somewhere: the chosen viewpoint, else the first. The designer's
   // camera may stand nowhere in particular (it opens on the overview and orbits freely).
   const activeId = chosen && viewpoints.some((v) => v.id === chosen) ? chosen : curated ? (viewpoints[0]?.id ?? null) : null;
 
@@ -278,7 +279,7 @@ export function SceneScreen({
         checked={settings.tableware !== false}
         onChange={(on) => setSettings((s) => ({ ...s, tableware: on ? undefined : false }))}
         label="כלי שולחן להמחשה"
-        hint="צלחות, כוסות וסכו״ם בכל מקום ישיבה - להמחשה בלבד, לא נספרים ולא נכנסים להצעה."
+        hint="צלחות, כוסות וסכו״ם בכל מקום ישיבה — להמחשה בלבד, לא נספרים ולא נכנסים להצעה."
       />,
     ),
     ...(event && !meeting
@@ -319,7 +320,7 @@ export function SceneScreen({
           <LazySceneViewer
             scene={scene}
             settings={settings}
-            mode={curated ? "curated" : "author"}
+            mode="author"
             author={!curated}
             device={device}
             viewpoints={viewpoints}
@@ -330,7 +331,11 @@ export function SceneScreen({
             playing={playing}
             onTourStep={onTourStep}
             onTourEnd={onTourEnd}
-            onLeave={onLeave}
+            // The client view keeps its viewpoint when the camera is moved by hand: cleared, `activeId`
+            // would fall back to the FIRST viewpoint and fly there. Its chip tapped again flies back.
+            onLeave={curated ? undefined : onLeave}
+            // …and lands stepped back on an upright canvas, as the client's does.
+            stepBackUpright={curated}
             onCamera={onCamera}
             onHandle={meeting || crew ? undefined : setHandle}
             hidden={exportOpen}
@@ -347,10 +352,10 @@ export function SceneScreen({
         )}
         <FloatStrip
           under={
-            scene && empty ? <span className="rounded-pill bg-surface/90 px-3 py-1 text-xs text-muted shadow-lifted">אין עדיין סקיצה לאירוע - זו דוגמה</span> : undefined
+            scene && empty ? <span className="rounded-pill bg-surface/90 px-3 py-1 text-xs text-muted shadow-lifted">אין עדיין סקיצה לאירוע — זו דוגמה</span> : undefined
           }
         >
-          <CameraLabel curated={curated} />
+          <CameraLabel client={curated} />
           <StripDivider />
           <ClientChip on={client} onChange={setClientView} />
         </FloatStrip>

@@ -143,7 +143,7 @@ export function ImageField({
           ) : uploading ? (
             <p className="text-ink-soft">מעלה…</p>
           ) : (
-            <p className="text-muted">{hint ?? "JPG, PNG, WebP או AVIF - עד 25MB."}</p>
+            <p className="text-muted">{hint ?? "JPG, PNG, WebP או AVIF — עד 25MB."}</p>
           )}
         </div>
       </div>

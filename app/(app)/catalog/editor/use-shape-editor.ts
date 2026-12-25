@@ -208,7 +208,7 @@ export function useShapeEditor(
     const lost = next ? promotionLoss(next) : [];
     editShapes((l) => l.filter((s) => !ids.includes(s.id)));
     setSel([]);
-    if (next && lost.length) showHint(`${shapeName(next).replace(/ \d+$/, "")} היא עכשיו הבסיס - עומדת על הרצפה בגובה הפריט, בלי ${lost.join(", ")}. Ctrl+Z מחזיר.`, 6000);
+    if (next && lost.length) showHint(`${shapeName(next).replace(/ \d+$/, "")} היא עכשיו הבסיס — עומדת על הרצפה בגובה הפריט, בלי ${lost.join(", ")}. Ctrl+Z מחזיר.`, 6000);
   };
   const addCopies = (list: ShapePart[]) => {
     const copies = list.map((s) => ({ ...s, id: crypto.randomUUID() }));
@@ -291,7 +291,7 @@ export function useShapeEditor(
         const i = shapes.indexOf(part);
         const box = elevationBoxes(shapes, draft.dimensions.heightMm ?? 0, "front")[i];
         if (!box?.front?.asItself) {
-          showHint("כדי לערוך את קווי הצורה היא צריכה לפנות לחזית - בלי סיבוב ובלי כיפוף");
+          showHint("כדי לערוך את קווי הצורה היא צריכה לפנות לחזית — בלי סיבוב ובלי כיפוף");
           return;
         }
         const face = frontFace(part.shape, { ...part, hollow: undefined }).pieces[0];
@@ -346,6 +346,7 @@ export function useShapeEditor(
         ring: undefined,
         faceTurnDeg: undefined,
         hollow: open ? undefined : old.hollow && !sameSides ? hollowAcross(old.hollow, "custom") : old.hollow,
+        infill: open ? undefined : old.infill,
         x: drawnF.x,
         zMm: shapes.indexOf(old) === 0 ? undefined : drawnF.zMm,
       };
@@ -363,6 +364,7 @@ export function useShapeEditor(
         edgeCurves: undefined,
         open: undefined,
         hollow: undefined,
+        infill: undefined,
         diameterMm: undefined,
         arc: undefined,
         ring: undefined,
@@ -394,7 +396,7 @@ export function useShapeEditor(
     // they would open other sides, so only the band and the entrance come across.
     const sameSides = old.hollow && placedPartOutline(old).outline.length === partEd.outline.length;
     const hollow = open ? undefined : old.hollow && !sameSides ? hollowAcross(old.hollow, "custom") : old.hollow;
-    return shapes.map((p) => (p.id === old.id ? { ...old, ...drawnShape, hollow } : p));
+    return shapes.map((p) => (p.id === old.id ? { ...old, ...drawnShape, hollow, ...(open ? { infill: undefined } : {}) } : p));
   };
   const finishDrawing = () => {
     if (!drawingPart) return;

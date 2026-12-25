@@ -1,5 +1,7 @@
 "use client";
 
+import { ColourPopover } from "./colour-picker";
+
 // The colour of a shade, in the two forms the app needs it: a dot that shows one (`Swatch`) and a
 // control that sets one (`SwatchField`).
 //
@@ -29,10 +31,10 @@ export function Swatch({
   );
 }
 
-/** Sets one shade's colour. The native colour input is the picker — it is the one control every
- *  platform already gives people, eyedropper included — kept invisible behind the swatch so the
- *  swatch itself is the button. Clearing is its own affordance: a colour input can't express
- *  "none", and a shade that is a size rather than a colour should be able to say so. */
+/** Sets one shade's colour. The swatch itself is the button: it opens the app's colour picker
+ *  (components/colour-picker.tsx — names, saved, recent, the full picker, the eyedropper where the
+ *  browser has one; EVE-142). Clearing is its own affordance: a picker can't express "none", and a
+ *  shade that is a size rather than a colour should be able to say so. */
 export function SwatchField({
   value,
   onChange,
@@ -44,24 +46,19 @@ export function SwatchField({
 }) {
   return (
     <span className="relative inline-flex shrink-0 items-center">
-      <label
-        className="relative cursor-pointer rounded-md border border-border p-1 transition-colors hover:border-accent-line focus-within:border-accent focus-within:ring-2 focus-within:ring-accent-tint"
-        title={label}
+      <ColourPopover
+        label={label}
+        value={value}
+        onChange={onChange}
+        triggerClassName="block cursor-pointer rounded-md border border-border p-1 transition-colors hover:border-accent-line focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-tint aria-expanded:border-accent aria-expanded:ring-2 aria-expanded:ring-accent-tint"
       >
         <Swatch color={value} size={20} />
-        <input
-          type="color"
-          value={value ?? "#c9a227"}
-          onChange={(e) => onChange(e.target.value)}
-          aria-label={label}
-          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-        />
-      </label>
+      </ColourPopover>
       {value && (
         <button
           type="button"
           onClick={() => onChange(undefined)}
-          aria-label={`ניקוי הצבע - ${label}`}
+          aria-label={`ניקוי הצבע — ${label}`}
           title="ללא צבע"
           className="absolute -end-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border border-border bg-surface text-[10px] leading-none text-muted transition-colors hover:text-alert-ink"
         >

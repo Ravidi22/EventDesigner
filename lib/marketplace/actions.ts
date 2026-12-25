@@ -24,6 +24,7 @@ import { toProducts, toProductRow, toVariantRows } from "@/lib/catalog/db-mappin
 import type { Product } from "@/lib/catalog/types";
 import { remapShadeKeys } from "@/lib/catalog/finish";
 import { appearanceFileUrls, mapAppearanceFiles } from "@/lib/catalog/appearance-files";
+import { withCleanPieceDesign } from "@/lib/catalog/piece-look";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { SUPPLIER_CATEGORY_REFUSAL, isSupplierCategory } from "@/lib/catalog/built-in";
 import { knownFlowerOfProduct, type KnownFlower } from "@/lib/catalog/flowers";
@@ -244,7 +245,8 @@ export async function addToCatalog(sourceProductId: string): Promise<{ productId
   await Promise.all(
     [...new Set(appearanceFileUrls(remapped))].map(async (url) => copiedFiles.set(url, await copyFileInto(url, organizationId, "product").catch(() => null))),
   );
-  const copy: Product = {
+  // A setting piece's design is cleaned as a save would (EVE-147): the copy is never sent through one.
+  const copy: Product = withCleanPieceDesign({
     ...copyable,
     id,
     appearance: mapAppearanceFiles(remapped, (url) => copiedFiles.get(url) ?? null),
@@ -262,7 +264,7 @@ export async function addToCatalog(sourceProductId: string): Promise<{ productId
     sourceProductId: source.id,
     sourceOrgId: source.organizationId,
     variants,
-  };
+  });
 
   await database.transaction(async (tx) => {
     await tx.insert(products).values({ ...toProductRow(copy, organizationId), syncedAt: new Date() });

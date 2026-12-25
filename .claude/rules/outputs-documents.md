@@ -27,6 +27,8 @@ paths:
   - The foot never scrolls (`EndPanel foot`, `PanelFoot`): ONE gradient action.
   - /scene: the drawer only configures; `useSceneLink` (share-panel.tsx) is ONE state for the group and the foot.
 
+- **The drawers' put-away pucks stand at the TOP on /outputs, solid (EVE-122, 2026-12-16).** Both go through `PanelPuck` (components/end-panel.tsx) with `at="top"` (`top-[18px]`, level with `FloatStrip`); canvases keep `at="middle"` — PlanCanvas's strip holds their top-end corner. The rail put away has the end panel's top expand button, not a puck. `EndPanel` derives `at` from `screen` (no prop), so skeleton and screen cannot differ; /scene keeps "middle" only because it was not reported.
+
 - **The placement map prints as a production SET, not one drawing**
   - One sheet per zone (`lib/outputs/zone-sheets.ts`, `check:zone-sheets`): each item on exactly one sheet; the doc is filtered, never renumbered.
   - Kit letters (`lib/outputs/table-kits.ts`, `check:table-kits`) are figured over the WHOLE event.
@@ -37,14 +39,17 @@ paths:
   - Chairs are drawn BEFORE tables in ONE floor stack, `autoStack` applied to the whole floor at print time.
   - A table's chair is packed by `packingList(…, chairOf)` — deliberately NOT in `measureTotals`, so the quote is unchanged.
   - Chairs-sheet labels are ONE stack centred on the label point, never separate layers.
+  - Place settings: packed by SEATS + spares, one quote line per distinct setting, a crew card per kind — `.claude/rules/place-settings.md`.
   - שחור-לבן is its own drawing (`MONO` in placement-map.tsx), not the colour one greyed.
   - Setting-out chains (`lib/outputs/setting-out.ts`, `check:setting-out`) refuse a scatter.
 
 - **The quote is read by AREA, written for a client, and sent as a PDF built in the browser**
   - Sections are DERIVED (`lib/outputs/quote-sections.ts`, `check:quote-sections`). Never group the quote by catalog category, list table rows, or print a deck size — sizes never reach a client.
   - The tables themselves are NOT quoted (venue furniture); a stage is ONE line; chairs are ONE line per chair kind.
+  - A placed COMPOSITE is ONE line of its row (`compositeLines`, `splitComposites` first): package price ± what changed on that copy (diffed `roomless`; its line keyed by the copy), else its parts' sum (`roomless`); in the zone holding most of it. The packing list: one row + `parts`.
   - The designer's choices are a `QuoteLayout` (`lib/quotes/layout.ts`, `check:quote-layout`), compared with `layoutSignature`, never JSON.stringify. The typed final price's gap from the list sum is the discount, always printed when prices that must add up are shown.
   - It autosaves to `quote_drafts` and is copied into `issued_quotes.layout` on issue; a draft row must never be read as a sent quote.
+  - The draft has a REVISION (its `updated_at` in ms, moved on ≥ 1 ms per write — `lib/quotes/draft-write.ts`, EVE-154): the screen's autosave and an AI's `update_quote_draft` both write AT the revision they read; a clash is refused (`conflict`) — the screen reloads with a notice and drops the edit queued behind it, the AI answers `DRAFT_MOVED`. Saves AND the screen's read go through ONE queue per tab (`lib/quotes/draft-queue.ts`, `check:draft-queue`), which reads what to send when a save's turn comes, never when it was asked for; ISSUING is written at the revision too: `issueQuote(…, draftRevision)` writes the issued layout as the draft AT it, in one transaction with the issued row, and a refusal issues and seals nothing. Until the event's draft is read the panel is locked and share / download / print wait. `since` and `draftRevision` are required. `db:verify:ai-connections` holds both orders, the "" race and the stale-tab issue.
   - The event's TYPE is the event's (`events.event_type`) — never a quote setting.
   - The CLIENT VIEW (default) shows the pages and the share button only — no list sum, no warnings, no tools.
   - Pages are A4 `<section data-quote-page>` boxes packed by `paginate` (`check:paginate`). The sketch is drawn only on the page — the hidden measuring column gets a box of its height, or a second copy's SVG ids capture the url(#…) references.

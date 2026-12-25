@@ -581,8 +581,8 @@ export async function deleteVenue(id: string): Promise<Venue[] | { error: string
     return {
       error:
         eventCount === 1
-          ? "יש במתחם אירוע אחד - יש למחוק אותו לפני מחיקת המתחם"
-          : `יש במתחם ${eventCount} אירועים - יש למחוק אותם לפני מחיקת המתחם`,
+          ? "יש במתחם אירוע אחד — יש למחוק אותו לפני מחיקת המתחם"
+          : `יש במתחם ${eventCount} אירועים — יש למחוק אותם לפני מחיקת המתחם`,
       eventCount,
     };
   }
@@ -718,7 +718,7 @@ export async function shareVenue(input: {
       .where(and(eq(users.email, address), eq(users.kind, "studio")))
       .limit(1);
     if (other?.organizationId === actor.organizationId) {
-      return { error: "האדם הזה חבר בסטודיו - יש לשתף אותו כחבר צוות", grants: await grantsOf(venueId) };
+      return { error: "האדם הזה חבר בסטודיו — יש לשתף אותו כחבר צוות", grants: await grantsOf(venueId) };
     }
     if (other?.organizationId) {
       granteeOrgId = other.organizationId;

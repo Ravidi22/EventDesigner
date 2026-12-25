@@ -472,7 +472,7 @@ export function VenueSwitcher({
       <ConfirmDialog
         open={!!pendingDelete}
         title={`למחוק את המתחם "${pendingDelete?.name ?? ""}"?`}
-        body="כל המידע המקושר למתחם זה יימחק - השרטוט, האזורים וההרשאות שניתנו עליו. האם למחוק בכל זאת?"
+        body="כל המידע המקושר למתחם זה יימחק — השרטוט, האזורים וההרשאות שניתנו עליו. האם למחוק בכל זאת?"
         confirmLabel="מחיקה"
         onConfirm={confirmDelete}
         onClose={() => setPendingDelete(null)}

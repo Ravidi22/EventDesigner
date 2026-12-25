@@ -1,0 +1,468 @@
+// The flower library's plant models (spec 2026-12-15-flower-library §1, steps 2 and 5): each modelled
+// plant as it grows — its head, a sprig of a green, and the whole cut stem — built of petals, leaves and
+// tubes into ONE vertex-shaded mesh per material (the heads in the flower's colour, the green parts
+// in the green's, and an ACCENT in the plant's own colour — a lily's anthers, a sunflower's disc, a
+// pomegranate's fruit: PLANT_ACCENT). Pure numbers in the plan frame (mm, z up), the same every time for the same seed;
+// components/scene/scene-geometry.ts draws them as a "bloom" Part (`form` plant-head / plant-sprig /
+// plant-stem / plant-stem-green / plant-stem-accent, plant-head-accent / plant-sprig-accent, `plant` its
+// library id). Batch 1 is here; batch 2 is ./plant-mesh-2.ts, batch 3 (the greenery) ./plant-mesh-3.ts; the
+// kit they are built with, ./plant-kit.ts.
+//
+// Judged against בוקי's photographs on the batch's board (docs/superpowers/specs/2026-12-15-flower-
+// library/plants.md) — photographs are references only, never textures (DECIDE 2).
+//
+//   head   — about its CENTRE, opening up +z, its widest ring `r` (as ./flowers.ts bloomMesh): what an
+//            automatic arrangement lays on its dome (DECIDE 12).
+//   sprig  — a green's sprig from the origin along +x, rising and arching over, `len` long: what an
+//            automatic arrangement lays where it laid one leaf.
+//   stem   — the whole cut stem standing up +z from the origin, `len` tall: a stem product (a supplier's
+//            "ורד אוולנש 60 ס״מ") and, from step 3, every placed stem.
+import { type BloomMesh, emptyMesh, normalise, petalInto, ring, rng } from "./petals";
+import {
+  add,
+  along,
+  arc,
+  across,
+  ballInto,
+  budAt,
+  cross,
+  floret,
+  GOLDEN,
+  type HeadBuilder,
+  headAt,
+  headMeshOf,
+  leafInto,
+  mul,
+  P,
+  placeInto,
+  pompom,
+  singleHead,
+  spray,
+  type SprigBuilder,
+  type StemBuilder,
+  type StemMesh,
+  sub,
+  tubeInto,
+  unit,
+  type V3,
+  Z,
+} from "./plant-kit";
+import { ACCENTS_2, HEADS_2, SPRIGS_2, STEMS_2 } from "./plant-mesh-2";
+import { ACCENTS_3, HEADS_3, SPRIGS_3, STEMS_3 } from "./plant-mesh-3";
+
+export type { StemMesh } from "./plant-kit";
+
+// --- the heads (about the origin, opening up +z; normalised by the caller) ---------------------------
+
+/** A hybrid tea rose (ורד, "אוולנש"): a high spiralled centre in rings that open outward, the outer
+ *  petals broad and rolled back to a point at their tips. */
+function hybridTea(m: BloomMesh, rnd: () => number): void {
+  ring(m, 3, 0, rnd, P({ base: 0.02, z0: 0.26, len: 0.5, wid: 0.28, open: 0, curl: -0.1, cup: 1.2, twist: 0.06, rows: 4, dark: 0.55, light: 0.82 }));
+  ring(m, 4, GOLDEN, rnd, P({ base: 0.06, z0: 0.12, len: 0.6, wid: 0.38, open: 0.08, cup: 1.0, twist: 0.05, dark: 0.6, light: 0.88 }));
+  ring(m, 5, 2 * GOLDEN, rnd, P({ base: 0.1, z0: 0, len: 0.7, wid: 0.48, open: 0.2, curl: 0.35, cup: 0.85, twist: 0.05, dark: 0.66, light: 0.95 }));
+  ring(m, 5, 3 * GOLDEN, rnd, P({ base: 0.13, z0: -0.12, len: 0.78, wid: 0.55, open: 0.35, curl: 0.9, cup: 0.7, twist: 0.05, dark: 0.7, light: 1 }));
+  ring(m, 5, 4 * GOLDEN, rnd, P({ base: 0.15, z0: -0.22, len: 0.78, wid: 0.58, open: 0.55, curl: 1.2, cup: 0.55, twist: 0.05, dark: 0.72, light: 0.98 }));
+}
+
+/** A spray rose's small head: fewer petals, open wider, a little bud at its heart. */
+function sprayRose(m: BloomMesh, rnd: () => number): void {
+  ring(m, 3, 0, rnd, P({ base: 0.02, z0: 0.2, len: 0.42, wid: 0.3, open: 0.02, cup: 1.1, twist: 0.08, rows: 4, dark: 0.58, light: 0.85 }));
+  ring(m, 5, GOLDEN, rnd, P({ base: 0.07, z0: 0.06, len: 0.6, wid: 0.46, open: 0.25, curl: 0.5, cup: 0.8, twist: 0.06, dark: 0.64, light: 0.95 }));
+  ring(m, 6, 2 * GOLDEN, rnd, P({ base: 0.12, z0: -0.08, len: 0.66, wid: 0.52, open: 0.55, curl: 1.0, cup: 0.6, dark: 0.7, light: 1 }));
+  ring(m, 5, 3 * GOLDEN, rnd, P({ base: 0.15, z0: -0.16, len: 0.6, wid: 0.5, open: 0.9, curl: 0.8, cup: 0.45, dark: 0.72, light: 0.97 }));
+}
+
+/** An English (garden) rose (ורד אנגלי): a shallow bowl of broad petals packed with many short ones,
+ *  its top flat and quartered rather than a high centre. */
+function gardenRose(m: BloomMesh, rnd: () => number): void {
+  ring(m, 5, 0.3, rnd, P({ base: 0.16, z0: -0.12, len: 0.62, wid: 0.56, open: 1.12, curl: 0.3, cup: 0.45, dark: 0.7, light: 0.98 }));
+  ring(m, 6, 0, rnd, P({ base: 0.1, z0: -0.05, len: 0.62, wid: 0.6, open: 0.55, curl: -0.3, cup: 0.7, twist: 0.1, dark: 0.66, light: 0.98 }));
+  const inner: [n: number, base: number, open: number][] = [
+    [10, 0.3, 1.0],
+    [9, 0.22, 0.75],
+    [8, 0.14, 0.5],
+    [7, 0.07, 0.3],
+    [5, 0.02, 0.15],
+  ];
+  inner.forEach(([n, base, open], i) => {
+    ring(m, n, i * GOLDEN, rnd, P({ base, z0: 0.3 - 0.02 * i, len: 0.24, wid: 0.22, open, curl: -0.5, cup: 0.95, twist: 0.4, wave: 0.18, rows: 3, dark: 0.58, light: 0.9 }));
+  });
+}
+
+/** A peony (פיאוני) at its full: broad guard petals cupping a crumpled ball of ruffled ones. */
+function peony(m: BloomMesh, rnd: () => number): void {
+  // The guard petals cup the ball from below and round its side.
+  ring(m, 6, 0, rnd, P({ base: 0.16, z0: -0.28, len: 0.72, wid: 0.62, open: 0.6, curl: -0.4, cup: 0.85, twist: 0.08, wave: 0.1, dark: 0.66, light: 1 }));
+  // The bomb: forty small crumpled petals filling it, curling in.
+  for (let k = 0; k < 5; k++) {
+    ring(m, 8, k * GOLDEN, rnd, P({ base: 0.02 + 0.05 * k, z0: 0.24 - 0.09 * k, len: 0.4, wid: 0.3, open: 0.05 + 0.18 * k, curl: -0.7, cup: 0.95, twist: 0.6, wave: 0.3, waves: 4, rows: 4, cols: 5, dark: 0.6 + 0.04 * k, light: 0.95 }));
+  }
+}
+
+/** A double lisianthus (ליזיאנטוס): a ruffled cup, its petals spiralled and frilled at the edge. */
+function lisianthus(m: BloomMesh, rnd: () => number): void {
+  ring(m, 5, 0, rnd, P({ base: 0.03, z0: 0.12, len: 0.5, wid: 0.42, open: 0.15, cup: 1, twist: 0.5, wave: 0.2, cols: 7, dark: 0.62, light: 0.9 }));
+  ring(m, 5, GOLDEN, rnd, P({ base: 0.07, z0: 0.0, len: 0.66, wid: 0.55, open: 0.45, curl: 0.2, cup: 0.75, twist: 0.4, wave: 0.22, cols: 7, dark: 0.68, light: 0.97 }));
+  ring(m, 5, 2 * GOLDEN, rnd, P({ base: 0.1, z0: -0.1, len: 0.76, wid: 0.62, open: 0.72, curl: 0.4, cup: 0.6, twist: 0.35, wave: 0.2, cols: 7, dark: 0.72, light: 1 }));
+}
+
+/** A calla's spathe (קאלה): ONE petal wrapped into a funnel, nearly closed at its foot, opening to a
+ *  flared lip whose back rises to a curled point; the opening faces +x. */
+function callaSpathe(m: BloomMesh): void {
+  const rows = 14;
+  const cols = 21;
+  const start = m.positions.length / 3;
+  for (let i = 0; i < rows; i++) {
+    const v = i / (rows - 1);
+    const wrap = 2 * Math.PI * (0.97 - 0.2 * v);
+    const flare = v > 0.62 ? 0.5 * ((v - 0.62) / 0.38) ** 2 : 0;
+    const rho = 0.05 + 0.4 * Math.pow(v, 1.35);
+    for (let j = 0; j < cols; j++) {
+      const u = j / (cols - 1);
+      const th = Math.PI + (u - 0.5) * wrap;
+      const back = Math.max(0, -Math.cos(th));
+      // The front edges roll out at the lip.
+      const edge = Math.abs(u - 0.5) * 2;
+      const r = rho * (1 + flare * (0.75 + 0.15 * edge));
+      const z = 1.05 * v + 0.42 * v ** 3 * back ** 2 - 0.05 * flare * edge * edge;
+      m.positions.push(r * Math.cos(th), r * Math.sin(th), z);
+      const s = 0.62 + 0.38 * Math.pow(v, 0.7);
+      m.colours.push(s, s, s);
+    }
+  }
+  for (let i = 0; i + 1 < rows; i++) {
+    for (let j = 0; j + 1 < cols; j++) {
+      const a = start + i * cols + j;
+      m.indices.push(a, a + 1, a + cols + 1, a, a + cols + 1, a + cols);
+    }
+  }
+}
+
+/** A phalaenopsis (סחלב פלנופסיס): flat — a sepal up, two down and out, two broad round petals across,
+ *  the lip curled at the heart. Its top is +y. */
+function phalaenopsis(m: BloomMesh): void {
+  const up = Math.PI / 2;
+  petalInto(m, { az: up, ...P({ base: 0.05, len: 0.62, wid: 0.26, open: 1.45, curl: 0.08, cup: 0.25, point: 0.2, dark: 0.82, light: 1 }) });
+  for (const s of [1, -1]) petalInto(m, { az: up + s * 2.35, ...P({ base: 0.05, len: 0.6, wid: 0.25, open: 1.45, curl: 0.1, cup: 0.25, point: 0.2, dark: 0.8, light: 1 }) });
+  for (const s of [1, -1]) petalInto(m, { az: (s > 0 ? 0 : Math.PI) + s * 0.18, ...P({ base: 0.05, z0: 0.01, len: 0.6, wid: 0.52, open: 1.38, curl: 0.12, cup: 0.18, cols: 7, dark: 0.84, light: 1 }) });
+  petalInto(m, { az: -up, ...P({ base: 0.03, z0: 0.04, len: 0.34, wid: 0.2, open: 1.0, curl: 0.95, cup: 1.0, rows: 4, dark: 0.55, light: 0.82 }) });
+  for (const s of [1, -1]) petalInto(m, { az: -up + s * 0.7, ...P({ base: 0.03, z0: 0.05, len: 0.2, wid: 0.11, open: 0.75, curl: 0.6, cup: 0.9, rows: 3, cols: 3, dark: 0.6, light: 0.85 }) });
+  // The column, standing over the lip.
+  petalInto(m, { az: up, ...P({ base: 0, z0: 0.02, len: 0.14, wid: 0.06, open: 0.5, cup: 1, rows: 3, cols: 3, dark: 0.7, light: 0.85 }) });
+}
+
+/** A hydrangea's mophead (הורטנזיה): sixty-odd four-sepalled florets over a dome, a dark heart showing
+ *  between them. Radius 0.5 about the origin. */
+function hydrangea(m: BloomMesh, rnd: () => number): void {
+  ballInto(m, [0, 0, -0.02], 0.44, 0.38, 0.9);
+  const N = 68;
+  const capCos = Math.cos((108 * Math.PI) / 180);
+  for (let i = 0; i < N; i++) {
+    const h = 1 - (1 - capCos) * ((i + 0.5) / N);
+    const th = Math.acos(h);
+    const ph = i * GOLDEN;
+    const n: V3 = [Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th) * 0.9];
+    const at = mul(unit(n), 0.47 + 0.03 * rnd());
+    placeInto(m, floret(rnd, 4, 0.11 + 0.04 * rnd()), at, unit(add(n, [(rnd() - 0.5) * 0.4, (rnd() - 0.5) * 0.4, 0])), rnd() * 6);
+  }
+}
+
+/** Gypsophila's double florets: a puff of tiny pompoms with air between them, radius 0.5. */
+function gypsCloud(m: BloomMesh, rnd: () => number, count = 30): void {
+  const placed: V3[] = [];
+  for (let tries = 0; placed.length < count && tries < count * 40; tries++) {
+    const p: V3 = [(rnd() * 2 - 1) * 0.45, (rnd() * 2 - 1) * 0.45, (rnd() * 2 - 1) * 0.3 + 0.1];
+    if (Math.hypot(p[0], p[1], p[2] * 1.3) > 0.45) continue;
+    if (placed.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < 0.12)) continue;
+    placed.push(p);
+  }
+  for (const p of placed) placeInto(m, pompom(rnd), p, unit(add(p, [0, 0, 0.3])), rnd() * 6, 0.95 + 0.35 * rnd());
+}
+
+/** Batch 1's heads. */
+const HEADS_1: Readonly<Record<string, HeadBuilder>> = {
+  rose: hybridTea,
+  "spray-rose": sprayRose,
+  "english-rose": gardenRose,
+  peony,
+  lisianthus,
+  calla: (m) => callaSpathe(m),
+  phalaenopsis: (m) => phalaenopsis(m),
+  hydrangea,
+  gypsophila: (m, rnd) => gypsCloud(m, rnd),
+};
+
+/** Each modelled plant's head. */
+const HEADS: Readonly<Record<string, HeadBuilder>> = { ...HEADS_1, ...HEADS_2, ...HEADS_3 };
+
+/** The plants whose head is modelled (batches 1 and 2's flowers, batch 3's seed cloud). */
+export const HEADED_PLANTS: ReadonlySet<string> = new Set(Object.keys(HEADS));
+
+/** A modelled plant's head, its widest ring `r`, centred on the middle of its height, opening up +z;
+ *  null for a plant not modelled yet (it draws as its kind, as before). */
+export function plantHeadMesh(plant: string, r: number, seed: number): BloomMesh | null {
+  const build = HEADS[plant];
+  return build ? headMeshOf(build, r, seed).m : null;
+}
+
+/** The part of a modelled head in its plant's own colour (PLANT_ACCENT), in the same frame as its
+ *  plantHeadMesh; null when it has none. */
+export function plantHeadAccentMesh(plant: string, r: number, seed: number): BloomMesh | null {
+  const build = HEADS[plant];
+  if (!build) return null;
+  const { a } = headMeshOf(build, r, seed);
+  return a.positions.length ? a : null;
+}
+
+/** The colour a plant's accent is drawn in, whatever the arrangement's shade: a calla's spadix, a
+ *  lily's anthers, a sunflower's disc, a twig's fruit. A plant absent here has no accent. */
+export const PLANT_ACCENT: Readonly<Record<string, string>> = { calla: "#e2c14a", ...ACCENTS_2, ...ACCENTS_3 };
+
+/** A calla's spadix — the yellow finger in its funnel — in the frame of its head of radius `r`
+ *  (plantHeadMesh): from `from` up `h`, `rad` thick, leaning `leanDeg` toward the opening. */
+export function callaSpadix(r: number): { from: number; h: number; rad: number } {
+  const m = emptyMesh();
+  callaSpathe(m);
+  const { k, mid } = normalise(m, r);
+  return { from: (0.1 - mid) * k, h: 0.55 * k, rad: 0.045 * k };
+}
+
+// --- the greens' sprigs (from the origin along +x) ----------------------------------------------------
+
+/** Silver-dollar eucalyptus (אקליפטוס מטבעות): a thin stem with round leaves in opposite pairs, each
+ *  pair a quarter turn on the last, smaller toward the tip. */
+const eucalyptusSprig: SprigBuilder = (m, o, dir, up, len, rnd) => {
+  const path = arc(o, dir, up, len, 0.3, 0.75, 10);
+  tubeInto(m, path, Math.max(1.6, len * 0.009), 0.9, 0.5);
+  const pairs = Math.max(3, Math.round(len / 32));
+  const [s0, f0] = across(unit(dir), up);
+  for (let k = 0; k < pairs; k++) {
+    const t = 0.1 + 0.86 * (k / Math.max(1, pairs - 1));
+    const { p, d } = along(path, t);
+    const size = Math.min(62, len * 0.24) * (1 - 0.5 * t) * (0.9 + 0.2 * rnd());
+    const side = k % 2 ? f0 : s0;
+    for (const sg of [1, -1]) {
+      const out = unit(add(mul(side, sg * 0.9), mul(d, 0.45)));
+      leafInto(m, p, out, up, size, size * 0.88, { shape: "round", fold: 0.18, droop: 0.25, dark: 0.7, light: 1 });
+    }
+  }
+};
+
+/** Italian ruscus (רוסקוס): a zigzag stem with narrow pointed leaves set alternately, sweeping
+ *  forward, one at its tip. */
+const ruscusSprig: SprigBuilder = (m, o, dir, up, len, rnd) => {
+  const [s0] = across(unit(dir), up);
+  const nodes = Math.max(4, Math.round(len / 55));
+  const zig = (t: number): V3 => mul(s0, Math.sin(t * nodes * Math.PI) * len * 0.012);
+  // The stem stops short of the sprig's length: its tip leaf reaches the rest.
+  const path = arc(o, dir, up, len * 0.78, 0.22, 0.45, nodes * 2, zig);
+  tubeInto(m, path, Math.max(1.5, len * 0.007), 0.8, 0.45);
+  for (let k = 0; k < nodes; k++) {
+    const t = 0.15 + 0.8 * (k / nodes);
+    const { p, d } = along(path, t);
+    const sg = k % 2 ? 1 : -1;
+    const size = Math.min(85, len * 0.3) * (1 - 0.25 * t) * (0.9 + 0.2 * rnd());
+    leafInto(m, p, unit(add(add(mul(d, 0.8), mul(s0, sg * 0.62)), mul(up, 0.12))), up, size, size * 0.28, { shape: "lance", fold: 0.3, droop: 0.35, dark: 0.55, light: 0.9 });
+  }
+  const tip = along(path, 1);
+  leafInto(m, tip.p, tip.d, up, Math.min(70, len * 0.2), Math.min(70, len * 0.2) * 0.26, { shape: "lance", fold: 0.3, droop: 0.2, dark: 0.55, light: 0.9 });
+};
+
+/** Asparagus plumosus (אספרגוס פלומוזיס): a flat triangle of lace — branchlets set alternately off a
+ *  wiry rachis, longest at its foot, each fringed with needle-fine cladodes. */
+const plumosusSprig: SprigBuilder = (m, o, dir, up, len, rnd) => {
+  const path = arc(o, dir, up, len, 0.12, 0.3, 12);
+  tubeInto(m, path, 1.2, 0.6, 0.55, 4);
+  const [s0] = across(unit(dir), up);
+  const n = Math.max(6, Math.round(len / 22));
+  for (let k = 0; k < n; k++) {
+    const t = 0.06 + 0.9 * (k / n);
+    const { p, d } = along(path, t);
+    const sg = k % 2 ? 1 : -1;
+    const L = len * 0.42 * Math.pow(1 - t, 0.85) + 10;
+    const bdir = unit(add(mul(d, 0.55), add(mul(s0, sg * 0.82), mul(up, (rnd() - 0.5) * 0.25))));
+    const steps = Math.max(2, Math.round(L / 3.2));
+    for (let i = 0; i < steps; i++) {
+      const s = i / steps;
+      const q = add(p, mul(bdir, L * s));
+      const nl = 11 * (1 - 0.5 * s) + 3;
+      for (const sd of [1, -1]) {
+        const ndir = unit(add(mul(bdir, 0.6), add(mul(cross(bdir, up), sd * 0.75), mul(up, 0.15))));
+        const tipP = add(q, mul(ndir, nl));
+        const w = mul(bdir, 1.1);
+        const start = m.positions.length / 3;
+        m.positions.push(...sub(q, w), ...add(q, w), ...tipP);
+        m.colours.push(0.66, 0.66, 0.66, 0.66, 0.66, 0.66, 1, 1, 1);
+        m.indices.push(start, start + 1, start + 2);
+      }
+    }
+    // The branchlet's own wire.
+    const a = p;
+    const b = add(p, mul(bdir, L));
+    const w = mul(cross(bdir, up), 0.5);
+    const start = m.positions.length / 3;
+    m.positions.push(...sub(a, w), ...add(a, w), ...add(b, w), ...sub(b, w));
+    m.colours.push(0.55, 0.55, 0.55, 0.55, 0.55, 0.55, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7);
+    m.indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
+  }
+};
+
+const SPRIGS: Readonly<Record<string, SprigBuilder>> = {
+  eucalyptus: eucalyptusSprig,
+  ruscus: ruscusSprig,
+  plumosus: plumosusSprig,
+  ...SPRIGS_2,
+  ...SPRIGS_3,
+};
+
+/** The greens whose sprig is modelled: batch 1's, batch 2's twigs and plume, batch 3's greenery. */
+export const SPRIG_PLANTS: ReadonlySet<string> = new Set(Object.keys(SPRIGS));
+
+/** A modelled green's sprig from the origin along +x, rising and arching over, `len` long; null for a
+ *  green not modelled yet. */
+export function plantSprigMesh(plant: string, len: number, seed: number): BloomMesh | null {
+  const build = SPRIGS[plant];
+  if (!build) return null;
+  const m = emptyMesh();
+  build(m, [0, 0, 0], [1, 0, 0], Z, len, rng(seed), emptyMesh());
+  return m;
+}
+
+/** A modelled sprig's accent (a twig's berries or fruit), in its sprig's frame; null when none. */
+export function plantSprigAccentMesh(plant: string, len: number, seed: number): BloomMesh | null {
+  const build = SPRIGS[plant];
+  if (!build) return null;
+  const a = emptyMesh();
+  build(emptyMesh(), [0, 0, 0], [1, 0, 0], Z, len, rng(seed), a);
+  return a.positions.length ? a : null;
+}
+
+// --- the whole stem (standing up +z from the origin) ----------------------------------------------------
+
+/** Gypsophila: a wiry stem forking again and again into a cloud of tiny florets. */
+const gypsStem: StemBuilder = (len, rnd, seed) => {
+  const heads = emptyMesh();
+  const green = emptyMesh();
+  const trunk = len * 0.45;
+  tubeInto(green, arc([0, 0, 0], Z, [1, 0, 0], trunk, 0, 0, 6), 2.4, 2, 0.55, 5);
+  const branch = (p: V3, d: V3, L: number, depth: number) => {
+    const path = arc(p, d, Z, L, 0, 0.1, 3);
+    tubeInto(green, path, Math.max(0.5, 1.6 - depth * 0.3), Math.max(0.4, 1.4 - depth * 0.3), 0.6, 3);
+    const end = along(path, 1);
+    if (depth >= 4) {
+      const cluster = emptyMesh();
+      gypsCloud(cluster, rnd, 5);
+      placeInto(heads, cluster, end.p, end.d, rnd() * 6, 26);
+      return;
+    }
+    const kids = depth < 2 ? 3 : 2;
+    const [a, b] = across(end.d, Z);
+    for (let k = 0; k < kids; k++) {
+      const az = (k / kids) * Math.PI * 2 + rnd() * 1.2;
+      const spread = 0.45 + 0.25 * rnd();
+      const nd = unit(add(end.d, add(mul(a, Math.cos(az) * spread), mul(b, Math.sin(az) * spread))));
+      branch(end.p, nd, L * (0.62 + 0.15 * rnd()), depth + 1);
+    }
+  };
+  branch([0, 0, trunk], Z, (len - trunk) * 0.42, 0);
+  void seed;
+  return { heads, green };
+};
+
+/** A phalaenopsis spray: a stem rising, then arching over with its flowers set along the arch, all
+ *  facing one way (+y, the room's front), buds at its tip. */
+const orchidStem: StemBuilder = (len, rnd, seed) => {
+  const st: StemMesh = { heads: emptyMesh(), green: emptyMesh() };
+  const { heads, green } = st;
+  const rise = arc([0, 0, 0], Z, [1, 0, 0], len * 0.45, 0, 0, 6);
+  const arch = arc(along(rise, 1).p, Z, [1, 0, 0], len * 0.62, 0, -1.9, 12);
+  tubeInto(green, [...rise, ...arch.slice(1)], 3.2, 2.2, 0.5, 6);
+  const flowers = 8;
+  for (let i = 0; i < flowers; i++) {
+    const t = 0.12 + 0.7 * (i / flowers);
+    const { p, d } = along(arch, t);
+    const face = unit(add([0, 1, 0], mul(d, -0.15)));
+    const r = 46 * (1 - 0.18 * (i / flowers));
+    const stalkEnd = add(p, add(mul(face, 18), [0, 0, -8]));
+    tubeInto(green, [p, stalkEnd], 1.2, 1.1, 0.55, 4);
+    // Its top (+y of the head) up along the stem's way out.
+    headAt(st, HEADS_1.phalaenopsis, add(stalkEnd, mul(face, 4)), face, r, seed + i, Math.PI + (i % 2 ? 0.15 : -0.15));
+  }
+  for (let k = 0; k < 3; k++) {
+    const { p, d } = along(arch, 0.86 + 0.045 * k);
+    budAt(heads, p, unit(add(d, [0, 0.5, 0])), 24 - 5 * k, rnd, 0.42);
+  }
+  return st;
+};
+
+/** A calla: a smooth stem, the spathe at its top looking up and out, its spadix inside. */
+const callaStem: StemBuilder = (len, rnd, seed) => {
+  const heads = emptyMesh();
+  const green = emptyMesh();
+  const accent = emptyMesh();
+  const r = 48;
+  const top = len - r * 0.8;
+  const path = arc([0, 0, 0], Z, [1, 0, 0], top, 0, -0.35, 12);
+  tubeInto(green, path, 6, 5, 0.6, 8);
+  const end = along(path, 1);
+  const look = unit(add(end.d, [0.25, 0, 0]));
+  const at = add(end.p, mul(look, r * 0.45));
+  placeInto(heads, headMeshOf(HEADS_1.calla, r, seed).m, at, look);
+  const s = callaSpadix(r);
+  tubeInto(accent, [add(at, mul(look, s.from)), add(at, mul(look, s.from + s.h))], s.rad, s.rad * 0.7, 1, 6);
+  void rnd;
+  return { heads, green, accent };
+};
+
+/** A green standing up: its sprig grown upward, with side shoots off it. */
+const greenStem =
+  (plant: string, sides: number): StemBuilder =>
+  (len, rnd) => {
+    const green = emptyMesh();
+    const sprig = SPRIGS[plant];
+    // A plumosus is a long bare stalk with a flat frond at its top; the others leaf all the way up.
+    if (plant === "plumosus") {
+      const stalk = arc([0, 0, 0], Z, [1, 0, 0], len * 0.5, 0, 0, 6);
+      tubeInto(green, stalk, 2, 1.5, 0.55, 4);
+      const top = along(stalk, 1).p;
+      sprig(green, top, unit([0.7, 0, 1]), Z, len * 0.5, rnd, emptyMesh());
+      sprig(green, along(stalk, 0.75).p, unit([-0.8, 0.2, 0.7]), Z, len * 0.32, rnd, emptyMesh());
+      return { heads: emptyMesh(), green };
+    }
+    sprig(green, [0, 0, 0], Z, [1, 0, 0], len, rnd, emptyMesh());
+    for (let k = 0; k < sides; k++) {
+      const t = 0.35 + 0.4 * (k / Math.max(1, sides));
+      const az = k * GOLDEN + 0.5;
+      const base: V3 = [0, 0, len * t];
+      sprig(green, base, unit([Math.cos(az), Math.sin(az), 1.3]), Z, len * (0.55 - 0.15 * (k / Math.max(1, sides))), rnd, emptyMesh());
+    }
+    return { heads: emptyMesh(), green };
+  };
+
+const STEMS: Readonly<Record<string, StemBuilder>> = {
+  rose: singleHead(HEADS_1.rose, { r: 40, nod: 0.18, stemR: 3.4, leaves: "rose", calyx: 22 }),
+  "english-rose": singleHead(HEADS_1["english-rose"], { r: 45, nod: 0.4, stemR: 3.2, leaves: "rose", calyx: 20 }),
+  peony: singleHead(HEADS_1.peony, { r: 68, nod: 0.2, stemR: 4.5, leaves: "peony" }),
+  hydrangea: singleHead(HEADS_1.hydrangea, { r: 92, nod: 0.12, stemR: 6, leaves: "hydrangea" }),
+  "spray-rose": spray(HEADS_1["spray-rose"], { r: 22, heads: 6, buds: 2, leaf: "rose", budLen: 22, slim: 0.35 }),
+  lisianthus: spray(HEADS_1.lisianthus, { r: 30, heads: 3, buds: 3, leaf: "pairs", budLen: 46, slim: 0.22 }),
+  gypsophila: gypsStem,
+  phalaenopsis: orchidStem,
+  calla: callaStem,
+  eucalyptus: greenStem("eucalyptus", 3),
+  ruscus: greenStem("ruscus", 0),
+  plumosus: greenStem("plumosus", 0),
+  ...STEMS_2,
+  ...STEMS_3,
+};
+
+/** The plants whose whole stem is modelled. */
+export const STEM_PLANTS: ReadonlySet<string> = new Set(Object.keys(STEMS));
+
+/** The modelled plant's whole stem, `len` mm from its cut end (the origin) up; null for a plant not
+ *  modelled yet. */
+export function plantStemMesh(plant: string, len: number, seed: number): StemMesh | null {
+  const build = STEMS[plant];
+  if (!build) return null;
+  return build(Math.max(120, len), rng(seed), seed);
+}

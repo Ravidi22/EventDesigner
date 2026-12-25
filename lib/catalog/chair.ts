@@ -6,7 +6,7 @@
 // the digit; `chairDesignPatch` stores only what differs from the answers below. The cushion's
 // colour and material are the `cushion` PIECE's (lib/catalog/pieces.ts); the cushion is there only
 // when the design asks for one.
-import type { MapAppearance } from "./types";
+import type { MapAppearance, Product } from "./types";
 
 export type ChairCushion = "none" | "seat" | "seat-back";
 export type ChairSeat = "square" | "round";
@@ -15,6 +15,32 @@ export type ChairLegs = "straight" | "cross";
 /** A fabric's or a weave's pattern on the seat (and an upholstered back): stripes, cane mesh, a
  *  chevron weave, bouclé's loops — built in the room as the surface's own pattern. */
 export type ChairPattern = "plain" | "stripes" | "cane" | "chevron" | "boucle";
+/** Specific chair silhouette / structural recipe beyond the generic ChairStyle (2026-12 QA pass).
+ *  Absent = the generic ChairStyle builder, keeping existing scenes & checks 100% untouched. */
+export type ChairModel =
+  | "chiavari"
+  | "chiavari-cane"
+  | "wash"
+  | "ixim"
+  | "napoleon"
+  | "venezia"
+  | "chanel"
+  | "vienna"
+  | "diamond"
+  | "art-deco"
+  | "australian"
+  | "bistro-paris"
+  | "nairobi"
+  | "safari"
+  | "cross-light"
+  | "viking"
+  | "vegas"
+  | "belmond"
+  | "madonna"
+  | "romeo"
+  | "saint-tropez"
+  | "bamboo-folding"
+  | "versailles";
 
 export interface ChairDesign {
   cushion?: ChairCushion;
@@ -31,7 +57,43 @@ export interface ChairDesign {
    *  2026-11-26 — כיס-אות's cane-backed chiavaris, the oval cane ovals of וינה and ניירובי): a disc
    *  inside a ring or a bentwood loop, a board between posts. Absent = the open frame. */
   backPanel?: boolean;
+  /** Bespoke structural model recipe (optional; absent = generic ChairStyle geometry). */
+  model?: ChairModel;
 }
+
+export const CHAIR_MODELS: readonly ChairModel[] = [
+  "chiavari",
+  "chiavari-cane",
+  "wash",
+  "ixim",
+  "napoleon",
+  "venezia",
+  "chanel",
+  "vienna",
+  "diamond",
+  "art-deco",
+  "australian",
+  "bistro-paris",
+  "nairobi",
+  "safari",
+  "cross-light",
+  "viking",
+  "vegas",
+  "belmond",
+  "madonna",
+  "romeo",
+  "saint-tropez",
+  "bamboo-folding",
+  "versailles",
+];
+
+/** The models whose rear legs are built as part of their frame — australian's hoop, one tube with the
+ *  back — so the legs part reaches their front legs alone (plan 2026-12-16 part shapes 7, G8).
+ *  `check:scene-product-parts` holds it to the build: a model here builds two leg runs, any other four
+ *  (six for wishbone's parametric style). */
+export const REAR_LEGS_IN_FRAME: ReadonlySet<ChairModel> = new Set<ChairModel>(["australian"]);
+/** Whether a chair design's rear legs are part of its frame (`REAR_LEGS_IN_FRAME`). */
+export const rearLegsInFrame = (design: ChairDesign | undefined): boolean => !!design?.model && REAR_LEGS_IN_FRAME.has(design.model);
 
 export const CHAIR_CUSHIONS: ChairCushion[] = ["none", "seat", "seat-back"];
 export const CHAIR_CUSHION_LABEL: Record<ChairCushion, string> = { none: "בלי כרית", seat: "כרית מושב", "seat-back": "מושב וגב" };
@@ -63,6 +125,7 @@ export function chairDesignOf(appearance: Pick<MapAppearance, "chair"> | undefin
   if (oneOf(CHAIR_PATTERNS, raw.pattern) && raw.pattern !== "plain") out.pattern = raw.pattern;
   if (out.pattern && typeof raw.patternColour === "string" && HEX.test(raw.patternColour)) out.patternColour = raw.patternColour.toLowerCase();
   if (raw.backPanel === true) out.backPanel = true;
+  if (oneOf(CHAIR_MODELS, raw.model)) out.model = raw.model;
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -74,6 +137,47 @@ export function chairDesignPatch(current: ChairDesign | undefined, patch: Partia
   return chairDesignOf({ chair: { ...(current ?? {}), ...patch } as MapAppearance["chair"] });
 }
 
+/** A dining chair's seat (mm): where a chair with no seat height of its own sits — or at half its height
+ *  when that is lower. */
+export const DINING_SEAT_MM = 450;
+/** A seat of its own height stands at least this far under the chair's top (mm): room for a back. */
+export const SEAT_UNDER_TOP_MM = 120;
+/** The bounds of a seat's own height (mm), as `chairDesignOf` keeps it. */
+export const SEAT_MM: readonly [number, number] = [200, 1000];
+
+/** The height a chair's seat stands at as the recipe lays it (lib/scene/chairs.ts — the one rule): the
+ *  design's own (a bar chair's), at most SEAT_UNDER_TOP_MM under the top; else a dining chair's, or half
+ *  the chair's height. The height is read as the recipe reads it, 200 mm at least. */
+export function seatZOf(heightMm: number, design: ChairDesign | undefined): number {
+  const h = Math.max(200, heightMm);
+  return design?.seatMm ? Math.min(design.seatMm, h - SEAT_UNDER_TOP_MM) : Math.min(DINING_SEAT_MM, h * 0.5);
+}
+
+/** A row's seat height as built — the grey value of the legs' "גובה המושב" (plan 2026-12-16 part shapes 7,
+ *  G9). */
+export function seatHeightOf(product: Pick<Product, "appearance" | "dimensions">): number {
+  return seatZOf(product.dimensions.heightMm, chairDesignOf(product.appearance));
+}
+
+/**
+ * The legs' height IS the seat's (plan 2026-12-16 part shapes 7, G9): the row with its seat at `seatMm`
+ * (whole mm, within SEAT_MM) and its height moved by the same Δ, so the feet stay on the floor and
+ * everything the recipe lays from the seat — the seat, the back, the top — moves with it. Its height stays
+ * SEAT_UNDER_TOP_MM over the seat at least. Deliberately not part-fit's "never shrinks": a chair's box IS
+ * its legs plus what stands on them, and a lower seat in the old box would draw a taller back. Null when
+ * the seat would not move. ONE edit — the editor sets both in one step.
+ */
+export function legHeightEdit(product: Pick<Product, "appearance" | "dimensions">, seatMm: number): { appearance: MapAppearance; dimensions: Product["dimensions"] } | null {
+  if (!Number.isFinite(seatMm)) return null;
+  const target = Math.round(Math.min(SEAT_MM[1], Math.max(SEAT_MM[0], seatMm)));
+  const now = seatHeightOf(product);
+  const delta = target - now;
+  if (Math.abs(delta) < 0.5) return null;
+  const heightMm = Math.max(Math.round(product.dimensions.heightMm + delta), target + SEAT_UNDER_TOP_MM);
+  const chair = chairDesignPatch(chairDesignOf(product.appearance), { seatMm: target });
+  return { appearance: { ...(product.appearance ?? {}), chair } as MapAppearance, dimensions: { ...product.dimensions, heightMm } };
+}
+
 /** A key of everything in the design that changes the chair's geometry or surface (instancing). */
 export const chairDesignKey = (d: ChairDesign | undefined): string =>
-  d ? [d.cushion ?? "", d.seatMm ?? "", d.seat ?? "", d.skirt ?? "", d.legs ?? "", d.pattern ?? "", d.patternColour ?? "", d.backPanel ? "p" : ""].join("/") : "";
+  d ? [d.cushion ?? "", d.seatMm ?? "", d.seat ?? "", d.skirt ?? "", d.legs ?? "", d.pattern ?? "", d.patternColour ?? "", d.backPanel ? "p" : "", ...(d.model ? [d.model] : [])].join("/") : "";

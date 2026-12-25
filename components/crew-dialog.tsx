@@ -63,7 +63,7 @@ export function CrewDialog({
   };
 
   return (
-    <Drawer title={`צוות הקמה - ${clientName}`} onClose={onClose}>
+    <Drawer title={`צוות הקמה — ${clientName}`} onClose={onClose}>
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex-1 space-y-3 overflow-y-auto px-5 py-5">
           <p className="text-xs leading-relaxed text-muted">
@@ -78,7 +78,7 @@ export function CrewDialog({
           {!members ? (
             <p className="py-6 text-center text-sm text-muted">טוען…</p>
           ) : members.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted">עוד אין אנשים בסטודיו - הזמינו אותם בהגדרות.</p>
+            <p className="py-6 text-center text-sm text-muted">עוד אין אנשים בסטודיו — הזמינו אותם בהגדרות.</p>
           ) : (
             <ul className="flex flex-col gap-1" role="group" aria-label="אנשי הצוות">
               {members.map((m) => {

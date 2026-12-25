@@ -1,7 +1,7 @@
 // npm run check:variant-refs — the self-check of ./variant-refs.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { sql } from "drizzle-orm";
 import type { Placement, StageBuild, StageTemplate } from "../design-document/types";
-import { COMPOSITION_VARIANT_PATHS, DRAWING_VARIANT_PATHS, namesAny, STAGE_TEMPLATE_VARIANT_PATHS, valuesAt, variantIdsIn, type VariantPath } from "./variant-refs";
+import { APPEARANCE_VARIANT_PATHS, COMPOSITION_VARIANT_PATHS, DRAWING_VARIANT_PATHS, namesAny, STAGE_TEMPLATE_VARIANT_PATHS, valuesAt, variantIdsIn, type VariantPath } from "./variant-refs";
 
 // ponytail: self-check. Run: npm run check:variant-refs
 const assert = (ok: boolean, what: string) => {
@@ -38,14 +38,16 @@ const doc = {
     placement({ variantId: "rose-aisle", aisle: { piece: "rose-box" } }),
     placement({ variantId: "stage-row", stage }),
   ],
+  composites: [{ id: "c1", productId: "head-table-set" }],
 };
 const named = variantIdsIn(doc, DRAWING_VARIANT_PATHS);
 for (const id of ["free-item", "peony", "gold-jug", "rose-aisle", "rose-box"]) assert(named.has(id), `a placement names its row, its vase and its aisle's piece (${id})`);
 assert(named.has("round-180") && named.has("chiavari"), "a TABLE names its row and its chair");
 assert(named.has("deck-244") && named.has("deck-122"), "a stage names every deck it may be built from");
+assert(named.has("head-table-set"), "a composite placed as one thing names its row (EVE-125)");
 assert(named.has("half-round") && named.has("hole-deck"), "…every whole piece, a hole's deck too");
 for (const f of ["stairs-row", "skirt-row", "bench-row", "barrier-row", "backdrop-row", "ramp-row", "carpet-row"]) assert(named.has(f), `…and every row its edges and floor are finished with (${f})`);
-assert(!named.has("t1") && named.size === 20, `nothing else — a table's own id is not a row (${named.size})`);
+assert(!named.has("t1") && named.size === 21, `nothing else — a table's own id is not a row (${named.size})`);
 
 // A composite's arrangement reads the same way, and its recipe too.
 const composite = { tables: doc.tables, placements: doc.placements, groups: [], recipe: [{ id: "l1", productId: "lounge-sofa", variantId: "velvet", quantity: 2 }] };
@@ -54,6 +56,15 @@ assert(parts.has("round-180") && parts.has("deck-244") && parts.has("lounge-sofa
 // A table design names the chair its table sat in — so deleting that chair archives it instead.
 const design = { tables: [], placements: [], groups: [], frame: { widthMm: 1800, depthMm: 1800, round: true }, chairVariantId: "gold-chiavari" };
 assert(variantIdsIn(design, COMPOSITION_VARIANT_PATHS).has("gold-chiavari"), "a table design names its chair");
+
+// A place setting (EVE-132): a table's pieces and the saved set it was worn from; a table design's
+// setting; a saved set's recipe in its own appearance.
+const setting = { pieces: [{ id: "p1", variantId: "gold-charger", x: 0, y: 180, rotationDeg: 0 }, { id: "p2", variantId: "linen-napkin", x: 0, y: 180, rotationDeg: 0 }], fromId: "gold-set" };
+const dressed = variantIdsIn({ tables: [{ id: "t9", variantId: "round-180", setting }], placements: [] }, DRAWING_VARIANT_PATHS);
+assert(dressed.has("gold-charger") && dressed.has("linen-napkin") && dressed.has("gold-set"), "a table's setting names its pieces and its saved set");
+assert(variantIdsIn({ tables: [], placements: [], groups: [], setting }, COMPOSITION_VARIANT_PATHS).has("linen-napkin"), "a table design names its setting's pieces");
+const recipe = variantIdsIn({ shape: "rect", content: "none", setting }, APPEARANCE_VARIANT_PATHS);
+assert(recipe.has("gold-charger") && recipe.has("linen-napkin") && !recipe.has("gold-set"), "a saved set's recipe names its pieces (and not itself)");
 
 // The studio's saved stages.
 const templates: StageTemplate[] = [{ id: "tp", name: "במה 6×4", stage, dressing: [{ itemId: "bench-1", variantId: "candles", quantity: 3 }] }];

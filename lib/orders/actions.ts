@@ -14,7 +14,9 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentActor } from "@/lib/db/org";
 import { orderLines, orders, organizations, studioSettings, suppliers } from "@/lib/db/schema";
-import { isOrderStatus, type IncomingOrder, type Order, type OrderLine, type OrderLineInput, type OrderStatus } from "./types";
+import { notify, studioRecipients } from "@/lib/notifications/write";
+import { shortDay } from "@/lib/notifications/types";
+import { ORDER_STATUS_LABEL, isOrderStatus, type IncomingOrder, type Order, type OrderLine, type OrderLineInput, type OrderStatus } from "./types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -73,6 +75,20 @@ function costOf(lines: OrderLine[]): { cost: number; costPartial: boolean } {
     else cost = round2(cost + l.quantity * l.unitCost);
   }
   return { cost, costPartial };
+}
+
+/** The delivery window as a bell line prints it: "12.1", or "12.1 עד 14.1". */
+const windowText = (from: string, to: string) => (from === to ? shortDay(from) : `${shortDay(from)} עד ${shortDay(to)}`);
+
+/** A business's name as it presents itself — its settings' business name, else the organisation's. */
+async function presentedName(organizationId: string): Promise<string> {
+  const [row] = await db()
+    .select({ business: studioSettings.businessName, org: organizations.name })
+    .from(organizations)
+    .leftJoin(studioSettings, eq(studioSettings.organizationId, organizations.id))
+    .where(eq(organizations.id, organizationId))
+    .limit(1);
+  return row?.business?.trim() || row?.org || "";
 }
 
 // ── The studio's half ──────────────────────────────────────────────────────────────────────────
@@ -162,6 +178,16 @@ export async function sendOrder(input: {
       })),
     );
   });
+  // A linked supplier hears of it in their bell and by email (EVE-43). An unlinked one has nobody
+  // to tell: the studio hands that order over itself.
+  if (supplier.linkedOrgId) {
+    await notify(await studioRecipients(supplier.linkedOrgId), {
+      kind: "order.sent",
+      organizationId: supplier.linkedOrgId,
+      eventId: null,
+      payload: { actorName: await presentedName(organizationId), dates: windowText(input.windowFrom, input.windowTo) },
+    });
+  }
   return fetchOrders();
 }
 
@@ -217,9 +243,27 @@ export async function answerOrder(id: string, status: OrderStatus, reply?: strin
   if (!isOrderStatus(status) || status === "sent") throw new Error("bad status");
   const actor = await currentActor();
   if (actor.organizationKind !== "supplier") throw new Error("only a supplier answers an order");
-  await db()
+  const note = String(reply ?? "").trim().slice(0, 2000);
+  const [answered] = await db()
     .update(orders)
-    .set({ status, reply: String(reply ?? "").trim().slice(0, 2000), answeredAt: new Date() })
-    .where(and(eq(orders.id, id), eq(orders.supplierOrgId, actor.organizationId)));
+    .set({ status, reply: note, answeredAt: new Date() })
+    .where(and(eq(orders.id, id), eq(orders.supplierOrgId, actor.organizationId)))
+    .returning({ studioOrgId: orders.organizationId, supplierId: orders.supplierId, windowFrom: orders.windowFrom, windowTo: orders.windowTo });
+  if (answered) {
+    // The studio knows this supplier by the name on its OWN suppliers row — say it that way.
+    const [known] = await db().select({ name: suppliers.name }).from(suppliers).where(eq(suppliers.id, answered.supplierId)).limit(1);
+    await notify(await studioRecipients(answered.studioOrgId), {
+      kind: "order.answered",
+      organizationId: answered.studioOrgId,
+      eventId: null,
+      payload: {
+        actorName: known?.name || (await presentedName(actor.organizationId)),
+        status: ORDER_STATUS_LABEL[status],
+        declined: status === "declined",
+        dates: windowText(answered.windowFrom, answered.windowTo),
+        reply: note || undefined,
+      },
+    });
+  }
   return fetchIncomingOrders();
 }

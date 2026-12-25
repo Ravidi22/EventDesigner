@@ -86,7 +86,7 @@ export function Choice<T extends string | number>({
 
 // --- the shot ---------------------------------------------------------------------------------
 
-const NO_TOUR = "אין סיור שמור - בונים אותו ב״סיור מודרך״";
+const NO_TOUR = "אין סיור שמור — בונים אותו ב״סיור מודרך״";
 const DEFAULT_SHOT_MS = 8000;
 
 /** A slider's value as it reads: the signed number (with a sign that is a symbol, ° or %, glued to
@@ -282,7 +282,7 @@ function StartField({ from, ctx, current, onFrom }: { from: ShotStart; ctx: Shot
         onChange={(id) => onFrom(id === CURRENT ? { pose: { eye: current.eye, look: current.look, fovDeg: current.fovDeg } } : { id })}
       />
       {/* Spec call 15: a start whose viewpoint was deleted falls back to the overview — and says so. */}
-      {!known && <p className="mt-1.5 text-xs text-muted">נקודת המבט שנבחרה נמחקה - מתחילים ממבט על.</p>}
+      {!known && <p className="mt-1.5 text-xs text-muted">נקודת המבט שנבחרה נמחקה — מתחילים ממבט על.</p>}
     </div>
   );
 }
@@ -313,7 +313,7 @@ function MoveSliders({ offsets, onOffsets }: { offsets: MoveOffsets; onOffsets: 
         </div>
         {/* Ravid's B (2026-12-04): the two "where" sliders swing round the subject, the two "which
             way" sliders turn off it. */}
-        <p className="text-xs leading-[17px] text-muted">אופקי ואנכי מקיפים את מה שהמצלמה מסתכלת עליו - היא נשארת מכוונת אליו. פאן והטיה מפנים אותה ממנו.</p>
+        <p className="text-xs leading-[17px] text-muted">אופקי ואנכי מקיפים את מה שהמצלמה מסתכלת עליו — היא נשארת מכוונת אליו. פאן והטיה מפנים אותה ממנו.</p>
         <div className="flex items-center justify-between gap-3 text-xs text-muted">
           <span>גוררים את המסגרת בתמונה, או מזיזים כאן. לחיצה כפולה מאפסת.</span>
           <button

@@ -5,6 +5,7 @@ import { ORG_HOME } from "@/lib/auth/kinds";
 import { invitedAddress, requestOf, waitlistActive } from "@/lib/access/gate";
 import { acceptedTerms } from "@/lib/auth/new-account";
 import { LEGAL_VERSION, legalPublished } from "@/lib/legal/status";
+import { waitingLinkInvites } from "@/lib/event-links/sync";
 import { WelcomeScreen } from "./welcome-screen";
 
 export const metadata: Metadata = { title: "Welcome" };
@@ -26,5 +27,8 @@ export default async function WelcomePage() {
   const waiting = request && !request.approvedAt ? { studioName: request.studioName, orgKind: request.orgKind } : null;
   // A Google sign-up came in with no form: the terms are asked here (once published).
   const askTerms = legalPublished() && !(await acceptedTerms(session.userId, LEGAL_VERSION));
-  return <WelcomeScreen name={session.name ?? ""} held={held} waiting={waiting} askTerms={askTerms} />;
+  // A hall named this address the designer of an evening (EVE-45): the form leads with the studio,
+  // and says whose invitation waits — opening a hall or a supplier here would leave it unanswered.
+  const invitedBy = await waitingLinkInvites(session.email);
+  return <WelcomeScreen name={session.name ?? ""} held={held} waiting={waiting} askTerms={askTerms} invitedBy={invitedBy} />;
 }

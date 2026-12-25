@@ -72,7 +72,16 @@ const OVERHEAD_SWATCH_DASH = OVERHEAD_DASH.split(" ")
   .map((n) => (n / 120) * 1.6)
   .join(" ");
 
-export type LegendSwatch = "hatch-diagonal" | "hatch-cross" | "dot-ghost" | "solid" | "outline" | "overhead" | "mark" | "fill" | "dash-dot";
+/** A HIDDEN edge on a sheet, in world mm — a rug's edge running under the stage painted over it
+ *  (placement-map, EVE-124): the draughtsman's hidden line, longer than OVERHEAD_DASH's so the two
+ *  never read as one. Its legend swatch is scaled down the way the overhead one is. */
+export const HIDDEN_DASH = "220 110";
+const HIDDEN_SWATCH_DASH = HIDDEN_DASH.split(" ")
+  .map(Number)
+  .map((n) => (n / 120) * 1.6)
+  .join(" ");
+
+export type LegendSwatch = "hatch-diagonal" | "hatch-cross" | "dot-ghost" | "solid" | "outline" | "overhead" | "hidden" | "mark" | "fill" | "dash-dot";
 
 /** The "dash-dot" swatch — an LED strip's line on a crew sheet (placement-map LED_DASH), at the
  *  legend box's size. */
@@ -258,7 +267,7 @@ export function SheetFrame({
       height={`${paper.heightMm}mm`}
       viewBox={`0 0 ${paper.widthMm} ${paper.heightMm}`}
       role="img"
-      aria-label={`${sheet.label} - 1:${denominator}`}
+      aria-label={`${sheet.label} — 1:${denominator}`}
     >
       <defs>
         {/* The drawing stops at the frame. The whole property travels with every plan (the event's
@@ -611,6 +620,9 @@ function LegendSwatchGlyph({ swatch, mark, color, x, y, size = 5 }: { swatch: Le
   }
   if (swatch === "overhead") {
     return <line x1={x} y1={y + size / 2} x2={x + size} y2={y + size / 2} stroke={INK} strokeWidth={LINE_WEIGHTS.overhead} strokeDasharray={OVERHEAD_SWATCH_DASH} vectorEffect="non-scaling-stroke" />;
+  }
+  if (swatch === "hidden") {
+    return <line x1={x} y1={y + size / 2} x2={x + size} y2={y + size / 2} stroke={INK} strokeWidth={LINE_WEIGHTS.annotation} strokeDasharray={HIDDEN_SWATCH_DASH} vectorEffect="non-scaling-stroke" />;
   }
   if (swatch === "dash-dot") {
     return <line x1={x} y1={y + size / 2} x2={x + size} y2={y + size / 2} stroke={INK} strokeWidth={LINE_WEIGHTS.feature} strokeDasharray={LED_SWATCH_DASH} vectorEffect="non-scaling-stroke" />;
