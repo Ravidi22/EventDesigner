@@ -1,6 +1,6 @@
-// The billing documents against a real Postgres (the one .env.local names):
+// The billing documents against a real Postgres, on this machine:
 //
-//   npm run db:verify:billing
+//   DATABASE_URL=postgres://eve:eve@127.0.0.1:55432/eve_billing npm run db:verify:billing
 //
 // Walks the whole chain through the REAL actions — an event, an issued quote, the order (which
 // confirms the event), a payment (a חשבונית מס/קבלה), an invoice on terms and its receipt, a credit
@@ -13,10 +13,12 @@
 // and then delete the documents, leaving a gap in the studio's books — the one thing the series
 // must never have. So this script mints its own studio, and removes it (documents, then events,
 // then the organisation — `billing_documents.event_id` is RESTRICT) whatever happens.
-import { config } from "dotenv";
-config({ path: ".env.local" });
-config();
-
+//
+// Local databases only (lib/db/isolation/env.ts, imported FIRST: no mail, no bucket, no calendar):
+// the database is the one DATABASE_URL names, and a host that is not this machine is refused. It
+// used to read `.env.local`, which names a Neon database (PR #110 review). CI's isolation job runs it
+// against its service container, which is localhost.
+import { refusal } from "@/lib/db/isolation/env";
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { actAsOrgForScript } from "@/lib/db/org";
@@ -66,6 +68,11 @@ function check(label: string, ok: boolean, detail = "") {
 const isError = (v: unknown): v is { error: string } => !!v && typeof v === "object" && "error" in v;
 
 async function main() {
+  const why = refusal(process.env.DATABASE_URL, process.env.CI === "true");
+  if (why) {
+    console.error(why);
+    process.exit(2);
+  }
   const database = db();
   await database.insert(organizations).values({ id: ORG, name: "בדיקת חיוב (זמני)" });
   await database.insert(studioSettings).values({ organizationId: ORG, businessName: "סטודיו בדיקה", businessNumber: "123456789", address: "רחוב הבדיקה 1", vatRate: "0.18", pricesIncludeVat: true });
