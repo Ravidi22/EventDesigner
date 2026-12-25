@@ -37,6 +37,90 @@ export function dialogTakesKey(own: { holds: boolean } | null, modals: readonly 
   return modals.some((d) => !d.holds);
 }
 
+// SPACE IS THE PLAN'S HAND only while nothing else has the focus (EVE-179). The canvas listens on
+// `window` and used to cancel every Space, so a focused button outside any dialog (a Popover's, /halls'
+// underlay chip, the shape editor's own) answered Enter alone. Space now pans when the focus is on
+// nothing (<body>) or on the plan (its <svg>, or a thing drawn in it), and the press is left to
+// whatever else has it, a control in the plan included. One exception keeps the mouse's Space: a
+// control CLICKED (a click leaves the focus on it, and Chrome marks it :focus-visible at the first
+// key, so the key itself cannot tell) gives Space up while the pointer is over the plan. Tabbed to,
+// or handed the focus by a script (a Popover's first button, /halls' underlay chip), it keeps it
+// wherever the pointer rests.
+
+/** Where a Space keydown's target stands, for the plan asking: nowhere (<body>), on the plan, or
+ *  away (a control in the plan, or anything focused outside it). */
+export type SpaceFocus = "none" | "plan" | "away";
+
+/** The facts a Space keydown is decided on (`spacePans`). */
+export interface SpaceFacts {
+  /** Something on the way already took it: a widget's own Space (its onKeyDown's preventDefault). */
+  handled: boolean;
+  focus: SpaceFocus;
+  /** The focus is where a pointer press put it (`focusCameByPress`, `focusArrivedByPointer`): a
+   *  clicked control, not one Tabbed to or handed the focus. */
+  pointerFocus: boolean;
+  /** The pointer is over the plan. */
+  overPlan: boolean;
+}
+
+/** Whether a Space keydown is the plan's, to pan with (`check:keyboard`). */
+export function spacePans(f: SpaceFacts): boolean {
+  if (f.handled) return false;
+  if (f.focus !== "away") return true;
+  return f.pointerFocus && f.overPlan;
+}
+
+/** One Space press, held by the plan or not: decided at its FIRST keydown, kept through its repeats
+ *  wherever the focus goes meanwhile, and let go at its keyup or when the window loses focus (whose
+ *  keyup never comes), so a pan never sticks. A new press decides afresh. `prevent`: cancel this
+ *  event's default, so a held press presses nothing the focus moved to. */
+export type SpaceKey = { type: "keydown"; repeat: boolean; pans: boolean } | { type: "keyup" } | { type: "blur" };
+export function spaceHold(held: boolean, ev: SpaceKey): { held: boolean; prevent: boolean } {
+  if (ev.type === "keydown") return ev.repeat ? { held, prevent: held } : { held: ev.pans, prevent: ev.pans };
+  if (ev.type === "keyup") return { held: false, prevent: held };
+  return { held: false, prevent: false };
+}
+
+/** The elements that do something with Space of their own (contenteditable aside, below). */
+const SPACE_TAKERS = new Set(["button", "input", "textarea", "select", "summary"]);
+const takesSpace = (el: Element) =>
+  SPACE_TAKERS.has(el.localName) || (el.localName === "a" && el.hasAttribute("href")) || (el as Partial<HTMLElement>).isContentEditable === true;
+
+/** `spacePans`'s `focus`, read off the DOM: `target` the key's, `plan` the canvas's <svg>. */
+export function spaceFocusOf(target: EventTarget | null, plan: Element): SpaceFocus {
+  const t = typeof Element !== "undefined" && target instanceof Element ? target : null;
+  if (!t || t === document.body || t === document.documentElement) return "none";
+  if (!plan.contains(t)) return "away";
+  for (let el: Element | null = t; el && el !== plan; el = el.parentElement) if (takesSpace(el)) return "away";
+  return "plan";
+}
+
+/** Whether a focus that just ARRIVED on `el` (a focusin) was put there by the pointer press on
+ *  `pressed`, the last one since any key: a click on it, not a Tab nor a script's focus() after a
+ *  click elsewhere (a Popover moving it into its panel, the underlay chip's autoFocus). */
+export function focusCameByPress(el: Element, pressed: Element | null): boolean {
+  return !!pressed && el.contains(pressed);
+}
+
+/** The same asked of a focus that was already somewhere when a canvas mounts (the sidebar link
+ *  clicked to get there), whose press is not known: by :focus-visible, which no key has turned on
+ *  yet (the first key does). A browser without :focus-visible counts as the keyboard: the focus
+ *  keeps its Space. */
+export function focusArrivedByPointer(el: Element): boolean {
+  try {
+    return !el.matches(":focus-visible");
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a Space keydown is the plan's (`spacePans` over the DOM). `pointerFocused`: the element
+ *  the pointer last put the focus on; `overPlan`: the pointer is over the plan. */
+export function keyIsPlanSpace(e: KeyboardEvent, plan: Element | null, pointerFocused: Element | null, overPlan: boolean): boolean {
+  if (typeof document === "undefined" || !plan) return false;
+  return spacePans({ handled: e.defaultPrevented, focus: spaceFocusOf(e.target, plan), pointerFocus: !!e.target && e.target === pointerFocused, overPlan });
+}
+
 // Multi-select modifier for every clickable thing on a plan (walls, corners, zones, features,
 // doors, the marquee): Shift, this app's original convention, plus Ctrl/Cmd — the one most people
 // already reach for from a file manager or another design tool — so either habit adds to the

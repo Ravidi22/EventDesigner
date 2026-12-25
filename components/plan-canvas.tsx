@@ -26,7 +26,7 @@ import {
 import { snapPoint, constrainAngleDeg, gridStepMm, type GapGuide, type SnapBox, type SnapResult } from "@/lib/studio/snap";
 import { insidePolys } from "@/lib/studio/proximity";
 import { addTape, anchorAt, pruneTape, removeTape, resolveTape, tapeId, tapeReadout, type TapeAnchor, type TapeLookup, type TapeMeasurement, type TapeSegment } from "@/lib/studio/tape";
-import { isAdditiveClick, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
+import { focusArrivedByPointer, focusCameByPress, isAdditiveClick, isTypingTarget, keyIsDialogs, keyIsPlanSpace, spaceHold } from "@/lib/keyboard";
 import { cancelAllGestures, startPointerGesture, swallowNextClick } from "@/lib/studio/gesture";
 import { resolveStyle } from "@/lib/element-style";
 import { IconButton } from "@/components/icon-button";
@@ -645,6 +645,12 @@ export function PlanCanvas({
   const rectRef = useRef(rect);
   const settledRef = useRef({ cx: center.x, cy: center.y, mmPerPx });
   const [spaceHeld, setSpaceHeld] = useState(false);
+  // Space is the plan's only while nothing else has the focus (EVE-179, lib/keyboard.ts spacePans):
+  // whether this press is held (read in the key handlers, which outlive a render), the element the
+  // pointer last put the focus on, and whether the pointer is over the plan.
+  const spaceHeldRef = useRef(false);
+  const pointerFocused = useRef<Element | null>(null);
+  const overPlan = useRef(false);
   const [altHeld, setAltHeld] = useState(false); // Alt releases the angle lock (Shift is already the big-step modifier)
   const [hoverClose, setHoverClose] = useState(false);
   // Which wall is live: hovered, or mid-drag on its own bulge handle. Pointer capture swallows the
@@ -1462,20 +1468,65 @@ export function PlanCanvas({
     return () => svg.removeEventListener("wheel", onWheel);
   }, []);
 
+  // Where the pointer is, and whether the focus is where a pointer press put it (EVE-179): refs, read
+  // only at a Space keydown. The last press since any key is kept to tell a CLICKED control from one
+  // Tabbed to or handed the focus by a script; a focus already somewhere when the canvas mounts (the
+  // sidebar link clicked to get here) is asked by :focus-visible, which no key has turned on yet.
   useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    let pressed: Element | null = null;
+    const active = document.activeElement;
+    pointerFocused.current = active && active !== document.body && focusArrivedByPointer(active) ? active : null;
+    const press = (e: PointerEvent) => { pressed = e.target instanceof Element ? e.target : null; };
+    const key = () => { pressed = null; };
+    const focusIn = (e: FocusEvent) => {
+      pointerFocused.current = e.target instanceof Element && focusCameByPress(e.target, pressed) ? e.target : null;
+    };
+    const enter = () => { overPlan.current = true; };
+    const leave = () => { overPlan.current = false; };
+    window.addEventListener("pointerdown", press, true);
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("focusin", focusIn);
+    svg.addEventListener("pointerenter", enter);
+    svg.addEventListener("pointerleave", leave);
+    return () => {
+      window.removeEventListener("pointerdown", press, true);
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("focusin", focusIn);
+      svg.removeEventListener("pointerenter", enter);
+      svg.removeEventListener("pointerleave", leave);
+    };
+  }, []);
+
+  useEffect(() => {
+    const holdSpace = (held: boolean) => {
+      spaceHeldRef.current = held;
+      setSpaceHeld(held);
+    };
+    // A canvas its host keeps mounted but hidden (the shape editor's plan while a side view shows,
+    // and the side view while the plan does) takes no keys: + would zoom it unseen, M arm its tape.
+    const hidden = (svg: SVGSVGElement | null) => !!svg && typeof svg.checkVisibility === "function" && !svg.checkVisibility({ visibilityProperty: true });
     const down = (e: KeyboardEvent) => {
-      if (isTypingTarget()) return; // the value box owns its own keys — Backspace there must not eat a vertex
-      // A canvas its host keeps mounted but hidden (the shape editor's plan while a side view shows,
-      // and the side view while the plan does) takes no keys: + would zoom it unseen, M arm its tape.
       const svg = svgRef.current;
-      if (svg && typeof svg.checkVisibility === "function" && !svg.checkVisibility({ visibilityProperty: true })) return;
-      // A key pressed in a dialog over the plan is the dialog's (EVE-166): Space must press its
-      // buttons, not arm the pan behind it (that preventDefault left every button there to Enter
-      // alone), and M, + and - must not reach a plan nobody can see — nor may any key while a modal
-      // dialog is open and the focus has fallen to <body> (lib/keyboard.ts keyIsDialogs). A canvas
-      // INSIDE that dialog (the shape editor's) still takes them, as the studio's own handlers do.
+      if (e.code === "Space") {
+        // Space pans only while nothing else has the focus (EVE-179, lib/keyboard.ts spacePans): a
+        // focused button, link or field outside the plan, or a control in it, keeps its own Space.
+        // A key pressed in a dialog over the plan is the dialog's (EVE-166, keyIsDialogs). Decided at
+        // the press's first keydown and held to its keyup (spaceHold), so it never sticks.
+        const pans = !e.repeat && !isTypingTarget() && !hidden(svg) && !keyIsDialogs(e, svg) && keyIsPlanSpace(e, svg, pointerFocused.current, overPlan.current);
+        const next = spaceHold(spaceHeldRef.current, { type: "keydown", repeat: e.repeat, pans });
+        if (next.prevent) e.preventDefault();
+        if (next.held !== spaceHeldRef.current) holdSpace(next.held);
+        return;
+      }
+      if (isTypingTarget()) return; // the value box owns its own keys — Backspace there must not eat a vertex
+      if (hidden(svg)) return;
+      // A key pressed in a dialog over the plan is the dialog's (EVE-166): M, + and - must not reach a
+      // plan nobody can see — nor may any key while a modal dialog is open and the focus has fallen
+      // to <body> (lib/keyboard.ts keyIsDialogs). A canvas INSIDE that dialog (the shape editor's)
+      // still takes them, as the studio's own handlers do.
       if (keyIsDialogs(e, svg)) return;
-      if (e.code === "Space") { e.preventDefault(); setSpaceHeld(true); return; }
       // Alt is tracked in both modes — it releases the angle lock while drawing and the 5°
       // rotation lock while editing. preventDefault keeps Chrome's menu bar out of it.
       if (e.key === "Alt") { e.preventDefault(); setAltHeld(true); return; }
@@ -1516,12 +1567,31 @@ export function PlanCanvas({
       }
     };
     const up = (e: KeyboardEvent) => {
-      if (e.code === "Space") setSpaceHeld(false);
-      else if (e.key === "Alt") setAltHeld(false);
+      if (e.code === "Space") {
+        // Wherever the focus went meanwhile: a button it moved to is not pressed by a held pan's keyup.
+        const next = spaceHold(spaceHeldRef.current, { type: "keyup" });
+        if (next.prevent) e.preventDefault();
+        if (next.held !== spaceHeldRef.current) holdSpace(next.held);
+      } else if (e.key === "Alt") setAltHeld(false);
+    };
+    // The window lost the focus (Alt+Tab, another app): the keyup goes elsewhere, so let go here.
+    const blur = () => {
+      if (spaceHeldRef.current) holdSpace(spaceHold(true, { type: "blur" }).held);
+      setAltHeld(false);
+    };
+    const hide = () => {
+      if (document.visibilityState === "hidden") blur();
     };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
-    return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
+    window.addEventListener("blur", blur);
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
+      document.removeEventListener("visibilitychange", hide);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, outline.length, onCloseOutline, onCancelDraw]);
 
