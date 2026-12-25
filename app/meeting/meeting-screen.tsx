@@ -164,12 +164,12 @@ export function MeetingScreen({ owner = false }: { owner?: boolean }) {
   const isCanvas = step.id === "hall" || step.id === "design" || step.id === "scene" || step.id === "quote";
 
   return (
-    <div dir="rtl" className="flex h-dvh flex-col gap-3 bg-bg p-3 print:block print:h-auto print:p-0">
+    <div dir="rtl" className="page-ground flex h-dvh flex-col gap-3 p-3 print:block print:h-auto print:p-0">
       {/* Quiet chrome, matching the app shell's own top bar: a white floating card on the `bg`
           plane. This screen's saturated moment is the footer's single gradient CTA and nothing
           else — a violet bar across a meeting run in front of a client is the tool talking over
           the work, which is the one thing PRODUCT.md says it must not do. */}
-      <header className="no-print flex h-16 shrink-0 items-center gap-4 rounded-md bg-surface px-4 shadow-floating sm:px-5">
+      <header className="no-print flex h-16 shrink-0 items-center gap-4 rounded-lg bg-surface px-4 shadow-card sm:px-5">
         <div className="flex min-w-0 flex-1 flex-col justify-center leading-tight">
           <span className="truncate font-display text-h2 text-ink">
             {event ? event.clientName : "אירוע חדש"}
@@ -295,7 +295,7 @@ export function MeetingScreen({ owner = false }: { owner?: boolean }) {
 /** The drawing stages get the same white sheet the rest of the app's content sits on, clipped to
  *  the radius the chrome above and below it already uses. */
 function CanvasCard({ children }: { children: ReactNode }) {
-  return <div className="h-full overflow-hidden rounded-md bg-surface shadow-floating print:h-auto print:overflow-visible print:rounded-none print:shadow-none">{children}</div>;
+  return <div className="h-full overflow-hidden rounded-lg bg-surface shadow-card print:h-auto print:overflow-visible print:rounded-none print:shadow-none">{children}</div>;
 }
 
 function Stepper({
@@ -359,7 +359,7 @@ function FlowFooter({
   onFinish: () => void;
 }) {
   return (
-    <footer className="no-print flex h-16 shrink-0 items-center justify-between gap-4 rounded-md bg-surface px-4 shadow-floating sm:px-5">
+    <footer className="no-print flex h-16 shrink-0 items-center justify-between gap-4 rounded-lg bg-surface px-4 shadow-card sm:px-5">
       <Button variant="ghost" onClick={onBack} disabled={!backLabel}>
         <ChevronRight className="h-4 w-4" strokeWidth={2} />
         {backLabel ? `חזרה ל${backLabel}` : "לשלב הקודם"}
@@ -399,7 +399,7 @@ function DetailsStep({ event, flow, onSaved }: { event: EventSummary | null; flo
       {/* No `overflow-hidden` on this card, deliberately: it clips the date popover flat. The body
           does not scroll here either — `main` is the scroller on this screen, so the form keeps its
           full height and the popovers keep their room. */}
-      <div className="rounded-lg bg-surface shadow-floating">
+      <div className="rounded-lg bg-surface shadow-card">
         {/* No saved-sketch picker here: the meeting's own סקיצת פתיחה stage is that choice. */}
         <EventForm event={event} onSaved={onSaved} offerSketch={false} />
       </div>

@@ -48,7 +48,7 @@ export function FirstStepsCard({ steps, dismissible, narrow }: { steps: FirstSte
         };
   const { count, total, next } = progress(kind, done);
   return (
-    <section aria-labelledby="first-steps-title" className={"overflow-hidden rounded-md bg-surface " + (narrow ? "border border-border" : "mb-6 shadow-floating")}>
+    <section aria-labelledby="first-steps-title" className={"overflow-hidden rounded-lg card " + (narrow ? "" : "mb-6")}>
       <header className="flex items-center gap-3 px-[18px] pt-3.5 pb-3">
         <h2 id="first-steps-title" className="text-[15px] font-bold text-ink">
           צעדים ראשונים
@@ -86,7 +86,7 @@ function StepCell({ step, n, done, next, onPress }: { step: Step; n: number; don
       <span
         className={
           "nums mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[13px] font-bold " +
-          (done ? "bg-success-tint text-success-ink" : next ? "bg-accent text-canvas" : "border border-border text-muted")
+          (done ? "bg-success-tint text-success-ink" : next ? "bg-cta text-on-cta" : "border border-border text-muted")
         }
       >
         {done ? <Check className="h-3.5 w-3.5" strokeWidth={2.75} aria-hidden /> : n}

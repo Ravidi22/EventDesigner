@@ -7120,7 +7120,7 @@ export function StudioScreen({
                   <button
                     type="button"
                     onClick={() => setReviewing(true)}
-                    className="-my-1 -me-2.5 shrink-0 rounded-pill bg-accent px-3.5 py-1 text-[13px] font-bold text-canvas transition-colors hover:bg-accent-hover"
+                    className="-my-1 -me-2.5 shrink-0 rounded-pill bg-cta px-3.5 py-1 text-[13px] font-bold text-on-cta transition-colors hover:bg-cta-hover"
                   >
                     לסקירה
                   </button>

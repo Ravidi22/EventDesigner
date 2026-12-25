@@ -151,7 +151,7 @@ export function CompositionPieces({
               footprint={f}
               fill={clothColour ?? style.fill}
               fillOpacity={clothColour ? 1 : style.fillOpacity}
-              stroke={clothColour ? (seamless ? "none" : "var(--color-ink)") : style.stroke}
+              stroke={clothColour ? (seamless ? "none" : "var(--color-item-ink)") : style.stroke}
               strokeOpacity={clothColour ? 0.22 : style.strokeOpacity}
               strokeWidth={clothColour ? 1 : style.strokeWidth}
               vectorEffect="non-scaling-stroke"
@@ -161,7 +161,7 @@ export function CompositionPieces({
       })}
       {blockCloths.map((c) => (
         <g key={`cloth-edge-${c.id}`} transform={c.transform}>
-          <FootprintShape footprint={c.view.footprint} fill="none" stroke="var(--color-ink)" strokeOpacity={0.22} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+          <FootprintShape footprint={c.view.footprint} fill="none" stroke="var(--color-item-ink)" strokeOpacity={0.22} strokeWidth={1} vectorEffect="non-scaling-stroke" />
         </g>
       ))}
       {/* In ONE paint order (paintOrder): an item in a block's one garden bed drawn over it. */}
