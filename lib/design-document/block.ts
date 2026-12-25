@@ -340,7 +340,7 @@ function closeNotches(outline: Point[], rings: readonly Point[][], walls: readon
     const n = ring.length;
     let best: { d: number; i: number; j: number; q: Point; forward: boolean } | null = null;
     for (let i = 0; i < n; i++) {
-      if (turnAt(ring, i) < CORNER) continue; // a convex corner
+      if (turnAt(ring, i) < CORNER) continue; // only a convex corner opens one (the walls below refuse any other; this keeps a round's points cheap)
       const p = ring[i];
       for (let j = 0; j < n; j++) {
         if (j === i || (j + 1) % n === i || j === (i - 1 + n) % n) continue;

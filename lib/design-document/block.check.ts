@@ -331,6 +331,23 @@ want(!!cloth2 && clothCovers(turned2, cloth2, { x: 1205, y: -400 }), "a pair tur
 const turned10 = nearPair(10);
 const cloth10 = blockCloth(turned10, [white, white]);
 want(!!cloth10 && !clothCovers(turned10, cloth10, { x: 1215, y: -300 }), "turned 10°, the wedge is a gap the cloth goes round, as before");
+// Touching at ONE point, the slit filled first: an L's leg turned 1° about its middle and set 10 mm
+// past flush leaves the head table's end and meets it at one corner only (two pieces at a point,
+// which the union reads as two tables, as rounds that kiss), and a pair 5 mm apart with B turned 0.3°.
+const lLeg = blockOutline(blockFrame([member("a", r24, { x: 5000, y: 5000 }), member("b", r24, { x: 6800, y: 5610 }, 91)])!);
+want(!!lLeg && perimeter(footprintOutlines(lLeg)[0].outline) < 12100, "an L's leg turned 1°, touching at one corner: one outline, the slit filled");
+const apartTurned = blockOutline(blockFrame([member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2405, y: 0 }, 0.3)])!);
+want(!!apartTurned && perimeter(footprintOutlines(apartTurned)[0].outline) < 12100, "5 mm apart and turned 0.3°: one outline");
+// A real angle is no slit: B turned 20°, its corner against A's end near A's corner, leaves a wedge
+// that is narrow at its mouth but not deep — a corner of the outline, kept (the slit must be 3× as deep).
+const corner20 = about({ x: 0, y: 0 }, 20, { x: -1200, y: -600 });
+const wedge = blockOutline(blockFrame([member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 1210 - corner20.x, y: -560 - corner20.y }, 20)])!);
+want(!!wedge && Math.round(perimeter(footprintOutlines(wedge)[0].outline)) === 11691, `B turned 20° by its corner: the wedge at A's corner kept (${wedge ? Math.round(perimeter(footprintOutlines(wedge)[0].outline)) : "none"})`);
+// A table DRAWN with a slit of its own (a V cut into its top, 2 cm at the mouth) keeps it in a block:
+// both sides of it are that one table's walls.
+const slotted: Footprint = { kind: "custom", outline: [{ x: -1200, y: -600 }, { x: -10, y: -600 }, { x: 0, y: 0 }, { x: 10, y: -600 }, { x: 1200, y: -600 }, { x: 1200, y: 600 }, { x: -1200, y: 600 }] };
+const ownSlit = blockOutline(blockFrame([member("s", slotted, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 0 })])!);
+want(!!ownSlit && perimeter(footprintOutlines(ownSlit)[0].outline) > 13100, "a table drawn with a slit of its own keeps it in a block");
 // Pulled 7 mm APART (not out of line) they are two tables again — the near-miss repair joins what
 // overlaps or touches, never what stands apart.
 want(blockOutline(blockFrame([member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2407, y: 0 })])!) === null, "two tables 7 mm apart are not one outline");
@@ -356,6 +373,9 @@ const pins: Pin[] = [
   ["ח", [member("top", rect(3000, 900), { x: 0, y: -600 }), member("l", rect(900, 1200), { x: -1050, y: 450 }), member("r", rect(900, 1200), { x: 1050, y: 450 })], [8, 12600, 486], [24, 41220]],
   ["round at the end", [member("head", rect(2400, 900), { x: 0, y: 0 }), member("r", round(1500), { x: 1950, y: 0 })], [67, 11004, 393], [16, 26184]],
   ["round at the side", [member("head", rect(2400, 900), { x: 0, y: 0 }), member("r", round(1500), { x: 0, y: 1200 })], [67, 11004, 393], [16, 23980]],
+  // …and 15 cm from the corner: the union's snap makes a straight sliver of the cusp's tip beside the
+  // corner, and a slit rule without WALLS closed it (13 cm off the outline; the sweep found it).
+  ["round at the side, by the corner", [member("head", rect(2400, 900), { x: 0, y: 0 }), member("r", round(1500), { x: 1050, y: 1200 })], [67, 11004, 393], [16, 24085]],
   ["half-round end", [member("a", r24, { x: 0, y: 0 }), member("r", round(1200), { x: 1200, y: 0 })], [37, 7885, 344], [16, 23487]],
   ["big round over the end", [member("a", r24, { x: 0, y: 0 }), member("r", round(1800), { x: 1200, y: 0 })], [53, 8999, 443], [16, 26037]],
   ["step", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 600 })], [8, 13200, 576], [16, 29160]],
