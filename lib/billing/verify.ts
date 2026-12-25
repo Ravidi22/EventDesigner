@@ -370,14 +370,20 @@ async function main() {
     const docsBefore = await documentCount();
     const settingsBefore = await fetchSettings();
     /** Refused BY A THROW — an authorization failure is not a correction a person can make, so it is
-     *  never an `{ error }` (which would also pass for, say, a cancel refused by the calendar). */
+     *  never an `{ error }` (which would also pass for, say, a cancel refused by the calendar) — and
+     *  by one of the three role guards' OWN throws (PR #110 review): a bad id, a closed business or a
+     *  broken query throws too, and must not keep these checks green. */
+    const ROLE_REFUSED = /^(not allowed: this role does not handle the money|only the owner changes the business settings|only the owner sets where a document series starts)$/;
     const throwsAs = async (userId: string, work: () => Promise<unknown>): Promise<boolean> => {
       actAsUserForScript(userId);
       try {
         await work();
         return false;
-      } catch {
-        return true;
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e);
+        if (ROLE_REFUSED.test(message)) return true;
+        console.error(`       threw, but not the role's refusal: ${message}`);
+        return false;
       } finally {
         actAsUserForScript(null);
       }
