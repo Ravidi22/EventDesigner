@@ -24,7 +24,7 @@ import { pointInPolygon } from "@/lib/venues/faces";
 import { benchOf, coverOn, deckOf, defaultVariantId, firstVariantId, primeEventShades, resolve, shadesOf } from "@/lib/studio/catalog-resolver";
 import { BENCH_TABLE_DEPTH_MM, benchIsNumbered, benchSideRows, benchSpecOf, patchBenchSide, sofaFacingTable, standaloneBench, type BenchFrame } from "@/lib/design-document/bench";
 import { seatLookups } from "@/lib/studio/catalog-resolver";
-import { seatCount } from "@/lib/design-document/seat-count";
+import { reservePlaces, seatCount } from "@/lib/design-document/seat-count";
 import { productById } from "@/lib/catalog/storage";
 import type { Composition, Product } from "@/lib/catalog/types";
 import { remapShadeKeys } from "@/lib/catalog/finish";
@@ -48,6 +48,7 @@ import {
   nextTableNumber,
   orderedNumbering,
   refitBlock,
+  reserveLabels,
   soleGroupId,
   spreadSeated,
   tableLabel,
@@ -2096,11 +2097,12 @@ export function StudioScreen({
   const groupPanel = useMemo(() => {
     if (!soleGroup) return null;
     const { tables, placements } = membersOf(doc, soleGroup);
+    const unit = numberedUnits(doc).find((u) => u.kind === "group" && u.id === soleGroup);
     return {
       id: soleGroup,
       // The number it SHOWS — a block nobody numbered shows its lowest member's, a block of head
       // tables 0 — not only a number stored on the group.
-      number: numberedUnits(doc).find((u) => u.kind === "group" && u.id === soleGroup)?.number,
+      number: unit?.number,
       tables: tables.length,
       items: placements.length,
       seats: groupSeats(doc, soleGroup),
@@ -2109,6 +2111,8 @@ export function StudioScreen({
       // — the panel's member rows read in this order.
       tableIds: [...tables].sort((a, b) => blockMemberIndex(doc, a) - blockMemberIndex(doc, b)).map((t) => t.id),
       unnumbered: tables.length > 0 && tables.every((t) => t.unnumbered),
+      // Its name as a reserve block ("R1"), when every table in it is a reserve table (EVE-175).
+      reserve: unit?.reserve,
     };
   }, [doc, soleGroup]);
 
@@ -4269,6 +4273,9 @@ export function StudioScreen({
   /** Everyone the plan seats — at its tables, on its banquettes, on its sofas — as every sheet and the
    *  quote count them (lib/design-document/seat-count.ts). */
   const seating = useMemo(() => seatCount(doc, seatLookups), [doc]);
+  /** A reserve table's name ("R", "R1"…) by table id (EVE-175) — for the surfaces that draw tables
+   *  outside the canvas (the דפוס dialog's map). */
+  const reserveOf = useMemo(() => reserveLabels({ tables: doc.tables, groups: doc.groups }), [doc.tables, doc.groups]);
 
   /** Every bare stretch of open edge covered with `kind` — a flight or a banquette where there is
    *  floor in front of it, else a barrier. */
@@ -6459,6 +6466,7 @@ export function StudioScreen({
     onDelete: deleteSelection,
     onDressTable: mode === "hall" ? undefined : dressTable,
     onTablesNumbered: (tableIds, numbered) => act({ type: "setTablesNumbered", tableIds, numbered }),
+    onTablesReserve: (tableIds, reserve) => act({ type: "setTablesReserve", tableIds, reserve }),
     renderPattern,
     renderChairPattern,
     renderDesigns,
@@ -7237,6 +7245,8 @@ export function StudioScreen({
                         <FactRow label="מקומות ישיבה" value={seating.total} />
                         {seating.benches > 0 && <FactRow label="מהם על בנקטים" value={seating.benches} />}
                         {seating.sofas > 0 && <FactRow label="מהם על ספות" value={seating.sofas} />}
+                        {/* A reserve table's places are not for a guest: out of the count above, said apart (EVE-175). */}
+                        {seating.reserveTables > 0 && <FactRow label="רזרבה" value={reservePlaces(seating)} />}
                         <FactRow label="שולחנות" value={doc.tables.length} />
                       </>
                     ),
@@ -7412,6 +7422,7 @@ export function StudioScreen({
           what={applyNow}
           onApply={(groups, mode, inBlock) => applyFromDialog(applyDialog, groups, mode, inBlock)}
           onClose={() => setApplyDialog(null)}
+          reserve={reserveOf}
         />
       )}
       <ProductDrawer

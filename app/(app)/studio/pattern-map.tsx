@@ -23,6 +23,7 @@ export function PatternMap({
   interactive,
   onToggle,
   label,
+  reserve,
 }: {
   tables: DesignTable[];
   /** A table's key in `picked` — its unit's, or the table's own inside a block. */
@@ -35,6 +36,8 @@ export function PatternMap({
   interactive: boolean;
   onToggle: (key: string) => void;
   label: string;
+  /** A reserve table's name by table id ("R", "R1"… — reserveLabels), worn where its number would be. */
+  reserve?: ReadonlyMap<string, string>;
 }) {
   // The room's box, padded.
   const box = useMemo(() => {
@@ -73,7 +76,7 @@ export function PatternMap({
         const source = isSource(t.id);
         const on = picked.has(key);
         const toggles = interactive && !source;
-        const number = t.unnumbered ? "" : String(t.number);
+        const number = reserve?.get(t.id) ?? (t.unnumbered ? "" : String(t.number));
         return (
           <g
             key={t.id}

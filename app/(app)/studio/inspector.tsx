@@ -145,7 +145,7 @@ import { AisleFields, AislePiecePicker, aislePieceChoices } from "../catalog/ais
 import { Route } from "lucide-react";
 import { catalogBox } from "@/lib/studio/footprint";
 import { chairNameOf, chairOf, chairOptions, defaultChair } from "@/lib/catalog/chairs";
-import { duplicateNumbers, tableLabel } from "@/lib/design-document/groups";
+import { duplicateNumbers, reserveLabels, tableLabel } from "@/lib/design-document/groups";
 import { SwitchRow } from "@/components/toggle";
 import { CANTILEVER_MAX_MM, isRodRow, railLengthMm, railOf, ROD_MIN_MM, ROD_THICK_MAX_MM, ROD_THICK_MIN_MM, rodRunMm, rodThickMm, rodWithLength, rodWithThick, sketchRailContext, type Rail } from "@/lib/studio/rail";
 import { clothKindOf, clothRuns, maxSagMm, RUN_SAG_MM, runEndHeight, runEndHeights, runLowestMm, sailSheet, withSag } from "@/lib/studio/ceiling-cloth";
@@ -417,7 +417,7 @@ export type InspectorProps = {
   /** This table's chair; null = the studio's default (DesignTable.chairVariantId). */
   onChair?: (id: string, variantId: string | null) => void;
   /** Set when the selection is EXACTLY one group — its whole membership and nothing else. */
-  group: { id: string; number?: number; tables: number; items: number; seats: number; seated: number; tableIds: string[]; unnumbered: boolean } | null;
+  group: { id: string; number?: number; tables: number; items: number; seats: number; seated: number; tableIds: string[]; unnumbered: boolean; reserve?: string } | null;
   /** Set when the selection is EXACTLY one placed composite (lib/design-document/composites.ts, EVE-125):
    *  its row's name, what is in it now, and whether that still is what the row is made of. */
   composite?: {
@@ -458,6 +458,9 @@ export type InspectorProps = {
   /** Take tables out of the numbering (DesignTable.unnumbered), or put them back — a block by all of
    *  its tables. */
   onTablesNumbered: (tableIds: string[], numbered: boolean) => void;
+  /** Make tables reserve tables (DesignTable.reserve, EVE-175: named R, out of the numbering and of
+   *  the seat count) or ordinary ones again — a block by all of its tables. */
+  onTablesReserve: (tableIds: string[], reserve: boolean) => void;
   /** The button that opens the דפוס dialog (ApplyTablesDialog, EVE-148), bound to a source table and —
    *  when one item is being applied rather than the table's whole dressing — that item. */
   renderPattern: (sourceTableId: string, placementId?: string, asBlock?: boolean) => ReactNode;
@@ -735,6 +738,7 @@ export function Inspector({
   onDelete,
   onDressTable,
   onTablesNumbered,
+  onTablesReserve,
   renderPattern,
   renderChairPattern,
   placeSetting,
@@ -1001,7 +1005,7 @@ export function Inspector({
       doc.placements.some((p) => (p.layer === "table" && !!p.tableId && group.tableIds.includes(p.tableId)) || (p.layer === "ceiling" && !!p.over && group.tableIds.includes(p.over))) ||
       doc.tables.some((t) => group.tableIds.includes(t.id) && !!t.setting?.pieces.length);
     const lead = members[0];
-    const title = group.unnumbered ? "שולחן ללא מספר" : group.number ? `שולחן ${group.number}` : group.number === 0 ? "שולחן ראש" : "קבוצה";
+    const title = group.reserve ? `שולחן ${group.reserve}` : group.unnumbered ? "שולחן ללא מספר" : group.number ? `שולחן ${group.number}` : group.number === 0 ? "שולחן ראש" : "קבוצה";
     const blockMore = moreOf([
       mirrorItems(onMirror),
       [
@@ -1017,6 +1021,7 @@ export function Inspector({
           <NumberAndSeats
             number={group.number ?? 0}
             unnumbered={group.unnumbered}
+            reserve={group.reserve}
             onNumber={(v) => onRenumberGroup(group.id, v)}
             seats={group.seats}
             onSeats={(v) => onGroupSeats(group.id, v)}
@@ -1057,7 +1062,7 @@ export function Inspector({
           "table",
           TableIcon,
           "שולחן",
-          numberSummary(group.number ?? 0, !!group.unnumbered),
+          numberSummary(group.number ?? 0, !!group.unnumbered, group.reserve),
           <TableNumberFields
             idPrefix="group"
             swap={swap}
@@ -1065,9 +1070,11 @@ export function Inspector({
             onSwap={onSwap}
             number={group.number ?? 0}
             unnumbered={!!group.unnumbered}
+            reserve={group.reserve}
             duplicate={!group.unnumbered && group.number !== undefined && group.number > 0 && duplicateNumbers(doc, benchOf).has(group.number)}
             onNumber={(v) => onRenumberGroup(group.id, v)}
             onUnnumbered={(off) => onTablesNumbered(group.tableIds, !off)}
+            onReserve={(on) => onTablesReserve(group.tableIds, on)}
             note="השולחנות נספרים כשולחן אחד, והכסאות מסודרים סביב הבלוק כולו."
           />,
         ),
@@ -2766,13 +2773,15 @@ export function Inspector({
   const onTable = doc.placements.filter((p) => p.layer === "table" && p.tableId === t.id && p.id !== cloth?.id);
   const seats = t.seats ?? 0;
   const title = tableLabel(doc, t);
+  // Its name as a reserve table ("R", "R1"… — EVE-175), worn where its number would be.
+  const reserveName = t.reserve ? reserveLabels(doc).get(t.id) : undefined;
   // How full the top is, read off the title row — the group appears only when it overflows.
   const facts = [t.type, count > 0 ? `${count} פריטים · ${pct}% מהשטח` : "0 פריטים"].join(" · ");
 
   if (bar)
     return (
       <Bar icon={TableIcon} title={title} facts={facts} onClose={onClose}>
-        <NumberAndSeats number={t.number} unnumbered={!!t.unnumbered} onNumber={(v) => onRenumber(t.id, v)} seats={seats} onSeats={(v) => onSeats(t.id, v)} />
+        <NumberAndSeats number={t.number} unnumbered={!!t.unnumbered} reserve={reserveName} onNumber={(v) => onRenumber(t.id, v)} seats={seats} onSeats={(v) => onSeats(t.id, v)} />
         <QuickTurn value={facing} onChange={onFace} />
         {/* Its focus mode — the items on it moved and arranged. The design pass's: the hall pass lays
             tables out and does not dress them. */}
@@ -2853,7 +2862,7 @@ export function Inspector({
         "table",
         TableIcon,
         "שולחן",
-        numberSummary(t.number, !!t.unnumbered),
+        numberSummary(t.number, !!t.unnumbered, reserveName),
         <TableNumberFields
           idPrefix="table"
           swap={swap?.kind === "tables" ? swap : null}
@@ -2861,9 +2870,11 @@ export function Inspector({
           onSwap={onSwap}
           number={t.number}
           unnumbered={!!t.unnumbered}
+          reserve={reserveName}
           duplicate={!t.unnumbered && t.number > 0 && duplicateNumbers(doc, benchOf).has(t.number)}
           onNumber={(v) => onRenumber(t.id, v)}
           onUnnumbered={(off) => onTablesNumbered([t.id], !off)}
+          onReserve={(on) => onTablesReserve([t.id], on)}
           note="המספור רץ מאליו; מה שנקבע כאן גובר עליו, לשולחן הזה בלבד. 0 הוא שולחן הראש."
         />,
       ),
@@ -2981,8 +2992,14 @@ function settingGroups(panel: PlaceSettingPanel | undefined): PanelGroup[] {
   ];
 }
 
-/** "#4", or "ללא מספור" — a table's (or a block's) ״שולחן״ group read back. */
-function numberSummary(number: number, unnumbered: boolean): ReactNode {
+/** "#4", "ללא מספור", or "רזרבה R1" — a table's (or a block's) ״שולחן״ group read back. */
+function numberSummary(number: number, unnumbered: boolean, reserve?: string): ReactNode {
+  if (reserve)
+    return (
+      <>
+        רזרבה {ltr(reserve)}
+      </>
+    );
   return unnumbered ? "ללא מספור" : ltr(`#${number}`);
 }
 
@@ -3005,7 +3022,7 @@ function seatingSummary(seated: number, seats: number, chair?: string | null): R
 }
 
 /** What a table (or a block, as the one table it is) is and its number: the type picker, the number
- *  field — which another unit may share — "ללא מספור", and a note. One body for both. */
+ *  field — which another unit may share — "ללא מספור", "שולחן רזרבה", and a note. One body for both. */
 function TableNumberFields({
   idPrefix,
   swap,
@@ -3013,9 +3030,11 @@ function TableNumberFields({
   onSwap,
   number,
   unnumbered,
+  reserve,
   duplicate,
   onNumber,
   onUnnumbered,
+  onReserve,
   note,
 }: {
   idPrefix: string;
@@ -3025,10 +3044,13 @@ function TableNumberFields({
   onSwap: (productId: string, all: boolean) => void;
   number: number;
   unnumbered: boolean;
+  /** Its reserve name ("R1"), when it is a reserve table (reserveLabels); absent = not one. */
+  reserve?: string;
   /** Another unit on the plan shows the same number. */
   duplicate: boolean;
   onNumber: (n: number) => void;
   onUnnumbered: (unnumbered: boolean) => void;
+  onReserve: (reserve: boolean) => void;
   note: string;
 }) {
   return (
@@ -3040,8 +3062,11 @@ function TableNumberFields({
         </PanelRow>
       )}
       {duplicate && <DuplicateNumber />}
-      <div className="mt-2">
+      {/* A reserve table is out of the numbering too: "ללא מספור" reads on beside it, and turning
+          that off makes it an ordinary numbered table again (the reducer clears both). */}
+      <div className="mt-2 flex flex-col gap-2">
         <UnnumberedSwitch checked={unnumbered} onChange={onUnnumbered} />
+        <ReserveSwitch checked={!!reserve} onChange={onReserve} />
       </div>
       <Note>{note}</Note>
     </>
@@ -3164,16 +3189,19 @@ function TableItems({ items, onSelect }: { items: Placement[]; onSelect?: (id: s
 }
 
 /** A table's (or a block's) number and seats, typed in the quick bar. A table out of the numbering
- *  shows "—" and takes nothing — its ״שולחן״ group puts it back. */
+ *  shows "—" (a reserve table its R) and takes nothing — its ״שולחן״ group puts it back. */
 function NumberAndSeats({
   number,
   unnumbered,
+  reserve,
   onNumber,
   seats,
   onSeats,
 }: {
   number: number;
   unnumbered: boolean;
+  /** Its reserve name ("R1"), when it is a reserve table. */
+  reserve?: string;
   onNumber: (n: number) => void;
   seats: number;
   onSeats: (n: number) => void;
@@ -3181,7 +3209,7 @@ function NumberAndSeats({
   return (
     <>
       <QuickLead icon={Hash} label="מספר השולחן" />
-      <QuickNumber label="מספר השולחן" narrow min={0} value={unnumbered ? 0 : number} hideZero={unnumbered} placeholder={unnumbered ? "—" : undefined} disabled={unnumbered} onChange={onNumber} />
+      <QuickNumber label="מספר השולחן" narrow min={0} value={unnumbered ? 0 : number} hideZero={unnumbered} placeholder={unnumbered ? (reserve ?? "—") : undefined} disabled={unnumbered} onChange={onNumber} />
       <QuickSep />
       <QuickLead icon={Armchair} label="מושבים" />
       <QuickNumber label="מושבים" narrow min={0} value={seats} onChange={onSeats} />
@@ -4053,6 +4081,19 @@ function UnnumberedSwitch({ checked, onChange }: { checked: boolean; onChange: (
       onChange={onChange}
       label="ללא מספור"
       hint="שולחן שלא נכנס לספירה - אין לו מספר על התוכנית ועל המפה, והמספור מדלג עליו. הוא עדיין נספר בהצעת המחיר ובליקוט."
+    />
+  );
+}
+
+/** "שולחן רזרבה" (EVE-175) — a table set out in case: named R on the plan, out of the numbering and
+ *  of the seat count, and otherwise a table like any other. */
+function ReserveSwitch({ checked, onChange }: { checked: boolean; onChange: (reserve: boolean) => void }) {
+  return (
+    <SwitchRow
+      checked={checked}
+      onChange={onChange}
+      label="שולחן רזרבה"
+      hint="מסומן R על התוכנית ועל המפה, המספור מדלג עליו, והמקומות בו נספרים בנפרד ולא בסך המקומות. הוא עדיין מולבש, נערך, נארז ומתומחר כמו כל שולחן."
     />
   );
 }
