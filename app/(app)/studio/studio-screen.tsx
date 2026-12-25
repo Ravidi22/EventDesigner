@@ -402,6 +402,9 @@ export function StudioScreen({
   // Held once here, for the whole studio: it fills the rail below AND primes the synchronous cache
   // that the canvas's resolver and dropProduct() read during render and mid-drag.
   const { products: catalog, ready: catalogReady, error: catalogError, installStageBasics, installStageParts, save: saveProduct, saveExplained: saveCatalogRow, remove: removeCatalogRow } = useCatalog(initialProducts);
+  // Crew draws and dresses the plan but writes no catalog row (EVE-182; the actions refuse it by a
+  // throw): no drawer, no "save as an item / a set / a design", no stage basics installed for it.
+  const canCatalog = useRoleCan("catalog");
   // A new catalog item made from the rail (its "+"), so a client asking for something the catalog
   // lacks does not end the meeting. The form is the catalog's own drawer; in the meeting's passes it
   // opens without anything a client must not see, and offers only the categories this pass's rail
@@ -2016,6 +2019,7 @@ export function StudioScreen({
    *  (lib/catalog/composition.ts), opened in the drawer to be named. Copied exactly as Ctrl+C copies
    *  (copySelection: a drape stays on its wall), and centred on the box the pieces stand in. */
   const composeFromSelection = useCallback(() => {
+    if (!canCatalog) return;
     const clip = copySelection(doc, docRefs(selected), (variantId) => resolve(variantId)?.anchor === "wall");
     // Only things that stand ON a table, without the table — a centrepiece and its candlesticks:
     // a TABLE SET (isTableSet), each part's place an offset in the table's frame about the set's
@@ -2103,7 +2107,7 @@ export function StudioScreen({
     });
     // dressSurface reads the document and the units, both of which change with `doc`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, selected, docRefs, plan.structure, units]);
+  }, [doc, selected, docRefs, plan.structure, units, canCatalog]);
 
   // --- grouping ----------------------------------------------------------------------------------
   // The one group this selection exactly is, if it is one — what the inspector needs in order to
@@ -3085,7 +3089,11 @@ export function StudioScreen({
     }
     // A studio with nothing at all to build a stage from. Rather than send the designer off to type
     // a deck in, give the studio the base decks (and the stairs and skirt a stage is finished with)
-    // — its own rows, add-only — and carry on.
+    // — its own rows, add-only — and carry on. Not for crew, who adds nothing to the catalog.
+    if (!canCatalog) {
+      showHint("אין בקטלוג במות או פלטות מלבניות - בעלי העסק או המעצבים יכולים להוסיף אותן בקטלוג");
+      return;
+    }
     void installStageBasics().then((list) => {
       const has = list?.some((p) => STAGE_PIECE_CATEGORIES.includes(p.category) && !p.archived);
       if (!has) {
@@ -3095,7 +3103,7 @@ export function StudioScreen({
       showHint("נוספו לקטלוג פלטות במה 244×122, 244×80, 244×60 ו־244×40, מדרגות וחצאית - אפשר לשנות להן מחיר ושם בקטלוג");
       setStageFill({ phase: "draw" });
     });
-  }, [stageFill, deckTypes.length, installStageBasics]);
+  }, [stageFill, deckTypes.length, installStageBasics, canCatalog]);
 
   /** An area just closed: the decks already chosen (every deck, the first time), and the front is
    *  the side that faces the room — the edge away from the wall the stage is standing against. A
@@ -3444,8 +3452,8 @@ export function StudioScreen({
    *  barrier rows — give it them (add-only, those four only) the first time a stage needs one, so
    *  the quote can count what the plan shows. */
   const ensureStageParts = useCallback(() => {
-    if (Object.values(stageParts).some((v) => !v)) void installStageParts();
-  }, [stageParts, installStageParts]);
+    if (canCatalog && Object.values(stageParts).some((v) => !v)) void installStageParts();
+  }, [stageParts, installStageParts, canCatalog]);
 
   /** Put the stage on the plan — ONE placement, whatever it is built of — or, when a stage was being
    *  edited, give that one its new outline. Its variant is the deck it is mostly built from: that is
@@ -5690,17 +5698,21 @@ export function StudioScreen({
       <TableDesignsPanel
         sets={tableSets}
         canSave={!!unit && (doc.placements.some((p) => p.layer === "table" && !!p.tableId && unit.ids.includes(p.tableId)) || !!unitSetting(doc.tables, unit.ids))}
-        onSave={(name) => void saveDesign(tableId, name)}
+        onSave={canCatalog ? (name) => void saveDesign(tableId, name) : undefined}
         onApply={(id, mode) => {
           const set = tableSets.find((x) => x.id === id);
           if (set) wearSet(set, tableId, mode);
         }}
-        onDelete={(id) => {
-          const name = tableSets.find((x) => x.id === id)?.name ?? "העיצוב";
-          void removeCatalogRow(id)
-            .then(() => showHint(`״${name}״ נמחק מהקטלוג`))
-            .catch(() => showHint("המחיקה נכשלה - נסו שוב"));
-        }}
+        onDelete={
+          canCatalog
+            ? (id) => {
+                const name = tableSets.find((x) => x.id === id)?.name ?? "העיצוב";
+                void removeCatalogRow(id)
+                  .then(() => showHint(`״${name}״ נמחק מהקטלוג`))
+                  .catch(() => showHint("המחיקה נכשלה - נסו שוב"));
+              }
+            : undefined
+        }
       />
     );
   };
@@ -6250,6 +6262,11 @@ export function StudioScreen({
       }
       const rugs = CATEGORY_BY_ID.rugs;
       if (!rugs) return;
+      // A made-to-size rug is a new catalog row: not crew's.
+      if (!canCatalog) {
+        showHint("רק בעלי העסק או המעצבים מוסיפים פריטים לקטלוג");
+        return;
+      }
       const blank = blankProduct(rugs);
       coverPending.current = aim;
       setDrawer({
@@ -6265,7 +6282,7 @@ export function StudioScreen({
         mode: "new",
       });
     },
-    [kitRug, layCarpet],
+    [kitRug, layCarpet, canCatalog],
   );
   const coverLatest = useRef({ layCarpet, customCarpet });
   coverLatest.current = { layCarpet, customCarpet };
@@ -6382,13 +6399,15 @@ export function StudioScreen({
           },
         })),
       ],
-      onNewSet: () => {
-        // The catalog's set editor, on this table's setting (or קלאסי): saved, the table wears it.
-        newSetFor.current = ids;
-        setDrawer({ product: settingRow("", "", setting ?? laidPreset("classic", catalog, uid, defaultVariantId)), mode: "new" });
-      },
+      onNewSet: canCatalog
+        ? () => {
+            // The catalog's set editor, on this table's setting (or קלאסי): saved, the table wears it.
+            newSetFor.current = ids;
+            setDrawer({ product: settingRow("", "", setting ?? laidPreset("classic", catalog, uid, defaultVariantId)), mode: "new" });
+          }
+        : undefined,
       changed:
-        setting && fromRow && fromRecipe && changedFromSet(setting, fromRecipe)
+        canCatalog && setting && fromRow && fromRecipe && changedFromSet(setting, fromRecipe)
           ? {
               name: fromRow.name,
               onUpdate: async () => {
@@ -6424,7 +6443,7 @@ export function StudioScreen({
       applyButton: setting?.pieces.length ? (
         <ApplyTablesButton label={applyButtonLabel("setting")} onOpen={() => openApply("setting", ids[0], undefined, isBlock(settingUnit))} />
       ) : undefined,
-      onSave: setting?.pieces.length
+      onSave: canCatalog && setting?.pieces.length
         ? async (name) => {
             if (await saveProduct(settingRow(uid(), name, setting))) showHint(`״${name}״ נשמר בקטלוג - גוררים אותו על כל שולחן`);
             else showHint("השמירה בקטלוג נכשלה - נסו שוב");
@@ -6621,8 +6640,8 @@ export function StudioScreen({
     onMakeStage: makeStage,
     swap: swapPanel,
     onSwap: swapSelection,
-    onEditProduct: editProduct,
-    onSaveComposite: composeFromSelection,
+    onEditProduct: canCatalog ? editProduct : undefined,
+    onSaveComposite: canCatalog ? composeFromSelection : undefined,
     clothOptions,
     onReplaceCloth: (id, productId) => {
       const product = productById(productId);
@@ -6686,9 +6705,9 @@ export function StudioScreen({
           passLabel={mode === "hall" ? "סקיצת אולם" : mode === "design" ? "סקיצה עיצובית" : undefined}
           hint={RAIL[mode].hint}
           mmPerPx={mmPerPx}
-          onAddProduct={() => setDrawer({ product: blankProduct(railCategories[0]), mode: "new" })}
-          onEditProduct={editProduct}
-          onDuplicateProduct={duplicateProduct}
+          onAddProduct={canCatalog ? () => setDrawer({ product: blankProduct(railCategories[0]), mode: "new" }) : undefined}
+          onEditProduct={canCatalog ? editProduct : undefined}
+          onDuplicateProduct={canCatalog ? duplicateProduct : undefined}
           addedIds={addedIds}
           armedId={armed ? armedId : clothDraw?.tool ? (clothDraw.productId ?? null) : (rodTool?.productId ?? null)}
           onArm={arm}
@@ -7477,7 +7496,8 @@ export function StudioScreen({
         />
       )}
       <ProductDrawer
-        product={drawer?.product ?? null}
+        // Never opened for crew (canCatalog): every way in is left out for them, and this holds it.
+        product={canCatalog ? (drawer?.product ?? null) : null}
         internal={mode === "full"}
         categories={drawerCategories}
         // Answered: the drawer closes once the row is saved, and stays open on the draft with the
@@ -7555,6 +7575,10 @@ export function StudioScreen({
    *  studio's own, through the same action every catalog row goes through. */
   async function addStagePieces(infos: PieceInfo[], stageId?: string) {
     if (!infos.length) return;
+    if (!canCatalog) {
+      showHint("רק בעלי העסק או המעצבים מוסיפים פריטים לקטלוג");
+      return;
+    }
     const stage = stageId ? (doc.placements.find((x) => x.id === stageId)?.stage ?? null) : (stagePreview?.placement.stage ?? null);
     const heightMm = stage ? stageHeight(stage, deckOf) : (deckTypes[0]?.heightMm ?? 600);
     const products: Product[] = infos.map((info) => ({ id: uid(), category: "stage-decks", layer: "floor", categoryFields: {}, styleTags: [], variants: [], ...pieceProduct(info, heightMm) }));

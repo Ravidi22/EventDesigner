@@ -26,6 +26,7 @@ import { fieldLabelClassName } from "@/components/control";
 import { Photo } from "@/components/photo";
 import { ImageDropzone } from "@/components/image-dropzone";
 import { Switch } from "@/components/toggle";
+import { useRoleCan } from "@/components/studio-role-context";
 import { PresentationSlide } from "@/components/presentation-slide";
 
 /** A slide the builder is holding that has no gallery row yet — a template slot, a product the
@@ -75,6 +76,8 @@ export function PresentationBuilder({
   onCancel: () => void;
 }) {
   const { products: allProducts, save: saveProduct } = useCatalog();
+  // A slot's photo becomes its product's only for a role that edits the catalog (not crew, EVE-182).
+  const canCatalog = useRoleCan("catalog");
   const products = useMemo(() => allProducts.filter((p) => !p.archived), [allProducts]);
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p] as const)), [products]);
 
@@ -228,7 +231,7 @@ export function PresentationBuilder({
       // when the slot has no photo of its own.
       for (const id of entries) {
         const d = drafts[id];
-        if (!d?.imageUrl || !d.productId || d.syncProductImage === false) continue;
+        if (!canCatalog || !d?.imageUrl || !d.productId || d.syncProductImage === false) continue;
         const product = productById.get(d.productId);
         if (product && !product.imageUrl) {
           await saveProduct({ ...product, imageUrl: d.imageUrl });
@@ -741,6 +744,7 @@ function SlotPhoto({
   onChange: (patch: Partial<DraftSlide>) => void;
 }) {
   const productImage = product?.imageUrl;
+  const canCatalog = useRoleCan("catalog");
   const [override, setOverride] = useState(false);
 
   if (productImage && !draft.imageUrl && !override) {
@@ -791,7 +795,7 @@ function SlotPhoto({
         </button>
       )}
 
-      {product && !productImage && draft.imageUrl && (
+      {canCatalog && product && !productImage && draft.imageUrl && (
         <div className="flex items-start gap-2.5">
           <Switch
             className="mt-0.5"
