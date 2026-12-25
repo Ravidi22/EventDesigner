@@ -646,7 +646,7 @@ function ProductionBody({
           {/* Sticky against the list's own scroller, on the page plane's own colour so rows pass
               cleanly underneath it. `z-10` and not higher: an open row menu lifts to `z-30` and has
               to be able to overhang this. */}
-          <h2 className="sticky top-0 z-10 flex items-baseline gap-2 bg-bg py-2 text-caption font-bold text-muted">
+          <h2 className="sticky top-0 z-10 flex items-baseline gap-2 page-ground page-strip py-2 text-caption font-bold text-muted">
             {group.label}
             <span className="nums font-semibold text-muted">{group.rows.length}</span>
           </h2>

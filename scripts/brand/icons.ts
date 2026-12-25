@@ -4,8 +4,8 @@
 //
 //   npm run brand:icons   — writes the three files; commit them.
 //
-// The mark is the wordmark's "E." in the colours of "The Garden" (DESIGN.md, 2026-12-25): the E in
-// cream and the dot a peony, on the bottle green of the app's own rail — so the tab looks like the
+// The mark is the wordmark's "E." in "Baby Blue & Chocolate" (DESIGN.md, 2026-12-25): the E in
+// chocolate and the dot in cream, on the baby blue of the app's own rail — so the tab looks like the
 // product. No gradient and no shadow: at 16px they were mud.
 // It is DRAWN, not set in Urbanist: a browser draws a favicon without the page's web fonts, so a <text>
 // would fall back to whatever sans the machine has. The E is Urbanist 900's geometry — a stem and three
@@ -16,9 +16,9 @@ import sharp from "sharp";
 
 const APP = join(process.cwd(), "app");
 
-const LEAF = "#0d3b2b"; // the rail (.rail in app/globals.css)
-const E_INK = "#f7fbf4"; // --color-on-hero
-const DOT_INK = "#ff8fbd"; // --color-peony
+const TILE = "#8ec5ff"; // the rail (.rail in app/globals.css)
+const E_INK = "#3b2418"; // --color-ink
+const DOT_INK = "#fffdf9"; // --color-surface
 
 /** The mark on a 512 grid. `rounded` = the tile's own corners (the tab); an Apple icon is full-bleed
  *  and iOS rounds it. */
@@ -32,7 +32,7 @@ function markSvg({ rounded }: { rounded: boolean }): string {
   const r = 36; // the dot
   const rx = rounded ? 112 : 0;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="${rx}" fill="${LEAF}"/>
+  <rect width="512" height="512" rx="${rx}" fill="${TILE}"/>
   <g fill="${E_INK}">
     <rect x="${x}" y="${top}" width="${S}" height="${h}"/>
     <rect x="${x}" y="${top}" width="${w}" height="${S}"/>

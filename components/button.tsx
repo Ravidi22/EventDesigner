@@ -4,15 +4,15 @@ import { ArrowLeft } from "lucide-react";
 type Variant = "primary" | "soft" | "outline" | "ghost" | "danger";
 type Size = "sm" | "md" | "lg";
 
-// The Garden's button (DESIGN.md, 2026-12-25): every action is a pill. The primary one is `cta` —
-// deep leaf by day, a peony by night, when a dark button would vanish into the garden. No gradient,
-// no glow. A press gives a little under the finger (.press); hover changes a colour and nothing else.
+// The button (DESIGN.md, 2026-12-25): every action is a pill. The primary one is `cta` — chocolate
+// by day, baby blue at night, when a dark button would vanish into the room — and it alone stands off
+// the page, on a soft shade of its own colour (shadow-cta). No gradient. A press gives a little under the finger (.press); hover changes a colour and nothing else.
 const base =
   "press inline-flex items-center justify-center rounded-full font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
 
 const variants: Record<Variant, string> = {
   // The one filled control on a screen.
-  primary: "bg-cta text-on-cta hover:bg-cta-hover",
+  primary: "bg-cta text-on-cta shadow-cta hover:bg-cta-hover",
   // Secondary weight without competing: a step of the ground, not a colour.
   soft: "bg-tray text-ink hover:bg-inset-border",
   // The secondary action: a 1.5px ink line on nothing.
@@ -68,7 +68,7 @@ export function ArrowButton({
     <button
       type="button"
       {...props}
-      className={`press group flex h-14 items-center gap-3 rounded-full bg-cta py-1.5 ps-1.5 pe-[22px] text-[15px] font-bold text-on-cta transition-colors hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+      className={`press group flex h-14 items-center gap-3 rounded-full bg-cta shadow-cta py-1.5 ps-1.5 pe-[22px] text-[15px] font-bold text-on-cta transition-colors hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
     >
       <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-on-cta text-cta">
         <ArrowLeft className={`h-[18px] w-[18px] ${running ? "arrow-run" : "arrow-nudge"}`} strokeWidth={1.8} />

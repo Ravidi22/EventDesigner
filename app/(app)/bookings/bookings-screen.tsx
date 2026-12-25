@@ -223,7 +223,7 @@ function BookingsBody({
             ) : (
               groups.map((g) => (
                 <section key={g.key || "undated"} aria-label={monthLabel(g.key)}>
-                  <h2 className="sticky top-0 z-10 flex items-baseline gap-2 bg-bg py-2 text-caption font-bold text-muted">
+                  <h2 className="sticky top-0 z-10 flex items-baseline gap-2 page-ground page-strip py-2 text-caption font-bold text-muted">
                     {monthLabel(g.key)}
                     <span className="nums font-semibold text-muted">{g.items.length}</span>
                   </h2>

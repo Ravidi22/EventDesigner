@@ -10,14 +10,15 @@ paths:
 
 How the shared components look and behave, against the `@theme` tokens in `app/globals.css`; `.claude/DESIGN.md` is the visual system behind them. This is the short form: each rule's reasoning and history is in `docs/decisions/ui-design-system.md` under the same bold title — Grep for the title there and read that entry before changing the code it covers.
 
-- **The Garden (2026-12-25, DESIGN.md) — light AND dark.** Replaces Paper & Ink.
-  - Greens are the structure, blooms are what happens. Token names are unchanged (`accent`/`indigo-*`/`tint`/`wash` are PEONY). Dark is the same names under `html[data-theme="dark"]`, set from the `eve-theme` cookie by lib/theme's head script.
-  - A filled control is `bg-cta text-on-cta` (leaf by day, peony by night), never `bg-ink`; "where you are" is `bg-peony text-on-peony`; a chosen chip/option/row `bg-accent-wash text-accent-deep`; one `.hero-card` a screen.
+- **Baby Blue & Chocolate (2026-12-25, DESIGN.md) — light AND dark.** Replaces The Garden.
+  - Cream page, baby-blue light, chocolate ink and action. Token names are unchanged (`accent`/`indigo-*`/`tint`/`wash` are CHOCOLATE by day, pale blue at night). Dark is the same names under `html[data-theme="dark"]`, set from the `eve-theme` cookie by lib/theme's head script.
+  - A filled control is `bg-cta text-on-cta` (chocolate by day, baby blue by night), never `bg-ink`; "where you are" is the same; a chosen chip/option/row `bg-accent-wash text-accent-deep`; one `.hero-card` a screen, and no word on its window (`.hero-window` is a slot of its own).
+  - A full page is `.page-ground` (a gradient): a strip pinned over it is `.page-ground .page-strip`, never `bg-bg` — that shows as a band. No brown or grey ground at night.
   - A card is `rounded-lg card` — no outline, its tone and a soft shade. Popovers and menus keep `rounded-md border border-border shadow-lifted`. Fields are soft wells (`controlClassName`). `rounded-pill` for actions and chips ONLY.
-  - Never `bg-white`/`text-white`/a hex class on chrome. The drawing surface is `.plan-ground` (a LIT hall at night: draw its lines from tokens, never a fixed near-black; but on an ITEM's own colour a line is `--color-item-ink` and words wear `.on-item`, or they come out light on light); documents are `.sheet`, `.quote-page`, `.paper`.
+  - Never `bg-white`/`text-white`/a hex class on chrome. The drawing surface is `.plan-ground` (its `accent` is BLUE by day and apricot at night, so a selection shows among chocolate lines; a LIT hall at night: draw its lines from tokens, never a fixed near-black; but on an ITEM's own colour a line is `--color-item-ink` and words wear `.on-item`, or they come out light on light); documents are `.sheet`, `.quote-page`, `.paper`.
   - An alert is ink, a glyph and one tinted button — never a tinted band.
   - Shadows go through `--elev-*` (per theme): Tailwind inlines a `shadow-*` value into its utility.
-  - After changing a colour: `npm run check:theme` (4.5:1 in all six token sets).
+  - After changing a colour: `npm run check:theme` (4.5:1 in all seven token sets and on the gradients).
   - Where a bullet below names a hex, a blue, a violet or a plum, it predates this round: the TOKEN it names is still right.
 
 - **Border radius (2026-12-25) — 8 / 12 / 14 / 22:** `rounded-sm` a swatch or menu row, `rounded-field` a field, `rounded-md` a control, nav row, menu or popover, `rounded-lg` a card, panel or dialog. Never `rounded-full`/`rounded-pill` on a nav item, card or dropdown panel.
@@ -26,7 +27,7 @@ How the shared components look and behave, against the `@theme` tokens in `app/g
 
 - **Icon sizing:** standard nav icons are `h-[18px] w-[18px]`, `strokeWidth={1.4}`.
 
-- **Active navigation highlight:** the current screen is `bg-peony text-on-peony`, text and icon; hover is `bg-tray`. The nav card wears `.rail`, which re-declares the tokens for bottle green in both themes — so what is put in it uses the ordinary tokens.
+- **Active navigation highlight:** the current screen is `bg-cta text-on-cta`, text and icon; hover is `bg-tray`. The nav card wears `.rail`, which re-declares the tokens for baby blue — so what is put in it uses the ordinary tokens.
 
 - **Density:** nav items `px-3.5 py-[11px]`, `gap-3` icon-to-label, `gap-[3px]` between rows; profile card `p-[11px]`, `gap-[11px]`, `border-border` hairline, `bg-inset` (`bg-accent-tint` is its hover only).
 

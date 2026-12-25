@@ -7,16 +7,16 @@ import type { Footprint } from "@/lib/studio/footprint";
 // the same seatsAround. True scale, in millimetres. A hall drawn here by hand would be a picture of
 // some other tool — and would stop matching the real one the first time a chair is redrawn.
 
-const INK = "#38584a"; // = ink-soft (app/globals.css)
-const PRINT_INK = "#1d1a16"; // = ink
-const ACCENT = "#b8125c"; // = accent, the peony
+const INK = "#56433a"; // = ink-soft (app/globals.css)
+const PRINT_INK = "#241913"; // = ink, on a document
+const ACCENT = "#6b412b"; // = accent
 const hair = { strokeWidth: 1, vectorEffect: "non-scaling-stroke" as const };
 
 const ROUND_180: Footprint = { kind: "circle", diameterMm: 1800 };
 const SEATS = seatsAround(ROUND_180, 10);
 
 // The two cloth shades the hall alternates between — a zig-zag, as the studio's table patterns lay it.
-const CLOTHS = ["#f4dde6", "#f7e9dc"];
+const CLOTHS = ["#d3e7ff", "#f3e2cd"];
 
 /** The chair, once. Ids are document-wide, so each drawing on the page names its own. */
 function ChairDef({ id, print }: { id: string; print?: boolean }) {
@@ -106,17 +106,17 @@ export function HallPlan({ className }: { className?: string }) {
       aria-label="סקיצת אולם מתוך Eve: במה עם חופה, רחבת ריקודים ו־22 שולחנות עגולים עם כיסאות ומפות בשני גוונים"
       className={className}
     >
-      <rect width={26000} height={16000} fill="#fcfefa" stroke={INK} {...hair} strokeWidth={2} />
+      <rect width={26000} height={16000} fill="#fffdf9" stroke={INK} {...hair} strokeWidth={2} />
       {/* the entrance, and the swing of its door */}
-      <path d="M 11800 16000 h 2400" stroke="#fcfefa" {...hair} strokeWidth={4} />
-      <path d="M 11800 16000 a 1200 1200 0 0 1 1200 -1200" fill="none" stroke="#7d9887" {...hair} />
-      <path d="M 14200 16000 a 1200 1200 0 0 0 -1200 -1200" fill="none" stroke="#7d9887" {...hair} />
+      <path d="M 11800 16000 h 2400" stroke="#fffdf9" {...hair} strokeWidth={4} />
+      <path d="M 11800 16000 a 1200 1200 0 0 1 1200 -1200" fill="none" stroke="#a08e80" {...hair} />
+      <path d="M 14200 16000 a 1200 1200 0 0 0 -1200 -1200" fill="none" stroke="#a08e80" {...hair} />
 
-      <rect x={8500} y={400} width={9000} height={3000} fill="#ffd3e4" stroke={ACCENT} {...hair} strokeWidth={1.5} />
+      <rect x={8500} y={400} width={9000} height={3000} fill="#b4d9ff" stroke={ACCENT} {...hair} strokeWidth={1.5} />
       <g transform="translate(13000 1900)">
         <ItemSymbol kind="chuppah" footprint={{ kind: "rect", widthMm: 3000, depthMm: 2200 }} count={1} tone="#ffffff" />
       </g>
-      <rect x={9500} y={4400} width={7000} height={4300} fill="#e6eee3" stroke="#7d9887" strokeDasharray="6 5" {...hair} />
+      <rect x={9500} y={4400} width={7000} height={4300} fill="#f5ebde" stroke="#a08e80" strokeDasharray="6 5" {...hair} />
 
       {/* One laid table per cloth shade, drawn once and stamped 22 times: the hall is ~2,000 shapes
           written out in full, and a landing page should not ship them twice over (markup + payload). */}
@@ -166,7 +166,7 @@ export function CatalogItems({ className }: { className?: string }) {
     { x: 990, node: <ItemSymbol kind="chair" chairStyle="crossback" footprint={{ kind: "rect", widthMm: 440, depthMm: 440 }} count={1} tone="#e9d8c4" /> },
     { x: 1680, node: <ItemSymbol kind="candlestick" footprint={{ kind: "circle", diameterMm: 460 }} count={5} /> },
     { x: 2420, node: <ItemSymbol kind="flowers" footprint={{ kind: "circle", diameterMm: 600 }} count={1} /> },
-    { x: 3180, node: <ItemSymbol kind="centerpiece" footprint={{ kind: "circle", diameterMm: 520 }} count={1} tone="#efc9ae" /> },
+    { x: 3180, node: <ItemSymbol kind="centerpiece" footprint={{ kind: "circle", diameterMm: 520 }} count={1} tone="#f3d0b0" /> },
     { x: 4560, node: <ItemSymbol kind="sofa" footprint={{ kind: "rect", widthMm: 1900, depthMm: 850 }} count={1} /> },
   ];
   return (

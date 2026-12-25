@@ -5,82 +5,81 @@
    viewport (the account screens) gives up air before it gives up content. */
 @custom-variant short (@media (max-height: 760px));
 
-/* Design tokens — DESIGN.md "The Garden" (2026-12-25). An event is a garden for one night: FOLIAGE is
-   the structure (the page is pale leaf, the nav is bottle green, ink is the darkest leaf) and BLOOMS
-   are what happens in it — peony for what is chosen, and one flower per kind of day (lilac a delivery,
-   cornflower something personal, marigold time away, leaf a site visit, poppy a clash).
+/* Design tokens — DESIGN.md "Baby Blue & Chocolate" (2026-12-25). Three things and no more: CREAM is the
+   page, BABY BLUE is the light in the room (the menu, the foot of the page, the day's card), CHOCOLATE is
+   what is written and what is pressed. At night the room is a clean deep blue and the two swap places —
+   baby blue is the button and cream is the ink. The coloured kinds of day (lilac a delivery, cornflower
+   something personal, amber time away, leaf a site visit, poppy a clash) are the only other hues.
 
    The names are older than the colours (accent, indigo-*, tint, wash, magenta, blush), so a screen
    takes a new palette without an edit. LIGHT lives here, in @theme; NIGHT is the same names under
    [data-theme="dark"] below; the nav has its own small set (.rail), a drawing surface its own
    (.plan-ground), and a printed document its own (.sheet …).
 
-   Every ink clears 4.5:1 on every ground it is used on, in all six sets — `npm run check:theme`. */
+   Every ink clears 4.5:1 on every ground it is used on, in all seven sets — `npm run check:theme`. */
 @theme {
   /* A line drawn ON an item's own colour — a crease in a cloth, a petal's edge, the shade inside a
      chair: the item keeps its colour at night, so these do too. Never redeclared. */
-  --color-item-ink: #0d2b20;
-  --color-item-ink-soft: #35503f;
-  /* --- Leaf: grounds and inks. canvas = text on a filled control; bg = the page; surface = a card;
+  --color-item-ink: #33211a;
+  --color-item-ink-soft: #56433a;
+  /* --- Grounds and inks. canvas = text on a filled control; bg = the page; surface = a card;
      inset = a well inside a card; tray = hover and frames. faint is for drawing, never for reading. */
-  --color-canvas: #fcfef9;
-  --color-bg: #e6eee3;
-  --color-surface: #fcfef9;
-  --color-inset: #f0f5ec;
-  --color-tray: #dce7d8;
-  --color-border: #cfdcca;
-  --color-border-soft: #e1eadd;
-  --color-inset-border: #d9e4d5;
-  --color-control-line: #b9cab6;
-  --color-control-line-hover: #6b8375;
-  --color-ink: #0d2b20;
-  --color-ink-hover: #164432;
-  --color-ink-soft: #35503f;
-  --color-muted: #4d6456;
-  --color-quiet: #4d6456;
-  --color-faint: #7d9584;
-  --color-indigo-900: #5c0a31;
-  --color-indigo-700: #b8145f;
-  --color-indigo-500: #dd3d84;
-  --color-indigo-300: #f7a9c9;
-  --color-indigo-100: #ffd0e3;
-  --color-indigo-50: #ffeaf3;
-  --color-accent: #b3125b;
-  --color-accent-hover: #930c49;
-  --color-accent-deep: #8a0e47;
-  --color-accent-tint: #ffeaf3;
-  --color-accent-wash: #ffd0e3;
-  --color-accent-line: #f3a1c3;
-  --color-soft-line: #f8c4da;
-  --color-badge-line: #f8c4da;
-  --color-cta: #0d2b20;
-  --color-cta-hover: #17523c;
-  --color-on-cta: #fcfef9;
+  --color-canvas: #fffdf9;
+  --color-bg: #f8f1e7;
+  --color-surface: #fffdf9;
+  --color-inset: #fcf7f0;
+  --color-tray: #e5ded4;
+  --color-border: #d1cac0;
+  --color-border-soft: #ece6dd;
+  --color-inset-border: #e5ded4;
+  --color-control-line: #b5aea5;
+  --color-control-line-hover: #7e786f;
+  --color-ink: #3b2418;
+  --color-ink-hover: #58453b;
+  --color-ink-soft: #56433a;
+  --color-muted: #725e55;
+  --color-quiet: #725e55;
+  --color-faint: #908980;
+  --color-indigo-900: #6b412b;
+  --color-indigo-700: #6b412b;
+  --color-indigo-500: #8a5636;
+  --color-indigo-300: #b2aba2;
+  --color-indigo-100: #ecd9c5;
+  --color-indigo-50: #f5e9dc;
+  --color-accent: #6b412b;
+  --color-accent-hover: #573220;
+  --color-accent-deep: #573220;
+  --color-accent-tint: #f5e9dc;
+  --color-accent-wash: #ecd9c5;
+  --color-accent-line: #c2bbb1;
+  --color-soft-line: #d5cec4;
+  --color-badge-line: #d5cec4;
+  --color-cta: #3b2418;
+  --color-cta-hover: #5a3a29;
+  --color-on-cta: #fbf3e8;
   --color-gold: #e8a417;
   --color-magenta: #8f6ff0;
   --color-magenta-tint: #ece5ff;
   --color-magenta-ink: #5434ae;
-  --color-blush-tint: #dcedff;
-  --color-blush-ink: #0f5a99;
+  --color-blush-tint: #d9ebff;
+  --color-blush-ink: #165390;
   --color-success: #1f8a5b;
   --color-success-ink: #115c3e;
   --color-success-tint: #d3f0de;
   --color-warn: #d9930a;
-  --color-warn-ink: #765000;
+  --color-warn-ink: #734c00;
   --color-warn-tint: #ffedbd;
   --color-alert: #cf3219;
   --color-alert-ink: #a52a13;
   --color-alert-tint: #ffe5dc;
 
-  /* --- On the always-dark leaf (.mesh, a dark photo) and on the hero card: the same in both themes. */
-  --color-on-ink: #f3faef;
-  --color-on-ink-soft: #c6d9cc;
-  --color-on-ink-accent: #ffa9cd;
-  --color-hero: #0f5b41;
-  --color-on-hero: #fcfef9;
-  /* Peony itself, for a filled choice in the nav and the hero's one action. Deep leaf reads on it, 9:1. */
-  --color-peony: #ffb3d2;
-  --color-on-peony: #0d2b20;
+  /* --- on-ink: type on the always-dark chocolate (.mesh, a dark photo), the same in both themes.
+     hero / on-hero: the day's card, baby blue by day and deep blue at night. */
+  --color-on-ink: #fbf3e8;
+  --color-on-ink-soft: #e6d8c8;
+  --color-on-ink-accent: #a4d0ff;
+  --color-hero: #a4d0ff;
+  --color-on-hero: #2e1b11;
 
   /* --- Content colours of a venue's own mark (lib/venues/storage.ts) — never chrome. --- */
   --color-amber: #f3b75a;
@@ -95,13 +94,13 @@
   --radius-xl: 22px;
   --radius-pill: 999px; /* actions and chips only — never a card, a nav row or a panel */
 
-  /* --- Elevation: a card is held by its own tone and a soft green shade, not by an outline. The
+  /* --- Elevation: a card is held by its own tone and a soft warm shade, not by an outline. The
      values are per theme (--elev-*), because Tailwind inlines a shadow token into its utility. */
   --shadow-card: var(--elev-card);
   --shadow-floating: var(--elev-floating);
   --shadow-lifted: var(--elev-lifted);
   --shadow-dialog: var(--elev-dialog);
-  --shadow-cta: none;
+  --shadow-cta: var(--elev-cta); /* the one filled action: it stands off the page a little */
   --shadow-puck: none;
 
   /* One curve for everything — fast at first, a soft landing. 160 a press · 320 a state · 720 a page. */
@@ -141,215 +140,283 @@
 .quote-page,
 .paper {
   color-scheme: light;
-  --color-canvas: #fbfaf5;
-  --color-bg: #f3f2ea;
-  --color-surface: #fbfaf5;
-  --color-inset: #f3f2ea;
-  --color-tray: #e8e8dd;
-  --color-border: #cbcdbf;
-  --color-border-soft: #e0e1d5;
-  --color-inset-border: #d9dbcd;
-  --color-control-line: #cbcdbf;
-  --color-control-line-hover: #7f8778;
-  --color-ink: #17211b;
-  --color-ink-hover: #2a3830;
-  --color-ink-soft: #49544c;
-  --color-muted: #5a645c;
-  --color-quiet: #5a645c;
-  --color-faint: #7f8778;
-  --color-indigo-900: #5c0a31;
-  --color-indigo-700: #b8145f;
-  --color-indigo-500: #dd3d84;
-  --color-indigo-300: #f7a9c9;
-  --color-indigo-100: #ffd0e3;
-  --color-indigo-50: #ffeaf3;
-  --color-accent: #b3125b;
-  --color-accent-hover: #930c49;
-  --color-accent-deep: #8a0e47;
-  --color-accent-tint: #ffeaf3;
-  --color-accent-wash: #ffd0e3;
-  --color-accent-line: #f3a1c3;
-  --color-soft-line: #f8c4da;
-  --color-badge-line: #f8c4da;
-  --color-cta: #0d2b20;
-  --color-cta-hover: #17523c;
-  --color-on-cta: #fcfef9;
+  --color-canvas: #fdfbf6;
+  --color-bg: #f5f1e8;
+  --color-surface: #fdfbf6;
+  --color-inset: #f5f1e8;
+  --color-tray: #eae4d8;
+  --color-border: #d0c8ba;
+  --color-border-soft: #e4ddd0;
+  --color-inset-border: #ddd5c7;
+  --color-control-line: #d0c8ba;
+  --color-control-line-hover: #867c6e;
+  --color-ink: #241913;
+  --color-ink-hover: #3d2e25;
+  --color-ink-soft: #54463c;
+  --color-muted: #64564b;
+  --color-quiet: #64564b;
+  --color-faint: #8a8073;
+  --color-indigo-900: #6b412b;
+  --color-indigo-700: #6b412b;
+  --color-indigo-500: #8a5636;
+  --color-indigo-300: #b2aba2;
+  --color-indigo-100: #ecd9c5;
+  --color-indigo-50: #f5e9dc;
+  --color-accent: #6b412b;
+  --color-accent-hover: #573220;
+  --color-accent-deep: #573220;
+  --color-accent-tint: #f5e9dc;
+  --color-accent-wash: #ecd9c5;
+  --color-accent-line: #c2bbb1;
+  --color-soft-line: #d5cec4;
+  --color-badge-line: #d5cec4;
+  --color-cta: #3b2418;
+  --color-cta-hover: #5a3a29;
+  --color-on-cta: #fbf3e8;
   --color-gold: #e8a417;
   --color-magenta: #8f6ff0;
   --color-magenta-tint: #ece5ff;
   --color-magenta-ink: #5434ae;
-  --color-blush-tint: #dcedff;
-  --color-blush-ink: #0f5a99;
+  --color-blush-tint: #d9ebff;
+  --color-blush-ink: #165390;
   --color-success: #1f8a5b;
   --color-success-ink: #115c3e;
   --color-success-tint: #d3f0de;
   --color-warn: #d9930a;
-  --color-warn-ink: #765000;
+  --color-warn-ink: #734c00;
   --color-warn-tint: #ffedbd;
   --color-alert: #cf3219;
   --color-alert-ink: #a52a13;
   --color-alert-tint: #ffe5dc;
-  --elev-card: 0 1px 2px rgb(13 43 32 / 0.05), 0 14px 30px -20px rgb(13 43 32 / 0.28);
-  --elev-floating: 0 1px 2px rgb(13 43 32 / 0.08), 0 10px 24px -12px rgb(13 43 32 / 0.26);
-  --elev-lifted: 0 22px 44px -16px rgb(13 43 32 / 0.34);
-  --elev-dialog: 0 40px 90px -24px rgb(13 43 32 / 0.5);
+  --color-hero: #a4d0ff;
+  --color-on-hero: #2e1b11;
+  --elev-card: 0 1px 2px rgb(59 36 24 / 0.05), 0 14px 30px -20px rgb(59 36 24 / 0.28);
+  --elev-floating: 0 1px 2px rgb(59 36 24 / 0.08), 0 10px 24px -12px rgb(59 36 24 / 0.26);
+  --elev-lifted: 0 22px 44px -16px rgb(59 36 24 / 0.34);
+  --elev-dialog: 0 40px 90px -24px rgb(59 36 24 / 0.5);
+  --elev-cta: 0 10px 24px -10px rgb(59 36 24 / 0.5);
   color: var(--color-ink);
 }
 
-/* NIGHT — the same garden after dark. The same names and roles; the action turns from leaf to peony,
-   because at night the flowers are what the light finds. Set on <html> by lib/theme's head script. */
+/* NIGHT — blue, and only blue: the same names and roles on a clean deep-blue room, with the action in
+   baby blue and its words in chocolate. No brown and no grey ground here — on navy they read as dirt; a
+   tinted ground (alert-tint, warn-tint …) is the room's own blue leaning that way. Not near-black: the
+   surfaces are mid-blues on purpose. Set on <html> by lib/theme's head script. */
 html[data-theme="dark"] {
   color-scheme: dark;
-  --color-canvas: #0a1c14;
-  --color-bg: #06140e;
-  --color-surface: #0f281c;
-  --color-inset: #0b2016;
-  --color-tray: #1a3c2c;
-  --color-border: #24493a;
-  --color-border-soft: #193829;
-  --color-inset-border: #1f4333;
-  --color-control-line: #345b49;
-  --color-control-line-hover: #6f9582;
-  --color-ink: #f3faef;
+  --color-canvas: #20395b;
+  --color-bg: #1a2f4c;
+  --color-surface: #26426a;
+  --color-inset: #20395b;
+  --color-tray: #3a5780;
+  --color-border: #415e88;
+  --color-border-soft: #335079;
+  --color-inset-border: #3b5882;
+  --color-control-line: #5a78a4;
+  --color-control-line-hover: #92b2e1;
+  --color-ink: #f8f1e7;
   --color-ink-hover: #ffffff;
-  --color-ink-soft: #c6d9cc;
-  --color-muted: #9ab5a6;
-  --color-quiet: #9ab5a6;
-  --color-faint: #668775;
-  --color-indigo-900: #ffd9e8;
-  --color-indigo-700: #ff9fc8;
-  --color-indigo-500: #e86aa3;
-  --color-indigo-300: #94456b;
-  --color-indigo-100: #5a2440;
-  --color-indigo-50: #3a1c2c;
-  --color-accent: #ff9fc8;
-  --color-accent-hover: #ffc0db;
-  --color-accent-deep: #ffc6de;
-  --color-accent-tint: #331f2b;
-  --color-accent-wash: #572640;
-  --color-accent-line: #94456b;
-  --color-soft-line: #6d3350;
-  --color-badge-line: #6d3350;
-  --color-cta: #ffa9cd;
-  --color-cta-hover: #ffc4dd;
-  --color-on-cta: #0d2b20;
-  --color-gold: #ffc94a;
-  --color-magenta: #a58bff;
-  --color-magenta-tint: #2c2450;
-  --color-magenta-ink: #cfc1ff;
-  --color-blush-tint: #12334d;
-  --color-blush-ink: #a6d5ff;
-  --color-success: #4fd19a;
-  --color-success-ink: #8ce7bd;
-  --color-success-tint: #134531;
-  --color-warn: #ffc94a;
-  --color-warn-ink: #ffd97d;
-  --color-warn-tint: #3f320d;
-  --color-alert: #ff7b5e;
-  --color-alert-ink: #ffa892;
-  --color-alert-tint: #481d12;
-  --elev-card: inset 0 1px 0 rgb(255 255 255 / 0.05);
-  --elev-floating: 0 0 0 1px var(--color-border-soft), 0 10px 24px -10px rgb(0 0 0 / 0.6);
-  --elev-lifted: 0 24px 48px -12px rgb(0 0 0 / 0.75);
-  --elev-dialog: 0 40px 90px -20px rgb(0 0 0 / 0.85);
+  --color-ink-soft: #e5ded4;
+  --color-muted: #c8c2ba;
+  --color-quiet: #c8c2ba;
+  --color-faint: #82a3d1;
+  --color-indigo-900: #d3e7ff;
+  --color-indigo-700: #d3e7ff;
+  --color-indigo-500: #8ec5ff;
+  --color-indigo-300: #6b8ab7;
+  --color-indigo-100: #34609a;
+  --color-indigo-50: #2e5284;
+  --color-accent: #d3e7ff;
+  --color-accent-hover: #e6f2ff;
+  --color-accent-deep: #d3e7ff;
+  --color-accent-tint: #2e5284;
+  --color-accent-wash: #34609a;
+  --color-accent-line: #5c7ba7;
+  --color-soft-line: #4c6994;
+  --color-badge-line: #4c6994;
+  --color-cta: #8ec5ff;
+  --color-cta-hover: #b4d9ff;
+  --color-on-cta: #3b2418;
+  --color-gold: #ffc896;
+  --color-magenta: #b3a0ff;
+  --color-magenta-tint: #3f3f82;
+  --color-magenta-ink: #ddd4ff;
+  --color-blush-tint: #2b639c;
+  --color-blush-ink: #d3e7ff;
+  --color-success: #5fd9ae;
+  --color-success-ink: #a5efd0;
+  --color-success-tint: #1d5a63;
+  --color-warn: #ffc96b;
+  --color-warn-ink: #ffdc9a;
+  --color-warn-tint: #475069;
+  --color-alert: #ff8a78;
+  --color-alert-ink: #ffc2b5;
+  --color-alert-tint: #57395c;
+  --color-hero: #24446d;
+  --color-on-hero: #fbf3e8;
+  --elev-card: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 14px 28px -20px rgb(6 14 28 / 0.6);
+  --elev-cta: 0 10px 26px -10px rgb(142 197 255 / 0.55);
+  --elev-floating: 0 0 0 1px var(--color-border-soft), 0 12px 28px -10px rgb(6 14 28 / 0.6);
+  --elev-lifted: 0 24px 48px -12px rgb(6 14 28 / 0.75);
+  --elev-dialog: 0 40px 90px -20px rgb(6 14 28 / 0.85);
 }
 
-/* THE RAIL — the app's main navigation (components/app-shell.tsx), bottle green in both themes. It
-   re-declares the tokens, so everything inside it (rows, the venue switcher, the profile card) keeps
-   its ordinary classes. */
+/* THE RAIL — the app's main navigation (components/app-shell.tsx): a sheet of baby blue by day, a
+   lit blue at night. It re-declares the tokens, so everything inside it (rows, the venue switcher, the
+   profile card) keeps its ordinary classes. The sheet itself is a gradient (.rail's background-image);
+   `--color-bg` is its middle, and only an `inset` card sits on its two ends. */
 .rail {
-  --color-canvas: #0d3b2b;
-  --color-bg: #0d3b2b;
-  --color-surface: #0d3b2b;
-  --color-inset: #134935;
-  --color-tray: #1f5c45;
-  --color-border: #2a6a51;
-  --color-border-soft: #1f5c45;
-  --color-inset-border: #24624a;
-  --color-control-line: #4c8069;
-  --color-control-line-hover: #a9c9b8;
-  --color-ink: #f3faef;
-  --color-ink-hover: #ffffff;
-  --color-ink-soft: #d5e6da;
-  --color-muted: #b4d0c0;
-  --color-quiet: #b4d0c0;
-  --color-faint: #7ba691;
-  --color-accent: #ffb3d2;
-  --color-accent-hover: #ffd0e3;
-  --color-accent-deep: #ffd0e3;
-  --color-accent-tint: #1c5640;
-  --color-accent-wash: #4b3a45;
-  --color-accent-line: #94707f;
-  --color-alert: #ff8f76;
-  --color-alert-ink: #ffb5a2;
-  --color-alert-tint: #54291c;
-  --color-success: #4fd19a;
-  --color-success-ink: #8ce7bd;
-  --color-success-tint: #17573f;
-  --color-warn: #ffc94a;
-  --color-warn-ink: #ffd97d;
-  --color-warn-tint: #3f320d;
-  --color-magenta-ink: #cfc1ff;
-  --color-magenta-tint: #2c2450;
-  --color-blush-ink: #a6d5ff;
-  --color-blush-tint: #12334d;
-  --color-cta: #ffb3d2;
-  --color-cta-hover: #ffd0e3;
-  --color-on-cta: #0d2b20;
+  --color-canvas: #8ec5ff;
+  --color-bg: #8ec5ff;
+  --color-surface: #8ec5ff;
+  --color-inset: #acd4fb;
+  --color-tray: #75abe4;
+  --color-border: #669cd3;
+  --color-border-soft: #72a8e1;
+  --color-inset-border: #699fd7;
+  --color-control-line: #467ab0;
+  --color-control-line-hover: #154b7e;
+  --color-ink: #2e1b11;
+  --color-ink-hover: #2e1b11;
+  --color-ink-soft: #3f3a3c;
+  --color-muted: #3f3a3c;
+  --color-quiet: #3f3a3c;
+  --color-faint: #255a8d;
+  --color-accent: #6b3518;
+  --color-accent-hover: #2e1b11;
+  --color-accent-deep: #2e1b11;
+  --color-accent-tint: #9fceff;
+  --color-accent-wash: #b9dcff;
+  --color-accent-line: #3a6ea3;
+  --color-alert: #a52a13;
+  --color-alert-ink: #7c1d0b;
+  --color-alert-tint: #ffd9cf;
+  --color-success: #115c3e;
+  --color-success-ink: #0c4630;
+  --color-success-tint: #c9efd9;
+  --color-warn: #8a5a00;
+  --color-warn-ink: #5f3f00;
+  --color-warn-tint: #ffe9b5;
+  --color-magenta-ink: #432a90;
+  --color-magenta-tint: #e3dcff;
+  --color-blush-ink: #0f4274;
+  --color-blush-tint: #d9ebff;
+  --color-cta: #3b2418;
+  --color-cta-hover: #5a3a29;
+  --color-on-cta: #fbf3e8;
   color: var(--color-ink);
 }
 html[data-theme="dark"] .rail {
-  --color-canvas: #0b2a1e;
-  --color-bg: #0b2a1e;
-  --color-surface: #0b2a1e;
-  --color-inset: #103525;
-  --color-tray: #1a4533;
-  --color-border: #22503d;
-  --color-border-soft: #1a4533;
-  --color-inset-border: #1e4a37;
-  --color-accent-tint: #17402f;
+  --color-canvas: #2f5385;
+  --color-bg: #2f5385;
+  --color-surface: #2f5385;
+  --color-inset: #28466f;
+  --color-tray: #3b5f92;
+  --color-border: #5379ae;
+  --color-border-soft: #42679b;
+  --color-inset-border: #5076ab;
+  --color-accent-tint: #375a8b;
+  --color-control-line: #739ad1;
+  --color-control-line-hover: #aacdfe;
+  --color-ink: #f8f1e7;
+  --color-ink-hover: #f8f1e7;
+  --color-ink-soft: #dcdddd;
+  --color-muted: #dcdddd;
+  --color-quiet: #dcdddd;
+  --color-faint: #94bdf6;
+  --color-accent: #ffc896;
+  --color-accent-hover: #f8f1e7;
+  --color-accent-deep: #f8f1e7;
+  --color-accent-wash: #456ca2;
+  --color-accent-line: #7fa7df;
+  --color-cta: #8ec5ff;
+  --color-on-cta: #3b2418;
+  --color-cta-hover: #b4d9ff;
+  --color-alert: #ff8a78;
+  --color-alert-ink: #ffc2b5;
+  --color-alert-tint: #57395c;
+  --color-success: #5fd9ae;
+  --color-success-ink: #a5efd0;
+  --color-success-tint: #1d5a63;
+  --color-warn: #ffc96b;
+  --color-warn-ink: #ffdc9a;
+  --color-warn-tint: #475069;
+  --color-magenta-ink: #ddd4ff;
+  --color-magenta-tint: #3f3f82;
+  --color-blush-ink: #d3e7ff;
+  --color-blush-tint: #2b639c;
 }
 
-/* A DRAWING SURFACE — PlanCanvas and a catalog picture. By day it is the card's own ground; at night
-   the hall is LIT: a mid-green floor in a darker garden, walls and lines in cream. The floor is not
-   near-black on purpose — a black chair has to stay visible on it. */
+/* A DRAWING SURFACE — PlanCanvas and a catalog picture. By day it is the card's own ground, with ONE change:
+   the accent is a deep blue. On a plan every wall, chair and measure is a chocolate line, so a chocolate
+   ring would say nothing — what is picked, dragged or measured is the one blue thing in the drawing. */
+.plan-ground {
+  --color-accent: #1a5cab;
+  --color-accent-hover: #154a8a;
+  --color-accent-deep: #154a8a;
+  --color-accent-tint: #e3f0ff;
+  --color-accent-wash: #cfe4fb;
+  --color-accent-line: #7ab5f2;
+  --color-soft-line: #b4d9ff;
+  --color-badge-line: #b4d9ff;
+  --color-indigo-500: #2f7fd6;
+  --color-indigo-300: #7ab5f2;
+  --color-indigo-100: #cfe4fb;
+  --color-indigo-50: #e3f0ff;
+}
+/* At night the hall is LIT: a mid-blue floor in a darker room, walls and lines in cream — and on all that
+   blue the picked thing turns warm (the apricot of the flowers). The floor is not near-black on purpose —
+   a black chair has to stay visible on it. */
 html[data-theme="dark"] .plan-ground {
-  --color-canvas: #0a1f16;
-  --color-bg: #17392a;
-  --color-surface: #17392a;
-  --color-inset: #17392a;
-  --color-tray: #214a38;
-  --color-border: #1d4132;
-  --color-border-soft: #1d4132;
-  --color-inset-border: #2a5644;
-  --color-control-line: #3f6b57;
-  --color-ink: #eef7ea;
-  --color-ink-soft: #d3e4d8;
-  --color-muted: #bcd2c4;
-  --color-quiet: #bcd2c4;
-  --color-faint: #7fa391;
+  --color-canvas: #213d64;
+  --color-bg: #3c5a83;
+  --color-surface: #3c5a83;
+  --color-inset: #3c5a83;
+  --color-tray: #456289;
+  --color-border: #38557f;
+  --color-border-soft: #38557f;
+  --color-inset-border: #5c7ba7;
+  --color-control-line: #6e8dba;
+  --color-ink: #f8f1e7;
+  --color-ink-soft: #e5ded4;
+  --color-muted: #d7d0c6;
+  --color-quiet: #d7d0c6;
+  --color-faint: #9ebfef;
+  --color-accent: #ffc98d;
+  --color-accent-hover: #ffe3c8;
+  --color-accent-deep: #ffe3c8;
+  --color-accent-tint: #3f5980;
+  --color-accent-wash: #4d6992;
+  --color-accent-line: #e0b58c;
+  --color-soft-line: #a08e86;
+  --color-badge-line: #a08e86;
+  --color-indigo-500: #ffc896;
+  --color-indigo-300: #b9987f;
+  --color-indigo-100: #4d6992;
+  --color-indigo-50: #3f5980;
 }
 /* What is WRITTEN on an item's own colour (a table's number on its cloth, a name on a painted deck):
    the cloth is the same cream at night, so the words on it take the day's inks. "Light on a dark
    cloth, dark on a light one" is decided by the caller (`isDark`) — in day's terms, which is what
    this gives it. */
 html[data-theme="dark"] .on-item {
-  --color-canvas: #fcfef9;
-  --color-surface: #fcfef9;
-  --color-ink: #0d2b20;
-  --color-ink-soft: #35503f;
-  --color-muted: #4d6456;
-  --color-accent: #b3125b;
+  --color-canvas: #fffdf9;
+  --color-surface: #fffdf9;
+  --color-ink: #3b2418;
+  --color-ink-soft: #56433a;
+  --color-muted: #725e55;
+  --color-accent: #1a5cab;
   --color-success-ink: #115c3e;
-  --color-warn-ink: #765000;
+  --color-warn-ink: #734c00;
   --color-alert-ink: #a52a13;
 }
 
 :root {
-  --elev-card: 0 1px 2px rgb(13 43 32 / 0.05), 0 14px 30px -20px rgb(13 43 32 / 0.28);
-  --elev-floating: 0 1px 2px rgb(13 43 32 / 0.08), 0 10px 24px -12px rgb(13 43 32 / 0.26);
-  --elev-lifted: 0 22px 44px -16px rgb(13 43 32 / 0.34);
-  --elev-dialog: 0 40px 90px -24px rgb(13 43 32 / 0.5);
+  --elev-card: 0 1px 2px rgb(59 36 24 / 0.05), 0 14px 30px -20px rgb(59 36 24 / 0.28);
+  --elev-floating: 0 1px 2px rgb(59 36 24 / 0.08), 0 10px 24px -12px rgb(59 36 24 / 0.26);
+  --elev-lifted: 0 22px 44px -16px rgb(59 36 24 / 0.34);
+  --elev-dialog: 0 40px 90px -24px rgb(59 36 24 / 0.5);
+  --elev-cta: 0 10px 24px -10px rgb(59 36 24 / 0.5);
 }
 html:not([data-theme="dark"]) {
   color-scheme: light;
@@ -423,12 +490,12 @@ body {
 
 /* The mesh, the grain and the glass are retired (2026-12-06): the brand moment is a drawing, not a
    colour field. The class names stay so the screens that still wear them fall back to a calm
-   surface. .mesh is a sheet of deep leaf in BOTH themes — cream type reads on it (14:1). */
+   surface. .mesh is a sheet of chocolate in BOTH themes — cream type reads on it (13:1). */
 .mesh {
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  background: #0d2b20;
+  background: #3b2418;
 }
 .mesh-soft {
   position: relative;
@@ -440,14 +507,14 @@ body {
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: rgb(6 20 14 / 0.18);
+  background: rgb(30 17 10 / 0.18);
 }
 .glass {
   background: rgb(255 255 255 / 0.1);
   border: 1px solid rgb(255 255 255 / 0.32);
 }
 .glass-deep {
-  background: rgb(6 20 14 / 0.28);
+  background: rgb(30 17 10 / 0.28);
   border: 1px solid rgb(255 255 255 / 0.2);
 }
 .grad-cta {
@@ -465,12 +532,62 @@ body {
   box-shadow: var(--elev-card);
 }
 
-/* The one card a screen may light up (the dashboard's today). Lit from the start corner. */
+/* THE PAGE'S LIGHT: cream at the top, where the screen's name and first cards are read, turning to baby
+   blue at the foot (the app's shell, and any full page outside it). At night the blue lifts instead. */
+.page-ground {
+  background: linear-gradient(180deg, #f8f1e7 34%, #fbf8f4 60%, #cfe4fb 100%);
+}
+html[data-theme="dark"] .page-ground {
+  background: linear-gradient(180deg, #1a2f4c 0%, #1d3556 55%, #28497a 100%);
+}
+/* …on something pinned over a scrolling list (a month's heading): the same light, measured from the
+   window rather than from the strip, so the strip is not seen — only what passes under it goes. */
+.page-ground.page-strip {
+  background-attachment: fixed !important; /* the night rule above resets it with its shorthand */
+}
+.rail {
+  background-image: linear-gradient(180deg, #a4d0ff 0%, #8ec5ff 55%, #7ab5f2 100%);
+}
+html[data-theme="dark"] .rail {
+  background-image: linear-gradient(180deg, #33598f 0%, #2f5385 45%, #3b6ca6 100%);
+}
+
+/* THE DAY'S CARD — the one card a screen may light up (the dashboard's today): a baby-blue wall with a
+   round window in it, wreathed in flowers, over the ledge the card's foot is written on. The window is
+   art (components/art/today-window-*.svg — sunset by day, dusk at night) in a slot of its own between
+   the day's events and the foot, so no word is ever set on it: a full day squeezes the slot, and under
+   120px the window is not hung at all (a clamp, not a container query: Chrome did not apply one here). */
 .hero-card {
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  background: radial-gradient(120% 90% at 88% 0%, #17805a 0%, #0f5b41 48%, #0a3e2d 100%);
+  background: linear-gradient(180deg, #b4d9ff 0%, #a4d0ff 45%, #8ec5ff 100%);
+}
+html[data-theme="dark"] .hero-card {
+  background: linear-gradient(180deg, #1f3c61 0%, #284d7c 55%, #315a8c 100%);
+}
+.hero-row {
+  background: rgb(255 255 255 / 0.42);
+}
+html[data-theme="dark"] .hero-row {
+  background: rgb(14 30 52 / 0.5);
+}
+.hero-window {
+  /* as tall as the slot up to 236px — and 0 the moment the slot is under 120 */
+  background: url("../components/art/today-window-day.svg") center bottom / auto
+    clamp(0px, (100% - 120px) * 999, min(100%, 236px)) no-repeat;
+}
+html[data-theme="dark"] .hero-window {
+  background-image: url("../components/art/today-window-night.svg");
+}
+/* The ledge the window stands on, and the ground of the card's foot. */
+.hero-ledge {
+  border-top: 4px solid #3b2418;
+  background: linear-gradient(180deg, #a4d0ff 0%, #8ec5ff 100%);
+}
+html[data-theme="dark"] .hero-ledge {
+  border-top-color: #d9a883;
+  background: linear-gradient(180deg, #2f5685 0%, #24446d 100%);
 }
 
 /* Day to night (lib/theme setThemeChoice): one crossfade of the whole page. */
@@ -600,6 +717,31 @@ input:-webkit-autofill:focus {
   caret-color: var(--color-ink);
 }
 
+/* A checkbox, drawn by us: the browser's own is a neutral grey box at night, the one grey thing in a blue
+   room. The size stays the caller's (h-4 w-4). */
+input[type="checkbox"] {
+  appearance: none;
+  border: 1.5px solid var(--color-control-line-hover);
+  border-radius: 5px;
+  background: var(--color-surface) center / 100% no-repeat;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+input[type="checkbox"]:checked {
+  border-color: var(--color-cta);
+  background-color: var(--color-cta);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fbf3e8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.4l2.7 2.7L12 5.4'/%3E%3C/svg%3E");
+}
+html[data-theme="dark"] input[type="checkbox"]:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%233b2418' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.4l2.7 2.7L12 5.4'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 /* Consistent focus ring across the surface. */
 :focus-visible {
   outline: 2px solid var(--color-accent);
@@ -630,8 +772,8 @@ input:-webkit-autofill:focus {
 
 /* --- Scrollbars ------------------------------------------------------------
    The one piece of chrome the browser draws for us. Neutral ink at low alpha, so ONE value covers
-   every light ground a scroller can land on (the paper, a white card, an inset well); a scroller on
-   the deep blue takes `.scroll-on-dark`.
+   every ground a scroller can land on (the page, a card, an inset well); a scroller on
+   a dark sheet takes `.scroll-on-dark`.
 
    Chromium 121+ IGNORES every ::-webkit-scrollbar rule on an element whose `scrollbar-width` or
    `scrollbar-color` is set — and both inherit from the root — so the standard pair is Firefox's
@@ -709,8 +851,12 @@ input:-webkit-autofill:focus {
    drift apart. Neutral ink, like every other shadow in the system. */
 .drawer::backdrop,
 .modal::backdrop {
-  background: rgb(6 20 14 / 0.4);
+  background: rgb(46 27 17 / 0.42);
   animation: fade-in 220ms var(--ease-fluid);
+}
+html[data-theme="dark"] .drawer::backdrop,
+html[data-theme="dark"] .modal::backdrop {
+  background: rgb(8 18 34 / 0.6);
 }
 .drawer[open] {
   animation: drawer-in 220ms var(--ease-fluid);
@@ -760,6 +906,7 @@ input:-webkit-autofill:focus {
     background: #fff;
     color: #000;
   }
+  .page-ground,
   .mesh,
   .grad-cta,
   .grad-soft,
@@ -772,7 +919,7 @@ input:-webkit-autofill:focus {
   .grain::after {
     display: none !important;
   }
-  /* The outputs preview draws the sheet at its real trim size on the lavender plane, with the
+  /* The outputs preview draws the sheet at its real trim size on the page, with the
      page margin as its own padding, so the screen and the PDF break lines in the same places
      (app/(app)/outputs/outputs-screen.tsx). On paper the printer owns all three: @page supplies
      the margin, the paper supplies the white, and the sheet is simply the flow. */
@@ -857,7 +1004,7 @@ svg[data-lod="far"] .fl-f {
 
 /* --- The sign-in's drawings (components/auth-art) ---------------------------------------------
    Board 1b's loop: a pencil line drawn on, the sketch's dashed tables, the event wiped in from the
-   reading edge with a plum scan line carrying it. Each keyframe set ends where it began, so the loop
+   reading edge with a scan line carrying it. Each keyframe set ends where it began, so the loop
    is seamless; every element's RESTING style is the finished picture, and with reduced motion the
    animations are switched off outright (not collapsed to their last frame — that is the blank one),
    so the drawing stands still on the dressed event. */

@@ -76,7 +76,7 @@ export function HallMeetingScreen({
   };
 
   return (
-    <div dir="rtl" className="flex h-dvh flex-col gap-3 bg-bg p-3">
+    <div dir="rtl" className="page-ground flex h-dvh flex-col gap-3 p-3">
       <header className="flex h-16 shrink-0 items-center gap-4 rounded-lg bg-surface px-4 shadow-card sm:px-5">
         <div className="flex min-w-0 flex-1 flex-col justify-center leading-tight">
           <span className="truncate font-display text-h2 text-ink">{event.clientName || "אירוע חדש"}</span>

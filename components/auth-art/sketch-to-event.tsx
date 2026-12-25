@@ -3,8 +3,8 @@ import type { CSSProperties, ReactNode } from "react";
 // Board 1b of the sign-in redesign (claude.ai/design "Login Redesign", 2026-12-09): "from sketch to
 // event" on paper. A hall is drawn in pencil — the walls, the stage, the dance floor, twenty round
 // tables as dashed circles — and then the event is wiped in over it from the reading edge, the same
-// hall dressed: linen on the tables, chairs set, light on the floor, a flower on every table. A peony
-// scan line carries the wipe. FIG. 01 / FIG. 02 under the frame name the two states.
+// hall dressed: linen on the tables, chairs set, light on the floor, a flower on every table. An
+// accent scan line carries the wipe. FIG. 01 / FIG. 02 under the frame name the two states.
 //
 // Pure SVG and CSS (the ev-* keyframes in app/globals.css), one 10 s loop. Every element's RESTING
 // style is the finished picture, so with reduced motion (the animations switched off there) it
@@ -45,9 +45,9 @@ function chairs(x: number, y: number, key: string): ReactNode[] {
 function Sketch() {
   return (
     <svg viewBox="0 0 560 640" className="h-full w-full overflow-visible">
-      <rect x={20} y={20} width={520} height={600} rx={6} fill="none" stroke="var(--color-muted)" strokeWidth={1.5} {...drawn(0)} />
-      <rect x={170} y={40} width={220} height={56} rx={4} fill="none" stroke="var(--color-muted)" strokeWidth={1.2} {...drawn(0.25)} />
-      <rect x={210} y={240} width={140} height={140} fill="none" stroke="var(--color-muted)" strokeWidth={1.2} {...drawn(0.5)} />
+      <rect x={20} y={20} width={520} height={600} rx={6} fill="none" stroke="var(--color-ink-soft)" strokeWidth={1.5} {...drawn(0)} />
+      <rect x={170} y={40} width={220} height={56} rx={4} fill="none" stroke="var(--color-ink-soft)" strokeWidth={1.2} {...drawn(0.25)} />
+      <rect x={210} y={240} width={140} height={140} fill="none" stroke="var(--color-ink-soft)" strokeWidth={1.2} {...drawn(0.5)} />
       {TABLES.map(([x, y], i) => (
         <circle
           key={i}
@@ -55,7 +55,7 @@ function Sketch() {
           cy={y}
           r={22}
           fill="none"
-          stroke="var(--color-faint)"
+          stroke="var(--color-ink-soft)"
           strokeWidth={1}
           strokeDasharray="3 3"
           className="ev-anim"
@@ -67,7 +67,7 @@ function Sketch() {
 }
 
 /** The same hall dressed — FIG. 02. Ink lines, linen rounds with their chairs, the stage and the
- *  floor laid, warm light on the floor and a peony on every table. */
+ *  floor laid, warm light on the floor and a flower on every table. */
 function Dressed() {
   return (
     <svg viewBox="0 0 560 640" className="h-full w-full overflow-visible">
@@ -79,13 +79,13 @@ function Dressed() {
       </defs>
       <rect x={20} y={20} width={520} height={600} rx={6} fill="var(--color-canvas)" stroke="var(--color-ink)" strokeWidth={2.5} />
       <circle cx={280} cy={310} r={250} fill="url(#ste-glow)" />
-      <rect x={170} y={40} width={220} height={56} rx={4} fill="var(--color-tray)" stroke="var(--color-ink)" strokeWidth={1.2} />
-      <rect x={210} y={240} width={140} height={140} fill="var(--color-accent-wash)" stroke="var(--color-ink)" strokeWidth={1.2} />
+      <rect x={170} y={40} width={220} height={56} rx={4} fill="var(--color-accent-wash)" stroke="var(--color-ink)" strokeWidth={1.2} />
+      <rect x={210} y={240} width={140} height={140} fill="var(--color-hero)" stroke="var(--color-ink)" strokeWidth={1.2} />
       {TABLES.map(([x, y], i) => (
         <g key={i}>
           {chairs(x, y, `t${i}`)}
           <circle cx={x} cy={y} r={22} fill="var(--color-surface)" stroke="var(--color-ink)" strokeWidth={1} />
-          <circle cx={x} cy={y} r={5} fill="var(--color-accent)" />
+          <circle cx={x} cy={y} r={5} fill="#e08e55" />
         </g>
       ))}
     </svg>
@@ -95,18 +95,18 @@ function Dressed() {
 export function SketchToEvent() {
   return (
     <div aria-hidden className="flex h-full flex-col gap-3.5">
-      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-md bg-tray">
+      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg bg-hero">
         <div className="aspect-[460/526] h-[min(526px,80%)]">
           <Sketch />
         </div>
         {/* The event, wiped in from the reading edge over the sketch. */}
-        <div className="ev-anim absolute inset-0 flex items-center justify-center bg-inset-border" style={anim("ev-wipe", 0)}>
+        <div className="ev-anim absolute inset-0 flex items-center justify-center bg-hero" style={anim("ev-wipe", 0)}>
           <div className="aspect-[460/526] h-[min(526px,80%)]">
             <Dressed />
           </div>
         </div>
         <div
-          className="ev-anim ev-scan absolute inset-y-0 -ms-px w-0.5 bg-accent"
+          className="ev-anim ev-scan absolute inset-y-0 -ms-px w-0.5 bg-cta"
           style={{ animation: `ev-scan ${DUR}s linear 0s infinite both` }}
         />
       </div>

@@ -8,9 +8,9 @@ import { Wordmark } from "@/components/wordmark";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { AuthArt } from "@/components/auth-art/auth-art";
 
-// The chrome the account screens share (DESIGN.md "The Garden", boards 1b and 2b of the sign-in
+// The chrome the account screens share (DESIGN.md, boards 1b and 2b of the sign-in
 // redesign, 2026-12-09): a form column on the paper — the wordmark, one big headline with its last
-// word in peony, the form, and the way to the other door at the foot — and beside it the product's
+// word in the accent, the form, and the way to the other door at the foot — and beside it the product's
 // own drawing (components/auth-art): the sketch that becomes the event on paper, the live hall in
 // the dark. One file, because "כניסה" and "הרשמה" are the same screen with a different form in it.
 export function AuthShell({
@@ -23,8 +23,8 @@ export function AuthShell({
   hero = false,
 }: {
   title: string;
-  /** The headline's last word(s), on a line of their own in peony — one word, never more (the
-   *  language's rule: a big headline carries ONE peony word). */
+  /** The headline's last word(s), on a line of their own in the accent — one word, never more (the
+   *  language's rule: a big headline carries ONE accented word). */
   accent?: string;
   /** A line under the title — only when it says something the form does not. */
   lede?: string;
@@ -42,7 +42,7 @@ export function AuthShell({
     // fit (sign-up in a very low window); `short:` gives up air before it gives up content. Below
     // `lg` the drawing steps aside and the column is the whole screen.
     <main
-      className={`grid h-dvh overflow-hidden bg-bg ${
+      className={`page-ground grid h-dvh overflow-hidden ${
         wide ? "lg:grid-cols-[minmax(540px,620px)_minmax(0,1fr)]" : "lg:grid-cols-[minmax(460px,560px)_minmax(0,1fr)]"
       }`}
     >

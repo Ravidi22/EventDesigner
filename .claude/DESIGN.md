@@ -1,13 +1,14 @@
-<!-- The Garden (2026-12-25, feat/2026-12-06-redesign). Replaces "Paper & Ink" (ivory, black ink, one plum;
-     2026-12-09), which replaced "The drawing sheet" and "The Lit Studio". The source of truth for values is
-     app/globals.css (Tailwind v4 @theme); the token NAMES are the old systems' (accent, indigo-*, tint, wash)
-     so every screen took the new values without an edit. `npm run check:theme` holds the contrast. -->
+<!-- Baby Blue & Chocolate (2026-12-25, feat/2026-12-06-redesign). Replaces "The Garden" (greens and a peony, the
+     same day), "Paper & Ink" (ivory, black ink, one plum; 2026-12-09) and the systems before them. The source of
+     truth for values is app/globals.css (Tailwind v4 @theme); the token NAMES are the old systems' (accent,
+     indigo-*, tint, wash) so every screen took the new values without an edit. `npm run check:theme` holds the
+     contrast. -->
 ---
 name: Eve
-description: A garden by day and the same garden at night — foliage is the structure, blooms are what happens.
+description: Cream page, baby-blue light, chocolate ink — and at night a clean deep-blue room where baby blue is the button.
 colors:
-  light: { bg: "#e6eee3", surface: "#fcfef9", inset: "#f0f5ec", tray: "#dce7d8", border: "#cfdcca", ink: "#0d2b20", ink-soft: "#35503f", muted: "#4d6456", accent: "#b3125b", accent-wash: "#ffd0e3", cta: "#0d2b20", peony: "#ffb3d2", hero: "#0f5b41", rail: "#0d3b2b" }
-  dark: { bg: "#06140e", surface: "#0f281c", inset: "#0b2016", tray: "#1a3c2c", border: "#24493a", ink: "#f3faef", ink-soft: "#c6d9cc", muted: "#9ab5a6", accent: "#ff9fc8", accent-wash: "#5a2440", cta: "#ffa9cd", peony: "#ffb3d2", hero: "#0f5b41" }
+  light: { bg: "#f8f1e7", surface: "#fffdf9", inset: "#fcf7f0", tray: "#e5ded4", border: "#d1cac0", ink: "#3b2418", ink-soft: "#56433a", muted: "#725e55", accent: "#6b412b", accent-wash: "#ecd9c5", cta: "#3b2418", on-cta: "#fbf3e8", hero: "#a4d0ff", on-hero: "#2e1b11" }
+  dark: { bg: "#1a2f4c", surface: "#26426a", inset: "#20395b", tray: "#3a5780", border: "#415e88", ink: "#f8f1e7", ink-soft: "#e5ded4", muted: "#c8c2ba", accent: "#d3e7ff", accent-wash: "#34609a", cta: "#8ec5ff", on-cta: "#3b2418", hero: "#24446d", on-hero: "#fbf3e8" }
 typography:
   ui: "Assistant — every Hebrew word; headlines 800, UI and body 400–700"
   figures: "Space Grotesk — numbers, measurements, Latin FIG captions; never running text"
@@ -15,23 +16,24 @@ typography:
 rounded: { small: "8px (rounded-sm)", field: "12px (rounded-field)", control: "14px (rounded-md)", card: "22px (rounded-lg)", action: "999px (rounded-pill)" }
 ---
 
-# Design System: Eve — The Garden
+# Design System: Eve — Baby Blue & Chocolate
 
 ## 1. Overview
 
-**Foliage is the structure; blooms are what happens.** Everything that holds the work — the page, the
-rail, the ink, the primary action — is a green. Everything that happens on it — the screen you are on,
-the chosen chip, today, an event — is a flower. Colour therefore always means something, and the app
-looks like the thing it makes.
+**Cream is the page, baby blue is the light, chocolate is what is written and what is pressed.** Three
+things and no more, so a screen is recognised from across a room and the designer's own work — cloths,
+flowers, photographs — is still the only thing on it with every colour.
 
-1. **Green holds, peony points.** One peony row in the rail, one hero on the dashboard, one headline
-   word: the eye finds where it is before it reads.
-2. **Cards lie on the garden; they are not drawn on it.** No outlines on a card: its own tone, a soft
-   green shade, 22px corners. A line is for a division INSIDE a card.
-3. **Motion tells the product.** A sketch becomes a plan, a plan an event, day turns to night.
+1. **Chocolate points.** The primary action, the screen you are on and today's date are the same solid
+   chocolate; at night all three are baby blue. The eye finds where it is before it reads.
+2. **Cards lie on the page; they are not drawn on it.** No outlines on a card: its own tone, a soft warm
+   shade, 22px corners. A line is for a division INSIDE a card.
+3. **One picture.** The dashboard's day has a round window wreathed in flowers — sunset by day, dusk at
+   night. It belongs to that card; nothing else in the app is decorated.
+4. **Motion tells the product.** A sketch becomes a plan, a plan an event, day turns to night.
 
 Anti-references (PRODUCT.md): the generic SaaS dashboard, the dark-mode terminal, consumer flash, the
-cluttered CRM. Night is not a terminal: it is green, and lit.
+cluttered CRM. Night is not a terminal: it is blue, and lit.
 
 ## 2. Colour
 
@@ -39,45 +41,50 @@ Night is the same names under `html[data-theme="dark"]` (app/globals.css).
 
 | Role | Token | Day | Night |
 | --- | --- | --- | --- |
-| The page | `bg` | pale leaf `#E6EEE3` | `#06140E` |
-| Card / panel | `surface` | `#FCFEF9` | `#0F281C` |
-| A well, a field at rest | `inset` | `#F0F5EC` | `#0B2016` |
-| Hover, a segmented rail | `tray` | `#DCE7D8` | `#1A3C2C` |
-| A division inside a card | `border`, `border-soft` | `#CFDCCA` | `#24493A` |
-| Headlines, body | `ink`, `ink-soft` | `#0D2B20`, `#35503F` | `#F3FAEF`, `#C6D9CC` |
-| Captions, meta | `muted`, `quiet` | `#4D6456` | `#9AB5A6` |
-| Drawing only, never text | `faint` | `#7D9584` | `#668775` |
-| **The primary action** | `cta` / `on-cta` | deep leaf | **peony** |
-| **Where you are** (rail row, today) | `peony` / `on-peony` | `#FFB3D2` | `#FFB3D2` |
-| **The one lit surface** | `.hero-card` / `on-hero` | leaf gradient | the same |
-| A link, an icon that acts | `accent` | `#B3125B` | `#FF9FC8` |
-| A chosen chip, option or row | `accent-wash` + `accent-deep` | `#FFD0E3` | `#5A2440` |
+| The page (`.page-ground` turns it baby blue at the foot) | `bg` | `#F8F1E7` | `#1A2F4C` |
+| Card / panel | `surface` | `#FFFDF9` | `#26426A` |
+| A well, a field at rest | `inset` | `#FCF7F0` | `#20395B` |
+| Hover, a segmented rail | `tray` | `#E5DED4` | `#3A5780` |
+| A division inside a card | `border`, `border-soft` | `#D1CAC0` | `#415E88` |
+| Headlines, body | `ink`, `ink-soft` | `#3B2418`, `#56433A` | `#F8F1E7`, `#E5DED4` |
+| Captions, meta | `muted`, `quiet` | `#725E55` | `#C8C2BA` |
+| Drawing only, never text | `faint` | `#908980` | `#82A3D1` |
+| **The primary action, where you are, today** | `cta` / `on-cta` | `#3B2418`, `#FBF3E8` | `#8EC5FF`, `#3B2418` |
+| **The one lit surface** | `.hero-card` / `on-hero` | `#A4D0FF`, `#2E1B11` | `#24446D`, `#FBF3E8` |
+| A link, an icon that acts | `accent` | `#6B412B` | `#D3E7FF` |
+| A chosen chip, option or row | `accent-wash` + `accent-deep` | `#ECD9C5` | `#34609A` |
+| **What is picked on a plan** | `accent` inside `.plan-ground` | deep blue `#1A5CAB` | apricot `#FFC98D` |
 
-**The blooms** — each names a kind of thing, never decoration: peony an event and what is chosen;
-lilac (`magenta-*`) a delivery; cornflower (`blush-*`) personal; marigold (`warn-*`) time away, a
-warning; leaf (`success-*`) done, a site visit; poppy (`alert-*`) a clash, an error, lateness.
+**The other hues** each name a kind of thing, never decoration: lilac (`magenta-*`) a delivery;
+cornflower (`blush-*`) personal; amber (`warn-*`) time away, a warning; leaf (`success-*`) done, a site
+visit; poppy (`alert-*`) a clash, an error, lateness.
 
 ### Named rules
 
 - **Text uses the inks** (`ink`, `ink-soft`, `muted`, the semantic `*-ink`), never a fill.
-- **A filled control is `bg-cta text-on-cta`**, never `bg-ink`: ink does not turn into a flower at
-  night. `bg-ink text-canvas` is left for a hint bubble over a drawing.
+- **A filled control is `bg-cta text-on-cta`**, never `bg-ink`: ink does not turn into baby blue
+  at night. `bg-ink text-canvas` is left for a hint bubble over a drawing.
 - **One hero a screen** (`.hero-card`): a second is a no.
-- **One peony word per headline.**
+- **One accented word per headline.**
+- **No brown and no grey ground at night.** On navy they read as dirt (Ravid: "somthing is a bit off"). A
+  tinted ground there is the room's blue leaning to the hue; the only warm things are the inks, the
+  wordmark's dot, the window's flowers and what is picked on a plan.
 - **An alert is ink and a glyph, with one tinted button** — never a full-width tinted band. A list of
   late events in red bands is a list nobody reads.
 - **Hex goes through a token**, never `bg-[#…]`; never `bg-white` / `text-white`.
 - **Change a value, run `npm run check:theme`**: every ink on every ground it is used on, 4.5:1, in all
-  six token sets.
+  seven token sets and on every stop of the page, rail and hero gradients.
 
-### The six sets
+### The sets
 
-Day and night; the **rail** (`.rail`, bottle green in both, so components inside it need no variant);
-the **plan at night** (`.plan-ground`: the hall is LIT — a mid-green floor in a darker garden, walls in
-cream, so a black chair still shows. PlanCanvas's svg and underlay, and a catalog tile, wear it; a line
-drawn there takes its colour from a token, never a fixed near-black. The ITEMS keep their colours, so
-what is drawn ON one — a crease, a petal's edge, a chair's shade — is `--color-item-ink`, and what is
-WRITTEN on one wears `.on-item`, the day's inks); and **documents** (`.sheet`,
+Day and night; the **rail** (`.rail`: a sheet of baby blue by day, a lit blue at night — it re-declares the
+tokens, so components inside it need no variant); the **plan** (`.plan-ground`, worn by PlanCanvas's svg and
+underlay and by a catalog tile). By day only its ACCENT changes, to a deep blue: every wall and chair is a
+chocolate line, so a chocolate selection ring says nothing. At night the hall is LIT — a mid-blue floor in a
+darker room, walls in cream, so a black chair still shows, the picked item apricot; a line drawn there takes
+its colour from a token, never a fixed near-black. The ITEMS keep their colours, so what is drawn ON one — a
+crease, a petal's edge, a chair's shade — is `--color-item-ink`, and what is WRITTEN on one wears `.on-item`,
+the day's inks; and **documents** (`.sheet`,
 `.quote-page`, `.paper`, and `[data-theme="light"]` on a part of a page — ivory paper and black ink in
 both themes, B&W-legible). Printing turns the page light.
 
@@ -111,13 +118,18 @@ Corners: **8** a swatch, a menu row · **12** a field · **14** a menu, popover,
 card · **22** a card, panel, dialog · **999** actions and chips only.
 
 Depth: `card` (the utility: surface, 22px's companion, `--elev-card`), `shadow-floating` a puck,
-`shadow-lifted` a menu or popover (with its own border), `shadow-dialog`. The shade is GREEN, soft and
-low by day; at night a card is told by its tone. The values are per theme in `--elev-*`, because
+`shadow-lifted` a menu or popover (with its own border), `shadow-dialog`. The shade is chocolate, soft and
+low by day; at night a card is told by its tone. The filled action alone stands off the page on a shade of its
+own colour (`shadow-cta`). The values are per theme in `--elev-*`, because
 Tailwind inlines a `shadow-*` token into its utility.
 
 ## 5. Components
 
-- **The rail** — bottle green in both themes; the current screen is a peony row with leaf-dark type.
+- **The rail** — baby blue; the current screen is a chocolate row with cream type (at night a baby-blue row with
+  chocolate type). Its foot is the gradient's far end, so only an `inset` card sits there.
+- **The day's card** (`.hero-card`, app/(app)/dashboard/today-focus.tsx) — the events on `.hero-row` veils, the
+  flower window in a slot of its own (`.hero-window`, components/art/today-window-day|night.svg), the next event
+  on `.hero-ledge`. No word is ever set on the picture: a full day squeezes the slot and under 120px it is gone.
 - **The header** — no card: the screen's name sits on the page, its one action at the far end.
 - **`Button`** — a pill, 700. `primary` = `cta`; `outline` a 1.5px ink line; `soft` a `tray` pill;
   `ghost`; `danger`. `ArrowButton` is a screen's one way forward, 56px; `RoundButton` beside it.
@@ -128,17 +140,17 @@ Tailwind inlines a `shadow-*` token into its utility.
 
 ## 6. The brand moments
 
-- **Sign-in and landing**: `components/auth-art/` — by day the pencil hall dressed behind a peony scan
+- **Sign-in and landing**: `components/auth-art/` — by day the pencil hall dressed behind a scan
   line (CSS, 10 s); by night the garden hall that draws itself, tilts, blooms and lights (16 s). Both
   stop on the finished picture under reduced motion.
-- **The mark**: a cream E and a peony dot on the rail's green (`npm run brand:icons`, `brand:og`).
+- **The mark**: a chocolate E and a cream dot on the rail's baby blue (`npm run brand:icons`, `brand:og`).
 
 Motion: one curve, `cubic-bezier(.22,1,.36,1)` (`ease-fluid`); 160 ms a press · under 300 ms a state.
 
 ## 7. Do's and don'ts
 
-**Do:** let one thing on a screen be a flower; check
-every new surface in both themes.
+**Do:** let one thing on a screen be solid chocolate; check every new surface in both themes; put a full page on
+`.page-ground`, and a heading pinned over its list on `.page-ground .page-strip`.
 
-**Don't:** outline a card; tint a whole band red; fill with `accent`; add glow, grain or glass;
+**Don't:** outline a card; tint a whole band red; fill with `accent`; add grain or glass; add a second picture;
 letter-space Hebrew; use Space Grotesk for words; put a pill on a card or a nav row.

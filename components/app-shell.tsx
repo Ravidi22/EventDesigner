@@ -193,7 +193,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
   };
 
   return (
-    <div dir="rtl" className="flex h-dvh w-full gap-3 overflow-hidden bg-bg p-3 print:block print:h-auto print:overflow-visible print:p-0">
+    <div dir="rtl" className="flex h-dvh w-full gap-3 overflow-hidden page-ground p-3 print:block print:h-auto print:overflow-visible print:p-0">
       {/* Sidebar — a floating card on the bg plane: subtle rounded corners, a soft lift, ink
           text, one muted accent. Internal panels (nav, profile, venue switcher) use a smaller
           radius than this outer card so the nesting reads as proportional, not arbitrary.
@@ -399,14 +399,14 @@ function NavRow({ item, pathname, collapsed }: { item: NavItem; pathname: string
         (collapsed ? "justify-center px-0" : "px-3.5") +
         " " +
         (active
-          ? "bg-peony font-bold text-on-peony"
+          ? "bg-cta font-bold text-on-cta"
           : "font-semibold text-muted hover:bg-tray hover:text-ink")
       }
     >
       <item.icon
         className={
           "h-[18px] w-[18px] shrink-0 " +
-          (active ? "text-on-peony" : "text-muted")
+          (active ? "text-on-cta" : "text-muted")
         }
         strokeWidth={1.4}
       />

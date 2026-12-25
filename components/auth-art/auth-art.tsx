@@ -19,7 +19,7 @@ export function AuthArt() {
       <div className="theme-light-only h-full">
         <SketchToEvent />
       </div>
-      <div className="theme-dark-only relative h-full overflow-hidden rounded-md">
+      <div className="theme-dark-only relative h-full overflow-hidden rounded-lg">
         <HallScene theme="dark" />
       </div>
     </>

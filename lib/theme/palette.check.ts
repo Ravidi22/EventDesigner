@@ -1,6 +1,6 @@
 // npx tsx lib/theme/palette.check.ts — every ink reads on every ground it is used on (WCAG AA, 4.5:1),
-// in each of the five token sets app/globals.css declares: day, night, the rail in both, a drawing
-// surface at night, and a printed document. A palette is changed by editing hex values, and a pair
+// in each of the seven token sets app/globals.css declares: day, night, the rail in both, a drawing
+// surface in both, and a printed document. A palette is changed by editing hex values, and a pair
 // that fails looks fine to the person who chose it — so the arithmetic is done here.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -36,6 +36,7 @@ const SETS: Record<string, Set_> = {
   night,
   "rail, day": { ...day, ...rail },
   "rail, night": { ...night, ...rail, ...tokens('html[data-theme="dark"] .rail {') },
+  "plan, day": { ...day, ...tokens("\n.plan-ground {") },
   "plan, night": { ...night, ...tokens('html[data-theme="dark"] .plan-ground {') },
   document: { ...day, ...tokens(".paper {") },
 };
@@ -50,7 +51,6 @@ const PAIRS: [ink: string, grounds: string[]][] = [
   ["accent-hover", [...GROUNDS, "accent-tint", "accent-wash"]],
   ["accent-deep", ["accent-tint", "accent-wash", "surface"]],
   ["on-cta", ["cta", "cta-hover"]],
-  ["on-peony", ["peony"]],
   ["on-hero", ["hero"]],
   ["alert-ink", ["alert-tint", "surface", "bg", "inset"]],
   ["success-ink", ["success-tint", "surface"]],
@@ -76,13 +76,34 @@ for (const [name, set] of Object.entries(SETS)) {
     }
   }
 }
-// The hero is a gradient: its cream type has to hold on the LIGHTEST stop, not only the token.
-const hero = css.slice(css.indexOf(".hero-card {")).match(/#[0-9a-f]{6}/g)!.slice(0, 3);
-for (const stop of hero) {
-  const c = contrast(day["on-hero"], stop);
-  if (c < 4.5) {
-    console.error(`FAIL: on-hero on the hero's ${stop} is ${c.toFixed(2)}:1`);
+// Four grounds are gradients, written outside the tokens: the inks that sit on them have to hold on
+// EVERY stop, not only on the token that names the middle. [selector, set, inks read on it].
+// (The rail's foot carries only the profile card, which brings its own `inset` — so its ink, not muted.)
+const GRADIENTS: [selector: string, set: Set_, inks: string[]][] = [
+  ["\n.page-ground {", SETS.day, ["ink", "ink-soft", "muted", "accent"]],
+  ['html[data-theme="dark"] .page-ground {', SETS.night, ["ink", "ink-soft", "muted", "accent"]],
+  ["\n.hero-card {", SETS.day, ["on-hero"]],
+  ['html[data-theme="dark"] .hero-card {', SETS.night, ["on-hero"]],
+  ["\n.hero-ledge {", SETS.day, ["on-hero"]],
+  ['html[data-theme="dark"] .hero-ledge {', SETS.night, ["on-hero"]],
+  ["\n.rail {\n  background-image", SETS["rail, day"], ["ink", "muted"]],
+  ['html[data-theme="dark"] .rail {\n  background-image', SETS["rail, night"], ["ink"]],
+];
+for (const [selector, set, inks] of GRADIENTS) {
+  const at = css.indexOf(selector);
+  const stops = at < 0 ? [] : (css.slice(at, css.indexOf("\n}", at)).match(/linear-gradient\([^;]*/)?.[0].match(/#[0-9a-f]{6}/g) ?? []);
+  if (!stops.length) {
+    console.error(`FAIL: no gradient under ${selector.trim()}`);
     failed++;
+  }
+  for (const stop of stops) {
+    for (const ink of inks) {
+      const c = contrast(set[ink], stop);
+      if (c < 4.5) {
+        console.error(`FAIL: ${ink} ${set[ink]} on ${selector.trim()} ${stop} is ${c.toFixed(2)}:1`);
+        failed++;
+      }
+    }
   }
 }
 // A token present by day and missing from a printed document would arrive there at night in night colours.

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-// Light and dark (DESIGN.md "The Garden": dark is the same garden at night — the same token names,
+// Light and dark (DESIGN.md: dark is the same room at night — the same token names,
 // other values, under [data-theme="dark"] in app/globals.css).
 //
 // What a person CHOSE is one of three: light, dark, or "system" (follow the device). It lives in a

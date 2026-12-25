@@ -28,9 +28,8 @@ import { WeekAhead } from "./week-ahead";
 // tile keeps a job on an empty day: events say what is next, meetings offer to book one, the week
 // says it is free. The dashboard (designer's and hall's) renders this component as the row's cells.
 //
-// ONE HERO, NOT TWO. The EVENTS tile is the screen's one lit surface (`.hero-card`, the day's work)
-// and the other two are plain cards,
-// which is also where the diary's kind inks (KIND_CARD_THEME) were tuned to be read: on a coloured
+// ONE HERO, NOT TWO. The EVENTS tile is the screen's one lit surface (`.hero-card`, the day's card with
+// its flower window) and the other two are plain cards, which is also where the diary's kind inks (KIND_CARD_THEME) were tuned to be read: on a coloured
 // sheet they go muddy and the rows would have to give up their colour for paper type.
 //
 // ⚠ THE MEETINGS LIST USED TO BE UNREACHABLE. It read `event.meetingDate`, a column no form ever
@@ -120,8 +119,8 @@ function TodayEvents({
     .sort((a, b) => (a.date < b.date ? -1 : 1))[0];
 
   return (
-    // The one hero on this page (`.hero-card`, the same lit green in both themes, so its cream type
-    // holds in both). No `h-fit`: it stretches to the grid row so it stays level with the tiles beside it.
+    // The one hero on this page (`.hero-card`: baby blue by day, deep blue at night; `on-hero` turns
+    // with it). No `h-fit`: it stretches to the grid row so it stays level with the tiles beside it.
     <div className="flex flex-col gap-4 rounded-lg hero-card p-5">
       <div>
         <h3 className="font-display text-h2 text-on-hero">אירועים היום</h3>
@@ -145,26 +144,36 @@ function TodayEvents({
         </div>
       )}
 
-      {nextEvent && (
-        <div className="mt-auto flex items-center gap-2.5 border-t border-on-hero/25 pt-3.5">
-          <span className="min-w-0 flex-1 truncate text-[13px] text-on-hero/85">
-            הבא: <b className="font-bold text-on-hero">{nextEvent.clientName}</b> · {nextLine(nextEvent.date)}
-          </span>
-          {/* Not the shared Button: every variant is tuned for the light plane. The card's own pill. */}
-          <button
-            type="button"
-            onClick={() => onOpenEvent(nextEvent)}
-            aria-label={`פתיחת האירוע של ${nextEvent.clientName}`}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-peony px-3.5 py-1.5 text-[13px] font-bold text-on-peony transition-opacity hover:opacity-90"
-          >
-            פתיחה
-            <ArrowLeft className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden />
-          </button>
-        </div>
-      )}
+      {/* The flower window, in a slot of its own so no word is ever set on it. A day with one event keeps
+          room for it; a fuller one lets the list have the height, and the window bows out by itself
+          (.hero-window's size, app/globals.css). */}
+      <div aria-hidden className={`hero-window -mx-5 -mb-4 flex-1 ${WINDOW_ROOM[todayEvents.length] ?? ""}`} />
+
+      <div className="hero-ledge -mx-5 -mb-5 min-h-5 px-5">
+        {nextEvent && (
+          <div className="flex items-center gap-2.5 py-3.5">
+            <span className="min-w-0 flex-1 truncate text-[13px] text-on-hero/85">
+              הבא: <b className="font-bold text-on-hero">{nextEvent.clientName}</b> · {nextLine(nextEvent.date)}
+            </span>
+            {/* Smaller than the shared Button's `sm`: it closes a line of 13px text. */}
+            <button
+              type="button"
+              onClick={() => onOpenEvent(nextEvent)}
+              aria-label={`פתיחת האירוע של ${nextEvent.clientName}`}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-cta px-3.5 py-1.5 text-[13px] font-bold text-on-cta transition-colors hover:bg-cta-hover"
+            >
+              פתיחה
+              <ArrowLeft className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden />
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
+
+/** The least height the flower window keeps, by how many events the day has; none from two up. */
+const WINDOW_ROOM = ["min-h-[150px]", "min-h-[180px]"];
 
 const CHIP = "inline-flex items-center gap-1.5 rounded-sm bg-on-hero/15 px-2 py-0.5 text-xs font-medium text-on-hero";
 
@@ -176,13 +185,13 @@ function TodayEventCard({ event: e, look, todayIso, onOpen }: { event: EventSumm
   const setupEarlier = !!e.setupDate && e.setupDate < todayIso;
   const [, sm, sd] = (e.setupDate ?? "").split("-").map(Number);
   return (
-    // ⚠ A ROW OF THE SAME GREEN, NOT `bg-canvas`: a white card on the hero reads as a hole punched in
-    // it. A faint wash of the cream and a line of it keep the row a surface; the hover is a
-    // lift, not a colour.
+    // ⚠ A ROW OF THE SAME BLUE, NOT `bg-canvas`: a white card on the hero reads as a hole punched in
+    // it. `.hero-row` is a veil over the wall — light by day, dark at night; the hover is a lift, not
+    // a colour.
     <button
       type="button"
       onClick={onOpen}
-      className="flex shrink-0 flex-col gap-1.5 rounded-md border border-on-hero/25 bg-on-hero/[0.08] p-3.5 text-start transition-transform hover:-translate-y-px"
+      className="flex shrink-0 flex-col gap-1.5 hero-row rounded-md p-3.5 text-start transition-transform hover:-translate-y-px"
     >
       <div className="flex items-center gap-2">
         <span className={"min-w-0 flex-1 truncate text-base font-bold text-on-hero " + (look.struck ? "line-through opacity-75" : "")}>

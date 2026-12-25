@@ -33,39 +33,38 @@ type Palette = {
   glow: string;
 };
 
-// The garden's two palettes (DESIGN.md), literal because they are written into SVG attributes (a var()
-// cannot be an attribute value). `plum`/`plum2` are the flowers — the peony, in the names the scene
-// was drawn with.
+// The two palettes (DESIGN.md), literal because they are written into SVG attributes (a var() cannot be
+// an attribute value). `plum`/`plum2` are the flowers, in the names the scene was drawn with.
 const THEMES: Record<"light" | "dark", Palette> = {
   light: {
-    bg: "#d8e4d5",
-    floor: "#eff5ec",
-    ink: "#0d2b20",
-    soft: "#38584a",
-    pencil: "#7d9887",
-    line: "#234a39",
-    linen: "#fcfefa",
-    chair: "#234a39",
-    plum: "#b8125c",
-    plum2: "#ff8fbd",
-    gold: "#e0a21b",
-    shadow: "rgba(13,43,32,.35)",
-    glow: "#ffc94a",
+    bg: "#b4d9ff",
+    floor: "#fbf3e8",
+    ink: "#3b2418",
+    soft: "#56433a",
+    pencil: "#8a7a6e",
+    line: "#5b3a27",
+    linen: "#fffdf9",
+    chair: "#5b3a27",
+    plum: "#e08e55",
+    plum2: "#f8d3ae",
+    gold: "#e8a417",
+    shadow: "rgba(59,36,24,.35)",
+    glow: "#ffd58a",
   },
   dark: {
-    bg: "#0a2118",
-    floor: "#123a2a",
-    ink: "#f1f9ee",
-    soft: "#a9c4b2",
-    pencil: "#6f9581",
-    line: "#d3e6d6",
-    linen: "#1f5540",
-    chair: "#d3e6d6",
-    plum: "#ffa9cd",
-    plum2: "#e0528f",
-    gold: "#ffd97d",
-    shadow: "rgba(0,0,0,.7)",
-    glow: "#ffc94a",
+    bg: "#24446d",
+    floor: "#33598f",
+    ink: "#fbf3e8",
+    soft: "#d3e7ff",
+    pencil: "#8fb4de",
+    line: "#cfe4fb",
+    linen: "#5b8dc6",
+    chair: "#e6d8c8",
+    plum: "#ffc896",
+    plum2: "#fff3e2",
+    gold: "#ffdc9a",
+    shadow: "rgba(8,18,34,.6)",
+    glow: "#ffc896",
   },
 };
 

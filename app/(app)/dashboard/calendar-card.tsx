@@ -441,7 +441,7 @@ export function CalendarCard({
                     <span
                       className={
                         "nums inline-flex h-6 min-w-6 items-center justify-center rounded-pill px-1 text-xs font-semibold " +
-                        (isToday ? "bg-peony font-bold text-on-peony" : inMonth ? "text-ink-soft" : "text-muted")
+                        (isToday ? "bg-cta font-bold text-on-cta" : inMonth ? "text-ink-soft" : "text-muted")
                       }
                     >
                       {d.getDate()}

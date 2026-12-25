@@ -162,7 +162,7 @@ export function MeetingScreen() {
   const isCanvas = step.id === "hall" || step.id === "design" || step.id === "scene" || step.id === "quote";
 
   return (
-    <div dir="rtl" className="flex h-dvh flex-col gap-3 bg-bg p-3 print:block print:h-auto print:p-0">
+    <div dir="rtl" className="page-ground flex h-dvh flex-col gap-3 p-3 print:block print:h-auto print:p-0">
       {/* Quiet chrome, matching the app shell's own top bar: a white floating card on the `bg`
           plane. This screen's saturated moment is the footer's single gradient CTA and nothing
           else — a violet bar across a meeting run in front of a client is the tool talking over

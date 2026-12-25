@@ -34,7 +34,7 @@ export default async function ClientScenePage({ params }: { params: Promise<{ id
   const { event, studio } = scene;
 
   return (
-    <div dir="rtl" className="flex h-dvh flex-col gap-3 bg-bg p-3">
+    <div dir="rtl" className="page-ground flex h-dvh flex-col gap-3 p-3">
       <header className="flex min-h-14 shrink-0 items-center gap-3 rounded-lg bg-surface px-4 py-2 shadow-card">
         <Link
           href={`/client/events/${event.id}`}

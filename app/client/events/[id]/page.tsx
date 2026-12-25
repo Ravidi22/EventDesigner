@@ -36,7 +36,7 @@ export default async function ClientEventPage({ params }: { params: Promise<{ id
   const studio = event.studio;
 
   return (
-    <div dir="rtl" className="flex min-h-dvh flex-col gap-3 bg-bg p-3">
+    <div dir="rtl" className="page-ground flex min-h-dvh flex-col gap-3 p-3">
       <header className="flex min-h-16 shrink-0 flex-wrap items-center gap-3 rounded-lg bg-surface px-4 py-2 shadow-card">
         <BackToEvents />
         <Wordmark tone="mono" className="hidden text-[22px] sm:block" />

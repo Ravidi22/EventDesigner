@@ -3,8 +3,8 @@
 // Email clients are not browsers. Gmail strips <style> blocks in some views, Outlook renders with
 // Word, and nobody loads web fonts reliably — so the layout is a table, every style is inline, the
 // font stack falls back to Arial (which has Hebrew everywhere), and the button is a padded link
-// rather than a <button>. The Garden (DESIGN.md): a white card on pale leaf, green ink, a
-// deep-leaf pill for the one action and peony only for the link and the wordmark's dot. Colours are the
+// rather than a <button>. Baby Blue & Chocolate (DESIGN.md): a white card on a
+// baby-blue page, chocolate ink and a chocolate pill for the one action. Colours are the
 // light tokens of app/globals.css, literal: a mail client reads no custom properties.
 //
 // EVERY PIECE OF TEXT IS ESCAPED HERE. A studio name or a person's name is user input, and an
@@ -27,13 +27,14 @@ export interface EmailBody {
   footnote: string;
 }
 
-const INK = "#0d2b20"; // --color-ink
-const INK_SOFT = "#38584a"; // --color-ink-soft
-const MUTED = "#4a6758"; // --color-muted
-const ACCENT = "#b8125c"; // --color-accent
-const PAPER = "#e6eee3"; // --color-bg
-const SHEET = "#fcfefa"; // --color-surface
-const RULE = "#c9d8c8"; // --color-border
+const INK = "#3b2418"; // --color-ink
+const INK_SOFT = "#56433a"; // --color-ink-soft
+const MUTED = "#725e55"; // --color-muted
+const ACCENT = "#6b412b"; // --color-accent
+const PAPER = "#cfe4fb"; // the page's foot (.page-ground)
+const CREAM = "#fbf3e8"; // --color-on-cta
+const SHEET = "#fffdf9"; // --color-surface
+const RULE = "#b4d9ff"; // the card's edge on the blue
 const FONT = "Assistant, Arial, 'Helvetica Neue', sans-serif";
 
 export function escapeHtml(value: string): string {
@@ -68,7 +69,7 @@ export function renderEmail(body: EmailBody): RenderedEmail {
 <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;font-weight:800;color:${INK};">${e(body.heading)}</h1>
 ${paragraphs}
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0 22px;"><tr><td style="border-radius:999px;background:${INK};">
-<a href="${e(body.action.url)}" style="display:inline-block;padding:14px 28px;font-family:${FONT};font-size:15px;font-weight:700;color:${PAPER};text-decoration:none;border-radius:999px;">${e(body.action.label)}</a>
+<a href="${e(body.action.url)}" style="display:inline-block;padding:14px 28px;font-family:${FONT};font-size:15px;font-weight:700;color:${CREAM};text-decoration:none;border-radius:999px;">${e(body.action.label)}</a>
 </td></tr></table>
 <p style="margin:0 0 8px;font-size:13px;line-height:1.5;color:${MUTED};">אם הכפתור לא נפתח, אפשר להעתיק את הקישור לדפדפן:</p>
 <p dir="ltr" style="margin:0 0 20px;font-size:13px;line-height:1.5;color:${ACCENT};text-align:left;word-break:break-all;">${e(body.action.url)}</p>

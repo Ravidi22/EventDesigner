@@ -146,7 +146,7 @@ const FAQ: { q: string; a: string }[] = [
 
 // The drawing sheet's two link-buttons (components/button.tsx's primary and outline, as links).
 const inkCta =
-  "press inline-flex h-11 items-center justify-center rounded-full bg-cta px-5 text-sm font-bold whitespace-nowrap text-on-cta transition-colors hover:bg-cta-hover";
+  "press inline-flex h-11 items-center justify-center rounded-full bg-cta shadow-cta px-5 text-sm font-bold whitespace-nowrap text-on-cta transition-colors hover:bg-cta-hover";
 const lineCta =
   "press inline-flex h-11 items-center justify-center rounded-full border-[1.5px] border-ink px-5 text-sm font-bold whitespace-nowrap text-ink transition-colors hover:bg-tray";
 
@@ -181,7 +181,7 @@ export default function Home() {
       {/* The first screen: the promise beside the drawing the account screens open on
           (components/auth-art) — the sketch that becomes the event on paper, the live hall in the
           dark. The same drawing greets the visitor again at sign-in. */}
-      <section id="top" className="scroll-mt-[68px]">
+      <section id="top" className="page-ground scroll-mt-[68px]">
         <div className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 py-12 sm:px-6 lg:min-h-[calc(100dvh-68px)] lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-14 lg:py-10">
           <div className="flex flex-col items-start">
             <h1 className="font-display text-display font-extrabold text-ink text-balance lg:text-display-xl">

@@ -1646,7 +1646,7 @@ export function PlanCanvas({
       </div>
     )}
     {/* `.plan-ground` (app/globals.css): by day the plan is the card's own ground; at night the hall is
-        LIT — a mid-green floor in a darker garden, walls and lines in cream. So everything drawn here
+        LIT — a mid-blue floor in a darker room, walls and lines in cream. So everything drawn here
         takes its lines from the tokens, never a fixed near-black. Over an underlay the ground is the
         underlay's instead, so the svg stays clear. */}
     <svg

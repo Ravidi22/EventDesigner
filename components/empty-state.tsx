@@ -17,7 +17,7 @@ import type { ReactNode } from "react";
 
 /** The same four elements at two scales. `page` owns a whole screen on the light plane; `card` is
  *  the compact sibling that sits on the dashboard's hero (today's events), where
- *  `text-ink` on the green would be unreadable and `py-20` would burst the box. Named for the surface
+ *  `text-ink` would be the wrong ink at night and `py-20` would burst the box. Named for the surface
  *  rather than the colour, because the scale and the palette follow from it together. */
 const SHAPE = {
   page: {
@@ -40,7 +40,7 @@ const SHAPE = {
   card: {
     // flex-1 so it centres in a card that stretches to its grid row rather than to this content.
     root: "flex-1 px-4 py-8",
-    // On the hero: cream type, and a frame drawn in a line of it.
+    // On the hero: its own ink, and a frame drawn in a line of it.
     frame: "mb-4 h-11 w-11 rounded-md border border-on-hero/30 bg-on-hero/10",
     glyph: "h-5 w-5 text-on-hero",
     title: "text-base font-semibold text-on-hero",

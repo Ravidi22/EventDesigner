@@ -1,5 +1,5 @@
 // Shared base for text inputs / selects. Consumers append padding/width as needed.
-// A field is a soft WELL (DESIGN.md "The Garden"): the inset ground, a hairline, 12px corners. The line
+// A field is a soft WELL (DESIGN.md): the inset ground, a hairline, 12px corners. The line
 // darkens under the pointer; focused, the well opens to the card's ground and the line turns to ink
 // (`.field-line` in app/globals.css draws the focus instead of the ring).
 export const controlClassName =
