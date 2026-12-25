@@ -1162,17 +1162,19 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const isChanel = model === "chanel";
       const isDiamond = model === "diamond";
 
-      // Rear posts end seamlessly at lower oval shoulders (NO horizontal crossbar!)
-      const ovalTopZ = h - 14;
-      const ovalBotZ = seatZ + 68;
+      // The rear legs run on above the seat as straight posts INTO the oval's lower sides, the oval
+      // sitting on them (Kiss fix cycle 3, round 11: every review since Round 2 saw a U-shaped cradle
+      // under the oval beside free-standing post stubs). How high the oval starts above the seat is
+      // read off each photo: Venezia 60 mm, Vienna 70, Chanel 115, Diamond 125.
+      const ovalTopZ = h - 10;
+      const ovalBotZ = seatZ + (isVenezia ? 60 : isVienna ? 70 : isChanel ? 115 : 125);
       const ovalCz = (ovalTopZ + ovalBotZ) / 2;
       const ovalRz = (ovalTopZ - ovalBotZ) / 2;
-      const ovalRx = Math.min(w * 0.41, ovalRz * (isVienna ? 0.74 : isChanel ? 0.76 : 0.76));
+      const ovalRx = Math.min(w * 0.41, ovalRz * (isVienna ? 0.84 : isDiamond ? 0.82 : isChanel ? 0.8 : 0.78));
       const bandW = isVenezia ? 42 : isChanel ? 32 : isVienna ? 28 : 30;
       const bandD = isVenezia ? 30 : 24;
 
-      const postAttachZ = ovalCz - ovalRz * 0.58;
-      const base = chiavariBase(w, d, seatZ, postAttachZ + 22, legsM, frame, isDiamond ? body : frame, {
+      const base = chiavariBase(w, d, seatZ, seatZ, legsM, frame, isDiamond ? body : frame, {
         legRTop: isVenezia || isChanel ? 15 : 14,
         legRBot: 11.5,
         finials: false,
@@ -1185,16 +1187,18 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
 
       const rakeY = (z: number) => base.rearSeatY - ((z - seatZ) / Math.max(1, h - seatZ)) * (isVienna ? 16 : 36);
 
-      // Smooth connecting necks flowing from rear posts right into lower sides of the oval!
+      // Each post: from the rear leg's top under the seat, straight up and a little inward, into the
+      // oval's lower side where the oval is as wide as the post stands (never past 85% of its half
+      // width, so it meets the band from below, not at its waist), ending inside the band.
       const px = base.postX;
+      const postR = isVenezia || isChanel ? 15 : 14;
+      const jx = Math.min(px * 0.94, ovalRx * 0.85);
+      const aJoin = -Math.acos(jx / ovalRx);
+      const jz = ovalCz + ovalRz * Math.sin(aJoin) + bandW * 0.25;
       for (const sx of [-1, 1]) {
-        const aJoin = -Math.PI * 0.34;
-        const neckPts = [
-          vec3(sx * px, base.backYAt(seatZ), seatZ),
-          vec3(sx * lerp(px, ovalRx * Math.cos(aJoin), 0.45), rakeY(seatZ + (postAttachZ - seatZ) * 0.5), seatZ + (postAttachZ - seatZ) * 0.5),
-          vec3(sx * ovalRx * Math.cos(aJoin), rakeY(ovalCz + ovalRz * Math.sin(aJoin)), ovalCz + ovalRz * Math.sin(aJoin)),
-        ];
-        parts.push(tube(neckPts, 13.5, vec3(0, 0, 0), frame, { radii: [14, 13.5, 13], radialSegments: 10 }));
+        const foot = vec3(sx * px, base.rearSeatY, seatZ - 26);
+        const top = vec3(sx * jx, rakeY(jz), jz);
+        parts.push(tube([foot, top], postR, vec3(0, 0, 0), frame, { radii: [postR * 0.96, postR * 0.84], smooth: false, radialSegments: 12 }));
       }
 
       // Outer broad moulded vertical oval frame
