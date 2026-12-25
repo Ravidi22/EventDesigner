@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireDesigner } from "@/lib/auth/guard";
+import { ROLE_CAPABILITIES } from "@/lib/team/types";
 import { SuppliersScreen } from "./suppliers-screen";
 
 export const metadata: Metadata = { title: "Suppliers" };
@@ -20,7 +21,7 @@ export default async function SuppliersPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const session = await requireDesigner();
-  if (session.role === "crew") redirect("/dashboard");
+  if (!ROLE_CAPABILITIES[session.role].money) redirect("/dashboard");
   const params = await searchParams;
   const tab = Array.isArray(params.tab) ? params.tab[0] : params.tab;
   return <SuppliersScreen initialTab={tab} />;

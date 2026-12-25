@@ -45,7 +45,7 @@ import { FoldRow } from "@/components/fold-row";
 import { KIND_ICON, kindTheme, toISODate } from "./dashboard-view-utils";
 import { DrawerSection, SectionAction } from "./drawer-section";
 import { EventBillingSection } from "./event-billing-section";
-import { useRoleCan, useStudioRole } from "@/components/studio-role-context";
+import { useRoleCan } from "@/components/studio-role-context";
 import { ClientAccessCard } from "./client-access-card";
 import { ProductionSection } from "./production-section";
 import { VenueHostingSection } from "./venue-hosting-section";
@@ -124,8 +124,9 @@ export function EventDetailDrawer({
   // ותשלומים" fold, no late installment in "ממתין לכם". fetchEventBilling refuses crew anyway.
   const money = useRoleCan("money");
   // Crew does not share an event with its client (lib/events/client-actions.ts refuses them): no
-  // sharing fold and no read of who it is shared with.
-  const shares = useStudioRole() !== "crew";
+  // sharing fold and no read of who it is shared with. Asked of the capability table, like every
+  // other gate here (PR #120 review N2); the role without money is the one the server refuses.
+  const shares = money;
   // The device's open folds, read straight from storage (lib/events/storage.ts) — the server and the
   // hydrating render take the default, so the two agree.
   const folds = useSyncExternalStore(subscribeDrawerFolds, loadDrawerFolds, () => DEFAULT_DRAWER_FOLDS);
