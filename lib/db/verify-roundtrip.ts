@@ -98,7 +98,7 @@ import type { Expense, Supplier } from "@/lib/suppliers/types";
 import { likedProductIds } from "@/lib/gallery/folder-logic";
 import type { GalleryImage, Presentation } from "@/lib/gallery/types";
 import { db } from "@/lib/db";
-import { venues, events, designDocuments, galleryImages, users } from "@/lib/db/schema";
+import { venues, events, designDocuments, galleryImages, studioSettings, users } from "@/lib/db/schema";
 
 /** There is no deleteVenue or deleteEvent action — the app has no such button, only archive — so
  *  fixtures are removed directly. A test must not be the reason a destructive production action
@@ -778,7 +778,15 @@ async function verifySettings() {
 
   // ── put it back ──────────────────────────────────────────────────────────────────────────────
   await saveSettings(original);
-  await saveLetterheadImage("logo", original.logoUrl ?? null);
+  // The pictures through the row itself, as they were stored. The action takes only this studio's
+  // uploads of the picture's own kind, and a logo pasted as a link before uploads existed is KEPT
+  // (EVE-173: nothing but saveLetterheadImage writes it) — through the action, the restore of such a
+  // studio would throw. (The original's file, when it was an upload, went as "replaced" when the test
+  // logo was saved; its bytes are not this script's to keep.)
+  await db()
+    .update(studioSettings)
+    .set({ logoUrl: original.logoUrl ?? null, signatureUrl: original.signatureUrl ?? null })
+    .where(eq(studioSettings.organizationId, SINGLE_ORG_ID));
   if (originalFlow.join() === DEFAULT_FLOW.join()) await resetMeetingFlow();
   else await saveMeetingFlow(originalFlow);
 

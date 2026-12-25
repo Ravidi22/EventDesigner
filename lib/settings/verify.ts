@@ -155,6 +155,11 @@ async function main() {
     console.log("\n- two logo changes at once -");
     const logo2 = upload("logo");
     const logo3 = upload("logo");
+    // Two connections in the pool first. Every call so far ran one at a time, so the pool holds ONE,
+    // and the race's second save would wait to open another until the first had committed: the two
+    // never overlap, and the test passes with the row lock taken out (PR #128 review). Warmed, both
+    // saves start at once and read the row together, and only the lock keeps them apart.
+    await Promise.all([owner(() => fetchSettings()), owner(() => fetchSettings())]);
     const both = await Promise.all([owner(() => saveLetterheadImage("logo", logo2.url)), owner(() => saveLetterheadImage("logo", logo3.url))]);
     check("both are saved", both.every((r) => typeof r === "string"), said(both));
     now = await row();

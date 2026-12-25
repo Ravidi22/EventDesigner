@@ -1,5 +1,6 @@
 // npm run check:files — the self-check of ./keys.ts, kept beside it so it never ships in the browser bundle (EVE-54).
-import { buildKey, isAllowedType, isSafeKey, keyFromUrl, orgOfKey, parseBases, pictureMayBeClear, sameOriginUrl } from "./keys";
+import { buildKey, isAllowedType, isSafeKey, issuedKeyFromUrl, keyFromUrl, kindOfKey, orgOfKey, parseBases, pictureMayBeClear, sameOriginUrl } from "./keys";
+import { ownedFileUrl } from "./owned";
 
 // ponytail: self-check. Run: npm run check:files
 const assert = (ok: boolean, what: string) => {
@@ -67,6 +68,37 @@ assert(sameOriginUrl(`https://pub-abc.r2.dev/${key}`) === `/api/files/${key}`, "
 assert(parseBases(" https://a.example.com/ ,https://b.example.com//").join("|") === "https://a.example.com|https://b.example.com", "bases are trimmed of spaces and trailing slashes");
 assert(parseBases("http://plain.example.com, ftp://x, nonsense, ").length === 0, "only https bases count — a typo retires nothing");
 assert(parseBases(undefined).length === 0 && parseBases("").length === 0, "unset means none");
+
+// What may be STORED (ownedFileUrl, PR #128 review): only the shapes this app issues, from the URL's
+// first character. keyFromUrl finds our path anywhere — right for finding a stored row's key, wrong
+// for accepting a new one: these all name our own key and load from somebody else's address.
+{
+  const logo = buildKey(org, "logo", "image/png");
+  for (const [label, url] of [
+    ["a stranger's host with our path", `https://evil.example/api/files/${logo}`],
+    ["a javascript: URL ending in our path", `javascript:alert(1)//api/files/${logo}`],
+    ["a data: URL naming our path", `data:text/html,<img src=x>/api/files/${logo}`],
+    ["a protocol-relative URL", `//evil.example/api/files/${logo}`],
+    ["our path after a query", `https://evil.example/?u=/api/files/${logo}`],
+    ["a host that only starts like our base", `https://media.example.com.evil.test/${logo}`],
+  ] as const) {
+    assert(issuedKeyFromUrl(url) === null, `an issued URL is not ${label}`);
+    assert(ownedFileUrl(url, org) === null, `…and ownedFileUrl stores none of it: ${label}`);
+  }
+  assert(keyFromUrl(`https://evil.example/api/files/${logo}`) === logo, "the READER stays lax: the erase and the clean-up still find the key in a row stored under any old shape");
+  assert(issuedKeyFromUrl(`/api/files/${logo}`) === logo && ownedFileUrl(`/api/files/${logo}`, org) === `/api/files/${logo}`, "the local route's own path is issued, and stored");
+  assert(ownedFileUrl(`https://media.example.com/${logo}`, org) === `https://media.example.com/${logo}`, "…and so is the current public base");
+  assert(ownedFileUrl(`https://pub-abc.r2.dev/${logo}`, org) === `https://pub-abc.r2.dev/${logo}`, "…and a RETIRED base: a row on a base that moved still validates (files:rebase)");
+  assert(ownedFileUrl(`https://elsewhere.example.com/${logo}`, org) === null, "a base nobody configured is not stored");
+  assert(ownedFileUrl(`/api/files/${buildKey("00000000-0000-0000-0000-000000000002", "logo", "image/png")}`, org) === null, "another studio's file is not stored");
+  // Its kind (ownedFileUrl's `kinds`): a column kept to its own files.
+  const gallery = `/api/files/${buildKey(org, "gallery", "image/png")}`;
+  assert(kindOfKey(logo) === "logo" && kindOfKey("nonsense") === null, "kindOfKey reads the kind a key was uploaded as");
+  assert(ownedFileUrl(`/api/files/${logo}`, org, ["logo"]) !== null, "a logo is stored as a logo");
+  assert(ownedFileUrl(gallery, org, ["logo"]) === null, "…a gallery photo of the same studio is not");
+  assert(ownedFileUrl(`/api/files/${logo}`, org, ["signature"]) === null, "…nor a logo as the signature");
+  assert(ownedFileUrl(gallery, org) === gallery, "without kinds, any kind of this studio's files is stored");
+}
 
 process.env.NEXT_PUBLIC_R2_RETIRED_URLS = "";
 assert(keyFromUrl(`https://pub-abc.r2.dev/${key}`) === null, "with nothing retired, the old base is a stranger again");

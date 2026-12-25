@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Banknote, BookImage, Check, Eye, File, Heading, Image as ImageIcon, Images, Palette as PaletteIcon, Rows3, Signature, Type } from "lucide-react";
 import { saveDocStyle } from "@/lib/settings/actions";
 import type { BusinessSettings } from "@/lib/settings/types";
+import type { LetterheadImageError } from "./letterhead-images";
 import {
   ACCENT_SWATCHES,
   BODY_FONTS,
@@ -90,6 +91,7 @@ type GroupId = "logo" | "color" | "fonts" | "cover" | "section" | "photos" | "pr
 export function BrandingSection({
   settings,
   onLogo,
+  logoError,
   onStyle,
   owner,
   editable,
@@ -98,6 +100,8 @@ export function BrandingSection({
   settings: BusinessSettings;
   /** A new logo, or none: saved alone by the screen (saveLetterheadImage). */
   onLogo: (url: string | undefined) => void;
+  /** A picture just refused (./letterhead-images.ts) — shown here when it is the logo. */
+  logoError?: LetterheadImageError | null;
   /** The style just saved, handed back to the screen's copy (nothing is written by it). */
   onStyle: (style: DocStyleSetting) => void;
   owner: boolean;
@@ -220,7 +224,14 @@ export function BrandingSection({
             TOKEN_LABELS.logoPos[style.logoPos],
             <>
               {owner ? (
-                <ImageField value={settings.logoUrl} onChange={setLogo} kind="logo" className="h-[72px] w-full" />
+                <>
+                  <ImageField value={settings.logoUrl} onChange={setLogo} kind="logo" className="h-[72px] w-full" />
+                  {logoError?.which === "logo" && (
+                    <p role="alert" className="mt-1.5 text-xs font-medium text-alert-ink">
+                      {logoError.message}
+                    </p>
+                  )}
+                </>
               ) : (
                 <fieldset disabled className="m-0 min-w-0 border-0 p-0">
                   <ImageField value={settings.logoUrl} onChange={setLogo} kind="logo" className="h-[72px] w-full" />

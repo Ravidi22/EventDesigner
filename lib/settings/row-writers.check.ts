@@ -8,11 +8,17 @@
 // row's at all: saveLetterheadImage writes them alone, and saveSettings ignores them, so a picture
 // sent through the row's save (`patch({ logoUrl })`) would be silently dropped.
 //
-// The scan: under app/ and components/, only the files in HOLDERS may import saveSettings, and no
-// file sends a logo or a signature through a row save. Planted controls first, so a scanner that
-// matches nothing cannot pass.
+// The scan: under app/ and components/, and every "use client" file under lib/, only the files in
+// HOLDERS may import saveSettings (statically, by a relative path, through a re-export, an `import()`
+// or a `require()`), and no file sends a logo or a signature through a row save. Planted controls
+// first, so a scanner that matches nothing cannot pass.
+//
+// What it still cannot see (a text scan, not a type checker; the SERVER ignoring the pictures in
+// saveSettings is the real guard, lib/settings/verify.ts): a client hook under lib/ with no "use
+// client" of its own; an import through a barrel file that re-exports it under another path; a patch
+// whose object holds a nested `{}` before the picture; a picture sent by a computed key.
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { join, posix, relative, sep } from "node:path";
 
 /** The client copies of the row, each saved by its own debounced autosave. Path → why it may. */
 const HOLDERS: Readonly<Record<string, string>> = {
@@ -25,22 +31,45 @@ const fail = (what: string): never => {
   process.exit(1);
 };
 
-/** Imports the row's save from the settings actions (named, renamed, or the whole module). */
-function importsRowSave(text: string): boolean {
-  for (const m of text.matchAll(/import\s*(\{[^}]*\}|\*\s*as\s+\w+)\s*from\s*["']@\/lib\/settings\/actions["']/g)) {
-    if (m[1].startsWith("*")) return true;
-    if (/(^|[{,\s])saveSettings\b/.test(m[1])) return true;
+/** The files whose `patch` is NOT the row's: a picture patched there is its own draft's. Path → why. */
+const OWN_PATCH: Readonly<Record<string, string>> = {
+  "app/(app)/settings/entities-panel.tsx": "a legal entity's dialog patches its own draft (LegalEntityInput), and an entity keeps its own logo (saveLegalEntity)",
+};
+
+/** Does a module specifier, written in `file`, name lib/settings/actions? The alias (`@/…`) or a
+ *  relative path, with or without an extension. A package name never does. */
+function namesActions(spec: string, file: string): boolean {
+  let target: string;
+  if (spec.startsWith("@/")) target = spec.slice(2);
+  else if (spec.startsWith(".")) target = posix.normalize(posix.join(posix.dirname(file), spec));
+  else return false;
+  return target.replace(/\.(ts|tsx|js|mjs)$/, "").replace(/\/index$/, "") === "lib/settings/actions";
+}
+
+/** Imports the row's save from the settings actions: named or renamed, the whole module (a
+ *  namespace or a default), a re-export of it (`export { saveSettings } from`, `export * from`), or
+ *  the module loaded at run time (`import()`, `require()`), which can reach any of its exports. */
+function importsRowSave(text: string, file = "app/x.tsx"): boolean {
+  for (const m of text.matchAll(/\b(import|export)\s*(type\s+)?([^;'"()=]*?)\s*from\s*["']([^"']+)["']/g)) {
+    if (m[2] || !namesActions(m[4], file)) continue;
+    const clause = m[3].trim();
+    if (!clause.startsWith("{")) return true; // `* as x`, `*`, a default, or a default with names
+    const names = clause.replace(/^\{|\}$/g, "");
+    if (names.split(",").some((n) => /^saveSettings\b/.test(n.trim().replace(/^type\s+/, "")) && !/^type\s/.test(n.trim()))) return true;
   }
+  for (const m of text.matchAll(/\b(import|require)\s*\(\s*["']([^"']+)["']\s*\)/g)) if (namesActions(m[2], file)) return true;
   return false;
 }
 
 /** Sends a picture through a row save: `saveSettings({ …, logoUrl })`, or a patch of the ROW
- *  (`patch({ logoUrl })` in a file whose patch takes `Partial<BusinessSettings>`; an entity's dialog
- *  patches its own draft, which keeps its own logo). */
-function picturesThroughRow(text: string): boolean {
-  const rowPatch = /Partial<BusinessSettings>/.test(text) && /\bpatch\(\s*\{\s*(logoUrl|signatureUrl)\b/.test(text);
+ *  (`patch({ …, logoUrl })` anywhere but OWN_PATCH: the draft's patch, however its type is spelled). */
+function picturesThroughRow(text: string, file = "app/x.tsx"): boolean {
+  const rowPatch = !OWN_PATCH[file] && /\bpatch\(\s*\{[^}]*\b(logoUrl|signatureUrl)\b/.test(text);
   return rowPatch || /\bsaveSettings\(\s*\{[^)]*\b(logoUrl|signatureUrl)\b/.test(text);
 }
+
+/** A client module: its first statement is the "use client" directive. */
+const isClient = (text: string) => /^\s*(\/\/[^\n]*\n|\/\*[\s\S]*?\*\/\s*)*\s*["']use client["']/.test(text);
 
 /** The text without its comments: a comment may quote the old code it replaced (a `//` after a ":"
  *  is left alone, so a URL in a string survives). */
@@ -60,7 +89,21 @@ if (importsRowSave(`import { saveDocStyle } from "@/lib/settings/actions";`)) fa
 if (!picturesThroughRow(OLD_BRANDING)) fail("the scan misses a logo sent with the row's save");
 if (!picturesThroughRow(OLD_BUSINESS)) fail("the scan misses a logo sent through the draft's patch");
 if (picturesThroughRow(`onChange={(url) => onImage("logo", url)}`)) fail("the scan flags the picture's own save");
-if (picturesThroughRow(`const patch = (p: Partial<LegalEntityInput>) => {};\nonChange={(logoUrl) => patch({ logoUrl })}`)) fail("the scan flags an entity's own logo");
+if (picturesThroughRow(`onChange={(logoUrl) => patch({ logoUrl })}`, "app/(app)/settings/entities-panel.tsx")) fail("the scan flags an entity's own logo");
+// The holes the PR #128 review found, each planted.
+if (!importsRowSave(`import { saveSettings } from "../../../lib/settings/actions";`, "app/(app)/settings/x.tsx")) fail("the scan misses a relative import");
+if (!importsRowSave(`import { saveSettings } from "./actions";`, "lib/settings/x.ts")) fail("the scan misses a relative import beside the module");
+if (importsRowSave(`import { saveSettings } from "./actions";`, "lib/billing/x.ts")) fail("the scan flags another folder's ./actions");
+if (!importsRowSave(`const { saveSettings } = await import("@/lib/settings/actions");`)) fail("the scan misses a dynamic import()");
+if (!importsRowSave(`const m = require("../../lib/settings/actions.ts");`, "app/x/y.tsx")) fail("the scan misses a require()");
+if (!importsRowSave(`export { saveSettings } from "@/lib/settings/actions";`)) fail("the scan misses a re-export");
+if (!importsRowSave(`export * from "@/lib/settings/actions";`)) fail("the scan misses a re-export of the whole module");
+if (importsRowSave(`export { saveDocStyle } from "@/lib/settings/actions";`)) fail("the scan flags a re-export of another action");
+if (importsRowSave(`import type { StageRules } from "@/lib/settings/actions";`)) fail("the scan flags a type-only import");
+if (importsRowSave(`export function f(a) { return a }\nimport { saveDocStyle } from "@/lib/settings/actions";`)) fail("the scan reads code before an import as its clause");
+if (!picturesThroughRow(`patch({ phone, logoUrl })`)) fail("the scan misses a picture that is not the patch's first field");
+if (!picturesThroughRow(`type Row = Partial<Settings>;\nconst patch = (p: Row) => {};\npatch({ signatureUrl: url })`)) fail("the scan misses a patch typed through an alias");
+if (!isClient(`"use client";\nimport x from "y";`) || !isClient(`// a note\n'use client';`) || isClient(`import x from "y";\nconst s = "use client";`)) fail("the scan misreads a client module");
 if (picturesThroughRow(code(`// it used to save as \`saveSettings({ ...settings, logoUrl })\`\n/* patch({ logoUrl }) */`))) fail("the scan reads comments");
 if (!importsRowSave(code(`import { saveSettings } from "@/lib/settings/actions"; // the row`))) fail("stripping comments eats the code before them");
 
@@ -76,19 +119,23 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-const files = [...walk(join(root, "app")), ...walk(join(root, "components"))];
+// Every client file: app/ and components/ whole, and what under lib/ says "use client".
+const files = [...walk(join(root, "app")), ...walk(join(root, "components")), ...walk(join(root, "lib")).filter((f) => isClient(readFileSync(f, "utf8")))];
 let holders = 0;
 for (const file of files) {
   const path = rel(file);
   const text = code(readFileSync(file, "utf8"));
-  if (importsRowSave(text)) {
+  if (importsRowSave(text, path)) {
     if (!HOLDERS[path]) fail(`${path} saves the whole settings row from a copy of its own. Hand the change to the screen's draft (put/patch), or give the field its own action, as saveDocStyle and saveLetterheadImage are (EVE-173).`);
     holders++;
   }
-  if (picturesThroughRow(text)) fail(`${path} sends a logo or a signature through the row's save, which ignores them: save it with saveLetterheadImage (EVE-173).`);
+  if (picturesThroughRow(text, path)) fail(`${path} sends a logo or a signature through the row's save, which ignores them: save it with saveLetterheadImage (EVE-173).`);
 }
-for (const path of Object.keys(HOLDERS)) {
-  if (!files.some((f) => rel(f) === path)) fail(`${path} is listed as a holder of the row but does not exist: take it off HOLDERS`);
+for (const [list, name] of [
+  [HOLDERS, "HOLDERS"],
+  [OWN_PATCH, "OWN_PATCH"],
+] as const) {
+  for (const path of Object.keys(list)) if (!files.some((f) => rel(f) === path)) fail(`${path} is listed in ${name} but does not exist: take it off`);
 }
 if (holders === 0) fail("no file imports saveSettings: the scan is reading the wrong place");
 console.log(`settings row writers OK: ${files.length} files scanned, ${holders} hold the row (${Object.keys(HOLDERS).length} allowed)`);

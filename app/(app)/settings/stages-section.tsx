@@ -34,7 +34,16 @@ export function StagesSection({ initialRules, onRules, editable }: { initialRule
   const [saved, setSaved] = useState(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(saveTimer.current), []);
+  // The save still waiting out its 600ms is SENT when the section closes, never dropped (the quote
+  // panel's rule, PR #128 review): leaving a moment after a change showed it saved and lost it.
+  const pending = useRef<StageRules | null>(null);
+  useEffect(
+    () => () => {
+      clearTimeout(saveTimer.current);
+      if (pending.current) void saveStageRules(pending.current);
+    },
+    [],
+  );
 
   // Debounced like every other autosave on this screen (600ms).
   const write = (patch: Partial<StageRules>) => {
@@ -43,7 +52,11 @@ export function StagesSection({ initialRules, onRules, editable }: { initialRule
     setRules(next);
     onRules(next);
     clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => void saveStageRules(next), 600);
+    pending.current = next;
+    saveTimer.current = setTimeout(() => {
+      pending.current = null;
+      void saveStageRules(next);
+    }, 600);
     setSaved(true);
     clearTimeout(flashTimer.current);
     flashTimer.current = setTimeout(() => setSaved(false), 1600);

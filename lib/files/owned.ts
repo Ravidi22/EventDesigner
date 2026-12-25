@@ -7,24 +7,36 @@
 // ⚠ SERVER ONLY. Not a "use server" module: it exports helpers, not endpoints, and is imported by
 // the action modules that are.
 import { fileDriver, keyFromUrl } from "./driver";
-import { orgOfKey } from "./keys";
+import { issuedKeyFromUrl, kindOfKey, orgOfKey, type FileKind } from "./keys";
 
 /**
- * The URL if it names an object THIS studio uploaded, otherwise null.
+ * The URL if it names an object THIS studio uploaded, otherwise null — and, given `kinds`, one
+ * uploaded AS one of them.
  *
- * Both halves matter. `keyFromUrl` recognises the shapes this app issues — a bucket URL or the
- * local route's — and `orgOfKey` proves the tenant prefix. Without both, a caller could point a row
- * at another studio's object, or at any address on the internet, and the screen would render it.
+ * Every part matters. `issuedKeyFromUrl` takes only the shapes this app issues, from the URL's first
+ * character — the local route's path or a configured public base, never a stranger's address with
+ * our path inside it (PR #128 review) — and `orgOfKey` proves the tenant prefix. Without both, a
+ * caller could point a row at another studio's object, or at any address on the internet, and the
+ * screen would render it. `kinds` keeps a column to its own files: a gallery photo stored as the
+ * letterhead's logo would be DELETED as "replaced" the day the logo changes (removeReplacedFile).
  *
- * Anything unrecognised is DROPPED rather than rejected: these fields are optional, and a picture
- * is not worth failing a save over. A designer who had pasted an external link before uploads
- * existed loses the link on their next save of that row, which is the correct end state for a field
- * that is now an uploader.
+ * Anything unrecognised is null. Most columns DROP it rather than reject the save: those fields are
+ * optional, and a picture is not worth failing a save over, so a designer who had pasted an external
+ * link before uploads existed loses the link on their next save of that row — the correct end state
+ * for a field that is now an uploader. The letterhead's logo and signature are the exception: only
+ * saveLetterheadImage writes them, and it THROWS on a URL this answers null for, so a pasted link the
+ * studio already has stays until the studio uploads a picture in its place (saveSettings never
+ * writes them at all, EVE-173).
  */
-export function ownedFileUrl(url: unknown, organizationId: string): string | null {
+export function ownedFileUrl(url: unknown, organizationId: string, kinds?: readonly FileKind[]): string | null {
   if (typeof url !== "string" || url === "") return null;
-  const key = keyFromUrl(url);
-  return key && orgOfKey(key) === organizationId ? url : null;
+  const key = issuedKeyFromUrl(url);
+  if (!key || orgOfKey(key) !== organizationId) return null;
+  if (kinds) {
+    const kind = kindOfKey(key);
+    if (!kind || !kinds.includes(kind)) return null;
+  }
+  return url;
 }
 
 /**

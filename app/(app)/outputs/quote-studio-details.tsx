@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { saveLetterheadImage, saveSettings } from "@/lib/settings/actions";
-import { LETTERHEAD_IMAGE_FIELD, type BusinessSettings, type LetterheadImage } from "@/lib/settings/types";
+import { useCallback, useEffect, useRef } from "react";
+import { saveSettings } from "@/lib/settings/actions";
+import type { BusinessSettings } from "@/lib/settings/types";
+import { useLetterheadImages } from "../settings/letterhead-images";
 import { TextField } from "@/components/text-field";
 import { ImageField } from "@/components/image-field";
 import { SwitchRow } from "@/components/toggle";
@@ -65,25 +66,20 @@ export function QuoteStudioDetails({
   };
   // The copy as it is now, for a picture's answer that lands after other fields changed.
   const current = useRef(settings);
+  const change = useRef(onChange);
   useEffect(() => {
     current.current = settings;
+    change.current = onChange;
   });
-  // The newest change of each picture wins; a refused one goes back to the picture that was there.
-  const turns = useRef<Record<LetterheadImage, number>>({ logo: 0, signature: 0 });
-  const setImage = (which: LetterheadImage, url: string | undefined) => {
-    if (readOnly) return;
-    const field = LETTERHEAD_IMAGE_FIELD[which];
-    const was = settings[field];
-    const turn = ++turns.current[which];
-    onChange({ ...settings, [field]: url });
-    const settle = (value: string | undefined) => {
-      if (turn === turns.current[which]) onChange({ ...current.current, [field]: value });
-    };
-    saveLetterheadImage(which, url ?? null).then(
-      (stored) => settle(stored ?? undefined),
-      () => settle(was),
-    );
-  };
+  // The pictures, each saved alone (app/(app)/settings/letterhead-images.ts, the settings screen's
+  // own): the newest change wins, a refused one goes back to the picture stored and says so.
+  const now = useCallback(() => current.current, []);
+  const show = useCallback((field: "logoUrl" | "signatureUrl", value: string | undefined) => {
+    const next = { ...current.current, [field]: value };
+    current.current = next;
+    change.current(next);
+  }, []);
+  const { save: setImage, error: imageError } = useLetterheadImages({ current: now, show, enabled: !readOnly });
 
   return (
     <fieldset disabled={readOnly} className={`m-0 min-w-0 space-y-3 border-0 p-0 ${readOnly ? "[&_input]:bg-bg" : ""}`}>
@@ -100,6 +96,11 @@ export function QuoteStudioDetails({
         <ImageField label="לוגו" value={settings.logoUrl} onChange={(url) => setImage("logo", url)} kind="logo" className="h-20 w-full" />
         <ImageField label="חתימה" value={settings.signatureUrl} onChange={(url) => setImage("signature", url)} kind="signature" className="h-20 w-full" />
       </div>
+      {imageError && (
+        <p role="alert" className="text-xs font-medium text-alert-ink">
+          {imageError.message}
+        </p>
+      )}
       <SwitchRow checked={settings.showBsd} onChange={(showBsd) => patch({ showBsd })} label="בס״ד בראש כל עמוד" />
     </fieldset>
   );

@@ -5,6 +5,7 @@ import type { BusinessSettings, LetterheadImage } from "@/lib/settings/types";
 import { TextField } from "@/components/text-field";
 import { ImageField } from "@/components/image-field";
 import { FieldGroup, OwnerFields, Panel, SavedFlag, ViewOnlyFlag } from "./ui";
+import type { LetterheadImageError } from "./letterhead-images";
 
 // F-8.1 פרטי העסק — the letterhead and nothing else (2026-12-03, the user's "Settings" board 5a:
 // "three short groups instead of one 20-field form · the preview shows where each field prints").
@@ -23,6 +24,7 @@ export function BusinessSection({
   s,
   patch,
   onImage,
+  imageError,
   saved,
   owner,
   onBranding,
@@ -31,6 +33,8 @@ export function BusinessSection({
   patch: (p: Partial<BusinessSettings>) => void;
   /** The logo or the signature, saved alone (the screen's draft, saveLetterheadImage — EVE-173). */
   onImage: (which: LetterheadImage, url: string | undefined) => void;
+  /** The picture just refused, if one was (./letterhead-images.ts). */
+  imageError?: LetterheadImageError | null;
   saved: boolean;
   /** Only the owner changes the business settings (lib/settings/actions.ts saveSettings). */
   owner: boolean;
@@ -97,6 +101,11 @@ export function BusinessSection({
                   />
                 </div>
               </div>
+              {imageError && (
+                <p role="alert" className="mt-2 text-xs font-medium text-alert-ink">
+                  {imageError.message}
+                </p>
+              )}
             </FieldGroup>
           </div>
         </OwnerFields>

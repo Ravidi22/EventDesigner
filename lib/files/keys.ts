@@ -72,6 +72,36 @@ export function keyFromUrl(url: unknown): string | null {
   return null;
 }
 
+/**
+ * The key inside a URL in a shape this app ISSUES, or null: the local route's own path from its
+ * first character (`/api/files/<key>`, what the local driver hands out), or a configured public base
+ * followed by a slash — the current one or a retired one, so a row on a base that moved
+ * (`npm run files:rebase`, .claude/rules/platform.md) still validates.
+ *
+ * Stricter than `keyFromUrl` ON PURPOSE, and only for what is about to be STORED (`ownedFileUrl`).
+ * `keyFromUrl` finds the marker anywhere, so `https://evil.example/api/files/<our key>`, a
+ * `javascript:` URL ending in one, or a data URL naming one all read as ours — harmless when the
+ * answer only says which file to delete or erase, but stored, it is a picture the screen loads from
+ * an address the uploader controls (a supplier's logo, shown to every business that browses the
+ * marketplace, would tell its server who looked). Reading stays lax: the erase and the clean-up must
+ * still find the keys in rows written under any old shape.
+ */
+export function issuedKeyFromUrl(url: unknown): string | null {
+  if (typeof url !== "string") return null;
+  const marker = "/api/files/";
+  if (url.startsWith(marker)) return url.slice(marker.length);
+  const current = currentBase();
+  for (const base of current ? [current, ...retiredBases()] : retiredBases()) {
+    if (url.startsWith(base + "/")) return url.slice(base.length + 1);
+  }
+  return null;
+}
+
+/** The kind a well-formed key was uploaded as (its middle segment). Null when the key is not one of ours. */
+export function kindOfKey(key: string): FileKind | null {
+  return isSafeKey(key) ? (key.split("/")[1] as FileKind) : null;
+}
+
 /** Whether a stored picture may have CLEAR pixels — a logo on a clear PNG. Every type this app stores
  *  may, but a JPEG, which has no alpha. Read off the key's extension, which the app derived from the
  *  file's type (`buildKey`), never the uploader's filename; a picture that is not ours may be. The 3D

@@ -175,8 +175,9 @@ export async function saveSettings(input: BusinessSettings): Promise<BusinessSet
  * OWNER-ONLY, like the rest of the letterhead (saveSettings, EVE-162): anyone else THROWS.
  *
  * The picture is an uploaded object, so it gets the two guarantees of every image column
- * (lib/files/owned.ts): only a URL naming an object THIS studio uploaded is stored, and the object it
- * replaces is deleted. Unlike saveSettings, which drops an unknown URL as one field of many, a URL
+ * (lib/files/owned.ts): only a URL naming an object THIS studio uploaded — as this picture, a logo
+ * under `logo/` and a signature under `signature/` — is stored, and the object it replaces is
+ * deleted. Unlike saveSettings, which drops an unknown URL as one field of many, a URL
  * that is not this studio's file THROWS here: the screen only ever hands over what it just uploaded,
  * and silently clearing the picture instead would delete the one the studio has. `null` (or "")
  * clears it.
@@ -191,8 +192,10 @@ export async function saveLetterheadImage(which: LetterheadImage, url: string | 
   if (which !== "logo" && which !== "signature") throw new Error("which must be logo or signature");
   if (url !== null && typeof url !== "string") throw new Error("url must be a string or null");
   const organizationId = actor.organizationId;
-  const next = url ? ownedFileUrl(url, organizationId) : null;
-  if (url && !next) throw new Error("a letterhead picture must be a file this studio uploaded");
+  // Uploaded as THIS picture (ImageField's kind="logo" / kind="signature"): a gallery photo named
+  // as the logo would be deleted as "replaced" the day the logo changes.
+  const next = url ? ownedFileUrl(url, organizationId, [which]) : null;
+  if (url && !next) throw new Error("a letterhead picture must be a file this studio uploaded for it");
 
   const column = which === "logo" ? studioSettings.logoUrl : studioSettings.signatureUrl;
   const set = which === "logo" ? { logoUrl: next, updatedAt: new Date() } : { signatureUrl: next, updatedAt: new Date() };
