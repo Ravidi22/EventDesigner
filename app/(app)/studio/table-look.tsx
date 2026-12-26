@@ -25,14 +25,19 @@ const CANVAS_WIDTH = 2.5;
 const restingWidth = (t: DesignTable) => (t.variantId ? resolve(t.variantId)?.product.appearance?.style?.strokeWidthPx : undefined) ?? CANVAS_WIDTH;
 
 /** What the look of these tables shows: the style they share, the keys they differ on, and the width
- *  shown for a line none of them sets. Tables of rows drawn at different weights, none with a width
- *  of its own, are drawn at no ONE width, so the width reads as mixed too. */
+ *  the box shows when the shared style holds none.
+ *
+ *  The width is judged by what each table is DRAWN at (EVE-197): its own width, else its row's. The
+ *  stored widths alone read an own 2 beside a row's 2 as mixed, though both are drawn at 2. So it is
+ *  mixed exactly when the tables are drawn at more than one width; otherwise the box's default is the
+ *  one width they are all drawn at (never the first table's row weight when the rows differ). A mixed
+ *  box is blank, so its default is never shown. */
 export function tableLook(tables: readonly DesignTable[]): { style: ElementStyle | undefined; mixed: ReadonlySet<StyleKey>; strokeWidthDefault: number } {
   const { style, mixed } = sharedStyle(tables.map((t) => t.style));
-  const widths = tables.map(restingWidth);
-  const strokeWidthDefault = widths[0] ?? CANVAS_WIDTH;
-  const unevenRest = style?.strokeWidthPx === undefined && widths.some((w) => w !== strokeWidthDefault);
-  return { style, mixed: unevenRest ? new Set<StyleKey>([...mixed, "strokeWidthPx"]) : mixed, strokeWidthDefault };
+  const drawn = tables.map((t) => t.style?.strokeWidthPx ?? restingWidth(t));
+  const strokeWidthDefault = drawn[0] ?? CANVAS_WIDTH;
+  const others = new Set<StyleKey>([...mixed].filter((k) => k !== "strokeWidthPx"));
+  return { style, mixed: drawn.some((w) => w !== strokeWidthDefault) ? others.add("strokeWidthPx") : others, strokeWidthDefault };
 }
 
 /** The ״מראה״ group of these tables: one table's (`[t]`), a block's members, a multi-selection's.

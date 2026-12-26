@@ -54,6 +54,7 @@ assert(same(withStyleChange({ fill: "#0000aa", fillOpacity: 0.5, dash: "dashed" 
 assert(same(withStyleChange({ fill: "#0000aa", fillOpacity: 0.5, stroke: "#111111" }, { fill: undefined, fillOpacity: undefined }), { stroke: "#111111" }), "clearing the fill takes its opacity with it and keeps the line");
 assert(withStyleChange({ fill: "#0000aa" }, { fill: undefined }) === undefined && withStyleChange(undefined, { dash: undefined }) === undefined, "a style left empty is undefined");
 assert(same(withStyleChange(undefined, { stroke: "#222222" }), { stroke: "#222222" }), "a change onto no style is the change alone");
+assert(same(withStyleChange({ fill: "#00aa00" }, { evil: "x", stroke: "#222222" } as unknown as ElementStyle), { fill: "#00aa00", stroke: "#222222" }), "a key no style has is left out of the change (EVE-197)");
 {
   const own = { fill: "#00aa00" };
   withStyleChange(own, { fill: "#ff0000" });
