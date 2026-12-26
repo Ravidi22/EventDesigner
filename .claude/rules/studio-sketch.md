@@ -17,7 +17,7 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
   - `Inspector` is rendered TWICE from ONE `inspectorProps` object (`part="bar"`, `part="groups"`); a new prop needs a home in the bar, a group or the ⋯.
   - A Popover is a picker or a menu; FIELDS live in groups. Toggles wear ONE look (`segmentClass`), never a filled violet chip.
   - The swap picker's list (`SwapList`) is a `VirtualSectionList` of memo'd `SwapRow`s, never a plain map.
-  - The user asked: the 3D toggle NAMED "תלת־ממד", the DOCUMENT groups ABOVE the list, the tool cards at the HEAD of the rail, no venue features in the list.
+  - The user asked: the 3D toggle NAMED "תלת־ממד", DOCUMENT groups ABOVE the list, tool cards at the rail's HEAD, no venue features in the list.
   - The panel is HELD during a canvas drag (`HoldWhileDragging`); Escape is field-first (`escapeLeavesField`); `mode === "hall"` passes no `onDressTable`.
 
 - **The plan list's four plane headings are ONE rule, and the second plane is "עיצוב שולחן" (2026-10-31, the user: "redesign the layer visibility… שולחן / שולחנות — change to עיצוב"; moved from the toolbar's `PlaneRail` into the end panel's list on 2026-11-10 — the toolbar and the rail are deleted).** `PanelListHeading`: two presses, never one for both: the LABEL works in that plane only, the EYE shows/hides (never a hover reveal, never `text-faint`). Labels live only in `PLANES` (`lib/studio/planes.ts`); the catalog's `LAYER_LABEL` stays "שולחן".
@@ -31,7 +31,7 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
 
 - **Multi-select on the sketch:** the rubber-band takes what it TOUCHES; the hall editor still encloses.
 
-- **The hall pass draws furniture only** (`shownInPass`; `categoryInPass`, lib/catalog/categories.ts). The rest (and anything on a table or banquette) stays in the doc, off the canvas, Ctrl+A and clearance. A rug is the hall pass's (the user asked): add a category to `HALL_PASS_CATEGORIES`, not a group.
+- **The hall pass draws furniture only** (`shownInPass`; `categoryInPass`). The rest (and what is on a table or banquette) stays in the doc, off canvas, Ctrl+A and clearance. A rug is the hall pass's (the user asked): add a category to `HALL_PASS_CATEGORIES`, not a group.
 
 - **Table numbers on the sketch depend on the pass (`CanvasStage.showTableNumbers`).** Numbering reads the numbers the plan SHOWS (`shownNumbers`, `nextTableNumber`, `tableLabel`; groups.ts), never raw `t.number`. `DesignTable.unnumbered`: a table with no number. Gaps between tables are edge to edge, WITHOUT the chairs.
   - **A reserve table is named R and seats apart (EVE-175).** Also `unnumbered`; named only by `reserveLabels`; seats in `seatCount().reserve`, not `total`; packed as any table.
@@ -61,19 +61,21 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
   - Its look, or a selection's, writes only the changed field (EVE-193/197): `patchTableStyles` (own keys; `{}` is none), `tableLook` (DRAWN widths), `designWrites` (new target, new step); rules/ui-design-system.md.
 
 - **Where a design item lands is decided by what is UNDER the pointer, before any snap (2026-10-17, the user: "when dragging a design it snaps to another table / also when clicking").** `CarriedItem.landing` (`landingOf`, drag-payload.ts): "table"/"wall"/"hang" items reach `dropProduct` and the armed click at the RAW point. Table hit-tests use the drawn outline (`pointOnTable`/`tableUnder`), not the stored size. No snap before 10px of travel. A press on an item on a table drags the TABLE.
-  - A chandelier takes the pointer by its whole body only when selected or its plane is active (`grabbable`); else a press drags the table under it.
+  - A chandelier takes the pointer whole only when selected or its plane is active (`grabbable`).
 
-- **The catalog drawer opens over the sketch to EDIT, not only to add (2026-10-17, the user: "so I will not need to exit & edit and then come back").** The studio passes no `ProductDrawer.onDelete`. In the meeting (`internal={false}`) price, supplier and stock stay untouched in the draft.
+- **The catalog drawer opens over the sketch to EDIT, not only to add (2026-10-17, the user: "so I will not need to exit & edit and then come back").** The studio passes no `ProductDrawer.onDelete`. In the meeting (`internal={false}`) price, supplier and stock stay untouched.
 
 - **A placed copy has its own height and size (EVE-177, `placed-size.ts`).** Absent = the row's; same row and price. Read: `placedHeightMm`/`atPlacedHeight`; edit: `editOwnMeasures`; quote: no `ownOf`.
 
+- **A table has its own height (EVE-203).** `DesignTable.heightMm` (absent = row's), read by `tableHeightMm`; in a block each keeps its own (`blockTopAt`).
+
 - **Ceiling items are measured from their hang point (`lib/studio/hang.ts`, `check:hang`).** The hang point is the item's visual centre, its target the smallest thing under it (`hangTargetsOf`, sketch + print). `Placement.hangHeightMm` is a rigging fact: quote, packing and procurement never read it. Keep zone edges in `hangWalls`.
 
-- **A ceiling item is hung OVER a table (`Placement.over`, 2026-10-16), and the table carries it.** Its `position` is STILL a room point; `apply()` runs `settleHung` after every action (`lib/studio/hang-over.ts`, `check:hang-over`) unless the action placed it. Keep PlacementNode's halo fill: it takes the pointer. `adoptHung` is the one edit made at load.
+- **A ceiling item is hung OVER a table (`Placement.over`, 2026-10-16), and the table carries it.** Its `position` is STILL a room point; `apply()` runs `settleHung` after every action (`hang-over.ts`, `check:hang-over`) unless the action placed it. Keep PlacementNode's halo fill: it takes the pointer. `adoptHung` is the one edit made at load.
   - `removeTable` unlinks (the item stays, free); the clipboard copies a table's ceiling along and remaps `over`.
 
 - **Things are spread along a table's SPINE (`lib/studio/spine.ts`, `check:spine`).** `footprintSpine(f)` is derived from the drawing, never a second spine field on a row. Every run of pendants goes through `layHung`.
-  - A BLOCK's run goes through its MEMBERS, never its outline's ridge (`blockSkeleton`, `check:block`; EVE-120): spine + ARMS (a T, a cross; Ravid: "every arm"), shared by `alongRuns`/`runsParam`. A block's `TableBox` comes only from `blockTableBox` (arms only when `fromMembers`).
+  - A BLOCK's run goes through its MEMBERS, never its outline's ridge (`blockSkeleton`, `check:block`; EVE-120): spine + ARMS (a T, a cross), shared by `alongRuns`/`runsParam`. A block's `TableBox` comes only from `blockTableBox` (arms only when `fromMembers`).
 
 - **Venue features move in a sketch only when `featureMovable(f)`** (`StructureFeature.movable`; absent = bars and stages). Fixed ones take no pointer and ignore a stored `doc.features` offset. Never write a sketch's move back to the venue.
 
@@ -83,7 +85,7 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
   - Arrows move the SELECTION (`arrowDelta`, `check:nudge`: 10cm, Shift 50cm, Alt 1cm, screen direction).
   - `chairLookOf(table)` (`check:chairs`) is the ONE reader of a table's chair; never `seatsAround` on a table without it; surfaces read `tableSeats`/`tableHold`. A table set carries the chair by `carryChair`, a דפוס by `patternChair`; the default is `markDefaultChair`'s (EVE-140).
 
-- (Same round.) **150cm:** a copied table lands 150cm off its original, edge to edge (`pasteOffset`, `TABLE_COPY_GAP_MM`, clipboard.ts); a CUT's paste keeps the small step.
+- (Same round.) **150cm:** a copied table lands 150cm off its original, edge to edge (`pasteOffset`, `TABLE_COPY_GAP_MM`); a CUT's paste keeps the small step.
 
 - **A composite placed on the sketch is ONE thing until ״פירוק״ (EVE-125; `lib/design-document/composites.ts`, `check:composites`).**
   - `doc.composites` + `compositeId` on the members, never a `DesignGroup` (a member keeps its block's `groupId`). An item on a table is never tagged (it rides it).
