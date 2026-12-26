@@ -1,5 +1,5 @@
 // npm run check:draw-keys — the self-check of ./draw-keys.ts, kept beside it so it never ships in the browser bundle.
-import { CLOSE_PX, drawKey, EMPTY_ENTRY, entryAngle, entryKey, entryOpen, type TypedEntry } from "./draw-keys";
+import { CLOSE_PX, drawClick, drawKey, EMPTY_ENTRY, entryAngle, entryKey, entryOpen, type TypedEntry } from "./draw-keys";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -33,6 +33,15 @@ assert(drawKey(key("z", { ctrl: true }), { typed: false, points: 0 }) === null, 
 assert(drawKey(key("z", { ctrl: true, shift: true }), { typed: false, points: 2 }) === null, "Ctrl+Shift+Z is redo, never the tool's");
 assert(drawKey(key("z"), { typed: false, points: 2 }) === null, "a bare Z is nothing");
 assert(drawKey(key("Backspace", { ctrl: true }), { typed: false, points: 2 }) === null, "Ctrl+Backspace is not the tool's");
+
+// A burst of clicks (EVE-204): a double-click finishes, and the third click of a triple-click starts nothing.
+assert(drawClick(1, false) === "point" && drawClick(1, true) === "point", "a single click lays a point, a drawing open or not");
+assert(drawClick(2, true) === "finish", "a double-click's second click finishes the open drawing");
+assert(drawClick(3, false) === "none", "a triple-click's third click finds the drawing just finished, and starts no new one");
+assert(drawClick(4, false) === "none", "…nor does any later click of the same burst");
+assert(drawClick(3, true) === "finish", "a burst that finds a drawing open still finishes it");
+assert(drawClick(2, false) === "point", "a double-click with nothing open lays a point, as it always did");
+assert(drawClick(1, false) === "point", "a click after a pause counts from 1 again and starts a drawing");
 
 // The typed entry: digits into the field in hand, Tab between length and angle, Backspace a character.
 let t: TypedEntry = EMPTY_ENTRY;
