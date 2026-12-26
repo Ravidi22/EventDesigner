@@ -2412,7 +2412,9 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const padW = w * 0.94;
       const padThick = 62;
       const padAt = vec3(0, backYAt(padBotZ + padH * 0.5) + 8, padBotZ);
-      add("back", ...curvedBackPad(padW, padH, padThick, 28, padAt, seatMat));
+      // A gentle 12° wrap (K-A6 item 2): at 28° the pad's ends stood ~30 mm forward of its middle, and
+      // from the side (in perspective) the near end read as a fat lower bulge under a thin top.
+      add("back", ...curvedBackPad(padW, padH, padThick, 12, padAt, seatMat));
       break;
     }
 
@@ -2488,10 +2490,12 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       // Horizontal rear mounting bar tying posts into the under-seat ring
       parts.push(tube([vec3(-postX, postY, bracketZ), vec3(postX, postY, bracketZ)], 9, vec3(0, 0, 0), frame, { smooth: false }));
 
-      // Wide, slim, curved (wrapping forward 32°) rounded-rectangle upholstered backrest pad, about the
-      // seat's width, its corners soft. Positioned right above the seat's rear edge.
+      // Wide, slim rounded-rectangle upholstered backrest pad, about the seat's width, its corners soft,
+      // wrapping forward a gentle 12° (K-A6 item 2: at 32° its ends stood ~34 mm forward of its middle,
+      // and from the side the near end read as a fat lower bulge under a thin top — the photo's pad is an
+      // even cushion). Positioned right above the seat's rear edge.
       const padAt = vec3(0, postY + 20, padBotZ);
-      add("back", ...curvedBackPad(padW, padH, padThick, 32, padAt, backM, padR));
+      add("back", ...curvedBackPad(padW, padH, padThick, 12, padAt, backM, padR));
       break;
     }
 
