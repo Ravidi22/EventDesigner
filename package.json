@@ -167,6 +167,7 @@
     "check:chair": "tsx lib/catalog/chair.check.ts",
     "check:glass": "tsx lib/catalog/glass.check.ts",
     "check:lamp": "tsx lib/catalog/lamp.check.ts",
+    "check:plan-draw": "tsx lib/catalog/plan-draw.check.ts",
     "check:cage": "tsx lib/scene/cage.check.ts",
     "check:fire": "tsx lib/catalog/fire.check.ts",
     "check:kant": "tsx lib/catalog/kant.check.ts",

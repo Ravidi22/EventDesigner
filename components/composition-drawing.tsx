@@ -103,7 +103,7 @@ export function CompositionPieces({
         <g key={r.key} transform={r.transform}>
           {r.seats.map((seat, i) => (
             <g key={i} transform={seatTransform(seat)}>
-              <SeatChair widthMm={r.look.widthMm} depthMm={r.look.depthMm} style={r.look.style} tone={r.look.tone} />
+              <SeatChair widthMm={r.look.widthMm} depthMm={r.look.depthMm} style={r.look.style} chair={r.look.draw} tone={r.look.tone} />
             </g>
           ))}
         </g>
