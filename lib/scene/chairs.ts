@@ -2430,16 +2430,18 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
 
     // ── 22: Romeo Black Wrought Iron (Inverted-U Arch + Heart S-Scrolls + Curved Legs + Ring) ─
     case "romeo": {
+      // QA cycle 4, KB-2 (spec kiss-shape-B, 024 R1–R8): the heart's rods meet side by side at its tip and
+      // at its centre, curl into open spirals and touch the hoop only near the top; S-legs with an inward
+      // knee; the second ring tight under the first.
       const seatR = Math.min(w, d) * 0.45;
       const seatY = d * 0.04;
       const cushionH = 42;
       const ringZ = seatZ - cushionH;
-      const apronRingZ = ringZ - 44;
 
-      // Upper iron seat ring + lower iron apron ring + round seat pan directly under cushion
+      // Upper iron seat ring + a second ring just under it (read as one doubled band) + the seat pan
       parts.push(
         { shape: "torus", r: seatR, tube: 8.5, at: vec3(0, seatY, ringZ - 8), segments: 44, material: frame },
-        { shape: "torus", r: seatR - 6, tube: 6, at: vec3(0, seatY, apronRingZ - 6), segments: 44, material: frame },
+        { shape: "torus", r: seatR - 3, tube: 6, at: vec3(0, seatY, ringZ - 23), segments: 44, material: frame },
       );
       add("seat", cyl(seatR - 3, 8, vec3(0, seatY, ringZ - 8), frame, seatR - 3, 36));
 
@@ -2448,73 +2450,90 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const { seatParts } = domedRoundDrum(seatR - 2, cushionH, seatY, ringZ, cushMat);
       add(L.cushion ? "cushion" : "seat", ...seatParts);
 
-      // Four gently outward-bowed curved slim iron legs descending from seat ring to black foot glides!
-      const legAngles = [45, 135, 225, 315];
-      for (const deg of legAngles) {
+      // Four S-legs in their radial planes: out a little under the ring, in to a knee, out to the foot;
+      // round glide caps wider than the leg.
+      const legProfile: [number, number][] = [
+        [seatR, ringZ],
+        [seatR + 6, ringZ - 22],
+        [seatR - 10, ringZ - 60],
+        [seatR - 24, ringZ - 100], // knee
+        [seatR - 14, 0.55 * ringZ],
+        [seatR - 2, 0.3 * ringZ],
+        [seatR + 14, 12], // foot
+      ];
+      for (const deg of [45, 135, 225, 315]) {
         const a = rad(deg);
         const ca = Math.cos(a);
         const sa = Math.sin(a);
-        const lPts = [
-          vec3(seatR * ca, seatY + seatR * sa, ringZ),
-          vec3((seatR + 8) * ca, seatY + (seatR + 8) * sa, ringZ - 44),
-          vec3((seatR + 12) * ca, seatY + (seatR + 12) * sa, ringZ * 0.46),
-          vec3((seatR + 24) * ca, seatY + (seatR + 24) * sa, 6),
-        ];
-        add("legs", tube(lPts, 8, vec3(0, 0, 0), legsM, { radialSegments: 10, tubularSegments: 18 }));
-        // Small flat disc foot glide firmly at z = 0
-        parts.push(cyl(11, 6, vec3((seatR + 24) * ca, seatY + (seatR + 24) * sa, 0), frame, 9, 14));
+        const lPts = legProfile.map(([r, z]) => vec3(r * ca, seatY + r * sa, z));
+        add("legs", tube(lPts, 8, vec3(0, 0, 0), legsM, { radialSegments: 10, tubularSegments: 28 }));
+        const foot = legProfile[legProfile.length - 1][0];
+        parts.push(cyl(15, 12, vec3(foot * ca, seatY + foot * sa, 0), frame, 13, 18));
       }
 
-      // Tall continuous rounded-arch (inverted-U) wrought-iron outer back hoop flowing from rear legs!
+      // Tall continuous rounded-arch (inverted-U) wrought-iron back hoop flowing from the rear legs, its
+      // shoulders more pointed (R8). (u, v): u = x / archRx, v = 0 at the cushion top … 1 at the hoop top.
       const hoopTopZ = h - 10;
       const backBaseY = seatY - seatR + 6;
       const rakeY = (z: number) => backBaseY - Math.max(0, (z - ringZ) / Math.max(1, hoopTopZ - ringZ)) * 34;
       const rearX = seatR * Math.cos(rad(45));
       const archRx = w * 0.44;
+      const vZ = (v: number) => seatZ + v * (hoopTopZ - seatZ);
+      const uv = (u: number, v: number): Vec3 => vec3(u * archRx, rakeY(vZ(v)), vZ(v));
+      const shoulder: [number, number][] = [[1.0, 0.7], [0.88, 0.8], [0.7, 0.88], [0.44, 0.955]];
       const archPts: Vec3[] = [
         vec3(-rearX, seatY - seatR * Math.sin(rad(45)), ringZ - 40),
         vec3(-rearX * 1.04, backBaseY, seatZ + 15),
-        vec3(-archRx * 0.96, rakeY(seatZ + (hoopTopZ - seatZ) * 0.44), seatZ + (hoopTopZ - seatZ) * 0.44),
-        vec3(-archRx, rakeY(hoopTopZ - 115), hoopTopZ - 115),
-        vec3(-archRx * 0.72, rakeY(hoopTopZ - 32), hoopTopZ - 32),
-        vec3(0, rakeY(hoopTopZ), hoopTopZ),
-        vec3(archRx * 0.72, rakeY(hoopTopZ - 32), hoopTopZ - 32),
-        vec3(archRx, rakeY(hoopTopZ - 115), hoopTopZ - 115),
-        vec3(archRx * 0.96, rakeY(seatZ + (hoopTopZ - seatZ) * 0.44), seatZ + (hoopTopZ - seatZ) * 0.44),
+        vec3(-archRx * 0.96, rakeY(vZ(0.44)), vZ(0.44)),
+        ...shoulder.map(([u, v]) => uv(-u, v)),
+        uv(0, 1),
+        ...[...shoulder].reverse().map(([u, v]) => uv(u, v)),
+        vec3(archRx * 0.96, rakeY(vZ(0.44)), vZ(0.44)),
         vec3(rearX * 1.04, backBaseY, seatZ + 15),
         vec3(rearX, seatY - seatR * Math.sin(rad(45)), ringZ - 40),
       ];
-      parts.push(tube(archPts, 8.5, vec3(0, 0, 0), frame, { radialSegments: 10, tubularSegments: 56 }));
+      parts.push(tube(archPts, 8.5, vec3(0, 0, 0), frame, { radialSegments: 10, tubularSegments: 72 }));
 
-      // Signature Heart formed by TWO symmetric S-scrolls meeting at a heart tip at bottom and
-      // curling gracefully inward into twin spirals at top center!
-      const heartBotZ = seatZ + 38;
-      const heartTopZ = hoopTopZ - 24;
-      const heartH = heartTopZ - heartBotZ;
+      // The heart (R1, R3, R4): one rod a side from the seat ring, up side by side as one stem to the tip,
+      // out along the lobe (clear of the hoop until near its top), over, down the inner side to meet the
+      // other rod at the centre, then curling into an open spiral. Points for the left rod (u < 0).
+      const heart: [number, number][] = [
+        [-0.035, -0.1], // at the seat ring
+        [-0.035, 0.05], // stem top: side by side, never crossing
+        [-0.2, 0.13],
+        [-0.42, 0.29],
+        [-0.69, 0.5],
+        [-0.79, 0.7], // widest
+        [-0.75, 0.81],
+        [-0.62, 0.875], // touches the hoop
+        [-0.4, 0.915], // lobe top
+        [-0.17, 0.875],
+        [-0.035, 0.8],
+        [-0.035, 0.75], // meets the other rod
+        [-0.12, 0.655],
+        [-0.3, 0.637], // spiral bottom
+        [-0.446, 0.7],
+        [-0.3, 0.763], // spiral top
+        [-0.19, 0.71],
+        [-0.26, 0.672],
+        [-0.315, 0.7], // the spiral's eye
+      ];
       for (const sx of [-1, 1]) {
-        const scrollPts: Vec3[] = [
-          // Lower curved leg from seat ring rising into heart point
-          vec3(sx * rearX * 0.76, backBaseY + 2, ringZ),
-          vec3(sx * 16, rakeY(heartBotZ - 14), heartBotZ - 14),
-          vec3(sx * 6, rakeY(heartBotZ + 10), heartBotZ + 10),
-          // Sweeping outward & up along the heart lobe
-          vec3(sx * archRx * 0.68, rakeY(heartBotZ + heartH * 0.36), heartBotZ + heartH * 0.36),
-          vec3(sx * archRx * 0.88, rakeY(heartBotZ + heartH * 0.68), heartBotZ + heartH * 0.68),
-          // Arching over top of heart lobe & curling inward into a spiral!
-          vec3(sx * archRx * 0.56, rakeY(heartTopZ), heartTopZ),
-          vec3(sx * archRx * 0.14, rakeY(heartTopZ - 26), heartTopZ - 26),
-          vec3(sx * archRx * 0.16, rakeY(heartTopZ - 66), heartTopZ - 66),
-          vec3(sx * archRx * 0.42, rakeY(heartTopZ - 76), heartTopZ - 76),
-          vec3(sx * archRx * 0.52, rakeY(heartTopZ - 52), heartTopZ - 52),
-          vec3(sx * archRx * 0.36, rakeY(heartTopZ - 38), heartTopZ - 38),
-        ];
-        parts.push(tube(scrollPts, 6.2, vec3(0, 0, 0), frame, { radialSegments: 8, tubularSegments: 44 }));
+        const pts = heart.map(([u, v], i) => (i === 0 ? vec3(-sx * u * archRx, backBaseY + 2, vZ(v)) : uv(-sx * u, v)));
+        parts.push(tube(pts, 6.2, vec3(0, 0, 0), frame, { radialSegments: 8, tubularSegments: 140 }));
       }
-      // Small wrought-iron collar clamp binding the two S-scrolls at the bottom heart point & top pinch
-      parts.push(
-        box(18, 16, 12, vec3(0, rakeY(heartBotZ + 4), heartBotZ - 2), frame),
-        box(16, 14, 10, vec3(0, rakeY(heartTopZ - 42), heartTopZ - 46), frame),
-      );
+      // Collars (R5): round sleeves at the tip and the centre meet; a knob where each lobe touches the hoop.
+      const collar = (r: number, hgt: number, z: number) => cyl(r, hgt, vec3(0, rakeY(z), z - hgt / 2), frame, r, 18);
+      const tipZ = seatZ + (26 / 430) * (hoopTopZ - seatZ);
+      const meetZ = seatZ + (333 / 430) * (hoopTopZ - seatZ);
+      parts.push(collar(15, 16, tipZ), collar(15, 14, meetZ));
+      for (const sx of [-1, 1]) {
+        const p7 = uv(sx * 0.62, 0.875);
+        const hoop = uv(sx * 0.7, 0.88);
+        parts.push(sphere(11, lerp3(p7, hoop, 0.5), frame));
+      }
+      // Small tabs bridging each hoop foot to the upper ring (R7)
+      for (const sx of [-1, 1]) parts.push(box(22, 4, 26, vec3(sx * rearX * 1.02, backBaseY, ringZ - 6), frame));
       break;
     }
 
