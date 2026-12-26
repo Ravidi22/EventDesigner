@@ -2470,10 +2470,12 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
         add("legs", cyl(legR, seatBottom + 14, vec3(lc.x, lc.y, 4), legsM, legR, 16));
         parts.push(cyl(legR + 0.5, 5, vec3(lc.x, lc.y, 0), glideMat, legR + 0.5, 14));
       }
-      // Four flat under-seat straps, each from a leg's top in to the centre (no ring).
+      // Four under-seat brackets, each from a leg's top in toward the centre, a flat bar stood ON EDGE
+      // (22 mm deep, 5 thick) just under the drum: the photos show them below the drum at the front legs,
+      // ~22 mm deep where they leave the leg (K-A6 item 3; laid flat, 6 mm, they never showed).
       legAngles.forEach((deg, k) => {
         const lc = legCoords[k];
-        parts.push(box(legRingR, 26, 6, vec3(lc.x / 2, seatY + (lc.y - seatY) / 2, seatBottom - 8), frame, deg));
+        parts.push(box(legRingR, 5, 22, vec3(lc.x / 2, seatY + (lc.y - seatY) / 2, seatBottom - 23), frame, deg));
       });
 
       // Two straight VERTICAL metal tube posts rising from rear of under-seat bracket to back pad!
