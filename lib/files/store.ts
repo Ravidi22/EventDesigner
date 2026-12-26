@@ -5,7 +5,8 @@
 // they took from the session, never from a request.
 import { refuseInView } from "@/lib/admin/in-view";
 import { fileDriver } from "./driver";
-import { isSafeKey } from "./keys";
+import { isSafeKey, orgOfKey } from "./keys";
+import { removeUnnamedFile } from "./release";
 
 /** How long a PUT to the store may take (a whole attach_photo must fit /api/mcp's maxDuration). */
 export const STORE_DEADLINE_MS = 30_000;
@@ -29,11 +30,9 @@ export async function putFile(key: string, contentType: string, bytes: Buffer | 
 }
 
 /** Take back an object stored for a write that then failed. Never throws: a leftover is a cost, the
- *  failure the person sees is the write's. */
+ *  failure the person sees is the write's. The guarded delete (./release.ts, EVE-198), so a write
+ *  that did land after all keeps its file: only a key no row of its business names goes. */
 export async function removeStored(key: string): Promise<void> {
-  try {
-    await fileDriver().remove(key);
-  } catch (error) {
-    console.error("[files] could not remove", key, error);
-  }
+  const organizationId = orgOfKey(key);
+  if (!organizationId || !(await removeUnnamedFile(key, organizationId))) console.error("[files] kept", key);
 }
