@@ -48,6 +48,11 @@ export interface FileDriver {
   usage(prefix: string): Promise<{ files: number; bytes: number }>;
 }
 
+/** How long a catalog save waits for the store to say whether a key is there (`exists`, asked by
+ *  lib/files/release.ts goneFiles). Short: the save asks under the business's files lock, so a slow
+ *  store, with a delete queued behind it, would hold every catalog save of the business. */
+export const LOOKUP_DEADLINE_MS = 1_500;
+
 /** How long a presigned upload URL lives. Long enough for a slow phone on a hall's wifi to finish a
  *  25MB photograph, short enough that a URL found in a log is worthless by the time anyone reads
  *  it. It authorises ONE key and one method, so the blast radius is one object either way. */
@@ -202,7 +207,8 @@ function r2Driver(config: R2Config): FileDriver {
         region: "auto",
         expiresIn: 60,
       });
-      const response = await fetch(url, { method: "HEAD", cache: "no-store" });
+      // Aborted at the deadline, so a store that does not answer does not keep the request open.
+      const response = await fetch(url, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(LOOKUP_DEADLINE_MS) });
       if (response.status === 404) return false;
       if (!response.ok) throw new Error(`could not look up ${key} (${response.status})`);
       return true;

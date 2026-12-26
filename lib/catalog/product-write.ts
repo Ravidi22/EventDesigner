@@ -119,9 +119,9 @@ function keysNamed(imageUrl: string | null | undefined, shadeUrls: readonly (str
  *  the original keeps the photo the other tab gave it), else none; a gone picture in the look is taken
  *  out (the part keeps its colour, ./appearance-files.ts). The row is saved either way: a picture is
  *  not worth failing a save over (lib/files/owned.ts), and the answer says what was left out. */
-async function leaveOutGoneFiles(tx: Database, organizationId: string, productId: string, row: ProductInsert, variantRows: VariantInsert[]): Promise<number> {
+async function leaveOutGoneFiles(tx: Database, organizationId: string, productId: string, row: ProductInsert, variantRows: VariantInsert[]): Promise<{ dropped: number; kept: number }> {
   const named = keysNamed(row.imageUrl, variantRows.map((v) => v.imageUrl), row.appearance);
-  if (named.length === 0) return 0;
+  if (named.length === 0) return { dropped: 0, kept: 0 };
   const [before] = await tx
     .select({ imageUrl: products.imageUrl, appearance: products.appearance })
     .from(products)
@@ -135,25 +135,45 @@ async function leaveOutGoneFiles(tx: Database, organizationId: string, productId
     : [];
   const had = new Set(keysNamed(before?.imageUrl, shades.map((v) => v.imageUrl), before?.appearance));
   const gone = await goneFiles(named.filter((key) => !had.has(key)));
-  if (gone.size === 0) return 0;
-  const left = new Set<string>();
+  if (gone.size === 0) return { dropped: 0, kept: 0 };
+  const dropped = new Set<string>();
+  const kept = new Set<string>();
   const dead = (url: string | null | undefined) => {
     const key = keyFromUrl(url);
-    if (!key || !gone.has(key)) return false;
-    left.add(key);
-    return true;
+    return !!key && gone.has(key) ? key : null;
   };
-  if (dead(row.imageUrl)) row.imageUrl = before?.imageUrl ?? null;
-  for (const v of variantRows) if (dead(v.imageUrl)) v.imageUrl = shades.find((s) => s.id === v.id)?.imageUrl ?? null;
-  if (row.appearance) row.appearance = mapAppearanceFiles(row.appearance, (url) => (dead(url) ? null : url)) ?? null;
-  return left.size;
+  /** A gone photo's place: the one the row holds now (counted as kept), else none (dropped). */
+  const instead = (key: string, current: string | null | undefined) => {
+    (current ? kept : dropped).add(key);
+    return current ?? null;
+  };
+  const photo = dead(row.imageUrl);
+  if (photo) row.imageUrl = instead(photo, before?.imageUrl);
+  for (const v of variantRows) {
+    const shade = dead(v.imageUrl);
+    if (shade) v.imageUrl = instead(shade, shades.find((s) => s.id === v.id)?.imageUrl);
+  }
+  if (row.appearance)
+    row.appearance =
+      mapAppearanceFiles(row.appearance, (url) => {
+        const key = dead(url);
+        if (!key) return url;
+        dropped.add(key);
+        return null;
+      }) ?? null;
+  for (const key of kept) dropped.delete(key);
+  return { dropped: dropped.size, kept: kept.size };
 }
 
-/** What a save says when it left out files that were gone (leaveOutGoneFiles): the row is saved. */
-export function photosLeftOutNote(name: string, count: number): string {
-  return count === 1
-    ? `תמונה אחת של ״${name}״ לא נשמרה, כי כבר נמחקה (הוחלפה בינתיים בחלון אחר או בידי מישהו אחר בסטודיו). כל השאר נשמר.`
-    : `${count} תמונות של ״${name}״ לא נשמרו, כי כבר נמחקו (הוחלפו בינתיים בחלון אחר או בידי מישהו אחר בסטודיו). כל השאר נשמר.`;
+/** What a save says when it left out files that were gone (leaveOutGoneFiles): the row is saved. A
+ *  photo dropped is "not saved"; one replaced by the row's current photo says that photo stayed. */
+export function photosLeftOutNote(name: string, { dropped, kept }: { dropped: number; kept: number }): string {
+  const lines: string[] = [];
+  if (dropped === 1) lines.push(`תמונה אחת של ״${name}״ לא נשמרה, כי כבר נמחקה (הוחלפה בינתיים בחלון אחר או בסטודיו).`);
+  else if (dropped > 1) lines.push(`${dropped} תמונות של ״${name}״ לא נשמרו, כי כבר נמחקו (הוחלפו בינתיים בחלון אחר או בסטודיו).`);
+  if (kept === 1) lines.push(`תמונה אחת של ״${name}״ כבר נמחקה (הוחלפה בינתיים בחלון אחר או בסטודיו), ולכן נשארה התמונה הנוכחית.`);
+  else if (kept > 1) lines.push(`${kept} תמונות של ״${name}״ כבר נמחקו (הוחלפו בינתיים בחלון אחר או בסטודיו), ולכן נשארו התמונות הנוכחיות.`);
+  return [...lines, "כל השאר נשמר."].join(" ");
 }
 
 /** The answer when `unchangedSince` no longer holds: someone saved the row after the caller read it. */
@@ -229,7 +249,7 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
   // Compared to the millisecond: a JS date carries no more, and the column's own default (now()) does.
   const since = opts.unchangedSince ? new Date(opts.unchangedSince) : null;
   if (since && Number.isNaN(since.getTime())) throw new Error("unchangedSince must be a date");
-  let leftOut = 0;
+  let leftOut = { dropped: 0, kept: 0 };
   try {
     await db().transaction(async (tx) => {
       // The row may name a file another row names too (a שכפול keeps its original's photos): a delete
@@ -285,7 +305,7 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
   await removeReplacedFile(existing?.imageUrl, row.imageUrl, organizationId);
 
   revalidateCatalog();
-  return leftOut ? { ok: true, note: photosLeftOutNote(product.name, leftOut) } : { ok: true };
+  return leftOut.dropped || leftOut.kept ? { ok: true, note: photosLeftOutNote(product.name, leftOut) } : { ok: true };
 }
 
 /** Bulk create — `importProducts`'s write (F-4.4). One transaction: a half-imported file is worse

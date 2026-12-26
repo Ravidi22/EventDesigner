@@ -470,6 +470,34 @@ lcg = 31;
 const coldGrid = unionsFor(Array.from({ length: 30 }, (_, k) => member(`c${k}`, r24, { x: (k % 6) * 2400 + jitter() * 4, y: 60000 + Math.floor(k / 6) * 1200 + jitter() * 4 }, (jitter() * 2 - 1) * 0.6)));
 want(coldGrid.unions <= 3, `a 6×5 grid pushed together by hand, read for the first time: at most 3 unions (${coldGrid.unions})`);
 
+// A table SLIPPED inside a true grid (EVE-199): a few mm off and a degree or so turned, it leaves
+// slits on every side, enclosed, so the union is a ring with holes and no retry joined them (master
+// drew no outline for 20 of 160 such grids, from 3×3 to 8×4). The holes are dropped, and the block is
+// its box, at no union more than master asked.
+const slipGrid = (c: number, r: number, inner: number, dx: number, dy: number, deg: number) =>
+  unionsFor(Array.from({ length: c * r }, (_, k) => member(`v${k}`, r24, { x: (k % c) * 2400 + (k === inner ? dx : 0), y: 80000 + Math.floor(k / c) * 1200 + (k === inner ? dy : 0) }, k === inner ? deg : 0)));
+for (const [c, r, inner, dx, dy, deg, most] of [[6, 5, 13, -1.7, -3.6, 1.3, 6], [8, 4, 20, -4.5, -4.1, 1.4, 6], [3, 3, 4, -4.9, -3.1, 1.4, 6]] as const) {
+  const g = slipGrid(c, r, inner, dx, dy, deg);
+  const box = `${c * 2400}x${r * 1200}`;
+  const got = g.o?.kind === "rect" ? `${Math.round(g.o.widthMm)}x${Math.round(g.o.depthMm)}` : g.o?.kind ?? null;
+  want(got === box && g.unions <= most, `a ${c}×${r} grid, one table inside it ${Math.hypot(dx, dy).toFixed(1)} mm off and ${deg}° turned: one outline, its box ${box} (${got}, ${g.unions} unions)`);
+}
+// …but only where closing the slits leaves no narrow deep pocket: a 2×2 pushed together by hand, its
+// tables up to 1.9° turned, has a hole AND a narrow deep pocket between two tables left open.
+const pocketed = unionsFor([member("p0", r24, { x: 0.4, y: 95000.3 }, -1.86), member("p1", r24, { x: 2400.7, y: 95001 }, 0.84), member("p2", r24, { x: 0.3, y: 96200 }, 0.39), member("p3", r24, { x: 2400.8, y: 96200.3 }, 1.75)]);
+want(pocketed.o === null, `a 2×2 pushed together by hand, a pocket left open round its hole: no outline (${pocketed.o?.kind})`);
+
+// A member drawn as SEVERAL parts keeps a slot between two of them (EVE-195): walls are keyed by the
+// member, not the ring, so a V between its two arms, 2 cm across and 60 cm deep, has one member on both
+// sides, as a slot drawn in one part has. The same parts as three members are three tables, and the
+// slit between them is closed.
+const box = (x0: number, y0: number, x1: number, y1: number) => ({ outline: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }] });
+const forkParts = [box(-600, -300, 600, 0), { outline: [{ x: -600, y: 0 }, { x: 0, y: 0 }, { x: -10, y: 600 }, { x: -600, y: 600 }] }, { outline: [{ x: 0, y: 0 }, { x: 600, y: 0 }, { x: 600, y: 600 }, { x: 10, y: 600 }] }];
+const forkOne = blockOutline(blockFrame([member("fork", { kind: "multi", parts: forkParts }, { x: 0, y: 100000 })])!);
+want(forkOne?.kind === "custom" && forkOne.outline.length === 7, `one member drawn as three parts, a 2 cm V between its arms: the V kept (${forkOne?.kind === "custom" ? forkOne.outline.length : forkOne?.kind} points)`);
+const forkThree = blockOutline(blockFrame(forkParts.map((p, i) => member(`f${i}`, { kind: "multi", parts: [p] }, { x: 0, y: 100000 })))!);
+want(forkThree?.kind === "rect", `…the same parts as three tables: the slit between them closed (${forkThree?.kind})`);
+
 // The caches' key is the WHOLE piece, its turn included (a key that left the turn out passed every
 // case above): a row of three, the middle 240×60 straight and then a degree off, is the same box with
 // its pieces in the same places, but the run through it is straight in one and jogs in the other.
@@ -543,6 +571,22 @@ for (const [what, members, outline, [chairs, sig]] of pins) {
   const s = blockSeats(b, members.length * 8);
   const got = Math.round(s.reduce((n, p) => n + Math.abs(p.x) + Math.abs(p.y), 0));
   want(s.length === chairs && got === sig, `PIN ${what}: its chairs where they were (${s.length}, ${got}; was ${chairs}, ${sig})`);
+}
+// The slit guards that keep outlines (EVE-195: no case above turned on them). Each block is a
+// hand-pushed 240×120 grid [x, y, turn] from a sweep of 1,480 such grids and 400 rows: a slit filler
+// only where the corner's side CROSSES the other's wall on the wall (taken out: 47 outlines lost, 44
+// new, 30 changed), or ENDS within 6 mm of it (2 lost, 1 new, 10 changed), and only one whose middle is
+// outside every member (141 lost). The other guards are in docs/decisions/studio-sketch.md.
+const handPushed = (at: readonly (readonly [number, number, number])[]) => blockFrame(at.map(([x, y, deg], i) => member(`g${i}`, r24, { x, y: 110000 + y }, deg)))!;
+const guardPins: [string, readonly (readonly [number, number, number])[], string | [number, number, number] | null][] = [
+  ["a filler's crossing on the wall", [[0.71, 2.9, -0.01], [2401.24, 3.15, 0.4], [1.56, 1200.45, -0.49], [2402.59, 1202.6, -0.42]], [12, 14423, 1151]],
+  ["a filler's end within 6 mm", [[3.477, 0.242, -0.4953], [2407.396, 3.993, -0.2686], [4802.348, 8, 0.9416], [5.017, 1200.827, -0.6954], [2406.75, 1205.761, 0.2353], [4801.539, 1204.664, -0.0702]], [16, 19238, 1727]],
+  ["a filler outside every member", [[0.99, 0.04, 0.5], [2402.22, 0.13, 0.32], [0.78, 1200.66, 0.44], [2400.61, 1201.42, -0.27]], [12, 14425, 1153]],
+];
+for (const [what, at, outline] of guardPins) {
+  const o = blockOutline(handPushed(at));
+  const got = !o ? null : o.kind === "rect" ? `${Math.round(o.widthMm)}x${Math.round(o.depthMm)}` : o.kind === "custom" ? [o.outline.length, Math.round(perimeter(o.outline)), Math.round(area(o.outline) / 1e4)] : o.kind;
+  want(JSON.stringify(got) === JSON.stringify(outline), `GUARD ${what}: the outline it keeps (${JSON.stringify(got)}, pinned ${JSON.stringify(outline)})`);
 }
 assert(missed.length === 0, `EVE-188, ${missed.length} case(s):\n  ${missed.join("\n  ")}`);
 console.log("block self-check passed");

@@ -15,8 +15,8 @@ import { nearestWall, wallTrack } from "@/lib/studio/anchor";
 import { climbKindOf } from "@/lib/studio/climb-item";
 import { vesselOf } from "@/lib/catalog/vessel";
 import type { MeasureContext } from "@/lib/design-document/measure";
-import type { DesignDocumentContent, Placement } from "@/lib/design-document/types";
-import { ownMeasureWords } from "@/lib/design-document/placed-size";
+import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
+import { ownMeasureWords, ownTableMeasureWords } from "@/lib/design-document/placed-size";
 import { arrangedStructure } from "@/lib/design-document/features";
 import { railLengthMm, railOf, sketchRailContext } from "@/lib/studio/rail";
 import { clothAreaMm2 } from "@/lib/studio/ceiling-cloth";
@@ -31,6 +31,10 @@ const catOrder = new Map(CATEGORIES.map((c, i) => [c.id, i]));
  *  row's measures — what the crew's packing list and kits say under a row. Never the quote's: a size
  *  is no client's business, and a changed copy is still the row at its price. */
 export const ownMeasureOf = (p: Placement): string => ownMeasureWords(p, resolve(p.variantId)?.product);
+
+/** What a table stands at of its own (EVE-203, placed-size.ts ownTableMeasureWords), "" for one at its
+ *  row's height — the packing list's, never the quote's. */
+export const tableOwnMeasureOf = (t: DesignTable): string => ownTableMeasureWords(t, t.variantId ? resolve(t.variantId)?.product : undefined);
 
 export const itemLookup: ItemLookup = (variantId) => {
   const r = resolve(variantId);

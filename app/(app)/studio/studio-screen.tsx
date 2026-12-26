@@ -125,9 +125,9 @@ import { heldPieces, keepDeckPick } from "@/lib/studio/deck-move";
 import { crossesWalls, wallPolylines } from "@/lib/studio/wall-clip";
 import { WALL_HUG_MM } from "@/lib/design-document/stage";
 import { catalogBox, clampSize, footprintBounds, resizeAxes, resizeSpecOf, sizedFootprint } from "@/lib/studio/footprint";
-import { hasOwnHeight, heightEdit, ownHeightOf, ownSizeOf, placedHeightMm, sizeEdit } from "@/lib/design-document/placed-size";
+import { catalogTableHeightMm, hasOwnHeight, hasOwnTableHeight, heightEdit, ownHeightOf, ownSizeOf, placedHeightMm, sizeEdit, tableHeightEdit, tableHeightMm } from "@/lib/design-document/placed-size";
 import { KANT_LOOK, chipBox, dressBlockOf, dressingSpots, kantRunIn, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
-import { carryKantPick } from "@/lib/design-document/block-kant";
+import { carryKantPick, kantBandDelete } from "@/lib/design-document/block-kant";
 import { arrange, clampToTable, fromTableFrame, spineOf, toTableFrame, type ArrangeKind, type TableBox } from "@/lib/design-document/dressing";
 import { alongRuns, runsParam, spanAlong } from "@/lib/studio/spine";
 import { blockTableBox } from "@/lib/design-document/block";
@@ -1711,13 +1711,27 @@ export function StudioScreen({
       .filter((f): f is NonNullable<typeof f> => !!f && featureMovable(f))
       .map((f) => f.id);
     if (refs.length === 0 && venueOut.length === 0) return;
+    // A קאנט of a block's band is the band (EVE-191): the plan draws ONE, and deleting only the
+    // picked one handed it to the next קאנט of the block, still drawn. So every קאנט of the band goes
+    // with it, in this same batch (one Ctrl+Z puts the band back), but a locked one, and one whose
+    // table this delete removes (it goes with its table). One table's קאנט alone: its own panel.
+    const goingTables = new Set(refs.filter((r) => r.kind === "table").map((r) => r.id));
+    const goesWithTable = (q: Placement) => !!q.tableId && goingTables.has(q.tableId);
+    const picked = refs.filter((r) => r.kind === "placement").map((r) => r.id);
+    const others = (keep: (q: Placement) => boolean) => kantBandDelete(doc, KANT_LOOK, picked, keep).filter((id) => !picked.includes(id));
+    const band = others((q) => !!q.locked || goesWithTable(q));
+    const lockedLeft = others(goesWithTable).length - band.length;
     setSelected([]);
     batch([
       ...refs.map((r): Action => (r.kind === "table" ? { type: "removeTable", id: r.id } : { type: "removePlacement", id: r.id })),
+      ...band.map((id): Action => ({ type: "removePlacement", id })),
       ...(venueOut.length ? [{ type: "removeFeatures", featureIds: venueOut } satisfies Action] : []),
     ]);
     if (venueOut.length > 0) showHint(venueOut.length === 1 ? "פריט המתחם הוסר מהסקיצה של האירוע הזה בלבד" : `${venueOut.length} פריטי מתחם הוסרו מהסקיצה של האירוע הזה בלבד`);
-  }, [selected, unlocked, batch, docRefs, featureRefs, plan.structure]);
+    // Every other קאנט of the band locked: nothing more goes, and the band, drawn by a locked one,
+    // looks unchanged; say so rather than leave a Delete that seemed to do nothing.
+    else if (band.length > 0 || lockedLeft > 0) showHint(lockedLeft === 0 ? "הפס הוסר מכל הבלוק" : lockedLeft === 1 ? "הפס הוסר, מלבד קאנט נעול שנשאר בבלוק ומצייר אותו" : "הפס הוסר, מלבד קאנטים נעולים שנשארו בבלוק ומציירים אותו");
+  }, [selected, unlocked, batch, docRefs, featureRefs, plan.structure, doc]);
 
   /** Bring venue features this event took out back into its room, where it last had them. */
   const restoreFeatures = useCallback(
@@ -4901,6 +4915,21 @@ export function StudioScreen({
   /** The one selected placed copy's own height (EVE-177, ownHeightOf): what it stands at — its drawing
    *  scale folded in, as the room builds it — its row's, and whether it is its own. */
   const heightPanel = useMemo((): HeightPanel | null => {
+    // A TABLE's own height for this event (EVE-203) — a lone table's, or a block's: its first member's,
+    // `mixed` when its tables stand at different heights.
+    const tables = sole?.kind === "table" ? doc.tables.filter((t) => t.id === sole.id) : !sole && groupPanel?.tables ? groupPanel.tableIds.flatMap((id) => doc.tables.filter((t) => t.id === id)) : [];
+    if (tables.length) {
+      const rowOf = (t: DesignTable) => (t.variantId ? resolve(t.variantId)?.product : undefined);
+      const lead = tables[0]!;
+      if (!rowOf(lead)) return null;
+      const heights = tables.map((t) => tableHeightMm(t, rowOf(t)));
+      return {
+        heightMm: heights[0]!,
+        catalogMm: catalogTableHeightMm(rowOf(lead)),
+        custom: tables.some((t) => hasOwnTableHeight(t, rowOf(t))),
+        ...(heights.some((h) => h !== heights[0]) ? { mixed: true } : {}),
+      };
+    }
     if (sole?.kind !== "placement") return null;
     const p = doc.placements.find((x) => x.id === sole.id);
     const product = p ? resolve(p.variantId)?.product : undefined;
@@ -4909,7 +4938,21 @@ export function StudioScreen({
     // takes a free size — every one that takes a height, but a resizable row (which has no scale).
     const s = ownSizeOf(p, product)?.free ? p.scale || 1 : 1;
     return { heightMm: Math.round(placedHeightMm(p, product) * s), catalogMm: product.dimensions.heightMm ?? 0, custom: hasOwnHeight(p, product) || s !== 1 };
-  }, [sole, doc.placements]);
+  }, [sole, doc.placements, doc.tables, groupPanel]);
+
+  /** A typed height for the selected table, or every table of the selected block (EVE-203), as ONE
+   *  undo entry: whole centimetres, each table's own row's height — or null — takes the field away
+   *  (placed-size.ts tableHeightEdit). */
+  const editTableHeight = useCallback(
+    (ids: readonly string[], heightMm: number | null) => {
+      const actions: Action[] = ids.flatMap((id) => {
+        const t = doc.tables.find((x) => x.id === id);
+        return t ? [{ type: "setTableHeight" as const, id, heightMm: tableHeightEdit(t.variantId ? resolve(t.variantId)?.product : undefined, heightMm) }] : [];
+      });
+      batch(actions);
+    },
+    [doc.tables, batch],
+  );
 
   /** A typed height or width × depth for one placed copy (EVE-177), as ONE undo entry. Whole
    *  centimetres; the catalog's own value, or null, takes the field away (placed-size.ts heightEdit,
@@ -6607,7 +6650,13 @@ export function StudioScreen({
     stageCoverItems: soleStage ? coverItems(stageAim(soleStage), true) : undefined,
     onRenumber: (id, number) => act({ type: "renumberTable", id, number }),
     onDuplicate: duplicate,
-    onRemovePlacement: (id) => act({ type: "removePlacement", id }),
+    onRemovePlacement: (id) => {
+      // One table's קאנט out of a block's band (EVE-191): the band stays, so the plan looks the same.
+      const q = doc.placements.find((x) => x.id === id);
+      const ofBand = !!q && (kantRunIn(doc, q)?.block?.group.length ?? 0) > 1;
+      act({ type: "removePlacement", id });
+      if (ofBand) showHint("הקאנט הוסר מהשולחן הזה בלבד - הפס נשאר על שאר הבלוק");
+    },
     zoneFocused: !!focusZoneId,
     onSelectInZone: selectInZone,
     layerActive: activeLayer !== null,
@@ -6637,6 +6686,8 @@ export function StudioScreen({
     heightPanel,
     onHeight: (heightMm) => {
       if (sole?.kind === "placement") editOwnMeasures(sole.id, { heightMm });
+      else if (sole?.kind === "table") editTableHeight([sole.id], heightMm);
+      else if (!sole && groupPanel?.tables) editTableHeight(groupPanel.tableIds, heightMm);
     },
     spacing,
     onSpace: spaceSelection,

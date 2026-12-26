@@ -310,7 +310,7 @@ async function main() {
     const staleOut = await saveProduct({ ...twoTabs, name: "מפה בשני חלונות, שם חדש (בדיקה)" });
     const staleRow = await rowOf(twoTabs.id);
     check("a stale save of the original keeps the photo the row has, not the one that is gone", staleRow.imageUrl === t2.url && alive(t2), JSON.stringify(staleRow));
-    check("…and says a photo was not saved", /תמונה אחת/.test(noteOf(staleOut) ?? ""), String(noteOf(staleOut)));
+    check("…and says the current photo stayed", /נשארה התמונה הנוכחית/.test(noteOf(staleOut) ?? ""), String(noteOf(staleOut)));
 
     // A picture inside the look, gone the same way (removed here by hand: no path deletes one today).
     const tex = file();
