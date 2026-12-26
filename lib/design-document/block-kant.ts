@@ -231,8 +231,9 @@ const turnOf = (deg: number) => {
  * outline, so it goes only where it reads the same:
  *
  *   - onto a table of the source's own block: as it is (the band it joins is the one it was picked on);
- *   - onto a block whose outline is the source's side for side (`kantSideMap`: a row of two onto a row
- *     of three, an L onto an L): the sides the source runs, named on that outline in its own frame and
+ *   - onto a block whose outline is the source's side for side (`kantSideMap`: the same sides in the
+ *     same order round it, in any proportion: a row of two onto a row of three, an L onto an L with a
+ *     longer arm, a T onto a T): the sides the source runs, named on that outline in its own frame and
  *     kept against its tables, as if they had been picked there;
  *   - anywhere else (a block of another outline, say a row's front onto an L; a table alone; a block
  *     that makes no one outline): none. The copy runs what its own `edgeSides` say, else every side,
@@ -259,9 +260,10 @@ export function carryKantPick(doc: Pick<DesignDocumentContent, "tables" | "place
   if (members.length < 2) return loose;
   const there = bandOutline(members, members.map((m) => look.footprintOf(m)));
   if (!there) return loose;
-  const map = kantSideMap(run.table, run.block.widthMm, run.block.depthMm, there.table, there.widthMm, there.depthMm);
+  const map = kantSideMap(run.table, there.table);
   if (!map) return loose;
-  const sides = [...new Set(run.sides.map((i) => map[i]))].sort((a, b) => a - b);
+  const sides = [...new Set(run.sides.flatMap((i) => map[i] ?? []))].sort((a, b) => a - b);
+  if (!sides.length) return loose;
   // In the target's frame NOW (its first member's facing), kept against each of its tables:
   // what setKantBlockSides writes when the sides are picked on it.
   const frame = there.blk.rotation;

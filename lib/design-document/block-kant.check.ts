@@ -6,7 +6,7 @@ import { emptyDocument } from "./types";
 import type { Product } from "@/lib/catalog/types";
 import { primeCatalog } from "@/lib/catalog/storage";
 import { KANT_LOOK, blockSpotsEach, dressBlockOf, dressingSpots, kantRunIn, kantTableOfTable } from "@/components/footprint-shape";
-import { kantRunMm, kantSegments, kantSideMap, kantSidePoints, sideCount, tableSides, toggleKantSide } from "@/lib/catalog/kant";
+import { kantRunMm, kantSegments, kantSideMap, kantSidePoints, sideCount, tableSides, toggleKantSide, type KantTable } from "@/lib/catalog/kant";
 import { apply } from "./actions";
 import { measureTotals } from "./measure";
 import { measureContext } from "@/lib/outputs/lookup";
@@ -93,6 +93,8 @@ const roomOf = (r: KantRun, q: Point): Point => {
 const everySide = (r: KantRun) => Array.from({ length: sideCount(r.table) }, (_, i) => i);
 /** The side of a run's outline that lies, all of it, along y = `y` in the room. */
 const sideAtY = (r: KantRun, y: number) => everySide(r).find((i) => kantSegments(r.table, [i]).every(([a, b]) => near(roomOf(r, a).y, y) && near(roomOf(r, b).y, y)));
+/** The side of an outline (in its own frame) that lies, all of it, along y = `y`. */
+const sideAtYOf = (t: KantTable, y: number) => Array.from({ length: sideCount(t) }, (_, i) => i).find((i) => kantSegments(t, [i]).every(([a, b]) => near(a.y, y) && near(b.y, y)))!;
 /** Every segment the run's band is on lies along y = `y` in the room. */
 const onlyAtY = (r: KantRun, y: number) => kantSegments(r.table, r.sides).every(([a, b]) => near(roomOf(r, a).y, y) && near(roomOf(r, b).y, y));
 /** Sides picked on the block, as the studio's picker writes them (studio-screen's setKantSides). */
@@ -435,18 +437,107 @@ console.log("- a block's picked sides carried onto other tables -");
   const reFramed = runOf({ ...ld, placements: [...ld.placements, { ...wB, id: "copy", tableId: "c" }] } as Doc, "copy");
   assert(onlyAtY(runOf(ld, "kB"), -600) && reFramed.sides?.length === 1 && onlyAtY(reFramed, 4400), "a source picked in another frame: the copy runs the side the source runs", reFramed.sides);
 
-  // Side for side: rows and Ls of other lengths answer; an L opening the other way, or a U and a T,
-  // do not (the same number of sides, another outline).
+  // Side for side, by the ORDER of the sides round the outline (kantSideMap): each side straight or an
+  // arc and the way it runs in the block's frame, the target's list turned to meet the source's. Any
+  // proportions answer (the review of PR #140: matched by where each side's middle falls in the box,
+  // an L onto a longer-armed L, a round-ended row onto a longer one, a T onto another T ran EVERY
+  // side, 4-9 times the metres); a mirrored L, an L in a turned frame, a U and a T, a Z and an S do not.
   const runFor = (tables: DesignTable[]) => runOf(docOf(tables, [kant("kx", tables[0].id)]), "kx");
+  const mapOf = (x: KantRun, y: KantRun) => kantSideMap(x.table, y.table);
+  /** One side onto one side, every side, none twice, and round the outline in the same order. */
+  const sideForSide = (m: number[][] | null) => {
+    if (!m || !m.every((to) => to.length === 1)) return false;
+    const flat = m.map((to) => to[0]);
+    const n = flat.length;
+    return new Set(flat).size === n && flat.every((to, i) => flat[(i + 1) % n] === (to + 1) % n);
+  };
+  const k1Run = runOf(d, "k1");
+  assert(sideForSide(mapOf(k1Run, longer.run)) && sideForSide(mapOf(k1Run, facing.run)) && sideForSide(mapOf(k1Run, same.run)), "a row of two onto its own row, a row of three, one facing the other way: side for side, in order", mapOf(k1Run, longer.run));
   const ellA = runFor([table("a", "rect", 0, 0, 0, "g"), table("b", "rect", 1800, 600, 90, "g")]);
   const ellB = runFor([table("a", "long", 0, 0, 0, "g"), table("b", "rect", 2400, 600, 90, "g")]);
   const ellM = runFor([table("a", "rect", 0, 0, 0, "g"), table("b", "rect", -1800, 600, 90, "g")]);
+  const ellTurned = runFor([table("b", "rect", 1800, 600, 90, "g"), table("a", "rect", 0, 0, 0, "g")]);
   const u = runFor([table("a", "long", 0, 0, 0, "g"), table("b", "rect", -1200, 1800, 90, "g"), table("c", "rect", 1200, 1800, 90, "g")]);
+  const uDeep = runFor([table("a", "long", 0, 0, 0, "g"), table("b", "rect", -1200, 1800, 90, "g"), table("c", "rect", 1200, 1800, 90, "g"), table("b2", "rect", -1200, 4200, 90, "g"), table("c2", "rect", 1200, 4200, 90, "g")]);
   const tee = runFor([table("a", "long", 0, 0, 0, "g"), table("b", "rect", 0, 1800, 90, "g")]);
-  const mapOf = (x: KantRun, y: KantRun) => kantSideMap(x.table, x.block!.widthMm, x.block!.depthMm, y.table, y.block!.widthMm, y.block!.depthMm);
-  assert(JSON.stringify(mapOf(ellA, ellB)) === "[0,1,2,3,4,5]", "an L onto a longer L: side for side", mapOf(ellA, ellB));
-  assert(mapOf(ellA, ellM) === null && sideCount(u.table) === sideCount(tee.table) && mapOf(u, tee) === null && mapOf(tee, u) === null, "an L onto one opening the other way, a U onto a T: not side for side");
+  const zed = runFor([table("a", "rect", 0, 0, 0, "g"), table("b", "rect", 600, 1800, 90, "g"), table("c", "rect", 1800, 3600, 0, "g")]);
+  const ess = runFor([table("a", "rect", 0, 0, 0, "g"), table("b", "rect", -600, 1800, 90, "g"), table("c", "rect", -1800, 3600, 0, "g")]);
+  const square = runFor([table("a", "rect", 0, 0, 0, "g"), table("b", "rect", 0, 1200, 0, "g")]);
+  const longRow = runFor([table("a", "long", 0, 0, 0, "g"), table("b", "long", 3600, 0, 0, "g"), table("c", "long", 7200, 0, 0, "g")]);
+  const turnedRow = runFor([table("a", "rect", 0, 0, 90, "g"), table("b", "rect", 0, 2400, 90, "g")]);
+  assert(sideForSide(mapOf(ellA, ellB)) && sideForSide(mapOf(ellB, ellA)), "an L onto a longer-armed L, and back: side for side, in order", mapOf(ellA, ellB));
+  assert(JSON.stringify(mapOf(square, longRow)) === "[[0],[1],[2],[3]]" && JSON.stringify(mapOf(turnedRow, longRow)) === "[[0],[1],[2],[3]]", "a square onto a long row, a row of tables turned a quarter onto one that is not: each side onto itself");
+  assert(sideForSide(mapOf(u, uDeep)) && sideForSide(mapOf(uDeep, u)) && sideForSide(mapOf(zed, zed)), "a U onto a deeper U, and a Z onto itself: side for side", { u: mapOf(u, uDeep) });
+  assert(mapOf(ellA, ellM) === null && mapOf(ellA, ellTurned) === null && mapOf(u, tee) === null && mapOf(tee, u) === null && mapOf(zed, ess) === null, "not an L onto one opening the other way, nor onto an L in a frame turned a quarter, nor a U onto a T, nor a Z onto an S", { m: mapOf(ellA, ellM), t: mapOf(ellA, ellTurned), ut: mapOf(u, tee), zs: mapOf(zed, ess) });
 
+  // What each side is counts as well as the way it runs: a row with round ends is no plain row (its
+  // ends are arcs), so a pick made on one stays off the other. And an outline wound the other way
+  // round is read the same way round: each side of a box drawn backwards onto the box's own.
+  const plainRow = runFor([table("a", "long", 0, 0, 0, "g"), table("b", "long", 3600, 0, 0, "g")]);
+  const roundRow = runFor([table("a", "long", 0, 0, 0, "g"), table("b", "long", 3600, 0, 0, "g"), table("e1", "round120", -1800, 0, 0, "g"), table("e2", "round120", 5400, 0, 0, "g")]);
+  assert(sideCount(roundRow.table) === 4 && mapOf(roundRow, plainRow) === null && mapOf(plainRow, roundRow) === null, "a row with round ends and a plain row: four sides each, not side for side", mapOf(roundRow, plainRow));
+  const box: KantTable = { widthMm: 2400, depthMm: 1200 };
+  const backwards: KantTable = { outline: [...tableSides(box).points].reverse() };
+  assert(JSON.stringify(kantSideMap(backwards, box)) === "[[2],[1],[0],[3]]", "a box's outline drawn the other way round onto the box: each side onto itself", kantSideMap(backwards, box));
+
+  // The review's five, carried: a side picked on the source, copied onto the target.
+  /** The side of a run nearest, all of it, to y = `y` in the room (a round end's union draws the
+   *  straight sides a few mm in). */
+  const sideNearY = (r: KantRun, y: number) => everySide(r).find((i) => kantSegments(r.table, [i]).every(([a, b]) => near(roomOf(r, a).y, y, 6) && near(roomOf(r, b).y, y, 6)));
+  /** `tables` holds the source block (the קאנט on `from`) and the target; the source's side along
+   *  y = `y` is picked, and a copy carried onto `onto`, whose front is along y = `ty`. Whether the copy
+   *  runs that front alone, its metres, and the side map. */
+  const carried = (tables: DesignTable[], from: string, y: number, onto: string, ty: number) => {
+    let cd = docOf(tables, [kant("ks", from)]);
+    cd = pick(cd, "ks", [sideNearY(runOf(cd, "ks"), y)!]);
+    const ks = cd.placements.find((p) => p.id === "ks")!;
+    const next = { ...cd, placements: [...cd.placements, { ...carryKantPick(cd, KANT_LOOK, ks, worn(ks), onto), id: "copy", tableId: onto }] } as Doc;
+    const run = runOf(next, "copy");
+    const front = sideNearY(run, ty);
+    return { front: front !== undefined && JSON.stringify(run.sides) === JSON.stringify([front]), sides: run.sides, mm: ctxOf(next).edgeRunMm!(next.placements.find((p) => p.id === "copy")!)!, map: mapOf(runOf(cd, "ks"), run) };
+  };
+  const ell21 = [table("a", "rect", 0, 0, 0, "g"), table("b", "rect", 2400, 0, 0, "g"), table("c", "rect", 3000, 1800, 90, "g")];
+  const ell13 = [table("p", "rect", 0, 10000, 0, "h"), table("q1", "rect", 600, 11800, 90, "h"), table("q2", "rect", 600, 14200, 90, "h"), table("q3", "rect", 600, 16600, 90, "h")];
+  const lc = carried([...ell21, ...ell13], "a", -600, "p", 9400);
+  assert(lc.front && near(lc.mm, 2400) && sideForSide(lc.map), "an L of two and one onto an L of one and three: its front alone, 2.4 m (it ran every side, 21.6 m)", lc);
+  // Round ends: a 120 round at each end of the row, just over its end (10 mm in: two tables meet
+  // where they overlap). The outline narrows where each round meets the row, so it has eight sides.
+  const ends = (rows: DesignTable[], half: number, y: number, g: string) => [...rows, table(`${g}e1`, "round120", -half - 590, y, 0, g), table(`${g}e2`, "round120", half + 590, y, 0, g)];
+  const rounded = ends([table("a", "rect", 0, 0, 0, "g")], 1200, 0, "g");
+  const rr = carried([...rounded, ...ends([table("m1", "rect", -1200, 5000, 0, "h"), table("m2", "rect", 1200, 5000, 0, "h")], 2400, 5000, "h")], "a", -600, "m1", 4400);
+  assert(rr.front && near(rr.mm, 4800) && sideForSide(rr.map), "a row with round ends onto a longer one (two tables): its front alone, 4.8 m (it ran every side, 18.6 m)", rr);
+  const r3 = carried([...rounded, ...ends([table("m1", "long", -1800, 5000, 0, "h"), table("m2", "long", 1800, 5000, 0, "h")], 3600, 5000, "h")], "a", -600, "m1", 4400);
+  assert(r3.front && near(r3.mm, 7200) && sideForSide(r3.map), "…and onto round ends with two 360s: its front alone, 7.2 m (it ran every side, 23.4 m)", r3);
+  // Half over the end, the round's arc and the row's sides make one outline of four.
+  const stadium = (rows: DesignTable[], half: number, y: number, g: string) => [...rows, table(`${g}e1`, "round120", -half, y, 0, g), table(`${g}e2`, "round120", half, y, 0, g)];
+  const st = carried([...stadium([table("a", "rect", 0, 0, 0, "g")], 1200, 0, "g"), ...stadium([table("m1", "long", -1800, 5000, 0, "h"), table("m2", "long", 1800, 5000, 0, "h")], 3600, 5000, "h")], "a", -600, "m1", 4400);
+  assert(st.front && st.mm > 7000 && st.mm < 7200 && sideForSide(st.map), "a row whose round ends stand half over it, onto a longer one: its front alone (where the arcs leave it)", st);
+  const teeC = [table("a", "long", 0, 0, 0, "g"), table("s", "rect", 0, 1800, 90, "g")];
+  const teeOff = [table("t", "long", 0, 10000, 0, "h"), table("s2", "rect", 900, 11800, 90, "h")];
+  const to = carried([...teeC, ...teeOff], "a", -600, "t", 9400);
+  assert(to.front && near(to.mm, 3600) && sideForSide(to.map), "a T onto a T whose stem is off its middle: its top alone, 3.6 m (it ran every side, 14.4 m)", to);
+  const teeLong = [table("t", "long", 0, 10000, 0, "h"), table("s2", "rect", 0, 11800, 90, "h"), table("s3", "rect", 0, 14200, 90, "h")];
+  const tl = carried([...teeC, ...teeLong], "a", -600, "t", 9400);
+  assert(tl.front && near(tl.mm, 3600) && sideForSide(tl.map), "…and onto a T with a longer stem: its top alone, 3.6 m (it ran every side, 19.2 m)", tl);
+
+  // A row with one table turned a degree or two (PR #138's outline: the two fronts are sides of their
+  // own, with a step of a few centimetres between them, 8 or 9 sides where a straight row has 4). Two
+  // straight sides under 3 degrees apart, with at most a 10 cm step between them, are ONE side to the
+  // map: the straight row's front answers both fronts and the step, its far end the far end. Outlines
+  // as #138 draws them, 1 and 2.5 degrees.
+  const tilted: KantTable[] = [
+    { outline: [{ x: -5.1, y: -600 }, { x: 5.1, y: -599.8 }, { x: 5.5, y: -620.9 }, { x: 2405.1, y: -579 }, { x: 2384.2, y: 620.9 }, { x: -5.1, y: 579.1 }, { x: -5.1, y: 600 }, { x: -2405.1, y: 600 }, { x: -2405.1, y: -600 }], sideOf: [7, 0, 1, 2, 3, 4, 5, 6, 7] },
+    { outline: [{ x: -12.5, y: -600 }, { x: 12.5, y: -598.9 }, { x: 14.8, y: -651.8 }, { x: 2412.5, y: -547.1 }, { x: 2360.2, y: 651.8 }, { x: -12.5, y: 548.2 }, { x: -12.5, y: 600 }, { x: -2412.5, y: 600 }, { x: -2412.5, y: -600 }], sideOf: [0, 1, 2, 3, 4, 5, 6, 7, 8] },
+  ];
+  const straight = runFor([table("a", "rect", 0, 0, 0, "g"), table("b", "rect", 2400, 0, 0, "g")]).table;
+  /** The sides of `t` whose every segment lies within 80 mm of y = `y`. */
+  const along = (t: KantTable, sides: readonly number[], y: number) => kantSegments(t, sides).every(([a, b]) => Math.abs(a.y - y) < 80 && Math.abs(b.y - y) < 80);
+  for (const t of tilted) {
+    const there = kantSideMap(straight, t);
+    const back = kantSideMap(t, straight);
+    const front = sideAtYOf(straight, -600);
+    assert(!!there && there.every((x) => x.length > 0) && along(t, there[front], -600) && there[front].length >= 2 && !!back && back.every((x) => x.length === 1), "a straight row onto one with a table turned slightly: its front answers both fronts and the step between them, every side mapped", { n: sideCount(t), there, back });
+  }
   // The studio's whole-design carry (carriedDressing) goes the same way.
   const units = unitsOf(d);
   const unit = (key: string) => units.find((x) => x.key === key)!;

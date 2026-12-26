@@ -273,18 +273,124 @@ export function kantSidesAt(t: KantTable, points: readonly Point[], widthMm: num
   return [...out].sort((a, b) => a - b);
 }
 
-/** Each side of outline `from` (its box `fw` × `fd`) as the side of `to` (its box `tw` × `td`) it
- *  answers: its middle, as a share of its box (kantSidePoints), read on `to` (kantSidesAt). Null when
- *  the two are not one outline side for side: another number of sides, or two sides of `from`
- *  answered by one of `to`. A row of two and a row of three answer side for side, so do two Ls; a row
- *  and an L do not (EVE-190: where a block's side pick may be carried). */
-export function kantSideMap(from: KantTable, fw: number, fd: number, to: KantTable, tw: number, td: number): number[] | null {
-  const n = sideCount(from);
-  if (n < 2 || sideCount(to) !== n) return null;
-  const middles = kantSidePoints(from, Array.from({ length: n }, (_, i) => i), fw, fd);
-  if (middles.length !== n) return null;
-  const out = middles.map((m) => kantSidesAt(to, [m], tw, td)[0]);
-  return out.every((s) => s !== undefined) && new Set(out).size === n ? out : null;
+// ── Two outlines side for side (EVE-190) ─────────────────────────────────────────────────────────
+//
+// Where a block's side pick may be carried: onto an outline whose sides come in the same ORDER round
+// it, each straight or an arc and running the same way in its block's frame. Not by where each side's
+// middle falls in the box (the first cut, PR #140's review): an L with a longer arm, a row with round
+// ends and more tables, a T with its stem off the middle are the same sides in another proportion, and
+// shares of the box named none of them.
+
+/** How far apart, degrees, two sides may run and still be the same side of two outlines: a block set
+ *  a little out of true still answers, a quarter turn does not. */
+const SAME_WAY_DEG = 20;
+/** A side that turns more than this along its length is an arc (a round end), else straight. */
+const ARC_DEG = 30;
+/** Two arcs answer when they bend the same way and this near alike. */
+const ARC_SLACK_DEG = 45;
+/** Two straight sides under this many degrees apart, next to each other or with a step of at most
+ *  STEP_MM between them, are ONE side to the map: a table turned a degree or two in a row draws its
+ *  front and its neighbour's as two sides with a jog of a few centimetres (PR #138's outline). */
+const NEAR_DEG = 3;
+const STEP_MM = 100;
+
+/** A side (or sides read as one) of an outline, as the map compares them. */
+interface SideShape {
+  sides: number[];
+  from: Point;
+  to: Point;
+  /** Signed turning along it, degrees: an arc's bend. */
+  turn: number;
+  len: number;
+  arc: boolean;
+}
+
+const apartDeg = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+const wayOf = (s: SideShape) => (Math.atan2(s.to.y - s.from.y, s.to.x - s.from.x) * 180) / Math.PI;
+
+/** The outline's sides in order round it, one winding for every outline (a box's and a union's alike). */
+function sideShapes(t: KantTable): SideShape[] | null {
+  const { points, round } = tableSides(t);
+  if (round) return null;
+  const n = sideCount(t);
+  const N = points.length;
+  const out: SideShape[] = [];
+  for (let side = 0; side < n; side++) {
+    const ring = kantSideRing(t, side);
+    if (!ring.length) return null;
+    const segs = ring.map((i) => [points[i], points[(i + 1) % N]] as const);
+    let turn = 0;
+    let len = 0;
+    segs.forEach(([a, b], k) => {
+      len += Math.hypot(b.x - a.x, b.y - a.y);
+      if (k === 0) return;
+      const [p, q] = segs[k - 1];
+      const u = { x: q.x - p.x, y: q.y - p.y };
+      const v = { x: b.x - a.x, y: b.y - a.y };
+      turn += (Math.atan2(u.x * v.y - u.y * v.x, u.x * v.x + u.y * v.y) * 180) / Math.PI;
+    });
+    out.push({ sides: [side], from: segs[0][0], to: segs[segs.length - 1][1], turn, len, arc: Math.abs(turn) > ARC_DEG });
+  }
+  if (signedArea(points) >= 0) return out;
+  return out.reverse().map((s) => ({ ...s, from: s.to, to: s.from, turn: -s.turn }));
+}
+
+const answers = (a: SideShape, b: SideShape) =>
+  a.arc === b.arc && apartDeg(wayOf(a), wayOf(b)) <= SAME_WAY_DEG && (!a.arc || (Math.sign(a.turn) === Math.sign(b.turn) && Math.abs(a.turn - b.turn) <= ARC_SLACK_DEG));
+
+/** The one turn of `to`'s list that meets `from`'s side for side, or null (none, or more than one). */
+function turnOnto(from: readonly SideShape[], to: readonly SideShape[]): number | null {
+  const n = from.length;
+  if (n !== to.length) return null;
+  const turns = Array.from({ length: n }, (_, r) => r).filter((r) => from.every((s, i) => answers(s, to[(i + r) % n])));
+  return turns.length === 1 ? turns[0] : null;
+}
+
+/** The list with near-collinear straight sides read as one (NEAR_DEG, STEP_MM), still in order round. */
+function asOne(list: readonly SideShape[]): SideShape[] {
+  let out = [...list];
+  const near = (a: SideShape, b: SideShape) => !a.arc && !b.arc && apartDeg(wayOf(a), wayOf(b)) < NEAR_DEG;
+  for (let changed = true; changed && out.length > 2; ) {
+    changed = false;
+    const n = out.length;
+    for (let i = 0; i < n && !changed; i++) {
+      const [a, b, c] = [out[i], out[(i + 1) % n], out[(i + 2) % n]];
+      const k = near(a, b) ? 2 : n > 3 && !b.arc && b.len <= STEP_MM && near(a, c) ? 3 : 0;
+      if (!k) continue;
+      const turned = [...out.slice(i), ...out.slice(0, i)];
+      const joined = turned.slice(0, k);
+      out = [
+        { sides: joined.flatMap((x) => x.sides), from: joined[0].from, to: joined[k - 1].to, turn: 0, len: joined.reduce((m, x) => m + x.len, 0), arc: false },
+        ...turned.slice(k),
+      ];
+      changed = true;
+    }
+  }
+  return out;
+}
+
+/** Each side of outline `from` as the sides of `to` it answers, side by side in the same ORDER round
+ *  the two (`SideShape`: straight or an arc, the way it runs in its block's frame): the one turn of
+ *  `to`'s list of sides that meets `from`'s. Any proportions answer (an L onto an L with a longer arm,
+ *  a row with round ends onto a longer one, a T onto a T whose stem is off its middle); a mirrored L,
+ *  an L in a frame turned a quarter, a U and a T, a Z and an S do not, nor a row and an L. Failing
+ *  that, near-collinear straight sides are read as one on both (`asOne`), so a row with a table turned
+ *  a degree or two answers a straight row: its front, both fronts and the step between. Null when
+ *  neither meets. Every side of `to` is answered, in order (EVE-190: where a block's pick may go). */
+export function kantSideMap(from: KantTable, to: KantTable): number[][] | null {
+  const a = sideShapes(from);
+  const b = sideShapes(to);
+  if (!a || !b || a.length < 2) return null;
+  const mapped = (s: readonly SideShape[], t: readonly SideShape[]) => {
+    const r = turnOnto(s, t);
+    if (r === null) return null;
+    const out: number[][] = Array.from({ length: a.length }, () => []);
+    s.forEach((x, i) => {
+      for (const id of x.sides) out[id] = [...t[(i + r) % t.length].sides].sort((p, q) => p - q);
+    });
+    return out;
+  };
+  return mapped(a, b) ?? mapped(asOne(a), asOne(b));
 }
 
 /** How near, mm, a side of the outline must lie to a table's own side to run along it. */
