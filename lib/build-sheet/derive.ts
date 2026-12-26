@@ -477,7 +477,7 @@ function materialOfLook(m: MaterialRef): Material | undefined {
   if (m.kind === "crystal") return "crystal";
   if (m.kind === "glass") return "glass-clear";
   if (m.texture === "marble") return "marble";
-  if (m.texture === "wood") return "wood";
+  if (m.texture === "wood" || m.texture === "timber") return "wood";
   return undefined;
 }
 

@@ -298,7 +298,7 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   assert(withCushion.parts.length === bare.parts.length + 1 && withCushion.parts.some((p) => p.material?.colour === "#ffffff" && p.material.kind === "fabric"), "a gold chiavari's white cushion is one more part, in cloth");
   assert(bare.parts.every((p) => !p.material || p.material.kind === "metal"), "…and a metal chair is metal throughout");
   const ownFrame = chairLookOf("#ffffff", undefined, looksOf({ pieces: { frame: { material: "wood" } } }));
-  assert(ownFrame.frame.kind === "matte" && ownFrame.frame.texture === "wood" && ownFrame.seat.kind === "matte", "a frame with a material of its own and no colour is in that material's tone");
+  assert(ownFrame.frame.kind === "matte" && ownFrame.frame.texture === "timber" && ownFrame.seat.kind === "matte", "a frame with a material of its own and no colour is in that material's tone (a chair's wood drawn as solid timber, QA cycle 3 R8)");
   // Lamps: the base in its own material, the shade in its own.
   const lampOf = (pieces?: PieceLooks, material?: Material) => itemBody("lamp", lampRowCtx({ kind: "circle", diameterMm: 400 }, 600, { ...(pieces ? { pieces } : {}), ...(material ? { material } : {}) }, { tone: "#f4efe6", ...(material ? { material } : {}) }));
   const lathesOf = (b: ItemBuild) => b.parts.filter((p) => p.shape === "lathe");
@@ -419,7 +419,7 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   const ownMetal = look({ material: "metal", pieces: { frame: { material: "metal" } } }, "#c9a24a");
   const rowMetal = look({ material: "metal" }, "#c9a24a");
   assert(ownMetal.frame.colour === MATERIAL_TONE.metal && rowMetal.frame.colour === "#c9a24a", "a frame that names its own metal is metal's tone; the row's metal is the tone");
-  assert(look({ material: "metal", finishes: { frame: { material: "wood" } } }, "#c9a24a").frame.texture === "wood" && look({ material: "metal", finishes: { frame: { material: "wood" } } }, "#c9a24a").frame.colour === MATERIAL_TONE.wood, "…a new frame finish too");
+  assert(look({ material: "metal", finishes: { frame: { material: "wood" } } }, "#c9a24a").frame.texture === "timber" && look({ material: "metal", finishes: { frame: { material: "wood" } } }, "#c9a24a").frame.colour === MATERIAL_TONE.wood, "…a new frame finish too");
   // The cushion: velvet in the seat's colour unless it says — never the row's metal.
   const cushioned = look({ material: "metal", pieces: { seat: { colour: "#112233" } }, chair: { cushion: "seat" } });
   assert(cushioned.cushion?.material.kind === "fabric" && cushioned.cushion.material.colour === "#112233", "a metal chair's cushion: velvet in the seat's colour");

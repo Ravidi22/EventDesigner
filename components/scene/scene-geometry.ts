@@ -1512,6 +1512,104 @@ function patternFrame(g: BufferGeometry, shape: Part["shape"]): BufferGeometry {
   }
 }
 
+/**
+ * A chair's solid TIMBER ("timber", lib/scene/types.ts SceneTexture) runs its grain along each flat
+ * part's LONG side (Kiss fix cycle 3, round 8). The plain UVs keep v up every standing side, so a
+ * seat's rim — an extrude's walls, 40 mm high — read the 900 mm grain as stripes straight up the
+ * edge, and a lying box rail's sides the same. Each flat triangle of a box or an extrude takes, in
+ * the part's own frame before it is placed (so a tilted or turned part keeps its grain), the part's
+ * longest extent that lies in its face as v — up a post, along a rail, side to side across a seat's
+ * top and its front rim — and the face's other in-plane axis as u, both in metres as `planar` is.
+ * A cylinder or a lathe lays its level faces flat; a DISC of one (lower than it is wide: a round
+ * seat, its rim 34 mm high) runs v round its rim, a tall one keeps v up its side. A torus is
+ * swapped as a pattern's is: v round the ring. Sweeps already run v along the rod. A SHEET (a
+ * moulded band: an oval back's frame, a crest rail) runs v along its path and u across its profile,
+ * where its plain UVs are a view from above — straight stripes across an upright oval (round 8's
+ * reviewers). A level face of a box or an extrude runs side to side unless the part is clearly
+ * deeper than wide (a seat's grain runs across it). Only timber comes here: every other surface
+ * keeps its UVs.
+ */
+function timberFrame(g: BufferGeometry, part: Part): BufferGeometry {
+  const shape = part.shape;
+  if (part.shape === "sheet") return timberSheet(g, part.rows);
+  if (shape === "torus") {
+    scaleUv(g, (_i, u, v) => [v, u]);
+    return g;
+  }
+  const turned = shape === "lathe" || shape === "cylinder";
+  if (shape !== "box" && shape !== "extrude" && !turned) return g;
+  let flat = g;
+  if (g.index) {
+    flat = g.toNonIndexed();
+    g.dispose();
+  }
+  const pos = flat.getAttribute("position");
+  const uv = flat.getAttribute("uv");
+  if (!pos || !uv) return flat;
+  flat.computeBoundingBox();
+  const box = flat.boundingBox!;
+  const ext = [box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z];
+  if (turned) {
+    // A turned part's grain runs along its length: a tall one (a leg, a post) keeps v up its side;
+    // a DISC (lower than it is wide, a round seat) runs v round its rim. Its level faces lie flat.
+    const disc = ext[1] < Math.max(ext[0], ext[2]);
+    const level: number[] = [];
+    for (let i = 0; i + 2 < pos.count; i += 3) {
+      const y = pos.getY(i);
+      if (Math.abs(pos.getY(i + 1) - y) <= LEVEL_EPS_M && Math.abs(pos.getY(i + 2) - y) <= LEVEL_EPS_M) level.push(i, i + 1, i + 2);
+      else if (disc) for (let k = i; k < i + 3; k++) uv.setXY(k, uv.getY(k), uv.getX(k));
+    }
+    planar(pos, uv, level);
+    return flat;
+  }
+  const axes = [0, 1, 2].sort((p, q) => ext[q] - ext[p]);
+  const a = new Vector3();
+  const b = new Vector3();
+  const c = new Vector3();
+  const n = new Vector3();
+  const along = new Vector3();
+  const across = new Vector3();
+  for (let i = 0; i + 2 < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i);
+    b.fromBufferAttribute(pos, i + 1);
+    c.fromBufferAttribute(pos, i + 2);
+    n.subVectors(c, b).cross(along.subVectors(a, b));
+    if (n.lengthSq() === 0) continue;
+    n.normalize();
+    // The longest of the part's own axes that lies in this face (not along its normal).
+    const level = Math.abs(n.y) >= 0.9;
+    const axis = level ? (ext[2] > ext[0] * 1.33 ? 2 : 0) : (axes.find((k) => Math.abs(n.getComponent(k)) < 0.9) ?? axes[0]);
+    along.set(0, 0, 0).setComponent(axis, 1);
+    along.addScaledVector(n, -along.dot(n)).normalize();
+    across.crossVectors(n, along);
+    for (let k = i; k < i + 3; k++) {
+      a.fromBufferAttribute(pos, k);
+      uv.setXY(k, a.dot(across), a.dot(along));
+    }
+  }
+  uv.needsUpdate = true;
+  return flat;
+}
+
+/** A sheet's UVs for timber: v the distance along its middle row (the path), u the distance down
+ *  its first column (the profile), in metres; both faces alike (sheetGeometry's vertex order). */
+function timberSheet(g: BufferGeometry, rows: Vec3[][]): BufferGeometry {
+  const uv = g.getAttribute("uv");
+  const R = rows.length;
+  const C = R ? rows[0].length : 0;
+  if (!uv || R < 2 || C < 2 || uv.count !== 2 * R * C) return g;
+  const dist = (p: Vec3, q: Vec3) => Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) / MM_PER_M;
+  const mid = rows[Math.floor(R / 2)];
+  const along = [0];
+  for (let i = 1; i < C; i++) along.push(along[i - 1] + dist(mid[i - 1], mid[i]));
+  const across = [0];
+  for (let j = 1; j < R; j++) across.push(across[j - 1] + dist(rows[j - 1][0], rows[j][0]));
+  for (let face = 0; face < 2; face++)
+    for (let j = 0; j < R; j++) for (let i = 0; i < C; i++) uv.setXY(face * R * C + j * C + i, across[j], along[i]);
+  uv.needsUpdate = true;
+  return g;
+}
+
 /** Every part placed in the body's frame and merged per effective material (a part's own, else the
  *  body's) — and, for a `keepPieces` body, per named part too. The caller owns the geometries. */
 export function bodyGeometry(body: BodyNode): Built[] {
@@ -1530,6 +1628,7 @@ export function bodyGeometry(body: BodyNode): Built[] {
     // above over the group (`stretchedUv`, below).
     const onFace = part.shape === "panel" && isStretched(material);
     if (onFace) panelFaceUv(g, part);
+    if (material.texture === "timber" && !material.pattern) g = timberFrame(g, part);
     g.applyMatrix4(partMatrix(part.at, rotDegOf(part)));
     if (material.pattern) g = patternFrame(g, part.shape);
     group.pieces.push(g);
