@@ -364,10 +364,12 @@ export function HallsScreen() {
   // The run's clicks, newest last (spec §6, EVE-156): each corner, the plan before the click and the
   // plan the click left (read after its render). Backspace / Ctrl+Z undo the last click only while the
   // plan is still exactly what it left (K2) — a room named in between is never what gets undone.
-  const runTrail = useRef<{ nodeId: string; before: PlanState; after?: PlanState }[]>([]);
+  // `after` is read on the click's own render; null = the click left the plan as it was, so a later,
+  // unrelated edit never becomes the click's.
+  const runTrail = useRef<{ nodeId: string; before: PlanState; after?: PlanState | null }[]>([]);
   useLayoutEffect(() => {
     const top = runTrail.current[runTrail.current.length - 1];
-    if (top && !top.after && hist.present !== top.before) top.after = hist.present;
+    if (top && top.after === undefined) top.after = hist.present !== top.before ? hist.present : null;
   });
   // The rail's "שרטוט קירות", for the W key — the handler is defined below the effect that reads it.
   const startWallsRef = useRef<() => void>(() => {});
@@ -1310,6 +1312,7 @@ export function HallsScreen() {
   /** Backspace, and Ctrl+Z while drawing (spec §6, PlanCanvas onRemoveLastVertex): the trace's last
    *  point goes; a wall run's last click is undone (K2) and the run goes on from the corner before —
    *  at its first corner the run ends. */
+  const drawingOpen = !!region?.length || (mode === "walls" && !!runNodeId);
   const removeLastPoint = () => {
     if (region) {
       if (region.length) setRegion(region.slice(0, -1));
@@ -2195,9 +2198,11 @@ export function HallsScreen() {
                 the wall graph itself; this screen supplies only the zone tints beneath, the doors
                 above, and what a click means in the current mode. */}
           <PlanCanvas
-            onUndo={readOnly ? undefined : hist.undo}
+            // Mid-drawing the button is the keys' Backspace (spec §6, K2): the trace's last point, the
+            // run's last click; a plain history undo would leave the run going on from a gone corner.
+            onUndo={readOnly ? undefined : drawingOpen ? removeLastPoint : hist.undo}
             onRedo={readOnly ? undefined : hist.redo}
-            canUndo={hist.canUndo}
+            canUndo={hist.canUndo || drawingOpen}
             canRedo={hist.canRedo}
             mode={isSelectMode ? "edit" : "draw"}
             panTool={handTool || readOnly}

@@ -91,9 +91,11 @@ Rules for `PlanCanvas` and everything drawn on it (studio, /halls, the shape edi
   - **K6. Tab in the stage tool** moves between length and angle while either is typed; with nothing typed it stays EVE-66's flip when a close is offered.
   - **K7. The typed angle** is the canvas's convention (`wallAngleDeg` / `endpointFromLengthAngle`); an angle without a length takes the pointer's distance, and a typed angle skips the first-corner snap.
   - **Escape on /halls**, in order: the armed tool, the trace's points (it stays armed), the trace (back to select), the wall run, the draft zone, the walls tool. The shape editor's points go through `clearDrawing` (the drawing stays on), the tool through the modal's own cascade.
-  - **Left open.** The PlanCanvas toolbar's undo BUTTON on /halls still calls the history directly mid-run (the run then goes on from a corner that is gone); only the keys follow K2. The sail / swag keep no typed box (a tie is where it is tied).
+  - **The /halls toolbar's undo button** is the keys' Backspace while a trace has points or a wall run is open (`drawingOpen`), and enabled then; a plain history undo left the run going on from a corner that was gone. A click that leaves the plan as it was marks its step `after: null` on its own render, so a later, unrelated edit never becomes the click's. The sail / swag keep no typed box (a tie is where it is tied).
+  - **Every Backspace and Delete is the armed tool's** in the stage tool and the rod pane, even with nothing left to take (PR #174 review): the studio's window handler reads either as "delete the selection", and the selection is often what is being drawn on (a level on the selected stage, a rug's outline, a rod being redrawn). The first cut let Backspace with no point down, and Delete, fall through, and the third Backspace deleted the stage.
   - **How it breaks:**
     - Moving the drawing keys back to a bubble listener with deps: the shape editor's first Escape drops the tool again.
     - A host history listener that does not test `defaultPrevented`: one Ctrl+Z removes the point AND undoes the plan.
     - Keying the box on `outline.length` again: /halls, which draws through `drawFrom`, loses the box.
     - A Backspace in a wall run that always calls `hist.undo()`: an edit made mid-run (a name, a door) is taken back instead of the wall.
+    - A tool's key handler that returns on a Backspace or Delete it has no use for: the host deletes the selected item.

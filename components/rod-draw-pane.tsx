@@ -36,7 +36,6 @@ import { endpointFromLengthAngle } from "@/lib/studio/geometry";
 const MIN_ROD_MM = 300;
 /** …and an area smaller than this (0.1 m²) is a slip, not an area. */
 const MIN_AREA_MM2 = 100_000;
-/** How close (screen px) a click has to land on the first point to close an area — the canvas's own. */
 
 /** Where a point of a cloth lands (a sail's tie): the point, and whether it is TIED to something (a
  *  wall, a thing's corner — drawn as a ring) or stands on a post of its own. */
@@ -215,8 +214,13 @@ export function RodDrawPane({
           else setPts(next);
           setEntry(EMPTY_ENTRY);
         } else finish(pts);
-      } else if (e.key === "Delete" && pts.length && !entryOpen(entry)) setPts((cur) => cur.slice(0, -1));
-      else return;
+      } else if (e.key === "Backspace" || e.key === "Delete") {
+        // Every Backspace and Delete is the pane's while it is armed, even with nothing left to take
+        // (PR #174 review): the host's own handler would read one as "delete the selection". Delete
+        // is Backspace here, as it always was.
+        if (entryOpen(entry)) setEntry(entryKey(entry, "Backspace") ?? EMPTY_ENTRY);
+        else if (pts.length) setPts((cur) => cur.slice(0, -1));
+      } else return;
       e.preventDefault();
       e.stopPropagation();
     };

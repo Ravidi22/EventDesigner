@@ -1396,12 +1396,18 @@ export function CanvasStage({
         // ("Tab להפוך" on the pill), or the other way round could be (this way is refused — a
         // partition in it — and Tab must still bring the other back); otherwise Tab is the page's.
         setCloseFlip((f) => !f);
-      } else if (e.key === "Delete" && areaPts.length && !entryOpen(areaEntry)) {
-        // Delete as Backspace, as it always was here.
-        if (areaPts.length <= 1) setAreaStart(null);
-        setCloseFlip(false);
-        setAreaPts((p) => p.slice(0, -1));
-        setRoundDraft(null);
+      } else if (e.key === "Backspace" || e.key === "Delete") {
+        // Every Backspace and Delete is the tool's while it is armed, even with nothing left to take
+        // (PR #174 review): the studio's own handler would read one as "delete the selection", and
+        // the selection is often what is being drawn on (a level on the selected stage, a rug's
+        // outline). Delete is Backspace here, as it always was.
+        if (entryOpen(areaEntry)) setAreaEntry(entryKey(areaEntry, "Backspace") ?? EMPTY_ENTRY);
+        else if (areaPts.length) {
+          if (areaPts.length <= 1) setAreaStart(null);
+          setCloseFlip(false);
+          setAreaPts((p) => p.slice(0, -1));
+          setRoundDraft(null);
+        }
       } else return;
       e.preventDefault();
       e.stopPropagation();
