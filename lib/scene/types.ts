@@ -108,10 +108,15 @@ export const isPlantForm = (form: BloomForm): form is PlantForm => form.startsWi
  *  kind's default tone; a `texture` is one of the plan's materials drawn procedurally by the viewer
  *  at its real repeat (./materials.ts TEXTURE_REPEAT_MM) tinted by `colour`; an `image` is the
  *  designer's own picture and wins over `texture`, as on the plan. */
+/** A texture the ROOM draws: one of the plan's (lib/catalog/textures.ts), or `timber`, the scene's own —
+ *  solid furniture wood, no plank seams, its grain running along each part (a chair's frame and seat;
+ *  the plan's `wood` is a run of 180 mm floor planks). Never offered to a designer, never on the plan. */
+export type SceneTexture = Texture | "timber";
+
 export interface MaterialRef {
   colour: string;
   kind: MaterialKind;
-  texture?: Texture;
+  texture?: SceneTexture;
   image?: TextureImage;
   /** A STRETCHED `image` spread over this box (mm, centred on the body's own origin, plan x × plan y)
    *  rather than over the body's own extent — a rug's print cut by the rug's edge keeps its proportion

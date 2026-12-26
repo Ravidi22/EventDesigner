@@ -28,7 +28,8 @@ import { ROLE_CAPABILITIES } from "@/lib/team/types";
 import { studioSettingsActor } from "@/lib/team/role-guard";
 import { revalidateProduction, revalidateSettings, revalidateShell } from "@/lib/db/revalidate";
 import { studioSettings } from "@/lib/db/schema";
-import { ownedFileUrl, removeReplacedFile } from "@/lib/files/owned";
+import { ownedFileUrl } from "@/lib/files/owned";
+import { removeReplacedFile } from "@/lib/files/release";
 import { DEFAULT_FLOW, normalizeFlow, type MeetingStepId } from "@/lib/meeting/steps";
 import {
   DEFAULT_OFFSETS,

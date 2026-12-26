@@ -23,10 +23,10 @@ Shader compiles, not frames, are what make it slow. Reasons, history, how it bre
   - `frame.ts` is the ONE mapping into three: `toWorld` plan (x, y, z) → metres (x, z, y), `worldRotationY = −θ`. mm→m only in scene-geometry/scene-nodes.
   - Only `components/scene/` imports three / @react-three (`check:scene-boundary`).
   - No price reaches it: lib/scene, components/scene, app/(app)/scene and app/v are in `check:costs`' scan; `check:scene` asserts the fixture's secret price never appears.
-  - The mood is the viewer's, never the builder's. No table numbers in the room — the user asked. `quantity > 1` is drawn once; the ILLUSTRATED place settings are never counted — a table's own setting is real (place-settings rule).
+  - The mood is the viewer's, never the builder's. No table numbers in the room. `quantity > 1` is drawn once; the ILLUSTRATED place settings are never counted; a table's own is (place-settings rule).
   - The trusting reads (`lib/client-portal/reads.ts`, `lib/scene/reads.ts`, `lib/scene/share-read.ts`) are PLAIN modules: never "use server", never imported by a client component (`check:scene-share`). `/v` is a server component calling `sceneByToken` — no endpoint. One live link per event (`mintSceneLink` revokes the last).
   - The client's room and `/v` go through ONE view (`client-scene-view.tsx`) and ONE server assembly (`clientSceneFor`, `lib/scene/reads.ts`). `check:flowers` is the catalog's; the scene's is `check:scene-flowers`.
-  - The light COUNT never changes across moods (lights go dark, never unmounted or invisible); the point-light pool is the profile's FULL size whenever there is any emitter (`CAPABLE.pointLights`, `EmitterLights`) — never sized by the content.
+  - The light COUNT never changes across moods (lights go dark, never unmounted or invisible); the point-light pool is the profile's FULL size whenever there is any emitter (`CAPABLE.pointLights`, `EmitterLights`), never content-sized.
   - `FrameGate` holds the loop at "never" until `gl.compileAsync`; the environment is set in a LAYOUT effect and tone mapping in the Canvas `gl` props so nothing recompiles after it. `gl.debug.checkShaderErrors` stays off. MaterialKind `petal` is never physical.
   - The camera's frame callback runs FIRST (`CAMERA_FIRST`).
   - A stage's platform is its OUTLINE (lib/scene/stage.ts): one slab per surface, only a sunk flight's recess cut out (`recessHole`) — never deck by deck.
@@ -41,7 +41,7 @@ Shader compiles, not frames, are what make it slow. Reasons, history, how it bre
   - The build SETTLES (`SETTLE_MS`) and never runs while a pointer button is held; a hidden pane builds nothing.
   - Closing HIDES (`SceneViewerProps.hidden` → `FrameGate` "never") and never unmounts (the `sceneMounted` latch): shaders compile once per GL context. The viewer sits behind a `memo` (`PaneViewer`).
   - The camera FOLLOWS the selection (`focusViewpoint`, `lib/scene/focus.ts`, `check:scene-focus`): the viewpoint's id IS the sorted selection; a camera orbited away by hand (`onLeave`) is left alone until the selection changes; positions are read off the SETTLED drawing.
-  - It is a CARD, not a pane: no split layout; a stored "split" is read as the card. It may cover the in-plan list but never the catalog rail — the user asked. The arithmetic is `lib/studio/scene-card.ts` (`check:scene-card`); both gestures are `startPointerGesture`, write the preference ONCE on release and never re-render the studio.
+  - It is a CARD, not a pane: no split layout; a stored "split" is read as the card. It may cover the in-plan list, never the catalog rail. The arithmetic is `lib/studio/scene-card.ts` (`check:scene-card`); both gestures are `startPointerGesture`, write the preference ONCE on release and never re-render the studio.
 
 - **The 3D export is pictures and video made in the designer's browser (2026-12-03).**
   - Designer-only, desktop: never the meeting, the client's view or `/v`; crew sees no export doors (`SceneScreen crew`).
@@ -69,7 +69,6 @@ Shader compiles, not frames, are what make it slow. Reasons, history, how it bre
   - Rounded edges are a PART field (`bevelMm` on `box`/`extrude`): outline and height stay exact (`bevelFor`), never with holes; in the geometry signature.
   - `DEFAULT_FOV_DEG` is 45; a saved viewpoint keeps its own `fovDeg`.
   - An upright canvas steps back, not stretches: `fitFov` stops at `FIT_FOV_MAX_DEG` 75, then `uprightEye` moves the export's eye and the client's LANDING (`stepBackUpright`), never the designer's or mid-orbit.
-  - `check:item-parity`'s baseline was rewritten for contacts and bevels only.
 - **Indoor light, round 2 of the 3D realism plan (2026-12-10, EVE-109–111; DECIDEs 3a, 4a).**
   - ONE rig per mood (`components/scene/light-rig.ts`, pure, `check:scene-viewer`): a sun outdoors and a house light under a roof, the same directional light (3a). `blendRig(rig, t)` is the whole difference — uniforms only, the light count never changes.
   - The CAMERA chooses (4a): `indoorTarget` is 1 when the eye is under a ceiling, or above every ceiling looking down onto a roofed floor; the rig fades over `INDOOR_FADE_S` 0.5 s in `useFrame`, dt clamped.
@@ -85,3 +84,4 @@ Shader compiles, not frames, are what make it slow. Reasons, history, how it bre
 - **A large hall's rebuild, round 5 (2026-12-11, EVE-116; no worker yet).** `laySettings` asks only seats within 2×`REACH_MM`; `floorUnder`/`floorZ` ask a box first. Output must stay bit-identical (`check:tableware`, `check:elevation`).
 - **Supplier fidelity, round 1 — the regressions (2026-12-18).** A see-through surface (`seeThrough`, under `SEE_THROUGH` 0.6) casts a PARTIAL shadow, never none (`shadowShare`). A merged body colours every piece if any does; `check:scene-geometry-sweep` builds every supplier body.
 - **Supplier fidelity, round 2a (2026-12-19).** Lit shades are `lit` (glow, albedo by mood). Physical glass only via `SceneViewer physicalGlass` (3b) on a `transmission` device; it writes no depth. Lights open in the studio.
+- **A product's own room by day (2026-12-25, QA cycle 3 R7).** `rigOf` → `PRODUCT_DAY` (no sky env); `envMapIntensity` is dead (three 0.186).
