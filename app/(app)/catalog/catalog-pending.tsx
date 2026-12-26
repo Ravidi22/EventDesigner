@@ -3,7 +3,8 @@
 import { PAGE_GUTTER } from "@/components/page-gutter";
 import { usePref } from "@/components/use-pref";
 import { VirtualGrid } from "@/components/virtual-grid";
-import { CATALOG_SORT_IDS } from "@/lib/catalog/order";
+import { CATALOG_SORT_IDS, shownSort } from "@/lib/catalog/order";
+import { useRoleCan } from "@/components/studio-role-context";
 import { Filters, EMPTY_FILTERS } from "./filters";
 import { ProductCardSkeleton } from "./product-card";
 
@@ -35,7 +36,10 @@ export function CatalogSkeletonRegion({ layout }: { layout: "grid" | "list" }) {
  *  would be lost when the page's own copy takes over (spec DECIDE 1). */
 export function CatalogPending() {
   const [view] = usePref("catalog.view", "grid", ["grid", "list"] as const);
-  const [sort] = usePref("catalog.sort", "newest", CATALOG_SORT_IDS);
+  const [remembered] = usePref("catalog.sort", "newest", CATALOG_SORT_IDS);
+  // As the page's own bar shows it (EVE-192): a price sort is newest to a role with no prices.
+  const priced = useRoleCan("money");
+  const sort = shownSort(remembered, priced);
   return (
     <div className={PAGE_GUTTER} inert aria-busy="true">
       <Filters
@@ -53,6 +57,7 @@ export function CatalogPending() {
         onSearchChange={noop}
         sort={sort}
         onSortChange={noop}
+        priced={priced}
         pending
       />
       <CatalogSkeletonRegion layout={view} />

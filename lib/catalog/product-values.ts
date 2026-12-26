@@ -9,6 +9,7 @@
 //   spareRateFor   — the פחת a row stores for a typed one: 0 is an answer ("no פחת") that differs from
 //                    the category's 10%, never the same thing as leaving it blank.
 //   sameDraft      — whether the drawer holds changes a close would throw away.
+//   stockCountChanged — whether its save carries a stock count to write (EVE-192).
 //
 // Held by lib/catalog/product-rules.ts's self-check: npm run check:product-rules
 import type { Product, Variant } from "./types";
@@ -35,6 +36,12 @@ const finite = (v: unknown): v is number => typeof v === "number" && Number.isFi
 const absent = (v: unknown) => v === undefined || v === null;
 const inRange = (v: unknown, max: number) => finite(v) && v >= 0 && v <= max;
 
+/** What is wrong with a stock count — a whole number, 0 or more — or null. Asked by productProblem
+ *  and by the stock-only save crew makes (saveStockCount, EVE-182). */
+export function stockQtyProblem(v: unknown): string | null {
+  return Number.isInteger(v) && inRange(v, MAX_STOCK) ? null : "הכמות במלאי היא מספר שלם - 0 או יותר.";
+}
+
 /** What is wrong with a row's NUMBERS, in words the designer can act on — or null. One answer, the
  *  first: the drawer shows it and stays open, an import refuses the line with it, the server refuses
  *  the write with it. (The SHAPE of the row — an id, a name, a category — is lib/catalog/actions.ts
@@ -46,7 +53,10 @@ export function productProblem(p: Product): string | null {
     if (!inRange(v, MAX_SIZE_MM)) return `${SIZE_WORD[key]} לא תקין - מספר בין 0 ל־${(MAX_SIZE_MM / 10).toLocaleString("he-IL")} ס״מ.`;
   }
   if (!absent(p.clearanceMm) && !inRange(p.clearanceMm, MAX_SIZE_MM)) return "מרחק הביטחון לא תקין - מספר, 0 או יותר.";
-  if (!absent(p.stockQty) && !(Number.isInteger(p.stockQty) && inRange(p.stockQty, MAX_STOCK))) return "הכמות במלאי היא מספר שלם - 0 או יותר.";
+  if (!absent(p.stockQty)) {
+    const stock = stockQtyProblem(p.stockQty);
+    if (stock) return stock;
+  }
   if (!absent(p.spareRate) && !(Number.isInteger(p.spareRate) && inRange(p.spareRate, 100))) return "הפחת הוא אחוז שלם בין 0 ל־100.";
   if (!absent(p.unitPrice) && !inRange(p.unitPrice, MAX_PRICE)) return "המחיר לא תקין - מספר, 0 או יותר.";
   if (!absent(p.costPrice) && !inRange(p.costPrice, MAX_PRICE)) return "העלות לא תקינה - מספר, 0 או יותר.";
@@ -92,4 +102,11 @@ const canonical = (v: unknown): string =>
 /** Is draft `a` the same row as `b`? */
 export function sameDraft(a: Product, b: Product): boolean {
   return a === b || canonical(a) === canonical(b);
+}
+
+/** Did the drawer change the stock count — its draft against the row it opened on (EVE-192)? What it
+ *  tells saveProduct (`SaveProductOptions.stockChanged`): an unchanged count is not written over the
+ *  one crew may have saved meanwhile. 0 and absent are the same answer, "not counted". */
+export function stockCountChanged(draft: Pick<Product, "stockQty">, opened: Pick<Product, "stockQty">): boolean {
+  return (draft.stockQty || null) !== (opened.stockQty || null);
 }

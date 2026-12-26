@@ -17,21 +17,14 @@ import type { PlanWrites } from "@/lib/colour/live-writes";
 import type { ElementStyle } from "@/lib/element-style";
 import type { Border } from "@/lib/catalog/border";
 import type { ClothPart } from "@/lib/catalog/cloth";
-import { dispatchAll, gestureEnd, gestureFrame, type Action, type History } from "@/lib/design-document/actions";
+import { dispatchAll, gestureEnd, gestureFrame, type Action } from "@/lib/design-document/actions";
+import { closeGesture, type DesignHistory } from "./sketch-history";
+
+export type { DesignHistory } from "./sketch-history";
 
 /** What one edit of a studio colour field is: the actions of ONE step (several tables, a block's
  *  cloths), run together. */
 export type DesignEdit = readonly Action[];
-
-/** The part of studio-screen's history the writes use. `update` is its `setHistory` (an updater runs
- *  later, at render). `gesture` is its `gestureOpen`: whether a gesture's entry is open, shared with
- *  the sketch's own drags (`act`, `drag`, `endDrag`, `batch`) and decided BEFORE `update` is called,
- *  never inside the updater. `tidy` is what an edit's end settles (`prunePerches`). */
-export interface DesignHistory {
-  update: (next: (h: History) => History) => void;
-  gesture: { current: boolean };
-  tidy: (h: History) => History;
-}
 
 /** The drawing's colour edits: a pick is ONE entry (several actions as one, `dispatchAll`), a drag's
  *  frames go through `gestureFrame` (the first opens ONE entry even when it changes nothing, every
@@ -41,8 +34,8 @@ export interface DesignHistory {
 export function designWrites(hist: DesignHistory): PlanWrites<DesignEdit> {
   return {
     apply: (actions) => {
-      hist.gesture.current = false;
-      hist.update((h) => hist.tidy(dispatchAll(h, actions)));
+      const end = closeGesture(hist);
+      hist.update((h) => hist.tidy(dispatchAll(end(h), actions)));
     },
     live: (actions) => {
       const open = hist.gesture.current;

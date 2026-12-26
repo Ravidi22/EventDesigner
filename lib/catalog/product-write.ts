@@ -6,9 +6,15 @@
 // as something a browser could try to hand in. They take no organisation id — each asks
 // currentOrg()/currentActor() itself, like every action — so a caller cannot point them at another
 // business; ./actions.ts wraps them as the public endpoints.
+//
+// ⚠ AND NEVER CREW (EVE-182, Ravid 2026-12-25): each starts with catalogActor() (lib/team/role-guard.ts),
+// so a role that does not edit the catalog is refused by a throw whoever calls — the drawer's save, the
+// CSV import, an AI app's tools (whose connection crew is refused anyway, lib/ai-connections/rules.ts).
+// The one write crew makes is the stock count alone (saveStockCount in ./actions.ts), not one of these.
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { currentActor, currentOrg } from "@/lib/db/org";
+import { currentActor } from "@/lib/db/org";
+import { catalogActor } from "@/lib/team/role-guard";
 import { revalidateCatalog } from "@/lib/db/revalidate";
 import { products, productVariants } from "@/lib/db/schema";
 import { ownedFileUrl, removeReplacedFile } from "@/lib/files/owned";
@@ -104,8 +110,11 @@ class ProductChangedMeanwhile extends Error {}
  *  documents it). `{ error }` for a refusal the person can act on; a request no form could have sent
  *  throws. `unchangedSince` (the row's updatedAt as the caller read it) makes it an OPTIMISTIC write:
  *  if the row was saved since, nothing is written and the answer is PRODUCT_CHANGED_REFUSAL — an AI's
- *  read-modify-write must not silently undo a person's save in the drawer (PR #53 review). */
-export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts: { unchangedSince?: string } = {}): Promise<{ ok: true } | { error: string }> {
+ *  read-modify-write must not silently undo a person's save in the drawer (PR #53 review).
+ *  `keepStock` leaves an EXISTING row's stock count as the database holds it (EVE-192, saveProduct's
+ *  `stockChanged`): crew counts the shelf on its own, and a drawer left open must not write its old
+ *  count back. A new row is inserted with its count either way. */
+export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts: { unchangedSince?: string; keepStock?: boolean } = {}): Promise<{ ok: true } | { error: string }> {
   assertProduct(input);
   // A STRUCTURED arrangement (./flower-structure.ts): its stems cleaned against its lines, and what they
   // say written over what was sent — each line's count, the stem total, the size (DECIDEs 6, 16). Here,
@@ -114,7 +123,7 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
   // cleaned the same way the studio cleans one it reads out of the catalog.
   // …and a setting piece's design (EVE-147): only the fields and values its kind knows.
   const product = withCleanPieceDesign(withCleanSetting(withStructure(input)));
-  const organizationId = await currentOrg();
+  const { organizationId } = await catalogActor();
   // The numbers a row cannot be stored with (./product-values.ts): a stock count of 2.5 or a פחת of
   // 7.5 (integer columns), a negative or absurd size, a price that is no price. The column would
   // refuse them with an error nobody is shown (QA PR-2, PR-9).
@@ -163,6 +172,10 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
   // Compared to the millisecond: a JS date carries no more, and the column's own default (now()) does.
   const since = opts.unchangedSince ? new Date(opts.unchangedSince) : null;
   if (since && Number.isNaN(since.getTime())) throw new Error("unchangedSince must be a date");
+  // The UPDATE's columns: the row, less its stock count when this save did not change it (EVE-192).
+  const { stockQty: _stock, ...rowButStock } = row;
+  void _stock;
+  const updated = opts.keepStock ? rowButStock : row;
   try {
     await db().transaction(async (tx) => {
       const written = await tx
@@ -174,7 +187,7 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
           setWhere: since
             ? and(eq(products.organizationId, organizationId), sql`date_trunc('milliseconds', ${products.updatedAt}) = ${since.toISOString()}::timestamptz`)
             : eq(products.organizationId, organizationId),
-          set: { ...row, updatedAt: new Date() },
+          set: { ...updated, updatedAt: new Date() },
         })
         .returning({ id: products.id });
       // An id that is ANOTHER organisation's row: the scoped upsert updated nothing — and the shades
@@ -216,7 +229,7 @@ export async function writeNewProducts(list: Product[], afterWrite?: AfterWrite)
   if (!Array.isArray(list)) throw new Error("list must be an array");
   list.forEach(assertProduct);
   if (list.length === 0) return;
-  const { organizationId, organizationKind } = await currentActor();
+  const { organizationId, organizationKind } = await catalogActor();
   // The import screen refuses these rows by name (lib/catalog/csv.ts parseCsvImport); this is a
   // request that skipped it.
   if (organizationKind !== "supplier" && list.some((p) => isBuiltInCategory(p.category) || isSupplierCategory(p.category))) {
@@ -258,7 +271,7 @@ export async function writePhoto(
 ): Promise<{ productName: string; shadeName?: string } | null> {
   assertId(target.productId, "productId");
   if (target.shadeId !== undefined) assertId(target.shadeId, "shadeId");
-  const organizationId = await currentOrg();
+  const { organizationId } = await catalogActor();
   // What is STORED is what ownedFileUrl hands back: an absolute local URL comes back relative.
   const stored = ownedFileUrl(url, organizationId);
   if (!stored) throw new Error("the photo is not one of this business's files");

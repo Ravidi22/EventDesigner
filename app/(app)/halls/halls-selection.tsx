@@ -68,7 +68,7 @@ import { SegmentedToggle } from "@/components/plan-canvas";
 import { ALIGN_LABEL, needsThree, type AlignOp } from "@/lib/studio/align";
 import { bulgeDepthMm, doorFrame, maxBulgeDepthMm, polygonAreaMm2, wallAngleDeg, wallLengthMm } from "@/lib/studio/geometry";
 import { ringSpecOf, uShapeBandOf } from "@/lib/studio/footprint";
-import type { ElementStyle } from "@/lib/element-style";
+import { sharedStyle, type ElementStyle, type StyleChange, type StyleKey } from "@/lib/element-style";
 import { MAP_SHAPES, SHAPE_LABEL } from "@/lib/catalog/types";
 import { climbRunMm, isClimb } from "@/lib/venues/climb";
 import { seatingChair, seatingCount, seatingOf, seatingPatch } from "@/lib/venues/seating";
@@ -492,15 +492,21 @@ export function HallsSelection({
 
 
   // `tintOnly` for what is drawn as a picture (a lawn, a palm): its drawing reads the fill as its
-  // tint and has no line to style, so the line rows did nothing there.
-  const styleGroup = (style: ElementStyle | undefined, write: (style: ElementStyle | undefined) => StructureEdit, tintOnly = false) =>
+  // tint and has no line to style, so the line rows did nothing there. `mixed` for a multi-selection
+  // (EVE-187): `style` is what its features share, and each field they differ on reads as mixed.
+  const styleGroup = (
+    style: ElementStyle | undefined,
+    write: (style: ElementStyle | undefined, change: StyleChange) => StructureEdit,
+    tintOnly = false,
+    mixed?: ReadonlySet<StyleKey>,
+  ) =>
     G(
       "look",
       Palette,
       "מראה",
-      style?.fill ? <Swatch color={style.fill} size={12} /> : "ברירת מחדל",
+      mixed?.has("fill") ? "שונים" : style?.fill ? <Swatch color={style.fill} size={12} /> : "ברירת מחדל",
       <>
-        <StyleFields style={style} {...styleWrites(writes, write)} strokeWidthDefault={1.25} fillOnly={tintOnly} fillLabel={tintOnly ? "גוון" : undefined} />
+        <StyleFields style={style} {...styleWrites(writes, write)} mixed={mixed} strokeWidthDefault={1.25} fillOnly={tintOnly} fillLabel={tintOnly ? "גוון" : undefined} />
         {tintOnly && <Note>הגוון מחליף את הצבע של החומר עצמו. ניקוי השדה מחזיר את הצבע המקורי.</Note>}
       </>,
     );
@@ -576,7 +582,12 @@ export function HallsSelection({
               ariaLabel="סוג הקירות" fill
             />,
           ),
-        features.length > 0 && styleGroup(features[0].style, featuresStyleWrite(features.map((f) => f.id))),
+        // The look of all of them (EVE-187): what they share shows, a field they differ on reads as
+        // mixed, and a change writes that field alone onto each one's own style.
+        features.length > 0 && (() => {
+          const look = sharedStyle(features.map((f) => f.style));
+          return styleGroup(look.style, featuresStyleWrite(features.map((f) => f.id)), false, look.mixed);
+        })(),
         zoneGroup,
       ]);
     return (

@@ -17,6 +17,18 @@ export function blurValue(text: string, value: number, edited: boolean, clamp: (
   return Number.isFinite(parsed) ? clamp(parsed) : value;
 }
 
+/** What ArrowUp (1) / ArrowDown (-1) commit: a step from the number in the box; in a box with none,
+ *  from `emptyValue` when it is empty and one is given, else from `value`. NOTHING (null) in a `mixed`
+ *  box with no number typed: the members of a multi-selection differ on it, so there is none to step
+ *  from, and stepping from `value` (only a stand-in there) wrote it onto every member (EVE-187's
+ *  review). */
+export function nudged(text: string, value: number, dir: 1 | -1, step: number, clamp: (n: number) => number, empty: { emptyValue?: number; mixed?: boolean } = {}): number | null {
+  const current = parseFloat(text);
+  if (Number.isFinite(current)) return clamp(current + dir * step);
+  if (empty.mixed) return null;
+  return clamp((empty.emptyValue !== undefined && text.trim() === "" ? empty.emptyValue : value) + dir * step);
+}
+
 // Tailwind resolves conflicting utilities (e.g. h-10 vs h-7) by their order in the generated
 // stylesheet, not by where they land in a className string — so a caller can never shrink
 // controlClassName's fixed h-10 by appending a smaller h-* class. A compact variant needs its own
@@ -58,6 +70,7 @@ export function NumberField({
   onEmpty,
   emptyValue,
   blank = false,
+  mixed = false,
 }: {
   label?: string;
   value: number;
@@ -100,17 +113,23 @@ export function NumberField({
    *  typed is committed even when it equals `value` — for a field where every number, 0 included, is a
    *  real answer (a part's typed rise), so `hideZero`'s 0 cannot be the "not stated" sentinel. */
   blank?: boolean;
+  /** The members of a multi-selection differ on this number (EVE-187): the box is empty at rest and
+   *  reads "—" (unless a placeholder is given), a number typed reaches every member even when it
+   *  equals `value` (a stand-in here, as with `blank`), and ArrowUp/ArrowDown do nothing until one is
+   *  typed (`nudged`). */
+  mixed?: boolean;
 }) {
+  const empty = blank || mixed;
   const focused = useRef(false);
   // Typed (or nudged) since the focus — only then does a blur commit (blurValue).
   const edited = useRef(false);
-  const display = (v: number) => (blank || (hideZero && v === 0) ? "" : format(v, decimals));
+  const display = (v: number) => (empty || (hideZero && v === 0) ? "" : format(v, decimals));
   const [text, setText] = useState(() => display(value));
 
   useEffect(() => {
     if (!focused.current) setText(display(value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, decimals, hideZero, blank]);
+  }, [value, decimals, hideZero, empty]);
 
   const clamp = (n: number) => {
     let v = n;
@@ -123,7 +142,7 @@ export function NumberField({
     focused.current = false;
     // An emptied box — and, in a `blank` box, anything that is not a number ("-", "."): its `value` is
     // only a stand-in, so a stray sign must not commit it as if it were typed.
-    if (edited.current && (onEmpty || blank) && (text.trim() === "" || (blank && !Number.isFinite(parseFloat(text))))) {
+    if (edited.current && (onEmpty || empty) && (text.trim() === "" || (empty && !Number.isFinite(parseFloat(text))))) {
       edited.current = false;
       setText("");
       onEmpty?.();
@@ -132,13 +151,12 @@ export function NumberField({
     const next = blurValue(text, value, edited.current, clamp);
     edited.current = false;
     setText(display(next ?? value));
-    if (next !== null && (blank || next !== value)) onChange(next);
+    if (next !== null && (empty || next !== value)) onChange(next);
   };
 
   const nudge = (dir: 1 | -1) => {
-    const current = parseFloat(text);
-    const base = Number.isFinite(current) ? current : emptyValue !== undefined && text.trim() === "" ? emptyValue : value;
-    const next = clamp(base + dir * step);
+    const next = nudged(text, value, dir, step, clamp, { emptyValue, mixed });
+    if (next === null) return;
     edited.current = true;
     setText(display(next));
     onChange(next);
@@ -172,7 +190,7 @@ export function NumberField({
       inputMode="decimal"
       dir="ltr"
       value={text}
-      placeholder={placeholder}
+      placeholder={placeholder ?? (mixed ? "—" : undefined)}
       disabled={disabled}
       aria-label={ariaLabel}
       onFocus={() => {

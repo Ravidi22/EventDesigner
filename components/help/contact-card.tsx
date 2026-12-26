@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Check, Mail } from "lucide-react";
-import { Button, buttonClassName } from "@/components/button";
+import { Button, buttonClass } from "@/components/button";
 import { TextField } from "@/components/text-field";
 import { sendHelpMessage } from "@/lib/help/actions";
 import { MESSAGE_MAX, reachable, type Support } from "@/lib/help/support";
@@ -13,7 +13,7 @@ import { MESSAGE_MAX, reachable, type Support } from "@/lib/help/support";
 // panel of /settings (app/(app)/settings/help-section.tsx).
 export function ContactCard(props: { support: Support; email: string }) {
   return (
-    <section aria-labelledby="help-contact" className="rounded-md bg-surface p-5 shadow-floating">
+    <section aria-labelledby="help-contact" className="rounded-lg card p-5">
       <h2 id="help-contact" className="mb-1 text-base font-bold text-ink">
         כתבו לנו
       </h2>
@@ -28,7 +28,7 @@ export function Contact({ support, email }: { support: Support; email: string })
     <>
       <p className="text-sm leading-relaxed text-ink-soft">משהו לא עובד, או שחסר לכם משהו? כתבו לנו מה ניסיתם לעשות ובאיזה מסך.</p>
       {support.email && (
-        <a href={`mailto:${support.email}`} className={"mt-4 " + buttonClassName(support.form ? "outline" : "primary", "md")}>
+        <a href={`mailto:${support.email}`} className={"mt-4 " + buttonClass(support.form ? "outline" : "primary", "md")}>
           <Mail className="h-4 w-4" strokeWidth={1.75} aria-hidden />
           <span dir="ltr">{support.email}</span>
         </a>

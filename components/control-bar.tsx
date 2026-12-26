@@ -23,7 +23,7 @@ export function ControlBar({
   className?: string;
 }) {
   return (
-    <div data-control-bar className={`mb-4 rounded-lg border border-border bg-surface px-4 py-3 ${className}`}>
+    <div data-control-bar className={`mb-4 rounded-lg card px-4 py-3 ${className}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-[1_1_352px] flex-wrap items-center gap-2">{start}</div>
         {end && <div className="ms-auto flex h-10 shrink-0 items-center gap-1.5">{end}</div>}
@@ -57,11 +57,11 @@ export function FilterChip({
       aria-pressed={active}
       className={
         "inline-flex items-center gap-1.5 whitespace-nowrap rounded-pill border px-4 py-1.5 text-sm font-medium transition-colors " +
-        (active ? "border-accent bg-accent text-canvas" : "border-border bg-surface text-ink-soft hover:border-accent-line hover:text-ink")
+        (active ? "border-accent-line bg-accent-wash text-accent-deep" : "border-border bg-surface text-ink-soft hover:border-control-line-hover hover:text-ink")
       }
     >
       {children}
-      {count !== undefined && <span className={"nums text-xs font-semibold " + (active ? "text-canvas" : "text-muted")}>{count}</span>}
+      {count !== undefined && <span className={"nums text-xs font-semibold " + (active ? "text-accent-deep" : "text-muted")}>{count}</span>}
     </button>
   );
 }

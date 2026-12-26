@@ -15,8 +15,8 @@ import { Skeleton, SkeletonText } from "@/components/skeleton";
 export type MenusTab = "dishes" | "packages";
 
 /** The cards' frames — shared with the skeletons below so the two cannot drift (spec §3.2). */
-export const DISH_CARD_FRAME = "relative flex flex-col rounded-lg border border-border bg-surface p-2";
-export const PACKAGE_CARD_FRAME = "relative flex flex-col rounded-lg border border-border bg-surface p-4";
+export const DISH_CARD_FRAME = "relative flex flex-col rounded-lg card p-2";
+export const PACKAGE_CARD_FRAME = "relative flex flex-col rounded-lg card p-4";
 
 /** The screen's bar: the two tabs, "הצג ארכיון (n)" when there is an archive, the new-item button.
  *  With no menu yet the counts are bars and the archive toggle is not drawn (it may not exist, §3.3).

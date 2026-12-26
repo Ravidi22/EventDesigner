@@ -259,7 +259,7 @@ export function TeamSection({
         </p>
       </Panel>
 
-      <aside className="hidden w-[290px] shrink-0 rounded-md border border-border bg-surface xl:block" aria-label="מה כל תפקיד רואה">
+      <aside className="hidden w-[290px] shrink-0 rounded-lg card xl:block" aria-label="מה כל תפקיד רואה">
         <div className="border-b border-border-soft px-[18px] pb-2.5 pt-4">
           <h3 className="text-[15px] font-bold text-ink">מה כל תפקיד רואה</h3>
           <p className="mt-0.5 text-xs text-muted">המתחמים עצמם נקבעים לכל אדם בנפרד</p>
@@ -386,7 +386,7 @@ function InviteLink({ invite, emailEnabled, onDone }: { invite: Invite; emailEna
           href={whatsapp}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-pill bg-accent px-4 py-2 text-sm font-bold text-canvas transition-colors hover:bg-accent-hover"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-pill bg-cta px-4 py-2 text-sm font-bold text-on-cta transition-colors hover:bg-cta-hover"
         >
           <MessageCircle className="h-4 w-4" strokeWidth={1.8} />
           וואטסאפ
