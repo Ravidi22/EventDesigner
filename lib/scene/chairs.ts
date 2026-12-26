@@ -2202,7 +2202,6 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const sFrontY = fy - 4;
       const sBackY = ry + 8;
       const sMidY = (sFrontY + sBackY) / 2;
-      const sDepth = sFrontY - sBackY;
       // Seat rails connecting the 4 legs
       parts.push(
         tube([vec3(-fx, fy, seatBottom + 12), vec3(fx, fy, seatBottom + 12)], 12, vec3(0, 0, 0), frame, { smooth: false }),
@@ -2210,12 +2209,15 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
         tube([vec3(-fx, fy, seatBottom + 12), vec3(-rx, ry, seatBottom + 12)], 12, vec3(0, 0, 0), frame, { smooth: false }),
         tube([vec3(fx, fy, seatBottom + 12), vec3(rx, ry, seatBottom + 12)], 12, vec3(0, 0, 0), frame, { smooth: false }),
       );
-      // The woven cord seat: ONE block grown 12 mm out over the rails, the full seat depth (34 mm, so it
-      // hides them), its edge rolled (F).
+      // The woven cord seat: ONE block out to the rails' outer line (each rail's centre line + its 12 mm
+      // radius), the full seat depth (34 mm, so it hides them), its edge rolled (F). The leg tops stand
+      // through its corners.
       const sw = fx * 2 - 14;
-      const seatHw = sw / 2 + 12;
-      const seatTaper = 1 - ((sw / 2) * (1 - 0.14) + 12) / seatHw;
-      add("seat", { shape: "extrude", outline: { outline: roundedRect(seatHw, sDepth / 2 + 12, 28, sMidY, seatTaper) }, h: seatThick, at: vec3(0, 0, seatBottom), bevel: { mm: 12, segments: 4 }, material: body });
+      const seatHw = fx + 12;
+      const seatTaper = 1 - (rx + 12) / seatHw;
+      const seatFrontY = fy + 12;
+      const seatBackY = ry - 12;
+      add("seat", { shape: "extrude", outline: { outline: roundedRect(seatHw, (seatFrontY - seatBackY) / 2, 28, (seatFrontY + seatBackY) / 2, seatTaper) }, h: seatThick, at: vec3(0, 0, seatBottom), bevel: { mm: 12, segments: 4 }, material: body });
       // Rolled cord perimeter + 4 subtle diagonal envelope-weave ridge lines meeting at center
       const cordCorners = [
         vec3(-sw / 2 + 6, sFrontY - 6, seatZ),
