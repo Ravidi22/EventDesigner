@@ -109,7 +109,9 @@ export function Filters({
   onExportCsv?: () => void;
   searchValue: string;
   onSearchChange: (v: string) => void;
-  /** The catalog's order (lib/catalog/order.ts), remembered per device by the screen. */
+  /** The catalog's order (lib/catalog/order.ts) as the screen SHOWS it: remembered per device, and a
+   *  price sort already turned to newest when `priced` is false (shownSort, EVE-192), so this Select
+   *  and the list the screen sorts by it agree. */
   sort: CatalogSort;
   onSortChange: (sort: CatalogSort) => void;
   /** The rows have not arrived: the count is a bar in its place and there is nothing to export yet.
@@ -240,7 +242,7 @@ export function Filters({
 
           <div className="flex items-center gap-2">
             <Select
-              value={sorts.some((s) => s.id === sort) ? sort : "newest"}
+              value={sort}
               onChange={(v) => onSortChange(v as CatalogSort)}
               aria-label="מיון"
               options={sorts.map((s) => ({ value: s.id, label: s.label }))}

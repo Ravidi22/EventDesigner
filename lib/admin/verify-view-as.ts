@@ -372,6 +372,10 @@ async function main() {
     if (settingsRow?.designs?.length === 1) {
       const catalog = await asRequest(operator, viewId, () => outcome(() => fetchProducts()));
       check(Array.isArray(catalog) && catalog.some((p) => p.name === legacy.name), "under the view, a catalog with legacy designs reads, and shows them", catalog instanceof Error ? catalog.message : catalog.length);
+      // …as its OWNER reads it, prices and all: the view is the owner's, and crew's priceless copy
+      // (lib/catalog/price-strip.ts, EVE-182) must not be what the operator is handed (EVE-192).
+      const priced = Array.isArray(catalog) ? catalog.find((p) => p.id === f.productId) : undefined;
+      check(priced?.unitPrice === 45, "…with the fixture row's price (45), as the owner reads it", priced ? priced.unitPrice : "no fixture row");
       const [still] = await database.select({ designs: studioSettings.tableDesigns }).from(studioSettings).where(eq(studioSettings.organizationId, f.orgA));
       check(still?.designs?.length === 1, "…without adopting them (the owner's own read will)");
       await database.update(studioSettings).set({ tableDesigns: null }).where(eq(studioSettings.organizationId, f.orgA));

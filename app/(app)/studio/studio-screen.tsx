@@ -28,7 +28,7 @@ import { BENCH_TABLE_DEPTH_MM, benchIsNumbered, benchSideRows, benchSpecOf, patc
 import { seatLookups } from "@/lib/studio/catalog-resolver";
 import { reservePlaces, seatCount } from "@/lib/design-document/seat-count";
 import { productById } from "@/lib/catalog/storage";
-import type { Composition, Product } from "@/lib/catalog/types";
+import type { Composition, Product, SaveProductOptions } from "@/lib/catalog/types";
 import { remapShadeKeys } from "@/lib/catalog/finish";
 import { useCatalog } from "@/lib/catalog/use-catalog";
 import { CATEGORIES, CATEGORY_BY_ID, DESIGN_PASS_GROUPS, anchorOf, categoryInPass, isRunner, isSettingPiece, passGroups, placesOnce, type CategoryGroupId } from "@/lib/catalog/categories";
@@ -7489,7 +7489,7 @@ export function StudioScreen({
         categories={drawerCategories}
         // Answered: the drawer closes once the row is saved, and stays open on the draft with the
         // reason when it is not (QA 2026-11-20, PR-2).
-        onSave={(p) => (drawer?.mode === "new" ? addProduct(p) : drawer?.mode === "composite" ? addComposite(p) : updateProduct(p))}
+        onSave={(p, options) => (drawer?.mode === "new" ? addProduct(p) : drawer?.mode === "composite" ? addComposite(p) : updateProduct(p, options))}
         // No onDelete: the drawer shows no delete from the studio (see `drawer`).
         onClose={() => {
           setDrawer(null);
@@ -7504,8 +7504,9 @@ export function StudioScreen({
   /** An existing row saved from the drawer. The canvas and the rail redraw from the catalog cache the
    *  save updates, so a new size or shade is on the plan the moment the drawer closes. A save that did
    *  not take answers why, and the drawer says it over the draft. */
-  async function updateProduct(p: Product): Promise<true | string> {
-    const answer = await saveCatalogRow(p);
+  async function updateProduct(p: Product, options?: SaveProductOptions): Promise<true | string> {
+    // Its stock count only when the drawer changed it (EVE-192, saveProduct).
+    const answer = await saveCatalogRow(p, options);
     if (answer === true) showHint(`${p.name} עודכן בקטלוג`);
     return answer;
   }

@@ -13,7 +13,9 @@ paths:
 
 The table-setting categories and the saved set (`place-settings`, recipe in `appearance.setting`) are `.claude/rules/place-settings.md`.
 
-The catalog's data rules: what a row is, which rows a studio may make, composites, flower specs, vessels, aisles. This is the short form: each rule's reasoning, history and "how it breaks" list is in `docs/decisions/catalog.md` under the same bold title — Grep for the title there and read that entry before changing the code it covers.
+The catalog's data rules: what a row is, which rows a studio may make, composites, flower specs, vessels, aisles. Why, history, how it breaks: `docs/decisions/catalog.md`, same bold titles.
+
+Writes start with `catalogActor()`; crew's one is `saveStockCount`; a row save keeps stock unless `stockChanged` (EVE-182/192: rules/billing.md).
 
 - **The built-in kit (2026-11-07, spec docs/superpowers/specs/2026-11-07-built-in-kit-design.md; the user: "some elements don't need an option to create products from them — one built-in product… created at the user's creation, after it fully customisable, he can add a price, shades").**
   - Built-ins are base-library rows marked `builtIn: true` (`STANDARD_KIT`), installed for STUDIOS only. `Product.builtIn` is DERIVED from the row's id (`markBuiltIns`): never stored, never set for a supplier.
