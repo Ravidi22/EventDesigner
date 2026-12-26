@@ -45,6 +45,17 @@ export function drawKey(e: KeyLike, s: DrawKeyState): DrawKeyAction {
   return null;
 }
 
+/** What one click of a burst means to a point tool that finishes on a double-click (`detail` is the
+ *  click's count in its burst, MouseEvent.detail): the second click finishes the drawing that is
+ *  open, and every later click of the SAME burst (a triple-click's third) does nothing. That one
+ *  found the drawing just finished and started a new one on the very spot (EVE-204). A click after a
+ *  pause counts from 1 again and lays a point. */
+export type DrawClick = "point" | "finish" | "none";
+export function drawClick(detail: number, open: boolean): DrawClick {
+  if (detail >= 2 && open) return "finish";
+  return detail >= 3 ? "none" : "point";
+}
+
 /** A length and an angle being typed, and which of the two the digits go into. */
 export interface TypedEntry {
   length: string;

@@ -3528,8 +3528,10 @@ export function CanvasStage({
                     />
                   ))}
                   {labels}
-                  {/* The canvas's one join marker, over everything (components/join-marker.tsx). */}
-                  <ShowJoin show={ctx.showJoin} hit={hit ?? null} note={hit && along ? "Tab להפוך" : undefined} />
+                  {/* The canvas's one join marker, over everything (components/join-marker.tsx). Its
+                      "Tab להפוך" only while Tab flips: with digits typed, Tab is the box's and goes
+                      to the angle (entryKey), which the side's pill shows as it is typed (EVE-204). */}
+                  <ShowJoin show={ctx.showJoin} hit={hit ?? null} note={hit && along && !entryOpen(areaEntry) ? "Tab להפוך" : undefined} />
                 </g>
               );
             })()}
