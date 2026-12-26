@@ -376,7 +376,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
-      <div className="relative min-h-[60dvh] min-w-0 flex-1 overflow-hidden rounded-md bg-surface shadow-floating lg:min-h-0">
+      <div className="relative min-h-[60dvh] min-w-0 flex-1 overflow-hidden rounded-lg bg-surface shadow-card lg:min-h-0">
         <CanvasStage
           doc={doc}
           plan={plan}
@@ -487,7 +487,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
 
       {/* The side panel: where things stand, what changed, and sending it. Below the plan on a phone. */}
       <aside className="flex w-full shrink-0 flex-col gap-3 lg:w-[340px]">
-        <section className="rounded-md bg-surface p-4 shadow-floating">
+        <section className="rounded-lg bg-surface p-4 shadow-card">
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="text-sm font-bold text-ink">{mode === "view" ? "הסקיצה של המעצב" : mode === "sent" ? "נשלח למעצב" : "ההצעה שלכם"}</h2>
             {editing && <SaveLabel state={save} />}
@@ -580,7 +580,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
         )}
 
         {proposal && changes.length > 0 && (
-          <section className="rounded-md bg-surface p-4 shadow-floating">
+          <section className="rounded-lg bg-surface p-4 shadow-card">
             <h3 className="text-sm font-bold text-ink">מה שיניתם</h3>
             <ul className="mt-2 flex flex-col">
               {changes.map((c) => {

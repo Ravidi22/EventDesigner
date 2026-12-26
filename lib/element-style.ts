@@ -18,6 +18,41 @@ export interface ElementStyle {
   dash?: DashPattern; // named, not a raw array — survives JSON and the monochrome collapse; absent = "solid"
 }
 
+export type StyleKey = keyof ElementStyle;
+
+// Every key of a style, as a record so a key added to ElementStyle fails the build until it is here.
+const STYLE_KEYS = Object.keys({ fill: true, fillOpacity: true, stroke: true, strokeOpacity: true, strokeWidthPx: true, dash: true } satisfies Record<StyleKey, true>) as StyleKey[];
+
+/** What ONE edit of a look changed (EVE-187): the keys it set, and a key it takes away as present
+ *  with `undefined` (the fill's ✕, a dash set back to solid). StyleFields hands it to `onChange`
+ *  beside the whole style, so a multi-selection writes the change alone onto each one's own style. */
+export type StyleChange = Partial<ElementStyle>;
+
+/** `style` with `change` laid over it: a key the change sets is replaced, a key it takes away is
+ *  dropped, every other key stays as `style` has it. A style left with nothing is undefined, never a
+ *  stored `{}`. The style handed in is not written. */
+export function withStyleChange(style: ElementStyle | undefined, change: StyleChange): ElementStyle | undefined {
+  const next: ElementStyle = { ...style, ...change };
+  for (const k of Object.keys(next) as StyleKey[]) {
+    if (next[k] === undefined) delete next[k];
+  }
+  return Object.keys(next).length ? next : undefined;
+}
+
+/** What several styles show together (a multi-selection's look, EVE-187): `style` holds each key they
+ *  all have the same (absent on all of them counts as the same), and `mixed` names the keys they
+ *  differ on, a key absent on some of them included. */
+export function sharedStyle(styles: readonly (ElementStyle | undefined)[]): { style: ElementStyle | undefined; mixed: ReadonlySet<StyleKey> } {
+  const mixed = new Set<StyleKey>();
+  const shared: ElementStyle = {};
+  for (const k of STYLE_KEYS) {
+    const first = styles[0]?.[k];
+    if (styles.some((s) => s?.[k] !== first)) mixed.add(k);
+    else if (first !== undefined) (shared as Record<StyleKey, unknown>)[k] = first;
+  }
+  return { style: Object.keys(shared).length ? shared : undefined, mixed };
+}
+
 export type StyleMode = "screen" | "monochrome";
 
 export interface ResolvedStyle {

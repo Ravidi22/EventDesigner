@@ -17,7 +17,7 @@ export function CurtainStyleTiles({ value, tone, onPick, labelClassName }: { val
   if (!set) return null;
   const chosen = value ?? (set.styles[0] as CurtainStyle);
   const fill = tone ?? "#efe9df";
-  const ink = isDark(fill) ? "#ffffff" : "var(--color-ink)";
+  const ink = isDark(fill) ? "#ffffff" : "var(--color-item-ink)";
   return (
     <div>
       <span className={labelClassName ?? "mb-1 block text-xs font-medium text-ink-soft"}>{set.title}</span>

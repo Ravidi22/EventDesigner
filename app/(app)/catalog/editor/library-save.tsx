@@ -9,14 +9,14 @@
 // browser's implicit submission would send the drawer's form. No <form> here for the same reason.
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { BookmarkPlus } from "lucide-react";
-import { Button, buttonClassName } from "@/components/button";
+import { Button, buttonClass } from "@/components/button";
 import { Popover } from "@/components/popover";
 import { TextField } from "@/components/text-field";
 import { Tooltip } from "@/components/tooltip";
 
 // Button's `outline` at `sm` (components/button.tsx), worn by Popover's pill trigger — the panel is
 // Popover's, so the button that opens it has to be too.
-const OUTLINE_SM = `${buttonClassName("outline", "sm")} shrink-0 whitespace-nowrap`;
+const OUTLINE_SM = `${buttonClass("outline", "sm")} shrink-0 whitespace-nowrap`;
 
 const SAVED = "נשמר בספרייה";
 

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Compass } from "lucide-react";
+import { buttonClass } from "@/components/button";
 import { Wordmark } from "@/components/wordmark";
 
 // The root not-found catches two things: an explicit notFound() from any segment, and — because
@@ -14,12 +15,12 @@ import { Wordmark } from "@/components/wordmark";
 // is not a moment to celebrate. White card on the bg plane, one accent, one action.
 export default function NotFound() {
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center bg-bg px-6 py-16">
+    <main className="flex min-h-dvh flex-col items-center justify-center page-ground px-6 py-16">
       <Link href="/" aria-label="Eve - לדף הבית" className="mb-8">
         <Wordmark tone="solid" className="text-[34px]" />
       </Link>
 
-      <div className="w-full max-w-md rounded-lg bg-surface px-8 py-11 text-center shadow-floating">
+      <div className="w-full max-w-md rounded-lg bg-surface px-8 py-11 text-center shadow-card">
         <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-lg border border-border bg-canvas">
           <Compass className="h-7 w-7 text-accent" strokeWidth={1.5} />
         </div>
@@ -42,7 +43,7 @@ export default function NotFound() {
               own, so this one link is right in both cases. */}
           <Link
             href="/dashboard"
-            className="inline-flex items-center rounded-pill bg-accent px-5 py-2.5 text-sm font-bold text-canvas shadow-cta transition-colors hover:bg-accent-hover"
+            className={buttonClass("primary")}
           >
             חזרה ללוח הבקרה
           </Link>
