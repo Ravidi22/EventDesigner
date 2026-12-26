@@ -435,11 +435,14 @@ export async function importProducts(list: Product[]): Promise<Product[]> {
 export async function saveStockCount(productId: string, stockQty: number | null): Promise<{ products: Product[] } | { error: string }> {
   assertId(productId, "productId");
   if (stockQty !== null && typeof stockQty !== "number") throw new Error("stockQty must be a number or null");
-  const problem = stockQty === null ? null : stockQtyProblem(stockQty);
-  if (problem) return { error: problem };
+  // Who asks, before what is asked (EVE-196), as in every other action (writeProduct's order): the
+  // Hebrew `{ error }` is for a signed-in studio member who can correct the count. A signed-out POST
+  // of 2.5 used to be answered with it; it now throws "not signed in", like any other.
   const { organizationId, organizationKind } = await currentActor();
   // A request no screen makes: thrown, like the not-owned row below.
   if (organizationKind !== "studio") throw new Error("not allowed: only a studio's catalog keeps a stock count");
+  const problem = stockQty === null ? null : stockQtyProblem(stockQty);
+  if (problem) return { error: problem };
   const [row] = await db()
     .update(products)
     .set({ stockQty: stockQty || null, updatedAt: new Date() })

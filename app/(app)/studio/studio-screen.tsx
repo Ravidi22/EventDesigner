@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { amend, dispatch, initHistory, type Action, type History, type RetypedTable } from "@/lib/design-document/actions";
 import { designWrites } from "@/lib/studio/colour-writes";
-import { sketchEdits } from "@/lib/studio/sketch-history";
+import { settled, sketchEdits } from "@/lib/studio/sketch-history";
 import { dropOrphanPerches } from "@/lib/design-document/perch";
 import { keepTouching, typedWidth } from "@/lib/design-document/edge-touch";
 import { deleteSketchTemplate, fetchSketchTemplateContent, fetchSketchTemplates, saveSketchTemplate, setSketchPhoto } from "@/lib/studio/sketch-actions";
@@ -29,7 +29,7 @@ import { seatLookups } from "@/lib/studio/catalog-resolver";
 import { reservePlaces, seatCount } from "@/lib/design-document/seat-count";
 import { productById } from "@/lib/catalog/storage";
 import type { Composition, Product, SaveProductOptions } from "@/lib/catalog/types";
-import { remapShadeKeys } from "@/lib/catalog/finish";
+import { productCopy } from "@/lib/catalog/product-copy";
 import { useCatalog } from "@/lib/catalog/use-catalog";
 import { CATEGORIES, CATEGORY_BY_ID, DESIGN_PASS_GROUPS, anchorOf, categoryInPass, isRunner, isSettingPiece, passGroups, placesOnce, type CategoryGroupId } from "@/lib/catalog/categories";
 import { builtInRug } from "@/lib/catalog/built-in";
@@ -440,18 +440,13 @@ export function StudioScreen({
     },
     [catalog],
   );
-  /** A copy of a row, opened as a NEW one: fresh ids for it and every shade (see the catalog
-   *  screen's duplicateProduct — a copy must never alias the original's variants). */
+  /** A copy of a row, opened as a NEW one, built as the catalog's own "שכפול" builds it
+   *  (lib/catalog/product-copy.ts, EVE-196): fresh shade ids, their looks re-keyed, and not public,
+   *  not a marketplace copy, not counted on the shelf. It used to copy `...p` whole, so a row counted
+   *  40 made a copy counted 40 and procurement counted 80. No id until it is saved: the drawer mints
+   *  it (a drawer reads an id as "editing a saved row"). */
   const duplicateProduct = useCallback((p: Product) => {
-    // Every shade-keyed map of its appearance follows the new shade ids (DECIDE 29). The copy has no
-    // id until it is saved, so only the shades are mapped.
-    const variants = p.variants.map((v) => ({ ...v, id: uid() }));
-    const shadeIds: Record<string, string> = {};
-    p.variants.forEach((v, i) => (shadeIds[v.id] = variants[i].id));
-    setDrawer({
-      product: { ...p, id: "", name: `${p.name} (עותק)`, variants, appearance: p.appearance && remapShadeKeys(p.appearance, shadeIds) },
-      mode: p.composition ? "composite" : "new",
-    });
+    setDrawer({ product: productCopy(p, "", uid), mode: p.composition ? "composite" : "new" });
   }, []);
   // Resolved once for this whole event surface — the event, its document and its venue geometry.
   // `failed`: the read did not land — not "no event" (SK-2, see the early return before the canvas).
@@ -463,6 +458,19 @@ export function StudioScreen({
   // plan nobody drew. An event's real document is loaded below — a new one as beginEvent() wrote it:
   // empty, or the venue's own tables.
   const [history, setHistory] = useState<History>(() => initHistory(emptyDocument()));
+  // --- edits, and where one gesture ends ---------------------------------------------------------
+  //
+  // `act` is a discrete edit, `drag` a frame of a gesture still happening (the first frame opens ONE
+  // entry and every later one amends it), `endDrag` its end (it answers whether a gesture was open),
+  // `batch` several actions as one entry; `undoStep` / `redoStep` are Ctrl+Z / Ctrl+Y and the strip's
+  // pair, and `resetHistory` a drawing read afresh. They are built in lib (`sketchEdits`,
+  // lib/studio/sketch-history.ts) over this history and ONE gesture flag, which the colour picker's
+  // drags share (`designWrites`), so check:studio-colour-writes and check:sketch-history replay them
+  // over the real reducer. Declared here, beside the history, before anything uses them: the restore
+  // effects below call `resetHistory` (check:sketch-history reads that off the source).
+  const gestureOpen = useRef(false);
+  const sketch = useMemo(() => sketchEdits({ update: setHistory, gesture: gestureOpen, tidy: prunePerches }), []);
+  const { act, drag, endDrag, batch, undo: undoStep, redo: redoStep, reset: resetHistory } = sketch;
   // DERIVED, not state: the plane an event sits on is a pure function of its venue and zones, and
   // nothing on this screen edits it — the designer draws ON the walls, never the walls themselves
   // (that is /halls). Holding it in state meant an effect to fill it and a second copy to keep
@@ -804,17 +812,6 @@ export function StudioScreen({
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [saveState]);
 
-  // --- edits, and where one gesture ends ---------------------------------------------------------
-  //
-  // `act` is a discrete edit, `drag` a frame of a gesture still happening (the first frame opens ONE
-  // entry and every later one amends it), `endDrag` its end, `batch` several actions as one entry;
-  // `undoStep` / `redoStep` are Ctrl+Z / Ctrl+Y and the strip's pair, and `resetHistory` a drawing read
-  // afresh. They are built in lib (`sketchEdits`, lib/studio/sketch-history.ts) over this history and
-  // ONE gesture flag, which the colour picker's drags share (`designWrites`), so
-  // check:studio-colour-writes replays them over the real reducer.
-  const gestureOpen = useRef(false);
-  const sketch = useMemo(() => sketchEdits({ update: setHistory, gesture: gestureOpen, tidy: prunePerches }), []);
-  const { act, drag, endDrag, batch, undo: undoStep, redo: redoStep, reset: resetHistory } = sketch;
   /** A קאנט's sides, as the picker on the plan and the panel's "צדדים" pick them: sides of its RUN
    *  (kantRunIn). On a block that makes one outline they are the outline's, stored as shares of its
    *  box on every קאנט of the band at once (setKantBlockSides, EVE-160); on a table alone, its own
@@ -2367,14 +2364,19 @@ export function StudioScreen({
    *  either of them, only by a new landing. */
   const settleDrag = useCallback(
     (moved?: SelectionRef[]) => {
-      endDrag();
+      // Was the gesture still open at the release? Not when a Ctrl+Z (or Ctrl+Y, an edit, a fresh
+      // drawing) closed it and nothing moved after: then what it settles is a step of its own, or
+      // nothing, never folded into the step under the one taken back (EVE-194, `settled`).
+      const open = endDrag();
       const refs = moved ? docRefs(moved) : [];
       if (refs.length === 0) return;
-      setHistory((h) => {
+      setHistory((at) => settled(at, open, (h) => {
         const present = h.present;
         const s = floorStack(present, classifyStack);
         const boxes = stackBoxes(present, s);
-        const was = h.past[h.past.length - 1];
+        // Where the moved things stood before the gesture: the step under it. With none open, no
+        // gesture moved them since that step, so they stand where they are.
+        const was = open ? h.past[h.past.length - 1] : undefined;
         const before = new Map(boxes);
         if (was) {
           const arrangedWas = arrangedStructure(plan.structure, was);
@@ -2454,7 +2456,7 @@ export function StudioScreen({
           }
         }
         return prunePerches(next);
-      });
+      }));
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [endDrag, docRefs, plan.structure, stackBoxes, dressingIds],
