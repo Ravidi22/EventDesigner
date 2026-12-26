@@ -25,6 +25,8 @@ import {
 } from "@/lib/studio/geometry";
 import { snapPoint, constrainAngleDeg, gridStepMm, type GapGuide, type SnapBox, type SnapResult } from "@/lib/studio/snap";
 import { insidePolys } from "@/lib/studio/proximity";
+import { JOIN_MARK_PX, JOIN_SIDE_PX, joinIndex, lockOnto, snapJoin, type JoinIndex, type JoinReach, type JoinTarget, type TargetHit } from "@/lib/studio/joins";
+import { JoinMarkerLayer, type JoinMarkerHandle } from "@/components/join-marker";
 import { addTape, anchorAt, pruneTape, removeTape, resolveTape, tapeId, tapeReadout, type TapeAnchor, type TapeLookup, type TapeMeasurement, type TapeSegment } from "@/lib/studio/tape";
 import { isAdditiveClick, isTypingTarget, keyIsDialogs, keyIsPlanSpace, pointerFocusAt, spaceHold } from "@/lib/keyboard";
 import { cancelAllGestures, startPointerGesture, swallowNextClick } from "@/lib/studio/gesture";
@@ -124,6 +126,9 @@ export interface CanvasGuideBox {
   maxY: number;
 }
 
+/** DECIDE 1's reach at a zoom: corners and marks JOIN_MARK_PX, sides JOIN_SIDE_PX. */
+const joinReachAt = (mmPerPx: number): JoinReach => ({ markMm: JOIN_MARK_PX * mmPerPx, sideMm: JOIN_SIDE_PX * mmPerPx });
+
 const FOCUS_MS = 300; // long enough to read as travel between two places, short enough not to wait on
 const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
 
@@ -145,12 +150,26 @@ export interface CanvasLayerContext {
    *  own pointerup — a layer's pointer events bubble up to it — so this is for a gesture that ends
    *  some other way (a cancel, a key). */
   endSnap: () => void;
+  /** Put the guide lines out and leave the join marker lit: for a layer whose own snap lit guides
+   *  before it found a join (a join lights no guide), mid-gesture, so the marker never blinks. */
+  guidesOff: () => void;
   /** Whether the canvas's "הצגת מידות" is on — a host draws its own figures (an element's size, a
    *  door's distances) under the same switch the walls' lengths answer to. */
   dims: boolean;
   /** Open the canvas's right-click menu at a screen point with these rows — for a thing a layer
    *  draws that has verbs of its own (the fill tool's decks). Nothing opens for no rows. */
   openMenu?: (clientX: number, clientY: number, items: ContextMenuItem[]) => void;
+  /** The canvas's JOIN POINTS (lib/studio/joins.ts, EVE-155), for a layer that places a point of its
+   *  own (a rod, a stage's corner, a zone's point): where `raw` lands on another drawing's corner,
+   *  side middle, quarter point or side, within DECIDE 1's reach — null when none, when `free` (Alt),
+   *  or when the canvas has no `joinTargets`. Paints the canvas's one marker (or puts it out) unless
+   *  `paint: false`; `note` is added to its pill. `skip` leaves out the target being shaped (its id,
+   *  or an id it `uses`). The canvas puts the marker out at the gesture's pointerup and at `endSnap`. */
+  join: (raw: Point, opts?: { skip?: string; free?: boolean; note?: string; paint?: boolean }) => TargetHit | null;
+  /** Paint a hit the layer found itself (the area tool's landing on its start room); null puts it out. */
+  showJoin: (hit: TargetHit | null, note?: string) => void;
+  /** DECIDE 1's reach at the settled zoom: corners and marks 10 px, sides 6 px. */
+  joinReach: () => JoinReach;
 }
 export type CanvasLayer = ReactNode | ((ctx: CanvasLayerContext) => ReactNode);
 
@@ -420,6 +439,7 @@ export function PlanCanvas({
   gridColorClassName = "text-border",
   measureTargets,
   measureTargetById,
+  joinTargets,
   centerGuides,
   toolbarExtras,
   defaultDims,
@@ -594,6 +614,13 @@ export function PlanCanvas({
    *  (the studio: itemGeometry is cached per item object, so two lookups a frame cost nothing);
    *  without it the list is searched. */
   measureTargetById?: (id: string) => MeasureTarget | undefined;
+  /** The other drawings on this canvas, as JOIN TARGETS (lib/studio/joins.ts; EVE-155): a drawn
+   *  point, a dragged corner and the tape's ends land exactly on their corners, side middles, quarter
+   *  points and sides (Alt: free). Read lazily — at the first ask of a gesture, then kept for it — so
+   *  hand a getter over a CACHED list (lib/venues/join-targets.ts, lib/studio/sketch-joins.ts,
+   *  lib/catalog/shape-joins.ts): the same array while nothing changed is what keeps the index built
+   *  once. Omitted = no joins. */
+  joinTargets?: () => readonly JoinTarget[];
   /** The centre-line guides (the crosshair button): `plan` is the area whose middle matters — the
    *  event's zones, the hall — and `items` the selection's own boxes. Supplying this is what puts the
    *  button on the canvas at all. */
@@ -1116,7 +1143,7 @@ export function PlanCanvas({
   // during a group drag, just a plain shared offset — instead of only the one item under the
   // pointer. Falls back to the ordinary single-item move (with its own snapping) the rest of the
   // time, which is also what keeps a lone selection's drag exactly as precise as it always was.
-  const makeGroupAwareMove = (ref: SelectedRef, singleMove: (p: Point) => void): ((p: Point) => void) => {
+  const makeGroupAwareMove = (ref: SelectedRef, singleMove: (p: Point, mods?: { alt: boolean }) => void): ((p: Point, mods?: { alt: boolean }) => void) => {
     if (selected.length <= 1 || !isSel(ref.kind, ref.id) || !onMoveSelection) return singleMove;
     return (p) => {
       if (!groupDrag.current) {
@@ -1155,11 +1182,57 @@ export function PlanCanvas({
   // What a HOST's snap reads, as of the latest render — behind a ref so the snap handed to the
   // layers (layerCtx.snap) keeps one identity across renders and still sees the current plan. Read
   // only when a host gesture calls it, never during render.
-  const latest = useRef({ outline, graph, stage, bars, gridMm, mmPerPx });
+  const latest = useRef({ outline, graph, stage, bars, gridMm, mmPerPx, joinTargets });
   useLayoutEffect(() => {
-    latest.current = { outline, graph, stage, bars, gridMm, mmPerPx };
+    latest.current = { outline, graph, stage, bars, gridMm, mmPerPx, joinTargets };
   });
-  const snapDrag = (p: Point, opts?: { fixtureId?: string; vertexIdx?: number; graphNodeId?: string }): Point => {
+
+  // JOIN POINTS (lib/studio/joins.ts, spec 2026-11-20 §1; EVE-155). The host's targets are indexed
+  // once per gesture: the first ask after a press builds the index (joinIndex, itself memoised per
+  // array) and the gesture keeps it, so a drag that rewrites the document per frame rebuilds
+  // nothing; between gestures (a hover tool) the host's current array is asked. The marker is ONE,
+  // painted in place (components/join-marker.tsx) — never a setState per move — and put out at the
+  // gesture's pointerup.
+  const joinMarker = useRef<JoinMarkerHandle>(null);
+  const joinGesture = useRef<{ live: boolean; index: JoinIndex | null }>({ live: false, index: null });
+  const joinIndexNow = useCallback((): JoinIndex | null => {
+    const get = latest.current.joinTargets;
+    if (!get) return null;
+    const g = joinGesture.current;
+    if (!g.live) return joinIndex(get());
+    return (g.index ??= joinIndex(get()));
+  }, []);
+  const paintJoin = useCallback((hit: TargetHit | null, note?: string) => joinMarker.current?.show(hit, latest.current.mmPerPx, note), []);
+  const joinHost = useCallback(
+    (raw: Point, opts: { skip?: string; free?: boolean; note?: string; paint?: boolean } = {}): TargetHit | null => {
+      const index = opts.free ? null : joinIndexNow();
+      const hit = index ? snapJoin(raw, index, { ...joinReachAt(latest.current.mmPerPx), ...(opts.skip ? { skip: opts.skip } : {}) }) : null;
+      if (opts.paint !== false) paintJoin(hit, opts.note);
+      return hit;
+    },
+    [joinIndexNow, paintJoin],
+  );
+  useEffect(() => {
+    const end = () => {
+      if (!joinGesture.current.live) return;
+      joinGesture.current = { live: false, index: null };
+      joinMarker.current?.show(null, 1);
+    };
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    return () => {
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+    };
+  }, []);
+
+  const snapDrag = (p: Point, opts?: { fixtureId?: string; vertexIdx?: number; graphNodeId?: string; alt?: boolean }): Point => {
+    // A dragged corner lands on another drawing's join point first (a fixture's body drag never: Q8).
+    const hit = opts?.fixtureId ? null : joinHost(p, { free: opts?.alt, ...(opts?.graphNodeId ? { skip: opts.graphNodeId } : {}) });
+    if (hit) {
+      setGuides({ x: null, y: null });
+      return hit.p;
+    }
     const r = snapPoint(p, {
       toleranceMm: SNAP_TOL_PX * mmPerPx,
       // The dragged corner is dropped from its own reference list — otherwise it aligns to where it
@@ -1181,7 +1254,24 @@ export function PlanCanvas({
 
   const drawAnchor =
     mode === "draw" ? (outline.length > 0 ? outline[outline.length - 1] : (drawFrom ?? null)) : null;
-  const snapDraw = (p: Point, alt: boolean): SnapResult =>
+  const snapDraw = (p: Point, alt: boolean): SnapResult & { join?: TargetHit } => {
+    const r = snapAligned(p, alt);
+    // …and then the join points, which win over the grid, the alignment and the angle lock alike —
+    // except that a SIDE met while the lock holds is met where the held line crosses it (Q6). Never
+    // while a length is typed (Q7), and never with Alt where Alt is the FREE key; where it HOLDS the
+    // angle (`drawAngleFree`, the shape editor) the joins hold with it (Q12). Read in render (the
+    // band), so the index comes from the host's current array, memoised per array — never the
+    // gesture's ref.
+    if ((alt && !drawAngleFree) || entry || !joinTargets) return r;
+    const index = joinIndex(joinTargets());
+    const reach = joinReachAt(mmPerPx);
+    const fromRaw = snapJoin(p, index, reach);
+    const hit = fromRaw ?? (r.angleLocked ? snapJoin(r.point, index, reach) : null);
+    if (!hit) return r;
+    const held = r.angleLocked && drawAnchor ? lockOnto(hit, drawAnchor, r.point, fromRaw ? p : r.point, reach.markMm) : null;
+    return { point: held ?? hit.p, guides: { x: null, y: null }, join: held ? { ...hit, p: held } : hit };
+  };
+  const snapAligned = (p: Point, alt: boolean): SnapResult =>
     snapPoint(p, {
       toleranceMm: SNAP_TOL_PX * mmPerPx,
       // Existing graph corners are snap references too — that is what lets a new wing land flush on
@@ -1256,18 +1346,24 @@ export function PlanCanvas({
   const beginTape = (e: React.PointerEvent<SVGSVGElement>) => {
     cancelFocus();
     const raw = clientToMm(e.clientX, e.clientY);
-    const hit = targetAt(raw);
-    const a = anchorAt(hit ? raw : snapTape(raw, false), hit?.id);
+    // An end on a join point is that point exactly — a corner measures from the corner — and that
+    // comes before the inside-a-thing rule (Q5): a press on a stage's corner measures from the corner,
+    // not from the stage's nearest edge to the other end.
+    const ja = joinHost(raw, { paint: false });
+    const hit = ja ? undefined : targetAt(raw);
+    const a = anchorAt(ja ? ja.p : hit ? raw : snapTape(raw, false), hit?.id);
     const g = { a, raw: null as Point | null, shift: false, frame: null as number | null, cancelled: false };
     tapeGesture.current = g;
-    const endAt = (p: Point, shift: boolean): TapeAnchor => {
+    const endAt = (p: Point, shift: boolean, paint: boolean): TapeAnchor => {
+      const jb = joinHost(p, { paint });
+      if (jb) return anchorAt(jb.p);
       const h = targetAt(p);
       return anchorAt(h ? p : snapTape(p, shift, a.point), h?.id);
     };
     const paint = () => {
       g.frame = null;
       if (g.cancelled || !g.raw) return;
-      setTapeDraft({ a, b: endAt(g.raw, g.shift) });
+      setTapeDraft({ a, b: endAt(g.raw, g.shift, true) });
     };
     startPointerGesture(e, {
       onMove: (ev) => {
@@ -1285,7 +1381,9 @@ export function PlanCanvas({
         // The new one joins the list; the ones whose items are gone leave it here, at the one moment
         // the list is written anyway. (Nothing moved during this drag, so the press render's lookup
         // is still the plan as it is.)
-        setMeasurements((list) => addTape(pruneTape(list, tapeLookup), { id: tapeId(), a, b: endAt(g.raw!, g.shift) }));
+        paintJoin(null);
+        const b = endAt(g.raw, g.shift, false);
+        setMeasurements((list) => addTape(pruneTape(list, tapeLookup), { id: tapeId(), a, b }));
       },
     });
   };
@@ -1297,6 +1395,7 @@ export function PlanCanvas({
     if (g.frame !== null) cancelAnimationFrame(g.frame);
     g.frame = null;
     setTapeDraft(null);
+    paintJoin(null);
     return true;
   };
   // Putting the tape down takes every measurement with it — on or off, the plan is clean.
@@ -1313,6 +1412,15 @@ export function PlanCanvas({
   });
 
   const pending = mode === "draw" && cursorRaw ? snapDraw(cursorRaw, altHeld) : null;
+  // The band's landing, painted once per render that changed it (draw mode re-renders per move
+  // already) — and only then, so a marker a host layer painted is not put out by a render here.
+  const drawJoin = pending?.join ?? null;
+  const paintedDrawJoin = useRef<TargetHit | null>(null);
+  useLayoutEffect(() => {
+    if (paintedDrawJoin.current === drawJoin) return;
+    paintedDrawJoin.current = drawJoin;
+    joinMarker.current?.show(drawJoin, mmPerPx);
+  }, [drawJoin, mmPerPx]);
   const pendingLenMm = pending && drawAnchor ? wallLengthMm(drawAnchor, pending.point) : 0;
   const pendingAngleDeg = pending && drawAnchor ? wallAngleDeg(drawAnchor, pending.point) : 0;
   const closable = mode === "draw" && outline.length >= 3;
@@ -1643,7 +1751,11 @@ export function PlanCanvas({
     setGuides({ ...r.guides, gaps: r.gaps });
     return r.point;
   }, [snapCtx, setGuides]);
-  const endSnap = useCallback(() => setGuides({ x: null, y: null }), [setGuides]);
+  const guidesOff = useCallback(() => setGuides({ x: null, y: null }), [setGuides]);
+  const endSnap = useCallback(() => {
+    guidesOff();
+    paintJoin(null);
+  }, [guidesOff, paintJoin]);
 
   // ONE context per zoom level. The layers are functions of it, memoised below: a pan changes
   // nothing they can see, so none of them re-render; a settled zoom changes `mm` and they render
@@ -1655,12 +1767,16 @@ export function PlanCanvas({
       mm: (px: number) => px * mmPerPx,
       snap: snapHost,
       endSnap,
+      guidesOff,
       dims: showDims,
       openMenu: (x: number, y: number, items: ContextMenuItem[]) => {
         if (items.length) setMenu({ x, y, items });
       },
+      join: joinHost,
+      showJoin: paintJoin,
+      joinReach: () => joinReachAt(mmPerPx),
     }),
-    [clientToMm, mmPerPx, snapHost, endSnap, showDims],
+    [clientToMm, mmPerPx, snapHost, endSnap, guidesOff, showDims, joinHost, paintJoin],
   );
   const backdropNode = useMemo(() => (typeof backdrop === "function" ? backdrop(layerCtx) : backdrop), [backdrop, layerCtx]);
   const overlayNode = useMemo(() => (typeof overlay === "function" ? overlay(layerCtx) : overlay), [overlay, layerCtx]);
@@ -1791,6 +1907,8 @@ export function PlanCanvas({
       // of the view, not of the palm. Without this a press on anything draggable stopped the event
       // on its way up, and the view could only be moved from the few bare patches between things.
       onPointerDownCapture={(e) => {
+        // A new gesture: its first join ask builds the index afresh (the plan may have changed since).
+        joinGesture.current = { live: true, index: null };
         // A second finger is a pinch of the view (touchDown, above) — taken before any item sees it.
         if (e.pointerType === "touch" && touchDown(e)) {
           e.preventDefault();
@@ -2187,7 +2305,7 @@ export function PlanCanvas({
           const drag = onMoveGraphNode
             ? dragHandlers(
                 clientToMm,
-                (p, mods) => onMoveGraphNode(n.id, snapDrag(p, { graphNodeId: n.id }), { alt: mods.alt }),
+                (p, mods) => onMoveGraphNode(n.id, snapDrag(p, { graphNodeId: n.id, alt: mods.alt }), { alt: mods.alt }),
                 select,
                 undefined,
                 onCommit,
@@ -2442,7 +2560,7 @@ export function PlanCanvas({
         const selectedVertex = isSel("vertex", String(i));
         const drag = dragHandlers(
           clientToMm,
-          makeGroupAwareMove(ref, (p) => onMoveVertex(i, snapDrag(p, { vertexIdx: i }))),
+          makeGroupAwareMove(ref, (p, mods) => onMoveVertex(i, snapDrag(p, { vertexIdx: i, alt: mods?.alt }))),
           selectOrPreserveGroup(ref),
           undefined,
           endGroupDrag,
@@ -2796,6 +2914,8 @@ export function PlanCanvas({
       {/* The host's handles that no figure may cover (see `topmost`) — after the wall lengths, the
           tape and the guides, so a knob is always on top and always takes its own press. */}
       {topmostNode}
+      {/* The join marker over everything, the host's knobs included (EVE-155) — it takes no pointer. */}
+      <JoinMarkerLayer ref={joinMarker} />
       </g>
 
       {/* No pane over the plan while the tape is armed (there was one, swallowing every press so the
