@@ -62,7 +62,7 @@ export function signingKey(secret: string, dateStamp: string, region: string, se
 }
 
 export interface PresignInput {
-  method: "PUT" | "GET" | "DELETE";
+  method: "PUT" | "GET" | "DELETE" | "HEAD";
   /** The bucket endpoint, e.g. `https://<account>.r2.cloudflarestorage.com/<bucket>`. */
   endpoint: string;
   /** The object key, unencoded. */

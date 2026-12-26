@@ -127,7 +127,7 @@ import { WALL_HUG_MM } from "@/lib/design-document/stage";
 import { catalogBox, clampSize, footprintBounds, resizeAxes, resizeSpecOf, sizedFootprint } from "@/lib/studio/footprint";
 import { catalogTableHeightMm, hasOwnHeight, hasOwnTableHeight, heightEdit, ownHeightOf, ownSizeOf, placedHeightMm, sizeEdit, tableHeightEdit, tableHeightMm } from "@/lib/design-document/placed-size";
 import { KANT_LOOK, chipBox, dressBlockOf, dressingSpots, kantRunIn, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
-import { carryKantPick } from "@/lib/design-document/block-kant";
+import { carryKantPick, kantBandDelete } from "@/lib/design-document/block-kant";
 import { arrange, clampToTable, fromTableFrame, spineOf, toTableFrame, type ArrangeKind, type TableBox } from "@/lib/design-document/dressing";
 import { alongRuns, runsParam, spanAlong } from "@/lib/studio/spine";
 import { blockTableBox } from "@/lib/design-document/block";
@@ -1711,13 +1711,27 @@ export function StudioScreen({
       .filter((f): f is NonNullable<typeof f> => !!f && featureMovable(f))
       .map((f) => f.id);
     if (refs.length === 0 && venueOut.length === 0) return;
+    // A קאנט of a block's band is the band (EVE-191): the plan draws ONE, and deleting only the
+    // picked one handed it to the next קאנט of the block, still drawn. So every קאנט of the band goes
+    // with it, in this same batch (one Ctrl+Z puts the band back), but a locked one, and one whose
+    // table this delete removes (it goes with its table). One table's קאנט alone: its own panel.
+    const goingTables = new Set(refs.filter((r) => r.kind === "table").map((r) => r.id));
+    const goesWithTable = (q: Placement) => !!q.tableId && goingTables.has(q.tableId);
+    const picked = refs.filter((r) => r.kind === "placement").map((r) => r.id);
+    const others = (keep: (q: Placement) => boolean) => kantBandDelete(doc, KANT_LOOK, picked, keep).filter((id) => !picked.includes(id));
+    const band = others((q) => !!q.locked || goesWithTable(q));
+    const lockedLeft = others(goesWithTable).length - band.length;
     setSelected([]);
     batch([
       ...refs.map((r): Action => (r.kind === "table" ? { type: "removeTable", id: r.id } : { type: "removePlacement", id: r.id })),
+      ...band.map((id): Action => ({ type: "removePlacement", id })),
       ...(venueOut.length ? [{ type: "removeFeatures", featureIds: venueOut } satisfies Action] : []),
     ]);
     if (venueOut.length > 0) showHint(venueOut.length === 1 ? "פריט המתחם הוסר מהסקיצה של האירוע הזה בלבד" : `${venueOut.length} פריטי מתחם הוסרו מהסקיצה של האירוע הזה בלבד`);
-  }, [selected, unlocked, batch, docRefs, featureRefs, plan.structure]);
+    // Every other קאנט of the band locked: nothing more goes, and the band, drawn by a locked one,
+    // looks unchanged; say so rather than leave a Delete that seemed to do nothing.
+    else if (band.length > 0 || lockedLeft > 0) showHint(lockedLeft === 0 ? "הפס הוסר מכל הבלוק" : lockedLeft === 1 ? "הפס הוסר, מלבד קאנט נעול שנשאר בבלוק ומצייר אותו" : "הפס הוסר, מלבד קאנטים נעולים שנשארו בבלוק ומציירים אותו");
+  }, [selected, unlocked, batch, docRefs, featureRefs, plan.structure, doc]);
 
   /** Bring venue features this event took out back into its room, where it last had them. */
   const restoreFeatures = useCallback(
@@ -6636,7 +6650,13 @@ export function StudioScreen({
     stageCoverItems: soleStage ? coverItems(stageAim(soleStage), true) : undefined,
     onRenumber: (id, number) => act({ type: "renumberTable", id, number }),
     onDuplicate: duplicate,
-    onRemovePlacement: (id) => act({ type: "removePlacement", id }),
+    onRemovePlacement: (id) => {
+      // One table's קאנט out of a block's band (EVE-191): the band stays, so the plan looks the same.
+      const q = doc.placements.find((x) => x.id === id);
+      const ofBand = !!q && (kantRunIn(doc, q)?.block?.group.length ?? 0) > 1;
+      act({ type: "removePlacement", id });
+      if (ofBand) showHint("הקאנט הוסר מהשולחן הזה בלבד - הפס נשאר על שאר הבלוק");
+    },
     zoneFocused: !!focusZoneId,
     onSelectInZone: selectInZone,
     layerActive: activeLayer !== null,
@@ -7591,21 +7611,25 @@ export function StudioScreen({
 
   /** An existing row saved from the drawer. The canvas and the rail redraw from the catalog cache the
    *  save updates, so a new size or shade is on the plan the moment the drawer closes. A save that did
-   *  not take answers why, and the drawer says it over the draft. */
+   *  not take answers why, and the drawer says it over the draft. A save that landed without a photo
+   *  deleted meanwhile (a copy of a row this screen read before another tab replaced its photo,
+   *  EVE-198) says that in the hint instead. */
   async function updateProduct(p: Product, options?: SaveProductOptions): Promise<true | string> {
     // Its stock count only when the drawer changed it (EVE-192, saveProduct).
-    const answer = await saveCatalogRow(p, options);
-    if (answer === true) showHint(`${p.name} עודכן בקטלוג`);
+    const said: { note?: string } = {};
+    const answer = await saveCatalogRow(p, options, (note) => (said.note = note));
+    if (answer === true) showHint(said.note ?? `${p.name} עודכן בקטלוג`);
     return answer;
   }
 
   /** A composite saved from the drawer: pinned to the head of the rail, to be dragged onto the next
    *  plan — dressed — whenever it is wanted. */
   async function addComposite(p: Product): Promise<true | string> {
-    const answer = await saveCatalogRow(p);
+    const said: { note?: string } = {};
+    const answer = await saveCatalogRow(p, undefined, (note) => (said.note = note));
     if (answer === true) {
       setAddedIds((ids) => [p.id, ...ids]);
-      showHint(`${p.name} נשמר בקטלוג כפריט מורכב - גוררים אותו מהרשימה כדי להניח אותו שוב`);
+      showHint(said.note ?? `${p.name} נשמר בקטלוג כפריט מורכב - גוררים אותו מהרשימה כדי להניח אותו שוב`);
     }
     return answer;
   }
@@ -7615,7 +7639,10 @@ export function StudioScreen({
     // over it once saved — not armed. Read before the save: the drawer's close clears it.
     const aim = coverPending.current;
     coverPending.current = null;
-    const answer = await saveCatalogRow(p);
+    // A photo the save left out (deleted meanwhile, EVE-198) is what the hint says, over the usual line.
+    const said: { note?: string } = {};
+    const hint = (line: string) => showHint(said.note ?? line);
+    const answer = await saveCatalogRow(p, undefined, (note) => (said.note = note));
     if (answer !== true) {
       // The drawer stays open on the draft — and the surface it was made for still waits for it.
       coverPending.current = aim;
@@ -7628,16 +7655,16 @@ export function StudioScreen({
     if (p.category === "place-settings" && wearer) {
       const set = cleanSetting(p.appearance?.setting);
       if (set) act({ type: "setTableSetting", ids: wearer, setting: wornFrom(set, p.id) });
-      showHint(`״${p.name}״ נשמר בקטלוג והשולחן לובש אותו`);
+      hint(`״${p.name}״ נשמר בקטלוג והשולחן לובש אותו`);
       return answer;
     }
     if (aim) {
       layCarpet(aim, defaultVariantId(p));
-      showHint(`${p.name} נוסף לקטלוג והונח ${aim.kind === "stage" ? "על הבמה" : `על ${aim.name}`} - המחיר נקבע בקטלוג`);
+      hint(`${p.name} נוסף לקטלוג והונח ${aim.kind === "stage" ? "על הבמה" : `על ${aim.name}`} - המחיר נקבע בקטלוג`);
     } else {
       // Armed straight away: the reason it was made, mid-meeting, is to put it on the plan.
       arm(p.id);
-      showHint(`${p.name} נוסף לקטלוג - לחצו על התוכנית כדי להניח`);
+      hint(`${p.name} נוסף לקטלוג - לחצו על התוכנית כדי להניח`);
     }
     return answer;
   }

@@ -1,9 +1,11 @@
 // npm run check:joins — the self-check of ./joins.ts, kept beside it so it never ships in the browser bundle.
 import type { Point } from "@/lib/studio/hall";
-import { bulgeToCurve } from "@/lib/studio/geometry";
+import { bulgeToCurve, cubicAt, absoluteControlPoints } from "@/lib/studio/geometry";
+import { footprintOutlines, buildShapeOutline } from "@/lib/studio/footprint";
+import { shapedOutline, flattenOutline } from "@/lib/studio/shaped-outline";
 import type { VenueStructure } from "@/lib/venues/structure";
 import { crossesWalls, wallPolylines } from "./wall-clip";
-import { areaAbs, areaRefusal, borderBetween, closeAlong, joinPoint, reachesJoin, roomTargets, snapJoin, startTarget, tidyOutline, type JoinRef, type JoinTarget } from "./joins";
+import { areaAbs, areaRefusal, borderBetween, closeAlong, joinIndex, joinPoint, joinWords, landingOrder, lockOnto, outlineTarget, piecesTargets, reachesJoin, roomTargets, snapJoin, startTarget, tidyOutline, type JoinRef, type JoinTarget } from "./joins";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -45,8 +47,8 @@ assert(snapJoin({ x: 40, y: 50 }, [R], { markMm: 0, sideMm: 0 }) === null, "no r
 // borderBetween, both ways round: together they are the whole border.
 const a = refAt(R, { x: 1000, y: 0 });
 const b = refAt(R, { x: 0, y: 2000 });
-const up = borderBetween(R, a, b, 1);
-const down = borderBetween(R, a, b, -1);
+const up = borderBetween(R, a, b, 1).points;
+const down = borderBetween(R, a, b, -1).points;
 assert(near(up[0], { x: 1000, y: 0 }) && near(up[up.length - 1], { x: 0, y: 2000 }), "a stretch runs from a to b, both included");
 assert(near(down[0], { x: 1000, y: 0 }) && near(down[down.length - 1], { x: 0, y: 2000 }), "either way round");
 assert(Math.abs(lengthOf(up) + lengthOf(down) - 20000) < 20, "the two ways round are the whole perimeter");
@@ -83,7 +85,7 @@ assert(!crossesWalls(lClosed.outline, wallPolylines(L)), "…and crossesWalls sa
 const bowed = build({ A: [0, 0], B: [6000, 0], C: [6000, 4000], D: [0, 4000] }, [["A", "B"], ["B", "C"], ["C", "D"], ["D", "A"]]);
 bowed.walls[0].curve = bulgeToCurve({ x: 0, y: 0 }, { x: 6000, y: 0 }, { x: 3000, y: -600 });
 const [B] = roomTargets(bowed);
-assert(B.corners.length === 4 && B.outline.length > 4, "the bow adds points, not corners");
+assert(B.corners.length === 4 && B.outline.length === 4 && !!B.curves?.some(Boolean), "the bow is a curve, not corners (EVE-155: exact, never samples)");
 // A stage between the bowed wall and a line drawn across the room, from the west wall to the east.
 const bDrawn = [{ x: 0, y: 1000 }, { x: 3000, y: 1500 }, { x: 6000, y: 1000 }];
 const bClosed = closeAlong(B, bDrawn, refAt(B, bDrawn[0]), refAt(B, bDrawn[2]), false)!;
@@ -102,6 +104,16 @@ const east = rooms.find((t) => t.outline.some((p) => near(p, { x: 9000, y: 0 }))
 const shared = refAt(west, { x: 6000, y: 1500 });
 assert(startTarget(rooms, shared, { x: 7000, y: 1500 })?.target === east, "the start is re-judged by the room the drawing goes into");
 assert(startTarget(rooms, shared, { x: 5000, y: 1500 })?.target === west, "…either way");
+
+// A start where a stage meets the wall: the stage's corner wins the first landing over the room's
+// side, and the drawing still closes along the room (PR #160 review) — the ref is judged by where it
+// is, not by whose it was. A start on the stage away from every wall belongs to no room.
+const wallStage = outlineTarget({ id: "st", kind: "stage", outline: [{ x: 2000, y: 0 }, { x: 3000, y: 0 }, { x: 3000, y: 1000 }, { x: 2000, y: 1000 }] });
+const stageFirst = snapJoin({ x: 2004, y: 6 }, [R, wallStage], { markMm: 10, sideMm: 6 });
+assert(stageFirst?.target === wallStage && stageFirst.mark === "corner", "the stage's corner on the wall wins the first landing");
+const fromStage = startTarget([R], stageFirst!.ref, { x: 1500, y: 1500 });
+assert(fromStage?.target === R && near(fromStage.ref.at, { x: 2000, y: 0 }), "…and the start is the room's, at that point");
+assert(startTarget([R], snapJoin({ x: 3000, y: 1000 }, [wallStage], { markMm: 10, sideMm: 6 })!.ref, { x: 1500, y: 1500 }) === null, "a start on the stage off the walls closes along no room");
 
 // The start re-judged onto the other room is re-PROJECTED onto it: a ref holds indices into ONE
 // room's outline (review of PR #105). A small west room (3 × 4) and a larger east one (6 × 4) share
@@ -192,5 +204,193 @@ for (let i = 0; i < R.outline.length; i++) {
 
 // Targets carry their area, so a pointer move never recomputes it (review nit).
 assert(R.area === 24_000_000, "a target carries its area");
+
+// ── EVE-155: any outline is a join target — exact curves, quarter points, open targets, an index ──
+
+const onCubic = (c: [Point, Point, Point, Point], p: Point) => {
+  // Fine enough that its own spacing (a 5 m side over 20 000 steps: 0.25 mm) is under the tolerance.
+  let d = Infinity;
+  for (let k = 0; k <= 20000; k++) {
+    const q = cubicAt(c, k / 20000);
+    d = Math.min(d, Math.hypot(q.x - p.x, q.y - p.y));
+  }
+  return d;
+};
+const wide = { markMm: 100, sideMm: 60 };
+
+// A rectangle: four corners, four middles, the same priority as a room.
+{
+  const T = outlineTarget({ id: "r", kind: "shape", outline: [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 2000 }, { x: 0, y: 2000 }] });
+  assert(T.corners.length === 4 && T.marks.length === 4 && T.marks.every((m) => m.mark === "middle"), "a rectangle has four corners and four middles");
+  assert(snapJoin({ x: 3950, y: 40 }, [T], wide)?.mark === "corner", "a corner first");
+  assert(snapJoin({ x: 2030, y: 1960 }, [T], wide)?.mark === "middle", "then a middle");
+  assert(snapJoin({ x: 1000, y: 2040 }, [T], wide)?.mark === "side", "then a side");
+}
+
+// An ellipse 4000 × 2000 turned 30°: no corner, four quarter points at its turned axes' ends, its rim exact.
+{
+  const fp = { kind: "ellipse" as const, widthMm: 4000, depthMm: 2000 };
+  const [E] = piecesTargets("e", "feature", footprintOutlines(fp), { x: 10000, y: 5000 }, 30);
+  const th = (30 * Math.PI) / 180;
+  const ends = [
+    { x: 10000 + 2000 * Math.cos(th), y: 5000 + 2000 * Math.sin(th) },
+    { x: 10000 - 2000 * Math.cos(th), y: 5000 - 2000 * Math.sin(th) },
+    { x: 10000 - 1000 * Math.sin(th), y: 5000 + 1000 * Math.cos(th) },
+    { x: 10000 + 1000 * Math.sin(th), y: 5000 - 1000 * Math.cos(th) },
+  ];
+  assert(E.corners.length === 0 && E.round === true, "an ellipse has no corner");
+  const quarters = E.marks.filter((m) => m.mark === "quarter");
+  assert(quarters.length === 4 && E.marks.length === 4, `four quarter points and nothing else (got ${E.marks.map((m) => m.mark).join()})`);
+  assert(ends.every((q) => quarters.some((m) => near(m.ref.at, q, 0.5))), "…at the ends of its turned axes");
+  // A pointer 5 mm off the rim at 60° round it lands ON the rim.
+  const a60 = (60 * Math.PI) / 180;
+  const local = { x: 2000 * Math.cos(a60), y: 1000 * Math.sin(a60) };
+  const rim = { x: 10000 + local.x * Math.cos(th) - local.y * Math.sin(th), y: 5000 + local.x * Math.sin(th) + local.y * Math.cos(th) };
+  const off = { x: rim.x + 5 * Math.cos(th + a60), y: rim.y + 5 * Math.sin(th + a60) };
+  const hit = snapJoin(off, [E], { markMm: 10, sideMm: 60 })!;
+  assert(hit?.mark === "side", "off the rim, between quarter points: a side");
+  const side = E.curves![hit.ref.side]!;
+  assert(onCubic(side, hit.p) <= 0.5 && near(hit.p, joinPoint(E, hit.ref), 0.01), "…landed ON the true rim, and its ref says where");
+  assert(joinWords(hit) === "על ההיקף" && joinWords({ ...hit, mark: "quarter" }) === "נקודת רבע", "the rim and its quarter points are named as such");
+}
+
+// A bowed side: its middle is the bow's apex, and a pointer just off the curve lands on the cubic.
+{
+  const curve = bulgeToCurve({ x: 0, y: 0 }, { x: 6000, y: 0 }, { x: 3000, y: -600 });
+  const T = outlineTarget({ id: "b", kind: "shape", outline: [{ x: 0, y: 0 }, { x: 6000, y: 0 }, { x: 6000, y: 3000 }, { x: 0, y: 3000 }], edgeCurves: [curve, null, null, null] });
+  const { c1, c2 } = absoluteControlPoints({ x: 0, y: 0 }, { x: 6000, y: 0 }, curve);
+  const cub: [Point, Point, Point, Point] = [{ x: 0, y: 0 }, c1, c2, { x: 6000, y: 0 }];
+  const mid = T.marks.find((m) => m.ref.side === 0)!;
+  assert(!!mid && mid.mark === "middle" && near(mid.ref.at, cubicAt(cub, 0.5), 1), "a bowed side's middle is its apex");
+  const third = cubicAt(cub, 1 / 3);
+  const hit = snapJoin({ x: third.x, y: third.y - 3 }, [T], { markMm: 10, sideMm: 20 })!;
+  assert(hit.mark === "side" && onCubic(cub, hit.p) <= 0.5, "a pointer 3 mm off the bow lands on the curve");
+  assert(joinWords(hit) === "על הצלע" && joinWords({ ...hit, mark: "middle" }) === "אמצע הצלע", "a shape's side and middle are named as a shape's");
+}
+
+// A rounded rectangle (R 500): no corner; eight middles — four sides and four arcs.
+{
+  const shaped = shapedOutline([{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 3000 }, { x: 0, y: 3000 }], undefined, [500, 500, 500, 500]);
+  const T = outlineTarget({ id: "rr", kind: "feature", outline: shaped.outline, edgeCurves: shaped.edgeCurves });
+  assert(T.corners.length === 0, "a rounded rectangle has no corner");
+  assert(T.marks.length === 8 && T.marks.every((m) => m.mark === "middle"), `eight middles (got ${T.marks.length})`);
+  const arcMid = T.marks.find((m) => m.ref.at.x < 500 && m.ref.at.y < 500)!;
+  const k = 500 - 500 / Math.SQRT2;
+  assert(!!arcMid && near(arcMid.ref.at, { x: k, y: k }, 2), "a rounded corner's middle is on its arc");
+}
+
+// A half circle: two corners, the chord's middle, the apex a quarter point.
+{
+  const o = buildShapeOutline("half-circle", 4000, 2000)!;
+  const T = outlineTarget({ id: "h", kind: "shape", outline: o.outline, edgeCurves: o.edgeCurves });
+  assert(T.corners.length === 2, `a half circle has two corners (got ${T.corners.length})`);
+  assert(T.marks.filter((m) => m.mark === "middle").length === 1 && T.marks.filter((m) => m.mark === "quarter").length === 1, "…the chord's middle and the apex");
+  assert(near(T.marks.find((m) => m.mark === "quarter")!.ref.at, { x: 0, y: -1000 }, 0.5), "…the apex is the quarter point");
+}
+
+// borderBetween both ways round a rounded, bowed outline: the two stretches together are the
+// outline's length within 0.1 %, and the cut ends keep the curve (a window ON the original cubic).
+{
+  const bow = bulgeToCurve({ x: 0, y: 0 }, { x: 5000, y: 0 }, { x: 2500, y: -800 });
+  const shaped = shapedOutline([{ x: 0, y: 0 }, { x: 5000, y: 0 }, { x: 5000, y: 3000 }, { x: 0, y: 3000 }], [bow, null, null, null], [null, null, 400, 400]);
+  const T = outlineTarget({ id: "rb", kind: "shape", outline: shaped.outline, edgeCurves: shaped.edgeCurves });
+  const full = flattenOutline(shaped.outline, shaped.edgeCurves, 0.05);
+  const perimeter = full.reduce((s, p, i) => s + Math.hypot(full[(i + 1) % full.length].x - p.x, full[(i + 1) % full.length].y - p.y), 0);
+  const bowSide = T.curves!.findIndex((c) => c && c[0].y === 0 && Math.min(c[1].y, c[2].y) < -100);
+  const a0 = { to: T.id, side: bowSide, t: 0.3, at: joinPoint(T, { side: bowSide, t: 0.3 }) };
+  const b0 = refAt(T, { x: 5000, y: 1500 });
+  const stretchLength = (s: { points: Point[]; curves: (import("./hall").EdgeCurve | null)[] }) => {
+    let n = 0;
+    for (let i = 0; i + 1 < s.points.length; i++) {
+      const c = s.curves[i];
+      const a = s.points[i], b = s.points[i + 1];
+      if (!c) { n += Math.hypot(b.x - a.x, b.y - a.y); continue; }
+      const cub: [Point, Point, Point, Point] = [a, { x: a.x + c.c1.x, y: a.y + c.c1.y }, { x: b.x + c.c2.x, y: b.y + c.c2.y }, b];
+      let prev = a;
+      for (let k = 1; k <= 400; k++) { const q = cubicAt(cub, k / 400); n += Math.hypot(q.x - prev.x, q.y - prev.y); prev = q; }
+    }
+    return n;
+  };
+  const one = borderBetween(T, a0, b0, 1);
+  const two = borderBetween(T, a0, b0, -1);
+  const sum = stretchLength(one) + stretchLength(two);
+  assert(Math.abs(sum - perimeter) / perimeter < 0.001, `both ways round are the whole outline within 0.1% (${sum.toFixed(1)} vs ${perimeter.toFixed(1)})`);
+  assert(near(one.points[0], a0.at, 0.01) && near(one.points[one.points.length - 1], b0.at, 0.01), "a stretch runs from a to b");
+  const firstUp = one.points[0].x < one.points[1].x ? one : two;
+  const c = firstUp.curves[0]!;
+  const orig = T.curves![bowSide]!;
+  const pa = firstUp.points[0], pb = firstUp.points[1];
+  const cut: [Point, Point, Point, Point] = [pa, { x: pa.x + c.c1.x, y: pa.y + c.c1.y }, { x: pb.x + c.c2.x, y: pb.y + c.c2.y }, pb];
+  assert([0.1, 0.4, 0.7, 0.95].every((u) => onCubic(orig, cubicAt(cut, u)) <= 0.5), "the cut end keeps the bow: its window lies ON the original curve");
+}
+
+// An open target — one bowed wall: corners at both ends, its middle, along it; no side wraps round.
+{
+  const curve = bulgeToCurve({ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 2000, y: 500 });
+  const W = outlineTarget({ id: "w", kind: "wall", outline: [{ x: 0, y: 0 }, { x: 4000, y: 0 }], edgeCurves: [curve], closed: false });
+  assert(!W.closed && W.corners.join() === "0,1" && W.marks.length === 1 && W.area === 0, "an open wall: two corners, one middle, no area");
+  assert(snapJoin({ x: 2000, y: 2000 }, [W], { markMm: 100, sideMm: 60 }) === null, "nothing wraps from its end back to its start");
+  assert(joinWords(snapJoin({ x: 30, y: 20 }, [W], wide)!) === "פינה" && joinWords({ ...snapJoin({ x: 30, y: 20 }, [W], wide)!, mark: "middle" }) === "אמצע הקיר", "a wall's words");
+}
+
+// offers and skip.
+{
+  const T = outlineTarget({ id: "o", kind: "thing", outline: [{ x: 0, y: 0 }, { x: 2000, y: 0 }, { x: 2000, y: 2000 }, { x: 0, y: 2000 }], offers: { marks: false, sides: false }, uses: ["n1"] });
+  assert(T.marks.length === 4 && snapJoin({ x: 1000, y: 30 }, [T], wide) === null, "a target that offers corners only takes no middle and no side");
+  assert(snapJoin({ x: 30, y: 30 }, [T], wide)?.mark === "corner", "…but its corners");
+  assert(snapJoin({ x: 30, y: 30 }, [T], { ...wide, skip: "o" }) === null && snapJoin({ x: 30, y: 30 }, [T], { ...wide, skip: "n1" }) === null, "skip drops a target by its id and by what it uses");
+}
+
+// The index answers exactly as the plain list: 300 random targets, 2000 random pointers.
+{
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const targets: JoinTarget[] = [];
+  for (let i = 0; i < 300; i++) {
+    const cx = rnd() * 60000, cy = rnd() * 40000, w = 300 + rnd() * 4000, h = 300 + rnd() * 3000, th = rnd() * 180;
+    const kind = i % 3;
+    const pieces = kind === 0 ? footprintOutlines({ kind: "ellipse", widthMm: w, depthMm: h }) : kind === 1 ? footprintOutlines({ kind: "rect", widthMm: w, depthMm: h }) : [{ outline: [{ x: -w / 2, y: 0 }, { x: w / 2, y: 0 }], edgeCurves: [bulgeToCurve({ x: -w / 2, y: 0 }, { x: w / 2, y: 0 }, { x: 0, y: h / 3 })], open: true }];
+    targets.push(...piecesTargets(`t${i}`, "feature", pieces, { x: cx, y: cy }, th));
+  }
+  const idx = joinIndex(targets);
+  assert(joinIndex(targets) === idx, "an index is built once per list");
+  let same = 0;
+  for (let k = 0; k < 2000; k++) {
+    const p = { x: rnd() * 60000, y: rnd() * 40000 };
+    const r = { markMm: 40 + rnd() * 400, sideMm: 30 + rnd() * 300 };
+    const a = snapJoin(p, targets, r);
+    const b = snapJoin(p, idx, r);
+    if ((a === null && b === null) || (a && b && a.target === b.target && a.mark === b.mark && near(a.p, b.p, 0.01))) same++;
+  }
+  assert(same === 2000, `the index answers as the list does (${same}/2000)`);
+  // An unbounded reach and a broken outline neither hang the grid nor change the answer (PR #160 review).
+  const far = { x: -90000, y: -90000 };
+  const wide = { markMm: Infinity, sideMm: Infinity };
+  assert(snapJoin(far, idx, wide)?.target === snapJoin(far, targets, wide)?.target, "an infinite reach asks every target, as the list does");
+  const broken = outlineTarget({ id: "nan", kind: "feature", outline: [{ x: NaN, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }] });
+  const withBroken = [...targets, broken];
+  assert(joinIndex(withBroken).cell === idx.cell && snapJoin({ x: 30000, y: 20000 }, joinIndex(withBroken), { markMm: 400, sideMm: 300 })?.target === snapJoin({ x: 30000, y: 20000 }, idx, { markMm: 400, sideMm: 300 })?.target, "a NaN outline is left out of the grid");
+}
+
+// lockOnto: a run held to 0° that ends on a wall at x = 6000 lands where the held line crosses it.
+{
+  const [Rm] = roomTargets(room);
+  const raw = { x: 5990, y: 2030 };
+  const hit = snapJoin(raw, [Rm], { markMm: 10, sideMm: 60 })!;
+  assert(hit.mark === "side" && near(hit.p, { x: 6000, y: 2030 }), "the plain projection is beside the held line");
+  const held = lockOnto(hit, { x: 0, y: 2000 }, { x: 5990, y: 2000 }, raw, 60);
+  assert(!!held && near(held, { x: 6000, y: 2000 }, 0.01), "…the held line's crossing is taken instead");
+  assert(lockOnto(hit, { x: 0, y: 0 }, { x: 5990, y: 4000 }, raw, 60) === null, "…unless the crossing is out of reach");
+}
+
+// Words with a label; and the area tool's landing order — the started room first (DECIDE 18).
+{
+  const [Rm] = roomTargets(room);
+  const named = { ...Rm, label: "ורדה" };
+  assert(joinWords({ ...snapJoin({ x: 20, y: 20 }, [named], wide)!, target: named }) === "פינה של ורדה", "a labelled room's corner names the room");
+  const start = snapJoin({ x: 3000, y: 20 }, [Rm], wide);
+  const other = snapJoin({ x: 3000, y: 20 }, [outlineTarget({ id: "x", kind: "feature", outline: [{ x: 2990, y: 0 }, { x: 3500, y: 0 }, { x: 3500, y: 500 }, { x: 2990, y: 500 }] })], wide);
+  assert(landingOrder(start, other) === start && landingOrder(null, other) === other && landingOrder(null, null) === null, "the started room's hit wins whenever it is in reach");
+}
 
 console.log("joins: ok");
