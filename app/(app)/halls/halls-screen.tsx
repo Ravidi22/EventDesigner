@@ -106,6 +106,7 @@ import { pergolaOf, pergolaPatch, type PergolaPostSpot } from "@/lib/venues/perg
 import { setWallHeight } from "@/lib/venues/structure";
 import { structureWrites, zoneWrites } from "@/lib/venues/colour-writes";
 import { detectFaces, faceAt, pointInPolygon, type Face } from "@/lib/venues/faces";
+import { venueJoinTargets } from "@/lib/venues/join-targets";
 import {
   detachedNote,
   isOpenAir,
@@ -604,6 +605,10 @@ export function HallsScreen() {
   const faces = useMemo(() => detectFaces(structure), [structure]);
   // A zone made of features follows them the same way (lib/venues/feature-zones.ts).
   const resolved = useMemo(() => resolveZones(zones, faces, structure.features), [zones, faces, structure.features]);
+  // What a drawn point, a dragged corner and the tape land on (lib/venues/join-targets.ts, EVE-155):
+  // the rooms, the loose walls, the traced zones and the features — cached per structure and zones,
+  // read by the canvas once per gesture.
+  const joinTargetsNow = useCallback(() => venueJoinTargets(structure, resolved), [structure, resolved]);
   // What the 3D card is handed (lib/venues/venue-scene.ts), each memoised over the LIVE plan — unsaved
   // edits included — because the card settles and rebuilds on a change of identity.
   // The plan is read (faces + zones again) ONLY while the card is up: `dragStructure` amends the
@@ -2157,6 +2162,8 @@ export function HallsScreen() {
             onMoveVertex={() => {}}
             onMoveWallHandle={() => {}}
             graph={structure}
+            // Calibrating measures the PICTURE under the plan, so nothing of the plan pulls (Q7).
+            joinTargets={calib ? undefined : joinTargetsNow}
             onMoveGraphNode={
               acts
                 ? (id, p, info) => {
@@ -2275,7 +2282,7 @@ export function HallsScreen() {
                 ) : null}
               </>
             )}
-            backdrop={({ clientToMm, mm, snap }) => {
+            backdrop={({ clientToMm, mm, snap, join }) => {
               closeSnapMmRef.current = mm(16); // 16px, matching the outline tool's own SNAP_PX
               const closable = region !== null && region.length >= 3;
               return (
@@ -2358,6 +2365,9 @@ export function HallsScreen() {
                       selected={outlinePart}
                       onSelectPart={setOutlinePart}
                       onCommit={endGesture}
+                      // A point dragged lands on the other drawings' join points, never on this
+                      // outline's own (EVE-155); Alt frees it.
+                      snapPoint={(p, free) => join(p, { free, skip: editableRegion?.id ?? outlineSurface?.id })?.p ?? p}
                     />
                   )}
                   {region && region.length > 1 && (
