@@ -1923,8 +1923,9 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const seatBack = -d * 0.37;
       const seatMid = (seatFront + seatBack) / 2;
 
-      // Rounded-square honey-oak rimmed seat with recessed woven rattan insert!
-      const { rimParts, insetParts } = rimmedWoodSeat(w * 0.94, seatFront - seatBack, seatThick, seatMid, seatBottom, frame, body, 0.35, 32, true);
+      // Rounded-trapezoid honey-oak rimmed seat with a recessed woven rattan insert, only moderately
+      // narrower at the back: about the oval's width there, ~0.85 of the front (R21, K-A6 item 1).
+      const { rimParts, insetParts } = rimmedWoodSeat(w * 0.94, seatFront - seatBack, seatThick, seatMid, seatBottom, frame, body, 0.15, 32, true);
       add("seat", ...rimParts, ...insetParts);
 
       const under = bentwoodUnderSeat(w, d, seatZ, frame, legsM, {
