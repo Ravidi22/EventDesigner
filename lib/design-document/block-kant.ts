@@ -233,8 +233,9 @@ const turnOf = (deg: number) => {
  *   - onto a table of the source's own block: as it is (the band it joins is the one it was picked on);
  *   - onto a block whose outline is the source's side for side (`kantSideMap`: the same sides in the
  *     same order round it, in any proportion: a row of two onto a row of three, an L onto an L with a
- *     longer arm, a T onto a T): the sides the source runs, named on that outline in its own frame and
- *     kept against its tables, as if they had been picked there;
+ *     longer arm, a T onto a T, a row with round ends onto a plain row): the sides the source runs,
+ *     named on that outline in its own frame and kept against its tables, as if they had been picked
+ *     there;
  *   - anywhere else (a block of another outline, say a row's front onto an L; a table alone; a block
  *     that makes no one outline): none. The copy runs what its own `edgeSides` say, else every side,
  *     until its sides are picked where it is.

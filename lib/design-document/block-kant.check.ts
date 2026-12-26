@@ -6,7 +6,7 @@ import { emptyDocument } from "./types";
 import type { Product } from "@/lib/catalog/types";
 import { primeCatalog } from "@/lib/catalog/storage";
 import { KANT_LOOK, blockSpotsEach, dressBlockOf, dressingSpots, kantRunIn, kantTableOfTable } from "@/components/footprint-shape";
-import { kantRunMm, kantSegments, kantSideMap, kantSidePoints, sideCount, tableSides, toggleKantSide, type KantTable } from "@/lib/catalog/kant";
+import { kantRunMm, kantSegments, kantSideMap, kantSidePoints, kantSideRuns, sideCount, tableSides, toggleKantSide, type KantTable } from "@/lib/catalog/kant";
 import { apply } from "./actions";
 import { measureTotals } from "./measure";
 import { measureContext } from "@/lib/outputs/lookup";
@@ -473,9 +473,11 @@ console.log("- a block's picked sides carried onto other tables -");
   // What each side is counts as well as the way it runs: a row with round ends is no plain row (its
   // ends are arcs), so a pick made on one stays off the other. And an outline wound the other way
   // round is read the same way round: each side of a box drawn backwards onto the box's own.
+  // …but a round END answers a plain end (PR #140's re-check: refused, a pick made on the one ran
+  // every side of the other), in a last pass of its own: front onto front, arc onto end.
   const plainRow = runFor([table("a", "long", 0, 0, 0, "g"), table("b", "long", 3600, 0, 0, "g")]);
   const roundRow = runFor([table("a", "long", 0, 0, 0, "g"), table("b", "long", 3600, 0, 0, "g"), table("e1", "round120", -1800, 0, 0, "g"), table("e2", "round120", 5400, 0, 0, "g")]);
-  assert(sideCount(roundRow.table) === 4 && mapOf(roundRow, plainRow) === null && mapOf(plainRow, roundRow) === null, "a row with round ends and a plain row: four sides each, not side for side", mapOf(roundRow, plainRow));
+  assert(sideCount(roundRow.table) === 4 && sideForSide(mapOf(roundRow, plainRow)) && sideForSide(mapOf(plainRow, roundRow)), "a row with round ends and a plain row: four sides each, side for side (an arc onto an end)", { there: mapOf(roundRow, plainRow), back: mapOf(plainRow, roundRow) });
   const box: KantTable = { widthMm: 2400, depthMm: 1200 };
   const backwards: KantTable = { outline: [...tableSides(box).points].reverse() };
   assert(JSON.stringify(kantSideMap(backwards, box)) === "[[2],[1],[0],[3]]", "a box's outline drawn the other way round onto the box: each side onto itself", kantSideMap(backwards, box));
@@ -520,6 +522,58 @@ console.log("- a block's picked sides carried onto other tables -");
   const tl = carried([...teeC, ...teeLong], "a", -600, "t", 9400);
   assert(tl.front && near(tl.mm, 3600) && sideForSide(tl.map), "…and onto a T with a longer stem: its top alone, 3.6 m (it ran every side, 19.2 m)", tl);
 
+  // Round ends onto a plain row and back (PR #140's re-check, every one carried by master: the copy ran
+  // every side, 2.5 to 6 times the metres). A round end answers a plain one as an END in a last pass:
+  // one of the two an arc, the other straight, running the same way. And an end that reads straight,
+  // arc, straight (a round just over the end, or kissing it: the table's end on either side of the
+  // round) is one end there.
+  /** Carry a pick from `from`'s block onto `onto`'s: the side `pickSide` names on the source, and
+   *  whether the copy runs `wantSide` of the target alone. */
+  const carriedBy = (tables: DesignTable[], from: string, pickSide: (r: KantRun) => number | undefined, onto: string, wantSide: (r: KantRun) => number | undefined) => {
+    let cd = docOf(tables, [kant("ks", from)]);
+    const chosen = pickSide(runOf(cd, "ks"));
+    cd = pick(cd, "ks", [chosen!]);
+    const ks = cd.placements.find((p) => p.id === "ks")!;
+    const next = { ...cd, placements: [...cd.placements, { ...carryKantPick(cd, KANT_LOOK, ks, worn(ks), onto), id: "copy", tableId: onto }] } as Doc;
+    const run = runOf(next, "copy");
+    const want = wantSide(run);
+    return { ok: chosen !== undefined && want !== undefined && JSON.stringify(run.sides) === JSON.stringify([want]), sides: run.sides, mm: ctxOf(next).edgeRunMm!(next.placements.find((p) => p.id === "copy")!)!, map: mapOf(runOf(cd, "ks"), run) };
+  };
+  /** The run's side furthest to the right: the one whose nearest point in the room is furthest right
+   *  (a row's end, a round end's arc; never the front, which reaches the end too). */
+  const rightEnd = (r: KantRun) => everySide(r).reduce((best, i) => (Math.min(...kantSegments(r.table, [i]).flat().map((q) => roomOf(r, q).x)) > Math.min(...kantSegments(r.table, [best]).flat().map((q) => roomOf(r, q).x)) ? i : best), 0);
+  const front = (y: number) => (r: KantRun) => sideNearY(r, y);
+  const plainTwo = (y: number, g: string) => [table(`${g}1`, "rect", -1200, y, 0, g), table(`${g}2`, "rect", 1200, y, 0, g)];
+  /** A 240 with a 120 round at each end, its middle `over` mm past the end (0: half over it). */
+  const roundEnded = (y: number, g: string, over: number, both = true) => [table(`${g}1`, "rect", 0, y, 0, g), table(`${g}r`, "round120", 1200 + over, y, 0, g), ...(both ? [table(`${g}l`, "round120", -1200 - over, y, 0, g)] : [])];
+  const towards = [
+    ["a stadium (rounds half over each end), its front onto a plain row of two: the row's front, 4.8 m", carriedBy([...roundEnded(0, "s", 0), ...plainTwo(5000, "p")], "s1", front(-600), "p1", front(4400)), 4800],
+    ["one round end, its front onto a plain row: the row's front, 4.8 m", carriedBy([...roundEnded(0, "s", 0, false), ...plainTwo(5000, "p")], "s1", front(-600), "p1", front(4400)), 4800],
+    ["rounds 10 mm into the ends, the front onto a plain row: the row's front, 4.8 m", carriedBy([...roundEnded(0, "s", 590), ...plainTwo(5000, "p")], "s1", front(-600), "p1", front(4400)), 4800],
+    ["rounds that only kiss the ends, the front onto a plain row: the row's front, 4.8 m", carriedBy([...roundEnded(0, "s", 600), ...plainTwo(5000, "p")], "s1", front(-600), "p1", front(4400)), 4800],
+    ["a stadium's right arc onto a plain row: the row's right end, 1.2 m", carriedBy([...roundEnded(0, "s", 0), ...plainTwo(5000, "p")], "s1", rightEnd, "p1", rightEnd), 1200],
+  ] as const;
+  /** Side for side where both have four; where one end reads straight, arc, straight, every side
+   *  answered (those three onto the one end, or the one end onto those three). */
+  const mapped = (c: { map: number[][] | null }, what: string) => (/10 mm|kiss/.test(what) ? !!c.map && c.map.every((x) => x.length > 0) : sideForSide(c.map));
+  for (const [what, c, mm] of towards) assert(c.ok && near(c.mm, mm, 5) && mapped(c, what), what, c);
+  // The other way: the target's front is its 240's (2.28 m where a stadium's arcs leave it), its
+  // right end the arc (about 2 m: half a 120 round and where it joins the row).
+  const fromPlain = [
+    ["a plain row of two, its front onto a stadium: the stadium's front alone", carriedBy([...plainTwo(0, "p"), ...roundEnded(5000, "s", 0)], "p1", front(-600), "s1", front(4400)), 2200, 2400],
+    ["a plain row's right end onto a stadium: its right arc", carriedBy([...plainTwo(0, "p"), ...roundEnded(5000, "s", 0)], "p1", rightEnd, "s1", rightEnd), 1850, 2050],
+    ["a plain row's front onto one whose rounds kiss its ends: the front alone", carriedBy([...plainTwo(0, "p"), ...roundEnded(5000, "s", 600)], "p1", front(-600), "s1", front(4400)), 2390, 2410],
+    ["…and onto one whose rounds are 10 mm into its ends: the front alone", carriedBy([...plainTwo(0, "p"), ...roundEnded(5000, "s", 590)], "p1", front(-600), "s1", front(4400)), 2390, 2410],
+  ] as const;
+  for (const [what, c, lo, hi] of fromPlain) assert(c.ok && c.mm >= lo && c.mm <= hi && mapped(c, what), what, c);
+  // …and still not what the re-check confirmed apart: a row with B turned +9° onto one turned −9° (their
+  // wedges open opposite ways), an L onto a T whose stem stands 15 cm in from the end (eight sides).
+  const rowTurned = (deg: number) => runFor([table("a", "rect", 0, 0, 0, "g"), table("b", "rect", 2400, 0, deg, "g")]);
+  const ellFlush = runFor([table("a", "rect", 0, 0, 0, "g"), table("b", "rect", 600, 1800, 90, "g")]);
+  const tee15 = runFor([table("a", "rect", 0, 0, 0, "g"), table("b", "rect", 450, 1800, 90, "g")]);
+  assert(mapOf(rowTurned(9), rowTurned(-9)) === null && mapOf(rowTurned(-9), rowTurned(9)) === null, "a row turned +9° and one turned −9°: not side for side", mapOf(rowTurned(9), rowTurned(-9)));
+  assert(mapOf(ellFlush, tee15) === null && mapOf(tee15, ellFlush) === null, "an L and a T whose stem is 15 cm in from the end: not side for side", { lt: mapOf(ellFlush, tee15) });
+
   // A row with one table turned a degree or two (PR #138's outline: the two fronts are sides of their
   // own, with a step of a few centimetres between them, 8 or 9 sides where a straight row has 4). Two
   // straight sides under 3 degrees apart, with at most a 10 cm step between them, are ONE side to the
@@ -529,6 +583,10 @@ console.log("- a block's picked sides carried onto other tables -");
     { outline: [{ x: -5.1, y: -600 }, { x: 5.1, y: -599.8 }, { x: 5.5, y: -620.9 }, { x: 2405.1, y: -579 }, { x: 2384.2, y: 620.9 }, { x: -5.1, y: 579.1 }, { x: -5.1, y: 600 }, { x: -2405.1, y: 600 }, { x: -2405.1, y: -600 }], sideOf: [7, 0, 1, 2, 3, 4, 5, 6, 7] },
     { outline: [{ x: -12.5, y: -600 }, { x: 12.5, y: -598.9 }, { x: 14.8, y: -651.8 }, { x: 2412.5, y: -547.1 }, { x: 2360.2, y: 651.8 }, { x: -12.5, y: 548.2 }, { x: -12.5, y: 600 }, { x: -2412.5, y: 600 }, { x: -2412.5, y: -600 }], sideOf: [0, 1, 2, 3, 4, 5, 6, 7, 8] },
   ];
+  // …and 3°, the last turn #138 closes into a step (3.05° keeps its slit): a 6 cm step, the two fronts
+  // 3° apart (PR #140's re-check: NEAR_DEG was a strict 3, and the copy ran every side, 12.1 m).
+  const at3 = [{ x: -14.9, y: -600 }, { x: 14.8, y: -598.4 }, { x: 18.2, y: -662 }, { x: 2414.9, y: -536.4 }, { x: 2352.1, y: 662 }, { x: -14.9, y: 537.9 }, { x: -14.9, y: 600 }, { x: -2414.9, y: 600 }, { x: -2414.9, y: -600 }];
+  tilted.push({ outline: at3, sideOf: kantSideRuns(at3) });
   const straight = runFor([table("a", "rect", 0, 0, 0, "g"), table("b", "rect", 2400, 0, 0, "g")]).table;
   /** The sides of `t` whose every segment lies within 80 mm of y = `y`. */
   const along = (t: KantTable, sides: readonly number[], y: number) => kantSegments(t, sides).every(([a, b]) => Math.abs(a.y - y) < 80 && Math.abs(b.y - y) < 80);
