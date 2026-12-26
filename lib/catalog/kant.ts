@@ -295,6 +295,12 @@ const ARC_SLACK_DEG = 45;
  *  (PR #140's re-check: a strict 3 left the 3° row unmapped, and its copy ran every side, 12.1 m). */
 const NEAR_DEG = 3.05;
 const STEP_MM = 100;
+/** In the LAST pass, two straights across such a step may run this far apart (EVE-202): #138 closes the
+ *  slit of a table turned about its middle while half its depth times the turn's tangent is under its
+ *  30 mm mouth, into a step: a 120×60 up to 5.7°, a table 45 deep up to 7.6°. At NEAR_DEG a 120×60 row
+ *  turned 4° or 5° kept its back as three sides (its back, the step, the other's back), and a copy ran
+ *  every side (6.1 m). Next to each other, with no step between, NEAR_DEG still holds. */
+const STEP_DEG = 8;
 
 /** A side (or sides read as one) of an outline, as the map compares them. */
 interface SideShape {
@@ -377,10 +383,13 @@ const CORNER_TURN_DEG = [45, 135] as const;
  *    12 m against 4.8 (PR #140's second re-check);
  *  - an arc between two straights that turn a corner (CORNER_TURN_DEG) is part of that corner, and is
  *    dropped: a round in an L's inner corner, or over a row's outer corner, leaves the plain shape's
- *    sides. Its own sides answer nothing, and are answered by nothing. */
-function asOne(list: readonly SideShape[], ends = false): SideShape[] {
+ *    sides. Its own sides answer nothing, and are answered by nothing.
+ *  With `wide` too (a pass after that one, EVE-202), the straights on either side of a step may run
+ *  STEP_DEG apart, and the step may be a short curve: #138's closed slit can leave its mouth and its
+ *  step as ONE side, two short pieces turning a quarter. */
+function asOne(list: readonly SideShape[], ends = false, wide = false): SideShape[] {
   let out = [...list];
-  const near = (a: SideShape, b: SideShape) => !a.arc && !b.arc && apartDeg(wayOf(a), wayOf(b)) <= NEAR_DEG;
+  const near = (a: SideShape, b: SideShape, deg = NEAR_DEG) => !a.arc && !b.arc && apartDeg(wayOf(a), wayOf(b)) <= deg;
   const corner = (a: SideShape, b: SideShape, c: SideShape) => {
     const turned = apartDeg(wayOf(a), wayOf(c));
     return b.arc && !a.arc && !c.arc && turned >= CORNER_TURN_DEG[0] && turned <= CORNER_TURN_DEG[1];
@@ -396,7 +405,7 @@ function asOne(list: readonly SideShape[], ends = false): SideShape[] {
         changed = true;
         continue;
       }
-      const k = near(a, b) ? 2 : n > 3 && !b.arc && b.len <= STEP_MM && near(a, c) ? 3 : ends && n > 3 && b.arc && near(a, c) ? 3 : 0;
+      const k = near(a, b) ? 2 : n > 3 && (wide || !b.arc) && b.len <= STEP_MM && near(a, c, wide ? STEP_DEG : NEAR_DEG) ? 3 : ends && n > 3 && b.arc && near(a, c) ? 3 : 0;
       if (!k) continue;
       const joined = turned.slice(0, k);
       out = [
@@ -430,6 +439,7 @@ export function kantSideMap(from: KantTable, to: KantTable): number[][] | null {
     [a, b, answers],
     [asOne(a), asOne(b), answers],
     [asOne(a, true), asOne(b, true), endFor],
+    [asOne(a, true, true), asOne(b, true, true), endFor],
   ];
   for (const [s, t, match] of passes) {
     const r = turnOnto(s, t, match);
