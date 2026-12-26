@@ -8,7 +8,7 @@
 //             white STREAKS along the member (a third in clusters) and white-filled PORES
 //   brushed   the open grain a little stronger, under dense pale brush STREAKS (most in clusters)
 //   washed    soft light and dark patches, faint lines and a few pale streaks
-//   tortoise  no growth lines: amber CLOUDS and dark BURN SPOTS, most in clusters (a burnt bamboo)
+//   tortoise  no growth lines: reddish-brown ZONES and smoky BURN patches strung along the cane
 //   figured   bolder figure: narrow bands and strong growth lines
 //
 // Every canvas is drawn in mm over its own repeat (GRAIN_REPEAT_MM), v ALONG the member as the plain
@@ -41,8 +41,8 @@ export const GRAIN_ROUGHNESS: Record<Grain, number> = { limed: 0.75, brushed: 0.
 const LIME = "#f1eee9";
 const BRUSH = "#e6dfd6";
 const WASH = "#ede8e0";
-/** Tortoise: the amber of its clouds, the two ends of its burn spots' brown. */
-const AMBER = "#9a5420";
+/** Tortoise: the reddish brown of its zones, the two ends of its burns' brown. */
+const AMBER = "#8c4418";
 const BURN_DARK = "#4a2412";
 const BURN_LIGHT = "#6e3a18";
 
@@ -326,28 +326,42 @@ export function drawGrain(ctx: Ctx, grain: Grain, base: string): void {
       streaks(ctx, w, h, rnd, { count: 40, clustered: 0, group: [1, 1], gapMm: [0, 0], widthMm: [1, 2], lenMm: [20, 60], share: [0.25, 0.35], colour: WASH, wanderDeg: 3 });
       break;
     case "tortoise":
-      // §5: no growth lines. Amber clouds over 25–40 % of the cane, then burn spots over 14–20 %,
-      // 60 % of them in clusters of 3–7, each with a soft 0.5 mm edge.
+      // §5, reworked after Round 24 (crisp, even speckles read as leopard print; the photo's burns are
+      // large, elongated, smoky patches over darker reddish-brown zones). No growth lines. First the
+      // ZONES, long soft reddish-brown clouds over about a third of the cane; then the BURNS, each a
+      // string of overlapping soft ellipses along the cane, denser where they overlap, so a burn is a
+      // smoky patch with a darker core; then a few small crisp specks.
       spots(ctx, w, h, rnd, {
-        areaShare: 0.38,
-        lenMm: [30, 90],
-        acrossMm: [10, 25],
+        areaShare: 0.45,
+        lenMm: [50, 140],
+        acrossMm: [12, 30],
         clustered: 0,
         group: [1, 1],
         spreadMm: { across: 0, along: 0 },
         colour: () => AMBER,
-        alpha: [0.3, 0.55],
-        hard: () => 0.3,
+        alpha: [0.35, 0.6],
+        hard: () => 0.2,
       });
       spots(ctx, w, h, rnd, {
-        areaShare: 0.19,
-        lenMm: [4, 16],
-        acrossMm: [2.5, 8],
-        clustered: 0.6,
-        group: [3, 7],
-        spreadMm: { across: 6, along: 14 },
+        areaShare: 0.24,
+        lenMm: [8, 30],
+        acrossMm: [4, 10],
+        clustered: 0.8,
+        group: [4, 9],
+        spreadMm: { across: 4, along: 22 },
         colour: () => tint(BURN_DARK, BURN_LIGHT, rnd()),
-        alpha: [0.85, 1],
+        alpha: [0.7, 0.95],
+        hard: () => 0.45,
+      });
+      spots(ctx, w, h, rnd, {
+        areaShare: 0.02,
+        lenMm: [2, 6],
+        acrossMm: [1.5, 4],
+        clustered: 0.5,
+        group: [2, 4],
+        spreadMm: { across: 3, along: 6 },
+        colour: () => BURN_DARK,
+        alpha: [0.8, 1],
         hard: (r) => Math.max(0, 1 - 0.5 / r),
       });
       break;
