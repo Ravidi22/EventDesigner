@@ -457,55 +457,55 @@
  },
  "kiss/belmond-boucle@black": {
   "name": "כיסא בלמונד בוקלה · שחור",
-  "hash": "bc9922301de9e16b5c5e648e2bf9df65a731974298e18f1d82a8742122fd13ba"
+  "hash": "b651b10acb8b783553122f2e3ce3efb9231c6c6f3edf8f2e0a18acd2a24873f0"
  },
  "kiss/belmond-boucle@mocha": {
   "name": "כיסא בלמונד בוקלה · מוקה",
-  "hash": "0c45fb1df5715c5026e335a9cf1a513e662ddeb2f8e7ef30767ccf2d31dbff79"
+  "hash": "2ed60059ef8d0f49c87549c94849ffbdb07ceda21ff667de6591e05b7085c189"
  },
  "kiss/belmond-boucle@white": {
   "name": "כיסא בלמונד בוקלה · לבן",
-  "hash": "4e1d3f73cd918d52d403b813c0d8061d271b632854fa97e4e0a8c9568438b222"
+  "hash": "8ea01600093aea471defe6ec411776faff76ce837ae62682444d994af3c9b2a7"
  },
  "kiss/belmond@black-black": {
   "name": "כיסא בלמונד · מסגרת שחורה · קטיפה שחורה",
-  "hash": "f570fa463829e9ec4d5b9fb85fdbc594d7b11573713799d67ed8e5372e9766da"
+  "hash": "e28e243548c8fb8da4a2b3e3b42975efa069b3d027a93867fa1b9e2f3c09e242"
  },
  "kiss/belmond@black-green": {
   "name": "כיסא בלמונד · מסגרת שחורה · קטיפה ירוקה",
-  "hash": "ef105c7f30313eda751b9d5d2e331d6402feac951e80c934894faea2ce48af55"
+  "hash": "5f48b6b7eacb7a64ccd1a274c490861065198ecb5550bf34e8e50e1f8c932a83"
  },
  "kiss/belmond@gold-black": {
   "name": "כיסא בלמונד · מסגרת זהב · קטיפה שחורה",
-  "hash": "22e7ab2fb1a52c68a664e9c628b292b6bc4b1de9362ba8452c1a82318eec14cf"
+  "hash": "1ff03d43984d902ed8744814e1951c1ca8be10b838c2b5019d7f0abb92fc9187"
  },
  "kiss/belmond@gold-burgundy": {
   "name": "כיסא בלמונד · מסגרת זהב · קטיפה בורדו",
-  "hash": "3a42a96243a24223f1a7dcd4875296b96e49d37dd6545d1ccc1f19c942d350e0"
+  "hash": "aa0344e0611a7ca46881974f41298a370df336c4526ac285c189748257acb645"
  },
  "kiss/belmond@gold-lightblue": {
   "name": "כיסא בלמונד · מסגרת זהב · קטיפה תכלת",
-  "hash": "aec881ef99c99f6aebe4ffd502dab979e1c9d5b86ed05966692561578ed02068"
+  "hash": "31ade42d6c187ca0d4a13e36ab8dea9b50d971bf6c813885f7d236a0d1599ec1"
  },
  "kiss/belmond@gold-white": {
   "name": "כיסא בלמונד · מסגרת זהב · קטיפה לבנה",
-  "hash": "f913da329866b21b10c2dd34b8f683d8b3046ada443865c8816138f2bcf315fb"
+  "hash": "c34c596f4eccb7c40c8be614968e02417de8a2d4793575d20134734943513efb"
  },
  "kiss/belmond@white-blue": {
   "name": "כיסא בלמונד · מסגרת לבנה · קטיפה כחולה",
-  "hash": "588e0ae7764173a00a72bbe47d4eaa56d944d57f81a802a7470be8031adec355"
+  "hash": "7743989aa0a8ade1a39d6e62c41755741c65cd9a3d6f9b0db53297879b50925e"
  },
  "kiss/belmond@white-green": {
   "name": "כיסא בלמונד · מסגרת לבנה · קטיפה ירוקה",
-  "hash": "e58178f89a0b5dce199bc4a7e7bc21b71084dc907310af988431dde066365e51"
+  "hash": "3d7ba84bfc5a4e504a7af9e3e2dd4f6d751e8913af7b9328556cd04dca110878"
  },
  "kiss/belmond@white-lightblue": {
   "name": "כיסא בלמונד · מסגרת לבנה · קטיפה תכלת",
-  "hash": "796660cfb6fb9f5775e23758e54296720e99cd612a5b793674967aa4edfe7837"
+  "hash": "57448443307a08d3e240b4f17d200754916162414250ba5e49e0c0ba34037dbe"
  },
  "kiss/belmond@white-white": {
   "name": "כיסא בלמונד · מסגרת לבנה · קטיפה לבנה",
-  "hash": "12c50403c4aa81c2eb65a41f07506198f9c8108b5b62d20197b55425628fff15"
+  "hash": "8ba264aadd4cf9985782e0a505436fdb787dcb3796e212c5768927085245c954"
  },
  "kiss/bistro-paris@bw": {
   "name": "כיסא ביסטרו פריז עץ · שחור־לבן",
@@ -653,67 +653,67 @@
  },
  "kiss/saint-tropez-bar@beige": {
   "name": "כיסא בר סן טרופז · בז׳",
-  "hash": "499d5060b16d2ee3bbbc7ef3edf77b36e508174af11a7037a072d873a7782511"
+  "hash": "7b4a06e632d8b2f3083f860eee23c66728811f5798a3eb112742aa408c9e4e59"
  },
  "kiss/saint-tropez-bar@beige-stripes": {
   "name": "כיסא בר סן טרופז · בז׳ פסים",
-  "hash": "6082c8c6bb67402434d8ff86e2c641943487e87bb864143da2d7002f19730c9f"
+  "hash": "b51b32ce66151ae72473a46e2a8d35d2217e3df1a46113b2f70a9dc60b1efe7e"
  },
  "kiss/saint-tropez-bar@black": {
   "name": "כיסא בר סן טרופז · שחור",
-  "hash": "c994f3032abdd05a24152519e81644af677e2a6c31fdbf8190883d77af969601"
+  "hash": "8f0ae43b8af0ead4d673dac76aab908f180818a94a9947b7e9ed5575aba38c76"
  },
  "kiss/saint-tropez-bar@black-stripes": {
   "name": "כיסא בר סן טרופז · שחור פסים",
-  "hash": "81b1fd7256dc907a93c024687eb6359731ac24a01d0d6593d039abe36d887541"
+  "hash": "ea96672da517f095c855eff0848d7a6a1e7f323f9856b966409af3c0e9dd6e20"
  },
  "kiss/saint-tropez-bar@green": {
   "name": "כיסא בר סן טרופז · ירוק",
-  "hash": "9383f5002df10b5c3120a7ae55ff310e56e192f13b1536ff1fe112318826c8c0"
+  "hash": "8edb47fc21bf34dbbdb3ad0ac40c3e7233d415ca441750490546628ce1e834b4"
  },
  "kiss/saint-tropez-bar@green-stripes": {
   "name": "כיסא בר סן טרופז · ירוק פסים",
-  "hash": "c5d0ecaedc367d11ac344114b0ed0d1b8b8bc7b19e8295aee52021b4de5eb805"
+  "hash": "fb8a8c6150afed161a657471e504358b9e3039674283d4f3b897398ba6d8fb50"
  },
  "kiss/saint-tropez-bar@white": {
   "name": "כיסא בר סן טרופז · לבן",
-  "hash": "42956b28d41ca96e7b94d67de2ae31d5c41f316f671d3a481a1998c286b41729"
+  "hash": "75f2295f5363461f51ebc4d528a720c4e382a6d7d42147450b060e866ec410b2"
  },
  "kiss/saint-tropez-bar@yellow-stripes": {
   "name": "כיסא בר סן טרופז · צהוב פסים",
-  "hash": "39c259b4590786205a01cd4d8a9236fd141729f609c2a7366c0c929c50b8a794"
+  "hash": "e602d151f3aae1adc56aa403b691128bbd6f133fba40b67cd50e2b0fb8b22917"
  },
  "kiss/saint-tropez@beige": {
   "name": "כיסא סן טרופז · בז׳",
-  "hash": "41eac5c6166d0693eec494a39b7cf77aaf6ca4a18ea95158d0f49258cacc719f"
+  "hash": "a8bf1155089f52ae5ba0639328189e4da2429398384af35eafe6ef83fbe18125"
  },
  "kiss/saint-tropez@beige-stripes": {
   "name": "כיסא סן טרופז · בז׳ פסים",
-  "hash": "add41c28f7517b491e47ae56d3dcf87336823e7cb2c4f9aa2e8390b04803a8c9"
+  "hash": "3eb529a0f83f14ee48e0c816c083d24b720ed0c9dff537a05a0530622bfa5880"
  },
  "kiss/saint-tropez@black": {
   "name": "כיסא סן טרופז · שחור",
-  "hash": "cd0bc1e6e5646c089b370c71c256dfce410a8775f955c22c568a15aa8cb6e501"
+  "hash": "7d758c6e9956dd887dc70f6337065a6c5306aa1aec19feac8f97cd504492577f"
  },
  "kiss/saint-tropez@black-stripes": {
   "name": "כיסא סן טרופז · שחור פסים",
-  "hash": "a47bfb0713974bc3bf8c8d0565f19c3253d4310616ab131021d6f258eb10fe0d"
+  "hash": "9bf7847cf17f17b6db61a46d97dbc1fa3ffd62c0e18c4ed5088ed41c015ea1b2"
  },
  "kiss/saint-tropez@green": {
   "name": "כיסא סן טרופז · ירוק",
-  "hash": "a6b435cbca5bdde820914a61740770fb13242e9dc8185bca8c736ad1fc12fc3a"
+  "hash": "d2fdeb48b1510b73d71a6308fc71d59a30a179b60f04e47fa87b1a35a04c1d30"
  },
  "kiss/saint-tropez@green-stripes": {
   "name": "כיסא סן טרופז · ירוק פסים",
-  "hash": "a9e38063e920d3e911e4c06c094c9a63a13b26cfd45acaad0034961962b912ba"
+  "hash": "c8f91f123cd45923299c78f2c0866ee40dcbee3170444c2dd4c317a7452b2d4f"
  },
  "kiss/saint-tropez@white": {
   "name": "כיסא סן טרופז · לבן",
-  "hash": "c740d890cbb9b032cc5580c492093d723107fa96d0456d099c2a336641dfb236"
+  "hash": "20c000120485ddb819e89d700e90b18e71d6a5de1b4d70d34c48592ddbf220aa"
  },
  "kiss/saint-tropez@yellow-stripes": {
   "name": "כיסא סן טרופז · צהוב פסים",
-  "hash": "3b118fa6037f3b1e732d53d41e4e2cada435bd1ded7407c4893c03caa2549f7c"
+  "hash": "7be1bae8205c87f1fbbec745f1d0e60b1a75b77dd9d3ea13bdbf7b388eb12458"
  },
  "kiss/vegas@black": {
   "name": "כיסא וגאס · ריפוד שחור",
