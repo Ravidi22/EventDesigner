@@ -14,7 +14,7 @@
 // the factory over the real reducer (lib/design-document/actions.ts), and reads every colour control
 // the studio renders for its live path and every studio file for the pass-through.
 import type { PlanWrites } from "@/lib/colour/live-writes";
-import type { ElementStyle } from "@/lib/element-style";
+import type { ElementStyle, StyleChange } from "@/lib/element-style";
 import type { Border } from "@/lib/catalog/border";
 import type { ClothPart } from "@/lib/catalog/cloth";
 import { dispatchAll, gestureEnd, gestureFrame, type Action } from "@/lib/design-document/actions";
@@ -49,11 +49,14 @@ export function designWrites(hist: DesignHistory): PlanWrites<DesignEdit> {
   };
 }
 
-/** A table's look, or one look over several tables (a block's, a multi-selection's): one step. */
+/** A table's look, or one look over several tables (a block's, a multi-selection's): one step. Only
+ *  what the edit CHANGED is written (StyleFields hands it beside the style it shows, EVE-187), onto
+ *  each table's own style (`patchTableStyles`, EVE-193): the style shown is what the tables SHARE, so
+ *  writing it to every table, as this did, gave each the first table's whole look. For one table the
+ *  two are the same. */
 export const tablesStyleWrite =
   (ids: readonly string[]) =>
-  (style: ElementStyle | undefined): DesignEdit =>
-    ids.map((id) => ({ type: "styleTable", id, style }));
+  (_shown: ElementStyle | undefined, change: StyleChange): DesignEdit => [{ type: "patchTableStyles", ids: [...ids], change }];
 
 /** A placement's contour (Placement.border, lib/catalog/border.ts), or a block's cloths' at once. */
 export const borderWrite =

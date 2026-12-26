@@ -18,7 +18,7 @@ import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { revalidateCatalog } from "@/lib/db/revalidate";
 import { products, productVariants, designDocuments, sketchProposals, sketchTemplates, studioSettings } from "@/lib/db/schema";
 import { COMPOSITION_VARIANT_PATHS, DRAWING_VARIANT_PATHS, STAGE_TEMPLATE_VARIANT_PATHS, namesAny, APPEARANCE_VARIANT_PATHS } from "./variant-refs";
-import type { Product } from "./types";
+import type { Product, SaveProductOptions } from "./types";
 import { catalogShades, type CatalogShade } from "./shades";
 import { toProducts, toProductRow } from "./db-mapping";
 import { writeNewProducts, writeProduct } from "./product-write";
@@ -167,10 +167,19 @@ export async function fetchCatalogShades(): Promise<CatalogShade[]> {
  *  Answers the fresh catalog, or — for a refusal the designer can act on — `{ error }` with why: Next
  *  redacts a thrown message in production, and the drawer stays open on the draft and says it (QA
  *  2026-11-20, PR-2). A request no form could have sent still throws — and so does a role that does
- *  not edit the catalog (crew, EVE-182: writeProduct starts with catalogActor). */
-export async function saveProduct(product: Product): Promise<{ products: Product[] } | { error: string }> {
+ *  not edit the catalog (crew, EVE-182: writeProduct starts with catalogActor).
+ *
+ *  The STOCK COUNT of an existing row is written only when `options.stockChanged` says this save
+ *  changed it (EVE-192, ./types.ts SaveProductOptions): crew counts the shelf on its own
+ *  (saveStockCount), and a drawer left open on the row, or a screen saving a row it read a while ago
+ *  (a photo, a set's recipe), would otherwise write the count it read back over crew's. The drawer
+ *  says so when its count was changed (stockCountChanged, ./product-values.ts). */
+export async function saveProduct(product: Product, options?: SaveProductOptions): Promise<{ products: Product[] } | { error: string }> {
+  if (options !== undefined && (options === null || typeof options !== "object" || (options.stockChanged !== undefined && typeof options.stockChanged !== "boolean"))) {
+    throw new Error("options must be { stockChanged?: boolean }");
+  }
   // The write itself — every guard listed above — is ./product-write.ts, shared with the AI tools.
-  const written = await writeProduct(product);
+  const written = await writeProduct(product, undefined, { keepStock: options?.stockChanged !== true });
   if ("error" in written) return written;
   return { products: await fetchProducts() };
 }
@@ -419,14 +428,18 @@ export async function importProducts(list: Product[]): Promise<Product[]> {
  *  `stockQty` is a whole count, 0 or more, or null for "לא נספר" — the drawer's own rule, where 0 is
  *  stored as not counted. A row that is not owned keeps no count (a rental is never yours, a
  *  consumable is gone after the event), and a composite is no stock of its own: both are refused, as
- *  the screens offer neither. Answers the fresh catalog (priceless for crew, like every read here), or
- *  `{ error }` for a count the person can correct. */
+ *  the screens offer neither. A STUDIO's count only (EVE-192): a supplier's catalog keeps none (the
+ *  drawer asks a supplier for none, and the stock dialog says so, keepsStockCount), so a supplier's own
+ *  row is refused the same way. Answers the fresh catalog (priceless for crew, like every read here),
+ *  or `{ error }` for a count the person can correct. */
 export async function saveStockCount(productId: string, stockQty: number | null): Promise<{ products: Product[] } | { error: string }> {
   assertId(productId, "productId");
   if (stockQty !== null && typeof stockQty !== "number") throw new Error("stockQty must be a number or null");
   const problem = stockQty === null ? null : stockQtyProblem(stockQty);
   if (problem) return { error: problem };
-  const organizationId = await currentOrg();
+  const { organizationId, organizationKind } = await currentActor();
+  // A request no screen makes: thrown, like the not-owned row below.
+  if (organizationKind !== "studio") throw new Error("not allowed: only a studio's catalog keeps a stock count");
   const [row] = await db()
     .update(products)
     .set({ stockQty: stockQty || null, updatedAt: new Date() })

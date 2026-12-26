@@ -5,7 +5,7 @@ import type { PlacementCover, PlaceSetting } from "./types";
 import type { RugPrint } from "./types";
 import type { EdgeCurve } from "../studio/hall";
 import { chairRowsCount, cleanRows } from "./chair-rows";
-import type { ElementStyle } from "../element-style";
+import { withStyleChange, type ElementStyle, type StyleChange } from "../element-style";
 import { freeNumbers, numberedUnits } from "./groups";
 import { pruneComposites, regroupsComposite } from "./composites";
 import { carryHung } from "../studio/hang-over";
@@ -42,6 +42,10 @@ export type Action =
   /** Pin tables and items where they stand, or free them (DesignTable.locked / Placement.locked). */
   | { type: "setLocked"; refs: { kind: "table" | "placement"; id: string }[]; locked: boolean }
   | { type: "styleTable"; id: string; style: ElementStyle | undefined }
+  // One edit of the look over these tables (a block's, a multi-selection's, or one table's; EVE-193):
+  // the CHANGE alone (lib/element-style.ts `StyleChange`: the field that changed, a key present as
+  // undefined taken away) laid over each table's OWN style, never one style written over them all.
+  | { type: "patchTableStyles"; ids: string[]; change: StyleChange }
   // How many chairs go round this one table. Seeded from the catalog row when it was dropped, and
   // editable after: a head table seats what the family is, not what the product says.
   | { type: "setTableSeats"; id: string; seats: number }
@@ -543,6 +547,20 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
         ...doc,
         tables: doc.tables.map((t) => (t.id === action.id ? { ...t, style: action.style } : t)),
       };
+    case "patchTableStyles": {
+      const ids = new Set(action.ids);
+      let changed = false;
+      const tables = doc.tables.map((t) => {
+        if (!ids.has(t.id)) return t;
+        const style = withStyleChange(t.style, action.change);
+        // A table the change leaves as it was is the same table, and a change that leaves them all
+        // is the same document, so it pushes no step that undoes nothing.
+        if (style === undefined ? t.style === undefined : !!t.style && sameJson(t.style, style)) return t;
+        changed = true;
+        return { ...t, style };
+      });
+      return changed ? { ...doc, tables } : doc;
+    }
     case "removeTable": {
       const gone = doc.tables.find((t) => t.id === action.id);
       const next = pruneGroups({

@@ -1,6 +1,6 @@
 // npm run check:catalog-order — the self-check of ./order.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { Product } from "./types";
-import { CATALOG_SORTS, CATALOG_SORT_IDS, sortProducts } from "./order";
+import { CATALOG_SORTS, CATALOG_SORT_IDS, shownSort, sortProducts } from "./order";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -52,5 +52,11 @@ assert(names(sortProducts([twenty, composite, ten], "price-asc", byParts)) === "
 const input = [twenty, ten];
 sortProducts(input, "price-asc", price);
 assert(input[0] === twenty, "the list handed in is not reordered");
+
+// A device shared by a designer and crew (EVE-192): the remembered sort may be a price sort, which a
+// role reading priceless rows is not offered. What it is SHOWN, and what the list is sorted by, is newest.
+assert(shownSort("price-asc", false) === "newest" && shownSort("price-desc", false) === "newest", "a price sort without prices is shown as newest");
+assert(CATALOG_SORT_IDS.filter((s) => !s.startsWith("price")).every((s) => shownSort(s, false) === s), "…and every other sort is kept as it is");
+assert(CATALOG_SORT_IDS.every((s) => shownSort(s, true) === s), "with prices, every remembered sort is kept, the price sorts too");
 
 console.log("check:catalog-order ok");

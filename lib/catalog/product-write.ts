@@ -110,8 +110,11 @@ class ProductChangedMeanwhile extends Error {}
  *  documents it). `{ error }` for a refusal the person can act on; a request no form could have sent
  *  throws. `unchangedSince` (the row's updatedAt as the caller read it) makes it an OPTIMISTIC write:
  *  if the row was saved since, nothing is written and the answer is PRODUCT_CHANGED_REFUSAL — an AI's
- *  read-modify-write must not silently undo a person's save in the drawer (PR #53 review). */
-export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts: { unchangedSince?: string } = {}): Promise<{ ok: true } | { error: string }> {
+ *  read-modify-write must not silently undo a person's save in the drawer (PR #53 review).
+ *  `keepStock` leaves an EXISTING row's stock count as the database holds it (EVE-192, saveProduct's
+ *  `stockChanged`): crew counts the shelf on its own, and a drawer left open must not write its old
+ *  count back. A new row is inserted with its count either way. */
+export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts: { unchangedSince?: string; keepStock?: boolean } = {}): Promise<{ ok: true } | { error: string }> {
   assertProduct(input);
   // A STRUCTURED arrangement (./flower-structure.ts): its stems cleaned against its lines, and what they
   // say written over what was sent — each line's count, the stem total, the size (DECIDEs 6, 16). Here,
@@ -169,6 +172,10 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
   // Compared to the millisecond: a JS date carries no more, and the column's own default (now()) does.
   const since = opts.unchangedSince ? new Date(opts.unchangedSince) : null;
   if (since && Number.isNaN(since.getTime())) throw new Error("unchangedSince must be a date");
+  // The UPDATE's columns: the row, less its stock count when this save did not change it (EVE-192).
+  const { stockQty: _stock, ...rowButStock } = row;
+  void _stock;
+  const updated = opts.keepStock ? rowButStock : row;
   try {
     await db().transaction(async (tx) => {
       const written = await tx
@@ -180,7 +187,7 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
           setWhere: since
             ? and(eq(products.organizationId, organizationId), sql`date_trunc('milliseconds', ${products.updatedAt}) = ${since.toISOString()}::timestamptz`)
             : eq(products.organizationId, organizationId),
-          set: { ...row, updatedAt: new Date() },
+          set: { ...updated, updatedAt: new Date() },
         })
         .returning({ id: products.id });
       // An id that is ANOTHER organisation's row: the scoped upsert updated nothing — and the shades
