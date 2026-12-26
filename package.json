@@ -242,6 +242,7 @@
     "check:door-symbol": "tsx components/door-symbol.check.ts",
     "check:cleared": "tsx lib/studio/cleared.check.ts",
     "check:doc-style": "tsx lib/documents/style.check.ts",
+    "check:event-film": "tsx lib/event-film/rotation.check.ts",
     "check:theme": "tsx lib/theme/palette.check.ts",
     "check:doc-theme": "tsx lib/documents/theme.check.ts",
     "check:scale": "tsx lib/outputs/scale.check.ts",

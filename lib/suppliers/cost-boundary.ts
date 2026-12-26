@@ -32,6 +32,9 @@ export const CLIENT_FACING = [
   // no-login share link — the same builder for all four, so the builder itself is client-facing.
   "lib/scene",
   "components/scene",
+  // What stands behind the sign-in, the join and the client's own account screens.
+  "components/event-film",
+  "lib/event-film",
   "app/(app)/scene",
   "app/v",
   // The element model: one definition read by the sketch, the print, the room and the client's

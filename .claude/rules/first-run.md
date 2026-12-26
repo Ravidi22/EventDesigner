@@ -8,6 +8,10 @@ paths:
   - "app/(app)/settings/help-section.tsx"
   - "app/client/help/**"
   - "app/(app)/halls/first-venue.tsx"
+  - "components/event-film/**"
+  - "lib/event-film/**"
+  - "components/auth-shell.tsx"
+  - "scripts/event-film/**"
 ---
 
 # First run and help
@@ -32,4 +36,11 @@ What a business meets on its first days (EVE-37, EVE-38). Long form: docs/decisi
   - `sendHelpMessage` takes the text alone; the writer is the session's. Five an hour (`spendWindow`, lib/db/spend-window.ts, shared with /api/mcp; the key is a digest, never a person's id).
   - The bell's payload holds no address; the mail's reply-to is the writer.
   - `SUPPORT_EMAIL`, `OPERATOR_EMAILS`: what is unset is not offered (lib/help/support.ts).
-- Checks: `check:onboarding`, `check:help`, `db:verify:onboarding`.
+- **The event films (2026-12-26).**
+  - An event being made, behind every `AuthShell` screen and over the first steps. One WebGL2 program (shader.ts) reads WHEN each pixel is drawn, clothed and lit from a baked map; stage.ts draws, director.ts keeps time, React only says which scene.
+  - The look was chosen against two others: slow, hair-thin, one movement at a time. No bounce, drop, pop or fade.
+  - `film` on `AuthShell` = the whole film on a device's first visit; a screen passed through (code, reset, join) names none and only its lights rise. Remembered as it STARTS (lib/event-film/seen.ts, per device).
+  - It stops drawing when nothing moves, and never blocks the form. Reduced motion: the finished picture. No WebGL2, a lost context, a missing file: the photograph.
+  - The first steps' hall follows the COUNT of steps done (`levelFor`), not which: four pictures, the last one lit while one step is left, because the card leaves with the last step.
+  - A new event: bake with scripts/event-film/bake.py, a folder beside `events/01`, a line in `events/index.ts`. Event 01 stays first and opens every second visit (rotation.ts).
+- Checks: `check:event-film`, `check:theme` (`.film-card`), `check:onboarding`, `check:help`, `db:verify:onboarding`.

@@ -39,3 +39,17 @@ The long form of `.claude/rules/first-run.md`. Each entry sits under the same bo
 **What.** The form mails every `OPERATOR_EMAILS` address, reply-to the writer, and rings the bell of operators who have an account. Unlike every other mail the app sends, this one is waited for: "ההודעה נשלחה" shows only when one mail left or one bell was written, otherwise the page says it was not sent.
 
 **Why a shared window.** The five-an-hour limit is counted in `auth_rate_limits`, as /api/mcp's is, through one function (`spendWindow`). The table outlives an erased account, so the key is a digest.
+
+- **The event films (2026-12-26).**
+
+**What.** Ravid generates pictures of finished events (event 01 is "espresso draped ivory clouds": a hall, a table, a chandelier, a plan, and a line drawing of each). The account screens play one being made: gold thread draws it, the cloth arrives along its own folds, the lights rise. Sign-in plays the hall, sign-up the chandelier over the plan, /welcome turns between hall, table and chandelier with the business that is chosen, and the first steps' card builds the hall as the steps are done.
+
+**What was turned down.** Cross-fades between drawing and photograph ("it looks poorly"), and a version where the pieces were lowered in and settled with a bounce ("looks like a joke, childish"). What was chosen is the third: thin lines, one slow gesture outward from the chandelier, the cloth about a second behind its own lines, light like a dimmer. By day the cloth goes from ivory to chocolate through champagne; mixed plainly it goes through grey and reads as smoke, which is why the shader meets the two colours in log light.
+
+**Why a map and not a video.** A film of the desktop screen is about 7 MB, for one size and one theme. The photograph, its line drawing and the map are about 0.9 MB, sharp at any size, in both themes, able to start from any state and to stop on a still frame. A phone fetches half-size pictures, about 0.5 MB.
+
+**The map.** One RGB picture per plate: R the second a pixel's thread is drawn, G when its cloth arrives, B when light reaches it, 0-255 over 8 seconds. It is stored lossless and uploaded with colour conversion off, because its numbers are times. `scripts/event-film/bake.py` makes all five files from a photograph, a line drawing of the same frame and a list of the lamps. Event 01's chandelier map was made from its separate pieces (crown, strings, arms, candles) rather than by the script, which is why its crystals run down their strings; its `draped` hall (cloth up, the rest still chalk) was composed by hand from cut-outs too. A new event needs a `draped` picture only if it is to stand first.
+
+**Cost.** Drawing stops 18 seconds after a film ends, at once where nothing is lit, and while the canvas is off screen or the tab hidden. A machine under 25 frames a second is given fewer pixels, then the finished picture. Pixels are capped at 3.2 million.
+
+**Every door shares it.** `AuthShell` is also the client's join page and the closed-account page: the films carry no prices and import nothing from the studio (`CLIENT_FACING` holds them to it).

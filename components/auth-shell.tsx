@@ -1,18 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { CircleAlert, Eye, EyeOff } from "lucide-react";
 import { controlClassName } from "@/components/control";
 import { Wordmark } from "@/components/wordmark";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { AuthArt } from "@/components/auth-art/auth-art";
+import { EventFilm } from "@/components/event-film/event-film";
+import type { SceneName } from "@/components/event-film/director";
 
-// The chrome the account screens share (DESIGN.md, boards 1b and 2b of the sign-in
-// redesign, 2026-12-09): a form column on the paper — the wordmark, one big headline with its last
-// word in the accent, the form, and the way to the other door at the foot — and beside it the product's
-// own drawing (components/auth-art): the sketch that becomes the event on paper, the live hall in
-// the dark. One file, because "כניסה" and "הרשמה" are the same screen with a different form in it.
+// The chrome the account screens share (2026-12-26, "the event films"; docs/decisions/first-run.md): an
+// event being made fills the window, and the form stands on a card over its start side — the wordmark, one
+// big headline with its last word in the accent, the form, and the way to the other door at the foot. On a
+// phone the picture is a band and the card a sheet under it. One file, because "כניסה" and "הרשמה" are the
+// same screen with a different form in it.
 export function AuthShell({
   title,
   accent,
@@ -21,6 +22,9 @@ export function AuthShell({
   footer,
   wide = false,
   hero = false,
+  long = false,
+  film,
+  filmTurns,
 }: {
   title: string;
   /** The headline's last word(s), on a line of their own in the accent — one word, never more (the
@@ -36,17 +40,37 @@ export function AuthShell({
   hero?: boolean;
   /** Kept for callers from before 2026-12-09; the brand's sentence is the lede now. */
   tagline?: boolean;
+  /** More fields than a sign-in: on a tall phone the picture gives the form another 90px. */
+  long?: boolean;
+  /** The event this door plays, whole on a first visit (sign-in, sign-up, /welcome). A screen that names
+   *  none is one passed through: the finished hall, its lights rising. */
+  film?: SceneName;
+  /** The other scenes this screen can turn to, fetched ahead (/welcome). */
+  filmTurns?: readonly SceneName[];
 }) {
+  const card = useRef<HTMLElement>(null);
   return (
-    // One viewport, and the PAGE never scrolls. The form column scrolls on its own when a form cannot
-    // fit (sign-up in a very low window); `short:` gives up air before it gives up content. Below
-    // `lg` the drawing steps aside and the column is the whole screen.
+    // One viewport, and the PAGE never scrolls: the card does, when a form cannot fit (sign-up in a very low
+    // window); `short:` gives up air before it gives up content. Under `lg` the sheet keeps `--form` for
+    // the form and the picture has what is left: none at all when that is a sliver, or a keyboard is up.
     <main
-      className={`page-ground grid h-dvh overflow-hidden ${
-        wide ? "lg:grid-cols-[minmax(540px,620px)_minmax(0,1fr)]" : "lg:grid-cols-[minmax(460px,560px)_minmax(0,1fr)]"
-      }`}
+      className={`film-ground relative h-dvh overflow-hidden ${
+        long ? "[--form:690px]" : "[--form:600px]"
+      } short:[--form:525px] [--band:max(0px,min(38dvh,100dvh-var(--form),(100dvh-var(--form)-80px)*999))]`}
     >
-      <section className="flex min-h-0 flex-col overflow-y-auto px-6 pb-11 pt-[52px] sm:px-12 xl:px-20 short:pb-5 short:pt-6">
+      <EventFilm
+        scene={film ?? "hall"}
+        lightsOnly={!film}
+        warm={filmTurns}
+        beside={card}
+        className="absolute inset-x-0 top-0 h-[calc(var(--band)+24px)] lg:h-full"
+      />
+      <section
+        ref={card}
+        className={`film-card absolute inset-x-0 bottom-0 top-(--band) flex flex-col overflow-y-auto rounded-t-lg px-6 pb-6 pt-5 sm:px-12 lg:inset-y-5 lg:start-5 lg:end-auto lg:rounded-lg lg:pb-8 lg:pt-9 short:pb-5 short:pt-6 ${
+          wide ? "lg:w-[556px]" : "lg:w-[496px]"
+        }`}
+      >
         <div className="flex items-center justify-between gap-4">
           <Link href="/" aria-label="Eve - לעמוד הבית">
             <Wordmark tone="solid" className="text-[30px]" />
@@ -54,11 +78,11 @@ export function AuthShell({
           <ThemeToggle />
         </div>
 
-        <div className="flex flex-1 flex-col justify-center py-10 short:py-4">
-          <div className={`w-full ${wide ? "max-w-[480px]" : "max-w-[400px]"}`}>
+        <div className="flex flex-1 flex-col justify-center py-4 lg:py-8 short:py-4">
+          <div className={`w-full max-lg:mx-auto ${wide ? "max-w-[480px]" : "max-w-[400px]"}`}>
             <h1
               className={`font-display font-extrabold text-ink ${
-                hero ? "text-display-xl short:text-display" : "text-display short:text-h1"
+                hero ? "text-display lg:text-display-xl short:text-display" : "text-h1 lg:text-display short:text-h1"
               }`}
             >
               {title}
@@ -69,17 +93,13 @@ export function AuthShell({
                 </>
               )}
             </h1>
-            {lede && <p className="mt-4 max-w-[360px] text-lede text-ink-soft short:hidden">{lede}</p>}
+            {lede && <p className="mt-2 max-w-[360px] text-lede lg:mt-4 text-ink-soft short:hidden">{lede}</p>}
             {children}
           </div>
         </div>
 
         <div className="text-sm text-ink-soft">{footer}</div>
       </section>
-
-      <aside className="hidden min-h-0 p-6 ps-0 lg:block print:hidden">
-        <AuthArt />
-      </aside>
     </main>
   );
 }
