@@ -649,8 +649,8 @@ function taperedBand(
   mat: MaterialRef,
   closed = false,
   frontNormal: Vec3 = vec3(0, 1, 0),
+  depths?: number[],
 ): Part {
-  const hd = depth / 2;
   // The section: half-width u and half-depth v, its corner chamfers a FIXED size (the stem and the
   // arms meet with their bevels in line, no step where a narrow band's bevel meets a wide one's).
   // [u sign, how far the corner is chamfered in from the side (0/1), v sign, the same through it]
@@ -665,14 +665,16 @@ function taperedBand(
     [-1, 0, 1, 1],
     [-1, 0, -1, 1],
   ];
-  const cv = hd * 0.35;
   const pts = closed ? [...centerPts, centerPts[0]] : centerPts;
   const nrms = closed ? [...outNormals, outNormals[0]] : outNormals;
   const ws = closed ? [...widths, widths[0]] : widths;
+  const ds = depths ? (closed ? [...depths, depths[0]] : depths) : null;
   const rows: Vec3[][] = profile.map(([su, iu, sv, iv]) =>
     pts.map((p, i) => {
       const n = nrms[i];
       const hw = ws[i] / 2;
+      const hd = (ds?.[i] ?? depth) / 2;
+      const cv = hd * 0.35;
       const cu = Math.min(hw * 0.32, depth * 0.35);
       const u = su * (hw - iu * cu);
       const v = sv * (hd - iv * cv);
@@ -1880,6 +1882,9 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
 
     // ── 14: Nairobi (Honey-Oak Bentwood Tall Oval Cane Medallion + Rounded-Square Rattan Seat) ─
     case "nairobi": {
+      // QA cycle 4, KB-4 (spec kiss-shape-B, "018 Nairobi, the medallion mount"): the rear legs come in
+      // under the seat's narrowed back and run on up as two broad posts, upright from the front and
+      // raked with the back, into a wider oval's band — no necks.
       const seatThick = 34;
       const seatBottom = seatZ - seatThick;
       const seatFront = d * 0.45;
@@ -1887,13 +1892,13 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const seatMid = (seatFront + seatBack) / 2;
 
       // Rounded-square honey-oak rimmed seat with recessed woven rattan insert!
-      const { rimParts, insetParts } = rimmedWoodSeat(w * 0.94, seatFront - seatBack, seatThick, seatMid, seatBottom, frame, body, 0.1, 32, true);
+      const { rimParts, insetParts } = rimmedWoodSeat(w * 0.94, seatFront - seatBack, seatThick, seatMid, seatBottom, frame, body, 0.35, 32, true);
       add("seat", ...rimParts, ...insetParts);
 
       const under = bentwoodUnderSeat(w, d, seatZ, frame, legsM, {
         frontX: w * 0.38,
         frontY: seatFront - 46,
-        rearX: w * 0.33,
+        rearX: w * 0.211,
         rearY: seatBack + 24,
         legRTop: 16.5,
         legRBot: 11.5,
@@ -1907,24 +1912,27 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const ovalBotZ = seatZ + 66;
       const ovalCz = (ovalTopZ + ovalBotZ) / 2;
       const ovalRz = (ovalTopZ - ovalBotZ) / 2;
-      const ovalRx = ovalRz * 0.72;
+      const ovalRx = ovalRz * 0.85;
       const backY = seatBack + 16;
       const rakeY = (z: number) => backY - Math.max(0, (z - seatZ) / Math.max(1, h - seatZ)) * 18;
 
-      // Smooth continuous necks from rear legs into lower shoulders of oval
+      // The posts: from each rear leg's top straight up into the oval's band at −58° (≈ 0.53 of its
+      // half-width), ~32 × 28 mm, narrowing into the 32 × 24 band; untagged, tied by the legs.
+      const aJ = rad(-58);
+      const jx = ovalRx * Math.cos(aJ);
+      const jz = ovalCz + ovalRz * Math.sin(aJ);
       for (const sx of [-1, 1]) {
-        const aJ = -Math.PI * 0.32;
-        const jx = ovalRx * Math.cos(aJ);
-        const jz = ovalCz + ovalRz * Math.sin(aJ);
-        parts.push(
-          tube(
-            [vec3(sx * under.rx, under.ry, seatBottom + 6), vec3(sx * lerp(under.rx, jx, 0.55), rakeY((seatZ + jz) / 2), (seatZ + jz) / 2), vec3(sx * jx, rakeY(jz), jz)],
-            15,
-            vec3(0, 0, 0),
-            frame,
-            { radii: [16.5, 15, 14], radialSegments: 12 },
-          ),
-        );
+        const postPts: Vec3[] = [];
+        const postW: number[] = [];
+        const postD: number[] = [];
+        for (let i = 0; i <= 8; i++) {
+          const t = i / 8;
+          const z = lerp(seatBottom + 6, jz, t);
+          postPts.push(vec3(sx * lerp(under.rx, jx, t), lerp(under.ry, rakeY(jz), t), z));
+          postW.push(lerp(32, 28, t));
+          postD.push(lerp(28, 22, t));
+        }
+        parts.push(taperedBand(postPts, postPts.map(() => vec3(1, 0, 0)), postW, 28, frame, false, vec3(0, 1, 0), postD));
       }
 
       const oPts: Vec3[] = [];
