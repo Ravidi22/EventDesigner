@@ -29,7 +29,7 @@ import { seatLookups } from "@/lib/studio/catalog-resolver";
 import { reservePlaces, seatCount } from "@/lib/design-document/seat-count";
 import { productById } from "@/lib/catalog/storage";
 import type { Composition, Product, SaveProductOptions } from "@/lib/catalog/types";
-import { remapShadeKeys } from "@/lib/catalog/finish";
+import { productCopy } from "@/lib/catalog/product-copy";
 import { useCatalog } from "@/lib/catalog/use-catalog";
 import { CATEGORIES, CATEGORY_BY_ID, DESIGN_PASS_GROUPS, anchorOf, categoryInPass, isRunner, isSettingPiece, passGroups, placesOnce, type CategoryGroupId } from "@/lib/catalog/categories";
 import { builtInRug } from "@/lib/catalog/built-in";
@@ -439,18 +439,13 @@ export function StudioScreen({
     },
     [catalog],
   );
-  /** A copy of a row, opened as a NEW one: fresh ids for it and every shade (see the catalog
-   *  screen's duplicateProduct — a copy must never alias the original's variants). */
+  /** A copy of a row, opened as a NEW one, built as the catalog's own "שכפול" builds it
+   *  (lib/catalog/product-copy.ts, EVE-196): fresh shade ids, their looks re-keyed, and not public,
+   *  not a marketplace copy, not counted on the shelf. It used to copy `...p` whole, so a row counted
+   *  40 made a copy counted 40 and procurement counted 80. No id until it is saved: the drawer mints
+   *  it (a drawer reads an id as "editing a saved row"). */
   const duplicateProduct = useCallback((p: Product) => {
-    // Every shade-keyed map of its appearance follows the new shade ids (DECIDE 29). The copy has no
-    // id until it is saved, so only the shades are mapped.
-    const variants = p.variants.map((v) => ({ ...v, id: uid() }));
-    const shadeIds: Record<string, string> = {};
-    p.variants.forEach((v, i) => (shadeIds[v.id] = variants[i].id));
-    setDrawer({
-      product: { ...p, id: "", name: `${p.name} (עותק)`, variants, appearance: p.appearance && remapShadeKeys(p.appearance, shadeIds) },
-      mode: p.composition ? "composite" : "new",
-    });
+    setDrawer({ product: productCopy(p, "", uid), mode: p.composition ? "composite" : "new" });
   }, []);
   // Resolved once for this whole event surface — the event, its document and its venue geometry.
   // `failed`: the read did not land — not "no event" (SK-2, see the early return before the canvas).
