@@ -30,7 +30,7 @@ import {
   Unlock,
 } from "lucide-react";
 import { FirstVenue } from "./first-venue";
-import { polygonCentroid } from "@/lib/studio/geometry";
+import { absoluteControlPoints, polygonCentroid, type Cubic } from "@/lib/studio/geometry";
 import { doorOpenings } from "@/lib/studio/anchor";
 import {
   loadActiveVenueId,
@@ -42,7 +42,7 @@ import {
 import { fetchVenues, fetchVenuePlan, saveVenuePlan, saveVenue, type BlockedZone } from "@/lib/venues/actions";
 import { canEditPlan, type VenueRole } from "@/lib/venues/access";
 import { splitWall } from "@/lib/venues/wall-split";
-import { deleteNode, dropNode, newFaceAfter, removePoint, splitAt, wallUnder } from "@/lib/venues/wall-edit";
+import { deleteNode, dropNode, newFaceAfter, removePoint, sharedWalls, splitAt, wallUnder } from "@/lib/venues/wall-edit";
 import { fileProblem, uploadFile } from "@/lib/files/upload";
 import {
   calibrateUnderlay,
@@ -70,6 +70,7 @@ import {
   newItemFeature,
   newTableFeature,
   removeEntrance,
+  FEATURE_KIND_LABEL,
   removeFeature,
   removeNode,
   removeWall,
@@ -167,10 +168,27 @@ import { PlanCanvas, type CanvasLayerContext, type ContextMenuItem, type Marquee
 import { CANVAS_PAGE } from "@/components/page-gutter";
 import { useHistory } from "@/lib/studio/use-history";
 import { isAdditiveClick, isShortcut, isTypingTarget } from "@/lib/keyboard";
-import type { Point } from "@/lib/studio/hall";
+import type { EdgeCurve, Point } from "@/lib/studio/hall";
 import { closeRefusal } from "@/lib/studio/use-outline-editor";
+import { closeJoined, closeTargetsAt, curvedEdges, curvedPath, flatCurved, type JoinedClose, type JoinTarget } from "@/lib/studio/joins";
 import { drawClick } from "@/lib/studio/draw-keys";
+import type { DraftGrow } from "./halls-selection";
 import { useViewOnly } from "@/components/view-only";
+
+/** A side's bow as a cubic in absolute control points (null when straight) — a stored region's
+ *  curves read back for its flat preview. */
+function cubicOf(a: Point, b: Point, e: EdgeCurve | null | undefined): Cubic | null {
+  if (!e) return null;
+  const { c1, c2 } = absoluteControlPoints(a, b, e);
+  return [a, c1, c2, b];
+}
+
+/** Why a close along another drawing is refused (DECIDE 5), in the trace's words. */
+function joinedRefusal(c: JoinedClose): string {
+  if (c.refusal === "crossed") return "הקווים חוצים זה את זה - סמנו את הנקודות לפי הסדר";
+  const who = c.on.label ? ` ${c.on.label}` : "";
+  return `קו חדש עובר בתוך${who || " הציור הקיים"} - הציור נסגר רק מבחוץ`;
+}
 
 // Everything one Ctrl+Z has to be able to take back, in one snapshot. The structure and the zones
 // are edited in the same breath — draw a wall, name the room it just closed — so two separate
@@ -379,7 +397,15 @@ export function HallsScreen() {
   // beside the modes rather than a mode of its own, so turning it off lands back where you were.
   const [handTool, setHandTool] = useState(false);
   // `intent: "surface"` — traced from the flyout's "ציור חופשי": the bar asks for a material, not a name.
-  const [draftZone, setDraftZone] = useState<{ source: ZoneSource; name: string; kind: ZoneKind; intent?: "surface" } | null>(null);
+  // `intent: "water"` — a pool traced off a pool (EVE-157): the bar asks "new or grow" only.
+  // `join`: the trace closed ALONG another drawing (spec §2) — its points, for the grow answers.
+  const [draftZone, setDraftZone] = useState<{ source: ZoneSource; name: string; kind: ZoneKind; intent?: "surface" | "water"; join?: { drawn: Point[] } } | null>(null);
+  // Tab while a close along another drawing is shown (spec §2): the other way round — for as many
+  // points as the trace had when it was pressed, so the next point starts from the short way again.
+  const [flipAt, setFlipAt] = useState<number | null>(null);
+  // The zones events are booked into, and how many of this studio's own (fetchVenuePlan, DECIDE 21):
+  // a booked zone is never merged into another.
+  const [bookedZones, setBookedZones] = useState<ReadonlyMap<string, number>>(() => new Map());
   // What the freehand trace in progress will become once it closes — "water" is the flyout's
   // "בריכה · ציור חופשי": the trace laid straight in the water material, no question asked.
   const [regionFor, setRegionFor] = useState<"zone" | "surface" | "water">("zone");
@@ -531,9 +557,10 @@ export function HallsScreen() {
     // be cleared by its own cleanup, and that is how the last edit before a venue switch was lost.
     if (pending.current) void flush();
     let live = true;
-    void fetchVenuePlan(venueId).then(({ structure: loaded, zones: loadedZones, role: loadedRole }) => {
+    void fetchVenuePlan(venueId).then(({ structure: loaded, zones: loadedZones, role: loadedRole, booked }) => {
       if (!live) return;
       setRole(loadedRole);
+      setBookedZones(new Map(booked.map((b) => [b.zoneId, b.events])));
       const snapshot: PlanState = { venueId, structure: loaded, zones: loadedZones };
       // What is already on the server, so the render that follows a load doesn't write it straight
       // back — a round trip that bought nothing and stamped an empty structure row onto every
@@ -621,6 +648,14 @@ export function HallsScreen() {
   // the rooms, the loose walls, the traced zones and the features — cached per structure and zones,
   // read by the canvas once per gesture.
   const joinTargetsNow = useCallback(() => venueJoinTargets(structure, resolved), [structure, resolved]);
+  // What the trace in progress started on — the drawings its first point is ON, asked once per first
+  // point, so the close a pointer move previews looks at those alone (spec §2, EVE-157).
+  const traceFirst = region?.[0];
+  const traceStarts = useMemo(() => (traceFirst ? closeTargetsAt(joinTargetsNow(), traceFirst) : []), [traceFirst, joinTargetsNow]);
+  const closeFlip = flipAt !== null && region?.length === flipAt;
+  /** The close a click at `p` makes along what the trace started on (closeJoined), or null. */
+  const traceClose = (p: Point, opts: { grow?: boolean } = {}): JoinedClose | null =>
+    region && region.length >= 2 && traceStarts.length ? closeJoined(joinTargetsNow(), [...region, p], { flip: closeFlip, starts: traceStarts, ...opts }) : null;
   // What the 3D card is handed (lib/venues/venue-scene.ts), each memoised over the LIVE plan — unsaved
   // edits included — because the card settles and rebuilds on a change of identity.
   // The plan is read (faces + zones again) ONLY while the card is up: `dragStructure` amends the
@@ -646,7 +681,7 @@ export function HallsScreen() {
     const src = draftZone?.source;
     if (!src) return null;
     if (src.type === "face") return faceAt(faces, src.anchor)?.boundary ?? null;
-    if (src.type === "region") return src.boundary;
+    if (src.type === "region") return src.edgeCurves?.some(Boolean) ? flatCurved({ outline: src.boundary, cubics: src.boundary.map((a, i) => cubicOf(a, src.boundary[(i + 1) % src.boundary.length], src.edgeCurves?.[i])) }).outline : src.boundary;
     return featuresBoundary(structure.features, src.featureIds, src.marginMm);
   }, [draftZone, faces, structure.features]);
 
@@ -1174,6 +1209,72 @@ export function HallsScreen() {
     [regionFor, structure, editStructure],
   );
 
+  /** A trace closed along another drawing (spec §2): a NEW piece by default (DECIDE 6), its curves
+   *  kept; the draft bar then offers to grow what it joined instead (draftGrow). A pool traced off a
+   *  pool asks "new or grow" (G6); one off anything else is laid at once, as a pool trace always was. */
+  const finishClosedTrace = (drawn: Point[], close: JoinedClose) => {
+    const edgeCurves = close.cubics.some(Boolean) ? curvedEdges(close) : undefined;
+    const source: ZoneSource = { type: "region", boundary: close.outline, ...(edgeCurves ? { edgeCurves } : {}) };
+    setFlipAt(null);
+    if (regionFor === "water") {
+      const grown = closeJoined(joinTargetsNow(), drawn, { grow: true });
+      if (grown && !grown.refusal && growSubject(grown.on)?.featureKind === "pool") {
+        setDraftZone({ source, name: "", kind: "open", intent: "water", join: { drawn } });
+        setRegion(null);
+        return;
+      }
+      const { structure: next, featureId } = addSurfaceUnder(structure, surfaceFromBoundary(close.outline, "water", edgeCurves));
+      editStructure(() => next);
+      setRegion(null);
+      setRegionFor("zone");
+      setMode("select");
+      setSelection([{ kind: "feature", id: featureId }]);
+      return;
+    }
+    setDraftZone({ source, name: "", kind: "open", ...(regionFor === "surface" ? { intent: "surface" as const } : {}), join: { drawn } });
+    setRegion(null);
+  };
+
+  /** What a grow may take (DECIDE 8, 9; G4): a traced zone, or a free surface, pool or building of one
+   *  piece. A room grows in the walls tool only; a face-filling surface grows with its face. */
+  const growSubject = (t: JoinTarget): { zoneId?: string; featureId?: string; featureKind?: string; locked?: boolean; label: string } | null => {
+    if (t.id.startsWith("zone:")) {
+      const z = zones.find((x) => x.id === t.id.slice(5));
+      return z && z.source.type === "region" ? { zoneId: z.id, label: z.name || "האזור" } : null;
+    }
+    if (t.kind !== "feature") return null;
+    const f = structure.features.find((x) => x.id === t.id);
+    if (!f || followsWalls(f) || !(f.kind === "surface" || f.kind === "pool" || f.kind === "structure")) return null;
+    // A hand-traced pool is a water SURFACE ("בריכה · ציור חופשי"): it grows, and merges, as a pool.
+    const kind = f.kind === "surface" && f.surface === "water" ? "pool" : f.kind;
+    return { featureId: f.id, featureKind: kind, locked: !!f.locked, label: t.label || FEATURE_KIND_LABEL[f.kind] };
+  };
+
+  /** Grows what the trace started on by the piece (and merges in what it bridged): the started one
+   *  keeps its id, name, kind and material (DECIDE 8); a merged one is deleted, as /halls deletes. */
+  const applyGrow = (grown: JoinedClose) => {
+    const on = growSubject(grown.on);
+    if (!on) return;
+    const via = grown.via.map(growSubject).filter((v): v is NonNullable<typeof v> => !!v);
+    // A locked feature stays as it is (StructureFeature.locked), as Delete leaves it: draftGrow says so.
+    if (on.locked || via.some((v) => v.locked)) return;
+    const edgeCurves = grown.cubics.some(Boolean) ? curvedEdges(grown) : undefined;
+    if (on.zoneId) {
+      const gone = new Set(via.map((v) => v.zoneId));
+      const source = regionSource({ outline: grown.outline, ...(edgeCurves ? { edgeCurves } : {}) });
+      editZones((list) => list.filter((z) => !gone.has(z.id)).map((z) => (z.id === on.zoneId ? { ...z, source } : z)));
+      setSelection([{ kind: "zone", id: on.zoneId }]);
+    } else if (on.featureId) {
+      const id = on.featureId;
+      editStructure((st) => via.reduce((acc, v) => (v.featureId ? removeFeature(acc, v.featureId) : acc), updateFeature(st, id, asOutline(grown.outline, edgeCurves))));
+      setSelection([{ kind: "feature", id }]);
+    }
+    setHint(via.length ? `${[on, ...via].map((v) => v.label).join(" ו־")} אוחדו לצורה אחת` : `השטח החדש צורף ל${on.label}`);
+    setDraftZone(null);
+    setRegionFor("zone");
+    setMode("select");
+  };
+
   // Esc still ends a wall run or abandons a half-drawn region (and always clears the selection) —
   // but Enter is the documented way to finish a wall run now, closer to how Enter closes a region
   // a few lines down than to a "cancel" key. Delete removes whatever is selected. The typing guard
@@ -1354,6 +1455,15 @@ export function HallsScreen() {
         finishRegion(region);
         return;
       }
+      // Back on what the trace started on: it closes ALONG it (spec §2, EVE-157) — the click on any of
+      // its join points finishes, and only the new sides were drawn. One that would cross itself or go
+      // into what it joins is refused (DECIDE 5), the point not added.
+      const close = traceClose(p);
+      if (close) {
+        if (close.refusal) setHint(joinedRefusal(close));
+        else finishClosedTrace([...region, p], close);
+        return;
+      }
       setRegion([...region, p]);
       return;
     }
@@ -1410,9 +1520,11 @@ export function HallsScreen() {
       return;
     }
 
-    // A trace's double-click finish leaves the mode on "zones" (finishRegion): the third click of a
-    // triple-click must not name the room under it in place of the area just traced.
-    if (mode === "zones" && burst !== "none") tryNameEnclosedFace(p);
+    // A trace's double-click finish leaves the mode on "zones" (finishRegion), and so does a close on
+    // its first point or along what it started on (EVE-157), made by the FIRST click of a double-click:
+    // neither the second click of that burst nor the third may name the room under it in place of the
+    // area just traced.
+    if (mode === "zones" && burst !== "none" && clicks === 1) tryNameEnclosedFace(p);
   };
 
   // Clicking an already-enclosed, not-yet-named area starts naming it — pulled out so both the old
@@ -1458,7 +1570,7 @@ export function HallsScreen() {
       // A trace, or the area round the features picked — laid as a free surface of that outline.
       const boundary = src.type === "region" ? src.boundary : (draftBoundary ?? []);
       if (boundary.length >= 3) {
-        const { structure: next, featureId } = addSurfaceUnder(structure, surfaceFromBoundary(boundary, material));
+        const { structure: next, featureId } = addSurfaceUnder(structure, surfaceFromBoundary(boundary, material, src.type === "region" ? src.edgeCurves : undefined));
         editStructure(() => next);
         setSelection([{ kind: "feature", id: featureId }]);
       }
@@ -1491,7 +1603,7 @@ export function HallsScreen() {
     } else {
       const boundary = src.type === "region" ? src.boundary : (draftBoundary ?? []);
       if (boundary.length >= 3) {
-        const { structure: next, featureId } = addFeature(structure, buildingFromBoundary(boundary, heightMm));
+        const { structure: next, featureId } = addFeature(structure, buildingFromBoundary(boundary, heightMm, src.type === "region" ? src.edgeCurves : undefined));
         editStructure(() => next);
         setSelection([{ kind: "feature", id: featureId }]);
       }
@@ -2012,6 +2124,71 @@ export function HallsScreen() {
   // or at once for an element's "עריכת הקווים". A freehand zone shows its grips as soon as it is
   // selected, and keeps its own quick bar until a part of its outline is picked.
   const outlineBarShown = !draftZone && !!outlineEdit && !!outlineShapeNow && (!editableRegion || !!outlinePart);
+  // The draft's grow answers (spec §3, EVE-157). A trace closed along a traced zone, a free surface,
+  // a pool or a building: "הרחבה של A", or "איחוד של A ו־B" when it bridged a second of the same kind
+  // (DECIDE 8) — never a zone an event uses (DECIDE 21). A room closed by the walls tool beside a named
+  // room: "הרחבה של A", which removes the walls the two share, node to node (DECIDE 19), and their doors.
+  // The grown outline, once per draft (not per render: the plan re-renders on every drag frame).
+  const draftJoin = draftZone?.join;
+  const draftGrown = useMemo(() => (draftJoin ? closeJoined(joinTargetsNow(), draftJoin.drawn, { grow: true }) : null), [draftJoin, joinTargetsNow]);
+  const draftGrow: DraftGrow[] = (() => {
+    const d = draftZone;
+    if (!d || readOnly) return [];
+    if (d.source.type === "region" && d.join) {
+      const grown = draftGrown;
+      if (!grown || grown.refusal) return [];
+      const on = growSubject(grown.on);
+      if (!on) return [];
+      const via = grown.via.map(growSubject);
+      const same = via.every((v) => v && (on.zoneId ? !!v.zoneId : v.featureKind === on.featureKind));
+      if (!same) return [];
+      const named = via.filter((v): v is NonNullable<typeof v> => !!v);
+      const bookedOne = named.find((v) => v.zoneId && bookedZones.has(v.zoneId));
+      const n = bookedOne?.zoneId ? (bookedZones.get(bookedOne.zoneId) ?? 0) : 0;
+      // A locked feature is never reshaped nor deleted by a grow (applyGrow): the button says why.
+      const lockedOne = [on, ...named].find((v) => v.locked);
+      return [
+        {
+          id: "grow",
+          label: named.length ? `איחוד של ${[on, ...named].map((v) => v.label).join(" ו־")}` : `הרחבה של ${on.label}`,
+          note: named.length ? `${named.map((v) => v.label).join(", ")} ${named.length > 1 ? "יימחקו ויצורפו" : "יימחק ויצורף"} ל${on.label}` : `השטח החדש יצורף ל${on.label}`,
+          blocked: lockedOne
+            ? `יש נעילה על ${lockedOne.label} - שחררו אותה כדי ${named.length ? "לאחד" : "להרחיב"}`
+            : bookedOne
+              ? `האזור ${bookedOne.label} משויך ${n === 1 ? "לאירוע אחד" : n > 1 ? `ל־${n} אירועים` : "לאירועים"} - אי אפשר לאחד אותו`
+              : undefined,
+          onGrow: () => applyGrow(grown),
+        },
+      ];
+    }
+    if (d.source.type === "face" && mode === "walls") {
+      const face = faceAt(faces, d.source.anchor);
+      if (!face) return [];
+      return resolved.flatMap((r) => {
+        if (r.zone.source.type !== "face") return [];
+        const other = faceAt(faces, r.zone.source.anchor);
+        if (!other || other === face) return [];
+        const wallIds = sharedWalls(structure, face, other);
+        if (!wallIds.length) return [];
+        const openings = structure.entrances.filter((e) => wallIds.includes(e.wallId)).length;
+        const name = r.zone.name || "החדר";
+        return [
+          {
+            id: `walls:${r.zone.id}`,
+            label: `הרחבה של ${name}`,
+            note: `קירות שיוסרו: ${wallIds.length}${openings ? ` · ${openings === 1 ? "פתח אחד בקיר יוסר" : `${openings} פתחים בקיר יוסרו`}` : ""}`,
+            onGrow: () => {
+              editStructure((st) => wallIds.reduce((acc, id) => removeWall(acc, id), st));
+              setDraftZone(null);
+              setHint(`השטח החדש צורף ל${name}`);
+            },
+          },
+        ];
+      });
+    }
+    return [];
+  })();
+
   const selectionProps: Omit<HallsSelectionProps, "part"> = {
     selection,
     structure,
@@ -2035,6 +2212,7 @@ export function HallsScreen() {
     onFillEdges: fillEdges,
     onStartEdge: startEdge,
     draftZone,
+    draftGrow,
     onDraftZoneChange: (patch) => draftZone && setDraftZone({ ...draftZone, ...patch }),
     featureZones,
     onFeatureZone: startFeatureZone,
@@ -2220,6 +2398,15 @@ export function HallsScreen() {
             onSelect={() => setSelection([])}
             onAddVertex={readOnly ? IGNORE_EDIT : onPick}
             onRemoveLastVertex={readOnly ? undefined : removeLastPoint}
+            closePreview={
+              region && region.length >= 2 && traceStarts.length
+                ? (p) => {
+                    const c = traceClose(p);
+                    return c && !c.refusal ? curvedPath(c) : null;
+                  }
+                : undefined
+            }
+            onFlipClose={() => setFlipAt(closeFlip ? null : (region?.length ?? null))}
             contextMenuItems={acts ? featureMenuItems : undefined}
             onCloseOutline={() => {}}
             onCancelDraw={() => {

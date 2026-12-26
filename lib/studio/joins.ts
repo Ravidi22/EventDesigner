@@ -791,3 +791,217 @@ export function joinWords(hit: TargetHit): string {
                 : "על הצלע";
   return t.label ? `${word} של ${t.label}` : word;
 }
+
+// ── closing along what a drawing started on, and growing it (spec §2–§3; EVE-157) ────────────────
+
+/** A closed outline with its curves exact: per side (outline[i] → outline[i + 1], the last back to the
+ *  first) its cubic in absolute control points, or null for a straight side. */
+export interface CurvedOutline {
+  outline: Point[];
+  cubics: (Cubic | null)[];
+}
+
+/** What a drawing closed along a target makes (closeJoined). */
+export interface JoinedClose extends CurvedOutline {
+  /** The target the drawing started on and closed along. */
+  on: JoinTarget;
+  /** The other targets it followed between two clicks in a row on each (a bridge, DECIDE 4), in order. */
+  via: JoinTarget[];
+  /** Whether the drawn piece stands OUTSIDE what it started on — a terrace off a hall, a bridge
+   *  between two circles. Only then is there anything to grow (a zone drawn inside its room is not). */
+  outside: boolean;
+  /** Why it may not be made (DECIDE 5): its sides cross, or a drawn side enters what it joins. */
+  refusal: "crossed" | "enters" | null;
+}
+
+/** A point is ON a border within this much — the landing put it there exactly, give or take rounding. */
+const ON_MM = 1;
+const boxCache = new WeakMap<JoinTarget, { minX: number; minY: number; maxX: number; maxY: number }>();
+/** Its outline's box (curves sampled) — so a pointer move asks the exact distance of few targets. */
+function boxOfTarget(t: JoinTarget) {
+  let b = boxCache.get(t);
+  if (!b) {
+    b = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+    for (const p of geoOf(t).flat) {
+      b.minX = Math.min(b.minX, p.x);
+      b.minY = Math.min(b.minY, p.y);
+      b.maxX = Math.max(b.maxX, p.x);
+      b.maxY = Math.max(b.maxY, p.y);
+    }
+    boxCache.set(t, b);
+  }
+  return b;
+}
+const onBorder = (t: JoinTarget, p: Point) => {
+  const b = boxOfTarget(t);
+  if (p.x < b.minX - ON_MM - 1 || p.x > b.maxX + ON_MM + 1 || p.y < b.minY - ON_MM - 1 || p.y > b.maxY + ON_MM + 1) return false;
+  return toBorder(t, p) <= ON_MM;
+};
+
+/** The closed targets whose border passes through `p` (a drawing's first point), smallest first —
+ *  what closeJoined starts from. A host asks once per first point, not per pointer move. */
+export function closeTargetsAt(targets: readonly JoinTarget[], p: Point): JoinTarget[] {
+  return targets.filter((t) => t.closed && onBorder(t, p)).sort((a, b) => a.area - b.area);
+}
+
+/** An SVG path (plan mm) of a closed curved outline — the close's preview. */
+export function curvedPath(c: CurvedOutline): string {
+  const n = c.outline.length;
+  if (!n) return "";
+  const f = (p: Point) => `${Math.round(p.x * 10) / 10} ${Math.round(p.y * 10) / 10}`;
+  let d = `M ${f(c.outline[0])}`;
+  for (let i = 0; i < n; i++) {
+    const b = c.outline[(i + 1) % n];
+    const cu = c.cubics[i];
+    d += cu ? ` C ${f(cu[1])} ${f(cu[2])} ${f(b)}` : ` L ${f(b)}`;
+  }
+  return d + " Z";
+}
+const refOn = (t: JoinTarget, p: Point): JoinRef | null => snapJoin(p, [t], { markMm: ON_MM, sideMm: ON_MM })?.ref ?? null;
+
+/** A curved outline cut into chords (`per` to a curved side) — for its area, the crossing test and a
+ *  flat writer. `smooth` marks the points that lie on a curve (a stage's and a zone's way of keeping it). */
+export function flatCurved(c: CurvedOutline, per = 12): { outline: Point[]; smooth: number[] } {
+  const outline: Point[] = [];
+  const smooth: number[] = [];
+  c.outline.forEach((p, i) => {
+    outline.push(p);
+    const cu = c.cubics[i];
+    if (cu)
+      for (let k = 1; k < per; k++) {
+        smooth.push(outline.length);
+        outline.push(cubicAt(cu, k / per));
+      }
+  });
+  return { outline, smooth };
+}
+
+/** Its area, mm² (the curves sampled finely). */
+export function curvedArea(c: CurvedOutline): number {
+  return areaAbs(flatCurved(c, 48).outline);
+}
+
+/** The outline's curves as EdgeCurve offsets — what a feature (asOutline) and a catalog shape store. */
+export function curvedEdges(c: CurvedOutline): (EdgeCurve | null)[] {
+  return c.cubics.map((cu, i) => (cu ? { c1: sub(cu[1], c.outline[i]), c2: sub(cu[2], c.outline[(i + 1) % c.outline.length]) } : null));
+}
+
+/** Points under half a millimetre apart folded into one (the stretch's ends land on the drawn points). */
+function tidyCurved(c: CurvedOutline): CurvedOutline {
+  const outline: Point[] = [];
+  const cubics: (Cubic | null)[] = [];
+  c.outline.forEach((p, i) => {
+    const prev = outline[outline.length - 1];
+    if (prev && dist(prev, p) < 0.5 && !cubics[cubics.length - 1]) {
+      cubics[cubics.length - 1] = c.cubics[i];
+      return;
+    }
+    outline.push(p);
+    cubics.push(c.cubics[i]);
+  });
+  while (outline.length > 1 && dist(outline[outline.length - 1], outline[0]) < 0.5 && !cubics[cubics.length - 1]) {
+    outline.pop();
+    cubics.pop();
+  }
+  return { outline, cubics };
+}
+
+/** The drawn corners (`drawn[0]` and the last on the border of the target they started on) closed
+ *  ALONG that target (spec §2), any other target met by two clicks in a row followed along ITS border
+ *  between them (a bridge, DECIDE 4). Null when nothing closes: fewer than two corners, the ends not
+ *  both on one closed target, or no drawn corner off its border (D3).
+ *
+ *  - NEW (the default): the stretch that keeps the piece OUTSIDE the target (DECIDE 3) — of the two
+ *    ways round, the smaller area. A piece drawn INSIDE it (a zone off a room's wall) takes the
+ *    shorter run of border, as the stage tool always has (EVE-66 D2). `flip` (Tab) takes the other way.
+ *    A bridge follows each other target's NEAR border (the smaller area again).
+ *  - GROW (`grow`, spec §3): the piece and what it joins as ONE outline, spliced, curves kept — the
+ *    far way round every target. Only for a piece outside what it started on; `flip` is ignored.
+ *
+ *  Where targets share the start (DECIDE 18), the smallest that closes wins (`starts`: closeTargetsAt
+ *  of the first point, asked once by a host that previews per pointer move). The result carries a
+ *  `refusal` rather than being null, so the caller can say why (DECIDE 5). */
+export function closeJoined(
+  targets: readonly JoinTarget[],
+  drawn: readonly Point[],
+  opts: { flip?: boolean; grow?: boolean; starts?: readonly JoinTarget[] } = {},
+): JoinedClose | null {
+  if (drawn.length < 2) return null;
+  const first = drawn[0];
+  const last = drawn[drawn.length - 1];
+  if (dist(first, last) < ON_MM) return null;
+  const starts = (opts.starts ?? closeTargetsAt(targets, first)).filter((t) => onBorder(t, last));
+  for (const on of starts) {
+    const made = closeOn(on, targets, drawn, opts);
+    if (made) return made;
+  }
+  return null;
+}
+
+function closeOn(on: JoinTarget, targets: readonly JoinTarget[], drawn: readonly Point[], opts: { flip?: boolean; grow?: boolean }): JoinedClose | null {
+  const start = refOn(on, drawn[0]);
+  const end = refOn(on, drawn[drawn.length - 1]);
+  if (!start || !end) return null;
+  const off = drawn.filter((p) => !onBorder(on, p));
+  if (!off.length) return null;
+  const outside = !pointInPolygon(off[0], geoOf(on).flat);
+  if (opts.grow && !outside) return null;
+  // The drawn chain, a bridge's stretch in place of the straight side between two clicks on another target.
+  const pts: Point[] = [drawn[0]];
+  const cubics: (Cubic | null)[] = [];
+  const drawnSide: boolean[] = [];
+  const via: JoinTarget[] = [];
+  for (let i = 0; i + 1 < drawn.length; i++) {
+    const p = drawn[i];
+    const q = drawn[i + 1];
+    const interior = i > 0 && i + 1 < drawn.length - 1;
+    const b = interior ? targets.find((t) => t.closed && t.id !== on.id && onBorder(t, p) && onBorder(t, q) && dist(p, q) > ON_MM) : undefined;
+    const ra = b ? refOn(b, p) : null;
+    const rb = b ? refOn(b, q) : null;
+    if (b && ra && rb) {
+      const rest = drawn.slice(i + 2);
+      const ways = ([1, -1] as const).map((w) => {
+        const s = stretch(b, ra, rb, w);
+        const area = curvedArea({ outline: [...pts, ...s.points.slice(1), ...rest], cubics: [...cubics, ...s.cubics, ...rest.map(() => null)] });
+        return { s, area };
+      });
+      ways.sort((x, y) => x.area - y.area);
+      const s = (opts.grow ? ways[1] : ways[0]).s;
+      pts.push(...s.points.slice(1));
+      cubics.push(...s.cubics);
+      drawnSide.push(...s.cubics.map(() => false));
+      via.push(b);
+    } else {
+      pts.push(q);
+      cubics.push(null);
+      drawnSide.push(true);
+    }
+  }
+  // The close along `on`, from the end back to the start.
+  const ways = ([1, -1] as const).map((w) => {
+    const s = stretch(on, end, start, w);
+    const c: CurvedOutline = { outline: [...pts, ...s.points.slice(1, -1)], cubics: [...cubics, ...s.cubics] };
+    return { c, run: runLength(flatStretch(s).pts), area: curvedArea(c) };
+  });
+  const byArea = [...ways].sort((x, y) => x.area - y.area);
+  const byRun = [...ways].sort((x, y) => (Math.abs(x.run - y.run) > 1 ? x.run - y.run : x.area - y.area));
+  const order = outside ? byArea : byRun;
+  const pick = opts.grow ? order[1] : opts.flip ? order[1] : order[0];
+  const made = tidyCurved(pick.c);
+  if (made.outline.length < 3) return null;
+  // DECIDE 5: a close whose sides cross is refused, and so is one whose drawn sides go INTO what it
+  // joins — the target outside which it was drawn, or a target it bridged.
+  let refusal: JoinedClose["refusal"] = selfIntersects(flatCurved(made).outline) ? "crossed" : null;
+  if (!refusal) {
+    const joined = [...(outside ? [on] : []), ...via];
+    for (let i = 0; i < drawnSide.length && !refusal; i++) {
+      if (!drawnSide[i]) continue;
+      for (const t of joined)
+        for (const u of [0.25, 0.5, 0.75]) {
+          const m = lerp(pts[i], pts[i + 1], u);
+          if (pointInPolygon(m, geoOf(t).flat) && toBorder(t, m) > ON_MM) refusal = "enters";
+        }
+    }
+  }
+  return { ...made, on, via, outside, refusal };
+}

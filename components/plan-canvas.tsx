@@ -391,6 +391,8 @@ export function PlanCanvas({
   onCloseOutline,
   onCancelDraw,
   onRemoveLastVertex,
+  closePreview,
+  onFlipClose,
   onMoveVertex,
   onMoveWall,
   onInsertVertex,
@@ -472,6 +474,12 @@ export function PlanCanvas({
   /** Backspace, and Ctrl+Z while a drawing is open (spec §6, lib/studio/draw-keys.ts): the host takes
    *  its last point away. Open = the canvas's own outline has points, or the host's `drawFrom` is set. */
   onRemoveLastVertex?: () => void;
+  /** The close a click at `p` would make along the drawing it started on (spec §2, EVE-157): an SVG
+   *  path in plan mm, drawn dashed in accent under the band, or null. Asked in render (draw mode
+   *  re-renders per move already). */
+  closePreview?: (p: Point) => string | null;
+  /** Tab while a close is shown: the other way round (spec §2, DECIDE 3). */
+  onFlipClose?: () => void;
   onMoveVertex: (idx: number, p: Point) => void;
   // A press-and-drag on a side's BODY pushes the whole side along its normal: both ends move
   // together and the neighbouring sides follow (the stage tool's pushSide). Reported as the two
@@ -1429,6 +1437,12 @@ export function PlanCanvas({
     paintedDrawJoin.current = drawJoin;
     joinMarker.current?.show(drawJoin, mmPerPx);
   }, [drawJoin, mmPerPx]);
+  const closeD = pending && closePreview ? closePreview(pending.point) : null;
+  // Tab flips the close while one is shown; the key handler is installed per mode and reads it here.
+  const closeFlipNow = useRef<{ shown: boolean; flip?: () => void }>({ shown: false });
+  useLayoutEffect(() => {
+    closeFlipNow.current = { shown: !!closeD, flip: onFlipClose };
+  });
   const pendingLenMm = pending && drawAnchor ? wallLengthMm(drawAnchor, pending.point) : 0;
   const pendingAngleDeg = pending && drawAnchor ? wallAngleDeg(drawAnchor, pending.point) : 0;
   const closable = mode === "draw" && outline.length >= 3;
@@ -1696,6 +1710,12 @@ export function PlanCanvas({
       if (e.defaultPrevented) return;
       if (e.key === "Enter") {
         if (outline.length >= 3) { e.preventDefault(); onCloseOutline(); }
+        return;
+      }
+      // Tab while a close along the drawing it started on is shown: the other way round (spec §2).
+      if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey && closeFlipNow.current.shown && closeFlipNow.current.flip) {
+        e.preventDefault();
+        closeFlipNow.current.flip();
         return;
       }
       // The length box opens wherever a point is drawn FROM: the canvas's own outline, or the host's
@@ -2519,6 +2539,10 @@ export function PlanCanvas({
           is exactly the one on screen. It goes accent while the angle is locked to a 5° multiple. */}
       {drawAnchor && pending && (
         <>
+          {/* The close a click here makes, along what the drawing started on (spec §2). */}
+          {closeD && (
+            <path d={closeD} className="pointer-events-none text-accent" fill="currentColor" fillOpacity={0.08} stroke="currentColor" strokeWidth={1.5} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
+          )}
           <line
             x1={drawAnchor.x}
             y1={drawAnchor.y}
