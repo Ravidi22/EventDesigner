@@ -2033,6 +2033,10 @@ export function Inspector({
     // shade, its vessel, its contour, its size and — on or over a table — the same item onto others.
     const r = resolve(p.variantId);
     const table = p.tableId ? doc.tables.find((t) => t.id === p.tableId) : undefined;
+    // A קאנט of a block's band (EVE-160) with others in it: Delete takes the whole band (EVE-191,
+    // studio-screen's deleteSelection), and its panel removes this table's קאנט alone.
+    const kantBand = !!table && r?.product.category === KANT_CATEGORY ? kantRunIn(doc, p)?.block?.group : undefined;
+    const inBand = !!kantBand && kantBand.length > 1;
     // A ceiling item hung OVER a table (Placement.over): named here, centred, arranged in that
     // table's focus mode, and hung over other tables in a pattern — the table-item verbs, above.
     const overTable = p.layer === "ceiling" && p.over ? doc.tables.find((t) => t.id === p.over) : undefined;
@@ -2450,7 +2454,7 @@ export function Inspector({
             onCopy={onDuplicate}
             copyLabel="שכפול הפריט"
             onDelete={onDelete}
-            deleteLabel="מחיקת הפריט"
+            deleteLabel={inBand ? "מחיקת הפס מכל הבלוק" : "מחיקת הפריט"}
             more={moreOf(itemSections)}
             moreLabel="עוד פעולות לפריט"
           />
@@ -2784,6 +2788,14 @@ export function Inspector({
                   <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => onSelectItems([{ kind: "placement", id: carrierId }])}>
                     <Crosshair className="h-3.5 w-3.5" strokeWidth={2} />
                     בחירת הקאנט שמצייר את הפס
+                  </Button>
+                )}
+                {/* Delete takes the whole band (EVE-191); this takes this table's קאנט alone, and the
+                    rest of the band stays, drawn by the next. */}
+                {inBand && !p.locked && (
+                  <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => onRemovePlacement(p.id)}>
+                    <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
+                    הסרת הקאנט מהשולחן הזה בלבד
                   </Button>
                 )}
               </div>,

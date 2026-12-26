@@ -36,7 +36,8 @@ import { HANG_MAX_MM, centreOver, hangHeightOf } from "@/lib/studio/hang";
 import { ALL_PLANES_VISIBLE } from "@/lib/studio/planes";
 import { isShortcut, isTypingTarget } from "@/lib/keyboard";
 import { EMPTY_PLAN, type EventPlan } from "@/lib/events/plan";
-import { dressBlockOf, dressingSpots, tableBlock, tableBox, tableUnder } from "@/components/footprint-shape";
+import { KANT_LOOK, dressBlockOf, dressingSpots, tableBlock, tableBox, tableUnder } from "@/components/footprint-shape";
+import { kantBandDelete } from "@/lib/design-document/block-kant";
 import { compositionBox } from "@/components/composition-drawing";
 import type { ContextMenuItem, MarqueeMode } from "@/components/plan-canvas";
 import { Bar, BarButton, Note, PanelRow, Rotation, ltr } from "@/components/inspector-bar";
@@ -402,8 +403,16 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
   const refsNow = selected.filter((r): r is GroupRef & SelectionRef => r.kind !== "feature");
   const removeSelected = () => {
     if (!refsNow.length) return;
+    // A קאנט of a block's band takes the whole band, in the same batch (EVE-191, studio-screen's
+    // deleteSelection): but a locked one, and one whose table goes too (it goes with its table).
+    const goingTables = new Set(refsNow.filter((r) => r.kind === "table").map((r) => r.id));
+    const picked = refsNow.filter((r) => r.kind === "placement").map((r) => r.id);
+    const band = kantBandDelete(doc, KANT_LOOK, picked, (q) => !!q.locked || (!!q.tableId && goingTables.has(q.tableId))).filter((id) => !picked.includes(id));
     setSelected([]);
-    batch(refsNow.map((r): Action => (r.kind === "table" ? { type: "removeTable", id: r.id } : { type: "removePlacement", id: r.id })));
+    batch([
+      ...refsNow.map((r): Action => (r.kind === "table" ? { type: "removeTable", id: r.id } : { type: "removePlacement", id: r.id })),
+      ...band.map((id): Action => ({ type: "removePlacement", id })),
+    ]);
   };
   const duplicate = () => {
     if (!refsNow.length) return;
