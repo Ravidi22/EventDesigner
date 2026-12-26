@@ -711,17 +711,42 @@ export function tableHeightOf(table: Pick<DesignTable, "variantId" | "heightMm">
 /** How far into the table from its edge a place is asked which member it is on. */
 const PLACE_REACH_MM = 150;
 
+/** How far `p` is from the nearest edge of `polys`. */
+function edgeDistance(p: Point, polys: readonly Point[][]): number {
+  let best = Infinity;
+  for (const poly of polys) {
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]!;
+      const b = poly[(i + 1) % poly.length]!;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len2 = dx * dx + dy * dy;
+      const t = len2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
+      best = Math.min(best, Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)));
+    }
+  }
+  return best;
+}
+
 /** A block whose members stand at DIFFERENT heights (EVE-203: each keeps its own): the top under a
- *  point — the member whose top holds it, else the tallest. Null when they stand at one height, so
- *  every block as it always was takes the old single-height path. */
+ *  point — the member whose top holds it, else the member whose outline is NEAREST (a place probed on
+ *  a seam or in the gap between rounds; never the tallest, which floated a plate over a lower table —
+ *  #168 review). Null when they stand at one height, so every block as it always was takes the old
+ *  single-height path. */
 export function blockTopAt(members: readonly DesignTable[], z: number): ((at: Point) => number) | null {
   const heights = members.map(tableHeightOf);
   if (heights.every((h) => h === heights[0])) return null;
   const outlines = members.map(topsOf);
-  const tallest = Math.max(...heights);
   return (at) => {
-    const i = outlines.findIndex((polys) => polys.some((poly) => pointInPolygon(at, poly)));
-    return z + (i >= 0 ? heights[i] : tallest);
+    let i = outlines.findIndex((polys) => polys.some((poly) => pointInPolygon(at, poly)));
+    if (i < 0) {
+      let near = Infinity;
+      outlines.forEach((polys, k) => {
+        const d = edgeDistance(at, polys);
+        if (d < near) [near, i] = [d, k];
+      });
+    }
+    return z + heights[Math.max(0, i)]!;
   };
 }
 

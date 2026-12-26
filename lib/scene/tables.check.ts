@@ -8,7 +8,7 @@ import { primeCatalog } from "@/lib/catalog/storage";
 import { SceneCollector } from "./collect";
 import { applyTransform } from "./frame";
 import { type BodyNode, type LabelNode, transform, vec3 } from "./types";
-import { BARE_TABLE_TONE, CLOTH_FOLD_DEPTH_MM, CLOTH_THICK_MM, clothBuild, clothLookMaterial, clothParts, itemContextOf, LEG_INSET_MM, LEG_MM, offsetOutline, polySize, tableNodes } from "./tables";
+import { BARE_TABLE_TONE, blockTopAt, CLOTH_FOLD_DEPTH_MM, CLOTH_THICK_MM, clothBuild, clothLookMaterial, clothParts, itemContextOf, LEG_INSET_MM, LEG_MM, offsetOutline, polySize, tableNodes } from "./tables";
 import { clothFabric, CONTOUR_HEIGHT_MM, SKIRT_INSET_MM } from "@/lib/catalog/cloth";
 import { nearestOnLoop, skirtAt, skirtTurnShare } from "./cloth";
 import type { Part } from "./types";
@@ -380,6 +380,16 @@ const isLabel = (n: { kind: string }): n is LabelNode => n.kind === "label";
     tableNodes({ doc: { ...block, tables: block.tables.map((t) => (t.id === "b" ? { ...t, heightMm: 1050 } : t)) }, author: true }, oi, () => 0);
     const ill = kinds(oi).filter((b) => b.id.includes("tableware:setting")).flatMap((b) => b.instances);
     assert(ill.length > 0 && ill.every((i) => near(i.at.z, i.at.x < 11200 ? 750 : 1050)), `…the illustrated places too (got ${ill.map((i) => `${Math.round(i.at.x)}@${i.at.z}`).join(" ")})`);
+    // A place probed off every top (the gap between two rounds) takes the NEAREST table's, never the
+    // tallest's (#168 review): ⌀180 rounds at x 5000 and 7000 leave a gap from 5900 to 6100.
+    const rounds = [
+      { id: "r1", type: "round", number: 1, position: { x: 5000, y: 5000 }, rotation: 0, variantId: "tbl-round", groupId: "g2" },
+      { id: "r2", type: "round", number: 2, position: { x: 7000, y: 5000 }, rotation: 0, variantId: "tbl-round", groupId: "g2", heightMm: 1050 },
+    ];
+    const topAt = blockTopAt(rounds, 0);
+    assert(!!topAt && topAt({ x: 5000, y: 5000 }) === 750 && topAt({ x: 7000, y: 5000 }) === 1050, "on a top: that table's height");
+    assert(topAt!({ x: 5950, y: 5000 }) === 750 && topAt!({ x: 6050, y: 5000 }) === 1050, `in the gap: the nearest table's (got ${topAt!({ x: 5950, y: 5000 })}, ${topAt!({ x: 6050, y: 5000 })})`);
+    assert(blockTopAt(rounds.map((r) => ({ ...r, heightMm: undefined })), 0) === null, "a block at one height: no per-place lookup at all");
   }
   // EVE-133: a cloth row's own picture is laid on the cloth in the room; none = its colour alone.
   {

@@ -209,6 +209,17 @@ const xSpanOf = (scene: Scene, id: string) => {
   assert(tableHeightMm(t({ heightMm: 1050 }), round) === 1050 && hasOwnTableHeight(t({ heightMm: 1050 }), round), "a bar table at 105 stands at 105");
   assert(tableHeightEdit(round, 1048) === 1050 && tableHeightEdit(round, rowH) === null && tableHeightEdit(round, null) === null && tableHeightEdit(round, 0) === null, "typed in whole cm; the row's own height, a blank or the reset is no field");
   assert(tableHeightEdit(round, 5) === 100 && tableHeightEdit(round, 99999) === 2000, "…held between 10 cm and 2 m");
+  // Cleaned on READ (#168 review): a document is checked only for its shape.
+  const stray = (v: unknown) => tableHeightMm(t({ heightMm: v as number }), round);
+  assert(stray(1e9) === 2000 && stray(5) === 100 && stray(1048) === 1050, "a stored height is held to whole cm between 10 cm and 2 m on read");
+  assert(stray(Infinity) === rowH && stray(NaN) === rowH && stray(-50) === rowH && stray(0) === rowH, "…and a non-finite or non-positive one is read as none");
+  const fromString = stray("1050");
+  assert(fromString === rowH && typeof fromString === "number" && typeof (0 + fromString) === "number", `a string is no height — never concatenated into one (got ${JSON.stringify(fromString)})`);
+  assert(!hasOwnTableHeight(t({ heightMm: Infinity }), round), "…so it is no height of its own either");
+  // A row that says no height is handed to its builders untouched, not at the 750 default (#168 review).
+  const noHeight = { ...round, id: "table-round-no-h", dimensions: { diameterMm: 1800 } } as unknown as Product;
+  assert(atTableHeight(noHeight, t()) === noHeight && atTableHeight(noHeight, t({ heightMm: 750 })) === noHeight, "an unset table of a row with no height: the row itself, never a copy at 750");
+  assert(atTableHeight(noHeight, t({ heightMm: 400 })).dimensions.heightMm === 400, "…and at a height of its own, the row at it");
   assert(atTableHeight(round, t()) === round && atTableHeight(round, t({ heightMm: 400 })).dimensions.heightMm === 400 && atTableHeight(round, t({ heightMm: 400 })) === atTableHeight(round, t({ heightMm: 400 })), "the row at the table's height: itself, else one memoised copy");
   assert(ownTableHeightNote(t({ heightMm: 1050 }), round) === "גובה 1.05 מ׳" && ownTableHeightNote(t(), round) === null, "the map says a table at its own height in metres, and nothing for one at its row's");
   assert(ownTableMeasureWords(t({ heightMm: 400 }), round) === "גובה 40 ס״מ" && ownTableMeasureWords(t(), round) === "", "the packing list says it in centimetres");

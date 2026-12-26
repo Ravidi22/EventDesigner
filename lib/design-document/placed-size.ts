@@ -202,9 +202,11 @@ export function catalogTableHeightMm(product: Product | undefined): number {
 }
 
 /** THIS table's height, mm — its own when it has one, else its row's. The one reader: the room, the
- *  map and the packing list ask here. */
+ *  map and the packing list ask here. Cleaned on READ (`cleanTableHeight`): a document is checked
+ *  only for its shape, so a stray 1e9, Infinity, 5 or "1050" stored on a table is held to whole cm in
+ *  range, or read as none — never concatenated into a height (#168 review). */
 export function tableHeightMm(t: Pick<DesignTable, "heightMm">, product: Product | undefined): number {
-  return t.heightMm !== undefined && t.heightMm > 0 ? t.heightMm : catalogTableHeightMm(product);
+  return cleanTableHeight(t.heightMm) ?? catalogTableHeightMm(product);
 }
 
 /** Whether this table stands at a height its row would not give it. */
@@ -212,9 +214,10 @@ export function hasOwnTableHeight(t: Pick<DesignTable, "heightMm">, product: Pro
   return tableHeightMm(t, product) !== catalogTableHeightMm(product);
 }
 
-/** A table's height as stored: whole centimetres, inside the range; null for nothing usable. */
+/** A table's height as stored: whole centimetres, inside the range; null for nothing usable (not a
+ *  finite number above 0 — a string included). */
 export function cleanTableHeight(mm: number | null | undefined): number | null {
-  if (mm === null || mm === undefined || !Number.isFinite(mm) || mm <= 0) return null;
+  if (typeof mm !== "number" || !Number.isFinite(mm) || mm <= 0) return null;
   return Math.min(TABLE_HEIGHT_MAX_MM, Math.max(TABLE_HEIGHT_MIN_MM, Math.round(mm / 10) * 10));
 }
 
@@ -226,9 +229,10 @@ export function tableHeightEdit(product: Product | undefined, mm: number | null)
 }
 
 /** The row as THIS table stands — what the element model's own body of a table row is built from, so
- *  its parts "as tall as the item" follow. The same object at the row's height. */
+ *  its parts "as tall as the item" follow. The row itself, untouched, unless the table has a height of
+ *  its own — a row that says no height is never handed the 750 default (#168 review). */
 export function atTableHeight<P extends Product | undefined>(product: P, t: Pick<DesignTable, "heightMm">): P {
-  return product ? rowAtHeight(product, tableHeightMm(t, product)) : product;
+  return product && hasOwnTableHeight(t, product) ? rowAtHeight(product, tableHeightMm(t, product)) : product;
 }
 
 /** What the printed map writes beside a table at its own height — "גובה 1.05 מ׳" — or null. */
