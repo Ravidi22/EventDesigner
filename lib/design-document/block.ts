@@ -277,11 +277,14 @@ export const blockUnionCount = () => unionsAsked;
 
 /** The members' rings as one (see above). */
 function tablesAsOne(rings: Point[][]): { outline: Point[] } | null {
-  const union = (shapes: { outline: Point[] }[], snap: number, opts?: { strictSeams: boolean }) => (unionsAsked++, unionShapes(shapes, snap, opts));
+  const union = (shapes: { outline: Point[] }[], snap: number, opts?: { strictSeams?: boolean; holesUnderMm?: number }) => (unionsAsked++, unionShapes(shapes, snap, opts));
   const again = (shapes: { outline: Point[] }[]) => union(shapes, 1, { strictSeams: true }) ?? union(shapes, 6, { strictSeams: true });
   const shapes = rings.map((outline) => ({ outline }));
   const walls = wallsOf(rings);
-  let u = union(shapes, 6);
+  // The first union may drop slit-wide holes (EVE-199): such an answer is kept aside and the retries
+  // run as they would without it, so every outline the retries make is the one they made before.
+  const first = union(shapes, 6, { holesUnderMm: NOTCH_MOUTH_MM });
+  let u = first && !first.holes ? first : null;
   if (!u && worthAsking(rings, walls)) {
     u = again(shapes);
     if (!u) {
@@ -292,7 +295,12 @@ function tablesAsOne(rings: Point[][]): { outline: Point[] } | null {
       }
     }
   }
-  return u && { outline: closeNotches(u.outline, rings, walls) };
+  if (u) return { outline: closeNotches(u.outline, walls) };
+  if (!first) return null;
+  // Only where nothing else joined them: the outline round the holes, if closing its slits leaves no
+  // narrow deep pocket open (a block pushed together by hand often keeps one, metres of it).
+  const closed = closeNotches(first.outline, walls);
+  return slitsIn(closed, null).length ? null : { outline: closed };
 }
 
 /** How far apart, mm, two members may stand and the retries still join them: the union's 6 mm snap,
@@ -418,6 +426,55 @@ function slitFillers(rings: readonly Point[][], walls: readonly Wall[]): Point[]
   return out;
 }
 
+type Slit = { d: number; s: number; e: number; q: Point; corner: number };
+
+/** The ring's slits, one for each convex corner that opens one: the narrowest (see above), as the
+ *  stretch of the ring it replaces, from s to e (both kept), with [ring[s], q] in between. Forward
+ *  (the pocket runs from the corner on to edge j): s = the corner, e = j's end; back (from edge j round
+ *  to the corner): s = j's start, e = the corner. With `walls`, a slit's two sides are two straight
+ *  sides along two members' walls (what closeNotches closes); with none, any pocket narrower than
+ *  NOTCH_MOUTH_MM at its mouth and NOTCH_DEPTH times as deep counts (what is left open, EVE-199). */
+function slitsIn(ring: readonly Point[], walls: readonly Wall[] | null): Slit[] {
+  const n = ring.length;
+  const found: Slit[] = [];
+  for (let i = 0; i < n; i++) {
+    if (turnAt(ring, i) < CORNER) continue; // only a convex corner opens one (the walls below refuse any other; this keeps a round's points cheap)
+    const p = ring[i];
+    let best: { d: number; j: number; q: Point; forward: boolean } | null = null;
+    for (let j = 0; j < n; j++) {
+      if (j === i || (j + 1) % n === i || j === (i - 1 + n) % n) continue;
+      const q = nearestOn(p, ring[j], ring[(j + 1) % n]);
+      const d = dist(p, q);
+      if (d < 1 || d > NOTCH_MOUTH_MM || (best && d >= best.d)) continue;
+      const m = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+      if (insideRing(m, ring) || toRing(m, ring) < 0.5) continue;
+      if (ring.some((c, k) => k !== i && (k + 1) % n !== i && k !== j && crosses(p, q, c, ring[(k + 1) % n]))) continue;
+      // The pocket: round the ring from the corner to the edge (forward), or from the edge back to it.
+      const fwd: Point[] = [];
+      for (let k = i; k !== (j + 1) % n; k = (k + 1) % n) fwd.push(ring[k]);
+      fwd.push(q);
+      const back: Point[] = [q];
+      for (let k = (j + 1) % n; k !== (i + 1) % n; k = (k + 1) % n) back.push(ring[k]);
+      const forward = ringArea(fwd) < 0;
+      const pocket = forward ? fwd : back;
+      if (ringArea(pocket) >= 0) continue;
+      // Deep, and two straight sides meeting at its deepest point, along two members' walls.
+      const apex = pocket.reduce((far, c) => (distToLine(c, p, q) > distToLine(far, p, q) ? c : far), pocket[0]);
+      if (distToLine(apex, p, q) < NOTCH_DEPTH * d) continue;
+      if (walls) {
+        const [from, to] = forward ? [p, q] : [q, p];
+        if (pocket.some((c) => Math.min(dist(c, nearestOn(c, from, apex)), dist(c, nearestOn(c, apex, to))) > 1)) continue;
+        const one = wallUnder(walls, from, apex);
+        const two = wallUnder(walls, apex, to);
+        if (one < 0 || two < 0 || one === two) continue;
+      }
+      best = { d, j, q, forward };
+    }
+    if (best) found.push({ d: best.d, s: best.forward ? i : best.j, e: best.forward ? (best.j + 1) % n : i, q: best.q, corner: i });
+  }
+  return found;
+}
+
 /** Close every slit left in the outline (see above): its pocket replaced by the line across its
  *  mouth, every one: a row of twenty with every other table turned has nineteen (a cap of 8 left the
  *  rest, #138's review). A pass finds each convex corner's narrowest slit and closes them all at once,
@@ -428,47 +485,11 @@ function slitFillers(rings: readonly Point[][], walls: readonly Wall[]): Point[]
  *  not fall: a 20-row outline has 99 before and after, the mouth's far end coming in), and the passes
  *  are capped at the outline's own length. An outline with no slit comes back as it was. The outline
  *  runs counter-clockwise (unionShapes), so a pocket outside it runs clockwise. */
-function closeNotches(outline: Point[], rings: readonly Point[][], walls: readonly Wall[]): Point[] {
+function closeNotches(outline: Point[], walls: readonly Wall[]): Point[] {
   let ring = outline;
   for (let pass = 0; pass < outline.length; pass++) {
     const n = ring.length;
-    // Each slit as the stretch of the ring it replaces: from s to e (both kept), [ring[s], q] in
-    // between. Forward (the pocket runs from the corner on to edge j): s = the corner, e = j's end.
-    // Back (from edge j round to the corner): s = j's start, e = the corner.
-    const found: { d: number; s: number; e: number; q: Point; corner: number }[] = [];
-    for (let i = 0; i < n; i++) {
-      if (turnAt(ring, i) < CORNER) continue; // only a convex corner opens one (the walls below refuse any other; this keeps a round's points cheap)
-      const p = ring[i];
-      let best: { d: number; j: number; q: Point; forward: boolean } | null = null;
-      for (let j = 0; j < n; j++) {
-        if (j === i || (j + 1) % n === i || j === (i - 1 + n) % n) continue;
-        const q = nearestOn(p, ring[j], ring[(j + 1) % n]);
-        const d = dist(p, q);
-        if (d < 1 || d > NOTCH_MOUTH_MM || (best && d >= best.d)) continue;
-        const m = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
-        if (insideRing(m, ring) || toRing(m, ring) < 0.5) continue;
-        if (ring.some((c, k) => k !== i && (k + 1) % n !== i && k !== j && crosses(p, q, c, ring[(k + 1) % n]))) continue;
-        // The pocket: round the ring from the corner to the edge (forward), or from the edge back to it.
-        const fwd: Point[] = [];
-        for (let k = i; k !== (j + 1) % n; k = (k + 1) % n) fwd.push(ring[k]);
-        fwd.push(q);
-        const back: Point[] = [q];
-        for (let k = (j + 1) % n; k !== (i + 1) % n; k = (k + 1) % n) back.push(ring[k]);
-        const forward = ringArea(fwd) < 0;
-        const pocket = forward ? fwd : back;
-        if (ringArea(pocket) >= 0) continue;
-        // Deep, and two straight sides meeting at its deepest point, along two members' walls.
-        const apex = pocket.reduce((far, c) => (distToLine(c, p, q) > distToLine(far, p, q) ? c : far), pocket[0]);
-        if (distToLine(apex, p, q) < NOTCH_DEPTH * d) continue;
-        const [from, to] = forward ? [p, q] : [q, p];
-        if (pocket.some((c) => Math.min(dist(c, nearestOn(c, from, apex)), dist(c, nearestOn(c, apex, to))) > 1)) continue;
-        const one = wallUnder(walls, from, apex);
-        const two = wallUnder(walls, apex, to);
-        if (one < 0 || two < 0 || one === two) continue;
-        best = { d, j, q, forward };
-      }
-      if (best) found.push({ d: best.d, s: best.forward ? i : best.j, e: best.forward ? (best.j + 1) % n : i, q: best.q, corner: i });
-    }
+    const found = slitsIn(ring, walls);
     if (!found.length) break;
     // The narrowest first, then every slit whose stretch (s to e, both ends included) is apart from
     // every one taken: closing one never moves another's points.
