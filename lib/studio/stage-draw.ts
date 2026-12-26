@@ -704,8 +704,13 @@ export interface ShapeOutline {
  *
  * `maxTests` (EVE-201): the tests this union may make before it gives up, UNION_TESTS_MAX unless
  * the caller has fewer left — a block that asks several unions for one outline shares one cap.
+ *
+ * `holesUnderMm` (a block of tables, EVE-199): a hole no wider than this on average (twice its area
+ * over its length round) is dropped, and the outline comes back marked `holes: true`. A table slipped
+ * a few mm inside a grid leaves slits between it and its neighbours, enclosed on every side; without
+ * it, they are holes, and the block has no outline. Off by default.
  */
-export function unionShapes(shapes: readonly ShapeOutline[], tolMm = 2, opts?: { strictSeams?: boolean; maxTests?: number }): { outline: Point[]; smooth: number[] } | null {
+export function unionShapes(shapes: readonly ShapeOutline[], tolMm = 2, opts?: { strictSeams?: boolean; maxTests?: number; holesUnderMm?: number }): { outline: Point[]; smooth: number[]; holes?: true } | null {
   type V = { x: number; y: number; smooth: boolean };
   const same = (a: Point, b: Point, d = 0.5) => Math.abs(a.x - b.x) <= d && Math.abs(a.y - b.y) <= d;
   // Each outline wound the same way (positive area), its smooth corners carried on the points.
@@ -901,7 +906,11 @@ export function unionShapes(shapes: readonly ShapeOutline[], tolMm = 2, opts?: {
     }
     if (loop.length >= 3) loops.push(loop);
   }
-  const real = loops.filter((l) => Math.abs(areaOf(l.map((s) => s.a))) > 10_000); // slivers under 1cm² are noise
+  let real = loops.filter((l) => Math.abs(areaOf(l.map((s) => s.a))) > 10_000); // slivers under 1cm² are noise
+  // A hole runs clockwise round the inside of the piece (negative area).
+  const narrow = (l: Seg[]) => (2 * -areaOf(l.map((s) => s.a))) / l.reduce((m, s) => m + Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y), 0) <= opts!.holesUnderMm!;
+  const holes = real.length > 1 && !!opts?.holesUnderMm && real.every((l) => areaOf(l.map((s) => s.a)) > 0 || narrow(l));
+  if (holes) real = real.filter((l) => areaOf(l.map((s) => s.a)) > 0);
   if (real.length !== 1 || areaOf(real[0].map((s) => s.a)) <= 0) return null;
 
   // 5. Its corners: smooth where the loop arrives and leaves along one outline at a corner that
@@ -924,7 +933,7 @@ export function unionShapes(shapes: readonly ShapeOutline[], tolMm = 2, opts?: {
     return Math.abs(u.x * w.y - u.y * w.x) / (lu * lw) > 1e-4 || u.x * w.x + u.y * w.y < 0;
   });
   if (out.length < 3) return null;
-  return { outline: out.map(({ x, y }) => ({ x, y })), smooth: smoothOf(out) };
+  return { outline: out.map(({ x, y }) => ({ x, y })), smooth: smoothOf(out), ...(holes ? { holes: true as const } : {}) };
 }
 
 // ── Editing an outline that already exists — the corners and sides of a drawn stage, dragged.

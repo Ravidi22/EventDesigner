@@ -16,6 +16,7 @@ import type { StructureFeature } from "@/lib/venues/structure";
 import type { PackGroup } from "@/lib/outputs/aggregate";
 import { pointInPolygon } from "@/lib/venues/faces";
 import { reserveLabels } from "@/lib/design-document/groups";
+import { cleanTableHeight } from "@/lib/design-document/placed-size";
 
 const cm = (mm: number | undefined): number | undefined => (typeof mm === "number" && Number.isFinite(mm) ? Math.round(mm / 10) : undefined);
 const m2 = (mm: number) => Math.round(mm / 10) / 100;
@@ -186,6 +187,8 @@ export function designView(doc: DesignDocumentContent, plan: Pick<EventPlan, "zo
           : t.diameterMm
             ? { diameter: cm(t.diameterMm) }
             : { width: cm(t.widthMm), depth: cm(t.depthMm) },
+        // Its own height (EVE-203), where it has one: absent = its catalog row's.
+        ...(cleanTableHeight(t.heightMm) !== null ? { heightCm: cm(cleanTableHeight(t.heightMm)!) } : {}),
         seats: t.seats ?? 0,
         ...(t.seated !== undefined ? { seated: t.seated } : {}),
         ...(chair && names.label(chair) ? { chair: names.label(chair) } : {}),

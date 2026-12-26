@@ -338,6 +338,8 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   const ownVase = measured.tables.find((t) => t.id === "t1")?.items[0];
   assert(JSON.stringify(ownVase?.sizeCm) === JSON.stringify({ width: 30, depth: 20 }) && !("heightCm" in (ownVase ?? {})), "…an item on a table too, and only what is its own");
   assert(!view.items.some((i) => "heightCm" in i || "sizeCm" in i), "…and without the reader, nothing");
+  const tallTable = designView({ ...doc, tables: doc.tables.map((t) => (t.id === "t1" ? { ...t, heightMm: 1050 } : t)) }, { zones: [hall], all: [hall, garden], mmPerUnit: 10 }, { label: () => undefined, category: () => undefined, chairOf: () => undefined }).tables;
+  assert(tallTable.find((t) => t.id === "t1")?.heightCm === 105 && !("heightCm" in (tallTable.find((t) => t.id === "t2") ?? {})), "a table at its own height says it in cm; one at its row's says nothing");
   assert(TOOL_SCOPES.set_item_measures === "events:write" && STUDIO_ONLY.has("set_item_measures"), "setting a copy's measures is a drawing change: events:write, studios only");
   // A new table an AI places is numbered as the studio numbers one: after the highest number the
   // plan SHOWS. Here a block shows 6 (its tables keep 2 and 3 underneath) and a reserve table hides 9.

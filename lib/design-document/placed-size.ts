@@ -14,7 +14,7 @@
 // edits the sketch's fields send (`heightEdit`, `sizeEdit`: whole centimetres, the catalog's own value
 // written as no field at all), and the words the crew's sheets print for a changed copy
 // (`ownMeasureWords`). Pure: no React, no catalog lookup — the caller hands the row.
-import type { Placement } from "./types";
+import type { DesignTable, Placement } from "./types";
 import type { Action } from "./actions";
 import type { Product, ResizeSpec } from "../catalog/types";
 import { usesDiameter } from "../catalog/types";
@@ -101,8 +101,12 @@ export function hasOwnHeight(p: Pick<Placement, "heightMm" | "stage" | "rows" | 
  *  row object keeps working. Never written anywhere: the catalog's row is the caller's, unchanged. */
 const AT_HEIGHT = new WeakMap<Product, Map<number, Product>>();
 export function atPlacedHeight<P extends Product | undefined>(product: P, p: Pick<Placement, "heightMm" | "stage" | "rows" | "rail" | "span">): P {
-  if (!product) return product;
-  const h = placedHeightMm(p, product);
+  return product ? rowAtHeight(product, placedHeightMm(p, product)) : product;
+}
+
+/** The row at height `h`: itself when that is its own height, else one memoised copy per row and
+ *  height (`atPlacedHeight`, `atTableHeight`). */
+function rowAtHeight<P extends Product>(product: P, h: number): P {
   if (h === (product.dimensions.heightMm ?? 0)) return product;
   let byHeight = AT_HEIGHT.get(product);
   if (!byHeight) AT_HEIGHT.set(product, (byHeight = new Map()));
@@ -247,4 +251,66 @@ export function ownMeasuresShown(p: Placement, product: Product | undefined): { 
     if (own.axes.uniform) out.uniform = true;
   }
   return out;
+}
+
+// ── A TABLE's own height (EVE-203, 2026-12-26) ────────────────────────────────────────────────────
+// A `DesignTable` is not a placement, so it stood at its row's height until now. It may take one of
+// its own (`DesignTable.heightMm`) — a bar table at 105, a lounge table at 40 — ABSENT = the row's, as
+// a copy's height is. Its top, legs, cloth and skirt, what stands on it and its place settings follow
+// it in the room; the crew's map and packing list say it. Still the same row: counted and quoted as
+// it. In a block each member keeps its own height (lib/scene/tables.ts); its panel writes them all.
+
+/** A table's height when its row says none, and a row-less table's: the room's default. */
+export const TABLE_DEFAULT_HEIGHT_MM = 750;
+/** A table's own height, mm: whole centimetres from 10 cm to 2 m. */
+export const TABLE_HEIGHT_MIN_MM = 100;
+export const TABLE_HEIGHT_MAX_MM = 2000;
+
+/** The height its catalog row gives a table (the default when it says none). */
+export function catalogTableHeightMm(product: Product | undefined): number {
+  return product?.dimensions.heightMm || TABLE_DEFAULT_HEIGHT_MM;
+}
+
+/** THIS table's height, mm — its own when it has one, else its row's. The one reader: the room, the
+ *  map and the packing list ask here. Cleaned on READ (`cleanTableHeight`): a document is checked
+ *  only for its shape, so a stray 1e9, Infinity, 5 or "1050" stored on a table is held to whole cm in
+ *  range, or read as none — never concatenated into a height (#168 review). */
+export function tableHeightMm(t: Pick<DesignTable, "heightMm">, product: Product | undefined): number {
+  return cleanTableHeight(t.heightMm) ?? catalogTableHeightMm(product);
+}
+
+/** Whether this table stands at a height its row would not give it. */
+export function hasOwnTableHeight(t: Pick<DesignTable, "heightMm">, product: Product | undefined): boolean {
+  return tableHeightMm(t, product) !== catalogTableHeightMm(product);
+}
+
+/** A table's height as stored: whole centimetres, inside the range; null for nothing usable (not a
+ *  finite number above 0 — a string included). */
+export function cleanTableHeight(mm: number | null | undefined): number | null {
+  if (typeof mm !== "number" || !Number.isFinite(mm) || mm <= 0) return null;
+  return Math.min(TABLE_HEIGHT_MAX_MM, Math.max(TABLE_HEIGHT_MIN_MM, Math.round(mm / 10) * 10));
+}
+
+/** What the table's height field writes for a typed height (mm), or null for "the catalog's": a blank,
+ *  the reset, or the row's own height typed back — so a later edit of the row still reaches it. */
+export function tableHeightEdit(product: Product | undefined, mm: number | null): number | null {
+  const h = cleanTableHeight(mm);
+  return h === null || h === catalogTableHeightMm(product) ? null : h;
+}
+
+/** The row as THIS table stands — what the element model's own body of a table row is built from, so
+ *  its parts "as tall as the item" follow. The row itself, untouched, unless the table has a height of
+ *  its own — a row that says no height is never handed the 750 default (#168 review). */
+export function atTableHeight<P extends Product | undefined>(product: P, t: Pick<DesignTable, "heightMm">): P {
+  return product && hasOwnTableHeight(t, product) ? rowAtHeight(product, tableHeightMm(t, product)) : product;
+}
+
+/** What the printed map writes beside a table at its own height — "גובה 1.05 מ׳" — or null. */
+export function ownTableHeightNote(t: Pick<DesignTable, "heightMm">, product: Product | undefined): string | null {
+  return hasOwnTableHeight(t, product) ? `גובה ${(tableHeightMm(t, product) / 1000).toFixed(2)} מ׳` : null;
+}
+
+/** What the packing list prints under a table row for a table at its own height — "גובה 105 ס״מ" — or "". */
+export function ownTableMeasureWords(t: Pick<DesignTable, "heightMm">, product: Product | undefined): string {
+  return hasOwnTableHeight(t, product) ? `גובה ${Math.round(tableHeightMm(t, product) / 10)} ס״מ` : "";
 }

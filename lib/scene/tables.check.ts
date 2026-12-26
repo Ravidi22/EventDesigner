@@ -8,7 +8,7 @@ import { primeCatalog } from "@/lib/catalog/storage";
 import { SceneCollector } from "./collect";
 import { applyTransform } from "./frame";
 import { type BodyNode, type LabelNode, transform, vec3 } from "./types";
-import { BARE_TABLE_TONE, CLOTH_FOLD_DEPTH_MM, CLOTH_THICK_MM, clothBuild, clothLookMaterial, clothParts, itemContextOf, LEG_INSET_MM, LEG_MM, offsetOutline, polySize, tableNodes } from "./tables";
+import { BARE_TABLE_TONE, blockTopAt, CLOTH_FOLD_DEPTH_MM, CLOTH_THICK_MM, clothBuild, clothLookMaterial, clothParts, itemContextOf, LEG_INSET_MM, LEG_MM, offsetOutline, polySize, tableNodes } from "./tables";
 import { clothFabric, CONTOUR_HEIGHT_MM, SKIRT_INSET_MM } from "@/lib/catalog/cloth";
 import { nearestOnLoop, skirtAt, skirtTurnShare } from "./cloth";
 import type { Part } from "./types";
@@ -332,6 +332,64 @@ const isLabel = (n: { kind: string }): n is LabelNode => n.kind === "label";
     // (Its places straddle a cell's edge at x 12000: one body per cell, so count across them.)
     const bp = kinds(ob).filter((b) => b.id.includes("setting:plate")).reduce((n, b) => n + b.instances.length, 0);
     assert(bp === 16, `a block's setting is laid at every place of its ring, once (got ${bp})`);
+
+    // EVE-203: a table at a height of its own builds its top THERE — the cloth's sheet, its skirt,
+    // what stands on it and its place settings with it.
+    const bar: DesignDocumentContent = { ...doc, tables: [{ ...doc.tables[0], heightMm: 1050, setting }] };
+    const oh = new SceneCollector();
+    tableNodes({ doc: bar, author: true }, oh, () => 0);
+    const hb = oh.nodes().filter(isBody);
+    const hTop = hb.find((b) => b.tag.type === "table")?.parts.find((q) => q.shape === "extrude");
+    assert(!!hTop && near(hTop.at.z, 1020) && near(hTop.h, 30 - CLOTH_THICK_MM), `a table at its own 105 cm builds its top from 1020, its face at 1050 (got ${hTop?.at.z})`);
+    const hSheet = hb.find((b) => b.id === "cloth:p-cloth")?.parts[0];
+    assert(!!hSheet && hSheet.shape === "extrude" && near(hSheet.at.z + hSheet.h, 1050), "…its cloth's sheet over it at 1050");
+    const hFall = hb.find((b) => b.id === "cloth-skirt:p-cloth")?.parts[0];
+    assert(!!hFall && hFall.shape === "drape" && near(hFall.at.z, 0) && near(hFall.h, 1050 - CONTOUR_HEIGHT_MM), "…its skirt from the קונטור down to the floor");
+    const hCandles = hb.filter((b) => b.id === "p-c1" || b.id === "p-c2");
+    assert(hCandles.length === 2 && hCandles.every((c) => near(c.instances[0].at.z, 1050)), "…what stands on it, on its top");
+    const hPlates = kinds(oh).filter((b) => b.id.includes("setting:plate")).flatMap((b) => b.instances);
+    assert(hPlates.length === 10 && hPlates.every((i) => near(i.at.z, 1050)), `…and its place settings at every seat, on its top (got ${hPlates.map((i) => i.at.z).join(",")})`);
+    // Unset is the row's, exactly as before.
+    const o0 = new SceneCollector();
+    tableNodes({ doc: { ...doc, tables: [{ ...doc.tables[0], setting }] }, author: true }, o0, () => 0);
+    assert(kinds(o0).filter((b) => b.id.includes("setting:plate")).flatMap((b) => b.instances).every((i) => near(i.at.z, 750)), "a table with no height of its own: its row's, as before");
+
+    // A block whose tables stand at different heights: each keeps its own top, wears its own cloth,
+    // and each place of the block's setting lies on the table it is laid at.
+    const twoTall: DesignDocumentContent = {
+      ...block,
+      tables: block.tables.map((t) => (t.id === "b" ? { ...t, heightMm: 1050, setting } : { ...t, setting })),
+      placements: [onTable("p-ca", "cloth-plum", "a"), onTable("p-cb", "cloth-plum", "b")],
+    };
+    const ot = new SceneCollector();
+    tableNodes({ doc: twoTall, author: true }, ot, () => 0);
+    const tb = ot.nodes().filter(isBody);
+    const topZ = (id: string) => {
+      const q = tb.find((b) => b.id === `table:${id}`)?.parts.find((x) => x.shape === "extrude");
+      return q ? q.at.z + 30 : NaN;
+    };
+    assert(near(topZ("a"), 750) && near(topZ("b"), 1050), `each table of a block keeps its own height (a ${topZ("a")}, b ${topZ("b")})`);
+    assert(!tb.some((b) => b.id.startsWith("cloth:block:")) && tb.filter((b) => b.id === "cloth:p-ca" || b.id === "cloth:p-cb").length === 2, "…a block at two heights wears a cloth per table");
+    const tPlates = kinds(ot).filter((b) => b.id.includes("setting:plate")).flatMap((b) => b.instances);
+    const onA = tPlates.filter((i) => i.at.x < 11200);
+    const onB = tPlates.filter((i) => i.at.x > 11200);
+    assert(tPlates.length === 16 && onA.length > 0 && onB.length > 0, `…its setting at all 16 places (got ${tPlates.length})`);
+    assert(onA.every((i) => near(i.at.z, 750)) && onB.every((i) => near(i.at.z, 1050)), `…each place on its own table's top (a ${[...new Set(onA.map((i) => i.at.z))]}, b ${[...new Set(onB.map((i) => i.at.z))]})`);
+    // …and the illustration, on a block with no setting of its own, the same.
+    const oi = new SceneCollector();
+    tableNodes({ doc: { ...block, tables: block.tables.map((t) => (t.id === "b" ? { ...t, heightMm: 1050 } : t)) }, author: true }, oi, () => 0);
+    const ill = kinds(oi).filter((b) => b.id.includes("tableware:setting")).flatMap((b) => b.instances);
+    assert(ill.length > 0 && ill.every((i) => near(i.at.z, i.at.x < 11200 ? 750 : 1050)), `…the illustrated places too (got ${ill.map((i) => `${Math.round(i.at.x)}@${i.at.z}`).join(" ")})`);
+    // A place probed off every top (the gap between two rounds) takes the NEAREST table's, never the
+    // tallest's (#168 review): ⌀180 rounds at x 5000 and 7000 leave a gap from 5900 to 6100.
+    const rounds = [
+      { id: "r1", type: "round", number: 1, position: { x: 5000, y: 5000 }, rotation: 0, variantId: "tbl-round", groupId: "g2" },
+      { id: "r2", type: "round", number: 2, position: { x: 7000, y: 5000 }, rotation: 0, variantId: "tbl-round", groupId: "g2", heightMm: 1050 },
+    ];
+    const topAt = blockTopAt(rounds, 0);
+    assert(!!topAt && topAt({ x: 5000, y: 5000 }) === 750 && topAt({ x: 7000, y: 5000 }) === 1050, "on a top: that table's height");
+    assert(topAt!({ x: 5950, y: 5000 }) === 750 && topAt!({ x: 6050, y: 5000 }) === 1050, `in the gap: the nearest table's (got ${topAt!({ x: 5950, y: 5000 })}, ${topAt!({ x: 6050, y: 5000 })})`);
+    assert(blockTopAt(rounds.map((r) => ({ ...r, heightMm: undefined })), 0) === null, "a block at one height: no per-place lookup at all");
   }
   // EVE-133: a cloth row's own picture is laid on the cloth in the room; none = its colour alone.
   {
