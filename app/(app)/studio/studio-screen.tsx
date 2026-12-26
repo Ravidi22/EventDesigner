@@ -1728,7 +1728,9 @@ export function StudioScreen({
       ...(venueOut.length ? [{ type: "removeFeatures", featureIds: venueOut } satisfies Action] : []),
     ]);
     if (venueOut.length > 0) showHint(venueOut.length === 1 ? "פריט המתחם הוסר מהסקיצה של האירוע הזה בלבד" : `${venueOut.length} פריטי מתחם הוסרו מהסקיצה של האירוע הזה בלבד`);
-    else if (band.length > 0) showHint(lockedLeft === 0 ? "הפס הוסר מכל הבלוק" : lockedLeft === 1 ? "הפס הוסר, מלבד קאנט נעול שנשאר בבלוק ומצייר אותו" : "הפס הוסר, מלבד קאנטים נעולים שנשארו בבלוק ומציירים אותו");
+    // Every other קאנט of the band locked: nothing more goes, and the band, drawn by a locked one,
+    // looks unchanged; say so rather than leave a Delete that seemed to do nothing.
+    else if (band.length > 0 || lockedLeft > 0) showHint(lockedLeft === 0 ? "הפס הוסר מכל הבלוק" : lockedLeft === 1 ? "הפס הוסר, מלבד קאנט נעול שנשאר בבלוק ומצייר אותו" : "הפס הוסר, מלבד קאנטים נעולים שנשארו בבלוק ומציירים אותו");
   }, [selected, unlocked, batch, docRefs, featureRefs, plan.structure, doc]);
 
   /** Bring venue features this event took out back into its room, where it last had them. */
@@ -6619,7 +6621,13 @@ export function StudioScreen({
     stageCoverItems: soleStage ? coverItems(stageAim(soleStage), true) : undefined,
     onRenumber: (id, number) => act({ type: "renumberTable", id, number }),
     onDuplicate: duplicate,
-    onRemovePlacement: (id) => act({ type: "removePlacement", id }),
+    onRemovePlacement: (id) => {
+      // One table's קאנט out of a block's band (EVE-191): the band stays, so the plan looks the same.
+      const q = doc.placements.find((x) => x.id === id);
+      const ofBand = !!q && (kantRunIn(doc, q)?.block?.group.length ?? 0) > 1;
+      act({ type: "removePlacement", id });
+      if (ofBand) showHint("הקאנט הוסר מהשולחן הזה בלבד - הפס נשאר על שאר הבלוק");
+    },
     zoneFocused: !!focusZoneId,
     onSelectInZone: selectInZone,
     layerActive: activeLayer !== null,
