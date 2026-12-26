@@ -60,6 +60,29 @@ assert(h.present.tables.find((t) => t.id === "t2")?.style?.fill === "#c9a227", "
 h = dispatch(h, { type: "styleTable", id: "t2", style: undefined });
 assert(h.present.tables.find((t) => t.id === "t2")?.style === undefined, "styleTable clears back to the renderer's default");
 
+// patchTableStyles (EVE-193): one look edited over several tables lays the CHANGE alone over each
+// table's own style; a key it takes away goes; a change that leaves every table as it was is no edit.
+{
+  const doc: DesignDocumentContent = {
+    calibration: { mmPerUnit: 1 },
+    tables: [
+      { id: "pa", type: "round", number: 1, position: { x: 0, y: 0 }, rotation: 0, style: { fill: "#00aa00", strokeWidthPx: 2 } },
+      { id: "pb", type: "round", number: 2, position: { x: 5, y: 0 }, rotation: 0, style: { fill: "#0000aa", dash: "dashed" } },
+      { id: "pc", type: "round", number: 3, position: { x: 9, y: 0 }, rotation: 0, style: { fill: "#cccccc" } },
+    ],
+    placements: [],
+  };
+  const patched = apply(doc, { type: "patchTableStyles", ids: ["pa", "pb", "gone"], change: { stroke: "#123456" } });
+  const styleOf = (d: DesignDocumentContent, id: string) => JSON.stringify(d.tables.find((t) => t.id === id)?.style);
+  assert(styleOf(patched, "pa") === JSON.stringify({ fill: "#00aa00", strokeWidthPx: 2, stroke: "#123456" }) && styleOf(patched, "pb") === JSON.stringify({ fill: "#0000aa", dash: "dashed", stroke: "#123456" }), "patchTableStyles lays the change over each table's own style");
+  assert(patched.tables[2] === doc.tables[2], "a table not named is the same table");
+  const cleared = apply(patched, { type: "patchTableStyles", ids: ["pa", "pb"], change: { fill: undefined, dash: undefined } });
+  assert(styleOf(cleared, "pa") === JSON.stringify({ strokeWidthPx: 2, stroke: "#123456" }) && styleOf(cleared, "pb") === JSON.stringify({ stroke: "#123456" }), "a key the change takes away goes from each");
+  assert(apply(cleared, { type: "patchTableStyles", ids: ["pa", "pb"], change: { stroke: "#123456" } }) === cleared, "a change that leaves every table as it was is not an edit");
+  const bare = apply(cleared, { type: "patchTableStyles", ids: ["pb"], change: { stroke: undefined } });
+  assert(bare.tables.find((t) => t.id === "pb")?.style === undefined, "a style left with nothing is gone, never a stored {}");
+}
+
 // F-5.3: an exception (manual removal) survives a later bulk re-apply.
 const t2placement = h.present.placements.find((p) => p.tableId === "t2")!;
 h = dispatch(h, { type: "removePlacement", id: t2placement.id });
