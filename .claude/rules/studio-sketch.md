@@ -49,14 +49,14 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
 - **A grouped table is dressed AS ITS BLOCK (2026-10-17, the user: "focus on grouped tables should focus on all grouped").** `dressingIds` is every member; items move in the BLOCK's frame (`arrangeOnTables`). `dressing` is the ACTIVE member's id while the SELECTION stays the whole block; never select the member alone.
 
 - **A block is ONE table to every design action (`app/(app)/studio/dressing-units.ts`, 2026-10-17, the user: "the system needs to approach a grouped table as one").**
-  - A `DressUnit` is a lone table or a block. Every apply carries a design by RELATIVE SPOT (`relativeSpot`, `landOn`, `carriedDressing`), clamped onto the top, never a raw mm offset.
+  - A `DressUnit` is a lone table or a block. Every apply carries a design by RELATIVE SPOT (`relativeSpot`, `landOn`, `carriedDressing`), clamped onto the top, never raw mm.
   - A table wears one cloth of ANY product: every apply passes `coverIds` as `replaces`.
-  - A block is ONE SHAPE (`blockOutline`): its number sits at the outline's `labelAnchor`. EVERY reader of item positions passes the block (`dressingSpots(t, chips, block)`).
-  - Focus mode is sealed: a drop lands only on the dressed tables. `pasteInto` never moves a table-frame offset.
-  - A proposal's member changes are decided WHOLE (`blockOfChange`, `check:delta`). Ungrouping returns the members' own numbers (deliberate).
-  - `batch()` pushes ONE undo entry, and only if something changed. Clips let go of groups of one (`wholeGroups` in clipboard.ts); `pruneGroups` drops stray ids.
+  - A block is ONE SHAPE (`blockOutline`): its number at the outline's `labelAnchor`. EVERY reader of item positions passes the block (`dressingSpots`).
+  - Focus mode is sealed: a drop lands only on dressed tables. `pasteInto` never moves a table-frame offset.
+  - A proposal's member changes are decided WHOLE (`blockOfChange`, `check:delta`). Ungrouping returns the members' own numbers.
+  - `batch()` pushes ONE undo entry, and only if something changed. Clips let go of groups of one (`wholeGroups`, clipboard.ts); `pruneGroups` drops stray ids.
   - **A block dressed alike wears ONE cloth (EVE-131)**: `blockCloth`/`blockClothOf`, drawn once over `blockOutline`, members draw no fall or crease. Drawing only; covers stay per table.
-  - A קאנט: ONE band round `blockOutline`, metres billed once (`kantRunIn`, EVE-160); `toggleKantSide`.
+  - A קאנט: ONE band round `blockOutline`, metres billed once (`kantRunIn`, EVE-160); last side stays (`toggleKantSide`); Delete takes all (`kantBandDelete`, EVE-191).
   - **A block a little out of true is ONE outline (EVE-188)**: slits under 30 mm close on every union (`tablesAsOne`); `strictSeams` never for stages or rugs.
   - Its look, or a selection's, writes only the changed field (EVE-193/197): `patchTableStyles` (own keys; `{}` is none), `tableLook` (DRAWN widths), `designWrites` (new target, new step); rules/ui-design-system.md.
 
@@ -83,7 +83,7 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
   - Arrows move the SELECTION (`arrowDelta`, `check:nudge`: 10cm, Shift 50cm, Alt 1cm, screen direction).
   - `chairLookOf(table)` (`check:chairs`) is the ONE reader of a table's chair; never `seatsAround` on a table without it; surfaces read `tableSeats`/`tableHold`. A table set carries the chair by `carryChair`, a דפוס by `patternChair`; the default is `markDefaultChair`'s (EVE-140).
 
-- (Same round, the copy gap.) **150cm:** a copied table lands 150cm off its original, edge to edge (`pasteOffset`, `TABLE_COPY_GAP_MM`, clipboard.ts); a CUT's paste keeps the small step.
+- (Same round.) **150cm:** a copied table lands 150cm off its original, edge to edge (`pasteOffset`, `TABLE_COPY_GAP_MM`, clipboard.ts); a CUT's paste keeps the small step.
 
 - **A composite placed on the sketch is ONE thing until ״פירוק״ (EVE-125; `lib/design-document/composites.ts`, `check:composites`).**
   - `doc.composites` + `compositeId` on the members, never a `DesignGroup` (a member keeps its block's `groupId`). An item on a table is never tagged (it rides it).

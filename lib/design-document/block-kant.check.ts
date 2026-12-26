@@ -7,14 +7,15 @@ import type { Product } from "@/lib/catalog/types";
 import { primeCatalog } from "@/lib/catalog/storage";
 import { KANT_LOOK, blockSpotsEach, dressBlockOf, dressingSpots, kantRunIn, kantTableOfTable } from "@/components/footprint-shape";
 import { kantRunMm, kantSegments, kantSideMap, kantSidePoints, kantSideRuns, sideCount, tableSides, toggleKantSide, type KantTable } from "@/lib/catalog/kant";
-import { apply } from "./actions";
+import { apply, initHistory, type History } from "./actions";
 import { measureTotals } from "./measure";
 import { measureContext } from "@/lib/outputs/lookup";
 import { tableKits } from "@/lib/outputs/table-kits";
 import { SceneCollector } from "@/lib/scene/collect";
 import { dressingOf } from "@/lib/scene/tables";
 import type { BodyNode } from "@/lib/scene/types";
-import { carryKantPick, kantRuns, loneKantRun, type KantRun } from "./block-kant";
+import { carryKantPick, kantBandDelete, kantRuns, loneKantRun, type KantRun } from "./block-kant";
+import { noTidy, sketchEdits } from "@/lib/studio/sketch-history";
 import { serverMeasureContext } from "@/lib/suppliers/demand";
 import { copySelection, pasteInto } from "@/lib/studio/clipboard";
 import { carriedDressing, unitsOf } from "@/app/(app)/studio/dressing-units";
@@ -707,6 +708,66 @@ console.log("- a block pushed together a little out of true (EVE-188) -");
   assert(!!ten.run.block && ten.m > 13, "turned 10°: one band, into the wedge and out, as before", ten.m);
   const apart = band([table("a", "rect", 0, 0, 0, "g"), table("b", "rect", 2407, 0, 0, "g")]);
   assert(!apart.run.block && near(apart.m, 14.4, 0.001), "pulled 7 mm apart: each its own band, 7.2 m each", apart.m);
+}
+
+// ── deleting the band (EVE-191): every קאנט of it at once, ONE undo step ───────────────────────
+// The plan draws one band, so a Delete of it takes every קאנט of the band (studio-screen's
+// deleteSelection: its picked placements, then `kantBandDelete`'s others, in ONE batch). Deleting only
+// the picked one handed the band to the next קאנט, which drew it on until every one was deleted.
+console.log("- deleting a block's band -");
+{
+  const row3 = [table("a", "rect", 0, 0, 0, "g"), table("b", "rect", 2400, 0, 0, "g"), table("c", "rect", 4800, 0, 0, "g"), table("d", "rect", 0, 4000)];
+  const doc = docOf(row3, [kant("k1", "a"), kant("k2", "b"), kant("k3", "c"), kant("k4", "d")]);
+  const bandsOn = (d: Doc) => drawn(d).filter((sp) => sp.p.variantId === "kant" && sp.tableId !== "d").length;
+  assert(bandsOn(doc) === 1 && near(metres(doc), 16.8 + 7.2, 0.001), "a row of three with a קאנט each: one band round it (16.8 m), and the lone table's own", { bands: bandsOn(doc), m: metres(doc) });
+  /** The screen's delete, through the screen's history: the picked ids, then the band's others. */
+  const deleteBand = (from: Doc, picked: string[], keep?: (q: Placement) => boolean) => {
+    let h: History = initHistory(from);
+    const edits = sketchEdits({ update: (next) => (h = next(h)), gesture: { current: false }, tidy: noTidy });
+    const ids = kantBandDelete(from, KANT_LOOK, picked, keep);
+    edits.batch(ids.map((id) => ({ type: "removePlacement" as const, id })));
+    return { ids, edits, get h() { return h; } };
+  };
+  const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
+
+  // Delete on the band (its carrier, k1): every קאנט of it goes, the lone table's stays.
+  const del = deleteBand(doc, ["k1"]);
+  assert(same(del.ids, ["k1", "k2", "k3"]), "Delete on the band takes all three of its קאנטים", del.ids);
+  const after = del.h.present as Doc;
+  assert(bandsOn(after) === 0 && !after.placements.some((p) => ["k1", "k2", "k3"].includes(p.id)), "…and no band is left on the block (none handed to the next table)", after.placements.map((p) => p.id));
+  assert(after.placements.some((p) => p.id === "k4") && near(metres(after), 7.2, 0.001), "…the lone table keeps its own, 7.2 m", metres(after));
+  assert(del.h.past.length === 1, "…as ONE step on the undo stack", del.h.past.length);
+  // One Ctrl+Z: the whole band, exactly as it was.
+  del.edits.undo();
+  assert(del.h.present === doc, "one undo puts the whole band back, the document as it was");
+  assert(bandsOn(del.h.present as Doc) === 1 && near(metres(del.h.present as Doc), 16.8 + 7.2, 0.001), "…one band round the row again, 16.8 m");
+  assert(del.h.past.length === 0 && del.h.future.length === 1, "…and one redo takes it again", { past: del.h.past.length, future: del.h.future.length });
+  del.edits.redo();
+  assert(bandsOn(del.h.present as Doc) === 0, "…which it does");
+
+  // An absorbed one picked (from its table's list) is the band too; two of it picked, nothing twice.
+  assert(same(deleteBand(doc, ["k3"]).ids, ["k1", "k2", "k3"]), "Delete on an absorbed קאנט of the band takes the whole band");
+  const twice = kantBandDelete(doc, KANT_LOOK, ["k2", "k1"]);
+  assert(twice.length === 3 && same(twice, ["k1", "k2", "k3"]), "two of the band picked: each once", twice);
+  // Left standing: a locked one, and one on a table the same delete removes (it goes with the table).
+  const locked = { ...doc, placements: doc.placements.map((p) => (p.id === "k3" ? { ...p, locked: true } : p)) };
+  assert(same(kantBandDelete(locked, KANT_LOOK, ["k1"], (q) => !!q.locked), ["k1", "k2"]), "a locked קאנט of the band stays", kantBandDelete(locked, KANT_LOOK, ["k1"], (q) => !!q.locked));
+  assert(same(kantBandDelete(doc, KANT_LOOK, ["k1"], (q) => q.tableId === "c"), ["k1", "k2"]), "one on a table the delete removes is left to go with its table");
+  // Not a band: the lone table's קאנט, and two rows on one block (each runs its own table).
+  assert(same(kantBandDelete(doc, KANT_LOOK, ["k4"]), ["k4"]), "a table alone: its own קאנט only");
+  const rows2 = docOf(row3.slice(0, 2), [kant("k1", "a"), kant("k2", "b", { variantId: "kant-gold" })]);
+  assert(same(kantBandDelete(rows2, KANT_LOOK, ["k1"]), ["k1"]), "two rows on one block are no band: the white one alone");
+  assert(same(kantBandDelete(doc, KANT_LOOK, ["k1", "nope"]), ["k1", "nope", "k2", "k3"]), "anything else picked passes through as it is");
+
+  // One table's קאנט alone (its panel's "הסרת הקאנט מהשולחן הזה בלבד": removePlacement by id): the
+  // rest of the band stays, drawn by the next, and one undo puts it back.
+  let h: History = initHistory(doc);
+  const edits = sketchEdits({ update: (next) => (h = next(h)), gesture: { current: false }, tidy: noTidy });
+  edits.act({ type: "removePlacement", id: "k1" });
+  const one = h.present as Doc;
+  assert(bandsOn(one) === 1 && kantRuns(one, KANT_LOOK).get("k2")?.shown === true, "one table's קאנט alone: the band stays, k2 draws it now");
+  edits.undo();
+  assert(h.present === doc, "…and one undo puts it back");
 }
 
 // ── a table alone: exactly as before ────────────────────────────────────────────────────────────
