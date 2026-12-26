@@ -4,6 +4,7 @@ import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
 import { Fragment, createElement, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
+import { chairDrawOf, lampDrawOf } from "@/lib/catalog/plan-draw";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import type { DesignDocumentContent, DesignTable, Placement, PlaceSetting, RugPrint, WallSpan } from "@/lib/design-document/types";
 import type { Plane } from "@/lib/studio/planes";
@@ -4430,7 +4431,7 @@ function Chair({ seat, look }: { seat: Seat; look?: ChairLook }) {
     <g transform={seatTransform(seat)}>
       {/* The table's own chair (chairLookOf) at its real size, in its style and shade — or the
           standard chair where none is handed (a banquette's). */}
-      <SeatChair widthMm={look?.widthMm ?? CHAIR_W_MM} depthMm={look?.depthMm ?? CHAIR_D_MM} style={look?.style} tone={look?.tone} />
+      <SeatChair widthMm={look?.widthMm ?? CHAIR_W_MM} depthMm={look?.depthMm ?? CHAIR_D_MM} style={look?.style} chair={look?.draw} tone={look?.tone} />
     </g>
   );
 }
@@ -5646,6 +5647,8 @@ function PlacementNodeView({
           tone={own}
           overhead={overhead}
           chairStyle={chairStyleOf(product)}
+          chair={chairDrawOf(product, placement.variantId)}
+          lamp={lampDrawOf(product, placement.variantId)}
           drawStyle={drawStyleOf(product)}
           chandelier={chandelierDrawOf(product.appearance, product.variants)} chuppah={chuppahDrawOf(product.appearance)} candles={candleSpecOf(product.appearance)} fire={fireSpecOf(product.appearance)}
           postMm={pergolaPostOf(product)}
@@ -5681,7 +5684,7 @@ function PlacementNodeView({
           />
         </g>
       )}
-      {block && <ChairBlock product={block.product} spec={block.spec} tone={own} />}
+      {block && <ChairBlock product={block.product} variantId={placement.variantId} spec={block.spec} tone={own} />}
       {aisle && <AisleDrawing view={aisle} />}
       {symbol || block || aisle ? (
         // The picture is the item; its footprint stays as the thing that takes the pointer (an
