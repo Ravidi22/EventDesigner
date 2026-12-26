@@ -36,7 +36,8 @@ import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
 import { LATTICE_BAR_MM, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
 import type { BodyNode, MaterialRef, SceneTexture } from "@/lib/scene/types";
-import { drawnOpacity, GLASS_OPACITY, LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, SEE_THROUGH, seeThrough, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
+import { LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
+import { glassMaterialOf, glassOrderOf, sheetGlass } from "./glass-materials";
 
 /** A contact shadow's polygon offset: in front of the highest-ranked floor surface. */
 const CONTACT_OFFSET = polygonOffsetOf(MAX_SURFACE_RANK + 2);
@@ -797,69 +798,13 @@ function litFalloff(shader: { fragmentShader: string }): void {
   shader.fragmentShader = patched;
 }
 
-/** Clear and tinted glass and a crystal vessel as glass: transmission through a thin wall, mirror-
- *  smooth, its tint carried by the light that passes it. Opaque in three's sense — the transmission
- *  pass draws what is behind (one extra draw of the room's opaque things a frame, while any is seen). */
-/** How cloudy a see-through glass is, 0 (clear, at GLASS_OPACITY or under) to 1 (at SEE_THROUGH): the
- *  stored opacity still parts clear glass from cloudy once the glass is physical (PR #96 review —
- *  frosted holophane globes stored under 0.6 read as smoked when every glass was transmission 1,
- *  roughness 0.04). Smoothstep, so a clear glass is exactly as it was. */
-export function glassCloud(ref: Pick<MaterialRef, "kind" | "opacity">): number {
-  const t = Math.min(1, Math.max(0, (drawnOpacity(ref) - GLASS_OPACITY) / (SEE_THROUGH - GLASS_OPACITY)));
-  return t * t * (3 - 2 * t);
-}
-
-function physicalGlass(ref: MaterialRef, colour: Color): MeshPhysicalMaterial {
-  // Tinted when the colour is one (amber, smoke, green): it deepens through the wall; near-white is clear.
-  const hsl = colour.getHSL({ h: 0, s: 0, l: 0 });
-  const tinted = hsl.s > 0.25 && hsl.l < 0.85;
-  // Cloudier glass scatters what it passes (a rougher transmission blurs it, as frosting does) and
-  // passes a little less of it.
-  const cloud = glassCloud(ref);
-  const mat = new MeshPhysicalMaterial({
-    color: colour,
-    metalness: 0,
-    roughness: 0.04 + 0.36 * cloud,
-    transmission: 1 - 0.25 * cloud,
-    // Cut glass (a crystal vessel) is denser than window glass: it bends and throws back more.
-    ior: ref.kind === "crystal" ? 1.6 : 1.5,
-    thickness: 0.006,
-    attenuationColor: colour.clone(),
-    attenuationDistance: tinted ? 0.03 : 0.6,
-    specularIntensity: 1,
-    // A second, glossy layer: clear glass in front of a dark wall is read by its EDGES — the room
-    // caught in them at a grazing angle — and one Fresnel layer left a trumpet vase near-black (Decor 016).
-    clearcoat: 1,
-    clearcoatRoughness: 0.03,
-    envMapIntensity: ref.kind === "crystal" ? 2.6 : 2.2,
-  });
-  // Smooth, even for crystal: flat shading turned a turned bowl's rows into horizontal low-poly bands
-  // (Decor 094, tried in round 2a) — its flutes are the relief's to draw, not the shading's.
-  // It writes NO depth (PR #96 review). three draws opaque, then transmissive, then transparent, and the
-  // transmission pass samples only the opaque: a glass writing depth culled every transparent thing
-  // behind or inside it — a float vase's water, an emitter's halo in a clear globe, frosted glass or a
-  // bead behind clear. Now they draw over it (unrefracted, but there); an opaque thing behind is still
-  // refracted and in front still hides it (the glass depth-TESTS). A vessel's inside wall draws before
-  // its outside (MaterialCache.glassOrder), so the near wall is the one seen.
-  mat.depthWrite = false;
-  // FINISH and `shine` are not read here: glass is mirror-smooth by what it is; its cloud is its opacity.
-  if (ref.twoSided) mat.side = DoubleSide;
-  if (ref.side === "back") mat.side = BackSide;
-  return mat;
-}
-
-/** Glass and crystal seen THROUGH (opacity under SEE_THROUGH: clear and tinted glass, a crystal vessel)
- *  are physical in a product's own room (supplier fidelity round 2a, DECIDE 3b — MaterialCache): they transmit what stands behind them, so a
- *  bell or a vase reads as clear glass on any backdrop instead of a milky grey sheet. Frosted glass and
- *  a crystal bead (opacity SEE_THROUGH and over) stay the translucent, sparkling sheet they were. */
-/** A physical glass's inside wall's renderOrder (MaterialCache.glassOrder): before every outside wall. */
-export const INSIDE_GLASS_ORDER = -1;
-
-export const isPhysicalGlass = (ref: Pick<MaterialRef, "kind" | "opacity">): boolean => (ref.kind === "glass" || ref.kind === "crystal") && seeThrough(ref);
+// Glass and crystal — physical glass, the sheet, a glass's draw order and the glass KINDS — are
+// ./glass-materials.ts's (Track G round G0): this cache asks it first and builds no glass itself.
 
 function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial {
   const colour = new Color(ref.colour);
-  if (physical && isPhysicalGlass(ref)) return physicalGlass(ref, colour);
+  const glass = glassMaterialOf(ref, colour, physical);
+  if (glass) return glass;
   // Fabric is physical: a sheen at grazing angles is what makes a cloth read as cloth and not as
   // painted plastic — the one place the extra shader cost is worth it on every device.
   const mat: MeshStandardMaterial =
@@ -887,29 +832,9 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
       mat.envMapIntensity = 1.4;
       break;
     case "glass":
-      mat.transparent = true;
-      mat.opacity = drawnOpacity(ref);
-      mat.depthWrite = false;
-      mat.roughness = 0.04;
-      mat.envMapIntensity = 1.8;
-      break;
     case "crystal":
-      // Cut glass: flat-shaded so every facet catches the room on its own (a six-segment sphere is
-      // an octagon bead), mirror-smooth, a little metallic so the environment shows in it like a
-      // prism's, and lit from within a touch — a crystal in a lit hall is never darker than the air.
-      mat.transparent = true;
-      mat.opacity = drawnOpacity(ref);
-      mat.depthWrite = false;
-      mat.flatShading = true;
-      mat.roughness = 0.02;
-      // A crystal VESSEL (opacity under SEE_THROUGH — lib/scene/items.ts VESSEL_CRYSTAL) is seen through:
-      // less metal and less glow, or a cut-glass vase read as opaque white plastic (the hard pass of
-      // 2026-11-26); a bead keeps the mirror-bright metal that makes it sparkle.
-      const vessel = seeThrough(ref);
-      mat.metalness = vessel ? 0.15 : 0.45;
-      mat.envMapIntensity = vessel ? 2 : 3;
-      mat.emissive = colour.clone();
-      mat.emissiveIntensity = vessel ? 0.05 : 0.18;
+      // The translucent sheet (./glass-materials.ts sheetGlass).
+      sheetGlass(mat, ref, colour);
       break;
     case "water":
       mat.roughness = 0.08;
@@ -1233,7 +1158,7 @@ export class MaterialCache {
   /** `anisotropy`: the GPU's most (WebGLRenderer.capabilities.getMaxAnisotropy) — a floor's and a
    *  surface detail's filtering. 4 where no renderer is at hand (the smoke check).
    *  `physicalGlass`: a product's own room (the catalog's 3D dialog, the item editor, the build
-   *  sheet's picture) draws see-through glass and crystal as PHYSICAL glass (isPhysicalGlass); an
+   *  sheet's picture) draws see-through glass and crystal as PHYSICAL glass (glass-materials.ts isPhysicalGlass); an
    *  event's room keeps the cheaper translucent sheet — DECIDE 3b, 2026-12-19: the transmission pass
    *  took a 50-table hall's frame from 0.83 to 1.35 ms (+60%, RTX 3060), a slowdown 3a ruled out.
    *  `loader`: what pictures load through — three's TextureLoader; the smoke check hands its own. */
@@ -1588,7 +1513,7 @@ export class MaterialCache {
    *  PHYSICAL glass's inside wall (`side: "back"`) draws before its outside, since physical glass writes
    *  no depth and the last drawn wins — the near wall, as with depth. */
   glassOrder(ref: MaterialRef): number | undefined {
-    return this.physicalGlass && ref.side === "back" && isPhysicalGlass(ref) ? INSIDE_GLASS_ORDER : undefined;
+    return glassOrderOf(ref, this.physicalGlass);
   }
 
   /** How every `lit` shade glows and reflects (scene-rules.ts LIT_BY_MOOD), and the shades that do. */
