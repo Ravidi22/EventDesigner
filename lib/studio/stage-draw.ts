@@ -691,8 +691,16 @@ export interface ShapeOutline {
  * are smooth. Null when they do not make ONE piece without a hole (apart, meeting at a single point,
  * or enclosing a hole). `tolMm` is how close two lines must be to count as the same line: stages
  * pushed flush meet within a millimetre or two, never exactly.
+ *
+ * `strictSeams` (a block of tables, lib/design-document/block.ts, EVE-188): a piece lies ON another
+ * outline's line only when it runs along one of its edges (parallel to it, within 2°) and its middle
+ * stands over that edge, not past its end. Without it, a piece is on a line when its middle is
+ * within `tolMm` of the nearest edge at all, so the short step where two outlines are a few mm out
+ * of line (its middle within `tolMm` of the other's CORNER) is taken for a seam and dropped, and the
+ * loop does not close: two tables 7 to 12 mm out of line made no outline at a 6 mm tolerance, while
+ * 0 to 6 and 13 and more did. Off by default: the stages and the rugs keep the reading they have.
  */
-export function unionShapes(shapes: readonly ShapeOutline[], tolMm = 2): { outline: Point[]; smooth: number[] } | null {
+export function unionShapes(shapes: readonly ShapeOutline[], tolMm = 2, opts?: { strictSeams?: boolean }): { outline: Point[]; smooth: number[] } | null {
   type V = { x: number; y: number; smooth: boolean };
   const same = (a: Point, b: Point, d = 0.5) => Math.abs(a.x - b.x) <= d && Math.abs(a.y - b.y) <= d;
   // Each outline wound the same way (positive area), its smooth corners carried on the points.
@@ -823,6 +831,17 @@ export function unionShapes(shapes: readonly ShapeOutline[], tolMm = 2): { outli
     }
     return c;
   };
+  // strictSeams: an edge of B the piece runs ALONG — parallel within 2°, its middle over the edge.
+  const ALONG_SIN = Math.sin((2 * Math.PI) / 180);
+  const runsAlong = (m: Point, dir: Point, c: Point, e: Point) => {
+    const ex = e.x - c.x;
+    const ey = e.y - c.y;
+    const le = Math.hypot(ex, ey);
+    const ld = Math.hypot(dir.x, dir.y);
+    if (le < 1e-6 || ld < 1e-6 || Math.abs(dir.x * ey - dir.y * ex) / (le * ld) > ALONG_SIN) return false;
+    const t = ((m.x - c.x) * ex + (m.y - c.y) * ey) / le;
+    return t >= -0.5 && t <= le + 0.5;
+  };
   const kept = segs.filter((sg) => {
     const m = { x: (sg.a.x + sg.b.x) / 2, y: (sg.a.y + sg.b.y) / 2 };
     const dir = { x: sg.b.x - sg.a.x, y: sg.b.y - sg.a.y };
@@ -833,6 +852,7 @@ export function unionShapes(shapes: readonly ShapeOutline[], tolMm = 2): { outli
       const B = polys[j];
       let best = { d: Infinity, k: -1 };
       for (let k = 0; k < B.length; k++) {
+        if (opts?.strictSeams && !runsAlong(m, dir, B[k], B[(k + 1) % B.length])) continue;
         const { d } = segD(m, B[k], B[(k + 1) % B.length]);
         if (d < best.d) best = { d, k };
       }

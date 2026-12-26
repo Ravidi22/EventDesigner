@@ -2715,20 +2715,17 @@ export function Inspector({
             const band = "block" in run ? run.block : undefined;
             const byUnit = (r.product.priceUnit ?? "unit") === "unit";
             const absorbed = !!band && "shown" in run && !run.shown;
-            // The table that carries it, named as the block's list of its tables names them.
-            const carrierOn = (() => {
-              if (!absorbed || !band) return "";
-              const carrier = doc.placements.find((q) => q.id === band.group[0]);
-              if (carrier?.tableId === table.id) return "על השולחן הזה";
-              const i = table.groupId ? doc.tables.filter((t) => t.groupId === table.groupId).findIndex((t) => t.id === carrier?.tableId) : -1;
-              return i >= 0 ? `על שולחן ${i + 1} בבלוק` : "על שולחן אחר בבלוק";
-            })();
+            // The קאנט that draws the band (EVE-190). The plan shows a block's ONE number on all its
+            // tables, so no "table 2 of the block" the designer could find: it is named as this table
+            // when it is on it, else reached by a press that selects it (its band, its sides, its metres).
+            const carrierId = absorbed && band ? band.group[0] : undefined;
+            const carrierHere = !!carrierId && doc.placements.find((q) => q.id === carrierId)?.tableId === table.id;
             const note = !band
               ? `הקאנט מחושב לפי המטרים של הצדדים שנבחרו - ${metres} מ׳.`
               : absorbed
                 ? byUnit
-                  ? `הקאנט הזה הוא חלק מהפס שמקיף את הבלוק, והפס מצויר מהקאנט ש${carrierOn}. כל קאנט נמכר ביחידה, ולכן גם הזה מחושב כיחידה.`
-                  : `הקאנט הזה הוא חלק מהפס שמקיף את הבלוק. הפס מצויר ומחושב בקאנט ש${carrierOn} - ${metres} מ׳, ולכן כאן 0 מ׳.`
+                  ? `הקאנט הזה הוא חלק מהפס שמקיף את הבלוק, והפס מצויר ${carrierHere ? "מהקאנט שעל השולחן הזה" : "מקאנט אחר בבלוק"}. כל קאנט נמכר ביחידה, ולכן גם הזה מחושב כיחידה.`
+                  : `הקאנט הזה הוא חלק מהפס שמקיף את הבלוק. הפס מצויר ומחושב ${carrierHere ? "בקאנט שעל השולחן הזה" : "בקאנט אחר בבלוק"} - ${metres} מ׳, ולכן כאן 0 מ׳.`
                 : band.group.length > 1
                   ? `בבלוק ${band.group.length} קאנטים, והם פס אחד שמקיף את הבלוק כולו כשולחן אחד. ${byUnit ? "כל קאנט נמכר ביחידה, ומחושב כיחידה." : `הפס מחושב פעם אחת, כאן, לפי המטרים של הצדדים שנבחרו - ${metres} מ׳.`}`
                   : `הקאנט מקיף את הבלוק כולו כשולחן אחד, ומחושב לפי המטרים של הצדדים שנבחרו - ${metres} מ׳.`;
@@ -2752,6 +2749,12 @@ export function Inspector({
                   />
                 ))}
                 <Note>{note}</Note>
+                {carrierId && !carrierHere && onSelectItems && (
+                  <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => onSelectItems([{ kind: "placement", id: carrierId }])}>
+                    <Crosshair className="h-3.5 w-3.5" strokeWidth={2} />
+                    בחירת הקאנט שמצייר את הפס
+                  </Button>
+                )}
               </div>,
             );
           })(),
