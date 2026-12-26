@@ -136,7 +136,7 @@ export function PeopleScreen({ initialFilter, initial }: { initialFilter: People
         </p>
       )}
 
-      <div className={`overflow-x-auto rounded-lg border border-border bg-surface transition-opacity ${pending ? "opacity-60" : ""}`} aria-busy={pending}>
+      <div className={`overflow-x-auto rounded-lg card transition-opacity ${pending ? "opacity-60" : ""}`} aria-busy={pending}>
         <table className="nums w-full min-w-[960px] border-separate border-spacing-0 text-sm">
           <thead>
             <tr className="text-[13px] text-ink-soft">

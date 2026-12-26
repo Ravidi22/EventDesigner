@@ -19,7 +19,7 @@ export default async function ClientHelpPage() {
   const session = await requireClient();
   const needsPassword = await hasPasswordLogin(session.userId);
   return (
-    <div dir="rtl" className="flex min-h-dvh flex-col bg-bg">
+    <div dir="rtl" className="flex min-h-dvh flex-col page-ground">
       <header className="flex h-16 shrink-0 items-center gap-4 border-b border-border bg-surface px-6">
         <Wordmark tone="mono" className="text-[22px]" />
         <span className="ms-auto" />

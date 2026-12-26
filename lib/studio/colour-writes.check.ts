@@ -19,11 +19,19 @@
 //      `styleWrites` over `writes` itself, and nothing in a studio file builds three ways of its own
 //      (the review of PR #129 found the screen's mapping unguarded on /halls; this is the same pin).
 import { initHistory, type Action, type History } from "@/lib/design-document/actions";
+import { numberedUnits } from "@/lib/design-document/groups";
 import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
 import type { Border } from "@/lib/catalog/border";
 import { colourWrites, styleWrites } from "@/lib/colour/live-writes";
 import ts from "typescript";
 import { isValidElement, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { ElementStyle, StyleChange } from "@/lib/element-style";
+import type { Product } from "@/lib/catalog/types";
+import { DASH_MIXED, opacityStep, styleControls } from "@/lib/style-controls";
+import { StyleFields } from "@/components/style-fields";
+import { tableLook, tableLookGroup } from "@/app/(app)/studio/table-look";
+import { withOnlyResolved } from "./catalog-resolver";
 import { buildShape, declaredShapes, filesUnder, handedOnAsWrites, hostPins, reachedFrom, readSource as read, unwired, type PinRules } from "@/lib/colour/control-wiring";
 import { BorderFields } from "@/components/border-fields";
 import { AisleFields } from "@/app/(app)/catalog/aisle-fields";
@@ -97,6 +105,9 @@ const doc: DesignDocumentContent = {
   ],
 };
 const fill = (d: DesignDocumentContent, id: string) => d.tables.find((t) => t.id === id)?.style?.fill;
+/** What StyleFields sends for a fill picked over a table whose look holds the fill alone: the style
+ *  and, beside it, the change (EVE-187). */
+const fillOnly = (hex: string): [ElementStyle, StyleChange] => [{ fill: hex }, { fill: hex }];
 const item = (d: DesignDocumentContent, id: string) => d.placements.find((p) => p.id === id)!;
 const runner = (d: DesignDocumentContent) => {
   const r = item(d, "aisle").aisle?.runner;
@@ -108,7 +119,7 @@ const runner = (d: DesignDocumentContent) => {
 {
   const s = studio(doc);
   const field = styleWrites(s.writes, tablesStyleWrite(["t1"]));
-  const look = (key: "fill" | "stroke") => ({ onLive: (hex: string) => field.onLiveChange({ ...s.doc.tables[0].style, [key]: hex }), onCommit: field.onCommit });
+  const look = (key: "fill" | "stroke") => ({ onLive: (hex: string) => field.onLiveChange({ ...s.doc.tables[0].style, [key]: hex }, { [key]: hex }), onCommit: field.onCommit });
   const before = tidied;
   drag(look("fill"), DRAG);
   assert(fill(s.doc, "t1") === LAST && s.steps === 1, `a table look drag is ONE undo step (got ${s.steps})`);
@@ -126,14 +137,166 @@ const runner = (d: DesignDocumentContent) => {
   assert(fill(s.doc, "t1") === LAST && s.doc.tables[0].style?.stroke === undefined, "one Ctrl+Z takes back the line drag alone");
 }
 
-// A block's look, or a multi-selection's: one drag, one step for every table; the rest untouched.
+// A block's look, or a multi-selection's: one drag, one step for every table; the rest untouched
+// (each field alone, onto each table's own style: EVE-193, below).
 {
   const s = studio(doc);
   const field = styleWrites(s.writes, tablesStyleWrite(["t1", "t2"]));
-  drag({ onLive: (hex: string) => field.onLiveChange({ fill: hex }), onCommit: field.onCommit }, DRAG);
+  drag({ onLive: (hex: string) => field.onLiveChange(...fillOnly(hex)), onCommit: field.onCommit }, DRAG);
   assert(fill(s.doc, "t1") === LAST && fill(s.doc, "t2") === LAST && fill(s.doc, "t3") === "#cccccc" && s.steps === 1, "a block's look drag is one step for all its tables");
   s.undo();
   assert(fill(s.doc, "t1") === "#aaaaaa" && fill(s.doc, "t2") === "#bbbbbb", "one Ctrl+Z gives each table its own fill back");
+}
+
+// ── EVE-193: several tables' look, or a block's, writes only the field that changed ──────────────
+//
+// The studio's twin of /halls' EVE-187 (lib/venues/colour-writes.check.ts). The look group is the
+// inspector's own (`tableLookGroup`, app/(app)/studio/table-look.tsx), built over the tables it is the
+// look of and the writes studio-screen hands the inspector; every edit is one of its StyleFields' own
+// controls (`styleControls`, lib/style-controls.ts, over the props the group hands StyleFields),
+// built again after every write, as the inspector renders again. Before, the look showed the FIRST
+// table's style and wrote that whole style to every table (`styleTable` per id): a fill changed on
+// two tables gave the second the first's line, width and opacity too.
+
+type FieldsProps = Parameters<typeof StyleFields>[0];
+/** The look of these tables as the inspector builds it: its StyleFields' props, the controls over
+ *  them, the group's chip and the fields' markup. */
+function lookOf(s: ReturnType<typeof studio>, ids: readonly string[]) {
+  const tables = ids.map((id) => s.doc.tables.find((t) => t.id === id)!);
+  const group = tableLookGroup(tables, s.writes);
+  const fields = group.body;
+  assert(isValidElement(fields) && fields.type === StyleFields, "the look group's body is StyleFields");
+  const props = (fields as ReactElement<FieldsProps>).props;
+  return { props, summary: group.summary, controls: styleControls(props.style, props.mixed, props.onChange, props.onLiveChange), html: () => renderToStaticMarkup(fields as ReactElement) };
+}
+const styleOf = (d: DesignDocumentContent, id: string) => JSON.stringify(d.tables.find((t) => t.id === id)?.style);
+/** The <input> a label names, in some markup. */
+const inputTag = (html: string, label: string) => html.match(new RegExp(`<input[^>]*aria-label="${label}"[^>]*>`))?.[0] ?? "";
+const styled = (id: string, style: ElementStyle | undefined, more: Partial<DesignTable> = {}): DesignTable => ({ ...table(id, "#000000"), style, ...more });
+// Two tables of one look in some fields and not in others, and a third outside the selection.
+const TENT: ElementStyle = { fill: "#00aa00", stroke: "#003300", strokeWidthPx: 2 };
+const COUNTER: ElementStyle = { fill: "#0000aa", fillOpacity: 0.5, stroke: "#003300", dash: "dashed" };
+const mixedDoc: DesignDocumentContent = { calibration: { mmPerUnit: 1 }, tables: [styled("tA", TENT), styled("tB", COUNTER), styled("tC", { fill: "#cccccc" })], placements: [] };
+
+// A mixed multi-selection, one field changed at a time.
+{
+  const s = studio(mixedDoc);
+  const ids = ["tA", "tB"];
+  const look = () => lookOf(s, ids);
+  const was = { tA: styleOf(s.doc, "tA"), tB: styleOf(s.doc, "tB"), tC: styleOf(s.doc, "tC") };
+  const first = look();
+  const m = first.props.mixed;
+  assert(!!m && m.has("fill") && m.has("fillOpacity") && m.has("dash") && m.has("strokeWidthPx") && !m.has("stroke") && first.props.style?.stroke === "#003300", "the look of two tables shows what they share (the line colour) and marks the rest mixed");
+  assert(first.summary === "שונים", "the group's chip says the fills differ");
+  const html = first.html();
+  assert(html.includes('aria-label="הסרת מילוי"') && inputTag(html, "מילוי - שקיפות").includes('placeholder="—"') && inputTag(html, "מילוי - קוד צבע").includes('placeholder="שונים"'), "two different fills read שונים, with their ✕ and a blank opacity box");
+  const widthTag = html.match(/<input[^>]*id="[^"]*-width"[^>]*>/)?.[0] ?? "";
+  assert(widthTag.includes('value=""') && widthTag.includes('placeholder="—"'), `the mixed width box is blank and reads — (got ${widthTag})`);
+  assert(opacityStep(first.controls.fill.opacity, first.controls.fill.opacityMixed, -1) === null, "the arrows in the mixed opacity box send nothing");
+
+  // A fill dragged: ONE step, the fill on both, every other field each one's own.
+  const before = tidied;
+  drag({ onLive: (hex: string) => look().controls.fill.live!(hex), onCommit: look().props.onCommit! }, DRAG);
+  assert(s.steps === 1 && tidied - before === 1, `a fill drag over two tables is ONE step, tidied once (got ${s.steps})`);
+  assert(styleOf(s.doc, "tA") === JSON.stringify({ ...TENT, fill: LAST }), `the first table takes the fill and keeps its own line (got ${styleOf(s.doc, "tA")})`);
+  assert(styleOf(s.doc, "tB") === JSON.stringify({ ...COUNTER, fill: LAST }), `the second takes the fill and keeps its own opacity and dash, never the first's width (got ${styleOf(s.doc, "tB")})`);
+  assert(look().props.style?.fill === LAST && !look().props.mixed?.has("fill") && look().props.mixed?.has("fillOpacity") === true, "after it the fill shows shared and the opacity still mixed");
+  s.undo();
+  assert(styleOf(s.doc, "tA") === was.tA && styleOf(s.doc, "tB") === was.tB, "one Ctrl+Z gives each table its own whole style back");
+  s.redo();
+  assert(styleOf(s.doc, "tA") === JSON.stringify({ ...TENT, fill: LAST }), "Ctrl+Y puts the drag back on both");
+
+  // A line picked; the mixed opacity typed; the dash's own "שונים" option picked again (nothing);
+  // the mixed dash set to solid; a width typed: each a step, each the one field alone.
+  look().controls.stroke.pick("#123456");
+  assert(s.steps === 2 && JSON.parse(styleOf(s.doc, "tA")).strokeWidthPx === 2 && JSON.parse(styleOf(s.doc, "tB")).dash === "dashed" && JSON.parse(styleOf(s.doc, "tB")).stroke === "#123456", "a line pick reaches both and moves nothing else");
+  look().controls.fill.setOpacity(0.8);
+  look().controls.dash.pick(DASH_MIXED);
+  assert(s.steps === 3, `the dash's mixed option sets nothing (got ${s.steps} steps)`);
+  look().controls.dash.pick("solid");
+  look().controls.width.set(3);
+  assert(styleOf(s.doc, "tA") === JSON.stringify({ fill: LAST, stroke: "#123456", strokeWidthPx: 3, fillOpacity: 0.8 }), `the first table after three fields (got ${styleOf(s.doc, "tA")})`);
+  assert(styleOf(s.doc, "tB") === JSON.stringify({ fill: LAST, fillOpacity: 0.8, stroke: "#123456", strokeWidthPx: 3 }), `the second after three fields (got ${styleOf(s.doc, "tB")})`);
+  assert(look().props.mixed?.size === 0 && look().summary !== "שונים", "now the two look the same in every field");
+
+  // The fill's ✕ takes the colour and its opacity from both, and leaves the line.
+  look().controls.fill.clear();
+  assert(styleOf(s.doc, "tA") === JSON.stringify({ stroke: "#123456", strokeWidthPx: 3 }) && styleOf(s.doc, "tB") === JSON.stringify({ stroke: "#123456", strokeWidthPx: 3 }), "the ✕ clears the fill on both and keeps their line");
+  assert(s.steps === 6, `a drag, a pick, three fields and a clear: six steps (got ${s.steps})`);
+  assert(styleOf(s.doc, "tC") === was.tC, "the table outside the selection is untouched");
+}
+
+// A MIXED colour keeps its ✕: a table with a fill at 60% and a line beside one with neither.
+{
+  const lit: ElementStyle = { fill: "#00aa00", fillOpacity: 0.6, stroke: "#003300" };
+  const bare: ElementStyle = { strokeWidthPx: 2 };
+  const s = studio({ ...mixedDoc, tables: [styled("lit", lit), styled("bare", bare)] });
+  const look = () => lookOf(s, ["lit", "bare"]);
+  const c = look().controls;
+  assert(c.fill.mixed && c.fill.opacityMixed && c.stroke.mixed && c.stroke.opacityMixed, "a fill and a line on one table and not the other read mixed, and so do their opacities");
+  const html = look().html();
+  assert(html.includes('aria-label="הסרת מילוי"') && html.includes('aria-label="הסרת קו מתאר"') && inputTag(html, "קו מתאר - שקיפות").includes('placeholder="—"'), "the mixed fill and the mixed line each offer the ✕ and a blank opacity box");
+  c.fill.clear();
+  assert(s.steps === 1 && styleOf(s.doc, "lit") === JSON.stringify({ stroke: "#003300" }) && styleOf(s.doc, "bare") === JSON.stringify(bare), "the fill's ✕ clears the fill and its opacity on both, one step, the rest kept");
+  look().controls.stroke.clear();
+  assert(s.steps === 2 && s.doc.tables.find((t) => t.id === "lit")!.style === undefined && styleOf(s.doc, "bare") === JSON.stringify(bare), "the line's ✕ clears the line on both; a style left with nothing is gone");
+  s.undo();
+  s.undo();
+  assert(styleOf(s.doc, "lit") === JSON.stringify(lit) && styleOf(s.doc, "bare") === JSON.stringify(bare), "two Ctrl+Z give each table its own style back");
+}
+
+// One table, as before: its own style shown, nothing mixed, an edit laid over it; and a pick of the
+// colour already there leaves no step that undoes nothing (the reducer keeps the same document).
+{
+  const s = studio(doc);
+  const one = lookOf(s, ["t1"]);
+  assert(JSON.stringify(one.props.style) === styleOf(s.doc, "t1") && one.props.mixed?.size === 0 && one.summary !== "שונים" && !one.html().includes("שונים"), "one table's look shows its own style, nothing mixed");
+  assert(one.props.strokeWidthDefault === 2.5, "a table with no row is drawn at the canvas's 2.5");
+  drag({ onLive: (hex: string) => lookOf(s, ["t1"]).controls.fill.live!(hex), onCommit: one.props.onCommit! }, DRAG);
+  lookOf(s, ["t1"]).controls.stroke.pick("#123456");
+  assert(styleOf(s.doc, "t1") === JSON.stringify({ fill: LAST, stroke: "#123456" }) && s.steps === 2, `one table: a drag and a pick, two steps (got ${styleOf(s.doc, "t1")}, ${s.steps})`);
+  const same = s.doc;
+  lookOf(s, ["t1"]).controls.stroke.pick("#123456");
+  assert(s.steps === 2 && s.doc === same, "picking the line colour it already has is no step");
+  lookOf(s, ["t1"]).controls.fill.clear();
+  assert(styleOf(s.doc, "t1") === JSON.stringify({ stroke: "#123456" }) && fill(s.doc, "t2") === "#bbbbbb", "its ✕ clears its fill, and the other tables are untouched");
+}
+
+// A BLOCK: the look is every member's (a block is one table to every design action), read off the
+// members as the inspector reads them (the block's unit in `numberedUnits`).
+{
+  const blockDoc: DesignDocumentContent = {
+    ...mixedDoc,
+    tables: [styled("tA", TENT, { groupId: "g" }), styled("tB", COUNTER, { groupId: "g" }), styled("tC", { fill: "#cccccc" })],
+    groups: [{ id: "g", number: 5 }],
+  };
+  const unit = numberedUnits(blockDoc).find((u) => u.kind === "group");
+  assert(!!unit && unit.tableIds.join() === "tA,tB", `the block's unit holds both members (got ${unit?.tableIds.join()})`);
+  const s = studio(blockDoc);
+  const look = () => lookOf(s, unit!.tableIds);
+  assert(look().props.mixed?.has("fill") === true && look().summary === "שונים", "the block's look reads its members' different fills as mixed");
+  drag({ onLive: (hex: string) => look().controls.fill.live!(hex), onCommit: look().props.onCommit! }, DRAG);
+  assert(s.steps === 1 && styleOf(s.doc, "tA") === JSON.stringify({ ...TENT, fill: LAST }) && styleOf(s.doc, "tB") === JSON.stringify({ ...COUNTER, fill: LAST }) && styleOf(s.doc, "tC") === JSON.stringify({ fill: "#cccccc" }), "a fill drag on a block is one step for every member, each keeping its own other fields");
+  assert(s.doc.tables.every((t) => t.id === "tC" || t.groupId === "g"), "the members stay in their block");
+  s.undo();
+  assert(styleOf(s.doc, "tA") === JSON.stringify(TENT) && styleOf(s.doc, "tB") === JSON.stringify(COUNTER), "one Ctrl+Z gives each member its own style back");
+}
+
+// The width a table is drawn with at rest is its catalog row's: tables of rows drawn at different
+// weights, none with a width of its own, read the width as mixed; tables of one row show its weight.
+{
+  const row = (id: string, strokeWidthPx: number) =>
+    ({ id, name: id, category: "tables", layer: "floor", dimensions: { widthMm: 1800, depthMm: 900, heightMm: 750 }, appearance: { shape: "rect", content: "none", style: { strokeWidthPx } }, categoryFields: {}, styleTags: [], variants: [], unitPrice: 0 }) as unknown as Product;
+  const rows = [row("thin", 1), row("bold", 4)];
+  const plain = (id: string, variantId: string): DesignTable => ({ ...table(id, "#000000"), style: undefined, variantId });
+  withOnlyResolved(rows, () => {
+    const uneven = tableLook([plain("a", "thin"), plain("b", "bold")]);
+    assert(uneven.mixed.has("strokeWidthPx"), "two rows drawn at different weights: the width reads mixed");
+    const even = tableLook([plain("a", "bold"), plain("b", "bold")]);
+    assert(!even.mixed.has("strokeWidthPx") && even.strokeWidthDefault === 4, "one row's tables show its weight");
+    const typed = tableLook([{ ...plain("a", "thin"), style: { strokeWidthPx: 3 } }, { ...plain("b", "bold"), style: { strokeWidthPx: 3 } }]);
+    assert(!typed.mixed.has("strokeWidthPx") && typed.style?.strokeWidthPx === 3, "a width both carry is shown, whatever their rows");
+  });
 }
 
 // A contour's colour (BorderPanel → BorderFields: each frame is the whole contour with the colour
@@ -195,9 +358,9 @@ const runner = (d: DesignDocumentContent) => {
 {
   const s = studio(doc);
   const field = styleWrites(s.writes, tablesStyleWrite(["t1"]));
-  field.onChange({ fill: "#111111" });
-  drag({ onLive: (hex: string) => field.onLiveChange({ fill: hex }), onCommit: field.onCommit }, DRAG);
-  field.onChange({ fill: "#222222" });
+  field.onChange(...fillOnly("#111111"));
+  drag({ onLive: (hex: string) => field.onLiveChange(...fillOnly(hex)), onCommit: field.onCommit }, DRAG);
+  field.onChange(...fillOnly("#222222"));
   s.act({ type: "styleTable", id: "t2", style: { fill: "#333333" } });
   assert(s.steps === 4, `pick, drag, pick, an edit on the sketch: four steps (got ${s.steps})`);
   s.undo();
@@ -212,11 +375,11 @@ const runner = (d: DesignDocumentContent) => {
 {
   const s = studio(doc);
   const field = styleWrites(s.writes, tablesStyleWrite(["t1"]));
-  for (const hex of hexes(5)) field.onLiveChange({ fill: hex });
+  for (const hex of hexes(5)) field.onLiveChange(...fillOnly(hex));
   s.act({ type: "styleTable", id: "t2", style: { fill: "#333333" } });
-  for (const hex of hexes(5, 0x405060)) field.onLiveChange({ fill: hex });
-  field.onChange({ fill: "#444444" });
-  for (const hex of hexes(5, 0x607080)) field.onLiveChange({ fill: hex });
+  for (const hex of hexes(5, 0x405060)) field.onLiveChange(...fillOnly(hex));
+  field.onChange(...fillOnly("#444444"));
+  for (const hex of hexes(5, 0x607080)) field.onLiveChange(...fillOnly(hex));
   field.onCommit();
   assert(s.steps === 5, `an unsettled drag, an edit, another, a pick, a drag: five steps (got ${s.steps})`);
 }
@@ -239,10 +402,10 @@ const moveT1 = (x: number): Action => ({ type: "moveTable", id: "t1", position: 
   s.endDrag();
   assert(s.steps === 1 && at(s.doc, "t1") === 300, "the move is one step");
   const field = styleWrites(s.writes, tablesStyleWrite(["t1"]));
-  for (const hex of hexes(5)) field.onLiveChange({ fill: hex });
+  for (const hex of hexes(5)) field.onLiveChange(...fillOnly(hex));
   s.undo();
   assert(fill(s.doc, "t1") === "#aaaaaa" && at(s.doc, "t1") === 300, "Ctrl+Z mid-drag takes back the drag so far, and the move stays");
-  for (const hex of DRAG) field.onLiveChange({ fill: hex });
+  for (const hex of DRAG) field.onLiveChange(...fillOnly(hex));
   field.onCommit();
   assert(fill(s.doc, "t1") === LAST && s.steps === 2, `the drag after the Ctrl+Z is a NEW step, not folded into the move (got ${s.steps} steps)`);
   s.undo();
@@ -270,9 +433,9 @@ const moveT1 = (x: number): Action => ({ type: "moveTable", id: "t1", position: 
 {
   const s = studio(doc);
   const field = styleWrites(s.writes, tablesStyleWrite(["t1"]));
-  for (const hex of hexes(5)) field.onLiveChange({ fill: hex });
+  for (const hex of hexes(5)) field.onLiveChange(...fillOnly(hex));
   s.redo();
-  for (const hex of DRAG) field.onLiveChange({ fill: hex });
+  for (const hex of DRAG) field.onLiveChange(...fillOnly(hex));
   field.onCommit();
   assert(s.steps === 2, `a Ctrl+Y mid-drag: the frames after it are a step of their own (got ${s.steps})`);
   for (const x of [100, 200]) s.drag(moveT1(x));
@@ -311,7 +474,7 @@ const moveT1 = (x: number): Action => ({ type: "moveTable", id: "t1", position: 
   };
   const closers: [string, (s: ReturnType<typeof studio>) => void][] = [
     ["an edit on the sketch", (s) => s.act({ type: "styleTable", id: "t2", style: { fill: "#333333" } })],
-    ["a pick", (s) => colourWrites(s.writes, tablesStyleWrite(["t3"])).onChange({ fill: "#444444" })],
+    ["a pick", (s) => styleWrites(s.writes, tablesStyleWrite(["t3"])).onChange(...fillOnly("#444444"))],
     ["a batch", (s) => s.batch([{ type: "styleTable", id: "t2", style: { fill: "#555555" } }])],
   ];
   for (const [what, close] of closers) {
@@ -410,7 +573,7 @@ const fire = (control: ReactElement<Props>, frames: readonly string[]) => {
 {
   const s = studio(doc);
   const old = styleWrites(s.writes, tablesStyleWrite(["t1"]));
-  for (const hex of DRAG) old.onChange({ fill: hex });
+  for (const hex of DRAG) old.onChange(...fillOnly(hex));
   assert(s.steps === DRAG.length, "the old wiring: every move a step");
   s.undo();
   assert(fill(s.doc, "t1") !== "#aaaaaa", "the old wiring: one Ctrl+Z is still mid-drag (the bug EVE-186 fixes)");
@@ -511,8 +674,8 @@ assert(bypasses.length === 0, `studio-screen reaches the history's undo / redo o
 // nothing to tidy (EVE-194: their Ctrl+Z and its button were `setHistory(undo)`, and never closed the
 // gesture). The client's sketch writes only through its edits: its own batch (the first action
 // dispatched, the rest amended) folded a batch whose first action changed nothing into the edit
-// before it, so it imports no reducer writer at all. The composition editor amends its release's
-// settle (`settled`) and nothing else.
+// before it, so it imports no reducer writer at all. The composition editor amends what its
+// release links (only while its gesture is open) and nothing else.
 const SIBLING = "sketchEdits({ update: setHistory, gesture: gestureOpen, tidy: noTidy })";
 for (const [rel, also] of [
   ["app/(app)/catalog/composition-editor.tsx", ["dispatch"]],
@@ -524,36 +687,49 @@ for (const [rel, also] of [
   assert(found.length === 0, `${rel} reaches its history around sketchEdits:\n  ${found.join("\n  ")}`);
 }
 
-// The table look (EVE-189): a block's writes EVERY table of the block, several tables' all of them,
-// and the look itself writes the ids it is handed. The groups are built inside the Inspector, which
-// no check renders, so this one is read off the tree: the ids each `tableLookGroup` call hands it, and
-// the `tablesStyleWrite` inside it.
-/** The ids each `tableLookGroup` call hands the look, and whether the look writes its own `ids`. */
-function lookIds(rel: string, text: string): { calls: string[]; writesIds: boolean } {
+// The table look (EVE-189, EVE-193): a block's is EVERY table of the block, several tables' all of
+// them. The look itself (table-look.tsx) is driven above; the groups that call it are built inside
+// the Inspector, which no check renders, so the calls are read off the tree: the tables each
+// `tableLookGroup` call hands it, followed to what they are read from (a name to its nearest
+// declaration in scope).
+/** Each `tableLookGroup` call's tables, as the text they come from: a list written out, or the
+ *  initialiser of the name handed in. */
+function lookTables(rel: string, text: string): string[] {
   const sf = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const calls: string[] = [];
-  let writesIds = false;
+  const fold = (n: ts.Node) => n.getText(sf).replace(/\s+/g, "");
+  /** The initialiser of `name` declared nearest `from`, walking out through its blocks. */
+  const declared = (from: ts.Node, name: string): string | undefined => {
+    for (let at: ts.Node | undefined = from; at; at = at.parent) {
+      if (!ts.isBlock(at) && !ts.isSourceFile(at)) continue;
+      for (const st of at.statements) {
+        if (!ts.isVariableStatement(st)) continue;
+        for (const d of st.declarationList.declarations) if (ts.isIdentifier(d.name) && d.name.text === name && d.initializer) return fold(d.initializer);
+      }
+    }
+    return undefined;
+  };
+  const out: string[] = [];
   const visit = (n: ts.Node) => {
-    if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "tableLookGroup") calls.push(n.arguments[2]?.getText(sf).replace(/\s+/g, "") ?? "");
-    if (ts.isFunctionDeclaration(n) && n.name?.text === "tableLookGroup" && n.body) {
-      const ids = n.parameters[2]?.name.getText(sf);
-      const inner = (m: ts.Node): void => {
-        if (ts.isCallExpression(m) && ts.isIdentifier(m.expression) && m.expression.text === "tablesStyleWrite" && m.arguments.length === 1 && m.arguments[0].getText(sf) === ids) writesIds = true;
-        ts.forEachChild(m, inner);
-      };
-      inner(n.body);
+    if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "tableLookGroup") {
+      const arg = n.arguments[0];
+      out.push(!arg ? "" : ts.isIdentifier(arg) ? (declared(n, arg.text) ?? arg.text) : fold(arg));
     }
     ts.forEachChild(n, visit);
   };
   visit(sf);
-  return { calls: calls.sort(), writesIds };
+  return out;
 }
-const LOOK_IDS = ["[t.id]", "group.tableIds", "selectedTableIds"];
-const lookOk = (l: { calls: string[]; writesIds: boolean }) => l.writesIds && l.calls.join(" ") === LOOK_IDS.join(" ");
-assert(!lookOk(lookIds("x.tsx", `function tableLookGroup(table, writes, ids) { return styleWrites(writes, tablesStyleWrite(ids)); } tableLookGroup(lead, writes, [lead.id]); tableLookGroup(lead, writes, selectedTableIds); tableLookGroup(t, writes, [t.id]);`)), "look canary: a block's look that writes the lead table alone");
-assert(!lookOk(lookIds("x.tsx", `function tableLookGroup(table, writes, ids) { return styleWrites(writes, tablesStyleWrite([table.id])); } tableLookGroup(lead, writes, group.tableIds); tableLookGroup(lead, writes, selectedTableIds); tableLookGroup(t, writes, [t.id]);`)), "look canary: a look that writes its own table alone");
+/** One table's look over `[t]`; a block's over the members its unit names; a multi-selection's
+ *  over the tables selected. */
+const lookOk = (calls: string[]) =>
+  calls.length === 3 && calls.includes("[t]") && calls.some((c) => c.startsWith("group.tableIds.map(")) && calls.some((c) => c.startsWith("selectedTableIds.map("));
+const LOOK_CANARY = (block: string) =>
+  `function f(group, selectedTableIds, t, writes) { const members = group.tableIds.map((id) => find(id)); const tables = selectedTableIds.map((id) => find(id)); { const lead = members[0]; tableLookGroup(${block}, writes); } tableLookGroup(tables, writes); tableLookGroup([t], writes); }`;
+assert(lookOk(lookTables("x.tsx", LOOK_CANARY("members"))), "look canary: the members of the block, followed out of a nested block");
+assert(!lookOk(lookTables("x.tsx", LOOK_CANARY("[lead]"))), "look canary: a block's look over its lead table alone");
+assert(!lookOk(lookTables("x.tsx", LOOK_CANARY("members.slice(0, 1)"))), "look canary: a block's look over part of it");
 const INSPECTOR = `${STUDIO_DIR}/inspector.tsx`;
-const look = lookIds(INSPECTOR, read(INSPECTOR));
-assert(lookOk(look), `the table look writes every table it is the look of: a block's (group.tableIds), several tables' (selectedTableIds), one table's ([t.id]), through tablesStyleWrite(ids); found ${look.calls.join(", ")}${look.writesIds ? "" : ", and the look does not write its own ids"}`);
+const look = lookTables(INSPECTOR, read(INSPECTOR));
+assert(lookOk(look), `the table look is the look of every table it stands for: a block's members (group.tableIds), the tables selected (selectedTableIds), one table ([t]); found ${look.join(", ")}`);
 
 console.log(`studio-colour-writes: ok (a drag is one step in every field; ${HOSTS.length} studio files and ${rendered.length} modules it renders read)`);

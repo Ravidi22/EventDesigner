@@ -176,7 +176,7 @@ export function BrandingSection({
   );
 
   return (
-    <section className="flex h-[calc(100dvh-140px)] min-h-[620px] flex-col overflow-hidden rounded-md border border-border bg-surface">
+    <section className="flex h-[calc(100dvh-140px)] min-h-[620px] flex-col overflow-hidden rounded-lg card">
       <header className="flex items-start justify-between gap-4 border-b border-border-soft px-6 py-5">
         <div className="min-w-0">
           <h2 className="font-display text-h2 text-ink">מיתוג מסמכים</h2>
@@ -474,7 +474,7 @@ function CrewSample({ setting, settings }: { setting: DocStyleSetting; settings:
   const t = docTheme(setting, { ink: true });
   const studio = settings.businessName || "סטודיו לביא";
   return (
-    <article className="relative flex shrink-0 flex-col bg-white shadow-lifted" style={{ width: "210mm", minHeight: "297mm", padding: `${t.dir === "stationery" ? 16 : 13}mm`, fontFamily: t.body, color: t.text }}>
+    <article className="paper relative flex shrink-0 flex-col bg-canvas" style={{ width: "210mm", minHeight: "297mm", padding: `${t.dir === "stationery" ? 16 : 13}mm`, fontFamily: t.body, color: t.text }}>
       <CrewHeader
         t={t}
         title="רשימת ציוד"

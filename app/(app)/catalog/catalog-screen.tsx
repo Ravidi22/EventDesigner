@@ -37,7 +37,7 @@ import { StockDialog } from "./stock-dialog";
 import { usePref } from "@/components/use-pref";
 import { useResolved } from "@/components/use-resolved";
 import { CatalogSkeletonRegion } from "./catalog-pending";
-import { CATALOG_SORT_IDS, sortProducts } from "@/lib/catalog/order";
+import { CATALOG_SORT_IDS, shownSort, sortProducts } from "@/lib/catalog/order";
 import { catalogBody, offersReadRetry } from "@/lib/catalog/read-error";
 
 /** Until the marketplace answers, the drawer offers its own vocabulary — one stable empty list. */
@@ -74,7 +74,10 @@ export function CatalogScreen({
   const [filters, setFilters] = useState<FilterState>(() => ({ ...EMPTY_FILTERS, sourcing: initialSourcing }));
   // How this device likes the list shown and ordered (spec 2026-11-29 §4.3).
   const [viewMode, setViewMode] = usePref("catalog.view", "grid", ["grid", "list"] as const);
-  const [sort, setSort] = usePref("catalog.sort", "newest", CATALOG_SORT_IDS);
+  const [remembered, setSort] = usePref("catalog.sort", "newest", CATALOG_SORT_IDS);
+  // A device a designer also uses may remember a price sort, which priceless rows (crew) are not
+  // offered: shown and sorted as newest, ONE answer for the bar's Select and the list (EVE-192).
+  const sort = shownSort(remembered, priced);
   const [editing, setEditing] = useState<Product | null>(null);
   // The product the "…" menu has asked to delete. ONE dialog for the whole screen rather than one
   // per card, and it is here because this is where the delete itself already lives.
@@ -238,14 +241,14 @@ export function CatalogScreen({
           title="הקטלוג עדיין ריק"
           body={
             canEdit
-              ? "הקטלוג הוא מאגר הפריטים שאיתו תלביש כל אירוע - מפות, כיסאות, שנדליירים ועוד. כל פריט שתוסיף כאן יהיה זמין לגרירה על מפת האולם, ויזין אוטומטית את רשימת הציוד ואת הצעת המחיר."
+              ? "הקטלוג הוא מאגר הפריטים שאיתם מלבישים כל אירוע - מפות, כיסאות, שנדליירים ועוד. כל פריט שמוסיפים כאן זמין לגרירה על מפת האולם, ומזין אוטומטית את רשימת הציוד ואת הצעת המחיר."
               : "הפריטים שבעלי העסק והמעצבים מוסיפים לקטלוג יופיעו כאן, עם ספירת המלאי שלהם."
           }
           action={
             canEdit ? (
               <Button onClick={() => setEditing(blankProduct())}>
                 <Plus className="h-4 w-4" strokeWidth={2.5} />
-                הוסף מוצר ראשון
+                הוספת מוצר ראשון
               </Button>
             ) : undefined
           }
@@ -264,7 +267,7 @@ export function CatalogScreen({
           />
 
           {notice && (
-            <p className="mb-4 rounded-md border border-border bg-surface px-4 py-2.5 text-sm text-ink-soft" role="status">
+            <p className="mb-4 rounded-lg card px-4 py-2.5 text-sm text-ink-soft" role="status">
               {notice}
             </p>
           )}

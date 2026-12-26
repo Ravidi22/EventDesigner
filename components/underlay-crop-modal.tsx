@@ -203,7 +203,7 @@ export function UnderlayCropModal({
                       top: rect.y,
                       width: rect.w,
                       height: rect.h,
-                      boxShadow: "0 0 0 9999px rgba(40,26,74,.55)",
+                      boxShadow: "0 0 0 9999px rgba(22,24,28,.55)",
                     }}
                   />
                 </div>

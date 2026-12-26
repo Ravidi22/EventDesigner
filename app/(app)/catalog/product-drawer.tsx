@@ -71,7 +71,7 @@ import { formatPrice } from "@/lib/catalog/format";
 import { useIsSupplier } from "@/components/org-kind-context";
 import { canDelete, offeredCategories } from "@/lib/catalog/built-in";
 import { defaultShapeOf, recategorized } from "@/lib/catalog/product-rules";
-import { productProblem, sameDraft, shadeProblem, spareRateFor } from "@/lib/catalog/product-values";
+import { productProblem, sameDraft, shadeProblem, spareRateFor, stockCountChanged } from "@/lib/catalog/product-values";
 import { Button } from "@/components/button";
 import { Drawer } from "@/components/drawer";
 import { SaveError, useDrawerExit, type DrawerOnSave } from "./drawer-exit";
@@ -1038,7 +1038,9 @@ export function ProductDrawer({
       exit.setError(problem);
       return;
     }
-    void exit.save(p);
+    // The stock count is written only when it was changed here (EVE-192): crew may have counted the
+    // shelf while this drawer was open, and the count it opened with must not go back over theirs.
+    void exit.save(p, { stockChanged: stockCountChanged(p, baseline) });
   };
 
   // The category's count-multipliers (seats, arms) — F-4.3: only these are structured. A flower
@@ -1151,7 +1153,7 @@ export function ProductDrawer({
                         <span className="mt-0.5 block text-[11px] leading-snug text-muted">{hint}</span>
                       </span>
                       {current && (
-                        <span className="absolute end-2 top-2 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-accent text-canvas">
+                        <span className="absolute end-2 top-2 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-cta text-on-cta">
                           <Check className="h-3 w-3" strokeWidth={2.5} />
                         </span>
                       )}
@@ -1263,7 +1265,7 @@ export function ProductDrawer({
       >
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
           {/* ── הבסיס: the four answers a row cannot be saved without ── */}
-          <section className="rounded-md border border-border bg-surface">
+          <section className="rounded-lg card">
             <div className="space-y-2 border-b border-border-soft px-4 pb-2.5 pt-3">
               <div className="flex items-baseline gap-2">
                 <span className="text-sm font-bold text-ink">הבסיס</span>
@@ -1534,7 +1536,7 @@ export function ProductDrawer({
           <SectionDivider label="אפשר להשלים אחר כך" />
 
           {/* ── Everything else, folded: each row reads back what it holds on its end ── */}
-          <section className="overflow-hidden rounded-md border border-border bg-surface">
+          <section className="overflow-hidden rounded-lg card">
             <FoldRow icon={ImagePlus} title="תמונה ותגיות" summary={sum.img} open={rows.has("img")} onToggle={() => toggleRow("img")}>
               <div className="space-y-3.5">
                 {/* Was a "קישור תמונה" text field — a stopgap from before lib/files/ was wired, which

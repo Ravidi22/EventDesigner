@@ -101,7 +101,7 @@ export function PanelPuck({
   const look =
     at === "top"
       ? "border-border bg-surface text-ink-soft hover:text-accent"
-      : "border-white/60 bg-white/70 text-ink-soft opacity-60 backdrop-blur-md hover:bg-white hover:text-accent hover:opacity-100 focus-visible:opacity-100 " +
+      : "border-border bg-surface text-ink-soft opacity-60 hover:bg-tray hover:text-ink hover:opacity-100 focus-visible:opacity-100 " +
         (hoverGroup === "panel" ? "group-hover/panel:opacity-100" : hoverGroup === "rail" ? "group-hover/rail:opacity-100" : "");
   return (
     <Tooltip label={label}>

@@ -48,7 +48,7 @@ import { isAdditiveClick, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
 import { KantSideHandles } from "./kant-side-handles";
 import { KANT_CATEGORY } from "@/lib/catalog/kant";
-import { FootprintShape, blockClothOf, blockSpotsEach, blockLabelRoom, dressBlockOf, dressingSpots, kantRunIn, pointOnTable, type BlockClothView, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, type DressingSpot } from "@/components/footprint-shape";
+import { FootprintShape, blockClothOf, blockDressingSpots, blockSpotsEach, blockLabelRoom, dressBlockOf, dressingSpots, kantRunIn, paintOrder, pointOnTable, type BlockClothView, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, type DressingSpot } from "@/components/footprint-shape";
 import { chairLookOf, type ChairLook } from "@/lib/catalog/chairs";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { vesselOf } from "@/lib/catalog/vessel";
@@ -870,6 +870,13 @@ export function CanvasStage({
       return new Map(doc.tables.map((t) => [t.id, cachedSpots(t, chipsOf(t.id), dressBlockOf(doc.tables, t, chipsOf))]));
     },
     [doc.tables, sorted],
+  );
+  // …and every table's items in ONE paint order (paintOrder): what lies on a top under what stands on
+  // it, across tables too — a block's one garden bed is drawn by its first member, and a block-mate's
+  // runner must not lie over it nor its centrepiece under it (EVE-161).
+  const orderedSpots = useMemo(
+    () => paintOrder(doc.tables.flatMap((t) => (spotsByTable.get(t.id) ?? []).map((spot) => ({ spot, t }))), (x) => x.spot),
+    [doc.tables, spotsByTable],
   );
 
   /** The lookups the merged pass needs: a table or placement by id, without walking a list per entry. */
@@ -2933,7 +2940,7 @@ export function CanvasStage({
           <g {...layerAttrs("table")}>
             {layerVisible.table &&
               layerVisible.tables &&
-              doc.tables.map((t) => {
+              orderedSpots.map(({ spot, t }) => {
                 // The table being dressed (its whole block) draws its items over the scrim, below —
                 // not twice.
                 if (dressingIds.has(t.id)) return null;
@@ -2943,9 +2950,8 @@ export function CanvasStage({
                 // the table (its whole block) from where it stands — and a click that never moved
                 // picks the item. Not draggable on their own outside the focus mode, the items used
                 // to catch every press on a table's middle and move nothing.
-                return (spotsByTable.get(t.id) ?? []).map((spot) => {
-                  const { p, at, rotation, footprint } = spot;
-                  return (
+                const { p, at, rotation, footprint } = spot;
+                return (
                   <Fragment key={p.id}>
                   <PlacementNode
                     shape={footprint}
@@ -2963,8 +2969,7 @@ export function CanvasStage({
                   />
                   <SpotTrim spot={spot} />
                   </Fragment>
-                  );
-                });
+                );
               })}
             {/* …and on a stage's banquettes, spread along each one. Not dragged — they belong to the
                 banquette, as a centrepiece belongs to its table. */}
@@ -3940,7 +3945,7 @@ const DrapeNode = memo(function DrapeNode({
       />
       {/* Its pleats — the fabric gathered on the rail, in the row's style — so a drape reads as
           cloth, not as paint. */}
-      {!bare && <DrapePleatsAlong line={cloth} depthMm={DRAPE_MM} ink={isDark(colour) ? "#ffffff" : "var(--color-ink)"} opacity={isDark(colour) ? 0.45 : 0.35} style={style} />}
+      {!bare && <DrapePleatsAlong line={cloth} depthMm={DRAPE_MM} ink={isDark(colour) ? "#ffffff" : "var(--color-item-ink)"} opacity={isDark(colour) ? 0.45 : 0.35} style={style} />}
       {/* A rod's own marks: the rod and a post at every end and bend but a cantilevered tip — a bare
           rod in its own shade, at its thickness. */}
       {line.posts && <RodMarks path={line.path} posts={line.posts} postMm={postMm} ink={bare ? "var(--color-ink)" : "var(--color-ink-soft)"} rodMm={bare ? rodMm : undefined} fill={bare ? colour : undefined} />}
@@ -4739,7 +4744,7 @@ const TableNode = memo(function TableNode({
     fillOpacity: overflow || !clothColour ? style.fillOpacity : 1,
     // Under a cloth the table's own edge is only a crease in the fabric — still there, so the
     // tabletop reads, but quiet. Selection and overflow keep their full weight.
-    stroke: selected ? "var(--color-accent)" : overflow ? "var(--color-warn)" : clothColour ? (blockCloth ? "none" : "var(--color-ink)") : style.stroke,
+    stroke: selected ? "var(--color-accent)" : overflow ? "var(--color-warn)" : clothColour ? (blockCloth ? "none" : "var(--color-item-ink)") : style.stroke,
     strokeOpacity: selected || overflow || !clothColour ? style.strokeOpacity : 0.22,
     strokeWidth: selected ? 4 : clothColour && !overflow ? 1 : style.strokeWidth,
     strokeDasharray: style.dashArray.length ? style.dashArray.join(" ") : undefined,
@@ -4753,6 +4758,8 @@ const TableNode = memo(function TableNode({
   const labelAt = labelled ? labelAnchor(footprint) : { x: 0, y: 0 };
   const upright = uprightTransform(table.rotation, table.mirrored);
   const darkCloth = !!clothColour && isDark(clothColour);
+  // A bare table painted by its row or by hand keeps its colour at night, as a cloth does (`.on-item`).
+  const ownFill = !style.fill.startsWith("var(") && style.fillOpacity > 0.5;
   const tableProduct = table.variantId ? resolve(table.variantId)?.product : undefined;
   // What it is made of (its row's material too — lib/catalog/material-look.ts). Under a cloth, or on an
   // overflow warning, the top is not seen: no look is asked for, so none can paint over either.
@@ -4809,7 +4816,7 @@ const TableNode = memo(function TableNode({
           count also gives up its full/over colours (neither reads on it; the bar still says which) —
           accent while selected. */}
       {labelled && (
-        <g transform={`translate(${labelAt.x} ${labelAt.y})${upright ? ` ${upright}` : ""}`} className="pointer-events-none">
+        <g transform={`translate(${labelAt.x} ${labelAt.y})${upright ? ` ${upright}` : ""}`} className={"pointer-events-none" + (clothColour || overflow || ownFill ? " on-item" : "")}>
           <TableLabel
             x={0}
             y={0}
@@ -4844,7 +4851,7 @@ const BlockClothNode = memo(function BlockClothNode({ cloth }: { cloth: BlockClo
 function BlockClothEdge({ cloth }: { cloth: BlockClothView }) {
   return (
     <g transform={blockClothTransform(cloth)}>
-      <FootprintShape footprint={cloth.footprint} fill="none" stroke="var(--color-ink)" strokeOpacity={0.22} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+      <FootprintShape footprint={cloth.footprint} fill="none" stroke="var(--color-item-ink)" strokeOpacity={0.22} strokeWidth={1} vectorEffect="non-scaling-stroke" />
     </g>
   );
 }
@@ -5211,24 +5218,46 @@ function DressingOverlay({
           )}
         </g>
       )}
-      {members.map((m) => (
-        <DressedTable
-          key={`dressed-${m.table.id}`}
-          table={m.table}
-          chips={m.chips}
-          active={m.table.id === activeId}
-          grouped={grouped}
-          ctx={ctx}
-          isSelected={isSelected}
-          selectedIds={selectedIds}
-          chipDrag={chipDrag}
-          onArrange={(positions) => onArrange(m.table.id, positions)}
-          onEnd={onEnd}
-          blockMove={blockMove}
-          onBlockEnd={endBlockMove}
-          block={dressBlock}
-        />
-      ))}
+      {/* A BLOCK is drawn as the one table it is (blockDressingSpots): every member's spots laid once,
+          in paintOrder across the block — every קאנט, every runner, the beds, the items — so the
+          block's one bed (its first member draws it) lies over every runner and under every item
+          (EVE-161). Each is dragged in the block's frame; the active member's outline goes on top. */}
+      {grouped && blockMove ? (
+        <>
+          {blockDressingSpots(members, dressBlock).map(({ spot }) => (
+            <DressedSpot
+              key={spot.p.id}
+              spot={spot}
+              selected={isSelected(spot.p.id)}
+              ctx={ctx}
+              drag={{ ...chipDrag(spot.p.id), onMove: blockMove(spot.p.id), onEnd: endBlockMove }}
+            />
+          ))}
+          {members.map(
+            (m) =>
+              m.table.id === activeId && (
+                <g key={`active-${m.table.id}`} transform={tableTransform(m.table)} className="pointer-events-none">
+                  <FootprintShape footprint={tableFootprint(m.table)} fill="none" stroke="var(--color-accent)" strokeOpacity={0.7} strokeWidth={2} vectorEffect="non-scaling-stroke" />
+                </g>
+              ),
+          )}
+        </>
+      ) : (
+        members.map((m) => (
+          <DressedTable
+            key={`dressed-${m.table.id}`}
+            table={m.table}
+            chips={m.chips}
+            active={m.table.id === activeId}
+            ctx={ctx}
+            isSelected={isSelected}
+            selectedIds={selectedIds}
+            chipDrag={chipDrag}
+            onArrange={(positions) => onArrange(m.table.id, positions)}
+            onEnd={onEnd}
+          />
+        ))
+      )}
       <rect
         ref={bandRef}
         style={{ display: "none" }}
@@ -5244,46 +5273,52 @@ function DressingOverlay({
   );
 }
 
-/** One table of what is being dressed: its centre lines when it is the active one (outlined too,
- *  inside a block), and its items, dragged in its own frame. */
+/** A table's own frame on the plan, for what is drawn in it (its centre lines, its outline). */
+const tableTransform = (table: DesignTable) =>
+  `translate(${table.position.x} ${table.position.y})${table.rotation ? ` rotate(${table.rotation})` : ""}${table.mirrored ? ` ${MIRROR_TRANSFORM}` : ""}`;
+
+/** One spot of what is being dressed: its node, at the place its layout gives it, and its contour. */
+function DressedSpot({ spot, selected, ctx, drag }: { spot: DressingSpot; selected: boolean; ctx: CanvasLayerContext; drag: DragProps }) {
+  const { p, at, rotation, footprint } = spot;
+  return (
+    <>
+      <PlacementNode shape={footprint} placement={rotation === p.rotation ? p : { ...p, rotation }} x={at.x} y={at.y} selected={selected} ctx={ctx} drag={drag} />
+      <SpotTrim spot={spot} />
+    </>
+  );
+}
+
+/** One table of what is being dressed, on its own (a block is drawn by the overlay, as one): its
+ *  centre lines when it is the active one, and its items in paint order, dragged in its own frame. */
 function DressedTable({
   table,
   chips,
   active,
-  grouped,
   ctx,
   isSelected,
   selectedIds,
   chipDrag,
   onArrange,
   onEnd,
-  blockMove,
-  onBlockEnd,
-  block,
 }: {
   table: DesignTable;
   chips: Placement[];
   active: boolean;
-  grouped: boolean;
   ctx: CanvasLayerContext;
   isSelected: (placementId: string) => boolean;
   selectedIds: string[];
   chipDrag: (placementId: string) => DragProps;
   onArrange: (positions: { id: string; position: Point }[]) => void;
   onEnd: () => void;
-  /** Inside a block: the drag is the block's (DressingOverlay), and so are the lines. */
-  blockMove?: (pressed: string) => (world: Point) => void;
-  onBlockEnd?: () => void;
-  /** The block it is laid out in (dressBlockOf). */
-  block?: DressBlock;
 }) {
   const gesture = useRef<{ pressed: string; origins: Map<string, Point>; moving: Set<string> } | null>(null);
   /** The lines the held item has just snapped to, in the table's frame — drawn while it is held. */
   const [snapped, setSnapped] = useState<{ x?: number; y?: number } | null>(null);
-  const spots = dressingSpots(table, chips, block);
+  // Already in paint order (dressingSpots lists קאנט, runners, beds, then items).
+  const spots = dressingSpots(table, chips);
   const box = tableBox(table);
   const sizes = new Map(spots.map((sp) => [sp.p.id, sp.box]));
-  const transform = `translate(${table.position.x} ${table.position.y})${table.rotation ? ` rotate(${table.rotation})` : ""}${table.mirrored ? ` ${MIRROR_TRANSFORM}` : ""}`;
+  const transform = tableTransform(table);
   const snapMm = ctx.mm(8);
 
   const moveFrom = (pressed: string) => (world: Point) => {
@@ -5328,12 +5363,8 @@ function DressedTable({
       <g transform={transform} className="pointer-events-none">
         {active && (
           <>
-            {!blockMove && <line x1={-box.widthMm / 2} y1={0} x2={box.widthMm / 2} y2={0} {...guide} />}
-            {!blockMove && <line x1={0} y1={-box.depthMm / 2} x2={0} y2={box.depthMm / 2} {...guide} />}
-            {/* Which member of the block the bar is about, said by its outline as well. */}
-            {grouped && (
-              <FootprintShape footprint={tableFootprint(table)} fill="none" stroke="var(--color-accent)" strokeOpacity={0.7} strokeWidth={2} vectorEffect="non-scaling-stroke" />
-            )}
+            <line x1={-box.widthMm / 2} y1={0} x2={box.widthMm / 2} y2={0} {...guide} />
+            <line x1={0} y1={-box.depthMm / 2} x2={0} y2={box.depthMm / 2} {...guide} />
           </>
         )}
         {/* What the held item snapped to, solid, for as long as it is held. */}
@@ -5344,34 +5375,23 @@ function DressedTable({
           <line x1={-box.widthMm / 2} y1={snapped.y} x2={box.widthMm / 2} y2={snapped.y} stroke="var(--color-accent)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
         )}
       </g>
-      {spots.map((spot) => {
-        const { p, at, rotation, footprint } = spot;
-        const d = chipDrag(p.id);
-        return (
-          <Fragment key={p.id}>
-          <PlacementNode
-            shape={footprint}
-            placement={rotation === p.rotation ? p : { ...p, rotation }}
-            x={at.x}
-            y={at.y}
-            selected={isSelected(p.id)}
-            ctx={ctx}
-            drag={{
-              ...d,
-              onMove: blockMove ? blockMove(p.id) : moveFrom(p.id),
-              onEnd: blockMove && onBlockEnd
-                ? onBlockEnd
-                : () => {
-                    gesture.current = null;
-                    setSnapped(null);
-                    onEnd();
-                  },
-            }}
-          />
-          <SpotTrim spot={spot} />
-          </Fragment>
-        );
-      })}
+      {spots.map((spot) => (
+        <DressedSpot
+          key={spot.p.id}
+          spot={spot}
+          selected={isSelected(spot.p.id)}
+          ctx={ctx}
+          drag={{
+            ...chipDrag(spot.p.id),
+            onMove: moveFrom(spot.p.id),
+            onEnd: () => {
+              gesture.current = null;
+              setSnapped(null);
+              onEnd();
+            },
+          }}
+        />
+      ))}
     </>
   );
 }
@@ -5494,7 +5514,8 @@ function PlacementNodeView({
   const fillOpacity = shade ? 1 : style.fillOpacity;
   // What is written inside has to stay readable on whatever the fill is (TableNode's rule for a
   // cloth): dark ink on a light fill, light on a dark one. An overhead item is never filled.
-  const dark = !overhead && !!own && fillOpacity > 0.5 && isDark(own);
+  const onOwn = !overhead && !!own && fillOpacity > 0.5;
+  const dark = onOwn && isDark(own);
   // At the size it was stretched to, when its row is resizable (Product.resize).
   const footprint: Footprint = shape ?? placementFootprint(placement);
   // A stage writes nothing inside itself — its outline, front and stairs already say what it is,
@@ -5730,7 +5751,7 @@ function PlacementNodeView({
           dominantBaseline="central"
           fill={dark ? "var(--color-canvas)" : "var(--color-ink)"}
           style={{ fontSize }}
-          className="pointer-events-none"
+          className={"pointer-events-none" + (onOwn ? " on-item" : "")}
         >
           {shown}
         </text>
@@ -5741,7 +5762,7 @@ function PlacementNodeView({
       {Icon && (
         <g
           transform={`translate(${labelAt.x - iconSize / 2} ${labelAt.y - iconSize / 2}) scale(${iconSize / 24})`}
-          className="pointer-events-none"
+          className={"pointer-events-none" + (onOwn ? " on-item" : "")}
         >
           {createElement(Icon, {
             width: 24,

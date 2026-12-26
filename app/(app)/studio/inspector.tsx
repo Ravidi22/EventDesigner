@@ -116,9 +116,8 @@ import type { FeatureKind, VenueStructure } from "@/lib/venues/structure";
 import { FEATURE_KIND_LABEL } from "@/lib/venues/structure";
 import { Button } from "@/components/button";
 import { NumberField } from "@/components/number-field";
-import { StyleFields } from "@/components/style-fields";
-import { colourWrites, styleWrites, type PlanWrites } from "@/lib/colour/live-writes";
-import { aisleWrite, borderWrite, tablesStyleWrite, type DesignEdit } from "@/lib/studio/colour-writes";
+import { colourWrites, type PlanWrites } from "@/lib/colour/live-writes";
+import { aisleWrite, borderWrite, type DesignEdit } from "@/lib/studio/colour-writes";
 import { Swatch, SwatchPicker } from "@/components/swatch-field";
 import { Segmented } from "@/components/segmented";
 import { RUG_FORM_LABEL, RUG_FORMS, rugFormOf, type RugForm } from "@/lib/studio/rug-shape";
@@ -132,6 +131,7 @@ import { productVessel, takesVessel } from "@/lib/catalog/vessel";
 import { borderOf, cleanBorder, takesBorder, type Border } from "@/lib/catalog/border";
 import { BorderPanel } from "@/components/border-fields";
 import { ClothParts, type OnCloth } from "./cloth-parts";
+import { tableLookGroup } from "./table-look";
 import type { ClothPart } from "@/lib/catalog/cloth";
 import { LedRailPopover } from "./led-popover";
 import { isLedStrip } from "@/lib/venues/led";
@@ -1127,7 +1127,7 @@ export function Inspector({
         // relative places. The design pass's only.
         !!onDressTable && !!lead && G("designs", BookmarkPlus, "עיצובי שולחן", "שמירה והחלה", renderDesigns(lead.id)),
         !!onDressTable && !!lead && blockDressed && G("pattern", LayoutGrid, "דפוס", "החלה על שולחנות", renderPattern(lead.id, undefined, true)),
-        !!lead && tableLookGroup(lead, writes, group.tableIds),
+        !!lead && tableLookGroup(members, writes),
       ],
       ["members", "seating", "setting-piece"],
     );
@@ -1500,7 +1500,7 @@ export function Inspector({
         // block aimed at the room), or turn each where it stands (twelve tables scattered across a
         // hall, which would otherwise all orbit the middle of the room). Set once per selection.
         G("spin", Orbit, "סיבוב", SPIN_LABEL[spin], <SpinFields spin={spin} onSpin={onSpin} />),
-        !!lead && tableLookGroup(lead, writes, selectedTableIds),
+        !!lead && tableLookGroup(tables, writes),
       ],
       ["seating", "spacing"],
     );
@@ -3006,7 +3006,7 @@ export function Inspector({
       // pattern. The design pass's — the hall pass lays tables out and does not dress them.
       !!onDressTable && G("designs", BookmarkPlus, "עיצובי שולחן", "שמירה והחלה", renderDesigns(t.id)),
       !!onDressTable && (count > 0 || !!t.setting?.pieces.length) && G("pattern", LayoutGrid, "דפוס", "החלה על שולחנות", renderPattern(t.id)),
-      tableLookGroup(t, writes, [t.id]),
+      tableLookGroup([t], writes),
     ],
     ["seating", "cloth", "setting-piece"],
   );
@@ -3167,25 +3167,6 @@ function SeatingFields({
       {seats > 0 && children}
       {note && <Note>{note}</Note>}
     </>
-  );
-}
-
-/** A table's (or a block's) ״מראה״: its own look, read back as its fill. At rest a table is drawn at
- *  its catalog row's weight (productStyle, components/footprint-shape.tsx), so that is the number
- *  shown for it — not the canvas's own 2.5 when the row says otherwise. `ids`: the tables it writes
- *  (a block's, a multi-selection's), one undo step for all; a colour dragged in its picker is ONE
- *  step too (EVE-186). */
-function tableLookGroup(table: DesignTable, writes: PlanWrites<DesignEdit>, ids: readonly string[]): PanelGroup {
-  return G(
-    "look",
-    Palette,
-    "מראה",
-    table.style?.fill ? <Swatch color={table.style.fill} size={12} /> : "ברירת מחדל",
-    <StyleFields
-      style={table.style}
-      {...styleWrites(writes, tablesStyleWrite(ids))}
-      strokeWidthDefault={(table.variantId ? resolve(table.variantId)?.product.appearance?.style?.strokeWidthPx : undefined) ?? 2.5}
-    />,
   );
 }
 

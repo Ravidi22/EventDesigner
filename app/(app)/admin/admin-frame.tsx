@@ -18,7 +18,7 @@ export function AdminFrame({ waiting, children }: { waiting: number; children: R
 export function AdminTabs({ active, children }: { active: AdminTab; children?: ReactNode }) {
   const waiting = useContext(Waiting);
   return (
-    <section aria-label="סינון" className="flex flex-col gap-3 rounded-lg border border-border bg-surface px-4 py-3">
+    <section aria-label="סינון" className="flex flex-col gap-3 rounded-lg card px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PageTabs
           label="אזורי הניהול"
