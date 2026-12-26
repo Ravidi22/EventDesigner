@@ -9,6 +9,7 @@ import { fetchDocument } from "@/lib/studio/actions";
 import { fetchVenueGeometry, fetchVenues } from "@/lib/venues/actions";
 import { eventPlan, type EventPlan } from "@/lib/events/plan";
 import { emptyDocument, type DesignDocumentContent, type StoredDocument } from "@/lib/design-document/types";
+import { foldScales, ownMeasuresShown } from "@/lib/design-document/placed-size";
 import type { EventSummary } from "@/lib/events/types";
 import type { Product } from "@/lib/catalog/types";
 import { packingList } from "@/lib/outputs/aggregate";
@@ -27,6 +28,8 @@ export interface EventScope {
   event: EventSummary;
   /** The drawing as stored (null = never drawn), with its revision. */
   stored: StoredDocument | null;
+  /** The drawing as read: `stored`'s, with every drawing scale that folds folded into its copy's own
+   *  measures (placed-size.ts foldScales, EVE-203) — what the AI is shown and what a change is made on. */
   doc: DesignDocumentContent;
   plan: EventPlan;
   products: Product[];
@@ -38,7 +41,9 @@ export async function readEventScope(eventId: string): Promise<EventScope | null
   if (!event) return null;
   const [stored, geometry, products] = await Promise.all([fetchDocument(eventId), fetchVenueGeometry(event.venueId), readAllProducts()]);
   const plan = eventPlan(event, geometry);
-  return { event, stored, doc: stored?.content ?? emptyDocument(geometry.mmPerUnit || 1), plan, products };
+  const content = stored?.content ?? emptyDocument(geometry.mmPerUnit || 1);
+  const doc = inCatalog(products, () => foldScales(content, (id) => resolve(id)?.product), event.shades);
+  return { event, stored, doc, plan, products };
 }
 
 /** Venue id → name, for every venue the business can open. */
@@ -56,6 +61,7 @@ export function designOf(s: EventScope) {
         label: (id) => resolve(id)?.label,
         category: (id) => resolve(id)?.category,
         chairOf: (t) => chairOf(t, fallback),
+        measures: (p) => ownMeasuresShown(p, resolve(p.variantId)?.product),
       });
     },
     s.event.shades,

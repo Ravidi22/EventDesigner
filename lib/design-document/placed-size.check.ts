@@ -7,7 +7,8 @@ import type { DesignDocumentContent, DesignTable, Placement } from "./types";
 import type { Product } from "../catalog/types";
 import { apply, dispatch, initHistory, undo } from "./actions";
 import { measure } from "./measure";
-import { atPlacedHeight, cleanPlacedHeight, hasOwnHeight, heightEdit, ownHeightNote, ownHeightOf, ownMeasureWords, ownSizeOf, placedHeightMm, sizeEdit } from "./placed-size";
+import { atPlacedHeight, cleanPlacedHeight, foldScale, foldScales, hasOwnHeight, heightEdit, ownHeightNote, ownHeightOf, ownMeasureActions, ownMeasuresShown, ownMeasureWords, ownSizeOf, placedHeightMm, sizeEdit, sizeOffered } from "./placed-size";
+import { footprintPolygons } from "../studio/proximity";
 import { resolveFootprint, sizedTableFootprint } from "../studio/footprint";
 import { placementFootprint, tableFootprint } from "@/components/footprint-shape";
 import { buildScene } from "../scene/build";
@@ -197,6 +198,73 @@ const xSpanOf = (scene: Scene, id: string) => {
   assert(kits.length === 2, "a table with a taller lamp is another kit than one with the catalog's");
   assert(kits.some((k) => k.items.some((i) => i.variantId === "lamp" && i.own === "גובה 60 ס״מ")) && kits.some((k) => k.items.some((i) => i.variantId === "lamp" && !i.own)), "…its lamp carries its height for the crew");
   assert(tableKits(doc).length === 1, "without the reader (the quote's sections) both tables are one kit — a size never reaches a client");
+}
+
+// ── EVE-203: ״גודל על התוכנית״ retired where ״מידות״ are; a saved scale FOLDS into the copy's measures ──
+// Ravid, 2026-12-26: one way to size a copy, and a drawing saved with a scale keeps the size it shows —
+// on the plan, in the room and on the sheets.
+{
+  const sofa = row("sofa"); // 200×90, 80 cm, no resize of its own: a free size and a height
+  const scaled = placed({ id: "s", variantId: "sofa", scale: 1.2, position: { x: 500, y: 700 }, rotation: 30 });
+  const folded = foldScale(scaled, sofa);
+  assert(folded.scale === 1 && JSON.stringify(folded.sizeMm) === JSON.stringify({ widthMm: 2400, depthMm: 1080 }) && folded.heightMm === 960, `a sofa drawn at 120% folds into 240×108, 96 cm, at 100% (${JSON.stringify(folded)})`);
+  const polys = (p: Placement, s: number) => footprintPolygons(placementFootprint(p), p.position, p.rotation, !!p.mirrored, s).flat();
+  const a = polys(scaled, 1.2);
+  const b = polys(folded, 1);
+  assert(a.length === b.length && a.every((q, i) => near(q.x, b[i].x) && near(q.y, b[i].y)), "…its outline on the plan is where it was, point for point");
+  assert(foldScale(folded, sofa) === folded && foldScale(placed({ variantId: "sofa" }), sofa).scale === 1, "folding twice is folding once; a copy at 100% is the same object");
+  const own = placed({ variantId: "sofa", scale: 0.5, sizeMm: { widthMm: 3000, depthMm: 1000 }, heightMm: 1000 });
+  const ownFolded = foldScale(own, sofa);
+  assert(JSON.stringify(ownFolded.sizeMm) === JSON.stringify({ widthMm: 1500, depthMm: 500 }) && ownFolded.heightMm === 500, "a copy with measures of its own has the scale multiplied through them");
+  assert(!("heightMm" in foldScale(placed({ variantId: "sofa", scale: 1.25, heightMm: 640 }), sofa)), "a folded height that lands on the row's is no field (the catalog's)");
+  const lamp = foldScale(placed({ variantId: "lamp", layer: "table", tableId: "t1", scale: 1.5 }), row("lamp"));
+  assert(lamp.scale === 1 && lamp.sizeMm?.widthMm === lamp.sizeMm?.depthMm && lamp.heightMm !== undefined, "a lamp on a table folds too, still round");
+
+  // What keeps its scale, drawn as before: what takes no ״מידות״, a resizable row (it never had the
+  // scale), a row billed by the m or m² (the quote never read the scale), a copy with no height of its
+  // own (the room scales all three axes).
+  for (const id of ["cloth", "rug", "curtain", "deck-244x122", "stage-stairs"]) {
+    const p = placed({ variantId: id, scale: 1.3 });
+    assert(foldScale(p, row(id)) === p, `a ${id} copy keeps its scale`);
+  }
+  const stretchy: Product = { ...sofa, resize: { stepMm: 100, width: { minMm: 1000, maxMm: 4000 } } };
+  assert(foldScale(placed({ scale: 1.3 }), stretchy).scale === 1.3, "a resizable row keeps a stored scale");
+  assert(foldScale(placed({ scale: 1.3 }), { ...sofa, priceUnit: "m2" }).scale === 1.3, "a row priced by the m² keeps its scale: folding would change the quote");
+  const flat: Product = { ...sofa, id: "mat", category: "placemats", layer: "table" };
+  assert(!!sizeOffered(placed({ layer: "table", tableId: "t1" }), flat)?.free && !ownHeightOf(placed(), flat), "(a placemat takes a free size and no height)");
+  assert(foldScale(placed({ layer: "table", tableId: "t1", scale: 1.3 }), flat).scale === 1.3, "…so it keeps its scale: folding would flatten it in the room");
+  assert(sizeOffered(placed({ layer: "table", tableId: "t1" }), stretchy) === null && !!sizeOffered(placed(), stretchy), "a resizable row is sized on the floor, never on a table top");
+
+  // The document: every copy that folds, the rest untouched; nothing to fold = the same object.
+  const doc: DesignDocumentContent = { calibration: { mmPerUnit: 1 }, tables: [], placements: [scaled, placed({ id: "r", variantId: "rug", scale: 1.3 }), placed({ id: "b", variantId: "bar-straight" })] };
+  const byId = (v: string) => FIXTURE_PRODUCTS.find((x) => x.id === v);
+  const next = foldScales(doc, byId);
+  assert(next !== doc && next.placements[0].scale === 1 && next.placements[1] === doc.placements[1] && next.placements[2] === doc.placements[2], "foldScales folds what folds and keeps every other copy as the same object");
+  assert(foldScales(next, byId) === next, "…and a drawing with nothing left to fold is the same object (never written back)");
+
+  // The room: the folded copy stands as big as the scaled one did.
+  const base = fixtureInput(true);
+  const withSofa = (edit: Partial<Placement>) => ({ ...base, doc: { ...base.doc, placements: base.doc.placements.map((p) => (p.id === "p-sofa" ? { ...p, ...edit } : p)) } });
+  const scaledScene = buildScene(withSofa({ scale: 1.2 }));
+  const sofaPlaced = base.doc.placements.find((p) => p.id === "p-sofa")!;
+  const foldedScene = buildScene(withSofa(foldScale({ ...sofaPlaced, scale: 1.2 }, sofa)));
+  const scaleOf = (sc: Scene) => bodiesOf(sc, "p-sofa")[0]?.instances[0]?.scale ?? 1;
+  assert(near(xSpanOf(scaledScene, "p-sofa") * scaleOf(scaledScene), xSpanOf(foldedScene, "p-sofa") * scaleOf(foldedScene), 25), `…in the room it is as wide (${Math.round(xSpanOf(scaledScene, "p-sofa") * scaleOf(scaledScene))} vs ${Math.round(xSpanOf(foldedScene, "p-sofa") * scaleOf(foldedScene))})`);
+  assert(near(zTopOf(scaledScene, "p-sofa"), zTopOf(foldedScene, "p-sofa"), 25), `…and as tall (${Math.round(zTopOf(scaledScene, "p-sofa"))} vs ${Math.round(zTopOf(foldedScene, "p-sofa"))})`);
+
+  // A typed measure on a copy still at a scale folds it in, in the same batch — the panel's edit and
+  // the AI's (set_item_measures) are the one ownMeasureActions.
+  const typed = ownMeasureActions(scaled, sofa, { heightMm: 1000 }).reduce(apply, doc).placements[0];
+  assert(typed.scale === 1 && typed.heightMm === 1000 && JSON.stringify(typed.sizeMm) === JSON.stringify({ widthMm: 2400, depthMm: 1080 }), "a height typed on a scaled copy: the scale folds into its size, the height is the one typed");
+  assert(ownMeasureActions(placed({ variantId: "rug" }), row("rug"), { heightMm: 1000, size: { widthMm: 1, depthMm: 1 } }).length === 0, "a copy that takes neither sends nothing");
+  const clamped = ownMeasureActions(placed({ id: "s" }), stretchy, { size: { widthMm: 2345, depthMm: 900 } }).reduce(apply, doc).placements[0];
+  assert(clamped.sizeMm?.widthMm === 2300, "a resizable row's size is held to its own step");
+
+  // What the AI reads: only the copy's own measures, as drawn.
+  assert(JSON.stringify(ownMeasuresShown(placed({ variantId: "sofa" }), sofa)) === "{}", "a copy at the catalog's measures reports none");
+  assert(JSON.stringify(ownMeasuresShown(folded, sofa)) === JSON.stringify({ heightMm: 960, sizeMm: { widthMm: 2400, depthMm: 1080 } }), "a folded copy reports its own height and size");
+  const roundShown = ownMeasuresShown(placed({ variantId: "lamp", sizeMm: { widthMm: 400, depthMm: 400 } }), row("lamp"));
+  assert(roundShown.uniform === true && roundShown.heightMm === undefined, "a round copy says it is one measurement; an untouched height is not reported");
 }
 
 assert(JSON.stringify(FIXTURE_PRODUCTS) === catalogBefore, "the catalog rows are exactly as they were: a copy's height and size never write the row");

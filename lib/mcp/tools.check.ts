@@ -324,6 +324,19 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   const hung = { ...spare, placements: [...spare.placements, { id: "ch", variantId: "lamp", position: { x: 8000, y: 5000 }, rotation: 0, quantity: 1, over: "t3" }] } as unknown as DesignDocumentContent;
   const overSpare = designView(hung, { zones: [hall], all: [hall, garden], mmPerUnit: 10 }, { label: () => undefined, category: () => undefined, chairOf: () => undefined }).items.find((i) => i.id === "ch");
   assert(overSpare?.overTable === "R", "an item over a reserve table names it by its reserve name, as overTable");
+  // A copy's OWN measures (EVE-203): reported in cm where it has them, a round one by its diameter.
+  const measured = designView(doc, { zones: [hall], all: [hall, garden], mmPerUnit: 10 }, {
+    label: (id) => NAMES[id],
+    category: () => undefined,
+    chairOf: () => undefined,
+    measures: (p) => (p.id === "p2" ? { heightMm: 1400, sizeMm: { widthMm: 600, depthMm: 600 }, uniform: true } : p.id === "p1" ? { sizeMm: { widthMm: 300, depthMm: 200 } } : {}),
+  });
+  const ownLamp = measured.items.find((i) => i.id === "p2");
+  assert(ownLamp?.heightCm === 140 && JSON.stringify(ownLamp.sizeCm) === JSON.stringify({ diameter: 60 }), "a copy's own height and diameter are given in cm");
+  const ownVase = measured.tables.find((t) => t.id === "t1")?.items[0];
+  assert(JSON.stringify(ownVase?.sizeCm) === JSON.stringify({ width: 30, depth: 20 }) && !("heightCm" in (ownVase ?? {})), "…an item on a table too, and only what is its own");
+  assert(!view.items.some((i) => "heightCm" in i || "sizeCm" in i), "…and without the reader, nothing");
+  assert(TOOL_SCOPES.set_item_measures === "events:write" && STUDIO_ONLY.has("set_item_measures"), "setting a copy's measures is a drawing change: events:write, studios only");
   // A new table an AI places is numbered as the studio numbers one: after the highest number the
   // plan SHOWS. Here a block shows 6 (its tables keep 2 and 3 underneath) and a reserve table hides 9.
   const numbering = {

@@ -65,11 +65,11 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
 
 - **The catalog drawer opens over the sketch to EDIT, not only to add (2026-10-17, the user: "so I will not need to exit & edit and then come back").** The studio passes no `ProductDrawer.onDelete`. In the meeting (`internal={false}`) price, supplier and stock stay untouched in the draft.
 
-- **A placed copy has its own height and size (EVE-177, `placed-size.ts`).** Absent = the row's; same row and price. Read: `placedHeightMm`/`atPlacedHeight`; edit: `editOwnMeasures`; quote: no `ownOf`.
+- **A placed copy has its own height and size (EVE-177, `placed-size.ts`).** Absent = the row's; same row and price. Read: `placedHeightMm`/`atPlacedHeight`; edit: `ownMeasureActions`; quote: no `ownOf`. No % scale: `foldScales` on open (EVE-203).
 
 - **Ceiling items are measured from their hang point (`lib/studio/hang.ts`, `check:hang`).** The hang point is the item's visual centre, its target the smallest thing under it (`hangTargetsOf`, sketch + print). `Placement.hangHeightMm` is a rigging fact: quote, packing and procurement never read it. Keep zone edges in `hangWalls`.
 
-- **A ceiling item is hung OVER a table (`Placement.over`, 2026-10-16), and the table carries it.** Its `position` is STILL a room point; `apply()` runs `settleHung` after every action (`lib/studio/hang-over.ts`, `check:hang-over`) unless the action placed it. Keep PlacementNode's halo fill: it takes the pointer. `adoptHung` is the one edit made at load.
+- **A ceiling item is hung OVER a table (`Placement.over`, 2026-10-16), and the table carries it.** Its `position` is STILL a room point; `apply()` runs `settleHung` after every action (`lib/studio/hang-over.ts`, `check:hang-over`) unless the action placed it. Keep PlacementNode's halo fill: it takes the pointer. `adoptHung` runs at load.
   - `removeTable` unlinks (the item stays, free); the clipboard copies a table's ceiling along and remaps `over`.
 
 - **Things are spread along a table's SPINE (`lib/studio/spine.ts`, `check:spine`).** `footprintSpine(f)` is derived from the drawing, never a second spine field on a row. Every run of pendants goes through `layHung`.
@@ -83,7 +83,7 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
   - Arrows move the SELECTION (`arrowDelta`, `check:nudge`: 10cm, Shift 50cm, Alt 1cm, screen direction).
   - `chairLookOf(table)` (`check:chairs`) is the ONE reader of a table's chair; never `seatsAround` on a table without it; surfaces read `tableSeats`/`tableHold`. A table set carries the chair by `carryChair`, a דפוס by `patternChair`; the default is `markDefaultChair`'s (EVE-140).
 
-- (Same round, the copy gap.) **150cm:** a copied table lands 150cm off its original, edge to edge (`pasteOffset`, `TABLE_COPY_GAP_MM`, clipboard.ts); a CUT's paste keeps the small step.
+- **150cm:** a copied table lands 150cm off its original, edge to edge (`pasteOffset`, `TABLE_COPY_GAP_MM`, clipboard.ts); a CUT's paste keeps the small step.
 
 - **A composite placed on the sketch is ONE thing until ״פירוק״ (EVE-125; `lib/design-document/composites.ts`, `check:composites`).**
   - `doc.composites` + `compositeId` on the members, never a `DesignGroup` (a member keeps its block's `groupId`). An item on a table is never tagged (it rides it).

@@ -73,7 +73,7 @@ export const EVENT_READ_TOOLS = {
       {
         title: "Read an event's drawing",
         description:
-          "What is drawn for an event, as a list: every table (id, number - null for a table out of the numbering, catalog row, shape, size in cm, seats, seated, chair, place setting, block, zone, atCm = its centre in cm from its zone's top-left corner, and the items standing on it; a reserve table has no number and says reserve: R, or R1, R2… when there are several, and its seats are left out of totals.seats and counted in totals.reserveSeats), every other item (id, name, category, layer floor/ceiling/table, quantity, zone, atCm, overTable = the table it hangs over: its number, or a reserve name such as R1, chair rows, stage), and totals. The ids are what move_items and remove_items take.",
+          "What is drawn for an event, as a list: every table (id, number - null for a table out of the numbering, catalog row, shape, size in cm, seats, seated, chair, place setting, block, zone, atCm = its centre in cm from its zone's top-left corner, and the items standing on it (each with heightCm/sizeCm as below); a reserve table has no number and says reserve: R, or R1, R2… when there are several, and its seats are left out of totals.seats and counted in totals.reserveSeats), every other item (id, name, category, layer floor/ceiling/table, quantity, heightCm and sizeCm = its OWN height and width x depth (or diameter) when this copy has them - otherwise the catalog row's, zone, atCm, overTable = the table it hangs over: its number, or a reserve name such as R1, chair rows, stage), and totals. The ids are what move_items and remove_items take.",
         inputSchema: { eventId: EVENT_ID },
         annotations: READ_ONLY,
       },

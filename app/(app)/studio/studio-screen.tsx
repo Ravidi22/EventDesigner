@@ -125,7 +125,7 @@ import { heldPieces, keepDeckPick } from "@/lib/studio/deck-move";
 import { crossesWalls, wallPolylines } from "@/lib/studio/wall-clip";
 import { WALL_HUG_MM } from "@/lib/design-document/stage";
 import { catalogBox, clampSize, footprintBounds, resizeAxes, resizeSpecOf, sizedFootprint } from "@/lib/studio/footprint";
-import { hasOwnHeight, heightEdit, ownHeightOf, ownSizeOf, placedHeightMm, sizeEdit } from "@/lib/design-document/placed-size";
+import { foldScales, hasOwnHeight, ownHeightOf, ownMeasureActions, ownSizeOf, placedHeightMm } from "@/lib/design-document/placed-size";
 import { KANT_LOOK, chipBox, dressBlockOf, dressingSpots, kantRunIn, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
 import { carryKantPick } from "@/lib/design-document/block-kant";
 import { arrange, clampToTable, fromTableFrame, spineOf, toTableFrame, type ArrangeKind, type TableBox } from "@/lib/design-document/dressing";
@@ -679,7 +679,10 @@ export function StudioScreen({
       // the same object and is not written back at all.
       // …and every carpet laid over a surface or a stage is laid again over it (lib/studio/cover.ts
       // adoptCovers): a lawn reshaped at /halls since reshapes its carpet now.
-      resetHistory(initHistory(adoptCovers(adoptHung(saved, arrangedStructure(plan.structure, saved)), plan.structure, deckOf)));
+      // …and a copy drawn at a scale (״גודל על התוכנית״, retired for every copy with ״מידות״, EVE-203)
+      // has it folded into its own measures (placed-size.ts foldScales), at the size it shows.
+      const folded = foldScales(saved, (id) => resolve(id)?.product);
+      resetHistory(initHistory(adoptCovers(adoptHung(folded, arrangedStructure(plan.structure, folded)), plan.structure, deckOf)));
     }
     // …and one with nothing saved yet opens EMPTY, whatever the screen's own history picked up before
     // the read landed (or while it had failed): that was drawn against nothing and saved nowhere.
@@ -4911,30 +4914,17 @@ export function StudioScreen({
     return { heightMm: Math.round(placedHeightMm(p, product) * s), catalogMm: product.dimensions.heightMm ?? 0, custom: hasOwnHeight(p, product) || s !== 1 };
   }, [sole, doc.placements]);
 
-  /** A typed height or width × depth for one placed copy (EVE-177), as ONE undo entry. Whole
-   *  centimetres; the catalog's own value, or null, takes the field away (placed-size.ts heightEdit,
-   *  sizeEdit). A copy drawn at a scale (״גודל על התוכנית״) has it folded into its measures first —
-   *  the measure left untouched kept at what it is drawn, the scale back to 100% — so the number typed
-   *  is the one that stands in the room, on the plan and on the sheets, and is what a row priced by
-   *  the m or m² bills. */
+  /** A typed height or width × depth for one placed copy (EVE-177), as ONE undo entry — the actions
+   *  `ownMeasureActions` (placed-size.ts) makes, the same the AI's `set_item_measures` sends: whole
+   *  centimetres, the catalog's own value or null taking the field away, a drawing scale still on the
+   *  copy folded in first, so the number typed is the one that stands in the room, on the plan and on
+   *  the sheets, and is what a row priced by the m or m² bills. */
   const editOwnMeasures = useCallback(
     (id: string, edit: { heightMm?: number | null; size?: { widthMm: number; depthMm: number } | null }) => {
       const p = doc.placements.find((x) => x.id === id);
       const product = p ? resolve(p.variantId)?.product : undefined;
       if (!p || !product) return;
-      const s = p.scale || 1;
-      const own = ownSizeOf(p, product);
-      const takesHeight = ownHeightOf(p, product);
-      const actions: Action[] = [];
-      if (s !== 1 && own?.free) {
-        const box = p.sizeMm ?? own.catalog;
-        if (!("size" in edit)) actions.push({ type: "resizePlacement", id, sizeMm: sizeEdit(p, product, { widthMm: box.widthMm * s, depthMm: box.depthMm * s }) });
-        if (takesHeight && !("heightMm" in edit)) actions.push({ type: "setPlacementHeight", id, heightMm: heightEdit(p, product, placedHeightMm(p, product) * s) });
-        actions.push({ type: "setPlacementScale", id, scale: 1 });
-      }
-      if ("heightMm" in edit && takesHeight) actions.push({ type: "setPlacementHeight", id, heightMm: heightEdit(p, product, edit.heightMm ?? null) });
-      if ("size" in edit && own) actions.push({ type: "resizePlacement", id, sizeMm: own.free ? sizeEdit(p, product, edit.size ?? null) : edit.size ? clampSize(product, edit.size) : null });
-      batch(actions);
+      batch(ownMeasureActions(p, product, edit));
     },
     [doc.placements, batch],
   );
