@@ -206,13 +206,16 @@ function oneShape(block: BlockFrame): OneShape | null {
 //   58 cm deep, and everything laid round the outline ran into it — a קאנט billed 13.22 m round two
 //   240×120s (the outline is 12.08), its strips drawn over the other table's top, a slit in the cloth.
 //
-// So: what the 6 mm union makes is kept, byte for byte, whenever it makes one (`check:block` pins
-// it). Only where it makes NONE is it asked again — reading a seam as a seam only where a piece runs
-// ALONG another's edge (unionShapes' `strictSeams`), first at 1 mm (two walls a degree apart are no
+// So: the 6 mm union is asked first, and its answer is the outline whenever it gives one, but for
+// its slits: every slit narrower than 30 mm is closed (closeNotches) on EVERY union, the plain 6 mm
+// one included (#138's review swept master: 25,712 of its 25,721 outlines came out identical, and
+// the 9 that changed were near-miss turns whose slit is closed now; `check:block` pins 30). Only
+// where it makes NONE is it asked again, and only where that can help (worthAsking: the members one
+// chain within 6.5 mm, a wall among them) — reading a seam as a seam only where a piece runs ALONG
+// another's edge (unionShapes' `strictSeams`), first at 1 mm (two walls a degree apart are no
 // longer one line), then at 6 mm (tables a few mm apart AND out of line) — and last with the slits
-// between the tables filled in (slitFillers: a leg turned so that it touches at one point). Then
-// every slit left in the outline is closed (closeNotches). Tables that stand apart stay apart: the
-// retries join what touches or overlaps, never what is 7 mm away.
+// between the tables filled in (slitFillers: a leg turned so that it touches at one point). Tables
+// that stand apart stay apart: the retries join what touches or overlaps, never what is 7 mm away.
 //
 // A SLIT is narrow, deep and straight-walled, between two tables: a CORNER of the outline within
 // NOTCH_MOUTH_MM of a wall further round, cutting off a pocket at least NOTCH_DEPTH times as deep as
@@ -230,17 +233,63 @@ const NOTCH_DEPTH = 3;
 /** A corner turns at least this much (a sampled curve turns a few degrees a step). */
 const CORNER_DEG = 25;
 
+/** How many unions `tablesAsOne` has asked for, all told: check:block counts them. */
+let unionsAsked = 0;
+export const blockUnionCount = () => unionsAsked;
+
 /** The members' rings as one (see above). */
 function tablesAsOne(rings: Point[][]): { outline: Point[] } | null {
-  const unite = (shapes: { outline: Point[] }[]) => unionShapes(shapes, 6) ?? unionShapes(shapes, 1, { strictSeams: true }) ?? unionShapes(shapes, 6, { strictSeams: true });
+  const union = (shapes: { outline: Point[] }[], snap: number, opts?: { strictSeams: boolean }) => (unionsAsked++, unionShapes(shapes, snap, opts));
+  const again = (shapes: { outline: Point[] }[]) => union(shapes, 1, { strictSeams: true }) ?? union(shapes, 6, { strictSeams: true });
   const shapes = rings.map((outline) => ({ outline }));
   const walls = wallsOf(rings);
-  let u = unite(shapes);
-  if (!u) {
-    const fill = slitFillers(rings, walls);
-    if (fill.length) u = unite([...shapes, ...fill.map((outline) => ({ outline }))]);
+  let u = union(shapes, 6);
+  if (!u && worthAsking(rings, walls)) {
+    u = again(shapes);
+    if (!u) {
+      const fill = slitFillers(rings, walls);
+      if (fill.length) {
+        const filled = [...shapes, ...fill.map((outline) => ({ outline }))];
+        u = union(filled, 6) ?? again(filled);
+      }
+    }
   }
   return u && { outline: closeNotches(u.outline, rings, walls) };
+}
+
+/** How far apart, mm, two members may stand and the retries still join them: the union's 6 mm snap,
+ *  and half a mm over. */
+const CHAIN_MM = 6.5;
+
+/** Whether asking again can make an outline where the 6 mm union made none (#138's review: a block
+ *  that makes NO outline paid for up to six unions on every uncached read, every drag frame — 30
+ *  rounds kissing 0.8 s → 2.3 s). The retries join what touches, never what stands apart, and they
+ *  help where a WALL meets another member: so every member within CHAIN_MM of another, all of them
+ *  one chain, and a member with walls of its own (a straight side between two corners) among two that
+ *  touch. Rounds have none: rounds alone, kissing or a hair over each other, are left to the one
+ *  union, as before EVE-188. A round against a table's end is asked again (it can be one outline
+ *  only that way: a round 5 mm over the end of a 240×120). */
+function worthAsking(rings: readonly Point[][], walls: readonly Wall[]): boolean {
+  const walled = new Set(walls.map((w) => w.member));
+  if (!walled.size) return false;
+  const box = rings.map((r) => {
+    const xs = r.map((p) => p.x);
+    const ys = r.map((p) => p.y);
+    return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  });
+  const root = rings.map((_, i) => i);
+  const find = (i: number): number => (root[i] === i ? i : (root[i] = find(root[i])));
+  let wallTouches = false;
+  for (let i = 0; i < rings.length; i++) {
+    for (let j = i + 1; j < rings.length; j++) {
+      const [a, b] = [box[i], box[j]];
+      if (a.x0 - b.x1 > CHAIN_MM || b.x0 - a.x1 > CHAIN_MM || a.y0 - b.y1 > CHAIN_MM || b.y0 - a.y1 > CHAIN_MM) continue;
+      if (polysGap([rings[i]], [rings[j]]).distance > CHAIN_MM) continue;
+      root[find(i)] = find(j);
+      if (walled.has(i) || walled.has(j)) wallTouches = true;
+    }
+  }
+  return wallTouches && rings.every((_, i) => find(i) === find(0));
 }
 
 /** The nearest point of segment ab to p. */
@@ -332,11 +381,14 @@ function slitFillers(rings: readonly Point[][], walls: readonly Wall[]): Point[]
 }
 
 /** Close every slit left in the outline (see above): its pocket replaced by the line across its
- *  mouth, the narrowest first, again until none is left. An outline with no slit comes back as it
- *  was. The outline runs counter-clockwise (unionShapes), so a pocket outside it runs clockwise. */
+ *  mouth, the narrowest first, again until none is left — every one: a row of twenty with every other
+ *  table turned has nineteen (a cap of 8 left the rest, #138's review). Each close drops the pocket's
+ *  points, so there are never more passes than the outline has points. An outline with no slit comes
+ *  back as it was. The outline runs counter-clockwise (unionShapes), so a pocket outside it runs
+ *  clockwise. */
 function closeNotches(outline: Point[], rings: readonly Point[][], walls: readonly Wall[]): Point[] {
   let ring = outline;
-  for (let pass = 0; pass < 8; pass++) {
+  for (let pass = 0; pass < outline.length; pass++) {
     const n = ring.length;
     let best: { d: number; i: number; j: number; q: Point; forward: boolean } | null = null;
     for (let i = 0; i < n; i++) {

@@ -3,7 +3,7 @@ import type { Point } from "./types";
 import { buildArcOutline, footprintOutlines, type BuiltOutline, type Footprint } from "../studio/footprint";
 import { CHAIR_D_MM, CHAIR_OFFSET_MM, seatsAround, type Seat } from "../studio/seating";
 import { spineLength } from "../studio/spine";
-import { blockCloth, blockFrame, blockLabelPoint, blockOutline, blockPointInRoom, blockSeats, blockSkeleton, blockTableBox, RAD, sameCloth, type BlockFrame } from "./block";
+import { blockCloth, blockFrame, blockLabelPoint, blockOutline, blockPointInRoom, blockSeats, blockSkeleton, blockTableBox, blockUnionCount, RAD, sameCloth, type BlockFrame } from "./block";
 
 // ponytail: self-check. Run: npm run check:block
 const assert = (c: boolean, m: string) => {
@@ -348,6 +348,37 @@ want(!!wedge && Math.round(perimeter(footprintOutlines(wedge)[0].outline)) === 1
 const slotted: Footprint = { kind: "custom", outline: [{ x: -1200, y: -600 }, { x: -10, y: -600 }, { x: 0, y: 0 }, { x: 10, y: -600 }, { x: 1200, y: -600 }, { x: 1200, y: 600 }, { x: -1200, y: 600 }] };
 const ownSlit = blockOutline(blockFrame([member("s", slotted, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 0 })])!);
 want(!!ownSlit && perimeter(footprintOutlines(ownSlit)[0].outline) > 13100, "a table drawn with a slit of its own keeps it in a block");
+// More slits than any cap (the review of #138: closing stopped after 8, and the band ran into the
+// rest, +1.15 m billed each): a row of 240×120s end to end, every other one turned 2°. Every seam's
+// wedge is under the ONE cloth: on the turned table's left end it opens above the middle, on its
+// right end below.
+for (const n of [10, 12, 20]) {
+  const row = blockFrame(Array.from({ length: n }, (_, i) => member(`s${i}`, r24, { x: i * 2400, y: 0 }, i % 2 ? 2 : 0)))!;
+  const cloth = blockCloth(row, Array.from({ length: n }, () => white));
+  const open = Array.from({ length: n - 1 }, (_, k) => k + 1).filter((k) => !cloth || !clothCovers(row, cloth, k % 2 ? { x: k * 2400 - 1200 + 5, y: -400 } : { x: k * 2400 - 1200 - 5, y: 400 }));
+  want(!!cloth && open.length === 0, `a row of ${n}, every other table turned 2°: every one of its ${n - 1} slits closed (open at seams ${open.join(", ")})`);
+}
+// A block that makes NO outline pays for one union, as before EVE-188, when asking again cannot help
+// (the review: 30 kissing rounds paid for up to six on every drag frame, 0.8 s → 2.3 s): the retries
+// join only what touches, and help only where a member's WALL meets another — rounds have none.
+const unionsFor = (members: Parameters<typeof blockFrame>[0]) => {
+  const before = blockUnionCount();
+  const o = blockOutline(blockFrame(members)!);
+  return { o, unions: blockUnionCount() - before };
+};
+const kissing30 = unionsFor(Array.from({ length: 30 }, (_, i) => member(`k${i}`, round(1800), { x: i * 1800, y: 7000 })));
+want(kissing30.o === null && kissing30.unions === 1, `30 rounds kissing: no outline, one union (${kissing30.unions})`);
+const hair = unionsFor([member("a", round(1800), { x: 893.4, y: 21000 }), member("b", round(1200), { x: 2390.8, y: 21000 })]);
+want(hair.o === null && hair.unions === 1, `two rounds 2 mm over each other: two tables, as kissing ones are, one union (${hair.unions})`);
+const apart7 = unionsFor([member("a", r24, { x: 0, y: 9000 }), member("b", r24, { x: 2407, y: 9000 })]);
+want(apart7.o === null && apart7.unions === 1, `two tables 7 mm apart: no outline, one union (${apart7.unions})`);
+const third = unionsFor([member("a", r24, { x: 0, y: 11000 }), member("b", r24, { x: 2400, y: 11000 }), member("c", r24, { x: 4807, y: 11000 })]);
+want(third.o === null && third.unions === 1, `a pair flush and a third 7 mm off: no outline, one union (${third.unions})`);
+const slipped = unionsFor([member("a", r24, { x: 0, y: 13000 }), member("b", r24, { x: 2400, y: 13000 }, 0.5)]);
+want(slipped.o !== null && slipped.unions > 1, `…while a pair turned 0.5° is asked again, and is one outline (${slipped.unions} unions)`);
+const roundOver = unionsFor([member("r", round(1500), { x: 756.3, y: 15012.9 }), member("a", r24, { x: 2701.1, y: 15000 })]);
+want(roundOver.o !== null && roundOver.unions > 1, `…and a round 5 mm over a table's end, one wall between them (${roundOver.unions} unions)`);
+
 // Pulled 7 mm APART (not out of line) they are two tables again — the near-miss repair joins what
 // overlaps or touches, never what stands apart.
 want(blockOutline(blockFrame([member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2407, y: 0 })])!) === null, "two tables 7 mm apart are not one outline");
@@ -358,6 +389,8 @@ want(blockOutline(blockFrame([member("a", r24, { x: 0, y: 0 }), member("b", r24,
 // [outline: "WxD" for a rectangle, [points, perimeter mm, area dm²] for one drawn, null for none],
 // [chairs, Σ|x|+|y| of their places].
 type Pin = [string, Parameters<typeof blockFrame>[0], string | [number, number, number] | null, [number, number]];
+/** A pin's outline that is not master's: "new" (master drew none) or "closed" (master's had a slit). */
+const changed = (o: Pin[2]) => o === "new" || o === "closed";
 const seam = (deg: number) => about({ x: 1200, y: 0 }, deg, { x: 2400, y: 0 });
 const pins: Pin[] = [
   ["pair", [member("a", r24, { x: -1200, y: 0 }), member("b", r24, { x: 1200, y: 0 })], "4800x1200", [16, 33360]],
@@ -392,8 +425,9 @@ const pins: Pin[] = [
   ["4 cm out of line", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 40 })], [8, 12080, 576], [16, 33360]],
   ["turned 5° at the seam", [member("a", r24, { x: 0, y: 0 }), member("b", r24, seam(5), 5)], [10, 13148, 574], [16, 33297]],
   ["turned 20° at the seam", [member("a", r24, { x: 0, y: 0 }), member("b", r24, seam(20), 20)], [8, 12988, 570], [16, 32873]],
-  // The near misses: their outline is new, their chairs are where they were.
-  ["turned 2°", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 0 }, 2)], "new", [16, 33356]],
+  // The near misses: their outline is new (master drew none), or for "turned 2°" closed (master drew
+  // it WITH the slit: 9 points, 13.22 m round), and their chairs are where they were.
+  ["turned 2°", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 0 }, 2)], "closed", [16, 33356]],
   ["turned 1°", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 0 }, 1)], "new", [16, 33359]],
   ["10 mm out of line", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 10 })], "new", [16, 33360]],
   ["121.5 deep", [member("a", r24, { x: 0, y: 0 }), member("b", rect(2400, 1215), { x: 2400, y: 0 })], "new", [16, 33413]],
@@ -402,7 +436,8 @@ const area = (o: Point[]) => Math.abs(o.reduce((n, p, i) => n + p.x * o[(i + 1) 
 for (const [what, members, outline, [chairs, sig]] of pins) {
   const b = blockFrame(members)!;
   const o = blockOutline(b);
-  if (outline !== "new") {
+  if (outline === "closed") want(o?.kind === "custom" && perimeter(o.outline) < 12150, `PIN ${what}: master's slit closed now`);
+  if (!changed(outline)) {
     const got = !o ? null : o.kind === "rect" ? `${Math.round(o.widthMm)}x${Math.round(o.depthMm)}` : o.kind === "custom" ? [o.outline.length, Math.round(perimeter(o.outline)), Math.round(area(o.outline) / 1e4)] : o.kind;
     want(JSON.stringify(got) === JSON.stringify(outline), `PIN ${what}: the outline as before EVE-188 (${JSON.stringify(got)}, was ${JSON.stringify(outline)})`);
   }

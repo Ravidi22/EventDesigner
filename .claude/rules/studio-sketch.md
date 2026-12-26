@@ -11,7 +11,7 @@ paths:
 
 # The studio sketch — shell, tables, dressing, hanging
 
-Short form: each rule's reasoning, history and "how it breaks" are in `docs/decisions/studio-sketch.md` under the same bold title: Grep it, read it before changing the code.
+Short form: the reasoning, history and "how it breaks" are in `docs/decisions/studio-sketch.md` under the same bold title: read it before changing the code.
 
 - **THE SHELL (2026-11-09, the user's claude.ai/design board "Studio + Halls - Anatomy"; spec docs/superpowers/specs/2026-11-09-studio-halls-shell-design.md, top bar option 1b — "everything floats").** No header, no document ⋯, never a venue chip.
   - `Inspector` (inspector.tsx) is rendered TWICE from ONE `inspectorProps` object (`part="bar"`, `part="groups"`); a new prop needs a home in the bar, a group or the ⋯.
@@ -55,12 +55,12 @@ Short form: each rule's reasoning, history and "how it breaks" are in `docs/deci
   - Focus mode is sealed: a drop lands only on the dressed tables. `pasteInto` never moves a table-frame offset.
   - A proposal's member changes are decided WHOLE (`blockOfChange`, `check:delta`). Ungrouping returns the members' own numbers (deliberate).
   - `batch()` pushes ONE undo entry, and only if something changed. Clips let go of groups of one (`wholeGroups` in clipboard.ts); `pruneGroups` drops stray ids.
-  - **A block dressed alike wears ONE cloth (EVE-131)**: `blockCloth`/`blockClothOf`, drawn once over `blockOutline`. Drawing only; covers stay per table.
+  - **A block dressed alike wears ONE cloth (EVE-131)**: `blockCloth`/`blockClothOf`, drawn once over `blockOutline`; members draw no fall or crease. Drawing only; covers stay per table.
   - A קאנט: ONE band round `blockOutline`, metres billed once (`kantRunIn`, EVE-160); `toggleKantSide`.
-  - **A block a little out of true is ONE outline, without a slit (EVE-188)**: `tablesAsOne` keeps the 6 mm union if it has one.
+  - **A block a little out of true is ONE outline (EVE-188)**: `tablesAsOne`.
 
 - **Where a design item lands is decided by what is UNDER the pointer, before any snap (2026-10-17, the user: "when dragging a design it snaps to another table / also when clicking").** `CarriedItem.landing` (`landingOf`, drag-payload.ts): "table"/"wall"/"hang" items reach `dropProduct` and the armed click at the RAW point. Table hit-tests use the drawn outline (`pointOnTable`/`tableUnder`), not the stored size. Nothing snaps before 10px of travel. A press on an item on a table drags the TABLE.
-  - A chandelier takes the pointer by its whole body only when selected or the ceiling plane is active (`grabbable`).
+  - A chandelier takes the pointer by its whole body only when selected or its plane is active (`grabbable`); else a press drags the table under it.
 
 - **The catalog drawer opens over the sketch to EDIT, not only to add (2026-10-17, the user: "so I will not need to exit & edit and then come back").** The studio passes no `ProductDrawer.onDelete`. In the meeting (`internal={false}`) price, supplier and stock stay untouched in the draft.
 
