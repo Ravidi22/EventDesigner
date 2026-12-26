@@ -175,20 +175,20 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
   // gesture flag: an edit, a drag frame, a batch, the release, Ctrl+Z and Ctrl+Y each close the
   // gesture the same way. Ctrl+Z used to be `setHistory(undo)` with the flag left open, so a drag
   // going on after it amended the step UNDER the one taken back.
-  // A box held for the screen's life, not a ref: `sketchEdits` is built during render and keeps it,
-  // and a ref handed to a call in render makes the React Compiler skip the whole screen.
+  // A box held for the screen's life, not a `useRef`: `sketchEdits` is built during render and keeps
+  // it, and a ref handed to a call during render is a `react-hooks/refs` lint error ("Passing a ref
+  // to a function may read its value during render").
   const [gestureOpen] = useState(() => ({ current: false }));
   const edits = useMemo(() => sketchEdits({ update: setHistory, gesture: gestureOpen, tidy: noTidy }), [gestureOpen]);
   const { act, drag, batch } = edits;
-  /** The end of a drag. A ceiling item let go is linked to the table now under its hang point, or
-   *  freed over bare floor — in the same entry as the move; one carried WITH its table, or let go a
-   *  little past its own table's rim, stays that table's (the studio's settleDrag). Only when the
-   *  gesture was still open at the release (`was`, endDrag's answer): after a Ctrl+Z mid-drag with no
-   *  frame since, there is no step of the drag's to settle into, and nothing is linked. */
+  /** The end of a drag, and what its release links, in ONE update (`edits.endDrag`'s settle). A
+   *  ceiling item let go is linked to the table now under its hang point, or freed over bare floor —
+   *  in the same entry as the move; one carried WITH its table, or let go a little past its own
+   *  table's rim, stays that table's (the studio's settleDrag). When the drag has no step of its own
+   *  (a Ctrl+Z mid-drag with no frame since), what it links is a step of its own, or nothing, as the
+   *  studio's settle is (lib/studio/sketch-history.ts `released`): never folded into the step under. */
   const endDrag = useCallback((moved?: SelectionRef[]) => {
-    const was = edits.endDrag();
-    if (!was || !moved?.length) return;
-    setHistory((h) => {
+    edits.endDrag(!moved?.length ? undefined : (h) => {
       const d = h.present;
       const hung = moved
         .filter((r) => r.kind === "placement")

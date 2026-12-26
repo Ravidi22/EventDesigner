@@ -208,6 +208,12 @@ export interface Placement {
    *  shaped item it is the BOUNDING BOX the shape is redrawn into; absent means "the size the
    *  catalog gives it". */
   sizeMm?: { widthMm: number; depthMm: number };
+  /** THIS copy's height, mm, whole centimetres — over its catalog row's `dimensions.heightMm` (EVE-177,
+   *  ./placed-size.ts). Absent = the row's, as `sizeMm` absent is the row's size. Taken only by a row
+   *  that asks a height of its own (`ownHeightOf`: never a cloth, a rug, a drape, an LED strip, a stage,
+   *  a flight). Still the same row: counted, packed and quoted as it, at its price. Read only through
+   *  `placedHeightMm` — the room, the printed sheets, the packing list and the crew's kits. */
+  heightMm?: number;
   /** A RUG with curved sides (lib/studio/rug-shape.ts): top, right, bottom, left — how far each side
    *  is pulled out (+) or pushed in (−), as a fraction of that side's length, so stretching the rug
    *  scales its curves with it. Absent = the plain rectangle. A rug priced by the m² bills its TRUE

@@ -1,5 +1,7 @@
 // npm run check:block — the self-check of ./block.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { Point } from "./types";
+import { UNION_TESTS_MAX, unionShapes, unionTestsMade } from "../studio/stage-draw";
+import { flatRing } from "../studio/label-anchor";
 import { buildArcOutline, footprintOutlines, type BuiltOutline, type Footprint } from "../studio/footprint";
 import { CHAIR_D_MM, CHAIR_OFFSET_MM, seatsAround, type Seat } from "../studio/seating";
 import { spineLength } from "../studio/spine";
@@ -114,6 +116,66 @@ assert(Math.abs(hetLabel.x - hetTop.x) < 300 && Math.abs(hetLabel.y - hetTop.y) 
 assert(blockOutline(rounds) === null, "two rounds touching at a point are not one outline");
 const roundLabel = blockLabelPoint(rounds);
 assert(near(Math.abs(roundLabel.x), 900, 30) && near(roundLabel.y, 0, 30), "…numbered at the middle of one of them");
+
+// EVE-201: rounds pushed together in a row, a 240×120 against the far side of the last one. As the
+// case was first measured — rounds with no diameter, a footprint kind the shape code does not know
+// ("round"), every point of them NaN — the union "crossed" every edge with every other at NaN: 26,000
+// cuts for three rounds and 6 s, ten never finished. COUNTED, never timed (a clock in CI is no
+// measure): a NaN outline costs no test at all, and real rounds cost a share of the row each — the
+// tables that cannot meet are never tested against each other (stage-draw.ts, "WHAT IT COSTS"). Each
+// union is counted on its own (the members' rings at the block's 6 mm), however many the outline asks.
+{
+  const rowOfRounds = (n: number, fp: Footprint, off: number) =>
+    blockFrame([
+      ...Array.from({ length: n }, (_, i) => ({ id: `k${i}`, footprint: fp, position: { x: i * 1800, y: 0 } })),
+      { id: "t", footprint: rect(2400, 1200), position: { x: (n - 1) * 1800 + 900 + 1200, y: off } },
+    ])!;
+  const counted = <T>(f: () => T) => {
+    const [before, asked] = [unionTestsMade(), blockUnionCount()];
+    const out = f();
+    return { out, tests: unionTestsMade() - before, unions: blockUnionCount() - asked };
+  };
+  /** The block's outline, and its members' rings as one union. */
+  const outlineOf = (b: BlockFrame) => counted(() => blockOutline(b));
+  const unionOf = (b: BlockFrame) => counted(() => unionShapes((b.footprint as { parts: BuiltOutline[] }).parts.map(flatRing).map((outline) => ({ outline })), 6));
+  const noDiameter = { kind: "round", diameterMm: 1800 } as unknown as Footprint;
+  for (const off of [0, 300])
+    for (const n of [2, 3, 10]) {
+      const bad = rowOfRounds(n, noDiameter, off);
+      const badOutline = outlineOf(bad);
+      assert(badOutline.out === null && badOutline.tests === 0 && badOutline.unions === 0, `${n} rounds with no diameter and a 240×120 ${off / 10}cm off their line: no outline, not one union asked nor one test made (${badOutline.unions}, ${badOutline.tests})`);
+      const badUnion = unionOf(bad);
+      assert(badUnion.out === null && badUnion.tests === 0, `…their union: null, before any test (${badUnion.tests})`);
+      const real = rowOfRounds(n, round(1800), off);
+      const realOutline = outlineOf(real);
+      assert(realOutline.out === null && realOutline.tests < UNION_TESTS_MAX, `${n} real rounds kissing in a row, the 240×120 ${off / 10}cm off: no one outline (they only kiss), never for the cap (${realOutline.tests})`);
+      const realUnion = unionOf(real);
+      assert(realUnion.out === null && realUnion.tests > 0 && realUnion.tests <= 1300 * (n + 1), `…their union: about a table's share of tests each, not the whole row's against the whole row (${realUnion.tests} for ${n})`);
+    }
+  // The same rounds pushed 5 mm into each other ARE one outline, and cost about the same.
+  const overlapping = blockFrame(Array.from({ length: 10 }, (_, i) => ({ id: `o${i}`, footprint: round(1800), position: { x: i * 1795, y: 0 } })))!;
+  assert(blockOutline(overlapping)?.kind === "custom", "ten rounds overlapping 5 mm are one outline");
+  const one = unionOf(overlapping);
+  assert(!!one.out && one.tests <= 1600 * 10, `…for a table's share of tests each (${one.tests})`);
+  // THE CAP: past UNION_TESTS_MAX the union gives up — no one outline, each table its own cloth and
+  // קאנט, as tables apart. Forty rounds on one spot test every point against every edge.
+  const stacked = blockFrame(Array.from({ length: 40 }, (_, i) => ({ id: `s${i}`, footprint: round(1800), position: { x: 0, y: i * 0.01 } })))!;
+  const capped = unionOf(stacked);
+  assert(capped.out === null && capped.tests > UNION_TESTS_MAX && capped.tests <= UNION_TESTS_MAX + 1000, `forty rounds on one spot: past the cap the union gives up (${capped.tests} tests)`);
+  assert(blockOutline(stacked) === null, "…and the block makes no one outline");
+  // ONE cap for the whole block: its retries (EVE-188) get what the unions before them left, so a
+  // block that asks three times costs no more than one that asks once. Thirty 240×120s on one spot,
+  // each turned a degree more, have walls and touch (worth asking again) and reach the cap at once.
+  const fanned = blockFrame(Array.from({ length: 30 }, (_, i) => ({ id: `f${i}`, footprint: rect(2400, 1200), position: { x: 0, y: 0 }, rotation: i })))!;
+  const fan = outlineOf(fanned);
+  assert(fan.out === null && fan.unions === 1 && fan.tests > UNION_TESTS_MAX && fan.tests <= UNION_TESTS_MAX + 1000, `thirty 240×120s fanned on one spot: one union, capped, and no retry after it (${fan.unions} unions, ${fan.tests} tests)`);
+  // …and a retry that starts gets only what is left: twenty-four 2 mm apart, each turned half a
+  // degree more — the 6 mm union gives up short of the cap, the 1 mm retry stops AT it (on a cap of
+  // its own it went on to 316,000 tests).
+  const piled = blockFrame(Array.from({ length: 24 }, (_, i) => ({ id: `q${i}`, footprint: rect(2400, 1200), position: { x: 0, y: i * 2 }, rotation: i / 2 })))!;
+  const pile = outlineOf(piled);
+  assert(pile.out === null && pile.unions === 2 && pile.tests > UNION_TESTS_MAX && pile.tests <= UNION_TESTS_MAX + 1000, `twenty-four 240×120s piled: the retry stops at the block's one cap (${pile.unions} unions, ${pile.tests} tests)`);
+}
 
 // THE RUN through a block with corners (EVE-120): along every leg, never down the diagonal of an
 // elbow — which is where the ridge walk of its one outline put פיזור (a metre at the corner of an L).

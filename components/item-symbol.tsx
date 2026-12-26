@@ -50,7 +50,7 @@ import { billiardSymbol } from "./billiard-glyph";
 import { BILLIARD_CLOTH } from "@/lib/catalog/game-tables";
 import { LED_COLOUR } from "@/lib/venues/led";
 import { DanceFloorPattern } from "./dance-floor";
-import { chairPictureOf, type ChairDraw, type ChairPicture, type LampDraw } from "@/lib/catalog/plan-draw";
+import { chairPictureOf, lampFormView, type ChairDraw, type ChairPicture, type FormHead, type LampDraw } from "@/lib/catalog/plan-draw";
 
 // The category pictures (lib/catalog/symbols.ts says which item gets which, and why). Drawn in the
 // footprint's own frame — centred on (0,0), true scale in millimetres — so every surface that already
@@ -262,7 +262,8 @@ function ItemSymbolView({ kind, footprint, count, flowers, detail = true, tone, 
     case "chair":
       // Its drawing: its model's, else its style's (lib/catalog/plan-draw.ts), with what the row says
       // beyond that — a round seat, a cushion, its pieces' colours.
-      body = round ? pouf(w, h, c, line) : chairTop(w, h, chairPictureOf(chairStyle, chairDraw), c, line, chairDraw);
+      // A round outline is a pouf from above — in the row's seat (or cushion) colour, as any chair is.
+      body = round ? pouf(w, h, c, line, chairDraw ? chairFills(c, chairDraw) : undefined) : chairTop(w, h, chairPictureOf(chairStyle, chairDraw), c, line, chairDraw);
       break;
     case "sofa":
       body = round ? pouf(w, h, c, line) : sofa(w, h, c, line, drawStyle as SofaStyle | undefined);
@@ -982,10 +983,11 @@ function bareBulb(R: number, foot: boolean, base: string, c: Colours, line: Line
 /**
  * A lamp from above. Absent `d`, its style's shade (lampShade), as it always was. With `d`
  * (lampDrawOf, lib/catalog/plan-draw.ts) as it is BUILT (lib/scene/lamps.ts, the same order of
- * rules): a wall lamp's backplate at the back (−y) — its shade out in front, or its heads on their
- * arms; an arm out to one side or an arc over (the same from above: its foot at one end of the long
- * side, its shade at the other); heads on arms in a ring round the stem, the first toward the front;
- * else the one shade. Every shade is its style's, or an open cage, or a bare bulb; its faces, its
+ * rules): a bespoke form laid out as the room builds it (lampFormView — its foot, its legs, its
+ * arms under or over its heads); a wall lamp's backplate at the back (−y) — its shade out in front,
+ * or its heads on their arms; an arm out to one side or an arc over (the same from above: its foot at
+ * one end of the long side, its shade at the other); heads on arms in a ring round the stem, the first
+ * toward the front; else the one shade. Every shade is its style's, or an open cage, or a bare bulb; its faces, its
  * colour and the base's as the row says — on screen only, the sheet keeps its one fill.
  */
 function lamp(w: number, h: number, round: boolean, c: Colours, line: Line, style?: LampStyle, d?: LampDraw) {
@@ -1002,6 +1004,36 @@ function lamp(w: number, h: number, round: boolean, c: Colours, line: Line, styl
     </g>
   );
   const arm = { ...line, strokeWidth: 2 };
+  // A bespoke form whose top view is not one shade round its stem: laid out as the room builds it.
+  const view = d.form ? lampFormView(d.form, d.variant, d.heads, w, h, round) : undefined;
+  if (view) {
+    const many = view.heads.length > 1;
+    const head = (q: FormHead): ReactNode => {
+      const sw = q.r * 2;
+      const sh = (q.ry ?? q.r) * 2;
+      if (q.as === "open") return openCage(sw, sh, true, sc, line);
+      if (q.as === "lantern") return smallShade(sw, sh, true, sc, line, "mushroom", 6);
+      if (q.as === "box") return smallShade(sw, sh, false, sc, line);
+      if (q.as === "bulb") return <circle r={q.r} fill={c.print ? "#ffffff" : "#FFF4C9"} {...line} />;
+      return many ? smallShade(sw, sh, true, sc, line, style) : lampShade(sw, sh, true, sc, line, style, undefined, base);
+    };
+    const f = view.foot;
+    const arms = view.arms.length > 0 && <path d={view.arms.map(([a, b]) => `M ${a.x} ${a.y} L ${b.x} ${b.y}`).join(" ")} fill="none" {...arm} />;
+    return (
+      <>
+        {view.legs && <path d={view.legs.map((q) => `M 0 0 L ${q.x} ${q.y}`).join(" ")} fill="none" {...arm} />}
+        {f &&
+          (f.block ? (
+            <rect x={f.x - f.r} y={f.y - (f.ry ?? f.r)} width={f.r * 2} height={(f.ry ?? f.r) * 2} rx={Math.min(f.r, f.ry ?? f.r) * 0.15} fill={f.wall && c.print ? c.ink : base} {...line} />
+          ) : (
+            <circle cx={f.x} cy={f.y} r={f.r} fill={base} {...line} />
+          ))}
+        {!view.over && arms}
+        {view.heads.map((q, i) => at(i, q.x, q.y, head(q)))}
+        {view.over && arms}
+      </>
+    );
+  }
   if (d.wall) {
     // The plate on the wall: on paper solid ink, as a pergola's posts are — what holds it is the wall.
     const pw = Math.max(60, R * 0.5);

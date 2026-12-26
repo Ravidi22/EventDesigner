@@ -451,7 +451,11 @@ assert(drawn.kind === "multi" && drawn.parts.length === 2 && Math.abs(db.w - 240
   assert(eq(clampSize(deck, { widthMm: 4400, depthMm: 2600 }), { widthMm: 4000, depthMm: 3000 }), "a size snaps to the module");
   assert(eq(clampSize(deck, { widthMm: 12000, depthMm: 100 }), { widthMm: 8000, depthMm: 1000 }), "…and stays inside the range");
   assert(eq(sizedFootprint(deck, { widthMm: 6000, depthMm: 4000 }), { kind: "rect", widthMm: 6000, depthMm: 4000 }), "a stretched rect draws at its new size");
-  assert(eq(sizedFootprint({ ...deck, resize: undefined }, { widthMm: 6000, depthMm: 4000 }), { kind: "rect", widthMm: 2000, depthMm: 1000 }), "a product that does not stretch ignores a stored size");
+  // A row with no resize of its own: its COPY may still be typed a size (EVE-177, lib/design-document/
+  // placed-size.ts) — no handles, but the size it was given is what it is drawn at. A row drawn on the
+  // front plane is its face, never a box to stretch (backdrops S2), and still ignores one.
+  assert(eq(sizedFootprint({ ...deck, resize: undefined }, { widthMm: 6000, depthMm: 4000 }), { kind: "rect", widthMm: 6000, depthMm: 4000 }), "a copy of a row that does not stretch draws at the size it was typed");
+  assert(eq(sizedFootprint({ ...deck, resize: undefined, appearance: { shape: "rect", content: "none", plane: "front" } }, { widthMm: 6000, depthMm: 4000 }), resolveFootprint({ ...deck, resize: undefined, appearance: { shape: "rect", content: "none", plane: "front" } })), "…but a row drawn on the front plane ignores a stored size");
 
   const bar: Product = { ...deck, category: "bars", resize: { stepMm: 500, width: { minMm: 1500, maxMm: 5000 } } };
   assert(eq(clampSize(bar, { widthMm: 3200, depthMm: 9000 }), { widthMm: 3000, depthMm: 1000 }), "a fixed side stays the catalog's");

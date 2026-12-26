@@ -26,7 +26,8 @@ assert(elementBody(plain, { kind: "custom", outline: [{ x: 0, y: 0 }, { x: 500, 
 // Stretched on the plan: agreed through the sized reading when the row may stretch.
 const stretchy = row({ resize: { stepMm: 100, width: { minMm: 100, maxMm: 9000 }, depth: { minMm: 100, maxMm: 9000 } } });
 assert(elementBody(stretchy, { kind: "rect", widthMm: 2400, depthMm: 600 }, body)?.parts.length === 1, "a stretched row is read at its stretched size");
-assert(elementBody(plain, { kind: "rect", widthMm: 2400, depthMm: 600 }, body) === null, "…but not a row of one size");
+// …and so is a copy of a row of one size typed a size of its own (EVE-177, lib/design-document/placed-size.ts).
+assert(elementBody(plain, { kind: "rect", widthMm: 2400, depthMm: 600 }, body)?.parts.length === 1, "…and a copy of a row of one size at the size it was typed");
 
 // Parts with their own heights and surfaces: the bar.
 const bar = row({

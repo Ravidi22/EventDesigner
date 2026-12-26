@@ -15,6 +15,7 @@
 import { currentOrg } from "@/lib/db/org";
 import { fileDriver, type UploadTicket } from "./driver";
 import { buildKey, isAllowedType, isFileKind, orgOfKey, MAX_BYTES, type FileKind } from "./keys";
+import { removeUnnamedFile } from "./release";
 
 /**
  * A ticket to store one file.
@@ -42,16 +43,18 @@ export async function requestUpload(input: {
 }
 
 /**
- * Delete a stored file.
+ * Delete a stored file, unless a row of the business still names it.
  *
  * The organisation is compared against the key's own prefix rather than looked up in a table: every
  * key this app mints begins with the organisation that owns it, so the check needs no query and
- * cannot be defeated by a key that names a row nobody has.
+ * cannot be defeated by a key that names a row nobody has. And a file one row names may be another's
+ * too (a duplicate's photo is its original's), so the delete is the guarded one (./release.ts,
+ * EVE-198): a file still named stays.
  */
 export async function deleteFile(key: string): Promise<void> {
   const organizationId = await currentOrg();
   if (orgOfKey(key) !== organizationId) throw new Error("file not found");
-  await fileDriver().remove(key);
+  await removeUnnamedFile(key, organizationId);
 }
 
 /**

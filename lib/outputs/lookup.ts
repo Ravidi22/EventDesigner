@@ -15,7 +15,8 @@ import { nearestWall, wallTrack } from "@/lib/studio/anchor";
 import { climbKindOf } from "@/lib/studio/climb-item";
 import { vesselOf } from "@/lib/catalog/vessel";
 import type { MeasureContext } from "@/lib/design-document/measure";
-import type { DesignDocumentContent } from "@/lib/design-document/types";
+import type { DesignDocumentContent, Placement } from "@/lib/design-document/types";
+import { ownMeasureWords } from "@/lib/design-document/placed-size";
 import { arrangedStructure } from "@/lib/design-document/features";
 import { railLengthMm, railOf, sketchRailContext } from "@/lib/studio/rail";
 import { clothAreaMm2 } from "@/lib/studio/ceiling-cloth";
@@ -25,6 +26,11 @@ import type { SettingRowInfo } from "@/lib/design-document/setting-count";
 import { surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 
 const catOrder = new Map(CATEGORIES.map((c, i) => [c.id, i]));
+
+/** What a placed copy measures of its own (EVE-177, placed-size.ts ownMeasureWords), "" for one at its
+ *  row's measures — what the crew's packing list and kits say under a row. Never the quote's: a size
+ *  is no client's business, and a changed copy is still the row at its price. */
+export const ownMeasureOf = (p: Placement): string => ownMeasureWords(p, resolve(p.variantId)?.product);
 
 export const itemLookup: ItemLookup = (variantId) => {
   const r = resolve(variantId);

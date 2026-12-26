@@ -17,7 +17,8 @@ import { currentActor } from "@/lib/db/org";
 import { catalogActor } from "@/lib/team/role-guard";
 import { revalidateCatalog } from "@/lib/db/revalidate";
 import { products, productVariants } from "@/lib/db/schema";
-import { ownedFileUrl, removeReplacedFile } from "@/lib/files/owned";
+import { ownedFileUrl } from "@/lib/files/owned";
+import { holdFiles, removeReplacedFile } from "@/lib/files/release";
 import type { Database } from "@/lib/audit/write";
 import { mapAppearanceFiles } from "./appearance-files";
 import { withCleanSetting } from "./composition";
@@ -139,8 +140,8 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
 
   // The product photograph is an uploaded object now, not a URL somebody typed, so it gets the two
   // guarantees every such column needs (lib/files/owned.ts): only a URL this studio uploaded may be
-  // stored, and replacing one deletes the object it replaced. Without the second, every re-upload
-  // would leave an orphan on a bill nobody is watching.
+  // stored, and replacing one deletes the object it replaced once no other row names it. Without the
+  // second, every re-upload would leave an orphan on a bill nobody is watching.
   row.imageUrl = ownedFileUrl(product.imageUrl, organizationId);
   // …and the pictures inside the look (a fabric photo, a texture) are files too, held in the jsonb
   // where no column says so: one this studio did not upload is dropped, the part keeps its colour
@@ -178,6 +179,9 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
   const updated = opts.keepStock ? rowButStock : row;
   try {
     await db().transaction(async (tx) => {
+      // The row may name a file another row names too (a שכפול keeps its original's photos): a delete
+      // of that file waits for this write and then sees it (lib/files/release.ts, EVE-198).
+      await holdFiles(tx, organizationId);
       const written = await tx
         .insert(products)
         .values(row)
@@ -216,7 +220,9 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
   }
 
   // Outside the transaction on purpose: deleting an object in a bucket cannot be rolled back, so
-  // doing it inside would risk destroying a file for a save that then failed.
+  // doing it inside would risk destroying a file for a save that then failed (and the delete waits
+  // for the files lock this transaction held). Kept while any row still names it: a copy's photo is
+  // the original's file (lib/files/release.ts, EVE-198).
   await removeReplacedFile(existing?.imageUrl, row.imageUrl, organizationId);
 
   revalidateCatalog();
@@ -245,6 +251,7 @@ export async function writeNewProducts(list: Product[], afterWrite?: AfterWrite)
   // A setting piece's design kept to what its kind knows (EVE-147) — the same cleaning a save gets.
   const clean = list.map(withCleanPieceDesign);
   await db().transaction(async (tx) => {
+    await holdFiles(tx, organizationId); // its rows may name files that exist (lib/files/release.ts)
     await tx.insert(products).values(clean.map((p) => ({ ...toProductRow(p, organizationId), imageUrl: ownedFileUrl(p.imageUrl, organizationId), appearance: ownedAppearance(p.appearance, organizationId, p.category) ?? null })));
     const variantRows = clean.flatMap((p) => toVariantRows(p, organizationId)).map((v) => ({ ...v, imageUrl: ownedFileUrl(v.imageUrl, organizationId) }));
     if (variantRows.length) await tx.insert(productVariants).values(variantRows);
@@ -260,7 +267,7 @@ export async function writeNewProducts(list: Product[], afterWrite?: AfterWrite)
  *  and a row read before them and written back whole would undo whatever the designer saved in the
  *  meantime — or the shade photo a second call set (security review, finding 2). So the row is
  *  locked, its current photo read, the one column written and `afterWrite` run, in one transaction;
- *  the photo it replaced is deleted after the commit (a shade's too — the whole-row write never did).
+ *  the photo it replaced is deleted after the commit, unless another row still names it (a shade's too — the whole-row write never did).
  *
  *  `url` must be one of this business's own files (`ownedFileUrl`, and what is stored is what that
  *  hands back): a URL the column would drop is a refusal here, not a success with no photo (finding 9). `null` = the row is gone or archived. */
@@ -303,6 +310,7 @@ export async function writePhoto(
     return row;
   });
   if (!written) return null;
+  // Kept while another row still names it: a copy's shade, or the original's (lib/files/release.ts).
   await removeReplacedFile(previous, stored, organizationId);
   revalidateCatalog();
   return written;

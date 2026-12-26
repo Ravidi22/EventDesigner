@@ -37,7 +37,7 @@ import { arrangedStructure } from "@/lib/design-document/features";
 import { climbKindOf } from "@/lib/studio/climb-item";
 import { vesselOf } from "@/lib/catalog/vessel";
 import { deckTypeOf } from "@/lib/design-document/stage";
-import { catalogBox, resolveFootprint, footprintBounds, sizedFootprint } from "@/lib/studio/footprint";
+import { catalogBox, resolveFootprint, footprintBounds, sizedTableFootprint } from "@/lib/studio/footprint";
 import { aisleBringsOf } from "@/lib/catalog/aisle";
 import type { VenueStructure } from "@/lib/venues/structure";
 import { grantedVenueIds } from "@/lib/venues/granted";
@@ -169,7 +169,7 @@ export function serverMeasureContext(byVariant: Map<string, Product>, structure?
   const look: KantLook = {
     footprintOf: (t) => {
       const product = t.variantId ? byVariant.get(t.variantId) : undefined;
-      if (product) return sizedFootprint(product, t.sizeMm);
+      if (product) return sizedTableFootprint(product, t.sizeMm);
       if (t.footprint) return t.footprint;
       return t.diameterMm ? { kind: "circle", diameterMm: t.diameterMm } : { kind: "rect", widthMm: t.widthMm ?? 0, depthMm: t.depthMm ?? 0 };
     },

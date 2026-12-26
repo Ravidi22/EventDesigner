@@ -648,6 +648,39 @@ export function shapeRect(widthMm: number, depthMm: number, shape: RectShape): S
 // each corner of the result says whether it is one — it is when the loop arrives at it and leaves it
 // along the same input outline, at a corner that outline called smooth. Where the curve meets the
 // other outline the loop turns, and that point is a real corner.
+//
+// WHAT IT COSTS (EVE-201, 2026-12-26). Every step tests points against edges, so the work grows
+// with the points of one outline times the points of the next. Two things made that blow up:
+// - A POINT THAT IS NOT A NUMBER. Every comparison with NaN is false, and the crossing test skips a
+//   pair of edges only when one of its conditions holds — so every edge with a NaN end "crossed"
+//   every edge of every other outline, at NaN. Rounds read with no diameter (a footprint whose kind
+//   the shape code does not know) made 26,000 cut points for three rounds and a table, all chained
+//   under one key, "NaN,NaN": 6 s for three rounds, minutes for ten. An outline with a point that is
+//   not a finite number is no outline, so the union of anything with it is null — the answer the
+//   long way round came to anyway (no loop through a NaN point has an area).
+// - OUTLINES THAT CANNOT MEET, TESTED ANYWAY. Each of a block's tables was tested against every
+//   other one, and every point against every edge: 30 rounds kissing in a row, 0.7 s. Now an
+//   outline, an edge or a point that stands further from another outline's box than the tolerance
+//   can reach is not tested against it. Nothing that test could find is lost: a snap, a cut, a seam
+//   and an "inside" all need the two within the tolerance.
+// And a deterministic CAP: past UNION_TESTS_MAX tests, the union gives up and is null — no one
+// outline, so a block falls back to each table's own cloth and קאנט, as one whose tables stand
+// apart. Never a time limit: the studio, the printed map and the client's sketch must draw the same
+// outline for the same document, so the cutoff depends on the geometry alone.
+
+/** How many tests one union may make before it gives up (null): a corner or a piece against an edge,
+ *  or a box against a box. One costs about 10 to 60 ns all in (a corner snap is cheap, a cut or a
+ *  seam test dearer), so a union stops within about 2 to 12 ms on the machine this was measured on,
+ *  under a frame. What a designer's block makes is far below it: two 240×120s end to end 74, a 6×5
+ *  grid 5,830, ten rounds kissing in a row with a 240×120 14,153, thirty kissing 43,675, thirty
+ *  pushed 2 cm into each other 73,657. What reaches it is forty tables piled on one spot. A block
+ *  that asks several unions for its one outline shares ONE cap among them (`maxTests`, handed on by
+ *  tablesAsOne in block.ts). The reasoning, docs/decisions/studio-sketch.md (EVE-201); check:block
+ *  and check:stage-draw count. */
+export const UNION_TESTS_MAX = 200_000;
+let testsMade = 0;
+/** How many tests every union so far has made, all told (the checks count them). */
+export const unionTestsMade = () => testsMade;
 
 /** An outline, and which of its corners a curve runs through (StageBuild.smooth). */
 export interface ShapeOutline {
@@ -668,8 +701,11 @@ export interface ShapeOutline {
  * of line (its middle within `tolMm` of the other's CORNER) is taken for a seam and dropped, and the
  * loop does not close: two tables 7 to 12 mm out of line made no outline at a 6 mm tolerance, while
  * 0 to 6 and 13 and more did. Off by default: the stages and the rugs keep the reading they have.
+ *
+ * `maxTests` (EVE-201): the tests this union may make before it gives up, UNION_TESTS_MAX unless
+ * the caller has fewer left — a block that asks several unions for one outline shares one cap.
  */
-export function unionShapes(shapes: readonly ShapeOutline[], tolMm = 2, opts?: { strictSeams?: boolean }): { outline: Point[]; smooth: number[] } | null {
+export function unionShapes(shapes: readonly ShapeOutline[], tolMm = 2, opts?: { strictSeams?: boolean; maxTests?: number }): { outline: Point[]; smooth: number[] } | null {
   type V = { x: number; y: number; smooth: boolean };
   const same = (a: Point, b: Point, d = 0.5) => Math.abs(a.x - b.x) <= d && Math.abs(a.y - b.y) <= d;
   // Each outline wound the same way (positive area), its smooth corners carried on the points.
@@ -683,17 +719,47 @@ export function unionShapes(shapes: readonly ShapeOutline[], tolMm = 2, opts?: {
     });
     while (pts.length > 1 && same(pts[0], pts[pts.length - 1])) pts.pop();
     if (pts.length < 3 || Math.abs(areaOf(pts)) < 1) continue;
+    if (!pts.every((v) => Number.isFinite(v.x) && Number.isFinite(v.y))) return null; // no outline (EVE-201, above)
     polys.push(areaOf(pts) < 0 ? pts.reverse() : pts);
   }
   if (!polys.length) return null;
   const smoothOf = (loop: V[]) => loop.flatMap((v, i) => (v.smooth ? [i] : []));
   if (polys.length === 1) return { outline: polys[0].map(({ x, y }) => ({ x, y })), smooth: smoothOf(polys[0]) };
 
+  // What can reach what (EVE-201, above): a box round each outline, and a point, an edge or an
+  // outline further from another's box than the tolerance reaches is never tested against it. Every
+  // test is counted, a box's as one, and past the cap the union is null.
+  type Box = { x0: number; y0: number; x1: number; y1: number };
+  const boxOf = (ps: readonly Point[]): Box => {
+    const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    for (const p of ps) {
+      if (p.x < b.x0) b.x0 = p.x;
+      if (p.x > b.x1) b.x1 = p.x;
+      if (p.y < b.y0) b.y0 = p.y;
+      if (p.y > b.y1) b.y1 = p.y;
+    }
+    return b;
+  };
+  const apart = (a: Box, b: Box, gap: number) => a.x0 > b.x1 + gap || b.x0 > a.x1 + gap || a.y0 > b.y1 + gap || b.y0 > a.y1 + gap;
+  const outside = (p: Point, b: Box, gap: number) => p.x < b.x0 - gap || p.x > b.x1 + gap || p.y < b.y0 - gap || p.y > b.y1 + gap;
+  const allowed = opts?.maxTests ?? UNION_TESTS_MAX;
+  const cap = testsMade + (allowed < UNION_TESTS_MAX ? Math.max(0, allowed) : UNION_TESTS_MAX); // NaN: the full cap
+  // The outlines each one can reach, in order. The snap (1) moves a corner at most tolMm in x and
+  // in y, and every later test (2, 3) reaches tolMm past an outline: so two outlines whose boxes, as
+  // they stand before the snap, are more than 3·tolMm apart (+1 mm for the sums) never meet.
+  if ((testsMade += polys.length * polys.length) > cap) return null;
+  const unsnapped = polys.map(boxOf);
+  const reach = polys.map((_, i) => polys.flatMap((_, j) => (j !== i && !apart(unsnapped[i], unsnapped[j], 3 * tolMm + 1) ? [j] : [])));
+
   // 1. A corner within the tolerance of another outline's corner IS that corner: shared corners
-  //    must be the same point, or the pieces will not chain.
+  //    must be the same point, or the pieces will not chain. (One that snaps onto another outline's
+  //    corner stands within 2·tolMm of that outline's box as it was: its corners move too.)
   for (let j = 1; j < polys.length; j++)
     for (const v of polys[j])
-      for (let i = 0; i < j; i++) {
+      for (const i of reach[j]) {
+        if (i >= j) break;
+        if (outside(v, unsnapped[i], 2 * tolMm + 1)) continue;
+        if ((testsMade += 1 + polys[i].length) > cap) return null;
         const hit = polys[i].find((w) => same(w, v, tolMm));
         if (hit) {
           v.x = hit.x;
@@ -710,10 +776,12 @@ export function unionShapes(shapes: readonly ShapeOutline[], tolMm = 2, opts?: {
     const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
     return { d: Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)), t };
   };
+  const boxes = polys.map(boxOf); // as they are after the snap
   const cuts: { t: number; p: V }[][][] = polys.map((poly) => poly.map(() => []));
   for (let i = 0; i < polys.length; i++)
-    for (let j = 0; j < polys.length; j++) {
-      if (i === j) continue;
+    for (const j of reach[i]) {
+      if (apart(boxes[i], boxes[j], tolMm + 1)) continue;
+      if ((testsMade += polys[i].length) > cap) return null;
       const A = polys[i];
       const B = polys[j];
       for (let k = 0; k < A.length; k++) {
@@ -721,6 +789,9 @@ export function unionShapes(shapes: readonly ShapeOutline[], tolMm = 2, opts?: {
         const b = A[(k + 1) % A.length];
         const L = Math.hypot(b.x - a.x, b.y - a.y);
         if (L < 1e-6) continue;
+        // A corner on this edge stands within tolMm of it, a crossing on it: nothing further off.
+        if (apart(boxOf([a, b]), boxes[j], tolMm + 1)) continue;
+        if ((testsMade += B.length * (j > i ? 2 : 1)) > cap) return null;
         for (const v of B) {
           const { d, t } = segD(v, a, b);
           if (d <= tolMm && t * L > tolMm && (1 - t) * L > tolMm) cuts[i][k].push({ t, p: { x: v.x, y: v.y, smooth: false } });
@@ -780,8 +851,10 @@ export function unionShapes(shapes: readonly ShapeOutline[], tolMm = 2, opts?: {
   const kept = segs.filter((sg) => {
     const m = { x: (sg.a.x + sg.b.x) / 2, y: (sg.a.y + sg.b.y) / 2 };
     const dir = { x: sg.b.x - sg.a.x, y: sg.b.y - sg.a.y };
-    for (let j = 0; j < polys.length; j++) {
-      if (j === sg.poly) continue;
+    if (testsMade > cap || (testsMade += reach[sg.poly].length) > cap) return false; // over the cap: null, below
+    for (const j of reach[sg.poly]) {
+      if (outside(m, boxes[j], tolMm + 1)) continue; // neither on its line nor inside it
+      if ((testsMade += polys[j].length) > cap) return false;
       const B = polys[j];
       let best = { d: Infinity, k: -1 };
       for (let k = 0; k < B.length; k++) {
@@ -798,6 +871,7 @@ export function unionShapes(shapes: readonly ShapeOutline[], tolMm = 2, opts?: {
     }
     return true;
   });
+  if (testsMade > cap) return null;
 
   // 4. Chain the kept pieces into loops. Where two leave one point (outlines meeting at a corner),
   //    take the sharpest turn toward the inside: it closes each loop on itself rather than passing

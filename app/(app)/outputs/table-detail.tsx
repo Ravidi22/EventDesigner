@@ -6,6 +6,7 @@ import { fromLocalFrame } from "@/lib/studio/geometry";
 import { footprintBounds } from "@/lib/studio/footprint";
 import { CHAIR_D_MM } from "@/lib/studio/seating";
 import { resolve } from "@/lib/studio/catalog-resolver";
+import { ownMeasureOf } from "@/lib/outputs/lookup";
 import { dressingSpots, paintOrder, tableFootprint, tableSeats } from "@/components/footprint-shape";
 import { chairLookOf } from "@/lib/catalog/chairs";
 import { SheetFrame, LINE_WEIGHTS, type NoteRow, type SheetFrameProps } from "./sheet-frame";
@@ -142,16 +143,18 @@ export function TableDetail({
 
   const { centre, ringW, ringH, world, offset } = detailFrame(members);
 
-  // One mark per distinct item, in the kit's own order — the notes list the same marks.
-  const markOf = new Map(kit.items.map((i, n) => [i.variantId, String(n + 1)]));
+  // One mark per distinct item, in the kit's own order — the notes list the same marks. A copy at
+  // measures of its own (EVE-177, KitItem.own) is an item of its own, its measures said beside it.
+  const markKey = (variantId: string, own = "") => `${variantId}\u0000${own}`;
+  const markOf = new Map(kit.items.map((i, n) => [markKey(i.variantId, i.own), String(n + 1)]));
   const rows: NoteRow[] = kit.items.map((i) => {
     const info = lookup(i.variantId);
     const parts = info?.components?.map((c) => `${c.label} ×${c.count * i.quantity}`).join(" · ");
     const cloth = cloths.some((p) => p.variantId === i.variantId);
     return {
-      mark: markOf.get(i.variantId),
+      mark: markOf.get(markKey(i.variantId, i.own)),
       text: `${info?.variantLabel ?? "פריט"}${i.quantity > 1 ? ` ×${i.quantity}` : ""}`,
-      detail: [cloth ? "על השולחן כולו" : "", parts ?? ""].filter(Boolean).join(" · ") || undefined,
+      detail: [i.own ?? "", cloth ? "על השולחן כולו" : "", parts ?? ""].filter(Boolean).join(" · ") || undefined,
       image: info?.imageUrl,
     };
   });
@@ -242,7 +245,7 @@ export function TableDetail({
                   <circle cx={s.at.x} cy={s.at.y} r={0.5 * den} fill={INK} />
                   <circle cx={b.x} cy={b.y} r={r} fill="#ffffff" stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />
                   <text x={b.x} y={b.y} textAnchor="middle" dominantBaseline="central" fontSize={2.8 * den} fontWeight={700} fontFamily="Assistant, sans-serif" fill={INK} className="nums">
-                    {markOf.get(s.p.variantId) ?? "?"}
+                    {markOf.get(markKey(s.p.variantId, ownMeasureOf(s.p))) ?? "?"}
                   </text>
                 </g>
               );

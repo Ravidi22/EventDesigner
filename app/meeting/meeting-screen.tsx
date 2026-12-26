@@ -226,9 +226,10 @@ export function MeetingScreen({ owner = false }: { owner?: boolean }) {
           </CanvasCard>
         )}
         {/* The room the client is about to be quoted for, from the inside (F-9.1): the designer's
-            /scene tab in its meeting frame — it opens in the client view (the free camera and the
-            client's bar, the panel put away); "תצוגת לקוח" off brings the designer's panel back. It edits nothing, so there is nothing for guarded() to keep
-            the designer from leaving with unsaved. Only in a flow that turned it on (DEFAULT_FLOW
+            /scene tab in its meeting frame, which is the client view and nothing else (the free
+            camera and the client's bar; no "תצוגת לקוח" to turn off, no panel, no saving a viewpoint
+            — EVE-176 follow-up). It edits nothing, so there is nothing for guarded() to keep the
+            designer from leaving with unsaved. Only in a flow that turned it on (DEFAULT_FLOW
             does not list it). */}
         {step.id === "scene" && event && (
           <CanvasCard>

@@ -15,6 +15,7 @@ import { withRail, type Rail } from "../studio/rail";
 import { cleanBorder, sameBorder, type Border } from "../catalog/border";
 import { CLOTH_PARTS, patchCloth, sameCloth as sameClothSpec, type ClothPart, type ClothSpec } from "../catalog/cloth";
 import { cleanAisle, type AislePlacement } from "../catalog/aisle";
+import { cleanPlacedHeight } from "./placed-size";
 
 /** Two small plain objects, key order aside. */
 const sameJson = (x: object, y: object) => {
@@ -151,6 +152,10 @@ export type Action =
   // null = back to the catalog's size — the field goes, rather than a copy of the catalog's number
   // staying behind to go stale the day the catalog row is edited.
   | { type: "resizePlacement"; id: string; sizeMm: { widthMm: number; depthMm: number } | null }
+  // How tall THIS copy is (Placement.heightMm, EVE-177 — ./placed-size.ts `heightEdit` builds the
+  // number): whole centimetres; null = back to its catalog row's height, the field gone. One field
+  // typed, one entry; the same height again is no edit.
+  | { type: "setPlacementHeight"; id: string; heightMm: number | null }
   // A rug's sides curved (Placement.bows). null, or every side straight, takes the field away.
   | { type: "setPlacementBows"; id: string; bows: [number, number, number, number] | null }
   // A rug's corners rounded (Placement.corners). null, or every corner square, takes the field away.
@@ -810,6 +815,15 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
           return rest;
         }),
       };
+    case "setPlacementHeight": {
+      const h = cleanPlacedHeight(action.heightMm);
+      const p = doc.placements.find((x) => x.id === action.id);
+      if (!p || (p.heightMm ?? null) === h) return doc;
+      const { heightMm: _old, ...rest } = p;
+      void _old;
+      const next: Placement = h === null ? rest : { ...rest, heightMm: h };
+      return { ...doc, placements: doc.placements.map((x) => (x.id === action.id ? next : x)) };
+    }
     case "setPlacementBows":
       return {
         ...doc,
@@ -1010,8 +1024,13 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
     case "copyDressing": {
       const source = doc.placements.filter((p) => p.layer === "table" && p.tableId === action.fromTableId);
       const targets = action.toTableIds.filter((id) => id !== action.fromTableId && doc.tables.some((t) => t.id === id));
-      const fromArranged = doc.tables.find((t) => t.id === action.fromTableId)?.arranged;
-      return wearDressing(doc, source, fromArranged, targets, action.mode, action.replaces);
+      const fromTable = doc.tables.find((t) => t.id === action.fromTableId);
+      // A קאנט's block side pick names sides of ITS block's outline: kept onto a table of that block,
+      // let go of onto any other — the reducer has no footprints to compare outlines by (EVE-190;
+      // the studio's carries do: carryKantPick, block-kant.ts).
+      const own = (id: string) => !!fromTable?.groupId && doc.tables.find((t) => t.id === id)?.groupId === fromTable.groupId;
+      const kept = wearDressing(doc, source, fromTable?.arranged, targets.filter(own), action.mode, action.replaces);
+      return wearDressing(kept, source.map(withoutBlockPick), fromTable?.arranged, targets.filter((id) => !own(id)), action.mode, action.replaces);
     }
 
     case "wearItems": {
@@ -1410,12 +1429,25 @@ function foldBorder(p: Placement): Placement {
   return { ...rest, cloth: { ...p.cloth, contour: { ...was, ...p.cloth?.contour } } };
 }
 
+/** A placement less a קאנט's block side pick (Placement.blockSides, EVE-190): what a copy carries to
+ *  a table where no outline can be compared (the same object when it has none). */
+function withoutBlockPick(p: Omit<Placement, "id" | "tableId">): Omit<Placement, "id" | "tableId"> {
+  if (!("blockSides" in p) && !("blockSidesTurns" in p)) return p;
+  const { blockSides: _sides, blockSidesTurns: _turns, ...rest } = p;
+  void _sides;
+  void _turns;
+  return rest;
+}
+
 function spreadOverTables(
   doc: DesignDocumentContent,
   tables: DesignTable[],
-  placement: Omit<Placement, "id" | "tableId">,
+  given: Omit<Placement, "id" | "tableId">,
   replaces?: string[],
 ): DesignDocumentContent {
+  // One item onto many tables: a block side pick names sides of one block's outline, and no caller
+  // sends one (EVE-190) — nor is one spread, whatever an action says.
+  const placement = withoutBlockPick(given);
   const swap = new Set(replaces ?? []);
   const targets = new Set(tables.map((t) => t.id));
   const added: Placement[] = [];
@@ -1499,10 +1531,14 @@ export function dispatchAll(h: History, actions: readonly Action[]): History {
  *  whose first frame pushed nothing would amend every later frame into the edit BEFORE it, so one
  *  Ctrl+Z would take back both. Every later frame rewrites that entry. `actions` are one frame's
  *  edits: several tables, a block's cloths. `gestureEnd` drops the entry again if the whole drag
- *  changed nothing. */
+ *  changed nothing. The studio's canvas drags open theirs here too (lib/studio/sketch-history.ts).
+ *
+ *  An opening frame that changes nothing keeps the redo list: nothing is done yet, and the entry may
+ *  yet be dropped (a press that never moved anything, right after a Ctrl+Z, used to lose Ctrl+Y). The
+ *  first frame that changes something clears it, as any edit does. */
 export function gestureFrame(h: History, actions: readonly Action[], open: boolean): History {
   const next = actions.reduce((doc, a) => apply(doc, a), h.present);
-  if (!open) return { present: next, past: [...h.past, h.present], future: [] };
+  if (!open) return { present: next, past: [...h.past, h.present], future: next === h.present ? h.future : [] };
   return next === h.present ? h : { ...h, present: next, future: [] };
 }
 

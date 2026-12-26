@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { amend, dispatch, initHistory, type Action, type History, type RetypedTable } from "@/lib/design-document/actions";
 import { designWrites } from "@/lib/studio/colour-writes";
-import { settled, sketchEdits } from "@/lib/studio/sketch-history";
-import { dropOrphanPerches } from "@/lib/design-document/perch";
+import { sketchEdits } from "@/lib/studio/sketch-history";
+import { prunePerches } from "@/lib/design-document/perch";
 import { keepTouching, typedWidth } from "@/lib/design-document/edge-touch";
 import { deleteSketchTemplate, fetchSketchTemplateContent, fetchSketchTemplates, saveSketchTemplate, setSketchPhoto } from "@/lib/studio/sketch-actions";
 import { uploadFile } from "@/lib/files/upload";
@@ -125,7 +125,9 @@ import { heldPieces, keepDeckPick } from "@/lib/studio/deck-move";
 import { crossesWalls, wallPolylines } from "@/lib/studio/wall-clip";
 import { WALL_HUG_MM } from "@/lib/design-document/stage";
 import { catalogBox, clampSize, footprintBounds, resizeAxes, resizeSpecOf, sizedFootprint } from "@/lib/studio/footprint";
-import { chipBox, dressBlockOf, dressingSpots, kantRunIn, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
+import { hasOwnHeight, heightEdit, ownHeightOf, ownSizeOf, placedHeightMm, sizeEdit } from "@/lib/design-document/placed-size";
+import { KANT_LOOK, chipBox, dressBlockOf, dressingSpots, kantRunIn, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
+import { carryKantPick } from "@/lib/design-document/block-kant";
 import { arrange, clampToTable, fromTableFrame, spineOf, toTableFrame, type ArrangeKind, type TableBox } from "@/lib/design-document/dressing";
 import { alongRuns, runsParam, spanAlong } from "@/lib/studio/spine";
 import { blockTableBox } from "@/lib/design-document/block";
@@ -159,7 +161,7 @@ import { HintPill, HintRow, SavePill, ViewCluster } from "@/components/canvas-ch
 import { Menu } from "@/components/menu";
 import { ProductDrawer, blankProduct } from "../catalog/product-drawer";
 import { clipOf, compositeShell, fromSelection, isTableSet, settingRow } from "@/lib/catalog/composition";
-import { Inspector, type BenchPanel, type BenchPatch, type BenchSidePatch, type EdgeKindId, type InspectorProps, type LockPanel, type StageEdgeRow, type StageGroupPanel, type StagePanel, type SwapPanel } from "./inspector";
+import { Inspector, type BenchPanel, type BenchPatch, type BenchSidePatch, type EdgeKindId, type HeightPanel, type InspectorProps, type LockPanel, type SizePanel, type StageEdgeRow, type StageGroupPanel, type StagePanel, type SwapPanel } from "./inspector";
 import { AlignCenterVertical, BringToFront, ClipboardPaste, Copy, FlipHorizontal2, Group, Lock, LockOpen, PackagePlus, Pin, PinOff, RotateCw, ScanEye, Scissors, SendToBack, Square, Trash2, Ungroup, X } from "lucide-react";
 import { duplicateBeside, edgeClipLabel, edgeClipOf, pasteEdgeAt, type EdgeClip } from "@/lib/design-document/edge-copy";
 import { alignItems, type AlignPanel } from "./align-menu";
@@ -378,11 +380,6 @@ function sofaSidePatch(doc: DesignDocumentContent, key: "back" | "front", patch:
   return { ...rest, widthMm: at.widthMm, offsetMm: at.offsetMm || null };
 }
 
-function prunePerches(h: History): History {
-  const present = dropOrphanPerches(h.present);
-  return present === h.present ? h : { ...h, present };
-}
-
 /** The דפוס dialog's subject (EVE-148): what is applied, from which table — and, for one item, which. */
 type ApplyDialogState = { kind: ApplyWhat["kind"]; sourceId: string; placementId?: string; asBlock?: boolean };
 
@@ -460,8 +457,8 @@ export function StudioScreen({
   // --- edits, and where one gesture ends ---------------------------------------------------------
   //
   // `act` is a discrete edit, `drag` a frame of a gesture still happening (the first frame opens ONE
-  // entry and every later one amends it), `endDrag` its end (it answers whether a gesture was open),
-  // `batch` several actions as one entry; `undoStep` / `redoStep` are Ctrl+Z / Ctrl+Y and the strip's
+  // entry and every later one amends it), `endDrag` its end and what the release settles, in one
+  // update (`settleDrag`), `batch` several actions as one entry; `undoStep` / `redoStep` are Ctrl+Z / Ctrl+Y and the strip's
   // pair, and `resetHistory` a drawing read afresh. They are built in lib (`sketchEdits`,
   // lib/studio/sketch-history.ts) over this history and ONE gesture flag, which the colour picker's
   // drags share (`designWrites`), so check:studio-colour-writes and check:sketch-history replay them
@@ -2356,26 +2353,26 @@ export function StudioScreen({
    *  hold it), and folded into the gesture's own entry, so one Ctrl+Z takes the move and the lift
    *  back together. Nothing landed on anything: the history is returned untouched.
    *
-   *  Only what the gesture CHANGED is settled. The document as it stood before the gesture is the
-   *  last past entry — the first move frame opened the entry with dispatch, and a move reducer
-   *  always returns a fresh document — so the moved things' boxes are read from there and handed
-   *  over as `before`: a table the designer sent behind a stage is not brought back up by nudging
-   *  either of them, only by a new landing. */
+   *  Only what the gesture CHANGED is settled. The document as it stood before the gesture is
+   *  handed over by `endDrag` (`was`: the step under the entry the gesture's first frame opened), so
+   *  the moved things' boxes are read from there and handed to autoStack as `before`: a table the
+   *  designer sent behind a stage is not brought back up by nudging either of them, only by a new
+   *  landing. */
   const settleDrag = useCallback(
     (moved?: SelectionRef[]) => {
-      // Was the gesture still open at the release? Not when a Ctrl+Z (or Ctrl+Y, an edit, a fresh
-      // drawing) closed it and nothing moved after: then what it settles is a step of its own, or
-      // nothing, never folded into the step under the one taken back (EVE-194, `settled`).
-      const open = endDrag();
+      // The release and what it settles are ONE update (`endDrag`'s settle, `released` in
+      // lib/studio/sketch-history.ts). When the gesture has no step of its own (a Ctrl+Z, a Ctrl+Y, an
+      // edit or a fresh drawing closed it and nothing moved after, or no frame changed anything),
+      // `was` is undefined and what it settles is a step of its own, or nothing, never folded into
+      // the step under the one taken back (EVE-194). The history's steps are never read here
+      // (check:sketch-history).
       const refs = moved ? docRefs(moved) : [];
-      if (refs.length === 0) return;
-      setHistory((at) => settled(at, open, (h) => {
+      endDrag(refs.length === 0 ? undefined : (h, was) => {
         const present = h.present;
         const s = floorStack(present, classifyStack);
         const boxes = stackBoxes(present, s);
-        // Where the moved things stood before the gesture: the step under it. With none open, no
-        // gesture moved them since that step, so they stand where they are.
-        const was = open ? h.past[h.past.length - 1] : undefined;
+        // Where the moved things stood before the gesture (`was`). With no step of the gesture's
+        // own, no gesture moved them since the step under, so they stand where they are.
         const before = new Map(boxes);
         if (was) {
           const arrangedWas = arrangedStructure(plan.structure, was);
@@ -2455,7 +2452,7 @@ export function StudioScreen({
           }
         }
         return prunePerches(next);
-      }));
+      });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [endDrag, docRefs, plan.structure, stackBoxes, dressingIds],
@@ -4874,8 +4871,11 @@ export function StudioScreen({
     return () => window.removeEventListener("keydown", onKey, true);
   }, [stageTool]);
 
-  /** The size panel for one selected resizable thing (Product.resize) — a carpet keeps its own. */
-  const sizePanel = useMemo(() => {
+  /** The size panel for one selected resizable thing (Product.resize) — a carpet keeps its own — or a
+   *  placed copy typed a width × depth of its own (EVE-177, lib/design-document/placed-size.ts
+   *  ownSizeOf): a resizable row by its module and range as always, any other free-standing row in
+   *  whole centimetres (`free`). Shown at the size it is DRAWN, its drawing scale folded in. */
+  const sizePanel = useMemo((): SizePanel | null => {
     if (!sole || sole.kind === "feature") return null;
     if (sole.kind === "table") {
       const t = doc.tables.find((x) => x.id === sole.id);
@@ -4887,13 +4887,57 @@ export function StudioScreen({
     }
     const p = doc.placements.find((x) => x.id === sole.id);
     const r = p ? resolve(p.variantId) : undefined;
-    if (!p || !r || r.sizing === "stretch" || p.tableId || r.anchor !== "free" || p.rows) return null;
-    // The row's own resize, or its category's default (a banquette is laid to length): resizeSpecOf.
-    const axes = resizeAxes(r.product);
-    const spec = resizeSpecOf(r.product);
-    if (!spec || !axes) return null;
-    return { size: p.sizeMm ?? catalogBox(r.product), catalog: catalogBox(r.product), axes, spec, custom: !!p.sizeMm };
+    if (!p || !r || r.sizing === "stretch" || r.anchor !== "free" || p.rows) return null;
+    // The row's own resize, or its category's default (a banquette is laid to length): resizeSpecOf —
+    // standing on the floor, as before. On a table, and for any row with none, the copy's typed size.
+    const own = ownSizeOf(p, r.product);
+    if (!own || (p.tableId && !own.free)) return null;
+    const s = own.free ? p.scale || 1 : 1;
+    const box = p.sizeMm ?? own.catalog;
+    const size = { widthMm: Math.round(box.widthMm * s), depthMm: Math.round(box.depthMm * s) };
+    return { size, catalog: own.catalog, axes: own.axes, spec: own.spec, custom: !!p.sizeMm || s !== 1, ...(own.free ? { free: true } : {}) };
   }, [sole, doc]);
+
+  /** The one selected placed copy's own height (EVE-177, ownHeightOf): what it stands at — its drawing
+   *  scale folded in, as the room builds it — its row's, and whether it is its own. */
+  const heightPanel = useMemo((): HeightPanel | null => {
+    if (sole?.kind !== "placement") return null;
+    const p = doc.placements.find((x) => x.id === sole.id);
+    const product = p ? resolve(p.variantId)?.product : undefined;
+    if (!p || !product || !ownHeightOf(p, product)) return null;
+    // Its drawing scale is folded in where a typed measure folds it (editOwnMeasures): a copy that
+    // takes a free size — every one that takes a height, but a resizable row (which has no scale).
+    const s = ownSizeOf(p, product)?.free ? p.scale || 1 : 1;
+    return { heightMm: Math.round(placedHeightMm(p, product) * s), catalogMm: product.dimensions.heightMm ?? 0, custom: hasOwnHeight(p, product) || s !== 1 };
+  }, [sole, doc.placements]);
+
+  /** A typed height or width × depth for one placed copy (EVE-177), as ONE undo entry. Whole
+   *  centimetres; the catalog's own value, or null, takes the field away (placed-size.ts heightEdit,
+   *  sizeEdit). A copy drawn at a scale (״גודל על התוכנית״) has it folded into its measures first —
+   *  the measure left untouched kept at what it is drawn, the scale back to 100% — so the number typed
+   *  is the one that stands in the room, on the plan and on the sheets, and is what a row priced by
+   *  the m or m² bills. */
+  const editOwnMeasures = useCallback(
+    (id: string, edit: { heightMm?: number | null; size?: { widthMm: number; depthMm: number } | null }) => {
+      const p = doc.placements.find((x) => x.id === id);
+      const product = p ? resolve(p.variantId)?.product : undefined;
+      if (!p || !product) return;
+      const s = p.scale || 1;
+      const own = ownSizeOf(p, product);
+      const takesHeight = ownHeightOf(p, product);
+      const actions: Action[] = [];
+      if (s !== 1 && own?.free) {
+        const box = p.sizeMm ?? own.catalog;
+        if (!("size" in edit)) actions.push({ type: "resizePlacement", id, sizeMm: sizeEdit(p, product, { widthMm: box.widthMm * s, depthMm: box.depthMm * s }) });
+        if (takesHeight && !("heightMm" in edit)) actions.push({ type: "setPlacementHeight", id, heightMm: heightEdit(p, product, placedHeightMm(p, product) * s) });
+        actions.push({ type: "setPlacementScale", id, scale: 1 });
+      }
+      if ("heightMm" in edit && takesHeight) actions.push({ type: "setPlacementHeight", id, heightMm: heightEdit(p, product, edit.heightMm ?? null) });
+      if ("size" in edit && own) actions.push({ type: "resizePlacement", id, sizeMm: own.free ? sizeEdit(p, product, edit.size ?? null) : edit.size ? clampSize(product, edit.size) : null });
+      batch(actions);
+    },
+    [doc.placements, batch],
+  );
 
   /** The one selected STANDALONE banquette (lib/design-document/bench.ts): how it is laid, what the
    *  designer set, and whether it is in the numbering. */
@@ -4959,6 +5003,8 @@ export function StudioScreen({
   const resizeSole = useCallback(
     (size: { widthMm: number; depthMm: number } | null) => {
       if (!sole || sole.kind === "feature") return;
+      // A placed copy: its module and range, or its own whole centimetres (EVE-177).
+      if (sole.kind === "placement") return editOwnMeasures(sole.id, { size });
       const variantId =
         sole.kind === "table" ? doc.tables.find((t) => t.id === sole.id)?.variantId : doc.placements.find((p) => p.id === sole.id)?.variantId;
       const product = variantId ? resolve(variantId)?.product : undefined;
@@ -4966,7 +5012,7 @@ export function StudioScreen({
       const next = size ? clampSize(product, size) : null;
       act(sole.kind === "table" ? { type: "resizeTable", id: sole.id, sizeMm: next } : { type: "resizePlacement", id: sole.id, sizeMm: next });
     },
-    [sole, doc, act],
+    [sole, doc, act, editOwnMeasures],
   );
 
   // --- numbering ---------------------------------------------------------------------------------
@@ -5509,7 +5555,8 @@ export function StudioScreen({
         }
         const landed = landOn(doc, from, u, spot!.at, spot!.box);
         if (!landed || excepted(landed.table.id, v)) continue;
-        actions.push({ type: "addPlacement", placement: { ...wornOf(p), variantId: v, id: uid(), tableId: landed.table.id, position: landed.local } });
+        // A קאנט's block side pick goes only to a block of the same outline (EVE-190, carryKantPick).
+        actions.push({ type: "addPlacement", placement: { ...carryKantPick(doc, KANT_LOOK, p, wornOf(p), landed.table.id), variantId: v, id: uid(), tableId: landed.table.id, position: landed.local } });
         reached++;
       }
     }
@@ -5949,7 +5996,8 @@ export function StudioScreen({
 
   /** Design items to another row. The shade goes back to the new row's first: the old one's colours
    *  are not the new one's. A size typed for the old row goes too — unless both are stretched to the
-   *  plan (a rug for a rug), where the size is the room's and not the product's. */
+   *  plan (a rug for a rug), where the size is the room's and not the product's — and so does a
+   *  height typed for it (EVE-177): it was that row's copy's. */
   const replaceItems = (ids: string[], product: Product) => {
     const variantId = defaultVariantId(product);
     const keepSize = CATEGORY_BY_ID[product.category]?.sizing === "stretch";
@@ -5964,9 +6012,12 @@ export function StudioScreen({
     batch(
       items.flatMap((p): Action[] => {
         const wasBench = !!benchOf(p);
+        // BOTH stretched: a chair typed 60×60 and swapped into a rug had a typed size, not the room's.
+        const roomSize = keepSize && resolve(p.variantId)?.sizing === "stretch";
         return [
           { type: "setPlacementVariant", id: p.id, variantId },
-          ...(p.sizeMm && !keepSize && !(wasBench && toBench) ? [{ type: "resizePlacement" as const, id: p.id, sizeMm: null }] : []),
+          ...(p.sizeMm && !roomSize && !(wasBench && toBench) ? [{ type: "resizePlacement" as const, id: p.id, sizeMm: null }] : []),
+          ...(p.heightMm !== undefined ? [{ type: "setPlacementHeight" as const, id: p.id, heightMm: null }] : []),
           ...(wasBench && !toBench && p.bench ? [{ type: "setPlacementBench" as const, id: p.id, bench: null }] : []),
           ...(!wasBench && toBench ? [{ type: "setPlacementBench" as const, id: p.id, bench: { number: nextBench++ } }] : []),
           ...(!wasBench && toBench && box.depthMm < BENCH_TABLE_DEPTH_MM ? [{ type: "resizePlacement" as const, id: p.id, sizeMm: { widthMm: box.widthMm, depthMm: BENCH_TABLE_DEPTH_MM } }] : []),
@@ -6583,6 +6634,10 @@ export function StudioScreen({
     breaches,
     sizePanel,
     onSize: resizeSole,
+    heightPanel,
+    onHeight: (heightMm) => {
+      if (sole?.kind === "placement") editOwnMeasures(sole.id, { heightMm });
+    },
     spacing,
     onSpace: spaceSelection,
     stagePanel,
