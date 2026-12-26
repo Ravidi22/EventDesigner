@@ -46,6 +46,9 @@ try {
   put("components/swatchy.tsx", `import { scan } from "@/lib/colour/control-wiring";\nexport const S = () => <i>{String(scan)}</i>;\n`);
   put("lib/colour/again.ts", `export { scan } from "./control-wiring.ts";\n`);
   put("lib/colour/uses.check.ts", `import { scan } from "./control-wiring";\nconsole.log(scan);\n`);
+  // EVE-194: an `@/` path that walks up and back down names the same module.
+  put("components/sneaky.tsx", `import { scan } from "@/lib/studio/../colour/control-wiring";\nexport const S = () => <i>{String(scan)}</i>;\n`);
+  put("components/dotted.tsx", `import { scan } from "@/./lib/colour/control-wiring.ts";\nexport const D = () => <i>{String(scan)}</i>;\n`);
   const scripts = {
     "check:o": "tsx --tsconfig tsconfig.json lib/o.check.ts",
     "check:p": "tsx lib/p.ts",
@@ -79,6 +82,7 @@ try {
   assert(about("app/(app)/s.check.ts").length === 0 && !problems.some((p) => p.includes("check:s")), "a quoted path (a route group's parentheses) is read as the file it names");
   assert(about("components/swatchy.tsx").some((p) => p.includes("node-only")), "a component importing a node-only module (by @/) is caught");
   assert(about("lib/colour/again.ts").some((p) => p.includes("node-only")), "…and a module re-exporting it by a relative path");
+  assert(about("components/sneaky.tsx").some((p) => p.includes("node-only")) && about("components/dotted.tsx").some((p) => p.includes("node-only")), "…and one named by an `@/` path that walks up and back down (`@/lib/studio/../colour/…`, `@/./lib/…`)");
   assert(about("lib/colour/uses.check.ts").length === 0 && about("lib/colour/control-wiring.ts").length === 0, "…but a check may import it, and it is no problem itself");
 } finally {
   rmSync(dir, { recursive: true, force: true });

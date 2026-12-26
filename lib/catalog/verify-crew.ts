@@ -293,6 +293,33 @@ async function main() {
       const [row] = await database.select({ stockQty: products.stockQty }).from(products).where(eq(products.id, published[0].id));
       check(`${who} is refused a count on the supplier's own row, by a throw`, out instanceof Error && /only a studio's catalog keeps a stock count/.test(out.message) && row.stockQty === null, said({ out, row }));
     }
+    // …nor a VENUE's (EVE-196): the action asks whether the business is a studio, not whether it is a
+    // supplier, so a venue's own owned row is refused the same way, for its owner as for its crew.
+    console.log("a venue keeps no stock count either (EVE-196)");
+    const hallRow = product("שולחן של האולם (בדיקת צוות)", { stockKind: "owned" } as Partial<Product>);
+    await database.insert(products).values(toProductRow(hallRow, VENUE_ORG));
+    for (const [who, id] of [["a venue's owner", venueOwner], ["a venue's crew", venueCrew]] as const) {
+      const out = await as(id, () => saveStockCount(hallRow.id, 9));
+      const [row] = await database.select({ stockQty: products.stockQty }).from(products).where(eq(products.id, hallRow.id));
+      check(`${who} is refused a count on the venue's own row, by a throw`, out instanceof Error && /only a studio's catalog keeps a stock count/.test(out.message) && row.stockQty === null, said({ out, row }));
+    }
+
+    // Who asks comes before what is asked (EVE-196), as in every other action: a signed-out count of 2.5
+    // is refused by a throw, never answered with the Hebrew `{ error }` a signed-in person can correct.
+    // (Signed out here = no person at all: the script's stand-in for a request with no cookie.)
+    console.log("a signed-out count is refused before it is read (EVE-196)");
+    const [beforeOut] = await database.select({ stockQty: products.stockQty }).from(products).where(eq(products.id, cloth.id));
+    for (const count of [2.5, -1, 12] as const) {
+      let out: unknown;
+      try {
+        out = await saveStockCount(cloth.id, count);
+      } catch (e) {
+        out = e instanceof Error ? e : new Error(String(e));
+      }
+      check(`a signed-out count of ${count} is refused by a throw, not answered with { error }`, out instanceof Error, said(out));
+    }
+    const [afterOut] = await database.select({ stockQty: products.stockQty }).from(products).where(eq(products.id, cloth.id));
+    check("…and the count is as it was", afterOut.stockQty === beforeOut.stockQty, said({ beforeOut, afterOut }));
 
     // ── 4. Crew deletes events; the books still refuse ───────────────────────────────────────────
     console.log("crew deletes events (Ravid, 2026-12-25)");

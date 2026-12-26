@@ -14,26 +14,26 @@ paths:
 Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title; read it first.
 
 - **THE SHELL (2026-11-09, the user's claude.ai/design board "Studio + Halls - Anatomy"; spec docs/superpowers/specs/2026-11-09-studio-halls-shell-design.md, top bar option 1b — "everything floats").** No header, no document ⋯, never a venue chip.
-  - `Inspector` (inspector.tsx) is rendered TWICE from ONE `inspectorProps` object (`part="bar"`, `part="groups"`); a new prop needs a home in the bar, a group or the ⋯.
+  - `Inspector` is rendered TWICE from ONE `inspectorProps` object (`part="bar"`, `part="groups"`); a new prop needs a home in the bar, a group or the ⋯.
   - A Popover is a picker or a menu; FIELDS live in groups. Toggles wear ONE look (`segmentClass`), never a filled violet chip.
-  - The swap picker's list (`SwapList`, inspector.tsx) is a `VirtualSectionList` of memo'd `SwapRow`s, never a plain map of all rows.
+  - The swap picker's list (`SwapList`) is a `VirtualSectionList` of memo'd `SwapRow`s, never a plain map.
   - The user asked: the 3D toggle NAMED "תלת־ממד", the DOCUMENT groups ABOVE the list, the tool cards at the HEAD of the rail, no venue features in the list.
   - The panel is HELD during a canvas drag (`HoldWhileDragging`); Escape is field-first (`escapeLeavesField`); `mode === "hall"` passes no `onDressTable`.
 
-- **The plan list's four plane headings are ONE rule, and the second plane is "עיצוב שולחן" (2026-10-31, the user: "redesign the layer visibility… שולחן / שולחנות — change to עיצוב"; moved from the toolbar's `PlaneRail` into the end panel's list on 2026-11-10 — the toolbar and the rail are deleted).** `PanelListHeading`: two presses, never one for both — the LABEL works in that plane only, the EYE shows/hides (never a hover reveal, never `text-faint`). Labels live only in `PLANES` (`lib/studio/planes.ts`); the catalog's `LAYER_LABEL` stays "שולחן".
+- **The plan list's four plane headings are ONE rule, and the second plane is "עיצוב שולחן" (2026-10-31, the user: "redesign the layer visibility… שולחן / שולחנות — change to עיצוב"; moved from the toolbar's `PlaneRail` into the end panel's list on 2026-11-10 — the toolbar and the rail are deleted).** `PanelListHeading`: two presses, never one for both: the LABEL works in that plane only, the EYE shows/hides (never a hover reveal, never `text-faint`). Labels live only in `PLANES` (`lib/studio/planes.ts`); the catalog's `LAYER_LABEL` stays "שולחן".
 
 - **Every selection on the sketch reads in ONE order — in the quick bar and in the groups — and rare verbs live in ONE "…"** Quick bar: at most three numbers → at most one mode verb → `QuickTail` (⋯ last); the angle is `QuickTurn`, never a group. Every group has a mandatory `summary`, warn ones first. The "…" is `moreOf`, same sections, same order on every kind, never a rare verb's own icon on a bar.
 
-- **Saved sketches are rows, not a settings list (`sketch_templates`, `lib/studio/sketch-actions.ts`).** `adoptSketch` (`lib/studio/sketches.ts`, `check:sketches`) drops drapes and feature arrangements in another venue. The meeting's `app/meeting/sketch-pick-stage.tsx` draws AND writes the filtered document.
+- **Saved sketches are rows, not a settings list (`sketch_templates`, `lib/studio/sketch-actions.ts`).** `adoptSketch` (`lib/studio/sketches.ts`, `check:sketches`) drops drapes and feature arrangements in another venue. `app/meeting/sketch-pick-stage.tsx` draws AND writes the filtered document.
 
-- **The floor stack settles itself after a drag (`autoStack`, `lib/design-document/stacking.ts`).** The smaller thing stands on the bigger, in the drag's undo entry. Only a NEW landing lifts, on top (`landOnTop`); a standing pair with a stored `order` (`StackEntry.ordered`) is left alone. `check:stacking`. A rug never rises over a stage alone (`liftsOnto`; stages rule, EVE-124).
+- **The floor stack settles itself after a drag (`autoStack`, `lib/design-document/stacking.ts`).** The smaller thing stands on the bigger, in the drag's undo entry. Only a NEW landing lifts, on top (`landOnTop`); a standing pair with a stored `order` (`StackEntry.ordered`) is left alone. `check:stacking`. A rug never rises over a stage alone (`liftsOnto`, EVE-124).
   - `restackTo(…, boxes)` brings along what stands on the moved things ("לחזית"); "לאחור" carries nothing, and a thing deliberately sent behind is never cargo.
 
 - **Multi-select on the sketch:** the rubber-band takes what it TOUCHES; the hall editor still encloses.
 
 - **The hall pass draws furniture only** (`shownInPass`; `categoryInPass`, lib/catalog/categories.ts). The rest, and anything on a table or a banquette, stays in the document but off the canvas, Ctrl+A and clearance. A rug is the hall pass's (the user asked): add a category to `HALL_PASS_CATEGORIES`, not a group.
 
-- **Table numbers on the sketch depend on the pass (`CanvasStage.showTableNumbers`).** Numbering reads the numbers the plan SHOWS (`shownNumbers`, `nextTableNumber`, `tableLabel`; lib/design-document/groups.ts), never raw `t.number`. `DesignTable.unnumbered` is a table without a number. Gaps between tables are edge to edge, WITHOUT the chairs.
+- **Table numbers on the sketch depend on the pass (`CanvasStage.showTableNumbers`).** Numbering reads the numbers the plan SHOWS (`shownNumbers`, `nextTableNumber`, `tableLabel`; groups.ts), never raw `t.number`. `DesignTable.unnumbered` is a table without a number. Gaps between tables are edge to edge, WITHOUT the chairs.
   - **A reserve table is named R and seats apart (EVE-175).** Also `unnumbered`; named only by `reserveLabels`; seats in `seatCount().reserve`, not `total`; packed as any table.
 
 - **A block of tables is seated round its REAL shape, in its own frame (`lib/design-document/block.ts`, `check:block`; `tableBlock` in components/footprint-shape.tsx).** `blockFrame`: the FIRST member's facing, `blockedSides` by index; `blockSeats` lays the ring, never a world-axis box.
@@ -44,7 +44,7 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
 
 - **Apply to tables in a pattern (`lib/studio/table-patterns.ts`, `check:table-patterns`, `apply-tables-dialog.tsx`).** ONE dialog, 4 kinds: pool → rhythm (`scopedPattern`) from the SOURCE; 2nd shade = other half (`shadeGroups`); map: 1 Tab stop (EVE-166); empty top → מוסיפים (EVE-183).
 
-- **A saved table design IS a table set in the catalog — "עיצובי שולחן" (2026-10-19, the user: "yes merge them").** Worn through studio-screen's `wearSet`, saved through `saveDesign` → `saveProduct` with what hangs over the table. `TableDesign` is LEGACY: nothing writes it.
+- **A saved table design IS a table set in the catalog — "עיצובי שולחן" (2026-10-19, the user: "yes merge them").** Worn through studio-screen's `wearSet`, saved through `saveDesign` → `saveProduct` with what hangs over it. `TableDesign` is LEGACY: nothing writes one.
 
 - **A grouped table is dressed AS ITS BLOCK (2026-10-17, the user: "focus on grouped tables should focus on all grouped").** `dressingIds` is every member; items move in the BLOCK's frame (`arrangeOnTables`). `dressing` is the ACTIVE member's id while the SELECTION stays the whole block; never select the member alone.
 
@@ -58,6 +58,7 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
   - **A block dressed alike wears ONE cloth (EVE-131)**: `blockCloth`/`blockClothOf`, drawn once over `blockOutline`, members draw no fall or crease. Drawing only; covers stay per table.
   - A קאנט: ONE band round `blockOutline`, metres billed once (`kantRunIn`, EVE-160); `toggleKantSide`.
   - **A block a little out of true is ONE outline (EVE-188)**: slits under 30 mm close on every union (`tablesAsOne`); `strictSeams` never for stages or rugs.
+  - Its look, or a selection's, writes only the changed field (EVE-193/197): `patchTableStyles` (own keys; `{}` is none), `tableLook` (DRAWN widths), `designWrites` (new target, new step); rules/ui-design-system.md.
 
 - **Where a design item lands is decided by what is UNDER the pointer, before any snap (2026-10-17, the user: "when dragging a design it snaps to another table / also when clicking").** `CarriedItem.landing` (`landingOf`, drag-payload.ts): "table"/"wall"/"hang" items reach `dropProduct` and the armed click at the RAW point. Table hit-tests use the drawn outline (`pointOnTable`/`tableUnder`), not the stored size. Nothing snaps before 10px of travel. A press on an item on a table drags the TABLE.
   - A chandelier takes the pointer by its whole body only when selected or its plane is active (`grabbable`); else a press drags the table under it.
@@ -70,17 +71,17 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
   - `removeTable` unlinks (the item stays, free); the clipboard copies a table's ceiling with it and remaps `over`.
 
 - **Things are spread along a table's SPINE (`lib/studio/spine.ts`, `check:spine`).** `footprintSpine(f)` is derived from the drawing, never a second spine field on a row. Every run of pendants goes through `layHung`.
-  - A BLOCK's run goes through its MEMBERS, never its outline's ridge (`blockSkeleton`, block.ts, `check:block`; EVE-120): spine + ARMS (a T, a cross; Ravid: "every arm"), shared by `alongRuns`/`runsParam`. A block's `TableBox` comes only from `blockTableBox` (arms only when `fromMembers`).
+  - A BLOCK's run goes through its MEMBERS, never its outline's ridge (`blockSkeleton`, `check:block`; EVE-120): spine + ARMS (a T, a cross; Ravid: "every arm"), shared by `alongRuns`/`runsParam`. A block's `TableBox` comes only from `blockTableBox` (arms only when `fromMembers`).
 
 - **Venue features move in a sketch only when `featureMovable(f)`** (`StructureFeature.movable`; absent = bars and stages). Fixed features take no pointer and ignore a stored `doc.features` offset. Never write a sketch's move back to the venue.
 
 - **A block of chairs in rows is ONE placement of a real chair (`Placement.rows`, `lib/design-document/chair-rows.ts`, `check:chair-rows`; 2026-10-17, the user: "add chairs like this for the canopy — rows of chairs, the rows and how many in a row editable").** `setChairRows` writes `rows` AND `quantity = rows × perRow`, never one without the other. Deliberately NOT in the seating readout nor the quote's chairs section.
 
 - **The evaluation notes round (2026-11-30; spec docs/superpowers/specs/2026-11-30-eval-notes-design.md, plan …/plans/2026-11-30-eval-notes.md; Ravid's five notes after a test evaluation).**
-  - Arrows move the SELECTION (`arrowDelta`, lib/studio/nudge.ts, `check:nudge`: 10cm, Shift 50cm, Alt 1cm, screen direction).
-  - `chairLookOf(table)` (lib/catalog/chairs.ts, `check:chairs`) is the ONE reader of a table's chair; never call `seatsAround` on a table without it; surfaces read `tableSeats`/`tableHold`. A table set carries the chair by `carryChair`, a דפוס by `patternChair`; the default is `markDefaultChair`'s (EVE-140).
+  - Arrows move the SELECTION (`arrowDelta`, `check:nudge`: 10cm, Shift 50cm, Alt 1cm, screen direction).
+  - `chairLookOf(table)` (`check:chairs`) is the ONE reader of a table's chair; never call `seatsAround` on a table without it; surfaces read `tableSeats`/`tableHold`. A table set carries the chair by `carryChair`, a דפוס by `patternChair`; the default is `markDefaultChair`'s (EVE-140).
 
-- (Same round, the copy gap.) **150cm:** a copied table lands 150cm beside its original, edge to edge (`pasteOffset`, `TABLE_COPY_GAP_MM`, lib/studio/clipboard.ts); a CUT's paste keeps the small step.
+- (Same round, the copy gap.) **150cm:** a copied table lands 150cm beside its original, edge to edge (`pasteOffset`, `TABLE_COPY_GAP_MM`, clipboard.ts); a CUT's paste keeps the small step.
 
 - **A composite placed on the sketch is ONE thing until ״פירוק״ (EVE-125; `lib/design-document/composites.ts`, `check:composites`).**
   - `doc.composites` + `compositeId` on the members, never a `DesignGroup` (a member keeps its block's `groupId`). An item on a table is never tagged; it rides its table.

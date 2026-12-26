@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { PackagePlus, Plus } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
-import { remapShadeKeys } from "@/lib/catalog/finish";
+import { productCopy } from "@/lib/catalog/product-copy";
 import { CATEGORIES } from "@/lib/catalog/categories";
 import { useCatalog } from "@/lib/catalog/use-catalog";
 import {
@@ -129,30 +129,11 @@ export function CatalogScreen({
     if (editing?.id === target.id) setEditing(null);
     void deleteProduct(target.id);
   };
-  // Fresh id for the product AND every variant — a duplicate must never alias the original's
-  // variant ids, or isPlacedAnywhere (lib/catalog/actions.ts) would treat it as already placed
-  // just because the original happens to be. And a copy is a NEW row of the studio's own (QA PR-14):
-  // private until published (a supplier's copy used to go public at once), not a marketplace copy (no
-  // source to offer a price from), not counted on the shelf (the count was the original's).
-  // Every shade-keyed map of its appearance follows the new shade ids (DECIDE 29, lib/catalog/
-  // finish.ts remapShadeKeys) — else the copy's black chair lost its black cushion.
+  // A copy is a NEW row of the studio's own, saved at once: fresh ids, its shades' looks re-keyed, and
+  // not public, not a marketplace copy, not counted on the shelf. lib/catalog/product-copy.ts builds
+  // it, for the studio's rail too (EVE-196).
   const duplicateProduct = (p: Product) => {
-    const id = crypto.randomUUID();
-    const variants = p.variants.map((v) => ({ ...v, id: crypto.randomUUID() }));
-    const shadeIds: Record<string, string> = { [p.id]: id };
-    p.variants.forEach((v, i) => (shadeIds[v.id] = variants[i].id));
-    const copy: Product = {
-      ...p,
-      id,
-      name: `${p.name} (עותק)`,
-      variants,
-      appearance: p.appearance && remapShadeKeys(p.appearance, shadeIds),
-      visibility: undefined,
-      sourceProductId: undefined,
-      sourceOrgId: undefined,
-      stockQty: undefined,
-    };
-    void save(copy);
+    void save(productCopy(p, crypto.randomUUID(), () => crypto.randomUUID()));
   };
 
   const importCsv = async (file: File | undefined) => {
