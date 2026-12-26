@@ -31,17 +31,17 @@ export function ViewAsBand({ orgName, endsAt }: { orgName: string; endsAt: strin
   }, [endsAt, leave]);
 
   return (
-    <section aria-label="צפייה בלבד" className="no-print flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 bg-ink px-6 py-2.5 text-surface">
-      <Eye className="h-[18px] w-[18px] shrink-0 text-gold" strokeWidth={1.6} aria-hidden />
+    <section aria-label="צפייה בלבד" className="no-print flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 bg-cta px-6 py-2.5 text-on-cta">
+      <Eye className="h-[18px] w-[18px] shrink-0" strokeWidth={1.6} aria-hidden />
       <p className="text-sm font-bold">צפייה בלבד · {orgName}</p>
-      <p className="text-[13px] text-faint">כל שינוי חסום, ושום דבר לא נשלח. הצפייה נרשמת ביומן הפעולות של העסק.</p>
+      <p className="text-[13px] text-on-cta/85">כל שינוי חסום, ושום דבר לא נשלח. הצפייה נרשמת ביומן הפעולות של העסק.</p>
       <span className="flex-1" />
-      <p className="nums text-[13px] text-faint">{left > 0 ? (left === 1 ? "נותרה דקה אחת" : `נותרו ${left} דק׳`) : "הצפייה הסתיימה"}</p>
+      <p className="nums text-[13px] text-on-cta/85">{left > 0 ? (left === 1 ? "נותרה דקה אחת" : `נותרו ${left} דק׳`) : "הצפייה הסתיימה"}</p>
       <button
         type="button"
         onClick={leave}
         disabled={leaving}
-        className="rounded-pill border border-faint/60 px-4 py-1.5 text-[13px] font-bold text-surface transition-colors hover:bg-surface/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:opacity-50"
+        className="rounded-pill border border-on-cta/50 px-4 py-1.5 text-[13px] font-bold text-on-cta transition-colors hover:bg-on-cta/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-cta disabled:opacity-50"
       >
         יציאה מצפייה
       </button>

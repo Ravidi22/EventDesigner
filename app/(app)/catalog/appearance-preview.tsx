@@ -94,7 +94,7 @@ function PreviewDrawn({ product, className }: { product: Product; className?: st
     return (
       <svg viewBox="-1400 -700 2800 1400" className={"text-ink-soft " + (className ?? "")} role="img" aria-label="תצוגה מקדימה של המראה על התוכנית">
         <rect x={-1200} y={-160} width={2400} height={320} fill={colour} stroke="currentColor" strokeOpacity={0.5} strokeWidth={1} vectorEffect="non-scaling-stroke" />
-        <DrapePleats lengthMm={2400} depthMm={320} ink={isDark(colour) ? "#ffffff" : "var(--color-ink)"} opacity={isDark(colour) ? 0.5 : 0.35} style={curtainStyleOf(product)} />
+        <DrapePleats lengthMm={2400} depthMm={320} ink={isDark(colour) ? "#ffffff" : "var(--color-item-ink)"} opacity={isDark(colour) ? 0.5 : 0.35} style={curtainStyleOf(product)} />
       </svg>
     );
   }

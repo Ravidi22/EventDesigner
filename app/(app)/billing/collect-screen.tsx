@@ -82,7 +82,7 @@ function RowView({ row, today, onVerb }: { row: CollectRow; today: string; onVer
     { label: "פתיחת האירוע", onSelect: () => router.push(`/dashboard?event=${e.id}`), separated: true },
   ];
   return (
-    <li className="grid grid-cols-1 items-center gap-x-3 gap-y-2 rounded-md border border-border bg-surface px-4 py-3 md:grid-cols-[minmax(0,1fr)_140px_120px_auto]">
+    <li className="grid grid-cols-1 items-center gap-x-3 gap-y-2 rounded-lg card px-4 py-3 md:grid-cols-[minmax(0,1fr)_140px_120px_auto]">
       <div className="min-w-0">
         <Link href={`/dashboard?event=${e.id}`} className="text-sm font-bold text-ink hover:text-accent-hover">
           {e.clientName}
@@ -310,7 +310,7 @@ export function CollectScreen({ data }: { data: Collections | Promise<Collection
 function FlowAside({ flow }: { flow: ReturnType<typeof cashFlow> }) {
   const max = Math.max(1, ...flow.months.map((m) => Math.max(m.incoming, m.outgoing)));
   return (
-    <aside className="w-full shrink-0 self-start rounded-md border border-border bg-surface lg:sticky lg:top-0 lg:w-[300px]">
+    <aside className="w-full shrink-0 self-start rounded-lg card lg:sticky lg:top-0 lg:w-[300px]">
       <div className="px-[18px] pb-2 pt-3.5">
         <h3 className="text-[15px] font-bold text-ink">תזרים צפוי</h3>
         <p className="mt-0.5 text-xs text-muted">{flow.months.length} החודשים הקרובים</p>
@@ -372,7 +372,7 @@ function CollectSkeleton() {
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start" aria-hidden>
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="grid grid-cols-[minmax(0,1fr)_140px_120px_160px] items-center gap-3 rounded-md border border-border bg-surface px-4 py-3" data-row-skeleton>
+          <div key={i} className="grid grid-cols-[minmax(0,1fr)_140px_120px_160px] items-center gap-3 rounded-lg card px-4 py-3" data-row-skeleton>
             <div>
               <div className="text-sm font-bold">
                 <SkeletonText width="8rem" />
@@ -388,7 +388,7 @@ function CollectSkeleton() {
           </div>
         ))}
       </div>
-      <div className="h-80 w-full shrink-0 rounded-md border border-border bg-surface lg:w-[300px]" />
+      <div className="h-80 w-full shrink-0 rounded-lg card lg:w-[300px]" />
     </div>
   );
 }

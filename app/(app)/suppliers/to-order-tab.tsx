@@ -70,7 +70,7 @@ type Filter = "all" | "send" | "waiting" | "confirmed" | "unsourced";
 
 // ── Pieces ─────────────────────────────────────────────────────────────────────────────────────
 
-const CARD = "overflow-hidden rounded-md border border-border bg-surface";
+const CARD = "overflow-hidden rounded-lg card";
 const ROW = "border-b border-border-soft last:border-0";
 
 function SectionTitle({ children, count, hint }: { children: ReactNode; count: number; hint?: string }) {
@@ -330,7 +330,7 @@ const STEP: Record<Step, { bar: string; word: string }> = {
 function EventsAside({ progress, selected, onSelect, stock }: { progress: EventProgress[]; selected: string; onSelect: (id: string) => void; stock: StockLine[] }) {
   const short = stock.filter((s) => s.shortfall !== undefined).slice(0, 3);
   return (
-    <aside className="flex w-full shrink-0 flex-col self-start rounded-md border border-border bg-surface lg:sticky lg:top-0 lg:w-[300px]">
+    <aside className="flex w-full shrink-0 flex-col self-start rounded-lg card lg:sticky lg:top-0 lg:w-[300px]">
       <div className="flex items-baseline gap-2 px-4 pb-2.5 pt-3.5">
         <h3 className="text-sm font-bold text-ink">לפי אירוע</h3>
         <span className="text-xs text-muted">אירועים מאושרים בטווח</span>
@@ -423,7 +423,7 @@ function SetupLine({ setup, report }: { setup: ProcurementSetup | null; report: 
   if (setup && setup.uncounted > 0) parts.push({ text: `${setup.uncounted} פריטי מחסן לא נספרו`, href: "/catalog?sourcing=uncounted", action: "לספור" });
   if (parts.length === 0) return null;
   return (
-    <p className="mb-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-border bg-surface px-4 py-2 text-sm text-ink-soft" role="status">
+    <p className="mb-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg card px-4 py-2 text-sm text-ink-soft" role="status">
       <ListChecks className="h-4 w-4 shrink-0 text-accent" strokeWidth={2} />
       <span className="font-bold text-ink">לסידור:</span>
       {parts.map((p, i) => (
@@ -669,7 +669,7 @@ export function ToOrderTab({
         </p>
       )}
       {notice && (
-        <p className="mb-3.5 rounded-md border border-border bg-surface px-4 py-2.5 text-sm text-ink-soft" role="status">
+        <p className="mb-3.5 rounded-lg card px-4 py-2.5 text-sm text-ink-soft" role="status">
           {notice}
         </p>
       )}
@@ -688,7 +688,7 @@ export function ToOrderTab({
           <div className="flex min-w-0 flex-1 flex-col gap-2.5">
             {empty || (filter !== "all" && !((filter === "send" && sendCount) || (filter === "waiting" && waiting.length) || (filter === "confirmed" && confirmed.length) || (filter === "unsourced" && unsourced))) ? (
               nothing ? (
-                <p className="rounded-md border border-border bg-surface px-4 py-6 text-center text-sm text-muted">אין מה להזמין בטווח - כל מה שהאירועים צריכים מגיע מהמחסן.</p>
+                <p className="rounded-lg card px-4 py-6 text-center text-sm text-muted">אין מה להזמין בטווח - כל מה שהאירועים צריכים מגיע מהמחסן.</p>
               ) : (
                 <NoResults
                   title="אין כאן כלום בסינון הזה"
@@ -802,7 +802,7 @@ function ToOrderSkeletonRegion() {
         <CardSkeleton />
         <CardSkeleton />
       </div>
-      <div className="w-full shrink-0 self-start rounded-md border border-border bg-surface px-4 py-3.5 lg:w-[300px]" aria-hidden>
+      <div className="w-full shrink-0 self-start rounded-lg card px-4 py-3.5 lg:w-[300px]" aria-hidden>
         <SkeletonText width="40%" />
         {[0, 1, 2].map((i) => (
           <div key={i} className="mt-3 text-sm">

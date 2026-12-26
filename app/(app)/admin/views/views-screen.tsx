@@ -13,7 +13,7 @@ export function ViewsScreen({ rows }: { rows: ViewRow[] }) {
   return (
     <>
       <AdminTabs active="views" />
-      <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+      <div className="overflow-x-auto rounded-lg card">
         <table className="nums w-full min-w-[720px] border-separate border-spacing-0 text-sm">
           <thead>
             <tr className="text-[13px] text-ink-soft">

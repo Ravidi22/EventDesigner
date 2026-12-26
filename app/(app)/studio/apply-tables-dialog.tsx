@@ -79,7 +79,7 @@ function Step({ n, title, aside, children }: { n: number; title: string; aside?:
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
-        <span className="nums flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-ink text-[11px] font-bold text-canvas" aria-hidden>
+        <span className="nums flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-cta text-[11px] font-bold text-on-cta" aria-hidden>
           {n}
         </span>
         <h3 className="flex-1 text-sm font-bold text-ink">{title}</h3>
