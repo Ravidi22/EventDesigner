@@ -4,9 +4,12 @@
 // the same column. Three copies of a tenant check is a tenant check that will one day exist in two
 // — the same reasoning that put assertEventOwned in lib/events/ownership.ts.
 //
+// Deleting the file a write replaced is ./release.ts (removeReplacedFile): only once no row of the
+// business still names it (EVE-198), so a duplicate's photo is never taken with its original's.
+//
 // ⚠ SERVER ONLY. Not a "use server" module: it exports helpers, not endpoints, and is imported by
 // the action modules that are.
-import { fileDriver, keyFromUrl } from "./driver";
+import { keyFromUrl } from "./driver";
 import { issuedFileUrl, kindOfKey, orgOfKey, type FileKind } from "./keys";
 
 /**
@@ -59,31 +62,4 @@ export function replacedKey(previous: string | null | undefined, next: string | 
   if (!stale || orgOfKey(stale) !== organizationId) return null;
   if (next && keyFromUrl(next) === stale) return null;
   return stale;
-}
-
-/**
- * Delete the object a replaced URL used to name.
- *
- * Without this every re-upload leaves an object nothing references, on a bill nobody is watching —
- * and storage is the one cost in this architecture that grows on its own.
- *
- * BEST EFFORT, on purpose. The row already points at the new file, which is the part that matters.
- * A failed delete leaves one orphan; throwing here would report a save that plainly succeeded as
- * having failed.
- *
- * ⚠ Call it AFTER the write, with the value read BEFORE it — an upsert's RETURNING gives back the
- * new row, so the old URL has to be fetched while it is still the current one.
- */
-export async function removeReplacedFile(
-  previous: string | null | undefined,
-  next: string | null,
-  organizationId: string,
-): Promise<void> {
-  const stale = replacedKey(previous, next, organizationId);
-  if (!stale) return;
-  try {
-    await fileDriver().remove(stale);
-  } catch {
-    // orphaned; see above
-  }
 }
