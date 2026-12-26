@@ -1205,6 +1205,8 @@ export function CanvasStage({
     // A side that would pass THROUGH a partition to reach the wall beyond is no landing — nextCorner's
     // point stops at the partition. The wall it lands on never stops it, at any slant (reachesJoin).
     if (!reachesJoin(areaPts, at, walls)) return { p, hit: null };
+    // No alignment guide while a join holds (the plan's rule) — nextCorner's snap lit them.
+    ctx.endSnap();
     return { p: at, hit, ...(started && hit.target.id === started.target.id ? { start: started.ref } : {}) };
   };
   /** The close along the started room a click on this landing would make — null when it would not
