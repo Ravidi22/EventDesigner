@@ -36,6 +36,9 @@ const products: Product[] = [
   { ...base, id: "long", name: "שולחן 360×120", category: "tables", dimensions: { widthMm: 3600, depthMm: 1200, heightMm: 750 } },
   { ...base, id: "round", name: "עגול 180", category: "tables", dimensions: { widthMm: 1800, depthMm: 1800, diameterMm: 1800, heightMm: 750 } },
   { ...base, id: "round120", name: "עגול 120", category: "tables", dimensions: { widthMm: 1200, depthMm: 1200, diameterMm: 1200, heightMm: 750 } },
+  // …and two a centimetre or so deeper than the 240×120 (EVE-188: a pair of mismatched tables).
+  { ...base, id: "rect1215", name: "שולחן 240×121.5", category: "tables", dimensions: { widthMm: 2400, depthMm: 1215, heightMm: 750 } },
+  { ...base, id: "rect1220", name: "שולחן 240×122", category: "tables", dimensions: { widthMm: 2400, depthMm: 1220, heightMm: 750 } },
   { id: "kant", name: "קאנט לבן", category: "table-edges", layer: "table", priceUnit: "m", unitPrice: 50, dimensions: { widthMm: 1000, depthMm: 50, heightMm: 150 }, categoryFields: {}, styleTags: [], variants: [] },
   { id: "kant-gold", name: "קאנט זהב", category: "table-edges", layer: "table", priceUnit: "m", unitPrice: 60, dimensions: { widthMm: 1000, depthMm: 50, heightMm: 150 }, categoryFields: {}, styleTags: [], variants: [] },
   // …and one sold by the piece: a קאנט per table, whatever its sides.
@@ -74,7 +77,7 @@ const mid = (ring: Point[]) => ({ x: ring.reduce((n, q) => n + q.x, 0) / ring.le
 /** Inside a table's top (a box of w × d about its centre, turned). */
 const onTop = (t: DesignTable, p: Point) => {
   const w = t.variantId === "long" ? 3600 : t.variantId === "round" ? 1800 : 2400;
-  const d = t.variantId === "round" ? 1800 : 1200;
+  const d = t.variantId === "round" ? 1800 : t.variantId === "rect1215" ? 1215 : t.variantId === "rect1220" ? 1220 : 1200;
   if (t.variantId === "round") return Math.hypot(p.x - t.position.x, p.y - t.position.y) < 900 - 1;
   const r = (-(t.rotation ?? 0) * Math.PI) / 180;
   const x = (p.x - t.position.x) * Math.cos(r) - (p.y - t.position.y) * Math.sin(r);
@@ -613,6 +616,60 @@ console.log("- a block's picked sides carried onto other tables -");
   const copied = apply(d, { type: "copyDressing", fromTableId: "a", toTableIds: ["b", "c", "l1"], mode: "add" }) as Doc;
   const on = (tableId: string) => copied.placements.find((p) => p.variantId === "kant" && p.tableId === tableId);
   assert(JSON.stringify(on("b")?.blockSides) === JSON.stringify(k1.blockSides) && on("c")?.blockSides === undefined && on("l1")?.blockSides === undefined && on("c")?.blockSidesTurns === undefined, "copyDressing: the pick onto its own block's table, none onto another block", { b: on("b")?.blockSides, c: on("c")?.blockSides, l1: on("l1")?.blockSides });
+}
+
+// ── a block pushed together a little out of true (EVE-188) ─────────────────────────────────────
+// B turned a degree or two, a centimetre out of line, or a centimetre deeper than A. Before: 7–12 mm
+// out of line, a size apart or a turn under ~1° made no outline (a band per table, the seams billed:
+// 14.4 m), and a 2° turn made a V-notch 58 cm deep that the band ran into (13.22 m, its strips over
+// the other table's top).
+console.log("- a block pushed together a little out of true (EVE-188) -");
+{
+  /** Two 240×120s end to end, B turned `deg` about its own middle and `dy` out of line. */
+  const nearPair = (deg: number, dy = 0, b = "rect") => [table("a", "rect", 0, 0, 0, "g"), table("b", b, 2400, dy, deg, "g")];
+  const band = (tables: DesignTable[]) => {
+    const doc = docOf(tables, [kant("k1", "a"), kant("k2", "b")]);
+    const strips = drawn(doc).filter((sp) => sp.p.variantId === "kant");
+    const over = strips.flatMap(stripsInRoom).filter((ring) => tables.some((t) => onTop(t, mid(ring))));
+    return { doc, run: runOf(doc, "k1"), m: metres(doc), bands: strips.length, over: over.length };
+  };
+  for (const [what, tables, lo, hi] of [
+    ["turned 2°", nearPair(2), 12.0, 12.12],
+    ["turned −2°", nearPair(-2), 12.0, 12.12],
+    ["turned 3°", nearPair(3), 12.0, 12.15],
+    ["turned 1°", nearPair(1), 12.0, 12.08],
+    ["turned 0.5°", nearPair(0.5), 12.0, 12.05],
+    // The outline itself, to the centimetre the quote bills: 12 m and the two steps (and B's deeper end).
+    ["7 mm out of line", nearPair(0, 7), 12.005, 12.015],
+    ["9 mm out of line", nearPair(0, 9), 12.015, 12.025],
+    ["12 mm out of line", nearPair(0, 12), 12.015, 12.025],
+    ["121.5 deep beside a 120", nearPair(0, 0, "rect1215"), 12.025, 12.035],
+    ["122 deep beside a 120", nearPair(0, 0, "rect1220"), 12.035, 12.045],
+  ] as const) {
+    const r = band([...tables]);
+    assert(!!r.run.block && r.bands === 1, `B ${what}: one band round the pair`, { block: !!r.run.block, bands: r.bands });
+    assert(r.m > lo && r.m < hi, `…billed about one outline, ${lo}–${hi} m`, r.m);
+    assert(r.over === 0, "…and none of it over a table top", r.over);
+  }
+  // The room builds the 2° pair's band round the closed outline too, and the crew's card carries it once.
+  {
+    const { doc } = band(nearPair(2));
+    const out = new SceneCollector();
+    const chipsOf = (id: string) => doc.placements.filter((p) => p.tableId === id);
+    for (const t of doc.tables) dressingOf(doc, t, chipsOf, 750, true, out);
+    const bodies = out.nodes().filter((n): n is BodyNode => n.kind === "body" && n.id.startsWith("k"));
+    const at = bodies[0]?.instances[0]?.at;
+    const roomStrips = (bodies[0]?.parts ?? []).flatMap((part) => ("outline" in part && part.outline && "outline" in part.outline ? [part.outline.outline as Point[]] : [])).map((ring) => ring.map((q) => ({ x: (at?.x ?? 0) + q.x, y: (at?.y ?? 0) + q.y })));
+    assert(bodies.length === 1 && roomStrips.length > 0 && roomStrips.every((ring) => !doc.tables.some((t) => onTop(t, mid(ring)))), "the room builds the 2° pair's one band, none of it over a table top", bodies.length);
+    const kit = tableKits(doc, undefined, ctxOf(doc).absorbed).find((k) => k.units.some((u) => u.tableIds.includes("a")));
+    assert(kit?.items.find((i) => i.variantId === "kant")?.quantity === 1, "…and the crew's card carries it once", kit?.items);
+  }
+  // Where the repair stops. A deliberate angle keeps its wedge: B turned 10° leaves 10 cm at the mouth,
+  // a gap a band runs into, as before. And tables pulled 7 mm APART are two tables, a band each.
+  const ten = band(nearPair(10));
+  assert(!!ten.run.block && ten.m > 13, "turned 10°: one band, into the wedge and out, as before", ten.m);
+  const apart = band([table("a", "rect", 0, 0, 0, "g"), table("b", "rect", 2407, 0, 0, "g")]);
+  assert(!apart.run.block && near(apart.m, 14.4, 0.001), "pulled 7 mm apart: each its own band, 7.2 m each", apart.m);
 }
 
 // ── a table alone: exactly as before ────────────────────────────────────────────────────────────

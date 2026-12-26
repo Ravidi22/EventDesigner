@@ -69,12 +69,18 @@ export function SceneScreen({
   frame = "studio",
   initialProducts,
   crew = false,
+  hidden = false,
 }: {
   frame?: "studio" | "meeting";
   initialProducts?: Product[];
   /** The member is crew: they may look at the 3D but not curate it — and an export's choices are
    *  scene settings, which crew cannot save (lib/scene/actions.ts). No export doors. */
   crew?: boolean;
+  /** The host keeps this screen mounted but out of sight — the meeting's quote stage on its quote
+   *  pages (EVE-176): the viewer is HELD, as behind the export dialog (its frame loop at "never", its
+   *  programs kept compiled on this GL context, the walk keys left to the page), and a playing tour
+   *  stops. Shown again, the room is where it was: nothing is rebuilt. */
+  hidden?: boolean;
 }) {
   const { workspace, ready, failed: workspaceFailed, retry: retryWorkspace } = useEventWorkspace();
   const [warm] = useState(() => (typeof window !== "undefined" && loadProducts().length > 0 ? loadProducts() : undefined));
@@ -159,6 +165,14 @@ export function SceneScreen({
     [activeId],
   );
   const togglePlay = useCallback(() => setPlaying((p) => !p && tour.stops.length > 0), [tour.stops.length]);
+  // Put out of sight by the host, a playing tour stops (as the export does when it opens): its camera
+  // would go on moving under the held view. Adjusted while rendering, not in an effect, so the frame
+  // that hides the viewer is the frame the tour stops in.
+  const [wasHidden, setWasHidden] = useState(hidden);
+  if (hidden !== wasHidden) {
+    setWasHidden(hidden);
+    if (hidden) setPlaying(false);
+  }
   const onTourStep = useCallback((_index: number, viewpointId: string) => setChoice(chosenView(viewpointId)), []);
   const onTourEnd = useCallback(() => setPlaying(false), []);
   const onHandMove = useCallback(() => setChoice(MOVED), []);
@@ -341,7 +355,7 @@ export function SceneScreen({
             stepBackUpright={curated}
             onCamera={onCamera}
             onHandle={meeting || crew ? undefined : setHandle}
-            hidden={exportOpen}
+            hidden={exportOpen || hidden}
             // The controls are told by the strip's "מצלמה חופשית" (its title) — the viewer's own pill
             // sat under the designer's bar once the bar was there for both cameras.
             compact
