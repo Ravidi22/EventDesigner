@@ -97,6 +97,7 @@ import { seatTransform, CHAIR_D_MM, CHAIR_W_MM, type Seat } from "@/lib/studio/s
 import { measurements, type Dim, type DimKind, type Leader, type MeasureInput, type MeasureOptions, type Solid } from "@/lib/outputs/measurements";
 import { placeLabels, type Box } from "@/lib/outputs/labels";
 import { formatHang, hangHeightOf, wallRuns } from "@/lib/studio/hang";
+import { ownHeightNote } from "@/lib/design-document/placed-size";
 import { hangCentreOf, hangPointOf, hangTargetsOf } from "../studio/hang-targets";
 import { tablesPhrase, type TableKit } from "@/lib/outputs/table-kits";
 import { chairLookOf, chairOf, defaultChair, type ChairLook } from "@/lib/catalog/chairs";
@@ -705,12 +706,24 @@ export function PlacementMap({
     // Off the table it is LINKED to (Placement.over), even hanging past its rim — else what is under it.
     return { p, at, over: hangCentreOf(p, doc, hangTargets) ?? undefined, polygon, height: hangHeightOf(p, resolve(p.variantId)?.product) };
   });
-  // Each item's height beside it, placed with the figures so none lands on another.
-  const hangNotes = hung.flatMap(({ polygon, height }) => {
-    if (height === undefined) return [];
+  // Each item's height beside it, placed with the figures so none lands on another — how high it
+  // hangs, and how tall it is when THIS copy is not its row's height (EVE-177).
+  const noteUnder = (polygon: Pt[], text: string) => {
     const xs = polygon.map((q) => q.x), maxY = Math.max(...polygon.map((q) => q.y));
-    return [{ a: { x: Math.min(...xs), y: maxY }, b: { x: Math.max(...xs), y: maxY }, text: formatHang(height) }];
+    return { a: { x: Math.min(...xs), y: maxY }, b: { x: Math.max(...xs), y: maxY }, text };
+  };
+  const hangNotes = hung.flatMap(({ p, polygon, height }) => {
+    const text = [height !== undefined ? formatHang(height) : null, ownHeightNote(p, resolve(p.variantId)?.product)].filter(Boolean).join(" · ");
+    return text ? [noteUnder(polygon, text)] : [];
   });
+  // A floor copy standing at a height of its own (EVE-177): its height beside it on the sheets that
+  // measure sizes — the crew sets that bar at 1.40, not at its catalog's 1.10.
+  const ownNotes = sheet.measure?.sizes
+    ? floorItems.flatMap((p) => {
+        const text = p.stage || p.rows ? null : ownHeightNote(p, resolve(p.variantId)?.product);
+        return text ? [noteUnder(toWorld(outlineOf(placementFootprint(p)), p.position, p.rotation, p.mirrored, p.scale || 1), text)] : [];
+      })
+    : [];
   const measureInput: MeasureInput = {
     boundaries: roomZones.map((z) => z.boundary),
     walls,
@@ -1208,7 +1221,7 @@ export function PlacementMap({
             furniture={furnitureBoxes}
             shapes={[...elementShapes, ...hung.map((h) => h.polygon)]}
             roomCentre={roomCentre}
-            notes={hangNotes}
+            notes={[...hangNotes, ...ownNotes]}
           />
         </g>
         )}
@@ -2222,12 +2235,16 @@ export function KitSchedule({
                   const info = lookup(i.variantId);
                   const name = info?.variantLabel ?? productName(i.variantId) ?? "פריט";
                   return (
-                    <li key={i.variantId} className="flex items-center gap-2">
+                    <li key={`${i.variantId}:${i.own ?? ""}`} className="flex items-center gap-2">
                       {info?.imageUrl && (
                         // eslint-disable-next-line @next/next/no-img-element -- a print sheet: the file is printed as-is, not optimised for a viewport
                         <img src={info.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-sm border border-border object-cover" />
                       )}
-                      <span>{i.quantity > 1 ? `${name} ×${i.quantity}` : name}</span>
+                      <span>
+                        {i.quantity > 1 ? `${name} ×${i.quantity}` : name}
+                        {/* A copy at measures of its own (EVE-177): which, for the crew. */}
+                        {i.own && <span className="text-muted"> · {i.own}</span>}
+                      </span>
                     </li>
                   );
                 })}

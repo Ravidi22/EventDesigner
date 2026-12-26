@@ -41,6 +41,7 @@ import { carpetFootprint, carpetPolygon, carpetShape } from "@/lib/studio/cover"
 import { turn } from "./frame";
 import { isRailed } from "@/lib/studio/rail";
 import { floorStack, type StackKind } from "@/lib/design-document/stacking";
+import { placedHeightMm } from "@/lib/design-document/placed-size";
 
 /** A rug is this much higher than the floor it lies on. */
 export const RUG_MM = 12;
@@ -106,10 +107,10 @@ function stagePlatforms(id: string, p: StagePlacement, stage: StageBuild): Platf
 }
 
 /** A loose item that is something to stand on: a stage piece or a deck set down whole, or a low
- *  wide thing — a podium, a riser. Its height is its row's. */
-export function platformRow(product: Product | undefined): boolean {
+ *  wide thing — a podium, a riser. Its height is its row's, or the copy's own (`heightMm`, EVE-177). */
+export function platformRow(product: Product | undefined, heightMm?: number): boolean {
   if (!product) return false;
-  const h = product.dimensions.heightMm ?? 0;
+  const h = heightMm ?? product.dimensions.heightMm ?? 0;
   if (product.category === "stages" || product.category === "stage-decks") return h > 0;
   if (product.category !== "other") return false;
   const box = catalogBox(product);
@@ -292,12 +293,13 @@ export function elevationOf(doc: DesignDocumentContent, structure: VenueStructur
       continue;
     }
     const product = resolve(p.variantId)?.product;
-    if (!platformRow(product)) continue;
+    const height = placedHeightMm(p, product);
+    if (!platformRow(product, height)) continue;
     // A loose platform stands on what is under it (a podium on a stage).
     const outlines = footprintPolygons(placementFootprint(p), p.position, p.rotation ?? 0, !!p.mirrored, p.scale || 1);
     const samples = samplesOf(outlines);
     const base = samples.length ? floorOver(samples, (s) => s.id !== p.id) : 0;
-    for (const o of outlines) platforms.push({ id: p.id, owner: p.id, outline: o, topMm: base + (product?.dimensions.heightMm ?? 0) });
+    for (const o of outlines) platforms.push({ id: p.id, owner: p.id, outline: o, topMm: base + height });
   }
 
   const floorUnder = (outlines: readonly Point[][], selfId?: string): number => {

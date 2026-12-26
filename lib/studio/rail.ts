@@ -24,6 +24,7 @@ import { featureFootprint, type StructureFeature, type VenueStructure } from "@/
 import { pointInPolygon } from "@/lib/venues/faces";
 import { resolveSpan, spanBand, wallTrack, type WallTrack } from "./anchor";
 import { flattenEdge, footprintOutlines, sizedFootprint, type Footprint } from "./footprint";
+import { placedHeightMm } from "@/lib/design-document/placed-size";
 import { absoluteControlPoints, polygonAreaMm2 } from "./geometry";
 
 // ── The rail itself ──────────────────────────────────────────────────────────────────────────────
@@ -371,9 +372,9 @@ export function featureHost(f: StructureFeature): RailHost | null {
 
 /** A sketch item as a host: a stage by its own outline (its rim one side, as its edge items read
  *  it), anything else by its catalog footprint at the size it was stretched to. Its height is the
- *  stage's, else the row's. Null with no row to say what it is. */
+ *  stage's, else the copy's (its own, EVE-177, else the row's). Null with no row to say what it is. */
 export function placementHost(p: Placement, product: Product | undefined): RailHost | null {
-  const heightMm = p.stage?.heightMm ?? product?.dimensions.heightMm ?? 0;
+  const heightMm = p.stage?.heightMm ?? placedHeightMm(p, product);
   if (p.stage) {
     const t = ((p.rotation || 0) * Math.PI) / 180;
     const cos = Math.cos(t);

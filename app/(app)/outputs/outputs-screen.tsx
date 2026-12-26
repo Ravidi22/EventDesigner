@@ -36,7 +36,7 @@ import type { Product } from "@/lib/catalog/types";
 import { chairOf, defaultChair } from "@/lib/catalog/chairs";
 import { zoneSheets } from "@/lib/outputs/zone-sheets";
 import { kitLetters, seatingSummary, tableKits, tablesPhrase } from "@/lib/outputs/table-kits";
-import { itemLookup, measureContext } from "@/lib/outputs/lookup";
+import { itemLookup, measureContext, ownMeasureOf } from "@/lib/outputs/lookup";
 import { kantRunIn } from "@/components/footprint-shape";
 import { absorbedKant } from "@/lib/design-document/block-kant";
 import { packingList } from "@/lib/outputs/aggregate";
@@ -251,8 +251,9 @@ export function OutputsScreen({
   // the garden's plan is the same ב as on the hall's.
   // The vase each arrangement stands in is part of its kit (lib/catalog/vessel.ts), and a block's one
   // band of קאנט by the metre is in it once (EVE-160, lib/design-document/block-kant.ts absorbedKant).
+  // A copy at measures of its own (EVE-177) makes its table another kit, and its card says them.
   const kits = useMemo(
-    () => tableKits(doc, (p) => vesselOf(p, (id) => resolve(id)?.product), (p) => absorbedKant(kantRunIn(doc, p), resolve(p.variantId)?.product.priceUnit)),
+    () => tableKits(doc, (p) => vesselOf(p, (id) => resolve(id)?.product), (p) => absorbedKant(kantRunIn(doc, p), resolve(p.variantId)?.product.priceUnit), ownMeasureOf),
     [doc],
   );
   const letters = useMemo(() => kitLetters(kits), [kits]);

@@ -154,6 +154,7 @@ import { CeilingClothPopover } from "./ceiling-cloth-bar";
 import { arrangedStructure } from "@/lib/design-document/features";
 import { ArrowDownToLine, ImageUp } from "lucide-react";
 import { hangHeightOf, HANG_MAX_MM } from "@/lib/studio/hang";
+import { PLACED_HEIGHT_MAX_MM, PLACED_HEIGHT_MIN_MM, placedHeightMm } from "@/lib/design-document/placed-size";
 import { ceilingUndersideMm } from "@/lib/scene/overhead";
 import type { Point } from "@/lib/studio/hall";
 import type { Selection, SelectionRef, SpinMode } from "./canvas-stage";
@@ -587,10 +588,16 @@ export type InspectorProps = {
   onMirror?: (axis: MirrorAxis) => void;
   /** The safety distances the one selected thing is party to, by the other thing's name. */
   breaches: { other: string; distance: number; required: number }[];
-  /** Set when the one selected thing may be stretched (Product.resize). */
+  /** Set when the one selected thing may be stretched (Product.resize) — or, a placed item, typed a
+   *  width × depth of its own (EVE-177, lib/design-document/placed-size.ts ownSizeOf: `free`). */
   sizePanel: SizePanel | null;
   /** A typed size (snapped by the screen), or null for the catalog's. */
   onSize: (size: { widthMm: number; depthMm: number } | null) => void;
+  /** Set when the one selected placed item may stand at a height of its own (EVE-177, ownHeightOf):
+   *  the first number of its bar and of its ״מידות״ group. */
+  heightPanel?: HeightPanel | null;
+  /** A typed height (mm) for THIS copy, or null for its catalog row's (the screen makes it whole cm). */
+  onHeight?: (heightMm: number | null) => void;
   /** The air between the selected things now — null when they cannot all be moved. */
   spacing: Spacing | null;
   onSpace: (gapMm: number, mode: "x" | "y" | "direct") => void;
@@ -795,6 +802,8 @@ export function Inspector({
   breaches,
   sizePanel,
   onSize,
+  heightPanel,
+  onHeight,
   spacing,
   onSpace,
   stagePanel,
@@ -2160,10 +2169,21 @@ export function Inspector({
       .join(" · ");
 
     const ceiling = p.layer === "ceiling";
-    // Drawn bigger or smaller on THIS plan — unless its row has a size of its own to type (מידות), it
+    // Drawn bigger or smaller on THIS plan — unless its row has a size of its own to stretch (מידות), it
     // stretches, it hangs on a rail, it is a climb (its run follows the step it covers) or a block of
-    // chairs (its size is its rows; its chairs are drawn at their real size).
-    const scaled = !sizePanel && !stretch && !drape && !p.stage && !climb && !block && !aisle;
+    // chairs (its size is its rows; its chairs are drawn at their real size). A copy TYPED its own
+    // measures (EVE-177, `sizePanel.free`) keeps it: a typed measure folds the scale in (the screen's
+    // `editOwnMeasures`), so the two never disagree.
+    const scaled = !(sizePanel && !sizePanel.free) && !stretch && !drape && !p.stage && !climb && !block && !aisle;
+    // THIS copy's own height (EVE-177): the bar's first number, and the head of its ״מידות״ group.
+    const ownHeight = heightPanel && onHeight ? { panel: heightPanel, set: onHeight } : null;
+    const heightQuick = ownHeight ? (
+      <>
+        <QuickLead icon={MoveVertical} label="גובה (ס״מ)" />
+        <QuickNumber label="גובה הפריט (ס״מ)" min={PLACED_HEIGHT_MIN_MM / 10} max={PLACED_HEIGHT_MAX_MM / 10} value={cm(ownHeight.panel.heightMm)} onChange={(v) => ownHeight.set(v * 10)} />
+        <QuickUnit>ס״מ</QuickUnit>
+      </>
+    ) : null;
     const pct = Math.round((p.scale || 1) * 100);
     // The table it stands on, or hangs over: its focus mode is where it is moved and arranged.
     const dressOn = table ?? overTable;
@@ -2172,7 +2192,7 @@ export function Inspector({
         ? {
             own: p.hangHeightMm,
             fallback: hangHeightOf({}, r?.product),
-            underRoof: roofOf ? ceilingUndersideMm(roofOf(p.position), r?.product.dimensions.heightMm ?? 0) : undefined,
+            underRoof: roofOf ? ceilingUndersideMm(roofOf(p.position), placedHeightMm(p, r?.product)) : undefined,
             set: (mm: number | null) => onHang(p.id, mm),
           }
         : null;
@@ -2384,6 +2404,11 @@ export function Inspector({
             <QuickUnit>ס״מ</QuickUnit>
           </>,
         );
+        if (heightQuick) seg("height", heightQuick);
+      } else if (heightQuick) {
+        // A copy that may stand at its own height leads with it (EVE-177, Ravid: "height first"); its
+        // count and its drawing size are in its groups.
+        seg("height", heightQuick);
       } else if (scaled && p.quantity <= 1) {
         seg(
           "scale",
@@ -2441,8 +2466,8 @@ export function Inspector({
       climb: ["climb", "item"],
       cover: ["cover", "item"],
       rug: ["rugsize", "item"],
-      ceiling: ["hang", "item"],
-      item: ["item", "shade"],
+      ceiling: ["hang", "size"],
+      item: ["size", "item"],
     };
     const railGroup =
       !!drape &&
@@ -2637,6 +2662,20 @@ export function Inspector({
         // How high it hangs — the bar's number, with the row's height back and what the room does
         // when neither says.
         !!hang && !!hung && G("hang", ArrowDownToLine, "תלייה", hung.shown ? ltr(hung.words) : hung.words, <HangFields own={hang.own} fallback={hang.fallback} underRoof={hang.underRoof} onHang={hang.set} />),
+        // ITS ״מידות״ — a resizable row's size, and (EVE-177) any copy's own height and width × depth,
+        // height first. Each changed field has its own way back to the catalog's.
+        (!!sizePanel || !!ownHeight) &&
+          G(
+            "size",
+            Ruler,
+            "מידות",
+            <>
+              {ownHeight && <>גובה {ltr(String(cm(ownHeight.panel.heightMm)))}</>}
+              {ownHeight && sizePanel && " · "}
+              {sizePanel && ltr(sizePanel.axes.uniform ? `⌀${cm(sizePanel.size.widthMm)}` : `${cm(sizePanel.size.widthMm)}×${cm(sizePanel.size.depthMm)}`)}
+            </>,
+            <SizeFields panel={sizePanel} onSize={onSize} labels={aisle ? { width: "אורך", depth: "רוחב" } : undefined} height={ownHeight?.panel} onHeight={ownHeight?.set} />,
+          ),
         G(
           "item",
           Sparkles,
@@ -2688,14 +2727,6 @@ export function Inspector({
             <BorderPanel own={p.border} row={cleanBorder(r.product.appearance?.border)} category={r.product.category} {...colourWrites(writes, borderWrite([p.id]))} idPrefix={`border-${p.id}`} />,
           ),
         scaled && G("scale", Scaling, "גודל על התוכנית", ltr(`${pct}%`), <ScaleFields scale={p.scale || 1} onScale={(v) => onScale(p.id, v)} />),
-        !!sizePanel &&
-          G(
-            "size",
-            Ruler,
-            "מידות",
-            ltr(sizePanel.axes.uniform ? `⌀${cm(sizePanel.size.widthMm)}` : `${cm(sizePanel.size.widthMm)}×${cm(sizePanel.size.depthMm)}`),
-            <SizeFields panel={sizePanel} onSize={onSize} labels={aisle ? { width: "אורך", depth: "רוחב" } : undefined} />,
-          ),
         // A קאנט on a table: which sides it runs on (lib/catalog/kant.ts) — every side until one is
         // unticked (DECIDE 14). Its table's sides, or on a block that makes one outline, the
         // outline's (EVE-160, kantRunIn): the band one קאנט of the row draws for the whole block.
@@ -3489,6 +3520,20 @@ export interface SizePanel {
   spec: ResizeSpec;
   /** Whether it has been stretched away from the catalog's size at all. */
   custom: boolean;
+  /** A placed copy of a row with no resize of its own (EVE-177): typed only, in whole centimetres —
+   *  no handles on the plan, no module, no range to say. */
+  free?: boolean;
+  /** The plan has no handles to stretch it by (an item on a table). Absent = it has, as a resizable
+   *  row standing on the floor always had. */
+  noHandles?: boolean;
+}
+
+/** A placed copy's own height (EVE-177, lib/design-document/placed-size.ts): what it stands at, its
+ *  catalog row's, and whether it has one of its own. */
+export interface HeightPanel {
+  heightMm: number;
+  catalogMm: number;
+  custom: boolean;
 }
 
 export interface Spacing {
@@ -4020,15 +4065,58 @@ function SurfaceFields({
   );
 }
 
-/** The size fields — a table's and an item's ״מידות״ group. */
-function SizeFields({ panel, onSize, labels }: { panel: SizePanel; onSize: (size: { widthMm: number; depthMm: number } | null) => void; /** An aisle's two numbers are its length and its width across. */ labels?: { width: string; depth: string } }) {
-  const { size, catalog, axes, spec, custom } = panel;
+/** The size fields — a table's and an item's ״מידות״ group. A placed item's (EVE-177) lead with ITS
+ *  height when it may stand at one of its own (`height`), and a copy of a row with no resize of its
+ *  own (`panel.free`) is typed in whole centimetres, with no range or handles to tell of. Each field
+ *  changed has its own way back to the catalog's. */
+function SizeFields({
+  panel,
+  onSize,
+  labels,
+  height,
+  onHeight,
+}: {
+  panel: SizePanel | null;
+  onSize: (size: { widthMm: number; depthMm: number } | null) => void;
+  /** An aisle's two numbers are its length and its width across. */
+  labels?: { width: string; depth: string };
+  height?: HeightPanel | null;
+  onHeight?: (heightMm: number | null) => void;
+}) {
+  return (
+    <>
+      {height && onHeight && (
+        <PanelRow label="גובה (ס״מ)" htmlFor="placed-height">
+          <NumberField id="placed-height" decimals={0} min={PLACED_HEIGHT_MIN_MM / 10} max={PLACED_HEIGHT_MAX_MM / 10} commitOnBlur value={cm(height.heightMm)} onChange={(v) => onHeight(v * 10)} className="w-24" />
+        </PanelRow>
+      )}
+      {panel && <SizeRows panel={panel} onSize={onSize} labels={labels} />}
+      {(height || panel?.free) && <Note>{panel ? "המידות" : "הגובה"} של הפריט הזה בתוכנית בלבד - הפריט בקטלוג לא משתנה.</Note>}
+      {height?.custom && onHeight && (
+        <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => onHeight(null)}>
+          <Undo2 className="h-3.5 w-3.5" strokeWidth={2} />
+          חזרה לגובה הקטלוג ({cm(height.catalogMm)} ס״מ)
+        </Button>
+      )}
+      {panel?.custom && (
+        <Button size="sm" variant="outline" className={`${height?.custom ? "mt-2" : "mt-3"} w-full`} onClick={() => onSize(null)}>
+          <Undo2 className="h-3.5 w-3.5" strokeWidth={2} />
+          חזרה לגודל הקטלוג ({ltr(panel.axes.uniform ? `⌀${cm(panel.catalog.widthMm)}` : `${cm(panel.catalog.widthMm)}×${cm(panel.catalog.depthMm)}`)})
+        </Button>
+      )}
+    </>
+  );
+}
+
+/** The width × depth (or ⌀) rows of the ״מידות״ group, and what a resizable row is stretched by. */
+function SizeRows({ panel, onSize, labels }: { panel: SizePanel; onSize: (size: { widthMm: number; depthMm: number } | null) => void; labels?: { width: string; depth: string } }) {
+  const { size, axes, spec, free } = panel;
   const step = spec.stepMm || 100;
   const range = (r?: { minMm: number; maxMm: number }) => (r ? `${cm(r.minMm)}–${cm(r.maxMm)}` : null);
   return (
     <>
       {axes.width && spec.width && (
-        <PanelRow label={axes.uniform ? "קוטר" : (labels?.width ?? "רוחב")} htmlFor="resize-w">
+        <PanelRow label={`${axes.uniform ? "קוטר" : (labels?.width ?? "רוחב")} (ס״מ)`} htmlFor="resize-w">
           <NumberField
             id="resize-w"
             decimals={0}
@@ -4043,7 +4131,7 @@ function SizeFields({ panel, onSize, labels }: { panel: SizePanel; onSize: (size
         </PanelRow>
       )}
       {axes.depth && spec.depth && (
-        <PanelRow label={labels?.depth ?? "עומק"} htmlFor="resize-d">
+        <PanelRow label={`${labels?.depth ?? "עומק"} (ס״מ)`} htmlFor="resize-d">
           <NumberField
             id="resize-d"
             decimals={0}
@@ -4057,16 +4145,12 @@ function SizeFields({ panel, onSize, labels }: { panel: SizePanel; onSize: (size
           />
         </PanelRow>
       )}
-      <Note>
-        בקפיצות של {cm(step)} ס״מ
-        {axes.width && spec.width ? ` · ${axes.uniform ? "קוטר" : "רוחב"} ${range(spec.width)}` : ""}
-        {axes.depth && spec.depth ? ` · עומק ${range(spec.depth)}` : ""}. אפשר גם למתוח בידיות שעל התוכנית.
-      </Note>
-      {custom && (
-        <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => onSize(null)}>
-          <Undo2 className="h-3.5 w-3.5" strokeWidth={2} />
-          חזרה לגודל הקטלוג ({axes.uniform ? `⌀${cm(catalog.widthMm)}` : `${cm(catalog.widthMm)}×${cm(catalog.depthMm)}`})
-        </Button>
+      {!free && (
+        <Note>
+          בקפיצות של {cm(step)} ס״מ
+          {axes.width && spec.width ? ` · ${axes.uniform ? "קוטר" : "רוחב"} ${range(spec.width)}` : ""}
+          {axes.depth && spec.depth ? ` · עומק ${range(spec.depth)}` : ""}.{panel.noHandles ? "" : " אפשר גם למתוח בידיות שעל התוכנית."}
+        </Note>
       )}
     </>
   );

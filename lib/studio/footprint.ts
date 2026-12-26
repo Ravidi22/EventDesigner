@@ -1972,9 +1972,23 @@ export function resizeSpecOf(product: Product): ResizeSpec | undefined {
   // A row drawn on the FRONT plane is not stretched on the sketch yet (backdrops S2): the room builds
   // its panels at their catalog size, and the pins that would say how a backdrop stretches — a frame
   // keeping its pipe, petals spreading — are S3's. Its size is the catalog's until then.
-  const a = product.appearance;
-  if (a?.plane === "front" || a?.parts?.some((p) => p.plane === "front")) return undefined;
+  if (drawnOnFront(product)) return undefined;
   return product.resize ?? CATEGORY_BY_ID[product.category]?.defaultResize;
+}
+
+/** A row with any shape drawn on the FRONT plane (backdrops S2): its size and its height are its
+ *  drawn face's, never a placement's. */
+export function drawnOnFront(product: Pick<Product, "appearance">): boolean {
+  const a = product.appearance;
+  return a?.plane === "front" || !!a?.parts?.some((p) => p.plane === "front");
+}
+
+/** Whether a placement's own `sizeMm` reshapes this row's footprint (EVE-177, 2026-12-26: "also width ×
+ *  depth for ANY item"). Every row but one drawn on the front plane: a resizable row (`resizeSpecOf`)
+ *  by its handles and its ״מידות״, any other by its ״מידות״ alone, typed in whole centimetres. Before,
+ *  only a resizable row read it, and a stored size on any other was ignored. */
+export function takesPlacedSize(product: Product): boolean {
+  return !drawnOnFront(product);
 }
 
 /** Which of the box's two sides the plan may change, or null for a thing of one size. A round
@@ -2039,7 +2053,7 @@ export function scaleFootprint(f: Footprint, sx: number, sy: number): Footprint 
 /** The footprint a placed item is drawn with: the catalog's, or — for one stretched on the plan —
  *  the same shape at the size it was stretched to (see the note above). */
 export function sizedFootprint(product: Product, sizeMm?: { widthMm: number; depthMm: number }): Footprint {
-  if (!sizeMm || !resizeSpecOf(product)) return resolveFootprint(product);
+  if (!sizeMm || !takesPlacedSize(product)) return resolveFootprint(product);
   const { shape, dims } = rowShapeDims(product);
   return sizedShapes(shape, dims, product.appearance?.parts ?? [], sizeMm);
 }
