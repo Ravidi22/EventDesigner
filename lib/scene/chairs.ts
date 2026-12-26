@@ -1453,6 +1453,9 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
 
     // ── 10: Napoleon III (Scalloped Crest Rail + 5 Baluster Spindles + Turned Legs/Stretchers) ──
     case "napoleon": {
+      // QA cycle 4, KB-3 (spec kiss-shape-B 013): a flat bevelled crest with three humps and five arches
+      // over four balusters, the posts ending inside it, the stretchers high, a flat arched lower rail,
+      // plain rear legs kicked back, ONE bevelled cushion, bolder turnings.
       const seatThick = 24;
       const seatBottom = seatZ - seatThick;
       const fx = w * 0.43;
@@ -1462,101 +1465,122 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const backRake = 34;
       const backYAt = (z: number) => lerp(ry, ry - backRake, Math.max(0, (z - seatZ) / Math.max(1, h - seatZ)));
 
-      // Turned ring-and-bead front legs (`lathe`)
+      // Turned front legs (`lathe`): the collars high, a long plain taper below (N10).
       const legProfile = [
-        { r: 10.5, z: 0 },
-        { r: 13.5, z: seatBottom * 0.25 },
-        { r: 17, z: seatBottom * 0.31 },
-        { r: 12.5, z: seatBottom * 0.36 },
-        { r: 17.5, z: seatBottom * 0.42 },
-        { r: 14, z: seatBottom * 0.55 },
-        { r: 16.5, z: seatBottom * 0.8 },
-        { r: 19, z: seatBottom * 0.87 },
-        { r: 15, z: seatBottom * 0.94 },
+        { r: 10, z: 0 },
+        { r: 13, z: seatBottom * 0.5 },
+        { r: 16, z: seatBottom * 0.545 },
+        { r: 12.5, z: seatBottom * 0.58 },
+        { r: 16, z: seatBottom * 0.615 },
+        { r: 13.5, z: seatBottom * 0.65 },
+        { r: 15, z: seatBottom * 0.69 },
+        { r: 15, z: seatBottom * 0.79 },
+        { r: 13, z: seatBottom * 0.82 },
+        { r: 17.5, z: seatBottom * 0.86 },
+        { r: 14, z: seatBottom * 0.89 },
+        { r: 18, z: seatBottom * 0.925 },
+        { r: 14, z: seatBottom * 0.955 },
         { r: 17, z: seatBottom + 6 },
       ];
+      // The stretchers' height (N5): 0.74 of the seat's underside.
+      const zS = seatBottom * 0.74;
+      const rearAtS: Vec3[] = [];
       for (const sx of [-1, 1]) {
         add("legs", lathe(legProfile, vec3(sx * fx, fy, 0), legsM));
-        // Rear leg + ring-turned leaning back post
-        const rBot = vec3(sx * (rx + 6), ry - 26, 0);
+        // Plain rear leg, kicked back (N8), and a ring-turned back post ending INSIDE the crest (N4).
+        const rBot = vec3(sx * (rx + 12), ry - 65, 0);
         const rSeat = vec3(sx * rx, ry, seatBottom + 6);
-        add("legs", bambooRod(rBot, rSeat, 11.5, 16, [0.34, 0.72], legsM, 1.24, 12));
-        const pTop = vec3(sx * rx, backYAt(h - 26), h - 26);
-        parts.push(bambooRod(vec3(sx * rx, ry, seatBottom), pTop, 15.5, 13.5, [0.22, 0.55, 0.84], frame, 1.24, 12));
-        parts.push(chiavariFinial(pTop, 13, frame));
+        add("legs", bambooRod(rBot, rSeat, 11.5, 16, [], legsM, 1.24, 12));
+        const pTop = vec3(sx * rx, backYAt(h - 40), h - 40);
+        parts.push(bambooRod(vec3(sx * rx, ry, seatBottom), pTop, 15.5, 13.5, [0.3, 0.36, 0.42, 0.48], frame, 1.32, 12));
 
-        // Turned side stretcher at ~34% leg height
-        const zS = seatBottom * 0.34;
-        const pR = lerp3(rBot, rSeat, 0.34);
+        // Turned side stretcher, level, meeting the rear leg at its own height.
+        const pR = lerp3(rBot, rSeat, zS / rSeat.z);
+        rearAtS.push(pR);
         parts.push(bambooRod(vec3(sx * fx, fy, zS), vec3(pR.x, pR.y, zS), 8.5, 8.5, [0.3, 0.5, 0.7], frame, 1.32, 10));
       }
-      // Turned front & rear stretchers
-      const fz = seatBottom * 0.34;
-      parts.push(bambooRod(vec3(-fx, fy, fz), vec3(fx, fy, fz), 9, 9, [0.22, 0.5, 0.78], frame, 1.35, 10));
-      const rStrY = lerp(ry - 26, ry, 0.34);
-      parts.push(bambooRod(vec3(-rx, rStrY, fz), vec3(rx, rStrY, fz), 8.5, 8.5, [0.25, 0.5, 0.75], frame, 1.3, 10));
+      // Turned front & rear stretchers at the same height (N6: the box of four stays).
+      parts.push(bambooRod(vec3(-fx, fy, zS), vec3(fx, fy, zS), 9, 9, [0.22, 0.5, 0.78], frame, 1.35, 10));
+      parts.push(bambooRod(vec3(rearAtS[0].x, rearAtS[0].y, zS), vec3(rearAtS[1].x, rearAtS[1].y, zS), 8.5, 8.5, [0.25, 0.5, 0.75], frame, 1.3, 10));
 
-      // Slim moulded seat frame + flush built-in padded cushion
+      // Slim moulded seat frame + ONE bevelled padded cushion (N9; the shared stepped cushion is not used).
       const seatFront = d * 0.48;
       const seatMid = (seatFront + ry - 8) / 2;
       const { rimParts } = rimmedWoodSeat(w * 0.96, seatFront - ry + 8, seatThick, seatMid, seatBottom, frame, frame, 0.12, 0, false);
       add("seat", ...rimParts);
       if (L.cushion) {
-        const { cushionParts } = domedRectCushion(w * 0.92, seatFront - ry - 2, 26, seatMid + 2, seatZ - 4, L.cushion.material, 0.12);
-        add("cushion", ...cushionParts);
+        const cHw = (w * 0.92) / 2;
+        const cHd = (seatFront - ry - 2) / 2;
+        const cR = Math.min(34, cHw * 0.18, cHd * 0.18);
+        add("cushion", { shape: "extrude", outline: { outline: roundedRect(cHw, cHd, cR, seatMid + 2, 0.12) }, h: 26, at: vec3(0, 0, seatZ - 4), bevelMm: 10, material: L.cushion.material });
       }
 
-      // Lower back rail a few cm above seat
-      const lowRailZ = seatZ + 48;
-      const crestBotZ = h - 98;
-      parts.push(bambooRod(vec3(-rx, backYAt(lowRailZ), lowRailZ), vec3(rx, backYAt(lowRailZ), lowRailZ), 9.5, 9.5, [0.3, 0.7], frame));
-
-      // 5 Baluster-turned spindles (`lathe`) standing cleanly between lower rail & crest rail
-      const spinH = crestBotZ - lowRailZ + 14;
-      const balusterProfile = [
-        { r: 5.5, z: 0 },
-        { r: 8, z: spinH * 0.08 },
-        { r: 5, z: spinH * 0.18 },
-        { r: 9.5, z: spinH * 0.36 },
-        { r: 6.5, z: spinH * 0.52 },
-        { r: 9.5, z: spinH * 0.68 },
-        { r: 5, z: spinH * 0.84 },
-        { r: 7.5, z: spinH * 0.92 },
-        { r: 5.5, z: spinH },
-      ];
-      for (let i = 1; i <= 5; i++) {
-        const x = lerp(-rx * 0.82, rx * 0.82, (i - 1) / 4);
-        const yMid = backYAt((lowRailZ + crestBotZ) / 2);
-        parts.push({ shape: "lathe", profile: balusterProfile, at: vec3(x, yMid, lowRailZ), segments: 16, material: frame });
-      }
-
-      // Thick scalloped/wavy Napoleon III crest rail (`panel` with 3 prominent rounded humps!)
-      const crestW = rx * 2 + 24;
-      const crestH = 82;
-      const crestPts: Point[] = [];
-      const nC = 32;
-      // Top scalloped edge (y = -up, so more negative = higher!)
-      for (let i = 0; i <= nC; i++) {
-        const u = i / nC;
-        const x = lerp(-crestW / 2, crestW / 2, u);
-        const wave = 13 * Math.cos((u - 0.5) * Math.PI * 5) + 12 * Math.cos((u - 0.5) * Math.PI);
-        crestPts.push({ x, y: -crestH * 0.25 - wave });
-      }
-      // Matching scalloped lower edge
-      for (let i = nC; i >= 0; i--) {
-        const u = i / nC;
-        const x = lerp(-crestW / 2, crestW / 2, u);
-        const wave = 8 * Math.cos((u - 0.5) * Math.PI * 5) + 6 * Math.cos((u - 0.5) * Math.PI);
-        crestPts.push({ x, y: crestH * 0.35 - wave });
+      // The lower back rail (N7): a flat bevelled board between the posts' faces, 34 mm, its top edge in
+      // five shallow arches whose cusps rise under each baluster.
+      const railW = 290;
+      const railH = 34;
+      const railBotZ = seatZ + 20;
+      const railTop: Point[] = [];
+      for (let i = 0; i <= 60; i++) {
+        const x = lerp(railW / 2, -railW / 2, i / 60);
+        railTop.push({ x, y: railH / 2 - (railH - 6 * Math.abs(Math.cos((Math.PI * x) / 58))) });
       }
       parts.push({
         shape: "panel",
-        face: [{ outline: crestPts }],
-        widthMm: crestW,
-        faceHeightMm: crestH,
+        face: [{ outline: [{ x: -railW / 2, y: railH / 2 }, { x: railW / 2, y: railH / 2 }, ...railTop] }],
+        widthMm: railW,
+        faceHeightMm: railH,
+        thicknessMm: 18,
+        bendDeg: 0,
+        bevel: { mm: 4, segments: 2 },
+        at: vec3(0, backYAt(railBotZ + railH / 2), railBotZ),
+        material: frame,
+      });
+
+      // Four baluster-turned spindles (`lathe`, N3) at ±29 and ±87, from the rail's top to 6 mm into the
+      // crest above its cusp line.
+      const spinBotZ = railBotZ + railH;
+      const crestBotZ = h - 86;
+      const spinH = crestBotZ + 6 - spinBotZ;
+      const balusterProfile = [
+        { r: 6, z: 0 },
+        { r: 8.5, z: spinH * 0.08 },
+        { r: 5, z: spinH * 0.16 },
+        { r: 10, z: spinH * 0.32 },
+        { r: 6.5, z: spinH * 0.44 },
+        { r: 9, z: spinH * 0.5 },
+        { r: 6.5, z: spinH * 0.56 },
+        { r: 9, z: spinH * 0.62 },
+        { r: 5, z: spinH * 0.8 },
+        { r: 7.5, z: spinH * 0.9 },
+        { r: 5.5, z: spinH },
+      ];
+      const yMid = backYAt((spinBotZ + crestBotZ) / 2);
+      for (const x of [-87, -29, 29, 87]) parts.push({ shape: "lathe", profile: balusterProfile, at: vec3(x, yMid, spinBotZ), segments: 16, material: frame });
+
+      // The crest (N1 + N2): ONE flat bevelled panel. Top: two end ears and three humps, the centre
+      // highest; bottom: five arches, one per gap, their cusps down onto the posts and balusters.
+      // Outline in (x, z up from the cusp line), right half; the face frame is y = 41 − z.
+      const crestTopR: [number, number][] = [[0, 82], [20, 79], [40, 71], [58, 66], [78, 70], [100, 76], [122, 71], [140, 65], [158, 70], [166, 76], [172, 74], [174, 66]];
+      const crestBotR: [number, number][] = [[174, 12], [160, 4], [148, 0], [142, 0], [136, 9], [128, 15], [116, 18], [104, 15], [96, 9], [90, 0], [84, 0], [78, 9], [70, 15], [58, 18], [46, 15], [38, 9], [32, 0], [26, 0], [20, 9], [12, 15], [0, 18]];
+      const half = [...crestTopR, ...crestBotR];
+      // Right half from the top centre round to the bottom centre, then the left half mirrored back up.
+      const crestFace: Point[] = [
+        ...half.map(([x, z]) => ({ x, y: 41 - z })),
+        ...half
+          .slice(1, -1)
+          .reverse()
+          .map(([x, z]) => ({ x: -x, y: 41 - z })),
+      ];
+      parts.push({
+        shape: "panel",
+        face: [{ outline: crestFace }],
+        widthMm: 344,
+        faceHeightMm: 82,
         thicknessMm: 22,
-        bendDeg: 14,
-        at: vec3(0, backYAt(h - 50), h - crestH - 4),
+        bendDeg: 0,
+        bevel: { mm: 8, segments: 3 },
+        at: vec3(0, backYAt(h - 50), crestBotZ),
         material: frame,
       });
       break;
