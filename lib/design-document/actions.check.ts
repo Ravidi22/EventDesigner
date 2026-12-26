@@ -2,6 +2,8 @@
 import type { DesignDocumentContent, Placement, DesignTable } from "./types";
 import { amend, apply, dispatch, groupOf, initHistory, redo, undo } from "./actions";
 import { numberedUnits, reserveLabels } from "./groups";
+import { pruneComposites } from "./composites";
+import type { StyleChange } from "@/lib/element-style";
 
 // ponytail: self-check for the reducer + history. Run: npm run check:actions
 const assert = (c: boolean, m: string) => {
@@ -81,6 +83,34 @@ assert(h.present.tables.find((t) => t.id === "t2")?.style === undefined, "styleT
   assert(apply(cleared, { type: "patchTableStyles", ids: ["pa", "pb"], change: { stroke: "#123456" } }) === cleared, "a change that leaves every table as it was is not an edit");
   const bare = apply(cleared, { type: "patchTableStyles", ids: ["pb"], change: { stroke: undefined } });
   assert(bare.tables.find((t) => t.id === "pb")?.style === undefined, "a style left with nothing is gone, never a stored {}");
+
+  // EVE-197: only the style's own keys are stored. A change is laid over a document saved as it is,
+  // so a key no style has (sent by anything, `{ evil: "x" }`) never reaches a table.
+  const smuggled = apply(doc, { type: "patchTableStyles", ids: ["pc"], change: { evil: "x", fill: "#ff0000" } as unknown as StyleChange });
+  assert(styleOf(smuggled, "pc") === JSON.stringify({ fill: "#ff0000" }), `a key outside the style is not stored (got ${styleOf(smuggled, "pc")})`);
+  const onlyForeign = apply(doc, { type: "patchTableStyles", ids: ["pc"], change: { evil: "x" } as unknown as StyleChange });
+  assert(onlyForeign === doc, "a change of nothing but foreign keys is no edit");
+
+  // EVE-197: a stored `{}` (an older save) and no style are the same look, so a change that leaves it
+  // empty is no edit: it used to rewrite `{}` as undefined and push a step nobody could see.
+  const emptied: DesignDocumentContent = { ...doc, tables: [{ ...doc.tables[2], id: "pe", style: {} }] };
+  assert(apply(emptied, { type: "patchTableStyles", ids: ["pe"], change: { fill: undefined } }) === emptied, "a stored {} with its fill cleared is no edit");
+  assert(apply(emptied, { type: "patchTableStyles", ids: ["pe"], change: { dash: undefined, stroke: undefined } }) === emptied, "…nor with its line set back to solid and cleared");
+  const painted = apply(emptied, { type: "patchTableStyles", ids: ["pe"], change: { fill: "#00ff00" } });
+  assert(styleOf(painted, "pe") === JSON.stringify({ fill: "#00ff00" }), "a real change onto a stored {} still lands");
+
+  // EVE-197: a style patch skips the composite prune (PLACES_ONLY), which is safe because it cannot
+  // change what the prune reads: the composites there are and each table's and placement's tag.
+  const composed: DesignDocumentContent = {
+    ...doc,
+    tables: doc.tables.map((t) => (t.id === "pc" ? t : { ...t, compositeId: "comp-1" })),
+    placements: [{ id: "on-pa", variantId: "v", layer: "table", tableId: "pa", quantity: 1, position: { x: 0, y: 0 }, rotation: 0, scale: 1, compositeId: "comp-1" }],
+    composites: [{ id: "comp-1", productId: "row-1" }],
+  };
+  const repainted = apply(composed, { type: "patchTableStyles", ids: ["pa", "pb", "pc"], change: { fill: "#abcdef" } });
+  const tags = (d: DesignDocumentContent) => JSON.stringify([d.composites, d.tables.map((t) => [t.id, t.compositeId]), d.placements.map((p) => [p.id, p.compositeId])]);
+  assert(tags(repainted) === tags(composed) && repainted.tables.every((t) => t.style?.fill === "#abcdef"), "a style patch repaints the tables and leaves every composite and tag as it was");
+  assert(pruneComposites(repainted) === repainted, "…so the prune it skips would have changed nothing");
 }
 
 // F-5.3: an exception (manual removal) survives a later bulk re-apply.

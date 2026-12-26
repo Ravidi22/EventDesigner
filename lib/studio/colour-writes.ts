@@ -26,23 +26,42 @@ export type { DesignHistory } from "./sketch-history";
  *  cloths), run together. */
 export type DesignEdit = readonly Action[];
 
+/** What a drag's frames are written ONTO: each action's kind and the ids it names, never its values
+ *  (every frame of one drag names the same things with a new colour). */
+function targetsOf(actions: DesignEdit): string {
+  return JSON.stringify(actions.map((a) => [a.type, "ids" in a ? a.ids : "id" in a ? a.id : null]));
+}
+
 /** The drawing's colour edits: a pick is ONE entry (several actions as one, `dispatchAll`), a drag's
  *  frames go through `gestureFrame` (the first opens ONE entry even when it changes nothing, every
  *  later one rewrites it), its end through `gestureEnd` (the entry dropped if the drag changed
  *  nothing). The autosave waits for the edits to stop (lib/studio/save-queue.ts), so a drag is one
- *  write, after it. */
+ *  write, after it.
+ *
+ *  A frame written onto OTHER things than the step it would amend (EVE-197: the selection changed
+ *  mid-drag, Ctrl+A with the picker's square held, so the look is now every table's) first closes that
+ *  step, as any edit does (`closeGesture`), and opens its own: one Ctrl+Z no longer takes back both
+ *  selections' colours. Keyed by the frames' targets, not by the selection, so a canvas drag (which
+ *  shares the flag, and whose Alt-copy selects the copies mid-gesture) is not touched. */
 export function designWrites(hist: DesignHistory): PlanWrites<DesignEdit> {
+  /** The targets of the drag that opened the step, while one is open. */
+  let liveTargets: string | null = null;
   return {
     apply: (actions) => {
+      liveTargets = null;
       const end = closeGesture(hist);
       hist.update((h) => hist.tidy(dispatchAll(end(h), actions)));
     },
     live: (actions) => {
+      const targets = targetsOf(actions);
+      const end = hist.gesture.current && targets !== liveTargets ? closeGesture(hist) : (h: Parameters<typeof gestureEnd>[0]) => h;
       const open = hist.gesture.current;
       hist.gesture.current = true;
-      hist.update((h) => gestureFrame(h, actions, open));
+      liveTargets = targets;
+      hist.update((h) => gestureFrame(end(h), actions, open));
     },
     settle: () => {
+      liveTargets = null;
       hist.gesture.current = false;
       hist.update((h) => hist.tidy(gestureEnd(h)));
     },

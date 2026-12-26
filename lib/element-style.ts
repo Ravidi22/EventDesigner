@@ -30,9 +30,14 @@ export type StyleChange = Partial<ElementStyle>;
 
 /** `style` with `change` laid over it: a key the change sets is replaced, a key it takes away is
  *  dropped, every other key stays as `style` has it. A style left with nothing is undefined, never a
- *  stored `{}`. The style handed in is not written. */
+ *  stored `{}`. The style handed in is not written.
+ *
+ *  Only a STYLE's own keys are taken from the change (EVE-197): a change reaches a document that is
+ *  saved as it is (the studio's `patchTableStyles`, /halls' `featuresStyleWrite`), so a key no style
+ *  has (`{ evil: "x" }`) is left behind rather than stored. */
 export function withStyleChange(style: ElementStyle | undefined, change: StyleChange): ElementStyle | undefined {
-  const next: ElementStyle = { ...style, ...change };
+  const next: ElementStyle = { ...style };
+  for (const k of STYLE_KEYS) if (Object.hasOwn(change, k)) (next as Record<StyleKey, unknown>)[k] = change[k];
   for (const k of Object.keys(next) as StyleKey[]) {
     if (next[k] === undefined) delete next[k];
   }
