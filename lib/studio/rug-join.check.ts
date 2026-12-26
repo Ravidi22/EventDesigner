@@ -98,4 +98,23 @@ assert(joinOfGroup("g", [rug("a", 0, 0)], member) === null, "one rug is no join"
   assert(back.every((q, i) => near(q.x, j.outline[i].x, 0.01) && near(q.y, j.outline[i].y, 0.01)), "turned and moved back by the lead's place, it is the room's union");
   assert(!joinedFor(j, other).lead, "the other members lay no union");
 }
+// A MIRRORED rug (EVE-184): its shape turns over in the join too — a rug with one side bowed out lies
+// with the bow on the other side — and the union handed to 3D, put back across the lead's mirror (its
+// transform mirrors it again), is the room's union.
+{
+  const plain = rug("a", 0, 0, { sizeMm: { widthMm: 2000, depthMm: 1000 }, bows: [0, 0.3, 0, 0] });
+  const flipped = { ...plain, mirrored: true };
+  const xs = (poly: { x: number }[]) => ({ min: Math.min(...poly.map((q) => q.x)), max: Math.max(...poly.map((q) => q.x)) });
+  const pb = xs(rugInRoom(plain, plain.sizeMm!));
+  const mb = xs(rugInRoom(flipped, flipped.sizeMm!));
+  assert(Math.abs(pb.max - -pb.min) > 100 && near(mb.min, -pb.max) && near(mb.max, -pb.min), `a mirrored rug's bowed side lies on the other side in the room (plain ${pb.min.toFixed(0)}..${pb.max.toFixed(0)}, mirrored ${mb.min.toFixed(0)}..${mb.max.toFixed(0)})`);
+  const other = rug("b", -1500, 0, { sizeMm: { widthMm: 1000, depthMm: 1000 } });
+  const j = joinOfGroup("g", [{ ...flipped, rotation: 30 }, other], member)!;
+  assert(!!j, "a mirrored rug joins a square it touches");
+  const lead = { ...flipped, rotation: 30 };
+  const laid = joinedFor(j, lead);
+  const t = (lead.rotation * Math.PI) / 180;
+  const back = laid.outline!.map((q) => ({ x: lead.position.x - q.x * Math.cos(t) - q.y * Math.sin(t), y: lead.position.y - q.x * Math.sin(t) + q.y * Math.cos(t) }));
+  assert(back.every((q, i) => near(q.x, j.outline[i].x, 0.01) && near(q.y, j.outline[i].y, 0.01)), "mirrored, turned and moved back by the lead's place, the union handed to 3D is the room's");
+}
 console.log("rug-join: ok");

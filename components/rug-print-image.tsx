@@ -16,9 +16,12 @@ export interface RugPrintImageProps {
   frameWidth?: number;
   /** The selected rug's print on the plan: its box, dashed, in the accent. */
   outlined?: boolean;
+  /** Drawn inside the rug's MIRRORED frame (Placement.mirrored): the print's box goes where the mirror
+   *  puts it, but its picture is turned back and reads as printed — a print is never backwards (EVE-184). */
+  mirrored?: boolean;
 }
 
-function RugPrintImageView({ print, clip, mono = false, frameInk = "#000000", frameWidth = 1, outlined = false }: RugPrintImageProps) {
+function RugPrintImageView({ print, clip, mono = false, frameInk = "#000000", frameWidth = 1, outlined = false, mirrored = false }: RugPrintImageProps) {
   const id = `rp${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   if (!printUrlOk(print.url) || clip.length < 3) return null;
   const w = print.widthMm;
@@ -39,7 +42,7 @@ function RugPrintImageView({ print, clip, mono = false, frameInk = "#000000", fr
       </defs>
       <g clipPath={`url(#${id})`}>
         <g transform={`translate(${print.xMm} ${print.yMm}) rotate(${print.rotation})`}>
-          <image href={print.url} x={-w / 2} y={-d / 2} width={w} height={d} preserveAspectRatio="none" opacity={mono ? 0.45 : 1} filter={mono ? `url(#${id}g)` : undefined} />
+          <image href={print.url} x={-w / 2} y={-d / 2} width={w} height={d} preserveAspectRatio="none" opacity={mono ? 0.45 : 1} filter={mono ? `url(#${id}g)` : undefined} transform={mirrored ? "scale(-1 1)" : undefined} />
           {mono && <rect x={-w / 2} y={-d / 2} width={w} height={d} fill="none" stroke={frameInk} strokeWidth={frameWidth} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />}
         </g>
       </g>
@@ -67,5 +70,5 @@ const samePoints = (a: readonly Point[], b: readonly Point[]) => a === b || (a.l
 export const RugPrintImage = memo(
   RugPrintImageView,
   (a, b) =>
-    a.print === b.print && a.mono === b.mono && a.frameInk === b.frameInk && a.frameWidth === b.frameWidth && a.outlined === b.outlined && samePoints(a.clip, b.clip),
+    a.print === b.print && a.mono === b.mono && a.frameInk === b.frameInk && a.frameWidth === b.frameWidth && a.outlined === b.outlined && a.mirrored === b.mirrored && samePoints(a.clip, b.clip),
 );

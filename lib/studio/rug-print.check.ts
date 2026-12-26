@@ -1,11 +1,15 @@
 // npm run check:rug-print — the self-check of ./rug-print.ts (EVE-129).
-import type { Placement } from "@/lib/design-document/types";
+import { emptyDocument, type Placement } from "@/lib/design-document/types";
 import { apply as applyAction } from "@/lib/design-document/actions";
 import { cleanPrint, holdOnRug, newPrint, printClip, printCorners, printDepthMm, printUrlOk, rugLocalOutline } from "./rug-print";
 import { ellipseOutline } from "./rug-shape";
 import { printBody } from "@/lib/scene/rug-print";
 import { buildScene } from "@/lib/scene/build";
 import { fixtureInput } from "@/lib/scene/fixture";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { RugPrintImage } from "@/components/rug-print-image";
+import { ItemSurface } from "@/components/surface-fill";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -132,4 +136,39 @@ console.log("rug-print: ok");
   const body = buildScene(printed).nodes.find((n) => n.kind === "body" && n.id === "p-rug~print");
   assert(body?.kind === "body" && body.castShadow === false && body.material.imageAlpha === true, "the room's film: cut along its clear pixels, casting no shadow");
   console.log("rug-print (room): ok");
+}
+
+// A MIRRORED rug on the PLAN (EVE-184, Ravid 2026-12-26: a printed picture is on one face and never
+// reads backwards; mirroring a rug turns its SHAPE over only). The studio's CarpetNode and the printed
+// map draw a mirrored rug inside a mirrored <g>, so the outline, the contour and the print's FRAME go
+// where the mirror puts them — and each picture is turned back across its own box inside it.
+{
+  const markup = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(createElement("svg", null, el));
+  const flippedImage = (html: string, transform: string) => new RegExp(`<image[^>]*transform="${transform.replace(/[()]/g, "\\$&")}"`).test(html);
+  const unturned = (html: string) => /<image/.test(html) && !/<image[^>]*transform=/.test(html);
+  const clip = rugLocalOutline(rect, { widthMm: 3000, depthMm: 2000 });
+  const print = { ...square, xMm: 600, widthMm: 1000, rotation: 20 };
+  const plainPrint = markup(createElement(RugPrintImage, { print, clip }));
+  const mirroredPrint = markup(createElement(RugPrintImage, { print, clip, mirrored: true }));
+  assert(unturned(plainPrint), "a plain rug's print is drawn as it is");
+  assert(flippedImage(mirroredPrint, "scale(-1 1)"), "a mirrored rug's print is turned back across its own box: it reads as printed");
+  assert(mirroredPrint.includes('transform="translate(600 0) rotate(20)"'), "…in the same frame, which the rug's mirrored <g> carries to where the mirror puts it");
+  const mono = markup(createElement(RugPrintImage, { print, clip, mono: true, mirrored: true }));
+  assert(flippedImage(mono, "scale(-1 1)"), "the B&W map's grey print reads as printed too");
+  // Its own surface picture (MapAppearance.textureImage), stretched over the rug: turned back across
+  // the box; tiled: each copy across its own cell.
+  const surface = (fit: "stretch" | "tile", mirrored: boolean) =>
+    markup(createElement(ItemSurface, { appearance: { textureImage: { url: OWN, fit, tileMm: 400 } }, footprint: { kind: "rect", widthMm: 3000, depthMm: 2000 }, seed: "r", mirrored }));
+  assert(unturned(surface("stretch", false)) && unturned(surface("tile", false)), "a plain rug's own picture is drawn as it is");
+  assert(flippedImage(surface("stretch", true), "translate(3000 0) scale(-1 1)"), "a mirrored rug's own stretched picture is turned back across its box");
+  assert(flippedImage(surface("tile", true), "translate(400 0) scale(-1 1)"), "a mirrored rug's tiled picture: each copy turned back across its own cell");
+  // A mirrored FREE rug's side bent on the plan is bent in its own frame (`ownFrame`): it stays mirrored,
+  // its print where it was. An outline drawn anew in the room comes the way it was drawn: the mirror goes.
+  const free = { ...rect, mirrored: true, outline: [{ x: -1500, y: -1000 }, { x: 1500, y: -1000 }, { x: 0, y: 1000 }], sizeMm: { widthMm: 3000, depthMm: 2000 }, print: { ...print, rotation: 0, widthMm: 400 } } as Placement;
+  const d0 = { ...emptyDocument(), placements: [free] };
+  const bent = applyAction(d0, { type: "setPlacementOutline", id: "r", shape: { outline: free.outline!, edgeCurves: [{ c1: { x: -500, y: -1400 }, c2: { x: 500, y: -1400 } }, null, null] }, position: free.position, rotation: 0, ownFrame: true }) as { placements: Placement[] };
+  assert(bent !== d0 && bent.placements[0].mirrored === true && bent.placements[0].print?.xMm === 600, "a mirrored rug's side bent on the plan keeps its mirror and its print");
+  const drawn = applyAction(d0, { type: "setPlacementOutline", id: "r", shape: { outline: [{ x: 0, y: 0 }, { x: 2000, y: 0 }, { x: 0, y: 1500 }] }, position: { x: 0, y: 0 }, rotation: 0 }) as { placements: Placement[] };
+  assert(!drawn.placements[0].mirrored, "an outline drawn anew in the room is laid as drawn: no mirror");
+  console.log("rug-print (mirrored, plan): ok");
 }

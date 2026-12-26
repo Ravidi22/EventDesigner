@@ -1431,6 +1431,20 @@ function panelFaceUv(g: BufferGeometry, part: Extract<Part, { shape: "panel" }>)
 
 const isStretched = (ref: MaterialRef) => ref.image?.fit === "stretch";
 
+/** A MIRRORED body's picture laid flipped across (MaterialRef.pictureFlipped, lib/scene/collect.ts
+ *  readRight; EVE-184): the instance's mirror turns it back, so the picture reads as it was printed
+ *  while the shape stays mirrored. A mirror reverses every face's handedness, so u alone runs the
+ *  other way on all of them — a top seen from above, a panel's face seen from its front, an edge:
+ *  1 − u for a picture stretched once over 0..1, −u for one tiled in metres. */
+function flipPictureUv(pieces: readonly BufferGeometry[], stretched: boolean): void {
+  for (const g of pieces) {
+    const uv = g.getAttribute("uv");
+    if (!uv) continue;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, stretched ? 1 - uv.getX(i) : -uv.getX(i));
+    uv.needsUpdate = true;
+  }
+}
+
 /** A triangle (or a cap) is level when its corners are this close in height, metres. */
 const LEVEL_EPS_M = 1e-6;
 
@@ -1640,6 +1654,7 @@ export function bodyGeometry(body: BodyNode): Built[] {
   const out: Built[] = [];
   for (const { material, piece, pieces, fromAbove } of groups.values()) {
     if (isStretched(material)) stretchedUv(fromAbove, material.imageFrameMm);
+    if (material.pictureFlipped) flipPictureUv(pieces, isStretched(material));
     // Foliage and petals are vertex-shaded (a blob's hollows, a frond's stem, a petal's heart): every
     // piece of either carries a colour, white where its shape has none (a hedge's core box, a bed's
     // heads) — a merge of pieces with and without one would drop them all. The same holds for ANY

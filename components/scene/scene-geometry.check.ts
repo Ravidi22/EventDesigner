@@ -4,14 +4,16 @@
 import { BufferGeometry as Geometry, Float32BufferAttribute, Matrix4, Vector3, type BufferGeometry } from "three";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { bevelFor, bodyGeometry, geometrySignature, outlineGeometry, partGeometry, splitTees } from "@/components/scene/scene-geometry";
-import { mergeBodies } from "@/components/scene/drawn-bodies";
+import { instanceMatrix, mergeBodies } from "@/components/scene/drawn-bodies";
 import { vec3, type BodyNode, type LatheRelief, type MaterialRef, type Part } from "@/lib/scene/types";
 import { rod } from "@/lib/scene/cage";
 import { fittedRound, patternRepeat } from "@/lib/scene/pattern";
 import { blobBox, stoneParts } from "@/lib/scene/stone-parts";
 import type { CustomStone, StoneShape } from "@/lib/catalog/stones";
 import { clothBuild, clothLookMaterial } from "@/lib/scene/tables";
-import { itemScene } from "@/lib/scene/item-scene";
+import { ITEM_SCENE_SETTINGS, itemDocument, itemPlan, itemScene } from "@/lib/scene/item-scene";
+import { buildScene } from "@/lib/scene/build";
+import { withResolved } from "@/lib/studio/catalog-resolver";
 import { printBody } from "@/lib/scene/rug-print";
 import type { Product } from "@/lib/catalog/types";
 import type { Placement } from "@/lib/design-document/types";
@@ -754,6 +756,98 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
     .find((g) => !!g);
   const sc = shadow ? fromAbove(shadow) : null;
   assert(!!sc && close(sc.far.v, 0) && close(sc.near.v, 1), `a contact shadow keeps its own UVs, v along +z (v ${sc ? sc.far.v.toFixed(2) : "-"} at −y)`);
+
+  // EVE-184 (Ravid, 2026-12-26): a picture is printed on ONE face, so a MIRRORED thing's picture still
+  // reads as printed — only its SHAPE turns over. Built through the room's own builder with the thing
+  // mirrored (Placement.mirrored, DesignTable.mirrored), each body put where its instance stands (the
+  // viewer's own instanceMatrix: three's −1 across), then read from above / from the front in the ROOM.
+  // On master a mirrored rug lettered "R & E" read "Ǝ & Я": u ran 1 → 0 from −x to +x.
+  {
+    const mirroredRoom = (p: Product, over: Partial<Placement> = { mirrored: true }) => {
+      const doc = itemDocument(p);
+      doc.placements = doc.placements.map((q) => ({ ...q, ...over }));
+      doc.tables = doc.tables.map((t) => ({ ...t, mirrored: !!over.mirrored }));
+      const plan = itemPlan(p);
+      return withResolved([p], () => buildScene({ doc, plan, structure: plan.structure, settings: ITEM_SCENE_SETTINGS, author: true, railingAboveMm: null })).nodes.filter((n): n is BodyNode => n.kind === "body");
+    };
+    /** The body's pictured geometry where its (first) instance stands in the room. */
+    const placedPicture = (b: BodyNode) => {
+      const g = pictured(b);
+      if (!g) return undefined;
+      g.applyMatrix4(instanceMatrix(b.instances[0], new Matrix4()));
+      return g;
+    };
+    const roomPicture = (bodies: BodyNode[]) => bodies.map((b) => ({ b, g: placedPicture(b) })).find((x) => !!x.g);
+    const xBox = (g: BufferGeometry) => {
+      g.computeBoundingBox();
+      return { min: g.boundingBox!.min.x * 1000, max: g.boundingBox!.max.x * 1000 };
+    };
+
+    // 1. A mirrored catalog rug's own stretched picture reads as printed, in the room.
+    const lettered = row({ category: "rugs", appearance: { shape: "rect", content: "none", textureImage: stretch } });
+    const rugM = roomPicture(mirroredRoom(lettered));
+    assert(!!rugM && !!rugM.b.instances[0].mirrored, "a mirrored rug stands mirrored in the room");
+    if (rugM?.g) readsFromAbove(rugM.g, "a MIRRORED rug's own picture, in the room", true);
+    // 2. …and its asymmetric outline is still mirrored: one side bowed out (a half-moon's curve) lies on
+    // the other side of the rug in the room.
+    const bowed = { bows: [0, 0.25, 0, 0] as [number, number, number, number] };
+    const plainBow = roomPicture(mirroredRoom(lettered, bowed));
+    const mirrorBow = roomPicture(mirroredRoom(lettered, { ...bowed, mirrored: true }));
+    const pb = plainBow?.g ? xBox(plainBow.g) : null;
+    const mb = mirrorBow?.g ? xBox(mirrorBow.g) : null;
+    assert(
+      !!pb && !!mb && Math.abs(Math.abs(pb.max) - Math.abs(pb.min)) > 100 && Math.abs(mb.min + pb.max) < 2 && Math.abs(mb.max + pb.min) < 2,
+      `a bowed rug's outline is mirrored in the room (plain x ${pb ? `${pb.min.toFixed(0)}..${pb.max.toFixed(0)}` : "-"}, mirrored ${mb ? `${mb.min.toFixed(0)}..${mb.max.toFixed(0)}` : "-"})`,
+    );
+    if (mirrorBow?.g) readsFromAbove(mirrorBow.g, "a mirrored bowed rug's picture, in the room");
+    // 3. Its PRINT: the frame goes where the mirror puts it (+600 mm in the rug's frame lies at −600 in
+    // the room), and the print reads as printed over that frame.
+    const printed = mirroredRoom(row({ category: "rugs", appearance: { shape: "rect", content: "none" } }), { mirrored: true, print: { url: PIC, xMm: 600, yMm: 0, widthMm: 1000, aspect: 1, rotation: 0 } });
+    const film = printed.find((b) => b.id.endsWith("~print"));
+    const filmG = film ? placedPicture(film) : undefined;
+    const fb = filmG ? xBox(filmG) : null;
+    assert(!!fb && Math.abs((fb.min + fb.max) / 2 + 600) < 2, `a mirrored rug's print lies where the mirror puts it: centre x −600 (got ${fb ? ((fb.min + fb.max) / 2).toFixed(0) : "-"})`);
+    if (filmG) readsFromAbove(filmG, "a mirrored rug's PRINT, in the room", true);
+    // 4. A mirrored table's own top picture, an added shape's on a mirrored item, a fallback photo on a
+    // mirrored item: every builder's picture passes the same door (collect.ts readRight).
+    const tableM = roomPicture(mirroredRoom(row({ category: "tables", dimensions: { widthMm: 1800, depthMm: 900, heightMm: 750 }, appearance: { shape: "rect", content: "none", textureImage: stretch } })));
+    assert(!!tableM?.g && !!tableM.b.instances[0].mirrored, "a mirrored table's top stands mirrored with its picture");
+    if (tableM?.g) readsFromAbove(tableM.g, "a MIRRORED table top's picture, in the room");
+    const shapedM = roomPicture(mirroredRoom(row({ dimensions: { widthMm: 3000, depthMm: 2000, heightMm: 400 }, appearance: { shape: "rect", content: "none", parts: [{ id: "s", shape: "rect", widthMm: 1200, depthMm: 800, x: 600, y: 300, rotation: 0, zMm: 400, heightMm: 20, textureImage: stretch }] } })));
+    if (shapedM?.g) readsFromAbove(shapedM.g, "a mirrored item's added shape's picture, in the room", true);
+    assert(!!shapedM?.g, "a mirrored item's added shape keeps its picture");
+    const photoM = roomPicture(mirroredRoom(row({ dimensions: { widthMm: 1200, depthMm: 800, heightMm: 900 }, imageUrl: PIC, appearance: { shape: "rect", content: "none", parts: [{ id: "q", shape: "rect", widthMm: 400, depthMm: 400, x: 0, y: 0, rotation: 0, zMm: 900, heightMm: 300 }] } })));
+    if (photoM?.g) readsFromAbove(photoM.g, "a mirrored fallback item's photo, from above, in the room");
+    assert(!!photoM?.g, "a mirrored fallback item keeps its photo");
+    // 5. A mirrored BACKDROP reads from its front as printed: top-left u 0 v 1, bottom-right u 1 v 0.
+    const panelM = roomPicture(mirroredRoom(row({ dimensions: { widthMm: 4000, depthMm: 30, heightMm: 2600 }, appearance: { shape: "rect", content: "none", plane: "front", textureImage: stretch } })));
+    const face = panelM?.g ? fromFront(panelM.g) : null;
+    assert(!!face && close(face.tl.u, 0) && close(face.tl.v, 1) && close(face.br.u, 1) && close(face.br.v, 0), `a MIRRORED backdrop reads from the front as printed (got ${face ? `${face.tl.u.toFixed(2)},${face.tl.v.toFixed(2)} / ${face.br.u.toFixed(2)},${face.br.v.toFixed(2)}` : "no face"})`);
+    // 6. A TILED picture on a mirrored rug: each tile reads as printed — u still grows toward +x.
+    const tiledM = roomPicture(mirroredRoom(row({ category: "rugs", appearance: { shape: "rect", content: "none", textureImage: { url: PIC, fit: "tile", tileMm: 400 } } })));
+    const tm = tiledM?.g ? fromAbove(tiledM.g) : null;
+    assert(!!tm && close(tm.right.u - tm.left.u, 3) && close(tm.far.v - tm.near.v, 2), `a mirrored rug's TILED picture reads as printed: u grows 3 toward +x (got ${tm ? (tm.right.u - tm.left.u).toFixed(2) : "-"}), v 2 toward −y`);
+    // 7. The product's own 3D view (never mirrored) is untouched: no picture there is flipped.
+    assert(roomBodies(lettered).every((b) => !b.material.pictureFlipped && b.parts.every((q) => !q.material?.pictureFlipped)), "the product's own 3D view flips no picture");
+    // 8. The door itself (collect.ts readRight): a body standing both ways is split — its plain copies
+    // keep their material and id, its mirrored ones go to `<id>|read` flipped; a body with no picture,
+    // or none mirrored, is the same object.
+    const mat: MaterialRef = { colour: "#ffffff", kind: "fabric", image: stretch };
+    const both = new SceneCollector();
+    both.body("b", { type: "item" }, mat, [box("top")], [{ at: vec3(0, 0, 0), rotationDeg: 0 }, { at: vec3(5000, 0, 0), rotationDeg: 0, mirrored: true }]);
+    both.body("c", { type: "item" }, { colour: "#ffffff", kind: "matte" }, [box("top")], [{ at: vec3(0, 0, 0), rotationDeg: 0, mirrored: true }]);
+    const split = both.nodes().filter((n): n is BodyNode => n.kind === "body");
+    const plainB = split.find((n) => n.id === "b");
+    const readB = split.find((n) => n.id === "b|read");
+    assert(
+      !!plainB && !!readB && plainB.instances.length === 1 && !plainB.instances[0].mirrored && !plainB.material.pictureFlipped && readB.instances.length === 1 && !!readB.instances[0].mirrored && readB.material.pictureFlipped === true,
+      "a pictured body standing both ways is split: plain as it was, the mirrored half flipped under <id>|read",
+    );
+    assert(!split.find((n) => n.id === "c")?.material.pictureFlipped && split.filter((n) => n.id.startsWith("c")).length === 1, "a mirrored body with no picture is left alone");
+    // 9. Flipped is not the same geometry (the cache tells them apart).
+    const one = bodyOf([box("top")], mat);
+    assert(geometrySignature(one) !== geometrySignature({ ...one, material: { ...mat, pictureFlipped: true } }), "a flipped picture is its own geometry in the cache");
+  }
 }
 
 // EVE-168: the wall over a door or a window was a box of its own, butted against two full-height

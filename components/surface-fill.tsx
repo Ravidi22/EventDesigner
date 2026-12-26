@@ -349,8 +349,10 @@ export function TextureFill({ texture, footprint, color, seed }: { texture: Text
 }
 
 /** A picture of the designer's own as the surface (TextureImage): repeated at its real size from the
- *  shape's corner, or one copy spread over the box `at`/`w`×`d` — cropped to cover it, never squashed. */
-function ImageFillView({ image, footprint, w, d, at }: { image: TextureImage; footprint: Footprint; w: number; d: number; at: { x: number; y: number } }) {
+ *  shape's corner, or one copy spread over the box `at`/`w`×`d` — cropped to cover it, never squashed.
+ *  `mirrored`: drawn inside a mirrored frame (Placement.mirrored, DesignTable.mirrored) — each copy is
+ *  turned back across its own cell, so the shape is mirrored and the picture reads as printed (EVE-184). */
+function ImageFillView({ image, footprint, w, d, at, mirrored = false }: { image: TextureImage; footprint: Footprint; w: number; d: number; at: { x: number; y: number }; mirrored?: boolean }) {
   const uid = `im${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const stretch = image.fit === "stretch";
   const tile = Math.min(TEXTURE_TILE_RANGE.max, Math.max(TEXTURE_TILE_RANGE.min, image.tileMm || TEXTURE_TILE_MM));
@@ -360,7 +362,7 @@ function ImageFillView({ image, footprint, w, d, at }: { image: TextureImage; fo
     <g>
       <defs>
         <pattern id={uid} patternUnits="userSpaceOnUse" x={at.x - w / 2} y={at.y - d / 2} width={tw} height={th}>
-          <image href={image.url} width={tw} height={th} preserveAspectRatio="xMidYMid slice" />
+          <image href={image.url} width={tw} height={th} preserveAspectRatio="xMidYMid slice" transform={mirrored ? `translate(${tw} 0) scale(-1 1)` : undefined} />
         </pattern>
       </defs>
       <FootprintShape footprint={footprint} fill={`url(#${uid})`} />
@@ -381,8 +383,8 @@ function pieceBox(outline: readonly { x: number; y: number }[]) {
   return { x: (minX + maxX) / 2, y: (minY + maxY) / 2, w: maxX - minX, h: maxY - minY };
 }
 
-function OneSurface({ surface, footprint, w, d, at, color, seed }: { surface: Surface; footprint: Footprint; w: number; d: number; at: { x: number; y: number }; color?: string; seed: string }) {
-  if (surface.textureImage?.url) return <ImageFill image={surface.textureImage} footprint={footprint} w={w} d={d} at={at} />;
+function OneSurface({ surface, footprint, w, d, at, color, seed, mirrored }: { surface: Surface; footprint: Footprint; w: number; d: number; at: { x: number; y: number }; color?: string; seed: string; mirrored?: boolean }) {
+  if (surface.textureImage?.url) return <ImageFill image={surface.textureImage} footprint={footprint} w={w} d={d} at={at} mirrored={mirrored} />;
   if (surface.texture) return <SurfaceFill material={surface.texture} footprint={footprint} w={w} d={d} id={seed} color={hexOrUndefined(color)} />;
   return null;
 }
@@ -392,7 +394,7 @@ const OWN_LINE_PX = 1.5;
 
 /** One shape's own layer: its own fill (a colour pinned over the item's), the material or picture
  *  over it — tinted by that colour, else the item's — and its own line on top. */
-function OneLayer({ layer, footprint, w, d, at, color, seed }: { layer: ShapeLayer; footprint: Footprint; w: number; d: number; at: { x: number; y: number }; color?: string; seed: string }) {
+function OneLayer({ layer, footprint, w, d, at, color, seed, mirrored }: { layer: ShapeLayer; footprint: Footprint; w: number; d: number; at: { x: number; y: number }; color?: string; seed: string; mirrored?: boolean }) {
   const own = layer.style;
   const line = own?.stroke ? resolveStyle(own, "screen", { fill: "none", stroke: own.stroke, strokeWidth: OWN_LINE_PX }) : null;
   // Lines only (ShapePart.open) have no inside to fill.
@@ -401,7 +403,7 @@ function OneLayer({ layer, footprint, w, d, at, color, seed }: { layer: ShapeLay
   return (
     <>
       {own?.fill && !open && <FootprintShape footprint={footprint} fill={own.fill} fillOpacity={own.fillOpacity ?? 1} stroke="none" />}
-      {hasSurface(layer) && <OneSurface surface={layer} footprint={footprint} w={w} d={d} at={at} color={own?.fill ?? color} seed={seed} />}
+      {hasSurface(layer) && <OneSurface surface={layer} footprint={footprint} w={w} d={d} at={at} color={own?.fill ?? color} seed={seed} mirrored={mirrored} />}
       {/* A metal's, a mirror's or a glass's sheen (lib/catalog/material-look.ts): one soft diagonal
           highlight, white 0 → 0.45 → 0 at 35°, over the fill and the grain. A gradient costs nothing
           to move, so it needs no `plan-grain`; it is clipped by the footprint it fills. */}
@@ -437,23 +439,26 @@ function OneLayer({ layer, footprint, w, d, at, color, seed }: { layer: ShapeLay
  *  each added part by its own (surfaceLayers). A shape with none is left out, so the item's flat
  *  fill drawn underneath shows through it. Draw it OVER that fill; a caller that strokes the edge
  *  again on top strokes `edgeFootprint`, which leaves the shapes with a line of their own to it.
- *  Nothing layered, nothing drawn. */
+ *  Nothing layered, nothing drawn. `mirrored`: the caller draws it inside a mirrored frame — every
+ *  picture is turned back so it reads as printed; the shapes and materials stay mirrored (EVE-184). */
 export function ItemSurface({
   appearance,
   footprint,
   color,
   seed,
+  mirrored,
 }: {
   appearance: LayeredLook | undefined;
   footprint: Footprint;
   color?: string;
   seed: string;
+  mirrored?: boolean;
 }) {
   const layers = surfaceLayers(appearance);
   if (!layers.some(hasLayer)) return null;
   const b = footprintBounds(footprint);
   if (footprint.kind !== "multi") {
-    return hasLayer(layers[0]) ? <OneLayer layer={layers[0]} footprint={footprint} w={b.w} d={b.h} at={{ x: 0, y: 0 }} color={color} seed={seed} /> : null;
+    return hasLayer(layers[0]) ? <OneLayer layer={layers[0]} footprint={footprint} w={b.w} d={b.h} at={{ x: 0, y: 0 }} color={color} seed={seed} mirrored={mirrored} /> : null;
   }
   return (
     <g className="pointer-events-none">
@@ -476,6 +481,7 @@ export function ItemSurface({
             at={stretch ? own : { x: 0, y: 0 }}
             color={color}
             seed={`${seed}:${i}`}
+            mirrored={mirrored}
           />
         );
       })}
