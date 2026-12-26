@@ -16,6 +16,7 @@ import type { StructureFeature } from "@/lib/venues/structure";
 import type { PackGroup } from "@/lib/outputs/aggregate";
 import { pointInPolygon } from "@/lib/venues/faces";
 import { reserveLabels } from "@/lib/design-document/groups";
+import { cleanTableHeight } from "@/lib/design-document/placed-size";
 
 const cm = (mm: number | undefined): number | undefined => (typeof mm === "number" && Number.isFinite(mm) ? Math.round(mm / 10) : undefined);
 const m2 = (mm: number) => Math.round(mm / 10) / 100;
@@ -140,6 +141,18 @@ export interface ItemNames {
   category: (variantId: string) => string | undefined;
   /** The chair round a table, its catalog id — chairOf with the studio's default. */
   chairOf: (t: DesignTable) => string | undefined;
+  /** A placed copy's OWN measures, mm, where they are its own (placed-size.ts ownMeasuresShown, EVE-203). */
+  measures?: (p: Placement) => { heightMm?: number; sizeMm?: { widthMm: number; depthMm: number }; uniform?: boolean };
+}
+
+/** A copy's own height and width × depth in cm, only where set — a round item's one measurement as its
+ *  diameter, as the tables' `sizeCm` reads. */
+function ownMeasuresCm(m: ReturnType<NonNullable<ItemNames["measures"]>> | undefined) {
+  if (!m) return {};
+  return {
+    ...(m.heightMm !== undefined ? { heightCm: cm(m.heightMm) } : {}),
+    ...(m.sizeMm ? { sizeCm: m.uniform ? { diameter: cm(m.sizeMm.widthMm) } : { width: cm(m.sizeMm.widthMm), depth: cm(m.sizeMm.depthMm) } } : {}),
+  };
 }
 
 export function designView(doc: DesignDocumentContent, plan: Pick<EventPlan, "zones" | "all" | "mmPerUnit">, names: ItemNames) {
@@ -157,7 +170,7 @@ export function designView(doc: DesignDocumentContent, plan: Pick<EventPlan, "zo
   const groupNo = new Map((doc.groups ?? []).map((g) => [g.id, g.number]));
   const onTable = new Map<string, Placement[]>();
   for (const p of doc.placements) if (p.tableId) onTable.set(p.tableId, [...(onTable.get(p.tableId) ?? []), p]);
-  const item = (p: Placement) => ({ id: p.id, name: names.label(p.variantId) ?? "פריט שאינו בקטלוג", quantity: p.quantity });
+  const item = (p: Placement) => ({ id: p.id, name: names.label(p.variantId) ?? "פריט שאינו בקטלוג", quantity: p.quantity, ...ownMeasuresCm(names.measures?.(p)) });
 
   const tables = [...doc.tables]
     .sort((a, b) => a.number - b.number)
@@ -174,6 +187,8 @@ export function designView(doc: DesignDocumentContent, plan: Pick<EventPlan, "zo
           : t.diameterMm
             ? { diameter: cm(t.diameterMm) }
             : { width: cm(t.widthMm), depth: cm(t.depthMm) },
+        // Its own height (EVE-203), where it has one: absent = its catalog row's.
+        ...(cleanTableHeight(t.heightMm) !== null ? { heightCm: cm(cleanTableHeight(t.heightMm)!) } : {}),
         seats: t.seats ?? 0,
         ...(t.seated !== undefined ? { seated: t.seated } : {}),
         ...(chair && names.label(chair) ? { chair: names.label(chair) } : {}),

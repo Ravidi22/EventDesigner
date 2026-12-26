@@ -9,6 +9,7 @@ import { fetchDocument } from "@/lib/studio/actions";
 import { fetchVenueGeometry, fetchVenues } from "@/lib/venues/actions";
 import { eventPlan, type EventPlan } from "@/lib/events/plan";
 import { emptyDocument, type DesignDocumentContent, type StoredDocument } from "@/lib/design-document/types";
+import { ownMeasuresShown } from "@/lib/design-document/placed-size";
 import type { EventSummary } from "@/lib/events/types";
 import type { Product } from "@/lib/catalog/types";
 import { packingList } from "@/lib/outputs/aggregate";
@@ -56,6 +57,7 @@ export function designOf(s: EventScope) {
         label: (id) => resolve(id)?.label,
         category: (id) => resolve(id)?.category,
         chairOf: (t) => chairOf(t, fallback),
+        measures: (p) => ownMeasuresShown(p, resolve(p.variantId)?.product),
       });
     },
     s.event.shades,
