@@ -128,11 +128,16 @@ export const isPhysicalGlass = (ref: Pick<MaterialRef, "kind" | "opacity">): boo
 export const INSIDE_GLASS_ORDER = -1;
 
 /** The draw order a mesh in `ref` takes among the room's glass, or undefined for its body's own: a
- *  PHYSICAL glass's inside wall (`side: "back"`) draws before its outside, since physical glass writes
- *  no depth and the last drawn wins — the near wall, as with depth. `physical`: the cache draws
- *  physical glass (a product's own room). */
-export function glassOrderOf(ref: MaterialRef, physical: boolean): number | undefined {
-  return physical && ref.side === "back" && isPhysicalGlass(ref) ? INSIDE_GLASS_ORDER : undefined;
+ *  PHYSICAL glass's inside wall draws before its outside, since physical glass writes no depth and the
+ *  last drawn wins — the near wall, as with depth. An inside wall is a back-faced ref (`side: "back"`)
+ *  OR a vessel's inside piece (`body.inside`, any `….inside`): a vessel's inside takes its outside's
+ *  own ref (lib/scene/items.ts vesselLookOf), so only its piece says which wall it is — without it the
+ *  inside and its floor drew LAST, over the pressed outside (the lost flutes and white floor discs since
+ *  80045a63; decor-shape-vases.md §0.1 D0). `physical`: the cache draws physical glass (a product's own
+ *  room). */
+export function glassOrderOf(ref: MaterialRef, physical: boolean, piece?: string | null): number | undefined {
+  const inside = ref.side === "back" || piece === "body.inside" || !!piece?.endsWith(".inside");
+  return physical && inside && isPhysicalGlass(ref) ? INSIDE_GLASS_ORDER : undefined;
 }
 
 /** The material a glass ref is built as INSTEAD of the cache's own branches, or null when the cache's

@@ -1510,10 +1510,10 @@ export class MaterialCache {
   }
 
   /** The draw order a mesh in `ref` takes among the room's glass, or undefined for its body's own: a
-   *  PHYSICAL glass's inside wall (`side: "back"`) draws before its outside, since physical glass writes
-   *  no depth and the last drawn wins — the near wall, as with depth. */
-  glassOrder(ref: MaterialRef): number | undefined {
-    return glassOrderOf(ref, this.physicalGlass);
+   *  PHYSICAL glass's inside wall (`side: "back"`, or a vessel's `….inside` piece) draws before its
+   *  outside, since physical glass writes no depth and the last drawn wins — the near wall, as with depth. */
+  glassOrder(ref: MaterialRef, piece?: string | null): number | undefined {
+    return glassOrderOf(ref, this.physicalGlass, piece);
   }
 
   /** How every `lit` shade glows and reflects (scene-rules.ts LIT_BY_MOOD), and the shades that do. */

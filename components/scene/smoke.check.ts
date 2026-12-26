@@ -374,6 +374,12 @@ assert(glass.transparent && near(glass.opacity, 0.35) && glass.depthWrite === fa
   const clearGlass = own.get({ colour: "#e8f0f5", kind: "glass", opacity: 0.22 }, false);
   assert(clearGlass.depthWrite === false && clearGlass.depthTest, "physical glass: no depth write (what is inside or behind still draws), depth-tested");
   assert(own.glassOrder({ colour: "#e8f0f5", kind: "glass", opacity: 0.22, side: "back" }) === INSIDE_GLASS_ORDER && own.glassOrder({ colour: "#e8f0f5", kind: "glass", opacity: 0.22 }) === undefined, "physical glass: the inside wall draws first, the outside keeps its body's order");
+  // A vessel's inside takes its outside's own ref (no side): its PIECE makes it the inside wall, so
+  // it and its floor draw before the pressed outside (decor-shape-vases.md §0.1 D0) — the outside, a
+  // non-glass inside and an event's room keep their order.
+  const vessel = { colour: "#f4f8fc", kind: "crystal", opacity: 0.28 } as const;
+  assert(own.glassOrder(vessel, "body.inside") === INSIDE_GLASS_ORDER && own.glassOrder(vessel, "cup.inside") === INSIDE_GLASS_ORDER && own.glassOrder(vessel, "body.outside") === undefined && own.glassOrder(vessel, null) === undefined && own.glassOrder(vessel) === undefined, "physical glass: a vessel's inside piece draws before its outside, in the outside's own ref");
+  assert(materials.glassOrder(vessel, "body.inside") === undefined && own.glassOrder({ colour: "#ffffff", kind: "matte" }, "body.inside") === undefined, "physical glass: …but not in an event's room, nor an inside that is not glass");
   assert(materials.glassOrder({ colour: "#e8f0f5", kind: "glass", opacity: 0.22, side: "back" }) === undefined && own.glassOrder({ colour: "#ffffff", kind: "matte", side: "back" }) === undefined, "physical glass: an event's room and anything not physical glass keep their order");
   // …and its stored opacity still parts clear from cloudy: clear exactly as before, cloudier rougher.
   const cloudy = own.get({ colour: "#e8f0f5", kind: "glass", opacity: 0.55 }, false) as unknown as { roughness: number; transmission: number };
