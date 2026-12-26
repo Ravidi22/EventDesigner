@@ -540,6 +540,31 @@ body {
 html[data-theme="dark"] .page-ground {
   background: linear-gradient(180deg, #1a2f4c 0%, #1d3556 55%, #28497a 100%);
 }
+/* THE EVENT FILMS (components/event-film) — the bare ground a film is drawn on (the shader's `ground`, so the
+   first frame is this and nothing jumps), and the card a form stands on over one. The card is the page's own
+   paper, a breath short of solid: `npm run check:theme` holds its inks over the darkest and the brightest
+   thing a picture can put behind it. */
+.film-ground {
+  background: radial-gradient(120% 120% at 36% 38%, #fbf6ec 8%, #ece0d0 100%);
+}
+html[data-theme="dark"] .film-ground {
+  background: radial-gradient(110% 110% at 36% 42%, #1e375d 5%, #0e1b32 95%);
+}
+.film-card {
+  --film-card: #fffaf2;
+  background: color-mix(in srgb, var(--film-card) 93%, transparent);
+  backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow:
+    0 40px 90px -36px rgb(20 8 0 / 0.5),
+    inset 0 0 0 1px rgb(255 255 255 / 0.5);
+}
+html[data-theme="dark"] .film-card {
+  --film-card: #1a3052;
+  background: color-mix(in srgb, var(--film-card) 90%, transparent);
+  box-shadow:
+    0 40px 90px -36px rgb(0 0 0 / 0.6),
+    inset 0 0 0 1px rgb(190 220 255 / 0.14);
+}
 /* …on something pinned over a scrolling list (a month's heading): the same light, measured from the
    window rather than from the strip, so the strip is not seen — only what passes under it goes. */
 .page-ground.page-strip {
@@ -932,6 +957,8 @@ html[data-theme="dark"] .modal::backdrop {
     color: #000;
   }
   .page-ground,
+  .film-ground,
+  .film-card,
   .mesh,
   .grad-cta,
   .grad-soft,
@@ -1027,7 +1054,7 @@ svg[data-lod="far"] .fl-f {
   display: inline;
 }
 
-/* --- The sign-in's drawings (components/auth-art) ---------------------------------------------
+/* --- The landing page's drawings (components/auth-art) ---------------------------------------------
    Board 1b's loop: a pencil line drawn on, the sketch's dashed tables, the event wiped in from the
    reading edge with a scan line carrying it. Each keyframe set ends where it began, so the loop
    is seamless; every element's RESTING style is the finished picture, and with reduced motion the

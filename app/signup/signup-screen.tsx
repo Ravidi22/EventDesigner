@@ -138,6 +138,7 @@ export function SignupScreen({
     return (
       <AuthShell
         title="בדקו את תיבת המייל"
+        film="chandelier"
         lede="שלחנו קישור לאישור הכתובת. החשבון ייפתח אחרי הלחיצה עליו."
         footer={
           <Link href="/login" className="font-medium text-accent transition-colors hover:text-accent-hover">
@@ -156,6 +157,8 @@ export function SignupScreen({
   return (
     <AuthShell
       title="פתיחת חשבון סטודיו"
+      long
+      film="chandelier"
       lede={early ? "Eve בהרצה ונפתחת בהדרגה. שלושה פרטים, מספרים לנו על העסק, ונעדכן כשהחשבון ייפתח." : "שלושה פרטים, ובשלב הבא מספרים לנו על העסק."}
       footer={
         <>

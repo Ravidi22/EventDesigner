@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Hourglass, MailOpen } from "lucide-react";
 import { Button } from "@/components/button";
 import { AuthShell, Field, FormError } from "@/components/auth-shell";
+import type { SceneName } from "@/components/event-film/director";
 import { completeOnboarding, signOut } from "@/lib/auth/actions";
 import { TermsLine } from "@/components/terms-line";
 import { TERMS_REQUIRED } from "@/lib/legal/acceptance";
@@ -27,6 +28,9 @@ const NAME_LABEL: Record<Business, string> = {
   supplier: "שם העסק",
   venue: "שם האולם או המתחם",
 };
+/** What each business makes of an evening: the hall, the set table, the piece that is hung in it. */
+const FILM: Record<Business, SceneName> = { designer: "table", supplier: "chandelier", venue: "hall" };
+const FILMS = Object.values(FILM);
 const ENTER: Record<Business, [string, string]> = {
   designer: ["כניסה לסטודיו", "פותחים את הסטודיו…"],
   supplier: ["כניסה לחשבון", "פותחים את החשבון…"],
@@ -102,6 +106,9 @@ export function WelcomeScreen({
   return (
     <AuthShell
       title="פרטי העסק"
+      long
+      film={FILM[business]}
+      filmTurns={FILMS}
       footer={<span className="text-[13px] text-muted">את שאר פרטי העסק (ח.פ., כתובת, לוגו) אפשר להשלים בהגדרות</span>}
     >
       <form onSubmit={submit} className="mt-8 flex flex-col gap-5 short:mt-4 short:gap-3" noValidate>

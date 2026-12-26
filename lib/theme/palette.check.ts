@@ -106,6 +106,30 @@ for (const [selector, set, inks] of GRADIENTS) {
     }
   }
 }
+// The card a form stands on over an event film (.film-card) is not quite solid, so its inks have to hold over
+// the darkest and the brightest thing a picture can put behind it.
+const behind = (card: string, share: number, under: number) =>
+  "#" + [1, 3, 5].map((i) => Math.round(parseInt(card.slice(i, i + 2), 16) * share + under * (1 - share)).toString(16).padStart(2, "0")).join("");
+for (const [selector, set] of [["\n.film-card {", SETS.day], ['html[data-theme="dark"] .film-card {', SETS.night]] as const) {
+  const at = css.indexOf(selector);
+  const rule = at < 0 ? "" : css.slice(at, css.indexOf("\n}", at));
+  const card = rule.match(/--film-card:\s*(#[0-9a-f]{6})/)?.[1];
+  const share = Number(rule.match(/var\(--film-card\) (\d+)%/)?.[1]) / 100;
+  if (!card || !share) {
+    console.error(`FAIL: ${selector.trim()} no longer says its colour and its share`);
+    failed++;
+    continue;
+  }
+  for (const under of [0, 255]) {
+    for (const ink of ["ink", "ink-soft", "muted", "accent", "alert-ink"]) {
+      const c = contrast(set[ink], behind(card, share, under));
+      if (c < 4.5) {
+        console.error(`FAIL: ${ink} ${set[ink]} on ${selector.trim()} over ${under ? "white" : "black"} is ${c.toFixed(2)}:1`);
+        failed++;
+      }
+    }
+  }
+}
 // A token present by day and missing from a printed document would arrive there at night in night colours.
 const doc = tokens(".paper {");
 for (const name of Object.keys(tokens('html[data-theme="dark"] {'))) {

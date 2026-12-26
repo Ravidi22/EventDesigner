@@ -140,9 +140,14 @@ Tailwind inlines a `shadow-*` token into its utility.
 
 ## 6. The brand moments
 
-- **Sign-in and landing**: `components/auth-art/` — by day the pencil hall dressed behind a scan
-  line (CSS, 10 s); by night the garden hall that draws itself, tilts, blooms and lights (16 s). Both
-  stop on the finished picture under reduced motion.
+- **The event films** (`components/event-film/`, 2026-12-26) — an event being made behind sign-in, sign-up and
+  /welcome, and over the first steps on the home page: hair-thin gold thread on ivory (by night pale gold on deep
+  blue), cloth arriving along its own folds, then the lights rising like a dimmer. **Luxury is slow, thin and
+  quiet**: nothing bounces, drops or pops, one movement at a time, no fades between pictures. Whole on a device's
+  first visit, the lights alone after it. The form stands on `.film-card`, the one translucent surface there is.
+- **Landing**: `components/auth-art/` — by day the pencil hall dressed behind a scan line (CSS, 10 s); by night the
+  garden hall that draws itself, tilts, blooms and lights (16 s). Both stop on the finished picture under reduced
+  motion.
 - **The mark**: a chocolate "E." over two baby-blue waves under a cream sky — the waves were asked for by name and
   stay whatever the colours (`npm run brand:icons`, `brand:og`).
 
@@ -153,5 +158,5 @@ Motion: one curve, `cubic-bezier(.22,1,.36,1)` (`ease-fluid`); 160 ms a press ·
 **Do:** let one thing on a screen be solid chocolate; check every new surface in both themes; put a full page on
 `.page-ground`, and a heading pinned over its list on `.page-ground .page-strip`.
 
-**Don't:** outline a card; tint a whole band red; fill with `accent`; add grain or glass; add a second picture;
+**Don't:** outline a card; tint a whole band red; fill with `accent`; add grain, or glass anywhere but `.film-card`; add a second picture;
 letter-space Hebrew; use Space Grotesk for words; put a pill on a card or a nav row.
