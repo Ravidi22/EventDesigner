@@ -150,6 +150,9 @@ export interface CanvasLayerContext {
    *  own pointerup — a layer's pointer events bubble up to it — so this is for a gesture that ends
    *  some other way (a cancel, a key). */
   endSnap: () => void;
+  /** Put the guide lines out and leave the join marker lit: for a layer whose own snap lit guides
+   *  before it found a join (a join lights no guide), mid-gesture, so the marker never blinks. */
+  guidesOff: () => void;
   /** Whether the canvas's "הצגת מידות" is on — a host draws its own figures (an element's size, a
    *  door's distances) under the same switch the walls' lengths answer to. */
   dims: boolean;
@@ -1748,10 +1751,11 @@ export function PlanCanvas({
     setGuides({ ...r.guides, gaps: r.gaps });
     return r.point;
   }, [snapCtx, setGuides]);
+  const guidesOff = useCallback(() => setGuides({ x: null, y: null }), [setGuides]);
   const endSnap = useCallback(() => {
-    setGuides({ x: null, y: null });
+    guidesOff();
     paintJoin(null);
-  }, [setGuides, paintJoin]);
+  }, [guidesOff, paintJoin]);
 
   // ONE context per zoom level. The layers are functions of it, memoised below: a pan changes
   // nothing they can see, so none of them re-render; a settled zoom changes `mm` and they render
@@ -1763,6 +1767,7 @@ export function PlanCanvas({
       mm: (px: number) => px * mmPerPx,
       snap: snapHost,
       endSnap,
+      guidesOff,
       dims: showDims,
       openMenu: (x: number, y: number, items: ContextMenuItem[]) => {
         if (items.length) setMenu({ x, y, items });
@@ -1771,7 +1776,7 @@ export function PlanCanvas({
       showJoin: paintJoin,
       joinReach: () => joinReachAt(mmPerPx),
     }),
-    [clientToMm, mmPerPx, snapHost, endSnap, showDims, joinHost, paintJoin],
+    [clientToMm, mmPerPx, snapHost, endSnap, guidesOff, showDims, joinHost, paintJoin],
   );
   const backdropNode = useMemo(() => (typeof backdrop === "function" ? backdrop(layerCtx) : backdrop), [backdrop, layerCtx]);
   const overlayNode = useMemo(() => (typeof overlay === "function" ? overlay(layerCtx) : overlay), [overlay, layerCtx]);

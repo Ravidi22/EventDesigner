@@ -86,14 +86,15 @@ export function RodDrawPane({
    *  point it lands on. A host's `snap` decides alone (a sail's ties). Otherwise the 45° steps and
    *  whole 10cm — unless the pointer is on another drawing's join point (lib/studio/joins.ts,
    *  EVE-155): a corner or a mark exactly, a side where the held line crosses it (Q6). Never with
-   *  Alt, never for a typed length (Q7). */
-  const landing = (clientX: number, clientY: number, free: boolean, typedMm?: number, base: Point[] = pts): DrawSnap => {
+   *  Alt, never for a typed length (Q7). `hover`: a pointer over the plan before the first post,
+   *  which lights no alignment guide (only a click puts the post). */
+  const landing = (clientX: number, clientY: number, free: boolean, typedMm?: number, base: Point[] = pts, hover = false): DrawSnap => {
     const raw = ctx.clientToMm(clientX, clientY);
     if (snap) return snap(raw, free);
     const last = base[base.length - 1];
     let c: Point;
     if (!last) {
-      const s = ctx.snap(raw);
+      const s = hover ? raw : ctx.snap(raw);
       c = { x: Math.round(s.x), y: Math.round(s.y) };
     } else {
       const first = base[0];
@@ -104,6 +105,8 @@ export function RodDrawPane({
     const atRaw = ctx.join(raw, { paint: false });
     const hit = atRaw ?? (last ? ctx.join(c, { paint: false }) : null);
     if (!hit) return { p: c, tied: false };
+    // A join lights no guide: the first post's alignment pull gives way to it.
+    if (!last && !hover) ctx.guidesOff();
     const held = last ? lockOnto(hit, last, c, atRaw ? raw : c, ctx.joinReach().markMm) : null;
     const at = held ?? hit.p;
     return { p: { x: Math.round(at.x), y: Math.round(at.y) }, tied: false, hit: held ? { ...hit, p: at } : hit };
@@ -116,7 +119,7 @@ export function RodDrawPane({
     if (!el) return;
     const last = pts[pts.length - 1];
     const cm = parseFloat(typed);
-    const land = at ? landing(at.x, at.y, at.alt, typed && cm > 0 ? cm * 10 : undefined) : null;
+    const land = at ? landing(at.x, at.y, at.alt, typed && cm > 0 ? cm * 10 : undefined, pts, !last) : null;
     ctx.showJoin(land?.hit ?? null);
     if (!at || !last || !land) {
       el.setAttribute("points", "");
@@ -247,8 +250,9 @@ export function RodDrawPane({
           paint();
         }}
         onPointerLeave={() => {
-          pointer.current = null;
-          paint();
+          // Only the marks go: the pointer is kept, so a length typed after leaving still adds its
+          // side along the last direction (Enter reads pointer.current).
+          ctx.endSnap();
         }}
         onClick={(e) => {
           e.stopPropagation();

@@ -131,6 +131,14 @@ const atNode = snapTie({ x: 60, y: 70 }, tctx, 150);
 assert(atNode.to.kind === "wall" && atNode.to.t === 0 && atNode.p.x === 0 && atNode.p.y === 0, "a tie by a wall's end is ON the end, t 0");
 assert(snapTie({ x: 3000, y: 1060 }, tctx, 150).to.kind === "post", "a tie by a building's side middle is not tied to it: a post (Q2)");
 assert(snapTie({ x: 2050, y: 1030 }, tctx, 150).hit?.mark === "corner", "a tie on a corner hands its hit");
+// A thing's corner in reach is tied before a wall's end, even a nearer one (the order before EVE-155;
+// PR #160 review).
+const byNodeStructure: VenueStructure = {
+  ...structure,
+  features: [{ id: "c", kind: "structure", label: "מבנה", x: 1100, y: 1100, widthMm: 2000, depthMm: 2000, heightMm: 3500, shape: "rect", rotationDeg: 0 }],
+};
+const byNode = snapTie({ x: 40, y: 40 }, { structure: byNodeStructure, candidates: tieCandidates(byNodeStructure.features) }, 150);
+assert(byNode.to.kind === "feature" && byNode.to.featureId === "c" && byNode.p.x === 100 && byNode.p.y === 100, "a building's corner beats a nearer wall end");
 
 // A swag's end: another swag's end first, then a thing's middle or corner, then a wall, else itself.
 const others = [{ x: 5000, y: 5000 }];

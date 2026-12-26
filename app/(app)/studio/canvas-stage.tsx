@@ -1206,8 +1206,9 @@ export function CanvasStage({
     // A side that would pass THROUGH a partition to reach the wall beyond is no landing — nextCorner's
     // point stops at the partition. The wall it lands on never stops it, at any slant (reachesJoin).
     if (!reachesJoin(areaPts, at, walls)) return { p, hit: null };
-    // No alignment guide while a join holds (the plan's rule) — nextCorner's snap lit them.
-    ctx.endSnap();
+    // No alignment guide while a join holds (the plan's rule) — nextCorner's snap lit them. The
+    // marker stays lit (guidesOff, not endSnap): ShowJoin repaints it only after the render.
+    ctx.guidesOff();
     return { p: at, hit, ...(started && hit.target.id === started.target.id ? { start: started.ref } : {}) };
   };
   /** The close along the started room a click on this landing would make — null when it would not
@@ -3463,9 +3464,11 @@ export function CanvasStage({
                       if (last && Math.hypot(raw.x - last.x, raw.y - last.y) < ctx.mm(6)) return;
                       setAreaTyped("");
                       setCloseFlip(false);
-                      // Only a start on a ROOM's wall closes along it (EVE-66); a first corner on a
-                      // stage, a zone or a feature is a point exactly there, and nothing more.
-                      if (!areaPts.length) setAreaStart(land.hit?.target.kind === "room" ? land.hit.ref : null);
+                      // Kept whatever won the first landing: a stage, a rug or a zone met where it
+                      // touches a wall wins over the room's side, yet the drawing still closes along
+                      // the room (EVE-66). startTarget keeps only rooms whose border passes within
+                      // 1 mm of the point, so a start away from every wall closes along nothing.
+                      if (!areaPts.length) setAreaStart(land.hit?.ref ?? null);
                       setAreaPts((cur) => [...cur, p]);
                     }}
                   />
@@ -6760,8 +6763,9 @@ function OutlineHandles({
             onPointerDown={(e) =>
               grab(e, (ev, was) => {
                 const raw = ctx.clientToMm(ev.clientX, ev.clientY);
-                // Shift keeps the right angles, which a join would break: it wins.
-                const on = join && !ev.shiftKey ? join(raw, ev.altKey) : null;
+                // Shift keeps the right angles, which a join would break: it wins, and the marker
+                // goes out (a free join paints none).
+                const on = join ? join(raw, ev.altKey || ev.shiftKey) : null;
                 if (on) {
                   const at = was.fromRoom(on);
                   take(

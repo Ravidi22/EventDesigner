@@ -514,7 +514,10 @@ export interface SnappedTie {
  *     (hostCorners): no tie kind stores a side or a middle (plan Q2);
  *   - for a SWAG's end, each candidate with all it offers: corners, side middles, quarter points, sides. */
 interface ClothTargets {
+  /** A sail's things (corners only); asked BEFORE the walls, so a thing's corner in reach is tied
+   *  even when a wall's end is nearer — the order ties had before EVE-155. */
   sail: JoinTarget[];
+  walls: JoinTarget[];
   swag: JoinTarget[];
   /** A candidate's target id → the candidate, for a hit's tie. */
   hostOf: Map<string, TieCandidate>;
@@ -556,9 +559,9 @@ function clothTargets(ctx: TieContext): ClothTargets {
     sail.push(outlineTarget({ id, kind: "thing", outline: o, corners: hostSides(c.host).map((side) => side.edge), offers: { marks: false, sides: false } }));
     swag.push(outlineTarget({ id, kind: "thing", outline: o, ...(c.host.smooth?.length ? { smooth: c.host.smooth } : {}) }));
   }
-  // Things first: an exact tie between a thing's corner and a wall's goes to the thing (the smaller
-  // outline breaks it anyway; an open wall counts as none).
-  const out = { sail: [...sail, ...walls], swag: [...swag, ...walls], hostOf };
+  // A swag's end: things first in the list, so an exact tie between a thing's point and a wall's goes
+  // to the thing (the smaller outline breaks it anyway; an open wall counts as none).
+  const out = { sail, walls, swag: [...swag, ...walls], hostOf };
   clothTargetCache.set(ctx, out);
   return out;
 }
@@ -571,7 +574,8 @@ function clothTargets(ctx: TieContext): ClothTargets {
 export function snapTie(raw: Point, ctx: TieContext, tolMm: number, free = false): SnappedTie {
   if (!free) {
     const targets = clothTargets(ctx);
-    const hit = snapJoin(raw, targets.sail, { markMm: tolMm, sideMm: tolMm });
+    const reach = { markMm: tolMm, sideMm: tolMm };
+    const hit = snapJoin(raw, targets.sail, reach) ?? snapJoin(raw, targets.walls, reach);
     const host = hit ? targets.hostOf.get(hit.target.id) : undefined;
     if (hit && host) {
       const corners = hostCorners(host.host);

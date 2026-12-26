@@ -481,6 +481,9 @@ export interface JoinIndex {
 }
 
 const indexCache = new WeakMap<readonly JoinTarget[], JoinIndex>();
+/** A box the grid can hold: a NaN or infinite one (a broken outline) would size the cells to nothing
+ *  or walk cells forever. Left out of the index; a plain list still sees it. */
+const finiteBox = (b: Box) => Number.isFinite(b.minX) && Number.isFinite(b.minY) && Number.isFinite(b.maxX) && Number.isFinite(b.maxY);
 
 export function joinIndex(targets: readonly JoinTarget[]): JoinIndex {
   const hit = indexCache.get(targets);
@@ -488,6 +491,7 @@ export function joinIndex(targets: readonly JoinTarget[]): JoinIndex {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const t of targets)
     for (const b of geoOf(t).boxes) {
+      if (!finiteBox(b)) continue;
       minX = Math.min(minX, b.minX);
       minY = Math.min(minY, b.minY);
       maxX = Math.max(maxX, b.maxX);
@@ -499,6 +503,7 @@ export function joinIndex(targets: readonly JoinTarget[]): JoinIndex {
   const entries: number[] = [];
   targets.forEach((t, ti) =>
     geoOf(t).boxes.forEach((b, si) => {
+      if (!finiteBox(b)) return;
       const e = entries.length / 2;
       entries.push(ti, si);
       for (let cx = Math.floor(b.minX / cell); cx <= Math.floor(b.maxX / cell); cx++)
@@ -520,6 +525,8 @@ const isIndex = (x: readonly JoinTarget[] | JoinIndex): x is JoinIndex => !Array
 /** The (target, sides) in reach of `p` — every side of every target for a plain list. */
 function candidates(src: readonly JoinTarget[] | JoinIndex, p: Point, r: number): { ti: number; t: JoinTarget; sides: number[] | null }[] {
   if (!isIndex(src)) return src.map((t, ti) => ({ ti, t, sides: null }));
+  // An unbounded reach (or a NaN pointer) would walk cells forever: every side of every target.
+  if (!Number.isFinite(r) || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return src.targets.map((t, ti) => ({ ti, t, sides: null }));
   const seen = new Map<number, Set<number>>();
   const { cell, grid, entries } = src;
   for (let cx = Math.floor((p.x - r) / cell); cx <= Math.floor((p.x + r) / cell); cx++)

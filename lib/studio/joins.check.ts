@@ -105,6 +105,16 @@ const shared = refAt(west, { x: 6000, y: 1500 });
 assert(startTarget(rooms, shared, { x: 7000, y: 1500 })?.target === east, "the start is re-judged by the room the drawing goes into");
 assert(startTarget(rooms, shared, { x: 5000, y: 1500 })?.target === west, "…either way");
 
+// A start where a stage meets the wall: the stage's corner wins the first landing over the room's
+// side, and the drawing still closes along the room (PR #160 review) — the ref is judged by where it
+// is, not by whose it was. A start on the stage away from every wall belongs to no room.
+const wallStage = outlineTarget({ id: "st", kind: "stage", outline: [{ x: 2000, y: 0 }, { x: 3000, y: 0 }, { x: 3000, y: 1000 }, { x: 2000, y: 1000 }] });
+const stageFirst = snapJoin({ x: 2004, y: 6 }, [R, wallStage], { markMm: 10, sideMm: 6 });
+assert(stageFirst?.target === wallStage && stageFirst.mark === "corner", "the stage's corner on the wall wins the first landing");
+const fromStage = startTarget([R], stageFirst!.ref, { x: 1500, y: 1500 });
+assert(fromStage?.target === R && near(fromStage.ref.at, { x: 2000, y: 0 }), "…and the start is the room's, at that point");
+assert(startTarget([R], snapJoin({ x: 3000, y: 1000 }, [wallStage], { markMm: 10, sideMm: 6 })!.ref, { x: 1500, y: 1500 }) === null, "a start on the stage off the walls closes along no room");
+
 // The start re-judged onto the other room is re-PROJECTED onto it: a ref holds indices into ONE
 // room's outline (review of PR #105). A small west room (3 × 4) and a larger east one (6 × 4) share
 // x = 3000; a start on the shared wall snaps to the west (the smaller wins a tie), and the drawing
@@ -353,6 +363,13 @@ const wide = { markMm: 100, sideMm: 60 };
     if ((a === null && b === null) || (a && b && a.target === b.target && a.mark === b.mark && near(a.p, b.p, 0.01))) same++;
   }
   assert(same === 2000, `the index answers as the list does (${same}/2000)`);
+  // An unbounded reach and a broken outline neither hang the grid nor change the answer (PR #160 review).
+  const far = { x: -90000, y: -90000 };
+  const wide = { markMm: Infinity, sideMm: Infinity };
+  assert(snapJoin(far, idx, wide)?.target === snapJoin(far, targets, wide)?.target, "an infinite reach asks every target, as the list does");
+  const broken = outlineTarget({ id: "nan", kind: "feature", outline: [{ x: NaN, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }] });
+  const withBroken = [...targets, broken];
+  assert(joinIndex(withBroken).cell === idx.cell && snapJoin({ x: 30000, y: 20000 }, joinIndex(withBroken), { markMm: 400, sideMm: 300 })?.target === snapJoin({ x: 30000, y: 20000 }, idx, { markMm: 400, sideMm: 300 })?.target, "a NaN outline is left out of the grid");
 }
 
 // lockOnto: a run held to 0° that ends on a wall at x = 6000 lands where the held line crosses it.
