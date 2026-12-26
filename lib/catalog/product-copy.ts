@@ -22,8 +22,8 @@ import { remapShadeKeys } from "./finish";
  *    marketplace copy (no source to offer a price from), and NOT counted on the shelf (the count
  *    was the original's);
  *  - neither the built-in nor the default chair, and without dates: all four are derived on read
- *    for the original (./types.ts), and an optimistic copy carrying them showed a second default
- *    chair until the list came back.
+ *    for the original (./types.ts) and describe IT, so a copy must not carry them (the server
+ *    ignores them on a write and derives the copy's own when the list comes back).
  *
  *  Its price, cost, supplier and stock KIND are kept: the copy is bought and owned the same way.
  *  The original is never touched. */
