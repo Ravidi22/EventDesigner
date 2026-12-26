@@ -54,8 +54,10 @@ const ExportDialog = dynamic(() => import("./export-dialog").then((m) => m.Expor
 // view, the client's own (viewpoints, ▶, moods, fullscreen) with the panel put away. Put away, the
 // panel's 48px column keeps the three moods and the link.
 //
-// The meeting opens in the client view — the client sits beside the designer there — and has no
-// link (it is sent from the studio, not with the client watching).
+// The meeting IS the client view — the client sits beside the designer there: no "תצוגת לקוח" to turn
+// off, no end panel, no "שמירת נקודת מבט" (EVE-176 follow-up; docs/decisions/events-dashboard-settings.md,
+// "The quote stage carries the room, one tab away"). Curating is the studio's, here on /scene. And no
+// link: it is sent from the studio, not with the client watching.
 //
 // The loading rule is /outputs' (outputs-screen.tsx): the scene is built only once BOTH the
 // workspace and the catalog have landed, because an empty document read before its data is exactly
@@ -69,12 +71,18 @@ export function SceneScreen({
   frame = "studio",
   initialProducts,
   crew = false,
+  hidden = false,
 }: {
   frame?: "studio" | "meeting";
   initialProducts?: Product[];
   /** The member is crew: they may look at the 3D but not curate it — and an export's choices are
    *  scene settings, which crew cannot save (lib/scene/actions.ts). No export doors. */
   crew?: boolean;
+  /** The host keeps this screen mounted but out of sight — the meeting's quote stage on its quote
+   *  pages (EVE-176): the viewer is HELD, as behind the export dialog (its frame loop at "never", its
+   *  programs kept compiled on this GL context, the walk keys left to the page), and a playing tour
+   *  stops. Shown again, the room is where it was: nothing is rebuilt. */
+  hidden?: boolean;
 }) {
   const { workspace, ready, failed: workspaceFailed, retry: retryWorkspace } = useEventWorkspace();
   const [warm] = useState(() => (typeof window !== "undefined" && loadProducts().length > 0 ? loadProducts() : undefined));
@@ -113,8 +121,9 @@ export function SceneScreen({
   // client's camera is the FREE one (components/scene/client-scene-view.tsx), so this one is too. It also builds the
   // scene without the designer's marks (labels, missing stage pieces): it is meant to show exactly
   // what the client sees.
+  // In the meeting it is the only view, whatever `client` holds (nothing there can turn it off).
   const [client, setClient] = useState(meeting);
-  const curated = client;
+  const curated = client || meeting;
 
   const empty = doc.tables.length === 0 && doc.placements.length === 0 && plan.structure.walls.length === 0;
   const scene: Scene | null = useMemo(() => {
@@ -159,6 +168,14 @@ export function SceneScreen({
     [activeId],
   );
   const togglePlay = useCallback(() => setPlaying((p) => !p && tour.stops.length > 0), [tour.stops.length]);
+  // Put out of sight by the host, a playing tour stops (as the export does when it opens): its camera
+  // would go on moving under the held view. Adjusted while rendering, not in an effect, so the frame
+  // that hides the viewer is the frame the tour stops in.
+  const [wasHidden, setWasHidden] = useState(hidden);
+  if (hidden !== wasHidden) {
+    setWasHidden(hidden);
+    if (hidden) setPlaying(false);
+  }
   const onTourStep = useCallback((_index: number, viewpointId: string) => setChoice(chosenView(viewpointId)), []);
   const onTourEnd = useCallback(() => setPlaying(false), []);
   const onHandMove = useCallback(() => setChoice(MOVED), []);
@@ -341,7 +358,7 @@ export function SceneScreen({
             stepBackUpright={curated}
             onCamera={onCamera}
             onHandle={meeting || crew ? undefined : setHandle}
-            hidden={exportOpen}
+            hidden={exportOpen || hidden}
             // The controls are told by the strip's "מצלמה חופשית" (its title) — the viewer's own pill
             // sat under the designer's bar once the bar was there for both cameras.
             compact
@@ -359,8 +376,12 @@ export function SceneScreen({
           }
         >
           <CameraLabel client={curated} />
-          <StripDivider />
-          <ClientChip on={client} onChange={setClientView} />
+          {!meeting && (
+            <>
+              <StripDivider />
+              <ClientChip on={client} onChange={setClientView} />
+            </>
+          )}
         </FloatStrip>
         {scene && (
           <SceneBar
@@ -388,40 +409,42 @@ export function SceneScreen({
         )}
       </div>
 
-      <EndPanel
-        screen="scene"
-        collapsible
-        forcedClosed={client ? leaveClient : undefined}
-        collapsedTools={<MoodColumn mood={settings.mood} onMood={setMood} />}
-        collapsedFoot={shareAction ? <CollapsedAction action={shareAction} /> : undefined}
-        foot={
-          <PanelFoot
-            // Never "אין אירוע פתוח" while the read is out or after it failed — neither is that answer.
-            info={workspaceFailed ? "האירוע לא נטען" : !ready ? "טוען…" : meeting || !event ? (event ? "מה שהלקוח יראה" : "אין אירוע פתוח") : link.error ?? linkStatus(link)}
-            warn={!!link.error}
-            side={saveLine}
-            action={shareAction}
-            below={scene && !client && !meeting ? <span dir="ltr">{`${scene.stats.bodies} bodies · ${scene.stats.instances} instances · ${scene.stats.emitters} emitters`}</span> : undefined}
-          />
-        }
-      >
-        {loading ? (
-          <>
-            <PanelGroupsHeader title="תצוגת תלת-ממד" sub="מה שהלקוח יראה" />
-            <PanelSkeleton />
-          </>
-        ) : (
-          <PanelGroups kind={KIND} title="תצוגת תלת-ממד" sub="מה שהלקוח יראה" groups={groups} defaultOpen={DEFAULT_OPEN} first />
-        )}
-        {status === "load-error" || status === "error" ? (
-          <p role="status" className="border-t border-border-soft px-4 py-3 text-xs text-alert-ink">
-            {status === "load-error" ? "טעינת נקודות המבט נכשלה." : "השמירה נכשלה."}
-            <button type="button" onClick={store.retry} className="ms-1 font-semibold text-accent hover:text-accent-hover">
-              ניסיון חוזר
-            </button>
-          </p>
-        ) : null}
-      </EndPanel>
+      {!meeting && (
+        <EndPanel
+          screen="scene"
+          collapsible
+          forcedClosed={client ? leaveClient : undefined}
+          collapsedTools={<MoodColumn mood={settings.mood} onMood={setMood} />}
+          collapsedFoot={shareAction ? <CollapsedAction action={shareAction} /> : undefined}
+          foot={
+            <PanelFoot
+              // Never "אין אירוע פתוח" while the read is out or after it failed — neither is that answer.
+              info={workspaceFailed ? "האירוע לא נטען" : !ready ? "טוען…" : !event ? "אין אירוע פתוח" : link.error ?? linkStatus(link)}
+              warn={!!link.error}
+              side={saveLine}
+              action={shareAction}
+              below={scene && !client ? <span dir="ltr">{`${scene.stats.bodies} bodies · ${scene.stats.instances} instances · ${scene.stats.emitters} emitters`}</span> : undefined}
+            />
+          }
+        >
+          {loading ? (
+            <>
+              <PanelGroupsHeader title="תצוגת תלת-ממד" sub="מה שהלקוח יראה" />
+              <PanelSkeleton />
+            </>
+          ) : (
+            <PanelGroups kind={KIND} title="תצוגת תלת-ממד" sub="מה שהלקוח יראה" groups={groups} defaultOpen={DEFAULT_OPEN} first />
+          )}
+          {status === "load-error" || status === "error" ? (
+            <p role="status" className="border-t border-border-soft px-4 py-3 text-xs text-alert-ink">
+              {status === "load-error" ? "טעינת נקודות המבט נכשלה." : "השמירה נכשלה."}
+              <button type="button" onClick={store.retry} className="ms-1 font-semibold text-accent hover:text-accent-hover">
+                ניסיון חוזר
+              </button>
+            </p>
+          ) : null}
+        </EndPanel>
+      )}
 
       {exportOpen && shotCtx && (
         <ExportDialog

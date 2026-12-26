@@ -4,6 +4,7 @@ import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
 import { createElement } from "react";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
+import { chairDrawOf, lampDrawOf } from "@/lib/catalog/plan-draw";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import type { Product } from "@/lib/catalog/types";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
@@ -83,6 +84,8 @@ export function PlanGlyph({ product, mmPerPx }: { product: Product; mmPerPx: num
   const border = borderOf(undefined, product);
   // What it is made of, as the plan will draw it (lib/catalog/material-look.ts) — never a stage's.
   const swatch = product.variants.find((v) => !v.archived && v.swatch)?.swatch;
+  // The shade it is drawn in, whose pieces' colours it shows (lib/catalog/plan-draw.ts).
+  const shadeId = product.variants.find((v) => !v.archived && v.swatch)?.id ?? product.id;
   const look = symbol || aisle || product.category === "stages" || product.layer === "ceiling" ? undefined : materialLook(product.appearance, product.id, swatch ?? product.appearance?.style?.fill);
 
   return (
@@ -107,6 +110,8 @@ export function PlanGlyph({ product, mmPerPx }: { product: Product; mmPerPx: num
           tone={product.variants.find((v) => !v.archived && v.swatch)?.swatch ?? product.appearance?.style?.fill}
           overhead={product.layer === "ceiling"}
           chairStyle={chairStyleOf(product)}
+          chair={chairDrawOf(product, shadeId)}
+          lamp={lampDrawOf(product, shadeId)}
           drawStyle={drawStyleOf(product)}
           chandelier={chandelierDrawOf(product.appearance, product.variants)} chuppah={chuppahDrawOf(product.appearance)} candles={candleSpecOf(product.appearance)} fire={fireSpecOf(product.appearance)}
           postMm={pergolaPostOf(product)}

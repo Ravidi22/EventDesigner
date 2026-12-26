@@ -12,6 +12,7 @@ import { fetchMeetingFlow } from "@/lib/settings/actions";
 import { MeetingFlowProvider } from "@/lib/meeting/use-flow";
 import { Button } from "@/components/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { UnderlineTabs, tabPanelProps, type UnderlineTab } from "@/components/underline-tabs";
 import { EventForm } from "@/components/event-form";
 import { MeetingGalleryScreen } from "@/app/(app)/gallery/meeting-gallery";
 import { StudioScreen } from "@/app/(app)/studio/studio-screen";
@@ -225,9 +226,10 @@ export function MeetingScreen({ owner = false }: { owner?: boolean }) {
           </CanvasCard>
         )}
         {/* The room the client is about to be quoted for, from the inside (F-9.1): the designer's
-            /scene tab in its meeting frame — it opens in the client view (the free camera and the
-            client's bar, the panel put away); "תצוגת לקוח" off brings the designer's panel back. It edits nothing, so there is nothing for guarded() to keep
-            the designer from leaving with unsaved. Only in a flow that turned it on (DEFAULT_FLOW
+            /scene tab in its meeting frame, which is the client view and nothing else (the free
+            camera and the client's bar; no "תצוגת לקוח" to turn off, no panel, no saving a viewpoint
+            — EVE-176 follow-up). It edits nothing, so there is nothing for guarded() to keep the
+            designer from leaving with unsaved. Only in a flow that turned it on (DEFAULT_FLOW
             does not list it). */}
         {step.id === "scene" && event && (
           <CanvasCard>
@@ -241,12 +243,9 @@ export function MeetingScreen({ owner = false }: { owner?: boolean }) {
             away, for when the client has gone and the crew's sheets get prepared.
             This used to be a quote rendered here PLUS a link out to a separate screen that rendered
             the very same <Quote /> again — the one document in the app that existed in two frames
-            with two different shapes. */}
-        {step.id === "quote" && event && (
-          <CanvasCard>
-            <OutputsScreen frame="meeting" owner={owner} />
-          </CanvasCard>
-        )}
+            with two different shapes. One tab away on the same card, the room it prices (QuoteStage,
+            EVE-176). */}
+        {step.id === "quote" && event && <QuoteStage owner={owner} />}
       </main>
 
       {/* The details form advances from its own submit button; every other stage advances from here. */}
@@ -290,6 +289,60 @@ export function MeetingScreen({ owner = false }: { owner?: boolean }) {
     go(next);
     void reachStep(ev.id, next);
   }
+}
+
+// THE CLOSING STAGE, and the room it prices (EVE-176, Ravid 2026-12-25): two tabs over the stage's
+// card, the quote's pages and the 3D room — the room FILLING the card as the event drawer's
+// "תלת־ממד" opens it (SceneScreen in the meeting frame, so the client view, no link, no export), not
+// the studio's small floating card. The designer goes from the price to the room and back without
+// leaving the stage.
+//
+// Neither tab ever UNMOUNTS the other, and neither is `display: none`:
+//  · the quote keeps its page, its scroll and its zoom. SheetStage measures its column (offset sizes,
+//    a ResizeObserver) — taken out of the layout, its sizer would collapse to nothing and the scroll
+//    with it — so the tab not chosen is `invisible` (no paint, no focus, no pointer, no screen
+//    reader) and `inert`, over the same box;
+//  · the room is built once. It mounts on the FIRST open of its tab (nothing of the 3D is read or
+//    built for a meeting that never asks), and after that is only HELD (`SceneScreen hidden` → the
+//    viewer's frame loop at "never"): shaders compile once per GL context (.claude/rules/scene-3d.md),
+//    and this is the stage's only one — the sketch stages' floating card is not on this stage.
+// A print is the quote's, whichever tab is showing: the room's layer never prints.
+type QuoteTab = "pages" | "room";
+const QUOTE_TABS: readonly UnderlineTab<QuoteTab>[] = [
+  { id: "pages", label: "הצעת מחיר" },
+  { id: "room", label: "תלת־ממד" },
+];
+const QUOTE_TABS_ID = "meeting-quote";
+
+function QuoteStage({ owner }: { owner: boolean }) {
+  const [tab, setTab] = useState<QuoteTab>("pages");
+  // The room's latch: false until its tab is first chosen, then true for as long as the stage lives.
+  const [roomMounted, setRoomMounted] = useState(false);
+  const choose = (next: QuoteTab) => {
+    if (next === "room") setRoomMounted(true);
+    setTab(next);
+  };
+  const layer = (shown: boolean) => "absolute inset-0 " + (shown ? "" : "invisible ");
+  return (
+    <CanvasCard>
+      <div className="flex h-full min-h-0 flex-col print:block print:h-auto">
+        {/* The tab row's own hairline lies ON the strip's (-mb-px), one line across the card. */}
+        <div className="no-print flex shrink-0 justify-center border-b border-border-soft px-4">
+          <UnderlineTabs label="תצוגת השלב" idBase={QUOTE_TABS_ID} value={tab} options={QUOTE_TABS} onChange={choose} className="-mb-px w-full max-w-xs" />
+        </div>
+        <div className="relative min-h-0 flex-1 print:static">
+          <div {...tabPanelProps(QUOTE_TABS_ID, "pages")} inert={tab !== "pages"} className={layer(tab === "pages") + "print:visible print:static"}>
+            <OutputsScreen frame="meeting" owner={owner} />
+          </div>
+          {roomMounted && (
+            <div {...tabPanelProps(QUOTE_TABS_ID, "room")} inert={tab !== "room"} className={layer(tab === "room") + "print:hidden"}>
+              <SceneScreen frame="meeting" hidden={tab !== "room"} />
+            </div>
+          )}
+        </div>
+      </div>
+    </CanvasCard>
+  );
 }
 
 /** The drawing stages get the same white sheet the rest of the app's content sits on, clipped to

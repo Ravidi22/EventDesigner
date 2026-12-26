@@ -50,6 +50,7 @@ import { billiardSymbol } from "./billiard-glyph";
 import { BILLIARD_CLOTH } from "@/lib/catalog/game-tables";
 import { LED_COLOUR } from "@/lib/venues/led";
 import { DanceFloorPattern } from "./dance-floor";
+import { chairPictureOf, lampFormView, type ChairDraw, type ChairPicture, type FormHead, type LampDraw } from "@/lib/catalog/plan-draw";
 
 // The category pictures (lib/catalog/symbols.ts says which item gets which, and why). Drawn in the
 // footprint's own frame — centred on (0,0), true scale in millimetres — so every surface that already
@@ -138,6 +139,14 @@ export interface ItemSymbolProps {
   overhead?: boolean;
   /** Which chair, for a chair (symbolStyleOf). Absent = a dining chair, or a stool when round. */
   chairStyle?: ChairStyle;
+  /** For a chair: what its row says beyond its style — its bespoke model's drawing, a round seat, a
+   *  cushion, its pieces' colours (chairDrawOf, lib/catalog/plan-draw.ts; one object per row and
+   *  shade, so this memoises). Absent = the style's drawing in `tone`, as always. */
+  chair?: ChairDraw;
+  /** For a lamp: its construction as it stands from above — a shade of flat faces, heads on arms, an
+   *  arm out to one side, a wall's backplate, a bare bulb, an open cage, its shade's and base's
+   *  colours (lampDrawOf, lib/catalog/plan-draw.ts). Absent = the style's shade, as always. */
+  lamp?: LampDraw;
   /** Which version of the picture (drawStyleOf) — a candlestick's, a chuppah's, a chandelier's, a
    *  gate's entrance… Absent = the category's default. */
   drawStyle?: DrawStyle;
@@ -176,7 +185,7 @@ export interface ItemSymbolProps {
   label?: string;
 }
 
-function ItemSymbolView({ kind, footprint, count, flowers, detail = true, tone, ink = "var(--color-ink-soft)", print, overhead, chairStyle, drawStyle, chandelier: chandelierSpec, chuppah: chuppahSpec, candles, fire, rise, turnDeg, mirrored, textMm, bench, chairs = true, border, postMm, label }: ItemSymbolProps) {
+function ItemSymbolView({ kind, footprint, count, flowers, detail = true, tone, ink = "var(--color-ink-soft)", print, overhead, chairStyle, chair: chairDraw, lamp: lampDraw, drawStyle, chandelier: chandelierSpec, chuppah: chuppahSpec, candles, fire, rise, turnDeg, mirrored, textMm, bench, chairs = true, border, postMm, label }: ItemSymbolProps) {
   // A pergola — posts on its outline's corners, its roof across them — is the venue's own drawing
   // (components/pergola-glyph.tsx), on ANY outline: a bowed or rounded one too (symbolOf lets it
   // through), so it is drawn before the primitive-box rule below. On paper its posts are solid ink.
@@ -225,7 +234,7 @@ function ItemSymbolView({ kind, footprint, count, flowers, detail = true, tone, 
       body = candlestick(w, h, round, count, c, line, drawStyle as CandleStyle | undefined, !!candles?.guard && candles.guard !== "none", fire);
       break;
     case "lamp":
-      body = lamp(w, h, round, c, line, drawStyle as LampStyle | undefined);
+      body = lamp(w, h, round, c, line, drawStyle as LampStyle | undefined, lampDraw);
       break;
     case "flowers":
       body = <FlowerDrawing spec={flowers ?? (flowered ? shapedFlowers(footprint, tone) : plainFlowers(w, h, tone))} ink={c.print ? ink : undefined} print={c.print} detail={detail} />;
@@ -251,7 +260,10 @@ function ItemSymbolView({ kind, footprint, count, flowers, detail = true, tone, 
       body = tree(w, h, round, c, line, drawStyle as TreeStyle | undefined);
       break;
     case "chair":
-      body = round ? pouf(w, h, c, line) : chair(w, h, chairStyle ?? "dining", c, line);
+      // Its drawing: its model's, else its style's (lib/catalog/plan-draw.ts), with what the row says
+      // beyond that — a round seat, a cushion, its pieces' colours.
+      // A round outline is a pouf from above — in the row's seat (or cushion) colour, as any chair is.
+      body = round ? pouf(w, h, c, line, chairDraw ? chairFills(c, chairDraw) : undefined) : chairTop(w, h, chairPictureOf(chairStyle, chairDraw), c, line, chairDraw);
       break;
     case "sofa":
       body = round ? pouf(w, h, c, line) : sofa(w, h, c, line, drawStyle as SofaStyle | undefined);
@@ -357,7 +369,7 @@ function shapesUnder(footprint: Footprint, c: Colours, line: Line): ReactNode {
  *  the cushions inside the strip and the backrest line toward the other half. A stage's edge
  *  banquette is drawn by the stage (its chairs with the stage's Chair) and borrows SofaCushions. */
 function benchSymbol(footprint: Footprint, lay: BenchLayout, chairs: boolean, c: Colours, line: Line) {
-  // A table's chair — the very drawing SeatChair is (chair(), turned so +x faces what it is pulled
+  // A table's chair — the very drawing SeatChair is (chairTop(), turned so +x faces what it is pulled
   // up to), in the chair's own quiet tone, so a banquette's chairs match the tables' round the room.
   const seatTone = c.print ? "#ffffff" : "#F4F2F9";
   const seat: Colours = { ...c, tone: seatTone, inkOpacity: c.print ? 1 : 0.75, shade: c.print ? "#ffffff" : isDark(seatTone) ? "#ffffff" : "var(--color-item-ink)" };
@@ -376,7 +388,7 @@ function benchSymbol(footprint: Footprint, lay: BenchLayout, chairs: boolean, c:
       {chairs &&
         lay.chairs.map((s, i) => (
           <g key={`chair-${i}`} transform={`${seatTransform(s)} rotate(-90)`}>
-            {chair(CHAIR_W_MM, CHAIR_D_MM, "dining", seat, seatLine)}
+            {chairTop(CHAIR_W_MM, CHAIR_D_MM, "dining", seat, seatLine)}
           </g>
         ))}
       {sofaCushions(lay.cushions, lay.backs, c, line)}
@@ -832,15 +844,42 @@ function fireBurner(w: number, h: number, round: boolean, c: Colours, line: Line
   });
 }
 
-/** A table lamp from above, in its style (LampStyle): by default an empire shade — the bottom rim,
- *  the smaller top rim, the light inside, the spider that holds the shade and the finial at its
+/** A shade's rim from above, `k` of the way out: an ellipse in a round box, a rounded rectangle in a
+ *  square one — or, for a shade of flat faces (LampDraw.sides), that polygon (shadeFaces). */
+function shadeRim(w: number, h: number, round: boolean, k: number, props: object, sides?: number) {
+  const R = Math.min(w, h) / 2;
+  if (sides) return <polygon points={shadeFaces(sides, (w / 2) * k, (h / 2) * k)} {...props} />;
+  return round ? <ellipse rx={(w / 2) * k} ry={(h / 2) * k} {...props} /> : <rect x={(-w / 2) * k} y={(-h / 2) * k} width={w * k} height={h * k} rx={R * 0.08 * k} {...props} />;
+}
+
+const faceUnits = new Map<number, [number, number][]>();
+/** A shade of `n` flat faces as the room turns it (lib/scene/lamps.ts: a lathe of n segments starting
+ *  at π/n, its flats on the shade's radius) — vertex k at φ = π/n + 2πk/n from +y toward +x, so four
+ *  faces are a square on the box, eight have a flat on each axis and six a point at each side. Shrunk
+ *  only where a point would leave the box (the hexagon's, across), as `rx` × `ry`. */
+function shadeFaces(n: number, rx: number, ry: number): string {
+  let unit = faceUnits.get(n);
+  if (!unit) {
+    const out = 1 / Math.cos(Math.PI / n);
+    const raw = Array.from({ length: n }, (_, k) => {
+      const phi = Math.PI / n + (2 * Math.PI * k) / n;
+      return [Math.sin(phi) * out, Math.cos(phi) * out] as [number, number];
+    });
+    const fit = 1 / Math.max(...raw.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y))));
+    unit = raw.map(([x, y]) => [x * fit, y * fit]);
+    faceUnits.set(n, unit);
+  }
+  return unit.map(([x, y]) => `${x * rx},${y * ry}`).join(" ");
+}
+
+/** A table lamp's shade from above, in its style (LampStyle): by default an empire shade — the bottom
+ *  rim, the smaller top rim, the light inside, the spider that holds the shade and the finial at its
  *  middle. A drum is one rim all the way down; a mushroom an opaque dome; a globe clear glass with
- *  its base showing through. A square shade is a square. */
-function lamp(w: number, h: number, round: boolean, c: Colours, line: Line, style?: LampStyle) {
+ *  its base showing through. A square shade is a square; a shade of flat faces, its polygon. */
+function lampShade(w: number, h: number, round: boolean, c: Colours, line: Line, style?: LampStyle, sides?: number, base = c.tone) {
   const faint = { ...line, strokeOpacity: line.strokeOpacity * 0.5 };
   const R = Math.min(w, h) / 2;
-  const ring = (k: number, props: object) =>
-    round ? <ellipse rx={(w / 2) * k} ry={(h / 2) * k} {...props} /> : <rect x={(-w / 2) * k} y={(-h / 2) * k} width={w * k} height={h * k} rx={R * 0.08 * k} {...props} />;
+  const ring = (k: number, props: object) => shadeRim(w, h, round, k, props, sides);
   const spider = (k: number) =>
     [45, 135, 225, 315].map((deg) => {
       const p = polar(R * k, deg);
@@ -867,10 +906,11 @@ function lamp(w: number, h: number, round: boolean, c: Colours, line: Line, styl
         </>
       );
     case "globe":
+      // The base seen through the glass is the BASE's colour (LampDraw.base).
       return (
         <>
           {ring(1, { fill: c.print ? "#ffffff" : "#ffffff", fillOpacity: c.print ? 1 : 0.45, ...line })}
-          {ring(0.46, { fill: c.tone, fillOpacity: c.print ? 0 : 0.5, ...faint, strokeDasharray: "3 3" })}
+          {ring(0.46, { fill: base, fillOpacity: c.print ? 0 : 0.5, ...faint, strokeDasharray: "3 3" })}
           {!c.print && <circle r={R * 0.24} fill="#FFF4C9" fillOpacity={0.95} />}
           <circle r={R * 0.08} fill="none" {...faint} />
           <path d={`M ${-R * 0.72} ${-R * 0.1} A ${R * 0.72} ${R * 0.72} 0 0 1 ${-R * 0.1} ${-R * 0.72}`} fill="none" {...line} stroke={c.print ? c.ink : "#ffffff"} strokeOpacity={c.print ? 0.4 : 0.95} strokeWidth={2} strokeLinecap="round" />
@@ -888,6 +928,168 @@ function lamp(w: number, h: number, round: boolean, c: Colours, line: Line, styl
         </>
       );
   }
+}
+
+/** One of several heads (LampDraw.heads) — a small shade from above, in its style as the room turns
+ *  each head (lampShade, three shapes of it): its rim, its top rim, its light — a drum's top rim at
+ *  its bottom one, a mushroom's dome with no light seen, a globe's clear glass. */
+function smallShade(w: number, h: number, round: boolean, c: Colours, line: Line, style?: LampStyle, sides?: number) {
+  const R = Math.min(w, h) / 2;
+  const faint = { ...line, strokeOpacity: line.strokeOpacity * 0.5 };
+  const globe = style === "globe";
+  return (
+    <>
+      {shadeRim(w, h, round, 1, { fill: globe ? "#ffffff" : c.tone, fillOpacity: globe && !c.print ? 0.45 : 1, ...line }, sides)}
+      {shadeRim(w, h, round, style === "drum" ? 0.93 : style === "mushroom" ? 0.72 : globe ? 0.46 : 0.6, { fill: "none", ...faint, ...(globe ? { strokeDasharray: "3 3" } : {}) }, sides)}
+      {!c.print && style !== "mushroom" && <circle r={R * 0.22} fill="#FFF4C9" fillOpacity={0.9} />}
+    </>
+  );
+}
+
+/** An OPEN shade (its finish `open`: a wire cage of ribs and rings, lib/scene/lamps.ts cageParts) from
+ *  above: its two rims and the ribs between them in line, the floor seen through, the bulb inside. */
+function openCage(w: number, h: number, round: boolean, c: Colours, line: Line, sides?: number) {
+  const R = Math.min(w, h) / 2;
+  const ribs = sides ?? Math.max(8, Math.min(16, Math.round(R / 20)));
+  const d = Array.from({ length: ribs }, (_, i) => {
+    const a = sides ? Math.PI / sides + (2 * Math.PI * i) / sides : (2 * Math.PI * i) / ribs;
+    const x = Math.sin(a) * (w / 2);
+    const y = Math.cos(a) * (h / 2);
+    return `M ${x * 0.6} ${y * 0.6} L ${x} ${y}`;
+  }).join(" ");
+  return (
+    <>
+      {shadeRim(w, h, round, 1, { fill: c.tone, fillOpacity: c.print ? 0 : 0.12, ...line }, sides)}
+      {shadeRim(w, h, round, 0.6, { fill: "none", ...line }, sides)}
+      <path d={d} fill="none" {...line} strokeOpacity={line.strokeOpacity * 0.7} />
+      <circle r={Math.min(34, Math.max(16, R * 0.22))} fill={c.print ? "#ffffff" : "#FFF4C9"} {...line} />
+    </>
+  );
+}
+
+/** A BARE bulb (LampDraw.bare) from above: the foot under it where it shows (a lamp standing on its
+ *  own), the Edison bulb as the room sizes it (lib/scene/lamps.ts shadeAt), its filament. */
+function bareBulb(R: number, foot: boolean, base: string, c: Colours, line: Line) {
+  const br = Math.min(90, Math.max(30, R * 0.45));
+  return (
+    <>
+      {foot && <circle r={R * 0.3} fill={base} {...line} />}
+      <circle r={br * 0.85} fill={c.print ? "#ffffff" : "#FFF4C9"} {...line} />
+      <circle r={br * 0.3} fill="none" {...line} strokeOpacity={line.strokeOpacity * 0.5} />
+    </>
+  );
+}
+
+/**
+ * A lamp from above. Absent `d`, its style's shade (lampShade), as it always was. With `d`
+ * (lampDrawOf, lib/catalog/plan-draw.ts) as it is BUILT (lib/scene/lamps.ts, the same order of
+ * rules): a bespoke form laid out as the room builds it (lampFormView — its foot, its legs, its
+ * arms under or over its heads); a wall lamp's backplate at the back (−y) — its shade out in front,
+ * or its heads on their arms; an arm out to one side or an arc over (the same from above: its foot at
+ * one end of the long side, its shade at the other); heads on arms in a ring round the stem, the first
+ * toward the front; else the one shade. Every shade is its style's, or an open cage, or a bare bulb; its faces, its
+ * colour and the base's as the row says — on screen only, the sheet keeps its one fill.
+ */
+function lamp(w: number, h: number, round: boolean, c: Colours, line: Line, style?: LampStyle, d?: LampDraw) {
+  if (!d) return lampShade(w, h, round, c, line, style);
+  const sc: Colours = c.print || !d.shade ? c : { ...c, tone: d.shade };
+  const base = c.print ? c.tone : (d.base ?? c.tone);
+  const R = Math.min(w, h) / 2;
+  /** One shade, `sw` × `sh`: a head's small one, or the lamp's own in its style. */
+  const one = (sw: number, sh: number, rnd: boolean, small: boolean, foot = false): ReactNode =>
+    d.bare ? bareBulb(Math.min(sw, sh) / 2, foot, base, c, line) : d.open ? openCage(sw, sh, rnd, sc, line, d.sides) : small ? smallShade(sw, sh, rnd, sc, line, style, d.sides) : lampShade(sw, sh, rnd, sc, line, style, d.sides, base);
+  const at = (key: string | number, x: number, y: number, node: ReactNode) => (
+    <g key={key} transform={`translate(${x} ${y})`}>
+      {node}
+    </g>
+  );
+  const arm = { ...line, strokeWidth: 2 };
+  // A bespoke form whose top view is not one shade round its stem: laid out as the room builds it.
+  const view = d.form ? lampFormView(d.form, d.variant, d.heads, w, h, round) : undefined;
+  if (view) {
+    const many = view.heads.length > 1;
+    const head = (q: FormHead): ReactNode => {
+      const sw = q.r * 2;
+      const sh = (q.ry ?? q.r) * 2;
+      if (q.as === "open") return openCage(sw, sh, true, sc, line);
+      if (q.as === "lantern") return smallShade(sw, sh, true, sc, line, "mushroom", 6);
+      if (q.as === "box") return smallShade(sw, sh, false, sc, line);
+      if (q.as === "bulb") return <circle r={q.r} fill={c.print ? "#ffffff" : "#FFF4C9"} {...line} />;
+      return many ? smallShade(sw, sh, true, sc, line, style) : lampShade(sw, sh, true, sc, line, style, undefined, base);
+    };
+    const f = view.foot;
+    const arms = view.arms.length > 0 && <path d={view.arms.map(([a, b]) => `M ${a.x} ${a.y} L ${b.x} ${b.y}`).join(" ")} fill="none" {...arm} />;
+    return (
+      <>
+        {view.legs && <path d={view.legs.map((q) => `M 0 0 L ${q.x} ${q.y}`).join(" ")} fill="none" {...arm} />}
+        {f &&
+          (f.block ? (
+            <rect x={f.x - f.r} y={f.y - (f.ry ?? f.r)} width={f.r * 2} height={(f.ry ?? f.r) * 2} rx={Math.min(f.r, f.ry ?? f.r) * 0.15} fill={f.wall && c.print ? c.ink : base} {...line} />
+          ) : (
+            <circle cx={f.x} cy={f.y} r={f.r} fill={base} {...line} />
+          ))}
+        {!view.over && arms}
+        {view.heads.map((q, i) => at(i, q.x, q.y, head(q)))}
+        {view.over && arms}
+      </>
+    );
+  }
+  if (d.wall) {
+    // The plate on the wall: on paper solid ink, as a pergola's posts are — what holds it is the wall.
+    const pw = Math.max(60, R * 0.5);
+    const pd = Math.max(18, h * 0.07);
+    const plate = <rect x={-pw / 2} y={-h / 2} width={pw} height={pd} rx={pd * 0.3} fill={c.print ? c.ink : base} {...line} />;
+    if (d.heads) {
+      const n = d.heads;
+      const span = w * 0.34;
+      const rs = Math.min(R * 0.48, w / (n * 2.2));
+      const xs = Array.from({ length: n }, (_, i) => (n === 2 ? (i === 0 ? -span : span) : -span + (i / (n - 1)) * span * 2));
+      const y = h * 0.14;
+      return (
+        <>
+          {plate}
+          <path d={xs.map((x) => `M 0 ${-h / 2 + pd} L ${x} ${y}`).join(" ")} fill="none" {...arm} />
+          {xs.map((x, i) => at(i, x, y, one(rs * 2, rs * 2, true, true)))}
+        </>
+      );
+    }
+    return (
+      <>
+        {one(w, h, round, false)}
+        {plate}
+      </>
+    );
+  }
+  if (d.arms) {
+    const L = Math.max(w, h);
+    const mn = Math.min(w, h);
+    const rs = Math.min(mn / 2, L * 0.22);
+    const baseR = Math.min(mn / 2, L * 0.18);
+    const p = (s: number) => (w >= h ? { x: s, y: 0 } : { x: 0, y: s });
+    const foot = p(-L / 2 + baseR);
+    const head = p(L / 2 - rs);
+    return (
+      <>
+        <circle cx={foot.x} cy={foot.y} r={baseR} fill={base} {...line} />
+        <line x1={foot.x} y1={foot.y} x2={head.x} y2={head.y} {...arm} />
+        {at("head", head.x, head.y, one(rs * 2, rs * 2, true, false))}
+      </>
+    );
+  }
+  if (d.heads) {
+    const n = d.heads;
+    const rs = R * Math.min(0.5, 1.1 / Math.sqrt(n));
+    const ring = R - rs;
+    const pts = Array.from({ length: n }, (_, i) => polar(ring, (i / n) * 360 + 90));
+    return (
+      <>
+        <path d={pts.map((q) => `M 0 0 L ${q.x} ${q.y}`).join(" ")} fill="none" {...arm} />
+        {pts.map((q, i) => at(i, q.x, q.y, one(rs * 2, rs * 2, true, true)))}
+        <circle r={R * 0.06} fill={sc.tone} {...line} />
+      </>
+    );
+  }
+  return one(w, h, round, false, true);
 }
 
 /** A vessel — a vase, an urn, a footed bowl: its rim, the opening inside it in the shade's darker
@@ -1133,11 +1335,45 @@ function seatPath(w: number, top: number, bottom: number, taper: number, r: numb
   return `M ${-bw + r * 0.4} ${top} L ${bw - r * 0.4} ${top} Q ${bw} ${top} ${bw + (fw - bw) * 0.1} ${top + r * 0.4} L ${fw} ${bottom - r} Q ${fw} ${bottom} ${fw - r} ${bottom} L ${-fw + r} ${bottom} Q ${-fw} ${bottom} ${-fw} ${bottom - r} L ${-bw - (fw - bw) * 0.1} ${top + r * 0.4} Q ${-bw} ${top} ${-bw + r * 0.4} ${top} Z`;
 }
 
-function chair(w: number, h: number, style: ChairStyle, c: Colours, line: Line) {
+/** What a chair's pieces are filled with: on screen each piece's own colour where the row gives one
+ *  (ChairDraw, lib/catalog/plan-draw.ts), else the item's tone; on paper the sheet's one fill, as
+ *  every picture is. `cushion` only on a chair that has one. */
+interface ChairFills {
+  seat: string;
+  back: string;
+  frame: string;
+  cushion?: string;
+}
+function chairFills(c: Colours, d: ChairDraw | undefined): ChairFills {
+  if (c.print || !d) return { seat: c.tone, back: c.tone, frame: c.tone, ...(d?.cushion ? { cushion: c.tone } : {}) };
+  const seat = d.seat ?? c.tone;
+  return { seat, back: d.back ?? seat, frame: d.frame ?? c.tone, ...(d.cushion ? { cushion: d.cushionColour ?? seat } : {}) };
+}
+
+/** A seat from `top` (its back edge) to `bottom` (its front): seatPath's tapered one, or a ROUND seat
+ *  (ChairDraw.round) — the disc between the same two edges, as the room lays it (lib/scene/chairs.ts
+ *  `seat`). */
+function seatShape(sw: number, top: number, bottom: number, taper: number, r: number, round: boolean | undefined, props: object) {
+  if (round) return <circle cy={(top + bottom) / 2} r={Math.min(sw, bottom - top) / 2} {...props} />;
+  return <path d={seatPath(sw, top, bottom, taper, r)} {...props} />;
+}
+
+/**
+ * One chair from above, in its DRAWING (ChairPicture — lib/catalog/plan-draw.ts says which drawing a
+ * style or a bespoke model is, read off the room's builds). `d` is what the row says beyond its style:
+ * a round seat, a cushion, its pieces' colours. Absent = the drawing in the item's tone, as always.
+ * Each drawing is a handful of shapes — a room holds hundreds of chairs.
+ */
+function chairTop(w: number, h: number, picture: ChairPicture, c: Colours, line: Line, d?: ChairDraw) {
   const m = Math.min(w, h);
   const shade = { fill: c.shade, fillOpacity: c.print ? 0 : c.shadeOpacity * 2 };
   const faint = { ...line, strokeOpacity: line.strokeOpacity * 0.45 };
-  switch (style) {
+  const f = chairFills(c, d);
+  const round = d?.round;
+  // The seam on the seat, faint — or, with a cushion, the cushion lying there in its own colour, its
+  // edge a firmer line (the room's: nine tenths of the seat, lib/scene/chairs.ts cushionOn).
+  const pad = f.cushion ? { fill: f.cushion, ...line, strokeOpacity: line.strokeOpacity * 0.8 } : { fill: "none", ...faint };
+  switch (picture) {
     case "chiavari": {
       // Narrow back rail with a post at each end; a seat that widens to the front.
       const rail = h * 0.12;
@@ -1145,12 +1381,12 @@ function chair(w: number, h: number, style: ChairStyle, c: Colours, line: Line) 
       const top = -h / 2 + rail * 0.6;
       return (
         <>
-          <path d={seatPath(w * 0.96, top, h / 2, 0.14, m * 0.14)} fill={c.tone} {...line} />
-          <path d={seatPath(w * 0.96 * 0.78, top + h * 0.1, h / 2 - h * 0.1, 0.12, m * 0.1)} fill="none" {...faint} />
-          <rect x={-w * 0.42} y={-h / 2} width={w * 0.84} height={rail} rx={rail / 2} fill={c.tone} {...line} />
+          {seatShape(w * 0.96, top, h / 2, 0.14, m * 0.14, round, { fill: f.seat, ...line })}
+          {seatShape(w * 0.96 * 0.78, top + h * 0.1, h / 2 - h * 0.1, 0.12, m * 0.1, round, pad)}
+          <rect x={-w * 0.42} y={-h / 2} width={w * 0.84} height={rail} rx={rail / 2} fill={f.frame} {...line} />
           <rect x={-w * 0.42} y={-h / 2} width={w * 0.84} height={rail} rx={rail / 2} {...shade} />
           {[-1, 1].map((s) => (
-            <circle key={s} cx={s * w * 0.42} cy={-h / 2 + rail / 2} r={post} fill={c.tone} {...line} />
+            <circle key={s} cx={s * w * 0.42} cy={-h / 2 + rail / 2} r={post} fill={f.frame} {...line} />
           ))}
         </>
       );
@@ -1161,11 +1397,12 @@ function chair(w: number, h: number, style: ChairStyle, c: Colours, line: Line) 
       const top = -h / 2 + back * 0.7;
       return (
         <>
-          <path d={seatPath(w, top, h / 2, 0.06, m * 0.1)} fill={c.tone} {...line} />
-          {[0.36, 0.64].map((f) => (
-            <line key={f} x1={-w / 2 + w * 0.04} y1={top + (h / 2 - top) * f} x2={w / 2 - w * 0.04} y2={top + (h / 2 - top) * f} {...faint} />
+          {seatShape(w, top, h / 2, 0.06, m * 0.1, round, { fill: f.seat, ...line })}
+          {[0.36, 0.64].map((k) => (
+            <line key={k} x1={-w / 2 + w * 0.04} y1={top + (h / 2 - top) * k} x2={w / 2 - w * 0.04} y2={top + (h / 2 - top) * k} {...faint} />
           ))}
-          <rect x={-w / 2} y={-h / 2} width={w} height={back} rx={back * 0.3} fill={c.tone} {...line} />
+          {f.cushion && seatShape(w * 0.86, top + h * 0.05, h / 2 - h * 0.05, 0.06, m * 0.08, round, pad)}
+          <rect x={-w / 2} y={-h / 2} width={w} height={back} rx={back * 0.3} fill={f.frame} {...line} />
           <rect x={-w / 2} y={-h / 2} width={w} height={back} rx={back * 0.3} {...shade} />
           <path d={`M ${-w * 0.36} ${-h / 2 + back * 0.2} L ${w * 0.36} ${-h / 2 + back * 0.8} M ${w * 0.36} ${-h / 2 + back * 0.2} L ${-w * 0.36} ${-h / 2 + back * 0.8}`} {...line} fill="none" />
         </>
@@ -1173,12 +1410,14 @@ function chair(w: number, h: number, style: ChairStyle, c: Colours, line: Line) 
     }
     case "ghost": {
       // Clear polycarbonate: the shell is a tint you see the floor through, its edge the only line.
-      const clear = { fill: c.tone, fillOpacity: c.print ? 0 : 0.35 };
+      const clear = (fill: string) => ({ fill, fillOpacity: c.print ? 0 : 0.35 });
       const back = h * 0.18;
+      const top = -h / 2 + back * 0.6;
       return (
         <>
-          <path d={seatPath(w, -h / 2 + back * 0.6, h / 2, 0.08, m * 0.22)} {...clear} {...line} />
-          <path d={curvedBack(w * 0.92, h, back, h * 0.1)} {...clear} {...line} strokeLinejoin="round" />
+          {seatShape(w, top, h / 2, 0.08, m * 0.22, round, { ...clear(f.seat), ...line })}
+          {f.cushion && seatShape(w * 0.84, top + h * 0.08, h / 2 - h * 0.06, 0.08, m * 0.16, round, pad)}
+          <path d={curvedBack(w * 0.92, h, back, h * 0.1)} {...clear(f.back)} {...line} strokeLinejoin="round" />
         </>
       );
     }
@@ -1188,11 +1427,12 @@ function chair(w: number, h: number, style: ChairStyle, c: Colours, line: Line) 
       const top = -h / 2 + back + h * 0.06;
       return (
         <>
-          <rect x={-w / 2} y={top} width={w} height={h / 2 - top} rx={m * 0.06} fill={c.tone} {...line} />
-          {[0.25, 0.5, 0.75].map((f) => (
-            <line key={f} x1={-w / 2 + w * 0.06} y1={top + (h / 2 - top) * f} x2={w / 2 - w * 0.06} y2={top + (h / 2 - top) * f} {...faint} />
+          <rect x={-w / 2} y={top} width={w} height={h / 2 - top} rx={m * 0.06} fill={f.seat} {...line} />
+          {[0.25, 0.5, 0.75].map((k) => (
+            <line key={k} x1={-w / 2 + w * 0.06} y1={top + (h / 2 - top) * k} x2={w / 2 - w * 0.06} y2={top + (h / 2 - top) * k} {...faint} />
           ))}
-          <rect x={-w / 2} y={-h / 2} width={w} height={back} rx={back / 2} fill={c.tone} {...line} />
+          {f.cushion && <rect x={-w * 0.46} y={top + h * 0.03} width={w * 0.92} height={h / 2 - top - h * 0.06} rx={m * 0.06} {...pad} />}
+          <rect x={-w / 2} y={-h / 2} width={w} height={back} rx={back / 2} fill={f.back} {...line} />
           <rect x={-w / 2} y={-h / 2} width={w} height={back} rx={back / 2} {...shade} />
         </>
       );
@@ -1204,11 +1444,11 @@ function chair(w: number, h: number, style: ChairStyle, c: Colours, line: Line) 
       const r = m * 0.16;
       return (
         <>
-          <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={r} fill={c.tone} {...line} />
+          <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={r} fill={f.back} {...line} />
           <path d={curvedBack(w, h, back, h * 0.04)} {...shade} />
           <rect x={-w / 2} y={-h / 2 + back * 0.5} width={arm} height={h - back * 0.5} rx={arm / 2} {...shade} {...faint} />
           <rect x={w / 2 - arm} y={-h / 2 + back * 0.5} width={arm} height={h - back * 0.5} rx={arm / 2} {...shade} {...faint} />
-          <rect x={-w / 2 + arm + w * 0.02} y={-h / 2 + back + h * 0.02} width={w - arm * 2 - w * 0.04} height={h / 2 - (-h / 2 + back) - h * 0.06} rx={r * 0.6} fill={c.tone} {...faint} />
+          <rect x={-w / 2 + arm + w * 0.02} y={-h / 2 + back + h * 0.02} width={w - arm * 2 - w * 0.04} height={h / 2 - (-h / 2 + back) - h * 0.06} rx={r * 0.6} fill={f.cushion ?? f.seat} {...faint} />
           {[-1, 1].map((s) => (
             <circle key={s} cx={s * w * 0.12} cy={h * 0.08} r={m * 0.025} fill={c.print ? "none" : c.shade} fillOpacity={0.4} {...faint} />
           ))}
@@ -1216,29 +1456,79 @@ function chair(w: number, h: number, style: ChairStyle, c: Colours, line: Line) 
       );
     }
     case "stool":
-      return pouf(w, h, c, line);
-    // The supplier gaps round 5's backs, seen from above: an open back on posts reads as the
-    // chiavari's thin rail and posts; a wishbone's or bentwood's curved back as the dining chair's.
-    case "ring":
-    case "loops":
-    case "napoleon":
-    case "lattice":
-    case "scroll":
-      return chair(w, h, "chiavari", c, line);
-    case "bentwood":
-    case "wishbone":
-    case "bolster":
-    case "pad":
-      return chair(w, h, "dining", c, line);
+      return pouf(w, h, c, line, f);
     case "bench": {
       // A long seat, no back: planks along its length.
       const n = Math.max(2, Math.round(h / 120));
       return (
         <>
-          <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={m * 0.12} fill={c.tone} {...line} />
+          <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={m * 0.12} fill={f.seat} {...line} />
           {Array.from({ length: n - 1 }, (_, i) => (
             <line key={i} x1={-w / 2 + m * 0.1} y1={-h / 2 + ((i + 1) * h) / n} x2={w / 2 - m * 0.1} y2={-h / 2 + ((i + 1) * h) / n} {...faint} />
           ))}
+          {f.cushion && <rect x={-w * 0.48} y={-h * 0.45} width={w * 0.96} height={h * 0.9} rx={m * 0.1} {...pad} />}
+        </>
+      );
+    }
+    // The supplier gaps round 5's backs that are not the chiavari's (plan-draw.ts STYLE_PICTURE), each
+    // as its build stands from above (lib/scene/chairs.ts):
+    case "bentwood": {
+      // A round seat, and behind it the steamed loop standing in the back's plane — a thin bar.
+      const cy = h * 0.04;
+      const r = m * 0.46;
+      const bar = h * 0.06;
+      return (
+        <>
+          <circle cy={cy} r={r} fill={f.seat} {...line} />
+          <circle cy={cy} r={r * 0.78} {...pad} />
+          <rect x={-w * 0.43} y={-h / 2 + h * 0.02} width={w * 0.86} height={bar} rx={bar / 2} fill={f.frame} {...line} />
+          <rect x={-w * 0.43} y={-h / 2 + h * 0.02} width={w * 0.86} height={bar} rx={bar / 2} {...shade} />
+        </>
+      );
+    }
+    case "wishbone": {
+      // A square seat, the curved top rail wrapping its back half from side to side at arm height, and
+      // the Y from the seat's back up to the rail.
+      const top = -h / 2 + h * 0.04;
+      const R0 = w / 2 - w * 0.035;
+      const ry = R0 * 0.75;
+      const t = m * 0.032;
+      return (
+        <>
+          {seatShape(w, top, h / 2, 0.04, m * 0.12, round, { fill: f.seat, ...line })}
+          {seatShape(w * 0.8, top + h * 0.09, h / 2 - h * 0.09, 0.04, m * 0.1, round, pad)}
+          <path d={`M ${-(R0 + t)} 0 A ${R0 + t} ${ry + t} 0 0 1 ${R0 + t} 0 L ${R0 - t} 0 A ${R0 - t} ${ry - t} 0 0 0 ${-(R0 - t)} 0 Z`} fill={f.frame} {...line} />
+          <path d={`M ${-w * 0.16} ${-R0 * 0.72} L 0 ${-h / 2 + h * 0.045} L ${w * 0.16} ${-R0 * 0.72}`} fill="none" {...line} />
+        </>
+      );
+    }
+    case "bolster": {
+      // A square seat, a board up from each back corner and the round cushion lying across between them.
+      const top = -h / 2 + h * 0.06;
+      const bw = w * 0.1;
+      const bd = h * 0.05;
+      const bh = h * 0.24;
+      return (
+        <>
+          {seatShape(w, top, h / 2, 0.06, m * 0.12, round, { fill: f.seat, ...line })}
+          {seatShape(w * 0.8, top + h * 0.09, h / 2 - h * 0.09, 0.06, m * 0.1, round, pad)}
+          <path d={`M ${-w / 2} ${-h / 2} h ${bw} v ${bd} h ${-bw} Z M ${w / 2 - bw} ${-h / 2} h ${bw} v ${bd} h ${-bw} Z`} fill={f.frame} {...line} />
+          <rect x={-(w / 2 - bw)} y={-h / 2} width={w - 2 * bw} height={bh} rx={bh * 0.45} fill={f.back} {...line} />
+          <line x1={-(w / 2 - bw) + bh * 0.45} y1={-h / 2 + bh / 2} x2={w / 2 - bw - bh * 0.45} y2={-h / 2 + bh / 2} {...faint} />
+        </>
+      );
+    }
+    case "pad": {
+      // A round padded seat, and the oval pad floating across the back on its two thin posts.
+      const cy = h * 0.04;
+      const r = m * 0.46;
+      const ph = h * 0.3;
+      return (
+        <>
+          <circle cy={cy} r={r} fill={f.seat} {...line} />
+          <circle cy={cy} r={r * 0.78} {...pad} />
+          <rect x={-(w / 2 - w * 0.085)} y={-h / 2} width={w - w * 0.17} height={ph} rx={ph / 2} fill={f.back} {...line} />
+          <rect x={-(w / 2 - w * 0.085)} y={-h / 2} width={w - w * 0.17} height={ph} rx={ph / 2} {...shade} />
         </>
       );
     }
@@ -1248,9 +1538,9 @@ function chair(w: number, h: number, style: ChairStyle, c: Colours, line: Line) 
       const top = -h / 2 + back * 0.55;
       return (
         <>
-          <path d={seatPath(w, top, h / 2, 0.08, m * 0.2)} fill={c.tone} {...line} />
-          <path d={seatPath(w * 0.8, top + h * 0.09, h / 2 - h * 0.09, 0.08, m * 0.14)} fill="none" {...faint} />
-          <path d={curvedBack(w, h, back, h * 0.06)} fill={c.tone} {...line} strokeLinejoin="round" />
+          {seatShape(w, top, h / 2, 0.08, m * 0.2, round, { fill: f.seat, ...line })}
+          {seatShape(w * 0.8, top + h * 0.09, h / 2 - h * 0.09, 0.08, m * 0.14, round, pad)}
+          <path d={curvedBack(w, h, back, h * 0.06)} fill={f.back} {...line} strokeLinejoin="round" />
           <path d={curvedBack(w, h, back, h * 0.06)} {...shade} />
         </>
       );
@@ -1265,6 +1555,7 @@ function SeatChairView({
   widthMm,
   depthMm,
   style = "dining",
+  chair,
   tone,
   ink = "var(--color-muted)",
   print,
@@ -1272,6 +1563,9 @@ function SeatChairView({
   widthMm: number;
   depthMm: number;
   style?: ChairStyle;
+  /** What the table's chair row says beyond its style (ChairLook.draw — lib/catalog/plan-draw.ts):
+   *  its model's drawing, a round seat, a cushion, its pieces' colours. */
+  chair?: ChairDraw;
   /** Absent = the neutral chair on screen, white in print. */
   tone?: string;
   ink?: string;
@@ -1288,7 +1582,7 @@ function SeatChairView({
     overhead: false,
   };
   const line = { stroke: ink, strokeOpacity: c.inkOpacity, strokeWidth: 1, vectorEffect: "non-scaling-stroke" as const };
-  return <g transform="rotate(-90)">{chair(widthMm, depthMm, style, c, line)}</g>;
+  return <g transform="rotate(-90)">{chairTop(widthMm, depthMm, chairPictureOf(style, chair), c, line, chair)}</g>;
 }
 
 /** A sofa in its style (SofaStyle) — back at −y, the seat toward +y, like a chair. */
@@ -1485,11 +1779,12 @@ function classicSofa(w: number, h: number, c: Colours, line: Line) {
   );
 }
 
-/** A round seat — a stool, a pouf: the cushion and its button. */
-function pouf(w: number, h: number, c: Colours, line: Line) {
+/** A round seat — a stool, a pouf: the cushion and its button. A stool's own fills (chairFills): its
+ *  seat's colour, or its cushion's, which is the whole top from above (lib/scene/chairs.ts poufParts). */
+function pouf(w: number, h: number, c: Colours, line: Line, f?: ChairFills) {
   return (
     <>
-      <ellipse rx={w / 2} ry={h / 2} fill={c.tone} {...line} />
+      <ellipse rx={w / 2} ry={h / 2} fill={f ? (f.cushion ?? f.seat) : c.tone} {...line} />
       <ellipse rx={w * 0.32} ry={h * 0.32} fill="none" {...line} strokeOpacity={line.strokeOpacity * 0.4} />
       <circle r={Math.min(w, h) * 0.05} fill={c.print ? "none" : c.ink} fillOpacity={0.35} {...line} />
     </>

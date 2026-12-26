@@ -52,6 +52,11 @@ The event and its people, the dashboard and its dialogs, the meeting flow vs the
   - The details form never reads an unloaded zone list as "no zones" (`lib/events/zone-selection.ts`, `check:zone-selection`); the name AND the date are required.
   - Outputs inside the meeting take `frame="meeting"`; their empty states go back via `app/(app)/outputs/back-to-studio.tsx`, never a `<Link href="/studio">`.
 
+- **The quote stage carries the room, one tab away (EVE-176, 2026-12-26).**
+  - `QuoteStage` (meeting-screen.tsx): `UnderlineTabs` הצעת מחיר · תלת־ממד over the stage's card; the room is `SceneScreen frame="meeting"` filling it (client view, no link, no export), never the floating card. The `scene` stage stays out of `DEFAULT_FLOW`.
+  - Neither tab unmounts the other or goes `display: none`: the one not chosen is `invisible` + `inert` (SheetStage measures its column, so the quote keeps its page, scroll and zoom). The room mounts on its FIRST open, then is only held (`SceneScreen hidden` → the viewer's `hidden`): one GL context, built once. A print is the quote's.
+  - In the meeting the room is the client view only: no `EndPanel`, no `ClientChip`, `curated = client || meeting` (no save button). `check:meeting` reads all of it as a syntax tree.
+
 - **/settings is five groups and an owner fold (2026-12-03, the same design project's board "Settings", 5a–5c; same PR #14).**
   - The settings ROW is held and autosaved ONCE by the screen (`useBusinessDraft`, settings-screen.tsx) — a section holding its own copy would write the others' stale fields back. Other sections hand back what they saved through `put`.
   - **The letterhead's pictures are written alone (EVE-173).** `saveLetterheadImage` is the logo's and the signature's only writer (owner-only, a URL not this studio's upload throws); `saveSettings` ignores `logoUrl`/`signatureUrl`, so a stale copy of the row never puts an old picture back or deletes the new file. On the client only settings-screen.tsx and quote-studio-details.tsx import `saveSettings` (`check:settings-writers`); `db:verify:settings` walks the visit. Both screens save a picture through `useLetterheadImages` (settings/letterhead-images.ts): a refused one goes back to the picture STORED and says so. A debounced settings save still waiting is SENT when its section or screen closes, never dropped.

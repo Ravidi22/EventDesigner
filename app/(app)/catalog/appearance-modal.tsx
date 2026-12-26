@@ -1821,6 +1821,7 @@ export function AppearanceModal({
               previewSymbol={previewSymbol}
               preview={preview}
               shadeTone={shadeTone}
+              shadeId={shownShade?.id}
             />
           </div>
           {/* חזית · צד — the shapes as boxes from their bottom to their top, the room under them. */}

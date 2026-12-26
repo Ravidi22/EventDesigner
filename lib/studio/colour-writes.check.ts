@@ -686,18 +686,67 @@ const built = declaredShapes(SCREEN, screen);
 assert((built.get("docWrites") ?? []).includes(buildShape(DOC_WRITES)) && handedOnAsWrites(SCREEN, screen).includes("docWrites"), "studio-screen builds the inspector's writes from the factory and hands them on");
 
 // The sketch's own ways in (EVE-189) are `sketchEdits` over the SAME history and gesture flag as the
-// picker's, and the screen reaches the history's undo and redo, and the flag, only through them: a
-// Ctrl+Z of its own (`setHistory(undo)`, the old wiring) would leave a gesture open again.
+// picker's, and the screen reaches the history and the flag only through them: a Ctrl+Z of its own
+// (`setHistory(undo)`, the old wiring) would leave a gesture open again.
 const SKETCH = "sketchEdits({ update: setHistory, gesture: gestureOpen, tidy: prunePerches })";
-/** What a screen does to the history outside the factories: the reducer's undo / redo (or, `also`,
- *  other reducer writers) imported by name, or read off a namespace import of the reducer
- *  (`import * as reducer` and `reducer.undo`, EVE-194), and the gesture flag written. */
-function screenBypasses(rel: string, text: string, also: readonly string[] = []): string[] {
+/** The calls that build a screen's writes over its history and flag. */
+const FACTORIES = new Set(["sketchEdits", "designWrites"]);
+const HOOKS = new Set(["useMemo", "useCallback", "useEffect", "useLayoutEffect"]);
+/**
+ * What a screen does to the history outside the factories:
+ *  - the reducer's undo / redo (or, `also`, other reducer writers) imported by name, or read off a
+ *    namespace import of the reducer (`import * as reducer` and `reducer.undo`, EVE-194);
+ *  - the gesture flag (the `gesture` a factory is built over, and `gestureOpen`) written, by any
+ *    access (`.current =`, `["current"] =`, `||=`, `delete`), through `Object.assign` and the like,
+ *    or handed on to anything that might (an alias, an argument, a property): only its build, a
+ *    hook's dependency list and a plain read of it are free (EVE-200);
+ *  - the history's setter (the `update` a factory is built over) used anywhere but its build, its
+ *    `useState` and a hook's dependency list, outside the functions named in `writers` (EVE-200): a
+ *    hand-written undo, drag or fresh drawing is a call to it, and the reducer's own functions need
+ *    not be imported to write one.
+ */
+function screenBypasses(rel: string, text: string, also: readonly string[] = [], writers: readonly string[] = []): string[] {
   const sf = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const out: string[] = [];
   const banned = new Set(["undo", "redo", ...also]);
   const namespaces = new Set<string>();
   const at = (n: ts.Node) => `${rel}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}`;
+  const calleeName = (c: ts.CallExpression) => (ts.isIdentifier(c.expression) ? c.expression.text : ts.isPropertyAccessExpression(c.expression) ? c.expression.name.text : "");
+  // The flag and the setter, as the factories are built over them.
+  const flags = new Set(["gestureOpen"]);
+  const setters = new Set<string>();
+  const builds = (n: ts.Node) => {
+    if (ts.isCallExpression(n) && FACTORIES.has(calleeName(n)) && n.arguments[0] && ts.isObjectLiteralExpression(n.arguments[0])) {
+      for (const p of n.arguments[0].properties) {
+        if (!ts.isPropertyAssignment(p) || !ts.isIdentifier(p.name) || !ts.isIdentifier(p.initializer)) continue;
+        if (p.name.text === "gesture") flags.add(p.initializer.text);
+        if (p.name.text === "update") setters.add(p.initializer.text);
+      }
+    }
+    ts.forEachChild(n, builds);
+  };
+  builds(sf);
+  /** A use of a name that touches nothing: its declaration, a factory's build, a hook's dependencies. */
+  const free = (n: ts.Identifier): boolean => {
+    const p = n.parent;
+    if ((ts.isVariableDeclaration(p) || ts.isBindingElement(p) || ts.isParameter(p) || ts.isFunctionDeclaration(p)) && p.name === n) return true;
+    if (ts.isPropertyAssignment(p) && p.initializer === n && ts.isObjectLiteralExpression(p.parent) && ts.isCallExpression(p.parent.parent) && FACTORIES.has(calleeName(p.parent.parent))) return true;
+    if (ts.isArrayLiteralExpression(p) && ts.isCallExpression(p.parent) && HOOKS.has(calleeName(p.parent)) && p.parent.arguments[1] === p) return true;
+    if ((ts.isPropertyAccessExpression(p) && p.name === n) || (ts.isPropertyAssignment(p) && p.name === n) || ts.isImportSpecifier(p) || ts.isJsxAttribute(p)) return true;
+    return false;
+  };
+  /** Is `e` the target of a write: assigned (any assignment operator), ++/--, or deleted? */
+  const written = (e: ts.Node): boolean => {
+    const p = e.parent;
+    if (ts.isBinaryExpression(p) && p.left === e && p.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && p.operatorToken.kind <= ts.SyntaxKind.LastAssignment) return true;
+    if ((ts.isPrefixUnaryExpression(p) || ts.isPostfixUnaryExpression(p)) && (p.operator === ts.SyntaxKind.PlusPlusToken || p.operator === ts.SyntaxKind.MinusMinusToken)) return true;
+    return ts.isDeleteExpression(p);
+  };
+  /** The function a node sits in, by the name it is declared under (`const f = useCallback(…)`). */
+  const inWriter = (n: ts.Node): boolean => {
+    for (let a: ts.Node | undefined = n.parent; a; a = a.parent) if (ts.isVariableDeclaration(a) && ts.isIdentifier(a.name) && writers.includes(a.name.text)) return true;
+    return false;
+  };
   const visit = (n: ts.Node) => {
     if (ts.isImportDeclaration(n) && ts.isStringLiteral(n.moduleSpecifier) && /design-document\/actions(\.[jt]sx?)?$/.test(n.moduleSpecifier.text)) {
       const named = n.importClause?.namedBindings;
@@ -707,7 +756,15 @@ function screenBypasses(rel: string, text: string, also: readonly string[] = [])
     // The namespace's members, read by name or by a string: `reducer.undo`, `reducer["redo"]`.
     const member = ts.isPropertyAccessExpression(n) ? n.name.text : ts.isElementAccessExpression(n) && ts.isStringLiteralLike(n.argumentExpression) ? n.argumentExpression.text : null;
     if (member !== null && banned.has(member) && ts.isIdentifier((n as ts.PropertyAccessExpression | ts.ElementAccessExpression).expression) && namespaces.has(((n as ts.PropertyAccessExpression | ts.ElementAccessExpression).expression as ts.Identifier).text)) out.push(`${at(n)} reads the reducer's ${member} off its namespace`);
-    if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && n.left.getText(sf).replace(/\s+/g, "") === "gestureOpen.current") out.push(`${at(n)} writes the gesture flag itself`);
+    if (ts.isIdentifier(n) && flags.has(n.text) && !free(n)) {
+      const p = n.parent;
+      if ((ts.isPropertyAccessExpression(p) || ts.isElementAccessExpression(p)) && p.expression === n) {
+        if (written(p)) out.push(`${at(n)} writes the gesture flag itself`);
+      } else if (ts.isCallExpression(p) && p.arguments[0] === n && ts.isPropertyAccessExpression(p.expression) && ts.isIdentifier(p.expression.expression) && ["Object", "Reflect"].includes(p.expression.expression.text)) {
+        out.push(`${at(n)} writes the gesture flag itself (${p.expression.getText(sf)})`);
+      } else out.push(`${at(n)} hands the gesture flag on, where it can be written`);
+    }
+    if (ts.isIdentifier(n) && setters.has(n.text) && !free(n) && !inWriter(n)) out.push(`${at(n)} writes the history around its edits (${n.text})`);
     ts.forEachChild(n, visit);
   };
   visit(sf);
@@ -718,16 +775,40 @@ assert(screenBypasses("x.tsx", `import * as reducer from "@/lib/design-document/
 assert(screenBypasses("x.tsx", `import { undo } from "@/lib/design-document/actions.ts"; const f = () => setHistory(undo);`).length === 1, "pin canary: the reducer named with its extension");
 assert(screenBypasses("x.tsx", `import * as reducer from "@/lib/design-document/actions"; const h = reducer.initHistory(doc); const t = other.undo;`).length === 0, "pin canary: the namespace's other members, and another object's undo, pass");
 assert(screenBypasses("x.tsx", `import { amend, initHistory } from "@/lib/design-document/actions"; setHistory((h) => amend(h, a));`, ["dispatch", "amend"]).length === 1, "pin canary: a screen whose every write goes through its edits imports no reducer writer");
+// The flag, written another way or handed on (EVE-200), and what stays free.
+const FLAG_BOX = "const [gestureOpen] = useState(() => ({ current: false })); const edits = useMemo(() => sketchEdits({ update: setHistory, gesture: gestureOpen, tidy: noTidy }), [gestureOpen]);";
+for (const [write, what] of [
+  [`gestureOpen["current"] = false;`, "by a string"],
+  [`Object.assign(gestureOpen, { current: false });`, "through Object.assign"],
+  [`gestureOpen.current ||= true;`, "by a logical assignment"],
+  [`delete gestureOpen.current;`, "by delete"],
+  [`const box = gestureOpen; box.current = true;`, "through an alias"],
+  [`reopen(gestureOpen);`, "handed to a function"],
+] as const) assert(screenBypasses("x.tsx", `${FLAG_BOX} const f = () => { ${write} };`).length === 1, `pin canary: the flag written ${what}`);
+assert(screenBypasses("x.tsx", `${FLAG_BOX} const busy = () => gestureOpen.current; useEffect(() => edits.undo(), [edits, gestureOpen]);`).length === 0, "pin canary: the flag's build, a read of it and a hook's dependencies pass");
+// The history's setter outside its build (EVE-200): a hand-written undo, drag or fresh drawing.
+const SETTER_BOX = "const [history, setHistory] = useState(() => initHistory(doc)); const edits = useMemo(() => sketchEdits({ update: setHistory, gesture: gestureOpen, tidy: noTidy }), [gestureOpen]);";
+for (const [write, what] of [
+  [`const back = () => setHistory((h) => ({ present: h.past[h.past.length - 1], past: h.past.slice(0, -1), future: [h.present, ...h.future] }));`, "an undo of its own"],
+  [`const reset = (c) => setHistory(initHistory(c));`, "a fresh drawing of its own"],
+  [`const drag = useCallback((a) => setHistory((h) => amend(h, a)), []);`, "a drag of its own"],
+  [`const set = setHistory;`, "an alias"],
+  [`<BarButton onClick={() => setHistory((h) => h)} />`, "a button's own updater"],
+] as const) assert(screenBypasses("x.tsx", `${SETTER_BOX} ${write}`).length === 1, `pin canary: the history written around the edits: ${what}`);
+assert(screenBypasses("x.tsx", `${SETTER_BOX} const landNew = useCallback(() => setHistory((h) => h), []); useEffect(() => {}, [setHistory]);`, [], ["landNew"]).length === 0, "pin canary: the setter in its build, its useState, a hook's dependencies and a function named as a writer passes");
+assert(screenBypasses("x.tsx", `const [history, setHistory] = useState(init); const f = () => setHistory(next);`).length === 0, "pin canary: a screen that builds no edits over its setter is not read for it");
 assert((built.get("sketch") ?? []).includes(buildShape(SKETCH)), `studio-screen builds the sketch's edits as ${SKETCH}`);
-const bypasses = screenBypasses(SCREEN, screen);
-assert(bypasses.length === 0, `studio-screen reaches the history's undo / redo or the gesture flag around sketchEdits:\n  ${bypasses.join("\n  ")}`);
+// The studio writes its history itself in one place: `landNew` folds what it lifts into the entry that
+// added the things (an amend right after an `act`, never a step or a gesture of its own).
+const bypasses = screenBypasses(SCREEN, screen, [], ["landNew"]);
+assert(bypasses.length === 0, `studio-screen reaches its history or its gesture flag around sketchEdits:\n  ${bypasses.join("\n  ")}`);
 
 // …and so do the two other screens on the studio's canvas, each over its own history and flag, with
 // nothing to tidy (EVE-194: their Ctrl+Z and its button were `setHistory(undo)`, and never closed the
-// gesture). The client's sketch writes only through its edits: its own batch (the first action
-// dispatched, the rest amended) folded a batch whose first action changed nothing into the edit
-// before it, so it imports no reducer writer at all. The composition editor amends what its
-// release links (only while its gesture is open) and nothing else.
+// gesture). Neither writes its history but through its edits: the client's sketch imports no reducer
+// writer at all (its own batch, the first action dispatched and the rest amended, folded a batch
+// whose first action changed nothing into the edit before it); the composition editor amends only
+// inside the settle it hands `endDrag` (what its release links).
 const SIBLING = "sketchEdits({ update: setHistory, gesture: gestureOpen, tidy: noTidy })";
 for (const [rel, also] of [
   ["app/(app)/catalog/composition-editor.tsx", ["dispatch"]],
@@ -736,7 +817,7 @@ for (const [rel, also] of [
   const text = read(rel);
   assert((declaredShapes(rel, text).get("edits") ?? []).includes(buildShape(SIBLING)), `${rel} builds its edits as ${SIBLING}`);
   const found = screenBypasses(rel, text, also);
-  assert(found.length === 0, `${rel} reaches its history around sketchEdits:\n  ${found.join("\n  ")}`);
+  assert(found.length === 0, `${rel} reaches its history or its gesture flag around sketchEdits:\n  ${found.join("\n  ")}`);
 }
 
 // The table look (EVE-189, EVE-193): a block's is EVERY table of the block, several tables' all of

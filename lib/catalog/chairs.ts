@@ -16,6 +16,7 @@ import { resolve } from "@/lib/studio/catalog-resolver";
 import { STANDARD_CHAIR, type ChairSize } from "@/lib/studio/seating";
 import { loadProducts } from "./storage";
 import { chairStyleOf, type ChairStyle } from "./symbols";
+import { chairDrawOf, type ChairDraw } from "./plan-draw";
 import type { Product } from "./types";
 
 const CHAIRS = "chairs";
@@ -52,11 +53,15 @@ export interface ChairLook extends ChairSize {
   style: ChairStyle;
   tone?: string;
   heightMm?: number;
+  /** What the row says beyond its style, in the shade picked — its model's drawing, a round seat, a
+   *  cushion, its pieces' colours (lib/catalog/plan-draw.ts). Absent = the style says it all. */
+  draw?: ChairDraw;
 }
 
-/** A chair row (and the swatch of the shade picked) as it is drawn. Pure: no row, or a row with no
- *  size, is the plan's standard chair. */
-export function chairLookFrom(row: Product | undefined, swatch?: string): ChairLook {
+/** A chair row (and the swatch of the shade picked, `variantId`) as it is drawn. Pure: no row, or a
+ *  row with no size, is the plan's standard chair. */
+export function chairLookFrom(row: Product | undefined, swatch?: string, variantId?: string): ChairLook {
+  const draw = chairDrawOf(row, variantId ?? row?.id);
   const d = row?.dimensions;
   const size = row && d && (d.widthMm || d.diameterMm) ? catalogBox(row) : STANDARD_CHAIR;
   return {
@@ -65,6 +70,7 @@ export function chairLookFrom(row: Product | undefined, swatch?: string): ChairL
     style: chairStyleOf(row) ?? "dining",
     ...((swatch || row?.appearance?.style?.fill) && { tone: swatch || row?.appearance?.style?.fill }),
     ...(d?.heightMm ? { heightMm: d.heightMm } : {}),
+    ...(draw ? { draw } : {}),
   };
 }
 
@@ -110,5 +116,5 @@ export function chairTravels(source: Pick<DesignTable, "chairVariantId">, mode: 
 export function chairLookOf(table: Pick<DesignTable, "chairVariantId">): ChairLook {
   const id = chairOf(table);
   const resolved = id ? resolve(id) : undefined;
-  return chairLookFrom(resolved?.product, resolved?.swatch);
+  return chairLookFrom(resolved?.product, resolved?.swatch, resolved?.variant?.id);
 }
