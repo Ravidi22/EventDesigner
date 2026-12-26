@@ -196,6 +196,22 @@ export function splitCubic(c: Cubic, t: number): { left: Cubic; right: Cubic } {
   return { left: [p0, p01, p012, p0123], right: [p0123, p123, p23, p3] };
 }
 
+/** The point at `t` on a cubic given as its four control points. */
+export function cubicAt(c: Cubic, t: number): Point {
+  const u = 1 - t;
+  const w0 = u * u * u, w1 = 3 * u * u * t, w2 = 3 * u * t * t, w3 = t * t * t;
+  return { x: w0 * c[0].x + w1 * c[1].x + w2 * c[2].x + w3 * c[3].x, y: w0 * c[0].y + w1 * c[1].y + w2 * c[2].y + w3 * c[3].y };
+}
+
+/** The stretch of a cubic between its parameters t0 ≤ t1, as one cubic (de Casteljau twice) — what a
+ *  stretch of a bowed side is cut by, so the curve kept is the curve that was there. Lifted out of
+ *  shaped-outline.ts and footprint.ts, which each had a private copy (connected drawings, EVE-155). */
+export function cubicWindow(c: Cubic, t0: number, t1: number): Cubic {
+  const right = t0 > 0 ? splitCubic(c, t0).right : c;
+  const t = t0 >= 1 ? 0 : (t1 - t0) / (1 - t0);
+  return t >= 1 ? right : splitCubic(right, Math.max(0, t)).left;
+}
+
 // SVG "d" for the slice of a wall between chord-fractions t0..t1 — a straight segment, or a real
 // bezier sub-curve when the wall is bowed. Lets a door cut a hole out of a curved wall without
 // straightening it: render the stub on either side of the door's t-range.

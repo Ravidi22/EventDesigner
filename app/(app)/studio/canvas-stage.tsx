@@ -118,7 +118,7 @@ import { floorStack, type StackKind } from "@/lib/design-document/stacking";
 import { targetUnder, wallRuns } from "@/lib/studio/hang";
 import { hangCentreOf, hangPointOf, hangTargetsCache, overKeyOf, positionHungAt } from "./hang-targets";
 import { HangAxes, HangTies, type HangAxisGuide } from "./hang-ties";
-import { areaRefusal, closeAlong, reachesJoin, roomTargets, snapJoin, startTarget, tidyOutline, type JoinHit, type JoinRef, type JoinTarget } from "@/lib/studio/joins";
+import { areaRefusal, closeAlong, joinWords, reachesJoin, roomTargets, snapJoin, startTarget, tidyOutline, type JoinHit, type JoinRef, type JoinTarget } from "@/lib/studio/joins";
 import { JoinMarker } from "./join-marker";
 
 /** What the area pen draws, as its messages name it. */
@@ -132,7 +132,6 @@ const AREA_WORDS: Record<AreaSubject, { the: string; she: string; around: string
 type AreaLanding = { p: Point; hit: (JoinHit & { target: JoinTarget }) | null; start?: JoinRef };
 const roundAll = (pts: readonly Point[]) => pts.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
 /** The pill under the pointer while it is on a room's wall (EVE-66 D7). */
-const JOIN_WORDS: Record<JoinHit["mark"], string> = { corner: "פינה", middle: "אמצע הקיר", side: "על הקיר" };
 
 // The studio's design surface — the app's one canvas (components/plan-canvas.tsx) with the design
 // document drawn into its layers.
@@ -3474,7 +3473,7 @@ export function CanvasStage({
                     />
                   ))}
                   {labels}
-                  {hit && <JoinMarker at={hit.p} mark={hit.mark} text={along ? `${JOIN_WORDS[hit.mark]} · Tab להפוך` : JOIN_WORDS[hit.mark]} ctx={ctx} />}
+                  {hit && <JoinMarker at={hit.p} mark={hit.mark} text={along ? `${joinWords(hit)} · Tab להפוך` : joinWords(hit)} ctx={ctx} />}
                 </g>
               );
             })()}
