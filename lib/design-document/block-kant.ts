@@ -41,7 +41,7 @@
 import type { DesignDocumentContent, DesignTable, Placement, Point } from "./types";
 import { blockFrame, blockPointInRoom, blockShape, RAD } from "./block";
 import type { Footprint } from "../studio/footprint";
-import { kantRunMm, kantSegments, kantSideRuns, kantSidesAlong, kantSidesAt, sideCount, tableSides, type KantTable } from "../catalog/kant";
+import { kantRunMm, kantSegments, kantSideMap, kantSidePoints, kantSideRuns, kantSidesAlong, kantSidesAt, sideCount, tableSides, type KantTable } from "../catalog/kant";
 
 /** How the caller reads a table and an item. */
 export interface KantLook {
@@ -116,28 +116,28 @@ export function blockKantRuns(members: readonly DesignTable[], kantsOn: (tableId
   return out;
 }
 
-function buildRuns(members: readonly DesignTable[], footprints: readonly Footprint[], kants: readonly Placement[], look: KantLook): Map<string, KantRun> | null {
+/** A block's ONE outline as a קאנט runs it: in its own frame, about its box's centre (where
+ *  blockShape says that stands), and that box — or null when the members make no one outline. */
+function bandOutline(members: readonly DesignTable[], footprints: readonly Footprint[]) {
   const blk = blockFrame(members.map((m, i) => ({ id: m.id, footprint: footprints[i], position: m.position, rotation: m.rotation ?? 0, mirrored: m.mirrored })));
   const one = blk ? blockShape(blk) : null;
   if (!blk || !one) return null;
-  // The outline in its own frame, about its box centre (where blockShape says that stands).
   const f = one.footprint;
-  let table: KantTable;
-  let widthMm: number;
-  let depthMm: number;
   if (f.kind === "rect") {
     // Four square corners: the sides a rectangle has, named as a lone one's are.
-    table = { widthMm: f.widthMm, depthMm: f.depthMm };
-    widthMm = f.widthMm;
-    depthMm = f.depthMm;
-  } else if (f.kind === "custom") {
-    const outline = f.outline.map((q) => ({ x: q.x - one.at.x, y: q.y - one.at.y }));
-    table = { outline, sideOf: kantSideRuns(outline) };
-    const xs = outline.map((q) => q.x);
-    const ys = outline.map((q) => q.y);
-    widthMm = Math.max(...xs) - Math.min(...xs);
-    depthMm = Math.max(...ys) - Math.min(...ys);
-  } else return null;
+    return { blk, one, table: { widthMm: f.widthMm, depthMm: f.depthMm } as KantTable, widthMm: f.widthMm, depthMm: f.depthMm };
+  }
+  if (f.kind !== "custom") return null;
+  const outline = f.outline.map((q) => ({ x: q.x - one.at.x, y: q.y - one.at.y }));
+  const xs = outline.map((q) => q.x);
+  const ys = outline.map((q) => q.y);
+  return { blk, one, table: { outline, sideOf: kantSideRuns(outline) } as KantTable, widthMm: Math.max(...xs) - Math.min(...xs), depthMm: Math.max(...ys) - Math.min(...ys) };
+}
+
+function buildRuns(members: readonly DesignTable[], footprints: readonly Footprint[], kants: readonly Placement[], look: KantLook): Map<string, KantRun> | null {
+  const shape = bandOutline(members, footprints);
+  if (!shape) return null;
+  const { blk, one, table, widthMm, depthMm } = shape;
   const centre = blockPointInRoom(blk, one.at);
   const order = new Map(members.map((m, i) => [m.id, i]));
   const sorted = [...kants].sort((a, b) => order.get(a.tableId!)! - order.get(b.tableId!)! || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -217,6 +217,62 @@ function buildRuns(members: readonly DesignTable[], footprints: readonly Footpri
   const group = band.map((q) => q.id);
   band.forEach((q, i) => out.set(q.id, { table, ...(sides ? { sides } : {}), centre, rotation: blk.rotation, mirrored: false, shown: i === 0, block: { widthMm, depthMm, group } }));
   return out;
+}
+
+/** A turn, in whole ten-thousandths of a degree, 0…360 (setKantBlockSides keeps a pick's frame so). */
+const turnOf = (deg: number) => {
+  const v = Math.round((((deg % 360) + 360) % 360) * 1e4) / 1e4;
+  return v === 360 ? 0 : v;
+};
+
+/**
+ * A copy of the קאנט `source` worn on the table `ontoId` (EVE-190): `worn`, the copy's fields, with
+ * the block side pick (`blockSides`, `blockSidesTurns`) it takes there. A pick names sides of ONE
+ * outline, so it goes only where it reads the same:
+ *
+ *   - onto a table of the source's own block: as it is (the band it joins is the one it was picked on);
+ *   - onto a block whose outline is the source's side for side (`kantSideMap`: the same sides in the
+ *     same order round it, in any proportion: a row of two onto a row of three, an L onto an L with a
+ *     longer arm, a T onto a T, a row with round ends onto a plain row): the sides the source runs,
+ *     named on that outline in its own frame and kept against its tables, as if they had been picked
+ *     there;
+ *   - anywhere else (a block of another outline, say a row's front onto an L; a table alone; a block
+ *     that makes no one outline): none. The copy runs what its own `edgeSides` say, else every side,
+ *     until its sides are picked where it is.
+ *
+ * Every carry that knows the room goes through it: "החלה על שולחנות" (studio-screen's applyItemTo)
+ * and a table's whole design carried to other tables (dressing-units.ts carriedDressing).
+ */
+export function carryKantPick(doc: Pick<DesignDocumentContent, "tables" | "placements">, look: KantLook, source: Placement, worn: Omit<Placement, "id" | "tableId">, ontoId: string): Omit<Placement, "id" | "tableId"> {
+  if (!look.isKant(source)) return worn;
+  const from = doc.tables.find((t) => t.id === source.tableId);
+  const onto = doc.tables.find((t) => t.id === ontoId);
+  if (from?.groupId && onto?.groupId === from.groupId) return worn;
+  const { blockSides: _sides, blockSidesTurns: _turns, ...loose } = worn;
+  void _sides;
+  void _turns;
+  if (!onto?.groupId) return loose;
+  // The sides the source's band runs, when they were picked on its block (not each table's own).
+  const run = kantRuns(doc, look).get(source.id);
+  if (!run?.block || !run.sides) return loose;
+  const band = new Set(run.block.group);
+  if (!doc.placements.some((q) => band.has(q.id) && Array.isArray(q.blockSides) && q.blockSides.length > 0)) return loose;
+  const members = doc.tables.filter((t) => t.groupId === onto.groupId);
+  if (members.length < 2) return loose;
+  const there = bandOutline(members, members.map((m) => look.footprintOf(m)));
+  if (!there) return loose;
+  const map = kantSideMap(run.table, there.table);
+  if (!map) return loose;
+  const sides = [...new Set(run.sides.flatMap((i) => map[i] ?? []))].sort((a, b) => a - b);
+  if (!sides.length) return loose;
+  // In the target's frame NOW (its first member's facing), kept against each of its tables:
+  // what setKantBlockSides writes when the sides are picked on it.
+  const frame = there.blk.rotation;
+  return {
+    ...loose,
+    blockSides: kantSidePoints(there.table, sides, there.widthMm, there.depthMm),
+    blockSidesTurns: Object.fromEntries(members.slice(0, 64).map((t) => [t.id, turnOf(frame - (t.rotation ?? 0))])),
+  };
 }
 
 const docCache = new WeakMap<object, { tables: unknown; placements: unknown; look: KantLook; runs: Map<string, KantRun> }>();
