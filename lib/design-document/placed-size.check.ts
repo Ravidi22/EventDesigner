@@ -5,9 +5,9 @@
 // one edit is one undo step; the catalog row is never written.
 import type { DesignDocumentContent, DesignTable, Placement } from "./types";
 import type { Product } from "../catalog/types";
-import { apply, dispatch, initHistory, undo } from "./actions";
+import { apply, dispatch, dispatchAll, initHistory, undo } from "./actions";
 import { measure } from "./measure";
-import { atPlacedHeight, atTableHeight, cleanPlacedHeight, hasOwnHeight, hasOwnTableHeight, heightEdit, ownHeightNote, ownHeightOf, ownMeasureWords, ownSizeOf, ownTableHeightNote, ownTableMeasureWords, placedHeightMm, sizeEdit, TABLE_DEFAULT_HEIGHT_MM, tableHeightEdit, tableHeightMm } from "./placed-size";
+import { atPlacedHeight, atTableHeight, cleanPlacedHeight, hasOwnHeight, hasOwnTableHeight, heightEdit, ownHeightNote, ownHeightOf, ownMeasureActions, ownMeasuresShown, ownMeasureWords, ownSizeOf, ownTableHeightNote, ownTableMeasureWords, placedHeightMm, sizeEdit, sizeOffered, TABLE_DEFAULT_HEIGHT_MM, tableHeightEdit, tableHeightMm } from "./placed-size";
 import { resolveFootprint, sizedTableFootprint } from "../studio/footprint";
 import { placementFootprint, tableFootprint } from "@/components/footprint-shape";
 import { buildScene } from "../scene/build";
@@ -197,6 +197,40 @@ const xSpanOf = (scene: Scene, id: string) => {
   assert(kits.length === 2, "a table with a taller lamp is another kit than one with the catalog's");
   assert(kits.some((k) => k.items.some((i) => i.variantId === "lamp" && i.own === "גובה 60 ס״מ")) && kits.some((k) => k.items.some((i) => i.variantId === "lamp" && !i.own)), "…its lamp carries its height for the crew");
   assert(tableKits(doc).length === 1, "without the reader (the quote's sections) both tables are one kit — a size never reaches a client");
+}
+
+// ── EVE-203: ״גודל על התוכנית״ retired where ״מידות״ are; a legacy scale folds only when a measure is typed ──
+// Ravid, 2026-12-26: one way to size a copy. A saved drawing is never folded on open (a scale enlarges
+// the whole built object evenly, a typed size rebuilds the recipe — a vase stays its catalog size): a
+// legacy scale stays, visible and resettable, until a measure is typed — then ownMeasureActions folds
+// it, in the same batch. The panel's edit and the AI's set_item_measures are that one function.
+{
+  const sofa = row("sofa"); // 200×90, 80 cm, no resize of its own: a free size and a height
+  const scaled = placed({ id: "s", variantId: "sofa", scale: 1.2 });
+  const doc: DesignDocumentContent = { calibration: { mmPerUnit: 1 }, tables: [], placements: [scaled] };
+  const typed = ownMeasureActions(scaled, sofa, { heightMm: 1000 }).reduce(apply, doc).placements[0];
+  assert(typed.scale === 1 && typed.heightMm === 1000 && JSON.stringify(typed.sizeMm) === JSON.stringify({ widthMm: 2400, depthMm: 1080 }), "a height typed on a scaled copy: the scale folds into its size, the height is the one typed");
+  const sized = ownMeasureActions(scaled, sofa, { size: { widthMm: 3000, depthMm: 900 } }).reduce(apply, doc).placements[0];
+  assert(sized.scale === 1 && sized.heightMm === 960 && JSON.stringify(sized.sizeMm) === JSON.stringify({ widthMm: 3000, depthMm: 900 }), "a size typed on a scaled copy: its height keeps what it was drawn at, the size is the one typed");
+  const reset = ownMeasureActions(scaled, sofa, { size: null }).reduce(apply, doc).placements[0];
+  assert(reset.scale === 1 && !reset.sizeMm, "the reset takes the scale away with the size");
+  let h = initHistory(doc);
+  h = dispatchAll(h, ownMeasureActions(scaled, sofa, { heightMm: 1000 }));
+  assert(h.past.length === 1 && undo(h).present === doc, "…in ONE undo step: Ctrl+Z brings the scale back");
+  assert(ownMeasureActions(placed({ variantId: "rug" }), row("rug"), { heightMm: 1000, size: { widthMm: 1, depthMm: 1 } }).length === 0, "a copy that takes neither sends nothing");
+  const stretchy: Product = { ...sofa, resize: { stepMm: 100, width: { minMm: 1000, maxMm: 4000 } } };
+  const clamped = ownMeasureActions(placed({ id: "s" }), stretchy, { size: { widthMm: 2345, depthMm: 900 } }).reduce(apply, doc).placements[0];
+  assert(clamped.sizeMm?.widthMm === 2300, "a resizable row's size is held to its own step");
+  assert(sizeOffered(placed({ layer: "table", tableId: "t1" }), stretchy) === null && !!sizeOffered(placed(), stretchy), "a resizable row is sized on the floor, never on a table top");
+  const flat: Product = { ...sofa, id: "mat", category: "placemats", layer: "table" };
+  assert(!!sizeOffered(placed({ layer: "table", tableId: "t1" }), flat)?.free && !ownHeightOf(placed(), flat), "a placemat takes a free size and no height");
+
+  // What the AI reads: only the copy's own measures, as drawn (a legacy scale multiplied through).
+  assert(JSON.stringify(ownMeasuresShown(placed({ variantId: "sofa" }), sofa)) === "{}", "a copy at the catalog's measures reports none");
+  assert(JSON.stringify(ownMeasuresShown(typed, sofa)) === JSON.stringify({ heightMm: 1000, sizeMm: { widthMm: 2400, depthMm: 1080 } }), "a copy with its own measures reports them");
+  assert(JSON.stringify(ownMeasuresShown(scaled, sofa)) === JSON.stringify({ heightMm: 960, sizeMm: { widthMm: 2400, depthMm: 1080 } }), "a copy still at a legacy scale reports what it is drawn at");
+  const roundShown = ownMeasuresShown(placed({ variantId: "lamp", sizeMm: { widthMm: 400, depthMm: 400 } }), row("lamp"));
+  assert(roundShown.uniform === true && roundShown.heightMm === undefined, "a round copy says it is one measurement; an untouched height is not reported");
 }
 
 // ── a TABLE's own height (EVE-203) ────────────────────────────────────────────────────────────────
