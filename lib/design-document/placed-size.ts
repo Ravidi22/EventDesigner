@@ -14,7 +14,7 @@
 // edits the sketch's fields send (`heightEdit`, `sizeEdit`: whole centimetres, the catalog's own value
 // written as no field at all), and the words the crew's sheets print for a changed copy
 // (`ownMeasureWords`). Pure: no React, no catalog lookup — the caller hands the row.
-import type { DesignDocumentContent, Placement } from "./types";
+import type { Placement } from "./types";
 import type { Action } from "./actions";
 import type { Product, ResizeSpec } from "../catalog/types";
 import { usesDiameter } from "../catalog/types";
@@ -182,9 +182,11 @@ export function ownMeasureWords(p: Placement, product: Product | undefined): str
 
 // ── one way to size a copy (EVE-203 item 1, 2026-12-26; Ravid retired ״גודל על התוכנית״) ─────────────
 // The drawing scale (`Placement.scale`) and the typed ״מידות״ were two ways to size one copy: a copy
-// that takes a typed width × depth no longer offers the scale. A drawing saved with one keeps the size
-// it shows — `foldScales` writes the scale INTO the copy's own measures when the document is opened
-// (the studio, the AI's read) — and a typed measure folds whatever scale is left (`ownMeasureActions`).
+// that takes a typed width × depth no longer offers the scale once it is at 100%. A saved drawing is
+// NEVER folded on open — a scale enlarges the whole built object evenly, while a typed size has the
+// recipe rebuild at that size (a vase stays its catalog size, fixed parts stay fixed), so a fold would
+// change what it shows. A legacy scale stays, visible and resettable, until the designer resets it or
+// types a measure: only then is it folded in, explicitly (`ownMeasureActions`, EVE-177's behaviour).
 
 type Reach = Pick<Placement, "stage" | "rows" | "rail" | "span" | "tableId">;
 
@@ -228,40 +230,6 @@ export function ownMeasureActions(p: Placement, product: Product, edit: { height
   if ("heightMm" in edit && takesHeight) actions.push({ type: "setPlacementHeight", id, heightMm: heightEdit(p, product, edit.heightMm ?? null) });
   if ("size" in edit && own) actions.push({ type: "resizePlacement", id, sizeMm: own.free ? sizeEdit(p, product, edit.size ?? null) : edit.size ? clampSize(product, edit.size) : null });
   return actions;
-}
-
-/** Whether a copy's drawing scale folds into its own measures with NOTHING it shows changing: a free
- *  size AND a height of its own (the room scales a copy in all three axes, so a copy that takes no
- *  height would come out flatter in 3D), and a row billed by the unit (the quote never read the scale:
- *  a row priced by the m or m² would bill the folded size). Any other keeps its scale, drawn as before,
- *  until a measure is typed. */
-function scaleFolds(p: Placement, product: Product | undefined): product is Product {
-  if ((p.scale || 1) === 1 || !product) return false;
-  return !!sizeOffered(p, product)?.free && ownHeightOf(p, product) && (product.priceUnit ?? "unit") === "unit";
-}
-
-/** One copy with its drawing scale folded into its own width × depth and height — the same object when
- *  there is nothing to fold (`scaleFolds`). */
-export function foldScale(p: Placement, product: Product | undefined): Placement {
-  if (!scaleFolds(p, product)) return p;
-  const { sizeMm, heightMm } = scaledMeasures(p, product, sizeOffered(p, product)!, p.scale);
-  const { sizeMm: _s, heightMm: _h, ...rest } = p;
-  void _s;
-  void _h;
-  return { ...rest, scale: 1, ...(sizeMm ? { sizeMm } : {}), ...(heightMm !== null ? { heightMm } : {}) };
-}
-
-/** The document with every drawing scale that can be folded folded (`foldScale`) — run when a drawing
- *  is opened (the studio, beside `adoptHung`; the AI's `readEventScope`). The same object when nothing
- *  folds, so a drawing with nothing to fold is never written back. `productOf` takes a variant id. */
-export function foldScales(doc: DesignDocumentContent, productOf: (variantId: string) => Product | undefined): DesignDocumentContent {
-  let changed = false;
-  const placements = doc.placements.map((p) => {
-    const next = foldScale(p, productOf(p.variantId));
-    if (next !== p) changed = true;
-    return next;
-  });
-  return changed ? { ...doc, placements } : doc;
 }
 
 /** THIS copy's own measures as it is drawn — present only where they are its own (not the row's): the

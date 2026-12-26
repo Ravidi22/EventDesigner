@@ -508,13 +508,13 @@ function planRemove(scope: EventScope, input: { tableNumbers?: number[]; itemIds
   return { actions, what: `הסרת ${actions.length} פריטים`, answer: { removed: actions.length, ...(skipped.length ? { lockedSkipped: skipped } : {}) } };
 }
 
-interface MeasuresInput {
+export interface MeasuresInput {
   items: { itemId: string; heightCm?: number | null; sizeCm?: { width: number; depth?: number } | null }[];
 }
 
 /** A copy's own measures, through the studio's own edit (placed-size.ts ownMeasureActions — the ״מידות״
  *  panel's gate, whole centimetres, a resizable row's range and step, a scale folded in): all or none. */
-function planMeasures(scope: EventScope, input: MeasuresInput): Planned {
+export function planMeasures(scope: Pick<EventScope, "doc">, input: MeasuresInput): Planned {
   const actions: Action[] = [];
   const skipped: string[] = [];
   const done: string[] = [];

@@ -125,7 +125,7 @@ import { heldPieces, keepDeckPick } from "@/lib/studio/deck-move";
 import { crossesWalls, wallPolylines } from "@/lib/studio/wall-clip";
 import { WALL_HUG_MM } from "@/lib/design-document/stage";
 import { catalogBox, clampSize, footprintBounds, resizeAxes, resizeSpecOf, sizedFootprint } from "@/lib/studio/footprint";
-import { foldScales, hasOwnHeight, ownHeightOf, ownMeasureActions, ownSizeOf, placedHeightMm } from "@/lib/design-document/placed-size";
+import { hasOwnHeight, ownHeightOf, ownMeasureActions, ownSizeOf, placedHeightMm } from "@/lib/design-document/placed-size";
 import { KANT_LOOK, chipBox, dressBlockOf, dressingSpots, kantRunIn, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
 import { carryKantPick } from "@/lib/design-document/block-kant";
 import { arrange, clampToTable, fromTableFrame, spineOf, toTableFrame, type ArrangeKind, type TableBox } from "@/lib/design-document/dressing";
@@ -679,10 +679,7 @@ export function StudioScreen({
       // the same object and is not written back at all.
       // …and every carpet laid over a surface or a stage is laid again over it (lib/studio/cover.ts
       // adoptCovers): a lawn reshaped at /halls since reshapes its carpet now.
-      // …and a copy drawn at a scale (״גודל על התוכנית״, retired for every copy with ״מידות״, EVE-203)
-      // has it folded into its own measures (placed-size.ts foldScales), at the size it shows.
-      const folded = foldScales(saved, (id) => resolve(id)?.product);
-      resetHistory(initHistory(adoptCovers(adoptHung(folded, arrangedStructure(plan.structure, folded)), plan.structure, deckOf)));
+      resetHistory(initHistory(adoptCovers(adoptHung(saved, arrangedStructure(plan.structure, saved)), plan.structure, deckOf)));
     }
     // …and one with nothing saved yet opens EMPTY, whatever the screen's own history picked up before
     // the read landed (or while it had failed): that was drawn against nothing and saved nowhere.

@@ -31,7 +31,7 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
 
 - **Multi-select on the sketch:** the rubber-band takes what it TOUCHES; the hall editor still encloses.
 
-- **The hall pass draws furniture only** (`shownInPass`; `categoryInPass`, lib/catalog/categories.ts). The rest (and anything on a table or banquette) stays in the doc, off the canvas, Ctrl+A and clearance. A rug is the hall pass's (the user asked): add a category to `HALL_PASS_CATEGORIES`, not a group.
+- **The hall pass draws furniture only** (`shownInPass`; `categoryInPass`). The rest (and anything on a table or banquette) stays in the doc, off the canvas, Ctrl+A and clearance. A rug is the hall pass's: add a category to `HALL_PASS_CATEGORIES`, not a group.
 
 - **Table numbers on the sketch depend on the pass (`CanvasStage.showTableNumbers`).** Numbering reads the numbers the plan SHOWS (`shownNumbers`, `nextTableNumber`, `tableLabel`; groups.ts), never raw `t.number`. `DesignTable.unnumbered`: a table with no number. Gaps between tables are edge to edge, WITHOUT the chairs.
   - **A reserve table is named R and seats apart (EVE-175).** Also `unnumbered`; named only by `reserveLabels`; seats in `seatCount().reserve`, not `total`; packed as any table.
@@ -65,7 +65,7 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
 
 - **The catalog drawer opens over the sketch to EDIT, not only to add (2026-10-17, the user: "so I will not need to exit & edit and then come back").** The studio passes no `ProductDrawer.onDelete`. In the meeting (`internal={false}`) price, supplier and stock stay untouched in the draft.
 
-- **A placed copy has its own height and size (EVE-177, `placed-size.ts`).** Absent = the row's; same row and price. Read: `placedHeightMm`/`atPlacedHeight`; edit: `ownMeasureActions`; quote: no `ownOf`. No % scale: `foldScales` on open (EVE-203).
+- **A placed copy has its own height and size (EVE-177, `placed-size.ts`).** Absent = the row's; same row and price. Read: `placedHeightMm`/`atPlacedHeight`; edit: `ownMeasureActions`; quote: no `ownOf`. No % scale at 100%; never folded on open, a legacy one shows till reset (EVE-203).
 
 - **Ceiling items are measured from their hang point (`lib/studio/hang.ts`, `check:hang`).** The hang point is the item's visual centre, its target the smallest thing under it (`hangTargetsOf`, sketch + print). `Placement.hangHeightMm` is a rigging fact: quote, packing and procurement never read it. Keep zone edges in `hangWalls`.
 

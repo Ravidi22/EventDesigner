@@ -2170,10 +2170,11 @@ export function Inspector({
 
     const ceiling = p.layer === "ceiling";
     // Drawn bigger or smaller on THIS plan — unless it takes a width × depth of its own (״מידות״: a
-    // resizable row, or any copy EVE-177 lets type one — EVE-203 retired the scale there, one way to size
-    // a copy; a saved scale is folded in, placed-size.ts foldScales), it stretches, it hangs on a rail,
-    // it is a climb (its run follows the step it covers) or a block of chairs (its size is its rows).
-    const scaled = !sizePanel && !stretch && !drape && !p.stage && !climb && !block && !aisle;
+    // resizable row, or any copy EVE-177 lets type one) at 100%: EVE-203 retired the scale there, one way
+    // to size a copy. A copy still carrying a legacy scale keeps the control, to be seen and reset (a
+    // saved drawing is never folded on open, placed-size.ts); a typed measure folds it in. Never for what
+    // stretches, hangs on a rail, a climb (its run follows its step) or a block of chairs (its rows).
+    const scaled = (!sizePanel || (p.scale || 1) !== 1) && !stretch && !drape && !p.stage && !climb && !block && !aisle;
     // THIS copy's own height (EVE-177): the bar's first number, and the head of its ״מידות״ group.
     const ownHeight = heightPanel && onHeight ? { panel: heightPanel, set: onHeight } : null;
     const heightQuick = ownHeight ? (
