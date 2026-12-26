@@ -5,6 +5,7 @@ import { fireSpecOf } from "@/lib/catalog/fire";
 import { useId, type ReactNode } from "react";
 import type { Product } from "@/lib/catalog/types";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
+import { chairDrawOf, lampDrawOf } from "@/lib/catalog/plan-draw";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import { resolveFootprint, resolveContent, footprintBounds, type ResolvedContent } from "@/lib/studio/footprint";
 import { labelAnchor } from "@/lib/studio/label-anchor";
@@ -126,6 +127,8 @@ function planArt(product: Product): { art: ReactNode; w: number; h: number; reac
   const f = resolveFootprint(product);
   const content = resolveContent(product);
   const swatch = product.variants.find((v) => !v.archived && v.swatch)?.swatch;
+  // The shade drawn, whose pieces' colours a chair's or a lamp's picture shows (lib/catalog/plan-draw.ts).
+  const shadeId = product.variants.find((v) => !v.archived && v.swatch)?.id ?? product.id;
   // Bounds in mm, centered on (0,0) to match the map's local frame. "currentColor" is the
   // pass-through default: with no style set, resolveStyle hands it straight back and the
   // wrapping <svg>'s text-ink-soft class still drives it exactly as before.
@@ -195,6 +198,8 @@ function planArt(product: Product): { art: ReactNode; w: number; h: number; reac
           tone={swatch ?? product.appearance?.style?.fill}
           overhead={product.layer === "ceiling"}
           chairStyle={chairStyleOf(product)}
+          chair={chairDrawOf(product, shadeId)}
+          lamp={lampDrawOf(product, shadeId)}
           drawStyle={drawStyleOf(product)}
           chandelier={chandelierDrawOf(product.appearance, product.variants)} chuppah={chuppahDrawOf(product.appearance)} candles={candleSpecOf(product.appearance)} fire={fireSpecOf(product.appearance)}
           postMm={pergolaPostOf(product)}

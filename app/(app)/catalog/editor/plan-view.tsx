@@ -14,6 +14,7 @@ import { hasSurface } from "@/lib/catalog/textures";
 import { bandResize } from "@/lib/element/elevation";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
+import { chairDrawOf, lampDrawOf } from "@/lib/catalog/plan-draw";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
@@ -57,6 +58,7 @@ export function PlanView({
   previewSymbol,
   preview,
   shadeTone,
+  shadeId,
 }: {
   ed: ShapeEditor;
   /** Where the item's footprint is centred on the canvas — the box of everything drawn. */
@@ -71,6 +73,8 @@ export function PlanView({
   previewSymbol: SymbolKind | null;
   preview: Product;
   shadeTone: string | undefined;
+  /** The shade shown, whose pieces' colours a chair's or a lamp's picture shows (lib/catalog/plan-draw.ts). */
+  shadeId: string | undefined;
 }) {
   const { hist, draft, shapes, partEd, drawingPart, closeDrawn, cancelDrawing, marquee, menuItems, armedShape, place, setSel, shown, selected, one, selShapes, startDrawing, features, setContextHit, dragShapes, alignLine } = ed;
   // One live group drag: every selected shape's place frozen when the gesture starts, so the whole
@@ -484,6 +488,8 @@ export function PlanView({
                   tone={shadeTone}
                   overhead={preview.layer === "ceiling"}
                   chairStyle={chairStyleOf(preview)}
+                  chair={chairDrawOf(preview, shadeId ?? preview.id)}
+                  lamp={lampDrawOf(preview, shadeId ?? preview.id)}
                   drawStyle={drawStyleOf(preview)}
                   chandelier={chandelierDrawOf(preview.appearance, preview.variants)} chuppah={chuppahDrawOf(preview.appearance)} candles={candleSpecOf(preview.appearance)} fire={fireSpecOf(preview.appearance)}
                   postMm={pergolaPostOf(preview)}
