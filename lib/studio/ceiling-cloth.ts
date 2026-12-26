@@ -22,6 +22,7 @@ import {
   featureHost,
   featureHosts,
   hostCorners,
+  hostSides,
   isRailed,
   placementHost,
   resolveRail,
@@ -37,6 +38,8 @@ import {
   type TieTarget,
 } from "./rail";
 import { polygonAreaMm2 } from "./geometry";
+import { nodeMap } from "@/lib/venues/structure";
+import { outlineTarget, snapJoin, type JoinTarget, type TargetHit } from "./joins";
 
 // ── What is one ─────────────────────────────────────────────────────────────────────────────────
 
@@ -301,10 +304,12 @@ export function withSag<R extends RunRail | CanopyRail>(rail: R, sagMm: number):
 }
 
 /** Where a swag's END lands when it is put or dragged to `raw`: on another swag's end within `tolMm`
- *  (swags fanned from one point share it), else on a thing's MIDDLE (a column, a pergola's post) or
- *  its corner, else on a wall's line, else where it is — `tied` says it caught something. `free`
- *  (Alt) catches nothing. Nothing is stored of the catch: a swag's end is a point. */
-export function snapSwagEnd(raw: Point, ctx: TieContext, ends: readonly Point[], tolMm: number, free = false): { p: Point; tied: boolean } {
+ *  (swags fanned from one point share it), else on a thing's MIDDLE (a column, a pergola's post),
+ *  else on a JOIN POINT of a thing or a wall (snapJoin, EVE-155: a corner, a side's middle or a round
+ *  thing's quarter point, anywhere on a side or along a wall), else where it is — `tied` says it
+ *  caught something, `hit` what for the marker. `free` (Alt) catches nothing. Nothing is stored of
+ *  the catch: a swag's end is a point. */
+export function snapSwagEnd(raw: Point, ctx: TieContext, ends: readonly Point[], tolMm: number, free = false): { p: Point; tied: boolean; hit?: TargetHit | null } {
   if (free) return { p: round(raw), tied: false };
   let best: Point | null = null;
   let bestD = tolMm;
@@ -326,8 +331,8 @@ export function snapSwagEnd(raw: Point, ctx: TieContext, ends: readonly Point[],
     }
   }
   if (best) return { p: round(best), tied: true };
-  const tie = snapTie(raw, ctx, tolMm);
-  return { p: tie.p, tied: tie.to.kind !== "post" };
+  const hit = snapJoin(raw, clothTargets(ctx).swag, { markMm: tolMm, sideMm: tolMm });
+  return hit ? { p: round(hit.p), tied: true, hit } : { p: round(raw), tied: false };
 }
 
 /** The swag as the plan draws it: a band along the run whose two edges swell out to the full width
@@ -497,39 +502,93 @@ export interface TieContext {
 export interface SnappedTie {
   p: Point;
   to: TieTarget;
+  /** The join point it landed on, for the canvas's marker — never stored (newSail, sailTieMoved). */
+  hit?: TargetHit | null;
 }
 
-/** Where a tie put at `raw` lands: on the CORNER of a thing within `tolMm` (carried when it moves),
- *  else on a WALL within `tolMm` (slid along it), else a POST of its own on open ground. A corner
- *  wins over the wall it stands against — it is the stronger point. `free` (Alt) is always a post. */
+/** The cloth's join targets (lib/studio/joins.ts, EVE-155), built once per TieContext — which the
+ *  canvas keeps for as long as the document, the property and the arrangement stand.
+ *   - every wall that is not an edge: an OPEN target, its curve exact — its two ends ■, its middle ◆,
+ *     anywhere along it ·;
+ *   - for a SAIL, each candidate by its corners only — the corners a `feature` tie indexes
+ *     (hostCorners): no tie kind stores a side or a middle (plan Q2);
+ *   - for a SWAG's end, each candidate with all it offers: corners, side middles, quarter points, sides. */
+interface ClothTargets {
+  sail: JoinTarget[];
+  swag: JoinTarget[];
+  /** A candidate's target id → the candidate, for a hit's tie. */
+  hostOf: Map<string, TieCandidate>;
+}
+const clothTargetCache = new WeakMap<TieContext, ClothTargets>();
+const HOST_PREFIX = "tie:";
+const WALL_PREFIX = "wall:";
+
+function clothTargets(ctx: TieContext): ClothTargets {
+  const hit = clothTargetCache.get(ctx);
+  if (hit) return hit;
+  const nodes = nodeMap(ctx.structure);
+  const walls: JoinTarget[] = [];
+  for (const w of ctx.structure.walls) {
+    const a = nodes.get(w.a);
+    const b = nodes.get(w.b);
+    if (w.kind === "edge" || !a || !b) continue;
+    walls.push(
+      outlineTarget({
+        id: WALL_PREFIX + w.id,
+        kind: "wall",
+        outline: [
+          { x: a.x, y: a.y },
+          { x: b.x, y: b.y },
+        ],
+        edgeCurves: [w.curve ?? null],
+        closed: false,
+        corners: [0, 1],
+      }),
+    );
+  }
+  const hostOf = new Map<string, TieCandidate>();
+  const sail: JoinTarget[] = [];
+  const swag: JoinTarget[] = [];
+  for (const c of ctx.candidates) {
+    const id = HOST_PREFIX + c.id;
+    hostOf.set(id, c);
+    const o = c.host.outline;
+    sail.push(outlineTarget({ id, kind: "thing", outline: o, corners: hostSides(c.host).map((side) => side.edge), offers: { marks: false, sides: false } }));
+    swag.push(outlineTarget({ id, kind: "thing", outline: o, ...(c.host.smooth?.length ? { smooth: c.host.smooth } : {}) }));
+  }
+  // Things first: an exact tie between a thing's corner and a wall's goes to the thing (the smaller
+  // outline breaks it anyway; an open wall counts as none).
+  const out = { sail: [...sail, ...walls], swag: [...swag, ...walls], hostOf };
+  clothTargetCache.set(ctx, out);
+  return out;
+}
+
+/** Where a tie put at `raw` lands — snapJoin over the cloth's targets (EVE-155), within `tolMm` for a
+ *  corner and a side alike (TIE_SNAP_PX, plan Q1): on the CORNER of a thing (carried when it moves),
+ *  else on a WALL — its end, its middle, anywhere along it (slid along it) — else a POST of its own on
+ *  open ground. A corner wins over the wall it stands against — it is the stronger point. `free` (Alt)
+ *  is always a post. */
 export function snapTie(raw: Point, ctx: TieContext, tolMm: number, free = false): SnappedTie {
   if (!free) {
-    let best: SnappedTie | null = null;
-    let bestD = tolMm;
-    for (const c of ctx.candidates) {
-      const corners = hostCorners(c.host);
-      for (let i = 0; i < corners.length; i++) {
-        const d = Math.hypot(corners[i].x - raw.x, corners[i].y - raw.y);
-        if (d <= bestD) {
-          bestD = d;
-          best = { p: round(corners[i]), to: { kind: "feature", featureId: c.id, corner: i } };
-        }
-      }
+    const targets = clothTargets(ctx);
+    const hit = snapJoin(raw, targets.sail, { markMm: tolMm, sideMm: tolMm });
+    const host = hit ? targets.hostOf.get(hit.target.id) : undefined;
+    if (hit && host) {
+      const corners = hostCorners(host.host);
+      let corner = 0;
+      for (let i = 1; i < corners.length; i++)
+        if (Math.hypot(corners[i].x - hit.p.x, corners[i].y - hit.p.y) < Math.hypot(corners[corner].x - hit.p.x, corners[corner].y - hit.p.y)) corner = i;
+      return { p: round(corners[corner]), to: { kind: "feature", featureId: host.id, corner }, hit };
     }
-    if (best) return best;
-    for (const w of ctx.structure.walls) {
-      if (w.kind === "edge") continue;
-      const tr = wallTrack(ctx.structure, w.id);
-      if (!tr) continue;
-      const t = tr.nearestT(raw);
-      const q = tr.at(t).p;
-      const d = Math.hypot(q.x - raw.x, q.y - raw.y);
-      if (d <= bestD) {
-        bestD = d;
-        best = { p: round(q), to: { kind: "wall", wallId: w.id, t: Math.round(t * 1e5) / 1e5 } };
-      }
+    if (hit && hit.target.id.startsWith(WALL_PREFIX)) {
+      const wallId = hit.target.id.slice(WALL_PREFIX.length);
+      const tr = wallTrack(ctx.structure, wallId);
+      // The tie's `t` is the wall track's own parameter (the one it is read back by), taken at the
+      // join point: an end is 0 or 1, the middle the track's middle.
+      const t = hit.mark === "corner" ? hit.ref.side + hit.ref.t : tr ? tr.nearestT(hit.p) : hit.ref.t;
+      const p = hit.mark === "corner" || !tr ? hit.p : tr.at(t).p;
+      return { p: round(p), to: { kind: "wall", wallId, t: Math.round(t * 1e5) / 1e5 }, hit };
     }
-    if (best) return best;
   }
   return { p: round(raw), to: { kind: "post" } };
 }

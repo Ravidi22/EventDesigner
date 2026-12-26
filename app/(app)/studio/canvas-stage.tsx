@@ -3276,7 +3276,7 @@ export function CanvasStage({
                 clothDraw.kind === "sail"
                   ? (raw, free) => {
                       const tie = clothTies.snap(raw, ctx.mm(TIE_SNAP_PX), free);
-                      return { p: tie.p, tied: tie.to.kind !== "post" };
+                      return { p: tie.p, tied: tie.to.kind !== "post", hit: tie.hit ?? null };
                     }
                   : clothDraw.kind === "run"
                     ? (raw, free) => clothTies.swagEnd(raw, ctx.mm(TIE_SNAP_PX), free)
