@@ -1,11 +1,19 @@
 ---
 name: shipping-a-round
-description: Use when a round of work in this repo is built and needs to reach master — opening a pull request, stacking PRs, answering review comments, retargeting after a merge, or when a change includes a database migration that must reach production first.
+description: Use when a round of work in this repo is built and needs to reach develop or master — opening a pull request, making a release or a hotfix, stacking PRs, answering review comments, retargeting after a merge, or when a change includes a database migration that must reach production first.
 ---
 
 # Shipping a round: branch → PR → review → merge
 
-Master (`Ravidi22/EventDesigner`) is protected: a pull request and five green checks (`typecheck`, `lint`, `checks`, `build`, `isolation`), admins included. A round ends with a PR, never a push to master. **Ravid merges; you never do.**
+**Work goes into `develop`; `master` is production and takes only numbered versions** (decided with Ravid 2026-12-26; the whole flow is `docs/release.md` §0). Both branches of `Ravidi22/EventDesigner` are protected: a pull request and five green checks (`typecheck`, `lint`, `checks`, `build`, `isolation`), admins included.
+
+| PR | Base | Who merges |
+| --- | --- | --- |
+| A round: `feat/…`, `fix/…`, `chore/…` | `develop` | You, when all five checks are green and every review comment is answered. **Ravid** if it touches `drizzle/` |
+| `release/vX.Y.0`, `hotfix/<topic>` | `master` | **Ravid, always** |
+| `master` → `develop`, after either | `develop` | You |
+
+GitHub's default branch is `master`, so ALWAYS name the base: `develop`. Start work from `origin/develop`, not from the checkout's default. Merge with a merge commit, never a squash.
 
 ## Before the PR
 
@@ -19,9 +27,10 @@ Master (`Ravidi22/EventDesigner`) is protected: a pull request and five green ch
 ## The PR
 
 - Body: what changed and why, every decision (DECIDE) taken, what was verified and how, what is deliberately NOT done, and the deploy order.
-- **Migration in the PR:** say plainly that migration `NNNN` must reach production BEFORE merging (Ravid runs `npm run db:migrate:prod`). Better Auth reads whole `users` rows, so a code-first deploy of a `users` column breaks sign-in.
+- **Migration in the PR:** say plainly that migration `NNNN` must reach the develop database BEFORE merging into `develop`, and production BEFORE the release that carries it merges (Ravid runs `npm run db:migrate:prod`). Better Auth reads whole `users` rows, so a code-first deploy of a `users` column breaks sign-in.
 - Stacked PRs: base each on the previous branch. CI runs on `pull_request` for every base. List the merge order in each body.
-- Update Jira (the `jira-eve-workflow` skill): a comment with the PR link, assigned to Ravid while it waits on his merge.
+- Update Jira (the `jira-eve-workflow` skill): a comment with the PR link, assigned to Ravid if it waits on his merge.
+- A push to a PR makes no Vercel deployment. If the change must be clicked through before it merges, name the branch `preview/<topic>`; `vercel.json` lets only `master`, `develop` and `preview/…` deploy, because the plan allows 100 deployments a day.
 
 ## Review comments
 
@@ -33,10 +42,10 @@ When asked to "pull the comments and fix them":
 
 ## After a merge
 
-- The release checklist (deployment, both schemas, smoke test, rollback) is `docs/release.md`.
-- If the merged head branch was not deleted, GitHub does not retarget the next stacked PR: `gh pr edit <next> --base master`. Deleting each merged head branch makes the next PR retarget itself.
+- A release starts when Ravid says so: "Making a release" in `docs/release.md`, which also holds the hotfix steps, the checklist (both schemas, smoke test) and the rollback.
+- If the merged head branch was not deleted, GitHub does not retarget the next stacked PR: `gh pr edit <next> --base develop`. Deleting each merged head branch makes the next PR retarget itself.
 - Move Jira tasks to Done only now.
-- Two PRs merged minutes apart can break master together (a shared check). Re-run `npm run typecheck && npm run lint && npm run checks` on master after a merge pair (`checks` alone skips the type errors that usually do it); master's CI run is the answer.
+- Two PRs merged minutes apart can break develop together (a shared check). Re-run `npm run typecheck && npm run lint && npm run checks` on develop after a merge pair (`checks` alone skips the type errors that usually do it); develop's CI run is the answer, and no release is cut while it is red.
 
 ## Gotchas
 

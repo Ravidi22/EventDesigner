@@ -1,6 +1,6 @@
 {
   "name": "eve",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -286,6 +286,9 @@
     "check:isolation-env": "tsx lib/db/isolation/env.check.ts",
     "check:local-url": "tsx lib/db/local-url.check.ts",
     "check:isolation-judge": "tsx lib/db/isolation/judge.check.ts",
+    "check:release": "tsx scripts/release.check.ts",
+    "release:guard": "tsx scripts/release.ts guard",
+    "release:notes": "tsx scripts/release.ts notes",
     "checks": "tsx scripts/run-checks.ts",
     "check:password": "tsx lib/auth/password.check.ts",
     "check:email": "tsx lib/email/config.check.ts && tsx lib/email/send.check.ts && tsx lib/email/templates/index.check.ts",

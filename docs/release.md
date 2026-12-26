@@ -1,18 +1,59 @@
 # Releasing Eve
 
-A checklist for one person taking a pull request to production. It was written on 2026-12-25 for EVE-20. The rules behind it are in `.claude/CLAUDE.md` (CI, migrations), the `shipping-a-round` and `live-data-changes` skills, and `docs/runbooks/restore.md`. Every command below was checked that day against `package.json`, `scripts/`, `.github/workflows/` and the GitHub API. ⚠ marks anything that could not be checked from the repo.
+A checklist for taking a version to production. It was written on 2026-12-25 for EVE-20, and changed on 2026-12-26, when `develop` and version numbers came in. The rules behind it are in `.claude/CLAUDE.md` (CI, migrations), the `shipping-a-round` and `live-data-changes` skills, and `docs/runbooks/restore.md`. Every command below was checked that day against `package.json`, `scripts/`, `.github/workflows/` and the GitHub API. ⚠ marks anything that could not be checked from the repo.
 
 **Every command is for Git Bash**, as in `docs/runbooks/2026-12-25-production-data-steps.md`. Windows PowerShell 5.1 breaks three of them: `grep`, the quotes inside `--jq`, and `curl`, which there is `Invoke-WebRequest`.
 
 ## 0. How a release works here
 
-- **master is protected.** Changes arrive only by pull request. Five checks are required: `typecheck`, `lint`, `checks`, `build` and `isolation` (`.github/workflows/ci.yml`). The rule covers admins too, and force pushes are refused. No approving review is required. A PR does NOT need to be up to date with master before it merges ("strict" is off).
-- **Vercel deploys master on merge.** Every push to master becomes a Production deployment of the Vercel project `eve` (region `fra1`, `vercel.json`), served at https://evestudio.co.il. Every PR branch gets a Preview deployment, and Previews run on the **develop** database (`docs/decisions/ai-connections.md`). Nothing needs to be pressed.
+**Work collects on `develop`; production changes only when a numbered version goes into `master`.** Until 2026-12-26 every merge was a production deployment and every push to a PR a preview: 126 deployments on 25 December, against the 100 a day of Vercel's Hobby plan. Vercel then refused master's own merges, so production stayed behind master without anyone choosing it.
+
+| Step | Branch → base | Who merges | Vercel |
+|---|---|---|---|
+| Everyday work | `feat/…`, `fix/…`, `chore/…` → `develop` | Claude, when the five checks are green and every review comment is answered; **Ravid** when the PR touches `drizzle/` | nothing for the PR; one deployment of `develop` after the merge |
+| A release | `release/vX.Y.0` → `master` | **Ravid** | production |
+| An urgent fix | `hotfix/<topic>` → `master` | **Ravid** | production |
+| After either | `master` → `develop` | Claude | one deployment of `develop` |
+
+- **When:** when Ravid says "release", at most about once a day.
+- **Version numbers** are `package.json`'s. A release raises the middle number (1.1.0 → 1.2.0), a hotfix the last (1.1.0 → 1.1.1), and the first number is Ravid's call. When a version reaches master, `.github/workflows/release.yml` makes its tag and its GitHub release, listing the PRs in it. `npm run release:notes` shows what the next one would hold.
+- **`npm run release:guard`** (`scripts/release-core.ts`, in CI's `checks` job) refuses a PR into master that is not a `release/v…` or `hotfix/…` branch with the version raised. If it refuses ordinary work, change the PR's base to `develop`, merge `origin/develop` into the branch and push: changing the base alone does not re-run CI.
+- **A hotfix never carries a migration**, and the guard refuses one. Its migration would be newer than those waiting on develop, and drizzle skips every entry older than the newest one applied, so the next release would lose them without an error.
+- **`vercel.json` decides what deploys** (`git.deploymentEnabled`): `master`, `develop` and `preview/…`. Name a branch `preview/<topic>` when a change has to be clicked through before it merges; every push to it uses one deployment. Never use Vercel's Ignored Build Step for this: a cancelled build still counts. Vercel reads the file from the pushed branch, so a branch from before 2026-12-26 keeps making previews until develop is merged into it.
+- **`develop`'s address** is the branch address Vercel gives it, on the project's Deployments page. It runs on the **develop** database, which is Ravid's real studio.
+- **`master` stays the default branch on GitHub.** Scheduled workflows run from the default branch, and the nightly backup holds production's secrets: on `develop` it would run code that Ravid did not merge. So name the base when opening a PR: `develop`.
+
+The rules underneath:
+
+- **master and develop are protected.** Changes arrive only by pull request. Five checks are required: `typecheck`, `lint`, `checks`, `build` and `isolation` (`.github/workflows/ci.yml`). The rule covers admins too, and force pushes are refused. No approving review is required. A PR does NOT need to be up to date with master before it merges ("strict" is off).
+- **Vercel deploys master on merge.** Every push to master becomes a Production deployment of the Vercel project `eve` (region `fra1`, `vercel.json`), served at https://evestudio.co.il. `develop` and `preview/…` branches get Preview deployments, which run on the **develop** database (`docs/decisions/ai-connections.md`). Nothing needs to be pressed.
 - **Deploying does NOT migrate.** Vercel runs `next build`, never `db:migrate`. A database's schema changes only when someone runs a migration against it: `npm run db:migrate:prod` for production, `npm run db:migrate` for develop.
 - **Only Ravid migrates production**, with `npm run db:migrate:prod` (`scripts/db-migrate.ts`) in his own terminal. The script reads `PROD_DIRECT_URL` from `.env.local`. That is Neon's DIRECT host, never the `-pooler` one: a migration through the pooler hangs and prints no error. The script lists what is pending and asks you to type `prod`. Without a terminal it refuses.
 - **A migration reaches production BEFORE the code that reads it.** Better Auth reads whole `users` rows. If the code declares a column the database lacks, every sign-in fails, not just the new feature (0031, `users.two_factor_enabled`). A missing table can do the same: in 0036 the auth plugin seeds `oauth_resources` when it starts. So the old code has to keep working on the new schema. A migration adds tables, or columns that are nullable or have a DEFAULT. A `NOT NULL` column without a default breaks the old code's inserts, both between the migration and the merge and after a rollback. A drop or a rename goes in a later release, after the code has stopped reading the column.
+- **A migration reaches the develop database BEFORE its PR merges into `develop`**, for the same reason: `develop`'s deployment reads that database.
 
-## 1. Before merging a PR
+### Making a release
+
+1. Cut the branch from develop and set the version:
+   ```
+   git fetch origin
+   git switch -c release/v1.1.0 origin/develop
+   npm version 1.1.0 --no-git-tag-version
+   git commit -am "chore: v1.1.0"
+   ```
+2. `npm run release:notes` lists what is in it. Push, and open the PR **into `master`** with that list, every migration it carries, every production data step and every new environment variable. Those are collected from the PRs in the list.
+3. Look at the changes on `develop`'s address. A fix found now goes onto the release branch.
+4. Ravid does §1 for the whole version, merges with a merge commit (§2), then does §3.
+5. Bring it back: open a PR from `master` into `develop` and merge it. If it conflicts, make the same merge on a `sync/vX.Y.Z` branch cut from develop.
+6. Move the Jira tasks of every PR in the notes (§5).
+
+### Making a hotfix
+
+The same, with three differences: cut `hotfix/<topic>` from `origin/master`, raise only the last number, and carry no migration. Do step 5 straight away, or the next release brings the bug back.
+
+## 1. Before merging a release
+
+"The PR" below is the `release/v…` PR, and its migrations are all those merged into `develop` since the last version. A PR into `develop` needs only the first two boxes, plus step 1 (number and time, compared with `origin/develop` instead of `origin/master`) and step 5 (migrate develop) if it carries a migration.
 
 - [ ] CI is green: `gh pr checks <N>` shows all five jobs as `pass`. Vercel's own lines are not required checks. A migration PR also shows `backup`, the dump rehearsal. It is not required, but if it is red, a dump of the new schema does not restore, so do not migrate.
 - [ ] Find out whether it carries a migration: `gh pr diff <N> --name-only | grep '^drizzle/'`. A migration adds two files of its own, `drizzle/NNNN_<name>.sql` and `drizzle/meta/NNNN_snapshot.json`, and one entry in the shared `drizzle/meta/_journal.json`. If any of the three is missing, the PR is wrong. In a stack, check every PR below this one as well.
@@ -45,7 +86,7 @@ A checklist for one person taking a pull request to production. It was written o
    - `restore.md` restores this dump. `scripts/backup-db.ts` writes the rows as JSON, which is only for comparing rows after a data step; it cannot be restored.
    - ⚠ `pg_dump` is not installed on this machine. You need the PostgreSQL 18 client tools (`restore.md`, "You need"). If `pg_dump` is not found afterwards, use `"/c/Program Files/PostgreSQL/18/bin/pg_dump"` (the installer's default folder).
    - Neon's own restore can also go back six hours. ⚠ That is the free plan's window (`backup.yml`); on Launch it is seven days.
-3. **Run it from the PR branch's checkout.** Master does not have the migration files yet, and the main checkout is shared with other sessions, so use a worktree:
+3. **Run it from the release branch's checkout.** Master does not have the migration files yet, and the main checkout is shared with other sessions, so use a worktree:
    ```
    cd /c/dev/EventDesigner
    git fetch origin
@@ -61,7 +102,7 @@ A checklist for one person taking a pull request to production. It was written o
 4. **Migrate production.** Run `npm run db:migrate:prod` and type `prod`. Run this one command from PowerShell or Windows Terminal, in the worktree's folder. In Git Bash's own window Node may get no terminal, and the script then refuses and suggests `--yes`. Never add `--yes`. ⚠ That refusal was not reproduced here. You should see `PRODUCTION is up to date — <the count before + k> applied.` There are two ways it can fail:
    - `drizzle-kit migrate failed (exit N)`: drizzle runs the whole batch in one transaction, so production is unchanged. Run `--status` again, and merge nothing until you understand it.
    - `Still pending after the run: …`: the run finished but did not apply everything. Treat it the same way.
-5. **Migrate develop**, from the same worktree. Previews and every local `npm run dev` run on develop, which is the real studio. Run `npx tsx scripts/db-migrate.ts --status`, and if it lists anything, `npm run db:migrate`. Develop also takes migrations from feature branches while they are built, so there `Up to date` can hide a skipped entry: a branch's newer `when` hides this one (step 1's rule, and how develop lost #6's 0031). If the PR's author never ran it on develop, suspect that.
+5. **Migrate develop**, from the same worktree. `develop`'s deployment and every local `npm run dev` run on it, which is the real studio. Run `npx tsx scripts/db-migrate.ts --status`, and if it lists anything, `npm run db:migrate`. Develop also takes migrations from feature branches while they are built, so there `Up to date` can hide a skipped entry: a branch's newer `when` hides this one (step 1's rule, and how develop lost #6's 0031). If the PR's author never ran it on develop, suspect that.
 6. Delete the copied `.env.local` from the worktree (`rm .env.local`), because it holds production's secrets. Then merge (§2) soon: from now on, production runs the old code on the new schema.
 
 ### If it needs a production data step
@@ -90,22 +131,22 @@ Once a staging environment exists, it goes here:
 3. Run the §3 smoke test there.
 4. Only then migrate production.
 
-Until EVE-95 is built there is no staging. A Vercel Preview is not staging: it runs on develop, which is Ravid's real studio, not a copy. Anything you write on a Preview lands there.
+Until EVE-95 is built there is no staging. `develop`'s deployment is not staging: it runs on the develop database, which is Ravid's real studio, not a copy. Anything you write there lands in it.
 
 ## 2. Merging
 
-- **Use "Create a merge commit".** Every PR on master is a merge commit (`git log --first-parent origin/master`). Squash and rebase are enabled in the settings but never used. A squash rewrites the branch, and a PR stacked on it then carries the old commits a second time.
-- **Merge a stack from the bottom up.** Each PR's base is the PR below it, and each body lists the merge order. The repo deletes a merged head branch, so GitHub retargets the next PR to master on its own. If the branch was kept, run `gh pr edit <next> --base master`.
-- **A retarget does not re-run CI.** `ci.yml` runs only when a PR is opened, gets a push, or is reopened. If master has moved in the meantime, merge `origin/master` into the next branch, push, and wait for green. If the stack contains a migration, run it (§1) before the PR that carries it merges.
-- **Two merges a few minutes apart can break master together.** Neither PR was tested with the other, because "strict" is off. Each push to master runs CI again, and a newer push cancels the older run (`cancel-in-progress`). So after a pair of merges, the run that finishes tests the combined state: `gh run list --branch master --event push --limit 2`. That run is the answer.
-- For an earlier answer, run `npm run typecheck && npm run lint && npm run checks` in a master worktree. `checks` alone runs only the `check:*` scripts, and two PRs usually break master together with a type error. If master's run is red, production is already serving the change: fix it forward with a PR at once, or roll back (§4).
+- **Use "Create a merge commit".** Every PR on master is a merge commit (`git log --first-parent origin/master`). Squash and rebase are enabled in the settings but never used. A squash rewrites the branch, and a PR stacked on it then carries the old commits a second time. A squashed release would also part `master` from `develop`, and leave the release notes empty: they are read from the merge commits.
+- **Merge a stack from the bottom up.** Each PR's base is the PR below it, and each body lists the merge order. The repo deletes a merged head branch, so GitHub retargets the next PR to `develop` on its own. If the branch was kept, run `gh pr edit <next> --base develop`.
+- **A retarget does not re-run CI.** `ci.yml` runs only when a PR is opened, gets a push, or is reopened. If develop has moved in the meantime, merge `origin/develop` into the next branch, push, and wait for green. If the stack contains a migration, run it (§1) before the PR that carries it merges.
+- **Two merges a few minutes apart can break develop together.** Neither PR was tested with the other, because "strict" is off. Each push to develop runs CI again, and a newer push cancels the older run (`cancel-in-progress`). So after a pair of merges, the run that finishes tests the combined state: `gh run list --branch develop --event push --limit 2`. That run is the answer, and a release is cut only when it is green.
+- For an earlier answer, run `npm run typecheck && npm run lint && npm run checks` in a develop worktree. `checks` alone runs only the `check:*` scripts, and two PRs usually break it together with a type error. If master's run is red, production is already serving the change: fix it forward with a PR at once, or roll back (§4).
 
-## 3. After the merge
+## 3. After the merge into master
 
-1. **Check the deployment.** In Vercel, open `ravidi22s-projects/eve`. The Production Deployment tile must show this merge commit as current, with no rolled-back state and no **Manage** button. That is the check that counts.
+1. **Check the deployment.** In Vercel, open `ravidi22s-projects/eve`. The Production Deployment tile must show this merge commit as current, with no rolled-back state and no **Manage** button. That is the check that counts. If the status says `Deployment rate limited`, the version is NOT live: redeploy it from Deployments once the day's limit has passed.
 
    The commit status, `gh api repos/Ravidi22/EventDesigner/commits/$(gh pr view <N> --json mergeCommit --jq .mergeCommit.oid)/status --jq '.statuses[] | select(.context=="Vercel") | .state'`, says only that the build finished. It reads `success` even while a rollback keeps an older deployment live. ⚠ Whether Vercel waits for master's CI before going live was not checked, so treat the two as running in parallel. The tile was checked against Vercel's docs, not here.
-2. **Check master's CI.** The run for the merge commit should be green (see §2).
+2. **Check master's CI.** The run for the merge commit should be green (see §2), and the version must be under the repository's Releases.
 3. **Check both schemas**, from a checkout of the new master. Run `git fetch origin` first, in whichever checkout you use. Without it the local `origin/master` is stale, and the stale journal makes `--status` say `Up to date` while production lacks the migration.
    - **The main checkout** will do only if `git status -sb` says `## master...origin/master` with nothing behind, AND `git status --short drizzle/` prints nothing (other sessions edit this checkout). Never switch its branch.
    - **Otherwise use a worktree:** in the release worktree, `git checkout --detach origin/master`, then copy `.env.local` in, and delete it afterwards.
@@ -163,7 +204,7 @@ EVE-56 will automate part of this list. Until it does, run the whole list by han
     4. `git worktree prune`
 
     `[gone]` in `git branch -vv` means GitHub deleted the branch on merge.
-- **"Done" in Jira** means merged to master AND every part of the task's "Done when" met: both databases migrated, the data step run, and the smoke test passed. A merged task that is still waiting on any of these goes to **Stack**, assigned to Ravid, with a comment naming what is left (the `jira-eve-workflow` skill).
+- **"Done" in Jira** means released (merged to master in a version) AND every part of the task's "Done when" met: both databases migrated, the data step run, and the smoke test passed. A task that is merged into `develop` and waits for the release, or for any of these, goes to **Stack**, assigned to Ravid, with a comment naming what is left (the `jira-eve-workflow` skill).
 
 ## Planned safeguards (not built)
 
