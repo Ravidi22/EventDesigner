@@ -171,6 +171,9 @@ import { isAdditiveClick, isShortcut, isTypingTarget } from "@/lib/keyboard";
 import type { EdgeCurve, Point } from "@/lib/studio/hall";
 import { closeRefusal } from "@/lib/studio/use-outline-editor";
 import { closeJoined, closeTargetsAt, curvedEdges, curvedPath, flatCurved, type JoinedClose, type JoinTarget } from "@/lib/studio/joins";
+import { drawClick } from "@/lib/studio/draw-keys";
+import type { DraftGrow } from "./halls-selection";
+import { useViewOnly } from "@/components/view-only";
 
 /** A side's bow as a cubic in absolute control points (null when straight) — a stored region's
  *  curves read back for its flat preview. */
@@ -186,8 +189,6 @@ function joinedRefusal(c: JoinedClose): string {
   const who = c.on.label ? ` ${c.on.label}` : "";
   return `קו חדש עובר בתוך${who || " הציור הקיים"} - הציור נסגר רק מבחוץ`;
 }
-import type { DraftGrow } from "./halls-selection";
-import { useViewOnly } from "@/components/view-only";
 
 // Everything one Ctrl+Z has to be able to take back, in one snapshot. The structure and the zones
 // are edited in the same breath — draw a wall, name the room it just closed — so two separate
@@ -305,7 +306,7 @@ const MODES: { id: Mode; label: string; icon: typeof MousePointer2; hint: string
     id: "walls",
     label: "שרטוט קירות",
     icon: PenLine,
-    hint: "לחצו להנחת פינה · הקלידו אורך מדויק · Enter לסיום",
+    hint: "לחצו להנחת פינה · הקלידו אורך מדויק · Backspace מוחק פינה · Enter או לחיצה כפולה לסיום",
   },
   {
     id: "zones",
@@ -1432,10 +1433,13 @@ export function HallsScreen() {
       return;
     }
 
+    // A burst of clicks (lib/studio/draw-keys.ts drawClick, EVE-204): the second click of a
+    // double-click finishes the drawing open, and the third of a triple-click starts nothing.
+    const burst = drawClick(clicks, !!region || (mode === "walls" && !!runNodeId));
     if (region) {
       // A double-click finishes the trace (spec §6): its first click put the last point, the second
       // adds none.
-      if (clicks >= 2) {
+      if (burst === "finish") {
         if (region.length >= 3) finishRegion(region);
         return;
       }
@@ -1462,10 +1466,12 @@ export function HallsScreen() {
 
     if (mode === "walls") {
       // A double-click ends the run (spec §6, "End an open line"): its first click put the corner.
-      if (clicks >= 2 && runNodeId) {
+      if (burst === "finish") {
         setRunNodeId(null);
         return;
       }
+      // The third click of that burst finds no run open: it starts none on the corner just ended.
+      if (burst === "none") return;
       // Clicking an existing corner reuses it rather than stacking a new one on top — this is how
       // walls come to share endpoints, and therefore how enclosed areas ever get detected. A click on
       // a wall's MIDDLE (no corner near) splits that wall there and runs from the new corner — a T,
@@ -1510,7 +1516,9 @@ export function HallsScreen() {
       return;
     }
 
-    if (mode === "zones") tryNameEnclosedFace(p);
+    // A trace's double-click finish leaves the mode on "zones" (finishRegion): the third click of a
+    // triple-click must not name the room under it in place of the area just traced.
+    if (mode === "zones" && burst !== "none") tryNameEnclosedFace(p);
   };
 
   // Clicking an already-enclosed, not-yet-named area starts naming it — pulled out so both the old
@@ -2269,10 +2277,10 @@ export function HallsScreen() {
     ? `לחצו על התוכנית כדי להניח ${armedTool.label} · Esc לביטול`
     : region !== null
       ? regionFor === "water"
-        ? "הקיפו את הבריכה בנקודות · Enter לסגירה · Esc לביטול"
+        ? "הקיפו את הבריכה בנקודות · Backspace מוחק נקודה · Enter או לחיצה כפולה לסגירה · Esc לביטול"
         : regionFor === "surface"
-          ? "הקיפו את המשטח בנקודות · Enter לסגירה · Esc לביטול"
-          : "הקיפו בנקודות · Enter לסגירה · Esc לביטול"
+          ? "הקיפו את המשטח בנקודות · Backspace מוחק נקודה · Enter או לחיצה כפולה לסגירה · Esc לביטול"
+          : "הקיפו בנקודות · Backspace מוחק נקודה · Enter או לחיצה כפולה לסגירה · Esc לביטול"
       : mode !== "select"
         ? activeMode.hint
         : null;
