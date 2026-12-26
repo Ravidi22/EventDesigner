@@ -1065,6 +1065,8 @@ function bentwoodUnderSeat(
     legRTop?: number;
     legRBot?: number;
     ferruleMat?: MaterialRef;
+    /** The ferrule's height (mm); 34 when not given. */
+    ferruleH?: number;
     seatThick?: number;
   } = {},
 ): { legParts: Part[]; braceParts: Part[]; fx: number; fy: number; rx: number; ry: number } {
@@ -1089,7 +1091,7 @@ function bentwoodUnderSeat(
     ];
     legParts.push(tube(fPts, rTop, vec3(0, 0, 0), legsM, { radii: [rTop, lerp(rTop, rBot, 0.35), lerp(rTop, rBot, 0.72), rBot], radialSegments: 12, tubularSegments: 16 }));
     if (opts.ferruleMat) {
-      legParts.push(cyl(rBot + 1.2, 34, vec3(sx * (fx + 18), fy + 18, 0), opts.ferruleMat, rBot + 2, 16));
+      legParts.push(cyl(rBot + 1.2, opts.ferruleH ?? 34, vec3(sx * (fx + 18), fy + 18, 0), opts.ferruleMat, rBot + 2, 16));
     }
 
     // Rear leg: sweeps backward smoothly toward floor z = 0
@@ -1101,7 +1103,7 @@ function bentwoodUnderSeat(
     ];
     legParts.push(tube(rPts, rTop * 0.96, vec3(0, 0, 0), legsM, { radii: [rTop * 0.96, lerp(rTop, rBot, 0.35), lerp(rTop, rBot, 0.72), rBot], radialSegments: 12, tubularSegments: 16 }));
     if (opts.ferruleMat) {
-      legParts.push(cyl(rBot + 1.2, 34, vec3(sx * (rx + 16), ry - 44, 0), opts.ferruleMat, rBot + 2, 16));
+      legParts.push(cyl(rBot + 1.2, opts.ferruleH ?? 34, vec3(sx * (rx + 16), ry - 44, 0), opts.ferruleMat, rBot + 2, 16));
     }
 
     // Side arched bentwood brace connecting front leg & rear leg directly under seat rim
@@ -1780,110 +1782,99 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
 
     // ── 13: Bistro Paris (Walnut Outer Hoop + Tall Oval Chevron Back + Rattan Wraps + Brass Caps)
     case "bistro-paris": {
+      // QA cycle 4, K-A2 (spec kiss-shape-A 003): ONE thick rolled woven seat, a wide outer hoop, an
+      // inner inverted-U hoop from the seat to the seat, a fuller shield panel, the wraps where the photo
+      // has them, heavier legs and taller ferrules. The back's figures are the photo's in mm at the
+      // stored 450 × 880 (seat 440); X and Z carry them to another size.
       const brassCap = metalMaterial("#8f7444");
       const wrapBlack = matte("#1a1918");
-      const seatThick = 34;
+      const seatThick = 60;
       const seatBottom = seatZ - seatThick;
+      const X = (x: number) => (x * w) / 450;
+      const Z = (z: number) => seatZ + ((z - 440) * (h - seatZ)) / 440;
 
-      // Rounded-trapezoid / D-shaped thick rolled woven chevron seat (NOT a circle!)
+      // Rounded-trapezoid / D-shaped woven seat: one block, its top edge rolled (A).
       const seatFront = d * 0.46;
       const seatBack = -d * 0.38;
       const seatMid = (seatFront + seatBack) / 2;
       const seatD = seatFront - seatBack;
       const hw = w * 0.47;
-      const rSeat = 44;
-      // Rolled bevelled woven seat + crisp black woven perimeter border trim
-      add(
-        "seat",
-        extrude(roundedRect(hw - 4, seatD / 2 - 4, rSeat, seatMid, 0.14), seatThick * 0.35, vec3(0, 0, seatBottom), body),
-        extrude(roundedRect(hw, seatD / 2, rSeat, seatMid, 0.14), seatThick * 0.48, vec3(0, 0, seatBottom + seatThick * 0.35), body),
-        extrude(roundedRect(hw - 8, seatD / 2 - 8, rSeat * 0.9, seatMid, 0.14), seatThick * 0.17, vec3(0, 0, seatBottom + seatThick * 0.83), body),
-      );
-      const borderRim = roundedRect(hw + 1, seatD / 2 + 1, rSeat, seatMid, 0.14, 4).map((p) => vec3(p.x, p.y, seatBottom + seatThick * 0.55));
-      parts.push(tube(borderRim, 4.5, vec3(0, 0, 0), wrapBlack, { closed: true, smooth: false, radialSegments: 6 }));
+      add("seat", { shape: "extrude", outline: { outline: roundedRect(hw, seatD / 2, 44, seatMid, 0.14) }, h: seatThick, at: vec3(0, 0, seatBottom), bevel: { mm: 18, segments: 5 }, material: body });
 
-      // Tapered walnut legs with antique brass ferrule foot caps + curved under-seat arch braces
+      // Tapered walnut legs with antique brass ferrule foot caps + curved under-seat arch braces (F)
       const under = bentwoodUnderSeat(w, d, seatZ, frame, legsM, {
         frontX: w * 0.38,
         frontY: seatFront - 48,
         rearX: w * 0.32,
         rearY: seatBack + 26,
-        legRTop: 17,
-        legRBot: 12,
+        legRTop: 20.5,
+        legRBot: 15.5,
         ferruleMat: brassCap,
+        ferruleH: 45,
         seatThick,
       });
       add("legs", ...under.legParts);
       parts.push(...under.braceParts);
 
-      // Tall vertical oval woven back (~1.42:1 height:width) inside concentric walnut frames
-      const ovalTopZ = h - 32;
-      const ovalBotZ = seatZ + 48;
-      const ovalCz = (ovalTopZ + ovalBotZ) / 2;
-      const ovalRz = (ovalTopZ - ovalBotZ) / 2;
-      const ovalRx = ovalRz * 0.68;
       const backY = seatBack + 14;
       const rakeY = (z: number) => backY - Math.max(0, (z - seatZ) / Math.max(1, h - seatZ)) * 18;
+      // A left half (x ≤ 0, rising to the top centre) mirrored into a whole line.
+      const mirrored = (left: Vec3[]): Vec3[] => [...left, ...left.slice(0, -1).reverse().map((p) => vec3(-p.x, p.y, p.z))];
+      const onRake = (pts: [number, number][]) => pts.map(([x, z]) => vec3(X(x), rakeY(Z(z)), Z(z)));
 
-      // Inner oval walnut frame + chevron woven oval panel
-      const innerLoop: Vec3[] = [];
-      for (let i = 0; i < 40; i++) {
-        const a = (i / 40) * Math.PI * 2;
-        const x = ovalRx * Math.cos(a);
-        const z = ovalCz + ovalRz * Math.sin(a);
-        innerLoop.push(vec3(x, rakeY(z), z));
+      // C: the inner frame, an inverted-U bentwood hoop from inside the seat up and back down into it.
+      const innerHoop = mirrored([
+        vec3(X(-95), backY + 6, seatBottom + 10),
+        ...onRake([[-95, 440], [-99, 467], [-104, 499], [-117, 562], [-128, 618], [-134, 656], [-136, 700], [-133, 730], [-124, 760], [-111, 782], [-92, 806], [-62, 828], [0, 838]]),
+      ]);
+      parts.push(tube(innerHoop, 11, vec3(0, 0, 0), frame, { radialSegments: 10, tubularSegments: 72 }));
+
+      // D: the woven panel, a rounded shield (superellipse n 2.6), fuller at the bottom than an ellipse.
+      const pA = X(122);
+      const pB = (Z(821) - Z(469)) / 2;
+      const pC = Z(645);
+      const shield: Point[] = [];
+      for (let i = 0; i < 48; i++) {
+        const t = (i / 48) * Math.PI * 2;
+        const c = Math.cos(t);
+        const s = Math.sin(t);
+        shield.push({ x: pA * Math.sign(c) * Math.pow(Math.abs(c), 2 / 2.6), y: -pB * Math.sign(s) * Math.pow(Math.abs(s), 2 / 2.6) });
       }
-      parts.push(tube(innerLoop, 11, vec3(0, 0, 0), frame, { closed: true, radialSegments: 10, tubularSegments: 48 }));
       add("backPanel", {
         shape: "panel",
-        face: [{ outline: ovalFace(ovalRx - 5, ovalRz - 5, 36) }],
-        widthMm: (ovalRx - 5) * 2,
-        faceHeightMm: (ovalRz - 5) * 2,
-        thicknessMm: 12,
+        face: [{ outline: shield }],
+        widthMm: pA * 2,
+        faceHeightMm: pB * 2,
+        thicknessMm: 14,
         bendDeg: 0,
-        at: vec3(0, rakeY(ovalCz), ovalCz - (ovalRz - 5)),
+        at: vec3(0, rakeY(pC), pC - pB),
         material: panelM,
       });
-      // Two inner struts tying oval base cleanly into seat rear
-      for (const sx of [-1, 1]) {
-        parts.push(tube([vec3(sx * under.rx * 0.72, backY + 6, seatBottom + 10), vec3(sx * ovalRx * 0.65, rakeY(ovalBotZ + 22), ovalBotZ + 22)], 11, vec3(0, 0, 0), frame, { smooth: false }));
-      }
 
-      // Outer continuous bentwood walnut hoop springing from rear legs up and around the oval!
-      const outRx = ovalRx + 36;
-      const outTopZ = h - 10;
-      const outerHoop: Vec3[] = [
+      // B: the outer bentwood hoop springing from the rear legs, widest at the shoulder, round the top.
+      const outerLeft: [number, number][] = [[-129, 467], [-142, 499], [-166, 562], [-185, 618], [-195, 656], [-193, 700], [-185, 740], [-170, 770], [-150, 795], [-120, 822], [-70, 850], [0, 862]];
+      const outerHoop = mirrored([
         vec3(-under.rx, under.ry, seatBottom + 6),
-        vec3(-under.rx * 1.06, backY, seatZ + 45),
-        vec3(-outRx * 0.92, rakeY(ovalCz - 40), ovalCz - 40),
-        vec3(-outRx, rakeY(ovalCz + 55), ovalCz + 55),
-        vec3(-outRx * 0.68, rakeY(outTopZ - 32), outTopZ - 32),
-        vec3(0, rakeY(outTopZ), outTopZ),
-        vec3(outRx * 0.68, rakeY(outTopZ - 32), outTopZ - 32),
-        vec3(outRx, rakeY(ovalCz + 55), ovalCz + 55),
-        vec3(outRx * 0.92, rakeY(ovalCz - 40), ovalCz - 40),
-        vec3(under.rx * 1.06, backY, seatZ + 45),
-        vec3(under.rx, under.ry, seatBottom + 6),
-      ];
-      parts.push(tube(outerHoop, 13.5, vec3(0, 0, 0), frame, { radialSegments: 12, tubularSegments: 56 }));
+        vec3(X(-129), backY, Z(467)),
+        ...onRake(outerLeft.slice(1)),
+      ]);
+      parts.push(tube(outerHoop, 13.5, vec3(0, 0, 0), frame, { radialSegments: 12, tubularSegments: 72 }));
 
-      // Signature black rattan binding wraps: top center collar + two mid-side wraps!
-      parts.push(tube([vec3(-16, rakeY(outTopZ), outTopZ - 2), vec3(0, rakeY(outTopZ), outTopZ), vec3(16, rakeY(outTopZ), outTopZ - 2)], 16.5, vec3(0, 0, 0), wrapBlack, { radialSegments: 10 }));
+      // E: black rattan wraps — on each side of the outer hoop from z 520 to 620, and one at the top
+      // binding both hoops.
+      const outerXAt = (z: number) => {
+        for (let i = 1; i < outerLeft.length; i++) {
+          const [x0, z0] = outerLeft[i - 1];
+          const [x1, z1] = outerLeft[i];
+          if (z <= z1) return lerp(x0, x1, (z - z0) / (z1 - z0));
+        }
+        return outerLeft[outerLeft.length - 1][0];
+      };
       for (const sx of [-1, 1]) {
-        parts.push(
-          tube(
-            [
-              vec3(sx * outRx * 0.9, rakeY(ovalCz - 48), ovalCz - 48),
-              vec3(sx * outRx * 0.96, rakeY(ovalCz - 12), ovalCz - 12),
-              vec3(sx * outRx * 0.99, rakeY(ovalCz + 24), ovalCz + 24),
-            ],
-            16,
-            vec3(0, 0, 0),
-            wrapBlack,
-            { radialSegments: 10 },
-          ),
-        );
+        const wrap = onRake([520, 570, 620].map((z) => [outerXAt(z), z] as [number, number])).map((p) => vec3(sx * -p.x, p.y, p.z));
+        parts.push(tube(wrap, 17.5, vec3(0, 0, 0), wrapBlack, { radialSegments: 10 }));
       }
+      parts.push(tube([vec3(X(-24), rakeY(Z(850)), Z(850)), vec3(X(24), rakeY(Z(850)), Z(850))], 26, vec3(0, 0, 0), wrapBlack, { smooth: false, radialSegments: 12 }));
       break;
     }
 
