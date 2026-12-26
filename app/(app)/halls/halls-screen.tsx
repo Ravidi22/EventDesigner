@@ -2282,7 +2282,7 @@ export function HallsScreen() {
                 ) : null}
               </>
             )}
-            backdrop={({ clientToMm, mm, snap }) => {
+            backdrop={({ clientToMm, mm, snap, join }) => {
               closeSnapMmRef.current = mm(16); // 16px, matching the outline tool's own SNAP_PX
               const closable = region !== null && region.length >= 3;
               return (
@@ -2365,6 +2365,9 @@ export function HallsScreen() {
                       selected={outlinePart}
                       onSelectPart={setOutlinePart}
                       onCommit={endGesture}
+                      // A point dragged lands on the other drawings' join points, never on this
+                      // outline's own (EVE-155); Alt frees it.
+                      snapPoint={(p, free) => join(p, { free, skip: editableRegion?.id ?? outlineSurface?.id })?.p ?? p}
                     />
                   )}
                   {region && region.length > 1 && (

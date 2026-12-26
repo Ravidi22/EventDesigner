@@ -118,8 +118,10 @@ import { floorStack, type StackKind } from "@/lib/design-document/stacking";
 import { targetUnder, wallRuns } from "@/lib/studio/hang";
 import { hangCentreOf, hangPointOf, hangTargetsCache, overKeyOf, positionHungAt } from "./hang-targets";
 import { HangAxes, HangTies, type HangAxisGuide } from "./hang-ties";
-import { areaRefusal, closeAlong, joinWords, reachesJoin, roomTargets, snapJoin, startTarget, tidyOutline, type JoinHit, type JoinRef, type JoinTarget } from "@/lib/studio/joins";
-import { JoinMarker } from "./join-marker";
+import { areaRefusal, closeAlong, landingOrder, lockOnto, reachesJoin, snapJoin, startTarget, tidyOutline, type JoinRef, type TargetHit } from "@/lib/studio/joins";
+import { sketchJoinTargets } from "@/lib/studio/sketch-joins";
+import { namedRoomTargets } from "@/lib/venues/join-targets";
+import { ShowJoin } from "@/components/join-marker";
 
 /** What the area pen draws, as its messages name it. */
 export type AreaSubject = "stage" | "rug";
@@ -127,9 +129,10 @@ const AREA_WORDS: Record<AreaSubject, { the: string; she: string; around: string
   stage: { the: "הבמה", she: "ת", around: "לבמה" },
   rug: { the: "השטיח", she: "", around: "לשטיח" },
 };
-/** Where the corners tool's next click lands, and — on a room's wall — the join it lands on
- *  (lib/studio/joins.ts, EVE-66), with the drawing's start as a ref on that same room. */
-type AreaLanding = { p: Point; hit: (JoinHit & { target: JoinTarget }) | null; start?: JoinRef };
+/** Where the corners tool's next click lands, and the join point it lands on (lib/studio/joins.ts,
+ *  EVE-66, EVE-155) — with the drawing's start as a ref on that same room when it lands on the room
+ *  the drawing started on. */
+type AreaLanding = { p: Point; hit: TargetHit | null; start?: JoinRef };
 const roundAll = (pts: readonly Point[]) => pts.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
 /** The pill under the pointer while it is on a room's wall (EVE-66 D7). */
 
@@ -1087,8 +1090,12 @@ export function CanvasStage({
    *  floor thing is held against during a drag, a drop and a click-to-place. Per venue, not per
    *  frame: the walls are the property's and a sketch never moves them. */
   const wallObstacles = useMemo(() => wallSolids(walls, doorOpenings(plan.structure)), [walls, plan.structure]);
-  /** The venue's walled rooms, as the corners tool's join targets (lib/studio/joins.ts, EVE-66). */
-  const rooms = useMemo(() => roomTargets(plan.structure), [plan.structure]);
+  /** The venue's walled rooms, named by their zones — what a drawing started on a wall closes along
+   *  (lib/studio/joins.ts, EVE-66). */
+  const rooms = useMemo(() => namedRoomTargets(plan.structure, plan.all), [plan.structure, plan.all]);
+  /** Every drawing a point lands on (lib/studio/sketch-joins.ts, EVE-155): the rooms, loose walls and
+   *  zones, the features as this event arranged them, the stages. Cached per source object. */
+  const joinTargetsNow = useCallback(() => sketchJoinTargets(plan.structure, structure, doc.placements, plan.all), [plan.structure, structure, doc.placements, plan.all]);
   const finishArea = useCallback(
     /** `along`: the outline closed ALONG a room's walls (closeAlong) — taken as it is. */
     (pts: Point[], along?: { outline: Point[]; smooth: number[] }) => {
@@ -1171,27 +1178,34 @@ export function CanvasStage({
     const off = Math.abs((snapped.x - last.x) * u.y - (snapped.y - last.y) * u.x);
     return inRoom(moved && along > 0 && off < ctx.mm(10) ? { x: Math.round(last.x + u.x * along), y: Math.round(last.y + u.y * along) } : c);
   };
-  /** Where a click of the corners tool lands: nextCorner — unless the pointer is on a room's wall
-   *  (lib/studio/joins.ts, EVE-66), then exactly on it: a corner, a wall's middle, anywhere on the
-   *  wall (10 / 10 / 6 screen px — spec DECIDE 1). The first corner may land on any room; a later one
-   *  only on the room the drawing started in (startTarget — which also carries the start onto that
-   *  room's outline), and none when it did not start on a wall. Never for a level (drawn in its
-   *  stage's frame, D6) and never with Alt. */
+  /** Where a click of the corners tool lands: nextCorner — unless the pointer is on a join point
+   *  (lib/studio/joins.ts, EVE-66, EVE-155), then exactly on it: a corner, a side's middle or a round
+   *  shape's quarter point, anywhere on a side (10 / 10 / 6 screen px — spec DECIDE 1). The room the
+   *  drawing STARTED on comes first (startTarget — which also carries the start onto that room's
+   *  outline): its hit is what the close along it needs (DECIDE 18, landingOrder); then every other
+   *  drawing (ctx.join: rooms, loose walls, zones, features, the other stages). A side met under the
+   *  45° steps is met where the held side crosses it (Q6). Never for a level (drawn in its stage's
+   *  frame, D6) and never with Alt. */
   const landAt = (ctx: CanvasLayerContext, clientX: number, clientY: number, free: boolean): AreaLanding => {
     const p = nextCorner(ctx, clientX, clientY, free);
-    if (free || areaRefDeg !== undefined || !rooms.length) return { p, hit: null };
+    if (free || areaRefDeg !== undefined) return { p, hit: null };
     const started = areaPts.length && areaStart ? startTarget(rooms, areaStart, areaPts[1] ?? p) : null;
-    if (areaPts.length && !started) return { p, hit: null };
-    const targets = started ? [started.target] : rooms;
     const raw = ctx.clientToMm(clientX, clientY);
-    const reach = { markMm: ctx.mm(10), sideMm: ctx.mm(6) };
-    const hit = snapJoin(raw, targets, reach) ?? (areaPts.length ? snapJoin(p, targets, reach) : null);
-    if (!hit) return { p, hit: null };
+    const reach = ctx.joinReach();
+    const ask = (q: Point) => landingOrder(started ? snapJoin(q, [started.target], reach) : null, ctx.join(q, { paint: false }));
+    const atRaw = ask(raw);
+    const found = atRaw ?? (areaPts.length ? ask(p) : null);
+    if (!found) return { p, hit: null };
+    const last = areaPts[areaPts.length - 1];
+    const held = last ? lockOnto(found, last, p, atRaw ? raw : p, reach.markMm) : null;
+    // Moved onto the held line's crossing: the ref is re-read there, so a close along the room cuts
+    // its border at the point drawn.
+    const hit = held ? (snapJoin(held, [found.target], { markMm: 0.5, sideMm: 0.5 }) ?? found) : found;
     const at = { x: Math.round(hit.p.x), y: Math.round(hit.p.y) };
     // A side that would pass THROUGH a partition to reach the wall beyond is no landing — nextCorner's
     // point stops at the partition. The wall it lands on never stops it, at any slant (reachesJoin).
     if (!reachesJoin(areaPts, at, walls)) return { p, hit: null };
-    return { p: at, hit, ...(started ? { start: started.ref } : {}) };
+    return { p: at, hit, ...(started && hit.target.id === started.target.id ? { start: started.ref } : {}) };
   };
   /** The close along the started room a click on this landing would make — null when it would not
    *  close (not on that room, back on the first corner, or no corner off the walls yet: D3), and when
@@ -2462,6 +2476,7 @@ export function CanvasStage({
       onMoveWallHandle={() => {}}
       graph={plan.structure}
       focus={focus}
+      joinTargets={joinTargetsNow}
       measureTargets={measureTargets}
       measureTargetById={measureTargetById}
       // The middle that matters is the event's — the zones it is held in, or the one the eye is on —
@@ -3065,6 +3080,8 @@ export function CanvasStage({
               snap={shapingSnap ?? undefined}
               wallDistance={(q) => nearestWall(plan.structure, q)?.distanceMm ?? Infinity}
               walls={walls}
+              // A corner lands on the other drawings' join points, never on this stage's own.
+              join={(raw, free) => ctx.join(raw, { free, skip: shapingStage.id })?.p ?? null}
               onBegin={() => {
                 shapingFrom.current = shapingStage;
               }}
@@ -3443,7 +3460,9 @@ export function CanvasStage({
                       if (last && Math.hypot(raw.x - last.x, raw.y - last.y) < ctx.mm(6)) return;
                       setAreaTyped("");
                       setCloseFlip(false);
-                      if (!areaPts.length) setAreaStart(land.hit?.ref ?? null);
+                      // Only a start on a ROOM's wall closes along it (EVE-66); a first corner on a
+                      // stage, a zone or a feature is a point exactly there, and nothing more.
+                      if (!areaPts.length) setAreaStart(land.hit?.target.kind === "room" ? land.hit.ref : null);
                       setAreaPts((cur) => [...cur, p]);
                     }}
                   />
@@ -3473,7 +3492,8 @@ export function CanvasStage({
                     />
                   ))}
                   {labels}
-                  {hit && <JoinMarker at={hit.p} mark={hit.mark} text={along ? `${joinWords(hit)} · Tab להפוך` : joinWords(hit)} ctx={ctx} />}
+                  {/* The canvas's one join marker, over everything (components/join-marker.tsx). */}
+                  <ShowJoin show={ctx.showJoin} hit={hit ?? null} note={hit && along ? "Tab להפוך" : undefined} />
                 </g>
               );
             })()}
@@ -3729,6 +3749,8 @@ export function CanvasStage({
                       snap={areaLengthSnap ? (mm, magnetMm) => areaLengthSnap(mm, { magnetMm }) : undefined}
                       wallDistance={(q) => nearestWall(plan.structure, q)?.distanceMm ?? Infinity}
                       walls={walls}
+                      // Not a level's: it is drawn in its stage's frame (EVE-66 D6).
+                      join={areaRefDeg === undefined ? (raw, free) => ctx.join(raw, { free })?.p ?? null : undefined}
                       onChange={(next) => onAreaReshape(next, areaPreview.front)}
                       onSplit={(i) => {
                         const r = splitSide(poly, areaPreview.front, i);
@@ -6415,6 +6437,7 @@ function OutlineHandles({
   onBegin,
   onEnd,
   onRefused,
+  join,
 }: {
   outline: Point[];
   refDeg: number;
@@ -6439,6 +6462,9 @@ function OutlineHandles({
   onEnd?: () => void;
   /** Why a grip held or a typed figure was refused, in words (the studio's hint). */
   onRefused?: (why: string) => void;
+  /** Where a dragged corner lands on another drawing's join point, in the ROOM (ctx.join, EVE-155):
+   *  there exactly, past the deck lengths — the refusals still judge the outline. Null = none. */
+  join?: (raw: Point, free: boolean) => Point | null;
 }) {
   const start = useRef<{ outline: Point[]; fromRoom: (q: Point) => Point } | null>(null);
   /** The grip being dragged has already said why it holds — once a gesture, never once a frame. */
@@ -6728,7 +6754,18 @@ function OutlineHandles({
             aria-label={onRemove ? "פינת הבמה - גרירה מזיזה אותה (Shift שומר על זוויות ישרות), לחיצה כפולה מוחקת אותה" : "פינת הבמה - גרירה מזיזה אותה (Shift שומר על זוויות ישרות)"}
             onPointerDown={(e) =>
               grab(e, (ev, was) => {
-                const q = was.fromRoom(ctx.clientToMm(ev.clientX, ev.clientY));
+                const raw = ctx.clientToMm(ev.clientX, ev.clientY);
+                // Shift keeps the right angles, which a join would break: it wins.
+                const on = join && !ev.shiftKey ? join(raw, ev.altKey) : null;
+                if (on) {
+                  const at = was.fromRoom(on);
+                  take(
+                    was.outline.map((v, k) => (k === i ? { x: Math.round(at.x), y: Math.round(at.y) } : v)),
+                    was.outline,
+                  );
+                  return;
+                }
+                const q = was.fromRoom(raw);
                 take(moveVertex(was.outline, i, q, refDeg, pull(ev), ev.shiftKey), was.outline);
               })
             }

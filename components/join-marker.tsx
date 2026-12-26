@@ -8,7 +8,7 @@
 // re-render the canvas (.claude/rules/plan-canvas.md). The elements are made once and their
 // attributes written in place; a target's outline path is built once per target object. Sizes are
 // screen px through the settled zoom. Takes no pointer.
-import { useImperativeHandle, useRef, type Ref } from "react";
+import { useImperativeHandle, useLayoutEffect, useRef, type Ref } from "react";
 import type { Point } from "@/lib/studio/hall";
 import { joinWords, type TargetHit, type JoinTarget } from "@/lib/studio/joins";
 
@@ -109,4 +109,14 @@ export function JoinMarkerLayer({ ref }: { ref: Ref<JoinMarkerHandle> }) {
       </g>
     </g>
   );
+}
+
+/** A layer's own landing shown on the canvas's marker (ctx.showJoin) — declaratively, for a tool that
+ *  renders per move anyway (the area tool): painted when the hit changes, put out when it unmounts. */
+export function ShowJoin({ show, hit, note }: { show: (hit: TargetHit | null, note?: string) => void; hit: TargetHit | null; note?: string }) {
+  useLayoutEffect(() => {
+    show(hit, note);
+  }, [show, hit, note]);
+  useLayoutEffect(() => () => show(null), [show]);
+  return null;
 }

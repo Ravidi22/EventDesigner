@@ -27,6 +27,7 @@ import type { CanvasLayerContext } from "@/components/plan-canvas";
 import { constrainNext, firstSideAngles, laterSideAngles } from "@/lib/studio/stage-draw";
 import { isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
 import { startPointerGesture } from "@/lib/studio/gesture";
+import { lockOnto, type TargetHit } from "@/lib/studio/joins";
 
 /** A rod shorter than this is a slip of the mouse, not a rod. */
 const MIN_ROD_MM = 300;
@@ -40,6 +41,8 @@ const CLOSE_PX = 16;
 export interface DrawSnap {
   p: Point;
   tied: boolean;
+  /** The join point it landed on, for the canvas's marker (ctx.showJoin). */
+  hit?: TargetHit | null;
 }
 
 export function RodDrawPane({
@@ -79,39 +82,55 @@ export function RodDrawPane({
   const ring = useRef<SVGCircleElement>(null);
   const fewest = minPoints ?? (closed ? 3 : 2);
 
-  /** Where the next post goes from the pointer (or a typed length along its direction). */
-  const nextPoint = (clientX: number, clientY: number, free: boolean, typedMm?: number, base: Point[] = pts): Point => {
+  /** Where the next post goes from the pointer (or a typed length along its direction), and the join
+   *  point it lands on. A host's `snap` decides alone (a sail's ties). Otherwise the 45° steps and
+   *  whole 10cm — unless the pointer is on another drawing's join point (lib/studio/joins.ts,
+   *  EVE-155): a corner or a mark exactly, a side where the held line crosses it (Q6). Never with
+   *  Alt, never for a typed length (Q7). */
+  const landing = (clientX: number, clientY: number, free: boolean, typedMm?: number, base: Point[] = pts): DrawSnap => {
     const raw = ctx.clientToMm(clientX, clientY);
-    if (snap) return snap(raw, free).p;
+    if (snap) return snap(raw, free);
     const last = base[base.length - 1];
+    let c: Point;
     if (!last) {
       const s = ctx.snap(raw);
-      return { x: Math.round(s.x), y: Math.round(s.y) };
+      c = { x: Math.round(s.x), y: Math.round(s.y) };
+    } else {
+      const first = base[0];
+      const ref = base.length >= 2 ? laterSideAngles((Math.atan2(base[1].y - first.y, base[1].x - first.x) * 180) / Math.PI) : firstSideAngles(null);
+      c = constrainNext(last, raw, ref, { free, typedMm, snapLength: (mm) => Math.max(100, Math.round(mm / 100) * 100) });
     }
-    const first = base[0];
-    const ref = base.length >= 2 ? laterSideAngles((Math.atan2(base[1].y - first.y, base[1].x - first.x) * 180) / Math.PI) : firstSideAngles(null);
-    return constrainNext(last, raw, ref, { free, typedMm, snapLength: (mm) => Math.max(100, Math.round(mm / 100) * 100) });
+    if (free || typedMm !== undefined) return { p: c, tied: false };
+    const atRaw = ctx.join(raw, { paint: false });
+    const hit = atRaw ?? (last ? ctx.join(c, { paint: false }) : null);
+    if (!hit) return { p: c, tied: false };
+    const held = last ? lockOnto(hit, last, c, atRaw ? raw : c, ctx.joinReach().markMm) : null;
+    const at = held ?? hit.p;
+    return { p: { x: Math.round(at.x), y: Math.round(at.y) }, tied: false, hit: held ? { ...hit, p: at } : hit };
   };
+  const nextPoint = (clientX: number, clientY: number, free: boolean, typedMm?: number, base: Point[] = pts): Point => landing(clientX, clientY, free, typedMm, base).p;
 
   const paint = () => {
     const at = pointer.current;
     const el = live.current;
     if (!el) return;
     const last = pts[pts.length - 1];
-    if (!at || !last) {
+    const cm = parseFloat(typed);
+    const land = at ? landing(at.x, at.y, at.alt, typed && cm > 0 ? cm * 10 : undefined) : null;
+    ctx.showJoin(land?.hit ?? null);
+    if (!at || !last || !land) {
       el.setAttribute("points", "");
       readout.current?.setAttribute("visibility", "hidden");
       return;
     }
-    const cm = parseFloat(typed);
-    const q = nextPoint(at.x, at.y, at.alt, typed && cm > 0 ? cm * 10 : undefined);
+    const q = land.p;
     // An area shows the side that would close it too, back to its first point.
     el.setAttribute("points", closed && pts.length >= 2 ? `${last.x},${last.y} ${q.x},${q.y} ${pts[0].x},${pts[0].y}` : `${last.x},${last.y} ${q.x},${q.y}`);
     // A tie that lands on something wears a ring — a wall, a corner — and a post wears none.
     const mark = ring.current;
     if (mark) {
-      const tied = snap ? snap(ctx.clientToMm(at.x, at.y), at.alt).tied : false;
-      mark.setAttribute("visibility", tied ? "visible" : "hidden");
+      // (A tie that is a join point wears the canvas's marker instead.)
+      mark.setAttribute("visibility", land.tied && !land.hit ? "visible" : "hidden");
       mark.setAttribute("cx", String(q.x));
       mark.setAttribute("cy", String(q.y));
     }
@@ -225,6 +244,10 @@ export function RodDrawPane({
         }}
         onPointerMove={(e) => {
           pointer.current = { x: e.clientX, y: e.clientY, alt: e.altKey };
+          paint();
+        }}
+        onPointerLeave={() => {
+          pointer.current = null;
           paint();
         }}
         onClick={(e) => {
