@@ -95,8 +95,9 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
   // drag going on after it amended the step UNDER the one taken back; and a batch dispatched its first
   // action and amended the rest, so a first action that changed nothing folded the batch into the
   // edit before it. Every write goes through `edits` (check:studio-colour-writes).
-  // A box held for the screen's life, not a ref: `sketchEdits` is built during render and keeps it,
-  // and a ref handed to a call in render makes the React Compiler skip the whole screen.
+  // A box held for the screen's life, not a `useRef`: `sketchEdits` is built during render and keeps
+  // it, and a ref handed to a call during render is a `react-hooks/refs` lint error ("Passing a ref
+  // to a function may read its value during render").
   const [gestureOpen] = useState(() => ({ current: false }));
   const edits = useMemo(() => sketchEdits({ update: setHistory, gesture: gestureOpen, tidy: noTidy }), [gestureOpen]);
   const { act, drag, batch, endDrag } = edits;
@@ -389,7 +390,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
           onMoveFeature={NOOP}
           onMoveMany={moveMany}
           onRotateMany={rotateMany}
-          onEndDrag={endDrag}
+          onEndDrag={() => endDrag()}
           onResizePlacement={NOOP}
           onSpanPlacement={NOOP}
           onDropProduct={NOOP}

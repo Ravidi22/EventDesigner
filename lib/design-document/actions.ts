@@ -1531,10 +1531,14 @@ export function dispatchAll(h: History, actions: readonly Action[]): History {
  *  whose first frame pushed nothing would amend every later frame into the edit BEFORE it, so one
  *  Ctrl+Z would take back both. Every later frame rewrites that entry. `actions` are one frame's
  *  edits: several tables, a block's cloths. `gestureEnd` drops the entry again if the whole drag
- *  changed nothing. */
+ *  changed nothing. The studio's canvas drags open theirs here too (lib/studio/sketch-history.ts).
+ *
+ *  An opening frame that changes nothing keeps the redo list: nothing is done yet, and the entry may
+ *  yet be dropped (a press that never moved anything, right after a Ctrl+Z, used to lose Ctrl+Y). The
+ *  first frame that changes something clears it, as any edit does. */
 export function gestureFrame(h: History, actions: readonly Action[], open: boolean): History {
   const next = actions.reduce((doc, a) => apply(doc, a), h.present);
-  if (!open) return { present: next, past: [...h.past, h.present], future: [] };
+  if (!open) return { present: next, past: [...h.past, h.present], future: next === h.present ? h.future : [] };
   return next === h.present ? h : { ...h, present: next, future: [] };
 }
 

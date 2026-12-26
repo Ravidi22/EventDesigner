@@ -569,6 +569,43 @@ console.log("- a block's picked sides carried onto other tables -");
     ["…and onto one whose rounds are 10 mm into its ends: the front alone", carriedBy([...plainTwo(0, "p"), ...roundEnded(5000, "s", 590)], "p1", front(-600), "s1", front(4400)), 2390, 2410],
   ] as const;
   for (const [what, c, lo, hi] of fromPlain) assert(c.ok && c.mm >= lo && c.mm <= hi && mapped(c, what), what, c);
+  // A round in a CORNER (PR #140's second re-check: master carried all three by where the sides lay,
+  // and the copy ran every side, 3.5 to 4 times the metres). In the last pass an arc between two
+  // straights that turn a quarter is part of that corner, so the plain shape answers the rounded one
+  // side for side, but for the arc, which answers nothing.
+  const ellOf = (y: number, g: string) => [table(`${g}a`, "rect", 0, y, 0, g), table(`${g}b`, "rect", 2400, y, 0, g), table(`${g}c`, "rect", 3000, y + 1800, 90, g)];
+  const ellIn = (y: number, g: string) => [...ellOf(y, g), table(`${g}o`, "round120", 2400, y + 600, 0, g)];
+  const rowOf = (y: number, g: string) => [table(`${g}a`, "rect", 0, y, 0, g), table(`${g}b`, "rect", 2400, y, 0, g)];
+  const rowOut = (y: number, g: string) => [...rowOf(y, g), table(`${g}o`, "round120", 3300, y - 300, 0, g)];
+  const teeOf = (y: number, g: string) => [table(`${g}a`, "long", 0, y, 0, g), table(`${g}s`, "rect", 0, y + 1800, 90, g)];
+  const teeIn = (y: number, g: string) => [...teeOf(y, g), table(`${g}o`, "round120", 600, y + 600, 0, g)];
+  /** One side onto at most one, none twice, and only a corner's round onto none. */
+  const butTheRound = (m: number[][] | null) => !!m && m.every((to) => to.length <= 1) && m.filter((to) => !to.length).length <= 1 && new Set(m.flat()).size === m.flat().length;
+  const corners = [
+    ["an L's top onto an L with a round in its inner corner: its top alone, 4.8 m (every side, 16.5 m)", carriedBy([...ellOf(0, "l"), ...ellIn(10000, "m")], "la", front(-600), "ma", front(9400)), 4800],
+    ["…and back, the rounded L's top onto a plain L: its top, 4.8 m", carriedBy([...ellIn(0, "l"), ...ellOf(10000, "m")], "la", front(-600), "ma", front(9400)), 4800],
+    ["a row's front onto one with a round over its far outer corner: its front alone, to the round, 3.98 m (every side, 12.6 m)", carriedBy([...rowOf(0, "r"), ...rowOut(10000, "s")], "ra", front(-600), "sa", front(9400)), 3980],
+    ["…and back, that front onto a plain row: its front, 4.8 m", carriedBy([...rowOut(0, "r"), ...rowOf(10000, "s")], "ra", front(-600), "sa", front(9400)), 4800],
+    ["a T's top onto a T with a round in one inner corner: its top alone, 3.6 m (every side, 14.1 m)", carriedBy([...teeOf(0, "t"), ...teeIn(10000, "u")], "ta", front(-600), "ua", front(9400)), 3600],
+    ["…and back, the rounded T's top onto a plain T: its top, 3.6 m", carriedBy([...teeIn(0, "t"), ...teeOf(10000, "u")], "ta", front(-600), "ua", front(9400)), 3600],
+  ] as const;
+  for (const [what, c, mm] of corners) assert(c.ok && near(c.mm, mm, 10) && butTheRound(c.map), what, c);
+  // A Z (a 30 cm step) with a round over each of its two steps reads as a row: its front carries onto a
+  // plain row's front, as master carried it. The straight, arc, straight read as one is not held to a
+  // step's 10 cm (held, the copy ran every side, 12 m).
+  const zRounds = [table("za", "rect", 0, 0, 0, "z"), table("zb", "rect", 2400, 300, 0, "z"), table("zo1", "round120", 1200, -450, 0, "z"), table("zo2", "round120", 1200, 750, 0, "z")];
+  const zc = carriedBy([...zRounds, ...rowOf(10000, "s")], "za", front(-600), "sa", front(9400));
+  assert(zc.ok && near(zc.mm, 4800, 5), "a Z with a round over each step, A's front onto a plain row: the row's front, 4.8 m", zc);
+  {
+    // A pick on the corner's round ALONE answers nothing there: the copy is the table's own, loose.
+    let cd = docOf([...ellIn(0, "l"), ...ellOf(10000, "m")], [kant("ks", "la")]);
+    const r = runOf(cd, "ks");
+    const arc = everySide(r).reduce((best, i) => (kantSegments(r.table, [i]).length > kantSegments(r.table, [best]).length ? i : best), 0);
+    cd = pick(cd, "ks", [arc]);
+    const ks = cd.placements.find((p) => p.id === "ks")!;
+    const copy = carryKantPick(cd, KANT_LOOK, ks, worn(ks), "ma");
+    assert(kantSegments(r.table, [arc]).length > 3 && copy.blockSides === undefined, "a pick on the round in an L's inner corner alone, onto a plain L: the copy goes loose", { arc, copy: copy.blockSides });
+  }
   // …and still not what the re-check confirmed apart: a row with B turned +9° onto one turned −9° (their
   // wedges open opposite ways), an L onto a T whose stem stands 15 cm in from the end (eight sides).
   const rowTurned = (deg: number) => runFor([table("a", "rect", 0, 0, 0, "g"), table("b", "rect", 2400, 0, deg, "g")]);
