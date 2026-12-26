@@ -2401,97 +2401,141 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
 
     // ── 23 & 24: San Tropez Dining & Bar (Round Piped Disc Back + Curled Brackets + Scalloped Skirt)
     case "saint-tropez": {
+      // QA cycle 4, KB-1 (spec kiss-shape-B S1–S12): the disc is sized from the clear height between
+      // the cushion and the finials and the seat's diameter, and the posts are placed FROM the disc —
+      // never the disc from the posts (that clamp held it to half the seat).
       const isBar = seatZ > 600;
-      const seatR = Math.min(w, d) * 0.44;
+      const seatR = Math.min(w, d) * (isBar ? 0.4 : 0.44); // S7: the bar's seat is a third of its height
+      const seatD = seatR * 2;
       const seatY = d * 0.03;
-      const cushionH = 62;
+      const cushionH = Math.round(0.2 * seatD); // S9: a side band of a fifth of the seat
       const seatBotZ = seatZ - cushionH;
+      const legR = 7.5;
+      const footBallR = 10;
 
-      // Plump round seat cushion with crisp contrasting welt piping (top & bottom rims!)
-      // Tagged "seat" so check:kiss-stripes & check:scene-pieces see exact striped/plain seat!
-      const { seatParts, frameParts: pipingParts } = domedRoundDrum(seatR, cushionH, seatY, seatBotZ, body, frame, true);
+      // Plump round seat cushion with welt piping (top & bottom rims): contrasting black, or the
+      // cover's own (S10, `chair.piping: "self"`). Tagged "seat" for check:kiss-stripes & check:scene-pieces.
+      const pipingMat = D.piping === "self" ? body : frame;
+      const { seatParts, frameParts: pipingParts } = domedRoundDrum(seatR, cushionH, seatY, seatBotZ, body, pipingMat, true);
       add("seat", ...seatParts);
       parts.push(...pipingParts);
 
-      // Under-seat wrought-iron support ring directly beneath cushion
-      const legTopR = seatR * 0.84;
+      // S1–S3: the back. The welted disc's top meets the finials' tops; the posts stand just clear of
+      // its welt, 12 mm inside the cushion's rim.
+      const avail = h - 6 - (seatZ + 6); // cushion top (the drum's dome) → finial-ball tops
+      const discD = Math.max(80, Math.min(0.74 * seatD, 0.78 * avail)); // outer diameter, welt included
+      const discOuterR = discD / 2;
+      const discR = discOuterR - 3.5;
+      const discCz = h - 6 - discOuterR;
+      const postX = discOuterR + 15; // welt 3.5 + gap 4 + post radius 7.5
+      const legTopR = seatR - 12;
+      const postY = seatY - Math.sqrt(Math.max(0, legTopR * legTopR - postX * postX));
+      const postTopZ = h - 18;
+      // S12: the dining chair's posts lean out 10 mm toward their tops; the bar's stand straight.
+      const postFlare = isBar ? 0 : 10;
+      const postXAt = (z: number) => postX + postFlare * Math.max(0, Math.min(1, (z - seatBotZ) / Math.max(1, postTopZ - seatBotZ)));
+
+      // Under-seat iron support ring, through all four leg tops (S6).
       parts.push({ shape: "torus", r: legTopR, tube: 7, at: vec3(0, seatY, seatBotZ - 7), segments: 40, material: frame });
 
-      // Four gently splayed slim wrought-iron legs descending solidly from under-seat ring to ball feet!
-      const splayOut = isBar ? 38 : 24;
-      const legR = 7.5;
-      const footBallR = 10;
-      const legAngles = [45, 135, 225, 315];
-      const legLine = (deg: number, z: number): Vec3 => {
-        const a = rad(deg);
-        const t = Math.max(0, Math.min(1, z / Math.max(1, seatBotZ)));
-        const rAt = lerp(legTopR + splayOut, legTopR, t);
-        return vec3(rAt * Math.cos(a), seatY + rAt * Math.sin(a), z);
+      // S6: four straight legs to ball feet, the rear legs' tops the posts' feet, the front legs'
+      // mirrored. Their feet splay out past the seat (front stance ≥ the seat's width): the spec's
+      // worked feet, as offsets (x out, y) from each leg's top. The dining chair's are 014's; the
+      // bar's go with its back's clear height (which places its leg tops) — 007 at a 750 seat
+      // (avail 288) and at 710 (328), interpolated between. Never by the legs' run: a seat raised
+      // with its chair's height (legHeightEdit) keeps its feet where they were.
+      const legTopZ = seatBotZ + 4;
+      type Splay = { rear: readonly [number, number]; front: readonly [number, number] };
+      const DINING_SPLAY: Splay = { rear: [17, -60], front: [37, 75] };
+      const BAR_SPLAY: readonly (Splay & { avail: number })[] = [
+        { avail: 288, rear: [23, -70], front: [53, 75] },
+        { avail: 328, rear: [17, -85], front: [42, 90] },
+      ];
+      const splayAt = (which: "rear" | "front"): [number, number] => {
+        if (!isBar) return [...DINING_SPLAY[which]];
+        const [a, b] = BAR_SPLAY;
+        const t = Math.max(0, Math.min(1, (avail - a.avail) / (b.avail - a.avail)));
+        return [lerp(a[which][0], b[which][0], t), lerp(a[which][1], b[which][1], t)];
       };
-      for (const deg of legAngles) {
-        const pBot = legLine(deg, footBallR);
-        const pTop = legLine(deg, seatBotZ + 4);
-        add("legs", tube([pBot, pTop], legR, vec3(0, 0, 0), legsM, { smooth: false, radialSegments: 10 }));
-        // Ball foot resting firmly at z = 0
-        parts.push(sphere(footBallR, vec3(pBot.x, pBot.y, footBallR), frame));
+      const topDy = postY - seatY; // < 0: the rear legs' tops
+      const legEnds = (sx: number, front: boolean): { top: Vec3; foot: Vec3 } => {
+        const [dx, dy] = splayAt(front ? "front" : "rear");
+        const ty = front ? -topDy : topDy;
+        return {
+          top: vec3(sx * postX, seatY + ty, legTopZ),
+          foot: vec3(sx * (postX + dx), seatY + ty + dy, footBallR),
+        };
+      };
+      const legAt = (leg: { top: Vec3; foot: Vec3 }, z: number): Vec3 => {
+        const t = (z - leg.foot.z) / Math.max(1, leg.top.z - leg.foot.z);
+        return vec3(lerp(leg.foot.x, leg.top.x, t), lerp(leg.foot.y, leg.top.y, t), z);
+      };
+      const legsList = [legEnds(1, true), legEnds(-1, true), legEnds(-1, false), legEnds(1, false)];
+      for (const leg of legsList) {
+        add("legs", tube([leg.foot, leg.top], legR, vec3(0, 0, 0), legsM, { smooth: false, radialSegments: 10 }));
+        // Ball foot resting on the floor
+        parts.push(sphere(footBallR, vec3(leg.foot.x, leg.foot.y, footBallR), frame));
       }
 
-      // Bar chair foot ring welded flush INSIDE all 4 splayed legs + straight front crossbar just below it!
+      // S7: the bar's foot ring, halfway up the legs, welded inside them; the front crossbar 75 mm under it.
       if (isBar) {
-        const ringZ = seatBotZ * 0.31;
-        const rRing = lerp(legTopR + splayOut, legTopR, ringZ / seatBotZ) - 2;
-        parts.push({ shape: "torus", r: rRing, tube: 7, at: vec3(0, seatY, ringZ - 7), segments: 44, material: frame });
-        const barZ = ringZ - 26;
-        const fl = legLine(45, barZ);
-        const fr = legLine(135, barZ);
-        parts.push(tube([fl, fr], 7, vec3(0, 0, 0), frame, { smooth: false, radialSegments: 10 }));
+        const ringCz = seatBotZ * 0.48;
+        const radial = (p: Vec3) => Math.hypot(p.x, p.y - seatY);
+        const rRing = (radial(legAt(legsList[0], ringCz)) + radial(legAt(legsList[3], ringCz))) / 2 - legR;
+        parts.push({ shape: "torus", r: rRing, tube: 7, at: vec3(0, seatY, ringCz - 7), segments: 44, material: frame });
+        const barZ = ringCz - 75;
+        parts.push(tube([legAt(legsList[0], barZ), legAt(legsList[1], barZ)], 7, vec3(0, 0, 0), frame, { smooth: false, radialSegments: 10 }));
       }
 
-      // Two straight vertical wrought-iron back posts rising from the rear leg tops with ball finials!
-      const postX = legTopR * Math.cos(rad(45));
-      const postY = seatY - legTopR * Math.sin(rad(45));
-      const postTopZ = h - 18;
+      // Two iron back posts rising from the rear leg tops, ball finials on top.
       for (const sx of [-1, 1]) {
-        parts.push(cyl(legR, postTopZ - seatBotZ, vec3(sx * postX, postY, seatBotZ), frame, legR, 12));
-        parts.push(sphere(11, vec3(sx * postX, postY, postTopZ + 4), frame));
+        if (postFlare) {
+          parts.push(tube([vec3(sx * postX, postY, seatBotZ), vec3(sx * (postX + postFlare), postY, postTopZ)], legR, vec3(0, 0, 0), frame, { smooth: false, radialSegments: 12 }));
+        } else {
+          parts.push(cyl(legR, postTopZ - seatBotZ, vec3(sx * postX, postY, seatBotZ), frame, legR, 12));
+        }
+        parts.push(sphere(11, vec3(sx * (postX + postFlare), postY, postTopZ + 4), frame));
       }
 
-      // Flat softly-pillowed round upholstered back disc framed in a thin black iron hoop!
-      const backSpace = h - seatZ;
-      const discR = Math.min(postX - 18, backSpace * 0.34);
-      const discCz = seatZ + backSpace * 0.56;
-      const discThick = 34;
-      // Pillowed round back disc (tagged "back"!)
+      // S11: a plump pillowed round back disc (tagged "back"; two tilted cylinders, for the stripes
+      // and cutViewsOf).
+      const discThick = 44;
       add(
         "back",
         { shape: "cylinder", rTop: discR, rBottom: discR, h: discThick * 0.68, at: vec3(0, postY - discThick * 0.34, discCz), tiltDeg: 90, segments: 40, material: backM },
-        { shape: "cylinder", rTop: discR - 8, rBottom: discR - 8, h: discThick, at: vec3(0, postY - discThick / 2, discCz), tiltDeg: 90, segments: 40, material: backM },
+        { shape: "cylinder", rTop: discR - 10, rBottom: discR - 10, h: discThick, at: vec3(0, postY - discThick / 2, discCz), tiltDeg: 90, segments: 40, material: backM },
       );
-      // Thin black iron hoop ring + contrasting black welt piping (front & back edges) encircling the disc
+      // S4: one thin black welt round the disc (front & back edges), no separate hoop.
       // Note: a `torus` with tiltDeg: 90 has its center at at.y + tube!
       parts.push(
-        { shape: "torus", r: discR + 4, tube: 6, at: vec3(0, postY - 6, discCz), tiltDeg: 90, segments: 44, material: frame },
-        { shape: "torus", r: discR - 2, tube: 3.5, at: vec3(0, postY + discThick * 0.34 - 3.5, discCz), tiltDeg: 90, segments: 44, material: frame },
-        { shape: "torus", r: discR - 2, tube: 3.5, at: vec3(0, postY - discThick * 0.34 - 3.5, discCz), tiltDeg: 90, segments: 44, material: frame },
+        { shape: "torus", r: discR, tube: 3.5, at: vec3(0, postY + discThick * 0.34 - 3.5, discCz), tiltDeg: 90, segments: 44, material: frame },
+        { shape: "torus", r: discR, tube: 3.5, at: vec3(0, postY - discThick * 0.34 - 3.5, discCz), tiltDeg: 90, segments: 44, material: frame },
       );
-      // Two delicate curled S-scroll iron brackets joining the back hoop to the vertical posts!
+      // S5: a C-scroll each side in the open triangle under the disc's equator, from the post to the
+      // welt and curling back toward the post; plus the short tie at the equator.
       for (const sx of [-1, 1]) {
-        // Upper contact point + lower curled scroll bracket
-        const bracketPts = [
-          vec3(sx * postX, postY, discCz - discR * 0.62),
-          vec3(sx * (postX - 18), postY, discCz - discR * 0.72),
-          vec3(sx * (discR * 0.62), postY, discCz - discR * 0.78),
-          vec3(sx * (discR * 0.52), postY, discCz - discR * 0.85),
+        const R = discOuterR;
+        const zAt = (f: number) => discCz + f * R;
+        const scroll: [number, number][] = [
+          [postXAt(zAt(-0.31)) - 7, -0.31],
+          [postX - 19, -0.48],
+          [postX - 39, -0.66],
+          [0.66 * R + 4, -0.76], // touches the welt
+          [0.66 * R + 12, -0.88],
+          [postX - 22, -0.93],
+          [postX - 14, -0.84],
+          [postX - 22, -0.77], // the curl's eye
         ];
-        parts.push(tube(bracketPts, 5.5, vec3(0, 0, 0), frame, { radialSegments: 8, tubularSegments: 16 }));
-        // Small mid-side weld tie between hoop and post
-        parts.push(tube([vec3(sx * postX, postY, discCz + discR * 0.25), vec3(sx * (discR + 2), postY, discCz + discR * 0.2)], 5.5, vec3(0, 0, 0), frame, { smooth: false }));
+        parts.push(tube(scroll.map(([x, f]) => vec3(sx * x, postY, zAt(f))), 5, vec3(0, 0, 0), frame, { radialSegments: 8, tubularSegments: 32 }));
+        // Small mid-side weld tie between the welt and the post
+        parts.push(tube([vec3(sx * postXAt(zAt(0.25)), postY, zAt(0.25)), vec3(sx * (discR + 2), postY, discCz + discR * 0.2)], 5.5, vec3(0, 0, 0), frame, { smooth: false }));
       }
 
-      // Short scalloped valance skirt hanging ~80mm below the seat cushion with 8 plump rounded scallops!
+      // S8: the scalloped valance under the cushion — the dining chair's ten shallow lobes, the bar's
+      // eight deep ones.
       if (D.skirt) {
         const skirtMat = L.skirt ?? L.cushion?.material ?? body;
-        add("skirt", scallopedSkirt(seatR * 0.99, seatY, seatBotZ + 2, 82, 26, 8, skirtMat));
+        add("skirt", isBar ? scallopedSkirt(seatR * 0.99, seatY, seatBotZ + 2, 88, 40, 8, skirtMat) : scallopedSkirt(seatR * 0.99, seatY, seatBotZ + 2, 70, 24, 10, skirtMat));
       }
       break;
     }
