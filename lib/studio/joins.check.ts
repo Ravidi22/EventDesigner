@@ -5,7 +5,7 @@ import { footprintOutlines, buildShapeOutline } from "@/lib/studio/footprint";
 import { shapedOutline, flattenOutline } from "@/lib/studio/shaped-outline";
 import type { VenueStructure } from "@/lib/venues/structure";
 import { crossesWalls, wallPolylines } from "./wall-clip";
-import { areaAbs, areaRefusal, borderBetween, closeAlong, closeJoined, curvedArea, curvedEdges, flatCurved, joinIndex, joinPoint, joinWords, landingOrder, lockOnto, outlineTarget, piecesTargets, reachesJoin, roomTargets, snapJoin, startTarget, tidyOutline, type JoinRef, type JoinTarget } from "./joins";
+import { areaAbs, areaRefusal, borderBetween, bridgesIn, closeAlong, closeJoined, closeTargetsAt, curvedArea, curvedEdges, flatCurved, joinIndex, joinPoint, joinWords, landingOrder, lockOnto, outlineTarget, piecesTargets, reachesJoin, roomTargets, snapJoin, startTarget, tidyOutline, type JoinRef, type JoinTarget } from "./joins";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -438,6 +438,10 @@ const wide = { markMm: 100, sideMm: 60 };
   const edges = curvedEdges(whole);
   assert(edges.length === whole.outline.length && edges.some(Boolean), "curvedEdges gives one EdgeCurve slot per side");
   assert(flatCurved(whole).outline.length > whole.outline.length, "flatCurved cuts the curves into chords");
+  // The shape editor's default (DECIDE 7): איחוד once a drawing bridges another shape, a new shape otherwise.
+  assert(bridgesIn([A, B], bridge, closeTargetsAt([A, B], bridge[0])), "two clicks in a row on B are a bridge");
+  assert(!bridgesIn([A, B], bridge.slice(0, 2), closeTargetsAt([A, B], bridge[0])), "…one click on B is not yet");
+  assert(!bridgesIn([Rm], terrace, closeTargetsAt([Rm], terrace[0])), "…and a terrace off its own room bridges nothing");
 }
 
 console.log("joins: ok");

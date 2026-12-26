@@ -7,7 +7,8 @@
 ## Two stacked PRs
 
 - **A: the rule and /halls.** `closeJoined` in lib/studio/joins.ts (+ `check:joins`), the PlanCanvas close preview and Tab, the /halls trace (close, preview, refusal, "הרחבה של A" / "איחוד של A ו־B"), the /halls walls ("הרחבה של A" removes the shared walls).
-- **B: the shape editor and the stage tool.** The editor's close along another shape, "צורה חדשה · איחוד" (איחוד by default on a bridge), the grow written as one shape; the stage tool's close along another stage and "במה חדשה · הרחבת הבמה" (= `mergeStages`).
+- **B: the shape editor.** The editor's close along another shape, "צורה חדשה · איחוד" (איחוד by default on a bridge, `bridgesIn`), the grow written as one shape (the shape it started on keeps its id and place in the list).
+- **C (left for its own round): the stage tool.** Its close along another stage (today `startTarget` reads the rooms only) and "במה חדשה · הרחבת הבמה" (= `mergeStages`). It touches the studio's stage flow (decks, levels, heights) and the studio-sketch rule file, which has no room left, so it was not squeezed into B.
 
 ## The rule, once (`closeJoined`)
 

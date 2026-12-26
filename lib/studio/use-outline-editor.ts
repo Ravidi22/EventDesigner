@@ -589,6 +589,13 @@ export function useOutlineEditor(init: OutlineEditorInit, options?: { enabled?: 
       }, null),
     [edit],
   );
+  // Closed along another drawing (connected drawings §2, EVE-157): the outline the close made, its
+  // curves kept — one history entry, so Ctrl+Z steps back into the drawing.
+  const closeWith = useCallback(
+    (outline: Point[], edgeCurves: (EdgeCurve | null)[]) =>
+      edit((s) => ({ ...s, mode: "edit", outline, edgeCurves, lockedEdges: outline.map(() => false) }), null),
+    [edit],
+  );
   const moveVertex = useCallback((idx: number, p: Point) => edit((s) => withVertexMoved(s, idx, p), `vertex:${idx}`), [edit]);
   // A side pushed along its normal — one gesture, one entry, like a vertex drag.
   const moveWall = useCallback((edgeIdx: number, a: Point, b: Point) => edit((s) => withWallMoved(s, edgeIdx, a, b), `wall:${edgeIdx}:push`), [edit]);
@@ -709,6 +716,7 @@ export function useOutlineEditor(init: OutlineEditorInit, options?: { enabled?: 
     addVertex,
     removeLastVertex,
     closeOutline,
+    closeWith,
     moveVertex,
     moveWall,
     removeVertex,
