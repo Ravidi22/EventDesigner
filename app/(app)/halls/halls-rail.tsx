@@ -231,7 +231,7 @@ function BuildTab({
               type="button"
               onClick={onNewZone}
               title="אזור חדש - הקפת שטח בנקודות, Enter לסגירה"
-              className="flex h-10 w-full items-center gap-2 rounded-md border border-border bg-surface px-3 text-[13px] font-semibold text-ink transition-colors hover:border-accent-line hover:bg-inset"
+              className="flex h-10 w-full items-center gap-2 rounded-lg card px-3 text-[13px] font-semibold text-ink transition-colors hover:border-accent-line hover:bg-inset"
             >
               <SquareDashed className="h-4 w-4 shrink-0 text-accent" strokeWidth={1.75} aria-hidden />
               אזור חדש

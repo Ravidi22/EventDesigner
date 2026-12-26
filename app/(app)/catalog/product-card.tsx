@@ -20,8 +20,8 @@ import { View3DChip } from "./view-3d-chip";
 
 /** The card's frames, shared with ProductCardSkeleton below so the two cannot drift (spec 2026-11-29
  *  §3.2). The hover lift and the open-menu lift are the card's own, added on top. */
-export const PRODUCT_CARD_FRAME = "relative flex flex-col rounded-lg border border-border bg-surface p-2 text-right";
-export const PRODUCT_CARD_ROW_FRAME = "relative flex items-center gap-3 rounded-lg border border-border bg-surface p-2 text-right";
+export const PRODUCT_CARD_FRAME = "relative flex flex-col rounded-lg card p-2 text-right";
+export const PRODUCT_CARD_ROW_FRAME = "relative flex items-center gap-3 rounded-lg card p-2 text-right";
 
 /** A set with no typed price: one place's pieces of ours summed (settingPrice, as the quote reads it);
  *  null for any other row, or a set that has a price. */

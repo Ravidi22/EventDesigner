@@ -37,7 +37,7 @@ export function HelpSection({ help, go }: { help: HelpData; go: (id: string) => 
   return (
     <div className="flex flex-col gap-3" onClickCapture={stay}>
       {firstSteps && <FirstStepsCard steps={firstSteps} narrow />}
-      <section aria-labelledby="help-articles" className="overflow-hidden rounded-md border border-border bg-surface">
+      <section aria-labelledby="help-articles" className="overflow-hidden rounded-lg card">
         <h2 id="help-articles" className="px-6 py-5 font-display text-h2 text-ink">
           איך עושים
         </h2>

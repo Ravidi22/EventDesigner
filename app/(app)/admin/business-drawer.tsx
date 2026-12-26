@@ -25,7 +25,7 @@ const dateTime = (iso: string) =>
 
 function Section({ title, children }: { title: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-2.5 rounded-md bg-surface px-5 py-4">
+    <section className="flex flex-col gap-2.5 rounded-lg card px-5 py-4">
       <h3 className="text-[15px] font-bold text-ink">{title}</h3>
       {children}
     </section>
@@ -148,7 +148,7 @@ export function BusinessDrawer({ id, onClose, onChanged }: { id: string; onClose
         {detail && b && (
           <>
             {!detail.isOperatorsOwn && (
-              <section className="flex flex-col gap-2 rounded-md bg-surface px-5 py-4">
+              <section className="flex flex-col gap-2 rounded-lg card px-5 py-4">
                 {b.state === "closed" ? (
                   <p className="text-[13px] text-ink-soft">העסק סגור, ולכן אין בו צפייה.</p>
                 ) : (
@@ -205,7 +205,7 @@ export function BusinessDrawer({ id, onClose, onChanged }: { id: string; onClose
               </Link>
             </Section>
 
-            <section className="flex items-center justify-between gap-3 rounded-md bg-surface px-5 py-4">
+            <section className="flex items-center justify-between gap-3 rounded-lg card px-5 py-4">
               <div>
                 <h3 className="text-[15px] font-bold text-ink">אחסון</h3>
                 <div className="nums mt-0.5 text-sm text-ink-soft" aria-live="polite">

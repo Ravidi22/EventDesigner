@@ -302,7 +302,7 @@ export function EventDetailDrawer({
           )}
           {/* Where it stands, and the way on. The meeting is the one filled button; the event's
               three working screens sit under it as equals — 3D was missing from the drawer. */}
-          <div className="rounded-md border border-border bg-surface p-4">
+          <div className="rounded-lg card p-4">
             <div className="flex items-center gap-2.5">
               <StatusChip tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</StatusChip>
               {selling && (
@@ -323,7 +323,7 @@ export function EventDetailDrawer({
                   <span
                     key={stage}
                     title={STEP_BY_ID[stage].label}
-                    className={"h-1.5 rounded-pill " + (i < current ? "bg-accent" : i === current ? "bg-accent/45" : "bg-inset-border")}
+                    className={"h-1.5 rounded-pill " + (i < current ? "bg-cta" : i === current ? "bg-cta/45" : "bg-inset-border")}
                   />
                 ))}
               </div>
@@ -427,7 +427,7 @@ export function EventDetailDrawer({
               in the order it happens: the sittings, the sketch shared with them, the price and
               their yes. The inner hover reaches the card's rounded corners (13px = 14 less the
               border) without `overflow-hidden`, which would clip the rows' menus. */}
-          <div className="rounded-md border border-border bg-surface [&>*:first-child>button]:rounded-t-[13px] [&>*:last-child>button:last-child]:rounded-b-[13px]">
+          <div className="rounded-lg card [&>*:first-child>button]:rounded-t-[13px] [&>*:last-child>button:last-child]:rounded-b-[13px]">
             <FoldRow icon={CalendarDays} title="פגישות" summary={meetingsSummary} open={!!folds.meetings} onToggle={() => toggle("meetings")}>
               {/* Same glyph and same ink the day cell gives this kind (KIND_CARD_THEME) — the colour
                   has to mean one thing in both places or it teaches nothing. */}
