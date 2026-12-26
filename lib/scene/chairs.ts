@@ -12,6 +12,7 @@ import type { InstanceRequest, ItemBuild } from "./collect";
 import { type ItemContext, type PartFinishes, ctxFinishes, dressedIn, fallbackBody, partFinishesOf, saidBelowRoot, saysSurface } from "./item-context";
 import { clothMaterial, glassMaterial, materialRefOf, metalMaterial } from "./materials";
 import { rod } from "./cage";
+import { panelPoint } from "@/lib/element/front";
 import { namedLegs } from "./chair-legs";
 import { type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
 import { CHIAVARI_LEG_R_MM, LEG_MM, SEAT_THICK_MM, along, box, cyl, darkened, extrude, isRound, lathe, matte, polar, rad, refKey, seatHeight, sphere, tagOf, tube, turned } from "./item-primitives";
@@ -778,16 +779,53 @@ function rimmedWoodSeat(w: number, d: number, thick: number, yMid: number, zBott
   return { rimParts, insetParts };
 }
 
-/** Wide curved rounded-rectangle upholstered backrest cushion (Belmond, Belmond Bouclé, Vegas).
- *  Uses multi-layer bevelled `panel` with `bendDeg > 0` so edges curve forward and UVs stay 1:1. */
-function curvedBackPad(w: number, h: number, thick: number, bendDeg: number, at: Vec3, mat: MaterialRef): Part[] {
-  const r = Math.min(h * 0.36, w * 0.14);
-  const coreT = thick * 0.62;
-  const capT = thick * 0.22;
+/** A closed rounded-rectangle loop (x across, y = −up, about its middle), every edge sampled at most
+ *  `stepMm` apart so it can be carried onto a bent panel's arc. The corner radius may reach the
+ *  shorter half-side (less 1 mm), unlike `roundedFace`'s 0.48 cap. */
+function roundedLoop(w: number, h: number, r: number, stepMm = 12, cornerSegs = 8): Point[] {
+  const hw = w / 2;
+  const hh = h / 2;
+  const rr = Math.max(1, Math.min(r, hw - 1, hh - 1));
+  const corners = [
+    { cx: hw - rr, cy: -hh + rr, a0: -Math.PI / 2, a1: 0 },
+    { cx: hw - rr, cy: hh - rr, a0: 0, a1: Math.PI / 2 },
+    { cx: -hw + rr, cy: hh - rr, a0: Math.PI / 2, a1: Math.PI },
+    { cx: -hw + rr, cy: -hh + rr, a0: Math.PI, a1: Math.PI * 1.5 },
+  ];
+  const pts: Point[] = [];
+  corners.forEach((c, k) => {
+    for (let i = 0; i <= cornerSegs; i++) {
+      const a = c.a0 + ((c.a1 - c.a0) * i) / cornerSegs;
+      pts.push({ x: c.cx + rr * Math.cos(a), y: c.cy + rr * Math.sin(a) });
+    }
+    // The straight side to the next corner, sampled.
+    const n = corners[(k + 1) % corners.length];
+    const from = pts[pts.length - 1];
+    const to = { x: n.cx + rr * Math.cos(n.a0), y: n.cy + rr * Math.sin(n.a0) };
+    const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / stepMm);
+    for (let s = 1; s < steps; s++) pts.push({ x: lerp(from.x, to.x, s / steps), y: lerp(from.y, to.y, s / steps) });
+  });
+  return pts;
+}
+
+/** Wide curved rounded-rectangle upholstered backrest cushion (Belmond, Belmond Bouclé, Vegas): ONE
+ *  core panel bent forward `bendDeg`, its outline inset T/2, wrapped in ONE round rim tube of radius
+ *  T/2 carried onto the same arc — a plump pad with soft round edges, no stacked terraces (a bent
+ *  panel cannot bevel). The core's faces meet the tube tangentially; its sides are buried in it.
+ *  `r` = the pad's outer corner radius. (QA cycle 4, K-A3.) */
+function curvedBackPad(w: number, h: number, thick: number, bendDeg: number, at: Vec3, mat: MaterialRef, r = Math.min(h * 0.36, w * 0.14)): Part[] {
+  const T = thick;
+  const coreW = w - T;
+  const coreH = h - T;
+  const loop = roundedLoop(coreW, coreH, r - T / 2);
+  const midZ = at.z + T / 2 + coreH / 2;
+  const rim = loop.map((p) => {
+    const q = panelPoint(p.x, 0, coreW, T, bendDeg);
+    return vec3(at.x + q.x, at.y + q.y, midZ - p.y);
+  });
   return [
-    { shape: "panel", face: [{ outline: roundedFace(w, h, r, 7) }], widthMm: w, faceHeightMm: h, thicknessMm: coreT, bendDeg, at, material: mat },
-    { shape: "panel", face: [{ outline: roundedFace(w - 14, h - 14, r * 0.85, 6) }], widthMm: w - 14, faceHeightMm: h - 14, thicknessMm: coreT + capT * 1.1, bendDeg: bendDeg * 0.96, at: vec3(at.x, at.y, at.z + 7), material: mat },
-    { shape: "panel", face: [{ outline: roundedFace(w - 30, h - 28, r * 0.72, 6) }], widthMm: w - 30, faceHeightMm: h - 28, thicknessMm: thick, bendDeg: bendDeg * 0.92, at: vec3(at.x, at.y, at.z + 14), material: mat },
+    { shape: "panel", face: [{ outline: loop }], widthMm: coreW, faceHeightMm: coreH, thicknessMm: T, bendDeg, at: vec3(at.x, at.y, at.z + T / 2), material: mat },
+    tube(rim, T / 2, vec3(0, 0, 0), mat, { closed: true, radialSegments: 16, tubularSegments: Math.max(96, rim.length * 3) }),
   ];
 }
 
@@ -2205,13 +2243,19 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
     case "belmond": {
       const glideMat = matte("#1a1a1a");
       const seatR = Math.min(w, d) * 0.45;
-      const seatThick = 96;
+      // QA cycle 4, K-A3: a slimmer drum (the photo's side face is a tenth of the seat) on longer legs;
+      // the seat's height is the row's `seatMm` (450 in the photo; absent = half the height, 400).
+      const seatThick = 64;
       const seatBottom = seatZ - seatThick;
       const seatY = d * 0.04;
 
-      // Single thick plump round upholstered drum seat (NO two-disc step!)
-      const { seatParts } = domedRoundDrum(seatR, seatThick, seatY, seatBottom, body);
+      // Single plump round upholstered drum seat; the velvet one (004) has a welt round its top edge,
+      // the bouclé one (005) none. Read off the seat's resolved pattern, so a row whose weave is a seat
+      // finish (finish-migrate) builds as one whose weave is the old `chair.pattern`.
+      const boucle = body.pattern?.kind === "boucle";
+      const { seatParts, frameParts: weltParts } = domedRoundDrum(seatR, seatThick, seatY, seatBottom, body, boucle ? undefined : body);
       add("seat", ...seatParts);
+      parts.push(...weltParts);
 
       // Four straight VERTICAL round metal tube legs set neatly inside seat perimeter + glides!
       const legRingR = seatR * 0.84;
@@ -2226,19 +2270,19 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
         add("legs", cyl(legR, seatBottom + 14, vec3(lc.x, lc.y, 4), legsM, legR, 16));
         parts.push(cyl(legR + 0.5, 5, vec3(lc.x, lc.y, 0), glideMat, legR + 0.5, 14));
       }
-      // Neat under-seat metal cross brackets cleanly joining all 4 legs directly beneath the seat!
-      parts.push(
-        tube([vec3(legCoords[0].x, legCoords[0].y, bracketZ), vec3(legCoords[2].x, legCoords[2].y, bracketZ)], 9, vec3(0, 0, 0), frame, { smooth: false }),
-        tube([vec3(legCoords[1].x, legCoords[1].y, bracketZ), vec3(legCoords[3].x, legCoords[3].y, bracketZ)], 9, vec3(0, 0, 0), frame, { smooth: false }),
-        { shape: "torus", r: legRingR, tube: 7, at: vec3(0, seatY, bracketZ - 7), segments: 40, material: frame },
-      );
+      // Four flat under-seat straps, each from a leg's top in to the centre (no ring).
+      legAngles.forEach((deg, k) => {
+        const lc = legCoords[k];
+        parts.push(box(legRingR, 26, 6, vec3(lc.x / 2, seatY + (lc.y - seatY) / 2, seatBottom - 8), frame, deg));
+      });
 
       // Two straight VERTICAL metal tube posts rising from rear of under-seat bracket to back pad!
-      const padH = 178;
-      const padW = w * 0.88;
-      const padThick = 74;
-      const padBotZ = h - padH;
-      const postX = w * 0.27;
+      const padH = 170;
+      const padW = w * 0.98;
+      const padThick = 55;
+      const padR = 0.38 * padH;
+      const padBotZ = h - padH - 3;
+      const postX = w * 0.24;
       const postY = seatY - seatR + 22;
       for (const sx of [-1, 1]) {
         parts.push(cyl(11, padBotZ + 38 - bracketZ, vec3(sx * postX, postY, bracketZ), frame, 11, 16));
@@ -2246,10 +2290,10 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       // Horizontal rear mounting bar tying posts into the under-seat ring
       parts.push(tube([vec3(-postX, postY, bracketZ), vec3(postX, postY, bracketZ)], 9, vec3(0, 0, 0), frame, { smooth: false }));
 
-      // Wide, curved (wrapping forward ~38°) rounded-rectangle upholstered backrest pad!
-      // Positioned right above the seat's rear edge (no gap behind seat, NOT a bolster cylinder!).
+      // Wide, slim, curved (wrapping forward 32°) rounded-rectangle upholstered backrest pad, about the
+      // seat's width, its corners soft. Positioned right above the seat's rear edge.
       const padAt = vec3(0, postY + 20, padBotZ);
-      add("back", ...curvedBackPad(padW, padH, padThick, 38, padAt, backM));
+      add("back", ...curvedBackPad(padW, padH, padThick, 32, padAt, backM, padR));
       break;
     }
 
