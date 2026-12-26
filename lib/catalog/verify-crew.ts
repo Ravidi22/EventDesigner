@@ -10,7 +10,9 @@
 //      crew opens reads), the marketplace and a copy's source, a venue's menu, a supplier's inbox;
 //   2. every catalog, marketplace, supplier and sourcing write refuses crew BY A THROW (one of the
 //      role guards' own), and the database is as it was;
-//   3. crew's one catalog write, the stock count, works and writes that column alone;
+//   3. crew's one catalog write, the stock count, works and writes that column alone — and a
+//      designer's drawer left open on the row does not write its old count back (EVE-192); a
+//      supplier's catalog keeps no count, so a supplier's own row is refused one;
 //   4. crew deletes an event, and the billing-documents refusal is the same for every role;
 //   5. the positive control: every refused write works for a designer and for the owner, and both
 //      read the prices.
@@ -258,6 +260,38 @@ async function main() {
     for (const [who, id] of [["a designer", designer], ["the owner", owner]] as const) {
       const out = await as(id, () => saveStockCount(cloth.id, 40));
       check(`${who} counts the stock too`, worked(out), said(out));
+    }
+
+    // A drawer left open on the row (EVE-192): it holds the count it was opened with, and a save of
+    // another field must not write that count back over the one crew saved in the meantime.
+    console.log("a drawer left open keeps crew's count (EVE-192)");
+    const opened = await as(designer, () => fetchProducts());
+    const stale = isList(opened) ? (opened as Product[]).find((p) => p.id === cloth.id) : undefined;
+    check("the designer's drawer opens on the row, counted 40", stale?.stockQty === 40, said(stale));
+    if (stale) {
+      const recount = await as(crew, () => saveStockCount(cloth.id, 15));
+      check("crew counts 15 while that drawer is open", worked(recount), said(recount));
+      const renamed = await as(designer, () => saveProduct({ ...stale, name: "מפת קטיפה (שם חדש)" }));
+      const [afterRename] = await database.select({ stockQty: products.stockQty, name: products.name }).from(products).where(eq(products.id, cloth.id));
+      check("the stale drawer saves another field: the name lands, and the count stays crew's 15", worked(renamed) && afterRename.name === "מפת קטיפה (שם חדש)" && afterRename.stockQty === 15, said({ renamed, afterRename }));
+      const typed = await as(designer, () => saveProduct({ ...stale, name: "מפת קטיפה (שם חדש)", stockQty: 60 }, { stockChanged: true }));
+      const [afterTyped] = await database.select({ stockQty: products.stockQty }).from(products).where(eq(products.id, cloth.id));
+      check("…and a drawer whose count WAS changed writes it", worked(typed) && afterTyped.stockQty === 60, said({ typed, afterTyped }));
+      const fresh = product("מפה חדשה (בדיקת צוות)", { stockQty: 7 } as Partial<Product>);
+      const created = await as(designer, () => saveProduct(fresh));
+      const [freshRow] = await database.select({ stockQty: products.stockQty }).from(products).where(eq(products.id, fresh.id));
+      check("…while a NEW row is stored with its count, whatever the save says", worked(created) && freshRow?.stockQty === 7, said({ created, freshRow }));
+      const odd = await as(designer, () => (saveProduct as unknown as (...a: unknown[]) => Promise<unknown>)({ ...stale, stockQty: 61 }, { stockChanged: "yes" }));
+      check("a save whose options are no options is refused by a throw", odd instanceof Error, said(odd));
+    }
+
+    // A supplier's catalog keeps no count (keepsStockCount, ./stock-dialog.tsx), and the action says so
+    // too (EVE-192): its own owned row is refused, for the owner as for crew, and the row is as it was.
+    console.log("a supplier keeps no stock count (EVE-192)");
+    for (const [who, id] of [["a supplier's owner", supplierOwner], ["a supplier's crew", supplierCrew]] as const) {
+      const out = await as(id, () => saveStockCount(published[0].id, 9));
+      const [row] = await database.select({ stockQty: products.stockQty }).from(products).where(eq(products.id, published[0].id));
+      check(`${who} is refused a count on the supplier's own row, by a throw`, out instanceof Error && /only a studio's catalog keeps a stock count/.test(out.message) && row.stockQty === null, said({ out, row }));
     }
 
     // ── 4. Crew deletes events; the books still refuse ───────────────────────────────────────────
