@@ -1,13 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type { Product } from "@/lib/catalog/types";
+import type { Product, SaveProductOptions } from "@/lib/catalog/types";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 
 /** What a catalog drawer's `onSave` answers: nothing or true — saved, the drawer closes; false —
  *  refused with nothing more to say; a string — refused, and why. */
 export type DrawerSaveAnswer = void | boolean | string;
-export type DrawerOnSave = (p: Product) => DrawerSaveAnswer | Promise<DrawerSaveAnswer>;
+/** `options` says what the save changed beyond the row itself: its stock count (EVE-192, saveProduct). */
+export type DrawerOnSave = (p: Product, options?: SaveProductOptions) => DrawerSaveAnswer | Promise<DrawerSaveAnswer>;
 
 /** What the drawer says when a save did not take and the screen gave no reason. */
 const SAVE_FAILED = "השמירה נכשלה - השינויים נשארו בטופס. נסו שוב.";
@@ -43,14 +44,14 @@ export function useDrawerExit({ dirty, onSave, onClose }: { dirty: boolean; onSa
     return id;
   };
 
-  const save = async (p: Product) => {
+  const save = async (p: Product, options?: SaveProductOptions) => {
     if (inFlight.current) return;
     inFlight.current = true;
     setError(null);
     setSaving(true);
     let answer: DrawerSaveAnswer;
     try {
-      answer = await onSave(p);
+      answer = await onSave(p, options);
     } catch {
       answer = false;
     }

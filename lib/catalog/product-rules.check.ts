@@ -1,7 +1,7 @@
 // npm run check:product-rules — the self-check of ./product-rules.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { type Product } from "./types";
 import { AISLE_SIZE_MM } from "./aisle";
-import { productProblem, sameDraft, shadeProblem, spareRateFor } from "./product-values";
+import { productProblem, sameDraft, shadeProblem, spareRateFor, stockCountChanged } from "./product-values";
 import { recategorized } from "./product-rules";
 
 // ponytail: self-check — of this file and of ./product-values.ts. Run: npm run check:product-rules
@@ -81,5 +81,11 @@ assert(sameDraft(base, { ...base }), "a copy is the same row");
 assert(sameDraft(base, { ...base, stockQty: undefined, spec: "קטיפה" }), "…a field set to nothing, and one set back, change nothing");
 assert(sameDraft({ ...base, dimensions: { heightMm: 1100, depthMm: 2400, widthMm: 4000 } }, base), "…nor does the order keys were written in");
 assert(!sameDraft(base, { ...base, name: "בר עגול" }) && !sameDraft(base, { ...base, variants: [{ id: "v", name: "זהב" }] }), "a renamed row, or one with a new shade, has changed");
+
+// stockCountChanged (EVE-192): whether the drawer's save carries a count to write. Without it, a save
+// of an existing row keeps the count the database holds, the one crew may have saved meanwhile.
+assert(!stockCountChanged({ stockQty: 40 }, { stockQty: 40 }), "the count it opened with, unchanged: nothing to write");
+assert(!stockCountChanged({ stockQty: undefined }, { stockQty: 0 }) && !stockCountChanged({ stockQty: 0 }, { stockQty: undefined }), "…and 0 is absent, \"not counted\", either way round");
+assert(stockCountChanged({ stockQty: 41 }, { stockQty: 40 }) && stockCountChanged({ stockQty: undefined }, { stockQty: 40 }) && stockCountChanged({ stockQty: 3 }, {}), "a typed count, a cleared one and a first one are each a change");
 
 console.log("product-rules self-check passed");
