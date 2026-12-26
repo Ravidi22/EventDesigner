@@ -411,6 +411,9 @@ export function useShapeEditor(
     if (next !== shapes) editShapes(() => next, id);
     if (next !== shapes || !isNew) setSel([id]);
   };
+  // Escape on a half-drawn outline throws its points away and keeps the drawing on (spec §6: the
+  // digits, then the drawing in progress, then the tool); the next Escape is cancelDrawing's.
+  const clearDrawing = () => partEd.reset({ mode: "draw", outline: [] });
   const cancelDrawing = () => {
     const id = drawingPart && !drawingPart.isNew ? drawingPart.id : null;
     setDrawingPart(null);
@@ -567,6 +570,7 @@ export function useShapeEditor(
     shapesWithDrawing,
     finishDrawing,
     cancelDrawing,
+    clearDrawing,
     closeDrawn,
     shown,
     features,

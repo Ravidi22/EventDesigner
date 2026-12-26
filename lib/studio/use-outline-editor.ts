@@ -680,6 +680,7 @@ export function useOutlineEditor(init: OutlineEditorInit, options?: { enabled?: 
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || isTypingTarget()) return; // a field owns its own Ctrl+Z
+      if (e.defaultPrevented) return; // a drawing tool took it (Ctrl+Z = its last point, lib/studio/draw-keys.ts)
       // By the physical key, as use-history: on a Hebrew layout Ctrl+Z arrives as "ז", and undo
       // while drawing a shape silently did nothing.
       if (isShortcut(e, "z")) {

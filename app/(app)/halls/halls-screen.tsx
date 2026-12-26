@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { SceneToggleButton } from "@/components/scene-toggle-button";
 import { DEFAULT_SETTINGS } from "@/lib/scene/types";
@@ -168,6 +168,7 @@ import { CANVAS_PAGE } from "@/components/page-gutter";
 import { useHistory } from "@/lib/studio/use-history";
 import { isAdditiveClick, isShortcut, isTypingTarget } from "@/lib/keyboard";
 import type { Point } from "@/lib/studio/hall";
+import { closeRefusal } from "@/lib/studio/use-outline-editor";
 import { useViewOnly } from "@/components/view-only";
 
 // Everything one Ctrl+Z has to be able to take back, in one snapshot. The structure and the zones
@@ -360,6 +361,14 @@ export function HallsScreen() {
   // The height each wall drawn from now on takes (the drawing's "קיר חדש" group); null = the room's.
   const [newWallHeightMm, setNewWallHeightMm] = useState<number | null>(null);
   const [runNodeId, setRunNodeId] = useState<string | null>(null); // last corner of the wall run in progress
+  // The run's clicks, newest last (spec §6, EVE-156): each corner, the plan before the click and the
+  // plan the click left (read after its render). Backspace / Ctrl+Z undo the last click only while the
+  // plan is still exactly what it left (K2) — a room named in between is never what gets undone.
+  const runTrail = useRef<{ nodeId: string; before: PlanState; after?: PlanState }[]>([]);
+  useLayoutEffect(() => {
+    const top = runTrail.current[runTrail.current.length - 1];
+    if (top && !top.after && hist.present !== top.before) top.after = hist.present;
+  });
   // The rail's "שרטוט קירות", for the W key — the handler is defined below the effect that reads it.
   const startWallsRef = useRef<() => void>(() => {});
   const [region, setRegion] = useState<Point[] | null>(null); // freehand zone boundary in progress
@@ -1139,6 +1148,13 @@ export function HallsScreen() {
   // a caller that already has the point-to-close-with in hand doesn't need a redundant state update.
   const finishRegion = useCallback(
     (boundary: Point[]) => {
+      // A trace that crosses itself, or has fewer than three points apart, closes nothing: the shape
+      // editor's words say why (spec §6, K5) — Enter, a double-click and the click on the first point alike.
+      const why = closeRefusal(boundary);
+      if (why) {
+        setHint(why);
+        return;
+      }
       // A pool traced by hand asks nothing: it is water, laid as a free surface of that outline.
       if (regionFor === "water") {
         const { structure: next, featureId } = addSurfaceUnder(structure, surfaceFromBoundary(boundary, "water"));
@@ -1185,9 +1201,15 @@ export function HallsScreen() {
         else if (edgePick) setEdgePick(null);
         else if (activeEdge) setActiveEdge(null);
         else if (armedToolId) setArmedToolId(null);
-        else if (region) setRegion(null);
-        else if (runNodeId) setRunNodeId(null);
+        // The drawing in progress, then the tool (spec §6): a trace's points go and the trace stays
+        // armed; the next Escape puts the trace down. A wall run ends; the next puts the walls down.
+        else if (region && region.length) setRegion([]);
+        else if (region) {
+          setRegion(null);
+          setMode("select");
+        } else if (runNodeId) setRunNodeId(null);
         else if (draftZone) setDraftZone(null);
+        else if (mode !== "select") setMode("select");
         else if (handTool) setHandTool(false);
         else setSelection([]);
         return;
@@ -1195,6 +1217,8 @@ export function HallsScreen() {
       if (isTypingTarget()) return;
       // A viewer's keyboard edits nothing — no delete, paste, select-all, nudge or restack.
       if (readOnly) return;
+      // The canvas's length box took its own Enter (it laid the typed point) — not a second finish here.
+      if (e.key === "Enter" && e.defaultPrevented) return;
       if (e.key === "Enter" && mode === "walls" && runNodeId) {
         e.preventDefault();
         setRunNodeId(null);
@@ -1283,7 +1307,23 @@ export function HallsScreen() {
   // against every existing corner — so this only decides what a click *means* in the current mode.
   // Nothing re-rounds that point: a length typed into the canvas's value box arrives exact, and a
   // second snap here would quietly throw those digits away.
-  const onPick = (p: Point) => {
+  /** Backspace, and Ctrl+Z while drawing (spec §6, PlanCanvas onRemoveLastVertex): the trace's last
+   *  point goes; a wall run's last click is undone (K2) and the run goes on from the corner before —
+   *  at its first corner the run ends. */
+  const removeLastPoint = () => {
+    if (region) {
+      if (region.length) setRegion(region.slice(0, -1));
+      return;
+    }
+    if (mode !== "walls" || !runNodeId) return;
+    const trail = runTrail.current;
+    const top = trail[trail.length - 1];
+    runTrail.current = trail.slice(0, -1);
+    if (top?.after && hist.present === top.after) hist.undo();
+    setRunNodeId(runTrail.current[runTrail.current.length - 1]?.nodeId ?? null);
+  };
+
+  const onPick = (p: Point, clicks = 1) => {
     // Calibration owns the click while it is running — before the wall tools, so a stray click
     // during it marks a measurement instead of starting a wall nobody asked for.
     if (calib) {
@@ -1293,6 +1333,12 @@ export function HallsScreen() {
     }
 
     if (region) {
+      // A double-click finishes the trace (spec §6): its first click put the last point, the second
+      // adds none.
+      if (clicks >= 2) {
+        if (region.length >= 3) finishRegion(region);
+        return;
+      }
       // Clicking back near the first vertex closes the boundary, exactly like Enter — the outline
       // tool elsewhere in this canvas already works this way; this is the same affordance for a
       // freehand region. Distance is compared in mm, using a threshold that itself tracks the current
@@ -1306,6 +1352,11 @@ export function HallsScreen() {
     }
 
     if (mode === "walls") {
+      // A double-click ends the run (spec §6, "End an open line"): its first click put the corner.
+      if (clicks >= 2 && runNodeId) {
+        setRunNodeId(null);
+        return;
+      }
       // Clicking an existing corner reuses it rather than stacking a new one on top — this is how
       // walls come to share endpoints, and therefore how enclosed areas ever get detected. A click on
       // a wall's MIDDLE (no corner near) splits that wall there and runs from the new corner — a T,
@@ -1332,6 +1383,8 @@ export function HallsScreen() {
       const fresh = walled.walls.length > withNode.walls.length ? walled.walls[walled.walls.length - 1] : null;
       const nextStructure = fresh && newWallHeightMm ? setWallHeight(walled, fresh.id, newWallHeightMm) : walled;
       editStructure(() => nextStructure);
+      const step = { nodeId, before: hist.present };
+      runTrail.current = runNodeId ? [...runTrail.current, step] : [step];
       setRunNodeId(nodeId);
 
       // A wall that just closed a loop back onto itself created a brand new room — offer to name
@@ -2153,6 +2206,7 @@ export function HallsScreen() {
             selected={[]}
             onSelect={() => setSelection([])}
             onAddVertex={readOnly ? IGNORE_EDIT : onPick}
+            onRemoveLastVertex={readOnly ? undefined : removeLastPoint}
             contextMenuItems={acts ? featureMenuItems : undefined}
             onCloseOutline={() => {}}
             onCancelDraw={() => {

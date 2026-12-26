@@ -131,6 +131,7 @@ export function useHistory<T>(initial: T | (() => T), opts: { keyboard?: boolean
     if (!keyboard) return;
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || isTypingTarget()) return;
+      if (e.defaultPrevented) return; // a drawing tool took it (Ctrl+Z = its last point, lib/studio/draw-keys.ts)
       // By the physical key (lib/keyboard.ts isShortcut): on a Hebrew layout Ctrl+Z arrived as
       // Ctrl+"ז" and undo silently stopped working the moment the designer typed a client's name.
       if (isShortcut(e, "z") && !e.shiftKey) {
