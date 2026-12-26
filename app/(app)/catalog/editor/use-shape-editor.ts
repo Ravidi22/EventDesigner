@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { AlignCenterVertical, BringToFront, Copy, CopyPlus, FlipHorizontal2, FlipVertical2, Frame, Layers, PenLine, SendToBack, Trash2 } from "lucide-react";
 import type { EdgeCurve } from "@/lib/studio/hall";
 import type { History } from "@/lib/studio/use-history";
@@ -17,7 +17,7 @@ import { petalOutline, toFront, toPlan, waveOutline } from "@/lib/element/front"
 import { emptyStructure, type StructureFeature } from "@/lib/venues/structure";
 import { hasSurface } from "@/lib/catalog/textures";
 import { hitsInBox, mergeSelection } from "@/lib/venues/selection";
-import { bridgesIn, closeJoined, closeTargetsAt, curvedEdges, curvedPath } from "@/lib/studio/joins";
+import { bridgesIn, closeJoined, closeTargetsAt, curvedEdges, curvedPath, type JoinedClose } from "@/lib/studio/joins";
 import { planShapeTargets } from "@/lib/catalog/shape-joins";
 import type { Point } from "@/lib/studio/hall";
 import type { ContextMenuItem, MarqueeMode } from "@/components/plan-canvas";
@@ -456,50 +456,80 @@ export function useShapeEditor(
     setDrawingPart(null);
     setSel(id ? [id] : []);
   };
-  // Sides were held to 45° steps while drawing; the close squares what is nearly square (the closing
-  // side is the one the designer never drew) and refuses a self-crossing outline, saying why.
-  const closeDrawn = () => {
-    const why = closeRefusal(partEd.outline);
-    if (why) showHint(why);
-    else partEd.closeOutline();
-  };
 
   // ── Closing along another shape (connected drawings §2–§3, EVE-157) ───────────────────────────
   // The item's other plan shapes (never a pinned or repeated one, DECIDE 20); what the drawing started
   // on; whether it touches one at all (the bar's "צורה חדשה · איחוד" shows from then on) and whether it
   // bridges a second (איחוד by default, DECIDE 7).
   const drawingPlan = !!drawingPart && drawingPart.plane !== "front" && partEd.mode === "draw";
-  const drawTargets = drawingPlan ? planShapeTargets(shapes, drawingPart.id) : [];
-  const drawStarts = drawingPlan && partEd.outline.length ? closeTargetsAt(drawTargets, partEd.outline[0]) : [];
-  const drawUnion = unionPick ?? (drawStarts.length > 0 && bridgesIn(drawTargets, partEd.outline, drawStarts));
+  // Asked once per shapes list, first point and point added — not on every render of the editor (the
+  // plan-canvas rule: `closeTargetsAt` once per first point, EVE-207).
+  const drawingId = drawingPart?.id;
+  const drawTargets = useMemo(() => (drawingPlan && drawingId !== undefined ? planShapeTargets(shapes, drawingId) : []), [drawingPlan, drawingId, shapes]);
+  const drawFirst = drawingPlan ? partEd.outline[0] : undefined;
+  const drawStarts = useMemo(() => (drawFirst ? closeTargetsAt(drawTargets, drawFirst) : []), [drawTargets, drawFirst]);
+  const drawBridges = useMemo(() => drawStarts.length > 0 && bridgesIn(drawTargets, partEd.outline, drawStarts), [drawTargets, partEd.outline, drawStarts]);
+  const drawUnion = unionPick ?? drawBridges;
   const drawFlip = drawFlipAt !== null && drawFlipAt === partEd.outline.length;
-  const drawClose = (p: Point) =>
-    drawingPlan && partEd.outline.length >= 2 && drawStarts.length ? closeJoined(drawTargets, [...partEd.outline, p], { flip: drawFlip, grow: drawUnion, starts: drawStarts }) : null;
+  /** The close a click at `p` makes, and whether it is an איחוד. A piece drawn INSIDE the shape it
+   *  started on grows nothing (closeJoined gives no grow for it): with איחוד picked it closes along the
+   *  shape as a new one, and says so (`inside`), rather than the click silently adding a point (EVE-207). */
+  const drawClose = (p: Point): { close: JoinedClose; union: boolean; inside: boolean } | null => {
+    if (!drawingPlan || partEd.outline.length < 2 || !drawStarts.length) return null;
+    const drawn = [...partEd.outline, p];
+    const close = closeJoined(drawTargets, drawn, { flip: drawFlip, grow: drawUnion, starts: drawStarts });
+    if (close) return { close, union: drawUnion, inside: false };
+    const plain = drawUnion ? closeJoined(drawTargets, drawn, { flip: drawFlip, starts: drawStarts }) : null;
+    return plain && !plain.outside ? { close: plain, union: false, inside: true } : null;
+  };
   /** A click while drawing: back on the shape it started on, the drawing closes ALONG it — a new shape,
-   *  or with איחוד one shape of all it joined; a close that crosses or goes into a shape is refused
-   *  (DECIDE 5). Anywhere else, the next point. */
+   *  or with איחוד one shape of all it joined; a close that crosses, goes into a shape or out of the one
+   *  it started inside is refused (DECIDE 5). Anywhere else, the next point. */
   const addDrawnVertex = (p: Point) => {
-    const close = drawClose(p);
-    if (!close) {
+    const made = drawClose(p);
+    if (!made) {
       partEd.addVertex(p);
       return;
     }
+    const { close, union, inside } = made;
     if (close.refusal) {
-      showHint(close.refusal === "crossed" ? "הקווים חוצים זה את זה - סמנו את הנקודות לפי הסדר" : "קו חדש עובר בתוך צורה קיימת - הציור נסגר רק מבחוץ");
+      showHint(
+        close.refusal === "crossed"
+          ? "הקווים חוצים זה את זה - סמנו את הנקודות לפי הסדר"
+          : close.refusal === "leaves"
+            ? "קו חדש יוצא מהצורה - ציור שמתחיל בפנים נשאר בפנים"
+            : close.against && close.against !== close.on
+              ? "קו חדש עובר בתוך צורה קיימת - סמנו נקודות על הקו שלה כדי ללכת לאורכו"
+              : "קו חדש עובר בתוך צורה קיימת - הציור נסגר רק מבחוץ",
+      );
       return;
     }
     partEd.closeWith(close.outline, curvedEdges(close));
-    setJoined(drawUnion ? { onId: close.on.id, viaIds: close.via.map((t) => t.id), outline: close.outline } : null);
+    setJoined(union ? { onId: close.on.id, viaIds: close.via.map((t) => t.id), outline: close.outline } : null);
     setDrawFlipAt(null);
+    if (inside) showHint("ציור בתוך צורה לא מתאחד איתה - נסגרה צורה חדשה");
   };
   /** The close a click at `p` would make, for the canvas to draw dashed (null: none). */
   const drawClosePreview = drawingPlan && partEd.outline.length >= 2 && drawStarts.length ? (p: Point) => {
-    const c = drawClose(p);
+    const c = drawClose(p)?.close;
     return c && !c.refusal ? curvedPath(c) : null;
   } : undefined;
   const flipDrawClose = () => setDrawFlipAt(drawFlip ? null : partEd.outline.length);
   /** What the drawing bar shows: the choice, once the drawing touches another shape. */
   const drawJoin = drawStarts.length > 0 ? { union: drawUnion, onUnion: (u: boolean) => setUnionPick(u) } : null;
+  // Sides were held to 45° steps while drawing; the close squares what is nearly square (the closing
+  // side is the one the designer never drew) and refuses a self-crossing outline, saying why.
+  const closeDrawn = () => {
+    const why = closeRefusal(partEd.outline);
+    if (why) {
+      showHint(why);
+      return;
+    }
+    partEd.closeOutline();
+    // Enter (or the click on the first point) closes STRAIGHT: an איחוד shown in the bar is not made,
+    // so it says so rather than leaving it to be found out at סיום (EVE-207).
+    if (drawJoin?.union) showHint("נסגרה צורה חדשה - איחוד נעשה כשסוגרים בלחיצה על קו הצורה");
+  };
 
   // ── The canvas's shapes, as the hall plan's features ──────────────────────────────────────────
   const featureOf = (p: ShapePart): StructureFeature => {

@@ -414,12 +414,23 @@ const wide = { markMm: 100, sideMm: 60 };
   assert(Math.abs(area(closeJoined([Rm], inBay)) - 3_000_000) <= 1 && !closeJoined([Rm], inBay)!.outside, "a bay inside the room is the bay");
   assert(Math.abs(area(closeJoined([Rm], inBay, { flip: true })) - 21_000_000) <= 1, "…Tab: the rest of the room");
   assert(closeJoined([Rm], inBay, { grow: true }) === null, "…and a piece inside what it started on grows nothing");
+  assert(closeJoined([Rm], inBay)!.refusal === null && closeJoined([Rm], inBay)!.against === null, "…nor is it refused");
+  // EVE-207: a piece inside the room whose drawn sides go out through the east wall and come back in is
+  // refused too ("leaves"), naming the room — though nothing crosses.
+  const outAndBack = closeJoined([Rm], [{ x: 1000, y: 0 }, { x: 1000, y: 2000 }, { x: 7000, y: 2000 }, { x: 7000, y: 500 }, { x: 5500, y: 500 }, { x: 5500, y: 0 }])!;
+  assert(!outAndBack.outside && outAndBack.refusal === "leaves" && outAndBack.against === Rm, `a piece inside the room that leaves it and comes back is refused (got ${outAndBack.refusal})`);
   // Nothing closes: the ends on two different targets, or no corner off the border (D3).
   assert(closeJoined([Rm], [{ x: 6000, y: 1000 }, { x: 8000, y: 1000 }, { x: 9000, y: 3000 }]) === null, "an end off the room closes nothing");
   assert(closeJoined([Rm], [{ x: 6000, y: 1000 }, { x: 6000, y: 3000 }]) === null, "corners clicked along a wall are only corners");
   // DECIDE 5: crossing sides are refused, and so is a drawn side that goes into the room it is outside of.
   assert(closeJoined([Rm], [{ x: 6000, y: 1000 }, { x: 8000, y: 3000 }, { x: 8000, y: 1000 }, { x: 6000, y: 3000 }])?.refusal === "crossed", "a close whose sides cross is refused");
-  assert(closeJoined([Rm], [{ x: 6000, y: 3000 }, { x: 8000, y: 3000 }, { x: 8000, y: -1000 }, { x: 4000, y: -1000 }, { x: 6500, y: 1500 }, { x: 6000, y: 2000 }])?.refusal === "enters", "a drawn side cutting through the room it joins is refused, though nothing crosses");
+  const through = closeJoined([Rm], [{ x: 6000, y: 3000 }, { x: 8000, y: 3000 }, { x: 8000, y: -1000 }, { x: 4000, y: -1000 }, { x: 6500, y: 1500 }, { x: 6000, y: 2000 }]);
+  assert(through?.refusal === "enters" && through.against === Rm, "a drawn side cutting through the room it joins is refused, though nothing crosses");
+  // EVE-207: what an "enters" names is the drawing actually entered — a column bridged by a piece
+  // drawn inside the room, not the room it started on.
+  const col = outlineTarget({ id: "col", kind: "feature", label: "עמוד", outline: [{ x: 2000, y: 1500 }, { x: 3000, y: 1500 }, { x: 3000, y: 2500 }, { x: 2000, y: 2500 }] });
+  const intoCol = closeJoined([Rm, col], [{ x: 1000, y: 0 }, { x: 2000, y: 2000 }, { x: 2000, y: 1700 }, { x: 3500, y: 1700 }, { x: 4000, y: 0 }])!;
+  assert(!intoCol.outside && intoCol.via[0] === col && intoCol.refusal === "enters" && intoCol.against === col, `a piece inside the room that cuts through a column it bridged names the column (got ${intoCol.refusal}, ${intoCol.against?.id})`);
 
   // Two circles bridged (answer 7, DECIDE 4): p1 on A, q1 and q2 on B (B's near rim between them), p2 on A.
   const disc = { kind: "ellipse" as const, widthMm: 2000, depthMm: 2000 };
@@ -431,6 +442,9 @@ const wide = { markMm: 100, sideMm: 60 };
   const whole = closeJoined([A, B], bridge, { grow: true })!;
   const discArea = (t: JoinTarget) => curvedArea({ outline: t.outline, cubics: t.curves ?? t.outline.map(() => null) });
   assert(piece.on === A && piece.via.length === 1 && piece.via[0] === B && piece.refusal === null, "the bridge closes along A, following B");
+  // …and one whose drawn side runs down through B before following it names B, not A (EVE-207).
+  const throughB = closeJoined([A, B], [{ x: c30, y: -500 }, { x: 3000, y: -1500 }, { x: 3000, y: 1000 }, { x: 3000 - c30, y: 500 }, { x: c30, y: 500 }])!;
+  assert(throughB.outside && throughB.refusal === "enters" && throughB.against === B, `a drawn side through the circle it bridges names that circle (got ${throughB.against?.id})`);
   assert(area(piece) > 0 && area(piece) < 1_268_000, "NEW: the bridge alone, between the near rims");
   const sum = discArea(A) + discArea(B) + area(piece);
   assert(Math.abs(area(whole) - sum) / sum < 0.001, `GROW: one outline, A + B + the bridge (got ${area(whole)}, want ${sum})`);
@@ -442,6 +456,14 @@ const wide = { markMm: 100, sideMm: 60 };
   assert(bridgesIn([A, B], bridge, closeTargetsAt([A, B], bridge[0])), "two clicks in a row on B are a bridge");
   assert(!bridgesIn([A, B], bridge.slice(0, 2), closeTargetsAt([A, B], bridge[0])), "…one click on B is not yet");
   assert(!bridgesIn([Rm], terrace, closeTargetsAt([Rm], terrace[0])), "…and a terrace off its own room bridges nothing");
+}
+
+// EVE-207: a point on a big lopsided bulge is found ON it — the target's box is its control points',
+// which hold the curve; the sampled outline (16 chords to a side) cut the tip short by ~13 mm here.
+{
+  const T = outlineTarget({ id: "bulge", kind: "feature", outline: [{ x: 0, y: 0 }, { x: 10000, y: 0 }, { x: 10000, y: 10000 }, { x: 0, y: 10000 }], edgeCurves: [{ c1: { x: 0, y: -8000 }, c2: { x: 0, y: -3000 } }, null, null, null] });
+  const tip = cubicAt(T.curves![0]!, 0.4); // the bulge's extreme: y′(t) = 0 at t = 0.4, between two samples
+  assert(closeTargetsAt([T], tip).length === 1, `the bulge's tip is on its border (y ${tip.y})`);
 }
 
 console.log("joins: ok");
