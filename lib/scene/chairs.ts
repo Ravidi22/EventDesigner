@@ -1383,34 +1383,66 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       }
 
       if (isChanel) {
-        // Authentic Phoenix nested inner oval with crossed, outward-curling ball-tipped tails!
-        const inRx = ovalRx * 0.64;
-        const inRz = ovalRz * 0.68;
-        const inCz = ovalCz + ovalRz * 0.16;
-        // Trace continuous inner loop starting from lower-left tail, sweeping up and over the top,
-        // crossing over at the bottom, and ending at lower-right tail!
-        const tailPts: Vec3[] = [];
-        const tailNrms: Vec3[] = [];
-        // Left curled tail (bottom-left -> crossing -> up left side -> top -> down right side -> crossing -> bottom-right)
-        const nLoop = 44;
-        for (let i = 0; i <= nLoop; i++) {
-          const t = i / nLoop;
-          // Angle from -120° around top (+90°) all the way to -60° + crossover sweep
-          const a = rad(-128 + t * 436); // sweeps > 360° so bottom ends cross cleanly!
-          const flare = t < 0.12 ? (0.12 - t) * 55 : t > 0.88 ? (t - 0.88) * 55 : 0;
-          const x = (inRx + flare) * Math.cos(a);
-          const z = inCz + inRz * Math.sin(a) - (t < 0.1 || t > 0.9 ? 14 : 0);
-          // Slight y offset at crossing so the two tails overlap cleanly without z-fighting
-          const yOff = t < 0.2 ? 4 : t > 0.8 ? -4 : 0;
-          tailPts.push(vec3(x, rakeY(z) + yOff, z));
-          const nx = Math.cos(a) / inRx;
-          const nz = Math.sin(a) / inRz;
-          const nl = Math.hypot(nx, nz) || 1;
-          tailNrms.push(vec3(nx / nl, 0, nz / nl));
+        // QA cycle 4, KB-5 (spec kiss-shape-B, "025 Chanel, the inner oval"): ONE rod from a ball at the
+        // lower left, sagging in to an X at the bottom centre, up the right side (widest at 0.65 of the
+        // outer half-width), over the top just under the outer band, down the left side, through the X
+        // again and out, sagging, to a ball at the lower right. (u, v) in units of the outer half-width
+        // and half-height about its centre.
+        const inTopV = (ovalRz - bandW / 2 - 11) / ovalRz; // the loop's top, tangent under the band
+        const inCv = 0.26;
+        const inRv = inTopV - inCv;
+        const ell = (deg: number): [number, number] => [0.65 * Math.cos(rad(deg)), inCv + inRv * Math.sin(rad(deg))];
+        // The ellipse from 20° under its right waist over the top to 20° under its left, its points set
+        // about as far apart as the rest (close-set points beside a long span bent the curve into a corner).
+        const loop: [number, number][] = [-20, 15, 50, 90, 130, 165, 200].map(ell);
+        const ctrl: [number, number][] = [[-0.8, -0.36], [-0.4, -0.46], [0, -0.4], ...loop, [0, -0.4], [0.4, -0.46], [0.8, -0.36]];
+        const P = ctrl.map(([u, v]) => ({ x: u * ovalRx, z: ovalCz + v * ovalRz }));
+        // Centripetal Catmull-Rom through the points, ~6 mm a step, the ends extended straight.
+        const path: { x: number; z: number; k: number }[] = [];
+        const at = (i: number) => (i < 0 ? { x: 2 * P[0].x - P[1].x, z: 2 * P[0].z - P[1].z } : i >= P.length ? { x: 2 * P[P.length - 1].x - P[P.length - 2].x, z: 2 * P[P.length - 1].z - P[P.length - 2].z } : P[i]);
+        for (let i = 0; i < P.length - 1; i++) {
+          const p0 = at(i - 1);
+          const p1 = at(i);
+          const p2 = at(i + 1);
+          const p3 = at(i + 2);
+          const dt = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.max(1e-3, Math.sqrt(Math.hypot(b.x - a.x, b.z - a.z)));
+          const t1 = dt(p0, p1);
+          const t2 = t1 + dt(p1, p2);
+          const t3 = t2 + dt(p2, p3);
+          const n = Math.max(2, Math.ceil(Math.hypot(p2.x - p1.x, p2.z - p1.z) / 6));
+          for (let s = 0; s < n; s++) {
+            const t = t1 + ((t2 - t1) * s) / n;
+            const L = (a: { x: number; z: number }, b: { x: number; z: number }, ta: number, tb: number) => {
+              const f = (t - ta) / (tb - ta);
+              return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f };
+            };
+            const a1 = L(p0, p1, 0, t1);
+            const a2 = L(p1, p2, t1, t2);
+            const a3 = L(p2, p3, t2, t3);
+            const b1 = L(a1, a2, 0, t2);
+            const b2 = L(a2, a3, t1, t3);
+            const c = L(b1, b2, t1, t2);
+            path.push({ x: c.x, z: c.z, k: i + s / n });
+          }
         }
+        path.push({ x: P[P.length - 1].x, z: P[P.length - 1].z, k: P.length - 1 });
+        // The two passes through the X sit 4 mm apart in depth, easing back to the band's plane by the
+        // first loop point after the X.
+        const cross1 = 2;
+        const lastLoop = P.length - 4; // the loop's last point; the X is the next
+        const yOffAt = (k: number) => (k <= cross1 ? 4 : k < cross1 + 1 ? 4 * (cross1 + 1 - k) : k >= lastLoop + 1 ? -4 : k > lastLoop ? -4 * (k - lastLoop) : 0);
+        const tailPts = path.map((q) => vec3(q.x, rakeY(q.z) + yOffAt(q.k), q.z));
+        const tailNrms = path.map((q, i) => {
+          const a = path[Math.max(0, i - 1)];
+          const b = path[Math.min(path.length - 1, i + 1)];
+          const tx = b.x - a.x;
+          const tz = b.z - a.z;
+          const l = Math.hypot(tx, tz) || 1;
+          return vec3(tz / l, 0, -tx / l);
+        });
         parts.push(mouldedBand(tailPts, tailNrms, 22, 18, frame, false));
-        // Two small ball terminals at the crossed curled tail tips!
-        parts.push(sphere(13, tailPts[0], frame), sphere(13, tailPts[tailPts.length - 1], frame));
+        // Ball terminals (r 17, about 1.1 × the band's width across).
+        parts.push(sphere(17, tailPts[0], frame), sphere(17, tailPts[tailPts.length - 1], frame));
       }
 
       if (isDiamond) {
