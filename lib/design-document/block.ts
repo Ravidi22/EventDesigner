@@ -23,7 +23,7 @@ import { seatSides, seatsAround, type ChairSize, type Seat } from "../studio/sea
 import { flatRing, inradiusOf, labelAnchor, signedDistance } from "../studio/label-anchor";
 import { polysGap } from "../studio/proximity";
 import { footprintSpine, pointAlong, spineLength, spineParam } from "../studio/spine";
-import { unionShapes } from "../studio/stage-draw";
+import { UNION_TESTS_MAX, unionShapes, unionTestsMade } from "../studio/stage-draw";
 import { cleanBorder } from "../catalog/border";
 import { sameCloth as sameClothSpec } from "../catalog/cloth";
 
@@ -277,14 +277,23 @@ export const blockUnionCount = () => unionsAsked;
 
 /** The members' rings as one (see above). */
 function tablesAsOne(rings: Point[][]): { outline: Point[] } | null {
-  const union = (shapes: { outline: Point[] }[], snap: number, opts?: { strictSeams: boolean }) => (unionsAsked++, unionShapes(shapes, snap, opts));
+  // A corner that is no number makes no outline (EVE-201): a block of such rings asks for nothing.
+  if (!rings.every((r) => r.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)))) return null;
+  // Every union this block asks shares ONE cap (EVE-201): a retry gets only the tests the unions
+  // before it left, so a block costs at most UNION_TESTS_MAX however many times it asks.
+  const cap = unionTestsMade() + UNION_TESTS_MAX;
+  const union = (shapes: { outline: Point[] }[], snap: number, opts?: { strictSeams: boolean }) => {
+    const left = cap - unionTestsMade();
+    return left > 0 ? (unionsAsked++, unionShapes(shapes, snap, { ...opts, maxTests: left })) : null;
+  };
   const again = (shapes: { outline: Point[] }[]) => union(shapes, 1, { strictSeams: true }) ?? union(shapes, 6, { strictSeams: true });
   const shapes = rings.map((outline) => ({ outline }));
   const walls = wallsOf(rings);
+  const spent = () => unionTestsMade() >= cap;
   let u = union(shapes, 6);
-  if (!u && worthAsking(rings, walls)) {
+  if (!u && !spent() && worthAsking(rings, walls)) {
     u = again(shapes);
-    if (!u) {
+    if (!u && !spent()) {
       const fill = slitFillers(rings, walls);
       if (fill.length && fill.length <= FILL_MAX) {
         const filled = [...shapes, ...fill.map((outline) => ({ outline }))];

@@ -673,8 +673,10 @@ export function shapeRect(widthMm: number, depthMm: number, shape: RectShape): S
  *  seam test dearer), so a union stops within about 2 to 12 ms on the machine this was measured on,
  *  under a frame. What a designer's block makes is far below it: two 240×120s end to end 74, a 6×5
  *  grid 5,830, ten rounds kissing in a row with a 240×120 14,153, thirty kissing 43,675, thirty
- *  pushed 2 cm into each other 73,657. What reaches it is forty tables piled on one spot. The
- *  reasoning, docs/decisions/studio-sketch.md (EVE-201); check:block and check:stage-draw count. */
+ *  pushed 2 cm into each other 73,657. What reaches it is forty tables piled on one spot. A block
+ *  that asks several unions for its one outline shares ONE cap among them (`maxTests`, handed on by
+ *  tablesAsOne in block.ts). The reasoning, docs/decisions/studio-sketch.md (EVE-201); check:block
+ *  and check:stage-draw count. */
 export const UNION_TESTS_MAX = 200_000;
 let testsMade = 0;
 /** How many tests every union so far has made, all told (the checks count them). */
@@ -699,8 +701,11 @@ export interface ShapeOutline {
  * of line (its middle within `tolMm` of the other's CORNER) is taken for a seam and dropped, and the
  * loop does not close: two tables 7 to 12 mm out of line made no outline at a 6 mm tolerance, while
  * 0 to 6 and 13 and more did. Off by default: the stages and the rugs keep the reading they have.
+ *
+ * `maxTests` (EVE-201): the tests this union may make before it gives up, UNION_TESTS_MAX unless
+ * the caller has fewer left — a block that asks several unions for one outline shares one cap.
  */
-export function unionShapes(shapes: readonly ShapeOutline[], tolMm = 2, opts?: { strictSeams?: boolean }): { outline: Point[]; smooth: number[] } | null {
+export function unionShapes(shapes: readonly ShapeOutline[], tolMm = 2, opts?: { strictSeams?: boolean; maxTests?: number }): { outline: Point[]; smooth: number[] } | null {
   type V = { x: number; y: number; smooth: boolean };
   const same = (a: Point, b: Point, d = 0.5) => Math.abs(a.x - b.x) <= d && Math.abs(a.y - b.y) <= d;
   // Each outline wound the same way (positive area), its smooth corners carried on the points.
@@ -737,7 +742,8 @@ export function unionShapes(shapes: readonly ShapeOutline[], tolMm = 2, opts?: {
   };
   const apart = (a: Box, b: Box, gap: number) => a.x0 > b.x1 + gap || b.x0 > a.x1 + gap || a.y0 > b.y1 + gap || b.y0 > a.y1 + gap;
   const outside = (p: Point, b: Box, gap: number) => p.x < b.x0 - gap || p.x > b.x1 + gap || p.y < b.y0 - gap || p.y > b.y1 + gap;
-  const cap = testsMade + UNION_TESTS_MAX;
+  const allowed = opts?.maxTests ?? UNION_TESTS_MAX;
+  const cap = testsMade + (allowed < UNION_TESTS_MAX ? Math.max(0, allowed) : UNION_TESTS_MAX); // NaN: the full cap
   // The outlines each one can reach, in order. The snap (1) moves a corner at most tolMm in x and
   // in y, and every later test (2, 3) reaches tolMm past an outline: so two outlines whose boxes, as
   // they stand before the snap, are more than 3·tolMm apart (+1 mm for the sums) never meet.
