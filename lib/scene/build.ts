@@ -130,10 +130,12 @@ export function joinedFor(join: RugJoin, p: Placement): NonNullable<ItemContext[
   const t = (-(p.rotation || 0) * Math.PI) / 180;
   const c = Math.cos(t);
   const s = Math.sin(t);
+  // Into the lead's own frame — back across its mirror too, which its transform puts on again (EVE-184).
+  const m = p.mirrored ? -1 : 1;
   const outline = join.outline.map((q) => {
     const dx = q.x - p.position.x;
     const dy = q.y - p.position.y;
-    return { x: dx * c - dy * s, y: dx * s + dy * c };
+    return { x: m * (dx * c - dy * s), y: dx * s + dy * c };
   });
   return { lead: true, outline, narrowMm: join.narrowMm, ...(join.border ? { border: join.border } : {}) };
 }

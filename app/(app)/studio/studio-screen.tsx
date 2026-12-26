@@ -3836,7 +3836,7 @@ export function StudioScreen({
     if (!size?.widthMm || !size.depthMm) return;
     const side = Math.min(size.widthMm, size.depthMm);
     const shape = form === "round" ? ellipseOutline(side, side) : ellipseOutline(size.widthMm, size.depthMm);
-    act({ type: "setPlacementOutline", id, shape });
+    act({ type: "setPlacementOutline", id, shape, ownFrame: true });
   };
   /** A picture uploaded onto a rug as its PRINT (EVE-129, lib/studio/rug-print.ts): laid centred at 60%
    *  of the rug the first time; a replacement lies where the old one did, at its width, with its own
@@ -6841,7 +6841,7 @@ export function StudioScreen({
               drag({ type: "movePlacement", id, position });
             }}
             onBowPlacement={(id, bows) => drag({ type: "setPlacementBows", id, bows })}
-            onOutlinePlacement={(id, shape, position, rotation) => drag({ type: "setPlacementOutline", id, shape, position, rotation })}
+            onOutlinePlacement={(id, shape, position, rotation) => drag({ type: "setPlacementOutline", id, shape, position, rotation, ownFrame: true })}
             onPrintPlacement={(id, print) => drag({ type: "setPlacementPrint", id, print })}
             onCornerPlacement={(id, corners) => drag({ type: "setPlacementCorners", id, corners })}
             onSpanPlacement={(id, span) => drag({ type: "setPlacementSpan", id, span })}

@@ -164,7 +164,10 @@ export type Action =
   // (EVE-127; lib/studio/rug-shape.ts layRugOutline) — or, with null, made the rectangle again. The
   // outline is in the rug's own frame about `position` (which it may move, with `rotation`, for a
   // shape drawn in the room); it is recentred on its box, and the rug stands where it was drawn.
-  | { type: "setPlacementOutline"; id: string; shape: { outline: Point[]; edgeCurves?: (EdgeCurve | null)[]; holes?: Point[][] } | null; position?: Point; rotation?: number }
+  // `ownFrame`: the outline is the rug's OWN, in its unmirrored frame (a free rug's side bent on the
+  // plan, a form picked), so a mirrored rug stays mirrored (EVE-184); absent, it is laid the way it
+  // was drawn in the room and the mirror goes (layRugOutline).
+  | { type: "setPlacementOutline"; id: string; shape: { outline: Point[]; edgeCurves?: (EdgeCurve | null)[]; holes?: Point[][] } | null; position?: Point; rotation?: number; ownFrame?: boolean }
   // A rug's PRINT laid, moved, sized or turned — or, with null, taken off (EVE-129; lib/studio/rug-print.ts).
   | { type: "setPlacementPrint"; id: string; print: RugPrint | null }
   // An uploaded picture put into the rug's CURRENT print (url and proportion only), or `first` laid
@@ -900,7 +903,9 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
       let changed = false;
       const placements = doc.placements.map((p) => {
         if (p.id !== action.id) return p;
-        const laid = layRugOutline(p, action.shape, action.position, action.rotation);
+        let laid = layRugOutline(p, action.shape, action.position, action.rotation);
+        // A shape given in its own frame keeps its mirror (EVE-184): the side bent is the side seen.
+        if (laid !== p && action.ownFrame && p.mirrored && !laid.mirrored) laid = { ...laid, mirrored: true };
         // Its print stays on it, whatever its new shape (lib/studio/rug-print.ts withPrintHeld).
         const next = laid !== p ? withPrintHeld(laid) : laid;
         if (next !== p) changed = true;

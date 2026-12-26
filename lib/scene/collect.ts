@@ -55,6 +55,37 @@ export interface ItemBuild {
 
 export const emptyBuild = (material: MaterialRef): ItemBuild => ({ parts: [], material, instanced: [], emitters: [] });
 
+/** Does this material carry a PICTURE — the designer's `image` (stretched or tiled) or a fabric photo
+ *  pattern: something printed on one face, which a mirror must never turn backwards? */
+const hasPicture = (m: MaterialRef | undefined): boolean => !!m && (!!m.image?.url || (m.pattern?.kind === "image" && !!m.pattern.url));
+
+const flipped = (m: MaterialRef): MaterialRef => (hasPicture(m) ? { ...m, pictureFlipped: true } : m);
+
+/** A PICTURE NEVER READS MIRRORED (EVE-184, Ravid 2026-12-26). A mirrored thing — a rug, a table, a
+ *  stage, a backdrop, any item (`Placement.mirrored`, or a mirrored frame it stands in) — is drawn
+ *  with a mirrored transform, which turns its SHAPE over (a half-moon rug's curve to the other side)
+ *  and, with it, every picture laid on it: lettering read backwards. A picture is printed on one face,
+ *  so its instances that stand mirrored get their pictures' materials marked `pictureFlipped`, and the
+ *  viewer lays those UVs flipped across (components/scene/scene-geometry.ts) — the shape stays
+ *  mirrored, the picture reads as it was printed. A body standing both ways is split in two, the
+ *  mirrored half under `<id>|read`. Every body passes here, whatever built it. Bodies with no
+ *  picture, or no mirrored instance, are the same objects. */
+export function readRight(bodies: readonly BodyNode[]): BodyNode[] {
+  const out: BodyNode[] = [];
+  for (const b of bodies) {
+    if (!b.instances.some((t) => t.mirrored) || !(hasPicture(b.material) || b.parts.some((p) => hasPicture(p.material)))) {
+      out.push(b);
+      continue;
+    }
+    const plain = b.instances.filter((t) => !t.mirrored);
+    const mirrored = b.instances.filter((t) => t.mirrored);
+    const turned: BodyNode = { ...b, material: flipped(b.material), parts: b.parts.map((p) => (p.material && hasPicture(p.material) ? { ...p, material: flipped(p.material) } : p)), instances: mirrored };
+    if (plain.length) out.push({ ...b, instances: plain }, { ...turned, id: `${b.id}|read` });
+    else out.push(turned);
+  }
+  return out;
+}
+
 export class SceneCollector {
   private readonly oneOffs: BodyNode[] = [];
   private readonly shared = new Map<string, BodyNode>();
@@ -116,7 +147,7 @@ export class SceneCollector {
   }
 
   nodes(): SceneNode[] {
-    return [...this.oneOffs, ...this.shared.values(), ...this.emitters, ...this.labels];
+    return [...readRight(this.oneOffs), ...readRight([...this.shared.values()]), ...this.emitters, ...this.labels];
   }
 
   stats(): { bodies: number; instances: number; emitters: number } {
