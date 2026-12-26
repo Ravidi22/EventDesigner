@@ -191,6 +191,7 @@
     "check:flowers": "tsx lib/catalog/flowers.check.ts",
     "check:vessel": "tsx lib/catalog/vessel.check.ts",
     "check:variant-refs": "tsx lib/catalog/variant-refs.check.ts",
+    "check:product-copy": "tsx lib/catalog/product-copy.check.ts",
     "check:product-rules": "tsx lib/catalog/product-rules.check.ts",
     "check:price-strip": "tsx lib/catalog/price-strip.check.ts",
     "check:composition": "tsx lib/catalog/composition.check.ts",
