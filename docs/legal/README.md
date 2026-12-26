@@ -33,9 +33,9 @@ and must not be published before a lawyer has read them.
    documents are kept, notice days before charging / before changing the terms, the court's city, the
    accessibility coordinator (name, phone, email), the reply time for accessibility requests, the audit
    date and what it covered.
-2. **Where the data sits** — `subprocessors` was filled 2026-12-26 (Vercel, Neon, Cloudflare, Resend,
-   Google). `dataRegion` is still owed: the app runs in Frankfurt (`vercel.json`), and the regions of
-   the Neon project, the R2 bucket and the Resend domain are read in those three accounts.
+2. **Where the data sits** — done 2026-12-26: `subprocessors` and `dataRegion` are filled, read in each
+   service's own account. Resend SENDS from Ireland but stores mail in the US, so the text may not say
+   "all in the EU". Moving any of the services to another region changes `dataRegion`.
 3. **A lawyer** (Israeli privacy law) reads all three texts and answers the notes in them
    (`npm run legal:export` puts them at the top of the file). Among them: the
    controller/processor wording after Amendment 13, whether a privacy officer is required, whether the
