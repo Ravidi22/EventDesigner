@@ -917,9 +917,8 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
       let changed = false;
       const placements = doc.placements.map((p) => {
         if (p.id !== action.id) return p;
-        let laid = layRugOutline(p, action.shape, action.position, action.rotation);
-        // A shape given in its own frame keeps its mirror (EVE-184): the side bent is the side seen.
-        if (laid !== p && action.ownFrame && p.mirrored && !laid.mirrored) laid = { ...laid, mirrored: true };
+        // A shape given in its own frame keeps its mirror, carried by its mirrored box (EVE-184).
+        const laid = layRugOutline(p, action.shape, action.position, action.rotation, action.ownFrame);
         // Its print stays on it, whatever its new shape (lib/studio/rug-print.ts withPrintHeld).
         const next = laid !== p ? withPrintHeld(laid) : laid;
         if (next !== p) changed = true;

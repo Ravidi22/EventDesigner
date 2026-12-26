@@ -3,6 +3,7 @@ import { emptyDocument, type Placement } from "@/lib/design-document/types";
 import { apply as applyAction } from "@/lib/design-document/actions";
 import { cleanPrint, holdOnRug, newPrint, printClip, printCorners, printDepthMm, printUrlOk, rugLocalOutline } from "./rug-print";
 import { ellipseOutline } from "./rug-shape";
+import { rugInRoom } from "./rug-join";
 import { printBody } from "@/lib/scene/rug-print";
 import { buildScene } from "@/lib/scene/build";
 import { fixtureInput } from "@/lib/scene/fixture";
@@ -168,6 +169,20 @@ console.log("rug-print: ok");
   const d0 = { ...emptyDocument(), placements: [free] };
   const bent = applyAction(d0, { type: "setPlacementOutline", id: "r", shape: { outline: free.outline!, edgeCurves: [{ c1: { x: -500, y: -1400 }, c2: { x: 500, y: -1400 } }, null, null] }, position: free.position, rotation: 0, ownFrame: true }) as { placements: Placement[] };
   assert(bent !== d0 && bent.placements[0].mirrored === true && bent.placements[0].print?.xMm === 600, "a mirrored rug's side bent on the plan keeps its mirror and its print");
+  // An UNEVEN bend moves the box round the curves (its cx), and the rug is recentred on it: a mirrored
+  // rug is carried by that centre AS MIRRORED, so nothing but the bent side moves in the room — every
+  // corner stays where it was (PR #169's review: carried unmirrored, it slid sideways by 2·cx).
+  const turned = { ...free, position: { x: 4000, y: -1500 }, rotation: 30 } as Placement;
+  const before = rugInRoom(turned, turned.sizeMm!);
+  const outward = [null, { c1: { x: 3000, y: 1167 }, c2: { x: 2500, y: 1833 } }, null];
+  const dT = { ...emptyDocument(), placements: [turned] };
+  const unevenly = (applyAction(dT, { type: "setPlacementOutline", id: "r", shape: { outline: turned.outline!, edgeCurves: outward }, position: turned.position, rotation: 30, ownFrame: true }) as { placements: Placement[] }).placements[0];
+  const after = rugInRoom(unevenly, unevenly.sizeMm!);
+  const moved = before.map((q) => Math.min(...after.map((r) => Math.hypot(r.x - q.x, r.y - q.y))));
+  assert(
+    unevenly.mirrored === true && Math.abs(unevenly.outline![0].x - turned.outline![0].x) > 100 && moved.every((d) => d < 1),
+    `a mirrored rug bent unevenly stays where it was: its corners do not move in the room (moved ${moved.map((d) => d.toFixed(0)).join(", ")} mm)`,
+  );
   const drawn = applyAction(d0, { type: "setPlacementOutline", id: "r", shape: { outline: [{ x: 0, y: 0 }, { x: 2000, y: 0 }, { x: 0, y: 1500 }] }, position: { x: 0, y: 0 }, rotation: 0 }) as { placements: Placement[] };
   assert(!drawn.placements[0].mirrored, "an outline drawn anew in the room is laid as drawn: no mirror");
   console.log("rug-print (mirrored, plan): ok");

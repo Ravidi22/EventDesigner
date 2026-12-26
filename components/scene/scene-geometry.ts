@@ -1435,7 +1435,8 @@ const isStretched = (ref: MaterialRef) => ref.image?.fit === "stretch";
  *  readRight; EVE-184): the instance's mirror turns it back, so the picture reads as it was printed
  *  while the shape stays mirrored. A mirror reverses every face's handedness, so u alone runs the
  *  other way on all of them — a top seen from above, a panel's face seen from its front, an edge:
- *  1 − u for a picture stretched once over 0..1, −u for one tiled in metres. */
+ *  1 − u for a picture stretched once over 0..1, −u for one tiled in metres. Out of scope (their
+ *  pictures are not read across): a cylinder's caps, a patterned torus, a tiled part turned in its body. */
 function flipPictureUv(pieces: readonly BufferGeometry[], stretched: boolean): void {
   for (const g of pieces) {
     const uv = g.getAttribute("uv");

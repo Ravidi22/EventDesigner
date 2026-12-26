@@ -81,4 +81,10 @@ for (const s of el.platforms) for (const c of s.outline) for (const dx of [-1.5,
 for (let x = -4000; x <= 33000; x += 250) for (let y = -6000; y <= 6000; y += 250) probes.push({ x, y });
 const offRug = (p: Point) => !(p.x >= -3001 && p.x <= 1 && p.y >= -1001 && p.y <= 1001);
 for (const p of probes.filter(offRug)) assert(el.floorZ(p) === brute(p), `floorZ asks the box first and answers as the polygons do (${p.x}, ${p.y})`);
+// A MIRRORED rug lies mirrored, as the room and the plan draw it (EVE-184): its bowed side is on the
+// other side, and a thing standing there stands on the rug.
+const bowed = (mirrored: boolean) =>
+  elevationOf({ ...doc, placements: [{ ...floor("bow", "rug", 0, 20000), bows: [0, 0.25, 0, 0], ...(mirrored ? { mirrored: true } : {}) }] }, { nodes: [], walls: [], entrances: [], features: [] });
+assert(bowed(false).floorUnder(square(1800, 20000, 200)) === RUG_MM && bowed(false).floorUnder(square(-1800, 20000, 200)) === 0, "a rug bowed on its right lifts what stands on the bow");
+assert(bowed(true).floorUnder(square(-1800, 20000, 200)) === RUG_MM && bowed(true).floorUnder(square(1800, 20000, 200)) === 0, "a MIRRORED bowed rug lifts what stands on its bow, now on its left");
 console.log("scene elevation ok");
