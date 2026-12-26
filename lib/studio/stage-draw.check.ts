@@ -1,6 +1,6 @@
 // npm run check:stage-draw — the self-check of ./stage-draw.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { Point } from "@/lib/design-document/types";
-import { areaOf, bowFront, cleanOutline, constrainNext, cornerAngle, deg, ellipseArea, firstSideAngles, halfRoundArea, laterSideAngles, lockAngle, moveVertex, pushSide, rad, removeVertex, roundCorners, selfIntersects, setCornerAngle, setSideLength, shapeRect, splitSide, squareUp, stickBoxes, typedSideLength, unionOutline, unionShapes, wallFrameDeg } from "./stage-draw";
+import { areaOf, bowFront, cleanOutline, constrainNext, cornerAngle, deg, ellipseArea, firstSideAngles, halfRoundArea, laterSideAngles, lockAngle, moveVertex, pushSide, rad, removeVertex, roundCorners, selfIntersects, setCornerAngle, setSideLength, shapeRect, splitSide, squareUp, stickBoxes, typedSideLength, UNION_TESTS_MAX, unionOutline, unionShapes, unionTestsMade, wallFrameDeg } from "./stage-draw";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -185,6 +185,26 @@ assert(fewer.outline.length === 5 && fewer.front === 0, "a corner taken away joi
   assert(unionShapes([{ outline: rect(0, 0, 2000, 2000) }, { outline: rect(2000, 2000, 2000, 2000) }]) === null, "…nor two that meet only at a corner");
   const frame = [rect(0, 0, 6000, 1000), rect(0, 5000, 6000, 1000), rect(0, 0, 1000, 6000), rect(5000, 0, 1000, 6000)].map((outline) => ({ outline }));
   assert(unionShapes(frame) === null, "…nor four round a hole");
+  // WHAT IT COSTS (EVE-201), counted, never timed. A point that is not a number is no outline, and
+  // no test is made on it: NaN used to "cross" every edge of every other outline.
+  const tests = <T>(f: () => T) => {
+    const before = unionTestsMade();
+    return { out: f(), n: unionTestsMade() - before };
+  };
+  const nan = tests(() => unionShapes([{ outline: rect(0, 0, 2000, 2000) }, { outline: [{ x: NaN, y: 0 }, { x: 1000, y: NaN }, { x: 500, y: 900 }] }]));
+  assert(nan.out === null && nan.n === 0, `an outline with a NaN corner is no outline, and costs no test (${nan.n})`);
+  // Outlines that cannot meet are never tested against each other: two stages apart cost their boxes.
+  const far = tests(() => unionShapes([{ outline: rect(0, 0, 2000, 2000) }, { outline: rect(5000, 0, 2000, 2000) }]));
+  assert(far.out === null && far.n === 4, `two stages apart: one box against the other, nothing more (${far.n})`);
+  // …and of a row that meet, each only against its neighbours: twenty 2×2 m stages flush in a row
+  // cost about 1,700 tests (all against all, they cost over 30,000).
+  const row = tests(() => unionShapes(Array.from({ length: 20 }, (_, i) => ({ outline: rect(i * 2000, 0, 2000, 2000) }))));
+  assert(!!row.out && row.out.outline.length === 4 && row.n <= 2500, `twenty stages flush in a row: one 40×2 m rectangle, each tested against its neighbours only (${row.n} tests)`);
+  // THE CAP: past UNION_TESTS_MAX tests the union gives up — null, as if the outlines stood apart.
+  // Twenty-four discs on one spot test every corner against every edge.
+  const pile = Array.from({ length: 24 }, (_, i) => ({ outline: discPts.map((q) => ({ x: q.x, y: q.y + i * 0.01 })), smooth: discPts.map((_, k) => k) }));
+  const piled = tests(() => unionShapes(pile, 6));
+  assert(piled.out === null && piled.n > UNION_TESTS_MAX && piled.n <= UNION_TESTS_MAX + 200, `twenty-four discs on one spot: the union gives up at the cap (${piled.n} tests)`);
   // Flush within a couple of millimetres, as stages pushed together are.
   const flush = unionShapes([{ outline: rect(0, 0, 3000, 2000) }, { outline: rect(3001, 0, 3000, 2000) }]);
   assert(!!flush && flush.outline.length === 4, "stages flush to a millimetre are one rectangle");
