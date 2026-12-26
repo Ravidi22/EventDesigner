@@ -15,6 +15,7 @@ import { withRail, type Rail } from "../studio/rail";
 import { cleanBorder, sameBorder, type Border } from "../catalog/border";
 import { CLOTH_PARTS, patchCloth, sameCloth as sameClothSpec, type ClothPart, type ClothSpec } from "../catalog/cloth";
 import { cleanAisle, type AislePlacement } from "../catalog/aisle";
+import { cleanPlacedHeight } from "./placed-size";
 
 /** Two small plain objects, key order aside. */
 const sameJson = (x: object, y: object) => {
@@ -151,6 +152,10 @@ export type Action =
   // null = back to the catalog's size — the field goes, rather than a copy of the catalog's number
   // staying behind to go stale the day the catalog row is edited.
   | { type: "resizePlacement"; id: string; sizeMm: { widthMm: number; depthMm: number } | null }
+  // How tall THIS copy is (Placement.heightMm, EVE-177 — ./placed-size.ts `heightEdit` builds the
+  // number): whole centimetres; null = back to its catalog row's height, the field gone. One field
+  // typed, one entry; the same height again is no edit.
+  | { type: "setPlacementHeight"; id: string; heightMm: number | null }
   // A rug's sides curved (Placement.bows). null, or every side straight, takes the field away.
   | { type: "setPlacementBows"; id: string; bows: [number, number, number, number] | null }
   // A rug's corners rounded (Placement.corners). null, or every corner square, takes the field away.
@@ -810,6 +815,15 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
           return rest;
         }),
       };
+    case "setPlacementHeight": {
+      const h = cleanPlacedHeight(action.heightMm);
+      const p = doc.placements.find((x) => x.id === action.id);
+      if (!p || (p.heightMm ?? null) === h) return doc;
+      const { heightMm: _old, ...rest } = p;
+      void _old;
+      const next: Placement = h === null ? rest : { ...rest, heightMm: h };
+      return { ...doc, placements: doc.placements.map((x) => (x.id === action.id ? next : x)) };
+    }
     case "setPlacementBows":
       return {
         ...doc,

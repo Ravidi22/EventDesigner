@@ -22,6 +22,7 @@ import type { Point } from "@/lib/studio/hall";
 import type { Placement } from "@/lib/design-document/types";
 import type { Product } from "@/lib/catalog/types";
 import { sizedFootprint } from "@/lib/studio/footprint";
+import { placedHeightMm } from "@/lib/design-document/placed-size";
 import { footprintPolygons } from "@/lib/studio/proximity";
 import { polygonAreaMm2 } from "@/lib/studio/geometry";
 import { pointInPolygon } from "./faces";
@@ -96,7 +97,8 @@ export function roofAt(
 }
 
 /** A sketch's hired pergolas (rows of the `pergolas` category standing on the floor) as covers: each
- *  at the size it was stretched to, turned, mirrored and drawn at its scale, at its row's height. */
+ *  at the size it was stretched to, turned, mirrored and drawn at its scale, at its height (the copy's
+ *  own, EVE-177, else its row's). */
 export function sketchPergolas(placements: readonly Placement[], productOf: (variantId: string) => Product | undefined): PergolaCover[] {
   const out: PergolaCover[] = [];
   for (const p of placements) {
@@ -104,7 +106,7 @@ export function sketchPergolas(placements: readonly Placement[], productOf: (var
     const product = productOf(p.variantId);
     if (!product || !isPergolaRow(product)) continue;
     const [outline] = footprintPolygons(sizedFootprint(product, p.sizeMm), p.position, p.rotation || 0, !!p.mirrored, p.scale || 1);
-    if (outline && outline.length >= 3) out.push({ id: p.id, outline, heightMm: product.dimensions.heightMm || 0 });
+    if (outline && outline.length >= 3) out.push({ id: p.id, outline, heightMm: placedHeightMm(p, product) || 0 });
   }
   return out;
 }
