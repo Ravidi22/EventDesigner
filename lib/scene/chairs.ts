@@ -2460,25 +2460,9 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       // Four straight VERTICAL round metal tube legs set neatly inside seat perimeter + glides!
       const legRingR = seatR * 0.84;
       const legR = 12;
-      const bracketZ = seatBottom - 6;
-      const legAngles = [42, 138, 222, 318]; // symmetric front-left, front-right, rear-left, rear-right
-      const legCoords = legAngles.map((deg) => {
-        const a = rad(deg);
-        return { x: legRingR * Math.cos(a), y: seatY + legRingR * Math.sin(a) };
-      });
-      for (const lc of legCoords) {
-        add("legs", cyl(legR, seatBottom + 14, vec3(lc.x, lc.y, 4), legsM, legR, 16));
-        parts.push(cyl(legR + 0.5, 5, vec3(lc.x, lc.y, 0), glideMat, legR + 0.5, 14));
-      }
-      // Four under-seat brackets, each from a leg's top in toward the centre, a flat bar stood ON EDGE
-      // (22 mm deep, 5 thick) just under the drum: the photos show them below the drum at the front legs,
-      // ~22 mm deep where they leave the leg (K-A6 item 3; laid flat, 6 mm, they never showed).
-      legAngles.forEach((deg, k) => {
-        const lc = legCoords[k];
-        parts.push(box(legRingR, 5, 22, vec3(lc.x / 2, seatY + (lc.y - seatY) / 2, seatBottom - 23), frame, deg));
-      });
-
-      // Two straight VERTICAL metal tube posts rising from rear of under-seat bracket to back pad!
+      // The back posts ARE the rear legs (K-A6 item 4): one straight tube each side from the floor up past
+      // the drum's back edge into the pad, ~0.53 of the seat apart as in the photos (they stood inboard,
+      // ending in stubs on a cross rail under the seat). The front legs stay on the ring.
       const padH = 170;
       const padW = w * 0.98;
       const padThick = 55;
@@ -2486,11 +2470,28 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const padBotZ = h - padH - 3;
       const postX = w * 0.24;
       const postY = seatY - seatR + 22;
-      for (const sx of [-1, 1]) {
-        parts.push(cyl(11, padBotZ + 38 - bracketZ, vec3(sx * postX, postY, bracketZ), frame, 11, 16));
+      const legCoords = [
+        ...[42, 138].map((deg) => ({ x: legRingR * Math.cos(rad(deg)), y: seatY + legRingR * Math.sin(rad(deg)) })),
+        { x: -postX, y: postY },
+        { x: postX, y: postY },
+      ];
+      for (const lc of legCoords) {
+        add("legs", cyl(legR, seatBottom + 14, vec3(lc.x, lc.y, 4), legsM, legR, 16));
+        parts.push(cyl(legR + 0.5, 5, vec3(lc.x, lc.y, 0), glideMat, legR + 0.5, 14));
       }
-      // Horizontal rear mounting bar tying posts into the under-seat ring
-      parts.push(tube([vec3(-postX, postY, bracketZ), vec3(postX, postY, bracketZ)], 9, vec3(0, 0, 0), frame, { smooth: false }));
+      // Four under-seat brackets, each from a leg's top in toward the centre, a flat bar stood ON EDGE
+      // (22 mm deep, 5 thick) just under the drum: the photos show them below the drum at the front legs,
+      // ~22 mm deep where they leave the leg (K-A6 item 3; laid flat, 6 mm, they never showed).
+      for (const lc of legCoords) {
+        const len = Math.hypot(lc.x, lc.y - seatY);
+        const deg = (Math.atan2(lc.y - seatY, lc.x) * 180) / Math.PI;
+        parts.push(box(len, 5, 22, vec3(lc.x / 2, seatY + (lc.y - seatY) / 2, seatBottom - 23), frame, deg));
+      }
+
+      // Above the seat each rear leg runs on as the back post, same line, same section, into the pad.
+      for (const sx of [-1, 1]) {
+        parts.push(cyl(legR, padBotZ + 38 - (seatBottom + 14), vec3(sx * postX, postY, seatBottom + 14), frame, legR, 16));
+      }
 
       // Wide, slim rounded-rectangle upholstered backrest pad, about the seat's width, its corners soft,
       // wrapping forward a gentle 12° (K-A6 item 2: at 32° its ends stood ~34 mm forward of its middle,
