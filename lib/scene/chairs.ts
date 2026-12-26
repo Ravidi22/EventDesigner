@@ -639,6 +639,44 @@ function mouldedBand(
   return { shape: "sheet", rows, at: vec3(0, 0, 0), material: mat };
 }
 
+/** `mouldedBand` with its face width varying point by point (`widths[i]`, mm): a splat that broadens
+ *  as it rises (Viking 010, QA cycle 4 K-A4). Same chamfered 8-point section, same frames. */
+function taperedBand(
+  centerPts: Vec3[],
+  outNormals: Vec3[],
+  widths: number[],
+  depth: number,
+  mat: MaterialRef,
+  closed = false,
+  frontNormal: Vec3 = vec3(0, 1, 0),
+): Part {
+  const hd = depth / 2;
+  // The section as fractions of the half-width (u) and the half-depth (v).
+  const profile: [number, number][] = [
+    [-1, -0.65],
+    [-0.68, -1],
+    [0.68, -1],
+    [1, -0.65],
+    [1, 0.65],
+    [0.68, 1],
+    [-0.68, 1],
+    [-1, 0.65],
+    [-1, -0.65],
+  ];
+  const pts = closed ? [...centerPts, centerPts[0]] : centerPts;
+  const nrms = closed ? [...outNormals, outNormals[0]] : outNormals;
+  const ws = closed ? [...widths, widths[0]] : widths;
+  const rows: Vec3[][] = profile.map(([fu, fv]) =>
+    pts.map((p, i) => {
+      const n = nrms[i];
+      const u = (fu * ws[i]) / 2;
+      const v = fv * hd;
+      return vec3(p.x + n.x * u + frontNormal.x * v, p.y + n.y * u + frontNormal.y * v, p.z + n.z * u + frontNormal.z * v);
+    }),
+  );
+  return { shape: "sheet", rows, at: vec3(0, 0, 0), material: mat };
+}
+
 /** A bamboo-knuckled rod from `a` to `b` with tapered radius and paired Chiavari ring nodes. */
 function bambooRod(a: Vec3, b: Vec3, rBot: number, rTop: number, knuckleTs: number[], mat: MaterialRef, knotBoost = 1.24, radialSegments = 10): Part {
   // Build dense control points along the segment so `tube` radii smoothly bulge at each bamboo node!
@@ -2096,6 +2134,8 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
 
     // ── 17: Viking (Hans Wegner CH24 Wishbone Chair — Steam-Bent Bow + Slotted Y-Splat) ───────
     case "viking": {
+      // QA cycle 4, K-A4 (spec kiss-shape-A 010): one broad splat board with a V slot, the stretchers
+      // high, thicker tapered legs, a smooth bow with no kink, the rear legs meeting it, a rolled seat edge.
       // Seat is trapezoidal (narrower at back), sitting neatly BETWEEN the 4 round tapered legs!
       const seatThick = 34;
       const seatBottom = seatZ - seatThick;
@@ -2104,12 +2144,21 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const rx = w * 0.34;
       const ry = -d * 0.34;
 
+      // The bow's centre line height at angle a (D): smooth and level at the rear centre and the two tips.
+      const bowTopZ = h - 18;
+      const armEndZ = h - 98;
+      const bowZ = (a: number) => armEndZ + (bowTopZ - armEndZ) * (0.5 + 0.5 * Math.cos((Math.PI * (a - Math.PI / 2)) / (0.72 * Math.PI)));
+      // E: each rear leg ends just inside the bow, 4 mm under its centre line where it passes over.
+      const rearTopZ = bowZ(Math.acos(0.46 / 0.49)) - 4;
+      const front: { bot: Vec3; top: Vec3 }[] = [];
+      const rear: Vec3[][] = [];
+
       // Round tapered front legs whose rounded tops stand ~16mm PROUD above the seat corners!
       for (const sx of [-1, 1]) {
         const fBot = vec3(sx * (fx + 8), fy + 6, 0);
         const fTop = vec3(sx * fx, fy, seatZ + 14);
-        add("legs", tube([fBot, fTop], 14, vec3(0, 0, 0), legsM, { radii: [11, 15.5], smooth: false, radialSegments: 14 }));
-        add("legs", sphere(15.5, fTop, legsM));
+        add("legs", tube([fBot, fTop], 14, vec3(0, 0, 0), legsM, { radii: [13, 19], smooth: false, radialSegments: 14 }));
+        add("legs", sphere(19, fTop, legsM));
 
         // S-curved round tapered rear leg rising continuously from floor behind seat up to bow rail!
         const armZ = h - 38;
@@ -2118,23 +2167,30 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
           vec3(sx * (rx + 5), ry - 18, seatBottom * 0.5),
           vec3(sx * rx, ry, seatZ),
           vec3(sx * (rx + 28), ry + 14, lerp(seatZ, armZ, 0.45)),
-          vec3(sx * (w * 0.46), ry + 56, armZ),
+          vec3(sx * (w * 0.46), ry + 56, rearTopZ),
         ];
-        add("legs", tube(rearS, 14.5, vec3(0, 0, 0), legsM, { radii: [11, 13.5, 15.5, 14.5, 13.5], radialSegments: 14, tubularSegments: 28 }));
-
-        // Side stretcher connecting front & rear legs (~36% seat height)
-        const zSide = seatBottom * 0.38;
-        const pF = lerp3(fBot, fTop, zSide / (seatZ + 14));
-        const pR = vec3(sx * (rx + 6), ry - 22, zSide);
-        parts.push(tube([vec3(pF.x, pF.y, zSide), pR], 9.5, vec3(0, 0, 0), frame, { smooth: false, radialSegments: 10 }));
+        add("legs", tube(rearS, 14.5, vec3(0, 0, 0), legsM, { radii: [13, 16, 15.5, 14.5, 13.5], radialSegments: 14, tubularSegments: 28 }));
+        front.push({ bot: fBot, top: fTop });
+        rear.push(rearS);
       }
 
-      // Staggered front & rear stretchers (~32% and ~42% seat height)
-      const zFrontStr = seatBottom * 0.32;
-      const zRearStr = seatBottom * 0.44;
+      // Stretchers high (the photo's 0.65–0.74 of the seat's underside), each meeting its legs at its
+      // height: front 300, sides 265, rear 280 mm at the stored size.
+      const frontAt = (k: number, z: number) => lerp3(front[k].bot, front[k].top, z / Math.max(1, front[k].top.z));
+      const rearAt = (k: number, z: number): Vec3 => {
+        const pts = rear[k];
+        for (let i = 1; i < pts.length; i++) if (z <= pts[i].z) return lerp3(pts[i - 1], pts[i], (z - pts[i - 1].z) / Math.max(1e-6, pts[i].z - pts[i - 1].z));
+        return pts[pts.length - 1];
+      };
+      const stretcher = (a: Vec3, b: Vec3) => tube([a, b], 12, vec3(0, 0, 0), frame, { smooth: false, radialSegments: 10 });
+      const zFront = seatBottom * 0.74;
+      const zSide = seatBottom * 0.653;
+      const zRear = seatBottom * 0.69;
       parts.push(
-        tube([vec3(-(fx + 5), fy + 4, zFrontStr), vec3(fx + 5, fy + 4, zFrontStr)], 9.5, vec3(0, 0, 0), frame, { smooth: false, radialSegments: 10 }),
-        tube([vec3(-(rx + 5), ry - 18, zRearStr), vec3(rx + 5, ry - 18, zRearStr)], 9.5, vec3(0, 0, 0), frame, { smooth: false, radialSegments: 10 }),
+        stretcher(frontAt(0, zFront), frontAt(1, zFront)),
+        stretcher(frontAt(0, zSide), rearAt(0, zSide)),
+        stretcher(frontAt(1, zSide), rearAt(1, zSide)),
+        stretcher(rearAt(0, zRear), rearAt(1, zRear)),
       );
 
       // Wooden seat frame rails between legs + trapezoidal woven paper-cord seat with rolled edges!
@@ -2149,9 +2205,12 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
         tube([vec3(-fx, fy, seatBottom + 12), vec3(-rx, ry, seatBottom + 12)], 12, vec3(0, 0, 0), frame, { smooth: false }),
         tube([vec3(fx, fy, seatBottom + 12), vec3(rx, ry, seatBottom + 12)], 12, vec3(0, 0, 0), frame, { smooth: false }),
       );
-      // Trapezoidal woven cord pad sitting neatly between legs
+      // The woven cord seat: ONE block grown 12 mm out over the rails, the full seat depth (34 mm, so it
+      // hides them), its edge rolled (F).
       const sw = fx * 2 - 14;
-      add("seat", extrude(roundedRect(sw / 2, sDepth / 2, 16, sMidY, 0.14), 24, vec3(0, 0, seatZ - 24), body));
+      const seatHw = sw / 2 + 12;
+      const seatTaper = 1 - ((sw / 2) * (1 - 0.14) + 12) / seatHw;
+      add("seat", { shape: "extrude", outline: { outline: roundedRect(seatHw, sDepth / 2 + 12, 28, sMidY, seatTaper) }, h: seatThick, at: vec3(0, 0, seatBottom), bevel: { mm: 12, segments: 4 }, material: body });
       // Rolled cord perimeter + 4 subtle diagonal envelope-weave ridge lines meeting at center
       const cordCorners = [
         vec3(-sw / 2 + 6, sFrontY - 6, seatZ),
@@ -2163,8 +2222,6 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       for (const corner of cordCorners) add("seat", tube([corner, cordCenter], 3.2, vec3(0, 0, 0), body, { smooth: false, radialSegments: 6 }));
 
       // Continuous steam-bent bow top rail / armrests sweeping gracefully forward to rounded terminals!
-      const bowTopZ = h - 18;
-      const armEndZ = h - 98;
       const bowPts: Vec3[] = [];
       const bowRadii: number[] = [];
       const nBow = 36;
@@ -2173,9 +2230,8 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
         const a = lerp(-0.22 * Math.PI, 1.22 * Math.PI, u); // wraps past 180° to forward arm tips
         const x = w * 0.49 * Math.cos(a);
         const y = -d * 0.08 - d * 0.4 * Math.sin(a);
-        // Rises gently to highest point at rear center (a = PI/2), dips gently forward to arm tips!
-        const lift = Math.max(0, Math.sin(a));
-        const z = lerp(armEndZ, bowTopZ, Math.pow(lift, 0.65));
+        // Highest at the rear centre (a = PI/2), sweeping smoothly down to level, rounded arm tips.
+        const z = bowZ(a);
         bowPts.push(vec3(x, y, z));
         // Taper gracefully toward the rounded arm tips
         const endTaper = Math.min(1, Math.min(u, 1 - u) * 7);
@@ -2184,34 +2240,36 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       parts.push(tube(bowPts, 15, vec3(0, 0, 0), frame, { radii: bowRadii, radialSegments: 12, tubularSegments: 52 }));
       parts.push(sphere(10, bowPts[0], frame), sphere(10, bowPts[bowPts.length - 1], frame));
 
-      // Broad flat sculpted Y-shaped splat with a genuine open vertical central slot!
-      const splatBotZ = seatZ - 14;
-      const forkZ = seatZ + (bowTopZ - seatZ) * 0.46;
+      // The splat (A): ONE broad flat board leaning back 13° with the bow — a stem from inside the rear
+      // rail broadening 96 → 108 mm, and two arms (48 → 30 mm) rising from 20 mm inside it to the bow,
+      // leaving a V slot 12 mm wide at its bottom and ~64 at the bow. The arms are 0.5 mm thinner, so
+      // their faces sit inside the stem's and cannot z-fight.
       const bowBackY = -d * 0.48;
-      // Solid lower flat stem from seat rail up to fork
+      const splatZ0 = seatZ - 22;
+      const splatZ1 = bowTopZ - 6;
+      const splatY = (z: number) => lerp(ry, bowBackY, (z - splatZ0) / Math.max(1, splatZ1 - splatZ0));
+      const splatAt = (f: number) => lerp(splatZ0, splatZ1, f);
+      const stemTop = splatAt(142 / 318);
+      const armFrom = splatAt(122 / 318);
+      const xN = vec3(1, 0, 0);
       const stemPts: Vec3[] = [];
-      const stemNrms: Vec3[] = [];
+      const stemW: number[] = [];
       for (let i = 0; i <= 8; i++) {
-        const t = i / 8;
-        const z = lerp(splatBotZ, forkZ + 12, t);
-        const y = lerp(ry, bowBackY + 26, t * 0.65);
-        stemPts.push(vec3(0, y, z));
-        stemNrms.push(vec3(1, 0, 0));
+        const z = lerp(splatZ0, stemTop, i / 8);
+        stemPts.push(vec3(0, splatY(z), z));
+        stemW.push(lerp(96, 108, i / 8));
       }
-      parts.push(mouldedBand(stemPts, stemNrms, 48, 12, frame, false));
-      // Two sculpted flat Y-arms curving gently outward around the open central slot up to the bow rail!
+      parts.push(taperedBand(stemPts, stemPts.map(() => xN), stemW, 16, frame));
       for (const sx of [-1, 1]) {
         const armPts: Vec3[] = [];
-        const armNrms: Vec3[] = [];
+        const armW: number[] = [];
         for (let i = 0; i <= 10; i++) {
           const t = i / 10;
-          const z = lerp(forkZ, bowTopZ - 6, t);
-          const x = sx * lerp(14, w * 0.14, Math.pow(t, 0.85));
-          const y = lerp(ry + (bowBackY - ry) * 0.55, bowBackY + 12 * t * t, t);
-          armPts.push(vec3(x, y, z));
-          armNrms.push(vec3(1, 0, 0));
+          const z = lerp(armFrom, splatZ1, t);
+          armPts.push(vec3(sx * lerp(30, 47, t), splatY(z), z));
+          armW.push(lerp(48, 30, t));
         }
-        parts.push(mouldedBand(armPts, armNrms, 24, 12, frame, false));
+        parts.push(taperedBand(armPts, armPts.map(() => xN), armW, 15.5, frame));
       }
       break;
     }
