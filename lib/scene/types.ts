@@ -20,7 +20,7 @@ import type { EventPlan } from "@/lib/events/plan";
 import type { VenueStructure } from "@/lib/venues/structure";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { ShellPleats, ShellSides } from "@/lib/catalog/part-forms";
-import type { DrawnPattern, Shine } from "@/lib/catalog/finish";
+import type { DrawnPattern, Grain, Shine } from "@/lib/catalog/finish";
 import type { ExportSetup } from "./export-setup";
 import type { RodSection } from "@/lib/catalog/part-forms";
 import type { StoneShape } from "@/lib/catalog/stones";
@@ -165,6 +165,10 @@ export interface MaterialRef {
   /** מט · סאטן · מבריק — the surface's roughness (components/scene/scene-rules.ts SHINE_ROUGHNESS).
    *  Absent = the material kind's own. */
   shine?: Shine;
+  /** A solid wood's finish drawn into its grain (lib/catalog/finish.ts Grain — limed, brushed, washed,
+   *  tortoise, figured; components/scene/timber-grain.ts): only beside `texture` "timber" (./materials.ts
+   *  dressedIn). Absent = the timber as it always was. */
+  grain?: Grain;
   /** The KIND of glass this surface is (GlassKind), set by the builder that knows the piece; absent = the
    *  glass as it always was. Round G0 only TAGS: no material reads it yet (glass-materials.ts). */
   glass?: GlassKind;
