@@ -59,7 +59,7 @@ import {
   studioSettings,
   venues,
 } from "@/lib/db/schema";
-import { fileDriver } from "./driver";
+import { fileDriver, LOOKUP_DEADLINE_MS } from "./driver";
 import { orgOfKey } from "./keys";
 import { replacedKey } from "./owned";
 
@@ -70,10 +70,6 @@ const FILES_LOCK_CLASS = 8153;
 /** How long the delete itself may take while it holds the lock: every catalog save of the business
  *  waits behind it. A store slower than this leaves the file (and the save goes on). */
 const REMOVE_DEADLINE_MS = 10_000;
-
-/** How long a save waits for the store to say whether a key is still there (`goneFiles`): it asks
- *  inside its transaction, under the shared lock. A store slower than this counts the file as there. */
-const LOOKUP_DEADLINE_MS = 5_000;
 
 /**
  * Take the business's files lock SHARED, for the rest of `tx`. First thing in a transaction that can
@@ -89,7 +85,8 @@ export async function holdFiles(tx: Database, organizationId: string): Promise<v
 /** Whether any row of this business still names `key`, in one query. Substring, not equality: a row
  *  holds a URL around the key (a relative path, or a public base that may have moved, ./rebase.ts),
  *  and a look holds it deep in its jsonb. `strpos`, never LIKE: a key holds no wildcard, but a
- *  pattern built from data is one to avoid. A false "named" only keeps a file. */
+ *  pattern built from data is one to avoid. A false "named" only keeps a file. The venues are read
+ *  unscoped ON PURPOSE: a guest manager's logo sits on the owner's row (setVenueLogo). */
 export async function fileStillNamed(tx: Database, organizationId: string, key: string): Promise<boolean> {
   const has = (column: unknown) => sql`strpos(${column}, ${key}) > 0`;
   const [row] = await tx.execute<{ named: boolean }>(sql`select (
@@ -114,10 +111,11 @@ export async function fileStillNamed(tx: Database, organizationId: string, key: 
  * write to commit and sees it. Every key is asked at once.
  *
  * A key is gone only when the store SAYS it is: a lookup that fails or takes longer than
- * LOOKUP_DEADLINE_MS counts the file as there, as every other doubt in this module keeps a file.
+ * LOOKUP_DEADLINE_MS (./driver.ts) counts the file as there, as every other doubt in this module
+ * keeps a file; so does a store that is not configured right (`fileDriver()` throwing).
  */
 export async function goneFiles(keys: readonly string[]): Promise<Set<string>> {
-  const driver = fileDriver();
+  if (keys.length === 0) return new Set();
   const answers = await Promise.all(
     [...new Set(keys)].map(async (key) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -125,7 +123,7 @@ export async function goneFiles(keys: readonly string[]): Promise<Set<string>> {
         timer = setTimeout(() => resolve(true), LOOKUP_DEADLINE_MS);
       });
       try {
-        return { key, there: await Promise.race([driver.exists(key), deadline]) };
+        return { key, there: await Promise.race([fileDriver().exists(key), deadline]) };
       } catch {
         return { key, there: true };
       } finally {
