@@ -188,6 +188,17 @@ assert(fewer.outline.length === 5 && fewer.front === 0, "a corner taken away joi
   // Flush within a couple of millimetres, as stages pushed together are.
   const flush = unionShapes([{ outline: rect(0, 0, 3000, 2000) }, { outline: rect(3001, 0, 3000, 2000) }]);
   assert(!!flush && flush.outline.length === 4, "stages flush to a millimetre are one rectangle");
+  // strictSeams (EVE-188): two end to end, the second 9 mm out of line. The short step where they
+  // meet has its middle within 6 mm of the first one's corner, and the plain reading takes it for a
+  // seam and drops it — no outline; read strictly, a seam must run ALONG an edge, and it is one.
+  const step9 = [{ outline: rect(0, 0, 2400, 1200) }, { outline: rect(2400, 9, 2400, 1200) }];
+  assert(unionShapes(step9, 6) === null, "two 9 mm out of line make no outline at 6 mm, read plainly");
+  const strict9 = unionShapes(step9, 6, { strictSeams: true });
+  assert(!!strict9 && strict9.outline.length === 8 && near(Math.abs(areaOf(strict9.outline)), 2 * 2400 * 1200, 1), "…read strictly, one outline of eight corners");
+  // …and strictly, seams are still seams and apart is still apart.
+  const strictFlush = unionShapes([{ outline: rect(0, 0, 3000, 2000) }, { outline: rect(3001, 0, 3000, 2000) }], 2, { strictSeams: true });
+  assert(!!strictFlush && strictFlush.outline.length === 4, "…flush to a millimetre is one rectangle, read strictly too");
+  assert(unionShapes([{ outline: rect(0, 0, 2000, 2000) }, { outline: rect(2007, 0, 2000, 2000) }], 6, { strictSeams: true }) === null, "…and 7 mm apart is two");
 }
 
 // ROUND AREAS, as the area tool draws them.
