@@ -192,7 +192,8 @@ const twoDiscs = (R: number, apart: number, n: number): Point[] => {
   return [...right, ...left];
 };
 for (const [apart, n] of [[1200, 64], [800, 64], [1400, 64], [1450, 24], [1200, 16]]) noSpike({ kind: "custom", outline: twoDiscs(750, apart, n) }, `two discs ${apart} apart (${n} a side)`);
-// A notch cut deep into a square (its mitre crossed the counter), and a kidney (a bowed-in side).
+// GUARDS (they pass on master too, held there by the old four-strip-width clamp): a narrow notch cut
+// deep into a square, and a kidney (a bowed-in side).
 noSpike({ kind: "custom", outline: pts([[-750, -750], [750, -750], [750, 750], [100, 750], [0, -200], [-100, 750], [-750, 750]]) }, "notch");
 noSpike({ kind: "custom", outline: pts([[0, 0], [2000, 0], [2000, 1200], [0, 1200]]), edgeCurves: [{ c1: { x: 600, y: -500 }, c2: { x: -600, y: -500 } }, { c1: { x: 500, y: 300 }, c2: { x: 500, y: -300 } }, { c1: { x: -600, y: -500 }, c2: { x: 600, y: -500 } }, { c1: { x: -500, y: -300 }, c2: { x: -500, y: 300 } }] }, "kidney");
 console.log("bar-draw: all checks passed");

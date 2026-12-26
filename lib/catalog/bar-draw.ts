@@ -311,7 +311,7 @@ interface Join {
 
 /** How far a mitre may stand from its corner, in strip-widths, before the corner is bevelled. A
  *  square corner's mitre is √2; a corner that turns back on itself goes on for ever. */
-const MITRE_LIMIT = 2;
+export const MITRE_LIMIT = 2;
 
 /** Each vertex moved in: where the edge into it, moved in by its offset, meets the edge out of it,
  *  moved in by its own — a mitre, which is a strip's corner whether the two offsets agree or not.

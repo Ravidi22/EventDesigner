@@ -37,7 +37,7 @@ import type { ChuppahFinish, Product, RevolvePoint } from "@/lib/catalog/types";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import { type FlowerDrawSpec, type FlowerForm, defaultMix, seedOf } from "@/lib/catalog/flower-draw";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
-import { BOTTLE_PITCH_MM, type Strip, barDrawing, bottleRadiusMm, counterShelfMm, counterTopMm } from "@/lib/catalog/bar-draw";
+import { BOTTLE_PITCH_MM, MITRE_LIMIT, type Strip, barDrawing, bottleRadiusMm, counterShelfMm, counterTopMm } from "@/lib/catalog/bar-draw";
 import { DEFAULT_TONE } from "@/components/item-symbol";
 import { type BenchBlock, type BenchLayout, benchLayout } from "@/lib/design-document/bench";
 import { FALLBACK_CHAIR, chairRowsLayout } from "@/lib/design-document/chair-rows";
@@ -825,7 +825,14 @@ function proudVertex(base: Point[], inner: Point[], i: number, loop: boolean): P
 /** Where a shelf vertex goes folded out across the inner edge: its moved point mirrored, `2p − q`.
  *  A bevelled inner corner (bar-draw.ts offsetVertices, EVE-206) walks its own vertex twice, with a
  *  moved point on each edge; mirrored, the two would cross the notch into the counter on either side
- *  of it, so both go to ONE point a shelf-depth out along the corner's middle, into the notch. */
+ *  of it, so both go to ONE point out along the corner's middle — the outward MITRE, where the two
+ *  walls moved out a shelf-depth meet (`depth / cos α`, α between a wall's outward square and the
+ *  middle), so a V notch's ledge keeps its full width to the tip; held to `FOLD_LIMIT` shelf-depths
+ *  in a narrow notch, where `untangled` takes off what still crosses. */
+/** How far a folded-out inner corner's mitre may run, in shelf-depths — master's own hold on a
+ *  strip's mitre (4), so a V notch as sharp as 30° keeps its full ledge to the tip. */
+const FOLD_LIMIT = 2 * MITRE_LIMIT;
+
 function foldedOut(base: Point[], inner: Point[], i: number, loop: boolean): Point {
   const p = base[i] ?? inner[i];
   const q = inner[i];
@@ -837,7 +844,13 @@ function foldedOut(base: Point[], inner: Point[], i: number, loop: boolean): Poi
     const my = p.y - (q.y + o.y) / 2;
     const m = Math.hypot(mx, my);
     const depth = Math.hypot(q.x - p.x, q.y - p.y);
-    if (m > 1e-6) return { x: p.x + (mx / m) * depth, y: p.y + (my / m) * depth };
+    if (m > 1e-6 && depth > 0) {
+      const ux = mx / m;
+      const uy = my / m;
+      const cos = ((p.x - q.x) * ux + (p.y - q.y) * uy) / depth;
+      const reach = cos > 1e-6 ? Math.min(depth / cos, FOLD_LIMIT * depth) : FOLD_LIMIT * depth;
+      return { x: p.x + ux * reach, y: p.y + uy * reach };
+    }
   }
   return { x: 2 * p.x - q.x, y: 2 * p.y - q.y };
 }
@@ -859,26 +872,39 @@ function crossing(a: Point, b: Point, c: Point, d: Point): Point | null {
  *  corner (the waist where two rounds meet) cross before the corner's own point, and the ledge's
  *  outline would tie a small loop there that its triangulation fills wrong. The ledge is a plain
  *  outline (`stripShape`), never read as pairs, so the loop goes: the edge runs to the crossing and
- *  on. Closed (a ring's hole), the longer way round is kept. */
-function untangled(path: Point[], closed: boolean): Point[] {
+ *  on. Only a loop no longer than `maxLoop` (a few shelf-depths) is cut, so a real stretch of ledge
+ *  is never dropped; closed (a ring's hole), the shorter way round is the loop. */
+function untangled(path: Point[], closed: boolean, maxLoop: number): Point[] {
+  const run = (pts: Point[], from: number, to: number, x: Point) => {
+    // The loop: from the crossing to pts[from], along to pts[to], back to the crossing.
+    let L = Math.hypot(pts[from].x - x.x, pts[from].y - x.y) + Math.hypot(pts[to].x - x.x, pts[to].y - x.y);
+    for (let k = from; k < to; k++) L += Math.hypot(pts[k + 1].x - pts[k].x, pts[k + 1].y - pts[k].y);
+    return L;
+  };
   let pts = path;
   for (let pass = 0; pass < 64; pass++) {
     const n = pts.length;
     const m = closed ? n : n - 1;
-    let cut: { i: number; j: number; x: Point } | null = null;
+    let cut: Point[] | null = null;
     for (let i = 0; i < m && !cut; i++) {
       for (let j = i + 2; j < m; j++) {
         if (closed && i === 0 && j === m - 1) continue;
         const x = crossing(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n]);
-        if (x) {
-          cut = { i, j, x };
+        if (!x) continue;
+        const inside = run(pts, i + 1, j, x);
+        if (inside <= maxLoop) {
+          cut = [...pts.slice(0, i + 1), x, ...pts.slice(j + 1)];
+          break;
+        }
+        // Closed, the loop may be the other way round: from the crossing on past the seam.
+        if (closed && run([...pts.slice(j + 1), ...pts.slice(0, i + 1)], 0, n - (j - i) - 1, x) <= maxLoop) {
+          cut = [x, ...pts.slice(i + 1, j + 1)];
           break;
         }
       }
     }
     if (!cut) return pts;
-    const { i, j, x } = cut;
-    pts = closed && j - i > n / 2 ? [x, ...pts.slice(i + 1, j + 1)] : [...pts.slice(0, i + 1), x, ...pts.slice(j + 1)];
+    pts = cut;
   }
   return pts;
 }
@@ -924,7 +950,9 @@ function shapedBar(ctx: ItemContext, h: number): ItemBuild {
   const shelfZ = h * SHELF_SHARE;
   const shelves = d.shelf.map(stripEdges);
   for (const { base, inner, loop } of shelves) {
-    const out = untangled(inner.map((q, i) => foldedOut(base, inner, i, loop)), loop);
+    // A few shelf-depths: the typical pair is the shelf's own depth (the median skips the corners).
+    const reaches = inner.map((q, i) => Math.hypot(q.x - (base[i] ?? q).x, q.y - (base[i] ?? q).y)).sort((a, b) => a - b);
+    const out = untangled(inner.map((q, i) => foldedOut(base, inner, i, loop)), loop, 4 * (reaches[Math.floor(reaches.length / 2)] ?? 0));
     const { outline, holes } = stripShape(base, out, loop);
     b.parts.push(extrude(outline, SHELF_MM, vec3(0, 0, shelfZ), counter, holes));
   }
