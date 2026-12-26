@@ -148,6 +148,46 @@ const runner = (d: DesignDocumentContent) => {
   assert(fill(s.doc, "t1") === "#aaaaaa" && fill(s.doc, "t2") === "#bbbbbb", "one Ctrl+Z gives each table its own fill back");
 }
 
+// EVE-197: the selection changes in the middle of a picker drag (Ctrl+A with the square held, the
+// look now every table's): the frames after it are a step of their own, over the new selection. They
+// used to amend the first table's step, so one Ctrl+Z took back both selections' colours.
+{
+  const s = studio(doc);
+  const one = styleWrites(s.writes, tablesStyleWrite(["t1"]));
+  const all = styleWrites(s.writes, tablesStyleWrite(["t1", "t2", "t3"]));
+  const first = hexes(6, 0x400000);
+  const then = hexes(6, 0x004000);
+  for (const hex of first) one.onLiveChange(...fillOnly(hex));
+  for (const hex of then) all.onLiveChange(...fillOnly(hex));
+  all.onCommit();
+  const lastThen = then[then.length - 1];
+  assert(s.steps === 2 && ["t1", "t2", "t3"].every((id) => fill(s.doc, id) === lastThen), `a drag whose selection changed under it is two steps (got ${s.steps})`);
+  s.undo();
+  assert(fill(s.doc, "t1") === first[first.length - 1] && fill(s.doc, "t2") === "#bbbbbb" && fill(s.doc, "t3") === "#cccccc", "one Ctrl+Z takes back the frames after the selection changed, and keeps the first table's");
+  s.undo();
+  assert(fill(s.doc, "t1") === "#aaaaaa" && s.steps === 0, "the next takes back the first table's");
+  // …and the same writer, frame after frame, is still ONE step (the block above), a canvas drag too.
+  s.drag({ type: "moveTable", id: "t2", position: { x: 10, y: 0 } });
+  s.drag({ type: "moveTable", id: "t2", position: { x: 20, y: 0 } });
+  s.endDrag();
+  assert(s.steps === 1, `a canvas drag is still one step (got ${s.steps})`);
+}
+
+// …but the SAME tables in another order are the same targets (#149 review): three tables shift-clicked
+// as t3, t1, t2, the square held, then Ctrl+A rebuilds the selection in the document's order. The
+// frames still go onto those three tables, so the drag stays ONE step, as on master.
+{
+  const s = studio(doc);
+  const clicked = styleWrites(s.writes, tablesStyleWrite(["t3", "t1", "t2"]));
+  const all = styleWrites(s.writes, tablesStyleWrite(["t1", "t2", "t3"]));
+  for (const hex of hexes(6, 0x400000)) clicked.onLiveChange(...fillOnly(hex));
+  for (const hex of DRAG) all.onLiveChange(...fillOnly(hex));
+  all.onCommit();
+  assert(s.steps === 1 && ["t1", "t2", "t3"].every((id) => fill(s.doc, id) === LAST), `the same tables in another order are one drag, one step (got ${s.steps})`);
+  s.undo();
+  assert(fill(s.doc, "t1") === "#aaaaaa" && fill(s.doc, "t2") === "#bbbbbb" && fill(s.doc, "t3") === "#cccccc" && s.steps === 0, "and one Ctrl+Z takes the whole drag back");
+}
+
 // ── EVE-193: several tables' look, or a block's, writes only the field that changed ──────────────
 //
 // The studio's twin of /halls' EVE-187 (lib/venues/colour-writes.check.ts). The look group is the
@@ -296,6 +336,18 @@ const mixedDoc: DesignDocumentContent = { calibration: { mmPerUnit: 1 }, tables:
     assert(!even.mixed.has("strokeWidthPx") && even.strokeWidthDefault === 4, "one row's tables show its weight");
     const typed = tableLook([{ ...plain("a", "thin"), style: { strokeWidthPx: 3 } }, { ...plain("b", "bold"), style: { strokeWidthPx: 3 } }]);
     assert(!typed.mixed.has("strokeWidthPx") && typed.style?.strokeWidthPx === 3, "a width both carry is shown, whatever their rows");
+    // EVE-197: what is compared is the width each table is DRAWN at (its own, else its row's). One
+    // table's own 4 beside another's row of 4: both are drawn at 4, so the width is not mixed, and the
+    // box shows that 4 (the default it shows when the shared style holds no width).
+    const ownAndRow = tableLook([{ ...plain("a", "thin"), style: { strokeWidthPx: 4 } }, plain("b", "bold")]);
+    assert(!ownAndRow.mixed.has("strokeWidthPx") && ownAndRow.strokeWidthDefault === 4, `an own 4 beside a row's 4 reads 4, not mixed (got ${[...ownAndRow.mixed].join(",")} / ${ownAndRow.strokeWidthDefault})`);
+    const ownAndNoRow = tableLook([{ ...table("a", "#000000"), style: { strokeWidthPx: 2.5 } }, { ...table("b", "#000000"), style: undefined }]);
+    assert(!ownAndNoRow.mixed.has("strokeWidthPx") && ownAndNoRow.strokeWidthDefault === 2.5, "an own 2.5 beside a table drawn at the canvas's 2.5 reads 2.5");
+    const ownOff = tableLook([{ ...plain("a", "bold"), style: { strokeWidthPx: 2 } }, plain("b", "bold")]);
+    assert(ownOff.mixed.has("strokeWidthPx"), "an own 2 beside a row's 4 is drawn at two widths: mixed");
+    // The rows differ but every table carries the same width of its own: that width, not the first
+    // row's, and the box's default is the width they are drawn at.
+    assert(typed.strokeWidthDefault === 3, `the default is the drawn width, not the first table's row weight (got ${typed.strokeWidthDefault})`);
   });
 }
 
