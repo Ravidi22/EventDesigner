@@ -2246,16 +2246,16 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       parts.push(sphere(10, bowPts[0], frame), sphere(10, bowPts[bowPts.length - 1], frame));
 
       // The splat (A): ONE broad flat board leaning back 13° with the bow — a stem from inside the rear
-      // rail broadening 96 → 108 mm, and two arms (48 → 30 mm) rising from 20 mm inside it to the bow,
-      // leaving a V slot 12 mm wide at its bottom and ~64 at the bow. The arms are 0.5 mm thinner, so
-      // their faces sit inside the stem's and cannot z-fight.
+      // rail broadening 96 → 108 mm, and two arms (48 → 30 mm) rising from the stem's top to the bow,
+      // leaving a V slot 12 mm wide at its rounded bottom and ~64 at the bow. The arms START at the
+      // stem's top, the same depth, their outer edges on the stem's: one face across the joint (arms
+      // overlapping the stem showed its top edge as a step across them).
       const bowBackY = -d * 0.48;
       const splatZ0 = seatZ - 22;
       const splatZ1 = bowTopZ - 6;
       const splatY = (z: number) => lerp(ry, bowBackY, (z - splatZ0) / Math.max(1, splatZ1 - splatZ0));
       const splatAt = (f: number) => lerp(splatZ0, splatZ1, f);
       const stemTop = splatAt(142 / 318);
-      const armFrom = splatAt(122 / 318);
       const xN = vec3(1, 0, 0);
       const stemPts: Vec3[] = [];
       const stemW: number[] = [];
@@ -2270,12 +2270,14 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
         const armW: number[] = [];
         for (let i = 0; i <= 10; i++) {
           const t = i / 10;
-          const z = lerp(armFrom, splatZ1, t);
+          const z = lerp(stemTop, splatZ1, t);
           armPts.push(vec3(sx * lerp(30, 47, t), splatY(z), z));
           armW.push(lerp(48, 30, t));
         }
-        parts.push(taperedBand(armPts, armPts.map(() => xN), armW, 15.5, frame));
+        parts.push(taperedBand(armPts, armPts.map(() => xN), armW, 16, frame));
       }
+      // The slot's rounded bottom: a 12 mm rod through the board, its lower half in the stem.
+      parts.push(tube([vec3(0, splatY(stemTop) - 7.5, stemTop), vec3(0, splatY(stemTop) + 7.5, stemTop)], 6, vec3(0, 0, 0), frame, { smooth: false, radialSegments: 12 }));
       break;
     }
 
