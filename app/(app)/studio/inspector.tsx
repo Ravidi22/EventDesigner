@@ -86,7 +86,7 @@ import { ChairRowsPopover } from "@/components/chair-rows-popover";
 import { TABLE_COPY_GAP_MM } from "@/lib/studio/clipboard";
 import { MAX_PER_ROW, MAX_ROWS } from "@/lib/design-document/chair-rows";
 import { BENCH_SIDE_KINDS, BENCH_SIDE_LABEL, BENCH_TOP_RANGE_MM, SOFA_SEAT_RANGE_MM, type BenchLayout, type BenchSideLayout } from "@/lib/design-document/bench";
-import { kantTableOfTable, placementFootprint, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
+import { kantRunIn, kantTableOfTable, placementFootprint, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
 import { footprintBounds } from "@/lib/studio/footprint";
 import {
   climbAccessibleEdit,
@@ -116,9 +116,8 @@ import type { FeatureKind, VenueStructure } from "@/lib/venues/structure";
 import { FEATURE_KIND_LABEL } from "@/lib/venues/structure";
 import { Button } from "@/components/button";
 import { NumberField } from "@/components/number-field";
-import { StyleFields } from "@/components/style-fields";
-import { colourWrites, styleWrites, type PlanWrites } from "@/lib/colour/live-writes";
-import { aisleWrite, borderWrite, tablesStyleWrite, type DesignEdit } from "@/lib/studio/colour-writes";
+import { colourWrites, type PlanWrites } from "@/lib/colour/live-writes";
+import { aisleWrite, borderWrite, type DesignEdit } from "@/lib/studio/colour-writes";
 import { Swatch, SwatchPicker } from "@/components/swatch-field";
 import { Segmented } from "@/components/segmented";
 import { RUG_FORM_LABEL, RUG_FORMS, rugFormOf, type RugForm } from "@/lib/studio/rug-shape";
@@ -132,6 +131,7 @@ import { productVessel, takesVessel } from "@/lib/catalog/vessel";
 import { borderOf, cleanBorder, takesBorder, type Border } from "@/lib/catalog/border";
 import { BorderPanel } from "@/components/border-fields";
 import { ClothParts, type OnCloth } from "./cloth-parts";
+import { tableLookGroup } from "./table-look";
 import type { ClothPart } from "@/lib/catalog/cloth";
 import { LedRailPopover } from "./led-popover";
 import { isLedStrip } from "@/lib/venues/led";
@@ -472,7 +472,8 @@ export type InspectorProps = {
   renderDesigns: (tableId: string) => ReactNode;
   /** How big one placed item is DRAWN (Placement.scale) — not what it costs or how many there are. */
   onScale: (placementId: string, scale: number) => void;
-  /** A קאנט's sides on its table (Placement.edgeSides) — `null` = every side. */
+  /** A קאנט's sides — of its RUN (kantRunIn: its table's, or its block's outline's, EVE-160) —
+   *  `null` = every side. */
   onEdgeSides?: (placementId: string, sides: number[] | null) => void;
   /** How high one CEILING item hangs above the floor (Placement.hangHeightMm); null = its catalog
    *  row's default again. A rigging fact — nothing priced or packed reads it. */
@@ -1126,7 +1127,7 @@ export function Inspector({
         // relative places. The design pass's only.
         !!onDressTable && !!lead && G("designs", BookmarkPlus, "עיצובי שולחן", "שמירה והחלה", renderDesigns(lead.id)),
         !!onDressTable && !!lead && blockDressed && G("pattern", LayoutGrid, "דפוס", "החלה על שולחנות", renderPattern(lead.id, undefined, true)),
-        !!lead && tableLookGroup(lead, writes, group.tableIds),
+        !!lead && tableLookGroup(members, writes),
       ],
       ["members", "seating", "setting-piece"],
     );
@@ -1499,7 +1500,7 @@ export function Inspector({
         // block aimed at the room), or turn each where it stands (twelve tables scattered across a
         // hall, which would otherwise all orbit the middle of the room). Set once per selection.
         G("spin", Orbit, "סיבוב", SPIN_LABEL[spin], <SpinFields spin={spin} onSpin={onSpin} />),
-        !!lead && tableLookGroup(lead, writes, selectedTableIds),
+        !!lead && tableLookGroup(tables, writes),
       ],
       ["seating", "spacing"],
     );
@@ -2695,22 +2696,44 @@ export function Inspector({
             ltr(sizePanel.axes.uniform ? `⌀${cm(sizePanel.size.widthMm)}` : `${cm(sizePanel.size.widthMm)}×${cm(sizePanel.size.depthMm)}`),
             <SizeFields panel={sizePanel} onSize={onSize} labels={aisle ? { width: "אורך", depth: "רוחב" } : undefined} />,
           ),
-        // A קאנט on a table: which of the table's sides it runs on (lib/catalog/kant.ts) — every side
-        // until one is unticked (DECIDE 14).
+        // A קאנט on a table: which sides it runs on (lib/catalog/kant.ts) — every side until one is
+        // unticked (DECIDE 14). Its table's sides, or on a block that makes one outline, the
+        // outline's (EVE-160, kantRunIn): the band one קאנט of the row draws for the whole block.
         !!table &&
           r?.product.category === KANT_CATEGORY &&
           !!onEdgeSides &&
           (() => {
-            const kt = kantTableOfTable(table);
+            const run = kantRunIn(doc, p) ?? { table: kantTableOfTable(table), sides: p.edgeSides };
+            const kt = run.table;
             const n = sideCount(kt);
-            const names = n === 4 ? ["עליון", "ימני", "תחתון", "שמאלי"] : n === 1 ? ["מסביב"] : Array.from({ length: n }, (_, i) => `צד ${i + 1}`);
-            const on = p.edgeSides ?? Array.from({ length: n }, (_, i) => i);
-            const metres = (kantRunMm(kt, p.edgeSides) / 1000).toFixed(2);
+            const named = n === 4 && !kt.sideOf;
+            const names = named ? ["עליון", "ימני", "תחתון", "שמאלי"] : n === 1 ? ["מסביב"] : Array.from({ length: n }, (_, i) => `צד ${i + 1}`);
+            const on = run.sides ?? Array.from({ length: n }, (_, i) => i);
+            const metres = (kantRunMm(kt, run.sides) / 1000).toFixed(2);
+            // On a block, ONE band of every קאנט of the row: the first draws it and, by the metre,
+            // bills it (absorbedKant); a row sold by the unit bills a piece per קאנט all the same.
+            const band = "block" in run ? run.block : undefined;
+            const byUnit = (r.product.priceUnit ?? "unit") === "unit";
+            const absorbed = !!band && "shown" in run && !run.shown;
+            // The קאנט that draws the band (EVE-190). The plan shows a block's ONE number on all its
+            // tables, so no "table 2 of the block" the designer could find: it is named as this table
+            // when it is on it, else reached by a press that selects it (its band, its sides, its metres).
+            const carrierId = absorbed && band ? band.group[0] : undefined;
+            const carrierHere = !!carrierId && doc.placements.find((q) => q.id === carrierId)?.tableId === table.id;
+            const note = !band
+              ? `הקאנט מחושב לפי המטרים של הצדדים שנבחרו - ${metres} מ׳.`
+              : absorbed
+                ? byUnit
+                  ? `הקאנט הזה הוא חלק מהפס שמקיף את הבלוק, והפס מצויר ${carrierHere ? "מהקאנט שעל השולחן הזה" : "מקאנט אחר בבלוק"}. כל קאנט נמכר ביחידה, ולכן גם הזה מחושב כיחידה.`
+                  : `הקאנט הזה הוא חלק מהפס שמקיף את הבלוק. הפס מצויר ומחושב ${carrierHere ? "בקאנט שעל השולחן הזה" : "בקאנט אחר בבלוק"} - ${metres} מ׳, ולכן כאן 0 מ׳.`
+                : band.group.length > 1
+                  ? `בבלוק ${band.group.length} קאנטים, והם פס אחד שמקיף את הבלוק כולו כשולחן אחד. ${byUnit ? "כל קאנט נמכר ביחידה, ומחושב כיחידה." : `הפס מחושב פעם אחת, כאן, לפי המטרים של הצדדים שנבחרו - ${metres} מ׳.`}`
+                  : `הקאנט מקיף את הבלוק כולו כשולחן אחד, ומחושב לפי המטרים של הצדדים שנבחרו - ${metres} מ׳.`;
             return G(
               "kant",
               Ruler,
               "צדדים",
-              ltr(`${metres} מ׳`),
+              ltr(`${absorbed && !byUnit ? "0.00" : metres} מ׳`),
               <div className="space-y-1.5">
                 {names.map((label, i) => (
                   <SwitchRow
@@ -2719,13 +2742,19 @@ export function Inspector({
                     onChange={(v) => {
                       // The plan's rule too (toggleKantSide): the last side on stays on.
                       if (v === on.includes(i)) return;
-                      const next = toggleKantSide(kt, p.edgeSides, i);
-                      if (!sameKantSides(next, p.edgeSides)) onEdgeSides(p.id, next ?? null);
+                      const next = toggleKantSide(kt, run.sides, i);
+                      if (!sameKantSides(next, run.sides)) onEdgeSides(p.id, next ?? null);
                     }}
                     label={label}
                   />
                 ))}
-                <Note>הקאנט מחושב לפי המטרים של הצדדים שנבחרו - {metres} מ׳.</Note>
+                <Note>{note}</Note>
+                {carrierId && !carrierHere && onSelectItems && (
+                  <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => onSelectItems([{ kind: "placement", id: carrierId }])}>
+                    <Crosshair className="h-3.5 w-3.5" strokeWidth={2} />
+                    בחירת הקאנט שמצייר את הפס
+                  </Button>
+                )}
               </div>,
             );
           })(),
@@ -2980,7 +3009,7 @@ export function Inspector({
       // pattern. The design pass's — the hall pass lays tables out and does not dress them.
       !!onDressTable && G("designs", BookmarkPlus, "עיצובי שולחן", "שמירה והחלה", renderDesigns(t.id)),
       !!onDressTable && (count > 0 || !!t.setting?.pieces.length) && G("pattern", LayoutGrid, "דפוס", "החלה על שולחנות", renderPattern(t.id)),
-      tableLookGroup(t, writes, [t.id]),
+      tableLookGroup([t], writes),
     ],
     ["seating", "cloth", "setting-piece"],
   );
@@ -3141,25 +3170,6 @@ function SeatingFields({
       {seats > 0 && children}
       {note && <Note>{note}</Note>}
     </>
-  );
-}
-
-/** A table's (or a block's) ״מראה״: its own look, read back as its fill. At rest a table is drawn at
- *  its catalog row's weight (productStyle, components/footprint-shape.tsx), so that is the number
- *  shown for it — not the canvas's own 2.5 when the row says otherwise. `ids`: the tables it writes
- *  (a block's, a multi-selection's), one undo step for all; a colour dragged in its picker is ONE
- *  step too (EVE-186). */
-function tableLookGroup(table: DesignTable, writes: PlanWrites<DesignEdit>, ids: readonly string[]): PanelGroup {
-  return G(
-    "look",
-    Palette,
-    "מראה",
-    table.style?.fill ? <Swatch color={table.style.fill} size={12} /> : "ברירת מחדל",
-    <StyleFields
-      style={table.style}
-      {...styleWrites(writes, tablesStyleWrite(ids))}
-      strokeWidthDefault={(table.variantId ? resolve(table.variantId)?.product.appearance?.style?.strokeWidthPx : undefined) ?? 2.5}
-    />,
   );
 }
 

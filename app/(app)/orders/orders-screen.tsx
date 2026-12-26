@@ -11,6 +11,7 @@ import { PAGE_GUTTER } from "@/components/page-gutter";
 import { TextField } from "@/components/text-field";
 import { StatusChip } from "../suppliers/order-status-chip";
 import { useResolved } from "@/components/use-resolved";
+import { useRoleCan } from "@/components/studio-role-context";
 import { ORDER_ROW_FRAME, OrdersSkeletonRegion } from "./orders-pending";
 
 const day = (iso: string) => iso.slice(0, 10);
@@ -48,6 +49,9 @@ export function OrdersScreen({ data, notice }: { data: IncomingOrder[] | Promise
 
 function OrdersBody({ initial, notice }: { initial: IncomingOrder[]; notice?: ReactNode }) {
   const [orders, setOrders] = useState(initial);
+  // A supplier's crew reads the orders without the prices: the lines come with no unit cost
+  // (fetchIncomingOrders, EVE-182), and no total is drawn.
+  const money = useRoleCan("money");
   const [reply, setReply] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -109,7 +113,7 @@ function OrdersBody({ initial, notice }: { initial: IncomingOrder[]; notice?: Re
                     </div>
                   )}
                 </div>
-                <span className="nums text-sm font-semibold text-ink-soft">{formatPrice(total)}</span>
+                {money && <span className="nums text-sm font-semibold text-ink-soft">{formatPrice(total)}</span>}
                 <StatusChip status={o.status} />
               </div>
 

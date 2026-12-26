@@ -28,7 +28,7 @@ export function TagToggle({
       className={
         "rounded-pill border px-4 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-border disabled:hover:bg-canvas " +
         (active
-          ? "border-accent bg-accent text-canvas"
+          ? "border-accent-line bg-accent-wash text-accent-deep"
           : "border-border bg-canvas text-ink-soft hover:border-accent-line hover:bg-accent-tint")
       }
     >

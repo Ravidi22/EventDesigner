@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { useViewOnly } from "@/components/view-only";
 import { saveLetterheadImage } from "@/lib/settings/actions";
 import { LETTERHEAD_IMAGE_FIELD, type BusinessSettings, type LetterheadImage } from "@/lib/settings/types";
 
@@ -14,6 +15,10 @@ import { LETTERHEAD_IMAGE_FIELD, type BusinessSettings, type LetterheadImage } f
 // may itself have been refused, or still be on its way (PR #128 review: logo A refused, then logo B
 // refused, showed A, which was never stored). And a refusal is said (`error`): a picture that quietly
 // changes back reads as an uploader that did nothing.
+//
+// Under an Eve operator's read-only view (EVE-41) nothing is sent: the picture on screen stays the one
+// stored, no "נשמר" flashes, and the view's toast says why (Postgres would refuse the write anyway,
+// lib/db/read-only.ts).
 
 type ImageField = (typeof LETTERHEAD_IMAGE_FIELD)[LetterheadImage];
 
@@ -49,10 +54,12 @@ export function useLetterheadImages({
   // until then nothing on this screen has changed it.
   const stored = useRef<Partial<Record<LetterheadImage, { value: string | undefined; turn: number }>>>({});
   const [error, setError] = useState<LetterheadImageError | null>(null);
+  const viewOnly = useViewOnly();
   const save = useCallback(
     (which: LetterheadImage, url: string | undefined) => {
       const copy = current();
       if (!copy || !enabled) return;
+      if (viewOnly.active) return viewOnly.refused();
       const field = LETTERHEAD_IMAGE_FIELD[which];
       const known = stored.current[which] ?? { value: copy[field], turn: 0 };
       stored.current[which] = known;
@@ -75,7 +82,7 @@ export function useLetterheadImages({
         },
       );
     },
-    [current, show, enabled, onSaved],
+    [current, show, enabled, onSaved, viewOnly],
   );
   return { save, error };
 }

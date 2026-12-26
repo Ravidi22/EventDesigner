@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { saveSettings } from "@/lib/settings/actions";
 import type { BusinessSettings } from "@/lib/settings/types";
 import { useLetterheadImages } from "../settings/letterhead-images";
+import { useViewOnly } from "@/components/view-only";
 import { TextField } from "@/components/text-field";
 import { ImageField } from "@/components/image-field";
 import { SwitchRow } from "@/components/toggle";
@@ -17,6 +18,10 @@ import { SwitchRow } from "@/components/toggle";
 // The logo and the signature are saved ALONE, at once (saveLetterheadImage, EVE-173), never as part of
 // the debounced row: this panel holds its own copy of the row, read when the quote opened, and
 // saveSettings ignores the pictures so that copy can never put an old one back.
+//
+// Under an Eve operator's read-only view (EVE-41) nothing changes and nothing is sent, the pictures
+// included (useLetterheadImages holds them back too): the view's toast says why, and closing the panel
+// flushes nothing, since nothing was ever pending.
 
 /** Which of the details a client would miss on the quote. */
 export function missingDetails(s: BusinessSettings | null): string[] {
@@ -46,6 +51,7 @@ export function QuoteStudioDetails({
   // Debounced like the settings screen: every field here autosaves (lib/settings/actions.ts).
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const latest = useRef<BusinessSettings | null>(null);
+  const viewOnly = useViewOnly();
   useEffect(
     () => () => {
       clearTimeout(timer.current);
@@ -55,6 +61,7 @@ export function QuoteStudioDetails({
   );
   const patch = (p: Partial<BusinessSettings>) => {
     if (readOnly) return;
+    if (viewOnly.active) return viewOnly.refused();
     const next = { ...settings, ...p };
     onChange(next);
     latest.current = next;

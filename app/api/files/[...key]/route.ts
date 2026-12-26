@@ -11,6 +11,7 @@
 // (see there): it proxies the bucket, so the page's own scripts can read a photo's bytes.
 import { NextResponse } from "next/server";
 import { currentSession } from "@/lib/auth/session";
+import { inViewAs } from "@/lib/admin/in-view";
 import { fileDriver } from "@/lib/files/driver";
 import { readLocalFile, writeLocalFile } from "@/lib/files/driver-local";
 import { ALLOWED_TYPES, isSafeKey, orgOfKey, MAX_BYTES } from "@/lib/files/keys";
@@ -48,6 +49,8 @@ export async function PUT(request: Request, context: { params: Promise<{ key: st
   if (!session?.organizationId) {
     return NextResponse.json({ error: "not signed in" }, { status: 401 });
   }
+  // An operator's read-only view (EVE-41): nothing is stored on the business's behalf.
+  if (inViewAs()) return NextResponse.json({ error: "view only" }, { status: 403 });
 
   const key = await keyOf(context);
   if (!key) return NextResponse.json({ error: "bad key" }, { status: 400 });

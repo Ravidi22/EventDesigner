@@ -33,7 +33,7 @@ This file holds only what applies everywhere. The rest lives beside the code it 
   | `place-settings` | a table's place setting (EVE-132): pieces at every seat, 3D, packing, quote line, crew card |
   | `first-run` | the first steps and the sample event, help (/settings#help, /client/help), writing to Eve |
   | `platform` | nightly backups, file URL bases, environment variables |
-  | `admin-console` | /admin (Eve's operator desk), disabling a person, last seen, the read-only pool for view-as |
+  | `admin-console` | /admin (Eve's operator desk), disabling a person, last seen, view-as and its read-only pool |
 
 - **`.claude/skills/`** — procedures to follow: `shipping-a-round` (branch → PR → review → merge), `jira-eve-workflow` (keeping Jira current), `live-data-changes` (develop vs production databases, backups, one-off scripts, throwaway accounts), `headless-browser-check` (seeing the app in headless Chrome), `local-postgres` (a throwaway database for the `db:verify:*` scripts), `defining-a-round` (questions → spec with DECIDEs → build), `rebuilding-a-catalog-category-in-3d`, the design skills (`design-taste-frontend`, `emil-design-eng`) and `prompt-improver`.
 - **`docs/`** — requirements (01), architecture of record (02), the long form of the rule files in `docs/decisions/`, specs and plans in `docs/superpowers/`, QA findings in `docs/qa/`, runbooks.
@@ -43,7 +43,7 @@ This file holds only what applies everywhere. The rest lives beside the code it 
 ## Design context
 
 - **[PRODUCT.md](PRODUCT.md)** — strategy. Register: **product**. Platform: **web** (Next.js). A quiet operational studio for event designers; the tool recedes so the designer's work is the color. Anti-references: generic SaaS dashboard, dark-mode terminal, consumer-flashy, cluttered CRM. RTL/Hebrew-first, WCAG AA, B&W-print-legible outputs.
-- **[DESIGN.md](DESIGN.md)** — visual system ("EvE" / The Lit Studio, imported from the claude.ai/design project): lavender-grey plane with white cards, indigo-violet accent `#6D55BD`, a warm mesh gradient reserved for brand moments (at most one saturated surface + one filled CTA per screen), Assistant for all Hebrew/UI, Urbanist for the `Eve.` wordmark only, Space Grotesk for overlines only. Pill geometry (8/14/22/pill), violet-cast shadows. Every gradient wears grain; no text sits on the mesh without a scrim; text always uses the darkened semantic inks, never the brand fills.
+- **[DESIGN.md](DESIGN.md)** — visual system, "Baby Blue & Chocolate" (2026-12-25; it replaced "The Garden"): cream page, baby-blue rail and page light, chocolate ink and actions; at night a clean deep-blue room where baby blue is the action. **Light and dark**: the same token names, dark values under `html[data-theme="dark"]` (lib/theme, a per-device cookie); the plan is a lit hall at night, documents stay paper. A filled control and "where you are" are `bg-cta` (chocolate by day, baby blue by night). Assistant for all Hebrew (headlines 800), Space Grotesk for figures and Latin FIG captions, Urbanist for the `Eve.` wordmark only. Corners 8 / 12 field / 14 control / 22 card / 999 (actions only); cards have no outline. `npm run check:theme` holds the contrast. Text always uses the inks, never the fills.
 - The component rules are in `.claude/rules/ui-design-system.md`.
 
 ## Working rules

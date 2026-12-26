@@ -34,6 +34,9 @@ export const isOperator = (email: string | null | undefined): boolean => isOpera
 export function operatorOf(session: Session | null): session is Session {
   return (
     !!session &&
+    // A view is never an operator, whoever owns the business viewed: a view of another operator's
+    // business does not hand its desk over, and a view cannot open a view (EVE-41).
+    !session.viewing &&
     session.kind === "studio" &&
     session.role === "owner" &&
     session.emailVerified &&

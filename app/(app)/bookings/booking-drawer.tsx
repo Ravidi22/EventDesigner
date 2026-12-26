@@ -87,7 +87,8 @@ export function BookingDrawer({
   const { event, hosting, link } = booking;
   const status = bookingStatus(event, hosting, todayIso());
   const pkg = packages.find((p) => p.id === hosting.packageId);
-  const lines = pkg ? packageLines(pkg, hosting, event.guests) : [];
+  // No price lines for crew: its menu comes priceless (fetchMenu, EVE-182), and the table is not drawn.
+  const lines = pkg && money ? packageLines(pkg, hosting, event.guests) : [];
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -136,7 +137,7 @@ export function BookingDrawer({
           {/* Where it stands, and the way on — the designer's drawer's card: the meeting is the one
               filled button (the hall's meeting mode, app/meeting/hall-meeting-screen.tsx), the
               client's answer sits under it as two equals. */}
-          <div className="rounded-md border border-border bg-surface p-4">
+          <div className="rounded-lg card p-4">
             <div className="flex items-center justify-between gap-2">
               <StatusChip tone={BOOKING_STATUS_TONE[status]}>{BOOKING_STATUS_LABEL[status]}</StatusChip>
               {status === "hold" && hosting.holdUntil && <span className="text-xs text-muted">שמור עד {formatEventDate(hosting.holdUntil)}</span>}

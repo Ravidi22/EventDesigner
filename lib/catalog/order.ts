@@ -18,6 +18,14 @@ export const CATALOG_SORTS: readonly { id: CatalogSort; label: string }[] = [
 
 export const CATALOG_SORT_IDS: readonly CatalogSort[] = CATALOG_SORTS.map((s) => s.id);
 
+/** The sort a screen SHOWS and sorts by, for the one this device remembers (EVE-192). A role that
+ *  reads priceless rows (crew, EVE-182) is not offered the price sorts, but a device a designer also
+ *  uses may remember one: shown and sorted as newest, the default, so the bar's Select and the list
+ *  agree. The remembered choice is left as it is, for the designer's next visit. */
+export function shownSort(sort: CatalogSort, priced: boolean): CatalogSort {
+  return !priced && sort.startsWith("price") ? "newest" : sort;
+}
+
 const byName = (a: Product, b: Product) => a.name.localeCompare(b.name, "he");
 
 /** Latest first; a row with no stamp yet (just saved on this screen, before the server's list came

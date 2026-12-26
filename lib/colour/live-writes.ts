@@ -35,11 +35,13 @@ export function colourWrites<V, W>(to: PlanWrites<W>, write: (value: V) => W) {
   };
 }
 
-/** The same for StyleFields, whose live path is `onLiveChange`. */
-export function styleWrites<S, W>(to: PlanWrites<W>, write: (style: S) => W) {
+/** The same for StyleFields, whose live path is `onLiveChange`. StyleFields sends the whole style and,
+ *  beside it, what the edit changed (`StyleChange`, lib/element-style.ts); a writer that needs the
+ *  change (a multi-selection's look, EVE-187) takes it as its second argument, and both reach it. */
+export function styleWrites<S, W, M extends unknown[] = []>(to: PlanWrites<W>, write: (style: S, ...more: M) => W) {
   return {
-    onChange: (style: S) => to.apply(write(style)),
-    onLiveChange: (style: S) => to.live(write(style)),
+    onChange: (style: S, ...more: M) => to.apply(write(style, ...more)),
+    onLiveChange: (style: S, ...more: M) => to.live(write(style, ...more)),
     onCommit: () => to.settle(),
   };
 }

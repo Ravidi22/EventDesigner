@@ -5,7 +5,7 @@ import type { PlacementCover, PlaceSetting } from "./types";
 import type { RugPrint } from "./types";
 import type { EdgeCurve } from "../studio/hall";
 import { chairRowsCount, cleanRows } from "./chair-rows";
-import type { ElementStyle } from "../element-style";
+import { withStyleChange, type ElementStyle, type StyleChange } from "../element-style";
 import { freeNumbers, numberedUnits } from "./groups";
 import { pruneComposites, regroupsComposite } from "./composites";
 import { carryHung } from "../studio/hang-over";
@@ -42,6 +42,10 @@ export type Action =
   /** Pin tables and items where they stand, or free them (DesignTable.locked / Placement.locked). */
   | { type: "setLocked"; refs: { kind: "table" | "placement"; id: string }[]; locked: boolean }
   | { type: "styleTable"; id: string; style: ElementStyle | undefined }
+  // One edit of the look over these tables (a block's, a multi-selection's, or one table's; EVE-193):
+  // the CHANGE alone (lib/element-style.ts `StyleChange`: the field that changed, a key present as
+  // undefined taken away) laid over each table's OWN style, never one style written over them all.
+  | { type: "patchTableStyles"; ids: string[]; change: StyleChange }
   // How many chairs go round this one table. Seeded from the catalog row when it was dropped, and
   // editable after: a head table seats what the family is, not what the product says.
   | { type: "setTableSeats"; id: string; seats: number }
@@ -163,6 +167,11 @@ export type Action =
   | { type: "setPlacementPrintImage"; id: string; url: string; aspect: number; first?: RugPrint }
   /** A קאנט's sides (Placement.edgeSides) — `null` = every side again. */
   | { type: "setPlacementEdgeSides"; id: string; sides: number[] | null }
+  /** A BLOCK's קאנט's sides (Placement.blockSides, EVE-160): written to every קאנט of the band at once
+   *  (`KantRun.block.group`) — `null` = every side of the outline again. `frame` is the facing the
+   *  points were taken in (`KantRun.rotation`): kept against every table of the block
+   *  (`blockSidesTurns`). */
+  | { type: "setKantBlockSides"; ids: string[]; points: Point[] | null; frame: number }
   | { type: "removePlacement"; id: string }
   // A stage re-drawn, re-fronted, or stretched by its handles — its build, and where it now stands.
   // `mirrored: false` when the outline was re-drawn in the room: a new outline is already the way
@@ -259,9 +268,12 @@ function railMiddle(points: readonly { x: number; y: number }[]): { x: number; y
   return { x: Math.round((Math.min(...xs) + Math.max(...xs)) / 2), y: Math.round((Math.min(...ys) + Math.max(...ys)) / 2) };
 }
 
-/** Actions that only move, turn or flip what is there. They can never take a composite's last part
- *  away nor leave a tag naming nothing, so they skip the prune below — a drag sends one per frame. */
-const PLACES_ONLY: ReadonlySet<Action["type"]> = new Set(["moveTable", "movePlacement", "moveMany", "rotateTable", "rotatePlacement", "rotateMany", "mirrorMany"]);
+/** Actions that only move, turn or flip what is there, or repaint tables (`patchTableStyles`, a
+ *  picker drag's frame, EVE-197). They can never take a composite's last part away nor leave a tag
+ *  naming nothing, so they skip the prune below — a drag sends one per frame. What the prune reads
+ *  is which composites there are and the `compositeId` of each table and placement
+ *  (./composites.ts pruneComposites); a style patch only gives tables that are there a new `style`. */
+const PLACES_ONLY: ReadonlySet<Action["type"]> = new Set(["moveTable", "movePlacement", "moveMany", "rotateTable", "rotatePlacement", "rotateMany", "mirrorMany", "patchTableStyles"]);
 
 export function apply(doc: DesignDocumentContent, action: Action): DesignDocumentContent {
   // …and a carpet laid over a stage or a venue surface goes where that goes, in the same entry
@@ -538,6 +550,22 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
         ...doc,
         tables: doc.tables.map((t) => (t.id === action.id ? { ...t, style: action.style } : t)),
       };
+    case "patchTableStyles": {
+      const ids = new Set(action.ids);
+      let changed = false;
+      const tables = doc.tables.map((t) => {
+        if (!ids.has(t.id)) return t;
+        const style = withStyleChange(t.style, action.change);
+        // A table the change leaves as it was is the same table, and a change that leaves them all
+        // is the same document, so it pushes no step that undoes nothing. A stored `{}` (an older
+        // save) is no style too (EVE-197): rewriting it as undefined changed nothing anyone could see.
+        const had = t.style && Object.keys(t.style).length ? t.style : undefined;
+        if (style === undefined ? had === undefined : !!had && sameJson(had, style)) return t;
+        changed = true;
+        return { ...t, style };
+      });
+      return changed ? { ...doc, tables } : doc;
+    }
     case "removeTable": {
       const gone = doc.tables.find((t) => t.id === action.id);
       const next = pruneGroups({
@@ -808,10 +836,52 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
         ...doc,
         placements: doc.placements.map((p) => {
           if (p.id !== action.id) return p;
-          const { edgeSides: _old, ...rest } = p;
+          // Picked on its own table now: an older pick on a block it stood in no longer says anything.
+          const { edgeSides: _old, blockSides: _block, blockSidesTurns: _turns, ...rest } = p;
           return action.sides ? { ...rest, edgeSides: [...new Set(action.sides)].sort((a, b) => a - b) } : rest;
         }),
       };
+    case "setKantBlockSides": {
+      const ids = new Set(Array.isArray(action.ids) ? action.ids : []);
+      // Shares of the outline's box, held to it: a hand-made action names no point a mile away.
+      const points = Array.isArray(action.points)
+        ? action.points
+            .filter((q) => Number.isFinite(q?.x) && Number.isFinite(q?.y))
+            .slice(0, 64)
+            .map((q) => ({ x: Math.round(Math.max(-1, Math.min(1, q.x)) * 1e4) / 1e4, y: Math.round(Math.max(-1, Math.min(1, q.y)) * 1e4) / 1e4 }))
+        : [];
+      // The frame they were taken in, kept against EVERY table of the block (Placement.blockSidesTurns):
+      // the block's frame is its first table's, that table can be taken away, a קאנט handed to another
+      // table, one table turned by itself; what most of the block's tables still say is the frame.
+      const frame = typeof action.frame === "number" && Number.isFinite(action.frame) ? action.frame : null;
+      const own = new Map(doc.tables.map((t) => [t.id, t]));
+      const onTables = new Set(doc.placements.flatMap((p) => (ids.has(p.id) && p.tableId ? [p.tableId] : [])));
+      const groups = new Set([...onTables].flatMap((id) => (own.get(id)?.groupId ? [own.get(id)!.groupId!] : [])));
+      const turnOf = (deg: number) => {
+        const v = Math.round((((deg % 360) + 360) % 360) * 1e4) / 1e4;
+        return v === 360 ? 0 : v;
+      };
+      const turns =
+        frame === null
+          ? null
+          : Object.fromEntries(
+              doc.tables
+                .filter((t) => onTables.has(t.id) || (!!t.groupId && groups.has(t.groupId)))
+                .slice(0, 64)
+                .map((t) => [t.id, turnOf(frame - (t.rotation ?? 0))]),
+            );
+      let changed = false;
+      const placements = doc.placements.map((p) => {
+        if (!ids.has(p.id)) return p;
+        changed = true;
+        // Every side again: neither list says otherwise (a table's own old pick would bring sides back).
+        const { blockSides: _old, blockSidesTurns: _turns, edgeSides: _own, ...rest } = p;
+        if (!points.length) return rest;
+        const { blockSidesTurns: _was, ...kept } = p;
+        return { ...kept, blockSides: points, ...(turns && Object.keys(turns).length ? { blockSidesTurns: turns } : {}) };
+      });
+      return changed ? { ...doc, placements } : doc;
+    }
     case "setPlacementOutline": {
       let changed = false;
       const placements = doc.placements.map((p) => {
@@ -940,8 +1010,13 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
     case "copyDressing": {
       const source = doc.placements.filter((p) => p.layer === "table" && p.tableId === action.fromTableId);
       const targets = action.toTableIds.filter((id) => id !== action.fromTableId && doc.tables.some((t) => t.id === id));
-      const fromArranged = doc.tables.find((t) => t.id === action.fromTableId)?.arranged;
-      return wearDressing(doc, source, fromArranged, targets, action.mode, action.replaces);
+      const fromTable = doc.tables.find((t) => t.id === action.fromTableId);
+      // A קאנט's block side pick names sides of ITS block's outline: kept onto a table of that block,
+      // let go of onto any other — the reducer has no footprints to compare outlines by (EVE-190;
+      // the studio's carries do: carryKantPick, block-kant.ts).
+      const own = (id: string) => !!fromTable?.groupId && doc.tables.find((t) => t.id === id)?.groupId === fromTable.groupId;
+      const kept = wearDressing(doc, source, fromTable?.arranged, targets.filter(own), action.mode, action.replaces);
+      return wearDressing(kept, source.map(withoutBlockPick), fromTable?.arranged, targets.filter((id) => !own(id)), action.mode, action.replaces);
     }
 
     case "wearItems": {
@@ -1340,12 +1415,25 @@ function foldBorder(p: Placement): Placement {
   return { ...rest, cloth: { ...p.cloth, contour: { ...was, ...p.cloth?.contour } } };
 }
 
+/** A placement less a קאנט's block side pick (Placement.blockSides, EVE-190): what a copy carries to
+ *  a table where no outline can be compared (the same object when it has none). */
+function withoutBlockPick(p: Omit<Placement, "id" | "tableId">): Omit<Placement, "id" | "tableId"> {
+  if (!("blockSides" in p) && !("blockSidesTurns" in p)) return p;
+  const { blockSides: _sides, blockSidesTurns: _turns, ...rest } = p;
+  void _sides;
+  void _turns;
+  return rest;
+}
+
 function spreadOverTables(
   doc: DesignDocumentContent,
   tables: DesignTable[],
-  placement: Omit<Placement, "id" | "tableId">,
+  given: Omit<Placement, "id" | "tableId">,
   replaces?: string[],
 ): DesignDocumentContent {
+  // One item onto many tables: a block side pick names sides of one block's outline, and no caller
+  // sends one (EVE-190) — nor is one spread, whatever an action says.
+  const placement = withoutBlockPick(given);
   const swap = new Set(replaces ?? []);
   const targets = new Set(tables.map((t) => t.id));
   const added: Placement[] = [];

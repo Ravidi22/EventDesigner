@@ -37,7 +37,8 @@ import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import { ownBodyParts } from "./element-body";
 import { baseProfileOf } from "@/lib/element/adapter";
-import { type BlockClothView, type DressingSpot, blockClothOf, dressBlockOf, dressingSpots, kantTableOfTable, placementFootprint, tableBlock, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
+import { type BlockClothView, type DressingSpot, KANT_LOOK, blockClothOf, dressBlockOf, dressingSpots, placementFootprint, tableBlock, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
+import { loneKantRun } from "@/lib/design-document/block-kant";
 import { KANT_CATEGORY, KANT_OUT_MM, KANT_THICK_MM, kantDropOf, kantStrips } from "@/lib/catalog/kant";
 import { DEFAULT_TONE } from "@/components/item-symbol";
 import { placeSettings, SETTINGS_CELL_MM, SETTINGS_LOD_MM, type Keepout, type SettingSeat } from "./tableware";
@@ -93,6 +94,16 @@ export const FOOT_MM = 30;
 export const SQUARE_TOLERANCE = 0.1;
 /** An arrangement in a vessel stands at this share of the vessel's height (DECIDE 7). */
 export const VASE_RIM_SHARE = 0.9;
+/** What is set down IN a table garden (DECIDE 12, EVE-161) stands at this share of the bed's height,
+ *  so its foot is hidden among the heads — never on the bed's top line, where it floated (the review of
+ *  PR #137), nor on the table, where a centrepiece was buried to its shoulders. The cover's heads ride a
+ *  cap from H - min(H, 1.15 x its half-width) up to H (lib/scene/flower-cover.ts sectionOf): measured on
+ *  a 25 cm bed of roses, lisianthus and eucalyptus down a long table, they stand at 146-200 mm (median
+ *  181; 158-200 along its middle line, where items stand), its eucalyptus at 75 mm. At 0.6 the foot is
+ *  150 mm up: under every head of the middle line, so the blooms close round it; on a round table's
+ *  dome, whose middle is higher, a few cm deeper still; and well above the foliage, so the item rises
+ *  out of the flowers whole (lib/catalog/table-bed-items.check.ts holds it between the two). */
+export const IN_BED_SHARE = 0.6;
 /** An author label floats this far above the top. */
 export const LABEL_ABOVE_MM = 400;
 /** A bare table with no shade and no fill: timber. */
@@ -618,20 +629,23 @@ export function dressingOf(
     const resolved = resolve(p.variantId);
     const product = resolved?.product;
     // A קאנט (lib/catalog/kant.ts) hangs DOWN from the top's edge over the cloth, `drop` deep, along
-    // its sides — never stood on the top like the things set out on it.
+    // its sides — never stood on the top like the things set out on it. Its run is the plan's
+    // (DressingSpot.kant): its own table's sides, or round its block's outline (EVE-160), hung from
+    // the top of the table it is on.
     if (product?.category === KANT_CATEGORY) {
       const drop = kantDropOf(product.appearance);
       const tone = hexOf(resolved?.swatch) ?? hexOf(product.appearance?.style?.fill) ?? "#ffffff";
-      const kt = kantTableOfTable(table);
-      const parts = kantStrips(kt, p.edgeSides, KANT_OUT_MM, KANT_OUT_MM + KANT_THICK_MM).map((outline) => ({ shape: "extrude" as const, outline: { outline }, h: drop, at: vec3(0, 0, 0) }));
-      const at = transform(vec3(table.position.x, table.position.y, topZ - drop), table.rotation ?? 0, !!table.mirrored, 1);
+      const run = spot.kant ?? loneKantRun(table, p, KANT_LOOK);
+      const kt = run.table;
+      const parts = kantStrips(kt, run.sides, KANT_OUT_MM, KANT_OUT_MM + KANT_THICK_MM).map((outline) => ({ shape: "extrude" as const, outline: { outline }, h: drop, at: vec3(0, 0, 0) }));
+      const at = transform(vec3(run.centre.x, run.centre.y, topZ - drop), run.rotation, run.mirrored, 1);
       out.item(p.id, { type: "item", id: p.id, label: product.name }, { parts, material: clothMaterial(tone), instanced: [], emitters: [] }, at);
       // Its contour (lib/catalog/border.ts): ONE band, a hem at the bottom of the drop in the contour's
       // colour, a hair proud of the fabric (as a cloth's, hemBands). A second band is a cloth's only.
       const contour = borderOf(p, product);
       if (contour) {
         clothHem({ ...contour, inner: undefined }, drop).forEach((band, k) => {
-          const hemParts = kantStrips(kt, p.edgeSides, KANT_OUT_MM - 0.8, KANT_OUT_MM + KANT_THICK_MM + 0.8).map((outline) => ({ shape: "extrude" as const, outline: { outline }, h: band.toMm - band.fromMm, at: vec3(0, 0, drop - band.toMm) }));
+          const hemParts = kantStrips(kt, run.sides, KANT_OUT_MM - 0.8, KANT_OUT_MM + KANT_THICK_MM + 0.8).map((outline) => ({ shape: "extrude" as const, outline: { outline }, h: band.toMm - band.fromMm, at: vec3(0, 0, drop - band.toMm) }));
           out.item(`${p.id}:hem:${k}`, { type: "item", id: p.id, label: product.name }, { parts: hemParts, material: clothMaterial(hexOf(band.colour) ?? tone), instanced: [], emitters: [] }, at);
         });
       }
@@ -640,12 +654,18 @@ export function dressingOf(
     const footprint = spot.footprint ?? placementFootprint(p);
     const kind = symbolOf(product, footprint);
     const ctx = itemContextOf(p, product, resolved, footprint, author);
+    // A table garden is built to the height the plan reads for it (bedHeightMm): a row with no height
+    // of its own stands BED_HEIGHT_MM, and what is set down in it stands among its heads (EVE-161).
+    if (spot.bed) ctx.heightMm = spot.bed.heightMm;
     const standAt = (z: number) => transform(vec3(spot.at.x, spot.at.y, z), spot.rotation, !!p.mirrored, p.scale || 1);
-    let z = topZ;
+    // What is set down IN a table garden stands among its heads, not on the top under it (DECIDE 12):
+    // IN_BED_SHARE of the bed's height as built.
+    let z = topZ + (spot.inBed ? IN_BED_SHARE * spot.inBed.heightMm : 0);
     // Its contact on the top (./contact.ts), once — under the vase when it stands in one — the size
     // of its FOOT, not its spread (a candelabrum's arms reach far over a small base). A runner is a
-    // cover, not a mass.
-    if (!spot.runner && casts(kind)) {
+    // cover, not a mass; an item in a bed stands among flowers, and a dark patch on the top under the
+    // bed would only show through its stems.
+    if (!spot.runner && !spot.inBed && casts(kind)) {
       const box = footprintBox(footprint, FOOT_SHARE_BY_KIND[kind ?? ""] ?? 1);
       // A candlestick stands on its foot: never less than CANDLE_FOOT_MM, never more than two.
       const foot = (v: number) => Math.min(Math.max(v, CANDLE_FOOT_MM), 2 * CANDLE_FOOT_MM);

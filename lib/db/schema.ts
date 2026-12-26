@@ -50,6 +50,7 @@ import {
   primaryKey,
   foreignKey,
   index,
+  unique,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type { DesignDocumentContent, StageTemplate, TableDesign } from "@/lib/design-document/types";
@@ -1883,13 +1884,23 @@ export const legalEntities = pgTable(
     createdAt: created(),
     updatedAt: updated(),
   },
-  (t) => [uniqueIndex("legal_entities_org_number_key").on(t.organizationId, t.number)],
+  (t) => [
+    uniqueIndex("legal_entities_org_number_key").on(t.organizationId, t.number),
+    // The target of venue_billing_entities' composite key (EVE-163): `id` is unique alone, so this
+    // only names the pair the foreign key points at.
+    unique("legal_entities_org_id_key").on(t.organizationId, t.id),
+  ],
 );
 
 /** Which entity this business bills an event at a venue under (EVE-136). Keyed by the ISSUING
  *  organisation and the venue — not a column on `venues`, because every business may open every
  *  venue and an entity on the venue row would print its owner's ח.פ on a guest studio's invoice. No
- *  row = the organisation's own details. */
+ *  row = the organisation's own details.
+ *
+ *  The entity is the ISSUING organisation's own, in the database too (EVE-163, migration 0043): the
+ *  key is (organization_id, entity_id) → legal_entities (organization_id, id), so no write, the
+ *  action's or any other, maps a venue to another business's entity. `setVenueEntity` still checks
+ *  it first, to answer in words. ON DELETE CASCADE, as the single-column key had it. */
 export const venueBillingEntities = pgTable(
   "venue_billing_entities",
   {
@@ -1897,11 +1908,13 @@ export const venueBillingEntities = pgTable(
     venueId: uuid("venue_id")
       .notNull()
       .references(() => venues.id, { onDelete: "cascade" }),
-    entityId: uuid("entity_id")
-      .notNull()
-      .references(() => legalEntities.id, { onDelete: "cascade" }),
+    entityId: uuid("entity_id").notNull(),
   },
-  (t) => [primaryKey({ columns: [t.organizationId, t.venueId] }), index("venue_billing_entities_entity_idx").on(t.entityId)],
+  (t) => [
+    primaryKey({ columns: [t.organizationId, t.venueId] }),
+    index("venue_billing_entities_entity_idx").on(t.entityId),
+    foreignKey({ name: "venue_billing_entities_entity_fk", columns: [t.organizationId, t.entityId], foreignColumns: [legalEntities.organizationId, legalEntities.id] }).onDelete("cascade"),
+  ],
 );
 
 /** BillingDocument (lib/billing/types.ts) — הזמנה, דרישת תשלום, חשבונית מס, קבלה, חשבונית מס-קבלה,

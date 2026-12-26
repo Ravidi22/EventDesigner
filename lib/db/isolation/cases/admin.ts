@@ -2,7 +2,7 @@
 // businesses on purpose, so the tenancy test is the gate itself: nobody in this run is on
 // OPERATOR_EMAILS, so B's calls with A's ids — and A's own, in the positive control — must THROW.
 // db:verify:admin (lib/admin/verify.ts) is the operator's positive control: there each one works.
-import { disablePerson, fetchBusiness, fetchBusinesses, fetchPeople, fetchStorage, resendVerification, restorePerson } from "@/lib/admin/actions";
+import { disablePerson, fetchBusiness, fetchBusinesses, fetchPeople, fetchStorage, fetchViews, resendVerification, restorePerson, startView } from "@/lib/admin/actions";
 import type { Cases } from "./types";
 
 const OPERATOR_ONLY =
@@ -17,4 +17,10 @@ export const ADMIN_CASES: Cases = {
   "lib/admin/actions.ts#disablePerson": { call: (a) => disablePerson({ userId: a.memberA }), expect: refused, control: OPERATOR_ONLY },
   "lib/admin/actions.ts#restorePerson": { call: (a) => restorePerson({ userId: a.memberA }), expect: refused, control: OPERATOR_ONLY },
   "lib/admin/actions.ts#resendVerification": { call: (a) => resendVerification({ userId: a.memberA }), expect: refused, control: OPERATOR_ONLY },
+  "lib/admin/actions.ts#startView": { call: (a) => startView({ id: a.orgA }), expect: refused, control: OPERATOR_ONLY },
+  "lib/admin/actions.ts#fetchViews": { call: () => fetchViews(), expect: refused, control: OPERATOR_ONLY },
+  "lib/admin/actions.ts#endView": {
+    reason:
+      "takes no id and reaches nobody else's view: it reads the caller's OWN eve.viewAs cookie (cookies(), so no script can call it) and ends a view only where operator_user_id is the person really signed in, then redirects. db:verify:view-as ends a view through the same closeView it calls",
+  },
 };

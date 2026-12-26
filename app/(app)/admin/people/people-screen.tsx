@@ -1,13 +1,14 @@
 "use client";
 // אנשים (EVE-41, the People board): everyone with an account, clients included. A row's "…" holds
 // what Eve's team can do for that person: send the verification mail again (only while unverified),
-// disable the account, or restore it (restoring asks nothing — it takes nothing away).
+// view their business as its owner sees it (read-only), disable the account, or restore it (restoring
+// asks nothing — it takes nothing away).
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Ban, MailCheck, RotateCcw } from "lucide-react";
+import { Ban, Eye, MailCheck, RotateCcw } from "lucide-react";
 import { Menu, type MenuItem } from "@/components/menu";
 import { SearchInput } from "@/components/search-input";
 import { StatusChip } from "@/components/status-chip";
-import { fetchPeople, resendVerification, restorePerson } from "@/lib/admin/actions";
+import { fetchPeople, resendVerification, restorePerson, startView } from "@/lib/admin/actions";
 import { LIST_CAP, ROLE_WORD, daysWaiting, lastSeenLabel, shortDate, type PeopleFilter, type PeopleWho } from "@/lib/admin/rules";
 import type { PersonRow } from "@/lib/admin/types";
 import { AdminTabs, FilterGroup } from "../admin-frame";
@@ -40,9 +41,11 @@ function Verification({ p }: { p: PersonRow }) {
 
 // The row's "…". Its own component so the list's render only hands over callbacks: building the
 // items calls nothing that touches the screen's request counter.
-function RowMenu({ p, onResend, onRestore, onDisable }: { p: PersonRow; onResend: () => void; onRestore: () => void; onDisable: () => void }) {
+function RowMenu({ p, onResend, onView, onRestore, onDisable }: { p: PersonRow; onResend: () => void; onView: () => void; onRestore: () => void; onDisable: () => void }) {
   const items: MenuItem[] = [];
   if (!p.verified && !p.invited && !p.disabledAt) items.push({ label: "שליחת מייל אימות מחדש", icon: MailCheck, onSelect: onResend });
+  // Studio people only: a client has no business to view. The business is shown as its OWNER sees it.
+  if (p.kind === "studio" && p.business && !p.isSelf) items.push({ label: "צפייה כעסק של החשבון", icon: Eye, onSelect: onView });
   // Never your own account; never another operator's (they are managed in OPERATOR_EMAILS), though
   // one disabled before that rule is still restored here.
   if (!p.isSelf && p.disabledAt) items.push({ label: "החזרת החשבון", icon: RotateCcw, separated: items.length > 0, onSelect: onRestore });
@@ -91,6 +94,18 @@ export function PeopleScreen({ initialFilter, initial }: { initialFilter: People
 
   const say = (text: string, alert = false) => setStatus({ text, alert });
 
+  // On success the action redirects into the business; only a refusal comes back.
+  const view = async (p: PersonRow) => {
+    if (!p.business) return;
+    setStatus(null);
+    try {
+      const r = await startView({ id: p.business.id });
+      if (r && "error" in r) say(r.error, true);
+    } catch {
+      say("לא ניתן לפתוח צפייה כרגע. נסו שוב.", true);
+    }
+  };
+
   const act = async (work: () => Promise<{ ok: true } | { error: string }>, done: string) => {
     setStatus(null);
     try {
@@ -121,7 +136,7 @@ export function PeopleScreen({ initialFilter, initial }: { initialFilter: People
         </p>
       )}
 
-      <div className={`overflow-x-auto rounded-lg border border-border bg-surface transition-opacity ${pending ? "opacity-60" : ""}`} aria-busy={pending}>
+      <div className={`overflow-x-auto rounded-lg card transition-opacity ${pending ? "opacity-60" : ""}`} aria-busy={pending}>
         <table className="nums w-full min-w-[960px] border-separate border-spacing-0 text-sm">
           <thead>
             <tr className="text-[13px] text-ink-soft">
@@ -171,6 +186,7 @@ export function PeopleScreen({ initialFilter, initial }: { initialFilter: People
                   <RowMenu
                     p={p}
                     onResend={() => void act(() => resendVerification({ userId: p.id }), `מייל האימות נשלח שוב אל ${p.email}.`)}
+                    onView={() => void view(p)}
                     onRestore={() => void act(() => restorePerson({ userId: p.id }), `החשבון של ${p.name || p.email} הוחזר.`)}
                     onDisable={() => setAsking({ kind: "person", person: p })}
                   />

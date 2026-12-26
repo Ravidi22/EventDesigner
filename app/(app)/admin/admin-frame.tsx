@@ -7,7 +7,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { PageTabs } from "@/components/page-tabs";
 import { segmentClass, segmentFrameClass } from "@/components/segmented";
 
-export type AdminTab = "businesses" | "people" | "access";
+export type AdminTab = "businesses" | "people" | "access" | "views";
 
 const Waiting = createContext(0);
 
@@ -18,7 +18,7 @@ export function AdminFrame({ waiting, children }: { waiting: number; children: R
 export function AdminTabs({ active, children }: { active: AdminTab; children?: ReactNode }) {
   const waiting = useContext(Waiting);
   return (
-    <section aria-label="סינון" className="flex flex-col gap-3 rounded-lg border border-border bg-surface px-4 py-3">
+    <section aria-label="סינון" className="flex flex-col gap-3 rounded-lg card px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PageTabs
           label="אזורי הניהול"
@@ -27,6 +27,7 @@ export function AdminTabs({ active, children }: { active: AdminTab; children?: R
             { id: "businesses", label: "עסקים", href: "/admin" },
             { id: "people", label: "אנשים", href: "/admin/people" },
             { id: "access", label: "רשימת המתנה", href: "/admin/access", ...(waiting > 0 ? { count: waiting } : {}) },
+            { id: "views", label: "יומן צפייה", href: "/admin/views" },
           ]}
         />
         <span className="text-[13px] text-muted">נראה רק לכתובות ברשימת המפעילים</span>

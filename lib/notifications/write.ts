@@ -14,6 +14,7 @@
 // never inside it, and only to people whose account is active.
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { inViewAs } from "@/lib/admin/in-view";
 import { eventClients, notifications, notificationSettings, organizations, users } from "@/lib/db/schema";
 import { emailConfig } from "@/lib/email/config";
 import { sendEmail } from "@/lib/email/send";
@@ -37,6 +38,9 @@ export interface NotificationDraft {
 export async function notify(recipients: readonly string[], draft: NotificationDraft, opts: { awaitMail?: boolean } = {}): Promise<void> {
   const ids = [...new Set(recipients)];
   if (ids.length === 0) return;
+  // An operator's read-only view (EVE-41, D5): nobody is told anything. The insert would be refused by
+  // the database anyway; the mail after it would not.
+  if (inViewAs()) return;
   try {
     await db()
       .insert(notifications)

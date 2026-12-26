@@ -7,17 +7,23 @@
 // must be uuids, searches are trimmed to 80 characters. A correctable failure is `{ error }`.
 //
 // The reads are ./reads.ts and the writes ./people.ts, both plain; this file only gates and parses.
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { callAuth } from "@/lib/auth/auth-call";
+import { ORG_HOME } from "@/lib/auth/kinds";
+import { sessionIgnoringView } from "@/lib/auth/session";
+import { operatorOf } from "@/lib/access/gate";
 import { emailEnabled } from "@/lib/email/config";
 import { fileDriver } from "@/lib/files/driver";
 import { requireOperator } from "./operator";
 import { disablePersonRow, recordResend, restorePersonRow } from "./people";
-import { businessDetail, businessesView, peopleView } from "./reads";
+import { businessDetail, businessesView, peopleView, viewsList } from "./reads";
 import { parseBusinessFilter, parseId, parsePeopleFilter, reasonOf } from "./rules";
-import type { BusinessDetail, BusinessesView, PersonRow, StorageUse } from "./types";
+import type { BusinessDetail, BusinessesView, PersonRow, StorageUse, ViewRow } from "./types";
+import { closeView, openView, VIEW_COOKIE } from "./view-as";
 
 type Result = { ok: true } | { error: string };
 
@@ -96,4 +102,42 @@ export async function resendVerification(input: unknown): Promise<Result> {
   if (!sent.ok) return { error: sent.status === 429 ? "יותר מדי שליחות בדקה. נסו שוב בעוד דקה." : "השליחה נכשלה. נסו שוב." };
   await recordResend(db(), userId);
   return { ok: true };
+}
+
+/** "צפייה כעסק" (spec §3 step 1): a read-only view of the business as its owner sees it, for
+ *  VIEW_MINUTES, then on to its home. The business's log hears of it in the same transaction. Not the
+ *  operator's own business, not a closed one. */
+export async function startView(input: unknown): Promise<{ error: string }> {
+  const operator = await requireOperator();
+  const id = parseId(field(input, "id"));
+  if (!id) return { error: "העסק לא נמצא" };
+  const opened = await openView(db(), { userId: operator.userId, organizationId: operator.organizationId }, id);
+  if ("error" in opened) return opened;
+  (await cookies()).set(VIEW_COOKIE, opened.viewId, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    expires: opened.endsAt,
+  });
+  redirect(ORG_HOME[opened.orgKind]);
+}
+
+/** "יציאה מצפייה", and the band at 0 minutes (spec §3 step 5). Reads the cookie and the person REALLY
+ *  signed in itself, never through currentSession(): that would answer the owner and mark this request
+ *  read-only, and ending a view writes. It ends only the caller's own view, so it needs no gate: for
+ *  anyone else it clears a cookie that meant nothing. */
+export async function endView(): Promise<never> {
+  const store = await cookies();
+  const viewId = parseId(store.get(VIEW_COOKIE)?.value);
+  store.delete(VIEW_COOKIE);
+  const real = await sessionIgnoringView();
+  if (viewId && real) await closeView(db(), real.userId, viewId);
+  redirect(operatorOf(real) ? "/admin" : "/dashboard");
+}
+
+/** The יומן צפייה tab. */
+export async function fetchViews(): Promise<ViewRow[]> {
+  await requireOperator();
+  return viewsList(db());
 }

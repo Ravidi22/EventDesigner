@@ -1,5 +1,5 @@
 // npm run check:style — the self-check of ./element-style.ts, kept beside it so it never ships in the browser bundle (EVE-54).
-import { resolveStyle, type StyleDefaults } from "./element-style";
+import { resolveStyle, sharedStyle, withStyleChange, type ElementStyle, type StyleDefaults } from "./element-style";
 
 // ponytail: self-check. Run: npm run check:style
 const assert = (c: boolean, m: string) => {
@@ -42,5 +42,40 @@ const translucentStroke = resolveStyle({ stroke: "#7a4b12", strokeOpacity: 0.4 }
 assert(translucentStroke.strokeOpacity === 0.4, "screen mode keeps a custom stroke opacity");
 const translucentMono = resolveStyle({ stroke: "#7a4b12", strokeOpacity: 0.4 }, "monochrome", defaults);
 assert(translucentMono.strokeOpacity === 1, "monochrome always prints a fully opaque stroke");
+
+// ── EVE-187: one field of a look changed, over one style or several ─────────────────────────────
+
+const same = (a: ElementStyle | undefined, b: ElementStyle | undefined) => JSON.stringify(a) === JSON.stringify(b);
+
+// A change lays its keys over the style and leaves every other key as it was; a key it takes away
+// (undefined) is dropped, and a style left with nothing collapses to undefined (never a stored `{}`).
+assert(same(withStyleChange({ fill: "#00aa00", stroke: "#003300" }, { fill: "#ff0000" }), { fill: "#ff0000", stroke: "#003300" }), "a fill change keeps the line");
+assert(same(withStyleChange({ fill: "#0000aa", fillOpacity: 0.5, dash: "dashed" }, { dash: undefined }), { fill: "#0000aa", fillOpacity: 0.5 }), "a change to solid takes the dash away and keeps the rest");
+assert(same(withStyleChange({ fill: "#0000aa", fillOpacity: 0.5, stroke: "#111111" }, { fill: undefined, fillOpacity: undefined }), { stroke: "#111111" }), "clearing the fill takes its opacity with it and keeps the line");
+assert(withStyleChange({ fill: "#0000aa" }, { fill: undefined }) === undefined && withStyleChange(undefined, { dash: undefined }) === undefined, "a style left empty is undefined");
+assert(same(withStyleChange(undefined, { stroke: "#222222" }), { stroke: "#222222" }), "a change onto no style is the change alone");
+assert(same(withStyleChange({ fill: "#00aa00" }, { evil: "x", stroke: "#222222" } as unknown as ElementStyle), { fill: "#00aa00", stroke: "#222222" }), "a key no style has is left out of the change (EVE-197)");
+{
+  const own = { fill: "#00aa00" };
+  withStyleChange(own, { fill: "#ff0000" });
+  assert(own.fill === "#00aa00", "the style handed in is never written");
+}
+
+// What several styles show together: each key they all hold the same (absent on all counts), and
+// the keys they differ on, absent on some included.
+{
+  const tent: ElementStyle = { fill: "#00aa00", stroke: "#003300", strokeWidthPx: 2 };
+  const counter: ElementStyle = { fill: "#0000aa", fillOpacity: 0.5, stroke: "#003300", dash: "dashed" };
+  const look = sharedStyle([tent, counter]);
+  assert(same(look.style, { stroke: "#003300" }), `the shared keys show (got ${JSON.stringify(look.style)})`);
+  assert([...look.mixed].sort().join() === ["dash", "fill", "fillOpacity", "strokeWidthPx"].sort().join(), `the rest are mixed (got ${[...look.mixed].join()})`);
+  const one = sharedStyle([tent]);
+  assert(same(one.style, tent) && one.mixed.size === 0, "one style is itself, nothing mixed");
+  const none = sharedStyle([undefined, { fill: "#ffffff" }]);
+  assert(none.style === undefined && none.mixed.has("fill") && none.mixed.size === 1, "an unstyled feature beside a filled one: the fill is mixed, nothing shared");
+  const bare = sharedStyle([undefined, undefined]);
+  assert(bare.style === undefined && bare.mixed.size === 0, "two unstyled features share the default look");
+  assert(sharedStyle([]).style === undefined && sharedStyle([]).mixed.size === 0, "no styles: nothing");
+}
 
 console.log("element-style self-check passed");

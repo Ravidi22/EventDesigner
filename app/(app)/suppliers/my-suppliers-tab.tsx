@@ -185,7 +185,7 @@ export function MySuppliersTab({
         />
       ) : (
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-          <div className="min-w-0 flex-1 overflow-hidden rounded-md border border-border bg-surface">
+          <div className="min-w-0 flex-1 overflow-hidden rounded-lg card">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-xs text-muted">
@@ -287,7 +287,7 @@ function SupplierPanel({
   }, [products]);
 
   return (
-    <aside className="flex w-full shrink-0 flex-col overflow-hidden rounded-md border border-border bg-surface lg:sticky lg:top-0 lg:w-[400px]" aria-label={`ספק: ${s.name}`}>
+    <aside className="flex w-full shrink-0 flex-col overflow-hidden rounded-lg card lg:sticky lg:top-0 lg:w-[400px]" aria-label={`ספק: ${s.name}`}>
       <div className="border-b border-border px-5 py-4">
         <div className="flex items-center gap-2">
           <h2 className="min-w-0 flex-1 truncate text-h2 font-bold text-ink">{s.name}</h2>
@@ -402,7 +402,7 @@ function SupplierPanel({
 /** The table before the suppliers have arrived. */
 function SuppliersTableSkeleton() {
   return (
-    <div className="overflow-hidden rounded-md border border-border bg-surface" aria-busy="true">
+    <div className="overflow-hidden rounded-lg card" aria-busy="true">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border text-xs text-muted">

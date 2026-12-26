@@ -12,6 +12,7 @@ import { fetchMeetingFlow } from "@/lib/settings/actions";
 import { MeetingFlowProvider } from "@/lib/meeting/use-flow";
 import { Button } from "@/components/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { UnderlineTabs, tabPanelProps, type UnderlineTab } from "@/components/underline-tabs";
 import { EventForm } from "@/components/event-form";
 import { MeetingGalleryScreen } from "@/app/(app)/gallery/meeting-gallery";
 import { StudioScreen } from "@/app/(app)/studio/studio-screen";
@@ -164,12 +165,12 @@ export function MeetingScreen({ owner = false }: { owner?: boolean }) {
   const isCanvas = step.id === "hall" || step.id === "design" || step.id === "scene" || step.id === "quote";
 
   return (
-    <div dir="rtl" className="flex h-dvh flex-col gap-3 bg-bg p-3 print:block print:h-auto print:p-0">
+    <div dir="rtl" className="page-ground flex h-dvh flex-col gap-3 p-3 print:block print:h-auto print:p-0">
       {/* Quiet chrome, matching the app shell's own top bar: a white floating card on the `bg`
           plane. This screen's saturated moment is the footer's single gradient CTA and nothing
           else — a violet bar across a meeting run in front of a client is the tool talking over
           the work, which is the one thing PRODUCT.md says it must not do. */}
-      <header className="no-print flex h-16 shrink-0 items-center gap-4 rounded-md bg-surface px-4 shadow-floating sm:px-5">
+      <header className="no-print flex h-16 shrink-0 items-center gap-4 rounded-lg bg-surface px-4 shadow-card sm:px-5">
         <div className="flex min-w-0 flex-1 flex-col justify-center leading-tight">
           <span className="truncate font-display text-h2 text-ink">
             {event ? event.clientName : "אירוע חדש"}
@@ -241,12 +242,9 @@ export function MeetingScreen({ owner = false }: { owner?: boolean }) {
             away, for when the client has gone and the crew's sheets get prepared.
             This used to be a quote rendered here PLUS a link out to a separate screen that rendered
             the very same <Quote /> again — the one document in the app that existed in two frames
-            with two different shapes. */}
-        {step.id === "quote" && event && (
-          <CanvasCard>
-            <OutputsScreen frame="meeting" owner={owner} />
-          </CanvasCard>
-        )}
+            with two different shapes. One tab away on the same card, the room it prices (QuoteStage,
+            EVE-176). */}
+        {step.id === "quote" && event && <QuoteStage owner={owner} />}
       </main>
 
       {/* The details form advances from its own submit button; every other stage advances from here. */}
@@ -292,10 +290,64 @@ export function MeetingScreen({ owner = false }: { owner?: boolean }) {
   }
 }
 
+// THE CLOSING STAGE, and the room it prices (EVE-176, Ravid 2026-12-25): two tabs over the stage's
+// card, the quote's pages and the 3D room — the room FILLING the card as the event drawer's
+// "תלת־ממד" opens it (SceneScreen in the meeting frame, so the client view, no link, no export), not
+// the studio's small floating card. The designer goes from the price to the room and back without
+// leaving the stage.
+//
+// Neither tab ever UNMOUNTS the other, and neither is `display: none`:
+//  · the quote keeps its page, its scroll and its zoom. SheetStage measures its column (offset sizes,
+//    a ResizeObserver) — taken out of the layout, its sizer would collapse to nothing and the scroll
+//    with it — so the tab not chosen is `invisible` (no paint, no focus, no pointer, no screen
+//    reader) and `inert`, over the same box;
+//  · the room is built once. It mounts on the FIRST open of its tab (nothing of the 3D is read or
+//    built for a meeting that never asks), and after that is only HELD (`SceneScreen hidden` → the
+//    viewer's frame loop at "never"): shaders compile once per GL context (.claude/rules/scene-3d.md),
+//    and this is the stage's only one — the sketch stages' floating card is not on this stage.
+// A print is the quote's, whichever tab is showing: the room's layer never prints.
+type QuoteTab = "pages" | "room";
+const QUOTE_TABS: readonly UnderlineTab<QuoteTab>[] = [
+  { id: "pages", label: "הצעת מחיר" },
+  { id: "room", label: "תלת־ממד" },
+];
+const QUOTE_TABS_ID = "meeting-quote";
+
+function QuoteStage({ owner }: { owner: boolean }) {
+  const [tab, setTab] = useState<QuoteTab>("pages");
+  // The room's latch: false until its tab is first chosen, then true for as long as the stage lives.
+  const [roomMounted, setRoomMounted] = useState(false);
+  const choose = (next: QuoteTab) => {
+    if (next === "room") setRoomMounted(true);
+    setTab(next);
+  };
+  const layer = (shown: boolean) => "absolute inset-0 " + (shown ? "" : "invisible ");
+  return (
+    <CanvasCard>
+      <div className="flex h-full min-h-0 flex-col print:block print:h-auto">
+        {/* The tab row's own hairline lies ON the strip's (-mb-px), one line across the card. */}
+        <div className="no-print flex shrink-0 justify-center border-b border-border-soft px-4">
+          <UnderlineTabs label="תצוגת השלב" idBase={QUOTE_TABS_ID} value={tab} options={QUOTE_TABS} onChange={choose} className="-mb-px w-full max-w-xs" />
+        </div>
+        <div className="relative min-h-0 flex-1 print:static">
+          <div {...tabPanelProps(QUOTE_TABS_ID, "pages")} inert={tab !== "pages"} className={layer(tab === "pages") + "print:visible print:static"}>
+            <OutputsScreen frame="meeting" owner={owner} />
+          </div>
+          {roomMounted && (
+            <div {...tabPanelProps(QUOTE_TABS_ID, "room")} inert={tab !== "room"} className={layer(tab === "room") + "print:hidden"}>
+              <SceneScreen frame="meeting" hidden={tab !== "room"} />
+            </div>
+          )}
+        </div>
+      </div>
+    </CanvasCard>
+  );
+}
+
 /** The drawing stages get the same white sheet the rest of the app's content sits on, clipped to
  *  the radius the chrome above and below it already uses. */
 function CanvasCard({ children }: { children: ReactNode }) {
-  return <div className="h-full overflow-hidden rounded-md bg-surface shadow-floating print:h-auto print:overflow-visible print:rounded-none print:shadow-none">{children}</div>;
+  return <div className="h-full overflow-hidden rounded-lg bg-surface shadow-card print:h-auto print:overflow-visible print:rounded-none print:shadow-none">{children}</div>;
 }
 
 function Stepper({
@@ -359,7 +411,7 @@ function FlowFooter({
   onFinish: () => void;
 }) {
   return (
-    <footer className="no-print flex h-16 shrink-0 items-center justify-between gap-4 rounded-md bg-surface px-4 shadow-floating sm:px-5">
+    <footer className="no-print flex h-16 shrink-0 items-center justify-between gap-4 rounded-lg bg-surface px-4 shadow-card sm:px-5">
       <Button variant="ghost" onClick={onBack} disabled={!backLabel}>
         <ChevronRight className="h-4 w-4" strokeWidth={2} />
         {backLabel ? `חזרה ל${backLabel}` : "לשלב הקודם"}
@@ -399,7 +451,7 @@ function DetailsStep({ event, flow, onSaved }: { event: EventSummary | null; flo
       {/* No `overflow-hidden` on this card, deliberately: it clips the date popover flat. The body
           does not scroll here either — `main` is the scroller on this screen, so the form keeps its
           full height and the popovers keep their room. */}
-      <div className="rounded-lg bg-surface shadow-floating">
+      <div className="rounded-lg bg-surface shadow-card">
         {/* No saved-sketch picker here: the meeting's own סקיצת פתיחה stage is that choice. */}
         <EventForm event={event} onSaved={onSaved} offerSketch={false} />
       </div>

@@ -10,12 +10,15 @@
 // clause, always.
 import { and, eq, or, sql, type SQLWrapper } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { inViewAs } from "@/lib/admin/in-view";
 import { currentActor, currentOrg } from "@/lib/db/org";
+import { catalogActor } from "@/lib/team/role-guard";
+import { ROLE_CAPABILITIES } from "@/lib/team/types";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { revalidateCatalog } from "@/lib/db/revalidate";
 import { products, productVariants, designDocuments, sketchProposals, sketchTemplates, studioSettings } from "@/lib/db/schema";
 import { COMPOSITION_VARIANT_PATHS, DRAWING_VARIANT_PATHS, STAGE_TEMPLATE_VARIANT_PATHS, namesAny, APPEARANCE_VARIANT_PATHS } from "./variant-refs";
-import type { Product } from "./types";
+import type { Product, SaveProductOptions } from "./types";
 import { catalogShades, type CatalogShade } from "./shades";
 import { toProducts, toProductRow } from "./db-mapping";
 import { writeNewProducts, writeProduct } from "./product-write";
@@ -26,6 +29,8 @@ import { compositeShell, fromTableDesign } from "./composition";
 import { markBuiltIns, builtInKeyOf } from "./standard/built-ins";
 import { markDefaultChair } from "./standard/default-chair";
 import { BUILT_IN_DELETE_REFUSAL } from "./built-in";
+import { catalogForRole } from "./price-strip";
+import { stockQtyProblem } from "./product-values";
 
 // ── Input guards ───────────────────────────────────────────────────────────────────────────────
 //
@@ -61,9 +66,15 @@ function assertIdList(value: unknown, field: string): asserts value is string[] 
  *
  *  Two queries and an in-memory join, rather than one query with a LEFT JOIN: a join would repeat
  *  every product row once per variant and make the driver hand back a result set several times the
- *  size, which then has to be de-duplicated anyway. */
+ *  size, which then has to be de-duplicated anyway.
+ *
+ *  PRICELESS for a role without the money (crew, EVE-182): no `unitPrice`, no `costPrice`, on the row
+ *  or a shade (./price-strip.ts). Every page that hands a crew member the catalog (the studio, the
+ *  outputs, the 3D room, the catalog itself) reads it here, and so does every write below that
+ *  answers with the fresh catalog. */
 export async function fetchProducts(): Promise<Product[]> {
-  const { organizationId, organizationKind } = await currentActor();
+  const { organizationId, organizationKind, role } = await currentActor();
+  const seesMoney = ROLE_CAPABILITIES[role].money;
   const database = db();
   const readCatalog = () =>
     Promise.all([
@@ -76,20 +87,27 @@ export async function fetchProducts(): Promise<Product[]> {
     readCatalog(),
   ]);
   let [rows, variantRows] = catalog;
-  if (settings?.designs) {
+  // An operator's read-only view (EVE-41) adopts nothing: adopting writes, and the view's database
+  // would refuse it and fail the whole read (PR #118 review). The designs are shown as adopted, in
+  // memory only; the owner's own next read adopts them for real.
+  const viewing = inViewAs();
+  const adoptedInView = settings?.designs && viewing ? tableDesignProducts(organizationId, settings.designs) : [];
+  if (settings?.designs && !viewing) {
     await adoptTableDesigns(organizationId, settings.designs);
     [rows, variantRows] = await readCatalog();
   }
-  if (rows.length === 0) return [];
+  if (rows.length === 0 && adoptedInView.length === 0) return [];
 
   // Which rows are the studio's built-ins is derived from their ids (./standard/built-ins.ts), never
   // stored. A supplier has no kit: what it sells in those categories is ordinary stock.
   // So is which chair a table with none sits in (./standard/default-chair.ts) — by a rule, never by
   // the order these rows came back in.
-  const list = toProducts(rows, variantRows);
-  if (organizationKind === "supplier") return list;
+  const stored = toProducts(rows, variantRows);
+  const have = new Set(stored.map((p) => p.id));
+  const list = [...stored, ...adoptedInView.filter((p) => !have.has(p.id))];
+  if (organizationKind === "supplier") return catalogForRole(list, seesMoney);
   const createdAt = new Map(rows.map((r) => [r.id, r.createdAt]));
-  return markDefaultChair(markBuiltIns(list, organizationId), organizationId, (id) => createdAt.get(id));
+  return catalogForRole(markDefaultChair(markBuiltIns(list, organizationId), organizationId, (id) => createdAt.get(id)), seesMoney);
 }
 
 /** The studio's saved table designs from before they were catalog rows (studio_settings.table_designs)
@@ -99,8 +117,18 @@ export async function fetchProducts(): Promise<Product[]> {
  *  second run after a failure between the two writes) add nothing twice. Handed the setting the
  *  catalog read already fetched; called only when it is not empty. */
 async function adoptTableDesigns(organizationId: string, stored: NonNullable<typeof studioSettings.$inferSelect.tableDesigns>): Promise<void> {
+  const rows = tableDesignProducts(organizationId, stored).map((product) => toProductRow(product, organizationId));
+  await db().transaction(async (tx) => {
+    if (rows.length) await tx.insert(products).values(rows).onConflictDoNothing();
+    await tx.update(studioSettings).set({ tableDesigns: null, updatedAt: new Date() }).where(eq(studioSettings.organizationId, organizationId));
+  });
+}
+
+/** The legacy table designs as the catalog rows they become: what adoptTableDesigns writes, and what
+ *  an operator's view shows without writing it. */
+function tableDesignProducts(organizationId: string, stored: NonNullable<typeof studioSettings.$inferSelect.tableDesigns>): Product[] {
   const designs = stored.filter((d) => d && typeof d.id === "string" && typeof d.name === "string" && Array.isArray(d.items) && d.items.length > 0);
-  const rows = designs.map((d) => {
+  return designs.map((d) => {
     const composition = fromTableDesign(d, (i) => uuidV5(`table-design/${d.id}/${i}`, organizationId));
     // A design with a frame measures the table it was dressed on; one without, the spread of its items.
     const reach = (axis: "x" | "y") => Math.max(...d.items.map((it) => Math.abs(it.position[axis]))) * 2 + 400;
@@ -112,11 +140,7 @@ async function adoptTableDesigns(organizationId: string, stored: NonNullable<typ
       layer: "table",
       composition,
     };
-    return toProductRow(product, organizationId);
-  });
-  await db().transaction(async (tx) => {
-    if (rows.length) await tx.insert(products).values(rows).onConflictDoNothing();
-    await tx.update(studioSettings).set({ tableDesigns: null, updatedAt: new Date() }).where(eq(studioSettings.organizationId, organizationId));
+    return product;
   });
 }
 
@@ -142,10 +166,20 @@ export async function fetchCatalogShades(): Promise<CatalogShade[]> {
  *
  *  Answers the fresh catalog, or — for a refusal the designer can act on — `{ error }` with why: Next
  *  redacts a thrown message in production, and the drawer stays open on the draft and says it (QA
- *  2026-11-20, PR-2). A request no form could have sent still throws. */
-export async function saveProduct(product: Product): Promise<{ products: Product[] } | { error: string }> {
+ *  2026-11-20, PR-2). A request no form could have sent still throws — and so does a role that does
+ *  not edit the catalog (crew, EVE-182: writeProduct starts with catalogActor).
+ *
+ *  The STOCK COUNT of an existing row is written only when `options.stockChanged` says this save
+ *  changed it (EVE-192, ./types.ts SaveProductOptions): crew counts the shelf on its own
+ *  (saveStockCount), and a drawer left open on the row, or a screen saving a row it read a while ago
+ *  (a photo, a set's recipe), would otherwise write the count it read back over crew's. The drawer
+ *  says so when its count was changed (stockCountChanged, ./product-values.ts). */
+export async function saveProduct(product: Product, options?: SaveProductOptions): Promise<{ products: Product[] } | { error: string }> {
+  if (options !== undefined && (options === null || typeof options !== "object" || (options.stockChanged !== undefined && typeof options.stockChanged !== "boolean"))) {
+    throw new Error("options must be { stockChanged?: boolean }");
+  }
   // The write itself — every guard listed above — is ./product-write.ts, shared with the AI tools.
-  const written = await writeProduct(product);
+  const written = await writeProduct(product, undefined, { keepStock: options?.stockChanged !== true });
   if ("error" in written) return written;
   return { products: await fetchProducts() };
 }
@@ -276,7 +310,8 @@ export async function removeProduct(
   id: string,
 ): Promise<{ products: Product[]; archived: boolean; error?: string }> {
   assertId(id, "id");
-  const organizationId = await currentOrg();
+  // Crew edits no catalog row (EVE-182): a throw, an authorization failure.
+  const { organizationId, userId } = await catalogActor();
   const database = db();
 
   // A built-in is never deleted — nor archived in its place, which would hide it from the rail and
@@ -315,7 +350,6 @@ export async function removeProduct(
   } else {
     // Variants cascade from the product's own foreign key. The delete and its audit row are one
     // transaction: a delete that cannot be recorded is not made (lib/audit/write.ts; PR #5 review).
-    const { userId } = await currentActor();
     await database.transaction(async (tx) => {
       await tx.delete(products).where(and(eq(products.id, id), eq(products.organizationId, organizationId)));
       await recordAudit(tx, {
@@ -357,9 +391,10 @@ export async function isStandardProduct(id: string): Promise<boolean> {
  *  must not get it back because it drew a stage. Add-only and idempotent (installStandardCatalog):
  *  a row the studio already has — renamed, priced, archived — is left exactly as it is. Scoped by
  *  currentOrg() and takes no arguments, so a POST to it can only ever fill in the caller's own
- *  studio. Returns the fresh catalog, like every other write here. */
+ *  studio. Returns the fresh catalog, like every other write here. Crew installs nothing (EVE-182): the
+ *  studio does not call it for them, and a POST is refused by a throw. */
 export async function installStageBasics(): Promise<Product[]> {
-  const organizationId = await currentOrg();
+  const { organizationId } = await catalogActor();
   await installStandardCatalog(organizationId, STANDARD_STAGE_KEYS);
   revalidateCatalog();
   return fetchProducts();
@@ -367,9 +402,9 @@ export async function installStageBasics(): Promise<Product[]> {
 
 /** The parts a stage is finished with — stairs, skirt, banquette, barrier — and nothing else: no
  *  decks, so a studio that builds from its own stages does not suddenly own two more deck sizes.
- *  Add-only and scoped like installStageBasics. */
+ *  Add-only and scoped like installStageBasics, and refused to crew the same way. */
 export async function installStageParts(): Promise<Product[]> {
-  const organizationId = await currentOrg();
+  const { organizationId } = await catalogActor();
   await installStandardCatalog(organizationId, STANDARD_STAGE_PART_KEYS);
   revalidateCatalog();
   return fetchProducts();
@@ -378,7 +413,42 @@ export async function installStageParts(): Promise<Product[]> {
 /** Bulk create, for the CSV import (F-4.4). One transaction: a half-imported file is worse than a
  *  rejected one, because the designer cannot tell which half landed. */
 export async function importProducts(list: Product[]): Promise<Product[]> {
-  // The write — its guards and its one transaction — is ./product-write.ts, shared with the AI tools.
+  // The write — its guards (crew is refused first, EVE-182) and its one transaction — is
+  // ./product-write.ts, shared with the AI tools.
   await writeNewProducts(list);
   return fetchProducts();
+}
+
+/** The ONE catalog write crew makes (EVE-182, Ravid 2026-12-25: "crew may still change stock counts"):
+ *  how many of an OWNED row the studio has on its shelf, and nothing else. A narrow action rather than
+ *  a branch in saveProduct, so there is no other field to refuse: it takes an id and a number, and
+ *  writes the one column. Open to every member of the business — an owner or a designer counting the
+ *  shelf is counting it too.
+ *
+ *  `stockQty` is a whole count, 0 or more, or null for "לא נספר" — the drawer's own rule, where 0 is
+ *  stored as not counted. A row that is not owned keeps no count (a rental is never yours, a
+ *  consumable is gone after the event), and a composite is no stock of its own: both are refused, as
+ *  the screens offer neither. A STUDIO's count only (EVE-192): a supplier's catalog keeps none (the
+ *  drawer asks a supplier for none, and the stock dialog says so, keepsStockCount), so a supplier's own
+ *  row is refused the same way. Answers the fresh catalog (priceless for crew, like every read here),
+ *  or `{ error }` for a count the person can correct. */
+export async function saveStockCount(productId: string, stockQty: number | null): Promise<{ products: Product[] } | { error: string }> {
+  assertId(productId, "productId");
+  if (stockQty !== null && typeof stockQty !== "number") throw new Error("stockQty must be a number or null");
+  // Who asks, before what is asked (EVE-196), as in every other action (writeProduct's order): the
+  // Hebrew `{ error }` is for a signed-in studio member who can correct the count. A signed-out POST
+  // of 2.5 used to be answered with it; it now throws "not signed in", like any other.
+  const { organizationId, organizationKind } = await currentActor();
+  // A request no screen makes: thrown, like the not-owned row below.
+  if (organizationKind !== "studio") throw new Error("not allowed: only a studio's catalog keeps a stock count");
+  const problem = stockQty === null ? null : stockQtyProblem(stockQty);
+  if (problem) return { error: problem };
+  const [row] = await db()
+    .update(products)
+    .set({ stockQty: stockQty || null, updatedAt: new Date() })
+    .where(and(eq(products.id, productId), eq(products.organizationId, organizationId), eq(products.stockKind, "owned"), sql`${products.composition} is null`))
+    .returning({ id: products.id });
+  if (!row) throw new Error("no owned catalog row of this business has that id");
+  revalidateCatalog();
+  return { products: await fetchProducts() };
 }

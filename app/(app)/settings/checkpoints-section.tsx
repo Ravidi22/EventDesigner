@@ -15,6 +15,7 @@ import { resetCheckpointOffsets, saveCheckpointOffsets } from "@/lib/settings/ac
 import { Button } from "@/components/button";
 import { NumberField } from "@/components/number-field";
 import { Panel, SavedFlag, StudioFields, ViewOnlyFlag } from "./ui";
+import { useViewOnly } from "@/components/view-only";
 
 // The studio's backward plan: how long before an event each production checkpoint has to be true —
 // drawn as a timeline you can read (2026-12-03, the user's "Settings" board 5b: "the offsets become a
@@ -66,11 +67,13 @@ export function CheckpointsSection({
   const [saved, setSaved] = useState(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const viewOnly = useViewOnly(); // an operator's read-only view (EVE-41): not sent, no "נשמר" flash
 
   // Typing stays instant and the write follows 600ms later — NumberField reports every valid
   // keystroke, so "45" is two calls; against Postgres that is a request per digit.
   // The save still waiting out its 600ms is SENT when the section closes, never dropped (the quote
-  // panel's rule, PR #128 review): leaving a moment after a change showed it saved and lost it.
+  // panel's rule, PR #128 review): leaving a moment after a change showed it saved and lost it. Under
+  // a view nothing is ever pending (`set` stops first), so closing sends nothing.
   const pending = useRef<CheckpointOffsets | null>(null);
   useEffect(
     () => () => {
@@ -92,6 +95,7 @@ export function CheckpointsSection({
     if (!editable) return;
     const next = { ...offsets, [id]: days };
     setOffsets(next);
+    if (viewOnly.active) return viewOnly.refused();
     onOffsets(next);
     clearTimeout(saveTimer.current);
     pending.current = next;
@@ -106,6 +110,7 @@ export function CheckpointsSection({
   // land after it and write the old schedule straight back.
   const reset = () => {
     if (!editable) return;
+    if (viewOnly.active) return viewOnly.refused();
     clearTimeout(saveTimer.current);
     pending.current = null;
     flash();
@@ -199,7 +204,7 @@ function Plan({
                 aria-hidden
                 className={
                   "nums flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-sm text-[13px] font-bold " +
-                  (confirm ? "bg-accent-deep text-canvas" : "bg-accent-tint text-accent")
+                  (confirm ? "bg-cta text-on-cta" : "bg-accent-tint text-accent")
                 }
               >
                 {first + i}
@@ -309,7 +314,7 @@ function Timeline({ offsets }: { offsets: CheckpointOffsets }) {
       })}
 
       <div className="absolute top-[61px] flex -translate-x-1/2 flex-col items-center" style={{ left: `${PAD}%` }}>
-        <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-ink text-canvas">
+        <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-cta text-on-cta">
           <Flag className="h-2.5 w-2.5" strokeWidth={2.25} />
         </span>
         <span className="mt-0.5 whitespace-nowrap text-xs font-bold text-ink">האירוע</span>

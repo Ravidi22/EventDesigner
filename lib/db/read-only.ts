@@ -1,9 +1,10 @@
 // The request's read-only mark (EVE-41, the admin console's "view as").
 //
 // When an operator views a business, currentSession() (lib/auth/session.ts) marks the request, and
-// db() (./index.ts) then hands out a SECOND pool whose sessions start with
-// default_transaction_read_only — so Postgres itself refuses every write, whichever code path issued
-// it. The mark must be set before db() is asked for the handle it returns; db() reads it every call.
+// db() (./index.ts) then hands out a SECOND pool that runs every statement in a read-only transaction
+// of its own (./read-only-pool.ts) — so Postgres itself refuses the request's writes, whichever code
+// path issued them. The mark must be set before db() is asked for the handle it returns; db() reads it
+// every call.
 //
 // WHICH HOLDER, AND WHY — Next's own per-request store, `workAsyncStorage` (one WorkStore object per
 // request: a page render, a server action and the render after it, a route handler). The mark is
@@ -41,14 +42,16 @@
 // answer undefined and markReadOnly() would THROW, so a view would error rather than run writable.
 // Re-run the view-as sweep (plan Task 10) on every Next upgrade.
 //
-// Outside a request (a script) there is no store: scripts use actReadOnlyForScript.
+// ONE PATH, scripts included (PR #118 review, finding 2). Outside a server there is no store, so a
+// script runs the work it wants marked inside asOneRequestForScript(), which gives it a store of its
+// own: markReadOnly() then takes the very WeakSet path a request takes, and the verifies test that
+// path. (A script switch of its own, the first version, let `markReadOnly()` turn into a no-op with
+// db:verify:view-as still passing.) The request-level probe (npm run db:probe:view-as, against a
+// running server) is what proves Next's own store still carries the mark: run it on every Next upgrade.
 import { workAsyncStorage } from "next/dist/server/app-render/work-async-storage.external";
 
 /** The requests marked read-only: Next's WorkStore objects, so each mark ends with its request. */
 const marked = new WeakSet<object>();
-
-/** Scripts only (lib/db/verify-read-only.ts): there is no request outside a server. */
-let scriptReadOnly = false;
 
 /** Mark THIS request read-only: every db() after this returns the read-only pool. Cannot be undone
  *  for the rest of the request, on purpose. Throws outside a request: a mark that silently did
@@ -59,15 +62,21 @@ export function markReadOnly(): void {
   marked.add(request);
 }
 
-/** Is this request (or this script) read-only? */
+/** Is this request read-only? */
 export function isReadOnly(): boolean {
-  if (scriptReadOnly) return true;
   const request = workAsyncStorage.getStore();
   return !!request && marked.has(request);
 }
 
-/** A command-line script's read-only switch. Refused in production. */
-export function actReadOnlyForScript(on: boolean): void {
-  if (process.env.NODE_ENV === "production") throw new Error("actReadOnlyForScript is not available in production");
-  scriptReadOnly = on;
+/** Scripts only: run `work` as a request of its own, so that a markReadOnly() inside it marks that
+ *  "request" exactly as a server's would, and the mark ends with it. Refused in production, and inside
+ *  a real request (whose own store this would hide). */
+export function asOneRequestForScript<T>(work: () => Promise<T>): Promise<T> {
+  if (process.env.NODE_ENV === "production") throw new Error("asOneRequestForScript is not available in production");
+  if (workAsyncStorage.getStore()) throw new Error("asOneRequestForScript() inside a request");
+  // A bare object: only its identity is used here. Next's own helpers that look inside a store find
+  // nothing they need and fail as they do outside a request (revalidate, after: lib/db/revalidate.ts,
+  // lib/after.ts). A script must have imported ./script-async-storage first, or Next's store is a fake
+  // whose run() throws.
+  return workAsyncStorage.run({} as Parameters<typeof workAsyncStorage.run>[0], work);
 }

@@ -56,7 +56,7 @@ export function AccessScreen({ initial }: { initial: AccessAdmin }) {
     <>
       <AdminTabs active="access" />
       <div className="flex max-w-4xl flex-col gap-6">
-        <section className="flex flex-col gap-3 rounded-md border border-border bg-surface p-5 shadow-floating">
+        <section className="flex flex-col gap-3 rounded-lg card p-5">
           <div className="flex items-center gap-3">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-accent-tint text-accent">
               <DoorOpen className="h-[18px] w-[18px]" strokeWidth={1.6} aria-hidden />
@@ -107,7 +107,7 @@ export function AccessScreen({ initial }: { initial: AccessAdmin }) {
           {data.waiting.length === 0 ? (
             <p className="rounded-md border border-inset-border bg-inset px-4 py-3 text-[13px] text-ink-soft">אין כרגע בקשות שממתינות.</p>
           ) : (
-            <ul className="overflow-hidden rounded-md border border-border bg-surface">
+            <ul className="overflow-hidden rounded-lg card">
               {data.waiting.map((r) => (
                 <li key={r.userId} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border-soft px-4 py-3 last:border-0">
                   <Person row={r} />
@@ -124,7 +124,7 @@ export function AccessScreen({ initial }: { initial: AccessAdmin }) {
         {data.approved.length > 0 && (
           <section className="flex flex-col gap-2">
             <h3 className="text-[13px] font-semibold text-muted">אושרו לאחרונה</h3>
-            <ul className="overflow-hidden rounded-md border border-border bg-surface">
+            <ul className="overflow-hidden rounded-lg card">
               {data.approved.map((r) => (
                 <li key={r.userId} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border-soft px-4 py-3 last:border-0">
                   <Person row={r} />

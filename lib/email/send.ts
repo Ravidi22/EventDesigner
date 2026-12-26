@@ -11,6 +11,7 @@
 // RESEND'S REST API THROUGH fetch, NOT ITS SDK: one endpoint does not earn a dependency.
 //
 // ⚠ SERVER ONLY. It reads the API key through emailConfig().
+import { inViewAs } from "@/lib/admin/in-view";
 import { emailConfig } from "./config";
 
 export interface EmailAttachment {
@@ -54,6 +55,8 @@ export function fromHeader(name: string | undefined, address: string): string {
 }
 
 export async function sendEmail(message: OutgoingEmail): Promise<SendResult> {
+  // An operator's read-only view of a business (EVE-41, D5): nothing leaves, whoever asked.
+  if (inViewAs()) return { ok: false, error: "view-as" };
   const config = emailConfig();
   if (!config) {
     // Off: say so where a developer is looking, and nowhere else. A production deployment with no

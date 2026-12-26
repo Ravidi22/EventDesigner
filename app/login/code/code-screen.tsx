@@ -3,8 +3,8 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
-import { Button } from "@/components/button";
+
+import { ArrowButton } from "@/components/button";
 import { AuthShell, FormError } from "@/components/auth-shell";
 import { controlClassName } from "@/components/control";
 import { signInCode, signInCodeFromForm } from "@/lib/auth/two-factor-actions";
@@ -62,7 +62,7 @@ export function CodeScreen() {
         </span>
       }
     >
-      <form action={signInCodeFromForm} onSubmit={submit} className="mt-6 flex flex-col gap-4 short:mt-4 short:gap-3" noValidate>
+      <form action={signInCodeFromForm} onSubmit={submit} className="mt-8 flex flex-col gap-5 short:mt-4 short:gap-3" noValidate>
         <input type="hidden" name="next" value={next ?? ""} />
         <FormError message={error} />
         <div className="flex flex-col gap-1.5">
@@ -103,15 +103,14 @@ export function CodeScreen() {
             לזכור את המכשיר הזה ל־<span className="nums">{TRUST_DEVICE_DAYS}</span> יום
           </span>
         </label>
-        <Button
+        <ArrowButton
           type="submit"
-          size="lg"
+          running={busy}
           aria-busy={busy}
-          icon={<ArrowLeft className={`h-[18px] w-[18px] ${busy ? "arrow-run" : "arrow-nudge"}`} strokeWidth={1.8} />}
-          className="group mt-1 w-full"
+          className="mt-2 w-full"
         >
           {busy ? "מתחברים…" : "כניסה"}
-        </Button>
+        </ArrowButton>
       </form>
     </AuthShell>
   );
