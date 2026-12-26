@@ -380,6 +380,20 @@ assert(glass.transparent && near(glass.opacity, 0.35) && glass.depthWrite === fa
   const vessel = { colour: "#f4f8fc", kind: "crystal", opacity: 0.28 } as const;
   assert(own.glassOrder(vessel, "body.inside") === INSIDE_GLASS_ORDER && own.glassOrder(vessel, "cup.inside") === INSIDE_GLASS_ORDER && own.glassOrder(vessel, "body.outside") === undefined && own.glassOrder(vessel, null) === undefined && own.glassOrder(vessel) === undefined, "physical glass: a vessel's inside piece draws before its outside, in the outside's own ref");
   assert(materials.glassOrder(vessel, "body.inside") === undefined && own.glassOrder({ colour: "#ffffff", kind: "matte" }, "body.inside") === undefined, "physical glass: …but not in an event's room, nor an inside that is not glass");
+  // D0 try 2: order alone lets the outside's faces BEHIND the inside win (a tray's foot over its
+  // floor), so the inside draws in a twin that WRITES depth — the same twin each time, the source's
+  // look, freed with it — and nothing else changes: the outside, an event's room, a back-faced inside.
+  const vesselMat = own.get(vessel, false);
+  const insideTwin = own.insideGlass(vesselMat, vessel, "body.inside");
+  assert(insideTwin !== vesselMat && insideTwin.depthWrite === true && vesselMat.depthWrite === false && own.insideGlass(vesselMat, vessel, "cup.inside") === insideTwin && insideTwin.type === vesselMat.type && (insideTwin as unknown as { transmission: number }).transmission === (vesselMat as unknown as { transmission: number }).transmission, "physical glass: a vessel's inside draws in a depth-writing twin of its own material, one per material");
+  const eventMat = materials.get(vessel, false);
+  const backRef = { ...vessel, side: "back" as const };
+  const backMat = own.get(backRef, false);
+  assert(own.insideGlass(vesselMat, vessel, "body.outside") === vesselMat && own.insideGlass(vesselMat, vessel, null) === vesselMat && materials.insideGlass(eventMat, vessel, "body.inside") === eventMat && own.insideGlass(backMat, backRef, "body.inside") === backMat, "physical glass: the outside, an event's room and a back-faced inside draw in their own material, as before");
+  let freed = false;
+  insideTwin.addEventListener("dispose", () => { freed = true; });
+  vesselMat.dispose();
+  assert(freed, "physical glass: the inside's twin is freed with its material");
   assert(materials.glassOrder({ colour: "#e8f0f5", kind: "glass", opacity: 0.22, side: "back" }) === undefined && own.glassOrder({ colour: "#ffffff", kind: "matte", side: "back" }) === undefined, "physical glass: an event's room and anything not physical glass keep their order");
   // …and its stored opacity still parts clear from cloudy: clear exactly as before, cloudier rougher.
   const cloudy = own.get({ colour: "#e8f0f5", kind: "glass", opacity: 0.55 }, false) as unknown as { roughness: number; transmission: number };

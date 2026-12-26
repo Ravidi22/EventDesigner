@@ -354,7 +354,7 @@ const BodyView = memo(function BodyView({
             <mesh
               key={i}
               geometry={b.geometry}
-              material={caches.material.forBody(b.material, !!t.mirrored, offsetRank, surfaceDetailOf(body.tag.type, b.material))}
+              material={caches.material.insideGlass(caches.material.forBody(b.material, !!t.mirrored, offsetRank, surfaceDetailOf(body.tag.type, b.material)), b.material, b.piece)}
               castShadow={castShadow && castsShadow(b.material)}
               customDepthMaterial={caches.material.shadowDepth(b.material)}
               receiveShadow={receiveShadow}
@@ -383,7 +383,7 @@ const BodyView = memo(function BodyView({
             <Instanced
               key={`${i}${set.key}`}
               geometry={b.geometry}
-              material={caches.material.forBody(b.material, false, offsetRank, surfaceDetailOf(body.tag.type, b.material))}
+              material={caches.material.insideGlass(caches.material.forBody(b.material, false, offsetRank, surfaceDetailOf(body.tag.type, b.material)), b.material, b.piece)}
               instances={set.instances}
               mirroredSet={set.mirroredSet}
               // A leaf card's shadow is its square: the crown's clumps under the cards cast the tree's. A
