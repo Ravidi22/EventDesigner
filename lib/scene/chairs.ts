@@ -595,27 +595,6 @@ function roundedRect(hw: number, hd: number, r: number, yMid = 0, taper = 0, cor
   return pts;
 }
 
-/** Closed rounded-rectangle face outline for `panel` (x across, y = -up). */
-function roundedFace(w: number, h: number, r: number, segs = 6): Point[] {
-  const hw = w / 2;
-  const hh = h / 2;
-  const rr = Math.min(r, hw * 0.48, hh * 0.48);
-  const corners = [
-    { cx: hw - rr, cy: -hh + rr, a0: -Math.PI / 2, a1: 0 },
-    { cx: hw - rr, cy: hh - rr, a0: 0, a1: Math.PI / 2 },
-    { cx: -hw + rr, cy: hh - rr, a0: Math.PI / 2, a1: Math.PI },
-    { cx: -hw + rr, cy: -hh + rr, a0: Math.PI, a1: Math.PI * 1.5 },
-  ];
-  const pts: Point[] = [];
-  for (const c of corners) {
-    for (let i = 0; i <= segs; i++) {
-      const a = c.a0 + ((c.a1 - c.a0) * i) / segs;
-      pts.push({ x: c.cx + rr * Math.cos(a), y: c.cy + rr * Math.sin(a) });
-    }
-  }
-  return pts;
-}
-
 /** Closed elliptical face outline for `panel` (x across, y = -up). */
 function ovalFace(rx: number, ry: number, n = 40): Point[] {
   return Array.from({ length: n }, (_, i) => {
