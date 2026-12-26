@@ -758,6 +758,79 @@ function rimmedWoodSeat(w: number, d: number, thick: number, yMid: number, zBott
   return { rimParts, insetParts };
 }
 
+/** A smooth closed curve through `ctrl` (centripetal Catmull-Rom), sampled about every `stepMm`. A
+ *  control span longer than 30 mm is first split into collinear points, so a long straight edge (an
+ *  outer opening's side, a triangle's top) stays straight instead of bowing out between short ones. */
+function smoothClosed(ctrl: readonly Point[], stepMm = 5): Point[] {
+  const pts: Point[] = [];
+  ctrl.forEach((c, i) => {
+    const d = ctrl[(i + 1) % ctrl.length];
+    const k = Math.max(1, Math.ceil(Math.hypot(d.x - c.x, d.y - c.y) / 30));
+    for (let j = 0; j < k; j++) pts.push({ x: lerp(c.x, d.x, j / k), y: lerp(c.y, d.y, j / k) });
+  });
+  const n = pts.length;
+  const out: Point[] = [];
+  const at = (i: number) => pts[((i % n) + n) % n];
+  const knot = (a: Point, b: Point) => Math.sqrt(Math.max(1e-6, Math.hypot(b.x - a.x, b.y - a.y)));
+  for (let i = 0; i < n; i++) {
+    const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+    const t1 = knot(p0, p1), t2 = t1 + knot(p1, p2), t3 = t2 + knot(p2, p3);
+    const steps = Math.max(2, Math.ceil(Math.hypot(p2.x - p1.x, p2.y - p1.y) / stepMm));
+    for (let k = 0; k < steps; k++) {
+      const t = t1 + ((t2 - t1) * k) / steps;
+      const mix = (a: Point, b: Point, ta: number, tb: number): Point => ({ x: ((tb - t) * a.x + (t - ta) * b.x) / (tb - ta), y: ((tb - t) * a.y + (t - ta) * b.y) / (tb - ta) });
+      const a1 = mix(p0, p1, 0, t1), a2 = mix(p1, p2, t1, t2), a3 = mix(p2, p3, t2, t3);
+      const b1 = mix(a1, a2, 0, t2), b2 = mix(a2, a3, t1, t3);
+      out.push(mix(b1, b2, t1, t2));
+    }
+  }
+  return out;
+}
+
+/** Art Deco 002's back (QA cycle 4, K-A1): ONE flat fretwork board, `w` × `h` × `thick`, its bottom at
+ *  `at`, with nine openings read off the photograph for a 316 × 342 board (and scaled to this one): a
+ *  waisted central opening, two pointed vesicas, two tall outer openings along the posts and four
+ *  curved corner triangles. Untagged (never `backPanel`, which takes cane). */
+function artDecoFretwork(w: number, h: number, thick: number, at: Vec3, mat: MaterialRef): Part {
+  const sx = w / 316;
+  const sz = h / 342;
+  /** Board (x, z above its bottom) → the face's frame (y = −up about the middle). */
+  const face = (x: number, z: number): Point => ({ x: x * sx, y: h / 2 - z * sz });
+  const mirror = (pts: readonly [number, number][]): [number, number][] => pts.map(([x, z]) => [-x, z]);
+  const holes: Point[][] = [];
+  // H1, the waisted central opening (half-widths by height).
+  const half: [number, number][] = [[320, 0], [310, 26], [298, 40], [286, 50], [270, 55], [252, 46], [234, 37], [204, 28], [171, 25], [138, 28], [108, 37], [90, 46], [72, 55], [56, 50], [44, 40], [32, 26], [22, 0]];
+  const h1: [number, number][] = [...half.map(([z, x]) => [x, z] as [number, number]), ...half.slice(1, -1).reverse().map(([z, x]) => [-x, z] as [number, number])];
+  holes.push(smoothClosed(h1.map(([x, z]) => face(x, z))));
+  for (const side of [-1, 1]) {
+    // H2, a vesica: two circular arcs, tips at z 113 and 229, half-width 12, centre x 71.
+    const cx = side * 71;
+    const R = 146.2;
+    const off = R - 12;
+    const span = Math.asin(58 / R);
+    const lens: Point[] = [];
+    const N = 24;
+    for (let i = 0; i <= N; i++) {
+      const a = -span + (2 * span * i) / N; // outer arc (away from the centre line), bottom → top
+      lens.push(face(cx + side * (R * Math.cos(a) - off), 171 + R * Math.sin(a)));
+    }
+    for (let i = 1; i < N; i++) {
+      const a = span - (2 * span * i) / N; // inner arc, top → bottom
+      lens.push(face(cx - side * (R * Math.cos(a) - off), 171 + R * Math.sin(a)));
+    }
+    holes.push(lens);
+    // H3, the tall outer opening along the post; H4 / H5, the corner triangles over and under it.
+    const h3: [number, number][] = [[-150, 34], [-150, 308], [-146, 308], [-123, 298], [-108, 286], [-98, 263], [-105, 234], [-111, 204], [-115, 171], [-111, 138], [-105, 108], [-98, 79], [-108, 56], [-123, 44], [-146, 34]];
+    const h4: [number, number][] = [[-131, 336], [-40, 336], [-53, 327], [-66, 315], [-77, 303], [-80, 296], [-88, 303], [-104, 315], [-124, 327]];
+    const h5: [number, number][] = h4.map(([x, z]) => [x, 342 - z]);
+    for (const loop of [h3, h4, h5]) holes.push(smoothClosed((side < 0 ? loop : mirror(loop)).map(([x, z]) => face(x, z))));
+  }
+  const hw = w / 2;
+  const hh = h / 2;
+  const rect: Point[] = [{ x: -hw, y: -hh }, { x: hw, y: -hh }, { x: hw, y: hh }, { x: -hw, y: hh }];
+  return { shape: "panel", face: [{ outline: rect }], holes: holes.map((outline) => ({ outline })), widthMm: w, faceHeightMm: h, thicknessMm: thick, bendDeg: 0, bevel: { mm: 3, segments: 2 }, at, material: mat };
+}
+
 /** A closed rounded-rectangle loop (x across, y = −up, about its middle), every edge sampled at most
  *  `stepMm` apart so it can be carried onto a bent panel's arc. The corner radius may reach the
  *  shorter half-side (less 1 mm), unlike `roundedFace`'s 0.48 cap. */
@@ -1448,7 +1521,10 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
 
     // ── 11: Art Deco Brushed Wood (Flat Fretwork Back + Rimmed Saddle Seat + H-Stretcher) ─────
     case "art-deco": {
-      const seatThick = 34;
+      // QA cycle 4, K-A1 (spec kiss-shape-A 002): a thick moulded saddle seat, the stretchers high, the
+      // rear legs kicked back, and the back ONE flat fretwork board with nine openings between two
+      // round rails — never two crossing wire ovals.
+      const seatThick = 40;
       const seatBottom = seatZ - seatThick;
       const fx = w * 0.4;
       const fy = d * 0.38;
@@ -1456,18 +1532,34 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const ry = -d * 0.38;
       const backRake = 34;
       const backYAt = (z: number) => lerp(ry, ry - backRake, Math.max(0, (z - seatZ) / Math.max(1, h - seatZ)));
+      /** A leg's control polyline read at height z (its points bottom to top or top to bottom). */
+      const legAtZ = (pts: Vec3[], z: number): Vec3 => {
+        const up = pts[0].z <= pts[pts.length - 1].z ? pts : [...pts].reverse();
+        for (let i = 1; i < up.length; i++) {
+          if (z <= up[i].z || i === up.length - 1) {
+            const t = (z - up[i - 1].z) / Math.max(1e-6, up[i].z - up[i - 1].z);
+            return lerp3(up[i - 1], up[i], Math.max(0, Math.min(1, t)));
+          }
+        }
+        return up[up.length - 1];
+      };
 
-      // Sturdy turned tapered splayed legs + thick rounded-top back posts
+      // Sturdy legs, nearly even in girth; the front legs splay, the rear legs kick back in a low sabre.
+      const zS = seatBottom * 0.7;
+      const front: Vec3[] = [];
+      const rear: Vec3[] = [];
       for (const sx of [-1, 1]) {
         const fPts = [vec3(sx * fx, fy, seatBottom + 8), vec3(sx * (fx + 8), fy + 8, seatBottom * 0.5), vec3(sx * (fx + 16), fy + 16, 0)];
-        add("legs", tube(fPts, 17, vec3(0, 0, 0), legsM, { radii: [18, 15.5, 13], radialSegments: 14 }));
+        add("legs", tube(fPts, 17, vec3(0, 0, 0), legsM, { radii: [18, 17, 16], radialSegments: 14 }));
 
         const rPts = [
-          vec3(sx * (rx + 12), ry - 32, 0),
-          vec3(sx * (rx + 4), ry - 12, seatBottom * 0.5),
+          vec3(sx * (rx + 15), ry - 55, 0),
+          vec3(sx * (rx + 5), ry - 18, seatBottom * 0.5),
           vec3(sx * rx, ry, seatBottom + 8),
         ];
-        add("legs", tube(rPts, 17, vec3(0, 0, 0), legsM, { radii: [13, 15.5, 17.5], radialSegments: 14 }));
+        add("legs", tube(rPts, 17, vec3(0, 0, 0), legsM, { radii: [16, 17, 17.5], radialSegments: 14 }));
+        front.push(legAtZ(fPts, zS));
+        rear.push(legAtZ(rPts, zS));
 
         // Thick back posts rising flush with top rail, rounded ends
         const postPts = [vec3(sx * rx, ry, seatBottom), vec3(sx * rx, backYAt(h - 14), h - 14)];
@@ -1475,54 +1567,37 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
         parts.push(sphere(15, vec3(sx * rx, backYAt(h - 14), h - 14), frame));
       }
 
-      // H-stretcher at ~33% of leg height (two side stretchers + central cross stretcher)
-      const zH = seatBottom * 0.34;
-      const fxH = fx + 11;
-      const fyH = fy + 11;
-      const rxH = rx + 7;
-      const ryH = ry - 19;
-      for (const sx of [-1, 1]) {
-        parts.push(tube([vec3(sx * fxH, fyH, zH), vec3(sx * rxH, ryH, zH)], 10.5, vec3(0, 0, 0), frame, { smooth: false, radialSegments: 10 }));
-      }
-      const midX = (fxH + rxH) / 2;
-      const midY = (fyH + ryH) / 2;
-      parts.push(tube([vec3(-midX, midY, zH), vec3(midX, midY, zH)], 10.5, vec3(0, 0, 0), frame, { smooth: false, radialSegments: 10 }));
+      // Stretchers at 70 % of the seat's underside: a front one and the two sides; none at the back.
+      const stretcher = (a: Vec3, b: Vec3) => tube([a, b], 12, vec3(0, 0, 0), frame, { smooth: false, radialSegments: 10 });
+      parts.push(stretcher(front[0], front[1]), stretcher(front[0], rear[0]), stretcher(front[1], rear[1]));
 
-      // Thick rounded-front rimmed saddle seat (raised rim around recessed smooth center)
+      // Thick saddle seat: ONE rim ring with a rounded moulded edge (outer arrises and the inner lip),
+      // round a centre recessed 8 mm.
       const seatFront = d * 0.48;
       const seatBack = ry - 8;
-      const { rimParts, insetParts } = rimmedWoodSeat(w * 0.96, seatFront - seatBack, seatThick, (seatFront + seatBack) / 2, seatBottom, frame, body, 0.1, 36, true);
-      add("seat", ...rimParts, ...insetParts);
-
-      // Framed fretwork back: thick rounded top rail + lower rail above seat
-      const topZ = h - 22;
-      const botZ = seatZ + 62;
-      parts.push(
-        mouldedBand([vec3(-rx, backYAt(topZ), topZ), vec3(0, backYAt(topZ) - 8, topZ + 4), vec3(rx, backYAt(topZ), topZ)], [vec3(0, 0, 1), vec3(0, 0, 1), vec3(0, 0, 1)], 26, 24, frame, false),
-        mouldedBand([vec3(-rx, backYAt(botZ), botZ), vec3(0, backYAt(botZ) - 5, botZ), vec3(rx, backYAt(botZ), botZ)], [vec3(0, 0, 1), vec3(0, 0, 1), vec3(0, 0, 1)], 22, 22, frame, false),
+      const seatMid = (seatFront + seatBack) / 2;
+      const shw = (w * 0.96) / 2;
+      const shd = (seatFront - seatBack) / 2;
+      const seatTaper = 0.1;
+      const seatR = Math.min(46, shw * 0.24, shd * 0.24);
+      /** The seat's outline inset `by` mm all round (the back too, though it is tapered). */
+      const insetSeat = (by: number, r: number) => roundedRect(shw - by, shd - by, r, seatMid, 1 - (shw * (1 - seatTaper) - by) / (shw - by));
+      const outer = roundedRect(shw, shd, seatR, seatMid, seatTaper);
+      add(
+        "seat",
+        { shape: "extrude", outline: { outline: outer }, holes: [{ outline: insetSeat(26, Math.max(12, seatR - 16)) }], h: seatThick, at: vec3(0, 0, seatBottom), bevel: { mm: 10, segments: 4 }, material: frame },
+        extrude(insetSeat(24, Math.max(12, seatR - 15)), seatThick - 8, vec3(0, 0, seatBottom), body),
       );
 
-      // Two overlapping tall vertical oval flat wooden fretwork bands (central tall oval + two flanked vesicas!)
-      const fCz = (topZ + botZ) / 2;
-      const fRz = (topZ - botZ) / 2 - 4;
-      const fRx = rx * 0.56;
-      const xShift = rx * 0.33;
-      for (const sx of [-1, 1]) {
-        const oPts: Vec3[] = [];
-        const oNrms: Vec3[] = [];
-        const nO = 40;
-        for (let i = 0; i < nO; i++) {
-          const a = (i / nO) * Math.PI * 2;
-          const x = sx * xShift + fRx * Math.cos(a);
-          const z = fCz + fRz * Math.sin(a);
-          oPts.push(vec3(x, backYAt(z) - 4, z));
-          const nx = Math.cos(a) / fRx;
-          const nz = Math.sin(a) / fRz;
-          const nl = Math.hypot(nx, nz) || 1;
-          oNrms.push(vec3(nx / nl, 0, nz / nl));
-        }
-        parts.push(mouldedBand(oPts, oNrms, 22, 18, frame, true));
-      }
+      // Two straight round rails, the fretwork board between them.
+      const railR = 15;
+      const topRailZ = h - 19;
+      const lowRailZ = seatZ + 59;
+      for (const z of [topRailZ, lowRailZ]) parts.push(tube([vec3(-rx, backYAt(z), z), vec3(rx, backYAt(z), z)], railR, vec3(0, 0, 0), frame, { smooth: false, radialSegments: 14 }));
+      const boardZ0 = lowRailZ + railR;
+      const boardH = topRailZ - railR - boardZ0;
+      const boardW = 2 * (rx - 13);
+      parts.push(artDecoFretwork(boardW, boardH, 18, vec3(0, backYAt(boardZ0 + boardH / 2), boardZ0), frame));
       break;
     }
 
