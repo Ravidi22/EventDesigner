@@ -1237,7 +1237,7 @@ export function HallsScreen() {
 
   /** What a grow may take (DECIDE 8, 9; G4): a traced zone, or a free surface, pool or building of one
    *  piece. A room grows in the walls tool only; a face-filling surface grows with its face. */
-  const growSubject = (t: JoinTarget): { zoneId?: string; featureId?: string; featureKind?: string; label: string } | null => {
+  const growSubject = (t: JoinTarget): { zoneId?: string; featureId?: string; featureKind?: string; locked?: boolean; label: string } | null => {
     if (t.id.startsWith("zone:")) {
       const z = zones.find((x) => x.id === t.id.slice(5));
       return z && z.source.type === "region" ? { zoneId: z.id, label: z.name || "האזור" } : null;
@@ -1245,7 +1245,9 @@ export function HallsScreen() {
     if (t.kind !== "feature") return null;
     const f = structure.features.find((x) => x.id === t.id);
     if (!f || followsWalls(f) || !(f.kind === "surface" || f.kind === "pool" || f.kind === "structure")) return null;
-    return { featureId: f.id, featureKind: f.kind, label: t.label || FEATURE_KIND_LABEL[f.kind] };
+    // A hand-traced pool is a water SURFACE ("בריכה · ציור חופשי"): it grows, and merges, as a pool.
+    const kind = f.kind === "surface" && f.surface === "water" ? "pool" : f.kind;
+    return { featureId: f.id, featureKind: kind, locked: !!f.locked, label: t.label || FEATURE_KIND_LABEL[f.kind] };
   };
 
   /** Grows what the trace started on by the piece (and merges in what it bridged): the started one
@@ -1254,6 +1256,8 @@ export function HallsScreen() {
     const on = growSubject(grown.on);
     if (!on) return;
     const via = grown.via.map(growSubject).filter((v): v is NonNullable<typeof v> => !!v);
+    // A locked feature stays as it is (StructureFeature.locked), as Delete leaves it: draftGrow says so.
+    if (on.locked || via.some((v) => v.locked)) return;
     const edgeCurves = grown.cubics.some(Boolean) ? curvedEdges(grown) : undefined;
     if (on.zoneId) {
       const gone = new Set(via.map((v) => v.zoneId));
@@ -1516,9 +1520,11 @@ export function HallsScreen() {
       return;
     }
 
-    // A trace's double-click finish leaves the mode on "zones" (finishRegion): the third click of a
-    // triple-click must not name the room under it in place of the area just traced.
-    if (mode === "zones" && burst !== "none") tryNameEnclosedFace(p);
+    // A trace's double-click finish leaves the mode on "zones" (finishRegion), and so does a close on
+    // its first point or along what it started on (EVE-157), made by the FIRST click of a double-click:
+    // neither the second click of that burst nor the third may name the room under it in place of the
+    // area just traced.
+    if (mode === "zones" && burst !== "none" && clicks === 1) tryNameEnclosedFace(p);
   };
 
   // Clicking an already-enclosed, not-yet-named area starts naming it — pulled out so both the old
@@ -2139,12 +2145,18 @@ export function HallsScreen() {
       const named = via.filter((v): v is NonNullable<typeof v> => !!v);
       const bookedOne = named.find((v) => v.zoneId && bookedZones.has(v.zoneId));
       const n = bookedOne?.zoneId ? (bookedZones.get(bookedOne.zoneId) ?? 0) : 0;
+      // A locked feature is never reshaped nor deleted by a grow (applyGrow): the button says why.
+      const lockedOne = [on, ...named].find((v) => v.locked);
       return [
         {
           id: "grow",
           label: named.length ? `איחוד של ${[on, ...named].map((v) => v.label).join(" ו־")}` : `הרחבה של ${on.label}`,
-          note: named.length ? `${named.map((v) => v.label).join(", ")} יימחק ויצורף ל${on.label}` : `השטח החדש יצורף ל${on.label}`,
-          blocked: bookedOne ? `האזור ${bookedOne.label} משויך ${n === 1 ? "לאירוע אחד" : n > 1 ? `ל־${n} אירועים` : "לאירועים"} - אי אפשר לאחד אותו` : undefined,
+          note: named.length ? `${named.map((v) => v.label).join(", ")} ${named.length > 1 ? "יימחקו ויצורפו" : "יימחק ויצורף"} ל${on.label}` : `השטח החדש יצורף ל${on.label}`,
+          blocked: lockedOne
+            ? `יש נעילה על ${lockedOne.label} - שחררו אותה כדי ${named.length ? "לאחד" : "להרחיב"}`
+            : bookedOne
+              ? `האזור ${bookedOne.label} משויך ${n === 1 ? "לאירוע אחד" : n > 1 ? `ל־${n} אירועים` : "לאירועים"} - אי אפשר לאחד אותו`
+              : undefined,
           onGrow: () => applyGrow(grown),
         },
       ];
@@ -2158,13 +2170,13 @@ export function HallsScreen() {
         if (!other || other === face) return [];
         const wallIds = sharedWalls(structure, face, other);
         if (!wallIds.length) return [];
-        const doors = structure.entrances.filter((e) => wallIds.includes(e.wallId)).length;
+        const openings = structure.entrances.filter((e) => wallIds.includes(e.wallId)).length;
         const name = r.zone.name || "החדר";
         return [
           {
             id: `walls:${r.zone.id}`,
             label: `הרחבה של ${name}`,
-            note: `קירות שיוסרו: ${wallIds.length}${doors ? ` · ${doors === 1 ? "דלת אחת על הקיר תוסר" : `${doors} דלתות על הקיר יוסרו`}` : ""}`,
+            note: `קירות שיוסרו: ${wallIds.length}${openings ? ` · ${openings === 1 ? "פתח אחד בקיר יוסר" : `${openings} פתחים בקיר יוסרו`}` : ""}`,
             onGrow: () => {
               editStructure((st) => wallIds.reduce((acc, id) => removeWall(acc, id), st));
               setDraftZone(null);
