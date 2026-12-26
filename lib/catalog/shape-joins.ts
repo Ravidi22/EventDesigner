@@ -72,3 +72,14 @@ export const FLOOR_TARGET: JoinTarget = outlineTarget({
   corners: [],
   offers: { marks: false, sides: true },
 });
+
+const elevationCache = new WeakMap<readonly FrontBoxLike[], JoinTarget[]>();
+
+/** What a point drawn on the חזית lands on: the other front faces, then the floor. */
+export function elevationJoinTargets(boxes: readonly FrontBoxLike[]): JoinTarget[] {
+  const hit = elevationCache.get(boxes);
+  if (hit) return hit;
+  const out = [...frontFaceTargets(boxes), FLOOR_TARGET];
+  elevationCache.set(boxes, out);
+  return out;
+}

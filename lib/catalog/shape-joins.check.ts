@@ -1,7 +1,7 @@
 // npm run check:shape-joins — the self-check of ./shape-joins.ts, kept beside it so it never ships in the browser bundle.
 import type { ShapePart } from "@/lib/catalog/types";
 import { snapJoin } from "@/lib/studio/joins";
-import { FLOOR_TARGET, frontFaceTargets, planShapeTargets } from "./shape-joins";
+import { elevationJoinTargets, FLOOR_TARGET, frontFaceTargets, planShapeTargets } from "./shape-joins";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -30,5 +30,10 @@ const edgeOn = { id: "side", front: { pieces: [{ outline: [{ x: 0, y: -1000 }, {
 const fronts = frontFaceTargets([face, edgeOn, { id: "plain" }]);
 assert(fronts.map((t) => t.id).join() === "wall", "a front shape facing the viewer offers its face; one seen edge-on, or a plain box, does not");
 assert(frontFaceTargets([face], "wall").length === 0, "the front shape being redrawn is left out");
+
+const boxes = [face, edgeOn];
+const all = elevationJoinTargets(boxes);
+assert(all === elevationJoinTargets(boxes) && all.map((t) => t.id).join() === "wall,floor", "the חזית offers the faces, then the floor - the same array for the same boxes");
+assert(snapJoin({ x: 505, y: -1990 }, all, { markMm: 30, sideMm: 20 })?.mark === "corner", "a point by the face's top corner lands on it, not on the floor");
 
 console.log("shape-joins: ok");

@@ -98,6 +98,10 @@ export interface JoinReach {
   skip?: string;
 }
 
+/** DECIDE 1's reach in screen px: a corner or a mark pulls from 10 px, a side from 6. */
+export const JOIN_MARK_PX = 10;
+export const JOIN_SIDE_PX = 6;
+
 /** Under this many degrees between the side arriving and the side leaving, a vertex is no corner. */
 const CORNER_DEG = 2;
 
