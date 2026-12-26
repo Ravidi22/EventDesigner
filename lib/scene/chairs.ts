@@ -1523,11 +1523,13 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const rearAtS: Vec3[] = [];
       for (const sx of [-1, 1]) {
         add("legs", lathe(legProfile, vec3(sx * fx, fy, 0), legsM));
-        // Plain rear leg, kicked back (N8), and a ring-turned back post ending INSIDE the crest (N4).
+        // Plain rear leg, kicked back (N8), and a ring-turned back post ending INSIDE the crest (N4), 16 mm
+        // up into its lower edge (K-A6 item 5: at h − 40 the post, thicker than the crest, showed in front
+        // of its face to the top and read as a tip standing above the crest's end).
         const rBot = vec3(sx * (rx + 12), ry - 65, 0);
         const rSeat = vec3(sx * rx, ry, seatBottom + 6);
         add("legs", bambooRod(rBot, rSeat, 11.5, 16, [], legsM, 1.24, 12));
-        const pTop = vec3(sx * rx, backYAt(h - 40), h - 40);
+        const pTop = vec3(sx * rx, backYAt(h - 70), h - 70);
         parts.push(bambooRod(vec3(sx * rx, ry, seatBottom), pTop, 15.5, 13.5, [0.3, 0.36, 0.42, 0.48], frame, 1.32, 12));
 
         // Turned side stretcher, level, meeting the rear leg at its own height.
