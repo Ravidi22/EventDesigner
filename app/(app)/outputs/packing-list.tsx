@@ -24,18 +24,23 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 /** `meeting`: see Quote — the empty state points back into the flow rather than out to /studio. */
 /** `theme`: the studio's document direction, in ink (./crew-doc.tsx). */
 /** `onSpares`: the reserves as saved and typed, for the end panel's "רזרבה" group (outputs-screen). */
+/** `structure`: the venue, when the caller already holds it (the landing page's dev-only document
+ *  pictures, app/dev/dive/documents) — the list then reads nothing; absent, it is fetched for the
+ *  device's open event, as /outputs always has. */
 export function PackingList({
   theme: t,
   doc,
   eventId,
   meeting = false,
   onSpares,
+  structure: given,
 }: {
   theme: DocTheme;
   doc: DesignDocumentContent;
   eventId: string | null;
   meeting?: boolean;
   onSpares?: (spares: Spares) => void;
+  structure?: VenueStructure;
 }) {
   const [spares, setSpares] = useState<Spares>({});
   const spareKey = JSON.stringify(spares);
@@ -46,7 +51,8 @@ export function PackingList({
   // Same reason as the quote: a drape's metres come from the wall it hangs on, which lives at the
   // venue rather than in the document the crew's list is aggregated from — so the same unreachable
   // property makes the same rows fall back to catalog sizes, and the crew packs to the wrong length.
-  const [structure, setStructure] = useState<VenueStructure | undefined>(undefined);
+  const [fetched, setFetched] = useState<VenueStructure | undefined>(undefined);
+  const structure = given ?? fetched;
   const [venueDenied, setVenueDenied] = useState(false);
 
   // A reserve is written per keystroke by the field below. Against localStorage that was free;
@@ -80,18 +86,20 @@ export function PackingList({
         if (live) setSpares(saved);
       });
     }
-    void (async () => {
-      const ev = await activeEvent();
-      const geometry = await fetchVenueGeometry(ev?.venueId);
-      if (live) {
-        setStructure(eventPlan(ev, geometry).structure);
-        setVenueDenied(geometry.access === "denied");
-      }
-    })();
+    if (!given) {
+      void (async () => {
+        const ev = await activeEvent();
+        const geometry = await fetchVenueGeometry(ev?.venueId);
+        if (live) {
+          setFetched(eventPlan(ev, geometry).structure);
+          setVenueDenied(geometry.access === "denied");
+        }
+      })();
+    }
     return () => {
       live = false;
     };
-  }, [eventId]);
+  }, [eventId, given]);
 
   // Whatever is still waiting on its debounce when this screen closes goes out now — a reserve
   // typed and then navigated away from is exactly the hand-correction this field exists to prevent.
