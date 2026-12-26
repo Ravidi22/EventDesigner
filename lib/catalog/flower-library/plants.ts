@@ -24,6 +24,9 @@ export interface VarietyDef {
   /** The variety's own colour, where the variety IS one (an "אושן סונג" is lavender): picking it pins
    *  the line's colour (DECIDE 15). */
   colour?: string;
+  /** The room draws this variety by a model of its OWN (an id in lib/scene/plant-mesh.ts STEMS), not its
+   *  plant's: a ligustrum in ripe berry is not the pale summer branch in another colour. */
+  model?: string;
 }
 
 export interface PlantDef {
@@ -184,7 +187,7 @@ export const PLANTS: readonly PlantDef[] = [
   { id: "bells-of-ireland", label: "גרין בל", structure: "spike", words: ["גרין בל", "גרינבל", "מולוצלה"], natural: "#9ec27e", batch: 2 },
   { id: "amaranthus", label: "אמרנטוס נשפך", structure: "drape", words: ["אמרנטוס"], batch: 2 },
   { id: "amaranthus-upright", label: "אמרנטוס זקוף", structure: "spike", words: ["אמרנטוס זקוף"], batch: 2 },
-  { id: "limonium", label: "לימוניום", structure: "cloud", words: ["לימוניום"], batch: 2, varieties: [v("emily", "אמילי", ["אמילי"])] },
+  { id: "limonium", label: "לימוניום", structure: "cloud", words: ["לימוניום", "עדעד"], batch: 2, varieties: [v("emily", "אמילי", ["אמילי"])] },
   { id: "solidago", label: "סולידגו", structure: "cloud", words: ["סולידגו"], natural: "#e6c84a", batch: 2 },
   { id: "curcuma", label: "קורקומה", structure: "head", head: "bract", words: ["קורקומה"], batch: 2, varieties: [v("two-tone", "דו צבע", ["דו צבע"]), v("white", "לבנה", ["לבנה"], "#f4f1ea")] },
   {
@@ -257,7 +260,7 @@ export const PLANTS: readonly PlantDef[] = [
   { id: "acacia", label: "אקציה", structure: "leafy", words: ["אקציה"], batch: 3 },
   { id: "thuja", label: "ברוש טויה", structure: "leafy", words: ["טויה", "ברוש"], batch: 3 },
   { id: "kochia", label: "כוחיה", structure: "leafy", words: ["כוחיה"], batch: 3 },
-  { id: "ligustrum", label: "ליגוסטרום", structure: "leafy", words: ["לוגיסטרום", "ליגוסטרום"], batch: 3 },
+  { id: "ligustrum", label: "ליגוסטרום", structure: "leafy", words: ["לוגיסטרום", "ליגוסטרום"], batch: 3, varieties: [{ ...v("dark-berry", "פרי כהה", ["פרי כהה", "פירות כהים", "פרי שחור"]), model: "ligustrum-ripe" }] },
   { id: "myrsine", label: "מריסיניה", structure: "leafy", words: ["מריסיניה"], batch: 3 },
   { id: "nandina", label: "ננדיה", structure: "leafy", words: ["ננדיה"], batch: 3 },
   { id: "schinus", label: "פילפלון", structure: "leafy", words: ["פילפלון"], batch: 3 },
@@ -296,7 +299,7 @@ export const PLANTS: readonly PlantDef[] = [
   { id: "lavender", label: "לבנדר", structure: "spike", words: ["לבנדר"], natural: "#9a8bc9", batch: 4 },
   { id: "lavender-dried", label: "לבנדר יבש", structure: "spike", words: ["לבנדר"], dried: true, natural: "#8f82b5", batch: 4 },
   { id: "bells-of-ireland-dried", label: "גרין בל יבש", structure: "spike", words: ["גרין בל", "גרינבל"], dried: true, natural: "#c9c08a", batch: 4 },
-  { id: "limonium-dried", label: "לימוניום יבש", structure: "cloud", words: ["לימוניום"], dried: true, batch: 4, varieties: [v("sensi", "סנסי", ["סנסי"])] },
+  { id: "limonium-dried", label: "לימוניום יבש", structure: "cloud", words: ["לימוניום", "עדעד"], dried: true, batch: 4, varieties: [v("sensi", "סנסי", ["סנסי"])] },
   { id: "achillea", label: "אכילאה", structure: "ball", words: ["אכילאה"], dried: true, batch: 4 },
   { id: "wild-carrot", label: "גזר קיפח", structure: "ball", words: ["גזר"], dried: true, natural: "#efe9da", batch: 4 },
   { id: "gomphrena", label: "גונפרנה", structure: "ball", words: ["גונפרנה"], dried: true, batch: 4, varieties: [v("natural", "טבעית", ["טבעית"])] },

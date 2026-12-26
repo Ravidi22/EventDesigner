@@ -6,13 +6,14 @@
 // library does not know builds nothing (it draws as its kind); a dried flower's stalk is straw; and the budgets hold.
 import { createHash } from "node:crypto";
 import { PLANT_BY_ID, PLANTS } from "@/lib/catalog/flower-library";
-import { bentStem, flowerBuild, headLook, plantOfItem, sprigLook, GREEN_DRIED_STALK, STEM_BEND_STEP, STEM_DRIED, STEM_GREEN, STEM_LEN_STEP, stemLook, type VesselInside } from "./flowers";
+import { drawLinesOf } from "@/lib/catalog/flower-spec";
+import { bentStem, flowerBuild, stemRequests, headLook, plantOfItem, sprigLook, GREEN_DRIED_STALK, STEM_BEND_STEP, STEM_DRIED, STEM_GREEN, STEM_LEN_STEP, stemLook, type VesselInside } from "./flowers";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
 import { templateStructure } from "@/lib/catalog/flower-structure";
 import { stemPoint, type FlowerDrawSpec } from "@/lib/catalog/flower-draw";
 import type { Product } from "@/lib/catalog/types";
 import type { NodeTag, Part } from "./types";
-import { HEADED_PLANTS, PLANT_ACCENT, plantHeadAccentMesh, plantHeadMesh, plantSprigAccentMesh, plantSprigMesh, plantStemMesh, SPRIG_PLANTS, STEM_PLANTS } from "./plant-mesh";
+import { HANG_FROM_DEG, HANGING_PLANTS, HEADED_PLANTS, PLANT_ACCENT, plantHangingMesh, plantHeadAccentMesh, plantHeadMesh, plantSprigAccentMesh, plantSprigMesh, plantStemMesh, SPRIG_PLANTS, STEM_PLANTS } from "./plant-mesh";
 import type { BloomMesh } from "./petals";
 import { across, type V3 } from "./plant-kit";
 
@@ -25,7 +26,9 @@ function assert(cond: boolean, msg: string): void {
 }
 
 const STRUCTURE_BLOOM = (id: string) => ["head", "spray", "bells", "spike", "drape", "ball", "cloud", "orchid"].includes(PLANT_BY_ID[id]?.structure ?? "");
-const MODELLED = PLANTS.map((p) => p.id);
+/** Models a VARIETY has of its own (VarietyDef.model): drawn in its plant's place, no plant themselves. */
+const VARIETY_MODELS = PLANTS.flatMap((p) => (p.varieties ?? []).flatMap((v) => (v.model ? [v.model] : [])));
+const MODELLED = [...PLANTS.map((p) => p.id), ...VARIETY_MODELS];
 const BULK = (id: string) => PLANT_BY_ID[id]?.structure === "bulk";
 
 /** A mesh that can be drawn: whole triangles, every index in range, every number finite, and its
@@ -58,7 +61,7 @@ const tris = (m: BloomMesh) => m.indices.length / 3;
 // a stem, a green (a frond, a leaf, a blade, a branch, a twig, a pod, moss, hay) a sprig and a stem.
 for (const id of MODELLED) assert(STEM_PLANTS.has(id), `${id} has its whole stem`);
 for (const id of MODELLED) assert(HEADED_PLANTS.has(id) !== SPRIG_PLANTS.has(id), `${id} is a head or a sprig, never both`);
-assert(HEADED_PLANTS.size === 9 + 37 + 1 + 12 && SPRIG_PLANTS.size === 3 + 4 + 52 + 20 && STEM_PLANTS.size === MODELLED.length, `59 heads and 79 greens in batches 1–4 (${HEADED_PLANTS.size}, ${SPRIG_PLANTS.size})`);
+assert(HEADED_PLANTS.size === 9 + 37 + 1 + 12 && SPRIG_PLANTS.size === 3 + 4 + 52 + 20 + VARIETY_MODELS.length && STEM_PLANTS.size === MODELLED.length, `59 heads and 79 greens in batches 1–4, and each variety's own model (${HEADED_PLANTS.size}, ${SPRIG_PLANTS.size})`);
 for (const id of HEADED_PLANTS) assert(STRUCTURE_BLOOM(id), `${id}'s head is a flower's (its structure blooms)`);
 // The plants whose head is one fixed shape, the same whatever its seed (a spathe, an orchid's face).
 const FIXED = new Set(["calla", "phalaenopsis", "anthurium", "dendrobium", "vanda", "cymbidium"]);
@@ -158,8 +161,12 @@ for (const d of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]] as V3[
 // a saved design already draws (PR #87 review — "318 meshes identical to the base" was a one-off claim).
 // Every head, sprig and stem of theirs, with its accent, at two sizes, hashed (millimetres to 1 µm).
 // A deliberate change to one of them updates FROZEN_1_2 in the same commit, and says why.
+// 2026-12-26 (matched to the photograph of a real arrangement): the rose and the lisianthus are nested
+// spirals (./petals.ts wrapPetalInto — their flat petals cut through each other and read as shards), the
+// rose stem's head ⌀96 and the lisianthus's ⌀74 with green buds, and the limonium's puffs are clumps of
+// a real size however short it is cut.
 {
-  const FROZEN_1_2 = "3676a259e3088f08530aafa151177d8b835d3e92659c3cf12b128624bef22cac";
+  const FROZEN_1_2 = "326f0a92abeca57fbe9fa9d8770b8298a73e72ebc179592d7a7ece68a4d6362a";
   const h = createHash("sha256");
   const feed = (m: BloomMesh | null | undefined) => {
     if (!m) return void h.update("-|");
@@ -189,6 +196,56 @@ for (const d of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]] as V3[
   }
   const got = h.digest("hex");
   assert(got === FROZEN_1_2, `batches 1–2 build exactly the meshes they did (${got})`);
+}
+
+// A weeping green that HANGS falls plumb: whichever way its branch leans, its leaves are under it (they
+// were built drooping toward the stem's foot, and a branch turned over held them out sideways).
+assert(HANGING_PLANTS.has("schinus") && [...HANGING_PLANTS].every((id) => SPRIG_PLANTS.has(id)), "the pepper hangs, and a hanging plant is a green");
+/** How plumb a green's leaflets fall once its stem leans `lean`° (1 = straight down, 0 = level, below it
+ *  = up): each leaflet's way from foot to tip, turned as the instance is. A leaflet is leafInto's grid of
+ *  3 rows of 5, found by the one index pattern it writes. */
+function leafletFall(m: BloomMesh, lean: number): number {
+  const a = (lean * Math.PI) / 180;
+  let sum = 0;
+  let n = 0;
+  for (let t = 0; t + 48 <= m.indices.length; ) {
+    const s = m.indices[t];
+    if (!(m.indices[t + 1] === s + 1 && m.indices[t + 2] === s + 6 && m.indices[t + 47] === s + 13)) {
+      t += 3;
+      continue;
+    }
+    const at = (v: number) => [0, 1, 2].map((c) => m.positions[(s + v) * 3 + c]);
+    const [foot, tip] = [at(2), at(12)];
+    const d = tip.map((v, c) => v - foot[c]);
+    sum += (d[1] * Math.sin(a) - d[2] * Math.cos(a)) / Math.hypot(...d);
+    n++;
+    t += 48;
+  }
+  assert(n > 50, `the leaflets are found (${n})`);
+  return sum / n;
+}
+for (const lean of [90, 120, 150]) {
+  for (const len of [120, 400, 650]) {
+    const m = plantHangingMesh("schinus", len, 5, lean, 0)!.green;
+    sound(m, `the schinus hanging at ${lean}°, ${len} mm`);
+    assert(tris(m) <= 12000, `…is light enough to hang by the dozen (${tris(m)} triangles)`);
+    const down = leafletFall(m, lean);
+    assert(down > 0.45, `the schinus leaning ${lean}° at ${len} mm lets its leaves fall (${down.toFixed(2)} of plumb)`);
+    // The control: the standing branch, turned over the same, does not — which is what this replaced.
+    if (lean > 90) assert(leafletFall(plantStemMesh("schinus", len, 5)!.green, lean) < 0.2, `…and the standing branch turned over to ${lean}° did not (${leafletFall(plantStemMesh("schinus", len, 5)!.green, lean).toFixed(2)})`);
+  }
+}
+{
+  const [hung] = stemRequests("schinus", "#6f8c4c", 400, 30, 0, 135);
+  const [stood] = stemRequests("schinus", "#6f8c4c", 400, 30, 0);
+  assert(hung.key !== stood.key && stood.key === "stemgreen:schinus:#6f8c4c:400:30:0", "a hanging pepper shares no geometry with a standing one, whose key is as it was");
+  assert(HANG_FROM_DEG > 45, "a pepper standing in a vase is not a hanging one");
+}
+// A variety with a model of its own is drawn by it; its plant's plain line is drawn as before.
+{
+  const row = (variety?: string) => drawLinesOf({ category: "flower-arrangements", flowers: [{ id: "l", name: "ליגוסטרום", qty: 4, plant: "ligustrum", ...(variety ? { variety } : {}) }] } as unknown as Product)[0].plant;
+  assert(row() === "ligustrum" && row("dark-berry") === "ligustrum-ripe", `a ligustrum in dark berry is its own model, a plain one its plant's (${row()}, ${row("dark-berry")})`);
+  assert(PLANT_ACCENT.ligustrum === "#c9d39b" && PLANT_ACCENT["ligustrum-ripe"] !== PLANT_ACCENT.ligustrum, "the summer ligustrum keeps its pale berries");
 }
 
 // A plant the library does not know: nothing — the caller draws its kind, as before.
@@ -281,6 +338,8 @@ assert(stem.key === "stem:rose:#ffffff:600:9" && stem.parts.every((p) => p.shape
   assert(!off.length, `…to the vessel's floor, inside it (${JSON.stringify(off.slice(0, 2).map((p) => [p.at, p.h, p.rTop]))})`);
   assert(glass.parts.some((p) => p.shape === "cylinder" && Math.abs(p.at.z + 78) < 0.01 && p.rTop === 52), "a water line at 0.6 of the vessel's height (DECIDE 18)");
   assert(!glass.parts.some((p) => p.shape === "blob"), "a vessel's mouth is the base: no foam dressed");
+  const foamed = flowerBuild(spec, 380, tag, { vessel: inside });
+  assert(!foamed.parts.some((p) => p.shape === "cylinder" && Math.abs(p.at.z + 78) < 0.01), "flowers in foam on a glass vase's mouth stand over an empty vase: no water line");
   const opaque = flowerBuild(vspec, 380, tag, { vessel: { ...inside, glass: false } });
   assert(opaque.parts.every((p) => p.at.z >= -1), "in an opaque vessel nothing is built under the mouth");
 
