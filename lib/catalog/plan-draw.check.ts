@@ -5,11 +5,17 @@ import { join } from "node:path";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ItemSymbol, SeatChair } from "@/components/item-symbol";
+import { itemBody } from "@/lib/scene/items";
+import type { ItemContext } from "@/lib/scene/item-context";
+import type { Part } from "@/lib/scene/types";
+import type { Footprint } from "@/lib/studio/footprint";
 import { CHAIR_MODELS, type ChairModel } from "./chair";
+import type { LampForm } from "./lamp";
 import { CHAIR_STYLES, type ChairStyle } from "./symbols";
 import {
   CHAIR_DESIGN_ON_PLAN,
   CHAIR_PICTURES,
+  FORMS_DRAWN,
   GLASS_ON_PLAN,
   LAMP_SPEC_ON_PLAN,
   MODEL_PICTURE,
@@ -20,6 +26,7 @@ import {
   chairPictureOf,
   chairPicturesComplete,
   lampDrawOf,
+  lampFormView,
   type ChairDraw,
   type ChairPicture,
   type LampDraw,
@@ -76,7 +83,7 @@ const MODELS_AS: Record<ChairModel, ChairPicture> = {
   vegas: "dining",
   viking: "wishbone",
   belmond: "pad",
-  "saint-tropez": "pad",
+  "saint-tropez": "chiavari",
   madonna: "bolster",
   "bamboo-folding": "folding",
   versailles: "folding",
@@ -129,6 +136,12 @@ assert(chairDrawOf(product("lamps", { chair: { model: "viking" } })) === undefin
 }
 assert(chairDrawOf(product("chairs", { symbolStyle: "chiavari", chair: { model: "chiavari" } })) === undefined, "a model drawn as its own style adds nothing");
 assert(chairDrawOf(product("chairs", { chair: { model: "romeo" } }))?.round === true && chairDrawOf(product("chairs", { chair: { model: "romeo" } }))?.picture === "chiavari", "רומיאו: a chiavari's rail behind its own round seat");
+// סן טרופז: its round back disc stands edge-on between two posts inside the seat's circle (lib/scene/
+// chairs.ts) — the same rail over a round seat, not the pad lying across a seat's back.
+{
+  const d = chairDrawOf(product("chairs", { symbolStyle: "pad", chair: { model: "saint-tropez" } }));
+  assert(d?.round === true && d.picture === "chiavari" && chairSvg("pad", d) === chairSvg("dining", chairDrawOf(product("chairs", { chair: { model: "romeo" } }))), "סן טרופז: drawn as רומיאו is, a chiavari's rail behind its round seat");
+}
 assert(chairDrawOf(product("chairs", { chair: { model: "chanel", seat: "round" } }))?.round === undefined, "a model builds its own seat: the field's round seat is not its");
 assert(chairDrawOf(product("chairs", { chair: { seat: "round" } }))?.round === true && chairDrawOf(product("chairs", { symbolStyle: "folding", chair: { seat: "round" } })) === undefined, "a round seat on a drawing the room lays round; never on slats");
 {
@@ -144,16 +157,25 @@ assert(chairDrawOf(product("chairs", { chair: { seat: "round" } }))?.round === t
   assert(printed === printedPlain && !printed.includes("#c9a24a"), "on paper the pieces' colours are not drawn");
   assert(seatSvg("chiavari", own) !== seatSvg("chiavari") && seatSvg("chiavari", own, { print: true }) === seatSvg("chiavari", { cushion: true }, { print: true }), "a table's chairs the same");
 }
+{
+  // A chair on a ROUND outline is drawn as a pouf: in its seat's colour (its cushion's, where it has
+  // one) on screen, and the sheet's one fill on paper, as every chair.
+  const ROUND = { kind: "circle" as const, diameterMm: 460 };
+  const pouf = (chair?: ChairDraw, extra: Record<string, unknown> = {}) => markup(createElement(ItemSymbol, { kind: "chair", footprint: ROUND, count: 1, chairStyle: "dining", chair, tone: "#d9c7a3", ...extra }));
+  assert(pouf({ seat: "#1f3a5f" }).includes("#1f3a5f") && pouf({ seat: "#1f3a5f", cushion: true, cushionColour: "#ffffff" }).includes("#ffffff"), "a round chair in its seat's colour, its cushion's over it");
+  assert(pouf({ seat: "#1f3a5f" }, { print: true }) === pouf(undefined, { print: true }), "…never on paper");
+}
 
 // ── lamps ─────────────────────────────────────────────────────────────────────────────────────────
 {
   const L = (lamp: Record<string, unknown>, more: Record<string, unknown> = {}) => lampDrawOf(product("lamps", { lamp, ...more }));
-  assert(L({}) === undefined && L({ stack: 3 }) === undefined && L({ base: "tripod" }) === undefined && L({ form: "double-empire" }) === undefined && L({ fringe: { colour: "#ffffff" }, pleats: true }) === undefined, "a totem, a tripod, a bespoke form alone, a fringe and pleats: the style's own shade");
+  assert(L({}) === undefined && L({ stack: 3 }) === undefined && L({ base: "tripod" }) === undefined && L({ form: "palm-tree" }) === undefined && L({ fringe: { colour: "#ffffff" }, pleats: true }) === undefined, "a totem, a tripod, a bespoke form alone, a fringe and pleats: the style's own shade");
   assert(L({ sides: 6 })?.sides === 6 && L({ sides: 5 }) === undefined, "a shade of 4, 6 or 8 flat faces");
   assert(L({ heads: 5 })?.heads === 5 && L({ heads: 1 }) === undefined, "heads, two and more");
   assert(L({ arms: "arc" })?.arms === "arc" && L({ arms: "side" })?.arms === "side" && L({ arms: "tree" }) === undefined, "an arm out to one side, an arc over");
   assert(L({ mount: "wall" })?.wall === true && L({ bare: true })?.bare === true, "a wall lamp, a bare bulb");
-  assert(L({ heads: 11, form: "bulb-wall" }) === undefined && L({ form: "x" }, { pieces: { shade: { colour: "#1F3A5F", open: true } } }) === undefined, "a bespoke form builds its own: its flags and finishes are not its top view");
+  assert(L({ heads: 11, form: "vianna-totem" }) === undefined && L({ form: "x" }, { pieces: { shade: { colour: "#1F3A5F", open: true } } }) === undefined, "a bespoke form builds its own: its flags and finishes are not its top view");
+  assert(JSON.stringify(L({ form: "bulb-wall", variant: "v", heads: 11, sides: 6, bare: true, arms: "arc" }, { pieces: { shade: { colour: "#1F3A5F", open: true } } })) === JSON.stringify({ form: "bulb-wall", variant: "v", heads: 11 }), "…and one laid out from above (FORM_VIEWS) hands over its form, its variant and its count alone");
   assert(JSON.stringify(L({ form: "wall-coach", mount: "wall", heads: 2 })) === JSON.stringify({ wall: true }), "…but a wall form hangs on the wall behind it: its plate");
   assert(L({}, { pieces: { shade: { open: true } } })?.open === true, "an open cage");
   const coloured = L({}, { pieces: { shade: { colour: "#1F3A5F" }, base: { colour: "#C9A24A" } } })!;
@@ -185,6 +207,133 @@ assert(chairDrawOf(product("chairs", { chair: { seat: "round" } }))?.round === t
   // On paper: the colours dropped, the construction kept.
   assert(lampSvg(coloured).includes("#1f3a5f") && lampSvg(coloured, { print: true }) === lampSvg({}, { print: true }), "the shade's colour on screen, never on paper");
   assert(lampSvg({ wall: true, base: "#c9a24a" }, { print: true }) === lampSvg({ wall: true }, { print: true }), "a wall plate's colour never on paper either");
+  // …nor the base where it shows: a bare bulb's foot, an arm's foot (each drawn in `base`).
+  for (const [what, d] of [["a bare bulb", { bare: true }], ["an arm", { arms: "side" }]] as const) {
+    assert(lampSvg({ ...d, base: "#c9a24a" }).includes("#c9a24a"), `${what}'s base in its colour on screen`);
+    assert(lampSvg({ ...d, base: "#c9a24a" }, { print: true }) === lampSvg(d, { print: true }), `${what}'s base never on paper`);
+  }
+}
+
+// ── a bespoke form from above is the room's own layout (FORM_VIEWS ↔ lib/scene/lamps.ts) ────────
+// Every form the plan lays out is BUILT here in the room at its row's own size, and the two are held
+// together: each head where the room hangs or stands one and as wide (a lantern by its roof, a bulb
+// by its glass), each foot and leg where the room stands it — and no head the room builds is left
+// off the plan. A figure changed on one side alone fails here.
+{
+  type Ext = { x0: number; x1: number; y0: number; y1: number };
+  const around = (x: number, y: number, rx: number, ry: number): Ext => ({ x0: x - rx, x1: x + rx, y0: y - ry, y1: y + ry });
+  const extOf = (p: Part): Ext => {
+    switch (p.shape) {
+      case "lathe": {
+        const r = Math.max(...p.profile.map((q) => q.r));
+        return around(p.at.x, p.at.y, r, r * (p.scaleY ?? 1));
+      }
+      case "sphere":
+        return around(p.at.x, p.at.y, p.r, p.r);
+      case "box":
+        assert(!p.rotDeg && !p.tiltDeg, "a box seen square from above");
+        return around(p.at.x, p.at.y, p.w / 2, p.d / 2);
+      case "cylinder":
+        assert(!p.tiltDeg, "a cylinder standing up");
+        return around(p.at.x, p.at.y, Math.max(p.rTop, p.rBottom), Math.max(p.rTop, p.rBottom));
+      case "torus":
+        assert(!p.tiltDeg, "a ring lying flat");
+        return around(p.at.x, p.at.y, p.r + p.tube, p.r + p.tube);
+      case "tube": {
+        assert(!p.rotDeg, "a tube unturned");
+        const xs = p.points.map((q) => q.x + p.at.x);
+        const ys = p.points.map((q) => q.y + p.at.y);
+        return { x0: Math.min(...xs) - p.r, x1: Math.max(...xs) + p.r, y0: Math.min(...ys) - p.r, y1: Math.max(...ys) + p.r };
+      }
+      default:
+        throw new Error(`FAIL: a ${p.shape} part's top view is not measured here`);
+    }
+  };
+  const union = (es: Ext[]): Ext => es.reduce((u, e) => ({ x0: Math.min(u.x0, e.x0), x1: Math.max(u.x1, e.x1), y0: Math.min(u.y0, e.y0), y1: Math.max(u.y1, e.y1) }));
+  const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
+  // Sami's rows, each at its own size (scripts/data/suppliers/sami.ts, sami-classified.json).
+  const circle = (cm: number): Footprint => ({ kind: "circle", diameterMm: cm * 10 });
+  const rect = (w: number, d: number): Footprint => ({ kind: "rect", widthMm: w * 10, depthMm: d * 10 });
+  const CASES: [LampForm, string | undefined, Footprint, number, Record<string, unknown>?][] = [
+    ["rope-arc", undefined, rect(180, 80), 3300],
+    ["rope-arc", "gold-candy", rect(180, 80), 3300],
+    ["rope-arc", "arco", rect(180, 40), 2000],
+    ["gooseneck-globes", undefined, rect(100, 40), 1800],
+    ["moroccan-stand", undefined, rect(110, 50), 1800],
+    ["shepherd-twin", undefined, circle(95), 1250],
+    ["shepherd-twin", "tiffany", circle(70), 1000],
+    ["double-empire", undefined, rect(130, 50), 1800],
+    ["branching-tripod", undefined, circle(75), 1600],
+    ["standing-chandelier", undefined, circle(100), 1950, { heads: 13 }],
+    ["hanging-arm", undefined, circle(45), 700],
+    ["double-rod-bridge", undefined, circle(40), 1600],
+    ["bulb-wall", undefined, rect(120, 30), 2000, { heads: 11 }],
+    ["wall-candelabra", undefined, rect(40, 25), 400, { mount: "wall" }],
+    ["wall-candelabra", "black-c", rect(40, 25), 400, { mount: "wall" }],
+    ["wall-candelabra", "white-c", rect(25, 20), 330, { mount: "wall" }],
+    ["street-post", undefined, circle(80), 2800],
+    ["street-post", "parisian", circle(85), 2800],
+    ["street-post", "five", circle(180), 4300],
+    ["street-post", "single", circle(40), 2900],
+    ["street-post", "cobra", rect(170, 40), 4100],
+  ];
+  for (const f of FORMS_DRAWN) assert(CASES.some((c) => c[0] === f), `the form ${f} is built in the room here`);
+  const BOX = (fp: Footprint) => (fp.kind === "circle" ? { w: fp.diameterMm, d: fp.diameterMm } : fp.kind === "rect" ? { w: fp.widthMm, d: fp.depthMm } : { w: 0, d: 0 });
+  for (const [form, variant, footprint, heightMm, more = {}] of CASES) {
+    const name = form + (variant ? "/" + variant : "");
+    const { w, d } = BOX(footprint);
+    const spec = { form, ...(variant ? { variant } : {}), ...more };
+    const ctx = { product: undefined, resolved: undefined, footprint, widthMm: w, depthMm: d, heightMm, tone: "#f4ede0", count: 1, author: false, lamp: spec } as unknown as ItemContext;
+    const built = itemBody("lamp", ctx).parts;
+    const view = lampFormView(form, variant, more.heads as number | undefined, w, d, footprint.kind === "circle");
+    assert(!!view && view.heads.length > 0, `${name}: laid out from above`);
+    if (!view) continue;
+    // The room's heads: its shades — or its bulbs and candles where the plan draws a bulb.
+    const bulbs = view.heads.some((q) => q.as === "bulb");
+    const heads = built.filter((p) => p.piece === (bulbs ? "bulb" : "shade.outside"));
+    const mine = view.heads.map(() => [] as Ext[]);
+    for (const p of heads) {
+      const e = extOf(p);
+      const c = { x: (e.x0 + e.x1) / 2, y: (e.y0 + e.y1) / 2 };
+      const k = view.heads.reduce((best, q, i) => (Math.hypot(q.x - c.x, q.y - c.y) < Math.hypot(view.heads[best].x - c.x, view.heads[best].y - c.y) ? i : best), 0);
+      mine[k].push(e);
+    }
+    view.heads.forEach((q, i) => {
+      assert(mine[i].length > 0, `${name}: the room builds head ${i} where the plan draws it (${Math.round(q.x)}, ${Math.round(q.y)})`);
+      if (!mine[i].length) return;
+      const u = union(mine[i]);
+      // A lantern from above is its roof (addCarriageLantern: 1.05 × its size, its glass 0.94 ×).
+      const k = q.as === "lantern" ? 1.05 / 0.94 : 1;
+      const tol = Math.max(3, q.r * 0.04);
+      const rx = ((u.x1 - u.x0) / 2) * k;
+      const ry = ((u.y1 - u.y0) / 2) * k;
+      assert(near((u.x0 + u.x1) / 2, q.x, tol) && near((u.y0 + u.y1) / 2, q.y, tol), `${name}: head ${i} at the room's (${Math.round((u.x0 + u.x1) / 2)}, ${Math.round((u.y0 + u.y1) / 2)}), the plan's (${Math.round(q.x)}, ${Math.round(q.y)})`);
+      assert(near(rx, q.r, tol) && near(ry, q.ry ?? q.r, tol), `${name}: head ${i} as wide as the room's (${Math.round(rx)} × ${Math.round(ry)}), the plan's ${Math.round(q.r)} × ${Math.round(q.ry ?? q.r)}`);
+    });
+    // The foot: the first thing the room stands (its base), where it stands it and as big.
+    const base = built.find((p) => p.piece === "base");
+    if (view.foot) {
+      assert(!!base, `${name}: the room stands a foot`);
+      const e = extOf(base!);
+      const f = view.foot;
+      const tol = Math.max(3, f.r * 0.03);
+      assert(near((e.x0 + e.x1) / 2, f.x, tol) && near((e.y0 + e.y1) / 2, f.y, tol) && near((e.x1 - e.x0) / 2, f.r, tol) && near((e.y1 - e.y0) / 2, f.ry ?? f.r, tol), `${name}: the foot is the room's (${Math.round((e.x1 - e.x0) / 2)} × ${Math.round((e.y1 - e.y0) / 2)} at ${Math.round((e.x0 + e.x1) / 2)}), the plan's ${Math.round(f.r)} × ${Math.round(f.ry ?? f.r)} at ${Math.round(f.x)}`);
+      assert(!!f.block === (base!.shape === "box"), `${name}: a block foot where the room's is a block`);
+    }
+    // A tripod's legs: each where the room plants one.
+    if (view.legs) {
+      const feet = built.filter((p): p is Extract<Part, { shape: "tube" }> => p.piece === "base" && p.shape === "tube").map((p) => p.points[0]);
+      assert(feet.length === view.legs.length && view.legs.every((l) => feet.some((q) => near(q.x, l.x, 2) && near(q.y, l.y, 2))), `${name}: the legs stand where the room plants them`);
+    }
+    // Drawn: one group per head, and never the style's lone shade.
+    const fpSvg = (lamp?: LampDraw) => markup(createElement(ItemSymbol, { kind: "lamp", footprint, count: 1, lamp, tone: "#f4ede0" }));
+    const draw = lampDrawOf(product("lamps", { lamp: spec }))!;
+    assert(draw?.form === form && draw.variant === variant, `${name}: the row hands over its form`);
+    const svg = fpSvg(draw);
+    assert((svg.match(/<g transform="translate/g)?.length ?? 0) === view.heads.length && svg !== fpSvg(undefined) && svg !== fpSvg(draw.wall ? { wall: true } : {}), `${name}: drawn as laid out, ${view.heads.length} heads, not the one shade`);
+  }
+  // A form the plan does not lay out keeps the style's one shade (and a wall form its plate).
+  assert(lampDrawOf(product("lamps", { lamp: { form: "palm-tree" } })) === undefined && lampFormView("palm-tree", undefined, undefined, 2200, 2200, true) === undefined, "a palm tree: the style's one shade");
 }
 
 // ── what is not drawn, and why ─────────────────────────────────────────────────────────────────
@@ -235,5 +384,53 @@ for (const f of [...files("app"), ...files("components")]) {
   for (const el of elements(src, "ChairRowsDrawing")) if (el.includes("chairStyle=") && el.includes("product")) assert(el.includes("draw="), `${f}: a block of a row's chairs hands over its construction`);
 }
 assert(readers >= 8, `the readers were found (${readers})`);
+
+// …and each hands over the SHADE: a row's colours are a shade's (`shadePieces`), so a call without one
+// draws the row's own shade under every placement. Every call names one; the readers of a placement
+// (the canvas, the printed map, /halls) name the placement's own.
+function callArgs(src: string, fn: string): string[][] {
+  const out: string[][] = [];
+  for (let i = src.indexOf(`${fn}(`); i >= 0; i = src.indexOf(`${fn}(`, i + 1)) {
+    if (/\w/.test(src[i - 1] ?? "") || /function\s+$/.test(src.slice(Math.max(0, i - 12), i))) continue;
+    const args: string[] = [];
+    let depth = 0;
+    let from = i + fn.length + 1;
+    for (let j = from; j < src.length; j++) {
+      const ch = src[j];
+      if (ch === "(" || ch === "{" || ch === "[") depth++;
+      else if ((ch === ")" || ch === "}" || ch === "]") && depth > 0) depth--;
+      else if (ch === "," && depth === 0) {
+        args.push(src.slice(from, j).trim());
+        from = j + 1;
+      } else if (ch === ")" && depth === 0) {
+        args.push(src.slice(from, j).trim());
+        break;
+      }
+    }
+    out.push(args.filter((x) => x.length > 0));
+  }
+  return out;
+}
+function sources(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) sources(p, out);
+    else if (/\.tsx?$/.test(p) && !p.includes(".check.")) out.push(p);
+  }
+  return out;
+}
+const PLACEMENT_READERS = ["canvas-stage.tsx", "placement-map.tsx", "placed-piece.tsx"];
+let calls = 0;
+for (const f of [...sources("app"), ...sources("components"), ...sources("lib")]) {
+  if (f.replace(/\\/g, "/").endsWith("lib/catalog/plan-draw.ts")) continue;
+  const src = readFileSync(f, "utf8");
+  for (const fn of ["chairDrawOf", "lampDrawOf"])
+    for (const args of callArgs(src, fn)) {
+      calls++;
+      assert(args.length === 2, `${f}: ${fn}(${args.join(", ")}) names the shade it draws`);
+      if (PLACEMENT_READERS.some((r) => f.endsWith(r))) assert(/\.variantId$/.test(args[1] ?? ""), `${f}: ${fn}(${args.join(", ")}) draws the placement's own shade`);
+    }
+}
+assert(calls >= 16, `the calls were found (${calls})`);
 
 console.log("check:plan-draw OK");
