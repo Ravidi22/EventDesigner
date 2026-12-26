@@ -30,7 +30,7 @@ import {
   saveStageRules,
   saveStageTemplate,
 } from "@/lib/settings/actions";
-import { deleteFile, fileStorageBackend, requestUpload } from "@/lib/files/actions";
+import { fileStorageBackend, requestUpload } from "@/lib/files/actions";
 import { addSavedColour, fetchSavedColours, removeSavedColour } from "@/lib/colour/actions";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -182,8 +182,7 @@ export const PEOPLE_CASES: Cases = {
     verify: async (a) => JSON.stringify((await db().select({ c: studioSettings.savedColours }).from(studioSettings).where(eq(studioSettings.organizationId, a.orgA)))[0]?.c ?? null).includes("#a1b2c3"),
   },
 
-  // ── files: a key's first segment is its organisation; A's file must survive B's delete ──
+  // ── files: a key's first segment is its organisation, minted by the server from B's session ──
   "lib/files/actions.ts#requestUpload": { call: () => requestUpload({ kind: "gallery", contentType: "image/jpeg", size: 10 }) },
-  "lib/files/actions.ts#deleteFile": { call: (a) => deleteFile(a.fileKey), verify: async (a) => existsSync(a.filePath) },
   "lib/files/actions.ts#fileStorageBackend": { call: () => fileStorageBackend(), control: "which storage this server uses; it takes no id and holds no data" },
 };

@@ -7507,21 +7507,25 @@ export function StudioScreen({
 
   /** An existing row saved from the drawer. The canvas and the rail redraw from the catalog cache the
    *  save updates, so a new size or shade is on the plan the moment the drawer closes. A save that did
-   *  not take answers why, and the drawer says it over the draft. */
+   *  not take answers why, and the drawer says it over the draft. A save that landed without a photo
+   *  deleted meanwhile (a copy of a row this screen read before another tab replaced its photo,
+   *  EVE-198) says that in the hint instead. */
   async function updateProduct(p: Product, options?: SaveProductOptions): Promise<true | string> {
     // Its stock count only when the drawer changed it (EVE-192, saveProduct).
-    const answer = await saveCatalogRow(p, options);
-    if (answer === true) showHint(`${p.name} עודכן בקטלוג`);
+    const said: { note?: string } = {};
+    const answer = await saveCatalogRow(p, options, (note) => (said.note = note));
+    if (answer === true) showHint(said.note ?? `${p.name} עודכן בקטלוג`);
     return answer;
   }
 
   /** A composite saved from the drawer: pinned to the head of the rail, to be dragged onto the next
    *  plan — dressed — whenever it is wanted. */
   async function addComposite(p: Product): Promise<true | string> {
-    const answer = await saveCatalogRow(p);
+    const said: { note?: string } = {};
+    const answer = await saveCatalogRow(p, undefined, (note) => (said.note = note));
     if (answer === true) {
       setAddedIds((ids) => [p.id, ...ids]);
-      showHint(`${p.name} נשמר בקטלוג כפריט מורכב - גוררים אותו מהרשימה כדי להניח אותו שוב`);
+      showHint(said.note ?? `${p.name} נשמר בקטלוג כפריט מורכב - גוררים אותו מהרשימה כדי להניח אותו שוב`);
     }
     return answer;
   }
@@ -7531,7 +7535,10 @@ export function StudioScreen({
     // over it once saved — not armed. Read before the save: the drawer's close clears it.
     const aim = coverPending.current;
     coverPending.current = null;
-    const answer = await saveCatalogRow(p);
+    // A photo the save left out (deleted meanwhile, EVE-198) is what the hint says, over the usual line.
+    const said: { note?: string } = {};
+    const hint = (line: string) => showHint(said.note ?? line);
+    const answer = await saveCatalogRow(p, undefined, (note) => (said.note = note));
     if (answer !== true) {
       // The drawer stays open on the draft — and the surface it was made for still waits for it.
       coverPending.current = aim;
@@ -7544,16 +7551,16 @@ export function StudioScreen({
     if (p.category === "place-settings" && wearer) {
       const set = cleanSetting(p.appearance?.setting);
       if (set) act({ type: "setTableSetting", ids: wearer, setting: wornFrom(set, p.id) });
-      showHint(`״${p.name}״ נשמר בקטלוג והשולחן לובש אותו`);
+      hint(`״${p.name}״ נשמר בקטלוג והשולחן לובש אותו`);
       return answer;
     }
     if (aim) {
       layCarpet(aim, defaultVariantId(p));
-      showHint(`${p.name} נוסף לקטלוג והונח ${aim.kind === "stage" ? "על הבמה" : `על ${aim.name}`} - המחיר נקבע בקטלוג`);
+      hint(`${p.name} נוסף לקטלוג והונח ${aim.kind === "stage" ? "על הבמה" : `על ${aim.name}`} - המחיר נקבע בקטלוג`);
     } else {
       // Armed straight away: the reason it was made, mid-meeting, is to put it on the plan.
       arm(p.id);
-      showHint(`${p.name} נוסף לקטלוג - לחצו על התוכנית כדי להניח`);
+      hint(`${p.name} נוסף לקטלוג - לחצו על התוכנית כדי להניח`);
     }
     return answer;
   }

@@ -37,6 +37,10 @@ export interface FileDriver {
   upload(key: string, contentType: string): Promise<UploadTicket>;
   publicUrl(key: string): string;
   remove(key: string): Promise<void>;
+  /** Whether the store holds `key` now: false only when it says the object is not there; a store
+   *  that cannot answer throws. Asked by a catalog save of each key its row names for the first time
+   *  (lib/files/release.ts goneFiles, EVE-198). */
+  exists(key: string): Promise<boolean>;
   /** Every stored key under `prefix` — the erase's "every file of this business" (EVE-22). */
   list(prefix: string): Promise<string[]>;
   /** How many files are under `prefix` and their bytes — the admin console's storage figure (EVE-41),
@@ -186,6 +190,23 @@ function r2Driver(config: R2Config): FileDriver {
         throw new Error(`could not delete ${key} (${response.status})`);
       }
     },
+    // A HEAD: the object's headers, never its bytes. Only a 404 says it is gone.
+    // ⚠ Not yet run against a real bucket, like the list: R2 waits on the environment choice (EVE-1).
+    async exists(key) {
+      const url = presign({
+        method: "HEAD",
+        endpoint,
+        key,
+        accessKeyId: config.accessKeyId,
+        secretAccessKey: config.secretAccessKey,
+        region: "auto",
+        expiresIn: 60,
+      });
+      const response = await fetch(url, { method: "HEAD", cache: "no-store" });
+      if (response.status === 404) return false;
+      if (!response.ok) throw new Error(`could not look up ${key} (${response.status})`);
+      return true;
+    },
     async list(prefix) {
       const keys: string[] = [];
       for await (const page of listPages(prefix)) keys.push(...page.keys);
@@ -230,6 +251,10 @@ function localDriver(): FileDriver {
       const { removeLocalFile } = await import("./driver-local");
       await removeLocalFile(key);
     },
+    async exists(key) {
+      const { localFileExists } = await import("./driver-local");
+      return localFileExists(key);
+    },
     async list(prefix) {
       const { listLocalFiles } = await import("./driver-local");
       return listLocalFiles(prefix);
@@ -257,6 +282,7 @@ function viewOnly(driver: FileDriver): FileDriver {
     upload: refuse,
     publicUrl: (key) => driver.publicUrl(key),
     remove: refuse,
+    exists: (key) => driver.exists(key),
     list: (prefix) => driver.list(prefix),
     usage: (prefix) => driver.usage(prefix),
   };
