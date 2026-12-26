@@ -2483,13 +2483,27 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
         add("legs", cyl(legR, seatBottom + 14, vec3(lc.x, lc.y, 4), legsM, legR, 16));
         parts.push(cyl(legR + 0.5, 5, vec3(lc.x, lc.y, 0), glideMat, legR + 0.5, 14));
       }
-      // Four under-seat brackets, each from a leg's top in toward the centre, a flat bar stood ON EDGE
-      // (22 mm deep, 5 thick) just under the drum: the photos show them below the drum at the front legs,
-      // ~22 mm deep where they leave the leg (K-A6 item 3; laid flat, 6 mm, they never showed).
-      for (const lc of legCoords) {
-        const len = Math.hypot(lc.x, lc.y - seatY);
-        const deg = (Math.atan2(lc.y - seatY, lc.x) * 180) / Math.PI;
-        parts.push(box(len, 5, 22, vec3(lc.x / 2, seatY + (lc.y - seatY) / 2, seatBottom - 23), frame, deg));
+      // Two under-seat gussets (K-A6b), one each side: a flat plate stood on edge from the front leg's top
+      // back to the rear leg's, flush under the drum, 28 mm deep at the front leg tapering to 6 mm at the
+      // rear (the photos' 3/4 views: a triangle between the two legs of a side, open in the middle).
+      const gussetH = 28;
+      for (const sx of [-1, 1]) {
+        const fl = legCoords[sx < 0 ? 1 : 0];
+        const rl = legCoords[sx < 0 ? 2 : 3];
+        const len = Math.hypot(fl.x - rl.x, fl.y - rl.y);
+        const deg = (Math.atan2(fl.y - rl.y, fl.x - rl.x) * 180) / Math.PI;
+        parts.push({
+          shape: "panel",
+          // The face's frame: x along the side (+x the front leg), y = −up about its middle.
+          face: [{ outline: [{ x: -len / 2, y: gussetH / 2 - 22 }, { x: len / 2, y: gussetH / 2 }, { x: len / 2, y: -gussetH / 2 }, { x: -len / 2, y: -gussetH / 2 }] }],
+          widthMm: len,
+          faceHeightMm: gussetH,
+          thicknessMm: 5,
+          bendDeg: 0,
+          at: vec3((fl.x + rl.x) / 2, (fl.y + rl.y) / 2, seatBottom - gussetH + 1),
+          rotDeg: deg,
+          material: frame,
+        });
       }
 
       // Above the seat each rear leg runs on as the back post, same line, same section, into the pad.
