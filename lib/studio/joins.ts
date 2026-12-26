@@ -844,6 +844,18 @@ export function closeTargetsAt(targets: readonly JoinTarget[], p: Point): JoinTa
   return targets.filter((t) => t.closed && onBorder(t, p)).sort((a, b) => a.area - b.area);
 }
 
+/** Whether the drawing so far follows another closed drawing between two clicks in a row (a bridge,
+ *  DECIDE 4) — one that is not what it started on. The shape editor's default for "איחוד" (DECIDE 7). */
+export function bridgesIn(targets: readonly JoinTarget[], drawn: readonly Point[], starts: readonly JoinTarget[]): boolean {
+  for (let i = 1; i + 1 < drawn.length; i++) {
+    const p = drawn[i];
+    const q = drawn[i + 1];
+    if (dist(p, q) <= ON_MM) continue;
+    if (targets.some((t) => t.closed && !starts.includes(t) && onBorder(t, p) && onBorder(t, q))) return true;
+  }
+  return false;
+}
+
 /** An SVG path (plan mm) of a closed curved outline — the close's preview. */
 export function curvedPath(c: CurvedOutline): string {
   const n = c.outline.length;

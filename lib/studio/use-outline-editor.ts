@@ -468,6 +468,13 @@ export function redoStore(store: Store): Store {
   return { present: next, past: past.length > MAX_HISTORY ? past.slice(past.length - MAX_HISTORY) : past, future: rest, selected: reconcileSelection(next, store.selected) };
 }
 
+/** Whether the entry that set `outline` (by reference) is on the path to the present: it is the
+ *  present, or an entry before it. Undone, it sits in `future`, and a new edit then drops it; redone,
+ *  it holds again. What a host ties to one entry asks this (the shape editor's איחוד, EVE-157). */
+export function storeHolds(store: Store, outline: readonly Point[]): boolean {
+  return store.present.outline === outline || store.past.some((s) => s.outline === outline);
+}
+
 // One history entry per gesture, not per state write: a drag calls moveVertex dozens of times and
 // a NumberField calls setWallLength once per keystroke. Both keep writing into the entry that is
 // already open as long as they name the same target — a token built from the thing being edited
@@ -587,6 +594,13 @@ export function useOutlineEditor(init: OutlineEditorInit, options?: { enabled?: 
         const outline = closedOutline(s.outline);
         return { ...s, mode: "edit", outline, edgeCurves: outline.map(() => null), lockedEdges: outline.map(() => false) };
       }, null),
+    [edit],
+  );
+  // Closed along another drawing (connected drawings §2, EVE-157): the outline the close made, its
+  // curves kept — one history entry, so Ctrl+Z steps back into the drawing.
+  const closeWith = useCallback(
+    (outline: Point[], edgeCurves: (EdgeCurve | null)[]) =>
+      edit((s) => ({ ...s, mode: "edit", outline, edgeCurves, lockedEdges: outline.map(() => false) }), null),
     [edit],
   );
   const moveVertex = useCallback((idx: number, p: Point) => edit((s) => withVertexMoved(s, idx, p), `vertex:${idx}`), [edit]);
@@ -709,6 +723,7 @@ export function useOutlineEditor(init: OutlineEditorInit, options?: { enabled?: 
     addVertex,
     removeLastVertex,
     closeOutline,
+    closeWith,
     moveVertex,
     moveWall,
     removeVertex,
@@ -733,6 +748,8 @@ export function useOutlineEditor(init: OutlineEditorInit, options?: { enabled?: 
     commit,
     undo,
     redo,
+    /** Whether the entry that set this outline still stands (storeHolds). */
+    holds: (outline: readonly Point[]) => storeHolds(store, outline),
     canUndo: store.past.length > 0,
     canRedo: store.future.length > 0,
   };
