@@ -2222,19 +2222,40 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
     case "belmond": {
       const glideMat = matte("#1a1a1a");
       const seatR = Math.min(w, d) * 0.45;
-      // QA cycle 4, K-A3: a slimmer drum (the photo's side face is a tenth of the seat) on longer legs;
-      // the seat's height is the row's `seatMm` (450 in the photo; absent = half the height, 400).
-      const seatThick = 64;
+      // The velvet one (004) and the bouclé one (005) are read off the seat's resolved pattern, so a row
+      // whose weave is a seat finish (finish-migrate) builds as one whose weave is the old `chair.pattern`.
+      const boucle = body.pattern?.kind === "boucle";
+      // QA cycle 4 (K-A3, Round 19 rework): the drum's side, bottom edge to the top of its rolled edge, is
+      // 0.16 of the seat's width in the velvet photo and 0.174 in the bouclé one (pixel scans at the
+      // front centre). The seat's TOP is the row's `seatMm` (450 in the photo; absent = half the height),
+      // so a thicker drum shortens the legs.
+      const seatThick = Math.round(2 * seatR * (boucle ? 0.174 : 0.16));
       const seatBottom = seatZ - seatThick;
       const seatY = d * 0.04;
 
-      // Single plump round upholstered drum seat; the velvet one (004) has a welt round its top edge,
-      // the bouclé one (005) none. Read off the seat's resolved pattern, so a row whose weave is a seat
-      // finish (finish-migrate) builds as one whose weave is the old `chair.pattern`.
-      const boucle = body.pattern?.kind === "boucle";
-      const { seatParts, frameParts: weltParts } = domedRoundDrum(seatR, seatThick, seatY, seatBottom, body, boucle ? undefined : body);
-      add("seat", ...seatParts);
-      parts.push(...weltParts);
+      // ONE plump round drum, built here rather than by the shared `domedRoundDrum` (San Tropez's): a
+      // straight side band, a small roll under it, and the photo's top edge ROLLING OVER (radius 0.4 of
+      // the drum) into a softly domed top. The velvet one has a welt where the band meets the roll, 0.5 mm
+      // proud of it; the bouclé one none.
+      const rollR = Math.round(seatThick * 0.4);
+      const footR = 10;
+      const arc = (cr: number, cz: number, rad: number, a0: number, a1: number, n: number) =>
+        Array.from({ length: n + 1 }, (_, i) => {
+          const a = a0 + ((a1 - a0) * i) / n;
+          return { r: cr + rad * Math.cos(a), z: cz + rad * Math.sin(a) };
+        });
+      const drumProfile = [
+        { r: 0, z: 0 },
+        ...arc(seatR - footR, footR, footR, -Math.PI / 2, 0, 4),
+        ...arc(seatR - rollR, seatThick - rollR, rollR, 0, Math.PI / 2, 8),
+        { r: seatR * 0.45, z: seatThick + 5 },
+        { r: 0, z: seatThick + 6 },
+      ];
+      add("seat", { shape: "lathe", profile: drumProfile, at: vec3(0, seatY, seatBottom), segments: 48, material: body });
+      if (!boucle) {
+        const weltZ = seatBottom + seatThick - rollR;
+        parts.push({ shape: "torus", r: seatR - 3, tube: 3.5, at: vec3(0, seatY, weltZ - 3.5), segments: 44, material: body });
+      }
 
       // Four straight VERTICAL round metal tube legs set neatly inside seat perimeter + glides!
       const legRingR = seatR * 0.84;
