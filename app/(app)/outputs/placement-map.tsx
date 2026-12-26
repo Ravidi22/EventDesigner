@@ -98,7 +98,7 @@ import { seatTransform, CHAIR_D_MM, CHAIR_W_MM, type Seat } from "@/lib/studio/s
 import { measurements, type Dim, type DimKind, type Leader, type MeasureInput, type MeasureOptions, type Solid } from "@/lib/outputs/measurements";
 import { placeLabels, type Box } from "@/lib/outputs/labels";
 import { formatHang, hangHeightOf, wallRuns } from "@/lib/studio/hang";
-import { ownHeightNote } from "@/lib/design-document/placed-size";
+import { ownHeightNote, ownTableHeightNote } from "@/lib/design-document/placed-size";
 import { hangCentreOf, hangPointOf, hangTargetsOf } from "../studio/hang-targets";
 import { tablesPhrase, type TableKit } from "@/lib/outputs/table-kits";
 import { chairLookOf, chairOf, defaultChair, type ChairLook } from "@/lib/catalog/chairs";
@@ -720,10 +720,19 @@ export function PlacementMap({
   // A floor copy standing at a height of its own (EVE-177): its height beside it on the sheets that
   // measure sizes — the crew sets that bar at 1.40, not at its catalog's 1.10.
   const ownNotes = sheet.measure?.sizes
-    ? floorItems.flatMap((p) => {
-        const text = p.stage || p.rows ? null : ownHeightNote(p, resolve(p.variantId)?.product);
-        return text ? [noteUnder(toWorld(outlineOf(placementFootprint(p)), p.position, p.rotation, p.mirrored, p.scale || 1), text)] : [];
-      })
+    ? [
+        ...floorItems.flatMap((p) => {
+          const text = p.stage || p.rows ? null : ownHeightNote(p, resolve(p.variantId)?.product);
+          return text ? [noteUnder(toWorld(outlineOf(placementFootprint(p)), p.position, p.rotation, p.mirrored, p.scale || 1), text)] : [];
+        }),
+        // …and a table standing at a height of its own (EVE-203): the bar table at 1.05.
+        ...(sheet.tables !== "none"
+          ? doc.tables.flatMap((t) => {
+              const text = ownTableHeightNote(t, t.variantId ? resolve(t.variantId)?.product : undefined);
+              return text ? [noteUnder(toWorld(outlineOf(tableFootprint(t)), t.position, t.rotation, t.mirrored), text)] : [];
+            })
+          : []),
+      ]
     : [];
   const measureInput: MeasureInput = {
     boundaries: roomZones.map((z) => z.boundary),

@@ -85,6 +85,9 @@ export function packingList(
    *  ownMeasureWords). When given, a row whose copies differ says so under it (`PackRow.own`);
    *  absent = the list as it always was. */
   ownOf?: (p: Placement) => string,
+  /** What a TABLE stands at of its own, "" for one at its row's height (placed-size.ts
+   *  ownTableMeasureWords, EVE-203): said under its row as a copy's own measures are. */
+  tableOwnOf?: (t: DesignTable) => string,
 ): PackGroup[] {
   const measureCtx: MeasureContext = ctx ?? { unitOf: (id) => lookup(id)?.priceUnit ?? "unit" };
   // A composite placed as ONE thing (lib/design-document/composites.ts) is packed as its row, its
@@ -104,6 +107,15 @@ export function packingList(
       const byWords = own.get(p.variantId) ?? new Map<string, number>();
       byWords.set(words, (byWords.get(words) ?? 0) + p.quantity);
       own.set(p.variantId, byWords);
+    }
+  }
+  if (tableOwnOf) {
+    for (const t of split.rest.tables) {
+      const words = t.variantId ? tableOwnOf(t) : "";
+      if (!words || !t.variantId) continue;
+      const byWords = own.get(t.variantId) ?? new Map<string, number>();
+      byWords.set(words, (byWords.get(words) ?? 0) + 1);
+      own.set(t.variantId, byWords);
     }
   }
   let untyped = 0;

@@ -25,7 +25,7 @@ import { benchOf, coverOn, resolve, type Resolved } from "@/lib/studio/catalog-r
 import { blockSeats, type BlockFrame } from "@/lib/design-document/block";
 import { groupSeats } from "@/lib/design-document/groups";
 import { standaloneBench } from "@/lib/design-document/bench";
-import { atPlacedHeight, placedHeightMm } from "@/lib/design-document/placed-size";
+import { atPlacedHeight, atTableHeight, placedHeightMm, TABLE_DEFAULT_HEIGHT_MM, tableHeightMm } from "@/lib/design-document/placed-size";
 import { climbRise } from "@/lib/studio/climb-item";
 import { chairLookOf, chairOf } from "@/lib/catalog/chairs";
 import { CLOTH_DROP_MM, chairStyleOf, drawStyleOf, symbolCount, symbolOf, type ChairStyle } from "@/lib/catalog/symbols";
@@ -49,6 +49,7 @@ import type { PlaceSetting } from "@/lib/design-document/types";
 import { SceneCollector } from "./collect";
 import { casts, footprintBox } from "./contact";
 import { applyTransform, roomTransform, seatTransform } from "./frame";
+import { pointInPolygon } from "@/lib/venues/faces";
 import { chairLookOfRow, chairRequest, itemBody, vesselInsideOf, vesselRimShare, type ChairLook, type ItemContext } from "./items";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { PartForm } from "@/lib/catalog/part-forms";
@@ -70,7 +71,7 @@ import { type MaterialRef, type NodeTag, type Part, type SceneInput, type Transf
 /** The top's thickness. */
 export const TABLE_TOP_MM = 30;
 /** A table whose row has no height (lib/catalog/categories.ts `tables` defaultHeightMm). */
-export const DEFAULT_TABLE_HEIGHT_MM = 750;
+export const DEFAULT_TABLE_HEIGHT_MM = TABLE_DEFAULT_HEIGHT_MM;
 /** A chair whose row has no height: the back's top. */
 export const DEFAULT_CHAIR_HEIGHT_MM = 900;
 /** The cloth's hem: how far past the rim the fabric falls, and how tall the hem band is. */
@@ -396,6 +397,9 @@ export function chairSpecOf(table: Pick<DesignTable, "chairVariantId">): ChairSp
  *  above the venue floor and its outlines in the room — and what already stands on it. */
 export interface SettingsAt {
   topZ: number;
+  /** A block whose tables stand at different heights (EVE-203): the top under a point — the member
+   *  it is laid on. Absent = `topZ` everywhere. */
+  topAt?: (at: Point) => number;
   tops: Point[][];
   keepouts: Keepout[];
 }
@@ -412,7 +416,7 @@ function placeChairs(seats: readonly Seat[], frame: Transform, spec: ChairSpec, 
       const f = applyTransform(t, vec3(0, 1, 0));
       return { at: { x: o.x, y: o.y }, facing: { x: f.x - o.x, y: f.y - o.y } };
     });
-    placeSettings(diners, settings.tops, settings.keepouts, settings.topZ, out);
+    placeSettings(diners, settings.tops, settings.keepouts, settings.topAt ?? settings.topZ, out);
   }
   // The parts are built once; every instance is the same request at its own transform.
   const base = formsRequest(chairRequest(spec.style, spec.widthMm, spec.depthMm, spec.heightMm, spec.look ?? spec.tone, transform(vec3(0, 0, 0)), tag), "chair", spec);
@@ -697,10 +701,28 @@ export function dressingOf(
 
 // --- the tables -----------------------------------------------------------------------------------
 
-/** A table's height: its row's, else the category default. */
-export function tableHeightOf(table: Pick<DesignTable, "variantId">): number {
+/** A table's height: its own for this event (DesignTable.heightMm, EVE-203), else its row's, else the
+ *  category default (lib/design-document/placed-size.ts tableHeightMm). */
+export function tableHeightOf(table: Pick<DesignTable, "variantId" | "heightMm">): number {
   const product = table.variantId ? resolve(table.variantId)?.product : undefined;
-  return product?.dimensions.heightMm || DEFAULT_TABLE_HEIGHT_MM;
+  return tableHeightMm(table, product);
+}
+
+/** How far into the table from its edge a place is asked which member it is on. */
+const PLACE_REACH_MM = 150;
+
+/** A block whose members stand at DIFFERENT heights (EVE-203: each keeps its own): the top under a
+ *  point — the member whose top holds it, else the tallest. Null when they stand at one height, so
+ *  every block as it always was takes the old single-height path. */
+export function blockTopAt(members: readonly DesignTable[], z: number): ((at: Point) => number) | null {
+  const heights = members.map(tableHeightOf);
+  if (heights.every((h) => h === heights[0])) return null;
+  const outlines = members.map(topsOf);
+  const tallest = Math.max(...heights);
+  return (at) => {
+    const i = outlines.findIndex((polys) => polys.some((poly) => pointInPolygon(at, poly)));
+    return z + (i >= 0 ? heights[i] : tallest);
+  };
 }
 
 /**
@@ -737,8 +759,11 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
     return hit;
   };
   // A ring with its OWN setting lays that instead of the illustration (EVE-132).
-  const settingsFor = (members: readonly DesignTable[], z: number, heightMm: number): SettingsAt | undefined =>
-    tableware && !blockSetting(members) ? { topZ: z + heightMm, tops: members.flatMap(topsOf), keepouts: members.flatMap((m) => keepoutsOf(spotsOf(m))) } : undefined;
+  const settingsFor = (members: readonly DesignTable[], z: number, heightMm: number): SettingsAt | undefined => {
+    if (!tableware || blockSetting(members)) return undefined;
+    const topAt = blockTopAt(members, z);
+    return { topZ: z + heightMm, ...(topAt ? { topAt } : {}), tops: members.flatMap(topsOf), keepouts: members.flatMap((m) => keepoutsOf(spotsOf(m))) };
+  };
   // Each table's top, worked out once (the block's cloth asks before the loop builds it). The top on
   // its legs — timber when the row says nothing — and the cloth over it. A shape of the row that said
   // something about its own body (a shelf a metre up, a raised tier — lib/element) is the element
@@ -752,7 +777,8 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
     const footprint = tableFootprint(t);
     const material = swatchMaterial(resolved, product, BARE_TABLE_TONE, "matte", true);
     if (!material.texture && !material.image) material.texture = "wood";
-    const own = ownBodyParts(product, footprint, material, { variantId: resolved?.variant?.id });
+    // Its own body built from the row AT THIS TABLE'S HEIGHT (EVE-203), as a placed copy's is.
+    const own = ownBodyParts(atTableHeight(product, t), footprint, material, { variantId: resolved?.variant?.id });
     return { resolved, product, footprint, material, own, top: own && !own.whole ? own.rest : footprint };
   };
   const topFor = (t: DesignTable) => {
@@ -822,8 +848,22 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
       const block = blockChairRing(members, doc, z, out, settingsFor(members, z, blockHeight));
       const shared = blockSetting(members);
       if (block && shared) {
-        const frames = ringFrames(block.footprint, blockSeats(block, groupSeats(doc, t.groupId), chairSpecOf(members[0]!)));
-        layPlaceSetting(shared, framesInRoom(frames, { position: block.centre, rotation: block.rotation }), z + blockHeight, out);
+        const frames = framesInRoom(ringFrames(block.footprint, blockSeats(block, groupSeats(doc, t.groupId), chairSpecOf(members[0]!))), { position: block.centre, rotation: block.rotation });
+        // Each place on the member it is laid on, at that member's top (EVE-203: a block's tables may
+        // stand at different heights); one height, one call — as before.
+        const topAt = blockTopAt(members, z);
+        if (!topAt) layPlaceSetting(shared, frames, z + blockHeight, out);
+        else {
+          const byTop = new Map<number, SeatFrame[]>();
+          for (const f of frames) {
+            const into = { x: f.origin.x + Math.cos((f.angleDeg * Math.PI) / 180) * PLACE_REACH_MM, y: f.origin.y + Math.sin((f.angleDeg * Math.PI) / 180) * PLACE_REACH_MM };
+            const top = topAt(into);
+            const list = byTop.get(top);
+            if (list) list.push(f);
+            else byTop.set(top, [f]);
+          }
+          for (const [top, list] of byTop) layPlaceSetting(shared, list, top, out);
+        }
       }
     }
 

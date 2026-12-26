@@ -154,7 +154,7 @@ import { CeilingClothPopover } from "./ceiling-cloth-bar";
 import { arrangedStructure } from "@/lib/design-document/features";
 import { ArrowDownToLine, ImageUp } from "lucide-react";
 import { hangHeightOf, HANG_MAX_MM } from "@/lib/studio/hang";
-import { PLACED_HEIGHT_MAX_MM, PLACED_HEIGHT_MIN_MM, placedHeightMm } from "@/lib/design-document/placed-size";
+import { PLACED_HEIGHT_MAX_MM, PLACED_HEIGHT_MIN_MM, TABLE_HEIGHT_MAX_MM, TABLE_HEIGHT_MIN_MM, placedHeightMm } from "@/lib/design-document/placed-size";
 import { ceilingUndersideMm } from "@/lib/scene/overhead";
 import type { Point } from "@/lib/studio/hall";
 import type { Selection, SelectionRef, SpinMode } from "./canvas-stage";
@@ -594,7 +594,8 @@ export type InspectorProps = {
   /** A typed size (snapped by the screen), or null for the catalog's. */
   onSize: (size: { widthMm: number; depthMm: number } | null) => void;
   /** Set when the one selected placed item may stand at a height of its own (EVE-177, ownHeightOf):
-   *  the first number of its bar and of its ״מידות״ group. */
+   *  the first number of its bar and of its ״מידות״ group — and for a selected table or block, its
+   *  own height for this event (EVE-203), the head of its ״מידות״ group. */
   heightPanel?: HeightPanel | null;
   /** A typed height (mm) for THIS copy, or null for its catalog row's (the screen makes it whole cm). */
   onHeight?: (heightMm: number | null) => void;
@@ -1109,6 +1110,16 @@ export function Inspector({
             note="הכסאות מסודרים סביב הבלוק כולו ומתחלקים בין השולחנות שבו; התפוסה ממלאת כל שולחן עד מלוא הכסאות שלו."
           />,
         ),
+        // Its tables' height for this event (EVE-203): one field over every table of it.
+        !!heightPanel &&
+          !!onHeight &&
+          G(
+            "size",
+            Scaling,
+            "מידות",
+            heightPanel.mixed ? "גבהים שונים" : <>גובה {ltr(String(cm(heightPanel.heightMm)))}</>,
+            <TableHeightFields panel={heightPanel} onHeight={onHeight} block />,
+          ),
         !!blockCloth &&
           !!onBlockCloth &&
           G(
@@ -2989,21 +3000,28 @@ export function Inspector({
           </div>
         </SeatingFields>,
       ),
+      // Its height for this event first (EVE-203), then its size.
       G(
         "size",
         Scaling,
         "מידות",
-        ltr(sizeWords),
-        sizePanel ? (
-          <SizeFields panel={sizePanel} onSize={onSize} />
-        ) : (
-          <>
-            <PanelRow label={round ? "קוטר (ס״מ)" : "רוחב × עומק (ס״מ)"}>
-              <span className="nums text-sm font-semibold text-ink">{ltr(round ? cm(box.w).toString() : `${cm(box.w)}×${cm(box.h)}`)}</span>
-            </PanelRow>
-            <Note>הגודל של סוג השולחן בקטלוג - שולחן מהסוג הזה לא נמתח על התוכנית. לגודל אחר: סוג שולחן אחר בקבוצה ״שולחן״.</Note>
-          </>
-        ),
+        <>
+          {heightPanel && <>גובה {ltr(String(cm(heightPanel.heightMm)))} · </>}
+          {ltr(sizeWords)}
+        </>,
+        <>
+          {heightPanel && onHeight && <TableHeightFields panel={heightPanel} onHeight={onHeight} />}
+          {sizePanel ? (
+            <SizeFields panel={sizePanel} onSize={onSize} />
+          ) : (
+            <>
+              <PanelRow label={round ? "קוטר (ס״מ)" : "רוחב × עומק (ס״מ)"}>
+                <span className="nums text-sm font-semibold text-ink">{ltr(round ? cm(box.w).toString() : `${cm(box.w)}×${cm(box.h)}`)}</span>
+              </PanelRow>
+              <Note>הגודל של סוג השולחן בקטלוג - שולחן מהסוג הזה לא נמתח על התוכנית. לגודל אחר: סוג שולחן אחר בקבוצה ״שולחן״.</Note>
+            </>
+          )}
+        </>,
       ),
       !!cloth &&
         G(
@@ -3537,6 +3555,8 @@ export interface HeightPanel {
   heightMm: number;
   catalogMm: number;
   custom: boolean;
+  /** A block whose tables stand at different heights (EVE-203): `heightMm` is its first table's. */
+  mixed?: boolean;
 }
 
 export interface Spacing {
@@ -4105,6 +4125,32 @@ function SizeFields({
         <Button size="sm" variant="outline" className={`${height?.custom ? "mt-2" : "mt-3"} w-full`} onClick={() => onSize(null)}>
           <Undo2 className="h-3.5 w-3.5" strokeWidth={2} />
           חזרה לגודל הקטלוג ({ltr(panel.axes.uniform ? `⌀${cm(panel.catalog.widthMm)}` : `${cm(panel.catalog.widthMm)}×${cm(panel.catalog.depthMm)}`)})
+        </Button>
+      )}
+    </>
+  );
+}
+
+/** A table's own height for this event (EVE-203) — a lone table's, or every table of a block at once:
+ *  whole centimetres, the catalog row untouched, with its way back to the row's height. */
+function TableHeightFields({ panel, onHeight, block }: { panel: HeightPanel; onHeight: (heightMm: number | null) => void; block?: boolean }) {
+  return (
+    <>
+      <PanelRow label="גובה (ס״מ)" htmlFor="table-height">
+        <NumberField id="table-height" decimals={0} min={TABLE_HEIGHT_MIN_MM / 10} max={TABLE_HEIGHT_MAX_MM / 10} commitOnBlur value={cm(panel.heightMm)} onChange={(v) => onHeight(v * 10)} className="w-24" />
+      </PanelRow>
+      <Note>
+        {block
+          ? panel.mixed
+            ? "השולחנות בבלוק בגבהים שונים (מוצג הגובה של הראשון). גובה שנקבע כאן חל על כולם."
+            : "הגובה חל על כל השולחנות בבלוק."
+          : "גובה השולחן הזה באירוע הזה בלבד."}{" "}
+        סוג השולחן בקטלוג לא משתנה.
+      </Note>
+      {panel.custom && (
+        <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => onHeight(null)}>
+          <Undo2 className="h-3.5 w-3.5" strokeWidth={2} />
+          חזרה לגובה הקטלוג ({cm(panel.catalogMm)} ס״מ)
         </Button>
       )}
     </>

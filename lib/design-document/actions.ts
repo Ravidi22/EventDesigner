@@ -15,7 +15,7 @@ import { withRail, type Rail } from "../studio/rail";
 import { cleanBorder, sameBorder, type Border } from "../catalog/border";
 import { CLOTH_PARTS, patchCloth, sameCloth as sameClothSpec, type ClothPart, type ClothSpec } from "../catalog/cloth";
 import { cleanAisle, type AislePlacement } from "../catalog/aisle";
-import { cleanPlacedHeight } from "./placed-size";
+import { cleanPlacedHeight, cleanTableHeight } from "./placed-size";
 
 /** Two small plain objects, key order aside. */
 const sameJson = (x: object, y: object) => {
@@ -90,6 +90,10 @@ export type Action =
   | { type: "mirrorMany"; flips: { kind: MovableKind; id: string; position: Point; rotation: number; mirrored: boolean }[] }
   // A table stretched on the plan (Product.resize). null = back to the catalog's size.
   | { type: "resizeTable"; id: string; sizeMm: { widthMm: number; depthMm: number } | null }
+  // How tall THIS table stands at this event (DesignTable.heightMm, EVE-203 — ./placed-size.ts
+  // `tableHeightEdit` builds the number): whole centimetres; null = back to its row's height, the
+  // field gone. The same height again is no edit. A block's height is one of these per member, batched.
+  | { type: "setTableHeight"; id: string; heightMm: number | null }
   // A table swapped for another of the studio's tables — the client wants rounds of 12 instead of
   // the 180×90s. Not a remove+add, for the reason setPlacementVariant is not one: the table keeps its
   // id, number, group, place on the plan, facing, look, occupancy and everything dressed on it. What
@@ -422,10 +426,20 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
         ...doc,
         tables: doc.tables.map((t) => {
           if (t.id !== action.id) return t;
+          // Its own height (EVE-203) is KEPT: a table swapped for a table still stands where it was set.
           const { diameterMm: _d, widthMm: _w, depthMm: _dp, seats: _s, sizeMm: _z, blockedSides: _b, footprint: _f, ...kept } = t;
           return { ...kept, ...action.table, ...(action.position ? { position: action.position } : {}) };
         }),
       };
+    case "setTableHeight": {
+      const h = cleanTableHeight(action.heightMm);
+      const t = doc.tables.find((x) => x.id === action.id);
+      if (!t || (t.heightMm ?? null) === h) return doc;
+      const { heightMm: _old, ...rest } = t;
+      void _old;
+      const next: DesignTable = h === null ? rest : { ...rest, heightMm: h };
+      return { ...doc, tables: doc.tables.map((x) => (x.id === action.id ? next : x)) };
+    }
     case "setTableSeats":
       return {
         ...doc,

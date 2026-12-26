@@ -125,7 +125,7 @@ import { heldPieces, keepDeckPick } from "@/lib/studio/deck-move";
 import { crossesWalls, wallPolylines } from "@/lib/studio/wall-clip";
 import { WALL_HUG_MM } from "@/lib/design-document/stage";
 import { catalogBox, clampSize, footprintBounds, resizeAxes, resizeSpecOf, sizedFootprint } from "@/lib/studio/footprint";
-import { hasOwnHeight, heightEdit, ownHeightOf, ownSizeOf, placedHeightMm, sizeEdit } from "@/lib/design-document/placed-size";
+import { catalogTableHeightMm, hasOwnHeight, hasOwnTableHeight, heightEdit, ownHeightOf, ownSizeOf, placedHeightMm, sizeEdit, tableHeightEdit, tableHeightMm } from "@/lib/design-document/placed-size";
 import { KANT_LOOK, chipBox, dressBlockOf, dressingSpots, kantRunIn, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
 import { carryKantPick } from "@/lib/design-document/block-kant";
 import { arrange, clampToTable, fromTableFrame, spineOf, toTableFrame, type ArrangeKind, type TableBox } from "@/lib/design-document/dressing";
@@ -4901,6 +4901,21 @@ export function StudioScreen({
   /** The one selected placed copy's own height (EVE-177, ownHeightOf): what it stands at — its drawing
    *  scale folded in, as the room builds it — its row's, and whether it is its own. */
   const heightPanel = useMemo((): HeightPanel | null => {
+    // A TABLE's own height for this event (EVE-203) — a lone table's, or a block's: its first member's,
+    // `mixed` when its tables stand at different heights.
+    const tables = sole?.kind === "table" ? doc.tables.filter((t) => t.id === sole.id) : !sole && groupPanel?.tables ? groupPanel.tableIds.flatMap((id) => doc.tables.filter((t) => t.id === id)) : [];
+    if (tables.length) {
+      const rowOf = (t: DesignTable) => (t.variantId ? resolve(t.variantId)?.product : undefined);
+      const lead = tables[0]!;
+      if (!rowOf(lead)) return null;
+      const heights = tables.map((t) => tableHeightMm(t, rowOf(t)));
+      return {
+        heightMm: heights[0]!,
+        catalogMm: catalogTableHeightMm(rowOf(lead)),
+        custom: tables.some((t) => hasOwnTableHeight(t, rowOf(t))),
+        ...(heights.some((h) => h !== heights[0]) ? { mixed: true } : {}),
+      };
+    }
     if (sole?.kind !== "placement") return null;
     const p = doc.placements.find((x) => x.id === sole.id);
     const product = p ? resolve(p.variantId)?.product : undefined;
@@ -4909,7 +4924,21 @@ export function StudioScreen({
     // takes a free size — every one that takes a height, but a resizable row (which has no scale).
     const s = ownSizeOf(p, product)?.free ? p.scale || 1 : 1;
     return { heightMm: Math.round(placedHeightMm(p, product) * s), catalogMm: product.dimensions.heightMm ?? 0, custom: hasOwnHeight(p, product) || s !== 1 };
-  }, [sole, doc.placements]);
+  }, [sole, doc.placements, doc.tables, groupPanel]);
+
+  /** A typed height for the selected table, or every table of the selected block (EVE-203), as ONE
+   *  undo entry: whole centimetres, each table's own row's height — or null — takes the field away
+   *  (placed-size.ts tableHeightEdit). */
+  const editTableHeight = useCallback(
+    (ids: readonly string[], heightMm: number | null) => {
+      const actions: Action[] = ids.flatMap((id) => {
+        const t = doc.tables.find((x) => x.id === id);
+        return t ? [{ type: "setTableHeight" as const, id, heightMm: tableHeightEdit(t.variantId ? resolve(t.variantId)?.product : undefined, heightMm) }] : [];
+      });
+      batch(actions);
+    },
+    [doc.tables, batch],
+  );
 
   /** A typed height or width × depth for one placed copy (EVE-177), as ONE undo entry. Whole
    *  centimetres; the catalog's own value, or null, takes the field away (placed-size.ts heightEdit,
@@ -6637,6 +6666,8 @@ export function StudioScreen({
     heightPanel,
     onHeight: (heightMm) => {
       if (sole?.kind === "placement") editOwnMeasures(sole.id, { heightMm });
+      else if (sole?.kind === "table") editTableHeight([sole.id], heightMm);
+      else if (!sole && groupPanel?.tables) editTableHeight(groupPanel.tableIds, heightMm);
     },
     spacing,
     onSpace: spaceSelection,
