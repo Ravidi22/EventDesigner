@@ -400,6 +400,21 @@ want(drag.first.o === null && drag.first.unions >= 1, `a 6×5 grid pushed togeth
 want(drag.after === 0, `…dragged whole for 20 frames: no union after the first (${drag.after})`);
 const spun = dragged((p, f) => about({ x: 6000, y: 32400 }, f * 4.5, p), (f) => f * 4.5);
 want(spun.after === 0, `…turned whole, a few degrees a frame: no union after the first (${spun.after})`);
+// …and even its FIRST read is cheap: such a grid leaves 86 to 89 slit fillers, and the round that fills
+// them is skipped past FILL_MAX (48). The 6 mm union and the two retries, never the filled ones that
+// made a first frame 3 to 5 times master's (#138's second re-check: 3 unions, 6 without the cap). A
+// grid not read before, so a cold read (a locked member, the rest dragged round it, misses each frame).
+lcg = 31;
+const coldGrid = unionsFor(Array.from({ length: 30 }, (_, k) => member(`c${k}`, r24, { x: (k % 6) * 2400 + jitter() * 4, y: 60000 + Math.floor(k / 6) * 1200 + jitter() * 4 }, (jitter() * 2 - 1) * 0.6)));
+want(coldGrid.unions <= 3, `a 6×5 grid pushed together by hand, read for the first time: at most 3 unions (${coldGrid.unions})`);
+
+// The caches' key is the WHOLE piece, its turn included (a key that left the turn out passed every
+// case above): a row of three, the middle 240×60 straight and then a degree off, is the same box with
+// its pieces in the same places, but the run through it is straight in one and jogs in the other.
+const thinRow = (deg: number) => blockSkeleton(blockFrame([member("a", r24, { x: 0, y: 70000 }), member("b", rect(2400, 600), { x: 2400, y: 70000 }, deg), member("c", r24, { x: 4800, y: 70000 })])!);
+const straightRun = JSON.stringify(thinRow(0));
+const turnedRun = JSON.stringify(thinRow(1));
+want(straightRun !== turnedRun, "a row whose middle table is 1° off is not read as the straight row's run (the key holds the turn)");
 
 // Pulled 7 mm APART (not out of line) they are two tables again — the near-miss repair joins what
 // overlaps or touches, never what stands apart.

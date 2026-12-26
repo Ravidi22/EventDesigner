@@ -170,17 +170,39 @@ const outlineCache = new Map<string, OneShape | null>();
  *  130 to 200 ms on #138's first rounds (its re-check). Rounded, a drag computes once and reuses it. */
 const frameKey = (v: unknown) => JSON.stringify(v, (_, n: unknown) => (typeof n === "number" ? Math.round(n * 1000) / 1000 : n));
 
+/** How many blocks each cache keeps: a plan's every block, and the frames of a drag. */
+const CACHE_MAX = 300;
+/** `make()`'s answer for `key`, kept: a read moves it to the back, and a full cache lets its OLDER
+ *  half go. Cleared whole, as it was, the plan's every block paid again on the next frame, all at once
+ *  (#138's second re-check). */
+function cached<V>(cache: Map<string, V>, key: string, make: () => V): V {
+  if (cache.has(key)) {
+    const kept = cache.get(key) as V;
+    cache.delete(key);
+    cache.set(key, kept);
+    return kept;
+  }
+  const made = make();
+  if (cache.size >= CACHE_MAX) {
+    let drop = cache.size / 2;
+    for (const old of cache.keys()) {
+      if (drop-- <= 0) break;
+      cache.delete(old);
+    }
+  }
+  cache.set(key, made);
+  return made;
+}
+
 /** The members as one shape, and where its box centre is in the block's frame (a footprint is drawn
  *  about its own box centre; the union's is the block's to within the curves' sampling). */
 function oneShape(block: BlockFrame): OneShape | null {
   const f = block.footprint;
   if (f.kind !== "multi") return { footprint: f, at: { x: 0, y: 0 } };
-  const key = frameKey(f);
-  if (outlineCache.has(key)) return outlineCache.get(key)!;
-  const rings = f.parts.map(flatRing).filter((r) => r.length >= 3);
-  const u = rings.length === 1 ? { outline: rings[0] } : tablesAsOne(rings);
-  let out: OneShape | null = null;
-  if (u && u.outline.length >= 3) {
+  return cached(outlineCache, frameKey(f), () => {
+    const rings = f.parts.map(flatRing).filter((r) => r.length >= 3);
+    const u = rings.length === 1 ? { outline: rings[0] } : tablesAsOne(rings);
+    if (!u || u.outline.length < 3) return null;
     const xs = u.outline.map((p) => p.x);
     const ys = u.outline.map((p) => p.y);
     const minX = Math.min(...xs);
@@ -195,11 +217,8 @@ function oneShape(block: BlockFrame): OneShape | null {
         const q = u.outline[(i + 1) % 4];
         return Math.abs(p.x - q.x) < 2 || Math.abs(p.y - q.y) < 2;
       });
-    out = { footprint: square ? { kind: "rect", widthMm: w, depthMm: h } : { kind: "custom", outline: u.outline }, at };
-  }
-  if (outlineCache.size > 300) outlineCache.clear();
-  outlineCache.set(key, out);
-  return out;
+    return { footprint: square ? { kind: "rect", widthMm: w, depthMm: h } : { kind: "custom", outline: u.outline }, at };
+  });
 }
 
 // ── Tables pushed together a little out of true (EVE-188) ───────────────────────────────────────
@@ -223,8 +242,9 @@ function oneShape(block: BlockFrame): OneShape | null {
 // chain within 6.5 mm, a wall among them) — reading a seam as a seam only where a piece runs ALONG
 // another's edge (unionShapes' `strictSeams`), first at 1 mm (two walls a degree apart are no
 // longer one line), then at 6 mm (tables a few mm apart AND out of line) — and last with the slits
-// between the tables filled in (slitFillers: a leg turned so that it touches at one point). Tables
-// that stand apart stay apart: the retries join what touches or overlaps, never what is 7 mm away.
+// between the tables filled in (slitFillers: a leg turned so that it touches at one point), when
+// there are no more than FILL_MAX of them. Tables that stand apart stay apart: the retries join what
+// touches or overlaps, never what is 7 mm away.
 //
 // A SLIT is narrow, deep and straight-walled, between two tables: a CORNER of the outline within
 // NOTCH_MOUTH_MM of a wall further round, cutting off a pocket at least NOTCH_DEPTH times as deep as
@@ -242,6 +262,15 @@ const NOTCH_DEPTH = 3;
 /** A corner turns at least this much (a sampled curve turns a few degrees a step). */
 const CORNER_DEG = 25;
 
+/** The most slit fillers the last retry is asked with. Each filled union runs over the members AND
+ *  the fillers: a 6×5 pushed together by hand makes 86 to 89 for its 30 tables, and its three filled
+ *  unions were 84% of a first frame 3 to 5 times master's (#138's second re-check). Big grids are
+ *  what such a round almost never helps: over 8,304 hand-pushed grids from 2×1 to 6×5 (#138), a
+ *  round of more than 48 made an outline 3 times in 92 (two 5×4s, one 6×5), and every outline
+ *  that a round of 48 or fewer made (the largest: 45, a 4×4; 44, a 2×8) is kept. A count of the
+ *  geometry, so the same block always gets the same answer. */
+const FILL_MAX = 48;
+
 /** How many unions `tablesAsOne` has asked for, all told: check:block counts them. */
 let unionsAsked = 0;
 export const blockUnionCount = () => unionsAsked;
@@ -257,7 +286,7 @@ function tablesAsOne(rings: Point[][]): { outline: Point[] } | null {
     u = again(shapes);
     if (!u) {
       const fill = slitFillers(rings, walls);
-      if (fill.length) {
+      if (fill.length && fill.length <= FILL_MAX) {
         const filled = [...shapes, ...fill.map((outline) => ({ outline }))];
         u = union(filled, 6) ?? again(filled);
       }
@@ -859,13 +888,11 @@ function contactLength(a: Placed, b: Placed): number {
  *  members standing apart. */
 function memberTree(pieces: readonly BlockPiece[]): BlockSkeleton | null {
   if (pieces.length < 2) return null;
-  const key = frameKey(pieces); // the outline's key, and for the same reason (a drag's frames)
-  if (skeletonCache.has(key)) return skeletonCache.get(key)!;
-  const merged = mergeRects(pieces).map(placePiece);
-  const out = merged.length === 1 ? { spine: merged[0].spine, arms: [], fromMembers: true } : buildTree(merged);
-  if (skeletonCache.size > 300) skeletonCache.clear();
-  skeletonCache.set(key, out);
-  return out;
+  // The outline's key, and for the same reason (a drag's frames).
+  return cached(skeletonCache, frameKey(pieces), () => {
+    const merged = mergeRects(pieces).map(placePiece);
+    return merged.length === 1 ? { spine: merged[0].spine, arms: [], fromMembers: true } : buildTree(merged);
+  });
 }
 
 function buildTree(ms: Placed[]): BlockSkeleton | null {
