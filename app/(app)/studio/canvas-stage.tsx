@@ -4096,6 +4096,16 @@ const CarpetNode = memo(function CarpetNode({
   const halfW = size.widthMm / 2;
   const halfD = size.depthMm / 2;
   const rot = placement.rotation || 0;
+  // MIRRORED (Placement.mirrored, EVE-184): its SHAPE is drawn turned over — a half-moon's curve on the
+  // other side, as the 3D room and the printed map draw it — and its pictures (its surface, its print)
+  // are turned back inside so they read as printed. Everything it stores stays in its own unmirrored
+  // frame: a grip is drawn at `own(q)` and a pointer read back through `toOwn`.
+  const flip = !!placement.mirrored;
+  const own = (q: Point): Point => ({ x: x + (flip ? -q.x : q.x), y: y + q.y });
+  const toOwn = (client: Point, centre: Point): Point => {
+    const local = toLocalFrame(client, centre, rot);
+    return flip ? { x: -local.x, y: local.y } : local;
+  };
   // A carpet laid to an OUTLINE — over a surface or a stage, or let go from one (lib/studio/cover.ts):
   // that shape, its holes cut, centred on its box; no bows or rounded corners of its own (those are a
   // rectangle's), and while it is laid OVER something no grip at all — its caller passes `locked`.
@@ -4145,6 +4155,7 @@ const CarpetNode = memo(function CarpetNode({
 
   return (
     <g transform={rot ? `rotate(${rot} ${x} ${y})` : undefined}>
+      <g transform={flip ? `translate(${x} ${y}) ${MIRROR_TRANSFORM} translate(${-x} ${-y})` : undefined}>
       {carpet ? (
         <path {...shape} transform={`translate(${x} ${y})`} d={carpetPathD(carpet)} fillRule="evenodd" />
       ) : bowed ? (
@@ -4157,7 +4168,7 @@ const CarpetNode = memo(function CarpetNode({
           border and the handles. */}
       {anySurface(rugLook) && (
         <g transform={`translate(${x + (bowed?.centre.x ?? 0)} ${y + (bowed?.centre.y ?? 0)})`} className="pointer-events-none">
-          <ItemSurface appearance={rugLook} footprint={carpetFp ?? bowed?.footprint ?? { kind: "rect", widthMm: size.widthMm, depthMm: size.depthMm }} color={r?.swatch ?? r?.product.appearance?.style?.fill} seed={placement.id} />
+          <ItemSurface appearance={rugLook} footprint={carpetFp ?? bowed?.footprint ?? { kind: "rect", widthMm: size.widthMm, depthMm: size.depthMm }} color={r?.swatch ?? r?.product.appearance?.style?.fill} seed={placement.id} mirrored={flip} />
         </g>
       )}
       {/* A rug's border and fringe — the two things that make a rectangle on the floor a rug. On a
@@ -4172,13 +4183,22 @@ const CarpetNode = memo(function CarpetNode({
       {/* Its PRINT (EVE-129): the picture over the fill and the contour, cut to the rug. */}
       {print && printClipTo && (
         <g transform={`translate(${x} ${y})`}>
-          <RugPrintImage print={print} clip={printClipTo} outlined={selected} />
+          <RugPrintImage print={print} clip={printClipTo} outlined={selected} mirrored={flip} />
         </g>
       )}
+      {/* A dance floor (lib/catalog/dance-floor.ts): its panels over its fill, cut to its outline —
+          bowed, rounded, or laid over a surface or a stage with its holes. Its row's picture switch
+          (MapAppearance.symbol) brings back the plain fill, as the card shows. */}
+      {r?.product.category === "dance-floors" && r.product.appearance?.symbol !== false && (
+        <g transform={`translate(${x} ${y})`}>
+          <DanceFloorPattern w={size.widthMm} h={size.depthMm} shape={rugShape} footprint={carpetFp} holes={carpet?.holes} tone={swatchOf(r, style.fill)} />
+        </g>
+      )}
+      </g>
       {/* …moved by the grip at its middle, held on the rug (holdOnRug). */}
       {selected && !locked && onPrint && print && (
         <circle
-          cx={x + print.xMm}
+          cx={own({ x: print.xMm, y: print.yMm }).x}
           cy={y + print.yMm}
           r={ctx.mm(6)}
           fill="var(--color-canvas)"
@@ -4193,10 +4213,10 @@ const CarpetNode = memo(function CarpetNode({
             e.stopPropagation();
             drag.onPress(false);
             const centre = { x, y };
-            const from = toLocalFrame(ctx.clientToMm(e.clientX, e.clientY), centre, rot);
+            const from = toOwn(ctx.clientToMm(e.clientX, e.clientY), centre);
             startPointerGesture(e, {
               onMove: (ev) => {
-                const local = toLocalFrame(ctx.clientToMm(ev.clientX, ev.clientY), centre, rot);
+                const local = toOwn(ctx.clientToMm(ev.clientX, ev.clientY), centre);
                 onPrint(placement.id, holdOnRug({ ...print, xMm: Math.round(print.xMm + local.x - from.x), yMm: Math.round(print.yMm + local.y - from.y) }, printClipOf(placement, size)));
               },
               onEnd: (_ev, moved) => {
@@ -4206,13 +4226,13 @@ const CarpetNode = memo(function CarpetNode({
           }}
           onKeyDown={(e) => {
             // The sketch's own arrow step (lib/studio/nudge.ts: 10cm, Shift 50cm, Alt 1cm) in SCREEN
-            // direction, turned into the rug's frame — the print moves, not the rug.
+            // direction, turned into the rug's frame (and back across a mirror) — the print moves, not the rug.
             const d = arrowDelta(e);
             if (!d) return;
             e.preventDefault();
             e.stopPropagation();
             const t = (-rot * Math.PI) / 180;
-            const dx = d.dx * Math.cos(t) - d.dy * Math.sin(t);
+            const dx = (flip ? -1 : 1) * (d.dx * Math.cos(t) - d.dy * Math.sin(t));
             const dy = d.dx * Math.sin(t) + d.dy * Math.cos(t);
             onPrint(placement.id, holdOnRug({ ...print, xMm: Math.round(print.xMm + dx), yMm: Math.round(print.yMm + dy) }, printClipOf(placement, size)));
             onEndResize();
@@ -4220,21 +4240,12 @@ const CarpetNode = memo(function CarpetNode({
           onClick={(e) => e.stopPropagation()}
         />
       )}
-      {/* A dance floor (lib/catalog/dance-floor.ts): its panels over its fill, cut to its outline —
-          bowed, rounded, or laid over a surface or a stage with its holes. Its row's picture switch
-          (MapAppearance.symbol) brings back the plain fill, as the card shows. */}
-      {r?.product.category === "dance-floors" && r.product.appearance?.symbol !== false && (
-        <g transform={`translate(${x} ${y})`}>
-          <DanceFloorPattern w={size.widthMm} h={size.depthMm} shape={rugShape} footprint={carpetFp} holes={carpet?.holes} tone={swatchOf(r, style.fill)} />
-        </g>
-      )}
       {/* The middle of each side: pull it and the side curves, like the shape canvas's diamond. A
           double-click straightens that side again. */}
       {selected && !locked &&
         onBow && !carpet &&
         [0, 1, 2, 3].map((side) => {
-          const h = bowHandle(size.widthMm, size.depthMm, rugShape, side);
-          const at = { x: x + h.x, y: y + h.y };
+          const at = own(bowHandle(size.widthMm, size.depthMm, rugShape, side));
           return (
             <g
               key={side}
@@ -4249,7 +4260,7 @@ const CarpetNode = memo(function CarpetNode({
                 const centre = { x, y };
                 startPointerGesture(e, {
                   onMove: (ev) => {
-                    const local = toLocalFrame(ctx.clientToMm(ev.clientX, ev.clientY), centre, rot);
+                    const local = toOwn(ctx.clientToMm(ev.clientX, ev.clientY), centre);
                     onBow(placement.id, withBow(bows, side, bowFromPoint(size.widthMm, size.depthMm, side, local)) ?? null);
                   },
                   onEnd: (_ev, moved) => {
@@ -4289,8 +4300,8 @@ const CarpetNode = memo(function CarpetNode({
           const n = carpet.outline.length;
           const b = carpet.outline[(side + 1) % n];
           const curve = carpet.edgeCurves?.[side] ?? null;
-          const h = edgeMidpoint(a, b, curve);
-          const at = { x: x + h.x, y: y + h.y };
+          const at = own(edgeMidpoint(a, b, curve));
+          // In its own frame, so a mirrored rug stays mirrored (setPlacementOutline `ownFrame`).
           const write = (next: EdgeCurve | null) => {
             const edgeCurves = carpet.outline.map((_, i) => (i === side ? next : (carpet.edgeCurves?.[i] ?? null)));
             onOutline(placement.id, { outline: carpet.outline, edgeCurves, ...(carpet.holes.length ? { holes: carpet.holes } : {}) }, { x, y }, rot);
@@ -4309,7 +4320,7 @@ const CarpetNode = memo(function CarpetNode({
                 const centre = { x, y };
                 startPointerGesture(e, {
                   onMove: (ev) => {
-                    const local = toLocalFrame(ctx.clientToMm(ev.clientX, ev.clientY), centre, rot);
+                    const local = toOwn(ctx.clientToMm(ev.clientX, ev.clientY), centre);
                     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
                     write(Math.hypot(local.x - mid.x, local.y - mid.y) < ctx.mm(4) ? null : bulgeToCurve(a, b, local));
                   },
@@ -4352,7 +4363,7 @@ const CarpetNode = memo(function CarpetNode({
           const inset = ctx.mm(14);
           const g = inwardOf(i);
           const h = cornerHandle(size.widthMm, size.depthMm, corners, i);
-          const at = { x: x + h.x + g.x * inset, y: y + h.y + g.y * inset };
+          const at = own({ x: h.x + g.x * inset, y: h.y + g.y * inset });
           const rounded = !!corners?.[i];
           return (
             <circle
@@ -4374,7 +4385,7 @@ const CarpetNode = memo(function CarpetNode({
                 const centre = { x, y };
                 startPointerGesture(e, {
                   onMove: (ev) => {
-                    const local = toLocalFrame(ctx.clientToMm(ev.clientX, ev.clientY), centre, rot);
+                    const local = toOwn(ctx.clientToMm(ev.clientX, ev.clientY), centre);
                     const r = cornerFromPoint(size.widthMm, size.depthMm, i, local, inset);
                     onCorner(placement.id, withCorner(corners, ev.altKey ? "all" : i, r) ?? null);
                   },
@@ -4396,7 +4407,7 @@ const CarpetNode = memo(function CarpetNode({
         })}
       {selected && !locked &&
         CORNERS.map(([sx, sy]) => {
-          const corner = { x: x + sx * halfW, y: y + sy * halfD };
+          const corner = own({ x: sx * halfW, y: sy * halfD });
           return (
             <rect
               key={`${sx},${sy}`}
@@ -4408,7 +4419,7 @@ const CarpetNode = memo(function CarpetNode({
               stroke="var(--color-accent)"
               strokeWidth={2.5}
               vectorEffect="non-scaling-stroke"
-              className={(sx === sy ? "cursor-nwse-resize" : "cursor-nesw-resize") + " touch-none focus:outline-none"}
+              className={((flip ? -sx : sx) === sy ? "cursor-nwse-resize" : "cursor-nesw-resize") + " touch-none focus:outline-none"}
               tabIndex={0}
               role="button"
               aria-label="פינה - גרירה לשינוי הגודל"
@@ -4423,12 +4434,12 @@ const CarpetNode = memo(function CarpetNode({
                   onMove: (ev) => {
                     // Work in the carpet's own frame so a rotated one still stretches along its edges
                     // rather than along the world axes.
-                    const local = toLocalFrame(ctx.clientToMm(ev.clientX, ev.clientY), centre, rot);
+                    const local = toOwn(ctx.clientToMm(ev.clientX, ev.clientY), centre);
                     let widthMm = Math.max(MIN_CARPET_MM, Math.abs(local.x - fixed.x));
                     let depthMm = Math.max(MIN_CARPET_MM, Math.abs(local.y - fixed.y));
                     if (form === "round") widthMm = depthMm = Math.max(widthMm, depthMm);
                     const centreLocal = { x: fixed.x + (sx * widthMm) / 2, y: fixed.y + (sy * depthMm) / 2 };
-                    onResize(placement.id, { widthMm: Math.round(widthMm), depthMm: Math.round(depthMm) }, fromLocalFrame(centreLocal, centre, rot));
+                    onResize(placement.id, { widthMm: Math.round(widthMm), depthMm: Math.round(depthMm) }, fromLocalFrame({ x: flip ? -centreLocal.x : centreLocal.x, y: centreLocal.y }, centre, rot));
                   },
                   onEnd: (_ev, moved) => {
                     if (moved) onEndResize();
@@ -4825,7 +4836,7 @@ const TableNode = memo(function TableNode({
       {tableSurface && (
         <>
           <g className="pointer-events-none">
-            <ItemSurface appearance={tableSurface} footprint={footprint} color={table.style?.fill ?? tableProduct?.appearance?.style?.fill} seed={table.id} />
+            <ItemSurface appearance={tableSurface} footprint={footprint} color={table.style?.fill ?? tableProduct?.appearance?.style?.fill} seed={table.id} mirrored={table.mirrored} />
           </g>
           {/* Selected, the whole edge says so; at rest a shape with a line of its own keeps it. */}
           {(() => {
@@ -5744,7 +5755,7 @@ function PlacementNodeView({
       {surfaced && (
         <>
           <g className="pointer-events-none">
-            <ItemSurface appearance={look} footprint={footprint} color={own} seed={placement.id} />
+            <ItemSurface appearance={look} footprint={footprint} color={own} seed={placement.id} mirrored={placement.mirrored} />
           </g>
           {(() => {
             const edged = selected ? footprint : edgeFootprint(look, footprint);
