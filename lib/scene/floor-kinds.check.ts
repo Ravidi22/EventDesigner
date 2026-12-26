@@ -153,6 +153,57 @@ assert(u.instanced.every((r) => signedDistance(r.at.at.x, r.at.at.y, uRing) < 0)
 const hull = (p: Point) => Math.max(Math.abs(p.x) - 2400, Math.abs(p.y) - 900);
 assert(counters.some((p) => p.shape === "extrude" && p.outline.outline.some((q) => hull(q) > 45)), "ח bar: the counter top stands 50 proud of the edge");
 
+// EVE-206: a bar drawn with an INNER corner builds no spike. Two round bars ⌀150 joined (the outline
+// of two overlapping discs, a waist on either side) and a square with a notch cut into it: every
+// counter top and shelf ledge is a plain outline (on master the waist's ledge crossed itself 38
+// times where the plan's shelf shot out), stays near the bar's own edge, and the ledge folded out
+// of the notch never reaches back into the counter.
+const discsAt = (R: number, apart: number, n: number): Point[] => {
+  const phi = Math.acos(apart / 2 / R);
+  const right = Array.from({ length: n + 1 }, (_, k) => -(Math.PI - phi) + (2 * (Math.PI - phi) * k) / n).map((a) => ({ x: apart / 2 + R * Math.cos(a), y: R * Math.sin(a) }));
+  const left = Array.from({ length: n - 1 }, (_, k) => phi + (2 * (Math.PI - phi) * (k + 1)) / n).map((a) => ({ x: -apart / 2 + R * Math.cos(a), y: R * Math.sin(a) }));
+  return [...right, ...left];
+};
+const crossesItself = (ring: Point[]) => {
+  const n = ring.length;
+  const side = (p: Point, q: Point, r: Point) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  for (let i = 0; i < n; i++)
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const [a, b, c, d] = [ring[i], ring[(i + 1) % n], ring[j], ring[(j + 1) % n]];
+      if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true;
+    }
+  return false;
+};
+const edgeGap = (q: Point, ring: Point[]) => {
+  let best = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i];
+    const b = ring[(i + 1) % ring.length];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    best = Math.min(best, Math.hypot(q.x - a.x - dx * t, q.y - a.y - dy * t));
+  }
+  return best;
+};
+for (const [label, f] of [
+  ["two discs", { kind: "custom", outline: discsAt(750, 1200, 64) }],
+  ["two discs, coarse", { kind: "custom", outline: discsAt(750, 1450, 24) }],
+  ["notch", { kind: "custom", outline: [{ x: -750, y: -750 }, { x: 750, y: -750 }, { x: 750, y: 750 }, { x: 100, y: 750 }, { x: 0, y: -200 }, { x: -100, y: 750 }, { x: -750, y: 750 }] }],
+] as [string, Footprint][]) {
+  const built = floorKindBody("bar", ctxOf(f, 1100, DEFAULT_TONE.bar));
+  const ring = flatRing(footprintOutlines(f)[0]);
+  const tops = built.parts.filter((p): p is Extract<Part, { shape: "extrude" }> => p.shape === "extrude" && near(p.at.z, 1100) && p.h === 40);
+  const ledges = built.parts.filter((p): p is Extract<Part, { shape: "extrude" }> => p.shape === "extrude" && near(p.at.z, 935) && p.h === 30);
+  assert(tops.length > 0 && ledges.length > 0, `${label} bar: its counter top and its shelf (${tops.length}/${ledges.length})`);
+  for (const p of [...tops, ...ledges]) for (const r of [p.outline, ...(p.holes ?? [])]) assert(!crossesItself(r.outline), `${label} bar: no counter top or shelf crosses itself`);
+  const band = barDrawing(f);
+  const deepest = Math.max(...[...band.front, ...band.shelf].flatMap((s) => s.flat()).map((q) => edgeGap(q, ring)));
+  for (const p of [...tops, ...ledges]) for (const q of p.outline.outline) assert(edgeGap(q, ring) <= deepest + 60, `${label} bar: no spike — every corner of the counter and the shelf near the bar's edge (${edgeGap(q, ring).toFixed(0)} at ${q.x.toFixed(0)}, ${q.y.toFixed(0)})`);
+  for (const p of ledges) for (const q of p.outline.outline) assert(signedDistance(q.x, q.y, ring) <= 1, `${label} bar: the shelf folded out never reaches back into the counter`);
+}
+
 // A chuppah 3000×3000×2600: four posts to 2600 at their REAL size (a 6 cm tube, not the plan's
 // m·0.045), where the plan stands them; a frame along their tops; the canopy at 2600; posies on
 // the +y posts only.

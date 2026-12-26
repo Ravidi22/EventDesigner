@@ -758,7 +758,8 @@ function roundBar(ctx: ItemContext, h: number): ItemBuild {
 
 /** A strip's two edges, vertex-paired: `base` on the bar's own edge and `inner` the same vertices
  *  moved into the band (bar-draw.ts offsetVertices, counter()) — a loop is its two rings, a run
- *  is one ring whose second half is the inner edge walked back. */
+ *  is one ring whose second half is the inner edge walked back. A bevelled corner is its vertex
+ *  twice in `base`, beside itself, paired with the two ends of the bevel. */
 function stripEdges(s: Strip): { base: Point[]; inner: Point[]; loop: boolean } {
   if (s.length === 2) return { base: s[0], inner: s[1], loop: true };
   const ring = s[0];
@@ -821,6 +822,67 @@ function proudVertex(base: Point[], inner: Point[], i: number, loop: boolean): P
   return { x: p.x + m.x * k, y: p.y + m.y * k };
 }
 
+/** Where a shelf vertex goes folded out across the inner edge: its moved point mirrored, `2p − q`.
+ *  A bevelled inner corner (bar-draw.ts offsetVertices, EVE-206) walks its own vertex twice, with a
+ *  moved point on each edge; mirrored, the two would cross the notch into the counter on either side
+ *  of it, so both go to ONE point a shelf-depth out along the corner's middle, into the notch. */
+function foldedOut(base: Point[], inner: Point[], i: number, loop: boolean): Point {
+  const p = base[i] ?? inner[i];
+  const q = inner[i];
+  const n = base.length;
+  const twin = [i - 1, i + 1].map((j) => (loop ? (j + n) % n : j)).find((j) => j >= 0 && j < n && j !== i && Math.hypot(base[j].x - p.x, base[j].y - p.y) < 0.01);
+  if (twin !== undefined) {
+    const o = inner[twin];
+    const mx = p.x - (q.x + o.x) / 2;
+    const my = p.y - (q.y + o.y) / 2;
+    const m = Math.hypot(mx, my);
+    const depth = Math.hypot(q.x - p.x, q.y - p.y);
+    if (m > 1e-6) return { x: p.x + (mx / m) * depth, y: p.y + (my / m) * depth };
+  }
+  return { x: 2 * p.x - q.x, y: 2 * p.y - q.y };
+}
+
+/** Where segments ab and cd cross, strictly inside both; null when they do not. */
+function crossing(a: Point, b: Point, c: Point, d: Point): Point | null {
+  const rx = b.x - a.x;
+  const ry = b.y - a.y;
+  const sx = d.x - c.x;
+  const sy = d.y - c.y;
+  const den = rx * sy - ry * sx;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((c.x - a.x) * sy - (c.y - a.y) * sx) / den;
+  const u = ((c.x - a.x) * ry - (c.y - a.y) * rx) / den;
+  return t > 1e-9 && t < 1 - 1e-9 && u > 1e-9 && u < 1 - 1e-9 ? { x: a.x + rx * t, y: a.y + ry * t } : null;
+}
+
+/** The folded-out edge with the loops it ties cut off. Moved OUT, two curves that meet at an inner
+ *  corner (the waist where two rounds meet) cross before the corner's own point, and the ledge's
+ *  outline would tie a small loop there that its triangulation fills wrong. The ledge is a plain
+ *  outline (`stripShape`), never read as pairs, so the loop goes: the edge runs to the crossing and
+ *  on. Closed (a ring's hole), the longer way round is kept. */
+function untangled(path: Point[], closed: boolean): Point[] {
+  let pts = path;
+  for (let pass = 0; pass < 64; pass++) {
+    const n = pts.length;
+    const m = closed ? n : n - 1;
+    let cut: { i: number; j: number; x: Point } | null = null;
+    for (let i = 0; i < m && !cut; i++) {
+      for (let j = i + 2; j < m; j++) {
+        if (closed && i === 0 && j === m - 1) continue;
+        const x = crossing(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n]);
+        if (x) {
+          cut = { i, j, x };
+          break;
+        }
+      }
+    }
+    if (!cut) return pts;
+    const { i, j, x } = cut;
+    pts = closed && j - i > n / 2 ? [x, ...pts.slice(i + 1, j + 1)] : [...pts.slice(0, i + 1), x, ...pts.slice(j + 1)];
+  }
+  return pts;
+}
+
 /** A bar of any other shape (item-symbol.tsx:1157 shapedBar, lib/catalog/bar-draw.ts): the
  *  bar's own pieces extruded to h in the row's texture; the `front` strips — the counter along
  *  the guests' edges — as the counter top, raised 40 and pushed 50 proud of the edge (each base
@@ -862,10 +924,7 @@ function shapedBar(ctx: ItemContext, h: number): ItemBuild {
   const shelfZ = h * SHELF_SHARE;
   const shelves = d.shelf.map(stripEdges);
   for (const { base, inner, loop } of shelves) {
-    const out = inner.map((q, i) => {
-      const p = base[i] ?? q;
-      return { x: 2 * p.x - q.x, y: 2 * p.y - q.y };
-    });
+    const out = untangled(inner.map((q, i) => foldedOut(base, inner, i, loop)), loop);
     const { outline, holes } = stripShape(base, out, loop);
     b.parts.push(extrude(outline, SHELF_MM, vec3(0, 0, shelfZ), counter, holes));
   }

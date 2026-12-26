@@ -181,10 +181,8 @@ function counter(base: Point[], outside: (p: Point) => boolean): { front: Strip[
   const runs = runsOf(sides);
   for (const run of runs) {
     if (run.side === "cap") continue;
-    const strip: Strip =
-      run.loop
-        ? [base, inner]
-        : [[...run.vertices.map((k) => base[k]), ...run.vertices.map((k) => inner[k]).reverse()]];
+    const { edge, moved } = pairedRun(base, inner, run);
+    const strip: Strip = run.loop ? [edge, moved] : [[...edge, ...moved.reverse()]];
     (run.side === "front" ? front : shelves).push(strip);
   }
 
@@ -197,7 +195,8 @@ function counter(base: Point[], outside: (p: Point) => boolean): { front: Strip[
   );
   for (const run of runs) {
     if (run.side !== "shelf") continue;
-    const line = run.loop ? [...halfway, halfway[0]] : run.vertices.map((k) => halfway[k]);
+    const { moved } = pairedRun(base, halfway, run);
+    const line = run.loop ? [...moved, moved[0]] : moved;
     bottles.push(...spread(line, shelf / 2, r));
   }
 
@@ -302,10 +301,34 @@ function edgeFrame(ring: Point[]): Edge[] {
   });
 }
 
+/** A vertex moved in: `a` on the edge into it moved in by its offset, `b` on the edge out of it
+ *  moved in by its own. One point (a = b) where the two moved edges meet at a sound mitre, two — a
+ *  bevel straight across between them — where they would meet too far off. */
+interface Join {
+  a: Point;
+  b: Point;
+}
+
+/** How far a mitre may stand from its corner, in strip-widths, before the corner is bevelled. A
+ *  square corner's mitre is √2; a corner that turns back on itself goes on for ever. */
+const MITRE_LIMIT = 2;
+
 /** Each vertex moved in: where the edge into it, moved in by its offset, meets the edge out of it,
  *  moved in by its own — a mitre, which is a strip's corner whether the two offsets agree or not.
- *  An offset of 0 keeps that edge where it is, so a strip ends square on a cap. */
-function offsetVertices(ring: Point[], frame: Edge[], offsets: number[]): Point[] {
+ *  An offset of 0 keeps that edge where it is, so a strip ends square on a cap.
+ *
+ *  A mitre is kept only where it stays near its corner and on the two edges' own stretch. Where it
+ *  would not, the corner is BEVELLED — the two moved edges each stop square at the corner and a
+ *  straight step joins them (EVE-206) — in the two places a mitre shoots a spike:
+ *    - an INNER corner (the crook of an L, the waist where two rounds meet): the moved edges meet
+ *      deeper the sharper the corner turns, and a notch's mitre crosses the counter and out the
+ *      other side;
+ *    - two edges almost in line moved by DIFFERENT amounts (where the guests' counter turns into
+ *      the bartender's shelf partway round a curve): the moved lines are nearly parallel and meet
+ *      metres off, before or after the corner.
+ *  A sharp OUTER corner (a wedge's point) keeps its mitre held to a few strip-widths, as it always
+ *  did — a bevel there would cross the strip over itself. */
+function offsetVertices(ring: Point[], frame: Edge[], offsets: number[]): Join[] {
   const n = ring.length;
   return ring.map((p, k) => {
     const A = frame[(k - 1 + n) % n];
@@ -314,20 +337,54 @@ function offsetVertices(ring: Point[], frame: Edge[], offsets: number[]): Point[
     const ob = offsets[k];
     const pa = { x: p.x + A.n.x * oa, y: p.y + A.n.y * oa };
     const pb = { x: p.x + B.n.x * ob, y: p.y + B.n.y * ob };
+    if (Math.hypot(pb.x - pa.x, pb.y - pa.y) < 0.01) return { a: pa, b: pa };
+    const deep = Math.max(oa, ob, 1);
     const cross = A.u.x * B.u.y - A.u.y * B.u.x;
-    let q: Point;
-    if (Math.abs(cross) < 1e-6) q = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
-    else {
+    if (Math.abs(cross) >= 1e-6) {
       const t = ((pb.x - pa.x) * B.u.y - (pb.y - pa.y) * B.u.x) / cross;
-      q = { x: pa.x + A.u.x * t, y: pa.y + A.u.y * t };
+      const q = { x: pa.x + A.u.x * t, y: pa.y + A.u.y * t };
+      const dx = q.x - p.x;
+      const dy = q.y - p.y;
+      const d = Math.hypot(dx, dy);
+      // Where the mitre stands along each edge, from the corner: it may not run back past the start
+      // of the edge in, nor on past the end of the edge out.
+      const prev = ring[(k - 1 + n) % n];
+      const next = ring[(k + 1) % n];
+      const alongA = dx * A.u.x + dy * A.u.y;
+      const alongB = dx * B.u.x + dy * B.u.y;
+      const onEdges = alongA >= -Math.hypot(p.x - prev.x, p.y - prev.y) - 1 && alongB <= Math.hypot(next.x - p.x, next.y - p.y) + 1;
+      if (d <= MITRE_LIMIT * deep && onEdges) return { a: q, b: q };
+      // An outer corner sharper than square: its mitre, held to a few strip-widths.
+      const outer = B.u.x * A.n.x + B.u.y * A.n.y > 0;
+      if (outer && A.u.x * B.u.x + A.u.y * B.u.y < 0) {
+        const reach = 4 * deep;
+        const m = d > reach ? { x: p.x + (dx / d) * reach, y: p.y + (dy / d) * reach } : q;
+        return { a: m, b: m };
+      }
     }
-    // A very sharp corner sends its mitre far off: hold it to a few strip-widths.
-    const reach = 4 * Math.max(oa, ob, 1);
-    const dx = q.x - p.x;
-    const dy = q.y - p.y;
-    const d = Math.hypot(dx, dy);
-    return d > reach ? { x: p.x + (dx / d) * reach, y: p.y + (dy / d) * reach } : q;
+    return { a: pa, b: pb };
   });
+}
+
+/** A run's two edges, vertex-paired: the bar's own edge and the same edge moved in. A mitred corner
+ *  is one moved point, a bevelled one two — its own vertex walked twice, so the pairs stay pairs
+ *  (lib/scene/floor-kinds.ts stripEdges reads them as pairs). A run that is not the whole loop starts
+ *  on its first edge's moved line and ends on its last's. */
+function pairedRun(base: Point[], joins: Join[], run: Run): { edge: Point[]; moved: Point[] } {
+  const vertices = run.loop ? base.map((_, k) => k) : run.vertices;
+  const edge: Point[] = [];
+  const moved: Point[] = [];
+  vertices.forEach((k, i) => {
+    const { a, b } = joins[k];
+    const first = !run.loop && i === 0;
+    const last = !run.loop && i === vertices.length - 1;
+    const pts = first ? [b] : last ? [a] : Math.hypot(b.x - a.x, b.y - a.y) < 0.01 ? [a] : [a, b];
+    for (const q of pts) {
+      edge.push(base[k]);
+      moved.push(q);
+    }
+  });
+  return { edge, moved };
 }
 
 interface Run {
