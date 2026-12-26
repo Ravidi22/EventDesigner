@@ -1228,14 +1228,19 @@ export interface CandlestickLook {
  * glass), a material builds it. The shades are their own, else a lit cream cloth — a material builds
  * them seen from both sides.
  */
+/** Crystal a part's finish names IN A COLOUR (Sami's silver and gold crystal balls) is a studded skin of
+ *  beads on a frame, not water-clear glass: it keeps the bead (crystalMaterial), as it always was. The
+ *  see-through VESSEL_CRYSTAL there read as dark smoked glass (QA cycle 3 R17, Sami 112/113). */
+const studded = (f: Finish): MaterialRef | null => (f.material === "crystal" && f.colour ? materialRefOf("crystal") : null);
+
 export function candlestickLookOf(tone: string, material: Material | undefined, finishes: CandlestickFinishes | undefined): CandlestickLook {
   const resolved = finishes?.resolved ?? {};
   const part = (key: PartKey): Finish => resolveIn(resolved, "candlestick", key);
   const mine = (key: PartKey): Finish => (finishes ? saidBelowRoot(finishes, key) : {});
   const f = part("frame");
-  const frame = dressedIn(frameOf(f.colour ?? tone, f.material ?? material), f);
+  const frame = dressedIn(studded(f) ?? frameOf(f.colour ?? tone, f.material ?? material), f);
   const a = part("arms");
-  const arms = saysSurface(finishes?.own.frame) && !saysSurface(finishes?.own.arms) ? frame : dressedIn(armMaterial(a.colour ?? tone, a.material ?? material), a);
+  const arms = saysSurface(finishes?.own.frame) && !saysSurface(finishes?.own.arms) ? frame : dressedIn(studded(a) ?? armMaterial(a.colour ?? tone, a.material ?? material), a);
   const said = { candles: mine("candles"), guards: mine("guards"), drops: mine("drops") };
   const shade = candleShadeIn(mine("shades"));
   // The frame's parts that state something of their own, each built once.
@@ -1243,7 +1248,7 @@ export function candlestickLookOf(tone: string, material: Material | undefined, 
   for (const key of FRAME_PARTS as CandleFramePart[]) {
     if (!saysSurface(finishes?.own[key])) continue;
     const f = part(key);
-    parts.set(key, dressedIn(frameOf(f.colour ?? tone, f.material ?? material), f));
+    parts.set(key, dressedIn(studded(f) ?? frameOf(f.colour ?? tone, f.material ?? material), f));
   }
   const partsSaid = parts.size ? Object.fromEntries([...parts.keys()].map((k) => [k, finishes!.own[k]])) : null;
   return {
