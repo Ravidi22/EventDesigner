@@ -7,7 +7,7 @@
 // THE CANVAS IS THE STUDIO'S (CanvasStage over PlanCanvas), hosted by a host a fraction of the
 // studio's — the client sketch's pattern (app/client/events/[id]/client-sketch.tsx). A composition IS
 // a fragment of a drawing (tables, placements, groups), so it is edited as one: a document with no
-// venue under it, the reducer's own actions, the reducer's own undo. What lands where is the studio's
+// venue under it, the reducer's own actions, the studio's own history writers (sketchEdits). What lands where is the studio's
 // rule (studio-screen dropProduct), its common cases: a table is a table, a cloth goes on the table
 // under it (every half of a block), a table item onto the table under it — where it was let go once
 // that table is arranged or being dressed — a ceiling item hung over what is under it and linked to
@@ -20,7 +20,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ArrowDownToLine, Box, Copy, Group, Package, PaintRoller, Redo2, Table2, Trash2, Undo2, Ungroup } from "lucide-react";
 import type { Composition, Product } from "@/lib/catalog/types";
 import type { DesignDocumentContent, DesignTable, Placement, Point } from "@/lib/design-document/types";
-import { amend, apply as applyAction, dispatch, initHistory, redo, undo, type Action, type History, type RetypedTable } from "@/lib/design-document/actions";
+import { amend, initHistory, type Action, type History, type RetypedTable } from "@/lib/design-document/actions";
+import { noTidy, sketchEdits } from "@/lib/studio/sketch-history";
 import { expandToGroups, nextTableNumber, soleGroupId, type GroupRef } from "@/lib/design-document/groups";
 import { clampToTable, toTableFrame } from "@/lib/design-document/dressing";
 import { NEW_BLOCK, chairRowsCount, cleanRows } from "@/lib/design-document/chair-rows";
@@ -170,31 +171,22 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
   });
 
   // ── history ─────────────────────────────────────────────────────────────────────────────────
-  const gestureOpen = useRef(false);
-  const act = useCallback((a: Action) => {
-    gestureOpen.current = false;
-    setHistory((h) => dispatch(h, a));
-  }, []);
-  const drag = useCallback((a: Action) => {
-    const open = gestureOpen.current;
-    gestureOpen.current = true;
-    setHistory((h) => (open ? amend(h, a) : dispatch(h, a)));
-  }, []);
-  /** Several actions that are ONE thing done — every action run, one entry pushed if anything changed. */
-  const batch = useCallback((actions: Action[]) => {
-    if (actions.length === 0) return;
-    gestureOpen.current = false;
-    setHistory((h) => {
-      const next = actions.reduce((d, a) => applyAction(d, a), h.present);
-      return next === h.present ? h : { present: next, past: [...h.past, h.present], future: [] };
-    });
-  }, []);
+  // The studio's own writers (lib/studio/sketch-history.ts, EVE-194) over this history and its ONE
+  // gesture flag: an edit, a drag frame, a batch, the release, Ctrl+Z and Ctrl+Y each close the
+  // gesture the same way. Ctrl+Z used to be `setHistory(undo)` with the flag left open, so a drag
+  // going on after it amended the step UNDER the one taken back.
+  // A box held for the screen's life, not a ref: `sketchEdits` is built during render and keeps it,
+  // and a ref handed to a call in render makes the React Compiler skip the whole screen.
+  const [gestureOpen] = useState(() => ({ current: false }));
+  const edits = useMemo(() => sketchEdits({ update: setHistory, gesture: gestureOpen, tidy: noTidy }), [gestureOpen]);
+  const { act, drag, batch } = edits;
   /** The end of a drag. A ceiling item let go is linked to the table now under its hang point, or
    *  freed over bare floor — in the same entry as the move; one carried WITH its table, or let go a
-   *  little past its own table's rim, stays that table's (the studio's settleDrag). */
+   *  little past its own table's rim, stays that table's (the studio's settleDrag). Only when the
+   *  gesture was still open at the release (`was`, endDrag's answer): after a Ctrl+Z mid-drag with no
+   *  frame since, there is no step of the drag's to settle into, and nothing is linked. */
   const endDrag = useCallback((moved?: SelectionRef[]) => {
-    const was = gestureOpen.current;
-    gestureOpen.current = false;
+    const was = edits.endDrag();
     if (!was || !moved?.length) return;
     setHistory((h) => {
       const d = h.present;
@@ -222,7 +214,7 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
       }
       return next;
     });
-  }, []);
+  }, [edits]);
 
   // ── selection ───────────────────────────────────────────────────────────────────────────────
   // Every path expands to whole groups, as the studio's does: a block is one thing to drag and delete.
@@ -504,10 +496,11 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
       const mod = e.ctrlKey || e.metaKey;
       if (mod && isShortcut(e, "z")) {
         e.preventDefault();
-        setHistory((h) => (e.shiftKey ? redo(h) : undo(h)));
+        if (e.shiftKey) edits.redo();
+        else edits.undo();
       } else if (mod && isShortcut(e, "y")) {
         e.preventDefault();
-        setHistory(redo);
+        edits.redo();
       } else if (mod && isShortcut(e, "d")) {
         e.preventDefault();
         latest.current.duplicate();
@@ -524,7 +517,7 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [armedId, dressing]);
+  }, [armedId, dressing, edits]);
 
   // ── the canvas's callbacks ──────────────────────────────────────────────────────────────────
   const moveTable = useCallback((id: string, position: Point) => drag({ type: "moveTable", id, position }), [drag]);
@@ -683,8 +676,8 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
 
             {/* Undo / redo, top start — the client sketch's strip. */}
             <div className="absolute start-3 top-3 flex items-center gap-0.5 rounded-md border border-border bg-surface p-0.5 shadow-lifted">
-              <BarButton icon={Undo2} label="ביטול · Ctrl+Z" disabled={history.past.length === 0} onClick={() => setHistory(undo)} />
-              <BarButton icon={Redo2} label="חזרה · Ctrl+Y" disabled={history.future.length === 0} onClick={() => setHistory(redo)} />
+              <BarButton icon={Undo2} label="ביטול · Ctrl+Z" disabled={history.past.length === 0} onClick={edits.undo} />
+              <BarButton icon={Redo2} label="חזרה · Ctrl+Y" disabled={history.future.length === 0} onClick={edits.redo} />
             </div>
 
             <div className="pointer-events-none absolute inset-x-3 top-4 z-10 flex justify-center" aria-live="polite">

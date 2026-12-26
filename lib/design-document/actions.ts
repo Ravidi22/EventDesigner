@@ -273,9 +273,12 @@ function railMiddle(points: readonly { x: number; y: number }[]): { x: number; y
   return { x: Math.round((Math.min(...xs) + Math.max(...xs)) / 2), y: Math.round((Math.min(...ys) + Math.max(...ys)) / 2) };
 }
 
-/** Actions that only move, turn or flip what is there. They can never take a composite's last part
- *  away nor leave a tag naming nothing, so they skip the prune below — a drag sends one per frame. */
-const PLACES_ONLY: ReadonlySet<Action["type"]> = new Set(["moveTable", "movePlacement", "moveMany", "rotateTable", "rotatePlacement", "rotateMany", "mirrorMany"]);
+/** Actions that only move, turn or flip what is there, or repaint tables (`patchTableStyles`, a
+ *  picker drag's frame, EVE-197). They can never take a composite's last part away nor leave a tag
+ *  naming nothing, so they skip the prune below — a drag sends one per frame. What the prune reads
+ *  is which composites there are and the `compositeId` of each table and placement
+ *  (./composites.ts pruneComposites); a style patch only gives tables that are there a new `style`. */
+const PLACES_ONLY: ReadonlySet<Action["type"]> = new Set(["moveTable", "movePlacement", "moveMany", "rotateTable", "rotatePlacement", "rotateMany", "mirrorMany", "patchTableStyles"]);
 
 export function apply(doc: DesignDocumentContent, action: Action): DesignDocumentContent {
   // …and a carpet laid over a stage or a venue surface goes where that goes, in the same entry
@@ -559,8 +562,10 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
         if (!ids.has(t.id)) return t;
         const style = withStyleChange(t.style, action.change);
         // A table the change leaves as it was is the same table, and a change that leaves them all
-        // is the same document, so it pushes no step that undoes nothing.
-        if (style === undefined ? t.style === undefined : !!t.style && sameJson(t.style, style)) return t;
+        // is the same document, so it pushes no step that undoes nothing. A stored `{}` (an older
+        // save) is no style too (EVE-197): rewriting it as undefined changed nothing anyone could see.
+        const had = t.style && Object.keys(t.style).length ? t.style : undefined;
+        if (style === undefined ? had === undefined : !!had && sameJson(had, style)) return t;
         changed = true;
         return { ...t, style };
       });

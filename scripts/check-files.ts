@@ -17,7 +17,7 @@
 //     asserting nothing.
 import ts from "typescript";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, posix, relative } from "node:path";
 import { findBlockModules } from "./split-self-checks-core";
 
 const IS_CHECK = /\.check\.tsx?$/;
@@ -83,10 +83,12 @@ export function checkFiles(root: string, scripts: Record<string, string>): strin
   for (const f of modules) {
     for (const s of specifiersOf(f)) if (NAMES_A_CHECK.test(s)) problems.push(`${rel(f)}: imports ${s} — that check would ship with it`);
   }
-  // A node-only module named by `@/` or by a relative path, with or without its extension.
+  // A node-only module named by `@/` or by a relative path, with or without its extension. An `@/`
+  // path is normalised as a relative one is (EVE-194): `@/lib/studio/../colour/control-wiring` is
+  // the same module.
   const nodeOnly = new Set(NODE_ONLY.map((p) => p.replace(/\.tsx?$/, "")));
   const named = (from: string, s: string) => {
-    const path = s.startsWith("@/") ? s.slice(2) : s.startsWith(".") ? rel(join(dirname(from), s)) : null;
+    const path = s.startsWith("@/") ? posix.normalize(s.slice(2)) : s.startsWith(".") ? rel(join(dirname(from), s)) : null;
     return path?.replace(/\.(tsx?|js)$/, "") ?? null;
   };
   for (const f of modules) {
