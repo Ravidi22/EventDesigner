@@ -2,13 +2,14 @@
 // provides it; the texts name them as {{key}} and the page draws a missing one as a placeholder, so the
 // lawyer and Ravid can see at a glance what is still owed. Filling a value here fills it everywhere.
 //
-// ⚠ The hosting facts (`subprocessors`, `dataRegion`) wait on the environment choice (Vercel, Neon,
-// R2…), which is still open — see docs/legal/README.md.
+// ⚠ `dataRegion` waits on the owner: the app runs in Frankfurt (vercel.json), but where the database,
+// the files and the mail provider keep their data is written in their accounts, not in this repo. A
+// new service that receives personal data goes into `subprocessors` — see docs/legal/README.md.
 
 export const FACT_LABELS = {
-  legalName: "שם החברה",
-  companyNumber: "מספר החברה (ח״פ / ע״מ)",
-  address: "כתובת רשומה",
+  legalName: "השם המשפטי של מי שמפעיל את Eve",
+  companyNumber: "מספר העסק (ח״פ / ע״מ)",
+  address: "כתובת העסק",
   contactEmail: "אימייל לפניות",
   privacyEmail: "אימייל לפניות בנושא פרטיות",
   effectiveDate: "תאריך תחילה",
@@ -33,10 +34,11 @@ export const LEGAL_FACTS: Record<FactKey, string | null> = {
   legalName: null,
   companyNumber: null,
   address: null,
-  contactEmail: null,
-  privacyEmail: null,
+  contactEmail: "support@evestudio.co.il",
+  privacyEmail: "privacy@evestudio.co.il",
   effectiveDate: null,
-  subprocessors: null,
+  subprocessors:
+    "Vercel (הפעלת האפליקציה), Neon (מסד הנתונים), Cloudflare (קבצים, דומיין, בדיקת בוטים והעברת דואר נכנס), Resend (שליחת אימיילים) ו־Google (תיבת הדואר לפניות, ולמי שבחר בכך גם כניסה עם Google וחיבור יומן)",
   dataRegion: null,
   retentionAfterClose: null,
   taxRecordsYears: null,

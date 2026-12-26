@@ -28,13 +28,14 @@ and must not be published before a lawyer has read them.
 
 ## What is needed before going live (owner: Ravid)
 
-1. **Business facts** — fill every value in `lib/legal/facts.ts`: legal name, company number, registered
-   address, contact email, privacy email, effective date, retention after closing an account, years tax
+1. **Business facts** — fill every value still `null` in `lib/legal/facts.ts` (the two email addresses
+   were filled 2026-12-26): legal name, business number, address, effective date, retention after closing an account, years tax
    documents are kept, notice days before charging / before changing the terms, the court's city, the
    accessibility coordinator (name, phone, email), the reply time for accessibility requests, the audit
    date and what it covered.
-2. **The hosting stack** — the subprocessors and the region where data is stored (`subprocessors`,
-   `dataRegion`) depend on the environment choice (Vercel, Neon, R2, Resend…), which is still open.
+2. **Where the data sits** — `subprocessors` was filled 2026-12-26 (Vercel, Neon, Cloudflare, Resend,
+   Google). `dataRegion` is still owed: the app runs in Frankfurt (`vercel.json`), and the regions of
+   the Neon project, the R2 bucket and the Resend domain are read in those three accounts.
 3. **A lawyer** (Israeli privacy law) reads all three texts and answers the notes in them
    (`npm run legal:export` puts them at the top of the file). Among them: the
    controller/processor wording after Amendment 13, whether a privacy officer is required, whether the
@@ -45,7 +46,10 @@ and must not be published before a lawyer has read them.
 5. **What the texts promise must exist first:**
    - data export and closing an account (the account-lifecycle round: EVE-22, EVE-49–52);
    - the accessibility audit of the main flows (EVE-10) — the "what we did" list is to be confirmed by it;
-   - the AA contrast fix (this round, after Ravid approves the colours).
+   - the AA contrast fix (this round, after Ravid approves the colours);
+   - the scheduled erasure of closed businesses (EVE-53): the policy promises a deletion time and
+     nothing runs it yet;
+   - a real nightly backup, and its deletion after a set time (EVE-13).
 6. **Decisions at go-live:**
    - Do people who signed up before go-live accept the terms once, on their next sign-in? (Not built.)
    - Do invited people (clients, crew, venue partners who join through `/join`) accept them too? (Not built.)
