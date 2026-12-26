@@ -474,17 +474,24 @@ assert((built.get("docWrites") ?? []).includes(buildShape(DOC_WRITES)) && handed
 // picker's, and the screen reaches the history's undo and redo, and the flag, only through them: a
 // Ctrl+Z of its own (`setHistory(undo)`, the old wiring) would leave a gesture open again.
 const SKETCH = "sketchEdits({ update: setHistory, gesture: gestureOpen, tidy: prunePerches })";
-/** What the screen does to the history outside the factories: the reducer's undo / redo imported,
- *  and the gesture flag written. */
-function screenBypasses(rel: string, text: string): string[] {
+/** What a screen does to the history outside the factories: the reducer's undo / redo (or, `also`,
+ *  other reducer writers) imported by name, or read off a namespace import of the reducer
+ *  (`import * as reducer` and `reducer.undo`, EVE-194), and the gesture flag written. */
+function screenBypasses(rel: string, text: string, also: readonly string[] = []): string[] {
   const sf = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const out: string[] = [];
+  const banned = new Set(["undo", "redo", ...also]);
+  const namespaces = new Set<string>();
   const at = (n: ts.Node) => `${rel}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}`;
   const visit = (n: ts.Node) => {
-    if (ts.isImportDeclaration(n) && ts.isStringLiteral(n.moduleSpecifier) && /design-document\/actions$/.test(n.moduleSpecifier.text)) {
+    if (ts.isImportDeclaration(n) && ts.isStringLiteral(n.moduleSpecifier) && /design-document\/actions(\.[jt]sx?)?$/.test(n.moduleSpecifier.text)) {
       const named = n.importClause?.namedBindings;
-      if (named && ts.isNamedImports(named)) for (const el of named.elements) if (["undo", "redo"].includes((el.propertyName ?? el.name).text)) out.push(`${at(el)} imports the reducer's ${(el.propertyName ?? el.name).text}`);
+      if (named && ts.isNamedImports(named)) for (const el of named.elements) if (!el.isTypeOnly && banned.has((el.propertyName ?? el.name).text)) out.push(`${at(el)} imports the reducer's ${(el.propertyName ?? el.name).text}`);
+      if (named && ts.isNamespaceImport(named)) namespaces.add(named.name.text);
     }
+    // The namespace's members, read by name or by a string: `reducer.undo`, `reducer["redo"]`.
+    const member = ts.isPropertyAccessExpression(n) ? n.name.text : ts.isElementAccessExpression(n) && ts.isStringLiteralLike(n.argumentExpression) ? n.argumentExpression.text : null;
+    if (member !== null && banned.has(member) && ts.isIdentifier((n as ts.PropertyAccessExpression | ts.ElementAccessExpression).expression) && namespaces.has(((n as ts.PropertyAccessExpression | ts.ElementAccessExpression).expression as ts.Identifier).text)) out.push(`${at(n)} reads the reducer's ${member} off its namespace`);
     if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && n.left.getText(sf).replace(/\s+/g, "") === "gestureOpen.current") out.push(`${at(n)} writes the gesture flag itself`);
     ts.forEachChild(n, visit);
   };
@@ -492,9 +499,30 @@ function screenBypasses(rel: string, text: string): string[] {
   return out;
 }
 assert(screenBypasses("x.tsx", `import { dispatch, undo as back } from "@/lib/design-document/actions"; const f = () => { gestureOpen.current = false; setHistory(back); };`).length === 2, "pin canary: the screen's own undo and its own write of the flag");
+assert(screenBypasses("x.tsx", `import * as reducer from "@/lib/design-document/actions"; const f = () => setHistory(reducer.undo); const g = () => setHistory(reducer["redo"]);`).length === 2, "pin canary: undo and redo read off a namespace import of the reducer");
+assert(screenBypasses("x.tsx", `import { undo } from "@/lib/design-document/actions.ts"; const f = () => setHistory(undo);`).length === 1, "pin canary: the reducer named with its extension");
+assert(screenBypasses("x.tsx", `import * as reducer from "@/lib/design-document/actions"; const h = reducer.initHistory(doc); const t = other.undo;`).length === 0, "pin canary: the namespace's other members, and another object's undo, pass");
+assert(screenBypasses("x.tsx", `import { amend, initHistory } from "@/lib/design-document/actions"; setHistory((h) => amend(h, a));`, ["dispatch", "amend"]).length === 1, "pin canary: a screen whose every write goes through its edits imports no reducer writer");
 assert((built.get("sketch") ?? []).includes(buildShape(SKETCH)), `studio-screen builds the sketch's edits as ${SKETCH}`);
 const bypasses = screenBypasses(SCREEN, screen);
 assert(bypasses.length === 0, `studio-screen reaches the history's undo / redo or the gesture flag around sketchEdits:\n  ${bypasses.join("\n  ")}`);
+
+// …and so do the two other screens on the studio's canvas, each over its own history and flag, with
+// nothing to tidy (EVE-194: their Ctrl+Z and its button were `setHistory(undo)`, and never closed the
+// gesture). The client's sketch writes only through its edits: its own batch (the first action
+// dispatched, the rest amended) folded a batch whose first action changed nothing into the edit
+// before it, so it imports no reducer writer at all. The composition editor amends its release's
+// settle (`settled`) and nothing else.
+const SIBLING = "sketchEdits({ update: setHistory, gesture: gestureOpen, tidy: noTidy })";
+for (const [rel, also] of [
+  ["app/(app)/catalog/composition-editor.tsx", ["dispatch"]],
+  ["app/client/events/[id]/client-sketch.tsx", ["dispatch", "amend"]],
+] as const) {
+  const text = read(rel);
+  assert((declaredShapes(rel, text).get("edits") ?? []).includes(buildShape(SIBLING)), `${rel} builds its edits as ${SIBLING}`);
+  const found = screenBypasses(rel, text, also);
+  assert(found.length === 0, `${rel} reaches its history around sketchEdits:\n  ${found.join("\n  ")}`);
+}
 
 // The table look (EVE-189): a block's writes EVERY table of the block, several tables' all of them,
 // and the look itself writes the ids it is handed. The groups are built inside the Inspector, which

@@ -15,7 +15,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Eye, EyeOff, Plus, Redo2, RotateCcw, Send, Table2, Trash2, Undo2 } from "lucide-react";
 import { CanvasStage, type SelectionRef } from "@/app/(app)/studio/canvas-stage";
-import { amend, dispatch, initHistory, redo, undo, type Action, type History, type RetypedTable } from "@/lib/design-document/actions";
+import { initHistory, type Action, type History, type RetypedTable } from "@/lib/design-document/actions";
+import { noTidy, sketchEdits } from "@/lib/studio/sketch-history";
 import { diffDocuments, mergeChanges, type DocChange } from "@/lib/design-document/delta";
 import { expandToGroups, isUnnumbered, nextTableNumber, reserveLabels, tableLabel, tableNumber, duplicateNumbers } from "@/lib/design-document/groups";
 import type { DesignDocumentContent, DesignTable, Point } from "@/lib/design-document/types";
@@ -89,30 +90,25 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
   const [focused, setFocused] = useState<string | null>(null);
 
   // ── history ─────────────────────────────────────────────────────────────────────────────────
-  const gestureOpen = useRef(false);
-  const act = useCallback((a: Action) => {
-    gestureOpen.current = false;
-    setHistory((h) => dispatch(h, a));
-  }, []);
-  const drag = useCallback((a: Action) => {
-    const open = gestureOpen.current;
-    gestureOpen.current = true;
-    setHistory((h) => (open ? amend(h, a) : dispatch(h, a)));
-  }, []);
-  const batch = useCallback((actions: Action[]) => {
-    if (actions.length === 0) return;
-    gestureOpen.current = false;
-    setHistory((h) => actions.reduce((acc, a, i) => (i === 0 ? dispatch(acc, a) : amend(acc, a)), h));
-  }, []);
-  const endDrag = useCallback(() => {
-    gestureOpen.current = false;
-  }, []);
+  // The studio's own writers (lib/studio/sketch-history.ts, EVE-194) over this history and its ONE
+  // gesture flag. Ctrl+Z and its button used to be `setHistory(undo)` with the flag left open, so a
+  // drag going on after it amended the step UNDER the one taken back; and a batch dispatched its first
+  // action and amended the rest, so a first action that changed nothing folded the batch into the
+  // edit before it. Every write goes through `edits` (check:studio-colour-writes).
+  // A box held for the screen's life, not a ref: `sketchEdits` is built during render and keeps it,
+  // and a ref handed to a call in render makes the React Compiler skip the whole screen.
+  const [gestureOpen] = useState(() => ({ current: false }));
+  const edits = useMemo(() => sketchEdits({ update: setHistory, gesture: gestureOpen, tidy: noTidy }), [gestureOpen]);
+  const { act, drag, batch, endDrag } = edits;
   /** Start over from a document — a new draft, a withdrawn one, the designer's sketch again. */
-  const reset = useCallback((content: DesignDocumentContent) => {
-    setHistory(initHistory(content));
-    setSelected([]);
-    setArmed(null);
-  }, []);
+  const reset = useCallback(
+    (content: DesignDocumentContent) => {
+      edits.reset(initHistory(content));
+      setSelected([]);
+      setArmed(null);
+    },
+    [edits],
+  );
 
   // ── autosave (edit only) ────────────────────────────────────────────────────────────────────
   const [save, setSave] = useState<SaveState>("saved");
@@ -292,10 +288,11 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
       const mod = e.ctrlKey || e.metaKey;
       if (mod && isShortcut(e, "z")) {
         e.preventDefault();
-        setHistory((h) => (e.shiftKey ? redo(h) : undo(h)));
+        if (e.shiftKey) edits.redo();
+        else edits.undo();
       } else if (mod && isShortcut(e, "y")) {
         e.preventDefault();
-        setHistory(redo);
+        edits.redo();
       } else if (mod && isShortcut(e, "d")) {
         e.preventDefault();
         duplicate();
@@ -306,7 +303,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [armed, editing, duplicate, removeSelected]);
+  }, [armed, editing, duplicate, removeSelected, edits]);
 
   // ── the proposal's life ─────────────────────────────────────────────────────────────────────
   const begin = async () => {
@@ -416,8 +413,8 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
         <div className="absolute start-3 top-3 flex flex-wrap items-center gap-1.5">
           {editing && (
             <div className="flex items-center gap-0.5 rounded-md border border-border bg-surface p-0.5 shadow-lifted">
-              <BarButton icon={Undo2} label="ביטול · Ctrl+Z" disabled={history.past.length === 0} onClick={() => setHistory(undo)} />
-              <BarButton icon={Redo2} label="חזרה · Ctrl+Y" disabled={history.future.length === 0} onClick={() => setHistory(redo)} />
+              <BarButton icon={Undo2} label="ביטול · Ctrl+Z" disabled={history.past.length === 0} onClick={edits.undo} />
+              <BarButton icon={Redo2} label="חזרה · Ctrl+Y" disabled={history.future.length === 0} onClick={edits.redo} />
             </div>
           )}
           {proposal && (
