@@ -1986,7 +1986,8 @@ export function drawnOnFront(product: Pick<Product, "appearance">): boolean {
 /** Whether a placement's own `sizeMm` reshapes this row's footprint (EVE-177, 2026-12-26: "also width ×
  *  depth for ANY item"). Every row but one drawn on the front plane: a resizable row (`resizeSpecOf`)
  *  by its handles and its ״מידות״, any other by its ״מידות״ alone, typed in whole centimetres. Before,
- *  only a resizable row read it, and a stored size on any other was ignored. */
+ *  only a resizable row read it, and a stored size on any other was ignored. A PLACEMENT's rule only:
+ *  a table keeps the old one (`sizedTableFootprint`). */
 export function takesPlacedSize(product: Product): boolean {
   return !drawnOnFront(product);
 }
@@ -2056,4 +2057,14 @@ export function sizedFootprint(product: Product, sizeMm?: { widthMm: number; dep
   if (!sizeMm || !takesPlacedSize(product)) return resolveFootprint(product);
   const { shape, dims } = rowShapeDims(product);
   return sizedShapes(shape, dims, product.appearance?.parts ?? [], sizeMm);
+}
+
+/** The footprint a TABLE is drawn with: its stored `sizeMm` only while its row is resizable
+ *  (`resizeSpecOf`), the rule every reader had before EVE-177 (#155 review). A placed copy may keep a
+ *  typed size on any row because its ״מידות״ offers a reset; a table has none, so a size stretched
+ *  while the row's "גודל גמיש" was on, kept after it was switched off, would draw everywhere — the
+ *  plan, the 3D, the printed map, the chair ring — with nothing to undo it. The one reader of a
+ *  table's size: `tableFootprint` (components/footprint-shape.tsx) and procurement's (suppliers/demand.ts). */
+export function sizedTableFootprint(product: Product, sizeMm?: { widthMm: number; depthMm: number }): Footprint {
+  return sizedFootprint(product, sizeMm && resizeSpecOf(product) ? sizeMm : undefined);
 }

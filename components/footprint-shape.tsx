@@ -3,7 +3,7 @@ import type { Product } from "@/lib/catalog/types";
 import type { ElementStyle } from "@/lib/element-style";
 import { chairBlockOf, resolve } from "@/lib/studio/catalog-resolver";
 import { chairRowsLayout } from "@/lib/design-document/chair-rows";
-import { customShapeBounds, footprintBounds, footprintOutlines, sizedFootprint, type Footprint } from "@/lib/studio/footprint";
+import { customShapeBounds, footprintBounds, footprintOutlines, sizedFootprint, sizedTableFootprint, type Footprint } from "@/lib/studio/footprint";
 import { blockCloth, blockFrame, blockLabelPoint, blockOutline, blockPointInRoom, blockSkeleton, blockTableBox, type BlockFrame } from "@/lib/design-document/block";
 import { autoLayout, dressingLayout, fromTableFrame, toTableFrame, type ChipBox, type TableBox } from "@/lib/design-document/dressing";
 import { footprintPolygons, insidePolys, type Poly } from "@/lib/studio/proximity";
@@ -157,8 +157,9 @@ export function tableBlockedSides(table: DesignTable): number[] {
 export function tableFootprint(table: DesignTable): Footprint {
   const product = table.variantId ? resolve(table.variantId)?.product : undefined;
   // At the size it was stretched to, when its catalog row allows that (Product.resize) — the
-  // chairs, the snap box and the printed map all read the table through here.
-  if (product) return sizedFootprint(product, table.sizeMm);
+  // chairs, the snap box and the printed map all read the table through here. Only then: a table
+  // has no ״מידות״ to reset a stale size by (sizedTableFootprint, #155 review).
+  if (product) return sizedTableFootprint(product, table.sizeMm);
   // A venue's shaped table no row matched keeps the shape it was drawn in (lib/venues/venue-table.ts).
   if (table.footprint) return table.footprint;
   if (table.diameterMm) return { kind: "circle", diameterMm: table.diameterMm };

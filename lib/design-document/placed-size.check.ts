@@ -3,13 +3,13 @@
 // task's "done when" says: a copy's own height and size reach the room, the printed map and the packing
 // list; absent is the catalog's; the field resets; a row priced by the m or m² bills the copy's size;
 // one edit is one undo step; the catalog row is never written.
-import type { DesignDocumentContent, Placement } from "./types";
+import type { DesignDocumentContent, DesignTable, Placement } from "./types";
 import type { Product } from "../catalog/types";
 import { apply, dispatch, initHistory, undo } from "./actions";
 import { measure } from "./measure";
 import { atPlacedHeight, cleanPlacedHeight, hasOwnHeight, heightEdit, ownHeightNote, ownHeightOf, ownMeasureWords, ownSizeOf, placedHeightMm, sizeEdit } from "./placed-size";
-import { resolveFootprint } from "../studio/footprint";
-import { placementFootprint } from "@/components/footprint-shape";
+import { resolveFootprint, sizedTableFootprint } from "../studio/footprint";
+import { placementFootprint, tableFootprint } from "@/components/footprint-shape";
 import { buildScene } from "../scene/build";
 import { fixtureInput, FIXTURE_PRODUCTS } from "../scene/fixture";
 import type { BodyNode, Part, Scene } from "../scene/types";
@@ -131,6 +131,21 @@ const xSpanOf = (scene: Scene, id: string) => {
   assert(JSON.stringify(fpBase) === JSON.stringify(resolveFootprint(row("sofa"))), "…absent = the catalog's");
   assert(ownHeightNote(placed({ heightMm: 1400 }), row("bar-straight")) === "גובה 1.40 מ׳", "the map prints a changed copy's height in metres, as its figures");
   assert(ownHeightNote(placed(), row("bar-straight")) === null, "…and nothing for a copy at its row's height");
+}
+
+// ── a TABLE keeps the old rule: its stored size only while its row is resizable (#155 review) ──────
+// A table has no ״מידות״ of its own, so a size stretched while the row's "גודל גמיש" was on, and kept
+// after it was switched off, would draw everywhere — plan, 3D, map, chair ring — with no reset.
+{
+  const table = (over: Partial<DesignTable> = {}): DesignTable => ({ id: "t", type: "rectangle", number: 1, position: { x: 0, y: 0 }, rotation: 0, variantId: "table-rect", ...over });
+  const stale = tableFootprint(table({ sizeMm: { widthMm: 3000, depthMm: 1200 } }));
+  assert(JSON.stringify(stale) === JSON.stringify(resolveFootprint(row("table-rect"))), "a table with a stored size on a row that is not resizable draws at the catalog's size");
+  assert(JSON.stringify(tableFootprint(table())) === JSON.stringify(resolveFootprint(row("table-rect"))), "…and with none, as ever");
+  const stretchy: Product = { ...row("table-rect"), resize: { stepMm: 100, width: { minMm: 1200, maxMm: 4800 } } };
+  const grown = sizedTableFootprint(stretchy, { widthMm: 3000, depthMm: 1200 });
+  assert(grown.kind === "rect" && grown.widthMm === 3000 && grown.depthMm === 1200, "…while a resizable row's table draws at the size it was stretched to");
+  const off = sizedTableFootprint(row("table-rect"), { widthMm: 3000, depthMm: 1200 });
+  assert(off.kind === "rect" && off.widthMm === 2400, "…the same one-say procurement measures its cloth by (lib/suppliers/demand.ts)");
 }
 
 // ── billing: still the same row; a row by the m² bills the copy's own size ────────────────────────

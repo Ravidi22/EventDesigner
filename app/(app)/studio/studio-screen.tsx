@@ -6012,9 +6012,11 @@ export function StudioScreen({
     batch(
       items.flatMap((p): Action[] => {
         const wasBench = !!benchOf(p);
+        // BOTH stretched: a chair typed 60×60 and swapped into a rug had a typed size, not the room's.
+        const roomSize = keepSize && resolve(p.variantId)?.sizing === "stretch";
         return [
           { type: "setPlacementVariant", id: p.id, variantId },
-          ...(p.sizeMm && !keepSize && !(wasBench && toBench) ? [{ type: "resizePlacement" as const, id: p.id, sizeMm: null }] : []),
+          ...(p.sizeMm && !roomSize && !(wasBench && toBench) ? [{ type: "resizePlacement" as const, id: p.id, sizeMm: null }] : []),
           ...(p.heightMm !== undefined ? [{ type: "setPlacementHeight" as const, id: p.id, heightMm: null }] : []),
           ...(wasBench && !toBench && p.bench ? [{ type: "setPlacementBench" as const, id: p.id, bench: null }] : []),
           ...(!wasBench && toBench ? [{ type: "setPlacementBench" as const, id: p.id, bench: { number: nextBench++ } }] : []),
