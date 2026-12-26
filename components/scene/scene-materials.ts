@@ -69,6 +69,11 @@ function cutOut(mat: MeshStandardMaterial): void {
   mat.blendDstAlpha = OneMinusSrcAlphaFactor;
 }
 
+/** A surface woven in CANE (MaterialRef.pattern kind "cane"): drawn with clear holes and cut out. */
+function isCane(ref: MaterialRef): boolean {
+  return ref.pattern?.kind === "cane";
+}
+
 // The mix moved to lib/scene/pattern.ts, beside the pattern colours it darkens (ruling R13).
 export { tint };
 
@@ -446,17 +451,41 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       break;
     }
     case "cane": {
-      // The octagonal mesh of woven cane: a dark ground with the open holes, light strands round them.
-      ctx.fillStyle = weaveSecond(p, base);
-      ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = base;
-      ctx.lineWidth = 2.2;
-      for (const [a, b, c, d] of [[0, 0, w, h], [w, 0, 0, h], [w / 2, 0, w / 2, h], [0, h / 2, w, h / 2]]) {
+      // The octagonal mesh of woven cane, SEEN THROUGH (Kiss fix cycle 3, round 10: the reviewers
+      // read the old dark-ground print as a flat opaque pattern). Strands in the surface's colour,
+      // the strand pairs and diagonals hinted in its darker second colour, and an octagonal HOLE on
+      // a 12 mm grid, cleared to nothing with a darker rim round it; the material cuts the clear
+      // texels out (`cutOut`, `isCane`). The holes are under a third of the repeat, so where a mip
+      // level averages them away the cane reads solid, never gone (alphaTest 0.5).
+      const second = weaveSecond(p, base);
+      ctx.strokeStyle = tint(second, base, 0.55);
+      ctx.lineWidth = 0.7;
+      for (const [a, b, c, d] of [[0, 0, w, h], [w, 0, 0, h], [w / 4, 0, w / 4, h], [(3 * w) / 4, 0, (3 * w) / 4, h], [0, h / 4, w, h / 4], [0, (3 * h) / 4, w, (3 * h) / 4]]) {
         ctx.beginPath();
         ctx.moveTo(a, b);
         ctx.lineTo(c, d);
         ctx.stroke();
       }
+      const pitch = w / 2;
+      const r = pitch * 0.32;
+      const octagon = (cx: number, cy: number) => {
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = ((k + 0.5) * Math.PI) / 4;
+          ctx.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a));
+        }
+        ctx.closePath();
+      };
+      for (const cx of [pitch / 2, (3 * pitch) / 2])
+        for (const cy of [pitch / 2, (3 * pitch) / 2]) {
+          octagon(cx, cy);
+          ctx.strokeStyle = second;
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+          ctx.globalCompositeOperation = "destination-out";
+          ctx.fill();
+          ctx.globalCompositeOperation = "source-over";
+        }
       break;
     }
     case "lattice": {
@@ -1492,6 +1521,11 @@ export class MaterialCache {
         mat.bumpScale = 1.6;
       }
     } else this.photoPattern(ref, mat);
+    // Cane is SEEN THROUGH (round 10): its holes are clear texels, cut out. A cane panel is a thin
+    // closed slab, so its front faces alone show ONE layer from either side; drawn two-sided, its
+    // far face's holes lay over the near one's in a moiré (tuning, Kiss 020). A single sheet of
+    // cane (a shade) says `twoSided` itself.
+    if (map && isCane(ref)) cutOut(mat);
     // A lit shade's colour as it now stands (white under a map) is what the mood's albedo scales.
     if (ref.kind === "lit") {
       mat.userData.base = mat.color.clone();

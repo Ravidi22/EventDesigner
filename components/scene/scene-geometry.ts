@@ -1531,7 +1531,7 @@ function patternFrame(g: BufferGeometry, shape: Part["shape"]): BufferGeometry {
  */
 function timberFrame(g: BufferGeometry, part: Part): BufferGeometry {
   const shape = part.shape;
-  if (part.shape === "sheet") return timberSheet(g, part.rows);
+  if (part.shape === "sheet") return sheetAlongUv(g, part.rows);
   if (shape === "torus") {
     scaleUv(g, (_i, u, v) => [v, u]);
     return g;
@@ -1591,9 +1591,12 @@ function timberFrame(g: BufferGeometry, part: Part): BufferGeometry {
   return flat;
 }
 
-/** A sheet's UVs for timber: v the distance along its middle row (the path), u the distance down
- *  its first column (the profile), in metres; both faces alike (sheetGeometry's vertex order). */
-function timberSheet(g: BufferGeometry, rows: Vec3[][]): BufferGeometry {
+/** A sheet laid out ON itself: v the distance along its middle row (the path), u the distance down
+ *  its first column (the profile), in metres; both faces alike (sheetGeometry's vertex order). Its
+ *  plain UVs are a view from above, which smears a texture up an upright sheet. Timber wears it
+ *  (`timberFrame`), and so does cane (`bodyGeometry`, round 10: Sami's RIVA shade, a curved sheet
+ *  of Viennese cane, read as vertical streaks). */
+function sheetAlongUv(g: BufferGeometry, rows: Vec3[][]): BufferGeometry {
   const uv = g.getAttribute("uv");
   const R = rows.length;
   const C = R ? rows[0].length : 0;
@@ -1630,7 +1633,7 @@ export function bodyGeometry(body: BodyNode): Built[] {
     if (onFace) panelFaceUv(g, part);
     if (material.texture === "timber" && !material.pattern) g = timberFrame(g, part);
     g.applyMatrix4(partMatrix(part.at, rotDegOf(part)));
-    if (material.pattern) g = patternFrame(g, part.shape);
+    if (material.pattern) g = part.shape === "sheet" && material.pattern.kind === "cane" ? sheetAlongUv(g, part.rows) : patternFrame(g, part.shape);
     group.pieces.push(g);
     if (!onFace) group.fromAbove.push(g);
   }
