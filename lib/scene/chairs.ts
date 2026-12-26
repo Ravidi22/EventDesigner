@@ -2600,9 +2600,32 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
         [-0.26, 0.672],
         [-0.315, 0.7], // the spiral's eye
       ];
+      // The spiral (from its first point after the meet, index 12, to the eye) is drawn through the same
+      // points, with points between them on arcs about the spiral's centre: a smooth curve through four
+      // points a turn bulges into a rounded square (Round 20, 024's spirals read square at v7).
+      const spiralFrom = 12;
+      const spiralC = heart.slice(13, 17).reduce(([su, sv], [u, v]) => [su + u / 4, sv + v / 4], [0, 0]);
       for (const sx of [-1, 1]) {
-        const pts = heart.map(([u, v], i) => (i === 0 ? vec3(-sx * u * archRx, backBaseY + 2, vZ(v)) : uv(-sx * u, v)));
-        parts.push(tube(pts, 6.2, vec3(0, 0, 0), frame, { radialSegments: 8, tubularSegments: 140 }));
+        const base = heart.map(([u, v], i) => (i === 0 ? vec3(-sx * u * archRx, backBaseY + 2, vZ(v)) : uv(-sx * u, v)));
+        const c = uv(-sx * spiralC[0], spiralC[1]);
+        const polar = (q: Vec3) => ({ r: Math.hypot(q.x - c.x, q.z - c.z), a: Math.atan2(q.z - c.z, q.x - c.x) });
+        const pts: Vec3[] = base.slice(0, spiralFrom + 1);
+        for (let i = spiralFrom + 1; i < base.length; i++) {
+          const p0 = polar(base[i - 1]);
+          const p1 = polar(base[i]);
+          let da = p1.a - p0.a;
+          if (da > Math.PI) da -= 2 * Math.PI;
+          if (da < -Math.PI) da += 2 * Math.PI;
+          for (let k = 1; k <= 4; k++) {
+            const t = k / 5;
+            const r = lerp(p0.r, p1.r, t);
+            const ang = p0.a + da * t;
+            const z = c.z + r * Math.sin(ang);
+            pts.push(vec3(c.x + r * Math.cos(ang), rakeY(z), z));
+          }
+          pts.push(base[i]);
+        }
+        parts.push(tube(pts, 6.2, vec3(0, 0, 0), frame, { radialSegments: 10, tubularSegments: 400 }));
       }
       // Collars (R5): round sleeves at the tip and the centre meet; a knob where each lobe touches the hoop.
       const collar = (r: number, hgt: number, z: number) => cyl(r, hgt, vec3(0, rakeY(z), z - hgt / 2), frame, r, 18);
