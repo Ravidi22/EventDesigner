@@ -125,7 +125,8 @@ import { heldPieces, keepDeckPick } from "@/lib/studio/deck-move";
 import { crossesWalls, wallPolylines } from "@/lib/studio/wall-clip";
 import { WALL_HUG_MM } from "@/lib/design-document/stage";
 import { catalogBox, clampSize, footprintBounds, resizeAxes, resizeSpecOf, sizedFootprint } from "@/lib/studio/footprint";
-import { chipBox, dressBlockOf, dressingSpots, kantRunIn, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
+import { KANT_LOOK, chipBox, dressBlockOf, dressingSpots, kantRunIn, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
+import { carryKantPick } from "@/lib/design-document/block-kant";
 import { arrange, clampToTable, fromTableFrame, spineOf, toTableFrame, type ArrangeKind, type TableBox } from "@/lib/design-document/dressing";
 import { alongRuns, runsParam, spanAlong } from "@/lib/studio/spine";
 import { blockTableBox } from "@/lib/design-document/block";
@@ -5509,7 +5510,8 @@ export function StudioScreen({
         }
         const landed = landOn(doc, from, u, spot!.at, spot!.box);
         if (!landed || excepted(landed.table.id, v)) continue;
-        actions.push({ type: "addPlacement", placement: { ...wornOf(p), variantId: v, id: uid(), tableId: landed.table.id, position: landed.local } });
+        // A קאנט's block side pick goes only to a block of the same outline (EVE-190, carryKantPick).
+        actions.push({ type: "addPlacement", placement: { ...carryKantPick(doc, KANT_LOOK, p, wornOf(p), landed.table.id), variantId: v, id: uid(), tableId: landed.table.id, position: landed.local } });
         reached++;
       }
     }

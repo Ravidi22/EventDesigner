@@ -39,7 +39,7 @@ import { COMPOSED_ASPECT, FIT_FOV_MAX_DEG, UPRIGHT_REACH_MAX, UPRIGHT_WALL_CLEAR
 } from "@/components/scene/camera-rules";
 import { readFileSync } from "node:fs";
 import { toWorld } from "@/lib/scene/frame";
-import { blendRig, fadeStep, INDOOR_FADE_S, indoorTarget, mixHex, RIGS, roofsOf, toLightPlan, type Roof } from "@/components/scene/light-rig";
+import { blendRig, fadeStep, INDOOR_FADE_S, indoorTarget, mixHex, PRODUCT_DAY, RIGS, rigOf, roofsOf, toLightPlan, type Roof } from "@/components/scene/light-rig";
 import { castsShadow, CRYSTAL_OPACITY, drawnOpacity, GLASS_OPACITY, seeThrough, shadowShare, surfaceDetailOf } from "@/components/scene/scene-rules";
 import { MOODS } from "@/lib/scene/types";
 import { DEFAULT_FOV_DEG, vec3, type BodyNode, type MaterialKind, type MaterialRef, type Part, type Transform } from "@/lib/scene/types";
@@ -881,6 +881,14 @@ assert(near(w[0], 1) && near(w[1], 0.75) && near(w[2], 2), "toWorld as frame.ts 
   const s0 = blendRig(studio, 0);
   const s1 = blendRig(studio, 1);
   assert(s0.elevationDeg === s1.elevationDeg && s0.colour === s1.colour && s0.intensity === s1.intensity && s0.skyHemisphere === s1.skyHemisphere, "rig studio: the house light IS the key light — nothing moves under the item room's roof");
+
+  // A product's own room by day (supplier QA cycle 3, Round 7): its own rig, and it reflects the studio
+  // box at `environment` — never the event day's `skyEnvironment` 1.6 over a room that bakes no sky.
+  assert(rigOf("day", true) === PRODUCT_DAY && rigOf("day", false) === RIGS.day, "rig: a product's room by day is PRODUCT_DAY, an event's day is the day");
+  for (const m of [...MOODS.filter((x) => x !== "day"), "studio"] as const) assert(rigOf(m, true) === RIGS[m] && rigOf(m, false) === RIGS[m], `rig ${m}: the product room changes only the day`);
+  assert(PRODUCT_DAY.skyEnvironment === null && blendRig(PRODUCT_DAY, 0).environmentIntensity === PRODUCT_DAY.environment, "rig product day: the studio box at its own strength");
+  assert(PRODUCT_DAY.sun.colour === "#ffffff" && PRODUCT_DAY.sun.intensity < RIGS.day.sun.intensity && PRODUCT_DAY.environment < RIGS.day.skyEnvironment!, "rig product day: a white key, dimmer than the event sun, reflections far under the sky's");
+  assert(PRODUCT_DAY.dome === RIGS.day.dome && PRODUCT_DAY.exposure === RIGS.day.exposure, "rig product day: the same sky and exposure as the day — only the light changes");
 
   const day = RIGS.day;
   const out = blendRig(day, 0);

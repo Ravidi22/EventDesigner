@@ -103,13 +103,13 @@ export function chairLookOf(tone: string, material?: Material, finishes?: ChairF
   /** What a part — and its parents below the root — say themselves. */
   const mine = (key: PartKey): Finish => (finishes ? saidBelowRoot(finishes, key) : {});
   /** A seat-like part (seat, back, a filled back, a skirt): in the tone unless it has a colour. */
-  const upholstered = (f: Finish): MaterialRef => dressedIn(f.material ? materialRefOf(f.material, f.colour ?? tone) : matte(f.colour ?? tone), f);
+  const upholstered = (f: Finish): MaterialRef => dressedIn(f.material ? chairMaterialOf(f.material, f.colour ?? tone) : matte(f.colour ?? tone), f);
   /** A frame-like part (the frame, the legs): its colour, else — when it or the frame names a material
    *  of its own — that material's tone, else the tone in the row's material, else a step darker. */
   const framed = (key: PartKey): MaterialRef => {
     const f = part(key);
     const colour = f.colour ?? (mine(key).material !== undefined ? undefined : f.material ? tone : darkened(tone));
-    return dressedIn(f.material ? materialRefOf(f.material, colour) : matte(colour ?? darkened(tone)), f);
+    return dressedIn(f.material ? chairMaterialOf(f.material, colour) : matte(colour ?? darkened(tone)), f);
   };
   /** A part that looks as its parent does IS its parent's ref. */
   const or = (ref: MaterialRef, parent: MaterialRef): MaterialRef => (refKey(ref) === refKey(parent) ? parent : ref);
@@ -138,11 +138,19 @@ export function chairLookOf(tone: string, material?: Material, finishes?: ChairF
   }
   if (cushion !== "none") {
     const c0 = mine("cushion");
-    const c = dressedIn(materialRefOf(c0.material ?? "velvet", c0.colour ?? seatFinish.colour ?? tone), c0);
+    const c = dressedIn(chairMaterialOf(c0.material ?? "velvet", c0.colour ?? seatFinish.colour ?? tone), c0);
     look.cushion = { material: c, back: cushion === "seat-back" };
     look.key += `|c${cushion}:${refKey(c)}`;
   }
   return look;
+}
+
+/** A chair's own material: the catalog's, except that WOOD is solid timber (lib/scene/types.ts SceneTexture)
+ *  — a chair's frame and seat are not a run of 180 mm floor planks, whose dark seams crossed every seat two
+ *  or three times and whose grain could not be seen (supplier QA cycle 3, Round 6: 13 Kiss chairs). */
+export function chairMaterialOf(material: Material, colour?: string): MaterialRef {
+  const ref = materialRefOf(material, colour);
+  return ref.texture === "wood" ? { ...ref, texture: "timber" } : ref;
 }
 
 /** One chair as parts in its own frame: back at −y, front (the table) at +y, seat at 450. `look` is a
@@ -836,16 +844,20 @@ function chiavariBase(
   const frameParts: Part[] = [];
   const seatParts: Part[] = [];
   const legRTop = opts.legRTop ?? 14;
-  const legRBot = opts.legRBot ?? 11;
+  const legRBot = opts.legRBot ?? 9.5;
   const seatThick = opts.seatThick ?? 24;
   const seatBottom = seatZ - seatThick;
   const fxTop = w * 0.43;
   const fyTop = d * 0.42;
   const rxTop = w * 0.39;
   const ryTop = -d * 0.41;
-  const frontSplayX = 10;
-  const frontSplayY = 10;
-  const rearKickY = 26;
+  // The stance (Kiss fix cycle 3, round 14: every review read the legs as vertical, parallel and
+  // untapered). A Chiavari's rear legs kick back about 7° below the seat and its front legs splay a
+  // little forward and out; the rear feet stand a little wider than the posts.
+  const frontSplayX = 14;
+  const frontSplayY = 14;
+  const rearKickY = 55;
+  const rearSplayX = 12;
   const backRake = opts.backRakeMm ?? 34;
   const bamboo = opts.bamboo !== false;
 
@@ -864,7 +876,7 @@ function chiavariBase(
     legParts.push(legStick(fBot, fTop, legRBot, legRTop, [0.28, 0.54, 0.82], legsM));
 
     // Rear leg below seat + continuous raked back post above seat
-    const rBot = vec3(sx * (rxTop + 6), ryTop - rearKickY, 0);
+    const rBot = vec3(sx * (rxTop + rearSplayX), ryTop - rearKickY, 0);
     const rSeat = vec3(sx * rxTop, ryTop, seatBottom + 6);
     legParts.push(legStick(rBot, rSeat, legRBot, legRTop, [0.28, 0.54, 0.82], legsM));
 
@@ -889,7 +901,7 @@ function chiavariBase(
   const fR = vec3(-fL.x, fL.y, fz);
   frameParts.push(legStick(vec3(fL.x, fL.y, fz), fR, 8, 8, [0.25, 0.5, 0.75], frameM));
 
-  const rL = lerp3(vec3(-(rxTop + 6), ryTop - rearKickY, 0), vec3(-rxTop, ryTop, seatBottom + 6), 0.34);
+  const rL = lerp3(vec3(-(rxTop + rearSplayX), ryTop - rearKickY, 0), vec3(-rxTop, ryTop, seatBottom + 6), 0.34);
   const rR = vec3(-rL.x, rL.y, fz);
   frameParts.push(legStick(vec3(rL.x, rL.y, fz), rR, 8, 8, [0.25, 0.5, 0.75], frameM));
 
@@ -1154,19 +1166,25 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const isChanel = model === "chanel";
       const isDiamond = model === "diamond";
 
-      // Rear posts end seamlessly at lower oval shoulders (NO horizontal crossbar!)
-      const ovalTopZ = h - 14;
-      const ovalBotZ = seatZ + 68;
+      // The rear legs run on above the seat as UPRIGHT posts into the oval's sides, the oval sitting on
+      // them and as wide as they stand (Kiss fix cycle 3, round 11 and its revision: every review since
+      // Round 2 saw a U-shaped cradle under the oval beside free-standing post stubs, and round 11's
+      // narrower oval drew the posts in to it in a V). The oval's half-width is the posts' (Chanel's
+      // hoop a little wider, Venezia's a little narrower, off the photos), its height that over the
+      // photo's proportion (Diamond's ring nearly round: round 12 saw a tall oval sunk onto the seat),
+      // hung from the top and never closer than 40 mm to the seat.
+      const postX0 = w * 0.39; // chiavariBase's rear post (its rxTop)
+      const ovalTopZ = h - 10;
+      const ovalRx = postX0 * (isChanel ? 1.04 : isVenezia ? 0.95 : isVienna ? 0.98 : 1);
+      const ovalBotZ = Math.max(seatZ + 40, ovalTopZ - (2 * ovalRx) / (isVienna ? 0.84 : isDiamond ? 0.92 : isChanel ? 0.8 : 0.78));
       const ovalCz = (ovalTopZ + ovalBotZ) / 2;
       const ovalRz = (ovalTopZ - ovalBotZ) / 2;
-      const ovalRx = Math.min(w * 0.41, ovalRz * (isVienna ? 0.74 : isChanel ? 0.76 : 0.76));
       const bandW = isVenezia ? 42 : isChanel ? 32 : isVienna ? 28 : 30;
       const bandD = isVenezia ? 30 : 24;
 
-      const postAttachZ = ovalCz - ovalRz * 0.58;
-      const base = chiavariBase(w, d, seatZ, postAttachZ + 22, legsM, frame, isDiamond ? body : frame, {
+      const base = chiavariBase(w, d, seatZ, seatZ, legsM, frame, isDiamond ? body : frame, {
         legRTop: isVenezia || isChanel ? 15 : 14,
-        legRBot: 11.5,
+        legRBot: 10,
         finials: false,
         seatThick: 26,
         backRakeMm: 36,
@@ -1177,16 +1195,22 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
 
       const rakeY = (z: number) => base.rearSeatY - ((z - seatZ) / Math.max(1, h - seatZ)) * (isVienna ? 16 : 36);
 
-      // Smooth connecting necks flowing from rear posts right into lower sides of the oval!
+      // Each post: from the rear leg's top under the seat, straight up into the oval's side a little
+      // under its waist (97% of its half-width), ending on the band. Vienna's carries the photo's
+      // turned ring just above the seat.
       const px = base.postX;
+      const postR = isVenezia || isChanel ? 15 : 14;
+      const jx = Math.min(px, ovalRx * 0.97);
+      const aJoin = -Math.acos(jx / ovalRx);
+      const jz = ovalCz + ovalRz * Math.sin(aJoin) + bandW * 0.25;
       for (const sx of [-1, 1]) {
-        const aJoin = -Math.PI * 0.34;
-        const neckPts = [
-          vec3(sx * px, base.backYAt(seatZ), seatZ),
-          vec3(sx * lerp(px, ovalRx * Math.cos(aJoin), 0.45), rakeY(seatZ + (postAttachZ - seatZ) * 0.5), seatZ + (postAttachZ - seatZ) * 0.5),
-          vec3(sx * ovalRx * Math.cos(aJoin), rakeY(ovalCz + ovalRz * Math.sin(aJoin)), ovalCz + ovalRz * Math.sin(aJoin)),
-        ];
-        parts.push(tube(neckPts, 13.5, vec3(0, 0, 0), frame, { radii: [14, 13.5, 13], radialSegments: 10 }));
+        const foot = vec3(sx * px, base.rearSeatY, seatZ - 26);
+        const top = vec3(sx * jx, rakeY(jz), jz);
+        parts.push(
+          isVienna
+            ? bambooRod(foot, top, postR * 0.96, postR * 0.84, [(26 + 45) / Math.max(1, jz - seatZ + 26)], frame, 1.2, 12)
+            : tube([foot, top], postR, vec3(0, 0, 0), frame, { radii: [postR * 0.96, postR * 0.84], smooth: false, radialSegments: 12 }),
+        );
       }
 
       // Outer broad moulded vertical oval frame

@@ -41,7 +41,7 @@ import type { Bounds } from "@/lib/studio/geometry";
 import { fromWorld, toWorld } from "@/lib/scene/frame";
 import type { EmitterNode, Mood } from "@/lib/scene/types";
 import { bakeRoom, bakeSky } from "./environment";
-import { blendRig, fadeStep, indoorTarget, RIGS, type Rig, type Roof, toLightPlan } from "./light-rig";
+import { blendRig, fadeStep, indoorTarget, rigOf, type Rig, type Roof, toLightPlan } from "./light-rig";
 import { LAMP_CLASS, LIGHT_BY_MOOD, intensityOf, lightDistanceM, pickLit } from "./scene-rules";
 import { useCameraSettle } from "./scene-settle";
 import { type Box3 as FitBox, fitGains, fitLight, fitPlacement, liveSeen, roomBox, sceneTop } from "./shadow-fit";
@@ -303,7 +303,8 @@ export function SceneLights({
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const get = useThree((s) => s.get);
-  const rig = RIGS[mood];
+  // A product's own room (no sky reflected: the catalog's dialog and editor) is lit as a product photo.
+  const rig = rigOf(mood, !skyEnvironment);
   const { cx, cz, diag } = frameOf(bounds);
   const sunRef = useRef<DirectionalLight>(null);
   const skyFillRef = useRef<HemisphereLight>(null);

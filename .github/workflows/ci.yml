@@ -104,6 +104,10 @@ jobs:
       # catalog and supplier write refuses crew, the stock-only save and deleting an event still
       # work for crew, and every write works for a designer and the owner (EVE-182).
       - run: npm run db:verify:crew-catalog
+      # A stored file is deleted only once no row of its business names it: a duplicate's photo, a
+      # shade's, a gallery photo that became its product's, every column that names a file, another
+      # business's row not counting, and a copy saved at the same moment as the replace (EVE-198).
+      - run: npm run db:verify:shared-files
       # The letterhead's logo and signature, each saved alone: business details and a new logo in one
       # visit both stand, and a row saved from an older copy never puts the old picture back (EVE-173).
       - run: npm run db:verify:settings
