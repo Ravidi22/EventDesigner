@@ -173,6 +173,21 @@ const runner = (d: DesignDocumentContent) => {
   assert(s.steps === 1, `a canvas drag is still one step (got ${s.steps})`);
 }
 
+// …but the SAME tables in another order are the same targets (#149 review): three tables shift-clicked
+// as t3, t1, t2, the square held, then Ctrl+A rebuilds the selection in the document's order. The
+// frames still go onto those three tables, so the drag stays ONE step, as on master.
+{
+  const s = studio(doc);
+  const clicked = styleWrites(s.writes, tablesStyleWrite(["t3", "t1", "t2"]));
+  const all = styleWrites(s.writes, tablesStyleWrite(["t1", "t2", "t3"]));
+  for (const hex of hexes(6, 0x400000)) clicked.onLiveChange(...fillOnly(hex));
+  for (const hex of DRAG) all.onLiveChange(...fillOnly(hex));
+  all.onCommit();
+  assert(s.steps === 1 && ["t1", "t2", "t3"].every((id) => fill(s.doc, id) === LAST), `the same tables in another order are one drag, one step (got ${s.steps})`);
+  s.undo();
+  assert(fill(s.doc, "t1") === "#aaaaaa" && fill(s.doc, "t2") === "#bbbbbb" && fill(s.doc, "t3") === "#cccccc" && s.steps === 0, "and one Ctrl+Z takes the whole drag back");
+}
+
 // ── EVE-193: several tables' look, or a block's, writes only the field that changed ──────────────
 //
 // The studio's twin of /halls' EVE-187 (lib/venues/colour-writes.check.ts). The look group is the

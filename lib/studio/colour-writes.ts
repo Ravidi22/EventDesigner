@@ -27,9 +27,11 @@ export type { DesignHistory } from "./sketch-history";
 export type DesignEdit = readonly Action[];
 
 /** What a drag's frames are written ONTO: each action's kind and the ids it names, never its values
- *  (every frame of one drag names the same things with a new colour). */
+ *  (every frame of one drag names the same things with a new colour). The ids as a SET, sorted: Ctrl+A
+ *  rebuilds a selection shift-clicked as t3, t1, t2 in the document's order, and the same tables are
+ *  the same targets (#149 review). */
 function targetsOf(actions: DesignEdit): string {
-  return JSON.stringify(actions.map((a) => [a.type, "ids" in a ? a.ids : "id" in a ? a.id : null]));
+  return JSON.stringify(actions.map((a) => [a.type, "ids" in a ? [...a.ids].sort() : "id" in a ? a.id : null]));
 }
 
 /** The drawing's colour edits: a pick is ONE entry (several actions as one, `dispatchAll`), a drag's

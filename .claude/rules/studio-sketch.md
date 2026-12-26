@@ -16,11 +16,11 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
 - **THE SHELL (2026-11-09, the user's claude.ai/design board "Studio + Halls - Anatomy"; spec docs/superpowers/specs/2026-11-09-studio-halls-shell-design.md, top bar option 1b — "everything floats").** No header, no document ⋯, never a venue chip.
   - `Inspector` is rendered TWICE from ONE `inspectorProps` object (`part="bar"`, `part="groups"`); a new prop needs a home in the bar, a group or the ⋯.
   - A Popover is a picker or a menu; FIELDS live in groups. Toggles wear ONE look (`segmentClass`), never a filled violet chip.
-  - The swap picker's list (`SwapList`) is a `VirtualSectionList` of memo'd `SwapRow`s, never a plain map of all rows.
+  - The swap picker's list (`SwapList`) is a `VirtualSectionList` of memo'd `SwapRow`s, never a plain map.
   - The user asked: the 3D toggle NAMED "תלת־ממד", the DOCUMENT groups ABOVE the list, the tool cards at the HEAD of the rail, no venue features in the list.
   - The panel is HELD during a canvas drag (`HoldWhileDragging`); Escape is field-first (`escapeLeavesField`); `mode === "hall"` passes no `onDressTable`.
 
-- **The plan list's four plane headings are ONE rule, and the second plane is "עיצוב שולחן" (2026-10-31, the user: "redesign the layer visibility… שולחן / שולחנות — change to עיצוב"; moved from the toolbar's `PlaneRail` into the end panel's list on 2026-11-10 — the toolbar and the rail are deleted).** `PanelListHeading`: two presses, never one for both — the LABEL works in that plane only, the EYE shows/hides (never a hover reveal, never `text-faint`). Labels live only in `PLANES` (`lib/studio/planes.ts`); the catalog's `LAYER_LABEL` stays "שולחן".
+- **The plan list's four plane headings are ONE rule, and the second plane is "עיצוב שולחן" (2026-10-31, the user: "redesign the layer visibility… שולחן / שולחנות — change to עיצוב"; moved from the toolbar's `PlaneRail` into the end panel's list on 2026-11-10 — the toolbar and the rail are deleted).** `PanelListHeading`: two presses, never one for both: the LABEL works in that plane only, the EYE shows/hides (never a hover reveal, never `text-faint`). Labels live only in `PLANES` (`lib/studio/planes.ts`); the catalog's `LAYER_LABEL` stays "שולחן".
 
 - **Every selection on the sketch reads in ONE order — in the quick bar and in the groups — and rare verbs live in ONE "…"** Quick bar: at most three numbers → at most one mode verb → `QuickTail` (⋯ last); the angle is `QuickTurn`, never a group. Every group has a mandatory `summary`, warn ones first. The "…" is `moreOf`, same sections, same order on every kind, never a rare verb's own icon on a bar.
 
@@ -44,7 +44,7 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
 
 - **Apply to tables in a pattern (`lib/studio/table-patterns.ts`, `check:table-patterns`, `apply-tables-dialog.tsx`).** ONE dialog, 4 kinds: pool → rhythm (`scopedPattern`) from the SOURCE; 2nd shade = other half (`shadeGroups`); map: 1 Tab stop (EVE-166); empty top → מוסיפים (EVE-183).
 
-- **A saved table design IS a table set in the catalog — "עיצובי שולחן" (2026-10-19, the user: "yes merge them").** Worn through studio-screen's `wearSet`, saved through `saveDesign` → `saveProduct` with what hangs over the table. `TableDesign` is LEGACY — nothing writes one.
+- **A saved table design IS a table set in the catalog — "עיצובי שולחן" (2026-10-19, the user: "yes merge them").** Worn through studio-screen's `wearSet`, saved through `saveDesign` → `saveProduct` with what hangs over it. `TableDesign` is LEGACY: nothing writes one.
 
 - **A grouped table is dressed AS ITS BLOCK (2026-10-17, the user: "focus on grouped tables should focus on all grouped").** `dressingIds` is every member; items move in the BLOCK's frame (`arrangeOnTables`). `dressing` is the ACTIVE member's id while the SELECTION stays the whole block; never select the member alone.
 
