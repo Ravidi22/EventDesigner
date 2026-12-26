@@ -580,7 +580,9 @@ export async function deleteVenue(id: string): Promise<Venue[] | { error: string
   return fetchVenues();
 }
 
-/** Persist a venue record itself — its name, logo, and the plan's calibration/underlay.
+/** Persist a venue record itself — its name and the plan's calibration/underlay. Never its logo:
+ *  that is setVenueLogo's, which keeps only a file the caller's business uploaded and deletes the one
+ *  it replaces. Written from here, any URL a request named was stored as the logo (2026-12-26).
  *
  *  ⚠ Insert-or-update, so this is also the one path that could CREATE a property from an id the
  *  caller chose. requireVenueAccess() refuses an id that does not already exist, which is what
@@ -589,17 +591,17 @@ export async function deleteVenue(id: string): Promise<Venue[] | { error: string
 export async function saveVenue(venue: Venue): Promise<Venue[]> {
   if (!venue || typeof venue !== "object") throw new Error("venue must be an object");
   assertName(venue.name, "venue.name");
-  // `editor`, not `manager`: the plan's calibration and underlay are part of drawing it. The name and
-  // logo ride along unchanged from what the caller read.
+  // `editor`, not `manager`: the plan's calibration and underlay are part of drawing it. The name
+  // rides along unchanged from what the caller read; the logo is not written at all.
   const { ownerOrgId } = await requireVenueAccess(venue.id, "editor");
   const row = toVenueRow(venue, ownerOrgId);
   await db()
     .insert(venues)
-    .values(row)
+    .values({ ...row, logoUrl: null })
     .onConflictDoUpdate({
       target: venues.id,
       setWhere: eq(venues.organizationId, ownerOrgId),
-      set: { name: row.name, logoUrl: row.logoUrl, plan: row.plan, updatedAt: new Date() },
+      set: { name: row.name, plan: row.plan, updatedAt: new Date() },
     });
   revalidateShell();
   return fetchVenues();

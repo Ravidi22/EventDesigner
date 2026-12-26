@@ -173,15 +173,18 @@ export async function fetchCatalogShades(): Promise<CatalogShade[]> {
  *  changed it (EVE-192, ./types.ts SaveProductOptions): crew counts the shelf on its own
  *  (saveStockCount), and a drawer left open on the row, or a screen saving a row it read a while ago
  *  (a photo, a set's recipe), would otherwise write the count it read back over crew's. The drawer
- *  says so when its count was changed (stockCountChanged, ./product-values.ts). */
-export async function saveProduct(product: Product, options?: SaveProductOptions): Promise<{ products: Product[] } | { error: string }> {
+ *  says so when its count was changed (stockCountChanged, ./product-values.ts).
+ *
+ *  `note`: the save landed, but without a photo that was deleted meanwhile (a copy built from a list
+ *  read before another tab replaced the original's photo, EVE-198): the screen shows it. */
+export async function saveProduct(product: Product, options?: SaveProductOptions): Promise<{ products: Product[]; note?: string } | { error: string }> {
   if (options !== undefined && (options === null || typeof options !== "object" || (options.stockChanged !== undefined && typeof options.stockChanged !== "boolean"))) {
     throw new Error("options must be { stockChanged?: boolean }");
   }
   // The write itself — every guard listed above — is ./product-write.ts, shared with the AI tools.
   const written = await writeProduct(product, undefined, { keepStock: options?.stockChanged !== true });
   if ("error" in written) return written;
-  return { products: await fetchProducts() };
+  return written.note ? { products: await fetchProducts(), note: written.note } : { products: await fetchProducts() };
 }
 
 /** F-4.5: does anything this studio keeps NAME one of these variant ids — so that deleting the row

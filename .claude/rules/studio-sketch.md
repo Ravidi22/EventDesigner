@@ -49,14 +49,14 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
 - **A grouped table is dressed AS ITS BLOCK (2026-10-17, the user: "focus on grouped tables should focus on all grouped").** `dressingIds` is every member; items move in the BLOCK's frame (`arrangeOnTables`). `dressing` is the ACTIVE member's id while the SELECTION stays the whole block; never select the member alone.
 
 - **A block is ONE table to every design action (`app/(app)/studio/dressing-units.ts`, 2026-10-17, the user: "the system needs to approach a grouped table as one").**
-  - A `DressUnit` is a lone table or a block. Every apply carries a design by RELATIVE SPOT (`relativeSpot`, `landOn`, `carriedDressing`), clamped onto the top, never a raw mm offset.
+  - A `DressUnit` is a lone table or a block. Every apply carries a design by RELATIVE SPOT (`relativeSpot`, `landOn`, `carriedDressing`), clamped onto the top, never raw mm.
   - A table wears one cloth of ANY product: every apply passes `coverIds` as `replaces`.
-  - A block is ONE SHAPE (`blockOutline`): its number sits at the outline's `labelAnchor`. EVERY reader of item positions passes the block (`dressingSpots(t, chips, block)`).
-  - Focus mode is sealed: a drop lands only on the dressed tables. `pasteInto` never moves a table-frame offset.
-  - A proposal's member changes are decided WHOLE (`blockOfChange`, `check:delta`). Ungrouping returns the members' own numbers (deliberate).
-  - `batch()` pushes ONE undo entry, and only if something changed. Clips let go of groups of one (`wholeGroups` in clipboard.ts); `pruneGroups` drops stray ids.
+  - A block is ONE SHAPE (`blockOutline`): its number at the outline's `labelAnchor`. EVERY reader of item positions passes the block (`dressingSpots`).
+  - Focus mode is sealed: a drop lands only on dressed tables. `pasteInto` never moves a table-frame offset.
+  - A proposal's member changes are decided WHOLE (`blockOfChange`, `check:delta`). Ungrouping returns the members' own numbers.
+  - `batch()` pushes ONE undo entry, and only if something changed. Clips let go of groups of one (`wholeGroups`, clipboard.ts); `pruneGroups` drops stray ids.
   - **A block dressed alike wears ONE cloth (EVE-131)**: `blockCloth`/`blockClothOf`, drawn once over `blockOutline`, members draw no fall or crease. Drawing only; covers stay per table.
-  - A קאנט: ONE band round `blockOutline`, metres billed once (`kantRunIn`, EVE-160); `toggleKantSide`.
+  - A קאנט: ONE band round `blockOutline`, metres billed once (`kantRunIn`, EVE-160); last side stays (`toggleKantSide`); Delete takes all (`kantBandDelete`, EVE-191).
   - **A block a little out of true is ONE outline (EVE-188)**: slits under 30 mm close on every union (`tablesAsOne`); `strictSeams` never for stages or rugs.
   - Its look, or a selection's, writes only the changed field (EVE-193/197): `patchTableStyles` (own keys; `{}` is none), `tableLook` (DRAWN widths), `designWrites` (new target, new step); rules/ui-design-system.md.
 
@@ -65,7 +65,7 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
 
 - **The catalog drawer opens over the sketch to EDIT, not only to add (2026-10-17, the user: "so I will not need to exit & edit and then come back").** The studio passes no `ProductDrawer.onDelete`. In the meeting (`internal={false}`) price, supplier and stock stay untouched in the draft.
 
-- **A placed copy has its own height and size (EVE-177, `placed-size.ts`).** Absent = the row's; same row and price. Read: `placedHeightMm`/`atPlacedHeight`; edit: `ownMeasureActions`; quote: no `ownOf`. No % scale at 100%; never folded on open, a legacy one shows till reset (EVE-203).
+- **A placed copy has its own height and size (EVE-177, `placed-size.ts`).** Absent = the row's; same row and price. Read `placedHeightMm`/`atPlacedHeight`; edit `ownMeasureActions`; quote: no `ownOf`. No % scale at 100%; a legacy one shows till reset; no fold on open (EVE-203).
 
 - **Ceiling items are measured from their hang point (`lib/studio/hang.ts`, `check:hang`).** The hang point is the item's visual centre, its target the smallest thing under it (`hangTargetsOf`, sketch + print). `Placement.hangHeightMm` is a rigging fact: quote, packing and procurement never read it. Keep zone edges in `hangWalls`.
 
