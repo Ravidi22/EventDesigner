@@ -35,7 +35,7 @@ const C = {
   honeyTeak: "#A97E52",
   goldenCane: "#D3AF74",
   rubbed: "#A69788",
-  brushedWood: "#9C7A63",
+  brushedWood: "#8C7668",
   limedOak: "#BB9B74",
   paperCord: "#D6C2A3",
   washOak: "#A69076",
@@ -230,7 +230,7 @@ const PIECES: Record<
   // Australian: distressed grey-taupe/mushroom frame with slightly warmer tan seat center!
   australian: {
     shadeFinishes: {
-      rubbed: { frame: { colour: "#A08C83", material: "wood", grain: "limed" }, seat: { colour: "#A88876", material: "wood", grain: "limed" } },
+      rubbed: { frame: { colour: "#A79081", material: "wood", grain: "limed" }, seat: { colour: "#9C877B", material: "wood" } },
     },
   },
   // Nairobi: honey oak frame + tight woven rattan seat inset + open octagonal cane back medallion!
@@ -267,12 +267,12 @@ const PIECES: Record<
   "art-deco": {
     finishes: {
       frame: { colour: C.brushedWood, material: "wood", grain: "brushed" },
-      seat: { colour: C.brushedWood, material: "wood", grain: "brushed" },
+      seat: { colour: "#937A6A", material: "wood", grain: "brushed" },
     },
   },
   // Bamboo folding: glossy honey-amber tortoise bamboo with dark burn spots (C.bamboo stays: madonna's)!
   "bamboo-folding": {
-    finishes: { frame: { colour: "#C98840", material: "wood", grain: "tortoise", shine: "gloss" } },
+    finishes: { frame: { colour: "#BF6F2A", material: "wood", grain: "tortoise", shine: "gloss" } },
   },
   // Versailles folding: honey teak timber frame + golden open cane seat & back inserts!
   versailles: {
