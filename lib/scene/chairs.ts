@@ -756,50 +756,42 @@ function domedRoundDrum(r: number, thick: number, yCenter: number, zBottom: numb
   return { seatParts, frameParts };
 }
 
-/** Plump rounded-trapezoid cushion (softly bevelled top, optional welt piping around perimeter). */
+/** Plump rounded-trapezoid cushion (softly bevelled top, optional welt piping around perimeter).
+ *  ONE bevelled extrude (QA cycle 4, K-A5): three stacked, inset extrudes read as hard terraces. */
 function domedRectCushion(w: number, d: number, thick: number, yMid: number, zBottom: number, mat: MaterialRef, taper = 0.08, pipingMat?: MaterialRef): { cushionParts: Part[]; pipingParts: Part[] } {
   const hw = w / 2;
   const hd = d / 2;
   const r = Math.min(34, hw * 0.18, hd * 0.18);
-  const baseH = thick * 0.58;
-  const midH = thick * 0.26;
-  const capH = thick * 0.16;
   const cushionParts: Part[] = [
-    extrude(roundedRect(hw, hd, r, yMid, taper), baseH, vec3(0, 0, zBottom), mat),
-    extrude(roundedRect(hw - 6, hd - 6, r * 0.9, yMid, taper), midH, vec3(0, 0, zBottom + baseH), mat),
-    extrude(roundedRect(hw - 16, hd - 16, r * 0.8, yMid, taper), capH, vec3(0, 0, zBottom + baseH + midH), mat),
+    { shape: "extrude", outline: { outline: roundedRect(hw, hd, r, yMid, taper) }, h: thick, at: vec3(0, 0, zBottom), bevel: { mm: Math.min(14, 0.4 * thick), segments: 4 }, material: mat },
   ];
   const pipingParts: Part[] = [];
   if (pipingMat) {
-    const rim = roundedRect(hw - 1, hd - 1, r, yMid, taper, 4).map((p) => vec3(p.x, p.y, zBottom + baseH));
+    // The welt round the cushion's middle, on its straight side between the two bevels.
+    const rim = roundedRect(hw - 1, hd - 1, r, yMid, taper, 4).map((p) => vec3(p.x, p.y, zBottom + thick / 2));
     pipingParts.push(tube(rim, 3, vec3(0, 0, 0), pipingMat, { closed: true, smooth: false, radialSegments: 6 }));
   }
   return { cushionParts, pipingParts };
 }
 
-/** Rounded-front moulded solid wooden seat (optional raised outer rim + recessed center panel). */
+/** Rounded-front moulded solid wooden seat (optional raised outer rim + recessed center panel). ONE
+ *  bevelled extrude, or a bevelled rim ring round an inset 0.1 of the thickness lower (QA cycle 4, K-A5:
+ *  the stacked, inset extrudes read as hard steps). */
 function rimmedWoodSeat(w: number, d: number, thick: number, yMid: number, zBottom: number, rimMat: MaterialRef, insetMat: MaterialRef, taper = 0.08, rimW = 36, recessed = true): { rimParts: Part[]; insetParts: Part[] } {
   const hw = w / 2;
   const hd = d / 2;
   const r = Math.min(46, hw * 0.24, hd * 0.24);
   const outer = roundedRect(hw, hd, r, yMid, taper);
+  const bevel = { mm: Math.min(6, thick / 4), segments: 3 };
   if (!recessed) {
-    return {
-      rimParts: [
-        extrude(roundedRect(hw - 3, hd - 3, r, yMid, taper), thick * 0.35, vec3(0, 0, zBottom), rimMat),
-        extrude(outer, thick * 0.65, vec3(0, 0, zBottom + thick * 0.35), rimMat),
-      ],
-      insetParts: [],
-    };
+    return { rimParts: [{ shape: "extrude", outline: { outline: outer }, h: thick, at: vec3(0, 0, zBottom), bevel, material: rimMat }], insetParts: [] };
   }
-  const inner = roundedRect(hw - rimW, hd - rimW, Math.max(12, r - rimW * 0.6), yMid, taper);
-  const rimParts: Part[] = [
-    // Solid underside base under the rim + recessed inset
-    extrude(roundedRect(hw - 4, hd - 4, r, yMid, taper), thick * 0.55, vec3(0, 0, zBottom), rimMat),
-    // Raised moulded wooden rim with inner hole cut out
-    { shape: "extrude", outline: { outline: outer }, holes: [{ outline: inner }], h: thick * 0.45, at: vec3(0, 0, zBottom + thick * 0.55), material: rimMat },
-  ];
-  const insetParts: Part[] = [extrude(inner, thick * 0.36, vec3(0, 0, zBottom + thick * 0.55), insetMat)];
+  const innerR = Math.max(12, r - rimW * 0.6);
+  const inner = roundedRect(hw - rimW, hd - rimW, innerR, yMid, taper);
+  // The rim: one ring for the seat's full thickness, its hole the inset's outline.
+  const rimParts: Part[] = [{ shape: "extrude", outline: { outline: outer }, holes: [{ outline: inner }], h: thick, at: vec3(0, 0, zBottom), bevel, material: rimMat }];
+  // The inset: 2 mm wider than the hole all round (no gap at its edge), its top 0.1 of the thickness down.
+  const insetParts: Part[] = [extrude(roundedRect(hw - rimW + 2, hd - rimW + 2, innerR + 1, yMid, taper), thick * 0.9, vec3(0, 0, zBottom), insetMat)];
   return { rimParts, insetParts };
 }
 
