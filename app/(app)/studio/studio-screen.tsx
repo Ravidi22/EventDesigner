@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { amend, dispatch, initHistory, type Action, type History, type RetypedTable } from "@/lib/design-document/actions";
 import { designWrites } from "@/lib/studio/colour-writes";
-import { settled, sketchEdits } from "@/lib/studio/sketch-history";
-import { dropOrphanPerches } from "@/lib/design-document/perch";
+import { sketchEdits } from "@/lib/studio/sketch-history";
+import { prunePerches } from "@/lib/design-document/perch";
 import { keepTouching, typedWidth } from "@/lib/design-document/edge-touch";
 import { deleteSketchTemplate, fetchSketchTemplateContent, fetchSketchTemplates, saveSketchTemplate, setSketchPhoto } from "@/lib/studio/sketch-actions";
 import { uploadFile } from "@/lib/files/upload";
@@ -379,11 +379,6 @@ function sofaSidePatch(doc: DesignDocumentContent, key: "back" | "front", patch:
   return { ...rest, widthMm: at.widthMm, offsetMm: at.offsetMm || null };
 }
 
-function prunePerches(h: History): History {
-  const present = dropOrphanPerches(h.present);
-  return present === h.present ? h : { ...h, present };
-}
-
 /** The דפוס dialog's subject (EVE-148): what is applied, from which table — and, for one item, which. */
 type ApplyDialogState = { kind: ApplyWhat["kind"]; sourceId: string; placementId?: string; asBlock?: boolean };
 
@@ -461,8 +456,8 @@ export function StudioScreen({
   // --- edits, and where one gesture ends ---------------------------------------------------------
   //
   // `act` is a discrete edit, `drag` a frame of a gesture still happening (the first frame opens ONE
-  // entry and every later one amends it), `endDrag` its end (it answers whether a gesture was open),
-  // `batch` several actions as one entry; `undoStep` / `redoStep` are Ctrl+Z / Ctrl+Y and the strip's
+  // entry and every later one amends it), `endDrag` its end and what the release settles, in one
+  // update (`settleDrag`), `batch` several actions as one entry; `undoStep` / `redoStep` are Ctrl+Z / Ctrl+Y and the strip's
   // pair, and `resetHistory` a drawing read afresh. They are built in lib (`sketchEdits`,
   // lib/studio/sketch-history.ts) over this history and ONE gesture flag, which the colour picker's
   // drags share (`designWrites`), so check:studio-colour-writes and check:sketch-history replay them
@@ -2357,26 +2352,26 @@ export function StudioScreen({
    *  hold it), and folded into the gesture's own entry, so one Ctrl+Z takes the move and the lift
    *  back together. Nothing landed on anything: the history is returned untouched.
    *
-   *  Only what the gesture CHANGED is settled. The document as it stood before the gesture is the
-   *  last past entry — the first move frame opened the entry with dispatch, and a move reducer
-   *  always returns a fresh document — so the moved things' boxes are read from there and handed
-   *  over as `before`: a table the designer sent behind a stage is not brought back up by nudging
-   *  either of them, only by a new landing. */
+   *  Only what the gesture CHANGED is settled. The document as it stood before the gesture is
+   *  handed over by `endDrag` (`was`: the step under the entry the gesture's first frame opened), so
+   *  the moved things' boxes are read from there and handed to autoStack as `before`: a table the
+   *  designer sent behind a stage is not brought back up by nudging either of them, only by a new
+   *  landing. */
   const settleDrag = useCallback(
     (moved?: SelectionRef[]) => {
-      // Was the gesture still open at the release? Not when a Ctrl+Z (or Ctrl+Y, an edit, a fresh
-      // drawing) closed it and nothing moved after: then what it settles is a step of its own, or
-      // nothing, never folded into the step under the one taken back (EVE-194, `settled`).
-      const open = endDrag();
+      // The release and what it settles are ONE update (`endDrag`'s settle, `released` in
+      // lib/studio/sketch-history.ts). When the gesture has no step of its own (a Ctrl+Z, a Ctrl+Y, an
+      // edit or a fresh drawing closed it and nothing moved after, or no frame changed anything),
+      // `was` is undefined and what it settles is a step of its own, or nothing, never folded into
+      // the step under the one taken back (EVE-194). The history's steps are never read here
+      // (check:sketch-history).
       const refs = moved ? docRefs(moved) : [];
-      if (refs.length === 0) return;
-      setHistory((at) => settled(at, open, (h) => {
+      endDrag(refs.length === 0 ? undefined : (h, was) => {
         const present = h.present;
         const s = floorStack(present, classifyStack);
         const boxes = stackBoxes(present, s);
-        // Where the moved things stood before the gesture: the step under it. With none open, no
-        // gesture moved them since that step, so they stand where they are.
-        const was = open ? h.past[h.past.length - 1] : undefined;
+        // Where the moved things stood before the gesture (`was`). With no step of the gesture's
+        // own, no gesture moved them since the step under, so they stand where they are.
         const before = new Map(boxes);
         if (was) {
           const arrangedWas = arrangedStructure(plan.structure, was);
@@ -2456,7 +2451,7 @@ export function StudioScreen({
           }
         }
         return prunePerches(next);
-      }));
+      });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [endDrag, docRefs, plan.structure, stackBoxes, dressingIds],
