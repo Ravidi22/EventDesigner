@@ -25,6 +25,7 @@ import { benchOf, coverOn, resolve, type Resolved } from "@/lib/studio/catalog-r
 import { blockSeats, type BlockFrame } from "@/lib/design-document/block";
 import { groupSeats } from "@/lib/design-document/groups";
 import { standaloneBench } from "@/lib/design-document/bench";
+import { atPlacedHeight, placedHeightMm } from "@/lib/design-document/placed-size";
 import { climbRise } from "@/lib/studio/climb-item";
 import { chairLookOf, chairOf } from "@/lib/catalog/chairs";
 import { CLOTH_DROP_MM, chairStyleOf, drawStyleOf, symbolCount, symbolOf, type ChairStyle } from "@/lib/catalog/symbols";
@@ -569,9 +570,11 @@ function contextFor(product: Product | undefined, resolved: Resolved | undefined
 
 /** Everything an item builder needs about one placed item, resolved once — on a table, on the floor
  *  or overhead alike (./build.ts calls it for the floor and ceiling placements). `footprint` is the
- *  shape it is drawn at: a runner's trimmed strip, a stretched row's size, else `placementFootprint`. */
+ *  shape it is drawn at: a runner's trimmed strip, a stretched row's size, else `placementFootprint`.
+ *  Its row AT THIS COPY'S HEIGHT (lib/design-document/placed-size.ts `atPlacedHeight`, EVE-177): every
+ *  recipe and element part "as tall as the item" is built to the copy's own height when it has one. */
 export function itemContextOf(placement: Placement, product: Product | undefined, resolved: Resolved | undefined, footprint: Footprint, author: boolean): ItemContext {
-  return contextFor(product, resolved, footprint, author, placement);
+  return contextFor(atPlacedHeight(product, placement), resolved, footprint, author, placement);
 }
 
 /** The vase an arrangement at `spot` stands IN although the plan does not say so: the plan lets a
@@ -683,7 +686,7 @@ export function dressingOf(
       if (inside) ctx.vessel = inside;
     } else if (kind === "flowers" || kind === "centerpiece") {
       const under = vaseUnder(spot, spots);
-      if (under) z += VASE_RIM_SHARE * (resolve(under.p.variantId)?.product.dimensions.heightMm || 0);
+      if (under) z += VASE_RIM_SHARE * placedHeightMm(under.p, resolve(under.p.variantId)?.product);
     }
     // What stands on the table knows how far the floor is (a runner's fall hangs to it).
     ctx.standMm = tableHeightOf(table) + (z - topZ);

@@ -20,6 +20,10 @@ export interface KitItem {
   variantId: string;
   /** Per unit — what one table of this kit carries. */
   quantity: number;
+  /** What these copies measure of their own (EVE-177, placed-size.ts ownMeasureWords — "גובה 60 ס״מ"),
+   *  absent for copies at the row's measures: a table whose lamp stands taller is another kit, and
+   *  the crew's sheet says how tall. Only when the caller hands `ownOf` — the quote's sections never do. */
+  own?: string;
 }
 
 export interface TableKit {
@@ -43,24 +47,33 @@ const PLAIN_TYPES = new Set(["round", "rectangle", "square"]);
  *  sheet lists the jug. Absent = only what each placement names (`Placement.vessel`). `absorbed`
  *  (MeasureContext's): a placement another stands for — a block's second קאנט of one row is the same
  *  one band round the block (EVE-160), so the kit carries it once. */
-export function tableKits(doc: DesignDocumentContent, vesselOf?: (p: Placement) => string | undefined, absorbed?: (p: Placement) => boolean): TableKit[] {
+export function tableKits(doc: DesignDocumentContent, vesselOf?: (p: Placement) => string | undefined, absorbed?: (p: Placement) => boolean, ownOf?: (p: Placement) => string): TableKit[] {
   const byKey = new Map<string, Omit<TableKit, "letter">>();
   const tableById = new Map(doc.tables.map((t) => [t.id, t]));
   for (const unit of numberedUnits(doc)) {
     const ids = new Set(unit.tableIds);
-    const counts = new Map<string, number>();
+    // By row AND by what a copy measures of its own (`ownOf`): "" for the row's measures.
+    const counts = new Map<string, { variantId: string; own: string; quantity: number }>();
+    const add = (variantId: string, own: string, n: number) => {
+      const k = `${variantId}\u0000${own}`;
+      const c = counts.get(k);
+      if (c) c.quantity += n;
+      else counts.set(k, { variantId, own, quantity: n });
+    };
     let pieces = 0;
     for (const p of doc.placements) {
       if (p.layer !== "table" || !p.tableId || !ids.has(p.tableId)) continue;
       if (absorbed?.(p)) continue;
-      counts.set(p.variantId, (counts.get(p.variantId) ?? 0) + p.quantity);
+      add(p.variantId, ownOf?.(p) ?? "", p.quantity);
       pieces += 1;
       const vessel = vesselOf ? vesselOf(p) : (p.vessel ?? undefined);
-      if (vessel) counts.set(vessel, (counts.get(vessel) ?? 0) + p.quantity);
+      if (vessel) add(vessel, "", p.quantity);
     }
     if (counts.size === 0) continue; // an undressed table belongs to no kit and wears no letter
-    const items = [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([variantId, quantity]) => ({ variantId, quantity }));
-    const key = items.map((i) => `${i.variantId}×${i.quantity}`).join("|");
+    const items: KitItem[] = [...counts.values()]
+      .sort((a, b) => a.variantId.localeCompare(b.variantId) || a.own.localeCompare(b.own))
+      .map(({ variantId, own, quantity }) => (own ? { variantId, quantity, own } : { variantId, quantity }));
+    const key = items.map((i) => `${i.variantId}${i.own ? `(${i.own})` : ""}×${i.quantity}`).join("|");
     const members = unit.tableIds.map((id) => tableById.get(id)).filter((t): t is DesignTable => !!t);
     const block = members.length > 1;
     const shaped = members.some((t) => !PLAIN_TYPES.has(t.type));

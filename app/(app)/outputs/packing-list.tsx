@@ -5,7 +5,7 @@ import { chairOf, defaultChair } from "@/lib/catalog/chairs";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import { BackToStudio } from "./back-to-studio";
 import { packingList, partsWithSpare, UNTYPED_CHAIRS } from "@/lib/outputs/aggregate";
-import { itemLookup, measureContext } from "@/lib/outputs/lookup";
+import { itemLookup, measureContext, ownMeasureOf } from "@/lib/outputs/lookup";
 import { activeEvent } from "@/lib/events/storage";
 import { eventPlan } from "@/lib/events/plan";
 import type { VenueStructure } from "@/lib/venues/structure";
@@ -126,7 +126,7 @@ export function PackingList({
   };
 
   const chairDefault = defaultChair();
-  const groups = packingList(doc, itemLookup, measureContext(structure, doc), (t) => chairOf(t, chairDefault));
+  const groups = packingList(doc, itemLookup, measureContext(structure, doc), (t) => chairOf(t, chairDefault), ownMeasureOf);
   // Countable rows only: metres of drape and square metres of carpet are not "items", and adding
   // them into one headline number would make it mean nothing.
   const total = groups.reduce(
@@ -190,6 +190,19 @@ export function PackingList({
                               ))}
                             </span>
                           )}
+                        </span>
+                      )}
+                      {/* The copies placed at measures of their own (EVE-177): still this row, counted
+                          with the rest — said here so the crew loads the right ones. */}
+                      {r.own && (
+                        <span className="mt-0.5 block" style={{ ...crewNums(t), fontSize: 11, color: t.muted }}>
+                          מתוכם{" "}
+                          {r.own.map((o, i) => (
+                            <span key={o.label}>
+                              {i > 0 && " · "}
+                              {o.label} ×{o.quantity}
+                            </span>
+                          ))}
                         </span>
                       )}
                       {/* A placed COMPOSITE (EVE-125): one row for it, and what its copies hold under
