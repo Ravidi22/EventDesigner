@@ -297,9 +297,10 @@ const NEAR_DEG = 3.05;
 const STEP_MM = 100;
 /** In the LAST pass, two straights across such a step may run this far apart (EVE-202): #138 closes the
  *  slit of a table turned about its middle while half its depth times the turn's tangent is under its
- *  30 mm mouth, into a step: a 120×60 up to 5.7°, a table 45 deep up to 7.6°. At NEAR_DEG a 120×60 row
- *  turned 4° or 5° kept its back as three sides (its back, the step, the other's back), and a copy ran
- *  every side (6.1 m). Next to each other, with no step between, NEAR_DEG still holds. */
+ *  30 mm mouth, into a step: a 120×60 up to 5.7°, a table 45 deep up to 7.6° (that row maps only to
+ *  about 6°: its front's two halves join more than NEAR_DEG apart). At NEAR_DEG a 120×60 row turned 4°
+ *  or 5° kept its back as three sides (its back, the step, the other's back), and a copy ran every
+ *  side (6.1 m). Next to each other, with no step between, NEAR_DEG still holds. */
 const STEP_DEG = 8;
 
 /** A side (or sides read as one) of an outline, as the map compares them. */
@@ -428,6 +429,8 @@ function asOne(list: readonly SideShape[], ends = false, wide = false): SideShap
  *  too, a round END answers a straight one (`endFor`, a straight side, an arc and a straight side read
  *  as one end): a row with round ends onto a plain row and back, front onto front, arc onto end; and a
  *  round in a corner is part of the corner (an L with a round in its inner corner answers a plain L).
+ *  Last, straights across a step read as one up to STEP_DEG apart (EVE-202: a narrow row whose slit
+ *  #138 closed at 4° or 5°).
  *  Null when none meets, and when a pass finds more than one turn (SEVERAL: no looser pass then
  *  chooses). Every side of `to` is answered, in order, but a corner's round (EVE-190: where a block's
  *  pick may go); a side of `from` that is a corner's round answers nothing (`[]`). */
