@@ -53,3 +53,5 @@ The long form of `.claude/rules/first-run.md`. Each entry sits under the same bo
 **Cost.** Drawing stops 18 seconds after a film ends, at once where nothing is lit, and while the canvas is off screen or the tab hidden. A machine under 25 frames a second is given fewer pixels, then the finished picture. Pixels are capped at 3.2 million.
 
 **Every door shares it.** `AuthShell` is also the client's join page and the closed-account page: the films carry no prices and import nothing from the studio (`CLIENT_FACING` holds them to it).
+
+**The landing page (same day).** Ravid opened the preview at `/` and met the old drawings there: a pencil hall by day, a self-drawing garden hall by night (`components/auth-art`, now deleted; `git show 7ae40a6b:components/auth-art/hall-scene.tsx`). It plays the hall film instead, on the same card as sign-in. It shares the sign-in's memory on purpose: whoever watched the film at `/` finds the finished hall at `/login`, its lights rising, rather than the same nine seconds again.

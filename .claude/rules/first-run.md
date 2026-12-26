@@ -11,6 +11,7 @@ paths:
   - "components/event-film/**"
   - "lib/event-film/**"
   - "components/auth-shell.tsx"
+  - "components/landing-film.tsx"
   - "scripts/event-film/**"
 ---
 
@@ -37,7 +38,7 @@ What a business meets on its first days (EVE-37, EVE-38). Long form: docs/decisi
   - The bell's payload holds no address; the mail's reply-to is the writer.
   - `SUPPORT_EMAIL`, `OPERATOR_EMAILS`: what is unset is not offered (lib/help/support.ts).
 - **The event films (2026-12-26).**
-  - An event being made, behind every `AuthShell` screen and over the first steps. One WebGL2 program (shader.ts) reads WHEN each pixel is drawn, clothed and lit from a baked map; stage.ts draws, director.ts keeps time, React only says which scene.
+  - An event being made: the landing page's first screen, behind every `AuthShell` screen, over the first steps. One WebGL2 program (shader.ts) reads WHEN each pixel is drawn, clothed and lit from a baked map; stage.ts draws, director.ts keeps time, React only says which scene.
   - The look was chosen against two others: slow, hair-thin, one movement at a time. No bounce, drop, pop or fade.
   - `film` on `AuthShell` = the whole film on a device's first visit; a screen passed through (code, reset, join) names none and only its lights rise. Remembered as it STARTS (lib/event-film/seen.ts, per device).
   - It stops drawing when nothing moves, and never blocks the form. Reduced motion: the finished picture. No WebGL2, a lost context, a missing file: the photograph.
