@@ -513,19 +513,19 @@
  },
  "kiss/chanel@black": {
   "name": "כיסא שאנל · שחור",
-  "hash": "f83e3da764ed1e93ba73edd6d6816da7aac439bc077b4f6612f66ce21f7abbb7"
+  "hash": "a39f271aa08539f19593c2f37787f4507ad6bdbcf6033885b57856a5d50c8648"
  },
  "kiss/chanel@clear": {
   "name": "כיסא שאנל · שקוף",
-  "hash": "a559b7556633a04be1dc93b9185c9cfbbead76ef0f426f399b3e5480b340ebe2"
+  "hash": "3bf3502fbb10f8e0469234e7fd960a5ed6a442a3ff89470f147fbea025ed29ec"
  },
  "kiss/chanel@gold": {
   "name": "כיסא שאנל · זהב",
-  "hash": "952a375b1199014be365ff15fd2245b4e262ad77f83f8b0828eecda8a6c450e7"
+  "hash": "b9c329c180b0e011d6b6acabe682e2e96068d163b927122fea086bbd5848974d"
  },
  "kiss/chanel@white": {
   "name": "כיסא שאנל · לבן",
-  "hash": "b42c0721777b1af6d1b1630a72a31ca17083fc3546c4c213e5d339f7c0fe3a37"
+  "hash": "275d5ef98b9c088135dad0cb1a1a6ca8b69a116a7a5e8c1050107a4ce48828d4"
  },
  "kiss/chiavari-white-cane@white": {
   "name": "כיסא צ׳יברי עץ לבן גב רשת · לבן",
@@ -561,7 +561,7 @@
  },
  "kiss/diamond@wood": {
   "name": "כיסא עץ דיימונד · עץ",
-  "hash": "65bdde8e9f5596914e7e37fba30e205d784a182e8e0d2a0e1038df0b9b269585"
+  "hash": "f402a2795b2e8839dbac452a682361c7e32f5443d30ea7d1cd3e8f9c272de517"
  },
  "kiss/ixim@black": {
   "name": "כיסא איקסים · שחור",
@@ -737,19 +737,19 @@
  },
  "kiss/venezia@black": {
   "name": "כיסא ונציה · שחור",
-  "hash": "1ca8180f77d52df6331c08e831703bcf82de03c44f7af91394f17371c06552ba"
+  "hash": "29d371b0df5ba115e17ed941766e15104a28551add550edb102db2aebd9fa273"
  },
  "kiss/venezia@clear": {
   "name": "כיסא ונציה · שקוף",
-  "hash": "fa001142c3887cd493c99c2e97930a36f601255f9ac8974fa2ce58fc4aac0ab7"
+  "hash": "b2fe0768c202eaa57368b1485a9926575de77a4562fdfa5c0afe023119a5c61a"
  },
  "kiss/venezia@gold": {
   "name": "כיסא ונציה · זהב",
-  "hash": "7ec330fb7faa145b028f603053568f13fd653cb21164b8515d3eb577fb0a42c6"
+  "hash": "72caf329a228a9e44df54747e323c7aa2bca7c2482dbb4a003c123ab4ff0c4fc"
  },
  "kiss/venezia@white": {
   "name": "כיסא ונציה · לבן",
-  "hash": "863b7be9b7ae4ee434b7abd19c5e6ac628eb7dd6a4c0b48f505487046af97b31"
+  "hash": "54521c98c0de3304842156b0cb183ee64750772622ca6f661f1ffc991897b030"
  },
  "kiss/versailles@wood": {
   "name": "כיסא עץ מתקפל ורסאי · עץ",
@@ -757,7 +757,7 @@
  },
  "kiss/vienna@white": {
   "name": "כיסא וינה · לבן",
-  "hash": "d1335e95a8decef2e77cd6696510c557e943489b5d89fb2628697bca7c836a83"
+  "hash": "021404fff3cc94bfbe247a0c79adc9e9cbaa8d53595c8dc8d4c77504ec21430e"
  },
  "kiss/viking@rubbed": {
   "name": "כיסא ויקינג עץ משופשף · עץ משופשף",
