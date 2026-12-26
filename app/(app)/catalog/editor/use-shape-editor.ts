@@ -118,7 +118,20 @@ export function useShapeEditor(
   // was pressed), and the close a click along another shape made — which shapes an איחוד replaces.
   const [unionPick, setUnionPick] = useState<boolean | null>(null);
   const [drawFlipAt, setDrawFlipAt] = useState<number | null>(null);
-  const [joined, setJoined] = useState<{ onId: string; viaIds: string[] } | null>(null);
+  const [joined, setJoined] = useState<{ onId: string; viaIds: string[]; outline: readonly Point[] } | null>(null);
+  // …which stands only while the close that made it does: tied to that history entry by its outline
+  // (storeHolds), so Ctrl+Z back into the drawing drops it, Ctrl+Y brings it back, and a later plain
+  // close (Enter) or a fresh drawing after Escape never inherits it.
+  const joinedNow = joined && partEd.mode !== "draw" && partEd.holds(joined.outline) ? joined : null;
+  /** The shape an איחוד keeps (null: no איחוד): the item's BASE when it is among the shapes joined —
+   *  the base never moves out from under the item (SH-8) — else the shape the drawing started on. */
+  const unionKeeper = (): ShapePart | null => {
+    if (!joinedNow || !drawingPart) return null;
+    const on = shapes.find((p) => p.id === joinedNow.onId);
+    if (!on) return null;
+    const base = shapes[0];
+    return base && (base.id === drawingPart.id || joinedNow.viaIds.includes(base.id) || base.id === on.id) ? base : on;
+  };
   // תלת־ממד · תוכנית · חזית · צד (lib/catalog/editor-tree.ts, lib/element/elevation.ts). The side
   // views' canvas is mounted on the first visit and then kept — hidden while another view shows — so
   // the room under it compiles once; the plan's canvas is kept too, its view where the designer left it.
@@ -401,12 +414,14 @@ export function useShapeEditor(
       arc: undefined,
       ring: undefined,
     };
-    // An איחוד (spec §3): ONE shape in place of the shapes joined — the one the drawing started on,
-    // with its list position, colours, texture and height (first in the list, it is the base).
-    const union = joined && partEd.mode !== "draw" ? shapes.find((p) => p.id === joined.onId) : undefined;
-    if (union && joined) {
-      const grown: ShapePart = { ...union, ...drawnShape, open: undefined, hollow: undefined, infill: undefined, faceTurnDeg: undefined };
-      return shapes.filter((p) => p.id !== drawingPart.id && !joined.viaIds.includes(p.id)).map((p) => (p.id === union.id ? grown : p));
+    // An איחוד (spec §3): ONE shape in place of the shapes joined — unionKeeper's, with its id, list
+    // place, colours, texture and height, taking the grown outline; the band, infill and face turn
+    // belonged to its old outline. The rest of the shapes joined (and the drawing) are gone.
+    const keeper = unionKeeper();
+    if (keeper && joinedNow) {
+      const gone = new Set([drawingPart.id, joinedNow.onId, ...joinedNow.viaIds]);
+      const grown: ShapePart = { ...keeper, ...drawnShape, open: undefined, hollow: undefined, infill: undefined, faceTurnDeg: undefined };
+      return shapes.filter((p) => p.id === keeper.id || !gone.has(p.id)).map((p) => (p.id === keeper.id ? grown : p));
     }
     const old = shapes.find((p) => p.id === drawingPart.id);
     if (!old) return [...shapes, { id: drawingPart.id, ...drawnShape }];
@@ -426,8 +441,8 @@ export function useShapeEditor(
       return;
     }
     setDrawingPart(null);
-    // An איחוד keeps the shape it started on: that one is selected.
-    const kept = joined && partEd.mode !== "draw" ? joined.onId : id;
+    // An איחוד: the shape it kept is selected.
+    const kept = unionKeeper()?.id ?? id;
     setJoined(null);
     // Redrawn: its blocked seat sides are read off where its sides now are (SH-13).
     if (next !== shapes) editShapes(() => next, kept);
@@ -474,7 +489,7 @@ export function useShapeEditor(
       return;
     }
     partEd.closeWith(close.outline, curvedEdges(close));
-    setJoined(drawUnion ? { onId: close.on.id, viaIds: close.via.map((t) => t.id) } : null);
+    setJoined(drawUnion ? { onId: close.on.id, viaIds: close.via.map((t) => t.id), outline: close.outline } : null);
     setDrawFlipAt(null);
   };
   /** The close a click at `p` would make, for the canvas to draw dashed (null: none). */
@@ -542,7 +557,8 @@ export function useShapeEditor(
       },
     };
   };
-  const shown = shapes.filter((p) => p.id !== drawingPart?.id);
+  // Once an איחוד's close is made, the shapes it joins are drawn as the one outline being edited.
+  const shown = shapes.filter((p) => p.id !== drawingPart?.id && !(joinedNow && (p.id === joinedNow.onId || joinedNow.viaIds.includes(p.id))));
   const features = shown.map(featureOf);
 
   const marquee = (box: { minX: number; minY: number; maxX: number; maxY: number }, _additive: boolean, mode: MarqueeMode) => {
