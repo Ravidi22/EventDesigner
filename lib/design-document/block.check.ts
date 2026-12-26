@@ -374,10 +374,32 @@ const apart7 = unionsFor([member("a", r24, { x: 0, y: 9000 }), member("b", r24, 
 want(apart7.o === null && apart7.unions === 1, `two tables 7 mm apart: no outline, one union (${apart7.unions})`);
 const third = unionsFor([member("a", r24, { x: 0, y: 11000 }), member("b", r24, { x: 2400, y: 11000 }), member("c", r24, { x: 4807, y: 11000 })]);
 want(third.o === null && third.unions === 1, `a pair flush and a third 7 mm off: no outline, one union (${third.unions})`);
-const slipped = unionsFor([member("a", r24, { x: 0, y: 13000 }), member("b", r24, { x: 2400, y: 13000 }, 0.5)]);
-want(slipped.o !== null && slipped.unions > 1, `…while a pair turned 0.5° is asked again, and is one outline (${slipped.unions} unions)`);
+// 0.4°, not the 0.5° above: the outline cache is keyed in the block's own frame, so the same pair
+// anywhere in the room is the same key, and would ask for nothing.
+const slipped = unionsFor([member("a", r24, { x: 0, y: 13000 }), member("b", r24, { x: 2400, y: 13000 }, 0.4)]);
+want(slipped.o !== null && slipped.unions > 1, `…while a pair turned 0.4° is asked again, and is one outline (${slipped.unions} unions)`);
 const roundOver = unionsFor([member("r", round(1500), { x: 756.3, y: 15012.9 }), member("a", r24, { x: 2701.1, y: 15000 })]);
 want(roundOver.o !== null && roundOver.unions > 1, `…and a round 5 mm over a table's end, one wall between them (${roundOver.unions} unions)`);
+
+// A whole block DRAGGED asks for its outline once, not once a frame (#138's re-check: a 6×5 grid pushed
+// together by hand makes no outline, a void inside, and paid for every retry on every frame, 130 to
+// 200 ms against master's 5). Every frame moves each member by the same step; the cache is keyed in
+// the block's own frame, to a thousandth of a mm, so the frames are one key. A whole block TURNED
+// about a point is the same frame too.
+let lcg = 7;
+const jitter = () => (lcg = (lcg * 16807) % 2147483647) / 2147483647;
+const handGrid = Array.from({ length: 30 }, (_, k) => member(`h${k}`, r24, { x: (k % 6) * 2400 + jitter() * 4, y: 30000 + Math.floor(k / 6) * 1200 + jitter() * 4 }, (jitter() * 2 - 1) * 0.6));
+const dragged = (step: (p: Point, f: number) => Point, turn: (f: number) => number) => {
+  const first = unionsFor(handGrid.map((m) => ({ ...m, position: step(m.position, 0), rotation: m.rotation + turn(0) })));
+  let after = 0;
+  for (let f = 1; f < 20; f++) after += unionsFor(handGrid.map((m) => ({ ...m, position: step(m.position, f), rotation: m.rotation + turn(f) }))).unions;
+  return { first, after };
+};
+const drag = dragged((p, f) => ({ x: p.x + f * 13.7 + 0.31, y: p.y + f * 5.3 + 0.17 }), () => 0);
+want(drag.first.o === null && drag.first.unions >= 1, `a 6×5 grid pushed together by hand: no outline (${drag.first.unions} unions on the first frame)`);
+want(drag.after === 0, `…dragged whole for 20 frames: no union after the first (${drag.after})`);
+const spun = dragged((p, f) => about({ x: 6000, y: 32400 }, f * 4.5, p), (f) => f * 4.5);
+want(spun.after === 0, `…turned whole, a few degrees a frame: no union after the first (${spun.after})`);
 
 // Pulled 7 mm APART (not out of line) they are two tables again — the near-miss repair joins what
 // overlaps or touches, never what stands apart.

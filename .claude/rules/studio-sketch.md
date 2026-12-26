@@ -11,7 +11,7 @@ paths:
 
 # The studio sketch — shell, tables, dressing, hanging
 
-Short form: the reasoning, history and "how it breaks" are in `docs/decisions/studio-sketch.md` under the same bold title: read it before changing the code.
+Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title; read it first.
 
 - **THE SHELL (2026-11-09, the user's claude.ai/design board "Studio + Halls - Anatomy"; spec docs/superpowers/specs/2026-11-09-studio-halls-shell-design.md, top bar option 1b — "everything floats").** No header, no document ⋯, never a venue chip.
   - `Inspector` (inspector.tsx) is rendered TWICE from ONE `inspectorProps` object (`part="bar"`, `part="groups"`); a new prop needs a home in the bar, a group or the ⋯.
@@ -31,12 +31,12 @@ Short form: the reasoning, history and "how it breaks" are in `docs/decisions/st
 
 - **Multi-select on the sketch:** the rubber-band takes what it TOUCHES; the hall editor still encloses.
 
-- **The hall pass draws furniture only** (`shownInPass` in studio-screen; `categoryInPass`, lib/catalog/categories.ts). The rest, and anything on a table or a banquette, stays in the document but off the canvas, Ctrl+A and clearance. A rug is the hall pass's (the user asked): add a category to `HALL_PASS_CATEGORIES`, not a group.
+- **The hall pass draws furniture only** (`shownInPass`; `categoryInPass`, lib/catalog/categories.ts). The rest, and anything on a table or a banquette, stays in the document but off the canvas, Ctrl+A and clearance. A rug is the hall pass's (the user asked): add a category to `HALL_PASS_CATEGORIES`, not a group.
 
 - **Table numbers on the sketch depend on the pass (`CanvasStage.showTableNumbers`).** Numbering reads the numbers the plan SHOWS (`shownNumbers`, `nextTableNumber`, `tableLabel`; lib/design-document/groups.ts), never raw `t.number`. `DesignTable.unnumbered` is a table without a number. Gaps between tables are edge to edge, WITHOUT the chairs.
   - **A reserve table is named R and seats apart (EVE-175).** Also `unnumbered`; named only by `reserveLabels`; seats in `seatCount().reserve`, not `total`; packed as any table.
 
-- **A block of tables is seated round its REAL shape, in its own frame (`lib/design-document/block.ts`, `check:block`; `tableBlock` in components/footprint-shape.tsx).** `blockFrame` puts the members in the frame of the FIRST member's facing, `blockedSides` carried by index; `blockSeats` lays the ring, never a world-axis bounding box.
+- **A block of tables is seated round its REAL shape, in its own frame (`lib/design-document/block.ts`, `check:block`; `tableBlock` in components/footprint-shape.tsx).** `blockFrame`: the FIRST member's facing, `blockedSides` by index; `blockSeats` lays the ring, never a world-axis box.
 
 - **Items on a table have real places (`lib/design-document/dressing.ts`, `check:dressing`).** `Placement.position` on a table item is an offset in the TABLE'S OWN FRAME (before turn and mirror), read only when `DesignTable.arranged` is set; otherwise `autoLayout` places it. Read positions only through `dressingSpots`. A drag or arrange sends EVERY item's place in one `arrangeDressing`.
 
@@ -55,26 +55,26 @@ Short form: the reasoning, history and "how it breaks" are in `docs/decisions/st
   - Focus mode is sealed: a drop lands only on the dressed tables. `pasteInto` never moves a table-frame offset.
   - A proposal's member changes are decided WHOLE (`blockOfChange`, `check:delta`). Ungrouping returns the members' own numbers (deliberate).
   - `batch()` pushes ONE undo entry, and only if something changed. Clips let go of groups of one (`wholeGroups` in clipboard.ts); `pruneGroups` drops stray ids.
-  - **A block dressed alike wears ONE cloth (EVE-131)**: `blockCloth`/`blockClothOf`, drawn once over `blockOutline`; members draw no fall or crease. Drawing only; covers stay per table.
+  - **A block dressed alike wears ONE cloth (EVE-131)**: `blockCloth`/`blockClothOf`, drawn once over `blockOutline`, members draw no fall or crease. Drawing only; covers stay per table.
   - A קאנט: ONE band round `blockOutline`, metres billed once (`kantRunIn`, EVE-160); `toggleKantSide`.
-  - **A block a little out of true is ONE outline (EVE-188)**: `tablesAsOne`.
+  - **A block a little out of true is ONE outline (EVE-188)**: slits under 30 mm close on every union (`tablesAsOne`); `strictSeams` never for stages or rugs.
 
 - **Where a design item lands is decided by what is UNDER the pointer, before any snap (2026-10-17, the user: "when dragging a design it snaps to another table / also when clicking").** `CarriedItem.landing` (`landingOf`, drag-payload.ts): "table"/"wall"/"hang" items reach `dropProduct` and the armed click at the RAW point. Table hit-tests use the drawn outline (`pointOnTable`/`tableUnder`), not the stored size. Nothing snaps before 10px of travel. A press on an item on a table drags the TABLE.
   - A chandelier takes the pointer by its whole body only when selected or its plane is active (`grabbable`); else a press drags the table under it.
 
 - **The catalog drawer opens over the sketch to EDIT, not only to add (2026-10-17, the user: "so I will not need to exit & edit and then come back").** The studio passes no `ProductDrawer.onDelete`. In the meeting (`internal={false}`) price, supplier and stock stay untouched in the draft.
 
-- **Ceiling items are measured from their hang point (`lib/studio/hang.ts`, `check:hang`).** The hang point is the item's visual centre, its target the smallest thing under it (`hangTargetsOf`, shared by sketch and print). `Placement.hangHeightMm` is a rigging fact: quote, packing and procurement never read it. Keep zone edges in `hangWalls`.
+- **Ceiling items are measured from their hang point (`lib/studio/hang.ts`, `check:hang`).** The hang point is the item's visual centre, its target the smallest thing under it (`hangTargetsOf`, sketch and print). `Placement.hangHeightMm` is a rigging fact: quote, packing and procurement never read it. Keep zone edges in `hangWalls`.
 
-- **A ceiling item is hung OVER a table (`Placement.over`, 2026-10-16), and the table carries it.** Its `position` is STILL a room point; `apply()` in actions.ts runs `settleHung` after every action (`lib/studio/hang-over.ts`, `check:hang-over`) unless the action placed the item itself. Keep PlacementNode's halo fill: it takes the pointer. `adoptHung` is the one edit made at load.
+- **A ceiling item is hung OVER a table (`Placement.over`, 2026-10-16), and the table carries it.** Its `position` is STILL a room point; `apply()` runs `settleHung` after every action (`lib/studio/hang-over.ts`, `check:hang-over`) unless the action placed the item itself. Keep PlacementNode's halo fill: it takes the pointer. `adoptHung` is the one edit made at load.
   - `removeTable` unlinks (the item stays, free); the clipboard copies a table's ceiling with it and remaps `over`.
 
 - **Things are spread along a table's SPINE (`lib/studio/spine.ts`, `check:spine`).** `footprintSpine(f)` is derived from the drawing, never a second spine field on a row. Every run of pendants goes through `layHung`.
-  - A BLOCK's run goes through its MEMBERS, never its outline's ridge (`blockSkeleton`, block.ts, `check:block`; EVE-120): spine + ARMS, shared by `alongRuns`/`runsParam`. A block's `TableBox` comes only from `blockTableBox` (arms only when `fromMembers`).
+  - A BLOCK's run goes through its MEMBERS, never its outline's ridge (`blockSkeleton`, block.ts, `check:block`; EVE-120): spine + ARMS (a T, a cross; Ravid: "every arm"), shared by `alongRuns`/`runsParam`. A block's `TableBox` comes only from `blockTableBox` (arms only when `fromMembers`).
 
 - **Venue features move in a sketch only when `featureMovable(f)`** (`StructureFeature.movable`; absent = bars and stages). Fixed features take no pointer and ignore a stored `doc.features` offset. Never write a sketch's move back to the venue.
 
-- **A block of chairs in rows is ONE placement of a real chair (`Placement.rows`, `lib/design-document/chair-rows.ts`, `check:chair-rows`; 2026-10-17, the user: "add chairs like this for the canopy — rows of chairs, the rows and how many in a row editable").** The count is `quantity`: `setChairRows` writes `rows` AND `quantity = rows × perRow`, never `rows` without the count. Deliberately NOT in the seating readout nor the quote's chairs section.
+- **A block of chairs in rows is ONE placement of a real chair (`Placement.rows`, `lib/design-document/chair-rows.ts`, `check:chair-rows`; 2026-10-17, the user: "add chairs like this for the canopy — rows of chairs, the rows and how many in a row editable").** `setChairRows` writes `rows` AND `quantity = rows × perRow`, never one without the other. Deliberately NOT in the seating readout nor the quote's chairs section.
 
 - **The evaluation notes round (2026-11-30; spec docs/superpowers/specs/2026-11-30-eval-notes-design.md, plan …/plans/2026-11-30-eval-notes.md; Ravid's five notes after a test evaluation).**
   - Arrows move the SELECTION (`arrowDelta`, lib/studio/nudge.ts, `check:nudge`: 10cm, Shift 50cm, Alt 1cm, screen direction).
@@ -84,4 +84,4 @@ Short form: the reasoning, history and "how it breaks" are in `docs/decisions/st
 
 - **A composite placed on the sketch is ONE thing until ״פירוק״ (EVE-125; `lib/design-document/composites.ts`, `check:composites`).**
   - `doc.composites` + `compositeId` on the members, never a `DesignGroup` (a member keeps its block's `groupId`). An item on a table is never tagged; it rides its table.
-  - `expandToGroups` pulls composites; `soleCompositeId`'s bar comes before a group's; `uncomposite` is one undo entry; `apply` prunes an emptied one. Never regrouped (`regroupsComposite` in the reducer; `groupAny` hints). Table sets are never tagged.
+  - `expandToGroups` pulls composites; `soleCompositeId`'s bar comes before a group's; `uncomposite` is one undo entry; `apply` prunes an emptied one. Never regrouped (`regroupsComposite`; `groupAny` hints). Table sets are never tagged.

@@ -161,12 +161,21 @@ export function blockSeats(block: BlockFrame, count: number, chair?: ChairSize):
 export type OneShape = { footprint: Footprint; at: Point };
 const outlineCache = new Map<string, OneShape | null>();
 
+/** A cache key for what is drawn in the block's OWN frame, to a thousandth of a mm (and of a degree).
+ *  That frame is already centred on the block's box and turned to its facing, so a whole block
+ *  dragged or turned gives the same numbers every frame but for the last bits: each frame moves every
+ *  member by one step, and the box's centre comes off again, a few 1e-9 mm apart from the frame
+ *  before. Keyed on the raw numbers, every frame of a drag missed, and a block that makes NO outline
+ *  paid for the retries every frame: a 6×5 grid pushed together by hand, 5 ms a frame on master,
+ *  130 to 200 ms on #138's first rounds (its re-check). Rounded, a drag computes once and reuses it. */
+const frameKey = (v: unknown) => JSON.stringify(v, (_, n: unknown) => (typeof n === "number" ? Math.round(n * 1000) / 1000 : n));
+
 /** The members as one shape, and where its box centre is in the block's frame (a footprint is drawn
  *  about its own box centre; the union's is the block's to within the curves' sampling). */
 function oneShape(block: BlockFrame): OneShape | null {
   const f = block.footprint;
   if (f.kind !== "multi") return { footprint: f, at: { x: 0, y: 0 } };
-  const key = JSON.stringify(f);
+  const key = frameKey(f);
   if (outlineCache.has(key)) return outlineCache.get(key)!;
   const rings = f.parts.map(flatRing).filter((r) => r.length >= 3);
   const u = rings.length === 1 ? { outline: rings[0] } : tablesAsOne(rings);
@@ -381,19 +390,27 @@ function slitFillers(rings: readonly Point[][], walls: readonly Wall[]): Point[]
 }
 
 /** Close every slit left in the outline (see above): its pocket replaced by the line across its
- *  mouth, the narrowest first, again until none is left — every one: a row of twenty with every other
- *  table turned has nineteen (a cap of 8 left the rest, #138's review). Each close drops the pocket's
- *  points, so there are never more passes than the outline has points. An outline with no slit comes
- *  back as it was. The outline runs counter-clockwise (unionShapes), so a pocket outside it runs
- *  clockwise. */
+ *  mouth, every one: a row of twenty with every other table turned has nineteen (a cap of 8 left the
+ *  rest, #138's review). A pass finds each convex corner's narrowest slit and closes them all at once,
+ *  the narrowest first and then every other one whose stretch of the outline shares no point with one
+ *  taken; the rest wait for the next pass. One slit a pass, with the whole outline searched again
+ *  after each, grew with the cube of the count (64 slits took 554 ms against master's 53; #138's
+ *  re-check). Each close takes away a concave point, its pocket's deepest (the count of points need
+ *  not fall: a 20-row outline has 99 before and after, the mouth's far end coming in), and the passes
+ *  are capped at the outline's own length. An outline with no slit comes back as it was. The outline
+ *  runs counter-clockwise (unionShapes), so a pocket outside it runs clockwise. */
 function closeNotches(outline: Point[], rings: readonly Point[][], walls: readonly Wall[]): Point[] {
   let ring = outline;
   for (let pass = 0; pass < outline.length; pass++) {
     const n = ring.length;
-    let best: { d: number; i: number; j: number; q: Point; forward: boolean } | null = null;
+    // Each slit as the stretch of the ring it replaces: from s to e (both kept), [ring[s], q] in
+    // between. Forward (the pocket runs from the corner on to edge j): s = the corner, e = j's end.
+    // Back (from edge j round to the corner): s = j's start, e = the corner.
+    const found: { d: number; s: number; e: number; q: Point; corner: number }[] = [];
     for (let i = 0; i < n; i++) {
       if (turnAt(ring, i) < CORNER) continue; // only a convex corner opens one (the walls below refuse any other; this keeps a round's points cheap)
       const p = ring[i];
+      let best: { d: number; j: number; q: Point; forward: boolean } | null = null;
       for (let j = 0; j < n; j++) {
         if (j === i || (j + 1) % n === i || j === (i - 1 + n) % n) continue;
         const q = nearestOn(p, ring[j], ring[(j + 1) % n]);
@@ -419,18 +436,47 @@ function closeNotches(outline: Point[], rings: readonly Point[][], walls: readon
         const one = wallUnder(walls, from, apex);
         const two = wallUnder(walls, apex, to);
         if (one < 0 || two < 0 || one === two) continue;
-        best = { d, i, j, q, forward };
+        best = { d, j, q, forward };
       }
+      if (best) found.push({ d: best.d, s: best.forward ? i : best.j, e: best.forward ? (best.j + 1) % n : i, q: best.q, corner: i });
     }
-    if (!best) break;
-    const { i, j, q, forward } = best;
+    if (!found.length) break;
+    // The narrowest first, then every slit whose stretch (s to e, both ends included) is apart from
+    // every one taken: closing one never moves another's points.
+    found.sort((a, b) => a.d - b.d);
+    const used = new Uint8Array(n);
+    const taken = new Map<number, { e: number; q: Point }>();
+    let widest = found[0];
+    for (const f of found) {
+      let free = true;
+      for (let k = f.s; ; k = (k + 1) % n) {
+        if (used[k]) free = false;
+        if (!free || k === f.e) break;
+      }
+      if (!free) continue;
+      for (let k = f.s; ; k = (k + 1) % n) {
+        used[k] = 1;
+        if (k === f.e) break;
+      }
+      taken.set(f.s, { e: f.e, q: f.q });
+      widest = f;
+    }
+    // Round the ring once, from the widest slit's corner: each slit taken is [ring[s], q] and on from
+    // its e. That corner first, as one close a pass left it (the outline starts where the last slit
+    // closed, the widest), so a kept side's number is the one it had (block-kant picks sides by it).
     const next: Point[] = [];
-    if (forward) {
-      next.push(ring[i], q); // the corner, across the mouth, then on round from the end of edge j
-      for (let k = (j + 1) % n; k !== i; k = (k + 1) % n) next.push(ring[k]);
-    } else {
-      for (let k = i; k !== (j + 1) % n; k = (k + 1) % n) next.push(ring[k]); // round from the corner to edge j
-      next.push(q);
+    let k = widest.corner;
+    for (let walked = 0; walked < n; ) {
+      const t = taken.get(k);
+      if (t) {
+        next.push(ring[k], t.q);
+        walked += (t.e - k + n) % n;
+        k = t.e;
+      } else {
+        next.push(ring[k]);
+        walked++;
+        k = (k + 1) % n;
+      }
     }
     ring = tidy(next);
   }
@@ -813,7 +859,7 @@ function contactLength(a: Placed, b: Placed): number {
  *  members standing apart. */
 function memberTree(pieces: readonly BlockPiece[]): BlockSkeleton | null {
   if (pieces.length < 2) return null;
-  const key = JSON.stringify(pieces);
+  const key = frameKey(pieces); // the outline's key, and for the same reason (a drag's frames)
   if (skeletonCache.has(key)) return skeletonCache.get(key)!;
   const merged = mergeRects(pieces).map(placePiece);
   const out = merged.length === 1 ? { spine: merged[0].spine, arms: [], fromMembers: true } : buildTree(merged);
