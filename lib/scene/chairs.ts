@@ -651,26 +651,31 @@ function taperedBand(
   frontNormal: Vec3 = vec3(0, 1, 0),
 ): Part {
   const hd = depth / 2;
-  // The section as fractions of the half-width (u) and the half-depth (v).
-  const profile: [number, number][] = [
-    [-1, -0.65],
-    [-0.68, -1],
-    [0.68, -1],
-    [1, -0.65],
-    [1, 0.65],
-    [0.68, 1],
-    [-0.68, 1],
-    [-1, 0.65],
-    [-1, -0.65],
+  // The section: half-width u and half-depth v, its corner chamfers a FIXED size (the stem and the
+  // arms meet with their bevels in line, no step where a narrow band's bevel meets a wide one's).
+  // [u sign, how far the corner is chamfered in from the side (0/1), v sign, the same through it]
+  const profile: [number, number, number, number][] = [
+    [-1, 0, -1, 1],
+    [-1, 1, -1, 0],
+    [1, 1, -1, 0],
+    [1, 0, -1, 1],
+    [1, 0, 1, 1],
+    [1, 1, 1, 0],
+    [-1, 1, 1, 0],
+    [-1, 0, 1, 1],
+    [-1, 0, -1, 1],
   ];
+  const cv = hd * 0.35;
   const pts = closed ? [...centerPts, centerPts[0]] : centerPts;
   const nrms = closed ? [...outNormals, outNormals[0]] : outNormals;
   const ws = closed ? [...widths, widths[0]] : widths;
-  const rows: Vec3[][] = profile.map(([fu, fv]) =>
+  const rows: Vec3[][] = profile.map(([su, iu, sv, iv]) =>
     pts.map((p, i) => {
       const n = nrms[i];
-      const u = (fu * ws[i]) / 2;
-      const v = fv * hd;
+      const hw = ws[i] / 2;
+      const cu = Math.min(hw * 0.32, depth * 0.35);
+      const u = su * (hw - iu * cu);
+      const v = sv * (hd - iv * cv);
       return vec3(p.x + n.x * u + frontNormal.x * v, p.y + n.y * u + frontNormal.y * v, p.z + n.z * u + frontNormal.z * v);
     }),
   );
