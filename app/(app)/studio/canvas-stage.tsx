@@ -120,8 +120,8 @@ import { floorStack, type StackKind } from "@/lib/design-document/stacking";
 import { targetUnder, wallRuns } from "@/lib/studio/hang";
 import { hangCentreOf, hangPointOf, hangTargetsCache, overKeyOf, positionHungAt } from "./hang-targets";
 import { HangAxes, HangTies, type HangAxisGuide } from "./hang-ties";
-import { areaRefusal, closeAlong, landingOrder, lockOnto, reachesJoin, snapJoin, startTarget, tidyOutline, type JoinRef, type TargetHit } from "@/lib/studio/joins";
-import { sketchJoinTargets } from "@/lib/studio/sketch-joins";
+import { areaRefusal, closeAlong, closeJoined, closeTargetsAt, flatCurved, landingOrder, lockOnto, reachesJoin, snapJoin, startTarget, tidyOutline, type JoinRef, type JoinTarget, type TargetHit } from "@/lib/studio/joins";
+import { sketchJoinTargets, stageTarget } from "@/lib/studio/sketch-joins";
 import { namedRoomTargets } from "@/lib/venues/join-targets";
 import { ShowJoin } from "@/components/join-marker";
 
@@ -404,6 +404,7 @@ export function CanvasStage({
   onArea,
   onCancelArea,
   onAreaRefused,
+  stageJoin,
   drawWhat = "stage",
   areaRefDeg,
   areaPreview,
@@ -547,8 +548,12 @@ export function CanvasStage({
   /** …or, for a round stage, a centre and a size (a disc), a box (an oval), or a chord and a side (a
    *  half-round). Absent = corners. */
   areaShape?: AreaShape;
-  /** The area drawn — with the corners a curve runs through, when it was drawn round. */
-  onArea: (polygon: Point[], smooth?: number[]) => void;
+  /** The area drawn — with the corners a curve runs through, when it was drawn round — and, when
+   *  it closed along another stage (`stageJoin`), which one. */
+  onArea: (polygon: Point[], smooth?: number[], joined?: { stageId: string }) => void;
+  /** A NEW stage's drawing may close along another stage of the sketch (connected drawings §2–§3,
+   *  EVE-205), every one but `except` (the stage being reshaped). Absent: along the rooms only. */
+  stageJoin?: { except?: string };
   onCancelArea: () => void;
   /** An outline that could not be a stage (it crosses itself) — the screen says so. */
   onAreaRefused?: (message: string) => void;
@@ -1100,9 +1105,20 @@ export function CanvasStage({
   /** Every drawing a point lands on (lib/studio/sketch-joins.ts, EVE-155): the rooms, loose walls and
    *  zones, the features as this event arranged them, the stages. Cached per source object. */
   const joinTargetsNow = useCallback(() => sketchJoinTargets(plan.structure, structure, doc.placements, plan.all), [plan.structure, structure, doc.placements, plan.all]);
+  /** The sketch's stages a NEW stage's drawing closes along (EVE-205): every stage but the one being
+   *  reshaped; and those the first corner is ON, asked once per first corner (closeTargetsAt). */
+  const stageJoinOn = !!stageJoin;
+  const stageJoinExcept = stageJoin?.except;
+  const stageJoins = useMemo(
+    () => (stageJoinOn ? doc.placements.filter((p) => p.stage && p.id !== stageJoinExcept).map(stageTarget).filter((t): t is JoinTarget => !!t) : []),
+    [stageJoinOn, stageJoinExcept, doc.placements],
+  );
+  const areaFirst = areaPts[0];
+  const stageStarts = useMemo(() => (areaFirst && stageJoins.length ? closeTargetsAt(stageJoins, areaFirst) : []), [areaFirst, stageJoins]);
   const finishArea = useCallback(
-    /** `along`: the outline closed ALONG a room's walls (closeAlong) — taken as it is. */
-    (pts: Point[], along?: { outline: Point[]; smooth: number[] }) => {
+    /** `along`: the outline closed ALONG a room's walls (closeAlong) or another stage (closeJoined,
+     *  `stageId`) — taken as it is. */
+    (pts: Point[], along?: { outline: Point[]; smooth: number[]; stageId?: string }) => {
       if (!along && pts.length < 3) return;
       // A shape that is square to within a few degrees is MADE square — the closing side is the one
       // the designer never draws, and it is the one that comes out 2° off. Not one closed along the
@@ -1128,7 +1144,7 @@ export function CanvasStage({
       setAreaEntry(EMPTY_ENTRY);
       setAreaStart(null);
       setCloseFlip(false);
-      onArea(clean, smooth.length ? smooth : undefined);
+      onArea(clean, smooth.length ? smooth : undefined, along?.stageId ? { stageId: along.stageId } : undefined);
     },
     [onArea, onAreaRefused, walls, drawWhat],
   );
@@ -1223,7 +1239,7 @@ export function CanvasStage({
    *  close (not on that room, back on the first corner, or no corner off the walls yet: D3), and when
    *  finishArea would refuse it (round a partition, or crossing itself): the preview never offers what
    *  the click refuses. `flip`: the other way round from the one Tab has picked. */
-  const closeFor = (land: AreaLanding | null, flip = closeFlip) => {
+  const roomCloseFor = (land: AreaLanding | null, flip = closeFlip) => {
     const hit = land?.hit;
     if (!hit || !land.start || areaPts.length < 2) return null;
     const first = areaPts[0];
@@ -1233,6 +1249,27 @@ export function CanvasStage({
     const { outline } = tidyOutline(roundAll(close.outline));
     return outline.length >= 3 && !areaRefusal(outline, walls) ? close : null;
   };
+  /** The close along the STAGE the drawing started on that a click on this landing makes (EVE-205;
+   *  closeJoined, spec §2): the piece outside it, the smaller way round, its sides following a second
+   *  stage clicked twice in a row (a bridge). Never flipped: the other way round would be a stage on
+   *  top of it, and "הרחבת הבמה" is how to take it in. Only a piece OUTSIDE the stage: one drawn on
+   *  top of it closes nothing, as before. Kept with its refusal, for the click to say. */
+  const stageCloseAt = (land: AreaLanding | null) => {
+    const hit = land?.hit;
+    if (!hit || land.start || !stageStarts.length || areaPts.length < 2) return null;
+    const c = closeJoined(stageJoins, [...areaPts, hit.p], { starts: stageStarts });
+    return c && c.outside ? c : null;
+  };
+  const stageCloseFor = (land: AreaLanding | null) => {
+    const c = stageCloseAt(land);
+    if (!c || c.refusal) return null;
+    const flat = flatCurved(c);
+    const { outline } = tidyOutline(roundAll(flat.outline), flat.smooth);
+    // A grow is offered for ONE stage; a piece that bridged a second is a new stage between them.
+    return outline.length >= 3 && !areaRefusal(outline, walls) ? { outline: flat.outline, smooth: flat.smooth, ...(c.via.length ? {} : { stageId: c.on.id }) } : null;
+  };
+  /** What a click on this landing closes: along the room it started on, else along the stage. */
+  const closeFor = (land: AreaLanding | null, flip = closeFlip) => (land?.start ? roomCloseFor(land, flip) : stageCloseFor(land));
   /** The angle of the wall nearest the first corner, when one stands within 3m; null otherwise. */
   const nearWallDeg = (first: Point): number | null => {
     const near = nearestWall(plan.structure, first);
@@ -1391,7 +1428,7 @@ export function CanvasStage({
           // on the started room's wall, else the straight closing side (EVE-66).
           finishArea(areaPts, closeFor(areaCursor) ?? undefined);
         }
-      } else if (e.key === "Tab" && areaShape === "corners" && (closeFor(areaCursor) || closeFor(areaCursor, !closeFlip))) {
+      } else if (e.key === "Tab" && areaShape === "corners" && (roomCloseFor(areaCursor) || roomCloseFor(areaCursor, !closeFlip))) {
         // The close along the room takes the other way round (EVE-66 D2) — only while one is shown
         // ("Tab להפוך" on the pill), or the other way round could be (this way is refused — a
         // partition in it — and Tab must still bring the other back); otherwise Tab is the page's.
@@ -3481,6 +3518,13 @@ export function CanvasStage({
                         finishArea(areaPts, closing);
                         return;
                       }
+                      // Back on the stage it started on, a close that crosses itself or cuts into a
+                      // stage is refused (DECIDE 5): said, and no corner added.
+                      const refused = stageCloseAt(land)?.refusal;
+                      if (refused) {
+                        onAreaRefused?.(refused === "crossed" ? `הקווים חוצים זה את זה - סמנו את הפינות לפי הסדר, מסביב ${AREA_WORDS[drawWhat].around}` : "קו חדש עובר בתוך במה - הבמה החדשה נסגרת רק מבחוץ");
+                        return;
+                      }
                       const first = areaPts[0];
                       if (areaPts.length >= 3 && (e.detail >= 2 || (first && Math.hypot(p.x - first.x, p.y - first.y) < closeR))) {
                         finishArea(areaPts);
@@ -3530,8 +3574,9 @@ export function CanvasStage({
                   {labels}
                   {/* The canvas's one join marker, over everything (components/join-marker.tsx). Its
                       "Tab להפוך" only while Tab flips: with digits typed, Tab is the box's and goes
-                      to the angle (entryKey), which the side's pill shows as it is typed (EVE-204). */}
-                  <ShowJoin show={ctx.showJoin} hit={hit ?? null} note={hit && along && !entryOpen(areaEntry) ? "Tab להפוך" : undefined} />
+                      to the angle (entryKey), which the side's pill shows as it is typed (EVE-204);
+                      and only on a close along a ROOM: one along a stage never flips (EVE-205). */}
+                  <ShowJoin show={ctx.showJoin} hit={hit ?? null} note={hit && along && areaCursor?.start && !entryOpen(areaEntry) ? "Tab להפוך" : undefined} />
                 </g>
               );
             })()}
