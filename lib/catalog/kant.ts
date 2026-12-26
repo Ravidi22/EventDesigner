@@ -349,30 +349,55 @@ const chord = (s: SideShape) => Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y)
  *  copy every side, 2.5 to 6 times the metres. A chord of a mm or less runs no way at all. */
 const endFor: Match = (a, b) => answers(a, b) || (a.arc !== b.arc && chord(a) > 1 && chord(b) > 1 && apartDeg(wayOf(a), wayOf(b)) <= SAME_WAY_DEG);
 
-/** The one turn of `to`'s list that meets `from`'s side for side, or null (none, or more than one). */
-function turnOnto(from: readonly SideShape[], to: readonly SideShape[], match: Match): number | null {
+/** More than one turn of `to`'s list meets `from`'s: the pass found the two outlines alike in more
+ *  ways than one, and no looser pass may then pick one of them (PR #140's second re-check). */
+const SEVERAL = "several";
+
+/** The one turn of `to`'s list that meets `from`'s side for side, null for none, SEVERAL for more. */
+function turnOnto(from: readonly SideShape[], to: readonly SideShape[], match: Match): number | null | typeof SEVERAL {
   const n = from.length;
   if (n !== to.length) return null;
   const turns = Array.from({ length: n }, (_, r) => r).filter((r) => from.every((s, i) => match(s, to[(i + r) % n])));
-  return turns.length === 1 ? turns[0] : null;
+  return turns.length === 1 ? turns[0] : turns.length ? SEVERAL : null;
 }
 
+/** How far round, degrees, two straight sides turn for an arc between them to be their CORNER in the
+ *  last pass: a round set into an L's or a T's inner corner, or over a row's outer corner, turns the
+ *  outline a quarter. A round END turns it half round, and is an end (`endFor`). */
+const CORNER_TURN_DEG = [45, 135] as const;
+
 /** The list with near-collinear straight sides read as one (NEAR_DEG, STEP_MM), still in order round.
- *  With `ends` (the last pass), also a straight side, an arc and a straight side whose two straights
- *  run NEAR_DEG or less apart: a table's end with a round over it (its middle 10 mm in, or kissing),
- *  the end on either side of the round. One straight end there, from the first's start to the last's
- *  end. */
+ *  With `ends` (the last pass), also:
+ *  - a straight side, an arc and a straight side whose two straights run NEAR_DEG or less apart: a
+ *    table's end with a round over it (its middle 10 mm in, or kissing), the end on either side of
+ *    the round. One straight end there, from the first's start to the last's end. The two
+ *    straights' lines may stand any distance apart: a Z (a 30 cm step) with a round over each of its
+ *    two steps reads as a row, and its front carries onto a plain row's front as master carried it
+ *    (by where the sides lay). Held to STEP_MM, as a step with no round is, that copy ran every side,
+ *    12 m against 4.8 (PR #140's second re-check);
+ *  - an arc between two straights that turn a corner (CORNER_TURN_DEG) is part of that corner, and is
+ *    dropped: a round in an L's inner corner, or over a row's outer corner, leaves the plain shape's
+ *    sides. Its own sides answer nothing, and are answered by nothing. */
 function asOne(list: readonly SideShape[], ends = false): SideShape[] {
   let out = [...list];
   const near = (a: SideShape, b: SideShape) => !a.arc && !b.arc && apartDeg(wayOf(a), wayOf(b)) <= NEAR_DEG;
+  const corner = (a: SideShape, b: SideShape, c: SideShape) => {
+    const turned = apartDeg(wayOf(a), wayOf(c));
+    return b.arc && !a.arc && !c.arc && turned >= CORNER_TURN_DEG[0] && turned <= CORNER_TURN_DEG[1];
+  };
   for (let changed = true; changed && out.length > 2; ) {
     changed = false;
     const n = out.length;
     for (let i = 0; i < n && !changed; i++) {
       const [a, b, c] = [out[i], out[(i + 1) % n], out[(i + 2) % n]];
+      const turned = [...out.slice(i), ...out.slice(0, i)];
+      if (ends && n > 3 && corner(a, b, c)) {
+        out = [a, ...turned.slice(2)];
+        changed = true;
+        continue;
+      }
       const k = near(a, b) ? 2 : n > 3 && !b.arc && b.len <= STEP_MM && near(a, c) ? 3 : ends && n > 3 && b.arc && near(a, c) ? 3 : 0;
       if (!k) continue;
-      const turned = [...out.slice(i), ...out.slice(0, i)];
       const joined = turned.slice(0, k);
       out = [
         { sides: joined.flatMap((x) => x.sides), from: joined[0].from, to: joined[k - 1].to, turn: 0, len: joined.reduce((m, x) => m + x.len, 0), arc: false },
@@ -392,22 +417,32 @@ function asOne(list: readonly SideShape[], ends = false): SideShape[] {
  *  that, near-collinear straight sides are read as one on both (`asOne`), so a row with a table turned
  *  a degree or two answers a straight row: its front, both fronts and the step between. Failing that
  *  too, a round END answers a straight one (`endFor`, a straight side, an arc and a straight side read
- *  as one end): a row with round ends onto a plain row and back, front onto front, arc onto end. Null
- *  when none meets. Every side of `to` is answered, in order (EVE-190: where a block's pick may go). */
+ *  as one end): a row with round ends onto a plain row and back, front onto front, arc onto end; and a
+ *  round in a corner is part of the corner (an L with a round in its inner corner answers a plain L).
+ *  Null when none meets, and when a pass finds more than one turn (SEVERAL: no looser pass then
+ *  chooses). Every side of `to` is answered, in order, but a corner's round (EVE-190: where a block's
+ *  pick may go); a side of `from` that is a corner's round answers nothing (`[]`). */
 export function kantSideMap(from: KantTable, to: KantTable): number[][] | null {
   const a = sideShapes(from);
   const b = sideShapes(to);
   if (!a || !b || a.length < 2) return null;
-  const mapped = (s: readonly SideShape[], t: readonly SideShape[], match: Match) => {
+  const passes: [readonly SideShape[], readonly SideShape[], Match][] = [
+    [a, b, answers],
+    [asOne(a), asOne(b), answers],
+    [asOne(a, true), asOne(b, true), endFor],
+  ];
+  for (const [s, t, match] of passes) {
     const r = turnOnto(s, t, match);
-    if (r === null) return null;
+    // Alike in several ways: a looser pass must not choose one (PR #140's second re-check).
+    if (r === SEVERAL) return null;
+    if (r === null) continue;
     const out: number[][] = Array.from({ length: a.length }, () => []);
     s.forEach((x, i) => {
       for (const id of x.sides) out[id] = [...t[(i + r) % t.length].sides].sort((p, q) => p - q);
     });
     return out;
-  };
-  return mapped(a, b, answers) ?? mapped(asOne(a), asOne(b), answers) ?? mapped(asOne(a, true), asOne(b, true), endFor);
+  }
+  return null;
 }
 
 /** How near, mm, a side of the outline must lie to a table's own side to run along it. */
