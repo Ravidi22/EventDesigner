@@ -457,55 +457,55 @@
  },
  "kiss/belmond-boucle@black": {
   "name": "כיסא בלמונד בוקלה · שחור",
-  "hash": "6f7903cc2a0593ffdeb8b8588596d861dc88ef8ed0cf47ee15462e45b80f01e0"
+  "hash": "9adf3b5433ec287886ced71dff9b3edcb925fa523610c74594f251c061397bda"
  },
  "kiss/belmond-boucle@mocha": {
   "name": "כיסא בלמונד בוקלה · מוקה",
-  "hash": "241e5577d33cc8565c8eeecea9dc6c5a6fddd4918f652ca933702c83a84a1977"
+  "hash": "60c3b16847fa5eefe2a75dfcc99f95d7e9edebb3779fe0ddf20540ac94db4201"
  },
  "kiss/belmond-boucle@white": {
   "name": "כיסא בלמונד בוקלה · לבן",
-  "hash": "7dce3a20805dd041b51e04d3d9ce9c993ed0d97b1e38ef31eb505727413dc257"
+  "hash": "5b3430c6c4d169976d0de73192675f07564c020779e592f8aa1506ca88cfcd78"
  },
  "kiss/belmond@black-black": {
   "name": "כיסא בלמונד · מסגרת שחורה · קטיפה שחורה",
-  "hash": "258c714a2ab890103861e09a020142c7a12c986bfd05695a3ab82bd16f6501be"
+  "hash": "9e5efc3ca407057d68335b71588527b5cdfd3c5b4649756144768048cad88322"
  },
  "kiss/belmond@black-green": {
   "name": "כיסא בלמונד · מסגרת שחורה · קטיפה ירוקה",
-  "hash": "9ce74b5c018eee37feb21db27595e8f30ac98a5e8ba3b830cfe2cc4aeda823b9"
+  "hash": "a3e831941f98170785da9e229f2e9e76fb350e9afb5dc494554a9c717498f852"
  },
  "kiss/belmond@gold-black": {
   "name": "כיסא בלמונד · מסגרת זהב · קטיפה שחורה",
-  "hash": "5496c3b4ebe9eb3e4b5c1150db167164328d07507bfdd62dfd746285b35e0fdf"
+  "hash": "e54dafcaf080cf59919b22c66b51537391df8727177d0a7a0004a4d47e201ba0"
  },
  "kiss/belmond@gold-burgundy": {
   "name": "כיסא בלמונד · מסגרת זהב · קטיפה בורדו",
-  "hash": "76a98b99fce756caa8cea1b33078f199aff9e4c3dd1aea0c37590789ce3d0305"
+  "hash": "62c1089367be15c950ac65ceffaa3314db6e0035c9a4b264aabc9df62d536773"
  },
  "kiss/belmond@gold-lightblue": {
   "name": "כיסא בלמונד · מסגרת זהב · קטיפה תכלת",
-  "hash": "da77df1901a3f488ffccff306fb76ad9867625e5aa597b3ca20f13c4a1120bd3"
+  "hash": "e2b6eb9c433c649819ea260dd2d4fcda7b08fe996b82666c24ca006001c84c60"
  },
  "kiss/belmond@gold-white": {
   "name": "כיסא בלמונד · מסגרת זהב · קטיפה לבנה",
-  "hash": "5698002da713c738ee6d750a400cb583d5fcde67ec2e9cc30d51fd3e0d01060c"
+  "hash": "4a12dd40b14c1637bc64317ce676253f1e3de7fa73d7d710c0ff638b0174b8af"
  },
  "kiss/belmond@white-blue": {
   "name": "כיסא בלמונד · מסגרת לבנה · קטיפה כחולה",
-  "hash": "08cc61e17cacb91107bcbbce5c3db294e99518f3bc8e7a27d7b5d66729091ef5"
+  "hash": "88d872e6d5b5e86992f1d1218cebffead3d21f4946eea1c314db9d918b39bc0f"
  },
  "kiss/belmond@white-green": {
   "name": "כיסא בלמונד · מסגרת לבנה · קטיפה ירוקה",
-  "hash": "4441f5384e11bbd5d2b75a971e4e25e3d6c5be8b2df90ff622b7ff1817250b47"
+  "hash": "b5f258cb5978aba5f33e6fbc1193f720be76158c03a80fc09c0263fb5e956314"
  },
  "kiss/belmond@white-lightblue": {
   "name": "כיסא בלמונד · מסגרת לבנה · קטיפה תכלת",
-  "hash": "4038a0fe07848bde324705a2b653910efa45391595e8eb28a26bb54dbdc6563a"
+  "hash": "45a770bb11a48a4be8a542931f27dfd4da56e92df46baa08201a81cf4354fb82"
  },
  "kiss/belmond@white-white": {
   "name": "כיסא בלמונד · מסגרת לבנה · קטיפה לבנה",
-  "hash": "48a9049da2ef6012a9a9a2894e3d0f50f2e0b727a4d7f96487fa40e4a84cb799"
+  "hash": "06b7070897ee3b273bafe993b6ab2c241c2070556dd4f3c87530a4f6e8e5f1b7"
  },
  "kiss/bistro-paris@bw": {
   "name": "כיסא ביסטרו פריז עץ · שחור־לבן",

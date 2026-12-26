@@ -2460,11 +2460,13 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       }
 
       // Four straight VERTICAL round metal tube legs set neatly inside seat perimeter + glides!
-      const legRingR = seatR * 0.84;
+      const legRingR = seatR * 0.9;
       const legR = 12;
       // The back posts ARE the rear legs (K-A6 item 4): one straight tube each side from the floor up past
       // the drum's back edge into the pad, ~0.53 of the seat apart as in the photos (they stood inboard,
-      // ending in stubs on a cross rail under the seat). The front legs stay on the ring.
+      // ending in stubs on a cross rail under the seat). The front legs stand on the ring at ±34°, their
+      // centres 0.75 of the seat's width apart (K-A6b: at ±42° on a 0.84 ring they were 0.62 — 0.67 in
+      // the front shots against ~0.80 in the photos, which see the front legs nearer than the drum's widest).
       const padH = 170;
       const padW = w * 0.98;
       const padThick = 55;
@@ -2473,7 +2475,7 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const postX = w * 0.24;
       const postY = seatY - seatR + 22;
       const legCoords = [
-        ...[42, 138].map((deg) => ({ x: legRingR * Math.cos(rad(deg)), y: seatY + legRingR * Math.sin(rad(deg)) })),
+        ...[34, 146].map((deg) => ({ x: legRingR * Math.cos(rad(deg)), y: seatY + legRingR * Math.sin(rad(deg)) })),
         { x: -postX, y: postY },
         { x: postX, y: postY },
       ];
