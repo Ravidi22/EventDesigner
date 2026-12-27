@@ -37,7 +37,7 @@ import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
 import { LATTICE_BAR_MM, TWILL_PERIOD, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, twillOver, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
 import type { BodyNode, MaterialRef, SceneTexture } from "@/lib/scene/types";
 import { LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
-import { glassMaterialOf, glassOrderOf, sheetGlass } from "./glass-materials";
+import { glassMaterialOf, glassOrderOf, insideWritesDepth, sheetGlass } from "./glass-materials";
 
 /** A contact shadow's polygon offset: in front of the highest-ranked floor surface. */
 const CONTACT_OFFSET = polygonOffsetOf(MAX_SURFACE_RANK + 2);
@@ -1637,10 +1637,26 @@ export class MaterialCache {
   }
 
   /** The draw order a mesh in `ref` takes among the room's glass, or undefined for its body's own: a
-   *  PHYSICAL glass's inside wall (`side: "back"`) draws before its outside, since physical glass writes
-   *  no depth and the last drawn wins — the near wall, as with depth. */
-  glassOrder(ref: MaterialRef): number | undefined {
-    return glassOrderOf(ref, this.physicalGlass);
+   *  PHYSICAL glass's inside wall (`side: "back"`, or a vessel's `….inside` piece) draws before its
+   *  outside, since physical glass writes no depth and the last drawn wins — the near wall, as with depth. */
+  glassOrder(ref: MaterialRef, piece?: string | null): number | undefined {
+    return glassOrderOf(ref, this.physicalGlass, piece);
+  }
+
+  private insideTwins = new WeakMap<MeshStandardMaterial | MeshBasicMaterial, MeshStandardMaterial | MeshBasicMaterial>();
+  /** `mat` as a physical-glass vessel's INSIDE piece draws it: a cached twin that writes depth
+   *  (glass-materials.ts insideWritesDepth), freed with its source; any other mesh, `mat` itself. */
+  insideGlass<M extends MeshStandardMaterial | MeshBasicMaterial>(mat: M, ref: MaterialRef, piece?: string | null): M {
+    if (!insideWritesDepth(ref, this.physicalGlass, piece)) return mat;
+    let twin = this.insideTwins.get(mat);
+    if (!twin) {
+      const made = mat.clone();
+      made.depthWrite = true;
+      mat.addEventListener("dispose", () => made.dispose());
+      this.insideTwins.set(mat, made);
+      twin = made;
+    }
+    return twin as M;
   }
 
   /** How every `lit` shade glows and reflects (scene-rules.ts LIT_BY_MOOD), and the shades that do. */
