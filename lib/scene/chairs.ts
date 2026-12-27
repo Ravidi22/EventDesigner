@@ -1249,6 +1249,28 @@ function chiavariBase(
   return { legParts, frameParts, seatParts, postX: rxTop, backYAt, rearSeatY: ryTop, rearFoot: vec3(rxTop + rearSplayX, ryTop - rearKickY, 0), rearTop: vec3(rxTop, ryTop, seatBottom + 6) };
 }
 
+/** Kiss 003's bistro weave, read off its photo (Ravid's RV1, 2026-12-27: "too rough and thick"):
+ *  about 8.4 mm a row of white strands and 6.9 mm a black warp (measured off the photo: a white float
+ *  every 41 mm across a row), so a V repeats every 50 mm down the back (~7 on the back, ~9 on the seat). */
+export const BISTRO_ROW_MM = 8.4;
+export const BISTRO_UNIT_MM = 6.9;
+
+/** A bistro chair's woven surface: a finish's CHEVRON (the row's — two colours and a size meant for a
+ *  bold printed V) laid instead as the fine twill of the photo (types.ts TwillPattern), its two colours
+ *  kept — the first the warps, the second the strands across — at BISTRO_ROW_MM / BISTRO_UNIT_MM,
+ *  whatever the stored size; one V across a part reaching `halfMm` either side of x = 0 (its UVs are
+ *  the item's mm about the chair's middle line), and a satin sheen unless the finish names its own.
+ *  Anything else (no pattern, stripes, a photo) is the ref as it was. */
+function bistroWoven(ref: MaterialRef, halfMm: number): MaterialRef {
+  const p = ref.pattern;
+  if (p?.kind !== "chevron") return ref;
+  return {
+    ...ref,
+    pattern: { kind: "twill", colours: [p.colours[0], p.colours[1]], rowMm: BISTRO_ROW_MM, unitMm: BISTRO_UNIT_MM, spanMm: 2 * (Math.ceil(halfMm) + 20) },
+    shine: ref.shine ?? "satin",
+  };
+}
+
 /** Curved bentwood under-seat legs + arched braces (Australian, Bistro Paris, Nairobi, Safari, Cross-light).
  *  Every leg stands firmly at z = 0 and connects solidly into the seat underside. */
 function bentwoodUnderSeat(
@@ -2095,7 +2117,7 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const seatMid = (seatFront + seatBack) / 2;
       const seatD = seatFront - seatBack;
       const hw = w * 0.47;
-      add("seat", { shape: "extrude", outline: { outline: roundedRect(hw, seatD / 2, 44, seatMid, 0.14) }, h: seatThick, at: vec3(0, 0, seatBottom), bevel: { mm: 18, segments: 5 }, material: body });
+      add("seat", { shape: "extrude", outline: { outline: roundedRect(hw, seatD / 2, 44, seatMid, 0.14) }, h: seatThick, at: vec3(0, 0, seatBottom), bevel: { mm: 18, segments: 5 }, material: bistroWoven(body, Math.max(hw, seatFront, -seatBack)) });
 
       // Tapered walnut legs with antique brass ferrule foot caps + curved under-seat arch braces (F)
       const under = bentwoodUnderSeat(w, d, seatZ, frame, legsM, {
@@ -2144,7 +2166,7 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
         thicknessMm: 14,
         bendDeg: 0,
         at: vec3(0, rakeY(pC), pC - pB),
-        material: panelM,
+        material: bistroWoven(panelM, Math.max(pA, pB)),
       });
 
       // B: the outer bentwood hoop springing from the rear legs, widest at the shoulder, round the top.

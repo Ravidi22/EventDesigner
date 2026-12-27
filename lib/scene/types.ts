@@ -20,7 +20,7 @@ import type { EventPlan } from "@/lib/events/plan";
 import type { VenueStructure } from "@/lib/venues/structure";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { ShellPleats, ShellSides } from "@/lib/catalog/part-forms";
-import type { DrawnPattern, Shine } from "@/lib/catalog/finish";
+import type { DrawnPattern, PatternColour, Shine } from "@/lib/catalog/finish";
 import type { ExportSetup } from "./export-setup";
 import type { RodSection } from "@/lib/catalog/part-forms";
 import type { StoneShape } from "@/lib/catalog/stones";
@@ -160,7 +160,23 @@ export interface MaterialRef {
  *  finish offers — it is the material's own surface. `lattice` (שבכה) is a cut part's opening filled
  *  with a diagonal lattice (plan 2026-12-11 part shapes 4, C11): room-only like `basket`, never offered
  *  as a finish — bars in `colour` (else the surface's) over a darker ground. */
-export type ScenePattern = DrawnPattern | { kind: "basket"; colour?: string } | { kind: "lattice"; colour?: string };
+export type ScenePattern = DrawnPattern | { kind: "basket"; colour?: string } | { kind: "lattice"; colour?: string } | TwillPattern;
+
+/** A French bistro chair's woven chevron (Ravid's RV1, 2026-12-27 — Kiss 003 "too rough and thick"):
+ *  rows of `colours[1]` strands lying across (u), each a float over TWILL_OVER warps of `colours[0]`
+ *  standing along (v), stepped one warp a row so the floats line up into diagonals, the diagonals
+ *  mirrored at u = 0 (and again at u = spanMm / 2) into ONE V whose point is toward low v — down a
+ *  back, toward the back on a seat. `rowMm` is a row's pitch along v, `unitMm` a warp's across u;
+ *  `spanMm` is the repeat across, wider than twice the part's half-width so only the one V shows.
+ *  Room-only, never offered as a finish: a recipe lays it in place of a finish's chevron
+ *  (lib/scene/chairs.ts, "bistro-paris"). */
+export interface TwillPattern {
+  kind: "twill";
+  colours: [PatternColour, PatternColour];
+  rowMm: number;
+  unitMm: number;
+  spanMm: number;
+}
 
 /** A chamfer round a flat outline's two faces (a cut stone's facets, a rounded seat's edge): `mm` in
  *  from the outline on each face and `mm` deep, in `segments` (1 = a straight chamfer, more = rounded).
