@@ -46,11 +46,12 @@ assert(kindsOf("4165e66d").has("globes:mirror"), "glass kinds: Sami 108's mirror
 assert(kindsOf("ed73a298").has("body.outside:clear-wall") && kindsOf("e561c333").has("body:clear-solid") && kindsOf("d5b9da7e").has("body.outside:tinted"), "glass kinds: a crystal vase's wall is clear-wall, a crystal candlestick's body clear-solid, a tinted goblet tinted (Decor 013, 074, 034)");
 assert(kindsOf("89d89a01").has("crystal:beads") && kindsOf("89d89a01").has("arms:tinted"), "glass kinds: a Maria-Theresa's beads are beads, its glass arms tinted (Sami 389)");
 // The kind is DERIVED from the row's Material when the scene is built, never stored per row: Sami
-// 101's globe is glass-clear today, so clear-wall; stated frosted, it is frosted round its bulb.
+// 101's holophane globe is stated glass-frosted (Ravid, 2026-12-26), so frosted round its bulb; stated
+// clear, the same globe is clear-wall.
 const holophane = rows.get("490b91a5")!;
-assert(kindsOf("490b91a5").has("globes:clear-wall"), "glass kinds: Sami 101's globe follows its stored Material (glass-clear → clear-wall)");
-const frostedHolo: Product = { ...holophane, appearance: { ...holophane.appearance!, material: "glass-frosted" } };
-assert(partsOf(frostedHolo).some(({ piece, m }) => piece === "globes" && m.glass === "frosted-lit"), "glass kinds: …and stated frosted, the same globe is frosted round its bulb — the tag follows the data");
+assert(kindsOf("490b91a5").has("globes:frosted-lit"), "glass kinds: Sami 101's globe follows its stored Material (glass-frosted → frosted-lit)");
+const clearHolo: Product = { ...holophane, appearance: { ...holophane.appearance!, material: "glass-clear" } };
+assert(partsOf(clearHolo).some(({ piece, m }) => piece === "globes" && m.glass === "clear-wall"), "glass kinds: …and stated clear, the same globe is clear-wall — the tag follows the data");
 // A stated bulb type reaches every envelope.
 const bell = rows.get("1f33f45a")!;
 const clearBulb = partsOf({ ...bell, appearance: { ...bell.appearance!, bulb: "clear" } }).filter(({ m }) => m.glass === "bulb");

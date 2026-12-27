@@ -896,7 +896,7 @@ const products: ProductDef[] = [
   glassItem("ES8040A", 70, 115, P.madridStemless, "vase", "כוס יין ללא רגל, דופן עם פסים עדינים", {
     relief: "ribbed", count: 28, depthMm: 1.0, zMin: 0.1, zMax: 0.95, floorZ: 0.08, wallMm: 2.0,
   }),
-  glassItem("DSJ0315", 90, 215, P.berlinWine, "trumpet", "כוס יין על רגל, גביע צבעוני בחריטת קריסטל", {
+  glassItem("DSJ0315", 90, 215, P.berlinWine, "trumpet", "כוס יין על רגל, גביע שקוף בחריטת קריסטל", {
     relief: "cut", count: 14, depthMm: 2.2, zMin: 0.48, zMax: 0.78, floorZ: 0.48, wallMm: 2.2,
   }, "crystal"),
   glassItem("EJ8035A", 75, 200, P.madridWine, "trumpet", "כוס יין על רגל, גביע גבוה בפסים עדינים", {
@@ -1071,8 +1071,9 @@ const products: ProductDef[] = [
   crystal("J251017", 320, 125, P.cakeStand, "pedestal", "מגש עוגה עגול גדול על רגל, פסים רדיאליים", {
     relief: "ribbed", count: 38, depthMm: 2.4, zMin: 0.06, zMax: 0.98, floorZ: 0.84, wallMm: 3.4,
   }),
-  trayOnFoot("J251012-38", 380, 170, 120, "round"),
-  trayOnFoot("J251012-34", 340, 170, 90, "square"),
+  // Named by the leg (Ravid, 2026-12-26: the supplier calls both "מגש מלבן דמוי קריסטל על רגל").
+  trayOnFoot("J251012-38", 380, 170, 120, "round", "מגש מלבן דמוי קריסטל על רגל עגולה"),
+  trayOnFoot("J251012-34", 340, 170, 90, "square", "מגש מלבן דמוי קריסטל על רגל מרובעת"),
 
   // ── tall vases ────────────────────────────────────────────────────────────────────────────
   crystal("VZ399-90", 150, 900, P.bionce, "trumpet", "ואזה bionce — צינור מחורץ על רגל פעמון", {
@@ -1217,7 +1218,7 @@ const products: ProductDef[] = [
 /** A rectangular crystal serving tray on a sculpted pedestal foot (`round` fluted bell foot for
  *  J251012-38, `square` stepped pyramidal foot for J251012-34), with a hollow multi-step flared
  *  rectangular gallery rim in clear glass. */
-function trayOnFoot(sku: string, w: number, d: number, h: number, footKind: "round" | "square"): ProductDef {
+function trayOnFoot(sku: string, w: number, d: number, h: number, footKind: "round" | "square", name?: string): ProductDef {
   const s = src(sku);
   const footH = Math.round(h * 0.64);
   const trayH = h - footH;
@@ -1259,7 +1260,7 @@ function trayOnFoot(sku: string, w: number, d: number, h: number, footKind: "rou
   ];
   return {
     key: sku,
-    name: s.name,
+    name: name ?? s.name,
     category: "other",
     layer: "table",
     dimensions: { widthMm: w, depthMm: d, heightMm: h },

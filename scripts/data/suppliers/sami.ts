@@ -739,9 +739,10 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   34958: { lamp: { form: "moroccan-pierced", variant: "lafita-bell" } },
   // Opal cascada, Holophane brasserie globes, Disco & Giant Mirror spheres, Crystal-studded ball
   46365: { lamp: { form: "opal-cascada" } },
-  15787: { lamp: { form: "brasserie-globe" } },
-  15790: { lamp: { form: "brasserie-globe", variant: "silver" } },
-  15788: { lamp: { form: "brasserie-globe", variant: "antique" } },
+  // Holophane glass reads frosted, as photographed (Ravid, 2026-12-26; glass-kinds-data R-8).
+  15787: { material: "glass-frosted", lamp: { form: "brasserie-globe" } },
+  15790: { material: "glass-frosted", lamp: { form: "brasserie-globe", variant: "silver" } },
+  15788: { material: "glass-frosted", lamp: { form: "brasserie-globe", variant: "antique" } },
   16901: { lamp: { form: "disco-ball" } },
   39679: { lamp: { form: "disco-ball", variant: "mirror-sphere", accentColour: "#C61C24" } },
   38083: { lamp: { form: "disco-ball", variant: "mirror-sphere", accentColour: "#D49E42" } },
