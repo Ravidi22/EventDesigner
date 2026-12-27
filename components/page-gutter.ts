@@ -5,8 +5,8 @@
 // content then landed, and every navigation ended with a small upward jolt. Placement is the one
 // thing a skeleton exists to get right; four values for it meant it could not.
 //
-// `pt-6` rather than the old `py-8`: the shell's top bar already carries the page title on its own
-// floating card with a `gap-3` below it, so the content plane does not also need 32px of air to
+// `pt-6` rather than the old `py-8`: the shell's top bar already carries the page title
+// with a `gap-3` below it, so the content plane does not also need 32px of air to
 // separate itself from the chrome. `pb-8` keeps the last card clear of the viewport edge.
 //
 // Canvas screens wear CANVAS_PAGE instead — only /halls and a booking's hall sketch do themselves;

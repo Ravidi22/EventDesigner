@@ -12,14 +12,16 @@ import { SURFACE_BASE } from "@/components/surface-fill";
 import type { Texture } from "@/lib/catalog/textures";
 import type { Product } from "@/lib/catalog/types";
 import type { Resolved } from "@/lib/studio/catalog-resolver";
-import type { MaterialKind, MaterialRef } from "./types";
+import type { MaterialKind, MaterialRef, SceneTexture } from "./types";
 import { MATERIAL_TONE, type Material } from "@/lib/catalog/material";
 import { drawnPattern, type Finish } from "@/lib/catalog/finish";
 
 /** The real size of one repeat of each material, in mm — the plan's `LaidPattern` sizes
  *  (components/surface-fill.tsx): planks, slabs in a running bond, deck boards, large tiles. */
-export const TEXTURE_REPEAT_MM: Record<Texture, { w: number; h: number }> = {
+export const TEXTURE_REPEAT_MM: Record<SceneTexture, { w: number; h: number }> = {
   wood: { w: 180, h: 1800 },
+  // Solid wood: a narrow repeat so a 30 mm leg shows a few lines of grain, long so they run on.
+  timber: { w: 120, h: 900 },
   marble: { w: 1200, h: 1200 },
   grass: { w: 2000, h: 2000 },
   paving: { w: 600, h: 400 },

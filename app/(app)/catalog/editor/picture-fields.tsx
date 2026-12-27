@@ -5,6 +5,7 @@ import { CANDLE_STYLE_HINT, CANDLE_STYLE_LABEL, CANDLE_STYLES, CHAIR_STYLE_LABEL
 import type { ChandelierCrystals, ChandelierSpec, ChuppahFinish, ChuppahFlowers, ChuppahRoof, ChuppahSpec, MapAppearance, PendantFitting, Product, RevolvePoint } from "@/lib/catalog/types";
 import { type Footprint, footprintBounds, resolveFootprint } from "@/lib/studio/footprint";
 import { PLAN_ONLY_STYLES } from "@/lib/scene/items";
+import { chairDrawOf, lampDrawOf } from "@/lib/catalog/plan-draw";
 import { asksStrands, CHANDELIER_CRYSTALS, CHANDELIER_PROFILE_FORMS, CHANDELIER_PROFILE_LABEL, CHANDELIER_PROFILES, CHANDELIER_TIERS_MAX, chandelierDrawOf, chandelierHint, chandelierOf, chandelierPatch, CRYSTAL_STYLES, CRYSTALS_LABEL, FITTING_LABEL, PENDANT_FITTINGS, PENDANT_GLASS, PENDANT_GLASS_FORMS, PENDANT_GLASS_LABEL, PROFILED_STYLES, strandsLabel, TIERED_STYLES } from "@/lib/catalog/chandelier";
 import { CHUPPAH_FINISH_LABEL, CHUPPAH_FINISHES, CHUPPAH_FLOWER_SPOTS, CHUPPAH_FLOWERS_LABEL, CHUPPAH_PROFILE_FORMS, CHUPPAH_PROFILE_LABEL, CHUPPAH_PROFILES, CHUPPAH_ROOF_LABEL, CHUPPAH_ROOFS, chuppahDrawOf, chuppahLayout, chuppahOf, chuppahPatch } from "@/lib/catalog/chuppah";
 import { ARM_SHAPE_LABEL, CANDLE_DROPS_LABEL, CANDLE_GUARD_LABEL, CANDLE_GUARDS, CANDLE_HEIGHTS, CANDLE_HEIGHTS_LABEL, CANDLE_KIND_LABEL, CANDLE_KINDS, CANDLE_SIZE, type CandleHeights, candlePatch, candleSpecOf, GUARD_SIZE, styleDrops, styleGuard } from "@/lib/catalog/candles";
@@ -101,7 +102,7 @@ function StyleTiles({ kind, product, onPick, off, lead, title }: { kind: SymbolK
               className={tileClass(on)}
             >
               <svg viewBox={`${-b.w / 2 - pad} ${-b.h / 2 - pad} ${b.w + pad * 2} ${b.h + pad * 2}`} className="h-10 w-full" aria-hidden>
-                <ItemSymbol kind={kind} footprint={f} count={count} tone={tone} drawStyle={st} chandelier={chandelierDrawOf(product.appearance, product.variants)} chuppah={chuppahDrawOf(product.appearance)} candles={candleSpecOf(product.appearance)} fire={fireSpecOf(product.appearance)} />
+                <ItemSymbol kind={kind} footprint={f} count={count} tone={tone} drawStyle={st} lamp={lampDrawOf(product, product.id)} chandelier={chandelierDrawOf(product.appearance, product.variants)} chuppah={chuppahDrawOf(product.appearance)} candles={candleSpecOf(product.appearance)} fire={fireSpecOf(product.appearance)} />
               </svg>
               <span className="w-full truncate text-center text-[10px] leading-tight text-ink-soft">{set.label[st]}</span>
             </button>
@@ -266,7 +267,7 @@ export function PictureFields({
               return (
                 <button type="button" role="radio" aria-checked={!off} title="הפריט מצויר על התוכנית לפי הקטגוריה שלו, במידות ובגוון שלו" onClick={() => pick({})} className={tileClass(!off)}>
                   <svg viewBox={`${-b.w / 2 - pad} ${-b.h / 2 - pad} ${b.w + pad * 2} ${b.h + pad * 2}`} className="h-10 w-full" aria-hidden>
-                    <ItemSymbol kind={kind} footprint={footprint} count={symbolCount(preview, kind)} tone={tone} drawStyle={drawStyleOf(preview)} />
+                    <ItemSymbol kind={kind} footprint={footprint} count={symbolCount(preview, kind)} tone={tone} drawStyle={drawStyleOf(preview)} chair={chairDrawOf(preview, preview.id)} lamp={lampDrawOf(preview, preview.id)} />
                   </svg>
                   <span className="w-full truncate text-center text-[10px] leading-tight text-ink-soft">{category?.label ?? "ציור"}</span>
                 </button>
@@ -300,6 +301,8 @@ export function PictureFields({
                       footprint={st === "stool" ? { kind: "circle", diameterMm: 440 } : st === "bench" ? { kind: "rect", widthMm: 620, depthMm: 260 } : { kind: "rect", widthMm: st === "armchair" ? 560 : 440, depthMm: st === "armchair" ? 560 : 460 }}
                       count={1}
                       chairStyle={st}
+                      // A tile is the STYLE's drawing, nothing of this row's own (its model, seat, colours).
+                      chair={undefined}
                     />
                   </svg>
                   <span className="w-full truncate text-center text-[10px] leading-tight text-ink-soft">{CHAIR_STYLE_LABEL[st]}</span>

@@ -33,6 +33,7 @@ const good: EnvMap = {
   TURNSTILE_SECRET_KEY: "0x4AAAAAAAturnstile-secret",
   ACCESS_WAITLIST: "on",
   OPERATOR_EMAILS: "ops@example.com",
+  SUPPORT_EMAIL: "support@example.com",
   AI_CONNECTIONS_BETA: "6d9c2f1e-4b3a-4c8d-9e7f-1a2b3c4d5e6f",
   DEPLOY_GUARD_DATABASE_URL: "postgresql://eve_deploy_guard:guard-pw-0123456789@ep-x.eu-central-1.aws.neon.tech/eve?sslmode=verify-full",
 };
@@ -43,7 +44,7 @@ const text = (findings: ReturnType<typeof judgeEnv>) => findings.map((f) => f.te
 
 const all = prod({});
 assert(envPasses(all) && all.every((f) => f.level === "ok"), "a complete production environment passes with nothing to say");
-assert(new Set(all.map((f) => f.group)).size === 10, "…and every one of the ten groups is judged");
+assert(new Set(all.map((f) => f.group)).size === 11, "…and every one of the eleven groups is judged");
 
 // The deploy guard (EVE-164): the production build fails closed without it, so production must have it.
 assert(level(prod({ DEPLOY_GUARD_DATABASE_URL: undefined }), "deploy-guard") === "error", "production without the deploy guard's variable is an error - the build refuses to deploy");
@@ -68,6 +69,11 @@ assert(level(prod({ ACCESS_WAITLIST: undefined }), "access") === "warn", "produc
 assert(envPasses(prod({ ACCESS_WAITLIST: "" })), "…and still passes (opening Eve is a decision, not a fault)");
 assert(level(prod({ OPERATOR_EMAILS: "" }), "access") === "error", "the waitlist on with no operator is an error");
 assert(level(judgeEnv({ ...good, ACCESS_WAITLIST: undefined }, { production: false }), "access") === "off", "a laptop without the waitlist is simply off");
+
+// Help's contact (lib/help/): a way to write is not required, and a value that is none is an error.
+assert(level(prod({ SUPPORT_EMAIL: undefined }), "help") === "warn" && envPasses(prod({ SUPPORT_EMAIL: "" })), "no support address is said, and passes");
+assert(level(prod({ SUPPORT_EMAIL: "help" }), "help") === "error", "an address that is none is an error");
+assert(!text(prod({ SUPPORT_EMAIL: "call-hunter" })).includes("hunter"), "…and is not printed");
 
 // It never prints a value.
 const leaky = text(prod({ GOOGLE_REDIRECT_URI: "https://wrong.example.com/cb", EMAIL_FROM: "Eve <x@y.z>", DATABASE_URL: "postgresql://user:hunter2@db.example.com/eve" })) + text(all);

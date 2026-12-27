@@ -9,7 +9,7 @@ import { fieldLabelClassName } from "@/components/control";
 // link is clicked; the screen draws the same rows while the read the page started is still out.
 
 /** An order's card — shared with OrderRowSkeleton so the two cannot drift (spec §3.2). */
-export const ORDER_ROW_FRAME = "rounded-md border border-border bg-surface px-4 py-3.5";
+export const ORDER_ROW_FRAME = "rounded-lg card px-4 py-3.5";
 
 /** An order before the inbox has arrived, drawn as the one an inbox is FOR — still open: the date and
  *  window, the studio and its phone, the total and the status, two lines of what was ordered, and the

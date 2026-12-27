@@ -1,5 +1,6 @@
 "use client";
 
+import { SegmentedToggle } from "@/components/plan-canvas";
 import { useState } from "react";
 import { BringToFront, Check, DraftingCompass, FlipHorizontal2, FlipVertical2, Lock, LockOpen, PenLine, Plus, RotateCcw, RotateCw, Route, Ruler, SendToBack, Shapes, Spline, Trash2, X } from "lucide-react";
 import { bakesTurn, type FlipAxis, squareSide } from "@/lib/catalog/shape-list";
@@ -192,7 +193,20 @@ type OutlineEditor = ReturnType<typeof useOutlineEditor>;
 
 /** A shape drawn or redrawn point by point — its bar, in the sketch's bar language: what is picked on
  *  the outline (a side's length, angle and bow, a point to take out) and then ביטול / סיום. */
-export function DrawingBar({ ed, isNew, onCancel, onFinish }: { ed: OutlineEditor; isNew: boolean; onCancel: () => void; onFinish: () => void }) {
+export function DrawingBar({
+  ed,
+  isNew,
+  onCancel,
+  onFinish,
+  join,
+}: {
+  ed: OutlineEditor;
+  isNew: boolean;
+  onCancel: () => void;
+  onFinish: () => void;
+  /** The drawing touches another shape (connected drawings §3, EVE-157): what its close makes. */
+  join?: { union: boolean; onUnion: (union: boolean) => void } | null;
+}) {
   const n = ed.outline.length;
   const one = ed.selected.length === 1 ? ed.selected[0] : null;
   const idx = one ? Number(one.id) : -1;
@@ -264,6 +278,17 @@ export function DrawingBar({ ed, isNew, onCancel, onFinish }: { ed: OutlineEdito
       )}
       {one?.kind === "vertex" && <BarButton icon={Trash2} tone="danger" label="מחיקת הנקודה · Delete" disabled={n <= 3} onClick={() => ed.removeVertex(idx)} />}
       {ed.selected.length > 1 && <BarButton icon={Trash2} tone="danger" label="מחיקת הנבחרים · Delete" onClick={() => ed.removeSelection(ed.selected)} />}
+      {join && ed.mode === "draw" && (
+        <SegmentedToggle
+          value={join.union ? "union" : "new"}
+          options={[
+            { value: "new", label: "צורה חדשה" },
+            { value: "union", label: "איחוד" },
+          ]}
+          onChange={(v) => join.onUnion(v === "union")}
+          ariaLabel="מה הסגירה יוצרת"
+        />
+      )}
       <div className="ms-auto flex items-center gap-1">
         <BarButton icon={X} label="ביטול · Esc" onClick={onCancel} />
         {/* Finished before it is closed, the drawing is kept as its LINES — no fill, no closing side. */}

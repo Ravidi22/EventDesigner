@@ -38,7 +38,7 @@ export function DrawerSection({
         <h3 className="text-xs font-semibold text-muted">{title}</h3>
         {action}
       </div>
-      <div className={"rounded-md border border-border bg-surface text-sm " + (flush ? "" : "p-4")}>{children}</div>
+      <div className={"rounded-lg card text-sm " + (flush ? "" : "p-4")}>{children}</div>
     </section>
   );
 }

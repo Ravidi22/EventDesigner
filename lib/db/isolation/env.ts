@@ -4,6 +4,10 @@
 // that is not this machine — CI's own Postgres is on localhost too. Nothing in the environment
 // switches that off: CI=true used to, and one workflow that read DATABASE_URL from a secret would have
 // run this against a real database (PR #2 review).
+//
+// It also gives the run Next's AsyncLocalStorage (../script-async-storage.ts), so that a view inside
+// db:verify:view-as is marked the way a request is.
+import "../script-async-storage";
 import { whyNotLocal } from "@/lib/db/local-url";
 
 for (const key of [

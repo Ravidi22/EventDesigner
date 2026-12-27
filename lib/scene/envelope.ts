@@ -7,10 +7,11 @@
 // their boundaries, `wallPoints`/`doorOffsets`/`featureFootprint` for the structure — and nothing
 // here stores a height or a thickness of its own: walls have neither in the venue (DECIDE 6), so
 // a wall is WALL_THICK_MM thick and as tall as the tallest ROOFED zone it borders, a garden wall
-// where it borders none, and an `edge` kind is a kerb. A door is an opening the wall is split
-// round: two stretches at full height, a lintel over the gap from DOOR_HEIGHT_MM up, a trim on
-// each jamb, and a leaf (two for a double door) hinged at the jamb and standing open at 90° on the
-// side it swings to. Plan mm, +y down the plan, z up from the floor at 0 (./types.ts).
+// where it borders none, and an `edge` kind is a kerb. A door is an opening cut through the wall
+// from the floor to DOOR_HEIGHT_MM: the stretch it is in stands round it as ONE face (./wall-face.ts,
+// the wall over the door the same face as the wall beside it), with a trim on each jamb, and a leaf
+// (two for a double door) hinged at the jamb and standing open at 90° on the side it swings to. Plan
+// mm, +y down the plan, z up from the floor at 0 (./types.ts).
 //
 // Which zones a wall borders is decided GEOMETRICALLY, not by walking the face graph: a few points
 // along the wall are pushed one wall-thickness to either side, and a zone whose boundary polygon
@@ -65,6 +66,7 @@ import { offsetOutline } from "./tables";
 import { hedgeParts, palmParts, plantTurn, potParts, shrubParts, treeParts } from "./plants";
 import { readStructures, shaftTopOf, type BeamReading, type ColumnReading } from "./structures";
 import { pergolaOf } from "@/lib/venues/pergola";
+import { wallFaceLoops } from "./wall-face";
 import { DOOR_HEIGHT_MM, DOOR_LEAF_MM, GARDEN_WALL_MM, GROUND_MARGIN_MM, KERB_MM, KERB_THICK_MM, WALL_THICK_MM, WATER_DEPTH_MM, type MaterialRef, type Part, type SceneInput, type Transform, transform, vec3 } from "./types";
 
 /** A curved wall is cut into chords about this long (spec §3.1: 250 mm). */
@@ -99,8 +101,9 @@ const TRUNK_PROBE_MM = 400;
 /** A door's frame: a trim this wide on each jamb, standing this far proud of both wall faces. */
 export const FRAME_TRIM_MM = 40;
 export const FRAME_PROUD_MM = 10;
-/** A door's head hangs this far under the lintel, so their undersides never share a plane (they
- *  flickered against each other across the soffit, PR #98 review). Its top stays FRAME_TRIM_MM over the door. */
+/** A door's head hangs this far under the wall over the door, so their undersides never share a plane
+ *  (they flickered against each other across the soffit, PR #98 review). Its top stays FRAME_TRIM_MM
+ *  over the door. */
 export const HEAD_DROP_MM = 2;
 /** An opening narrower than this (a door clipped off the end of its wall) gets no leaf. */
 const MIN_LEAF_MM = 100;
@@ -292,13 +295,16 @@ export interface WallOpening {
   glass?: { sillMm: number; headMm: number };
 }
 
-/** The boxes one STRAIGHT stretch of wall becomes once its openings are cut: the solid stretches
- *  between them (the jambs, full height) and, over each opening, a lintel from DOOR_HEIGHT_MM to
- *  the top — none when the wall is no taller than the door (a kerb with a gap is just a gap). A
- *  window keeps the wall under its sill too (a solid, part of the wall), its lintel starts at its
- *  head, and a GLASS_MM pane fills the glass between. Openings are in mm along a→b; anything
- *  outside the stretch is clipped off, so a door on a bowed wall can be handed to each of its
- *  chords in turn. Every box is centred on the wall's line, `thickMm` thick, turned to the
+/** What one STRAIGHT stretch of wall becomes once its openings are cut. With none, the box it always
+ *  was. With any, ONE `panel` standing on the stretch: its face is the wall left round the openings
+ *  (`wallFaceLoops`, ./wall-face.ts), a door cut from the floor to DOOR_HEIGHT_MM (to the top of a
+ *  wall no taller than the door: a kerb with a gap is just a gap), a window from its sill to its
+ *  head. The wall over an opening is the same face as the wall beside it: built as a box of its own
+ *  over the opening, butted against two full-height jambs, its corner sat in the middle of their
+ *  edges and a hairline of the jambs' hidden end faces showed up each side of it (EVE-168). A window
+ *  also gets a GLASS_MM pane between its sill and its head. Openings are in mm along a→b; anything
+ *  outside the stretch is clipped off, so a door on a bowed wall can be handed to each of its chords
+ *  in turn. The box and the panel are centred on the wall's line, `thickMm` thick, turned to the
  *  stretch's heading. */
 export function doorPieces(
   a: Point,
@@ -306,36 +312,63 @@ export function doorPieces(
   heightMm: number,
   thickMm: number,
   openings: readonly WallOpening[],
-): { solids: Part[]; lintels: { id: string; part: Part }[]; panes: { id: string; part: Part }[] } {
+): { solids: Part[]; panes: { id: string; part: Part }[] } {
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   const solids: Part[] = [];
-  const lintels: { id: string; part: Part }[] = [];
   const panes: { id: string; part: Part }[] = [];
-  if (len < 1 || heightMm <= 0) return { solids, lintels, panes };
+  if (len < 1 || heightMm <= 0) return { solids, panes };
   const rot = headingDeg(a, b);
-  const box = (s: number, e: number, z: number, h: number): Extract<Part, { shape: "box" }> => {
+  const at = (s: number, e: number, z: number) => {
     const m = (s + e) / 2 / len;
-    return { shape: "box", w: e - s, d: thickMm, h, at: vec3(a.x + (b.x - a.x) * m, a.y + (b.y - a.y) * m, z), rotDeg: rot };
+    return vec3(a.x + (b.x - a.x) * m, a.y + (b.y - a.y) * m, z);
   };
+  const box = (s: number, e: number, z: number, h: number): Extract<Part, { shape: "box" }> => ({ shape: "box", w: e - s, d: thickMm, h, at: at(s, e, z), rotDeg: rot });
   const cut = openings
     .map((o) => ({ id: o.id, glass: o.glass, s: Math.max(0, Math.min(len, o.startMm)), e: Math.max(0, Math.min(len, o.endMm)) }))
     .filter((o) => o.e - o.s >= 1)
     .sort((p, q) => p.s - q.s);
+  if (!cut.length) return { solids: [box(0, len, 0, heightMm)], panes };
+  // How high each opening is open: a door to DOOR_HEIGHT_MM, a window between its sill and its head,
+  // both held inside the wall.
+  const span = (o: (typeof cut)[number]) => {
+    const sill = o.glass ? Math.max(0, Math.min(o.glass.sillMm, heightMm)) : 0;
+    const head = o.glass ? Math.max(sill, Math.min(o.glass.headMm, heightMm)) : Math.min(DOOR_HEIGHT_MM, heightMm);
+    return { sill, head };
+  };
+  const { outer, holes } = wallFaceLoops(
+    len,
+    heightMm,
+    cut.map((o) => {
+      const { sill, head } = span(o);
+      return { s: o.s, e: o.e, lo: sill, hi: head };
+    }),
+  );
+  if (outer.length) {
+    // The panel's face is about its middle, its y DOWN from its top half (./types.ts Part "panel").
+    const toFace = (ring: Point[]): BuiltOutline => ({ outline: ring.map((p) => ({ x: p.x - len / 2, y: heightMm / 2 - p.y })) });
+    solids.push({
+      shape: "panel",
+      face: outer.map(toFace),
+      ...(holes.length ? { holes: holes.map(toFace) } : {}),
+      widthMm: len,
+      faceHeightMm: heightMm,
+      thicknessMm: thickMm,
+      bendDeg: 0,
+      at: at(0, len, 0),
+      rotDeg: rot,
+      // Laid as the box it replaces is, so the plaster does not move when a door is cut in.
+      boxUv: true,
+    });
+  }
+  // The glass: one pane per window, each from where the one before it ends.
   let cursor = 0;
   for (const o of cut) {
-    if (o.s - cursor >= 1) solids.push(box(cursor, o.s, 0, heightMm));
     const s = Math.max(cursor, o.s);
-    if (o.e - s >= 1) {
-      const sill = o.glass ? Math.max(0, Math.min(o.glass.sillMm, heightMm)) : 0;
-      const head = o.glass ? Math.max(sill, Math.min(o.glass.headMm, heightMm)) : DOOR_HEIGHT_MM;
-      if (sill >= 1) solids.push(box(s, o.e, 0, sill));
-      if (heightMm > head) lintels.push({ id: o.id, part: box(s, o.e, head, heightMm - head) });
-      if (o.glass && head - sill >= 1) panes.push({ id: o.id, part: { ...box(s, o.e, sill, head - sill), d: GLASS_MM } });
-    }
+    const { sill, head } = span(o);
+    if (o.glass && o.e - s >= 1 && head - sill >= 1) panes.push({ id: o.id, part: { ...box(s, o.e, sill, head - sill), d: GLASS_MM } });
     cursor = Math.max(cursor, o.e);
   }
-  if (len - cursor >= 1) solids.push(box(cursor, len, 0, heightMm));
-  return { solids, lintels, panes };
+  return { solids, panes };
 }
 
 /** The entrances on a wall as openings along its CHORD from node a (`doorOffsets` reads the corner
@@ -378,7 +411,7 @@ function windowBodies(e: StructureEntrance, o: WallOpening, poly: readonly Point
  *  clears the jamb. The swing side is `inward` — the plan's own answer at this door
  *  (lib/venues/door-swing.ts, EVE-123: never a second opinion, so 3D opens the door the way /halls
  *  draws it) — when `swingInward`, the other otherwise; a single leaf hangs on node a's jamb or, for
- *  `hingeAt: "b"`, node b's. `o` is in mm along the wall's POLYLINE (`along` long), like a lintel's. */
+ *  `hingeAt: "b"`, node b's. `o` is in mm along the wall's POLYLINE (`along` long), as the cut is. */
 function doorBodies(e: StructureEntrance, o: WallOpening, poly: readonly Point[], along: number, wallH: number, inward: Point, out: SceneCollector): void {
   const s = Math.max(0, Math.min(along, o.startMm));
   const t = Math.max(0, Math.min(along, o.endMm));
@@ -397,7 +430,7 @@ function doorBodies(e: StructureEntrance, o: WallOpening, poly: readonly Point[]
   const mid = alongPolyline(poly, (s + t) / 2 / along);
   // The head: a trim across the top of the opening, over both jambs' trims — only where the wall goes
   // on above the door (a gate the wall's own height has none). Its underside is HEAD_DROP_MM under the
-  // lintel's, and the trims stop there, so no two faces of the set and the wall share a plane.
+  // opening's top, and the trims stop there, so no two faces of the set and the wall share a plane.
   const headed = h + FRAME_TRIM_MM <= wallH;
   const trimH = headed ? h - HEAD_DROP_MM : h;
   const trim = (j: ReturnType<typeof alongPolyline>): Part => ({ shape: "box", w: FRAME_TRIM_MM, d: depth, h: trimH, at: vec3(j.p.x, j.p.y, 0), rotDeg: heading(j.u) });
@@ -436,7 +469,7 @@ function doorBodies(e: StructureEntrance, o: WallOpening, poly: readonly Point[]
   if (hardware.length) out.body(`door-handle:${e.id}`, tag, HANDLE_MATERIAL, hardware, [here()]);
 }
 
-/** One wall's boxes: its stretches (and its doors' lintels) along the polyline, openings cut by
+/** One wall's body: its stretches along the polyline (each round its openings, ONE face), openings cut by
  *  distance along it — a door on a bowed wall sits where its chord distance falls along the bow,
  *  scaled by the bow's extra length, which is as exact as a door hung on a chord can be. Then each
  *  door's frame and leaves (a kerb with a gap is just a gap: no leaf on an `edge`). */
@@ -453,9 +486,7 @@ function wallBodies(structure: VenueStructure, wall: Wall, entrances: readonly S
   const fence = wall.kind === "edge" && fenceHeight(wall);
   const thick = fence ? FENCE_THICK_MM : wall.kind === "edge" ? KERB_THICK_MM : WALL_THICK_MM;
   const openings = wallOpenings(entrances, chord, h).map((o) => ({ ...o, startMm: (o.startMm * along) / chord, endMm: (o.endMm * along) / chord }));
-  const windows = new Set(entrances.filter(isWindow).map((e) => e.id));
   const solids: Part[] = [];
-  const lintels = new Map<string, Part[]>();
   const panes = new Map<string, Part[]>();
   const collect = (into: Map<string, Part[]>, id: string, part: Part) => {
     const have = into.get(id);
@@ -470,12 +501,10 @@ function wallBodies(structure: VenueStructure, wall: Wall, entrances: readonly S
     const local = openings.map((o) => ({ ...o, startMm: o.startMm - from, endMm: o.endMm - from }));
     const pieces = doorPieces(a, b, h, thick, local);
     solids.push(...pieces.solids);
-    for (const l of pieces.lintels) collect(lintels, l.id, l.part);
     for (const g of pieces.panes) collect(panes, g.id, g.part);
     from += len;
   }
   out.body(`wall:${wall.id}`, { type: "wall", id: wall.id }, wall.kind === "edge" && !fence ? KERB_MATERIAL : WALL_MATERIAL, solids, [here()]);
-  for (const [id, parts] of lintels) out.body(`door:${id}`, { type: windows.has(id) ? "window" : "door", id }, WALL_MATERIAL, parts, [here()]);
   // The glass: a pane per chord, casting no shadow — a glazed front lights the hall behind it.
   for (const [id, parts] of panes) out.body(`window:${id}`, { type: "window", id }, GLASS_MATERIAL, parts, [here()], { castShadow: false });
   if (wall.kind !== "wall") return;

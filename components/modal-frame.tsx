@@ -61,11 +61,14 @@ export function ModalFooter({ children, actions = "start" }: { children: ReactNo
 }
 
 /** The footer's far end: what the window wants you to know before you press — "חובה: שם הלקוח
- *  ותאריך", "מספר המסמך סופי — תיקון בזיכוי", "תופיע גם ב־Google". `alert` for a failure. */
-export function ModalStatus({ children, tone = "default", at = "end" }: { children: ReactNode; tone?: "default" | "alert"; at?: "start" | "end" }) {
+ *  ותאריך", "מספר המסמך סופי — תיקון בזיכוי", "תופיע גם ב־Google". `alert` for a failure.
+ *  `live`: a line whose text changes while the window is open (the דפוס dialog's notice) - mount it
+ *  always and change its text; it is a polite status, and `alert` only colours it (EVE-183). */
+export function ModalStatus({ children, tone = "default", at = "end", live = false }: { children: ReactNode; tone?: "default" | "alert"; at?: "start" | "end"; live?: boolean }) {
   return (
     <span
-      role={tone === "alert" ? "alert" : undefined}
+      role={live ? "status" : tone === "alert" ? "alert" : undefined}
+      aria-live={live ? "polite" : undefined}
       className={`${at === "start" ? "me-auto" : "ms-auto"} inline-flex min-w-0 items-center gap-1.5 text-xs ${tone === "alert" ? "font-medium text-alert-ink" : "text-muted"}`}
     >
       {children}

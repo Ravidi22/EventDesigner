@@ -41,6 +41,7 @@ import { Button } from "@/components/button";
 import { Menu } from "@/components/menu";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { clearDocument } from "@/lib/studio/actions";
+import { EventPalette } from "@/components/event-palette";
 import { FoldRow } from "@/components/fold-row";
 import { KIND_ICON, kindTheme, toISODate } from "./dashboard-view-utils";
 import { DrawerSection, SectionAction } from "./drawer-section";
@@ -301,7 +302,7 @@ export function EventDetailDrawer({
           )}
           {/* Where it stands, and the way on. The meeting is the one filled button; the event's
               three working screens sit under it as equals — 3D was missing from the drawer. */}
-          <div className="rounded-md border border-border bg-surface p-4">
+          <div className="rounded-lg card p-4">
             <div className="flex items-center gap-2.5">
               <StatusChip tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</StatusChip>
               {selling && (
@@ -322,7 +323,7 @@ export function EventDetailDrawer({
                   <span
                     key={stage}
                     title={STEP_BY_ID[stage].label}
-                    className={"h-1.5 rounded-pill " + (i < current ? "bg-accent" : i === current ? "bg-accent/45" : "bg-inset-border")}
+                    className={"h-1.5 rounded-pill " + (i < current ? "bg-cta" : i === current ? "bg-cta/45" : "bg-inset-border")}
                   />
                 ))}
               </div>
@@ -388,16 +389,11 @@ export function EventDetailDrawer({
                 {zonesLabelOf(event)}
               </Fact>
             </dl>
-            {/* Names only: a shade's swatch lives on the catalog row it names, which this drawer
-                does not read. */}
-            {!!event.shades?.length && (
-              <div className="flex items-center gap-2 border-t border-border-soft px-4 py-2.5">
-                <span className="shrink-0 text-xs text-muted">גוונים</span>
-                <span className="min-w-0 flex-1 truncate text-[13px] text-ink-soft" title={event.shades.join(" · ")}>
-                  {event.shades.join(" · ")}
-                </span>
-              </div>
-            )}
+            {/* The palette, picked right here (EVE-40): every item dropped for this event prefers it, and
+                the quote prints it. */}
+            <div className="border-t border-border-soft px-4 py-3">
+              <EventPalette key={event.id} eventId={event.id} shades={event.shades} onSaved={onEventChanged} />
+            </div>
             {contacts.map((c) => (
               <div key={c.key} className="flex items-center gap-2.5 border-t border-border-soft px-4 py-2.5">
                 <span className="min-w-0 flex-1 truncate">
@@ -431,7 +427,7 @@ export function EventDetailDrawer({
               in the order it happens: the sittings, the sketch shared with them, the price and
               their yes. The inner hover reaches the card's rounded corners (13px = 14 less the
               border) without `overflow-hidden`, which would clip the rows' menus. */}
-          <div className="rounded-md border border-border bg-surface [&>*:first-child>button]:rounded-t-[13px] [&>*:last-child>button:last-child]:rounded-b-[13px]">
+          <div className="rounded-lg card [&>*:first-child>button]:rounded-t-[13px] [&>*:last-child>button:last-child]:rounded-b-[13px]">
             <FoldRow icon={CalendarDays} title="פגישות" summary={meetingsSummary} open={!!folds.meetings} onToggle={() => toggle("meetings")}>
               {/* Same glyph and same ink the day cell gives this kind (KIND_CARD_THEME) — the colour
                   has to mean one thing in both places or it teaches nothing. */}

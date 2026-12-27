@@ -1,9 +1,11 @@
 // npm run check:block — the self-check of ./block.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { Point } from "./types";
+import { UNION_TESTS_MAX, unionShapes, unionTestsMade } from "../studio/stage-draw";
+import { flatRing } from "../studio/label-anchor";
 import { buildArcOutline, footprintOutlines, type BuiltOutline, type Footprint } from "../studio/footprint";
 import { CHAIR_D_MM, CHAIR_OFFSET_MM, seatsAround, type Seat } from "../studio/seating";
 import { spineLength } from "../studio/spine";
-import { blockCloth, blockFrame, blockLabelPoint, blockOutline, blockPointInRoom, blockSeats, blockSkeleton, blockTableBox, RAD, sameCloth, type BlockFrame } from "./block";
+import { blockCloth, blockFrame, blockLabelPoint, blockOutline, blockPointInRoom, blockSeats, blockSkeleton, blockTableBox, blockUnionCount, RAD, sameCloth, type BlockFrame } from "./block";
 
 // ponytail: self-check. Run: npm run check:block
 const assert = (c: boolean, m: string) => {
@@ -114,6 +116,66 @@ assert(Math.abs(hetLabel.x - hetTop.x) < 300 && Math.abs(hetLabel.y - hetTop.y) 
 assert(blockOutline(rounds) === null, "two rounds touching at a point are not one outline");
 const roundLabel = blockLabelPoint(rounds);
 assert(near(Math.abs(roundLabel.x), 900, 30) && near(roundLabel.y, 0, 30), "…numbered at the middle of one of them");
+
+// EVE-201: rounds pushed together in a row, a 240×120 against the far side of the last one. As the
+// case was first measured — rounds with no diameter, a footprint kind the shape code does not know
+// ("round"), every point of them NaN — the union "crossed" every edge with every other at NaN: 26,000
+// cuts for three rounds and 6 s, ten never finished. COUNTED, never timed (a clock in CI is no
+// measure): a NaN outline costs no test at all, and real rounds cost a share of the row each — the
+// tables that cannot meet are never tested against each other (stage-draw.ts, "WHAT IT COSTS"). Each
+// union is counted on its own (the members' rings at the block's 6 mm), however many the outline asks.
+{
+  const rowOfRounds = (n: number, fp: Footprint, off: number) =>
+    blockFrame([
+      ...Array.from({ length: n }, (_, i) => ({ id: `k${i}`, footprint: fp, position: { x: i * 1800, y: 0 } })),
+      { id: "t", footprint: rect(2400, 1200), position: { x: (n - 1) * 1800 + 900 + 1200, y: off } },
+    ])!;
+  const counted = <T>(f: () => T) => {
+    const [before, asked] = [unionTestsMade(), blockUnionCount()];
+    const out = f();
+    return { out, tests: unionTestsMade() - before, unions: blockUnionCount() - asked };
+  };
+  /** The block's outline, and its members' rings as one union. */
+  const outlineOf = (b: BlockFrame) => counted(() => blockOutline(b));
+  const unionOf = (b: BlockFrame) => counted(() => unionShapes((b.footprint as { parts: BuiltOutline[] }).parts.map(flatRing).map((outline) => ({ outline })), 6));
+  const noDiameter = { kind: "round", diameterMm: 1800 } as unknown as Footprint;
+  for (const off of [0, 300])
+    for (const n of [2, 3, 10]) {
+      const bad = rowOfRounds(n, noDiameter, off);
+      const badOutline = outlineOf(bad);
+      assert(badOutline.out === null && badOutline.tests === 0 && badOutline.unions === 0, `${n} rounds with no diameter and a 240×120 ${off / 10}cm off their line: no outline, not one union asked nor one test made (${badOutline.unions}, ${badOutline.tests})`);
+      const badUnion = unionOf(bad);
+      assert(badUnion.out === null && badUnion.tests === 0, `…their union: null, before any test (${badUnion.tests})`);
+      const real = rowOfRounds(n, round(1800), off);
+      const realOutline = outlineOf(real);
+      assert(realOutline.out === null && realOutline.tests < UNION_TESTS_MAX, `${n} real rounds kissing in a row, the 240×120 ${off / 10}cm off: no one outline (they only kiss), never for the cap (${realOutline.tests})`);
+      const realUnion = unionOf(real);
+      assert(realUnion.out === null && realUnion.tests > 0 && realUnion.tests <= 1300 * (n + 1), `…their union: about a table's share of tests each, not the whole row's against the whole row (${realUnion.tests} for ${n})`);
+    }
+  // The same rounds pushed 5 mm into each other ARE one outline, and cost about the same.
+  const overlapping = blockFrame(Array.from({ length: 10 }, (_, i) => ({ id: `o${i}`, footprint: round(1800), position: { x: i * 1795, y: 0 } })))!;
+  assert(blockOutline(overlapping)?.kind === "custom", "ten rounds overlapping 5 mm are one outline");
+  const one = unionOf(overlapping);
+  assert(!!one.out && one.tests <= 1600 * 10, `…for a table's share of tests each (${one.tests})`);
+  // THE CAP: past UNION_TESTS_MAX the union gives up — no one outline, each table its own cloth and
+  // קאנט, as tables apart. Forty rounds on one spot test every point against every edge.
+  const stacked = blockFrame(Array.from({ length: 40 }, (_, i) => ({ id: `s${i}`, footprint: round(1800), position: { x: 0, y: i * 0.01 } })))!;
+  const capped = unionOf(stacked);
+  assert(capped.out === null && capped.tests > UNION_TESTS_MAX && capped.tests <= UNION_TESTS_MAX + 1000, `forty rounds on one spot: past the cap the union gives up (${capped.tests} tests)`);
+  assert(blockOutline(stacked) === null, "…and the block makes no one outline");
+  // ONE cap for the whole block: its retries (EVE-188) get what the unions before them left, so a
+  // block that asks three times costs no more than one that asks once. Thirty 240×120s on one spot,
+  // each turned a degree more, have walls and touch (worth asking again) and reach the cap at once.
+  const fanned = blockFrame(Array.from({ length: 30 }, (_, i) => ({ id: `f${i}`, footprint: rect(2400, 1200), position: { x: 0, y: 0 }, rotation: i })))!;
+  const fan = outlineOf(fanned);
+  assert(fan.out === null && fan.unions === 1 && fan.tests > UNION_TESTS_MAX && fan.tests <= UNION_TESTS_MAX + 1000, `thirty 240×120s fanned on one spot: one union, capped, and no retry after it (${fan.unions} unions, ${fan.tests} tests)`);
+  // …and a retry that starts gets only what is left: twenty-four 2 mm apart, each turned half a
+  // degree more — the 6 mm union gives up short of the cap, the 1 mm retry stops AT it (on a cap of
+  // its own it went on to 316,000 tests).
+  const piled = blockFrame(Array.from({ length: 24 }, (_, i) => ({ id: `q${i}`, footprint: rect(2400, 1200), position: { x: 0, y: i * 2 }, rotation: i / 2 })))!;
+  const pile = outlineOf(piled);
+  assert(pile.out === null && pile.unions === 2 && pile.tests > UNION_TESTS_MAX && pile.tests <= UNION_TESTS_MAX + 1000, `twenty-four 240×120s piled: the retry stops at the block's one cap (${pile.unions} unions, ${pile.tests} tests)`);
+}
 
 // THE RUN through a block with corners (EVE-120): along every leg, never down the diagonal of an
 // elbow — which is where the ridge walk of its one outline put פיזור (a metre at the corner of an L).
@@ -280,4 +342,251 @@ const turnedPair = blockFrame([
 const turnedCloth = blockCloth(turnedPair, [white, white])!;
 const mid = blockPointInRoom(turnedPair, turnedCloth.at);
 assert(turnedCloth.footprint.kind === "rect" && near(turnedCloth.footprint.widthMm, 4800) && near(mid.x, 1000) && near(mid.y, 1000), "a turned pair: one cloth along its length, centred where the block is");
+
+// ── EVE-188: a block pushed together a little out of true is ONE outline, with no slit ─────────
+// B turned a degree or two against A, a centimetre out of line, or a centimetre deeper: the union's
+// 6 mm snap made no outline at all for 7–12 mm and for a turn under ~1° (a cloth per table, a band
+// per table), and a 2° turn made a V-notch 58 cm deep — a slit in the cloth, two sides in the band.
+// Every case is run, and the ones that fail named together.
+const missed: string[] = [];
+const want = (c: boolean, m: string) => {
+  if (!c) missed.push(m);
+};
+const about = (c: Point, deg: number, p: Point): Point => ({ x: c.x + (p.x - c.x) * Math.cos(deg * RAD) - (p.y - c.y) * Math.sin(deg * RAD), y: c.y + (p.x - c.x) * Math.sin(deg * RAD) + (p.y - c.y) * Math.cos(deg * RAD) });
+const member = (id: string, footprint: Footprint, at: Point, rotation = 0, extra: Partial<Parameters<typeof blockFrame>[0][number]> = {}) => ({ id, footprint, position: at, rotation, ...extra });
+const r24 = rect(2400, 1200);
+/** Two 240×120 end to end, B turned `deg` about its own middle, `dy` out of line and `depth` deep. */
+const nearPair = (deg: number, dy = 0, depth = 1200) => blockFrame([member("a", r24, { x: 0, y: 0 }), member("b", rect(2400, depth), { x: 2400, y: dy }, deg)])!;
+/** Does the block's one cloth cover this point of the room (drawn about `at` in the block's frame)? */
+const clothCovers = (b: BlockFrame, cloth: NonNullable<ReturnType<typeof blockCloth>>, room: Point) => {
+  const p = inBlock(b, room);
+  const ring = footprintOutlines(cloth.footprint)[0].outline.map((q) => ({ x: q.x + cloth.at.x, y: q.y + cloth.at.y }));
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    if (ring[i].y > p.y !== ring[j].y > p.y && p.x < ((ring[j].x - ring[i].x) * (p.y - ring[i].y)) / (ring[j].y - ring[i].y) + ring[i].x) inside = !inside;
+  }
+  return inside;
+};
+const perimeter = (o: Point[]) => o.reduce((n, p, i) => n + Math.hypot(o[(i + 1) % o.length].x - p.x, o[(i + 1) % o.length].y - p.y), 0);
+for (const [what, b] of [
+  ["turned 0.5°", nearPair(0.5)],
+  ["turned 1°", nearPair(1)],
+  ["turned 2°", nearPair(2)],
+  ["turned −2°", nearPair(-2)],
+  ["turned 3°", nearPair(3)],
+  ["7 mm out of line", nearPair(0, 7)],
+  ["9 mm out of line", nearPair(0, 9)],
+  ["12 mm out of line", nearPair(0, 12)],
+  ["121.5 deep beside 120", nearPair(0, 0, 1215)],
+  ["122 deep beside 120", nearPair(0, 0, 1220)],
+] as const) {
+  const cloth = blockCloth(b, [white, white]);
+  want(!!cloth, `a pair with B ${what}, dressed alike, wears ONE cloth`);
+  const o = cloth ? footprintOutlines(cloth.footprint)[0].outline : [];
+  want(!cloth || perimeter(o) < 12150, `…B ${what}: round one outline, no slit down the seam (${perimeter(o).toFixed(0)}mm round)`);
+}
+// The slit itself: a point between A's end and B's turned end, 40 cm in from the edge, is under the cloth.
+const turned2 = nearPair(2);
+const cloth2 = blockCloth(turned2, [white, white]);
+want(!!cloth2 && clothCovers(turned2, cloth2, { x: 1205, y: -400 }), "a pair turned 2°: the cloth covers the wedge between the two ends");
+// A deliberate angle keeps its wedge: B turned 10° leaves a 10 cm gap at the mouth — a gap, not a slip.
+const turned10 = nearPair(10);
+const cloth10 = blockCloth(turned10, [white, white]);
+want(!!cloth10 && !clothCovers(turned10, cloth10, { x: 1215, y: -300 }), "turned 10°, the wedge is a gap the cloth goes round, as before");
+// Touching at ONE point, the slit filled first: an L's leg turned 1° about its middle and set 10 mm
+// past flush leaves the head table's end and meets it at one corner only (two pieces at a point,
+// which the union reads as two tables, as rounds that kiss), and a pair 5 mm apart with B turned 0.3°.
+const lLeg = blockOutline(blockFrame([member("a", r24, { x: 5000, y: 5000 }), member("b", r24, { x: 6800, y: 5610 }, 91)])!);
+want(!!lLeg && perimeter(footprintOutlines(lLeg)[0].outline) < 12100, "an L's leg turned 1°, touching at one corner: one outline, the slit filled");
+const apartTurned = blockOutline(blockFrame([member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2405, y: 0 }, 0.3)])!);
+want(!!apartTurned && perimeter(footprintOutlines(apartTurned)[0].outline) < 12100, "5 mm apart and turned 0.3°: one outline");
+// A real angle is no slit: B turned 20°, its corner against A's end near A's corner, leaves a wedge
+// that is narrow at its mouth but not deep — a corner of the outline, kept (the slit must be 3× as deep).
+const corner20 = about({ x: 0, y: 0 }, 20, { x: -1200, y: -600 });
+const wedge = blockOutline(blockFrame([member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 1210 - corner20.x, y: -560 - corner20.y }, 20)])!);
+want(!!wedge && Math.round(perimeter(footprintOutlines(wedge)[0].outline)) === 11691, `B turned 20° by its corner: the wedge at A's corner kept (${wedge ? Math.round(perimeter(footprintOutlines(wedge)[0].outline)) : "none"})`);
+// A table DRAWN with a slit of its own (a V cut into its top, 2 cm at the mouth) keeps it in a block:
+// both sides of it are that one table's walls.
+const slotted: Footprint = { kind: "custom", outline: [{ x: -1200, y: -600 }, { x: -10, y: -600 }, { x: 0, y: 0 }, { x: 10, y: -600 }, { x: 1200, y: -600 }, { x: 1200, y: 600 }, { x: -1200, y: 600 }] };
+const ownSlit = blockOutline(blockFrame([member("s", slotted, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 0 })])!);
+want(!!ownSlit && perimeter(footprintOutlines(ownSlit)[0].outline) > 13100, "a table drawn with a slit of its own keeps it in a block");
+// More slits than any cap (the review of #138: closing stopped after 8, and the band ran into the
+// rest, +1.15 m billed each): a row of 240×120s end to end, every other one turned 2°. Every seam's
+// wedge is under the ONE cloth: on the turned table's left end it opens above the middle, on its
+// right end below.
+for (const n of [10, 12, 20]) {
+  const row = blockFrame(Array.from({ length: n }, (_, i) => member(`s${i}`, r24, { x: i * 2400, y: 0 }, i % 2 ? 2 : 0)))!;
+  const cloth = blockCloth(row, Array.from({ length: n }, () => white));
+  const open = Array.from({ length: n - 1 }, (_, k) => k + 1).filter((k) => !cloth || !clothCovers(row, cloth, k % 2 ? { x: k * 2400 - 1200 + 5, y: -400 } : { x: k * 2400 - 1200 - 5, y: 400 }));
+  want(!!cloth && open.length === 0, `a row of ${n}, every other table turned 2°: every one of its ${n - 1} slits closed (open at seams ${open.join(", ")})`);
+}
+// A block that makes NO outline pays for one union, as before EVE-188, when asking again cannot help
+// (the review: 30 kissing rounds paid for up to six on every drag frame, 0.8 s → 2.3 s): the retries
+// join only what touches, and help only where a member's WALL meets another — rounds have none.
+const unionsFor = (members: Parameters<typeof blockFrame>[0]) => {
+  const before = blockUnionCount();
+  const o = blockOutline(blockFrame(members)!);
+  return { o, unions: blockUnionCount() - before };
+};
+const kissing30 = unionsFor(Array.from({ length: 30 }, (_, i) => member(`k${i}`, round(1800), { x: i * 1800, y: 7000 })));
+want(kissing30.o === null && kissing30.unions === 1, `30 rounds kissing: no outline, one union (${kissing30.unions})`);
+const hair = unionsFor([member("a", round(1800), { x: 893.4, y: 21000 }), member("b", round(1200), { x: 2390.8, y: 21000 })]);
+want(hair.o === null && hair.unions === 1, `two rounds 2 mm over each other: two tables, as kissing ones are, one union (${hair.unions})`);
+const apart7 = unionsFor([member("a", r24, { x: 0, y: 9000 }), member("b", r24, { x: 2407, y: 9000 })]);
+want(apart7.o === null && apart7.unions === 1, `two tables 7 mm apart: no outline, one union (${apart7.unions})`);
+const third = unionsFor([member("a", r24, { x: 0, y: 11000 }), member("b", r24, { x: 2400, y: 11000 }), member("c", r24, { x: 4807, y: 11000 })]);
+want(third.o === null && third.unions === 1, `a pair flush and a third 7 mm off: no outline, one union (${third.unions})`);
+// 0.4°, not the 0.5° above: the outline cache is keyed in the block's own frame, so the same pair
+// anywhere in the room is the same key, and would ask for nothing.
+const slipped = unionsFor([member("a", r24, { x: 0, y: 13000 }), member("b", r24, { x: 2400, y: 13000 }, 0.4)]);
+want(slipped.o !== null && slipped.unions > 1, `…while a pair turned 0.4° is asked again, and is one outline (${slipped.unions} unions)`);
+const roundOver = unionsFor([member("r", round(1500), { x: 756.3, y: 15012.9 }), member("a", r24, { x: 2701.1, y: 15000 })]);
+want(roundOver.o !== null && roundOver.unions > 1, `…and a round 5 mm over a table's end, one wall between them (${roundOver.unions} unions)`);
+
+// A whole block DRAGGED asks for its outline once, not once a frame (#138's re-check: a 6×5 grid pushed
+// together by hand makes no outline, a void inside, and paid for every retry on every frame, 130 to
+// 200 ms against master's 5). Every frame moves each member by the same step; the cache is keyed in
+// the block's own frame, to a thousandth of a mm, so the frames are one key. A whole block TURNED
+// about a point is the same frame too.
+let lcg = 7;
+const jitter = () => (lcg = (lcg * 16807) % 2147483647) / 2147483647;
+const handGrid = Array.from({ length: 30 }, (_, k) => member(`h${k}`, r24, { x: (k % 6) * 2400 + jitter() * 4, y: 30000 + Math.floor(k / 6) * 1200 + jitter() * 4 }, (jitter() * 2 - 1) * 0.6));
+const dragged = (step: (p: Point, f: number) => Point, turn: (f: number) => number) => {
+  const first = unionsFor(handGrid.map((m) => ({ ...m, position: step(m.position, 0), rotation: m.rotation + turn(0) })));
+  let after = 0;
+  for (let f = 1; f < 20; f++) after += unionsFor(handGrid.map((m) => ({ ...m, position: step(m.position, f), rotation: m.rotation + turn(f) }))).unions;
+  return { first, after };
+};
+const drag = dragged((p, f) => ({ x: p.x + f * 13.7 + 0.31, y: p.y + f * 5.3 + 0.17 }), () => 0);
+want(drag.first.o === null && drag.first.unions >= 1, `a 6×5 grid pushed together by hand: no outline (${drag.first.unions} unions on the first frame)`);
+want(drag.after === 0, `…dragged whole for 20 frames: no union after the first (${drag.after})`);
+const spun = dragged((p, f) => about({ x: 6000, y: 32400 }, f * 4.5, p), (f) => f * 4.5);
+want(spun.after === 0, `…turned whole, a few degrees a frame: no union after the first (${spun.after})`);
+// …and even its FIRST read is cheap: such a grid leaves 86 to 89 slit fillers, and the round that fills
+// them is skipped past FILL_MAX (48). The 6 mm union and the two retries, never the filled ones that
+// made a first frame 3 to 5 times master's (#138's second re-check: 3 unions, 6 without the cap). A
+// grid not read before, so a cold read (a locked member, the rest dragged round it, misses each frame).
+lcg = 31;
+const coldGrid = unionsFor(Array.from({ length: 30 }, (_, k) => member(`c${k}`, r24, { x: (k % 6) * 2400 + jitter() * 4, y: 60000 + Math.floor(k / 6) * 1200 + jitter() * 4 }, (jitter() * 2 - 1) * 0.6)));
+want(coldGrid.unions <= 3, `a 6×5 grid pushed together by hand, read for the first time: at most 3 unions (${coldGrid.unions})`);
+
+// A table SLIPPED inside a true grid (EVE-199): a few mm off and a degree or so turned, it leaves
+// slits on every side, enclosed, so the union is a ring with holes and no retry joined them (master
+// drew no outline for 20 of 160 such grids, from 3×3 to 8×4). The holes are dropped, and the block is
+// its box, at no union more than master asked.
+const slipGrid = (c: number, r: number, inner: number, dx: number, dy: number, deg: number) =>
+  unionsFor(Array.from({ length: c * r }, (_, k) => member(`v${k}`, r24, { x: (k % c) * 2400 + (k === inner ? dx : 0), y: 80000 + Math.floor(k / c) * 1200 + (k === inner ? dy : 0) }, k === inner ? deg : 0)));
+for (const [c, r, inner, dx, dy, deg, most] of [[6, 5, 13, -1.7, -3.6, 1.3, 6], [8, 4, 20, -4.5, -4.1, 1.4, 6], [3, 3, 4, -4.9, -3.1, 1.4, 6]] as const) {
+  const g = slipGrid(c, r, inner, dx, dy, deg);
+  const box = `${c * 2400}x${r * 1200}`;
+  const got = g.o?.kind === "rect" ? `${Math.round(g.o.widthMm)}x${Math.round(g.o.depthMm)}` : g.o?.kind ?? null;
+  want(got === box && g.unions <= most, `a ${c}×${r} grid, one table inside it ${Math.hypot(dx, dy).toFixed(1)} mm off and ${deg}° turned: one outline, its box ${box} (${got}, ${g.unions} unions)`);
+}
+// …but only where closing the slits leaves no narrow deep pocket: a 2×2 pushed together by hand, its
+// tables up to 1.9° turned, has a hole AND a narrow deep pocket between two tables left open.
+const pocketed = unionsFor([member("p0", r24, { x: 0.4, y: 95000.3 }, -1.86), member("p1", r24, { x: 2400.7, y: 95001 }, 0.84), member("p2", r24, { x: 0.3, y: 96200 }, 0.39), member("p3", r24, { x: 2400.8, y: 96200.3 }, 1.75)]);
+want(pocketed.o === null, `a 2×2 pushed together by hand, a pocket left open round its hole: no outline (${pocketed.o?.kind})`);
+
+// A member drawn as SEVERAL parts keeps a slot between two of them (EVE-195): walls are keyed by the
+// member, not the ring, so a V between its two arms, 2 cm across and 60 cm deep, has one member on both
+// sides, as a slot drawn in one part has. The same parts as three members are three tables, and the
+// slit between them is closed.
+const box = (x0: number, y0: number, x1: number, y1: number) => ({ outline: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }] });
+const forkParts = [box(-600, -300, 600, 0), { outline: [{ x: -600, y: 0 }, { x: 0, y: 0 }, { x: -10, y: 600 }, { x: -600, y: 600 }] }, { outline: [{ x: 0, y: 0 }, { x: 600, y: 0 }, { x: 600, y: 600 }, { x: 10, y: 600 }] }];
+const forkOne = blockOutline(blockFrame([member("fork", { kind: "multi", parts: forkParts }, { x: 0, y: 100000 })])!);
+want(forkOne?.kind === "custom" && forkOne.outline.length === 7, `one member drawn as three parts, a 2 cm V between its arms: the V kept (${forkOne?.kind === "custom" ? forkOne.outline.length : forkOne?.kind} points)`);
+const forkThree = blockOutline(blockFrame(forkParts.map((p, i) => member(`f${i}`, { kind: "multi", parts: [p] }, { x: 0, y: 100000 })))!);
+want(forkThree?.kind === "rect", `…the same parts as three tables: the slit between them closed (${forkThree?.kind})`);
+
+// The caches' key is the WHOLE piece, its turn included (a key that left the turn out passed every
+// case above): a row of three, the middle 240×60 straight and then a degree off, is the same box with
+// its pieces in the same places, but the run through it is straight in one and jogs in the other.
+const thinRow = (deg: number) => blockSkeleton(blockFrame([member("a", r24, { x: 0, y: 70000 }), member("b", rect(2400, 600), { x: 2400, y: 70000 }, deg), member("c", r24, { x: 4800, y: 70000 })])!);
+const straightRun = JSON.stringify(thinRow(0));
+const turnedRun = JSON.stringify(thinRow(1));
+want(straightRun !== turnedRun, "a row whose middle table is 1° off is not read as the straight row's run (the key holds the turn)");
+
+// Pulled 7 mm APART (not out of line) they are two tables again — the near-miss repair joins what
+// overlaps or touches, never what stands apart.
+want(blockOutline(blockFrame([member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2407, y: 0 })])!) === null, "two tables 7 mm apart are not one outline");
+want(blockOutline(blockFrame([member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2403, y: 10 })])!) !== null, "…3 mm apart and a centimetre out of line, they are (pushed together, as 3 mm in line is)");
+
+// PIN (EVE-188): every block that made an outline before the repair makes the SAME one, and no
+// chair moves — the members' chairs never read the outline. Numbers taken on master 8fed9cad:
+// [outline: "WxD" for a rectangle, [points, perimeter mm, area dm²] for one drawn, null for none],
+// [chairs, Σ|x|+|y| of their places].
+type Pin = [string, Parameters<typeof blockFrame>[0], string | [number, number, number] | null, [number, number]];
+/** A pin's outline that is not master's: "new" (master drew none) or "closed" (master's had a slit). */
+const changed = (o: Pin[2]) => o === "new" || o === "closed";
+const seam = (deg: number) => about({ x: 1200, y: 0 }, deg, { x: 2400, y: 0 });
+const pins: Pin[] = [
+  ["pair", [member("a", r24, { x: -1200, y: 0 }), member("b", r24, { x: 1200, y: 0 })], "4800x1200", [16, 33360]],
+  ["head table", [member("a", r24, { x: -1200, y: 0 }, 0, { blockedSides: [0] }), member("b", r24, { x: 1200, y: 0 }, 0, { blockedSides: [0] })], "4800x1200", [16, 34960]],
+  ["side by side", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 0, y: 1200 })], "2400x2400", [16, 29760]],
+  ["grid", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 0 }), member("c", r24, { x: 0, y: 1200 }), member("d", r24, { x: 2400, y: 1200 })], "4800x2400", [32, 85920]],
+  ["L", lMembers, [6, 12000, 576], [16, 30120]],
+  ["L 6cm off", [lMembers[0], { ...lMembers[1], position: { x: 6800, y: 5660 } }], [8, 12120, 576], [16, 30200]],
+  ["L −6cm off", [lMembers[0], { ...lMembers[1], position: { x: 6800, y: 5540 } }], [8, 12000, 576], [16, 31370]],
+  ["U", [member("a", rect(3600, 1200), { x: 0, y: 0 }), member("b", r24, { x: -1200, y: 1800 }, 90), member("c", r24, { x: 1200, y: 1800 }, 90)], [8, 19200, 1008], [24, 53800]],
+  ["T", [member("bar", r24, { x: 0, y: 0 }, 90), member("stem", r24, { x: 1800, y: 0 })], [8, 12000, 576], [16, 30120]],
+  ["cross", [member("a", rect(4800, 1200), { x: 0, y: 0 }), member("b", r24, { x: 0, y: -1800 }, 90), member("c", r24, { x: 0, y: 1800 }, 90)], [12, 21600, 1152], [24, 57840]],
+  ["ח", [member("top", rect(3000, 900), { x: 0, y: -600 }), member("l", rect(900, 1200), { x: -1050, y: 450 }), member("r", rect(900, 1200), { x: 1050, y: 450 })], [8, 12600, 486], [24, 41220]],
+  ["round at the end", [member("head", rect(2400, 900), { x: 0, y: 0 }), member("r", round(1500), { x: 1950, y: 0 })], [67, 11004, 393], [16, 26184]],
+  ["round at the side", [member("head", rect(2400, 900), { x: 0, y: 0 }), member("r", round(1500), { x: 0, y: 1200 })], [67, 11004, 393], [16, 23980]],
+  // …and 15 cm from the corner: the union's snap makes a straight sliver of the cusp's tip beside the
+  // corner, and a slit rule without WALLS closed it (13 cm off the outline; the sweep found it).
+  ["round at the side, by the corner", [member("head", rect(2400, 900), { x: 0, y: 0 }), member("r", round(1500), { x: 1050, y: 1200 })], [67, 11004, 393], [16, 24085]],
+  ["half-round end", [member("a", r24, { x: 0, y: 0 }), member("r", round(1200), { x: 1200, y: 0 })], [37, 7885, 344], [16, 23487]],
+  ["big round over the end", [member("a", r24, { x: 0, y: 0 }), member("r", round(1800), { x: 1200, y: 0 })], [53, 8999, 443], [16, 26037]],
+  ["step", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 600 })], [8, 13200, 576], [16, 29160]],
+  ["stagger", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 1200, y: 1200 })], [8, 12000, 576], [16, 28160]],
+  ["hollow square", [member("a", rect(3600, 1200), { x: 0, y: -1800 }), member("b", rect(3600, 1200), { x: 0, y: 1800 }), member("c", rect(1200, 2400), { x: -1200, y: 0 }), member("d", rect(1200, 2400), { x: 1200, y: 0 })], null, [32, 81760]],
+  ["rounds kissing", [member("a", round(1800), { x: -900, y: 0 }), member("b", round(1800), { x: 900, y: 0 })], null, [16, 27683]],
+  ["apart", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 0, y: 2400 }, 90)], null, [16, 29600]],
+  ["wide head + leg", [member("a", r24, { x: 1200, y: 600 }), member("b", r24, { x: 1200, y: 1800 }), member("c", r24, { x: 3000, y: 2400 }, 90)], [8, 14400, 864], [24, 54000]],
+  ["3 mm gap", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2403, y: 0 })], "4803x1200", [16, 33384]],
+  ["5 cm overlap", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2350, y: 0 })], "4750x1200", [16, 32960]],
+  ["3 mm out of line", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 3 })], [6, 12000, 576], [16, 33360]],
+  ["6 mm out of line", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 6 })], [6, 12000, 576], [16, 33360]],
+  ["13 mm out of line", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 13 })], [8, 12026, 576], [16, 33360]],
+  ["4 cm out of line", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 40 })], [8, 12080, 576], [16, 33360]],
+  ["turned 5° at the seam", [member("a", r24, { x: 0, y: 0 }), member("b", r24, seam(5), 5)], [10, 13148, 574], [16, 33297]],
+  ["turned 20° at the seam", [member("a", r24, { x: 0, y: 0 }), member("b", r24, seam(20), 20)], [8, 12988, 570], [16, 32873]],
+  // The near misses: their outline is new (master drew none), or for "turned 2°" closed (master drew
+  // it WITH the slit: 9 points, 13.22 m round), and their chairs are where they were.
+  ["turned 2°", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 0 }, 2)], "closed", [16, 33356]],
+  ["turned 1°", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 0 }, 1)], "new", [16, 33359]],
+  ["10 mm out of line", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 10 })], "new", [16, 33360]],
+  ["121.5 deep", [member("a", r24, { x: 0, y: 0 }), member("b", rect(2400, 1215), { x: 2400, y: 0 })], "new", [16, 33413]],
+];
+const area = (o: Point[]) => Math.abs(o.reduce((n, p, i) => n + p.x * o[(i + 1) % o.length].y - o[(i + 1) % o.length].x * p.y, 0)) / 2;
+for (const [what, members, outline, [chairs, sig]] of pins) {
+  const b = blockFrame(members)!;
+  const o = blockOutline(b);
+  if (outline === "closed") want(o?.kind === "custom" && perimeter(o.outline) < 12150, `PIN ${what}: master's slit closed now`);
+  if (!changed(outline)) {
+    const got = !o ? null : o.kind === "rect" ? `${Math.round(o.widthMm)}x${Math.round(o.depthMm)}` : o.kind === "custom" ? [o.outline.length, Math.round(perimeter(o.outline)), Math.round(area(o.outline) / 1e4)] : o.kind;
+    want(JSON.stringify(got) === JSON.stringify(outline), `PIN ${what}: the outline as before EVE-188 (${JSON.stringify(got)}, was ${JSON.stringify(outline)})`);
+  }
+  const s = blockSeats(b, members.length * 8);
+  const got = Math.round(s.reduce((n, p) => n + Math.abs(p.x) + Math.abs(p.y), 0));
+  want(s.length === chairs && got === sig, `PIN ${what}: its chairs where they were (${s.length}, ${got}; was ${chairs}, ${sig})`);
+}
+// The slit guards that keep outlines (EVE-195: no case above turned on them). Each block is a
+// hand-pushed 240×120 grid [x, y, turn] from a sweep of 1,480 such grids and 400 rows: a slit filler
+// only where the corner's side CROSSES the other's wall on the wall (taken out: 47 outlines lost, 44
+// new, 30 changed), or ENDS within 6 mm of it (2 lost, 1 new, 10 changed), and only one whose middle is
+// outside every member (141 lost). The other guards are in docs/decisions/studio-sketch.md.
+const handPushed = (at: readonly (readonly [number, number, number])[]) => blockFrame(at.map(([x, y, deg], i) => member(`g${i}`, r24, { x, y: 110000 + y }, deg)))!;
+const guardPins: [string, readonly (readonly [number, number, number])[], string | [number, number, number] | null][] = [
+  ["a filler's crossing on the wall", [[0.71, 2.9, -0.01], [2401.24, 3.15, 0.4], [1.56, 1200.45, -0.49], [2402.59, 1202.6, -0.42]], [12, 14423, 1151]],
+  ["a filler's end within 6 mm", [[3.477, 0.242, -0.4953], [2407.396, 3.993, -0.2686], [4802.348, 8, 0.9416], [5.017, 1200.827, -0.6954], [2406.75, 1205.761, 0.2353], [4801.539, 1204.664, -0.0702]], [16, 19238, 1727]],
+  ["a filler outside every member", [[0.99, 0.04, 0.5], [2402.22, 0.13, 0.32], [0.78, 1200.66, 0.44], [2400.61, 1201.42, -0.27]], [12, 14425, 1153]],
+];
+for (const [what, at, outline] of guardPins) {
+  const o = blockOutline(handPushed(at));
+  const got = !o ? null : o.kind === "rect" ? `${Math.round(o.widthMm)}x${Math.round(o.depthMm)}` : o.kind === "custom" ? [o.outline.length, Math.round(perimeter(o.outline)), Math.round(area(o.outline) / 1e4)] : o.kind;
+  want(JSON.stringify(got) === JSON.stringify(outline), `GUARD ${what}: the outline it keeps (${JSON.stringify(got)}, pinned ${JSON.stringify(outline)})`);
+}
+assert(missed.length === 0, `EVE-188, ${missed.length} case(s):\n  ${missed.join("\n  ")}`);
 console.log("block self-check passed");

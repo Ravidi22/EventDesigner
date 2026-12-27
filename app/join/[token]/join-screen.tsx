@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/button";
+import { ArrowButton } from "@/components/button";
 import { AuthShell, Field, FormError } from "@/components/auth-shell";
 import { acceptInvite } from "@/lib/auth/actions";
 
@@ -102,9 +102,9 @@ export function JoinScreen({
 
         <FormError message={formError} />
 
-        <Button type="submit" disabled={busy} className="mt-1 w-full justify-center">
+        <ArrowButton type="submit" disabled={busy} running={busy} className="mt-1 w-full">
           {busy ? "רגע…" : client ? "כניסה לאירוע" : "הצטרפות לסטודיו"}
-        </Button>
+        </ArrowButton>
       </form>
     </AuthShell>
   );

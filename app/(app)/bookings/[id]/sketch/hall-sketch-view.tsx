@@ -32,7 +32,7 @@ export function HallSketchView({ sketch }: { sketch: HallSketch }) {
   const tables = sketch.content.tables.length - reserveLabels(sketch.content).size;
 
   return (
-    <div className="relative min-h-[70dvh] flex-1 overflow-hidden rounded-md bg-surface shadow-floating">
+    <div className="relative min-h-[70dvh] flex-1 overflow-hidden rounded-lg bg-surface shadow-card">
       <CanvasStage
         doc={sketch.content}
         plan={plan}

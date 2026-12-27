@@ -33,7 +33,7 @@ import type { EventFootprint, EventSummary } from "./types";
 import { toEvent, toEvents } from "./db-mapping";
 import { forRole, keepHidden } from "./people";
 import type { SetupDay } from "./setup-day";
-import { assertPlacement, readEvent, writeEvent, writeSetupDay } from "./event-write";
+import { assertPlacement, readEvent, writeEvent, writeEventShades, writeSetupDay } from "./event-write";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -196,6 +196,17 @@ export async function saveSetupDay(eventId: string, value: unknown): Promise<Set
   return setupDay;
 }
 
+/** The event's palette, picked in the drawer or in the studio (components/event-palette.tsx) — the
+ *  shades every item dropped for this event prefers (lib/catalog/shades.ts). One column, like the setup
+ *  day, never a whole-event save. Answers with the list as it was stored. */
+export async function saveEventShades(eventId: string, shades: string[]): Promise<string[]> {
+  assertId(eventId, "eventId");
+  if (!Array.isArray(shades)) throw new Error("shades must be a list");
+  const saved = await writeEventShades(await currentOrg(), eventId, shades);
+  revalidateEvents();
+  return saved;
+}
+
 /** Patch an event in place — a details edit, an archive, a quote stamp.
  *
  *  The fields are copied across ONE BY ONE rather than spread. `patch` arrives over HTTP from
@@ -248,6 +259,10 @@ export async function patchEvent(id: string, patch: EventPatch): Promise<EventSu
  * Scoped by organisation and nothing else, like every other write in this file: an event is the
  * studio's, and the venue ladder gates properties, not the diary (see the note in
  * lib/appointments/actions.ts).
+ *
+ * …and by NO ROLE, on purpose (EVE-182, Ravid 2026-12-25: "crew may delete events"): crew opens and
+ * runs events, and may delete one. What protects the books is the billing-documents refusal below,
+ * the same for every role; `db:verify:crew-catalog` pins both.
  */
 export async function deleteEvent(id: string): Promise<EventSummary[] | { error: string }> {
   assertId(id, "id");

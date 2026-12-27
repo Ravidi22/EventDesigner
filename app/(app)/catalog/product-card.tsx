@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useState } from "react";
-import { Copy, Globe, Layers, Palette, Pencil, Ruler, Trash2 } from "lucide-react";
+import { Copy, Globe, Layers, PackageCheck, Palette, Pencil, Ruler, Trash2 } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
 import { CATEGORY_BY_ID, LAYER_LABEL } from "@/lib/catalog/categories";
 import { formatDimensions, formatPrice } from "@/lib/catalog/format";
@@ -20,8 +20,8 @@ import { View3DChip } from "./view-3d-chip";
 
 /** The card's frames, shared with ProductCardSkeleton below so the two cannot drift (spec 2026-11-29
  *  §3.2). The hover lift and the open-menu lift are the card's own, added on top. */
-export const PRODUCT_CARD_FRAME = "relative flex flex-col rounded-lg border border-border bg-surface p-2 text-right";
-export const PRODUCT_CARD_ROW_FRAME = "relative flex items-center gap-3 rounded-lg border border-border bg-surface p-2 text-right";
+export const PRODUCT_CARD_FRAME = "relative flex flex-col rounded-lg card p-2 text-right";
+export const PRODUCT_CARD_ROW_FRAME = "relative flex items-center gap-3 rounded-lg card p-2 text-right";
 
 /** A set with no typed price: one place's pieces of ours summed (settingPrice, as the quote reads it);
  *  null for any other row, or a set that has a price. */
@@ -74,20 +74,29 @@ export const ProductCard = memo(function ProductCard({
   onDelete,
   onView3D,
   onBuildSheet,
+  editLabel = "עריכה",
+  priced = true,
 }: {
   product: Product;
   layout?: "grid" | "list";
+  /** The card's click and its menu's first row: the drawer — or, for a role that does not edit the
+   *  catalog (crew, EVE-182), the stock count (`editLabel` "ספירת מלאי"). */
   onEdit: (p: Product) => void;
-  onDuplicate: (p: Product) => void;
+  /** Absent = not offered (crew copies and deletes nothing). */
+  onDuplicate?: (p: Product) => void;
   /** ASKS to delete — the card raises the question and the screen owns the confirmation, so there
-   *  is one dialog on the page rather than one per card. */
-  onDelete: (p: Product) => void;
+   *  is one dialog on the page rather than one per card. Absent = not offered. */
+  onDelete?: (p: Product) => void;
   /** Opens the product's 3D dialog (the screen owns the one viewer). The chip shows only on a row
    *  that draws something (`hasItemScene`); a screen with no viewer passes none. */
   onView3D?: (p: Product) => void;
   /** Opens the manufacturing drawing (app/(app)/catalog/build-sheet). The menu row shows for a row that
    *  is built of shapes — never a composite, which is made of other rows. */
   onBuildSheet?: (p: Product) => void;
+  editLabel?: string;
+  /** False for a role without the money: its catalog comes priceless from the server (EVE-182), and
+   *  the card shows no price row at all rather than "חסר מחיר" on every card. */
+  priced?: boolean;
 }) {
   const category = CATEGORY_BY_ID[product.category];
   const tags = product.styleTags;
@@ -122,11 +131,12 @@ export const ProductCard = memo(function ProductCard({
   // category is copied, since a studio makes no second row there.
   const supplierOrg = useIsSupplier();
   const chip3d = onView3D && hasItemScene(product);
+  const editAria = editLabel === "עריכה" ? `עריכת ${product.name}` : `${editLabel} - ${product.name}`;
   const actions: MenuItem[] = [
-    { label: "עריכה", icon: Pencil, onSelect: () => onEdit(product) },
+    { label: editLabel, icon: editLabel === "עריכה" ? Pencil : PackageCheck, onSelect: () => onEdit(product) },
     ...(onBuildSheet && !product.composition ? [{ label: "מפרט ייצור (PDF)", icon: Ruler, onSelect: () => onBuildSheet(product) }] : []),
-    ...(canDuplicate(product, supplierOrg) ? [{ label: "שכפול", icon: Copy, onSelect: () => onDuplicate(product) }] : []),
-    ...(canDelete(product) ? [{ label: "מחיקה", icon: Trash2, onSelect: () => onDelete(product), danger: true }] : []),
+    ...(onDuplicate && canDuplicate(product, supplierOrg) ? [{ label: "שכפול", icon: Copy, onSelect: () => onDuplicate(product) }] : []),
+    ...(onDelete && canDelete(product) ? [{ label: "מחיקה", icon: Trash2, onSelect: () => onDelete(product), danger: true }] : []),
   ];
   // "מובנה" — the studio's one row of this thing, installed with the studio and shaped on the plan.
   const builtInTag = product.builtIn ? (
@@ -154,7 +164,7 @@ export const ProductCard = memo(function ProductCard({
         <button
           type="button"
           onClick={() => onEdit(product)}
-          aria-label={`עריכת ${product.name}`}
+          aria-label={editAria}
           className="absolute inset-0 z-0 rounded-lg"
         />
 
@@ -194,10 +204,12 @@ export const ProductCard = memo(function ProductCard({
 
         <SourcingChip product={product} className="pointer-events-none relative shrink-0" />
 
-        <span className="pointer-events-none relative flex shrink-0 items-baseline gap-1">
-          <span className="nums text-lg font-bold text-ink">{formatPrice(price)}</span>
-          {priceNote && <span className="text-xs text-muted">{priceNote}</span>}
-        </span>
+        {priced && (
+          <span className="pointer-events-none relative flex shrink-0 items-baseline gap-1">
+            <span className="nums text-lg font-bold text-ink">{formatPrice(price)}</span>
+            {priceNote && <span className="text-xs text-muted">{priceNote}</span>}
+          </span>
+        )}
 
         {chip3d && (
           <View3DChip product={product} onOpen={() => onView3D(product)} className="!relative !bottom-auto !end-auto shrink-0" />
@@ -219,7 +231,7 @@ export const ProductCard = memo(function ProductCard({
       <button
         type="button"
         onClick={() => onEdit(product)}
-        aria-label={`עריכת ${product.name}`}
+        aria-label={editAria}
         className="absolute inset-0 z-0 rounded-lg"
       />
 
@@ -282,10 +294,12 @@ export const ProductCard = memo(function ProductCard({
           </div>
         )}
 
-        <div className="-mx-2 mt-3 flex items-baseline justify-between gap-1 border-t border-border px-4 pb-1 pt-2.5">
-          {priceNote && <span className="text-xs text-muted">{parts || product.composition ? priceNote : "מחיר ליחידה"}</span>}
-          <span className="nums text-lg font-bold text-ink">{formatPrice(price)}</span>
-        </div>
+        {priced && (
+          <div className="-mx-2 mt-3 flex items-baseline justify-between gap-1 border-t border-border px-4 pb-1 pt-2.5">
+            {priceNote && <span className="text-xs text-muted">{parts || product.composition ? priceNote : "מחיר ליחידה"}</span>}
+            <span className="nums text-lg font-bold text-ink">{formatPrice(price)}</span>
+          </div>
+        )}
       </div>
     </div>
   );

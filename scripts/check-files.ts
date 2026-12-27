@@ -8,18 +8,23 @@
 //     `npx tsx scripts/split-self-checks.ts` — nor Node 24's `if (import.meta.main)`;
 //   · none of them imports, re-exports, import()s or require()s a `*.check` file — read off the syntax
 //     tree, so a commented-out import or a string that merely looks like one never counts;
+//   · none of them imports a NODE-ONLY module (`NODE_ONLY`: a helper that reads the source tree with
+//     node:fs, for checks and scripts; EVE-189), which only `next build` would otherwise stop, and only
+//     for a browser module;
 //   · every `*.check.ts(x)` (the root's too) is run by some `check:*` script, and every `check:*`
 //     script runs at least one `*.check` file and only ones that exist — a check nobody runs, a script
 //     that runs nothing, or a script left running a module whose check moved out, passes while
 //     asserting nothing.
 import ts from "typescript";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, posix, relative } from "node:path";
 import { findBlockModules } from "./split-self-checks-core";
 
 const IS_CHECK = /\.check\.tsx?$/;
 const NAMES_A_CHECK = /\.check(\.(tsx?|js))?$/;
 const BUNDLED_DIRS = ["lib", "app", "components"];
+/** Modules for checks and scripts only: each reads the source tree with node:fs. */
+export const NODE_ONLY: readonly string[] = ["lib/colour/control-wiring.ts"];
 /** A top-level `if (import.meta.main)` starts its line; one quoted in a doc comment does not. */
 const NODE_MAIN_GUARD = /^if \(import\.meta\.main\)/m;
 
@@ -77,6 +82,20 @@ export function checkFiles(root: string, scripts: Record<string, string>): strin
   }
   for (const f of modules) {
     for (const s of specifiersOf(f)) if (NAMES_A_CHECK.test(s)) problems.push(`${rel(f)}: imports ${s} — that check would ship with it`);
+  }
+  // A node-only module named by `@/` or by a relative path, with or without its extension. An `@/`
+  // path is normalised as a relative one is (EVE-194): `@/lib/studio/../colour/control-wiring` is
+  // the same module.
+  const nodeOnly = new Set(NODE_ONLY.map((p) => p.replace(/\.tsx?$/, "")));
+  const named = (from: string, s: string) => {
+    const path = s.startsWith("@/") ? posix.normalize(s.slice(2)) : s.startsWith(".") ? rel(join(dirname(from), s)) : null;
+    return path?.replace(/\.(tsx?|js)$/, "") ?? null;
+  };
+  for (const f of modules) {
+    for (const s of specifiersOf(f)) {
+      const target = named(f, s);
+      if (target && nodeOnly.has(target)) problems.push(`${rel(f)}: imports ${s}, a node-only module (it reads the source tree with node:fs) - only *.check files and scripts may`);
+    }
   }
 
   const run = new Set<string>();

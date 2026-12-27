@@ -153,7 +153,7 @@ const GLASS = glassMaterial();
 
 /** A candelabrum's arms: the metal where it has a colour; faint and clear where it is crystal or
  *  white, or they would be the only thing you see of it (item-symbol.tsx:346 armLine). */
-const armMaterial = (tone: string, material?: Material): MaterialRef => (material ? materialRefOf(material, tone) : pale(tone) ? { colour: "#d6d2dd", kind: "glass", opacity: 0.5 } : metalMaterial(tone));
+const armMaterial = (tone: string, material?: Material): MaterialRef => (material === "crystal" ? VESSEL_CRYSTAL : material ? materialRefOf(material, tone) : pale(tone) ? { colour: "#d6d2dd", kind: "glass", opacity: 0.5 } : metalMaterial(tone));
 
 // ── part constructors ───────────────────────────────────────────────────────────────────────────
 
@@ -258,7 +258,12 @@ const CRYSTAL: MaterialRef = { colour: "#e6eef2", kind: "glass", opacity: 0.7 };
 /** What a candelabrum's foot, stem and bar are made of: crystal when its shade is clear (a
  *  near-white tone — "שקוף"), else metal in its tone. A clear piece in metal read as a grey lab
  *  rack (plan A's "פמוט צינורות קריסטל", 2026-10-24). */
-const frameOf = (tone: string, material?: Material): MaterialRef => (material ? materialRefOf(material, tone) : pale(tone) ? CRYSTAL : metalMaterial(tone));
+/** Cut glass as a VESSEL — a vase, a goblet, a holder — or a candlestick's solid frame and arms is
+ *  water-clear and sparkling, never milky: see-through, so the product's own room draws it as physical
+ *  glass. A chandelier's bead (crystalMaterial, 0.78) and a strung drop (CRYSTAL) keep their sheet. */
+const VESSEL_CRYSTAL: MaterialRef = { colour: "#f4f8fc", kind: "crystal", opacity: 0.28 };
+const frameOf = (tone: string, material?: Material): MaterialRef =>
+  material === "crystal" || (!material && pale(tone)) ? VESSEL_CRYSTAL : material ? materialRefOf(material, tone) : metalMaterial(tone);
 
 /** A candle standing at (x, y) from `from` up to `top`: its holder cup in the metal, the wax, the
  *  flame emitter at its tip — and in a sleeve the glass round it 1.75× its radius (item-symbol.tsx:362
@@ -957,8 +962,6 @@ const bandPiece = (piece: PartKey | undefined): PartKey | undefined => (isPartOr
 
 /** A turned body under this share of the widest one is a fitting (a bulb, a socket), not the glass. */
 const GLASS_MIN_SHARE = 0.3;
-/** Cut glass as a VESSEL — a vase, a goblet, a holder — is water-clear and sparkling, never milky. */
-const VESSEL_CRYSTAL: MaterialRef = { colour: "#f4f8fc", kind: "crystal", opacity: 0.28 };
 
 function itemBuild(kind: SymbolKind | null, ctx: ItemContext, finishes?: PartFinishes): ItemBuild {
   // A bar keeps its recipe (it honours its back pieces' own heights); a FRONT panel added to it
@@ -1225,14 +1228,19 @@ export interface CandlestickLook {
  * glass), a material builds it. The shades are their own, else a lit cream cloth — a material builds
  * them seen from both sides.
  */
+/** Crystal a part's finish names IN A COLOUR (Sami's silver and gold crystal balls) is a studded skin of
+ *  beads on a frame, not water-clear glass: it keeps the bead (crystalMaterial), as it always was. The
+ *  see-through VESSEL_CRYSTAL there read as dark smoked glass (QA cycle 3 R17, Sami 112/113). */
+const studded = (f: Finish): MaterialRef | null => (f.material === "crystal" && f.colour ? materialRefOf("crystal") : null);
+
 export function candlestickLookOf(tone: string, material: Material | undefined, finishes: CandlestickFinishes | undefined): CandlestickLook {
   const resolved = finishes?.resolved ?? {};
   const part = (key: PartKey): Finish => resolveIn(resolved, "candlestick", key);
   const mine = (key: PartKey): Finish => (finishes ? saidBelowRoot(finishes, key) : {});
   const f = part("frame");
-  const frame = dressedIn(frameOf(f.colour ?? tone, f.material ?? material), f);
+  const frame = dressedIn(studded(f) ?? frameOf(f.colour ?? tone, f.material ?? material), f);
   const a = part("arms");
-  const arms = saysSurface(finishes?.own.frame) && !saysSurface(finishes?.own.arms) ? frame : dressedIn(armMaterial(a.colour ?? tone, a.material ?? material), a);
+  const arms = saysSurface(finishes?.own.frame) && !saysSurface(finishes?.own.arms) ? frame : dressedIn(studded(a) ?? armMaterial(a.colour ?? tone, a.material ?? material), a);
   const said = { candles: mine("candles"), guards: mine("guards"), drops: mine("drops") };
   const shade = candleShadeIn(mine("shades"));
   // The frame's parts that state something of their own, each built once.
@@ -1240,7 +1248,7 @@ export function candlestickLookOf(tone: string, material: Material | undefined, 
   for (const key of FRAME_PARTS as CandleFramePart[]) {
     if (!saysSurface(finishes?.own[key])) continue;
     const f = part(key);
-    parts.set(key, dressedIn(frameOf(f.colour ?? tone, f.material ?? material), f));
+    parts.set(key, dressedIn(studded(f) ?? frameOf(f.colour ?? tone, f.material ?? material), f));
   }
   const partsSaid = parts.size ? Object.fromEntries([...parts.keys()].map((k) => [k, finishes!.own[k]])) : null;
   return {

@@ -8,6 +8,7 @@ import { changeEmailEmail } from "./change-email";
 import { emailChangedEmail } from "./email-changed";
 import { accessRequestedEmail } from "./access-requested";
 import { accessApprovedEmail } from "./access-approved";
+import { helpMessageEmail } from "./help-message";
 import { notificationEmail } from "./notification";
 import { venueInvitationEmail } from "./venue-invitation";
 import { EMAIL_GROUP } from "@/lib/notifications/email-groups";
@@ -31,6 +32,8 @@ const rendered: [string, RenderedEmail][] = [
   ["access requested", accessRequestedEmail({ personName: "רונית לוי", personEmail: "ronit.levi@gmail.com", studioName: "רונית עיצובים", orgKind: "studio", phone: "050-1234567", url: URL_ })],
   ["access requested, no name or phone", accessRequestedEmail({ personName: "", personEmail: "ronit.levi@gmail.com", studioName: "אולם הגן", orgKind: "venue", phone: "", url: URL_ })],
   ["access approved", accessApprovedEmail({ studioName: "רונית עיצובים", url: URL_ })],
+  ["help message", helpMessageEmail({ personName: "רונית לוי", personEmail: "ronit.levi@gmail.com", businessName: "רונית עיצובים", kind: "studio", message: "הסקיצה לא נפתחת.\nזה קורה רק בטלפון." })],
+  ["help message, from a client with no name", helpMessageEmail({ personName: "", personEmail: "ronit.levi@gmail.com", businessName: "", kind: "client", message: "איך רואים את השולחנות?" })],
   ["venue invitation", venueInvitationEmail({ venueName: "אולמי הגן", clientName: "מיכל ודניאל", url: URL_, hasAccount: false })],
   ["venue invitation, has an account", venueInvitationEmail({ venueName: "", clientName: null, url: URL_, hasAccount: true })],
   // Every kind that is mailed (EMAIL_GROUP), with a full payload and with an empty one.
@@ -73,7 +76,9 @@ for (const [name, m] of rendered) {
     assert(!/undefined|null|NaN|\[object Object\]/.test(body), `${name}: no undefined/null in the ${part}`);
   }
   assert(m.html.includes('dir="rtl"') && m.html.includes('lang="he"'), `${name}: the html is Hebrew, right to left`);
-  assert(m.html.includes(URL_) && m.text.includes(URL_), `${name}: the link is in both bodies`);
+  // Everything links into the app but the help message, whose one thing to do is answer its writer.
+  const link = name.startsWith("help message") ? "mailto:ronit.levi@gmail.com" : URL_;
+  assert(m.html.includes(link) && m.text.includes(link), `${name}: the link is in both bodies`);
   assert(!/<style/i.test(m.html), `${name}: inline styles only`);
   assert(!/[—–]/.test(m.subject + m.text), `${name}: no long dashes in the copy`);
 }

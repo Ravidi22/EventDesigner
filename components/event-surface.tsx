@@ -25,7 +25,7 @@ export type EventSurfaceTab = "studio" | "outputs" | "scene";
 /** The white card the work sits in — the meeting's own, shared with the pending view so the two
  *  cannot drift. */
 const SURFACE_FRAME =
-  "h-full overflow-hidden rounded-md bg-surface shadow-floating print:block print:h-auto print:overflow-visible print:rounded-none print:bg-transparent print:shadow-none";
+  "h-full overflow-hidden rounded-lg bg-surface shadow-card print:block print:h-auto print:overflow-visible print:rounded-none print:bg-transparent print:shadow-none";
 
 export function EventSurface({ active, children }: { active: EventSurfaceTab; children: ReactNode }) {
   // THE surface's one read, for the header AND for the screen inside it — see lib/events/
@@ -73,7 +73,7 @@ function SurfaceBar({ active, event, state }: { active: EventSurfaceTab; event: 
       </Link>
 
       <div className="flex min-w-0 flex-1 flex-col justify-center leading-tight">
-        <h1 className="truncate font-display text-h2 text-ink">
+        <h1 className="truncate font-display text-[1.625rem] leading-[1.15] font-extrabold text-ink">
           {event?.clientName ??
             (reading ? (
               <>

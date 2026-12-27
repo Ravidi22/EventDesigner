@@ -26,6 +26,7 @@ import { COMPOSED_ASPECT, FIT_FOV_MAX_DEG, UPRIGHT_REACH_MAX, UPRIGHT_WALL_CLEAR
   tourFrom,
   turnedLook,
   walkKeysLive,
+  walkKeyRoute,
   wheelHead,
   zoomedFov,
   arrivalPose,
@@ -38,7 +39,7 @@ import { COMPOSED_ASPECT, FIT_FOV_MAX_DEG, UPRIGHT_REACH_MAX, UPRIGHT_WALL_CLEAR
 } from "@/components/scene/camera-rules";
 import { readFileSync } from "node:fs";
 import { toWorld } from "@/lib/scene/frame";
-import { blendRig, fadeStep, INDOOR_FADE_S, indoorTarget, mixHex, RIGS, roofsOf, toLightPlan, type Roof } from "@/components/scene/light-rig";
+import { blendRig, fadeStep, INDOOR_FADE_S, indoorTarget, mixHex, PRODUCT_DAY, RIGS, rigOf, roofsOf, toLightPlan, type Roof } from "@/components/scene/light-rig";
 import { castsShadow, CRYSTAL_OPACITY, drawnOpacity, GLASS_OPACITY, seeThrough, shadowShare, surfaceDetailOf } from "@/components/scene/scene-rules";
 import { MOODS } from "@/lib/scene/types";
 import { DEFAULT_FOV_DEG, vec3, type BodyNode, type MaterialKind, type MaterialRef, type Part, type Transform } from "@/lib/scene/types";
@@ -881,6 +882,14 @@ assert(near(w[0], 1) && near(w[1], 0.75) && near(w[2], 2), "toWorld as frame.ts 
   const s1 = blendRig(studio, 1);
   assert(s0.elevationDeg === s1.elevationDeg && s0.colour === s1.colour && s0.intensity === s1.intensity && s0.skyHemisphere === s1.skyHemisphere, "rig studio: the house light IS the key light — nothing moves under the item room's roof");
 
+  // A product's own room by day (supplier QA cycle 3, Round 7): its own rig, and it reflects the studio
+  // box at `environment` — never the event day's `skyEnvironment` 1.6 over a room that bakes no sky.
+  assert(rigOf("day", true) === PRODUCT_DAY && rigOf("day", false) === RIGS.day, "rig: a product's room by day is PRODUCT_DAY, an event's day is the day");
+  for (const m of [...MOODS.filter((x) => x !== "day"), "studio"] as const) assert(rigOf(m, true) === RIGS[m] && rigOf(m, false) === RIGS[m], `rig ${m}: the product room changes only the day`);
+  assert(PRODUCT_DAY.skyEnvironment === null && blendRig(PRODUCT_DAY, 0).environmentIntensity === PRODUCT_DAY.environment, "rig product day: the studio box at its own strength");
+  assert(PRODUCT_DAY.sun.colour === "#ffffff" && PRODUCT_DAY.sun.intensity < RIGS.day.sun.intensity && PRODUCT_DAY.environment < RIGS.day.skyEnvironment!, "rig product day: a white key, dimmer than the event sun, reflections far under the sky's");
+  assert(PRODUCT_DAY.dome === RIGS.day.dome && PRODUCT_DAY.exposure === RIGS.day.exposure, "rig product day: the same sky and exposure as the day — only the light changes");
+
   const day = RIGS.day;
   const out = blendRig(day, 0);
   const inn = blendRig(day, 1);
@@ -964,7 +973,7 @@ assert(near(w[0], 1) && near(w[1], 0.75) && near(w[2], 2), "toWorld as frame.ts 
 
 // --- whose keys the arrows are (2026-11-30 review): the studio's 3D card stays mounted when closed, and
 // its camera took every arrow on the page — the sketch's arrows, which move the selection, went dead.
-assert(walkKeysLive({ hidden: false, onlyWhileOver: false, over: false }), "walk keys: a full viewer (/scene) walks wherever the pointer is");
+assert(walkKeysLive({ hidden: false, onlyWhileOver: false, over: false }), "walk keys: a viewer that is not compact (the client's room: the portal, /v) walks wherever the pointer is");
 assert(!walkKeysLive({ hidden: true, onlyWhileOver: false, over: true }), "walk keys: a hidden viewer takes no key");
 assert(!walkKeysLive({ hidden: false, onlyWhileOver: true, over: false }), "walk keys: the studio card leaves the arrows to the sketch unless the pointer is on it");
 assert(walkKeysLive({ hidden: false, onlyWhileOver: true, over: true }), "walk keys: …and walks while the pointer is on it");
@@ -978,6 +987,36 @@ assert(walkKeysLive({ hidden: false, onlyWhileOver: true, over: true }), "walk k
   assert(!keyOwnedByControl("ArrowUp", inside("[role='toolbar']")) && !keyOwnedByControl("KeyW", inside("[role='toolbar']")), "walk keys: …↑/↓ and WASD still walk from a chip just clicked");
   assert(keyOwnedByControl("KeyW", inside("input")) && keyOwnedByControl("ArrowLeft", inside("[role='radiogroup']")) && keyOwnedByControl("KeyA", inside("dialog")), "walk keys: a field, a radio row, a dialog take every key");
   assert(!keyOwnedByControl("ArrowLeft", inside()) && !keyOwnedByControl("ArrowLeft", null), "walk keys: a key on the page (the canvas, the body) walks");
+  // A control with arrows of its own keeps them (PR #126 review): the camera now STOPS what it takes,
+  // so a slider, a tab row, a select's combobox or a number's spinbutton under it lost its arrows
+  // while the pointer rested on the card.
+  for (const role of ["slider", "tablist", "tab", "combobox", "spinbutton"])
+    assert(keyOwnedByControl("ArrowUp", inside(`[role='${role}']`)) && keyOwnedByControl("ArrowLeft", inside(`[role='${role}']`)), `walk keys: a ${role} keeps its arrows`);
+}
+
+// A walking key the camera takes is the camera's ALONE (EVE-168): its listener ran on the window in the
+// bubble phase and only called preventDefault, so the same press also reached the screen behind the
+// card: /halls' W started or stopped wall drawing, and the studio's fill tool moved its picked deck
+// with the arrows (deckKey never asks defaultPrevented).
+{
+  const live = { hidden: false, onlyWhileOver: true, over: true };
+  const press = { walkKey: true, modifier: false, owned: false, held: false };
+  assert(walkKeyRoute(press, live) === "walk", "walk route: W over the card is the camera's");
+  assert(walkKeyRoute({ ...press, walkKey: false }, live) === "pass", "walk route: a key the camera does not walk with (H, Space, Delete) is the page's");
+  assert(walkKeyRoute({ ...press, modifier: true }, live) === "pass", "walk route: Ctrl, Cmd or Alt with a walk key is the page's shortcut");
+  assert(walkKeyRoute({ ...press, owned: true }, live) === "pass", "walk route: a key a field or a toolbar owns is not the camera's");
+  assert(walkKeyRoute(press, { ...live, over: false }) === "pass", "walk route: off the card, the sketch's");
+  assert(walkKeyRoute({ ...press, held: true }, { ...live, over: false }) === "walk", "walk route: a key held for a walk stays the camera's (its repeats) after the pointer leaves");
+  assert(walkKeyRoute({ ...press, held: true }, { ...live, hidden: true }) === "pass" && walkKeyRoute(press, { ...live, hidden: true }) === "pass", "walk route: a hidden card takes nothing, held or not");
+  assert(walkKeyRoute(press, { hidden: false, onlyWhileOver: false, over: false }) === "walk", "walk route: a viewer that is not compact (the client's room: the portal, /v) walks wherever the pointer is");
+  const camera = readFileSync("components/scene/scene-camera.tsx", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  const at = camera.indexOf("const down = (e: KeyboardEvent)");
+  const down = at >= 0 ? camera.slice(at, camera.indexOf("const up = (e: KeyboardEvent)", at)) : "";
+  assert(/window\.addEventListener\("keydown", down, true\)/.test(camera) && /window\.removeEventListener\("keydown", down, true\)/.test(camera), "camera: the walk keys are read on the window in the CAPTURE phase, ahead of every screen's shortcut");
+  assert(/window\.addEventListener\("keyup", up, true\)/.test(camera) && /window\.removeEventListener\("keyup", up, true\)/.test(camera), "camera: …and let go of there too, added and removed in the same phase");
+  assert(down.includes("walkKeyRoute(") && /e\.preventDefault\(\);\s*e\.stopPropagation\(\);/.test(down), "camera: a key it walks with goes no further (preventDefault and stopPropagation)");
+  assert(/held:\s*held\.current\.has\(e\.code\)/.test(down), "camera: the route is told whether THIS key is already held for a walk");
+  assert(/const owned = [^;]*keyOwnedByControl\([^)]*\)\s*\|\|\s*keyIsDialogs\(e, el\)/.test(down) && /\bowned,/.test(down), "camera: a key behind an open modal is the modal's (keyIsDialogs), as a field's is the field's");
 }
 
 // The client's free camera ARRIVES stepped back on an upright canvas (EVE-47 review): the curated eye

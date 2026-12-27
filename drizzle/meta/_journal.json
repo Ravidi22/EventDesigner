@@ -295,6 +295,20 @@
       "when": 1797795721823,
       "tag": "0041_venue_legal_entity",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798198390704,
+      "tag": "0042_admin_console",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798272773327,
+      "tag": "0043_venue_entity_same_org",
+      "breakpoints": true
     }
   ]
 }

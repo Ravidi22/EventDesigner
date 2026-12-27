@@ -13,7 +13,7 @@ import { HallsRailPending } from "./halls-rail";
 // the same columns inside its card until its first plan arrives.
 
 /** The halls screen's card — the screen and this pending view share it. */
-export const HALLS_CARD = "relative flex min-h-96 flex-1 overflow-hidden rounded-md bg-surface shadow-floating lg:min-h-0";
+export const HALLS_CARD = "relative flex min-h-96 flex-1 overflow-hidden rounded-lg bg-surface shadow-card lg:min-h-0";
 
 export function HallsPendingColumns() {
   return (

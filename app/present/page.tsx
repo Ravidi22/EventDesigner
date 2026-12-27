@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PresentScreen } from "./present-screen";
 import { requireHost } from "@/lib/auth/guard";
+import { ViewOnlyProvider } from "@/components/view-only";
 
 export const metadata: Metadata = { title: "Presentation" };
 
@@ -12,7 +13,12 @@ export const metadata: Metadata = { title: "Presentation" };
 export default async function PresentPage({ searchParams }: { searchParams: Promise<{ p?: string; meeting?: string }> }) {
   // Outside the (app) group, so it does not inherit that layout's session check — see lib/auth/guard.
   // A venue presents too: its dishes and its hall, dressed, to a couple on a tour or at a tasting.
-  await requireHost();
+  // An Eve operator's read-only view (EVE-41): a refused like shows the view's toast (PR #118 review).
+  const session = await requireHost();
   const { p, meeting } = await searchParams;
-  return <PresentScreen presentationId={p ?? null} meeting={meeting === "1"} />;
+  return (
+    <ViewOnlyProvider viewing={!!session.viewing}>
+      <PresentScreen presentationId={p ?? null} meeting={meeting === "1"} />
+    </ViewOnlyProvider>
+  );
 }

@@ -41,6 +41,7 @@ import { carpetFootprint, carpetPolygon, carpetShape } from "@/lib/studio/cover"
 import { turn } from "./frame";
 import { isRailed } from "@/lib/studio/rail";
 import { floorStack, type StackKind } from "@/lib/design-document/stacking";
+import { placedHeightMm } from "@/lib/design-document/placed-size";
 
 /** A rug is this much higher than the floor it lies on. */
 export const RUG_MM = 12;
@@ -106,10 +107,10 @@ function stagePlatforms(id: string, p: StagePlacement, stage: StageBuild): Platf
 }
 
 /** A loose item that is something to stand on: a stage piece or a deck set down whole, or a low
- *  wide thing — a podium, a riser. Its height is its row's. */
-export function platformRow(product: Product | undefined): boolean {
+ *  wide thing — a podium, a riser. Its height is its row's, or the copy's own (`heightMm`, EVE-177). */
+export function platformRow(product: Product | undefined, heightMm?: number): boolean {
   if (!product) return false;
-  const h = product.dimensions.heightMm ?? 0;
+  const h = heightMm ?? product.dimensions.heightMm ?? 0;
   if (product.category === "stages" || product.category === "stage-decks") return h > 0;
   if (product.category !== "other") return false;
   const box = catalogBox(product);
@@ -177,25 +178,23 @@ function samplesOf(outlines: readonly Point[][]): Point[] {
   return out;
 }
 
-/** A rug's rectangle where it lies in the room (the plan ignores a rug's mirror too). */
+/** A rug's outline where it lies in the room — mirrored when the rug is, as the room and the plan
+ *  draw it (EVE-184): a chair on a mirrored rug's bowed side stands on it. */
 function rugOutline(p: Placement): Point[] | null {
   const product = resolve(p.variantId)?.product;
   // A dance floor lies as a rug does, one rug's thickness high (lib/scene/dance-floor.ts).
   if (!product || (product.category !== "rugs" && product.category !== "dance-floors")) return null;
+  const m = p.mirrored ? -1 : 1;
+  const place = (c: Point): Point => {
+    const t = turn({ x: m * c.x, y: c.y }, p.rotation ?? 0);
+    return { x: p.position.x + t.x, y: p.position.y + t.y };
+  };
   // A carpet laid to an outline (over a stage, a lawn — lib/studio/cover.ts): that outline.
   const carpet = carpetShape(p);
-  if (carpet)
-    return carpetPolygon(carpet).map((c) => {
-      const t = turn(c, p.rotation ?? 0);
-      return { x: p.position.x + t.x, y: p.position.y + t.y };
-    });
+  if (carpet) return carpetPolygon(carpet).map(place);
   const { widthMm, depthMm } = p.sizeMm ?? catalogBox(product);
   // The four corners, or — with curved sides — the outline flattened (lib/studio/rug-shape.ts).
-  const corners = rugPolygon(widthMm, depthMm, rugShapeOf(p));
-  return corners.map((c) => {
-    const t = turn(c, p.rotation ?? 0);
-    return { x: p.position.x + t.x, y: p.position.y + t.y };
-  });
+  return rugPolygon(widthMm, depthMm, rugShapeOf(p)).map(place);
 }
 
 /** Which kind of floor thing a placement is for the floor stack — the classifier the printed map
@@ -292,12 +291,13 @@ export function elevationOf(doc: DesignDocumentContent, structure: VenueStructur
       continue;
     }
     const product = resolve(p.variantId)?.product;
-    if (!platformRow(product)) continue;
+    const height = placedHeightMm(p, product);
+    if (!platformRow(product, height)) continue;
     // A loose platform stands on what is under it (a podium on a stage).
     const outlines = footprintPolygons(placementFootprint(p), p.position, p.rotation ?? 0, !!p.mirrored, p.scale || 1);
     const samples = samplesOf(outlines);
     const base = samples.length ? floorOver(samples, (s) => s.id !== p.id) : 0;
-    for (const o of outlines) platforms.push({ id: p.id, owner: p.id, outline: o, topMm: base + (product?.dimensions.heightMm ?? 0) });
+    for (const o of outlines) platforms.push({ id: p.id, owner: p.id, outline: o, topMm: base + height });
   }
 
   const floorUnder = (outlines: readonly Point[][], selfId?: string): number => {

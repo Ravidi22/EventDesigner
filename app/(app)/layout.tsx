@@ -1,4 +1,6 @@
 import { AppShell } from "@/components/app-shell";
+import { ViewAsBand } from "@/components/view-as-band";
+import { ViewOnlyProvider } from "@/components/view-only";
 import { requireStudio } from "@/lib/auth/guard";
 import { operatorOf } from "@/lib/access/gate";
 import { fetchMeetingFlow } from "@/lib/settings/actions";
@@ -7,7 +9,7 @@ import { fetchVenues } from "@/lib/venues/actions";
 import { VenuesProvider } from "@/lib/venues/use-venues";
 import { StudioRoleProvider } from "@/components/studio-role-context";
 
-// Every route under (app) renders inside the persistent shell (plum sidebar + topbar).
+// Every route under (app) renders inside the persistent shell (the rail + topbar).
 // The marketing home (/) and the account screens sit outside the group and have no shell.
 //
 // THIS is the authorization check, not proxy.ts. The guard out there sees only whether a cookie is
@@ -37,18 +39,28 @@ import { StudioRoleProvider } from "@/components/studio-role-context";
 // requireStudio() stays sequential ahead of them on purpose — it decides whether this person may
 // see any of it, and starting the reads before that answer is in would be issuing a studio's
 // queries on behalf of someone who may turn out to be a client.
+//
+// An Eve operator's view of this business (EVE-41): `session.viewing` is set, the session is the
+// owner's and the request is already read-only (lib/auth/session.ts). The band says so, and
+// ViewOnlyProvider tells the screens that save by themselves not to try.
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await requireStudio();
   const [flow, venues] = await Promise.all([fetchMeetingFlow(), fetchVenues()]);
+  const viewing = session.viewing ?? null;
   return (
-    <MeetingFlowProvider flow={flow}>
-      <VenuesProvider initialVenues={venues}>
-        <StudioRoleProvider role={session.role}>
-          <AppShell user={{ name: session.name, email: session.email, orgKind: session.organizationKind ?? "studio", operator: operatorOf(session) }}>
-            {children}
-          </AppShell>
-        </StudioRoleProvider>
-      </VenuesProvider>
-    </MeetingFlowProvider>
+    <ViewOnlyProvider viewing={!!viewing}>
+      <MeetingFlowProvider flow={flow}>
+        <VenuesProvider initialVenues={venues}>
+          <StudioRoleProvider role={session.role}>
+            <AppShell
+              user={{ name: session.name, email: session.email, orgKind: session.organizationKind ?? "studio", operator: operatorOf(session) }}
+              band={viewing ? <ViewAsBand orgName={viewing.orgName} endsAt={viewing.endsAt} /> : null}
+            >
+              {children}
+            </AppShell>
+          </StudioRoleProvider>
+        </VenuesProvider>
+      </MeetingFlowProvider>
+    </ViewOnlyProvider>
   );
 }

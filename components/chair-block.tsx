@@ -4,6 +4,7 @@ import type { ChairRows } from "@/lib/design-document/types";
 import { chairRowsLayout } from "@/lib/design-document/chair-rows";
 import { footprintBounds, resolveFootprint, type Footprint } from "@/lib/studio/footprint";
 import { chairStyleOf, symbolOf, type ChairStyle, type SymbolKind } from "@/lib/catalog/symbols";
+import { chairDrawOf, type ChairDraw } from "@/lib/catalog/plan-draw";
 import type { StructureFeature } from "@/lib/venues/structure";
 import { seatingChair } from "@/lib/venues/seating";
 import { FootprintShape } from "@/components/footprint-shape";
@@ -22,6 +23,7 @@ const ChairRowsDrawing = memo(function ChairRowsDrawing({
   chair,
   symbol,
   chairStyle,
+  draw,
   tone,
   ink,
   print,
@@ -32,6 +34,9 @@ const ChairRowsDrawing = memo(function ChairRowsDrawing({
   /** How a chair is drawn — null draws its bare outline (a catalog row with its picture switched off). */
   symbol: SymbolKind | null;
   chairStyle?: ChairStyle;
+  /** What the chair's row says beyond its style (chairDrawOf): its model's drawing, its seat, its
+   *  cushion, its pieces' colours. */
+  draw?: ChairDraw;
   /** The chair's colour — its shade's swatch on screen, the sheet's flat grey on the B&W booklet. */
   tone?: string;
   ink?: string;
@@ -46,7 +51,7 @@ const ChairRowsDrawing = memo(function ChairRowsDrawing({
       {layout.chairs.map((c, i) => (
         <g key={i} transform={`translate(${c.x} ${c.y})`}>
           {symbol ? (
-            <ItemSymbol kind={symbol} footprint={chair} count={1} tone={tone} ink={ink} print={print} chairStyle={chairStyle} />
+            <ItemSymbol kind={symbol} footprint={chair} count={1} tone={tone} ink={ink} print={print} chairStyle={chairStyle} chair={draw} />
           ) : (
             <FootprintShape footprint={chair} fill={tone ?? "#ffffff"} stroke={ink ?? "var(--color-ink-soft)"} strokeWidth={1} vectorEffect="non-scaling-stroke" />
           )}
@@ -61,19 +66,22 @@ const ChairRowsDrawing = memo(function ChairRowsDrawing({
  *  placement's own stored object, so both hold their identity between renders. */
 export const ChairBlock = memo(function ChairBlock({
   product,
+  variantId,
   spec,
   tone,
   ink,
   print,
 }: {
   product: Product;
+  /** The shade the block is set in (its placement's), whose pieces' colours it shows. */
+  variantId?: string;
   spec: ChairRows;
   tone?: string;
   ink?: string;
   print?: boolean;
 }) {
   const chair = useMemo(() => resolveFootprint(product), [product]);
-  return <ChairRowsDrawing spec={spec} chair={chair} symbol={symbolOf(product, chair)} chairStyle={chairStyleOf(product)} tone={tone} ink={ink} print={print} />;
+  return <ChairRowsDrawing spec={spec} chair={chair} symbol={symbolOf(product, chair)} chairStyle={chairStyleOf(product)} draw={chairDrawOf(product, variantId ?? product.id)} tone={tone} ink={ink} print={print} />;
 });
 
 /** The VENUE'S own chairs in rows (a `seating` feature, lib/venues/seating.ts), in the feature's

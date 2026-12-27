@@ -14,7 +14,7 @@
 // says what KIND of thing it is.
 import { currentOrg } from "@/lib/db/org";
 import { fileDriver, type UploadTicket } from "./driver";
-import { buildKey, isAllowedType, isFileKind, orgOfKey, MAX_BYTES, type FileKind } from "./keys";
+import { buildKey, isAllowedType, isFileKind, MAX_BYTES, type FileKind } from "./keys";
 
 /**
  * A ticket to store one file.
@@ -41,18 +41,9 @@ export async function requestUpload(input: {
   return fileDriver().upload(key, input.contentType);
 }
 
-/**
- * Delete a stored file.
- *
- * The organisation is compared against the key's own prefix rather than looked up in a table: every
- * key this app mints begins with the organisation that owns it, so the check needs no query and
- * cannot be defeated by a key that names a row nobody has.
- */
-export async function deleteFile(key: string): Promise<void> {
-  const organizationId = await currentOrg();
-  if (orgOfKey(key) !== organizationId) throw new Error("file not found");
-  await fileDriver().remove(key);
-}
+// No action deletes a file by its key (EVE-198 follow-up, 2026-12-26): `deleteFile` was one that no
+// screen called. A file goes only when a write replaces it and no row names it any more
+// (./release.ts removeReplacedFile), or with its business (lib/account/erase.ts).
 
 /**
  * Where this deployment stores files, for the settings screen to say plainly.

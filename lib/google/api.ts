@@ -6,6 +6,7 @@
 // this file is smaller than that package's type definitions for Calendar alone.
 //
 // ⚠ SERVER ONLY. Every call carries an access token.
+import { refuseInView } from "@/lib/admin/in-view";
 import type { GoogleEvent } from "./mapping";
 
 const BASE = "https://www.googleapis.com/calendar/v3";
@@ -50,6 +51,8 @@ async function call<T>(
   init: RequestInit = {},
   attempt = 0,
 ): Promise<T> {
+  // Never on a business's behalf during an operator's view (EVE-41, D5): its calendars are its own.
+  refuseInView();
   const response = await fetch(`${BASE}${path}`, {
     ...init,
     headers: {

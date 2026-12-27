@@ -19,9 +19,13 @@
 // whose failure is already recorded where the user can see it (google_connections.last_error). An
 // unhandled rejection here would crash a request whose response was sent successfully.
 import { after } from "next/server";
+import { inViewAs } from "@/lib/admin/in-view";
 
 /** Run `work` after the response, or immediately when there is no response to be after. */
 export function afterResponse(work: () => Promise<unknown>): void {
+  // Dropped in an operator's read-only view (EVE-41, D5), decided now: what runs after a response
+  // pushes to Google, and a view sends nothing anywhere.
+  if (inViewAs()) return;
   const guarded = () =>
     work().catch(() => {
       // See above: the work records its own failures. Nothing here can act on one.

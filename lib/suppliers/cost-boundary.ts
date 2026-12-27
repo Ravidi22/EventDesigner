@@ -59,6 +59,12 @@ export const CLIENT_FACING = [
   "lib/catalog/cut-edit.ts",
   // The build sheet's maths (Plan 4): the room's cut forms and parts read its solids and stock.
   "lib/build-sheet",
+  // What the client's sketch (app/client) draws and edits with, from outside app/client: the studio's
+  // canvas, the drawing's reducer and the history writers over it (EVE-194, EVE-200). A client's phone
+  // loads every one of them.
+  "app/(app)/studio/canvas-stage.tsx",
+  "lib/design-document/actions.ts",
+  "lib/studio/sketch-history.ts",
 ];
 
 /** What none of them may reference. Import paths and identifiers, not loose words: matching the

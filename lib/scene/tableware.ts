@@ -331,13 +331,15 @@ export const SETTINGS_CELL_MM = 12000;
 export const SETTINGS_LOD_MM = 22000;
 
 /** The settings of one ring, laid by `laySettings`, on a top `topZ` above the venue floor. */
-export function placeSettings(seats: readonly SettingSeat[], tops: readonly Point[][], keepouts: readonly Keepout[], topZ: number, out: SceneCollector): number {
+export function placeSettings(seats: readonly SettingSeat[], tops: readonly Point[][], keepouts: readonly Keepout[], topZ: number | ((at: Point) => number), out: SceneCollector): number {
   let n = 0;
   for (const place of laySettings(seats, tops, keepouts)) {
     if (!place) continue;
+    // A block whose tables stand at different heights (EVE-203) hands the top under each place.
+    const z = typeof topZ === "number" ? topZ : topZ(place);
     const base = place.bare ? BARE_REQUEST : REQUEST;
     const cell = `${Math.floor(place.x / SETTINGS_CELL_MM)}_${Math.floor(place.y / SETTINGS_CELL_MM)}`;
-    out.instance({ ...base, key: `${base.key}:${cell}`, lod: { tier: "near", beyondMm: SETTINGS_LOD_MM }, at: transform(vec3(place.x, place.y, topZ), place.rotationDeg, false, place.scale) });
+    out.instance({ ...base, key: `${base.key}:${cell}`, lod: { tier: "near", beyondMm: SETTINGS_LOD_MM }, at: transform(vec3(place.x, place.y, z), place.rotationDeg, false, place.scale) });
     n++;
   }
   return n;

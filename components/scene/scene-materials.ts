@@ -31,11 +31,11 @@ import {
 } from "three";
 import { pictureMayBeClear, sameOriginUrl } from "@/lib/files/keys";
 import { LONG_SIDE } from "@/lib/files/shrink-rules";
-import { TEXTURE_TILE_MM, type Texture, type TextureImage } from "@/lib/catalog/textures";
+import { TEXTURE_TILE_MM, type TextureImage } from "@/lib/catalog/textures";
 import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
 import { LATTICE_BAR_MM, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
-import type { BodyNode, MaterialRef } from "@/lib/scene/types";
+import type { BodyNode, MaterialRef, SceneTexture } from "@/lib/scene/types";
 import { drawnOpacity, GLASS_OPACITY, LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, SEE_THROUGH, seeThrough, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
 
 /** A contact shadow's polygon offset: in front of the highest-ranked floor surface. */
@@ -69,6 +69,11 @@ function cutOut(mat: MeshStandardMaterial): void {
   mat.blendDstAlpha = OneMinusSrcAlphaFactor;
 }
 
+/** A surface woven in CANE (MaterialRef.pattern kind "cane"): drawn with clear holes and cut out. */
+function isCane(ref: MaterialRef): boolean {
+  return ref.pattern?.kind === "cane";
+}
+
 // The mix moved to lib/scene/pattern.ts, beside the pattern colours it darkens (ruling R13).
 export { tint };
 
@@ -76,7 +81,7 @@ const SIZE = 256;
 
 /** What one canvas holds, in mm: the material's repeat — except paving, whose running bond needs
  *  TWO courses of 600×400 slabs before it repeats (a single course cannot be half-offset). */
-function periodOf(texture: Texture): { w: number; h: number } {
+function periodOf(texture: SceneTexture): { w: number; h: number } {
   const r = TEXTURE_REPEAT_MM[texture];
   return texture === "paving" ? { w: r.w, h: r.h * 2 } : r;
 }
@@ -114,7 +119,7 @@ function speckle(ctx: Ctx, base: string, w: number, h: number, rnd: () => number
   }
 }
 
-function drawPattern(ctx: Ctx, texture: Texture, base: string): void {
+function drawPattern(ctx: Ctx, texture: SceneTexture, base: string): void {
   const { w, h } = periodOf(texture);
   const rnd = seeded(texture);
   mmSpace(ctx, w, h);
@@ -135,6 +140,48 @@ function drawPattern(ctx: Ctx, texture: Texture, base: string): void {
         ctx.moveTo(x, 0);
         ctx.bezierCurveTo(x + (rnd() - 0.5) * 20, h * 0.33, x + (rnd() - 0.5) * 20, h * 0.66, x + (rnd() - 0.5) * 12, h);
         ctx.stroke();
+      }
+      break;
+    }
+    case "timber": {
+      // Solid furniture wood (a chair's frame and seat): no plank seams. Grain lines run down the
+      // repeat (v runs along every part, `timberFrame`). Round 8's reviewers read 22 even lines of one
+      // strength as a barcode, so: broad soft bands of figure, then growth lines at IRREGULAR gaps
+      // (4 to 24 mm), most faint and a few strong, wavering up to ±9 mm over the repeat. Every line
+      // ends where it began and is drawn a repeat either side, so the repeat tiles with no seam.
+      for (let i = 0; i < 6; i++) {
+        const x = rnd() * w;
+        const bw = 10 + rnd() * 26;
+        const t = (rnd() - 0.5) * 0.14;
+        ctx.fillStyle = tint(base, t < 0 ? "#000000" : "#ffffff", Math.abs(t));
+        for (const dx of [-w, 0, w]) ctx.fillRect(x + dx, 0, bw, h);
+      }
+      let x = rnd() * 10;
+      while (x < w) {
+        const strong = rnd() < 0.18;
+        const t = strong ? 0.24 + rnd() * 0.1 : 0.08 + rnd() * 0.1;
+        ctx.strokeStyle = tint(base, "#000000", t);
+        ctx.lineWidth = strong ? 1 + rnd() * 0.8 : 0.5 + rnd() * 0.7;
+        const a = (rnd() - 0.5) * 18;
+        const b = (rnd() - 0.5) * 18;
+        for (const dx of [-w, 0, w]) {
+          ctx.beginPath();
+          ctx.moveTo(x + dx, 0);
+          ctx.bezierCurveTo(x + dx + a, h * 0.33, x + dx + b, h * 0.66, x + dx, h);
+          ctx.stroke();
+        }
+        // An earlywood band beside it, lighter, now and then.
+        if (rnd() < 0.4) {
+          ctx.strokeStyle = tint(base, "#ffffff", 0.04 + rnd() * 0.06);
+          ctx.lineWidth = 1.5 + rnd() * 2.5;
+          for (const dx of [-w, 0, w]) {
+            ctx.beginPath();
+            ctx.moveTo(x + dx + 2, 0);
+            ctx.bezierCurveTo(x + dx + 2 + a, h * 0.33, x + dx + 2 + b, h * 0.66, x + dx + 2, h);
+            ctx.stroke();
+          }
+        }
+        x += 4 + rnd() * 20;
       }
       break;
     }
@@ -234,7 +281,7 @@ function drawPattern(ctx: Ctx, texture: Texture, base: string): void {
   }
 }
 
-function patternTexture(texture: Texture, base: string, anisotropy: number): CanvasTexture | null {
+function patternTexture(texture: SceneTexture, base: string, anisotropy: number): CanvasTexture | null {
   if (texture === "plain" || typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
   canvas.width = SIZE;
@@ -404,17 +451,41 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       break;
     }
     case "cane": {
-      // The octagonal mesh of woven cane: a dark ground with the open holes, light strands round them.
-      ctx.fillStyle = weaveSecond(p, base);
-      ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = base;
-      ctx.lineWidth = 2.2;
-      for (const [a, b, c, d] of [[0, 0, w, h], [w, 0, 0, h], [w / 2, 0, w / 2, h], [0, h / 2, w, h / 2]]) {
+      // The octagonal mesh of woven cane, SEEN THROUGH (Kiss fix cycle 3, round 10: the reviewers
+      // read the old dark-ground print as a flat opaque pattern). Strands in the surface's colour,
+      // the strand pairs and diagonals hinted in its darker second colour, and an octagonal HOLE on
+      // a 12 mm grid, cleared to nothing with a darker rim round it; the material cuts the clear
+      // texels out (`cutOut`, `isCane`). The holes are under a third of the repeat, so where a mip
+      // level averages them away the cane reads solid, never gone (alphaTest 0.5).
+      const second = weaveSecond(p, base);
+      ctx.strokeStyle = tint(second, base, 0.55);
+      ctx.lineWidth = 0.7;
+      for (const [a, b, c, d] of [[0, 0, w, h], [w, 0, 0, h], [w / 4, 0, w / 4, h], [(3 * w) / 4, 0, (3 * w) / 4, h], [0, h / 4, w, h / 4], [0, (3 * h) / 4, w, (3 * h) / 4]]) {
         ctx.beginPath();
         ctx.moveTo(a, b);
         ctx.lineTo(c, d);
         ctx.stroke();
       }
+      const pitch = w / 2;
+      const r = pitch * 0.32;
+      const octagon = (cx: number, cy: number) => {
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = ((k + 0.5) * Math.PI) / 4;
+          ctx.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a));
+        }
+        ctx.closePath();
+      };
+      for (const cx of [pitch / 2, (3 * pitch) / 2])
+        for (const cy of [pitch / 2, (3 * pitch) / 2]) {
+          octagon(cx, cy);
+          ctx.strokeStyle = second;
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+          ctx.globalCompositeOperation = "destination-out";
+          ctx.fill();
+          ctx.globalCompositeOperation = "source-over";
+        }
       break;
     }
     case "lattice": {
@@ -683,6 +754,7 @@ const FINISH: Partial<Record<NonNullable<MaterialRef["texture"]>, { roughness: n
   tile: { roughness: 0.27, env: 0.3 },
   marble: { roughness: 0.22, env: 0.6 },
   wood: { roughness: 0.55 },
+  timber: { roughness: 0.6 },
   deck: { roughness: 0.7 },
   paving: { roughness: 0.85 },
   grass: { roughness: 1 },
@@ -1449,6 +1521,11 @@ export class MaterialCache {
         mat.bumpScale = 1.6;
       }
     } else this.photoPattern(ref, mat);
+    // Cane is SEEN THROUGH (round 10): its holes are clear texels, cut out. A cane panel is a thin
+    // closed slab, so its front faces alone show ONE layer from either side; drawn two-sided, its
+    // far face's holes lay over the near one's in a moiré (tuning, Kiss 020). A single sheet of
+    // cane (a shade) says `twoSided` itself.
+    if (map && isCane(ref)) cutOut(mat);
     // A lit shade's colour as it now stands (white under a map) is what the mood's albedo scales.
     if (ref.kind === "lit") {
       mat.userData.base = mat.color.clone();

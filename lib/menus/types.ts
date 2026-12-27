@@ -120,3 +120,11 @@ export function servedDishes(course: PackageCourse, chosen: readonly string[] | 
   const picked = new Set(chosen ?? []);
   return offered.filter((d) => picked.has(d.id)).slice(0, course.choose);
 }
+
+/** A package as a role WITHOUT the money (a venue's crew: the chef, the floor) is handed it (EVE-182):
+ *  every price 0 — the courses, the dishes, the minimum and the extras' names stay, since a kitchen
+ *  sheet needs them. 0 is what `packageLines` (lib/hosting/types.ts) already reads as no price, so a
+ *  booking's price lines come out empty for crew rather than wrong; the screens hide the figures too. */
+export function withoutMenuPrices(pkg: MenuPackage): MenuPackage {
+  return { ...pkg, priceAdult: 0, priceChild: 0, priceVendor: 0, extras: pkg.extras.map((x) => ({ ...x, price: 0 })) };
+}

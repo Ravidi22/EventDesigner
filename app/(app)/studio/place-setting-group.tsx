@@ -37,8 +37,9 @@ export type PlaceSettingPanel = {
   places: number;
   /** The studio's saved sets first, then the presets (laid with the catalog's rows). */
   tiles: SetTile[];
-  /** "סט חדש": the catalog's set editor, opened with this table's setting. */
-  onNewSet: () => void;
+  /** "סט חדש": the catalog's set editor, opened with this table's setting. Absent = not offered (crew
+   *  edits no catalog row, EVE-182 — nor `changed`'s update or `onSave`). */
+  onNewSet?: () => void;
   /** The table wears a saved set and was changed HERE since — DERIVED (`changedFromSet`: against the
    *  stamp of the recipe it was given, or the row's recipe when unstamped). */
   changed?: { name: string; onUpdate: () => void };
@@ -104,10 +105,12 @@ export function SettingFields({ panel }: { panel: PlaceSettingPanel }) {
             <span>ללא סט</span>
           </button>
         )}
-        <button type="button" onClick={panel.onNewSet} className={`${tileClass} border-dashed border-border bg-surface text-ink hover:bg-inset`}>
-          <Plus className="my-2 h-5 w-5 text-muted" strokeWidth={1.6} aria-hidden />
-          <span>סט חדש</span>
-        </button>
+        {panel.onNewSet && (
+          <button type="button" onClick={panel.onNewSet} className={`${tileClass} border-dashed border-border bg-surface text-ink hover:bg-inset`}>
+            <Plus className="my-2 h-5 w-5 text-muted" strokeWidth={1.6} aria-hidden />
+            <span>סט חדש</span>
+          </button>
+        )}
       </div>
       {panel.changed && (
         // Derived, never stored: this table's pieces against its set's row (DECIDE 6).

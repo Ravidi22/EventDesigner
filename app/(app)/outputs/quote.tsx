@@ -60,6 +60,7 @@ import { QuoteStudioDetails, missingDetails } from "./quote-studio-details";
 import { PlacementMap, mapWorld } from "./placement-map";
 import { buildQuotePdf, downloadFile, quoteFileName, shareFile } from "./quote-pdf";
 import type { DocParts } from "./doc-parts";
+import { useViewOnly } from "@/components/view-only";
 
 // F-7.1–F-7.4: the quote — the CONTROLS and the state. The document a client receives is
 // ./quote-document.tsx (A4 pages), its sections are derived from the drawing by
@@ -173,6 +174,7 @@ export function Quote({
   // is the defaults or another event's, so an edit made on it is not saved: at the revision just
   // read it would land, and write that layout over the event's draft.
   const loadedFor = useRef<string | null>(null);
+  const viewOnly = useViewOnly();
   // The same, for drawing (PR #104 QA): until the draft is on screen the panel is locked, the page
   // margins have no tools and share / download / print wait, because what they would act on is
   // not the event's draft. Reset in render when the event changes (React's pattern for state that
@@ -238,9 +240,13 @@ export function Quote({
     // Nothing is edited before the event's draft is on screen: the panel is locked then, and this
     // is the belt to its braces (an edit on the defaults would be replaced when the draft lands).
     if (eventId && loadedFor.current !== eventId) return;
+    // An Eve operator's read-only view (EVE-41): the queue keeps a refused write silently, so it is
+    // never handed one; the toast says the change was not saved.
+    const held = viewOnly.active;
+    if (held) viewOnly.refused();
     setLayout((prev) => {
       const next = { ...prev, ...(typeof patch === "function" ? patch(prev) : patch) };
-      if (eventId) drafts.edit(eventId, next);
+      if (eventId && !held) drafts.edit(eventId, next);
       return next;
     });
   };

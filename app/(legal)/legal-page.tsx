@@ -12,6 +12,7 @@ import { LEGAL_FACTS, factHref } from "@/lib/legal/facts";
 import { LEGAL_VERSION, legalPublished } from "@/lib/legal/status";
 import type { LegalBlock, LegalContact, LegalSlug } from "@/lib/legal/types";
 import { NO_INDEX, publicPage } from "@/lib/seo/site";
+import { buttonClass } from "@/components/button";
 import { LegalText } from "./legal-text";
 import { LegalToc, LegalTocMobile } from "./legal-toc";
 
@@ -46,7 +47,7 @@ export function LegalPage({ slug }: { slug: LegalSlug }) {
   const entries = doc.sections.map((s) => ({ id: s.id, title: s.title }));
 
   return (
-    <div className="flex min-h-dvh flex-col bg-bg text-ink">
+    <div className="flex min-h-dvh flex-col page-ground text-ink">
       <PublicHeader />
 
       {draft && (
@@ -64,7 +65,7 @@ export function LegalPage({ slug }: { slug: LegalSlug }) {
         <div className="grid grid-cols-1 items-start min-[901px]:grid-cols-[248px_minmax(0,calc(68ch+130px))] min-[901px]:gap-12">
           <LegalToc entries={entries} slug={slug} />
 
-          <article className="min-w-0 rounded-lg border border-border bg-surface px-5 pt-7 pb-8 min-[901px]:px-16 min-[901px]:pt-14 min-[901px]:pb-16">
+          <article className="min-w-0 rounded-lg card px-5 pt-7 pb-8 min-[901px]:px-16 min-[901px]:pt-14 min-[901px]:pb-16">
             <div className="max-w-[68ch] text-body text-ink-soft">
               <h1 className="font-display text-h1 text-ink">{doc.title}</h1>
               <p className="mt-3 text-caption text-ink-soft">
@@ -139,7 +140,7 @@ function Block({ block, slug }: { block: LegalBlock; slug: LegalSlug }) {
 function ContactCard({ contact, slug }: { contact: LegalContact; slug: LegalSlug }) {
   const Icon = CONTACT_ICON[slug];
   return (
-    <div className="mt-4 rounded-md border border-border bg-surface">
+    <div className="mt-4 rounded-lg card">
       <div className="flex items-center gap-3 border-b border-border-soft p-4 min-[901px]:px-6 min-[901px]:py-[18px]">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-accent-tint text-accent">
           <Icon aria-hidden className="h-[18px] w-[18px]" strokeWidth={1.75} />
@@ -188,13 +189,13 @@ function PublicHeader() {
         <div className="ms-auto flex items-center gap-2">
           <Link
             href="/login"
-            className="press inline-flex h-10 items-center rounded-pill border-[1.5px] border-accent-line px-4 text-sm font-bold whitespace-nowrap text-accent hover:bg-accent-tint"
+            className={buttonClass("outline", "sm", "h-10")}
           >
             כניסה למערכת
           </Link>
           <Link
             href="/signup"
-            className="press grad-cta inline-flex h-10 items-center rounded-pill px-5 text-sm font-bold whitespace-nowrap text-canvas shadow-cta hover:brightness-110"
+            className={buttonClass("primary", "sm", "h-10")}
           >
             הרשמה
           </Link>

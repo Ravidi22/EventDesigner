@@ -873,6 +873,16 @@ export interface Product {
   updatedAt?: string;
 }
 
+/** What a whole-row save (saveProduct) says about the row it sends, beyond the row itself (EVE-192).
+ *
+ *  `stockChanged`: the person changed the stock count in this save. Without it, saving an EXISTING row
+ *  keeps the count the database holds: crew counts the shelf on its own (saveStockCount), and a drawer
+ *  left open on the row still holds the count it was opened with, which must not be written back over
+ *  crew's. A new row is stored with its count either way. */
+export interface SaveProductOptions {
+  stockChanged?: boolean;
+}
+
 /** One line of a composite put together in the catalog: this many of this row (in this shade). */
 export interface CompositionLine {
   id: string;

@@ -10,7 +10,7 @@ export function IconPicker({ value, onPick }: { value: string | undefined; onPic
   const items = term ? MAP_ICONS.filter((i) => i.label.includes(term) || i.name.includes(term.toLowerCase())) : MAP_ICONS;
 
   return (
-    <div className="rounded-md border border-border bg-surface p-2">
+    <div className="rounded-lg card p-2">
       <input
         value={q}
         onChange={(e) => setQ(e.target.value)}
@@ -29,7 +29,7 @@ export function IconPicker({ value, onPick }: { value: string | undefined; onPic
             aria-pressed={value === name}
             className={
               "flex aspect-square items-center justify-center rounded transition-colors " +
-              (value === name ? "bg-accent text-canvas" : "text-ink-soft hover:bg-bg")
+              (value === name ? "bg-accent-wash text-accent-deep" : "text-ink-soft hover:bg-bg")
             }
           >
             <Icon className="h-5 w-5" strokeWidth={2} />
