@@ -693,6 +693,16 @@ assert(notArms(beaded) === notArms(plain) && notArms(leafy) === notArms(plain), 
     const [lo, hi] = span(hung(forms as Record<string, PartForm>));
     assert(Math.abs(lo - floor) < 1 && hi > top + 20, `a hung chandelier, arms ${name}: its lowest point stays on its floor (${lo.toFixed(0)} vs ${floor.toFixed(0)}), the body rises (top ${hi.toFixed(0)} > ${top.toFixed(0)})`);
   }
+  // …and in a STATED glass (PR #170 review): the glass-kinds pass copies a build it tags, so a droop
+  // noted on the object before it was lost and the drooped arm hung below its hang height again.
+  const glassy = (forms?: Record<string, PartForm>): Product => {
+    const p = hung(forms);
+    return { ...p, appearance: { ...p.appearance!, material: "glass-clear" } } as Product;
+  };
+  const tagged = itemScene(glassy({ arms: { preset: "c" } })).scene.nodes.some((n) => n.kind === "body" && n.parts.some((q) => !!(q.material ?? n.material).glass));
+  const [gFloor] = span(glassy());
+  const [gLo, gHi] = span(glassy({ arms: { preset: "c" } }));
+  assert(tagged && Math.abs(gLo - gFloor) < 1 && gHi > top + 20, `…a hung chandelier in stated glass (its parts tagged: ${tagged}), arms C: its lowest point stays on its floor (${gLo.toFixed(0)} vs ${gFloor.toFixed(0)})`);
   const [upLo, upHi] = span(hung({ arms: { preset: "round", bow: 0.45 } }));
   assert(Math.abs(upLo - floor) < 1 && Math.abs(upHi - top) < 1, "…arms bowed UP never went below: nothing moves");
   const ball = (z: number): ItemBuild => ({ parts: [{ shape: "sphere", r: 10, at: vec3(0, 0, z) } as Part], material: { colour: "#000", kind: "metal" }, instanced: [], emitters: [] });

@@ -284,6 +284,7 @@ export function AppearanceModal({
     shapesWithDrawing,
     finishDrawing,
     cancelDrawing,
+    clearDrawing,
     closeDrawn,
     setBase,
     setItemHeight,
@@ -1848,7 +1849,8 @@ export function AppearanceModal({
                         onSelectMany: partEd.selectMany,
                         onAddVertex: partEd.addVertex,
                         onCloseOutline: closeDrawn,
-                        onCancelDraw: cancelDrawing,
+                        onCancelDraw: clearDrawing,
+                        onRemoveLastVertex: partEd.removeLastVertex,
                         openEdges: drawingPart.open ? [partEd.outline.length - 1] : undefined,
                         onMoveVertex: partEd.moveVertex,
                         onMoveWall: partEd.moveWall,
@@ -2001,7 +2003,7 @@ export function AppearanceModal({
           ) : shapingRod && partView === "front" ? (
             <span className="rounded-pill border border-border bg-inset px-3 py-1.5 text-[13px] text-ink-soft">לחיצה על הקו מוסיפה נקודה · גרירה מזיזה · גרירת ידית מעקלת · Alt - פינה חדה · Delete מוחק</span>
           ) : drawingPart ? (
-            <DrawingBar ed={partEd} isNew={drawingPart.isNew} onCancel={cancelDrawing} onFinish={finishDrawing} />
+            <DrawingBar ed={partEd} isNew={drawingPart.isNew} onCancel={cancelDrawing} onFinish={finishDrawing} join={drawingPart.plane !== "front" ? ed.drawJoin : null} />
           ) : view === "3d" && selection.kind === "part" ? (
             <SceneQuickBar label={allRows.find((r) => r.key === selection.key && r.kind !== "shapes" && r.kind !== "shape")?.label ?? crumb.title} words={finishWords(resolveFinish(draft.appearance, treeKind ?? undefined, selection.key, sceneShade ?? undefined, treeStyle))} />
           ) : one && side ? (
