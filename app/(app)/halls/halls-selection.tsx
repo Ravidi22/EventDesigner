@@ -394,9 +394,24 @@ export function HallsSelection({
   // ── a zone being named ───────────────────────────────────────────────────────────────────────
   if (draftZone) {
     const growGroup = draftGrow.length > 0 && G("grow", Combine, "הרחבה", draftGrow.length === 1 ? draftGrow[0].label : `${draftGrow.length} אפשרויות`, <GrowButtons grows={draftGrow} />);
-    // A pool traced off a pool (spec §3): a new pool, or the one it joined grown.
+    // A pool traced off a pool (spec §3): a new pool, or the one it joined grown. The panel lays the new
+    // pool too, as the bar does — with no grow to offer it was an empty panel (EVE-207).
     if (draftZone.intent === "water") {
-      if (!bar) return groupsOf("halls:draft-water", "בריכה", "בריכה חדשה או הרחבה", [growGroup], { defaultOpen: ["grow"] });
+      if (!bar) {
+        const lay = G(
+          "new",
+          Grid2x2,
+          "בריכה חדשה",
+          "בלי הרחבה",
+          <>
+            <Button size="sm" className="w-full" onClick={() => onDraftSurface?.("water")}>
+              בריכה חדשה
+            </Button>
+            <Note>השטח המסומן נפרש כמים, בריכה נפרדת. אפשר להזיז אותה ולשנות את קוויה אחר כך.</Note>
+          </>,
+        );
+        return groupsOf("halls:draft-water", "בריכה", draftGrow.length ? "בריכה חדשה או הרחבה" : "בריכה חדשה", [lay, growGroup], { defaultOpen: ["new", "grow"] });
+      }
       return (
         <Bar icon={Combine} title="בריכה" facts="הציור נסגר לאורך בריכה קיימת" onClose={onCancelDraftZone}>
           <Button size="sm" variant="outline" onClick={() => onDraftSurface?.("water")}>
