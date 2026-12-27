@@ -866,8 +866,10 @@ function hermitePath(s: Vec3, ts: Vec3, j: Vec3, tj: Vec3, n: number): { p: Vec3
 /** The oval band through `o` as one closed sheet with `chamfer12(hw, hd)`. Its stations include each
  *  post junction exactly (`joinA` and its mirror), so a post's last ring lies on a band ring. Below the
  *  junctions the lower arc slims to `lowScale` over `rampDeg`, so it leaves the post from inside it and
- *  never lies in the post's skin. */
-function forkedOvalBand(o: OvalSpec, joinA: number, hw: number, hd: number, mat: MaterialRef, lowScale = 0.9, rampDeg = 14): Part {
+ *  never lies in the post's skin. `holdDeg` keeps it full that far below each junction first, so the
+ *  band's skin at the joint runs smooth both ways and shades as the post's does (white Vienna showed a
+ *  line where the slimming began at the joint itself). */
+function forkedOvalBand(o: OvalSpec, joinA: number, hw: number, hd: number, mat: MaterialRef, lowScale = 0.9, rampDeg = 14, holdDeg = 0): Part {
   const n = 48;
   const angles = new Set<number>();
   for (let i = 0; i < n; i++) angles.add((i / n) * Math.PI * 2);
@@ -875,8 +877,8 @@ function forkedOvalBand(o: OvalSpec, joinA: number, hw: number, hd: number, mat:
   const jL = Math.PI - joinA;
   angles.add(jR);
   angles.add(jL);
-  for (const a of [...angles]) if (Math.abs(a - jR) < 1e-3 && a !== jR) angles.delete(a);
-  for (const a of [...angles]) if (Math.abs(a - jL) < 1e-3 && a !== jL) angles.delete(a);
+  // No station within 2° of a junction but the junction itself (a sliver strip shades badly).
+  for (const a of [...angles]) if (a !== jR && a !== jL && (Math.abs(angDelta(a, jR)) < rad(2) || Math.abs(angDelta(a, jL)) < rad(2))) angles.delete(a);
   // Laid from the right junction round, so the band's texture starts where the right post's does.
   const sorted = [...angles].sort((p, q) => ((p - jR + 4 * Math.PI) % (2 * Math.PI)) - ((q - jR + 4 * Math.PI) % (2 * Math.PI)));
   const full = chamfer12(hw, hd);
@@ -884,7 +886,7 @@ function forkedOvalBand(o: OvalSpec, joinA: number, hw: number, hd: number, mat:
   const stations = sorted.map((a) => {
     // How far below the nearer junction, along the lower arc (0 on and above the junctions).
     const below = Math.max(0, Math.min(Math.abs(angDelta(a, jR)), Math.abs(angDelta(a, jL))) * (Math.sin(a) < Math.sin(joinA) ? 1 : 0));
-    const e = Math.min(1, below / ramp);
+    const e = Math.min(1, Math.max(0, below - rad(holdDeg)) / ramp);
     const k = lerp(1, lowScale, 1 - (1 - e) * (1 - e));
     return { p: ovalPoint(o, a), t: ovalTangent(o, a), sec: full.map(([c, w]) => [c * k, w * k] as [number, number]) };
   });
@@ -1587,7 +1589,7 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
         member.push({ p: seam, t: upDir, sec: round12(14) });
         member.sort((p, q) => p.p.z - q.p.z);
         parts.push(...memberPair(member, frame));
-        parts.push(forkedOvalBand(oval, aJ, bandW / 2, bandD / 2, frame));
+        parts.push(forkedOvalBand(oval, aJ, bandW / 2, bandD / 2, frame, 0.9, 14, 4));
       }
 
       // Each post: from the rear leg's top under the seat, straight up into the oval's side a little
