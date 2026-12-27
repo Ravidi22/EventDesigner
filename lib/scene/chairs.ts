@@ -756,50 +756,42 @@ function domedRoundDrum(r: number, thick: number, yCenter: number, zBottom: numb
   return { seatParts, frameParts };
 }
 
-/** Plump rounded-trapezoid cushion (softly bevelled top, optional welt piping around perimeter). */
+/** Plump rounded-trapezoid cushion (softly bevelled top, optional welt piping around perimeter).
+ *  ONE bevelled extrude (QA cycle 4, K-A5): three stacked, inset extrudes read as hard terraces. */
 function domedRectCushion(w: number, d: number, thick: number, yMid: number, zBottom: number, mat: MaterialRef, taper = 0.08, pipingMat?: MaterialRef): { cushionParts: Part[]; pipingParts: Part[] } {
   const hw = w / 2;
   const hd = d / 2;
   const r = Math.min(34, hw * 0.18, hd * 0.18);
-  const baseH = thick * 0.58;
-  const midH = thick * 0.26;
-  const capH = thick * 0.16;
   const cushionParts: Part[] = [
-    extrude(roundedRect(hw, hd, r, yMid, taper), baseH, vec3(0, 0, zBottom), mat),
-    extrude(roundedRect(hw - 6, hd - 6, r * 0.9, yMid, taper), midH, vec3(0, 0, zBottom + baseH), mat),
-    extrude(roundedRect(hw - 16, hd - 16, r * 0.8, yMid, taper), capH, vec3(0, 0, zBottom + baseH + midH), mat),
+    { shape: "extrude", outline: { outline: roundedRect(hw, hd, r, yMid, taper) }, h: thick, at: vec3(0, 0, zBottom), bevel: { mm: Math.min(14, 0.4 * thick), segments: 4 }, material: mat },
   ];
   const pipingParts: Part[] = [];
   if (pipingMat) {
-    const rim = roundedRect(hw - 1, hd - 1, r, yMid, taper, 4).map((p) => vec3(p.x, p.y, zBottom + baseH));
+    // The welt round the cushion's middle, on its straight side between the two bevels.
+    const rim = roundedRect(hw - 1, hd - 1, r, yMid, taper, 4).map((p) => vec3(p.x, p.y, zBottom + thick / 2));
     pipingParts.push(tube(rim, 3, vec3(0, 0, 0), pipingMat, { closed: true, smooth: false, radialSegments: 6 }));
   }
   return { cushionParts, pipingParts };
 }
 
-/** Rounded-front moulded solid wooden seat (optional raised outer rim + recessed center panel). */
+/** Rounded-front moulded solid wooden seat (optional raised outer rim + recessed center panel). ONE
+ *  bevelled extrude, or a bevelled rim ring round an inset 0.1 of the thickness lower (QA cycle 4, K-A5:
+ *  the stacked, inset extrudes read as hard steps). */
 function rimmedWoodSeat(w: number, d: number, thick: number, yMid: number, zBottom: number, rimMat: MaterialRef, insetMat: MaterialRef, taper = 0.08, rimW = 36, recessed = true): { rimParts: Part[]; insetParts: Part[] } {
   const hw = w / 2;
   const hd = d / 2;
   const r = Math.min(46, hw * 0.24, hd * 0.24);
   const outer = roundedRect(hw, hd, r, yMid, taper);
+  const bevel = { mm: Math.min(6, thick / 4), segments: 3 };
   if (!recessed) {
-    return {
-      rimParts: [
-        extrude(roundedRect(hw - 3, hd - 3, r, yMid, taper), thick * 0.35, vec3(0, 0, zBottom), rimMat),
-        extrude(outer, thick * 0.65, vec3(0, 0, zBottom + thick * 0.35), rimMat),
-      ],
-      insetParts: [],
-    };
+    return { rimParts: [{ shape: "extrude", outline: { outline: outer }, h: thick, at: vec3(0, 0, zBottom), bevel, material: rimMat }], insetParts: [] };
   }
-  const inner = roundedRect(hw - rimW, hd - rimW, Math.max(12, r - rimW * 0.6), yMid, taper);
-  const rimParts: Part[] = [
-    // Solid underside base under the rim + recessed inset
-    extrude(roundedRect(hw - 4, hd - 4, r, yMid, taper), thick * 0.55, vec3(0, 0, zBottom), rimMat),
-    // Raised moulded wooden rim with inner hole cut out
-    { shape: "extrude", outline: { outline: outer }, holes: [{ outline: inner }], h: thick * 0.45, at: vec3(0, 0, zBottom + thick * 0.55), material: rimMat },
-  ];
-  const insetParts: Part[] = [extrude(inner, thick * 0.36, vec3(0, 0, zBottom + thick * 0.55), insetMat)];
+  const innerR = Math.max(12, r - rimW * 0.6);
+  const inner = roundedRect(hw - rimW, hd - rimW, innerR, yMid, taper);
+  // The rim: one ring for the seat's full thickness, its hole the inset's outline.
+  const rimParts: Part[] = [{ shape: "extrude", outline: { outline: outer }, holes: [{ outline: inner }], h: thick, at: vec3(0, 0, zBottom), bevel, material: rimMat }];
+  // The inset: 2 mm wider than the hole all round (no gap at its edge), its top 0.1 of the thickness down.
+  const insetParts: Part[] = [extrude(roundedRect(hw - rimW + 2, hd - rimW + 2, innerR + 1, yMid, taper), thick * 0.9, vec3(0, 0, zBottom), insetMat)];
   return { rimParts, insetParts };
 }
 
@@ -1523,11 +1515,13 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const rearAtS: Vec3[] = [];
       for (const sx of [-1, 1]) {
         add("legs", lathe(legProfile, vec3(sx * fx, fy, 0), legsM));
-        // Plain rear leg, kicked back (N8), and a ring-turned back post ending INSIDE the crest (N4).
+        // Plain rear leg, kicked back (N8), and a ring-turned back post ending INSIDE the crest (N4), 16 mm
+        // up into its lower edge (K-A6 item 5: at h − 40 the post, thicker than the crest, showed in front
+        // of its face to the top and read as a tip standing above the crest's end).
         const rBot = vec3(sx * (rx + 12), ry - 65, 0);
         const rSeat = vec3(sx * rx, ry, seatBottom + 6);
         add("legs", bambooRod(rBot, rSeat, 11.5, 16, [], legsM, 1.24, 12));
-        const pTop = vec3(sx * rx, backYAt(h - 40), h - 40);
+        const pTop = vec3(sx * rx, backYAt(h - 70), h - 70);
         parts.push(bambooRod(vec3(sx * rx, ry, seatBottom), pTop, 15.5, 13.5, [0.3, 0.36, 0.42, 0.48], frame, 1.32, 12));
 
         // Turned side stretcher, level, meeting the rear leg at its own height.
@@ -1923,8 +1917,9 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const seatBack = -d * 0.37;
       const seatMid = (seatFront + seatBack) / 2;
 
-      // Rounded-square honey-oak rimmed seat with recessed woven rattan insert!
-      const { rimParts, insetParts } = rimmedWoodSeat(w * 0.94, seatFront - seatBack, seatThick, seatMid, seatBottom, frame, body, 0.35, 32, true);
+      // Rounded-trapezoid honey-oak rimmed seat with a recessed woven rattan insert, only moderately
+      // narrower at the back: about the oval's width there, ~0.85 of the front (R21, K-A6 item 1).
+      const { rimParts, insetParts } = rimmedWoodSeat(w * 0.94, seatFront - seatBack, seatThick, seatMid, seatBottom, frame, body, 0.15, 32, true);
       add("seat", ...rimParts, ...insetParts);
 
       const under = bentwoodUnderSeat(w, d, seatZ, frame, legsM, {
@@ -2411,7 +2406,9 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const padW = w * 0.94;
       const padThick = 62;
       const padAt = vec3(0, backYAt(padBotZ + padH * 0.5) + 8, padBotZ);
-      add("back", ...curvedBackPad(padW, padH, padThick, 28, padAt, seatMat));
+      // A gentle 12° wrap (K-A6 item 2): at 28° the pad's ends stood ~30 mm forward of its middle, and
+      // from the side (in perspective) the near end read as a fat lower bulge under a thin top.
+      add("back", ...curvedBackPad(padW, padH, padThick, 12, padAt, seatMat));
       break;
     }
 
@@ -2455,25 +2452,13 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       }
 
       // Four straight VERTICAL round metal tube legs set neatly inside seat perimeter + glides!
-      const legRingR = seatR * 0.84;
+      const legRingR = seatR * 0.9;
       const legR = 12;
-      const bracketZ = seatBottom - 6;
-      const legAngles = [42, 138, 222, 318]; // symmetric front-left, front-right, rear-left, rear-right
-      const legCoords = legAngles.map((deg) => {
-        const a = rad(deg);
-        return { x: legRingR * Math.cos(a), y: seatY + legRingR * Math.sin(a) };
-      });
-      for (const lc of legCoords) {
-        add("legs", cyl(legR, seatBottom + 14, vec3(lc.x, lc.y, 4), legsM, legR, 16));
-        parts.push(cyl(legR + 0.5, 5, vec3(lc.x, lc.y, 0), glideMat, legR + 0.5, 14));
-      }
-      // Four flat under-seat straps, each from a leg's top in to the centre (no ring).
-      legAngles.forEach((deg, k) => {
-        const lc = legCoords[k];
-        parts.push(box(legRingR, 26, 6, vec3(lc.x / 2, seatY + (lc.y - seatY) / 2, seatBottom - 8), frame, deg));
-      });
-
-      // Two straight VERTICAL metal tube posts rising from rear of under-seat bracket to back pad!
+      // The back posts ARE the rear legs (K-A6 item 4): one straight tube each side from the floor up past
+      // the drum's back edge into the pad, ~0.53 of the seat apart as in the photos (they stood inboard,
+      // ending in stubs on a cross rail under the seat). The front legs stand on the ring at ±34°, their
+      // centres 0.75 of the seat's width apart (K-A6b: at ±42° on a 0.84 ring they were 0.62 — 0.67 in
+      // the front shots against ~0.80 in the photos, which see the front legs nearer than the drum's widest).
       const padH = 170;
       const padW = w * 0.98;
       const padThick = 55;
@@ -2481,16 +2466,49 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const padBotZ = h - padH - 3;
       const postX = w * 0.24;
       const postY = seatY - seatR + 22;
-      for (const sx of [-1, 1]) {
-        parts.push(cyl(11, padBotZ + 38 - bracketZ, vec3(sx * postX, postY, bracketZ), frame, 11, 16));
+      const legCoords = [
+        ...[34, 146].map((deg) => ({ x: legRingR * Math.cos(rad(deg)), y: seatY + legRingR * Math.sin(rad(deg)) })),
+        { x: -postX, y: postY },
+        { x: postX, y: postY },
+      ];
+      for (const lc of legCoords) {
+        add("legs", cyl(legR, seatBottom + 14, vec3(lc.x, lc.y, 4), legsM, legR, 16));
+        parts.push(cyl(legR + 0.5, 5, vec3(lc.x, lc.y, 0), glideMat, legR + 0.5, 14));
       }
-      // Horizontal rear mounting bar tying posts into the under-seat ring
-      parts.push(tube([vec3(-postX, postY, bracketZ), vec3(postX, postY, bracketZ)], 9, vec3(0, 0, 0), frame, { smooth: false }));
+      // Two under-seat gussets (K-A6b), one each side: a flat plate stood on edge from the front leg's top
+      // back to the rear leg's, flush under the drum, 28 mm deep at the front leg tapering to 6 mm at the
+      // rear (the photos' 3/4 views: a triangle between the two legs of a side, open in the middle).
+      const gussetH = 28;
+      for (const sx of [-1, 1]) {
+        const fl = legCoords[sx < 0 ? 1 : 0];
+        const rl = legCoords[sx < 0 ? 2 : 3];
+        const len = Math.hypot(fl.x - rl.x, fl.y - rl.y);
+        const deg = (Math.atan2(fl.y - rl.y, fl.x - rl.x) * 180) / Math.PI;
+        parts.push({
+          shape: "panel",
+          // The face's frame: x along the side (+x the front leg), y = −up about its middle.
+          face: [{ outline: [{ x: -len / 2, y: gussetH / 2 - 22 }, { x: len / 2, y: gussetH / 2 }, { x: len / 2, y: -gussetH / 2 }, { x: -len / 2, y: -gussetH / 2 }] }],
+          widthMm: len,
+          faceHeightMm: gussetH,
+          thicknessMm: 5,
+          bendDeg: 0,
+          at: vec3((fl.x + rl.x) / 2, (fl.y + rl.y) / 2, seatBottom - gussetH + 1),
+          rotDeg: deg,
+          material: frame,
+        });
+      }
 
-      // Wide, slim, curved (wrapping forward 32°) rounded-rectangle upholstered backrest pad, about the
-      // seat's width, its corners soft. Positioned right above the seat's rear edge.
+      // Above the seat each rear leg runs on as the back post, same line, same section, into the pad.
+      for (const sx of [-1, 1]) {
+        parts.push(cyl(legR, padBotZ + 38 - (seatBottom + 14), vec3(sx * postX, postY, seatBottom + 14), frame, legR, 16));
+      }
+
+      // Wide, slim rounded-rectangle upholstered backrest pad, about the seat's width, its corners soft,
+      // wrapping forward a gentle 12° (K-A6 item 2: at 32° its ends stood ~34 mm forward of its middle,
+      // and from the side the near end read as a fat lower bulge under a thin top — the photo's pad is an
+      // even cushion). Positioned right above the seat's rear edge.
       const padAt = vec3(0, postY + 20, padBotZ);
-      add("back", ...curvedBackPad(padW, padH, padThick, 32, padAt, backM, padR));
+      add("back", ...curvedBackPad(padW, padH, padThick, 12, padAt, backM, padR));
       break;
     }
 
