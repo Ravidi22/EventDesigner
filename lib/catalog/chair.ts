@@ -15,6 +15,8 @@ export type ChairLegs = "straight" | "cross";
 /** A fabric's or a weave's pattern on the seat (and an upholstered back): stripes, cane mesh, a
  *  chevron weave, bouclé's loops — built in the room as the surface's own pattern. */
 export type ChairPattern = "plain" | "stripes" | "cane" | "chevron" | "boucle";
+/** A seat's welt piping: in the frame's contrasting colour (the default) or in the cover's own. */
+export type ChairPiping = "contrast" | "self";
 /** Specific chair silhouette / structural recipe beyond the generic ChairStyle (2026-12 QA pass).
  *  Absent = the generic ChairStyle builder, keeping existing scenes & checks 100% untouched. */
 export type ChairModel =
@@ -59,6 +61,9 @@ export interface ChairDesign {
   backPanel?: boolean;
   /** Bespoke structural model recipe (optional; absent = generic ChairStyle geometry). */
   model?: ChairModel;
+  /** The seat's welt piping: "self" = in the cover's own fabric. Absent (or "contrast", dropped as the
+   *  default) = the frame's contrasting colour. Read by the saint-tropez recipe (QA cycle 4, KB-1 S10). */
+  piping?: ChairPiping;
 }
 
 export const CHAIR_MODELS: readonly ChairModel[] = [
@@ -104,6 +109,7 @@ export const CHAIR_SKIRT_LABEL: Record<ChairSkirt, string> = { none: "בלי ח�
 export const CHAIR_LEGS: ChairLegs[] = ["straight", "cross"];
 export const CHAIR_LEGS_LABEL: Record<ChairLegs, string> = { straight: "ישרות", cross: "מוצלבות (מתקפל)" };
 export const CHAIR_PATTERNS: ChairPattern[] = ["plain", "stripes", "cane", "chevron", "boucle"];
+export const CHAIR_PIPINGS: ChairPiping[] = ["contrast", "self"];
 export const CHAIR_PATTERN_LABEL: Record<ChairPattern, string> = { plain: "חלק", stripes: "פסים", cane: "רשת קש", chevron: "שברון", boucle: "בוקלה" };
 /** A bar chair's seat and a counter chair's, mm. */
 export const BAR_SEAT_MM = 750;
@@ -126,6 +132,7 @@ export function chairDesignOf(appearance: Pick<MapAppearance, "chair"> | undefin
   if (out.pattern && typeof raw.patternColour === "string" && HEX.test(raw.patternColour)) out.patternColour = raw.patternColour.toLowerCase();
   if (raw.backPanel === true) out.backPanel = true;
   if (oneOf(CHAIR_MODELS, raw.model)) out.model = raw.model;
+  if (oneOf(CHAIR_PIPINGS, raw.piping) && raw.piping !== "contrast") out.piping = raw.piping;
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -180,4 +187,4 @@ export function legHeightEdit(product: Pick<Product, "appearance" | "dimensions"
 
 /** A key of everything in the design that changes the chair's geometry or surface (instancing). */
 export const chairDesignKey = (d: ChairDesign | undefined): string =>
-  d ? [d.cushion ?? "", d.seatMm ?? "", d.seat ?? "", d.skirt ?? "", d.legs ?? "", d.pattern ?? "", d.patternColour ?? "", d.backPanel ? "p" : "", ...(d.model ? [d.model] : [])].join("/") : "";
+  d ? [d.cushion ?? "", d.seatMm ?? "", d.seat ?? "", d.skirt ?? "", d.legs ?? "", d.pattern ?? "", d.patternColour ?? "", d.backPanel ? "p" : "", ...(d.model ? [d.model] : []), ...(d.piping ? [`piping:${d.piping}`] : [])].join("/") : "";

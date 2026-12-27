@@ -12,6 +12,7 @@ import type { InstanceRequest, ItemBuild } from "./collect";
 import { type ItemContext, type PartFinishes, ctxFinishes, dressedIn, fallbackBody, partFinishesOf, saidBelowRoot, saysSurface } from "./item-context";
 import { clothMaterial, glassMaterial, materialRefOf, metalMaterial } from "./materials";
 import { rod } from "./cage";
+import { panelPoint } from "@/lib/element/front";
 import { namedLegs } from "./chair-legs";
 import { type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
 import { CHIAVARI_LEG_R_MM, LEG_MM, SEAT_THICK_MM, along, box, cyl, darkened, extrude, isRound, lathe, matte, polar, rad, refKey, seatHeight, sphere, tagOf, tube, turned } from "./item-primitives";
@@ -594,27 +595,6 @@ function roundedRect(hw: number, hd: number, r: number, yMid = 0, taper = 0, cor
   return pts;
 }
 
-/** Closed rounded-rectangle face outline for `panel` (x across, y = -up). */
-function roundedFace(w: number, h: number, r: number, segs = 6): Point[] {
-  const hw = w / 2;
-  const hh = h / 2;
-  const rr = Math.min(r, hw * 0.48, hh * 0.48);
-  const corners = [
-    { cx: hw - rr, cy: -hh + rr, a0: -Math.PI / 2, a1: 0 },
-    { cx: hw - rr, cy: hh - rr, a0: 0, a1: Math.PI / 2 },
-    { cx: -hw + rr, cy: hh - rr, a0: Math.PI / 2, a1: Math.PI },
-    { cx: -hw + rr, cy: -hh + rr, a0: Math.PI, a1: Math.PI * 1.5 },
-  ];
-  const pts: Point[] = [];
-  for (const c of corners) {
-    for (let i = 0; i <= segs; i++) {
-      const a = c.a0 + ((c.a1 - c.a0) * i) / segs;
-      pts.push({ x: c.cx + rr * Math.cos(a), y: c.cy + rr * Math.sin(a) });
-    }
-  }
-  return pts;
-}
-
 /** Closed elliptical face outline for `panel` (x across, y = -up). */
 function ovalFace(rx: number, ry: number, n = 40): Point[] {
   return Array.from({ length: n }, (_, i) => {
@@ -778,16 +758,126 @@ function rimmedWoodSeat(w: number, d: number, thick: number, yMid: number, zBott
   return { rimParts, insetParts };
 }
 
-/** Wide curved rounded-rectangle upholstered backrest cushion (Belmond, Belmond Bouclé, Vegas).
- *  Uses multi-layer bevelled `panel` with `bendDeg > 0` so edges curve forward and UVs stay 1:1. */
-function curvedBackPad(w: number, h: number, thick: number, bendDeg: number, at: Vec3, mat: MaterialRef): Part[] {
-  const r = Math.min(h * 0.36, w * 0.14);
-  const coreT = thick * 0.62;
-  const capT = thick * 0.22;
+/** A smooth closed curve through `ctrl` (centripetal Catmull-Rom), sampled about every `stepMm`. A
+ *  control span longer than 30 mm is first split into collinear points, so a long straight edge (an
+ *  outer opening's side, a triangle's top) stays straight instead of bowing out between short ones. */
+function smoothClosed(ctrl: readonly Point[], stepMm = 5): Point[] {
+  const pts: Point[] = [];
+  ctrl.forEach((c, i) => {
+    const d = ctrl[(i + 1) % ctrl.length];
+    const k = Math.max(1, Math.ceil(Math.hypot(d.x - c.x, d.y - c.y) / 30));
+    for (let j = 0; j < k; j++) pts.push({ x: lerp(c.x, d.x, j / k), y: lerp(c.y, d.y, j / k) });
+  });
+  const n = pts.length;
+  const out: Point[] = [];
+  const at = (i: number) => pts[((i % n) + n) % n];
+  const knot = (a: Point, b: Point) => Math.sqrt(Math.max(1e-6, Math.hypot(b.x - a.x, b.y - a.y)));
+  for (let i = 0; i < n; i++) {
+    const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+    const t1 = knot(p0, p1), t2 = t1 + knot(p1, p2), t3 = t2 + knot(p2, p3);
+    const steps = Math.max(2, Math.ceil(Math.hypot(p2.x - p1.x, p2.y - p1.y) / stepMm));
+    for (let k = 0; k < steps; k++) {
+      const t = t1 + ((t2 - t1) * k) / steps;
+      const mix = (a: Point, b: Point, ta: number, tb: number): Point => ({ x: ((tb - t) * a.x + (t - ta) * b.x) / (tb - ta), y: ((tb - t) * a.y + (t - ta) * b.y) / (tb - ta) });
+      const a1 = mix(p0, p1, 0, t1), a2 = mix(p1, p2, t1, t2), a3 = mix(p2, p3, t2, t3);
+      const b1 = mix(a1, a2, 0, t2), b2 = mix(a2, a3, t1, t3);
+      out.push(mix(b1, b2, t1, t2));
+    }
+  }
+  return out;
+}
+
+/** Art Deco 002's back (QA cycle 4, K-A1): ONE flat fretwork board, `w` × `h` × `thick`, its bottom at
+ *  `at`, with nine openings read off the photograph for a 316 × 342 board (and scaled to this one): a
+ *  waisted central opening, two pointed vesicas, two tall outer openings along the posts and four
+ *  curved corner triangles. Untagged (never `backPanel`, which takes cane). */
+function artDecoFretwork(w: number, h: number, thick: number, at: Vec3, mat: MaterialRef): Part {
+  const sx = w / 316;
+  const sz = h / 342;
+  /** Board (x, z above its bottom) → the face's frame (y = −up about the middle). */
+  const face = (x: number, z: number): Point => ({ x: x * sx, y: h / 2 - z * sz });
+  const mirror = (pts: readonly [number, number][]): [number, number][] => pts.map(([x, z]) => [-x, z]);
+  const holes: Point[][] = [];
+  // H1, the waisted central opening (half-widths by height).
+  const half: [number, number][] = [[320, 0], [310, 26], [298, 40], [286, 50], [270, 55], [252, 46], [234, 37], [204, 28], [171, 25], [138, 28], [108, 37], [90, 46], [72, 55], [56, 50], [44, 40], [32, 26], [22, 0]];
+  const h1: [number, number][] = [...half.map(([z, x]) => [x, z] as [number, number]), ...half.slice(1, -1).reverse().map(([z, x]) => [-x, z] as [number, number])];
+  holes.push(smoothClosed(h1.map(([x, z]) => face(x, z))));
+  for (const side of [-1, 1]) {
+    // H2, a vesica: two circular arcs, tips at z 113 and 229, half-width 12, centre x 71.
+    const cx = side * 71;
+    const R = 146.2;
+    const off = R - 12;
+    const span = Math.asin(58 / R);
+    const lens: Point[] = [];
+    const N = 24;
+    for (let i = 0; i <= N; i++) {
+      const a = -span + (2 * span * i) / N; // outer arc (away from the centre line), bottom → top
+      lens.push(face(cx + side * (R * Math.cos(a) - off), 171 + R * Math.sin(a)));
+    }
+    for (let i = 1; i < N; i++) {
+      const a = span - (2 * span * i) / N; // inner arc, top → bottom
+      lens.push(face(cx - side * (R * Math.cos(a) - off), 171 + R * Math.sin(a)));
+    }
+    holes.push(lens);
+    // H3, the tall outer opening along the post; H4 / H5, the corner triangles over and under it.
+    const h3: [number, number][] = [[-150, 34], [-150, 308], [-146, 308], [-123, 298], [-108, 286], [-98, 263], [-105, 234], [-111, 204], [-115, 171], [-111, 138], [-105, 108], [-98, 79], [-108, 56], [-123, 44], [-146, 34]];
+    const h4: [number, number][] = [[-131, 336], [-40, 336], [-53, 327], [-66, 315], [-77, 303], [-80, 296], [-88, 303], [-104, 315], [-124, 327]];
+    const h5: [number, number][] = h4.map(([x, z]) => [x, 342 - z]);
+    for (const loop of [h3, h4, h5]) holes.push(smoothClosed((side < 0 ? loop : mirror(loop)).map(([x, z]) => face(x, z))));
+  }
+  const hw = w / 2;
+  const hh = h / 2;
+  const rect: Point[] = [{ x: -hw, y: -hh }, { x: hw, y: -hh }, { x: hw, y: hh }, { x: -hw, y: hh }];
+  return { shape: "panel", face: [{ outline: rect }], holes: holes.map((outline) => ({ outline })), widthMm: w, faceHeightMm: h, thicknessMm: thick, bendDeg: 0, bevel: { mm: 3, segments: 2 }, at, material: mat };
+}
+
+/** A closed rounded-rectangle loop (x across, y = −up, about its middle), every edge sampled at most
+ *  `stepMm` apart so it can be carried onto a bent panel's arc. The corner radius may reach the
+ *  shorter half-side (less 1 mm), unlike `roundedFace`'s 0.48 cap. */
+function roundedLoop(w: number, h: number, r: number, stepMm = 12, cornerSegs = 8): Point[] {
+  const hw = w / 2;
+  const hh = h / 2;
+  const rr = Math.max(1, Math.min(r, hw - 1, hh - 1));
+  const corners = [
+    { cx: hw - rr, cy: -hh + rr, a0: -Math.PI / 2, a1: 0 },
+    { cx: hw - rr, cy: hh - rr, a0: 0, a1: Math.PI / 2 },
+    { cx: -hw + rr, cy: hh - rr, a0: Math.PI / 2, a1: Math.PI },
+    { cx: -hw + rr, cy: -hh + rr, a0: Math.PI, a1: Math.PI * 1.5 },
+  ];
+  const pts: Point[] = [];
+  corners.forEach((c, k) => {
+    for (let i = 0; i <= cornerSegs; i++) {
+      const a = c.a0 + ((c.a1 - c.a0) * i) / cornerSegs;
+      pts.push({ x: c.cx + rr * Math.cos(a), y: c.cy + rr * Math.sin(a) });
+    }
+    // The straight side to the next corner, sampled.
+    const n = corners[(k + 1) % corners.length];
+    const from = pts[pts.length - 1];
+    const to = { x: n.cx + rr * Math.cos(n.a0), y: n.cy + rr * Math.sin(n.a0) };
+    const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / stepMm);
+    for (let s = 1; s < steps; s++) pts.push({ x: lerp(from.x, to.x, s / steps), y: lerp(from.y, to.y, s / steps) });
+  });
+  return pts;
+}
+
+/** Wide curved rounded-rectangle upholstered backrest cushion (Belmond, Belmond Bouclé, Vegas): ONE
+ *  core panel bent forward `bendDeg`, its outline inset T/2, wrapped in ONE round rim tube of radius
+ *  T/2 carried onto the same arc — a plump pad with soft round edges, no stacked terraces (a bent
+ *  panel cannot bevel). The core's faces meet the tube tangentially; its sides are buried in it.
+ *  `r` = the pad's outer corner radius. (QA cycle 4, K-A3.) */
+function curvedBackPad(w: number, h: number, thick: number, bendDeg: number, at: Vec3, mat: MaterialRef, r = Math.min(h * 0.36, w * 0.14)): Part[] {
+  const T = thick;
+  const coreW = w - T;
+  const coreH = h - T;
+  const loop = roundedLoop(coreW, coreH, r - T / 2);
+  const midZ = at.z + T / 2 + coreH / 2;
+  const rim = loop.map((p) => {
+    const q = panelPoint(p.x, 0, coreW, T, bendDeg);
+    return vec3(at.x + q.x, at.y + q.y, midZ - p.y);
+  });
   return [
-    { shape: "panel", face: [{ outline: roundedFace(w, h, r, 7) }], widthMm: w, faceHeightMm: h, thicknessMm: coreT, bendDeg, at, material: mat },
-    { shape: "panel", face: [{ outline: roundedFace(w - 14, h - 14, r * 0.85, 6) }], widthMm: w - 14, faceHeightMm: h - 14, thicknessMm: coreT + capT * 1.1, bendDeg: bendDeg * 0.96, at: vec3(at.x, at.y, at.z + 7), material: mat },
-    { shape: "panel", face: [{ outline: roundedFace(w - 30, h - 28, r * 0.72, 6) }], widthMm: w - 30, faceHeightMm: h - 28, thicknessMm: thick, bendDeg: bendDeg * 0.92, at: vec3(at.x, at.y, at.z + 14), material: mat },
+    { shape: "panel", face: [{ outline: loop }], widthMm: coreW, faceHeightMm: coreH, thicknessMm: T, bendDeg, at: vec3(at.x, at.y, at.z + T / 2), material: mat },
+    tube(rim, T / 2, vec3(0, 0, 0), mat, { closed: true, radialSegments: 16, tubularSegments: Math.max(96, rim.length * 3) }),
   ];
 }
 
@@ -1431,7 +1521,10 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
 
     // ── 11: Art Deco Brushed Wood (Flat Fretwork Back + Rimmed Saddle Seat + H-Stretcher) ─────
     case "art-deco": {
-      const seatThick = 34;
+      // QA cycle 4, K-A1 (spec kiss-shape-A 002): a thick moulded saddle seat, the stretchers high, the
+      // rear legs kicked back, and the back ONE flat fretwork board with nine openings between two
+      // round rails — never two crossing wire ovals.
+      const seatThick = 40;
       const seatBottom = seatZ - seatThick;
       const fx = w * 0.4;
       const fy = d * 0.38;
@@ -1439,18 +1532,34 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const ry = -d * 0.38;
       const backRake = 34;
       const backYAt = (z: number) => lerp(ry, ry - backRake, Math.max(0, (z - seatZ) / Math.max(1, h - seatZ)));
+      /** A leg's control polyline read at height z (its points bottom to top or top to bottom). */
+      const legAtZ = (pts: Vec3[], z: number): Vec3 => {
+        const up = pts[0].z <= pts[pts.length - 1].z ? pts : [...pts].reverse();
+        for (let i = 1; i < up.length; i++) {
+          if (z <= up[i].z || i === up.length - 1) {
+            const t = (z - up[i - 1].z) / Math.max(1e-6, up[i].z - up[i - 1].z);
+            return lerp3(up[i - 1], up[i], Math.max(0, Math.min(1, t)));
+          }
+        }
+        return up[up.length - 1];
+      };
 
-      // Sturdy turned tapered splayed legs + thick rounded-top back posts
+      // Sturdy legs, nearly even in girth; the front legs splay, the rear legs kick back in a low sabre.
+      const zS = seatBottom * 0.7;
+      const front: Vec3[] = [];
+      const rear: Vec3[] = [];
       for (const sx of [-1, 1]) {
         const fPts = [vec3(sx * fx, fy, seatBottom + 8), vec3(sx * (fx + 8), fy + 8, seatBottom * 0.5), vec3(sx * (fx + 16), fy + 16, 0)];
-        add("legs", tube(fPts, 17, vec3(0, 0, 0), legsM, { radii: [18, 15.5, 13], radialSegments: 14 }));
+        add("legs", tube(fPts, 17, vec3(0, 0, 0), legsM, { radii: [18, 17, 16], radialSegments: 14 }));
 
         const rPts = [
-          vec3(sx * (rx + 12), ry - 32, 0),
-          vec3(sx * (rx + 4), ry - 12, seatBottom * 0.5),
+          vec3(sx * (rx + 15), ry - 55, 0),
+          vec3(sx * (rx + 5), ry - 18, seatBottom * 0.5),
           vec3(sx * rx, ry, seatBottom + 8),
         ];
-        add("legs", tube(rPts, 17, vec3(0, 0, 0), legsM, { radii: [13, 15.5, 17.5], radialSegments: 14 }));
+        add("legs", tube(rPts, 17, vec3(0, 0, 0), legsM, { radii: [16, 17, 17.5], radialSegments: 14 }));
+        front.push(legAtZ(fPts, zS));
+        rear.push(legAtZ(rPts, zS));
 
         // Thick back posts rising flush with top rail, rounded ends
         const postPts = [vec3(sx * rx, ry, seatBottom), vec3(sx * rx, backYAt(h - 14), h - 14)];
@@ -1458,54 +1567,37 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
         parts.push(sphere(15, vec3(sx * rx, backYAt(h - 14), h - 14), frame));
       }
 
-      // H-stretcher at ~33% of leg height (two side stretchers + central cross stretcher)
-      const zH = seatBottom * 0.34;
-      const fxH = fx + 11;
-      const fyH = fy + 11;
-      const rxH = rx + 7;
-      const ryH = ry - 19;
-      for (const sx of [-1, 1]) {
-        parts.push(tube([vec3(sx * fxH, fyH, zH), vec3(sx * rxH, ryH, zH)], 10.5, vec3(0, 0, 0), frame, { smooth: false, radialSegments: 10 }));
-      }
-      const midX = (fxH + rxH) / 2;
-      const midY = (fyH + ryH) / 2;
-      parts.push(tube([vec3(-midX, midY, zH), vec3(midX, midY, zH)], 10.5, vec3(0, 0, 0), frame, { smooth: false, radialSegments: 10 }));
+      // Stretchers at 70 % of the seat's underside: a front one and the two sides; none at the back.
+      const stretcher = (a: Vec3, b: Vec3) => tube([a, b], 12, vec3(0, 0, 0), frame, { smooth: false, radialSegments: 10 });
+      parts.push(stretcher(front[0], front[1]), stretcher(front[0], rear[0]), stretcher(front[1], rear[1]));
 
-      // Thick rounded-front rimmed saddle seat (raised rim around recessed smooth center)
+      // Thick saddle seat: ONE rim ring with a rounded moulded edge (outer arrises and the inner lip),
+      // round a centre recessed 8 mm.
       const seatFront = d * 0.48;
       const seatBack = ry - 8;
-      const { rimParts, insetParts } = rimmedWoodSeat(w * 0.96, seatFront - seatBack, seatThick, (seatFront + seatBack) / 2, seatBottom, frame, body, 0.1, 36, true);
-      add("seat", ...rimParts, ...insetParts);
-
-      // Framed fretwork back: thick rounded top rail + lower rail above seat
-      const topZ = h - 22;
-      const botZ = seatZ + 62;
-      parts.push(
-        mouldedBand([vec3(-rx, backYAt(topZ), topZ), vec3(0, backYAt(topZ) - 8, topZ + 4), vec3(rx, backYAt(topZ), topZ)], [vec3(0, 0, 1), vec3(0, 0, 1), vec3(0, 0, 1)], 26, 24, frame, false),
-        mouldedBand([vec3(-rx, backYAt(botZ), botZ), vec3(0, backYAt(botZ) - 5, botZ), vec3(rx, backYAt(botZ), botZ)], [vec3(0, 0, 1), vec3(0, 0, 1), vec3(0, 0, 1)], 22, 22, frame, false),
+      const seatMid = (seatFront + seatBack) / 2;
+      const shw = (w * 0.96) / 2;
+      const shd = (seatFront - seatBack) / 2;
+      const seatTaper = 0.1;
+      const seatR = Math.min(46, shw * 0.24, shd * 0.24);
+      /** The seat's outline inset `by` mm all round (the back too, though it is tapered). */
+      const insetSeat = (by: number, r: number) => roundedRect(shw - by, shd - by, r, seatMid, 1 - (shw * (1 - seatTaper) - by) / (shw - by));
+      const outer = roundedRect(shw, shd, seatR, seatMid, seatTaper);
+      add(
+        "seat",
+        { shape: "extrude", outline: { outline: outer }, holes: [{ outline: insetSeat(26, Math.max(12, seatR - 16)) }], h: seatThick, at: vec3(0, 0, seatBottom), bevel: { mm: 10, segments: 4 }, material: frame },
+        extrude(insetSeat(24, Math.max(12, seatR - 15)), seatThick - 8, vec3(0, 0, seatBottom), body),
       );
 
-      // Two overlapping tall vertical oval flat wooden fretwork bands (central tall oval + two flanked vesicas!)
-      const fCz = (topZ + botZ) / 2;
-      const fRz = (topZ - botZ) / 2 - 4;
-      const fRx = rx * 0.56;
-      const xShift = rx * 0.33;
-      for (const sx of [-1, 1]) {
-        const oPts: Vec3[] = [];
-        const oNrms: Vec3[] = [];
-        const nO = 40;
-        for (let i = 0; i < nO; i++) {
-          const a = (i / nO) * Math.PI * 2;
-          const x = sx * xShift + fRx * Math.cos(a);
-          const z = fCz + fRz * Math.sin(a);
-          oPts.push(vec3(x, backYAt(z) - 4, z));
-          const nx = Math.cos(a) / fRx;
-          const nz = Math.sin(a) / fRz;
-          const nl = Math.hypot(nx, nz) || 1;
-          oNrms.push(vec3(nx / nl, 0, nz / nl));
-        }
-        parts.push(mouldedBand(oPts, oNrms, 22, 18, frame, true));
-      }
+      // Two straight round rails, the fretwork board between them.
+      const railR = 15;
+      const topRailZ = h - 19;
+      const lowRailZ = seatZ + 59;
+      for (const z of [topRailZ, lowRailZ]) parts.push(tube([vec3(-rx, backYAt(z), z), vec3(rx, backYAt(z), z)], railR, vec3(0, 0, 0), frame, { smooth: false, radialSegments: 14 }));
+      const boardZ0 = lowRailZ + railR;
+      const boardH = topRailZ - railR - boardZ0;
+      const boardW = 2 * (rx - 13);
+      parts.push(artDecoFretwork(boardW, boardH, 18, vec3(0, backYAt(boardZ0 + boardH / 2), boardZ0), frame));
       break;
     }
 
@@ -2205,13 +2297,40 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
     case "belmond": {
       const glideMat = matte("#1a1a1a");
       const seatR = Math.min(w, d) * 0.45;
-      const seatThick = 96;
+      // The velvet one (004) and the bouclé one (005) are read off the seat's resolved pattern, so a row
+      // whose weave is a seat finish (finish-migrate) builds as one whose weave is the old `chair.pattern`.
+      const boucle = body.pattern?.kind === "boucle";
+      // QA cycle 4 (K-A3, Round 19 rework): the drum's side, bottom edge to the top of its rolled edge, is
+      // 0.16 of the seat's width in the velvet photo and 0.174 in the bouclé one (pixel scans at the
+      // front centre). The seat's TOP is the row's `seatMm` (450 in the photo; absent = half the height),
+      // so a thicker drum shortens the legs.
+      const seatThick = Math.round(2 * seatR * (boucle ? 0.174 : 0.16));
       const seatBottom = seatZ - seatThick;
       const seatY = d * 0.04;
 
-      // Single thick plump round upholstered drum seat (NO two-disc step!)
-      const { seatParts } = domedRoundDrum(seatR, seatThick, seatY, seatBottom, body);
-      add("seat", ...seatParts);
+      // ONE plump round drum, built here rather than by the shared `domedRoundDrum` (San Tropez's): a
+      // straight side band, a small roll under it, and the photo's top edge ROLLING OVER (radius 0.4 of
+      // the drum) into a softly domed top. The velvet one has a welt where the band meets the roll, 0.5 mm
+      // proud of it; the bouclé one none.
+      const rollR = Math.round(seatThick * 0.4);
+      const footR = 10;
+      const arc = (cr: number, cz: number, rad: number, a0: number, a1: number, n: number) =>
+        Array.from({ length: n + 1 }, (_, i) => {
+          const a = a0 + ((a1 - a0) * i) / n;
+          return { r: cr + rad * Math.cos(a), z: cz + rad * Math.sin(a) };
+        });
+      const drumProfile = [
+        { r: 0, z: 0 },
+        ...arc(seatR - footR, footR, footR, -Math.PI / 2, 0, 4),
+        ...arc(seatR - rollR, seatThick - rollR, rollR, 0, Math.PI / 2, 8),
+        { r: seatR * 0.45, z: seatThick + 5 },
+        { r: 0, z: seatThick + 6 },
+      ];
+      add("seat", { shape: "lathe", profile: drumProfile, at: vec3(0, seatY, seatBottom), segments: 48, material: body });
+      if (!boucle) {
+        const weltZ = seatBottom + seatThick - rollR;
+        parts.push({ shape: "torus", r: seatR - 3, tube: 3.5, at: vec3(0, seatY, weltZ - 3.5), segments: 44, material: body });
+      }
 
       // Four straight VERTICAL round metal tube legs set neatly inside seat perimeter + glides!
       const legRingR = seatR * 0.84;
@@ -2226,19 +2345,19 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
         add("legs", cyl(legR, seatBottom + 14, vec3(lc.x, lc.y, 4), legsM, legR, 16));
         parts.push(cyl(legR + 0.5, 5, vec3(lc.x, lc.y, 0), glideMat, legR + 0.5, 14));
       }
-      // Neat under-seat metal cross brackets cleanly joining all 4 legs directly beneath the seat!
-      parts.push(
-        tube([vec3(legCoords[0].x, legCoords[0].y, bracketZ), vec3(legCoords[2].x, legCoords[2].y, bracketZ)], 9, vec3(0, 0, 0), frame, { smooth: false }),
-        tube([vec3(legCoords[1].x, legCoords[1].y, bracketZ), vec3(legCoords[3].x, legCoords[3].y, bracketZ)], 9, vec3(0, 0, 0), frame, { smooth: false }),
-        { shape: "torus", r: legRingR, tube: 7, at: vec3(0, seatY, bracketZ - 7), segments: 40, material: frame },
-      );
+      // Four flat under-seat straps, each from a leg's top in to the centre (no ring).
+      legAngles.forEach((deg, k) => {
+        const lc = legCoords[k];
+        parts.push(box(legRingR, 26, 6, vec3(lc.x / 2, seatY + (lc.y - seatY) / 2, seatBottom - 8), frame, deg));
+      });
 
       // Two straight VERTICAL metal tube posts rising from rear of under-seat bracket to back pad!
-      const padH = 178;
-      const padW = w * 0.88;
-      const padThick = 74;
-      const padBotZ = h - padH;
-      const postX = w * 0.27;
+      const padH = 170;
+      const padW = w * 0.98;
+      const padThick = 55;
+      const padR = 0.38 * padH;
+      const padBotZ = h - padH - 3;
+      const postX = w * 0.24;
       const postY = seatY - seatR + 22;
       for (const sx of [-1, 1]) {
         parts.push(cyl(11, padBotZ + 38 - bracketZ, vec3(sx * postX, postY, bracketZ), frame, 11, 16));
@@ -2246,10 +2365,10 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       // Horizontal rear mounting bar tying posts into the under-seat ring
       parts.push(tube([vec3(-postX, postY, bracketZ), vec3(postX, postY, bracketZ)], 9, vec3(0, 0, 0), frame, { smooth: false }));
 
-      // Wide, curved (wrapping forward ~38°) rounded-rectangle upholstered backrest pad!
-      // Positioned right above the seat's rear edge (no gap behind seat, NOT a bolster cylinder!).
+      // Wide, slim, curved (wrapping forward 32°) rounded-rectangle upholstered backrest pad, about the
+      // seat's width, its corners soft. Positioned right above the seat's rear edge.
       const padAt = vec3(0, postY + 20, padBotZ);
-      add("back", ...curvedBackPad(padW, padH, padThick, 38, padAt, backM));
+      add("back", ...curvedBackPad(padW, padH, padThick, 32, padAt, backM, padR));
       break;
     }
 
@@ -2401,97 +2520,141 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
 
     // ── 23 & 24: San Tropez Dining & Bar (Round Piped Disc Back + Curled Brackets + Scalloped Skirt)
     case "saint-tropez": {
+      // QA cycle 4, KB-1 (spec kiss-shape-B S1–S12): the disc is sized from the clear height between
+      // the cushion and the finials and the seat's diameter, and the posts are placed FROM the disc —
+      // never the disc from the posts (that clamp held it to half the seat).
       const isBar = seatZ > 600;
-      const seatR = Math.min(w, d) * 0.44;
+      const seatR = Math.min(w, d) * (isBar ? 0.4 : 0.44); // S7: the bar's seat is a third of its height
+      const seatD = seatR * 2;
       const seatY = d * 0.03;
-      const cushionH = 62;
+      const cushionH = Math.round(0.2 * seatD); // S9: a side band of a fifth of the seat
       const seatBotZ = seatZ - cushionH;
+      const legR = 7.5;
+      const footBallR = 10;
 
-      // Plump round seat cushion with crisp contrasting welt piping (top & bottom rims!)
-      // Tagged "seat" so check:kiss-stripes & check:scene-pieces see exact striped/plain seat!
-      const { seatParts, frameParts: pipingParts } = domedRoundDrum(seatR, cushionH, seatY, seatBotZ, body, frame, true);
+      // Plump round seat cushion with welt piping (top & bottom rims): contrasting black, or the
+      // cover's own (S10, `chair.piping: "self"`). Tagged "seat" for check:kiss-stripes & check:scene-pieces.
+      const pipingMat = D.piping === "self" ? body : frame;
+      const { seatParts, frameParts: pipingParts } = domedRoundDrum(seatR, cushionH, seatY, seatBotZ, body, pipingMat, true);
       add("seat", ...seatParts);
       parts.push(...pipingParts);
 
-      // Under-seat wrought-iron support ring directly beneath cushion
-      const legTopR = seatR * 0.84;
+      // S1–S3: the back. The welted disc's top meets the finials' tops; the posts stand just clear of
+      // its welt, 12 mm inside the cushion's rim.
+      const avail = h - 6 - (seatZ + 6); // cushion top (the drum's dome) → finial-ball tops
+      const discD = Math.max(80, Math.min(0.74 * seatD, 0.78 * avail)); // outer diameter, welt included
+      const discOuterR = discD / 2;
+      const discR = discOuterR - 3.5;
+      const discCz = h - 6 - discOuterR;
+      const postX = discOuterR + 15; // welt 3.5 + gap 4 + post radius 7.5
+      const legTopR = seatR - 12;
+      const postY = seatY - Math.sqrt(Math.max(0, legTopR * legTopR - postX * postX));
+      const postTopZ = h - 18;
+      // S12: the dining chair's posts lean out 10 mm toward their tops; the bar's stand straight.
+      const postFlare = isBar ? 0 : 10;
+      const postXAt = (z: number) => postX + postFlare * Math.max(0, Math.min(1, (z - seatBotZ) / Math.max(1, postTopZ - seatBotZ)));
+
+      // Under-seat iron support ring, through all four leg tops (S6).
       parts.push({ shape: "torus", r: legTopR, tube: 7, at: vec3(0, seatY, seatBotZ - 7), segments: 40, material: frame });
 
-      // Four gently splayed slim wrought-iron legs descending solidly from under-seat ring to ball feet!
-      const splayOut = isBar ? 38 : 24;
-      const legR = 7.5;
-      const footBallR = 10;
-      const legAngles = [45, 135, 225, 315];
-      const legLine = (deg: number, z: number): Vec3 => {
-        const a = rad(deg);
-        const t = Math.max(0, Math.min(1, z / Math.max(1, seatBotZ)));
-        const rAt = lerp(legTopR + splayOut, legTopR, t);
-        return vec3(rAt * Math.cos(a), seatY + rAt * Math.sin(a), z);
+      // S6: four straight legs to ball feet, the rear legs' tops the posts' feet, the front legs'
+      // mirrored. Their feet splay out past the seat (front stance ≥ the seat's width): the spec's
+      // worked feet, as offsets (x out, y) from each leg's top. The dining chair's are 014's; the
+      // bar's go with its back's clear height (which places its leg tops) — 007 at a 750 seat
+      // (avail 288) and at 710 (328), interpolated between. Never by the legs' run: a seat raised
+      // with its chair's height (legHeightEdit) keeps its feet where they were.
+      const legTopZ = seatBotZ + 4;
+      type Splay = { rear: readonly [number, number]; front: readonly [number, number] };
+      const DINING_SPLAY: Splay = { rear: [17, -60], front: [37, 75] };
+      const BAR_SPLAY: readonly (Splay & { avail: number })[] = [
+        { avail: 288, rear: [23, -70], front: [53, 75] },
+        { avail: 328, rear: [17, -85], front: [42, 90] },
+      ];
+      const splayAt = (which: "rear" | "front"): [number, number] => {
+        if (!isBar) return [...DINING_SPLAY[which]];
+        const [a, b] = BAR_SPLAY;
+        const t = Math.max(0, Math.min(1, (avail - a.avail) / (b.avail - a.avail)));
+        return [lerp(a[which][0], b[which][0], t), lerp(a[which][1], b[which][1], t)];
       };
-      for (const deg of legAngles) {
-        const pBot = legLine(deg, footBallR);
-        const pTop = legLine(deg, seatBotZ + 4);
-        add("legs", tube([pBot, pTop], legR, vec3(0, 0, 0), legsM, { smooth: false, radialSegments: 10 }));
-        // Ball foot resting firmly at z = 0
-        parts.push(sphere(footBallR, vec3(pBot.x, pBot.y, footBallR), frame));
+      const topDy = postY - seatY; // < 0: the rear legs' tops
+      const legEnds = (sx: number, front: boolean): { top: Vec3; foot: Vec3 } => {
+        const [dx, dy] = splayAt(front ? "front" : "rear");
+        const ty = front ? -topDy : topDy;
+        return {
+          top: vec3(sx * postX, seatY + ty, legTopZ),
+          foot: vec3(sx * (postX + dx), seatY + ty + dy, footBallR),
+        };
+      };
+      const legAt = (leg: { top: Vec3; foot: Vec3 }, z: number): Vec3 => {
+        const t = (z - leg.foot.z) / Math.max(1, leg.top.z - leg.foot.z);
+        return vec3(lerp(leg.foot.x, leg.top.x, t), lerp(leg.foot.y, leg.top.y, t), z);
+      };
+      const legsList = [legEnds(1, true), legEnds(-1, true), legEnds(-1, false), legEnds(1, false)];
+      for (const leg of legsList) {
+        add("legs", tube([leg.foot, leg.top], legR, vec3(0, 0, 0), legsM, { smooth: false, radialSegments: 10 }));
+        // Ball foot resting on the floor
+        parts.push(sphere(footBallR, vec3(leg.foot.x, leg.foot.y, footBallR), frame));
       }
 
-      // Bar chair foot ring welded flush INSIDE all 4 splayed legs + straight front crossbar just below it!
+      // S7: the bar's foot ring, halfway up the legs, welded inside them; the front crossbar 75 mm under it.
       if (isBar) {
-        const ringZ = seatBotZ * 0.31;
-        const rRing = lerp(legTopR + splayOut, legTopR, ringZ / seatBotZ) - 2;
-        parts.push({ shape: "torus", r: rRing, tube: 7, at: vec3(0, seatY, ringZ - 7), segments: 44, material: frame });
-        const barZ = ringZ - 26;
-        const fl = legLine(45, barZ);
-        const fr = legLine(135, barZ);
-        parts.push(tube([fl, fr], 7, vec3(0, 0, 0), frame, { smooth: false, radialSegments: 10 }));
+        const ringCz = seatBotZ * 0.48;
+        const radial = (p: Vec3) => Math.hypot(p.x, p.y - seatY);
+        const rRing = (radial(legAt(legsList[0], ringCz)) + radial(legAt(legsList[3], ringCz))) / 2 - legR;
+        parts.push({ shape: "torus", r: rRing, tube: 7, at: vec3(0, seatY, ringCz - 7), segments: 44, material: frame });
+        const barZ = ringCz - 75;
+        parts.push(tube([legAt(legsList[0], barZ), legAt(legsList[1], barZ)], 7, vec3(0, 0, 0), frame, { smooth: false, radialSegments: 10 }));
       }
 
-      // Two straight vertical wrought-iron back posts rising from the rear leg tops with ball finials!
-      const postX = legTopR * Math.cos(rad(45));
-      const postY = seatY - legTopR * Math.sin(rad(45));
-      const postTopZ = h - 18;
+      // Two iron back posts rising from the rear leg tops, ball finials on top.
       for (const sx of [-1, 1]) {
-        parts.push(cyl(legR, postTopZ - seatBotZ, vec3(sx * postX, postY, seatBotZ), frame, legR, 12));
-        parts.push(sphere(11, vec3(sx * postX, postY, postTopZ + 4), frame));
+        if (postFlare) {
+          parts.push(tube([vec3(sx * postX, postY, seatBotZ), vec3(sx * (postX + postFlare), postY, postTopZ)], legR, vec3(0, 0, 0), frame, { smooth: false, radialSegments: 12 }));
+        } else {
+          parts.push(cyl(legR, postTopZ - seatBotZ, vec3(sx * postX, postY, seatBotZ), frame, legR, 12));
+        }
+        parts.push(sphere(11, vec3(sx * (postX + postFlare), postY, postTopZ + 4), frame));
       }
 
-      // Flat softly-pillowed round upholstered back disc framed in a thin black iron hoop!
-      const backSpace = h - seatZ;
-      const discR = Math.min(postX - 18, backSpace * 0.34);
-      const discCz = seatZ + backSpace * 0.56;
-      const discThick = 34;
-      // Pillowed round back disc (tagged "back"!)
+      // S11: a plump pillowed round back disc (tagged "back"; two tilted cylinders, for the stripes
+      // and cutViewsOf).
+      const discThick = 44;
       add(
         "back",
         { shape: "cylinder", rTop: discR, rBottom: discR, h: discThick * 0.68, at: vec3(0, postY - discThick * 0.34, discCz), tiltDeg: 90, segments: 40, material: backM },
-        { shape: "cylinder", rTop: discR - 8, rBottom: discR - 8, h: discThick, at: vec3(0, postY - discThick / 2, discCz), tiltDeg: 90, segments: 40, material: backM },
+        { shape: "cylinder", rTop: discR - 10, rBottom: discR - 10, h: discThick, at: vec3(0, postY - discThick / 2, discCz), tiltDeg: 90, segments: 40, material: backM },
       );
-      // Thin black iron hoop ring + contrasting black welt piping (front & back edges) encircling the disc
+      // S4: one thin black welt round the disc (front & back edges), no separate hoop.
       // Note: a `torus` with tiltDeg: 90 has its center at at.y + tube!
       parts.push(
-        { shape: "torus", r: discR + 4, tube: 6, at: vec3(0, postY - 6, discCz), tiltDeg: 90, segments: 44, material: frame },
-        { shape: "torus", r: discR - 2, tube: 3.5, at: vec3(0, postY + discThick * 0.34 - 3.5, discCz), tiltDeg: 90, segments: 44, material: frame },
-        { shape: "torus", r: discR - 2, tube: 3.5, at: vec3(0, postY - discThick * 0.34 - 3.5, discCz), tiltDeg: 90, segments: 44, material: frame },
+        { shape: "torus", r: discR, tube: 3.5, at: vec3(0, postY + discThick * 0.34 - 3.5, discCz), tiltDeg: 90, segments: 44, material: frame },
+        { shape: "torus", r: discR, tube: 3.5, at: vec3(0, postY - discThick * 0.34 - 3.5, discCz), tiltDeg: 90, segments: 44, material: frame },
       );
-      // Two delicate curled S-scroll iron brackets joining the back hoop to the vertical posts!
+      // S5: a C-scroll each side in the open triangle under the disc's equator, from the post to the
+      // welt and curling back toward the post; plus the short tie at the equator.
       for (const sx of [-1, 1]) {
-        // Upper contact point + lower curled scroll bracket
-        const bracketPts = [
-          vec3(sx * postX, postY, discCz - discR * 0.62),
-          vec3(sx * (postX - 18), postY, discCz - discR * 0.72),
-          vec3(sx * (discR * 0.62), postY, discCz - discR * 0.78),
-          vec3(sx * (discR * 0.52), postY, discCz - discR * 0.85),
+        const R = discOuterR;
+        const zAt = (f: number) => discCz + f * R;
+        const scroll: [number, number][] = [
+          [postXAt(zAt(-0.31)) - 7, -0.31],
+          [postX - 19, -0.48],
+          [postX - 39, -0.66],
+          [0.66 * R + 4, -0.76], // touches the welt
+          [0.66 * R + 12, -0.88],
+          [postX - 22, -0.93],
+          [postX - 14, -0.84],
+          [postX - 22, -0.77], // the curl's eye
         ];
-        parts.push(tube(bracketPts, 5.5, vec3(0, 0, 0), frame, { radialSegments: 8, tubularSegments: 16 }));
-        // Small mid-side weld tie between hoop and post
-        parts.push(tube([vec3(sx * postX, postY, discCz + discR * 0.25), vec3(sx * (discR + 2), postY, discCz + discR * 0.2)], 5.5, vec3(0, 0, 0), frame, { smooth: false }));
+        parts.push(tube(scroll.map(([x, f]) => vec3(sx * x, postY, zAt(f))), 5, vec3(0, 0, 0), frame, { radialSegments: 8, tubularSegments: 32 }));
+        // Small mid-side weld tie between the welt and the post
+        parts.push(tube([vec3(sx * postXAt(zAt(0.25)), postY, zAt(0.25)), vec3(sx * (discR + 2), postY, discCz + discR * 0.2)], 5.5, vec3(0, 0, 0), frame, { smooth: false }));
       }
 
-      // Short scalloped valance skirt hanging ~80mm below the seat cushion with 8 plump rounded scallops!
+      // S8: the scalloped valance under the cushion — the dining chair's ten shallow lobes, the bar's
+      // eight deep ones.
       if (D.skirt) {
         const skirtMat = L.skirt ?? L.cushion?.material ?? body;
-        add("skirt", scallopedSkirt(seatR * 0.99, seatY, seatBotZ + 2, 82, 26, 8, skirtMat));
+        add("skirt", isBar ? scallopedSkirt(seatR * 0.99, seatY, seatBotZ + 2, 88, 40, 8, skirtMat) : scallopedSkirt(seatR * 0.99, seatY, seatBotZ + 2, 70, 24, 10, skirtMat));
       }
       break;
     }
