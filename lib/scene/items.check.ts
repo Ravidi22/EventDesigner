@@ -309,6 +309,9 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   assert(lampOf(undefined, "marble").parts.some((p) => p.material?.texture === "marble"), "a lamp row made of marble: its base is marble");
   const velvetLamp = lampOf(undefined, "velvet");
   assert(lathesOf(velvetLamp)[0].material?.kind === "fabric" && velvetLamp.parts.some((p) => p.material?.kind === "metal"), "a velvet lamp row: a velvet shade on a metal base, never a velvet base");
+  // Smoked glass is drawn exactly as tinted until G5 (glass kinds R-1, PR #170 review): it dresses the shade.
+  const shadeOf = (m: Material) => lathesOf(lampOf(undefined, m))[0].material;
+  assert(shadeOf("glass-smoked")?.kind === "glass" && JSON.stringify({ ...shadeOf("glass-smoked"), glass: undefined }) === JSON.stringify({ ...shadeOf("glass-tinted"), glass: undefined }), "a smoked-glass lamp row: its shade in the glass, as a tinted row's (only the kind's tag differs)");
   // Candlesticks: black tapers, glass arms.
   const black = itemBody("candlestick", candleRowCtx({ kind: "circle", diameterMm: 400 }, 600, { pieces: { candles: { colour: "#111111" }, arms: { material: "glass-clear" } } }, { count: 5, drawStyle: "ring" }));
   assert(waxCandles(black).length === 0 && black.parts.filter((p) => p.material?.colour === "#111111").length === 5, "black tapers: every candle in its colour, none left white");

@@ -2,7 +2,9 @@
 import type { Point } from "@/lib/studio/hall";
 import { type VenueStructure } from "./structure";
 import { hasWall, splitWall } from "./wall-split";
-import { deleteNode, dropNode, newFaceAfter, removePoint, splitAt, wallUnder } from "./wall-edit";
+import { deleteNode, dropNode, newFaceAfter, removePoint, sharedWalls, splitAt, wallUnder } from "./wall-edit";
+import { detectFaces, faceAt } from "./faces";
+import { removeWall } from "./structure";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -96,5 +98,26 @@ const end = deleteNode(room, "G");
 assert(!end.structure.walls.some((w) => w.id === "e") && !end.structure.nodes.some((x) => x.id === "G"), "a corner with one wall is removed with it, as before");
 const tee = deleteNode(onAB, "E");
 assert(!tee.structure.nodes.some((x) => x.id === "E") && tee.structure.walls.length === 3, "a corner of three walls is removed with them, as before");
+
+// "הרחבה של <A>" (EVE-157, DECIDE 19): a terrace room closed onto the hall's east wall shares exactly
+// that wall; removing it makes the two rooms one, its door going with it.
+{
+  const withTerrace: VenueStructure = {
+    ...room,
+    nodes: [...room.nodes, { id: "T1", x: 9000, y: 0 }, { id: "T2", x: 9000, y: 4000 }],
+    walls: [...room.walls, { id: "bt", a: "B", b: "T1", kind: "wall" }, { id: "tt", a: "T1", b: "T2", kind: "wall" }, { id: "tc", a: "T2", b: "C", kind: "wall" }],
+    entrances: [{ id: "door", wallId: "bc", distanceMm: 2000, widthMm: 900, swingInward: true, doubleDoor: false }],
+  };
+  const faces = detectFaces(withTerrace);
+  const hall = faceAt(faces, { x: 3000, y: 2000 })!;
+  const terrace = faceAt(faces, { x: 7500, y: 2000 })!;
+  const shared = sharedWalls(withTerrace, terrace, hall);
+  assert(shared.length === 1 && shared[0] === "bc", `the two rooms share the east wall alone (got ${shared.join()})`);
+  const grown = shared.reduce((acc, id) => removeWall(acc, id), withTerrace);
+  const after = detectFaces(grown);
+  assert(after.length === 1 && faceAt(after, { x: 3000, y: 2000 }) === faceAt(after, { x: 7500, y: 2000 }), "with it removed, the hall and the terrace are one room");
+  assert(!grown.entrances.some((e) => e.id === "door"), "…and the door on it went with it");
+  assert(sharedWalls(withTerrace, hall, hall).length === 4, "a face shares every wall with itself (the caller skips it)");
+}
 
 console.log("wall-edit: ok");

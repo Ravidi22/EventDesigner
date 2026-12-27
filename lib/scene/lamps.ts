@@ -32,7 +32,7 @@ const CRYSTAL_M: MaterialRef = crystalMaterial();
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** What a lamp's SHADE can be made of — a row's material that is one of these dresses the shade. */
-const SHADE_STUFF: ReadonlySet<Material> = new Set<Material>(["velvet", "rattan", "glass-clear", "glass-frosted", "glass-tinted"]);
+const SHADE_STUFF: ReadonlySet<Material> = new Set<Material>(["velvet", "rattan", "glass-clear", "glass-frosted", "glass-tinted", "glass-smoked"]);
 
 /** A lamp's finishes (./item-context.ts PartFinishes) — BOTH records, so the lamp's own rules below
  *  can never be read off the resolved one alone (where the row's ceramic reaches the shade as well

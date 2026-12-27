@@ -38,7 +38,7 @@ export function toolTileState(tool: AddTool, structure: VenueStructure): { title
     ? `${tool.label} - לחיצה בשטח סגור ממלאת אותו מקיר לקיר; בשטח פתוח מניחה משטח לשינוי גודל`
     : tool.pool
       ? tool.pool === "free"
-        ? "בריכה בציור חופשי - לחיצה לכל פינה, Enter לסגירה; הקווים מתעקמים ומתעגלים אחר כך"
+        ? "בריכה בציור חופשי - לחיצה לכל פינה, Backspace מוחק נקודה, Enter או לחיצה כפולה לסגירה; הקווים מתעקמים ומתעגלים אחר כך"
         : `בריכה · ${tool.label} - הקווים מתעקמים והפינות מתעגלות ב״עריכת הקווים״`
       : tool.kind === "seating"
         ? `${tool.label} - חמש שורות של חמישה${tool.chair ? ` · ${tool.chair.name}` : ""}; השורות, הרווחים ומעבר באמצע בסרגל`
@@ -217,7 +217,7 @@ function BuildTab({
               type="button"
               onClick={onDrawWalls}
               aria-pressed={drawingWalls}
-              title="שרטוט קירות - לחיצה לכל פינה · W"
+              title="שרטוט קירות - לחיצה לכל פינה, Backspace מוחק פינה, לחיצה כפולה לסיום · W"
               className={
                 "flex h-10 w-full items-center gap-2 rounded-md border px-3 text-[13px] font-semibold transition-colors " +
                 (drawingWalls ? "border-accent bg-accent-tint text-accent-hover" : "border-border bg-surface text-ink hover:border-accent-line hover:bg-inset")
@@ -230,7 +230,7 @@ function BuildTab({
             <button
               type="button"
               onClick={onNewZone}
-              title="אזור חדש - הקפת שטח בנקודות, Enter לסגירה"
+              title="אזור חדש - הקפת שטח בנקודות, Backspace מוחק נקודה, Enter או לחיצה כפולה לסגירה"
               className="flex h-10 w-full items-center gap-2 rounded-lg card px-3 text-[13px] font-semibold text-ink transition-colors hover:border-accent-line hover:bg-inset"
             >
               <SquareDashed className="h-4 w-4 shrink-0 text-accent" strokeWidth={1.75} aria-hidden />
@@ -271,7 +271,7 @@ const BuildLine = memo(function BuildLine({
               key={cell}
               icon={PenLine}
               label="ציור חופשי"
-              title="ציור משטח בכל צורה - לחיצה לכל פינה, Enter לסגירה, ואז בחירת החומר"
+              title="ציור משטח בכל צורה - לחיצה לכל פינה, Backspace מוחק נקודה, Enter או לחיצה כפולה לסגירה, ואז בחירת החומר"
               armed={drawingSurface}
               onClick={() => onPick(DRAW_SURFACE_ID)}
             />

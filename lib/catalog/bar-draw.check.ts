@@ -2,7 +2,7 @@
 import type { Point } from "@/lib/design-document/types";
 import { composeShapes, customShapeBounds, footprintOutlines, resolveFootprint, type Footprint } from "@/lib/studio/footprint";
 import { flatRing, signedDistance } from "@/lib/studio/label-anchor";
-import { barDrawing, BOTTLE_PITCH_MM, clean, counterShelfMm, ringLength, signedArea, type BarDrawing } from "./bar-draw";
+import { barDrawing, BOTTLE_PITCH_MM, clean, counterShelfMm, counterTopMm, ringLength, signedArea, type BarDrawing, type Strip } from "./bar-draw";
 
 // ponytail: self-check. Run: npm run check:bar-draw
 const assert = (c: boolean, m: string) => {
@@ -138,4 +138,62 @@ const bb = customShapeBounds(band.outline);
 assert(wp.backs.length === 0, "a front panel added to a bar is not a back bar");
 assert(!wp.bottles.some((b) => b.y >= bb.minY - 1 && b.y <= bb.maxY + 1), "…and no bottles stand along it");
 assert(wp.front.length > 0 && wp.shelf.length === 0, "…and the counter is still the guests' all round");
+// EVE-206: an INNER corner never shoots a spike. A strip's moved edge was mitred at every corner,
+// held only to four strip-widths: where the guests' counter turned into the shelf partway round a
+// curve (two edges almost in line moved by different amounts) the mitre met metres off and the
+// shelf shot out through the outline; at a notch it crossed the counter. Now such a corner is
+// bevelled — so every moved vertex stays within two strip-widths of its own corner, inside the
+// bar, and no strip crosses itself.
+const pairsOf = (s: Strip): { base: Point[]; inner: Point[] } => {
+  if (s.length === 2) return { base: s[0], inner: s[1] };
+  const k = Math.floor(s[0].length / 2);
+  return { base: s[0].slice(0, k), inner: s[0].slice(k).reverse() };
+};
+const crosses = (ring: Point[]) => {
+  const n = ring.length;
+  const side = (p: Point, q: Point, r: Point) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  for (let i = 0; i < n; i++)
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const [a, b, c, d] = [ring[i], ring[(i + 1) % n], ring[j], ring[(j + 1) % n]];
+      if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true;
+    }
+  return false;
+};
+const noSpike = (f: Footprint, label: string) => {
+  const d = barDrawing(f);
+  const ring = baseRing(f);
+  const top = counterTopMm((2 * Math.abs(signedArea(ring))) / ringLength(ring));
+  assert(d.front.length >= 1 && d.shelf.length >= 1, `${label}: drawn with its counter and its shelf (${d.front.length}/${d.shelf.length})`);
+  for (const s of [...d.front, ...d.shelf]) {
+    const { base, inner } = pairsOf(s);
+    assert(base.length === inner.length, `${label}: a strip's two edges stay pairs`);
+    base.forEach((p, i) => {
+      const reach = Math.hypot(inner[i].x - p.x, inner[i].y - p.y);
+      assert(reach <= 2 * top + 1, `${label}: no spike — a moved vertex stays within two strip-widths of its corner (${reach.toFixed(0)} > ${(2 * top).toFixed(0)} at ${p.x.toFixed(0)}, ${p.y.toFixed(0)})`);
+    });
+    for (const r of s) assert(!crosses(r), `${label}: no strip crosses itself`);
+  }
+  onCounter(f, d, label);
+  for (const b of d.bottles) assert(inside(b, ring, 1), `${label}: every bottle on the bar (${b.x.toFixed(0)}, ${b.y.toFixed(0)})`);
+};
+const pts = (xy: [number, number][]) => xy.map(([x, y]) => ({ x, y }));
+// The L drawn by hand, above, and an L whose crook side is bowed in (on master its shelf ran out
+// through the outline at the end of the bow).
+noSpike({ kind: "custom", outline: pts([[0, 0], [3000, 0], [3000, 600], [600, 600], [600, 2400], [0, 2400]]) }, "L");
+noSpike({ kind: "custom", outline: pts([[0, 0], [3000, 0], [3000, 600], [600, 600], [600, 2400], [0, 2400]]), edgeCurves: [null, null, { c1: { x: -800, y: 150 }, c2: { x: 800, y: 150 } }, null, null, null] }, "bowed L");
+// Two round bars ⌀150 overlapping, joined (EVE-157's איחוד, as a polygon): the outline of the two
+// discs, with an inner corner at the waist on either side. On master four shelf vertices stood
+// 27 cm outside the bar.
+const twoDiscs = (R: number, apart: number, n: number): Point[] => {
+  const phi = Math.acos(apart / 2 / R);
+  const right = Array.from({ length: n + 1 }, (_, k) => -(Math.PI - phi) + (2 * (Math.PI - phi) * k) / n).map((a) => ({ x: apart / 2 + R * Math.cos(a), y: R * Math.sin(a) }));
+  const left = Array.from({ length: n - 1 }, (_, k) => phi + (2 * (Math.PI - phi) * (k + 1)) / n).map((a) => ({ x: -apart / 2 + R * Math.cos(a), y: R * Math.sin(a) }));
+  return [...right, ...left];
+};
+for (const [apart, n] of [[1200, 64], [800, 64], [1400, 64], [1450, 24], [1200, 16]]) noSpike({ kind: "custom", outline: twoDiscs(750, apart, n) }, `two discs ${apart} apart (${n} a side)`);
+// GUARDS (they pass on master too, held there by the old four-strip-width clamp): a narrow notch cut
+// deep into a square, and a kidney (a bowed-in side).
+noSpike({ kind: "custom", outline: pts([[-750, -750], [750, -750], [750, 750], [100, 750], [0, -200], [-100, 750], [-750, 750]]) }, "notch");
+noSpike({ kind: "custom", outline: pts([[0, 0], [2000, 0], [2000, 1200], [0, 1200]]), edgeCurves: [{ c1: { x: 600, y: -500 }, c2: { x: -600, y: -500 } }, { c1: { x: 500, y: 300 }, c2: { x: 500, y: -300 } }, { c1: { x: -600, y: -500 }, c2: { x: 600, y: -500 } }, { c1: { x: -500, y: -300 }, c2: { x: -500, y: 300 } }] }, "kidney");
 console.log("bar-draw: all checks passed");

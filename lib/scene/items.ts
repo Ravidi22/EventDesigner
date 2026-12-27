@@ -745,14 +745,16 @@ export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   const ownRelief = !!finishes && Object.values(finishes.own).some((f) => f.relief);
   // A hung row's arm drooped below its floor by these passes (./hung-floor.ts): noted for the hang.
   const droop = ctx.product?.layer === "ceiling" ? addedDroopMm(built, b) : 0;
-  if (!relief && !ownRelief) return withGlassKinds(noteDroop(b, droop), kind, ctx);
+  // The droop is noted on the build RETURNED: withGlassKinds copies a build it tags, and a note on the
+  // object before it would be lost (PR #170 review; check:scene-rod-forms).
+  if (!relief && !ownRelief) return noteDroop(withGlassKinds(b, kind, ctx), droop);
   const variantId = ctx.resolved?.variant?.id ?? ctx.product?.id;
   // A vessel's rim is laid where its band is (plan 2026-12-16 part shapes 7, G13): its form's section and
   // its typed height.
   const rimSize = kind === "vase" && storedSizes ? cleanSizes("vase", storedSizes, ctx.drawStyle)?.rim : undefined;
   const rimSection = kind === "vase" && forms?.rim ? turnedProfileOf("vase", "rim", forms.rim) : null;
   const rim = rimSection || rimSize?.heightMm !== undefined ? { rim: { section: rimSection, ...(rimSize?.heightMm !== undefined ? { heightMm: rimSize.heightMm } : {}) } } : {};
-  return withGlassKinds(noteDroop(withGlass(b, relief, { finishes, style: ctx.drawStyle, band: (piece) => statedFinish(ctx.product?.appearance, piece, variantId), ...rim }), droop), kind, ctx);
+  return noteDroop(withGlassKinds(withGlass(b, relief, { finishes, style: ctx.drawStyle, band: (piece) => statedFinish(ctx.product?.appearance, piece, variantId), ...rim }), kind, ctx), droop);
 }
 
 /** A glass piece's ROLE in its recipe (./materials.ts GlassRole), by the piece the builder named — the
@@ -777,9 +779,12 @@ export function glassRoleOf(kind: SymbolKind | null, piece: PartKey | undefined,
  *  holds a light is frosted round a bulb). A part a builder tagged already keeps its tag; a bulb's
  *  envelope is ./bulbs.ts addBulb's to tag, its type (`bulb`) the row's `appearance.bulb` alone; glass the recipe GUESSED (no glass Material stated for its
  *  piece) stays untagged — never a kind read off a colour, an opacity or a word. A chair is left to its
- *  own builder (./chairs.ts). One part's kind for every part that shared its ref in one piece, so the
- *  viewer's merge per material (scene-geometry.ts bodyGeometry) is unchanged; in G0 nothing reads the
- *  tag, so the room is drawn exactly as before. */
+ *  own builder (./chairs.ts). Every part of one piece that shared a ref gets the same kind, so the
+ *  viewer's merge per material (scene-geometry.ts bodyGeometry, keyed on the whole ref) holds within a
+ *  piece; ACROSS pieces of one body a shared ref may now take two kinds (a vase's wall and a solid
+ *  column in one glass) and split into two groups — one more draw call each, the same pixels. Measured
+ *  on the PR #170 review over every parity row (795 scenes, 2041 bodies, 283 of them tagged): 0 such
+ *  splits today. In G0 nothing reads the tag, so the room is drawn exactly as before. */
 function withGlassKinds(b: ItemBuild, kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   if (kind === "chair") return b;
   const glassy = (m: MaterialRef) => !m.glass && (m.kind === "glass" || m.kind === "crystal");
