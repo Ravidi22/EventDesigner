@@ -418,22 +418,25 @@ const HP = {
     [0.25, 0.7], K(0.33, 0.72), K(0.33, 0.74), [0.28, 0.75], K(0.33, 0.76), K(0.33, 0.78), [0.24, 0.8], [0.34, 0.86],
     [0.36, 0.91], [0.3, 0.96], [0.34, 0.985], K(0.36, 1), TOP,
   ]),
-  // 067 OASIS (C14737), tray ⌀80 on a foot 0.92 of it: plain necks between cut balls (3 / 2 / 1), a
-  // collar cylinder, a tray with a 15 mm cut wall. Typed in mm (R 40).
-  oasis3: smooth(mm(40, 150, [
-    [0.8, 0], K(36.8, 0), K(36.8, 3), [24, 12], [14, 25.5], [8.8, 37.5], [6.8, 40.5],
-    ...ball(12.8, 49.5, 40.5, 60, 1, 1), [6.8, 61.5], [6.8, 64.5], ...ball(12.8, 75, 64.5, 85.5, 1, 1), [6.8, 87], [6.8, 90],
-    ...ball(12.8, 100.5, 90, 111, 1, 1), [6.8, 112.5], K(14.8, 114), K(14.8, 135), K(40, 135), K(40, 150), [0.8, 150, "k"],
-  ])),
-  oasis2: smooth(mm(40, 120, [
-    [0.8, 0], K(36.8, 0), K(36.8, 3), [24, 12], [14, 25.5], [8.8, 37.5], [6.8, 40.5],
-    ...ball(12.8, 49.5, 40.5, 60, 1, 1), [6.8, 61.5], [6.8, 64.5], ...ball(12.8, 75, 64.5, 85.5, 1, 1), [6.8, 87],
-    K(14.8, 88.5), K(14.8, 105), K(40, 105), K(40, 120), [0.8, 120, "k"],
-  ])),
-  oasis1: smooth(mm(40, 100, [
-    [0.8, 0], K(36.8, 0), K(36.8, 3), [24, 12], [14, 25.5], [8.8, 37.5], [6.8, 40.5],
-    ...ball(12.8, 49.5, 40.5, 60, 1, 1), [6.8, 61.5], K(14.8, 63), K(14.8, 85), K(40, 85), K(40, 100), [0.8, 100, "k"],
-  ])),
+  // 067 OASIS (C14737): the profiles stored today, kept (cycle 4). The re-traced ones (closed top,
+  // true cut balls, the 15 mm tray wall) built 125–150 k vertices under the cut relief, over
+  // check:scene-geometry-sweep's budget; they wait for batch D's cellMm (commit 76cbb333 has them).
+  oasis3: [
+    [0.88, 0], [0.84, 0.05], [0.64, 0.12], [0.42, 0.2], [0.32, 0.26],
+    [0.48, 0.32], [0.5, 0.37], [0.3, 0.42], [0.48, 0.48], [0.5, 0.53],
+    [0.3, 0.58], [0.48, 0.64], [0.5, 0.69], [0.32, 0.74], [0.44, 0.8],
+    [0.44, 0.86], [0.96, 0.9], [1, 1],
+  ] as Pf,
+  oasis2: [
+    [0.88, 0], [0.84, 0.06], [0.64, 0.15], [0.42, 0.25], [0.32, 0.32],
+    [0.5, 0.4], [0.52, 0.46], [0.32, 0.52], [0.5, 0.6], [0.52, 0.66],
+    [0.34, 0.72], [0.46, 0.8], [0.46, 0.86], [0.96, 0.9], [1, 1],
+  ] as Pf,
+  oasis1: [
+    [0.88, 0], [0.84, 0.08], [0.62, 0.19], [0.42, 0.3], [0.32, 0.38],
+    [0.52, 0.48], [0.54, 0.56], [0.34, 0.65], [0.48, 0.74], [0.48, 0.84],
+    [0.96, 0.89], [1, 1],
+  ] as Pf,
   // 068 ROYAL (C17213), normalised to each foot — re-traced off the photograph (the spec's knop and
   // teardrop sat 0.1 too low and 0.15 too thin): a domed foot, a fat round knop, a fluted body (a long
   // teardrop / a vase / a near-round bulb), a ring collar, the socket cup with a rolled lip.
@@ -874,7 +877,7 @@ const products: ProductDef[] = [
     heights: [300, 200],
     d: 100,
     place: lineUp([0, 1], [100, 100]),
-    glass: { relief: "cut", count: 17, depthMm: 2.0, zMin: 0.4, zMax: 0.8 },
+    glass: { relief: "hobnail", count: 16, depthMm: 2.0, zMin: 0.44, zMax: 0.68 },
     look: "שני פמוטים לנר עבה עם כדור נקודות (hobnail) באמצע",
     estimated: true,
   }),
@@ -907,7 +910,7 @@ const products: ProductDef[] = [
     heights: [330, 250],
     d: 125,
     place: lineUp([0, 1], [125, 125]),
-    glass: { relief: "cut", count: 17, depthMm: 2.0, zMin: 0.44, zMax: 0.68 },
+    glass: { relief: "hobnail", count: 16, depthMm: 2.1, zMin: 0.44, zMax: 0.68 },
     look: "שני פמוטים לנר עבה עם כדור נקודות (hobnail)",
     estimated: true,
   }),
@@ -930,7 +933,7 @@ const products: ProductDef[] = [
     d: 80,
     place: lineUp([0, 1, 2], [80, 80, 80]),
     material: "crystal",
-    glass: { relief: "cut", count: 28, depthMm: 1.6, zMin: 0, zMax: 1 },
+    glass: { relief: "cut", count: 18, depthMm: 1.6, zMin: 0.04, zMax: 0.98 },
     look: "שלושה פמוטים נמוכים לנר עבה — 3/2/1 כדורי חריטת קריסטל על רגל פעמון",
     estimated: true,
   }),
