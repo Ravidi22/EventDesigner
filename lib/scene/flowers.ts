@@ -785,6 +785,8 @@ export const STEM_LEN_STEP = 50;
 export const STEM_BEND_STEP = 10;
 /** …and a weeping green that hangs, by its lean in these too. */
 export const STEM_LEAN_STEP = 15;
+/** A hanging stem's lean, bucketed: never 0, which means standing. */
+export const hangLean = (tiltDeg: number): number => Math.max(STEM_LEAN_STEP, Math.round(tiltDeg / STEM_LEAN_STEP) * STEM_LEAN_STEP);
 const STEM_VERSIONS = 3;
 /** A stem's leaves and green stalk vanish past this distance; its heads stay (the far detail). */
 export const STEM_LOD_MM = FILL_LOD_MM;
@@ -872,7 +874,9 @@ function structureBuild(spec: FlowerDrawSpec, tag: NodeTag, vessel?: VesselInsid
     if (s.tilt > 0.5) turn.tiltDeg = Math.round(s.tilt * 10) / 10;
     // A bent stem's arc fixes which way it turns: it is not spun (its versions vary it instead).
     // Nor is a weeping green that hangs: its leaves are built falling, for the way it leans.
-    const lean = plant && HANGING_PLANTS.has(plant) && s.tilt + bend / 2 >= HANG_FROM_DEG ? Math.round(s.tilt / STEM_LEAN_STEP) * STEM_LEAN_STEP : 0;
+    // It hangs by its lean AND half its arch, so a nearly upright stem bent right over hangs too: its
+    // lean is never bucketed down to 0, which would build it standing (PR #172 review).
+    const lean = plant && HANGING_PLANTS.has(plant) && s.tilt + bend / 2 >= HANG_FROM_DEG ? hangLean(s.tilt) : 0;
     if (!bend && !lean && s.spin) turn.spinDeg = Math.round(s.spin);
     if (plant && STEM_PLANTS.has(plant)) {
       const len = Math.max(STEM_LEN_STEP, Math.round(s.cutMm / STEM_LEN_STEP) * STEM_LEN_STEP);

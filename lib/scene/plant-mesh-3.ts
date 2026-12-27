@@ -1042,10 +1042,36 @@ const ligustrumSprig = branchy({
   },
 });
 
+/** One berry: a ball of 20 faces at a bead's rings (`beadInto` spends 36, a third of them slivers folded
+ *  into its poles), `r` across, `squash` its height. A bunch of ripe ligustrum is a hundred and more. */
+export function berryInto(m: BloomMesh, c: V3, r: number, shade: number, squash = 1): void {
+  const LON = 5;
+  const start = m.positions.length / 3;
+  const put = (p: V3, s: number) => {
+    m.positions.push(...p);
+    m.colours.push(s, s, s);
+  };
+  put([c[0], c[1], c[2] + r * squash], shade);
+  for (const [k, th] of [Math.PI / 3, (2 * Math.PI) / 3].entries()) {
+    for (let j = 0; j < LON; j++) {
+      const ph = ((j + k * 0.5) / LON) * Math.PI * 2;
+      put([c[0] + r * Math.sin(th) * Math.cos(ph), c[1] + r * Math.sin(th) * Math.sin(ph), c[2] + r * squash * Math.cos(th)], shade * (0.8 + 0.2 * (1 - (k + 1) / 3)));
+    }
+  }
+  put([c[0], c[1], c[2] - r * squash], shade * 0.8);
+  const [top, a0, b0, bottom] = [start, start + 1, start + 1 + LON, start + 1 + 2 * LON];
+  for (let j = 0; j < LON; j++) {
+    const j1 = (j + 1) % LON;
+    m.indices.push(top, a0 + j, a0 + j1, a0 + j, b0 + j, a0 + j1, a0 + j1, b0 + j, b0 + j1, bottom, b0 + j1, b0 + j);
+  }
+}
+
 /** Ligustrum in RIPE berry ("פרי כהה"): the same shoots, each ending in a full, heavy bunch of near-black
- *  berries — not the pale sparse panicle of the summer branch. `berries` a bunch: the cut stem's full, the
- *  small sprig an automatic arrangement lays by the dozen fewer and larger. */
-const ligustrumRipe = (berries: number) => branchy({
+ *  berries — not the pale sparse panicle of the summer branch. `berries` a bunch, each at most `maxR` mm,
+ *  in a cone `wide` × its length across. The cut stem's 18 are a little larger than life and packed
+ *  closer: its 44 cost 15,416 triangles, three and a half plain ligustrums, at every distance (PR #172
+ *  review). The small sprig an automatic arrangement lays by the dozen has fewer and larger. */
+const ligustrumRipe = (o: { berries: number; maxR: number; wide: number }) => branchy({
   shoots: 3,
   lift: 0.3,
   droop: 0.35,
@@ -1056,17 +1082,17 @@ const ligustrumRipe = (berries: number) => branchy({
     leavesAlong(m, path, Z, { n: 4, t0: 0.15, t1: 0.7, size: () => L * (main ? 0.17 : 0.24), ratio: 0.45, shape: "ovate", set: "opp", rise: 0.5, droop: 0.35, dark: 0.4, light: 0.85, rows: 4 }, rnd);
     // A cone of berries round the shoot's last stretch, widest a third of the way along.
     const bunch = main ? L * 0.2 : L * 0.3;
-    const n = berries;
-    const size = 0.055 * Math.sqrt(44 / berries);
+    const n = o.berries;
+    const size = 0.055 * Math.sqrt(44 / n);
     for (let i = 0; i < n; i++) {
       const f = (i + 0.5) / n;
       const q = along(path, 1 - (bunch / L) * (1 - f));
       const [u, v] = across(q.d, Z);
       const th = i * GOLDEN;
-      const w = bunch * 0.27 * Math.pow(Math.sin(Math.PI * (0.12 + 0.86 * f)), 0.7) * (0.55 + 0.45 * rnd());
+      const w = bunch * o.wide * Math.pow(Math.sin(Math.PI * (0.12 + 0.86 * f)), 0.7) * (0.55 + 0.45 * rnd());
       const at = add(q.p, add(mul(u, Math.cos(th) * w), mul(v, Math.sin(th) * w)));
       if (i % 3 === 0) tubeInto(m, [q.p, at], 0.4, 0.3, 0.5, 3);
-      beadInto(a, at, Math.max(1.2, Math.min(3.8, bunch * size)) * (0.85 + 0.3 * rnd()), 0.75 + 0.25 * rnd());
+      berryInto(a, at, Math.max(1.2, Math.min(o.maxR, bunch * size)) * (0.85 + 0.3 * rnd()), 0.75 + 0.25 * rnd());
     }
   },
 });
@@ -1149,7 +1175,9 @@ export function schinusHanging(len: number, rnd: () => number, lean: number, ben
   const main = arc([0, 0, 0], Z, X, len * 0.9, 0, 0, 10, (t) => [len * 0.02 * Math.sin(3 * t + sway) * t, len * 0.02 * Math.cos(2 * t + sway) * t, 0]);
   tubeInto(m, main, Math.max(0.9, len * 0.005), 0.5, 0.5, 4);
   const rl0 = Math.min(165, len * 0.36);
-  const n = Math.max(6, Math.min(26, Math.round(len / 20)));
+  // A leaf every 3 cm, at most 13 (26, every 2 cm, cost 8,764 triangles at 65 cm, twice the standing
+  // branch, at every distance — PR #172 review); they still meet into a curtain.
+  const n = Math.max(6, Math.min(13, Math.round(len / 30)));
   for (let k = 0; k < n; k++) {
     const t = 0.1 + 0.9 * (k / (n - 1));
     const { p } = along(main, t);
@@ -1455,7 +1483,7 @@ export const SPRIGS_3: Readonly<Record<string, SprigBuilder>> = {
   thuja: thujaSprig,
   kochia: kochiaSprig,
   ligustrum: ligustrumSprig,
-  "ligustrum-ripe": ligustrumRipe(7),
+  "ligustrum-ripe": ligustrumRipe({ berries: 7, maxR: 3.8, wide: 0.27 }),
   myrsine: myrsineSprig,
   nandina: nandinaSprig,
   schinus: schinusSprig,
@@ -1531,7 +1559,7 @@ export const STEMS_3: Readonly<Record<string, StemBuilder>> = {
   thuja: upright(thujaSprig, { sides: 1 }),
   kochia: upright(kochiaSprig, { lean: 0.02 }),
   ligustrum: upright(ligustrumSprig, { sides: 1 }),
-  "ligustrum-ripe": upright(ligustrumRipe(44), { sides: 1 }),
+  "ligustrum-ripe": upright(ligustrumRipe({ berries: 18, maxR: 4.4, wide: 0.23 }), { sides: 1 }),
   myrsine: upright(myrsineSprig),
   nandina: upright(nandinaSprig, { sides: 2, side: 0.85, from: 0 }),
   schinus: upright(schinusSprig, { sides: 1 }),

@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import { PLANT_BY_ID, PLANTS } from "@/lib/catalog/flower-library";
 import { drawLinesOf } from "@/lib/catalog/flower-spec";
-import { bentStem, flowerBuild, stemRequests, headLook, plantOfItem, sprigLook, GREEN_DRIED_STALK, STEM_BEND_STEP, STEM_DRIED, STEM_GREEN, STEM_LEN_STEP, stemLook, type VesselInside } from "./flowers";
+import { bentStem, flowerBuild, hangLean, stemRequests, headLook, STEM_LEAN_STEP, plantOfItem, sprigLook, GREEN_DRIED_STALK, STEM_BEND_STEP, STEM_DRIED, STEM_GREEN, STEM_LEN_STEP, stemLook, type VesselInside } from "./flowers";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
 import { templateStructure } from "@/lib/catalog/flower-structure";
 import { stemPoint, type FlowerDrawSpec } from "@/lib/catalog/flower-draw";
@@ -225,10 +225,16 @@ function leafletFall(m: BloomMesh, lean: number): number {
   return sum / n;
 }
 for (const lean of [90, 120, 150]) {
-  for (const len of [120, 400, 650]) {
+  for (const len of [50, 120, 400, 650, 1000]) {
     const m = plantHangingMesh("schinus", len, 5, lean, 0)!.green;
     sound(m, `the schinus hanging at ${lean}°, ${len} mm`);
-    assert(tris(m) <= 12000, `…is light enough to hang by the dozen (${tris(m)} triangles)`);
+    // Never cut off at a distance (a green is drawn at every one), so it costs what the standing branch
+    // does (PR #172 review: up to 8,764 triangles at 65 cm, against 4,168 standing).
+    const stood = tris(plantStemMesh("schinus", len, 5)!.green);
+    assert(tris(m) <= stood * 1.1, `…is light enough to hang by the dozen (${tris(m)} triangles, ${stood} standing)`);
+    // Built at its REAL length, which is what the instance bends it over (./flowers.ts bentStem): a 5 cm
+    // stem built 12 cm long stood out of its vase up to 2.4 times its cut.
+    assert(span(m).reach <= len * 1.2, `…and reaches about its cut, its leaves out to the side, at ${len} mm (${(span(m).reach / len).toFixed(2)}×)`);
     const down = leafletFall(m, lean);
     assert(down > 0.45, `the schinus leaning ${lean}° at ${len} mm lets its leaves fall (${down.toFixed(2)} of plumb)`);
     // The control: the standing branch, turned over the same, does not — which is what this replaced.
@@ -240,6 +246,18 @@ for (const lean of [90, 120, 150]) {
   const [stood] = stemRequests("schinus", "#6f8c4c", 400, 30, 0);
   assert(hung.key !== stood.key && stood.key === "stemgreen:schinus:#6f8c4c:400:30:0", "a hanging pepper shares no geometry with a standing one, whose key is as it was");
   assert(HANG_FROM_DEG > 45, "a pepper standing in a vase is not a hanging one");
+  // It hangs by its lean and half its arch: a nearly upright stem bent right over hangs, and its lean is
+  // never bucketed to 0 — which builds it standing (PR #172 review).
+  assert(hangLean(3) === STEM_LEAN_STEP && hangLean(0) > 0 && hangLean(97) === 90 && hangLean(140) === 135, `a hanging stem's lean is bucketed, never to 0 (${hangLean(3)}, ${hangLean(97)})`);
+}
+// Ligustrum in dark berry is a green, drawn at every distance with no far cut-off, so it costs about what
+// the plain branch does (PR #172 review: its 44-berry bunches made it 15,416 triangles against 4,352).
+for (const len of [100, 400, 1000]) {
+  const all = (id: string) => {
+    const st = plantStemMesh(id, len, 5)!;
+    return tris(st.heads) + tris(st.green) + (st.accent ? tris(st.accent) : 0);
+  };
+  assert(all("ligustrum-ripe") <= all("ligustrum") * 1.25, `a dark-berry ligustrum at ${len} mm costs about a plain one (${all("ligustrum-ripe")} against ${all("ligustrum")})`);
 }
 // A variety with a model of its own is drawn by it; its plant's plain line is drawn as before.
 {

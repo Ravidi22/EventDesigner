@@ -522,7 +522,9 @@ export const HANGING_PLANTS: ReadonlySet<string> = new Set(Object.keys(HANGING))
 
 /** A weeping green's stem leaning `lean`° and arched `bend`°; null for a plant that has no hanging model. */
 export function plantHangingMesh(plant: string, len: number, seed: number, lean: number, bend: number): StemMesh | null {
-  return HANGING[plant]?.(Math.max(120, len), rng(seed), lean, bend) ?? null;
+  // At its real length: the instance arches it by `bend` over THAT length (./flowers.ts bentStem), and a
+  // 5 cm stem built 12 cm long stood out of its vase up to 2.4 times its cut.
+  return HANGING[plant]?.(len, rng(seed), lean, bend) ?? null;
 }
 
 /** The modelled plant's whole stem, `len` mm from its cut end (the origin) up; null for a plant not
