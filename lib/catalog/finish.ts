@@ -87,7 +87,17 @@ export interface Finish {
   /** Built as an OPEN frame of ribs and rings (a wire cage, a bamboo pendant) — read on shade-like
    *  parts only, as PieceLook.open was. */
   open?: true;
+  /** A solid wood's FINISH, drawn into its grain (supplier 3D QA cycle 4, K1): limed, brushed, washed,
+   *  tortoise or figured. Read only where the part is built in solid timber (a chair's wood —
+   *  lib/scene/materials.ts dressedIn); absent = the timber as it always was. Per part and per shade,
+   *  so one shade of a row may be limed while its black and white shades are not. */
+  grain?: Grain;
 }
+
+/** The finishes a solid wood is drawn in (components/scene/timber-grain.ts draws each). */
+export const GRAINS = ["limed", "brushed", "washed", "tortoise", "figured"] as const;
+export type Grain = (typeof GRAINS)[number];
+const isGrain = (v: unknown): v is Grain => (GRAINS as readonly unknown[]).includes(v);
 
 /**
  * A pattern colour that means "THIS PART'S OWN COLOUR": the part's resolved finish colour, else the
@@ -191,6 +201,7 @@ export function cleanFinish(raw: unknown): Finish | undefined {
   const relief = glassSpecOf({ glass: r.relief as MapAppearance["glass"] });
   if (relief) f.relief = relief;
   if (r.open === true) f.open = true;
+  if (isGrain(r.grain)) f.grain = r.grain;
   return Object.keys(f).length ? f : undefined;
 }
 
@@ -296,6 +307,7 @@ export function fillFrom(into: Finish, from: Finish | undefined): void {
   if (into.pattern === undefined && from.pattern !== undefined) into.pattern = from.pattern;
   if (into.relief === undefined && from.relief !== undefined) into.relief = from.relief;
   if (into.open === undefined && from.open) into.open = true;
+  if (into.grain === undefined && from.grain !== undefined) into.grain = from.grain;
 }
 
 /** A pattern with PATTERN_TONE replaced by `colour` (a copy; the stored one is never touched). */

@@ -20,6 +20,7 @@ import { itemScene } from "./item-scene";
 import { applyTransform } from "./frame";
 import { normalizeScene } from "./parity";
 import { SceneCollector } from "./collect";
+import { refKey } from "./item-primitives";
 import { chairRing } from "./tables";
 import type { BodyNode, SceneNode } from "./types";
 import { finishesFor, type Pattern } from "@/lib/catalog/finish";
@@ -299,6 +300,13 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   assert(bare.parts.every((p) => !p.material || p.material.kind === "metal"), "…and a metal chair is metal throughout");
   const ownFrame = chairLookOf("#ffffff", undefined, looksOf({ pieces: { frame: { material: "wood" } } }));
   assert(ownFrame.frame.kind === "matte" && ownFrame.frame.texture === "timber" && ownFrame.seat.kind === "matte", "a frame with a material of its own and no colour is in that material's tone (a chair's wood drawn as solid timber, QA cycle 3 R8)");
+  // A grain is part of what a ref draws with (refKey; PR #184 review): legs limed under a plain wood
+  // frame of the same colour are a look of their own, never folded into the frame's, and the chair's key says so.
+  const wood = { material: "wood", colour: "#8a6a4a" };
+  const plainWood = chairLookOf("#ffffff", undefined, looksOf({ finishes: { frame: wood, legs: wood } }));
+  const limedLegs = chairLookOf("#ffffff", undefined, looksOf({ finishes: { frame: wood, legs: { ...wood, grain: "limed" } } }));
+  assert(plainWood.legs === plainWood.frame && limedLegs.legs !== limedLegs.frame && limedLegs.legs.grain === "limed" && !limedLegs.frame.grain, "legs differing from their frame by grain alone keep their own ref, in the grain");
+  assert(refKey(limedLegs.legs) !== refKey(limedLegs.frame) && limedLegs.key !== plainWood.key, "…refKey reads the grain, so the chair's look key (its instance key) differs");
   // Lamps: the base in its own material, the shade in its own.
   const lampOf = (pieces?: PieceLooks, material?: Material) => itemBody("lamp", lampRowCtx({ kind: "circle", diameterMm: 400 }, 600, { ...(pieces ? { pieces } : {}), ...(material ? { material } : {}) }, { tone: "#f4efe6", ...(material ? { material } : {}) }));
   const lathesOf = (b: ItemBuild) => b.parts.filter((p) => p.shape === "lathe");

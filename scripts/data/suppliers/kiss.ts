@@ -27,19 +27,19 @@ const C = {
   mocha: "#E2D7C7",
   wood: "#A87D52",
   lightOak: "#C69D6B",
-  paleRattan: "#DFC79E",
+  paleRattan: "#E3C6A6",
   honeyOak: "#B47A42",
-  safariOak: "#A86E3B",
+  safariOak: "#94602F",
   safariCord: "#D2AA76",
   caramelWood: "#B67B43",
   honeyTeak: "#A97E52",
   goldenCane: "#D3AF74",
   rubbed: "#A69788",
-  brushedWood: "#968779",
-  limedOak: "#C5B39E",
+  brushedWood: "#8C7668",
+  limedOak: "#BB9B74",
   paperCord: "#D6C2A3",
   washOak: "#A69076",
-  darkWood: "#5A3B24",
+  darkWood: "#6E4B3C",
   bamboo: "#B87634",
   burgundy: "#6E1E2E",
   lightBlue: "#A9C3D9",
@@ -222,7 +222,7 @@ const PIECES: Record<
   "bistro-paris": {
     pieces: { frame: { colour: C.darkWood, material: "wood" } },
     finishes: {
-      frame: { colour: C.darkWood, material: "wood" },
+      frame: { colour: C.darkWood, material: "wood", grain: "figured" },
       seat: { colour: "#222222", material: "linen", pattern: { kind: "chevron", colours: ["#1e1e1e", "#f4f2ee"], sizeMm: 155, direction: "along" } },
       backPanel: { colour: "#222222", material: "linen", pattern: { kind: "chevron", colours: ["#1e1e1e", "#f4f2ee"], sizeMm: 145, direction: "along" } },
     },
@@ -230,7 +230,7 @@ const PIECES: Record<
   // Australian: distressed grey-taupe/mushroom frame with slightly warmer tan seat center!
   australian: {
     shadeFinishes: {
-      rubbed: { frame: { colour: C.rubbed, material: "wood" }, seat: { colour: "#B2987E", material: "wood" } },
+      rubbed: { frame: { colour: "#A79081", material: "wood", grain: "limed" }, seat: { colour: "#9C877B", material: "wood" } },
     },
   },
   // Nairobi: honey oak frame + tight woven rattan seat inset + open octagonal cane back medallion!
@@ -244,7 +244,7 @@ const PIECES: Record<
   // Safari: honey-brown oak frame + tight rattan seat inset + lighter tan twisted paper-cord back!
   safari: {
     finishes: {
-      frame: { colour: C.safariOak, material: "wood" },
+      frame: { colour: C.safariOak, material: "wood", grain: "figured" },
       seat: { colour: "#D4A66A", material: "rattan" },
       backPanel: { colour: C.safariCord, material: "linen" },
     },
@@ -252,16 +252,27 @@ const PIECES: Record<
   // Cross-light: light natural oak frame + pale natural straw rattan seat inset!
   "cross-light": {
     finishes: {
-      frame: { colour: C.lightOak, material: "wood" },
+      frame: { colour: C.lightOak, material: "wood", grain: "figured" },
       seat: { colour: C.paleRattan, material: "rattan" },
     },
   },
   // Viking (Wishbone): limed light oak frame + natural paper-cord woven seat!
   viking: {
     finishes: {
-      frame: { colour: C.limedOak, material: "wood" },
+      frame: { colour: C.limedOak, material: "wood", grain: "limed" },
       seat: { colour: C.paperCord, material: "rattan" },
     },
+  },
+  // Art Deco: mid grey-brown wood under heavy white brushing, frame and seat alike!
+  "art-deco": {
+    finishes: {
+      frame: { colour: C.brushedWood, material: "wood", grain: "brushed" },
+      seat: { colour: "#937A6A", material: "wood", grain: "brushed" },
+    },
+  },
+  // Bamboo folding: glossy honey-amber tortoise bamboo with dark burn spots (C.bamboo stays: madonna's)!
+  "bamboo-folding": {
+    finishes: { frame: { colour: "#BF6F2A", material: "wood", grain: "tortoise", shine: "gloss" } },
   },
   // Versailles folding: honey teak timber frame + golden open cane seat & back inserts!
   versailles: {

@@ -170,11 +170,13 @@ function refOfMaterial(material: Material, colour?: string): MaterialRef {
   }
 }
 
-/** `ref` dressed in a finish's pattern and shine, where it has them (a copy; `ref` is untouched). A
- *  PLAIN pattern takes any pattern `ref` carries away: the part is drawn in no pattern at all. */
+/** `ref` dressed in a finish's pattern, shine and — on solid timber only — grain, where it has them (a
+ *  copy; `ref` is untouched). A PLAIN pattern takes any pattern `ref` carries away: the part is drawn in
+ *  no pattern at all. */
 export function dressedIn(ref: MaterialRef, f: Finish): MaterialRef {
-  if (!f.pattern && !f.shine) return ref;
-  const out: MaterialRef = { ...ref, ...(f.shine ? { shine: f.shine } : {}) };
+  const grain = ref.texture === "timber" ? f.grain : undefined;
+  if (!f.pattern && !f.shine && !grain) return ref;
+  const out: MaterialRef = { ...ref, ...(f.shine ? { shine: f.shine } : {}), ...(grain ? { grain } : {}) };
   const pattern = drawnPattern(f.pattern);
   if (pattern) out.pattern = pattern;
   else if (f.pattern) delete out.pattern;
