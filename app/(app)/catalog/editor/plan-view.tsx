@@ -30,6 +30,7 @@ import { StructureFeatures } from "@/components/venue-plan";
 import { Dim } from "@/components/venue-dims";
 import { AisleDrawing } from "@/components/placed-piece";
 import { FootprintBorder, ItemSymbol } from "@/components/item-symbol";
+import { planShapeTargets } from "@/lib/catalog/shape-joins";
 import { partBox, type ShapeEditor } from "./use-shape-editor";
 import { isRailShape, SPIRAL } from "./add-part";
 import { mmToCm } from "./shape-bars";
@@ -76,7 +77,7 @@ export function PlanView({
   /** The shade shown, whose pieces' colours a chair's or a lamp's picture shows (lib/catalog/plan-draw.ts). */
   shadeId: string | undefined;
 }) {
-  const { hist, draft, shapes, partEd, drawingPart, closeDrawn, cancelDrawing, marquee, menuItems, armedShape, place, setSel, shown, selected, one, selShapes, startDrawing, features, setContextHit, dragShapes, alignLine } = ed;
+  const { hist, draft, shapes, partEd, drawingPart, closeDrawn, clearDrawing, addDrawnVertex, drawClosePreview, flipDrawClose, marquee, menuItems, armedShape, place, setSel, shown, selected, one, selShapes, startDrawing, features, setContextHit, dragShapes, alignLine } = ed;
   // One live group drag: every selected shape's place frozen when the gesture starts, so the whole
   // group is re-derived each frame from one shared delta rather than drifting.
   const groupDrag = useRef<{ from: { x: number; y: number }; origins: Map<string, { x: number; y: number }> } | null>(null);
@@ -110,9 +111,13 @@ export function PlanView({
             onSelect: (r: SelectedRef | null) => partEd.setSelected(r ? [r] : []),
             onToggleSelect: partEd.toggleSelected,
             onSelectMany: partEd.selectMany,
-            onAddVertex: partEd.addVertex,
+            // A click back on the shape the drawing started on closes along it (EVE-157).
+            onAddVertex: addDrawnVertex,
+            closePreview: drawClosePreview,
+            onFlipClose: flipDrawClose,
             onCloseOutline: closeDrawn,
-            onCancelDraw: cancelDrawing,
+            onCancelDraw: clearDrawing,
+            onRemoveLastVertex: partEd.removeLastVertex,
             openEdges: drawingPart.open ? [partEd.outline.length - 1] : undefined,
             onMoveVertex: partEd.moveVertex,
             onMoveWall: partEd.moveWall,
@@ -157,6 +162,9 @@ export function PlanView({
         const id = e.dataTransfer.getData("text/plain");
         if (!drawingPart && (isRailShape(id) || id === SPIRAL)) place(id, p);
       }}
+      // A drawn point and a dragged corner land on the item's other shapes (EVE-155; never a pinned
+      // or repeated one, DECIDE 20).
+      joinTargets={drawingPart && drawingPart.plane !== "front" ? () => planShapeTargets(shapes, drawingPart.id) : undefined}
       // The item opens in the MIDDLE of the canvas: a frame the canvas's minimum extent wide,
       // centred on it, plus every shape so none opens off-screen.
       framePoints={[

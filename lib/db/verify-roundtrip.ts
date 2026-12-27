@@ -11,6 +11,8 @@ config({ path: ".env.local" });
 config();
 
 import { and, eq } from "drizzle-orm";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { actAsOrgForScript, SINGLE_ORG_ID } from "@/lib/db/org";
 
 // This script is a plain Node process: there is no request and no session cookie for currentOrg()
@@ -202,7 +204,13 @@ async function main() {
   // ── the product image ────────────────────────────────────────────────────────────────────────
   // Same rule as the letterhead's and the gallery's, and it is wired separately in each, so it is
   // asserted separately: only a URL naming an object THIS studio uploaded may be stored.
-  const ownImage = `/api/files/${SINGLE_ORG_ID}/product/${crypto.randomUUID()}.jpg`;
+  // Written to the local driver's folder first: a save leaves out a file the store does not hold
+  // (EVE-198, lib/catalog/product-write.ts leaveOutGoneFiles).
+  const ownKey = `${SINGLE_ORG_ID}/product/${crypto.randomUUID()}.jpg`;
+  const ownPath = resolve(process.cwd(), ".uploads", ownKey);
+  mkdirSync(dirname(ownPath), { recursive: true });
+  writeFileSync(ownPath, Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+  const ownImage = `/api/files/${ownKey}`;
   const pictured = saved(await saveProduct({ ...original, imageUrl: ownImage })).find((p) => p.id === original.id);
   check("an uploaded product image survives", pictured?.imageUrl === ownImage, pictured?.imageUrl);
 
@@ -210,6 +218,7 @@ async function main() {
     (p) => p.id === original.id,
   );
   check("an external URL is refused as a product image", external?.imageUrl === undefined, external?.imageUrl);
+  rmSync(ownPath, { force: true });
 
   // ── update ───────────────────────────────────────────────────────────────────────────────────
   const edited = { ...original, name: "בדיקה - שם מעודכן", variants: [] };

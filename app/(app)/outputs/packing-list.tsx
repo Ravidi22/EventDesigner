@@ -5,7 +5,7 @@ import { chairOf, defaultChair } from "@/lib/catalog/chairs";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import { BackToStudio } from "./back-to-studio";
 import { packingList, partsWithSpare, UNTYPED_CHAIRS } from "@/lib/outputs/aggregate";
-import { itemLookup, measureContext, ownMeasureOf } from "@/lib/outputs/lookup";
+import { itemLookup, measureContext, ownMeasureOf, tableOwnMeasureOf } from "@/lib/outputs/lookup";
 import { activeEvent } from "@/lib/events/storage";
 import { eventPlan } from "@/lib/events/plan";
 import type { VenueStructure } from "@/lib/venues/structure";
@@ -126,7 +126,7 @@ export function PackingList({
   };
 
   const chairDefault = defaultChair();
-  const groups = packingList(doc, itemLookup, measureContext(structure, doc), (t) => chairOf(t, chairDefault), ownMeasureOf);
+  const groups = packingList(doc, itemLookup, measureContext(structure, doc), (t) => chairOf(t, chairDefault), ownMeasureOf, tableOwnMeasureOf);
   // Countable rows only: metres of drape and square metres of carpet are not "items", and adding
   // them into one headline number would make it mean nothing.
   const total = groups.reduce(

@@ -309,3 +309,37 @@ export function kantRuns(doc: Pick<DesignDocumentContent, "tables" | "placements
   docCache.set(doc, { tables: doc.tables, placements: doc.placements, look, runs });
   return runs;
 }
+
+/**
+ * What a delete of the placements `ids` takes (EVE-191; Ravid, 2026-12-26: "because it is now grouped
+ * table, it makes sense"): `ids`, and for any קאנט among them that is part of a block's band, every
+ * other placement of that band. The plan draws ONE band and the designer deletes it; deleting only the
+ * placement picked (the carrier) handed the band to the next קאנט of the block, which drew it on, so the
+ * band stayed until every one was deleted. The caller removes them all in ONE batch: one Ctrl+Z puts
+ * the whole band back.
+ *
+ * `keep`: a placement of the band left standing (a locked one, one on a table the same delete removes,
+ * which goes with its table). One table's קאנט alone is still removed from its own panel, by id.
+ * In the order given, each band's others after the first of it; nothing twice.
+ */
+export function kantBandDelete(doc: Pick<DesignDocumentContent, "tables" | "placements">, look: KantLook, ids: readonly string[], keep: (p: Placement) => boolean = () => false): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (id: string) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    out.push(id);
+  };
+  const runs = kantRuns(doc, look);
+  for (const id of ids) {
+    push(id);
+    const band = runs.get(id)?.block?.group;
+    if (!band || band.length < 2) continue;
+    for (const other of band) {
+      if (seen.has(other)) continue;
+      const q = doc.placements.find((x) => x.id === other);
+      if (q && !keep(q)) push(other);
+    }
+  }
+  return out;
+}

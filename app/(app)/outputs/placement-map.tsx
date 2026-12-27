@@ -98,7 +98,7 @@ import { seatTransform, CHAIR_D_MM, CHAIR_W_MM, type Seat } from "@/lib/studio/s
 import { measurements, type Dim, type DimKind, type Leader, type MeasureInput, type MeasureOptions, type Solid } from "@/lib/outputs/measurements";
 import { placeLabels, type Box } from "@/lib/outputs/labels";
 import { formatHang, hangHeightOf, wallRuns } from "@/lib/studio/hang";
-import { ownHeightNote } from "@/lib/design-document/placed-size";
+import { ownHeightNote, ownTableHeightNote } from "@/lib/design-document/placed-size";
 import { hangCentreOf, hangPointOf, hangTargetsOf } from "../studio/hang-targets";
 import { tablesPhrase, type TableKit } from "@/lib/outputs/table-kits";
 import { chairLookOf, chairOf, defaultChair, type ChairLook } from "@/lib/catalog/chairs";
@@ -720,10 +720,19 @@ export function PlacementMap({
   // A floor copy standing at a height of its own (EVE-177): its height beside it on the sheets that
   // measure sizes — the crew sets that bar at 1.40, not at its catalog's 1.10.
   const ownNotes = sheet.measure?.sizes
-    ? floorItems.flatMap((p) => {
-        const text = p.stage || p.rows ? null : ownHeightNote(p, resolve(p.variantId)?.product);
-        return text ? [noteUnder(toWorld(outlineOf(placementFootprint(p)), p.position, p.rotation, p.mirrored, p.scale || 1), text)] : [];
-      })
+    ? [
+        ...floorItems.flatMap((p) => {
+          const text = p.stage || p.rows ? null : ownHeightNote(p, resolve(p.variantId)?.product);
+          return text ? [noteUnder(toWorld(outlineOf(placementFootprint(p)), p.position, p.rotation, p.mirrored, p.scale || 1), text)] : [];
+        }),
+        // …and a table standing at a height of its own (EVE-203): the bar table at 1.05.
+        ...(sheet.tables !== "none"
+          ? doc.tables.flatMap((t) => {
+              const text = ownTableHeightNote(t, t.variantId ? resolve(t.variantId)?.product : undefined);
+              return text ? [noteUnder(toWorld(outlineOf(tableFootprint(t)), t.position, t.rotation, t.mirrored), text)] : [];
+            })
+          : []),
+      ]
     : [];
   const measureInput: MeasureInput = {
     boundaries: roomZones.map((z) => z.boundary),
@@ -1704,7 +1713,7 @@ export function TableGlyph({
           strokeDasharray={dash}
           vectorEffect="non-scaling-stroke"
         />
-        {surfaced && <ItemSurface appearance={look} footprint={footprint} color={t.style?.fill ?? product?.appearance?.style?.fill} seed={t.id} />}
+        {surfaced && <ItemSurface appearance={look} footprint={footprint} color={t.style?.fill ?? product?.appearance?.style?.fill} seed={t.id} mirrored={t.mirrored} />}
       </g>
     );
   }
@@ -2144,12 +2153,13 @@ export function PlacementGlyph({
         )}
         {surfaced && (
           <g transform={lift}>
-            <ItemSurface appearance={look} footprint={footprint} color={own} seed={placement.id} />
+            <ItemSurface appearance={look} footprint={footprint} color={own} seed={placement.id} mirrored={placement.mirrored} />
           </g>
         )}
         {r?.product.category === "rugs" && patternBox && !joined && <RugPattern w={patternBox.w} h={patternBox.h} shape={rugShape} ink={dark ? "#ffffff" : INK} opacity={0.5} border={borderOf(placement, r.product)} footprint={carpetFp} />}
-        {/* Its print (EVE-129), as the studio draws it. */}
-        {r?.product.category === "rugs" && stretched && placement.print && <RugPrintImage print={placement.print} clip={rugLocalOutline(placement, stretched)} />}
+        {/* Its print (EVE-129), as the studio draws it: on a mirrored rug where the mirror puts it, never
+            backwards (EVE-184). */}
+        {r?.product.category === "rugs" && stretched && placement.print && <RugPrintImage print={placement.print} clip={rugLocalOutline(placement, stretched)} mirrored={placement.mirrored} />}
         {dance && patternBox && <DanceFloorPattern w={patternBox.w} h={patternBox.h} shape={rugShape} footprint={carpetFp} holes={carpet?.holes} tone={own ?? screen.fill} ink={MUTED} />}
       </g>
     );
@@ -2189,7 +2199,7 @@ export function PlacementGlyph({
       )}
       {/* Its print (EVE-129) in grey, lightened, inside a dashed frame: where it lies and which way it
           faces, without the picture drowning the sheet's ink. */}
-      {rug && stretched && placement.print && <RugPrintImage print={placement.print} clip={rugLocalOutline(placement, stretched)} mono frameInk={INK} frameWidth={LINE_WEIGHTS.annotation} />}
+      {rug && stretched && placement.print && <RugPrintImage print={placement.print} clip={rugLocalOutline(placement, stretched)} mono frameInk={INK} frameWidth={LINE_WEIGHTS.annotation} mirrored={placement.mirrored} />}
       {/* A dance floor's panels and seams over its grey (the B&W booklet: MONO's item grey). */}
       {dance && patternBox && <DanceFloorPattern w={patternBox.w} h={patternBox.h} shape={rugShape} footprint={carpetFp} holes={carpet?.holes} tone={flat ?? style.fill} ink={INK} print />}
     </g>

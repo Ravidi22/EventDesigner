@@ -72,6 +72,10 @@ export interface DesignTable {
    *  (Product.resize) — a banquet run laid out to the length of the room. The bounding box of its
    *  shape, like Placement.sizeMm. Absent = the catalog's size, which is every table ever drawn. */
   sizeMm?: { widthMm: number; depthMm: number };
+  /** THIS table's height for this event, mm, whole centimetres — a bar table at 105, a lounge table at
+   *  40 — over its catalog row's `dimensions.heightMm` (EVE-203, lib/design-document/placed-size.ts
+   *  `tableHeightMm`, the one reader). Absent = the row's, which is every table ever drawn. */
+  heightMm?: number;
   /** The shape a table with NO catalog row is drawn, seated and hit as — a venue's half-round, oval or
    *  hand-drawn table that matched none of the studio's rows (lib/venues/venue-table.ts), in its own
    *  frame, its box `widthMm` × `depthMm`. Absent = the circle or rectangle its numbers describe, which

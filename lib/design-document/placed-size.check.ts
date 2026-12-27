@@ -5,9 +5,9 @@
 // one edit is one undo step; the catalog row is never written.
 import type { DesignDocumentContent, DesignTable, Placement } from "./types";
 import type { Product } from "../catalog/types";
-import { apply, dispatch, initHistory, undo } from "./actions";
+import { apply, dispatch, dispatchAll, initHistory, undo } from "./actions";
 import { measure } from "./measure";
-import { atPlacedHeight, cleanPlacedHeight, hasOwnHeight, heightEdit, ownHeightNote, ownHeightOf, ownMeasureWords, ownSizeOf, placedHeightMm, sizeEdit } from "./placed-size";
+import { atPlacedHeight, atTableHeight, cleanPlacedHeight, hasOwnHeight, hasOwnTableHeight, heightEdit, ownHeightNote, ownHeightOf, ownMeasureActions, ownMeasuresShown, ownMeasureWords, ownSizeOf, ownTableHeightNote, ownTableMeasureWords, placedHeightMm, sizeEdit, sizeOffered, TABLE_DEFAULT_HEIGHT_MM, tableHeightEdit, tableHeightMm } from "./placed-size";
 import { resolveFootprint, sizedTableFootprint } from "../studio/footprint";
 import { placementFootprint, tableFootprint } from "@/components/footprint-shape";
 import { buildScene } from "../scene/build";
@@ -197,6 +197,92 @@ const xSpanOf = (scene: Scene, id: string) => {
   assert(kits.length === 2, "a table with a taller lamp is another kit than one with the catalog's");
   assert(kits.some((k) => k.items.some((i) => i.variantId === "lamp" && i.own === "גובה 60 ס״מ")) && kits.some((k) => k.items.some((i) => i.variantId === "lamp" && !i.own)), "…its lamp carries its height for the crew");
   assert(tableKits(doc).length === 1, "without the reader (the quote's sections) both tables are one kit — a size never reaches a client");
+}
+
+// ── EVE-203: ״גודל על התוכנית״ retired where ״מידות״ are; a legacy scale folds only when a measure is typed ──
+// Ravid, 2026-12-26: one way to size a copy. A saved drawing is never folded on open (a scale enlarges
+// the whole built object evenly, a typed size rebuilds the recipe — a vase stays its catalog size): a
+// legacy scale stays, visible and resettable, until a measure is typed — then ownMeasureActions folds
+// it, in the same batch. The panel's edit and the AI's set_item_measures are that one function.
+{
+  const sofa = row("sofa"); // 200×90, 80 cm, no resize of its own: a free size and a height
+  const scaled = placed({ id: "s", variantId: "sofa", scale: 1.2 });
+  const doc: DesignDocumentContent = { calibration: { mmPerUnit: 1 }, tables: [], placements: [scaled] };
+  const typed = ownMeasureActions(scaled, sofa, { heightMm: 1000 }).reduce(apply, doc).placements[0];
+  assert(typed.scale === 1 && typed.heightMm === 1000 && JSON.stringify(typed.sizeMm) === JSON.stringify({ widthMm: 2400, depthMm: 1080 }), "a height typed on a scaled copy: the scale folds into its size, the height is the one typed");
+  const sized = ownMeasureActions(scaled, sofa, { size: { widthMm: 3000, depthMm: 900 } }).reduce(apply, doc).placements[0];
+  assert(sized.scale === 1 && sized.heightMm === 960 && JSON.stringify(sized.sizeMm) === JSON.stringify({ widthMm: 3000, depthMm: 900 }), "a size typed on a scaled copy: its height keeps what it was drawn at, the size is the one typed");
+  const reset = ownMeasureActions(scaled, sofa, { size: null }).reduce(apply, doc).placements[0];
+  assert(reset.scale === 1 && !reset.sizeMm, "the reset takes the scale away with the size");
+  let h = initHistory(doc);
+  h = dispatchAll(h, ownMeasureActions(scaled, sofa, { heightMm: 1000 }));
+  assert(h.past.length === 1 && undo(h).present === doc, "…in ONE undo step: Ctrl+Z brings the scale back");
+  assert(ownMeasureActions(placed({ variantId: "rug" }), row("rug"), { heightMm: 1000, size: { widthMm: 1, depthMm: 1 } }).length === 0, "a copy that takes neither sends nothing");
+  const stretchy: Product = { ...sofa, resize: { stepMm: 100, width: { minMm: 1000, maxMm: 4000 } } };
+  const clamped = ownMeasureActions(placed({ id: "s" }), stretchy, { size: { widthMm: 2345, depthMm: 900 } }).reduce(apply, doc).placements[0];
+  assert(clamped.sizeMm?.widthMm === 2300, "a resizable row's size is held to its own step");
+  assert(sizeOffered(placed({ layer: "table", tableId: "t1" }), stretchy) === null && !!sizeOffered(placed(), stretchy), "a resizable row is sized on the floor, never on a table top");
+  const flat: Product = { ...sofa, id: "mat", category: "placemats", layer: "table" };
+  assert(!!sizeOffered(placed({ layer: "table", tableId: "t1" }), flat)?.free && !ownHeightOf(placed(), flat), "a placemat takes a free size and no height");
+
+  // What the AI reads: only the copy's own measures, as drawn (a legacy scale multiplied through).
+  assert(JSON.stringify(ownMeasuresShown(placed({ variantId: "sofa" }), sofa)) === "{}", "a copy at the catalog's measures reports none");
+  assert(JSON.stringify(ownMeasuresShown(typed, sofa)) === JSON.stringify({ heightMm: 1000, sizeMm: { widthMm: 2400, depthMm: 1080 } }), "a copy with its own measures reports them");
+  assert(JSON.stringify(ownMeasuresShown(scaled, sofa)) === JSON.stringify({ heightMm: 960, sizeMm: { widthMm: 2400, depthMm: 1080 } }), "a copy still at a legacy scale reports what it is drawn at");
+  const roundShown = ownMeasuresShown(placed({ variantId: "lamp", sizeMm: { widthMm: 400, depthMm: 400 } }), row("lamp"));
+  assert(roundShown.uniform === true && roundShown.heightMm === undefined, "a round copy says it is one measurement; an untouched height is not reported");
+}
+
+// ── a TABLE's own height (EVE-203) ────────────────────────────────────────────────────────────────
+{
+  const round = row("table-round");
+  const rowH = round.dimensions.heightMm || TABLE_DEFAULT_HEIGHT_MM;
+  const t = (over: Partial<DesignTable> = {}): DesignTable => ({ id: "t", type: "round", number: 1, position: { x: 0, y: 0 }, rotation: 0, variantId: "table-round", ...over });
+  assert(tableHeightMm(t(), round) === rowH && !hasOwnTableHeight(t(), round), "a table with no height of its own stands at its row's");
+  assert(tableHeightMm(t(), undefined) === TABLE_DEFAULT_HEIGHT_MM, "…a row-less table at the default");
+  assert(tableHeightMm(t({ heightMm: 1050 }), round) === 1050 && hasOwnTableHeight(t({ heightMm: 1050 }), round), "a bar table at 105 stands at 105");
+  assert(tableHeightEdit(round, 1048) === 1050 && tableHeightEdit(round, rowH) === null && tableHeightEdit(round, null) === null && tableHeightEdit(round, 0) === null, "typed in whole cm; the row's own height, a blank or the reset is no field");
+  assert(tableHeightEdit(round, 5) === 100 && tableHeightEdit(round, 99999) === 2000, "…held between 10 cm and 2 m");
+  // Cleaned on READ (#168 review): a document is checked only for its shape.
+  const stray = (v: unknown) => tableHeightMm(t({ heightMm: v as number }), round);
+  assert(stray(1e9) === 2000 && stray(5) === 100 && stray(1048) === 1050, "a stored height is held to whole cm between 10 cm and 2 m on read");
+  assert(stray(Infinity) === rowH && stray(NaN) === rowH && stray(-50) === rowH && stray(0) === rowH, "…and a non-finite or non-positive one is read as none");
+  const fromString = stray("1050");
+  assert(fromString === rowH && typeof fromString === "number" && typeof (0 + fromString) === "number", `a string is no height — never concatenated into one (got ${JSON.stringify(fromString)})`);
+  assert(!hasOwnTableHeight(t({ heightMm: Infinity }), round), "…so it is no height of its own either");
+  // A row that says no height is handed to its builders untouched, not at the 750 default (#168 review).
+  const noHeight = { ...round, id: "table-round-no-h", dimensions: { diameterMm: 1800 } } as unknown as Product;
+  assert(atTableHeight(noHeight, t()) === noHeight && atTableHeight(noHeight, t({ heightMm: 750 })) === noHeight, "an unset table of a row with no height: the row itself, never a copy at 750");
+  assert(atTableHeight(noHeight, t({ heightMm: 400 })).dimensions.heightMm === 400, "…and at a height of its own, the row at it");
+  assert(atTableHeight(round, t()) === round && atTableHeight(round, t({ heightMm: 400 })).dimensions.heightMm === 400 && atTableHeight(round, t({ heightMm: 400 })) === atTableHeight(round, t({ heightMm: 400 })), "the row at the table's height: itself, else one memoised copy");
+  assert(ownTableHeightNote(t({ heightMm: 1050 }), round) === "גובה 1.05 מ׳" && ownTableHeightNote(t(), round) === null, "the map says a table at its own height in metres, and nothing for one at its row's");
+  assert(ownTableMeasureWords(t({ heightMm: 400 }), round) === "גובה 40 ס״מ" && ownTableMeasureWords(t(), round) === "", "the packing list says it in centimetres");
+
+  // One typed height is one undo step; the same height again is no step; null takes the field away.
+  const doc: DesignDocumentContent = { calibration: { mmPerUnit: 1 }, tables: [t({ id: "a" }), t({ id: "b", number: 2 })], placements: [] };
+  let h = initHistory(doc);
+  h = dispatch(h, { type: "setTableHeight", id: "a", heightMm: 1050 });
+  assert(h.present.tables[0].heightMm === 1050 && h.present.tables[1].heightMm === undefined, "the height lands on THAT table only");
+  assert(dispatch(h, { type: "setTableHeight", id: "a", heightMm: 1050 }).past.length === h.past.length, "the same height again is no undo step");
+  h = dispatch(h, { type: "setTableHeight", id: "a", heightMm: null });
+  assert(!("heightMm" in h.present.tables[0]), "null takes the field away");
+  h = undo(undo(h));
+  assert(h.present.tables[0].heightMm === undefined && h.past.length === 0, "…and two undos are back where it started");
+  // A swap to another table keeps the height set for this event.
+  const retyped = apply({ ...doc, tables: [t({ id: "a", heightMm: 1050 })] }, { type: "retypeTable", id: "a", table: { type: "round", variantId: "table-round" } });
+  assert(retyped.tables[0].heightMm === 1050, "a table swapped for another keeps its own height");
+
+  // The packing list says the tables at their own height under their row — still one row, one count.
+  const byId = new Map(FIXTURE_PRODUCTS.map((p) => [p.id, p]));
+  const lookup = (v: string): ItemInfo | undefined => {
+    const p = byId.get(v);
+    return p ? { productName: p.name, variantLabel: p.name, categoryId: p.category, categoryLabel: p.category, categoryOrder: 0 } : undefined;
+  };
+  const three: DesignDocumentContent = { calibration: { mmPerUnit: 1 }, tables: [t({ id: "a", heightMm: 1050 }), t({ id: "b", heightMm: 1050 }), t({ id: "c" })], placements: [] };
+  const tableOwn = (x: DesignTable) => ownTableMeasureWords(x, x.variantId ? byId.get(x.variantId) : undefined);
+  const rows = packingList(three, lookup, undefined, undefined, undefined, tableOwn).flatMap((g) => g.rows);
+  const tr = rows.find((r) => r.variantId === "table-round");
+  assert(tr?.quantity === 3 && JSON.stringify(tr.own) === JSON.stringify([{ label: "גובה 105 ס״מ", quantity: 2 }]), `three round tables, two at 105, are one row of 3 that says the two (${JSON.stringify(tr?.own)})`);
 }
 
 assert(JSON.stringify(FIXTURE_PRODUCTS) === catalogBefore, "the catalog rows are exactly as they were: a copy's height and size never write the row");

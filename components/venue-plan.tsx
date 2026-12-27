@@ -419,6 +419,7 @@ export function RegionOutlineEditor({
   onSelectPart,
   gridMm = 1000,
   onCommit,
+  snapPoint,
 }: {
   boundary: Point[];
   /** The sides' bows, aligned to `boundary`. Absent = straight sides. */
@@ -441,7 +442,11 @@ export function RegionOutlineEditor({
   /** The canvas's grid, which a bow's depth is pulled to at the zoom's step. */
   gridMm?: number;
   onCommit: () => void;
+  /** Where a dragged point lands — the canvas's join points (ctx.join, EVE-155); `free` with Alt.
+   *  Absent = where the pointer is. */
+  snapPoint?: (raw: Point, free: boolean) => Point;
 }) {
+  const land = (p: Point, free: boolean) => (snapPoint ? snapPoint(p, free) : p);
   if (onBowSide || onCorner) {
     return (
       <ShapedOutlineHandles
@@ -457,6 +462,7 @@ export function RegionOutlineEditor({
         onSelectPart={onSelectPart}
         gridMm={gridMm}
         onCommit={onCommit}
+        land={land}
       />
     );
   }
@@ -482,7 +488,7 @@ export function RegionOutlineEditor({
         onMove: (ev) => {
           const start = clientToMm(d.x, d.y);
           const now = clientToMm(ev.clientX, ev.clientY);
-          onMovePoint(d.index, { x: d.from.x + now.x - start.x, y: d.from.y + now.y - start.y });
+          onMovePoint(d.index, land({ x: d.from.x + now.x - start.x, y: d.from.y + now.y - start.y }, ev.altKey));
         },
         onEnd: (_ev, moved) => {
           if (moved) onCommit();
@@ -560,6 +566,7 @@ function ShapedOutlineHandles({
   onSelectPart,
   gridMm,
   onCommit,
+  land,
 }: {
   shape: OutlineShape;
   mm: (px: number) => number;
@@ -573,6 +580,7 @@ function ShapedOutlineHandles({
   onSelectPart?: (part: OutlinePart | null) => void;
   gridMm: number;
   onCommit: () => void;
+  land: (p: Point, free: boolean) => Point;
 }) {
   const pts = shape.outline;
   const n = pts.length;
@@ -594,7 +602,7 @@ function ShapedOutlineHandles({
     startPointerGesture(e, {
       onMove: (ev) => {
         const now = clientToMm(ev.clientX, ev.clientY);
-        onMovePoint(i, { x: from.x + now.x - start.x, y: from.y + now.y - start.y });
+        onMovePoint(i, land({ x: from.x + now.x - start.x, y: from.y + now.y - start.y }, ev.altKey));
       },
       onEnd: (_ev, moved) => {
         if (moved) onCommit();
@@ -615,7 +623,7 @@ function ShapedOutlineHandles({
       },
       onMove: (ev) => {
         if (index < 0) return;
-        onMovePoint(index, clientToMm(ev.clientX, ev.clientY));
+        onMovePoint(index, land(clientToMm(ev.clientX, ev.clientY), ev.altKey));
       },
       onEnd: (_ev, moved) => {
         if (moved) onCommit();

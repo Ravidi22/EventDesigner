@@ -54,7 +54,8 @@ import { chairLookOf, type ChairLook } from "@/lib/catalog/chairs";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { vesselOf } from "@/lib/catalog/vessel";
 import { VesselMark } from "@/components/vessel-mark";
-import { tableAreaMm2 } from "@/lib/studio/geometry";
+import { endpointFromLengthAngle, tableAreaMm2 } from "@/lib/studio/geometry";
+import { CLOSE_PX, drawKey, EMPTY_ENTRY, entryAngle, entryKey, entryOpen, type TypedEntry } from "@/lib/studio/draw-keys";
 import { clampToTable, fromTableFrame, toTableFrame } from "@/lib/design-document/dressing";
 import { ClothDrape, DEFAULT_TONE, ItemSymbol, RugPattern, SeatChair, SofaCushions } from "@/components/item-symbol";
 import { DanceFloorPattern } from "@/components/dance-floor";
@@ -119,8 +120,10 @@ import { floorStack, type StackKind } from "@/lib/design-document/stacking";
 import { targetUnder, wallRuns } from "@/lib/studio/hang";
 import { hangCentreOf, hangPointOf, hangTargetsCache, overKeyOf, positionHungAt } from "./hang-targets";
 import { HangAxes, HangTies, type HangAxisGuide } from "./hang-ties";
-import { areaRefusal, closeAlong, reachesJoin, roomTargets, snapJoin, startTarget, tidyOutline, type JoinHit, type JoinRef, type JoinTarget } from "@/lib/studio/joins";
-import { JoinMarker } from "./join-marker";
+import { areaRefusal, closeAlong, landingOrder, lockOnto, reachesJoin, snapJoin, startTarget, tidyOutline, type JoinRef, type TargetHit } from "@/lib/studio/joins";
+import { sketchJoinTargets } from "@/lib/studio/sketch-joins";
+import { namedRoomTargets } from "@/lib/venues/join-targets";
+import { ShowJoin } from "@/components/join-marker";
 
 /** What the area pen draws, as its messages name it. */
 export type AreaSubject = "stage" | "rug";
@@ -128,12 +131,12 @@ const AREA_WORDS: Record<AreaSubject, { the: string; she: string; around: string
   stage: { the: "הבמה", she: "ת", around: "לבמה" },
   rug: { the: "השטיח", she: "", around: "לשטיח" },
 };
-/** Where the corners tool's next click lands, and — on a room's wall — the join it lands on
- *  (lib/studio/joins.ts, EVE-66), with the drawing's start as a ref on that same room. */
-type AreaLanding = { p: Point; hit: (JoinHit & { target: JoinTarget }) | null; start?: JoinRef };
+/** Where the corners tool's next click lands, and the join point it lands on (lib/studio/joins.ts,
+ *  EVE-66, EVE-155) — with the drawing's start as a ref on that same room when it lands on the room
+ *  the drawing started on. */
+type AreaLanding = { p: Point; hit: TargetHit | null; start?: JoinRef };
 const roundAll = (pts: readonly Point[]) => pts.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
 /** The pill under the pointer while it is on a room's wall (EVE-66 D7). */
-const JOIN_WORDS: Record<JoinHit["mark"], string> = { corner: "פינה", middle: "אמצע הקיר", side: "על הקיר" };
 
 // The studio's design surface — the app's one canvas (components/plan-canvas.tsx) with the design
 // document drawn into its layers.
@@ -1081,7 +1084,9 @@ export function CanvasStage({
   const [areaStart, setAreaStart] = useState<JoinRef | null>(null);
   const [closeFlip, setCloseFlip] = useState(false);
   /** A length being typed, in cm — "340" then Enter lays the next side 3.40m along the pointer. */
-  const [areaTyped, setAreaTyped] = useState("");
+  // A side typed while drawing (spec §6): its length, Tab, its angle (lib/studio/draw-keys.ts).
+  const [areaEntry, setAreaEntry] = useState<TypedEntry>(EMPTY_ENTRY);
+  const areaTyped = areaEntry.length;
   const areaCtx = useRef<CanvasLayerContext | null>(null);
   /** The venue's walls as polylines in the room — what a stage being drawn or reshaped may not cross. */
   const walls = useMemo(() => wallPolylines(plan.structure), [plan.structure]);
@@ -1089,8 +1094,12 @@ export function CanvasStage({
    *  floor thing is held against during a drag, a drop and a click-to-place. Per venue, not per
    *  frame: the walls are the property's and a sketch never moves them. */
   const wallObstacles = useMemo(() => wallSolids(walls, doorOpenings(plan.structure)), [walls, plan.structure]);
-  /** The venue's walled rooms, as the corners tool's join targets (lib/studio/joins.ts, EVE-66). */
-  const rooms = useMemo(() => roomTargets(plan.structure), [plan.structure]);
+  /** The venue's walled rooms, named by their zones — what a drawing started on a wall closes along
+   *  (lib/studio/joins.ts, EVE-66). */
+  const rooms = useMemo(() => namedRoomTargets(plan.structure, plan.all), [plan.structure, plan.all]);
+  /** Every drawing a point lands on (lib/studio/sketch-joins.ts, EVE-155): the rooms, loose walls and
+   *  zones, the features as this event arranged them, the stages. Cached per source object. */
+  const joinTargetsNow = useCallback(() => sketchJoinTargets(plan.structure, structure, doc.placements, plan.all), [plan.structure, structure, doc.placements, plan.all]);
   const finishArea = useCallback(
     /** `along`: the outline closed ALONG a room's walls (closeAlong) — taken as it is. */
     (pts: Point[], along?: { outline: Point[]; smooth: number[] }) => {
@@ -1116,7 +1125,7 @@ export function CanvasStage({
       areaCtx.current?.endSnap();
       setAreaPts([]);
       setAreaCursor(null);
-      setAreaTyped("");
+      setAreaEntry(EMPTY_ENTRY);
       setAreaStart(null);
       setCloseFlip(false);
       onArea(clean, smooth.length ? smooth : undefined);
@@ -1133,7 +1142,7 @@ export function CanvasStage({
     setWasDrawing(`${drawArea}|${areaShape}`);
     setAreaPts([]);
     setAreaCursor(null);
-    setAreaTyped("");
+    setAreaEntry(EMPTY_ENTRY);
     setRoundDraft(null);
     setAreaStart(null);
     setCloseFlip(false);
@@ -1144,19 +1153,24 @@ export function CanvasStage({
    *  the FIRST side (laterSideLock), and all to whole 10cm (lib/studio/stage-draw.ts) — unless the
    *  snap found a wall or an item edge right on that line, in which case it ends exactly there. Alt
    *  draws freely. Near the first corner, it closes. */
-  const nextCorner = (ctx: CanvasLayerContext, clientX: number, clientY: number, free: boolean, typedMm?: number): Point => {
+  const nextCorner = (ctx: CanvasLayerContext, clientX: number, clientY: number, free: boolean, typedMm?: number, angleDeg?: number): Point => {
     const raw = ctx.clientToMm(clientX, clientY);
     const snapped = ctx.snap(raw, { boxes: alignTo.map((m) => m.box) });
     const last = areaPts[areaPts.length - 1];
     if (!last) return { x: Math.round(snapped.x), y: Math.round(snapped.y) };
     const first = areaPts[0];
-    if (!typedMm && areaPts.length >= 3 && Math.hypot(raw.x - first.x, raw.y - first.y) < ctx.mm(10)) return first;
+    if (!typedMm && angleDeg === undefined && areaPts.length >= 3 && Math.hypot(raw.x - first.x, raw.y - first.y) < ctx.mm(CLOSE_PX)) return first;
     const ref = areaPts.length >= 2 ? laterSideLock(first, areaPts[1]) : firstSideLock(first);
-    const c = constrainNext(last, raw, ref, {
-      free,
-      typedMm,
-      snapLength: areaLengthSnap ? (mm) => areaLengthSnap(mm, { magnetMm: ctx.mm(8), gridMm: 100 }) : undefined,
-    });
+    // A typed angle (Tab, spec §6) sets the side's direction outright; its length is the typed one, or
+    // the pointer's distance.
+    const aimed = angleDeg !== undefined ? endpointFromLengthAngle(last, typedMm ?? Math.hypot(raw.x - last.x, raw.y - last.y), angleDeg) : null;
+    const c = aimed
+      ? { x: Math.round(aimed.x), y: Math.round(aimed.y) }
+      : constrainNext(last, raw, ref, {
+          free,
+          typedMm,
+          snapLength: areaLengthSnap ? (mm) => areaLengthSnap(mm, { magnetMm: ctx.mm(8), gridMm: 100 }) : undefined,
+        });
     // A side never crosses a wall: it stops on the first one in its way (lib/studio/wall-clip.ts) —
     // a typed length and an Alt-drawn side too; a stage through a wall is never meant. Once the
     // corners so far enclose an area, its sign says which side of this side the stage is on, and a
@@ -1165,7 +1179,7 @@ export function CanvasStage({
     const enclosed = areaPts.length >= 2 ? signedArea([...areaPts, c]) : 0;
     const inside = enclosed > 0 ? 1 : enclosed < 0 ? -1 : undefined;
     const inRoom = (q: Point) => (walls.length ? clipToWalls(last, q, walls, inside) : q);
-    if (free || typedMm) return inRoom(c);
+    if (free || typedMm || aimed) return inRoom(c);
     const len = Math.hypot(c.x - last.x, c.y - last.y) || 1;
     const u = { x: (c.x - last.x) / len, y: (c.y - last.y) / len };
     const moved = Math.hypot(snapped.x - raw.x, snapped.y - raw.y) > 0.5;
@@ -1173,27 +1187,37 @@ export function CanvasStage({
     const off = Math.abs((snapped.x - last.x) * u.y - (snapped.y - last.y) * u.x);
     return inRoom(moved && along > 0 && off < ctx.mm(10) ? { x: Math.round(last.x + u.x * along), y: Math.round(last.y + u.y * along) } : c);
   };
-  /** Where a click of the corners tool lands: nextCorner — unless the pointer is on a room's wall
-   *  (lib/studio/joins.ts, EVE-66), then exactly on it: a corner, a wall's middle, anywhere on the
-   *  wall (10 / 10 / 6 screen px — spec DECIDE 1). The first corner may land on any room; a later one
-   *  only on the room the drawing started in (startTarget — which also carries the start onto that
-   *  room's outline), and none when it did not start on a wall. Never for a level (drawn in its
-   *  stage's frame, D6) and never with Alt. */
+  /** Where a click of the corners tool lands: nextCorner — unless the pointer is on a join point
+   *  (lib/studio/joins.ts, EVE-66, EVE-155), then exactly on it: a corner, a side's middle or a round
+   *  shape's quarter point, anywhere on a side (10 / 10 / 6 screen px — spec DECIDE 1). The room the
+   *  drawing STARTED on comes first (startTarget — which also carries the start onto that room's
+   *  outline): its hit is what the close along it needs (DECIDE 18, landingOrder); then every other
+   *  drawing (ctx.join: rooms, loose walls, zones, features, the other stages). A side met under the
+   *  45° steps is met where the held side crosses it (Q6). Never for a level (drawn in its stage's
+   *  frame, D6) and never with Alt. */
   const landAt = (ctx: CanvasLayerContext, clientX: number, clientY: number, free: boolean): AreaLanding => {
     const p = nextCorner(ctx, clientX, clientY, free);
-    if (free || areaRefDeg !== undefined || !rooms.length) return { p, hit: null };
+    if (free || areaRefDeg !== undefined) return { p, hit: null };
     const started = areaPts.length && areaStart ? startTarget(rooms, areaStart, areaPts[1] ?? p) : null;
-    if (areaPts.length && !started) return { p, hit: null };
-    const targets = started ? [started.target] : rooms;
     const raw = ctx.clientToMm(clientX, clientY);
-    const reach = { markMm: ctx.mm(10), sideMm: ctx.mm(6) };
-    const hit = snapJoin(raw, targets, reach) ?? (areaPts.length ? snapJoin(p, targets, reach) : null);
-    if (!hit) return { p, hit: null };
+    const reach = ctx.joinReach();
+    const ask = (q: Point) => landingOrder(started ? snapJoin(q, [started.target], reach) : null, ctx.join(q, { paint: false }));
+    const atRaw = ask(raw);
+    const found = atRaw ?? (areaPts.length ? ask(p) : null);
+    if (!found) return { p, hit: null };
+    const last = areaPts[areaPts.length - 1];
+    const held = last ? lockOnto(found, last, p, atRaw ? raw : p, reach.markMm) : null;
+    // Moved onto the held line's crossing: the ref is re-read there, so a close along the room cuts
+    // its border at the point drawn.
+    const hit = held ? (snapJoin(held, [found.target], { markMm: 0.5, sideMm: 0.5 }) ?? found) : found;
     const at = { x: Math.round(hit.p.x), y: Math.round(hit.p.y) };
     // A side that would pass THROUGH a partition to reach the wall beyond is no landing — nextCorner's
     // point stops at the partition. The wall it lands on never stops it, at any slant (reachesJoin).
     if (!reachesJoin(areaPts, at, walls)) return { p, hit: null };
-    return { p: at, hit, ...(started ? { start: started.ref } : {}) };
+    // No alignment guide while a join holds (the plan's rule) — nextCorner's snap lit them. The
+    // marker stays lit (guidesOff, not endSnap): ShowJoin repaints it only after the render.
+    ctx.guidesOff();
+    return { p: at, hit, ...(started && hit.target.id === started.target.id ? { start: started.ref } : {}) };
   };
   /** The close along the started room a click on this landing would make — null when it would not
    *  close (not on that room, back on the first corner, or no corner off the walls yet: D3), and when
@@ -1293,7 +1317,7 @@ export function CanvasStage({
   /** A click (or Enter) of the round tool: the next point, or the shape it finishes. */
   const roundStep = (ctx: CanvasLayerContext, clientX: number, clientY: number, free: boolean, square: boolean, typedMm?: number) => {
     const r = roundAt(ctx, clientX, clientY, free, square, typedMm);
-    setAreaTyped("");
+    setAreaEntry(EMPTY_ENTRY);
     const finishing = areaShape === "half" ? areaPts.length === 2 : areaPts.length === 1;
     if (finishing) {
       if (!r.shape) return;
@@ -1322,8 +1346,31 @@ export function CanvasStage({
       // handler, which only blurs the field (lib/keyboard.ts escapeLeavesField); the next one is the
       // tool's.
       if (isTypingTarget() || keyIsDialogs(e)) return;
-      if (/^[0-9.]$/.test(e.key) && areaPts.length > 0) {
-        setAreaTyped((t) => (t.length < 6 ? t + e.key : t));
+      // The contract (spec §6, lib/studio/draw-keys.ts): Escape drops the digits, then the corners,
+      // then the tool; Backspace and Ctrl+Z take the last corner (a character of the digits first).
+      const act = drawKey(e, { typed: entryOpen(areaEntry), points: areaPts.length });
+      // The typed side: digits, and in the corners tool Tab between its length and its angle (a round
+      // shape has no angle to type — its Tab stays the page's).
+      const typing = areaPts.length > 0 && !e.ctrlKey && !e.metaKey && !e.altKey && (areaShape === "corners" || e.key !== "Tab") ? entryKey(areaEntry, e.key) : null;
+      if (act === "dropDigits") setAreaEntry(EMPTY_ENTRY);
+      else if (act === "dropDrawing") {
+        areaCtx.current?.endSnap();
+        setAreaPts([]);
+        setAreaStart(null);
+        setCloseFlip(false);
+        setRoundDraft(null);
+      } else if (act === "dropTool") {
+        areaCtx.current?.endSnap();
+        onCancelArea();
+      } else if (act === "removeLast") {
+        // The first corner going takes the join it started on with it; any corner going takes the
+        // flip — the next close shown starts from the short way round again.
+        if (areaPts.length <= 1) setAreaStart(null);
+        setCloseFlip(false);
+        setAreaPts((p) => p.slice(0, -1));
+        setRoundDraft(null);
+      } else if (typing) {
+        setAreaEntry(typing);
       } else if (e.key === "Enter" && areaShape !== "corners") {
         // Centimetres, or metres for a number no stage is in centimetres ("5.5") — the same reading
         // as a side's typed length (lib/studio/stage-draw.ts typedSideLength), said as it is typed.
@@ -1332,22 +1379,17 @@ export function CanvasStage({
         if (at && areaCtx.current) roundStep(areaCtx.current, at.x, at.y, at.alt, !!at.shift, typed?.mm);
       } else if (e.key === "Enter") {
         const typed = typedSideLength(areaTyped);
+        const angle = entryAngle(areaEntry);
         const at = areaPointer.current;
-        if (typed && at && areaCtx.current) {
-          const p = nextCorner(areaCtx.current, at.x, at.y, at.alt, typed.mm);
+        if ((typed || angle !== null) && at && areaCtx.current) {
+          const p = nextCorner(areaCtx.current, at.x, at.y, at.alt, typed?.mm, angle ?? undefined);
           setAreaPts((cur) => [...cur, p]);
-          setAreaTyped("");
+          setAreaEntry(EMPTY_ENTRY);
           setCloseFlip(false);
         } else {
           // What the preview shows is what Enter makes: the close along the walls when the pointer is
           // on the started room's wall, else the straight closing side (EVE-66).
           finishArea(areaPts, closeFor(areaCursor) ?? undefined);
-        }
-      } else if (e.key === "Escape") {
-        if (areaTyped) setAreaTyped("");
-        else {
-          areaCtx.current?.endSnap();
-          onCancelArea();
         }
       } else if (e.key === "Tab" && areaShape === "corners" && (closeFor(areaCursor) || closeFor(areaCursor, !closeFlip))) {
         // The close along the room takes the other way round (EVE-66 D2) — only while one is shown
@@ -1355,10 +1397,12 @@ export function CanvasStage({
         // partition in it — and Tab must still bring the other back); otherwise Tab is the page's.
         setCloseFlip((f) => !f);
       } else if (e.key === "Backspace" || e.key === "Delete") {
-        if (areaTyped) setAreaTyped((t) => t.slice(0, -1));
-        else {
-          // The first corner going takes the join it started on with it; any corner going takes
-          // the flip — the next close shown starts from the short way round again.
+        // Every Backspace and Delete is the tool's while it is armed, even with nothing left to take
+        // (PR #174 review): the studio's own handler would read one as "delete the selection", and
+        // the selection is often what is being drawn on (a level on the selected stage, a rug's
+        // outline). Delete is Backspace here, as it always was.
+        if (entryOpen(areaEntry)) setAreaEntry(entryKey(areaEntry, "Backspace") ?? EMPTY_ENTRY);
+        else if (areaPts.length) {
           if (areaPts.length <= 1) setAreaStart(null);
           setCloseFlip(false);
           setAreaPts((p) => p.slice(0, -1));
@@ -1372,7 +1416,7 @@ export function CanvasStage({
     return () => window.removeEventListener("keydown", onKey, true);
     // nextCorner and roundStep read areaPts, closeFor areaPts, areaCursor and closeFlip — all in the list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawArea, areaShape, areaPts, areaTyped, areaCursor, closeFlip, finishArea, onCancelArea]);
+  }, [drawArea, areaShape, areaPts, areaEntry, areaCursor, closeFlip, finishArea, onCancelArea]);
 
   /** What the tape can pick up whole — everything on a visible plane that has a place of its own on
    *  the floor, as the outline it is drawn with (./plan-geometry.ts). A drape is on it though it is
@@ -2464,6 +2508,7 @@ export function CanvasStage({
       onMoveWallHandle={() => {}}
       graph={plan.structure}
       focus={focus}
+      joinTargets={joinTargetsNow}
       measureTargets={measureTargets}
       measureTargetById={measureTargetById}
       // The middle that matters is the event's — the zones it is held in, or the one the eye is on —
@@ -3067,6 +3112,8 @@ export function CanvasStage({
               snap={shapingSnap ?? undefined}
               wallDistance={(q) => nearestWall(plan.structure, q)?.distanceMm ?? Infinity}
               walls={walls}
+              // A corner lands on the other drawings' join points, never on this stage's own.
+              join={(raw, free) => ctx.join(raw, { free, skip: shapingStage.id })?.p ?? null}
               onBegin={() => {
                 shapingFrom.current = shapingStage;
               }}
@@ -3261,7 +3308,7 @@ export function CanvasStage({
                 clothDraw.kind === "sail"
                   ? (raw, free) => {
                       const tie = clothTies.snap(raw, ctx.mm(TIE_SNAP_PX), free);
-                      return { p: tie.p, tied: tie.to.kind !== "post" };
+                      return { p: tie.p, tied: tie.to.kind !== "post", hit: tie.hit ?? null };
                     }
                   : clothDraw.kind === "run"
                     ? (raw, free) => clothTies.swagEnd(raw, ctx.mm(TIE_SNAP_PX), free)
@@ -3383,7 +3430,7 @@ export function CanvasStage({
             (() => {
               areaCtx.current = ctx;
               const pts = areaCursor ? [...areaPts, areaCursor.p] : areaPts;
-              const closeR = ctx.mm(10);
+              const closeR = ctx.mm(CLOSE_PX);
               const track = (e: React.PointerEvent | React.MouseEvent) => {
                 areaPointer.current = { x: e.clientX, y: e.clientY, alt: e.altKey };
                 return landAt(ctx, e.clientX, e.clientY, e.altKey);
@@ -3399,7 +3446,9 @@ export function CanvasStage({
                 const L = Math.hypot(b.x - a.x, b.y - a.y);
                 if (L < 1) return null;
                 const live = i === pts.length - 2 && !!areaCursor;
-                const text = live && areaTyped ? `${areaTyped} ${typedSideLength(areaTyped)?.metres ? "מ׳" : "ס״מ"}` : `${(L / 1000).toFixed(2)} מ׳`;
+                // What is typed, as it is typed: the length in its unit, and after Tab the angle (spec §6).
+                const typedText = [areaTyped ? `${areaTyped} ${typedSideLength(areaTyped)?.metres ? "מ׳" : "ס״מ"}` : "", areaEntry.field === "angle" || areaEntry.angle ? `${areaEntry.angle}°` : ""].filter(Boolean).join(" · ");
+                const text = live && typedText ? typedText : `${(L / 1000).toFixed(2)} מ׳`;
                 const n = { x: -(b.y - a.y) / L, y: (b.x - a.x) / L };
                 const at = { x: (a.x + b.x) / 2 + n.x * ctx.mm(14), y: (a.y + b.y) / 2 + n.y * ctx.mm(14) };
                 const w = font * (text.length * 0.62 + 1.2);
@@ -3443,8 +3492,12 @@ export function CanvasStage({
                       const last = areaPts[areaPts.length - 1];
                       const raw = ctx.clientToMm(e.clientX, e.clientY);
                       if (last && Math.hypot(raw.x - last.x, raw.y - last.y) < ctx.mm(6)) return;
-                      setAreaTyped("");
+                      setAreaEntry(EMPTY_ENTRY);
                       setCloseFlip(false);
+                      // Kept whatever won the first landing: a stage, a rug or a zone met where it
+                      // touches a wall wins over the room's side, yet the drawing still closes along
+                      // the room (EVE-66). startTarget keeps only rooms whose border passes within
+                      // 1 mm of the point, so a start away from every wall closes along nothing.
                       if (!areaPts.length) setAreaStart(land.hit?.ref ?? null);
                       setAreaPts((cur) => [...cur, p]);
                     }}
@@ -3475,7 +3528,10 @@ export function CanvasStage({
                     />
                   ))}
                   {labels}
-                  {hit && <JoinMarker at={hit.p} mark={hit.mark} text={along ? `${JOIN_WORDS[hit.mark]} · Tab להפוך` : JOIN_WORDS[hit.mark]} ctx={ctx} />}
+                  {/* The canvas's one join marker, over everything (components/join-marker.tsx). Its
+                      "Tab להפוך" only while Tab flips: with digits typed, Tab is the box's and goes
+                      to the angle (entryKey), which the side's pill shows as it is typed (EVE-204). */}
+                  <ShowJoin show={ctx.showJoin} hit={hit ?? null} note={hit && along && !entryOpen(areaEntry) ? "Tab להפוך" : undefined} />
                 </g>
               );
             })()}
@@ -3731,6 +3787,8 @@ export function CanvasStage({
                       snap={areaLengthSnap ? (mm, magnetMm) => areaLengthSnap(mm, { magnetMm }) : undefined}
                       wallDistance={(q) => nearestWall(plan.structure, q)?.distanceMm ?? Infinity}
                       walls={walls}
+                      // Not a level's: it is drawn in its stage's frame (EVE-66 D6).
+                      join={areaRefDeg === undefined ? (raw, free) => ctx.join(raw, { free })?.p ?? null : undefined}
                       onChange={(next) => onAreaReshape(next, areaPreview.front)}
                       onSplit={(i) => {
                         const r = splitSide(poly, areaPreview.front, i);
@@ -4070,6 +4128,16 @@ const CarpetNode = memo(function CarpetNode({
   const halfW = size.widthMm / 2;
   const halfD = size.depthMm / 2;
   const rot = placement.rotation || 0;
+  // MIRRORED (Placement.mirrored, EVE-184): its SHAPE is drawn turned over — a half-moon's curve on the
+  // other side, as the 3D room and the printed map draw it — and its pictures (its surface, its print)
+  // are turned back inside so they read as printed. Everything it stores stays in its own unmirrored
+  // frame: a grip is drawn at `own(q)` and a pointer read back through `toOwn`.
+  const flip = !!placement.mirrored;
+  const own = (q: Point): Point => ({ x: x + (flip ? -q.x : q.x), y: y + q.y });
+  const toOwn = (client: Point, centre: Point): Point => {
+    const local = toLocalFrame(client, centre, rot);
+    return flip ? { x: -local.x, y: local.y } : local;
+  };
   // A carpet laid to an OUTLINE — over a surface or a stage, or let go from one (lib/studio/cover.ts):
   // that shape, its holes cut, centred on its box; no bows or rounded corners of its own (those are a
   // rectangle's), and while it is laid OVER something no grip at all — its caller passes `locked`.
@@ -4119,6 +4187,7 @@ const CarpetNode = memo(function CarpetNode({
 
   return (
     <g transform={rot ? `rotate(${rot} ${x} ${y})` : undefined}>
+      <g transform={flip ? `translate(${x} ${y}) ${MIRROR_TRANSFORM} translate(${-x} ${-y})` : undefined}>
       {carpet ? (
         <path {...shape} transform={`translate(${x} ${y})`} d={carpetPathD(carpet)} fillRule="evenodd" />
       ) : bowed ? (
@@ -4131,7 +4200,7 @@ const CarpetNode = memo(function CarpetNode({
           border and the handles. */}
       {anySurface(rugLook) && (
         <g transform={`translate(${x + (bowed?.centre.x ?? 0)} ${y + (bowed?.centre.y ?? 0)})`} className="pointer-events-none">
-          <ItemSurface appearance={rugLook} footprint={carpetFp ?? bowed?.footprint ?? { kind: "rect", widthMm: size.widthMm, depthMm: size.depthMm }} color={r?.swatch ?? r?.product.appearance?.style?.fill} seed={placement.id} />
+          <ItemSurface appearance={rugLook} footprint={carpetFp ?? bowed?.footprint ?? { kind: "rect", widthMm: size.widthMm, depthMm: size.depthMm }} color={r?.swatch ?? r?.product.appearance?.style?.fill} seed={placement.id} mirrored={flip} />
         </g>
       )}
       {/* A rug's border and fringe — the two things that make a rectangle on the floor a rug. On a
@@ -4146,13 +4215,22 @@ const CarpetNode = memo(function CarpetNode({
       {/* Its PRINT (EVE-129): the picture over the fill and the contour, cut to the rug. */}
       {print && printClipTo && (
         <g transform={`translate(${x} ${y})`}>
-          <RugPrintImage print={print} clip={printClipTo} outlined={selected} />
+          <RugPrintImage print={print} clip={printClipTo} outlined={selected} mirrored={flip} />
         </g>
       )}
+      {/* A dance floor (lib/catalog/dance-floor.ts): its panels over its fill, cut to its outline —
+          bowed, rounded, or laid over a surface or a stage with its holes. Its row's picture switch
+          (MapAppearance.symbol) brings back the plain fill, as the card shows. */}
+      {r?.product.category === "dance-floors" && r.product.appearance?.symbol !== false && (
+        <g transform={`translate(${x} ${y})`}>
+          <DanceFloorPattern w={size.widthMm} h={size.depthMm} shape={rugShape} footprint={carpetFp} holes={carpet?.holes} tone={swatchOf(r, style.fill)} />
+        </g>
+      )}
+      </g>
       {/* …moved by the grip at its middle, held on the rug (holdOnRug). */}
       {selected && !locked && onPrint && print && (
         <circle
-          cx={x + print.xMm}
+          cx={own({ x: print.xMm, y: print.yMm }).x}
           cy={y + print.yMm}
           r={ctx.mm(6)}
           fill="var(--color-canvas)"
@@ -4167,10 +4245,10 @@ const CarpetNode = memo(function CarpetNode({
             e.stopPropagation();
             drag.onPress(false);
             const centre = { x, y };
-            const from = toLocalFrame(ctx.clientToMm(e.clientX, e.clientY), centre, rot);
+            const from = toOwn(ctx.clientToMm(e.clientX, e.clientY), centre);
             startPointerGesture(e, {
               onMove: (ev) => {
-                const local = toLocalFrame(ctx.clientToMm(ev.clientX, ev.clientY), centre, rot);
+                const local = toOwn(ctx.clientToMm(ev.clientX, ev.clientY), centre);
                 onPrint(placement.id, holdOnRug({ ...print, xMm: Math.round(print.xMm + local.x - from.x), yMm: Math.round(print.yMm + local.y - from.y) }, printClipOf(placement, size)));
               },
               onEnd: (_ev, moved) => {
@@ -4180,13 +4258,13 @@ const CarpetNode = memo(function CarpetNode({
           }}
           onKeyDown={(e) => {
             // The sketch's own arrow step (lib/studio/nudge.ts: 10cm, Shift 50cm, Alt 1cm) in SCREEN
-            // direction, turned into the rug's frame — the print moves, not the rug.
+            // direction, turned into the rug's frame (and back across a mirror) — the print moves, not the rug.
             const d = arrowDelta(e);
             if (!d) return;
             e.preventDefault();
             e.stopPropagation();
             const t = (-rot * Math.PI) / 180;
-            const dx = d.dx * Math.cos(t) - d.dy * Math.sin(t);
+            const dx = (flip ? -1 : 1) * (d.dx * Math.cos(t) - d.dy * Math.sin(t));
             const dy = d.dx * Math.sin(t) + d.dy * Math.cos(t);
             onPrint(placement.id, holdOnRug({ ...print, xMm: Math.round(print.xMm + dx), yMm: Math.round(print.yMm + dy) }, printClipOf(placement, size)));
             onEndResize();
@@ -4194,21 +4272,12 @@ const CarpetNode = memo(function CarpetNode({
           onClick={(e) => e.stopPropagation()}
         />
       )}
-      {/* A dance floor (lib/catalog/dance-floor.ts): its panels over its fill, cut to its outline —
-          bowed, rounded, or laid over a surface or a stage with its holes. Its row's picture switch
-          (MapAppearance.symbol) brings back the plain fill, as the card shows. */}
-      {r?.product.category === "dance-floors" && r.product.appearance?.symbol !== false && (
-        <g transform={`translate(${x} ${y})`}>
-          <DanceFloorPattern w={size.widthMm} h={size.depthMm} shape={rugShape} footprint={carpetFp} holes={carpet?.holes} tone={swatchOf(r, style.fill)} />
-        </g>
-      )}
       {/* The middle of each side: pull it and the side curves, like the shape canvas's diamond. A
           double-click straightens that side again. */}
       {selected && !locked &&
         onBow && !carpet &&
         [0, 1, 2, 3].map((side) => {
-          const h = bowHandle(size.widthMm, size.depthMm, rugShape, side);
-          const at = { x: x + h.x, y: y + h.y };
+          const at = own(bowHandle(size.widthMm, size.depthMm, rugShape, side));
           return (
             <g
               key={side}
@@ -4223,7 +4292,7 @@ const CarpetNode = memo(function CarpetNode({
                 const centre = { x, y };
                 startPointerGesture(e, {
                   onMove: (ev) => {
-                    const local = toLocalFrame(ctx.clientToMm(ev.clientX, ev.clientY), centre, rot);
+                    const local = toOwn(ctx.clientToMm(ev.clientX, ev.clientY), centre);
                     onBow(placement.id, withBow(bows, side, bowFromPoint(size.widthMm, size.depthMm, side, local)) ?? null);
                   },
                   onEnd: (_ev, moved) => {
@@ -4263,8 +4332,8 @@ const CarpetNode = memo(function CarpetNode({
           const n = carpet.outline.length;
           const b = carpet.outline[(side + 1) % n];
           const curve = carpet.edgeCurves?.[side] ?? null;
-          const h = edgeMidpoint(a, b, curve);
-          const at = { x: x + h.x, y: y + h.y };
+          const at = own(edgeMidpoint(a, b, curve));
+          // In its own frame, so a mirrored rug stays mirrored (setPlacementOutline `ownFrame`).
           const write = (next: EdgeCurve | null) => {
             const edgeCurves = carpet.outline.map((_, i) => (i === side ? next : (carpet.edgeCurves?.[i] ?? null)));
             onOutline(placement.id, { outline: carpet.outline, edgeCurves, ...(carpet.holes.length ? { holes: carpet.holes } : {}) }, { x, y }, rot);
@@ -4283,7 +4352,7 @@ const CarpetNode = memo(function CarpetNode({
                 const centre = { x, y };
                 startPointerGesture(e, {
                   onMove: (ev) => {
-                    const local = toLocalFrame(ctx.clientToMm(ev.clientX, ev.clientY), centre, rot);
+                    const local = toOwn(ctx.clientToMm(ev.clientX, ev.clientY), centre);
                     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
                     write(Math.hypot(local.x - mid.x, local.y - mid.y) < ctx.mm(4) ? null : bulgeToCurve(a, b, local));
                   },
@@ -4326,7 +4395,7 @@ const CarpetNode = memo(function CarpetNode({
           const inset = ctx.mm(14);
           const g = inwardOf(i);
           const h = cornerHandle(size.widthMm, size.depthMm, corners, i);
-          const at = { x: x + h.x + g.x * inset, y: y + h.y + g.y * inset };
+          const at = own({ x: h.x + g.x * inset, y: h.y + g.y * inset });
           const rounded = !!corners?.[i];
           return (
             <circle
@@ -4348,7 +4417,7 @@ const CarpetNode = memo(function CarpetNode({
                 const centre = { x, y };
                 startPointerGesture(e, {
                   onMove: (ev) => {
-                    const local = toLocalFrame(ctx.clientToMm(ev.clientX, ev.clientY), centre, rot);
+                    const local = toOwn(ctx.clientToMm(ev.clientX, ev.clientY), centre);
                     const r = cornerFromPoint(size.widthMm, size.depthMm, i, local, inset);
                     onCorner(placement.id, withCorner(corners, ev.altKey ? "all" : i, r) ?? null);
                   },
@@ -4370,7 +4439,7 @@ const CarpetNode = memo(function CarpetNode({
         })}
       {selected && !locked &&
         CORNERS.map(([sx, sy]) => {
-          const corner = { x: x + sx * halfW, y: y + sy * halfD };
+          const corner = own({ x: sx * halfW, y: sy * halfD });
           return (
             <rect
               key={`${sx},${sy}`}
@@ -4382,7 +4451,7 @@ const CarpetNode = memo(function CarpetNode({
               stroke="var(--color-accent)"
               strokeWidth={2.5}
               vectorEffect="non-scaling-stroke"
-              className={(sx === sy ? "cursor-nwse-resize" : "cursor-nesw-resize") + " touch-none focus:outline-none"}
+              className={((flip ? -sx : sx) === sy ? "cursor-nwse-resize" : "cursor-nesw-resize") + " touch-none focus:outline-none"}
               tabIndex={0}
               role="button"
               aria-label="פינה - גרירה לשינוי הגודל"
@@ -4397,12 +4466,12 @@ const CarpetNode = memo(function CarpetNode({
                   onMove: (ev) => {
                     // Work in the carpet's own frame so a rotated one still stretches along its edges
                     // rather than along the world axes.
-                    const local = toLocalFrame(ctx.clientToMm(ev.clientX, ev.clientY), centre, rot);
+                    const local = toOwn(ctx.clientToMm(ev.clientX, ev.clientY), centre);
                     let widthMm = Math.max(MIN_CARPET_MM, Math.abs(local.x - fixed.x));
                     let depthMm = Math.max(MIN_CARPET_MM, Math.abs(local.y - fixed.y));
                     if (form === "round") widthMm = depthMm = Math.max(widthMm, depthMm);
                     const centreLocal = { x: fixed.x + (sx * widthMm) / 2, y: fixed.y + (sy * depthMm) / 2 };
-                    onResize(placement.id, { widthMm: Math.round(widthMm), depthMm: Math.round(depthMm) }, fromLocalFrame(centreLocal, centre, rot));
+                    onResize(placement.id, { widthMm: Math.round(widthMm), depthMm: Math.round(depthMm) }, fromLocalFrame({ x: flip ? -centreLocal.x : centreLocal.x, y: centreLocal.y }, centre, rot));
                   },
                   onEnd: (_ev, moved) => {
                     if (moved) onEndResize();
@@ -4799,7 +4868,7 @@ const TableNode = memo(function TableNode({
       {tableSurface && (
         <>
           <g className="pointer-events-none">
-            <ItemSurface appearance={tableSurface} footprint={footprint} color={table.style?.fill ?? tableProduct?.appearance?.style?.fill} seed={table.id} />
+            <ItemSurface appearance={tableSurface} footprint={footprint} color={table.style?.fill ?? tableProduct?.appearance?.style?.fill} seed={table.id} mirrored={table.mirrored} />
           </g>
           {/* Selected, the whole edge says so; at rest a shape with a line of its own keeps it. */}
           {(() => {
@@ -5718,7 +5787,7 @@ function PlacementNodeView({
       {surfaced && (
         <>
           <g className="pointer-events-none">
-            <ItemSurface appearance={look} footprint={footprint} color={own} seed={placement.id} />
+            <ItemSurface appearance={look} footprint={footprint} color={own} seed={placement.id} mirrored={placement.mirrored} />
           </g>
           {(() => {
             const edged = selected ? footprint : edgeFootprint(look, footprint);
@@ -6419,6 +6488,7 @@ function OutlineHandles({
   onBegin,
   onEnd,
   onRefused,
+  join,
 }: {
   outline: Point[];
   refDeg: number;
@@ -6443,6 +6513,9 @@ function OutlineHandles({
   onEnd?: () => void;
   /** Why a grip held or a typed figure was refused, in words (the studio's hint). */
   onRefused?: (why: string) => void;
+  /** Where a dragged corner lands on another drawing's join point, in the ROOM (ctx.join, EVE-155):
+   *  there exactly, past the deck lengths — the refusals still judge the outline. Null = none. */
+  join?: (raw: Point, free: boolean) => Point | null;
 }) {
   const start = useRef<{ outline: Point[]; fromRoom: (q: Point) => Point } | null>(null);
   /** The grip being dragged has already said why it holds — once a gesture, never once a frame. */
@@ -6732,7 +6805,19 @@ function OutlineHandles({
             aria-label={onRemove ? "פינת הבמה - גרירה מזיזה אותה (Shift שומר על זוויות ישרות), לחיצה כפולה מוחקת אותה" : "פינת הבמה - גרירה מזיזה אותה (Shift שומר על זוויות ישרות)"}
             onPointerDown={(e) =>
               grab(e, (ev, was) => {
-                const q = was.fromRoom(ctx.clientToMm(ev.clientX, ev.clientY));
+                const raw = ctx.clientToMm(ev.clientX, ev.clientY);
+                // Shift keeps the right angles, which a join would break: it wins, and the marker
+                // goes out (a free join paints none).
+                const on = join ? join(raw, ev.altKey || ev.shiftKey) : null;
+                if (on) {
+                  const at = was.fromRoom(on);
+                  take(
+                    was.outline.map((v, k) => (k === i ? { x: Math.round(at.x), y: Math.round(at.y) } : v)),
+                    was.outline,
+                  );
+                  return;
+                }
+                const q = was.fromRoom(raw);
                 take(moveVertex(was.outline, i, q, refDeg, pull(ev), ev.shiftKey), was.outline);
               })
             }

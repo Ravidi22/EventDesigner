@@ -62,6 +62,17 @@ export async function removeLocalFile(key: string): Promise<void> {
   await rm(pathFor(key), { force: true });
 }
 
+/** Whether the object is on disk: false only when there is no such file (the R2 driver's 404); any
+ *  other failure throws, and the caller counts the file as there (lib/files/release.ts goneFiles). */
+export async function localFileExists(key: string): Promise<boolean> {
+  try {
+    return (await stat(pathFor(key))).isFile();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+}
+
 /** Every key under a prefix (a business's `<organizationId>/`), as forward-slash keys. A prefix that
  *  has no folder yet has nothing in it. */
 export async function listLocalFiles(prefix: string): Promise<string[]> {

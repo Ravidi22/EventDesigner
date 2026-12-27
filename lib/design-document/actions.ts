@@ -15,7 +15,7 @@ import { withRail, type Rail } from "../studio/rail";
 import { cleanBorder, sameBorder, type Border } from "../catalog/border";
 import { CLOTH_PARTS, patchCloth, sameCloth as sameClothSpec, type ClothPart, type ClothSpec } from "../catalog/cloth";
 import { cleanAisle, type AislePlacement } from "../catalog/aisle";
-import { cleanPlacedHeight } from "./placed-size";
+import { cleanPlacedHeight, cleanTableHeight } from "./placed-size";
 
 /** Two small plain objects, key order aside. */
 const sameJson = (x: object, y: object) => {
@@ -90,6 +90,10 @@ export type Action =
   | { type: "mirrorMany"; flips: { kind: MovableKind; id: string; position: Point; rotation: number; mirrored: boolean }[] }
   // A table stretched on the plan (Product.resize). null = back to the catalog's size.
   | { type: "resizeTable"; id: string; sizeMm: { widthMm: number; depthMm: number } | null }
+  // How tall THIS table stands at this event (DesignTable.heightMm, EVE-203 — ./placed-size.ts
+  // `tableHeightEdit` builds the number): whole centimetres; null = back to its row's height, the
+  // field gone. The same height again is no edit. A block's height is one of these per member, batched.
+  | { type: "setTableHeight"; id: string; heightMm: number | null }
   // A table swapped for another of the studio's tables — the client wants rounds of 12 instead of
   // the 180×90s. Not a remove+add, for the reason setPlacementVariant is not one: the table keeps its
   // id, number, group, place on the plan, facing, look, occupancy and everything dressed on it. What
@@ -164,7 +168,10 @@ export type Action =
   // (EVE-127; lib/studio/rug-shape.ts layRugOutline) — or, with null, made the rectangle again. The
   // outline is in the rug's own frame about `position` (which it may move, with `rotation`, for a
   // shape drawn in the room); it is recentred on its box, and the rug stands where it was drawn.
-  | { type: "setPlacementOutline"; id: string; shape: { outline: Point[]; edgeCurves?: (EdgeCurve | null)[]; holes?: Point[][] } | null; position?: Point; rotation?: number }
+  // `ownFrame`: the outline is the rug's OWN, in its unmirrored frame (a free rug's side bent on the
+  // plan, a form picked), so a mirrored rug stays mirrored (EVE-184); absent, it is laid the way it
+  // was drawn in the room and the mirror goes (layRugOutline).
+  | { type: "setPlacementOutline"; id: string; shape: { outline: Point[]; edgeCurves?: (EdgeCurve | null)[]; holes?: Point[][] } | null; position?: Point; rotation?: number; ownFrame?: boolean }
   // A rug's PRINT laid, moved, sized or turned — or, with null, taken off (EVE-129; lib/studio/rug-print.ts).
   | { type: "setPlacementPrint"; id: string; print: RugPrint | null }
   // An uploaded picture put into the rug's CURRENT print (url and proportion only), or `first` laid
@@ -422,10 +429,20 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
         ...doc,
         tables: doc.tables.map((t) => {
           if (t.id !== action.id) return t;
+          // Its own height (EVE-203) is KEPT: a table swapped for a table still stands where it was set.
           const { diameterMm: _d, widthMm: _w, depthMm: _dp, seats: _s, sizeMm: _z, blockedSides: _b, footprint: _f, ...kept } = t;
           return { ...kept, ...action.table, ...(action.position ? { position: action.position } : {}) };
         }),
       };
+    case "setTableHeight": {
+      const h = cleanTableHeight(action.heightMm);
+      const t = doc.tables.find((x) => x.id === action.id);
+      if (!t || (t.heightMm ?? null) === h) return doc;
+      const { heightMm: _old, ...rest } = t;
+      void _old;
+      const next: DesignTable = h === null ? rest : { ...rest, heightMm: h };
+      return { ...doc, tables: doc.tables.map((x) => (x.id === action.id ? next : x)) };
+    }
     case "setTableSeats":
       return {
         ...doc,
@@ -900,7 +917,8 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
       let changed = false;
       const placements = doc.placements.map((p) => {
         if (p.id !== action.id) return p;
-        const laid = layRugOutline(p, action.shape, action.position, action.rotation);
+        // A shape given in its own frame keeps its mirror, carried by its mirrored box (EVE-184).
+        const laid = layRugOutline(p, action.shape, action.position, action.rotation, action.ownFrame);
         // Its print stays on it, whatever its new shape (lib/studio/rug-print.ts withPrintHeld).
         const next = laid !== p ? withPrintHeld(laid) : laid;
         if (next !== p) changed = true;

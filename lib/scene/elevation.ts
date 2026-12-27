@@ -178,25 +178,23 @@ function samplesOf(outlines: readonly Point[][]): Point[] {
   return out;
 }
 
-/** A rug's rectangle where it lies in the room (the plan ignores a rug's mirror too). */
+/** A rug's outline where it lies in the room — mirrored when the rug is, as the room and the plan
+ *  draw it (EVE-184): a chair on a mirrored rug's bowed side stands on it. */
 function rugOutline(p: Placement): Point[] | null {
   const product = resolve(p.variantId)?.product;
   // A dance floor lies as a rug does, one rug's thickness high (lib/scene/dance-floor.ts).
   if (!product || (product.category !== "rugs" && product.category !== "dance-floors")) return null;
+  const m = p.mirrored ? -1 : 1;
+  const place = (c: Point): Point => {
+    const t = turn({ x: m * c.x, y: c.y }, p.rotation ?? 0);
+    return { x: p.position.x + t.x, y: p.position.y + t.y };
+  };
   // A carpet laid to an outline (over a stage, a lawn — lib/studio/cover.ts): that outline.
   const carpet = carpetShape(p);
-  if (carpet)
-    return carpetPolygon(carpet).map((c) => {
-      const t = turn(c, p.rotation ?? 0);
-      return { x: p.position.x + t.x, y: p.position.y + t.y };
-    });
+  if (carpet) return carpetPolygon(carpet).map(place);
   const { widthMm, depthMm } = p.sizeMm ?? catalogBox(product);
   // The four corners, or — with curved sides — the outline flattened (lib/studio/rug-shape.ts).
-  const corners = rugPolygon(widthMm, depthMm, rugShapeOf(p));
-  return corners.map((c) => {
-    const t = turn(c, p.rotation ?? 0);
-    return { x: p.position.x + t.x, y: p.position.y + t.y };
-  });
+  return rugPolygon(widthMm, depthMm, rugShapeOf(p)).map(place);
 }
 
 /** Which kind of floor thing a placement is for the floor stack — the classifier the printed map

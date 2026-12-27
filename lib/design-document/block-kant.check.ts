@@ -7,14 +7,15 @@ import type { Product } from "@/lib/catalog/types";
 import { primeCatalog } from "@/lib/catalog/storage";
 import { KANT_LOOK, blockSpotsEach, dressBlockOf, dressingSpots, kantRunIn, kantTableOfTable } from "@/components/footprint-shape";
 import { kantRunMm, kantSegments, kantSideMap, kantSidePoints, kantSideRuns, sideCount, tableSides, toggleKantSide, type KantTable } from "@/lib/catalog/kant";
-import { apply } from "./actions";
+import { apply, initHistory, type History } from "./actions";
 import { measureTotals } from "./measure";
 import { measureContext } from "@/lib/outputs/lookup";
 import { tableKits } from "@/lib/outputs/table-kits";
 import { SceneCollector } from "@/lib/scene/collect";
 import { dressingOf } from "@/lib/scene/tables";
 import type { BodyNode } from "@/lib/scene/types";
-import { carryKantPick, kantRuns, loneKantRun, type KantRun } from "./block-kant";
+import { carryKantPick, kantBandDelete, kantRuns, loneKantRun, type KantRun } from "./block-kant";
+import { noTidy, sketchEdits } from "@/lib/studio/sketch-history";
 import { serverMeasureContext } from "@/lib/suppliers/demand";
 import { copySelection, pasteInto } from "@/lib/studio/clipboard";
 import { carriedDressing, unitsOf } from "@/app/(app)/studio/dressing-units";
@@ -33,6 +34,8 @@ const near = (a: number, b: number, tol = 1) => Math.abs(a - b) <= tol;
 const base = { layer: "floor" as const, categoryFields: { seats: 8 }, styleTags: [], variants: [] };
 const products: Product[] = [
   { ...base, id: "rect", name: "שולחן 240×120", category: "tables", dimensions: { widthMm: 2400, depthMm: 1200, heightMm: 750 } },
+  { ...base, id: "rect60", name: "שולחן 120×60", category: "tables", dimensions: { widthMm: 1200, depthMm: 600, heightMm: 750 } },
+  { ...base, id: "rect180x60", name: "שולחן 180×60", category: "tables", dimensions: { widthMm: 1800, depthMm: 600, heightMm: 750 } },
   { ...base, id: "long", name: "שולחן 360×120", category: "tables", dimensions: { widthMm: 3600, depthMm: 1200, heightMm: 750 } },
   { ...base, id: "round", name: "עגול 180", category: "tables", dimensions: { widthMm: 1800, depthMm: 1800, diameterMm: 1800, heightMm: 750 } },
   { ...base, id: "round120", name: "עגול 120", category: "tables", dimensions: { widthMm: 1200, depthMm: 1200, diameterMm: 1200, heightMm: 750 } },
@@ -636,6 +639,32 @@ console.log("- a block's picked sides carried onto other tables -");
     const front = sideAtYOf(straight, -600);
     assert(!!there && there.every((x) => x.length > 0) && along(t, there[front], -600) && there[front].length >= 2 && !!back && back.every((x) => x.length === 1), "a straight row onto one with a table turned slightly: its front answers both fronts and the step between them, every side mapped", { n: sideCount(t), there, back });
   }
+  // …and a row of two 120×60s, the second turned 4° or 5° (EVE-202): #138 closes a 60-deep table's slit
+  // into a step of 4 to 6 cm up to about 5.7°, so its fronts and its backs run that far apart. A front
+  // carried from a plain row of 120×60s lands on its front, and back: at NEAR_DEG its back stayed three
+  // sides (its back, the step, the other's back), no turn met, and the copy ran every side (6.1 m).
+  const narrowRow = (y: number, g: string, deg: number) => [table(`${g}a`, "rect60", 0, y, 0, g), table(`${g}b`, "rect60", 1200, y, deg, g)];
+  /** Carry the front of `from`'s block (its side along y = `fy`) onto `onto`'s: the copy's metres, and
+   *  whether every piece it runs lies within 70 mm of y = `ty` (a front with a step is several sides). */
+  const frontCarried = (tables: DesignTable[], from: string, fy: number, onto: string, ty: number) => {
+    let cd = docOf(tables, [kant("ks", from)]);
+    cd = pick(cd, "ks", [sideNearY(runOf(cd, "ks"), fy)!]);
+    const ks = cd.placements.find((p) => p.id === "ks")!;
+    const next = { ...cd, placements: [...cd.placements, { ...carryKantPick(cd, KANT_LOOK, ks, worn(ks), onto), id: "copy", tableId: onto }] } as Doc;
+    const run = runOf(next, "copy");
+    const onFront = kantSegments(run.table, run.sides ?? []).every(([a, b]) => Math.abs(roomOf(run, a).y - ty) < 70 && Math.abs(roomOf(run, b).y - ty) < 70);
+    return { onFront: onFront && !!run.sides?.length, sides: run.sides, mm: Math.round(ctxOf(next).edgeRunMm!(next.placements.find((p) => p.id === "copy")!)!) };
+  };
+  for (const deg of [4, 5, -4, -5, 5.5]) {
+    const onto = frontCarried([...narrowRow(0, "p", 0), ...narrowRow(10000, "n", deg)], "pa", -300, "na", 9700);
+    const back = frontCarried([...narrowRow(0, "n", deg), ...narrowRow(10000, "p", 0)], "na", -300, "pa", 9700);
+    assert(onto.onFront && back.onFront && onto.mm >= 2400 && onto.mm <= 2500 && near(back.mm, 2400, 1), `a row of 120×60s, one turned ${deg}° (its slit closed into a step): a front carried from a plain row lands on its front, and back (${onto.mm}, ${back.mm} mm)`, { onto, back });
+  }
+  // …and where the closed slit's mouth and step come out as ONE side, two short pieces a quarter apart
+  // (kantSideRuns reads them as a curve): a 180×60 turned −3.1°. A curve that short is a step too.
+  const longNarrow = (y: number, g: string, deg: number) => [table(`${g}a`, "rect180x60", 0, y, 0, g), table(`${g}b`, "rect180x60", 1800, y, deg, g)];
+  const curvedStep = frontCarried([...longNarrow(0, "p", 0), ...longNarrow(10000, "n", -3.1)], "pa", -300, "na", 9700);
+  assert(curvedStep.onFront && curvedStep.mm >= 3600 && curvedStep.mm <= 3700, `a row of 180×60s, one turned −3.1° (its mouth and step one side): a front carried from a plain row lands on its front (${curvedStep.mm} mm)`, curvedStep);
   // The studio's whole-design carry (carriedDressing) goes the same way.
   const units = unitsOf(d);
   const unit = (key: string) => units.find((x) => x.key === key)!;
@@ -707,6 +736,66 @@ console.log("- a block pushed together a little out of true (EVE-188) -");
   assert(!!ten.run.block && ten.m > 13, "turned 10°: one band, into the wedge and out, as before", ten.m);
   const apart = band([table("a", "rect", 0, 0, 0, "g"), table("b", "rect", 2407, 0, 0, "g")]);
   assert(!apart.run.block && near(apart.m, 14.4, 0.001), "pulled 7 mm apart: each its own band, 7.2 m each", apart.m);
+}
+
+// ── deleting the band (EVE-191): every קאנט of it at once, ONE undo step ───────────────────────
+// The plan draws one band, so a Delete of it takes every קאנט of the band (studio-screen's
+// deleteSelection: its picked placements, then `kantBandDelete`'s others, in ONE batch). Deleting only
+// the picked one handed the band to the next קאנט, which drew it on until every one was deleted.
+console.log("- deleting a block's band -");
+{
+  const row3 = [table("a", "rect", 0, 0, 0, "g"), table("b", "rect", 2400, 0, 0, "g"), table("c", "rect", 4800, 0, 0, "g"), table("d", "rect", 0, 4000)];
+  const doc = docOf(row3, [kant("k1", "a"), kant("k2", "b"), kant("k3", "c"), kant("k4", "d")]);
+  const bandsOn = (d: Doc) => drawn(d).filter((sp) => sp.p.variantId === "kant" && sp.tableId !== "d").length;
+  assert(bandsOn(doc) === 1 && near(metres(doc), 16.8 + 7.2, 0.001), "a row of three with a קאנט each: one band round it (16.8 m), and the lone table's own", { bands: bandsOn(doc), m: metres(doc) });
+  /** The screen's delete, through the screen's history: the picked ids, then the band's others. */
+  const deleteBand = (from: Doc, picked: string[], keep?: (q: Placement) => boolean) => {
+    let h: History = initHistory(from);
+    const edits = sketchEdits({ update: (next) => (h = next(h)), gesture: { current: false }, tidy: noTidy });
+    const ids = kantBandDelete(from, KANT_LOOK, picked, keep);
+    edits.batch(ids.map((id) => ({ type: "removePlacement" as const, id })));
+    return { ids, edits, get h() { return h; } };
+  };
+  const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
+
+  // Delete on the band (its carrier, k1): every קאנט of it goes, the lone table's stays.
+  const del = deleteBand(doc, ["k1"]);
+  assert(same(del.ids, ["k1", "k2", "k3"]), "Delete on the band takes all three of its קאנטים", del.ids);
+  const after = del.h.present as Doc;
+  assert(bandsOn(after) === 0 && !after.placements.some((p) => ["k1", "k2", "k3"].includes(p.id)), "…and no band is left on the block (none handed to the next table)", after.placements.map((p) => p.id));
+  assert(after.placements.some((p) => p.id === "k4") && near(metres(after), 7.2, 0.001), "…the lone table keeps its own, 7.2 m", metres(after));
+  assert(del.h.past.length === 1, "…as ONE step on the undo stack", del.h.past.length);
+  // One Ctrl+Z: the whole band, exactly as it was.
+  del.edits.undo();
+  assert(del.h.present === doc, "one undo puts the whole band back, the document as it was");
+  assert(bandsOn(del.h.present as Doc) === 1 && near(metres(del.h.present as Doc), 16.8 + 7.2, 0.001), "…one band round the row again, 16.8 m");
+  assert(del.h.past.length === 0 && del.h.future.length === 1, "…and one redo takes it again", { past: del.h.past.length, future: del.h.future.length });
+  del.edits.redo();
+  assert(bandsOn(del.h.present as Doc) === 0, "…which it does");
+
+  // An absorbed one picked (from its table's list) is the band too; two of it picked, nothing twice.
+  assert(same(deleteBand(doc, ["k3"]).ids, ["k1", "k2", "k3"]), "Delete on an absorbed קאנט of the band takes the whole band");
+  const twice = kantBandDelete(doc, KANT_LOOK, ["k2", "k1"]);
+  assert(twice.length === 3 && same(twice, ["k1", "k2", "k3"]), "two of the band picked: each once", twice);
+  // Left standing: a locked one, and one on a table the same delete removes (it goes with the table).
+  const locked = { ...doc, placements: doc.placements.map((p) => (p.id === "k3" ? { ...p, locked: true } : p)) };
+  assert(same(kantBandDelete(locked, KANT_LOOK, ["k1"], (q) => !!q.locked), ["k1", "k2"]), "a locked קאנט of the band stays", kantBandDelete(locked, KANT_LOOK, ["k1"], (q) => !!q.locked));
+  assert(same(kantBandDelete(doc, KANT_LOOK, ["k1"], (q) => q.tableId === "c"), ["k1", "k2"]), "one on a table the delete removes is left to go with its table");
+  // Not a band: the lone table's קאנט, and two rows on one block (each runs its own table).
+  assert(same(kantBandDelete(doc, KANT_LOOK, ["k4"]), ["k4"]), "a table alone: its own קאנט only");
+  const rows2 = docOf(row3.slice(0, 2), [kant("k1", "a"), kant("k2", "b", { variantId: "kant-gold" })]);
+  assert(same(kantBandDelete(rows2, KANT_LOOK, ["k1"]), ["k1"]), "two rows on one block are no band: the white one alone");
+  assert(same(kantBandDelete(doc, KANT_LOOK, ["k1", "nope"]), ["k1", "nope", "k2", "k3"]), "anything else picked passes through as it is");
+
+  // One table's קאנט alone (its panel's "הסרת הקאנט מהשולחן הזה בלבד": removePlacement by id): the
+  // rest of the band stays, drawn by the next, and one undo puts it back.
+  let h: History = initHistory(doc);
+  const edits = sketchEdits({ update: (next) => (h = next(h)), gesture: { current: false }, tidy: noTidy });
+  edits.act({ type: "removePlacement", id: "k1" });
+  const one = h.present as Doc;
+  assert(bandsOn(one) === 1 && kantRuns(one, KANT_LOOK).get("k2")?.shown === true, "one table's קאנט alone: the band stays, k2 draws it now");
+  edits.undo();
+  assert(h.present === doc, "…and one undo puts it back");
 }
 
 // ── a table alone: exactly as before ────────────────────────────────────────────────────────────

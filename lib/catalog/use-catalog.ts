@@ -21,12 +21,13 @@ export interface CatalogHandle {
   ready: boolean;
   error: string | null;
   /** True once the server has it. False means `error` says why. An existing row's stock count is
-   *  written only when `options.stockChanged` says so (EVE-192, saveProduct). */
-  save: (product: Product, options?: SaveProductOptions) => Promise<boolean>;
+   *  written only when `options.stockChanged` says so (EVE-192, saveProduct). `onNote` hears what a
+   *  save that landed says beyond that: a photo it left out, deleted meanwhile (EVE-198, saveProduct). */
+  save: (product: Product, options?: SaveProductOptions, onNote?: (note: string) => void) => Promise<boolean>;
   /** The same save, answering WHY it did not take: true, or the reason — the server's own for a row it
    *  refuses (a stock count that is not whole, a size that is no size), else that the save failed. The
    *  product drawer stays open on its draft and shows it (QA 2026-11-20, PR-2). */
-  saveExplained: (product: Product, options?: SaveProductOptions) => Promise<true | string>;
+  saveExplained: (product: Product, options?: SaveProductOptions, onNote?: (note: string) => void) => Promise<true | string>;
   /** The stock count alone (saveStockCount) — the one catalog write crew makes (EVE-182). True, or
    *  the reason it did not take. */
   saveStock: (productId: string, stockQty: number | null) => Promise<true | string>;
@@ -133,7 +134,7 @@ export function useCatalog(initial?: Product[] | Promise<Product[]>): CatalogHan
   }, [adopt]);
 
   const saveExplained = useCallback(
-    async (product: Product, options?: SaveProductOptions): Promise<true | string> => {
+    async (product: Product, options?: SaveProductOptions, onNote?: (note: string) => void): Promise<true | string> => {
       try {
         const answer = await saveProduct(product, options);
         if ("error" in answer) {
@@ -141,6 +142,7 @@ export function useCatalog(initial?: Product[] | Promise<Product[]>): CatalogHan
           return answer.error;
         }
         adopt(answer.products);
+        if (answer.note) onNote?.(answer.note);
         return true;
       } catch {
         setError(SAVE_FAILED);
@@ -149,7 +151,10 @@ export function useCatalog(initial?: Product[] | Promise<Product[]>): CatalogHan
     },
     [adopt],
   );
-  const save = useCallback(async (product: Product, options?: SaveProductOptions) => (await saveExplained(product, options)) === true, [saveExplained]);
+  const save = useCallback(
+    async (product: Product, options?: SaveProductOptions, onNote?: (note: string) => void) => (await saveExplained(product, options, onNote)) === true,
+    [saveExplained],
+  );
 
   const saveStock = useCallback(
     async (productId: string, stockQty: number | null): Promise<true | string> => {

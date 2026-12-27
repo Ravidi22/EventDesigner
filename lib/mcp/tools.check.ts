@@ -12,7 +12,9 @@ import { inCatalog } from "./catalog-scope";
 import { EDITOR_ONLY_CATEGORIES, categoryFor, changedKeys, changedProduct, editRefusal, meaningfulChanges, newProductFrom, simpleLook, type Built, type InputContext } from "./product-input";
 import { limitKey, spendInOrder } from "./rate-limit";
 import { designView, polygonAreaMm2, zoneBoxes } from "./event-view";
-import { nextNumbers } from "./tools-design";
+import { nextNumbers, planMeasures, type MeasuresInput } from "./tools-design";
+import { applied } from "./design-change";
+import { FIXTURE_PRODUCTS } from "@/lib/scene/fixture";
 import { changedEvent, changedSetupDay, newEventFrom, type PlaceContext } from "./event-input";
 import { EVENT_FIELDS } from "./tools-event-write";
 import { layoutPoints, pickTables, TABLE_GAP_MM, TABLE_MARGIN_MM, type Occupied } from "./design-input";
@@ -324,6 +326,21 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   const hung = { ...spare, placements: [...spare.placements, { id: "ch", variantId: "lamp", position: { x: 8000, y: 5000 }, rotation: 0, quantity: 1, over: "t3" }] } as unknown as DesignDocumentContent;
   const overSpare = designView(hung, { zones: [hall], all: [hall, garden], mmPerUnit: 10 }, { label: () => undefined, category: () => undefined, chairOf: () => undefined }).items.find((i) => i.id === "ch");
   assert(overSpare?.overTable === "R", "an item over a reserve table names it by its reserve name, as overTable");
+  // A copy's OWN measures (EVE-203): reported in cm where it has them, a round one by its diameter.
+  const measured = designView(doc, { zones: [hall], all: [hall, garden], mmPerUnit: 10 }, {
+    label: (id) => NAMES[id],
+    category: () => undefined,
+    chairOf: () => undefined,
+    measures: (p) => (p.id === "p2" ? { heightMm: 1400, sizeMm: { widthMm: 600, depthMm: 600 }, uniform: true } : p.id === "p1" ? { sizeMm: { widthMm: 300, depthMm: 200 } } : {}),
+  });
+  const ownLamp = measured.items.find((i) => i.id === "p2");
+  assert(ownLamp?.heightCm === 140 && JSON.stringify(ownLamp.sizeCm) === JSON.stringify({ diameter: 60 }), "a copy's own height and diameter are given in cm");
+  const ownVase = measured.tables.find((t) => t.id === "t1")?.items[0];
+  assert(JSON.stringify(ownVase?.sizeCm) === JSON.stringify({ width: 30, depth: 20 }) && !("heightCm" in (ownVase ?? {})), "…an item on a table too, and only what is its own");
+  assert(!view.items.some((i) => "heightCm" in i || "sizeCm" in i), "…and without the reader, nothing");
+  const tallTable = designView({ ...doc, tables: doc.tables.map((t) => (t.id === "t1" ? { ...t, heightMm: 1050 } : t)) }, { zones: [hall], all: [hall, garden], mmPerUnit: 10 }, { label: () => undefined, category: () => undefined, chairOf: () => undefined }).tables;
+  assert(tallTable.find((t) => t.id === "t1")?.heightCm === 105 && !("heightCm" in (tallTable.find((t) => t.id === "t2") ?? {})), "a table at its own height says it in cm; one at its row's says nothing");
+  assert(TOOL_SCOPES.set_item_measures === "events:write" && STUDIO_ONLY.has("set_item_measures"), "setting a copy's measures is a drawing change: events:write, studios only");
   // A new table an AI places is numbered as the studio numbers one: after the highest number the
   // plan SHOWS. Here a block shows 6 (its tables keep 2 and 3 underneath) and a reserve table hides 9.
   const numbering = {
@@ -419,6 +436,51 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   const twice = changedDraft({ ...DEFAULT_LAYOUT, extras: [{ id: "x1", label: "הובלה", price: 500 }] }, { extras: [{ label: "הובלה", price: 500 }, { label: "הובלה", price: 700 }] }, () => `n${++k}`);
   assert(twice.layout.extras.map((e) => e.id).join() === "x1,n1", "two extra lines of one label never share an id (PR #94 review)");
   assert(!("issue" in QUOTE_DRAFT_FIELDS) && !("sentAt" in QUOTE_DRAFT_FIELDS) && !("status" in QUOTE_DRAFT_FIELDS), "a draft is never issued or sent from here (DECIDE 6)");
+}
+
+// set_item_measures (EVE-203): a copy's own measures through the panel's own edit, all or none.
+{
+  const P = (id: string, variantId: string, over: Record<string, unknown> = {}) => ({ id, variantId, layer: "floor", quantity: 1, position: { x: 0, y: 0 }, rotation: 0, scale: 1, ...over });
+  const SOFA = "11111111-1111-4111-8111-111111111111";
+  const SOFA2 = "22222222-2222-4222-8222-222222222222";
+  const RUG = "33333333-3333-4333-8333-333333333333";
+  const LAMP = "44444444-4444-4444-8444-444444444444";
+  const LOCKED = "55555555-5555-4555-8555-555555555555";
+  const TALL = "66666666-6666-4666-8666-666666666666";
+  const doc = {
+    calibration: { mmPerUnit: 1 },
+    tables: [],
+    placements: [P(SOFA, "sofa"), P(SOFA2, "sofa"), P(RUG, "rug"), P(LAMP, "lamp"), P(LOCKED, "sofa", { locked: true }), P(TALL, "sofa", { heightMm: 1400, sizeMm: { widthMm: 2400, depthMm: 1000 } })],
+  } as unknown as DesignDocumentContent;
+  const plan = (items: MeasuresInput["items"]) => inCatalog(FIXTURE_PRODUCTS, () => planMeasures({ doc }, { items }));
+  const after = (items: MeasuresInput["items"]) => {
+    const r = plan(items);
+    if ("error" in r) throw new Error(`refused: ${r.error}`);
+    return { r, doc: inCatalog(FIXTURE_PRODUCTS, () => applied(doc, r.actions)) };
+  };
+  const refusal = (items: MeasuresInput["items"]) => {
+    const r = plan(items);
+    return "error" in r ? String(r.error) : "";
+  };
+  assert(/פעמיים/.test(refusal([{ itemId: SOFA, heightCm: 100 }, { itemId: SOFA, heightCm: 120 }])), "the same item twice is refused");
+  assert(/אין בשרטוט/.test(refusal([{ itemId: "77777777-7777-4777-8777-777777777777", heightCm: 100 }])), "an unknown id is refused");
+  assert(/heightCm או sizeCm/.test(refusal([{ itemId: SOFA }])), "an item with nothing to change is refused");
+  assert(/אין גובה משלו/.test(refusal([{ itemId: RUG, heightCm: 10 }])), "a height asked of a copy that takes none (a rug) is refused");
+  assert(/אין רוחב ועומק/.test(refusal([{ itemId: RUG, sizeCm: { width: 300, depth: 200 } }])), "…and a size asked of one that takes none");
+  assert(/אין גובה משלו/.test(refusal([{ itemId: SOFA, heightCm: 100 }, { itemId: RUG, heightCm: 10 }])), "all or none: one refused item refuses the call (nothing is planned)");
+  const one = after([{ itemId: SOFA, heightCm: 123 }]);
+  assert(one.doc.placements.find((p) => p.id === SOFA)?.heightMm === 1230 && one.doc.placements.find((p) => p.id === SOFA2)?.heightMm === undefined, "a height lands on that copy alone, in whole cm");
+  assert(JSON.stringify(one.r.answer.items) === JSON.stringify([{ itemId: SOFA, heightCm: 123, sizeCm: null }]), `the answer says what stands now, null = the catalog's (${JSON.stringify(one.r.answer.items)})`);
+  const locked = after([{ itemId: LOCKED, heightCm: 100 }, { itemId: SOFA2, heightCm: 100 }]);
+  assert(locked.r.answer.changed === 1 && JSON.stringify(locked.r.answer.lockedSkipped) === JSON.stringify([LOCKED]) && locked.doc.placements.find((p) => p.id === LOCKED)?.heightMm === undefined, "a locked item is skipped and said so");
+  assert(/נעול/.test(refusal([{ itemId: LOCKED, heightCm: 100 }])), "…and a call of locked items only is refused");
+  const back = after([{ itemId: TALL, heightCm: null, sizeCm: null }]);
+  const tall = back.doc.placements.find((p) => p.id === TALL)!;
+  assert(!("heightMm" in tall) && !("sizeMm" in tall), "null puts the catalog's height and size back");
+  const round = after([{ itemId: LAMP, sizeCm: { width: 40, depth: 99 } }]).doc.placements.find((p) => p.id === LAMP)!;
+  assert(round.sizeMm?.widthMm === 400 && round.sizeMm.depthMm === 400, "a round item's width is its diameter; its depth follows");
+  const wide = after([{ itemId: TALL, sizeCm: { width: 300 } }]).doc.placements.find((p) => p.id === TALL)!;
+  assert(wide.sizeMm?.widthMm === 3000 && wide.sizeMm.depthMm === 1000, "a depth left out keeps the depth it is drawn at");
 }
 
 // inCatalog swaps one business's rows in for ONE synchronous call (PR #92 review): an async function

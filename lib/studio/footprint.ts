@@ -6,7 +6,7 @@ import { ARC_SWEEP, FRONT_BEND_MAX_DEG, FRONT_THICK_MM, RESIZE_DEFAULT_STEP_MM, 
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import type { Point } from "@/lib/design-document/types";
 import type { EdgeCurve } from "@/lib/studio/hall";
-import { absoluteControlPoints, edgeMidpoint, outlineBounds } from "@/lib/studio/geometry";
+import { absoluteControlPoints, cubicAt, cubicWindow, edgeMidpoint, outlineBounds } from "@/lib/studio/geometry";
 
 export const MIN_FOOTPRINT_MM = 600; // floor so missing/zero dims never render at zero size
 
@@ -728,31 +728,15 @@ const vUnit = (a: Point): Point => {
 const vLerp = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 const clamp01 = (t: number): number => Math.min(1, Math.max(0, t));
 
-function bezAt(c: Cubic, t: number): Point {
-  const u = 1 - t;
-  const w0 = u * u * u, w1 = 3 * u * u * t, w2 = 3 * u * t * t, w3 = t * t * t;
-  return { x: w0 * c[0].x + w1 * c[1].x + w2 * c[2].x + w3 * c[3].x, y: w0 * c[0].y + w1 * c[1].y + w2 * c[2].y + w3 * c[3].y };
-}
+const bezAt = cubicAt;
 
 function bezTangent(c: Cubic, t: number): Point {
   const u = 1 - t;
   return vAdd(vAdd(vMul(vSub(c[1], c[0]), 3 * u * u), vMul(vSub(c[2], c[1]), 6 * u * t)), vMul(vSub(c[3], c[2]), 3 * t * t));
 }
 
-/** De Casteljau: the cubic cut at `t` into its two halves, each a cubic of its own. */
-function bezSplit(c: Cubic, t: number): [Cubic, Cubic] {
-  const p01 = vLerp(c[0], c[1], t), p12 = vLerp(c[1], c[2], t), p23 = vLerp(c[2], c[3], t);
-  const p012 = vLerp(p01, p12, t), p123 = vLerp(p12, p23, t);
-  const m = vLerp(p012, p123, t);
-  return [[c[0], p01, p012, m], [m, p123, p23, c[3]]];
-}
-
-/** The stretch of a cubic between parameters t0 ≤ t1, as one cubic. */
-function bezWindow(c: Cubic, t0: number, t1: number): Cubic {
-  const right = t0 > 0 ? bezSplit(c, t0)[1] : c;
-  const t = t0 >= 1 ? 0 : (t1 - t0) / (1 - t0);
-  return t >= 1 ? right : bezSplit(right, Math.max(0, t))[0];
-}
+/** The stretch of a cubic between parameters t0 ≤ t1, as one cubic (geometry.ts, shared). */
+const bezWindow = cubicWindow;
 
 /** Where two lines p + d·t and q + e·u meet, as their two parameters; null when they are parallel. */
 function lineMeet(p: Point, d: Point, q: Point, e: Point): { t: number; u: number } | null {

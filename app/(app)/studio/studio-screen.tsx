@@ -125,9 +125,9 @@ import { heldPieces, keepDeckPick } from "@/lib/studio/deck-move";
 import { crossesWalls, wallPolylines } from "@/lib/studio/wall-clip";
 import { WALL_HUG_MM } from "@/lib/design-document/stage";
 import { catalogBox, clampSize, footprintBounds, resizeAxes, resizeSpecOf, sizedFootprint } from "@/lib/studio/footprint";
-import { hasOwnHeight, heightEdit, ownHeightOf, ownSizeOf, placedHeightMm, sizeEdit } from "@/lib/design-document/placed-size";
+import { catalogTableHeightMm, hasOwnHeight, hasOwnTableHeight, ownHeightOf, ownMeasureActions, ownSizeOf, placedHeightMm, tableHeightEdit, tableHeightMm } from "@/lib/design-document/placed-size";
 import { KANT_LOOK, chipBox, dressBlockOf, dressingSpots, kantRunIn, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
-import { carryKantPick } from "@/lib/design-document/block-kant";
+import { carryKantPick, kantBandDelete } from "@/lib/design-document/block-kant";
 import { arrange, clampToTable, fromTableFrame, spineOf, toTableFrame, type ArrangeKind, type TableBox } from "@/lib/design-document/dressing";
 import { alongRuns, runsParam, spanAlong } from "@/lib/studio/spine";
 import { blockTableBox } from "@/lib/design-document/block";
@@ -1711,13 +1711,27 @@ export function StudioScreen({
       .filter((f): f is NonNullable<typeof f> => !!f && featureMovable(f))
       .map((f) => f.id);
     if (refs.length === 0 && venueOut.length === 0) return;
+    // A קאנט of a block's band is the band (EVE-191): the plan draws ONE, and deleting only the
+    // picked one handed it to the next קאנט of the block, still drawn. So every קאנט of the band goes
+    // with it, in this same batch (one Ctrl+Z puts the band back), but a locked one, and one whose
+    // table this delete removes (it goes with its table). One table's קאנט alone: its own panel.
+    const goingTables = new Set(refs.filter((r) => r.kind === "table").map((r) => r.id));
+    const goesWithTable = (q: Placement) => !!q.tableId && goingTables.has(q.tableId);
+    const picked = refs.filter((r) => r.kind === "placement").map((r) => r.id);
+    const others = (keep: (q: Placement) => boolean) => kantBandDelete(doc, KANT_LOOK, picked, keep).filter((id) => !picked.includes(id));
+    const band = others((q) => !!q.locked || goesWithTable(q));
+    const lockedLeft = others(goesWithTable).length - band.length;
     setSelected([]);
     batch([
       ...refs.map((r): Action => (r.kind === "table" ? { type: "removeTable", id: r.id } : { type: "removePlacement", id: r.id })),
+      ...band.map((id): Action => ({ type: "removePlacement", id })),
       ...(venueOut.length ? [{ type: "removeFeatures", featureIds: venueOut } satisfies Action] : []),
     ]);
     if (venueOut.length > 0) showHint(venueOut.length === 1 ? "פריט המתחם הוסר מהסקיצה של האירוע הזה בלבד" : `${venueOut.length} פריטי מתחם הוסרו מהסקיצה של האירוע הזה בלבד`);
-  }, [selected, unlocked, batch, docRefs, featureRefs, plan.structure]);
+    // Every other קאנט of the band locked: nothing more goes, and the band, drawn by a locked one,
+    // looks unchanged; say so rather than leave a Delete that seemed to do nothing.
+    else if (band.length > 0 || lockedLeft > 0) showHint(lockedLeft === 0 ? "הפס הוסר מכל הבלוק" : lockedLeft === 1 ? "הפס הוסר, מלבד קאנט נעול שנשאר בבלוק ומצייר אותו" : "הפס הוסר, מלבד קאנטים נעולים שנשארו בבלוק ומציירים אותו");
+  }, [selected, unlocked, batch, docRefs, featureRefs, plan.structure, doc]);
 
   /** Bring venue features this event took out back into its room, where it last had them. */
   const restoreFeatures = useCallback(
@@ -3836,7 +3850,7 @@ export function StudioScreen({
     if (!size?.widthMm || !size.depthMm) return;
     const side = Math.min(size.widthMm, size.depthMm);
     const shape = form === "round" ? ellipseOutline(side, side) : ellipseOutline(size.widthMm, size.depthMm);
-    act({ type: "setPlacementOutline", id, shape });
+    act({ type: "setPlacementOutline", id, shape, ownFrame: true });
   };
   /** A picture uploaded onto a rug as its PRINT (EVE-129, lib/studio/rug-print.ts): laid centred at 60%
    *  of the rug the first time; a replacement lies where the old one did, at its width, with its own
@@ -4901,6 +4915,21 @@ export function StudioScreen({
   /** The one selected placed copy's own height (EVE-177, ownHeightOf): what it stands at — its drawing
    *  scale folded in, as the room builds it — its row's, and whether it is its own. */
   const heightPanel = useMemo((): HeightPanel | null => {
+    // A TABLE's own height for this event (EVE-203) — a lone table's, or a block's: its first member's,
+    // `mixed` when its tables stand at different heights.
+    const tables = sole?.kind === "table" ? doc.tables.filter((t) => t.id === sole.id) : !sole && groupPanel?.tables ? groupPanel.tableIds.flatMap((id) => doc.tables.filter((t) => t.id === id)) : [];
+    if (tables.length) {
+      const rowOf = (t: DesignTable) => (t.variantId ? resolve(t.variantId)?.product : undefined);
+      const lead = tables[0]!;
+      if (!rowOf(lead)) return null;
+      const heights = tables.map((t) => tableHeightMm(t, rowOf(t)));
+      return {
+        heightMm: heights[0]!,
+        catalogMm: catalogTableHeightMm(rowOf(lead)),
+        custom: tables.some((t) => hasOwnTableHeight(t, rowOf(t))),
+        ...(heights.some((h) => h !== heights[0]) ? { mixed: true } : {}),
+      };
+    }
     if (sole?.kind !== "placement") return null;
     const p = doc.placements.find((x) => x.id === sole.id);
     const product = p ? resolve(p.variantId)?.product : undefined;
@@ -4909,32 +4938,33 @@ export function StudioScreen({
     // takes a free size — every one that takes a height, but a resizable row (which has no scale).
     const s = ownSizeOf(p, product)?.free ? p.scale || 1 : 1;
     return { heightMm: Math.round(placedHeightMm(p, product) * s), catalogMm: product.dimensions.heightMm ?? 0, custom: hasOwnHeight(p, product) || s !== 1 };
-  }, [sole, doc.placements]);
+  }, [sole, doc.placements, doc.tables, groupPanel]);
 
-  /** A typed height or width × depth for one placed copy (EVE-177), as ONE undo entry. Whole
-   *  centimetres; the catalog's own value, or null, takes the field away (placed-size.ts heightEdit,
-   *  sizeEdit). A copy drawn at a scale (״גודל על התוכנית״) has it folded into its measures first —
-   *  the measure left untouched kept at what it is drawn, the scale back to 100% — so the number typed
-   *  is the one that stands in the room, on the plan and on the sheets, and is what a row priced by
-   *  the m or m² bills. */
+  /** A typed height for the selected table, or every table of the selected block (EVE-203), as ONE
+   *  undo entry: whole centimetres, each table's own row's height — or null — takes the field away
+   *  (placed-size.ts tableHeightEdit). */
+  const editTableHeight = useCallback(
+    (ids: readonly string[], heightMm: number | null) => {
+      const actions: Action[] = ids.flatMap((id) => {
+        const t = doc.tables.find((x) => x.id === id);
+        return t ? [{ type: "setTableHeight" as const, id, heightMm: tableHeightEdit(t.variantId ? resolve(t.variantId)?.product : undefined, heightMm) }] : [];
+      });
+      batch(actions);
+    },
+    [doc.tables, batch],
+  );
+
+  /** A typed height or width × depth for one placed copy (EVE-177), as ONE undo entry — the actions
+   *  `ownMeasureActions` (placed-size.ts) makes, the same the AI's `set_item_measures` sends: whole
+   *  centimetres, the catalog's own value or null taking the field away, a drawing scale still on the
+   *  copy folded in first, so the number typed is the one that stands in the room, on the plan and on
+   *  the sheets, and is what a row priced by the m or m² bills. */
   const editOwnMeasures = useCallback(
     (id: string, edit: { heightMm?: number | null; size?: { widthMm: number; depthMm: number } | null }) => {
       const p = doc.placements.find((x) => x.id === id);
       const product = p ? resolve(p.variantId)?.product : undefined;
       if (!p || !product) return;
-      const s = p.scale || 1;
-      const own = ownSizeOf(p, product);
-      const takesHeight = ownHeightOf(p, product);
-      const actions: Action[] = [];
-      if (s !== 1 && own?.free) {
-        const box = p.sizeMm ?? own.catalog;
-        if (!("size" in edit)) actions.push({ type: "resizePlacement", id, sizeMm: sizeEdit(p, product, { widthMm: box.widthMm * s, depthMm: box.depthMm * s }) });
-        if (takesHeight && !("heightMm" in edit)) actions.push({ type: "setPlacementHeight", id, heightMm: heightEdit(p, product, placedHeightMm(p, product) * s) });
-        actions.push({ type: "setPlacementScale", id, scale: 1 });
-      }
-      if ("heightMm" in edit && takesHeight) actions.push({ type: "setPlacementHeight", id, heightMm: heightEdit(p, product, edit.heightMm ?? null) });
-      if ("size" in edit && own) actions.push({ type: "resizePlacement", id, sizeMm: own.free ? sizeEdit(p, product, edit.size ?? null) : edit.size ? clampSize(product, edit.size) : null });
-      batch(actions);
+      batch(ownMeasureActions(p, product, edit));
     },
     [doc.placements, batch],
   );
@@ -6607,7 +6637,13 @@ export function StudioScreen({
     stageCoverItems: soleStage ? coverItems(stageAim(soleStage), true) : undefined,
     onRenumber: (id, number) => act({ type: "renumberTable", id, number }),
     onDuplicate: duplicate,
-    onRemovePlacement: (id) => act({ type: "removePlacement", id }),
+    onRemovePlacement: (id) => {
+      // One table's קאנט out of a block's band (EVE-191): the band stays, so the plan looks the same.
+      const q = doc.placements.find((x) => x.id === id);
+      const ofBand = !!q && (kantRunIn(doc, q)?.block?.group.length ?? 0) > 1;
+      act({ type: "removePlacement", id });
+      if (ofBand) showHint("הקאנט הוסר מהשולחן הזה בלבד - הפס נשאר על שאר הבלוק");
+    },
     zoneFocused: !!focusZoneId,
     onSelectInZone: selectInZone,
     layerActive: activeLayer !== null,
@@ -6637,6 +6673,8 @@ export function StudioScreen({
     heightPanel,
     onHeight: (heightMm) => {
       if (sole?.kind === "placement") editOwnMeasures(sole.id, { heightMm });
+      else if (sole?.kind === "table") editTableHeight([sole.id], heightMm);
+      else if (!sole && groupPanel?.tables) editTableHeight(groupPanel.tableIds, heightMm);
     },
     spacing,
     onSpace: spaceSelection,
@@ -6841,7 +6879,7 @@ export function StudioScreen({
               drag({ type: "movePlacement", id, position });
             }}
             onBowPlacement={(id, bows) => drag({ type: "setPlacementBows", id, bows })}
-            onOutlinePlacement={(id, shape, position, rotation) => drag({ type: "setPlacementOutline", id, shape, position, rotation })}
+            onOutlinePlacement={(id, shape, position, rotation) => drag({ type: "setPlacementOutline", id, shape, position, rotation, ownFrame: true })}
             onPrintPlacement={(id, print) => drag({ type: "setPlacementPrint", id, print })}
             onCornerPlacement={(id, corners) => drag({ type: "setPlacementCorners", id, corners })}
             onSpanPlacement={(id, span) => drag({ type: "setPlacementSpan", id, span })}
@@ -7560,21 +7598,25 @@ export function StudioScreen({
 
   /** An existing row saved from the drawer. The canvas and the rail redraw from the catalog cache the
    *  save updates, so a new size or shade is on the plan the moment the drawer closes. A save that did
-   *  not take answers why, and the drawer says it over the draft. */
+   *  not take answers why, and the drawer says it over the draft. A save that landed without a photo
+   *  deleted meanwhile (a copy of a row this screen read before another tab replaced its photo,
+   *  EVE-198) says that in the hint instead. */
   async function updateProduct(p: Product, options?: SaveProductOptions): Promise<true | string> {
     // Its stock count only when the drawer changed it (EVE-192, saveProduct).
-    const answer = await saveCatalogRow(p, options);
-    if (answer === true) showHint(`${p.name} עודכן בקטלוג`);
+    const said: { note?: string } = {};
+    const answer = await saveCatalogRow(p, options, (note) => (said.note = note));
+    if (answer === true) showHint(said.note ?? `${p.name} עודכן בקטלוג`);
     return answer;
   }
 
   /** A composite saved from the drawer: pinned to the head of the rail, to be dragged onto the next
    *  plan — dressed — whenever it is wanted. */
   async function addComposite(p: Product): Promise<true | string> {
-    const answer = await saveCatalogRow(p);
+    const said: { note?: string } = {};
+    const answer = await saveCatalogRow(p, undefined, (note) => (said.note = note));
     if (answer === true) {
       setAddedIds((ids) => [p.id, ...ids]);
-      showHint(`${p.name} נשמר בקטלוג כפריט מורכב - גוררים אותו מהרשימה כדי להניח אותו שוב`);
+      showHint(said.note ?? `${p.name} נשמר בקטלוג כפריט מורכב - גוררים אותו מהרשימה כדי להניח אותו שוב`);
     }
     return answer;
   }
@@ -7584,7 +7626,10 @@ export function StudioScreen({
     // over it once saved — not armed. Read before the save: the drawer's close clears it.
     const aim = coverPending.current;
     coverPending.current = null;
-    const answer = await saveCatalogRow(p);
+    // A photo the save left out (deleted meanwhile, EVE-198) is what the hint says, over the usual line.
+    const said: { note?: string } = {};
+    const hint = (line: string) => showHint(said.note ?? line);
+    const answer = await saveCatalogRow(p, undefined, (note) => (said.note = note));
     if (answer !== true) {
       // The drawer stays open on the draft — and the surface it was made for still waits for it.
       coverPending.current = aim;
@@ -7597,16 +7642,16 @@ export function StudioScreen({
     if (p.category === "place-settings" && wearer) {
       const set = cleanSetting(p.appearance?.setting);
       if (set) act({ type: "setTableSetting", ids: wearer, setting: wornFrom(set, p.id) });
-      showHint(`״${p.name}״ נשמר בקטלוג והשולחן לובש אותו`);
+      hint(`״${p.name}״ נשמר בקטלוג והשולחן לובש אותו`);
       return answer;
     }
     if (aim) {
       layCarpet(aim, defaultVariantId(p));
-      showHint(`${p.name} נוסף לקטלוג והונח ${aim.kind === "stage" ? "על הבמה" : `על ${aim.name}`} - המחיר נקבע בקטלוג`);
+      hint(`${p.name} נוסף לקטלוג והונח ${aim.kind === "stage" ? "על הבמה" : `על ${aim.name}`} - המחיר נקבע בקטלוג`);
     } else {
       // Armed straight away: the reason it was made, mid-meeting, is to put it on the plan.
       arm(p.id);
-      showHint(`${p.name} נוסף לקטלוג - לחצו על התוכנית כדי להניח`);
+      hint(`${p.name} נוסף לקטלוג - לחצו על התוכנית כדי להניח`);
     }
     return answer;
   }

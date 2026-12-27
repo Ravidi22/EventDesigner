@@ -362,6 +362,7 @@ export const CATALOG_TOOLS = {
         if (!existing) return refused({ error: "אין בקטלוג מוצר עם המזהה הזה - חפשו אותו ב־search_catalog." });
         const built = changedProduct(existing, changes, w.ctx);
         if ("error" in built) return refused({ error: built.error });
+        let note: string | undefined;
         try {
           const written = await writeProduct(built.product, async (tx) => {
             const app = await appNameOf(tx, w.clientId);
@@ -378,11 +379,13 @@ export const CATALOG_TOOLS = {
             });
           }, { unchangedSince: existing.updatedAt });
           if ("error" in written) return refused({ error: written.error });
+          // A photo the row named that was deleted meanwhile was left out (EVE-198): the app is told.
+          note = written.note;
         } catch (error) {
           console.error("[mcp] update_product failed", error);
           return refused({ error: FAILED });
         }
-        return json({ updated: summarize(built.product, await summaryContext(w)), changed: keys });
+        return json({ updated: summarize(built.product, await summaryContext(w)), changed: keys, ...(note ? { note } : {}) });
       },
     ),
 } satisfies Record<string, Register>;

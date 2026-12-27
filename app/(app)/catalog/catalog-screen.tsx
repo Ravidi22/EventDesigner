@@ -131,9 +131,10 @@ export function CatalogScreen({
   };
   // A copy is a NEW row of the studio's own, saved at once: fresh ids, its shades' looks re-keyed, and
   // not public, not a marketplace copy, not counted on the shelf. lib/catalog/product-copy.ts builds
-  // it, for the studio's rail too (EVE-196).
+  // it, for the studio's rail too (EVE-196). Built from the list this tab read: a photo another tab
+  // replaced (and deleted) since is left out by the save, which says so on the notice line (EVE-198).
   const duplicateProduct = (p: Product) => {
-    void save(productCopy(p, crypto.randomUUID(), () => crypto.randomUUID()));
+    void save(productCopy(p, crypto.randomUUID(), () => crypto.randomUUID()), undefined, setNotice);
   };
 
   const importCsv = async (file: File | undefined) => {
@@ -324,8 +325,9 @@ export function CatalogScreen({
         <ProductDrawer
           product={editing}
           // The drawer waits for this answer and closes only on true — a refusal keeps the draft open
-          // with the server's reason under it (QA PR-2).
-          onSave={saveExplained}
+          // with the server's reason under it (QA PR-2). A photo the save left out (deleted meanwhile,
+          // EVE-198) is said on the notice line once the drawer has closed.
+          onSave={(p, options) => saveExplained(p, options, setNotice)}
           knownFlowers={knownFlowers}
           // The drawer's מחיקה asks the same question the menu's does — it is the same destructive
           // act, and it was the one path that used to delete with no question at all. The drawer stays
