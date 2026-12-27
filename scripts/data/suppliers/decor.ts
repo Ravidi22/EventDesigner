@@ -10,6 +10,7 @@
 import type { AppearanceDef, MaterialName, PartDef, ProductDef, ShadeDef, SupplierDef } from "./types";
 import type { RevolvePoint } from "@/lib/catalog/types";
 import type { GlassSpec } from "@/lib/catalog/glass";
+import type { PartForm } from "@/lib/catalog/part-forms";
 import source from "./decor-source.json";
 
 const SRC = source as Record<string, { name: string; url: string; text: string; photos: string[] }>;
@@ -21,6 +22,133 @@ const src = (sku: string) => {
 
 type Pf = [number, number][];
 const prof = (p: Pf): RevolvePoint[] => p.map(([r, z]) => ({ r, z }));
+
+// ── turned-profile helpers (cycle 4, Decor candlesticks R5) ─────────────────────────────────────
+// A profile point for `smooth`: plain, a sharp corner it keeps (`"k"` — a foot's edge, a plate's, a
+// collar's), or a point a curve already samples finely (`"o"` — a `ball`'s: run straight to the next).
+type Pp = [number, number] | [number, number, "k" | "o"];
+/** A sharp corner `smooth` keeps. */
+function K(r: number, z: number): Pp {
+  return [r, z, "k"];
+}
+
+/** A TRUE circle (a glass ball) in the profile's frame — r a fraction of the piece's half-width R (mm),
+ *  z of its height H (mm), so its z half-span is `rShare·R/H`, not `rShare` (a ball typed as [r, z]
+ *  fractions came out an egg). `rz` overrides that half-span for an oval. Sampled every 10°, cut at
+ *  `zLo`/`zHi` where a collar meets it — never nearer its poles than 25° (r ≥ 0.42·rShare), so a span
+ *  wider than the circle leaves a short neck, never a pinch to the axis. */
+function ball(rShare: number, zc: number, zLo: number, zHi: number, H: number, R: number, rz?: number): Pp[] {
+  const half = rz ?? (rShare * R) / H;
+  const lim = half * Math.cos((25 * Math.PI) / 180);
+  const lo = Math.max(zLo, zc - lim);
+  const hi = Math.min(zHi, zc + lim);
+  const at = (z: number): Pp => [rShare * Math.sqrt(Math.max(0, 1 - ((z - zc) / half) ** 2)), z, "o"];
+  const out: Pp[] = [at(lo)];
+  for (let deg = -80; deg <= 80; deg += 10) {
+    const z = zc + half * Math.sin((deg * Math.PI) / 180);
+    if (z > lo + 1e-4 && z < hi - 1e-4) out.push(at(z));
+  }
+  out.push(at(hi));
+  return out;
+}
+
+/** A profile through its points as a centripetal Catmull-Rom curve, 4 samples a segment, kept sharp
+ *  at every `"k"` point and at the indices in `corners`; straight between two `"o"` points (already
+ *  fine). Heights are held rising (a lathe's z never goes back), 4 decimals. */
+function smooth(points: Pp[], corners: number[] = []): Pf {
+  const sharp = (i: number) => i === 0 || i === points.length - 1 || points[i][2] === "k" || corners.includes(i);
+  const P = points.map(([r, z]) => ({ x: r, y: z }));
+  const out: { x: number; y: number }[] = [P[0]];
+  let a = 0;
+  for (let i = 0; i < P.length - 1; i++) {
+    if (sharp(i)) a = i;
+    let b = i + 1;
+    while (!sharp(b)) b++;
+    const p1 = P[i];
+    const p2 = P[i + 1];
+    const fine = points[i][2] === "o" && points[i + 1][2] === "o";
+    if (!fine) {
+      const p0 = i > a ? P[i - 1] : { x: 2 * p1.x - p2.x, y: 2 * p1.y - p2.y };
+      const p3 = i + 1 < b ? P[i + 2] : { x: 2 * p2.x - p1.x, y: 2 * p2.y - p1.y };
+      const d = (u: { x: number; y: number }, v: { x: number; y: number }) => Math.max(1e-6, Math.sqrt(Math.hypot(v.x - u.x, v.y - u.y)));
+      const t1 = d(p0, p1);
+      const t2 = t1 + d(p1, p2);
+      const t3 = t2 + d(p2, p3);
+      const lerp = (u: { x: number; y: number }, v: { x: number; y: number }, ta: number, tb: number, t: number) => ({
+        x: ((tb - t) * u.x + (t - ta) * v.x) / (tb - ta),
+        y: ((tb - t) * u.y + (t - ta) * v.y) / (tb - ta),
+      });
+      for (let k = 1; k < 4; k++) {
+        const t = t1 + ((t2 - t1) * k) / 4;
+        const A1 = lerp(p0, p1, 0, t1, t);
+        const A2 = lerp(p1, p2, t1, t2, t);
+        const A3 = lerp(p2, p3, t2, t3, t);
+        const B1 = lerp(A1, A2, 0, t2, t);
+        const B2 = lerp(A2, A3, t1, t3, t);
+        out.push(lerp(B1, B2, t1, t2, t));
+      }
+    }
+    out.push(p2);
+  }
+  let zMax = 0;
+  return out.map(({ x, y }) => {
+    zMax = Math.max(zMax, Math.min(1, Math.max(0, y)));
+    return [Math.round(Math.min(1, Math.max(0.02, x)) * 1e4) / 1e4, Math.round(zMax * 1e4) / 1e4] as [number, number];
+  });
+}
+
+/** A profile typed in MILLIMETRES (r from the axis, z from the floor) as fractions of a piece R mm
+ *  across its half-width and H mm high — corners kept as typed. */
+function mm(R: number, H: number, points: Pp[]): Pp[] {
+  return points.map((p) => (p.length === 3 ? [p[0] / R, p[1] / H, p[2]] : [p[0] / R, p[1] / H]));
+}
+
+/** Where each piece of a set stands, in mm, tallest first (the tallest at 0, 0): `order` lists the
+ *  pieces left to right as the photograph does (indices into `ds`, tallest first), `ds` their
+ *  diameters, `forward` how far a piece stands toward the camera (+y on the plan). The gap between
+ *  two neighbours is a quarter of their mean diameter. */
+function lineUp(order: number[], ds: number[], forward: Record<number, number> = {}): { x: number; y: number }[] {
+  const xs: number[] = [];
+  let x = 0;
+  order.forEach((piece, k) => {
+    if (k > 0) {
+      const prev = ds[order[k - 1]];
+      x += (prev + ds[piece]) / 2 + Math.round(((prev + ds[piece]) / 2) * 0.25);
+    }
+    xs[piece] = x;
+  });
+  return ds.map((_, i) => ({ x: xs[i] - xs[0], y: forward[i] ?? 0 }));
+}
+
+/** A rod part's form for a candelabrum arm from its line as photographed, in the arm's own vertical
+ *  plane: `pts` [s, z] mm (s out from the column's axis, z above the hub), ending at the cup `reach`
+ *  mm out and `rise` mm above the hub. Mapped into the arm's CHORD frame as built (lib/scene/items.ts
+ *  `arm`: from 10 mm out at the hub to the cup — lib/scene/rod-forms.ts), Catmull-Rom → cubic edges.
+ *  The line ends at (1, 0), so the cup and what rides it stay where the tier puts them. */
+function armForm(reach: number, rise: number, pts: [number, number][], thickMm: [number, number]) {
+  const r3 = (v: number) => Math.round(v * 1000) / 1000;
+  const A = { x: 10 / reach, y: 0 };
+  const B = { x: 1, y: rise / reach };
+  const ux = B.x - A.x;
+  const uy = B.y - A.y;
+  const L2 = ux * ux + uy * uy;
+  const tf = (p: { x: number; y: number }) => {
+    const dx = p.x - A.x;
+    const dy = p.y - A.y;
+    return { x: r3((dx * ux + dy * uy) / L2), y: r3((-dx * uy + dy * ux) / L2) };
+  };
+  const P = [A, ...pts.map(([s, z]) => ({ x: s / reach, y: z / reach })), B];
+  const edgeCurves = P.slice(0, -1).map((p1, i) => {
+    const p0 = P[Math.max(0, i - 1)];
+    const p2 = P[i + 1];
+    const p3 = P[Math.min(P.length - 1, i + 2)];
+    return {
+      c1: tf({ x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 }),
+      c2: tf({ x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 }),
+    };
+  });
+  return { path: P.map(tf), edgeCurves, thickMm };
+}
 
 // ── exact photo-traced side profiles ───────────────────────────────────────────────────────────
 const P = {
@@ -212,105 +340,87 @@ const P = {
     [0.44, 0], [0.44, 0.04], [0.64, 0.12], [0.86, 0.24], [0.92, 0.38],
     [0.86, 0.52], [0.78, 0.68], [0.76, 0.78], [0.84, 0.9], [1, 1],
   ] as Pf,
+};
 
-  // ── ribbed votive cup (J25022, 045) ──
-  votiveRibbed: [
-    [0.68, 0], [0.74, 0.05], [0.86, 0.16], [0.96, 0.34], [1, 0.56],
-    [0.99, 0.78], [0.95, 0.92], [0.9, 1],
-  ] as Pf,
-
-  // ── candlestick holders (high-res smooth profiles, distinct per piece in sets!) ──
-  taperTall: [
-    [1, 0], [1, 0.025], [0.64, 0.045], [0.16, 0.07], [0.11, 0.18],
-    [0.09, 0.66], [0.18, 0.71], [0.4, 0.745], [0.38, 0.775], [0.34, 0.79],
-    [0.34, 1],
-  ] as Pf,
-  ribbedMini: [
-    [0.62, 0], [0.66, 0.18], [0.82, 0.32], [1, 0.46], [0.84, 0.58],
-    [0.48, 0.64], [0.46, 0.96], [0.44, 1],
-  ] as Pf,
-  miniSmooth: [
-    [1, 0], [1, 0.14], [0.76, 0.24], [0.56, 0.34], [0.74, 0.48],
-    [0.72, 0.64], [0.54, 0.78], [0.64, 0.92], [0.62, 1],
-  ] as Pf,
-
-  // ROYAL (tall / med / short fluted balusters)
-  royalTall: [
-    [1, 0], [1, 0.045], [0.88, 0.08], [0.64, 0.12], [0.34, 0.16],
-    [0.42, 0.19], [0.32, 0.23], [0.48, 0.38], [0.44, 0.58], [0.32, 0.78],
-    [0.42, 0.83], [0.32, 0.87], [0.42, 0.92], [0.44, 1],
-  ] as Pf,
-  royalMed: [
-    [1, 0], [1, 0.055], [0.86, 0.1], [0.62, 0.15], [0.36, 0.2],
-    [0.44, 0.24], [0.34, 0.28], [0.54, 0.46], [0.46, 0.66], [0.34, 0.78],
-    [0.44, 0.84], [0.36, 0.88], [0.44, 0.94], [0.46, 1],
-  ] as Pf,
-  royalShort: [
-    [1, 0], [1, 0.07], [0.86, 0.13], [0.6, 0.2], [0.36, 0.26],
-    [0.54, 0.44], [0.56, 0.56], [0.36, 0.7], [0.46, 0.78], [0.38, 0.84],
-    [0.46, 0.92], [0.48, 1],
-  ] as Pf,
-
-  // EPIC & JIMMY (tall has smooth baluster below hobnail sphere; short has compact stem below sphere)
-  hobnailTall: [
-    [0.94, 0], [0.94, 0.045], [0.7, 0.075], [0.36, 0.11], [0.32, 0.18],
-    [0.42, 0.28], [0.38, 0.39], [0.3, 0.45], [0.44, 0.47], [0.34, 0.49],
-    [0.6, 0.54], [0.68, 0.6], [0.6, 0.66], [0.34, 0.7], [0.44, 0.73],
-    [0.32, 0.78], [0.4, 0.84], [0.36, 0.9], [1, 0.94], [1, 1],
-  ] as Pf,
-  hobnailShort: [
-    [0.94, 0], [0.94, 0.055], [0.68, 0.095], [0.36, 0.14], [0.4, 0.24],
-    [0.32, 0.34], [0.44, 0.37], [0.36, 0.4], [0.62, 0.47], [0.7, 0.54],
-    [0.62, 0.61], [0.36, 0.66], [0.46, 0.7], [0.36, 0.76], [0.42, 0.84],
-    [0.4, 0.9], [1, 0.94], [1, 1],
-  ] as Pf,
-
-  // GOLDEN (300 / 260 / 220 — plump ovoid baluster belly + double collars)
-  goldenTall: [
-    [0.94, 0], [0.94, 0.045], [0.66, 0.08], [0.36, 0.12], [0.42, 0.18],
-    [0.32, 0.24], [0.46, 0.28], [0.34, 0.33], [0.68, 0.42], [0.78, 0.52],
-    [0.7, 0.62], [0.38, 0.68], [0.48, 0.72], [0.34, 0.77], [0.46, 0.82],
-    [0.36, 0.89], [1, 0.94], [1, 1],
-  ] as Pf,
-  goldenMed: [
-    [0.94, 0], [0.94, 0.05], [0.66, 0.09], [0.38, 0.14], [0.44, 0.2],
-    [0.36, 0.26], [0.7, 0.38], [0.8, 0.5], [0.7, 0.62], [0.38, 0.68],
-    [0.48, 0.73], [0.36, 0.8], [0.42, 0.88], [1, 0.94], [1, 1],
-  ] as Pf,
-  goldenShort: [
-    [0.94, 0], [0.94, 0.06], [0.66, 0.11], [0.38, 0.18], [0.36, 0.26],
-    [0.72, 0.38], [0.82, 0.52], [0.72, 0.66], [0.42, 0.74], [0.48, 0.8],
-    [0.4, 0.88], [1, 0.93], [1, 1],
-  ] as Pf,
-
-  // HORIZON (wide domed 2-step foot + tall reeded column + double collar + tulip cup)
-  horizon: [
-    [1, 0], [1, 0.055], [0.9, 0.095], [0.72, 0.13], [0.44, 0.18],
-    [0.38, 0.23], [0.37, 0.74], [0.46, 0.77], [0.36, 0.795], [0.46, 0.82],
-    [0.38, 0.85], [0.5, 0.91], [0.54, 0.96], [0.58, 1],
-  ] as Pf,
-
-  // VISTA (wide domed 2-step foot + fluted lower baluster + 2 distinct stacked spheres under plate)
-  vistaTall: [
-    [0.96, 0], [0.96, 0.045], [0.84, 0.08], [0.56, 0.12], [0.34, 0.16],
-    [0.4, 0.19], [0.32, 0.23], [0.46, 0.36], [0.42, 0.5], [0.3, 0.6],
-    [0.42, 0.63], [0.3, 0.66], [0.46, 0.71], [0.48, 0.75], [0.3, 0.79],
-    [0.46, 0.84], [0.48, 0.88], [0.34, 0.92], [1, 0.95], [1, 1],
-  ] as Pf,
-  vistaMed: [
-    [0.96, 0], [0.96, 0.055], [0.84, 0.095], [0.56, 0.14], [0.34, 0.19],
-    [0.48, 0.32], [0.44, 0.46], [0.32, 0.55], [0.44, 0.59], [0.32, 0.62],
-    [0.48, 0.68], [0.5, 0.73], [0.32, 0.77], [0.48, 0.83], [0.5, 0.87],
-    [0.36, 0.91], [1, 0.95], [1, 1],
-  ] as Pf,
-  vistaShort: [
-    [0.96, 0], [0.96, 0.065], [0.84, 0.11], [0.54, 0.17], [0.36, 0.22],
-    [0.5, 0.34], [0.46, 0.44], [0.34, 0.5], [0.46, 0.54], [0.34, 0.58],
-    [0.5, 0.64], [0.52, 0.7], [0.34, 0.75], [0.5, 0.81], [0.52, 0.86],
-    [0.38, 0.91], [1, 0.94], [1, 1],
-  ] as Pf,
-
-  // OASIS (flared diamond trumpet foot + 3 / 2 / 1 stacked diamond balls + raised crystal tray wall)
+// ── candlestick holders, re-traced (cycle 4, Decor candlesticks batch A) ────────────────────────
+// Each profile is [r, z]: r a fraction of the piece's own half-width (its widest — the foot, or the
+// plate where that is wider), z of its own height. Every holder's top is CLOSED (R1: a lathe ends
+// `[r, 1], [0.02, 1]` — `cleanRevolve` keeps the order of points at one height, so the last ring runs
+// in to the axis) and every plate has a FLAT underside (two points at one height): a holder's top is a
+// shallow closed cup, never a deep hole (Ravid, 2026-12-26 — only a hurricane is open at both ends; the
+// socket's shallow depth is batch B's). Balls are true circles (`ball`), knops rounded (`smooth`).
+// A foot's first point [0.02, 0] closes the bottom of the set's other pieces (element-model lathes).
+const TOP = K(0.02, 1);
+const HP = {
+  // 045 votive (J25022), h 95: widest at z 0.71, tucked to r 0.70 at z 0.2 on a thick base ring.
+  votiveRibbed: smooth([
+    [0.56, 0], [0.62, 0.02], [0.63, 0.08], [0.64, 0.11], [0.69, 0.16], [0.78, 0.23], [0.87, 0.31], [0.93, 0.39],
+    [0.97, 0.47], [0.99, 0.56], [1, 0.66], [1, 0.76], [0.985, 0.84], [0.96, 0.91], [0.93, 0.96], [0.9, 1],
+  ]),
+  // 061 EPIC (C16784), foot ⌀125: solid glass (Ravid: not hollow, the arch is no hole), a thin flat
+  // plate, a cut ball between collars, a rounded knop under the socket cup.
+  epicTall: smooth([
+    [0.02, 0], K(0.97, 0), [1, 0.012], [0.99, 0.025], [0.9, 0.035], [0.6, 0.06], [0.4, 0.08], [0.31, 0.1],
+    [0.37, 0.135], [0.29, 0.19], [0.37, 0.25], [0.37, 0.28], [0.3, 0.36], [0.24, 0.42], [0.2, 0.455],
+    K(0.3, 0.47), K(0.3, 0.48), ...ball(0.57, 0.583, 0.488, 0.678, 330, 62.5), K(0.23, 0.7),
+    [0.18, 0.72], [0.18, 0.73], [0.35, 0.77], [0.38, 0.783], [0.35, 0.8], [0.22, 0.85],
+    [0.32, 0.867], [0.39, 0.933], K(0.39, 0.97), K(0.87, 0.97), [0.88, 0.985], K(0.87, 1), TOP,
+  ]),
+  epicShort: smooth([
+    [0.02, 0], K(0.97, 0), [1, 0.016], [0.99, 0.033], [0.9, 0.046], [0.6, 0.079], [0.4, 0.106], [0.3, 0.12],
+    [0.34, 0.16], [0.26, 0.24], [0.3, 0.3], K(0.32, 0.33), K(0.32, 0.36), ...ball(0.58, 0.467, 0.367, 0.567, 250, 62.5),
+    K(0.32, 0.6), [0.19, 0.62], [0.19, 0.67], [0.35, 0.715], [0.38, 0.733], [0.35, 0.75], [0.24, 0.8], [0.24, 0.82],
+    [0.32, 0.85], [0.39, 0.92], K(0.39, 0.96), K(0.9, 0.96), [0.91, 0.98], K(0.9, 1), TOP,
+  ]),
+  // 066 JIMMY (C16785), ⌀100: not 061's form — no knop above the ball, the ball higher, a longer baluster.
+  jimmyTall: smooth([
+    [0.02, 0], K(0.96, 0), [1, 0.015], [0.98, 0.03], [0.85, 0.06], [0.55, 0.1], [0.4, 0.14], [0.37, 0.18], [0.37, 0.2],
+    [0.27, 0.25], [0.37, 0.3], [0.37, 0.34], [0.3, 0.44], [0.21, 0.54], [0.21, 0.56], K(0.26, 0.575),
+    ...ball(0.59, 0.69, 0.58, 0.8, 300, 50), K(0.22, 0.82), K(0.22, 0.86), K(0.34, 0.88), K(0.34, 0.965),
+    K(0.88, 0.965), [0.89, 0.982], K(0.88, 1), TOP,
+  ]),
+  jimmyShort: smooth([
+    [0.02, 0], K(0.96, 0), [1, 0.0225], [0.98, 0.045], [0.85, 0.09], [0.55, 0.15], [0.36, 0.16], [0.34, 0.22], [0.24, 0.36],
+    K(0.26, 0.39), ...ball(0.6, 0.54, 0.4, 0.68, 200, 50), K(0.22, 0.71), K(0.22, 0.76), K(0.34, 0.8), K(0.34, 0.95),
+    K(0.88, 0.95), [0.89, 0.975], K(0.88, 1), TOP,
+  ]),
+  // 062 GOLDEN (J24127), one recipe scaled in z: a stepped disc foot, spool knops, ring collars round an
+  // oval ball, a thin plate.
+  golden: smooth([
+    [0.02, 0], K(0.95, 0), K(0.95, 0.03), K(0.8, 0.045), K(0.8, 0.07), [0.45, 0.11], [0.3, 0.18], [0.43, 0.24], [0.3, 0.3],
+    K(0.36, 0.33), K(0.36, 0.36), ...ball(0.66, 0.49, 0.36, 0.62, 300, 55, 0.14), K(0.36, 0.62), K(0.36, 0.65),
+    [0.3, 0.7], [0.43, 0.76], [0.3, 0.82], [0.38, 0.9], K(0.42, 0.955), K(1, 0.955), K(1, 1), TOP,
+  ]),
+  // 063 GRACE (C8697), one recipe scaled in z: a domed stepped foot, a ball knop, a fluted baluster
+  // widest low, a pointed ring knop, a socket bowl flaring up to the plate. Re-traced off the photo
+  // (the spec's trace read as a near-straight column: baluster r .34, no ball knop).
+  grace: smooth([
+    [0.02, 0], K(1, 0), K(1, 0.02), [0.92, 0.04], [0.7, 0.08], [0.5, 0.12], [0.36, 0.155], K(0.3, 0.165),
+    ...ball(0.4, 0.21, 0.165, 0.255, 1, 1, 0.05), K(0.26, 0.26), [0.36, 0.32], [0.45, 0.42], [0.44, 0.52],
+    [0.36, 0.64], [0.26, 0.72], [0.22, 0.76], K(0.3, 0.78), [0.44, 0.805], K(0.3, 0.83), [0.24, 0.845],
+    [0.34, 0.87], [0.48, 0.9], [0.55, 0.93], K(0.56, 0.94), K(0.97, 0.94), [0.98, 0.97], K(0.97, 1), TOP,
+  ]),
+  // 064 HAVEN (C14437), normalised to the plate: true balls between ring collars, a thick plate.
+  havenTall: smooth([
+    [0.02, 0], K(0.97, 0), K(0.97, 0.03), [0.8, 0.07], [0.45, 0.13], K(0.45, 0.14), K(0.45, 0.16),
+    ...ball(0.55, 0.27, 0.16, 0.395, 200, 50), K(0.36, 0.4), K(0.42, 0.41), K(0.42, 0.43), K(0.36, 0.44),
+    ...ball(0.55, 0.53, 0.44, 0.615, 200, 50), K(0.4, 0.62), K(0.4, 0.66), K(0.31, 0.67), K(0.37, 0.87),
+    K(1, 0.87), K(1, 1), TOP,
+  ]),
+  havenShort: smooth([
+    [0.02, 0], K(0.97, 0), K(0.97, 0.04), [0.45, 0.16], K(0.45, 0.17), K(0.45, 0.2), ...ball(0.53, 0.38, 0.2, 0.56, 140, 50),
+    K(0.4, 0.57), K(0.4, 0.62), K(0.31, 0.63), K(0.37, 0.82), K(1, 0.82), K(1, 1), TOP,
+  ]),
+  // 065 HORIZON (J24128), normalised to each piece's foot: a stepped domed foot, a fluted skirt, a
+  // reeded shaft, a double ring collar, a tulip bulb cup with a rolled lip.
+  horizon: smooth([
+    [0.02, 0], K(1, 0), K(1, 0.02), K(0.88, 0.035), K(0.88, 0.05), [0.55, 0.1], [0.4, 0.14], [0.3, 0.19], [0.27, 0.22],
+    [0.25, 0.7], K(0.33, 0.72), K(0.33, 0.74), [0.28, 0.75], K(0.33, 0.76), K(0.33, 0.78), [0.24, 0.8], [0.34, 0.86],
+    [0.36, 0.91], [0.3, 0.96], [0.34, 0.985], K(0.36, 1), TOP,
+  ]),
+  // 067 OASIS (C14737): the profiles stored today, kept (cycle 4). The re-traced ones (closed top,
+  // true cut balls, the 15 mm tray wall) built 125–150 k vertices under the cut relief, over
+  // check:scene-geometry-sweep's budget; they wait for batch D's cellMm (commit 76cbb333 has them).
   oasis3: [
     [0.88, 0], [0.84, 0.05], [0.64, 0.12], [0.42, 0.2], [0.32, 0.26],
     [0.48, 0.32], [0.5, 0.37], [0.3, 0.42], [0.48, 0.48], [0.5, 0.53],
@@ -327,63 +437,129 @@ const P = {
     [0.52, 0.48], [0.54, 0.56], [0.34, 0.65], [0.48, 0.74], [0.48, 0.84],
     [0.96, 0.89], [1, 1],
   ] as Pf,
-
-  // HAVEN (tall = 2 smooth glass balls; short = 1 smooth glass ball; wide flat foot & raised plate)
-  haven2: [
-    [0.94, 0], [0.94, 0.045], [0.66, 0.08], [0.34, 0.12], [0.58, 0.19],
-    [0.64, 0.28], [0.58, 0.37], [0.32, 0.43], [0.42, 0.455], [0.32, 0.48],
-    [0.58, 0.55], [0.64, 0.64], [0.58, 0.73], [0.34, 0.79], [0.38, 0.88],
-    [1, 0.93], [1, 1],
-  ] as Pf,
-  haven1: [
-    [0.94, 0], [0.94, 0.06], [0.64, 0.11], [0.34, 0.17], [0.6, 0.28],
-    [0.66, 0.42], [0.6, 0.56], [0.36, 0.65], [0.4, 0.82], [1, 0.9], [1, 1],
-  ] as Pf,
-
-  // SEATTLE (tall = 2 smooth lower balls + 2 sharp disc knops; short = 1 smooth lower ball + 2 disc knops)
-  seattle2: [
-    [0.92, 0], [0.92, 0.04], [0.64, 0.07], [0.34, 0.1], [0.56, 0.17],
-    [0.6, 0.24], [0.54, 0.31], [0.32, 0.35], [0.56, 0.42], [0.6, 0.48],
-    [0.54, 0.54], [0.32, 0.58], [0.58, 0.62], [0.3, 0.66], [0.32, 0.71],
-    [0.58, 0.75], [0.32, 0.79], [0.42, 0.88], [1, 0.94], [1, 1],
-  ] as Pf,
-  seattle1: [
-    [0.92, 0], [0.92, 0.048], [0.64, 0.085], [0.34, 0.12], [0.58, 0.21],
-    [0.62, 0.3], [0.56, 0.39], [0.34, 0.45], [0.6, 0.51], [0.32, 0.56],
-    [0.34, 0.63], [0.6, 0.69], [0.34, 0.75], [0.44, 0.87], [1, 0.93], [1, 1],
-  ] as Pf,
-
-  // GRACE (tall / med / short fluted baluster pillar holders)
-  graceTall: [
-    [0.96, 0], [0.96, 0.045], [0.84, 0.08], [0.56, 0.12], [0.34, 0.16],
-    [0.42, 0.19], [0.32, 0.23], [0.54, 0.38], [0.5, 0.56], [0.36, 0.76],
-    [0.44, 0.81], [0.34, 0.86], [0.44, 0.9], [1, 0.94], [1, 1],
-  ] as Pf,
-  graceMed: [
-    [0.96, 0], [0.96, 0.055], [0.84, 0.1], [0.56, 0.15], [0.36, 0.2],
-    [0.54, 0.38], [0.5, 0.56], [0.36, 0.74], [0.46, 0.8], [0.38, 0.87],
-    [1, 0.93], [1, 1],
-  ] as Pf,
-  graceShort: [
-    [0.96, 0], [0.96, 0.065], [0.84, 0.12], [0.56, 0.18], [0.36, 0.24],
-    [0.56, 0.42], [0.54, 0.58], [0.38, 0.72], [0.48, 0.8], [0.4, 0.88],
-    [1, 0.93], [1, 1],
-  ] as Pf,
-
-  // ── crystal candelabra stems (fractions of whole piece radius) ──
-  // Ornate NEW YORK baluster stem (stepped crystal foot + ball knop + waist + fluted collar + hub)
-  nyStem: [
-    [0.34, 0], [0.34, 0.035], [0.28, 0.07], [0.16, 0.11], [0.13, 0.16],
-    [0.21, 0.24], [0.22, 0.32], [0.13, 0.4], [0.17, 0.46], [0.12, 0.54],
-    [0.14, 0.68], [0.2, 0.75], [0.13, 0.82], [0.1, 0.92], [0.11, 1],
-  ] as Pf,
-  // Sleek tapered faceted column stem (QUEENS 5 & FLORIDA 13)
-  sleekCrystalStem: [
-    [0.34, 0], [0.34, 0.03], [0.26, 0.065], [0.14, 0.11], [0.09, 0.14],
-    [0.12, 0.42], [0.11, 0.62], [0.09, 0.74], [0.16, 0.79], [0.14, 0.84],
-    [0.09, 0.9], [0.1, 1],
-  ] as Pf,
+  // 068 ROYAL (C17213), normalised to each foot — re-traced off the photograph (the spec's knop and
+  // teardrop sat 0.1 too low and 0.15 too thin): a domed foot, a fat round knop, a fluted body (a long
+  // teardrop / a vase / a near-round bulb), a ring collar, the socket cup with a rolled lip.
+  royalTall: smooth([
+    [0.02, 0], K(1, 0), K(1, 0.025), [0.88, 0.06], [0.7, 0.09], [0.55, 0.12], [0.42, 0.15], [0.31, 0.18],
+    ...ball(0.37, 0.235, 0.195, 0.275, 250, 50), [0.28, 0.29], [0.34, 0.31], [0.42, 0.345], [0.47, 0.4], [0.46, 0.45],
+    [0.41, 0.52], [0.35, 0.59], [0.3, 0.66], [0.245, 0.735], [0.215, 0.79], [0.27, 0.84], [0.41, 0.872], [0.36, 0.893],
+    K(0.34, 0.905), K(0.34, 0.96), [0.44, 0.975], K(0.44, 1), TOP,
+  ]),
+  royalMed: smooth([
+    [0.02, 0], K(1, 0), K(1, 0.035), [0.88, 0.08], [0.66, 0.13], [0.5, 0.18], [0.4, 0.23],
+    ...ball(0.38, 0.31, 0.27, 0.35, 180, 50), [0.29, 0.375], [0.36, 0.4], [0.42, 0.43], [0.44, 0.48], [0.43, 0.53],
+    [0.38, 0.58], [0.31, 0.64], [0.25, 0.7], [0.21, 0.76], [0.25, 0.81], [0.4, 0.855], [0.37, 0.88], K(0.35, 0.89),
+    K(0.35, 0.95), [0.44, 0.97], K(0.44, 1), TOP,
+  ]),
+  royalShort: smooth([
+    [0.02, 0], K(1, 0), K(1, 0.05), [0.88, 0.12], [0.62, 0.18], [0.5, 0.23], [0.38, 0.27],
+    ...ball(0.38, 0.34, 0.29, 0.39, 130, 43), [0.3, 0.415], [0.36, 0.44], [0.4, 0.48], [0.4, 0.51], [0.36, 0.55],
+    [0.29, 0.6], [0.21, 0.64], [0.2, 0.68], [0.24, 0.72], [0.32, 0.76], K(0.39, 0.78), K(0.39, 0.8), K(0.33, 0.82),
+    K(0.33, 0.93), [0.44, 0.96], K(0.44, 1), TOP,
+  ]),
+  // 069 SEATTLE (C15506), normalised to the plate — re-traced off the photograph (the spec's balls and
+  // knops sat ~0.05 high): a thin foot disc, true balls between ring collars (2 on the tall, 1 on the
+  // short), two rounded disc knops, a concave trumpet neck to a thin plate.
+  seattleTall: smooth([
+    [0.02, 0], K(0.87, 0), K(0.87, 0.02), [0.5, 0.06], [0.4, 0.1], [0.37, 0.13], ...ball(0.49, 0.205, 0.14, 0.27, 300, 50),
+    [0.33, 0.285], [0.36, 0.3], [0.32, 0.315], ...ball(0.48, 0.39, 0.32, 0.46, 300, 50), [0.29, 0.48], [0.32, 0.5],
+    [0.26, 0.52], [0.41, 0.555], [0.44, 0.57], [0.41, 0.585], [0.27, 0.62], [0.25, 0.64], [0.26, 0.67], [0.53, 0.705],
+    [0.56, 0.72], [0.53, 0.735], [0.3, 0.77], [0.27, 0.8], [0.27, 0.82], [0.33, 0.86], [0.42, 0.89], [0.55, 0.92],
+    K(0.6, 0.955), K(1, 0.955), K(1, 1), TOP,
+  ]),
+  seattleShort: smooth([
+    [0.02, 0], K(0.92, 0), K(0.92, 0.025), [0.4, 0.09], [0.36, 0.13], ...ball(0.54, 0.26, 0.17, 0.35, 270, 50),
+    [0.31, 0.36], [0.36, 0.385], [0.28, 0.43], [0.44, 0.47], [0.47, 0.485], [0.44, 0.5], [0.25, 0.56], [0.25, 0.6],
+    [0.53, 0.665], [0.56, 0.68], [0.53, 0.695], [0.25, 0.76], [0.25, 0.78], [0.32, 0.85], [0.44, 0.89],
+    K(0.55, 0.955), K(1, 0.955), K(1, 1), TOP,
+  ]),
+  // 070 VISTA (C15993), normalised to the plate — re-traced off the photograph (the spec's first "ball"
+  // is a ring disc and its balls were 0.07 too wide): a stepped foot, a fat knop, a fluted vase body
+  // widest low, a ring disc, two round balls under a flat plate.
+  vistaTall: smooth([
+    [0.02, 0], K(0.95, 0), K(0.95, 0.025), [0.62, 0.08], [0.5, 0.12], ...ball(0.38, 0.175, 0.135, 0.215, 300, 50),
+    [0.32, 0.225], [0.41, 0.26], [0.46, 0.3], [0.43, 0.34], [0.36, 0.42], [0.27, 0.5], [0.21, 0.58], [0.25, 0.625],
+    [0.35, 0.65], [0.38, 0.66], [0.35, 0.67], [0.22, 0.7], ...ball(0.34, 0.745, 0.705, 0.785, 300, 50), [0.26, 0.8],
+    ...ball(0.36, 0.845, 0.805, 0.885, 300, 50), [0.28, 0.9], [0.29, 0.92], K(0.31, 0.955), K(1, 0.955), K(1, 1), TOP,
+  ]),
+  vistaMed: smooth([
+    [0.02, 0], K(0.92, 0), K(0.92, 0.025), [0.7, 0.09], [0.5, 0.14], [0.41, 0.18], ...ball(0.35, 0.22, 0.19, 0.25, 240, 50),
+    [0.27, 0.26], [0.34, 0.28], [0.39, 0.32], [0.37, 0.36], [0.3, 0.41], [0.22, 0.46], [0.17, 0.5], [0.22, 0.54],
+    [0.33, 0.57], [0.36, 0.58], [0.33, 0.59], [0.23, 0.62], ...ball(0.35, 0.685, 0.63, 0.742, 240, 50), [0.23, 0.747],
+    ...ball(0.35, 0.8, 0.752, 0.86, 240, 50), [0.27, 0.865], [0.3, 0.9], K(0.31, 0.945), K(1, 0.945), K(1, 1), TOP,
+  ]),
+  vistaShort: smooth([
+    [0.02, 0], K(0.93, 0), K(0.93, 0.03), [0.6, 0.1], [0.47, 0.15], [0.33, 0.185], ...ball(0.35, 0.225, 0.2, 0.25, 200, 50),
+    [0.28, 0.26], [0.36, 0.3], [0.38, 0.32], [0.34, 0.36], [0.25, 0.4], [0.18, 0.44], [0.24, 0.48], [0.31, 0.495],
+    [0.33, 0.51], [0.3, 0.525], [0.22, 0.565], ...ball(0.34, 0.635, 0.585, 0.69, 200, 50), [0.23, 0.7],
+    ...ball(0.35, 0.775, 0.71, 0.835, 200, 50), [0.29, 0.86], [0.3, 0.9], K(0.31, 0.94), K(1, 0.94), K(1, 1), TOP,
+  ]),
+  // 071 trio (J25021), each piece scaled to its height: a thin foot disc, a long trumpet stem widening
+  // to the foot, a doughnut collar, a cup ⌀ ~30 mm.
+  taperTrio: smooth([
+    [0.02, 0], K(1, 0), K(1, 0.015), [0.55, 0.05], [0.3, 0.1], [0.2, 0.5], [0.16, 0.8], [0.4, 0.82], [0.51, 0.85],
+    [0.4, 0.87], K(0.43, 0.89), K(0.43, 1), TOP,
+  ]),
+  // 072 MINI ribbed (J25023): a base ring, a crisp double-cone ridge, a tall collar.
+  ribbedMini: smooth([
+    [0.02, 0], K(0.7, 0), K(0.7, 0.17), [0.72, 0.19], [0.83, 0.26], [0.96, 0.34], K(1, 0.385), [0.95, 0.43], [0.85, 0.52],
+    [0.7, 0.59], [0.55, 0.645], K(0.49, 0.665), K(0.49, 1), TOP,
+  ]),
+  // 073 MINI (C1594), ⌀40: a domed foot, a bell, a waist, a rolled lip.
+  miniSmooth: smooth([
+    [0.02, 0], K(1, 0), K(1, 0.04), [0.7, 0.12], [0.51, 0.33], [0.8, 0.43], [0.8, 0.5], [0.55, 0.7], [0.55, 0.73],
+    [0.77, 0.9], K(0.77, 1), TOP,
+  ]),
 };
+
+// ── crystal candelabra stems, re-traced in mm (cycle 4) — r of the piece's half-width, z of the stem
+// (stemShare × h); the crown cup stands on its top. ──
+const CP = {
+  // 074 FLORIDA (cla300), R 275, stem 970: a hexagonal crystal block foot ⌀152 (turned round here; the
+  // six facets are batch C), a collar, a column tapering DOWN from ⌀46 to ⌀31, a flared capital, a rod,
+  // a disc under the lower hub ring ⌀60, a rod, a disc under the upper hub ring ⌀50, a cone, a rod ⌀22.
+  floridaStem: smooth(mm(275, 970, [
+    [5.5, 0], K(72, 0), K(72, 26), K(22, 50), [20, 53], K(20, 84), K(16, 86), K(16, 94), K(15.5, 96), K(23, 466),
+    K(32.5, 468), K(32.5, 472), K(13, 486), K(13, 524), K(31.5, 525), K(31.5, 541), K(30, 542), K(30, 557), K(14, 558),
+    K(14, 672), K(23, 673), K(23, 689), K(25, 690), K(25, 705), [22, 707], K(11, 738), K(11, 970), K(5.5, 970),
+  ])),
+  // 075 MIAMI (clt327c), round ⌀350, stem 775: a two-tier clear disc foot ⌀119 / ⌀71, a collar, a round
+  // column ⌀29, the lower hub ring ⌀69, the upper ring ⌀50.
+  miamiStem: smooth(mm(175, 775, [
+    [3.5, 0], K(59.5, 0), K(59.5, 22), K(35.5, 22), K(35.5, 35), K(15, 35), K(15, 50), K(14.5, 51), K(14.5, 459),
+    K(34.5, 461), K(34.5, 491), K(14.5, 493), K(14.5, 544), K(25, 545), K(25, 560), K(14.5, 561), K(14.5, 775), K(3.5, 775),
+  ])),
+  // 076 NEW YORK 5 (CLT108), R 235, stem 580: a stepped domed foot ⌀128, a waist, a ring, an urn knop
+  // ⌀71, a ring, a neck, a collar, a column ⌀43 to the hub ring ⌀70, a spindle to the crown.
+  ny5Stem: smooth(mm(235, 580, [
+    [4.7, 0], K(64, 0), K(64, 10), [60, 16], [48, 24], [34, 40], [26, 55], [24, 62], [22, 68], [21, 88], K(27, 92),
+    K(27, 100), [21, 104], [18, 110], [30, 120], [35.5, 131], [33, 150], [24, 175], [14, 198], [13.5, 205], K(30, 217),
+    K(30, 233), K(19, 239), [19, 266], [24, 285], K(35, 290), K(35, 306), K(21.5, 307), K(21.5, 357), K(35, 358),
+    K(35, 379), K(18, 380), [18, 540], K(16, 580), K(4.7, 580),
+  ])),
+  // 077 QUEENS (CLT193L), R 225, stem 619: a cut-cone foot ⌀133, a ringed neck, a faceted shaft WIDEST
+  // LOW (⌀53 at 160 mm, ⌀29 under the knop — the facets are batch C), a ring stack, a cut knop ⌀66, the
+  // hub ring ⌀65, a vase spindle, a ring, to the crown.
+  queensStem: smooth(mm(225, 619, [
+    [4.5, 0], K(66, 0), K(66, 13), K(22, 54), [22, 56], [24, 62], [20, 66], [22, 70], K(19, 76), [17.5, 80], [22, 110],
+    [26.5, 161], [24, 230], [19, 300], [15, 378], K(14.5, 392), K(19.5, 393), K(19.5, 424), K(29, 425), [33, 440],
+    K(33, 454), K(32.5, 455), K(32.5, 469), K(10, 470), [12, 480], [16.5, 493], [14, 530], [10, 570], K(9.5, 586),
+    K(13, 587), K(13, 596), K(9, 597), K(9, 619), K(4.5, 619),
+  ])),
+  // 078 NEW YORK 9 (CLT149L), R 225, stem 693: a stepped domed foot ⌀117, a waist, a flare ring ⌀70, a
+  // bulb knop, a neck, a ring stack, an urn ⌀69, a collar, a shaft ⌀33–40, the two hub rings.
+  ny9Stem: smooth(mm(225, 693, [
+    [4.5, 0], K(58.5, 0), K(58.5, 10), [50, 20], [32, 38], [22, 52], [19, 60], [21, 70], K(35, 76), K(35, 94), [28, 100],
+    [26, 116], [20, 132], [13.5, 141], K(23, 146), K(23, 160), K(26, 162), K(26, 170), K(20, 179), [20, 182], [28, 195],
+    [34.5, 210], [30, 235], [20, 260], [17.5, 270], K(25, 280), K(25, 301), K(16, 302), [17, 350], K(20, 410),
+    K(30, 411), K(30, 425), K(17, 426), K(17, 480), K(26, 482), K(26, 496), K(15, 497), K(15, 693), K(4.5, 693),
+  ])),
+};
+
+/** NEW YORK's festoon chains (076, 078): nine 10 mm octagons and a 30 mm pear, ≈147 mm (batch C makes
+ *  them eight a cup, long and short in turn). */
+const NY_STRAND = { run: [{ stone: { shape: "octagon" as const, sizeMm: 10 }, count: 9 }], end: { shape: "pear" as const, sizeMm: 30 }, gapMm: 3 };
 
 const CLEAR = "#EEF3F6";
 const clear = (sku: string, material?: MaterialName): ShadeDef => ({
@@ -453,23 +629,28 @@ function holder(o: {
   gaps?: string[];
   estimated?: boolean;
   hollow?: boolean;
+  /** Each piece's own diameter, mm, in the order of `heights` (R7) — absent = every piece `d`. */
+  diameters?: number[];
+  /** Where each piece stands, mm, tallest first, the tallest at (0, 0) (R6; `lineUp`) — absent = the
+   *  tallest in the middle and the rest alternating either side of it, as before. */
+  place?: { x: number; y: number }[];
 }): ProductDef {
   const s = src(o.sku);
   const mat = o.material ?? "glass-clear";
-  // Pair each height with its own photo-traced profile (tallest first).
+  // Pair each height with its own photo-traced profile and diameter (tallest first).
   const items = o.heights
-    .map((h, i) => ({ h, p: o.profiles?.[i] ?? o.profile }))
+    .map((h, i) => ({ h, p: o.profiles?.[i] ?? o.profile, d: o.diameters?.[i] ?? o.d }))
     .sort((a, b) => b.h - a.h);
   const [first, ...rest] = items;
   const gap = Math.round(o.d * 0.25);
   const parts: PartDef[] = rest.map((it, i) => ({
     id: `piece-${i + 2}`,
     shape: "circle",
-    diameterMm: o.d,
-    widthMm: o.d,
-    depthMm: o.d,
-    x: (i % 2 === 0 ? 1 : -1) * (o.d + gap) * Math.ceil((i + 1) / 2),
-    y: 0,
+    diameterMm: it.d,
+    widthMm: it.d,
+    depthMm: it.d,
+    x: o.place ? o.place[i + 1].x : (i % 2 === 0 ? 1 : -1) * (o.d + gap) * Math.ceil((i + 1) / 2),
+    y: o.place ? o.place[i + 1].y : 0,
     rotation: 0,
     heightMm: it.h,
     revolve: prof(it.p),
@@ -496,7 +677,7 @@ function holder(o: {
     name: o.name ?? s.name,
     category: "candlesticks",
     layer: "table",
-    dimensions: { diameterMm: o.d, heightMm: first.h },
+    dimensions: { diameterMm: first.d, heightMm: first.h },
     categoryFields: { arms: 1 },
     appearance,
     spec: [o.look, set, s.text, o.estimated ? "מידות משוערות (הספק לא פרסם מידות)" : "", `מק״ט ${o.sku}`, s.url].filter(Boolean).join(" · "),
@@ -521,6 +702,8 @@ function candelabrum(o: {
   gaps: string[];
   candles: Record<string, unknown>;
   profile?: Pf;
+  /** Its parts' own forms — an arm's traced line, a drop strand (lib/catalog/part-forms.ts). */
+  forms?: Record<string, PartForm>;
 }): ProductDef {
   const s = src(o.sku);
   const round = o.d === undefined;
@@ -538,6 +721,7 @@ function candelabrum(o: {
       material: "crystal",
       candles: o.candles,
       ...(o.profile ? { revolve: prof(o.profile) } : {}),
+      ...(o.forms ? { forms: o.forms } : {}),
     },
     spec: [o.look, s.text, "מידות משוערות (הספק לא פרסם מידות)", `מק״ט ${o.sku}`, s.url].filter(Boolean).join(" · "),
     tags: ["זוהר", "קלאסי"],
@@ -646,16 +830,19 @@ const MIAMI_TAPERS = [
 
 const products: ProductDef[] = [
   // ── פמוטים: glass holders and multi-piece sets (empty, crystal-clear, distinct per-piece profiles) ──
+  // Each set stands as photographed, left to right (R6 — `lineUp`, +y toward the camera).
   holder({
     sku: "J25021-SET",
-    profile: P.taperTall,
+    profile: HP.taperTrio,
     heights: [260, 230, 200],
     d: 80,
+    // Medium left, short in front in the middle, tall right.
+    place: lineUp([1, 2, 0], [80, 80, 80], { 2: 40 }),
     look: "שלושה פמוטי נר דק על רגל דקה ובסיס עגול שטוח, זכוכית שקופה",
   }),
   holder({
     sku: "J25023",
-    profile: P.ribbedMini,
+    profile: HP.ribbedMini,
     heights: [50],
     d: 90,
     material: "crystal",
@@ -665,76 +852,86 @@ const products: ProductDef[] = [
   }),
   holder({
     sku: "C17213-SET",
-    profile: P.royalTall,
-    profiles: [P.royalTall, P.royalMed, P.royalShort],
+    profile: HP.royalTall,
+    profiles: [HP.royalTall, HP.royalMed, HP.royalShort],
     heights: [250, 180, 130],
-    d: 90,
-    glass: { relief: "fluted", count: 12, depthMm: 1.5, zMin: 0.22, zMax: 0.76 },
+    d: 100,
+    diameters: [100, 100, 86],
+    place: lineUp([0, 1, 2], [100, 100, 86]),
+    glass: { relief: "fluted", count: 10, depthMm: 1.5, zMin: 0.22, zMax: 0.76 },
     look: "שלושה פמוטי נר דק בצורת בלוסטר מחורץ",
     estimated: true,
   }),
   holder({
     sku: "C1594",
-    profile: P.miniSmooth,
+    profile: HP.miniSmooth,
     heights: [50],
-    d: 60,
+    d: 40,
     look: "פמוט זכוכית קטן לנר דק",
     estimated: true,
   }),
   holder({
     sku: "C16785-SET",
-    profile: P.hobnailTall,
-    profiles: [P.hobnailTall, P.hobnailShort],
+    profile: HP.jimmyTall,
+    profiles: [HP.jimmyTall, HP.jimmyShort],
     heights: [300, 200],
     d: 100,
+    place: lineUp([0, 1], [100, 100]),
     glass: { relief: "hobnail", count: 16, depthMm: 2.0, zMin: 0.44, zMax: 0.68 },
     look: "שני פמוטים לנר עבה עם כדור נקודות (hobnail) באמצע",
     estimated: true,
   }),
   holder({
     sku: "J24127-SET",
-    profile: P.goldenTall,
-    profiles: [P.goldenTall, P.goldenMed, P.goldenShort],
+    profile: HP.golden,
     heights: [300, 260, 220],
     d: 110,
+    // Tall left, short in the middle set forward, medium right.
+    place: lineUp([0, 2, 1], [110, 110, 110], { 2: 60 }),
     look: "שלושה פמוטים לנר עבה, בטן בלוסטר רחבה",
     estimated: true,
   }),
   holder({
     sku: "J24128-SET",
-    profile: P.horizon,
+    profile: HP.horizon,
     heights: [300, 250, 180],
-    d: 80,
-    glass: { relief: "ribbed", count: 16, depthMm: 1.6, zMin: 0.2, zMax: 0.76 },
+    d: 125,
+    diameters: [125, 96, 77],
+    // Tall left, short in the middle set forward, medium right.
+    place: lineUp([0, 2, 1], [125, 96, 77], { 2: 50 }),
+    glass: { relief: "ribbed", count: 16, depthMm: 1.6, zMin: 0.1, zMax: 0.76 },
     look: "שלושה פמוטי נר דק — עמוד זכוכית מחורץ על בסיס מדורג",
     estimated: true,
   }),
   holder({
     sku: "C16784-SET",
-    profile: P.hobnailTall,
-    profiles: [P.hobnailTall, P.hobnailShort],
+    profile: HP.epicTall,
+    profiles: [HP.epicTall, HP.epicShort],
     heights: [330, 250],
-    d: 110,
+    d: 125,
+    place: lineUp([0, 1], [125, 125]),
     glass: { relief: "hobnail", count: 16, depthMm: 2.1, zMin: 0.44, zMax: 0.68 },
     look: "שני פמוטים לנר עבה עם כדור נקודות (hobnail)",
     estimated: true,
   }),
   holder({
     sku: "C15993-SET",
-    profile: P.vistaTall,
-    profiles: [P.vistaTall, P.vistaMed, P.vistaShort],
+    profile: HP.vistaTall,
+    profiles: [HP.vistaTall, HP.vistaMed, HP.vistaShort],
     heights: [300, 240, 200],
     d: 100,
+    place: lineUp([0, 1, 2], [100, 100, 100]),
     glass: { relief: "fluted", count: 12, depthMm: 1.4, zMin: 0.22, zMax: 0.56 },
     look: "שלושה פמוטים לנר עבה — שני כדורים חלקים מעל עמוד בלוסטר מחורץ",
     estimated: true,
   }),
   holder({
     sku: "C14737-SET",
-    profile: P.oasis3,
-    profiles: [P.oasis3, P.oasis2, P.oasis1],
+    profile: HP.oasis3,
+    profiles: [HP.oasis3, HP.oasis2, HP.oasis1],
     heights: [150, 120, 100],
-    d: 100,
+    d: 80,
+    place: lineUp([0, 1, 2], [80, 80, 80]),
     material: "crystal",
     glass: { relief: "cut", count: 18, depthMm: 1.6, zMin: 0.04, zMax: 0.98 },
     look: "שלושה פמוטים נמוכים לנר עבה — 3/2/1 כדורי חריטת קריסטל על רגל פעמון",
@@ -742,34 +939,40 @@ const products: ProductDef[] = [
   }),
   holder({
     sku: "C14437-SET",
-    profile: P.haven2,
-    profiles: [P.haven2, P.haven1],
+    profile: HP.havenTall,
+    profiles: [HP.havenTall, HP.havenShort],
     heights: [200, 140],
     d: 100,
+    place: lineUp([0, 1], [100, 100]),
     look: "שני פמוטים לנר עבה — 2 כדורים בגבוה וכדור אחד בנמוך",
     estimated: true,
   }),
   holder({
     sku: "C15506-SET",
-    profile: P.seattle2,
-    profiles: [P.seattle2, P.seattle1],
+    profile: HP.seattleTall,
+    profiles: [HP.seattleTall, HP.seattleShort],
     heights: [300, 270],
     d: 100,
+    place: lineUp([0, 1], [100, 100]),
     look: "שני פמוטים לנר עבה — כדורים חלקים וטבעות דיסק בעמוד",
     estimated: true,
   }),
   holder({
     sku: "C8697-SET",
-    profile: P.graceTall,
-    profiles: [P.graceTall, P.graceMed, P.graceShort],
+    profile: HP.grace,
     heights: [300, 220, 200],
     d: 100,
+    place: lineUp([0, 1, 2], [100, 100, 100]),
     glass: { relief: "fluted", count: 12, depthMm: 1.5, zMin: 0.22, zMax: 0.74 },
     look: "שלושה פמוטים לנר עבה, עמוד בלוסטר מחורץ מתרחב",
     estimated: true,
   }),
 
   // ── crystal candelabra (smooth 3D curved tube arms, bobeche cups, tulip/cylinder guards & drops) ──
+  // Cycle 4 (batch A): heights, hubs, reaches and each arm's line re-traced off the photographs (Ravid:
+  // the arms' curve and the base were off). A tier's `offsetDeg` turns its arms as the photograph does,
+  // +y toward the camera. The chrome hub rings, a faceted foot, nozzles and the scalloped chimneys
+  // are code (batch C); until then the hubs and feet are turned into the stem in clear crystal.
   candelabrum({
     sku: "CLT149L",
     style: "tiered",
@@ -781,18 +984,23 @@ const products: ProductDef[] = [
     candles: {
       bare: true,
       guard: "tulip",
-      guardDiameterMm: 96,
-      guardHeightMm: 225,
+      guardDiameterMm: 72,
+      guardHeightMm: 195,
       drops: "full",
       armShape: "curve",
       bobeche: true,
-      stemShare: 0.68,
+      stemShare: 0.77,
       tiers: [
-        { count: 4, reachShare: 0.82, zShare: 0.49, hubShare: 0.44, dipShare: 0.44 },
-        { count: 4, reachShare: 0.52, zShare: 0.58, hubShare: 0.52, offsetDeg: 45, dipShare: 0.36 },
+        { count: 4, reachShare: 0.756, zShare: 0.54, hubShare: 0.465 },
+        { count: 4, reachShare: 0.67, zShare: 0.617, hubShare: 0.543, offsetDeg: 45 },
       ],
     },
-    profile: P.nyStem,
+    profile: CP.ny9Stem,
+    forms: {
+      // Out of the hub over a hump, down into a deep dip below it, up to the cup (both tiers, scaled).
+      arms: armForm(170, 67.5, [[22, 12], [43, 33], [60, 30], [85, 9], [105, -22], [122, -39], [140, -38], [155, -28], [166, -10], [170, 10], [170, 33]], [16, 14]),
+      drops: { strand: NY_STRAND },
+    },
   }),
   candelabrum({
     sku: "CLT304",
@@ -810,29 +1018,36 @@ const products: ProductDef[] = [
       guardDiameterMm: 62,
       guardHeightMm: 230,
       heights: "typed",
-      stepHeightsMm: [480, 610, 740, 540, 670, 740],
+      // The back row (left → right), then the front row directly before it, at the photograph's heights
+      // (Ravid: one row behind the other, not staggered).
+      stepHeightsMm: [781, 636, 741, 577, 479, 433],
     },
   }),
   candelabrum({
     sku: "CLT108",
     style: "sleeves",
     arms: 5,
-    w: 420,
+    w: 470,
     h: 800,
     look: "5 קנים — מרכזי גבוה וארבעה סביבו, מגן זכוכית צבעוני, טיפות קריסטל",
     gaps: [],
     candles: {
       bare: true,
       guard: "tulip",
-      guardDiameterMm: 105,
-      guardHeightMm: 235,
+      guardDiameterMm: 84,
+      guardHeightMm: 218,
       drops: "full",
       armShape: "curve",
       bobeche: true,
-      stemShare: 0.65,
-      tiers: [{ count: 4, reachShare: 0.78, zShare: 0.54, hubShare: 0.47, dipShare: 0.45 }],
+      stemShare: 0.725,
+      tiers: [{ count: 4, reachShare: 0.851, zShare: 0.541, hubShare: 0.461, offsetDeg: -23.6 }],
     },
-    profile: P.nyStem,
+    profile: CP.ny5Stem,
+    forms: {
+      // Up out of the hub over a hump, down through an S below it, up under the cup's stack.
+      arms: armForm(200, 64, [[23, 5], [37, 33], [57, 42], [81, 38], [106, 18], [122, 1], [136, -22], [153, -33], [171, -27], [183, -14], [192, 3], [198, 12], [200, 32]], [16, 13]),
+      drops: { strand: NY_STRAND },
+    },
   }),
   candelabrum({
     sku: "CLT193L",
@@ -846,30 +1061,43 @@ const products: ProductDef[] = [
       bare: true,
       guard: "cylinder",
       guardDiameterMm: 78,
-      guardHeightMm: 250,
+      guardHeightMm: 225,
       armShape: "curve",
       bobeche: true,
-      stemShare: 0.63,
-      tiers: [{ count: 4, reachShare: 0.8, zShare: 0.56, hubShare: 0.5, dipShare: 0.48 }],
+      stemShare: 0.728,
+      tiers: [{ count: 4, reachShare: 0.827, zShare: 0.65, hubShare: 0.545, offsetDeg: 30 }],
     },
-    profile: P.sleekCrystalStem,
+    profile: CP.queensStem,
+    forms: {
+      // A full S-scroll: up out of the hub over a hump, down, the bottom curl looping back toward the
+      // column in a closed loop (Ravid, 2026-12-26), then out and up through the knop to the cup.
+      arms: armForm(186, 89, [[22, 14], [40, 38], [70, 51], [89, 36], [101, 10], [112, -4], [120, -16], [126, -30], [122, -44], [108, -50], [94, -42], [92, -28], [100, -16], [116, -11], [134, -17], [156, -20], [174, -6], [183, 22]], [15, 13]),
+    },
   }),
   candelabrum({
     sku: "clt327c",
-    style: "fan",
+    style: "tiered",
     arms: 13,
-    w: 500,
-    d: 160,
+    w: 350,
     h: 1000,
-    look: "13 קנים במניפה מדורגת על זרועות קריסטל מעוגלות לנרות דקים, עמוד קריסטל גבוה",
+    look: "13 קנים בשלוש קומות — 6, 6 ואחד ישר במרכז — על זרועות קריסטל מעוגלות לנרות דקים, עמוד קריסטל עגול גבוה",
     gaps: [],
     candles: {
       kind: "taper",
       heightMm: 230,
-      heights: "centre",
+      // Built like FLORIDA (Ravid, 2026-12-26): a round column, a ring of 6 J/U arms, a ring of 6 clearly
+      // higher, one straight crown candle. Each tier's own J: out level from its hub, up at full reach
+      // (`dipShare` 0 — no dip under the hub).
       armShape: "curve",
+      bobeche: true,
+      stemShare: 0.775,
+      tiers: [
+        { count: 6, reachShare: 0.937, zShare: 0.571, hubShare: 0.476, offsetDeg: 30, dipShare: 0 },
+        { count: 6, reachShare: 0.63, zShare: 0.712, hubShare: 0.552, offsetDeg: 30, dipShare: 0 },
+      ],
       taperPalette: MIAMI_TAPERS,
     },
+    profile: CP.miamiStem,
   }),
   candelabrum({
     sku: "cla300",
@@ -883,13 +1111,19 @@ const products: ProductDef[] = [
       bare: true,
       armShape: "curve",
       bobeche: true,
-      stemShare: 0.93,
+      stemShare: 0.97,
+      // The two rings stand one above the other (each upper arm over a lower one), turned 15° off the
+      // camera as photographed.
       tiers: [
-        { count: 6, reachShare: 0.9, zShare: 0.72, hubShare: 0.52, dipShare: 0.46 },
-        { count: 6, reachShare: 0.54, zShare: 0.85, hubShare: 0.66, offsetDeg: 30, dipShare: 0.36 },
+        { count: 6, reachShare: 0.68, zShare: 0.743, hubShare: 0.55, offsetDeg: 15 },
+        { count: 6, reachShare: 0.527, zShare: 0.855, hubShare: 0.697, offsetDeg: 15 },
       ],
     },
-    profile: P.sleekCrystalStem,
+    profile: CP.floridaStem,
+    forms: {
+      // J/U: out of the hub level, curving up to vertical at full reach, straight up to the cup.
+      arms: armForm(187, 193, [[26, 0], [65, 5], [104, 14], [135, 29], [159, 52], [175, 80], [184, 119], [186.5, 160]], [15, 14]),
+    },
   }),
 
   // ── כוסות (19 tableware products) ──────────────────────────────────────────────────────────
@@ -989,12 +1223,13 @@ const products: ProductDef[] = [
   }),
   holder({
     sku: "J25022",
-    profile: P.votiveRibbed,
+    profile: HP.votiveRibbed,
     heights: [95],
     d: 75,
     material: "crystal",
     hollow: true,
-    glass: { relief: "ribbed", count: 28, depthMm: 2.2, zMin: 0.08, zMax: 0.94 },
+    // Rounded convex lobes meeting in fine grooves (`fluted`), not narrow ribs on flat valleys.
+    glass: { relief: "fluted", count: 30, depthMm: 2.4, zMin: 0.08, zMax: 0.94 },
     look: "כוס לנר בפסים — כוס ווטיב חביתית מחורצת",
   }),
   crystal("J251001-B", 110, 340, P.echoFooted, "vase", "ואזה על רגל ECHO — פסים, צוואר מצר וצווארון, רגל מחורצת", {
