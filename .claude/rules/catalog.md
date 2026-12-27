@@ -63,7 +63,7 @@ Writes start with `catalogActor()`; crew's one is `saveStockCount` (studio only,
 
 - **Design items are drawn as their category, not as outline + icon (`lib/catalog/symbols.ts`, `components/item-symbol.tsx`).**
   - The one opt-out per row is `MapAppearance.symbol === false`.
-  - Only a circle/ellipse/rect footprint is drawn this way — except a BAR, whatever its shape (`lib/catalog/bar-draw.ts`, `check:bar-draw`).
+  - Only a circle/ellipse/rect footprint is drawn this way — except a BAR, any shape, never spiked (EVE-206) (`lib/catalog/bar-draw.ts`, `check:bar-draw`).
   - Every surface that draws a footprint draws the picture, the printed map included.
   - `Placement.scale` (`setPlacementScale`) is a DRAWING size — quote, packing list and orders never read it.
 

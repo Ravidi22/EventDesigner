@@ -27,6 +27,31 @@ export const WEAVE_REPEAT_MM = { cane: 24, boucle: 24, basket: 32 } as const;
 export const LATTICE_REPEAT_MM = 40;
 export const LATTICE_BAR_MM = 6;
 
+/** A bistro twill (types.ts TwillPattern): each light strand floats over TWILL_OVER warps and under as
+ *  many, stepped one warp a row, so the weave repeats every TWILL_PERIOD rows along v — the photo of
+ *  Kiss 003 (RV1): a wide float, a narrower, a short one, then the next V down the back's middle. */
+export const TWILL_OVER = 3;
+export const TWILL_PERIOD = 2 * TWILL_OVER;
+
+/** A twill's repeat across, mm: its span rounded up to a whole number of warp pairs, so a warp's
+ *  cell ends exactly on both mirror lines (u = 0 and the span's middle). */
+export function twillSpan(p: { readonly unitMm: number; readonly spanMm: number }): number {
+  const unit = p.unitMm > 0 ? p.unitMm : 1;
+  return 2 * unit * Math.max(1, Math.ceil(p.spanMm / (2 * unit)));
+}
+
+/** Whether the light strand rides over warp `cell` (0 from the span's left edge) in row `row` (0 from
+ *  the repeat's top edge, as the canvas is drawn) of a twill whose span holds `cells` warps: the warp
+ *  counted out from the nearer mirror line, plus the row, every TWILL_PERIOD — so going down a row the
+ *  float steps one warp IN toward the mirror line, and the diagonals close into a V pointing down the
+ *  canvas (toward low v: the canvas is laid with its top at v's high end). */
+export function twillOver(cell: number, row: number, cells: number): boolean {
+  const half = cells / 2;
+  const c = ((cell % cells) + cells) % cells;
+  const out = c < half ? c : cells - 1 - c;
+  return (((out + row) % TWILL_PERIOD) + TWILL_PERIOD) % TWILL_PERIOD < TWILL_OVER;
+}
+
 /** `hex` moved `t` of the way toward `toward` — surface-fill.tsx's own mix, so a joint is darkened
  *  the way the plan darkens it. Lowercase out; anything that is no #rrggbb comes back as it was. */
 export function tint(hex: string, toward: string, t: number): string {
@@ -74,6 +99,8 @@ export function patternRepeat(p: PatternIn): { wMm: number; hMm: number } {
       return { wMm: WEAVE_REPEAT_MM[p.kind], hMm: WEAVE_REPEAT_MM[p.kind] };
     case "lattice":
       return { wMm: LATTICE_REPEAT_MM, hMm: LATTICE_REPEAT_MM };
+    case "twill":
+      return { wMm: twillSpan(p), hMm: p.rowMm * TWILL_PERIOD };
     case "image":
       return { wMm: p.tileMm, hMm: p.tileMm };
   }
