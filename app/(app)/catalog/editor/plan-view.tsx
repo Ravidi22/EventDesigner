@@ -77,7 +77,7 @@ export function PlanView({
   /** The shade shown, whose pieces' colours a chair's or a lamp's picture shows (lib/catalog/plan-draw.ts). */
   shadeId: string | undefined;
 }) {
-  const { hist, draft, shapes, partEd, drawingPart, closeDrawn, cancelDrawing, marquee, menuItems, armedShape, place, setSel, shown, selected, one, selShapes, startDrawing, features, setContextHit, dragShapes, alignLine } = ed;
+  const { hist, draft, shapes, partEd, drawingPart, closeDrawn, clearDrawing, addDrawnVertex, drawClosePreview, flipDrawClose, marquee, menuItems, armedShape, place, setSel, shown, selected, one, selShapes, startDrawing, features, setContextHit, dragShapes, alignLine } = ed;
   // One live group drag: every selected shape's place frozen when the gesture starts, so the whole
   // group is re-derived each frame from one shared delta rather than drifting.
   const groupDrag = useRef<{ from: { x: number; y: number }; origins: Map<string, { x: number; y: number }> } | null>(null);
@@ -111,9 +111,13 @@ export function PlanView({
             onSelect: (r: SelectedRef | null) => partEd.setSelected(r ? [r] : []),
             onToggleSelect: partEd.toggleSelected,
             onSelectMany: partEd.selectMany,
-            onAddVertex: partEd.addVertex,
+            // A click back on the shape the drawing started on closes along it (EVE-157).
+            onAddVertex: addDrawnVertex,
+            closePreview: drawClosePreview,
+            onFlipClose: flipDrawClose,
             onCloseOutline: closeDrawn,
-            onCancelDraw: cancelDrawing,
+            onCancelDraw: clearDrawing,
+            onRemoveLastVertex: partEd.removeLastVertex,
             openEdges: drawingPart.open ? [partEd.outline.length - 1] : undefined,
             onMoveVertex: partEd.moveVertex,
             onMoveWall: partEd.moveWall,
