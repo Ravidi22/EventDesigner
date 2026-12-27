@@ -310,11 +310,11 @@ const BUILT: Record<string, { style?: string; chair?: Record<string, unknown>; c
   viking: { style: "wishbone", chair: { model: "viking", seatMm: 440 }, closes: ["chair-wishbone", "chair-fabric-pattern"] },
   romeo: { style: "scroll", chair: { model: "romeo", seat: "round" }, closes: ["chair-iron-scroll", "chair-round-seat"] },
   madonna: { style: "bolster", chair: { model: "madonna" }, closes: ["chair-bolster"] },
-  belmond: { style: "pad", chair: { model: "belmond", seat: "round" }, closes: ["chair-round-seat"] },
-  "belmond-boucle": { style: "pad", chair: { model: "belmond", seat: "round", pattern: "boucle" }, closes: ["chair-round-seat", "chair-boucle"] },
+  belmond: { style: "pad", chair: { model: "belmond", seat: "round", seatMm: 450 }, closes: ["chair-round-seat"] },
+  "belmond-boucle": { style: "pad", chair: { model: "belmond", seat: "round", pattern: "boucle", seatMm: 450 }, closes: ["chair-round-seat", "chair-boucle"] },
   // Stripes are some of its SHADES — each striped shade carries its own pattern (stStriped).
   "saint-tropez": { style: "pad", chair: { model: "saint-tropez", seat: "round", skirt: "scalloped" }, closes: ["chair-round-seat", "chair-skirt"] },
-  "saint-tropez-bar": { style: "pad", chair: { model: "saint-tropez", seat: "round", skirt: "scalloped", seatMm: 750 }, closes: ["chair-round-seat", "chair-skirt", "chair-bar-height"] },
+  "saint-tropez-bar": { style: "pad", chair: { model: "saint-tropez", seat: "round", skirt: "scalloped", seatMm: 710, piping: "self" }, closes: ["chair-round-seat", "chair-skirt", "chair-bar-height"] },
   "chiavari-wood-cane": { chair: { model: "chiavari-cane", backPanel: true }, closes: ["chair-fabric-pattern"] },
   "chiavari-white-cane": { chair: { model: "chiavari-cane", backPanel: true }, closes: ["chair-fabric-pattern"] },
   "cross-light": { chair: { model: "cross-light" }, closes: ["chair-fabric-pattern"] },
@@ -768,7 +768,7 @@ const products: ProductDef[] = [
     style: "dining",
     w: 440,
     d: 500,
-    h: 920,
+    h: 840,
     material: "velvet",
     look: "מסגרת ברזל שחורה דקה, משענת כרית עגולה, כרית מושב עגולה עם חצאית גלית; חלק מהגוונים בפסים",
     shades: [
@@ -793,7 +793,7 @@ const products: ProductDef[] = [
     d: 460,
     h: 1050,
     material: "velvet",
-    look: "כיסא בר — מסגרת ברזל שחורה, טבעת רגליים, משענת עגולה וכרית מושב עגולה עם חצאית גלית בגובה ~75 ס״מ; חלק מהגוונים בפסים",
+    look: "כיסא בר — מסגרת ברזל שחורה, טבעת רגליים, משענת עגולה וכרית מושב עגולה עם חצאית גלית בגובה ~71 ס״מ; חלק מהגוונים בפסים",
     shades: [
       shade("white", "לבן", C.white, 1856),
       shade("beige", "בז׳", C.beige, 1857),
