@@ -34,7 +34,7 @@ import { LONG_SIDE } from "@/lib/files/shrink-rules";
 import { TEXTURE_TILE_MM, type TextureImage } from "@/lib/catalog/textures";
 import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
-import { LATTICE_BAR_MM, TWILL_PERIOD, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, twillOver, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
+import { LATTICE_BAR_MM, LINEN_THREAD_MM, TWILL_PERIOD, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, twillOver, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
 import type { BodyNode, MaterialRef, SceneTexture } from "@/lib/scene/types";
 import { LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
 import { glassMaterialOf, glassOrderOf, insideWritesDepth, sheetGlass } from "./glass-materials";
@@ -520,6 +520,87 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
         ctx.arc(rnd() * w, rnd() * h, 1.2 + rnd() * 1.4, 0, Math.PI * 2);
         ctx.stroke();
       }
+      break;
+    }
+    case "linen": {
+      // A lamp band's linen or burlap (types.ts ClothPrintPattern): a plain weave of threads
+      // LINEN_THREAD_MM apart both ways, each a little lighter or darker than the cloth, thicker slubs
+      // here and there along them, and a scatter of small dark flecks — the photo of Sami 034.
+      const rnd = seeded(p.kind);
+      const n = Math.round(w / LINEN_THREAD_MM);
+      const pitch = w / n;
+      const shade = () => (rnd() < 0.5 ? tint(base, "#000000", 0.06 + rnd() * 0.14) : tint(base, "#ffffff", 0.08 + rnd() * 0.2));
+      for (let i = 0; i < n; i++) {
+        ctx.fillStyle = shade();
+        ctx.fillRect(i * pitch + pitch * 0.12, 0, pitch * 0.76, h);
+      }
+      for (let j = 0; j < n; j++) {
+        ctx.fillStyle = shade();
+        for (let i = 0; i < n; i++) if ((i + j) % 2 === 0) ctx.fillRect(i * pitch, j * pitch + pitch * 0.12, pitch, pitch * 0.76);
+      }
+      ctx.strokeStyle = tint(base, "#000000", 0.28);
+      ctx.lineWidth = pitch * 0.14;
+      for (let i = 0; i <= n; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * pitch, 0);
+        ctx.lineTo(i * pitch, h);
+        ctx.stroke();
+      }
+      for (let k = 0; k < 14; k++) {
+        ctx.fillStyle = rnd() < 0.5 ? tint(base, "#ffffff", 0.3) : tint(base, "#000000", 0.22);
+        ctx.fillRect(Math.floor(rnd() * n) * pitch, rnd() * h, pitch * 0.9, pitch * (2 + rnd() * 4));
+      }
+      for (let k = 0; k < 26; k++) {
+        ctx.fillStyle = tint(base, "#2a1c10", 0.55 + rnd() * 0.3);
+        ctx.beginPath();
+        ctx.arc(rnd() * w, rnd() * h, 0.25 + rnd() * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+    case "floral": {
+      // A lamp band's flower print (types.ts ClothPrintPattern): small five-petal flowers with a darker
+      // eye and leaf sprigs scattered over the cloth's colour, in the pattern's colour (else a pale
+      // grey-lilac cut of the cloth) — the dark printed band of Sami 034. Each motif is drawn a repeat
+      // either side too, so the print runs on across the seams.
+      const rnd = seeded(p.kind);
+      const flower = p.colour ? patternColour(p.colour, base) : tint(base, "#c4c0d4", 0.5);
+      const leaf = tint(flower, base, 0.45);
+      const motifs = Array.from({ length: 22 }, () => ({ x: rnd() * w, y: rnd() * h, r: 3 + rnd() * 3.5, turn: rnd() * Math.PI * 2, sprig: rnd() < 0.4 }));
+      for (const dx of [-w, 0, w])
+        for (const dy of [-h, 0, h])
+          for (const m of motifs) {
+            const cx = m.x + dx;
+            const cy = m.y + dy;
+            if (m.sprig) {
+              ctx.strokeStyle = leaf;
+              ctx.lineWidth = 0.7;
+              ctx.beginPath();
+              ctx.moveTo(cx - m.r * 1.6 * Math.cos(m.turn), cy - m.r * 1.6 * Math.sin(m.turn));
+              ctx.lineTo(cx + m.r * 1.6 * Math.cos(m.turn), cy + m.r * 1.6 * Math.sin(m.turn));
+              ctx.stroke();
+              ctx.fillStyle = leaf;
+              for (let k = -2; k <= 2; k++) {
+                const lx = cx + k * m.r * 0.6 * Math.cos(m.turn);
+                const ly = cy + k * m.r * 0.6 * Math.sin(m.turn);
+                ctx.beginPath();
+                ctx.ellipse(lx, ly, m.r * 0.5, m.r * 0.22, m.turn + (k % 2 ? 0.9 : -0.9), 0, Math.PI * 2);
+                ctx.fill();
+              }
+              continue;
+            }
+            ctx.fillStyle = flower;
+            for (let k = 0; k < 5; k++) {
+              const a = m.turn + (k * Math.PI * 2) / 5;
+              ctx.beginPath();
+              ctx.ellipse(cx + Math.cos(a) * m.r * 0.55, cy + Math.sin(a) * m.r * 0.55, m.r * 0.5, m.r * 0.32, a, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.fillStyle = tint(flower, "#000000", 0.35);
+            ctx.beginPath();
+            ctx.arc(cx, cy, m.r * 0.22, 0, Math.PI * 2);
+            ctx.fill();
+          }
       break;
     }
     case "basket": {

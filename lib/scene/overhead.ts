@@ -817,11 +817,12 @@ function chandelierRecipe(ctx: ItemContext, look: ChandelierLook, finishes: Chan
             }
             return bottom.r;
           };
+          // A band in its own cloth (LampBand.pattern — linen, a flower print) wears it; absent = the plain band.
           if (L?.bands && k === 0) {
             for (const bd of L.bands) {
               const bz0 = bottom.z + bd.z * (topP.z - bottom.z);
               const bz1 = bottom.z + Math.min(1, bd.z + bd.h) * (topP.z - bottom.z);
-              const bp: Extract<Part, { shape: "lathe" }> = { shape: "lathe", profile: [{ r: rAt(bd.z) + 2, z: bz0 }, { r: rAt(Math.min(1, bd.z + bd.h)) + 2, z: bz1 }], at: vec3(x, y, z0), segments: sides ?? 40, material: { ...clothMaterial(bd.colour), twoSided: true }, piece: "globes" };
+              const bp: Extract<Part, { shape: "lathe" }> = { shape: "lathe", profile: [{ r: rAt(bd.z) + 2, z: bz0 }, { r: rAt(Math.min(1, bd.z + bd.h)) + 2, z: bz1 }], at: vec3(x, y, z0), segments: sides ?? 40, material: { ...clothMaterial(bd.colour), twoSided: true, ...(bd.pattern ? { pattern: { kind: bd.pattern } } : {}) }, piece: "globes" };
               if (sides) Object.assign(bp, { phiStartDeg: 180 / sides, faceted: true });
               b.parts.push(bp);
             }
