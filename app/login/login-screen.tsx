@@ -138,6 +138,7 @@ export function LoginScreen({ google, canReset }: { google: boolean; canReset: b
       accent={kind ? undefined : "לאירוע."}
       lede="כל אירוע מתחיל כאן. היכנסו להמשיך לעצב."
       hero={!kind}
+      film="hall"
       footer={
         <>
           עדיין אין לכם חשבון?{" "}
