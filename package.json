@@ -83,6 +83,7 @@
     "check:measure": "tsx lib/design-document/measure.check.ts",
     "check:anchor": "tsx lib/studio/anchor.check.ts",
     "check:wall-clip": "tsx lib/studio/wall-clip.check.ts",
+    "check:draw-keys": "tsx lib/studio/draw-keys.check.ts",
     "check:joins": "tsx lib/studio/joins.check.ts",
     "check:venue-joins": "tsx lib/venues/join-targets.check.ts",
     "check:sketch-joins": "tsx lib/studio/sketch-joins.check.ts",

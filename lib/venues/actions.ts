@@ -257,9 +257,32 @@ export async function followVenue(venueId: string): Promise<{ venues: Venue[]; i
  *  apart invites a moment where one has loaded and the other has not. */
 export async function fetchVenuePlan(
   venueId: string,
-): Promise<{ structure: VenueStructure; zones: Zone[]; role: VenueRole }> {
-  const { role } = await requireVenueAccess(venueId, "viewer");
-  return { ...(await venuePlanFor(venueId)), role };
+): Promise<{ structure: VenueStructure; zones: Zone[]; role: VenueRole; booked: BookedZoneCount[] }> {
+  const { actor, role, ownerOrgId } = await requireVenueAccess(venueId, "viewer");
+  const plan = await venuePlanFor(venueId);
+  // Which zones events are booked into (connected drawings, DECIDE 21, EVE-157): a booked zone is
+  // never merged into another, because merging it in IS deleting it, and event_zones refuses that.
+  // To the owning studio only: another business sees the plan, never events (SHARED in the
+  // isolation cases), so a guest learns nothing here and the save's `blocked` stays its backstop.
+  const booked = actor.organizationId === ownerOrgId && plan.zones.length ? await bookedZoneCounts(plan.zones.map((z) => z.id), actor.organizationId) : [];
+  return { ...plan, role, booked };
+}
+
+/** A zone events are booked into, and how many of them are the caller's own (the words say so). */
+export type BookedZoneCount = { zoneId: string; events: number };
+
+/** Not exported as an action on purpose: it trusts the organisation it is handed (fetchVenuePlan
+ *  passes the caller's own, after the access check). Every row counts as booked, as the foreign key
+ *  counts it; only the caller's own events are counted for the words. */
+async function bookedZoneCounts(zoneIds: string[], orgId: string): Promise<BookedZoneCount[]> {
+  const rows = await db()
+    .select({ zoneId: eventZones.zoneId, own: events.id })
+    .from(eventZones)
+    .leftJoin(events, and(eq(events.id, eventZones.eventId), eq(events.organizationId, orgId)))
+    .where(inArray(eventZones.zoneId, zoneIds));
+  const byZone = new Map<string, number>();
+  for (const r of rows) byZone.set(r.zoneId, (byZone.get(r.zoneId) ?? 0) + (r.own ? 1 : 0));
+  return [...byZone].map(([zoneId, n]) => ({ zoneId, events: n }));
 }
 
 /**

@@ -93,10 +93,11 @@ export const CHAIR_MODELS: readonly ChairModel[] = [
 ];
 
 /** The models whose rear legs are built as part of their frame — australian's hoop, one tube with the
- *  back — so the legs part reaches their front legs alone (plan 2026-12-16 part shapes 7, G8).
+ *  back; nairobi's and vienna's rear legs, each one member with its back post into the oval (Kiss RV1,
+ *  2026-12-27) — so the legs part reaches their front legs alone (plan 2026-12-16 part shapes 7, G8).
  *  `check:scene-product-parts` holds it to the build: a model here builds two leg runs, any other four
  *  (six for wishbone's parametric style). */
-export const REAR_LEGS_IN_FRAME: ReadonlySet<ChairModel> = new Set<ChairModel>(["australian"]);
+export const REAR_LEGS_IN_FRAME: ReadonlySet<ChairModel> = new Set<ChairModel>(["australian", "nairobi", "vienna"]);
 /** Whether a chair design's rear legs are part of its frame (`REAR_LEGS_IN_FRAME`). */
 export const rearLegsInFrame = (design: ChairDesign | undefined): boolean => !!design?.model && REAR_LEGS_IN_FRAME.has(design.model);
 
