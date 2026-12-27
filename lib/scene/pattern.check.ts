@@ -1,6 +1,6 @@
 // npm run check:scene-pattern — the self-check of ./pattern.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { PATTERN_DARKER, PATTERN_TONE } from "@/lib/catalog/finish";
-import { darkerOf, fitAround, fittedIn, fittedPart, fittedRound, patternAngle, patternColour, patternRepeat, stripeBands, tint } from "./pattern";
+import { TWILL_OVER, TWILL_PERIOD, darkerOf, fitAround, fittedIn, fittedPart, fittedRound, patternAngle, patternColour, patternRepeat, stripeBands, tint, twillOver, twillSpan } from "./pattern";
 import { type MaterialRef, type Part, vec3 } from "./types";
 import { dressedIn, saysSurface, surfaceIn } from "./item-context";
 
@@ -114,6 +114,20 @@ assert(JSON.stringify(fittedIn(turnedPart, plainRef).material) === JSON.stringif
   // @ts-expect-error — plain is no ScenePattern.
   const never: MaterialRef = { colour: "#ffffff", kind: "fabric", pattern: PLAIN };
   assert(!!never, "plain is refused as a surface's pattern by its type");
+}
+
+// — A bistro twill (Ravid's RV1, Kiss 003) —
+{
+  const tw = { kind: "twill", colours: ["#1e1e1e", "#f4f2ee"], rowMm: 8.4, unitMm: 6.9, spanMm: 462 } as const;
+  const span = twillSpan(tw);
+  const cells = Math.round(span / tw.unitMm);
+  assert(span >= tw.spanMm && Math.abs(span / (2 * tw.unitMm) - Math.round(span / (2 * tw.unitMm))) < 1e-9 && cells % 2 === 0, "a twill's span: at least the asked, a whole number of warp pairs");
+  const rep = patternRepeat(tw);
+  assert(rep.wMm === span && Math.abs(rep.hMm - tw.rowMm * TWILL_PERIOD) < 1e-9 && patternAngle(tw) === 0, "…its repeat: the span across, a period of rows along, never turned");
+  const row = (r: number) => Array.from({ length: cells }, (_, c) => twillOver(c, r, cells));
+  assert(row(0).every((v, c) => v === row(0)[cells - 1 - c]), "…mirrored about the span's middle (and so about u = 0)");
+  assert(row(0).slice(0, TWILL_OVER).every(Boolean) && !row(0)[TWILL_OVER] && row(1).slice(0, TWILL_OVER - 1).every(Boolean) && !row(1)[TWILL_OVER - 1], "…the float at the mirror line narrows a warp a row going down: the V points down the canvas (low v)");
+  assert(row(TWILL_PERIOD).every((v, c) => v === row(0)[c]) && row(-1).every((v, c) => v === row(TWILL_PERIOD - 1)[c]), "…and repeats every TWILL_PERIOD rows, either way");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nscene pattern ok");

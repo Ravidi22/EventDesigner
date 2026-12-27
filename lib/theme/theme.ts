@@ -58,7 +58,7 @@ const current = (): Theme => (document.documentElement.dataset.theme === "dark" 
 /** The theme the page is showing now. "light" on the server and through hydration, then the real
  *  one — so a dark page's first client render would swap a light-only drawing for its dark twin.
  *  For a drawing that must not flash, render both and let CSS pick (`.theme-light-only` /
- *  `.theme-dark-only`, as components/auth-art/auth-art.tsx does). */
+ *  `.theme-dark-only`, app/globals.css). */
 export function useTheme(): Theme {
   return useSyncExternalStore(subscribe, current, () => "light");
 }
