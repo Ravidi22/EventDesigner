@@ -1,6 +1,6 @@
 "use client";
 
-import { Blocks, Check, Copy, Expand, FlipHorizontal2, Grid2x2Plus, LayoutTemplate, Move, PackagePlus, PenLine, Pin, PinOff, RotateCw, Ruler, Square, Squircle, Trash2, TriangleAlert } from "lucide-react";
+import { Blocks, Check, Combine, Copy, Expand, FlipHorizontal2, Grid2x2Plus, LayoutTemplate, Move, PackagePlus, PenLine, Pin, PinOff, RotateCw, Ruler, Square, Squircle, Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import type { Point } from "@/lib/studio/hall";
 import type { StagePiece } from "@/lib/design-document/types";
@@ -77,6 +77,9 @@ export type StageFillState =
       /** The deck (or hole) picked on the plan — what the bar's "פלטה" chip, the right-click menu
        *  and the keys act on. */
       picked?: DeckRef;
+      /** The stage the area was closed along (EVE-205): the finish may grow it instead ("הרחבת
+       *  הבמה"). Never while a stage is being edited. */
+      joinedStage?: string;
     };
 
 /** One deck of the preview: a PIECE (StageBuild.pieces — put by hand, or a hole) by its index there,
@@ -131,6 +134,10 @@ export interface PickedDeck {
 }
 
 const cm = (mm: number) => Math.round(mm / 10);
+/** What "הרחבת הבמה" does, in the bar's title and the group's note. */
+const GROW_WORDS = "האזור מצטרף לבמה שממנה הציור התחיל - במה אחת, בגובה, במפלסים ובפלטות שלה";
+/** What the seam takes, after "הרחבת הבמה" (the group's summary) and in full (the title, the note). */
+const growTakes = (takes: string) => `מסירה מהתפר: ${takes}`;
 /** Metres for a stage's own measurements: "3.66", "4" — a stage is talked about in metres. */
 const m = (mm: number) => String(Math.round(mm / 10) / 100);
 
@@ -157,6 +164,10 @@ export type StageFillPanelProps = {
   onAddPieces: (infos: PieceInfo[]) => void;
   /** Leaves the tool — the bar's ביטול, as Escape. */
   onClose: () => void;
+  /** "במה חדשה · הרחבת הבמה" (connected drawings §3, EVE-205): the area was closed along a stage, and
+   *  may grow it instead of standing beside it. `takes`: the kinds of edge item the seam takes away
+   *  ("מדרגות, בנקט"), named before the click. */
+  grow?: { onGrow: () => void; takes?: string } | null;
 };
 
 export function StageFillPanel({
@@ -174,6 +185,7 @@ export function StageFillPanel({
   onDeck,
   onAddPieces,
   onClose,
+  grow,
 }: StageFillPanelProps & { part: "bar" | "groups" }) {
   const decks = layout?.decks ?? [];
   const holes = layout?.holes.length ?? 0;
@@ -241,9 +253,16 @@ export function StageFillPanel({
         <Button size="sm" variant="ghost" onClick={onClose} title={state.editing ? "יציאה בלי לעדכן את הבמה · Esc" : "יציאה בלי להוסיף במה · Esc"}>
           ביטול
         </Button>
+        {/* Closed along a stage: the finish is a choice, "במה חדשה · הרחבת הבמה" (EVE-205). */}
+        {grow && (
+          <Button size="sm" variant="outline" onClick={grow.onGrow} title={[GROW_WORDS, grow.takes && `ההרחבה ${growTakes(grow.takes)}`].filter(Boolean).join(" · ")}>
+            <Combine className="h-3.5 w-3.5" strokeWidth={2} />
+            הרחבת הבמה
+          </Button>
+        )}
         <Button size="sm" onClick={onCommit} disabled={decks.length === 0}>
           <Check className="h-3.5 w-3.5" strokeWidth={2} />
-          {state.editing ? "עדכון הבמה" : "הוספת הבמה"} · {decks.length} פלטות
+          {state.editing ? "עדכון הבמה" : grow ? "במה חדשה" : "הוספת הבמה"} · {decks.length} פלטות
         </Button>
       </Bar>
     );
@@ -270,6 +289,21 @@ export function StageFillPanel({
               onAdd={onAddPieces}
             />,
             true,
+          ),
+        grow &&
+          G(
+            "grow",
+            Combine,
+            "הרחבת הבמה",
+            grow.takes ? growTakes(grow.takes) : "הבמה שממנה הציור התחיל",
+            <>
+              <Note>{GROW_WORDS}.</Note>
+              {grow.takes && <Note>ההרחבה {growTakes(grow.takes)}. Ctrl+Z מחזיר.</Note>}
+              <Button size="sm" variant="outline" onClick={grow.onGrow}>
+                <Combine className="h-3.5 w-3.5" strokeWidth={2} />
+                הרחבת הבמה
+              </Button>
+            </>,
           ),
         overlaps &&
           G(
