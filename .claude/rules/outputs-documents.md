@@ -41,6 +41,7 @@ paths:
   - Chairs-sheet labels are ONE stack centred on the label point, never separate layers.
   - Place settings: packed by SEATS + spares, one quote line per distinct setting, a crew card per kind — `.claude/rules/place-settings.md`.
   - שחור-לבן is its own drawing (`MONO` in placement-map.tsx), not the colour one greyed.
+  - A mirrored thing's SHAPE is mirrored, its picture and print never (EVE-184): every `ItemSurface` and `RugPrintImage` inside `placed(…, mirrored)` gets `mirrored`.
   - Setting-out chains (`lib/outputs/setting-out.ts`, `check:setting-out`) refuse a scatter.
 
 - **The quote is read by AREA, written for a client, and sent as a PDF built in the browser**

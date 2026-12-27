@@ -417,12 +417,16 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
  *  corners, a cover link and a mirror go: they are a rectangle's, or a laid carpet's. Holes go too,
  *  unless the shape brings them (`shape.holes`, in the outline's frame — a detached stage carpet's
  *  side being bent keeps the deck holes it was cut with; a NEW shape has none). The same object when
- *  nothing would change. */
+ *  nothing would change.
+ *  `ownFrame` (EVE-184): the shape is the rug's OWN, in its unmirrored frame (a side bent on the plan,
+ *  the round/oval form) — a mirrored rug keeps its mirror, and is carried by its box centre AS
+ *  MIRRORED, R·(−cx, cy), so an uneven bend never slides it sideways. */
 export function layRugOutline(
   p: Placement,
   shape: { outline: Point[]; edgeCurves?: (EdgeCurve | null)[]; holes?: Point[][] } | null,
   at?: Point,
   rotation?: number,
+  ownFrame = false,
 ): Placement {
   if (!shape) {
     if (!p.outline && !p.edgeCurves && !p.holes && !p.cover) return p;
@@ -441,7 +445,9 @@ export function layRugOutline(
   const deg = rotation ?? p.rotation ?? 0;
   const t = (deg * Math.PI) / 180;
   const base = at ?? p.position;
-  const shift = { x: b.cx * Math.cos(t) - b.cy * Math.sin(t), y: b.cx * Math.sin(t) + b.cy * Math.cos(t) };
+  const keepMirror = ownFrame && !!p.mirrored;
+  const cx = keepMirror ? -b.cx : b.cx;
+  const shift = { x: cx * Math.cos(t) - b.cy * Math.sin(t), y: cx * Math.sin(t) + b.cy * Math.cos(t) };
   const { bows: _b, corners: _k, holes: _h, cover: _c, mirrored: _m, edgeCurves: _e, ...rest } = p;
   void _b;
   void _k;
@@ -451,6 +457,7 @@ export function layRugOutline(
   void _e;
   return {
     ...rest,
+    ...(keepMirror ? { mirrored: true } : {}),
     position: { x: r1(base.x + shift.x), y: r1(base.y + shift.y) },
     rotation: deg,
     sizeMm: { widthMm: Math.round(b.w), depthMm: Math.round(b.h) },

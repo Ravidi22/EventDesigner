@@ -1,7 +1,7 @@
 // npm run check:outline — the self-check of ./use-outline-editor.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { Entrance, Point } from "./hall";
 import { absoluteControlPoints, cubicPointAt, wallLengthMm } from "./geometry";
-import { closedOutline, closeRefusal, COALESCE_MS, continuesEntry, initialState, MAX_HISTORY, patchToken, pushPast, reconcileSelection, redoStore, sanitizeEdgeCurves, sanitizeLockedEdges, sideIndicesAfterInsert, sideIndicesAfterRemove, undoStore, withEdgeReshaped, withFixturesSet, withSelectionMoved, withSelectionRemoved, withSideLength, withVertexInserted, withVertexMoved, withVertexRemoved, withWallMoved, type OutlineState, type Store } from "./use-outline-editor";
+import { closedOutline, closeRefusal, COALESCE_MS, continuesEntry, initialState, MAX_HISTORY, patchToken, pushPast, reconcileSelection, redoStore, sanitizeEdgeCurves, sanitizeLockedEdges, sideIndicesAfterInsert, sideIndicesAfterRemove, storeHolds, undoStore, withEdgeReshaped, withFixturesSet, withSelectionMoved, withSelectionRemoved, withSideLength, withVertexInserted, withVertexMoved, withVertexRemoved, withWallMoved, type OutlineState, type Store } from "./use-outline-editor";
 
 // ponytail: self-check. Run: npm run check:outline
 const assert = (c: boolean, m: string) => {
@@ -214,6 +214,22 @@ assert(patchToken("stage", { rotationDeg: 90 }) !== patchToken("stage", { widthM
     assert(Math.hypot(want.x - got.x, want.y - got.y) < 0.5, `a bowed side split at 0.3 keeps its curve (u ${u})`);
   }
   assert(withVertexInserted(base, 0).outline[1].x === 500, "no t: the middle, as before");
+}
+
+// storeHolds (EVE-157): an entry tied to by its outline holds while it is on the path to the present.
+{
+  const drawing: OutlineState = { ...base, mode: "draw", outline: square.slice(0, 2) };
+  const closed: OutlineState = { ...base, outline: square.map((p) => ({ ...p })) };
+  let st: Store = { present: drawing, past: [], future: [], selected: [] };
+  st = pushPast(st, closed);
+  assert(storeHolds(st, closed.outline), "the close just made holds");
+  st = pushPast(st, withVertexMoved(st.present, 0, { x: 5, y: 5 }));
+  assert(storeHolds(st, closed.outline), "…and still holds after an edit on top of it");
+  st = undoStore(undoStore(st));
+  assert(!storeHolds(st, closed.outline), "undone back into the drawing, it no longer holds");
+  assert(storeHolds(redoStore(st), closed.outline), "…redone, it holds again");
+  st = pushPast(st, { ...drawing, outline: square.map((p) => ({ ...p })) });
+  assert(!storeHolds(st, closed.outline), "undone and then a different close: never again");
 }
 
 console.log("outline-editor self-check passed");

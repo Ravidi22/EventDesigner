@@ -5,7 +5,7 @@ import { footprintOutlines, buildShapeOutline } from "@/lib/studio/footprint";
 import { shapedOutline, flattenOutline } from "@/lib/studio/shaped-outline";
 import type { VenueStructure } from "@/lib/venues/structure";
 import { crossesWalls, wallPolylines } from "./wall-clip";
-import { areaAbs, areaRefusal, borderBetween, closeAlong, joinIndex, joinPoint, joinWords, landingOrder, lockOnto, outlineTarget, piecesTargets, reachesJoin, roomTargets, snapJoin, startTarget, tidyOutline, type JoinRef, type JoinTarget } from "./joins";
+import { areaAbs, areaRefusal, borderBetween, bridgesIn, closeAlong, closeJoined, closeTargetsAt, curvedArea, curvedEdges, flatCurved, joinIndex, joinPoint, joinWords, landingOrder, lockOnto, outlineTarget, piecesTargets, reachesJoin, roomTargets, snapJoin, startTarget, tidyOutline, type JoinRef, type JoinTarget } from "./joins";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -391,6 +391,57 @@ const wide = { markMm: 100, sideMm: 60 };
   const start = snapJoin({ x: 3000, y: 20 }, [Rm], wide);
   const other = snapJoin({ x: 3000, y: 20 }, [outlineTarget({ id: "x", kind: "feature", outline: [{ x: 2990, y: 0 }, { x: 3500, y: 0 }, { x: 3500, y: 500 }, { x: 2990, y: 500 }] })], wide);
   assert(landingOrder(start, other) === start && landingOrder(null, other) === other && landingOrder(null, null) === null, "the started room's hit wins whenever it is in reach");
+}
+
+// closeJoined (EVE-157, spec §2–§3): the close along what the drawing started on, and growing it.
+{
+  const [Rm] = roomTargets(room); // 6 × 4 m
+  const area = (c: { outline: Point[]; cubics: unknown[] } | null) => (c ? curvedArea(c as Parameters<typeof curvedArea>[0]) : NaN);
+  // A terrace off the east wall, outside the room: NEW is the terrace (DECIDE 3: the stretch that keeps it
+  // outside), GROW the room and the terrace as one, Tab the other way round.
+  const terrace = [{ x: 6000, y: 1000 }, { x: 8000, y: 1000 }, { x: 8000, y: 3000 }, { x: 6000, y: 3000 }];
+  const t0 = closeJoined([Rm], terrace)!;
+  assert(t0.outside && t0.on === Rm && t0.refusal === null, "a terrace drawn off the east wall stands outside the room, nothing refused");
+  assert(Math.abs(area(t0) - 4_000_000) <= 1, `NEW keeps the terrace outside the room: the terrace alone (got ${area(t0)})`);
+  assert(Math.abs(area(closeJoined([Rm], terrace, { grow: true })) - 28_000_000) <= 1, "GROW: the room and the terrace, one outline");
+  assert(Math.abs(area(closeJoined([Rm], terrace, { flip: true })) - 28_000_000) <= 1, "Tab takes the other way round");
+  // Three clicks round the corner: on the east wall, out, on the south wall — the close takes the corner.
+  const corner = closeJoined([Rm], [{ x: 6000, y: 2000 }, { x: 8000, y: 6000 }, { x: 3000, y: 4000 }])!;
+  assert(corner.outline.some((p) => near(p, { x: 6000, y: 4000 })) && corner.refusal === null, "three clicks off a corner close round the room's corner");
+  assert(area(corner) < 24_000_000, "…on the outside: the room is not in it");
+  // Inside: a bay off the top wall is the shorter run (EVE-66), and there is nothing to grow.
+  const inBay = [{ x: 1000, y: 0 }, { x: 1000, y: 1500 }, { x: 3000, y: 1500 }, { x: 3000, y: 0 }];
+  assert(Math.abs(area(closeJoined([Rm], inBay)) - 3_000_000) <= 1 && !closeJoined([Rm], inBay)!.outside, "a bay inside the room is the bay");
+  assert(Math.abs(area(closeJoined([Rm], inBay, { flip: true })) - 21_000_000) <= 1, "…Tab: the rest of the room");
+  assert(closeJoined([Rm], inBay, { grow: true }) === null, "…and a piece inside what it started on grows nothing");
+  // Nothing closes: the ends on two different targets, or no corner off the border (D3).
+  assert(closeJoined([Rm], [{ x: 6000, y: 1000 }, { x: 8000, y: 1000 }, { x: 9000, y: 3000 }]) === null, "an end off the room closes nothing");
+  assert(closeJoined([Rm], [{ x: 6000, y: 1000 }, { x: 6000, y: 3000 }]) === null, "corners clicked along a wall are only corners");
+  // DECIDE 5: crossing sides are refused, and so is a drawn side that goes into the room it is outside of.
+  assert(closeJoined([Rm], [{ x: 6000, y: 1000 }, { x: 8000, y: 3000 }, { x: 8000, y: 1000 }, { x: 6000, y: 3000 }])?.refusal === "crossed", "a close whose sides cross is refused");
+  assert(closeJoined([Rm], [{ x: 6000, y: 3000 }, { x: 8000, y: 3000 }, { x: 8000, y: -1000 }, { x: 4000, y: -1000 }, { x: 6500, y: 1500 }, { x: 6000, y: 2000 }])?.refusal === "enters", "a drawn side cutting through the room it joins is refused, though nothing crosses");
+
+  // Two circles bridged (answer 7, DECIDE 4): p1 on A, q1 and q2 on B (B's near rim between them), p2 on A.
+  const disc = { kind: "ellipse" as const, widthMm: 2000, depthMm: 2000 };
+  const [A] = piecesTargets("a", "shape", footprintOutlines(disc), { x: 0, y: 0 });
+  const [B] = piecesTargets("b", "shape", footprintOutlines(disc), { x: 3000, y: 0 });
+  const c30 = 1000 * Math.cos(Math.PI / 6);
+  const bridge = [{ x: c30, y: -500 }, { x: 3000 - c30, y: -500 }, { x: 3000 - c30, y: 500 }, { x: c30, y: 500 }];
+  const piece = closeJoined([A, B], bridge)!;
+  const whole = closeJoined([A, B], bridge, { grow: true })!;
+  const discArea = (t: JoinTarget) => curvedArea({ outline: t.outline, cubics: t.curves ?? t.outline.map(() => null) });
+  assert(piece.on === A && piece.via.length === 1 && piece.via[0] === B && piece.refusal === null, "the bridge closes along A, following B");
+  assert(area(piece) > 0 && area(piece) < 1_268_000, "NEW: the bridge alone, between the near rims");
+  const sum = discArea(A) + discArea(B) + area(piece);
+  assert(Math.abs(area(whole) - sum) / sum < 0.001, `GROW: one outline, A + B + the bridge (got ${area(whole)}, want ${sum})`);
+  assert(whole.cubics.filter(Boolean).length >= 6, "…its rims still curves, not chords");
+  const edges = curvedEdges(whole);
+  assert(edges.length === whole.outline.length && edges.some(Boolean), "curvedEdges gives one EdgeCurve slot per side");
+  assert(flatCurved(whole).outline.length > whole.outline.length, "flatCurved cuts the curves into chords");
+  // The shape editor's default (DECIDE 7): איחוד once a drawing bridges another shape, a new shape otherwise.
+  assert(bridgesIn([A, B], bridge, closeTargetsAt([A, B], bridge[0])), "two clicks in a row on B are a bridge");
+  assert(!bridgesIn([A, B], bridge.slice(0, 2), closeTargetsAt([A, B], bridge[0])), "…one click on B is not yet");
+  assert(!bridgesIn([Rm], terrace, closeTargetsAt([Rm], terrace[0])), "…and a terrace off its own room bridges nothing");
 }
 
 console.log("joins: ok");

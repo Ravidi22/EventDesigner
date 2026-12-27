@@ -130,6 +130,11 @@ export interface MaterialRef {
    *  glass and could paint over a vase on the rug). Absent = a SURFACE's own picture, laid over the
    *  surface's own colour (EVE-165): nothing is under a surface to show. */
   imageAlpha?: boolean;
+  /** The body is drawn MIRRORED (its instances' transforms are) and its picture — `image`, stretched or
+   *  tiled, or a fabric photo `pattern` — is laid flipped across in its own frame, so in the room it
+   *  reads the right way round: a picture is printed on one face and never reads backwards (EVE-184).
+   *  Set only by the collector (./collect.ts `readRight`), never by a builder; absent = as laid. */
+  pictureFlipped?: boolean;
   /** 0–1; absent = opaque. Glass and halos use it. */
   opacity?: number;
   /** Seen from both faces — a lamp shade, a pendant's shade open underneath: its inside shows. */

@@ -53,14 +53,16 @@ export interface RugJoin {
 const RAD = Math.PI / 180;
 
 /** A rug's outline in the room — its carpet outline, its bowed and rounded rectangle, or its box —
- *  curves sampled. A rug is never mirrored or scaled as it is drawn. */
+ *  curves sampled. A rug is never scaled as it is drawn; a MIRRORED one is turned over before its turn
+ *  (EVE-184: mirroring a rug flips its shape, as every drawing of it does). */
 export function rugInRoom(p: Placement, size: { widthMm: number; depthMm: number }): Point[] {
   const carpet = carpetShape(p);
   const local = carpet ? carpetPolygon(carpet) : rugPolygon(size.widthMm, size.depthMm, rugShapeOf(p));
   const t = (p.rotation || 0) * RAD;
   const c = Math.cos(t);
   const s = Math.sin(t);
-  return local.map((q) => ({ x: p.position.x + q.x * c - q.y * s, y: p.position.y + q.x * s + q.y * c }));
+  const m = p.mirrored ? -1 : 1;
+  return local.map((q) => ({ x: p.position.x + m * q.x * c - q.y * s, y: p.position.y + m * q.x * s + q.y * c }));
 }
 
 function area(poly: readonly Point[]): number {

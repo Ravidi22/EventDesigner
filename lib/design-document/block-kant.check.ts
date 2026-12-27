@@ -34,6 +34,8 @@ const near = (a: number, b: number, tol = 1) => Math.abs(a - b) <= tol;
 const base = { layer: "floor" as const, categoryFields: { seats: 8 }, styleTags: [], variants: [] };
 const products: Product[] = [
   { ...base, id: "rect", name: "שולחן 240×120", category: "tables", dimensions: { widthMm: 2400, depthMm: 1200, heightMm: 750 } },
+  { ...base, id: "rect60", name: "שולחן 120×60", category: "tables", dimensions: { widthMm: 1200, depthMm: 600, heightMm: 750 } },
+  { ...base, id: "rect180x60", name: "שולחן 180×60", category: "tables", dimensions: { widthMm: 1800, depthMm: 600, heightMm: 750 } },
   { ...base, id: "long", name: "שולחן 360×120", category: "tables", dimensions: { widthMm: 3600, depthMm: 1200, heightMm: 750 } },
   { ...base, id: "round", name: "עגול 180", category: "tables", dimensions: { widthMm: 1800, depthMm: 1800, diameterMm: 1800, heightMm: 750 } },
   { ...base, id: "round120", name: "עגול 120", category: "tables", dimensions: { widthMm: 1200, depthMm: 1200, diameterMm: 1200, heightMm: 750 } },
@@ -637,6 +639,32 @@ console.log("- a block's picked sides carried onto other tables -");
     const front = sideAtYOf(straight, -600);
     assert(!!there && there.every((x) => x.length > 0) && along(t, there[front], -600) && there[front].length >= 2 && !!back && back.every((x) => x.length === 1), "a straight row onto one with a table turned slightly: its front answers both fronts and the step between them, every side mapped", { n: sideCount(t), there, back });
   }
+  // …and a row of two 120×60s, the second turned 4° or 5° (EVE-202): #138 closes a 60-deep table's slit
+  // into a step of 4 to 6 cm up to about 5.7°, so its fronts and its backs run that far apart. A front
+  // carried from a plain row of 120×60s lands on its front, and back: at NEAR_DEG its back stayed three
+  // sides (its back, the step, the other's back), no turn met, and the copy ran every side (6.1 m).
+  const narrowRow = (y: number, g: string, deg: number) => [table(`${g}a`, "rect60", 0, y, 0, g), table(`${g}b`, "rect60", 1200, y, deg, g)];
+  /** Carry the front of `from`'s block (its side along y = `fy`) onto `onto`'s: the copy's metres, and
+   *  whether every piece it runs lies within 70 mm of y = `ty` (a front with a step is several sides). */
+  const frontCarried = (tables: DesignTable[], from: string, fy: number, onto: string, ty: number) => {
+    let cd = docOf(tables, [kant("ks", from)]);
+    cd = pick(cd, "ks", [sideNearY(runOf(cd, "ks"), fy)!]);
+    const ks = cd.placements.find((p) => p.id === "ks")!;
+    const next = { ...cd, placements: [...cd.placements, { ...carryKantPick(cd, KANT_LOOK, ks, worn(ks), onto), id: "copy", tableId: onto }] } as Doc;
+    const run = runOf(next, "copy");
+    const onFront = kantSegments(run.table, run.sides ?? []).every(([a, b]) => Math.abs(roomOf(run, a).y - ty) < 70 && Math.abs(roomOf(run, b).y - ty) < 70);
+    return { onFront: onFront && !!run.sides?.length, sides: run.sides, mm: Math.round(ctxOf(next).edgeRunMm!(next.placements.find((p) => p.id === "copy")!)!) };
+  };
+  for (const deg of [4, 5, -4, -5, 5.5]) {
+    const onto = frontCarried([...narrowRow(0, "p", 0), ...narrowRow(10000, "n", deg)], "pa", -300, "na", 9700);
+    const back = frontCarried([...narrowRow(0, "n", deg), ...narrowRow(10000, "p", 0)], "na", -300, "pa", 9700);
+    assert(onto.onFront && back.onFront && onto.mm >= 2400 && onto.mm <= 2500 && near(back.mm, 2400, 1), `a row of 120×60s, one turned ${deg}° (its slit closed into a step): a front carried from a plain row lands on its front, and back (${onto.mm}, ${back.mm} mm)`, { onto, back });
+  }
+  // …and where the closed slit's mouth and step come out as ONE side, two short pieces a quarter apart
+  // (kantSideRuns reads them as a curve): a 180×60 turned −3.1°. A curve that short is a step too.
+  const longNarrow = (y: number, g: string, deg: number) => [table(`${g}a`, "rect180x60", 0, y, 0, g), table(`${g}b`, "rect180x60", 1800, y, deg, g)];
+  const curvedStep = frontCarried([...longNarrow(0, "p", 0), ...longNarrow(10000, "n", -3.1)], "pa", -300, "na", 9700);
+  assert(curvedStep.onFront && curvedStep.mm >= 3600 && curvedStep.mm <= 3700, `a row of 180×60s, one turned −3.1° (its mouth and step one side): a front carried from a plain row lands on its front (${curvedStep.mm} mm)`, curvedStep);
   // The studio's whole-design carry (carriedDressing) goes the same way.
   const units = unitsOf(d);
   const unit = (key: string) => units.find((x) => x.key === key)!;
