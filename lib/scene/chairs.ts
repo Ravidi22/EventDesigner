@@ -877,7 +877,8 @@ function forkedOvalBand(o: OvalSpec, joinA: number, hw: number, hd: number, mat:
   angles.add(jL);
   for (const a of [...angles]) if (Math.abs(a - jR) < 1e-3 && a !== jR) angles.delete(a);
   for (const a of [...angles]) if (Math.abs(a - jL) < 1e-3 && a !== jL) angles.delete(a);
-  const sorted = [...angles].sort((p, q) => p - q);
+  // Laid from the right junction round, so the band's texture starts where the right post's does.
+  const sorted = [...angles].sort((p, q) => ((p - jR + 4 * Math.PI) % (2 * Math.PI)) - ((q - jR + 4 * Math.PI) % (2 * Math.PI)));
   const full = chamfer12(hw, hd);
   const ramp = rad(rampDeg);
   const stations = sorted.map((a) => {
@@ -890,6 +891,23 @@ function forkedOvalBand(o: OvalSpec, joinA: number, hw: number, hd: number, mat:
   return ringSheet(stations, mat, true);
 }
 const angDelta = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+const smoothstep01 = (x: number): number => {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+};
+
+/** The two rear members from the +x one, `member` laid foot to joint. Each sheet is laid from its joint
+ *  down, and the −x one with its tangents turned to the band's way round there, so each member's texture
+ *  starts on the band's own ring at its joint: no grain step at the oval. */
+function memberPair(member: RingStation[], mat: MaterialRef): Part[] {
+  const down = [...member].reverse();
+  return [1, -1].map((sx) =>
+    ringSheet(
+      down.map(({ p, t, sec }) => ({ p: vec3(sx * p.x, p.y, p.z), t: sx > 0 ? t : vec3(t.x, -t.y, -t.z), sec })),
+      mat,
+    ),
+  );
+}
 
 /** The double-ridge radius factor of `bambooRod`'s knuckle at `dist` mm from its middle (half-width `half`). */
 const knuckleFactor = (dist: number, half: number, boost: number): number => {
@@ -1564,13 +1582,11 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
           const round = round12(14 * knuckleFactor(Math.abs(sAt - ringS), ringHalf, 1.2));
           // Round up to 0.55 of the way, then filling into the band's section at the joint.
           const g = Math.min(1, (1 - sAt / postLen) / 0.45);
-          member.push({ p, t, sec: mixSection(band, round, Math.pow(g, 0.7)) });
+          member.push({ p, t, sec: mixSection(band, round, smoothstep01(g)) });
         }
         member.push({ p: seam, t: upDir, sec: round12(14) });
         member.sort((p, q) => p.p.z - q.p.z);
-        for (const sx of [-1, 1]) {
-          parts.push(ringSheet(member.map(({ p, t, sec }) => ({ p: vec3(sx * p.x, p.y, p.z), t: vec3(sx * t.x, t.y, t.z), sec })), frame));
-        }
+        parts.push(...memberPair(member, frame));
         parts.push(forkedOvalBand(oval, aJ, bandW / 2, bandD / 2, frame));
       }
 
@@ -2232,14 +2248,12 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       }
       const post = hermitePath(seam, upAtSeam, joint, ovalTangent(oval, aJ), 16);
       post.forEach(({ p, t }, i) => {
-        // Round (the leg's top) at the seam, the band's section at the joint; it fills out fast below the
-        // joint so the band's lower arc leaves it from inside.
+        // Round (the leg's top) at the seam, the band's section at the joint, eased so the post's skin runs
+        // on from the band's with no crease (the band's lower arc slims, so it leaves the post from inside).
         const g = 1 - i / (post.length - 1);
-        member.push({ p, t, sec: mixSection(band, round12(legR[0]), Math.pow(g, 0.7)) });
+        member.push({ p, t, sec: mixSection(band, round12(legR[0]), smoothstep01(g)) });
       });
-      for (const sx of [-1, 1]) {
-        parts.push(ringSheet(member.map(({ p, t, sec }) => ({ p: vec3(sx * p.x, p.y, p.z), t: vec3(sx * t.x, t.y, t.z), sec })), frame));
-      }
+      parts.push(...memberPair(member, frame));
       parts.push(forkedOvalBand(oval, aJ, 16, 12, frame));
       add("backPanel", {
         shape: "panel",
