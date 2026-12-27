@@ -50,6 +50,15 @@ export type MapShape =
  *  tables a hall actually owns, then the polygons, then the ח — the one shape here that is a run of
  *  furniture rather than a single top — then "draw it yourself". (A picker offers PICKER_SHAPES:
  *  these less the hollow ones a solid shape now draws.) */
+/** A bulb's type (MapAppearance.bulb). */
+export type BulbKind = "amber" | "clear" | "warm";
+export const BULB_KINDS: readonly BulbKind[] = ["amber", "clear", "warm"];
+/** The row's stated bulb, cleaned: one of BULB_KINDS, else undefined (the builder's own bulb). */
+export function bulbKindOf(appearance: Pick<MapAppearance, "bulb"> | undefined): BulbKind | undefined {
+  const b = appearance?.bulb;
+  return (BULB_KINDS as readonly unknown[]).includes(b) ? b : undefined;
+}
+
 export const MAP_SHAPES: MapShape[] = [
   "rect",
   "circle",
@@ -553,6 +562,11 @@ export interface MapAppearance {
   /** A turned glass piece's relief, lip, gold band and lustre (lib/catalog/glass.ts GlassSpec). Absent
    *  = smooth, as it always was. Typed loosely here; read through glassSpecOf. */
   glass?: Record<string, unknown>;
+  /** The BULB a lamp or pendant shows (Track G, glass-kinds-data.md §2.3): "amber" — an Edison, ST64 or
+   *  G125 in amber glass; "clear" — clear glass, its filament seen; "warm" — opal or frosted, no filament.
+   *  A fact read off the supplier's photograph; absent = the builder's own bulb, as it always was. Read
+   *  through bulbKindOf (anything else stored is ignored). */
+  bulb?: BulbKind;
   /** A SETTING PIECE's design (EVE-147, lib/catalog/piece-look.ts): a plate's role, rim, band and
    *  pattern; a glass's form; a fork's line and metal… — only what was chosen. Absent = derived from
    *  the row (pieceDesignOf). Read on the setting categories only; cleaned on save (withCleanPieceDesign). */

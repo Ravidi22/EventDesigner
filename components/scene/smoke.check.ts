@@ -3,10 +3,13 @@
 // faces), plane facing, holes, the tilt rule, the torus, the cache and its far box, the materials
 // table (with the floors' polygon offset), the viewer's pure rules (lights, LOD, floor ranks) and
 // the camera's inverse mapping.
-import { AddEquation, BackSide, CustomBlending, DoubleSide, FrontSide, Matrix4, OneFactor, OneMinusSrcAlphaFactor, ShaderLib, SRGBColorSpace, Texture, Vector3, ZeroFactor, type DataTexture, type Material } from "three";
+import { AddEquation, BackSide, CustomBlending, DoubleSide, FrontSide, Matrix4, OneFactor, OneMinusSrcAlphaFactor, ShaderChunk, ShaderLib, SRGBColorSpace, Texture, Vector3, ZeroFactor, type DataTexture, type Material } from "three";
 import { GeometryCache, bodyGeometry, geometrySignature, partGeometry, proxyGeometry } from "@/components/scene/scene-geometry";
 import { previewScene } from "@/components/scene/preview-scene";
-import { bleedClear, glassCloud, INSIDE_GLASS_ORDER, isPhysicalGlass, MaterialCache, refsOf, SHADOW_SHARE_ANCHOR, SURFACE_LONG_SIDE, tint, wearPhoto, withLitFalloff, withShadowShare, type PictureLoader } from "@/components/scene/scene-materials";
+import { bleedClear, MaterialCache, refsOf, SHADOW_SHARE_ANCHOR, SURFACE_LONG_SIDE, tint, wearPhoto, withLitFalloff, withShadowShare, type PictureLoader } from "@/components/scene/scene-materials";
+import { GLASS_KINDS, glassCloud, INSIDE_GLASS_ORDER, isPhysicalGlass } from "@/components/scene/glass-materials";
+import { GLASS_KIND_NAMES } from "@/lib/scene/types";
+import { bulbKindOf } from "@/lib/catalog/types";
 import { GLOW_BY_MOOD, LIT_BY_MOOD, SHINE_ROUGHNESS, shineApplies, splitMirrored } from "@/components/scene/scene-rules";
 import { SET_MIRROR, instanceMatrix, instanceMatrixIn } from "@/components/scene/drawn-bodies";
 import { CHAIR_BOX_MM, floorRank, intensityOf, lightDistanceM, lodVisibility, pickLit, polygonOffsetOf, renderOrderOf } from "@/components/scene/scene-rules";
@@ -1092,6 +1095,73 @@ assert(walkKeysLive({ hidden: false, onlyWhileOver: true, over: true }), "walk k
   assert(nextChip(0, -1, null, true) === -1, "bar arrows: no chips, nowhere to go");
   const bar = readFileSync("components/scene/scene-bar.tsx", "utf8");
   assert(bar.includes("nextChip(") && !/activeIndex < 0 \? \(forward \? 0 : n - 1\)/.test(bar), "bar arrows: the bar asks nextChip");
+}
+
+// --- the glass kinds, round G0 (Track G, QA fix cycle 4 — glass-kinds.md §1.5, §3.4) -----------------
+// G0 TAGS every glass and bulb part with its kind (MaterialRef.glass / .bulb) and builds every one of
+// them exactly as before: the record of planned values is asserted, and nothing reads it yet.
+{
+  // The record holds every kind, and only the kinds.
+  assert(GLASS_KIND_NAMES.every((k) => k in GLASS_KINDS) && Object.keys(GLASS_KINDS).length === GLASS_KIND_NAMES.length, "glass kinds: GLASS_KINDS holds every kind");
+  // No kind tints twice (attenuation off on every physical kind); tinted, smoked, frosted and a bulb carry
+  // no reflection boost (the R18 guard: a boost turned coloured glass and bulbs silver); a clear face is
+  // never chrome (face boost at most 1.3 — R18's 055/061).
+  const plans = Object.entries(GLASS_KINDS);
+  assert(plans.every(([, k]) => k.material !== "physical" || k.attenuationDistance === Infinity), "glass kinds: every physical kind has attenuation off (the tint applied once)");
+  assert((["tinted", "smoked", "frosted", "frosted-lit", "bulb"] as const).every((k) => GLASS_KINDS[k].boost === null), "glass kinds: tinted, smoked, frosted and a bulb carry no reflection boost");
+  assert((["clear-wall", "clear-solid"] as const).every((k) => (GLASS_KINDS[k].boost?.face ?? 1) <= 1.3), "glass kinds: a clear face's boost is at most 1.3 (never chrome)");
+
+  // No material reads a kind yet: a TAGGED ref builds the very material its untagged twin does — in a
+  // product's own room and in an event's, for every kind and bulb type, on clear, frosted and tinted
+  // glass, a crystal vessel, a crystal bead and a glowing core.
+  const snap = (m: Material) => {
+    const o = m as unknown as Record<string, unknown> & { color?: { getHex(): number }; emissive?: { getHex(): number }; attenuationColor?: { getHex(): number } };
+    return JSON.stringify({
+      type: o.type,
+      ...Object.fromEntries(["transparent", "opacity", "depthWrite", "side", "roughness", "metalness", "envMapIntensity", "flatShading", "emissiveIntensity", "toneMapped", "transmission", "thickness", "ior", "attenuationDistance", "clearcoat", "clearcoatRoughness", "specularIntensity"].map((k) => [k, o[k]])),
+      color: o.color?.getHex(),
+      emissive: o.emissive?.getHex(),
+      attenuation: o.attenuationColor?.getHex(),
+      program: typeof (m as { customProgramCacheKey?: () => string }).customProgramCacheKey === "function" ? (m as { customProgramCacheKey: () => string }).customProgramCacheKey() : "",
+    });
+  };
+  const twins: MaterialRef[] = [
+    { colour: "#e8f0f5", kind: "glass", opacity: 0.22 },
+    { colour: "#eef2f4", kind: "glass", opacity: 0.72 },
+    { colour: "#7a5562", kind: "glass", opacity: 0.45 },
+    { colour: "#f4f8fc", kind: "crystal", opacity: 0.28 },
+    { colour: "#f4f8fc", kind: "crystal", opacity: 0.78 },
+    { colour: "#ffd99c", kind: "emissive", opacity: 0.88 },
+  ];
+  for (const physical of [true, false]) {
+    const cache = new MaterialCache(undefined, 4, physical);
+    let same = true;
+    for (const ref of twins) {
+      const plain = snap(cache.get(ref, false));
+      for (const glass of GLASS_KIND_NAMES) if (snap(cache.get({ ...ref, glass }, false)) !== plain) same = false;
+      for (const bulb of ["amber", "clear", "warm"] as const) if (snap(cache.get({ ...ref, glass: "bulb", bulb }, false)) !== plain) same = false;
+    }
+    assert(same, `glass kinds: no material reads a kind yet — a tagged ref builds its untagged twin's material (${physical ? "a product's room" : "an event's room"})`);
+    cache.dispose();
+  }
+  // …and no code does: the glass module's own source never reads `.glass` or `.bulb` off a ref, nor indexes
+  // GLASS_KINDS, and the cache never names either.
+  const glassSrc = readFileSync("components/scene/glass-materials.ts", "utf8");
+  const cacheSrc = readFileSync("components/scene/scene-materials.ts", "utf8");
+  assert(![glassSrc, cacheSrc].some((src) => /ref\.glass|ref\.bulb|GLASS_KINDS\[/.test(src)) && !cacheSrc.includes("GLASS_KINDS"), "glass kinds: no material code reads a kind's values yet (G0)");
+
+  // appearance.bulb is cleaned: a junk type is no type (the panel rows: scripts/glass-kinds.check.ts).
+  assert(bulbKindOf({ bulb: "amber" }) === "amber" && bulbKindOf({ bulb: "neon" as never }) === undefined && bulbKindOf(undefined) === undefined, "glass kinds: appearance.bulb is read amber | clear | warm, anything else as none");
+  // The anchor the clear kinds' reflection patch will write at (glass-kinds.md §1.1) is in three's
+  // getIBLRadiance — a three upgrade that moves it would silently drop the patch. three 0.186 has it
+  // TWICE: getIBLRadiance, and getIBLRetroRadiance under USE_RETROREFLECTION (not "exactly once", as
+  // the spec has it); the patch's round (G2) must patch the first, or both.
+  const radiance = "return envMapColor.rgb * envMapIntensity;";
+  const chunk = ShaderChunk.envmap_physical_pars_fragment;
+  const ibl = chunk.slice(chunk.indexOf("vec3 getIBLRadiance("), chunk.indexOf("#ifdef USE_RETROREFLECTION"));
+  assert(ibl.split(radiance).length === 2, "glass kinds: three's getIBLRadiance has the reflection anchor once");
+  // The light count is never the bulbs' (scene-3d rule): the pool stays the profile's.
+  assert(CAPABLE.pointLights === 8 && MODEST.pointLights === 0, "glass kinds: the point-light pool is unchanged (8 on a capable device, none on a modest one)");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nscene viewer smoke ok");

@@ -24,6 +24,7 @@ import type { DrawnPattern, PatternColour, Shine } from "@/lib/catalog/finish";
 import type { ExportSetup } from "./export-setup";
 import type { RodSection } from "@/lib/catalog/part-forms";
 import type { StoneShape } from "@/lib/catalog/stones";
+import type { BulbKind } from "@/lib/catalog/types";
 
 /** A point in plan mm with a height: +y down the plan, z up from the floor. */
 export interface Vec3 {
@@ -113,6 +114,17 @@ export const isPlantForm = (form: BloomForm): form is PlantForm => form.startsWi
  *  the plan's `wood` is a run of 180 mm floor planks). Never offered to a designer, never on the plan. */
 export type SceneTexture = Texture | "timber";
 
+/** What KIND of glass a part is (Track G, QA fix cycle 4 — glass-kinds.md): a vase's or a bell's thin
+ *  wall, a solid crystal block, tinted, smoked or frosted glass, frosted glass round a bulb, a strung
+ *  bead, a mirror, a bulb's envelope. A FACT the builder states — the row's Material and the piece it
+ *  is making — never read off a colour or an opacity. Absent = the glass as it was always drawn. */
+export type GlassKind = "clear-wall" | "clear-solid" | "tinted" | "smoked" | "frosted" | "frosted-lit" | "beads" | "mirror" | "bulb";
+
+/** Every glass kind (components/scene/glass-materials.ts GLASS_KINDS must hold each). */
+export const GLASS_KIND_NAMES: readonly GlassKind[] = ["clear-wall", "clear-solid", "tinted", "smoked", "frosted", "frosted-lit", "beads", "mirror", "bulb"];
+
+export type { BulbKind };
+
 export interface MaterialRef {
   colour: string;
   kind: MaterialKind;
@@ -153,6 +165,12 @@ export interface MaterialRef {
   /** מט · סאטן · מבריק — the surface's roughness (components/scene/scene-rules.ts SHINE_ROUGHNESS).
    *  Absent = the material kind's own. */
   shine?: Shine;
+  /** The KIND of glass this surface is (GlassKind), set by the builder that knows the piece; absent = the
+   *  glass as it always was. Round G0 only TAGS: no material reads it yet (glass-materials.ts). */
+  glass?: GlassKind;
+  /** A bulb envelope's type (`glass: "bulb"`): amber, clear or warm — the row's `appearance.bulb`
+   *  (lib/catalog/types.ts bulbKindOf), never a guess; absent = the builder's own look. */
+  bulb?: BulbKind;
 }
 
 /** A pattern the room draws: a finish's (never plain — a plain finish is a surface with NO pattern,

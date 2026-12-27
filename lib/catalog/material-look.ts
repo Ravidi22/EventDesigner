@@ -33,6 +33,7 @@ export function planLookOf(material: Material): PlanLook {
     case "glass-clear":
     case "glass-frosted":
     case "glass-tinted":
+    case "glass-smoked":
     case "crystal":
     case "acrylic":
       return { sheen: "glass", tone };
