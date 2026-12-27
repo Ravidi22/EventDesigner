@@ -1,6 +1,6 @@
 // npm run check:stage-grow — the self-check of ./stage-grow.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { Point } from "@/lib/design-document/types";
-import { mergeStages, stageAreaMm2, stageFromArea, stageOutlineInRoom, type DeckLookup, type StagePlacement } from "@/lib/design-document/stage";
+import { mergeStages, stageAreaMm2, stageFromArea, stageOutlineInRoom, toRoom, type DeckLookup, type StagePlacement } from "@/lib/design-document/stage";
 import type { DeckType } from "./stage-fill";
 import { closeJoined, flatCurved } from "./joins";
 import { stageTarget } from "./sketch-joins";
@@ -82,6 +82,19 @@ assert(growStage(clear, piece, deckOf)!.swallowed.length === 0, "…a flight cle
 const withLevel: StagePlacement = { ...A, stage: { ...A.stage, stairs: [], levels: [{ id: "riser", outline: [{ x: -3000, y: -2000 }, { x: -1000, y: -2000 }, { x: -1000, y: 0 }, { x: -3000, y: 0 }], heightMm: 600 }] } };
 const g2 = growStage(withLevel, piece, deckOf)!;
 assert(g2.stage.levels?.length === 1 && g2.stage.levels[0].id === "riser" && g2.stage.levels[0].heightMm === 600, "the started stage's level is kept, at its height");
+// …and where it stood in the room, though the grown stage has a frame of its own (review, 2026-12-27).
+const lvlRoom = (p: StagePlacement) => box(p.stage.levels![0].outline.map((q) => toRoom(p, q)));
+assert(JSON.stringify(lvlRoom({ ...withLevel, stage: g2.stage, position: g2.position, rotation: g2.rotation, mirrored: false })) === JSON.stringify(lvlRoom(withLevel)), "…standing where it stood in the room");
+
+// A stage turned off the room's axes (30°): the bay closed along it, rounded to the mm as the canvas
+// rounds it and laid as the fill tool lays it, still grows it to both areas, at its height.
+const turn = (q: Point): Point => ({ x: 1000 + q.x * Math.cos(Math.PI / 6) - q.y * Math.sin(Math.PI / 6), y: 2000 + q.x * Math.sin(Math.PI / 6) + q.y * Math.cos(Math.PI / 6) });
+const T = place("T", [{ x: 0, y: 0 }, { x: 6000, y: 0 }, { x: 6000, y: 4000 }, { x: 0, y: 4000 }].map(turn), 2, "sheet40", 400);
+const tClose = closeJoined([stageTarget(T)!], [{ x: 6000, y: 1000 }, { x: 8000, y: 1000 }, { x: 8000, y: 3000 }, { x: 6000, y: 3000 }].map(turn))!;
+assert(!!tClose && tClose.refusal === null, "a drawing off a turned stage closes along it");
+const tBay = flatCurved(tClose).outline.map((q) => ({ x: Math.round(q.x), y: Math.round(q.y) }));
+const tGrown = growStage(T, place("preview", tBay, 0, "sheet60", 600), deckOf);
+assert(!!tGrown && Math.abs(stageAreaMm2(tGrown.stage, deckOf) - 28e6) < 2e4 && tGrown.stage.heightMm === 400 && !tGrown.stage.levels?.length, `…and grows it, turned too (got ${tGrown ? stageAreaMm2(tGrown.stage, deckOf) : null})`);
 const far = place("far", [{ x: 9000, y: 0 }, { x: 11000, y: 0 }, { x: 11000, y: 2000 }, { x: 9000, y: 2000 }], 0, "sheet40", 400);
 assert(growStage(A, far, deckOf) === null, "a piece that does not touch the stage grows nothing");
 
