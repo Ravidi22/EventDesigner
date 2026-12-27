@@ -6,10 +6,12 @@ import { Check, ChevronLeft } from "lucide-react";
 import { Button } from "@/components/button";
 import { requestNewEvent } from "@/components/new-event-request";
 import { SampleRow } from "@/components/sample-row";
+import { StepsFilm } from "@/components/event-film/steps-film";
 import { usePref } from "@/components/use-pref";
 import { useMounted } from "@/lib/use-mounted";
 import { setActiveVenueId } from "@/lib/venues/storage";
 import { useVenues } from "@/lib/venues/use-venues";
+import { levelFor } from "@/lib/event-film/rotation";
 import { STEPS, progress, type FirstSteps, type Step, type StepId } from "@/lib/onboarding/steps";
 
 // צעדים ראשונים (EVE-37): what a business that has just signed up does first, on its home page and in
@@ -49,6 +51,8 @@ export function FirstStepsCard({ steps, dismissible, narrow }: { steps: FirstSte
   const { count, total, next } = progress(kind, done);
   return (
     <section aria-labelledby="first-steps-title" className={"overflow-hidden rounded-lg card " + (narrow ? "" : "mb-6")}>
+      {/* The hall these steps build, one picture further with each. On the home alone: the settings' help is read. */}
+      {!narrow && <StepsFilm level={levelFor(count, total)} className="h-[clamp(132px,20vw,272px)]" />}
       <header className="flex items-center gap-3 px-[18px] pt-3.5 pb-3">
         <h2 id="first-steps-title" className="text-[15px] font-bold text-ink">
           צעדים ראשונים
