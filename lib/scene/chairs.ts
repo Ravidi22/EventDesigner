@@ -717,6 +717,207 @@ function bambooRod(a: Vec3, b: Vec3, rBot: number, rTop: number, knuckleTs: numb
   return tube(pts, (rBot + rTop) / 2, vec3(0, 0, 0), mat, { radii, radialSegments, smooth: false });
 }
 
+// ── One continuous rear member: a rear leg that runs on up as a back post into the oval (Kiss RV1) ──
+//
+// Ravid's whole-chair review (2026-12-27) rejected 018 Nairobi and 009 Vienna because their backs sat on
+// posts that started at the seat. The legs, the posts and the seat read as stacked pieces. In both
+// photos each rear leg IS its back post, one member from the foot to the oval. So the member is ONE
+// sheet with ONE section family. It is round (a 12-gon, the legs' own) from the foot through the seat,
+// and turns into the oval band's chamfered section where it joins the band, along the band's own
+// tangent. That leaves no seam at the seat and no joint at the oval. Two parts cannot hide the seam:
+// a tube's end cap is shaded into its last ring (computeVertexNormals), which drew a band at the joint.
+
+const v3add = (a: Vec3, b: Vec3): Vec3 => vec3(a.x + b.x, a.y + b.y, a.z + b.z);
+const v3sub = (a: Vec3, b: Vec3): Vec3 => vec3(a.x - b.x, a.y - b.y, a.z - b.z);
+const v3mul = (a: Vec3, k: number): Vec3 => vec3(a.x * k, a.y * k, a.z * k);
+const v3len = (a: Vec3): number => Math.hypot(a.x, a.y, a.z);
+const v3unit = (a: Vec3): Vec3 => {
+  const l = v3len(a);
+  return l > 1e-9 ? v3mul(a, 1 / l) : vec3(0, 0, 1);
+};
+const v3cross = (a: Vec3, b: Vec3): Vec3 => vec3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+
+/** A section as 12 (depth, width) offsets, in turn from +depth toward +width. */
+type Section12 = [number, number][];
+/** A round section: the 12-gon a 12-segment tube lays. */
+const round12 = (r: number): Section12 => Array.from({ length: 12 }, (_, k) => [r * Math.cos((k * Math.PI) / 6), r * Math.sin((k * Math.PI) / 6)] as [number, number]);
+/** `mouldedBand`'s chamfered octagon, `hw` × `hd` half-sizes, with its four side middles added so that a
+ *  round 12-gon morphs into it point for point. */
+const chamfer12 = (hw: number, hd: number): Section12 => {
+  const cu = hw * 0.68;
+  const cv = hd * 0.65;
+  return [[hd, 0], [hd, cu], [cv, hw], [0, hw], [-cv, hw], [-hd, cu], [-hd, 0], [-hd, -cu], [-cv, -hw], [0, -hw], [cv, -hw], [hd, -cu]];
+};
+const mixSection = (a: Section12, b: Section12, t: number): Section12 => a.map(([c, w], k) => [lerp(c, b[k][0], t), lerp(w, b[k][1], t)] as [number, number]);
+
+/** A station of a swept member: its centre, its tangent and its section. */
+interface RingStation {
+  p: Vec3;
+  t: Vec3;
+  sec: Section12;
+}
+
+/** The sheet through `stations`. The depth axis is the front (+y) square to the tangent, the width axis
+ *  the tangent × that. The band and the post that joins it use this one rule, so at the joint their rings
+ *  are the same points. `closed` joins the last station back to the first (the oval band). */
+function ringSheet(stations: RingStation[], mat: MaterialRef, closed = false): Part {
+  const st = closed ? [...stations, stations[0]] : stations;
+  const rings = st.map(({ p, t, sec }) => {
+    const tu = v3unit(t);
+    const dAxis = v3unit(v3sub(vec3(0, 1, 0), v3mul(tu, tu.y)));
+    const wAxis = v3unit(v3cross(tu, dAxis));
+    return sec.map(([c, w]) => v3add(p, v3add(v3mul(dAxis, c), v3mul(wAxis, w))));
+  });
+  const rows: Vec3[][] = Array.from({ length: 13 }, (_, k) => rings.map((ring) => ring[k % 12]));
+  return { shape: "sheet", rows, at: vec3(0, 0, 0), material: mat };
+}
+
+/** An open centripetal Catmull-Rom through `pts`, as three's CatmullRomCurve3 lays a `tube` (ends
+ *  extended straight), at parameter u ∈ [0, 1]. */
+function catmullAt(pts: readonly Vec3[], u: number): Vec3 {
+  const l = pts.length;
+  const p = (l - 1) * u;
+  let i = Math.floor(p);
+  let wgt = p - i;
+  if (i >= l - 1) {
+    i = l - 2;
+    wgt = 1;
+  }
+  const p0 = i > 0 ? pts[i - 1] : v3sub(v3mul(pts[0], 2), pts[1]);
+  const p1 = pts[i];
+  const p2 = pts[i + 1];
+  const p3 = i + 2 < l ? pts[i + 2] : v3sub(v3mul(pts[l - 1], 2), pts[l - 2]);
+  let dt0 = Math.pow(v3len(v3sub(p1, p0)) ** 2, 0.25);
+  let dt1 = Math.pow(v3len(v3sub(p2, p1)) ** 2, 0.25);
+  let dt2 = Math.pow(v3len(v3sub(p3, p2)) ** 2, 0.25);
+  if (dt1 < 1e-4) dt1 = 1;
+  if (dt0 < 1e-4) dt0 = dt1;
+  if (dt2 < 1e-4) dt2 = dt1;
+  const axis = (x0: number, x1: number, x2: number, x3: number): number => {
+    const t1 = ((x1 - x0) / dt0 - (x2 - x0) / (dt0 + dt1) + (x2 - x1) / dt1) * dt1;
+    const t2 = ((x2 - x1) / dt1 - (x3 - x1) / (dt1 + dt2) + (x3 - x2) / dt2) * dt1;
+    const c2 = -3 * x1 + 3 * x2 - 2 * t1 - t2;
+    const c3 = 2 * x1 - 2 * x2 + t1 + t2;
+    return x1 + t1 * wgt + c2 * wgt * wgt + c3 * wgt * wgt * wgt;
+  };
+  return vec3(axis(p0.x, p1.x, p2.x, p3.x), axis(p0.y, p1.y, p2.y, p3.y), axis(p0.z, p1.z, p2.z, p3.z));
+}
+
+/** A medallion's oval: centre height `cz`, half-sizes `rx` × `rz`, its plane raked by `yAt(z)` (dy/dz `dyDz`). */
+interface OvalSpec {
+  rx: number;
+  rz: number;
+  cz: number;
+  yAt: (z: number) => number;
+  dyDz: number;
+}
+const ovalPoint = (o: OvalSpec, a: number): Vec3 => {
+  const z = o.cz + o.rz * Math.sin(a);
+  return vec3(o.rx * Math.cos(a), o.yAt(z), z);
+};
+/** The oval's tangent at angle `a`, the way `a` grows: up its right side. */
+const ovalTangent = (o: OvalSpec, a: number): Vec3 => v3unit(vec3(-o.rx * Math.sin(a), o.dyDz * o.rz * Math.cos(a), o.rz * Math.cos(a)));
+
+/** Where on the oval's right side (angle in [−60°, 0]) a post rising from `seat`, leaving along `upDir`,
+ *  meets the oval on the oval's own tangent in one curve with no S-bend. The post's average lean (dx/dz)
+ *  must carry it from the seat out to the junction. */
+function postJunction(o: OvalSpec, seat: Vec3, upDir: Vec3): number {
+  const s0 = upDir.x / Math.max(1e-6, upDir.z);
+  const f = (a: number) => {
+    const j = ovalPoint(o, a);
+    const tj = ovalTangent(o, a);
+    return j.x - seat.x - ((s0 + tj.x / tj.z) / 2) * (j.z - seat.z);
+  };
+  let lo = rad(-60);
+  let hi = 0;
+  if (f(hi) <= 0) return hi;
+  if (f(lo) >= 0) return lo;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (f(mid) > 0) hi = mid;
+    else lo = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+/** The post's line from `s` (leaving along `ts`) to `j` (arriving along `tj`): a cubic Hermite, `n` steps. */
+function hermitePath(s: Vec3, ts: Vec3, j: Vec3, tj: Vec3, n: number): { p: Vec3; t: Vec3 }[] {
+  const L = v3len(v3sub(j, s));
+  const m0 = v3mul(v3unit(ts), L);
+  const m1 = v3mul(v3unit(tj), L);
+  const out: { p: Vec3; t: Vec3 }[] = [];
+  for (let i = 0; i <= n; i++) {
+    const u = i / n;
+    const h00 = 2 * u ** 3 - 3 * u ** 2 + 1;
+    const h10 = u ** 3 - 2 * u ** 2 + u;
+    const h01 = -2 * u ** 3 + 3 * u ** 2;
+    const h11 = u ** 3 - u ** 2;
+    const d00 = 6 * u ** 2 - 6 * u;
+    const d10 = 3 * u ** 2 - 4 * u + 1;
+    const d01 = -6 * u ** 2 + 6 * u;
+    const d11 = 3 * u ** 2 - 2 * u;
+    const p = v3add(v3add(v3mul(s, h00), v3mul(m0, h10)), v3add(v3mul(j, h01), v3mul(m1, h11)));
+    const t = v3add(v3add(v3mul(s, d00), v3mul(m0, d10)), v3add(v3mul(j, d01), v3mul(m1, d11)));
+    out.push({ p, t: i === 0 ? v3unit(ts) : i === n ? v3unit(tj) : v3unit(t) });
+  }
+  return out;
+}
+
+/** The oval band through `o` as one closed sheet with `chamfer12(hw, hd)`. Its stations include each
+ *  post junction exactly (`joinA` and its mirror), so a post's last ring lies on a band ring. Below the
+ *  junctions the lower arc slims to `lowScale` over `rampDeg`, so it leaves the post from inside it and
+ *  never lies in the post's skin. `holdDeg` keeps it full that far below each junction first, so the
+ *  band's skin at the joint runs smooth both ways and shades as the post's does (white Vienna showed a
+ *  line where the slimming began at the joint itself). */
+function forkedOvalBand(o: OvalSpec, joinA: number, hw: number, hd: number, mat: MaterialRef, lowScale = 0.9, rampDeg = 14, holdDeg = 0): Part {
+  const n = 48;
+  const angles = new Set<number>();
+  for (let i = 0; i < n; i++) angles.add((i / n) * Math.PI * 2);
+  const jR = ((joinA % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  const jL = Math.PI - joinA;
+  angles.add(jR);
+  angles.add(jL);
+  // No station within 2° of a junction but the junction itself (a sliver strip shades badly).
+  for (const a of [...angles]) if (a !== jR && a !== jL && (Math.abs(angDelta(a, jR)) < rad(2) || Math.abs(angDelta(a, jL)) < rad(2))) angles.delete(a);
+  // Laid from the right junction round, so the band's texture starts where the right post's does.
+  const sorted = [...angles].sort((p, q) => ((p - jR + 4 * Math.PI) % (2 * Math.PI)) - ((q - jR + 4 * Math.PI) % (2 * Math.PI)));
+  const full = chamfer12(hw, hd);
+  const ramp = rad(rampDeg);
+  const stations = sorted.map((a) => {
+    // How far below the nearer junction, along the lower arc (0 on and above the junctions).
+    const below = Math.max(0, Math.min(Math.abs(angDelta(a, jR)), Math.abs(angDelta(a, jL))) * (Math.sin(a) < Math.sin(joinA) ? 1 : 0));
+    const e = Math.min(1, Math.max(0, below - rad(holdDeg)) / ramp);
+    const k = lerp(1, lowScale, 1 - (1 - e) * (1 - e));
+    return { p: ovalPoint(o, a), t: ovalTangent(o, a), sec: full.map(([c, w]) => [c * k, w * k] as [number, number]) };
+  });
+  return ringSheet(stations, mat, true);
+}
+const angDelta = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+const smoothstep01 = (x: number): number => {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+};
+
+/** The two rear members from the +x one, `member` laid foot to joint. Each sheet is laid from its joint
+ *  down, and the −x one with its tangents turned to the band's way round there, so each member's texture
+ *  starts on the band's own ring at its joint: no grain step at the oval. */
+function memberPair(member: RingStation[], mat: MaterialRef): Part[] {
+  const down = [...member].reverse();
+  return [1, -1].map((sx) =>
+    ringSheet(
+      down.map(({ p, t, sec }) => ({ p: vec3(sx * p.x, p.y, p.z), t: sx > 0 ? t : vec3(t.x, -t.y, -t.z), sec })),
+      mat,
+    ),
+  );
+}
+
+/** The double-ridge radius factor of `bambooRod`'s knuckle at `dist` mm from its middle (half-width `half`). */
+const knuckleFactor = (dist: number, half: number, boost: number): number => {
+  if (dist >= half * 0.99) return 1;
+  const u = dist / half;
+  return 1 + Math.sin(u * Math.PI) * (boost - 1) + (1 - u) * (boost - 1) * 0.45;
+};
+
 /** Small turned Chiavari cap finial (barely wider than post, never an oversized sphere). */
 function chiavariFinial(at: Vec3, rPost: number, mat: MaterialRef): Part {
   return lathe(
@@ -958,6 +1159,8 @@ function chiavariBase(
     seatThick?: number;
     solidSeat?: boolean;
     bamboo?: boolean;
+    /** false: no rear legs. The recipe builds each as one member with its back post (Vienna, Kiss RV1). */
+    rearLegs?: boolean;
   } = {},
 ): {
   legParts: Part[];
@@ -966,6 +1169,9 @@ function chiavariBase(
   postX: number;
   backYAt: (z: number) => number;
   rearSeatY: number;
+  /** The +x rear leg's foot and top, built or not (the −x one is its mirror). */
+  rearFoot: Vec3;
+  rearTop: Vec3;
 } {
   const legParts: Part[] = [];
   const frameParts: Part[] = [];
@@ -1005,7 +1211,7 @@ function chiavariBase(
     // Rear leg below seat + continuous raked back post above seat
     const rBot = vec3(sx * (rxTop + rearSplayX), ryTop - rearKickY, 0);
     const rSeat = vec3(sx * rxTop, ryTop, seatBottom + 6);
-    legParts.push(legStick(rBot, rSeat, legRBot, legRTop, [0.28, 0.54, 0.82], legsM));
+    if (opts.rearLegs !== false) legParts.push(legStick(rBot, rSeat, legRBot, legRTop, [0.28, 0.54, 0.82], legsM));
 
     if (postTopZ > seatZ + 10) {
       const pTop = vec3(sx * rxTop, backYAt(postTopZ), postTopZ);
@@ -1040,7 +1246,7 @@ function chiavariBase(
   const { rimParts } = rimmedWoodSeat(w * 0.96, seatDepth, seatThick, seatMid, seatBottom, seatM, seatM, 0.12, 0, false);
   seatParts.push(...rimParts);
 
-  return { legParts, frameParts, seatParts, postX: rxTop, backYAt, rearSeatY: ryTop };
+  return { legParts, frameParts, seatParts, postX: rxTop, backYAt, rearSeatY: ryTop, rearFoot: vec3(rxTop + rearSplayX, ryTop - rearKickY, 0), rearTop: vec3(rxTop, ryTop, seatBottom + 6) };
 }
 
 /** Curved bentwood under-seat legs + arched braces (Australian, Bistro Paris, Nairobi, Safari, Cross-light).
@@ -1062,8 +1268,10 @@ function bentwoodUnderSeat(
     /** The ferrule's height (mm); 34 when not given. */
     ferruleH?: number;
     seatThick?: number;
+    /** false: no rear legs. The recipe builds each as one member with its back post (Nairobi, Kiss RV1). */
+    rearLegs?: boolean;
   } = {},
-): { legParts: Part[]; braceParts: Part[]; fx: number; fy: number; rx: number; ry: number } {
+): { legParts: Part[]; braceParts: Part[]; fx: number; fy: number; rx: number; ry: number; rearPts: Vec3[]; rearRadii: number[] } {
   const legParts: Part[] = [];
   const braceParts: Part[] = [];
   const seatThick = opts.seatThick ?? 32;
@@ -1095,7 +1303,7 @@ function bentwoodUnderSeat(
       vec3(sx * (rx + 10), ry - 28, seatUnder * 0.32),
       vec3(sx * (rx + 16), ry - 44, 0),
     ];
-    legParts.push(tube(rPts, rTop * 0.96, vec3(0, 0, 0), legsM, { radii: [rTop * 0.96, lerp(rTop, rBot, 0.35), lerp(rTop, rBot, 0.72), rBot], radialSegments: 12, tubularSegments: 16 }));
+    if (opts.rearLegs !== false) legParts.push(tube(rPts, rTop * 0.96, vec3(0, 0, 0), legsM, { radii: [rTop * 0.96, lerp(rTop, rBot, 0.35), lerp(rTop, rBot, 0.72), rBot], radialSegments: 12, tubularSegments: 16 }));
     if (opts.ferruleMat) {
       legParts.push(cyl(rBot + 1.2, opts.ferruleH ?? 34, vec3(sx * (rx + 16), ry - 44, 0), opts.ferruleMat, rBot + 2, 16));
     }
@@ -1121,7 +1329,9 @@ function bentwoodUnderSeat(
   ];
   braceParts.push(tube(frontArch, 10, vec3(0, 0, 0), frameM, { radialSegments: 10, tubularSegments: 20 }));
 
-  return { legParts, braceParts, fx, fy, rx, ry };
+  const rearPts = [vec3(rx, ry, seatUnder + 10), vec3(rx + 4, ry - 12, seatUnder * 0.68), vec3(rx + 10, ry - 28, seatUnder * 0.32), vec3(rx + 16, ry - 44, 0)];
+  const rearRadii = [rTop * 0.96, lerp(rTop, rBot, 0.35), lerp(rTop, rBot, 0.72), rBot];
+  return { legParts, braceParts, fx, fy, rx, ry, rearPts, rearRadii };
 }
 
 /** Bespoke chair builders keyed by `ChairDesign.model`. Every model honours `L` finishes & Part.piece tags. */
@@ -1317,12 +1527,70 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
         finials: false,
         seatThick: 26,
         backRakeMm: 36,
+        // Vienna's rear legs are its back posts (Kiss RV1): built below as one member each.
+        rearLegs: !isVienna,
       });
       add("legs", ...base.legParts);
       add("seat", ...base.seatParts);
       parts.push(...base.frameParts);
 
       const rakeY = (z: number) => base.rearSeatY - ((z - seatZ) / Math.max(1, h - seatZ)) * (isVienna ? 16 : 36);
+
+      if (isVienna) {
+        // Kiss RV1 (Ravid, 2026-12-27: "the connections between the back and the sit are not exact"). In
+        // the photo each Chiavari rear leg rises straight through the seat's back corner, past its turned
+        // ring, into the medallion's side. So the leg and its post are ONE sheet: the leg's bamboo line from
+        // the foot to its top in the seat, then the post on the leg's own tangent, round (r 14, the leg's
+        // top) with the ring 45 mm above the seat, turning into the band's 28 × 24 section where it
+        // meets the oval on the oval's tangent. The rear legs are the frame's (REAR_LEGS_IN_FRAME).
+        const oval: OvalSpec = { rx: ovalRx, rz: ovalRz, cz: ovalCz, yAt: rakeY, dyDz: -16 / Math.max(1, h - seatZ) };
+        const foot = base.rearFoot;
+        const seam = base.rearTop;
+        const legLen = v3len(v3sub(seam, foot));
+        const upDir = v3unit(v3sub(seam, foot));
+        const legHalf = Math.min(0.035 * legLen, 9);
+        const member: RingStation[] = [];
+        const legAt = new Set<number>([0]);
+        for (const kt of [0.28, 0.54, 0.82]) for (const dd of [-legHalf, -legHalf * 0.45, 0, legHalf * 0.45, legHalf]) legAt.add(kt * legLen + dd);
+        for (const sAt of [...legAt].sort((p, q) => p - q)) {
+          let r = lerp(10, 14, sAt / legLen);
+          for (const kt of [0.28, 0.54, 0.82]) r *= knuckleFactor(Math.abs(sAt - kt * legLen), legHalf, 1.24);
+          member.push({ p: v3add(foot, v3mul(upDir, sAt)), t: upDir, sec: round12(r) });
+        }
+        const aJ = postJunction(oval, seam, upDir);
+        const joint = ovalPoint(oval, aJ);
+        // The post's line, dense, then laid at even steps and at the ring's five stations.
+        const dense = hermitePath(seam, upDir, joint, ovalTangent(oval, aJ), 160);
+        const arc = [0];
+        for (let i = 1; i < dense.length; i++) arc.push(arc[i - 1] + v3len(v3sub(dense[i].p, dense[i - 1].p)));
+        const postLen = arc[arc.length - 1];
+        const at = (sAt: number): { p: Vec3; t: Vec3 } => {
+          let i = 1;
+          while (i < arc.length - 1 && arc[i] < sAt) i++;
+          const f = Math.min(1, Math.max(0, (sAt - arc[i - 1]) / Math.max(1e-9, arc[i] - arc[i - 1])));
+          return { p: lerp3(dense[i - 1].p, dense[i].p, f), t: v3unit(lerp3(dense[i - 1].t, dense[i].t, f)) };
+        };
+        let ringS = 0;
+        while (ringS < postLen && at(ringS).p.z < seatZ + 45) ringS += 0.5;
+        const ringHalf = Math.min(0.035 * postLen, 9);
+        const postAt = new Set<number>();
+        const steps = Math.ceil(postLen / 12);
+        for (let i = 0; i <= steps; i++) postAt.add((postLen * i) / steps);
+        for (const dd of [-ringHalf, -ringHalf * 0.45, 0, ringHalf * 0.45, ringHalf]) postAt.add(ringS + dd);
+        const band = chamfer12(bandW / 2, bandD / 2);
+        for (const sAt of [...postAt].sort((p, q) => p - q)) {
+          if (sAt <= 1e-6) continue; // the seam is the leg's last station
+          const { p, t } = sAt >= postLen - 1e-6 ? { p: joint, t: ovalTangent(oval, aJ) } : at(sAt);
+          const round = round12(14 * knuckleFactor(Math.abs(sAt - ringS), ringHalf, 1.2));
+          // Round up to 0.55 of the way, then filling into the band's section at the joint.
+          const g = Math.min(1, (1 - sAt / postLen) / 0.45);
+          member.push({ p, t, sec: mixSection(band, round, smoothstep01(g)) });
+        }
+        member.push({ p: seam, t: upDir, sec: round12(14) });
+        member.sort((p, q) => p.p.z - q.p.z);
+        parts.push(...memberPair(member, frame));
+        parts.push(forkedOvalBand(oval, aJ, bandW / 2, bandD / 2, frame, 0.9, 14, 4));
+      }
 
       // Each post: from the rear leg's top under the seat, straight up into the oval's side a little
       // under its waist (97% of its half-width), ending on the band. Vienna's carries the photo's
@@ -1332,7 +1600,7 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const jx = Math.min(px, ovalRx * 0.97);
       const aJoin = -Math.acos(jx / ovalRx);
       const jz = ovalCz + ovalRz * Math.sin(aJoin) + bandW * 0.25;
-      for (const sx of [-1, 1]) {
+      for (const sx of isVienna ? [] : [-1, 1]) {
         const foot = vec3(sx * px, base.rearSeatY, seatZ - 26);
         const top = vec3(sx * jx, rakeY(jz), jz);
         parts.push(
@@ -1356,7 +1624,7 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
         const nl = Math.hypot(nx, nz) || 1;
         outerNrms.push(vec3(nx / nl, 0, nz / nl));
       }
-      parts.push(mouldedBand(outerPts, outerNrms, bandW, bandD, frame, true));
+      if (!isVienna) parts.push(mouldedBand(outerPts, outerNrms, bandW, bandD, frame, true));
 
       if (isVienna) {
         // Vertical oval open-weave cane medallion filling inside the oval band
@@ -1922,59 +2190,73 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const { rimParts, insetParts } = rimmedWoodSeat(w * 0.94, seatFront - seatBack, seatThick, seatMid, seatBottom, frame, body, 0.15, 32, true);
       add("seat", ...rimParts, ...insetParts);
 
+      // Kiss RV1 (Ravid, 2026-12-27: "the connection between the back and the sit is not exact — should
+      // look continuous"). In the photo each rear leg and its back post are ONE bentwood member. It rises
+      // at the seat's back corner, half outside the seat (the seat is notched round it), runs on upright
+      // with the back's rake, and becomes the oval's side. The oval's lower arc forks off its inner face.
+      // So the rear leg (the bentwood leg's own line) and the post are one sheet: round from the foot,
+      // turning into the band's section where it meets the band on the band's tangent. The rear legs are
+      // the frame's (REAR_LEGS_IN_FRAME).
+      const seatHw = (w * 0.94) / 2;
+      const seatHd = (seatFront - seatBack) / 2;
+      const cornerR = Math.min(46, seatHw * 0.24, seatHd * 0.24);
+      const cornerCx = seatHw * 0.85 - cornerR;
+      const cornerCy = seatBack + cornerR;
+      const postX = w * 0.344;
+      // The post's centre on the seat's outline at its back corner.
+      const postY = postX > cornerCx ? cornerCy - Math.sqrt(Math.max(0, cornerR * cornerR - (postX - cornerCx) ** 2)) : seatBack;
+
       const under = bentwoodUnderSeat(w, d, seatZ, frame, legsM, {
         frontX: w * 0.38,
         frontY: seatFront - 46,
-        rearX: w * 0.211,
-        rearY: seatBack + 24,
+        rearX: postX,
+        rearY: postY,
         legRTop: 16.5,
         legRBot: 11.5,
         seatThick,
+        rearLegs: false,
       });
       add("legs", ...under.legParts);
       parts.push(...under.braceParts);
 
-      // Tall vertical oval broad moulded wooden medallion back flowing seamlessly into rear legs!
+      // The oval as KB-4 sized it; its plane at the seat passes through the posts, raked 18 mm back by the top.
       const ovalTopZ = h - 14;
       const ovalBotZ = seatZ + 66;
       const ovalCz = (ovalTopZ + ovalBotZ) / 2;
       const ovalRz = (ovalTopZ - ovalBotZ) / 2;
       const ovalRx = ovalRz * 0.85;
-      const backY = seatBack + 16;
+      const backY = postY;
       const rakeY = (z: number) => backY - Math.max(0, (z - seatZ) / Math.max(1, h - seatZ)) * 18;
+      const oval: OvalSpec = { rx: ovalRx, rz: ovalRz, cz: ovalCz, yAt: rakeY, dyDz: -18 / Math.max(1, h - seatZ) };
 
-      // The posts: from each rear leg's top straight up into the oval's band at −58° (≈ 0.53 of its
-      // half-width), ~32 × 28 mm, narrowing into the 32 × 24 band; untagged, tied by the legs.
-      const aJ = rad(-58);
-      const jx = ovalRx * Math.cos(aJ);
-      const jz = ovalCz + ovalRz * Math.sin(aJ);
-      for (const sx of [-1, 1]) {
-        const postPts: Vec3[] = [];
-        const postW: number[] = [];
-        const postD: number[] = [];
-        for (let i = 0; i <= 8; i++) {
-          const t = i / 8;
-          const z = lerp(seatBottom + 6, jz, t);
-          postPts.push(vec3(sx * lerp(under.rx, jx, t), lerp(under.ry, rakeY(jz), t), z));
-          postW.push(lerp(32, 28, t));
-          postD.push(lerp(28, 22, t));
-        }
-        parts.push(taperedBand(postPts, postPts.map(() => vec3(1, 0, 0)), postW, 28, frame, false, vec3(0, 1, 0), postD));
+      // The member, +x side: the bentwood leg's line from the foot up to its top inside the seat's corner,
+      // then the post on to the oval, leaving the leg along its own tangent.
+      const legPts = under.rearPts;
+      const legR = under.rearRadii;
+      const seam = legPts[0];
+      const upAtSeam = v3unit(v3sub(legPts[0], legPts[1]));
+      const aJ = postJunction(oval, seam, upAtSeam);
+      const joint = ovalPoint(oval, aJ);
+      const band = chamfer12(16, 12);
+      const member: RingStation[] = [];
+      const legSteps = 16;
+      for (let i = legSteps; i >= 1; i--) {
+        const u = i / legSteps;
+        const p = catmullAt(legPts, u);
+        const q = catmullAt(legPts, Math.max(0, u - 1e-3));
+        const f = u * (legPts.length - 1);
+        const i0 = Math.min(legR.length - 2, Math.floor(f));
+        member.push({ p, t: v3unit(v3sub(q, p)), sec: round12(lerp(legR[i0], legR[i0 + 1], f - i0)) });
       }
-
-      const oPts: Vec3[] = [];
-      const oNrms: Vec3[] = [];
-      for (let i = 0; i < 48; i++) {
-        const a = (i / 48) * Math.PI * 2;
-        const cx = ovalRx * Math.cos(a);
-        const cz = ovalCz + ovalRz * Math.sin(a);
-        oPts.push(vec3(cx, rakeY(cz), cz));
-        const nx = Math.cos(a) / ovalRx;
-        const nz = Math.sin(a) / ovalRz;
-        const nl = Math.hypot(nx, nz) || 1;
-        oNrms.push(vec3(nx / nl, 0, nz / nl));
-      }
-      parts.push(mouldedBand(oPts, oNrms, 32, 24, frame, true));
+      const post = hermitePath(seam, upAtSeam, joint, ovalTangent(oval, aJ), 16);
+      post.forEach(({ p, t }, i) => {
+        // Round (the leg's top) at the seam, the band's section at the joint, eased so the post's skin runs
+        // on from the band's with no crease (the band's lower arc slims, so it leaves the post from inside).
+        const g = 1 - i / (post.length - 1);
+        member.push({ p, t, sec: mixSection(band, round12(legR[0]), smoothstep01(g)) });
+      });
+      parts.push(...memberPair(member, frame));
+      parts.push(forkedOvalBand(oval, aJ, 16, 12, frame));
       add("backPanel", {
         shape: "panel",
         face: [{ outline: ovalFace(ovalRx - 13, ovalRz - 13, 38) }],
