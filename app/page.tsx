@@ -15,7 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Wordmark } from "@/components/wordmark";
-import { AuthArt } from "@/components/auth-art/auth-art";
+import { LandingFilm } from "@/components/landing-film";
 import { CatalogItems, HallPlan, TableDetail } from "@/components/landing-plan";
 import type { AccountKind } from "@/lib/auth/kinds";
 import { LEGAL_DOCS } from "@/lib/legal/documents";
@@ -150,8 +150,6 @@ const inkCta =
 const lineCta =
   "press inline-flex h-11 items-center justify-center rounded-full border-[1.5px] border-ink px-5 text-sm font-bold whitespace-nowrap text-ink transition-colors hover:bg-tray";
 
-const rise = (ms: number) => ({ animationDelay: `${ms}ms` });
-
 export default function Home() {
   return (
     <main className="landing flex min-h-dvh flex-col bg-bg">
@@ -178,38 +176,27 @@ export default function Home() {
         </div>
       </header>
 
-      {/* The first screen: the promise beside the drawing the account screens open on
-          (components/auth-art) — the sketch that becomes the event on paper, the live hall in the
-          dark. The same drawing greets the visitor again at sign-in. */}
-      <section id="top" className="page-ground scroll-mt-[68px]">
-        <div className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 py-12 sm:px-6 lg:min-h-[calc(100dvh-68px)] lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-14 lg:py-10">
-          <div className="flex flex-col items-start">
-            <h1 className="font-display text-display font-extrabold text-ink text-balance lg:text-display-xl">
-              <span className="hero-rise block" style={rise(60)}>
-                מהסקיצה,
-              </span>
-              <span className="hero-rise block" style={rise(160)}>
-                אל <span className="text-accent">האירוע.</span>
-              </span>
-            </h1>
-            <p className="hero-rise mt-6 max-w-md text-lede text-ink-soft text-pretty" style={rise(280)}>
-              מעצבים את האולם פעם אחת, והצעת המחיר, מפת ההצבה ורשימת הציוד נגזרות מאותו שרטוט. בלי לספור ביד.
-            </p>
-            <div className="hero-rise mt-9 flex flex-wrap items-center gap-3" style={rise(380)}>
-              <Link href="/signup" className={`${inkCta} h-12 px-7 text-[15px]`}>
-                {EARLY ? "בקשת גישה מוקדמת" : "הרשמה למערכת"}
-              </Link>
-              <a href="#features" className={`${lineCta} h-12 px-6 text-[15px]`}>
-                מה בפלטפורמה
-              </a>
-            </div>
-          </div>
-
-          <div className="hero-rise h-[min(640px,72dvh)] min-h-[420px]" style={rise(200)}>
-            <AuthArt />
-          </div>
+      {/* The first screen: the event being made, and the promise on a card over it. The same film and the
+          same card meet the visitor again at sign-in (components/event-film). */}
+      <LandingFilm>
+        <h1 className="font-display text-display font-extrabold text-ink text-balance lg:text-display-xl short:text-display">
+          <span className="block">מהסקיצה,</span>
+          <span className="block">
+            אל <span className="text-accent">האירוע.</span>
+          </span>
+        </h1>
+        <p className="mt-4 max-w-md text-lede text-ink-soft text-pretty lg:mt-6">
+          מעצבים את האולם פעם אחת, והצעת המחיר, מפת ההצבה ורשימת הציוד נגזרות מאותו שרטוט. בלי לספור ביד.
+        </p>
+        <div className="mt-7 flex flex-wrap items-center gap-3 lg:mt-9">
+          <Link href="/signup" className={`${inkCta} h-12 px-7 text-[15px]`}>
+            {EARLY ? "בקשת גישה מוקדמת" : "הרשמה למערכת"}
+          </Link>
+          <a href="#features" className={`${lineCta} h-12 px-6 text-[15px]`}>
+            מה בפלטפורמה
+          </a>
         </div>
-      </section>
+      </LandingFilm>
 
       {/* Two doors, weighted as the product is: the studio's is the wide one. */}
       <section id="audience" className="scroll-mt-[68px] border-t border-border bg-surface">
