@@ -10,9 +10,17 @@ The rule carries the whole decision; restoring is docs/runbooks/restore.md. Noth
 
 The rule carries the whole decision; the procedure's commands are in `scripts/files-rebase.ts` and `.env.example` (`NEXT_PUBLIC_R2_RETIRED_URLS`). Nothing further was recorded at the time.
 
+## **A stored file is deleted only once no row of its business names it (2026-12-26, EVE-198).**
+
+The long form is in docs/decisions/catalog.md, under the same title; `npm run db:verify:shared-files` holds it.
+
 ## **CI's throwaway Postgres comes from npm, never from a container registry (2026-12-25, EVE-174).**
 
 The rule carries the whole decision (PR #116). The server is `scripts/local-postgres/server.ts` (`npm run db:local`), the job is `isolation` in `.github/workflows/ci.yml`, and running it on a laptop is the `local-postgres` skill.
+
+## **How people reach us is two optional variables (2026-12-25, EVE-38).**
+
+The rule carries the whole decision; the variables are read in `lib/help/support.ts` and judged by `npm run env:check` (`lib/env/groups.ts`).
 
 ## **"Is this database on this machine?" has ONE answer, the driver's (2026-12-25, PR #120 review S2): `lib/db/local-url.ts`, `check:local-url`.**
 
