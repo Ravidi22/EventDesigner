@@ -120,6 +120,8 @@ const ROOM_FRAME: Frame = { position: { x: 0, y: 0 }, rotation: 0 };
 /** What the fill tool's layout is laid FROM — a change to any of these lays it afresh. */
 const FILL_LAID_FROM = ["polygon", "front", "smooth", "chosen", "exceed", "roundedMm", "roundedAt", "bowMm", "pieces"] as const satisfies readonly (keyof Extract<StageFillState, { phase: "pick" }>)[];
 import { StageDrawBar, StageFillPanel, sameDeckRef, type DeckAction, type DeckRef, type PickedDeck, type StageFillPanelProps, type StageFillState } from "./stage-fill-panel";
+import { growStage } from "@/lib/studio/stage-grow";
+import { EDGE_KIND_LABEL } from "./inspector";
 import { boundsOf, deckBox, snapDeck } from "@/lib/studio/deck-move";
 import { heldPieces, keepDeckPick } from "@/lib/studio/deck-move";
 import { crossesWalls, wallPolylines } from "@/lib/studio/wall-clip";
@@ -3117,7 +3119,7 @@ export function StudioScreen({
   }, [doc.placements, deckTypes]);
 
   const openStageFill = useCallback(
-    (polygon: Point[], smooth?: number[]) =>
+    (polygon: Point[], smooth?: number[], joined?: { stageId: string }) =>
       setStageFill((cur) => {
         const wd = (p: Point) => nearestWall(plan.structure, p)?.distanceMm ?? Infinity;
         // A round area faces the room from the stretch of its rim farthest from any wall: a
@@ -3138,6 +3140,9 @@ export function StudioScreen({
           chosen: cur?.chosen ?? lastStageDecks(),
           editing: cur?.editing,
           ...(cur?.pieces?.length ? { pieces: cur.pieces } : {}),
+          // Closed along another stage (EVE-205): the finish may grow THAT stage — never while
+          // reshaping one.
+          ...(joined && !cur?.editing ? { joinedStage: joined.stageId } : {}),
         };
       }),
     [plan.structure, lastStageDecks],
@@ -3529,6 +3534,42 @@ export function StudioScreen({
     }
     setStageFill(null);
   }, [stageFill, stageShape, layPreview, act, batch, doc.placements, stageParts, ensureStageParts, landNew]);
+
+  /** "הרחבת הבמה" (connected drawings §3, EVE-205): the stage the area was closed along, grown by it
+   *  (lib/studio/stage-grow.ts — mergeStages with that stage first, so it keeps its id, height,
+   *  levels, decks and settings), from the LIVE shape like the commit. Null: no grow on offer. */
+  const stageGrowth = useMemo(() => {
+    if (stageFill?.phase !== "pick" || !stageFill.joinedStage || stageFill.editing || !stageShape) return null;
+    const started = doc.placements.find((p) => p.id === stageFill.joinedStage);
+    if (!started?.stage) return null;
+    const growth = growStage(started as StagePlacement, stageShape.placement as StagePlacement, deckOf);
+    return growth ? { started: started as StagePlacement, growth } : null;
+  }, [stageFill, stageShape, doc.placements]);
+  /** The kinds of edge item the seam takes away, whole or in part ("מדרגות, בנקט"), said before the
+   *  click. */
+  const growTakes = (() => {
+    const gone = stageGrowth?.growth.swallowed ?? [];
+    return gone.length ? [...new Set(gone.map((it) => EDGE_KIND_LABEL[edgeKind(it)]))].join(", ") : undefined;
+  })();
+  /** Grows it: ONE undo entry — the stage's new build, and the dressing that stood on a banquette the
+   *  seam took away (as a reshape does). */
+  const growStageFill = useCallback(() => {
+    if (!stageGrowth) return;
+    const { started, growth } = stageGrowth;
+    const kept = new Set((growth.stage.stairs ?? []).map((st) => st.id));
+    const orphans = doc.placements.filter((x) => x.perch?.stageId === started.id && !kept.has(x.perch.itemId));
+    batch([
+      ...orphans.map((x) => ({ type: "removePlacement" as const, id: x.id })),
+      { type: "setPlacementStage", id: started.id, stage: growth.stage, position: growth.position, rotation: growth.rotation, mirrored: false, scale: 1 },
+      // A piece that was never drawn leaves its catalog stretch behind — the outline is the size now.
+      ...(started.sizeMm ? [{ type: "resizePlacement" as const, id: started.id, sizeMm: null }] : []),
+    ]);
+    setSelected([{ kind: "placement", id: started.id }]);
+    ensureStageParts();
+    setStageFill(null);
+    showHint(["הבמה הורחבה", growTakes ? `ההרחבה הסירה מהתפר: ${growTakes}` : null, "Ctrl+Z מחזיר"].filter(Boolean).join(" · "));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- showHint, setSelected and setStageFill are stable setters
+  }, [stageGrowth, growTakes, doc.placements, batch, ensureStageParts]);
 
   /** The one selected stage, if the selection is exactly that. */
   const soleStage = useMemo(() => {
@@ -6744,6 +6785,11 @@ export function StudioScreen({
   };
   // While the stage fill tool is out its own bars take the dock (StageDrawBar, StageFillPanel), and
   // the selection's groups stand down with the selection's bar.
+  // The stage fill's drawing closes along the sketch's other stages too (EVE-205): never a level's
+  // (drawn in its stage's frame), nor a rug's; the stage being reshaped is not one of them.
+  const stageJoinOn = stageFill?.phase === "draw" && stageTool?.kind !== "level" && !rugDraw;
+  const stageJoinExcept = stageFill?.phase === "draw" ? stageFill.editing : undefined;
+  const stageJoin = useMemo(() => (stageJoinOn ? { except: stageJoinExcept } : undefined), [stageJoinOn, stageJoinExcept]);
   const fillToolOut = (stageFill?.phase === "draw" && stageTool?.kind !== "level") || stageFill?.phase === "pick";
   // The fill tool's pick phase is, like the selection, ONE component rendered twice over ONE object:
   // its quick bar in the dock, its groups in the end panel (in place of the selection's).
@@ -6763,6 +6809,7 @@ export function StudioScreen({
           onDeck: (action) => deckAction(action),
           onAddPieces: (infos) => void addStagePieces(infos),
           onClose: () => setStageFill(null),
+          grow: stageGrowth ? { onGrow: growStageFill, ...(growTakes ? { takes: growTakes } : {}) } : null,
         }
       : null;
 
@@ -6940,6 +6987,7 @@ export function StudioScreen({
             clothDraw={clothDraw ? { id: clothDraw.id, kind: clothDraw.kind, start: clothDraw.start, onFinish: finishClothDraw, onCancel: () => setClothDraw(null) } : undefined}
             areaShape={!rugDraw && stageFill?.phase === "draw" && stageTool?.kind !== "level" ? (stageFill.shape ?? "corners") : "corners"}
             onArea={rugDraw ? finishRugDraw : stageTool?.kind === "level" ? addLevel : openStageFill}
+            stageJoin={stageJoin}
             onCancelArea={() => {
               setStageFill(null);
               setStageTool(null);

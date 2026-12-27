@@ -810,23 +810,29 @@ export interface JoinedClose extends CurvedOutline {
   /** Whether the drawn piece stands OUTSIDE what it started on — a terrace off a hall, a bridge
    *  between two circles. Only then is there anything to grow (a zone drawn inside its room is not). */
   outside: boolean;
-  /** Why it may not be made (DECIDE 5): its sides cross, or a drawn side enters what it joins. */
-  refusal: "crossed" | "enters" | null;
+  /** Why it may not be made (DECIDE 5): its sides cross, a drawn side enters what it joins, or a
+   *  piece drawn INSIDE what it started on has a drawn side that leaves it (EVE-207). */
+  refusal: "crossed" | "enters" | "leaves" | null;
+  /** What an "enters" or a "leaves" is about, for the host's words: the drawing entered (`on`, or one
+   *  it bridged), or `on` that a piece inside it leaves. Null otherwise. */
+  against: JoinTarget | null;
 }
 
 /** A point is ON a border within this much — the landing put it there exactly, give or take rounding. */
 const ON_MM = 1;
-const boxCache = new WeakMap<JoinTarget, { minX: number; minY: number; maxX: number; maxY: number }>();
-/** Its outline's box (curves sampled) — so a pointer move asks the exact distance of few targets. */
+const boxCache = new WeakMap<JoinTarget, Box>();
+/** Its outline's box — so a pointer move asks the exact distance of few targets. The union of its
+ *  sides' control-point boxes (a curve stays inside its control points' hull): the sampled outline
+ *  cut a bulge's tip short, by more than ON_MM on a big lopsided curve (EVE-207). */
 function boxOfTarget(t: JoinTarget) {
   let b = boxCache.get(t);
   if (!b) {
     b = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
-    for (const p of geoOf(t).flat) {
-      b.minX = Math.min(b.minX, p.x);
-      b.minY = Math.min(b.minY, p.y);
-      b.maxX = Math.max(b.maxX, p.x);
-      b.maxY = Math.max(b.maxY, p.y);
+    for (const s of geoOf(t).boxes) {
+      b.minX = Math.min(b.minX, s.minX);
+      b.minY = Math.min(b.minY, s.minY);
+      b.maxX = Math.max(b.maxX, s.maxX);
+      b.maxY = Math.max(b.maxY, s.maxY);
     }
     boxCache.set(t, b);
   }
@@ -1002,18 +1008,25 @@ function closeOn(on: JoinTarget, targets: readonly JoinTarget[], drawn: readonly
   const made = tidyCurved(pick.c);
   if (made.outline.length < 3) return null;
   // DECIDE 5: a close whose sides cross is refused, and so is one whose drawn sides go INTO what it
-  // joins — the target outside which it was drawn, or a target it bridged.
+  // joins — the target outside which it was drawn, or a target it bridged — and (EVE-207) one drawn
+  // inside what it started on whose drawn sides go out of it and back.
   let refusal: JoinedClose["refusal"] = selfIntersects(flatCurved(made).outline) ? "crossed" : null;
+  let against: JoinTarget | null = null;
   if (!refusal) {
     const joined = [...(outside ? [on] : []), ...via];
     for (let i = 0; i < drawnSide.length && !refusal; i++) {
       if (!drawnSide[i]) continue;
-      for (const t of joined)
-        for (const u of [0.25, 0.5, 0.75]) {
-          const m = lerp(pts[i], pts[i + 1], u);
-          if (pointInPolygon(m, geoOf(t).flat) && toBorder(t, m) > ON_MM) refusal = "enters";
+      for (const u of [0.25, 0.5, 0.75]) {
+        const m = lerp(pts[i], pts[i + 1], u);
+        const into = joined.find((t) => pointInPolygon(m, geoOf(t).flat) && toBorder(t, m) > ON_MM);
+        const out = !into && !outside && !pointInPolygon(m, geoOf(on).flat) && toBorder(on, m) > ON_MM;
+        if (into || out) {
+          refusal = into ? "enters" : "leaves";
+          against = into ?? on;
+          break;
         }
+      }
     }
   }
-  return { ...made, on, via, outside, refusal };
+  return { ...made, on, via, outside, refusal, against };
 }

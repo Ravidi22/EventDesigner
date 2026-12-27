@@ -183,11 +183,14 @@ function cubicOf(a: Point, b: Point, e: EdgeCurve | null | undefined): Cubic | n
   return [a, c1, c2, b];
 }
 
-/** Why a close along another drawing is refused (DECIDE 5), in the trace's words. */
+/** Why a close along another drawing is refused (DECIDE 5), in the trace's words — naming the drawing
+ *  the refusal is about (`against`): the one started on, or one the trace bridged (EVE-207). */
 function joinedRefusal(c: JoinedClose): string {
   if (c.refusal === "crossed") return "הקווים חוצים זה את זה - סמנו את הנקודות לפי הסדר";
-  const who = c.on.label ? ` ${c.on.label}` : "";
-  return `קו חדש עובר בתוך${who || " הציור הקיים"} - הציור נסגר רק מבחוץ`;
+  const t = c.against ?? c.on;
+  if (c.refusal === "leaves") return `קו חדש יוצא מ${t.label ? `־${t.label}` : "הציור הקיים"} - ציור שמתחיל בפנים נשאר בפנים`;
+  if (t !== c.on) return `קו חדש עובר בתוך ${t.label || "ציור קיים"} - סמנו נקודות על הקו שלו כדי ללכת לאורכו`;
+  return `קו חדש עובר בתוך ${t.label || "הציור הקיים"} - הציור נסגר רק מבחוץ`;
 }
 
 // Everything one Ctrl+Z has to be able to take back, in one snapshot. The structure and the zones
