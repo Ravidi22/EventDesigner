@@ -2534,7 +2534,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
           const sheer: MaterialRef = { colour: "#c98272", kind: "lit", twoSided: true, pattern: { kind: "fringe", lengthMm: len } };
           b.parts.push(tagged("globes", { shape: "ribbon", path: ring(cr), h: len, at: vec3(0, 0, cz + ch - len), pleatMm: 10, amplitudeMm: 4, material: sheer }));
         }
-        const bulbR = clamp(R * 0.07, 28, 45);
+        const bulbR = clamp(R * 0.09, 32, 55);
         const bulbZ = bandZ - H * 0.2;
         b.parts.push(tagged("chain", rod(vec3(0, 0, bandZ + bandH * 0.5), vec3(0, 0, bulbZ + bulbR), 2, BLACK_M, 5)));
         b.parts.push(tagged("bulb", sphere(bulbR, vec3(0, 0, bulbZ), WARM_GLOW, 12)));
@@ -3280,7 +3280,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         b.parts.push(tagged("globes", { shape: "ribbon", path: ring(tr), h: len, at: vec3(0, 0, tz + th - len), pleatMm: 9, amplitudeMm: 4.5, material: sheer }));
       }
       if (calma) {
-        const bulbR = clamp(R * 0.07, 28, 45);
+        const bulbR = clamp(R * 0.09, 32, 55);
         const bulbZ = tiers3.slice(0, 2).map(([, tz, th]) => tz + th * 0.5);
         b.parts.push(tagged("chain", rod(vec3(0, 0, H - 22), vec3(0, 0, bulbZ[1] + bulbR), 2, BLACK_M, 5)));
         for (const z of bulbZ) b.parts.push(tagged("bulb", sphere(bulbR, vec3(0, 0, z), WARM_GLOW, 12)));
