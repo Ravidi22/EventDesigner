@@ -181,8 +181,23 @@ export interface MaterialRef {
  *  lib/catalog/finish.ts drawnPattern), or a woven material's basket weave (rattan, straw), which no
  *  finish offers — it is the material's own surface. `lattice` (שבכה) is a cut part's opening filled
  *  with a diagonal lattice (plan 2026-12-11 part shapes 4, C11): room-only like `basket`, never offered
- *  as a finish — bars in `colour` (else the surface's) over a darker ground. */
-export type ScenePattern = DrawnPattern | { kind: "basket"; colour?: string } | { kind: "lattice"; colour?: string } | TwillPattern | ClothPrintPattern;
+ *  as a finish — bars in `colour` (else the surface's) over a darker ground. `pierced` is a sheet of
+ *  metal PIERCED with small round holes cut clean through, so what is behind it (a lantern's lit core)
+ *  shows in them (Sami 34988, Ravid W1c 2026-12-28: "small hollow dots that the light goes through"):
+ *  room-only, never offered as a finish. */
+export type ScenePattern = DrawnPattern | { kind: "basket"; colour?: string } | { kind: "lattice"; colour?: string } | PiercedPattern | TwillPattern | ClothPrintPattern;
+
+/** A pierced metal sheet (ScenePattern `pierced`): round holes `holeMm` across, one in the middle of each
+ *  `pitchMm` square and one at its corners — rows staggered by half a pitch. `glow`: the light seen
+ *  through the holes (hex). The holes also glow in it, so that from far off, where a mip level averages
+ *  the holes away and the cut sheet reads solid, the sheet still reads as lit specks, not plain metal.
+ *  Absent = no glow. */
+export interface PiercedPattern {
+  kind: "pierced";
+  holeMm: number;
+  pitchMm: number;
+  glow?: string;
+}
 
 /** A lamp band's own cloth (lib/catalog/lamp.ts LampBand.pattern — Sami 034, Ravid SRV1 2026-12-27):
  *  `linen` a plain weave of threads in the surface's colour, lighter and darker, with slubs and dark

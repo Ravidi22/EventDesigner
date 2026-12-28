@@ -2751,14 +2751,27 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
  *    its swing 0.4 of the globe's height; a rosette medallion (a ring, an inner ring, a boss) in every
  *    bay of the wave, 0.38 R across; a ring of slot-cut dashes round the dome's foot and another
  *    round the dark rim band low on the globe;
- *  - no glass: the bulbs' light is seen only through the holes;
+ *  - no glass: the bulbs' light is seen only through the holes — Ravid W1c (2026-12-28): "small hollow
+ *    dots that the light goes through". The dome, globe and bowl are PIERCED metal (pattern "pierced":
+ *    round holes cut clean through, 4 mm on a staggered 11 mm grid), each with a lit CORE just inside
+ *    it (a warm emissive lathe at 0.9 of its radius) that the holes show, and the bulb's light in the
+ *    middle. The holes glow in the core's own light (PiercedPattern.glow), so that from across the
+ *    room, where the holes are too small to draw, the body still reads as lit specks on dark bronze;
  *  - the shape: a short beaded stem, a low onion dome, the globe 0.81 as tall as it is wide, widest
  *    just below its middle and tucked in at its foot, a pierced bowl under it and a long turned tail. */
 function moroccanLantern(b: ItemBuild, cx: number, cy: number, topZ: number, R: number): void {
   // Measured off the photograph: its unlit metal is near-black bronze (#3a2a12 to #4a3818); at #5a4421
   // the room's reflections still read it as bright polished gold.
   const metal: MaterialRef = { colour: "#3a2a12", kind: "metal", shine: "satin" };
-  const pierced: MaterialRef = { colour: "#3a2a12", kind: "metal", shine: "satin", pattern: { kind: "dots", colours: ["#2a1e0c", "#f0c968"], dotMm: 5, gapMm: 8 } };
+  const pierced: MaterialRef = { colour: "#3a2a12", kind: "metal", shine: "satin", pattern: { kind: "pierced", holeMm: 4, pitchMm: 11, glow: "#ffd380" } };
+  // The light inside, seen through the holes: pale warm gold (×2.2 it is #ffd380, the photo's lit
+  // holes, yellow-white, and the holes' own glow), never the motif's deeper gold.
+  const coreM: MaterialRef = { colour: "#76603a", kind: "emissive" };
+  /** A pierced shell and its lit core just inside it. */
+  const shell = (profile: { r: number; z: number }[], at: Vec3, segments: number) => {
+    b.parts.push(tagged("shade.outside", { shape: "lathe", profile, at, segments, material: pierced }));
+    b.parts.push(tagged("shade.inside", { shape: "lathe", profile: profile.map((q) => ({ r: q.r * 0.9, z: q.z })), at, segments: Math.round(segments / 2), material: coreM }));
+  };
   const lightM: MaterialRef = { colour: "#6e5a2c", kind: "emissive" };
   const hook = 50;
   const stemH = R * 0.9;
@@ -2773,7 +2786,7 @@ function moroccanLantern(b: ItemBuild, cx: number, cy: number, topZ: number, R: 
   b.parts.push(tagged("finial", lathe([{ r: R * 0.24, z: 0 }, { r: R * 0.16, z: stemH * 0.12 }, { r: R * 0.13, z: stemH * 0.3 }, { r: R * 0.17, z: stemH * 0.4 }, { r: R * 0.1, z: stemH * 0.52 }, { r: R * 0.14, z: stemH * 0.62 }, { r: R * 0.08, z: stemH * 0.76 }, { r: R * 0.11, z: stemH * 0.86 }, { r: 6, z: stemH }], vec3(cx, cy, z), metal)));
   // The low onion dome over the globe, pierced, a ring of slot dashes round its foot
   z -= domeH;
-  b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R * 0.64, z: 0 }, { r: R * 0.56, z: domeH * 0.4 }, { r: R * 0.38, z: domeH * 0.75 }, { r: R * 0.22, z: domeH }], at: vec3(cx, cy, z), segments: 36, material: pierced }));
+  shell([{ r: R * 0.64, z: 0 }, { r: R * 0.56, z: domeH * 0.4 }, { r: R * 0.38, z: domeH * 0.75 }, { r: R * 0.22, z: domeH }], vec3(cx, cy, z), 36);
   const dashes = (n: number, rr: number, zz: number, half: number, tube: number) => {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
@@ -2786,7 +2799,7 @@ function moroccanLantern(b: ItemBuild, cx: number, cy: number, topZ: number, R: 
   z -= globeH;
   const gz = z;
   const GLOBE: [number, number][] = [[0, 0.58], [0.08, 0.78], [0.2, 0.92], [0.4, 1], [0.6, 0.98], [0.78, 0.86], [0.92, 0.72], [1, 0.64]];
-  b.parts.push(tagged("shade.outside", { shape: "lathe", profile: GLOBE.map(([t, r]) => ({ r: R * r, z: globeH * t })), at: vec3(cx, cy, gz), segments: 44, material: pierced }));
+  shell(GLOBE.map(([t, r]) => ({ r: R * r, z: globeH * t })), vec3(cx, cy, gz), 44);
   const rAt = (zz: number) => {
     const t = clamp(zz / globeH, 0, 1);
     for (let i = 1; i < GLOBE.length; i++) {
@@ -2829,7 +2842,7 @@ function moroccanLantern(b: ItemBuild, cx: number, cy: number, topZ: number, R: 
   dashes(28, rAt(bandZ) + globeH * 0.045, gz + bandZ, R * 0.04, 3.5);
   // The pierced bowl under it, and the long turned tail
   z -= bowlH;
-  b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R * 0.14, z: 0 }, { r: R * 0.36, z: bowlH * 0.35 }, { r: R * 0.48, z: bowlH * 0.75 }, { r: R * 0.56, z: bowlH }], at: vec3(cx, cy, z), segments: 32, material: pierced }));
+  shell([{ r: R * 0.14, z: 0 }, { r: R * 0.36, z: bowlH * 0.35 }, { r: R * 0.48, z: bowlH * 0.75 }, { r: R * 0.56, z: bowlH }], vec3(cx, cy, z), 32);
   z -= tailH;
   b.parts.push(tagged("finial", lathe([{ r: 3, z: 0 }, { r: R * 0.07, z: tailH * 0.18 }, { r: R * 0.12, z: tailH * 0.32 }, { r: R * 0.07, z: tailH * 0.46 }, { r: R * 0.13, z: tailH * 0.62 }, { r: R * 0.09, z: tailH * 0.78 }, { r: R * 0.16, z: tailH }], vec3(cx, cy, z), metal)));
   b.emitters.push({ at: vec3(cx, cy, gz + globeH * 0.5), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.1 });

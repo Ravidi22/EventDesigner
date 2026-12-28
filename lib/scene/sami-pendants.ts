@@ -3520,48 +3520,111 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
 
 // ── Fix wave 1 of 2026-12-28 (Ravid's review notes, F3: counts, heights and layout) ──────────────────
 
-/** 16909 אשכול אהילי בד טריו — Ravid's W1 note (2026-12-28): "should be 3 together but not in each other
- *  — it is with angle". Three tapered cloth shades in a triangle round the cord, close together but never
- *  through one another (their axes 0.81 R apart, two bottoms 0.74 R across), each hung from its top and
- *  LEANING OUT of the cluster as the photograph's side shades splay; the front one (+y) hangs a little
- *  lower. A lathe cannot lean, so each shade is a sheet: a cone's rows of points turned about its top. */
+/** 16909 אשכול אהילי בד טריו — Ravid's W1 notes (2026-12-28): "should be 3 together but not in each other
+ *  — it is with angle", then "make them touch but not collide". Three tapered cloth shades in a triangle
+ *  round the cord, each hung from its top and LEANING OUT of the cluster as the photograph's side shades
+ *  splay; the front one (+y) hangs a little lower. They TOUCH: each shade's distance from the cord is
+ *  solved (`trioTouching`) so that the two back shades meet each other and the front one meets both,
+ *  TRIO_CLEAR_MM apart at the closest, so their wire rims (2 + 3 mm proud) meet and the cloth never
+ *  passes through. A lathe cannot lean, so each shade is a sheet: a cone's rows of points turned about
+ *  its top. */
 function trioOfTiltedShades(b: ItemBuild, R: number, H: number, canopyZ: number, mat: MaterialRef): void {
   const sr = R * 0.37;
   const topR = sr * 0.72;
   const sh = H * 0.72;
-  const rho = R * 0.47;
   const lean = rad(11);
   const shadeM: MaterialRef = { ...mat, twoSided: true };
   b.parts.push(tagged("crown", cyl(R * 0.16, 22, vec3(0, 0, canopyZ), BLACK_M, R * 0.16, 20)));
-  const shades = [
-    { deg: 90, lift: 0 },
-    { deg: 210, lift: H * 0.12 },
-    { deg: 330, lift: H * 0.12 },
-  ];
+  const cone = { sr, topR, sh, lean };
+  const front = { deg: 90, lift: 0 };
+  const back = { deg: 210, lift: H * 0.12 };
+  const back2 = { deg: 330, lift: H * 0.12 };
+  // The two back shades meet each other, then the front one meets them.
+  const rhoBack = trioTouching(cone, (rho) => [{ ...back, rho }, { ...back2, rho }], R * 2);
+  const rhoFront = trioTouching(cone, (rho) => [{ ...front, rho }, { ...back, rho: rhoBack }], R * 2);
+  const shades = [{ ...front, rho: rhoFront }, { ...back, rho: rhoBack }, { ...back2, rho: rhoBack }];
   const uN = 40;
   const vN = 6;
   for (const s of shades) {
-    const ux = Math.cos(rad(s.deg));
-    const uy = Math.sin(rad(s.deg));
-    const top = vec3(rho * ux, rho * uy, s.lift + sh);
-    // A point of the upright shade (radius r at angle phi, dz below its top), leant out about its top.
-    const place = (r: number, phi: number, dz: number): Vec3 => {
-      const lx = r * Math.cos(phi);
-      const ly = r * Math.sin(phi);
-      const pr = lx * ux + ly * uy;
-      const pt = -lx * uy + ly * ux;
-      const pr2 = pr * Math.cos(lean) - dz * Math.sin(lean);
-      const pz2 = pr * Math.sin(lean) + dz * Math.cos(lean);
-      return vec3(top.x + pr2 * ux - pt * uy, top.y + pr2 * uy + pt * ux, top.z + pz2);
-    };
+    const place = trioPlace(cone, s);
     const ring = (t: number, grow = 0): Vec3[] => Array.from({ length: uN + 1 }, (_, u) => place(sr + (topR - sr) * t + grow, (u / uN) * Math.PI * 2, -sh * (1 - t)));
     const rows = Array.from({ length: vN + 1 }, (_, v) => ring(v / vN));
     b.parts.push(tagged("globes", { shape: "sheet", rows, at: vec3(0, 0, 0), material: shadeM }));
     // Its two wire rims, white as the shade's piping
     for (const t of [0, 1]) b.parts.push(tagged("frame", tubePart(ring(t, 2).slice(0, uN), 3, vec3(0, 0, 0), WHITE_M, { closed: true, radialSegments: 5, tubularSegments: uN })));
-    b.parts.push(tagged("chain", rod(top, vec3(0, 0, canopyZ), 2.5, BLACK_M, 5)));
+    b.parts.push(tagged("chain", rod(place(0, 0, 0), vec3(0, 0, canopyZ), 2.5, BLACK_M, 5)));
     b.emitters.push({ at: place(0, 0, -sh * 0.45), radiusMm: sr * 1.1, colour: ENVELOPE.bulb, strength: 0.75 });
   }
+}
+
+/** How far apart two of the trio's shades stand at their closest, mm: their cloth never closer, so the
+ *  rims (2 mm out, 3 mm thick) meet rather than pass. */
+const TRIO_CLEAR_MM = 6;
+
+type TrioCone = { sr: number; topR: number; sh: number; lean: number };
+type TrioShade = { deg: number; lift: number; rho: number };
+
+/** A point of a trio shade (radius r at angle phi, dz below its top) as it hangs: its top `rho` out from
+ *  the cord toward `deg` and `lift` + its height up, the cone leant out about its top. */
+function trioPlace(c: TrioCone, s: TrioShade): (r: number, phi: number, dz: number) => Vec3 {
+  const ux = Math.cos(rad(s.deg));
+  const uy = Math.sin(rad(s.deg));
+  const top = vec3(s.rho * ux, s.rho * uy, s.lift + c.sh);
+  return (r, phi, dz) => {
+    const lx = r * Math.cos(phi);
+    const ly = r * Math.sin(phi);
+    const pr = lx * ux + ly * uy;
+    const pt = -lx * uy + ly * ux;
+    const pr2 = pr * Math.cos(c.lean) - dz * Math.sin(c.lean);
+    const pz2 = pr * Math.sin(c.lean) + dz * Math.cos(c.lean);
+    return vec3(top.x + pr2 * ux - pt * uy, top.y + pr2 * uy + pt * ux, top.z + pz2);
+  };
+}
+
+/** How far a world point stands OUTSIDE a trio shade's cone, mm, measured across its axis (negative
+ *  inside); null above its top or below its foot. */
+function trioOutside(c: TrioCone, s: TrioShade, q: Vec3): number | null {
+  const ux = Math.cos(rad(s.deg));
+  const uy = Math.sin(rad(s.deg));
+  const dx = q.x - s.rho * ux;
+  const dy = q.y - s.rho * uy;
+  const dz0 = q.z - (s.lift + c.sh);
+  const pr2 = dx * ux + dy * uy;
+  const pt = -dx * uy + dy * ux;
+  // Undo the lean (a turn by −lean in the radial–vertical plane).
+  const pr = pr2 * Math.cos(c.lean) + dz0 * Math.sin(c.lean);
+  const dz = -pr2 * Math.sin(c.lean) + dz0 * Math.cos(c.lean);
+  if (dz > 0 || dz < -c.sh) return null;
+  const t = 1 + dz / c.sh;
+  return Math.hypot(pr, pt) - (c.sr + (c.topR - c.sr) * t);
+}
+
+/** The smallest distance from the cord (mm, up to `most`) at which `pair(rho)`'s two shades stand
+ *  TRIO_CLEAR_MM apart or more at their closest: no point of either within that of the other's cone. */
+function trioTouching(c: TrioCone, pair: (rho: number) => [TrioShade, TrioShade], most: number): number {
+  const clear = (rho: number): boolean => {
+    const [a, b] = pair(rho);
+    for (const [x, y] of [[a, b], [b, a]] as const) {
+      const place = trioPlace(c, x);
+      for (let v = 0; v <= 24; v++) {
+        const t = v / 24;
+        const r = c.sr + (c.topR - c.sr) * t;
+        for (let u = 0; u < 72; u++) {
+          const d = trioOutside(c, y, place(r, (u / 72) * Math.PI * 2, -c.sh * (1 - t)));
+          if (d !== null && d < TRIO_CLEAR_MM) return false;
+        }
+      }
+    }
+    return true;
+  };
+  let lo = 0;
+  let hi = most;
+  for (let i = 0; i < 30; i++) {
+    const mid = (lo + hi) / 2;
+    if (clear(mid)) hi = mid;
+    else lo = mid;
+  }
+  return hi;
 }
 
 /** A hanging bamboo cane, its top at `topZ`, `len` long, `r` its radius at the foot (34974 סהרון במבוק —
