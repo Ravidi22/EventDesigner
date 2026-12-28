@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { amend, dispatch, initHistory, type Action, type History, type RetypedTable } from "@/lib/design-document/actions";
 import { designWrites } from "@/lib/studio/colour-writes";
 import { sketchEdits } from "@/lib/studio/sketch-history";
@@ -128,7 +128,7 @@ import { crossesWalls, wallPolylines } from "@/lib/studio/wall-clip";
 import { WALL_HUG_MM } from "@/lib/design-document/stage";
 import { catalogBox, clampSize, footprintBounds, resizeAxes, resizeSpecOf, sizedFootprint } from "@/lib/studio/footprint";
 import { catalogTableHeightMm, hasOwnHeight, hasOwnTableHeight, ownHeightOf, ownMeasureActions, ownSizeOf, placedHeightMm, tableHeightEdit, tableHeightMm } from "@/lib/design-document/placed-size";
-import { KANT_LOOK, chipBox, dressBlockOf, dressingSpots, holdSpreadsWhile, kantRunIn, onePerPlacement, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
+import { KANT_LOOK, chipBox, dressBlockOf, dressingSpots, holdSpreadsWhile, kantRunIn, spotsHeldWhileLive, spreadEdgeMaxCm, spreadEpoch, subscribeSpreadEpoch, onePerPlacement, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
 import { DEFAULT_GROUP, SPREAD_LABEL, SPREAD_MAX } from "@/lib/design-document/scatter";
 import { carryKantPick, kantBandDelete } from "@/lib/design-document/block-kant";
 import { arrange, clampToTable, fromTableFrame, spineOf, toTableFrame, type ArrangeKind, type TableBox } from "@/lib/design-document/dressing";
@@ -533,6 +533,8 @@ export function StudioScreen({
    *  table opens its whole BLOCK (`dressingIds`); this is then the member of it the dressing bar is
    *  about, and it follows the selection from one member to the next. */
   const [dressing, setDressing] = useState<string | null>(null);
+  /** The edge typed in "פיזור" while it is open (mm) — the plan draws that area on the table (EVE-210). */
+  const [spreadAreaEdge, setSpreadAreaEdge] = useState<number | null>(null);
   // FOUR PLANES, not three: the tables are one of their own (lib/studio/planes.ts). A table and a
   // stage both stand on the floor, so "work in the floor layer" used to name them both at once —
   // and the designer who has finished laying the tables and is now placing stages over them had no
@@ -1644,7 +1646,11 @@ export function StudioScreen({
     doc.placements.filter((p) => p.layer === "table" && p.tableId === tableId && resolve(p.variantId)?.anchor !== "table");
   /** Where what stands on a table is DRAWN — its own places, or its block's automatic layout when
    *  the block is laid out as one (dressBlockOf). Every reader of positions goes through this. */
-  const spotsOn = (t: DesignTable) => dressingSpots(t, chipsOn(t.id), dressBlockOf(doc.tables, t, chipsOn), true);
+  // Read as the plan reads it (a spread HELD while a drag is live, footprint-shape.tsx) — the bar asks on
+  // every frame of a drag, and a fresh lay here was the plan's next frame (the re-check of #197); the
+  // release's epoch draws the bar again with the spread as it now is.
+  const spotsOn = (t: DesignTable) => spotsHeldWhileLive(() => dressingSpots(t, chipsOn(t.id), dressBlockOf(doc.tables, t, chipsOn), true));
+  useSyncExternalStore(subscribeSpreadEpoch, spreadEpoch, spreadEpoch);
   /** What hangs OVER a table (Placement.over) — its ceiling design, arranged and applied like its dressing. */
   const hungOn = (tableId: string) => doc.placements.filter((p) => p.layer === "ceiling" && p.over === tableId);
   /** Every table as the designer sees it — a lone table, or a whole BLOCK (./dressing-units.ts) — for
@@ -5370,7 +5376,12 @@ export function StudioScreen({
       const others = [...new Set(s.chips.map((sp) => sp.p).filter((p) => p.variantId === src.variantId && p.id !== src.id))];
       const before = src.spread?.kind === layout.kind ? (src.spread.shuffle ?? 0) : 0;
       const shuffle = layout.kind === "line" ? 0 : before + (layout.reshuffle ? 1 : 0);
-      const spread: PlacementSpread = { kind: layout.kind, ...(layout.kind === "groups" ? { groupSize: layout.groupSize ?? DEFAULT_GROUP } : {}), ...(shuffle ? { shuffle } : {}) };
+      const spread: PlacementSpread = {
+        kind: layout.kind,
+        ...(layout.kind === "groups" ? { groupSize: layout.groupSize ?? DEFAULT_GROUP } : {}),
+        ...(shuffle ? { shuffle } : {}),
+        ...(layout.edgeMm !== undefined ? { edgeMm: layout.edgeMm } : {}),
+      };
       batch([...others.map((p): Action => ({ type: "removePlacement", id: p.id })), { type: "setPlacementSpread", id: src.id, quantity: n, spread }]);
       setSelected([{ kind: "placement", id: src.id }]);
       showHint(layout.reshuffle ? `${name} - ערבוב חדש על ${label}` : `${n} × ${name} על ${label} - ${SPREAD_LABEL[layout.kind]}`);
@@ -6876,6 +6887,12 @@ export function StudioScreen({
             doc={canvasDoc}
             plan={plan}
             selection={selected}
+            spreadArea={(() => {
+              // The AREA of the one item selected on a table (EVE-210): drawn while "פיזור" is open
+              // (the edge typed) or while its spread is selected (the edge it has).
+              const sel = selected.filter((r) => r.kind === "placement");
+              return sel.length === 1 ? { placementId: sel[0].id, ...(spreadAreaEdge !== null ? { edgeMm: spreadAreaEdge } : {}) } : null;
+            })()}
             layerVisible={layerVisible}
             activeLayer={activeLayer}
             spin={spin}
@@ -7237,9 +7254,16 @@ export function StudioScreen({
                     const same = pool.filter((x) => x.variantId === p.variantId);
                     // Laid by a rule only what stands on the top — never what lies along it (a runner, a bed, a קאנט).
                     const laid = onTop && !!spotsOn(doc.tables.find((t) => t.id === p.tableId)!).find((sp) => sp.p.id === p.id && !sp.runner);
+                    const home = onTop ? doc.tables.find((t) => t.id === p.tableId) : undefined;
                     return {
                       name: resolve(p.variantId)?.product.name ?? "הפריט",
                       count: same.reduce((n, x) => n + x.quantity, 0),
+                      ...(laid && home
+                        ? {
+                            edgeMaxCm: spreadEdgeMaxCm(home, dressBlockOf(doc.tables, home, chipsOn)),
+                            tight: spotsOn(home).some((sp) => sp.p.id === p.id && !!sp.copy?.tight),
+                          }
+                        : {}),
                       overhead,
                       heightMm: hangHeightOf(p, resolve(p.variantId)?.product),
                       dressed: doc.tables.filter((t) => dressingIds.has(t.id)).reduce((n, t) => n + spotsOn(t).filter((sp) => !sp.runner).length, 0),
@@ -7248,6 +7272,7 @@ export function StudioScreen({
                     };
                   })()}
                   onSpread={spreadDressed}
+                  onSpreadArea={setSpreadAreaEdge}
                   onAbove={(wave) => {
                     const sel = selected.filter((r) => r.kind === "placement");
                     if (sel.length === 1) hangOverDressing(sel[0].id, wave);

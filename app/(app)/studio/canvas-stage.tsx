@@ -2,7 +2,7 @@
 
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
-import { Fragment, createElement, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, createElement, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chairDrawOf, lampDrawOf } from "@/lib/catalog/plan-draw";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
@@ -49,7 +49,7 @@ import { isAdditiveClick, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
 import { KantSideHandles } from "./kant-side-handles";
 import { KANT_CATEGORY } from "@/lib/catalog/kant";
-import { FootprintShape, blockClothOf, blockDressingSpots, blockSpotsEach, blockLabelRoom, dressBlockOf, dressingSpots, kantRunIn, paintOrder, pointOnTable, type BlockClothView, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, spotKey, type DressingSpot } from "@/components/footprint-shape";
+import { FootprintShape, OutlinePath, blockClothOf, blockDressingSpots, blockSpotsEach, canvasSpots, releaseSpreads, spotsHeldWhileLive, spreadAreaOf, spreadEpoch, subscribeSpreadEpoch, type SpreadArea, blockLabelRoom, dressBlockOf, dressingSpots, kantRunIn, paintOrder, pointOnTable, type BlockClothView, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, spotKey, type DressingSpot } from "@/components/footprint-shape";
 import { parseCopyKey } from "@/lib/design-document/scatter";
 import { chairLookOf, type ChairLook } from "@/lib/catalog/chairs";
 import { startPointerGesture } from "@/lib/studio/gesture";
@@ -181,17 +181,37 @@ const roundAll = (pts: readonly Point[]) => pts.map((p) => ({ x: Math.round(p.x)
 const EMPTY_CHIPS: Placement[] = [];
 const EMPTY_PLACEMENTS: Placement[] = [];
 const sameItems = <T,>(a: readonly T[], b: readonly T[]) => a === b || (a.length === b.length && a.every((x, i) => x === b[i]));
-const spotsCache = new WeakMap<DesignTable, { version: number; chips: Placement[]; spots: DressingSpot[] }>();
-function cachedSpots(t: DesignTable, chips: Placement[], block?: DressBlock): DressingSpot[] {
-  // A table of a block laid out as one depends on its block-mates too: its block keeps the layout
-  // (footprint-shape.tsx blockLayout), and the per-table memo would miss a block-mate's change.
-  if (block) return dressingSpots(t, chips, block);
-  const hit = spotsCache.get(t);
-  if (hit && hit.version === catalogVersion && sameItems(hit.chips, chips)) return hit.spots;
-  const spots = dressingSpots(t, chips);
-  spotsCache.set(t, { version: catalogVersion, chips, spots });
-  return spots;
+/** A spread's area on the plan (EVE-210): its outline, faint and dashed, set in the room by its frame. */
+function SpreadAreaLine({ area }: { area: SpreadArea }) {
+  const { position, rotation, mirrored } = area.frame;
+  return (
+    <g transform={`translate(${position.x} ${position.y}) rotate(${rotation})${mirrored ? " scale(-1 1)" : ""}`} pointerEvents="none" data-spread-area={area.edgeMm}>
+      {area.outlines.map((o, i) => (
+        <OutlinePath key={i} outline={o.outline} edgeCurves={o.edgeCurves} fill="none" stroke="var(--color-accent)" strokeWidth={1.25} strokeDasharray="6 5" opacity={0.7} vectorEffect="non-scaling-stroke" />
+      ))}
+    </g>
+  );
 }
+
+/** The spreads' epoch (footprint-shape.tsx releaseSpreads): it moves on when a drag that drew a HELD
+ *  spread has ended — the canvas draws again then, with every spread as it now is. A release is a
+ *  pointer let go (or a key up, or the window left), read once the gesture's own handlers have run;
+ *  and after any render, for a gesture ended some other way. */
+function useSpreadRelease(): number {
+  useEffect(() => {
+    const later = () => window.setTimeout(releaseSpreads, 0);
+    const ends = ["pointerup", "pointercancel", "keyup", "blur"] as const;
+    for (const e of ends) window.addEventListener(e, later);
+    return () => {
+      for (const e of ends) window.removeEventListener(e, later);
+    };
+  }, []);
+  useEffect(() => {
+    releaseSpreads();
+  });
+  return useSyncExternalStore(subscribeSpreadEpoch, spreadEpoch, spreadEpoch);
+}
+
 // A LOOSE banquette as an edge item of the room (EVE-67 D6), remembered per placement object like the
 // rest: a drag frame of something else re-lays no banquette. Null for anything that is not a plain
 // strip on the floor.
@@ -371,6 +391,7 @@ export function CanvasStage({
   doc,
   plan,
   selection,
+  spreadArea,
   layerVisible,
   spin,
   activeLayer,
@@ -657,6 +678,9 @@ export function CanvasStage({
    *  its items in front of the scrim and in hand — and this id names the member the bar's arrange
    *  actions are about (its centre lines are the ones drawn). */
   dressingTableId?: string | null;
+  /** The one item whose spread's AREA is drawn (EVE-210): the item selected on a table, and the edge
+   *  typed in "פיזור" while it is open — else the edge its spread has. */
+  spreadArea?: { placementId: string; edgeMm?: number } | null;
   /** A double-click on a table (or on an item on it): dress THAT table. */
   onFocusTable?: (tableId: string) => void;
   /** A click on the room around the table being dressed — back to the plan. */
@@ -878,12 +902,20 @@ export function CanvasStage({
   const stack = useMemo(() => floorStack(doc, classify), [doc, classify]);
   // Where each table's items stand — laid out once per change of the plan, not once per frame of a
   // pan or a zoom (the layer below re-renders on every one).
+  //
+  // While a drag is live a spread on a table is HELD where it was drawn (footprint-shape.tsx, "Kept
+  // per table"): only these reads of the canvas's own are served one (spotsHeldWhileLive), and the
+  // release moves the spreads' EPOCH on — the memo below is keyed on it, so the plan draws every
+  // spread laid afresh the moment the drag ends, though the release itself changes nothing in the
+  // document (the review's re-check of #197).
+  const heldEpoch = useSpreadRelease();
   const spotsByTable = useMemo(
     () => {
+      void heldEpoch;
       const chipsOf = (id: string) => sorted.chipsByTable.get(id) ?? EMPTY_CHIPS;
-      return new Map(doc.tables.map((t) => [t.id, cachedSpots(t, chipsOf(t.id), dressBlockOf(doc.tables, t, chipsOf))]));
+      return spotsHeldWhileLive(() => new Map(doc.tables.map((t) => [t.id, canvasSpots(t, chipsOf(t.id), dressBlockOf(doc.tables, t, chipsOf))])));
     },
-    [doc.tables, sorted],
+    [doc.tables, sorted, heldEpoch],
   );
   // …and every table's items in ONE paint order (paintOrder): what lies on a top under what stands on
   // it, across tables too — a block's one garden bed is drawn by its first member, and a block-mate's
@@ -3113,6 +3145,19 @@ export function CanvasStage({
               onBand={(ids, mode) => onSelectMany(ids.map((id) => ({ kind: "placement" as const, id })), mode !== "replace", mode)}
             />
           )}
+
+          {(() => {
+            // THE AREA a spread keeps to (EVE-210): the table's own shape drawn in by its edge, a faint
+            // dashed line over the table while "פיזור" is open or the spread is selected. The plan's
+            // only — never a sheet, never the room.
+            if (!spreadArea || !layerVisible.table) return null;
+            const p = doc.placements.find((x) => x.id === spreadArea.placementId);
+            const t = p?.tableId ? doc.tables.find((x) => x.id === p.tableId) : undefined;
+            if (!p || !t) return null;
+            const chipsOf = (id: string) => sorted.chipsByTable.get(id) ?? EMPTY_CHIPS;
+            const area = spreadAreaOf(t, p, dressBlockOf(doc.tables, t, chipsOf), spreadArea.edgeMm);
+            return area ? <SpreadAreaLine area={area} /> : null;
+          })()}
 
           {edgingStage && onEdgeItemSelect && onEdgeItemChange && (
             <EdgeItemHandles
@@ -5346,7 +5391,7 @@ function DressingOverlay({
           (EVE-161). Each is dragged in the block's frame; the active member's outline goes on top. */}
       {grouped && blockMove ? (
         <>
-          {blockDressingSpots(members, dressBlock).map(({ spot }) => (
+          {spotsHeldWhileLive(() => blockDressingSpots(members, dressBlock)).map(({ spot }) => (
             <DressedSpot
               key={spotKey(spot)}
               spot={spot}
@@ -5447,7 +5492,7 @@ function DressedTable({
   /** The lines the held item has just snapped to, in the table's frame — drawn while it is held. */
   const [snapped, setSnapped] = useState<{ x?: number; y?: number } | null>(null);
   // Already in paint order (dressingSpots lists קאנט, runners, beds, then items).
-  const spots = dressingSpots(table, chips);
+  const spots = spotsHeldWhileLive(() => dressingSpots(table, chips));
   const box = tableBox(table);
   const sizes = new Map(spots.map((sp) => [spotKey(sp), sp.box]));
   const turns = new Map(spots.flatMap((sp) => (sp.copy ? [[spotKey(sp), sp.copy.turn] as const] : [])));

@@ -188,6 +188,11 @@ export interface PlacementSpread {
   kind: SpreadKind;
   groupSize?: number;
   shuffle?: number;
+  /** The AREA the copies keep to: the table's own shape, this far in from its edge, mm (typed in whole
+   *  cm, "מרחק מהקצה"). Set, it replaces the place zones round the seats (a worn setting's pieces still
+   *  stand in the way); absent — a spread laid before the area existed — the 3 cm rim and the place
+   *  zones, as they were. A new spread is set at 20 cm (EDGE_DEFAULT_MM). */
+  edgeMm?: number;
 }
 
 export interface Placement {

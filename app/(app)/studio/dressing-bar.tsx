@@ -11,7 +11,7 @@ import { NumberField } from "@/components/number-field";
 import { InspectorDivider } from "@/components/plan-canvas";
 import { SwitchRow } from "@/components/toggle";
 import { Segmented } from "@/components/segmented";
-import { DEFAULT_GROUP, GROUP_MAX, GROUP_MIN, SPREAD_KINDS, SPREAD_LABEL, SPREAD_MAX } from "@/lib/design-document/scatter";
+import { DEFAULT_GROUP, EDGE_DEFAULT_MM, GROUP_MAX, GROUP_MIN, SPREAD_KINDS, SPREAD_LABEL, SPREAD_MAX } from "@/lib/design-document/scatter";
 import type { PlacementSpread, SpreadKind } from "@/lib/design-document/types";
 import type { ArrangeKind } from "@/lib/design-document/dressing";
 import type { HeightWave } from "@/lib/studio/hang-over";
@@ -42,6 +42,7 @@ export function DressingBar({
   onAuto,
   spread,
   onSpread,
+  onSpreadArea,
   onAbove,
   onPattern,
   designs,
@@ -65,6 +66,9 @@ export function DressingBar({
   spread?: SpreadSubject | null;
   /** N of the selected item, evenly along the table's spine; a hung one may rise and fall (wave). */
   onSpread?: SpreadAction;
+  /** The AREA the copies keep to, as "פיזור" stands while it is open (the edge typed, mm), for the plan
+   *  to draw on the table; null when it closes. */
+  onSpreadArea?: (edgeMm: number | null) => void;
   /** One of the selected HUNG item above each item set out on the table. */
   onAbove?: (wave?: HeightWave | null) => void;
   /** Opens the דפוס dialog (ApplyTablesDialog, EVE-148) for this table's whole design. */
@@ -127,7 +131,7 @@ export function DressingBar({
         <WandSparkles className="h-3.5 w-3.5" strokeWidth={2} />
         אוטומטי
       </button>
-      {onSpread && <SpreadPopover spread={spread ?? null} onSpread={onSpread} onAbove={onAbove} />}
+      {onSpread && <SpreadPopover spread={spread ?? null} onSpread={onSpread} onArea={onSpreadArea} onAbove={onAbove} />}
       <InspectorDivider />
       <Popover label="עיצובי שולחן" icon={BookmarkPlus} value="עיצובים" panelClassName="w-72" side="bottom">
         {designs}
@@ -156,6 +160,10 @@ export interface SpreadSubject {
   layouts?: boolean;
   /** How it is laid now, when it is a spread already. */
   current?: PlacementSpread;
+  /** The deepest edge its table (its block, when laid over one) takes, cm (scatter.ts edgeLimit). */
+  edgeMaxCm?: number;
+  /** The count did not fit the area as it is laid now: the gap, or the area, gave way. */
+  tight?: boolean;
 }
 
 /** Two hang heights alternated along a run, typed in cm — the fields shared by every run of
@@ -183,7 +191,7 @@ export const waveOf = (on: boolean, aCm: number, bCm: number): HeightWave | null
  *  as if by hand — each table its own scatter, "ערבוב מחדש" another one. The count starts at how many
  *  there already are. A HUNG item is laid in a line only, may rise and fall along it, and may be hung
  *  once above each item on the table. */
-function SpreadPopover({ spread, onSpread, onAbove }: { spread: SpreadSubject | null; onSpread: SpreadAction; onAbove?: (wave?: HeightWave | null) => void }) {
+function SpreadPopover({ spread, onSpread, onArea, onAbove }: { spread: SpreadSubject | null; onSpread: SpreadAction; onArea?: (edgeMm: number | null) => void; onAbove?: (wave?: HeightWave | null) => void }) {
   const [typed, setTyped] = useState<number | null>(null);
   const n = typed ?? Math.max(1, spread?.count ?? 1);
   const [waveOn, setWaveOn] = useState(false);
@@ -197,6 +205,13 @@ function SpreadPopover({ spread, onSpread, onAbove }: { spread: SpreadSubject | 
   const [pickedSize, setSize] = useState<number | null>(null);
   const kind: SpreadKind = spread?.layouts ? (pickedKind ?? spread.current?.kind ?? "line") : "line";
   const size = pickedSize ?? spread?.current?.groupSize ?? DEFAULT_GROUP;
+  // THE AREA (EVE-210): the table's own shape, this far in from its edge — whole cm, held to what the
+  // table leaves; a new spread starts at 20 cm, and so does one laid before the area existed (it keeps
+  // its old rules until it is laid again from here).
+  const [pickedEdge, setEdge] = useState<number | null>(null);
+  const edgeMax = Math.max(0, spread?.edgeMaxCm ?? EDGE_DEFAULT_MM / 10);
+  const edgeCm = Math.min(edgeMax, pickedEdge ?? Math.round((spread?.current?.edgeMm ?? EDGE_DEFAULT_MM) / 10));
+  const layout = (more?: { reshuffle: true }) => ({ kind, ...(kind === "groups" ? { groupSize: size } : {}), edgeMm: edgeCm * 10, ...more });
   const where = spread?.overhead ? "מעל השולחן" : "על השולחן";
   const note = !spread
     ? ""
@@ -206,9 +221,18 @@ function SpreadPopover({ spread, onSpread, onAbove }: { spread: SpreadSubject | 
         ? `${n} × ${spread.name} ${where}, מפוזרים בחופשיות, הרחק מהכלים - כל שולחן מקבל פיזור משלו. גרירה של אחד מהם משחררת את כולם לסידור ביד.`
         : `${n} × ${spread.name} ${where}, במרווחים שווים לאורך קו האמצע של השולחן - גם סביב קשת. ${spread.layouts ? "גרירה של אחד מהם משחררת את כולם לסידור ביד." : "עותקים נוספים או מוסרים לפי הכמות; שאר הפריטים נשארים במקומם."}`;
   // "ערבוב מחדש" only for what is already laid that way: it lays the same count again, another seed.
-  const reshuffle = !!spread?.layouts && spread.current?.kind === kind && kind !== "line" && spread.count === n && (kind !== "groups" || (spread.current.groupSize ?? DEFAULT_GROUP) === size);
+  const reshuffle =
+    !!spread?.layouts && spread.current?.kind === kind && kind !== "line" && spread.count === n && (kind !== "groups" || (spread.current.groupSize ?? DEFAULT_GROUP) === size) && spread.current.edgeMm === edgeCm * 10;
   return (
-    <Popover label="פיזור על השולחן" icon={AlignHorizontalDistributeCenter} value="פיזור" panelClassName="w-72" side="bottom" disabled={!spread}>
+    <Popover
+      label="פיזור על השולחן"
+      icon={AlignHorizontalDistributeCenter}
+      value="פיזור"
+      panelClassName="w-72"
+      side="bottom"
+      disabled={!spread}
+      onOpenChange={(open) => onArea?.(open && spread?.layouts ? edgeCm * 10 : null)}
+    >
       {spread && (
         <>
           <PanelRow label="כמה" htmlFor="spread-count">
@@ -222,13 +246,32 @@ function SpreadPopover({ spread, onSpread, onAbove }: { spread: SpreadSubject | 
               <NumberField id="spread-group" aria-label="בכל קבוצה" decimals={0} min={GROUP_MIN} max={GROUP_MAX} value={size} onChange={(v) => setSize(Math.max(GROUP_MIN, Math.min(GROUP_MAX, Math.round(v))))} className="w-20" />
             </PanelRow>
           )}
+          {spread.layouts && (
+            <PanelRow label="מרחק מהקצה (ס״מ)" htmlFor="spread-edge">
+              <NumberField
+                id="spread-edge"
+                aria-label="מרחק מהקצה בס״מ"
+                decimals={0}
+                min={0}
+                max={edgeMax}
+                value={edgeCm}
+                onChange={(v) => {
+                  const cm = Math.max(0, Math.min(edgeMax, Math.round(v)));
+                  setEdge(cm);
+                  onArea?.(cm * 10);
+                }}
+                className="w-20"
+              />
+            </PanelRow>
+          )}
           <Note>{note}</Note>
+          {spread.tight && spread.layouts && <Note>{`צפוף - אין מקום ל־${spread.count} בשטח הזה. הם קרובים זה לזה או חורגים ממנו; אפשר להקטין את המרחק מהקצה או את הכמות.`}</Note>}
           {spread.overhead && <WaveFields on={waveOn} a={aCm} b={bCm} onOn={setWaveOn} onA={setA} onB={setB} />}
-          <Button size="sm" className="mt-2 w-full" onClick={() => onSpread(n, wave, spread.layouts ? { kind, ...(kind === "groups" ? { groupSize: size } : {}) } : undefined)}>
+          <Button size="sm" className="mt-2 w-full" onClick={() => onSpread(n, wave, spread.layouts ? layout() : undefined)}>
             {kind === "line" ? `פיזור ${n} לאורך השולחן` : kind === "groups" ? `פיזור ${n} בקבוצות` : `פיזור ${n} בחופשיות`}
           </Button>
           {reshuffle && (
-            <Button size="sm" variant="outline" className="mt-2 w-full" onClick={() => onSpread(n, null, { kind, ...(kind === "groups" ? { groupSize: size } : {}), reshuffle: true })}>
+            <Button size="sm" variant="outline" className="mt-2 w-full" onClick={() => onSpread(n, null, layout({ reshuffle: true }))}>
               <Shuffle className="h-3.5 w-3.5" strokeWidth={2} />
               ערבוב מחדש
             </Button>
@@ -246,5 +289,5 @@ function SpreadPopover({ spread, onSpread, onAbove }: { spread: SpreadSubject | 
 
 /** What "פיזור" asks the studio for: N of the item; a hung run's wave; and, for an item standing on the
  *  table, how they are laid (EVE-210) — `reshuffle` for another scatter of the same. */
-export type SpreadAction = (count: number, wave?: HeightWave | null, layout?: { kind: SpreadKind; groupSize?: number; reshuffle?: boolean }) => void;
+export type SpreadAction = (count: number, wave?: HeightWave | null, layout?: { kind: SpreadKind; groupSize?: number; reshuffle?: boolean; edgeMm?: number }) => void;
 

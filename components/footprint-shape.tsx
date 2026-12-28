@@ -3,7 +3,7 @@ import type { Product } from "@/lib/catalog/types";
 import type { ElementStyle } from "@/lib/element-style";
 import { chairBlockOf, resolve } from "@/lib/studio/catalog-resolver";
 import { chairRowsLayout } from "@/lib/design-document/chair-rows";
-import { customShapeBounds, footprintBounds, footprintOutlines, sizedFootprint, sizedTableFootprint, type Footprint } from "@/lib/studio/footprint";
+import { customShapeBounds, evenInset, footprintBounds, footprintOutlines, sizedFootprint, sizedTableFootprint, type BuiltOutline, type Footprint } from "@/lib/studio/footprint";
 import { blockCloth, blockFrame, blockLabelPoint, blockOutline, blockPointInRoom, blockSeats, blockSkeleton, blockTableBox, type BlockFrame } from "@/lib/design-document/block";
 import { autoLayout, dressingLayout, fromTableFrame, toTableFrame, type ChipBox, type TableBox } from "@/lib/design-document/dressing";
 import { footprintPolygons, insidePolys, type Poly } from "@/lib/studio/proximity";
@@ -22,7 +22,7 @@ import { catalogVersion } from "@/lib/catalog/storage";
 import type { RugShape } from "@/lib/studio/rug-shape";
 import { borderOf, sameBorder, type Border } from "@/lib/catalog/border";
 import { carpetFootprint, carpetShape, flatOutline } from "@/lib/studio/cover";
-import { DEFAULT_REACH_MM, cleanSpread, copyKey, spreadSeed, spreadSpots, type CopySpot, type SpreadObstacle, type SpreadTop } from "@/lib/design-document/scatter";
+import { DEFAULT_REACH_MM, cleanSpread, copyKey, edgeLimit, edgeOn, spreadSeed, spreadSpots, type CopySpot, type SpreadObstacle, type SpreadTop } from "@/lib/design-document/scatter";
 import { seatsAround, type Seat } from "@/lib/studio/seating";
 import { ringInRoom, seatRing } from "@/lib/studio/seat-ring";
 import { chairLookOf } from "@/lib/catalog/chairs";
@@ -323,7 +323,7 @@ export interface DressingSpot {
    *  Every copy carries the same placement — selecting one selects the spread. Whatever hands spots
    *  back into placements takes each placement ONCE (`onePerPlacement`) or goes by `spotKey`.
    *  `turn`: its own seeded turn, on top of the placement's — what a copy keeps when it is freed. */
-  copy?: { index: number; of: number; turn: number };
+  copy?: { index: number; of: number; turn: number; tight?: true };
 }
 
 /** A spot's key among a table's spots: its placement's id, a copy's `<id>#<index>` (scatter.ts copyKey)
@@ -446,6 +446,7 @@ function blockLayout(block: DressBlock): BlockLayout | null {
       box,
       seats: blockSeats(blk, block.members.reduce((n, m) => n + (m.seats ?? 0), 0), chairLookOf(block.members[0])),
       reachMm: settingReach(block.members),
+      pieces: settingPieces(block.members),
     };
     // What stands on the top — never a קאנט or a garden bed, which lie round it or along it.
     const obstacles = items.filter(standsOnTop).map((p) => obstacleOf(p, local.get(p.id) ?? { x: 0, y: 0 }));
@@ -464,9 +465,17 @@ function blockLayout(block: DressBlock): BlockLayout | null {
 // a large plan lay itself again in the same frame.
 //
 // While a gesture is live on the plan (`holdSpreadsWhile`: the studio hands in its gesture flag, set
-// by a drag's frames and dropped by whatever ends it, before the render that follows), a spread whose table and items are the same but for WHERE the items stand is
-// HELD as it was: a centrepiece dragged across a scattered table no longer re-lays the scatter every
-// frame (16–44 ms each, and the copies jumping under the pointer). It lays itself once, on release.
+// by a drag's frames and dropped by whatever ends it), a spread whose table and items are the same but
+// for WHERE the items stand is HELD as it was: a centrepiece dragged across a scattered table no longer
+// re-lays the scatter every frame (16–44 ms each, and the copies jumping under the pointer).
+//
+// A held answer is a picture of the past, so (the review's re-check of #197) it is served ONLY to the
+// studio's own plan and bar, read inside `spotsHeldWhileLive` — never to the room, a sheet or a
+// gesture's own reading, which get the spread as it is now and leave the held answer in place — and it
+// is never kept anywhere past the drag: `canvasSpots` stores no answer a held spread went into, and once the gesture has
+// ended `releaseSpreads` moves the EPOCH on, which the canvas reads (useSyncExternalStore) and keys
+// its memos on — so the release draws the spread laid afresh, though the release itself changed no
+// part of the document (endDrag hands back the same history).
 
 interface Kept<T> {
   key: string;
@@ -476,6 +485,14 @@ interface Kept<T> {
 }
 const CACHE_LIMIT = 400;
 let spreadsHeld: () => boolean = () => false;
+/** Whether the read under way is the canvas's own drawing (spotsHeldWhileLive). */
+let heldScope = false;
+/** How many held answers have been served — a reader that keeps answers keeps none a held one went into. */
+let heldServed = 0;
+/** Whether a held answer has been drawn since the last release. */
+let releasePending = false;
+let epoch = 0;
+const epochListeners = new Set<() => void>();
 /** Whether every spread is held where it is: the studio's gesture flag, read at each lay. */
 export function holdSpreadsWhile(live: () => boolean): void {
   spreadsHeld = live;
@@ -484,9 +501,49 @@ export function holdSpreadsWhile(live: () => boolean): void {
 export function holdSpreads(on: boolean): void {
   holdSpreadsWhile(() => on);
 }
+/** Run the studio's own reading of where things stand (its plan, its bar): the only reads a HELD spread is served to. */
+export function spotsHeldWhileLive<T>(read: () => T): T {
+  const was = heldScope;
+  heldScope = true;
+  try {
+    return read();
+  } finally {
+    heldScope = was;
+  }
+}
+/** Once the gesture is over, if a held spread was drawn: the epoch moves on and the canvas is told, so
+ *  it draws again with every spread laid as it now is. True when it did. */
+export function releaseSpreads(): boolean {
+  if (!releasePending || spreadsHeld()) return false;
+  releasePending = false;
+  epoch++;
+  for (const l of epochListeners) l();
+  return true;
+}
+/** The spreads' epoch (useSyncExternalStore's snapshot): it moves on at every release of a held spread. */
+export const spreadEpoch = (): number => epoch;
+export function subscribeSpreadEpoch(listener: () => void): () => void {
+  epochListeners.add(listener);
+  return () => epochListeners.delete(listener);
+}
+/** Forget every spread laid — the checks' way to lay one afresh. */
+export function forgetSpreads(): void {
+  tableCopiesCache.clear();
+  blockCopiesCache.clear();
+  blockSinglesCache.clear();
+}
 function kept<T>(cache: Map<string, Kept<T>>, id: string, key: string, loose: string, make: () => T): T {
   const hit = cache.get(id);
-  if (hit && (hit.key === key || (hit.loose === loose && spreadsHeld()))) {
+  const stale = !!hit && hit.key !== key && hit.loose === loose && spreadsHeld();
+  // Mid-gesture, a read that is not the studio's own (the room, a sheet) lays the spread as it is —
+  // and leaves the held answer where it is, or the plan would take up that lay on its next frame.
+  if (stale && !heldScope) return make();
+  const held = stale && heldScope;
+  if (hit && (hit.key === key || held)) {
+    if (held) {
+      heldServed++;
+      releasePending = true;
+    }
     // The most recently asked last: what goes first past the limit is what no plan has drawn lately.
     cache.delete(id);
     cache.set(id, hit);
@@ -522,6 +579,48 @@ function settingReach(tables: readonly DesignTable[]): number {
   return tables.some((t) => (t.seats ?? 0) > 0) ? DEFAULT_REACH_MM : 0;
 }
 
+/** The pieces of the setting these tables wear, each where it stands in its place's frame and how far
+ *  it reaches — what a spread with an AREA keeps clear of in place of the whole place (EVE-210). */
+function settingPieces(tables: readonly DesignTable[]): SpreadTop["pieces"] {
+  const worn = tables.find((t) => t.setting?.pieces.length)?.setting;
+  if (!worn) return undefined;
+  return worn.pieces.map((piece) => {
+    const d = resolve(piece.variantId)?.product.dimensions;
+    const r = d ? Math.max(d.widthMm || 0, d.depthMm || 0) / 2 : 60;
+    return { x: piece.x, y: piece.y, r: r || 60 };
+  });
+}
+
+/** A spread's AREA as the plan draws it (EVE-210): the top it is laid over — its block's when it is
+ *  laid over a block — drawn in by its edge (held to that top's limit, as the layout holds it), and the
+ *  frame that puts it in the room. `edgeMm` previews an edge typed and not yet applied. Null for a
+ *  spread with no area. */
+export interface SpreadArea {
+  outlines: BuiltOutline[];
+  frame: { position: Point; rotation: number; mirrored: boolean };
+  edgeMm: number;
+}
+export function spreadAreaOf(table: DesignTable, p: Placement, block?: DressBlock, edgeMm?: number): SpreadArea | null {
+  // A preview ("פיזור" open, an edge typed) is drawn for any item standing on a table, spread or not yet.
+  const spread = spreadOfChip(p);
+  const asked = edgeMm ?? spread?.edgeMm;
+  if (asked === undefined || p.layer !== "table" || !p.tableId) return null;
+  const blk = block && block.members.length > 1 && blockLayout(block) ? tableBlock(block.members) : null;
+  const footprint = blk ? blockOutline(blk) : tableFootprint(table);
+  if (!footprint) return null;
+  const e = edgeOn({ edgeMm: asked }, blk ? blockTableBox(blk) : tableBox(table)) ?? 0;
+  const outlines = footprintOutlines(footprint).flatMap((o) => evenInset(o, e) ?? []);
+  const frame = blk ? { position: blk.centre, rotation: blk.rotation, mirrored: false } : { position: table.position, rotation: table.rotation ?? 0, mirrored: !!table.mirrored };
+  return outlines.length ? { outlines, frame, edgeMm: e } : null;
+}
+
+/** The deepest edge a spread on this table may be typed at, cm — its block's top when it is laid over
+ *  one (edgeLimit). */
+export function spreadEdgeMaxCm(table: DesignTable, block?: DressBlock): number {
+  const blk = block && block.members.length > 1 && blockLayout(block) ? tableBlock(block.members) : null;
+  return edgeLimit(blk ? blockTableBox(blk) : tableBox(table)) / 10;
+}
+
 /** Something already on the top, as a spread keeps clear of it: its middle and its footprint's reach. */
 function obstacleOf(p: Placement, at: Point): SpreadObstacle {
   const b = chipBox(p);
@@ -551,6 +650,7 @@ function tableSpreadTop(t: DesignTable): SpreadTop {
     box: tableBox(t),
     seats: tableSeats(t).map((s) => ({ x: s.x, y: s.y, facingDeg: s.facingDeg })),
     reachMm: settingReach([t]),
+    pieces: settingPieces([t]),
   };
 }
 
@@ -812,12 +912,30 @@ export function dressingSpots(
           rotation: (table.rotation ?? 0) + (p.rotation ?? 0) + c.turn,
           box,
           runner: false,
-          copy: { index, of: list.length, turn: c.turn },
+          copy: { index, of: list.length, turn: c.turn, ...(c.tight ? { tight: true as const } : {}) },
           ...(under ? { inBed: { id: under.id, heightMm: under.heightMm } } : {}),
         };
       });
     }),
   ];
+}
+
+/** Where a table's items stand as the studio canvas draws them (app/(app)/studio/canvas-stage.tsx),
+ *  remembered PER TABLE OBJECT: a drag writes the document every frame, a reducer copies only what
+ *  changed, and an untouched table keeps its identity — so a frame re-lays only the table that
+ *  changed. A table of a block reads through (its block keeps the layout, and a block-mate's change
+ *  would be missed here). An answer a HELD spread went into is never remembered (the review's
+ *  re-check of #197): kept, it outlived the drag and the plan drew the copies round where the
+ *  centrepiece had been. Read it inside spotsHeldWhileLive. */
+const canvasSpotsCache = new WeakMap<DesignTable, { version: number; chips: readonly Placement[]; spots: DressingSpot[] }>();
+export function canvasSpots(t: DesignTable, chips: readonly Placement[], block?: DressBlock): DressingSpot[] {
+  if (block) return dressingSpots(t, chips, block);
+  const hit = canvasSpotsCache.get(t);
+  if (hit && hit.version === catalogVersion && (hit.chips === chips || (hit.chips.length === chips.length && hit.chips.every((x, i) => x === chips[i])))) return hit.spots;
+  const before = heldServed;
+  const spots = dressingSpots(t, chips);
+  if (heldServed === before) canvasSpotsCache.set(t, { version: catalogVersion, chips, spots });
+  return spots;
 }
 
 /** A BLOCK's dressing as it is DRAWN (the studio's dressing overlay, canvas-stage.tsx): each member's

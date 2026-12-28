@@ -17,7 +17,7 @@ import type { Product } from "@/lib/catalog/types";
 import { anchorOf, CATEGORY_BY_ID, isRunner } from "@/lib/catalog/categories";
 import { KANT_CATEGORY } from "@/lib/catalog/kant";
 import { bedOf } from "@/lib/catalog/table-bed";
-import { GROUP_MAX, GROUP_MIN, SPREAD_KINDS, SPREAD_MAX, cleanSpread, spreadCount } from "@/lib/design-document/scatter";
+import { EDGE_DEFAULT_MM, EDGE_MAX_MM, GROUP_MAX, GROUP_MIN, SPREAD_KINDS, SPREAD_MAX, cleanSpread, spreadCount } from "@/lib/design-document/scatter";
 import { defaultVariantId, resolve } from "@/lib/studio/catalog-resolver";
 import { chairRowsCount, chairRowsLayout, cleanRows, FALLBACK_CHAIR } from "@/lib/design-document/chair-rows";
 import { cleanSetting } from "@/lib/design-document/setting-clean";
@@ -163,7 +163,7 @@ export const DESIGN_TOOLS = {
         description: [
           "Dresses tables the way the studio's \"apply to tables\" does: items ON the table (cloth, runner, centrepiece, flowers, candlesticks, vases, plates, napkins) - a table wears ONE cloth, so a cloth replaces the cloth it had; another shade of an item already there is recoloured, not doubled; ceiling items (chandeliers, pendants) are hung OVER each table;",
           "the chair round the tables (a chairs row); and a saved place setting (a place-settings row) laid at every seat. clearFirst takes what stands on those tables off before dressing them.",
-          "MANY OF ONE THING on each table (small vases, tea lights, a single flower in a little vase): give the item a quantity (at most 48 with a layout) and a layout - line (evenly along the table's centre line), groups (groupSize at a time, 2-12, default 4; the last group takes the rest) or scatter (spread naturally over the top, as if by hand). Eve lays the copies itself, clear of the place settings and of what else stands there, and every table gets its OWN arrangement; the quote and the packing list count the quantity. A table already wearing the item takes the new quantity and layout. Without a layout, quantity is a count on one spot, as before.",
+          "MANY OF ONE THING on each table (small vases, tea lights, a single flower in a little vase): give the item a quantity (at most 48 with a layout) and a layout - line (evenly along the table's centre line), groups (groupSize at a time, 2-12, default 4; the last group takes the rest) or scatter (spread naturally over the top, as if by hand). With a layout, edgeCm (whole cm, 0-100, default 20) is the AREA the copies keep to: the table's own shape, that far in from its edge (held to what each table leaves; only with a layout). Eve lays the copies itself inside it, clear of the place-setting pieces and of what else stands there, and every table gets its OWN arrangement; the quote and the packing list count the quantity. A table already wearing the item takes the new quantity and layout. Without a layout, quantity is a count on one spot, as before.",
           "Which tables: all, by number, or by zone.",
         ].join(" "),
         inputSchema: {
@@ -177,6 +177,7 @@ export const DESIGN_TOOLS = {
                 quantity: z.number().int().min(1).max(50).optional(),
                 layout: z.enum(SPREAD_KINDS as unknown as [SpreadKind, ...SpreadKind[]]).optional(),
                 groupSize: z.number().int().min(GROUP_MIN).max(GROUP_MAX).optional(),
+                edgeCm: z.number().int().min(0).max(EDGE_MAX_MM / 10).optional(),
               }),
             )
             .max(20)
@@ -392,6 +393,8 @@ interface DressItemInput {
   quantity?: number;
   layout?: SpreadKind;
   groupSize?: number;
+  /** The area's edge, whole cm (EVE-210) — only with a layout; 20 when a layout is given without it. */
+  edgeCm?: number;
 }
 
 /** One item as dress_tables sends it to every table: a plain count, or — with a layout — a SPREAD
@@ -399,12 +402,15 @@ interface DressItemInput {
  *  table its own. The studio's "פיזור" writes the same fields. */
 /** A spread lays at most SPREAD_MAX copies (the schema allows 50 for a count on one spot): asked for
  *  more with a layout, the call is refused with the limit rather than laying fewer than asked. */
-export function spreadLimit(it: Pick<DressItemInput, "quantity" | "layout">, name: string): string | null {
+export function spreadLimit(it: Pick<DressItemInput, "quantity" | "layout" | "edgeCm">, name: string): string | null {
+  if (it.edgeCm !== undefined && !it.layout) return `edgeCm הוא השטח של פיזור - הוא בא רק עם layout (״${name}״).`;
+  if (it.edgeCm !== undefined && (!Number.isInteger(it.edgeCm) || it.edgeCm < 0 || it.edgeCm > EDGE_MAX_MM / 10)) return `edgeCm הוא מספר שלם של ס״מ, 0 עד ${EDGE_MAX_MM / 10}.`;
   return it.layout && (it.quantity ?? 1) > SPREAD_MAX ? `פיזור על שולחן הוא עד ${SPREAD_MAX} - ביקשת ${it.quantity} של ״${name}״.` : null;
 }
 
-export function dressPlacement(variantId: string, it: Pick<DressItemInput, "quantity" | "layout" | "groupSize">): Omit<Placement, "id" | "tableId"> {
-  const spread = it.layout ? cleanSpread({ kind: it.layout, groupSize: it.groupSize }) : undefined;
+export function dressPlacement(variantId: string, it: Pick<DressItemInput, "quantity" | "layout" | "groupSize" | "edgeCm">): Omit<Placement, "id" | "tableId"> {
+  // A new spread keeps to an area, 20 cm in unless asked otherwise — as the studio's "פיזור" does.
+  const spread = it.layout ? cleanSpread({ kind: it.layout, groupSize: it.groupSize, edgeMm: (it.edgeCm ?? EDGE_DEFAULT_MM / 10) * 10 }) : undefined;
   const quantity = spread ? spreadCount(it.quantity ?? 1) : it.quantity ?? 1;
   return { variantId, layer: "table", quantity, position: { x: 0, y: 0 }, rotation: 0, scale: 1, ...(spread ? { spread } : {}) };
 }

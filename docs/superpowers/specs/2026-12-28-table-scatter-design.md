@@ -22,27 +22,31 @@ A **spread** is ONE placement on a table with `quantity` N and a rule for laying
 - **בקבוצות (groups):** groups of `groupSize` (default 4, 2–12). The last group takes the rest, so 10 in fours is 4 + 4 + 2. On a long table the groups run along the spine. On a round or square table, one group stands in the middle and two or more stand on a ring round it, as far out as the place settings allow. Each group is a tight little ring (or a pair), turned by the seed.
 - **חופשי (scatter, Ravid's "ברדק"):** natural random positions over the whole clear part of the top. Each copy is the best of a few random candidates, picked to be farthest from the copies already down, so the result looks natural and never like a grid. Each copy is turned its own way.
 
+**The area (Ravid, 2026-12-28: "the shape of the table but smaller size, 20cm from the edges or something like that").** A spread keeps to an AREA: the table's own shape (round stays round, a rectangle a rectangle, an oval an oval, a block its outline, a custom outline its outline) drawn in by `edgeMm` from the edge. A new spread is set at 20 cm; the designer types it in whole cm ("מרחק מהקצה (ס״מ)"). Inside the area the place zones round the seats no longer apply; the pieces of a setting the table WEARS still stand in the way, and so does whatever else is on the top.
+
 The positions are **derived**, never stored. They come from a pure seeded function (`spreadSpots`, lib/design-document/scatter.ts) over the table's outline, its chairs, how far its place setting reaches, what else stands on it, and the seed `tableId | placementId | shuffle`.
 
 ## Data model
 
 | Field | Type | Stored / derived |
 | --- | --- | --- |
-| `Placement.spread` | `{ kind: "line" \| "groups" \| "scatter"; groupSize?: number; shuffle?: number }` | stored (jsonb, no migration) |
+| `Placement.spread` | `{ kind: "line" \| "groups" \| "scatter"; groupSize?: number; shuffle?: number; edgeMm?: number }` | stored (jsonb, no migration); `edgeMm` absent = a spread from before the area, laid by the old rules |
 | `Placement.quantity` | number | stored: the count of copies; what the quote and the packing list read, as always |
-| each copy's place and turn | `CopySpot { at, turn, group? }` | DERIVED every draw by `spreadSpots` |
+| each copy's place and turn | `CopySpot { at, turn, group?, tight? }` | DERIVED every draw by `spreadSpots`; `tight` = the count pushed it out of the area or against another copy |
 | `DressingSpot.copy` | `{ index, of }` | derived: which copy a spot is |
 | a copy's key | `<placementId>#<index>` (`copyKey`) | derived: what a drag hands back for a copy |
 
 **Why derived, not N stored positions.** Stored positions would be cloned onto every table by "apply to tables", by table sets and by the MCP, which is the opposite of 8a. Derived positions also re-fit when the table is resized, re-seated or given another setting. And `quantity` stays the one count every surface agrees on. A placement carried to another table is a new placement (a new id), so it gets a new seed there and lays its own scatter.
 
-`cleanSpread` makes the drawing trust only what it can read: an unknown kind means no spread, the group size is held to 2–12, and the count to 1–48 (`spreadCount`).
+`cleanSpread` makes the drawing trust only what it can read: an unknown kind means no spread, the group size is held to 2–12, the edge to whole cm in 0–100 cm (0 kept), and the count to 1–48 (`spreadCount`).
 
 ## Behaviour per surface
 
 - **Plan (studio, meeting, client sketch).** Every copy is drawn where `dressingSpots` lays it, with no ×N pill on a spread. Clicking any copy selects the spread, and every copy lights. A press on a copy outside focus mode drags the table, as for any item on a table.
 - **Focus mode.** Dragging a copy FREES the spread (`freeSpreads`, in the `arrangeDressing`/`arrangeOnTables` reducer). It becomes N single placements where they stood: the first keeps the id, the k-th is `<id>~<k>` (or `<id>~<g>.<k>` when that is taken, DECIDE 10). The table becomes arranged by hand, all in one undo entry. Dragging anything else on the table leaves the spread alone. The arrange buttons (center/row/column/ring) do not move a spread.
 - **The פיזור popover.** It has the count (כמה, up to 48), the layout (בשורה · בקבוצות · חופשי) and, for groups, the group size (בכל קבוצה). The button reads "פיזור N …". "ערבוב מחדש" appears when the item is already laid that way at that count, and adds 1 to `shuffle`. Applying keeps the selected placement, sets its quantity and spread, and removes every other placement of that item on the table (or its block). It is one undo entry. A hung item keeps today's line with the height wave. An item that lies along the table (a runner) keeps today's line, exploded as before.
+- **The area in the popover.** For an item standing on the top, "מרחק מהקצה (ס״מ)": 20 for a new spread (and for one from before the area, which keeps its old rules until it is applied again from here), held to 0 … the table's limit (`edgeLimit`: what leaves 10 cm across its narrowest side). While the popover is open, the plan draws the area as typed. When the count does not fit, a quiet note says "צפוף - אין מקום ל־N בשטח הזה".
+- **The area on the plan.** A faint dashed outline (accent, 70%) of the area on the table — its block's, when laid over one — while the פיזור popover is open or the spread is selected. Never on a printed sheet, never in 3D.
 - **The quantity stepper** on a spread changes the count of copies (held to 48).
 - **Blocks.** On a block that makes one outline, the copies are laid over the WHOLE block's top, its chairs and its setting — arranged by hand or not (DECIDE 12).
 - **3D.** Every copy is a body of its own (body id `copyKey`, tag = the placement). The rule "`quantity > 1` drawn once" stays for an item that is not a spread.
@@ -50,7 +54,7 @@ The positions are **derived**, never stored. They come from a pure seeded functi
 - **Packing list and quote.** Unchanged: they read `quantity`.
 - **Table sets and apply to tables.** A spread is carried once, as the spread it is (`onePerPlacement`), to the target table at its own table's relative spot. There it lays itself anew.
 - **Client proposals.** Nothing new: a client cannot change the dressing.
-- **MCP.** `dress_tables` items take `layout` (`line` | `groups` | `scatter`) and `groupSize`, and `quantity` is the count. A table already wearing the item takes the new count and layout, and its strays go. A cloth, runner, bed or קאנט refuses a layout. The tool's description and the server instructions say how to ask for each layout.
+- **MCP.** `dress_tables` items take `layout` (`line` | `groups` | `scatter`), `groupSize` and `edgeCm` (whole cm, 0–100, default 20; only with a layout), and `quantity` is the count. A table already wearing the item takes the new count and layout, and its strays go. A cloth, runner, bed or קאנט refuses a layout. The tool's description and the server instructions say how to ask for each layout.
 
 ## Checks
 
@@ -64,6 +68,9 @@ The positions are **derived**, never stored. They come from a pure seeded functi
   - a centrepiece is kept clear of;
   - a crowded top still gets its count;
   - copy keys round-trip.
+- `check:scatter`, the area: every copy inside the area on a 180 round, a 120 square, a 200 × 120 oval and a 240 × 100 banquet at edges of 0/10/20/30 cm, for the line, groups of 4 and 3, and the scatter; a line's ends and a ring of groups come in with the edge; the place zones give way to the area but a worn setting's pieces do not; too many for the area keeps the count on the top and is marked tight; an edge past the table's limit is held to it; and a FINGERPRINT of 144 layouts with no edge set, taken before the area existed, is unchanged.
+- `check:scatter`, crowded tops (the re-check of #197): groups of 2, 3 and 6 and the scatter on a 180 × 90 and a 240 × 120 at 24–32, a 180 round at 40–48 and a 100 round at 32–40 — the count kept, no copy on another.
+- `check:dressing`: a held spread is served only to the canvas's own reads; after a drag ends, the canvas's spots equal a fresh lay of the final document (fails on the code before the fix); the area rides through `setPlacementSpread` and `applyToTables`.
 - `check:mcp-tools`: `dressPlacement` builds plain and spread placements; `applyToTables` gives a wearing table the count and layout and a bare table its own placement; the instruction text names the layouts.
 - Existing checks, which must stay green: `check:dressing`, `check:dressing-units`, `check:tables`, `check:scene`, `check:table-kits`, `check:actions`, and isolation (no server action changed).
 
@@ -81,9 +88,9 @@ The positions are **derived**, never stored. They come from a pure seeded functi
 
 1. **Derived, not stored.** One placement with `quantity` + `spread`; places come from a pure seeded function (reasons in the data model section).
 2. **Seed** = table id + placement id + shuffle. A carried copy is a new placement, so it gets its own seed and its own scatter.
-3. **When it re-lays.** A copy moves only when its inputs change: the table's shape, size, chairs or setting, the other items on it, the count or the layout. Reload, print and 3D read the same inputs, so they show the same picture. While a drag is live on the plan, a spread is HELD as it was (a centrepiece dragged across a scattered table does not re-lay it on every frame) and lays itself once, on release (review #197).
+3. **When it re-lays.** A copy moves only when its inputs change: the table's shape, size, chairs or setting, the other items on it, the count or the layout. Reload, print and 3D read the same inputs, so they show the same picture. While a drag is live on the plan, a spread is HELD as it was (a centrepiece dragged across a scattered table does not re-lay it on every frame) and lays itself once, on release (review #197). The hold is served ONLY to the studio's own plan and bar (`spotsHeldWhileLive`) — the room, a sheet and a gesture's own reading get the spread as it is, and leave the held answer in place — and never outlives the drag: no memo keeps an answer a held spread went into, and the release moves the spreads' epoch on, which redraws the canvas though the release changed nothing in the document (the re-check of #197: the plan kept the copies round where the centrepiece had been).
 4. **Clearances.** A copy keeps 30 mm + its half-size from the edge and 20 mm from another copy or item. It stays out of each diner's place: 56 cm wide, reaching from the edge to the deepest setting piece + 2 cm, or 40 cm (the room's illustrated setting) when the table seats people and wears no setting of its own. A table with no chairs keeps only the edge clear.
-5. **A top too crowded** keeps the COUNT and gives way in this order: the gap between copies, then the place settings. A copy never leaves the top.
+5. **A top too crowded** keeps the COUNT and gives way in this order: the gap between copies, then the place settings (or the AREA, for a spread that has one). A copy never leaves the top, and never stands ON another while the top can hold them: a groups layout whose ring or run would put copies on each other falls back to its groups as discs placed by the scatter's spacing, then to the copies scattered one by one, then to a honeycomb; a scatter that ran out of room is packed in a honeycomb (the re-check of #197).
 6. **The line** stays on the spine (today's look). It steps round other items, and it is pulled in from the ends only as far as it stays a line of separate things.
 7. **Groups.** The default is 4, the range 2–12, and the last group takes the rest. On long tables the groups go along the spine. On a round or square, one group sits in the middle, and two or more sit on a ring as far out as the places allow, starting at a seeded angle. Each group gets its own seeded turn, so tables are not stamped alike, and the copies inside a group nearly touch. Groups never sit on each other: the test is copy to copy across groups (2r + 20 mm), and a ring that would put a group on a place is first TURNED (in steps of at most 15°), then drawn in, then tried as one fewer round a group in the middle; copies of two groups may touch before the places give way, and overlap only when nothing else fits (review #197).
 8. **Scatter** uses best-of-5 random candidates and turns each copy its own way. "ערבוב מחדש" adds 1 to `shuffle` and is offered only for the layout and count already on the table.
@@ -99,3 +106,11 @@ The positions are **derived**, never stored. They come from a pure seeded functi
 18. **Labels** (short, gender-neutral): the popover is "פיזור"; the fields are "כמה" and "בכל קבוצה"; the layout segments are "בשורה · בקבוצות · חופשי" ("חופשי" for Ravid's "ברדק"); the buttons are "פיזור N לאורך השולחן / בקבוצות / בחופשיות" and "ערבוב מחדש".
 19. **An arrangement dropped onto a vase copy** goes into the vessel of the whole spread: every copy is the same placement (the existing vessel rule).
 20. **No migration.** The design document is jsonb.
+21. **The area is the table's own shape, drawn in** by `edgeMm` (Ravid, 2026-12-28). A block uses its outline; a custom outline its outline.
+22. **`edgeMm` is optional on the spread**, typed in whole cm ("מרחק מהקצה (ס״מ)"), 20 cm for a NEW spread (the studio and the MCP). A spread without it is laid EXACTLY as before — `check:scatter` holds a fingerprint — until it is applied again from the popover.
+23. **With an area, the area replaces the place zones.** The pieces of a setting the table wears, the other items on the top, and the copies' own gap still hold.
+24. **All three layouts keep to it.** The line runs inside it (its ends pull in: every inset from none, a hundredth at a time), groups fit their ring or run inside it (the ring drawn in by the edge), the scatter stays within it.
+25. **Limits.** 0 to the table's limit, what leaves 10 cm across its narrowest side (`edgeLimit`); an edge past it is held to it, so the area never turns inside out. If the area has no room for the count, the count wins (DECIDE 5) and the popover says "צפוף - אין מקום ל־N בשטח הזה".
+26. **Shown on the plan** while the פיזור popover is open (the edge as typed) or the spread is selected: a faint dashed outline. Never in print or 3D.
+27. **MCP.** `dress_tables` items take an optional `edgeCm`, an integer 0–100, only with a layout; refused with why otherwise.
+28. **Table sets, apply to tables and blocks** carry `edgeMm` with the spread.

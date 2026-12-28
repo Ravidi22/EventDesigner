@@ -2,7 +2,7 @@
 import type { DesignTable, Placement, Point } from "./types";
 import type { Product } from "@/lib/catalog/types";
 import { primeCatalog } from "@/lib/catalog/storage";
-import { dressBlockOf, dressingSpots, holdSpreads } from "@/components/footprint-shape";
+import { canvasSpots, dressBlockOf, dressingSpots, forgetSpreads, holdSpreads, releaseSpreads, spotsHeldWhileLive, spreadEpoch } from "@/components/footprint-shape";
 import { apply } from "./actions";
 import { arrange, autoLayout, clampToTable, dressingLayout, fromTableFrame, toTableFrame, type ChipBox, type TableBox } from "./dressing";
 
@@ -167,6 +167,17 @@ assert([...teeRow.values()].every((p) => p.x === 0 || p.y === 0), "…and בשו
   const set = apply(doc, { type: "setPlacementSpread", id: "s1", quantity: 99, spread: { kind: "groups", groupSize: 40 } });
   const s1 = set.placements.find((q) => q.id === "s1")!;
   assert(s1.quantity === 48 && s1.spread?.kind === "groups" && s1.spread.groupSize === 12, "setPlacementSpread holds the count to 48 and a group to 12");
+  // The area (EVE-210) rides with the spread: set, applied to other tables, and held to whole cm.
+  const edged = apply(doc, { type: "setPlacementSpread", id: "s1", quantity: 12, spread: { kind: "scatter", edgeMm: 204 } });
+  assert(edged.placements.find((q) => q.id === "s1")?.spread?.edgeMm === 200, "setPlacementSpread keeps the area's edge, in whole cm");
+  {
+    const src = edged.placements.find((q) => q.id === "s1")!;
+    const { id: _i, tableId: _t, ...placement } = src;
+    void _i; void _t;
+    const two = { ...edged, tables: [...edged.tables, { ...t1, id: "t2", position: { x: 5000, y: 0 } }] };
+    const sent = apply(two, { type: "applyToTables", tableIds: ["t2"], placement });
+    assert(sent.placements.some((q) => q.tableId === "t2" && q.spread?.edgeMm === 200 && q.quantity === 12), "…and applied to another table, the spread takes its area with it");
+  }
   // Review #197 (3): while a drag is live the spread is HELD — a centrepiece dragged across a scattered
   // table does not re-lay it every frame — and on release it lays itself clear of where it was let go.
   {
@@ -175,16 +186,47 @@ assert([...teeRow.values()].every((p) => p.x === 0 || p.y === 0), "…and בשו
     const copiesWith = (x: number) => dressingSpots(arrangedT1, [at(x), spreadOn("s1", "t1", "scatter")]).filter((sp) => sp.copy).map((sp) => sp.local);
     const still = copiesWith(0);
     holdSpreads(true);
-    const held = [100, 200, 300].map(copiesWith);
+    const held = [100, 200, 300].map((x) => spotsHeldWhileLive(() => copiesWith(x)));
+    // Only the canvas's own drawing is served a held spread: the room, a sheet, the bar read it as it is.
+    const elsewhere = copiesWith(300);
+    // …and that read, laid afresh, leaves the held answer in place: the plan's next frame is still held.
+    const nextFrame = spotsHeldWhileLive(() => copiesWith(300));
     holdSpreads(false);
     const let_go = copiesWith(300);
     assert(held.every((c) => JSON.stringify(c) === JSON.stringify(still)), "held: the copies stay put while the centrepiece is dragged");
+    assert(JSON.stringify(elsewhere) !== JSON.stringify(still) && elsewhere.every((p) => Math.hypot(p.x - 300, p.y) >= 200 + 40 + 20 - 1), "…on the canvas only: read for the room or a sheet mid-drag, the spread is laid as it is");
+    assert(JSON.stringify(nextFrame) === JSON.stringify(still), "…and that read leaves the hold alone: the plan's next frame is still the held spread");
     assert(JSON.stringify(let_go) !== JSON.stringify(still) && let_go.every((p) => Math.hypot(p.x - 300, p.y) >= 200 + 40 + 20 - 1), "…and, let go, lay themselves clear of where it stopped");
     const tableAdded = dressingSpots(arrangedT1, [at(300), { ...mid, id: "mid2", position: { x: -300, y: 0 } }, spreadOn("s1", "t1", "scatter")]);
     holdSpreads(true);
-    const heldButNew = dressingSpots(arrangedT1, [at(300), spreadOn("s1", "t1", "groups")]).filter((sp) => sp.copy);
+    const heldButNew = spotsHeldWhileLive(() => dressingSpots(arrangedT1, [at(300), spreadOn("s1", "t1", "groups")])).filter((sp) => sp.copy);
     holdSpreads(false);
     assert(tableAdded.filter((sp) => sp.copy).length === 16 && heldButNew.length === 16 && JSON.stringify(heldButNew.map((sp) => sp.local)) !== JSON.stringify(let_go), "…but a hold keeps only a spread whose layout and items are the same: a new layout lays itself at once");
+  }
+  // The re-check of #197 (blocking): a held answer never outlives the drag. The release changes nothing in
+  // the document (endDrag hands back the same history), so the canvas's per-table memo kept the held
+  // copies — the plan drew them round where the centrepiece had been, and a reload drew them elsewhere.
+  {
+    const arrangedT1 = { ...t1, arranged: true };
+    const chipsAt = (x: number): Placement[] => [{ ...mid, position: { x, y: 0 } }, spreadOn("s1", "t1", "scatter")];
+    const copies = (spots: ReturnType<typeof dressingSpots>) => JSON.stringify(spots.filter((sp) => sp.copy).map((sp) => [sp.local.x, sp.local.y]));
+    forgetSpreads();
+    const start = spotsHeldWhileLive(() => canvasSpots(arrangedT1, chipsAt(0)));
+    holdSpreads(true);
+    let last = chipsAt(0);
+    for (const x of [100, 200, 300]) {
+      last = chipsAt(x);
+      spotsHeldWhileLive(() => canvasSpots(arrangedT1, last));
+    }
+    assert(!releaseSpreads(), "while the gesture is live nothing is released");
+    holdSpreads(false);
+    const epoch0 = spreadEpoch();
+    assert(releaseSpreads() && spreadEpoch() === epoch0 + 1 && !releaseSpreads(), "once it ends, the spreads' epoch moves on — once — and the canvas draws again");
+    // The draw that follows: the same table object, the same chips the last frame drew.
+    const drawn = spotsHeldWhileLive(() => canvasSpots(arrangedT1, last));
+    forgetSpreads();
+    const fresh = dressingSpots({ ...arrangedT1 }, last);
+    assert(copies(drawn) === copies(fresh) && copies(drawn) !== copies(start), "after the drag the canvas draws the spread exactly as a fresh lay of the final document (a reload, a sheet) does");
   }
   const off = apply(set, { type: "setPlacementSpread", id: "s1", quantity: 2, spread: null });
   assert(!off.placements.find((q) => q.id === "s1")!.spread && off.placements.find((q) => q.id === "s1")!.quantity === 2, "…and null makes it one thing again");
@@ -213,7 +255,7 @@ assert([...teeRow.values()].every((p) => p.x === 0 || p.y === 0), "…and בשו
   // The drag's first frame arranges the block and moves the candlestick: held, the tea lights stay
   // exactly where they were while the candlestick follows the pointer.
   holdSpreads(true);
-  const midDrag = laid(byHand, [lights, candle(600)]);
+  const midDrag = spotsHeldWhileLive(() => laid(byHand, [lights, candle(600)]));
   holdSpreads(false);
   const copiesOf = (spots: ReturnType<typeof laid>) => JSON.stringify(spots.filter((sp) => sp.copy).map((sp) => [Math.round(sp.at.x), Math.round(sp.at.y)]));
   assert(copiesOf(midDrag) === copiesOf(before) && Math.abs(midDrag.find((sp) => sp.p.id === "c1")!.at.x - (-2400 + 600)) < 1, "mid-drag on the block: the tea lights held where they were, the candlestick where the pointer took it");

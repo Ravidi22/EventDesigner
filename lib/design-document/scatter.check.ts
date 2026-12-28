@@ -4,18 +4,22 @@
 import type { PlacementSpread, Point } from "./types";
 import {
   DEFAULT_REACH_MM,
+  EDGE_DEFAULT_MM,
+  EDGE_MAX_MM,
   GAP_MM,
   RIM_MM,
   SPREAD_MAX,
   cleanSpread,
   clearanceOf,
   copyKey,
+  edgeLimit,
   freedGeneration,
   freedId,
   groupSizes,
   parseCopyKey,
   spreadCount,
   spreadSeed,
+  spreadIsTight,
   spreadSpots,
   type CopySpot,
   type SpreadObstacle,
@@ -194,5 +198,123 @@ for (const [name, top] of SMALL) {
           }
         }
   assert(worst >= -0.5, `${name}: ${runs} group runs, no copy on a copy of another group (closest: ${Math.round(worst)} mm clear, ${worstCase})`);
+}
+// ── crowded tops: groups and a scatter never put a copy ON another while the top holds them (the
+// review's re-check of #197: groups of two or three down a 180 × 90 or a 240 × 120 at 24–32, a 180
+// round at 48 had copies 3–38 mm on each other) ──
+const rect = (w: number, d: number): Point[] => [{ x: -w / 2, y: -d / 2 }, { x: w / 2, y: -d / 2 }, { x: w / 2, y: d / 2 }, { x: -w / 2, y: d / 2 }];
+const sideSeats = (w: number, d: number, per: number): SpreadSeat[] =>
+  Array.from({ length: per }, (_, i) => -w / 2 + (w * (i + 0.5)) / per).flatMap((x) => [
+    { x, y: -d / 2 - 250, facingDeg: 90 },
+    { x, y: d / 2 + 250, facingDeg: 270 },
+  ]);
+const CROWDED: [string, SpreadTop, number[]][] = [
+  ["180 × 90 · 6 chairs", { outlines: [rect(1800, 900)], box: { widthMm: 1800, depthMm: 900, round: false }, seats: sideSeats(1800, 900, 3), reachMm: DEFAULT_REACH_MM }, [24, 32]],
+  ["240 × 120 · 8 chairs", { outlines: [rect(2400, 1200)], box: { widthMm: 2400, depthMm: 1200, round: false }, seats: sideSeats(2400, 1200, 4), reachMm: DEFAULT_REACH_MM }, [24, 32]],
+  ["180 round · 12 chairs", { outlines: [circle(900)], box: { widthMm: 1800, depthMm: 1800, round: true }, seats: ringSeats(12, 1150), reachMm: DEFAULT_REACH_MM }, [40, 48]],
+  ["100 round · 6 chairs", { outlines: [circle(500)], box: { widthMm: 1000, depthMm: 1000, round: true }, seats: ringSeats(6, 750), reachMm: DEFAULT_REACH_MM }, [32, 40]],
+];
+for (const [name, top, counts] of CROWDED) {
+  let runs = 0;
+  let worst = Infinity;
+  let worstCase = "";
+  for (const w of [50, 80, 100])
+    for (const count of counts)
+      for (const spread of [{ kind: "groups", groupSize: 2 }, { kind: "groups", groupSize: 3 }, { kind: "groups", groupSize: 6 }, SCATTER] as PlacementSpread[])
+        for (let seed = 0; seed < 3; seed++) {
+          const spots = spreadSpots(top, { widthMm: w, depthMm: w }, count, spread, `${name}|p|${seed}`);
+          const slack = minGap(spots) - w;
+          runs++;
+          if (spots.length !== count) worst = -Infinity;
+          if (slack < worst) {
+            worst = slack;
+            worstCase = `${w} mm × ${count}, ${spread.kind}${spread.groupSize ? ` of ${spread.groupSize}` : ""}, seed ${seed}`;
+          }
+        }
+  assert(worst >= -1.5, `${name}, crowded: ${runs} runs, every count kept, no copy on another (closest: ${Math.round(worst)} mm clear, ${worstCase})`);
+}
+
+// ── a spread that sets no edge is laid EXACTLY as before the edge setting (EVE-210, the area): a
+// fingerprint of 480 layouts taken before it existed ──
+const FINGERPRINT = "f21b1503";
+const fnv = (s: string): string => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16);
+};
+{
+  const oval: Point[] = Array.from({ length: 64 }, (_, i) => ({ x: 800 * Math.cos((2 * Math.PI * i) / 64), y: 500 * Math.sin((2 * Math.PI * i) / 64) }));
+  const tops: SpreadTop[] = [ROUND, LONG, ...SMALL.map(([, t]) => t), { outlines: [oval], box: { widthMm: 1600, depthMm: 1000, round: true }, seats: [], reachMm: 0 }];
+  const laid: CopySpot[][] = [];
+  for (const top of tops)
+    for (const spread of [LINE, GROUPS4, { kind: "groups", groupSize: 3 }, SCATTER] as PlacementSpread[])
+      for (const count of [3, 8, 16])
+        for (const obstacles of [[], [centrepiece]]) laid.push(spreadSpots(top, VASE, count, spread, `fp|${count}|${spread.kind}`, obstacles));
+  const print = fnv(JSON.stringify(laid));
+  assert(print === FINGERPRINT, `${laid.length} layouts with no edge set are what they were (${print})`);
+}
+
+// ── the AREA (EVE-210, Ravid: "the shape of the table but smaller, 20 cm from the edges"): a spread
+// with an edge keeps every copy wholly inside the table's own shape drawn that far in — round, square,
+// oval and long, every layout, at every edge ──
+assert(cleanSpread({ kind: "line", edgeMm: 0 })?.edgeMm === 0 && cleanSpread({ kind: "line", edgeMm: 234 })?.edgeMm === 230 && cleanSpread({ kind: "line", edgeMm: 99999 })?.edgeMm === EDGE_MAX_MM && cleanSpread({ kind: "line", edgeMm: -5 })?.edgeMm === 0, "an edge is kept in whole cm, 0 kept, held to 0…" + EDGE_MAX_MM / 10 + " cm");
+assert(cleanSpread({ kind: "line" })?.edgeMm === undefined && cleanSpread({ kind: "line", edgeMm: "20" })?.edgeMm === undefined, "no edge stays no edge (a spread from before keeps its old rules)");
+assert(EDGE_DEFAULT_MM === 200 && edgeLimit({ widthMm: 1200, depthMm: 1200 }) === 550 && edgeLimit({ widthMm: 2400, depthMm: 900 }) === 400 && edgeLimit({ widthMm: 80, depthMm: 80 }) === 0, "a new spread keeps 20 cm; a table's limit leaves 10 cm across its narrowest side");
+{
+  const ovalTop: SpreadTop = {
+    outlines: [Array.from({ length: 72 }, (_, i) => ({ x: 1000 * Math.cos((2 * Math.PI * i) / 72), y: 600 * Math.sin((2 * Math.PI * i) / 72) }))],
+    box: { widthMm: 2000, depthMm: 1200, round: true },
+    seats: ringSeats(10, 1100),
+    reachMm: DEFAULT_REACH_MM,
+  };
+  const AREA: [string, SpreadTop][] = [["180 round", ROUND], ["120 square", SMALL[1][1]], ["200 × 120 oval", ovalTop], ["240 × 100 long", LONG]];
+  for (const [name, top] of AREA) {
+    let runs = 0;
+    let loose = 0;
+    for (const edgeMm of [0, 100, 200, 300])
+      for (const spread of [LINE, GROUPS4, { kind: "groups", groupSize: 3 }, SCATTER] as PlacementSpread[])
+        for (const count of spread.kind === "line" ? [3, 6] : [3, 6, 10]) {
+          const spots = spreadSpots(top, VASE, count, { ...spread, edgeMm }, `${name}|area|${edgeMm}`);
+          const e = Math.min(edgeMm, edgeLimit(top.box));
+          const c = clearanceOf(top, [], e);
+          runs++;
+          if (spots.length !== count || spreadIsTight(spots) || !spots.every((s) => c.inside(s.at, R) && c.places(s.at, R - 1))) loose++;
+        }
+    assert(loose === 0, `${name}: ${runs} spreads at edges of 0/10/20/30 cm — every copy inside the area, none tight`);
+  }
+  // A line's ends and a ring of groups come in with the edge.
+  const reach = (spots: CopySpot[]) => Math.max(...spots.map((s) => Math.abs(s.at.x)));
+  const line0 = spreadSpots(LONG, VASE, 6, { ...LINE, edgeMm: 0 }, "ends");
+  const line30 = spreadSpots(LONG, VASE, 6, { ...LINE, edgeMm: 300 }, "ends");
+  assert(reach(line30) < reach(line0) && reach(line30) <= 1200 - 300 - R + 1, `a line's ends pull in with the edge (${reach(line0)} → ${reach(line30)} mm from the middle)`);
+  const ring = spreadSpots(ROUND, VASE, 12, { ...GROUPS4, edgeMm: 300 }, "ring");
+  assert(Math.max(...ring.map((s) => Math.hypot(s.at.x, s.at.y))) <= 900 - 300 - R + 1, "groups on a 180 round with 30 cm keep within 60 cm of the middle");
+  // The area REPLACES the place zones: at 20 cm a scatter reaches where the places kept it out of…
+  const zoned = spreadSpots(ROUND, VASE, 16, SCATTER, "zones");
+  const area = spreadSpots(ROUND, VASE, 16, { ...SCATTER, edgeMm: 200 }, "zones");
+  const far = (spots: CopySpot[]) => Math.max(...spots.map((s) => Math.hypot(s.at.x, s.at.y)));
+  assert(far(zoned) < 900 - DEFAULT_REACH_MM + R + 1 && far(area) > 900 - DEFAULT_REACH_MM + R, `with an area the place zones give way to it (${Math.round(far(zoned))} → ${Math.round(far(area))} mm out)`);
+  // …but a setting the table WEARS still stands in the way: no copy on a charger or a glass.
+  const pieces = [{ x: 0, y: 180, r: 165 }, { x: 140, y: 330, r: 45 }];
+  const set: SpreadTop = { ...ROUND, pieces };
+  const onSet = spreadSpots(set, VASE, 16, { ...SCATTER, edgeMm: 100 }, "set");
+  const placesAt = ROUND.seats.map((seat) => {
+    const F = { x: Math.cos((seat.facingDeg * Math.PI) / 180), y: Math.sin((seat.facingDeg * Math.PI) / 180) };
+    const o = { x: -F.x * 900, y: -F.y * 900 };
+    return pieces.map((q) => ({ x: o.x + q.x * -F.y + q.y * F.x, y: o.y + q.x * F.x + q.y * F.y, r: q.r }));
+  }).flat();
+  const onPiece = onSet.filter((s) => placesAt.some((q) => Math.hypot(s.at.x - q.x, s.at.y - q.y) < q.r + R)).length;
+  assert(onPiece === 0, "a spread with an area keeps off the pieces of the setting the table wears");
+  // Too many for the area: the count wins — the gap first, then the area — and the bar is told.
+  const crowd = spreadSpots(SMALL[0][1], VASE, 40, { ...SCATTER, edgeMm: 400 }, "crowd");
+  const onTop = clearanceOf(SMALL[0][1], []);
+  assert(crowd.length === 40 && crowd.every((s) => onTop.inside(s.at, R)) && spreadIsTight(crowd), "40 in a 120 round's 40 cm area: still 40, all on the top, and marked tight");
+  assert(!spreadIsTight(spreadSpots(ROUND, VASE, 6, { ...SCATTER, edgeMm: 200 }, "roomy")), "six in a 180 round's 20 cm area: not tight");
+  // An edge past the table's limit is held to it: the area never turns inside out.
+  const deep = spreadSpots(SMALL[0][1], VASE, 3, { ...LINE, edgeMm: EDGE_MAX_MM }, "deep");
+  assert(deep.length === 3 && deep.every((s) => onTop.inside(s.at, R)), "an edge of 100 cm on a 120 round is held to its limit, the copies still on the top");
 }
 console.log("check:scatter — all good");
