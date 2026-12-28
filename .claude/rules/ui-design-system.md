@@ -33,7 +33,7 @@ How the shared components look and behave, against the `@theme` tokens in `app/g
 
 - **Sidebar width:** `w-[258px]` expanded (exact, not `w-64`), `w-[96px]` collapsed.
 
-- **No rail on a phone (2026-12-28, EVE-215):** below 768px the rail is `max-md:hidden`; the top bar's תפריט button opens it OVER the page (`SidePanel floating`, 44px puck, a `.scrim`, the page `inert`). Escape, the veil, a row or focus leaving it close it and focus returns to תפריט. Phone LAYOUT is `max-md:` classes, never JS or the user agent, or the first paint jumps. `PAGE_GUTTER` is 4px a side there; an event surface's bar is two lines (`h-24`); /settings' list is one `Select`.
+- **Bottom tabs on a phone (2026-12-28, EVE-215):** below 768px the rail is gone: `PhoneTabs` is the column's last row (never `fixed`), four screens by business + עוד, whose `BottomSheet` holds the rest by the rail's own role rules (Back closes it: links inside use `replace`). Inside an event the bar is the event's three screens (`PhoneTabsSlot`). The dashboard has its own `PhoneHome`. What is SEEN is `max-md:`/`md:hidden` classes, never JS, or the first paint jumps; `usePhone` only unmounts the other version. `PAGE_GUTTER` is 4px a side there; /settings' list is one `Select`.
 
 - **Sidebar wordmark (2026-12-06):** every `Wordmark` tone is flat ink with the accent dot. Expanded, the caption under it is Hebrew, `אולפן עיצוב אירועים` (`mt-1.5 text-xs text-muted`) — the tracked "EVENT STUDIO" overline broke the no-eyebrow rule. The size has flip-flopped; say so if asked to resize.
 

@@ -16,9 +16,9 @@
 // components/page-gutter.check.ts holds a screen and its skeleton to the same constant.
 //
 // On a phone the sides are 4px: with the shell's 12 the page stands 16px off the glass, where 32 more
-// a side took a sixth of a 390px screen (EVE-215). `not-print`: a sheet of paper is narrower than
+// a side took a sixth of a 390px screen (EVE-215), and the top is 12, the depth of the shell's fade. `not-print`: a sheet of paper is narrower than
 // `md` too, and keeps the 32.
-export const PAGE_GUTTER = "px-8 pt-6 pb-8 not-print:max-md:px-1";
+export const PAGE_GUTTER = "px-8 pt-6 pb-8 not-print:max-md:px-1 not-print:max-md:pt-3";
 
 /** The outer wrapper of a canvas page: flush in `<main>`, the card 12 px from the viewport. */
 export const CANVAS_PAGE = "flex h-full min-h-0 flex-col";

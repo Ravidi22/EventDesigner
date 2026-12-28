@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ReactNode, type Ref } from "react";
+import { useId, type ReactNode } from "react";
 import { ChevronsLeft } from "lucide-react";
 
 /** A collapsible side panel: the floating card, the "liquid glass" puck that straddles its edge,
@@ -39,24 +39,11 @@ export function SidePanel({
   toggleClassName = "top-1/2",
   desktopOnly = false,
   scrolls = false,
-  contentClassName = "",
   rail,
-  toggleRef,
-  floating = false,
-  id,
   children,
 }: {
   collapsed: boolean;
   onToggle: () => void;
-  /** The puck, for a caller that hands focus to it (the phone's rail as it opens). */
-  toggleRef?: Ref<HTMLButtonElement>;
-  /** Laid over what is beside it rather than in the row: `absolute` in place of `relative`. Never by
-   *  an `absolute` in `className` — two position utilities would be settled by stylesheet order (see
-   *  the `hidden`/`flex` note below). The caller places it (inset, z-index). It is a phone's state, so
-   *  its puck is a finger's 44px and is called "סגירת", which is what it does there. */
-  floating?: boolean;
-  /** The panel's own id, for a button outside it that opens it (`aria-controls`). */
-  id?: string;
   /** The panel's name, for the toggle's label — "כיווץ {label}" / "הרחבת {label}". */
   label: string;
   /** Which of the panel's own edges the puck straddles. "end" for a panel everything else sits
@@ -76,9 +63,6 @@ export function SidePanel({
   desktopOnly?: boolean;
   /** Scroll the content instead of the page. Deliberately not on the <aside> — see above. */
   scrolls?: boolean;
-  /** Classes on the content itself. A panel that scrolls puts its side padding HERE: a scroller clips
-   *  at its own edge, and a menu opened inside it lost the pixels that stood in the shell's padding. */
-  contentClassName?: string;
   /** What stands in for the content while collapsed, so the panel still says what it holds instead
    *  of going blank. Given one, the content is hidden when collapsed; without one, the content is
    *  expected to read `collapsed` itself (the main nav's rows do). */
@@ -94,12 +78,8 @@ export function SidePanel({
 
   return (
     <aside
-      id={id}
-      aria-label={floating ? label : undefined}
       className={
-        "group/panel " +
-        (floating ? "absolute" : "relative") +
-        " flex flex-col rounded-lg bg-surface shadow-card transition-[width] duration-200 ease-fluid " +
+        "group/panel relative flex flex-col rounded-lg bg-surface shadow-card transition-[width] duration-200 ease-fluid " +
         className +
         " " +
         (collapsed ? collapsedClassName : expandedClassName)
@@ -109,17 +89,14 @@ export function SidePanel({
           it whenever the hover state wasn't active at that exact moment (no persistent hover on
           touch or trackpad), which reads as "the button doesn't work". */}
       <button
-        ref={toggleRef}
         type="button"
         onClick={onToggle}
-        aria-label={floating ? `סגירת ${label}` : collapsed ? `הרחבת ${label}` : `כיווץ ${label}`}
+        aria-label={collapsed ? `הרחבת ${label}` : `כיווץ ${label}`}
         aria-expanded={!collapsed}
         aria-controls={contentId}
-        // Half the puck's own width, so it straddles the edge.
-        style={{ [edge === "end" ? "insetInlineEnd" : "insetInlineStart"]: floating ? "-22px" : "-14px" }}
+        style={edge === "end" ? { insetInlineEnd: "-14px" } : { insetInlineStart: "-14px" }}
         className={
-          "absolute z-30 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] border-border bg-surface text-ink-soft opacity-80 transition-all duration-150 hover:bg-tray hover:text-ink hover:opacity-100 focus-visible:opacity-100 group-hover/panel:opacity-100 " +
-          (floating ? "h-11 w-11 " : "h-7 w-7 ") +
+          "absolute z-30 h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] border-border bg-surface text-ink-soft opacity-80 transition-all duration-150 hover:bg-tray hover:text-ink hover:opacity-100 focus-visible:opacity-100 group-hover/panel:opacity-100 " +
           toggleClassName +
           " " +
           (desktopOnly ? "hidden lg:flex" : "flex")
@@ -151,7 +128,6 @@ export function SidePanel({
             (railReplaces && !desktopOnly ? "hidden " : "flex ") +
             "min-h-0 flex-1 flex-col " +
             (scrolls ? "overflow-y-auto " : "") +
-            (contentClassName ? contentClassName + " " : "") +
             (railReplaces && desktopOnly ? "lg:hidden" : "")
           }
         >

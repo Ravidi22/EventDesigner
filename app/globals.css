@@ -861,22 +861,29 @@ input[type="checkbox"]:disabled {
   max-height: none;
 }
 /* One scrim for every <dialog> surface — shared selector so the drawer and the modal can never
-   drift apart. Neutral ink, like every other shadow in the system. `.scrim` is the same veil as an
-   element, for a surface that is not a <dialog> (the side rail opened over a phone's page,
-   components/app-shell.tsx). */
+   drift apart. Neutral ink, like every other shadow in the system. */
 .drawer::backdrop,
 .modal::backdrop,
-.scrim {
+.bottom-sheet::backdrop {
   background: rgb(46 27 17 / 0.42);
   animation: fade-in 220ms var(--ease-fluid);
 }
 html[data-theme="dark"] .drawer::backdrop,
 html[data-theme="dark"] .modal::backdrop,
-html[data-theme="dark"] .scrim {
+html[data-theme="dark"] .bottom-sheet::backdrop {
   background: rgb(8 18 34 / 0.6);
 }
 .drawer[open] {
   animation: drawer-in 220ms var(--ease-fluid);
+}
+/* A phone's sheet (components/bottom-sheet.tsx) rises from the foot of the screen. */
+.bottom-sheet[open] {
+  animation: sheet-in 260ms var(--ease-fluid);
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
 }
 @keyframes drawer-in {
   from {

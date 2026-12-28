@@ -1,3 +1,4 @@
+import type { Viewport } from "next";
 import { AppShell } from "@/components/app-shell";
 import { ViewAsBand } from "@/components/view-as-band";
 import { ViewOnlyProvider } from "@/components/view-only";
@@ -8,6 +9,10 @@ import { MeetingFlowProvider } from "@/lib/meeting/use-flow";
 import { fetchVenues } from "@/lib/venues/actions";
 import { VenuesProvider } from "@/lib/venues/use-venues";
 import { StudioRoleProvider } from "@/components/studio-role-context";
+
+/** The page runs under a phone's rounded corners and home bar; the shell keeps its own content off them
+ *  (env(safe-area-inset-*), components/app-shell.tsx and phone-tabs.tsx). */
+export const viewport: Viewport = { viewportFit: "cover" };
 
 // Every route under (app) renders inside the persistent shell (the rail + topbar).
 // The marketing home (/) and the account screens sit outside the group and have no shell.

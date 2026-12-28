@@ -5,7 +5,8 @@ import Link from "next/link";
 import { ArrowRight, Box, PenTool, Presentation, Printer } from "lucide-react";
 import { EventWorkspaceProvider, useEventWorkspace } from "@/lib/events/use-workspace";
 import { formatEventDate, zonesLabelOf, type EventSummary } from "@/lib/events/types";
-import { HeaderSlot } from "@/components/header-slot";
+import { HeaderSlot, PhoneTabsSlot } from "@/components/header-slot";
+import { PhoneTab } from "@/components/phone-tabs";
 import { SkeletonText } from "@/components/skeleton";
 
 // The studio and the operational outputs are surfaces OF an event, not pages of the app — which is
@@ -21,6 +22,12 @@ import { SkeletonText } from "@/components/skeleton";
 // `no-print` throughout: the outputs underneath are the deliverable, and app chrome on a page the
 // crew carries around the hall is noise.
 export type EventSurfaceTab = "studio" | "outputs" | "scene";
+
+const SCREENS: readonly { tab: EventSurfaceTab; href: string; label: string; icon: typeof PenTool }[] = [
+  { tab: "studio", href: "/studio", label: "סטודיו", icon: PenTool },
+  { tab: "outputs", href: "/outputs", label: "פלטים", icon: Printer },
+  { tab: "scene", href: "/scene", label: "תלת-ממד", icon: Box },
+];
 
 /** The white card the work sits in — the meeting's own, shared with the pending view so the two
  *  cannot drift. */
@@ -62,12 +69,22 @@ function SurfaceHeader({ active }: { active: EventSurfaceTab }) {
 function SurfaceBar({ active, event, state }: { active: EventSurfaceTab; event: EventSummary | null; state: "pending" | "ready" | "failed" }) {
   const reading = !event && state === "pending";
   return (
+    <>
+    {/* On a phone the event's three screens are the bar at the foot, where the app's own tabs stand
+        outside an event (EVE-215). */}
+    <PhoneTabsSlot>
+      <nav className="flex flex-1 items-stretch" aria-label="מסכי האירוע">
+        {SCREENS.map((s) => (
+          <PhoneTab key={s.tab} href={s.href} icon={s.icon} label={s.label} active={active === s.tab} />
+        ))}
+      </nav>
+    </PhoneTabsSlot>
     <HeaderSlot>
       <Link
         href="/production"
         title="חזרה להפקה"
         aria-label="חזרה להפקה"
-        className="-ms-2 flex h-9 w-9 shrink-0 max-md:h-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-accent-tint hover:text-accent-hover"
+        className="-ms-2 flex h-9 w-9 shrink-0 max-md:-ms-1 max-md:h-11 max-md:w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-accent-tint hover:text-accent-hover"
       >
         <ArrowRight className="h-[18px] w-[18px]" strokeWidth={1.75} />
       </Link>
@@ -102,17 +119,12 @@ function SurfaceBar({ active, event, state }: { active: EventSurfaceTab; event: 
       </div>
 
       {/* The meeting's stepper rail, holding the event's three working screens. */}
-      {/* On a phone these are the bar's second line, across its whole width. */}
-      <nav className="flex shrink-0 items-center gap-0.5 rounded-pill bg-inset p-1 max-md:order-last max-md:basis-full" aria-label="מסכי האירוע">
-        <Tab href="/studio" icon={PenTool} active={active === "studio"}>
-          סטודיו
-        </Tab>
-        <Tab href="/outputs" icon={Printer} active={active === "outputs"}>
-          פלטים
-        </Tab>
-        <Tab href="/scene" icon={Box} active={active === "scene"}>
-          תלת-ממד
-        </Tab>
+      <nav className="flex shrink-0 items-center gap-0.5 rounded-pill bg-inset p-1 max-md:hidden" aria-label="מסכי האירוע">
+        {SCREENS.map((s) => (
+          <Tab key={s.tab} href={s.href} icon={s.icon} active={active === s.tab}>
+            {s.label}
+          </Tab>
+        ))}
       </nav>
 
       <div className="flex flex-1 justify-end max-md:flex-none">
@@ -127,6 +139,7 @@ function SurfaceBar({ active, event, state }: { active: EventSurfaceTab; event: 
         )}
       </div>
     </HeaderSlot>
+    </>
   );
 }
 
@@ -146,7 +159,7 @@ function Tab({
       href={href}
       aria-current={active ? "page" : undefined}
       className={
-        "inline-flex items-center gap-1.5 rounded-pill px-3.5 py-1.5 text-caption transition-colors max-md:flex-1 max-md:justify-center " +
+        "inline-flex items-center gap-1.5 rounded-pill px-3.5 py-1.5 text-caption transition-colors " +
         (active ? "bg-accent-tint font-bold text-accent" : "font-semibold text-ink-soft hover:bg-surface hover:text-ink")
       }
     >

@@ -58,7 +58,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const notice =
     nudge || firstSteps ? (
       <>
-        {firstSteps && <FirstStepsCard steps={firstSteps} dismissible />}
+        {/* On a phone the card fills the screen: once there is a real event, the event leads and the steps
+            left come after it (EVE-215). */}
+        {firstSteps && (
+          <div className={"contents" + (waits ? "" : " max-md:order-last max-md:mt-6 max-md:block")}>
+            <FirstStepsCard steps={firstSteps} dismissible />
+          </div>
+        )}
         {nudge && <TwoStepNudge />}
       </>
     ) : undefined;
