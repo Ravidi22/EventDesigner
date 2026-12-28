@@ -11,11 +11,12 @@ export default defineConfig({
   outputDir: "./.results",
   // Every test makes its own businesses, so they share nothing and run side by side.
   fullyParallel: true,
-  workers: CI ? 3 : 1,
+  // Three at once crowded the CI runner: each flow took several times as long as it does alone.
+  workers: CI ? 2 : 1,
   forbidOnly: CI,
   // A flow that passes on a second try is a flow nobody can trust: it fails, and its trace says why.
   retries: 0,
-  timeout: CI ? 90_000 : 180_000, // a busy laptop can take a minute to open one browser
+  timeout: 180_000, // for the whole flow, on a slow runner or a busy laptop; each click has its own 15 s
   expect: { timeout: 15_000 },
   reporter: CI ? [["list"], ["github"], ["html", { open: "never", outputFolder: "./.report" }]] : [["list"]],
   use: {

@@ -27,7 +27,7 @@ You need nothing of `.env.local`: `e2e/env.ts` blanks every variable the app kno
    npm run db:local -- --stop
    ```
 
-The server is started and stopped by the run, on port 3118 (`E2E_PORT` moves it; give the build the same value). Locally one test runs at a time, in CI three.
+The server is started and stopped by the run, on port 3118 (`E2E_PORT` moves it; give the build the same value). Locally one test runs at a time, in CI two.
 
 ## When one fails
 
