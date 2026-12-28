@@ -1993,9 +1993,11 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const postW = clamp(R * 0.32, 70, 110);
         b.parts.push(tagged("base", box(plateW, plateW, 32, vec3(0, 0, 0), pineM)));
         b.parts.push(tagged("base", box(postW, postW, shZ + 20, vec3(0, 0, 32), pineM)));
-        // Wave 1 2026-12-28 (Ravid: "just the pattern on the cap"): the photo's smocked shade — fine gathers, and
-        // pleats pulled into long crossing curves (ClothPrintPattern "smocked") — over finer, shallower gathers.
-        b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R, z: shZ }, { r: R * 0.62, z: h }], at: vec3(0, 0, 0), segments: 48, material: { ...warmFabricM, pattern: { kind: "smocked" } }, relief: { kind: "fluted", count: 72, depthMm: 4 } }));
+        // Wave 1b 2026-12-28 (Ravid: "the pattern on the lamp's fabric is almost like Sami 003"): 003's own
+        // cloth — its cream, lit from within, in the fine crinkle pleats (ClothPrintPattern "crinkle") he
+        // approved there — over finer, shallower gathers.
+        const crinkleM: MaterialRef = { colour: "#F4E4CE", kind: "lit", twoSided: true, pattern: { kind: "crinkle" } };
+        b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R, z: shZ }, { r: R * 0.62, z: h }], at: vec3(0, 0, 0), segments: 48, material: crinkleM, relief: { kind: "fluted", count: 72, depthMm: 4 } }));
         b.parts.push(tagged("bulb", cyl(R * 0.72, 10, vec3(0, 0, shZ + 18), WARM_GLOW_M, R * 0.72, 24)));
         b.emitters.push({ at: vec3(0, 0, shZ + shH * 0.45), radiusMm: R * 0.6, colour: ENVELOPE.bulb, strength: 1 });
         return b;

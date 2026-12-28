@@ -189,9 +189,8 @@ export type ScenePattern = DrawnPattern | { kind: "basket"; colour?: string } | 
  *  colour, lighter and darker, mottled, with slubs and dark flecks (linen, burlap); `floral` a dense
  *  printed damask of flower clusters and leaves over the surface's colour, in `colour` (else a muted
  *  grey-lilac cut of it); `crinkle` fine vertical crinkle pleats, lighter and darker, with a deeper
- *  fold here and there (Sami 003); `smocked` pleats gathered into long crossing curves — elongated
- *  diamonds up the shade (Sami 210). Room-only like twill, never offered as a finish. */
-export type ClothPrintPattern = { kind: "linen"; colour?: string } | { kind: "floral"; colour?: string } | { kind: "crinkle"; colour?: string } | { kind: "smocked"; colour?: string };
+ *  fold here and there (Sami 003, and 210's cap). Room-only like twill, never offered as a finish. */
+export type ClothPrintPattern = { kind: "linen"; colour?: string } | { kind: "floral"; colour?: string } | { kind: "crinkle"; colour?: string };
 
 /** A FRINGE (wave 1 2026-12-28, Sami 377/376/053 — Ravid: "make real fringe"): a curtain of fine
  *  strands in the surface's colour, lighter and darker, with clear gaps between them (cut out, as cane
