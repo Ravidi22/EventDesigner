@@ -157,6 +157,7 @@ const MATCH: [string, FlowerKindId][] = [
   ["לוע ארי", "delphinium"],
   ["סייפן", "delphinium"],
   ["לימוניום", "delphinium"],
+  ["עדעד", "delphinium"],
   ["סולידגו", "delphinium"],
   ["אסטילבה", "delphinium"],
   ["ורוניקה", "delphinium"],

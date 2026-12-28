@@ -138,6 +138,8 @@ const cases: [string, string, boolean?][] = [
 ];
 for (const [name, want, dried] of cases) assert(read(name, dried) === want, `"${name}" reads as ${want} (read ${read(name, dried)})`);
 assert(lengthOfName('ארליה 60 ס"מ') === 60 && resolveFlowerName('ארליה 60 ס"מ').lengthCm === undefined, "a green's number is its leaf, not a stem length");
+// The trade's word for it (2026-12-26): a spec that says עדעד orders limonium, dried where the row is.
+assert(plantOfName("עדעד")?.id === "limonium" && plantOfName("עדעד לבן")?.id === "limonium" && plantOfName("עדעד", { dried: true })?.id === "limonium-dried", "עדעד is limonium");
 assert(plantOfName("פרוטאה") === undefined && plantOfName("") === undefined, "a name no plant knows is no plant");
 
 // ── the old kinds and the old vocabulary: nothing is drawn differently in this step ─────────────────

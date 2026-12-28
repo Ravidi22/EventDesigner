@@ -1042,6 +1042,61 @@ const ligustrumSprig = branchy({
   },
 });
 
+/** One berry: a ball of 20 faces at a bead's rings (`beadInto` spends 36, a third of them slivers folded
+ *  into its poles), `r` across, `squash` its height. A bunch of ripe ligustrum is a hundred and more. */
+export function berryInto(m: BloomMesh, c: V3, r: number, shade: number, squash = 1): void {
+  const LON = 5;
+  const start = m.positions.length / 3;
+  const put = (p: V3, s: number) => {
+    m.positions.push(...p);
+    m.colours.push(s, s, s);
+  };
+  put([c[0], c[1], c[2] + r * squash], shade);
+  for (const [k, th] of [Math.PI / 3, (2 * Math.PI) / 3].entries()) {
+    for (let j = 0; j < LON; j++) {
+      const ph = ((j + k * 0.5) / LON) * Math.PI * 2;
+      put([c[0] + r * Math.sin(th) * Math.cos(ph), c[1] + r * Math.sin(th) * Math.sin(ph), c[2] + r * squash * Math.cos(th)], shade * (0.8 + 0.2 * (1 - (k + 1) / 3)));
+    }
+  }
+  put([c[0], c[1], c[2] - r * squash], shade * 0.8);
+  const [top, a0, b0, bottom] = [start, start + 1, start + 1 + LON, start + 1 + 2 * LON];
+  for (let j = 0; j < LON; j++) {
+    const j1 = (j + 1) % LON;
+    m.indices.push(top, a0 + j, a0 + j1, a0 + j, b0 + j, a0 + j1, a0 + j1, b0 + j, b0 + j1, bottom, b0 + j1, b0 + j);
+  }
+}
+
+/** Ligustrum in RIPE berry ("פרי כהה"): the same shoots, each ending in a full, heavy bunch of near-black
+ *  berries — not the pale sparse panicle of the summer branch. `berries` a bunch, each at most `maxR` mm,
+ *  in a cone `wide` × its length across. The cut stem's 18 are a little larger than life and packed
+ *  closer: its 44 cost 15,416 triangles, three and a half plain ligustrums, at every distance (PR #172
+ *  review). The small sprig an automatic arrangement lays by the dozen has fewer and larger. */
+const ligustrumRipe = (o: { berries: number; maxR: number; wide: number }) => branchy({
+  shoots: 3,
+  lift: 0.3,
+  droop: 0.35,
+  stemR: 0.006,
+  shootLen: 0.5,
+  spread: 0.7,
+  leaves: (m, path, L, main, rnd, a) => {
+    leavesAlong(m, path, Z, { n: 4, t0: 0.15, t1: 0.7, size: () => L * (main ? 0.17 : 0.24), ratio: 0.45, shape: "ovate", set: "opp", rise: 0.5, droop: 0.35, dark: 0.4, light: 0.85, rows: 4 }, rnd);
+    // A cone of berries round the shoot's last stretch, widest a third of the way along.
+    const bunch = main ? L * 0.2 : L * 0.3;
+    const n = o.berries;
+    const size = 0.055 * Math.sqrt(44 / n);
+    for (let i = 0; i < n; i++) {
+      const f = (i + 0.5) / n;
+      const q = along(path, 1 - (bunch / L) * (1 - f));
+      const [u, v] = across(q.d, Z);
+      const th = i * GOLDEN;
+      const w = bunch * o.wide * Math.pow(Math.sin(Math.PI * (0.12 + 0.86 * f)), 0.7) * (0.55 + 0.45 * rnd());
+      const at = add(q.p, add(mul(u, Math.cos(th) * w), mul(v, Math.sin(th) * w)));
+      if (i % 3 === 0) tubeInto(m, [q.p, at], 0.4, 0.3, 0.5, 3);
+      berryInto(a, at, Math.max(1.2, Math.min(o.maxR, bunch * size)) * (0.85 + 0.3 * rnd()), 0.75 + 0.25 * rnd());
+    }
+  },
+});
+
 /** Myrsine (מריסיניה): a thin upright shoot, small round leaves set sparsely. */
 const myrsineSprig = branchy({
   shoots: 2,
@@ -1108,6 +1163,41 @@ const schinusSprig: SprigBuilder = (m, o0, dir, up, len, rnd) => {
     pinnaeAlong(m, rachis, up, { pairs: 9, t0: 0.08, size: () => rl * 0.2, ratio: 0.13, angle: 0.95, shape: "lance", fold: 0.15, droop: 0.35, rows: 3, tip: rl * 0.2, dark: 0.55, light: 0.95 }, rnd);
   }
 };
+
+/** Schinus HANGING (a structured stem that leans past HANG_FROM_DEG): the branch as it falls over a vase's
+ *  lip, its leaves dropping round it into a curtain. The mesh is built standing, then arched `bend` and
+ *  leaned `lean` by the instance, so "down" is worked out in the branch's own frame at each height:
+ *  `schinusSprig`'s leaves droop toward the FOOT, and a branch turned over held them out sideways. */
+export function schinusHanging(len: number, rnd: () => number, lean: number, bend: number): StemMesh {
+  const st: StemMesh = { heads: emptyMesh(), green: emptyMesh() };
+  const m = st.green;
+  const sway = rnd() * 6;
+  const main = arc([0, 0, 0], Z, X, len * 0.9, 0, 0, 10, (t) => [len * 0.02 * Math.sin(3 * t + sway) * t, len * 0.02 * Math.cos(2 * t + sway) * t, 0]);
+  tubeInto(m, main, Math.max(0.9, len * 0.005), 0.5, 0.5, 4);
+  const rl0 = Math.min(165, len * 0.36);
+  // A leaf every 3 cm, at most 13 (26, every 2 cm, cost 8,764 triangles at 65 cm, twice the standing
+  // branch, at every distance — PR #172 review); they still meet into a curtain.
+  const n = Math.max(6, Math.min(13, Math.round(len / 30)));
+  for (let k = 0; k < n; k++) {
+    const t = 0.1 + 0.9 * (k / (n - 1));
+    const { p } = along(main, t);
+    const a = ((lean + bend * t * 0.9) * Math.PI) / 180;
+    const down: V3 = [0, Math.sin(a), -Math.cos(a)];
+    const [u, v] = across(down, Z);
+    const az = k * GOLDEN + 0.4 * rnd();
+    const out = add(mul(u, Math.cos(az)), mul(v, Math.sin(az)));
+    const rl = rl0 * (0.8 + 0.35 * rnd()) * (1 - 0.35 * t);
+    // Out of the branch, then falling: each step a little nearer plumb.
+    const rachis: V3[] = [p];
+    for (let i = 0; i < 5; i++) {
+      const f = i / 4;
+      rachis.push(add(rachis[i], mul(unit(add(mul(out, 0.95 * (1 - f) + 0.12), mul(down, 0.35 + f))), rl / 5)));
+    }
+    tubeInto(m, rachis, 0.5, 0.3, 0.5, 3);
+    pinnaeAlong(m, rachis, out, { pairs: 9, t0: 0.12, size: (q) => rl * (0.3 - 0.1 * q), ratio: 0.13, angle: 0.62, shape: "lance", fold: 0.15, droop: 0.3, rows: 3, tip: rl * 0.24, dark: 0.55, light: 1 }, rnd);
+  }
+  return st;
+}
 
 /** Dusty miller (סביון מאפיר): a bunch of silver felted leaves, broad and deeply lobed, rippled. Its lobes
  *  are leaflets off a strip of blade, as a philodendron's (cut out of one grid they read as paper bags on
@@ -1393,6 +1483,7 @@ export const SPRIGS_3: Readonly<Record<string, SprigBuilder>> = {
   thuja: thujaSprig,
   kochia: kochiaSprig,
   ligustrum: ligustrumSprig,
+  "ligustrum-ripe": ligustrumRipe({ berries: 7, maxR: 3.8, wide: 0.27 }),
   myrsine: myrsineSprig,
   nandina: nandinaSprig,
   schinus: schinusSprig,
@@ -1419,6 +1510,7 @@ export const ACCENTS_3: Readonly<Record<string, string>> = {
   basil: "#5a1a2e",
   olive: "#6f6a58",
   ligustrum: "#c9d39b",
+  "ligustrum-ripe": "#2b2233",
   myrsine: "#6b4a3a",
   nandina: "#c0582f",
   salix: "#8a6748",
@@ -1467,6 +1559,7 @@ export const STEMS_3: Readonly<Record<string, StemBuilder>> = {
   thuja: upright(thujaSprig, { sides: 1 }),
   kochia: upright(kochiaSprig, { lean: 0.02 }),
   ligustrum: upright(ligustrumSprig, { sides: 1 }),
+  "ligustrum-ripe": upright(ligustrumRipe({ berries: 18, maxR: 4.4, wide: 0.23 }), { sides: 1 }),
   myrsine: upright(myrsineSprig),
   nandina: upright(nandinaSprig, { sides: 2, side: 0.85, from: 0 }),
   schinus: upright(schinusSprig, { sides: 1 }),
