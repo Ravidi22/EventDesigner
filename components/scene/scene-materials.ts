@@ -38,6 +38,7 @@ import { LATTICE_BAR_MM, LINEN_THREAD_MM, TWILL_PERIOD, darkerOf, patternAngle, 
 import type { BodyNode, MaterialRef, SceneTexture } from "@/lib/scene/types";
 import { LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
 import { glassMaterialOf, glassOrderOf, insideWritesDepth, sheetGlass } from "./glass-materials";
+import { GRAIN_ROUGHNESS, grainTexture } from "./timber-grain";
 
 /** A contact shadow's polygon offset: in front of the highest-ranked floor surface. */
 const CONTACT_OFFSET = polygonOffsetOf(MAX_SURFACE_RANK + 2);
@@ -1086,6 +1087,7 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
     if (finish.metalness !== undefined) mat.metalness = finish.metalness;
     if (finish.env !== undefined) mat.envMapIntensity = finish.env;
   }
+  if (ref.grain && ref.texture === "timber") mat.roughness = GRAIN_ROUGHNESS[ref.grain];
   // The finish's shine (מט · סאטן · מבריק) over the kind's roughness and a texture's own finish —
   // only when it says one, and never on a kind that is its own finish (water, a lit surface, an LED's
   // face, cut crystal — ./scene-rules.ts shineApplies); absent = both as they were.
@@ -1588,10 +1590,12 @@ export class MaterialCache {
       return t;
     }
     if (!ref.texture) return null;
-    const key = `tex:${ref.texture}:${ref.colour}`;
+    // A timber's finish (MaterialRef.grain) is a canvas of its own (./timber-grain.ts).
+    const grain = ref.texture === "timber" ? ref.grain : undefined;
+    const key = `tex:${ref.texture}:${ref.colour}${grain ? `:${grain}` : ""}`;
     const hit = this.textures.get(key);
     if (hit) return hit;
-    const t = patternTexture(ref.texture, ref.colour, this.anisotropy);
+    const t = grain ? grainTexture(grain, ref.colour, this.anisotropy) : patternTexture(ref.texture, ref.colour, this.anisotropy);
     if (t) this.textures.set(key, t);
     return t;
   }
