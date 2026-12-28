@@ -2106,23 +2106,51 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         return b;
       }
 
-      if (variant === "star-rings" || variant === "spike-skirt") {
-        // 34912 geometric 3 rotated zigzag star rings / 34914 vertical rod cylinder splitting into spiky sunburst skirt + inner fringe
+      if (variant === "spike-skirt") {
+        // 34914 (Sami 141) — gold rods from a top ring, out over a rounded shoulder, down the widest part,
+        // then in to a narrow waist low on the lamp; at the waist a sunburst of spikes rising OUTWARD and UP,
+        // and below it a narrow bundle of straight rods. Wave 1g (2026-12-28, Ravid: "the middle part should
+        // face up and not down, and should be narrow in the bottom part"), measured on the photo with the
+        // spike span as the 750 mm diameter: top ring r 0.45R, shoulder 0.55R at 0.07 down, widest 0.57R
+        // from 0.3 to 0.55 down, waist 0.28R at 0.8 down; spike tips at R, 0.66–0.76 down (about 20° up);
+        // the bottom rods r 0.3R from 0.74 down to the foot; the bulb at 0.58 down.
         const nRods = 36;
         const topZ = H * 0.94;
-        const midZ = variant === "star-rings" ? H * 0.46 : H * 0.34;
+        const footZ = H * 0.02;
+        const zAt = (f: number) => topZ - f * (topZ - footZ);
+        const body: [number, number][] = [[0.45, 0], [0.55, 0.07], [0.57, 0.3], [0.57, 0.55], [0.28, 0.8]];
+        b.parts.push(tagged("frame", torus(R * 0.45, 5, vec3(0, 0, topZ), GOLD_M, { segments: 32 })));
+        b.parts.push(tagged("frame", torus(R * 0.28, 5, vec3(0, 0, zAt(0.8)), GOLD_M, { segments: 24 })));
+        for (let i = 0; i < nRods; i++) {
+          const a = rad(i * (360 / nRods));
+          const ca = Math.cos(a);
+          const sa = Math.sin(a);
+          const at = ([r, f]: [number, number]) => vec3(R * r * ca, R * r * sa, zAt(f));
+          for (let k = 1; k < body.length; k++) b.parts.push(tagged("globes", rod(at(body[k - 1]), at(body[k]), 3, GOLD_M, 5)));
+          // The spikes, each a little higher or lower at its tip, so the sunburst reads as a fan.
+          const tipF = 0.66 + ((i * 7) % 3) * 0.05;
+          const a2 = a + rad(180 / nRods);
+          b.parts.push(tagged("globes", rod(vec3(R * 0.28 * Math.cos(a2), R * 0.28 * Math.sin(a2), zAt(0.81)), vec3(R * Math.cos(a2), R * Math.sin(a2), zAt(tipF)), 3.2, GOLD_M, 5)));
+          b.parts.push(tagged("globes", rod(at([0.3, 0.74]), at([0.3, 1]), 3, GOLD_M, 5)));
+        }
+        addEdisonBulb(b, 0, 0, zAt(0.5), clamp(R * 0.18, 36, 56), GOLD_M, true);
+        addChain(b, topZ, ctx.chainMm, GOLD_M, 5);
+        return b;
+      }
+
+      if (variant === "star-rings") {
+        // 34912 geometric 3 rotated zigzag star rings
+        const nRods = 36;
+        const topZ = H * 0.94;
+        const midZ = H * 0.46;
         b.parts.push(tagged("frame", torus(R * 0.56, 6, vec3(0, 0, topZ), GOLD_M, { segments: 32 })));
         for (let i = 0; i < nRods; i++) {
           const a = rad(i * (360 / nRods));
           const ca = Math.cos(a);
           const sa = Math.sin(a);
           b.parts.push(tagged("globes", rod(vec3(R * 0.56 * ca, R * 0.56 * sa, topZ), vec3(R * 0.44 * ca, R * 0.44 * sa, H * 0.08), 3, GOLD_M, 5)));
-          if (variant === "spike-skirt") {
-            // Outer spikes flaring outward to sharp free tips
-            b.parts.push(tagged("globes", rod(vec3(R * 0.46 * ca, R * 0.46 * sa, midZ + 60), vec3(R * 1.02 * ca, R * 1.02 * sa, midZ - 55), 3.2, GOLD_M, 5)));
-          }
         }
-        if (variant === "star-rings") {
+        {
           // 3 stacked rotated 10-point zigzag wire star rings around mid-body
           for (let layer = 0; layer < 3; layer++) {
             const lz = midZ + (layer - 1) * H * 0.1;
