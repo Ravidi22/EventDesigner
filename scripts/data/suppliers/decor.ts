@@ -560,6 +560,19 @@ const CP = {
 /** NEW YORK's festoon chains (076, 078): nine 10 mm octagons and a 30 mm pear, ≈147 mm (batch C makes
  *  them eight a cup, long and short in turn). */
 const NY_STRAND = { run: [{ stone: { shape: "octagon" as const, sizeMm: 10 }, count: 9 }], end: { shape: "pear" as const, sizeMm: 30 }, gapMm: 3 };
+/** NEW YORK 9's chains (078, Ravid 2026-12-28: "the hanging stones are not like this"), off the photograph
+ *  at 1.667 px/mm: six 9 mm octagon links, a 28 mm pear, two 10 mm octagons and a 30 mm pear, ≈159 mm;
+ *  every second one is short (`shortShare` 0.6: five links and the pear, ≈90 mm). Eight round each
+ *  bobeche, from its rim. */
+const NY9_STRAND = {
+  run: [
+    { stone: { shape: "octagon" as const, sizeMm: 9 }, count: 6 },
+    { stone: { shape: "pear" as const, sizeMm: 28 }, count: 1 },
+    { stone: { shape: "octagon" as const, sizeMm: 10 }, count: 2 },
+  ],
+  end: { shape: "pear" as const, sizeMm: 30 },
+  gapMm: 3,
+};
 
 const CLEAR = "#EEF3F6";
 const clear = (sku: string, material?: MaterialName): ShadeDef => ({
@@ -823,9 +836,15 @@ const RIB = { key: "ribbed", name: "פסים", swatch: CLEAR, material: "glass-c
 const GREY = { key: "grey", name: "אפור", swatch: "#6E7277", material: "glass-tinted" as MaterialName };
 const HONEY = { key: "honey", name: "דבש", swatch: "#C9A15A", material: "glass-tinted" as MaterialName };
 
+/** MIAMI's coloured tapers (075, Ravid 2026-12-28: "keep the colourful candles"), one a cup in the order the
+ *  tiered piece builds them: the lower ring from −60° round by 60° (+y toward the camera: back right, right,
+ *  front right, front left, left, back left), the upper ring the same, then the crown — as photographed:
+ *  low taupe, peach, sage, brick, green, black; high grey-brown (hidden), black, brick, rose, aubergine,
+ *  navy; the crown taupe. */
 const MIAMI_TAPERS = [
-  "#3e5641", "#5c2733", "#b87a74", "#243b55", "#9d8370", "#2f2c2b",
-  "#a68472", "#2f2c2b", "#7a3040", "#c49a89", "#4f6d5a", "#6e5c55", "#c89d7c",
+  "#a68472", "#c89d7c", "#8a9486", "#7a3040", "#3e5641", "#2f2c2b",
+  "#6e5c55", "#2f2c2b", "#7a3040", "#b87a74", "#5c2733", "#243b55",
+  "#9d8370",
 ];
 
 const products: ProductDef[] = [
@@ -987,6 +1006,11 @@ const products: ProductDef[] = [
       guardDiameterMm: 72,
       guardHeightMm: 195,
       drops: "full",
+      // The cut pan under each cup is ⌀ 90 in the photograph, its chains hung from its rim, long and
+      // short in turn, eight a pan (Ravid, 2026-12-28).
+      bobecheMm: 90,
+      dropsPer: 8,
+      shortShare: 0.6,
       armShape: "curve",
       bobeche: true,
       stemShare: 0.77,
@@ -999,7 +1023,7 @@ const products: ProductDef[] = [
     forms: {
       // Out of the hub over a hump, down into a deep dip below it, up to the cup (both tiers, scaled).
       arms: armForm(170, 67.5, [[22, 12], [43, 33], [60, 30], [85, 9], [105, -22], [122, -39], [140, -38], [155, -28], [166, -10], [170, 10], [170, 33]], [16, 14]),
-      drops: { strand: NY_STRAND },
+      drops: { strand: NY9_STRAND },
     },
   }),
   candelabrum({
