@@ -259,12 +259,12 @@ const FORM_VIEWS: Partial<Record<LampForm, (w: number, d: number, R: number, var
     const r = clamp(Math.min(w, d) * 0.32, 110, 165);
     return { foot: { ...on(bx), r: 140, ry: 140, block: true }, arms: [[on(bx), on(bx + L * 0.76)]], over: true, heads: [{ ...on(bx + L * 0.38), r }, { ...on(bx + L * 0.75), r }] };
   },
-  // A crook over one pierced globe.
+  // A T: one crossbar over the pole, a pierced globe from each end (Ravid's W1 note, 2026-12-28 —
+  // lib/scene/lamps.ts "moroccan-stand").
   "moroccan-stand": (w, d) => {
-    const L = Math.max(w, d, 900);
-    const bx = -L * 0.32;
-    const hx = L * 0.28;
-    return { foot: { ...on(bx), r: 180 }, arms: [[on(bx), on(hx)]], over: true, heads: [{ ...on(hx), r: clamp(Math.min(w, d) * 0.52, 130, 190) }] };
+    const r = clamp(d * 0.5, 130, 190);
+    const x = Math.max(w, 900) / 2 - r;
+    return { foot: { ...O, r: 180 }, arms: [[on(-x), on(x)]], over: true, heads: [{ ...on(-x), r }, { ...on(x), r }] };
   },
   // Two crooks off one post, a globe or a Tiffany lantern from each.
   "shepherd-twin": (_w, _d, R, variant) => {

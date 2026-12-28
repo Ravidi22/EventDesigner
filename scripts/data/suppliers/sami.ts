@@ -216,7 +216,7 @@ const BALUSTER_DRUM = { profile: [[0.45, 0], [0.45, 0.03], [0.2, 0.08], [0.28, 0
  *  longer ask for a candle of their own; the recipe's height-filling candles are the default now). */
 const BAROQUE = { candles: { kind: "taper", armShape: "s", drops: "full" }, profile: BALUSTER };
 
-type AuditEntry = Partial<Classified> & { fields?: Record<string, number | string>; pieces?: PieceLooksDef; lamp?: Record<string, unknown>; candles?: Record<string, unknown>; glass?: Record<string, unknown>; arrangement?: Record<string, unknown> };
+type AuditEntry = Partial<Classified> & { /** A fabric shade's top over its bottom as the PHOTOGRAPH shows it, over the supplier's figures (shadeTaper). */ taper?: number; fields?: Record<string, number | string>; pieces?: PieceLooksDef; lamp?: Record<string, unknown>; candles?: Record<string, unknown>; glass?: Record<string, unknown>; arrangement?: Record<string, unknown> };
 const AUDIT: Record<number, AuditEntry> = {
   // A cube pergola (four posts and beams, dressed on site) — a pergola, open on top; as "אחר" it
   // was a solid block 3 × 3 × 2.6 m the camera stood inside. Its posts meet the beams in WHITE
@@ -686,7 +686,8 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   15774: { lamp: { form: "antler-chandelier" } },
   16895: { lamp: { form: "floating-candle" } },
   16691: { lamp: { form: "victorian-lantern" } },
-  16693: { lamp: { form: "victorian-lantern", variant: "trio" } },
+  // A STAR of three arms, not a straight bar (Ravid's W1 note, 2026-12-28): 90 wide and ~80 deep on the plan.
+  16693: { size: { widthCm: 90, depthCm: 80, heightCm: 70 }, lamp: { form: "victorian-lantern", variant: "trio" } },
   34906: { lamp: { form: "fairy-curtain" } },
   34953: { lamp: { form: "crystal-mini-pendant" } },
   34926: { lamp: { form: "flower-ceiling-chand" } },
@@ -850,8 +851,11 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   // ── STANDARD FABRIC SHADES: BANDS, STRIPES, RIBS, PLEATS, DIFFUSERS & WARM GLOW ──────────────
   15726: { profile: [[1, 0], [1, 1]], lamp: { pleats: true, pleatDepth: 11, diffuser: true, glow: true, accentColour: "#FAF6EE" } },
   15683: { lamp: { pleats: true, pleatDepth: 5, bands: [{ z: 0, h: 0.13, colour: "#1F1F1F" }], glow: true, accentColour: "#F4E4CE" } },
-  16907: { lamp: { bands: [{ z: 0.22, h: 0.025, colour: "#FFFFFF" }, { z: 0.27, h: 0.025, colour: "#FFFFFF" }, { z: 0.32, h: 0.025, colour: "#FFFFFF" }], glow: true, accentColour: "#F2E2C8" } },
-  16908: { lamp: { bands: [{ z: 0.16, h: 0.025, colour: "#FFFFFF" }, { z: 0.22, h: 0.025, colour: "#FFFFFF" }], glow: true, accentColour: "#E8A662" } },
+  // Ravid's W1 notes (2026-12-28): the grey shade has TWO white lines, not three, and its shape is a
+  // little off — the photograph's top is ~0.75 of its bottom (the supplier's 30/45 drew 0.67), the two
+  // thin lines close together a fifth of the way up; the LARGE one has THREE lines, not two.
+  16907: { taper: 0.75, lamp: { bands: [{ z: 0.18, h: 0.014, colour: "#FFFFFF" }, { z: 0.21, h: 0.014, colour: "#FFFFFF" }], glow: true, accentColour: "#F2E2C8" } },
+  16908: { lamp: { bands: [{ z: 0.15, h: 0.01, colour: "#FFFFFF" }, { z: 0.175, h: 0.01, colour: "#FFFFFF" }, { z: 0.2, h: 0.01, colour: "#FFFFFF" }], glow: true, accentColour: "#E8A662" } },
   15765: { lamp: { ribs: { count: 10, colour: "#DFD4C0" }, glow: true, accentColour: "#FAF0DC" } },
   15596: { lamp: { ribs: { count: 8, colour: "#DCD4C4" }, bands: [{ z: 0.08, h: 0.03, colour: "#E8DEC8" }], glow: true, accentColour: "#FAF2E2" } },
   15593: { lamp: { glow: true, accentColour: "#F4CFC2" } },
@@ -972,7 +976,7 @@ function productOf(c0: Classified): ProductDef {
   // the supplier's bottom diameter to its top one — never the glass pendant's closed cone (a pointed
   // hat) or its closed cylinder (the audit of 2026-11-25).
   const fabricShade = pendant && c.material === "velvet" && (c.profile === "cone" || c.profile === "cylinder");
-  const taper = fabricShade ? (c.profile === "cylinder" ? 1 : (shadeTaper(src, c.look) ?? 0.72)) : undefined;
+  const taper = fabricShade ? (c.profile === "cylinder" ? 1 : (ov?.taper ?? shadeTaper(src, c.look) ?? 0.72)) : undefined;
   const revolve = bare
     ? /צינור/.test(c.look)
       ? PENDANT_GLASS.tube

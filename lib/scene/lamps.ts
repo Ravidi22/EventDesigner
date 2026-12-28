@@ -1529,8 +1529,9 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         }
         // Classic Victorian / Tuscan / Parisian / Single street-lamp post
         const plinthW = clamp(R * 0.65, 220, 440);
-        b.parts.push(tagged("base", box(plinthW, plinthW, h * 0.04, vec3(0, 0, 0), postM)));
-        b.parts.push(
+        if (variant === "") tuscanPostBody(b, h, plinthW, postM);
+        else b.parts.push(tagged("base", box(plinthW, plinthW, h * 0.04, vec3(0, 0, 0), postM)));
+        if (variant !== "") b.parts.push(
           tagged(
             "base",
             lathe(
@@ -1715,51 +1716,41 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
       }
 
       case "moroccan-stand": {
-        // 34988 מנורת רצפה מרוקאית — Tall brass pipe stand with curved crook arm hanging pierced gold Moroccan pumpkin globe lantern on chain
-        const L = Math.max(w, d, 900);
-        const baseX = -L * 0.32;
-        const headX = L * 0.28;
-        b.parts.push(tagged("base", cyl(180, 26, vec3(baseX, 0, 0), brassM, 150, 32)));
+        // 34988 מנורת רצפה מרוקאית — Ravid's W1 note (2026-12-28): "it is like a T every stand have 2 in each
+        // side, and the element itself doesnt have the same pattern - עיטורים". A brass pole on its round
+        // foot, ONE crossbar over its top drooping to a crook at each end (one run, as double-empire's: a
+        // lantern tied to each end, f 0 and f 1), and from each a pierced Moroccan lantern in its own
+        // ornament (moroccanLantern): a wave of light round its belly, medallions above and below it, a
+        // turned stem over it and a long tail under it. The plan draws the same T (plan-draw.ts).
+        const L = Math.max(w, 900);
+        const lanR = clamp(d * 0.5, 130, 190);
+        const span = L / 2 - lanR;
+        b.parts.push(tagged("base", cyl(180, 26, vec3(0, 0, 0), brassM, 150, 32)));
+        b.parts.push(tagged("stem", cyl(14, h * 0.88 - 26, vec3(0, 0, 26), brassM, 12, 14)));
+        b.parts.push(tagged("finial", lathe([{ r: 16, z: 0 }, { r: 22, z: 18 }, { r: 4, z: 52 }], vec3(0, 0, h * 0.94), brassM)));
         asArm(b, "0", () =>
           b.parts.push(
             tagged(
               "arm",
               tube(
                 [
-                  vec3(baseX, 0, 26),
-                  vec3(baseX, 0, h * 0.8),
-                  vec3(baseX + L * 0.14, 0, h * 0.96),
-                  vec3(headX - 40, 0, h * 0.99),
-                  vec3(headX, 0, h * 0.92),
+                  vec3(-span, 0, h * 0.93),
+                  vec3(-span * 0.92, 0, h * 0.975),
+                  vec3(-span * 0.55, 0, h * 0.99),
+                  vec3(0, 0, h * 0.965),
+                  vec3(span * 0.55, 0, h * 0.99),
+                  vec3(span * 0.92, 0, h * 0.975),
+                  vec3(span, 0, h * 0.93),
                 ],
-                13,
+                11,
                 vec3(0, 0, 0),
                 brassM,
-                { radialSegments: 10, tubularSegments: 28 },
+                { radialSegments: 10, tubularSegments: 36 },
               ),
             ),
           ),
         );
-        // Short hanging chain + pierced gold Moroccan lantern globe + onion crown & drop finial
-        const lanR = clamp(Math.min(w, d) * 0.52, 130, 190);
-        const lanCZ = h * 0.92 - 140 - lanR;
-        onArm(b, "0", () => {
-          b.parts.push(tagged("arm", cyl(4, 130, vec3(headX, 0, lanCZ + lanR + 20), brassM, 4, 6)));
-          const piercedM: MaterialRef = { colour: "#c9a24a", kind: "metal", pattern: { kind: "dots", colours: ["#c9a24a", "#ffb84d"], dotMm: 6, gapMm: 8 } };
-          b.parts.push(
-            tagged("shade.outside", {
-              shape: "lathe",
-              profile: sphereProfile(lanR),
-              at: vec3(headX, 0, lanCZ - lanR),
-              segments: 32,
-              material: piercedM,
-              relief: { kind: "ribbed", count: 16, depthMm: 5 },
-            }),
-          );
-          b.parts.push(tagged("finial", lathe([{ r: lanR * 0.35, z: 0 }, { r: lanR * 0.22, z: 32 }, { r: 4, z: 68 }], vec3(headX, 0, lanCZ + lanR * 0.92), brassM)));
-          b.parts.push(tagged("finial", lathe([{ r: 2, z: 0 }, { r: 16, z: 32 }, { r: lanR * 0.25, z: 60 }], vec3(headX, 0, lanCZ - lanR - 55), brassM)));
-          b.emitters.push({ at: vec3(headX, 0, lanCZ), radiusMm: lanR * 1.1, colour: ENVELOPE.bulb, strength: 1.1 });
-        });
+        for (const sx of [-1, 1]) onArm(b, "0", () => moroccanLantern(b, sx * span, 0, h * 0.93, lanR), sx < 0 ? 0 : 1);
         return b;
       }
 
@@ -2745,4 +2736,104 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
   const top = shadePts[shadePts.length - 1];
   if (heads === 1 && !spec?.bare && top.r > 0.05) b.parts.push(tagged("finial", sphere(R * 0.07, vec3(0, 0, h + mount), look.finial)));
   return b;
+}
+
+/** A pierced Moroccan lantern hanging from `topZ` (34988 — Ravid's W1 note, 2026-12-28: "the element
+ *  itself doesnt have the same pattern - עיטורים"), `R` its globe's radius, as the photograph draws it:
+ *  a short hook, a turned beaded stem, a low dotted dome, the globe — antique brass pierced all over
+ *  with points of light, a WAVE of light round its belly, a ring medallion over each trough and under
+ *  each crest, a lighter dotted rim band under it — then a small pierced bowl and a long turned tail. */
+function moroccanLantern(b: ItemBuild, cx: number, cy: number, topZ: number, R: number): void {
+  const metal = "#7a5a2c";
+  const glowC = "#ffd27a";
+  const brass: MaterialRef = metalMaterial(metal);
+  const pierced: MaterialRef = { colour: metal, kind: "metal", pattern: { kind: "dots", colours: [metal, glowC], dotMm: 5, gapMm: 7 } };
+  const lightM: MaterialRef = { colour: glowC, kind: "emissive", opacity: 0.95 };
+  const hook = 50;
+  const stemH = R * 0.95;
+  const domeH = R * 0.32;
+  const globeH = R * 1.7;
+  const bowlH = R * 0.42;
+  const tailH = R * 1.05;
+  let z = topZ - hook;
+  b.parts.push(tagged("arm", cyl(4, hook, vec3(cx, cy, z), brass, 4, 6)));
+  // The turned, beaded stem
+  z -= stemH;
+  b.parts.push(tagged("finial", lathe([{ r: R * 0.22, z: 0 }, { r: R * 0.16, z: stemH * 0.12 }, { r: R * 0.13, z: stemH * 0.3 }, { r: R * 0.17, z: stemH * 0.4 }, { r: R * 0.1, z: stemH * 0.52 }, { r: R * 0.14, z: stemH * 0.62 }, { r: R * 0.08, z: stemH * 0.76 }, { r: R * 0.11, z: stemH * 0.86 }, { r: 6, z: stemH }], vec3(cx, cy, z), brass)));
+  // The low dome over the globe
+  z -= domeH;
+  b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R * 0.8, z: 0 }, { r: R * 0.62, z: domeH * 0.55 }, { r: R * 0.24, z: domeH }], at: vec3(cx, cy, z), segments: 32, material: pierced }));
+  b.parts.push(tagged("trim", { shape: "torus", r: R * 0.8, tube: 5, at: vec3(cx, cy, z), segments: 32, material: lightM }));
+  // The globe: a sphere a little squat, widest just below its middle
+  z -= globeH;
+  const gz = z;
+  const prof = Array.from({ length: 17 }, (_, i) => {
+    const t = i / 16;
+    const a = -Math.PI / 2 + t * Math.PI;
+    return { r: Math.max(R * 0.5, R * Math.cos(a)), z: globeH * (0.5 + 0.5 * Math.sin(a)) };
+  });
+  b.parts.push(tagged("shade.outside", { shape: "lathe", profile: prof, at: vec3(cx, cy, gz), segments: 40, material: pierced }));
+  const rAt = (zz: number) => {
+    const s = clamp((zz / globeH) * 2 - 1, -1, 1);
+    return Math.max(R * 0.5, R * Math.sqrt(1 - s * s));
+  };
+  // The wave of light round the belly: six crests
+  const waves = 6;
+  const amp = globeH * 0.1;
+  const zc = globeH * 0.5;
+  const wave: Vec3[] = [];
+  const N = 96;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    const zz = zc + amp * Math.sin(a * waves);
+    const rr = rAt(zz) + 3;
+    wave.push(vec3(cx + rr * Math.cos(a), cy + rr * Math.sin(a), gz + zz));
+  }
+  b.parts.push(tagged("trim", tube(wave, 6, vec3(0, 0, 0), lightM, { closed: true, radialSegments: 5, tubularSegments: N })));
+  // A ring medallion over each trough and under each crest
+  for (let k = 0; k < waves * 2; k++) {
+    const a = ((k + 0.5) / (waves * 2)) * Math.PI * 2;
+    const crest = Math.sin(a * waves) > 0;
+    const zz = crest ? zc - amp * 1.55 : zc + amp * 1.55;
+    const rr = rAt(zz) + 2;
+    b.parts.push(tagged("trim", { shape: "torus", r: R * 0.13, tube: 3.5, at: vec3(cx + rr * Math.cos(a), cy + rr * Math.sin(a), gz + zz), segments: 16, rotDeg: (a * 180) / Math.PI + 90, tiltDeg: 90, material: lightM }));
+  }
+  // The lighter dotted rim band under the globe
+  const bandZ = globeH * 0.16;
+  b.parts.push(tagged("trim", { shape: "torus", r: rAt(bandZ) + 2, tube: 5, at: vec3(cx, cy, gz + bandZ), segments: 36, material: lightM }));
+  // The small pierced bowl under it, and the long turned tail
+  z -= bowlH;
+  b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R * 0.2, z: 0 }, { r: R * 0.5, z: bowlH * 0.6 }, { r: R * 0.52, z: bowlH }], at: vec3(cx, cy, z), segments: 28, material: pierced }));
+  z -= tailH;
+  b.parts.push(tagged("finial", lathe([{ r: 3, z: 0 }, { r: R * 0.07, z: tailH * 0.18 }, { r: R * 0.12, z: tailH * 0.32 }, { r: R * 0.07, z: tailH * 0.46 }, { r: R * 0.13, z: tailH * 0.62 }, { r: R * 0.09, z: tailH * 0.78 }, { r: R * 0.2, z: tailH }], vec3(cx, cy, z), brass)));
+  b.emitters.push({ at: vec3(cx, cy, gz + globeH * 0.5), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.1 });
+}
+
+/** 15742 פנס רחוב טוסקני's post (Ravid's W1 note, 2026-12-28: "it is ok - just need to be more exact on
+ *  the body"), as the photograph draws it from the floor up: a wide THIN square floor plate, a short
+ *  square socket (the plate is the plan's foot, plinthW), a thick fluted lower column between turned collars to about a third of the height, a
+ *  slim upper post with a collar at its middle, two black street signs crossed on it under the lanterns,
+ *  and the turned cap the arms leave from (capZ = 0.8 h, the lanterns and arms as before). */
+function tuscanPostBody(b: ItemBuild, h: number, plate: number, postM: MaterialRef): void {
+  b.parts.push(tagged("base", box(plate, plate, 26, vec3(0, 0, 0), postM)));
+  b.parts.push(tagged("base", box(150, 150, 70, vec3(0, 0, 26), postM)));
+  const lowTop = h * 0.34;
+  // The thick fluted lower column between its turned collars
+  b.parts.push(tagged("base", lathe([{ r: 62, z: 96 }, { r: 70, z: 112 }, { r: 52, z: 132 }, { r: 50, z: 150 }], vec3(0, 0, 0), postM)));
+  b.parts.push(tagged("base", { shape: "lathe", profile: [{ r: 50, z: 150 }, { r: 46, z: lowTop - 40 }], at: vec3(0, 0, 0), segments: 24, material: postM, relief: { kind: "fluted", count: 12, depthMm: 5 } }));
+  b.parts.push(tagged("base", lathe([{ r: 46, z: lowTop - 40 }, { r: 58, z: lowTop - 22 }, { r: 40, z: lowTop }, { r: 30, z: lowTop + 20 }], vec3(0, 0, 0), postM)));
+  // The slim upper post, a collar at its middle, a turned cap under the arms
+  b.parts.push(tagged("base", cyl(30, h * 0.76 - lowTop - 20, vec3(0, 0, lowTop + 20), postM, 26, 16)));
+  b.parts.push(tagged("base", lathe([{ r: 30, z: 0 }, { r: 42, z: 16 }, { r: 30, z: 32 }], vec3(0, 0, h * 0.5), postM)));
+  b.parts.push(tagged("base", lathe([{ r: 26, z: h * 0.76 }, { r: 44, z: h * 0.79 }, { r: 30, z: h * 0.81 }, { r: 22, z: h * 0.82 }], vec3(0, 0, 0), postM)));
+  // Two street signs crossed on the post: black plates with a thin white rule along each long edge
+  const signZ = h * 0.66;
+  const whiteM: MaterialRef = { colour: "#f2f0ec", kind: "matte" };
+  for (const along of ["x", "y"] as const) {
+    const z = along === "x" ? signZ : signZ - 120;
+    const [sw, sd] = along === "x" ? [420, 10] : [10, 420];
+    const [ox, oy] = along === "x" ? [sw / 2 - 10, 0] : [0, sd / 2 - 10];
+    b.parts.push(tagged("base", box(sw, sd, 100, vec3(ox, oy, z), postM)));
+    for (const ez of [z + 10, z + 86]) b.parts.push(tagged("base", box(along === "x" ? sw - 24 : sd + 2, along === "x" ? sd + 2 : sd - 24, 4, vec3(ox, oy, ez), whiteM)));
+  }
 }
