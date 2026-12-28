@@ -12,7 +12,8 @@ import { inCatalog } from "./catalog-scope";
 import { EDITOR_ONLY_CATEGORIES, categoryFor, changedKeys, changedProduct, editRefusal, meaningfulChanges, newProductFrom, simpleLook, type Built, type InputContext } from "./product-input";
 import { limitKey, spendInOrder } from "./rate-limit";
 import { designView, polygonAreaMm2, zoneBoxes } from "./event-view";
-import { nextNumbers, planMeasures, type MeasuresInput } from "./tools-design";
+import { dressPlacement, spreadLimit, nextNumbers, planMeasures, type MeasuresInput } from "./tools-design";
+import { apply } from "@/lib/design-document/actions";
 import { applied } from "./design-change";
 import { FIXTURE_PRODUCTS } from "@/lib/scene/fixture";
 import { changedEvent, changedSetupDay, newEventFrom, type PlaceContext } from "./event-input";
@@ -495,6 +496,30 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   }
   assert(asyncRefused, "inCatalog refuses an async function");
   assert(inCatalog([], () => 7) === 7, "…and runs a synchronous one");
+}
+
+// dress_tables lays MANY of one thing per table (EVE-210): a quantity with a layout is a spread — one
+// placement per table, its own seed there — and a table already wearing the item takes the new count.
+{
+  const plain = dressPlacement("vase-1", { quantity: 3 });
+  assert(plain.quantity === 3 && !plain.spread, "dress_tables: a quantity without a layout is a count on one spot, as before");
+  const groups = dressPlacement("vase-1", { quantity: 16, layout: "groups" });
+  assert(groups.quantity === 16 && groups.spread?.kind === "groups" && groups.spread.groupSize === 4, "…with layout groups, sixteen in fours (the default group)");
+  assert(dressPlacement("vase-1", { quantity: 50, layout: "scatter" }).quantity === 48 && dressPlacement("vase-1", { quantity: 6, layout: "groups", groupSize: 3 }).spread?.groupSize === 3, "…a spread holds to 48, and takes its group size");
+  assert(!!spreadLimit({ quantity: 50, layout: "scatter" }, "טקילה")?.includes("48") && spreadLimit({ quantity: 48, layout: "groups" }, "טקילה") === null && spreadLimit({ quantity: 50 }, "טקילה") === null, "…but asked for more than 48 with a layout, dress_tables says the limit rather than laying fewer (review #197, 5)");
+  const tables = [1, 2].map((n) => ({ id: `t${n}`, number: n, type: "round" as const, position: { x: n * 3000, y: 0 }, rotation: 0, diameterMm: 1800, seats: 10 }));
+  const doc0 = { tables, placements: [{ id: "old", variantId: "vase-1", layer: "table" as const, tableId: "t1", quantity: 1, position: { x: 0, y: 0 }, rotation: 0, scale: 1 }, { id: "old2", variantId: "vase-1", layer: "table" as const, tableId: "t1", quantity: 1, position: { x: 0, y: 0 }, rotation: 0, scale: 1 }] } as unknown as DesignDocumentContent;
+  // The area (EVE-210): 20 cm unless asked; asked, in whole cm within 0-100; never without a layout.
+  assert(dressPlacement("vase-1", { quantity: 8, layout: "scatter" }).spread?.edgeMm === 200 && dressPlacement("vase-1", { quantity: 8, layout: "line", edgeCm: 35 }).spread?.edgeMm === 350 && dressPlacement("vase-1", { quantity: 8, layout: "line", edgeCm: 0 }).spread?.edgeMm === 0, "dress_tables: a spread keeps to an area 20 cm in, or the edgeCm asked (0 too)");
+  assert(!!spreadLimit({ quantity: 3, edgeCm: 20 }, "טקילה")?.includes("layout") && !!spreadLimit({ quantity: 3, layout: "scatter", edgeCm: 101 }, "טקילה") && !!spreadLimit({ quantity: 3, layout: "scatter", edgeCm: 2.5 }, "טקילה") && spreadLimit({ quantity: 3, layout: "scatter", edgeCm: 100 }, "טקילה") === null, "…an edgeCm without a layout, past 100 or not whole is refused with why");
+  const doc1 = apply(doc0, { type: "applyToTables", tableIds: ["t1", "t2"], placement: dressPlacement("vase-1", { quantity: 16, layout: "scatter" }), replaces: ["vase-1"] });
+  const on = (t: string) => doc1.placements.filter((p) => p.tableId === t);
+  assert(on("t1").length === 1 && on("t1")[0].id === "old" && on("t1")[0].quantity === 16 && on("t1")[0].spread?.kind === "scatter", "a table already wearing it takes the count and the layout, and keeps one of it");
+  assert(on("t2").length === 1 && on("t2")[0].quantity === 16 && on("t2")[0].id !== "old", "a bare table gets its own placement — its own id, so its own scatter");
+  const desc = readFileSync(join(process.cwd(), "lib/mcp/tools-design.ts"), "utf8");
+  assert(/const tooMany = spreadLimit\(it, product\.name\);\s*if \(tooMany\) return \{ error: tooMany \};/.test(desc), "…and planDress asks spreadLimit before laying anything");
+  assert(/layout - line .*groups .*scatter/.test(desc) && /every table gets its OWN arrangement/.test(desc), "dress_tables' instruction text says how to ask for a line, groups or a scatter");
+  assert(/in groups or scattered/.test(serverInstructions(toolsFor(allScopes, "studio"))), "…and so do the server's instructions");
 }
 
 void limitsInOrder().then(() => console.log("mcp tools self-check passed"));
