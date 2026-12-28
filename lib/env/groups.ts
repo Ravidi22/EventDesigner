@@ -57,6 +57,7 @@ export const KNOWN_VARIABLES = [
   "APP_URL",
   ...EMAIL,
   ...FILES,
+  "R2_PRIVATE_BUCKET",
   "R2_JURISDICTION",
   "NEXT_PUBLIC_R2_RETIRED_URLS",
   ...GOOGLE,
@@ -123,6 +124,13 @@ export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] 
   else if (production && publicBase.hostname.endsWith(".r2.dev")) {
     say("files", "warn", "NEXT_PUBLIC_R2_PUBLIC_URL is the bucket's r2.dev address - rate-limited and uncached; move to the media domain (EVE-92)");
   } else say("files", "ok", "R2 (five variables)");
+
+  // The bucket with no public address, for signatures (EVE-55, lib/files/driver.ts).
+  const vault = cleanEnv(env.R2_PRIVATE_BUCKET);
+  if (vault && filesMissing.length) say("private-files", "error", "R2_PRIVATE_BUCKET is set but file storage is not - it does nothing without the five R2 variables");
+  else if (vault && vault === cleanEnv(env.R2_BUCKET)) say("private-files", "error", "R2_PRIVATE_BUCKET names the PUBLIC bucket - signatures stay readable by anyone with the address");
+  else if (vault) say("private-files", "ok", "R2_PRIVATE_BUCKET");
+  else say("private-files", production ? "warn" : "off", "no private bucket (R2_PRIVATE_BUCKET) - signatures are in the public one, and an old address of theirs still opens (docs/runbooks/private-files.md)");
 
   const retiredRaw = (env.NEXT_PUBLIC_R2_RETIRED_URLS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   if (retiredRaw.length) {

@@ -103,6 +103,8 @@ async function main() {
     if (s instanceof Error) throw s;
     return s;
   };
+  /** A private file's link that expires (EVE-55), to the file the row names. */
+  const isLinkTo = (link: unknown, stored: string) => typeof link === "string" && /\?e=\d+&s=.{43}$/.test(link) && link.startsWith(`${stored}?`);
   const said = (out: unknown) => (out instanceof Error ? `threw: ${out.message}` : JSON.stringify(out));
 
   // People from here, never the script's business: it would answer as an owner for everyone.
@@ -139,16 +141,21 @@ async function main() {
     const stray = upload("logo");
     await owner(() => saveSettings({ ...now, logoUrl: stray.url, signatureUrl: stray.url }));
     now = await row();
-    check("a picture handed to the row's save is ignored", now.logoUrl === logo1.url && now.signatureUrl === signature0.url, said(now));
+    check("a picture handed to the row's save is ignored", now.logoUrl === logo1.url && isLinkTo(now.signatureUrl, signature0.url), said(now));
     rmSync(stray.path, { force: true });
 
     console.log("\n- the signature, the same way -");
     const signature1 = upload("signature");
     const signed = await owner(() => saveLetterheadImage("signature", signature1.url));
-    check("the new signature is saved", signed === signature1.url, said(signed));
+    check("the new signature is saved, and answered as a link that expires", isLinkTo(signed, signature1.url), said(signed));
+    const [kept0] = await database.select({ url: studioSettings.signatureUrl }).from(studioSettings).where(eq(studioSettings.organizationId, ORG));
+    check("…the row holds the address without it", kept0?.url === signature1.url, kept0?.url ?? undefined);
+    const again = await owner(() => saveLetterheadImage("signature", typeof signed === "string" ? signed : null));
+    const [kept1] = await database.select({ url: studioSettings.signatureUrl }).from(studioSettings).where(eq(studioSettings.organizationId, ORG));
+    check("…and saving the link itself stores that address, and keeps the file", isLinkTo(again, signature1.url) && kept1?.url === signature1.url && existsSync(signature1.path), kept1?.url ?? undefined);
     await owner(() => saveSettings({ ...opened, ownerName: "שם לחתימה" }));
     now = await row();
-    check("…a row saved from the old copy keeps it, and its file", now.signatureUrl === signature1.url && existsSync(signature1.path), now.signatureUrl);
+    check("…a row saved from the old copy keeps it, and its file", isLinkTo(now.signatureUrl, signature1.url) && existsSync(signature1.path), now.signatureUrl);
     check("…the old signature's file is deleted", !existsSync(signature0.path));
     check("…and the logo is untouched by the signature", now.logoUrl === logo1.url, now.logoUrl);
 
