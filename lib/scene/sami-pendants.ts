@@ -2520,15 +2520,21 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         // Wave 1 2026-12-28 (Ravid: "the colour and the texture are off, should be פרנזים"): the photo's dusty
         // salmon-rose, not a candy pink; the band its dark brown bronze; and each curtain REAL FRINGE — fine
         // strands with a ragged hem (FringePattern), as CALMA's. Wave 1b ("more see-through + the bulb
-        // inside"): one sheer, glowing curtain each, and a small bulb hanging inside the upper one.
+        // inside"): one sheer, glowing curtain each, and a small bulb hanging inside the upper one. Wave 1c
+        // ("see the overlap", measured from the photo): the upper curtain's hem at 0.35 of the height hangs
+        // OVER the lower curtain, which hangs from its own thin bronze ring at 0.47 — the dark line the
+        // photo shows through the upper fringe — so the two overlap by 0.12 of the height.
         const bandH = H * 0.16;
         const bandZ = H - bandH;
-        b.parts.push(tagged("frame", lathe([{ r: R, z: 0 }, { r: R, z: bandH }], vec3(0, 0, bandZ), metalMaterial("#5e4232"), { segments: 44 })));
+        const bronzeM = metalMaterial("#5e4232");
+        b.parts.push(tagged("frame", lathe([{ r: R, z: 0 }, { r: R, z: bandH }], vec3(0, 0, bandZ), bronzeM, { segments: 44 })));
         const ring = (rr: number) => Array.from({ length: 49 }, (_, i) => ({ x: Math.sin((i / 48) * Math.PI * 2) * rr, y: Math.cos((i / 48) * Math.PI * 2) * rr }));
+        const lowerTop = H * 0.47;
         const curtains: [number, number, number][] = [
-          [R * 0.99, bandZ - H * 0.48, H * 0.48],
-          [R * 0.88, 0, H * 0.5],
+          [R * 0.99, H * 0.35, bandZ - H * 0.35],
+          [R * 0.88, 0, lowerTop],
         ];
+        b.parts.push(tagged("frame", torus(R * 0.88, 4, vec3(0, 0, lowerTop), bronzeM, { segments: 44 })));
         for (const [cr, cz, ch] of curtains) {
           const len = Math.round(ch);
           const sheer: MaterialRef = { colour: "#c98272", kind: "lit", twoSided: true, pattern: { kind: "fringe", lengthMm: len } };

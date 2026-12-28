@@ -750,7 +750,7 @@ const FRINGE_CANVAS = { w: 512, h: 1024 } as const;
  * A FRINGE (lib/scene/types.ts FringePattern; wave 1 2026-12-28 — Sami 377/376 CALMA and 053, Ravid:
  * "make real fringe — many fine hanging strands"): its colour map and its ALPHA map, one repeat
  * FRINGE_REPEAT_MM across and the ribbon's own length along, its hem at the bottom (v 0). Strands
- * FRINGE_STRAND_MM apart, each about three quarters of that wide and jittered, so clear gaps open
+ * FRINGE_STRAND_MM apart, each most of that wide and jittered, so narrow clear gaps open
  * between them — and here and there the strands part, a few millimetres of nothing, as a hanging
  * fringe parts (wave 1b, Ravid: "more see-through + the bulb inside"); each its own tone — lighter or
  * darker than the cloth — over clumps that swing lighter and darker
@@ -802,8 +802,8 @@ function fringeTextures(p: Extract<PatternIn, { kind: "fringe" }>, base: string,
   const TIP_MM = 4;
   for (let i = 0; i < n; i++) {
     const x = i * pitch + (rnd() - 0.5) * pitch * 0.5;
-    const sw = pitch * (0.6 + rnd() * 0.3);
-    if (parting(x) > 0.5 && rnd() < 0.6) continue;
+    const sw = pitch * (0.7 + rnd() * 0.3);
+    if (parting(x) > 0.6 && rnd() < 0.5) continue;
     const t = clump(x) * 0.22 + (rnd() - 0.5) * 0.24;
     const tone = t >= 0 ? tint(base, "#ffffff", t) : tint(base, "#000000", -t * 0.9);
     const end = 2 + (hem(x) + 1) * 0.5 * wander + rnd() * 16 + (rnd() < 0.12 ? rnd() * wander * 0.8 : 0);
