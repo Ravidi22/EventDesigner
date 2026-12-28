@@ -545,8 +545,12 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       // the cloth reads as woven linen from across the room and not as a smooth sheet; then the plain weave
       // over it, LINEN_THREAD_MM a thread, each thread a little lighter or darker, the dark gaps between,
       // slubs along the threads, and short dark and light fibres caught in it (the flecks of burlap). Every
-      // mark is drawn a repeat either side too, so the cloth runs on across the seams.
+      // mark is drawn a repeat either side too, so the cloth runs on across the seams. A FINE linen (a lamp
+      // band's burlap — Sami 034, third try: "the pattern is more light"; measured on the photo, a speckled
+      // cloth with no grid to be seen): its weave half as strong and thinner, and its texture specks a few
+      // millimetres across and twice the flecks. Every other linen draws exactly as before.
       const rnd = seeded(p.kind);
+      const fine = p.kind === "linen" && p.fine === true;
       const around = (draw: (dx: number, dy: number) => void) => {
         for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) draw(dx, dy);
       };
@@ -565,7 +569,7 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       }
       const n = Math.round(w / LINEN_THREAD_MM);
       const pitch = w / n;
-      const shade = () => rgbaOf(rnd() < 0.5 ? tint(base, "#000000", 0.05 + rnd() * 0.12) : tint(base, "#ffffff", 0.08 + rnd() * 0.18), 0.55);
+      const shade = () => rgbaOf(rnd() < 0.5 ? tint(base, "#000000", 0.05 + rnd() * 0.12) : tint(base, "#ffffff", 0.08 + rnd() * 0.18), fine ? 0.3 : 0.55);
       for (let i = 0; i < n; i++) {
         ctx.fillStyle = shade();
         ctx.fillRect(i * pitch + pitch * 0.12, 0, pitch * 0.76, h);
@@ -574,8 +578,8 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
         ctx.fillStyle = shade();
         for (let i = 0; i < n; i++) if ((i + j) % 2 === 0) ctx.fillRect(i * pitch, j * pitch + pitch * 0.12, pitch, pitch * 0.76);
       }
-      ctx.strokeStyle = rgbaOf(tint(base, "#000000", 0.3), 0.55);
-      ctx.lineWidth = pitch * 0.16;
+      ctx.strokeStyle = rgbaOf(tint(base, "#000000", 0.3), fine ? 0.22 : 0.55);
+      ctx.lineWidth = pitch * (fine ? 0.1 : 0.16);
       for (let i = 0; i <= n; i++) {
         ctx.beginPath();
         ctx.moveTo(i * pitch, 0);
@@ -592,8 +596,22 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
         ctx.fillStyle = rgbaOf(rnd() < 0.55 ? tint(base, "#ffffff", 0.2 + rnd() * 0.12) : tint(base, "#000000", 0.14 + rnd() * 0.1), 0.45);
         around((dx, dy) => (along ? ctx.fillRect(at + pitch * 0.15 + dx, from + dy, pitch * 0.7, len) : ctx.fillRect(from + dx, at + pitch * 0.15 + dy, len, pitch * 0.7)));
       }
+      if (fine) {
+        for (let k = 0; k < 520; k++) {
+          const x = rnd() * w;
+          const y = rnd() * h;
+          const r = 0.8 + rnd() * 2.4;
+          const c = rnd() < 0.55 ? tint(base, "#000000", 0.08 + rnd() * 0.12) : tint(base, "#ffffff", 0.1 + rnd() * 0.16);
+          ctx.fillStyle = rgbaOf(c, 0.55);
+          around((dx, dy) => {
+            ctx.beginPath();
+            ctx.ellipse(x + dx, y + dy, r, r * (0.5 + rnd() * 0.5), rnd() * Math.PI, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
+      }
       ctx.lineCap = "round";
-      for (let k = 0; k < 150; k++) {
+      for (let k = 0; k < (fine ? 300 : 150); k++) {
         const x = rnd() * w;
         const y = rnd() * h;
         const a = (rnd() < 0.7 ? Math.round(rnd()) * Math.PI * 0.5 : 0) + (rnd() - 0.5) * 0.9;
@@ -616,8 +634,11 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       // across, muted grey-lilac on a near-black navy — never a regular lattice of small bright flowers):
       // leaf sprays first, then rosettes of two or three rings of petals over them, then a scatter of the
       // ground's colour over the motifs and of the motif's over the ground, so the print reads worn.
+      // Third try (2026-12-28, "the pattern is more light"; measured on the photo the band is the navy
+      // with a faint print — mean L≈47, spread ≈15 — where ours was L≈96, spread ≈32): the motifs
+      // nearer the ground, smaller, thinner and fewer, so the navy carries the band and the print is lace.
       const rnd = seeded(p.kind);
-      const flower = p.colour ? patternColour(p.colour, base) : tint(base, "#a6a0b8", 0.42);
+      const flower = p.colour ? patternColour(p.colour, base) : tint(base, "#a6a0b8", 0.3);
       const leaf = tint(flower, base, 0.42);
       const deep = tint(flower, base, 0.62);
       // The motifs drawn for a 16 cm repeat, scaled to this one (flowers 3–8 cm across, as the photo's).
@@ -625,16 +646,16 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       const around = (draw: (dx: number, dy: number) => void) => {
         for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) draw(dx, dy);
       };
-      for (let i = 0; i < 34; i++) {
+      for (let i = 0; i < 22; i++) {
         const x = rnd() * w;
         const y = rnd() * h;
         const turn = rnd() * Math.PI * 2;
-        const len = (14 + rnd() * 18) * sc;
+        const len = (12 + rnd() * 14) * sc;
         const leaves = 4 + Math.floor(rnd() * 3);
         const bend = (rnd() - 0.5) * 0.8;
         around((dx, dy) => {
           ctx.strokeStyle = leaf;
-          ctx.lineWidth = 0.9 * sc;
+          ctx.lineWidth = 0.6 * sc;
           ctx.beginPath();
           ctx.moveTo(x + dx, y + dy);
           ctx.quadraticCurveTo(x + dx + Math.cos(turn + bend) * len * 0.5, y + dy + Math.sin(turn + bend) * len * 0.5, x + dx + Math.cos(turn) * len, y + dy + Math.sin(turn) * len);
@@ -646,26 +667,26 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
             const ly = y + dy + Math.sin(turn + bend * (1 - t)) * len * t;
             const side = k % 2 ? 1 : -1;
             ctx.beginPath();
-            ctx.ellipse(lx + Math.cos(turn + side * 1.2) * 2.2 * sc, ly + Math.sin(turn + side * 1.2) * 2.2 * sc, 3.6 * sc, 1.5 * sc, turn + side * 0.8, 0, Math.PI * 2);
+            ctx.ellipse(lx + Math.cos(turn + side * 1.2) * 1.8 * sc, ly + Math.sin(turn + side * 1.2) * 1.8 * sc, 2.8 * sc, 1.0 * sc, turn + side * 0.8, 0, Math.PI * 2);
             ctx.fill();
           }
         });
       }
-      for (let i = 0; i < 26; i++) {
+      for (let i = 0; i < 16; i++) {
         const x = rnd() * w;
         const y = rnd() * h;
-        const r = (6 + rnd() * 9) * sc;
+        const r = (4.5 + rnd() * 6) * sc;
         const turn = rnd() * Math.PI;
         const petals = 6 + Math.floor(rnd() * 3);
         around((dx, dy) => {
           const cx = x + dx;
           const cy = y + dy;
-          for (const [ring, k, c] of [[1, petals, flower], [0.62, petals - 1, tint(flower, "#ffffff", 0.12)], [0.32, 5, deep]] as const) {
+          for (const [ring, k, c] of [[1, petals, flower], [0.62, petals - 1, tint(flower, "#ffffff", 0.06)], [0.32, 5, deep]] as const) {
             ctx.fillStyle = c;
             for (let j = 0; j < k; j++) {
               const a = turn + (j / k) * Math.PI * 2 + ring;
               ctx.beginPath();
-              ctx.ellipse(cx + Math.cos(a) * r * ring * 0.55, cy + Math.sin(a) * r * ring * 0.55, r * ring * 0.5, r * ring * 0.34, a, 0, Math.PI * 2);
+              ctx.ellipse(cx + Math.cos(a) * r * ring * 0.58, cy + Math.sin(a) * r * ring * 0.58, r * ring * 0.42, r * ring * 0.24, a, 0, Math.PI * 2);
               ctx.fill();
             }
           }

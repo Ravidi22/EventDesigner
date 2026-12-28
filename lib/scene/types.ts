@@ -189,8 +189,10 @@ export type ScenePattern = DrawnPattern | { kind: "basket"; colour?: string } | 
  *  colour, lighter and darker, mottled, with slubs and dark flecks (linen, burlap); `floral` a dense
  *  printed damask of flower clusters and leaves over the surface's colour, in `colour` (else a muted
  *  grey-lilac cut of it); `crinkle` fine vertical crinkle pleats, lighter and darker, with a deeper
- *  fold here and there (Sami 003, and 210's cap). Room-only like twill, never offered as a finish. */
-export type ClothPrintPattern = { kind: "linen"; colour?: string } | { kind: "floral"; colour?: string } | { kind: "crinkle"; colour?: string };
+ *  fold here and there (Sami 003, and 210's cap). A `fine` linen is a lamp band's lighter burlap — its
+ *  weave faint, its texture the specks and flecks of the cloth (Sami 034, third try 2026-12-28: "the
+ *  pattern is more light"). Room-only like twill, never offered as a finish. */
+export type ClothPrintPattern = { kind: "linen"; colour?: string; fine?: boolean } | { kind: "floral"; colour?: string } | { kind: "crinkle"; colour?: string };
 
 /** A FRINGE (wave 1 2026-12-28, Sami 377/376/053 — Ravid: "make real fringe"): a curtain of fine
  *  strands in the surface's colour, lighter and darker, with clear gaps between them (cut out, as cane
