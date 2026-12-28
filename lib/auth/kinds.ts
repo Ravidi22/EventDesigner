@@ -54,6 +54,23 @@ export const CHOICE_OF: Record<SignupChoice, { kind: AccountKind; orgKind?: OrgK
  *  their designer's invitation, never through sign-up. */
 export type BusinessChoice = Exclude<SignupChoice, "client">;
 
+export function isBusinessChoice(value: unknown): value is BusinessChoice {
+  return value === "designer" || value === "supplier" || value === "venue";
+}
+
+/** The business a public page's button is about (EVE-32). It travels in the ADDRESS, /signup to
+ *  /welcome, so it survives a verification mail opened on another device and Google's round trip; it only
+ *  chooses which card /welcome opens on, and the person still picks. Anything else there is no answer. */
+export const BUSINESS_PARAM = "business";
+
+export function withBusiness(path: "/signup" | "/welcome", business: BusinessChoice | null | undefined): string {
+  return business ? `${path}?${BUSINESS_PARAM}=${business}` : path;
+}
+
+export function businessFrom(value: unknown): BusinessChoice | null {
+  return isBusinessChoice(value) ? value : null;
+}
+
 /** Each option NAMES THE BUSINESS, not the person ("בעל אולם" and "מעצב אירועים" each assume a man),
  *  and its line says in a few neutral words what the business is. No first person (EVE-209,
  *  2026-12-28); check:onboarding holds both. */

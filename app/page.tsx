@@ -1,25 +1,13 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
-import {
-  CalendarCheck,
-  CalendarRange,
-  Check,
-  ChevronDown,
-  Mail,
-  PackageCheck,
-  Palette,
-  PartyPopper,
-  Presentation,
-  ReceiptText,
-  type LucideIcon,
-} from "lucide-react";
+import { CalendarCheck, CalendarRange, ChevronDown, PackageCheck, Presentation, ReceiptText, type LucideIcon } from "lucide-react";
 import { Wordmark } from "@/components/wordmark";
 import { LandingFilm } from "@/components/landing-film";
-import { CatalogItems, HallPlan, TableDetail } from "@/components/landing-plan";
-import type { AccountKind } from "@/lib/auth/kinds";
-import { LEGAL_DOCS } from "@/lib/legal/documents";
-import { legalPublished } from "@/lib/legal/status";
+import { CatalogItems, TableDetail } from "@/components/landing-plan";
+import { Points, SectionHead, SiteFooter, inkCta, lineCta, quietLink } from "@/components/marketing/parts";
+import { Shot } from "@/components/marketing/shot";
+import { AUDIENCES, CLIENT, SUPPLIER_POINTS, VENUE_POINTS, signUpOf } from "@/lib/marketing/audiences";
+import { FAQ } from "@/lib/marketing/faq";
 import { waitlistArmed } from "@/lib/access/rules";
 import { SITE_DESCRIPTION, SITE_TITLE, publicPage } from "@/lib/seo/site";
 
@@ -33,48 +21,19 @@ export const metadata: Metadata = publicPage({ path: "/", title: { absolute: SIT
 // The header's links stay on this page: each one is a section below, reached by its id.
 const SECTIONS = [
   { id: "audience", label: "למי זה מתאים" },
-  { id: "features", label: "מה בפלטפורמה" },
+  { id: "features", label: "לסטודיו" },
+  { id: "venues", label: "לאולמות" },
+  { id: "suppliers", label: "לספקים" },
   { id: "pricing", label: "מחירון" },
   { id: "faq", label: "שאלות נפוצות" },
 ];
-
-/** A real screenshot of the studio, under /public (e.g. "/landing/studio.png"). Until one is
- *  there, the hero shows a hall drawn by the studio's own drawing code (components/landing-plan). */
-const HERO_SHOT: string | null = null;
-
-// A client does not sign up on their own: they come in through their designer's invitation, which
-// is what attaches them to their event (event_clients). An open sign-up would land them on an
-// empty portal. So the client card carries no sign-up button, only how they get in.
-const AUDIENCES: Record<AccountKind, { icon: LucideIcon; title: string; body: string; points: string[]; cta?: string }> = {
-  studio: {
-    icon: Palette,
-    title: "מעצבי אירועים וספקים",
-    body: "הסטודיו שלכם במקום אחד: הקטלוג, המתחמים והאירועים, מהפגישה הראשונה עם הלקוח ועד שהצוות פורק את המשאית.",
-    points: [
-      "משרטטים את האולם פעם אחת, במידות אמת",
-      "הצעת מחיר, מפת הצבה ורשימת ציוד מאותו שרטוט",
-      "צוות עם הרשאות, לפי תפקיד ולפי מתחם",
-    ],
-    cta: "הרשמה לספקים ומעצבים",
-  },
-  client: {
-    icon: PartyPopper,
-    title: "בעלי אירוע",
-    body: "יש לכם אירוע קרוב? המעצב שלכם שולח לכם הזמנה אישית, ומשם רואים את הסקיצה והתוכנית שהוא הכין לכם.",
-    points: [
-      "האולם שלכם, מולבש, עוד לפני שהוזמן פריט אחד",
-      "מסמנים מה אהבתם בגלריית ההשראה",
-      "כל מה שסוכם עם המעצב, במקום אחד",
-    ],
-  },
-};
 
 // What the three drawn tiles do not already show.
 const MORE_FEATURES: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: ReceiptText,
     title: "הצעת מחיר מהשרטוט",
-    body: "ההצעה נגזרת ממה שצויר. משנים את העיצוב, והמספרים מתעדכנים איתו.",
+    body: "ההצעה נבנית ממה שצויר. משנים את העיצוב, והפריטים והכמויות מתעדכנים איתו.",
   },
   {
     icon: PackageCheck,
@@ -94,7 +53,7 @@ const MORE_FEATURES: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: CalendarCheck,
     title: "יומן פגישות",
-    body: "פגישות הלקוחות ביומן אחד, מסונכרנות ל־Google Calendar של כל חבר צוות.",
+    body: "פגישות הלקוחות ביומן אחד, ומסתנכרנות ל־Google Calendar של מי שחיבר אותו.",
   },
 ];
 
@@ -103,7 +62,7 @@ const MORE_FEATURES: { icon: LucideIcon; title: string; body: string }[] = [
 const PLANS: { name: string; who: string; includes: string }[] = [
   {
     name: "סטודיו",
-    who: "למעצב או לספק עצמאי",
+    who: "לסטודיו של אדם אחד",
     includes: "סקיצות, קטלוג והצעות מחיר, סט הפקה מלא להדפסה, רשימת ציוד, רכש ולוח הפקה.",
   },
   {
@@ -112,43 +71,6 @@ const PLANS: { name: string; who: string; includes: string }[] = [
     includes: "כל מה שבמסלול סטודיו, ועוד חברי צוות עם תפקידים והרשאות נפרדות לכל מתחם.",
   },
 ];
-
-const FAQ: { q: string; a: string }[] = [
-  {
-    q: "צריך להתקין משהו?",
-    a: "לא. Eve עובדת בדפדפן. את העריכה נוח לעשות ממחשב, והצפייה וההפקות זמינות גם מטאבלט בשטח.",
-  },
-  {
-    q: "אפשר לעבוד עם הקטלוג שלי?",
-    a: "כן. מעלים את הפריטים שלכם עם הגוונים, המלאי והמחירים, והם אלה שמוצבים על הסקיצה. ספריית שולחנות בסיסית מותקנת בחשבון כבר בהרשמה, והיא שלכם לעריכה.",
-  },
-  {
-    q: "איך בעלי אירוע נכנסים?",
-    a: "בהזמנה מהמעצב. המעצב שולח קישור אישי לאירוע, בעלי האירוע יוצרים חשבון דרכו ורואים את הסקיצה והתוכנית שלהם.",
-  },
-  {
-    q: "מה הלקוח שלי רואה?",
-    a: "את העיצוב בלבד. מחירי עלות, מלאי ונתונים פנימיים של הסטודיו לא מוצגים במצגת או באזור הלקוח.",
-  },
-  {
-    q: "אפשר לצרף אנשי צוות?",
-    a: "כן. לכל חבר צוות יש תפקיד, וההרשאה למתחמים ניתנת לכל אחד בנפרד. מי שלא קיבל גישה למתחם לא רואה אותו.",
-  },
-  {
-    q: "המפות קריאות בהדפסה?",
-    a: "כן. מפת ההצבה ורשימת הציוד בנויות להדפסה בשחור־לבן: ההבחנות נשענות על צורה, משקל וכיתוב, לא על צבע.",
-  },
-  {
-    q: "זה מתחבר ליומן Google?",
-    a: "כן. הפגישות נכתבות ליומן ייעודי בחשבון Google שלכם, והאירועים מהיומנים שלכם מופיעים ב־Eve כזמן תפוס.",
-  },
-];
-
-// The drawing sheet's two link-buttons (components/button.tsx's primary and outline, as links).
-const inkCta =
-  "press inline-flex h-11 items-center justify-center rounded-full bg-cta shadow-cta px-5 text-sm font-bold whitespace-nowrap text-on-cta transition-colors hover:bg-cta-hover";
-const lineCta =
-  "press inline-flex h-11 items-center justify-center rounded-full border-[1.5px] border-ink px-5 text-sm font-bold whitespace-nowrap text-ink transition-colors hover:bg-tray";
 
 export default function Home() {
   return (
@@ -198,48 +120,52 @@ export default function Home() {
         </div>
       </LandingFilm>
 
-      {/* Two doors, weighted as the product is: the studio's is the wide one. */}
+      {/* Four kinds of account, each a row that names it: three businesses with their own sign-up, and the
+          event owner, who comes in by invitation. */}
       <section id="audience" className="scroll-mt-[68px] border-t border-border bg-surface">
         <div className="mx-auto w-full max-w-6xl px-4 pt-20 pb-16 sm:px-6 sm:pt-24 sm:pb-20">
-          <SectionHead title="למי זה מתאים" body="שני סוגי חשבון, כניסה אחת. כל אחד רואה את מה ששלו." />
-          <div className="mt-10 grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-            <Audience kind="studio" className="bg-bg" />
-            <Audience kind="client" className="bg-bg" />
-          </div>
+          <SectionHead title="למי זה מתאים" body="סטודיו, אולם וספק עובדים על אותו אירוע, כל אחד מהחשבון שלו. בעלי האירוע מצטרפים בהזמנה." />
+          <ul className="mt-10 divide-y divide-border border-y border-border">
+            {AUDIENCES.map((a) => {
+              const signUp = signUpOf(a.id, EARLY);
+              return (
+                <AudienceRow key={a.id} label={a.label} line={a.line}>
+                  <a href={`#${a.section}`} className={quietLink} aria-label={`לפרטים: ${a.label}`}>
+                    לפרטים
+                  </a>
+                  <Link href={signUp.href} className={lineCta}>
+                    {signUp.label}
+                  </Link>
+                </AudienceRow>
+              );
+            })}
+            <AudienceRow label={CLIENT.label} line={CLIENT.line}>
+              <Link href={CLIENT.href} className={lineCta}>
+                {CLIENT.cta}
+              </Link>
+            </AudienceRow>
+          </ul>
         </div>
       </section>
 
       <section id="features" className="scroll-mt-[68px] border-t border-border">
         <div className="mx-auto w-full max-w-6xl px-4 pt-20 pb-16 sm:px-6 sm:pt-24 sm:pb-20">
           <SectionHead
-            title="מה מחכה לכם בפלטפורמה"
-            body="מעצבים פעם אחת על מפת האולם. מאותו מסמך המערכת מפיקה את כל מה שהאירוע רץ עליו."
+            title="לסטודיו: שרטוט אחד, וכל המסמכים ממנו"
+            body="מה שמצויר על תוכנית האולם הוא מה שנספר, מוצע ללקוח ונשלח לצוות ההקמה."
           />
 
-          {/* The hall, drawn by the studio's own drawing code: the page's one wide picture. */}
-          <figure className="paper mt-10 overflow-hidden rounded-md border border-border bg-canvas">
-            {HERO_SHOT ? (
-              <Image
-                src={HERO_SHOT}
-                alt="מסך הסקיצה של Eve: אולם עם שולחנות, במה ועיצוב"
-                width={1600}
-                height={1000}
-                className="block h-auto w-full"
-              />
-            ) : (
-              <HallPlan className="mx-auto block h-auto w-full max-w-4xl p-4 sm:p-8" />
-            )}
-            {!HERO_SHOT && (
-              <figcaption className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-border px-5 py-3 text-caption text-muted">
-                <span>אולם של 220 מקומות, משורטט באותו קוד שמצייר את הסקיצה בסטודיו</span>
-                <span dir="ltr" className="nums font-mono">
-                  26.00 × 16.00 m
-                </span>
-              </figcaption>
-            )}
-          </figure>
+          {/* The studio itself: the page's one wide picture. */}
+          <Shot
+            name="studio"
+            width={2400}
+            height={1500}
+            alt="מסך הסקיצה: תוכנית של אולם וגן עם 25 שולחנות ממוספרים, קטלוג הפריטים מימין וספירת המושבים משמאל"
+            caption="מסך הסקיצה, עם אירוע לדוגמה"
+            className="mt-10"
+          />
 
-          <div className="mt-4 grid gap-4 md:grid-cols-3">
+          <div className="mt-8 grid gap-4 md:grid-cols-3">
             <Tile title="סקיצה חיה של האולם" body="משרטטים את המתחם במידות אמת ומציבים עליו שולחנות, במות ועיצוב. כל שולחן מולבש: מפה, כיסאות, פרחים ופמוטים.">
               <TableDetail className="block h-full w-auto max-w-full" />
             </Tile>
@@ -265,9 +191,61 @@ export default function Home() {
         </div>
       </section>
 
+      {/* The hall's own section (EVE-46): its calendar beside what it does with it. */}
+      <section id="venues" className="scroll-mt-[68px] border-t border-border bg-surface">
+        <div className="mx-auto w-full max-w-6xl px-4 pt-20 pb-16 sm:px-6 sm:pt-24 sm:pb-20">
+          <SectionHead
+            title="לאולם: כל ערב, מהאופציה ועד התפריט"
+            body="התאריכים, האירועים והתפריטים של המקום מנוהלים יחד, והסטודיו של כל אירוע עובד על התוכנית שהאולם שרטט."
+          />
+          <div className="mt-10 grid items-start gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+            <div>
+              <Points points={VENUE_POINTS} />
+              <Link href={signUpOf("venue", EARLY).href} className={`${inkCta} mt-8`}>
+                {signUpOf("venue", EARLY).label}
+              </Link>
+            </div>
+            <Shot
+              name="calendar"
+              width={2000}
+              height={1523}
+              sizes="(min-width: 1024px) 620px, 100vw"
+              alt="יומן תפוסה של חודש: ערבים מוזמנים לפי אולם וגן, ושתי אופציות בצבע נפרד"
+              caption="יומן התפוסה, עם אירועים לדוגמה"
+            />
+          </div>
+        </div>
+      </section>
+
+      <section id="suppliers" className="scroll-mt-[68px] border-t border-border">
+        <div className="mx-auto w-full max-w-6xl px-4 pt-20 pb-16 sm:px-6 sm:pt-24 sm:pb-20">
+          <SectionHead
+            title="לספק: הפריטים שלכם בתוכניות של סטודיואים"
+            body="פריט שמתפרסם בשוק הספקים נכנס לקטלוג של סטודיו במידות שלו, ומשם אל תוכנית האירוע."
+          />
+          <div className="mt-10 grid items-start gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+            <Shot
+              name="catalog"
+              width={2000}
+              height={1379}
+              sizes="(min-width: 1024px) 620px, 100vw"
+              alt="קטלוג של ספק: כרטיסי פריטים עם ציור מלמעלה, מידות, קטגוריה ומחיר, וסימון של פריט ציבורי"
+              caption="קטלוג של ספק, עם פריטים ומחירים לדוגמה"
+              className="max-lg:order-last"
+            />
+            <div>
+              <Points points={SUPPLIER_POINTS} />
+              <Link href={signUpOf("supplier", EARLY).href} className={`${inkCta} mt-8`}>
+                {signUpOf("supplier", EARLY).label}
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section id="pricing" className="scroll-mt-[68px] border-t border-border bg-surface">
         <div className="mx-auto w-full max-w-6xl px-4 pt-20 pb-16 sm:px-6 sm:pt-24 sm:pb-20">
-          <SectionHead title="מחירון" body="המסלולים הם של הסטודיו. בעלי אירוע נכנסים בהזמנת המעצב. המחירים יפורסמו בקרוב, וההרשמה פתוחה כבר עכשיו." />
+          <SectionHead title="מחירון" body="אלה המסלולים של סטודיו. המחירים, והמסלולים לאולמות ולספקים, עוד לא פורסמו." />
           <div className="mt-10 divide-y divide-border border-y border-border">
             {PLANS.map((p) => (
               <article key={p.name} className="grid items-center gap-x-8 gap-y-3 py-6 md:grid-cols-[minmax(0,3fr)_minmax(0,6fr)_auto]">
@@ -276,8 +254,8 @@ export default function Home() {
                   <p className="mt-0.5 text-sm text-muted">{p.who}</p>
                 </div>
                 <p className="leading-relaxed text-ink-soft text-pretty">{p.includes}</p>
-                <Link href="/signup" className={`${lineCta} justify-self-start md:justify-self-end`}>
-                  {EARLY ? "בקשת גישה" : "הרשמה"}
+                <Link href={signUpOf("designer", EARLY).href} className={`${lineCta} justify-self-start md:justify-self-end`}>
+                  {signUpOf("designer", EARLY).label}
                 </Link>
               </article>
             ))}
@@ -314,42 +292,8 @@ export default function Home() {
         </div>
       </section>
 
-      <footer className="border-t border-border">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm text-muted sm:px-6">
-          <span className="flex items-center gap-3">
-            <Wordmark tone="mono" className="text-[18px]" />
-            עיצוב אירועים, ממקור אמת אחד
-          </span>
-          <nav aria-label="תחתית הדף" className="flex flex-wrap items-center gap-x-5 gap-y-2">
-            {SECTIONS.map((s) => (
-              <a key={s.id} href={`#${s.id}`} className="transition-colors hover:text-ink">
-                {s.label}
-              </a>
-            ))}
-            {/* The legal documents (EVE-8/9/10) — linked from here only once a lawyer has approved
-                them; until then they are drafts nothing points at (lib/legal/status.ts). */}
-            {legalPublished() &&
-              LEGAL_DOCS.map((d) => (
-                <Link key={d.slug} href={d.path} className="transition-colors hover:text-ink">
-                  {d.title}
-                </Link>
-              ))}
-            <Link href="/login" className="transition-colors hover:text-ink">
-              כניסה
-            </Link>
-          </nav>
-        </div>
-      </footer>
+      <SiteFooter links={SECTIONS.map((s) => ({ href: `#${s.id}`, label: s.label }))} />
     </main>
-  );
-}
-
-function SectionHead({ title, body, className = "" }: { title: string; body?: string; className?: string }) {
-  return (
-    <div className={`max-w-2xl ${className}`}>
-      <h2 className="font-display text-h1 text-ink text-balance">{title}</h2>
-      {body && <p className="mt-3 leading-relaxed text-ink-soft text-pretty">{body}</p>}
-    </div>
   );
 }
 
@@ -367,33 +311,13 @@ function Tile({ title, body, children }: { title: string; body: string; children
   );
 }
 
-function Audience({ kind, className }: { kind: AccountKind; className: string }) {
-  const a = AUDIENCES[kind];
+/** One kind of account: its name, one sentence, and its way in at the row's end. */
+function AudienceRow({ label, line, children }: { label: string; line: string; children: React.ReactNode }) {
   return (
-    <article className={`flex flex-col rounded-md border border-border p-6 sm:p-8 ${className}`}>
-      <div className="flex items-center gap-3">
-        <a.icon className="h-5 w-5 shrink-0 text-ink-soft" strokeWidth={1.5} />
-        <h3 className="text-h2 font-medium text-ink">{a.title}</h3>
-      </div>
-      <p className="mt-3 max-w-[60ch] leading-relaxed text-ink-soft text-pretty">{a.body}</p>
-      <ul className="mt-6 flex flex-1 flex-col gap-2.5">
-        {a.points.map((item) => (
-          <li key={item} className="flex items-start gap-2.5 text-sm text-ink-soft">
-            <Check className="mt-0.5 h-4 w-4 shrink-0 text-accent" strokeWidth={2} />
-            {item}
-          </li>
-        ))}
-      </ul>
-      {a.cta ? (
-        <Link href="/signup" className={`${lineCta} mt-8 self-start`}>
-          {EARLY ? "בקשת גישה לספקים ומעצבים" : a.cta}
-        </Link>
-      ) : (
-        <p className="mt-8 flex items-center gap-2.5 text-sm font-medium text-ink">
-          <Mail className="h-[18px] w-[18px] shrink-0 text-ink-soft" strokeWidth={1.5} />
-          הכניסה בהזמנה מהמעצב שלכם
-        </p>
-      )}
-    </article>
+    <li className="grid items-center gap-x-8 gap-y-3 py-6 md:grid-cols-[minmax(0,4fr)_minmax(0,6fr)_auto]">
+      <h3 className="text-h2 font-medium text-ink">{label}</h3>
+      <p className="leading-relaxed text-ink-soft text-pretty">{line}</p>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3 md:min-w-[250px] md:justify-end">{children}</div>
+    </li>
   );
 }

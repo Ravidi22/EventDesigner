@@ -15,8 +15,8 @@ const hair = { strokeWidth: 1, vectorEffect: "non-scaling-stroke" as const };
 const ROUND_180: Footprint = { kind: "circle", diameterMm: 1800 };
 const SEATS = seatsAround(ROUND_180, 10);
 
-// The two cloth shades the hall alternates between — a zig-zag, as the studio's table patterns lay it.
-const CLOTHS = ["#d3e7ff", "#f3e2cd"];
+// The cloth on the detail drawings.
+const CLOTH = "#d3e7ff";
 
 /** The chair, once. Ids are document-wide, so each drawing on the page names its own. */
 function ChairDef({ id, print }: { id: string; print?: boolean }) {
@@ -87,55 +87,6 @@ function RoundTable({
   );
 }
 
-// 26 × 16 m, 22 rounds of ten: two blocks flanking the dance floor and two rows across the back.
-const SIDE_ROWS = [3000, 6400, 9800, 13200];
-const SIDE_COLS = [2600, 6000, 20000, 23400];
-const BACK_ROWS = [10800, 13700];
-const BACK_COLS = [9600, 13000, 16400];
-const TABLES = [
-  ...SIDE_COLS.flatMap((x, c) => SIDE_ROWS.map((y, r) => ({ x, y, shade: (r + c) % 2 }))),
-  ...BACK_COLS.flatMap((x, c) => BACK_ROWS.map((y, r) => ({ x, y, shade: (r + c + 1) % 2 }))),
-];
-
-/** A whole hall: stage and chuppah, dance floor, and every table laid and seated. */
-export function HallPlan({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="-300 -300 26600 16600"
-      role="img"
-      aria-label="סקיצת אולם מתוך Eve: במה עם חופה, רחבת ריקודים ו־22 שולחנות עגולים עם כיסאות ומפות בשני גוונים"
-      className={className}
-    >
-      <rect width={26000} height={16000} fill="#fffdf9" stroke={INK} {...hair} strokeWidth={2} />
-      {/* the entrance, and the swing of its door */}
-      <path d="M 11800 16000 h 2400" stroke="#fffdf9" {...hair} strokeWidth={4} />
-      <path d="M 11800 16000 a 1200 1200 0 0 1 1200 -1200" fill="none" stroke="#a08e80" {...hair} />
-      <path d="M 14200 16000 a 1200 1200 0 0 0 -1200 -1200" fill="none" stroke="#a08e80" {...hair} />
-
-      <rect x={8500} y={400} width={9000} height={3000} fill="#b4d9ff" stroke={ACCENT} {...hair} strokeWidth={1.5} />
-      <g transform="translate(13000 1900)">
-        <ItemSymbol kind="chuppah" footprint={{ kind: "rect", widthMm: 3000, depthMm: 2200 }} count={1} tone="#ffffff" />
-      </g>
-      <rect x={9500} y={4400} width={7000} height={4300} fill="#f5ebde" stroke="#a08e80" strokeDasharray="6 5" {...hair} />
-
-      {/* One laid table per cloth shade, drawn once and stamped 22 times: the hall is ~2,000 shapes
-          written out in full, and a landing page should not ship them twice over (markup + payload). */}
-      <defs>
-        <ChairDef id="hall-chair" />
-        {CLOTHS.map((cloth, i) => (
-          <g key={cloth} id={`hall-table-${i}`}>
-            <RoundTable chairId="hall-chair" cloth={cloth} />
-          </g>
-        ))}
-      </defs>
-      {TABLES.map((t) => (
-        <use key={`${t.x}-${t.y}`} href={`#hall-table-${t.shade}`} x={t.x} y={t.y} />
-      ))}
-      <circle cx={20000} cy={6400} r={1420} fill="none" stroke={ACCENT} strokeDasharray="7 5" {...hair} strokeWidth={1.5} />
-    </svg>
-  );
-}
-
 /** One table, close up: cloth, chairs, centrepiece and candlesticks — or, with `print`, the same
  *  table as the placement map prints it: ink on white, its number and its kit letter. */
 export function TableDetail({ print, className }: { print?: boolean; className?: string }) {
@@ -154,7 +105,7 @@ export function TableDetail({ print, className }: { print?: boolean; className?:
       <defs>
         <ChairDef id={chairId} print={print} />
       </defs>
-      <RoundTable chairId={chairId} cloth={CLOTHS[0]} dressed={!print} print={print} label={print ? { number: "7", kit: "ב" } : undefined} />
+      <RoundTable chairId={chairId} cloth={CLOTH} dressed={!print} print={print} label={print ? { number: "7", kit: "ב" } : undefined} />
     </svg>
   );
 }
