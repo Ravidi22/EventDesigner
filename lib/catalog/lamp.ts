@@ -141,6 +141,12 @@ export interface LampBand {
 export type LampBandPattern = "linen" | "floral";
 export const LAMP_BAND_PATTERNS: readonly LampBandPattern[] = ["linen", "floral"];
 
+/** A shade's own cloth, drawn in the room only (lib/scene/types.ts ClothPrintPattern — wave 1,
+ *  2026-12-28): "linen" a woven linen (Sami 067 קובייה קאנטרי: "the texture should be בד"), "crinkle"
+ *  fine vertical crinkle pleats (Sami 003 בייבי מסה). Absent = the plain shade. */
+export type LampCloth = "linen" | "crinkle";
+export const LAMP_CLOTHS: readonly LampCloth[] = ["linen", "crinkle"];
+
 export interface LampPlinth {
   shape: "round" | "square" | "hex" | "claw";
   colour?: string;
@@ -214,6 +220,8 @@ export interface LampSpec {
   accentColour?: string;
   /** Solid closed diffuser disc at bottom of drum/accordion shade. */
   diffuser?: boolean;
+  /** The shade's own cloth (LampCloth), on a pendant's shade; absent = the plain shade. */
+  cloth?: LampCloth;
 }
 
 export const LAMP_SIDES = [0, 4, 6, 8] as const;
@@ -335,6 +343,9 @@ export function lampSpecOf(appearance: Pick<MapAppearance, "lamp"> | undefined):
   const ac = hex(raw.accentColour);
   if (ac) out.accentColour = ac;
   if (raw.diffuser === true) out.diffuser = true;
+  // A cloth only from the list (a row may arrive from the editor); anything else is dropped.
+  const cloth = LAMP_CLOTHS.find((c) => c === raw.cloth);
+  if (cloth) out.cloth = cloth;
   return Object.keys(out).length ? out : undefined;
 }
 

@@ -6,7 +6,6 @@ import type { ItemBuild } from "./collect";
 import type { ItemContext } from "./item-context";
 import { ENVELOPE, clothMaterial, crystalMaterial, emissiveMaterial, foliageMaterial, materialRefOf, metalMaterial } from "./materials";
 import { rod } from "./cage";
-import { tint } from "./pattern";
 import { addBulb } from "./bulbs";
 import { type MaterialRef, type Part, type Vec3, tagged, vec3 } from "./types";
 
@@ -2434,21 +2433,44 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       const glowFabric: MaterialRef = { colour: "#faf2e2", kind: "lit" };
       const strapM = metalMaterial("#b5893a");
       b.parts.push(tagged("globes", lathe([{ r: R * 0.98, z: 0 }, { r: R * 0.98, z: H }], vec3(0, 0, 0), glowFabric, { segments: 40 })));
-      // Wide gold bottom & top rim bands
-      b.parts.push(tagged("frame", cyl(R * 1.01, 36, vec3(0, 0, 0), strapM, R * 1.01, 40)));
-      b.parts.push(tagged("frame", cyl(R * 1.01, 18, vec3(0, 0, H - 18), strapM, R * 1.01, 40)));
-      // Diagonal criss-crossing diamond bronze/gold straps around the cylinder (12 left-helix + 12 right-helix)
-      const nDiags = 12;
-      for (let i = 0; i < nDiags; i++) {
-        for (const dir of [-1, 1]) {
-          const pts: Vec3[] = [];
-          for (let k = 0; k <= 8; k++) {
-            const t = k / 8;
-            const a = rad(i * (360 / nDiags) + dir * t * 90);
-            pts.push(vec3((R + 4) * Math.cos(a), (R + 4) * Math.sin(a), 18 + t * (H - 36)));
-          }
-          b.parts.push(tagged("frame", tubePart(pts, 5, vec3(0, 0, 0), strapM, { radialSegments: 5, tubularSegments: 14 })));
-        }
+      // Wave 1 2026-12-28 (Ravid: "the pattern doesn't match"), the strapwork read off the photo's tall
+      // cylinders, in place of a lattice of crossing diagonals: a wide gold band at the hem (0.06 H) and a thin
+      // rim at the top; straps standing straight up the shade every ~29 cm round it; between each two, a small
+      // square at mid-height; from the top and the foot of each upright a strap running in to the near corner
+      // of the square on either side (an hourglass between every two uprights); and a strap round the middle
+      // from square to square, through the uprights.
+      const bandH = Math.max(36, H * 0.06);
+      const rimH = 18;
+      b.parts.push(tagged("frame", cyl(R * 1.01, bandH, vec3(0, 0, 0), strapM, R * 1.01, 40)));
+      b.parts.push(tagged("frame", cyl(R * 1.01, rimH, vec3(0, 0, H - rimH), strapM, R * 1.01, 40)));
+      const sr = R + 4;
+      const on = (deg: number, z: number): Vec3 => vec3(sr * Math.cos(rad(deg)), sr * Math.sin(rad(deg)), z);
+      const strap = (a: [number, number], c: [number, number]) => {
+        const steps = Math.max(2, Math.ceil(Math.abs(c[0] - a[0]) / 6));
+        const pts = Array.from({ length: steps + 1 }, (_, k) => on(a[0] + ((c[0] - a[0]) * k) / steps, a[1] + ((c[1] - a[1]) * k) / steps));
+        b.parts.push(tagged("frame", tubePart(pts, 5, vec3(0, 0, 0), strapM, { radialSegments: 5, tubularSegments: steps * 2 })));
+      };
+      const modules = Math.max(4, Math.round((2 * Math.PI * R) / 290));
+      const step = 360 / modules;
+      const zMid = H * 0.49;
+      const zTop = H - rimH;
+      const half = Math.min(R * 0.17, H * 0.045, 50);
+      const halfDeg = (half / sr) * (180 / Math.PI);
+      for (let k = 0; k < modules; k++) {
+        const up = k * step;
+        const c = up + step / 2;
+        strap([up, bandH], [up, zTop]);
+        // The square at mid-height, and the strap round the middle to the next one.
+        strap([c - halfDeg, zMid - half], [c + halfDeg, zMid - half]);
+        strap([c + halfDeg, zMid - half], [c + halfDeg, zMid + half]);
+        strap([c + halfDeg, zMid + half], [c - halfDeg, zMid + half]);
+        strap([c - halfDeg, zMid + half], [c - halfDeg, zMid - half]);
+        strap([c + halfDeg, zMid], [c + step - halfDeg, zMid]);
+        // The hourglass: from each upright's top and foot in to the square's near corners.
+        strap([up, zTop], [c - halfDeg, zMid + half]);
+        strap([up + step, zTop], [c + halfDeg, zMid + half]);
+        strap([up, bandH], [c - halfDeg, zMid - half]);
+        strap([up + step, bandH], [c + halfDeg, zMid - half]);
       }
       b.emitters.push({ at: vec3(0, 0, H * 0.45), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.2 });
       addChain(b, H, ctx.chainMm, strapM, 4);
@@ -2494,14 +2516,24 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         return b;
       }
       if (variant === "pink-fringe") {
-        // 41803 — Narrow dark bronze metal top band (~16% H) + 2 long dusty-rose fringe curtains (lower 90% width)
+        // 41803 — Narrow dark bronze metal top band (~16% H) + 2 long dusty-rose fringe curtains (lower 90% width).
+        // Wave 1 2026-12-28 (Ravid: "the colour and the texture are off, should be פרנזים"): the photo's dusty
+        // salmon-rose, not a candy pink; the band its dark brown bronze; and each curtain REAL FRINGE — two
+        // layers of fine strands with a ragged hem (FringePattern), as CALMA's.
         const bandH = H * 0.16;
         const bandZ = H - bandH;
-        const roseM: MaterialRef = { ...clothMaterial("#c87c88"), twoSided: true };
-        b.parts.push(tagged("frame", lathe([{ r: R, z: 0 }, { r: R, z: bandH }], vec3(0, 0, bandZ), BRONZE_M, { segments: 44 })));
+        const roseM: MaterialRef = { ...clothMaterial("#c98272"), twoSided: true };
+        b.parts.push(tagged("frame", lathe([{ r: R, z: 0 }, { r: R, z: bandH }], vec3(0, 0, bandZ), metalMaterial("#5e4232"), { segments: 44 })));
         const ring = (rr: number) => Array.from({ length: 49 }, (_, i) => ({ x: Math.sin((i / 48) * Math.PI * 2) * rr, y: Math.cos((i / 48) * Math.PI * 2) * rr }));
-        b.parts.push(tagged("globes", { shape: "ribbon", path: ring(R * 0.99), h: H * 0.48, at: vec3(0, 0, bandZ - H * 0.48), pleatMm: 10, amplitudeMm: 4, material: roseM }));
-        b.parts.push(tagged("globes", { shape: "ribbon", path: ring(R * 0.88), h: H * 0.5, at: vec3(0, 0, 0), pleatMm: 10, amplitudeMm: 4, material: roseM }));
+        const curtains: [number, number, number][] = [
+          [R * 0.99, bandZ - H * 0.48, H * 0.48],
+          [R * 0.88, 0, H * 0.5],
+        ];
+        for (const [cr, cz, ch] of curtains) {
+          const len = Math.round(ch);
+          b.parts.push(tagged("globes", { shape: "ribbon", path: ring(cr), h: len, at: vec3(0, 0, cz + ch - len), pleatMm: 10, amplitudeMm: 4, material: { ...roseM, pattern: { kind: "fringe", lengthMm: len } } }));
+          b.parts.push(tagged("globes", { shape: "ribbon", path: ring(cr - 6), h: len - 6, at: vec3(0, 0, cz + ch - len + 6), pleatMm: 12, amplitudeMm: 3, material: { ...roseM, pattern: { kind: "fringe", lengthMm: len - 6 } } }));
+        }
         b.parts.push(tagged("bulb", sphere(R * 0.25, vec3(0, 0, H * 0.55), WARM_GLOW, 10)));
         b.emitters.push({ at: vec3(0, 0, H * 0.5), radiusMm: R * 0.9, colour: ENVELOPE.bulb, strength: 1 });
         addChain(b, H, ctx.chainMm, GOLD_M, 4);
@@ -3018,11 +3050,42 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       }
       if (variant === "ratten-ball") {
         // 38258 RATTEN BALL — Near-round pale straw bird's-nest chaotic tangle of rattan strands on black cord
+        // Wave 1 2026-12-28 (Ravid: "pattern is off"): the photo's nest is HUNDREDS of thin strands, each a short
+        // bent run — 25° to 70° of the way round, some bowing in toward a straight stick — crossing every way
+        // in three or four layers over the whole ball, in the photo's natural straw; never 22 whole loops
+        // round it like a ball of wool. Seeded, so the ball is the same every time; one copy to the shell pass.
         const sr = Math.min(R, H * 0.48);
         const cz = sr;
-        const paleStraw = materialRefOf("rattan", "#d8c7a4");
-        for (let i = 0; i < 22; i++) {
-          b.parts.push(tagged("globes", torus(sr * (0.94 + (i % 3) * 0.03), 4.5, vec3(0, 0, cz), paleStraw, { segments: 28, tiltDeg: ((i * 47) % 160) - 80, rotDeg: (i * 73) % 180 })));
+        // A strand is a solid cane, its colour alone — a basket weave is a woven SURFACE's.
+        const straw: MaterialRef = { colour: "#cfb07a", kind: "matte" };
+        let seed = 38258;
+        const rnd = () => {
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+          return seed / 4294967296;
+        };
+        const unit = (x: number, y: number, z: number): [number, number, number] => {
+          const l = Math.hypot(x, y, z) || 1;
+          return [x / l, y / l, z / l];
+        };
+        for (let i = 0; i < 280; i++) {
+          const z0 = rnd() * 2 - 1;
+          const t0 = rnd() * Math.PI * 2;
+          const s0 = Math.sqrt(1 - z0 * z0);
+          const u = [s0 * Math.cos(t0), s0 * Math.sin(t0), z0];
+          // A direction across u: any vector, less its share along u.
+          const q = [rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1];
+          const d = q[0] * u[0] + q[1] * u[1] + q[2] * u[2];
+          const v = unit(q[0] - d * u[0], q[1] - d * u[1], q[2] - d * u[2]);
+          const span = rad(25 + rnd() * 45);
+          const shell = sr * (0.84 + rnd() * 0.16);
+          const dip = rnd() * (1 - Math.cos(span / 2));
+          const pts = Array.from({ length: 7 }, (_, k) => {
+            const t = k / 6;
+            const a = span * t;
+            const r = shell * (1 - dip * Math.sin(Math.PI * t));
+            return vec3((u[0] * Math.cos(a) + v[0] * Math.sin(a)) * r, (u[1] * Math.cos(a) + v[1] * Math.sin(a)) * r, (u[2] * Math.cos(a) + v[2] * Math.sin(a)) * r);
+          });
+          b.parts.push({ ...tagged("globes", tubePart(pts, 2 + rnd() * 1.2, vec3(0, 0, cz), straw, { radialSegments: 4, tubularSegments: 8 })), copy: 0 });
         }
         addEdisonBulb(b, 0, 0, cz + sr * 0.4, 38, BLACK_M, true);
         addChain(b, cz + sr, ctx.chainMm, BLACK_M, 3);
@@ -3163,37 +3226,30 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         const p = polar(R, i * 60);
         b.parts.push(tagged("chain", rod(vec3(0, 0, H - 20), vec3(p.x, p.y, topZ), 2.5, BLACK_M, 5)));
       }
-      // CALMA (46345, variant "calma" — Ravid, SRV1 2026-12-27: "the texture should be fringes, and the bottom
-      // ring looks thinner"): the bottom tier as narrow as the photo's (half the top's width), and every tier a
-      // curtain of STRANDS — fine vertical threads in the cord's own cream, lighter and darker, with a ragged
-      // hem of loose strands of uneven length below it. The other rope-fringe rows are as they were.
+      // CALMA (46345 שמנת, 46342 בז׳ — variant "calma"; Ravid, SRV1 2026-12-27: "the texture should be fringes,
+      // and the bottom ring looks thinner"; wave 1 2026-12-28, second try: "might need to develop how to draw
+      // פרנזים better" / "you don't draw the פרנזים correctly"): the tiers as wide as the photos' (the top's
+      // full width, the middle 0.74 of it, the bottom half), each hung from a hoop in the cord's own colour,
+      // and every tier REAL FRINGE — two curtains of fine strands (FringePattern), one just inside the other
+      // and its hem a little higher, so the strands stand in depth, light comes through between them and
+      // the hem is ragged strand by strand. The other rope-fringe rows are as they were.
       const calma = variant === "calma";
       const tiers3: [number, number, number][] = [
         [R, topZ - H * 0.36, H * 0.36],
-        [R * 0.84, topZ - H * 0.64, H * 0.36],
+        [R * (calma ? 0.74 : 0.84), topZ - H * 0.64, H * 0.36],
         [R * (calma ? 0.52 : 0.68), 0, H * 0.36],
       ];
-      const strandsM: MaterialRef = calma
-        ? { ...ropeM, pattern: { kind: "stripes", colours: [fringeCol, tint(fringeCol, "#000000", 0.14), tint(fringeCol, "#ffffff", 0.45), tint(fringeCol, "#000000", 0.07)].map((c) => c as `#${string}`), widthsMm: [1.4, 0.7, 1.1, 0.8], direction: "along" } }
-        : ropeM;
-      for (const [ti, [tr, tz, th]] of tiers3.entries()) {
-        b.parts.push(tagged("frame", torus(tr, 5, vec3(0, 0, tz + th), BLACK_M, { segments: 36 })));
+      for (const [tr, tz, th] of tiers3) {
+        b.parts.push(tagged("frame", torus(tr, 5, vec3(0, 0, tz + th), calma ? ropeM : BLACK_M, { segments: 36 })));
         if (!calma) {
           b.parts.push(tagged("globes", { shape: "ribbon", path: ring(tr), h: th, at: vec3(0, 0, tz), pleatMm: 9, amplitudeMm: 4.5, material: ropeM }));
           continue;
         }
-        const hem = Math.max(20, th * 0.07);
-        b.parts.push(tagged("globes", { shape: "ribbon", path: ring(tr), h: th - hem * 0.5, at: vec3(0, 0, tz + hem * 0.5), pleatMm: 9, amplitudeMm: 4.5, material: strandsM }));
-        const loose = Math.round((2 * Math.PI * tr) / 11);
-        for (let i = 0; i < loose; i++) {
-          const a = (i / loose) * 360 + ti * 3.7;
-          const p = polar(tr + 1.5, a);
-          // Six lengths, so the loose strands share six shapes (instanced), scattered round the hem.
-          const mix = Math.imul((Math.imul(i, 374761393) + Math.imul(ti, 668265263)) ^ (i >>> 3), 1274126177);
-          const drop = hem * (0.15 + 0.17 * (((mix ^ (mix >>> 16)) >>> 0) % 6));
-          // A loose strand is the hem's, never reshaped with the curtain (Part.notShell, as a tassel).
-          b.parts.push({ ...tagged("globes", rod(vec3(p.x, p.y, tz + hem * 0.5 - drop), vec3(p.x, p.y, tz + hem * 0.5 + 12), 1.3, ropeM, 4)), notShell: true });
-        }
+        const INNER_MM = 7;
+        const outer: MaterialRef = { ...ropeM, pattern: { kind: "fringe", lengthMm: Math.round(th) } };
+        const inner: MaterialRef = { ...ropeM, pattern: { kind: "fringe", lengthMm: Math.round(th - INNER_MM) } };
+        b.parts.push(tagged("globes", { shape: "ribbon", path: ring(tr), h: Math.round(th), at: vec3(0, 0, tz + th - Math.round(th)), pleatMm: 9, amplitudeMm: 4.5, material: outer }));
+        b.parts.push(tagged("globes", { shape: "ribbon", path: ring(tr - INNER_MM), h: Math.round(th - INNER_MM), at: vec3(0, 0, tz + th - Math.round(th - INNER_MM)), pleatMm: 12, amplitudeMm: 3, material: inner }));
       }
       b.parts.push(tagged("bulb", sphere(R * 0.26, vec3(0, 0, H * 0.45), WARM_GLOW, 10)));
       b.emitters.push({ at: vec3(0, 0, H * 0.45), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.1 });

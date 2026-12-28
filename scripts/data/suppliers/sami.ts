@@ -823,7 +823,7 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   15773: { lamp: { form: "tassel-hoop" } },
   39892: { lamp: { form: "macrame-tiers", variant: "macrame" } },
   42699: { lamp: { form: "macrame-tiers", fringe: { lengthMm: 450, colour: "#EDE3CF" } } },
-  46342: { lamp: { form: "macrame-tiers", fringe: { lengthMm: 450, colour: "#D8C6A2" } } },
+  46342: { lamp: { form: "macrame-tiers", variant: "calma", fringe: { lengthMm: 450, colour: "#D8C6A2" } } },
   46345: { lamp: { form: "macrame-tiers", variant: "calma", fringe: { lengthMm: 450, colour: "#F2ECE0" } } },
   46344: { lamp: { form: "wood-bead-isla" } },
   42690: { lamp: { form: "wood-bead-isla", variant: "3tier-dome" } },
@@ -849,7 +849,7 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
 
   // ── STANDARD FABRIC SHADES: BANDS, STRIPES, RIBS, PLEATS, DIFFUSERS & WARM GLOW ──────────────
   15726: { profile: [[1, 0], [1, 1]], lamp: { pleats: true, pleatDepth: 11, diffuser: true, glow: true, accentColour: "#FAF6EE" } },
-  15683: { lamp: { pleats: true, pleatDepth: 5, bands: [{ z: 0, h: 0.13, colour: "#1F1F1F" }], glow: true, accentColour: "#F4E4CE" } },
+  15683: { lamp: { pleats: true, pleatDepth: 5, bands: [{ z: 0, h: 0.13, colour: "#1F1F1F" }], glow: true, accentColour: "#F4E4CE", cloth: "crinkle" } },
   16907: { lamp: { bands: [{ z: 0.22, h: 0.025, colour: "#FFFFFF" }, { z: 0.27, h: 0.025, colour: "#FFFFFF" }, { z: 0.32, h: 0.025, colour: "#FFFFFF" }], glow: true, accentColour: "#F2E2C8" } },
   16908: { lamp: { bands: [{ z: 0.16, h: 0.025, colour: "#FFFFFF" }, { z: 0.22, h: 0.025, colour: "#FFFFFF" }], glow: true, accentColour: "#E8A662" } },
   15765: { lamp: { ribs: { count: 10, colour: "#DFD4C0" }, glow: true, accentColour: "#FAF0DC" } },
@@ -860,8 +860,10 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   34982: { lamp: { bands: [{ z: 0, h: 0.03, colour: "#2A2420" }], ribs: { count: 8, colour: "#DCD4C4" }, glow: true, accentColour: "#FAF3E4" } },
   15764: { lamp: { bands: [{ z: 0.07, h: 0.025, colour: "#B62028" }, { z: 0.12, h: 0.025, colour: "#B62028" }, { z: 0.88, h: 0.025, colour: "#B62028" }, { z: 0.93, h: 0.025, colour: "#B62028" }], glow: true, accentColour: "#FAF2E2" } },
   34980: { lamp: { bands: [{ z: 0, h: 0.04, colour: "#1F1F1F" }], glow: true, accentColour: "#F6E8D0" } },
-  15762: { size: { diameterCm: 60, heightCm: 160 }, lamp: { bands: [{ z: 0, h: 0.2, colour: "#1E2B48", pattern: "floral" }, { z: 0.2, h: 0.2, colour: "#F8F6F0" }, { z: 0.4, h: 0.25, colour: "#B8986E", pattern: "linen" }, { z: 0.65, h: 0.35, colour: "#DCC8A8", pattern: "linen" }], glow: true } },
+  15762: { size: { diameterCm: 60, heightCm: 160 }, lamp: { bands: [{ z: 0, h: 0.2, colour: "#25283A", pattern: "floral" }, { z: 0.2, h: 0.2, colour: "#F8F6F0" }, { z: 0.4, h: 0.25, colour: "#A8835C", pattern: "linen" }, { z: 0.65, h: 0.35, colour: "#B89270", pattern: "linen" }], glow: true } },
   16903: { lamp: { bands: [{ z: 0, h: 0.025, colour: "#1F1F1F" }, { z: 0.08, h: 0.025, colour: "#1F1F1F" }], glow: true, accentColour: "#FAF3E4" } },
+  // קובייה קאנטרי: the cube in its woven linen (wave 1 2026-12-28, Ravid: "the texture should be בד").
+  16904: { lamp: { cloth: "linen" } },
   15761: { lamp: { bands: [{ z: 0.02, h: 0.045, colour: "#1C2434" }], glow: true, accentColour: "#E8C49A" } },
   16915: { lamp: { pleats: true, pleatDepth: 7, glow: true, accentColour: "#D6A848" } },
   15685: { profile: [[1, 0], [0.96, 0.55], [0.78, 0.84], [0.38, 1]], lamp: { pleats: true, pleatDepth: 6, trim: "#C9A24A", fringe: { lengthMm: 35, colour: "#C9A24A" }, diffuser: true, glow: true, accentColour: "#F6E8CE" } },

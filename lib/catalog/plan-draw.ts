@@ -375,6 +375,7 @@ export const LAMP_SPEC_ON_PLAN: Record<keyof LampSpec, true | string> = {
   innerShade: "a shade inside a cage, seen through it as the light the plan draws in its middle",
   accentColour: "a second colour on small hardware, a line's width on the plan",
   diffuser: "a disc closing the shade's bottom, hidden from above",
+  cloth: "the shade's own cloth (a linen weave, a crinkle pleat), finer than a plan's line",
 };
 
 /** What the plan draws of a lamp row in the shade `variantId`. */

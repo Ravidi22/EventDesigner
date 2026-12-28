@@ -34,7 +34,7 @@ import { LONG_SIDE } from "@/lib/files/shrink-rules";
 import { TEXTURE_TILE_MM, type TextureImage } from "@/lib/catalog/textures";
 import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
-import { LATTICE_BAR_MM, LINEN_THREAD_MM, TWILL_PERIOD, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, twillOver, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
+import { FRINGE_STRAND_MM, LATTICE_BAR_MM, LINEN_THREAD_MM, TWILL_PERIOD, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, twillOver, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
 import type { BodyNode, MaterialRef, SceneTexture } from "@/lib/scene/types";
 import { LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
 import { glassMaterialOf, glassOrderOf, insideWritesDepth, sheetGlass } from "./glass-materials";
@@ -80,6 +80,22 @@ function isCane(ref: MaterialRef): boolean {
 export { tint };
 
 const SIZE = 256;
+
+/** The cloth prints' canvases, px across × along (fabricTexture): a repeat of 10–16 cm needs more than
+ *  256 px for its threads, its fibres and its fine pleats to stand up close (wave 1, 2026-12-28); every
+ *  other pattern keeps SIZE. */
+const CLOTH_CANVAS: Partial<Record<PatternIn["kind"], { w: number; h: number }>> = {
+  linen: { w: 1024, h: 1024 },
+  floral: { w: 1024, h: 1024 },
+  crinkle: { w: 1024, h: 256 },
+  smocked: { w: 1024, h: 768 },
+};
+
+/** `#rrggbb` at alpha `a`, as a canvas colour. */
+function rgbaOf(hex: string, a: number): string {
+  const n = parseInt(hex.slice(1, 7), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
 
 /** What one canvas holds, in mm: the material's repeat — except paving, whose running bond needs
  *  TWO courses of 600×400 slabs before it repeats (a single course cannot be half-offset). */
@@ -390,16 +406,17 @@ function detailTexture(kind: SurfaceDetail, anisotropy: number): CanvasTexture |
  * (MaterialCache.photoPattern).
  */
 function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
-  if (p.kind === "image" || typeof document === "undefined") return null;
+  if (p.kind === "image" || p.kind === "fringe" || typeof document === "undefined") return null;
   const { wMm: w, hMm: h } = patternRepeat(p);
   if (!(w > 0 && h > 0)) return null;
+  const px = CLOTH_CANVAS[p.kind] ?? { w: SIZE, h: SIZE };
   const canvas = document.createElement("canvas");
-  canvas.width = SIZE;
-  canvas.height = SIZE;
+  canvas.width = px.w;
+  canvas.height = px.h;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   const light = tint(base, "#ffffff", 0.25);
-  mmSpace(ctx, w, h);
+  ctx.setTransform(px.w / w, 0, 0, px.h / h, 0, 0);
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, w, h);
   switch (p.kind) {
@@ -524,13 +541,32 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       break;
     }
     case "linen": {
-      // A lamp band's linen or burlap (types.ts ClothPrintPattern): a plain weave of threads
-      // LINEN_THREAD_MM apart both ways, each a little lighter or darker than the cloth, thicker slubs
-      // here and there along them, and a scatter of small dark flecks — the photo of Sami 034.
+      // A shade's or a band's linen or burlap (types.ts ClothPrintPattern; wave 1 2026-12-28 — Sami 034's
+      // bands, 067's cubes, 251's LOREN): soft lighter and darker clouds a few centimetres across first, so
+      // the cloth reads as woven linen from across the room and not as a smooth sheet; then the plain weave
+      // over it, LINEN_THREAD_MM a thread, each thread a little lighter or darker, the dark gaps between,
+      // slubs along the threads, and short dark and light fibres caught in it (the flecks of burlap). Every
+      // mark is drawn a repeat either side too, so the cloth runs on across the seams.
       const rnd = seeded(p.kind);
+      const around = (draw: (dx: number, dy: number) => void) => {
+        for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) draw(dx, dy);
+      };
+      for (let i = 0; i < 46; i++) {
+        const x = rnd() * w;
+        const y = rnd() * h;
+        const r = 8 + rnd() * 26;
+        const c = rnd() < 0.5 ? tint(base, "#000000", 0.06 + rnd() * 0.1) : tint(base, "#ffffff", 0.08 + rnd() * 0.14);
+        around((dx, dy) => {
+          const g = ctx.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+          g.addColorStop(0, rgbaOf(c, 0.8));
+          g.addColorStop(1, rgbaOf(c, 0));
+          ctx.fillStyle = g;
+          ctx.fillRect(x + dx - r, y + dy - r, 2 * r, 2 * r);
+        });
+      }
       const n = Math.round(w / LINEN_THREAD_MM);
       const pitch = w / n;
-      const shade = () => (rnd() < 0.5 ? tint(base, "#000000", 0.06 + rnd() * 0.14) : tint(base, "#ffffff", 0.08 + rnd() * 0.2));
+      const shade = () => rgbaOf(rnd() < 0.5 ? tint(base, "#000000", 0.05 + rnd() * 0.12) : tint(base, "#ffffff", 0.08 + rnd() * 0.18), 0.55);
       for (let i = 0; i < n; i++) {
         ctx.fillStyle = shade();
         ctx.fillRect(i * pitch + pitch * 0.12, 0, pitch * 0.76, h);
@@ -539,69 +575,169 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
         ctx.fillStyle = shade();
         for (let i = 0; i < n; i++) if ((i + j) % 2 === 0) ctx.fillRect(i * pitch, j * pitch + pitch * 0.12, pitch, pitch * 0.76);
       }
-      ctx.strokeStyle = tint(base, "#000000", 0.28);
-      ctx.lineWidth = pitch * 0.14;
+      ctx.strokeStyle = rgbaOf(tint(base, "#000000", 0.3), 0.55);
+      ctx.lineWidth = pitch * 0.16;
       for (let i = 0; i <= n; i++) {
         ctx.beginPath();
         ctx.moveTo(i * pitch, 0);
         ctx.lineTo(i * pitch, h);
+        ctx.moveTo(0, i * pitch);
+        ctx.lineTo(w, i * pitch);
         ctx.stroke();
       }
-      for (let k = 0; k < 14; k++) {
-        ctx.fillStyle = rnd() < 0.5 ? tint(base, "#ffffff", 0.3) : tint(base, "#000000", 0.22);
-        ctx.fillRect(Math.floor(rnd() * n) * pitch, rnd() * h, pitch * 0.9, pitch * (2 + rnd() * 4));
+      for (let k = 0; k < 80; k++) {
+        const along = rnd() < 0.5;
+        const len = pitch * (2 + rnd() * 5);
+        const at = Math.floor(rnd() * n) * pitch;
+        const from = rnd() * h;
+        ctx.fillStyle = rgbaOf(rnd() < 0.55 ? tint(base, "#ffffff", 0.2 + rnd() * 0.12) : tint(base, "#000000", 0.14 + rnd() * 0.1), 0.45);
+        around((dx, dy) => (along ? ctx.fillRect(at + pitch * 0.15 + dx, from + dy, pitch * 0.7, len) : ctx.fillRect(from + dx, at + pitch * 0.15 + dy, len, pitch * 0.7)));
       }
-      for (let k = 0; k < 26; k++) {
-        ctx.fillStyle = tint(base, "#2a1c10", 0.55 + rnd() * 0.3);
-        ctx.beginPath();
-        ctx.arc(rnd() * w, rnd() * h, 0.25 + rnd() * 0.45, 0, Math.PI * 2);
-        ctx.fill();
+      ctx.lineCap = "round";
+      for (let k = 0; k < 150; k++) {
+        const x = rnd() * w;
+        const y = rnd() * h;
+        const a = (rnd() < 0.7 ? Math.round(rnd()) * Math.PI * 0.5 : 0) + (rnd() - 0.5) * 0.9;
+        const len = 0.8 + rnd() * 3.2;
+        const dark = rnd() < 0.72;
+        ctx.strokeStyle = dark ? tint(base, "#2a1c10", 0.5 + rnd() * 0.3) : tint(base, "#ffffff", 0.45);
+        ctx.lineWidth = 0.25 + rnd() * 0.35;
+        around((dx, dy) => {
+          ctx.beginPath();
+          ctx.moveTo(x + dx, y + dy);
+          ctx.lineTo(x + dx + Math.cos(a) * len, y + dy + Math.sin(a) * len);
+          ctx.stroke();
+        });
       }
       break;
     }
     case "floral": {
-      // A lamp band's flower print (types.ts ClothPrintPattern): small five-petal flowers with a darker
-      // eye and leaf sprigs scattered over the cloth's colour, in the pattern's colour (else a pale
-      // grey-lilac cut of the cloth) — the dark printed band of Sami 034. Each motif is drawn a repeat
-      // either side too, so the print runs on across the seams.
+      // A lamp band's printed damask (types.ts ClothPrintPattern; wave 1 2026-12-28 — the dark band of
+      // Sami 034, whose photo shows a dense, worn print of flower clusters and leaves a few centimetres
+      // across, muted grey-lilac on a near-black navy — never a regular lattice of small bright flowers):
+      // leaf sprays first, then rosettes of two or three rings of petals over them, then a scatter of the
+      // ground's colour over the motifs and of the motif's over the ground, so the print reads worn.
       const rnd = seeded(p.kind);
-      const flower = p.colour ? patternColour(p.colour, base) : tint(base, "#c4c0d4", 0.5);
-      const leaf = tint(flower, base, 0.45);
-      const motifs = Array.from({ length: 22 }, () => ({ x: rnd() * w, y: rnd() * h, r: 3 + rnd() * 3.5, turn: rnd() * Math.PI * 2, sprig: rnd() < 0.4 }));
-      for (const dx of [-w, 0, w])
-        for (const dy of [-h, 0, h])
-          for (const m of motifs) {
-            const cx = m.x + dx;
-            const cy = m.y + dy;
-            if (m.sprig) {
-              ctx.strokeStyle = leaf;
-              ctx.lineWidth = 0.7;
-              ctx.beginPath();
-              ctx.moveTo(cx - m.r * 1.6 * Math.cos(m.turn), cy - m.r * 1.6 * Math.sin(m.turn));
-              ctx.lineTo(cx + m.r * 1.6 * Math.cos(m.turn), cy + m.r * 1.6 * Math.sin(m.turn));
-              ctx.stroke();
-              ctx.fillStyle = leaf;
-              for (let k = -2; k <= 2; k++) {
-                const lx = cx + k * m.r * 0.6 * Math.cos(m.turn);
-                const ly = cy + k * m.r * 0.6 * Math.sin(m.turn);
-                ctx.beginPath();
-                ctx.ellipse(lx, ly, m.r * 0.5, m.r * 0.22, m.turn + (k % 2 ? 0.9 : -0.9), 0, Math.PI * 2);
-                ctx.fill();
-              }
-              continue;
-            }
-            ctx.fillStyle = flower;
-            for (let k = 0; k < 5; k++) {
-              const a = m.turn + (k * Math.PI * 2) / 5;
-              ctx.beginPath();
-              ctx.ellipse(cx + Math.cos(a) * m.r * 0.55, cy + Math.sin(a) * m.r * 0.55, m.r * 0.5, m.r * 0.32, a, 0, Math.PI * 2);
-              ctx.fill();
-            }
-            ctx.fillStyle = tint(flower, "#000000", 0.35);
+      const flower = p.colour ? patternColour(p.colour, base) : tint(base, "#a6a0b8", 0.42);
+      const leaf = tint(flower, base, 0.42);
+      const deep = tint(flower, base, 0.62);
+      // The motifs drawn for a 16 cm repeat, scaled to this one (flowers 3–8 cm across, as the photo's).
+      const sc = w / 160;
+      const around = (draw: (dx: number, dy: number) => void) => {
+        for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) draw(dx, dy);
+      };
+      for (let i = 0; i < 34; i++) {
+        const x = rnd() * w;
+        const y = rnd() * h;
+        const turn = rnd() * Math.PI * 2;
+        const len = (14 + rnd() * 18) * sc;
+        const leaves = 4 + Math.floor(rnd() * 3);
+        const bend = (rnd() - 0.5) * 0.8;
+        around((dx, dy) => {
+          ctx.strokeStyle = leaf;
+          ctx.lineWidth = 0.9 * sc;
+          ctx.beginPath();
+          ctx.moveTo(x + dx, y + dy);
+          ctx.quadraticCurveTo(x + dx + Math.cos(turn + bend) * len * 0.5, y + dy + Math.sin(turn + bend) * len * 0.5, x + dx + Math.cos(turn) * len, y + dy + Math.sin(turn) * len);
+          ctx.stroke();
+          ctx.fillStyle = leaf;
+          for (let k = 1; k <= leaves; k++) {
+            const t = k / (leaves + 0.5);
+            const lx = x + dx + Math.cos(turn + bend * (1 - t)) * len * t;
+            const ly = y + dy + Math.sin(turn + bend * (1 - t)) * len * t;
+            const side = k % 2 ? 1 : -1;
             ctx.beginPath();
-            ctx.arc(cx, cy, m.r * 0.22, 0, Math.PI * 2);
+            ctx.ellipse(lx + Math.cos(turn + side * 1.2) * 2.2 * sc, ly + Math.sin(turn + side * 1.2) * 2.2 * sc, 3.6 * sc, 1.5 * sc, turn + side * 0.8, 0, Math.PI * 2);
             ctx.fill();
           }
+        });
+      }
+      for (let i = 0; i < 26; i++) {
+        const x = rnd() * w;
+        const y = rnd() * h;
+        const r = (6 + rnd() * 9) * sc;
+        const turn = rnd() * Math.PI;
+        const petals = 6 + Math.floor(rnd() * 3);
+        around((dx, dy) => {
+          const cx = x + dx;
+          const cy = y + dy;
+          for (const [ring, k, c] of [[1, petals, flower], [0.62, petals - 1, tint(flower, "#ffffff", 0.12)], [0.32, 5, deep]] as const) {
+            ctx.fillStyle = c;
+            for (let j = 0; j < k; j++) {
+              const a = turn + (j / k) * Math.PI * 2 + ring;
+              ctx.beginPath();
+              ctx.ellipse(cx + Math.cos(a) * r * ring * 0.55, cy + Math.sin(a) * r * ring * 0.55, r * ring * 0.5, r * ring * 0.34, a, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        });
+      }
+      for (let k = 0; k < 900; k++) {
+        const x = rnd() * w;
+        const y = rnd() * h;
+        const s = (0.4 + rnd() * 1.1) * sc;
+        ctx.fillStyle = rgbaOf(rnd() < 0.62 ? base : deep, 0.55 + rnd() * 0.35);
+        around((dx, dy) => ctx.fillRect(x + dx, y + dy, s, s * (0.6 + rnd() * 0.8)));
+      }
+      break;
+    }
+    case "crinkle": {
+      // A crinkle-pleated shade (types.ts ClothPrintPattern; wave 1 2026-12-28 — Sami 003 בייבי מסה, whose
+      // light part is a fine crinkled silk): fine pleats standing up the shade, each a lit crest or a
+      // shadowed trough a millimetre or two wide, and every 8–20 mm a deeper fold — a dark line with a lit
+      // edge beside it. The lines run along v, up the shade.
+      const rnd = seeded(p.kind);
+      for (let x = 0; x < w; ) {
+        const step = 0.7 + rnd() * 1.1;
+        const t = 0.05 + rnd() * 0.16;
+        ctx.fillStyle = rnd() < 0.5 ? tint(base, "#ffffff", t) : tint(base, "#000000", t * 0.75);
+        ctx.fillRect(x, 0, step * (0.35 + rnd() * 0.45), h);
+        x += step;
+      }
+      for (let f = rnd() * 8; f < w - 1.5; f += 8 + rnd() * 12) {
+        ctx.fillStyle = tint(base, "#000000", 0.2 + rnd() * 0.12);
+        ctx.fillRect(f, 0, 0.55 + rnd() * 0.3, h);
+        ctx.fillStyle = tint(base, "#ffffff", 0.3);
+        ctx.fillRect(f + 0.75, 0, 0.5, h);
+      }
+      break;
+    }
+    case "smocked": {
+      // A smocked pleated shade (types.ts ClothPrintPattern; wave 1 2026-12-28 — Sami 210 עץ גושני's shade:
+      // "the pattern on the cap"): fine gathers standing up the shade, and over them pleats pulled into
+      // long crossing curves — each a soft shadow with a lit crest beside it, its neighbours on the
+      // opposite swing, so every two meet and part into the photo's elongated diamonds, SMOCKED_RISE_MM a
+      // repeat up the shade. Drawn a repeat either side, so the curves run on across the seam.
+      const rnd = seeded(p.kind);
+      for (let x = 0; x < w; x += 2 + rnd() * 3) {
+        ctx.fillStyle = rgbaOf(rnd() < 0.5 ? tint(base, "#000000", 0.1) : tint(base, "#ffffff", 0.3), 0.5);
+        ctx.fillRect(x, 0, 0.7 + rnd() * 0.7, h);
+      }
+      const lines = 6;
+      const gap = w / lines;
+      const swing = gap * 0.62;
+      const curve = (x0: number, phase: number, off: number) => {
+        ctx.beginPath();
+        for (let y = 0; y <= h + 0.01; y += h / 64) {
+          const x = x0 + off + swing * Math.sin((y / h) * Math.PI * 2 + phase);
+          if (y === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      };
+      ctx.lineCap = "round";
+      for (let i = 0; i < lines; i++) {
+        const x0 = (i + 0.5) * gap;
+        const phase = i % 2 ? Math.PI : 0;
+        for (const dx of [-w, 0, w]) {
+          ctx.strokeStyle = rgbaOf(tint(base, "#000000", 0.26), 0.7);
+          ctx.lineWidth = 4.5;
+          curve(x0 + dx, phase, 0);
+          ctx.strokeStyle = rgbaOf(tint(base, "#ffffff", 0.45), 0.85);
+          ctx.lineWidth = 2;
+          curve(x0 + dx, phase, 3);
+        }
+      }
       break;
     }
     case "basket": {
@@ -634,6 +770,86 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
   t.rotation = (patternAngle(p) * Math.PI) / 180;
   t.anisotropy = 4;
   return t;
+}
+
+/** A fringe's canvases, px across × along (fringeTextures): 5 px a millimetre across the strands. */
+const FRINGE_CANVAS = { w: 512, h: 1024 } as const;
+
+/**
+ * A FRINGE (lib/scene/types.ts FringePattern; wave 1 2026-12-28 — Sami 377/376 CALMA and 053, Ravid:
+ * "make real fringe — many fine hanging strands"): its colour map and its ALPHA map, one repeat
+ * FRINGE_REPEAT_MM across and the ribbon's own length along, its hem at the bottom (v 0). Strands
+ * FRINGE_STRAND_MM apart, each a little narrower than that and jittered, so clear slivers open between
+ * them; each its own tone — lighter or darker than the cloth — over clumps that swing lighter and darker
+ * every few centimetres (the streaks a real fringe shows from across a room), a lit crest down one side;
+ * and each ENDS at its own length: the hem wanders over the bottom two or three centimetres, a few
+ * strands shorter still, every tip narrowed. The colour lies on a shadowed cut of the cloth (what shows
+ * of the strands behind); the alpha map — white strands on black — cuts the gaps and the ragged hem out
+ * (`cutOut`), so the colour never averages with a clear texel's black. Seeded by the length, so two
+ * colours of one fringe hang alike. Clamped along v: the hem is never wrapped onto the top.
+ */
+function fringeTextures(p: Extract<PatternIn, { kind: "fringe" }>, base: string, anisotropy: number): { map: CanvasTexture; alpha: CanvasTexture } | null {
+  if (typeof document === "undefined") return null;
+  const { wMm: w, hMm: h } = patternRepeat(p);
+  if (!(w > 0 && h > 0)) return null;
+  const canvasOf = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = FRINGE_CANVAS.w;
+    canvas.height = FRINGE_CANVAS.h;
+    const ctx = canvas.getContext("2d");
+    ctx?.setTransform(FRINGE_CANVAS.w / w, 0, 0, FRINGE_CANVAS.h / h, 0, 0);
+    return { canvas, ctx };
+  };
+  const c = canvasOf();
+  const a = canvasOf();
+  if (!c.ctx || !a.ctx) return null;
+  const col = c.ctx;
+  const alp = a.ctx;
+  const rnd = seeded(`fringe:${Math.round(h)}`);
+  col.fillStyle = tint(base, "#000000", 0.3);
+  col.fillRect(0, 0, w, h);
+  alp.fillStyle = "#000000";
+  alp.fillRect(0, 0, w, h);
+  const TAU = Math.PI * 2;
+  // Waves across the repeat, whole cycles each so they close at its seam: −1…1.
+  const waves = (ks: number[]) => {
+    const ph = ks.map(() => rnd() * TAU);
+    return (x: number) => ks.reduce((s, k, i) => s + Math.sin((x / w) * TAU * k + ph[i]), 0) / ks.length;
+  };
+  const clump = waves([1, 3, 5, 8, 13]);
+  const hem = waves([2, 3, 5, 9, 14]);
+  const n = Math.round(w / FRINGE_STRAND_MM);
+  const pitch = w / n;
+  const TIP_MM = 4;
+  for (let i = 0; i < n; i++) {
+    const x = i * pitch + (rnd() - 0.5) * pitch * 0.5;
+    const sw = pitch * (0.55 + rnd() * 0.35);
+    const t = clump(x) * 0.13 + (rnd() - 0.5) * 0.24;
+    const tone = t >= 0 ? tint(base, "#ffffff", t) : tint(base, "#000000", -t * 0.9);
+    const end = 2 + (hem(x) + 1) * 0.5 * 22 + rnd() * 16 + (rnd() < 0.1 ? rnd() * 34 : 0);
+    const body = Math.max(0, h - end - TIP_MM);
+    for (const dx of x < sw ? [0, w] : x > w - sw * 2 ? [0, -w] : [0]) {
+      const x0 = x + dx;
+      col.fillStyle = tone;
+      col.fillRect(x0, 0, sw, body);
+      col.fillRect(x0 + sw * 0.2, body, sw * 0.6, TIP_MM);
+      col.fillStyle = tint(tone, "#ffffff", 0.2);
+      col.fillRect(x0 + sw * 0.15, 0, sw * 0.3, body);
+      alp.fillStyle = "#ffffff";
+      alp.fillRect(x0, 0, sw, body);
+      alp.fillRect(x0 + sw * 0.2, body, sw * 0.6, TIP_MM);
+    }
+  }
+  const finish = (canvas: HTMLCanvasElement, colour: boolean): CanvasTexture => {
+    const t = new CanvasTexture(canvas);
+    if (colour) t.colorSpace = SRGBColorSpace;
+    t.wrapS = RepeatWrapping;
+    t.wrapT = ClampToEdgeWrapping;
+    t.repeat.set(MM_PER_M / w, MM_PER_M / h);
+    t.anisotropy = anisotropy;
+    return t;
+  };
+  return { map: finish(c.canvas, true), alpha: finish(a.canvas, false) };
 }
 
 /** A twill's canvas, px across × along: one repeat is a whole span wide (half a metre on a seat) and
@@ -1582,6 +1798,7 @@ export class MaterialCache {
       // A pattern is the surface's own and wins over the plan's texture; a photo arrives later
       // (photoPattern), so it has no map yet.
       if (ref.pattern.kind === "image") return null;
+      if (ref.pattern.kind === "fringe") return this.fringe(ref.pattern, ref.colour)?.map ?? null;
       const key = `pat:${JSON.stringify(ref.pattern)}:${ref.colour}`;
       const hit = this.textures.get(key);
       if (hit) return hit;
@@ -1653,6 +1870,14 @@ export class MaterialCache {
     // far face's holes lay over the near one's in a moiré (tuning, Kiss 020). A single sheet of
     // cane (a shade) says `twoSided` itself.
     if (map && isCane(ref)) cutOut(mat);
+    // A fringe's gaps and ragged hem are its alpha map's black, cut out the same way (fringeTextures).
+    if (map && ref.pattern?.kind === "fringe") {
+      const alpha = this.fringe(ref.pattern, ref.colour)?.alpha;
+      if (alpha) {
+        mat.alphaMap = alpha;
+        cutOut(mat);
+      }
+    }
     // A lit shade's colour as it now stands (white under a map) is what the mood's albedo scales.
     if (ref.kind === "lit") {
       mat.userData.base = mat.color.clone();
@@ -1695,6 +1920,16 @@ export class MaterialCache {
     if (hit) return hit;
     const t = twillTexture(p, "#000000", true, this.anisotropy);
     if (t) this.textures.set(key, t);
+    return t;
+  }
+
+  /** A fringe's colour and alpha maps (fringeTextures), one pair per (length, colour). */
+  private readonly fringes = new Map<string, { map: CanvasTexture; alpha: CanvasTexture } | null>();
+  private fringe(p: Extract<PatternIn, { kind: "fringe" }>, colour: string): { map: CanvasTexture; alpha: CanvasTexture } | null {
+    const key = `${p.lengthMm}:${colour}`;
+    if (this.fringes.has(key)) return this.fringes.get(key) ?? null;
+    const t = fringeTextures(p, colour, this.anisotropy);
+    this.fringes.set(key, t);
     return t;
   }
 
@@ -1843,6 +2078,11 @@ export class MaterialCache {
     this.lits.clear();
     for (const t of this.textures.values()) t.dispose();
     this.textures.clear();
+    for (const f of this.fringes.values()) {
+      f?.map.dispose();
+      f?.alpha.dispose();
+    }
+    this.fringes.clear();
     this.halo?.dispose();
     this.halo = undefined;
   }

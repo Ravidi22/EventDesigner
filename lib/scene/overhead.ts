@@ -795,7 +795,9 @@ function chandelierRecipe(ctx: ItemContext, look: ChandelierLook, finishes: Chan
               b.parts.push(tagged("bulb", cyl(ir, ih, vec3(x, y, z0 + (gh - ih) * 0.45), { colour: L.innerShade.colour ?? "#fff2d6", kind: "emissive", opacity: 0.9 }, 24)));
             }
           } else {
-            const baseMat = built.bare && glass.kind === "glass" ? { ...glass, opacity: Math.max(glass.opacity ?? 0.3, 0.3) } : L?.glow && !seeThrough(glass) ? { colour: L.accentColour ?? glass.colour, kind: "lit" as const, twoSided: true } : glass;
+            const baseMat0 = built.bare && glass.kind === "glass" ? { ...glass, opacity: Math.max(glass.opacity ?? 0.3, 0.3) } : L?.glow && !seeThrough(glass) ? { colour: L.accentColour ?? glass.colour, kind: "lit" as const, twoSided: true } : glass;
+            // A shade in its own cloth (LampSpec.cloth — linen, a crinkle pleat; wave 1 2026-12-28) wears it; absent = as it was.
+            const baseMat: MaterialRef = L?.cloth && !seeThrough(baseMat0) ? { ...baseMat0, pattern: { kind: L.cloth } } : baseMat0;
             const part: Extract<Part, { shape: "lathe" }> = { shape: "lathe", profile: pts, at: vec3(x, y, z0), segments: 40, material: fittedRound(baseMat, pts), piece: "globes" };
             if (sides) Object.assign(part, { segments: sides, phiStartDeg: 180 / sides, faceted: true });
             else if (L?.pleats) {
