@@ -1,38 +1,40 @@
 import Image from "next/image";
 
-/** A real screen of the app, taken by day and by night (public/landing, docs/decisions/first-run.md says
- *  how). Both are in the page and the theme shows one; a lazy picture that is not displayed is never
- *  fetched. The figures in it are an invented event, and the caption says so. */
+/** A real screen or sheet of the app (public/landing; docs/decisions/first-run.md says how they are taken). A
+ *  screen is taken by day and by night: both are in the page and the theme shows one, and a lazy picture that
+ *  is not displayed is never fetched. A printed document is ivory in both, so it has one (`night={false}`).
+ *  `className` sizes the figure; give it an aspect and the picture fills it, cropped at `position`. */
 export function Shot({
   name,
   alt,
-  caption,
   width,
   height,
-  sizes = "(min-width: 1152px) 1104px, 100vw",
-  phone = "object-center",
+  sizes,
+  night = true,
+  position = "object-center",
   className = "",
 }: {
   name: string;
   alt: string;
-  caption?: string;
   width: number;
   height: number;
-  sizes?: string;
-  /** The part a phone keeps: there a whole screen is too small to read, so it is cropped square. */
-  phone?: "object-center" | "object-right-top";
+  sizes: string;
+  night?: boolean;
+  position?: "object-center" | "object-top" | "object-right-top";
   className?: string;
 }) {
-  // A square cut of a wide picture is as tall as the phone is wide, so it is fetched about 1.6 times wider.
-  const picture = { width, height, sizes: `(max-width: 639px) 160vw, ${sizes}` };
-  const box = `block h-auto w-full max-sm:aspect-square max-sm:object-cover ${phone}`;
+  // A tall cut of a wide picture is shown larger than its box, so a phone fetches about twice the width.
+  const picture = { width, height, sizes: className.includes("max-md:aspect") ? `(max-width: 767px) 200vw, ${sizes}` : sizes };
+  const box = `block h-full w-full object-cover ${position}`;
   return (
-    <figure className={className}>
-      <div className="overflow-hidden rounded-lg card">
-        <Image {...picture} alt={alt} src={`/landing/${name}-day.webp`} className={`theme-light-only ${box}`} />
-        <Image {...picture} alt={alt} src={`/landing/${name}-night.webp`} className={`theme-dark-only ${box}`} />
-      </div>
-      {caption && <figcaption className="mt-3 text-caption text-muted">{caption}</figcaption>}
-    </figure>
+    <div className={className}>
+      <Image {...picture} alt={alt} src={`/landing/${name}${night ? "-day" : ""}.webp`} className={night ? `theme-light-only ${box}` : box} />
+      {night && <Image {...picture} alt={alt} src={`/landing/${name}-night.webp`} className={`theme-dark-only ${box}`} />}
+    </div>
   );
+}
+
+/** What a full-width picture shows, on the page's gutter: the data in it is an example, and this says so. */
+export function Caption({ children }: { children: string }) {
+  return <p className="px-(--gutter) pt-3 text-[clamp(0.8125rem,0.75vw,1.0625rem)] text-muted">{children}</p>;
 }

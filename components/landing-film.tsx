@@ -15,8 +15,8 @@ export function LandingFilm({ children }: { children: ReactNode }) {
       className="film-ground relative scroll-mt-[68px] overflow-hidden lg:flex lg:h-[calc(100dvh-68px)] lg:min-h-[560px] lg:max-h-[1100px]"
     >
       <EventFilm scene="hall" beside={card} className="h-[46dvh] min-h-[260px] lg:absolute lg:inset-0 lg:h-full" />
-      <div className="relative mx-auto flex w-full max-w-6xl lg:items-end lg:px-6 lg:pb-10">
-        <div ref={card} className="film-card -mt-6 w-full rounded-t-lg px-6 pb-12 pt-9 sm:px-12 lg:mt-0 lg:w-[520px] lg:rounded-lg lg:p-10">
+      <div className="relative flex w-full lg:items-end lg:px-(--gutter) lg:pb-[clamp(40px,4vw,72px)]">
+        <div ref={card} className="film-card -mt-6 w-full rounded-t-lg px-6 pb-12 pt-9 sm:px-12 lg:mt-0 lg:w-[clamp(520px,36vw,960px)] lg:rounded-lg lg:p-[clamp(40px,2.6vw,68px)]">
           {children}
         </div>
       </div>

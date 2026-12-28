@@ -2,8 +2,8 @@
 // ./kinds.ts). It comes from a stranger's URL, so only the three known words are ever read, and what is
 // written back into an address is one of those three or nothing.
 import { readFileSync } from "node:fs";
-import { AUDIENCES, CLIENT, signUpOf } from "@/lib/marketing/audiences";
-import { businessFrom, withBusiness } from "./kinds";
+import { CLIENT, signUpOf } from "@/lib/marketing/audiences";
+import { CHOICE_LABEL, businessFrom, withBusiness, type BusinessChoice } from "./kinds";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -35,12 +35,17 @@ assert(from > 0 && !/business(From|\b(?! is\b))\s*[(:?]/.test(onboarding.replace
 assert((actions.match(/businessFrom\(input\?\.business\)/g) ?? []).length === 2, "both sign-up actions read it through businessFrom");
 
 // Every business's button leads to its own card, in both wordings.
-for (const a of AUDIENCES) for (const early of [true, false]) {
-  const to = signUpOf(a.id, early);
-  assert(to.href === `/signup?business=${a.id}`, `${a.id}'s button carries its business`);
-  assert(to.label === (early ? a.ctaEarly : a.cta) && (early ? to.label.startsWith("בקשת גישה") : !to.label.includes("בקשת")), `${a.id}'s button says what it leads to`);
+const landing = readFileSync("app/page.tsx", "utf8");
+const kinds = Object.keys(CHOICE_LABEL) as BusinessChoice[];
+assert(kinds.length === 3, "three businesses");
+for (const id of kinds) {
+  for (const early of [true, false]) {
+    const to = signUpOf(id, early);
+    assert(to.href === `/signup?business=${id}`, `${id}'s button carries its business`);
+    assert(early ? to.label.startsWith("בקשת גישה") : !to.label.includes("בקשת"), `${id}'s button says what it leads to`);
+  }
+  assert(landing.includes(`signUpOf("${id}", EARLY)`), `the landing page has ${id}'s button`);
 }
-assert(new Set(AUDIENCES.map((a) => a.id)).size === 3, "three businesses");
 assert(CLIENT.href.startsWith("/login"), "an event owner signs in, and is never sent to sign-up");
 
 console.log("check:business-param ok");
