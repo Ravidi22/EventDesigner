@@ -12,6 +12,7 @@ import { TwoStepNudge } from "@/components/two-step-nudge";
 import { hasPasswordLogin } from "@/lib/auth/logins";
 import { FirstStepsCard } from "@/components/first-steps";
 import { readFirstSteps } from "@/lib/onboarding/reads";
+import { nudgeWaits } from "@/lib/onboarding/steps";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -45,16 +46,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // an owner who signs in only with Google — Google guards that account, and settings has no setup
   // to offer it (PR #6 review).
   // Above it, what a new business does first (EVE-37), until it has done it. Read together, and waited
-  // for: a card arriving later would push the whole screen down.
+  // for: a card arriving later would push the whole screen down. The reminder waits for the first REAL
+  // event (EVE-209, nudgeWaits): on day one there is nothing in the account to protect yet.
   const [passwordOnly, firstSteps] = await Promise.all([
     session.kind === "studio" && session.role === "owner" && !session.twoFactor ? hasPasswordLogin(session.userId) : false,
     readFirstSteps(session),
   ]);
+  const nudge = passwordOnly && !nudgeWaits(firstSteps);
   const notice =
-    passwordOnly || firstSteps ? (
+    nudge || firstSteps ? (
       <>
         {firstSteps && <FirstStepsCard steps={firstSteps} dismissible />}
-        {passwordOnly && <TwoStepNudge />}
+        {nudge && <TwoStepNudge />}
       </>
     ) : undefined;
 
