@@ -31,6 +31,7 @@ import { oauthProvider } from "@better-auth/oauth-provider";
 import { APIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { isReadOnly } from "@/lib/db/read-only";
 import { dropEveryAiConnection } from "@/lib/ai-connections/revoke";
 import {
   authAccounts,
@@ -134,6 +135,9 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
         organizationId: { type: "string", input: false, required: false },
         role: { type: "string", input: false, required: false, defaultValue: "designer" },
         state: { type: "string", input: false, required: false, defaultValue: "active" },
+        // Set by an Eve operator (EVE-41, lib/admin/people.ts); read by currentSession(), which treats
+        // a disabled person as signed out. Never settable from a form.
+        disabledAt: { type: "date", input: false, required: false },
       },
       // "מחיקת החשבון" (EVE-22, lib/account/member.ts). A designer, crew member or client deletes
       // their own account; an OWNER cannot — closing the business is their way out. A credential
@@ -274,13 +278,30 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
         create: {
           // Whatever route reached here — password, Google, a verification link — an account that
           // is not active (an invitation never accepted) gets no session.
+          //
+          // A person an Eve operator DISABLED (EVE-41) is refused with ACCOUNT_DISABLED, so the sign-in
+          // form can say why (lib/auth/actions.ts signIn; Google's callback lands on
+          // /login?error=ACCOUNT_DISABLED). This runs only once the password was checked — a wrong
+          // one never gets here — so the answer tells someone guessing nothing about which addresses
+          // exist. db:verify:admin walks both.
           before: async (session) => {
             const [row] = await database
-              .select({ state: users.state })
+              .select({ state: users.state, disabledAt: users.disabledAt })
               .from(users)
               .where(eq(users.id, session.userId))
               .limit(1);
             if (!row || row.state !== "active") return false;
+            if (row.disabledAt) throw new APIError("FORBIDDEN", { code: "ACCOUNT_DISABLED", message: "This account was disabled" });
+          },
+          after: async (session) => {
+            await stampLastSeen(database, session?.userId);
+          },
+        },
+        // Better Auth renews a session once a day (updateAge) while it is in use: that is the "seen"
+        // of someone who never signs out. No extra query on any other request.
+        update: {
+          after: async (session) => {
+            await stampLastSeen(database, (session as { userId?: string } | null)?.userId);
           },
         },
       },
@@ -309,11 +330,29 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
   });
 }
 
+/** users.last_seen_at (EVE-41): stored, not derived — a session row is DELETED at sign-out, so its
+ *  dates would forget everyone who signs out. Never fails a sign-in: a stamp that cannot be written
+ *  is logged and dropped. */
+async function stampLastSeen(database: Database, userId: string | undefined): Promise<void> {
+  if (!userId) return;
+  try {
+    await database.update(users).set({ lastSeenAt: new Date() }).where(eq(users.id, userId));
+  } catch (e) {
+    console.error("stamping last_seen_at failed", e);
+  }
+}
+
 type Auth = ReturnType<typeof buildAuth>;
 const holder = globalThis as typeof globalThis & { __eveAuth?: Auth };
 
-/** The Better Auth instance, built on first use. */
+/** The Better Auth instance, built on first use.
+ *
+ *  It keeps the database handle it was built with for the life of the process, so it must never be
+ *  first built inside an operator's read-only view (EVE-41): it would hold the READ-ONLY pool, and every
+ *  sign-in afterwards, anyone's, would fail. Cannot happen in the app (currentSession() builds it, to
+ *  read the cookie, before the view marks the request), and if it ever did, it fails here, loudly. */
 export function auth(): Auth {
+  if (!holder.__eveAuth && isReadOnly()) throw new Error("auth() first built inside a read-only view");
   holder.__eveAuth ??= buildAuth();
   return holder.__eveAuth;
 }

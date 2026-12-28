@@ -614,7 +614,7 @@ export interface FlowerDrawingProps {
 }
 
 /** An arrangement from above, in the footprint's frame. */
-export function FlowerDrawing({ spec, ink = "var(--color-ink-soft)", print = false, detail = true }: FlowerDrawingProps) {
+export function FlowerDrawing({ spec, ink = "var(--color-item-ink-soft)", print = false, detail = true }: FlowerDrawingProps) {
   const L: Look = { ink, print, detail };
   const items = composeFlowers(spec)
     .slice()
@@ -667,7 +667,7 @@ const zOf = (it: FlowerItem) => ("z" in it ? it.z : 0);
 
 /** One head of a kind at a given radius, for a tile or a list row (the drawer's suggestions, the
  *  form picker). Greens draw as a short sprig, an orchid as a short spray. */
-export function FlowerHead({ kind, r, colour, ink = "var(--color-ink-soft)" }: { kind: FlowerKindId; r: number; colour: string; ink?: string }) {
+export function FlowerHead({ kind, r, colour, ink = "var(--color-item-ink-soft)" }: { kind: FlowerKindId; r: number; colour: string; ink?: string }) {
   const L: Look = { ink, print: false, detail: true };
   if (kind === "orchid") return <g transform={`translate(${f1(-r)} ${f1(r * 0.3)}) rotate(-12)`}>{orchidSpray(r * 2, -r * 0.25, colour, L)}</g>;
   if (kind === "euca" || kind === "ruscus" || kind === "fern" || kind === "monstera" || kind === "green" || kind === "grass" || kind === "dried") {

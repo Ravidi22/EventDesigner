@@ -12,14 +12,16 @@ import { SURFACE_BASE } from "@/components/surface-fill";
 import type { Texture } from "@/lib/catalog/textures";
 import type { Product } from "@/lib/catalog/types";
 import type { Resolved } from "@/lib/studio/catalog-resolver";
-import type { MaterialKind, MaterialRef } from "./types";
+import type { GlassKind, MaterialKind, MaterialRef, SceneTexture } from "./types";
 import { MATERIAL_TONE, type Material } from "@/lib/catalog/material";
 import { drawnPattern, type Finish } from "@/lib/catalog/finish";
 
 /** The real size of one repeat of each material, in mm — the plan's `LaidPattern` sizes
  *  (components/surface-fill.tsx): planks, slabs in a running bond, deck boards, large tiles. */
-export const TEXTURE_REPEAT_MM: Record<Texture, { w: number; h: number }> = {
+export const TEXTURE_REPEAT_MM: Record<SceneTexture, { w: number; h: number }> = {
   wood: { w: 180, h: 1800 },
+  // Solid wood: a narrow repeat so a 30 mm leg shows a few lines of grain, long so they run on.
+  timber: { w: 120, h: 900 },
   marble: { w: 1200, h: 1200 },
   grass: { w: 2000, h: 2000 },
   paving: { w: 600, h: 400 },
@@ -75,11 +77,52 @@ export const emissiveMaterial = (colour: string): MaterialRef => ({ colour, kind
 /** A face that lights by the mood — an LED strip, a screen (./led.ts). */
 export const glowMaterial = (colour: string): MaterialRef => ({ colour, kind: "glow" });
 
+/** The part a piece of glass plays in its recipe — a STRUCTURAL fact the builder knows: a vessel's or a
+ *  shade's thin WALL, a SOLID (a candlestick's column, a block, a knop), a strung or studded BEAD. */
+export type GlassRole = "wall" | "solid" | "bead";
+
+/** The kind of glass (types.ts GlassKind) a part of `role` is when it is made of `material` — the row's
+ *  own, stated, never a guess: undefined when the material is not glass (the recipe's own guess at
+ *  glass stays untagged, drawn as it always was). A bead is beads in any glass. Never read off a colour
+ *  or an opacity (Track G, glass-kinds-data.md §1). Frosted glass round a bulb is the caller's to say
+ *  (`aroundBulb`). */
+export function glassKindOf(material: Material | undefined, role: GlassRole, aroundBulb = false): GlassKind | undefined {
+  switch (material) {
+    case "mirror":
+      return "mirror";
+    case "glass-clear":
+    case "crystal":
+    case "acrylic":
+      return role === "bead" ? "beads" : role === "wall" && material !== "acrylic" ? "clear-wall" : "clear-solid";
+    case "glass-tinted":
+      return role === "bead" ? "beads" : "tinted";
+    case "glass-smoked":
+      return role === "bead" ? "beads" : "smoked";
+    case "glass-frosted":
+      return role === "bead" ? "beads" : role === "wall" && aroundBulb ? "frosted-lit" : "frosted";
+    default:
+      return undefined;
+  }
+}
+
+/** `ref` tagged with the kind of glass it is (`glassKindOf`), or `ref` itself when no kind is stated. */
+export function withGlassKind(ref: MaterialRef, kind: GlassKind | undefined): MaterialRef {
+  return kind ? { ...ref, glass: kind } : ref;
+}
+
 /** What a chosen MATERIAL is built in (lib/catalog/material.ts, bug round 2026-11-21 §4), in
  *  `colour` — the shade's or the row's — else the material's own tone. Clear glass and crystal keep
  *  their own near-white whatever the colour says (a tint is "glass-tinted"); a mirror is always a
  *  mirror. A texture is the material's grain, never the plan's texture (DECIDE 8). */
-export function materialRefOf(material: Material, colour?: string): MaterialRef {
+export function materialRefOf(material: Material, colour?: string, role?: GlassRole): MaterialRef {
+  // A builder that says which part of its recipe this is gets the ref TAGGED with its kind of glass;
+  // without a role nothing is tagged (the item's glass is tagged by piece afterwards — items.ts
+  // withGlassKinds), so every caller that says none builds the ref it always did.
+  const ref = refOfMaterial(material, colour);
+  return role ? withGlassKind(ref, glassKindOf(material, role)) : ref;
+}
+
+function refOfMaterial(material: Material, colour?: string): MaterialRef {
   const c = hexOf(colour) ?? MATERIAL_TONE[material];
   switch (material) {
     case "metal":
@@ -91,6 +134,10 @@ export function materialRefOf(material: Material, colour?: string): MaterialRef 
     case "glass-frosted":
       return { colour: hexOf(colour) ?? MATERIAL_TONE["glass-frosted"], kind: "glass", opacity: 0.72 };
     case "glass-tinted":
+      return { colour: c, kind: "glass", opacity: 0.45 };
+    // Smoked glass is built as tinted glass in its own (dark) colour until its round (G5) gives it its
+    // own look: no row uses it yet (R-1, 2026-12-26).
+    case "glass-smoked":
       return { colour: c, kind: "glass", opacity: 0.45 };
     case "crystal":
       return crystalMaterial();
@@ -123,11 +170,13 @@ export function materialRefOf(material: Material, colour?: string): MaterialRef 
   }
 }
 
-/** `ref` dressed in a finish's pattern and shine, where it has them (a copy; `ref` is untouched). A
- *  PLAIN pattern takes any pattern `ref` carries away: the part is drawn in no pattern at all. */
+/** `ref` dressed in a finish's pattern, shine and — on solid timber only — grain, where it has them (a
+ *  copy; `ref` is untouched). A PLAIN pattern takes any pattern `ref` carries away: the part is drawn in
+ *  no pattern at all. */
 export function dressedIn(ref: MaterialRef, f: Finish): MaterialRef {
-  if (!f.pattern && !f.shine) return ref;
-  const out: MaterialRef = { ...ref, ...(f.shine ? { shine: f.shine } : {}) };
+  const grain = ref.texture === "timber" ? f.grain : undefined;
+  if (!f.pattern && !f.shine && !grain) return ref;
+  const out: MaterialRef = { ...ref, ...(f.shine ? { shine: f.shine } : {}), ...(grain ? { grain } : {}) };
   const pattern = drawnPattern(f.pattern);
   if (pattern) out.pattern = pattern;
   else if (f.pattern) delete out.pattern;

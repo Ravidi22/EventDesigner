@@ -259,6 +259,10 @@ export async function patchEvent(id: string, patch: EventPatch): Promise<EventSu
  * Scoped by organisation and nothing else, like every other write in this file: an event is the
  * studio's, and the venue ladder gates properties, not the diary (see the note in
  * lib/appointments/actions.ts).
+ *
+ * …and by NO ROLE, on purpose (EVE-182, Ravid 2026-12-25: "crew may delete events"): crew opens and
+ * runs events, and may delete one. What protects the books is the billing-documents refusal below,
+ * the same for every role; `db:verify:crew-catalog` pins both.
  */
 export async function deleteEvent(id: string): Promise<EventSummary[] | { error: string }> {
   assertId(id, "id");

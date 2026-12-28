@@ -48,7 +48,7 @@ export function withStudioFloor(scene: Scene): Scene {
 export function isGlassy(product: Product | undefined): boolean {
   const a = product?.appearance;
   if (!a) return false;
-  const clear = (m: unknown) => m === "glass-clear" || m === "glass-frosted" || m === "glass-tinted" || m === "crystal" || m === "acrylic";
+  const clear = (m: unknown) => m === "glass-clear" || m === "glass-frosted" || m === "glass-tinted" || m === "glass-smoked" || m === "crystal" || m === "acrylic";
   if (clear(a.material) || clear(a.baseMaterial)) return true;
   if (Object.values(a.finishes ?? {}).some((f) => clear(f?.material))) return true;
   const shades = product?.variants?.filter((v) => !v.archived) ?? [];

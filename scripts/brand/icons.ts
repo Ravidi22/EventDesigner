@@ -4,10 +4,10 @@
 //
 //   npm run brand:icons   — writes the three files; commit them.
 //
-// The mark is the wordmark's "E." in the accent violet on the SIGN-IN SCREEN's ground (2026-12-04,
-// Ravid: the first one — a white E on a violet tile — turned round): the soft mesh's pale lavender
-// with its periwinkle and rose blooms, and the two waves of components/auth-shell.tsx crossing its
-// foot, the nearer one deeper with its crest shadowed onto the ground above.
+// The mark is the wordmark's "E." in chocolate over two baby-blue waves ("Baby Blue & Chocolate",
+// DESIGN.md, 2026-12-25). The waves came first with the violet icon of 2026-12-04; they were asked for by name, so
+// they stayed when the colours changed: a cream sky lit blue from the corner, a pale wave, and a nearer,
+// deeper one with its crest shadowed onto the ground above.
 // It is DRAWN, not set in Urbanist: a browser draws a favicon without the page's web fonts, so a <text>
 // would fall back to whatever sans the machine has. The E is Urbanist 900's geometry — a stem and three
 // square-ended arms, the middle one shorter.
@@ -17,8 +17,8 @@ import sharp from "sharp";
 
 const APP = join(process.cwd(), "app");
 
-const E_INK = "#6d55bd"; // --color-accent
-const DOT_INK = E_INK; // the wordmark's "mono" tone: its lighter dot (indigo-500) is lost on the wave it lands on
+const E_INK = "#3b2418"; // --color-ink
+const DOT_INK = E_INK; // the dot sits on the waves' edge, where a cream one is lost at 16px
 
 /** The mark on a 512 grid. `rounded` = the tile's own corners (the tab); an Apple icon is full-bleed
  *  and iOS rounds it. */
@@ -31,29 +31,23 @@ function markSvg({ rounded }: { rounded: boolean }): string {
   const mid = 170; // the middle arm is the short one
   const r = 36; // the dot
   const rx = rounded ? 112 : 0;
-  // The two waves, on the tile's own grid. The sign-in screen's are a horizon stretched across a
-  // viewport; here they are redrawn for a square, the crest of each on the opposite shoulder.
+  // The two waves, on the tile's own grid, the crest of each on the opposite shoulder.
   const back = "M0,318 C120,262 250,256 360,292 C430,314 480,304 512,280 L512,512 L0,512 Z";
   const front = "M0,356 C110,410 220,414 330,378 C410,352 470,360 512,388 L512,512 L0,512 Z";
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
     <clipPath id="tile"><rect width="512" height="512" rx="${rx}"/></clipPath>
     <linearGradient id="ground" x1="0.2" y1="0" x2="0.8" y2="1">
-      <stop offset="0" stop-color="#f1edfa"/>
-      <stop offset="0.5" stop-color="#e8e2f7"/>
-      <stop offset="1" stop-color="#ece4f6"/>
+      <stop offset="0" stop-color="#fff8ee"/>
+      <stop offset="1" stop-color="#dcebfd"/>
     </linearGradient>
     <radialGradient id="sky" cx="0.92" cy="0.1" r="0.6">
-      <stop offset="0" stop-color="#cfd6f8" stop-opacity="0.95"/>
-      <stop offset="1" stop-color="#cfd6f8" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="rose" cx="0.06" cy="0.62" r="0.5">
-      <stop offset="0" stop-color="#f3d4e2" stop-opacity="0.85"/>
-      <stop offset="1" stop-color="#f3d4e2" stop-opacity="0"/>
+      <stop offset="0" stop-color="#b9dbff" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#b9dbff" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="wave" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#c9bdec"/>
-      <stop offset="1" stop-color="#ad9ce4"/>
+      <stop offset="0" stop-color="#8ec5ff"/>
+      <stop offset="1" stop-color="#5fa5f0"/>
     </linearGradient>
     <filter id="crest" x="-10%" y="-40%" width="120%" height="180%">
       <feGaussianBlur stdDeviation="14"/>
@@ -62,9 +56,8 @@ function markSvg({ rounded }: { rounded: boolean }): string {
   <g clip-path="url(#tile)">
     <rect width="512" height="512" fill="url(#ground)"/>
     <rect width="512" height="512" fill="url(#sky)"/>
-    <rect width="512" height="512" fill="url(#rose)"/>
-    <path d="${back}" fill="#e0d8f6"/>
-    <path d="${front}" transform="translate(0 -10)" fill="#46288a" fill-opacity="0.22" filter="url(#crest)"/>
+    <path d="${back}" fill="#bfdfff"/>
+    <path d="${front}" transform="translate(0 -10)" fill="#1f4e86" fill-opacity="0.24" filter="url(#crest)"/>
     <path d="${front}" fill="url(#wave)"/>
   </g>
   <g fill="${E_INK}">

@@ -87,6 +87,7 @@ export function Filters({
   sort,
   onSortChange,
   pending = false,
+  priced = true,
 }: {
   value: FilterState;
   onChange: (next: FilterState) => void;
@@ -97,21 +98,28 @@ export function Filters({
   resultCount: number;
   viewMode: "grid" | "list";
   onViewModeChange: (mode: "grid" | "list") => void;
-  onAddProduct: () => void;
+  /** "מוצר חדש" — absent for a role that does not edit the catalog (crew, EVE-182), with the import. */
+  onAddProduct?: () => void;
   /** A composite item — tables and the things on them, as one catalog row (lib/catalog/composition.ts). */
   onAddComposite?: () => void;
   /** A "סט כלי שולחן" — one place laid with the catalog's plates, glasses and cutlery (EVE-147). */
   onAddSet?: () => void;
-  onImportCsv: () => void;
-  onExportCsv: () => void;
+  onImportCsv?: () => void;
+  /** The stock sheet — absent for crew: it is the studio's costs as well as its counts. */
+  onExportCsv?: () => void;
   searchValue: string;
   onSearchChange: (v: string) => void;
-  /** The catalog's order (lib/catalog/order.ts), remembered per device by the screen. */
+  /** The catalog's order (lib/catalog/order.ts) as the screen SHOWS it: remembered per device, and a
+   *  price sort already turned to newest when `priced` is false (shownSort, EVE-192), so this Select
+   *  and the list the screen sorts by it agree. */
   sort: CatalogSort;
   onSortChange: (sort: CatalogSort) => void;
   /** The rows have not arrived: the count is a bar in its place and there is nothing to export yet.
    *  Every other control is real (spec 2026-11-29 §4.6). */
   pending?: boolean;
+  /** The rows carry prices. False for a role without the money (crew, EVE-182), whose catalog comes
+   *  priceless from the server: the price sorts are not offered. */
+  priced?: boolean;
 }) {
   const supplierOrg = useIsSupplier();
   const set = (patch: Partial<FilterState>) => onChange({ ...value, ...patch });
@@ -138,14 +146,15 @@ export function Filters({
   const more: MenuItem[] = [
     ...(onAddComposite ? [{ label: "פריט מורכב חדש", icon: Combine, onSelect: onAddComposite, hint: "כמה פריטים כאחד" }] : []),
     ...(onAddSet ? [{ label: "סט כלי שולחן חדש", icon: UtensilsCrossed, onSelect: onAddSet, hint: "צלחות, כוסות וסכו״ם למקום אחד" }] : []),
-    { label: "ייבוא מוצרים מקובץ CSV", icon: FileUp, onSelect: onImportCsv, separated: !!(onAddComposite || onAddSet) },
-    ...(!pending && resultCount > 0
+    ...(onImportCsv ? [{ label: "ייבוא מוצרים מקובץ CSV", icon: FileUp, onSelect: onImportCsv, separated: !!(onAddComposite || onAddSet) }] : []),
+    ...(onExportCsv && !pending && resultCount > 0
       ? [{ label: filtering ? "ייצוא המסוננים לקובץ CSV" : "ייצוא הקטלוג לקובץ CSV", icon: FileDown, onSelect: onExportCsv }]
       : []),
   ];
+  const sorts = priced ? CATALOG_SORTS : CATALOG_SORTS.filter((s) => !s.id.startsWith("price"));
 
   return (
-    <div className="rounded-lg border border-border bg-surface px-4 py-3">
+    <div className="rounded-lg card px-4 py-3">
       {/* FIND · ACT */}
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-1 basis-[22rem] flex-wrap items-center gap-2">
@@ -193,10 +202,12 @@ export function Filters({
         </div>
 
         <div className="ms-auto flex h-10 shrink-0 items-center gap-1.5">
-          <Menu label="עוד פעולות בקטלוג" items={more} panelClassName="w-64" />
-          <Button size="sm" onClick={onAddProduct} icon={<Plus className="h-3.5 w-3.5" strokeWidth={2.5} />}>
-            מוצר חדש
-          </Button>
+          {more.length > 0 && <Menu label="עוד פעולות בקטלוג" items={more} panelClassName="w-64" />}
+          {onAddProduct && (
+            <Button size="sm" onClick={onAddProduct} icon={<Plus className="h-3.5 w-3.5" strokeWidth={2.5} />}>
+              מוצר חדש
+            </Button>
+          )}
         </div>
       </div>
 
@@ -234,7 +245,7 @@ export function Filters({
               value={sort}
               onChange={(v) => onSortChange(v as CatalogSort)}
               aria-label="מיון"
-              options={CATALOG_SORTS.map((s) => ({ value: s.id, label: s.label }))}
+              options={sorts.map((s) => ({ value: s.id, label: s.label }))}
               className="w-36 shrink-0"
             />
 

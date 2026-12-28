@@ -1,117 +1,170 @@
 "use client";
 
+import { useId } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ChevronLeft } from "lucide-react";
-import { Button } from "@/components/button";
+import { Check } from "lucide-react";
+import { Button, buttonClass } from "@/components/button";
+import { Menu, type MenuItem } from "@/components/menu";
 import { requestNewEvent } from "@/components/new-event-request";
-import { SampleRow } from "@/components/sample-row";
+import { useSample } from "@/components/sample-row";
+import { StepsFilm } from "@/components/event-film/steps-film";
 import { usePref } from "@/components/use-pref";
 import { useMounted } from "@/lib/use-mounted";
 import { setActiveVenueId } from "@/lib/venues/storage";
 import { useVenues } from "@/lib/venues/use-venues";
-import { STEPS, progress, type FirstSteps, type Step, type StepId } from "@/lib/onboarding/steps";
+import { levelFor } from "@/lib/event-film/rotation";
+import { STEPS, lead, progress, type FirstSteps, type Step, type StepId } from "@/lib/onboarding/steps";
 
-// צעדים ראשונים (EVE-37): what a business that has just signed up does first, on its home page and in
-// the settings' help. The steps tick themselves (lib/onboarding/reads.ts); nothing here marks one done.
+// The first steps (EVE-37), as the card a new business meets on its home and in the settings' help
+// (EVE-209, spec docs/superpowers/specs/2026-12-28-onboarding-redesign-design.md). The steps tick themselves
+// (lib/onboarding/reads.ts); nothing here marks one done.
 //
-// ONE CARD, NO SATURATED CONTROL: the header's "+ יצירת אירוע חדש" and the two-step reminder already hold
-// the screen's filled buttons. The next step is said by weight and tint, and by its number, so it reads
-// in black and white too.
+// ONE THING IS ASKED: the next step, named in display type, one sentence, ONE outline button. The film of the
+// hall being built stands beside it (and grows with the screen). The other steps are a quiet line of short
+// names at the column's foot: no numbered circles, no counter, no "צעדים ראשונים" heading — the stock
+// checklist those made is what read as generated. The shell's "+ יצירת אירוע חדש" stays the screen's one
+// filled control, so the action is an outline.
 //
-// "הסתרה" puts it away on this device (as the two-step reminder does); the settings' help keeps it.
-// `narrow` is that panel: the nav beside it leaves no room for four columns.
+// "הסתרה במכשיר הזה" (this device only) and the sample's removal are rows of the "…": the settings' help
+// keeps the card and has no hide. `narrow` is that panel: no film, a smaller headline.
 export function FirstStepsCard({ steps, dismissible, narrow }: { steps: FirstSteps; dismissible?: boolean; narrow?: boolean }) {
   const mounted = useMounted();
   const router = useRouter();
+  const headingId = useId();
   const { venues, add } = useVenues();
   const [shown, setShown] = usePref("first-steps", "shown", ["shown", "hidden"]);
+  const { kind, done, sample, sampleVenueId } = steps;
+  const studio = kind === "studio";
+  const s = useSample(sample);
   // Read after mount: the server cannot know what this browser put away.
   if (dismissible && (!mounted || shown === "hidden")) return null;
 
-  const { kind, done, sample, sampleVenueId } = steps;
-  // The two steps a link alone would get wrong. The first event is the shell's own dialog, opened in place
-  // as the header's button does. And with the sample made, /halls opens on ITS hall: a studio would draw
-  // its own over the sample and the step would never tick, so its own venue is made, or picked, first.
-  const inPlace: Partial<Record<StepId, () => void>> =
-    kind !== "studio"
-      ? {}
-      : {
-          event: requestNewEvent,
-          ...(sampleVenueId && {
-            venue: () => {
-              const own = venues.find((v) => v.id !== sampleVenueId);
-              if (own) setActiveVenueId(own.id);
-              void (own ? Promise.resolve() : add()).catch(() => undefined).then(() => router.push("/halls"));
-            },
-          }),
-        };
+  // The steps a link alone would get wrong. The studio's first event is the shell's own dialog, opened in
+  // place as the header's button does. With the sample made, /halls opens on ITS hall: a studio would draw
+  // its own over the sample and the step would never tick, so its own venue is made, or picked, first. A
+  // venue's first evening is its home's booking dialog (venue-dashboard answers the request); in the
+  // settings' help nothing answers, so there it stays the link to /bookings.
+  const inPlace: Partial<Record<StepId, () => void>> = studio
+    ? {
+        event: requestNewEvent,
+        ...(sampleVenueId && {
+          venue: () => {
+            const own = venues.find((v) => v.id !== sampleVenueId);
+            if (own) setActiveVenueId(own.id);
+            void (own ? Promise.resolve() : add()).catch(() => undefined).then(() => router.push("/halls"));
+          },
+        }),
+      }
+    : kind === "venue" && dismissible
+      ? { booking: requestNewEvent }
+      : {};
   const { count, total, next } = progress(kind, done);
+  const all = STEPS[kind];
+  const step = all.find((x) => x.id === next) ?? all[all.length - 1];
+  const press = (x: Step) => (done[x.id] ? undefined : inPlace[x.id]);
+
+  const menu: MenuItem[] = [
+    ...(dismissible ? [{ label: "הסתרה במכשיר הזה", onSelect: () => setShown("hidden") }] : []),
+    ...(studio && sample ? [{ label: "הסרת האירוע לדוגמה", danger: true, onSelect: s.ask }] : []),
+  ];
+  const [before, after] = step.headline.split(step.accent);
+
   return (
-    <section aria-labelledby="first-steps-title" className={"overflow-hidden rounded-md bg-surface " + (narrow ? "border border-border" : "mb-6 shadow-floating")}>
-      <header className="flex items-center gap-3 px-[18px] pt-3.5 pb-3">
-        <h2 id="first-steps-title" className="text-[15px] font-bold text-ink">
-          צעדים ראשונים
-        </h2>
-        <span className="nums text-[13px] text-muted">
-          {count} מתוך {total}
-        </span>
-        {dismissible && (
-          <Button size="sm" variant="ghost" className="ms-auto -me-2" onClick={() => setShown("hidden")}>
-            הסתרה
-          </Button>
-        )}
-      </header>
-      {/* The lines between the steps are the grid's own gaps, so they hold at one, two and four columns. */}
-      <ol className={`grid gap-px border-t border-border-soft bg-border-soft ${total === 4 ? (narrow ? "md:grid-cols-2" : "md:grid-cols-2 xl:grid-cols-4") : "md:grid-cols-3"}`}>
-        {STEPS[kind].map((step, i) => (
-          <StepCell key={step.id} step={step} n={i + 1} done={!!done[step.id]} next={step.id === next} onPress={done[step.id] ? undefined : inPlace[step.id]} />
-        ))}
-      </ol>
-      {kind === "studio" && (
-        <div className="border-t border-border-soft px-[18px] py-3">
-          <SampleRow sample={sample} />
+    <section aria-labelledby={headingId} className={"flex flex-col overflow-hidden rounded-lg card " + (narrow ? "" : "mb-6 xl:flex-row-reverse")}>
+      {/* The hall these steps build, one picture further with each. Beside the words from xl (on the END
+          side), over them below it. On the home alone: the settings' help is read. The box is sized here and
+          the film fills it absolutely: a canvas sized to its box would otherwise push the row taller. */}
+      {!narrow && (
+        <div className="relative aspect-[2/1] w-full md:aspect-auto md:h-[clamp(200px,24vw,300px)] xl:h-auto xl:min-h-[clamp(320px,22vw,440px)] xl:w-auto xl:min-w-0 xl:flex-1">
+          <StepsFilm level={levelFor(count, total)} className="absolute inset-0" />
         </div>
       )}
+      <div className={"flex min-w-0 flex-col " + (narrow ? "px-6 py-5" : "p-5 md:px-7 md:py-6 xl:w-[clamp(400px,34%,540px)] xl:shrink-0 xl:p-9")}>
+        <div className="flex items-start gap-3">
+          <h2 id={headingId} className={"min-w-0 flex-1 font-display font-extrabold text-ink " + (narrow ? "text-h2" : "text-h2 md:text-h1")}>
+            {/* One line where it fits. Where it does not (a long headline in the 400px column, a phone), it
+                breaks after the lead and nowhere else: the headline is one unbroken piece. */}
+            {lead(count, total)}{" "}
+            <span className="inline-block">
+              {before}
+              <span className="text-accent">{step.accent}</span>
+              {after}
+            </span>
+          </h2>
+          {menu.length > 0 && <Menu label="אפשרויות" items={menu} className="-me-2 -mt-0.5 shrink-0" />}
+        </div>
+        <p className="mt-3 max-w-[46ch] text-body text-ink-soft">{step.line}</p>
+        <div className={"mt-6 flex flex-col gap-2 " + (narrow ? "sm:flex-row sm:flex-wrap sm:items-center" : "md:flex-row md:flex-wrap md:items-center")}>
+          <StepAction step={step} onPress={press(step)} className={narrow ? "w-full sm:w-auto" : "w-full md:w-auto"} />
+          {studio && (
+            <Button variant="ghost" size="lg" disabled={s.busy !== null} onClick={s.open} className={(narrow ? "w-full sm:w-auto" : "w-full md:w-auto") + " px-4"}>
+              {s.busy === "remove" ? s.removeLabel : s.openLabel}
+            </Button>
+          )}
+        </div>
+        {s.error && (
+          <p role="alert" className="mt-2 text-[13px] text-alert-ink">
+            {s.error}
+          </p>
+        )}
+        {/* How far the business has got, in its own words: done, next, still to come. Every name is a way
+            in, a done one too (EVE-37). At the FOOT: DESIGN.md has no eyebrows. */}
+        <div className="mt-auto pt-7">
+          <ol aria-label="צעדים ראשונים" className="flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-border-soft pt-4 text-[13px] leading-6">
+            {all.map((x, i) => (
+              <li key={x.id} className="inline-flex items-center gap-x-1.5">
+                <StepName step={x} done={!!done[x.id]} next={x.id === next} onPress={press(x)} />
+                {/* After the name, so a line that wraps ends on the dot and never starts with one. */}
+                {i < all.length - 1 && (
+                  <span aria-hidden className="text-muted">
+                    ·
+                  </span>
+                )}
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
+      {studio && s.confirm}
     </section>
   );
 }
 
-function StepCell({ step, n, done, next, onPress }: { step: Step; n: number; done: boolean; next: boolean; onPress?: () => void }) {
+/** The next step's one button: a link to where it is done, or the thing itself opened in place. */
+function StepAction({ step, onPress, className }: { step: Step; onPress?: () => void; className: string }) {
+  if (onPress)
+    return (
+      <Button variant="outline" size="lg" onClick={onPress} className={className}>
+        {step.action}
+      </Button>
+    );
+  return (
+    <Link href={step.href} className={buttonClass("outline", "lg", className)}>
+      {step.action}
+    </Link>
+  );
+}
+
+function StepName({ step, done, next, onPress }: { step: Step; done: boolean; next: boolean; onPress?: () => void }) {
   const className =
-    "group flex h-full w-full items-start gap-3 px-[18px] py-3.5 text-start transition-colors hover:bg-accent-tint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent " +
-    (next ? "bg-inset" : "bg-surface");
+    "inline-flex items-center gap-1 rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " +
+    (next ? "font-bold text-ink" : done ? "text-muted" : "text-ink-soft");
   const inside = (
     <>
-      <span
-        className={
-          "nums mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[13px] font-bold " +
-          (done ? "bg-success-tint text-success-ink" : next ? "bg-accent text-canvas" : "border border-border text-muted")
-        }
-      >
-        {done ? <Check className="h-3.5 w-3.5" strokeWidth={2.75} aria-hidden /> : n}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className={"block text-sm " + (next ? "font-bold text-ink" : done ? "font-medium text-muted" : "font-semibold text-ink-soft")}>
-          {step.title}
-          {done && <span className="sr-only"> - בוצע</span>}
-        </span>
-        <span className="mt-0.5 block text-[13px] leading-normal text-muted">{step.hint}</span>
-      </span>
-      {next && <ChevronLeft className="mt-1 h-4 w-4 shrink-0 text-accent transition-transform group-hover:-translate-x-0.5" strokeWidth={2} aria-hidden />}
+      {done && <Check className="h-3 w-3 shrink-0 text-success-ink" strokeWidth={2.75} aria-hidden />}
+      {step.name}
+      {done && <span className="sr-only"> - בוצע</span>}
     </>
   );
-  return (
-    <li aria-current={next ? "step" : undefined}>
-      {onPress ? (
-        <button type="button" onClick={onPress} className={className}>
-          {inside}
-        </button>
-      ) : (
-        <Link href={step.href} className={className}>
-          {inside}
-        </Link>
-      )}
-    </li>
+  const current = next ? ("step" as const) : undefined;
+  return onPress ? (
+    <button type="button" onClick={onPress} aria-current={current} className={className}>
+      {inside}
+    </button>
+  ) : (
+    <Link href={step.href} aria-current={current} className={className}>
+      {inside}
+    </Link>
   );
 }

@@ -13,7 +13,7 @@ const SHOWN_CATEGORIES = 3;
 // and how much of it is already in this studio's catalog. The whole card opens their shop.
 
 /** The card's frame — shared with ShopCardSkeleton so the two cannot drift (spec 2026-11-29 §3.2). */
-export const SHOP_CARD_FRAME = "flex flex-col overflow-hidden rounded-lg border border-border bg-surface text-right";
+export const SHOP_CARD_FRAME = "flex flex-col overflow-hidden rounded-lg card text-right";
 
 export function ShopCard({ shop, href, matches }: { shop: MarketShop; href: string; matches?: number }) {
   const { supplier, count, categories, preview, inCatalog } = shop;

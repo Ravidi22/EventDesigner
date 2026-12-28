@@ -28,7 +28,7 @@ export function ClientHome({
   needsPassword: boolean;
 }) {
   return (
-    <div dir="rtl" className="flex min-h-dvh flex-col bg-bg">
+    <div dir="rtl" className="page-ground flex min-h-dvh flex-col">
       <header className="flex h-16 shrink-0 items-center gap-4 border-b border-border bg-surface px-6">
         <Wordmark tone="mono" className="text-[22px]" />
         <span className="ms-auto" />
@@ -45,7 +45,7 @@ export function ClientHome({
 
 function NothingShared() {
   return (
-    <div className="rounded-lg border border-border bg-surface p-8 text-center">
+    <div className="rounded-lg card p-8 text-center">
       <h1 className="font-display text-h2 text-ink text-balance">החשבון שלכם מוכן</h1>
       <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-ink-soft">
         עדיין לא שותף איתכם אירוע. כשהמעצב ישתף את האירוע שלכם, הוא יופיע כאן - עם התאריך, המתחם
@@ -66,7 +66,7 @@ function EventList({ events }: { events: ClientEvent[] }) {
         {events.map((e) =>
           // A closed studio's event stays on the list, saying so (EVE-22) — it opens nothing any more.
           e.studioClosed ? (
-            <div key={e.id} className="block rounded-lg border border-border bg-surface p-6">
+            <div key={e.id} className="block rounded-lg card p-6">
               <EventFacts event={e} />
               <p className="mt-5 border-t border-border pt-4 text-sm text-ink-soft">
                 הסטודיו סגר את החשבון ב־Eve, והסקיצה כבר לא זמינה כאן. שאלות על האירוע - לסטודיו.
@@ -76,7 +76,7 @@ function EventList({ events }: { events: ClientEvent[] }) {
             <Link
               key={e.id}
               href={`/client/events/${e.id}`}
-              className="group block rounded-lg border border-border bg-surface p-6 transition-shadow hover:shadow-floating focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="group block rounded-lg card p-6 transition-shadow hover:shadow-floating focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               <EventFacts event={e} />
               <p className="mt-5 flex items-center justify-between gap-3 border-t border-border pt-4 text-sm font-semibold text-accent">

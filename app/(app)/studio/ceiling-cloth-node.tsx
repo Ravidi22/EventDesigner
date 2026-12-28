@@ -55,7 +55,7 @@ export interface ClothTies {
   snap: (raw: Point, tolMm: number, free: boolean) => SnappedTie;
   /** Where a SWAG's end lands (ceiling-cloth.ts snapSwagEnd): another run's end, a thing's middle or
    *  corner, a wall — `exceptId`'s own ends are no catch for itself. */
-  swagEnd: (raw: Point, tolMm: number, free: boolean, exceptId?: string) => { p: Point; tied: boolean };
+  swagEnd: (raw: Point, tolMm: number, free: boolean, exceptId?: string) => ReturnType<typeof snapSwagEnd>;
   /** The hang point of the chandelier nearest `raw` within `tolMm` (./hang-targets.ts hangPointOf),
    *  or null — where a star's centre is caught. Nothing of it is stored: the centre is a point. */
   chandelierAt: (raw: Point, tolMm: number) => Point | null;
@@ -202,21 +202,30 @@ export const CeilingClothNode = memo(function CeilingClothNode({
   // The grips: every tie of a sail, the two ends of a run, every corner of a canopy.
   // A star's two: its centre (the whole star moves) and arm 0's end (its radius and turn).
   const grips: Point[] = rail.type === "sail" ? (cloth.sheet?.polygon ?? []) : rail.type === "run" ? [rail.a, rail.b] : rail.type === "canopy" ? rail.outline : rail.type === "star" ? starGrips(rail, cloth) : [];
+  // Each grip lands where its snap puts it, and the canvas's marker says on what (EVE-155).
   const moveGrip = (i: number, raw: Point, free: boolean, from: Rail, shift = false): Rail | null => {
     if (from.type === "star") {
       // The centre is caught by a chandelier's hang point within reach (Alt frees it); arm 0's end, and
       // a centre with none near, take the canvas's own snap.
       const caught = i === 0 && !free ? ties.chandelierAt(raw, ctx.mm(CHANDELIER_SNAP_PX)) : null;
+      ctx.showJoin(null);
       const p = caught ?? (free ? round(raw) : ctx.snap(raw));
       return i === 0 ? starCentreMoved(from, p) : starRimMoved(from, p, shift);
     }
-    if (from.type === "sail") return sailTieMoved(from, i, ties.snap(raw, ctx.mm(TIE_SNAP_PX), free));
+    if (from.type === "sail") {
+      const tie = ties.snap(raw, ctx.mm(TIE_SNAP_PX), free);
+      ctx.showJoin(tie.hit ?? null);
+      return sailTieMoved(from, i, tie);
+    }
     if (from.type === "run") {
       // A swag's end catches what it may hang from; in the open it is the canvas's own snap.
       const caught = ties.swagEnd(raw, ctx.mm(TIE_SNAP_PX), free, placement.id);
+      ctx.showJoin(caught.hit ?? null);
       return runEndMoved(from, i === 0 ? 0 : 1, caught.tied || free ? caught.p : ctx.snap(raw));
     }
-    const p = free ? round(raw) : ctx.snap(raw);
+    // A canopy's corner: on another drawing's join point, else the canvas's own snap.
+    const joined = ctx.join(raw, { free });
+    const p = joined ? round(joined.p) : free ? round(raw) : ctx.snap(raw);
     if (from.type === "canopy") return canopyCornerMoved(from, i, p);
     return null;
   };

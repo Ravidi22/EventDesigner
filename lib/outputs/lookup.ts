@@ -2,7 +2,8 @@
 // the pure aggregations (aggregate.ts, quote.ts) consume. This is the only outputs file that
 // touches the catalog graph.
 import { KANT_CATEGORY, kantRunMm } from "@/lib/catalog/kant";
-import { bedRunMm, kantTableOfTable } from "@/components/footprint-shape";
+import { KANT_LOOK, bedRunMm, kantTableOfTable } from "@/components/footprint-shape";
+import { absorbedKant, kantRunBilledMm, kantRuns } from "@/lib/design-document/block-kant";
 import { aisleBrings, benchOf, deckOf, resolve } from "@/lib/studio/catalog-resolver";
 import { loadProducts } from "@/lib/catalog/storage";
 import { CATEGORIES, CATEGORY_BY_ID } from "@/lib/catalog/categories";
@@ -14,7 +15,8 @@ import { nearestWall, wallTrack } from "@/lib/studio/anchor";
 import { climbKindOf } from "@/lib/studio/climb-item";
 import { vesselOf } from "@/lib/catalog/vessel";
 import type { MeasureContext } from "@/lib/design-document/measure";
-import type { DesignDocumentContent } from "@/lib/design-document/types";
+import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
+import { ownMeasureWords, ownTableMeasureWords } from "@/lib/design-document/placed-size";
 import { arrangedStructure } from "@/lib/design-document/features";
 import { railLengthMm, railOf, sketchRailContext } from "@/lib/studio/rail";
 import { clothAreaMm2 } from "@/lib/studio/ceiling-cloth";
@@ -24,6 +26,15 @@ import type { SettingRowInfo } from "@/lib/design-document/setting-count";
 import { surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 
 const catOrder = new Map(CATEGORIES.map((c, i) => [c.id, i]));
+
+/** What a placed copy measures of its own (EVE-177, placed-size.ts ownMeasureWords), "" for one at its
+ *  row's measures — what the crew's packing list and kits say under a row. Never the quote's: a size
+ *  is no client's business, and a changed copy is still the row at its price. */
+export const ownMeasureOf = (p: Placement): string => ownMeasureWords(p, resolve(p.variantId)?.product);
+
+/** What a table stands at of its own (EVE-203, placed-size.ts ownTableMeasureWords), "" for one at its
+ *  row's height — the packing list's, never the quote's. */
+export const tableOwnMeasureOf = (t: DesignTable): string => ownTableMeasureWords(t, t.variantId ? resolve(t.variantId)?.product : undefined);
 
 export const itemLookup: ItemLookup = (variantId) => {
   const r = resolve(variantId);
@@ -114,17 +125,23 @@ export function measureContext(structure?: VenueStructure, doc?: DesignDocumentC
     isRod: (variantId) => resolve(variantId)?.product.category === "curtain-rods",
     // A stage's carpet runs down its flights (lib/design-document/stair-carpet.ts, EVE-126).
     isCarpet: (variantId) => surfaceIsCarpet(resolve(variantId)?.product),
-    // A קאנט: the sides of its table it runs on.
+    // A קאנט: the sides of its table it runs on — or of its block's outline, the band one קאנט of a
+    // row draws for the whole block, the others of the row billing nothing (EVE-160, block-kant.ts).
     // …and a table garden: its bed's length (lib/catalog/table-bed.ts).
     edgeRunMm: doc
       ? (p) => {
           const product = resolve(p.variantId)?.product;
           const t = p.tableId ? doc.tables.find((x) => x.id === p.tableId) : undefined;
           if (!product || !t) return undefined;
-          if (product.category === KANT_CATEGORY) return kantRunMm(kantTableOfTable(t), p.edgeSides);
+          if (product.category === KANT_CATEGORY) {
+            const run = kantRuns(doc, KANT_LOOK).get(p.id);
+            return run ? kantRunBilledMm(run) : kantRunMm(kantTableOfTable(t), p.edgeSides);
+          }
           return bedRunMm(t, product.appearance);
         }
       : undefined,
+    // …by the metre; a קאנט sold by the unit is a piece per placement (absorbedKant).
+    absorbed: doc ? (p) => absorbedKant(kantRuns(doc, KANT_LOOK).get(p.id), resolve(p.variantId)?.product.priceUnit) : undefined,
     unitOf: (variantId) => resolve(variantId)?.product.priceUnit ?? "unit",
     // Along the wall — a drape round a bowed wall covers the arc, not the chord.
     wallLengthMm: structure ? (wallId) => wallTrack(structure, wallId)?.lengthMm : undefined,

@@ -140,7 +140,7 @@ export function SettingsNav({
   const ownerShown = ownerOpen || owner.some((s) => s.id === section) || (query.trim() !== "" && owner.length > 0);
 
   return (
-    <nav aria-label="הגדרות" className="sticky top-0 flex w-[248px] shrink-0 flex-col rounded-md border border-border bg-surface p-2">
+    <nav aria-label="הגדרות" className="sticky top-0 flex w-[248px] shrink-0 flex-col rounded-lg card p-2">
       <form
         role="search"
         className="mb-1"
@@ -226,7 +226,7 @@ function NavRow({ s, active, meta, onGo }: { s: Section; active: boolean; meta?:
  *  that stays. */
 export function SettingsPanelSkeleton() {
   return (
-    <section className="min-w-0 flex-1 rounded-md border border-border bg-surface" aria-hidden data-panel-skeleton>
+    <section className="min-w-0 flex-1 rounded-lg card" aria-hidden data-panel-skeleton>
       <header className="flex items-start justify-between gap-4 border-b border-border-soft px-6 py-5">
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-h2">

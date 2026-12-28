@@ -73,6 +73,10 @@ export interface DesignTable {
    *  (Product.resize) — a banquet run laid out to the length of the room. The bounding box of its
    *  shape, like Placement.sizeMm. Absent = the catalog's size, which is every table ever drawn. */
   sizeMm?: { widthMm: number; depthMm: number };
+  /** THIS table's height for this event, mm, whole centimetres — a bar table at 105, a lounge table at
+   *  40 — over its catalog row's `dimensions.heightMm` (EVE-203, lib/design-document/placed-size.ts
+   *  `tableHeightMm`, the one reader). Absent = the row's, which is every table ever drawn. */
+  heightMm?: number;
   /** The shape a table with NO catalog row is drawn, seated and hit as — a venue's half-round, oval or
    *  hand-drawn table that matched none of the studio's rows (lib/venues/venue-table.ts), in its own
    *  frame, its box `widthMm` × `depthMm`. Absent = the circle or rectangle its numbers describe, which
@@ -213,6 +217,12 @@ export interface Placement {
    *  shaped item it is the BOUNDING BOX the shape is redrawn into; absent means "the size the
    *  catalog gives it". */
   sizeMm?: { widthMm: number; depthMm: number };
+  /** THIS copy's height, mm, whole centimetres — over its catalog row's `dimensions.heightMm` (EVE-177,
+   *  ./placed-size.ts). Absent = the row's, as `sizeMm` absent is the row's size. Taken only by a row
+   *  that asks a height of its own (`ownHeightOf`: never a cloth, a rug, a drape, an LED strip, a stage,
+   *  a flight). Still the same row: counted, packed and quoted as it, at its price. Read only through
+   *  `placedHeightMm` — the room, the printed sheets, the packing list and the crew's kits. */
+  heightMm?: number;
   /** A RUG with curved sides (lib/studio/rug-shape.ts): top, right, bottom, left — how far each side
    *  is pulled out (+) or pushed in (−), as a fraction of that side's length, so stretching the rug
    *  scales its curves with it. Absent = the plain rectangle. A rug priced by the m² bills its TRUE
@@ -227,8 +237,21 @@ export interface Placement {
    *  design — laid on it, clipped to its shape wherever it is drawn. One per rug (DECIDE 7). */
   print?: RugPrint;
   /** A קאנט (lib/catalog/kant.ts): the table's sides it runs on, by index round the table's outline
-   *  (a round table has one). Absent = every side (DECIDE 14). Read only on a `table-edges` item. */
+   *  (a round table has one). Absent = every side (DECIDE 14). Read only on a `table-edges` item, on
+   *  a table that is alone (or in a block that makes no one outline). */
   edgeSides?: number[];
+  /** A קאנט on a BLOCK (EVE-160, lib/design-document/block-kant.ts): the sides of the block's outline
+   *  it runs on, each as the middle of that side, a share (−½…½) of the outline's box across and
+   *  along it, so they still name the same sides when a table is added or taken away. Written to
+   *  every קאנט of the band at once; absent = what `edgeSides` says on the outline, else every side. */
+  blockSides?: Point[];
+  /** The frame `blockSides` were picked in (the block's facing then, its first table's), kept
+   *  against EVERY table of the block then: by table id, that facing less the table's own, in
+   *  degrees. Read back by the block's tables still in it, the most of them agreeing (a tie: the
+   *  first table's), so the first table taken away, the קאנט moved to another table, or one table
+   *  turned by itself leaves the pick where it was, and a block turned whole turns it. Absent, or no
+   *  table of it left in the block = the block's current frame. */
+  blockSidesTurns?: Record<string, number>;
   /** A RUG's or a CLOTH's contour on THIS plan (lib/catalog/border.ts) — overriding its row's
    *  (MapAppearance.border); null = none on this plan, whatever the row says; absent = the row's own.
    *  The vessel's rule. A drawing fact like `bows`: nothing priced or packed reads it. */

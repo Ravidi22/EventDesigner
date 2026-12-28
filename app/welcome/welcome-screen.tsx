@@ -2,28 +2,24 @@
 
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Hourglass, MailOpen } from "lucide-react";
+import { Hourglass, MailOpen } from "lucide-react";
 import { Button } from "@/components/button";
 import { AuthShell, Field, FormError } from "@/components/auth-shell";
+import type { SceneName } from "@/components/event-film/director";
 import { completeOnboarding, signOut } from "@/lib/auth/actions";
 import { TermsLine } from "@/components/terms-line";
 import { TERMS_REQUIRED } from "@/lib/legal/acceptance";
-import { CHOICE_HINT, CHOICE_LABEL, CHOICE_OF, type OrgKind } from "@/lib/auth/kinds";
+import { CHOICE_HINT, CHOICE_LABEL, CHOICE_OF, type BusinessChoice, type OrgKind } from "@/lib/auth/kinds";
 import { setActiveVenueId } from "@/lib/venues/storage";
 
 /** The three businesses a studio account can open (lib/auth/kinds.ts). A client is not one of them —
  *  an event owner comes in by their designer's invitation, never through sign-up. The hall owner
  *  leads (the user, 2026-10-30: "the owner option should be on the top"), and is the one selected. */
-type Business = "designer" | "supplier" | "venue";
+type Business = BusinessChoice;
 const BUSINESSES: Business[] = ["venue", "designer", "supplier"];
 
-const LEDE: Record<Business, string> = {
-  designer: "עוד רגע בסטודיו. איך קוראים לעסק?",
-  supplier: "עוד רגע בחשבון הספק. איך קוראים לעסק?",
-  venue: "עוד רגע באולם. איך קוראים למקום?",
-};
 const PLACEHOLDER: Record<Business, string> = {
-  designer: "סטודיו לעיצוב אירועים",
+  designer: "שם הסטודיו",
   supplier: "שם העסק",
   venue: "שם האולם או המתחם",
 };
@@ -32,6 +28,9 @@ const NAME_LABEL: Record<Business, string> = {
   supplier: "שם העסק",
   venue: "שם האולם או המתחם",
 };
+/** What each business makes of an evening: the hall, the set table, the piece that is hung in it. */
+const FILM: Record<Business, SceneName> = { designer: "table", supplier: "chandelier", venue: "hall" };
+const FILMS = Object.values(FILM);
 const ENTER: Record<Business, [string, string]> = {
   designer: ["כניסה לסטודיו", "פותחים את הסטודיו…"],
   supplier: ["כניסה לחשבון", "פותחים את החשבון…"],
@@ -106,11 +105,13 @@ export function WelcomeScreen({
 
   return (
     <AuthShell
-      title={name ? `ברוכים הבאים, ${name.split(" ")[0]}` : "ברוכים הבאים"}
-      lede={LEDE[business]}
-      footer={<span className="text-xs text-muted">את שאר פרטי העסק (ח.פ., כתובת, לוגו) אפשר להשלים בהגדרות.</span>}
+      title="פרטי העסק"
+      long
+      film={FILM[business]}
+      filmTurns={FILMS}
+      footer={<span className="text-[13px] text-muted">את שאר פרטי העסק (ח.פ., כתובת, לוגו) אפשר להשלים בהגדרות</span>}
     >
-      <form onSubmit={submit} className="mt-6 flex flex-col gap-4 short:mt-4 short:gap-3" noValidate>
+      <form onSubmit={submit} className="mt-8 flex flex-col gap-5 short:mt-4 short:gap-3" noValidate>
         <FormError message={formError} />
         {invitedBy.length > 0 && <InvitationNote halls={invitedBy} forStudio={business === "designer"} />}
         <BusinessChooser value={business} onChange={setBusiness} />
@@ -148,8 +149,7 @@ export function WelcomeScreen({
           type="submit"
           size="lg"
           aria-busy={busy}
-          icon={<ArrowLeft className={`h-[18px] w-[18px] ${busy ? "arrow-run" : "arrow-nudge"}`} strokeWidth={1.8} />}
-          className="group mt-1 w-full"
+          className="mt-2 w-full"
         >
           {held ? (busy ? "שולחים…" : "שליחת בקשת גישה") : ENTER[business][busy ? 1 : 0]}
         </Button>
@@ -163,7 +163,8 @@ export interface WaitingRequest {
   orgKind: OrgKind;
 }
 
-const KIND_WORD: Record<OrgKind, string> = { studio: "סטודיו לעיצוב אירועים", supplier: "ספק", venue: "אולם או מתחם" };
+/** The business is named as /welcome named it: one name for one thing. */
+const KIND_WORD: Record<OrgKind, string> = { studio: CHOICE_LABEL.designer, supplier: CHOICE_LABEL.supplier, venue: CHOICE_LABEL.venue };
 
 /** Whose invitation brought this person here (EVE-45). The studio is chosen for them; if they pick
  *  another business the line says plainly that the invitation goes only to a studio. Hall names only —
@@ -217,11 +218,11 @@ function WaitingCard({ name, request }: { name: string; request: WaitingRequest 
         </div>
       }
     >
-      <div className="mt-6 flex items-start gap-3 rounded-md border border-inset-border bg-inset px-4 py-3">
+      <div className="mt-6 flex items-start gap-3 rounded-sm border border-inset-border bg-inset px-4 py-3">
         <Hourglass className="mt-0.5 h-[18px] w-[18px] shrink-0 text-accent" strokeWidth={1.6} aria-hidden />
         <div className="min-w-0 text-[13px] leading-relaxed">
           <div className="font-semibold text-ink">{request.studioName}</div>
-          <div className="text-muted">{KIND_WORD[request.orgKind]} · ממתין לאישור</div>
+          <div className="text-muted">{KIND_WORD[request.orgKind]}, ממתין לאישור</div>
         </div>
       </div>
       <Button type="button" variant="outline" size="lg" className="mt-4 w-full" onClick={check} aria-busy={busy === "check"}>
@@ -231,8 +232,8 @@ function WaitingCard({ name, request }: { name: string; request: WaitingRequest 
   );
 }
 
-/** A designer's studio, a supplier or a venue — a radiogroup of cards, because the difference is a
- *  sentence, not a word. The cards stand in a column: ↓ is the next one, ↑ the previous, and in RTL
+/** A designer's studio, a supplier or a venue — a radiogroup of cards: the business's name at 600 and one
+ *  neutral line under it. The cards stand in a column: ↓ is the next one, ↑ the previous, and in RTL
  *  ← is the next and → the previous. Only the selected card is in the Tab order. */
 function BusinessChooser({ value, onChange }: { value: Business; onChange: (b: Business) => void }) {
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
@@ -249,8 +250,8 @@ function BusinessChooser({ value, onChange }: { value: Business; onChange: (b: B
       <span id="business-label" className="text-sm font-medium text-ink">
         מה העסק?
       </span>
-      <div role="radiogroup" aria-labelledby="business-label" className="flex flex-col gap-2">
-        {BUSINESSES.map((b) => {
+      <div role="radiogroup" aria-labelledby="business-label" className="overflow-hidden rounded-sm border border-control-line bg-canvas">
+        {BUSINESSES.map((b, i) => {
           const selected = value === b;
           return (
             <button
@@ -263,14 +264,25 @@ function BusinessChooser({ value, onChange }: { value: Business; onChange: (b: B
               onClick={() => onChange(b)}
               onKeyDown={onKeyDown}
               className={
-                "rounded-md border p-3 text-start transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent short:p-2.5 " +
-                (selected ? "border-accent bg-accent-tint" : "border-border bg-canvas hover:border-accent-line")
+                "flex w-full items-start gap-3 px-3.5 py-3 text-start transition-colors focus-visible:-outline-offset-2 short:py-2.5 " +
+                (i ? "border-t border-border " : "") +
+                (selected ? "bg-inset" : "hover:bg-inset")
               }
             >
-              <span className={"block text-sm leading-tight " + (selected ? "font-bold text-accent" : "font-semibold text-ink")}>
-                {CHOICE_LABEL[b]}
+              {/* The radio's mark: a ring, filled with ink when chosen. */}
+              <span
+                aria-hidden
+                className={
+                  "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border " +
+                  (selected ? "border-ink" : "border-control-line-hover")
+                }
+              >
+                {selected && <span className="h-2 w-2 rounded-full bg-ink" />}
               </span>
-              <span className="mt-1 block text-xs leading-relaxed text-muted">{CHOICE_HINT[b]}</span>
+              <span className="min-w-0">
+                <span className="block text-[15px] leading-snug font-semibold text-ink">{CHOICE_LABEL[b]}</span>
+                <span className="mt-0.5 block text-[13px] leading-relaxed text-ink-soft">{CHOICE_HINT[b]}</span>
+              </span>
             </button>
           );
         })}

@@ -272,7 +272,7 @@ export function NotificationsSheet({
                   </>
                 );
                 return (
-                  <div key={g.eventId ?? "general"} className="overflow-hidden rounded-md border border-border bg-surface">
+                  <div key={g.eventId ?? "general"} className="overflow-hidden rounded-lg card">
                     {href ? (
                       <button
                         type="button"
@@ -321,7 +321,7 @@ export function NotificationsSheet({
 
         {empty && (
           <div className="flex flex-col items-center px-4 py-8 text-center">
-            <span className="mb-3 flex h-11 w-11 items-center justify-center rounded-md border border-border bg-surface text-accent">
+            <span className="mb-3 flex h-11 w-11 items-center justify-center rounded-lg card text-accent">
               <CircleCheck className="h-5 w-5" strokeWidth={1.5} aria-hidden />
             </span>
             <p className="text-base font-semibold text-ink">

@@ -214,6 +214,9 @@ export function pasteInto(
     // stays over it, like a cloth whose table stayed behind. Its position is a room point and takes
     // the paste delta below like any other.
     ...(p.over === undefined ? {} : { over: remap.get(p.over) ?? p.over }),
+    // A block's קאנט keeps the frame its sides were picked in against each table of the block, by id
+    // (Placement.blockSidesTurns): against the copies, in a copied block.
+    ...(p.blockSidesTurns === undefined ? {} : { blockSidesTurns: Object.fromEntries(Object.entries(p.blockSidesTurns).map(([id, t]) => [remap.get(id) ?? id, t])) }),
     ...(p.perch === undefined ? {} : { perch: { ...p.perch, stageId: remapP.get(p.perch.stageId) ?? p.perch.stageId } }),
     // A numbered standalone banquette is numbered like a table: the next free number after the
     // tables', and empty — the same two rules a copied table follows (numberOf above).

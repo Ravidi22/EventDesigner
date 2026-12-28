@@ -17,7 +17,7 @@
 //            automatic arrangement lays where it laid one leaf.
 //   stem   — the whole cut stem standing up +z from the origin, `len` tall: a stem product (a supplier's
 //            "ורד אוולנש 60 ס״מ") and, from step 3, every placed stem.
-import { type BloomMesh, emptyMesh, normalise, petalInto, ring, rng } from "./petals";
+import { type BloomMesh, emptyMesh, normalise, petalInto, ring, rng, wrapPetalInto } from "./petals";
 import {
   add,
   along,
@@ -48,21 +48,48 @@ import {
   Z,
 } from "./plant-kit";
 import { ACCENTS_2, HEADS_2, SPRIGS_2, STEMS_2 } from "./plant-mesh-2";
-import { ACCENTS_3, HEADS_3, SPRIGS_3, STEMS_3 } from "./plant-mesh-3";
+import { ACCENTS_3, HEADS_3, schinusHanging, SPRIGS_3, STEMS_3 } from "./plant-mesh-3";
 import { ACCENTS_4, HEADS_4, SPRIGS_4, STEMS_4 } from "./plant-mesh-4";
 
 export type { StemMesh } from "./plant-kit";
 
 // --- the heads (about the origin, opening up +z; normalised by the caller) ---------------------------
 
-/** A hybrid tea rose (ורד, "אוולנש"): a high spiralled centre in rings that open outward, the outer
- *  petals broad and rolled back to a point at their tips. */
+/** A rose's petals as they are, a SPIRAL (golden angle by golden angle, each a little further out and
+ *  opening a little wider than the last) of `n` nested petals: a tight whorl, then broad ones rolled back
+ *  to a point. `open` lets the outer ones down (0 a closed bud, 1 full blown). */
+function roseSpiral(m: BloomMesh, rnd: () => number, n: number, open: number): void {
+  const turn = rnd() * 6;
+  for (let i = 0; i < n; i++) {
+    const s = i / (n - 1);
+    const j = rnd() - 0.5;
+    const top = 0.52 - open * 0.5 * Math.pow(s, 1.7) + 0.03 * j;
+    const z0 = -0.36 - 0.1 * s;
+    wrapPetalInto(m, {
+      az: turn + i * GOLDEN + j * 0.12,
+      half: 1.7 - 0.95 * Math.pow(s, 0.6) + 0.08 * j,
+      foot: 0.1 * s,
+      rad: 0.02 + 0.68 * Math.pow(s, 0.9),
+      z0,
+      h: top - z0,
+      roll: 0.01 + 0.34 * open * Math.pow(s, 1.4),
+      corner: 0.2 * open * Math.pow(s, 1.3),
+      belly: 0.8 - 0.32 * s,
+      tuck: 0.01 + 0.025 * s,
+      dark: 0.38 + 0.14 * s,
+      light: 0.88 + 0.12 * s,
+      // The whorl's petals show a sliver each: coarse there, fine where the lip rolls — a room holds
+      // thousands of roses, and this one costs what the last one did.
+      rows: s < 0.45 ? 5 : 6,
+      cols: s < 0.45 ? 5 : 7,
+    });
+  }
+}
+
+/** A hybrid tea rose (ורד, "אוולנש"), open as it stands in an arrangement: a high spiralled centre, the
+ *  outer petals broad and rolled back to a point at their tips. */
 function hybridTea(m: BloomMesh, rnd: () => number): void {
-  ring(m, 3, 0, rnd, P({ base: 0.02, z0: 0.26, len: 0.5, wid: 0.28, open: 0, curl: -0.1, cup: 1.2, twist: 0.06, rows: 4, dark: 0.55, light: 0.82 }));
-  ring(m, 4, GOLDEN, rnd, P({ base: 0.06, z0: 0.12, len: 0.6, wid: 0.38, open: 0.08, cup: 1.0, twist: 0.05, dark: 0.6, light: 0.88 }));
-  ring(m, 5, 2 * GOLDEN, rnd, P({ base: 0.1, z0: 0, len: 0.7, wid: 0.48, open: 0.2, curl: 0.35, cup: 0.85, twist: 0.05, dark: 0.66, light: 0.95 }));
-  ring(m, 5, 3 * GOLDEN, rnd, P({ base: 0.13, z0: -0.12, len: 0.78, wid: 0.55, open: 0.35, curl: 0.9, cup: 0.7, twist: 0.05, dark: 0.7, light: 1 }));
-  ring(m, 5, 4 * GOLDEN, rnd, P({ base: 0.15, z0: -0.22, len: 0.78, wid: 0.58, open: 0.55, curl: 1.2, cup: 0.55, twist: 0.05, dark: 0.72, light: 0.98 }));
+  roseSpiral(m, rnd, 26, 1);
 }
 
 /** A spray rose's small head: fewer petals, open wider, a little bud at its heart. */
@@ -100,11 +127,35 @@ function peony(m: BloomMesh, rnd: () => number): void {
   }
 }
 
-/** A double lisianthus (ליזיאנטוס): a ruffled cup, its petals spiralled and frilled at the edge. */
+/** A double lisianthus (ליזיאנטוס): a loose cup of broad thin petals, frilled at the lip. */
 function lisianthus(m: BloomMesh, rnd: () => number): void {
-  ring(m, 5, 0, rnd, P({ base: 0.03, z0: 0.12, len: 0.5, wid: 0.42, open: 0.15, cup: 1, twist: 0.5, wave: 0.2, cols: 7, dark: 0.62, light: 0.9 }));
-  ring(m, 5, GOLDEN, rnd, P({ base: 0.07, z0: 0.0, len: 0.66, wid: 0.55, open: 0.45, curl: 0.2, cup: 0.75, twist: 0.4, wave: 0.22, cols: 7, dark: 0.68, light: 0.97 }));
-  ring(m, 5, 2 * GOLDEN, rnd, P({ base: 0.1, z0: -0.1, len: 0.76, wid: 0.62, open: 0.72, curl: 0.4, cup: 0.6, twist: 0.35, wave: 0.2, cols: 7, dark: 0.72, light: 1 }));
+  const turn = rnd() * 6;
+  const n = 15;
+  for (let i = 0; i < n; i++) {
+    const s = i / (n - 1);
+    const j = rnd() - 0.5;
+    const top = 0.42 - 0.24 * Math.pow(s, 1.6) + 0.05 * j;
+    const z0 = -0.42 - 0.05 * s;
+    wrapPetalInto(m, {
+      az: turn + i * GOLDEN + j * 0.2,
+      half: 0.95 - 0.2 * s,
+      foot: 0.06 * s,
+      rad: 0.07 + 0.66 * s,
+      z0,
+      h: top - z0,
+      roll: 0.05 + 0.22 * s,
+      corner: 0.08 * s,
+      belly: 0.7,
+      tuck: 0.03,
+      dark: 0.46 + 0.12 * s,
+      light: 0.92 + 0.08 * s,
+      ripple: 0.05 + 0.03 * s,
+      ripples: 9,
+      ripplePhase: i * 0.25,
+      rows: 5,
+      cols: 9,
+    });
+  }
 }
 
 /** A calla's spathe (קאלה): ONE petal wrapped into a funnel, nearly closed at its foot, opening to a
@@ -443,12 +494,12 @@ const greenStem =
   };
 
 const STEMS: Readonly<Record<string, StemBuilder>> = {
-  rose: singleHead(HEADS_1.rose, { r: 40, nod: 0.18, stemR: 3.4, leaves: "rose", calyx: 22 }),
+  rose: singleHead(HEADS_1.rose, { r: 48, nod: 0.18, stemR: 3.4, leaves: "rose", calyx: 22 }),
   "english-rose": singleHead(HEADS_1["english-rose"], { r: 45, nod: 0.4, stemR: 3.2, leaves: "rose", calyx: 20 }),
   peony: singleHead(HEADS_1.peony, { r: 68, nod: 0.2, stemR: 4.5, leaves: "peony" }),
   hydrangea: singleHead(HEADS_1.hydrangea, { r: 92, nod: 0.12, stemR: 6, leaves: "hydrangea" }),
   "spray-rose": spray(HEADS_1["spray-rose"], { r: 22, heads: 6, buds: 2, leaf: "rose", budLen: 22, slim: 0.35 }),
-  lisianthus: spray(HEADS_1.lisianthus, { r: 30, heads: 3, buds: 3, leaf: "pairs", budLen: 46, slim: 0.22 }),
+  lisianthus: spray(HEADS_1.lisianthus, { r: 37, heads: 3, buds: 3, leaf: "pairs", budLen: 34, slim: 0.26, greenBuds: true }),
   gypsophila: gypsStem,
   phalaenopsis: orchidStem,
   calla: callaStem,
@@ -462,6 +513,19 @@ const STEMS: Readonly<Record<string, StemBuilder>> = {
 
 /** The plants whose whole stem is modelled. */
 export const STEM_PLANTS: ReadonlySet<string> = new Set(Object.keys(STEMS));
+
+/** The greens that WEEP: past this lean a structured stem of one is its hanging model (`HANGING`), whose
+ *  leaves fall plumb whatever way the branch goes. */
+export const HANG_FROM_DEG = 75;
+const HANGING: Readonly<Record<string, (len: number, rnd: () => number, lean: number, bend: number) => StemMesh>> = { schinus: schinusHanging };
+export const HANGING_PLANTS: ReadonlySet<string> = new Set(Object.keys(HANGING));
+
+/** A weeping green's stem leaning `lean`° and arched `bend`°; null for a plant that has no hanging model. */
+export function plantHangingMesh(plant: string, len: number, seed: number, lean: number, bend: number): StemMesh | null {
+  // At its real length: the instance arches it by `bend` over THAT length (./flowers.ts bentStem), and a
+  // 5 cm stem built 12 cm long stood out of its vase up to 2.4 times its cut.
+  return HANGING[plant]?.(len, rng(seed), lean, bend) ?? null;
+}
 
 /** The modelled plant's whole stem, `len` mm from its cut end (the origin) up; null for a plant not
  *  modelled yet. */

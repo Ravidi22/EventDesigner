@@ -33,13 +33,13 @@ function VenueAvatar({
         (venue.logoUrl
           ? "border border-border bg-canvas"
           : tone === "solid"
-            ? "bg-accent text-canvas"
+            ? "bg-ink text-canvas"
             : "bg-accent-tint text-accent")
       }
     >
       {venue.logoUrl ? (
         // eslint-disable-next-line @next/next/no-img-element -- user-supplied URLs; next/image needs remote config we don't have yet
-        <img src={venue.logoUrl} alt="" className="h-full w-full object-cover" />
+        <img src={venue.logoUrl} alt="" className="paper h-full w-full bg-surface object-cover" />
       ) : (
         venue.name.trim().charAt(0) || "?"
       )}

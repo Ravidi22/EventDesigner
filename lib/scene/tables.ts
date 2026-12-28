@@ -25,6 +25,7 @@ import { benchOf, coverOn, resolve, type Resolved } from "@/lib/studio/catalog-r
 import { blockSeats, type BlockFrame } from "@/lib/design-document/block";
 import { groupSeats } from "@/lib/design-document/groups";
 import { standaloneBench } from "@/lib/design-document/bench";
+import { atPlacedHeight, atTableHeight, placedHeightMm, TABLE_DEFAULT_HEIGHT_MM, tableHeightMm } from "@/lib/design-document/placed-size";
 import { climbRise } from "@/lib/studio/climb-item";
 import { chairLookOf, chairOf } from "@/lib/catalog/chairs";
 import { CLOTH_DROP_MM, chairStyleOf, drawStyleOf, symbolCount, symbolOf, type ChairStyle } from "@/lib/catalog/symbols";
@@ -37,7 +38,8 @@ import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import { ownBodyParts } from "./element-body";
 import { baseProfileOf } from "@/lib/element/adapter";
-import { type BlockClothView, type DressingSpot, blockClothOf, dressBlockOf, dressingSpots, kantTableOfTable, placementFootprint, tableBlock, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
+import { type BlockClothView, type DressingSpot, KANT_LOOK, blockClothOf, dressBlockOf, dressingSpots, placementFootprint, tableBlock, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
+import { loneKantRun } from "@/lib/design-document/block-kant";
 import { KANT_CATEGORY, KANT_OUT_MM, KANT_THICK_MM, kantDropOf, kantStrips } from "@/lib/catalog/kant";
 import { DEFAULT_TONE } from "@/components/item-symbol";
 import { placeSettings, SETTINGS_CELL_MM, SETTINGS_LOD_MM, type Keepout, type SettingSeat } from "./tableware";
@@ -47,6 +49,7 @@ import type { PlaceSetting } from "@/lib/design-document/types";
 import { SceneCollector } from "./collect";
 import { casts, footprintBox } from "./contact";
 import { applyTransform, roomTransform, seatTransform } from "./frame";
+import { pointInPolygon } from "@/lib/venues/faces";
 import { chairLookOfRow, chairRequest, itemBody, vesselInsideOf, vesselRimShare, type ChairLook, type ItemContext } from "./items";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { PartForm } from "@/lib/catalog/part-forms";
@@ -68,7 +71,7 @@ import { type MaterialRef, type NodeTag, type Part, type SceneInput, type Transf
 /** The top's thickness. */
 export const TABLE_TOP_MM = 30;
 /** A table whose row has no height (lib/catalog/categories.ts `tables` defaultHeightMm). */
-export const DEFAULT_TABLE_HEIGHT_MM = 750;
+export const DEFAULT_TABLE_HEIGHT_MM = TABLE_DEFAULT_HEIGHT_MM;
 /** A chair whose row has no height: the back's top. */
 export const DEFAULT_CHAIR_HEIGHT_MM = 900;
 /** The cloth's hem: how far past the rim the fabric falls, and how tall the hem band is. */
@@ -93,6 +96,16 @@ export const FOOT_MM = 30;
 export const SQUARE_TOLERANCE = 0.1;
 /** An arrangement in a vessel stands at this share of the vessel's height (DECIDE 7). */
 export const VASE_RIM_SHARE = 0.9;
+/** What is set down IN a table garden (DECIDE 12, EVE-161) stands at this share of the bed's height,
+ *  so its foot is hidden among the heads — never on the bed's top line, where it floated (the review of
+ *  PR #137), nor on the table, where a centrepiece was buried to its shoulders. The cover's heads ride a
+ *  cap from H - min(H, 1.15 x its half-width) up to H (lib/scene/flower-cover.ts sectionOf): measured on
+ *  a 25 cm bed of roses, lisianthus and eucalyptus down a long table, they stand at 146-200 mm (median
+ *  181; 158-200 along its middle line, where items stand), its eucalyptus at 75 mm. At 0.6 the foot is
+ *  150 mm up: under every head of the middle line, so the blooms close round it; on a round table's
+ *  dome, whose middle is higher, a few cm deeper still; and well above the foliage, so the item rises
+ *  out of the flowers whole (lib/catalog/table-bed-items.check.ts holds it between the two). */
+export const IN_BED_SHARE = 0.6;
 /** An author label floats this far above the top. */
 export const LABEL_ABOVE_MM = 400;
 /** A bare table with no shade and no fill: timber. */
@@ -384,6 +397,9 @@ export function chairSpecOf(table: Pick<DesignTable, "chairVariantId">): ChairSp
  *  above the venue floor and its outlines in the room — and what already stands on it. */
 export interface SettingsAt {
   topZ: number;
+  /** A block whose tables stand at different heights (EVE-203): the top under a point — the member
+   *  it is laid on. Absent = `topZ` everywhere. */
+  topAt?: (at: Point) => number;
   tops: Point[][];
   keepouts: Keepout[];
 }
@@ -400,7 +416,7 @@ function placeChairs(seats: readonly Seat[], frame: Transform, spec: ChairSpec, 
       const f = applyTransform(t, vec3(0, 1, 0));
       return { at: { x: o.x, y: o.y }, facing: { x: f.x - o.x, y: f.y - o.y } };
     });
-    placeSettings(diners, settings.tops, settings.keepouts, settings.topZ, out);
+    placeSettings(diners, settings.tops, settings.keepouts, settings.topAt ?? settings.topZ, out);
   }
   // The parts are built once; every instance is the same request at its own transform.
   const base = formsRequest(chairRequest(spec.style, spec.widthMm, spec.depthMm, spec.heightMm, spec.look ?? spec.tone, transform(vec3(0, 0, 0)), tag), "chair", spec);
@@ -558,9 +574,11 @@ function contextFor(product: Product | undefined, resolved: Resolved | undefined
 
 /** Everything an item builder needs about one placed item, resolved once — on a table, on the floor
  *  or overhead alike (./build.ts calls it for the floor and ceiling placements). `footprint` is the
- *  shape it is drawn at: a runner's trimmed strip, a stretched row's size, else `placementFootprint`. */
+ *  shape it is drawn at: a runner's trimmed strip, a stretched row's size, else `placementFootprint`.
+ *  Its row AT THIS COPY'S HEIGHT (lib/design-document/placed-size.ts `atPlacedHeight`, EVE-177): every
+ *  recipe and element part "as tall as the item" is built to the copy's own height when it has one. */
 export function itemContextOf(placement: Placement, product: Product | undefined, resolved: Resolved | undefined, footprint: Footprint, author: boolean): ItemContext {
-  return contextFor(product, resolved, footprint, author, placement);
+  return contextFor(atPlacedHeight(product, placement), resolved, footprint, author, placement);
 }
 
 /** The vase an arrangement at `spot` stands IN although the plan does not say so: the plan lets a
@@ -618,20 +636,23 @@ export function dressingOf(
     const resolved = resolve(p.variantId);
     const product = resolved?.product;
     // A קאנט (lib/catalog/kant.ts) hangs DOWN from the top's edge over the cloth, `drop` deep, along
-    // its sides — never stood on the top like the things set out on it.
+    // its sides — never stood on the top like the things set out on it. Its run is the plan's
+    // (DressingSpot.kant): its own table's sides, or round its block's outline (EVE-160), hung from
+    // the top of the table it is on.
     if (product?.category === KANT_CATEGORY) {
       const drop = kantDropOf(product.appearance);
       const tone = hexOf(resolved?.swatch) ?? hexOf(product.appearance?.style?.fill) ?? "#ffffff";
-      const kt = kantTableOfTable(table);
-      const parts = kantStrips(kt, p.edgeSides, KANT_OUT_MM, KANT_OUT_MM + KANT_THICK_MM).map((outline) => ({ shape: "extrude" as const, outline: { outline }, h: drop, at: vec3(0, 0, 0) }));
-      const at = transform(vec3(table.position.x, table.position.y, topZ - drop), table.rotation ?? 0, !!table.mirrored, 1);
+      const run = spot.kant ?? loneKantRun(table, p, KANT_LOOK);
+      const kt = run.table;
+      const parts = kantStrips(kt, run.sides, KANT_OUT_MM, KANT_OUT_MM + KANT_THICK_MM).map((outline) => ({ shape: "extrude" as const, outline: { outline }, h: drop, at: vec3(0, 0, 0) }));
+      const at = transform(vec3(run.centre.x, run.centre.y, topZ - drop), run.rotation, run.mirrored, 1);
       out.item(p.id, { type: "item", id: p.id, label: product.name }, { parts, material: clothMaterial(tone), instanced: [], emitters: [] }, at);
       // Its contour (lib/catalog/border.ts): ONE band, a hem at the bottom of the drop in the contour's
       // colour, a hair proud of the fabric (as a cloth's, hemBands). A second band is a cloth's only.
       const contour = borderOf(p, product);
       if (contour) {
         clothHem({ ...contour, inner: undefined }, drop).forEach((band, k) => {
-          const hemParts = kantStrips(kt, p.edgeSides, KANT_OUT_MM - 0.8, KANT_OUT_MM + KANT_THICK_MM + 0.8).map((outline) => ({ shape: "extrude" as const, outline: { outline }, h: band.toMm - band.fromMm, at: vec3(0, 0, drop - band.toMm) }));
+          const hemParts = kantStrips(kt, run.sides, KANT_OUT_MM - 0.8, KANT_OUT_MM + KANT_THICK_MM + 0.8).map((outline) => ({ shape: "extrude" as const, outline: { outline }, h: band.toMm - band.fromMm, at: vec3(0, 0, drop - band.toMm) }));
           out.item(`${p.id}:hem:${k}`, { type: "item", id: p.id, label: product.name }, { parts: hemParts, material: clothMaterial(hexOf(band.colour) ?? tone), instanced: [], emitters: [] }, at);
         });
       }
@@ -640,12 +661,18 @@ export function dressingOf(
     const footprint = spot.footprint ?? placementFootprint(p);
     const kind = symbolOf(product, footprint);
     const ctx = itemContextOf(p, product, resolved, footprint, author);
+    // A table garden is built to the height the plan reads for it (bedHeightMm): a row with no height
+    // of its own stands BED_HEIGHT_MM, and what is set down in it stands among its heads (EVE-161).
+    if (spot.bed) ctx.heightMm = spot.bed.heightMm;
     const standAt = (z: number) => transform(vec3(spot.at.x, spot.at.y, z), spot.rotation, !!p.mirrored, p.scale || 1);
-    let z = topZ;
+    // What is set down IN a table garden stands among its heads, not on the top under it (DECIDE 12):
+    // IN_BED_SHARE of the bed's height as built.
+    let z = topZ + (spot.inBed ? IN_BED_SHARE * spot.inBed.heightMm : 0);
     // Its contact on the top (./contact.ts), once — under the vase when it stands in one — the size
     // of its FOOT, not its spread (a candelabrum's arms reach far over a small base). A runner is a
-    // cover, not a mass.
-    if (!spot.runner && casts(kind)) {
+    // cover, not a mass; an item in a bed stands among flowers, and a dark patch on the top under the
+    // bed would only show through its stems.
+    if (!spot.runner && !spot.inBed && casts(kind)) {
       const box = footprintBox(footprint, FOOT_SHARE_BY_KIND[kind ?? ""] ?? 1);
       // A candlestick stands on its foot: never less than CANDLE_FOOT_MM, never more than two.
       const foot = (v: number) => Math.min(Math.max(v, CANDLE_FOOT_MM), 2 * CANDLE_FOOT_MM);
@@ -663,7 +690,7 @@ export function dressingOf(
       if (inside) ctx.vessel = inside;
     } else if (kind === "flowers" || kind === "centerpiece") {
       const under = vaseUnder(spot, spots);
-      if (under) z += VASE_RIM_SHARE * (resolve(under.p.variantId)?.product.dimensions.heightMm || 0);
+      if (under) z += VASE_RIM_SHARE * placedHeightMm(under.p, resolve(under.p.variantId)?.product);
     }
     // What stands on the table knows how far the floor is (a runner's fall hangs to it).
     ctx.standMm = tableHeightOf(table) + (z - topZ);
@@ -674,10 +701,53 @@ export function dressingOf(
 
 // --- the tables -----------------------------------------------------------------------------------
 
-/** A table's height: its row's, else the category default. */
-export function tableHeightOf(table: Pick<DesignTable, "variantId">): number {
+/** A table's height: its own for this event (DesignTable.heightMm, EVE-203), else its row's, else the
+ *  category default (lib/design-document/placed-size.ts tableHeightMm). */
+export function tableHeightOf(table: Pick<DesignTable, "variantId" | "heightMm">): number {
   const product = table.variantId ? resolve(table.variantId)?.product : undefined;
-  return product?.dimensions.heightMm || DEFAULT_TABLE_HEIGHT_MM;
+  return tableHeightMm(table, product);
+}
+
+/** How far into the table from its edge a place is asked which member it is on. */
+const PLACE_REACH_MM = 150;
+
+/** How far `p` is from the nearest edge of `polys`. */
+function edgeDistance(p: Point, polys: readonly Point[][]): number {
+  let best = Infinity;
+  for (const poly of polys) {
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]!;
+      const b = poly[(i + 1) % poly.length]!;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len2 = dx * dx + dy * dy;
+      const t = len2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
+      best = Math.min(best, Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)));
+    }
+  }
+  return best;
+}
+
+/** A block whose members stand at DIFFERENT heights (EVE-203: each keeps its own): the top under a
+ *  point — the member whose top holds it, else the member whose outline is NEAREST (a place probed on
+ *  a seam or in the gap between rounds; never the tallest, which floated a plate over a lower table —
+ *  #168 review). Null when they stand at one height, so every block as it always was takes the old
+ *  single-height path. */
+export function blockTopAt(members: readonly DesignTable[], z: number): ((at: Point) => number) | null {
+  const heights = members.map(tableHeightOf);
+  if (heights.every((h) => h === heights[0])) return null;
+  const outlines = members.map(topsOf);
+  return (at) => {
+    let i = outlines.findIndex((polys) => polys.some((poly) => pointInPolygon(at, poly)));
+    if (i < 0) {
+      let near = Infinity;
+      outlines.forEach((polys, k) => {
+        const d = edgeDistance(at, polys);
+        if (d < near) [near, i] = [d, k];
+      });
+    }
+    return z + heights[Math.max(0, i)]!;
+  };
 }
 
 /**
@@ -714,8 +784,11 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
     return hit;
   };
   // A ring with its OWN setting lays that instead of the illustration (EVE-132).
-  const settingsFor = (members: readonly DesignTable[], z: number, heightMm: number): SettingsAt | undefined =>
-    tableware && !blockSetting(members) ? { topZ: z + heightMm, tops: members.flatMap(topsOf), keepouts: members.flatMap((m) => keepoutsOf(spotsOf(m))) } : undefined;
+  const settingsFor = (members: readonly DesignTable[], z: number, heightMm: number): SettingsAt | undefined => {
+    if (!tableware || blockSetting(members)) return undefined;
+    const topAt = blockTopAt(members, z);
+    return { topZ: z + heightMm, ...(topAt ? { topAt } : {}), tops: members.flatMap(topsOf), keepouts: members.flatMap((m) => keepoutsOf(spotsOf(m))) };
+  };
   // Each table's top, worked out once (the block's cloth asks before the loop builds it). The top on
   // its legs — timber when the row says nothing — and the cloth over it. A shape of the row that said
   // something about its own body (a shelf a metre up, a raised tier — lib/element) is the element
@@ -729,7 +802,8 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
     const footprint = tableFootprint(t);
     const material = swatchMaterial(resolved, product, BARE_TABLE_TONE, "matte", true);
     if (!material.texture && !material.image) material.texture = "wood";
-    const own = ownBodyParts(product, footprint, material, { variantId: resolved?.variant?.id });
+    // Its own body built from the row AT THIS TABLE'S HEIGHT (EVE-203), as a placed copy's is.
+    const own = ownBodyParts(atTableHeight(product, t), footprint, material, { variantId: resolved?.variant?.id });
     return { resolved, product, footprint, material, own, top: own && !own.whole ? own.rest : footprint };
   };
   const topFor = (t: DesignTable) => {
@@ -799,8 +873,22 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
       const block = blockChairRing(members, doc, z, out, settingsFor(members, z, blockHeight));
       const shared = blockSetting(members);
       if (block && shared) {
-        const frames = ringFrames(block.footprint, blockSeats(block, groupSeats(doc, t.groupId), chairSpecOf(members[0]!)));
-        layPlaceSetting(shared, framesInRoom(frames, { position: block.centre, rotation: block.rotation }), z + blockHeight, out);
+        const frames = framesInRoom(ringFrames(block.footprint, blockSeats(block, groupSeats(doc, t.groupId), chairSpecOf(members[0]!))), { position: block.centre, rotation: block.rotation });
+        // Each place on the member it is laid on, at that member's top (EVE-203: a block's tables may
+        // stand at different heights); one height, one call — as before.
+        const topAt = blockTopAt(members, z);
+        if (!topAt) layPlaceSetting(shared, frames, z + blockHeight, out);
+        else {
+          const byTop = new Map<number, SeatFrame[]>();
+          for (const f of frames) {
+            const into = { x: f.origin.x + Math.cos((f.angleDeg * Math.PI) / 180) * PLACE_REACH_MM, y: f.origin.y + Math.sin((f.angleDeg * Math.PI) / 180) * PLACE_REACH_MM };
+            const top = topAt(into);
+            const list = byTop.get(top);
+            if (list) list.push(f);
+            else byTop.set(top, [f]);
+          }
+          for (const [top, list] of byTop) layPlaceSetting(shared, list, top, out);
+        }
       }
     }
 

@@ -113,7 +113,7 @@ export function EventPanel({
   const s = e.setupDay;
 
   return (
-    <aside className="flex w-full shrink-0 flex-col self-start overflow-hidden rounded-md border border-border bg-surface lg:sticky lg:top-0 lg:w-[380px]" aria-label={`האירוע של ${e.clientName}`}>
+    <aside className="flex w-full shrink-0 flex-col self-start overflow-hidden rounded-lg card lg:sticky lg:top-0 lg:w-[380px]" aria-label={`האירוע של ${e.clientName}`}>
       <div className="border-b border-border px-5 py-4">
         <div className="flex items-center gap-1">
           <span className="nums flex-1 text-[13px] text-muted">

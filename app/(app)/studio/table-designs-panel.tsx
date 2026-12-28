@@ -32,10 +32,12 @@ export function TableDesignsPanel({
   sets: Product[];
   /** The table has something on it worth saving. */
   canSave: boolean;
-  onSave: (name: string) => void;
+  /** Absent for a role that does not edit the catalog (crew, EVE-182): the sets are worn, never saved
+   *  or deleted, and the panel offers neither. */
+  onSave?: (name: string) => void;
   /** Put this set on the table — in place of what it wears, or beside it. */
   onApply: (productId: string, mode: WearMode) => void;
-  onDelete: (productId: string) => void;
+  onDelete?: (productId: string) => void;
 }) {
   const [name, setName] = useState("");
   const [mode, setMode] = useState<WearMode>("replace");
@@ -77,32 +79,36 @@ export function TableDesignsPanel({
                     <span className="nums ms-auto shrink-0 text-caption font-normal text-muted">{`${count} פריטים`}</span>
                   </button>
                   {/* A bin, not an ✕: in a popup an ✕ means "close this", and here it deletes a row. */}
-                  <BarButton icon={Trash2} tone="danger" label={`מחיקת ״${d.name}״ מהקטלוג`} onClick={() => setConfirm({ id: d.id, name: d.name })} />
+                  {onDelete && <BarButton icon={Trash2} tone="danger" label={`מחיקת ״${d.name}״ מהקטלוג`} onClick={() => setConfirm({ id: d.id, name: d.name })} />}
                 </li>
               );
             })}
           </ul>
         </div>
-      ) : (
+      ) : onSave ? (
         <p className="text-caption leading-relaxed text-muted">עוד אין עיצובי שולחן בקטלוג. עצבו שולחן אחד עד שהוא נכון - ושמרו אותו כאן.</p>
+      ) : (
+        <p className="text-caption leading-relaxed text-muted">עוד אין עיצובי שולחן בקטלוג.</p>
       )}
 
-      <div className="border-t border-border-soft pt-4">
-        <TextField label="שמירת השולחן הזה כעיצוב" value={name} onChange={setName} placeholder="גולד רומנטי" />
-        <Button
-          size="sm"
-          className="mt-3 w-full"
-          disabled={!canSave || !name.trim()}
-          onClick={() => {
-            onSave(name.trim());
-            setName("");
-          }}
-        >
-          {canSave ? <BookmarkPlus className="h-3.5 w-3.5" strokeWidth={2} /> : <Check className="h-3.5 w-3.5" strokeWidth={2} />}
-          {canSave ? "שמירה בקטלוג" : "אין על השולחן מה לשמור"}
-        </Button>
-        <Note>נשמר בקטלוג כעיצוב שולחן - עם מה שתלוי מעליו. אפשר גם לגרור אותו משם אל כל שולחן.</Note>
-      </div>
+      {onSave && (
+        <div className="border-t border-border-soft pt-4">
+          <TextField label="שמירת השולחן הזה כעיצוב" value={name} onChange={setName} placeholder="גולד רומנטי" />
+          <Button
+            size="sm"
+            className="mt-3 w-full"
+            disabled={!canSave || !name.trim()}
+            onClick={() => {
+              onSave(name.trim());
+              setName("");
+            }}
+          >
+            {canSave ? <BookmarkPlus className="h-3.5 w-3.5" strokeWidth={2} /> : <Check className="h-3.5 w-3.5" strokeWidth={2} />}
+            {canSave ? "שמירה בקטלוג" : "אין על השולחן מה לשמור"}
+          </Button>
+          <Note>נשמר בקטלוג כעיצוב שולחן - עם מה שתלוי מעליו. אפשר גם לגרור אותו משם אל כל שולחן.</Note>
+        </div>
+      )}
 
       <ConfirmDialog
         open={confirm !== null}
@@ -110,7 +116,7 @@ export function TableDesignsPanel({
         body="העיצוב נמחק מהקטלוג - שולחנות שכבר לובשים אותו נשארים כמו שהם."
         confirmLabel="מחיקה"
         onConfirm={() => {
-          if (confirm) onDelete(confirm.id);
+          if (confirm) onDelete?.(confirm.id);
           setConfirm(null);
         }}
         onClose={() => setConfirm(null)}

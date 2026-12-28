@@ -10,7 +10,7 @@
 //
 // PURE. Run: npm run check:element-parity (./parity.ts holds this adapter to every row's plan).
 import { FRONT_THICK_MM, type MapShape, type PartBody, type Product, type RevolvePoint, type ShapePart } from "@/lib/catalog/types";
-import { resizeSpecOf, catalogBox, frontFace, rowShapeDims } from "@/lib/studio/footprint";
+import { takesPlacedSize, catalogBox, frontFace, rowShapeDims } from "@/lib/studio/footprint";
 import { cleanFinish, type Finish } from "@/lib/catalog/finish";
 import { hasSurface, type Surface } from "@/lib/catalog/textures";
 import { cleanInfill } from "@/lib/catalog/infill";
@@ -172,9 +172,9 @@ export function baseProfileOf(product: Product | undefined): RevolvePoint[] | un
   return op?.kind === "revolve" ? op.profile : undefined;
 }
 
-/** The size the element is drawn at: a placement's stretched size when the row may be stretched
- *  (Product.resize / its category's default), else none — the catalog's own, exactly as
- *  sizedFootprint reads it. */
+/** The size the element is drawn at: a placement's own size whenever its row takes one
+ *  (`takesPlacedSize` — every row but a front one, EVE-177), else none — the catalog's own, exactly
+ *  as sizedFootprint reads it. */
 export function elementSizeOf(product: Product, sizeMm?: { widthMm: number; depthMm: number }): ElementSize | undefined {
-  return sizeMm && resizeSpecOf(product) ? { widthMm: sizeMm.widthMm, depthMm: sizeMm.depthMm } : undefined;
+  return sizeMm && takesPlacedSize(product) ? { widthMm: sizeMm.widthMm, depthMm: sizeMm.depthMm } : undefined;
 }

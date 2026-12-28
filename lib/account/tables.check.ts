@@ -50,6 +50,10 @@ for (const c of configs) {
 for (const t of ["auth_sessions", "auth_accounts", "auth_verifications", "auth_rate_limits"]) {
   assert(exportedColumns(t, columnsOf(t)).length === 0, `${t} is never exported`);
 }
+// The operator's own note on a disable (EVE-41): "נראית רק כאן, לא נשלחת" says the dialog, so it never
+// leaves in the business's own ZIP (PR #112 review).
+assert(columnsOf("users").includes("disabled_reason"), "users.disabled_reason exists (the omit below means something)");
+assert(!exportedColumns("users", columnsOf("users")).includes("disabled_reason"), "users.disabled_reason (the operator's own note) is never exported");
 
 // ── The erase order: every table the erase deletes from, once, children before parents. ────────
 const DELETES: EraseRule[] = ["delete", "retain-event", "retain-design", "retain-venue"];

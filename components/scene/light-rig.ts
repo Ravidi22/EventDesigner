@@ -143,6 +143,31 @@ export const RIGS: Record<Mood, Rig> = {
   },
 };
 
+/**
+ * A PRODUCT's own room by day: the catalog's 3D dialog and the item editor (`SceneLights skyEnvironment`
+ * false, `PaneViewer`), never an event's room. The same sky and floor as `day`, lit as the suppliers
+ * photograph a piece: a white key and a soft, even fill, so a face turned to the light shows the
+ * colour the row stores. The event day lit a product's room far too brightly (supplier QA cycle 3,
+ * Round 6: Kiss's grey-taupe oak `#A69788` came out a pale peach, mid-brown Chiavari wood orange, white
+ * upholstery clipped flat). Mostly by a slip: `blendRig` reads `skyEnvironment` (1.6) whenever the rig
+ * has one, so a room that bakes no sky reflected the bright studio box at 1.6, under a warm 2.2 sun.
+ * `skyEnvironment: null` says what this room is: the studio box outdoors, at `environment`.
+ */
+export const PRODUCT_DAY: Rig = {
+  ...RIGS.day,
+  sky: "#f3f5f8",
+  ground: "#d6d2cb",
+  hemisphere: 0.42,
+  environment: 0.55,
+  skyEnvironment: null,
+  sun: { colour: "#ffffff", intensity: 0.9, elevationDeg: 45 },
+};
+
+/** The rig a viewer lights with: an event mood's own, or a product's day (`ownRoom`). */
+export function rigOf(mood: Mood, ownRoom: boolean): Rig {
+  return ownRoom && mood === "day" ? PRODUCT_DAY : RIGS[mood];
+}
+
 /** How long the rig takes to cross from the sun to the house light (or back) as the camera passes
  *  under a roof or out from under one: long enough not to read as a cut, short enough to be done by
  *  the time a walk through a door is. */

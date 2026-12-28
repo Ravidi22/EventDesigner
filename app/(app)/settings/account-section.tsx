@@ -1,5 +1,6 @@
 "use client";
 
+import { ThemeField } from "@/components/theme-field";
 import { useEffect, useRef, useState } from "react";
 import { DoorClosed, Lock, ShieldCheck, Trash2 } from "lucide-react";
 import { ROLE_SUMMARY, STUDIO_ROLE_LABEL, type StudioMember } from "@/lib/team/types";
@@ -111,6 +112,10 @@ export function AccountSection({
             />
             {emailEnabled && needsPassword && <ChangeEmailFields email={me.email} landed={landing?.email ?? null} />}
           </div>
+        </div>
+
+        <div className="max-w-sm">
+          <ThemeField />
         </div>
 
         <PasswordFields />

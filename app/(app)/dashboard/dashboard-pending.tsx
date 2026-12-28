@@ -19,7 +19,7 @@ const TILE_MIN = "min-h-[356px]";
 
 function TileFrame({ title, className = "", withButton = false }: { title: string; className?: string; withButton?: boolean }) {
   return (
-    <div className={`flex flex-col gap-3.5 rounded-lg border border-border bg-surface p-5 ${TILE_MIN} ${className}`} aria-hidden data-tile-skeleton>
+    <div className={`flex flex-col gap-3.5 rounded-lg card p-5 ${TILE_MIN} ${className}`} aria-hidden data-tile-skeleton>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <h3 className="font-display text-h2 text-ink">{title}</h3>

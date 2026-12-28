@@ -12,6 +12,7 @@ import { TwoStepNudge } from "@/components/two-step-nudge";
 import { hasPasswordLogin } from "@/lib/auth/logins";
 import { FirstStepsCard } from "@/components/first-steps";
 import { readFirstSteps } from "@/lib/onboarding/reads";
+import { nudgeWaits } from "@/lib/onboarding/steps";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -45,16 +46,20 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // an owner who signs in only with Google — Google guards that account, and settings has no setup
   // to offer it (PR #6 review).
   // Above it, what a new business does first (EVE-37), until it has done it. Read together, and waited
-  // for: a card arriving later would push the whole screen down.
+  // for: a card arriving later would push the whole screen down. The reminder waits for the first REAL
+  // event (EVE-209, nudgeWaits): on day one there is nothing in the account to protect yet.
   const [passwordOnly, firstSteps] = await Promise.all([
     session.kind === "studio" && session.role === "owner" && !session.twoFactor ? hasPasswordLogin(session.userId) : false,
     readFirstSteps(session),
   ]);
+  // Both wait on the same thing: the business's first real event (a studio's event, a venue's booking).
+  const waits = nudgeWaits(firstSteps);
+  const nudge = passwordOnly && !waits;
   const notice =
-    passwordOnly || firstSteps ? (
+    nudge || firstSteps ? (
       <>
         {firstSteps && <FirstStepsCard steps={firstSteps} dismissible />}
-        {passwordOnly && <TwoStepNudge />}
+        {nudge && <TwoStepNudge />}
       </>
     ) : undefined;
 
@@ -79,7 +84,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       googleConnected: google.connection?.pullEnabled ?? false,
       suggestGoogle: google.configured && !google.connection?.pullEnabled,
     }));
-    return <VenueDashboard data={data} busyWindow={busyWindow} notice={notice} />;
+    return <VenueDashboard data={data} busyWindow={busyWindow} notice={notice} fresh={waits} />;
   }
 
   // Google joins the same Promise.all, and it is the one read here that can be SLOW — it talks to
@@ -101,5 +106,5 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     suggestGoogle: google.configured && !google.connection?.pullEnabled,
   }));
 
-  return <DashboardScreen data={data} busyWindow={busyWindow} initialEventId={eventId} notice={notice} />;
+  return <DashboardScreen data={data} busyWindow={busyWindow} initialEventId={eventId} notice={notice} fresh={waits} />;
 }

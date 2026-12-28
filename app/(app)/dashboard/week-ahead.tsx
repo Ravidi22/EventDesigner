@@ -75,7 +75,7 @@ export function WeekAhead({
   const eventCount = counts[0] === 1 ? "אירוע אחד" : `${counts[0]} אירועים`;
 
   return (
-    <div className={"flex min-h-0 flex-col gap-3.5 rounded-lg border border-border bg-surface p-5 " + className}>
+    <div className={"flex min-h-0 flex-col gap-3.5 rounded-lg card p-5 " + className}>
       <div>
         <h3 className="font-display text-h2 text-ink">השבוע הקרוב</h3>
         <p className="nums mt-0.5 text-xs text-muted">

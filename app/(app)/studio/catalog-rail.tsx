@@ -26,9 +26,10 @@ import { ProductImage } from "../catalog/product-image";
 import { shownPrice } from "../catalog/product-card";
 import { Skeleton, SkeletonText } from "@/components/skeleton";
 import { usePref } from "@/components/use-pref";
+import { useRoleCan } from "@/components/studio-role-context";
 import { VirtualSectionList } from "@/components/virtual-section-list";
 import type { Section } from "@/lib/ui/section-items";
-import { CATALOG_SORT_IDS, sortProducts } from "@/lib/catalog/order";
+import { CATALOG_SORT_IDS, shownSort, sortProducts } from "@/lib/catalog/order";
 import { PlanGlyph, glyphSize } from "./plan-glyph";
 import { carryProduct, carryRows, dropCarried, rowsToolId } from "@/lib/studio/drag-payload";
 
@@ -104,7 +105,9 @@ export function CatalogRail({
   const [likedIds, setLikedIds] = useState<string[]>([]);
   // The catalog's own order, as the designer last chose it on /catalog (spec DECIDE 9) — read here,
   // never set: the rail has no sort control of its own.
-  const [sort] = usePref("catalog.sort", "newest", CATALOG_SORT_IDS);
+  const [remembered] = usePref("catalog.sort", "newest", CATALOG_SORT_IDS);
+  // …as /catalog shows it: a price sort is newest to a role with no prices (EVE-192).
+  const sort = shownSort(remembered, useRoleCan("money"));
   // The catalog is fetched and cached by the studio above us and handed down, so opening the studio
   // is one request rather than one per panel — and so the canvas's resolver and this rail are
   // looking at the same list by construction.

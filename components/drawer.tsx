@@ -90,7 +90,7 @@ export function Drawer({
         if (e.target === e.currentTarget && canClose && !canClose()) e.preventDefault();
       }}
       style={{ left: "8px", right: "auto", top: "4px", bottom: "4px", height: "calc(100dvh - 8px)" }}
-      className="drawer fixed m-0 w-full max-w-md overflow-hidden rounded-md bg-bg text-ink shadow-floating"
+      className="drawer fixed m-0 w-full max-w-md overflow-hidden rounded-lg bg-bg text-ink shadow-dialog"
     >
       <div className="flex h-full flex-col">
         <header

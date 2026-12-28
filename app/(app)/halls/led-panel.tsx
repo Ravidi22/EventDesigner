@@ -13,6 +13,7 @@ import { NumberField } from "@/components/number-field";
 import { Button } from "@/components/button";
 import { Swatch } from "@/components/swatch-field";
 import { ColourPopover } from "@/components/colour-picker";
+import { colourWrites, ledColourWrite, type PlanWrites, type StructureEdit } from "@/lib/venues/colour-writes";
 
 /** The colours a strip is mostly bought in — warm white first; the field after them takes any. */
 const LED_COLOURS: { colour: string; name: string }[] = [
@@ -26,7 +27,8 @@ const LED_COLOURS: { colour: string; name: string }[] = [
   { colour: "#ff5a5a", name: "אדום" },
 ];
 
-export function VenueLedPopover({ bare = false, feature, structure, apply }: { bare?: boolean; feature: StructureFeature; structure: VenueStructure; apply: (fn: (s: VenueStructure) => VenueStructure) => void }) {
+export function VenueLedPopover({ bare = false, feature, structure, writes }: { bare?: boolean; feature: StructureFeature; structure: VenueStructure; writes: PlanWrites<StructureEdit> }) {
+  const { apply } = writes;
   const rail = ledRail(feature);
   const line = ledLines(structure, feature)[0];
   const colour = ledColour(feature);
@@ -59,12 +61,12 @@ export function VenueLedPopover({ bare = false, feature, structure, apply }: { b
               <Swatch color={o.colour} size={18} />
             </button>
           ))}
-          {/* Any other colour: the app's colour picker (EVE-142). Every move writes, as the native
-              picker's every move did. */}
+          {/* Any other colour: the app's colour picker (EVE-142). A drag in it is ONE undo step: its
+              moves are live, its end settles them (EVE-167, lib/venues/colour-writes.ts). */}
           <ColourPopover
             label="צבע אחר"
             value={colour}
-            onChange={(hex) => re((_s, f) => ledColourPatch(f, hex))}
+            {...colourWrites(writes, ledColourWrite(feature.id))}
             triggerClassName={"cursor-pointer rounded-md border p-1 transition-colors " + (LED_COLOURS.some((o) => o.colour === colour) ? "border-border hover:border-accent-line" : "border-accent ring-2 ring-accent-tint")}
           >
             <Swatch color={LED_COLOURS.some((o) => o.colour === colour) ? undefined : colour} size={18} />

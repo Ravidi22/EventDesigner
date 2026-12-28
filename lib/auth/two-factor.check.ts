@@ -23,6 +23,7 @@ check("…upper case too", same(readCode("AB3DE-9FG2H"), { kind: "backup", code:
 
 // ── what a refusal says ──
 check("a wrong app code", twoFactorError(401, "INVALID_CODE").error === "הקוד שגוי. נסו שוב.");
+check("a disabled account at the code step", twoFactorError(403, "ACCOUNT_DISABLED").error === "החשבון הושבת. לפרטים פנו לתמיכה.");
 check("a wrong backup code", twoFactorError(401, "INVALID_BACKUP_CODE").error === "הקוד שגוי. נסו שוב.");
 const expired = twoFactorError(401, "INVALID_TWO_FACTOR_COOKIE");
 check("a pending sign-in that expired starts again", expired.restart === true && expired.error === "הזמן להזנת הקוד עבר. התחברו שוב.");

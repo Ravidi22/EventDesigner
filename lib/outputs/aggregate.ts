@@ -1,7 +1,7 @@
 // Pure aggregations over the design document (ADR-4): the packing list and the placement
 // legend are just reductions. Both take an injected lookup so this file has no runtime
 // dependency on the catalog/alias graph — which keeps the self-check runnable under node.
-import type { DesignDocumentContent, DesignTable } from "@/lib/design-document/types";
+import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
 import { measureTotals, type MeasureContext, type MeasureUnit } from "@/lib/design-document/measure";
 import { numberedUnits } from "../design-document/groups";
 import { splitComposites } from "../design-document/composites";
@@ -52,6 +52,10 @@ export interface PackRow {
    *  DECIDE 10b) — printed "+N קשירות". A field of its own, never `derived`: the spare maths scales
    *  that, and a tie is not a consumable. Never quoted. */
   ties?: number;
+  /** The copies of this row placed at measures of their own (EVE-177, lib/design-document/placed-size.ts
+   *  ownMeasureWords — "גובה 140 ס״מ", "⁦240×90⁩ ס״מ"), how many copies at each: printed under the
+   *  row as "מתוכם". Still the same row, counted in `quantity` with the rest. */
+  own?: { label: string; quantity: number }[];
 }
 
 /** A composite row's parts with `spare` more copies than the plan holds, as the multiplier math
@@ -83,6 +87,13 @@ export function packingList(
    *  the quote reads that too, and whether a studio bills the chairs (or the venue provides them)
    *  is a pricing question, not a packing one. */
   chairOf?: (table: DesignTable) => string | undefined,
+  /** What a copy measures of its own, "" for one at its row's measures (placed-size.ts
+   *  ownMeasureWords). When given, a row whose copies differ says so under it (`PackRow.own`);
+   *  absent = the list as it always was. */
+  ownOf?: (p: Placement) => string,
+  /** What a TABLE stands at of its own, "" for one at its row's height (placed-size.ts
+   *  ownTableMeasureWords, EVE-203): said under its row as a copy's own measures are. */
+  tableOwnOf?: (t: DesignTable) => string,
 ): PackGroup[] {
   const measureCtx: MeasureContext = ctx ?? { unitOf: (id) => lookup(id)?.priceUnit ?? "unit" };
   // A composite placed as ONE thing (lib/design-document/composites.ts) is packed as its row, its
@@ -99,6 +110,26 @@ export function packingList(
   for (const p of split.rest.placements) {
     const tie = curtainTieOf(p, p.rail, lookup(p.variantId)?.categoryId === ROD_CATEGORY);
     if (tie) ties.set(p.variantId, (ties.get(p.variantId) ?? 0) + tiesCount(tie) * Math.max(1, p.quantity));
+  }
+  // The copies at measures of their own, by row and by what they measure — counted in copies.
+  const own = new Map<string, Map<string, number>>();
+  if (ownOf) {
+    for (const p of split.rest.placements) {
+      const words = ownOf(p);
+      if (!words) continue;
+      const byWords = own.get(p.variantId) ?? new Map<string, number>();
+      byWords.set(words, (byWords.get(words) ?? 0) + p.quantity);
+      own.set(p.variantId, byWords);
+    }
+  }
+  if (tableOwnOf) {
+    for (const t of split.rest.tables) {
+      const words = t.variantId ? tableOwnOf(t) : "";
+      if (!words || !t.variantId) continue;
+      const byWords = own.get(t.variantId) ?? new Map<string, number>();
+      byWords.set(words, (byWords.get(words) ?? 0) + 1);
+      own.set(t.variantId, byWords);
+    }
   }
   let untyped = 0;
   if (chairOf) {
@@ -145,6 +176,8 @@ export function packingList(
     const spare = settings.spares.get(variantId);
     const tied = ties.get(variantId);
     const row: PackRow = { variantId, label: info.variantLabel, quantity, unit: info.priceUnit ?? "unit", ...(spare ? { settingSpare: spare } : {}), ...(tied ? { ties: tied } : {}) };
+    const mine = own.get(variantId);
+    if (mine) row.own = [...mine].map(([label, n]) => ({ label, quantity: n })).sort((a, b) => a.label.localeCompare(b.label, "he"));
     if (info.armsMultiplier) {
       row.derived = { label: info.armsMultiplier.label, quantity: info.armsMultiplier.count * quantity };
       if (info.components?.length) {

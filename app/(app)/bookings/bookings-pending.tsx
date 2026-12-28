@@ -22,7 +22,7 @@ export const BOOKINGS_FILTERS: { id: BookingsFilter; label: string }[] = [
 ];
 
 /** An evening's card — shared with BookingRowSkeleton so the two cannot drift (spec §3.2). */
-export const BOOKING_ROW_FRAME = "rounded-md border border-border bg-surface px-4 py-3.5";
+export const BOOKING_ROW_FRAME = "rounded-lg card px-4 py-3.5";
 
 /** The screen's bar: the tabs, the search, how many evenings are shown. With no evenings yet each
  *  tab's count is a bar. Shared by the screen and its pending view. */

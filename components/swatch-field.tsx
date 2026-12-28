@@ -34,14 +34,20 @@ export function Swatch({
 /** Sets one shade's colour. The swatch itself is the button: it opens the app's colour picker
  *  (components/colour-picker.tsx — names, saved, recent, the full picker, the eyedropper where the
  *  browser has one; EVE-142). Clearing is its own affordance: a picker can't express "none", and a
- *  shade that is a size rather than a colour should be able to say so. */
+ *  shade that is a size rather than a colour should be able to say so.
+ *  `onLive` / `onCommit` are the picker's drag (lib/colour/live-writes.ts): a host with history passes
+ *  both so a drag is ONE undo step; without them every move of a drag is an `onChange`. */
 export function SwatchField({
   value,
   onChange,
+  onLive,
+  onCommit,
   label,
 }: {
   value?: string;
   onChange: (color: string | undefined) => void;
+  onLive?: (color: string) => void;
+  onCommit?: () => void;
   label: string;
 }) {
   return (
@@ -50,6 +56,8 @@ export function SwatchField({
         label={label}
         value={value}
         onChange={onChange}
+        onLive={onLive}
+        onCommit={onCommit}
         triggerClassName="block cursor-pointer rounded-md border border-border p-1 transition-colors hover:border-accent-line focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-tint aria-expanded:border-accent aria-expanded:ring-2 aria-expanded:ring-accent-tint"
       >
         <Swatch color={value} size={20} />

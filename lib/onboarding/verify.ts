@@ -26,6 +26,7 @@ import { MESSAGES_PER_HOUR } from "@/lib/help/support";
 import { openSample, removeSample } from "./actions";
 import { readFirstSteps } from "./reads";
 import { sampleIds } from "./sample-id";
+import { nudgeWaits } from "./steps";
 import { sampleStructure } from "./sample-content";
 
 const assert = (ok: unknown, what: string) => {
@@ -66,6 +67,7 @@ async function run() {
   assert(versions.length === 1, "…and one version of the drawing");
   const after = await steps();
   assert(after?.sample?.eventId === one.eventId && Object.values(after.done).every((d) => !d), "the sample ticks nothing");
+  assert(nudgeWaits(after), "…so the two-step reminder still waits: the sample is not an event (EVE-209)");
 
   // Playing with it is safe: opening it again writes over nothing.
   await db().update(schema.venues).set({ name: "שיניתי" }).where(eq(schema.venues.id, one.venueId));
@@ -90,6 +92,7 @@ async function run() {
   await saveEvent({ id: eventId, clientName: "לקוח", phone: "", date: "2027-05-06", time: "19:00", venueId, zoneIds: [], zonesLabel: "", guests: 200, step: 0, createdAt: Date.now() });
   const three = await steps();
   assert(three?.done.event && !three.done.quote, "an event ticks, and the quote is still to do");
+  assert(!nudgeWaits(three), "…and with a real event the two-step reminder shows");
 
   // Sending the SAMPLE's quote is practice; sending a real event's is the step.
   const sent = (id: string) => ({ organizationId: a.id, eventId: id, documentVersion: 1, total: "1000" });
@@ -115,7 +118,8 @@ async function run() {
     assert(await refused(openSample()), `…and a ${kind} business has no sample`);
     if (kind === "venue") {
       await db().insert(schema.menuPackages).values({ organizationId: other.id, name: "חבילה" } as never);
-      assert((await steps())?.done.menu, "a menu package ticks the hall's menu");
+      const menu = await steps();
+      assert(menu?.done.menu && nudgeWaits(menu), "a menu package ticks the hall's menu; with no evening booked the reminder still waits");
     } else {
       const [item] = STANDARD_ITEMS;
       const row = toProductRow({ ...standardProduct(item, randomUUID()), visibility: "private" } as Product, other.id);

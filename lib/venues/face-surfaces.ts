@@ -131,10 +131,11 @@ export function canEditOutline(f: StructureFeature): boolean {
   return drawn && footprintOutlines(featureFootprint(f)).length === 1;
 }
 
-/** A new free surface whose outline is `boundary` — a freehand trace closed. */
-export function surfaceFromBoundary(boundary: readonly Point[], material: SurfaceMaterial): Omit<StructureFeature, "id"> {
-  const { edgeCurves: _none, ...shape } = asOutline(boundary);
-  return { ...newFeature("surface", { x: shape.x, y: shape.y }, material), ...shape };
+/** A new free surface whose outline is `boundary` — a freehand trace closed; `edgeCurves` when it
+ *  closed along a curved border (EVE-157). */
+export function surfaceFromBoundary(boundary: readonly Point[], material: SurfaceMaterial, edgeCurves?: readonly (EdgeCurve | null)[]): Omit<StructureFeature, "id"> {
+  const { edgeCurves: curves, ...shape } = asOutline(boundary, edgeCurves);
+  return { ...newFeature("surface", { x: shape.x, y: shape.y }, material), ...shape, ...(curves ? { edgeCurves: curves } : {}) };
 }
 
 /** A new surface filling `face` wall to wall, and following its walls from now on. */
@@ -143,9 +144,9 @@ export function surfaceInFace(face: Face, material: SurfaceMaterial): Omit<Struc
 }
 
 /** A new building of exactly `boundary` — a freehand trace closed as a built block. */
-export function buildingFromBoundary(boundary: readonly Point[], heightMm = BUILDING_HEIGHT_MM): Omit<StructureFeature, "id"> {
-  const { edgeCurves: _none, ...shape } = asOutline(boundary);
-  return { ...newFeature("structure", { x: shape.x, y: shape.y }), ...shape, heightMm: Math.max(100, Math.round(heightMm)), style: { ...BUILDING_STYLE }, locked: true };
+export function buildingFromBoundary(boundary: readonly Point[], heightMm = BUILDING_HEIGHT_MM, edgeCurves?: readonly (EdgeCurve | null)[]): Omit<StructureFeature, "id"> {
+  const { edgeCurves: curves, ...shape } = asOutline(boundary, edgeCurves);
+  return { ...newFeature("structure", { x: shape.x, y: shape.y }), ...shape, ...(curves ? { edgeCurves: curves } : {}), heightMm: Math.max(100, Math.round(heightMm)), style: { ...BUILDING_STYLE }, locked: true };
 }
 
 /** A new building filling `face` wall to wall — a roofed block `heightMm` high — and following its

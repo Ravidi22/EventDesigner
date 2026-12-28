@@ -93,7 +93,7 @@ export function LedgerTiles({ totals }: { totals?: Ledger["totals"] }) {
     ["התקבל בפועל", totals && formatPrice(totals.received)],
   ];
   return (
-    <div className="grid grid-cols-2 rounded-md border border-border bg-surface sm:grid-cols-5">
+    <div className="grid grid-cols-2 rounded-lg card sm:grid-cols-5">
       {cells.map(([label, value]) => (
         <div key={label} className="border-border-soft px-4 py-2.5 sm:border-e sm:last:border-e-0">
           <p className="text-xs text-muted">{label}</p>
@@ -107,7 +107,7 @@ export function LedgerTiles({ totals }: { totals?: Ledger["totals"] }) {
 /** The table's frame and its header row; the body is the caller's. */
 export function LedgerTable({ children }: { children: ReactNode }) {
   return (
-    <div className="overflow-hidden rounded-md border border-border bg-surface">
+    <div className="overflow-hidden rounded-lg card">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border text-xs text-muted">

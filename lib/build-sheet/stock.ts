@@ -35,6 +35,7 @@ export const STOCK_DEFAULTS: Record<Material, StockDefault> = {
   "glass-clear": { trade: "glass", stock: "זכוכית שקופה מחוסמת 10 מ״מ", thicknessMm: 10, how: "קצוות מלוטשים, חיתוך לפני חישול" },
   "glass-frosted": { trade: "glass", stock: "זכוכית חלבית מחוסמת 10 מ״מ", thicknessMm: 10, how: "קצוות מלוטשים, חיתוך לפני חישול" },
   "glass-tinted": { trade: "glass", stock: "זכוכית צבעונית מחוסמת 10 מ״מ", thicknessMm: 10, how: "קצוות מלוטשים, חיתוך לפני חישול" },
+  "glass-smoked": { trade: "glass", stock: "זכוכית מעושנת מחוסמת 10 מ״מ", thicknessMm: 10, how: "קצוות מלוטשים, חיתוך לפני חישול" },
   crystal: { trade: "glass", stock: "קריסטל / זכוכית עופרת, ליטוש", how: "פריט מוגמר מספק, לא נחתך בסדנה" },
   acrylic: { trade: "other", stock: "אקריליק שקוף 10 מ״מ", thicknessMm: 10, how: "חיתוך לייזר/CNC, ליטוש קצוות" },
   mirror: { trade: "glass", stock: "מראה 6 מ״מ", thicknessMm: 6, how: "קצוות מלוטשים (פזה) או חסומים" },

@@ -4,6 +4,7 @@ import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
 import { createElement } from "react";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
+import { chairDrawOf, lampDrawOf } from "@/lib/catalog/plan-draw";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import type { Product } from "@/lib/catalog/types";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
@@ -74,7 +75,8 @@ export function PlanGlyph({ product, mmPerPx }: { product: Product; mmPerPx: num
   // drops a navy one is the drag image lying about what it carries. The stroke stays the accent when
   // the row sets none of its own — that is what says "being carried" rather than "already down".
   const style = resolveStyle(productStyle(product), "screen", { fill: "var(--color-surface)", stroke: "var(--color-accent)", strokeWidth: 2 });
-  const dark = !!product.appearance?.style?.fill && style.fillOpacity > 0.5 && isDark(style.fill);
+  const onOwn = !!product.appearance?.style?.fill && style.fillOpacity > 0.5;
+  const dark = onOwn && isDark(style.fill);
   // The vase its row is made in (lib/catalog/vessel.ts), drawn with it as the plan will.
   const vessel = symbol === "flowers" || symbol === "centerpiece" ? vesselOf({ variantId: product.id }, (id) => (id === product.id ? product : resolve(id)?.product)) : undefined;
   // Its contour (lib/catalog/border.ts), as it will land: a rug's bands and fringe, a cloth's bands
@@ -82,6 +84,8 @@ export function PlanGlyph({ product, mmPerPx }: { product: Product; mmPerPx: num
   const border = borderOf(undefined, product);
   // What it is made of, as the plan will draw it (lib/catalog/material-look.ts) — never a stage's.
   const swatch = product.variants.find((v) => !v.archived && v.swatch)?.swatch;
+  // The shade it is drawn in, whose pieces' colours it shows (lib/catalog/plan-draw.ts).
+  const shadeId = product.variants.find((v) => !v.archived && v.swatch)?.id ?? product.id;
   const look = symbol || aisle || product.category === "stages" || product.layer === "ceiling" ? undefined : materialLook(product.appearance, product.id, swatch ?? product.appearance?.style?.fill);
 
   return (
@@ -106,6 +110,8 @@ export function PlanGlyph({ product, mmPerPx }: { product: Product; mmPerPx: num
           tone={product.variants.find((v) => !v.archived && v.swatch)?.swatch ?? product.appearance?.style?.fill}
           overhead={product.layer === "ceiling"}
           chairStyle={chairStyleOf(product)}
+          chair={chairDrawOf(product, shadeId)}
+          lamp={lampDrawOf(product, shadeId)}
           drawStyle={drawStyleOf(product)}
           chandelier={chandelierDrawOf(product.appearance, product.variants)} chuppah={chuppahDrawOf(product.appearance)} candles={candleSpecOf(product.appearance)} fire={fireSpecOf(product.appearance)}
           postMm={pergolaPostOf(product)}
@@ -142,12 +148,12 @@ export function PlanGlyph({ product, mmPerPx }: { product: Product; mmPerPx: num
       {border && !symbol && product.category === "rugs" && footprint.kind === "rect" && <RugPattern w={footprint.widthMm} h={footprint.depthMm} border={border} />}
       {border && !symbol && product.category !== "rugs" && anchorOf(product) === "table" && <FootprintBorder footprint={footprint} border={border} />}
       {content.mode === "name" && (
-        <text x={at.x} y={at.y} textAnchor="middle" dominantBaseline="central" fill={dark ? "var(--color-canvas)" : "var(--color-ink)"} style={{ fontSize }}>
+        <text x={at.x} y={at.y} textAnchor="middle" dominantBaseline="central" fill={dark ? "var(--color-canvas)" : "var(--color-ink)"} style={{ fontSize }} className={onOwn ? "on-item" : undefined}>
           {shown}
         </text>
       )}
       {Icon && (
-        <g transform={`translate(${at.x - iconSize / 2} ${at.y - iconSize / 2}) scale(${iconSize / 24})`}>
+        <g transform={`translate(${at.x - iconSize / 2} ${at.y - iconSize / 2}) scale(${iconSize / 24})`} className={onOwn ? "on-item" : undefined}>
           {createElement(Icon, { width: 24, height: 24, color: dark ? "var(--color-canvas)" : "var(--color-accent)", strokeWidth: 1.5 })}
         </g>
       )}

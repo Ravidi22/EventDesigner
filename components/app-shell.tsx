@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -15,13 +15,14 @@ import {
   Inbox,
   CalendarHeart,
   UtensilsCrossed,
-  DoorOpen,
+  ShieldCheck,
   LogOut,
   type LucideIcon,
 } from "lucide-react";
 import { signOut } from "@/lib/auth/actions";
 import { setActiveVenueId } from "@/lib/venues/storage";
 import { useVenues } from "@/lib/venues/use-venues";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Wordmark } from "@/components/wordmark";
 import { VenueSwitcher } from "@/components/venue-switcher";
 import { NotificationBell } from "@/components/notification-bell";
@@ -31,6 +32,7 @@ import { MainScrollProvider } from "@/components/main-scroll";
 import { HeaderSlotProvider } from "@/components/header-slot";
 import { requestNewEvent, useNewEventRequest } from "@/components/new-event-request";
 import { SidePanel } from "@/components/side-panel";
+import { buttonClass } from "@/components/button";
 import { OrgKindProvider } from "@/components/org-kind-context";
 import { useRoleCan } from "@/components/studio-role-context";
 import { EventDialogLoading, EventDialogUnavailable } from "@/components/event-dialog-unavailable";
@@ -68,8 +70,9 @@ interface NavItem {
   money?: true;
 }
 
-/** The operator's desk (lib/access/, spec 2026-12-04) — only for OPERATOR_EMAILS, last in the list. */
-const WAITLIST_ROW: NavItem = { href: "/admin/access", label: "רשימת המתנה", icon: DoorOpen };
+/** Eve's own desk (/admin, EVE-41: businesses, people, the waitlist) — only for OPERATOR_EMAILS, last
+ *  in the list. */
+const ADMIN_ROW: NavItem = { href: "/admin", label: "ניהול Eve", icon: ShieldCheck, match: (p) => p.startsWith("/admin") };
 
 const GENERAL: NavItem[] = [
   { href: "/dashboard", label: "לוח בקרה", icon: LayoutDashboard, for: ["studio", "venue"] },
@@ -106,12 +109,23 @@ const TITLES: { test: (p: string) => boolean; title: string }[] = [
   { test: (p) => p.startsWith("/orders"), title: "הזמנות" },
   { test: (p) => p.startsWith("/gallery"), title: "גלריה ומצגות" },
   { test: (p) => p.startsWith("/settings"), title: "הגדרות" },
-  { test: (p) => p.startsWith("/admin/access"), title: "רשימת המתנה" },
+  { test: (p) => p.startsWith("/admin"), title: "ניהול Eve" },
 ];
 
 /** The surfaces OF an event (components/event-surface.tsx): their top bar names the event, not the
  *  page, so the shell leaves its title out and lends them the bar (components/header-slot.tsx). */
 const isEventSurface = (p: string) => p.startsWith("/studio") || p.startsWith("/outputs") || p.startsWith("/scene");
+
+/** A phone: narrower than Tailwind's `md` (768px). There the rail starts collapsed and opens OVER the
+ *  page instead of beside it — expanded beside it, the 258px rail left a 390px phone 96px of page and
+ *  the dashboard's first-steps card came out 32px wide (2026-12-28). */
+const PHONE_QUERY = "(max-width: 767.98px)";
+const subscribePhone = (onChange: () => void) => {
+  const mq = window.matchMedia(PHONE_QUERY);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+};
+const phoneNow = () => window.matchMedia(PHONE_QUERY).matches;
 
 /** Who is signed in. Handed down from the (app) layout, which has already resolved the session
  *  server-side — the shell does not re-fetch it, and cannot be rendered without one. */
@@ -120,14 +134,61 @@ export interface ShellUser {
   email: string;
   /** A designer's studio or a supplier — which rows the sidebar has, and where the wordmark goes. */
   orgKind: OrgKind;
-  /** One of OPERATOR_EMAILS (lib/access/): the sidebar gets the waitlist's row. */
+  /** One of OPERATOR_EMAILS (lib/access/): the sidebar gets ניהול Eve's row. */
   operator?: boolean;
 }
 
-export function AppShell({ children, user }: { children: ReactNode; user: ShellUser }) {
+/** `band`: the strip across the very top while an Eve operator views this business (EVE-41,
+ *  components/view-as-band.tsx). Null otherwise, and the shell is exactly as it always was.
+ *  `phoneGuess`: the (app) layout's reading of the request's user agent, so a phone's FIRST paint
+ *  already has the rail collapsed — the window's own width is not known on the server, and painting
+ *  the rail open until the scripts arrive squeezed the page and then jumped. The window's width wins
+ *  from hydration on. */
+export function AppShell({
+  children,
+  user,
+  band = null,
+  phoneGuess = false,
+}: {
+  children: ReactNode;
+  user: ShellUser;
+  band?: ReactNode;
+  phoneGuess?: boolean;
+}) {
   const pathname = usePathname() || "";
   const router = useRouter();
-  const [collapsed, setCollapsed] = useState(false);
+  const phone = useSyncExternalStore(subscribePhone, phoneNow, () => phoneGuess);
+  // Two states, not one: a phone never inherits the wide screen's "expanded" (a window narrowed to a
+  // phone's width comes down collapsed), and widening it again gives back the wide screen's own
+  // choice. Neither is remembered across loads — a load starts expanded on a wide screen, collapsed
+  // on a phone.
+  const [wideCollapsed, setWideCollapsed] = useState(false);
+  // On a phone the open rail is keyed by the page it was opened on, like the header search below: a
+  // row chosen in it navigates, and the new page arrives with the rail closed again.
+  const [phoneOpenOn, setPhoneOpenOn] = useState<string | null>(null);
+  const phoneOpen = phone && phoneOpenOn === pathname;
+  const collapsed = phone ? !phoneOpen : wideCollapsed;
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  // The open rail on a phone lies over the page, so it closes the ways an overlay does: Escape (focus
+  // back on the puck), a tap on the veil, and focus moving out of it (tabbing past its last control).
+  useEffect(() => {
+    if (!phoneOpen) return;
+    const aside = toggleRef.current?.closest("aside");
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      setPhoneOpenOn(null);
+      toggleRef.current?.focus();
+    };
+    const onFocus = (e: FocusEvent) => {
+      if (aside && e.target instanceof Node && !aside.contains(e.target)) setPhoneOpenOn(null);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("focusin", onFocus);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("focusin", onFocus);
+    };
+  }, [phoneOpen]);
   const [leaving, setLeaving] = useState(false);
   // Keyed by the page it was typed on, so a page never reads the previous page's text.
   const [search, setSearch] = useState({ pathname: "", value: "" });
@@ -137,7 +198,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
   // A studio page that asks for a new event (the first steps, the studio with no event open) gets the
   // shell's own dialog. A hall's pages answer for themselves (components/new-event-request.tsx).
   useNewEventRequest(() => {
-    if (user.orgKind !== "studio") return;
+    if (user.orgKind !== "studio") return false;
     setDialogMounted(true);
     setCreating(true);
   });
@@ -167,6 +228,8 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
 
   const meta = TITLES.find((t) => t.test(pathname));
   const surface = isEventSurface(pathname);
+  // A canvas page sits flush under the header and never scrolls (components/page-gutter.ts CANVAS_PAGE).
+  const flush = surface || pathname.startsWith("/halls") || /^\/bookings\/[^/]+\/sketch/.test(pathname);
   const settingsActive = pathname.startsWith("/settings");
   // The "new event" CTA is a dashboard/events action — everywhere else (the venue plan, the
   // catalog, the gallery, settings…) it is chrome with nothing to act on. The BELL is on every studio
@@ -183,7 +246,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
   const money = useRoleCan("money");
   const nav = [
     ...GENERAL.filter((item) => (item.for ?? ["studio"]).includes(user.orgKind) && (money || !item.money)),
-    ...(user.operator ? [WAITLIST_ROW] : []),
+    ...(user.operator ? [ADMIN_ROW] : []),
   ];
 
   // Someone who signed up without giving a name still needs something to see themselves as, and the
@@ -201,20 +264,24 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
     router.refresh();
   };
 
-  return (
-    <div dir="rtl" className="flex h-dvh w-full gap-3 overflow-hidden bg-bg p-3 print:block print:h-auto print:overflow-visible print:p-0">
+  const shell = (
+    <div dir="rtl" className={`relative flex ${band ? "min-h-0 flex-1" : "h-dvh"} w-full gap-3 overflow-hidden page-ground p-3 print:block print:h-auto print:overflow-visible print:p-0`}>
       {/* Sidebar — a floating card on the bg plane: subtle rounded corners, a soft lift, ink
           text, one muted accent. Internal panels (nav, profile, venue switcher) use a smaller
           radius than this outer card so the nesting reads as proportional, not arbitrary.
           The shell, its collapse puck and the width transition are SidePanel's
           (components/side-panel.tsx) — the venue plan's zone panel is built from the same one, so
           the two collapse identically instead of by two hand-rolled copies that drift apart. No
-          `rail` here: these rows collapse to their own icons rather than being stood in for. */}
+          `rail` here: these rows collapse to their own icons rather than being stood in for.
+          On a phone, open, it is lifted out of the row and laid over the page (start side, the
+          shell's own 12px inset) on a veil, and a 96px stand-in keeps the page where it was. */}
       <SidePanel
         collapsed={collapsed}
-        onToggle={() => setCollapsed((c) => !c)}
+        onToggle={() => (phone ? setPhoneOpenOn(phoneOpen ? null : pathname) : setWideCollapsed((c) => !c))}
+        toggleRef={toggleRef}
         label="סרגל הצד"
-        className="no-print shrink-0 py-6"
+        floating={phoneOpen}
+        className={"rail no-print shrink-0 py-6" + (phoneOpen ? " inset-y-3 start-3 z-40" : "")}
         expandedClassName="w-[258px] px-4"
         collapsedClassName="w-[96px] px-2"
       >
@@ -229,11 +296,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
             tone={collapsed ? "gradient" : "solid"}
             className={"transition-[font-size] duration-200 " + (collapsed ? "text-[30px]" : "text-[28px]")}
           />
-          {!collapsed && (
-            <span dir="ltr" className="font-label mt-1 text-[10px] font-medium tracking-[3px] text-[#b6b2c4]">
-              EVENT STUDIO
-            </span>
-          )}
+          {!collapsed && <span className="mt-1.5 text-xs text-muted">אולפן עיצוב אירועים</span>}
         </Link>
 
         {/* A supplier has no properties — the switcher would be an empty list with an "add" button
@@ -305,19 +368,27 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
           </Link>
           </Tooltip>
 
+          {/* The room's lights (lib/theme). Beside sign-out, so it is on every screen. */}
+          <ThemeToggle />
           <Tooltip label="יציאה מהחשבון" side={collapsed ? "end" : "top"}>
             <button
               type="button"
               onClick={leave}
               disabled={leaving}
               aria-label="יציאה מהחשבון"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-tray hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40"
             >
               <LogOut className="h-[18px] w-[18px]" strokeWidth={1.4} />
             </button>
           </Tooltip>
         </div>
       </SidePanel>
+      {phoneOpen && (
+        <>
+          <div aria-hidden className="no-print w-[96px] shrink-0" />
+          <div aria-hidden className="scrim no-print absolute inset-0 z-30" onClick={() => setPhoneOpenOn(null)} />
+        </>
+      )}
 
       {/* Main. `no-print` on the sidebar and this header, and `print:` on the boxes between them
           and the screen: the shell is a viewport-fixed flex box (h-dvh + overflow-hidden, a
@@ -326,7 +397,15 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
           sheet with a sidebar down its edge. Every output already marks its own chrome no-print
           (outputs-screen, event-surface, quote-sheet); the shell around them never did. */}
       <div className="flex min-w-0 flex-1 flex-col gap-3 print:block">
-        <header className="no-print flex h-16 shrink-0 items-center gap-4 rounded-md bg-surface px-8 shadow-floating">
+        {/* No card of its own: the name of the screen sits on the page. So a list scrolled under it would
+            be cut by an invisible edge — on those pages a strip of the page's own colour fades it out
+            (12px, less than PAGE_GUTTER's top, so nothing at rest is under it). */}
+        <header
+          className={
+            "no-print relative z-10 flex h-16 shrink-0 items-center gap-4 px-8" +
+            (flush ? "" : " after:pointer-events-none after:absolute after:inset-x-0 after:top-[calc(100%+0.75rem)] after:h-3 after:bg-linear-to-b after:from-bg after:to-transparent")
+          }
+        >
           {surface ? (
             // Filled by the event surface (EventSurface → HeaderSlot): the event's name, the way
             // between its studio and its outputs, and into the meeting.
@@ -334,7 +413,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
           ) : (
             <>
               {meta ? (
-                <h1 className="shrink-0 font-display text-h2 text-ink">{meta.title}</h1>
+                <h1 className="shrink-0 font-display text-title font-extrabold text-ink">{meta.title}</h1>
               ) : (
                 <Wordmark tone="mono" className="shrink-0 text-[22px]" />
               )}
@@ -361,7 +440,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
                   setDialogMounted(true);
                   setCreating(true);
                 }}
-                className="inline-flex items-center rounded-pill bg-accent px-5 py-2.5 text-sm font-bold text-canvas shadow-cta transition-colors hover:bg-accent-hover"
+                className={buttonClass("primary")}
               >
                 + יצירת אירוע חדש
               </button>
@@ -388,6 +467,13 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
       </div>
     </div>
   );
+  if (!band) return shell;
+  return (
+    <div dir="rtl" className="flex h-dvh w-full flex-col page-ground print:block print:h-auto">
+      {band}
+      {shell}
+    </div>
+  );
 }
 
 function NavRow({ item, pathname, collapsed }: { item: NavItem; pathname: string; collapsed: boolean }) {
@@ -404,14 +490,14 @@ function NavRow({ item, pathname, collapsed }: { item: NavItem; pathname: string
         (collapsed ? "justify-center px-0" : "px-3.5") +
         " " +
         (active
-          ? "bg-accent-tint font-bold text-accent"
-          : "font-semibold text-muted hover:bg-accent-tint hover:text-accent-hover")
+          ? "bg-cta font-bold text-on-cta"
+          : "font-semibold text-muted hover:bg-tray hover:text-ink")
       }
     >
       <item.icon
         className={
           "h-[18px] w-[18px] shrink-0 " +
-          (active ? "text-accent" : "text-muted")
+          (active ? "text-on-cta" : "text-muted")
         }
         strokeWidth={1.4}
       />

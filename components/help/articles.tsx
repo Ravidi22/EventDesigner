@@ -7,7 +7,7 @@ import { ARTICLES, labelled, type Article, type HelpKind } from "@/lib/help/arti
 // what an article is.
 export function HelpArticles({ kind }: { kind: HelpKind }) {
   return (
-    <section aria-labelledby="help-articles" className="rounded-md bg-surface shadow-floating">
+    <section aria-labelledby="help-articles" className="rounded-lg card">
       <h2 id="help-articles" className="px-5 pt-4 pb-3 text-base font-bold text-ink">
         איך עושים
       </h2>

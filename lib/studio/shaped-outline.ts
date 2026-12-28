@@ -38,7 +38,7 @@
 //
 // Pure; self-checked: npm run check:shaped-outline.
 import type { EdgeCurve, Point } from "./hall";
-import { bulgeToCurve, maxBulgeDepthMm } from "./geometry";
+import { bulgeToCurve, cubicAt, cubicWindow, maxBulgeDepthMm, splitCubic, type Cubic } from "./geometry";
 
 /** Radius per vertex, mm, aligned to the outline; null (or under the noise) = a square corner. */
 export type CornerRadii = (number | null)[];
@@ -61,7 +61,6 @@ export const FLATTEN_TOL_MM = 5;
 
 // ── vectors and cubics ─────────────────────────────────────────────────────────────────────────
 
-type Cubic = [Point, Point, Point, Point];
 export const add = (a: Point, b: Point): Point => ({ x: a.x + b.x, y: a.y + b.y });
 export const sub = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
 export const mul = (a: Point, k: number): Point => ({ x: a.x * k, y: a.y * k });
@@ -86,28 +85,17 @@ export function segOf(a: Point, b: Point, curve: EdgeCurve | null | undefined): 
 }
 export const cubicOf = (s: Seg): Cubic | null => (s.c ? [s.a, s.c[0], s.c[1], s.b] : null);
 
-export function bezAt(c: Cubic, t: number): Point {
-  const u = 1 - t;
-  const w0 = u * u * u, w1 = 3 * u * u * t, w2 = 3 * u * t * t, w3 = t * t * t;
-  return { x: w0 * c[0].x + w1 * c[1].x + w2 * c[2].x + w3 * c[3].x, y: w0 * c[0].y + w1 * c[1].y + w2 * c[2].y + w3 * c[3].y };
-}
+export const bezAt = cubicAt;
 function bezDeriv(c: Cubic, t: number): Point {
   const u = 1 - t;
   return add(add(mul(sub(c[1], c[0]), 3 * u * u), mul(sub(c[2], c[1]), 6 * u * t)), mul(sub(c[3], c[2]), 3 * t * t));
 }
-/** De Casteljau: the cubic cut at `t` into its two halves. */
+/** De Casteljau: the cubic cut at `t` into its two halves (geometry.ts, shared). */
 function bezSplit(c: Cubic, t: number): [Cubic, Cubic] {
-  const p01 = lerp(c[0], c[1], t), p12 = lerp(c[1], c[2], t), p23 = lerp(c[2], c[3], t);
-  const p012 = lerp(p01, p12, t), p123 = lerp(p12, p23, t);
-  const m = lerp(p012, p123, t);
-  return [[c[0], p01, p012, m], [m, p123, p23, c[3]]];
+  const { left, right } = splitCubic(c, t);
+  return [left, right];
 }
-/** The stretch of a cubic between parameters t0 ≤ t1, as one cubic. */
-function bezWindow(c: Cubic, t0: number, t1: number): Cubic {
-  const right = t0 > 0 ? bezSplit(c, t0)[1] : c;
-  const t = t0 >= 1 ? 0 : (t1 - t0) / (1 - t0);
-  return t >= 1 ? right : bezSplit(right, Math.max(0, t))[0];
-}
+const bezWindow = cubicWindow;
 
 function segPoint(s: Seg, t: number): Point {
   const c = cubicOf(s);

@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { amend, apply as applyAction, dispatch, undo, redo, initHistory, type Action, type History, type RetypedTable } from "@/lib/design-document/actions";
-import { dropOrphanPerches } from "@/lib/design-document/perch";
+import { amend, dispatch, initHistory, type Action, type History, type RetypedTable } from "@/lib/design-document/actions";
+import { designWrites } from "@/lib/studio/colour-writes";
+import { sketchEdits } from "@/lib/studio/sketch-history";
+import { prunePerches } from "@/lib/design-document/perch";
 import { keepTouching, typedWidth } from "@/lib/design-document/edge-touch";
 import { deleteSketchTemplate, fetchSketchTemplateContent, fetchSketchTemplates, saveSketchTemplate, setSketchPhoto } from "@/lib/studio/sketch-actions";
 import { uploadFile } from "@/lib/files/upload";
@@ -26,8 +28,8 @@ import { BENCH_TABLE_DEPTH_MM, benchIsNumbered, benchSideRows, benchSpecOf, patc
 import { seatLookups } from "@/lib/studio/catalog-resolver";
 import { reservePlaces, seatCount } from "@/lib/design-document/seat-count";
 import { productById } from "@/lib/catalog/storage";
-import type { Composition, Product } from "@/lib/catalog/types";
-import { remapShadeKeys } from "@/lib/catalog/finish";
+import type { Composition, Product, SaveProductOptions } from "@/lib/catalog/types";
+import { productCopy } from "@/lib/catalog/product-copy";
 import { useCatalog } from "@/lib/catalog/use-catalog";
 import { CATEGORIES, CATEGORY_BY_ID, DESIGN_PASS_GROUPS, anchorOf, categoryInPass, isRunner, isSettingPiece, passGroups, placesOnce, type CategoryGroupId } from "@/lib/catalog/categories";
 import { builtInRug } from "@/lib/catalog/built-in";
@@ -118,12 +120,16 @@ const ROOM_FRAME: Frame = { position: { x: 0, y: 0 }, rotation: 0 };
 /** What the fill tool's layout is laid FROM — a change to any of these lays it afresh. */
 const FILL_LAID_FROM = ["polygon", "front", "smooth", "chosen", "exceed", "roundedMm", "roundedAt", "bowMm", "pieces"] as const satisfies readonly (keyof Extract<StageFillState, { phase: "pick" }>)[];
 import { StageDrawBar, StageFillPanel, sameDeckRef, type DeckAction, type DeckRef, type PickedDeck, type StageFillPanelProps, type StageFillState } from "./stage-fill-panel";
+import { growStage } from "@/lib/studio/stage-grow";
+import { EDGE_KIND_LABEL } from "./inspector";
 import { boundsOf, deckBox, snapDeck } from "@/lib/studio/deck-move";
 import { heldPieces, keepDeckPick } from "@/lib/studio/deck-move";
 import { crossesWalls, wallPolylines } from "@/lib/studio/wall-clip";
 import { WALL_HUG_MM } from "@/lib/design-document/stage";
 import { catalogBox, clampSize, footprintBounds, resizeAxes, resizeSpecOf, sizedFootprint } from "@/lib/studio/footprint";
-import { chipBox, dressBlockOf, dressingSpots, kantTableOfTable, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
+import { catalogTableHeightMm, hasOwnHeight, hasOwnTableHeight, ownHeightOf, ownMeasureActions, ownSizeOf, placedHeightMm, tableHeightEdit, tableHeightMm } from "@/lib/design-document/placed-size";
+import { KANT_LOOK, chipBox, dressBlockOf, dressingSpots, kantRunIn, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
+import { carryKantPick, kantBandDelete } from "@/lib/design-document/block-kant";
 import { arrange, clampToTable, fromTableFrame, spineOf, toTableFrame, type ArrangeKind, type TableBox } from "@/lib/design-document/dressing";
 import { alongRuns, runsParam, spanAlong } from "@/lib/studio/spine";
 import { blockTableBox } from "@/lib/design-document/block";
@@ -152,12 +158,12 @@ import { addPiece, laidPreset, movePiece, patchPiece, removePiece, retarget, sea
 import type { PlaceSettingPanel } from "./place-setting-group";
 import { escapeLeavesField, hasTextSelection, isShortcut, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
 import { CatalogRail } from "./catalog-rail";
-import { KANT_CATEGORY, sideCount } from "@/lib/catalog/kant";
+import { KANT_CATEGORY, kantSidePoints, sideCount } from "@/lib/catalog/kant";
 import { HintPill, HintRow, SavePill, ViewCluster } from "@/components/canvas-chrome";
 import { Menu } from "@/components/menu";
 import { ProductDrawer, blankProduct } from "../catalog/product-drawer";
 import { clipOf, compositeShell, fromSelection, isTableSet, settingRow } from "@/lib/catalog/composition";
-import { Inspector, type BenchPanel, type BenchPatch, type BenchSidePatch, type EdgeKindId, type InspectorProps, type LockPanel, type StageEdgeRow, type StageGroupPanel, type StagePanel, type SwapPanel } from "./inspector";
+import { Inspector, type BenchPanel, type BenchPatch, type BenchSidePatch, type EdgeKindId, type HeightPanel, type InspectorProps, type LockPanel, type SizePanel, type StageEdgeRow, type StageGroupPanel, type StagePanel, type SwapPanel } from "./inspector";
 import { AlignCenterVertical, BringToFront, ClipboardPaste, Copy, FlipHorizontal2, Group, Lock, LockOpen, PackagePlus, Pin, PinOff, RotateCw, ScanEye, Scissors, SendToBack, Square, Trash2, Ungroup, X } from "lucide-react";
 import { duplicateBeside, edgeClipLabel, edgeClipOf, pasteEdgeAt, type EdgeClip } from "@/lib/design-document/edge-copy";
 import { alignItems, type AlignPanel } from "./align-menu";
@@ -185,6 +191,7 @@ import { flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-car
 import { pieceName } from "@/lib/studio/stage-rim";
 import { NumberingFields, RemovedFeaturesList, SketchList } from "./document-groups";
 import { ArchiveRestore, Armchair, ArrowLeftRight, Circle, Flower2, Lamp, Layers, LayoutTemplate, ListOrdered, Palette, Puzzle, ShieldAlert, TriangleAlert, type LucideIcon } from "lucide-react";
+import { useViewOnly } from "@/components/view-only";
 
 /** The end panel's list: a small glyph per plane for a row with no shade of its own. */
 const PLANE_ICON: Record<Plane, LucideIcon> = { tables: Circle, table: Flower2, floor: Square, ceiling: Lamp };
@@ -375,11 +382,6 @@ function sofaSidePatch(doc: DesignDocumentContent, key: "back" | "front", patch:
   return { ...rest, widthMm: at.widthMm, offsetMm: at.offsetMm || null };
 }
 
-function prunePerches(h: History): History {
-  const present = dropOrphanPerches(h.present);
-  return present === h.present ? h : { ...h, present };
-}
-
 /** The דפוס dialog's subject (EVE-148): what is applied, from which table — and, for one item, which. */
 type ApplyDialogState = { kind: ApplyWhat["kind"]; sourceId: string; placementId?: string; asBlock?: boolean };
 
@@ -400,6 +402,9 @@ export function StudioScreen({
   // Held once here, for the whole studio: it fills the rail below AND primes the synchronous cache
   // that the canvas's resolver and dropProduct() read during render and mid-drag.
   const { products: catalog, ready: catalogReady, error: catalogError, installStageBasics, installStageParts, save: saveProduct, saveExplained: saveCatalogRow, remove: removeCatalogRow } = useCatalog(initialProducts);
+  // Crew draws and dresses the plan but writes no catalog row (EVE-182; the actions refuse it by a
+  // throw): no drawer, no "save as an item / a set / a design", no stage basics installed for it.
+  const canCatalog = useRoleCan("catalog");
   // A new catalog item made from the rail (its "+"), so a client asking for something the catalog
   // lacks does not end the meeting. The form is the catalog's own drawer; in the meeting's passes it
   // opens without anything a client must not see, and offers only the categories this pass's rail
@@ -433,18 +438,13 @@ export function StudioScreen({
     },
     [catalog],
   );
-  /** A copy of a row, opened as a NEW one: fresh ids for it and every shade (see the catalog
-   *  screen's duplicateProduct — a copy must never alias the original's variants). */
+  /** A copy of a row, opened as a NEW one, built as the catalog's own "שכפול" builds it
+   *  (lib/catalog/product-copy.ts, EVE-196): fresh shade ids, their looks re-keyed, and not public,
+   *  not a marketplace copy, not counted on the shelf. It used to copy `...p` whole, so a row counted
+   *  40 made a copy counted 40 and procurement counted 80. No id until it is saved: the drawer mints
+   *  it (a drawer reads an id as "editing a saved row"). */
   const duplicateProduct = useCallback((p: Product) => {
-    // Every shade-keyed map of its appearance follows the new shade ids (DECIDE 29). The copy has no
-    // id until it is saved, so only the shades are mapped.
-    const variants = p.variants.map((v) => ({ ...v, id: uid() }));
-    const shadeIds: Record<string, string> = {};
-    p.variants.forEach((v, i) => (shadeIds[v.id] = variants[i].id));
-    setDrawer({
-      product: { ...p, id: "", name: `${p.name} (עותק)`, variants, appearance: p.appearance && remapShadeKeys(p.appearance, shadeIds) },
-      mode: p.composition ? "composite" : "new",
-    });
+    setDrawer({ product: productCopy(p, "", uid), mode: p.composition ? "composite" : "new" });
   }, []);
   // Resolved once for this whole event surface — the event, its document and its venue geometry.
   // `failed`: the read did not land — not "no event" (SK-2, see the early return before the canvas).
@@ -456,6 +456,19 @@ export function StudioScreen({
   // plan nobody drew. An event's real document is loaded below — a new one as beginEvent() wrote it:
   // empty, or the venue's own tables.
   const [history, setHistory] = useState<History>(() => initHistory(emptyDocument()));
+  // --- edits, and where one gesture ends ---------------------------------------------------------
+  //
+  // `act` is a discrete edit, `drag` a frame of a gesture still happening (the first frame opens ONE
+  // entry and every later one amends it), `endDrag` its end and what the release settles, in one
+  // update (`settleDrag`), `batch` several actions as one entry; `undoStep` / `redoStep` are Ctrl+Z / Ctrl+Y and the strip's
+  // pair, and `resetHistory` a drawing read afresh. They are built in lib (`sketchEdits`,
+  // lib/studio/sketch-history.ts) over this history and ONE gesture flag, which the colour picker's
+  // drags share (`designWrites`), so check:studio-colour-writes and check:sketch-history replay them
+  // over the real reducer. Declared here, beside the history, before anything uses them: the restore
+  // effects below call `resetHistory` (check:sketch-history reads that off the source).
+  const gestureOpen = useRef(false);
+  const sketch = useMemo(() => sketchEdits({ update: setHistory, gesture: gestureOpen, tidy: prunePerches }), []);
+  const { act, drag, endDrag, batch, undo: undoStep, redo: redoStep, reset: resetHistory } = sketch;
   // DERIVED, not state: the plane an event sits on is a pure function of its venue and zones, and
   // nothing on this screen edits it — the designer draws ON the walls, never the walls themselves
   // (that is /halls). Holding it in state meant an effect to fill it and a second copy to keep
@@ -577,6 +590,9 @@ export function StudioScreen({
   // meanwhile nothing more is sent (PR #94 review) — a retry, a further edit or the screen's close()
   // would each be refused at the same stale revision and start the reload over again.
   const reloading = useRef(false);
+  // An Eve operator's read-only view of this business (EVE-41): the drawing is not sent at all, and the
+  // toast says why. Postgres would refuse it anyway (lib/db/read-only.ts); this only does not try.
+  const viewOnly = useViewOnly();
   const [saves] = useState(
     () =>
       new SaveQueue<DesignDocumentContent>({
@@ -584,6 +600,10 @@ export function StudioScreen({
         write: async (next) => {
           const id = eventId.current;
           if (!id) return saveScratch(next);
+          if (viewOnly.active) {
+            viewOnly.refused();
+            return false;
+          }
           if (reloading.current) return false;
           const saved = await saveDocument(id, next, revision.current);
           if (saved.conflict) {
@@ -661,11 +681,11 @@ export function StudioScreen({
       // the same object and is not written back at all.
       // …and every carpet laid over a surface or a stage is laid again over it (lib/studio/cover.ts
       // adoptCovers): a lawn reshaped at /halls since reshapes its carpet now.
-      setHistory(initHistory(adoptCovers(adoptHung(saved, arrangedStructure(plan.structure, saved)), plan.structure, deckOf)));
+      resetHistory(initHistory(adoptCovers(adoptHung(saved, arrangedStructure(plan.structure, saved)), plan.structure, deckOf)));
     }
     // …and one with nothing saved yet opens EMPTY, whatever the screen's own history picked up before
     // the read landed (or while it had failed): that was drawn against nothing and saved nowhere.
-    else setHistory(initHistory(emptyDocument()));
+    else resetHistory(initHistory(emptyDocument()));
     // What is already on the server, so the first render after a restore doesn't write it straight
     // back. Against localStorage that redundant save was free; it is a round trip now.
     saves.restore(saved ?? null);
@@ -689,7 +709,7 @@ export function StudioScreen({
     const event = workspace?.event;
     if (!event || !plan.layoutTables.length || !wantsLayout(doc)) return;
     const { base, content, unmatched } = withLayout(doc, plan.layoutTables, catalog, { newId: uid, shades: event.shades, footprintOf: featureFootprint });
-    setHistory(dispatch(initHistory(base), { type: "loadDocument", content }));
+    resetHistory(dispatch(initHistory(base), { type: "loadDocument", content }));
     showHint(`נטענו ${content.tables.length} השולחנות של המקום${unmatched ? ` · ${unmatched} בלי פריט תואם בקטלוג` : ""} - Ctrl+Z מבטל`);
     // Run when the drawing is restored or the catalog lands — not on every edit after.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -790,48 +810,26 @@ export function StudioScreen({
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [saveState]);
 
-  // --- edits, and where one gesture ends ---------------------------------------------------------
-  //
-  // `act` is a discrete edit — one thing done once, one entry on the undo stack. `drag` is a frame
-  // of a gesture that is still happening: the FIRST frame opens an entry and every frame after it
-  // amends that same one, so a table dragged the length of the hall is one Ctrl+Z rather than the
-  // hundred it used to be (each of which held a whole copy of the document). `endDrag` closes it —
-  // the canvas calls it on pointerup, once per press that actually moved something.
-  //
-  // Whether the entry is already open is decided BEFORE setHistory is called, never inside the
-  // updater: an updater runs at render time, and a gesture that dispatches two actions in one frame
-  // (a carpet corner: resize, then re-centre) would otherwise see the flag already set by the time
-  // the first of them ran, and amend into the previous, unrelated edit.
-  const gestureOpen = useRef(false);
-  const act = useCallback((a: Action) => {
-    gestureOpen.current = false;
-    setHistory((h) => prunePerches(dispatch(h, a)));
-  }, []);
-  const drag = useCallback((a: Action) => {
-    const open = gestureOpen.current;
-    gestureOpen.current = true;
-    setHistory((h) => (open ? amend(h, a) : dispatch(h, a)));
-  }, []);
-  const endDrag = useCallback(() => {
-    gestureOpen.current = false;
-    // What a drag cut away for good is settled once it ends — a frame may drop a neighbour banquette
-    // and the next give it back, so its dressing is judged only now (lib/design-document/perch.ts).
-    setHistory(prunePerches);
-  }, []);
-  /** Several actions that are ONE thing the designer did — a paste, a multi-delete. The first opens
-   *  a history entry and the rest fold into it, so one Ctrl+Z takes the whole thing back. */
-  const batch = useCallback((actions: Action[]) => {
-    if (actions.length === 0) return;
-    gestureOpen.current = false;
-    // Every action run over the document first, and ONE entry pushed if anything changed. Opening
-    // the entry with the first action's dispatch folded the whole batch into the PREVIOUS edit
-    // whenever that first action happened to change nothing (a copy onto a table already wearing it,
-    // a ceiling-only design): one Ctrl+Z then took back both, or — on an empty history — nothing did.
-    setHistory((h) => {
-      const next = dropOrphanPerches(actions.reduce((doc, a) => applyAction(doc, a), h.present));
-      return next === h.present ? h : { present: next, past: [...h.past, h.present], future: [] };
-    });
-  }, []);
+  /** A קאנט's sides, as the picker on the plan and the panel's "צדדים" pick them: sides of its RUN
+   *  (kantRunIn). On a block that makes one outline they are the outline's, stored as shares of its
+   *  box on every קאנט of the band at once (setKantBlockSides, EVE-160); on a table alone, its own
+   *  (setPlacementEdgeSides). One undo entry either way. */
+  const setKantSides = useCallback(
+    (id: string, sides: number[] | undefined) => {
+      const p = doc.placements.find((x) => x.id === id);
+      const run = p ? kantRunIn(doc, p) : undefined;
+      if (run?.block) {
+        const points = sides ? kantSidePoints(run.table, sides, run.block.widthMm, run.block.depthMm) : null;
+        // Taken in the block's frame NOW (its first member's facing): each placement keeps it.
+        act({ type: "setKantBlockSides", ids: [...run.block.group], points, frame: run.rotation });
+      } else act({ type: "setPlacementEdgeSides", id, sides: sides ?? null });
+    },
+    [act, doc],
+  );
+  /** The colour fields' three ways into the history (EVE-186, lib/studio/colour-writes.ts): a pick is
+   *  one entry, a drag in the picker ONE entry whatever its length, and its end closes it. Built from
+   *  this history and its gesture flag, and handed to the inspector as they are. */
+  const docWrites = useMemo(() => designWrites({ update: setHistory, gesture: gestureOpen, tidy: prunePerches }), []);
 
   // A save refused because the drawing changed elsewhere: say so, and read it again (the restore
   // effect above takes the new drawing, its revision and a fresh undo history).
@@ -1718,13 +1716,27 @@ export function StudioScreen({
       .filter((f): f is NonNullable<typeof f> => !!f && featureMovable(f))
       .map((f) => f.id);
     if (refs.length === 0 && venueOut.length === 0) return;
+    // A קאנט of a block's band is the band (EVE-191): the plan draws ONE, and deleting only the
+    // picked one handed it to the next קאנט of the block, still drawn. So every קאנט of the band goes
+    // with it, in this same batch (one Ctrl+Z puts the band back), but a locked one, and one whose
+    // table this delete removes (it goes with its table). One table's קאנט alone: its own panel.
+    const goingTables = new Set(refs.filter((r) => r.kind === "table").map((r) => r.id));
+    const goesWithTable = (q: Placement) => !!q.tableId && goingTables.has(q.tableId);
+    const picked = refs.filter((r) => r.kind === "placement").map((r) => r.id);
+    const others = (keep: (q: Placement) => boolean) => kantBandDelete(doc, KANT_LOOK, picked, keep).filter((id) => !picked.includes(id));
+    const band = others((q) => !!q.locked || goesWithTable(q));
+    const lockedLeft = others(goesWithTable).length - band.length;
     setSelected([]);
     batch([
       ...refs.map((r): Action => (r.kind === "table" ? { type: "removeTable", id: r.id } : { type: "removePlacement", id: r.id })),
+      ...band.map((id): Action => ({ type: "removePlacement", id })),
       ...(venueOut.length ? [{ type: "removeFeatures", featureIds: venueOut } satisfies Action] : []),
     ]);
     if (venueOut.length > 0) showHint(venueOut.length === 1 ? "פריט המתחם הוסר מהסקיצה של האירוע הזה בלבד" : `${venueOut.length} פריטי מתחם הוסרו מהסקיצה של האירוע הזה בלבד`);
-  }, [selected, unlocked, batch, docRefs, featureRefs, plan.structure]);
+    // Every other קאנט of the band locked: nothing more goes, and the band, drawn by a locked one,
+    // looks unchanged; say so rather than leave a Delete that seemed to do nothing.
+    else if (band.length > 0 || lockedLeft > 0) showHint(lockedLeft === 0 ? "הפס הוסר מכל הבלוק" : lockedLeft === 1 ? "הפס הוסר, מלבד קאנט נעול שנשאר בבלוק ומצייר אותו" : "הפס הוסר, מלבד קאנטים נעולים שנשארו בבלוק ומציירים אותו");
+  }, [selected, unlocked, batch, docRefs, featureRefs, plan.structure, doc]);
 
   /** Bring venue features this event took out back into its room, where it last had them. */
   const restoreFeatures = useCallback(
@@ -2006,6 +2018,7 @@ export function StudioScreen({
    *  (lib/catalog/composition.ts), opened in the drawer to be named. Copied exactly as Ctrl+C copies
    *  (copySelection: a drape stays on its wall), and centred on the box the pieces stand in. */
   const composeFromSelection = useCallback(() => {
+    if (!canCatalog) return;
     const clip = copySelection(doc, docRefs(selected), (variantId) => resolve(variantId)?.anchor === "wall");
     // Only things that stand ON a table, without the table — a centrepiece and its candlesticks:
     // a TABLE SET (isTableSet), each part's place an offset in the table's frame about the set's
@@ -2093,7 +2106,7 @@ export function StudioScreen({
     });
     // dressSurface reads the document and the units, both of which change with `doc`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, selected, docRefs, plan.structure, units]);
+  }, [doc, selected, docRefs, plan.structure, units, canCatalog]);
 
   // --- grouping ----------------------------------------------------------------------------------
   // The one group this selection exactly is, if it is one — what the inspector needs in order to
@@ -2359,21 +2372,26 @@ export function StudioScreen({
    *  hold it), and folded into the gesture's own entry, so one Ctrl+Z takes the move and the lift
    *  back together. Nothing landed on anything: the history is returned untouched.
    *
-   *  Only what the gesture CHANGED is settled. The document as it stood before the gesture is the
-   *  last past entry — the first move frame opened the entry with dispatch, and a move reducer
-   *  always returns a fresh document — so the moved things' boxes are read from there and handed
-   *  over as `before`: a table the designer sent behind a stage is not brought back up by nudging
-   *  either of them, only by a new landing. */
+   *  Only what the gesture CHANGED is settled. The document as it stood before the gesture is
+   *  handed over by `endDrag` (`was`: the step under the entry the gesture's first frame opened), so
+   *  the moved things' boxes are read from there and handed to autoStack as `before`: a table the
+   *  designer sent behind a stage is not brought back up by nudging either of them, only by a new
+   *  landing. */
   const settleDrag = useCallback(
     (moved?: SelectionRef[]) => {
-      endDrag();
+      // The release and what it settles are ONE update (`endDrag`'s settle, `released` in
+      // lib/studio/sketch-history.ts). When the gesture has no step of its own (a Ctrl+Z, a Ctrl+Y, an
+      // edit or a fresh drawing closed it and nothing moved after, or no frame changed anything),
+      // `was` is undefined and what it settles is a step of its own, or nothing, never folded into
+      // the step under the one taken back (EVE-194). The history's steps are never read here
+      // (check:sketch-history).
       const refs = moved ? docRefs(moved) : [];
-      if (refs.length === 0) return;
-      setHistory((h) => {
+      endDrag(refs.length === 0 ? undefined : (h, was) => {
         const present = h.present;
         const s = floorStack(present, classifyStack);
         const boxes = stackBoxes(present, s);
-        const was = h.past[h.past.length - 1];
+        // Where the moved things stood before the gesture (`was`). With no step of the gesture's
+        // own, no gesture moved them since the step under, so they stand where they are.
         const before = new Map(boxes);
         if (was) {
           const arrangedWas = arrangedStructure(plan.structure, was);
@@ -3075,7 +3093,11 @@ export function StudioScreen({
     }
     // A studio with nothing at all to build a stage from. Rather than send the designer off to type
     // a deck in, give the studio the base decks (and the stairs and skirt a stage is finished with)
-    // — its own rows, add-only — and carry on.
+    // — its own rows, add-only — and carry on. Not for crew, who adds nothing to the catalog.
+    if (!canCatalog) {
+      showHint("אין בקטלוג במות או פלטות מלבניות - בעלי העסק או המעצבים יכולים להוסיף אותן בקטלוג");
+      return;
+    }
     void installStageBasics().then((list) => {
       const has = list?.some((p) => STAGE_PIECE_CATEGORIES.includes(p.category) && !p.archived);
       if (!has) {
@@ -3085,7 +3107,7 @@ export function StudioScreen({
       showHint("נוספו לקטלוג פלטות במה 244×122, 244×80, 244×60 ו־244×40, מדרגות וחצאית - אפשר לשנות להן מחיר ושם בקטלוג");
       setStageFill({ phase: "draw" });
     });
-  }, [stageFill, deckTypes.length, installStageBasics]);
+  }, [stageFill, deckTypes.length, installStageBasics, canCatalog]);
 
   /** An area just closed: the decks already chosen (every deck, the first time), and the front is
    *  the side that faces the room — the edge away from the wall the stage is standing against. A
@@ -3100,7 +3122,7 @@ export function StudioScreen({
   }, [doc.placements, deckTypes]);
 
   const openStageFill = useCallback(
-    (polygon: Point[], smooth?: number[]) =>
+    (polygon: Point[], smooth?: number[], joined?: { stageId: string }) =>
       setStageFill((cur) => {
         const wd = (p: Point) => nearestWall(plan.structure, p)?.distanceMm ?? Infinity;
         // A round area faces the room from the stretch of its rim farthest from any wall: a
@@ -3121,6 +3143,9 @@ export function StudioScreen({
           chosen: cur?.chosen ?? lastStageDecks(),
           editing: cur?.editing,
           ...(cur?.pieces?.length ? { pieces: cur.pieces } : {}),
+          // Closed along another stage (EVE-205): the finish may grow THAT stage — never while
+          // reshaping one.
+          ...(joined && !cur?.editing ? { joinedStage: joined.stageId } : {}),
         };
       }),
     [plan.structure, lastStageDecks],
@@ -3434,8 +3459,8 @@ export function StudioScreen({
    *  barrier rows — give it them (add-only, those four only) the first time a stage needs one, so
    *  the quote can count what the plan shows. */
   const ensureStageParts = useCallback(() => {
-    if (Object.values(stageParts).some((v) => !v)) void installStageParts();
-  }, [stageParts, installStageParts]);
+    if (canCatalog && Object.values(stageParts).some((v) => !v)) void installStageParts();
+  }, [stageParts, installStageParts, canCatalog]);
 
   /** Put the stage on the plan — ONE placement, whatever it is built of — or, when a stage was being
    *  edited, give that one its new outline. Its variant is the deck it is mostly built from: that is
@@ -3512,6 +3537,42 @@ export function StudioScreen({
     }
     setStageFill(null);
   }, [stageFill, stageShape, layPreview, act, batch, doc.placements, stageParts, ensureStageParts, landNew]);
+
+  /** "הרחבת הבמה" (connected drawings §3, EVE-205): the stage the area was closed along, grown by it
+   *  (lib/studio/stage-grow.ts — mergeStages with that stage first, so it keeps its id, height,
+   *  levels, decks and settings), from the LIVE shape like the commit. Null: no grow on offer. */
+  const stageGrowth = useMemo(() => {
+    if (stageFill?.phase !== "pick" || !stageFill.joinedStage || stageFill.editing || !stageShape) return null;
+    const started = doc.placements.find((p) => p.id === stageFill.joinedStage);
+    if (!started?.stage) return null;
+    const growth = growStage(started as StagePlacement, stageShape.placement as StagePlacement, deckOf);
+    return growth ? { started: started as StagePlacement, growth } : null;
+  }, [stageFill, stageShape, doc.placements]);
+  /** The kinds of edge item the seam takes away, whole or in part ("מדרגות, בנקט"), said before the
+   *  click. */
+  const growTakes = (() => {
+    const gone = stageGrowth?.growth.swallowed ?? [];
+    return gone.length ? [...new Set(gone.map((it) => EDGE_KIND_LABEL[edgeKind(it)]))].join(", ") : undefined;
+  })();
+  /** Grows it: ONE undo entry — the stage's new build, and the dressing that stood on a banquette the
+   *  seam took away (as a reshape does). */
+  const growStageFill = useCallback(() => {
+    if (!stageGrowth) return;
+    const { started, growth } = stageGrowth;
+    const kept = new Set((growth.stage.stairs ?? []).map((st) => st.id));
+    const orphans = doc.placements.filter((x) => x.perch?.stageId === started.id && !kept.has(x.perch.itemId));
+    batch([
+      ...orphans.map((x) => ({ type: "removePlacement" as const, id: x.id })),
+      { type: "setPlacementStage", id: started.id, stage: growth.stage, position: growth.position, rotation: growth.rotation, mirrored: false, scale: 1 },
+      // A piece that was never drawn leaves its catalog stretch behind — the outline is the size now.
+      ...(started.sizeMm ? [{ type: "resizePlacement" as const, id: started.id, sizeMm: null }] : []),
+    ]);
+    setSelected([{ kind: "placement", id: started.id }]);
+    ensureStageParts();
+    setStageFill(null);
+    showHint(["הבמה הורחבה", growTakes ? `ההרחבה הסירה מהתפר: ${growTakes}` : null, "Ctrl+Z מחזיר"].filter(Boolean).join(" · "));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- showHint, setSelected and setStageFill are stable setters
+  }, [stageGrowth, growTakes, doc.placements, batch, ensureStageParts]);
 
   /** The one selected stage, if the selection is exactly that. */
   const soleStage = useMemo(() => {
@@ -3833,7 +3894,7 @@ export function StudioScreen({
     if (!size?.widthMm || !size.depthMm) return;
     const side = Math.min(size.widthMm, size.depthMm);
     const shape = form === "round" ? ellipseOutline(side, side) : ellipseOutline(size.widthMm, size.depthMm);
-    act({ type: "setPlacementOutline", id, shape });
+    act({ type: "setPlacementOutline", id, shape, ownFrame: true });
   };
   /** A picture uploaded onto a rug as its PRINT (EVE-129, lib/studio/rug-print.ts): laid centred at 60%
    *  of the rug the first time; a replacement lies where the old one did, at its width, with its own
@@ -4868,8 +4929,11 @@ export function StudioScreen({
     return () => window.removeEventListener("keydown", onKey, true);
   }, [stageTool]);
 
-  /** The size panel for one selected resizable thing (Product.resize) — a carpet keeps its own. */
-  const sizePanel = useMemo(() => {
+  /** The size panel for one selected resizable thing (Product.resize) — a carpet keeps its own — or a
+   *  placed copy typed a width × depth of its own (EVE-177, lib/design-document/placed-size.ts
+   *  ownSizeOf): a resizable row by its module and range as always, any other free-standing row in
+   *  whole centimetres (`free`). Shown at the size it is DRAWN, its drawing scale folded in. */
+  const sizePanel = useMemo((): SizePanel | null => {
     if (!sole || sole.kind === "feature") return null;
     if (sole.kind === "table") {
       const t = doc.tables.find((x) => x.id === sole.id);
@@ -4881,13 +4945,73 @@ export function StudioScreen({
     }
     const p = doc.placements.find((x) => x.id === sole.id);
     const r = p ? resolve(p.variantId) : undefined;
-    if (!p || !r || r.sizing === "stretch" || p.tableId || r.anchor !== "free" || p.rows) return null;
-    // The row's own resize, or its category's default (a banquette is laid to length): resizeSpecOf.
-    const axes = resizeAxes(r.product);
-    const spec = resizeSpecOf(r.product);
-    if (!spec || !axes) return null;
-    return { size: p.sizeMm ?? catalogBox(r.product), catalog: catalogBox(r.product), axes, spec, custom: !!p.sizeMm };
+    if (!p || !r || r.sizing === "stretch" || r.anchor !== "free" || p.rows) return null;
+    // The row's own resize, or its category's default (a banquette is laid to length): resizeSpecOf —
+    // standing on the floor, as before. On a table, and for any row with none, the copy's typed size.
+    const own = ownSizeOf(p, r.product);
+    if (!own || (p.tableId && !own.free)) return null;
+    const s = own.free ? p.scale || 1 : 1;
+    const box = p.sizeMm ?? own.catalog;
+    const size = { widthMm: Math.round(box.widthMm * s), depthMm: Math.round(box.depthMm * s) };
+    return { size, catalog: own.catalog, axes: own.axes, spec: own.spec, custom: !!p.sizeMm || s !== 1, ...(own.free ? { free: true } : {}) };
   }, [sole, doc]);
+
+  /** The one selected placed copy's own height (EVE-177, ownHeightOf): what it stands at — its drawing
+   *  scale folded in, as the room builds it — its row's, and whether it is its own. */
+  const heightPanel = useMemo((): HeightPanel | null => {
+    // A TABLE's own height for this event (EVE-203) — a lone table's, or a block's: its first member's,
+    // `mixed` when its tables stand at different heights.
+    const tables = sole?.kind === "table" ? doc.tables.filter((t) => t.id === sole.id) : !sole && groupPanel?.tables ? groupPanel.tableIds.flatMap((id) => doc.tables.filter((t) => t.id === id)) : [];
+    if (tables.length) {
+      const rowOf = (t: DesignTable) => (t.variantId ? resolve(t.variantId)?.product : undefined);
+      const lead = tables[0]!;
+      if (!rowOf(lead)) return null;
+      const heights = tables.map((t) => tableHeightMm(t, rowOf(t)));
+      return {
+        heightMm: heights[0]!,
+        catalogMm: catalogTableHeightMm(rowOf(lead)),
+        custom: tables.some((t) => hasOwnTableHeight(t, rowOf(t))),
+        ...(heights.some((h) => h !== heights[0]) ? { mixed: true } : {}),
+      };
+    }
+    if (sole?.kind !== "placement") return null;
+    const p = doc.placements.find((x) => x.id === sole.id);
+    const product = p ? resolve(p.variantId)?.product : undefined;
+    if (!p || !product || !ownHeightOf(p, product)) return null;
+    // Its drawing scale is folded in where a typed measure folds it (editOwnMeasures): a copy that
+    // takes a free size — every one that takes a height, but a resizable row (which has no scale).
+    const s = ownSizeOf(p, product)?.free ? p.scale || 1 : 1;
+    return { heightMm: Math.round(placedHeightMm(p, product) * s), catalogMm: product.dimensions.heightMm ?? 0, custom: hasOwnHeight(p, product) || s !== 1 };
+  }, [sole, doc.placements, doc.tables, groupPanel]);
+
+  /** A typed height for the selected table, or every table of the selected block (EVE-203), as ONE
+   *  undo entry: whole centimetres, each table's own row's height — or null — takes the field away
+   *  (placed-size.ts tableHeightEdit). */
+  const editTableHeight = useCallback(
+    (ids: readonly string[], heightMm: number | null) => {
+      const actions: Action[] = ids.flatMap((id) => {
+        const t = doc.tables.find((x) => x.id === id);
+        return t ? [{ type: "setTableHeight" as const, id, heightMm: tableHeightEdit(t.variantId ? resolve(t.variantId)?.product : undefined, heightMm) }] : [];
+      });
+      batch(actions);
+    },
+    [doc.tables, batch],
+  );
+
+  /** A typed height or width × depth for one placed copy (EVE-177), as ONE undo entry — the actions
+   *  `ownMeasureActions` (placed-size.ts) makes, the same the AI's `set_item_measures` sends: whole
+   *  centimetres, the catalog's own value or null taking the field away, a drawing scale still on the
+   *  copy folded in first, so the number typed is the one that stands in the room, on the plan and on
+   *  the sheets, and is what a row priced by the m or m² bills. */
+  const editOwnMeasures = useCallback(
+    (id: string, edit: { heightMm?: number | null; size?: { widthMm: number; depthMm: number } | null }) => {
+      const p = doc.placements.find((x) => x.id === id);
+      const product = p ? resolve(p.variantId)?.product : undefined;
+      if (!p || !product) return;
+      batch(ownMeasureActions(p, product, edit));
+    },
+    [doc.placements, batch],
+  );
 
   /** The one selected STANDALONE banquette (lib/design-document/bench.ts): how it is laid, what the
    *  designer set, and whether it is in the numbering. */
@@ -4953,6 +5077,8 @@ export function StudioScreen({
   const resizeSole = useCallback(
     (size: { widthMm: number; depthMm: number } | null) => {
       if (!sole || sole.kind === "feature") return;
+      // A placed copy: its module and range, or its own whole centimetres (EVE-177).
+      if (sole.kind === "placement") return editOwnMeasures(sole.id, { size });
       const variantId =
         sole.kind === "table" ? doc.tables.find((t) => t.id === sole.id)?.variantId : doc.placements.find((p) => p.id === sole.id)?.variantId;
       const product = variantId ? resolve(variantId)?.product : undefined;
@@ -4960,7 +5086,7 @@ export function StudioScreen({
       const next = size ? clampSize(product, size) : null;
       act(sole.kind === "table" ? { type: "resizeTable", id: sole.id, sizeMm: next } : { type: "resizePlacement", id: sole.id, sizeMm: next });
     },
-    [sole, doc, act],
+    [sole, doc, act, editOwnMeasures],
   );
 
   // --- numbering ---------------------------------------------------------------------------------
@@ -5503,7 +5629,8 @@ export function StudioScreen({
         }
         const landed = landOn(doc, from, u, spot!.at, spot!.box);
         if (!landed || excepted(landed.table.id, v)) continue;
-        actions.push({ type: "addPlacement", placement: { ...wornOf(p), variantId: v, id: uid(), tableId: landed.table.id, position: landed.local } });
+        // A קאנט's block side pick goes only to a block of the same outline (EVE-190, carryKantPick).
+        actions.push({ type: "addPlacement", placement: { ...carryKantPick(doc, KANT_LOOK, p, wornOf(p), landed.table.id), variantId: v, id: uid(), tableId: landed.table.id, position: landed.local } });
         reached++;
       }
     }
@@ -5680,17 +5807,21 @@ export function StudioScreen({
       <TableDesignsPanel
         sets={tableSets}
         canSave={!!unit && (doc.placements.some((p) => p.layer === "table" && !!p.tableId && unit.ids.includes(p.tableId)) || !!unitSetting(doc.tables, unit.ids))}
-        onSave={(name) => void saveDesign(tableId, name)}
+        onSave={canCatalog ? (name) => void saveDesign(tableId, name) : undefined}
         onApply={(id, mode) => {
           const set = tableSets.find((x) => x.id === id);
           if (set) wearSet(set, tableId, mode);
         }}
-        onDelete={(id) => {
-          const name = tableSets.find((x) => x.id === id)?.name ?? "העיצוב";
-          void removeCatalogRow(id)
-            .then(() => showHint(`״${name}״ נמחק מהקטלוג`))
-            .catch(() => showHint("המחיקה נכשלה - נסו שוב"));
-        }}
+        onDelete={
+          canCatalog
+            ? (id) => {
+                const name = tableSets.find((x) => x.id === id)?.name ?? "העיצוב";
+                void removeCatalogRow(id)
+                  .then(() => showHint(`״${name}״ נמחק מהקטלוג`))
+                  .catch(() => showHint("המחיקה נכשלה - נסו שוב"));
+              }
+            : undefined
+        }
       />
     );
   };
@@ -5939,7 +6070,8 @@ export function StudioScreen({
 
   /** Design items to another row. The shade goes back to the new row's first: the old one's colours
    *  are not the new one's. A size typed for the old row goes too — unless both are stretched to the
-   *  plan (a rug for a rug), where the size is the room's and not the product's. */
+   *  plan (a rug for a rug), where the size is the room's and not the product's — and so does a
+   *  height typed for it (EVE-177): it was that row's copy's. */
   const replaceItems = (ids: string[], product: Product) => {
     const variantId = defaultVariantId(product);
     const keepSize = CATEGORY_BY_ID[product.category]?.sizing === "stretch";
@@ -5954,9 +6086,12 @@ export function StudioScreen({
     batch(
       items.flatMap((p): Action[] => {
         const wasBench = !!benchOf(p);
+        // BOTH stretched: a chair typed 60×60 and swapped into a rug had a typed size, not the room's.
+        const roomSize = keepSize && resolve(p.variantId)?.sizing === "stretch";
         return [
           { type: "setPlacementVariant", id: p.id, variantId },
-          ...(p.sizeMm && !keepSize && !(wasBench && toBench) ? [{ type: "resizePlacement" as const, id: p.id, sizeMm: null }] : []),
+          ...(p.sizeMm && !roomSize && !(wasBench && toBench) ? [{ type: "resizePlacement" as const, id: p.id, sizeMm: null }] : []),
+          ...(p.heightMm !== undefined ? [{ type: "setPlacementHeight" as const, id: p.id, heightMm: null }] : []),
           ...(wasBench && !toBench && p.bench ? [{ type: "setPlacementBench" as const, id: p.id, bench: null }] : []),
           ...(!wasBench && toBench ? [{ type: "setPlacementBench" as const, id: p.id, bench: { number: nextBench++ } }] : []),
           ...(!wasBench && toBench && box.depthMm < BENCH_TABLE_DEPTH_MM ? [{ type: "resizePlacement" as const, id: p.id, sizeMm: { widthMm: box.widthMm, depthMm: BENCH_TABLE_DEPTH_MM } }] : []),
@@ -6019,10 +6154,11 @@ export function StudioScreen({
         e.preventDefault();
       } else if (mod && !typing && isShortcut(e, "z")) {
         e.preventDefault();
-        setHistory((h) => (e.shiftKey ? redo(h) : undo(h)));
+        if (e.shiftKey) redoStep();
+        else undoStep();
       } else if (mod && !typing && isShortcut(e, "y")) {
         e.preventDefault();
-        setHistory((h) => redo(h));
+        redoStep();
       } else if (mod && !typing && (isShortcut(e, "c") || isShortcut(e, "x"))) {
         // Text the designer highlighted somewhere on the page is what Ctrl+C means there, and the
         // browser is already about to do the right thing with it. The plan waits its turn.
@@ -6122,7 +6258,7 @@ export function StudioScreen({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [deleteSelection, copy, cut, paste, duplicate, groupAny, ungroupAny, selectAll, restack, selected, docRefs, toggleLock, activeEdge, removeStair, stageFill, deckKey, pickDeck, dressing, nudgeDressing, backToGroup, copyEdge, cutEdge, duplicateEdge, pasteEdge, settingPiece, act, doc]);
+  }, [deleteSelection, copy, cut, paste, duplicate, groupAny, ungroupAny, selectAll, restack, selected, docRefs, toggleLock, activeEdge, removeStair, stageFill, deckKey, pickDeck, dressing, nudgeDressing, backToGroup, copyEdge, cutEdge, duplicateEdge, pasteEdge, settingPiece, act, undoStep, redoStep, doc]);
 
   // --- the right-click menu ------------------------------------------------------------------------
   // The same verbs the bar offers, where the pointer already is. The menu is built the instant the
@@ -6240,6 +6376,11 @@ export function StudioScreen({
       }
       const rugs = CATEGORY_BY_ID.rugs;
       if (!rugs) return;
+      // A made-to-size rug is a new catalog row: not crew's.
+      if (!canCatalog) {
+        showHint("רק בעלי העסק או המעצבים מוסיפים פריטים לקטלוג");
+        return;
+      }
       const blank = blankProduct(rugs);
       coverPending.current = aim;
       setDrawer({
@@ -6255,7 +6396,7 @@ export function StudioScreen({
         mode: "new",
       });
     },
-    [kitRug, layCarpet],
+    [kitRug, layCarpet, canCatalog],
   );
   const coverLatest = useRef({ layCarpet, customCarpet });
   coverLatest.current = { layCarpet, customCarpet };
@@ -6372,13 +6513,15 @@ export function StudioScreen({
           },
         })),
       ],
-      onNewSet: () => {
-        // The catalog's set editor, on this table's setting (or קלאסי): saved, the table wears it.
-        newSetFor.current = ids;
-        setDrawer({ product: settingRow("", "", setting ?? laidPreset("classic", catalog, uid, defaultVariantId)), mode: "new" });
-      },
+      onNewSet: canCatalog
+        ? () => {
+            // The catalog's set editor, on this table's setting (or קלאסי): saved, the table wears it.
+            newSetFor.current = ids;
+            setDrawer({ product: settingRow("", "", setting ?? laidPreset("classic", catalog, uid, defaultVariantId)), mode: "new" });
+          }
+        : undefined,
       changed:
-        setting && fromRow && fromRecipe && changedFromSet(setting, fromRecipe)
+        canCatalog && setting && fromRow && fromRecipe && changedFromSet(setting, fromRecipe)
           ? {
               name: fromRow.name,
               onUpdate: async () => {
@@ -6414,7 +6557,7 @@ export function StudioScreen({
       applyButton: setting?.pieces.length ? (
         <ApplyTablesButton label={applyButtonLabel("setting")} onOpen={() => openApply("setting", ids[0], undefined, isBlock(settingUnit))} />
       ) : undefined,
-      onSave: setting?.pieces.length
+      onSave: canCatalog && setting?.pieces.length
         ? async (name) => {
             if (await saveProduct(settingRow(uid(), name, setting))) showHint(`״${name}״ נשמר בקטלוג - גוררים אותו על כל שולחן`);
             else showHint("השמירה בקטלוג נכשלה - נסו שוב");
@@ -6495,22 +6638,18 @@ export function StudioScreen({
     renderChairPattern,
     renderDesigns,
     onScale: (id, scale) => act({ type: "setPlacementScale", id, scale }),
-    onEdgeSides: (id, sides) => act({ type: "setPlacementEdgeSides", id, sides }),
+    onEdgeSides: (id, sides) => setKantSides(id, sides ?? undefined),
     onHang: (id, heightMm) => act({ type: "setPlacementHang", id, heightMm }),
     roofOf: (pt) => sketchRoofOf()(pt),
     onCentreOver: centreHung,
     onSpreadRow: spreadAlongRow,
     onHangOverDressing: hangOverDressing,
     onVessel: (ids, vessel) => act({ type: "setPlacementVessel", ids, vessel }),
-    onBorder: (ids, border) => act({ type: "setPlacementBorder", ids, border }),
-    // A cloth's part (EVE-130): a colour drag is ONE undo entry — its frames amend it, its end closes it.
-    onCloth: (ids, part, patch, gesture) => {
-      if (gesture === "commit") return endDrag();
-      const action: Action = { type: "setPlacementCloth", ids, part, patch };
-      if (gesture === "live") drag(action);
-      else act(action);
-    },
+    // A cloth's part (EVE-130); its colour goes through `writes` below.
+    onCloth: (ids, part, patch) => act({ type: "setPlacementCloth", ids, part, patch }),
     onAisle: (ids, patch) => act({ type: "setPlacementAisle", ids, patch }),
+    // Every colour field's writes (EVE-186): the table look, a contour, an aisle's runner, a cloth part.
+    writes: docWrites,
     onClimb: (id, edit) => act({ type: "setPlacementClimb", id, ...edit }),
     onApplyToAllTables: spreadCloth,
     onVariant: (id, variantId) => act({ type: "setPlacementVariant", id, variantId }),
@@ -6542,9 +6681,14 @@ export function StudioScreen({
     onDetachCover: (id) => act({ type: "setPlacementCover", id, cover: null }),
     stageCoverItems: soleStage ? coverItems(stageAim(soleStage), true) : undefined,
     onRenumber: (id, number) => act({ type: "renumberTable", id, number }),
-    onStyleTable: (id, style) => act({ type: "styleTable", id, style }),
     onDuplicate: duplicate,
-    onRemovePlacement: (id) => act({ type: "removePlacement", id }),
+    onRemovePlacement: (id) => {
+      // One table's קאנט out of a block's band (EVE-191): the band stays, so the plan looks the same.
+      const q = doc.placements.find((x) => x.id === id);
+      const ofBand = !!q && (kantRunIn(doc, q)?.block?.group.length ?? 0) > 1;
+      act({ type: "removePlacement", id });
+      if (ofBand) showHint("הקאנט הוסר מהשולחן הזה בלבד - הפס נשאר על שאר הבלוק");
+    },
     zoneFocused: !!focusZoneId,
     onSelectInZone: selectInZone,
     layerActive: activeLayer !== null,
@@ -6571,6 +6715,12 @@ export function StudioScreen({
     breaches,
     sizePanel,
     onSize: resizeSole,
+    heightPanel,
+    onHeight: (heightMm) => {
+      if (sole?.kind === "placement") editOwnMeasures(sole.id, { heightMm });
+      else if (sole?.kind === "table") editTableHeight([sole.id], heightMm);
+      else if (!sole && groupPanel?.tables) editTableHeight(groupPanel.tableIds, heightMm);
+    },
     spacing,
     onSpace: spaceSelection,
     stagePanel,
@@ -6617,8 +6767,8 @@ export function StudioScreen({
     onMakeStage: makeStage,
     swap: swapPanel,
     onSwap: swapSelection,
-    onEditProduct: editProduct,
-    onSaveComposite: composeFromSelection,
+    onEditProduct: canCatalog ? editProduct : undefined,
+    onSaveComposite: canCatalog ? composeFromSelection : undefined,
     clothOptions,
     onReplaceCloth: (id, productId) => {
       const product = productById(productId);
@@ -6633,13 +6783,17 @@ export function StudioScreen({
         if (product) replaceItems(covers.map((c) => c.id), product);
       }
     },
-    onStyleTables: (ids, style) => batch(ids.map((id) => ({ type: "styleTable" as const, id, style }))),
     onCopy: copy,
     onCut: cut,
     onSelectItems: (refs) => pickMany(refs, false),
   };
   // While the stage fill tool is out its own bars take the dock (StageDrawBar, StageFillPanel), and
   // the selection's groups stand down with the selection's bar.
+  // The stage fill's drawing closes along the sketch's other stages too (EVE-205): never a level's
+  // (drawn in its stage's frame), nor a rug's; the stage being reshaped is not one of them.
+  const stageJoinOn = stageFill?.phase === "draw" && stageTool?.kind !== "level" && !rugDraw;
+  const stageJoinExcept = stageFill?.phase === "draw" ? stageFill.editing : undefined;
+  const stageJoin = useMemo(() => (stageJoinOn ? { except: stageJoinExcept } : undefined), [stageJoinOn, stageJoinExcept]);
   const fillToolOut = (stageFill?.phase === "draw" && stageTool?.kind !== "level") || stageFill?.phase === "pick";
   // The fill tool's pick phase is, like the selection, ONE component rendered twice over ONE object:
   // its quick bar in the dock, its groups in the end panel (in place of the selection's).
@@ -6659,6 +6813,7 @@ export function StudioScreen({
           onDeck: (action) => deckAction(action),
           onAddPieces: (infos) => void addStagePieces(infos),
           onClose: () => setStageFill(null),
+          grow: stageGrowth ? { onGrow: growStageFill, ...(growTakes ? { takes: growTakes } : {}) } : null,
         }
       : null;
 
@@ -6683,9 +6838,9 @@ export function StudioScreen({
           passLabel={mode === "hall" ? "סקיצת אולם" : mode === "design" ? "סקיצה עיצובית" : undefined}
           hint={RAIL[mode].hint}
           mmPerPx={mmPerPx}
-          onAddProduct={() => setDrawer({ product: blankProduct(railCategories[0]), mode: "new" })}
-          onEditProduct={editProduct}
-          onDuplicateProduct={duplicateProduct}
+          onAddProduct={canCatalog ? () => setDrawer({ product: blankProduct(railCategories[0]), mode: "new" }) : undefined}
+          onEditProduct={canCatalog ? editProduct : undefined}
+          onDuplicateProduct={canCatalog ? duplicateProduct : undefined}
           addedIds={addedIds}
           armedId={armed ? armedId : clothDraw?.tool ? (clothDraw.productId ?? null) : (rodTool?.productId ?? null)}
           onArm={arm}
@@ -6734,8 +6889,8 @@ export function StudioScreen({
             onContextMenuAt={coverMenuAt}
             onFloorMenu={floorMenu}
             // The strip's own undo/redo pair — the keyboard's Ctrl+Z / Ctrl+Y stay this screen's.
-            onUndo={() => setHistory(undo)}
-            onRedo={() => setHistory(redo)}
+            onUndo={undoStep}
+            onRedo={redoStep}
             canUndo={history.past.length > 0}
             canRedo={history.future.length > 0}
             onResizePlacement={(id, sizeMm, position) => {
@@ -6775,7 +6930,7 @@ export function StudioScreen({
               drag({ type: "movePlacement", id, position });
             }}
             onBowPlacement={(id, bows) => drag({ type: "setPlacementBows", id, bows })}
-            onOutlinePlacement={(id, shape, position, rotation) => drag({ type: "setPlacementOutline", id, shape, position, rotation })}
+            onOutlinePlacement={(id, shape, position, rotation) => drag({ type: "setPlacementOutline", id, shape, position, rotation, ownFrame: true })}
             onPrintPlacement={(id, print) => drag({ type: "setPlacementPrint", id, print })}
             onCornerPlacement={(id, corners) => drag({ type: "setPlacementCorners", id, corners })}
             onSpanPlacement={(id, span) => drag({ type: "setPlacementSpan", id, span })}
@@ -6839,6 +6994,7 @@ export function StudioScreen({
             clothDraw={clothDraw ? { id: clothDraw.id, kind: clothDraw.kind, star: !!clothDraw.placementId && doc.placements.find((x) => x.id === clothDraw.placementId)?.rail?.type === "star", start: clothDraw.start, onFinish: finishClothDraw, onCancel: () => setClothDraw(null) } : undefined}
             areaShape={!rugDraw && stageFill?.phase === "draw" && stageTool?.kind !== "level" ? (stageFill.shape ?? "corners") : "corners"}
             onArea={rugDraw ? finishRugDraw : stageTool?.kind === "level" ? addLevel : openStageFill}
+            stageJoin={stageJoin}
             onCancelArea={() => {
               setStageFill(null);
               setStageTool(null);
@@ -6943,7 +7099,7 @@ export function StudioScreen({
             onExitDressing={() => setDressing(null)}
             onArrangeDressing={(tableId, positions) => drag({ type: "arrangeDressing", tableId, positions })}
             onArrangeBlock={(positions) => drag({ type: "arrangeOnTables", positions })}
-            onSetEdgeSides={(id, sides) => act({ type: "setPlacementEdgeSides", id, sides: sides ?? null })}
+            onSetEdgeSides={setKantSides}
           />
           {/* A client sent changes: the review over the canvas (the line that says so is in the hint
               row, below). */}
@@ -7114,7 +7270,7 @@ export function StudioScreen({
                   <button
                     type="button"
                     onClick={() => setReviewing(true)}
-                    className="-my-1 -me-2.5 shrink-0 rounded-pill bg-accent px-3.5 py-1 text-[13px] font-bold text-canvas transition-colors hover:bg-accent-hover"
+                    className="-my-1 -me-2.5 shrink-0 rounded-pill bg-cta px-3.5 py-1 text-[13px] font-bold text-on-cta transition-colors hover:bg-cta-hover"
                   >
                     לסקירה
                   </button>
@@ -7156,8 +7312,8 @@ export function StudioScreen({
               (() => {
                 const sel = selected.length === 1 && selected[0].kind === "placement" ? doc.placements.find((x) => x.id === selected[0].id) : undefined;
                 if (!sel || sel.stage || sel.locked || !sel.tableId || resolve(sel.variantId)?.product.category !== KANT_CATEGORY) return null;
-                const table = doc.tables.find((t) => t.id === sel.tableId);
-                return table && sideCount(kantTableOfTable(table)) > 1 ? <HintPill tone="quiet">לחיצה מוסיפה או מסירה צד</HintPill> : null;
+                const run = kantRunIn(doc, sel);
+                return run && sideCount(run.table) > 1 ? <HintPill tone="quiet">לחיצה מוסיפה או מסירה צד</HintPill> : null;
               })()}
             {placing && <HintPill>{`לחיצה על התוכנית מציבה את ״${placing.name}״ · Esc לביטול`}</HintPill>}
             {/* Cloth being drawn in the air — what the next press does, standing while the tool is up. */}
@@ -7477,12 +7633,13 @@ export function StudioScreen({
         />
       )}
       <ProductDrawer
-        product={drawer?.product ?? null}
+        // Never opened for crew (canCatalog): every way in is left out for them, and this holds it.
+        product={canCatalog ? (drawer?.product ?? null) : null}
         internal={mode === "full"}
         categories={drawerCategories}
         // Answered: the drawer closes once the row is saved, and stays open on the draft with the
         // reason when it is not (QA 2026-11-20, PR-2).
-        onSave={(p) => (drawer?.mode === "new" ? addProduct(p) : drawer?.mode === "composite" ? addComposite(p) : updateProduct(p))}
+        onSave={(p, options) => (drawer?.mode === "new" ? addProduct(p) : drawer?.mode === "composite" ? addComposite(p) : updateProduct(p, options))}
         // No onDelete: the drawer shows no delete from the studio (see `drawer`).
         onClose={() => {
           setDrawer(null);
@@ -7496,20 +7653,25 @@ export function StudioScreen({
 
   /** An existing row saved from the drawer. The canvas and the rail redraw from the catalog cache the
    *  save updates, so a new size or shade is on the plan the moment the drawer closes. A save that did
-   *  not take answers why, and the drawer says it over the draft. */
-  async function updateProduct(p: Product): Promise<true | string> {
-    const answer = await saveCatalogRow(p);
-    if (answer === true) showHint(`${p.name} עודכן בקטלוג`);
+   *  not take answers why, and the drawer says it over the draft. A save that landed without a photo
+   *  deleted meanwhile (a copy of a row this screen read before another tab replaced its photo,
+   *  EVE-198) says that in the hint instead. */
+  async function updateProduct(p: Product, options?: SaveProductOptions): Promise<true | string> {
+    // Its stock count only when the drawer changed it (EVE-192, saveProduct).
+    const said: { note?: string } = {};
+    const answer = await saveCatalogRow(p, options, (note) => (said.note = note));
+    if (answer === true) showHint(said.note ?? `${p.name} עודכן בקטלוג`);
     return answer;
   }
 
   /** A composite saved from the drawer: pinned to the head of the rail, to be dragged onto the next
    *  plan — dressed — whenever it is wanted. */
   async function addComposite(p: Product): Promise<true | string> {
-    const answer = await saveCatalogRow(p);
+    const said: { note?: string } = {};
+    const answer = await saveCatalogRow(p, undefined, (note) => (said.note = note));
     if (answer === true) {
       setAddedIds((ids) => [p.id, ...ids]);
-      showHint(`${p.name} נשמר בקטלוג כפריט מורכב - גוררים אותו מהרשימה כדי להניח אותו שוב`);
+      showHint(said.note ?? `${p.name} נשמר בקטלוג כפריט מורכב - גוררים אותו מהרשימה כדי להניח אותו שוב`);
     }
     return answer;
   }
@@ -7519,7 +7681,10 @@ export function StudioScreen({
     // over it once saved — not armed. Read before the save: the drawer's close clears it.
     const aim = coverPending.current;
     coverPending.current = null;
-    const answer = await saveCatalogRow(p);
+    // A photo the save left out (deleted meanwhile, EVE-198) is what the hint says, over the usual line.
+    const said: { note?: string } = {};
+    const hint = (line: string) => showHint(said.note ?? line);
+    const answer = await saveCatalogRow(p, undefined, (note) => (said.note = note));
     if (answer !== true) {
       // The drawer stays open on the draft — and the surface it was made for still waits for it.
       coverPending.current = aim;
@@ -7532,16 +7697,16 @@ export function StudioScreen({
     if (p.category === "place-settings" && wearer) {
       const set = cleanSetting(p.appearance?.setting);
       if (set) act({ type: "setTableSetting", ids: wearer, setting: wornFrom(set, p.id) });
-      showHint(`״${p.name}״ נשמר בקטלוג והשולחן לובש אותו`);
+      hint(`״${p.name}״ נשמר בקטלוג והשולחן לובש אותו`);
       return answer;
     }
     if (aim) {
       layCarpet(aim, defaultVariantId(p));
-      showHint(`${p.name} נוסף לקטלוג והונח ${aim.kind === "stage" ? "על הבמה" : `על ${aim.name}`} - המחיר נקבע בקטלוג`);
+      hint(`${p.name} נוסף לקטלוג והונח ${aim.kind === "stage" ? "על הבמה" : `על ${aim.name}`} - המחיר נקבע בקטלוג`);
     } else {
       // Armed straight away: the reason it was made, mid-meeting, is to put it on the plan.
       arm(p.id);
-      showHint(`${p.name} נוסף לקטלוג - לחצו על התוכנית כדי להניח`);
+      hint(`${p.name} נוסף לקטלוג - לחצו על התוכנית כדי להניח`);
     }
     return answer;
   }
@@ -7555,6 +7720,10 @@ export function StudioScreen({
    *  studio's own, through the same action every catalog row goes through. */
   async function addStagePieces(infos: PieceInfo[], stageId?: string) {
     if (!infos.length) return;
+    if (!canCatalog) {
+      showHint("רק בעלי העסק או המעצבים מוסיפים פריטים לקטלוג");
+      return;
+    }
     const stage = stageId ? (doc.placements.find((x) => x.id === stageId)?.stage ?? null) : (stagePreview?.placement.stage ?? null);
     const heightMm = stage ? stageHeight(stage, deckOf) : (deckTypes[0]?.heightMm ?? 600);
     const products: Product[] = infos.map((info) => ({ id: uid(), category: "stage-decks", layer: "floor", categoryFields: {}, styleTags: [], variants: [], ...pieceProduct(info, heightMm) }));

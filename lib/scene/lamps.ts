@@ -1,6 +1,7 @@
 // Lamp 3D builders — extracted from items.ts for modular ownership.
 // Pure: no React, no three.
 import type { MapAppearance } from "@/lib/catalog/types";
+import { addBulb } from "./bulbs";
 import type { Material } from "@/lib/catalog/material";
 import { lampParts, lampShadeOf, stemSeam } from "@/lib/catalog/body-profiles";
 import { cleanRevolve } from "@/lib/element/revolve";
@@ -31,7 +32,7 @@ const CRYSTAL_M: MaterialRef = crystalMaterial();
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** What a lamp's SHADE can be made of — a row's material that is one of these dresses the shade. */
-const SHADE_STUFF: ReadonlySet<Material> = new Set<Material>(["velvet", "rattan", "glass-clear", "glass-frosted", "glass-tinted"]);
+const SHADE_STUFF: ReadonlySet<Material> = new Set<Material>(["velvet", "rattan", "glass-clear", "glass-frosted", "glass-tinted", "glass-smoked"]);
 
 /** A lamp's finishes (./item-context.ts PartFinishes) — BOTH records, so the lamp's own rules below
  *  can never be read off the resolved one alone (where the row's ceramic reaches the shade as well
@@ -535,10 +536,22 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
   const shadeH = Math.max(20, (zs1 - zs0) * h);
   const turnedIn = (pts: readonly { r: number; z: number }[], material: MaterialRef): Part => ({ shape: "lathe", profile: pts.map((p) => ({ r: p.r * R, z: p.z * h })), at: vec3(0, 0, mount), material, ...(scaleY ? { scaleY } : {}) });
 
+  // A standing Edison bulb centred at z: ./bulbs.ts addBulb's (a thin wrapper since Track G round G0,
+  // which builds it exactly as before).
   const bulbAt = (x: number, y: number, z: number, br: number) => {
     const bh = br * 2.6;
-    b.parts.push(tagged("bulb", lathe(EDISON_BULB.map((q) => ({ r: q.r * br, z: q.z * bh })), vec3(x, y, z - bh / 2), look.bulb)));
-    b.parts.push(tagged("bulb", cyl(2.5, bh * 0.45, vec3(x, y, z - bh * 0.25), emissiveMaterial("#ffb347"))));
+    addBulb(b, {
+      at: vec3(x, y, z - bh / 2),
+      topZ: z + bh / 2,
+      shape: "edison",
+      radiusMm: br,
+      heightMm: bh,
+      filament: "hairpin",
+      today: {
+        envelope: tagged("bulb", lathe(EDISON_BULB.map((q) => ({ r: q.r * br, z: q.z * bh })), vec3(x, y, z - bh / 2), look.bulb)),
+        filament: tagged("bulb", cyl(2.5, bh * 0.45, vec3(x, y, z - bh * 0.25), emissiveMaterial("#ffb347"))),
+      },
+    });
   };
 
   /** Add plinth/foot hardware below a lamp base when spec.plinth is specified. */

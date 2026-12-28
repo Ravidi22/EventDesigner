@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requireDesigner } from "@/lib/auth/guard";
+import { ROLE_CAPABILITIES } from "@/lib/team/types";
 import { fetchMarketplace } from "@/lib/marketplace/actions";
 import { SupplierShop } from "./supplier-shop";
 
@@ -17,7 +18,9 @@ export default async function SupplierShopPage({
   params: Promise<{ supplierId: string }>;
   searchParams: Promise<{ q?: string; category?: string }>;
 }) {
-  await requireDesigner();
+  // Not crew's (EVE-182) — see ../(shops)/page.tsx.
+  const session = await requireDesigner();
+  if (!ROLE_CAPABILITIES[session.role].catalog) redirect("/dashboard");
   const [{ supplierId }, { q, category }] = await Promise.all([params, searchParams]);
   if (!/^[0-9a-f-]{36}$/i.test(supplierId)) notFound();
   return (

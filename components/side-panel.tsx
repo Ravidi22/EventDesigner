@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 import { ChevronsLeft } from "lucide-react";
 
 /** A collapsible side panel: the floating card, the "liquid glass" puck that straddles its edge,
@@ -23,8 +23,8 @@ import { ChevronsLeft } from "lucide-react";
  *    toggle is hidden on a narrow viewport, so a state entered on a wide one becomes unreachable —
  *    which is how the zone panel ended up with no padding and no way to get it back after a resize.
  *    `desktopOnly` gates the whole mechanism, geometry included, on one breakpoint.
- *  - **The card is the component's, not the caller's.** White surface, `rounded-md`,
- *    `shadow-floating` — the shell the puck straddles IS the visible card. The zone panel once
+ *  - **The card is the component's, not the caller's.** Its own surface, `rounded-lg`,
+ *    `shadow-card` — the shell the puck straddles IS the visible card. The zone panel once
  *    passed its own `bg-bg` + padding around a lighter inner card: the shell was invisible on the
  *    app plane, the card it held stood 16px short of the canvas beside it, and the puck floated in
  *    the gap instead of sitting on an edge. Callers pass size, padding and placement only. */
@@ -40,10 +40,18 @@ export function SidePanel({
   desktopOnly = false,
   scrolls = false,
   rail,
+  toggleRef,
+  floating = false,
   children,
 }: {
   collapsed: boolean;
   onToggle: () => void;
+  /** The puck, for a caller that hands focus back to it (the phone's rail closing on Escape). */
+  toggleRef?: Ref<HTMLButtonElement>;
+  /** Laid over what is beside it rather than in the row: `absolute` in place of `relative`. Never by
+   *  an `absolute` in `className` — two position utilities would be settled by stylesheet order (see
+   *  the `hidden`/`flex` note below). The caller places it (inset, z-index). */
+  floating?: boolean;
   /** The panel's name, for the toggle's label — "כיווץ {label}" / "הרחבת {label}". */
   label: string;
   /** Which of the panel's own edges the puck straddles. "end" for a panel everything else sits
@@ -79,7 +87,9 @@ export function SidePanel({
   return (
     <aside
       className={
-        "group/panel relative flex flex-col rounded-md bg-surface shadow-floating transition-[width] duration-200 ease-fluid " +
+        "group/panel " +
+        (floating ? "absolute" : "relative") +
+        " flex flex-col rounded-lg bg-surface shadow-card transition-[width] duration-200 ease-fluid " +
         className +
         " " +
         (collapsed ? collapsedClassName : expandedClassName)
@@ -89,6 +99,7 @@ export function SidePanel({
           it whenever the hover state wasn't active at that exact moment (no persistent hover on
           touch or trackpad), which reads as "the button doesn't work". */}
       <button
+        ref={toggleRef}
         type="button"
         onClick={onToggle}
         aria-label={collapsed ? `הרחבת ${label}` : `כיווץ ${label}`}
@@ -96,7 +107,7 @@ export function SidePanel({
         aria-controls={contentId}
         style={edge === "end" ? { insetInlineEnd: "-14px" } : { insetInlineStart: "-14px" }}
         className={
-          "absolute z-30 h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full border border-white/60 bg-white/50 text-ink-soft opacity-40 shadow-floating backdrop-blur-md transition-all duration-150 hover:bg-white/80 hover:text-accent hover:opacity-100 focus-visible:opacity-100 group-hover/panel:opacity-100 " +
+          "absolute z-30 h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] border-border bg-surface text-ink-soft opacity-80 transition-all duration-150 hover:bg-tray hover:text-ink hover:opacity-100 focus-visible:opacity-100 group-hover/panel:opacity-100 " +
           toggleClassName +
           " " +
           (desktopOnly ? "hidden lg:flex" : "flex")

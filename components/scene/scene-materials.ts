@@ -31,12 +31,14 @@ import {
 } from "three";
 import { pictureMayBeClear, sameOriginUrl } from "@/lib/files/keys";
 import { LONG_SIDE } from "@/lib/files/shrink-rules";
-import { TEXTURE_TILE_MM, type Texture, type TextureImage } from "@/lib/catalog/textures";
+import { TEXTURE_TILE_MM, type TextureImage } from "@/lib/catalog/textures";
 import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
-import { LATTICE_BAR_MM, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
-import type { BodyNode, MaterialRef } from "@/lib/scene/types";
-import { drawnOpacity, GLASS_OPACITY, LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, SEE_THROUGH, seeThrough, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
+import { LATTICE_BAR_MM, TWILL_PERIOD, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, twillOver, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
+import type { BodyNode, MaterialRef, SceneTexture } from "@/lib/scene/types";
+import { LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
+import { glassMaterialOf, glassOrderOf, insideWritesDepth, sheetGlass } from "./glass-materials";
+import { GRAIN_ROUGHNESS, grainTexture } from "./timber-grain";
 
 /** A contact shadow's polygon offset: in front of the highest-ranked floor surface. */
 const CONTACT_OFFSET = polygonOffsetOf(MAX_SURFACE_RANK + 2);
@@ -69,6 +71,11 @@ function cutOut(mat: MeshStandardMaterial): void {
   mat.blendDstAlpha = OneMinusSrcAlphaFactor;
 }
 
+/** A surface woven in CANE (MaterialRef.pattern kind "cane"): drawn with clear holes and cut out. */
+function isCane(ref: MaterialRef): boolean {
+  return ref.pattern?.kind === "cane";
+}
+
 // The mix moved to lib/scene/pattern.ts, beside the pattern colours it darkens (ruling R13).
 export { tint };
 
@@ -76,7 +83,7 @@ const SIZE = 256;
 
 /** What one canvas holds, in mm: the material's repeat — except paving, whose running bond needs
  *  TWO courses of 600×400 slabs before it repeats (a single course cannot be half-offset). */
-function periodOf(texture: Texture): { w: number; h: number } {
+function periodOf(texture: SceneTexture): { w: number; h: number } {
   const r = TEXTURE_REPEAT_MM[texture];
   return texture === "paving" ? { w: r.w, h: r.h * 2 } : r;
 }
@@ -114,7 +121,7 @@ function speckle(ctx: Ctx, base: string, w: number, h: number, rnd: () => number
   }
 }
 
-function drawPattern(ctx: Ctx, texture: Texture, base: string): void {
+function drawPattern(ctx: Ctx, texture: SceneTexture, base: string): void {
   const { w, h } = periodOf(texture);
   const rnd = seeded(texture);
   mmSpace(ctx, w, h);
@@ -135,6 +142,48 @@ function drawPattern(ctx: Ctx, texture: Texture, base: string): void {
         ctx.moveTo(x, 0);
         ctx.bezierCurveTo(x + (rnd() - 0.5) * 20, h * 0.33, x + (rnd() - 0.5) * 20, h * 0.66, x + (rnd() - 0.5) * 12, h);
         ctx.stroke();
+      }
+      break;
+    }
+    case "timber": {
+      // Solid furniture wood (a chair's frame and seat): no plank seams. Grain lines run down the
+      // repeat (v runs along every part, `timberFrame`). Round 8's reviewers read 22 even lines of one
+      // strength as a barcode, so: broad soft bands of figure, then growth lines at IRREGULAR gaps
+      // (4 to 24 mm), most faint and a few strong, wavering up to ±9 mm over the repeat. Every line
+      // ends where it began and is drawn a repeat either side, so the repeat tiles with no seam.
+      for (let i = 0; i < 6; i++) {
+        const x = rnd() * w;
+        const bw = 10 + rnd() * 26;
+        const t = (rnd() - 0.5) * 0.14;
+        ctx.fillStyle = tint(base, t < 0 ? "#000000" : "#ffffff", Math.abs(t));
+        for (const dx of [-w, 0, w]) ctx.fillRect(x + dx, 0, bw, h);
+      }
+      let x = rnd() * 10;
+      while (x < w) {
+        const strong = rnd() < 0.18;
+        const t = strong ? 0.24 + rnd() * 0.1 : 0.08 + rnd() * 0.1;
+        ctx.strokeStyle = tint(base, "#000000", t);
+        ctx.lineWidth = strong ? 1 + rnd() * 0.8 : 0.5 + rnd() * 0.7;
+        const a = (rnd() - 0.5) * 18;
+        const b = (rnd() - 0.5) * 18;
+        for (const dx of [-w, 0, w]) {
+          ctx.beginPath();
+          ctx.moveTo(x + dx, 0);
+          ctx.bezierCurveTo(x + dx + a, h * 0.33, x + dx + b, h * 0.66, x + dx, h);
+          ctx.stroke();
+        }
+        // An earlywood band beside it, lighter, now and then.
+        if (rnd() < 0.4) {
+          ctx.strokeStyle = tint(base, "#ffffff", 0.04 + rnd() * 0.06);
+          ctx.lineWidth = 1.5 + rnd() * 2.5;
+          for (const dx of [-w, 0, w]) {
+            ctx.beginPath();
+            ctx.moveTo(x + dx + 2, 0);
+            ctx.bezierCurveTo(x + dx + 2 + a, h * 0.33, x + dx + 2 + b, h * 0.66, x + dx + 2, h);
+            ctx.stroke();
+          }
+        }
+        x += 4 + rnd() * 20;
       }
       break;
     }
@@ -234,7 +283,7 @@ function drawPattern(ctx: Ctx, texture: Texture, base: string): void {
   }
 }
 
-function patternTexture(texture: Texture, base: string, anisotropy: number): CanvasTexture | null {
+function patternTexture(texture: SceneTexture, base: string, anisotropy: number): CanvasTexture | null {
   if (texture === "plain" || typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
   canvas.width = SIZE;
@@ -404,17 +453,41 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       break;
     }
     case "cane": {
-      // The octagonal mesh of woven cane: a dark ground with the open holes, light strands round them.
-      ctx.fillStyle = weaveSecond(p, base);
-      ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = base;
-      ctx.lineWidth = 2.2;
-      for (const [a, b, c, d] of [[0, 0, w, h], [w, 0, 0, h], [w / 2, 0, w / 2, h], [0, h / 2, w, h / 2]]) {
+      // The octagonal mesh of woven cane, SEEN THROUGH (Kiss fix cycle 3, round 10: the reviewers
+      // read the old dark-ground print as a flat opaque pattern). Strands in the surface's colour,
+      // the strand pairs and diagonals hinted in its darker second colour, and an octagonal HOLE on
+      // a 12 mm grid, cleared to nothing with a darker rim round it; the material cuts the clear
+      // texels out (`cutOut`, `isCane`). The holes are under a third of the repeat, so where a mip
+      // level averages them away the cane reads solid, never gone (alphaTest 0.5).
+      const second = weaveSecond(p, base);
+      ctx.strokeStyle = tint(second, base, 0.55);
+      ctx.lineWidth = 0.7;
+      for (const [a, b, c, d] of [[0, 0, w, h], [w, 0, 0, h], [w / 4, 0, w / 4, h], [(3 * w) / 4, 0, (3 * w) / 4, h], [0, h / 4, w, h / 4], [0, (3 * h) / 4, w, (3 * h) / 4]]) {
         ctx.beginPath();
         ctx.moveTo(a, b);
         ctx.lineTo(c, d);
         ctx.stroke();
       }
+      const pitch = w / 2;
+      const r = pitch * 0.32;
+      const octagon = (cx: number, cy: number) => {
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = ((k + 0.5) * Math.PI) / 4;
+          ctx.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a));
+        }
+        ctx.closePath();
+      };
+      for (const cx of [pitch / 2, (3 * pitch) / 2])
+        for (const cy of [pitch / 2, (3 * pitch) / 2]) {
+          octagon(cx, cy);
+          ctx.strokeStyle = second;
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+          ctx.globalCompositeOperation = "destination-out";
+          ctx.fill();
+          ctx.globalCompositeOperation = "source-over";
+        }
       break;
     }
     case "lattice": {
@@ -479,6 +552,115 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
   // (scene-geometry.ts), so the direction words read the same everywhere (patternAngle).
   t.rotation = (patternAngle(p) * Math.PI) / 180;
   t.anisotropy = 4;
+  return t;
+}
+
+/** A twill's canvas, px across × along: one repeat is a whole span wide (half a metre on a seat) and
+ *  TWILL_PERIOD rows deep, so it is drawn wide and short — about 4 px a mm across and 6 along, enough
+ *  for a strand's rounding up close (v7). */
+const TWILL_CANVAS = { w: 2048, h: 256 } as const;
+/** How hard a twill's strands stand up (MeshStandardMaterial.bumpScale over its height map). */
+export const TWILL_BUMP = 1.2;
+
+/**
+ * A bistro TWILL (lib/scene/types.ts TwillPattern; Ravid's RV1 on Kiss 003): the colour map
+ * (`height` false — the strands in their two colours over the dark of the gaps) or its height map
+ * (`height` true — grey, read linear, for the bump: the floats highest, the warps lower, the gaps at
+ * the bottom). The same layout for both: in each row the light strand's FLOATS — a run of the cells
+ * `twillOver` says it rides over, a rounded bar across them, darkened where it dives under at each end
+ * — and on every other cell the dark warp standing along v, rounded across, a thin gap above and below
+ * so each reads as a stitch. Drawn a period beyond every edge so the repeat closes without a seam; the
+ * span's mirror lines fall on cell edges (twillSpan). Mipmapped, at the GPU's anisotropy, so the fine
+ * rows grey out evenly far off instead of crawling.
+ */
+function twillTexture(p: Extract<PatternIn, { kind: "twill" }>, base: string, height: boolean, anisotropy: number): CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const { wMm: w, hMm: h } = patternRepeat(p);
+  const u = p.unitMm;
+  const R = p.rowMm;
+  if (!(w > 0 && h > 0 && u > 0 && R > 0)) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = TWILL_CANVAS.w;
+  canvas.height = TWILL_CANVAS.h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.setTransform(TWILL_CANVAS.w / w, 0, 0, TWILL_CANVAS.h / h, 0, 0);
+  const [warpHex, weftHex] = p.colours.map((c) => patternColour(c, base));
+  const grey = (v: number) => {
+    const c = Math.round(Math.max(0, Math.min(1, v)) * 255);
+    return `rgb(${c},${c},${c})`;
+  };
+  // Each strand's colours edge → crown: in colour, its own darkened toward the edges and lifted at the
+  // crown (the satin sheen of a rounded plastic strand); in height, low edges and a high crown.
+  const warpTone = height ? { edge: grey(0.12), mid: grey(0.5), crown: grey(0.6) } : { edge: tint(warpHex, "#000000", 0.6), mid: warpHex, crown: tint(warpHex, "#ffffff", 0.2) };
+  const weftTone = height ? { edge: grey(0.35), mid: grey(0.9), crown: grey(1) } : { edge: tint(weftHex, "#000000", 0.3), mid: weftHex, crown: tint(weftHex, "#ffffff", 0.6) };
+  ctx.fillStyle = height ? grey(0) : tint(warpHex, "#000000", 0.7);
+  ctx.fillRect(0, 0, w, h);
+  const cells = Math.round(w / u);
+  const rows = TWILL_PERIOD;
+  const bar = (x0: number, y0: number, x1: number, y1: number, r: number) => {
+    ctx.beginPath();
+    ctx.roundRect(x0, y0, x1 - x0, y1 - y0, r);
+    ctx.fill();
+  };
+  for (let row = -1; row <= rows; row++) {
+    const y0 = row * R;
+    // The warps first: the floats lie over them.
+    for (let cell = -TWILL_PERIOD; cell < cells + TWILL_PERIOD; cell++) {
+      if (twillOver(cell, row, cells)) continue;
+      const x0 = cell * u + u * 0.08;
+      const x1 = (cell + 1) * u - u * 0.08;
+      const g = ctx.createLinearGradient(x0, 0, x1, 0);
+      g.addColorStop(0, warpTone.edge);
+      g.addColorStop(0.38, warpTone.crown);
+      g.addColorStop(0.62, warpTone.mid);
+      g.addColorStop(1, warpTone.edge);
+      ctx.fillStyle = g;
+      bar(x0, y0 + R * 0.04, x1, y0 + R * 0.96, Math.min((x1 - x0) / 2, R * 0.3));
+    }
+    // The floats: each run of over-cells one bar.
+    for (let cell = -TWILL_PERIOD; cell < cells + TWILL_PERIOD; ) {
+      if (!twillOver(cell, row, cells)) {
+        cell++;
+        continue;
+      }
+      let end = cell;
+      while (end + 1 < cells + TWILL_PERIOD && twillOver(end + 1, row, cells)) end++;
+      // A float swells over the warps it rides and a little past them, nearly the row's full depth.
+      const x0 = cell * u - u * 0.12;
+      const x1 = (end + 1) * u + u * 0.12;
+      const t0 = y0 + R * 0.05;
+      const t1 = y0 + R * 0.95;
+      const g = ctx.createLinearGradient(0, t0, 0, t1);
+      g.addColorStop(0, weftTone.edge);
+      g.addColorStop(0.3, weftTone.crown);
+      g.addColorStop(0.55, weftTone.mid);
+      g.addColorStop(1, weftTone.edge);
+      ctx.fillStyle = g;
+      bar(x0, t0, x1, t1, R * 0.42);
+      // Where it dives under a warp at each end, it falls into shadow (and, in height, low) — inside
+      // the bar only.
+      ctx.save();
+      ctx.clip();
+      const dive = Math.min(u * 0.55, (x1 - x0) / 3);
+      const shade = height ? "rgba(0,0,0,0.5)" : "rgba(0,0,0,0.3)";
+      for (const [a, b] of [[x0, x0 + dive], [x1, x1 - dive]]) {
+        const s = ctx.createLinearGradient(a, 0, b, 0);
+        s.addColorStop(0, shade);
+        s.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = s;
+        ctx.fillRect(Math.min(a, b), t0, Math.abs(b - a), t1 - t0);
+      }
+      ctx.restore();
+      cell = end + 1;
+    }
+  }
+  const t = new CanvasTexture(canvas);
+  if (!height) t.colorSpace = SRGBColorSpace;
+  t.wrapS = RepeatWrapping;
+  t.wrapT = RepeatWrapping;
+  t.repeat.set(MM_PER_M / w, MM_PER_M / h);
+  t.anisotropy = anisotropy;
   return t;
 }
 
@@ -683,6 +865,7 @@ const FINISH: Partial<Record<NonNullable<MaterialRef["texture"]>, { roughness: n
   tile: { roughness: 0.27, env: 0.3 },
   marble: { roughness: 0.22, env: 0.6 },
   wood: { roughness: 0.55 },
+  timber: { roughness: 0.6 },
   deck: { roughness: 0.7 },
   paving: { roughness: 0.85 },
   grass: { roughness: 1 },
@@ -725,69 +908,13 @@ function litFalloff(shader: { fragmentShader: string }): void {
   shader.fragmentShader = patched;
 }
 
-/** Clear and tinted glass and a crystal vessel as glass: transmission through a thin wall, mirror-
- *  smooth, its tint carried by the light that passes it. Opaque in three's sense — the transmission
- *  pass draws what is behind (one extra draw of the room's opaque things a frame, while any is seen). */
-/** How cloudy a see-through glass is, 0 (clear, at GLASS_OPACITY or under) to 1 (at SEE_THROUGH): the
- *  stored opacity still parts clear glass from cloudy once the glass is physical (PR #96 review —
- *  frosted holophane globes stored under 0.6 read as smoked when every glass was transmission 1,
- *  roughness 0.04). Smoothstep, so a clear glass is exactly as it was. */
-export function glassCloud(ref: Pick<MaterialRef, "kind" | "opacity">): number {
-  const t = Math.min(1, Math.max(0, (drawnOpacity(ref) - GLASS_OPACITY) / (SEE_THROUGH - GLASS_OPACITY)));
-  return t * t * (3 - 2 * t);
-}
-
-function physicalGlass(ref: MaterialRef, colour: Color): MeshPhysicalMaterial {
-  // Tinted when the colour is one (amber, smoke, green): it deepens through the wall; near-white is clear.
-  const hsl = colour.getHSL({ h: 0, s: 0, l: 0 });
-  const tinted = hsl.s > 0.25 && hsl.l < 0.85;
-  // Cloudier glass scatters what it passes (a rougher transmission blurs it, as frosting does) and
-  // passes a little less of it.
-  const cloud = glassCloud(ref);
-  const mat = new MeshPhysicalMaterial({
-    color: colour,
-    metalness: 0,
-    roughness: 0.04 + 0.36 * cloud,
-    transmission: 1 - 0.25 * cloud,
-    // Cut glass (a crystal vessel) is denser than window glass: it bends and throws back more.
-    ior: ref.kind === "crystal" ? 1.6 : 1.5,
-    thickness: 0.006,
-    attenuationColor: colour.clone(),
-    attenuationDistance: tinted ? 0.03 : 0.6,
-    specularIntensity: 1,
-    // A second, glossy layer: clear glass in front of a dark wall is read by its EDGES — the room
-    // caught in them at a grazing angle — and one Fresnel layer left a trumpet vase near-black (Decor 016).
-    clearcoat: 1,
-    clearcoatRoughness: 0.03,
-    envMapIntensity: ref.kind === "crystal" ? 2.6 : 2.2,
-  });
-  // Smooth, even for crystal: flat shading turned a turned bowl's rows into horizontal low-poly bands
-  // (Decor 094, tried in round 2a) — its flutes are the relief's to draw, not the shading's.
-  // It writes NO depth (PR #96 review). three draws opaque, then transmissive, then transparent, and the
-  // transmission pass samples only the opaque: a glass writing depth culled every transparent thing
-  // behind or inside it — a float vase's water, an emitter's halo in a clear globe, frosted glass or a
-  // bead behind clear. Now they draw over it (unrefracted, but there); an opaque thing behind is still
-  // refracted and in front still hides it (the glass depth-TESTS). A vessel's inside wall draws before
-  // its outside (MaterialCache.glassOrder), so the near wall is the one seen.
-  mat.depthWrite = false;
-  // FINISH and `shine` are not read here: glass is mirror-smooth by what it is; its cloud is its opacity.
-  if (ref.twoSided) mat.side = DoubleSide;
-  if (ref.side === "back") mat.side = BackSide;
-  return mat;
-}
-
-/** Glass and crystal seen THROUGH (opacity under SEE_THROUGH: clear and tinted glass, a crystal vessel)
- *  are physical in a product's own room (supplier fidelity round 2a, DECIDE 3b — MaterialCache): they transmit what stands behind them, so a
- *  bell or a vase reads as clear glass on any backdrop instead of a milky grey sheet. Frosted glass and
- *  a crystal bead (opacity SEE_THROUGH and over) stay the translucent, sparkling sheet they were. */
-/** A physical glass's inside wall's renderOrder (MaterialCache.glassOrder): before every outside wall. */
-export const INSIDE_GLASS_ORDER = -1;
-
-export const isPhysicalGlass = (ref: Pick<MaterialRef, "kind" | "opacity">): boolean => (ref.kind === "glass" || ref.kind === "crystal") && seeThrough(ref);
+// Glass and crystal — physical glass, the sheet, a glass's draw order and the glass KINDS — are
+// ./glass-materials.ts's (Track G round G0): this cache asks it first and builds no glass itself.
 
 function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial {
   const colour = new Color(ref.colour);
-  if (physical && isPhysicalGlass(ref)) return physicalGlass(ref, colour);
+  const glass = glassMaterialOf(ref, colour, physical);
+  if (glass) return glass;
   // Fabric is physical: a sheen at grazing angles is what makes a cloth read as cloth and not as
   // painted plastic — the one place the extra shader cost is worth it on every device.
   const mat: MeshStandardMaterial =
@@ -815,29 +942,9 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
       mat.envMapIntensity = 1.4;
       break;
     case "glass":
-      mat.transparent = true;
-      mat.opacity = drawnOpacity(ref);
-      mat.depthWrite = false;
-      mat.roughness = 0.04;
-      mat.envMapIntensity = 1.8;
-      break;
     case "crystal":
-      // Cut glass: flat-shaded so every facet catches the room on its own (a six-segment sphere is
-      // an octagon bead), mirror-smooth, a little metallic so the environment shows in it like a
-      // prism's, and lit from within a touch — a crystal in a lit hall is never darker than the air.
-      mat.transparent = true;
-      mat.opacity = drawnOpacity(ref);
-      mat.depthWrite = false;
-      mat.flatShading = true;
-      mat.roughness = 0.02;
-      // A crystal VESSEL (opacity under SEE_THROUGH — lib/scene/items.ts VESSEL_CRYSTAL) is seen through:
-      // less metal and less glow, or a cut-glass vase read as opaque white plastic (the hard pass of
-      // 2026-11-26); a bead keeps the mirror-bright metal that makes it sparkle.
-      const vessel = seeThrough(ref);
-      mat.metalness = vessel ? 0.15 : 0.45;
-      mat.envMapIntensity = vessel ? 2 : 3;
-      mat.emissive = colour.clone();
-      mat.emissiveIntensity = vessel ? 0.05 : 0.18;
+      // The translucent sheet (./glass-materials.ts sheetGlass).
+      sheetGlass(mat, ref, colour);
       break;
     case "water":
       mat.roughness = 0.08;
@@ -899,6 +1006,7 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
     if (finish.metalness !== undefined) mat.metalness = finish.metalness;
     if (finish.env !== undefined) mat.envMapIntensity = finish.env;
   }
+  if (ref.grain && ref.texture === "timber") mat.roughness = GRAIN_ROUGHNESS[ref.grain];
   // The finish's shine (מט · סאטן · מבריק) over the kind's roughness and a texture's own finish —
   // only when it says one, and never on a kind that is its own finish (water, a lit surface, an LED's
   // face, cut crystal — ./scene-rules.ts shineApplies); absent = both as they were.
@@ -1161,7 +1269,7 @@ export class MaterialCache {
   /** `anisotropy`: the GPU's most (WebGLRenderer.capabilities.getMaxAnisotropy) — a floor's and a
    *  surface detail's filtering. 4 where no renderer is at hand (the smoke check).
    *  `physicalGlass`: a product's own room (the catalog's 3D dialog, the item editor, the build
-   *  sheet's picture) draws see-through glass and crystal as PHYSICAL glass (isPhysicalGlass); an
+   *  sheet's picture) draws see-through glass and crystal as PHYSICAL glass (glass-materials.ts isPhysicalGlass); an
    *  event's room keeps the cheaper translucent sheet — DECIDE 3b, 2026-12-19: the transmission pass
    *  took a 50-table hall's frame from 0.83 to 1.35 ms (+60%, RTX 3060), a slowdown 3a ruled out.
    *  `loader`: what pictures load through — three's TextureLoader; the smoke check hands its own. */
@@ -1396,15 +1504,17 @@ export class MaterialCache {
       const key = `pat:${JSON.stringify(ref.pattern)}:${ref.colour}`;
       const hit = this.textures.get(key);
       if (hit) return hit;
-      const t = fabricTexture(ref.pattern, ref.colour);
+      const t = ref.pattern.kind === "twill" ? twillTexture(ref.pattern, ref.colour, false, this.anisotropy) : fabricTexture(ref.pattern, ref.colour);
       if (t) this.textures.set(key, t);
       return t;
     }
     if (!ref.texture) return null;
-    const key = `tex:${ref.texture}:${ref.colour}`;
+    // A timber's finish (MaterialRef.grain) is a canvas of its own (./timber-grain.ts).
+    const grain = ref.texture === "timber" ? ref.grain : undefined;
+    const key = `tex:${ref.texture}:${ref.colour}${grain ? `:${grain}` : ""}`;
     const hit = this.textures.get(key);
     if (hit) return hit;
-    const t = patternTexture(ref.texture, ref.colour, this.anisotropy);
+    const t = grain ? grainTexture(grain, ref.colour, this.anisotropy) : patternTexture(ref.texture, ref.colour, this.anisotropy);
     if (t) this.textures.set(key, t);
     return t;
   }
@@ -1448,7 +1558,20 @@ export class MaterialCache {
         mat.bumpMap = map;
         mat.bumpScale = 1.6;
       }
+      // A bistro twill's strands stand up off the gaps between them: its height map, as bumps.
+      if (ref.pattern?.kind === "twill") {
+        const relief = this.twillRelief(ref.pattern);
+        if (relief) {
+          mat.bumpMap = relief;
+          mat.bumpScale = TWILL_BUMP;
+        }
+      }
     } else this.photoPattern(ref, mat);
+    // Cane is SEEN THROUGH (round 10): its holes are clear texels, cut out. A cane panel is a thin
+    // closed slab, so its front faces alone show ONE layer from either side; drawn two-sided, its
+    // far face's holes lay over the near one's in a moiré (tuning, Kiss 020). A single sheet of
+    // cane (a shade) says `twoSided` itself.
+    if (map && isCane(ref)) cutOut(mat);
     // A lit shade's colour as it now stands (white under a map) is what the mood's albedo scales.
     if (ref.kind === "lit") {
       mat.userData.base = mat.color.clone();
@@ -1484,6 +1607,16 @@ export class MaterialCache {
     return mat;
   }
 
+  /** A twill's height map (twillTexture, `height`), one per layout — colours do not move it. */
+  private twillRelief(p: Extract<PatternIn, { kind: "twill" }>): ThreeTexture | null {
+    const key = `twill-height:${p.rowMm}:${p.unitMm}:${p.spanMm}`;
+    const hit = this.textures.get(key);
+    if (hit) return hit;
+    const t = twillTexture(p, "#000000", true, this.anisotropy);
+    if (t) this.textures.set(key, t);
+    return t;
+  }
+
   /** One map per surface detail, shared by every material that wears it. */
   private detailMap(kind: SurfaceDetail): ThreeTexture | null {
     const key = `detail:${kind}`;
@@ -1508,10 +1641,26 @@ export class MaterialCache {
   }
 
   /** The draw order a mesh in `ref` takes among the room's glass, or undefined for its body's own: a
-   *  PHYSICAL glass's inside wall (`side: "back"`) draws before its outside, since physical glass writes
-   *  no depth and the last drawn wins — the near wall, as with depth. */
-  glassOrder(ref: MaterialRef): number | undefined {
-    return this.physicalGlass && ref.side === "back" && isPhysicalGlass(ref) ? INSIDE_GLASS_ORDER : undefined;
+   *  PHYSICAL glass's inside wall (`side: "back"`, or a vessel's `….inside` piece) draws before its
+   *  outside, since physical glass writes no depth and the last drawn wins — the near wall, as with depth. */
+  glassOrder(ref: MaterialRef, piece?: string | null): number | undefined {
+    return glassOrderOf(ref, this.physicalGlass, piece);
+  }
+
+  private insideTwins = new WeakMap<MeshStandardMaterial | MeshBasicMaterial, MeshStandardMaterial | MeshBasicMaterial>();
+  /** `mat` as a physical-glass vessel's INSIDE piece draws it: a cached twin that writes depth
+   *  (glass-materials.ts insideWritesDepth), freed with its source; any other mesh, `mat` itself. */
+  insideGlass<M extends MeshStandardMaterial | MeshBasicMaterial>(mat: M, ref: MaterialRef, piece?: string | null): M {
+    if (!insideWritesDepth(ref, this.physicalGlass, piece)) return mat;
+    let twin = this.insideTwins.get(mat);
+    if (!twin) {
+      const made = mat.clone();
+      made.depthWrite = true;
+      mat.addEventListener("dispose", () => made.dispose());
+      this.insideTwins.set(mat, made);
+      twin = made;
+    }
+    return twin as M;
   }
 
   /** How every `lit` shade glows and reflects (scene-rules.ts LIT_BY_MOOD), and the shades that do. */

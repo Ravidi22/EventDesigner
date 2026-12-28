@@ -24,12 +24,13 @@ import {
   fetchSetupRules,
   saveSetupRules,
   saveDocStyle,
+  saveLetterheadImage,
   saveMeetingFlow,
   saveSettings,
   saveStageRules,
   saveStageTemplate,
 } from "@/lib/settings/actions";
-import { deleteFile, fileStorageBackend, requestUpload } from "@/lib/files/actions";
+import { fileStorageBackend, requestUpload } from "@/lib/files/actions";
 import { addSavedColour, fetchSavedColours, removeSavedColour } from "@/lib/colour/actions";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -151,6 +152,10 @@ export const PEOPLE_CASES: Cases = {
   "lib/settings/actions.ts#fetchSettings": { call: () => fetchSettings(), expect: notAs },
   "lib/settings/actions.ts#saveSettings": { call: async () => saveSettings(await fetchSettings()), expect: notAs },
   "lib/settings/actions.ts#saveDocStyle": { call: () => saveDocStyle({}) },
+  // A's own LOGO file as B's logo (EVE-173): refused, A's file untouched. As A it becomes A's logo — a
+  // file uploaded as a logo, since the letterhead refuses any other kind (a gallery photo would throw
+  // for A too, and the control would prove nothing).
+  "lib/settings/actions.ts#saveLetterheadImage": { call: (a) => saveLetterheadImage("logo", `/api/files/${a.logoKey}`), verify: async (a) => existsSync(a.logoPath) },
   // A's flow has no gallery stage; the default (B's) does.
   "lib/settings/actions.ts#fetchMeetingFlow": { call: () => fetchMeetingFlow(), expect: (r) => isErr(r) || JSON.stringify(r).includes("gallery") },
   "lib/settings/actions.ts#saveMeetingFlow": { call: async () => saveMeetingFlow(await fetchMeetingFlow()) },
@@ -177,8 +182,7 @@ export const PEOPLE_CASES: Cases = {
     verify: async (a) => JSON.stringify((await db().select({ c: studioSettings.savedColours }).from(studioSettings).where(eq(studioSettings.organizationId, a.orgA)))[0]?.c ?? null).includes("#a1b2c3"),
   },
 
-  // ── files: a key's first segment is its organisation; A's file must survive B's delete ──
+  // ── files: a key's first segment is its organisation, minted by the server from B's session ──
   "lib/files/actions.ts#requestUpload": { call: () => requestUpload({ kind: "gallery", contentType: "image/jpeg", size: 10 }) },
-  "lib/files/actions.ts#deleteFile": { call: (a) => deleteFile(a.fileKey), verify: async (a) => existsSync(a.filePath) },
   "lib/files/actions.ts#fileStorageBackend": { call: () => fileStorageBackend(), control: "which storage this server uses; it takes no id and holds no data" },
 };

@@ -6,7 +6,8 @@
 // confirms the event), a payment (a חשבונית מס/קבלה), an invoice on terms and its receipt, a credit
 // note, a cancellation and its refusal — and asserts the two things `check:billing` cannot: that
 // the counter hands out consecutive numbers under the row lock, and that the database trigger
-// refuses an UPDATE to a frozen column. And WHO may touch the money, with real crew, designer and
+// refuses an UPDATE to a frozen column (and, EVE-163, a venue mapped to another business's legal
+// entity: the composite foreign key of 0043). And WHO may touch the money, with real crew, designer and
 // owner users: the billing (EVE-162), then the rest of an event's money — the drawer's read, the
 // series, the quote, the expenses and the margin, the supplier orders and the forecast — and the
 // studio-wide settings (EVE-172).
@@ -249,6 +250,60 @@ async function main() {
     check("an issued document still prints the name it was issued under", reread?.issuer.name === "אמרה - שותפות");
     const removed = await deleteLegalEntity(entity.id);
     check("a used entity cannot be deleted", isError(removed), JSON.stringify(removed));
+
+    // ── EVE-163: the DATABASE keeps a venue's entity the business's own ──────────────────────────
+    // `setVenueEntity` checks the entity is the caller's and `issuerFor` reads under the caller's
+    // organisation; since 0043 the composite foreign key (organization_id, entity_id) →
+    // legal_entities (organization_id, id) refuses, whatever code writes it, a row that maps a venue
+    // to ANOTHER business's entity. Written straight to the table here, past the action's check.
+    console.log("a venue's entity is the business's own, in the database (EVE-163)");
+    const pgCode = (e: unknown): string => {
+      const own = (e as { code?: unknown })?.code;
+      const cause = (e as { cause?: { code?: unknown } })?.cause?.code;
+      return typeof own === "string" ? own : typeof cause === "string" ? cause : String(e);
+    };
+    const OTHER = randomUUID();
+    await database.insert(organizations).values({ id: OTHER, name: "בדיקת חיוב - עסק אחר (זמני)" });
+    try {
+      const [theirs] = await database.insert(legalEntities).values({ organizationId: OTHER, name: "ישות של עסק אחר", vatStatus: "company", number: "516666666" }).returning({ id: legalEntities.id });
+      const venue3 = randomUUID();
+      await database.insert(venues).values({ id: venue3, organizationId: ORG, name: "אולם שלישי", plan: { mmPerUnit: 1 } });
+      const vbeOf = (venue: string) => and(eq(venueBillingEntities.organizationId, ORG), eq(venueBillingEntities.venueId, venue));
+      let crossInsert = "inserted";
+      try {
+        await database.insert(venueBillingEntities).values({ organizationId: ORG, venueId: venue3, entityId: theirs.id });
+      } catch (e) {
+        crossInsert = pgCode(e);
+      }
+      check("a row mapping a venue to ANOTHER business's entity is refused by the database (foreign key, 23503)", crossInsert === "23503", crossInsert);
+      // An upsert, so that without the key (the row above went in) this still reports, not crashes.
+      await database
+        .insert(venueBillingEntities)
+        .values({ organizationId: ORG, venueId: venue3, entityId: entity.id })
+        .onConflictDoUpdate({ target: [venueBillingEntities.organizationId, venueBillingEntities.venueId], set: { entityId: entity.id } });
+      const [mapped] = await database.select({ entityId: venueBillingEntities.entityId }).from(venueBillingEntities).where(vbeOf(venue3));
+      check("…while one mapping it to the business's OWN entity is stored", mapped?.entityId === entity.id, JSON.stringify(mapped));
+      let crossUpdate = "updated";
+      try {
+        await database.update(venueBillingEntities).set({ entityId: theirs.id }).where(vbeOf(venue3));
+      } catch (e) {
+        crossUpdate = pgCode(e);
+      }
+      const [still] = await database.select({ entityId: venueBillingEntities.entityId }).from(venueBillingEntities).where(vbeOf(venue3));
+      check("…and an UPDATE moving that row onto another business's entity is refused too", crossUpdate === "23503" && still?.entityId === entity.id, `${crossUpdate} ${JSON.stringify(still)}`);
+      // ON DELETE CASCADE kept, as 0041 had it: a deleted entity takes its venue rows with it.
+      const spare = await saveLegalEntity(null, { name: "ישות זמנית", vatStatus: "company", number: "517777777" });
+      if (isError(spare)) throw new Error(spare.error);
+      const spareId = spare.find((e) => e.number === "517777777")!.id;
+      await setVenueEntity(venue3, spareId);
+      await database.delete(legalEntities).where(and(eq(legalEntities.organizationId, ORG), eq(legalEntities.id, spareId)));
+      const gone = await database.select({ entityId: venueBillingEntities.entityId }).from(venueBillingEntities).where(vbeOf(venue3));
+      check("…and deleting an entity still deletes the venue rows that name it (ON DELETE CASCADE)", gone.length === 0, JSON.stringify(gone));
+    } finally {
+      await database.delete(legalEntities).where(eq(legalEntities.organizationId, OTHER));
+      await database.delete(organizations).where(eq(organizations.id, OTHER));
+    }
+
     // ── The races (PR #99 review) ─────────────────────────────────────────────────────────────────
     // An issue under an entity holds the entity's row FOR SHARE from before its number until it
     // commits; a renumber or a delete locks the row FOR UPDATE and asks "used?" only under that lock.

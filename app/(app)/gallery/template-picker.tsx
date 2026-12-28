@@ -43,7 +43,7 @@ export function TemplatePicker({
             key={t.key}
             type="button"
             onClick={() => onPick(t)}
-            className="group flex flex-col rounded-xl border border-border bg-surface p-4 text-start transition-all duration-150 ease-fluid hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-floating focus-visible:shadow-floating"
+            className="group flex flex-col rounded-lg card p-4 text-start transition-all duration-150 ease-fluid hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-floating focus-visible:shadow-floating"
           >
             <span className="text-sm font-semibold text-ink">{t.name}</span>
             <span className="mt-0.5 text-xs text-muted">{t.hint}</span>

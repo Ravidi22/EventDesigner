@@ -25,7 +25,8 @@ import {
   products,
 } from "@/lib/db/schema";
 import { assertEventOwned } from "@/lib/events/ownership";
-import { ownedFileUrl, removeReplacedFile } from "@/lib/files/owned";
+import { ownedFileUrl } from "@/lib/files/owned";
+import { holdFiles, removeReplacedFile } from "@/lib/files/release";
 import type { GalleryImage, Presentation } from "./types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -117,16 +118,23 @@ export async function saveImage(image: GalleryImage): Promise<GalleryImage[]> {
     tone: clean(image.tone, MAX_TONE) || null,
   };
 
-  await db()
-    .insert(galleryImages)
-    .values({ id: image.id, organizationId, ...values })
-    .onConflictDoUpdate({
-      target: galleryImages.id,
-      setWhere: eq(galleryImages.organizationId, organizationId),
-      set: values,
-    });
+  // In a transaction for the files lock alone: the photo may be a file a product names too (a slot's
+  // photo becomes its product's, presentation-builder.tsx), and a delete of it waits for this write
+  // and then sees it (lib/files/release.ts, EVE-198).
+  await db().transaction(async (tx) => {
+    await holdFiles(tx, organizationId);
+    await tx
+      .insert(galleryImages)
+      .values({ id: image.id, organizationId, ...values })
+      .onConflictDoUpdate({
+        target: galleryImages.id,
+        setWhere: eq(galleryImages.organizationId, organizationId),
+        set: values,
+      });
+  });
 
-  // Replacing a photograph deletes the one it replaced — see lib/files/owned.ts.
+  // Replacing a photograph deletes the one it replaced, unless another row still names it (the
+  // product the slot gave it to): lib/files/release.ts. After the commit, never inside it.
   await removeReplacedFile(existing?.imageUrl, imageUrl, organizationId);
 
   revalidateGallery();
@@ -177,6 +185,7 @@ export async function saveImagesBatch(items: GalleryImage[]): Promise<GalleryIma
   }
 
   await db().transaction(async (tx) => {
+    await holdFiles(tx, organizationId); // a slot may name a file a product names (lib/files/release.ts)
     for (const { id, ...values } of rows) {
       await tx
         .insert(galleryImages)

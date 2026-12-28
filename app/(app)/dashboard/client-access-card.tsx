@@ -245,7 +245,7 @@ function InviteLink({
           href={whatsapp}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-pill bg-accent px-4 py-2 text-[13px] font-bold text-canvas transition-colors hover:bg-accent-hover"
+          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-pill bg-cta px-4 py-2 text-[13px] font-bold text-on-cta transition-colors hover:bg-cta-hover"
         >
           <MessageCircle className="h-4 w-4" strokeWidth={1.8} />
           {to ? "לוואטסאפ של הלקוח" : "וואטסאפ"}

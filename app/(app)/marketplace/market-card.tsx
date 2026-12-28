@@ -20,7 +20,7 @@ import { hasItemScene } from "@/lib/scene/has-item-scene";
 
 /** The card's frame and its foot, shared with MarketCardSkeleton below so the two cannot drift
  *  (spec 2026-11-29 §3.2). */
-export const MARKET_CARD_FRAME = "flex flex-col rounded-lg border border-border bg-surface p-2 text-right";
+export const MARKET_CARD_FRAME = "flex flex-col rounded-lg card p-2 text-right";
 const MARKET_CARD_FOOT = "-mx-2 mt-auto flex items-center justify-between gap-2 border-t border-border px-3 pt-2.5";
 
 // MEMO, for the reason ProductCard gives: the shop's virtual grid re-renders on every range change
@@ -51,7 +51,13 @@ export const MarketCard = memo(function MarketCard({
         {product.variants.length > 0 && (
           <span className="absolute start-1.5 top-1.5 inline-flex items-center gap-1 rounded-pill border border-canvas/50 bg-canvas/70 px-2 py-0.5 text-xs font-medium text-ink-soft backdrop-blur-sm">
             <Palette className="h-3 w-3" strokeWidth={2} />
-            <span className="nums">{product.variants.length}</span> גוונים
+            {product.variants.length === 1 ? (
+              "גוון אחד"
+            ) : (
+              <>
+                <span className="nums">{product.variants.length}</span> גוונים
+              </>
+            )}
           </span>
         )}
         {onView3D && hasItemScene(product, "market") && <View3DChip product={product} onOpen={() => onView3D(item)} />}
