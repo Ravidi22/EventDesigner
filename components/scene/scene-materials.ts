@@ -687,18 +687,28 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       // shadowed trough a millimetre or two wide, and every 8–20 mm a deeper fold — a dark line with a lit
       // edge beside it. The lines run along v, up the shade.
       const rnd = seeded(p.kind);
+      // Under them, streaks a few millimetres wide where the pleats crowd or part, lighter and darker —
+      // what still reads as pleating from across a room, where the fine lines average away.
+      for (let x = 0; x < w; ) {
+        const bw = 3 + rnd() * 7;
+        const t = 0.04 + rnd() * 0.1;
+        ctx.fillStyle = rnd() < 0.45 ? tint(base, "#ffffff", t) : tint(base, "#000000", t);
+        ctx.fillRect(x, 0, Math.min(bw, w - x), h);
+        x += bw;
+      }
       for (let x = 0; x < w; ) {
         const step = 0.7 + rnd() * 1.1;
         const t = 0.05 + rnd() * 0.16;
-        ctx.fillStyle = rnd() < 0.5 ? tint(base, "#ffffff", t) : tint(base, "#000000", t * 0.75);
+        ctx.fillStyle = rgbaOf(rnd() < 0.5 ? "#ffffff" : "#000000", t * 0.8);
         ctx.fillRect(x, 0, step * (0.35 + rnd() * 0.45), h);
         x += step;
       }
       for (let f = rnd() * 8; f < w - 1.5; f += 8 + rnd() * 12) {
-        ctx.fillStyle = tint(base, "#000000", 0.2 + rnd() * 0.12);
-        ctx.fillRect(f, 0, 0.55 + rnd() * 0.3, h);
+        const fw = 0.8 + rnd() * 0.7;
+        ctx.fillStyle = tint(base, "#000000", 0.28 + rnd() * 0.14);
+        ctx.fillRect(f, 0, fw, h);
         ctx.fillStyle = tint(base, "#ffffff", 0.3);
-        ctx.fillRect(f + 0.75, 0, 0.5, h);
+        ctx.fillRect(f + fw + 0.2, 0, 0.6, h);
       }
       break;
     }
@@ -713,7 +723,9 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
         ctx.fillStyle = rgbaOf(rnd() < 0.5 ? tint(base, "#000000", 0.1) : tint(base, "#ffffff", 0.3), 0.5);
         ctx.fillRect(x, 0, 0.7 + rnd() * 0.7, h);
       }
-      const lines = 6;
+      // Four to a repeat, their shadows broad enough to read from across a room (the photo's dozen or so
+      // across the front of a 50 cm shade).
+      const lines = 4;
       const gap = w / lines;
       const swing = gap * 0.62;
       const curve = (x0: number, phase: number, off: number) => {
@@ -730,12 +742,12 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
         const x0 = (i + 0.5) * gap;
         const phase = i % 2 ? Math.PI : 0;
         for (const dx of [-w, 0, w]) {
-          ctx.strokeStyle = rgbaOf(tint(base, "#000000", 0.26), 0.7);
-          ctx.lineWidth = 4.5;
+          ctx.strokeStyle = rgbaOf(tint(base, "#000000", 0.36), 0.8);
+          ctx.lineWidth = 8;
           curve(x0 + dx, phase, 0);
           ctx.strokeStyle = rgbaOf(tint(base, "#ffffff", 0.45), 0.85);
-          ctx.lineWidth = 2;
-          curve(x0 + dx, phase, 3);
+          ctx.lineWidth = 3;
+          curve(x0 + dx, phase, 5.5);
         }
       }
       break;
@@ -782,11 +794,12 @@ const FRINGE_CANVAS = { w: 512, h: 1024 } as const;
  * FRINGE_STRAND_MM apart, each a little narrower than that and jittered, so clear slivers open between
  * them; each its own tone — lighter or darker than the cloth — over clumps that swing lighter and darker
  * every few centimetres (the streaks a real fringe shows from across a room), a lit crest down one side;
- * and each ENDS at its own length: the hem wanders over the bottom two or three centimetres, a few
- * strands shorter still, every tip narrowed. The colour lies on a shadowed cut of the cloth (what shows
- * of the strands behind); the alpha map — white strands on black — cuts the gaps and the ragged hem out
- * (`cutOut`), so the colour never averages with a clear texel's black. Seeded by the length, so two
- * colours of one fringe hang alike. Clamped along v: the hem is never wrapped onto the top.
+ * and each ENDS at its own length: the hem wanders in clumps over about a tenth of the length (2–6 cm),
+ * a few strands shorter still, every tip narrowed — enough to read ragged from across a room. The
+ * colour lies on a shadowed cut of the cloth (what shows of the strands behind); the alpha map — white
+ * strands on black — cuts the gaps and the ragged hem out (`cutOut`), so the colour never averages
+ * with a clear texel's black. Seeded by the length, so two colours of one fringe hang alike. Clamped
+ * along v: the hem is never wrapped onto the top.
  */
 function fringeTextures(p: Extract<PatternIn, { kind: "fringe" }>, base: string, anisotropy: number): { map: CanvasTexture; alpha: CanvasTexture } | null {
   if (typeof document === "undefined") return null;
@@ -817,16 +830,19 @@ function fringeTextures(p: Extract<PatternIn, { kind: "fringe" }>, base: string,
     return (x: number) => ks.reduce((s, k, i) => s + Math.sin((x / w) * TAU * k + ph[i]), 0) / ks.length;
   };
   const clump = waves([1, 3, 5, 8, 13]);
-  const hem = waves([2, 3, 5, 9, 14]);
+  const hem = waves([1, 2, 4, 7, 11]);
+  // The hem's wander, by the fringe's length (about a tenth of it, 20–60 mm): in clumps a few
+  // centimetres wide, so it still reads ragged from across a room, where the strands themselves mip away.
+  const wander = Math.min(60, Math.max(20, h * 0.1));
   const n = Math.round(w / FRINGE_STRAND_MM);
   const pitch = w / n;
   const TIP_MM = 4;
   for (let i = 0; i < n; i++) {
     const x = i * pitch + (rnd() - 0.5) * pitch * 0.5;
     const sw = pitch * (0.55 + rnd() * 0.35);
-    const t = clump(x) * 0.13 + (rnd() - 0.5) * 0.24;
+    const t = clump(x) * 0.22 + (rnd() - 0.5) * 0.24;
     const tone = t >= 0 ? tint(base, "#ffffff", t) : tint(base, "#000000", -t * 0.9);
-    const end = 2 + (hem(x) + 1) * 0.5 * 22 + rnd() * 16 + (rnd() < 0.1 ? rnd() * 34 : 0);
+    const end = 2 + (hem(x) + 1) * 0.5 * wander + rnd() * 16 + (rnd() < 0.12 ? rnd() * wander * 0.8 : 0);
     const body = Math.max(0, h - end - TIP_MM);
     for (const dx of x < sw ? [0, w] : x > w - sw * 2 ? [0, -w] : [0]) {
       const x0 = x + dx;
@@ -1883,6 +1899,13 @@ export class MaterialCache {
       mat.userData.base = mat.color.clone();
       litLevel(mat, this.lit);
       this.lits.add(mat);
+      // A pleated cloth's folds show IN its glow, as a backlit pleat does (wave 1 2026-12-28 — Sami 003's
+      // crinkle, 210's smocking: under a flat glow they vanished). The map is already tinted, so the glow
+      // is the map times the bulb's warmth. Only these prints: every other lit shade keeps its flat glow.
+      if (map && (ref.pattern?.kind === "crinkle" || ref.pattern?.kind === "smocked")) {
+        mat.emissiveMap = map;
+        mat.emissive = LIT_WARMTH.clone();
+      }
     }
     if (detail) {
       const relief = this.detailMap(detail);
