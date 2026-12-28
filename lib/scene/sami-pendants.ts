@@ -2928,11 +2928,12 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         };
         // The glow behind the stones: an opaque lit basket a stone's depth inside them, warm and bright.
         b.parts.push(tagged("globes", lathe(bell.map((q) => ({ r: Math.max(2, q.r - 9), z: q.z })), vec3(0, 0, 0), { colour: "#ffcf78", kind: "lit", twoSided: true }, { segments: 32 })));
-        // The stones are CUT CRYSTAL BEADS that sparkle (Wave 2c, Ravid: "almost — more like Swarovski"; flat
-        // boxes read as white tiles): many small faceted beads — the six-segment sphere every strung bead here
-        // is, flat-shaded into facets — in this product's own crystal (crystalMaterial at 0.7, the sparkling
-        // bead sheet, never the shared CRYSTAL_M object), packed round each row and every row turned half a bead.
-        const stoneM: MaterialRef = { ...crystalMaterial(), opacity: 0.7 };
+        // The stones are CLEAR CUT CRYSTAL BEADS (Wave 2c/2d, Ravid: "almost — more like Swarovski"; flat boxes
+        // read as white tiles, the 0.7 bead sheet as milky pearls): many small six-segment beads, packed round each
+        // row and every row turned half a bead, in this product's own CLEAR crystal — the approved 178/179 balls'
+        // (lamps.ts wall-swarovski-lattice): crystalMaterial at 0.4, under SEE_THROUGH, so a product's own room
+        // draws it as physical glass and the warm core shows through. Never the shared CRYSTAL_M object.
+        const stoneM: MaterialRef = { ...crystalMaterial(), opacity: 0.4 };
         const perRow = 64; // the strings' spacing (two columns of the old stones to a string)
         const rowsN = 24;
         const z0 = H * 0.03;
