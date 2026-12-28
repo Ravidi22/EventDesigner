@@ -2927,11 +2927,12 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
           return bell[k - 1].r + (bell[k].r - bell[k - 1].r) * t;
         };
         // The glow behind the stones: an opaque lit basket a stone's depth inside them.
-        b.parts.push(tagged("globes", lathe(bell.map((q) => ({ r: Math.max(2, q.r - 9), z: q.z })), vec3(0, 0, 0), { colour: "#e39a40", kind: "lit", twoSided: true }, { segments: 32 })));
-        // The stones are AMBER GLASS, seen through (Wave 2 review 2026-12-28: "should read as amber glass,
-        // as in the photo, not pale square tiles"): a tinted crystal under SEE_THROUGH is drawn as physical
-        // glass in a product's own room, so the lit basket shows through each stone, deepened to amber.
-        const stoneM: MaterialRef = { colour: "#d98a2b", kind: "crystal", opacity: 0.5 };
+        b.parts.push(tagged("globes", lathe(bell.map((q) => ({ r: Math.max(2, q.r - 9), z: q.z })), vec3(0, 0, 0), { colour: "#f2d08a", kind: "lit", twoSided: true }, { segments: 32 })));
+        // The stones are CLEAR CUT CRYSTAL that sparkles (Wave 2b, Ravid: "almost — more like Swarovski"; the
+        // amber glass read as orange tiles): this product's own crystal bead (crystalMaterial — flat-shaded,
+        // mirror-bright), never the shared CRYSTAL_M object, over the warm lit basket; every other stone leans
+        // a few degrees the other way so neighbours catch the light differently, as cut facets do.
+        const stoneM: MaterialRef = { ...crystalMaterial(), opacity: 0.85 };
         const rowsN = 17;
         const perRow = 64;
         const z0 = H * 0.03;
@@ -2944,7 +2945,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
           for (let i = 0; i < perRow; i++) {
             const deg = ((i + (row % 2) * 0.5) * 360) / perRow;
             const p = polar(rr - 2, deg);
-            b.parts.push(tagged("crystal", box(sw, 7, pitch * 0.86, vec3(p.x, p.y, z + pitch * 0.07), stoneM, deg + 90)));
+            b.parts.push(tagged("crystal", { ...box(sw, 7, pitch * 0.86, vec3(p.x, p.y, z + pitch * 0.07), stoneM, deg + 90), tiltDeg: (i + row) % 2 ? 8 : -6 }));
           }
         }
         for (let i = 0; i < perRow / 2; i++) {

@@ -1834,11 +1834,10 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         b.parts.push(tagged("base", cyl(R * 0.42, 16, vec3(0, 0, 0), goldM, R * 0.4, 28)));
         b.parts.push(tagged("stem", cyl(8, shZ + shH * 0.85, vec3(0, 0, 16), goldM, 8, 10)));
         b.parts.push(tagged("trim", { shape: "torus", r: R, tube: 6, at: vec3(0, 0, h), segments: 36, material: goldM }));
-        b.parts.push(tagged("trim", { shape: "torus", r: R * 0.62, tube: 5, at: vec3(0, 0, h + 18), segments: 28, material: goldM }));
         // Wave 2 2026-12-28 (Ravid: "almost, just more stones"): the photo's drum is a packed curtain of
         // crystal — twice the strands round it, each strung twice as close (bead to bead), every other strand
-        // half a bead lower so the beads lie staggered, and a second curtain from the inner ring behind it (it
-        // was 32 strands of 6, see-through).
+        // half a bead lower so the beads lie staggered (it was 32 strands of 6, see-through). ONE ring, one curtain,
+        // as in the photo (Wave 2b, Ravid: "why double ring?" — the inner ring and its curtain are gone).
         const beadR = clamp(R * 0.032, 4, 8);
         const curtain = (rr: number, n: number, per: number) => {
           for (let i = 0; i < n; i++) {
@@ -1850,7 +1849,6 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
           }
         };
         curtain(R, 64, 12);
-        curtain(R * 0.62, 40, 12);
         b.parts.push(tagged("bulb", sphere(R * 0.2, vec3(0, 0, shZ + shH * 0.5), WARM_GLOW_M)));
         b.emitters.push({ at: vec3(0, 0, shZ + shH * 0.5), radiusMm: R * 0.7, colour: ENVELOPE.bulb, strength: 1 });
         oneShade(b, 0);
