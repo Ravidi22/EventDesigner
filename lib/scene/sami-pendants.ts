@@ -2535,11 +2535,11 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
           [R * 0.88, 0, lowerTop],
         ];
         b.parts.push(tagged("frame", torus(R * 0.88, 4, vec3(0, 0, lowerTop), bronzeM, { segments: 44 })));
-        // Wave 1d ("less see-through"): a full curtain, the bulb a warm glow through the upper one.
+        // Wave 1d ("less see-through"): a full curtain. Wave 1e: no glow band at the bulb's height (Ravid).
         const bulbDown = Math.round(H * 0.2);
-        for (const [i, [cr, cz, ch]] of curtains.entries()) {
+        for (const [cr, cz, ch] of curtains) {
           const len = Math.round(ch);
-          const sheer: MaterialRef = { colour: "#c98272", kind: "lit", twoSided: true, pattern: { kind: "fringe", lengthMm: len, ...(i === 0 ? { glowAtMm: bulbDown } : {}) } };
+          const sheer: MaterialRef = { colour: "#c98272", kind: "lit", twoSided: true, pattern: { kind: "fringe", lengthMm: len } };
           b.parts.push(tagged("globes", { shape: "ribbon", path: ring(cr), h: len, at: vec3(0, 0, cz + ch - len), pleatMm: 10, amplitudeMm: 4, material: sheer }));
         }
         const bulbR = clamp(R * 0.09, 32, 55);
