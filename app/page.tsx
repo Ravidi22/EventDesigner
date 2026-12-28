@@ -140,7 +140,7 @@ export default function Home() {
               );
             })}
             <AudienceRow label={CLIENT.label} line={CLIENT.line}>
-              <Link href={CLIENT.href} className={lineCta}>
+              <Link href={CLIENT.href} className={`${lineCta} ms-auto`}>
                 {CLIENT.cta}
               </Link>
             </AudienceRow>
@@ -207,6 +207,7 @@ export default function Home() {
             </div>
             <Shot
               name="calendar"
+              phone="object-right-top"
               width={2000}
               height={1523}
               sizes="(min-width: 1024px) 620px, 100vw"
@@ -226,6 +227,7 @@ export default function Home() {
           <div className="mt-10 grid items-start gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
             <Shot
               name="catalog"
+              phone="object-right-top"
               width={2000}
               height={1379}
               sizes="(min-width: 1024px) 620px, 100vw"
@@ -317,7 +319,7 @@ function AudienceRow({ label, line, children }: { label: string; line: string; c
     <li className="grid items-center gap-x-8 gap-y-3 py-6 md:grid-cols-[minmax(0,4fr)_minmax(0,6fr)_auto]">
       <h3 className="text-h2 font-medium text-ink">{label}</h3>
       <p className="leading-relaxed text-ink-soft text-pretty">{line}</p>
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-3 md:min-w-[250px] md:justify-end">{children}</div>
+      <div className="flex items-center justify-between gap-x-5 md:min-w-[250px]">{children}</div>
     </li>
   );
 }
