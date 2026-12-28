@@ -33,6 +33,8 @@ How the shared components look and behave, against the `@theme` tokens in `app/g
 
 - **Sidebar width:** `w-[258px]` expanded (exact, not `w-64`), `w-[96px]` collapsed.
 
+- **The rail on a phone (2026-12-28):** below 768px it starts collapsed and opens OVER the page (`SidePanel floating`, a `.scrim`, a 96px stand-in); Escape, the veil, focus leaving it or a navigation close it. Its own state, never the wide screen's; nothing remembered. First paint: the layout's user-agent guess (`phoneGuess`).
+
 - **Sidebar wordmark (2026-12-06):** every `Wordmark` tone is flat ink with the accent dot. Expanded, the caption under it is Hebrew, `אולפן עיצוב אירועים` (`mt-1.5 text-xs text-muted`) — the tracked "EVENT STUDIO" overline broke the no-eyebrow rule. The size has flip-flopped; say so if asked to resize.
 
 - **A page's frame is `components/page-gutter.ts` (2026-12-03, canvas polish A):** list pages wear `PAGE_GUTTER`, canvas pages `CANVAS_PAGE`; /studio, /outputs and /scene get the same flush box from `EventSurface`'s `SURFACE_FRAME`. A screen and its skeleton import the same constant; `check:page-gutter` holds the pairs — add one with every new page.

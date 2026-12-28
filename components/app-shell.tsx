@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -116,6 +116,17 @@ const TITLES: { test: (p: string) => boolean; title: string }[] = [
  *  page, so the shell leaves its title out and lends them the bar (components/header-slot.tsx). */
 const isEventSurface = (p: string) => p.startsWith("/studio") || p.startsWith("/outputs") || p.startsWith("/scene");
 
+/** A phone: narrower than Tailwind's `md` (768px). There the rail starts collapsed and opens OVER the
+ *  page instead of beside it — expanded beside it, the 258px rail left a 390px phone 96px of page and
+ *  the dashboard's first-steps card came out 32px wide (2026-12-28). */
+const PHONE_QUERY = "(max-width: 767.98px)";
+const subscribePhone = (onChange: () => void) => {
+  const mq = window.matchMedia(PHONE_QUERY);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+};
+const phoneNow = () => window.matchMedia(PHONE_QUERY).matches;
+
 /** Who is signed in. Handed down from the (app) layout, which has already resolved the session
  *  server-side — the shell does not re-fetch it, and cannot be rendered without one. */
 export interface ShellUser {
@@ -128,11 +139,56 @@ export interface ShellUser {
 }
 
 /** `band`: the strip across the very top while an Eve operator views this business (EVE-41,
- *  components/view-as-band.tsx). Null otherwise, and the shell is exactly as it always was. */
-export function AppShell({ children, user, band = null }: { children: ReactNode; user: ShellUser; band?: ReactNode }) {
+ *  components/view-as-band.tsx). Null otherwise, and the shell is exactly as it always was.
+ *  `phoneGuess`: the (app) layout's reading of the request's user agent, so a phone's FIRST paint
+ *  already has the rail collapsed — the window's own width is not known on the server, and painting
+ *  the rail open until the scripts arrive squeezed the page and then jumped. The window's width wins
+ *  from hydration on. */
+export function AppShell({
+  children,
+  user,
+  band = null,
+  phoneGuess = false,
+}: {
+  children: ReactNode;
+  user: ShellUser;
+  band?: ReactNode;
+  phoneGuess?: boolean;
+}) {
   const pathname = usePathname() || "";
   const router = useRouter();
-  const [collapsed, setCollapsed] = useState(false);
+  const phone = useSyncExternalStore(subscribePhone, phoneNow, () => phoneGuess);
+  // Two states, not one: a phone never inherits the wide screen's "expanded" (a window narrowed to a
+  // phone's width comes down collapsed), and widening it again gives back the wide screen's own
+  // choice. Neither is remembered across loads — a load starts expanded on a wide screen, collapsed
+  // on a phone.
+  const [wideCollapsed, setWideCollapsed] = useState(false);
+  // On a phone the open rail is keyed by the page it was opened on, like the header search below: a
+  // row chosen in it navigates, and the new page arrives with the rail closed again.
+  const [phoneOpenOn, setPhoneOpenOn] = useState<string | null>(null);
+  const phoneOpen = phone && phoneOpenOn === pathname;
+  const collapsed = phone ? !phoneOpen : wideCollapsed;
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  // The open rail on a phone lies over the page, so it closes the ways an overlay does: Escape (focus
+  // back on the puck), a tap on the veil, and focus moving out of it (tabbing past its last control).
+  useEffect(() => {
+    if (!phoneOpen) return;
+    const aside = toggleRef.current?.closest("aside");
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      setPhoneOpenOn(null);
+      toggleRef.current?.focus();
+    };
+    const onFocus = (e: FocusEvent) => {
+      if (aside && e.target instanceof Node && !aside.contains(e.target)) setPhoneOpenOn(null);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("focusin", onFocus);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("focusin", onFocus);
+    };
+  }, [phoneOpen]);
   const [leaving, setLeaving] = useState(false);
   // Keyed by the page it was typed on, so a page never reads the previous page's text.
   const [search, setSearch] = useState({ pathname: "", value: "" });
@@ -209,19 +265,23 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
   };
 
   const shell = (
-    <div dir="rtl" className={`flex ${band ? "min-h-0 flex-1" : "h-dvh"} w-full gap-3 overflow-hidden page-ground p-3 print:block print:h-auto print:overflow-visible print:p-0`}>
+    <div dir="rtl" className={`relative flex ${band ? "min-h-0 flex-1" : "h-dvh"} w-full gap-3 overflow-hidden page-ground p-3 print:block print:h-auto print:overflow-visible print:p-0`}>
       {/* Sidebar — a floating card on the bg plane: subtle rounded corners, a soft lift, ink
           text, one muted accent. Internal panels (nav, profile, venue switcher) use a smaller
           radius than this outer card so the nesting reads as proportional, not arbitrary.
           The shell, its collapse puck and the width transition are SidePanel's
           (components/side-panel.tsx) — the venue plan's zone panel is built from the same one, so
           the two collapse identically instead of by two hand-rolled copies that drift apart. No
-          `rail` here: these rows collapse to their own icons rather than being stood in for. */}
+          `rail` here: these rows collapse to their own icons rather than being stood in for.
+          On a phone, open, it is lifted out of the row and laid over the page (start side, the
+          shell's own 12px inset) on a veil, and a 96px stand-in keeps the page where it was. */}
       <SidePanel
         collapsed={collapsed}
-        onToggle={() => setCollapsed((c) => !c)}
+        onToggle={() => (phone ? setPhoneOpenOn(phoneOpen ? null : pathname) : setWideCollapsed((c) => !c))}
+        toggleRef={toggleRef}
         label="סרגל הצד"
-        className="rail no-print shrink-0 py-6"
+        floating={phoneOpen}
+        className={"rail no-print shrink-0 py-6" + (phoneOpen ? " inset-y-3 start-3 z-40" : "")}
         expandedClassName="w-[258px] px-4"
         collapsedClassName="w-[96px] px-2"
       >
@@ -323,6 +383,12 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
           </Tooltip>
         </div>
       </SidePanel>
+      {phoneOpen && (
+        <>
+          <div aria-hidden className="no-print w-[96px] shrink-0" />
+          <div aria-hidden className="scrim no-print absolute inset-0 z-30" onClick={() => setPhoneOpenOn(null)} />
+        </>
+      )}
 
       {/* Main. `no-print` on the sidebar and this header, and `print:` on the boxes between them
           and the screen: the shell is a viewport-fixed flex box (h-dvh + overflow-hidden, a
