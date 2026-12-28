@@ -788,8 +788,9 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       // A crushed velvet (types.ts ClothPrintPattern; wave 2 2026-12-28 — Sami 068 CABARET אדום, Ravid: "the
       // texture" — a velvet): where the pile lies one way it catches the light and where it lies the other
       // it swallows it, so the cloth is soft lighter and deeper blotches 2–7 cm across — what still reads
-      // as velvet from across a room — with longer pressed streaks where it was crushed, and over it all
-      // the pile's fine speckle. Every mark is drawn a repeat either side too, so it runs on across seams.
+      // as velvet from across a room — and over it all the pile's fine speckle. (Phase 2 shots: thin pressed
+      // streaks read as scratches across the panels, and pale blotches washed the red pink — gone, the
+      // light blotches kept faint and the deep ones carrying the cloth.) Every mark is drawn a repeat either side too, so it runs on across seams.
       const rnd = seeded(p.kind);
       const around = (draw: (dx: number, dy: number) => void) => {
         for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) draw(dx, dy);
@@ -811,11 +812,7 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       for (let i = 0; i < 30; i++) {
         const r0 = 22 + rnd() * 48;
         const deep = rnd() < 0.5;
-        blot(rnd() * w, rnd() * h, r0, r0 * (0.6 + rnd() * 0.4), rnd() * Math.PI, deep ? tint(base, "#000000", 0.22 + rnd() * 0.16) : tint(base, "#ffffff", 0.16 + rnd() * 0.14), 0.75);
-      }
-      for (let i = 0; i < 14; i++) {
-        const len = 30 + rnd() * 60;
-        blot(rnd() * w, rnd() * h, len, 3 + rnd() * 5, rnd() * Math.PI, rnd() < 0.55 ? tint(base, "#ffffff", 0.22) : tint(base, "#000000", 0.28), 0.6);
+        blot(rnd() * w, rnd() * h, r0, r0 * (0.6 + rnd() * 0.4), rnd() * Math.PI, deep ? tint(base, "#000000", 0.22 + rnd() * 0.16) : tint(base, "#ffffff", 0.05 + rnd() * 0.07), deep ? 0.7 : 0.55);
       }
       for (let k = 0; k < 5200; k++) {
         const x = rnd() * w;
