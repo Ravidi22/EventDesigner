@@ -54,7 +54,8 @@ import { chairLookOf, type ChairLook } from "@/lib/catalog/chairs";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { vesselOf } from "@/lib/catalog/vessel";
 import { VesselMark } from "@/components/vessel-mark";
-import { tableAreaMm2 } from "@/lib/studio/geometry";
+import { endpointFromLengthAngle, tableAreaMm2 } from "@/lib/studio/geometry";
+import { CLOSE_PX, drawKey, EMPTY_ENTRY, entryAngle, entryKey, entryOpen, type TypedEntry } from "@/lib/studio/draw-keys";
 import { clampToTable, fromTableFrame, toTableFrame } from "@/lib/design-document/dressing";
 import { ClothDrape, DEFAULT_TONE, ItemSymbol, RugPattern, SeatChair, SofaCushions } from "@/components/item-symbol";
 import { DanceFloorPattern } from "@/components/dance-floor";
@@ -119,8 +120,8 @@ import { floorStack, type StackKind } from "@/lib/design-document/stacking";
 import { targetUnder, wallRuns } from "@/lib/studio/hang";
 import { hangCentreOf, hangPointOf, hangTargetsCache, overKeyOf, positionHungAt } from "./hang-targets";
 import { HangAxes, HangTies, type HangAxisGuide } from "./hang-ties";
-import { areaRefusal, closeAlong, landingOrder, lockOnto, reachesJoin, snapJoin, startTarget, tidyOutline, type JoinRef, type TargetHit } from "@/lib/studio/joins";
-import { sketchJoinTargets } from "@/lib/studio/sketch-joins";
+import { areaRefusal, closeAlong, closeJoined, closeTargetsAt, flatCurved, landingOrder, lockOnto, reachesJoin, snapJoin, startTarget, tidyOutline, type JoinRef, type JoinTarget, type TargetHit } from "@/lib/studio/joins";
+import { sketchJoinTargets, stageTarget } from "@/lib/studio/sketch-joins";
 import { namedRoomTargets } from "@/lib/venues/join-targets";
 import { ShowJoin } from "@/components/join-marker";
 
@@ -403,6 +404,7 @@ export function CanvasStage({
   onArea,
   onCancelArea,
   onAreaRefused,
+  stageJoin,
   drawWhat = "stage",
   areaRefDeg,
   areaPreview,
@@ -546,8 +548,12 @@ export function CanvasStage({
   /** …or, for a round stage, a centre and a size (a disc), a box (an oval), or a chord and a side (a
    *  half-round). Absent = corners. */
   areaShape?: AreaShape;
-  /** The area drawn — with the corners a curve runs through, when it was drawn round. */
-  onArea: (polygon: Point[], smooth?: number[]) => void;
+  /** The area drawn — with the corners a curve runs through, when it was drawn round — and, when
+   *  it closed along another stage (`stageJoin`), which one. */
+  onArea: (polygon: Point[], smooth?: number[], joined?: { stageId: string }) => void;
+  /** A NEW stage's drawing may close along another stage of the sketch (connected drawings §2–§3,
+   *  EVE-205), every one but `except` (the stage being reshaped). Absent: along the rooms only. */
+  stageJoin?: { except?: string };
   onCancelArea: () => void;
   /** An outline that could not be a stage (it crosses itself) — the screen says so. */
   onAreaRefused?: (message: string) => void;
@@ -1083,7 +1089,9 @@ export function CanvasStage({
   const [areaStart, setAreaStart] = useState<JoinRef | null>(null);
   const [closeFlip, setCloseFlip] = useState(false);
   /** A length being typed, in cm — "340" then Enter lays the next side 3.40m along the pointer. */
-  const [areaTyped, setAreaTyped] = useState("");
+  // A side typed while drawing (spec §6): its length, Tab, its angle (lib/studio/draw-keys.ts).
+  const [areaEntry, setAreaEntry] = useState<TypedEntry>(EMPTY_ENTRY);
+  const areaTyped = areaEntry.length;
   const areaCtx = useRef<CanvasLayerContext | null>(null);
   /** The venue's walls as polylines in the room — what a stage being drawn or reshaped may not cross. */
   const walls = useMemo(() => wallPolylines(plan.structure), [plan.structure]);
@@ -1097,9 +1105,20 @@ export function CanvasStage({
   /** Every drawing a point lands on (lib/studio/sketch-joins.ts, EVE-155): the rooms, loose walls and
    *  zones, the features as this event arranged them, the stages. Cached per source object. */
   const joinTargetsNow = useCallback(() => sketchJoinTargets(plan.structure, structure, doc.placements, plan.all), [plan.structure, structure, doc.placements, plan.all]);
+  /** The sketch's stages a NEW stage's drawing closes along (EVE-205): every stage but the one being
+   *  reshaped; and those the first corner is ON, asked once per first corner (closeTargetsAt). */
+  const stageJoinOn = !!stageJoin;
+  const stageJoinExcept = stageJoin?.except;
+  const stageJoins = useMemo(
+    () => (stageJoinOn ? doc.placements.filter((p) => p.stage && p.id !== stageJoinExcept).map(stageTarget).filter((t): t is JoinTarget => !!t) : []),
+    [stageJoinOn, stageJoinExcept, doc.placements],
+  );
+  const areaFirst = areaPts[0];
+  const stageStarts = useMemo(() => (areaFirst && stageJoins.length ? closeTargetsAt(stageJoins, areaFirst) : []), [areaFirst, stageJoins]);
   const finishArea = useCallback(
-    /** `along`: the outline closed ALONG a room's walls (closeAlong) — taken as it is. */
-    (pts: Point[], along?: { outline: Point[]; smooth: number[] }) => {
+    /** `along`: the outline closed ALONG a room's walls (closeAlong) or another stage (closeJoined,
+     *  `stageId`) — taken as it is. */
+    (pts: Point[], along?: { outline: Point[]; smooth: number[]; stageId?: string }) => {
       if (!along && pts.length < 3) return;
       // A shape that is square to within a few degrees is MADE square — the closing side is the one
       // the designer never draws, and it is the one that comes out 2° off. Not one closed along the
@@ -1122,10 +1141,10 @@ export function CanvasStage({
       areaCtx.current?.endSnap();
       setAreaPts([]);
       setAreaCursor(null);
-      setAreaTyped("");
+      setAreaEntry(EMPTY_ENTRY);
       setAreaStart(null);
       setCloseFlip(false);
-      onArea(clean, smooth.length ? smooth : undefined);
+      onArea(clean, smooth.length ? smooth : undefined, along?.stageId ? { stageId: along.stageId } : undefined);
     },
     [onArea, onAreaRefused, walls, drawWhat],
   );
@@ -1139,7 +1158,7 @@ export function CanvasStage({
     setWasDrawing(`${drawArea}|${areaShape}`);
     setAreaPts([]);
     setAreaCursor(null);
-    setAreaTyped("");
+    setAreaEntry(EMPTY_ENTRY);
     setRoundDraft(null);
     setAreaStart(null);
     setCloseFlip(false);
@@ -1150,19 +1169,24 @@ export function CanvasStage({
    *  the FIRST side (laterSideLock), and all to whole 10cm (lib/studio/stage-draw.ts) — unless the
    *  snap found a wall or an item edge right on that line, in which case it ends exactly there. Alt
    *  draws freely. Near the first corner, it closes. */
-  const nextCorner = (ctx: CanvasLayerContext, clientX: number, clientY: number, free: boolean, typedMm?: number): Point => {
+  const nextCorner = (ctx: CanvasLayerContext, clientX: number, clientY: number, free: boolean, typedMm?: number, angleDeg?: number): Point => {
     const raw = ctx.clientToMm(clientX, clientY);
     const snapped = ctx.snap(raw, { boxes: alignTo.map((m) => m.box) });
     const last = areaPts[areaPts.length - 1];
     if (!last) return { x: Math.round(snapped.x), y: Math.round(snapped.y) };
     const first = areaPts[0];
-    if (!typedMm && areaPts.length >= 3 && Math.hypot(raw.x - first.x, raw.y - first.y) < ctx.mm(10)) return first;
+    if (!typedMm && angleDeg === undefined && areaPts.length >= 3 && Math.hypot(raw.x - first.x, raw.y - first.y) < ctx.mm(CLOSE_PX)) return first;
     const ref = areaPts.length >= 2 ? laterSideLock(first, areaPts[1]) : firstSideLock(first);
-    const c = constrainNext(last, raw, ref, {
-      free,
-      typedMm,
-      snapLength: areaLengthSnap ? (mm) => areaLengthSnap(mm, { magnetMm: ctx.mm(8), gridMm: 100 }) : undefined,
-    });
+    // A typed angle (Tab, spec §6) sets the side's direction outright; its length is the typed one, or
+    // the pointer's distance.
+    const aimed = angleDeg !== undefined ? endpointFromLengthAngle(last, typedMm ?? Math.hypot(raw.x - last.x, raw.y - last.y), angleDeg) : null;
+    const c = aimed
+      ? { x: Math.round(aimed.x), y: Math.round(aimed.y) }
+      : constrainNext(last, raw, ref, {
+          free,
+          typedMm,
+          snapLength: areaLengthSnap ? (mm) => areaLengthSnap(mm, { magnetMm: ctx.mm(8), gridMm: 100 }) : undefined,
+        });
     // A side never crosses a wall: it stops on the first one in its way (lib/studio/wall-clip.ts) —
     // a typed length and an Alt-drawn side too; a stage through a wall is never meant. Once the
     // corners so far enclose an area, its sign says which side of this side the stage is on, and a
@@ -1171,7 +1195,7 @@ export function CanvasStage({
     const enclosed = areaPts.length >= 2 ? signedArea([...areaPts, c]) : 0;
     const inside = enclosed > 0 ? 1 : enclosed < 0 ? -1 : undefined;
     const inRoom = (q: Point) => (walls.length ? clipToWalls(last, q, walls, inside) : q);
-    if (free || typedMm) return inRoom(c);
+    if (free || typedMm || aimed) return inRoom(c);
     const len = Math.hypot(c.x - last.x, c.y - last.y) || 1;
     const u = { x: (c.x - last.x) / len, y: (c.y - last.y) / len };
     const moved = Math.hypot(snapped.x - raw.x, snapped.y - raw.y) > 0.5;
@@ -1215,7 +1239,7 @@ export function CanvasStage({
    *  close (not on that room, back on the first corner, or no corner off the walls yet: D3), and when
    *  finishArea would refuse it (round a partition, or crossing itself): the preview never offers what
    *  the click refuses. `flip`: the other way round from the one Tab has picked. */
-  const closeFor = (land: AreaLanding | null, flip = closeFlip) => {
+  const roomCloseFor = (land: AreaLanding | null, flip = closeFlip) => {
     const hit = land?.hit;
     if (!hit || !land.start || areaPts.length < 2) return null;
     const first = areaPts[0];
@@ -1225,6 +1249,27 @@ export function CanvasStage({
     const { outline } = tidyOutline(roundAll(close.outline));
     return outline.length >= 3 && !areaRefusal(outline, walls) ? close : null;
   };
+  /** The close along the STAGE the drawing started on that a click on this landing makes (EVE-205;
+   *  closeJoined, spec §2): the piece outside it, the smaller way round, its sides following a second
+   *  stage clicked twice in a row (a bridge). Never flipped: the other way round would be a stage on
+   *  top of it, and "הרחבת הבמה" is how to take it in. Only a piece OUTSIDE the stage: one drawn on
+   *  top of it closes nothing, as before. Kept with its refusal, for the click to say. */
+  const stageCloseAt = (land: AreaLanding | null) => {
+    const hit = land?.hit;
+    if (!hit || land.start || !stageStarts.length || areaPts.length < 2) return null;
+    const c = closeJoined(stageJoins, [...areaPts, hit.p], { starts: stageStarts });
+    return c && c.outside ? c : null;
+  };
+  const stageCloseFor = (land: AreaLanding | null) => {
+    const c = stageCloseAt(land);
+    if (!c || c.refusal) return null;
+    const flat = flatCurved(c);
+    const { outline } = tidyOutline(roundAll(flat.outline), flat.smooth);
+    // A grow is offered for ONE stage; a piece that bridged a second is a new stage between them.
+    return outline.length >= 3 && !areaRefusal(outline, walls) ? { outline: flat.outline, smooth: flat.smooth, ...(c.via.length ? {} : { stageId: c.on.id }) } : null;
+  };
+  /** What a click on this landing closes: along the room it started on, else along the stage. */
+  const closeFor = (land: AreaLanding | null, flip = closeFlip) => (land?.start ? roomCloseFor(land, flip) : stageCloseFor(land));
   /** The angle of the wall nearest the first corner, when one stands within 3m; null otherwise. */
   const nearWallDeg = (first: Point): number | null => {
     const near = nearestWall(plan.structure, first);
@@ -1309,7 +1354,7 @@ export function CanvasStage({
   /** A click (or Enter) of the round tool: the next point, or the shape it finishes. */
   const roundStep = (ctx: CanvasLayerContext, clientX: number, clientY: number, free: boolean, square: boolean, typedMm?: number) => {
     const r = roundAt(ctx, clientX, clientY, free, square, typedMm);
-    setAreaTyped("");
+    setAreaEntry(EMPTY_ENTRY);
     const finishing = areaShape === "half" ? areaPts.length === 2 : areaPts.length === 1;
     if (finishing) {
       if (!r.shape) return;
@@ -1338,8 +1383,31 @@ export function CanvasStage({
       // handler, which only blurs the field (lib/keyboard.ts escapeLeavesField); the next one is the
       // tool's.
       if (isTypingTarget() || keyIsDialogs(e)) return;
-      if (/^[0-9.]$/.test(e.key) && areaPts.length > 0) {
-        setAreaTyped((t) => (t.length < 6 ? t + e.key : t));
+      // The contract (spec §6, lib/studio/draw-keys.ts): Escape drops the digits, then the corners,
+      // then the tool; Backspace and Ctrl+Z take the last corner (a character of the digits first).
+      const act = drawKey(e, { typed: entryOpen(areaEntry), points: areaPts.length });
+      // The typed side: digits, and in the corners tool Tab between its length and its angle (a round
+      // shape has no angle to type — its Tab stays the page's).
+      const typing = areaPts.length > 0 && !e.ctrlKey && !e.metaKey && !e.altKey && (areaShape === "corners" || e.key !== "Tab") ? entryKey(areaEntry, e.key) : null;
+      if (act === "dropDigits") setAreaEntry(EMPTY_ENTRY);
+      else if (act === "dropDrawing") {
+        areaCtx.current?.endSnap();
+        setAreaPts([]);
+        setAreaStart(null);
+        setCloseFlip(false);
+        setRoundDraft(null);
+      } else if (act === "dropTool") {
+        areaCtx.current?.endSnap();
+        onCancelArea();
+      } else if (act === "removeLast") {
+        // The first corner going takes the join it started on with it; any corner going takes the
+        // flip — the next close shown starts from the short way round again.
+        if (areaPts.length <= 1) setAreaStart(null);
+        setCloseFlip(false);
+        setAreaPts((p) => p.slice(0, -1));
+        setRoundDraft(null);
+      } else if (typing) {
+        setAreaEntry(typing);
       } else if (e.key === "Enter" && areaShape !== "corners") {
         // Centimetres, or metres for a number no stage is in centimetres ("5.5") — the same reading
         // as a side's typed length (lib/studio/stage-draw.ts typedSideLength), said as it is typed.
@@ -1348,33 +1416,30 @@ export function CanvasStage({
         if (at && areaCtx.current) roundStep(areaCtx.current, at.x, at.y, at.alt, !!at.shift, typed?.mm);
       } else if (e.key === "Enter") {
         const typed = typedSideLength(areaTyped);
+        const angle = entryAngle(areaEntry);
         const at = areaPointer.current;
-        if (typed && at && areaCtx.current) {
-          const p = nextCorner(areaCtx.current, at.x, at.y, at.alt, typed.mm);
+        if ((typed || angle !== null) && at && areaCtx.current) {
+          const p = nextCorner(areaCtx.current, at.x, at.y, at.alt, typed?.mm, angle ?? undefined);
           setAreaPts((cur) => [...cur, p]);
-          setAreaTyped("");
+          setAreaEntry(EMPTY_ENTRY);
           setCloseFlip(false);
         } else {
           // What the preview shows is what Enter makes: the close along the walls when the pointer is
           // on the started room's wall, else the straight closing side (EVE-66).
           finishArea(areaPts, closeFor(areaCursor) ?? undefined);
         }
-      } else if (e.key === "Escape") {
-        if (areaTyped) setAreaTyped("");
-        else {
-          areaCtx.current?.endSnap();
-          onCancelArea();
-        }
-      } else if (e.key === "Tab" && areaShape === "corners" && (closeFor(areaCursor) || closeFor(areaCursor, !closeFlip))) {
+      } else if (e.key === "Tab" && areaShape === "corners" && (roomCloseFor(areaCursor) || roomCloseFor(areaCursor, !closeFlip))) {
         // The close along the room takes the other way round (EVE-66 D2) — only while one is shown
         // ("Tab להפוך" on the pill), or the other way round could be (this way is refused — a
         // partition in it — and Tab must still bring the other back); otherwise Tab is the page's.
         setCloseFlip((f) => !f);
       } else if (e.key === "Backspace" || e.key === "Delete") {
-        if (areaTyped) setAreaTyped((t) => t.slice(0, -1));
-        else {
-          // The first corner going takes the join it started on with it; any corner going takes
-          // the flip — the next close shown starts from the short way round again.
+        // Every Backspace and Delete is the tool's while it is armed, even with nothing left to take
+        // (PR #174 review): the studio's own handler would read one as "delete the selection", and
+        // the selection is often what is being drawn on (a level on the selected stage, a rug's
+        // outline). Delete is Backspace here, as it always was.
+        if (entryOpen(areaEntry)) setAreaEntry(entryKey(areaEntry, "Backspace") ?? EMPTY_ENTRY);
+        else if (areaPts.length) {
           if (areaPts.length <= 1) setAreaStart(null);
           setCloseFlip(false);
           setAreaPts((p) => p.slice(0, -1));
@@ -1388,7 +1453,7 @@ export function CanvasStage({
     return () => window.removeEventListener("keydown", onKey, true);
     // nextCorner and roundStep read areaPts, closeFor areaPts, areaCursor and closeFlip — all in the list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawArea, areaShape, areaPts, areaTyped, areaCursor, closeFlip, finishArea, onCancelArea]);
+  }, [drawArea, areaShape, areaPts, areaEntry, areaCursor, closeFlip, finishArea, onCancelArea]);
 
   /** What the tape can pick up whole — everything on a visible plane that has a place of its own on
    *  the floor, as the outline it is drawn with (./plan-geometry.ts). A drape is on it though it is
@@ -3402,7 +3467,7 @@ export function CanvasStage({
             (() => {
               areaCtx.current = ctx;
               const pts = areaCursor ? [...areaPts, areaCursor.p] : areaPts;
-              const closeR = ctx.mm(10);
+              const closeR = ctx.mm(CLOSE_PX);
               const track = (e: React.PointerEvent | React.MouseEvent) => {
                 areaPointer.current = { x: e.clientX, y: e.clientY, alt: e.altKey };
                 return landAt(ctx, e.clientX, e.clientY, e.altKey);
@@ -3418,7 +3483,9 @@ export function CanvasStage({
                 const L = Math.hypot(b.x - a.x, b.y - a.y);
                 if (L < 1) return null;
                 const live = i === pts.length - 2 && !!areaCursor;
-                const text = live && areaTyped ? `${areaTyped} ${typedSideLength(areaTyped)?.metres ? "מ׳" : "ס״מ"}` : `${(L / 1000).toFixed(2)} מ׳`;
+                // What is typed, as it is typed: the length in its unit, and after Tab the angle (spec §6).
+                const typedText = [areaTyped ? `${areaTyped} ${typedSideLength(areaTyped)?.metres ? "מ׳" : "ס״מ"}` : "", areaEntry.field === "angle" || areaEntry.angle ? `${areaEntry.angle}°` : ""].filter(Boolean).join(" · ");
+                const text = live && typedText ? typedText : `${(L / 1000).toFixed(2)} מ׳`;
                 const n = { x: -(b.y - a.y) / L, y: (b.x - a.x) / L };
                 const at = { x: (a.x + b.x) / 2 + n.x * ctx.mm(14), y: (a.y + b.y) / 2 + n.y * ctx.mm(14) };
                 const w = font * (text.length * 0.62 + 1.2);
@@ -3451,6 +3518,13 @@ export function CanvasStage({
                         finishArea(areaPts, closing);
                         return;
                       }
+                      // Back on the stage it started on, a close that crosses itself or cuts into a
+                      // stage is refused (DECIDE 5): said, and no corner added.
+                      const refused = stageCloseAt(land)?.refusal;
+                      if (refused) {
+                        onAreaRefused?.(refused === "crossed" ? `הקווים חוצים זה את זה - סמנו את הפינות לפי הסדר, מסביב ${AREA_WORDS[drawWhat].around}` : "קו חדש עובר בתוך במה - הבמה החדשה נסגרת רק מבחוץ");
+                        return;
+                      }
                       const first = areaPts[0];
                       if (areaPts.length >= 3 && (e.detail >= 2 || (first && Math.hypot(p.x - first.x, p.y - first.y) < closeR))) {
                         finishArea(areaPts);
@@ -3462,7 +3536,7 @@ export function CanvasStage({
                       const last = areaPts[areaPts.length - 1];
                       const raw = ctx.clientToMm(e.clientX, e.clientY);
                       if (last && Math.hypot(raw.x - last.x, raw.y - last.y) < ctx.mm(6)) return;
-                      setAreaTyped("");
+                      setAreaEntry(EMPTY_ENTRY);
                       setCloseFlip(false);
                       // Kept whatever won the first landing: a stage, a rug or a zone met where it
                       // touches a wall wins over the room's side, yet the drawing still closes along
@@ -3498,8 +3572,11 @@ export function CanvasStage({
                     />
                   ))}
                   {labels}
-                  {/* The canvas's one join marker, over everything (components/join-marker.tsx). */}
-                  <ShowJoin show={ctx.showJoin} hit={hit ?? null} note={hit && along ? "Tab להפוך" : undefined} />
+                  {/* The canvas's one join marker, over everything (components/join-marker.tsx). Its
+                      "Tab להפוך" only while Tab flips: with digits typed, Tab is the box's and goes
+                      to the angle (entryKey), which the side's pill shows as it is typed (EVE-204);
+                      and only on a close along a ROOM: one along a stage never flips (EVE-205). */}
+                  <ShowJoin show={ctx.showJoin} hit={hit ?? null} note={hit && along && areaCursor?.start && !entryOpen(areaEntry) ? "Tab להפוך" : undefined} />
                 </g>
               );
             })()}

@@ -43,7 +43,14 @@ export const VENUE_CASES: Cases = {
     control: "the directory lists OTHER businesses' venues - A's own are not in A's; B's pass is where A's venue shows, by design",
   },
   "lib/venues/actions.ts#followVenue": { call: (a) => followVenue(a.venueId), allow: (a) => [...THE_PLAN(a), a.orgA], reason: "following a venue is a viewer grant to B's own organisation, by design" },
-  "lib/venues/actions.ts#fetchVenuePlan": { call: (a) => fetchVenuePlan(a.venueId), allow: THE_PLAN, reason: SHARED },
+  // The plan is shared, but which of its zones A's events book (`booked`, EVE-157) is A's alone: B's
+  // answer carries none, and A's own (a.zoneId is booked into A's event) flips the check.
+  "lib/venues/actions.ts#fetchVenuePlan": {
+    call: (a) => fetchVenuePlan(a.venueId),
+    allow: THE_PLAN,
+    reason: SHARED,
+    expect: (r) => ((r as { booked?: unknown[] } | null)?.booked ?? []).length === 0,
+  },
   "lib/venues/actions.ts#fetchVenueGeometry": { call: (a) => fetchVenueGeometry(a.venueId), allow: THE_PLAN, reason: SHARED },
   "lib/venues/actions.ts#saveVenuePlan": { call: (a) => saveVenuePlan(a.venueId, emptyStructure(), []) },
   "lib/venues/actions.ts#createVenue": { call: () => createVenue() },

@@ -116,6 +116,7 @@ export const CHAIR_DESIGN_ON_PLAN: Record<keyof ChairDesign, true | string> = {
   pattern: "a fabric's weave inside the seat, finer than a plan's line and lost in black and white",
   patternColour: "the pattern's second colour (see pattern)",
   backPanel: "fills the back's frame, which stands edge-on from above",
+  piping: "the seat's welt, a 3–4 mm cord on the cushion's rim, finer than a plan's line and lost in black and white",
 };
 
 /** What the plan draws of one chair beyond its style — undefined when the style alone says it all. */

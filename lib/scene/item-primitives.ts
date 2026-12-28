@@ -127,6 +127,6 @@ export const isRound = (f: Footprint): boolean => f.kind === "circle" || f.kind 
 
 /** Everything a MaterialRef draws with — two refs with one key look the same. */
 export const refKey = (m: MaterialRef): string =>
-  `${m.kind}/${m.colour}${m.texture ? "/" + m.texture : ""}${m.opacity !== undefined ? "/" + m.opacity : ""}${m.twoSided ? "/2" : ""}${m.side ? "/" + m.side : ""}${m.shine ? "/s" + m.shine : ""}${m.image ? "/i" + JSON.stringify(m.image) : ""}${m.pattern ? "/p" + JSON.stringify(m.pattern) : ""}`;
+  `${m.kind}/${m.colour}${m.texture ? "/" + m.texture : ""}${m.opacity !== undefined ? "/" + m.opacity : ""}${m.twoSided ? "/2" : ""}${m.side ? "/" + m.side : ""}${m.shine ? "/s" + m.shine : ""}${m.grain ? "/g" + m.grain : ""}${m.image ? "/i" + JSON.stringify(m.image) : ""}${m.pattern ? "/p" + JSON.stringify(m.pattern) : ""}`;
 
 export const tagOf = (ctx: ItemContext, type: NodeTag["type"]): NodeTag => ctx.tag ?? (ctx.product ? { type, label: ctx.product.name } : { type });

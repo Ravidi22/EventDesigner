@@ -34,10 +34,11 @@ import { LONG_SIDE } from "@/lib/files/shrink-rules";
 import { TEXTURE_TILE_MM, type TextureImage } from "@/lib/catalog/textures";
 import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
-import { LATTICE_BAR_MM, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
+import { LATTICE_BAR_MM, TWILL_PERIOD, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, twillOver, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
 import type { BodyNode, MaterialRef, SceneTexture } from "@/lib/scene/types";
 import { LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
 import { glassMaterialOf, glassOrderOf, insideWritesDepth, sheetGlass } from "./glass-materials";
+import { GRAIN_ROUGHNESS, grainTexture } from "./timber-grain";
 
 /** A contact shadow's polygon offset: in front of the highest-ranked floor surface. */
 const CONTACT_OFFSET = polygonOffsetOf(MAX_SURFACE_RANK + 2);
@@ -554,6 +555,115 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
   return t;
 }
 
+/** A twill's canvas, px across × along: one repeat is a whole span wide (half a metre on a seat) and
+ *  TWILL_PERIOD rows deep, so it is drawn wide and short — about 4 px a mm across and 6 along, enough
+ *  for a strand's rounding up close (v7). */
+const TWILL_CANVAS = { w: 2048, h: 256 } as const;
+/** How hard a twill's strands stand up (MeshStandardMaterial.bumpScale over its height map). */
+export const TWILL_BUMP = 1.2;
+
+/**
+ * A bistro TWILL (lib/scene/types.ts TwillPattern; Ravid's RV1 on Kiss 003): the colour map
+ * (`height` false — the strands in their two colours over the dark of the gaps) or its height map
+ * (`height` true — grey, read linear, for the bump: the floats highest, the warps lower, the gaps at
+ * the bottom). The same layout for both: in each row the light strand's FLOATS — a run of the cells
+ * `twillOver` says it rides over, a rounded bar across them, darkened where it dives under at each end
+ * — and on every other cell the dark warp standing along v, rounded across, a thin gap above and below
+ * so each reads as a stitch. Drawn a period beyond every edge so the repeat closes without a seam; the
+ * span's mirror lines fall on cell edges (twillSpan). Mipmapped, at the GPU's anisotropy, so the fine
+ * rows grey out evenly far off instead of crawling.
+ */
+function twillTexture(p: Extract<PatternIn, { kind: "twill" }>, base: string, height: boolean, anisotropy: number): CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const { wMm: w, hMm: h } = patternRepeat(p);
+  const u = p.unitMm;
+  const R = p.rowMm;
+  if (!(w > 0 && h > 0 && u > 0 && R > 0)) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = TWILL_CANVAS.w;
+  canvas.height = TWILL_CANVAS.h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.setTransform(TWILL_CANVAS.w / w, 0, 0, TWILL_CANVAS.h / h, 0, 0);
+  const [warpHex, weftHex] = p.colours.map((c) => patternColour(c, base));
+  const grey = (v: number) => {
+    const c = Math.round(Math.max(0, Math.min(1, v)) * 255);
+    return `rgb(${c},${c},${c})`;
+  };
+  // Each strand's colours edge → crown: in colour, its own darkened toward the edges and lifted at the
+  // crown (the satin sheen of a rounded plastic strand); in height, low edges and a high crown.
+  const warpTone = height ? { edge: grey(0.12), mid: grey(0.5), crown: grey(0.6) } : { edge: tint(warpHex, "#000000", 0.6), mid: warpHex, crown: tint(warpHex, "#ffffff", 0.2) };
+  const weftTone = height ? { edge: grey(0.35), mid: grey(0.9), crown: grey(1) } : { edge: tint(weftHex, "#000000", 0.3), mid: weftHex, crown: tint(weftHex, "#ffffff", 0.6) };
+  ctx.fillStyle = height ? grey(0) : tint(warpHex, "#000000", 0.7);
+  ctx.fillRect(0, 0, w, h);
+  const cells = Math.round(w / u);
+  const rows = TWILL_PERIOD;
+  const bar = (x0: number, y0: number, x1: number, y1: number, r: number) => {
+    ctx.beginPath();
+    ctx.roundRect(x0, y0, x1 - x0, y1 - y0, r);
+    ctx.fill();
+  };
+  for (let row = -1; row <= rows; row++) {
+    const y0 = row * R;
+    // The warps first: the floats lie over them.
+    for (let cell = -TWILL_PERIOD; cell < cells + TWILL_PERIOD; cell++) {
+      if (twillOver(cell, row, cells)) continue;
+      const x0 = cell * u + u * 0.08;
+      const x1 = (cell + 1) * u - u * 0.08;
+      const g = ctx.createLinearGradient(x0, 0, x1, 0);
+      g.addColorStop(0, warpTone.edge);
+      g.addColorStop(0.38, warpTone.crown);
+      g.addColorStop(0.62, warpTone.mid);
+      g.addColorStop(1, warpTone.edge);
+      ctx.fillStyle = g;
+      bar(x0, y0 + R * 0.04, x1, y0 + R * 0.96, Math.min((x1 - x0) / 2, R * 0.3));
+    }
+    // The floats: each run of over-cells one bar.
+    for (let cell = -TWILL_PERIOD; cell < cells + TWILL_PERIOD; ) {
+      if (!twillOver(cell, row, cells)) {
+        cell++;
+        continue;
+      }
+      let end = cell;
+      while (end + 1 < cells + TWILL_PERIOD && twillOver(end + 1, row, cells)) end++;
+      // A float swells over the warps it rides and a little past them, nearly the row's full depth.
+      const x0 = cell * u - u * 0.12;
+      const x1 = (end + 1) * u + u * 0.12;
+      const t0 = y0 + R * 0.05;
+      const t1 = y0 + R * 0.95;
+      const g = ctx.createLinearGradient(0, t0, 0, t1);
+      g.addColorStop(0, weftTone.edge);
+      g.addColorStop(0.3, weftTone.crown);
+      g.addColorStop(0.55, weftTone.mid);
+      g.addColorStop(1, weftTone.edge);
+      ctx.fillStyle = g;
+      bar(x0, t0, x1, t1, R * 0.42);
+      // Where it dives under a warp at each end, it falls into shadow (and, in height, low) — inside
+      // the bar only.
+      ctx.save();
+      ctx.clip();
+      const dive = Math.min(u * 0.55, (x1 - x0) / 3);
+      const shade = height ? "rgba(0,0,0,0.5)" : "rgba(0,0,0,0.3)";
+      for (const [a, b] of [[x0, x0 + dive], [x1, x1 - dive]]) {
+        const s = ctx.createLinearGradient(a, 0, b, 0);
+        s.addColorStop(0, shade);
+        s.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = s;
+        ctx.fillRect(Math.min(a, b), t0, Math.abs(b - a), t1 - t0);
+      }
+      ctx.restore();
+      cell = end + 1;
+    }
+  }
+  const t = new CanvasTexture(canvas);
+  if (!height) t.colorSpace = SRGBColorSpace;
+  t.wrapS = RepeatWrapping;
+  t.wrapT = RepeatWrapping;
+  t.repeat.set(MM_PER_M / w, MM_PER_M / h);
+  t.anisotropy = anisotropy;
+  return t;
+}
+
 /** A plan colour as a living leaf: the plan's planting fills are pastel on purpose (a drawing on
  *  white paper); under evening light in 3D they read as sage felt. More saturated, darker. */
 export function leafColour(hex: string): string {
@@ -896,6 +1006,7 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
     if (finish.metalness !== undefined) mat.metalness = finish.metalness;
     if (finish.env !== undefined) mat.envMapIntensity = finish.env;
   }
+  if (ref.grain && ref.texture === "timber") mat.roughness = GRAIN_ROUGHNESS[ref.grain];
   // The finish's shine (מט · סאטן · מבריק) over the kind's roughness and a texture's own finish —
   // only when it says one, and never on a kind that is its own finish (water, a lit surface, an LED's
   // face, cut crystal — ./scene-rules.ts shineApplies); absent = both as they were.
@@ -1393,15 +1504,17 @@ export class MaterialCache {
       const key = `pat:${JSON.stringify(ref.pattern)}:${ref.colour}`;
       const hit = this.textures.get(key);
       if (hit) return hit;
-      const t = fabricTexture(ref.pattern, ref.colour);
+      const t = ref.pattern.kind === "twill" ? twillTexture(ref.pattern, ref.colour, false, this.anisotropy) : fabricTexture(ref.pattern, ref.colour);
       if (t) this.textures.set(key, t);
       return t;
     }
     if (!ref.texture) return null;
-    const key = `tex:${ref.texture}:${ref.colour}`;
+    // A timber's finish (MaterialRef.grain) is a canvas of its own (./timber-grain.ts).
+    const grain = ref.texture === "timber" ? ref.grain : undefined;
+    const key = `tex:${ref.texture}:${ref.colour}${grain ? `:${grain}` : ""}`;
     const hit = this.textures.get(key);
     if (hit) return hit;
-    const t = patternTexture(ref.texture, ref.colour, this.anisotropy);
+    const t = grain ? grainTexture(grain, ref.colour, this.anisotropy) : patternTexture(ref.texture, ref.colour, this.anisotropy);
     if (t) this.textures.set(key, t);
     return t;
   }
@@ -1445,6 +1558,14 @@ export class MaterialCache {
         mat.bumpMap = map;
         mat.bumpScale = 1.6;
       }
+      // A bistro twill's strands stand up off the gaps between them: its height map, as bumps.
+      if (ref.pattern?.kind === "twill") {
+        const relief = this.twillRelief(ref.pattern);
+        if (relief) {
+          mat.bumpMap = relief;
+          mat.bumpScale = TWILL_BUMP;
+        }
+      }
     } else this.photoPattern(ref, mat);
     // Cane is SEEN THROUGH (round 10): its holes are clear texels, cut out. A cane panel is a thin
     // closed slab, so its front faces alone show ONE layer from either side; drawn two-sided, its
@@ -1484,6 +1605,16 @@ export class MaterialCache {
       this.wearers.set(made, wearers);
     }
     return mat;
+  }
+
+  /** A twill's height map (twillTexture, `height`), one per layout — colours do not move it. */
+  private twillRelief(p: Extract<PatternIn, { kind: "twill" }>): ThreeTexture | null {
+    const key = `twill-height:${p.rowMm}:${p.unitMm}:${p.spanMm}`;
+    const hit = this.textures.get(key);
+    if (hit) return hit;
+    const t = twillTexture(p, "#000000", true, this.anisotropy);
+    if (t) this.textures.set(key, t);
+    return t;
   }
 
   /** One map per surface detail, shared by every material that wears it. */

@@ -127,7 +127,7 @@ import { Link2, SquareSquare } from "lucide-react";
 import { setWallHeight } from "@/lib/venues/structure";
 import { rimPatch, rimSpecOf, takesRim } from "@/lib/venues/rim";
 // The pergola round of 2026-11-07 (spec §5): its own panel.
-import { RotateCw } from "lucide-react";
+import { Combine, RotateCw } from "lucide-react";
 import { TagToggle } from "@/components/tag-toggle";
 import { PergolaGlyph } from "@/components/pergola-glyph";
 import { NEW_PERGOLA, PERGOLA_LEGS, PERGOLA_LEGS_LABEL, PERGOLA_ROOFS, PERGOLA_ROOF_HINT, PERGOLA_ROOF_LABEL, legsPatch, pergolaGeometry, pergolaOf, pergolaPatch, pergolaSides, type Pergola } from "@/lib/venues/pergola";
@@ -253,7 +253,10 @@ export interface HallsSelectionProps {
   onStartEdge: (featureId: string, kind: VenueEdgeKind) => void;
   /** A picked-but-not-yet-real area — a face just closed by a wall, or a freehand region just
    *  closed. Not a `PlanSelection`: it has no id yet, so it takes over on its own. */
-  draftZone?: { source: ZoneSource; name: string; kind: ZoneKind; intent?: "surface" } | null;
+  draftZone?: { source: ZoneSource; name: string; kind: ZoneKind; intent?: "surface" | "water" } | null;
+  /** The draft's other answers when the drawing closed along another one (spec §3, EVE-157): grow it
+   *  ("הרחבה של A"), or merge a second one in ("איחוד של A ו־B"). */
+  draftGrow?: DraftGrow[];
   onDraftZoneChange?: (patch: { name?: string; kind?: ZoneKind; source?: ZoneSource }) => void;
   /** The venue's zones made of features (lib/venues/feature-zones.ts), each with its members still on
    *  the plan — what the "אזור" group may re-make out of the selection. */
@@ -303,6 +306,33 @@ function kindKey(selection: PlanSelection[], structure: VenueStructure): string 
 
 const G = (key: string, icon: LucideIcon, title: string, summary: ReactNode, body: ReactNode, warn = false): PanelGroup => ({ key, icon, title, summary, body, warn });
 
+/** One way to grow what a closed drawing joined (spec §3): the button's words, what goes with it, and
+ *  why it is not offered when it is not (a zone an event uses, DECIDE 21). */
+export interface DraftGrow {
+  id: string;
+  label: string;
+  note?: string;
+  blocked?: string;
+  onGrow: () => void;
+}
+
+/** The grow answers as buttons, each with what it takes with it. */
+function GrowButtons({ grows, bar }: { grows: DraftGrow[]; bar?: boolean }) {
+  return (
+    <div className={bar ? "flex items-center gap-2" : "flex flex-col gap-2"}>
+      {grows.map((g) => (
+        <div key={g.id} className={bar ? "contents" : "flex flex-col gap-1"}>
+          <Button size="sm" variant="outline" onClick={g.onGrow} disabled={!!g.blocked} title={g.blocked ?? g.note}>
+            <Combine className="h-3.5 w-3.5" strokeWidth={2} />
+            {g.label}
+          </Button>
+          {!bar && (g.blocked || g.note) && <Note>{g.blocked ?? g.note}</Note>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** The hall editor's selection, asked about in two places (2026-11-09, the user's "Studio + Halls"
  *  board): the QUICK BAR at the canvas's foot — what it is, at most three numbers typed in place, one
  *  mode verb, then copy · delete · ⋯ — and the END PANEL's groups, every other field, folded under a
@@ -331,6 +361,7 @@ export function HallsSelection({
   onFillEdges,
   onStartEdge,
   draftZone,
+  draftGrow = [],
   onDraftZoneChange,
   featureZones,
   onFeatureZone,
@@ -362,6 +393,34 @@ export function HallsSelection({
 
   // ── a zone being named ───────────────────────────────────────────────────────────────────────
   if (draftZone) {
+    const growGroup = draftGrow.length > 0 && G("grow", Combine, "הרחבה", draftGrow.length === 1 ? draftGrow[0].label : `${draftGrow.length} אפשרויות`, <GrowButtons grows={draftGrow} />);
+    // A pool traced off a pool (spec §3): a new pool, or the one it joined grown. The panel lays the new
+    // pool too, as the bar does — with no grow to offer it was an empty panel (EVE-207).
+    if (draftZone.intent === "water") {
+      if (!bar) {
+        const lay = G(
+          "new",
+          Grid2x2,
+          "בריכה חדשה",
+          "בלי הרחבה",
+          <>
+            <Button size="sm" className="w-full" onClick={() => onDraftSurface?.("water")}>
+              בריכה חדשה
+            </Button>
+            <Note>השטח המסומן נפרש כמים, בריכה נפרדת. אפשר להזיז אותה ולשנות את קוויה אחר כך.</Note>
+          </>,
+        );
+        return groupsOf("halls:draft-water", "בריכה", draftGrow.length ? "בריכה חדשה או הרחבה" : "בריכה חדשה", [lay, growGroup], { defaultOpen: ["new", "grow"] });
+      }
+      return (
+        <Bar icon={Combine} title="בריכה" facts="הציור נסגר לאורך בריכה קיימת" onClose={onCancelDraftZone}>
+          <Button size="sm" variant="outline" onClick={() => onDraftSurface?.("water")}>
+            בריכה חדשה
+          </Button>
+          <GrowButtons grows={draftGrow} bar />
+        </Bar>
+      );
+    }
     // Traced from "ציור חופשי": a surface, whose one question is what it is laid in.
     if (draftZone.intent === "surface") {
       if (!bar)
@@ -369,12 +428,13 @@ export function HallsSelection({
           "halls:draft-surface",
           "משטח חדש",
           "ממה הוא עשוי?",
-          [G("material", Grid2x2, "חומר", "בחירה", <SurfaceTiles label="" onChange={(m) => m && onDraftSurface?.(m)} />)],
-          { defaultOpen: ["material"] },
+          [G("material", Grid2x2, "חומר", "בחירה", <SurfaceTiles label="" onChange={(m) => m && onDraftSurface?.(m)} />), growGroup],
+          { defaultOpen: ["material", "grow"] },
         );
       return (
         <Bar icon={Grid2x2} title="משטח חדש" facts="בחרו ממה הוא עשוי - בלוח שבצד" onClose={onCancelDraftZone}>
           <SurfaceTiles label="" columns={9} onChange={(m) => m && onDraftSurface?.(m)} />
+          {draftGrow.length > 0 && <GrowButtons grows={draftGrow} bar />}
         </Bar>
       );
     }
@@ -383,6 +443,7 @@ export function HallsSelection({
     const facts = src.type === "features" ? `${src.featureIds.length === 1 ? "אלמנט אחד" : `${src.featureIds.length} אלמנטים`} · האזור זז ומשתנה איתם` : undefined;
     if (!bar)
       return groupsOf("halls:draft", title, facts, [
+        growGroup,
         src.type === "features" &&
           G(
             "margin",
@@ -448,6 +509,7 @@ export function HallsSelection({
           onChange={(kind) => onDraftZoneChange?.({ kind })}
           ariaLabel="סוג האזור"
         />
+        {draftGrow.length > 0 && <GrowButtons grows={draftGrow} bar />}
         <div className="min-w-4 flex-1" />
         <Button size="sm" variant="ghost" onClick={onCancelDraftZone}>
           ביטול

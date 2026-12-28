@@ -30,6 +30,7 @@ import { JoinMarkerLayer, type JoinMarkerHandle } from "@/components/join-marker
 import { addTape, anchorAt, pruneTape, removeTape, resolveTape, tapeId, tapeReadout, type TapeAnchor, type TapeLookup, type TapeMeasurement, type TapeSegment } from "@/lib/studio/tape";
 import { isAdditiveClick, isTypingTarget, keyIsDialogs, keyIsPlanSpace, pointerFocusAt, spaceHold } from "@/lib/keyboard";
 import { cancelAllGestures, startPointerGesture, swallowNextClick } from "@/lib/studio/gesture";
+import { CLOSE_PX, drawKey } from "@/lib/studio/draw-keys";
 import { resolveStyle } from "@/lib/element-style";
 import { IconButton } from "@/components/icon-button";
 import { segmentClass, segmentFrameClass } from "@/components/segmented";
@@ -187,7 +188,7 @@ export interface HostSnapOptions {
 
 const PAD_MM = 1500;
 const DEFAULT_EXTENT = { w: 22000, h: 15000 };
-const SNAP_PX = 16; // how close a click has to land on the first vertex to close the shape
+const SNAP_PX = CLOSE_PX; // how close a click has to land on the first vertex to close the shape (16 px, every tool: lib/studio/draw-keys.ts)
 const SNAP_TOL_PX = 6; // alignment/inference pull radius
 const EDGE_MARGIN_PX = 56; // how far inside the frame a freshly drawn point is kept
 const MIN_MM_PER_PX = 0.5; // most zoomed-in (1px ≈ 0.5mm)
@@ -389,6 +390,9 @@ export function PlanCanvas({
   onAddVertex,
   onCloseOutline,
   onCancelDraw,
+  onRemoveLastVertex,
+  closePreview,
+  onFlipClose,
   onMoveVertex,
   onMoveWall,
   onInsertVertex,
@@ -462,9 +466,20 @@ export function PlanCanvas({
   onSelect: (ref: SelectedRef | null) => void;
   onToggleSelect?: (ref: SelectedRef) => void;
   onSelectMany?: (refs: SelectedRef[], additive: boolean) => void;
-  onAddVertex: (p: Point) => void;
+  /** A point drawn — `clicks` is the click's count (2 on a double-click's second click), for a host
+   *  that keeps its own drawing (the /halls trace finishes on it, a wall run ends on it). */
+  onAddVertex: (p: Point, clicks?: number) => void;
   onCloseOutline: () => void;
-  onCancelDraw?: () => void; // Escape while drawing — the host throws the in-progress outline away
+  onCancelDraw?: () => void; // Escape while drawing — the host throws the in-progress points away (the tool stays)
+  /** Backspace, and Ctrl+Z while a drawing is open (spec §6, lib/studio/draw-keys.ts): the host takes
+   *  its last point away. Open = the canvas's own outline has points, or the host's `drawFrom` is set. */
+  onRemoveLastVertex?: () => void;
+  /** The close a click at `p` would make along the drawing it started on (spec §2, EVE-157): an SVG
+   *  path in plan mm, drawn dashed in accent under the band, or null. Asked in render (draw mode
+   *  re-renders per move already). */
+  closePreview?: (p: Point) => string | null;
+  /** Tab while a close is shown: the other way round (spec §2, DECIDE 3). */
+  onFlipClose?: () => void;
   onMoveVertex: (idx: number, p: Point) => void;
   // A press-and-drag on a side's BODY pushes the whole side along its normal: both ends move
   // together and the neighbouring sides follow (the stage tool's pushSide). Reported as the two
@@ -1254,6 +1269,7 @@ export function PlanCanvas({
 
   const drawAnchor =
     mode === "draw" ? (outline.length > 0 ? outline[outline.length - 1] : (drawFrom ?? null)) : null;
+  const drawOpen = drawAnchor !== null;
   const snapDraw = (p: Point, alt: boolean): SnapResult & { join?: TargetHit } => {
     const r = snapAligned(p, alt);
     // …and then the join points, which win over the grid, the alignment and the angle lock alike —
@@ -1421,6 +1437,12 @@ export function PlanCanvas({
     paintedDrawJoin.current = drawJoin;
     joinMarker.current?.show(drawJoin, mmPerPx);
   }, [drawJoin, mmPerPx]);
+  const closeD = pending && closePreview ? closePreview(pending.point) : null;
+  // Tab flips the close while one is shown; the key handler is installed per mode and reads it here.
+  const closeFlipNow = useRef<{ shown: boolean; flip?: () => void }>({ shown: false });
+  useLayoutEffect(() => {
+    closeFlipNow.current = { shown: !!closeD, flip: onFlipClose };
+  });
   const pendingLenMm = pending && drawAnchor ? wallLengthMm(drawAnchor, pending.point) : 0;
   const pendingAngleDeg = pending && drawAnchor ? wallAngleDeg(drawAnchor, pending.point) : 0;
   const closable = mode === "draw" && outline.length >= 3;
@@ -1507,7 +1529,7 @@ export function PlanCanvas({
         return;
       }
     }
-    onAddVertex(snapDraw(clientToMm(e.clientX, e.clientY), e.altKey).point);
+    onAddVertex(snapDraw(clientToMm(e.clientX, e.clientY), e.altKey).point, e.detail);
   };
 
   // Wheel steps arrive far faster than frames (a trackpad sends one every few milliseconds), and
@@ -1682,17 +1704,23 @@ export function PlanCanvas({
         return;
       }
       if (mode !== "draw") return;
+      // The value box's own Enter and Escape (they hand the focus back to the plan, so the guard
+      // above no longer sees a field): taken there — a length typed then Enter must not ALSO close
+      // the outline, an Escape that dropped the digits must not also throw the drawing away.
+      if (e.defaultPrevented) return;
       if (e.key === "Enter") {
         if (outline.length >= 3) { e.preventDefault(); onCloseOutline(); }
         return;
       }
-      if (e.key === "Escape") {
-        // Takes precedence over the hosts' own Escape (clear selection / close the modal) — while a
-        // shape is half-drawn, Escape means "throw this away", nothing else.
-        if (outline.length > 0 && onCancelDraw) { e.preventDefault(); onCancelDraw(); }
+      // Tab while a close along the drawing it started on is shown: the other way round (spec §2).
+      if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey && closeFlipNow.current.shown && closeFlipNow.current.flip) {
+        e.preventDefault();
+        closeFlipNow.current.flip();
         return;
       }
-      if (outline.length === 0 || e.ctrlKey || e.metaKey || e.altKey) return;
+      // The length box opens wherever a point is drawn FROM: the canvas's own outline, or the host's
+      // `drawFrom` (/halls' walls and trace keep their drawing themselves — the box was unreachable there).
+      if (!drawOpen || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "Tab" || /^[0-9.]$/.test(e.key)) {
         e.preventDefault();
         setEntry({ field: "length", length: e.key === "Tab" ? "" : e.key, angle: "" });
@@ -1725,7 +1753,38 @@ export function PlanCanvas({
       document.removeEventListener("visibilitychange", hide);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, outline.length, onCloseOutline, onCancelDraw]);
+  }, [mode, outline.length, drawOpen, onCloseOutline, onCancelDraw]);
+
+  // The drawing's own keys (spec §6, lib/studio/draw-keys.ts): Backspace, and Ctrl+Z while a drawing
+  // is open, take its last point away; Escape on a half-drawn outline throws its points away (the
+  // digits are the length box's, the tool the host's once no point is left). In the CAPTURE phase and
+  // stopped there: the host's own window listeners would read Backspace as "delete the selection",
+  // Ctrl+Z as an undo of the plan (/halls' wall run used to lose its wall and go on from the corner
+  // that was gone), and Escape as "put the tool down" — the shape editor's modal listens once and
+  // ran BEFORE this canvas's re-subscribed listener, so its first Escape dropped the drawing AND the
+  // tool. A field keeps its keys (the length box's Backspace edits its digits, its Escape drops them),
+  // and so does a dialog over the plan; an armed tape keeps Escape.
+  const drawKeysNow = useRef<{ open: boolean; points: number; remove?: () => void; cancel?: () => void }>({ open: false, points: 0 });
+  useLayoutEffect(() => {
+    drawKeysNow.current = { open: drawOpen, points: outline.length, remove: onRemoveLastVertex, cancel: onCancelDraw };
+  });
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      const cur = drawKeysNow.current;
+      if (!cur.open) return;
+      const svg = svgRef.current;
+      if (isTypingTarget() || keyIsDialogs(e, svg)) return;
+      if (svg && typeof svg.checkVisibility === "function" && !svg.checkVisibility({ visibilityProperty: true })) return;
+      const act = drawKey(e, { typed: false, points: Math.max(cur.points, 1), armed: false });
+      if (act === "removeLast" && cur.remove) cur.remove();
+      else if (act === "dropDrawing" && cur.points > 0 && cur.cancel && !tapeNow.current.on) cur.cancel();
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("keydown", down, true);
+    return () => window.removeEventListener("keydown", down, true);
+  }, []);
 
   // Alignment for host-drawn content. Same references and the same tolerance a dragged corner gets
   // — the graph's nodes and the outline — plus whatever the layer knows about that the canvas
@@ -2480,6 +2539,10 @@ export function PlanCanvas({
           is exactly the one on screen. It goes accent while the angle is locked to a 5° multiple. */}
       {drawAnchor && pending && (
         <>
+          {/* The close a click here makes, along what the drawing started on (spec §2). */}
+          {closeD && (
+            <path d={closeD} className="pointer-events-none text-accent" fill="currentColor" fillOpacity={0.08} stroke="currentColor" strokeWidth={1.5} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
+          )}
           <line
             x1={drawAnchor.x}
             y1={drawAnchor.y}
