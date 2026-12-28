@@ -216,11 +216,12 @@ const BALUSTER_DRUM = { profile: [[0.45, 0], [0.45, 0.03], [0.2, 0.08], [0.28, 0
  *  longer ask for a candle of their own; the recipe's height-filling candles are the default now). */
 const BAROQUE = { candles: { kind: "taper", armShape: "s", drops: "full" }, profile: BALUSTER };
 
-type AuditEntry = Partial<Classified> & { fields?: Record<string, number>; pieces?: PieceLooksDef; lamp?: Record<string, unknown>; candles?: Record<string, unknown>; glass?: Record<string, unknown>; arrangement?: Record<string, unknown> };
+type AuditEntry = Partial<Classified> & { fields?: Record<string, number | string>; pieces?: PieceLooksDef; lamp?: Record<string, unknown>; candles?: Record<string, unknown>; glass?: Record<string, unknown>; arrangement?: Record<string, unknown> };
 const AUDIT: Record<number, AuditEntry> = {
   // A cube pergola (four posts and beams, dressed on site) — a pergola, open on top; as "אחר" it
-  // was a solid block 3 × 3 × 2.6 m the camera stood inside.
-  41807: { category: "pergolas", style: "none", layer: "floor", fields: { postMm: 100 } },
+  // was a solid block 3 × 3 × 2.6 m the camera stood inside. Its posts meet the beams in WHITE
+  // connectors (Ravid's SRV1 note, 2026-12-27 — lib/scene/floor-kinds.ts PERGOLA_CONNECTOR_FIELD).
+  41807: { category: "pergolas", style: "none", layer: "floor", fields: { postMm: 100, connectors: "#F4F2EE" } },
   // A tree of warm-white LEDs — a blossom tree in its warm white; as "אחר" a brown block 3.5 m high.
   15703: { category: "trees", style: "blossom", layer: "floor" },
   // (the crystal-studded balls 15713 / 15715 are in the hard pass below — turned in crystal)

@@ -1391,9 +1391,14 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
             b.parts.push(tagged("trim", sphere(8, vec3(p.x, p.y, h * 0.32), { colour: "#b81c2c", kind: "gloss" })));
           }
         }
-        const splitZ = h * 0.72;
-        b.parts.push(tagged("stem", cyl(12, splitZ, vec3(0, 0, 30), pm, 10, 12)));
         const spanX = R * 0.64;
+        // UNITY's arms are each a PERFECT half circle (Ravid's SRV1 note, 2026-12-27: "the curve is not a
+        // perfect half circle like the real one"): leaving the post straight up, over, and straight down
+        // above the globe — its diameter the post-to-globe span, its top the lamp's top. So the post
+        // rises to the circle's centre line. The Tiffany lanterns keep their scroll arms, as approved.
+        const arcR = spanX / 2;
+        const splitZ = isTiffany ? h * 0.72 : h - arcR;
+        b.parts.push(tagged("stem", cyl(12, isTiffany ? splitZ : splitZ - 30, vec3(0, 0, 30), pm, 10, 12)));
         // The lantern or globe hung from the arm out on side sx.
         const head = (sx: number) => {
           if (isTiffany) {
@@ -1413,27 +1418,25 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
             b.emitters.push({ at: vec3(sx * spanX, 0, gz), radiusMm: gr * 0.9, colour: ENVELOPE.bulb, strength: 0.95 });
           }
         };
+        // A globe's cap top (head's trim, 26 mm tall from h * 0.82 - 6): a half-circle arm drops into it.
+        const capTop = h * 0.82 + 20;
+        const armPoints = (sx: number): Vec3[] => {
+          if (isTiffany) return [vec3(0, 0, splitZ), vec3(sx * spanX * 0.35, 0, h * 0.95), vec3(sx * spanX * 0.82, 0, h * 0.98), vec3(sx * spanX, 0, h * 0.86)];
+          // The half circle, densely sampled so the smoothed tube follows the circle itself.
+          const pts: Vec3[] = [];
+          for (let i = 0; i <= 24; i++) {
+            const a = Math.PI * (1 - i / 24);
+            pts.push(vec3(sx * (arcR + arcR * Math.cos(a)), 0, splitZ + arcR * Math.sin(a)));
+          }
+          // …then straight down into the globe's cap.
+          const drop = splitZ - (capTop - 6);
+          if (drop > 4) for (const f of [0.5, 1]) pts.push(vec3(sx * spanX, 0, splitZ - drop * f));
+          return pts;
+        };
         for (const sx of [-1, 1]) {
           const id = sx < 0 ? "0" : "1";
-          asArm(b, id, () =>
-            b.parts.push(
-              tagged(
-                "arm",
-                tube(
-                  [
-                    vec3(0, 0, splitZ),
-                    vec3(sx * spanX * 0.35, 0, h * 0.95),
-                    vec3(sx * spanX * 0.82, 0, h * 0.98),
-                    vec3(sx * spanX, 0, h * 0.86),
-                  ],
-                  7,
-                  vec3(0, 0, 0),
-                  pm,
-                  { radialSegments: 8, tubularSegments: 18 },
-                ),
-              ),
-            ),
-          );
+          const points = armPoints(sx);
+          asArm(b, id, () => b.parts.push(tagged("arm", tube(points, 7, vec3(0, 0, 0), pm, { radialSegments: 8, tubularSegments: isTiffany ? 18 : 48 }))));
           onArm(b, id, () => head(sx));
         }
         return b;
@@ -1602,15 +1605,21 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const baseTop = shZ * 0.86;
         b.parts.push(tagged("base", cyl(R * 0.56, 18, vec3(0, 0, 0), brassM, R * 0.54, 32)));
         b.parts.push(tagged("stem", cyl(14, shZ + 20, vec3(0, 0, 18), brassM, 14, 12)));
-        // Lower & upper brass collars
-        const rodRingR = R * 0.4;
+        // Lower & upper brass collars. The rod tube is clearly NARROWER than the brass disc it stands on
+        // (Ravid's SRV1 note, 2026-12-27: "the tube body should be smaller than the base" — in the photo
+        // the collars are ~0.64 of the disc's width; at R * 0.4 they were 0.82): the ring at R * 0.3,
+        // its rods scaled with it so the wall of rods keeps its rod-to-gap look.
+        const rodRingR = R * 0.3;
+        const rodR = 6;
         b.parts.push(tagged("trim", cyl(rodRingR + 10, 18, vec3(0, 0, 20), brassM, rodRingR + 10, 32)));
         b.parts.push(tagged("trim", cyl(rodRingR + 10, 18, vec3(0, 0, baseTop - 18), brassM, rodRingR + 10, 32)));
         for (let i = 0; i < 20; i++) {
           const p = polar(rodRingR, i * 18);
-          b.parts.push(tagged("base", cyl(8, baseTop - 36, vec3(p.x, p.y, 38), CRYSTAL_M, 8, 8)));
+          b.parts.push(tagged("base", cyl(rodR, baseTop - 36, vec3(p.x, p.y, 38), CRYSTAL_M, rodR, 8)));
         }
-        const champM: MaterialRef = { ...clothMaterial("#c8b69c"), twoSided: true };
+        // The shade is a REFLECTIVE champagne (the same note: "the lamp colour is more reflective") — a
+        // satin metallic, as the photo's sheen reads, never the matte cloth it was.
+        const champM: MaterialRef = { colour: "#b3a58e", kind: "metal", shine: "satin", twoSided: true };
         b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R, z: shZ }, { r: R * 0.72, z: h }], at: vec3(0, 0, 0), segments: 44, material: champM }));
         b.parts.push(tagged("trim", { shape: "torus", r: R, tube: 4, at: vec3(0, 0, shZ), segments: 44, material: brassM }));
         b.parts.push(tagged("trim", { shape: "torus", r: R * 0.72, tube: 4, at: vec3(0, 0, h), segments: 44, material: brassM }));
@@ -2048,9 +2057,15 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
           }
           b.parts.push(tagged("shade.outside", box(sw, sw, h - 22, vec3(0, 0, 22), glowCloth)));
         } else {
-          b.parts.push(tagged("shade.outside", cyl(R, h - 18, vec3(0, 0, 0), glowCloth, R, 40)));
-          // Thin silver top band
-          b.parts.push(tagged("trim", cyl(R + 1.5, 18, vec3(0, 0, h - 18), chromeM, R + 1.5, 40)));
+          // קאוונטר (Ravid's SRV1 note, 2026-12-27: "the thick line is at the top, and the colours look off
+          // a bit"): a THICK band crowns the column — ~6% of its height in the photo (85 mm of 1.35 m),
+          // a brushed warm-grey metal, never bright chrome — over a cloth that glows a warm cream-amber
+          // rather than near-white.
+          const bandH = Math.round(h * 0.063);
+          const warmGlow: MaterialRef = { colour: "#f4dfb4", kind: "lit" };
+          const bandM: MaterialRef = { colour: "#a39b91", kind: "metal", shine: "satin" };
+          b.parts.push(tagged("shade.outside", cyl(R, h - bandH, vec3(0, 0, 0), warmGlow, R, 40)));
+          b.parts.push(tagged("trim", cyl(R + 1.5, bandH, vec3(0, 0, h - bandH), bandM, R + 1.5, 40)));
         }
         b.emitters.push({ at: vec3(0, 0, h * 0.5), radiusMm: R * 1.4, colour: ENVELOPE.bulb, strength: 1 });
         return b;
