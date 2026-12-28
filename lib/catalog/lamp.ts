@@ -132,7 +132,14 @@ export interface LampBand {
   /** Fraction 0..1 of shade height for band height. */
   h: number;
   colour: string;
+  /** The band's own cloth, drawn in the room only (lib/scene/types.ts ScenePattern): "linen" a woven
+   *  linen / burlap with its slubs and flecks, "floral" a small flower print on the band's colour (Sami
+   *  034 כריסטופר, Ravid SRV1 2026-12-27: "the correct material & pattern"). Absent = the plain band. */
+  pattern?: LampBandPattern;
 }
+
+export type LampBandPattern = "linen" | "floral";
+export const LAMP_BAND_PATTERNS: readonly LampBandPattern[] = ["linen", "floral"];
 
 export interface LampPlinth {
   shape: "round" | "square" | "hex" | "claw";
@@ -266,7 +273,9 @@ export function lampSpecOf(appearance: Pick<MapAppearance, "lamp"> | undefined):
       const z = num(o.z, 0, 1);
       const bh = num(o.h, 0.005, 1);
       const col = hex(o.colour);
-      if (z !== undefined && bh !== undefined && col) bands.push({ z, h: bh, colour: col });
+      // A pattern only from the list (a row may arrive from the editor); anything else is dropped.
+      const pat = LAMP_BAND_PATTERNS.find((p) => p === o.pattern);
+      if (z !== undefined && bh !== undefined && col) bands.push({ z, h: bh, colour: col, ...(pat ? { pattern: pat } : {}) });
     }
     if (bands.length) out.bands = bands;
   }

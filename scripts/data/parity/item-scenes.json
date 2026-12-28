@@ -1289,15 +1289,15 @@
  },
  "sami/15762@s0": {
   "name": "אהיל גליל כריסטופר · פשתן ולבן עם פס כהה",
-  "hash": "12b4bf21d39ff44e743544fe089055c2a42de8d846df66c9555ca55c1e915e10"
+  "hash": "0aee73cb3ef9077a3f575faa0ca3defcc3f3901a8a432ead0dde768160431c2f"
  },
  "sami/15762@s1": {
   "name": "אהיל גליל כריסטופר · שחור",
-  "hash": "0b098378f658587c714922a75534e54292b59df3ca130af5594cf42b19c80301"
+  "hash": "c3bffe1fe5452be91760b67f9120c58a591fa0fe5d8e427bcd6c1f7c80066d69"
  },
  "sami/15762@s2": {
   "name": "אהיל גליל כריסטופר · לבן",
-  "hash": "40784a117d422db9624e14c28ae067fb4cfcd4231ab12fbec930c001aa6b3043"
+  "hash": "01f4e52f9d95a2f6dfeb2a24eafdb5e92bc0ad5e34d447af98cb0f7833d59b9e"
  },
  "sami/15763@s0": {
   "name": "אהיל בד מלבני 1.80 · לבן",
@@ -1465,11 +1465,11 @@
  },
  "sami/16682@s0": {
   "name": "מנורת כלוב מאוורר לינסטרה · נחושת",
-  "hash": "d565838274e3ee16cdf89f4f08dee5ae2560fdb1dd9f4cea31f085204e8cf2dd"
+  "hash": "abc53543dfc272ff47b84313ee00d39b46c5ad9c47b3250aa1e6c5658c90264a"
  },
  "sami/16682@s1": {
   "name": "מנורת כלוב מאוורר לינסטרה · שחור",
-  "hash": "c4ba4a11587fcf4daf3607b650143e80f944c0b63e81bccef553a24253ec5d76"
+  "hash": "813eb1d18678d959471b54bf108f8dd3fb95b1369efdc129f573d6b095ac24dc"
  },
  "sami/16683@s0": {
   "name": "מנורת פנס ימי Sea Lamp · שקוף",
@@ -1669,7 +1669,7 @@
  },
  "sami/16901@s0": {
   "name": "כדור דיסקו מראות 40 ס״מ · כסף מראה",
-  "hash": "75eab5a20796443a551ecad450a10b15e7f1417a12972c42bee5f5fe5a117d3d"
+  "hash": "05b81d9b4a98329a3836a3d42c7091ffa5146d730c599b6fc389c8e7d3ec1e61"
  },
  "sami/16903@s0": {
   "name": "אהיל גליל צר 2 מטר · לבן",
@@ -1749,7 +1749,7 @@
  },
  "sami/16923@s0": {
   "name": "אהיל תוף ענק · לבן",
-  "hash": "13da613cb976785b9f24ac6d169c92f06b4f77611567e55f45fc7c90292f033e"
+  "hash": "b929ea9162b9bea702504d3bf5f3ee3b28644a22f92b2ee838c6a20e06ca5a4f"
  },
  "sami/16924@s0": {
   "name": "מנורת שולחן טרפז · לבן",
@@ -2105,7 +2105,7 @@
  },
  "sami/34983@s0": {
   "name": "אהיל בד קוטור · לבן פס שחור",
-  "hash": "cef07f505e787e39168fcccf64fc848715c06e0218084ecdf01af7e2c05b1c3f"
+  "hash": "d0360866fd3dec1e339c0cc5262de76ecb10acc85236b309b4826bfed40e11ef"
  },
  "sami/34985@s0": {
   "name": "מנורת קשת CANDY CAN – אהיל קש · טבעי (חבל וקש)",
@@ -2265,7 +2265,7 @@
  },
  "sami/38261@s0": {
   "name": "אהיל במבוק STRIP BELL · במבוק טבעי",
-  "hash": "5b73857ac428e4d5e213809179b9b08d2da6b12f9aac7af321fe6e31e02428bb"
+  "hash": "4949d94db699e9105acaabe02e7b5f8bc7838c75c17c4f8373bc1e02d687eb32"
  },
  "sami/38262@s0": {
   "name": "אהיל במבוק STRIP LEVEL · במבוק טבעי",
@@ -2817,7 +2817,7 @@
  },
  "sami/46345@s0": {
   "name": "נברשת פרנזים CALMA שמנת · שמנת",
-  "hash": "c199383e5aea606a9017d0e9dfb1f937f903c6fc73aa491f7f8a98659ee70cc1"
+  "hash": "2b688c39d626c02b2cdb448eabccaa264a60672f97e76742d8e0327089f03fa0"
  },
  "sami/46347@s0": {
   "name": "אהיל לוטוס FLORIST · קנה קלוע טבעי",
