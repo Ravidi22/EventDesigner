@@ -1,6 +1,10 @@
 // npm run check:onboarding — the first steps and the sample (EVE-37), without a database:
 // the sample's drawing stands inside its zones with nothing on top of anything else, its ids are one per
-// business and stable, its date is always ahead, and the steps count as they should.
+// business and stable, its date is always ahead, and the steps count as they should. And the copy guard
+// (EVE-209): what a new business reads first never speaks as one person, to one person, or as a man.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { CHOICE_HINT, CHOICE_LABEL } from "@/lib/auth/kinds";
 import { STANDARD_ITEMS, standardProduct } from "@/lib/catalog/standard/items";
 import { standardProductId } from "@/lib/catalog/standard/id";
 import { orderedNumbering } from "@/lib/design-document/groups";
@@ -99,4 +103,50 @@ assert(progress("supplier", { items: true, publish: true, details: true }).next 
 assert(progress("supplier", { items: true, venue: true }).count === 1, "only this kind's own steps are counted");
 assert(now - newSince(now).getTime() === 60 * 86_400_000, "a business is new for sixty days");
 
-console.log(`check:onboarding ok — ${drawing.tables.length} tables, ${seats} seats, ${drawing.placements.length} items`);
+// ── the copy guard (EVE-209) ──
+// Hebrew word edges: \b is ASCII only. A word with a prefix ("ולחץ") is a word of its own and not caught:
+// the guard names the forms that sound like a person, not every spelling of them.
+const word = (w: string) => new RegExp(`(?<![\u0590-\u05FF])${w}(?![\u0590-\u05FF])`);
+const FIRST_PERSON = ["אני", "שלי", "לי", "אצלי"];
+const SINGULAR_YOU = ["אתה", "שלך", "לך", "תוכל", "הנך", "הינך"];
+const MASCULINE_IMPERATIVE = ["הוסף", "לחץ", "בחר", "צור", "הזן", "שמור", "פתח", "הקלד", "ערוך", "מחק"];
+const voiceFault = (text: string): string | null => {
+  for (const [what, words] of [["the first person", FIRST_PERSON], ["a singular you", SINGULAR_YOU], ["a masculine imperative", MASCULINE_IMPERATIVE]] as const)
+    for (const w of words) if (word(w).test(text)) return `${what} ("${w}")`;
+  return null;
+};
+/** A /welcome option names the business, never the person who runs it. */
+const PERSON_LABEL = /^(בעל|בעלת|מעצב|מעצבת)(?![\u0590-\u05FF])/;
+// The guard catches what it is for, and leaves the plural and the noun alone.
+assert(voiceFault("אני מעצב אירועים") !== null && voiceFault("הקטלוג שלי") !== null && voiceFault("הוסף פריט") !== null && voiceFault("שלך") !== null, "the guard hears one person");
+assert(voiceFault("הוספת פריט") === null && voiceFault("הקטלוג שלכם") === null && voiceFault("נסו שוב.") === null && voiceFault("פותחים…") === null, "…and not the plural or a noun");
+assert(PERSON_LABEL.test("בעל אולם") && PERSON_LABEL.test("מעצבת אירועים") && !PERSON_LABEL.test("סטודיו לעיצוב אירועים"), "a person-shaped label is told from a business");
+
+/** The source with its comments taken out: what is left in Hebrew is copy. */
+const copyOf = (path: string, from?: string, to?: string) => {
+  let src = readFileSync(join(...path.split("/")), "utf8");
+  if (from) {
+    const at = src.indexOf(from);
+    assert(at >= 0, `${path} still has ${from}`);
+    const end = to ? src.indexOf(to, at) : src.length;
+    assert(end > at, `${path}: ${from} ends at ${to}`);
+    src = src.slice(at, end);
+  }
+  return src.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "").replace(/\s\/\/ .*$/gm, "");
+};
+const COPY: [string, string][] = [
+  ...Object.entries(CHOICE_LABEL).map(([k, v]) => [`CHOICE_LABEL.${k}`, v] as [string, string]),
+  ...Object.entries(CHOICE_HINT).map(([k, v]) => [`CHOICE_HINT.${k}`, v] as [string, string]),
+  ["welcome-screen.tsx PLACEHOLDER", copyOf("app/welcome/welcome-screen.tsx", "const PLACEHOLDER", "\n};")],
+  ["welcome-screen.tsx BusinessChooser", copyOf("app/welcome/welcome-screen.tsx", "function BusinessChooser")],
+  ["components/first-steps.tsx", copyOf("components/first-steps.tsx")],
+  ["components/sample-row.tsx", copyOf("components/sample-row.tsx")],
+  ["components/two-step-nudge.tsx", copyOf("components/two-step-nudge.tsx")],
+];
+for (const [where, text] of COPY) {
+  const fault = voiceFault(text);
+  assert(!fault, `${where} speaks in ${fault}`);
+}
+for (const [k, label] of Object.entries(CHOICE_LABEL)) assert(!PERSON_LABEL.test(label), `/welcome option ${k} names the business, not a person ("${label}")`);
+
+console.log(`check:onboarding ok — ${drawing.tables.length} tables, ${seats} seats, ${drawing.placements.length} items, ${COPY.length} pieces of copy heard`);

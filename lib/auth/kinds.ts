@@ -16,24 +16,12 @@ export const HOME_FOR: Record<AccountKind, string> = {
   client: "/client",
 };
 
-/** What each kind is called on screen. Hebrew, and phrased as the person would describe themselves
- *  rather than as the schema names them — nobody thinks of themselves as a "studio account". */
-export const KIND_LABEL: Record<AccountKind, string> = {
-  studio: "מעצב, ספק או אולם",
-  client: "בעל אירוע",
-};
-
 /** The door each kind comes in by — the landing page's entry menu, and the sign-in screen's title
  *  when it was reached through one. ONE sign-in form still serves both (see signIn); this names the
  *  door, it does not check who is at it. */
 export const KIND_ENTRY: Record<AccountKind, string> = {
   studio: "כניסה לספקים",
   client: "כניסה לבעלי אירוע",
-};
-
-export const KIND_HINT: Record<AccountKind, string> = {
-  studio: "אני מעצב אירועים, ספק או בעל אולם - העסק שלי מנוהל כאן.",
-  client: "יש לי אירוע קרוב - אני רוצה לראות את הסקיצה והתוכנית שהמעצב הכין.",
 };
 
 export function isAccountKind(value: unknown): value is AccountKind {
@@ -62,18 +50,23 @@ export const CHOICE_OF: Record<SignupChoice, { kind: AccountKind; orgKind?: OrgK
   client: { kind: "client" },
 };
 
-export const CHOICE_LABEL: Record<SignupChoice, string> = {
-  designer: "מעצב אירועים",
-  supplier: "ספק",
-  venue: "בעל אולם / מתחם אירועים",
-  client: "בעל אירוע",
+/** The three businesses /welcome offers. A client is not one of them: an event owner comes in by
+ *  their designer's invitation, never through sign-up. */
+export type BusinessChoice = Exclude<SignupChoice, "client">;
+
+/** Each option NAMES THE BUSINESS, not the person ("בעל אולם" and "מעצב אירועים" each assume a man),
+ *  and its line says in a few neutral words what the business is. No first person (EVE-209,
+ *  2026-12-28); check:onboarding holds both. */
+export const CHOICE_LABEL: Record<BusinessChoice, string> = {
+  designer: "סטודיו לעיצוב אירועים",
+  supplier: "ספק ציוד לאירועים",
+  venue: "אולם או מתחם אירועים",
 };
 
-export const CHOICE_HINT: Record<SignupChoice, string> = {
-  designer: "אני מעצב אירועים - הקטלוג, המתחמים והאירועים שלי מנוהלים כאן.",
-  supplier: "אני מוכר או משכיר ציוד לאירועים - אני מפרסם קטלוג ומקבל הזמנות ממעצבים.",
-  venue: "יש לי אולם או גן אירועים - היומן, ההזמנות, התפריטים והחשבונות של המקום מנוהלים כאן.",
-  client: "יש לי אירוע קרוב - אני רוצה לראות את הסקיצה והתוכנית שהמעצב הכין.",
+export const CHOICE_HINT: Record<BusinessChoice, string> = {
+  designer: "עיצוב האירוע ללקוח, מהסקיצה ועד יום ההקמה.",
+  supplier: "ציוד שסטודיואים מזמינים, למכירה או להשכרה.",
+  venue: "המקום שבו נערכים האירועים.",
 };
 
 /** Where a studio account lands by its organisation's kind. A supplier has no dashboard: their
