@@ -654,7 +654,7 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   15567: { profile: SLIM_COLUMN_DRUM, lamp: { sides: 4, pleats: true, baseRelief: "spiral", plinth: { shape: "hex", colour: "#C9A24A" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#F4F0E8" }, base: { material: "metal", colour: "#C9A24A" } } },
   34976: { profile: [[0.3, 0], [0.1, 0.06], [0.08, 0.78], [1, 0.8], [0.92, 0.9], [0.62, 0.98], [0.22, 1]], lamp: { glow: true }, pieces: { shade: { material: "rattan", colour: "#C9A86A", open: true }, base: { material: "metal", colour: "#1F1F1F" } } },
   // ── CHANDELIERS & PENDANTS: ALL 60 BESPOKE FORMS ──────────────────────────────────────────────
-  45785: { lamp: { form: "barrel-vault", fringe: { lengthMm: 270, colour: "#7B4024" } } },
+  45785: { lamp: { form: "barrel-vault", fringe: { lengthMm: 270, colour: "#5A2A1C" } } },
   34968: { lamp: { form: "bamboo-canoe" } },
   15763: { lamp: { form: "rect-fabric-box" } },
   15678: { lamp: { form: "rect-fabric-box" } },

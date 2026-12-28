@@ -305,7 +305,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       const vaultH = Math.max(60, H - zc);
       const linenM: MaterialRef = { ...clothMaterial("#dccab2"), twoSided: true };
       const pipeM = clothMaterial("#3a2418");
-      const fringeCol = spec.fringe?.colour ?? "#7b4024";
+      const fringeCol = spec.fringe?.colour ?? "#5a2a1c";
       const fringeM: MaterialRef = { colour: fringeCol, kind: "lit", twoSided: true, pattern: { kind: "fringe", lengthMm: Math.round(fringeLen), tip: { mm: 28, colour: "#c9a46e" } } };
       // Half-cylinder vaulted shell using a smooth 2D grid sheet with rounded ends
       const uN = 20;
@@ -2107,7 +2107,9 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         // the bottom); eight straps down through all of them, every one a FLAT bar ~16 mm wide; and the steel
         // the photo's matte black, so the base reads as black bands with the light between, not gold-lit wire.
         const sides = 8;
-        const matteBlack: MaterialRef = { colour: "#141414", kind: "matte" };
+        // Black steel as METAL, satin: a metal has no diffuse, so the faces turned to the bulb no longer catch
+        // its light and read cream (Wave 2 review 2026-12-28: "make the inner faces of the black straps dark").
+        const matteBlack: MaterialRef = { colour: "#141416", kind: "metal", shine: "satin" };
         const levels: [number, number][] = [[0.25, 0.96], [0.37, 0.49], [0.61, 0.31], [1, 0.185], [0.95, 0.086], [0.6, 0.012]];
         const strap = 8;
         // A strap is a flat bar facing out: a box per segment, laid as a rod is (cage.ts rod — turned to its
@@ -2925,8 +2927,11 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
           return bell[k - 1].r + (bell[k].r - bell[k - 1].r) * t;
         };
         // The glow behind the stones: an opaque lit basket a stone's depth inside them.
-        b.parts.push(tagged("globes", lathe(bell.map((q) => ({ r: Math.max(2, q.r - 9), z: q.z })), vec3(0, 0, 0), { colour: "#eaa850", kind: "lit", twoSided: true }, { segments: 32 })));
-        const stoneM: MaterialRef = { colour: "#ffdc94", kind: "crystal", opacity: 0.9 };
+        b.parts.push(tagged("globes", lathe(bell.map((q) => ({ r: Math.max(2, q.r - 9), z: q.z })), vec3(0, 0, 0), { colour: "#e39a40", kind: "lit", twoSided: true }, { segments: 32 })));
+        // The stones are AMBER GLASS, seen through (Wave 2 review 2026-12-28: "should read as amber glass,
+        // as in the photo, not pale square tiles"): a tinted crystal under SEE_THROUGH is drawn as physical
+        // glass in a product's own room, so the lit basket shows through each stone, deepened to amber.
+        const stoneM: MaterialRef = { colour: "#d98a2b", kind: "crystal", opacity: 0.5 };
         const rowsN = 17;
         const perRow = 64;
         const z0 = H * 0.03;

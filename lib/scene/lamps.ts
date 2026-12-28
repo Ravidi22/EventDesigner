@@ -2296,7 +2296,10 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         };
         const pitch = (Math.PI * (rx + ry)) / 2 / cols;
         const ballR = 0.42 * Math.hypot(pitch / 2, cellH / 2);
-        const ball = (at: Vec3) => b.parts.push(tagged("shade.outside", { shape: "sphere", r: ballR, at, segments: 12, material: CRYSTAL_M }));
+        // The balls are CLEAR glass (Wave 2 review 2026-12-28): a crystal of their own under SEE_THROUGH, drawn as
+        // physical glass in a product's own room — never the shared CRYSTAL_M, the bead every other lamp keeps.
+        const clearBallM: MaterialRef = { ...crystalMaterial(), opacity: 0.4 };
+        const ball = (at: Vec3) => b.parts.push(tagged("shade.outside", { shape: "sphere", r: ballR, at, segments: 12, material: clearBallM }));
         // Diamond wire cells + crystal ball in every diamond cell
         for (let r = 0; r < rows; r++) {
           for (let c = 0; c < cols; c++) {
