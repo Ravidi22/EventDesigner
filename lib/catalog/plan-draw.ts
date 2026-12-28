@@ -429,6 +429,7 @@ export const GLASS_ON_PLAN: Record<keyof GlassSpec, string> = {
   openBottom: "open at the bottom, invisible from above",
   floorZ: "the hollow's floor height; the plan shows no heights",
   wallMm: "the wall's thickness, finer than a plan's line",
+  floorRoundMm: "the inside corner of a closed glass's floor, hidden under its rim from above",
 };
 
 /** The pieces (lib/catalog/pieces.ts PICTURE_PIECES) of the kinds the plan does not colour, and why. */

@@ -313,6 +313,16 @@ const P = {
     [0.44, 0.145], [0.38, 0.165], [0.76, 0.185], [0.8, 0.32], [0.88, 0.62],
     [0.96, 0.88], [1, 1],
   ] as Pf,
+  // VZ399-65 alone (QA cycle 4, Ravid 2026-12-28: "the base should be longer, focus on the curve"),
+  // traced from its photo — foot ⌀179 px = the row's ⌀150, so 1 is the FOOT and the rim is 157/179:
+  // a thin disc, a long concave trumpet flare to a slight waist, a straight stem with a ring under
+  // the body, the body's bottom at a quarter of the height. VZ399-90/-80 keep `bionce`.
+  bionce65: smooth([
+    K(1, 0), K(1, 0.008), [0.9, 0.014], [0.76, 0.022], [0.64, 0.033], [0.56, 0.047], [0.49, 0.062],
+    [0.43, 0.077], [0.39, 0.093], [0.355, 0.11], [0.335, 0.13], [0.34, 0.148], K(0.36, 0.163),
+    K(0.36, 0.217), K(0.42, 0.222), K(0.42, 0.236), [0.55, 0.241], [0.63, 0.245], K(0.655, 0.25),
+    [0.676, 0.32], [0.72, 0.45], [0.78, 0.58], [0.82, 0.71], [0.85, 0.84], [0.87, 0.95], K(0.877, 1),
+  ]),
   coni: [
     [0.7, 0], [0.7, 0.018], [0.42, 0.03], [0.16, 0.045], [0.22, 0.25],
     [0.3, 0.55], [0.38, 0.82], [0.54, 0.9], [0.8, 0.96], [1, 1],
@@ -559,7 +569,24 @@ const CP = {
 
 /** NEW YORK's festoon chains (076, 078): nine 10 mm octagons and a 30 mm pear, ≈147 mm (batch C makes
  *  them eight a cup, long and short in turn). */
-const NY_STRAND = { run: [{ stone: { shape: "octagon" as const, sizeMm: 10 }, count: 9 }], end: { shape: "pear" as const, sizeMm: 30 }, gapMm: 3 };
+/** NEW YORK 5's chains (076, Ravid 2026-12-28: "just the hanging stones are off"), off its own photograph at
+ *  1.135 px/mm: seven 10 mm octagon links and a 30 mm pear, ≈121 mm; every second one short (`shortShare`
+ *  0.86: five links and the pear, ≈95 mm) — the photograph's strands run 91–126 mm. Eight round each
+ *  bobeche, from its rim. */
+const NY_STRAND = { run: [{ stone: { shape: "octagon" as const, sizeMm: 10 }, count: 7 }], end: { shape: "pear" as const, sizeMm: 30 }, gapMm: 3 };
+/** NEW YORK 9's chains (078, Ravid 2026-12-28: "the hanging stones are not like this"), off the photograph
+ *  at 1.667 px/mm: six 9 mm octagon links, a 28 mm pear, two 10 mm octagons and a 30 mm pear, ≈159 mm;
+ *  every second one is short (`shortShare` 0.6: five links and the pear, ≈90 mm). Eight round each
+ *  bobeche, from its rim. */
+const NY9_STRAND = {
+  run: [
+    { stone: { shape: "octagon" as const, sizeMm: 9 }, count: 6 },
+    { stone: { shape: "pear" as const, sizeMm: 28 }, count: 1 },
+    { stone: { shape: "octagon" as const, sizeMm: 10 }, count: 2 },
+  ],
+  end: { shape: "pear" as const, sizeMm: 30 },
+  gapMm: 3,
+};
 
 const CLEAR = "#EEF3F6";
 const clear = (sku: string, material?: MaterialName): ShadeDef => ({
@@ -758,7 +785,7 @@ const crystal = (
 ): ProductDef =>
   vessel({ sku, d, h, profile, style, material: "crystal", look, glass, name });
 
-const cyl = (sku: string, d: number, h: number, name?: string): ProductDef =>
+const cyl = (sku: string, d: number, h: number, name?: string, glass: GlassSpec = { floorZ: 0.05, wallMm: 2.5 }): ProductDef =>
   vessel({
     sku,
     d,
@@ -767,7 +794,7 @@ const cyl = (sku: string, d: number, h: number, name?: string): ProductDef =>
     style: "cylinder",
     material: "glass-clear",
     look: "צילינדר זכוכית שקופה ישר",
-    glass: { floorZ: 0.05, wallMm: 2.5 },
+    glass,
     name,
   });
 
@@ -823,9 +850,15 @@ const RIB = { key: "ribbed", name: "פסים", swatch: CLEAR, material: "glass-c
 const GREY = { key: "grey", name: "אפור", swatch: "#6E7277", material: "glass-tinted" as MaterialName };
 const HONEY = { key: "honey", name: "דבש", swatch: "#C9A15A", material: "glass-tinted" as MaterialName };
 
+/** MIAMI's coloured tapers (075, Ravid 2026-12-28: "keep the colourful candles"), one a cup in the order the
+ *  tiered piece builds them: the lower ring from −60° round by 60° (+y toward the camera: back right, right,
+ *  front right, front left, left, back left), the upper ring the same, then the crown — as photographed:
+ *  low taupe, peach, sage, brick, green, black; high grey-brown (hidden), black, brick, rose, aubergine,
+ *  navy; the crown taupe. */
 const MIAMI_TAPERS = [
-  "#3e5641", "#5c2733", "#b87a74", "#243b55", "#9d8370", "#2f2c2b",
-  "#a68472", "#2f2c2b", "#7a3040", "#c49a89", "#4f6d5a", "#6e5c55", "#c89d7c",
+  "#a68472", "#c89d7c", "#8a9486", "#7a3040", "#3e5641", "#2f2c2b",
+  "#6e5c55", "#2f2c2b", "#7a3040", "#b87a74", "#5c2733", "#243b55",
+  "#9d8370",
 ];
 
 const products: ProductDef[] = [
@@ -987,6 +1020,11 @@ const products: ProductDef[] = [
       guardDiameterMm: 72,
       guardHeightMm: 195,
       drops: "full",
+      // The cut pan under each cup is ⌀ 90 in the photograph, its chains hung from its rim, long and
+      // short in turn, eight a pan (Ravid, 2026-12-28).
+      bobecheMm: 90,
+      dropsPer: 8,
+      shortShare: 0.6,
       armShape: "curve",
       bobeche: true,
       stemShare: 0.77,
@@ -999,7 +1037,7 @@ const products: ProductDef[] = [
     forms: {
       // Out of the hub over a hump, down into a deep dip below it, up to the cup (both tiers, scaled).
       arms: armForm(170, 67.5, [[22, 12], [43, 33], [60, 30], [85, 9], [105, -22], [122, -39], [140, -38], [155, -28], [166, -10], [170, 10], [170, 33]], [16, 14]),
-      drops: { strand: NY_STRAND },
+      drops: { strand: NY9_STRAND },
     },
   }),
   candelabrum({
@@ -1037,6 +1075,11 @@ const products: ProductDef[] = [
       guardDiameterMm: 84,
       guardHeightMm: 218,
       drops: "full",
+      // The cut pan under each cup is ⌀ ~105 in the photograph, its chains hung from its rim, long and
+      // short in turn, eight a pan (Ravid, 2026-12-28).
+      bobecheMm: 106,
+      dropsPer: 8,
+      shortShare: 0.86,
       armShape: "curve",
       bobeche: true,
       stemShare: 0.725,
@@ -1069,9 +1112,10 @@ const products: ProductDef[] = [
     },
     profile: CP.queensStem,
     forms: {
-      // A full S-scroll: up out of the hub over a hump, down, the bottom curl looping back toward the
-      // column in a closed loop (Ravid, 2026-12-26), then out and up through the knop to the cup.
-      arms: armForm(186, 89, [[22, 14], [40, 38], [70, 51], [89, 36], [101, 10], [112, -4], [120, -16], [126, -30], [122, -44], [108, -50], [94, -42], [92, -28], [100, -16], [116, -11], [134, -17], [156, -20], [174, -6], [183, 22]], [15, 13]),
+      // One plain S (Ravid, 2026-12-28: "the arm should be a simple S shape" — no loop at its foot): up out
+      // of the hub over a hump, down into one dip under it, up through the knop to the cup. Off the
+      // photograph (~0.95 px/mm): the hump's top 61 mm out and 51 up, the dip's bottom 133 out and 28 under.
+      arms: armForm(186, 89, [[22, 14], [40, 38], [61, 51], [80, 42], [96, 16], [114, -12], [133, -28], [155, -27], [173, -10], [184, 20]], [15, 13]),
     },
   }),
   candelabrum({
@@ -1317,8 +1361,8 @@ const products: ProductDef[] = [
   crystal("VZ399-80", 150, 800, P.bionce, "trumpet", "ואזה bionce — צינור מחורץ על רגל פעמון", {
     relief: "ribbed", count: 20, depthMm: 2.8, zMin: 0.19, zMax: 0.99, floorZ: 0.19, wallMm: 3.0,
   }),
-  crystal("VZ399-65", 150, 650, P.bionce, "trumpet", "ואזה bionce — צינור מחורץ על רגל פעמון", {
-    relief: "ribbed", count: 20, depthMm: 2.8, zMin: 0.19, zMax: 0.99, floorZ: 0.19, wallMm: 3.0,
+  crystal("VZ399-65", 150, 650, P.bionce65, "trumpet", "ואזה bionce — צינור מחורץ על רגל פעמון", {
+    relief: "ribbed", count: 20, depthMm: 2.8, zMin: 0.255, zMax: 0.99, floorZ: 0.255, wallMm: 3.0,
   }),
   vessel({
     sku: "VZ1088-100",
@@ -1400,7 +1444,9 @@ const products: ProductDef[] = [
   cyl("vz841-50", 150, 500),
   cyl("vz841-40", 150, 400),
   cyl("vz841-30", 150, 300),
-  cyl("vz841-20", 150, 200),
+  // Its heavy pressed base as photographed, ~14 mm, the inside rounding down onto it (Ravid, 2026-12-28:
+  // "the bottom should be closed").
+  cyl("vz841-20", 150, 200, undefined, { floorZ: 0.07, wallMm: 2.5, floorRoundMm: 8 }),
 
   // ── hurricanes (open BOTH ends — thin glass wall, no base slab!) ──────────────────────────
   hurricane("YZ100-5-30", 50, 300, [
@@ -1441,11 +1487,13 @@ const products: ProductDef[] = [
     name: "צילינדר זכוכית לפמוט MIAMI",
     d: 50,
     h: 300,
-    profile: P.openCylinder,
+    // Closed, its thick base as photographed (Ravid, 2026-12-26 "closed"; 2026-12-28 "the bottom should be
+    // closed"): ~7 mm, the inside rounding down onto it.
+    profile: P.cylinder,
     style: "cylinder",
     material: "glass-clear",
-    look: "צילינדר זכוכית צר פתוח משני הצדדים — חלף לפמוט MIAMI",
-    glass: { openBottom: true, wallMm: 2.0 },
+    look: "צילינדר זכוכית צר עם תחתית סגורה עבה — חלף לפמוט MIAMI",
+    glass: { floorZ: 0.023, wallMm: 2.0, floorRoundMm: 5 },
     gaps: ["sizes-estimated"],
   }),
 ];
