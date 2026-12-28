@@ -107,6 +107,8 @@ export function patternRepeat(p: PatternIn): { wMm: number; hMm: number } {
       return { wMm: WEAVE_REPEAT_MM[p.kind], hMm: WEAVE_REPEAT_MM[p.kind] };
     case "lattice":
       return { wMm: LATTICE_REPEAT_MM, hMm: LATTICE_REPEAT_MM };
+    case "pierced":
+      return { wMm: p.pitchMm, hMm: p.pitchMm };
     case "twill":
       return { wMm: twillSpan(p), hMm: p.rowMm * TWILL_PERIOD };
     case "linen":

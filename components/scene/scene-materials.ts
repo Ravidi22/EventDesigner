@@ -71,9 +71,45 @@ function cutOut(mat: MeshStandardMaterial): void {
   mat.blendDstAlpha = OneMinusSrcAlphaFactor;
 }
 
-/** A surface woven in CANE (MaterialRef.pattern kind "cane"): drawn with clear holes and cut out. */
-function isCane(ref: MaterialRef): boolean {
-  return ref.pattern?.kind === "cane";
+/** A pierced sheet's GLOW (PiercedPattern.glow): black, its holes in the glow's colour, at the cut
+ *  map's own repeat. It is the sheet's emissive map. Close up, the holes are cut out and its light is
+ *  never drawn, because the core behind them shows. From far off the mip levels average the holes
+ *  into a warm speck over the metal: the lit lantern the photograph shows from across the room. */
+function piercedGlowTexture(p: Extract<PatternIn, { kind: "pierced" }>, glow: string): CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const { wMm: w, hMm: h } = patternRepeat(p);
+  if (!(w > 0 && h > 0)) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = SIZE;
+  canvas.height = SIZE;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  mmSpace(ctx, w, h);
+  ctx.fillStyle = "#000000";
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = glow;
+  for (const [hx, hy] of [[w / 2, h / 2], [0, 0], [w, 0], [0, h], [w, h]]) {
+    ctx.beginPath();
+    ctx.arc(hx, hy, p.holeMm / 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const t = new CanvasTexture(canvas);
+  t.colorSpace = SRGBColorSpace;
+  t.wrapS = RepeatWrapping;
+  t.wrapT = RepeatWrapping;
+  t.repeat.set(MM_PER_M / w, MM_PER_M / h);
+  return t;
+}
+
+/** How bright a pierced sheet's glow (`piercedGlowTexture`) burns. The mip levels average it in linear
+ *  light: at 1.6 (Sami 34988, W1c) a lantern seen across the room glowed flat cream all over and hid
+ *  its metal and motifs. At 0.8 over holes a fifth of the sheet, it is a warm sheen over the dark bronze. */
+const PIERCED_GLOW = 0.8;
+
+/** A surface SEEN THROUGH — woven in CANE or PIERCED metal (MaterialRef.pattern kind "cane",
+ *  "pierced"): drawn with clear holes and cut out. */
+function isSeenThrough(ref: MaterialRef): boolean {
+  return ref.pattern?.kind === "cane" || ref.pattern?.kind === "pierced";
 }
 
 // The mix moved to lib/scene/pattern.ts, beside the pattern colours it darkens (ruling R13).
@@ -473,7 +509,7 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       // read the old dark-ground print as a flat opaque pattern). Strands in the surface's colour,
       // the strand pairs and diagonals hinted in its darker second colour, and an octagonal HOLE on
       // a 12 mm grid, cleared to nothing with a darker rim round it; the material cuts the clear
-      // texels out (`cutOut`, `isCane`). The holes are under a third of the repeat, so where a mip
+      // texels out (`cutOut`, `isSeenThrough`). The holes are under a third of the repeat, so where a mip
       // level averages them away the cane reads solid, never gone (alphaTest 0.5).
       const second = weaveSecond(p, base);
       ctx.strokeStyle = tint(second, base, 0.55);
@@ -504,6 +540,21 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
           ctx.fill();
           ctx.globalCompositeOperation = "source-over";
         }
+      break;
+    }
+    case "pierced": {
+      // Pierced metal (Sami 34988): the sheet in the surface's colour, a round hole in the middle of
+      // the repeat and a quarter of one at each corner (rows staggered by half a pitch), each CLEARED
+      // to nothing and cut out (`cutOut`, `isSeenThrough`): what is behind shows through the holes.
+      // The holes stay under half the repeat, so where a mip level averages them away the sheet reads
+      // solid, never gone (alphaTest 0.5, smoothed by alpha to coverage).
+      ctx.globalCompositeOperation = "destination-out";
+      for (const [hx, hy] of [[w / 2, h / 2], [0, 0], [w, 0], [0, h], [w, h]]) {
+        ctx.beginPath();
+        ctx.arc(hx, hy, p.holeMm / 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = "source-over";
       break;
     }
     case "lattice": {
@@ -1884,7 +1935,7 @@ export class MaterialCache {
     // closed slab, so its front faces alone show ONE layer from either side; drawn two-sided, its
     // far face's holes lay over the near one's in a moiré (tuning, Kiss 020). A single sheet of
     // cane (a shade) says `twoSided` itself.
-    if (map && isCane(ref)) cutOut(mat);
+    if (map && isSeenThrough(ref)) cutOut(mat);
     // A fringe's gaps and ragged hem are its alpha map's black (fringeTextures), and a fringe is SHEER
     // (wave 1b 2026-12-28, Ravid: "more see-through + the bulb inside"): cut out with no threshold, so
     // its coverage IS its alpha — every strand up close, and from across the room, where the strands
@@ -1895,6 +1946,17 @@ export class MaterialCache {
         mat.alphaMap = alpha;
         cutOut(mat);
         mat.alphaTest = 0;
+      }
+    }
+    // Pierced metal's holes glow in the light behind them (PiercedPattern.glow).
+    if (map && ref.pattern?.kind === "pierced" && ref.pattern.glow) {
+      const key = `pierced-glow:${JSON.stringify(ref.pattern)}`;
+      const glow = this.textures.get(key) ?? piercedGlowTexture(ref.pattern, ref.pattern.glow);
+      if (glow) {
+        this.textures.set(key, glow);
+        mat.emissive.set("#ffffff");
+        mat.emissiveMap = glow;
+        mat.emissiveIntensity = PIERCED_GLOW;
       }
     }
     // A lit shade's colour as it now stands (white under a map) is what the mood's albedo scales.

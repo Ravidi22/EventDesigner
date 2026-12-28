@@ -790,7 +790,9 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         for (let i = 0; i < n; i++) {
           const frac = Math.sqrt((i + 0.5) / n);
           const p = polar(R * 0.88 * frac, i * 137.508);
-          const tLen = H * (0.58 + 0.36 * (((i * 7) % 5) / 4));
+          // One length for every tube, the flame bulbs in one level (Ravid's W1 note, 2026-12-28: "should
+          // be the same height" — the staggered lengths were not the product).
+          const tLen = H * 0.9;
           const tz = H - 22 - tLen;
           b.parts.push(tagged("globes", cyl(14, tLen, vec3(p.x, p.y, tz), tubeM, 14, 10)));
           b.parts.push(tagged("bulb", lathe([{ r: 4, z: 0 }, { r: 12, z: 22 }, { r: 9, z: 48 }, { r: 1, z: 62 }], vec3(p.x, p.y, tz - 62), WARM_GLOW, { segments: 8 })));
@@ -1318,21 +1320,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       // 16691 single white Victorian street lantern / 16693 trio on ornate S-scroll horizontal bar
       const whiteMetal: MaterialRef = { colour: "#f2f0ec", kind: "gloss" };
       if (variant === "trio") {
-        const L = Math.max(W, 840);
-        const barZ = H * 0.78;
-        const headR = clamp(D * 0.44, 110, 145);
-        const headH = barZ - 20;
-        // Horizontal scrolled Victorian bar with end urn finials & S-scroll cresting
-        b.parts.push(tagged("frame", box(L, 26, 26, vec3(0, 0, barZ), whiteMetal)));
-        for (const sx of [-1, 1]) {
-          b.parts.push(tagged("frame", lathe([{ r: 16, z: 0 }, { r: 24, z: 26 }, { r: 8, z: 54 }], vec3(sx * (L / 2 + 6), 0, barZ), whiteMetal, { segments: 12 })));
-          b.parts.push(tagged("frame", tubePart([vec3(sx * L * 0.12, 0, barZ + 24), vec3(sx * L * 0.28, 0, barZ + 88), vec3(sx * L * 0.42, 0, barZ + 24)], 7, vec3(0, 0, 0), whiteMetal)));
-        }
-        b.parts.push(tagged("crown", lathe([{ r: 24, z: 0 }, { r: 34, z: 42 }, { r: 10, z: 95 }], vec3(0, 0, barZ + 24), whiteMetal, { segments: 14 })));
-        for (const hx of [-L * 0.36, 0, L * 0.36]) {
-          addVictorianHead(b, hx, 0, 0, headR, headH, whiteMetal);
-          b.parts.push(tagged("chain", cyl(5, Math.max(40, topWithChain - (barZ + 26)), vec3(hx, 0, barZ + 26), whiteMetal, 5, 8)));
-        }
+        victorianStarTrio(b, W, H, topWithChain, whiteMetal);
         return b;
       }
       addVictorianHead(b, 0, 0, 0, R, H * 0.94, whiteMetal);
@@ -1450,7 +1438,9 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         const n = Math.max(8, Math.round(ctx.count) || 15);
         for (let i = 0; i < n; i++) {
           const x = -L * 0.46 + (i / (n - 1)) * (L * 0.92);
-          const drop = H * (0.45 + 0.42 * (((i * 7) % 5) / 4));
+          // Every cable one length: the bulbs hang at ONE height, in one straight line under the bar
+          // (Ravid's W1 note, 2026-12-28: "should be the same height and in one line").
+          const drop = H * 0.8;
           b.parts.push(tagged("chain", cyl(3, drop, vec3(x, 0, barZ - drop), BLACK_M, 3, 6)));
           addEdisonBulb(b, x, 0, barZ - drop, 48, BLACK_M, true);
         }
@@ -1737,8 +1727,6 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       // 34974 סהרון במבוק — Open 180° half-ring (crescent 4.7m x 2.35m) hanging thick knotted natural bamboo poles + bare Edison bulbs
       const arcR = W / 2;
       const topZ = H * 0.95;
-      const poleM = materialRefOf("wood", "#c69e5d");
-      const nodeM = materialRefOf("wood", "#8c6530");
       // Open half-ring arc tube (-90° to +90° shifted so it sits cleanly inside W x D)
       const arcPts: Vec3[] = [];
       for (let i = 0; i <= 24; i++) {
@@ -1746,26 +1734,27 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         arcPts.push(vec3(Math.cos(a) * arcR, Math.sin(a) * D - D * 0.5, topZ));
       }
       b.parts.push(tagged("frame", tubePart(arcPts, 18, vec3(0, 0, 0), BRONZE_M, { radialSegments: 8, tubularSegments: 32 })));
-      // 42 thick knotted bamboo poles hanging along the open crescent arc
+      // 42 bamboo canes hanging along the open crescent arc, every one the same length on its short wire,
+      // their feet in one level (Ravid's W1 note, 2026-12-28: "its במבוק we should add, should be the
+      // same height"): a cane is bamboo — a satin straw-gold culm, a raised ridge at every node — never
+      // the plank-textured wood cylinder it was (bambooCane).
       const nPoles = 42;
+      const wireMm = 70;
+      const caneLen = H * 0.82;
       for (let i = 0; i < nPoles; i++) {
         const a = (i / (nPoles - 1)) * Math.PI;
         const px = Math.cos(a) * arcR;
         const py = Math.sin(a) * D - D * 0.5;
-        const pLen = H * (0.72 + 0.22 * (((i * 5) % 4) / 3));
-        const pR = 28 + (i % 3) * 5;
-        b.parts.push(tagged("crystal", cyl(pR, pLen, vec3(px, py, topZ - pLen), poleM, pR * 0.94, 10)));
-        // Bamboo node rings
-        for (const nf of [0.25, 0.55, 0.82]) {
-          b.parts.push(tagged("crystal", torus(pR + 2, 4, vec3(px, py, topZ - pLen * nf), nodeM, { segments: 10 })));
-        }
+        const pR = 28 + (i % 3) * 4;
+        b.parts.push(tagged("chain", cyl(2, wireMm, vec3(px, py, topZ - wireMm), BLACK_M, 2, 4)));
+        bambooCane(b, px, py, topZ - wireMm, caneLen, pR, i);
       }
-      // 12 bare Edison bulbs on cords nestled along the crescent
+      // 12 bare Edison bulbs on cords between the canes, all at one height in the canes' upper third
       for (let i = 0; i < 12; i++) {
         const a = ((i + 0.5) / 12) * Math.PI;
         const px = Math.cos(a) * (arcR * 0.92);
         const py = Math.sin(a) * (D * 0.92) - D * 0.46;
-        const drop = H * (0.32 + 0.42 * (((i * 7) % 4) / 3));
+        const drop = H * 0.3;
         b.parts.push(tagged("chain", cyl(3, drop, vec3(px, py, topZ - drop), BLACK_M, 3, 5)));
         addEdisonBulb(b, px, py, topZ - drop, 46, BLACK_M, true);
       }
@@ -1882,9 +1871,9 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
             const fy = (iy / (rowsN - 1)) * 2 - 1;
             const px = fx * (W * 0.45);
             const py = fy * (D * 0.44);
-            // Boat/keel profile: deepest in middle, shallower toward ends & sides
-            const keel = Math.max(0.18, (1 - fx * fx * 0.7) * (1 - fy * fy * 0.55));
-            const drop = H * (0.22 + 0.64 * keel);
+            // Every bulb at ONE height (Ravid's W1 note, 2026-12-28: "should be at the same height") —
+            // the keel of longer cords down the middle was the classification's reading, not the photo's.
+            const drop = H * 0.86;
             b.parts.push(tagged("chain", cyl(2.2, drop, vec3(px, py, topZ - drop), BLACK_M, 2.2, 5)));
             addEdisonBulb(b, px, py, topZ - drop, 28, BLACK_M, false);
           }
@@ -3485,9 +3474,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       }
       if (variant === "whisky-decanter") {
         // 17236 — Tall water-clear cut-crystal whisky decanter with diamond/hobnail cuts + gold socket + braided brown cord
-        const decProf = [{ r: R * 0.78, z: 0 }, { r: R, z: H * 0.12 }, { r: R * 0.96, z: H * 0.54 }, { r: R * 0.36, z: H * 0.68 }, { r: R * 0.34, z: H * 0.94 }, { r: R * 0.46, z: H }];
-        b.parts.push(tagged("globes", lathe(decProf, vec3(0, 0, 0), CRYSTAL, { segments: 24, relief: { kind: "cut", count: 16, depthMm: 4 } })));
-        addEdisonBulb(b, 0, 0, H * 0.74, clamp(R * 0.45, 20, 32), GOLD_M, false);
+        whiskyBottle(b, R, H, ctx.resolved?.variant?.name ?? "");
         addChain(b, H, ctx.chainMm, BRONZE_M, 3.5);
         return b;
       }
@@ -3594,19 +3581,18 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       const isQuattro = variant === "quattro" || (ctx.count ?? 3) >= 4;
       const warmCream: MaterialRef = { colour: "#faecd4", kind: "lit" };
       const canopyZ = H - 22;
+      if (!isQuattro) {
+        trioOfTiltedShades(b, R, H, canopyZ, warmCream);
+        addChain(b, H, ctx.chainMm, BLACK_M, 4);
+        return b;
+      }
       b.parts.push(tagged("crown", cyl(R * 0.28, 22, vec3(0, 0, canopyZ), BLACK_M, R * 0.28, 20)));
-      const specs: [number, number, number, number, number][] = isQuattro
-        ? [
-            [-R * 0.38, -R * 0.18, H * 0.18, R * 0.42, H * 0.56],
-            [R * 0.34, -R * 0.24, H * 0.04, R * 0.46, H * 0.62],
-            [-R * 0.22, R * 0.32, H * 0.28, R * 0.38, H * 0.5],
-            [R * 0.28, R * 0.26, H * 0.14, R * 0.4, H * 0.54],
-          ]
-        : [
-            [-R * 0.42, 0, H * 0.2, R * 0.42, H * 0.54],
-            [0, R * 0.08, 0, R * 0.5, H * 0.64],
-            [R * 0.42, -R * 0.06, H * 0.22, R * 0.42, H * 0.52],
-          ];
+      const specs: [number, number, number, number, number][] = [
+        [-R * 0.38, -R * 0.18, H * 0.18, R * 0.42, H * 0.56],
+        [R * 0.34, -R * 0.24, H * 0.04, R * 0.46, H * 0.62],
+        [-R * 0.22, R * 0.32, H * 0.28, R * 0.38, H * 0.5],
+        [R * 0.28, R * 0.26, H * 0.14, R * 0.4, H * 0.54],
+      ];
       for (const [cx, cy, cz, sr, sh] of specs) {
         // Steep cone (top ~50% of bottom)
         b.parts.push(tagged("globes", lathe([{ r: sr, z: 0 }, { r: sr * 0.5, z: sh }], vec3(cx, cy, cz), warmCream, { segments: 32 })));
@@ -3654,4 +3640,290 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
     default:
       return null;
   }
+}
+
+// ── Fix wave 1 of 2026-12-28 (Ravid's review notes, F3: counts, heights and layout) ──────────────────
+
+/** 17236 בקבוק ויסקי's three bottles (Ravid's W1 answer, 2026-12-28: option b, "those are 3 different
+ *  shapes"): one bottle per piece, its SHADE the bottle the designer picks — the supplier's photograph
+ *  labels them A, B, C with their sizes, and the row's look names them "קנקן עגול, מרובע, טיפה". Each
+ *  traced off that photograph, in cm (radius, height from its foot), at the row's 13 × 25 cm scaled
+ *  to the piece's own size; its top always at the cord, so a shorter bottle hangs as high:
+ *  - "טיפה" (A, 13 × 21): a bell carafe, widest just above its foot, drawn in to a long narrow neck
+ *    and a flared lip;
+ *  - "מרובע" (B, 10 wide): a SQUARE bottle, a cut-crystal box to three quarters of its height
+ *    (`squareCutBody`), a domed shoulder, a short neck and lip, its socket hanging into mid-body. The photograph's figure says 25 cm tall, its own outline 2 : 1 — traced as drawn,
+ *    20 cm;
+ *  - "קנקן עגול" (C, 10 × 20): a round decanter, a straight drum to half its height, a rounded shoulder,
+ *    a ringed neck and lip.
+ *  Any other shade name (the row's old שקוף) is the טיפה. All three in the same cut crystal, a gold
+ *  socket inside at the neck. */
+const WHISKY_BOTTLES: Record<"drop" | "square" | "round", { body: [number, number][]; neckZ: number; square?: { side: number; h: number } }> = {
+  drop: { body: [[5.6, 0], [6.3, 0.8], [6.5, 2.5], [6.2, 4.5], [5.2, 6.5], [3.6, 8.5], [2.3, 10.3], [1.7, 12.5], [1.6, 17], [1.9, 19.5], [2.5, 20.6], [2.4, 21]], neckZ: 10.3 },
+  // The square one's socket hangs from its shoulder (15 cm) into the middle of the box, as photographed.
+  square: { body: [[5, 15], [4.4, 16.6], [2.8, 18], [1.8, 18.7], [1.8, 19.5], [2.3, 19.8], [2.2, 20.2]], neckZ: 15, square: { side: 10, h: 15 } },
+  round: { body: [[4.7, 0], [5, 0.6], [5, 9], [4.8, 10.5], [4, 12], [2.6, 13.4], [1.8, 14.2], [1.6, 15.5], [2, 16.5], [1.6, 17.5], [1.7, 19], [2.3, 19.6], [2.2, 20]], neckZ: 13.4 },
+};
+
+/** Which of the three bottles a shade is, by its name. */
+const whiskyBottleOf = (shade: string): keyof typeof WHISKY_BOTTLES => (shade.includes("מרובע") ? "square" : shade.includes("עגול") ? "round" : "drop");
+
+function whiskyBottle(b: ItemBuild, R: number, H: number, shade: string): void {
+  const bottle = WHISKY_BOTTLES[whiskyBottleOf(shade)];
+  // The row is 13 cm across and 25 cm tall: a cm of the photograph is R / 6.5 mm across, H / 25 mm up.
+  const kx = R / 6.5;
+  const kz = H / 25;
+  const top = bottle.body[bottle.body.length - 1][1];
+  const z0 = H - top * kz;
+  const cut = { kind: "cut" as const, count: 16, depthMm: 4 };
+  if (bottle.square) {
+    const side = bottle.square.side * kx;
+    squareCutBody(b, side, bottle.square.h * kz, z0, bottle.body[0][0] * kx);
+  }
+  b.parts.push(tagged("globes", lathe(bottle.body.map(([r, z]) => ({ r: r * kx, z: z * kz })), vec3(0, 0, z0), CRYSTAL, { segments: 24, relief: cut })));
+  addEdisonBulb(b, 0, 0, z0 + (bottle.neckZ + 2) * kz, clamp(R * 0.45, 20, 32), GOLD_M, false);
+}
+
+/** The square whisky bottle's body (17236 מרובע, photograph B): four faces of cut crystal, `side` square
+ *  and `h` tall from `z0`, its corners chamfered. Each face as photographed: a band of diamond cuts
+ *  round the foot (its lowest 0.3), a FAN of 13 cut rays opening from just above the foot's middle over
+ *  150° and up to 0.62 of the box, and plain glass above it; then a top closing the square onto the
+ *  shoulder's round foot (`shoulderR`); open underneath, as the round bottles' lathes are. A box cannot be
+ *  cut (its flat faces read milky-white in the room, W1d), so each face is a sheet whose points are
+ *  pressed in and out. A sheet is drawn from both its faces, so the far wall's inside shows through the
+ *  near one: each is half as opaque as the round bottles' one-sided crystal, so the two read as one. */
+function squareCutBody(b: ItemBuild, side: number, h: number, z0: number, shoulderR: number): void {
+  const half = side / 2;
+  const chamfer = Math.min(6, half * 0.12);
+  const depth = 4;
+  const cell = 12;
+  const across = 36;
+  const rowsN = Math.max(12, Math.round(h / 3));
+  const fanZ = h * 0.12;
+  const fanR = h * 0.62;
+  const fanHalf = rad(75);
+  const rays = 13;
+  const frac = (v: number) => v - Math.floor(v);
+  /** How far a face's point (s across from its middle, z up from the foot) is pressed out, mm. */
+  const press = (sx: number, z: number): number => {
+    const edge = Math.min(1, Math.max(0, (half - chamfer - Math.abs(sx)) / 6));
+    let d = 0;
+    if (z < h * 0.3) {
+      const u = sx / cell;
+      const v = z / cell;
+      const a = frac(u + v) - 0.5;
+      const c = frac(u - v) - 0.5;
+      d = depth * (1 - 2 * Math.max(Math.abs(a), Math.abs(c)));
+    }
+    const dz = z - fanZ;
+    const rr = Math.hypot(sx, dz);
+    const th = Math.atan2(sx, dz);
+    if (dz > 0 && rr < fanR && Math.abs(th) < fanHalf) {
+      const t = ((th + fanHalf) / (2 * fanHalf)) * rays;
+      const fade = Math.min(1, rr / 10) * Math.min(1, (fanR - rr) / 12);
+      d = Math.max(d * (1 - fade), depth * (1 - 2 * Math.abs(frac(t) - 0.5)) * fade);
+    }
+    return d * edge;
+  };
+  // One ring of the four faces at height z, pressed: face k's outward normal at 90k°, its points from
+  // its right corner's chamfer to its left's; the ring closes on its first point.
+  const ring = (z: number, pressed = true): Vec3[] => {
+    const pts: Vec3[] = [];
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2;
+      const nx = Math.cos(a);
+      const ny = Math.sin(a);
+      for (let i = 0; i < across; i++) {
+        const sx = -(half - chamfer) + ((2 * (half - chamfer)) * i) / (across - 1);
+        const out = half + (pressed ? press(sx, z) : 0);
+        pts.push(vec3(nx * out - ny * sx, ny * out + nx * sx, z0 + z));
+      }
+    }
+    pts.push(pts[0]);
+    return pts;
+  };
+  const glass: MaterialRef = { ...CRYSTAL, opacity: 1 - Math.sqrt(1 - (CRYSTAL.opacity ?? 0.78)) };
+  const rows = Array.from({ length: rowsN + 1 }, (_, j) => ring((h * j) / rowsN));
+  b.parts.push(tagged("globes", { shape: "sheet", rows, at: vec3(0, 0, 0), material: glass }));
+  // Its top, from the square's rim to the shoulder's round foot.
+  const rim = ring(h, false);
+  const onCircle = rim.map((q) => {
+    const r = Math.hypot(q.x, q.y) || 1;
+    return vec3((q.x / r) * shoulderR, (q.y / r) * shoulderR, q.z);
+  });
+  b.parts.push(tagged("globes", { shape: "sheet", rows: [rim, onCircle], at: vec3(0, 0, 0), material: glass }));
+}
+
+/** 16909 אשכול אהילי בד טריו — Ravid's W1 notes (2026-12-28): "should be 3 together but not in each other
+ *  — it is with angle", then "make them touch but not collide". Three tapered cloth shades in a triangle
+ *  round the cord, each hung from its top and LEANING OUT of the cluster as the photograph's side shades
+ *  splay; the front one (+y) hangs a little lower. They TOUCH: each shade's distance from the cord is
+ *  solved (`trioTouching`) so that the two back shades meet each other and the front one meets both,
+ *  TRIO_CLEAR_MM apart at the closest, so their wire rims (2 + 3 mm proud) meet and the cloth never
+ *  passes through. A lathe cannot lean, so each shade is a sheet: a cone's rows of points turned about
+ *  its top. */
+function trioOfTiltedShades(b: ItemBuild, R: number, H: number, canopyZ: number, mat: MaterialRef): void {
+  const sr = R * 0.37;
+  const topR = sr * 0.72;
+  const sh = H * 0.72;
+  const lean = rad(11);
+  const shadeM: MaterialRef = { ...mat, twoSided: true };
+  b.parts.push(tagged("crown", cyl(R * 0.16, 22, vec3(0, 0, canopyZ), BLACK_M, R * 0.16, 20)));
+  const cone = { sr, topR, sh, lean };
+  const front = { deg: 90, lift: 0 };
+  const back = { deg: 210, lift: H * 0.12 };
+  const back2 = { deg: 330, lift: H * 0.12 };
+  // The two back shades meet each other, then the front one meets them.
+  const rhoBack = trioTouching(cone, (rho) => [{ ...back, rho }, { ...back2, rho }], R * 2);
+  const rhoFront = trioTouching(cone, (rho) => [{ ...front, rho }, { ...back, rho: rhoBack }], R * 2);
+  const shades = [{ ...front, rho: rhoFront }, { ...back, rho: rhoBack }, { ...back2, rho: rhoBack }];
+  const uN = 40;
+  const vN = 6;
+  for (const s of shades) {
+    const place = trioPlace(cone, s);
+    const ring = (t: number, grow = 0): Vec3[] => Array.from({ length: uN + 1 }, (_, u) => place(sr + (topR - sr) * t + grow, (u / uN) * Math.PI * 2, -sh * (1 - t)));
+    const rows = Array.from({ length: vN + 1 }, (_, v) => ring(v / vN));
+    b.parts.push(tagged("globes", { shape: "sheet", rows, at: vec3(0, 0, 0), material: shadeM }));
+    // Its two wire rims, white as the shade's piping
+    for (const t of [0, 1]) b.parts.push(tagged("frame", tubePart(ring(t, 2).slice(0, uN), 3, vec3(0, 0, 0), WHITE_M, { closed: true, radialSegments: 5, tubularSegments: uN })));
+    b.parts.push(tagged("chain", rod(place(0, 0, 0), vec3(0, 0, canopyZ), 2.5, BLACK_M, 5)));
+    b.emitters.push({ at: place(0, 0, -sh * 0.45), radiusMm: sr * 1.1, colour: ENVELOPE.bulb, strength: 0.75 });
+  }
+}
+
+/** How far apart two of the trio's shades stand at their closest, mm: their cloth never closer, so the
+ *  rims (2 mm out, 3 mm thick) meet rather than pass. */
+const TRIO_CLEAR_MM = 6;
+
+type TrioCone = { sr: number; topR: number; sh: number; lean: number };
+type TrioShade = { deg: number; lift: number; rho: number };
+
+/** A point of a trio shade (radius r at angle phi, dz below its top) as it hangs: its top `rho` out from
+ *  the cord toward `deg` and `lift` + its height up, the cone leant out about its top. */
+function trioPlace(c: TrioCone, s: TrioShade): (r: number, phi: number, dz: number) => Vec3 {
+  const ux = Math.cos(rad(s.deg));
+  const uy = Math.sin(rad(s.deg));
+  const top = vec3(s.rho * ux, s.rho * uy, s.lift + c.sh);
+  return (r, phi, dz) => {
+    const lx = r * Math.cos(phi);
+    const ly = r * Math.sin(phi);
+    const pr = lx * ux + ly * uy;
+    const pt = -lx * uy + ly * ux;
+    const pr2 = pr * Math.cos(c.lean) - dz * Math.sin(c.lean);
+    const pz2 = pr * Math.sin(c.lean) + dz * Math.cos(c.lean);
+    return vec3(top.x + pr2 * ux - pt * uy, top.y + pr2 * uy + pt * ux, top.z + pz2);
+  };
+}
+
+/** How far a world point stands OUTSIDE a trio shade's cone, mm, measured across its axis (negative
+ *  inside); null above its top or below its foot. */
+function trioOutside(c: TrioCone, s: TrioShade, q: Vec3): number | null {
+  const ux = Math.cos(rad(s.deg));
+  const uy = Math.sin(rad(s.deg));
+  const dx = q.x - s.rho * ux;
+  const dy = q.y - s.rho * uy;
+  const dz0 = q.z - (s.lift + c.sh);
+  const pr2 = dx * ux + dy * uy;
+  const pt = -dx * uy + dy * ux;
+  // Undo the lean (a turn by −lean in the radial–vertical plane).
+  const pr = pr2 * Math.cos(c.lean) + dz0 * Math.sin(c.lean);
+  const dz = -pr2 * Math.sin(c.lean) + dz0 * Math.cos(c.lean);
+  if (dz > 0 || dz < -c.sh) return null;
+  const t = 1 + dz / c.sh;
+  return Math.hypot(pr, pt) - (c.sr + (c.topR - c.sr) * t);
+}
+
+/** The smallest distance from the cord (mm, up to `most`) at which `pair(rho)`'s two shades stand
+ *  TRIO_CLEAR_MM apart or more at their closest: no point of either within that of the other's cone. */
+function trioTouching(c: TrioCone, pair: (rho: number) => [TrioShade, TrioShade], most: number): number {
+  const clear = (rho: number): boolean => {
+    const [a, b] = pair(rho);
+    for (const [x, y] of [[a, b], [b, a]] as const) {
+      const place = trioPlace(c, x);
+      for (let v = 0; v <= 24; v++) {
+        const t = v / 24;
+        const r = c.sr + (c.topR - c.sr) * t;
+        for (let u = 0; u < 72; u++) {
+          const d = trioOutside(c, y, place(r, (u / 72) * Math.PI * 2, -c.sh * (1 - t)));
+          if (d !== null && d < TRIO_CLEAR_MM) return false;
+        }
+      }
+    }
+    return true;
+  };
+  let lo = 0;
+  let hi = most;
+  for (let i = 0; i < 30; i++) {
+    const mid = (lo + hi) / 2;
+    if (clear(mid)) hi = mid;
+    else lo = mid;
+  }
+  return hi;
+}
+
+/** A hanging bamboo cane, its top at `topZ`, `len` long, `r` its radius at the foot (34974 סהרון במבוק —
+ *  Ravid's W1 note, 2026-12-28: "its במבוק"): a satin straw-gold culm narrowing a little upward, a
+ *  raised double ridge at each of its five nodes with a darker ring in it, its cut foot dark. `seed`
+ *  staggers the nodes from cane to cane, as grown canes never line up. */
+function bambooCane(b: ItemBuild, x: number, y: number, topZ: number, len: number, r: number, seed: number): void {
+  const culm: MaterialRef = { colour: "#d3b06a", kind: "matte", texture: "timber", shine: "satin" };
+  const nodeM: MaterialRef = { colour: "#8a6a34", kind: "matte", shine: "satin" };
+  const nodes = 5;
+  const off = (((seed * 37) % 7) / 7) * 0.35;
+  const rAt = (t: number) => r * (0.88 + 0.12 * t);
+  const pts: Vec3[] = [vec3(x, y, topZ)];
+  const radii: number[] = [rAt(0)];
+  for (let k = 0; k < nodes; k++) {
+    const t = (k + 0.55 + off) / (nodes + 0.6);
+    const zn = topZ - t * len;
+    const rn = rAt(t);
+    for (const [dz, f] of [
+      [16, 1],
+      [6, 1.1],
+      [-6, 1.1],
+      [-16, 1],
+    ] as const) {
+      pts.push(vec3(x, y, zn + dz));
+      radii.push(rn * f);
+    }
+    b.parts.push(tagged("crystal", torus(rn * 1.06, 2.2, vec3(x, y, zn), nodeM, { segments: 12 })));
+  }
+  pts.push(vec3(x, y, topZ - len));
+  radii.push(rAt(1));
+  b.parts.push(tagged("crystal", tubePart(pts, r, vec3(0, 0, 0), culm, { radii, radialSegments: 12, tubularSegments: pts.length * 3 })));
+  b.parts.push(tagged("crystal", cyl(rAt(1) * 0.9, 3, vec3(x, y, topZ - len - 1), nodeM, rAt(1) * 0.9, 12)));
+}
+
+/** 16693 פנס רחוב תלוי טריו — Ravid's W1 note (2026-12-28): "it is not straight, its star with 3 זרועות".
+ *  Three arms out of a turned hub at 120° — one straight back (−y), two toward the front-left and the
+ *  front-right — a white Victorian lantern hanging under each arm's end, all at one height. From the
+ *  front (+y) the back lantern hangs in the middle under the hub and the two front ones either side,
+ *  as the photograph shows it. Each arm carries its scrolled cresting, an urn finial over its lantern
+ *  and an up-curled tip. Its size is read off the WIDTH alone (the lanterns ~0.31 W across), so the row's
+ *  depth only places it on the plan; the star is centred on the item's box (`oy`). */
+function victorianStarTrio(b: ItemBuild, W: number, H: number, topWithChain: number, whiteMetal: MaterialRef): void {
+  const headR = clamp(W * 0.155, 110, 145);
+  const reach = clamp((W / 2 - headR) / Math.cos(rad(30)), 200, 420);
+  const barZ = H * 0.78;
+  const headH = barZ - 20;
+  const oy = reach * 0.25;
+  // The hub: a turned post through the arms' meeting, a knob under it, its cap above.
+  b.parts.push(tagged("crown", lathe([{ r: 6, z: 0 }, { r: 26, z: 28 }, { r: 18, z: 52 }, { r: 30, z: 80 }, { r: 30, z: 150 }, { r: 20, z: 172 }, { r: 28, z: 188 }, { r: 8, z: 215 }], vec3(0, oy, barZ - 80), whiteMetal, { segments: 14 })));
+  for (const deg of [-90, 30, 150]) {
+    const u = polar(1, deg);
+    const at = (along: number, z: number) => vec3(u.x * along, oy + u.y * along, z);
+    // The flat arm out to the lantern, its tip curled up past the finial
+    b.parts.push(tagged("frame", rod(at(24, barZ), at(reach + 30, barZ), 12, whiteMetal, 8)));
+    b.parts.push(tagged("frame", tubePart([at(reach + 28, barZ + 2), at(reach + 62, barZ + 26), at(reach + 52, barZ + 56), at(reach + 30, barZ + 50)], 6, vec3(0, 0, 0), whiteMetal, { radialSegments: 6, tubularSegments: 12 })));
+    // The scrolled cresting over the arm near the hub
+    b.parts.push(tagged("frame", tubePart([at(30, barZ + 14), at(reach * 0.22, barZ + 92), at(reach * 0.42, barZ + 96), at(reach * 0.5, barZ + 62), at(reach * 0.42, barZ + 44), at(reach * 0.36, barZ + 58)], 7, vec3(0, 0, 0), whiteMetal, { radialSegments: 6, tubularSegments: 20 })));
+    b.parts.push(tagged("frame", tubePart([at(reach * 0.5, barZ + 14), at(reach * 0.62, barZ + 58), at(reach * 0.74, barZ + 48), at(reach * 0.7, barZ + 30)], 6, vec3(0, 0, 0), whiteMetal, { radialSegments: 6, tubularSegments: 12 })));
+    // The urn finial standing on the arm over the lantern
+    const end = at(reach, barZ);
+    b.parts.push(tagged("frame", lathe([{ r: 14, z: 0 }, { r: 20, z: 18 }, { r: 10, z: 34 }, { r: 16, z: 50 }, { r: 3, z: 80 }], vec3(end.x, end.y, barZ + 24), whiteMetal, { segments: 12 })));
+    // The lantern under the arm's end, on a short collar
+    b.parts.push(tagged("frame", cyl(9, 22, vec3(end.x, end.y, barZ - 22), whiteMetal, 9, 10)));
+    addVictorianHead(b, end.x, end.y, 0, headR, headH, whiteMetal);
+  }
+  b.parts.push(tagged("chain", cyl(5, Math.max(40, topWithChain - (barZ + 135)), vec3(0, oy, barZ + 135), whiteMetal, 5, 8)));
 }
