@@ -3993,10 +3993,13 @@ function cabaretOpenShade(b: ItemBuild, R: number, H: number, chainMm: number | 
   // filled"): the dome's cloth runs down INTO each scallop — its hem row follows the scallop's curve
   // (dip, as the piping), so no gap shows between the cloth and the piped edge; and the fringe hangs
   // from that wavy hem, its own foot cut in the same waves.
+  // Third try (Ravid: "more small waves"): twice as many scallops as ribs, each half as wide and
+  // shallower — every rib still lands on a peak, between two scallops.
   const nRibs = spec.ribs?.count ?? 8;
-  const DIP = 26;
-  const dipAt = (t: number) => Math.abs(Math.sin(t * Math.PI * nRibs)) * DIP;
-  const cols = nRibs * 12;
+  const nWaves = nRibs * 2;
+  const DIP = 16;
+  const dipAt = (t: number) => Math.abs(Math.sin(t * Math.PI * nWaves)) * DIP;
+  const cols = nWaves * 12;
   const domeRows: Vec3[][] = prof.map((q, k) =>
     Array.from({ length: cols + 1 }, (_, i) => {
       const t = i / cols;
@@ -4014,11 +4017,11 @@ function cabaretOpenShade(b: ItemBuild, R: number, H: number, chainMm: number | 
     b.parts.push(tagged("frame", tubePart(prof.map((q) => vec3((q.r + 3) * Math.cos(a), (q.r + 3) * Math.sin(a), domeZ + q.z)), 4, vec3(0, 0, 0), pipeM, { radialSegments: 5, tubularSegments: 10 })));
   }
   const scPts: Vec3[] = [];
-  for (let i = 0; i <= nRibs * 6; i++) {
-    const a = (i / (nRibs * 6)) * Math.PI * 2;
-    scPts.push(vec3((R + 3) * Math.cos(a), (R + 3) * Math.sin(a), domeZ - dipAt(i / (nRibs * 6))));
+  for (let i = 0; i <= nWaves * 6; i++) {
+    const a = (i / (nWaves * 6)) * Math.PI * 2;
+    scPts.push(vec3((R + 3) * Math.cos(a), (R + 3) * Math.sin(a), domeZ - dipAt(i / (nWaves * 6))));
   }
-  b.parts.push(tagged("frame", tubePart(scPts, 4.5, vec3(0, 0, 0), pipeM, { closed: true, radialSegments: 5, tubularSegments: 48 })));
+  b.parts.push(tagged("frame", tubePart(scPts, 4.5, vec3(0, 0, 0), pipeM, { closed: true, radialSegments: 5, tubularSegments: 96 })));
   // The fringe: a pleated curtain (10 mm pleats, 4 mm deep, as the ribbon it replaces) hung from the
   // wavy hem just inside the piping, as long below it everywhere, so its foot is cut in the same waves.
   const fringeM: MaterialRef = { ...clothMaterial(spec.fringe?.colour ?? mainCol), twoSided: true };
