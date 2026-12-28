@@ -357,15 +357,16 @@ function tulipGlass(R: number, h: number, at: Vec3): Part {
   });
 }
 
-/** A bobeche of radius `R` as bobecheCup builds it: its rim's radius and its height, mm. */
-function bobecheRim(R: number): { r: number; h: number } {
-  const r = Math.max(24, Math.min(48, R));
+/** A bobeche of radius `R` as bobecheCup builds it: its rim's radius and its height, mm — held to 24–48
+ *  unless the row types its pan (`typed`, CandleSpec.bobecheMm). */
+function bobecheRim(R: number, typed = false): { r: number; h: number } {
+  const r = typed ? Math.max(10, R) : Math.max(24, Math.min(48, R));
   return { r, h: Math.max(18, r * 0.52) };
 }
 
 /** A faceted crystal bobeche saucer drip cup + small ball knop underneath, standing at (x, y, z). */
-function bobecheCup(b: ItemBuild, x: number, y: number, z: number, R: number, metal: MaterialRef) {
-  const { r, h: cupH } = bobecheRim(R);
+function bobecheCup(b: ItemBuild, x: number, y: number, z: number, R: number, metal: MaterialRef, typed = false) {
+  const { r, h: cupH } = bobecheRim(R, typed);
   // Small faceted crystal ball knop beneath the bobeche.
   b.parts.push(tagged("cup", { shape: "sphere", r: r * 0.36, at: vec3(x, y, z - r * 0.34), segments: 10, material: metal }));
   // Flared crystal bobeche saucer cup rising from z to z + cupH.
@@ -1479,7 +1480,8 @@ function turnedCandlestick(ctx: ItemContext, n: number, sleeves: boolean, o?: Ca
     const bobR = spec.bobecheMm && spec.bobecheMm > 0 ? spec.bobecheMm / 2 : guardKind === "none" ? Math.min(36, Math.max(24, R * 0.14)) : Math.max(guardR * 0.85, 34);
     // `dropsPer`: the strands hang from the bobeche's RIM, just under its edge, long and short in turn
     // (Decor NEW YORK 9); else six close under the cup, as before.
-    const rim = bobecheRim(bobR);
+    const typedPan = !!(spec.bobecheMm && spec.bobecheMm > 0);
+    const rim = bobecheRim(bobR, typedPan);
     const perBobeche = spec.dropsPer && spec.dropsPer > 0 ? Math.round(spec.dropsPer) : 0;
     const hangDrops = (x: number, y: number, z: number, len: number, opts: CandleOpts | undefined, id: number) =>
       perBobeche
@@ -1521,7 +1523,7 @@ function turnedCandlestick(ctx: ItemContext, n: number, sleeves: boolean, o?: Ca
       for (let i = 0; i < lv.count; i++) {
         const p = polar(reach, lv.deg(i));
         arm(b, p, cupZ, arms, lv.run(i), armShape, { hubZ, dipMm, r: Math.max(5.5, Math.min(8, R * 0.032)) });
-        const lift = spec.bobeche !== false ? bobecheCup(b, p.x, p.y, cupZ, bobR, metal) : 0;
+        const lift = spec.bobeche !== false ? bobecheCup(b, p.x, p.y, cupZ, bobR, metal, typedPan) : 0;
         const baseZ = cupZ + lift;
         if (guardKind === "tulip") b.parts.push(tulipGlass(guardR, guardH, vec3(p.x, p.y, baseZ)));
         else if (guardKind === "cylinder") b.parts.push(hurricane(guardR, guardH, vec3(p.x, p.y, baseZ)));
@@ -1540,7 +1542,7 @@ function turnedCandlestick(ctx: ItemContext, n: number, sleeves: boolean, o?: Ca
     // The crown — the style's, arranged or not (a centre candle is not a level), on top of the stem.
     const crownZ = Math.max(stemH, above);
     if (spec.crown !== false) {
-      const lift = spec.bobeche !== false ? bobecheCup(b, 0, 0, crownZ, bobR, metal) : 0;
+      const lift = spec.bobeche !== false ? bobecheCup(b, 0, 0, crownZ, bobR, metal, typedPan) : 0;
       const baseZ = crownZ + lift;
       if (guardKind === "tulip") b.parts.push(tulipGlass(guardR, guardH, vec3(0, 0, baseZ)));
       else if (guardKind === "cylinder") b.parts.push(hurricane(guardR, guardH, vec3(0, 0, baseZ)));
@@ -2298,7 +2300,7 @@ function vaseBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "vase")): ItemBu
     const bodyStem = bodyForm && !openBottom ? stemFloor((heldSeam !== null ? splitAtSeam(outer, heldSeam)?.body : null) ?? outer, wallShare) : null;
     const outSpan = outer[outer.length - 1][1] - outer[0][1];
     const floorZ = bodyStem !== null && heldFloor !== undefined && outSpan > 0 ? Math.max(heldFloor, (bodyStem - outer[0][1]) / outSpan) : heldFloor;
-    const inside = vesselInside(outer, { openBottom, floorZ, wallShare });
+    const inside = vesselInside(outer, { openBottom, floorZ, wallShare, ...(gSpec?.floorRoundMm && !openBottom ? { floorRound: { r: gSpec.floorRoundMm / Math.max(1, R), z: gSpec.floorRoundMm / Math.max(1, h) } } : {}) });
     let outerPts: [number, number][] = outer;
     if (openBottom) {
       const bot = outer[0];
@@ -2456,7 +2458,7 @@ function urnHandles(R: number, scaleY: number, h: number): Part[] {
  *  A top that closes (a ball, a lid) has no opening, and no inside. */
 export function vesselInside(
   outer: [number, number][],
-  opts?: { openBottom?: boolean; floorZ?: number; wallShare?: number },
+  opts?: { openBottom?: boolean; floorZ?: number; wallShare?: number; floorRound?: { r: number; z: number } },
 ): [number, number][] {
   const WALL = opts?.wallShare ?? 0.04;
   const top = outer[outer.length - 1];
@@ -2496,6 +2498,23 @@ export function vesselInside(
     inner.push([Math.max(0.02, r - WALL), z]);
   }
   const rFloor = Math.max(0.02, radiusAt(floor) - WALL);
+  // A rounded inside corner (GlassSpec.floorRoundMm): a quarter round from the wall down onto the floor,
+  // the wall's points it passes dropped. Its radii are shares of the radius (r) and the height (z).
+  const round = opts?.floorRound;
+  if (round && round.r > 0 && round.z > 0) {
+    const fr = Math.min(round.r, rFloor * 0.8);
+    const fz = Math.min(round.z, ((inner[inner.length - 1]?.[1] ?? floor) - floor) * 0.9);
+    if (fz > 0) {
+      while (inner.length && inner[inner.length - 1][1] < floor + fz - 1e-9) inner.pop();
+      const STEPS = 6;
+      for (let k = 0; k <= STEPS; k++) {
+        const a = (k / STEPS) * (Math.PI / 2);
+        inner.push([rFloor - fr + fr * Math.cos(a), floor + fz - fz * Math.sin(a)]);
+      }
+      inner.push([0, floor]);
+      return inner;
+    }
+  }
   inner.push([rFloor, floor], [0, floor]);
   return inner;
 }
