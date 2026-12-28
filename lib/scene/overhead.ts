@@ -64,6 +64,9 @@ export const CHAIN_R_MM = 8;
 export const CABLE_R_MM = 4;
 /** Past this drop one chain would read as a pole: three cables at 120° instead. */
 const CABLES_FROM_MM = 3000;
+/** A lamp band's print: its burlap is the FINE linen — lighter and finer than a shade's whole-cloth
+ *  linen (Sami 034, third try 2026-12-28); a floral band is the floral print. */
+const bandPattern = (p: "linen" | "floral"): MaterialRef["pattern"] => (p === "linen" ? { kind: "linen", fine: true } : { kind: p });
 /** types.ts EmitterNode: "a chandelier bulb ~0.7". */
 export const BULB = 0.7;
 /** DrapePleats (item-symbol.tsx:1276, :1279): a pleat every 150 mm, amplitude 0.28 of the band —
@@ -795,7 +798,9 @@ function chandelierRecipe(ctx: ItemContext, look: ChandelierLook, finishes: Chan
               b.parts.push(tagged("bulb", cyl(ir, ih, vec3(x, y, z0 + (gh - ih) * 0.45), { colour: L.innerShade.colour ?? "#fff2d6", kind: "emissive", opacity: 0.9 }, 24)));
             }
           } else {
-            const baseMat = built.bare && glass.kind === "glass" ? { ...glass, opacity: Math.max(glass.opacity ?? 0.3, 0.3) } : L?.glow && !seeThrough(glass) ? { colour: L.accentColour ?? glass.colour, kind: "lit" as const, twoSided: true } : glass;
+            const baseMat0 = built.bare && glass.kind === "glass" ? { ...glass, opacity: Math.max(glass.opacity ?? 0.3, 0.3) } : L?.glow && !seeThrough(glass) ? { colour: L.accentColour ?? glass.colour, kind: "lit" as const, twoSided: true } : glass;
+            // A shade in its own cloth (LampSpec.cloth — linen, a crinkle pleat; wave 1 2026-12-28) wears it; absent = as it was.
+            const baseMat: MaterialRef = L?.cloth && !seeThrough(baseMat0) ? { ...baseMat0, pattern: { kind: L.cloth } } : baseMat0;
             const part: Extract<Part, { shape: "lathe" }> = { shape: "lathe", profile: pts, at: vec3(x, y, z0), segments: 40, material: fittedRound(baseMat, pts), piece: "globes" };
             if (sides) Object.assign(part, { segments: sides, phiStartDeg: 180 / sides, faceted: true });
             else if (L?.pleats) {
@@ -822,7 +827,7 @@ function chandelierRecipe(ctx: ItemContext, look: ChandelierLook, finishes: Chan
             for (const bd of L.bands) {
               const bz0 = bottom.z + bd.z * (topP.z - bottom.z);
               const bz1 = bottom.z + Math.min(1, bd.z + bd.h) * (topP.z - bottom.z);
-              const bp: Extract<Part, { shape: "lathe" }> = { shape: "lathe", profile: [{ r: rAt(bd.z) + 2, z: bz0 }, { r: rAt(Math.min(1, bd.z + bd.h)) + 2, z: bz1 }], at: vec3(x, y, z0), segments: sides ?? 40, material: { ...clothMaterial(bd.colour), twoSided: true, ...(bd.pattern ? { pattern: { kind: bd.pattern } } : {}) }, piece: "globes" };
+              const bp: Extract<Part, { shape: "lathe" }> = { shape: "lathe", profile: [{ r: rAt(bd.z) + 2, z: bz0 }, { r: rAt(Math.min(1, bd.z + bd.h)) + 2, z: bz1 }], at: vec3(x, y, z0), segments: sides ?? 40, material: { ...clothMaterial(bd.colour), twoSided: true, ...(bd.pattern ? { pattern: bandPattern(bd.pattern) } : {}) }, piece: "globes" };
               if (sides) Object.assign(bp, { phiStartDeg: 180 / sides, faceted: true });
               b.parts.push(bp);
             }

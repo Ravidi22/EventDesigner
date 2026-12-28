@@ -1266,13 +1266,23 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
       }
 
       case "oval-cylinder": {
-        // 46380 LOREN — Black base ring, tall offset linen cylinder rising through wide low oval open linen band shade
+        // 46380 LOREN — Black base ring, tall offset linen cylinder rising through wide low oval open linen band shade.
+        // Wave 1 2026-12-28 (Ravid: "see that the material is בד, and see that the vertical is not in the middle"):
+        // both in a woven linen (ClothPrintPattern "linen"), and the column where the photo has it — back against
+        // the oval's far wall (just clear of it) and a fifth of the oval's half-width to the right of its middle.
         const rx = Math.max(w, d) / 2;
         const ry = Math.min(w, d) / 2;
-        const linenM: MaterialRef = { ...clothMaterial("#ebe2d2"), twoSided: true };
-        b.parts.push(tagged("base", cyl(rx * 0.42, 18, vec3(0, -ry * 0.2, 0), blackM, rx * 0.42, 32)));
+        const linenM: MaterialRef = { ...clothMaterial("#ebe2d2"), twoSided: true, pattern: { kind: "linen" } };
+        const colR = rx * 0.36;
+        const colX = rx * 0.2;
+        // The farthest back the column stands with every point of it inside the oval (2 mm clear): the oval
+        // read at the column's back edge, round its rim.
+        const inside = (y: number) => Array.from({ length: 36 }, (_, i) => (i / 36) * Math.PI * 2).every((t) => ((colX + Math.cos(t) * colR) / (rx - 2)) ** 2 + ((y + Math.sin(t) * colR) / (ry - 2)) ** 2 <= 1);
+        let colY = 0;
+        while (colY > -ry && inside(colY - 1)) colY -= 1;
+        b.parts.push(tagged("base", cyl(rx * 0.42, 18, vec3(colX, colY, 0), blackM, rx * 0.42, 32)));
         // Rising linen cylinder column
-        b.parts.push(tagged("stem", cyl(rx * 0.36, h * 0.95, vec3(0, -ry * 0.2, 18), linenM, rx * 0.36, 32)));
+        b.parts.push(tagged("stem", cyl(colR, h * 0.95, vec3(colX, colY, 18), linenM, colR, 32)));
         // Wide low oval open linen band shade
         const shH = h * 0.34;
         const shZ = h * 0.52;
@@ -1983,7 +1993,11 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const postW = clamp(R * 0.32, 70, 110);
         b.parts.push(tagged("base", box(plateW, plateW, 32, vec3(0, 0, 0), pineM)));
         b.parts.push(tagged("base", box(postW, postW, shZ + 20, vec3(0, 0, 32), pineM)));
-        b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R, z: shZ }, { r: R * 0.62, z: h }], at: vec3(0, 0, 0), segments: 48, material: warmFabricM, relief: { kind: "fluted", count: 44, depthMm: 8 } }));
+        // Wave 1b 2026-12-28 (Ravid: "the pattern on the lamp's fabric is almost like Sami 003"): 003's own
+        // cloth — its cream, lit from within, in the fine crinkle pleats (ClothPrintPattern "crinkle") he
+        // approved there — over finer, shallower gathers.
+        const crinkleM: MaterialRef = { colour: "#F4E4CE", kind: "lit", twoSided: true, pattern: { kind: "crinkle" } };
+        b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R, z: shZ }, { r: R * 0.62, z: h }], at: vec3(0, 0, 0), segments: 48, material: crinkleM, relief: { kind: "fluted", count: 72, depthMm: 4 } }));
         b.parts.push(tagged("bulb", cyl(R * 0.72, 10, vec3(0, 0, shZ + 18), WARM_GLOW_M, R * 0.72, 24)));
         b.emitters.push({ at: vec3(0, 0, shZ + shH * 0.45), radiusMm: R * 0.6, colour: ENVELOPE.bulb, strength: 1 });
         return b;

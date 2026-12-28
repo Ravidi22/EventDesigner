@@ -182,13 +182,30 @@ export interface MaterialRef {
  *  finish offers — it is the material's own surface. `lattice` (שבכה) is a cut part's opening filled
  *  with a diagonal lattice (plan 2026-12-11 part shapes 4, C11): room-only like `basket`, never offered
  *  as a finish — bars in `colour` (else the surface's) over a darker ground. */
-export type ScenePattern = DrawnPattern | { kind: "basket"; colour?: string } | { kind: "lattice"; colour?: string } | TwillPattern | ClothPrintPattern;
+export type ScenePattern = DrawnPattern | { kind: "basket"; colour?: string } | { kind: "lattice"; colour?: string } | TwillPattern | ClothPrintPattern | FringePattern;
 
-/** A lamp band's own cloth (lib/catalog/lamp.ts LampBand.pattern — Sami 034, Ravid SRV1 2026-12-27):
- *  `linen` a plain weave of threads in the surface's colour, lighter and darker, with slubs and dark
- *  flecks (linen, burlap); `floral` small five-petal flowers and leaf sprigs over the surface's colour,
- *  in `colour` (else a pale grey-lilac cut of it). Room-only like twill, never offered as a finish. */
-export type ClothPrintPattern = { kind: "linen"; colour?: string } | { kind: "floral"; colour?: string };
+/** A lamp band's or a shade's own cloth (lib/catalog/lamp.ts LampBand.pattern, LampSpec.cloth — Sami
+ *  034, Ravid SRV1 2026-12-27; wave 1 2026-12-28): `linen` a plain weave of threads in the surface's
+ *  colour, lighter and darker, mottled, with slubs and dark flecks (linen, burlap); `floral` a dense
+ *  printed damask of flower clusters and leaves over the surface's colour, in `colour` (else a muted
+ *  grey-lilac cut of it); `crinkle` fine vertical crinkle pleats, lighter and darker, with a deeper
+ *  fold here and there (Sami 003, and 210's cap). A `fine` linen is a lamp band's lighter burlap — its
+ *  weave faint, its texture the specks and flecks of the cloth (Sami 034, third try 2026-12-28: "the
+ *  pattern is more light"). Room-only like twill, never offered as a finish. */
+export type ClothPrintPattern = { kind: "linen"; colour?: string; fine?: boolean } | { kind: "floral"; colour?: string } | { kind: "crinkle"; colour?: string };
+
+/** A FRINGE (wave 1 2026-12-28, Sami 377/376/053 — Ravid: "make real fringe"): a curtain of fine
+ *  strands in the surface's colour, lighter and darker, with clear gaps between them (cut out, as cane
+ *  is) and a ragged hem — every strand ending at its own length over the bottom few centimetres. Laid
+ *  on a ribbon `lengthMm` tall, so one repeat runs from its hem (v 0) to its top. Room-only. */
+export interface FringePattern {
+  kind: "fringe";
+  lengthMm: number;
+  /** A bulb hanging inside the curtain, this far down from its top (mm): the strands glow brighter
+   *  round that height, so the bulb reads as a warm glow THROUGH a full fringe (wave 1d, Ravid: "less
+   *  see-through"). Absent = no bulb behind it. */
+  glowAtMm?: number;
+}
 
 /** A French bistro chair's woven chevron (Ravid's RV1, 2026-12-27 — Kiss 003 "too rough and thick"):
  *  rows of `colours[1]` strands lying across (u), each a float over TWILL_OVER warps of `colours[0]`
