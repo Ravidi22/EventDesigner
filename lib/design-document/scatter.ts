@@ -54,10 +54,74 @@ export function edgeLimit(box: Pick<TableBox, "widthMm" | "depthMm">): number {
   return Math.max(0, Math.min(EDGE_MAX_MM, Math.floor((narrow / 2 - AREA_MIN_MM / 2) / 10) * 10));
 }
 
-/** The edge a spread is laid at on this top: what it asks, held to the top's limit; undefined for a
- *  spread that sets none. */
-export const edgeOn = (spread: Pick<PlacementSpread, "edgeMm">, box: Pick<TableBox, "widthMm" | "depthMm">): number | undefined =>
-  spread.edgeMm === undefined ? undefined : Math.min(spread.edgeMm, edgeLimit(box));
+/** The deepest edge THIS top takes — its box's limit (edgeLimit), unless its own outline is narrower
+ *  somewhere: an L or a T of tables, whose box is the whole block while an arm is one table wide (review
+ *  #197, round 4). The outline's narrowest width is measured straight across from every side, inward;
+ *  only a top clearly narrower than its box (2 cm) takes it, so a round, an oval or a rectangle keeps the
+ *  limit it always had. So the area is left EVERYWHERE on the top, every arm included. */
+export function topEdgeLimit(outlines: readonly Point[][], box: Pick<TableBox, "widthMm" | "depthMm">): number {
+  const fromBox = edgeLimit(box);
+  const narrow = narrowestAcross(outlines);
+  if (!Number.isFinite(narrow)) return fromBox;
+  const fromOutline = Math.max(0, Math.floor((narrow / 2 - AREA_MIN_MM / 2) / 10) * 10);
+  return fromOutline < fromBox - 20 ? fromOutline : fromBox;
+}
+
+const narrowCache = new WeakMap<readonly Point[][], number>();
+/** The narrowest the outline is, straight across: from points along every side, inward along its normal,
+ *  to the nearest side it meets. Remembered per outline (a spread's top is built once per change). */
+function narrowestAcross(outlines: readonly Point[][]): number {
+  const hit = narrowCache.get(outlines);
+  if (hit !== undefined) return hit;
+  const polys = outlines.filter((o) => o.length >= 3);
+  let narrow = Infinity;
+  for (const poly of polys)
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % poly.length];
+      const L = Math.hypot(b.x - a.x, b.y - a.y);
+      if (L < 1) continue;
+      let nx = -(b.y - a.y) / L;
+      let ny = (b.x - a.x) / L;
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if (!polys.some((p) => inPolygon({ x: mid.x + nx, y: mid.y + ny }, p))) {
+        nx = -nx;
+        ny = -ny;
+      }
+      for (const t of L > 300 ? [0.25, 0.5, 0.75] : [0.5]) {
+        const o = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+        const d = rayToEdge(o, { x: nx, y: ny }, polys);
+        if (d < narrow) narrow = d;
+      }
+    }
+  narrowCache.set(outlines, narrow);
+  return narrow;
+}
+
+/** How far from `o` along `u` the nearest side is (Infinity when none). */
+function rayToEdge(o: Point, u: Point, polys: readonly Point[][]): number {
+  let best = Infinity;
+  for (const poly of polys)
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % poly.length];
+      const ex = b.x - a.x;
+      const ey = b.y - a.y;
+      const den = u.x * ey - u.y * ex;
+      if (Math.abs(den) < 1e-9) continue;
+      const wx = a.x - o.x;
+      const wy = a.y - o.y;
+      const t = (wx * ey - wy * ex) / den;
+      const s = (wx * u.y - wy * u.x) / den;
+      if (t > 0.5 && s >= -1e-9 && s <= 1 + 1e-9 && t < best) best = t;
+    }
+  return best;
+}
+
+/** The edge a spread is laid at on a top whose limit is `limitMm` (topEdgeLimit): what it asks, held to
+ *  the limit; undefined for a spread that sets none. */
+export const edgeOn = (spread: Pick<PlacementSpread, "edgeMm">, limitMm: number): number | undefined =>
+  spread.edgeMm === undefined ? undefined : Math.min(spread.edgeMm, limitMm);
 
 /** A stored spread as the drawing may trust it: an unknown kind is no spread; a group size clamped. */
 export function cleanSpread(raw: unknown): PlacementSpread | undefined {
@@ -241,6 +305,8 @@ function placeOrigin(seat: SpreadSeat, polys: readonly Point[][]): Point | null 
 /** The tests a copy's place must pass, each on its own so a crowded top can give one up. */
 interface Clearance {
   inside: (p: Point, r: number) => boolean;
+  /** The copy's whole footprint on the top — the one rule never given up (review #197, round 4). */
+  onTop: (p: Point, r: number) => boolean;
   rim: (p: Point, r: number) => boolean;
   places: (p: Point, r: number) => boolean;
   obstacles: (p: Point, r: number) => boolean;
@@ -255,6 +321,7 @@ export function clearanceOf(top: SpreadTop, obstacles: readonly SpreadObstacle[]
     const rim = Math.min(RIM_MM, edgeMm);
     return {
       inside: (p) => polys.some((poly) => inPolygon(p, poly)),
+      onTop: (p, r) => polys.some((poly) => inPolygon(p, poly)) && edgeDistance(p, polys) >= r - 0.5,
       rim: (p, r) => edgeDistance(p, polys) >= r + rim - 0.5,
       places: (p, r) => edgeDistance(p, polys) >= r + edgeMm - 0.5,
       obstacles: (p, r) => clearOf(obstacles, p, r),
@@ -270,6 +337,7 @@ export function clearanceOf(top: SpreadTop, obstacles: readonly SpreadObstacle[]
     : [];
   return {
     inside: (p) => polys.some((poly) => inPolygon(p, poly)),
+    onTop: (p, r) => polys.some((poly) => inPolygon(p, poly)) && edgeDistance(p, polys) >= r - 0.5,
     rim: (p, r) => edgeDistance(p, polys) >= r + RIM_MM - 0.5,
     places: (p, r) =>
       places.every(({ o, F, R }) => {
@@ -377,9 +445,10 @@ const INSETS = [0.08, 0.12, 0.16, 0.2, 0.24, 0.28, 0.32, 0.36, 0.4, 0.44];
 const FINE_INSETS = Array.from({ length: 46 }, (_, i) => i / 100);
 
 /** Of the candidate layouts, the first that breaks no rule — else the one that breaks the fewest.
- *  `faults` is handed the best count so far and may stop counting once it reaches it. */
-function firstClear<T>(candidates: T[], faults: (c: T, enough: number) => number): T {
-  let best = candidates[0];
+ *  `faults` is handed the best count so far and may stop counting once it reaches it; Infinity REJECTS
+ *  a candidate (a copy off the top), and null is every candidate rejected. */
+function firstClear<T>(candidates: T[], faults: (c: T, enough: number) => number): T | null {
+  let best: T | null = null;
   let worst = Infinity;
   for (const c of candidates) {
     const f = faults(c, worst);
@@ -409,7 +478,10 @@ const groupRadius = (m: number, r: number): number => (m <= 1 ? r : (2 * r + Mat
 
 /** The N places of one spread, in the layout frame. Always exactly `count` (clamped to SPREAD_MAX):
  *  when the top is too crowded to keep every rule, the count wins and the rules give way — first the
- *  gap between copies, then the place settings; a copy never leaves the top. */
+ *  gap between copies, then the place settings (or the area); a copy's whole footprint NEVER leaves the
+ *  top, in any layout or fallback (a HARD rule: a candidate that breaks it is rejected, review #197
+ *  round 4). Copies stand on each other only as the very last resort — the honeycomb squeezed (packSpots)
+ *  — and are then marked `tight`, as is every copy of a layout that had to give way to it. */
 export function spreadSpots(
   top: SpreadTop,
   item: { widthMm: number; depthMm: number },
@@ -420,13 +492,19 @@ export function spreadSpots(
 ): CopySpot[] {
   const n = spreadCount(count);
   const rand = seededRandom(seed);
-  const edge = edgeOn(spread, top.box);
+  const edge = spread.edgeMm === undefined ? undefined : edgeOn(spread, topEdgeLimit(top.outlines, top.box));
+  const r = radiusOf(item, spread.kind === "scatter");
   if (edge === undefined) {
-    // A spread from before the area: laid exactly as it was (check:scatter holds a fingerprint).
+    // A spread from before the area: laid as it was while the top has room (check:scatter holds a
+    // fingerprint); crowded, by the same fallbacks as one with an area (spec DECIDE 29).
     const clear = clearanceOf(top, obstacles);
-    if (spread.kind === "line") return lineSpots(top, item, n, clear, obstacles, INSETS);
-    if (spread.kind === "groups") return groupSpots(top, item, n, spread.groupSize ?? DEFAULT_GROUP, rand, clear, obstacles, INSETS, 0);
-    return scatterSpots(top, item, n, rand, clear);
+    const spots =
+      spread.kind === "line"
+        ? lineSpots(top, item, n, clear, obstacles, INSETS)
+        : spread.kind === "groups"
+          ? groupSpots(top, item, n, spread.groupSize ?? DEFAULT_GROUP, rand, clear, obstacles, INSETS, 0)
+          : scatterSpots(top, item, n, rand, clear);
+    return markOverlaps(spots, r);
   }
   // With an area: kept the edge in from the rim all round, clear of the setting's own pieces rather
   // than of whole places — and a run along the table tries every inset, so its ends come out as far as
@@ -439,39 +517,60 @@ export function spreadSpots(
       : spread.kind === "groups"
         ? groupSpots(top, item, n, spread.groupSize ?? DEFAULT_GROUP, rand, clear, all, FINE_INSETS, edge)
         : scatterSpots(top, item, n, rand, clear);
-  return markTight(spots, radiusOf(item, spread.kind === "scatter"), clear);
+  return markTight(spots, r, clear);
 }
 
 /** Every copy the count pushed out of the area, or against another copy (closer than the gap, across
- *  groups) — what the bar's "צפוף" note reads. */
+ *  groups; ON it, in any group) — what the bar's "צפוף" note reads. A copy already marked stays so. */
 function markTight(spots: CopySpot[], r: number, clear: Clearance): CopySpot[] {
   const apart = 2 * r + GAP_MM - 1;
+  const touching = 2 * r - 1;
   // A millimetre to spare: places are rounded to whole millimetres after they are tested.
-  const tight = spots.map((s) => !clear.inside(s.at, r) || !clear.places(s.at, r - 1));
+  const tight = spots.map((s) => !!s.tight || !clear.inside(s.at, r) || !clear.places(s.at, r - 1));
   for (let i = 0; i < spots.length; i++)
     for (let j = i + 1; j < spots.length; j++) {
       const a = spots[i];
       const b = spots[j];
-      if (a.group !== undefined && a.group === b.group) continue;
-      if (Math.hypot(a.at.x - b.at.x, a.at.y - b.at.y) < apart) tight[i] = tight[j] = true;
+      const d = Math.hypot(a.at.x - b.at.x, a.at.y - b.at.y);
+      if (d < touching || ((a.group === undefined || a.group !== b.group) && d < apart)) tight[i] = tight[j] = true;
     }
-  return spots.map((s, i) => (tight[i] ? { ...s, tight: true as const } : s));
+  return spots.map((s, i) => (tight[i] && !s.tight ? { ...s, tight: true as const } : s));
 }
+
+/** A spread with no area: only copies ON each other are marked (the last resort's squeeze). */
+function markOverlaps(spots: CopySpot[], r: number): CopySpot[] {
+  const touching = 2 * r - 1;
+  const tight = spots.map((s) => !!s.tight);
+  for (let i = 0; i < spots.length; i++)
+    for (let j = i + 1; j < spots.length; j++)
+      if (Math.hypot(spots[i].at.x - spots[j].at.x, spots[i].at.y - spots[j].at.y) < touching) tight[i] = tight[j] = true;
+  return tight.some((t, i) => t && !spots[i].tight) ? spots.map((s, i) => (tight[i] && !s.tight ? { ...s, tight: true as const } : s)) : spots;
+}
+
+/** Whether every copy's whole footprint is on the top. */
+const allOnTop = (spots: readonly { at: Point }[], r: number, clear: Clearance): boolean => spots.every((s) => clear.onTop(s.at, r));
+
+/** The last resort, every copy marked: the honeycomb (packSpots), which keeps every copy on the top. */
+const packed = (top: SpreadTop, r: number, n: number, clear: Clearance, rand: () => number, turned: boolean, size = 0): CopySpot[] =>
+  packSpots(top, r, n, clear).map((at, i) => ({ at, turn: turned ? Math.round(rand() * 360) % 360 : 0, ...(size ? { group: Math.floor(i / size) } : {}), tight: true as const }));
 
 /** Whether the count did not fit the area (any copy `tight`). */
 export const spreadIsTight = (spots: readonly Pick<CopySpot, "tight">[]): boolean => spots.some((s) => s.tight);
 
 function lineSpots(top: SpreadTop, item: { widthMm: number; depthMm: number }, n: number, clear: Clearance, obstacles: readonly SpreadObstacle[], insets: readonly number[]): CopySpot[] {
   const r = radiusOf(item, false);
-  const fault = (p: Point) => (clear.inside(p, r) ? 0 : 4) + (clear.rim(p, r) ? 0 : 2) + (clear.obstacles(p, r) ? 0 : 2) + (clear.places(p, r) ? 0 : 1);
-  // A copy on the one before it is as much a fault as a copy on a place: a line of sixteen across a
-  // round is pulled in only as far as it stays a line of things, not a heap.
-  const crowded = (c: Point[]) => c.reduce((s, p, i) => s + (i > 0 && Math.hypot(p.x - c[i - 1].x, p.y - c[i - 1].y) < 2 * r - 0.5 ? 1 : 0), 0);
+  // A copy off the top rejects the line outright (Infinity); the rest are faults to be weighed.
+  const fault = (p: Point) => (!clear.onTop(p, r) ? Infinity : (clear.inside(p, r) ? 0 : 4) + (clear.rim(p, r) ? 0 : 2) + (clear.obstacles(p, r) ? 0 : 2) + (clear.places(p, r) ? 0 : 1));
+  // A copy on the one before it is far worse than a copy on a place: a line of sixteen across a round
+  // is pulled in only as far as it stays a line of things, not a heap (and a heap is never laid: below).
+  const crowded = (c: Point[]) => c.reduce((s, p, i) => s + (i > 0 && Math.hypot(p.x - c[i - 1].x, p.y - c[i - 1].y) < 2 * r - 0.5 ? 20 : 0), 0);
   const pts = firstClear(
     insets.map((inset) => alongFree(top.box, n, r, inset, obstacles)),
-    (c) => c.reduce((s, p) => s + fault(p), 0) + crowded(c),
+    (c) => (c.length !== n ? Infinity : c.reduce((s, p) => s + fault(p), 0) + crowded(c)),
   );
-  return pts.map((at) => ({ at, turn: 0 }));
+  const line = pts?.map((at) => ({ at, turn: 0 }));
+  // No line of them stays on the top without copies on each other: the honeycomb, marked.
+  return line && !overlaps(line, r) ? line : packed(top, r, n, clear, () => 0, false);
 }
 
 function groupSpots(
@@ -512,17 +611,22 @@ function groupSpots(
       }
     for (let i = 0; i < spots.length && f < enough; i++) {
       const s = spots[i];
+      // A copy off the top rejects the layout outright (review #197, round 4).
+      if (!clear.onTop(s.at, r)) return Infinity;
       f += (clear.inside(s.at, r) ? 0 : 8) + (clear.rim(s.at, r) ? 0 : 4) + (clear.places(s.at, r) ? 0 : 2) + (clear.obstacles(s.at, r) ? 0 : 2);
     }
     return f;
   };
   const best = isLong(top.box)
     ? // Along the table: the groups in a run, as a line of single things would be.
-      firstClear(insets.map((inset) => lay(alongFree(top.box, k, outer, inset, obstacles))), faults)
+      firstClear(
+        insets.map((inset) => lay(alongFree(top.box, k, outer, inset, obstacles))),
+        (c, enough) => (c.length !== n ? Infinity : faults(c, enough)),
+      )
     : ringGroups();
-  return overlaps(best, r) ? crowdedGroups(top, item, n, sizes, shapes, outer, best, rand, clear) : best;
+  return best && !overlaps(best, r) ? best : crowdedGroups(top, item, n, sizes, shapes, outer, rand, clear);
 
-  function ringGroups(): CopySpot[] {
+  function ringGroups(): CopySpot[] | null {
     // A round or a square: one group in the middle; more on a ring round it, as far out as the places
     // allow, the first at an angle of the seed's — and, where that ring puts a group on a place, the
     // ring TURNED (a square's four places leave its corners free) before it is drawn in; then a ring of
@@ -551,7 +655,7 @@ function groupSpots(
       }
     }
     if (k > 1) candidates.push(() => lay(Array.from({ length: k }, () => mid)));
-    return firstClear(candidates, (c, enough) => faults(c(), enough))();
+    return firstClear(candidates, (c, enough) => faults(c(), enough))?.() ?? null;
   }
 }
 
@@ -569,9 +673,10 @@ function overlaps(spots: readonly CopySpot[], r: number): number {
 }
 
 /** Groups on a top too crowded for a ring or a run of them (review #197: groups of two down a 180 ×
- *  90 at 32, a 180 round at 48) — copies are never put ON each other while the top can hold them:
- *  the groups as discs placed by the scatter's spacing; else the copies one by one, scattered; else
- *  packed in a honeycomb. The first that puts no copy on another, else the one with fewest. */
+ *  90 at 32, a 180 round at 48) — the groups as discs placed by the scatter's spacing; else the copies
+ *  one by one, scattered, marked; else the honeycomb, marked. The first whose copies are all on the top
+ *  and none on another (round 4: a disc's middle on the top is not its copies on it — 24 of 12 cm in
+ *  twelves on a 150 round put copies 17 cm past the rim). */
 function crowdedGroups(
   top: SpreadTop,
   item: { widthMm: number; depthMm: number },
@@ -579,63 +684,75 @@ function crowdedGroups(
   sizes: number[],
   shapes: Point[][],
   outer: number,
-  best: CopySpot[],
   rand: () => number,
   clear: Clearance,
 ): CopySpot[] {
   const r = radiusOf(item, false);
   const size = sizes[0] ?? 1;
-  const discs = scatterSpots(top, { widthMm: 2 * outer, depthMm: 2 * outer }, sizes.length, rand, clear);
-  const asDiscs = discs.flatMap((c, g) => shapes[g].map((o) => ({ at: round({ x: c.at.x + o.x, y: c.at.y + o.y }), turn: 0, group: g })));
-  const tries: (() => CopySpot[] | null)[] = [
-    () => asDiscs,
-    () => scatterSpots(top, { widthMm: 2 * r, depthMm: 2 * r }, n, rand, clear).map((s, i) => ({ at: s.at, turn: 0, group: Math.floor(i / size) })),
-    () => packSpots(top, r, n, clear)?.map((at, i) => ({ at, turn: 0, group: Math.floor(i / size) })) ?? null,
-  ];
-  let pick = best;
-  let fewest = overlaps(best, r);
-  for (const t of tries) {
+  const asDiscs = (): CopySpot[] => {
+    const discs = scatterSpots(top, { widthMm: 2 * outer, depthMm: 2 * outer }, sizes.length, rand, clear);
+    return discs.flatMap((c, g) => shapes[g].map((o) => ({ at: round({ x: c.at.x + o.x, y: c.at.y + o.y }), turn: 0, group: g })));
+  };
+  const one = (): CopySpot[] =>
+    scatterSpots(top, { widthMm: 2 * r, depthMm: 2 * r }, n, rand, clear).map((s, i) => ({ at: s.at, turn: 0, group: Math.floor(i / size), tight: true as const }));
+  for (const t of [asDiscs, one]) {
     const spots = t();
-    if (!spots) continue;
-    const o = overlaps(spots, r);
-    if (o === 0) return spots;
-    if (o < fewest) {
-      fewest = o;
-      pick = spots;
-    }
+    if (spots.length === n && allOnTop(spots, r, clear) && !overlaps(spots, r)) return spots;
   }
-  return pick;
+  return packed(top, r, n, clear, rand, false, size);
 }
 
-/** `n` places in a honeycomb over the top — the last resort that puts no copy on another while the
- *  top holds `n` of them: the widest spacing that fits (the gap, half of it, none), the cells that keep
- *  every rule first, then the ones nearest the middle. Null when not even touching fits `n`. */
-function packSpots(top: SpreadTop, r: number, n: number, clear: Clearance): Point[] | null {
+/** `n` places in a honeycomb over the top — the LAST RESORT, which always gives `n` and keeps every
+ *  copy's whole footprint on the top: the widest spacing that holds them (the gap, half of it, none —
+ *  no copy on another), the cells that keep the most rules first, then the ones nearest the middle; and
+ *  when not even touching holds `n`, closer still, copies on each other (the caller marks them). */
+function packSpots(top: SpreadTop, r: number, n: number, clear: Clearance): Point[] {
   const polys = top.outlines.filter((o) => o.length >= 3);
   const xs = polys.flatMap((p) => p.map((q) => q.x));
   const ys = polys.flatMap((p) => p.map((q) => q.y));
-  if (!xs.length) return null;
+  if (!xs.length) return Array.from({ length: n }, () => ({ x: 0, y: 0 }));
   const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const cx = (minX + maxX) / 2;
   const cy = (minY + maxY) / 2;
-  for (const s of [2 * r + GAP_MM, 2 * r + GAP_MM / 2, 2 * r]) {
+  let last: { p: Point; rank: number }[] = [];
+  for (const s of [2 * r + GAP_MM, 2 * r + GAP_MM / 2, 2 * r, 1.6 * r, 1.2 * r, 0.8 * r, 0.4 * r, 0.2 * r]) {
+    if (!(s > 0.5)) continue;
     const rowH = (s * Math.sqrt(3)) / 2;
     const cells: { p: Point; rank: number }[] = [];
     for (let j = Math.floor((minY - cy) / rowH); cy + j * rowH <= maxY; j++)
       for (let i = Math.floor((minX - cx) / s) - 1; cx + i * s <= maxX; i++) {
-        const p = { x: cx + i * s + (Math.abs(j) % 2 ? s / 2 : 0), y: cy + j * rowH };
-        if (!clear.inside(p, r) || !clear.rim(p, r)) continue;
-        const rank = (clear.places(p, r) ? 0 : 2) + (clear.obstacles(p, r) ? 0 : 4);
-        cells.push({ p: round(p), rank: rank * 1e9 + Math.hypot(p.x - cx, p.y - cy) });
+        const p = round({ x: cx + i * s + (Math.abs(j) % 2 ? s / 2 : 0), y: cy + j * rowH });
+        if (!clear.onTop(p, r)) continue;
+        const rank = (clear.rim(p, r) ? 0 : 1) + (clear.places(p, r) ? 0 : 2) + (clear.obstacles(p, r) ? 0 : 4);
+        cells.push({ p, rank: rank * 1e9 + Math.hypot(p.x - cx, p.y - cy) });
       }
     if (cells.length >= n) return cells.sort((a, b) => a.rank - b.rank).slice(0, n).map((c) => c.p);
+    if (cells.length) last = cells;
   }
-  return null;
+  // A top barely bigger than the thing: its few places again and again; smaller than it, the point
+  // deepest inside (the nearest to on the top there is).
+  if (last.length) return Array.from({ length: n }, (_, i) => last[i % last.length].p);
+  let deepest = { x: cx, y: cy };
+  let depth = -Infinity;
+  const step = Math.max(1, Math.max(maxX - minX, maxY - minY) / 40);
+  for (let y = minY; y <= maxY; y += step)
+    for (let x = minX; x <= maxX; x += step) {
+      const p = { x, y };
+      if (!clear.inside(p, r)) continue;
+      const d = edgeDistance(p, polys);
+      if (d > depth) {
+        depth = d;
+        deepest = round(p);
+      }
+    }
+  return Array.from({ length: n }, () => deepest);
 }
 
 /** Scattered "as if by hand": each copy the best of a few random candidates on the clear part of the
  *  top — the one farthest from the copies already down — so they spread over the top without falling
- *  into a grid; each turned anyhow. A top too crowded gives up the gap, then the places.
+ *  into a grid; each turned anyhow. A top too crowded gives up the gap, then the places; never the top
+ *  itself — a copy's whole footprint stays on it, and copies that would stand on each other are packed
+ *  in the honeycomb instead.
  *
  *  The top is read ONCE (review #197, the cost of a scatter): a grid over it, each cell marked with the
  *  strictest level whose fixed rules (the top, its rim, the places, what else stands there) its middle
@@ -654,9 +771,10 @@ function scatterSpots(top: SpreadTop, item: { widthMm: number; depthMm: number }
   const TRIES = 120;
   const spacing = 2 * r + GAP_MM;
   // Rules in the order they are given up: 0 every rule; 1 no gap (they may touch); 2 no places either;
-  // 3 only on the top. Each copy starts at the strictest the top still allows.
+  // 3 only the top (the whole footprint on it — never given up).
   const fixedLevel = (p: Point): number => {
-    if (!clear.inside(p, r) || !clear.obstacles(p, r - GAP_MM / 2)) return 4;
+    // A millimetre to spare on the top: a place is rounded to whole millimetres after it is tested.
+    if (!clear.onTop(p, r + 1) || !clear.obstacles(p, r - GAP_MM / 2)) return 4;
     const rim = clear.rim(p, r);
     const places = rim && clear.places(p, r);
     if (places && clear.obstacles(p, r)) return 0;
@@ -693,6 +811,7 @@ function scatterSpots(top: SpreadTop, item: { widthMm: number; depthMm: number }
     return fixedLevel(p) <= level;
   };
   let level = 0;
+  let missing = false;
   for (let i = 0; i < n; i++) {
     let placed = false;
     for (; level <= 3 && !placed; ) {
@@ -716,15 +835,14 @@ function scatterSpots(top: SpreadTop, item: { widthMm: number; depthMm: number }
         placed = true;
       } else level++;
     }
-    // Nothing on the top would do (a top smaller than the thing): the middle.
-    if (!placed) out.push({ at: { x: 0, y: 0 }, turn: 0 });
+    if (!placed) {
+      missing = true;
+      break;
+    }
   }
-  // A top so crowded the copies came to stand ON each other: packed in a honeycomb instead, while
-  // the top holds them (review #197).
-  if (level >= 3 && overlaps(out, r)) {
-    const packed = packSpots(top, r, n, clear);
-    if (packed) return packed.map((at) => ({ at, turn: Math.round(rand() * 360) % 360 }));
-  }
+  // A top so crowded the copies came to stand ON each other, or with no room for one at all (a top
+  // smaller than the thing, a top all taken): the honeycomb instead (review #197), marked.
+  if (missing || out.length !== n || (level >= 3 && overlaps(out, r)) || !allOnTop(out, r, clear)) return packed(top, r, n, clear, rand, true);
   return out;
 }
 

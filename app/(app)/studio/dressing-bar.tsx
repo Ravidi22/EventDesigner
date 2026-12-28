@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlignHorizontalSpaceAround, AlignVerticalSpaceAround, BookmarkPlus, Crosshair, LayoutGrid, Orbit, PaintRoller, AlignHorizontalDistributeCenter, Shuffle, WandSparkles, type LucideIcon } from "lucide-react";
 import { Bar, Note, PanelRow } from "@/components/inspector-bar";
 import { Popover } from "@/components/popover";
@@ -209,6 +209,11 @@ function SpreadPopover({ spread, onSpread, onArea, onAbove }: { spread: SpreadSu
   // table leaves; a new spread starts at 20 cm, and so does one laid before the area existed (it keeps
   // its old rules until it is laid again from here).
   const [pickedEdge, setEdge] = useState<number | null>(null);
+  // The bar can go while the popover is open (its item deleted, undone, the selection gone) — and a
+  // Popover that unmounts never reports its close: the preview would stay and draw its dashed area on
+  // the next item chosen (review #197, round 4). So it is cleared when this goes. `onArea` is the
+  // studio's state setter, the same every render, so this runs on unmount only.
+  useEffect(() => () => onArea?.(null), [onArea]);
   const edgeMax = Math.max(0, spread?.edgeMaxCm ?? EDGE_DEFAULT_MM / 10);
   const edgeCm = Math.min(edgeMax, pickedEdge ?? Math.round((spread?.current?.edgeMm ?? EDGE_DEFAULT_MM) / 10));
   const layout = (more?: { reshuffle: true }) => ({ kind, ...(kind === "groups" ? { groupSize: size } : {}), edgeMm: edgeCm * 10, ...more });
@@ -265,7 +270,13 @@ function SpreadPopover({ spread, onSpread, onArea, onAbove }: { spread: SpreadSu
             </PanelRow>
           )}
           <Note>{note}</Note>
-          {spread.tight && spread.layouts && <Note>{`צפוף - אין מקום ל־${spread.count} בשטח הזה. הם קרובים זה לזה או חורגים ממנו; אפשר להקטין את המרחק מהקצה או את הכמות.`}</Note>}
+          {spread.tight && spread.layouts && (
+            <Note>
+              {spread.current?.edgeMm !== undefined
+                ? `צפוף - אין מקום ל־${spread.count} בשטח הזה. הם קרובים זה לזה או חורגים ממנו; אפשר להקטין את המרחק מהקצה או את הכמות.`
+                : `צפוף - אין מקום ל־${spread.count} על השולחן הזה בסידור הזה; אפשר להקטין את הכמות.`}
+            </Note>
+          )}
           {spread.overhead && <WaveFields on={waveOn} a={aCm} b={bCm} onOn={setWaveOn} onA={setA} onB={setB} />}
           <Button size="sm" className="mt-2 w-full" onClick={() => onSpread(n, wave, spread.layouts ? layout() : undefined)}>
             {kind === "line" ? `פיזור ${n} לאורך השולחן` : kind === "groups" ? `פיזור ${n} בקבוצות` : `פיזור ${n} בחופשיות`}

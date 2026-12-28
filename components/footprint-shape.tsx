@@ -22,7 +22,7 @@ import { catalogVersion } from "@/lib/catalog/storage";
 import type { RugShape } from "@/lib/studio/rug-shape";
 import { borderOf, sameBorder, type Border } from "@/lib/catalog/border";
 import { carpetFootprint, carpetShape, flatOutline } from "@/lib/studio/cover";
-import { DEFAULT_REACH_MM, cleanSpread, copyKey, edgeLimit, edgeOn, spreadSeed, spreadSpots, type CopySpot, type SpreadObstacle, type SpreadTop } from "@/lib/design-document/scatter";
+import { DEFAULT_REACH_MM, cleanSpread, copyKey, edgeOn, spreadSeed, topEdgeLimit, spreadSpots, type CopySpot, type SpreadObstacle, type SpreadTop } from "@/lib/design-document/scatter";
 import { seatsAround, type Seat } from "@/lib/studio/seating";
 import { ringInRoom, seatRing } from "@/lib/studio/seat-ring";
 import { chairLookOf } from "@/lib/catalog/chairs";
@@ -608,17 +608,20 @@ export function spreadAreaOf(table: DesignTable, p: Placement, block?: DressBloc
   const blk = block && block.members.length > 1 && blockLayout(block) ? tableBlock(block.members) : null;
   const footprint = blk ? blockOutline(blk) : tableFootprint(table);
   if (!footprint) return null;
-  const e = edgeOn({ edgeMm: asked }, blk ? blockTableBox(blk) : tableBox(table)) ?? 0;
-  const outlines = footprintOutlines(footprint).flatMap((o) => evenInset(o, e) ?? []);
+  const built = footprintOutlines(footprint);
+  const e = edgeOn({ edgeMm: asked }, topEdgeLimit(built.map((o) => flatOutline(o)), blk ? blockTableBox(blk) : tableBox(table))) ?? 0;
+  const outlines = built.flatMap((o) => evenInset(o, e) ?? []);
   const frame = blk ? { position: blk.centre, rotation: blk.rotation, mirrored: false } : { position: table.position, rotation: table.rotation ?? 0, mirrored: !!table.mirrored };
   return outlines.length ? { outlines, frame, edgeMm: e } : null;
 }
 
 /** The deepest edge a spread on this table may be typed at, cm — its block's top when it is laid over
- *  one (edgeLimit). */
+ *  one, read from the top's own outline (topEdgeLimit: an arm of an L keeps its area too). */
 export function spreadEdgeMaxCm(table: DesignTable, block?: DressBlock): number {
   const blk = block && block.members.length > 1 && blockLayout(block) ? tableBlock(block.members) : null;
-  return edgeLimit(blk ? blockTableBox(blk) : tableBox(table)) / 10;
+  const footprint = blk ? blockOutline(blk) : tableFootprint(table);
+  const box = blk ? blockTableBox(blk) : tableBox(table);
+  return topEdgeLimit(footprint ? footprintOutlines(footprint).map((o) => flatOutline(o)) : [], box) / 10;
 }
 
 /** Something already on the top, as a spread keeps clear of it: its middle and its footprint's reach. */
