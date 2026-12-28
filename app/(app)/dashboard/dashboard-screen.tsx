@@ -63,7 +63,7 @@ export function DashboardScreen({
   busyWindow: { from: string; to: string };
   initialEventId?: string;
   notice?: ReactNode;
-  /** The business is new: its first steps stand (EVE-209). An empty diary is then one line. */
+  /** The business is new and its first-event step is open (EVE-209): an empty diary is then one line. */
   fresh?: boolean;
 }) {
   const { value, error, retry } = useResolved(data);
@@ -267,7 +267,7 @@ function DashboardBody({
           breakpoint (640px viewport) each of two cards got about 147px, and three at lg would be
           about 205px each, narrower than the week's seven-day strip reads. Two-up at lg (the week
           spanning under them), three once there is genuinely room for three. */}
-      {diaryIsQuiet({ fresh, liveEvents: visibleEvents.length, appointments: visibleAppointments, busyByDate: busy.byDate }) ? (
+      {diaryIsQuiet({ fresh, liveEvents: events.filter((e) => !e.archived).length, appointments, busyByDate: busy.byDate }) ? (
         <QuietDiary onBook={bookToday} />
       ) : (
         <div className="mb-6 grid gap-5 lg:grid-cols-2 xl:grid-cols-3">

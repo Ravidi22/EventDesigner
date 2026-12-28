@@ -31,8 +31,8 @@ What a business meets on its first days (EVE-37, EVE-38). Long form: docs/decisi
   - The card names the NEXT step in display type (`lead()` + `headline`, one `accent` word), one `line`, one outline `action`; the other steps are their `name`s in one line at the foot. No counter, no numbers, no visible "צעדים ראשונים". Hide ("הסתרה במכשיר הזה") and the sample's removal are rows of its "…".
   - Copy never speaks as one person, to one person, or as a man (busy words plural: "פותחים…"); /welcome's options name the BUSINESS, never the person. `check:onboarding`'s copy guard holds the steps, /welcome and these components.
   - The two-step reminder waits for the first real event (`nudgeWaits`; the sample does not count) and is a line, not a card.
-  - A new, empty diary is one line (`diaryIsQuiet`, app/(app)/dashboard/quiet-diary.tsx); the cards come back with the first thing in them. A supplier's empty orders under the card: one line.
-  - A venue's booking step opens the home's dialog in place (`requestNewEvent`); in the settings' help it stays a link.
+  - A new, empty diary is one line (`diaryIsQuiet`, app/(app)/dashboard/quiet-diary.tsx) while the first-event step is open; "היומן עוד ריק." must be TRUE, so it counts every event of every venue (or none) and every entry from today on. A supplier's empty orders under a VISIBLE card: one line.
+  - A venue's booking step opens the home's dialog in place (`requestNewEvent`; unanswered, it waits 10 s for the dashboard's body to mount); in the settings' help it stays a link.
 - **The sample is found by its id, not by a flag (2026-12-25, EVE-37).**
   - Venue, zones and event ids are `uuidV5("sample:…", org)` (sample-id.ts, server only). `makeSample` fills in what is missing and never writes over what exists.
   - Content is pure (sample-content.ts) and uses base catalog keys: renaming or resizing one there runs into `check:onboarding` (nothing overlaps, everything in its zone, numbered as the studio numbers).

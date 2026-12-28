@@ -3,16 +3,15 @@
 import { Button } from "@/components/button";
 import type { Appointment } from "@/lib/appointments/types";
 import type { BusyBlock } from "@/lib/google/types";
-import { addDays, toISODate } from "./dashboard-view-utils";
+import { toISODate } from "./dashboard-view-utils";
 
-// A NEW, EMPTY DIARY IS ONE LINE (EVE-209, DECIDE 2). While the business is new (its first steps stand) and
-// nothing is in its diary — no live event on any date, no meeting and no Google block today or in the week
-// ahead — the row of today's cards is three empty states saying one fact three times, the icon · heading ·
-// sentence grid PRODUCT.md names as an anti-reference. One sentence takes its place; the calendar under it
-// is unchanged. The cards come back with the first thing in them. Nothing is stored.
-
-/** The days the cards show: today and the seven after it (the week tile is a rolling week from tomorrow). */
-const SPAN = 8;
+// A NEW, EMPTY DIARY IS ONE LINE (EVE-209, DECIDE 2). While the business is new and has no real event yet
+// (its first-event step is open, `nudgeWaits`) and nothing at all is in its diary — no live event of ANY of
+// its venues or of none, no meeting and no Google block from today on — the row of today's cards is three
+// empty states saying one fact three times, the icon · heading · sentence grid PRODUCT.md names as an
+// anti-reference. One sentence takes its place; the calendar under it is unchanged. "היומן עוד ריק." must be
+// TRUE, so nothing is scoped to the venue on screen or to the week: an event saved with only a client's name
+// (the step's own advice) or a meeting next month brings the cards back. Nothing is stored.
 
 export function diaryIsQuiet({
   fresh,
@@ -21,18 +20,20 @@ export function diaryIsQuiet({
   busyByDate,
   today = new Date(),
 }: {
+  /** New, with its first-event step still open. */
   fresh: boolean;
+  /** Every live (not archived) event of the business, whatever its venue. */
   liveEvents: number;
+  /** Every diary entry of the business, whatever its venue. */
   appointments: readonly Pick<Appointment, "date">[];
   busyByDate: ReadonlyMap<string, readonly BusyBlock[]>;
   today?: Date;
 }): boolean {
   if (!fresh || liveEvents > 0) return false;
-  const days = Array.from({ length: SPAN }, (_, i) => toISODate(addDays(today, i)));
-  const first = days[0];
-  const last = days[SPAN - 1];
-  if (appointments.some((a) => a.date >= first && a.date <= last)) return false;
-  return !days.some((d) => (busyByDate.get(d)?.length ?? 0) > 0);
+  const from = toISODate(today);
+  if (appointments.some((a) => a.date >= from)) return false;
+  for (const [date, blocks] of busyByDate) if (date >= from && blocks.length > 0) return false;
+  return true;
 }
 
 export function QuietDiary({ onBook }: { onBook: () => void }) {

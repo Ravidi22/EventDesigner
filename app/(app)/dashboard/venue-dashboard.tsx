@@ -54,7 +54,7 @@ export function VenueDashboard({
   data: VenueDashboardData | Promise<VenueDashboardData>;
   busyWindow: { from: string; to: string };
   notice?: ReactNode;
-  /** The business is new: its first steps stand (EVE-209). An empty diary is then one line. */
+  /** The business is new and its first-event step is open (EVE-209): an empty diary is then one line. */
   fresh?: boolean;
 }) {
   const { value, error, retry } = useResolved(data);
@@ -170,7 +170,7 @@ function VenueDashboardBody({
       )}
 
       {/* The designer's row exactly (./dashboard-screen.tsx says why it is two-up at lg). */}
-      {diaryIsQuiet({ fresh, liveEvents: events.length, appointments: visibleAppointments, busyByDate: busy.byDate }) ? (
+      {diaryIsQuiet({ fresh, liveEvents: bookings.filter((b) => !b.event.archived).length, appointments, busyByDate: busy.byDate }) ? (
         <QuietDiary onBook={() => bookOn(today)} />
       ) : (
         <div className="mb-6 grid gap-5 lg:grid-cols-2 xl:grid-cols-3">

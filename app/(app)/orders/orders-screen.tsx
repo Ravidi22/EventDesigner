@@ -12,6 +12,8 @@ import { TextField } from "@/components/text-field";
 import { StatusChip } from "../suppliers/order-status-chip";
 import { useResolved } from "@/components/use-resolved";
 import { useRoleCan } from "@/components/studio-role-context";
+import { usePref } from "@/components/use-pref";
+import { useMounted } from "@/lib/use-mounted";
 import { ORDER_ROW_FRAME, OrdersSkeletonRegion } from "./orders-pending";
 
 const day = (iso: string) => iso.slice(0, 10);
@@ -55,6 +57,11 @@ function OrdersBody({ initial, notice }: { initial: IncomingOrder[]; notice?: Re
   const [reply, setReply] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Whether the first steps' card is ON SCREEN: `notice` is only what the server sent, and the card hides
+  // itself on a device that put it away (FirstStepsCard reads the same preference, after mount).
+  const mounted = useMounted();
+  const [firstSteps] = usePref("first-steps", "shown", ["shown", "hidden"]);
+  const cardStands = !!notice && mounted && firstSteps !== "hidden";
 
   const answer = async (id: string, status: OrderStatus) => {
     setBusy(id);
@@ -71,7 +78,9 @@ function OrdersBody({ initial, notice }: { initial: IncomingOrder[]; notice?: Re
   if (orders.length === 0) {
     // While the first steps stand above, a centred icon-and-paragraph under them is a second card
     // saying "nothing yet": one quiet line instead (EVE-209). After them, the full empty state.
-    if (notice)
+    // Before mount the card has not decided either: neither stands yet, so nothing flashes.
+    if (notice && !mounted) return <div className={PAGE_GUTTER}>{notice}</div>;
+    if (cardStands)
       return (
         <div className={PAGE_GUTTER}>
           {notice}
@@ -80,6 +89,7 @@ function OrdersBody({ initial, notice }: { initial: IncomingOrder[]; notice?: Re
       );
     return (
       <div className={PAGE_GUTTER}>
+        {notice}
         <EmptyState
           icon={Inbox}
           title="עדיין אין הזמנות"

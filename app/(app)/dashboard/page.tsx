@@ -52,7 +52,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     session.kind === "studio" && session.role === "owner" && !session.twoFactor ? hasPasswordLogin(session.userId) : false,
     readFirstSteps(session),
   ]);
-  const nudge = passwordOnly && !nudgeWaits(firstSteps);
+  // Both wait on the same thing: the business's first real event (a studio's event, a venue's booking).
+  const waits = nudgeWaits(firstSteps);
+  const nudge = passwordOnly && !waits;
   const notice =
     nudge || firstSteps ? (
       <>
@@ -82,7 +84,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       googleConnected: google.connection?.pullEnabled ?? false,
       suggestGoogle: google.configured && !google.connection?.pullEnabled,
     }));
-    return <VenueDashboard data={data} busyWindow={busyWindow} notice={notice} fresh={firstSteps !== null} />;
+    return <VenueDashboard data={data} busyWindow={busyWindow} notice={notice} fresh={waits} />;
   }
 
   // Google joins the same Promise.all, and it is the one read here that can be SLOW — it talks to
@@ -104,5 +106,5 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     suggestGoogle: google.configured && !google.connection?.pullEnabled,
   }));
 
-  return <DashboardScreen data={data} busyWindow={busyWindow} initialEventId={eventId} notice={notice} fresh={firstSteps !== null} />;
+  return <DashboardScreen data={data} busyWindow={busyWindow} initialEventId={eventId} notice={notice} fresh={waits} />;
 }
