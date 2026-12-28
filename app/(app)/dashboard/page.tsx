@@ -82,7 +82,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       googleConnected: google.connection?.pullEnabled ?? false,
       suggestGoogle: google.configured && !google.connection?.pullEnabled,
     }));
-    return <VenueDashboard data={data} busyWindow={busyWindow} notice={notice} />;
+    return <VenueDashboard data={data} busyWindow={busyWindow} notice={notice} fresh={firstSteps !== null} />;
   }
 
   // Google joins the same Promise.all, and it is the one read here that can be SLOW — it talks to
@@ -104,5 +104,5 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     suggestGoogle: google.configured && !google.connection?.pullEnabled,
   }));
 
-  return <DashboardScreen data={data} busyWindow={busyWindow} initialEventId={eventId} notice={notice} />;
+  return <DashboardScreen data={data} busyWindow={busyWindow} initialEventId={eventId} notice={notice} fresh={firstSteps !== null} />;
 }

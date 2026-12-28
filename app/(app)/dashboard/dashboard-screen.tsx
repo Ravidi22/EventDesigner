@@ -23,6 +23,7 @@ import { quickAddItems } from "./quick-add";
 import { toISODate } from "./dashboard-view-utils";
 import { useResolved } from "@/components/use-resolved";
 import { DashboardPendingRegion } from "./dashboard-pending";
+import { QuietDiary, diaryIsQuiet } from "./quiet-diary";
 import { followLink, type LinkState } from "@/lib/events/event-link";
 
 // F-1.1: the Dashboard's old event-card grid (filters, search, sort) moved off this screen — first
@@ -56,11 +57,14 @@ export function DashboardScreen({
   busyWindow,
   initialEventId,
   notice,
+  fresh = false,
 }: {
   data: StudioDashboardData | Promise<StudioDashboardData>;
   busyWindow: { from: string; to: string };
   initialEventId?: string;
   notice?: ReactNode;
+  /** The business is new: its first steps stand (EVE-209). An empty diary is then one line. */
+  fresh?: boolean;
 }) {
   const { value, error, retry } = useResolved(data);
   // The frame and the line above the screen are drawn HERE, for both states: only the region under
@@ -77,6 +81,7 @@ export function DashboardScreen({
           googleConnected={value.googleConnected}
           suggestGoogle={value.suggestGoogle}
           initialEventId={initialEventId}
+          fresh={fresh}
         />
       ) : (
         <DashboardPendingRegion onRetry={error ? retry : undefined} />
@@ -93,6 +98,7 @@ function DashboardBody({
   googleConnected,
   suggestGoogle = false,
   initialEventId,
+  fresh,
 }: {
   initialEvents: EventSummary[];
   initialAppointments: Appointment[];
@@ -108,6 +114,7 @@ function DashboardBody({
   /** `?event=` — a link that names an event (the notifications sheet's group header) opens its
    *  drawer on arrival. */
   initialEventId?: string;
+  fresh: boolean;
 }) {
   const router = useRouter();
   // Seeded by page.tsx's server-side read, so both lists are here for the first paint. The hooks
@@ -260,17 +267,21 @@ function DashboardBody({
           breakpoint (640px viewport) each of two cards got about 147px, and three at lg would be
           about 205px each, narrower than the week's seven-day strip reads. Two-up at lg (the week
           spanning under them), three once there is genuinely room for three. */}
-      <div className="mb-6 grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
-        <TodayFocus
-          events={visibleEvents}
-          appointments={visibleAppointments}
-          busy={busy.byDate.get(toISODate(new Date())) ?? []}
-          onOpenEvent={setSelectedEvent}
-          onOpenAppointment={editAppointment}
-          onCreateAppointment={bookToday}
-          onJump={jumpTo}
-        />
-      </div>
+      {diaryIsQuiet({ fresh, liveEvents: visibleEvents.length, appointments: visibleAppointments, busyByDate: busy.byDate }) ? (
+        <QuietDiary onBook={bookToday} />
+      ) : (
+        <div className="mb-6 grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
+          <TodayFocus
+            events={visibleEvents}
+            appointments={visibleAppointments}
+            busy={busy.byDate.get(toISODate(new Date())) ?? []}
+            onOpenEvent={setSelectedEvent}
+            onOpenAppointment={editAppointment}
+            onCreateAppointment={bookToday}
+            onJump={jumpTo}
+          />
+        </div>
+      )}
 
       <CalendarCard
         suggestGoogle={suggestGoogle}

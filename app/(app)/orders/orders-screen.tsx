@@ -69,9 +69,17 @@ function OrdersBody({ initial, notice }: { initial: IncomingOrder[]; notice?: Re
   };
 
   if (orders.length === 0) {
+    // While the first steps stand above, a centred icon-and-paragraph under them is a second card
+    // saying "nothing yet": one quiet line instead (EVE-209). After them, the full empty state.
+    if (notice)
+      return (
+        <div className={PAGE_GUTTER}>
+          {notice}
+          <p className="text-sm text-ink-soft">עדיין אין הזמנות. הזמנה מסטודיו מגיעה לכאן.</p>
+        </div>
+      );
     return (
       <div className={PAGE_GUTTER}>
-        {notice}
         <EmptyState
           icon={Inbox}
           title="עדיין אין הזמנות"
