@@ -59,13 +59,11 @@ export const test = base.extend<Flow>({
 
 export { expect };
 
-/** The 15th of next month: always in the future, and the only 15 its calendar shows. Returns it as the app
- *  writes a day, "15.2.2027"-style parts, for the caller to look for. */
-export async function pickNextMonth15(scope: Page | Locator, label: string): Promise<Date> {
+/** The 15th of next month: always in the future, and the only 15 its calendar shows. */
+export async function pickNextMonth15(scope: Page | Locator, label: string): Promise<void> {
+  // By the field's visible words: they are not tied to its button (reported on the EVE-56 pull request).
   const field = scope.getByText(label).locator("xpath=..");
   await field.getByRole("button").first().click();
   await field.getByRole("button", { name: "החודש הבא" }).click();
   await field.getByRole("button", { name: /^15 / }).click();
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth() + 1, 15);
 }
