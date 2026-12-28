@@ -11,7 +11,7 @@ import { orderedNumbering } from "@/lib/design-document/groups";
 import { chairRowsCount } from "@/lib/design-document/chair-rows";
 import { GARDEN, HALL, SAMPLE_GUESTS, SAMPLE_KEYS, sampleDate, sampleDrawing, sampleEvent, sampleQuote, sampleStructure, sampleVenue, type SampleRows } from "./sample-content";
 import { isSampleVenue, sampleIds } from "./sample-id";
-import { newSince, progress, STEPS } from "./steps";
+import { lead, newSince, nudgeWaits, progress, STEPS, type FirstSteps } from "./steps";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -95,8 +95,23 @@ assert(!!sampleQuote(() => "x").finalPrice, "the quote opens with a price");
 // ── the steps ──
 for (const [kind, steps] of Object.entries(STEPS)) {
   assert(steps.length >= 3 && new Set(steps.map((s) => s.id)).size === steps.length, `${kind}: a few steps, each once`);
-  assert(steps.every((s) => s.href.startsWith("/") && s.title && s.hint), `${kind}: every step says why and leads somewhere`);
+  assert(steps.every((s) => s.href.startsWith("/") && s.name && s.headline && s.action), `${kind}: every step is named, headed, and leads somewhere`);
+  for (const s of steps) {
+    assert(s.headline.includes(s.accent) && s.accent.length > 0 && !/\s/.test(s.accent), `${kind}/${s.id}: the accent is one word of the headline`);
+    assert(s.line.length <= 64 && s.line.endsWith("."), `${kind}/${s.id}: the line is one sentence of at most 64 characters (${s.line.length})`);
+    for (const total of [steps.length]) for (let count = 0; count < total; count++) {
+      const shown = `${lead(count, total)} ${s.headline}`;
+      assert(shown.length <= 30, `${kind}/${s.id}: "${shown}" fits one display line`);
+    }
+  }
 }
+assert(lead(0, 4) === "קודם כול:" && lead(1, 4) === "עכשיו:" && lead(2, 4) === "עכשיו:" && lead(3, 4) === "ולבסוף:", "the lead word follows the count");
+assert(lead(0, 3) === "קודם כול:" && lead(2, 3) === "ולבסוף:", "…for three steps too");
+const fs = (kind: FirstSteps["kind"], done: FirstSteps["done"]): FirstSteps => ({ kind, done, sample: null, sampleVenueId: null });
+assert(nudgeWaits(fs("studio", {})) && nudgeWaits(fs("studio", { venue: true, catalog: true })), "the two-step reminder waits for a studio with no event");
+assert(!nudgeWaits(fs("studio", { event: true })), "…and not once the first real event is there");
+assert(nudgeWaits(fs("venue", { venue: true, menu: true })) && !nudgeWaits(fs("venue", { booking: true })), "a venue waits for its first booking");
+assert(!nudgeWaits(fs("supplier", {})) && !nudgeWaits(null), "a supplier, and a read that failed, never wait");
 assert(progress("studio", {}).next === "venue" && progress("studio", {}).count === 0, "nothing done: the first step is next");
 assert(progress("studio", { venue: true, event: true }).next === "catalog", "done out of order, the first one left is next");
 assert(progress("supplier", { items: true, publish: true, details: true }).next === null, "all done: nothing is next");
@@ -135,6 +150,7 @@ const copyOf = (path: string, from?: string, to?: string) => {
   return src.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "").replace(/\s\/\/ .*$/gm, "");
 };
 const COPY: [string, string][] = [
+  ...Object.values(STEPS).flat().map((s) => [`step ${s.id}`, [s.name, s.headline, s.line, s.action].join(" ")] as [string, string]),
   ...Object.entries(CHOICE_LABEL).map(([k, v]) => [`CHOICE_LABEL.${k}`, v] as [string, string]),
   ...Object.entries(CHOICE_HINT).map(([k, v]) => [`CHOICE_HINT.${k}`, v] as [string, string]),
   ["welcome-screen.tsx PLACEHOLDER", copyOf("app/welcome/welcome-screen.tsx", "const PLACEHOLDER", "\n};")],

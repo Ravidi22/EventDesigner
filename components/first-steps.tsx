@@ -97,10 +97,10 @@ function StepCell({ step, n, done, next, onPress }: { step: Step; n: number; don
       </span>
       <span className="min-w-0 flex-1">
         <span className={"block text-sm " + (next ? "font-bold text-ink" : done ? "font-medium text-muted" : "font-semibold text-ink-soft")}>
-          {step.title}
+          {step.name}
           {done && <span className="sr-only"> - בוצע</span>}
         </span>
-        <span className="mt-0.5 block text-[13px] leading-normal text-muted">{step.hint}</span>
+        <span className="mt-0.5 block text-[13px] leading-normal text-muted">{step.line}</span>
       </span>
       {next && <ChevronLeft className="mt-1 h-4 w-4 shrink-0 text-accent transition-transform group-hover:-translate-x-0.5" strokeWidth={2} aria-hidden />}
     </>
