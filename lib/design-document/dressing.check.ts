@@ -3,6 +3,7 @@ import type { DesignTable, Placement, Point } from "./types";
 import type { Product } from "@/lib/catalog/types";
 import { primeCatalog } from "@/lib/catalog/storage";
 import { dressBlockOf, dressingSpots } from "@/components/footprint-shape";
+import { apply } from "./actions";
 import { arrange, autoLayout, clampToTable, dressingLayout, fromTableFrame, toTableFrame, type ChipBox, type TableBox } from "./dressing";
 
 const assert = (c: boolean, m: string) => {
@@ -103,6 +104,55 @@ assert([...teeRow.values()].every((p) => p.x === 0 || p.y === 0), "…and בשו
   assert(mixA.length === 1 && close(mixA[0].at, { x: 0, y: 0 }) && mixA[0].footprint?.kind === "rect" && mixB.length === 0, "mixed beds fall back: a bare member means each keeps its own (here, the one that has a bed)");
   const [difA, difB] = spotsFor({ a: [on("ba", "garden-a", "a")], b: [on("bb", "garden-b", "b")] });
   assert(difA.length === 1 && difB.length === 1 && difA[0].footprint?.kind === "rect" && difB[0].footprint?.kind === "rect", "…and two different beds: each its own");
+}
+
+// MANY OF ONE THING (EVE-210): a spread's copies come out of dressingSpots — every reader's seam —
+// N of them, on the top, off the centrepiece, the same on every call, different on another table; a
+// drag that hands back a copy's key frees the spread, and nothing else does.
+{
+  const tbl: Product = { id: "tbl-round", name: "עגול 180", category: "tables", layer: "floor", dimensions: { widthMm: 1800, depthMm: 1800, heightMm: 750 }, categoryFields: { seats: 10 }, styleTags: [], variants: [], appearance: { shape: "circle" } as Product["appearance"] };
+  const vase: Product = { id: "tequila", name: "טקילה", category: "vases", layer: "table", dimensions: { widthMm: 80, depthMm: 80, heightMm: 150 }, categoryFields: {}, styleTags: [], variants: [] };
+  const big: Product = { id: "centre", name: "מרכז", category: "centerpieces", layer: "table", dimensions: { widthMm: 400, depthMm: 400, heightMm: 500 }, categoryFields: {}, styleTags: [], variants: [] };
+  primeCatalog([tbl, vase, big]);
+  const table = (id: string, x: number): DesignTable => ({ id, type: "round", number: 1, position: { x, y: 0 }, rotation: 0, seats: 10, variantId: "tbl-round", diameterMm: 1800 });
+  const spreadOn = (id: string, tableId: string, kind: "line" | "groups" | "scatter", quantity = 16): Placement => ({ id, variantId: "tequila", layer: "table", tableId, quantity, position: { x: 0, y: 0 }, rotation: 0, scale: 1, spread: { kind, ...(kind === "groups" ? { groupSize: 4 } : {}) } });
+  const mid: Placement = { id: "mid", variantId: "centre", layer: "table", tableId: "t1", quantity: 1, position: { x: 0, y: 0 }, rotation: 0, scale: 1 };
+  const t1 = table("t1", 0);
+  const t2 = table("t2", 4000);
+  for (const kind of ["line", "groups", "scatter"] as const) {
+    const n = kind === "line" ? 4 : 16;
+    const spots = dressingSpots(t1, [mid, spreadOn("s1", "t1", kind, n)]);
+    const copies = spots.filter((sp) => sp.copy);
+    assert(copies.length === n && copies.every((sp, i) => sp.p.id === "s1" && sp.copy!.index === i && sp.copy!.of === n), `${kind}: ${n} copies of the one placement`);
+    assert(copies.every((sp) => Math.hypot(sp.local.x, sp.local.y) < 900 - 40), `${kind}: every copy on the top`);
+    assert(copies.every((sp) => Math.hypot(sp.local.x, sp.local.y) >= 200 + 40 + 19), `${kind}: none on the centrepiece, which keeps the middle`);
+    assert(close(spots.find((sp) => sp.p.id === "mid")!.local, { x: 0, y: 0 }), `${kind}: the centrepiece is laid as before`);
+    const again = dressingSpots(t1, [mid, spreadOn("s1", "t1", kind, n)]).filter((sp) => sp.copy);
+    assert(JSON.stringify(again.map((sp) => sp.local)) === JSON.stringify(copies.map((sp) => sp.local)), `${kind}: the same places on every call`);
+  }
+  const a = dressingSpots(t1, [spreadOn("s1", "t1", "scatter")]).filter((sp) => sp.copy);
+  const b = dressingSpots(t2, [spreadOn("s2", "t2", "scatter")]).filter((sp) => sp.copy);
+  assert(a.filter((sp, i) => Math.hypot(sp.local.x - b[i].local.x, sp.local.y - b[i].local.y) > 30).length >= 12, "two tables, two scatters");
+  // The reducer: a drag of copy 3 frees the spread into 16 placements where they stood.
+  const doc = { tables: [t1], placements: [mid, spreadOn("s1", "t1", "scatter")] } as unknown as import("./types").DesignDocumentContent;
+  const spots = dressingSpots(t1, doc.placements);
+  const positions = spots.map((sp) => ({ id: sp.copy ? `s1#${sp.copy.index}` : sp.p.id, position: sp.copy?.index === 3 ? { x: 123, y: 45 } : sp.local, ...(sp.copy ? { turn: sp.copy.turn } : {}) }));
+  const freed = apply(doc, { type: "arrangeDressing", tableId: "t1", positions });
+  const vases = freed.placements.filter((q) => q.variantId === "tequila");
+  assert(vases.length === 16 && vases.every((q) => q.quantity === 1 && !q.spread) && freed.tables[0].arranged === true, "a copy dragged: sixteen placements of one, the table arranged by hand");
+  assert(vases.find((q) => q.id === "s1~3")?.position.x === 123 && vases.find((q) => q.id === "s1")!.position.x === Math.round(spots.find((sp) => sp.copy?.index === 0)!.local.x), "…each where it stood, the dragged one where it was let go");
+  // …each keeping the turn it was drawn with: the freed table looks as it did, but for the one held.
+  const redrawn = dressingSpots({ ...t1, arranged: true }, freed.placements).filter((sp) => sp.p.variantId === "tequila");
+  const turnOf = (sp: { rotation: number }) => ((Math.round(sp.rotation) % 360) + 360) % 360;
+  assert(spots.filter((sp) => sp.copy).every((sp) => turnOf(sp) === turnOf(redrawn.find((r) => r.p.id === (sp.copy!.index ? `s1~${sp.copy!.index}` : "s1"))!)), "…and each keeps its own turn");
+  assert(new Set(redrawn.map(turnOf)).size > 4, "…which are many turns, not one");
+  const quiet = apply(doc, { type: "arrangeDressing", tableId: "t1", positions: [{ id: "mid", position: { x: 50, y: 0 } }, { id: "s1", position: { x: 9, y: 9 } }] });
+  assert(quiet.placements.find((q) => q.id === "s1")?.spread?.kind === "scatter" && quiet.placements.find((q) => q.id === "s1")!.position.x === 0, "a drag of something else leaves the spread whole, its place unwritten");
+  const set = apply(doc, { type: "setPlacementSpread", id: "s1", quantity: 99, spread: { kind: "groups", groupSize: 40 } });
+  const s1 = set.placements.find((q) => q.id === "s1")!;
+  assert(s1.quantity === 48 && s1.spread?.kind === "groups" && s1.spread.groupSize === 12, "setPlacementSpread holds the count to 48 and a group to 12");
+  const off = apply(set, { type: "setPlacementSpread", id: "s1", quantity: 2, spread: null });
+  assert(!off.placements.find((q) => q.id === "s1")!.spread && off.placements.find((q) => q.id === "s1")!.quantity === 2, "…and null makes it one thing again");
 }
 
 console.log("dressing: all checks passed");

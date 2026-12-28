@@ -49,7 +49,8 @@ import { isAdditiveClick, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
 import { KantSideHandles } from "./kant-side-handles";
 import { KANT_CATEGORY } from "@/lib/catalog/kant";
-import { FootprintShape, blockClothOf, blockDressingSpots, blockSpotsEach, blockLabelRoom, dressBlockOf, dressingSpots, kantRunIn, paintOrder, pointOnTable, type BlockClothView, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, type DressingSpot } from "@/components/footprint-shape";
+import { FootprintShape, blockClothOf, blockDressingSpots, blockSpotsEach, blockLabelRoom, dressBlockOf, dressingSpots, kantRunIn, paintOrder, pointOnTable, type BlockClothView, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, spotKey, type DressingSpot } from "@/components/footprint-shape";
+import { parseCopyKey } from "@/lib/design-document/scatter";
 import { chairLookOf, type ChairLook } from "@/lib/catalog/chairs";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { vesselOf } from "@/lib/catalog/vessel";
@@ -307,13 +308,17 @@ const flushAbout = (hold: { x: number; y: number; widthMm: number; depthMm: numb
 });
 /** The placement as it faces on its table — the same object back for the same turn, so a memoised
  *  node on a turned table is not handed a fresh copy every frame. */
-const turnedCache = new WeakMap<Placement, { rotation: number; p: Placement }>();
+// Kept per turn: the copies of a scattered spread (EVE-210) are ONE placement drawn at many turns, and
+// one slot per placement handed each copy a fresh object every render.
+const turnedCache = new WeakMap<Placement, Map<number, Placement>>();
 function turned(p: Placement, rotation: number): Placement {
   if (rotation === p.rotation) return p;
-  const hit = turnedCache.get(p);
-  if (hit && hit.rotation === rotation) return hit.p;
+  let byTurn = turnedCache.get(p);
+  if (!byTurn) turnedCache.set(p, (byTurn = new Map()));
+  const hit = byTurn.get(rotation);
+  if (hit) return hit;
   const next = { ...p, rotation };
-  turnedCache.set(p, { rotation, p: next });
+  byTurn.set(rotation, next);
   return next;
 }
 
@@ -658,12 +663,12 @@ export function CanvasStage({
   onExitDressing?: () => void;
   /** Items dragged on the table being dressed: where every item on it now stands, in the table's own
    *  frame — one frame of a gesture, closed by onEndDrag. */
-  onArrangeDressing?: (tableId: string, positions: { id: string; position: Point }[]) => void;
+  onArrangeDressing?: (tableId: string, positions: { id: string; position: Point; turn?: number }[]) => void;
   /** A קאנט's sides picked on the plan — sides of its RUN (kantRunIn: its table's, or its block's
    *  outline's, EVE-160); undefined = every side — one undo entry. */
   onSetEdgeSides?: (placementId: string, sides: number[] | undefined) => void;
   /** The same over a BLOCK being dressed — each item on the table of the block it now stands on. */
-  onArrangeBlock?: (positions: { id: string; tableId: string; position: Point }[]) => void;
+  onArrangeBlock?: (positions: { id: string; tableId: string; position: Point; turn?: number }[]) => void;
   /** Write each table's number and its `seated/seats` on it (a block's once, on the block) — the
    *  hall pass and the full studio. The design pass draws the room clean: one switch for both lines. */
   showTableNumbers?: boolean;
@@ -3035,7 +3040,7 @@ export function CanvasStage({
                 // to catch every press on a table's middle and move nothing.
                 const { p, at, rotation, footprint } = spot;
                 return (
-                  <Fragment key={p.id}>
+                  <Fragment key={spotKey(spot)}>
                   <PlacementNode
                     shape={footprint}
                     placement={turned(p, rotation)}
@@ -5140,8 +5145,8 @@ function DressingOverlay({
   isSelected: (placementId: string) => boolean;
   selectedIds: string[];
   chipDrag: (placementId: string) => DragProps;
-  onArrange: (tableId: string, positions: { id: string; position: Point }[]) => void;
-  onArrangeBlock: (positions: { id: string; tableId: string; position: Point }[]) => void;
+  onArrange: (tableId: string, positions: { id: string; position: Point; turn?: number }[]) => void;
+  onArrangeBlock: (positions: { id: string; tableId: string; position: Point; turn?: number }[]) => void;
   onEnd: () => void;
   onExit: () => void;
   /** What hangs over the tables being dressed — a band catches it too. */
@@ -5224,7 +5229,7 @@ function DressingOverlay({
   const blockCloth = blk ? cachedBlockCloth(members.map((m) => m.table), (id) => members.find((m) => m.table.id === id)?.cloth, blk) : null;
   const gesture = useRef<{
     pressed: string;
-    origins: Map<string, { local: Point; own: Point; box: { widthMm: number; depthMm: number }; tableId: string }>;
+    origins: Map<string, { local: Point; own: Point; box: { widthMm: number; depthMm: number }; tableId: string; turn?: number }>;
     /** Where each spot is DRAWN, in the block's frame: the lines a held item snaps to. */
     drawn: Map<string, Point>;
     moving: Set<string>;
@@ -5238,11 +5243,11 @@ function DressingOverlay({
             // Read back per table (eachBed): an item that does not move keeps the place it has, and
             // the block's one band or bed never hands the block's middle to the קאנט or bed under it.
             const spots = blockSpotsEach(members, dressBlock);
-            const picked = selectedIds.filter((id) => spots.some((s) => s.sp.p.id === id));
-            const drawn = new Map(members.flatMap((m) => dressingSpots(m.table, m.chips, dressBlock).map((sp) => [sp.p.id, toTableFrame(bf, sp.at)] as const)));
+            const picked = selectedIds.filter((id) => spots.some((s) => spotKey(s.sp) === id));
+            const drawn = new Map(members.flatMap((m) => dressingSpots(m.table, m.chips, dressBlock).map((sp) => [spotKey(sp), toTableFrame(bf, sp.at)] as const)));
             gesture.current = {
               pressed,
-              origins: new Map(spots.map((s) => [s.sp.p.id, { local: toTableFrame(bf, s.sp.at), own: s.sp.local, box: s.sp.box, tableId: s.tableId }])),
+              origins: new Map(spots.map((s) => [spotKey(s.sp), { local: toTableFrame(bf, s.sp.at), own: s.sp.local, box: s.sp.box, tableId: s.tableId, turn: s.sp.copy?.turn }])),
               drawn,
               moving: new Set(picked.includes(pressed) ? picked : [pressed]),
             };
@@ -5266,15 +5271,17 @@ function DressingOverlay({
           setSnapped(sx === undefined && sy === undefined ? null : { x: sx, y: sy });
           const top = { widthMm: blk.widthMm, depthMm: blk.depthMm, round: false };
           onArrangeBlock(
-            [...g.origins].map(([id, v]) => {
-              if (!g.moving.has(id)) return { id, tableId: v.tableId, position: v.own };
+            [...g.origins].filter(([id]) => handsBack(id, g.moving)).map(([id, v]) => {
+              // A freed copy keeps its own turn (EVE-210).
+              const turn = v.turn === undefined ? {} : { turn: v.turn };
+              if (!g.moving.has(id)) return { id, tableId: v.tableId, position: v.own, ...turn };
               const room = fromTableFrame(bf, clampToTable(top, v.box, { x: v.local.x + dx, y: v.local.y + dy }));
               const on = members.find((m) => pointOnTable(m.table, room))?.table;
-              if (on) return { id, tableId: on.id, position: toTableFrame(on, room) };
+              if (on) return { id, tableId: on.id, position: toTableFrame(on, room), ...turn };
               // In the air of the block (the hollow of a ח, the pinch between two rounds): onto the
               // nearest table's top — the block's box is not its shape.
               const near = [...members].sort((a, b) => Math.hypot(a.table.position.x - room.x, a.table.position.y - room.y) - Math.hypot(b.table.position.x - room.x, b.table.position.y - room.y))[0].table;
-              return { id, tableId: near.id, position: clampToTable(tableBox(near), v.box, toTableFrame(near, room)) };
+              return { id, tableId: near.id, position: clampToTable(tableBox(near), v.box, toTableFrame(near, room)), ...turn };
             }),
           );
         }
@@ -5341,11 +5348,11 @@ function DressingOverlay({
         <>
           {blockDressingSpots(members, dressBlock).map(({ spot }) => (
             <DressedSpot
-              key={spot.p.id}
+              key={spotKey(spot)}
               spot={spot}
               selected={isSelected(spot.p.id)}
               ctx={ctx}
-              drag={{ ...chipDrag(spot.p.id), onMove: blockMove(spot.p.id), onEnd: endBlockMove }}
+              drag={{ ...chipDrag(spot.p.id), onMove: blockMove(spotKey(spot)), onEnd: endBlockMove }}
             />
           ))}
           {members.map(
@@ -5392,12 +5399,22 @@ function DressingOverlay({
 const tableTransform = (table: DesignTable) =>
   `translate(${table.position.x} ${table.position.y})${table.rotation ? ` rotate(${table.rotation})` : ""}${table.mirrored ? ` ${MIRROR_TRANSFORM}` : ""}`;
 
+/** What a drag in the focus mode hands back: every single item, and the copies of a spread (EVE-210)
+ *  only when one of THEM is in hand — their keys free the spread (lib/design-document/scatter.ts
+ *  freeSpreads); a spread nobody touched stays laid by its rule. */
+function handsBack(key: string, moving: ReadonlySet<string>): boolean {
+  const copy = parseCopyKey(key);
+  if (!copy) return true;
+  for (const m of moving) if (parseCopyKey(m)?.id === copy.id) return true;
+  return false;
+}
+
 /** One spot of what is being dressed: its node, at the place its layout gives it, and its contour. */
 function DressedSpot({ spot, selected, ctx, drag }: { spot: DressingSpot; selected: boolean; ctx: CanvasLayerContext; drag: DragProps }) {
   const { p, at, rotation, footprint } = spot;
   return (
     <>
-      <PlacementNode shape={footprint} placement={rotation === p.rotation ? p : { ...p, rotation }} x={at.x} y={at.y} selected={selected} ctx={ctx} drag={drag} />
+      <PlacementNode shape={footprint} placement={turned(p, rotation)} x={at.x} y={at.y} selected={selected} ctx={ctx} drag={drag} />
       <SpotTrim spot={spot} />
     </>
   );
@@ -5423,7 +5440,7 @@ function DressedTable({
   isSelected: (placementId: string) => boolean;
   selectedIds: string[];
   chipDrag: (placementId: string) => DragProps;
-  onArrange: (positions: { id: string; position: Point }[]) => void;
+  onArrange: (positions: { id: string; position: Point; turn?: number }[]) => void;
   onEnd: () => void;
 }) {
   const gesture = useRef<{ pressed: string; origins: Map<string, Point>; moving: Set<string> } | null>(null);
@@ -5432,7 +5449,8 @@ function DressedTable({
   // Already in paint order (dressingSpots lists קאנט, runners, beds, then items).
   const spots = dressingSpots(table, chips);
   const box = tableBox(table);
-  const sizes = new Map(spots.map((sp) => [sp.p.id, sp.box]));
+  const sizes = new Map(spots.map((sp) => [spotKey(sp), sp.box]));
+  const turns = new Map(spots.flatMap((sp) => (sp.copy ? [[spotKey(sp), sp.copy.turn] as const] : [])));
   const transform = tableTransform(table);
   const snapMm = ctx.mm(8);
 
@@ -5441,7 +5459,7 @@ function DressedTable({
       const picked = selectedIds.filter((id) => sizes.has(id));
       gesture.current = {
         pressed,
-        origins: new Map(spots.map((s) => [s.p.id, s.local])),
+        origins: new Map(spots.map((s) => [spotKey(s), s.local])),
         moving: new Set(picked.includes(pressed) ? picked : [pressed]),
       };
     }
@@ -5465,9 +5483,11 @@ function DressedTable({
     if (sy !== undefined) dy = sy - o.y;
     setSnapped(sx === undefined && sy === undefined ? null : { x: sx, y: sy });
     onArrange(
-      [...g.origins].map(([id, at]) => ({
+      [...g.origins].filter(([id]) => handsBack(id, g.moving)).map(([id, at]) => ({
         id,
         position: g.moving.has(id) ? clampToTable(box, sizes.get(id) ?? { widthMm: 0, depthMm: 0 }, { x: at.x + dx, y: at.y + dy }) : at,
+        // A freed copy keeps its own turn (EVE-210).
+        ...(turns.has(id) ? { turn: turns.get(id) } : {}),
       })),
     );
   };
@@ -5492,13 +5512,13 @@ function DressedTable({
       </g>
       {spots.map((spot) => (
         <DressedSpot
-          key={spot.p.id}
+          key={spotKey(spot)}
           spot={spot}
           selected={isSelected(spot.p.id)}
           ctx={ctx}
           drag={{
             ...chipDrag(spot.p.id),
-            onMove: moveFrom(spot.p.id),
+            onMove: moveFrom(spotKey(spot)),
             onEnd: () => {
               gesture.current = null;
               setSnapped(null);
@@ -5892,7 +5912,7 @@ function PlacementNodeView({
       {/* content.mode "none" renders nothing */}
 
       {/* A block's quantity IS its chairs, and they are drawn — no "×25" pill over them. */}
-      {placement.quantity > 1 && !block && (
+      {placement.quantity > 1 && !block && !placement.spread && (
         <g className="pointer-events-none">
           <rect
             x={-bounds.w / 2 + 40}

@@ -13,14 +13,14 @@ paths:
 
 Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title; read it first.
 
-- **THE SHELL (2026-11-09, the user's claude.ai/design board "Studio + Halls - Anatomy"; spec docs/superpowers/specs/2026-11-09-studio-halls-shell-design.md, top bar option 1b — "everything floats").** No header, no document ⋯, never a venue chip.
-  - `Inspector` is rendered TWICE from ONE `inspectorProps` object (`part="bar"`, `part="groups"`); a new prop needs a home in the bar, a group or the ⋯.
+- **THE SHELL (2026-11-09; spec docs/superpowers/specs/2026-11-09-studio-halls-shell-design.md, top bar option 1b — "everything floats").** No header, no document ⋯, never a venue chip.
+  - `Inspector` renders TWICE from ONE `inspectorProps` (`part="bar"`/`"groups"`); a new prop needs a home in the bar, a group or the ⋯.
   - A Popover is a picker or a menu; FIELDS live in groups. Toggles wear ONE look (`segmentClass`), never a filled violet chip.
   - The swap picker's list (`SwapList`) is a `VirtualSectionList` of memo'd `SwapRow`s, never a plain map.
   - The user asked: the 3D toggle NAMED "תלת־ממד", DOCUMENT groups ABOVE the list, tool cards at the rail's HEAD, no venue features in the list.
   - The panel is HELD during a canvas drag (`HoldWhileDragging`); Escape is field-first (`escapeLeavesField`); `mode === "hall"` passes no `onDressTable`.
 
-- **The plan list's four plane headings are ONE rule, and the second plane is "עיצוב שולחן" (2026-10-31, the user: "redesign the layer visibility… שולחן / שולחנות — change to עיצוב"; moved from the toolbar's `PlaneRail` into the end panel's list on 2026-11-10 — the toolbar and the rail are deleted).** `PanelListHeading`: two presses, never one for both: the LABEL works in that plane only, the EYE shows/hides (never a hover reveal, never `text-faint`). Labels live only in `PLANES` (`lib/studio/planes.ts`); the catalog's `LAYER_LABEL` stays "שולחן".
+- **The plan list's four plane headings are ONE rule, and the second plane is "עיצוב שולחן" (2026-10-31, the user: "redesign the layer visibility… שולחן / שולחנות — change to עיצוב").** `PanelListHeading`: two presses, never one for both: the LABEL works in that plane only, the EYE shows/hides (never a hover reveal, never `text-faint`). Labels live only in `PLANES` (`lib/studio/planes.ts`); the catalog's `LAYER_LABEL` stays "שולחן".
 
 - **Every selection on the sketch reads in ONE order — in the quick bar and in the groups — and rare verbs live in ONE "…"** Quick bar: at most three numbers → at most one mode verb → `QuickTail` (⋯ last); the angle is `QuickTurn`, never a group. Every group has a mandatory `summary`, warn ones first. The "…" is `moreOf`, same sections, same order on every kind, never a rare verb's icon on a bar.
 
@@ -39,6 +39,7 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
 - **A block of tables is seated round its REAL shape, in its own frame (`lib/design-document/block.ts`, `check:block`; `tableBlock` in components/footprint-shape.tsx).** `blockFrame`: the FIRST member's facing, `blockedSides` by index; `blockSeats` lays the ring, never a world-axis box.
 
 - **Items on a table have real places (`lib/design-document/dressing.ts`, `check:dressing`).** `Placement.position` on a table item is an offset in the TABLE'S OWN FRAME, read only when `DesignTable.arranged` is set; else `autoLayout` places it. Read positions only through `dressingSpots`. A drag or arrange sends EVERY item's place in one `arrangeDressing`.
+  - **A spread (EVE-210, `check:scatter`)**: N of one item: ONE placement (`quantity`, `spread`); places DERIVED by `spreadSpots` (seeded per table + `shuffle`), never stored. Read via `dressingSpots` (`copy`, `spotKey`, `onePerPlacement`); only a copy's drag frees it (`freeSpreads`).
 
 - **A runner is not the table's cloth (`isRunner`/`anchorOf`, lib/catalog/categories.ts).** Filed under `tablecloths`, anchor `free`: an item ON the table, never the cloth (`coverOn`), left alone by arranging. Clamp by `DressingSpot.box`, not `chipBox`.
 
@@ -77,11 +78,11 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
 - **Things are spread along a table's SPINE (`lib/studio/spine.ts`, `check:spine`).** `footprintSpine(f)` is derived from the drawing, never a second spine field. Every run of pendants goes through `layHung`.
   - A BLOCK's run goes through its MEMBERS, never its outline's ridge (`blockSkeleton`, `check:block`; EVE-120): spine + ARMS (a T, a cross), shared by `alongRuns`/`runsParam`. A block's `TableBox` comes only from `blockTableBox` (arms only when `fromMembers`).
 
-- **Venue features move in a sketch only when `featureMovable(f)`** (`StructureFeature.movable`; absent = bars and stages). Fixed ones take no pointer and ignore a stored `doc.features` offset. Never write a sketch's move back to the venue.
+- **Venue features move in a sketch only when `featureMovable(f)`** (`StructureFeature.movable`; absent = bars and stages). Fixed ones take no pointer and ignore a stored `doc.features` offset. Never write a sketch's move to the venue.
 
 - **A block of chairs in rows is ONE placement of a real chair (`Placement.rows`, `lib/design-document/chair-rows.ts`, `check:chair-rows`; 2026-10-17, the user: "add chairs like this for the canopy — rows of chairs, the rows and how many in a row editable").** `setChairRows` writes `rows` AND `quantity = rows × perRow`, never one alone. NOT in the seating readout or the quote's chairs (deliberate).
 
-- **The evaluation notes round (2026-11-30; spec docs/superpowers/specs/2026-11-30-eval-notes-design.md, plan …/plans/2026-11-30-eval-notes.md; Ravid's five notes after a test evaluation).**
+- **The evaluation notes round (2026-11-30; spec docs/superpowers/specs/2026-11-30-eval-notes-design.md).**
   - Arrows move the SELECTION (`arrowDelta`, `check:nudge`: 10cm, Shift 50cm, Alt 1cm, screen direction).
   - `chairLookOf(table)` (`check:chairs`) is the ONE reader of a table's chair; never `seatsAround` without it; surfaces read `tableSeats`/`tableHold`. A table set carries the chair by `carryChair`, a דפוס by `patternChair`; the default is `markDefaultChair`'s (EVE-140).
 

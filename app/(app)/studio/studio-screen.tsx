@@ -9,7 +9,7 @@ import { keepTouching, typedWidth } from "@/lib/design-document/edge-touch";
 import { deleteSketchTemplate, fetchSketchTemplateContent, fetchSketchTemplates, saveSketchTemplate, setSketchPhoto } from "@/lib/studio/sketch-actions";
 import { uploadFile } from "@/lib/files/upload";
 import type { SketchTemplateSummary } from "@/lib/studio/sketches";
-import type { BenchSide, BenchSpec, ChairRows, DesignDocumentContent, DesignTable, PlaceSetting, Placement, Point as DocPoint, RugPrint, StageBuild, StageEdgeKind, StagePiece, StageStair, StageTemplate } from "@/lib/design-document/types";
+import type { BenchSide, BenchSpec, ChairRows, DesignDocumentContent, DesignTable, PlaceSetting, Placement, PlacementSpread, Point as DocPoint, RugPrint, StageBuild, StageEdgeKind, StagePiece, StageStair, StageTemplate } from "@/lib/design-document/types";
 import { NEW_BLOCK, chairRowsCount, chairRowsLayout, chairRowsMove, cleanRows } from "@/lib/design-document/chair-rows";
 import { carriedRowsOf, rowsTool, rowsToolId } from "@/lib/studio/drag-payload";
 import { emptyDocument } from "@/lib/design-document/types";
@@ -128,7 +128,8 @@ import { crossesWalls, wallPolylines } from "@/lib/studio/wall-clip";
 import { WALL_HUG_MM } from "@/lib/design-document/stage";
 import { catalogBox, clampSize, footprintBounds, resizeAxes, resizeSpecOf, sizedFootprint } from "@/lib/studio/footprint";
 import { catalogTableHeightMm, hasOwnHeight, hasOwnTableHeight, ownHeightOf, ownMeasureActions, ownSizeOf, placedHeightMm, tableHeightEdit, tableHeightMm } from "@/lib/design-document/placed-size";
-import { KANT_LOOK, chipBox, dressBlockOf, dressingSpots, kantRunIn, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
+import { KANT_LOOK, chipBox, dressBlockOf, dressingSpots, kantRunIn, onePerPlacement, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
+import { DEFAULT_GROUP, SPREAD_LABEL, SPREAD_MAX } from "@/lib/design-document/scatter";
 import { carryKantPick, kantBandDelete } from "@/lib/design-document/block-kant";
 import { arrange, clampToTable, fromTableFrame, spineOf, toTableFrame, type ArrangeKind, type TableBox } from "@/lib/design-document/dressing";
 import { alongRuns, runsParam, spanAlong } from "@/lib/studio/spine";
@@ -137,7 +138,7 @@ import { isVessel, takesVessel, vesselOf } from "@/lib/catalog/vessel";
 import { hungCopy, relativeSpot, type HeightWave, type OverFrame } from "@/lib/studio/hang-over";
 import { setOnly, setOnlyHint } from "@/lib/studio/table-apply";
 import { tableLine } from "@/lib/studio/table-patterns";
-import { DressingBar } from "./dressing-bar";
+import { DressingBar, type SpreadAction } from "./dressing-bar";
 import { ApplyTablesButton, ApplyTablesDialog, applyButtonLabel, type ApplyWhat, type PatternGroup } from "./apply-tables-dialog";
 import { carriedDressing, coverOf, isBlock, landOn, memberAt, patternUnits, tableFrame, unitOf, unitPlaces, unitsOf, type DressUnit } from "./dressing-units";
 import { clearanceSubjects, itemGeometry, type ItemGeometry } from "./plan-geometry";
@@ -5181,7 +5182,9 @@ export function StudioScreen({
   const changeQuantity = (id: string, delta: number) => {
     const p = doc.placements.find((x) => x.id === id);
     if (!p) return;
-    act({ type: "setPlacementQuantity", id, quantity: Math.max(1, p.quantity + delta) });
+    // A spread's count is its copies (EVE-210): held to what it can lay, so the drawing and the quote agree.
+    const quantity = Math.max(1, p.quantity + delta);
+    act(p.spread ? { type: "setPlacementSpread", id, quantity: Math.min(SPREAD_MAX, quantity), spread: p.spread } : { type: "setPlacementQuantity", id, quantity });
   };
 
 
@@ -5273,8 +5276,9 @@ export function StudioScreen({
       return;
     }
     const current = new Map(s.chips.map((sp) => [sp.p.id, sp.local]));
-    // A runner stays where it lies — the arrangement is of what is set out ON it.
-    const laid = s.chips.filter((sp) => !sp.runner);
+    // A runner stays where it lies — the arrangement is of what is set out ON it — and a spread's
+    // copies are laid by their own rule (EVE-210).
+    const laid = s.chips.filter((sp) => !sp.runner && !sp.copy);
     const picked = selected.filter((r) => r.kind === "placement" && laid.some((sp) => sp.p.id === r.id)).map((r) => r.id);
     const subset = picked.length >= (kind === "center" ? 1 : 2) ? picked : undefined;
     const next = arrange(kind, s.box, laid.map((sp) => sp.box), current, subset);
@@ -5326,7 +5330,7 @@ export function StudioScreen({
     showHint(hint);
   };
 
-  const spreadDressed = (count: number, wave?: HeightWave | null) => {
+  const spreadDressed: SpreadAction = (count, wave, layout) => {
     const s = dressing ? dressSurface(dressing) : null;
     const sel = selected.filter((r) => r.kind === "placement");
     if (!s || sel.length !== 1) return;
@@ -5336,7 +5340,7 @@ export function StudioScreen({
     const overhead = src.layer === "ceiling" && !!src.over && ids0.has(src.over);
     const onTop = src.layer === "table" && !!src.tableId && ids0.has(src.tableId) && resolve(src.variantId)?.anchor !== "table";
     if (!overhead && !onTop) return;
-    const n = Math.max(1, Math.min(24, Math.round(count)));
+    const n = Math.max(1, Math.min(SPREAD_MAX, Math.round(count)));
     // Along the SURFACE's spine: a block's whole length, not one half of it — and along every arm of
     // a T or a cross of tables (EVE-120).
     const line = spineOf(s.box);
@@ -5350,6 +5354,19 @@ export function StudioScreen({
         .filter((p) => p.variantId === src.variantId && p.id !== src.id)
         .sort((a, b) => along(toTableFrame(s.frame, hangPointOf(a))) - along(toTableFrame(s.frame, hangPointOf(b))));
       layHung(src, [src, ...same], pts.map((local) => ({ at: fromTableFrame(s.frame, local), over: s.place(local).tableId })), wave, `${n} × ${name} מעל ${label}`);
+      return;
+    }
+    // MANY OF IT (EVE-210): ONE placement — the selected one — counting all of them, laid by its rule
+    // over the table (its whole block when the block is laid as one); every other of that item on the
+    // surface goes. Its places are derived, so each table it is carried to lays its own.
+    if (layout && s.chips.some((sp) => sp.p.id === src.id && !sp.runner)) {
+      const others = [...new Set(s.chips.map((sp) => sp.p).filter((p) => p.variantId === src.variantId && p.id !== src.id))];
+      const before = src.spread?.kind === layout.kind ? (src.spread.shuffle ?? 0) : 0;
+      const shuffle = layout.kind === "line" ? 0 : before + (layout.reshuffle ? 1 : 0);
+      const spread: PlacementSpread = { kind: layout.kind, ...(layout.kind === "groups" ? { groupSize: layout.groupSize ?? DEFAULT_GROUP } : {}), ...(shuffle ? { shuffle } : {}) };
+      batch([...others.map((p): Action => ({ type: "removePlacement", id: p.id })), { type: "setPlacementSpread", id: src.id, quantity: n, spread }]);
+      setSelected([{ kind: "placement", id: src.id }]);
+      showHint(layout.reshuffle ? `${name} - ערבוב חדש על ${label}` : `${n} × ${name} על ${label} - ${SPREAD_LABEL[layout.kind]}`);
       return;
     }
     const localOf = (p: Placement) => s.chips.find((sp) => sp.p.id === p.id)?.local ?? { x: 0, y: 0 };
@@ -5717,7 +5734,8 @@ export function StudioScreen({
     for (const id of unit.ids) {
       const t = doc.tables.find((x) => x.id === id);
       if (!t) continue;
-      for (const sp of spotsOn(t)) keep(sp.p, toTableFrame(frameTable, sp.at));
+      // A spread is saved ONCE, as the spread it is (EVE-210): worn again, it lays itself anew.
+      for (const sp of onePerPlacement(spotsOn(t))) keep(sp.p, toTableFrame(frameTable, sp.copy ? t.position : sp.at));
     }
     // What hangs over it, by its place and facing in the same frame — hangCopies carries it back out.
     for (const p of hungOver(unit)) keep(p, toTableFrame(frameTable, p.position), p.rotation - (unit.frame.rotation ?? 0));
@@ -7210,12 +7228,16 @@ export function StudioScreen({
                     if (!overhead && !onTop) return null;
                     const pool = [...dressingIds].flatMap((id) => (overhead ? hungOn(id) : chipsOn(id)));
                     const same = pool.filter((x) => x.variantId === p.variantId);
+                    // Laid by a rule only what stands on the top — never what lies along it (a runner, a bed, a קאנט).
+                    const laid = onTop && !!spotsOn(doc.tables.find((t) => t.id === p.tableId)!).find((sp) => sp.p.id === p.id && !sp.runner);
                     return {
                       name: resolve(p.variantId)?.product.name ?? "הפריט",
                       count: same.reduce((n, x) => n + x.quantity, 0),
                       overhead,
                       heightMm: hangHeightOf(p, resolve(p.variantId)?.product),
                       dressed: doc.tables.filter((t) => dressingIds.has(t.id)).reduce((n, t) => n + spotsOn(t).filter((sp) => !sp.runner).length, 0),
+                      layouts: laid,
+                      ...(laid && p.spread ? { current: p.spread } : {}),
                     };
                   })()}
                   onSpread={spreadDressed}

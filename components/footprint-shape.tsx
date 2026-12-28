@@ -4,7 +4,7 @@ import type { ElementStyle } from "@/lib/element-style";
 import { chairBlockOf, resolve } from "@/lib/studio/catalog-resolver";
 import { chairRowsLayout } from "@/lib/design-document/chair-rows";
 import { customShapeBounds, footprintBounds, footprintOutlines, sizedFootprint, sizedTableFootprint, type Footprint } from "@/lib/studio/footprint";
-import { blockCloth, blockFrame, blockLabelPoint, blockOutline, blockPointInRoom, blockSkeleton, blockTableBox, type BlockFrame } from "@/lib/design-document/block";
+import { blockCloth, blockFrame, blockLabelPoint, blockOutline, blockPointInRoom, blockSeats, blockSkeleton, blockTableBox, type BlockFrame } from "@/lib/design-document/block";
 import { autoLayout, dressingLayout, fromTableFrame, toTableFrame, type ChipBox, type TableBox } from "@/lib/design-document/dressing";
 import { footprintPolygons, insidePolys, type Poly } from "@/lib/studio/proximity";
 import { pointInPolygon } from "@/lib/venues/faces";
@@ -21,7 +21,8 @@ import { blockKantRuns, kantRuns, loneKantRun, type KantLook, type KantRun } fro
 import { catalogVersion } from "@/lib/catalog/storage";
 import type { RugShape } from "@/lib/studio/rug-shape";
 import { borderOf, sameBorder, type Border } from "@/lib/catalog/border";
-import { carpetFootprint, carpetShape } from "@/lib/studio/cover";
+import { carpetFootprint, carpetShape, flatOutline } from "@/lib/studio/cover";
+import { DEFAULT_REACH_MM, cleanSpread, copyKey, spreadSeed, spreadSpots, type CopySpot, type SpreadObstacle, type SpreadTop } from "@/lib/design-document/scatter";
 import { seatsAround, type Seat } from "@/lib/studio/seating";
 import { ringInRoom, seatRing } from "@/lib/studio/seat-ring";
 import { chairLookOf } from "@/lib/catalog/chairs";
@@ -318,6 +319,21 @@ export interface DressingSpot {
    *  leaves the item on the top again. Never a flower runner (it lies along the top, like a cloth
    *  runner). Absent under `eachBed`, whose readers map spots back to placements and stand nothing. */
   inBed?: { id: string; heightMm: number };
+  /** One COPY of a spread (Placement.spread, EVE-210): its index among the `of` its placement lays.
+   *  Every copy carries the same placement — selecting one selects the spread. Whatever hands spots
+   *  back into placements takes each placement ONCE (`onePerPlacement`) or goes by `spotKey`.
+   *  `turn`: its own seeded turn, on top of the placement's — what a copy keeps when it is freed. */
+  copy?: { index: number; of: number; turn: number };
+}
+
+/** A spot's key among a table's spots: its placement's id, a copy's `<id>#<index>` (scatter.ts copyKey)
+ *  — what React keys it by and what a drag hands back (the reducer frees the spread on such a key). */
+export const spotKey = (sp: Pick<DressingSpot, "p" | "copy">): string => (sp.copy ? copyKey(sp.p.id, sp.copy.index) : sp.p.id);
+
+/** The spots with each placement once — a spread by its first copy — for every reader that turns
+ *  spots back into placements (carrying a design, saving a table set, freezing positions). */
+export function onePerPlacement<T extends Pick<DressingSpot, "copy">>(spots: readonly T[]): T[] {
+  return spots.filter((sp) => !sp.copy || sp.copy.index === 0);
 }
 
 /** The order every plan draws a table's spots in, and the spots of several tables together (a block,
@@ -354,14 +370,24 @@ export function dressBlockOf(tables: readonly DesignTable[], t: DesignTable, chi
 // Each item still belongs to the table it was put on (what it is packed, quoted and dragged as);
 // only where it is DRAWN comes from the block. Kept per block by its shape and items, since every
 // table of it asks for the same answer.
-const blockLayoutCache = new Map<string, Map<string, Point>>();
-const NO_BLOCK_LAYOUT = new Map<string, Point>();
-function blockLayout(block: DressBlock): Map<string, Point> | null {
-  const items = block.members.flatMap((m) => block.chipsOf(m.id).filter((p) => !isRunnerChip(p)));
+interface BlockLayout {
+  /** Each single item's place in the room. */
+  at: Map<string, Point>;
+  /** Each spread's copies (EVE-210), in the room, laid over the WHOLE block's top. */
+  copies: Map<string, CopySpot[]>;
+}
+const blockLayoutCache = new Map<string, BlockLayout>();
+const NO_BLOCK_LAYOUT: BlockLayout = { at: new Map(), copies: new Map() };
+function blockLayout(block: DressBlock): BlockLayout | null {
+  const all = block.members.flatMap((m) => block.chipsOf(m.id).filter((p) => !isRunnerChip(p)));
+  const items = all.filter((p) => !spreadOfChip(p));
+  const spreads = all.filter((p) => !!spreadOfChip(p));
   const key = JSON.stringify([
     catalogVersion,
     block.members.map((m) => [m.id, m.position.x, m.position.y, m.rotation ?? 0, m.mirrored ? 1 : 0, m.variantId, m.sizeMm?.widthMm, m.sizeMm?.depthMm, m.widthMm, m.depthMm, m.diameterMm]),
     items.map((p) => [p.id, p.variantId, p.scale, p.sizeMm?.widthMm, p.sizeMm?.depthMm]),
+    // A spread's copies keep off the block's places: its chairs and its setting are in the key too.
+    spreads.length ? [spreads.map(spreadKeyOf), block.members.map((m) => [m.seats ?? 0, m.blockedSides, m.chairVariantId, m.setting?.pieces])] : 0,
   ]);
   const hit = blockLayoutCache.get(key);
   if (hit) return hit === NO_BLOCK_LAYOUT ? null : hit;
@@ -374,10 +400,94 @@ function blockLayout(block: DressBlock): Map<string, Point> | null {
   }
   const box: TableBox = blockTableBox(blk);
   const frame = { position: blk.centre, rotation: blk.rotation, mirrored: false };
-  const out = new Map<string, Point>();
-  for (const [id, local] of autoLayout(box, items.map(chipBox))) out.set(id, fromTableFrame(frame, local));
+  const at = new Map<string, Point>();
+  const singles = autoLayout(box, items.map(chipBox));
+  for (const [id, local] of singles) at.set(id, fromTableFrame(frame, local));
+  const copies = new Map<string, CopySpot[]>();
+  if (spreads.length) {
+    const outline = blockOutline(blk)!;
+    const top: SpreadTop = {
+      outlines: footprintOutlines(outline).map((o) => flatOutline(o)),
+      box,
+      seats: blockSeats(blk, block.members.reduce((n, m) => n + (m.seats ?? 0), 0), chairLookOf(block.members[0])),
+      reachMm: settingReach(block.members),
+    };
+    const obstacles = items.map((p) => obstacleOf(p, singles.get(p.id) ?? { x: 0, y: 0 }));
+    for (const [id, list] of layCopies(top, spreads, obstacles)) copies.set(id, list.map((c) => ({ ...c, at: fromTableFrame(frame, c.at) })));
+  }
+  const out: BlockLayout = { at, copies };
   if (blockLayoutCache.size > 200) blockLayoutCache.clear();
   blockLayoutCache.set(key, out);
+  return out;
+}
+
+// ── Many of one thing on a table (EVE-210, lib/design-document/scatter.ts) ─────────────────────────
+
+/** A placement's spread as the drawing trusts it — only on an item set out on a table. */
+const spreadOfChip = (p: Placement) => (p.layer === "table" && p.spread ? cleanSpread(p.spread) : undefined);
+const spreadKeyOf = (p: Placement) => [p.id, p.tableId, p.variantId, p.scale, p.sizeMm?.widthMm, p.sizeMm?.depthMm, p.quantity, p.spread];
+
+/** How far the place settings of these tables reach in from the edge: the deepest piece's far side,
+ *  when they wear a setting (EVE-132); the room's illustrated one when they seat anyone and wear
+ *  none; nothing when nobody sits there. */
+function settingReach(tables: readonly DesignTable[]): number {
+  const worn = tables.find((t) => t.setting?.pieces.length)?.setting;
+  if (worn) {
+    let deepest = 0;
+    for (const piece of worn.pieces) {
+      const d = resolve(piece.variantId)?.product.dimensions;
+      const r = d ? Math.max(d.widthMm || 0, d.depthMm || 0) / 2 : 60;
+      deepest = Math.max(deepest, piece.y + (r || 60));
+    }
+    return Math.round(deepest + 20);
+  }
+  return tables.some((t) => (t.seats ?? 0) > 0) ? DEFAULT_REACH_MM : 0;
+}
+
+/** Something already on the top, as a spread keeps clear of it: its middle and its footprint's reach. */
+function obstacleOf(p: Placement, at: Point): SpreadObstacle {
+  const b = chipBox(p);
+  return { at, r: Math.max(b.widthMm, b.depthMm) / 2 };
+}
+
+/** Every spread of one top, in document order, each kept off what the ones before it laid. */
+function layCopies(top: SpreadTop, spreads: readonly Placement[], obstacles: readonly SpreadObstacle[]): Map<string, CopySpot[]> {
+  const out = new Map<string, CopySpot[]>();
+  const kept = [...obstacles];
+  for (const p of spreads) {
+    const spread = spreadOfChip(p);
+    if (!spread) continue;
+    const box = chipBox(p);
+    const list = spreadSpots(top, box, p.quantity, spread, spreadSeed(p.tableId ?? "", p.id, spread.shuffle), kept);
+    out.set(p.id, list);
+    for (const c of list) kept.push({ at: c.at, r: Math.max(box.widthMm, box.depthMm) / 2 });
+  }
+  return out;
+}
+
+/** A lone table's top as a spread reads it, in the table's own frame. */
+function tableSpreadTop(t: DesignTable): SpreadTop {
+  const f = tableFootprint(t);
+  return {
+    outlines: footprintOutlines(f).map((o) => flatOutline(o)),
+    box: tableBox(t),
+    seats: tableSeats(t).map((s) => ({ x: s.x, y: s.y, facingDeg: s.facingDeg })),
+    reachMm: settingReach([t]),
+  };
+}
+
+/** The copies of every spread on one table laid over its OWN top, kept per table by everything they
+ *  are laid from — the plan asks on every render. */
+const tableCopiesCache = new Map<string, Map<string, CopySpot[]>>();
+function tableCopies(t: DesignTable, spreads: readonly Placement[], obstacles: readonly SpreadObstacle[]): Map<string, CopySpot[]> {
+  const { position: _p, rotation: _r, mirrored: _m, number: _n, ...shape } = t;
+  void _p; void _r; void _m; void _n;
+  const key = JSON.stringify([catalogVersion, shape, spreads.map(spreadKeyOf), obstacles]);
+  const hit = tableCopiesCache.get(key);
+  if (hit) return hit;
+  const out = layCopies(tableSpreadTop(t), spreads, obstacles);
+  if (tableCopiesCache.size > 400) tableCopiesCache.clear();
+  tableCopiesCache.set(key, out);
   return out;
 }
 // A block of tables all dressed with the SAME garden bed wears ONE bed along its spine and arms
@@ -483,9 +593,14 @@ export function dressingSpots(
   const bedSpecOf = (p: Placement) => (p.stage ? null : bedOf(resolve(p.variantId)?.product.appearance));
   const beds = chips.filter((p) => !kantOf(p) && !!bedSpecOf(p));
   const runners = chips.filter((p) => runnerOf(p) && !kantOf(p) && !bedSpecOf(p));
-  const items = chips.filter((p) => !runnerOf(p) && !kantOf(p) && !bedSpecOf(p));
+  const laidOut = chips.filter((p) => !runnerOf(p) && !kantOf(p) && !bedSpecOf(p));
+  // Many of one thing (EVE-210): a spread is laid by its own rule, AFTER the single items, and kept
+  // clear of them — never one of the items the automatic layout or the stored places put.
+  const items = laidOut.filter((p) => !spreadOfChip(p));
+  const spreads = laidOut.filter((p) => !!spreadOfChip(p));
   const asOne = block && block.members.length > 1 && !block.members.some((m) => m.arranged) ? blockLayout(block) : null;
   const layout = dressingLayout(table.arranged, box, items.map((p) => ({ ...chipBox(p), position: p.position })));
+  const ownCopies = spreads.length && !asOne ? tableCopies(table, spreads, items.map((p) => obstacleOf(p, layout.get(p.id) ?? { x: 0, y: 0 }))) : null;
   const laid = runners.map((p) => {
     const b = footprintBounds(placementFootprint(p));
     const ownAlongX = b.w >= b.h;
@@ -587,7 +702,7 @@ export function dressingSpots(
     ...laid,
     ...bedded,
     ...items.map((p): DressingSpot => {
-      const room = asOne?.get(p.id);
+      const room = asOne?.at.get(p.id);
       const local = room ? toTableFrame(table, room) : (layout.get(p.id) ?? { x: 0, y: 0 });
       const at = room ?? fromTableFrame(table, local);
       // In a bed when its MIDDLE is over the bed's outline — at least about half of it, then: an item
@@ -595,6 +710,28 @@ export function dressingSpots(
       // whatever it crosses, as a cloth runner does.
       const under = flowerRunner(p) ? undefined : bedLies.find((b) => insidePolys(at, b.polys));
       return { p, local, at, rotation: (table.rotation ?? 0) + (p.rotation ?? 0), box: chipBox(p), runner: false, ...(under ? { inBed: { id: under.id, heightMm: under.heightMm } } : {}) };
+    }),
+    // …and every copy of every spread: on a block laid as one, over the whole block (its room
+    // points); else over this table's own top, in its frame.
+    ...spreads.flatMap((p): DressingSpot[] => {
+      const fromBlock = asOne?.copies.get(p.id);
+      const list = fromBlock ?? ownCopies?.get(p.id) ?? [];
+      const box = chipBox(p);
+      return list.map((c, index) => {
+        const local = fromBlock ? toTableFrame(table, c.at) : c.at;
+        const at = fromBlock ? c.at : fromTableFrame(table, c.at);
+        const under = flowerRunner(p) ? undefined : bedLies.find((b) => insidePolys(at, b.polys));
+        return {
+          p,
+          local,
+          at,
+          rotation: (table.rotation ?? 0) + (p.rotation ?? 0) + c.turn,
+          box,
+          runner: false,
+          copy: { index, of: list.length, turn: c.turn },
+          ...(under ? { inBed: { id: under.id, heightMm: under.heightMm } } : {}),
+        };
+      });
     }),
   ];
 }

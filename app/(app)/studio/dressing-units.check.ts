@@ -29,3 +29,19 @@ const to = units.find((u) => u.key === "g:g2")!;
 const carried = carriedDressing(doc, from, to);
 assert((carried.get("c")?.items.length ?? 0) === 1 && (carried.get("d")?.items.length ?? 0) === 1, "carrying a garden-dressed block: each member of the target gets its own bed");
 console.log("dressing-units self-check passed");
+
+// A SPREAD (EVE-210) is carried ONCE, as the spread it is — its count and layout — onto the member of
+// the target at its own table's spot, never as sixteen copies of sixteen.
+{
+  primeCatalog([tbl, garden, { id: "tq", name: "טקילה", category: "vases", layer: "table", dimensions: { widthMm: 80, depthMm: 80, heightMm: 150 }, categoryFields: {}, styleTags: [], variants: [] }]);
+  const spreadDoc: DesignDocumentContent = {
+    ...doc,
+    placements: [{ id: "s", variantId: "tq", layer: "table", quantity: 16, tableId: "b", position: { x: 0, y: 0 }, rotation: 0, scale: 1, spread: { kind: "scatter" } }],
+  };
+  const u = unitsOf(spreadDoc);
+  const out = carriedDressing(spreadDoc, u.find((x) => x.key === "g:g1")!, u.find((x) => x.key === "g:g2")!);
+  const all = [...out.values()].flatMap((e) => e.items);
+  assert(all.length === 1 && all[0].quantity === 16 && all[0].spread?.kind === "scatter", "a spread is carried once, with its count and layout");
+  assert((out.get("d")?.items.length ?? 0) === 1, "…onto the target member at its own table's spot (b → d)");
+}
+console.log("dressing-units: the spread is carried once");
