@@ -778,8 +778,11 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
             const p = polar(tr, i * (360 / cnt));
             const topT = H * 0.96 - drop;
             b.parts.push(tagged("chain", cyl(2.5, drop, vec3(p.x, p.y, topT), BLACK_M, 2.5, 5)));
-            b.parts.push(tagged("globes", cyl(22, tLen, vec3(p.x, p.y, topT - tLen), tubeM, 22, 10)));
-            b.parts.push(tagged("bulb", sphere(18, vec3(p.x, p.y, topT - tLen - 14), WARM_GLOW, 8)));
+            // Wave 2 2026-12-28 (Ravid: "the tubes are wider"): 90 mm across, not 44 — read off the photo
+            // (the gap between two tubes of the outer ring ≈ 2.2 tube widths); the light is the tube's own
+            // lit mouth, a glowing disc on the tube's (capped) foot, no longer a bead hanging below.
+            b.parts.push(tagged("globes", cyl(45, tLen, vec3(p.x, p.y, topT - tLen), tubeM, 45, 16)));
+            b.parts.push(tagged("bulb", cyl(38, 4, vec3(p.x, p.y, topT - tLen - 2), WARM_GLOW, 38, 16)));
           }
         }
         b.emitters.push({ at: vec3(0, 0, H * 0.35), radiusMm: R * 0.8, colour: ENVELOPE.bulb, strength: 1.2 });
@@ -1323,7 +1326,9 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         victorianStarTrio(b, W, H, topWithChain, whiteMetal);
         return b;
       }
-      addVictorianHead(b, 0, 0, 0, R, H * 0.94, whiteMetal);
+      // Wave 2 2026-12-28 (Ravid: "the top is smaller than the bottom"): the single lantern has its own
+      // head, read off its photo (victorianSingleHead); the trio keeps addVictorianHead.
+      victorianSingleHead(b, R, H * 0.94, whiteMetal);
       addChain(b, H * 0.94, ctx.chainMm, whiteMetal, 6);
       return b;
     }
@@ -1915,7 +1920,9 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       const dep = Math.min(D, L * 0.68);
       const halfL = L / 2;
       const halfD = dep / 2;
-      const outerM = variant === "copper" ? COPPER_M : CHROME_M;
+      // Wave 2 2026-12-28 (Ravid on 16675: "the top needs to be silver"): CHROME_M's pale tint read white in
+      // the product's lit room; the aluminium shell is a darker, mirror-polished silver. Copper unchanged.
+      const outerM = variant === "copper" ? COPPER_M : { ...metalMaterial("#a4aab2"), shine: "gloss" as const };
       const innerGlow: MaterialRef = { colour: "#fff6e6", kind: "emissive", opacity: 0.95 };
       const uN = 18;
       const vN = 10;
@@ -2200,6 +2207,13 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       for (const idx of [0, Math.floor(rawProf.length / 2), rawProf.length - 1]) {
         const [rf, zf] = rawProf[idx];
         const bandH = variant === "birdcage-gold" || variant === "pagoda-badi" || variant === "pear-tier" ? 18 : 7;
+        if (variant === "birdcage-gold" && idx === 0) {
+          // Wave 2 2026-12-28 (Ravid: "the bottom is open"): the birdcage's foot is a RING, open below — a
+          // band of sheet (an open lathe), not the capped cylinder, which read as a floor.
+          const rr = R * rf + 2;
+          b.parts.push(tagged("frame", lathe([{ r: rr, z: 0 }, { r: rr, z: bandH }], vec3(0, 0, H * zf - bandH / 2), { ...metalM, twoSided: true }, { segments: 32 })));
+          continue;
+        }
         b.parts.push(tagged("frame", cyl(R * rf + 2, bandH, vec3(0, 0, H * zf - bandH / 2), metalM, R * rf + 2, 32)));
       }
       if (variant === "fox" || variant === "raphael") {
@@ -2498,6 +2512,11 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       // Rich bohemian / Victorian / striped / scalloped / fringed / pleated fabric & coolie shades:
       // cabaret (46196/46193/46195/46194), bella-vista (46010), marina (46339), soul (46338), solis (46327), safira (46177),
       // noma (46328), norma (46329), riva (46336), rival (46337), terra (46330), ombrella (45786), pink-fringe (41803), japanika (34981), sunny-coolie (16685)
+      if (variant === "cabaret-open") {
+        // 46196 CABARET שמנת alone (wave 2, Ravid: "the opening needs to be more open") — cabaretOpenShade.
+        cabaretOpenShade(b, R, H, ctx.chainMm, spec, accent ?? tone);
+        return b;
+      }
       if (variant === "sunny-coolie") {
         // 16685 — Matte-black flat shallow petal-scalloped metal coolie shade + large exposed clear ST64 Edison bulb below
         const matteBlk: MaterialRef = { colour: "#1e1e20", kind: "matte", twoSided: true };
@@ -3003,14 +3022,20 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         const cylR = R * 0.58;
         const onionH = H * 0.44;
         const cylH = H * 0.54;
+        // Wave 2 2026-12-28 (Ravid: "you missed the closed brown ring"): the photo closes the onion's foot
+        // with a brown rattan ring a little wider than the cylinder (0.56 of the width's half, read off
+        // the photo); every hoop ends on it.
+        const footR = R * 0.56;
+        const footZ = 9;
         for (let i = 0; i < 42; i++) {
           const a = rad(i * (360 / 42));
           const ca = Math.cos(a);
           const sa = Math.sin(a);
           b.parts.push(tagged("globes", cyl(3.5, cylH, vec3(cylR * ca, cylR * sa, onionH), strawM, 3.5, 6)));
           // Bowed onion hoop below
-          b.parts.push(tagged("globes", tubePart([vec3(cylR * ca, cylR * sa, onionH), vec3(R * ca, R * sa, onionH * 0.52), vec3(cylR * 0.92 * ca, cylR * 0.92 * sa, 4)], 3.8, vec3(0, 0, 0), strawM, { radialSegments: 5, tubularSegments: 10 })));
+          b.parts.push(tagged("globes", tubePart([vec3(cylR * ca, cylR * sa, onionH), vec3(R * ca, R * sa, onionH * 0.52), vec3(footR * ca, footR * sa, footZ)], 3.8, vec3(0, 0, 0), strawM, { radialSegments: 5, tubularSegments: 10 })));
         }
+        b.parts.push(tagged("frame", torus(footR, 9, vec3(0, 0, footZ), darkRimM, { segments: 32 })));
         b.parts.push(tagged("frame", torus(cylR, 9, vec3(0, 0, onionH), darkRimM, { segments: 32 })));
         b.parts.push(tagged("frame", torus(cylR, 8, vec3(0, 0, onionH + cylH), darkRimM, { segments: 32 })));
         addEdisonBulb(b, 0, 0, onionH + cylH * 0.3, 46, BRASS_M, true);
@@ -3072,7 +3097,11 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
           b.parts.push(tagged("globes", rod(vec3(crownR * Math.cos(a0), crownR * Math.sin(a0), brimZ), vec3(crownR * 0.58 * Math.cos(a1), crownR * 0.58 * Math.sin(a1), H), 3, strawM, 5)));
           b.parts.push(tagged("globes", rod(vec3(crownR * Math.cos(a1), crownR * Math.sin(a1), brimZ), vec3(crownR * 0.58 * Math.cos(a0), crownR * 0.58 * Math.sin(a0), H), 3, strawM, 5)));
         }
-        addEdisonBulb(b, 0, 0, brimZ + 18, 44, BLACK_M, true);
+        // Wave 2 2026-12-28 (Ravid: "put the bulb more inside"): the globe up in the crown, its centre half
+        // its radius over the brim, so only its lower quarter shows under the brim as in the photo
+        // (addEdisonBulb hangs the globe's centre sockH + 0.88·br under the socket's top).
+        const bulbR = 44;
+        addEdisonBulb(b, 0, 0, brimZ + bulbR * 0.5 + clamp(bulbR * 0.95, 22, 48) + bulbR * 0.88, bulbR, BLACK_M, true);
         addChain(b, H, ctx.chainMm, BLACK_M, 3);
         return b;
       }
@@ -3926,4 +3955,74 @@ function victorianStarTrio(b: ItemBuild, W: number, H: number, topWithChain: num
     addVictorianHead(b, end.x, end.y, 0, headR, headH, whiteMetal);
   }
   b.parts.push(tagged("chain", cyl(5, Math.max(40, topWithChain - (barZ + 135)), vec3(0, oy, barZ + 135), whiteMetal, 5, 8)));
+}
+
+/** 46196 CABARET שמנת alone (wave 2, 2026-12-28; Ravid: "the opening needs to be more open"). Read off
+ *  its photo, the shade is far squatter than the row's 60 × 60 cm: 0.71 of its width high, collar,
+ *  dome and fringe included (collar 0.19, dome 0.55, fringe 0.26 of that), the collar 0.41 of the
+ *  half-width and the dome flaring from 0.45 of it — so its hem opens wide, an umbrella, not a bell.
+ *  The rest of the row's 60 cm is the brass chain the photo hangs it on, down to the collar. */
+function cabaretOpenShade(b: ItemBuild, R: number, H: number, chainMm: number | undefined, spec: NonNullable<ItemContext["lamp"]>, mainCol: string): void {
+  const shadeH = Math.min(H, R * 2 * 0.71);
+  const fringeH = shadeH * 0.26;
+  const domeH = shadeH * 0.55;
+  const collarH = shadeH - fringeH - domeH;
+  const domeZ = fringeH;
+  const mainM: MaterialRef = { ...clothMaterial(mainCol), twoSided: true };
+  const pipeM = clothMaterial(spec.ribs?.colour ?? spec.trim ?? "#1f1f1f");
+  const prof = [
+    { r: R, z: 0 },
+    { r: R * 0.93, z: domeH * 0.38 },
+    { r: R * 0.75, z: domeH * 0.71 },
+    { r: R * 0.45, z: domeH },
+  ];
+  b.parts.push(tagged("globes", lathe(prof, vec3(0, 0, domeZ), mainM, { segments: 40 })));
+  const colR = R * 0.41;
+  b.parts.push(tagged("globes", lathe([{ r: R * 0.45, z: 0 }, { r: colR, z: 4 }, { r: colR, z: collarH }], vec3(0, 0, domeZ + domeH), mainM, { segments: 32 })));
+  // The braided cord where the collar meets the dome.
+  b.parts.push(tagged("frame", torus(R * 0.45, 5, vec3(0, 0, domeZ + domeH), pipeM, { segments: 32 })));
+  const nRibs = spec.ribs?.count ?? 8;
+  for (let i = 0; i < nRibs; i++) {
+    const a = rad(i * (360 / nRibs));
+    b.parts.push(tagged("frame", tubePart(prof.map((q) => vec3((q.r + 3) * Math.cos(a), (q.r + 3) * Math.sin(a), domeZ + q.z)), 4, vec3(0, 0, 0), pipeM, { radialSegments: 5, tubularSegments: 10 })));
+  }
+  const scPts: Vec3[] = [];
+  for (let i = 0; i <= nRibs * 6; i++) {
+    const a = (i / (nRibs * 6)) * Math.PI * 2;
+    const dip = Math.abs(Math.sin((i / (nRibs * 6)) * Math.PI * nRibs)) * 26;
+    scPts.push(vec3((R + 3) * Math.cos(a), (R + 3) * Math.sin(a), domeZ - dip));
+  }
+  b.parts.push(tagged("frame", tubePart(scPts, 4.5, vec3(0, 0, 0), pipeM, { closed: true, radialSegments: 5, tubularSegments: 48 })));
+  const ring = Array.from({ length: 49 }, (_, i) => ({ x: Math.sin((i / 48) * Math.PI * 2) * R * 0.98, y: Math.cos((i / 48) * Math.PI * 2) * R * 0.98 }));
+  const fringeM: MaterialRef = { ...clothMaterial(spec.fringe?.colour ?? mainCol), twoSided: true };
+  b.parts.push(tagged("globes", { shape: "ribbon", path: ring, h: fringeH, at: vec3(0, 0, 0), pleatMm: 10, amplitudeMm: 4, material: fringeM }));
+  b.parts.push(tagged("bulb", cyl(R * 0.65, 12, vec3(0, 0, domeZ + 12), WARM_GLOW, R * 0.65, 24)));
+  b.emitters.push({ at: vec3(0, 0, domeZ + domeH * 0.35), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.1 });
+  // The brass cap on the collar and the chain from it up to the row's height, then the hanging chain.
+  b.parts.push(tagged("frame", cyl(colR * 0.3, 14, vec3(0, 0, shadeH), BRASS_M, colR * 0.22, 16)));
+  if (H - shadeH - 14 > 1) b.parts.push(tagged("chain", cyl(5, H - shadeH - 14, vec3(0, 0, shadeH + 14), BRASS_M, 5, 8)));
+  addChain(b, H, chainMm, BRASS_M, 5);
+}
+
+/** 16691 פנס רחוב תלוי סינגל's own head (wave 2, 2026-12-28; Ravid: "the top is smaller than the
+ *  bottom"), read off its photo as fractions of the head's height and of R, the carved tray's
+ *  half-width (its widest): a carved tail to 0.24, a carved bowl flaring to the tray at 0.34–0.41,
+ *  the clear barrel to 0.88 (0.85 → 0.90 → 0.74 of R), then the roof — a flat rim only 0.63 of R and
+ *  a ribbed cap narrowing to the finial. The trio (16693) keeps addVictorianHead. */
+function victorianSingleHead(b: ItemBuild, R: number, H: number, frameM: MaterialRef): void {
+  const at = (q: [number, number][]) => q.map(([r, z]) => ({ r: R * r, z: H * z }));
+  b.parts.push(tagged("frame", lathe(at([[0.03, 0], [0.09, 0.02], [0.07, 0.05], [0.17, 0.09], [0.2, 0.13], [0.15, 0.18], [0.2, 0.24]]), vec3(0, 0, 0), frameM, { segments: 16 })));
+  b.parts.push(tagged("frame", lathe(at([[0.2, 0.24], [0.45, 0.27], [0.72, 0.31], [0.84, 0.34]]), vec3(0, 0, 0), frameM, { segments: 24, relief: { kind: "ribbed", count: 16, depthMm: 4 } })));
+  b.parts.push(tagged("frame", lathe(at([[0.84, 0.34], [1, 0.355], [1, 0.375], [0.92, 0.39], [0.9, 0.41], [0.82, 0.41]]), vec3(0, 0, 0), frameM, { segments: 32 })));
+  const glass: [number, number][] = [[0.85, 0.41], [0.9, 0.6], [0.87, 0.76], [0.74, 0.88]];
+  b.parts.push(tagged("globes", lathe(at(glass), vec3(0, 0, 0), CLEAR_GLASS, { segments: 24 })));
+  const wire = Math.max(5, R * 0.06);
+  for (let i = 0; i < 6; i++) {
+    const a = rad(i * 60);
+    b.parts.push(tagged("frame", tubePart(glass.map(([r, z]) => vec3((R * r + wire * 0.5) * Math.cos(a), (R * r + wire * 0.5) * Math.sin(a), H * z)), wire, vec3(0, 0, 0), frameM, { radialSegments: 6, tubularSegments: 10 })));
+  }
+  addEdisonBulb(b, 0, 0, H * 0.875, clamp(R * 0.28, 22, 42), frameM, false);
+  b.parts.push(tagged("frame", cyl(R * 0.63, H * 0.015, vec3(0, 0, H * 0.88), frameM, R * 0.63, 32)));
+  b.parts.push(tagged("frame", lathe(at([[0.56, 0.895], [0.5, 0.92], [0.36, 0.955], [0.18, 0.985]]), vec3(0, 0, 0), frameM, { segments: 18, relief: { kind: "ribbed", count: 12, depthMm: 4 } })));
+  b.parts.push(tagged("frame", cyl(R * 0.1, H * 0.015, vec3(0, 0, H * 0.985), frameM, R * 0.08, 12)));
 }

@@ -569,7 +569,11 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   46239: { profile: [[0.14, 0], [0.14, 0.72], [1, 0.74], [1, 1]], lamp: { base: "tripod", glow: true }, pieces: { shade: { material: "velvet", colour: "#38302C" }, base: { material: "metal", colour: "#C9A24A" } } },
   15740: { profile: [[0.14, 0], [0.14, 0.72], [1, 0.74], [1, 1]], lamp: { base: "tripod", glow: true }, pieces: { shade: { material: "velvet", colour: "#F4F2EE" }, base: { material: "metal", colour: "#F4F2EE" } } },
   15733: { profile: [[0.14, 0], [0.14, 0.72], [1, 0.74], [1, 1]], lamp: { base: "tripod", glow: true }, pieces: { shade: { material: "velvet", colour: "#1F1F1F" }, base: { material: "metal", colour: "#303236" } } },
-  45499: { profile: CONE_COLUMN_EMPIRE, lamp: { plinth: { shape: "round", colour: "#C8A474" }, glow: true }, pieces: { base: { material: "wood", colour: "#C8A474" } } },
+  // Wave 2 2026-12-28 (Ravid: "the bottom and the body connection need to be sharper, not continuous"):
+  // the cone stands on its wooden disc with a STEP — the disc's flat top, then the column 0.6 of the
+  // disc's width straight up (the tiny segments keep the shading's corner sharp too); and no metal
+  // plinth under it, which the photo does not have — one wooden disc.
+  45499: { profile: [[0.48, 0], [0.48, 0.04], [0.475, 0.04], [0.295, 0.04], [0.29, 0.041], [0.2, 0.58], [0.16, 0.62], [1, 0.64], [0.68, 1]], lamp: { glow: true }, pieces: { base: { material: "wood", colour: "#C8A474" } } },
   15646: { profile: TALL_BALUSTER_EMPIRE, lamp: { pleats: true, baseRelief: "fluted", plinth: { shape: "round", colour: "#1F1F1F", wFrac: 1.18 }, glow: true }, pieces: { base: { material: "metal", colour: "#C9A24A" } } },
   15724: { profile: SLIM_COLUMN_EMPIRE, lamp: { glow: true } },
   15634: { profile: SLIM_COLUMN_EMPIRE, lamp: { pleats: true, plinth: { shape: "claw", colour: "#1F1F1F" }, glow: true } },
@@ -754,7 +758,7 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   15786: { lamp: { form: "crystal-studded-ball" }, pieces: { frame: { material: "metal", colour: "#C6CBD1" } } },
   // Dior strap drum, Boho / Cabaret / Striped / Fringed fabric shades
   41804: { lamp: { form: "dior-strap-drum" } },
-  46196: { lamp: { form: "boho-shade", variant: "cabaret", accentColour: "#EDE3CF", ribs: { count: 8, colour: "#D8CEB8" }, fringe: { lengthMm: 170, colour: "#EDE3CF" } } },
+  46196: { lamp: { form: "boho-shade", variant: "cabaret-open", accentColour: "#EDE3CF", ribs: { count: 8, colour: "#D8CEB8" }, fringe: { lengthMm: 170, colour: "#EDE3CF" } } },
   46193: { lamp: { form: "boho-shade", variant: "cabaret", accentColour: "#9E1B24", ribs: { count: 8, colour: "#7A121A" }, fringe: { lengthMm: 170, colour: "#9E1B24" } } },
   46195: { lamp: { form: "boho-shade", variant: "cabaret", accentColour: "#56683C", ribs: { count: 8, colour: "#D8C89C" }, fringe: { lengthMm: 170, colour: "#56683C" } } },
   46194: { lamp: { form: "boho-shade", variant: "cabaret", accentColour: "#24428A", ribs: { count: 8, colour: "#C8BCE0" }, fringe: { lengthMm: 170, colour: "#24428A" } } },
