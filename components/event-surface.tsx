@@ -67,13 +67,13 @@ function SurfaceBar({ active, event, state }: { active: EventSurfaceTab; event: 
         href="/production"
         title="חזרה להפקה"
         aria-label="חזרה להפקה"
-        className="-ms-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-accent-tint hover:text-accent-hover"
+        className="-ms-2 flex h-9 w-9 shrink-0 max-md:h-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-accent-tint hover:text-accent-hover"
       >
         <ArrowRight className="h-[18px] w-[18px]" strokeWidth={1.75} />
       </Link>
 
       <div className="flex min-w-0 flex-1 flex-col justify-center leading-tight">
-        <h1 className="truncate font-display text-[1.625rem] leading-[1.15] font-extrabold text-ink">
+        <h1 className="truncate font-display text-[1.625rem] leading-[1.15] font-extrabold text-ink max-md:text-[1.25rem]">
           {event?.clientName ??
             (reading ? (
               <>
@@ -102,7 +102,8 @@ function SurfaceBar({ active, event, state }: { active: EventSurfaceTab; event: 
       </div>
 
       {/* The meeting's stepper rail, holding the event's three working screens. */}
-      <nav className="flex shrink-0 items-center gap-0.5 rounded-pill bg-inset p-1" aria-label="מסכי האירוע">
+      {/* On a phone these are the bar's second line, across its whole width. */}
+      <nav className="flex shrink-0 items-center gap-0.5 rounded-pill bg-inset p-1 max-md:order-last max-md:basis-full" aria-label="מסכי האירוע">
         <Tab href="/studio" icon={PenTool} active={active === "studio"}>
           סטודיו
         </Tab>
@@ -114,14 +115,14 @@ function SurfaceBar({ active, event, state }: { active: EventSurfaceTab; event: 
         </Tab>
       </nav>
 
-      <div className="flex flex-1 justify-end">
+      <div className="flex flex-1 justify-end max-md:flex-none">
         {event && (
           <Link
             href="/meeting"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-ink-soft transition-colors hover:bg-accent-tint hover:text-accent-hover"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 max-md:h-11 max-md:w-11 max-md:justify-center max-md:px-0 text-sm font-medium text-ink-soft transition-colors hover:bg-accent-tint hover:text-accent-hover"
           >
             <Presentation className="h-4 w-4" strokeWidth={1.75} />
-            מצב פגישה
+            <span className="max-md:sr-only">מצב פגישה</span>
           </Link>
         )}
       </div>
@@ -145,7 +146,7 @@ function Tab({
       href={href}
       aria-current={active ? "page" : undefined}
       className={
-        "inline-flex items-center gap-1.5 rounded-pill px-3.5 py-1.5 text-caption transition-colors " +
+        "inline-flex items-center gap-1.5 rounded-pill px-3.5 py-1.5 text-caption transition-colors max-md:flex-1 max-md:justify-center " +
         (active ? "bg-accent-tint font-bold text-accent" : "font-semibold text-ink-soft hover:bg-surface hover:text-ink")
       }
     >

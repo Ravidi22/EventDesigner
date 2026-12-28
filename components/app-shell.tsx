@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -17,6 +17,7 @@ import {
   UtensilsCrossed,
   ShieldCheck,
   LogOut,
+  Menu as MenuIcon,
   type LucideIcon,
 } from "lucide-react";
 import { signOut } from "@/lib/auth/actions";
@@ -116,9 +117,10 @@ const TITLES: { test: (p: string) => boolean; title: string }[] = [
  *  page, so the shell leaves its title out and lends them the bar (components/header-slot.tsx). */
 const isEventSurface = (p: string) => p.startsWith("/studio") || p.startsWith("/outputs") || p.startsWith("/scene");
 
-/** A phone: narrower than Tailwind's `md` (768px). There the rail starts collapsed and opens OVER the
- *  page instead of beside it — expanded beside it, the 258px rail left a 390px phone 96px of page and
- *  the dashboard's first-steps card came out 32px wide (2026-12-28). */
+/** A phone: narrower than Tailwind's `md` (768px). There the rail is not on the page at all: the top
+ *  bar's menu button opens it OVER the page (EVE-215). What a phone LOOKS like is written as `max-md:`
+ *  classes, so the server's first paint is already right at any width; this query only decides how the
+ *  open rail behaves. */
 const PHONE_QUERY = "(max-width: 767.98px)";
 const subscribePhone = (onChange: () => void) => {
   const mq = window.matchMedia(PHONE_QUERY);
@@ -139,45 +141,47 @@ export interface ShellUser {
 }
 
 /** `band`: the strip across the very top while an Eve operator views this business (EVE-41,
- *  components/view-as-band.tsx). Null otherwise, and the shell is exactly as it always was.
- *  `phoneGuess`: the (app) layout's reading of the request's user agent, so a phone's FIRST paint
- *  already has the rail collapsed — the window's own width is not known on the server, and painting
- *  the rail open until the scripts arrive squeezed the page and then jumped. The window's width wins
- *  from hydration on. */
+ *  components/view-as-band.tsx). Null otherwise, and the shell is exactly as it always was. */
 export function AppShell({
   children,
   user,
   band = null,
-  phoneGuess = false,
 }: {
   children: ReactNode;
   user: ShellUser;
   band?: ReactNode;
-  phoneGuess?: boolean;
 }) {
   const pathname = usePathname() || "";
   const router = useRouter();
-  const phone = useSyncExternalStore(subscribePhone, phoneNow, () => phoneGuess);
-  // Two states, not one: a phone never inherits the wide screen's "expanded" (a window narrowed to a
-  // phone's width comes down collapsed), and widening it again gives back the wide screen's own
-  // choice. Neither is remembered across loads — a load starts expanded on a wide screen, collapsed
-  // on a phone.
+  const phone = useSyncExternalStore(subscribePhone, phoneNow, () => false);
+  // Two states, not one: a window narrowed to a phone's width comes down with the rail closed, and
+  // widening it again gives back the wide screen's own choice. Neither is remembered across loads — a
+  // load starts expanded on a wide screen, closed on a phone.
   const [wideCollapsed, setWideCollapsed] = useState(false);
   // On a phone the open rail is keyed by the page it was opened on, like the header search below: a
   // row chosen in it navigates, and the new page arrives with the rail closed again.
   const [phoneOpenOn, setPhoneOpenOn] = useState<string | null>(null);
   const phoneOpen = phone && phoneOpenOn === pathname;
-  const collapsed = phone ? !phoneOpen : wideCollapsed;
+  const closePhone = () => setPhoneOpenOn(null);
+  // A phone's rail is open or not there; the 96px strip of icons is the wide screen's alone.
+  const collapsed = !phone && wideCollapsed;
+  const railId = useId();
   const toggleRef = useRef<HTMLButtonElement>(null);
-  // The open rail on a phone lies over the page, so it closes the ways an overlay does: Escape (focus
-  // back on the puck), a tap on the veil, and focus moving out of it (tabbing past its last control).
+  const menuRef = useRef<HTMLButtonElement>(null);
+  // The open rail on a phone lies over the page, so it behaves as an overlay: focus goes into it (the
+  // page behind is `inert`), and Escape, a tap on the veil, a row chosen in it or focus moving out of it
+  // close it. Focus then returns to the menu button — in the cleanup, which runs once the page is no
+  // longer inert — unless it has already gone somewhere of its own.
   useEffect(() => {
     if (!phoneOpen) return;
+    const menuButton = menuRef.current;
     const aside = toggleRef.current?.closest("aside");
+    toggleRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
+      // The venue switcher's menu, or its delete question, is what this Escape is for.
+      if (aside?.querySelector('[aria-haspopup][aria-expanded="true"], dialog[open]')) return;
       setPhoneOpenOn(null);
-      toggleRef.current?.focus();
     };
     const onFocus = (e: FocusEvent) => {
       if (aside && e.target instanceof Node && !aside.contains(e.target)) setPhoneOpenOn(null);
@@ -187,6 +191,8 @@ export function AppShell({
     return () => {
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("focusin", onFocus);
+      const at = document.activeElement;
+      if (!at || at === document.body || aside?.contains(at)) menuButton?.focus();
     };
   }, [phoneOpen]);
   const [leaving, setLeaving] = useState(false);
@@ -273,23 +279,27 @@ export function AppShell({
           (components/side-panel.tsx) — the venue plan's zone panel is built from the same one, so
           the two collapse identically instead of by two hand-rolled copies that drift apart. No
           `rail` here: these rows collapse to their own icons rather than being stood in for.
-          On a phone, open, it is lifted out of the row and laid over the page (start side, the
-          shell's own 12px inset) on a veil, and a 96px stand-in keeps the page where it was. */}
+          On a phone it is not on the page at all until the top bar's menu button lays it OVER the page
+          (start side, the shell's own 12px inset) on a veil; the page under it never moves. */}
       <SidePanel
         collapsed={collapsed}
-        onToggle={() => (phone ? setPhoneOpenOn(phoneOpen ? null : pathname) : setWideCollapsed((c) => !c))}
+        onToggle={() => (phone ? closePhone() : setWideCollapsed((c) => !c))}
         toggleRef={toggleRef}
+        id={railId}
+        scrolls={phoneOpen}
         label="סרגל הצד"
         floating={phoneOpen}
-        className={"rail no-print shrink-0 py-6" + (phoneOpen ? " inset-y-3 start-3 z-40" : "")}
-        expandedClassName="w-[258px] px-4"
+        className={"rail no-print shrink-0 py-6" + (phoneOpen ? " inset-y-3 start-3 z-40 animate-[drawer-in_220ms_var(--ease-fluid)]" : " max-md:hidden")}
+        expandedClassName={"w-[258px]" + (phoneOpen ? "" : " px-4")}
+        contentClassName={phoneOpen ? "px-4" : ""}
         collapsedClassName="w-[96px] px-2"
       >
         <Link
           href={ORG_HOME[user.orgKind]}
+          onNavigate={closePhone}
           aria-label={user.orgKind === "supplier" ? "Eve - הזמנות" : "Eve - לוח בקרה"}
           className={
-            "mb-[26px] flex flex-col items-center overflow-hidden " + (collapsed ? "px-1 py-3" : "px-2 py-5")
+            "mb-[26px] flex flex-col items-center overflow-hidden max-md:shrink-0 " + (collapsed ? "px-1 py-3" : "px-2 py-5")
           }
         >
           <Wordmark
@@ -323,7 +333,7 @@ export function AppShell({
 
         <nav className="flex flex-col gap-[3px]">
           {nav.map((item) => (
-            <NavRow key={item.href} item={item} pathname={pathname} collapsed={collapsed} />
+            <NavRow key={item.href} item={item} pathname={pathname} collapsed={collapsed} onNavigate={closePhone} />
           ))}
         </nav>
 
@@ -341,6 +351,7 @@ export function AppShell({
           <Tooltip label={collapsed ? `הגדרות · ${displayName}` : null} side="end">
           <Link
             href="/settings"
+            onNavigate={closePhone}
             aria-current={settingsActive ? "page" : undefined}
             className={
               "flex min-w-0 items-center gap-[11px] " +
@@ -384,10 +395,7 @@ export function AppShell({
         </div>
       </SidePanel>
       {phoneOpen && (
-        <>
-          <div aria-hidden className="no-print w-[96px] shrink-0" />
-          <div aria-hidden className="scrim no-print absolute inset-0 z-30" onClick={() => setPhoneOpenOn(null)} />
-        </>
+        <div aria-hidden className="scrim no-print absolute inset-0 z-30" onClick={closePhone} />
       )}
 
       {/* Main. `no-print` on the sidebar and this header, and `print:` on the boxes between them
@@ -396,24 +404,39 @@ export function AppShell({
           document to whatever one page happened to show, so a three-sheet plan set printed one
           sheet with a sidebar down its edge. Every output already marks its own chrome no-print
           (outputs-screen, event-surface, quote-sheet); the shell around them never did. */}
-      <div className="flex min-w-0 flex-1 flex-col gap-3 print:block">
+      <div inert={phoneOpen} className={"flex min-w-0 flex-1 flex-col gap-3 print:block" + (phoneOpen ? " isolate" : "")}>
         {/* No card of its own: the name of the screen sits on the page. So a list scrolled under it would
             be cut by an invisible edge — on those pages a strip of the page's own colour fades it out
-            (12px, less than PAGE_GUTTER's top, so nothing at rest is under it). */}
+            (12px, less than PAGE_GUTTER's top, so nothing at rest is under it).
+            On a phone it is the bar the menu button stands in. An event surface has two lines there: the
+            event, then its screens (SurfaceBar's nav takes the second); the height is fixed because the
+            surface fills the bar only after it mounts. */}
         <header
           className={
-            "no-print relative z-10 flex h-16 shrink-0 items-center gap-4 px-8" +
+            "no-print relative z-10 flex h-16 shrink-0 items-center gap-4 px-8 max-md:gap-2 max-md:px-1 " +
+            (surface ? "max-md:h-24 max-md:flex-wrap max-md:content-between" : "max-md:h-14") +
             (flush ? "" : " after:pointer-events-none after:absolute after:inset-x-0 after:top-[calc(100%+0.75rem)] after:h-3 after:bg-linear-to-b after:from-bg after:to-transparent")
           }
         >
+          <button
+            ref={menuRef}
+            type="button"
+            onClick={() => setPhoneOpenOn(pathname)}
+            aria-label="תפריט"
+            aria-expanded={phoneOpen}
+            aria-controls={railId}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-pill text-ink transition-colors hover:bg-tray focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:hidden"
+          >
+            <MenuIcon className="h-[22px] w-[22px]" strokeWidth={1.75} aria-hidden />
+          </button>
           {surface ? (
             // Filled by the event surface (EventSurface → HeaderSlot): the event's name, the way
             // between its studio and its outputs, and into the meeting.
-            <div ref={setSlot} className="flex min-w-0 flex-1 items-center gap-4" />
+            <div ref={setSlot} className="flex min-w-0 flex-1 items-center gap-4 max-md:contents" />
           ) : (
             <>
               {meta ? (
-                <h1 className="shrink-0 font-display text-title font-extrabold text-ink">{meta.title}</h1>
+                <h1 className="shrink-0 font-display text-title font-extrabold text-ink max-md:min-w-0 max-md:shrink max-md:truncate max-md:text-h2">{meta.title}</h1>
               ) : (
                 <Wordmark tone="mono" className="shrink-0 text-[22px]" />
               )}
@@ -440,7 +463,7 @@ export function AppShell({
                   setDialogMounted(true);
                   setCreating(true);
                 }}
-                className={buttonClass("primary")}
+                className={buttonClass("primary", "md", "max-md:px-4")}
               >
                 + יצירת אירוע חדש
               </button>
@@ -476,7 +499,7 @@ export function AppShell({
   );
 }
 
-function NavRow({ item, pathname, collapsed }: { item: NavItem; pathname: string; collapsed: boolean }) {
+function NavRow({ item, pathname, collapsed, onNavigate }: { item: NavItem; pathname: string; collapsed: boolean; onNavigate: () => void }) {
   const active = item.match
     ? item.match(pathname)
     : pathname === item.href || pathname.startsWith(item.href + "/");
@@ -484,6 +507,7 @@ function NavRow({ item, pathname, collapsed }: { item: NavItem; pathname: string
     <Tooltip label={collapsed ? item.label : null} side="end">
     <Link
       href={item.href}
+      onNavigate={onNavigate}
       aria-current={active ? "page" : undefined}
       className={
         "relative flex items-center gap-3 rounded-md py-[11px] text-sm transition-colors " +

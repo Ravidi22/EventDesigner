@@ -1,4 +1,3 @@
-import { headers } from "next/headers";
 import { AppShell } from "@/components/app-shell";
 import { ViewAsBand } from "@/components/view-as-band";
 import { ViewOnlyProvider } from "@/components/view-only";
@@ -48,9 +47,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const session = await requireStudio();
   const [flow, venues] = await Promise.all([fetchMeetingFlow(), fetchVenues()]);
   const viewing = session.viewing ?? null;
-  // A phone's browser says "Mobi" in its user agent (a tablet's does not). Only the first paint's guess
-  // at the rail — the shell trusts the window's own width once it runs (components/app-shell.tsx).
-  const phoneGuess = /Mobi/i.test((await headers()).get("user-agent") ?? "");
   return (
     <ViewOnlyProvider viewing={!!viewing}>
       <MeetingFlowProvider flow={flow}>
@@ -59,7 +55,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <AppShell
               user={{ name: session.name, email: session.email, orgKind: session.organizationKind ?? "studio", operator: operatorOf(session) }}
               band={viewing ? <ViewAsBand orgName={viewing.orgName} endsAt={viewing.endsAt} /> : null}
-              phoneGuess={phoneGuess}
             >
               {children}
             </AppShell>
