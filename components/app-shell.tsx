@@ -198,7 +198,7 @@ export function AppShell({
   // A studio page that asks for a new event (the first steps, the studio with no event open) gets the
   // shell's own dialog. A hall's pages answer for themselves (components/new-event-request.tsx).
   useNewEventRequest(() => {
-    if (user.orgKind !== "studio") return;
+    if (user.orgKind !== "studio") return false;
     setDialogMounted(true);
     setCreating(true);
   });

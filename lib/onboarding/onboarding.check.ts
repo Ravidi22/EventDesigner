@@ -119,22 +119,30 @@ assert(progress("supplier", { items: true, venue: true }).count === 1, "only thi
 assert(now - newSince(now).getTime() === 60 * 86_400_000, "a business is new for sixty days");
 
 // ── the copy guard (EVE-209) ──
-// Hebrew word edges: \b is ASCII only. A word with a prefix ("ולחץ") is a word of its own and not caught:
-// the guard names the forms that sound like a person, not every spelling of them.
-const word = (w: string) => new RegExp(`(?<![\u0590-\u05FF])${w}(?![\u0590-\u05FF])`);
-const FIRST_PERSON = ["אני", "שלי", "לי", "אצלי"];
-const SINGULAR_YOU = ["אתה", "שלך", "לך", "תוכל", "הנך", "הינך"];
-const MASCULINE_IMPERATIVE = ["הוסף", "לחץ", "בחר", "צור", "הזן", "שמור", "פתח", "הקלד", "ערוך", "מחק"];
+// Hebrew word edges: \b is ASCII only. A one-letter prefix (ו, ש, כש, ל, ב, מ, ה) is heard where it cannot
+// make another word: on the pronouns and the singular verbs, every prefix ("ואני", "כשתלחץ", "שעליך"); on
+// the imperatives only ו ("ולחץ"), since ה/ב/מ turn some into nouns ("הפתח", "בפתח", "המחק"); and on the two
+// short ones (לי, לך) none, since "בלי" and "הלך" are ordinary words.
+const PREFIX = { all: "(?:ו|כש|ש|ל|ב|מ|ה)?", and: "ו?", none: "" } as const;
+const word = (w: string, prefix: keyof typeof PREFIX) => new RegExp(`(?<![\u0590-\u05FF])${PREFIX[prefix]}${w}(?![\u0590-\u05FF])`);
+const VOICE: readonly [what: string, prefix: keyof typeof PREFIX, words: readonly string[]][] = [
+  ["the first person", "all", ["אני", "שלי", "אצלי"]],
+  ["the first person", "none", ["לי"]],
+  ["a singular you", "all", ["אתה", "שלך", "תוכל", "הנך", "הינך", "עליך", "אותך", "תלחץ", "תבחר", "תצטרך"]],
+  ["a singular you", "none", ["לך"]],
+  ["a masculine imperative", "and", ["הוסף", "לחץ", "בחר", "צור", "הזן", "שמור", "פתח", "הקלד", "ערוך", "מחק", "שלח", "היכנס"]],
+];
 const voiceFault = (text: string): string | null => {
-  for (const [what, words] of [["the first person", FIRST_PERSON], ["a singular you", SINGULAR_YOU], ["a masculine imperative", MASCULINE_IMPERATIVE]] as const)
-    for (const w of words) if (word(w).test(text)) return `${what} ("${w}")`;
+  for (const [what, prefix, words] of VOICE) for (const w of words) if (word(w, prefix).test(text)) return `${what} ("${w}")`;
   return null;
 };
 /** A /welcome option names the business, never the person who runs it. */
 const PERSON_LABEL = /^(בעל|בעלת|מעצב|מעצבת)(?![\u0590-\u05FF])/;
 // The guard catches what it is for, and leaves the plural and the noun alone.
 assert(voiceFault("אני מעצב אירועים") !== null && voiceFault("הקטלוג שלי") !== null && voiceFault("הוסף פריט") !== null && voiceFault("שלך") !== null, "the guard hears one person");
+assert(["ואני", "כשתלחץ כאן", "שעליך", "אותך", "תצטרך", "ולחץ", "שלח הצעה", "היכנס"].every((t) => voiceFault(t) !== null), "…with a prefix, and in the forms added after review");
 assert(voiceFault("הוספת פריט") === null && voiceFault("הקטלוג שלכם") === null && voiceFault("נסו שוב.") === null && voiceFault("פותחים…") === null, "…and not the plural or a noun");
+assert(["בלי", "הלך", "הפתח", "בפתח", "המחק", "שלחו", "נשלח", "היכנסו", "עליכם"].every((t) => voiceFault(t) === null), "…nor a word a prefix makes of a short one");
 assert(PERSON_LABEL.test("בעל אולם") && PERSON_LABEL.test("מעצבת אירועים") && !PERSON_LABEL.test("סטודיו לעיצוב אירועים"), "a person-shaped label is told from a business");
 
 /** The source with its comments taken out: what is left in Hebrew is copy. */
@@ -158,6 +166,8 @@ const COPY: [string, string][] = [
   ["components/first-steps.tsx", copyOf("components/first-steps.tsx")],
   ["components/sample-row.tsx", copyOf("components/sample-row.tsx")],
   ["components/two-step-nudge.tsx", copyOf("components/two-step-nudge.tsx")],
+  ["app/(app)/dashboard/quiet-diary.tsx", copyOf("app/(app)/dashboard/quiet-diary.tsx")],
+  ["orders-screen.tsx, the line under the first steps", copyOf("app/(app)/orders/orders-screen.tsx", "if (cardStands)", "return (\n      <div className={PAGE_GUTTER}>\n        {notice}\n        <EmptyState")],
 ];
 for (const [where, text] of COPY) {
   const fault = voiceFault(text);

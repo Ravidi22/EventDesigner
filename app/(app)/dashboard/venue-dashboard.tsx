@@ -21,6 +21,7 @@ import { BookingDrawer } from "../bookings/booking-drawer";
 import { AppointmentDialog } from "./appointment-dialog";
 import { CalendarCard, type EventLook } from "./calendar-card";
 import { TodayFocus } from "./today-focus";
+import { QuietDiary, diaryIsQuiet } from "./quiet-diary";
 import { toISODate } from "./dashboard-view-utils";
 import { quickAddItems } from "./quick-add";
 
@@ -48,10 +49,13 @@ export function VenueDashboard({
   data,
   busyWindow,
   notice,
+  fresh = false,
 }: {
   data: VenueDashboardData | Promise<VenueDashboardData>;
   busyWindow: { from: string; to: string };
   notice?: ReactNode;
+  /** The business is new and its first-event step is open (EVE-209): an empty diary is then one line. */
+  fresh?: boolean;
 }) {
   const { value, error, retry } = useResolved(data);
   // The frame and the line above the screen are drawn here for both states; only the region switches.
@@ -68,6 +72,7 @@ export function VenueDashboard({
           suggestGoogle={value.suggestGoogle}
           dishes={value.dishes}
           packages={value.packages}
+          fresh={fresh}
         />
       ) : (
         <DashboardPendingRegion onRetry={error ? retry : undefined} />
@@ -85,6 +90,7 @@ function VenueDashboardBody({
   suggestGoogle = false,
   dishes,
   packages,
+  fresh,
 }: {
   initialBookings: Booking[];
   initialAppointments: Appointment[];
@@ -96,6 +102,7 @@ function VenueDashboardBody({
   suggestGoogle?: boolean;
   dishes: Dish[];
   packages: MenuPackage[];
+  fresh: boolean;
 }) {
   const [bookings, setBookings] = useState(initialBookings);
   const { appointments, save, remove } = useAppointments(initialAppointments);
@@ -163,18 +170,22 @@ function VenueDashboardBody({
       )}
 
       {/* The designer's row exactly (./dashboard-screen.tsx says why it is two-up at lg). */}
-      <div className="mb-6 grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
-        <TodayFocus
-          events={events}
-          appointments={visibleAppointments}
-          busy={busy.byDate.get(today) ?? []}
-          look={look}
-          onOpenEvent={(e) => setOpenId(e.id)}
-          onOpenAppointment={editSitting}
-          onCreateAppointment={() => bookOn(today)}
-          onJump={(iso) => setJump((j) => ({ iso, n: (j?.n ?? 0) + 1 }))}
-        />
-      </div>
+      {diaryIsQuiet({ fresh, liveEvents: bookings.filter((b) => !b.event.archived).length, appointments, busyByDate: busy.byDate }) ? (
+        <QuietDiary onBook={() => bookOn(today)} />
+      ) : (
+        <div className="mb-6 grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
+          <TodayFocus
+            events={events}
+            appointments={visibleAppointments}
+            busy={busy.byDate.get(today) ?? []}
+            look={look}
+            onOpenEvent={(e) => setOpenId(e.id)}
+            onOpenAppointment={editSitting}
+            onCreateAppointment={() => bookOn(today)}
+            onJump={(iso) => setJump((j) => ({ iso, n: (j?.n ?? 0) + 1 }))}
+          />
+        </div>
+      )}
 
       <CalendarCard
         suggestGoogle={suggestGoogle}
