@@ -663,7 +663,6 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   46341: { lamp: { form: "rect-fabric-box", variant: "becelino" } },
   34969: { lamp: { form: "wood-birdcage" } },
   46347: { lamp: { form: "lotus-petals" } },
-  38267: { lamp: { form: "thai-scoop" } },
   38251: { lamp: { form: "cricket-whisk" } },
   34930: { lamp: { form: "jungle-cages" } },
   34905: { lamp: { form: "tube-forest" } },
