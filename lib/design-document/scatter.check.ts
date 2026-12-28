@@ -10,6 +10,7 @@ import {
   cleanSpread,
   clearanceOf,
   copyKey,
+  freedGeneration,
   freedId,
   groupSizes,
   parseCopyKey,
@@ -80,6 +81,7 @@ assert(spreadCount(0) === 1 && spreadCount(1000) === SPREAD_MAX && spreadCount(1
 assert(JSON.stringify(groupSizes(16, 4)) === "[4,4,4,4]" && JSON.stringify(groupSizes(10, 4)) === "[4,4,2]" && JSON.stringify(groupSizes(3, 4)) === "[3]", "groups: whole groups, the last the rest");
 assert(parseCopyKey(copyKey("p-1#x", 7))?.id === "p-1#x" && parseCopyKey(copyKey("abc", 7))?.index === 7 && parseCopyKey("abc") === null, "a copy key reads back to its placement and index");
 assert(freedId("a", 0) === "a" && freedId("a", 3) === "a~3", "a freed spread: the first keeps the id, the k-th is id~k");
+assert(freedId("a", 3, 2) === "a~2.3" && freedGeneration(["a", "b~1", "a~3", "a~x"], "a") === 1 && freedGeneration(["a~2.3", "a~1"], "a") === 2 && freedGeneration(["ab~1", "a"], "a") === 0, "…and, when such an id is taken, the next generation a~g.k (review #197)");
 
 // ── every layout, both tops, the counts Ravid named ──
 for (const [name, top] of [["round", ROUND], ["long", LONG]] as const) {
@@ -156,4 +158,41 @@ for (const spread of [LINE, GROUPS4, SCATTER]) {
 const bare: SpreadTop = { ...ROUND, seats: [], reachMm: 0 };
 const wide = spreadSpots(bare, VASE, 16, SCATTER, "seed");
 assert(Math.max(...wide.map((s) => Math.hypot(s.at.x, s.at.y))) > 700, "a table with no chairs is scattered to near its edge");
+// ── groups on small rounds and squares never sit on each other (review #197, 1) ──
+// The reviewer's case: eight 8 cm vases in two fours on a 120 square with four chairs had copies 21–46 mm
+// apart; across 120 and 150 tops most group runs overlapped. Copy to copy, across groups, never closer
+// than two radii — whatever the size, the count, the group and the seed.
+const square = (half: number): Point[] => [{ x: -half, y: -half }, { x: half, y: -half }, { x: half, y: half }, { x: -half, y: half }];
+const SMALL: [string, SpreadTop][] = [
+  ["120 round · 8 chairs", { outlines: [circle(600)], box: { widthMm: 1200, depthMm: 1200, round: true }, seats: ringSeats(8, 850), reachMm: DEFAULT_REACH_MM }],
+  ["120 square · 4 chairs", { outlines: [square(600)], box: { widthMm: 1200, depthMm: 1200, round: false }, seats: ringSeats(4, 850), reachMm: DEFAULT_REACH_MM }],
+  ["150 round · 10 chairs", { outlines: [circle(750)], box: { widthMm: 1500, depthMm: 1500, round: true }, seats: ringSeats(10, 1000), reachMm: DEFAULT_REACH_MM }],
+];
+const crossGroups = (spots: CopySpot[]) => {
+  let m = Infinity;
+  for (let i = 0; i < spots.length; i++) for (let j = i + 1; j < spots.length; j++) if (spots[i].group !== spots[j].group) m = Math.min(m, dist(spots[i].at, spots[j].at));
+  return m;
+};
+{
+  const repro = spreadSpots(SMALL[1][1], VASE, 8, GROUPS4, "t|p|0");
+  assert(crossGroups(repro) >= 2 * R + GAP_MM - 0.5 && clearAll(SMALL[1][1], repro, R), `the reviewer's case: two fours of 8 cm on a 120 square stand apart, off the places (${Math.round(crossGroups(repro))} mm)`);
+}
+for (const [name, top] of SMALL) {
+  let runs = 0;
+  let worst = Infinity;
+  let worstCase = "";
+  for (const w of [50, 80, 100])
+    for (const count of [4, 6, 8, 10, 12, 16])
+      for (const g of [2, 3, 4, 6])
+        for (let seed = 0; seed < 3; seed++) {
+          const spots = spreadSpots(top, { widthMm: w, depthMm: w }, count, { kind: "groups", groupSize: g }, `${name}|p|${seed}`);
+          const slack = crossGroups(spots) - w;
+          runs++;
+          if (slack < worst) {
+            worst = slack;
+            worstCase = `${w} mm × ${count} in ${g}s, seed ${seed}`;
+          }
+        }
+  assert(worst >= -0.5, `${name}: ${runs} group runs, no copy on a copy of another group (closest: ${Math.round(worst)} mm clear, ${worstCase})`);
+}
 console.log("check:scatter — all good");

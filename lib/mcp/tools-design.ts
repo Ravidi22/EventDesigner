@@ -17,7 +17,7 @@ import type { Product } from "@/lib/catalog/types";
 import { anchorOf, CATEGORY_BY_ID, isRunner } from "@/lib/catalog/categories";
 import { KANT_CATEGORY } from "@/lib/catalog/kant";
 import { bedOf } from "@/lib/catalog/table-bed";
-import { GROUP_MAX, GROUP_MIN, SPREAD_KINDS, cleanSpread, spreadCount } from "@/lib/design-document/scatter";
+import { GROUP_MAX, GROUP_MIN, SPREAD_KINDS, SPREAD_MAX, cleanSpread, spreadCount } from "@/lib/design-document/scatter";
 import { defaultVariantId, resolve } from "@/lib/studio/catalog-resolver";
 import { chairRowsCount, chairRowsLayout, cleanRows, FALLBACK_CHAIR } from "@/lib/design-document/chair-rows";
 import { cleanSetting } from "@/lib/design-document/setting-clean";
@@ -163,7 +163,7 @@ export const DESIGN_TOOLS = {
         description: [
           "Dresses tables the way the studio's \"apply to tables\" does: items ON the table (cloth, runner, centrepiece, flowers, candlesticks, vases, plates, napkins) - a table wears ONE cloth, so a cloth replaces the cloth it had; another shade of an item already there is recoloured, not doubled; ceiling items (chandeliers, pendants) are hung OVER each table;",
           "the chair round the tables (a chairs row); and a saved place setting (a place-settings row) laid at every seat. clearFirst takes what stands on those tables off before dressing them.",
-          "MANY OF ONE THING on each table (small vases, tea lights, a single flower in a little vase): give the item a quantity and a layout - line (evenly along the table's centre line), groups (groupSize at a time, 2-12, default 4; the last group takes the rest) or scatter (spread naturally over the top, as if by hand). Eve lays the copies itself, clear of the place settings and of what else stands there, and every table gets its OWN arrangement; the quote and the packing list count the quantity. A table already wearing the item takes the new quantity and layout. Without a layout, quantity is a count on one spot, as before.",
+          "MANY OF ONE THING on each table (small vases, tea lights, a single flower in a little vase): give the item a quantity (at most 48 with a layout) and a layout - line (evenly along the table's centre line), groups (groupSize at a time, 2-12, default 4; the last group takes the rest) or scatter (spread naturally over the top, as if by hand). Eve lays the copies itself, clear of the place settings and of what else stands there, and every table gets its OWN arrangement; the quote and the packing list count the quantity. A table already wearing the item takes the new quantity and layout. Without a layout, quantity is a count on one spot, as before.",
           "Which tables: all, by number, or by zone.",
         ].join(" "),
         inputSchema: {
@@ -397,6 +397,12 @@ interface DressItemInput {
 /** One item as dress_tables sends it to every table: a plain count, or — with a layout — a SPREAD
  *  (EVE-210, lib/design-document/scatter.ts): quantity copies laid by the rule on each table, each
  *  table its own. The studio's "פיזור" writes the same fields. */
+/** A spread lays at most SPREAD_MAX copies (the schema allows 50 for a count on one spot): asked for
+ *  more with a layout, the call is refused with the limit rather than laying fewer than asked. */
+export function spreadLimit(it: Pick<DressItemInput, "quantity" | "layout">, name: string): string | null {
+  return it.layout && (it.quantity ?? 1) > SPREAD_MAX ? `פיזור על שולחן הוא עד ${SPREAD_MAX} - ביקשת ${it.quantity} של ״${name}״.` : null;
+}
+
 export function dressPlacement(variantId: string, it: Pick<DressItemInput, "quantity" | "layout" | "groupSize">): Omit<Placement, "id" | "tableId"> {
   const spread = it.layout ? cleanSpread({ kind: it.layout, groupSize: it.groupSize }) : undefined;
   const quantity = spread ? spreadCount(it.quantity ?? 1) : it.quantity ?? 1;
@@ -442,6 +448,8 @@ function planDress(scope: EventScope, input: DressInput): Planned {
       continue;
     }
     if (product.layer !== "table") return { error: `״${product.name}״ לא עומד על שולחן - מניחים אותו ב־place_items.` };
+    const tooMany = spreadLimit(it, product.name);
+    if (tooMany) return { error: tooMany };
     const placement = dressPlacement(variant, it);
     // A cloth, a runner, a garden bed or a קאנט lies along the table: one of it, never laid by a rule.
     if (placement.spread && (anchorOf(product) === "table" || isRunner(product) || product.category === KANT_CATEGORY || !!bedOf(product.appearance)))

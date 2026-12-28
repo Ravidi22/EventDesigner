@@ -368,57 +368,135 @@ export function dressBlockOf(tables: readonly DesignTable[], t: DesignTable, chi
 // table (its spine, lib/design-document/block.ts), not each half's in a run along that half — three
 // candlesticks dropped on one half of a 4.8m head table crowded that half and left the other bare.
 // Each item still belongs to the table it was put on (what it is packed, quoted and dragged as);
-// only where it is DRAWN comes from the block. Kept per block by its shape and items, since every
-// table of it asks for the same answer.
+// only where it is DRAWN comes from the block. Kept per block, since every table of it asks.
+//
+// A SPREAD on a block (EVE-210) is laid over the whole block whether or not its items have been
+// arranged by hand (review #197: one candlestick dragged on a three-table head table sent all 24 tea
+// lights onto the first table): an arranged block's single items stand where they were put, and the
+// spread keeps clear of them there.
 interface BlockLayout {
-  /** Each single item's place in the room. */
+  /** Whether any member is arranged by hand: then `at` is empty, and each item keeps its own place. */
+  arranged: boolean;
+  /** Each single item's place in the room, when the block is laid out automatically. */
   at: Map<string, Point>;
   /** Each spread's copies (EVE-210), in the room, laid over the WHOLE block's top. */
   copies: Map<string, CopySpot[]>;
 }
-const blockLayoutCache = new Map<string, BlockLayout>();
-const NO_BLOCK_LAYOUT: BlockLayout = { at: new Map(), copies: new Map() };
+/** The block's frame, and its single items as laid out automatically — never held: the item a drag
+ *  holds is drawn where the pointer takes it. */
+interface BlockSingles {
+  blk: BlockFrame;
+  box: TableBox;
+  frame: { position: Point; rotation: number; mirrored: boolean };
+  /** Each single item's middle in the BLOCK's frame, laid out automatically (empty when arranged). */
+  local: Map<string, Point>;
+  at: Map<string, Point>;
+}
+const blockSinglesCache = new Map<string, Kept<BlockSingles | null>>();
+const blockCopiesCache = new Map<string, Kept<Map<string, CopySpot[]>>>();
 function blockLayout(block: DressBlock): BlockLayout | null {
-  const all = block.members.flatMap((m) => block.chipsOf(m.id).filter((p) => !isRunnerChip(p)));
+  const arranged = block.members.some((m) => m.arranged);
+  const chipsOf = (m: DesignTable) => block.chipsOf(m.id).filter((p) => !isRunnerChip(p));
+  const all = block.members.flatMap(chipsOf);
   const items = all.filter((p) => !spreadOfChip(p));
   const spreads = all.filter((p) => !!spreadOfChip(p));
-  const key = JSON.stringify([
+  const groupId = block.members[0]?.groupId ?? block.members.map((m) => m.id).join();
+  const members = JSON.stringify([
     catalogVersion,
     block.members.map((m) => [m.id, m.position.x, m.position.y, m.rotation ?? 0, m.mirrored ? 1 : 0, m.variantId, m.sizeMm?.widthMm, m.sizeMm?.depthMm, m.widthMm, m.depthMm, m.diameterMm]),
-    items.map((p) => [p.id, p.variantId, p.scale, p.sizeMm?.widthMm, p.sizeMm?.depthMm]),
-    // A spread's copies keep off the block's places: its chairs and its setting are in the key too.
-    spreads.length ? [spreads.map(spreadKeyOf), block.members.map((m) => [m.seats ?? 0, m.blockedSides, m.chairVariantId, m.setting?.pieces])] : 0,
   ]);
-  const hit = blockLayoutCache.get(key);
-  if (hit) return hit === NO_BLOCK_LAYOUT ? null : hit;
-  const blk = tableBlock(block.members);
-  // Tables that make no ONE outline (two rounds that only kiss, a hollow square, tables apart) are
-  // laid out each on its own: run as one, a centrepiece stood on the point where two rims touch.
-  if (!blk || !blockOutline(blk)) {
-    blockLayoutCache.set(key, NO_BLOCK_LAYOUT);
-    return null;
-  }
-  const box: TableBox = blockTableBox(blk);
-  const frame = { position: blk.centre, rotation: blk.rotation, mirrored: false };
-  const at = new Map<string, Point>();
-  const singles = autoLayout(box, items.map(chipBox));
-  for (const [id, local] of singles) at.set(id, fromTableFrame(frame, local));
-  const copies = new Map<string, CopySpot[]>();
-  if (spreads.length) {
-    const outline = blockOutline(blk)!;
+  const things = JSON.stringify(items.map((p) => [p.id, p.variantId, p.scale, p.sizeMm?.widthMm, p.sizeMm?.depthMm]));
+  const singlesKey = members + things + (arranged ? "|arranged" : "");
+  const singles = kept(blockSinglesCache, groupId, singlesKey, singlesKey, (): BlockSingles | null => {
+    const blk = tableBlock(block.members);
+    // Tables that make no ONE outline (two rounds that only kiss, a hollow square, tables apart) are
+    // laid out each on its own: run as one, a centrepiece stood on the point where two rims touch.
+    if (!blk || !blockOutline(blk)) return null;
+    const box: TableBox = blockTableBox(blk);
+    const frame = { position: blk.centre, rotation: blk.rotation, mirrored: false };
+    const local = new Map<string, Point>();
+    const at = new Map<string, Point>();
+    if (!arranged)
+      for (const [id, p] of autoLayout(box, items.map(chipBox))) {
+        local.set(id, p);
+        at.set(id, fromTableFrame(frame, p));
+      }
+    return { blk, box, frame, local, at };
+  });
+  if (!singles) return null;
+  if (!spreads.length) return { arranged, at: singles.at, copies: new Map() };
+  // The spread's key. `shape`: the block, what is on it and how it seats — everything but WHERE the
+  // items stand (laid by hand or not, on which member, at which point), which is all a drag changes;
+  // a held spread is still the answer for the same shape.
+  const shape = JSON.stringify([members, things, spreads.map(spreadKeyOf), block.members.map((m) => [m.seats ?? 0, m.blockedSides, m.chairVariantId, m.setting?.pieces])]);
+  const key = shape + JSON.stringify([block.members.map((m) => (m.arranged ? 1 : 0)), items.map((p) => [p.tableId, ...(arranged ? [p.position?.x, p.position?.y] : [])])]);
+  const copies = kept(blockCopiesCache, groupId, key, shape, () => {
+    const { blk, box, frame } = singles;
+    // Each single item's middle in the block's frame, as it is drawn: laid out automatically, or, by
+    // hand, where each was put on its own member.
+    const local = new Map(singles.local);
+    if (arranged)
+      for (const m of block.members) {
+        const own = chipsOf(m).filter((p) => !spreadOfChip(p));
+        const placed = dressingLayout(m.arranged, tableBox(m), own.map((p) => ({ ...chipBox(p), position: p.position })));
+        for (const p of own) local.set(p.id, toTableFrame(frame, fromTableFrame(m, placed.get(p.id) ?? { x: 0, y: 0 })));
+      }
     const top: SpreadTop = {
-      outlines: footprintOutlines(outline).map((o) => flatOutline(o)),
+      outlines: footprintOutlines(blockOutline(blk)!).map((o) => flatOutline(o)),
       box,
       seats: blockSeats(blk, block.members.reduce((n, m) => n + (m.seats ?? 0), 0), chairLookOf(block.members[0])),
       reachMm: settingReach(block.members),
     };
-    const obstacles = items.map((p) => obstacleOf(p, singles.get(p.id) ?? { x: 0, y: 0 }));
-    for (const [id, list] of layCopies(top, spreads, obstacles)) copies.set(id, list.map((c) => ({ ...c, at: fromTableFrame(frame, c.at) })));
+    // What stands on the top — never a קאנט or a garden bed, which lie round it or along it.
+    const obstacles = items.filter(standsOnTop).map((p) => obstacleOf(p, local.get(p.id) ?? { x: 0, y: 0 }));
+    const out = new Map<string, CopySpot[]>();
+    for (const [id, list] of layCopies(top, spreads, obstacles)) out.set(id, list.map((c) => ({ ...c, at: fromTableFrame(frame, c.at) })));
+    return out;
+  });
+  return { arranged, at: singles.at, copies };
+}
+
+// ── Kept per table (review #197) ──────────────────────────────────────────────────────────────────
+//
+// A spread is laid by a seeded search, and the plan asks for it on every render. It is kept ONE
+// answer per table (or block): a new answer replaces the table's old one, and past CACHE_LIMIT
+// tables the one asked longest ago goes — never the whole cache at once, which made every table on
+// a large plan lay itself again in the same frame.
+//
+// While a gesture is live on the plan (`holdSpreadsWhile`: the studio hands in its gesture flag, set
+// by a drag's frames and dropped by whatever ends it, before the render that follows), a spread whose table and items are the same but for WHERE the items stand is
+// HELD as it was: a centrepiece dragged across a scattered table no longer re-lays the scatter every
+// frame (16–44 ms each, and the copies jumping under the pointer). It lays itself once, on release.
+
+interface Kept<T> {
+  key: string;
+  /** The key without where the other items stand: what a held spread is still the answer for. */
+  loose: string;
+  value: T;
+}
+const CACHE_LIMIT = 400;
+let spreadsHeld: () => boolean = () => false;
+/** Whether every spread is held where it is: the studio's gesture flag, read at each lay. */
+export function holdSpreadsWhile(live: () => boolean): void {
+  spreadsHeld = live;
+}
+/** Hold every spread (true) or let it lay itself afresh (false) — the checks' way in. */
+export function holdSpreads(on: boolean): void {
+  holdSpreadsWhile(() => on);
+}
+function kept<T>(cache: Map<string, Kept<T>>, id: string, key: string, loose: string, make: () => T): T {
+  const hit = cache.get(id);
+  if (hit && (hit.key === key || (hit.loose === loose && spreadsHeld()))) {
+    // The most recently asked last: what goes first past the limit is what no plan has drawn lately.
+    cache.delete(id);
+    cache.set(id, hit);
+    return hit.value;
   }
-  const out: BlockLayout = { at, copies };
-  if (blockLayoutCache.size > 200) blockLayoutCache.clear();
-  blockLayoutCache.set(key, out);
-  return out;
+  const value = make();
+  cache.delete(id);
+  cache.set(id, { key, loose, value });
+  if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value as string);
+  return value;
 }
 
 // ── Many of one thing on a table (EVE-210, lib/design-document/scatter.ts) ─────────────────────────
@@ -476,19 +554,16 @@ function tableSpreadTop(t: DesignTable): SpreadTop {
   };
 }
 
-/** The copies of every spread on one table laid over its OWN top, kept per table by everything they
- *  are laid from — the plan asks on every render. */
-const tableCopiesCache = new Map<string, Map<string, CopySpot[]>>();
+/** The copies of every spread on one table laid over its OWN top, kept ONE answer per table (`kept`)
+ *  by everything they are laid from — the plan asks on every render. */
+const tableCopiesCache = new Map<string, Kept<Map<string, CopySpot[]>>>();
 function tableCopies(t: DesignTable, spreads: readonly Placement[], obstacles: readonly SpreadObstacle[]): Map<string, CopySpot[]> {
-  const { position: _p, rotation: _r, mirrored: _m, number: _n, ...shape } = t;
+  // Loose: all but where the other items stand (and whether that is by hand) — what a drag changes.
+  const { position: _p, rotation: _r, mirrored: _m, number: _n, arranged, ...shape } = t;
   void _p; void _r; void _m; void _n;
-  const key = JSON.stringify([catalogVersion, shape, spreads.map(spreadKeyOf), obstacles]);
-  const hit = tableCopiesCache.get(key);
-  if (hit) return hit;
-  const out = layCopies(tableSpreadTop(t), spreads, obstacles);
-  if (tableCopiesCache.size > 400) tableCopiesCache.clear();
-  tableCopiesCache.set(key, out);
-  return out;
+  const loose = JSON.stringify([catalogVersion, shape, spreads.map(spreadKeyOf), obstacles.length]);
+  const key = loose + JSON.stringify([arranged ? 1 : 0, obstacles]);
+  return kept(tableCopiesCache, t.id, key, loose, () => layCopies(tableSpreadTop(t), spreads, obstacles));
 }
 // A block of tables all dressed with the SAME garden bed wears ONE bed along its spine and arms
 // (EVE-67, D4), drawn by its first member and left out of the rest. Kept per block by its shape and
@@ -563,6 +638,12 @@ const isRunnerChip = (p: Placement) => {
   const product = resolve(p.variantId)?.product;
   return !!product && !p.stage && isRunner(product);
 };
+/** An item that STANDS on the top — not a runner, a קאנט or a garden bed, which lie on it or round it. */
+const standsOnTop = (p: Placement) => {
+  const product = resolve(p.variantId)?.product;
+  if (!product || p.stage) return true;
+  return !isRunner(product) && product.category !== KANT_CATEGORY && !bedOf(product.appearance);
+};
 
 export function dressingSpots(
   table: DesignTable,
@@ -598,9 +679,12 @@ export function dressingSpots(
   // clear of them — never one of the items the automatic layout or the stored places put.
   const items = laidOut.filter((p) => !spreadOfChip(p));
   const spreads = laidOut.filter((p) => !!spreadOfChip(p));
-  const asOne = block && block.members.length > 1 && !block.members.some((m) => m.arranged) ? blockLayout(block) : null;
+  // A block that makes one outline: laid out automatically, its single items run along all of it
+  // (`asOne`); its spreads are laid over all of it either way (`blockWide`, review #197).
+  const blockWide = block && block.members.length > 1 ? blockLayout(block) : null;
+  const asOne = blockWide && !blockWide.arranged ? blockWide : null;
   const layout = dressingLayout(table.arranged, box, items.map((p) => ({ ...chipBox(p), position: p.position })));
-  const ownCopies = spreads.length && !asOne ? tableCopies(table, spreads, items.map((p) => obstacleOf(p, layout.get(p.id) ?? { x: 0, y: 0 }))) : null;
+  const ownCopies = spreads.length && !blockWide ? tableCopies(table, spreads, items.map((p) => obstacleOf(p, layout.get(p.id) ?? { x: 0, y: 0 }))) : null;
   const laid = runners.map((p) => {
     const b = footprintBounds(placementFootprint(p));
     const ownAlongX = b.w >= b.h;
@@ -711,10 +795,10 @@ export function dressingSpots(
       const under = flowerRunner(p) ? undefined : bedLies.find((b) => insidePolys(at, b.polys));
       return { p, local, at, rotation: (table.rotation ?? 0) + (p.rotation ?? 0), box: chipBox(p), runner: false, ...(under ? { inBed: { id: under.id, heightMm: under.heightMm } } : {}) };
     }),
-    // …and every copy of every spread: on a block laid as one, over the whole block (its room
-    // points); else over this table's own top, in its frame.
+    // …and every copy of every spread: on a block that makes one outline, over the whole block (its
+    // room points); else over this table's own top, in its frame.
     ...spreads.flatMap((p): DressingSpot[] => {
-      const fromBlock = asOne?.copies.get(p.id);
+      const fromBlock = blockWide?.copies.get(p.id);
       const list = fromBlock ?? ownCopies?.get(p.id) ?? [];
       const box = chipBox(p);
       return list.map((c, index) => {

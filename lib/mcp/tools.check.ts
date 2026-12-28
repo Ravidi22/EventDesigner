@@ -12,7 +12,7 @@ import { inCatalog } from "./catalog-scope";
 import { EDITOR_ONLY_CATEGORIES, categoryFor, changedKeys, changedProduct, editRefusal, meaningfulChanges, newProductFrom, simpleLook, type Built, type InputContext } from "./product-input";
 import { limitKey, spendInOrder } from "./rate-limit";
 import { designView, polygonAreaMm2, zoneBoxes } from "./event-view";
-import { dressPlacement, nextNumbers, planMeasures, type MeasuresInput } from "./tools-design";
+import { dressPlacement, spreadLimit, nextNumbers, planMeasures, type MeasuresInput } from "./tools-design";
 import { apply } from "@/lib/design-document/actions";
 import { applied } from "./design-change";
 import { FIXTURE_PRODUCTS } from "@/lib/scene/fixture";
@@ -506,6 +506,7 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   const groups = dressPlacement("vase-1", { quantity: 16, layout: "groups" });
   assert(groups.quantity === 16 && groups.spread?.kind === "groups" && groups.spread.groupSize === 4, "…with layout groups, sixteen in fours (the default group)");
   assert(dressPlacement("vase-1", { quantity: 50, layout: "scatter" }).quantity === 48 && dressPlacement("vase-1", { quantity: 6, layout: "groups", groupSize: 3 }).spread?.groupSize === 3, "…a spread holds to 48, and takes its group size");
+  assert(!!spreadLimit({ quantity: 50, layout: "scatter" }, "טקילה")?.includes("48") && spreadLimit({ quantity: 48, layout: "groups" }, "טקילה") === null && spreadLimit({ quantity: 50 }, "טקילה") === null, "…but asked for more than 48 with a layout, dress_tables says the limit rather than laying fewer (review #197, 5)");
   const tables = [1, 2].map((n) => ({ id: `t${n}`, number: n, type: "round" as const, position: { x: n * 3000, y: 0 }, rotation: 0, diameterMm: 1800, seats: 10 }));
   const doc0 = { tables, placements: [{ id: "old", variantId: "vase-1", layer: "table" as const, tableId: "t1", quantity: 1, position: { x: 0, y: 0 }, rotation: 0, scale: 1 }, { id: "old2", variantId: "vase-1", layer: "table" as const, tableId: "t1", quantity: 1, position: { x: 0, y: 0 }, rotation: 0, scale: 1 }] } as unknown as DesignDocumentContent;
   const doc1 = apply(doc0, { type: "applyToTables", tableIds: ["t1", "t2"], placement: dressPlacement("vase-1", { quantity: 16, layout: "scatter" }), replaces: ["vase-1"] });
@@ -513,6 +514,7 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   assert(on("t1").length === 1 && on("t1")[0].id === "old" && on("t1")[0].quantity === 16 && on("t1")[0].spread?.kind === "scatter", "a table already wearing it takes the count and the layout, and keeps one of it");
   assert(on("t2").length === 1 && on("t2")[0].quantity === 16 && on("t2")[0].id !== "old", "a bare table gets its own placement — its own id, so its own scatter");
   const desc = readFileSync(join(process.cwd(), "lib/mcp/tools-design.ts"), "utf8");
+  assert(/const tooMany = spreadLimit\(it, product\.name\);\s*if \(tooMany\) return \{ error: tooMany \};/.test(desc), "…and planDress asks spreadLimit before laying anything");
   assert(/layout - line .*groups .*scatter/.test(desc) && /every table gets its OWN arrangement/.test(desc), "dress_tables' instruction text says how to ask for a line, groups or a scatter");
   assert(/in groups or scattered/.test(serverInstructions(toolsFor(allScopes, "studio"))), "…and so do the server's instructions");
 }

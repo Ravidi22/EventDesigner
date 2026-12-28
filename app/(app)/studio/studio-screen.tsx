@@ -128,7 +128,7 @@ import { crossesWalls, wallPolylines } from "@/lib/studio/wall-clip";
 import { WALL_HUG_MM } from "@/lib/design-document/stage";
 import { catalogBox, clampSize, footprintBounds, resizeAxes, resizeSpecOf, sizedFootprint } from "@/lib/studio/footprint";
 import { catalogTableHeightMm, hasOwnHeight, hasOwnTableHeight, ownHeightOf, ownMeasureActions, ownSizeOf, placedHeightMm, tableHeightEdit, tableHeightMm } from "@/lib/design-document/placed-size";
-import { KANT_LOOK, chipBox, dressBlockOf, dressingSpots, kantRunIn, onePerPlacement, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
+import { KANT_LOOK, chipBox, dressBlockOf, dressingSpots, holdSpreadsWhile, kantRunIn, onePerPlacement, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
 import { DEFAULT_GROUP, SPREAD_LABEL, SPREAD_MAX } from "@/lib/design-document/scatter";
 import { carryKantPick, kantBandDelete } from "@/lib/design-document/block-kant";
 import { arrange, clampToTable, fromTableFrame, spineOf, toTableFrame, type ArrangeKind, type TableBox } from "@/lib/design-document/dressing";
@@ -469,6 +469,13 @@ export function StudioScreen({
   // effects below call `resetHistory` (check:sketch-history reads that off the source).
   const gestureOpen = useRef(false);
   const sketch = useMemo(() => sketchEdits({ update: setHistory, gesture: gestureOpen, tidy: prunePerches }), []);
+  // Every spread is HELD while a gesture is open — a centrepiece dragged across a scattered table does
+  // not re-lay the scatter on every frame — and lays itself afresh on the render after its release
+  // (holdSpreadsWhile, components/footprint-shape.tsx; EVE-210, review #197).
+  useEffect(() => {
+    holdSpreadsWhile(() => gestureOpen.current);
+    return () => holdSpreadsWhile(() => false);
+  }, []);
   const { act, drag, endDrag, batch, undo: undoStep, redo: redoStep, reset: resetHistory } = sketch;
   // DERIVED, not state: the plane an event sits on is a pure function of its venue and zones, and
   // nothing on this screen edits it — the designer draws ON the walls, never the walls themselves

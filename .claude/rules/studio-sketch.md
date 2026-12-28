@@ -39,7 +39,7 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
 - **A block of tables is seated round its REAL shape, in its own frame (`lib/design-document/block.ts`, `check:block`; `tableBlock` in components/footprint-shape.tsx).** `blockFrame`: the FIRST member's facing, `blockedSides` by index; `blockSeats` lays the ring, never a world-axis box.
 
 - **Items on a table have real places (`lib/design-document/dressing.ts`, `check:dressing`).** `Placement.position` on a table item is an offset in the TABLE'S OWN FRAME, read only when `DesignTable.arranged` is set; else `autoLayout` places it. Read positions only through `dressingSpots`. A drag or arrange sends EVERY item's place in one `arrangeDressing`.
-  - **A spread (EVE-210, `check:scatter`)**: N of one item: ONE placement (`quantity`, `spread`); places DERIVED by `spreadSpots` (seeded per table + `shuffle`), never stored. Read via `dressingSpots` (`copy`, `spotKey`, `onePerPlacement`); only a copy's drag frees it (`freeSpreads`).
+  - **A spread (EVE-210, `check:scatter`)**: N of one item: ONE placement (`quantity`, `spread`); places DERIVED by `spreadSpots` (seeded per table + `shuffle`), never stored; HELD while a drag is live (`holdSpreads`); on a block, over all of it. Read via `dressingSpots` (`copy`, `spotKey`, `onePerPlacement`); only a copy's drag frees it (`freeSpreads`, ids never reused).
 
 - **A runner is not the table's cloth (`isRunner`/`anchorOf`, lib/catalog/categories.ts).** Filed under `tablecloths`, anchor `free`: an item ON the table, never the cloth (`coverOn`), left alone by arranging. Clamp by `DressingSpot.box`, not `chipBox`.
 
@@ -47,7 +47,7 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
 
 - **A saved table design IS a table set in the catalog — "עיצובי שולחן" (2026-10-19, the user: "yes merge them").** Worn by `wearSet` (studio-screen), saved by `saveDesign` → `saveProduct` with what hangs over it. `TableDesign` is LEGACY: nothing writes one.
 
-- **A grouped table is dressed AS ITS BLOCK (2026-10-17, the user: "focus on grouped tables should focus on all grouped").** `dressingIds` is every member; items move in the BLOCK's frame (`arrangeOnTables`). `dressing` is the ACTIVE member's id while the SELECTION stays the whole block; never select the member alone.
+- **A grouped table is dressed AS ITS BLOCK (2026-10-17).** `dressingIds` is every member; items move in the BLOCK's frame (`arrangeOnTables`). `dressing` is the ACTIVE member's id while the SELECTION stays the whole block; never select the member alone.
 
 - **A block is ONE table to every design action (`app/(app)/studio/dressing-units.ts`, 2026-10-17, the user: "the system needs to approach a grouped table as one").**
   - A `DressUnit` is a lone table or a block. Every apply carries a design by RELATIVE SPOT (`relativeSpot`, `landOn`, `carriedDressing`), clamped onto the top, never raw mm.
@@ -64,7 +64,7 @@ Why and how each rule breaks: `docs/decisions/studio-sketch.md`, same bold title
 - **Where a design item lands is decided by what is UNDER the pointer, before any snap (2026-10-17, the user: "when dragging a design it snaps to another table / also when clicking").** `CarriedItem.landing` (`landingOf`, drag-payload.ts): "table"/"wall"/"hang" items reach `dropProduct` and the armed click at the RAW point. Table hit-tests use the drawn outline (`pointOnTable`/`tableUnder`), not the stored size. No snap before 10px of travel. A press on an item on a table drags the TABLE.
   - A chandelier takes the pointer whole only when selected or its plane is active (`grabbable`).
 
-- **The catalog drawer opens over the sketch to EDIT, not only to add (2026-10-17, the user: "so I will not need to exit & edit and then come back").** The studio passes no `ProductDrawer.onDelete`. In the meeting (`internal={false}`) price, supplier and stock stay untouched.
+- **The catalog drawer opens over the sketch to EDIT, not only to add (2026-10-17).** The studio passes no `ProductDrawer.onDelete`. In the meeting (`internal={false}`) price, supplier and stock stay untouched.
 
 - **A placed copy has its own height and size (EVE-177, `placed-size.ts`).** Absent = the row's; same row and price. Read `placedHeightMm`/`atPlacedHeight`; edit `ownMeasureActions`; quote: no `ownOf`. No % scale at 100%; a legacy one shows till reset; no fold on open (EVE-203).
 

@@ -2,7 +2,7 @@
 import type { DesignTable, Placement, Point } from "./types";
 import type { Product } from "@/lib/catalog/types";
 import { primeCatalog } from "@/lib/catalog/storage";
-import { dressBlockOf, dressingSpots } from "@/components/footprint-shape";
+import { dressBlockOf, dressingSpots, holdSpreads } from "@/components/footprint-shape";
 import { apply } from "./actions";
 import { arrange, autoLayout, clampToTable, dressingLayout, fromTableFrame, toTableFrame, type ChipBox, type TableBox } from "./dressing";
 
@@ -146,13 +146,82 @@ assert([...teeRow.values()].every((p) => p.x === 0 || p.y === 0), "…and בשו
   const turnOf = (sp: { rotation: number }) => ((Math.round(sp.rotation) % 360) + 360) % 360;
   assert(spots.filter((sp) => sp.copy).every((sp) => turnOf(sp) === turnOf(redrawn.find((r) => r.p.id === (sp.copy!.index ? `s1~${sp.copy!.index}` : "s1"))!)), "…and each keeps its own turn");
   assert(new Set(redrawn.map(turnOf)).size > 4, "…which are many turns, not one");
+  // Review #197 (4): freed once, a copy recoloured (so kept when the spread was laid again), freed
+  // again — the new copies never take an id that is already there, on the first frame or a later one.
+  {
+    const kept = { ...freed.placements.find((q) => q.id === "s1~3")!, variantId: "tequila-red", position: { x: 77, y: 77 } };
+    const again = { tables: [{ ...t1, arranged: true }], placements: [mid, kept, spreadOn("s1", "t1", "scatter")] } as unknown as import("./types").DesignDocumentContent;
+    const keys = dressingSpots(again.tables[0], again.placements).filter((sp) => sp.copy).map((sp) => ({ id: `s1#${sp.copy!.index}`, position: sp.local, turn: sp.copy!.turn }));
+    const frame1 = apply(again, { type: "arrangeDressing", tableId: "t1", positions: keys.map((k) => (k.id === "s1#3" ? { ...k, position: { x: 200, y: 0 } } : k)) });
+    const ids1 = frame1.placements.map((q) => q.id);
+    assert(new Set(ids1).size === ids1.length && ids1.length === 2 + 16, `freed again beside a kept copy: no id twice (${ids1.join()})`);
+    const red = frame1.placements.find((q) => q.id === "s1~3")!;
+    assert(red.variantId === "tequila-red" && red.position.x === 77, "…the kept copy is left as it was");
+    assert(frame1.placements.find((q) => q.id === "s1~2.3")?.position.x === 200, "…and the held copy is the new one, in the next generation");
+    const frame2 = apply(frame1, { type: "arrangeDressing", tableId: "t1", positions: keys.map((k) => (k.id === "s1#3" ? { ...k, position: { x: 250, y: 10 } } : k)) });
+    const ids2 = frame2.placements.map((q) => q.id);
+    assert(new Set(ids2).size === ids2.length && ids2.length === 18 && frame2.placements.find((q) => q.id === "s1~2.3")?.position.x === 250 && frame2.placements.find((q) => q.id === "s1~3")?.position.x === 77, "…and a later frame of the same drag moves the new copy, never the kept one");
+  }
   const quiet = apply(doc, { type: "arrangeDressing", tableId: "t1", positions: [{ id: "mid", position: { x: 50, y: 0 } }, { id: "s1", position: { x: 9, y: 9 } }] });
   assert(quiet.placements.find((q) => q.id === "s1")?.spread?.kind === "scatter" && quiet.placements.find((q) => q.id === "s1")!.position.x === 0, "a drag of something else leaves the spread whole, its place unwritten");
   const set = apply(doc, { type: "setPlacementSpread", id: "s1", quantity: 99, spread: { kind: "groups", groupSize: 40 } });
   const s1 = set.placements.find((q) => q.id === "s1")!;
   assert(s1.quantity === 48 && s1.spread?.kind === "groups" && s1.spread.groupSize === 12, "setPlacementSpread holds the count to 48 and a group to 12");
+  // Review #197 (3): while a drag is live the spread is HELD — a centrepiece dragged across a scattered
+  // table does not re-lay it every frame — and on release it lays itself clear of where it was let go.
+  {
+    const arrangedT1 = { ...t1, arranged: true };
+    const at = (x: number) => ({ ...mid, position: { x, y: 0 } });
+    const copiesWith = (x: number) => dressingSpots(arrangedT1, [at(x), spreadOn("s1", "t1", "scatter")]).filter((sp) => sp.copy).map((sp) => sp.local);
+    const still = copiesWith(0);
+    holdSpreads(true);
+    const held = [100, 200, 300].map(copiesWith);
+    holdSpreads(false);
+    const let_go = copiesWith(300);
+    assert(held.every((c) => JSON.stringify(c) === JSON.stringify(still)), "held: the copies stay put while the centrepiece is dragged");
+    assert(JSON.stringify(let_go) !== JSON.stringify(still) && let_go.every((p) => Math.hypot(p.x - 300, p.y) >= 200 + 40 + 20 - 1), "…and, let go, lay themselves clear of where it stopped");
+    const tableAdded = dressingSpots(arrangedT1, [at(300), { ...mid, id: "mid2", position: { x: -300, y: 0 } }, spreadOn("s1", "t1", "scatter")]);
+    holdSpreads(true);
+    const heldButNew = dressingSpots(arrangedT1, [at(300), spreadOn("s1", "t1", "groups")]).filter((sp) => sp.copy);
+    holdSpreads(false);
+    assert(tableAdded.filter((sp) => sp.copy).length === 16 && heldButNew.length === 16 && JSON.stringify(heldButNew.map((sp) => sp.local)) !== JSON.stringify(let_go), "…but a hold keeps only a spread whose layout and items are the same: a new layout lays itself at once");
+  }
   const off = apply(set, { type: "setPlacementSpread", id: "s1", quantity: 2, spread: null });
   assert(!off.placements.find((q) => q.id === "s1")!.spread && off.placements.find((q) => q.id === "s1")!.quantity === 2, "…and null makes it one thing again");
+}
+
+// Review #197 (2): a spread on a block is laid over the WHOLE block — and stays so once anything on the
+// block is arranged by hand. 24 tea lights scattered along a three-table head table, then one
+// candlestick dragged: they used to fall back onto the first table alone.
+{
+  const head: Product = { id: "tbl-head", name: "מלבן 240×120", category: "tables", layer: "floor", dimensions: { widthMm: 2400, depthMm: 1200, heightMm: 750 }, categoryFields: { seats: 8 }, styleTags: [], variants: [] };
+  const tea: Product = { id: "tea", name: "נר", category: "candles", layer: "table", dimensions: { widthMm: 60, depthMm: 60, heightMm: 60 }, categoryFields: {}, styleTags: [], variants: [] };
+  const stick: Product = { id: "stick", name: "פמוט", category: "candlesticks", layer: "table", dimensions: { widthMm: 300, depthMm: 300, heightMm: 600 }, categoryFields: {}, styleTags: [], variants: [] };
+  primeCatalog([head, tea, stick]);
+  const member = (id: string, x: number, arranged = false): DesignTable => ({ id, type: "rect", number: 1, position: { x, y: 0 }, rotation: 0, seats: 8, variantId: "tbl-head", groupId: "head", ...(arranged ? { arranged: true } : {}) });
+  const lights: Placement = { id: "lights", variantId: "tea", layer: "table", tableId: "A", quantity: 24, position: { x: 0, y: 0 }, rotation: 0, scale: 1, spread: { kind: "scatter" } };
+  const candle = (x: number): Placement => ({ id: "c1", variantId: "stick", layer: "table", tableId: "A", quantity: 1, position: { x, y: 0 }, rotation: 0, scale: 1 });
+  const laid = (tables: DesignTable[], chips: Placement[]) => {
+    const chipsOf = (id: string) => chips.filter((p) => p.tableId === id);
+    return tables.flatMap((t) => dressingSpots(t, chipsOf(t.id), dressBlockOf(tables, t, chipsOf)));
+  };
+  const over = (spots: ReturnType<typeof laid>, tables: DesignTable[]) => new Set(spots.filter((sp) => sp.copy).map((sp) => tables.find((t) => Math.abs(sp.at.x - t.position.x) < 1200)?.id));
+  const auto = [member("A", -2400), member("B", 0), member("C", 2400)];
+  const before = laid(auto, [lights, candle(0)]);
+  assert(before.filter((sp) => sp.copy).length === 24 && over(before, auto).size === 3, `laid out automatically, a block's 24 tea lights spread over all three tables (${[...over(before, auto)].join()})`);
+  const byHand = [member("A", -2400, true), member("B", 0), member("C", 2400)];
+  // The drag's first frame arranges the block and moves the candlestick: held, the tea lights stay
+  // exactly where they were while the candlestick follows the pointer.
+  holdSpreads(true);
+  const midDrag = laid(byHand, [lights, candle(600)]);
+  holdSpreads(false);
+  const copiesOf = (spots: ReturnType<typeof laid>) => JSON.stringify(spots.filter((sp) => sp.copy).map((sp) => [Math.round(sp.at.x), Math.round(sp.at.y)]));
+  assert(copiesOf(midDrag) === copiesOf(before) && Math.abs(midDrag.find((sp) => sp.p.id === "c1")!.at.x - (-2400 + 600)) < 1, "mid-drag on the block: the tea lights held where they were, the candlestick where the pointer took it");
+  const after = laid(byHand, [lights, candle(600)]);
+  const copies = after.filter((sp) => sp.copy);
+  assert(copies.length === 24 && over(after, byHand).size === 3, `one candlestick moved by hand: still over all three tables (${[...over(after, byHand)].join()})`);
+  const stickAt = after.find((sp) => sp.p.id === "c1")!.at;
+  assert(Math.abs(stickAt.x - (-2400 + 600)) < 1 && copies.every((sp) => Math.hypot(sp.at.x - stickAt.x, sp.at.y - stickAt.y) >= 150 + 30 + 20 - 1), "…and clear of the candlestick where it was put");
 }
 
 console.log("dressing: all checks passed");
