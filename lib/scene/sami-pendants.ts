@@ -2535,13 +2535,15 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
           [R * 0.88, 0, lowerTop],
         ];
         b.parts.push(tagged("frame", torus(R * 0.88, 4, vec3(0, 0, lowerTop), bronzeM, { segments: 44 })));
-        for (const [cr, cz, ch] of curtains) {
+        // Wave 1d ("less see-through"): a full curtain, the bulb a warm glow through the upper one.
+        const bulbDown = Math.round(H * 0.2);
+        for (const [i, [cr, cz, ch]] of curtains.entries()) {
           const len = Math.round(ch);
-          const sheer: MaterialRef = { colour: "#c98272", kind: "lit", twoSided: true, pattern: { kind: "fringe", lengthMm: len } };
+          const sheer: MaterialRef = { colour: "#c98272", kind: "lit", twoSided: true, pattern: { kind: "fringe", lengthMm: len, ...(i === 0 ? { glowAtMm: bulbDown } : {}) } };
           b.parts.push(tagged("globes", { shape: "ribbon", path: ring(cr), h: len, at: vec3(0, 0, cz + ch - len), pleatMm: 10, amplitudeMm: 4, material: sheer }));
         }
         const bulbR = clamp(R * 0.09, 32, 55);
-        const bulbZ = bandZ - H * 0.2;
+        const bulbZ = bandZ - bulbDown;
         b.parts.push(tagged("chain", rod(vec3(0, 0, bandZ + bandH * 0.5), vec3(0, 0, bulbZ + bulbR), 2, BLACK_M, 5)));
         b.parts.push(tagged("bulb", sphere(bulbR, vec3(0, 0, bulbZ), WARM_GLOW, 12)));
         b.emitters.push({ at: vec3(0, 0, H * 0.5), radiusMm: R * 0.9, colour: ENVELOPE.bulb, strength: 1 });
@@ -3275,14 +3277,15 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         [R * (calma ? 0.74 : 0.84), topZ - H * 0.64, H * 0.36],
         [R * (calma ? 0.52 : 0.68), 0, H * 0.36],
       ];
-      for (const [tr, tz, th] of tiers3) {
+      for (const [i, [tr, tz, th]] of tiers3.entries()) {
         b.parts.push(tagged("frame", torus(tr, 5, vec3(0, 0, tz + th), calma ? ropeM : BLACK_M, { segments: 36 })));
         if (!calma) {
           b.parts.push(tagged("globes", { shape: "ribbon", path: ring(tr), h: th, at: vec3(0, 0, tz), pleatMm: 9, amplitudeMm: 4.5, material: ropeM }));
           continue;
         }
         const len = Math.round(th);
-        const sheer: MaterialRef = { colour: fringeCol, kind: "lit", twoSided: true, pattern: { kind: "fringe", lengthMm: len } };
+        // Wave 1d ("less see-through"): a full curtain; the two upper tiers' bulbs (at half their height) glow through.
+        const sheer: MaterialRef = { colour: fringeCol, kind: "lit", twoSided: true, pattern: { kind: "fringe", lengthMm: len, ...(i < 2 ? { glowAtMm: Math.round(th * 0.5) } : {}) } };
         b.parts.push(tagged("globes", { shape: "ribbon", path: ring(tr), h: len, at: vec3(0, 0, tz + th - len), pleatMm: 9, amplitudeMm: 4.5, material: sheer }));
       }
       if (calma) {

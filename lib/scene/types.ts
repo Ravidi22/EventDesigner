@@ -199,6 +199,10 @@ export type ClothPrintPattern = { kind: "linen"; colour?: string } | { kind: "fl
 export interface FringePattern {
   kind: "fringe";
   lengthMm: number;
+  /** A bulb hanging inside the curtain, this far down from its top (mm): the strands glow brighter
+   *  round that height, so the bulb reads as a warm glow THROUGH a full fringe (wave 1d, Ravid: "less
+   *  see-through"). Absent = no bulb behind it. */
+  glowAtMm?: number;
 }
 
 /** A French bistro chair's woven chevron (Ravid's RV1, 2026-12-27 — Kiss 003 "too rough and thick"):
