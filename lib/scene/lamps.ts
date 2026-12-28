@@ -1564,13 +1564,15 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
             onArm(b, String(i), () => addCarriageLantern(b, p.x, p.y, capZ - 10, lanR, lanH, postM, opalM, 6));
           }
         } else {
-          // 3-head Parisian / Tuscan: central raised head + 2 scrolled side arms
+          // 3-head Parisian / Tuscan: central raised head + 2 scrolled side arms. The Tuscan's own lantern
+          // (tuscanLantern — Ravid's W1b note, 2026-12-28: "just the hanging thing"); the Parisian's as before.
           const armR = R * 0.65;
-          addCarriageLantern(b, 0, 0, capZ + lanH * 0.15, lanR, lanH, postM, clearGlassM, 6);
+          const lantern = (x: number, z: number) => (variant === "" ? tuscanLantern(b, x, 0, z, lanR, lanH, postM, clearGlassM) : addCarriageLantern(b, x, 0, z, lanR, lanH, postM, clearGlassM, 6));
+          lantern(0, capZ + lanH * 0.15);
           for (const sx of [-1, 1]) {
             const id = sx < 0 ? "0" : "1";
             asArm(b, id, () => b.parts.push(sScrollTube(vec3(0, 0, capZ - 50), vec3(sx * armR, 0, capZ - 20), 12, 80, postM, "arm")));
-            onArm(b, id, () => addCarriageLantern(b, sx * armR, 0, capZ - 20, lanR, lanH, postM, clearGlassM, 6));
+            onArm(b, id, () => lantern(sx * armR, capZ - 20));
           }
         }
         return b;
@@ -2738,76 +2740,101 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
   return b;
 }
 
-/** A pierced Moroccan lantern hanging from `topZ` (34988 — Ravid's W1 note, 2026-12-28: "the element
- *  itself doesnt have the same pattern - עיטורים"), `R` its globe's radius, as the photograph draws it:
- *  a short hook, a turned beaded stem, a low dotted dome, the globe — antique brass pierced all over
- *  with points of light, a WAVE of light round its belly, a ring medallion over each trough and under
- *  each crest, a lighter dotted rim band under it — then a small pierced bowl and a long turned tail. */
+/** A pierced Moroccan lantern hanging from `topZ`, `R` its globe's radius (34988 — Ravid's W1 notes,
+ *  2026-12-28: "the element itself doesnt have the same pattern - עיטורים", then "the pattern or the
+ *  material on the hanging thing doesnt match"). As the photograph draws it:
+ *  - the METAL is a dark antique brass, satin, never bright polished gold — it reads near-black where
+ *    unlit, pierced ALL OVER with small round holes the light comes through (dots: pale gold on the
+ *    dark ground);
+ *  - the motifs are where the holes crowd into lines of LIGHT, warm gold (an emissive so dark it does
+ *    not clip to white — the round before drew them white): a broad wave round the belly, three crests,
+ *    its swing 0.4 of the globe's height; a rosette medallion (a ring, an inner ring, a boss) in every
+ *    bay of the wave, 0.38 R across; a ring of slot-cut dashes round the dome's foot and another
+ *    round the dark rim band low on the globe;
+ *  - no glass: the bulbs' light is seen only through the holes;
+ *  - the shape: a short beaded stem, a low onion dome, the globe 0.81 as tall as it is wide, widest
+ *    just below its middle and tucked in at its foot, a pierced bowl under it and a long turned tail. */
 function moroccanLantern(b: ItemBuild, cx: number, cy: number, topZ: number, R: number): void {
-  const metal = "#7a5a2c";
-  const glowC = "#ffd27a";
-  const brass: MaterialRef = metalMaterial(metal);
-  const pierced: MaterialRef = { colour: metal, kind: "metal", pattern: { kind: "dots", colours: [metal, glowC], dotMm: 5, gapMm: 7 } };
-  const lightM: MaterialRef = { colour: glowC, kind: "emissive", opacity: 0.95 };
+  const metal: MaterialRef = { colour: "#5a4421", kind: "metal", shine: "satin" };
+  const pierced: MaterialRef = { colour: "#5a4421", kind: "metal", shine: "satin", pattern: { kind: "dots", colours: ["#3e2f16", "#f0c968"], dotMm: 5, gapMm: 8 } };
+  const lightM: MaterialRef = { colour: "#6e5a2c", kind: "emissive" };
   const hook = 50;
-  const stemH = R * 0.95;
-  const domeH = R * 0.32;
-  const globeH = R * 1.7;
-  const bowlH = R * 0.42;
+  const stemH = R * 0.9;
+  const domeH = R * 0.3;
+  const globeH = R * 1.62;
+  const bowlH = R * 0.5;
   const tailH = R * 1.05;
   let z = topZ - hook;
-  b.parts.push(tagged("arm", cyl(4, hook, vec3(cx, cy, z), brass, 4, 6)));
+  b.parts.push(tagged("arm", cyl(4, hook, vec3(cx, cy, z), metal, 4, 6)));
   // The turned, beaded stem
   z -= stemH;
-  b.parts.push(tagged("finial", lathe([{ r: R * 0.22, z: 0 }, { r: R * 0.16, z: stemH * 0.12 }, { r: R * 0.13, z: stemH * 0.3 }, { r: R * 0.17, z: stemH * 0.4 }, { r: R * 0.1, z: stemH * 0.52 }, { r: R * 0.14, z: stemH * 0.62 }, { r: R * 0.08, z: stemH * 0.76 }, { r: R * 0.11, z: stemH * 0.86 }, { r: 6, z: stemH }], vec3(cx, cy, z), brass)));
-  // The low dome over the globe
+  b.parts.push(tagged("finial", lathe([{ r: R * 0.24, z: 0 }, { r: R * 0.16, z: stemH * 0.12 }, { r: R * 0.13, z: stemH * 0.3 }, { r: R * 0.17, z: stemH * 0.4 }, { r: R * 0.1, z: stemH * 0.52 }, { r: R * 0.14, z: stemH * 0.62 }, { r: R * 0.08, z: stemH * 0.76 }, { r: R * 0.11, z: stemH * 0.86 }, { r: 6, z: stemH }], vec3(cx, cy, z), metal)));
+  // The low onion dome over the globe, pierced, a ring of slot dashes round its foot
   z -= domeH;
-  b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R * 0.8, z: 0 }, { r: R * 0.62, z: domeH * 0.55 }, { r: R * 0.24, z: domeH }], at: vec3(cx, cy, z), segments: 32, material: pierced }));
-  b.parts.push(tagged("trim", { shape: "torus", r: R * 0.8, tube: 5, at: vec3(cx, cy, z), segments: 32, material: lightM }));
-  // The globe: a sphere a little squat, widest just below its middle
+  b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R * 0.64, z: 0 }, { r: R * 0.56, z: domeH * 0.4 }, { r: R * 0.38, z: domeH * 0.75 }, { r: R * 0.22, z: domeH }], at: vec3(cx, cy, z), segments: 36, material: pierced }));
+  const dashes = (n: number, rr: number, zz: number, half: number, tube: number) => {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const d = half / rr;
+      b.parts.push(tagged("trim", tube3([vec3(cx + rr * Math.cos(a - d), cy + rr * Math.sin(a - d), zz), vec3(cx + rr * Math.cos(a + d), cy + rr * Math.sin(a + d), zz)], tube, lightM)));
+    }
+  };
+  dashes(24, R * 0.6 + 2, z + domeH * 0.18, R * 0.035, 3);
+  // The globe
   z -= globeH;
   const gz = z;
-  const prof = Array.from({ length: 17 }, (_, i) => {
-    const t = i / 16;
-    const a = -Math.PI / 2 + t * Math.PI;
-    return { r: Math.max(R * 0.5, R * Math.cos(a)), z: globeH * (0.5 + 0.5 * Math.sin(a)) };
-  });
-  b.parts.push(tagged("shade.outside", { shape: "lathe", profile: prof, at: vec3(cx, cy, gz), segments: 40, material: pierced }));
+  const GLOBE: [number, number][] = [[0, 0.58], [0.08, 0.78], [0.2, 0.92], [0.4, 1], [0.6, 0.98], [0.78, 0.86], [0.92, 0.72], [1, 0.64]];
+  b.parts.push(tagged("shade.outside", { shape: "lathe", profile: GLOBE.map(([t, r]) => ({ r: R * r, z: globeH * t })), at: vec3(cx, cy, gz), segments: 44, material: pierced }));
   const rAt = (zz: number) => {
-    const s = clamp((zz / globeH) * 2 - 1, -1, 1);
-    return Math.max(R * 0.5, R * Math.sqrt(1 - s * s));
+    const t = clamp(zz / globeH, 0, 1);
+    for (let i = 1; i < GLOBE.length; i++) {
+      if (t <= GLOBE[i][0]) {
+        const u = (t - GLOBE[i - 1][0]) / (GLOBE[i][0] - GLOBE[i - 1][0]);
+        return R * (GLOBE[i - 1][1] + (GLOBE[i][1] - GLOBE[i - 1][1]) * u);
+      }
+    }
+    return R * GLOBE[GLOBE.length - 1][1];
   };
-  // The wave of light round the belly: six crests
-  const waves = 6;
-  const amp = globeH * 0.1;
-  const zc = globeH * 0.5;
+  // The wave of light round the belly: three crests, a broad band
+  const waves = 3;
+  const amp = globeH * 0.2;
+  const zc = globeH * 0.52;
+  const N = 120;
   const wave: Vec3[] = [];
-  const N = 96;
   for (let i = 0; i < N; i++) {
     const a = (i / N) * Math.PI * 2;
     const zz = zc + amp * Math.sin(a * waves);
     const rr = rAt(zz) + 3;
     wave.push(vec3(cx + rr * Math.cos(a), cy + rr * Math.sin(a), gz + zz));
   }
-  b.parts.push(tagged("trim", tube(wave, 6, vec3(0, 0, 0), lightM, { closed: true, radialSegments: 5, tubularSegments: N })));
-  // A ring medallion over each trough and under each crest
+  b.parts.push(tagged("trim", tube(wave, Math.max(4, R * 0.04), vec3(0, 0, 0), lightM, { closed: true, radialSegments: 6, tubularSegments: N })));
+  // A rosette medallion in every bay of the wave: over each trough, under each crest
+  const medR = R * 0.19;
   for (let k = 0; k < waves * 2; k++) {
-    const a = ((k + 0.5) / (waves * 2)) * Math.PI * 2;
+    const a = ((k + 0.5) / waves) * Math.PI;
     const crest = Math.sin(a * waves) > 0;
-    const zz = crest ? zc - amp * 1.55 : zc + amp * 1.55;
+    const zz = crest ? zc + amp - medR * 1.6 : zc - amp + medR * 1.6;
     const rr = rAt(zz) + 2;
-    b.parts.push(tagged("trim", { shape: "torus", r: R * 0.13, tube: 3.5, at: vec3(cx + rr * Math.cos(a), cy + rr * Math.sin(a), gz + zz), segments: 16, rotDeg: (a * 180) / Math.PI + 90, tiltDeg: 90, material: lightM }));
+    const at = vec3(cx + rr * Math.cos(a), cy + rr * Math.sin(a), gz + zz);
+    const face = { rotDeg: (a * 180) / Math.PI + 90, tiltDeg: 90 };
+    b.parts.push(tagged("trim", { shape: "torus", r: medR, tube: 3, at, segments: 20, ...face, material: lightM }));
+    b.parts.push(tagged("trim", { shape: "torus", r: medR * 0.5, tube: 2.2, at, segments: 14, ...face, material: lightM }));
+    b.parts.push(tagged("trim", sphere(medR * 0.18, at, lightM)));
   }
-  // The lighter dotted rim band under the globe
-  const bandZ = globeH * 0.16;
-  b.parts.push(tagged("trim", { shape: "torus", r: rAt(bandZ) + 2, tube: 5, at: vec3(cx, cy, gz + bandZ), segments: 36, material: lightM }));
-  // The small pierced bowl under it, and the long turned tail
+  // The dark rim band low on the globe, a ring of slot dashes round it
+  const bandZ = globeH * 0.1;
+  b.parts.push(tagged("trim", { shape: "torus", r: rAt(bandZ) + 1, tube: globeH * 0.045, at: vec3(cx, cy, gz + bandZ), segments: 44, material: metal }));
+  dashes(28, rAt(bandZ) + globeH * 0.045, gz + bandZ, R * 0.04, 3.5);
+  // The pierced bowl under it, and the long turned tail
   z -= bowlH;
-  b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R * 0.2, z: 0 }, { r: R * 0.5, z: bowlH * 0.6 }, { r: R * 0.52, z: bowlH }], at: vec3(cx, cy, z), segments: 28, material: pierced }));
+  b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R * 0.14, z: 0 }, { r: R * 0.36, z: bowlH * 0.35 }, { r: R * 0.48, z: bowlH * 0.75 }, { r: R * 0.56, z: bowlH }], at: vec3(cx, cy, z), segments: 32, material: pierced }));
   z -= tailH;
-  b.parts.push(tagged("finial", lathe([{ r: 3, z: 0 }, { r: R * 0.07, z: tailH * 0.18 }, { r: R * 0.12, z: tailH * 0.32 }, { r: R * 0.07, z: tailH * 0.46 }, { r: R * 0.13, z: tailH * 0.62 }, { r: R * 0.09, z: tailH * 0.78 }, { r: R * 0.2, z: tailH }], vec3(cx, cy, z), brass)));
+  b.parts.push(tagged("finial", lathe([{ r: 3, z: 0 }, { r: R * 0.07, z: tailH * 0.18 }, { r: R * 0.12, z: tailH * 0.32 }, { r: R * 0.07, z: tailH * 0.46 }, { r: R * 0.13, z: tailH * 0.62 }, { r: R * 0.09, z: tailH * 0.78 }, { r: R * 0.16, z: tailH }], vec3(cx, cy, z), metal)));
   b.emitters.push({ at: vec3(cx, cy, gz + globeH * 0.5), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.1 });
 }
+
+/** A short straight run of light (a slot dash) from `pts[0]` to `pts[1]`. */
+const tube3 = (pts: Vec3[], r: number, m: MaterialRef): Part => tube(pts, r, vec3(0, 0, 0), m, { radialSegments: 5, tubularSegments: 2 });
 
 /** 15742 פנס רחוב טוסקני's post (Ravid's W1 note, 2026-12-28: "it is ok - just need to be more exact on
  *  the body"), as the photograph draws it from the floor up: a wide THIN square floor plate, a short
@@ -2836,4 +2863,38 @@ function tuscanPostBody(b: ItemBuild, h: number, plate: number, postM: MaterialR
     b.parts.push(tagged("base", box(sw, sd, 100, vec3(ox, oy, z), postM)));
     for (const ez of [z + 10, z + 86]) b.parts.push(tagged("base", box(along === "x" ? sw - 24 : sd + 2, along === "x" ? sd + 2 : sd - 24, 4, vec3(ox, oy, ez), whiteM)));
   }
+}
+
+/** 15742's lantern (Ravid's W1b note, 2026-12-28: "just the hanging thing"), standing on its arm's end or
+ *  the post's top as the photograph shows the three: a short socket and a small round cup; a ROUND
+ *  glass body (never the carriage lantern's hexagon), an inverted urn widest just under its roof, held
+ *  by eight thin black ribs between two collars; a wide, shallow, flared black hat that overhangs the
+ *  glass all round; a tall slender spike on top. No drop under it: it sits on the arm. `r` and `h` are
+ *  the carriage lantern's, and the glass is as wide (0.94 r), so the plan's heads stand as they were. */
+function tuscanLantern(b: ItemBuild, cx: number, cy: number, baseZ: number, r: number, h: number, frameM: MaterialRef, glassM: MaterialRef): void {
+  const neckH = h * 0.06;
+  const cupH = h * 0.07;
+  const bodyH = h * 0.46;
+  const roofH = h * 0.17;
+  const spireH = h * 0.22;
+  const cupZ = baseZ + neckH;
+  const bodyZ = cupZ + cupH;
+  const roofZ = bodyZ + bodyH;
+  b.parts.push(tagged("finial", cyl(r * 0.16, neckH, vec3(cx, cy, baseZ), frameM, r * 0.14, 14)));
+  b.parts.push(tagged("base", lathe([{ r: r * 0.18, z: 0 }, { r: r * 0.46, z: cupH * 0.6 }, { r: r * 0.6, z: cupH }], vec3(cx, cy, cupZ), frameM)));
+  const GLASS: [number, number][] = [[0, 0.6], [0.3, 0.76], [0.65, 0.9], [0.86, 0.94], [1, 0.88]];
+  b.parts.push(tagged("shade.outside", { shape: "lathe", profile: GLASS.map(([t, q]) => ({ r: r * q, z: bodyH * t })), at: vec3(cx, cy, bodyZ), segments: 32, material: glassM }));
+  const wire = Math.max(3, r * 0.035);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    b.parts.push(tagged("trim", tube(GLASS.map(([t, q]) => vec3(cx + (r * q + wire * 0.5) * Math.cos(a), cy + (r * q + wire * 0.5) * Math.sin(a), bodyZ + bodyH * t)), wire, vec3(0, 0, 0), frameM, { radialSegments: 5, tubularSegments: 10 })));
+  }
+  b.parts.push(tagged("trim", { shape: "torus", r: r * 0.6, tube: wire * 1.3, at: vec3(cx, cy, bodyZ), segments: 28, material: frameM }));
+  b.parts.push(tagged("trim", { shape: "torus", r: r * 0.89, tube: wire * 1.4, at: vec3(cx, cy, roofZ), segments: 32, material: frameM }));
+  b.parts.push(tagged("bulb", sphere(r * 0.22, vec3(cx, cy, bodyZ + bodyH * 0.45), WARM_GLOW_M)));
+  b.emitters.push({ at: vec3(cx, cy, bodyZ + bodyH * 0.45), radiusMm: r * 0.8, colour: ENVELOPE.bulb, strength: 0.9 });
+  // The wide flared hat: a turned-down brim past the glass, a shallow dome over it
+  b.parts.push(tagged("base", lathe([{ r: r * 1.12, z: -roofH * 0.12 }, { r: r * 1.16, z: 0 }, { r: r * 1.08, z: roofH * 0.18 }, { r: r * 0.8, z: roofH * 0.45 }, { r: r * 0.45, z: roofH * 0.8 }, { r: r * 0.2, z: roofH }], vec3(cx, cy, roofZ), frameM)));
+  // The tall slender spike, a small knob at its foot
+  b.parts.push(tagged("finial", lathe([{ r: r * 0.2, z: 0 }, { r: r * 0.13, z: spireH * 0.1 }, { r: r * 0.12, z: spireH * 0.2 }, { r: r * 0.06, z: spireH * 0.3 }, { r: r * 0.05, z: spireH * 0.6 }, { r: 1, z: spireH }], vec3(cx, cy, roofZ + roofH), frameM)));
 }
