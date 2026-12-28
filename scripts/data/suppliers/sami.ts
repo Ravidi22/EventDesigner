@@ -835,7 +835,18 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   15791: { lamp: { form: "glass-chimney" } },
   15794: { lamp: { form: "glass-chimney", variant: "neo-2bulb" } },
   34946: { lamp: { form: "glass-chimney", variant: "hilton-rings" } },
-  17236: { lamp: { form: "glass-chimney", variant: "whisky-decanter" } },
+  // Three bottles, one a shade (Ravid's W1 answer, 2026-12-28: option b — "those are 3 different shapes"),
+  // named as the row's look names them; the photograph's A (the טיפה, in its middle) first, so the row's
+  // old שקוף shade (s0) is the טיפה and keeps its id. The same clear crystal on all three. Their shapes:
+  // lib/scene/sami-pendants.ts WHISKY_BOTTLES.
+  17236: {
+    lamp: { form: "glass-chimney", variant: "whisky-decanter" },
+    shades: [
+      { name: "טיפה", swatch: "#EEF3F6" },
+      { name: "מרובע", swatch: "#EEF3F6" },
+      { name: "קנקן עגול", swatch: "#EEF3F6" },
+    ],
+  },
   34919: { lamp: { form: "glass-chimney", variant: "giant-bulb" } },
   34918: { lamp: { form: "glass-chimney", variant: "giant-bulb" } },
   15796: { lamp: { form: "glass-bell-tassel" } },

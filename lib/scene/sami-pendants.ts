@@ -3348,9 +3348,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       }
       if (variant === "whisky-decanter") {
         // 17236 — Tall water-clear cut-crystal whisky decanter with diamond/hobnail cuts + gold socket + braided brown cord
-        const decProf = [{ r: R * 0.78, z: 0 }, { r: R, z: H * 0.12 }, { r: R * 0.96, z: H * 0.54 }, { r: R * 0.36, z: H * 0.68 }, { r: R * 0.34, z: H * 0.94 }, { r: R * 0.46, z: H }];
-        b.parts.push(tagged("globes", lathe(decProf, vec3(0, 0, 0), CRYSTAL, { segments: 24, relief: { kind: "cut", count: 16, depthMm: 4 } })));
-        addEdisonBulb(b, 0, 0, H * 0.74, clamp(R * 0.45, 20, 32), GOLD_M, false);
+        whiskyBottle(b, R, H, ctx.resolved?.variant?.name ?? "");
         addChain(b, H, ctx.chainMm, BRONZE_M, 3.5);
         return b;
       }
@@ -3519,6 +3517,45 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
 }
 
 // ── Fix wave 1 of 2026-12-28 (Ravid's review notes, F3: counts, heights and layout) ──────────────────
+
+/** 17236 בקבוק ויסקי's three bottles (Ravid's W1 answer, 2026-12-28: option b, "those are 3 different
+ *  shapes"): one bottle per piece, its SHADE the bottle the designer picks — the supplier's photograph
+ *  labels them A, B, C with their sizes, and the row's look names them "קנקן עגול, מרובע, טיפה". Each
+ *  traced off that photograph, in cm (radius, height from its foot), at the row's 13 × 25 cm scaled
+ *  to the piece's own size; its top always at the cord, so a shorter bottle hangs as high:
+ *  - "טיפה" (A, 13 × 21): a bell carafe, widest just above its foot, drawn in to a long narrow neck
+ *    and a flared lip;
+ *  - "מרובע" (B, 10 wide): a SQUARE bottle, a box to two thirds of its height, a domed shoulder, a short
+ *    neck and lip. The photograph's figure says 25 cm tall, its own outline 2 : 1 — traced as drawn,
+ *    20 cm;
+ *  - "קנקן עגול" (C, 10 × 20): a round decanter, a straight drum to half its height, a rounded shoulder,
+ *    a ringed neck and lip.
+ *  Any other shade name (the row's old שקוף) is the טיפה. All three in the same cut crystal, a gold
+ *  socket inside at the neck. */
+const WHISKY_BOTTLES: Record<"drop" | "square" | "round", { body: [number, number][]; neckZ: number; square?: { side: number; h: number } }> = {
+  drop: { body: [[5.6, 0], [6.3, 0.8], [6.5, 2.5], [6.2, 4.5], [5.2, 6.5], [3.6, 8.5], [2.3, 10.3], [1.7, 12.5], [1.6, 17], [1.9, 19.5], [2.5, 20.6], [2.4, 21]], neckZ: 10.3 },
+  square: { body: [[5, 15], [4.4, 16.6], [2.8, 18], [1.8, 18.7], [1.8, 19.5], [2.3, 19.8], [2.2, 20.2]], neckZ: 18, square: { side: 10, h: 15 } },
+  round: { body: [[4.7, 0], [5, 0.6], [5, 9], [4.8, 10.5], [4, 12], [2.6, 13.4], [1.8, 14.2], [1.6, 15.5], [2, 16.5], [1.6, 17.5], [1.7, 19], [2.3, 19.6], [2.2, 20]], neckZ: 13.4 },
+};
+
+/** Which of the three bottles a shade is, by its name. */
+const whiskyBottleOf = (shade: string): keyof typeof WHISKY_BOTTLES => (shade.includes("מרובע") ? "square" : shade.includes("עגול") ? "round" : "drop");
+
+function whiskyBottle(b: ItemBuild, R: number, H: number, shade: string): void {
+  const bottle = WHISKY_BOTTLES[whiskyBottleOf(shade)];
+  // The row is 13 cm across and 25 cm tall: a cm of the photograph is R / 6.5 mm across, H / 25 mm up.
+  const kx = R / 6.5;
+  const kz = H / 25;
+  const top = bottle.body[bottle.body.length - 1][1];
+  const z0 = H - top * kz;
+  const cut = { kind: "cut" as const, count: 16, depthMm: 4 };
+  if (bottle.square) {
+    const side = bottle.square.side * kx;
+    b.parts.push(tagged("globes", { shape: "box", w: side, d: side, h: bottle.square.h * kz, at: vec3(0, 0, z0), bevelMm: 6, material: CRYSTAL }));
+  }
+  b.parts.push(tagged("globes", lathe(bottle.body.map(([r, z]) => ({ r: r * kx, z: z * kz })), vec3(0, 0, z0), CRYSTAL, { segments: 24, relief: cut })));
+  addEdisonBulb(b, 0, 0, z0 + (bottle.neckZ + 2) * kz, clamp(R * 0.45, 20, 32), GOLD_M, false);
+}
 
 /** 16909 אשכול אהילי בד טריו — Ravid's W1 notes (2026-12-28): "should be 3 together but not in each other
  *  — it is with angle", then "make them touch but not collide". Three tapered cloth shades in a triangle
