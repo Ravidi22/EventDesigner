@@ -7,6 +7,7 @@ import { memo } from "react";
 import type { Point } from "@/lib/studio/hall";
 import type { CurtainGap, CurtainPiece } from "@/lib/venues/curtain";
 import type { CurtainStyle } from "@/lib/catalog/symbols";
+import { tiePointsU, type CurtainTie } from "@/lib/studio/curtain-tie";
 
 const PLEAT_MM = 150;
 
@@ -121,6 +122,8 @@ function CurtainClothView({
   postMm,
   rodInk,
   gaps,
+  tie,
+  tieLabelMm,
 }: {
   pieces: CurtainPiece[];
   /** The openings it meets (curtainGaps): over a `header` or a `tied` gap the cloth still runs on the
@@ -138,6 +141,11 @@ function CurtainClothView({
   postMm?: number;
   /** The rod's and its posts' ink. Absent = the soft plan ink. */
   rodInk?: string;
+  /** Tied on its rod (curtainTieOf): a dot at each tie on a rod piece. */
+  tie?: CurtainTie | null;
+  /** The "קשור 1.20" label's size, in the caller's mm; absent = no label (print — its figures go
+   *  through placeLabels). */
+  tieLabelMm?: number;
 }) {
   return (
     <>
@@ -145,7 +153,8 @@ function CurtainClothView({
         <g key={i}>
           <path d={polygonD(pc.band)} fill={fill} fillOpacity={fillOpacity} />
           <DrapePleatsAlong line={pc.line} depthMm={depthMm} ink={ink} opacity={opacity} style={style} />
-          {pc.rod && pc.posts && <RodMarks path={pc.rod} posts={pc.posts} postMm={postMm ?? 80} ink={rodInk ?? "var(--color-ink-soft)"} />}
+          {pc.rod && pc.posts && <RodMarks path={pc.rod} posts={pc.posts} brackets={pc.brackets} hangers={pc.hangers} postMm={postMm ?? 80} ink={rodInk ?? "var(--color-ink-soft)"} />}
+          {tie && pc.rod && <TieMarks path={pc.rod} tie={tie} r={depthMm * 0.32} fill={rodInk ?? fill} labelMm={tieLabelMm} />}
         </g>
       ))}
       {gaps?.map((g, i) =>
@@ -161,9 +170,11 @@ function CurtainClothView({
 }
 
 /** A ROD's own marks (spec 2026-11-07 §6.2): the rod as a hairline along its path and a small filled
- *  square at each post — none under a cantilevered end, which is what tells a ר from an L. Sized in
- *  the caller's mm (the canvas passes a screen-steady size, print a printed one). */
-function RodMarksView({ path, posts, postMm, ink = "var(--color-ink)", rodMm, fill }: { path: Point[]; posts: Point[]; postMm: number; ink?: string; /** The rod's real thickness, in the caller's mm: drawn as a band that wide under the hairline (a bare rod, a heavy one). Absent = the hairline alone. */ rodMm?: number; /** The band's colour (the rod's shade). Absent = the ink, faint. */ fill?: string }) {
+ *  square at each post — none under a cantilevered end, which is what tells a ר from an L. An end
+ *  fixed to a wall is a short bar ACROSS the rod (a bracket); a hanger from the ceiling a small open
+ *  ring (spec 2026-12-25 §1A, lib/studio/rail.ts rodMounts). Sized in the caller's mm (the canvas
+ *  passes a screen-steady size, print a printed one). */
+function RodMarksView({ path, posts, postMm, ink = "var(--color-ink)", rodMm, fill, brackets, hangers }: { path: Point[]; posts: Point[]; postMm: number; ink?: string; /** The rod's real thickness, in the caller's mm: drawn as a band that wide under the hairline (a bare rod, a heavy one). Absent = the hairline alone. */ rodMm?: number; /** The band's colour (the rod's shade). Absent = the ink, faint. */ fill?: string; brackets?: readonly Point[]; hangers?: readonly Point[] }) {
   const pts = path.map((q) => `${q.x},${q.y}`).join(" ");
   return (
     <g className="pointer-events-none">
@@ -172,8 +183,78 @@ function RodMarksView({ path, posts, postMm, ink = "var(--color-ink)", rodMm, fi
       {posts.map((q, i) => (
         <rect key={i} x={q.x - postMm / 2} y={q.y - postMm / 2} width={postMm} height={postMm} fill={ink} />
       ))}
+      {brackets?.map((q, i) => {
+        const [a, b] = endSegment(path, q);
+        const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const nx = (-(b.y - a.y) / l) * postMm;
+        const ny = ((b.x - a.x) / l) * postMm;
+        return <line key={`b${i}`} x1={q.x - nx} y1={q.y - ny} x2={q.x + nx} y2={q.y + ny} stroke={ink} strokeWidth={postMm * 0.45} strokeLinecap="butt" />;
+      })}
+      {hangers?.map((q, i) => (
+        <circle key={`h${i}`} cx={q.x} cy={q.y} r={postMm * 0.42} fill="#ffffff" stroke={ink} strokeWidth={postMm * 0.18} />
+      ))}
     </g>
   );
 }
 export const RodMarks = memo(RodMarksView);
+
+/** A curtain TIED on its rod, from above (spec 2026-12-25 §3): the band stays full length (the cloth
+ *  still covers the rod at the top); a dot at each tie in the cloth's colour, ringed white (PR 100's
+ *  mark), and — on a screen — one label "קשור 1.20" (a plan figure, metres) beside the first. */
+function TieMarksView({ path, tie, r, fill, labelMm }: { path: readonly Point[]; tie: CurtainTie; r: number; fill: string; labelMm?: number }) {
+  const L = pathLengthOf(path);
+  if (L < 1) return null;
+  const pts = tiePointsU(L, tie.at).map((u) => pointAlong(path, u));
+  const first = pts[0];
+  return (
+    <g className="pointer-events-none">
+      {pts.map((q, i) => (
+        <circle key={i} cx={q.x} cy={q.y} r={r} fill={fill} stroke="#ffffff" strokeWidth={1.25} vectorEffect="non-scaling-stroke" />
+      ))}
+      {labelMm && first ? (
+        <text
+          x={first.x}
+          y={first.y}
+          dy={-(r + labelMm * 0.6)}
+          textAnchor="middle"
+          fill="var(--color-ink)"
+          style={{ fontSize: labelMm, fontWeight: 600, paintOrder: "stroke", stroke: "var(--color-surface)", strokeWidth: labelMm * 0.25, strokeLinejoin: "round" }}
+        >
+          {`קשור ${(tie.heightMm / 1000).toFixed(2)}`}
+        </text>
+      ) : null}
+    </g>
+  );
+}
+export const TieMarks = memo(TieMarksView);
+
+function pathLengthOf(path: readonly Point[]): number {
+  let L = 0;
+  for (let i = 1; i < path.length; i++) L += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+  return L;
+}
+/** The point `u` mm along a polyline (held to its ends). */
+function pointAlong(path: readonly Point[], u: number): Point {
+  let run = 0;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1];
+    const b = path[i];
+    const l = Math.hypot(b.x - a.x, b.y - a.y);
+    if (run + l >= u && l > 0) {
+      const f = Math.max(0, (u - run) / l);
+      return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+    }
+    run += l;
+  }
+  return path[path.length - 1] ?? { x: 0, y: 0 };
+}
+
+/** The stretch of `path` a rod end `q` sits on: the first if `q` is nearer the start, else the last. */
+function endSegment(path: readonly Point[], q: Point): [Point, Point] {
+  const n = path.length;
+  if (n < 2) return [q, { x: q.x + 1, y: q.y }];
+  const d0 = Math.hypot(path[0].x - q.x, path[0].y - q.y);
+  const d1 = Math.hypot(path[n - 1].x - q.x, path[n - 1].y - q.y);
+  return d0 <= d1 ? [path[0], path[1]] : [path[n - 2], path[n - 1]];
+}
 export const CurtainCloth = memo(CurtainClothView);

@@ -6,7 +6,7 @@ import { type VenueStructure } from "@/lib/venues/structure";
 import { pointInPolygon } from "@/lib/venues/faces";
 import { wallTrack } from "./anchor";
 import { polygonAreaMm2 } from "./geometry";
-import { canopyRuns, curtainDrop, defaultRailHeight, featureHost, footprintHost, hostSides, hostsSide, isRailed, isRodRow, nearestBareRod, nearestHostSide, nearestSideRail, offsetPath, railBand, railLengthMm, railLines, railMidpoint, railMoved, railNamesVenue, railOf, resolveRail, ROD_CATEGORY, ROD_HEIGHT_MM, ROD_MIN_MM, ROD_THICK_MAX_MM, ROD_THICK_MM, rodDropLength, rodPostMm, rodRunMm, rodThickMm, rodWithLength, rodWithThick, sideCandidates, sketchRailContext, withRail, type CanopyRail, type RailContext, type ResolvedRail, type RodRail, type RunRail } from "./rail";
+import { canopyRuns, curtainDrop, defaultRailHeight, featureHost, footprintHost, hostSides, hostsSide, isRailed, isRodRow, nearestBareRod, nearestHostSide, nearestSideRail, offsetPath, railBand, railLengthMm, railLines, railMidpoint, railMoved, railNamesVenue, railOf, resolveRail, ROD_CATEGORY, ROD_HEIGHT_MM, ROD_MIN_MM, ROD_THICK_MAX_MM, ROD_THICK_MM, rodDropLength, rodPostMm, rodRunMm, rodThickMm, rodWithLength, rodWithThick, sideCandidates, sketchRailContext, withRail, rodMounts, rodTopMm, rodWithCeiling, rodWithHeight, rodWithHung, touchesWall, withNewRodHeight, ROD_HANGER_PITCH_MM, type CanopyRail, type RailContext, type ResolvedRail, type RodRail, type RunRail } from "./rail";
 
 // ponytail: self-check. Run: npm run check:rail
 const assert = (c: boolean, m: string) => {
@@ -127,7 +127,8 @@ assert(near(onHired.lengthMm, 6000) && onHired.lines[0].topMm === 2800, "…laid
 const rod: RodRail = { type: "rod", points: [{ x: 0, y: 0 }, { x: 3000, y: 0 }, { x: 3000, y: 4000 }], heightMm: 2400, cantilever: "end" };
 const rr = asLines(resolveRail(rod, ctx), "rod");
 assert(rr?.type === "lines" && near(rr.lengthMm, 6000) && rr.lines[0].topMm === 2400, "a rod's length is its polyline — the cantilevered arm held to 3 m");
-assert(rr.lines[0].posts?.length === 2 && rr.lines[0].hang === 0, "a post at the start and the bend, none under the arm's end; the cloth on the rod's line");
+// Its start is ON the wall (0, 0): fixed there by a bracket, not a post (rodMounts, spec 2026-12-25 §1A).
+assert(rr.lines[0].posts?.length === 1 && rr.lines[0].brackets?.length === 1 && rr.lines[0].hang === 0, "a bracket at the start (on the wall), a post at the bend, none under the arm's end; the cloth on the rod's line");
 assert(railLengthMm({ ...rod, cantilever: undefined }, ctx) === 7000 && resolveRail({ ...rod, cantilever: undefined }, ctx)?.type === "lines", "without the ר it is the whole polyline, a post at every point");
 assert(resolveRail({ type: "rod", points: [{ x: 0, y: 0 }], heightMm: 2400 }, ctx) === null, "a rod of one point is no rod");
 // The rod's own measurements (2026-11-13: "the rod width and length should be editable").
@@ -244,4 +245,46 @@ assert(railNamesVenue({ type: "wall", wallId: "w", from: 0, to: 1 }, ids) && rai
 assert(!railNamesVenue({ type: "side", featureId: "st", side: 0, from: 0, to: 1, out: 1 }, ids) && !railNamesVenue(rod, ids), "a rail on a hired stage, and a rod, do not");
 const shifted = railMoved(rod, 100, 50) as RodRail;
 assert(shifted.points[0].x === 100 && shifted.points[2].y === 4050 && railMoved({ type: "wall", wallId: "w", from: 0, to: 1 }, 5, 5).type === "wall", "a rod moves with a paste; a wall rail stays on its wall");
+// A ROD AT THE CEILING (spec 2026-12-25 §1A): square to the wall, its end on it, the cloth just under the roof.
+{
+  const across: RodRail = { type: "rod", points: [{ x: 5000, y: 60 }, { x: 5000, y: 4000 }], heightMm: 2400 };
+  const m = asLines(resolveRail(across, ctx), "across").lines[0];
+  assert(m.brackets?.length === 1 && m.brackets[0].y === 60 && m.posts?.length === 1 && m.posts[0].y === 4000 && !m.hangers, "a rod whose end is on a wall: a bracket there, a post at the free end");
+  assert(touchesWall(structure, { x: 5000, y: 150 }) && !touchesWall(structure, { x: 5000, y: 151 }), "on a wall = within 15 cm of its line");
+  const edged: VenueStructure = { ...structure, walls: structure.walls.map((w) => (w.id === "w" ? { ...w, kind: "edge" as const } : w)) };
+  assert(rodMounts(across, across.points, edged).brackets.length === 0, "a kerb holds no bracket — a post stands there");
+  const tipped = rodMounts({ ...across, cantilever: "start" }, across.points, structure);
+  assert(tipped.brackets.length === 0 && tipped.posts.length === 1, "a cantilevered tip is never a bracket");
+  const hung = rodWithHung(across, true);
+  const hm = asLines(resolveRail(hung, ctx), "hung").lines[0];
+  const n = Math.ceil(3940 / ROD_HANGER_PITCH_MM);
+  assert(hm.posts?.length === 0 && hm.brackets?.length === 1 && hm.hangers?.length === n, `a hung rod: no posts, the bracket, a hanger every 1.5 m and at its free end (${hm.hangers?.length})`);
+  assert(hm.posts !== undefined, "a hung rod is still a rod (posts is the flag, empty)");
+  assert(!("hung" in rodWithHung(hung, false)), "unhanging drops the key");
+  // Its height: under a 3 m roof the cloth tops at 3000 − (30 above + 15 half the rod + 15 gap).
+  const roof3 = () => 3000;
+  const open = () => null;
+  const up: RodRail = { ...across, toCeiling: true };
+  assert(rodTopMm(up, roof3) === 2940 && rodTopMm(rodWithThick(up, 60), roof3) === 2925, "toCeiling: just under the roof, a thicker rod lower");
+  assert(rodTopMm(up, open) === 2400 && rodTopMm(up) === 2400 && rodTopMm(across, roof3) === 2400, "no roof, no roof known, or not toCeiling: its typed height");
+  const fresh = withNewRodHeight(across, roof3);
+  assert(fresh.toCeiling === true && fresh.heightMm === 2940, "a new rod under a roof follows it, its fallback what it reads now");
+  const sky = withNewRodHeight(up, open);
+  assert(!("toCeiling" in sky) && sky.heightMm === ROD_HEIGHT_MM, "a new rod under open sky: 2.4 m, nothing to follow");
+  const typed = rodWithHeight(up, 2600);
+  assert(!("toCeiling" in typed) && typed.heightMm === 2600, "typing a height stops following the ceiling");
+  const off = rodWithCeiling({ ...up, heightMm: 1000 }, false, roof3);
+  assert(!("toCeiling" in off) && off.heightMm === 2940, "turned off, the rod stays where it read");
+  assert(rodWithCeiling(across, true).toCeiling === true && rodWithCeiling(across, true).heightMm === 2400, "turned on, the stored height stays the fallback");
+}
+// A STAR TENT (spec 2026-12-25 §1C): its arms' lines, its length their sum, carried by its centre.
+{
+  const star = { type: "star" as const, centre: { x: 1000, y: 1000 }, rimMm: 3000, arms: 6, turnDeg: 90, heightMm: 4000 };
+  const st = asLines(resolveRail(star, ctx), "star");
+  assert(st.lines.length === 6 && near(st.lengthMm, 18000) && st.lines.every((l) => l.path[0].x === 1000 && l.path[0].y === 1000 && l.topMm === 4000), "a star resolves to its six arms from its centre — 18 m");
+  assert(near(st.lines[0].path[1].x, 1000) && near(st.lines[0].path[1].y, 4000), "arm 0 points along its turn (90° = +y)");
+  assert(near(railLengthMm(star, ctx) ?? 0, 18000, 2), "its length is its arms'");
+  const moved = railMoved(star, 100, -100);
+  assert(moved.type === "star" && moved.centre.x === 1100 && moved.centre.y === 900, "a star is carried by its centre");
+}
 console.log("rail self-check passed");

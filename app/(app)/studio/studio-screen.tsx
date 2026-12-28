@@ -34,8 +34,8 @@ import { builtInRug } from "@/lib/catalog/built-in";
 import { doorOpenings, nearestWall } from "@/lib/studio/anchor";
 import { curtainRail } from "@/lib/venues/curtain";
 import { isLedStrip, ledDropRail, ledRunRail, ledSideCandidates } from "@/lib/venues/led";
-import { curtainDrop, defaultRailHeight, isRailed, isRodRow, nearestBareRod, nearestSideRail, railOf, rodAt, rodDropLength, rodWithThick, sideCandidates, type Rail } from "@/lib/studio/rail";
-import { defaultClothHeight, endHeightAt, isCeilingClothCategory, newCanopy, newRun, newSail, newSwag, redrawnCloth, SAIL_MAX_TIES, snapTie, tieCandidates } from "@/lib/studio/ceiling-cloth";
+import { curtainDrop, defaultRailHeight, isRailed, isRodRow, nearestBareRod, nearestSideRail, railOf, rodAt, rodDropLength, rodWithThick, sideCandidates, withNewRodHeight, type Rail } from "@/lib/studio/rail";
+import { defaultClothHeight, endHeightAt, isCeilingClothCategory, newCanopy, newRun, newSail, newSwag, redrawnCloth, SAIL_MAX_TIES, starRedrawn, snapTie, tieCandidates } from "@/lib/studio/ceiling-cloth";
 import { roofHeightAt, sketchPergolas } from "@/lib/venues/roofs";
 import { STAGE_SETTLE_MS, useSettled } from "./use-settled";
 import {
@@ -875,7 +875,8 @@ export function StudioScreen({
     const product = tool ? productById(tool.productId) : undefined;
     if (!product || points.length < 2) return;
     const id = uid();
-    const rail = rodWithThick({ type: "rod", points, heightMm: defaultRailHeight(points[0], sketchRoofOf()) }, product.dimensions.depthMm || 0);
+    // Under a roof a new rod follows the ceiling (withNewRodHeight — "עד התקרה"); 2.4 m under open sky.
+    const rail = withNewRodHeight(rodWithThick({ type: "rod", points, heightMm: defaultRailHeight(points[0], sketchRoofOf()) }, product.dimensions.depthMm || 0), sketchRoofOf());
     const xs = points.map((q) => q.x);
     const ys = points.map((q) => q.y);
     const position = { x: Math.round((Math.min(...xs) + Math.max(...xs)) / 2), y: Math.round((Math.min(...ys) + Math.max(...ys)) / 2) };
@@ -908,7 +909,9 @@ export function StudioScreen({
       }
     else rail = newCanopy(points, defaultClothHeight(points[0], roof));
     const prior = was ? railOf(was) : null;
-    if (prior) rail = redrawnCloth(prior, rail);
+    // A star drawn again is the swag's drag from its centre out to its rim, and stays a star.
+    if (prior?.type === "star" && rail.type === "run") rail = starRedrawn(prior, rail);
+    else if (prior) rail = redrawnCloth(prior, rail);
     if (was) {
       act({ type: "setPlacementRail", id: was.id, rail });
       setSelected([{ kind: "placement", id: was.id }]);
@@ -1178,7 +1181,7 @@ export function StudioScreen({
       // drop, as long as its row is wide and as thick as its row is deep (rodDropLength); its bar types both, its posts
       // drag, and a curtain let go on it is hung there (below).
       if (isRodRow(product)) {
-        const rail = rodAt({ x, y }, rodDropLength(product.dimensions.widthMm), rodHeightMm, product.dimensions.depthMm || undefined);
+        const rail = withNewRodHeight(rodAt({ x, y }, rodDropLength(product.dimensions.widthMm), rodHeightMm, product.dimensions.depthMm || undefined), sketchRoofOf());
         act({ type: "addPlacement", placement: { ...base, position: { x, y }, rail } });
         landNew([{ kind: "placement", id }]);
         setSelected([{ kind: "placement", id }]);
@@ -1211,7 +1214,7 @@ export function StudioScreen({
       }
       act({
         type: "addPlacement",
-        placement: { ...base, position: { x, y }, rail: landing.rail },
+        placement: { ...base, position: { x, y }, rail: landing.rail.type === "rod" ? withNewRodHeight(landing.rail, sketchRoofOf()) : landing.rail },
       });
     } else if (product.layer === "table") {
       const t = tableUnder(doc.tables, { x, y });
@@ -6513,6 +6516,7 @@ export function StudioScreen({
     onVariant: (id, variantId) => act({ type: "setPlacementVariant", id, variantId }),
     onSpan: (id, span) => act({ type: "setPlacementSpan", id, span }),
     onRail: (id, rail, dropMm) => act({ type: "setPlacementRail", id, rail, dropMm }),
+    onTie: (id, tie) => act({ type: "setPlacementTie", id, tie }),
     // A curtain taken down off its rod, the rod left standing: the placement goes back to being the
     // studio's rod (its first מוט וילון row) on the same rail. Offered only while there is such a row.
     onBareRod: rodRowVariant ? (id) => act({ type: "setPlacementVariant", id, variantId: rodRowVariant }) : undefined,
@@ -6817,9 +6821,12 @@ export function StudioScreen({
                         return;
                       }
                       // The height a rod had stays; a new one starts where a rod does (defaultRailHeight).
-                      const heightMm = was?.type === "rod" ? was.heightMm : defaultRailHeight(points[0], sketchRoofOf());
-                      // …and so do its ר and its thickness: a rod drawn again is the same rod, elsewhere.
-                      act({ type: "setPlacementRail", id: p.id, rail: { type: "rod", points, heightMm, ...(was?.type === "rod" && was.cantilever ? { cantilever: was.cantilever } : {}), ...(was?.type === "rod" && was.thickMm ? { thickMm: was.thickMm } : {}) } });
+                      // …and so do its ר, its thickness, "עד התקרה" and "תלוי": a rod drawn again is the same rod, elsewhere.
+                      if (was?.type === "rod") {
+                        act({ type: "setPlacementRail", id: p.id, rail: { ...was, points } });
+                        return;
+                      }
+                      act({ type: "setPlacementRail", id: p.id, rail: withNewRodHeight({ type: "rod", points, heightMm: defaultRailHeight(points[0], sketchRoofOf()) }, sketchRoofOf()) });
                     },
                     onCancel: () => setRodDraw(null),
                     // An LED strip's free run is its two ends — the second click ends it.
@@ -6829,7 +6836,7 @@ export function StudioScreen({
                   ? { id: rodTool.id, drag: true, onFinish: finishRodTool, onCancel: () => setRodTool(null) }
                   : undefined
             }
-            clothDraw={clothDraw ? { id: clothDraw.id, kind: clothDraw.kind, start: clothDraw.start, onFinish: finishClothDraw, onCancel: () => setClothDraw(null) } : undefined}
+            clothDraw={clothDraw ? { id: clothDraw.id, kind: clothDraw.kind, star: !!clothDraw.placementId && doc.placements.find((x) => x.id === clothDraw.placementId)?.rail?.type === "star", start: clothDraw.start, onFinish: finishClothDraw, onCancel: () => setClothDraw(null) } : undefined}
             areaShape={!rugDraw && stageFill?.phase === "draw" && stageTool?.kind !== "level" ? (stageFill.shape ?? "corners") : "corners"}
             onArea={rugDraw ? finishRugDraw : stageTool?.kind === "level" ? addLevel : openStageFill}
             onCancelArea={() => {

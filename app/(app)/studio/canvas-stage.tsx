@@ -23,11 +23,12 @@ import { blockSettingCache, settingLookUnion, type BlockSettingView, type PieceL
 import { PlaceSettingLayer, SettingLookDefs } from "./place-setting-layer";
 import { doorOpenings, wallSegment, wallTrack, nearestWall } from "@/lib/studio/anchor";
 import { curtainDrop, type CurtainDrop, isRailed, isRodRow, nearestBareRod, nearestSideRail, rodAt, rodDropLength, railClothLine, railLines, railMoved, railOf, rodPath, rodPointMoved, rodPostMm, rodThickMm, sideCandidates, sketchRailContext, type Rail, type RailLine } from "@/lib/studio/rail";
-import { RodMarks } from "@/components/curtain-cloth";
+import { RodMarks, TieMarks } from "@/components/curtain-cloth";
+import { curtainTieOf } from "@/lib/studio/curtain-tie";
 import { RodDrawPane } from "@/components/rod-draw-pane";
 import { LedStripNode } from "./led-strip-node";
 import { isLedStrip, ledSideCandidates } from "@/lib/venues/led";
-import { CeilingClothNode, TIE_SNAP_PX, useClothTies } from "./ceiling-cloth-node";
+import { CeilingClothNode, CHANDELIER_SNAP_PX, TIE_SNAP_PX, useClothTies } from "./ceiling-cloth-node";
 import { clothView, isCeilingClothCategory, SAIL_MAX_TIES } from "@/lib/studio/ceiling-cloth";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { curtainStyleOf } from "@/lib/catalog/symbols";
@@ -539,7 +540,8 @@ export function CanvasStage({
   /** Drawing a SAIL's ties (snapped to walls and corners), a ceiling drape's RUN (two clicks) or a
    *  CANOPY's area (closed) — the rod tool's pane with its options (lib/studio/ceiling-cloth.ts).
    *  `id` re-mounts the pane for a new drawing; `start` is the drop that began it. */
-  clothDraw?: { id: number; kind: "sail" | "run" | "canopy"; start?: Point; onFinish: (points: Point[], keep?: boolean) => void; onCancel: () => void };
+  /** `star`: a star tent drawn again — its first point is its centre, caught by a chandelier. */
+  clothDraw?: { id: number; kind: "sail" | "run" | "canopy"; star?: boolean; start?: Point; onFinish: (points: Point[], keep?: boolean) => void; onCancel: () => void };
   /** …or, for a round stage, a centre and a size (a disc), a box (an oval), or a chord and a side (a
    *  half-round). Absent = corners. */
   areaShape?: AreaShape;
@@ -3256,7 +3258,11 @@ export function CanvasStage({
                       return { p: tie.p, tied: tie.to.kind !== "post" };
                     }
                   : clothDraw.kind === "run"
-                    ? (raw, free) => clothTies.swagEnd(raw, ctx.mm(TIE_SNAP_PX), free)
+                    ? (raw, free, index) => {
+                        // A star's centre catches a chandelier's hang point first (spec 2026-12-25 §1C).
+                        const hung = clothDraw.star && index === 0 && !free ? clothTies.chandelierAt(raw, ctx.mm(CHANDELIER_SNAP_PX)) : null;
+                        return hung ? { p: hung, tied: true } : clothTies.swagEnd(raw, ctx.mm(TIE_SNAP_PX), free);
+                      }
                     : undefined
               }
             />
@@ -3915,6 +3921,8 @@ const DrapeNode = memo(function DrapeNode({
   // hair at hall scale), its posts likewise.
   const rodMm = rail.type === "rod" ? Math.max(rodThickMm(rail), bare ? ctx.mm(3.5) : 0) : 0;
   const postMm = rail.type === "rod" ? Math.max(rodPostMm(rail), ctx.mm(6)) : ctx.mm(6);
+  // Tied on its rod (lib/studio/curtain-tie.ts): a dot at each tie and the height beside the first.
+  const tie = curtainTieOf(placement, rail, bare);
   return (
     <g>
       <polyline
@@ -3941,7 +3949,8 @@ const DrapeNode = memo(function DrapeNode({
       {!bare && <DrapePleatsAlong line={cloth} depthMm={DRAPE_MM} ink={isDark(colour) ? "#ffffff" : "var(--color-ink)"} opacity={isDark(colour) ? 0.45 : 0.35} style={style} />}
       {/* A rod's own marks: the rod and a post at every end and bend but a cantilevered tip — a bare
           rod in its own shade, at its thickness. */}
-      {line.posts && <RodMarks path={line.path} posts={line.posts} postMm={postMm} ink={bare ? "var(--color-ink)" : "var(--color-ink-soft)"} rodMm={bare ? rodMm : undefined} fill={bare ? colour : undefined} />}
+      {line.posts && <RodMarks path={line.path} posts={line.posts} brackets={line.brackets} hangers={line.hangers} postMm={postMm} ink={bare ? "var(--color-ink)" : "var(--color-ink-soft)"} rodMm={bare ? rodMm : undefined} fill={bare ? colour : undefined} />}
+      {tie && <TieMarks path={line.path} tie={tie} r={ctx.mm(5)} fill={colour} labelMm={ctx.mm(11)} />}
       {/* The selection outline is a second stroke rather than a colour change: a drape's whole
           point is the colour it is, and highlighting must not repaint it. */}
       <polyline

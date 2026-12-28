@@ -10,7 +10,8 @@ import { featureFootprint, isWindow, nodeMap, plantSpecies, surfaceMaterial, wal
 import { ItemSymbol } from "@/components/item-symbol";
 import { VenueItemGlyph, itemHasPicture } from "@/components/venue-item";
 import { VenueTableGlyph } from "@/components/venue-table";
-import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainEnds, curtainGaps, curtainPieces, type CurtainEnds, type CurtainGap, type CurtainPiece } from "@/lib/venues/curtain";
+import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainEnds, curtainGaps, curtainPieces, curtainRail, type CurtainEnds, type CurtainGap, type CurtainPiece } from "@/lib/venues/curtain";
+import { curtainTieOf } from "@/lib/studio/curtain-tie";
 import { ledColour, ledEnds, ledPieces } from "@/lib/venues/led";
 import { LedLine } from "@/components/led-glyph";
 import { CurtainCloth } from "@/components/curtain-cloth";
@@ -1225,6 +1226,8 @@ const FeatureNode = memo(function FeatureNode({
                       ink={isDark(f.style?.fill ?? CURTAIN_FILL) ? "#ffffff" : "var(--color-ink)"}
                       opacity={isDark(f.style?.fill ?? CURTAIN_FILL) ? 0.45 : 0.35}
                       style={f.curtain?.style}
+                      tie={curtainTieOf(f.curtain, curtainRail(f))}
+                      tieLabelMm={mm(11)}
                     />
                     <FootprintShape footprint={featureFootprint(f)} fill="transparent" stroke={selected ? "var(--color-accent)" : "none"} strokeWidth={selected ? 2 : 0} strokeDasharray={selected ? "4 3" : undefined} vectorEffect="non-scaling-stroke" />
                   </>

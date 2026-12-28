@@ -10,7 +10,7 @@ function ownsItsRail(p: Pick<Placement, "rail">): boolean {
   // …and a sail standing on its own posts (lib/studio/ceiling-cloth.ts) — one tied to a wall or a
   // thing names it, and is not copied, as a curtain on a wall is not.
   if (p.rail?.type === "sail") return sailIsFree(p.rail);
-  return t === "rod" || t === "run" || t === "canopy";
+  return t === "rod" || t === "run" || t === "canopy" || t === "star";
 }
 
 // The studio's clipboard: what Ctrl+C took, and what Ctrl+V has to do to it before it can be added

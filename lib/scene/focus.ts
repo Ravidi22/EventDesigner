@@ -18,9 +18,9 @@ import type { ResolvedZone } from "@/lib/venues/zone";
 import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
 import { resolve } from "@/lib/studio/catalog-resolver";
 import { hangHeightOf } from "@/lib/studio/hang";
-import { railOf } from "@/lib/studio/rail";
+import { railOf, starArms } from "@/lib/studio/rail";
 import { wallTrack } from "@/lib/studio/anchor";
-import { clothRuns, runLowestMm } from "@/lib/studio/ceiling-cloth";
+import { clothRuns, runLowestMm, starGores } from "@/lib/studio/ceiling-cloth";
 import { roofAt } from "@/lib/venues/roofs";
 import { ceilingUndersideMm } from "./overhead";
 import { placementFootprint, tableBlock, tableFootprint } from "@/components/footprint-shape";
@@ -73,7 +73,14 @@ interface Subject {
   reachMm: number;
   /** Where on it the eye looks. */
   zMm: number;
+  /** A ceiling cloth's lowest point: the eye stays UNDER_CLOTH_MM below it. Above it, a cloth as big as
+   *  the room (a star to the walls) was photographed from between its back and the ceiling — a grey
+   *  frame (seen headless, 2026-12-28). Absent = no cap. */
+  underMm?: number;
 }
+
+/** How far under a selected ceiling cloth's lowest point the eye stays. */
+export const UNDER_CLOTH_MM = 300;
 
 function tableSubject(doc: DesignDocumentContent, t: DesignTable): Subject {
   const members = t.groupId ? doc.tables.filter((x) => x.groupId === t.groupId) : [t];
@@ -90,23 +97,26 @@ function tableSubject(doc: DesignDocumentContent, t: DesignTable): Subject {
  *  room leaves `position` behind), and it is looked at between its line and its lowest point, from
  *  far enough back to hold its whole length (seen headless, 2026-11-13: framed as a 50 cm item at its
  *  first centre, a 10 m swag was a band across the lens). Null for any other rail. */
-function clothSubject(p: Placement): Subject | null {
+function clothSubject(p: Placement, structure: VenueStructure): Subject | null {
   const rail = railOf(p);
-  if (!rail || (rail.type !== "run" && rail.type !== "canopy" && rail.type !== "sail")) return null;
-  const pts = rail.type === "run" ? [rail.a, rail.b] : rail.type === "canopy" ? rail.outline : rail.ties.map((t) => t.p);
+  if (!rail || (rail.type !== "run" && rail.type !== "canopy" && rail.type !== "sail" && rail.type !== "star")) return null;
+  // A star by its centre and its arms' ends (on the walls when it reaches them).
+  const pts = rail.type === "run" ? [rail.a, rail.b] : rail.type === "canopy" ? rail.outline : rail.type === "star" ? [rail.centre, ...starArms(rail, structure).map((a) => a.b)] : rail.ties.map((t) => t.p);
   if (pts.length < 2) return null;
   const centre = { x: pts.reduce((n, q) => n + q.x, 0) / pts.length, y: pts.reduce((n, q) => n + q.y, 0) / pts.length };
   const reachMm = Math.max(500, ...pts.map((q) => Math.hypot(q.x - centre.x, q.y - centre.y)));
   if (rail.type === "sail") return { centre, reachMm, zMm: rail.ties.reduce((n, t) => n + t.heightMm, 0) / rail.ties.length };
-  const runs = clothRuns(rail);
+  const runs = clothRuns(rail, structure);
   if (!runs.length) return { centre, reachMm, zMm: rail.heightMm };
   const top = runs.reduce((n, r) => n + (r.heightMm + (r.heightBMm ?? r.heightMm)) / 2, 0) / runs.length;
-  const low = Math.min(...runs.map(runLowestMm));
-  return { centre, reachMm, zMm: (top + low) / 2 };
+  // A closed star's gores sag lower than its straight seams, deepest at each gore's middle.
+  const gores = rail.type === "star" && rail.closed ? starGores(rail, structure) : [];
+  const low = Math.min(...runs.map(runLowestMm), ...gores.map((g) => (g.heights[0] + g.heights[1] + g.heights[2]) / 3 - g.sagMm));
+  return { centre, reachMm, zMm: (top + low) / 2, underMm: low };
 }
 
-function placementSubject(doc: DesignDocumentContent, p: Placement, structure: Pick<VenueStructure, "features">, zones: readonly ResolvedZone[]): Subject | null {
-  const cloth = clothSubject(p);
+function placementSubject(doc: DesignDocumentContent, p: Placement, structure: VenueStructure, zones: readonly ResolvedZone[]): Subject | null {
+  const cloth = clothSubject(p, structure);
   if (cloth) return cloth;
   // An item on a table is the table being dressed; one on a banquette is its stage.
   if (p.tableId) {
@@ -232,7 +242,8 @@ export function focusViewpoint({ doc, structure, zones, allZones, bounds, select
   // The room a thing stands in: the event's zones, else (on /halls, where there is no event) the
   // property's own.
   const eye = clearEye(centre, back, roomCentre(centre, zones.length ? zones : (allZones ?? []), bounds), sight);
-  const eyeZ = Math.max(PORTRAIT_EYE_MM, TABLE_TOP_MM + reachMm * RISE);
+  const under = Math.min(...subjects.map((s) => s.underMm ?? Infinity));
+  const eyeZ = Math.max(PORTRAIT_EYE_MM, Math.min(TABLE_TOP_MM + reachMm * RISE, under - UNDER_CLOTH_MM));
   return clampViewpoint(
     {
       id: FOCUS_ID + [...new Set(ids)].sort().join(","),

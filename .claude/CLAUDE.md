@@ -18,6 +18,7 @@ This file holds only what applies everywhere. The rest lives beside the code it 
   | `catalog` | catalog rows, categories, built-ins, composites, flowers and vessels, aisles |
   | `catalog-shapes-and-editor` | footprints, the element model, front/elevation drawing, the item editor |
   | `catalog-pictures` | how each category is drawn on the plan and built in 3D |
+  | `ceiling-cloth-rods` | ceiling drapes and the star tent, rods at the ceiling, curtains tied on a rod |
   | `scene-3d` | `lib/scene` builder, `components/scene` viewer, the shared 3D card (/studio, /halls), the product 3D dialog, picture/video export, client links |
   | `scene-part-shapes` | a part's own shape and typed size in 3D: the rod pass's `sweep`, the size pass, the cut pass (stones, holes, bevels) |
   | `outputs-documents` | placement map set, the quote, document directions and settings |

@@ -66,12 +66,13 @@ export function RodDrawPane({
   maxPoints?: number;
   /** Fewer is no shape. Absent = two, or three when `closed`. */
   minPoints?: number;
-  /** Where a click lands, in place of the 45° steps and typed lengths (`free` = Alt held). */
-  snap?: (raw: Point, free: boolean) => DrawSnap;
+  /** Where a click lands, in place of the 45° steps and typed lengths (`free` = Alt held; `index` =
+   *  which point of the drawing it would be, 0 the first). */
+  snap?: (raw: Point, free: boolean, index: number) => DrawSnap;
   /** A press-drag draws it: press = the first point, release = the last. */
   drag?: boolean;
 }) {
-  const [pts, setPts] = useState<Point[]>(() => (start ? [snap ? snap(start, false).p : { x: Math.round(start.x), y: Math.round(start.y) }] : []));
+  const [pts, setPts] = useState<Point[]>(() => (start ? [snap ? snap(start, false, 0).p : { x: Math.round(start.x), y: Math.round(start.y) }] : []));
   const [typed, setTyped] = useState("");
   const pointer = useRef<{ x: number; y: number; alt: boolean } | null>(null);
   const live = useRef<SVGPolylineElement>(null);
@@ -82,7 +83,7 @@ export function RodDrawPane({
   /** Where the next post goes from the pointer (or a typed length along its direction). */
   const nextPoint = (clientX: number, clientY: number, free: boolean, typedMm?: number, base: Point[] = pts): Point => {
     const raw = ctx.clientToMm(clientX, clientY);
-    if (snap) return snap(raw, free).p;
+    if (snap) return snap(raw, free, base.length).p;
     const last = base[base.length - 1];
     if (!last) {
       const s = ctx.snap(raw);
@@ -110,7 +111,7 @@ export function RodDrawPane({
     // A tie that lands on something wears a ring — a wall, a corner — and a post wears none.
     const mark = ring.current;
     if (mark) {
-      const tied = snap ? snap(ctx.clientToMm(at.x, at.y), at.alt).tied : false;
+      const tied = snap ? snap(ctx.clientToMm(at.x, at.y), at.alt, pts.length).tied : false;
       mark.setAttribute("visibility", tied ? "visible" : "hidden");
       mark.setAttribute("cx", String(q.x));
       mark.setAttribute("cy", String(q.y));

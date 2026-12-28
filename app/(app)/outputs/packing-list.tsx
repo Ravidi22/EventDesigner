@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { chairOf, defaultChair } from "@/lib/catalog/chairs";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import { BackToStudio } from "./back-to-studio";
+import { tiesLabel } from "@/lib/outputs/ties-label";
 import { packingList, partsWithSpare, UNTYPED_CHAIRS } from "@/lib/outputs/aggregate";
 import { itemLookup, measureContext } from "@/lib/outputs/lookup";
 import { activeEvent } from "@/lib/events/storage";
@@ -211,6 +212,13 @@ export function PackingList({
                       {r.settingSpare ? (
                         <span className="block whitespace-nowrap" style={{ fontSize: 11, color: t.muted }}>
                           +{r.settingSpare} רזרבה
+                        </span>
+                      ) : null}
+                      {/* The ties that hold this row's curtains on their rods (PackRow.ties) — loaded
+                          with them, never scaled by the spare. */}
+                      {r.ties ? (
+                        <span className="block whitespace-nowrap" style={{ fontSize: 11, color: t.muted }}>
+                          {tiesLabel(r.ties)}
                         </span>
                       ) : null}
                     </td>

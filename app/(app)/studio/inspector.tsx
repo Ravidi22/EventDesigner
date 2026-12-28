@@ -147,8 +147,10 @@ import { catalogBox } from "@/lib/studio/footprint";
 import { chairNameOf, chairOf, chairOptions, defaultChair } from "@/lib/catalog/chairs";
 import { duplicateNumbers, reserveLabels, tableLabel } from "@/lib/design-document/groups";
 import { SwitchRow } from "@/components/toggle";
-import { CANTILEVER_MAX_MM, isRodRow, railLengthMm, railOf, ROD_MIN_MM, ROD_THICK_MAX_MM, ROD_THICK_MIN_MM, rodRunMm, rodThickMm, rodWithLength, rodWithThick, sketchRailContext, type Rail } from "@/lib/studio/rail";
-import { clothKindOf, clothRuns, maxSagMm, RUN_SAG_MM, runEndHeight, runEndHeights, runLowestMm, sailSheet, withSag } from "@/lib/studio/ceiling-cloth";
+import { CurtainTieFields } from "@/components/curtain-tie-fields";
+import type { CurtainTie } from "@/lib/studio/curtain-tie";
+import { CANTILEVER_MAX_MM, isRodRow, railLengthMm, railOf, ROD_MIN_MM, ROD_THICK_MAX_MM, ROD_THICK_MIN_MM, rodRunMm, rodThickMm, rodTopMm, rodWithCeiling, rodWithHeight, rodWithHung, rodWithLength, rodWithThick, sketchRailContext, type Rail, type RoofAt } from "@/lib/studio/rail";
+import { clothKindOf, clothRuns, isDrapeRail, maxSagMm, RUN_SAG_MM, runEndHeight, runEndHeights, runLowestMm, sailSheet, withSag } from "@/lib/studio/ceiling-cloth";
 import { CeilingClothPopover } from "./ceiling-cloth-bar";
 import { arrangedStructure } from "@/lib/design-document/features";
 import { ArrowDownToLine, ImageUp } from "lucide-react";
@@ -506,6 +508,8 @@ export type InspectorProps = {
   /** A drape's RAIL retyped from its bar (lib/studio/rail.ts) — the whole side, the other side of
    *  it, a rod's height or its ר — and its drop (null = to the floor). Absent = walls only (onSpan). */
   onRail?: (id: string, rail: Rail, dropMm?: number | null) => void;
+  /** A curtain tied on its rod (Placement.tie, lib/studio/curtain-tie.ts); null unties it. */
+  onTie?: (id: string, tie: CurtainTie | null) => void;
   /** Draw this drape a new free-standing rod on the canvas ("וילון על מוט" — components/rod-draw-pane.tsx). */
   onDrawRod?: (id: string) => void;
   /** Take a curtain down off its rod and leave the rod standing — the placement becomes the studio's
@@ -748,6 +752,7 @@ export function Inspector({
   onEdgeSides,
   onHang,
   roofOf,
+  onTie,
   onCentreOver,
   onSpreadRow,
   onHangOverDressing,
@@ -2041,7 +2046,7 @@ export function Inspector({
     // A SAIL or a CEILING DRAPE (lib/studio/ceiling-cloth.ts): its own fields and facts, not a curtain's.
     const clothKind = drape && r ? clothKindOf(r.product.category, drape) : null;
     const clothSheet = clothKind && drape?.type === "sail" && railCtx ? sailSheet(drape, railCtx) : null;
-    const cloth = clothKind && (drape?.type === "run" || drape?.type === "canopy") ? clothRuns(drape) : null;
+    const cloth = clothKind && isDrapeRail(drape) ? clothRuns(drape, railCtx?.structure) : null;
     const clothMm = cloth ? cloth.reduce((n, x) => n + x.lengthMm, 0) : undefined;
     const stretch = r?.sizing === "stretch" && !drape;
     // The size the canvas draws it at (placementFootprint): its own, else its row's — a rug just laid
@@ -2122,7 +2127,9 @@ export function Inspector({
             : "הקיר או המבנה שהמפרש נקשר אליו הוסר"
           : drape.type === "canopy"
             ? "על שטח"
-            : null
+            : drape.type === "star"
+              ? `אוהל כוכב${drape.closed ? " סגור" : ""} · ${cloth?.length ?? 0} זרועות`
+              : null
         : run
           ? led
             ? drape.type === "wall"
@@ -2272,12 +2279,12 @@ export function Inspector({
               <QuickUnit>ס״מ</QuickUnit>
             </>,
           );
-        } else if (onRail && clothKind && drape.type === "canopy")
+        } else if (onRail && clothKind && (drape.type === "canopy" || drape.type === "star"))
           seg(
             "height",
             <>
-              <QuickLead icon={MoveVertical} label="גובה (ס״מ)" />
-              <QuickNumber label="גובה (ס״מ)" min={100} max={1500} value={cm(drape.heightMm)} onChange={(v) => onRail(p.id, { ...drape, heightMm: v * 10 })} />
+              <QuickLead icon={MoveVertical} label={drape.type === "star" ? "גובה במרכז (ס״מ)" : "גובה (ס״מ)"} />
+              <QuickNumber label={drape.type === "star" ? "גובה במרכז (ס״מ)" : "גובה (ס״מ)"} min={100} max={1500} value={cm(drape.heightMm)} onChange={(v) => onRail(p.id, { ...drape, heightMm: v * 10 })} />
               <QuickUnit>ס״מ</QuickUnit>
             </>,
           );
@@ -2446,7 +2453,7 @@ export function Inspector({
         "rail",
         led ? Zap : clothKind ? (drape.type === "sail" ? Sailboat : Waves) : drape.type === "rod" ? Minus : Maximize2,
         "מסילה",
-        drape.type === "sail" ? (clothSheet ? ltr(`${(clothSheet.areaMm2 / 1e6).toFixed(1)} מ״ר`) : "—") : clothMm !== undefined ? ltr(`${drape.type === "canopy" && cloth ? `${cloth.length}× ` : ""}${(clothMm / 1000).toFixed(2)} מ׳`) : run ? ltr(`${(run.lengthMm / 1000).toFixed(2)} מ׳`) : "—",
+        drape.type === "sail" ? (clothSheet ? ltr(`${(clothSheet.areaMm2 / 1e6).toFixed(1)} מ״ר`) : "—") : clothMm !== undefined ? ltr(`${(drape.type === "canopy" || drape.type === "star") && cloth ? `${cloth.length}× ` : ""}${(clothMm / 1000).toFixed(2)} מ׳`) : run ? ltr(`${(run.lengthMm / 1000).toFixed(2)} מ׳`) : "—",
         led ? (
           // The run drawn of its own is the bar's verb.
           <LedRailPopover rail={drape} lengthMm={runMm} onRail={(rail) => onRail?.(p.id, rail)} />
@@ -2454,7 +2461,7 @@ export function Inspector({
           onRail ? (
             // A sail's ties and sag, a ceiling drape's height, width, sag, scallops — and both ways to
             // draw it again (a line, an area), which the bar's verb is one of.
-            <CeilingClothPopover rail={drape} sheet={clothSheet} onRail={(rail) => onRail(p.id, rail)} onRedraw={onDrawCloth && !p.locked ? (k) => onDrawCloth(p.id, k) : undefined} />
+            <CeilingClothPopover rail={drape} sheet={clothSheet} structure={railCtx?.structure} onRail={(rail) => onRail(p.id, rail)} onRedraw={onDrawCloth && !p.locked ? (k) => onDrawCloth(p.id, k) : undefined} />
           ) : (
             <Note>{railWhere ?? "בד תקרה"}</Note>
           )
@@ -2471,6 +2478,9 @@ export function Inspector({
             onWhat={onWhat}
             onRail={(rail, dropMm) => (onRail ? onRail(p.id, rail, dropMm) : rail.type === "wall" && dropMm === undefined && onSpan(p.id, { wallId: rail.wallId, from: rail.from, to: rail.to }))}
             editable={!!onRail}
+            roofAt={roofOf}
+            tie={p.tie}
+            onTie={onTie && !p.locked ? (tie) => onTie(p.id, tie) : undefined}
           />
         ),
         railLost,
@@ -4425,6 +4435,9 @@ function DrapeRailFields({
   onWhat,
   onRail,
   editable,
+  roofAt,
+  tie,
+  onTie,
 }: {
   rail: Rail;
   run: { lengthMm: number } | null;
@@ -4437,6 +4450,11 @@ function DrapeRailFields({
   onRail: (rail: Rail, dropMm?: number | null) => void;
   /** The host writes any rail (onRail) — otherwise only a wall's stretch is offered. */
   editable: boolean;
+  /** What roofs a point — a rod "עד התקרה" reads its height off it (rodTopMm). */
+  roofAt?: RoofAt;
+  /** Its tie on the rod as stored, and the writer (a curtain on a rod only — curtainTieOf). */
+  tie?: CurtainTie;
+  onTie?: (tie: CurtainTie | null) => void;
 }) {
   const whole = (rail.type === "wall" || rail.type === "side") && Math.min(rail.from, rail.to) === 0 && Math.max(rail.from, rail.to) === 1;
   return (
@@ -4464,8 +4482,15 @@ function DrapeRailFields({
             <NumberField id="rod-thick" decimals={0} min={ROD_THICK_MIN_MM} max={ROD_THICK_MAX_MM} commitOnBlur value={rodThickMm(rail)} onChange={(v) => onRail(rodWithThick(rail, v))} className="w-24" />
           </PanelRow>
           <PanelRow label="גובה המוט (ס״מ)" htmlFor="rod-height">
-            <NumberField id="rod-height" decimals={0} min={50} max={800} step={10} commitOnBlur value={Math.round(rail.heightMm / 10)} onChange={(cm) => onRail({ ...rail, heightMm: Math.round(cm * 10) })} className="w-24" />
+            <NumberField id="rod-height" decimals={0} min={50} max={800} step={10} commitOnBlur value={Math.round(rodTopMm(rail, roofAt) / 10)} onChange={(cm) => onRail(rodWithHeight(rail, cm * 10))} className="w-24" />
           </PanelRow>
+          <SwitchRow
+            checked={!!rail.toCeiling}
+            onChange={(on) => onRail(rodWithCeiling(rail, on, roofAt))}
+            label="עד התקרה"
+            hint="המוט נצמד מתחת לתקרה ועוקב אחרי הגובה שלה - הקלדת גובה מבטלת"
+          />
+          <SwitchRow checked={!!rail.hung} onChange={(on) => onRail(rodWithHung(rail, on))} label="תלוי מהתקרה" hint="בלי עמודים - מוטות תלייה מהתקרה. קצה ליד קיר מתחבר לקיר" />
           <SwitchRow
             checked={rail.cantilever === "end"}
             onChange={(on) => onRail(on ? { ...rail, cantilever: "end" } : (({ cantilever: _c, ...rest }) => (void _c, rest))(rail))}
@@ -4479,6 +4504,12 @@ function DrapeRailFields({
           <NumberField id="drape-drop" decimals={0} min={0} max={1200} hideZero placeholder="עד הרצפה" value={dropMm ? Math.round(dropMm / 10) : 0} onChange={(v) => onRail(rail, v > 0 ? v * 10 : null)} className="w-24" />
         </PanelRow>
       )}
+      {/* Tied on its rod (spec 2026-12-25 §1B): a rod curtain only — a tie on a wall stretch is
+          kept but never read (curtainTieOf). */}
+      {editable && !bare && rail.type === "rod" && onTie && (() => {
+        const top = rodTopMm(rail, roofAt);
+        return <CurtainTieFields tie={tie} topMm={top} bottomMm={dropMm && dropMm > 0 && dropMm < top ? top - dropMm : 0} onTie={onTie} idPrefix="drape" />;
+      })()}
       {onBareRod && (
         <Button size="sm" variant="outline" className="w-full" onClick={onBareRod}>
           הורדת הווילון - המוט נשאר

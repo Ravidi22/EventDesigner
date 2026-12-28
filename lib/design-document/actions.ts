@@ -12,6 +12,7 @@ import { carryHung } from "../studio/hang-over";
 import { cleanBows, cleanCorners, layRugOutline } from "../studio/rug-shape";
 import { cleanPrint, samePrint, withPrintHeld } from "../studio/rug-print";
 import { withRail, type Rail } from "../studio/rail";
+import type { CurtainTie } from "../studio/curtain-tie";
 import { cleanBorder, sameBorder, type Border } from "../catalog/border";
 import { CLOTH_PARTS, patchCloth, sameCloth as sameClothSpec, type ClothPart, type ClothSpec } from "../catalog/cloth";
 import { cleanAisle, type AislePlacement } from "../catalog/aisle";
@@ -135,6 +136,8 @@ export type Action =
   // A drape's RAIL (lib/studio/rail.ts) — its stretch slid or typed, a rod bent, a side flipped —
   // and its drop (null = to the floor). Writes `rail` and lets a legacy `span` go.
   | { type: "setPlacementRail"; id: string; rail: Rail; dropMm?: number | null }
+  /** A curtain tied on its rod (lib/studio/curtain-tie.ts); null unties it. */
+  | { type: "setPlacementTie"; id: string; tie: CurtainTie | null }
   // A rug laid over a venue surface or a stage, or its margin changed (Placement.cover,
   // lib/studio/cover.ts — the shape is laid by settleCovers after this); null lets the link go and
   // keeps the shape it was laid in ("ניתוק מהמשטח").
@@ -739,6 +742,16 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
           const { dropMm: _old, ...rest } = next;
           void _old;
           return action.dropMm && action.dropMm > 0 ? { ...rest, dropMm: Math.round(action.dropMm) } : rest;
+        }),
+      };
+    case "setPlacementTie":
+      return {
+        ...doc,
+        placements: doc.placements.map((p) => {
+          if (p.id !== action.id) return p;
+          const { tie: _old, ...rest } = p;
+          void _old;
+          return action.tie ? { ...rest, tie: { at: action.tie.at, heightMm: Math.round(action.tie.heightMm), ...(action.tie.look ? { look: action.tie.look } : {}) } } : rest;
         }),
       };
     case "loadDocument": {

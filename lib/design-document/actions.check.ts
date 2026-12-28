@@ -86,6 +86,10 @@ const railed = h.present.placements.find((p) => p.id === "drape");
 assert(railed?.rail?.type === "wall" && railed.rail.to === 0.5 && !railed.span && railed.dropMm === 2400, "setPlacementRail writes the rail, lets the legacy span go, and sets the drop");
 h = dispatch(h, { type: "setPlacementRail", id: "drape", rail: railed!.rail!, dropMm: null });
 assert(h.present.placements.find((p) => p.id === "drape")?.dropMm === undefined, "…a null drop is to the floor again");
+h = dispatch(h, { type: "setPlacementTie", id: "drape", tie: { at: "both", heightMm: 1234.4, look: "rope" } });
+assert(JSON.stringify(h.present.placements.find((p) => p.id === "drape")?.tie) === JSON.stringify({ at: "both", heightMm: 1234, look: "rope" }), "setPlacementTie writes the tie, its height whole mm");
+h = dispatch(h, { type: "setPlacementTie", id: "drape", tie: null });
+assert(!("tie" in h.present.placements.find((p) => p.id === "drape")!), "…null unties it, the key gone");
 h = dispatch(h, { type: "resizePlacement", id: "drape", sizeMm: { widthMm: 3000, depthMm: 2000 } });
 assert(h.present.placements.find((p) => p.id === "drape")?.sizeMm?.widthMm === 3000, "resizePlacement records the drawn size");
 

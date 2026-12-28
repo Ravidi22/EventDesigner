@@ -120,7 +120,7 @@ import { roofHeightAt } from "@/lib/venues/roofs";
 import { defineColumns } from "@/lib/venues/column";
 import { curtainEndPatch, newCurtain, newRailCurtain, syncCurtains } from "@/lib/venues/curtain";
 import { ledDropRail, ledEndPatch, ledRunRail, ledSideCandidates, ledsFollowFeatures, newLedFeature, syncLeds } from "@/lib/venues/led";
-import { defaultRailHeight, nearestSideRail, sideCandidates } from "@/lib/studio/rail";
+import { defaultRailHeight, nearestSideRail, sideCandidates, withNewRodHeight } from "@/lib/studio/rail";
 import { RodDrawPane } from "@/components/rod-draw-pane";
 import {
   ZoneRegions,
@@ -1851,7 +1851,8 @@ export function HallsScreen() {
     setRodFrom(null);
     // Under a roof the rod starts at it — a zone's ceiling, a building's, the pergola it stands
     // under (lib/venues/roofs.ts); under open sky, the rod's 2.4 m.
-    const made = newRailCurtain(structure, { type: "rod", points, heightMm: defaultRailHeight(points[0], roofHeightAt(structure, resolved)) });
+    const roof = roofHeightAt(structure, resolved);
+    const made = newRailCurtain(structure, withNewRodHeight({ type: "rod", points, heightMm: defaultRailHeight(points[0], roof) }, roof));
     if (!made) return;
     const { structure: next, featureId } = addFeature(structure, made);
     editStructure(() => next);
@@ -1945,6 +1946,7 @@ export function HallsScreen() {
     selection,
     structure,
     apply: editStructure,
+    roofOf: (pt) => roofHeightAt(structure, resolved)(pt),
     onDelete: deleteSelection,
     onDuplicate: featureSelection.length > 0 ? duplicateSelection : undefined,
     onClose: () => setSelection([]),

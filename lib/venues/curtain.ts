@@ -30,6 +30,7 @@
 import type { Point } from "@/lib/studio/hall";
 import type { WallSpan } from "@/lib/design-document/types";
 import type { CurtainStyle } from "@/lib/catalog/symbols";
+import type { CurtainTie } from "@/lib/studio/curtain-tie";
 import { spanBand, wallTrack, type WallTrack } from "@/lib/studio/anchor";
 import { featureHosts, rodPointMoved, hostSide, railBand, railClothLine, resolveRail, type Rail, type RailContext, type RailLine, type RodRail, type SideRail } from "@/lib/studio/rail";
 import { fromLocalFrame, toLocalFrame, wallAngleDeg } from "@/lib/studio/geometry";
@@ -52,6 +53,8 @@ export interface FeatureCurtain {
   style?: CurtainStyle;
   /** How far the cloth comes down, mm. Absent = to the floor. */
   dropMm?: number;
+  /** Tied on its rod (lib/studio/curtain-tie.ts); read only through `curtainTieOf`. Never packed. */
+  tie?: CurtainTie;
   wallId?: string;
   from?: number;
   to?: number;
@@ -272,7 +275,7 @@ export function curtainRailPatch(s: VenueStructure, f: Pick<StructureFeature, "c
 }
 
 /** The curtain's look and drop changed — nothing about where it hangs. `null` clears one. */
-export function curtainLookPatch(f: Pick<StructureFeature, "curtain">, patch: { style?: CurtainStyle | null; dropMm?: number | null }): Partial<Omit<StructureFeature, "id">> {
+export function curtainLookPatch(f: Pick<StructureFeature, "curtain">, patch: { style?: CurtainStyle | null; dropMm?: number | null; tie?: CurtainTie | null }): Partial<Omit<StructureFeature, "id">> {
   const next: FeatureCurtain = { ...(f.curtain ?? {}) };
   if (patch.style !== undefined) {
     if (patch.style) next.style = patch.style;
@@ -281,6 +284,10 @@ export function curtainLookPatch(f: Pick<StructureFeature, "curtain">, patch: { 
   if (patch.dropMm !== undefined) {
     if (patch.dropMm && patch.dropMm > 0) next.dropMm = Math.round(patch.dropMm);
     else delete next.dropMm;
+  }
+  if (patch.tie !== undefined) {
+    if (patch.tie) next.tie = { at: patch.tie.at, heightMm: Math.round(patch.tie.heightMm), ...(patch.tie.look ? { look: patch.tie.look } : {}) };
+    else delete next.tie;
   }
   return { curtain: next };
 }
@@ -300,6 +307,9 @@ export interface CurtainPiece {
   /** On a free-standing ROD: the rod itself and its posts (none under a ר's arm), in the same frame. */
   rod?: Point[];
   posts?: Point[];
+  /** A rod end on a wall, and a hung rod's hangers (lib/studio/rail.ts rodMounts), in the same frame. */
+  brackets?: Point[];
+  hangers?: Point[];
 }
 
 // ── where the curtain meets an opening (the user, 2026-12-21; spec
@@ -429,7 +439,7 @@ export function curtainPieces(s: VenueStructure, f: StructureFeature): CurtainPi
       lengthMm: Math.round(line.lengthMm),
       band: railBand(line, CURTAIN_DEPTH_MM).map(local),
       line: railClothLine(line, CURTAIN_DEPTH_MM).map(local),
-      ...(line.posts ? { rod: line.path.map(local), posts: line.posts.map(local) } : {}),
+      ...(line.posts ? { rod: line.path.map(local), posts: line.posts.map(local), ...(line.brackets ? { brackets: line.brackets.map(local) } : {}), ...(line.hangers ? { hangers: line.hangers.map(local) } : {}) } : {}),
     }));
   }
   if (!c || !tr || tr.chordMm < 1) {

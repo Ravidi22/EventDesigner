@@ -1,8 +1,9 @@
 // npm run check:ceiling-cloth — the self-check of ./ceiling-cloth.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { Point } from "@/lib/studio/hall";
 import type { VenueStructure } from "@/lib/venues/structure";
-import { type RailContext, type RunRail } from "./rail";
+import { starArms, starArmCount, starRimHeightMm, STAR_RIM_DROP_MM, STAR_WALL_FACE_MM, wallAlong, type RailContext, type RunRail, type StarRail } from "./rail";
 import { polygonAreaMm2 } from "./geometry";
+import { clothView, runFromStar, starCentreMoved, starClothMm, starFromRun, starRedrawn, starRimMoved, starStands, starWithWalls, starGores, starGoreAreaMm2, starGoreSagMm, starWithClosed, clothPolygons, STAR_GORE_SAG, starTails, starTailsMm, starWithTails } from "./ceiling-cloth";
 import { canopyCornerMoved, CLOTH_OPEN_SKY_MM, CLOTH_WIDTH_MM, clothAreaMm2, clothKindOf, clothRuns, defaultClothHeight, endHeightAt, GATHER, gatherOf, isCeilingClothCategory, longestSideDeg, maxSagMm, newCanopy, newRun, newSail, newSwag, redrawnCloth, RUN_SAG_MM, runClothLengthMm, runDrop, runEndHeight, runEndMoved, runGathers, runGatherTicks, runHalfWidth, runLights, runLowestMm, runOutline, runTop, runZ, sagFromPoint, sailCentre, sailIsFree, sailSheet, sailTieHeight, sailTieMoved, snapSwagEnd, snapTie, SWAG_GATHER, swagHandle, swagProfile, swagSagFor, tieCandidates, wavesFor, withSag, type TieContext } from "./ceiling-cloth";
 
 // ponytail: self-check. Run: npm run check:ceiling-cloth
@@ -151,4 +152,118 @@ assert(!sailIsFree(sail) && sailIsFree({ type: "sail", ties: [{ p: { x: 0, y: 0 
 const gone = sailSheet({ ...sail }, { structure: { ...structure, walls: [] } });
 assert(gone === null, "a sail whose wall is gone resolves to nothing");
 assert(near(sailCentre(sail, sheet)!.x, (sheet.polygon[0].x + sheet.polygon[1].x + sheet.polygon[2].x) / 3), "its middle is its corners' centroid");
+// A STAR TENT (spec 2026-12-25 §1C, §4): its arms are swags — the count, even bearings from the
+// turn, the centre and rim heights, the rim's default.
+{
+  const star: StarRail = { type: "star", centre: { x: 5000, y: 5000 }, rimMm: 4000, arms: 8, turnDeg: 30, heightMm: 4200 };
+  const arms = starArms(star);
+  assert(arms.length === 8 && arms.every((a) => a.a === star.centre && a.waves === 1), "eight arms, each a swag from the centre");
+  const bearing = (a: RunRail) => (((Math.atan2(a.b.y - a.a.y, a.b.x - a.a.x) * 180) / Math.PI) + 360) % 360;
+  assert(arms.every((a, k) => near(bearing(a), (30 + 45 * k) % 360, 0.1)), "evenly turned from the first arm's bearing");
+  assert(arms.every((a) => near(Math.hypot(a.b.x - 5000, a.b.y - 5000), 4000, 1)), "each ends on the rim's circle");
+  assert(starRimHeightMm(star) === 4200 - STAR_RIM_DROP_MM && arms[0].heightBMm === 3400 && starRimHeightMm({ ...star, rimHeightMm: 3000 }) === 3000, "the rim 80 cm under the centre unless typed");
+  assert(starArmCount({ arms: 1 }) === 3 && starArmCount({ arms: 99 }) === 24, "3 to 24 arms");
+  assert(clothKindOf("ceiling-drapes", star) === "drape" && clothKindOf("sails", star) === null, "a star is a ceiling drape's");
+  const runs = clothRuns(star);
+  assert(runs.length === 8 && runs.every((r) => r.sagMm === swagSagFor(4000) && r.waves === 1 && r.heightBMm === 3400), "its runs are its arms, each as deep as a new swag of its length");
+  const view = clothView("ceiling-drapes", star, { structure });
+  assert(view?.runs === runs && !!view.rosette && view.rosette.centre === star.centre && near(view.rosette.rMm, 300), "the view reads its arms and the rosette (half the 1.2 m cloth, as a diameter)");
+  assert(near(clothView("ceiling-drapes", { ...star, widthMm: 3000 }, { structure })!.rosette!.rMm, 450) && near(clothView("ceiling-drapes", { ...star, widthMm: 200 }, { structure })!.rosette!.rMm, 150), "the rosette is 30 to 90 cm across");
+  assert(near(clothAreaMm2(star) ?? 0, 8 * 4000 * CLOTH_WIDTH_MM, 8 * CLOTH_WIDTH_MM), "its cloth: eight arms × the width");
+  // In place, and back: the swag→star→run conversions keep depth, width and lights.
+  const swag: RunRail = { ...newSwag({ x: 0, y: 0 }, { x: 3000, y: 0 }, 4000, 3200), sagMm: 600, widthMm: 900, lights: true };
+  const fromSwag = starFromRun(swag);
+  assert(fromSwag.centre.x === 0 && fromSwag.rimMm === 3000 && fromSwag.turnDeg === 0 && fromSwag.arms === 8 && fromSwag.rimHeightMm === 3200 && fromSwag.sagMm === 600 && fromSwag.widthMm === 900 && fromSwag.lights === true, "אוהל כוכב: the swag's start the centre, its length the radius, B's height the rim's; depth, width, lights kept");
+  assert(!("rimHeightMm" in starFromRun(newSwag({ x: 0, y: 0 }, { x: 3000, y: 0 }, 4000))), "a level swag leaves the rim to its default");
+  const back = runFromStar(fromSwag);
+  assert(back.type === "run" && back.b.x === 3000 && back.heightBMm === 3200 && back.sagMm === 600 && back.widthMm === 900 && back.lights === true && back.waves === 1, "קו אחד: its first arm, with what was typed");
+  const again = starRedrawn({ ...fromSwag, arms: 12 }, newSwag({ x: 100, y: 100 }, { x: 100, y: 5100 }, 2000));
+  assert(again.centre.x === 100 && again.rimMm === 5000 && again.turnDeg === 90 && again.arms === 12 && again.heightMm === 4000 && again.sagMm === 600, "drawn again: a new centre, radius and turn; its count, heights and depth kept");
+  assert(redrawnCloth(fromSwag, newCanopy([{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 4000 }], 3000)).widthMm === 900, "a star drawn again as an area keeps its cloth");
+  // The grips: the centre carries the star; arm 0's end its radius and turn (Shift: the radius alone).
+  assert(starCentreMoved(fromSwag, { x: 10, y: 20 }).centre.x === 10, "the centre grip moves it");
+  const rimmed = starRimMoved(fromSwag, { x: 0, y: 2000 });
+  assert(rimmed.rimMm === 2000 && rimmed.turnDeg === 90, "arm 0's end: radius and turn together");
+  const kept = starRimMoved(fromSwag, { x: 0, y: 2000 }, true);
+  assert(kept.rimMm === 2000 && kept.turnDeg === 0, "…Shift keeps the turn");
+  assert(starClothMm(fromSwag) > 8 * 3000, "the cloth to cut follows the curves — more than the arms' plan length");
+}
+
+// The star's REACH (spec 2026-12-25 step 5). "עד הקירות": each arm ends on the first WALL face along
+// its bearing — an edge (a kerb) is passed over — and keeps to the circle where no wall stands.
+{
+  // Centre (5000, 3000); arm 0 points at the wall along y = 0 (3 m away), arm 1 at the kerb x = 10 m.
+  const star: StarRail = { type: "star", centre: { x: 5000, y: 3000 }, rimMm: 2000, arms: 4, turnDeg: 270, heightMm: 4000, toWalls: true };
+  const arms = starArms(star, structure);
+  assert(arms[0].b.x === 5000 && arms[0].b.y === 3000 - (3000 - STAR_WALL_FACE_MM), `arm 0 ends on the wall's face, not its line (${arms[0].b.x},${arms[0].b.y})`);
+  assert(arms[1].b.x === 7000 && arms[2].b.y === 5000 && arms[3].b.x === 3000, "a kerb is no wall, and an arm with none ahead keeps the circle");
+  assert(starArms(star, structure) === arms && starArms(star) !== arms && starArms(star)[0].b.y === 1000, "remembered per structure; with no walls to read, the circle");
+  const plain: StarRail = { ...star, toWalls: undefined };
+  assert(starArms(plain, structure) === starArms(plain), "a star on its circle never reads the walls");
+  assert(wallAlong(structure, { x: 5000, y: 3000 }, { x: 0, y: 1 }) === null && wallAlong(structure, { x: 5000, y: 3000 }, { x: 0, y: -1 }) === 3000, "the ray finds the wall ahead, never the one behind");
+  const view = clothView("ceiling-drapes", star, { structure });
+  assert(view?.runs[0].b.y === STAR_WALL_FACE_MM && near(clothAreaMm2(star, { structure }) ?? 0, (2900 + 2000 * 3) * CLOTH_WIDTH_MM, 4 * CLOTH_WIDTH_MM), "the view and the cloth read the arms as they reach the walls");
+  // Its grip turns it only; the switch keeps the circle it had; a redraw keeps the switch.
+  const turned = starRimMoved(star, { x: 9000, y: 3000 });
+  assert(turned.turnDeg === 0 && turned.rimMm === 2000, "with עד הקירות, arm 0's grip is the turn alone");
+  assert(!("toWalls" in starWithWalls(star, false)) && starWithWalls(star, false).rimMm === 2000 && starWithWalls(plain, true).toWalls === true, "the switch on and off, the circle kept");
+  assert(starRedrawn(star, newSwag({ x: 0, y: 0 }, { x: 0, y: 3000 }, 4000)).toWalls === true, "a star drawn again keeps עד הקירות");
+  assert(runFromStar(star, structure).b.y === STAR_WALL_FACE_MM, "קו אחד keeps the arm as it reached the wall");
+  // OUTDOORS (the sail's rule): a post under every open-sky end that is not at a wall, a pole under an
+  // unroofed centre; under a roof, nothing.
+  const open = starStands(star, structure, () => null);
+  assert(open.filter((st) => !st.pole).length === 3 && !open.some((st) => !st.pole && st.at === arms[0].b), "three posts: the end at the wall stands on it");
+  assert(open.filter((st) => st.pole).length === 1 && open.find((st) => st.pole)!.heightMm === 4000 && open.find((st) => !st.pole)!.heightMm === 4000 - STAR_RIM_DROP_MM, "one pole to the centre's height; posts to the rim's");
+  assert(starStands(star, structure, () => 4500).length === 0, "under a roof it stands on nothing");
+  const half = starStands(star, structure, (p) => (p.x <= 5000 ? 4500 : null));
+  assert(!half.some((st) => st.pole) && half.length === 1, "a roofed centre has no pole; only the unroofed ends stand");
+}
+// A CLOSED star (spec 2026-12-25 step 6): a gore between every two neighbouring arms — the centre and
+// their two ends, at their heights — sagging like a sail; the arms straight seams, no swags.
+{
+  const open: StarRail = { type: "star", centre: { x: 5000, y: 5000 }, rimMm: 4000, arms: 8, turnDeg: 0, heightMm: 4200 };
+  const tent: StarRail = { ...open, closed: true };
+  assert(starGores(open).length === 0, "an open star has no gores");
+  const gores = starGores(tent);
+  const arms = starArms(tent);
+  assert(gores.length === 8 && gores.every((g, k) => g.polygon[0] === tent.centre && g.polygon[1] === arms[k].b && g.polygon[2] === arms[(k + 1) % 8].b), "eight gores, each the centre and two neighbouring ends, the last back to arm 0");
+  assert(gores.every((g) => g.heights[0] === 4200 && g.heights[1] === 3400 && g.heights[2] === 3400), "…at the centre's height and the rim's");
+  assert(gores[0].sagMm === Math.round(4000 * STAR_GORE_SAG) && starGoreSagMm(tent) === gores[0].sagMm, "the default sag is a sail's: 8% of the gore's longest side");
+  assert(starGores({ ...tent, sagMm: 500 })[0].sagMm === 500 && starGores({ ...tent, heightMm: 1200, rimHeightMm: 1000, sagMm: 5000 })[0].sagMm === Math.floor((1200 + 2000) / 3 - 200), "a typed sag, never nearer the floor than a swag may come");
+  assert(starGores(tent) === gores, "remembered per rail");
+  assert(clothRuns(tent).every((r) => r.sagMm === 0) && clothRuns(open).every((r) => r.sagMm > 0), "a closed star's arms are straight seams");
+  const view = clothView("ceiling-drapes", tent, { structure })!;
+  assert(view.tent?.gores === gores && view.tent.rim.length === 8 && view.tent.rim[3] === arms[3].b && !clothView("ceiling-drapes", open, { structure })!.tent, "the view carries the tent and its rim; an open star has none");
+  assert(clothPolygons(view).length === 1 && clothPolygons(view)[0].length === 8, "a tent is hit and measured by its rim, one outline");
+  // Level, it is the octagon's area (the ends are whole mm); tilted from the centre down to the rim, more.
+  const level = starGoreAreaMm2(starGores({ ...tent, rimHeightMm: 4200 }));
+  assert(near(level, 8 * 0.5 * 4000 * 4000 * Math.SQRT1_2, 20_000) && starGoreAreaMm2(gores) > level, "the tent's cloth: the octagon level, more when it slopes");
+  // The look: a change drops the depth typed for the other look; the same look changes nothing.
+  assert(starWithClosed({ ...open, sagMm: 600 }, true).closed === true && !("sagMm" in starWithClosed({ ...open, sagMm: 600 }, true)) && starWithClosed(tent, true) === tent && !("closed" in starWithClosed(tent, false)), "פתוח · סגור");
+  assert(starRedrawn(tent, newSwag({ x: 0, y: 0 }, { x: 3000, y: 0 }, 4000)).closed === true, "a closed star drawn again stays closed");
+  assert(near(clothAreaMm2(tent) ?? 0, clothAreaMm2(open) ?? 0, 1), "closed or open, its billed cloth is the same (DECIDE 13)");
+}
+// TAILS (spec 2026-12-25 step 7): at every arm's end a strip half the cloth's width, square to the arm
+// (along the wall's face, a hand off it, where it ends on one), rim to floor, tied in the middle.
+{
+  const star: StarRail = { type: "star", centre: { x: 5000, y: 5000 }, rimMm: 4000, arms: 8, turnDeg: 0, heightMm: 4200 };
+  assert(starTails(star).length === 0, "no tails unless asked");
+  const tailed: StarRail = { ...star, tails: { tieMm: 1000 } };
+  const tails = starTails(tailed);
+  const t0 = tails[0];
+  assert(tails.length === 8 && t0.path[0].x === 9000 && t0.path[1].x === 9000 && Math.abs(t0.path[1].y - t0.path[0].y) === CLOTH_WIDTH_MM / 2 && t0.path[0].y + t0.path[1].y === 10000, "eight tails, each across its arm's end, half the cloth wide");
+  assert(t0.topMm === 3400 && t0.tie.at === "middle" && t0.tie.heightMm === 1000, "from the rim to the floor, tied in the middle at the typed height");
+  assert(starTails({ ...star, tails: { tieMm: 99_999 } })[0].tie.heightMm === 3400 - 300, "the tie held where a tied curtain's may be");
+  assert(starTails(tailed) === tails, "remembered per rail");
+  // On a wall: along its face, held off it.
+  const walled: StarRail = { type: "star", centre: { x: 5000, y: 3000 }, rimMm: 2000, arms: 4, turnDeg: 270, heightMm: 4000, toWalls: true, tails: { tieMm: 1000 } };
+  const w0 = starTails(walled, structure)[0];
+  assert(w0.path[0].y === w0.path[1].y && w0.path[0].y === STAR_WALL_FACE_MM + 60 && Math.abs(w0.path[1].x - w0.path[0].x) === CLOTH_WIDTH_MM / 2, `a tail on a wall lies along its face, a hand off it (${JSON.stringify(w0.path)})`);
+  // The switch: on at a third of the rim's height (a tied curtain's default), off with no key.
+  assert(starWithTails(star, true).tails?.tieMm === 1100 && !("tails" in starWithTails(tailed, false)) && starWithTails(tailed, true).tails?.tieMm === 1000, "זנבות on and off, a typed height kept");
+  assert(starTailsMm(tailed) === 8 * 3400 && near(starClothMm(tailed), starClothMm(star) + 8 * 3400, 1), "the cloth to cut counts every tail's drop");
+  assert(starRedrawn(tailed, newSwag({ x: 0, y: 0 }, { x: 3000, y: 0 }, 4000)).tails?.tieMm === 1000, "a star drawn again keeps its tails");
+  assert(clothView("ceiling-drapes", tailed, { structure })!.tails === starTails(tailed, structure) && !clothView("ceiling-drapes", star, { structure })!.tails, "the view carries them");
+  assert(near(clothAreaMm2(tailed) ?? 0, clothAreaMm2(star) ?? 0, 1), "tails add nothing to what is billed (DECIDE 13)");
+}
 console.log("ceiling-cloth self-check passed");
