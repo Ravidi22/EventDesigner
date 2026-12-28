@@ -2663,7 +2663,15 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         b.parts.push(tagged("frame", cyl(1.6, cordLen, vec3(0, 0, cordTop - cordLen), BLACK_M, 1.6, 6)));
         b.parts.push(tagged("frame", sphere(beadR, vec3(0, 0, cordTop - cordLen - beadR), BLACK_M, 14)));
         const tasselTop = cordTop - cordLen - beadR * 2;
-        addTassel(b, 0, 0, tasselTop, beadR * 0.7, Math.max(20, tasselTop), clothMaterial("#1e1e20"));
+        // The tassel is built here, not by addTassel (which tags it "globes", the shade's piece): a fabric
+        // black took the lamp's own light and read beige in the Phase 2 shot. Ravid's note says the
+        // hanging piece is black, so the tassel is the bead's black.
+        const tasselR = beadR * 0.7;
+        const tasselLen = Math.max(20, tasselTop);
+        const tasselHeadH = Math.min(tasselLen * 0.24, tasselR * 2.2);
+        const tasselM = BLACK_M;
+        b.parts.push(tagged("frame", sphere(tasselR * 0.85, vec3(0, 0, tasselTop - tasselHeadH * 0.5), tasselM, 8)));
+        b.parts.push(tagged("frame", cyl(tasselR * 1.35, tasselLen - tasselHeadH, vec3(0, 0, tasselTop - tasselLen), tasselM, tasselR * 0.7, 10)));
         // The black cap and cord on top
         b.parts.push(tagged("frame", cyl(R * 0.15, 16, vec3(0, 0, bodyZ + bodyH - 4), BLACK_M, R * 0.1, 16)));
         b.parts.push(tagged("chain", cyl(2.5, Math.max(1, H - (bodyZ + bodyH + 12)), vec3(0, 0, bodyZ + bodyH + 12), BLACK_M, 2.5, 6)));
