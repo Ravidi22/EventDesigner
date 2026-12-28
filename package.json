@@ -6,6 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "e2e:build": "tsx e2e/build.ts",
+    "e2e": "playwright test -c e2e",
     "lint": "eslint",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
@@ -432,6 +434,7 @@
   },
   "devDependencies": {
     "@hebcal/core": "^6.9.2",
+    "@playwright/test": "1.66.1",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/qrcode": "^1.5.6",

@@ -1,6 +1,6 @@
-# CI (EVE-19): typecheck, lint, every self-check, the production build and the cross-tenant isolation
-# test (EVE-23), once per pull request (whatever its base — stacked PRs target each other's branches)
-# and on every push to master. Master takes changes only through a PR whose five jobs are green.
+# CI (EVE-19): typecheck, lint, every self-check, the production build, the cross-tenant isolation
+# test (EVE-23) and the five browser flows (EVE-56), once per pull request (whatever its base — stacked PRs target each other's branches)
+# and on every push to master. Master takes changes only through a PR whose jobs are green.
 #
 # A push to a PR's branch used to run everything TWICE: `push` on every branch plus `pull_request`,
 # in two concurrency groups (PR #2 review). Third-party actions are pinned to a commit, not a moving
@@ -151,3 +151,51 @@ jobs:
       # The client chunks' size in the log; fails on the old isMain guard or a check message in a chunk
       # (EVE-54 — a backstop: the source guard is check:check-files in the checks job).
       - run: npm run bundle:report -- --fail-on-checks
+
+  # The five flows a business lives on, clicked through in a browser against a production build and a
+  # throwaway Postgres of this job's own (EVE-56): docs/runbooks/browser-tests.md. The build is made here
+  # and not taken from the job above: its public variables are part of the code, and these are the tests'.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgres://eve:eve@localhost:5432/eve
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            scripts/local-postgres/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix scripts/local-postgres --ignore-scripts --no-audit --no-fund
+      - run: npm run db:local -- --dir "$RUNNER_TEMP/postgres"
+      - run: npm run db:migrate
+      - run: npm run e2e:build
+      # The browser belongs to one version of Playwright, so that version is the whole cache key.
+      - id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run e2e
+      # Screens, traces and the report. Everything in them was made up for this run: throwaway people on a
+      # throwaway database, and no secret reaches this job.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: browser-tests
+          path: |
+            e2e/.results
+            e2e/.report
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Postgres's log
+        if: failure()
+        run: cat "$RUNNER_TEMP/postgres/server.log" || true
