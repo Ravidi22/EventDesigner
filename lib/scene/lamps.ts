@@ -2755,8 +2755,10 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
  *  - the shape: a short beaded stem, a low onion dome, the globe 0.81 as tall as it is wide, widest
  *    just below its middle and tucked in at its foot, a pierced bowl under it and a long turned tail. */
 function moroccanLantern(b: ItemBuild, cx: number, cy: number, topZ: number, R: number): void {
-  const metal: MaterialRef = { colour: "#5a4421", kind: "metal", shine: "satin" };
-  const pierced: MaterialRef = { colour: "#5a4421", kind: "metal", shine: "satin", pattern: { kind: "dots", colours: ["#3e2f16", "#f0c968"], dotMm: 5, gapMm: 8 } };
+  // Measured off the photograph: its unlit metal is near-black bronze (#3a2a12 to #4a3818); at #5a4421
+  // the room's reflections still read it as bright polished gold.
+  const metal: MaterialRef = { colour: "#3a2a12", kind: "metal", shine: "satin" };
+  const pierced: MaterialRef = { colour: "#3a2a12", kind: "metal", shine: "satin", pattern: { kind: "dots", colours: ["#2a1e0c", "#f0c968"], dotMm: 5, gapMm: 8 } };
   const lightM: MaterialRef = { colour: "#6e5a2c", kind: "emissive" };
   const hook = 50;
   const stemH = R * 0.9;
