@@ -572,8 +572,9 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   // Wave 2 2026-12-28 (Ravid: "the bottom and the body connection need to be sharper, not continuous"):
   // the cone stands on its wooden disc with a STEP — the disc's flat top, then the column 0.6 of the
   // disc's width straight up (the tiny segments keep the shading's corner sharp too); and no metal
-  // plinth under it, which the photo does not have — one wooden disc.
-  45499: { profile: [[0.48, 0], [0.48, 0.04], [0.475, 0.04], [0.295, 0.04], [0.29, 0.041], [0.2, 0.58], [0.16, 0.62], [1, 0.64], [0.68, 1]], lamp: { glow: true }, pieces: { base: { material: "wood", colour: "#C8A474" } } },
+  // plinth under it, which the photo does not have — one wooden disc. Wave 2b ("the wood mark on the leg
+  // is missing"): the pine's grain drawn on the leg (LampSpec.baseGrain, solid timber, its bold figure).
+  45499: { profile: [[0.48, 0], [0.48, 0.04], [0.475, 0.04], [0.295, 0.04], [0.29, 0.041], [0.2, 0.58], [0.16, 0.62], [1, 0.64], [0.68, 1]], lamp: { glow: true, baseGrain: "figured" }, pieces: { base: { material: "wood", colour: "#C8A474" } } },
   15646: { profile: TALL_BALUSTER_EMPIRE, lamp: { pleats: true, baseRelief: "fluted", plinth: { shape: "round", colour: "#1F1F1F", wFrac: 1.18 }, glow: true }, pieces: { base: { material: "metal", colour: "#C9A24A" } } },
   15724: { profile: SLIM_COLUMN_EMPIRE, lamp: { glow: true } },
   15634: { profile: SLIM_COLUMN_EMPIRE, lamp: { pleats: true, plinth: { shape: "claw", colour: "#1F1F1F" }, glow: true } },

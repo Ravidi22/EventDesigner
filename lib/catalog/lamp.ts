@@ -5,6 +5,7 @@
 // what differs. The 3D builds it (lib/scene/items.ts lampBody); the plan keeps the shade seen from
 // above.
 import type { MapAppearance } from "./types";
+import type { Grain } from "./finish";
 
 export type LampArms = "tree" | "side" | "arc";
 
@@ -222,6 +223,10 @@ export interface LampSpec {
   diffuser?: boolean;
   /** The shade's own cloth (LampCloth), on a pendant's shade; absent = the plain shade. */
   cloth?: LampCloth;
+  /** A WOODEN base drawn as solid timber with its grain (Sami 158 BIANCA, wave 2b 2026-12-28 — Ravid:
+   *  "the wood mark on the leg is missing"): the room only, read where the base is wood; absent = the
+   *  base as it was. */
+  baseGrain?: Grain;
 }
 
 export const LAMP_SIDES = [0, 4, 6, 8] as const;
@@ -346,6 +351,7 @@ export function lampSpecOf(appearance: Pick<MapAppearance, "lamp"> | undefined):
   // A cloth only from the list (a row may arrive from the editor); anything else is dropped.
   const cloth = LAMP_CLOTHS.find((c) => c === raw.cloth);
   if (cloth) out.cloth = cloth;
+  if (raw.baseGrain === "limed" || raw.baseGrain === "brushed" || raw.baseGrain === "washed" || raw.baseGrain === "tortoise" || raw.baseGrain === "figured") out.baseGrain = raw.baseGrain;
   return Object.keys(out).length ? out : undefined;
 }
 

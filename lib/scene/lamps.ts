@@ -518,7 +518,9 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
   const own = ctx.profile ? lampParts(cleanRevolve(ctx.profile)) : null;
   const look = lampLookOf(tone, ctx.material, finishes, { globe: !own && ctx.drawStyle === "globe", ...(spec ? { spec } : {}) });
   const shade = look.shade;
-  const baseM = look.base;
+  // A wooden base the row asks to be solid timber (LampSpec.baseGrain — Sami 158, wave 2b): its grain
+  // runs up the turned leg (scene-geometry timberFrame); every other base as it was.
+  const baseM: MaterialRef = spec?.baseGrain && look.base.texture === "wood" ? { ...look.base, texture: "timber", grain: spec.baseGrain } : look.base;
   const b = make(shade);
   const scaleY = round && w > 0 && Math.abs(d - w) > 1 ? d / w : undefined;
 
@@ -1228,18 +1230,16 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const shZ = h * 0.66;
         b.parts.push(tagged("base", box(rw * 0.62, rd * 0.75, 24, vec3(0, 0, 0), brassM)));
         b.parts.push(tagged("base", tube([vec3(-rodX, 0, 24), vec3(-rodX, 0, h - 18), vec3(rodX, 0, h - 18), vec3(rodX, 0, 24)], 11, vec3(0, 0, 0), brassM, { radialSegments: 8, tubularSegments: 24, smooth: false })));
-        // Wide low rounded-rectangle pleated white shade
-        b.parts.push(
-          tagged("shade.outside", {
-            shape: "lathe",
-            profile: [{ r: rw * 0.5, z: shZ }, { r: rw * 0.49, z: shZ + shH }],
-            at: vec3(0, 0, 0),
-            segments: 48,
-            scaleY: rd / rw,
-            material: warmFabricM,
-            relief: { kind: "fluted", count: 52, depthMm: 6 },
-          }),
-        );
+        // Second try (Ravid: "should be square"): the photo's shade is a RECTANGLE — four flat pleated
+        // white sides round the rods, open top and bottom — not the oval lathe it was. Same width and
+        // depth (the plan's head is unchanged), still wider than the plate; the pleats are the crinkle
+        // cloth's fine vertical folds.
+        const t = 4;
+        const pleatedM: MaterialRef = { ...warmFabricM, pattern: { kind: "crinkle" } };
+        for (const s of [-1, 1]) {
+          b.parts.push(tagged("shade.outside", box(rw, t, shH, vec3(0, s * (rd / 2 - t / 2), shZ), pleatedM)));
+          b.parts.push(tagged("shade.outside", box(t, rd - 2 * t, shH, vec3(s * (rw / 2 - t / 2), 0, shZ), pleatedM)));
+        }
         b.parts.push(tagged("bulb", cyl(rd * 0.35, 10, vec3(0, 0, shZ + 16), WARM_GLOW_M, rd * 0.35, 20)));
         b.emitters.push({ at: vec3(0, 0, shZ + shH * 0.5), radiusMm: rw * 0.35, colour: ENVELOPE.bulb, strength: 1 });
         return b;
