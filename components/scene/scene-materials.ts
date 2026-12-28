@@ -124,6 +124,7 @@ const CLOTH_CANVAS: Partial<Record<PatternIn["kind"], { w: number; h: number }>>
   linen: { w: 1024, h: 1024 },
   floral: { w: 1024, h: 1024 },
   crinkle: { w: 1024, h: 256 },
+  velvet: { w: 1024, h: 1024 },
 };
 
 /** `#rrggbb` at alpha `a`, as a canvas colour. */
@@ -783,6 +784,48 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       }
       break;
     }
+    case "velvet": {
+      // A crushed velvet (types.ts ClothPrintPattern; wave 2 2026-12-28 — Sami 068 CABARET אדום, Ravid: "the
+      // texture" — a velvet): where the pile lies one way it catches the light and where it lies the other
+      // it swallows it, so the cloth is soft lighter and deeper blotches 2–7 cm across — what still reads
+      // as velvet from across a room — with longer pressed streaks where it was crushed, and over it all
+      // the pile's fine speckle. Every mark is drawn a repeat either side too, so it runs on across seams.
+      const rnd = seeded(p.kind);
+      const around = (draw: (dx: number, dy: number) => void) => {
+        for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) draw(dx, dy);
+      };
+      const blot = (x: number, y: number, rx: number, ry: number, turn: number, c: string, a: number) =>
+        around((dx, dy) => {
+          ctx.save();
+          ctx.translate(x + dx, y + dy);
+          ctx.rotate(turn);
+          ctx.scale(1, ry / rx);
+          const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+          g.addColorStop(0, rgbaOf(c, a));
+          g.addColorStop(0.55, rgbaOf(c, a * 0.6));
+          g.addColorStop(1, rgbaOf(c, 0));
+          ctx.fillStyle = g;
+          ctx.fillRect(-rx, -rx, 2 * rx, 2 * rx);
+          ctx.restore();
+        });
+      for (let i = 0; i < 30; i++) {
+        const r0 = 22 + rnd() * 48;
+        const deep = rnd() < 0.5;
+        blot(rnd() * w, rnd() * h, r0, r0 * (0.6 + rnd() * 0.4), rnd() * Math.PI, deep ? tint(base, "#000000", 0.22 + rnd() * 0.16) : tint(base, "#ffffff", 0.16 + rnd() * 0.14), 0.75);
+      }
+      for (let i = 0; i < 14; i++) {
+        const len = 30 + rnd() * 60;
+        blot(rnd() * w, rnd() * h, len, 3 + rnd() * 5, rnd() * Math.PI, rnd() < 0.55 ? tint(base, "#ffffff", 0.22) : tint(base, "#000000", 0.28), 0.6);
+      }
+      for (let k = 0; k < 5200; k++) {
+        const x = rnd() * w;
+        const y = rnd() * h;
+        const sz = 0.4 + rnd() * 0.7;
+        ctx.fillStyle = rgbaOf(rnd() < 0.5 ? tint(base, "#000000", 0.3) : tint(base, "#ffffff", 0.22), 0.35 + rnd() * 0.3);
+        ctx.fillRect(x, y, sz, sz);
+      }
+      break;
+    }
     case "basket": {
       // Over and under: each half-cell a band of strands running one way, then the other.
       const dark = weaveSecond(p, base);
@@ -887,6 +930,14 @@ function fringeTextures(p: Extract<PatternIn, { kind: "fringe" }>, base: string,
       col.fillRect(x0 + sw * 0.2, body, sw * 0.6, TIP_MM);
       col.fillStyle = tint(tone, "#ffffff", 0.2);
       col.fillRect(x0 + sw * 0.15, 0, sw * 0.3, body);
+      // The ends in their own colour (FringePattern.tip): the last `mm` of the strand, above its tip.
+      if (p.tip) {
+        const tipTone = t >= 0 ? tint(p.tip.colour, "#ffffff", t * 0.6) : tint(p.tip.colour, "#000000", -t * 0.6);
+        const from = Math.max(0, body - p.tip.mm);
+        col.fillStyle = tipTone;
+        col.fillRect(x0, from, sw, body - from);
+        col.fillRect(x0 + sw * 0.2, body, sw * 0.6, TIP_MM);
+      }
       alp.fillStyle = "#ffffff";
       alp.fillRect(x0, 0, sw, body);
       alp.fillRect(x0 + sw * 0.2, body, sw * 0.6, TIP_MM);
@@ -2015,7 +2066,7 @@ export class MaterialCache {
   /** A fringe's colour and alpha maps (fringeTextures), one pair per (length, colour). */
   private readonly fringes = new Map<string, { map: CanvasTexture; alpha: CanvasTexture } | null>();
   private fringe(p: Extract<PatternIn, { kind: "fringe" }>, colour: string): { map: CanvasTexture; alpha: CanvasTexture } | null {
-    const key = `${p.lengthMm}:${p.glowAtMm ?? ""}:${colour}`;
+    const key = `${p.lengthMm}:${p.glowAtMm ?? ""}:${p.tip ? `${p.tip.mm}${p.tip.colour}` : ""}:${colour}`;
     if (this.fringes.has(key)) return this.fringes.get(key) ?? null;
     const t = fringeTextures(p, colour, this.anisotropy);
     this.fringes.set(key, t);

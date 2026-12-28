@@ -1835,13 +1835,22 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         b.parts.push(tagged("stem", cyl(8, shZ + shH * 0.85, vec3(0, 0, 16), goldM, 8, 10)));
         b.parts.push(tagged("trim", { shape: "torus", r: R, tube: 6, at: vec3(0, 0, h), segments: 36, material: goldM }));
         b.parts.push(tagged("trim", { shape: "torus", r: R * 0.62, tube: 5, at: vec3(0, 0, h + 18), segments: 28, material: goldM }));
-        const nStrands = 32;
-        for (let i = 0; i < nStrands; i++) {
-          const p = polar(R, i * (360 / nStrands));
-          for (let j = 0; j < 6; j++) {
-            b.parts.push(tagged("shade.outside", { shape: "sphere", r: clamp(R * 0.048, 5, 11), at: vec3(p.x, p.y, shZ + (j / 5) * shH), segments: 6, material: CRYSTAL_M }));
+        // Wave 2 2026-12-28 (Ravid: "almost, just more stones"): the photo's drum is a packed curtain of
+        // crystal — twice the strands round it, each strung twice as close (bead to bead), every other strand
+        // half a bead lower so the beads lie staggered, and a second curtain from the inner ring behind it (it
+        // was 32 strands of 6, see-through).
+        const beadR = clamp(R * 0.032, 4, 8);
+        const curtain = (rr: number, n: number, per: number) => {
+          for (let i = 0; i < n; i++) {
+            const p = polar(rr, i * (360 / n));
+            const drop = i % 2 ? shH / (per - 1) / 2 : 0;
+            for (let j = 0; j < per; j++) {
+              b.parts.push(tagged("shade.outside", { shape: "sphere", r: beadR, at: vec3(p.x, p.y, shZ + (j / (per - 1)) * shH - drop), segments: 6, material: CRYSTAL_M }));
+            }
           }
-        }
+        };
+        curtain(R, 64, 12);
+        curtain(R * 0.62, 40, 12);
         b.parts.push(tagged("bulb", sphere(R * 0.2, vec3(0, 0, shZ + shH * 0.5), WARM_GLOW_M)));
         b.emitters.push({ at: vec3(0, 0, shZ + shH * 0.5), radiusMm: R * 0.7, colour: ENVELOPE.bulb, strength: 1 });
         oneShade(b, 0);
@@ -2273,13 +2282,21 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const rx = w * 0.48;
         const ry = d * 0.88;
         b.parts.push(tagged("base", box(w * 0.55, 14, h * 0.75, vec3(0, backY + 7, mount + h * 0.12), wireM)));
-        const cols = 7;
-        const rows = 5;
+        // Wave 2 2026-12-28 (Ravid on both: "the stones are off"; one stone method for both), counted on the
+        // photos: the lattice's diamonds six round the half-cylinder and six high on the gold, eight round and
+        // seven high on the silver, and a cut crystal ball in EVERY diamond — the ones between the rows too, so
+        // the balls stand staggered, nearly touching (11 and 13 rows of them), each about 0.42 of the distance
+        // to its diagonal neighbour across (it was 7 × 5, every other diamond empty, small cloudy balls).
+        const cols = isSilver ? 8 : 6;
+        const rows = isSilver ? 7 : 6;
         const cellH = h / rows;
         const ptAt = (colF: number, rowF: number): Vec3 => {
           const a = clamp(colF / cols, 0, 1) * Math.PI;
           return vec3(Math.cos(a) * rx, backY + 14 + Math.sin(a) * ry, mount + rowF * cellH);
         };
+        const pitch = (Math.PI * (rx + ry)) / 2 / cols;
+        const ballR = 0.42 * Math.hypot(pitch / 2, cellH / 2);
+        const ball = (at: Vec3) => b.parts.push(tagged("shade.outside", { shape: "sphere", r: ballR, at, segments: 12, material: CRYSTAL_M }));
         // Diamond wire cells + crystal ball in every diamond cell
         for (let r = 0; r < rows; r++) {
           for (let c = 0; c < cols; c++) {
@@ -2292,9 +2309,11 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
             b.parts.push(tagged("trim", rod(pBot, pRight, 2.5, wireM, 4)));
             b.parts.push(tagged("trim", rod(pTop, pLeft, 2.5, wireM, 4)));
             b.parts.push(tagged("trim", rod(pTop, pRight, 2.5, wireM, 4)));
-            b.parts.push(tagged("shade.outside", { shape: "sphere", r: Math.min(cellH * 0.34, (Math.PI * rx) / (cols * 2.6)), at: pMid, segments: 8, material: CRYSTAL_M }));
+            ball(pMid);
           }
         }
+        // …and the diamonds between them, where four cells meet (their points at the side edges are halves: none).
+        for (let r = 1; r < rows; r++) for (let c = 1; c < cols; c++) ball(ptAt(c, r));
         b.parts.push(tagged("bulb", sphere(rx * 0.25, vec3(0, backY + ry * 0.45, mount + h * 0.5), WARM_GLOW_M)));
         b.emitters.push({ at: vec3(0, backY + ry * 0.5, mount + h * 0.5), radiusMm: rx, colour: ENVELOPE.bulb, strength: 1 });
         oneShade(b, 0);

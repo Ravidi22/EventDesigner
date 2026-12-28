@@ -755,11 +755,13 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   // Dior strap drum, Boho / Cabaret / Striped / Fringed fabric shades
   41804: { lamp: { form: "dior-strap-drum" } },
   46196: { lamp: { form: "boho-shade", variant: "cabaret", accentColour: "#EDE3CF", ribs: { count: 8, colour: "#D8CEB8" }, fringe: { lengthMm: 170, colour: "#EDE3CF" } } },
-  46193: { lamp: { form: "boho-shade", variant: "cabaret", accentColour: "#9E1B24", ribs: { count: 8, colour: "#7A121A" }, fringe: { lengthMm: 170, colour: "#9E1B24" } } },
+  // 068 and 056, wave 2 2026-12-28 (Ravid: "the texture and the waves cut at the bottom"): the hem cut in one
+  // wave a panel (068 velvet, 45 mm deep; 056 ten panels on the photo, 30 mm deep), real fringe hung from it.
+  46193: { lamp: { form: "boho-shade", variant: "cabaret", accentColour: "#9E1B24", ribs: { count: 8, colour: "#7A121A" }, scallop: { count: 8, depthMm: 45 }, cloth: "velvet", fringe: { lengthMm: 170, colour: "#9E1B24" } } },
   46195: { lamp: { form: "boho-shade", variant: "cabaret", accentColour: "#56683C", ribs: { count: 8, colour: "#D8C89C" }, fringe: { lengthMm: 170, colour: "#56683C" } } },
   46194: { lamp: { form: "boho-shade", variant: "cabaret", accentColour: "#24428A", ribs: { count: 8, colour: "#C8BCE0" }, fringe: { lengthMm: 170, colour: "#24428A" } } },
   46010: { size: { diameterCm: 110, heightCm: 100 }, lamp: { form: "boho-shade", variant: "bella-vista" } },
-  46339: { lamp: { form: "boho-shade", variant: "marina", accentColour: "#1C305C", ribs: { count: 12, colour: "#C9A24A" }, fringe: { lengthMm: 180, colour: "#F4EFE2" } } },
+  46339: { lamp: { form: "boho-shade", variant: "marina", accentColour: "#1C305C", ribs: { count: 10, colour: "#C9A24A" }, scallop: { count: 10, depthMm: 30 }, fringe: { lengthMm: 180, colour: "#F4EFE2" } } },
   46338: { lamp: { form: "boho-shade", variant: "soul", accentColour: "#D85E24", ribs: { count: 10, colour: "#C9A24A" }, fringe: { lengthMm: 210, colour: "#F4EFE2" } } },
   46327: { lamp: { form: "boho-shade", variant: "solis", accentColour: "#B43624", ribs: { count: 8, colour: "#8C2618" }, fringe: { lengthMm: 270, colour: "#D8A642" } } },
   46177: { size: { diameterCm: 50, heightCm: 80 }, lamp: { form: "boho-shade", variant: "safira" } },
@@ -884,7 +886,9 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   17636: { lamp: { bands: [{ z: 0.08, h: 0.07, colour: "#8C7A46" }, { z: 0.18, h: 0.03, colour: "#8C7A46" }, { z: 0.78, h: 0.03, colour: "#8C7A46" }, { z: 0.84, h: 0.07, colour: "#8C7A46" }], diffuser: true, glow: true, accentColour: "#FAF3E4" } },
   16923: { lamp: { bands: [{ z: 0.02, h: 0.08, colour: "#6A4E32" }], glow: true, accentColour: "#F6EBD8" } },
   16911: { lamp: { bands: [{ z: 0, h: 0.12, colour: "#8C6238" }], glow: true } },
-  16912: { lamp: { trim: "#2A2420", glow: true } },
+  // 046, wave 2 2026-12-28 (Ravid: "you missed the lines pattern, and it is 3 rings and closed"): eight
+  // seams a drum, and the drums closed — stacked flush, a lit floor each, one dark rim at each foot.
+  16912: { lamp: { trim: "#2A2420", ribs: { count: 8, colour: "#2A2420" }, diffuser: true, noTail: true, glow: true } },
   15785: { lamp: { trim: "#2A2420", glow: true } },
 
   // ── CRYSTAL, EMPIRE, PRISM & ROCOCO CHANDELIERS ───────────────────────────────────────────────
