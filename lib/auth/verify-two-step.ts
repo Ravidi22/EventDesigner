@@ -22,6 +22,7 @@ import { forgetTrustedDevices, settleTwoStepOn } from "./other-sessions";
 import { resetTwoFactor } from "./reset-two-factor";
 import { hashPassword } from "./password";
 import { sessionTokenOf } from "./two-factor";
+import { walkEmailCode } from "./verify-email-code";
 
 let failures = 0;
 const check = (ok: boolean, what: string) => {
@@ -30,7 +31,7 @@ const check = (ok: boolean, what: string) => {
 };
 
 /** One browser: the cookies Better Auth set on it, sent back on every request. */
-class Jar {
+export class Jar {
   private cookies = new Map<string, string>();
   take(res: Response) {
     for (const line of res.headers.getSetCookie()) {
@@ -55,7 +56,7 @@ class Jar {
   }
 }
 
-type Auth = ReturnType<typeof buildAuth>;
+export type Auth = ReturnType<typeof buildAuth>;
 let step = 0;
 
 async function post(a: Auth, jar: Jar, path: string, body: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
@@ -311,6 +312,23 @@ async function main() {
     check("retryAfter" in (await spendWindow("two-step:hour", 3600, 1)), "14. an hourly count is still there after the pruning");
     check(!(await takeMailQuota("two-step", org.id, 1)), "14. …and so is the day's mail quota");
     check((await database.select().from(authRateLimits).where(eq(authRateLimits.key, "two-step:old"))).length === 0, "14. …and a row over a day old is gone");
+
+    // 20–29. The code by mail (EVE-218), on a person of its own.
+    const mailId = randomUUID();
+    made.push(mailId);
+    await walkEmailCode({
+      database,
+      userId: mailId,
+      organizationId: org.id,
+      password,
+      check,
+      newJar: () => new Jar(),
+      totpOf,
+      post: (at, m, jar, path, body) => {
+        step = at;
+        return post(m, jar, path, body);
+      },
+    });
   } finally {
     for (const id of made) await database.delete(users).where(eq(users.id, id));
     await database.delete(authRateLimits).where(or(like(authRateLimits.key, "two-step:%"), like(authRateLimits.key, "eve:mail:two-step:%")));

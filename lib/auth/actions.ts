@@ -36,7 +36,8 @@ import { hashInviteToken } from "./invite-token";
 import { ORG_HOME, businessFrom, isOrgKind, withBusiness, type AccountKind, type BusinessChoice, type OrgKind } from "./kinds";
 import { hashPassword, passwordProblem } from "./password";
 import { safeNext } from "./next-path";
-import { codePath, mayChangePassword, sessionIsFresh, signInOutcome, twoFactorError } from "./two-factor";
+import { firstSignInCode } from "./send-code";
+import { codePath, mayChangePassword, sessionIsFresh, signInOutcome, twoFactorError, type Unsent } from "./two-factor";
 import { homeOf } from "./home";
 import { currentSession, sessionIgnoringView, sessionStartedAt, type Session } from "./session";
 import { closeView, VIEW_COOKIE } from "@/lib/admin/view-as";
@@ -63,6 +64,8 @@ export interface AuthResult {
   /** The password was right and the account has two-step sign-in on (EVE-49): no session yet — the
    *  code step (/login/code) finishes it. */
   twoStep?: true;
+  /** …and the code that should have been mailed was not (EVE-218); the code step says so. */
+  unsent?: Unsent;
 }
 
 const TOO_MANY = "יותר מדי ניסיונות. נסו שוב בעוד דקה.";
@@ -257,7 +260,10 @@ export async function signIn(input: {
   }
 
   // Two-step on: Better Auth set a pending-sign-in cookie instead of a session.
-  if (signInOutcome(result.data) === "twoStep" || !("user" in result.data)) return { twoStep: true };
+  if (signInOutcome(result.data) === "twoStep" || !("user" in result.data)) {
+    const code = await firstSignInCode(result.cookies);
+    return code && !code.sent ? { twoStep: true, unsent: code.why } : { twoStep: true };
+  }
   // ONE sign-in form for both kinds, on purpose. Which half of the app you belong to is a fact
   // about your account, not a thing to make you declare at the door.
   return { home: await homeOf(result.data.user.id) };
@@ -280,7 +286,7 @@ export async function signInFromForm(formData: FormData): Promise<void> {
     redirect(`/login?${query}`);
   }
   // Review Focus 1: two-step on — the code step, never a page that would find no session.
-  if (result.twoStep) redirect(codePath(next));
+  if (result.twoStep) redirect(codePath(next, result.unsent));
   redirect(next ?? result.home ?? "/dashboard");
 }
 

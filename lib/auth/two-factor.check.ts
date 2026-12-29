@@ -1,6 +1,6 @@
 // npm run check:two-factor — the self-check of ./two-factor.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { AUDIT_GROUP } from "@/lib/audit/types";
-import { codePath, mayChangePassword, readCode, sessionIsFresh, sessionTokenOf, setupKey, signInOutcome, twoFactorError } from "./two-factor";
+import { codePath, emailCodeError, expiredPath, maskEmail, mayChangePassword, readCode, sessionIsFresh, sessionTokenOf, setupKey, signInOutcome, twoFactorError, unsentLine } from "./two-factor";
 
 let failed = 0;
 const check = (label: string, ok: boolean, detail = "") => {
@@ -54,6 +54,19 @@ check("the code step with nowhere to go next", codePath(null) === "/login/code")
 check("the code step keeps next", codePath("/billing") === "/login/code?next=%2Fbilling", codePath("/billing"));
 check("an off-site next is dropped", codePath("//evil.com") === "/login/code");
 check("a backslash next is dropped", codePath("/\\evil.com") === "/login/code");
+
+// ── the mailed code (EVE-218) ──
+check("a mailed code that ran out ends the code, not the sign-in", emailCodeError(400, "OTP_HAS_EXPIRED").restart === undefined);
+check("…nor does one tried too often", emailCodeError(400, "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE").restart === undefined);
+check("a sign-in that is over still starts again", emailCodeError(401, "INVALID_TWO_FACTOR_COOKIE").restart === true);
+check("a locked account says so by mail too", emailCodeError(429, "ACCOUNT_TEMPORARILY_LOCKED").error === twoFactorError(429, "ACCOUNT_TEMPORARILY_LOCKED").error);
+check("a mail that failed names the backup codes at sign-in", unsentLine("failed", undefined, true).includes("קוד גיבוי"));
+check("…and not in the setup, where there are none yet", !unsentLine("failed", undefined, false).includes("קוד גיבוי"));
+check("the hour's limit says when", unsentLine("limit", 1500, true).includes("בעוד 25 דקות") && unsentLine("limit", 30, true).includes("בעוד דקה"));
+check("the code page shows one letter of the address", maskEmail("noam@example.test") === "n•••@example.test");
+check("a first code that did not go out is told to the page", codePath("/billing", "failed") === "/login/code?next=%2Fbilling&unsent=failed");
+check("an expired sign-in keeps where it was going", expiredPath("/connect?a=1") === "/login?error=expired&next=%2Fconnect%3Fa%3D1");
+check("…but never off this site", expiredPath("//evil.com") === "/login?error=expired");
 
 // ── a session young enough to weaken the account (Review Focus 4; Better Auth (checked on 1.7.10 and 1.7.30) checks no
 //    freshness on these paths, so we do) ──

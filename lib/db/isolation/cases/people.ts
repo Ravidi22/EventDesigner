@@ -97,6 +97,10 @@ export const PEOPLE_CASES: Cases = {
   // Two-step sign-in (EVE-49): the caller's own second step; db:verify:two-step walks each one.
   "lib/auth/two-factor-actions.ts#startTwoStep": { reason: `${CREDENTIALS}; the caller's own second step` },
   "lib/auth/two-factor-actions.ts#confirmTwoStep": { reason: `${CREDENTIALS}; the caller's own second step` },
+  "lib/auth/two-factor-actions.ts#startEmailTwoStep": { reason: `${CREDENTIALS}; a code to the caller's own address; takes no input` },
+  "lib/auth/two-factor-actions.ts#confirmEmailTwoStep": { reason: `${CREDENTIALS}; the caller's own second step` },
+  "lib/auth/two-factor-actions.ts#sendCodeAgain": { reason: `${CREDENTIALS}; the pending sign-in's signed cookie names the person` },
+  "lib/auth/two-factor-actions.ts#sendCodeAgainFromForm": { reason: `${CREDENTIALS}; a form post that redirects` },
   "lib/auth/two-factor-actions.ts#stopTwoStep": { reason: `${CREDENTIALS}; the caller's own second step` },
   "lib/auth/two-factor-actions.ts#newBackupCodes": { reason: `${CREDENTIALS}; the caller's own second step` },
   "lib/auth/two-factor-actions.ts#signInCode": { reason: `${CREDENTIALS}; the pending sign-in's signed cookie names the person` },
