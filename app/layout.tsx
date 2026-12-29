@@ -3,6 +3,7 @@ import { Assistant, Space_Grotesk, Urbanist } from "next/font/google";
 import { docFontVariables } from "./doc-fonts";
 import { NO_INDEX, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, TITLE_TEMPLATE, openGraphBase, siteOrigin } from "@/lib/seo/site";
 import { THEME_SCRIPT } from "@/lib/theme/script";
+import { INSTALL_SCRIPT } from "@/lib/install/script";
 import "./globals.css";
 
 // The faces (DESIGN.md). Assistant carries every Hebrew word: headlines at 800, the UI and
@@ -39,6 +40,9 @@ export const metadata: Metadata = {
   title: { default: SITE_TITLE, template: TITLE_TEMPLATE },
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
+  // On an iPhone's home screen (EVE-81): the name under the icon, and a status bar in the page's own colour
+  // with ink the phone picks to read on it. "black-translucent" would always be white ink, on a cream page.
+  appleWebApp: { capable: true, title: SITE_NAME, statusBarStyle: "default" },
   robots: NO_INDEX,
   openGraph: { ...openGraphBase(), title: SITE_TITLE, description: SITE_DESCRIPTION },
   twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESCRIPTION },
@@ -64,6 +68,7 @@ export default function RootLayout({
           which is why <html> carries suppressHydrationWarning — the server never knows the lights. */}
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: INSTALL_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
         {children}

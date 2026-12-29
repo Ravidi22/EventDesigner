@@ -4,18 +4,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Download } from "lucide-react";
 import { Button } from "@/components/button";
 import type { ExportData } from "@/lib/account/export-types";
+import { saveFile } from "@/lib/ui/save-file";
 
 // Downloading the whole business (EVE-51, spec §5.8): the JSON from the route, the photos one at a
 // time through /api/files, the zip built here in the browser (lib/account/export-zip.ts — loaded
-// with `import()` on the press, so fflate is never in a page's first load) and saved through an
-// <a download>. One hook, held by whoever owns the page: settings (so switching sections does not
+// with `import()` on the press, so fflate is never in a page's first load) and saved through
+// lib/ui/save-file.ts. One hook, held by whoever owns the page: settings (so switching sections does not
 // stop a download) and the closed page.
 
 export type ExportState =
   | { phase: "idle" }
   /** `total` is 0 until the data has arrived — the photos are counted from it. */
   | { phase: "running"; done: number; total: number }
-  | { phase: "done"; fileName: string; bytes: number; missing: number }
+  /** `saved` is false while the file is ready and still waiting for a press: an installed Eve on an iPhone
+   *  saves through the share sheet, which opens only right after one. */
+  | { phase: "done"; saved: boolean; fileName: string; bytes: number; missing: number }
   | { phase: "failed"; message: string };
 
 export interface AccountExport {
@@ -46,17 +49,15 @@ function keyUrl(key: string): string {
 export function useAccountExport(): AccountExport {
   const [state, setState] = useState<ExportState>({ phase: "idle" });
   const controller = useRef<AbortController | null>(null);
-  const file = useRef<{ url: string; name: string } | null>(null);
+  const file = useRef<File | null>(null);
 
   const save = useCallback(() => {
     if (!file.current) return;
-    const a = document.createElement("a");
-    a.href = file.current.url;
-    a.download = file.current.name;
-    a.rel = "noopener";
-    document.body.append(a);
-    a.click();
-    a.remove();
+    void saveFile(file.current)
+      .catch(() => "blocked" as const)
+      .then((outcome) => {
+        if (outcome === "saved") setState((s) => (s.phase === "done" ? { ...s, saved: true } : s));
+      });
   }, []);
 
   const start = useCallback(() => {
@@ -83,9 +84,8 @@ export function useAccountExport(): AccountExport {
         };
         const blob = await buildExportZip(data, fetchFile, (done, total) => setState({ phase: "running", done, total }), ctrl.signal);
         if (ctrl.signal.aborted) return;
-        if (file.current) URL.revokeObjectURL(file.current.url);
-        file.current = { url: URL.createObjectURL(blob), name: fileNameOf(data.meta.business, new Date()) };
-        setState({ phase: "done", fileName: file.current.name, bytes: blob.size, missing });
+        file.current = new File([blob], fileNameOf(data.meta.business, new Date()), { type: "application/zip" });
+        setState({ phase: "done", saved: false, fileName: file.current.name, bytes: blob.size, missing });
         save();
       } catch (e) {
         if (ctrl.signal.aborted || (e instanceof Error && e.name === "AbortError")) return;
@@ -104,7 +104,7 @@ export function useAccountExport(): AccountExport {
   useEffect(
     () => () => {
       controller.current?.abort();
-      if (file.current) URL.revokeObjectURL(file.current.url);
+      file.current = null;
     },
     [],
   );
@@ -152,10 +152,10 @@ export function ExportButton({
       <div className={`flex items-center gap-2 ${className}`}>
         <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-success-ink">
           <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden />
-          ירד
+          {state.saved ? "ירד" : "הקובץ מוכן"}
         </span>
         <Button size="sm" variant="ghost" onClick={save}>
-          הורדה שוב
+          {state.saved ? "הורדה שוב" : "שמירה"}
         </Button>
       </div>
     );

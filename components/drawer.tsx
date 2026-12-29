@@ -92,7 +92,8 @@ export function Drawer({
       style={{ left: "8px", right: "auto", top: "4px", bottom: "4px", height: "calc(100dvh - 8px)" }}
       className="drawer fixed m-0 w-full max-w-md max-md:w-[calc(100%-16px)] overflow-hidden rounded-lg bg-bg text-ink shadow-dialog"
     >
-      <div className="flex h-full flex-col">
+      {/* An installed Eve has no browser bar under it: a phone's home bar would lie over the drawer's foot. */}
+      <div className="flex h-full flex-col max-md:pb-[env(safe-area-inset-bottom)]">
         <header
           className={
             "flex shrink-0 items-center justify-between gap-2 border-b border-border bg-surface px-5 " + (subtitle ? "py-3" : "py-3.5")

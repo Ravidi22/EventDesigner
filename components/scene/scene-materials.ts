@@ -34,7 +34,7 @@ import { LONG_SIDE } from "@/lib/files/shrink-rules";
 import { TEXTURE_TILE_MM, type TextureImage } from "@/lib/catalog/textures";
 import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
-import { LATTICE_BAR_MM, TWILL_PERIOD, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, twillOver, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
+import { FRINGE_STRAND_MM, LATTICE_BAR_MM, LINEN_THREAD_MM, TWILL_PERIOD, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, twillOver, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
 import type { BodyNode, MaterialRef, SceneTexture } from "@/lib/scene/types";
 import { LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
 import { glassMaterialOf, glassOrderOf, insideWritesDepth, sheetGlass } from "./glass-materials";
@@ -71,15 +71,67 @@ function cutOut(mat: MeshStandardMaterial): void {
   mat.blendDstAlpha = OneMinusSrcAlphaFactor;
 }
 
-/** A surface woven in CANE (MaterialRef.pattern kind "cane"): drawn with clear holes and cut out. */
-function isCane(ref: MaterialRef): boolean {
-  return ref.pattern?.kind === "cane";
+/** A pierced sheet's GLOW (PiercedPattern.glow): black, its holes in the glow's colour, at the cut
+ *  map's own repeat. It is the sheet's emissive map. Close up, the holes are cut out and its light is
+ *  never drawn, because the core behind them shows. From far off the mip levels average the holes
+ *  into a warm speck over the metal: the lit lantern the photograph shows from across the room. */
+function piercedGlowTexture(p: Extract<PatternIn, { kind: "pierced" }>, glow: string): CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const { wMm: w, hMm: h } = patternRepeat(p);
+  if (!(w > 0 && h > 0)) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = SIZE;
+  canvas.height = SIZE;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  mmSpace(ctx, w, h);
+  ctx.fillStyle = "#000000";
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = glow;
+  for (const [hx, hy] of [[w / 2, h / 2], [0, 0], [w, 0], [0, h], [w, h]]) {
+    ctx.beginPath();
+    ctx.arc(hx, hy, p.holeMm / 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const t = new CanvasTexture(canvas);
+  t.colorSpace = SRGBColorSpace;
+  t.wrapS = RepeatWrapping;
+  t.wrapT = RepeatWrapping;
+  t.repeat.set(MM_PER_M / w, MM_PER_M / h);
+  return t;
+}
+
+/** How bright a pierced sheet's glow (`piercedGlowTexture`) burns. The mip levels average it in linear
+ *  light: at 1.6 (Sami 34988, W1c) a lantern seen across the room glowed flat cream all over and hid
+ *  its metal and motifs. At 0.8 over holes a fifth of the sheet, it is a warm sheen over the dark bronze. */
+const PIERCED_GLOW = 0.8;
+
+/** A surface SEEN THROUGH — woven in CANE or PIERCED metal (MaterialRef.pattern kind "cane",
+ *  "pierced"): drawn with clear holes and cut out. */
+function isSeenThrough(ref: MaterialRef): boolean {
+  return ref.pattern?.kind === "cane" || ref.pattern?.kind === "pierced";
 }
 
 // The mix moved to lib/scene/pattern.ts, beside the pattern colours it darkens (ruling R13).
 export { tint };
 
 const SIZE = 256;
+
+/** The cloth prints' canvases, px across × along (fabricTexture): a repeat of 10–16 cm needs more than
+ *  256 px for its threads, its fibres and its fine pleats to stand up close (wave 1, 2026-12-28); every
+ *  other pattern keeps SIZE. */
+const CLOTH_CANVAS: Partial<Record<PatternIn["kind"], { w: number; h: number }>> = {
+  linen: { w: 1024, h: 1024 },
+  floral: { w: 1024, h: 1024 },
+  crinkle: { w: 1024, h: 256 },
+  velvet: { w: 1024, h: 1024 },
+};
+
+/** `#rrggbb` at alpha `a`, as a canvas colour. */
+function rgbaOf(hex: string, a: number): string {
+  const n = parseInt(hex.slice(1, 7), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
 
 /** What one canvas holds, in mm: the material's repeat — except paving, whose running bond needs
  *  TWO courses of 600×400 slabs before it repeats (a single course cannot be half-offset). */
@@ -390,16 +442,17 @@ function detailTexture(kind: SurfaceDetail, anisotropy: number): CanvasTexture |
  * (MaterialCache.photoPattern).
  */
 function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
-  if (p.kind === "image" || typeof document === "undefined") return null;
+  if (p.kind === "image" || p.kind === "fringe" || typeof document === "undefined") return null;
   const { wMm: w, hMm: h } = patternRepeat(p);
   if (!(w > 0 && h > 0)) return null;
+  const px = CLOTH_CANVAS[p.kind] ?? { w: SIZE, h: SIZE };
   const canvas = document.createElement("canvas");
-  canvas.width = SIZE;
-  canvas.height = SIZE;
+  canvas.width = px.w;
+  canvas.height = px.h;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   const light = tint(base, "#ffffff", 0.25);
-  mmSpace(ctx, w, h);
+  ctx.setTransform(px.w / w, 0, 0, px.h / h, 0, 0);
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, w, h);
   switch (p.kind) {
@@ -457,7 +510,7 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       // read the old dark-ground print as a flat opaque pattern). Strands in the surface's colour,
       // the strand pairs and diagonals hinted in its darker second colour, and an octagonal HOLE on
       // a 12 mm grid, cleared to nothing with a darker rim round it; the material cuts the clear
-      // texels out (`cutOut`, `isCane`). The holes are under a third of the repeat, so where a mip
+      // texels out (`cutOut`, `isSeenThrough`). The holes are under a third of the repeat, so where a mip
       // level averages them away the cane reads solid, never gone (alphaTest 0.5).
       const second = weaveSecond(p, base);
       ctx.strokeStyle = tint(second, base, 0.55);
@@ -488,6 +541,21 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
           ctx.fill();
           ctx.globalCompositeOperation = "source-over";
         }
+      break;
+    }
+    case "pierced": {
+      // Pierced metal (Sami 34988): the sheet in the surface's colour, a round hole in the middle of
+      // the repeat and a quarter of one at each corner (rows staggered by half a pitch), each CLEARED
+      // to nothing and cut out (`cutOut`, `isSeenThrough`): what is behind shows through the holes.
+      // The holes stay under half the repeat, so where a mip level averages them away the sheet reads
+      // solid, never gone (alphaTest 0.5, smoothed by alpha to coverage).
+      ctx.globalCompositeOperation = "destination-out";
+      for (const [hx, hy] of [[w / 2, h / 2], [0, 0], [w, 0], [0, h], [w, h]]) {
+        ctx.beginPath();
+        ctx.arc(hx, hy, p.holeMm / 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = "source-over";
       break;
     }
     case "lattice": {
@@ -523,6 +591,238 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       }
       break;
     }
+    case "linen": {
+      // A shade's or a band's linen or burlap (types.ts ClothPrintPattern; wave 1 2026-12-28 — Sami 034's
+      // bands, 067's cubes, 251's LOREN): soft lighter and darker clouds a few centimetres across first, so
+      // the cloth reads as woven linen from across the room and not as a smooth sheet; then the plain weave
+      // over it, LINEN_THREAD_MM a thread, each thread a little lighter or darker, the dark gaps between,
+      // slubs along the threads, and short dark and light fibres caught in it (the flecks of burlap). Every
+      // mark is drawn a repeat either side too, so the cloth runs on across the seams. A FINE linen (a lamp
+      // band's burlap — Sami 034, third try: "the pattern is more light"; measured on the photo, a speckled
+      // cloth with no grid to be seen): its weave half as strong and thinner, and its texture specks a few
+      // millimetres across and twice the flecks. Every other linen draws exactly as before.
+      const rnd = seeded(p.kind);
+      const fine = p.kind === "linen" && p.fine === true;
+      const around = (draw: (dx: number, dy: number) => void) => {
+        for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) draw(dx, dy);
+      };
+      for (let i = 0; i < 46; i++) {
+        const x = rnd() * w;
+        const y = rnd() * h;
+        const r = 8 + rnd() * 26;
+        const c = rnd() < 0.5 ? tint(base, "#000000", 0.06 + rnd() * 0.1) : tint(base, "#ffffff", 0.08 + rnd() * 0.14);
+        around((dx, dy) => {
+          const g = ctx.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+          g.addColorStop(0, rgbaOf(c, 0.8));
+          g.addColorStop(1, rgbaOf(c, 0));
+          ctx.fillStyle = g;
+          ctx.fillRect(x + dx - r, y + dy - r, 2 * r, 2 * r);
+        });
+      }
+      const n = Math.round(w / LINEN_THREAD_MM);
+      const pitch = w / n;
+      const shade = () => rgbaOf(rnd() < 0.5 ? tint(base, "#000000", 0.05 + rnd() * 0.12) : tint(base, "#ffffff", 0.08 + rnd() * 0.18), fine ? 0.3 : 0.55);
+      for (let i = 0; i < n; i++) {
+        ctx.fillStyle = shade();
+        ctx.fillRect(i * pitch + pitch * 0.12, 0, pitch * 0.76, h);
+      }
+      for (let j = 0; j < n; j++) {
+        ctx.fillStyle = shade();
+        for (let i = 0; i < n; i++) if ((i + j) % 2 === 0) ctx.fillRect(i * pitch, j * pitch + pitch * 0.12, pitch, pitch * 0.76);
+      }
+      ctx.strokeStyle = rgbaOf(tint(base, "#000000", 0.3), fine ? 0.22 : 0.55);
+      ctx.lineWidth = pitch * (fine ? 0.1 : 0.16);
+      for (let i = 0; i <= n; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * pitch, 0);
+        ctx.lineTo(i * pitch, h);
+        ctx.moveTo(0, i * pitch);
+        ctx.lineTo(w, i * pitch);
+        ctx.stroke();
+      }
+      for (let k = 0; k < 80; k++) {
+        const along = rnd() < 0.5;
+        const len = pitch * (2 + rnd() * 5);
+        const at = Math.floor(rnd() * n) * pitch;
+        const from = rnd() * h;
+        ctx.fillStyle = rgbaOf(rnd() < 0.55 ? tint(base, "#ffffff", 0.2 + rnd() * 0.12) : tint(base, "#000000", 0.14 + rnd() * 0.1), 0.45);
+        around((dx, dy) => (along ? ctx.fillRect(at + pitch * 0.15 + dx, from + dy, pitch * 0.7, len) : ctx.fillRect(from + dx, at + pitch * 0.15 + dy, len, pitch * 0.7)));
+      }
+      if (fine) {
+        for (let k = 0; k < 520; k++) {
+          const x = rnd() * w;
+          const y = rnd() * h;
+          const r = 0.8 + rnd() * 2.4;
+          const c = rnd() < 0.55 ? tint(base, "#000000", 0.08 + rnd() * 0.12) : tint(base, "#ffffff", 0.1 + rnd() * 0.16);
+          ctx.fillStyle = rgbaOf(c, 0.55);
+          around((dx, dy) => {
+            ctx.beginPath();
+            ctx.ellipse(x + dx, y + dy, r, r * (0.5 + rnd() * 0.5), rnd() * Math.PI, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
+      }
+      ctx.lineCap = "round";
+      for (let k = 0; k < (fine ? 300 : 150); k++) {
+        const x = rnd() * w;
+        const y = rnd() * h;
+        const a = (rnd() < 0.7 ? Math.round(rnd()) * Math.PI * 0.5 : 0) + (rnd() - 0.5) * 0.9;
+        const len = 0.8 + rnd() * 3.2;
+        const dark = rnd() < 0.72;
+        ctx.strokeStyle = dark ? tint(base, "#2a1c10", 0.5 + rnd() * 0.3) : tint(base, "#ffffff", 0.45);
+        ctx.lineWidth = 0.25 + rnd() * 0.35;
+        around((dx, dy) => {
+          ctx.beginPath();
+          ctx.moveTo(x + dx, y + dy);
+          ctx.lineTo(x + dx + Math.cos(a) * len, y + dy + Math.sin(a) * len);
+          ctx.stroke();
+        });
+      }
+      break;
+    }
+    case "floral": {
+      // A lamp band's printed damask (types.ts ClothPrintPattern; wave 1 2026-12-28 — the dark band of
+      // Sami 034, whose photo shows a dense, worn print of flower clusters and leaves a few centimetres
+      // across, muted grey-lilac on a near-black navy — never a regular lattice of small bright flowers):
+      // leaf sprays first, then rosettes of two or three rings of petals over them, then a scatter of the
+      // ground's colour over the motifs and of the motif's over the ground, so the print reads worn.
+      // Third try (2026-12-28, "the pattern is more light"; measured on the photo the band is the navy
+      // with a faint print — mean L≈47, spread ≈15 — where ours was L≈96, spread ≈32): the motifs
+      // nearer the ground, smaller, thinner and fewer, so the navy carries the band and the print is lace.
+      const rnd = seeded(p.kind);
+      const flower = p.colour ? patternColour(p.colour, base) : tint(base, "#a6a0b8", 0.3);
+      const leaf = tint(flower, base, 0.42);
+      const deep = tint(flower, base, 0.62);
+      // The motifs drawn for a 16 cm repeat, scaled to this one (flowers 3–8 cm across, as the photo's).
+      const sc = w / 160;
+      const around = (draw: (dx: number, dy: number) => void) => {
+        for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) draw(dx, dy);
+      };
+      for (let i = 0; i < 22; i++) {
+        const x = rnd() * w;
+        const y = rnd() * h;
+        const turn = rnd() * Math.PI * 2;
+        const len = (12 + rnd() * 14) * sc;
+        const leaves = 4 + Math.floor(rnd() * 3);
+        const bend = (rnd() - 0.5) * 0.8;
+        around((dx, dy) => {
+          ctx.strokeStyle = leaf;
+          ctx.lineWidth = 0.6 * sc;
+          ctx.beginPath();
+          ctx.moveTo(x + dx, y + dy);
+          ctx.quadraticCurveTo(x + dx + Math.cos(turn + bend) * len * 0.5, y + dy + Math.sin(turn + bend) * len * 0.5, x + dx + Math.cos(turn) * len, y + dy + Math.sin(turn) * len);
+          ctx.stroke();
+          ctx.fillStyle = leaf;
+          for (let k = 1; k <= leaves; k++) {
+            const t = k / (leaves + 0.5);
+            const lx = x + dx + Math.cos(turn + bend * (1 - t)) * len * t;
+            const ly = y + dy + Math.sin(turn + bend * (1 - t)) * len * t;
+            const side = k % 2 ? 1 : -1;
+            ctx.beginPath();
+            ctx.ellipse(lx + Math.cos(turn + side * 1.2) * 1.8 * sc, ly + Math.sin(turn + side * 1.2) * 1.8 * sc, 2.8 * sc, 1.0 * sc, turn + side * 0.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        });
+      }
+      for (let i = 0; i < 16; i++) {
+        const x = rnd() * w;
+        const y = rnd() * h;
+        const r = (4.5 + rnd() * 6) * sc;
+        const turn = rnd() * Math.PI;
+        const petals = 6 + Math.floor(rnd() * 3);
+        around((dx, dy) => {
+          const cx = x + dx;
+          const cy = y + dy;
+          for (const [ring, k, c] of [[1, petals, flower], [0.62, petals - 1, tint(flower, "#ffffff", 0.06)], [0.32, 5, deep]] as const) {
+            ctx.fillStyle = c;
+            for (let j = 0; j < k; j++) {
+              const a = turn + (j / k) * Math.PI * 2 + ring;
+              ctx.beginPath();
+              ctx.ellipse(cx + Math.cos(a) * r * ring * 0.58, cy + Math.sin(a) * r * ring * 0.58, r * ring * 0.42, r * ring * 0.24, a, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        });
+      }
+      for (let k = 0; k < 900; k++) {
+        const x = rnd() * w;
+        const y = rnd() * h;
+        const s = (0.4 + rnd() * 1.1) * sc;
+        ctx.fillStyle = rgbaOf(rnd() < 0.62 ? base : deep, 0.55 + rnd() * 0.35);
+        around((dx, dy) => ctx.fillRect(x + dx, y + dy, s, s * (0.6 + rnd() * 0.8)));
+      }
+      break;
+    }
+    case "crinkle": {
+      // A crinkle-pleated shade (types.ts ClothPrintPattern; wave 1 2026-12-28 — Sami 003 בייבי מסה, whose
+      // light part is a fine crinkled silk): fine pleats standing up the shade, each a lit crest or a
+      // shadowed trough a millimetre or two wide, and every 8–20 mm a deeper fold — a dark line with a lit
+      // edge beside it. The lines run along v, up the shade.
+      const rnd = seeded(p.kind);
+      // Under them, streaks a few millimetres wide where the pleats crowd or part, lighter and darker —
+      // what still reads as pleating from across a room, where the fine lines average away.
+      for (let x = 0; x < w; ) {
+        const bw = 3 + rnd() * 7;
+        const t = 0.04 + rnd() * 0.1;
+        ctx.fillStyle = rnd() < 0.45 ? tint(base, "#ffffff", t) : tint(base, "#000000", t);
+        ctx.fillRect(x, 0, Math.min(bw, w - x), h);
+        x += bw;
+      }
+      for (let x = 0; x < w; ) {
+        const step = 0.7 + rnd() * 1.1;
+        const t = 0.05 + rnd() * 0.16;
+        ctx.fillStyle = rgbaOf(rnd() < 0.5 ? "#ffffff" : "#000000", t * 0.8);
+        ctx.fillRect(x, 0, step * (0.35 + rnd() * 0.45), h);
+        x += step;
+      }
+      for (let f = rnd() * 8; f < w - 1.5; f += 8 + rnd() * 12) {
+        const fw = 0.8 + rnd() * 0.7;
+        ctx.fillStyle = tint(base, "#000000", 0.28 + rnd() * 0.14);
+        ctx.fillRect(f, 0, fw, h);
+        ctx.fillStyle = tint(base, "#ffffff", 0.3);
+        ctx.fillRect(f + fw + 0.2, 0, 0.6, h);
+      }
+      break;
+    }
+    case "velvet": {
+      // A crushed velvet (types.ts ClothPrintPattern; wave 2 2026-12-28 — Sami 068 CABARET אדום, Ravid: "the
+      // texture" — a velvet): where the pile lies one way it catches the light and where it lies the other
+      // it swallows it, so the cloth is soft lighter and deeper blotches 2–7 cm across — what still reads
+      // as velvet from across a room — and over it all the pile's fine speckle. (Phase 2 shots: thin pressed
+      // streaks read as scratches across the panels, and pale blotches washed the red pink — gone, the
+      // light blotches kept faint and the deep ones carrying the cloth.) Every mark is drawn a repeat either side too, so it runs on across seams.
+      const rnd = seeded(p.kind);
+      const around = (draw: (dx: number, dy: number) => void) => {
+        for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) draw(dx, dy);
+      };
+      const blot = (x: number, y: number, rx: number, ry: number, turn: number, c: string, a: number) =>
+        around((dx, dy) => {
+          ctx.save();
+          ctx.translate(x + dx, y + dy);
+          ctx.rotate(turn);
+          ctx.scale(1, ry / rx);
+          const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+          g.addColorStop(0, rgbaOf(c, a));
+          g.addColorStop(0.55, rgbaOf(c, a * 0.6));
+          g.addColorStop(1, rgbaOf(c, 0));
+          ctx.fillStyle = g;
+          ctx.fillRect(-rx, -rx, 2 * rx, 2 * rx);
+          ctx.restore();
+        });
+      for (let i = 0; i < 30; i++) {
+        const r0 = 22 + rnd() * 48;
+        const deep = rnd() < 0.5;
+        blot(rnd() * w, rnd() * h, r0, r0 * (0.6 + rnd() * 0.4), rnd() * Math.PI, deep ? tint(base, "#000000", 0.22 + rnd() * 0.16) : tint(base, "#ffffff", 0.05 + rnd() * 0.07), deep ? 0.7 : 0.55);
+      }
+      for (let k = 0; k < 5200; k++) {
+        const x = rnd() * w;
+        const y = rnd() * h;
+        const sz = 0.4 + rnd() * 0.7;
+        ctx.fillStyle = rgbaOf(rnd() < 0.5 ? tint(base, "#000000", 0.3) : tint(base, "#ffffff", 0.22), 0.35 + rnd() * 0.3);
+        ctx.fillRect(x, y, sz, sz);
+      }
+      break;
+    }
     case "basket": {
       // Over and under: each half-cell a band of strands running one way, then the other.
       const dark = weaveSecond(p, base);
@@ -553,6 +853,117 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
   t.rotation = (patternAngle(p) * Math.PI) / 180;
   t.anisotropy = 4;
   return t;
+}
+
+/** A fringe's canvases, px across × along (fringeTextures): 5 px a millimetre across the strands. */
+const FRINGE_CANVAS = { w: 512, h: 1024 } as const;
+
+/**
+ * A FRINGE (lib/scene/types.ts FringePattern; wave 1 2026-12-28 — Sami 377/376 CALMA and 053, Ravid:
+ * "make real fringe — many fine hanging strands"): its colour map and its ALPHA map, one repeat
+ * FRINGE_REPEAT_MM across and the ribbon's own length along, its hem at the bottom (v 0). Strands
+ * FRINGE_STRAND_MM apart, each nearly that wide (wave 1d: a full curtain), so only hairline gaps open
+ * between them — and only now and then do the strands part, a narrow sliver of nothing; a bulb behind
+ * it (FringePattern.glowAtMm) shows as a warm glow through it, not as a clear view; each strand its own
+ * tone — lighter or darker than the cloth — over clumps that swing lighter and darker every few
+ * centimetres (the streaks a real fringe shows from across a room), a lit crest down one side;
+ * and each ENDS at its own length: the hem wanders in clumps over about a tenth of the length (2–6 cm),
+ * a few strands shorter still, every tip narrowed — enough to read ragged from across a room. The
+ * colour lies on a barely darker cut of the cloth, so a sheer fringe's colour does not darken where
+ * its strands average out; the alpha map — white strands on black — is its coverage (MaterialCache.get:
+ * sheer, cut out with no threshold), so the colour never averages with a clear texel's black. Seeded by the length, so two colours of one fringe hang alike. Clamped
+ * along v: the hem is never wrapped onto the top.
+ */
+function fringeTextures(p: Extract<PatternIn, { kind: "fringe" }>, base: string, anisotropy: number): { map: CanvasTexture; alpha: CanvasTexture } | null {
+  if (typeof document === "undefined") return null;
+  const { wMm: w, hMm: h } = patternRepeat(p);
+  if (!(w > 0 && h > 0)) return null;
+  const canvasOf = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = FRINGE_CANVAS.w;
+    canvas.height = FRINGE_CANVAS.h;
+    const ctx = canvas.getContext("2d");
+    ctx?.setTransform(FRINGE_CANVAS.w / w, 0, 0, FRINGE_CANVAS.h / h, 0, 0);
+    return { canvas, ctx };
+  };
+  const c = canvasOf();
+  const a = canvasOf();
+  if (!c.ctx || !a.ctx) return null;
+  const col = c.ctx;
+  const alp = a.ctx;
+  const rnd = seeded(`fringe:${Math.round(h)}`);
+  col.fillStyle = tint(base, "#000000", 0.08);
+  col.fillRect(0, 0, w, h);
+  alp.fillStyle = "#000000";
+  alp.fillRect(0, 0, w, h);
+  const TAU = Math.PI * 2;
+  // Waves across the repeat, whole cycles each so they close at its seam: −1…1.
+  const waves = (ks: number[]) => {
+    const ph = ks.map(() => rnd() * TAU);
+    return (x: number) => ks.reduce((s, k, i) => s + Math.sin((x / w) * TAU * k + ph[i]), 0) / ks.length;
+  };
+  const clump = waves([1, 3, 5, 8, 13]);
+  const hem = waves([1, 2, 4, 7, 11]);
+  // Where the strands part: most of them left out over a few millimetres here and there.
+  const parting = waves([2, 5, 9, 14]);
+  // The hem's wander, by the fringe's length (about a tenth of it, 20–60 mm): in clumps a few
+  // centimetres wide, so it still reads ragged from across a room, where the strands themselves mip away.
+  const wander = Math.min(60, Math.max(20, h * 0.1));
+  const n = Math.round(w / FRINGE_STRAND_MM);
+  const pitch = w / n;
+  const TIP_MM = 4;
+  for (let i = 0; i < n; i++) {
+    const x = i * pitch + (rnd() - 0.5) * pitch * 0.3;
+    const sw = pitch * (0.9 + rnd() * 0.1);
+    if (parting(x) > 0.8 && rnd() < 0.45) continue;
+    const t = clump(x) * 0.22 + (rnd() - 0.5) * 0.24;
+    const tone = t >= 0 ? tint(base, "#ffffff", t) : tint(base, "#000000", -t * 0.9);
+    const end = 2 + (hem(x) + 1) * 0.5 * wander + rnd() * 16 + (rnd() < 0.12 ? rnd() * wander * 0.8 : 0);
+    const body = Math.max(0, h - end - TIP_MM);
+    for (const dx of x < sw ? [0, w] : x > w - sw * 2 ? [0, -w] : [0]) {
+      const x0 = x + dx;
+      col.fillStyle = tone;
+      col.fillRect(x0, 0, sw, body);
+      col.fillRect(x0 + sw * 0.2, body, sw * 0.6, TIP_MM);
+      col.fillStyle = tint(tone, "#ffffff", 0.2);
+      col.fillRect(x0 + sw * 0.15, 0, sw * 0.3, body);
+      // The ends in their own colour (FringePattern.tip): the last `mm` of the strand, above its tip.
+      if (p.tip) {
+        const tipTone = t >= 0 ? tint(p.tip.colour, "#ffffff", t * 0.6) : tint(p.tip.colour, "#000000", -t * 0.6);
+        const from = Math.max(0, body - p.tip.mm);
+        col.fillStyle = tipTone;
+        col.fillRect(x0, from, sw, body - from);
+        col.fillRect(x0 + sw * 0.2, body, sw * 0.6, TIP_MM);
+      }
+      alp.fillStyle = "#ffffff";
+      alp.fillRect(x0, 0, sw, body);
+      alp.fillRect(x0 + sw * 0.2, body, sw * 0.6, TIP_MM);
+    }
+  }
+  const finish = (canvas: HTMLCanvasElement, colour: boolean): CanvasTexture => {
+    const t = new CanvasTexture(canvas);
+    if (colour) t.colorSpace = SRGBColorSpace;
+    t.wrapS = RepeatWrapping;
+    t.wrapT = ClampToEdgeWrapping;
+    t.repeat.set(MM_PER_M / w, MM_PER_M / h);
+    t.anisotropy = anisotropy;
+    return t;
+  };
+  // The bulb behind it: the strands warmer and brighter round its height, fading over a third of the
+  // length either way — with a lit shade's falloff toward its silhouette, a glow where the bulb hangs.
+  if (p.glowAtMm !== undefined && p.glowAtMm > 0) {
+    const g = col.createLinearGradient(0, 0, 0, h);
+    const at = Math.min(1, p.glowAtMm / h);
+    const spread = 0.34;
+    for (const s of [-1, -0.5, 0, 0.5, 1]) {
+      const y = at + s * spread;
+      if (y < 0 || y > 1) continue;
+      g.addColorStop(y, `rgba(255, 240, 214, ${(0.55 * Math.exp(-4 * s * s)).toFixed(3)})`);
+    }
+    col.fillStyle = g;
+    col.fillRect(0, 0, w, h);
+  }
+  return { map: finish(c.canvas, true), alpha: finish(a.canvas, false) };
 }
 
 /** A twill's canvas, px across × along: one repeat is a whole span wide (half a metre on a seat) and
@@ -1501,6 +1912,7 @@ export class MaterialCache {
       // A pattern is the surface's own and wins over the plan's texture; a photo arrives later
       // (photoPattern), so it has no map yet.
       if (ref.pattern.kind === "image") return null;
+      if (ref.pattern.kind === "fringe") return this.fringe(ref.pattern, ref.colour)?.map ?? null;
       const key = `pat:${JSON.stringify(ref.pattern)}:${ref.colour}`;
       const hit = this.textures.get(key);
       if (hit) return hit;
@@ -1571,12 +1983,43 @@ export class MaterialCache {
     // closed slab, so its front faces alone show ONE layer from either side; drawn two-sided, its
     // far face's holes lay over the near one's in a moiré (tuning, Kiss 020). A single sheet of
     // cane (a shade) says `twoSided` itself.
-    if (map && isCane(ref)) cutOut(mat);
+    if (map && isSeenThrough(ref)) cutOut(mat);
+    // A fringe's gaps and ragged hem are its alpha map's black (fringeTextures), and a fringe is SHEER
+    // (wave 1b 2026-12-28, Ravid: "more see-through + the bulb inside"): cut out with no threshold, so
+    // its coverage IS its alpha — every strand up close, and from across the room, where the strands
+    // average out, as see-through as its gaps are wide, never a solid drum.
+    if (map && ref.pattern?.kind === "fringe") {
+      const alpha = this.fringe(ref.pattern, ref.colour)?.alpha;
+      if (alpha) {
+        mat.alphaMap = alpha;
+        cutOut(mat);
+        mat.alphaTest = 0;
+      }
+    }
+    // Pierced metal's holes glow in the light behind them (PiercedPattern.glow).
+    if (map && ref.pattern?.kind === "pierced" && ref.pattern.glow) {
+      const key = `pierced-glow:${JSON.stringify(ref.pattern)}`;
+      const glow = this.textures.get(key) ?? piercedGlowTexture(ref.pattern, ref.pattern.glow);
+      if (glow) {
+        this.textures.set(key, glow);
+        mat.emissive.set("#ffffff");
+        mat.emissiveMap = glow;
+        mat.emissiveIntensity = PIERCED_GLOW;
+      }
+    }
     // A lit shade's colour as it now stands (white under a map) is what the mood's albedo scales.
     if (ref.kind === "lit") {
       mat.userData.base = mat.color.clone();
       litLevel(mat, this.lit);
       this.lits.add(mat);
+      // A pleated cloth's folds show IN its glow, as a backlit pleat does (wave 1 2026-12-28 — Sami 003's
+      // and 210's crinkle: under a flat glow they vanished), and so does a glowing fringe's every strand.
+      // The map is already tinted, so the glow is the map times the bulb's warmth. Only these prints:
+      // every other lit shade keeps its flat glow.
+      if (map && (ref.pattern?.kind === "crinkle" || ref.pattern?.kind === "fringe")) {
+        mat.emissiveMap = map;
+        mat.emissive = LIT_WARMTH.clone();
+      }
     }
     if (detail) {
       const relief = this.detailMap(detail);
@@ -1614,6 +2057,16 @@ export class MaterialCache {
     if (hit) return hit;
     const t = twillTexture(p, "#000000", true, this.anisotropy);
     if (t) this.textures.set(key, t);
+    return t;
+  }
+
+  /** A fringe's colour and alpha maps (fringeTextures), one pair per (length, colour). */
+  private readonly fringes = new Map<string, { map: CanvasTexture; alpha: CanvasTexture } | null>();
+  private fringe(p: Extract<PatternIn, { kind: "fringe" }>, colour: string): { map: CanvasTexture; alpha: CanvasTexture } | null {
+    const key = `${p.lengthMm}:${p.glowAtMm ?? ""}:${p.tip ? `${p.tip.mm}${p.tip.colour}` : ""}:${colour}`;
+    if (this.fringes.has(key)) return this.fringes.get(key) ?? null;
+    const t = fringeTextures(p, colour, this.anisotropy);
+    this.fringes.set(key, t);
     return t;
   }
 
@@ -1762,6 +2215,11 @@ export class MaterialCache {
     this.lits.clear();
     for (const t of this.textures.values()) t.dispose();
     this.textures.clear();
+    for (const f of this.fringes.values()) {
+      f?.map.dispose();
+      f?.alpha.dispose();
+    }
+    this.fringes.clear();
     this.halo?.dispose();
     this.halo = undefined;
   }

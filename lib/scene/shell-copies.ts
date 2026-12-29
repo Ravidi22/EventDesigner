@@ -193,7 +193,11 @@ export function shellCopies(parts: readonly Part[], keys: CopyKeys): ShellCopy[]
     const boxes = mine.map((m) => m.box);
     for (const rd of riders) if (boxes.some((b) => touch(b, rd.box))) indices.push(rd.i);
     indices.sort((a, b) => a - b);
-    const r = we ? we.r : Math.max(EPS, ...mine.flatMap((m) => partSamples(parts[m.i]).map((q) => Math.hypot(q.x - x, q.y - y))));
+    // A loop, not a spread: a copy of a thousand beads (Sami 225's crystal drum, wave 2) samples past the
+    // call stack's room for arguments.
+    let r = EPS;
+    if (we) r = we.r;
+    else for (const m of mine) for (const q of partSamples(parts[m.i])) r = Math.max(r, Math.hypot(q.x - x, q.y - y));
     out.push({ piece: keys.piece, x, y, z0: we ? we.z0 : z0, z1: we ? we.z1 : z1, r, indices, wall, inner });
   }
   return out.sort((a, b) => a.indices[0] - b.indices[0]);
