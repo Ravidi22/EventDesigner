@@ -28,6 +28,8 @@ export interface Seating {
   write: <T extends { revision: number }>(change: ((list: SeatingList) => SeatingList) | null, call: () => Promise<T | { error: string }>) => Promise<T | null>;
   reload: () => Promise<void>;
   setGuestTotal: (guests: number) => void;
+  /** The person may no longer read this list: the names are gone from the screen. */
+  closed: boolean;
 }
 
 export function useSeating(initial: SeatingView, initialPlan: SeatingPlan | null): Seating {
@@ -41,7 +43,11 @@ export function useSeating(initial: SeatingView, initialPlan: SeatingPlan | null
   const waiting = useRef(0);
   const behind = useRef(false);
 
+  const [closed, setClosed] = useState(false);
+
   const reload = useCallback(async () => {
+    // Until it is here we are behind, so a fetch that fails is asked for again by the poll.
+    behind.current = true;
     const list = await fetchGuestList(eventId);
     // Something was written while it was on its way: that write's own answer decides.
     if (waiting.current > 0) {
@@ -87,7 +93,14 @@ export function useSeating(initial: SeatingView, initialPlan: SeatingPlan | null
       try {
         const stamp = await fetchSeatingStamp(eventId);
         if (!live || waiting.current > 0) return;
-        if (stamp.revision !== known.current) await reload();
+        if (!stamp) {
+          behind.current = true;
+          setPlan(null);
+          setView((v) => ({ ...v, mayWrite: false, canManage: false, list: { revision: 0, sideLabels: [], lockedAt: null, groups: [], guests: [] } }));
+          setClosed(true);
+          return;
+        }
+        if (behind.current || stamp.revision !== known.current) await reload();
         if (live && stamp.drawingAt !== drawn.current) {
           const next = await fetchSeatingPlan(eventId);
           drawn.current = next?.updatedAt ?? null;
@@ -126,6 +139,7 @@ export function useSeating(initial: SeatingView, initialPlan: SeatingPlan | null
     clearError: useCallback(() => setError(null), []),
     write,
     reload,
+    closed,
     setGuestTotal: useCallback((guests: number) => setView((v) => ({ ...v, event: { ...v.event, guests } })), []),
   };
 }

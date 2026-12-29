@@ -7,6 +7,8 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
+  addGroup,
+  addGuest,
   applyGuestCount,
   clearGuestList,
   deleteGroup,
@@ -44,16 +46,18 @@ export const SEATING_CASES: Cases = {
   "lib/seating/actions.ts#fetchHallSeating": { as: "venueB", call: (a) => fetchHallSeating(a.bookingEventId) },
   "lib/seating/actions.ts#fetchGuestList": { as: "clientB", call: (a) => fetchGuestList(a.eventId) },
   "lib/seating/actions.ts#fetchSeatingPlan": { as: "venueB", call: (a) => fetchSeatingPlan(a.linkedEventId), expect: (r) => !JSON.stringify(r ?? null).includes("סטודיו א") },
-  // No id and no name in the answer: an outsider gets a refusal, never a number.
-  "lib/seating/actions.ts#fetchSeatingStamp": { as: "clientB", call: (a) => fetchSeatingStamp(a.eventId), expect: refused },
+  // No id and no name in the answer: an outsider gets a refusal (the stamp's is null), never a number.
+  "lib/seating/actions.ts#fetchSeatingStamp": { as: "clientB", call: (a) => fetchSeatingStamp(a.eventId), expect: (r) => r === null },
   "lib/seating/actions.ts#fetchSeatedCounts": { call: (a) => fetchSeatedCounts(a.eventId), expect: refused },
   "lib/seating/actions.ts#exportGuestsCsv": { as: "venueB", call: (a) => exportGuestsCsv(a.linkedEventId) },
   "lib/seating/actions.ts#importGuests": { as: "clientB", call: (a) => importGuests(a.draftEventId, [{ name: "B was here", count: 1, group: null, side: null, meal: null, note: "", update: null }]) },
-  "lib/seating/actions.ts#saveGuest": { as: "clientB", call: (a) => saveGuest(a.draftEventId, { id: a.clientGuestId, name: "B was here", count: 4, groupId: null }) },
+  "lib/seating/actions.ts#addGuest": { as: "clientB", call: (a) => addGuest(a.draftEventId, { id: crypto.randomUUID(), name: "B was here", count: 4, groupId: null }) },
+  "lib/seating/actions.ts#saveGuest": { as: "clientB", call: (a) => saveGuest(a.draftEventId, a.clientGuestId, { name: "B was here", count: 4, groupId: null }) },
   "lib/seating/actions.ts#splitGuest": { call: (a) => splitGuest(a.eventId, a.guestId, 1, crypto.randomUUID()) },
   "lib/seating/actions.ts#moveGuests": { as: "clientB", call: (a) => moveGuests(a.draftEventId, [a.clientGuestId], a.clientGroupId) },
   "lib/seating/actions.ts#seatGuests": { as: "clientB", call: (a) => seatGuests(a.draftEventId, [a.clientGuestId], "t-1") },
-  "lib/seating/actions.ts#saveGroup": { as: "clientB", call: (a) => saveGroup(a.draftEventId, { id: a.clientGroupId, name: "B was here", side: 2 }) },
+  "lib/seating/actions.ts#addGroup": { as: "clientB", call: (a) => addGroup(a.draftEventId, { id: crypto.randomUUID(), name: "B was here too", side: null }) },
+  "lib/seating/actions.ts#saveGroup": { as: "clientB", call: (a) => saveGroup(a.draftEventId, a.clientGroupId, { name: "B was here", side: 2 }) },
   "lib/seating/actions.ts#reorderGroups": { call: (a) => reorderGroups(a.eventId, [a.guestGroupId]) },
   "lib/seating/actions.ts#setSideLabels": { as: "clientB", call: (a) => setSideLabels(a.draftEventId, ["B was here"]) },
   "lib/seating/actions.ts#sendSeating": { as: "clientB", call: (a) => sendSeating(a.draftEventId) },
