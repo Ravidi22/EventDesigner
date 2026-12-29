@@ -246,7 +246,7 @@ export function SheetFrame({
     { weight: 1.7, label: "אירוע", value: subtitle || title, sub: subtitle ? title : undefined },
     { weight: 1.5, label: "גיליון", value: sheet.label, sub: `${sheetNumber} מתוך ${sheetCount}` },
     { weight: 0.7, label: "קנה מידה", value: `1:${denominator}` },
-    { weight: 1, label: "תאריך", value: date, sub: `גרסה ${version}` },
+    { weight: 1, label: "הודפס", value: date, sub: `גרסה ${version}` },
     { weight: 1.1, label: "סטודיו", value: studio ?? "" },
   ];
   const cellUnit = (right - left) / cells.reduce((s, c) => s + c.weight, 0);
@@ -449,7 +449,7 @@ function TitleBlock({ t, cells, top, left, right }: { t: DocTheme; cells: LaidCe
         const x = centred ? c.x + c.w / 2 : c.x + c.w - 2;
         const anchor = centred ? "middle" : "start";
         // Figures — the scale, the date, the sheet's number — are Plex Mono in the studio direction.
-        const figures = t.dir === "studio" && (c.label === "קנה מידה" || c.label === "תאריך");
+        const figures = t.dir === "studio" && (c.label === "קנה מידה" || c.label === "הודפס");
         return (
           <g key={i}>
             {i > 0 &&

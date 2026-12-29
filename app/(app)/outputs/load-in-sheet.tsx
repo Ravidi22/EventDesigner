@@ -204,13 +204,13 @@ export function LoadInSheet({
         ) : (
           <>
             <p style={{ ...crewNums(t), fontSize: 13 }}>
-              סה״כ {items} פריטים ב־{groups.length} קטגוריות - הפירוט ברשימת הציוד.
+              סה״כ {items === 1 ? "פריט אחד" : `${items} פריטים`} {groups.length === 1 ? "בקטגוריה אחת" : `ב־${groups.length} קטגוריות`} - הפירוט ברשימת הציוד.
             </p>
             <ul className="mt-1.5 grid grid-cols-2 gap-x-8" style={{ fontSize: 13 }}>
               {groups.map((g) => (
                 <li key={g.categoryId} className="flex items-baseline justify-between gap-4 py-1" style={{ borderBottom: rowLine }}>
                   <span>{g.label}</span>
-                  <span style={{ ...crewNums(t), color: t.soft }}>{g.rows.length} שורות</span>
+                  <span style={{ ...crewNums(t), color: t.soft }}>{g.rows.length === 1 ? "שורה אחת" : `${g.rows.length} שורות`}</span>
                 </li>
               ))}
             </ul>

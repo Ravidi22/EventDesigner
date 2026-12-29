@@ -348,7 +348,7 @@ function QuoteStage({ owner }: { owner: boolean }) {
 /** The drawing stages get the same white sheet the rest of the app's content sits on, clipped to
  *  the radius the chrome above and below it already uses. */
 function CanvasCard({ children }: { children: ReactNode }) {
-  return <div className="h-full overflow-hidden rounded-lg bg-surface shadow-card print:h-auto print:overflow-visible print:rounded-none print:shadow-none">{children}</div>;
+  return <div className="h-full overflow-hidden rounded-lg bg-surface shadow-card print:h-auto print:overflow-visible print:rounded-none print:bg-transparent print:shadow-none">{children}</div>;
 }
 
 function Stepper({

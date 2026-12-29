@@ -150,7 +150,7 @@ export function PackingList({
     <div className="flex flex-col" style={{ ...crewBody(t), gap: 28 * t.k }}>
       {venueDenied && <VenueAccessNotice tone="measure" className="no-print" />}
       <p style={{ ...crewNums(t), fontSize: 13, color: t.soft, textAlign: t.dir === "stationery" ? "center" : undefined }}>
-        סה״כ {total} פריטים (כולל רזרבה)
+        סה״כ {total === 1 ? "פריט אחד" : `${total} פריטים`} (כולל רזרבה)
       </p>
       {groups.map((g, gi) => (
         <CrewSection key={g.categoryId} t={t} n={gi + 1} title={g.label}>
@@ -240,7 +240,7 @@ export function PackingList({
                         onChange={(v) => setSpare(r.variantId, v)}
                         placeholder="0"
                         aria-label={`רזרבה עבור ${r.label}`}
-                        className="w-14 print:border-transparent"
+                        className="w-14 print:border-transparent print:bg-transparent"
                       />
                       )}
                     </td>

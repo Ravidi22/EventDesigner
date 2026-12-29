@@ -162,9 +162,10 @@ export function DocumentView({ view, settings, venueName }: { view: View; settin
   const statusWord = dead ? STATUS_LABEL[doc.status] : doc.status === "sent" ? "נשלח" : doc.originalAt ? "מקור הופק" : fiscal ? "טרם נמסר" : "הופק";
 
   return (
-    <div className={`flex w-full flex-col items-center gap-5 ${PAGE_GUTTER}`}>
-      {/* Browser print of ONE A4 box, margins owned by the page itself, like the quote. */}
-      <style>{`@media print { @page { size: A4 portrait; margin: 0; } }`}</style>
+    <div className={`flex w-full flex-col items-center gap-5 print:block print:p-0 ${PAGE_GUTTER}`}>
+      {/* Browser print of ONE A4 box, margins owned by the page itself, like the quote. White on paper:
+          an iPhone keeps margins of its own round the box, and its ivory stopped short of the page (EVE-222). */}
+      <style>{`@media print { @page { size: A4 portrait; margin: 0; } .quote-page { background: #fff !important; } }`}</style>
 
       <div className="no-print w-full space-y-3 rounded-md border border-border bg-surface px-5 py-4 shadow-floating" style={{ maxWidth: "210mm" }}>
         <div className="flex flex-wrap items-center justify-between gap-3">
