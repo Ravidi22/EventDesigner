@@ -29,9 +29,8 @@ export type Coverage<Tool extends string = ToolName> =
   | { why: Reason; note: string }
   | { gap: string; note?: string };
 
-/** The round that builds the missing tools (§13, 3). PLACEHOLDER: it has no Jira key of its own yet, so
- *  its rows carry this round's. Change it here and every row follows. */
-const NEXT_ROUND = "EVE-211";
+/** The round that builds the missing tools (§13, 3). Every gap row carries its Jira key. */
+const NEXT_ROUND = "EVE-224";
 
 /** How many gaps there may be, `missing` parts included. Lower it as they close; raise it only in a PR
  *  that says why. */
