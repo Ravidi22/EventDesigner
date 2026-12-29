@@ -5,7 +5,7 @@ description: Use when a UI or 3D behaviour of this app is in doubt and reading c
 
 # Seeing the app in headless Chrome
 
-There is no Playwright in the repo and usually no browser tool in the session, but the machine has Chrome (`C:\Program Files\Google\Chrome\Application\chrome.exe`). One headless run settles questions that hours of code reading cannot. Ravid judges 3D work against photographs, so a screenshot is the evidence he wants.
+For looking at the app by hand; the flows CI repeats are in `e2e/` (docs/runbooks/browser-tests.md). There is usually no browser tool in the session, but the machine has Chrome (`C:\Program Files\Google\Chrome\Application\chrome.exe`). One headless run settles questions that hours of code reading cannot. Ravid judges 3D work against photographs, so a screenshot is the evidence he wants.
 
 ## Setup (in the scratchpad, never the repo)
 

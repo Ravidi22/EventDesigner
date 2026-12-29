@@ -42,7 +42,7 @@ export function ViewOnlyProvider({ viewing, children }: { viewing: boolean; chil
     <ViewOnlyContext.Provider value={value}>
       {children}
       {viewing && (
-        <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center">
+        <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 max-md:bottom-[calc(5.25rem+env(safe-area-inset-bottom))] flex justify-center">
           {toast && <p className="rounded-pill bg-ink px-5 py-2.5 text-sm font-semibold text-surface shadow-floating">{VIEW_ONLY}</p>}
         </div>
       )}

@@ -24,7 +24,6 @@ async function main() {
   const { db } = await import("@/lib/db");
   const { billingDocuments, events, organizationClosures } = await import("@/lib/db/schema");
   const { fileDriver } = await import("@/lib/files/driver");
-  const { readLocalFile } = await import("@/lib/files/driver-local");
 
   const [closure] = await db().select().from(organizationClosures).where(eq(organizationClosures.organizationId, org));
   if (!closure?.erasedAt) throw new Error("not an erased business");
@@ -46,8 +45,7 @@ async function main() {
   const driver = fileDriver();
   for (const key of [closure.issuer?.logoKey, closure.issuer?.signatureKey]) {
     if (!key) continue;
-    const bytes =
-      driver.name === "local" ? await readLocalFile(key) : Buffer.from(await (await fetch(driver.publicUrl(key))).arrayBuffer());
+    const bytes = await driver.read(key);
     if (bytes) writeFileSync(join(out, key.split("/").pop()!), bytes);
   }
   console.log(`${docs.length} documents of ${closure.name} written to ${out}`);
