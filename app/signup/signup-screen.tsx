@@ -28,6 +28,12 @@ function returnedError(code: string | null): string | null {
   // A session refused: the address holds an invitation never accepted (lib/auth/auth.ts).
   if (code.includes("session")) return "הכתובת הזו הוזמנה לסטודיו. הצטרפו דרך קישור ההזמנה שקיבלתם.";
   if (code.includes("email") && code.includes("verif")) return "Google לא אימת את כתובת האימייל של החשבון הזה.";
+  // The address already has an account Google may not be joined to: a password account that never
+  // confirmed its address, or an invitation nobody accepted yet (Better Auth gives one code for both).
+  // Only someone Google has just signed in as that address is sent back with it, and sign-up is where
+  // "this email is taken" may be said (signUp in lib/auth/actions.ts).
+  if (code === "account_not_linked")
+    return "כבר קיים חשבון עם האימייל הזה. התחברו עם האימייל והסיסמה, או הצטרפו דרך קישור ההזמנה אם קיבלתם הזמנה.";
   return "ההרשמה עם Google נכשלה. נסו שוב.";
 }
 

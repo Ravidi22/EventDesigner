@@ -76,6 +76,7 @@ export function LoadInSheet({
 
   const groups = packingList(doc, itemLookup, undefined, (t) => chairOf(t, defaultChair()));
   const items = groups.reduce((s, g) => s + g.rows.reduce((n, r) => (r.unit === "unit" ? n + r.quantity : n), 0), 0);
+  const ties = groups.reduce((s, g) => s + g.rows.reduce((n, r) => n + (r.ties ?? 0), 0), 0);
   const place = [venueName, zonesLabelOf(event)].filter(Boolean).join(" · ");
   // Every client and every contact (lib/events/people.ts) with a phone to reach them on the day — a
   // contact named by its role. Never a ת.ז: this is the crew's sheet.
@@ -204,7 +205,7 @@ export function LoadInSheet({
         ) : (
           <>
             <p style={{ ...crewNums(t), fontSize: 13 }}>
-              סה״כ {items === 1 ? "פריט אחד" : `${items} פריטים`} {groups.length === 1 ? "בקטגוריה אחת" : `ב־${groups.length} קטגוריות`} - הפירוט ברשימת הציוד.
+              סה״כ {items === 1 ? "פריט אחד" : `${items} פריטים`} {groups.length === 1 ? "בקטגוריה אחת" : `ב־${groups.length} קטגוריות`} - הפירוט ברשימת הציוד.{ties > 0 ? ` קשירות לווילונות: ${ties}.` : ""}
             </p>
             <ul className="mt-1.5 grid grid-cols-2 gap-x-8" style={{ fontSize: 13 }}>
               {groups.map((g) => (

@@ -392,7 +392,9 @@ export function SheetFrame({
 
       <TitleBlock t={t} cells={laidCells} top={titleTop} left={left} right={right} />
 
-      {/* The foot line, in the paper margin under the border: when it was printed, and by what. */}
+      {/* The foot line, in the paper margin under the border: when it was printed, and by what. In
+          stationery the two meet at the page's middle: the date runs to its right, so "Eve." must END
+          on the left of it - started there, it was printed over the date (EVE-221). */}
       {marginMm >= 9 && (
         <g>
           <text
@@ -407,10 +409,10 @@ export function SheetFrame({
             {`הופק ב־${date}`}
           </text>
           <text
-            x={t.dir === "stationery" ? paper.widthMm / 2 + 3 : left}
+            x={t.dir === "stationery" ? paper.widthMm / 2 - 1 : left}
             y={paper.heightMm - marginMm + 5}
             direction="ltr"
-            textAnchor="start"
+            textAnchor={t.dir === "stationery" ? "end" : "start"}
             fontSize={3}
             fontWeight={900}
             style={{ fontFamily: "var(--font-wordmark)" }}

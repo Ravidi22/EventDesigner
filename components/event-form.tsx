@@ -47,6 +47,7 @@ export function EventForm({
   submitLabel,
   offerSketch: sketchWanted = true,
   defaultDate,
+  titleId,
 }: {
   /** False in the meeting frame, whose סקיצת פתיחה stage is where a saved sketch is picked. */
   offerSketch?: boolean;
@@ -66,6 +67,8 @@ export function EventForm({
   submitLabel?: string;
   /** Create only: the day the event starts on — the calendar's "אירוע חדש בתאריך הזה". */
   defaultDate?: string;
+  /** The heading's id, for the dialog frame to be named by. */
+  titleId?: string;
 }) {
   const flow = useMeetingFlow();
   const [venues, setVenues] = useState<Venue[]>([]);
@@ -329,6 +332,7 @@ export function EventForm({
       <ModalHeader
         tile={<Sparkles className="h-[18px] w-[18px]" strokeWidth={1.75} />}
         title={event ? "פרטי האירוע" : "אירוע חדש"}
+        titleId={titleId}
         facts={facts || undefined}
         onClose={onCancel}
       />

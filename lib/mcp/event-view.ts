@@ -299,6 +299,7 @@ export function packingView(groups: readonly PackGroup[]) {
       ...(r.breakdown?.length ? { breakdown: r.breakdown } : {}),
       ...(r.parts?.length ? { parts: r.parts } : {}),
       ...(r.settingSpare ? { spare: r.settingSpare } : {}),
+      ...(r.ties ? { ties: r.ties } : {}),
     })),
   }));
 }

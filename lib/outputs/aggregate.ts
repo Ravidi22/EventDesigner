@@ -8,6 +8,8 @@ import { splitComposites } from "../design-document/composites";
 import type { Composition } from "@/lib/catalog/types";
 import { compositeParts } from "./composites";
 import { settingTotals } from "@/lib/design-document/setting-count";
+import { curtainTieOf, tiesCount } from "@/lib/studio/curtain-tie";
+import { ROD_CATEGORY } from "@/lib/studio/rail";
 
 export interface ItemInfo {
   productName: string;
@@ -46,6 +48,10 @@ export interface PackRow {
   /** The place settings' own spare of this row (EVE-132: their spare %, rounded up per ring) —
    *  printed beside the count as "+N רזרבה" and loaded with it; the typed רזרבה comes on top. */
   settingSpare?: number;
+  /** How many ties hold this row's curtains on their rods (lib/studio/curtain-tie.ts, spec 2026-12-25
+   *  DECIDE 10b) — printed "+N קשירות". A field of its own, never `derived`: the spare maths scales
+   *  that, and a tie is not a consumable. Never quoted. */
+  ties?: number;
   /** The copies of this row placed at measures of their own (EVE-177, lib/design-document/placed-size.ts
    *  ownMeasureWords — "גובה 140 ס״מ", "⁦240×90⁩ ס״מ"), how many copies at each: printed under the
    *  row as "מתוכם". Still the same row, counted in `quantity` with the rest. */
@@ -98,6 +104,13 @@ export function packingList(
   // Every place setting's studio pieces, seats × each, beside the chairs — never the venue's.
   const settings = settingTotals(split.rest);
   for (const [v, n] of settings.pieces) totals.set(v, (totals.get(v) ?? 0) + n);
+  // Ties on the hired curtains (only on a rod, only on cloth — curtainTieOf): one, or two for both
+  // sides, per copy. The venue's curtains are never packed, so neither are their ties.
+  const ties = new Map<string, number>();
+  for (const p of split.rest.placements) {
+    const tie = curtainTieOf(p, p.rail, lookup(p.variantId)?.categoryId === ROD_CATEGORY);
+    if (tie) ties.set(p.variantId, (ties.get(p.variantId) ?? 0) + tiesCount(tie) * Math.max(1, p.quantity));
+  }
   // The copies at measures of their own, by row and by what they measure — counted in copies.
   const own = new Map<string, Map<string, number>>();
   if (ownOf) {
@@ -161,7 +174,8 @@ export function packingList(
     const info = lookup(variantId);
     if (!info) continue;
     const spare = settings.spares.get(variantId);
-    const row: PackRow = { variantId, label: info.variantLabel, quantity, unit: info.priceUnit ?? "unit", ...(spare ? { settingSpare: spare } : {}) };
+    const tied = ties.get(variantId);
+    const row: PackRow = { variantId, label: info.variantLabel, quantity, unit: info.priceUnit ?? "unit", ...(spare ? { settingSpare: spare } : {}), ...(tied ? { ties: tied } : {}) };
     const mine = own.get(variantId);
     if (mine) row.own = [...mine].map(([label, n]) => ({ label, quantity: n })).sort((a, b) => a.label.localeCompare(b.label, "he"));
     if (info.armsMultiplier) {

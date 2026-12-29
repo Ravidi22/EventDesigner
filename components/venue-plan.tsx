@@ -10,7 +10,9 @@ import { featureFootprint, isWindow, nodeMap, plantSpecies, surfaceMaterial, wal
 import { ItemSymbol } from "@/components/item-symbol";
 import { VenueItemGlyph, itemHasPicture } from "@/components/venue-item";
 import { VenueTableGlyph } from "@/components/venue-table";
-import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainEnds, curtainGaps, curtainPieces, type CurtainEnds, type CurtainGap, type CurtainPiece } from "@/lib/venues/curtain";
+import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainEnds, curtainGaps, curtainPieces, curtainRail, type CurtainEnds, type CurtainGap, type CurtainPiece } from "@/lib/venues/curtain";
+import { curtainTieOf } from "@/lib/studio/curtain-tie";
+import type { RailOver } from "@/lib/studio/rail";
 import { ledColour, ledEnds, ledPieces } from "@/lib/venues/led";
 import { LedLine } from "@/components/led-glyph";
 import { CurtainCloth } from "@/components/curtain-cloth";
@@ -840,8 +842,12 @@ export function StructureFeatures({
   onCurtainEnd,
   interactive,
   minSizeMm,
+  over,
 }: {
   structure: VenueStructure;
+  /** What stands round and over a curtain's rod (lib/studio/rail.ts railOver) — whether a wall reaches
+   *  it, what a hung one hangs from. Absent = every wall holds it and every hanger is drawn. */
+  over?: RailOver;
   /** The least a resize grip leaves a feature, mm (default MIN_FEATURE_MM, 200). The catalog's
    *  elevation view draws thin boxes — a 4 cm shelf — and passes its own, smaller floor. */
   minSizeMm?: number;
@@ -912,11 +918,11 @@ export function StructureFeatures({
   // Every curtain in the pieces its wall's doors leave it — once per structure, not per frame.
   const piecesOf = useMemo(() => {
     const m = new Map<string, CurtainPiece[]>();
-    for (const f of structure.features) if (f.kind === "curtain") m.set(f.id, curtainPieces(structure, f));
+    for (const f of structure.features) if (f.kind === "curtain") m.set(f.id, curtainPieces(structure, f, over));
     // …and every LED strip in the lines its rail resolves to (lib/venues/led.ts), the same way.
     for (const f of structure.features) if (f.kind === "led") m.set(f.id, ledPieces(structure, f));
     return m;
-  }, [structure]);
+  }, [structure, over]);
   // …and the gaps at its openings, where a header or a tied curtain still runs over the door.
   const gapsOf = useMemo(() => {
     const m = new Map<string, CurtainGap[]>();
@@ -952,6 +958,7 @@ export function StructureFeatures({
             selected={selected}
             labelPx={wantsLabel(f) ? labelPx : undefined}
             mm={selected ? mm : undefined}
+            tieLabelMm={f.kind === "curtain" && curtainTieOf(f.curtain, curtainRail(f)) ? mm(TIE_LABEL_PX) : undefined}
             onSelect={onSelect && stable.onSelect}
             onMove={onMove && stable.onMove}
             onResize={onResize && stable.onResize}
@@ -1057,6 +1064,9 @@ type FeatureHandlers = {
 };
 
 const unscaled = (px: number) => px;
+/** A tied curtain's "קשור 1.20", on screen — sized by the live zoom like the names (an unselected
+ *  feature's own `mm` is unscaled: read through it, the label was 11 mm tall and nobody saw it). */
+const TIE_LABEL_PX = 11;
 
 /** One fixed feature. Memoised on plain props — see StructureFeatures. `mm` is supplied only to a
  *  selected feature (its handles are the only thing sized by the live zoom besides the label, which
@@ -1065,6 +1075,7 @@ const FeatureNode = memo(function FeatureNode({
   f,
   selected,
   labelPx,
+  tieLabelMm,
   mm = unscaled,
   onSelect,
   onMove: onMoveProp,
@@ -1080,7 +1091,7 @@ const FeatureNode = memo(function FeatureNode({
   clientToMm,
   onContextMenu,
   minSizeMm,
-}: FeatureHandlers & { f: StructureFeature; minSizeMm?: number; selected: boolean; labelPx?: number; mm?: (px: number) => number; activeEdgeItem?: string | null; wallDistance?: WallDistance; pieces?: CurtainPiece[]; gaps?: CurtainGap[]; ends?: CurtainEnds }) {
+}: FeatureHandlers & { f: StructureFeature; minSizeMm?: number; selected: boolean; labelPx?: number; tieLabelMm?: number; mm?: (px: number) => number; activeEdgeItem?: string | null; wallDistance?: WallDistance; pieces?: CurtainPiece[]; gaps?: CurtainGap[]; ends?: CurtainEnds }) {
         // A locked feature (StructureFeature.locked) keeps its click and its right-click — that is how
         // it gets unlocked — and loses every gesture that would change it. The GROUND does one more
         // thing: a surface moves only once it is already selected. It is the biggest thing on the
@@ -1233,6 +1244,10 @@ const FeatureNode = memo(function FeatureNode({
                       ink={isDark(f.style?.fill ?? CURTAIN_FILL) ? "#ffffff" : "var(--color-item-ink)"}
                       opacity={isDark(f.style?.fill ?? CURTAIN_FILL) ? 0.45 : 0.35}
                       style={f.curtain?.style}
+                      tie={curtainTieOf(f.curtain, curtainRail(f))}
+                      tieLabelMm={tieLabelMm}
+                      dropMm={f.curtain?.dropMm}
+                      turnDeg={f.rotationDeg}
                     />
                     <FootprintShape footprint={featureFootprint(f)} fill="transparent" stroke={selected ? "var(--color-accent)" : "none"} strokeWidth={selected ? 2 : 0} strokeDasharray={selected ? "4 3" : undefined} vectorEffect="non-scaling-stroke" />
                   </>
