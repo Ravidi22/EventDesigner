@@ -3993,18 +3993,24 @@ function cabaretOpenShade(b: ItemBuild, R: number, H: number, chainMm: number | 
   // filled"): the dome's cloth runs down INTO each scallop — its hem row follows the scallop's curve
   // (dip, as the piping), so no gap shows between the cloth and the piped edge; and the fringe hangs
   // from that wavy hem, its own foot cut in the same waves.
-  // Third try (Ravid: "more small waves"): twice as many scallops as ribs, each half as wide and
-  // shallower — every rib still lands on a peak, between two scallops.
-  const nRibs = spec.ribs?.count ?? 8;
-  const nWaves = nRibs * 2;
+  // Third try (Ravid: "more small waves"): twice the row's rib count in scallops (16), each smaller
+  // and shallower. Fourth (Ravid: "each wave is a piece with his line to the top"): the shade is
+  // sewn from as many panels as waves — a rib runs from every peak up to the collar, so each panel
+  // ends in exactly one scallop, and the cloth is drawn in a little at each seam so the panels read.
+  const nWaves = (spec.ribs?.count ?? 8) * 2;
   const DIP = 16;
   const dipAt = (t: number) => Math.abs(Math.sin(t * Math.PI * nWaves)) * DIP;
+  // How far the cloth is drawn in at a seam (0 mid-panel), easing out to nothing at the collar.
+  const PINCH = 0.025;
+  const pinchW = [1, 1, 0.6, 0];
+  const pinchAt = (t: number, k: number) => 1 - PINCH * pinchW[k] * (1 - Math.abs(Math.sin(t * Math.PI * nWaves)));
   const cols = nWaves * 12;
   const domeRows: Vec3[][] = prof.map((q, k) =>
     Array.from({ length: cols + 1 }, (_, i) => {
       const t = i / cols;
       const a = t * Math.PI * 2;
-      return vec3(q.r * Math.cos(a), q.r * Math.sin(a), domeZ + q.z - (k === 0 ? dipAt(t) : 0));
+      const r = q.r * pinchAt(t, k);
+      return vec3(r * Math.cos(a), r * Math.sin(a), domeZ + q.z - (k === 0 ? dipAt(t) : 0));
     }),
   );
   b.parts.push(tagged("globes", { shape: "sheet", rows: domeRows, at: vec3(0, 0, 0), material: mainM }));
@@ -4012,14 +4018,15 @@ function cabaretOpenShade(b: ItemBuild, R: number, H: number, chainMm: number | 
   b.parts.push(tagged("globes", lathe([{ r: R * 0.45, z: 0 }, { r: colR, z: 4 }, { r: colR, z: collarH }], vec3(0, 0, domeZ + domeH), mainM, { segments: 32 })));
   // The braided cord where the collar meets the dome.
   b.parts.push(tagged("frame", torus(R * 0.45, 5, vec3(0, 0, domeZ + domeH), pipeM, { segments: 32 })));
-  for (let i = 0; i < nRibs; i++) {
-    const a = rad(i * (360 / nRibs));
-    b.parts.push(tagged("frame", tubePart(prof.map((q) => vec3((q.r + 3) * Math.cos(a), (q.r + 3) * Math.sin(a), domeZ + q.z)), 4, vec3(0, 0, 0), pipeM, { radialSegments: 5, tubularSegments: 10 })));
+  for (let i = 0; i < nWaves; i++) {
+    const a = rad(i * (360 / nWaves));
+    b.parts.push(tagged("frame", tubePart(prof.map((q, k) => vec3((q.r * (1 - PINCH * pinchW[k]) + 3) * Math.cos(a), (q.r * (1 - PINCH * pinchW[k]) + 3) * Math.sin(a), domeZ + q.z)), 4, vec3(0, 0, 0), pipeM, { radialSegments: 5, tubularSegments: 10 })));
   }
   const scPts: Vec3[] = [];
   for (let i = 0; i <= nWaves * 6; i++) {
     const a = (i / (nWaves * 6)) * Math.PI * 2;
-    scPts.push(vec3((R + 3) * Math.cos(a), (R + 3) * Math.sin(a), domeZ - dipAt(i / (nWaves * 6))));
+    const rr = R * pinchAt(i / (nWaves * 6), 0) + 3;
+    scPts.push(vec3(rr * Math.cos(a), rr * Math.sin(a), domeZ - dipAt(i / (nWaves * 6))));
   }
   b.parts.push(tagged("frame", tubePart(scPts, 4.5, vec3(0, 0, 0), pipeM, { closed: true, radialSegments: 5, tubularSegments: 96 })));
   // The fringe: a pleated curtain (10 mm pleats, 4 mm deep, as the ribbon it replaces) hung from the
@@ -4031,7 +4038,7 @@ function cabaretOpenShade(b: ItemBuild, R: number, H: number, chainMm: number | 
     Array.from({ length: fCols + 1 }, (_, i) => {
       const t = i / fCols;
       const a = t * Math.PI * 2;
-      const rr = R * 0.98 + 4 * Math.sin(((t * 2 * Math.PI * R) / 10) * Math.PI * 2);
+      const rr = R * 0.965 + 4 * Math.sin(((t * 2 * Math.PI * R) / 10) * Math.PI * 2);
       return vec3(rr * Math.cos(a), rr * Math.sin(a), domeZ + 2 - dipAt(t) - drop);
     });
   b.parts.push(tagged("globes", { shape: "sheet", rows: [fringeRow(0), fringeRow(fringeLen + 2)], at: vec3(0, 0, 0), material: fringeM }));
