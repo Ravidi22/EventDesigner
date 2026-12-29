@@ -13,6 +13,7 @@ import { TERMS_REQUIRED } from "@/lib/legal/acceptance";
 import { legalPublished } from "@/lib/legal/status";
 import { BotCheck, type BotCheckHandle } from "@/components/bot-check";
 import { BOT_CHECK_WAITING } from "@/lib/bot-check/rules";
+import { BUSINESS_PARAM, businessFrom, type BusinessChoice } from "@/lib/auth/kinds";
 import { ACCOUNT_DISABLED_CODE, ACCOUNT_DISABLED_LINE } from "@/lib/auth/disabled";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -29,6 +30,14 @@ function returnedError(code: string | null): string | null {
   if (code.includes("email") && code.includes("verif")) return "Google לא אימת את כתובת האימייל של החשבון הזה.";
   return "ההרשמה עם Google נכשלה. נסו שוב.";
 }
+
+/** The form's name once the page that led here said which business it is (EVE-32); a visitor who came
+ *  straight to /signup reads the studio's. The business itself is still chosen on /welcome. */
+const TITLE: Record<BusinessChoice, string> = {
+  designer: "פתיחת חשבון סטודיו",
+  venue: "פתיחת חשבון אולם",
+  supplier: "פתיחת חשבון ספק",
+};
 
 // Opening a studio account: a person, three fields. The business itself (its name, its phone, the
 // organisation and its base catalog) is set up on /welcome right after — so this form stays the
@@ -49,6 +58,7 @@ export function SignupScreen({
 }) {
   const router = useRouter();
   const params = useSearchParams();
+  const business = businessFrom(params.get(BUSINESS_PARAM));
   const [name, setName] = useState("");
   // A hall's invitation email links here with the invited address (EVE-45): signing up with THAT
   // address is what adopts the invitation, so it starts filled in. Only a well-formed address is taken.
@@ -90,7 +100,7 @@ export function SignupScreen({
 
     setBusy(true);
     try {
-      const result = await signUp({ name, email, password, remember, acceptTerms, botToken: botToken ?? undefined });
+      const result = await signUp({ name, email, password, remember, acceptTerms, botToken: botToken ?? undefined, business });
       if (result.error) {
         if (result.field) setErrors({ [result.field]: result.error });
         else setFormError(result.error);
@@ -120,7 +130,7 @@ export function SignupScreen({
     setFormError(null);
     setBusyGoogle(true);
     try {
-      const result = await startGoogleSignUp();
+      const result = await startGoogleSignUp({ business });
       if ("error" in result) {
         setFormError(result.error);
         setBusyGoogle(false);
@@ -156,7 +166,7 @@ export function SignupScreen({
 
   return (
     <AuthShell
-      title="פתיחת חשבון סטודיו"
+      title={TITLE[business ?? "designer"]}
       long
       film="chandelier"
       lede={early ? "Eve בהרצה ונפתחת בהדרגה. שלושה פרטים, מספרים לנו על העסק, ונעדכן כשהחשבון ייפתח." : "שלושה פרטים, ובשלב הבא מספרים לנו על העסק."}

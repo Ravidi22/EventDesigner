@@ -15,7 +15,11 @@ paths:
   - "lib/event-film/**"
   - "components/auth-shell.tsx"
   - "components/landing-film.tsx"
+  - "components/item-shelf.tsx"
   - "scripts/event-film/**"
+  - "app/page.tsx"
+  - "lib/marketing/**"
+  - "components/marketing/**"
 ---
 
 # First run and help
@@ -53,4 +57,9 @@ What a business meets on its first days (EVE-37, EVE-38). Long form: docs/decisi
   - It stops drawing when nothing moves, and never blocks the form. Reduced motion: the finished picture. No WebGL2, a lost context, a missing file: the photograph.
   - The first steps' hall follows the COUNT of steps done (`levelFor`), not which: four pictures, the last one lit while one step is left, because the card leaves with the last step.
   - A new event: bake with scripts/event-film/bake.py, a folder beside `events/01`, a line in `events/index.ts`. Event 01 stays first and opens every second visit (rotation.ts).
+- **The landing page names four audiences, and a button remembers its business (2026-12-28, EVE-32/46).**
+  - The sign-up buttons: lib/marketing/audiences.ts; questions: faq.ts. A claim there is something the app does TODAY; no price, customer or promise. EARLY wording comes from `signUpOf`.
+  - `?business=` goes /signup → /welcome and only picks the card that opens. Read it through `businessFrom`; it grants nothing (`check:business-param`).
+  - The page is as wide as the window: every section on `--gutter`, pictures to an edge or off it, type that grows (`landHead`, `landLead`, `landCta`). No centred column, no row of cards, no icon grid (Ravid).
+  - Pictures in public/landing are the app on invented data: a screen in a day/night pair, a printed sheet once (`Shot`). The contact line is `SUPPORT_EMAIL` or nothing.
 - Checks: `check:event-film`, `check:theme` (`.film-card`), `check:onboarding`, `check:help`, `db:verify:onboarding`.
