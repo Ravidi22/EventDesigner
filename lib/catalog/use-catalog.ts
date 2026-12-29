@@ -32,7 +32,8 @@ export interface CatalogHandle {
    *  the reason it did not take. */
   saveStock: (productId: string, stockQty: number | null) => Promise<true | string>;
   remove: (id: string) => Promise<{ archived: boolean }>;
-  importMany: (list: Product[]) => Promise<void>;
+  /** Whether the rows were stored: false leaves the reason on `error`. */
+  importMany: (list: Product[]) => Promise<boolean>;
   reload: () => Promise<void>;
   /** Give the studio the stage tool's decks, stairs and skirt, if it has none (installStageBasics). */
   installStageBasics: () => Promise<Product[] | null>;
@@ -190,8 +191,10 @@ export function useCatalog(initial?: Product[] | Promise<Product[]>): CatalogHan
     async (list: Product[]) => {
       try {
         adopt(await importProducts(list));
+        return true;
       } catch {
-        setError("הייבוא נכשל");
+        setError("הייבוא נכשל - לא נוסף אף פריט. נסו שוב.");
+        return false;
       }
     },
     [adopt],

@@ -167,6 +167,7 @@ const COPY: [string, string][] = [
   ["components/sample-row.tsx", copyOf("components/sample-row.tsx")],
   ["components/two-step-nudge.tsx", copyOf("components/two-step-nudge.tsx")],
   ["app/(app)/dashboard/quiet-diary.tsx", copyOf("app/(app)/dashboard/quiet-diary.tsx")],
+  ["app/(app)/catalog/first-catalog.tsx", copyOf("app/(app)/catalog/first-catalog.tsx")],
   ["orders-screen.tsx, the line under the first steps", copyOf("app/(app)/orders/orders-screen.tsx", "if (cardStands)", "return (\n      <div className={PAGE_GUTTER}>\n        {notice}\n        <EmptyState")],
 ];
 for (const [where, text] of COPY) {
