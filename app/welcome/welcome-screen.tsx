@@ -49,6 +49,7 @@ export function WelcomeScreen({
   waiting: initialWaiting = null,
   askTerms = false,
   invitedBy = [],
+  asked = null,
 }: {
   name: string;
   held?: boolean;
@@ -57,10 +58,13 @@ export function WelcomeScreen({
   askTerms?: boolean;
   /** The halls whose invitation waits on this address for a studio (EVE-45) — the studio leads. */
   invitedBy?: readonly string[];
+  /** The business the page that led to sign-up was about (EVE-32): its card is the one chosen. An
+   *  invitation still leads, because only a studio can answer it. */
+  asked?: Business | null;
 }) {
   const router = useRouter();
   const [waiting, setWaiting] = useState<WaitingRequest | null>(initialWaiting);
-  const [business, setBusiness] = useState<Business>(invitedBy.length > 0 ? "designer" : BUSINESSES[0]);
+  const [business, setBusiness] = useState<Business>(invitedBy.length > 0 ? "designer" : (asked ?? BUSINESSES[0]));
   const [studioName, setStudioName] = useState("");
   const [phone, setPhone] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});

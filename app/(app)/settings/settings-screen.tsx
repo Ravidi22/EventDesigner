@@ -119,7 +119,7 @@ export function SettingsScreen({
   }
 
   return (
-    <div className={`flex items-start gap-3 ${PAGE_GUTTER}`}>
+    <div className={`flex items-start gap-3 max-md:flex-col max-md:items-stretch ${PAGE_GUTTER}`}>
       <SettingsNav sections={sections} section={section} onGo={go} meta={meta} />
 
       {!value ? (

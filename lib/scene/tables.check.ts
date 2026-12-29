@@ -404,5 +404,19 @@ const isLabel = (n: { kind: string }): n is LabelNode => n.kind === "label";
     assert(marble.texture === "marble" && !marble.image && both.image?.url === pic.url && !both.texture, "…a built-in texture is laid as a rug's is, and a picture wins over it (PR #79 review)");
   }
 
+  // EVE-210: a spread draws EVERY copy in the room, each where the plan lays it, one tag for all.
+  for (const [kind, count] of [["scatter", 16], ["groups", 16], ["line", 3]] as const) {
+    const spreadDoc: DesignDocumentContent = {
+      ...doc,
+      placements: [{ ...onTable("p-spread", "candle", "t1"), quantity: count, spread: { kind } }],
+    };
+    const so = new SceneCollector();
+    tableNodes({ doc: spreadDoc, author: true }, so, () => 0);
+    const copies = so.nodes().filter(isBody).filter((b) => b.tag.id === "p-spread").flatMap((b) => b.instances);
+    const spots = new Set(copies.map((i) => `${Math.round(i.at.x)},${Math.round(i.at.y)}`));
+    assert(spots.size === count, `${kind} ×${count}: every copy is drawn in the room, each in its own place (got ${spots.size} places)`);
+    assert(copies.every((i) => Math.hypot(i.at.x - 5000, i.at.y - 5000) < 900), `${kind}: every copy stands on the top`);
+  }
+
   console.log("scene tables ok");
 }

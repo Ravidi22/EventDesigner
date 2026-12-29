@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth/guard";
-import { ORG_HOME } from "@/lib/auth/kinds";
+import { BUSINESS_PARAM, ORG_HOME, businessFrom } from "@/lib/auth/kinds";
 import { invitedAddress, requestOf, waitlistActive } from "@/lib/access/gate";
 import { acceptedTerms } from "@/lib/auth/new-account";
 import { LEGAL_VERSION, legalPublished } from "@/lib/legal/status";
@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "Welcome" };
 // While the waitlist holds (lib/access/, spec 2026-12-04) the form sends a REQUEST instead, and a
 // person whose request waits sees the waiting card on every visit until an operator approves —
 // approving opens the business, and the next visit lands in it (the redirect below).
-export default async function WelcomePage() {
+export default async function WelcomePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await requireSession();
   if (session.kind !== "studio") redirect("/client");
   if (session.organizationId) redirect(ORG_HOME[session.organizationKind ?? "studio"]);
@@ -30,5 +30,7 @@ export default async function WelcomePage() {
   // A hall named this address the designer of an evening (EVE-45): the form leads with the studio,
   // and says whose invitation waits — opening a hall or a supplier here would leave it unanswered.
   const invitedBy = await waitingLinkInvites(session.email);
-  return <WelcomeScreen name={session.name ?? ""} held={held} waiting={waiting} askTerms={askTerms} invitedBy={invitedBy} />;
+  // The page that led to sign-up said which business it is about (EVE-32).
+  const asked = businessFrom((await searchParams)[BUSINESS_PARAM]);
+  return <WelcomeScreen name={session.name ?? ""} held={held} waiting={waiting} askTerms={askTerms} invitedBy={invitedBy} asked={asked} />;
 }

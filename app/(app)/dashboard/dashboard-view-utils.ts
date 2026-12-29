@@ -132,6 +132,21 @@ export const KIND_CARD_THEME: Record<AppointmentKind, KindTheme> = {
   tasting: { bg: "bg-warn-tint", text: "text-warn-ink", rail: "border-s-warn" },
 };
 
+/** A diary kind's DOT: the saturated rail hue KIND_CARD_THEME draws as a card's 3px edge, as a fill.
+ *  Mirrored rather than derived — the theme holds `border-s-*` classes, and Tailwind only
+ *  generates a class it can read whole in the source. Keep the two tables in step. */
+export const KIND_DOT: Record<AppointmentKind, string> = {
+  consultation: "bg-accent",
+  followup: "bg-accent-deep",
+  walkthrough: "bg-success",
+  constraint: "bg-alert",
+  vacation: "bg-warn",
+  supply: "bg-magenta",
+  personal: "bg-blush-ink",
+  other: "bg-faint",
+  tasting: "bg-warn",
+};
+
 // The glyph half of the same answer. An event card always wears ✦ (Sparkles), which no kind here
 // may take, so this is also what separates a diary card from an event at a glance — and it is what keeps the eight kinds
 // apart for anyone reading the grid without color, which is the whole point of not leaning on hue

@@ -53,6 +53,7 @@ export function VenueSwitcher({
   venues,
   activeId,
   collapsed = false,
+  inline = false,
   onSelect,
   onAdd,
   onRename,
@@ -64,6 +65,9 @@ export function VenueSwitcher({
   /** Null on a studio with no venues yet — the switcher shows its own empty state. */
   activeId: string | null;
   collapsed?: boolean;
+  /** The list opens in the flow, under the trigger, not over what follows: in the phone's sheet
+   *  (components/phone-tabs.tsx), whose own edge would cut it. */
+  inline?: boolean;
   onSelect: (id: string) => void;
   onAdd: () => void;
   onRename: (id: string, name: string) => Promise<void>;
@@ -186,7 +190,7 @@ export function VenueSwitcher({
   };
 
   return (
-    <div ref={rootRef} className={"relative mb-6 " + (collapsed ? "px-0" : "px-2")}>
+    <div ref={rootRef} className={"relative " + (inline ? "mb-2" : collapsed ? "mb-6 px-0" : "mb-6 px-2")}>
       <button
         type="button"
         aria-haspopup="listbox"
@@ -225,8 +229,9 @@ export function VenueSwitcher({
           className={
             // z-40: above the sidebar's own floating collapse toggle (app-shell.tsx, z-30) — an open
             // menu is focused, active UI and must never render underneath a piece of persistent chrome.
-            "absolute top-[calc(100%+6px)] z-40 w-max min-w-[14rem] overflow-hidden rounded-md border border-border bg-surface p-1 shadow-lifted " +
-            (collapsed ? "start-0" : "start-0 w-full")
+            (inline ? "mt-1.5 " : "absolute start-0 top-[calc(100%+6px)] z-40 w-max min-w-[14rem] shadow-lifted ") +
+            "overflow-hidden rounded-md border border-border bg-surface p-1" +
+            (collapsed ? "" : " w-full")
           }
         >
           {venues.map((v) => {
