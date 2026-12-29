@@ -1,5 +1,5 @@
 // npm run check:sheet-file — a sheet's file is dropped when the page changed under it.
-import { makeSheetFile, SheetFileStopped } from "./sheet-file";
+import { makeSheetFile, pagesKey, SheetFileStopped } from "./sheet-file";
 
 const ok = (cond: boolean, m: string) => {
   if (!cond) throw new Error(`FAIL: ${m}`);
@@ -23,6 +23,14 @@ async function run(at: { record?: () => void; build?: () => void; pages?: string
   return { got, built };
 }
 type Change = () => void;
+
+ok(pagesKey(["packing", { b: 2, a: 1 }]) === pagesKey(["packing", { a: 1, b: 2 }]), "the same reserves in another order are the same page");
+ok(pagesKey([{ a: 1, b: 2 }]) !== pagesKey([{ a: 2, b: 1 }]), "a reserve moved to another row is a change");
+ok(pagesKey([{ a: 1 }]) !== pagesKey([{ a: 1, b: 1 }]), "a reserve added is a change");
+ok(pagesKey([["x", "y"]]) !== pagesKey([["y", "x"]]), "pages in another order are a change");
+ok(pagesKey([{ crew: [{ name: "n", phone: "1" }] }]) === pagesKey([{ crew: [{ phone: "1", name: "n" }] }]), "order is ignored at any depth");
+ok(pagesKey([null]) !== pagesKey([1200]), "a railing rule that arrives late is a change");
+ok(pagesKey([undefined]) !== pagesKey(["hall"]), "a venue's name that arrives late is a change");
 
 void (async () => {
   const log = console.error;
