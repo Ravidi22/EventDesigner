@@ -30,8 +30,9 @@ import {
   venues,
 } from "@/lib/db/schema";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
-import { diffDocuments, mergeChanges, rebaseDraft } from "@/lib/design-document/delta";
+import { diffDocuments, mergeChanges, rebaseDraft, withoutTypedSeated } from "@/lib/design-document/delta";
 import { dropStrayReserve } from "@/lib/design-document/groups";
+import { hasGuestList } from "@/lib/seating/reads";
 import { notify, studioRecipients } from "@/lib/notifications/write";
 import { catalogOf, clientCatalog, designerDocument, eventGeometry, studioContact, variantIdsOf } from "./reads";
 import { clientSceneFor } from "@/lib/scene/reads";
@@ -296,9 +297,10 @@ function assertContent(value: unknown): asserts value is DesignDocumentContent {
  * or place setting names anything the base drawing does not already use (a client copies a dressed table; they never
  * pick a centrepiece). The merge then copies only the fields of the aspects it applies.
  */
-function sanitize(base: DesignDocumentContent, raw: DesignDocumentContent, tableVariants: Set<string>): DesignDocumentContent {
+function sanitize(base: DesignDocumentContent, raw: DesignDocumentContent, tableVariants: Set<string>, listed: boolean): DesignDocumentContent {
   // A `reserve` flag without `unnumbered` names nothing (isReserveTable): it is not carried in.
-  const sent = dropStrayReserve(raw);
+  // With a guest list, how many sit at a table is the list's (EVE-213): a typed number is not carried in.
+  const sent = dropStrayReserve(listed ? withoutTypedSeated(base, raw) : raw);
   const baseVariants = variantIdsOf(base);
   const okTable = (variantId: string | undefined) => !variantId || tableVariants.has(variantId) || baseVariants.has(variantId);
   let added = 0;
@@ -334,9 +336,10 @@ export async function saveProposal(eventId: string, content: unknown, revision: 
     // A row with no variants is placed under its own id (defaultVariantId) — both count.
     (await catalogOf(event.organizationId)).filter((p) => p.category === "tables" && !p.archived).flatMap((p) => [p.id, ...p.variants.map((v) => v.id)]),
   );
+  const listed = await hasGuestList({ organizationId: event.organizationId, eventId: event.id });
   const [row] = await db()
     .update(sketchProposals)
-    .set({ content: sanitize(open.base, content, tableVariants), revision: revision + 1, updatedAt: new Date() })
+    .set({ content: sanitize(open.base, content, tableVariants, listed), revision: revision + 1, updatedAt: new Date() })
     .where(and(eq(sketchProposals.id, open.id), eq(sketchProposals.revision, revision), eq(sketchProposals.status, "draft")))
     .returning({ revision: sketchProposals.revision });
   if (!row) return { error: "השינויים נשמרו ממכשיר אחר", stale: true };

@@ -101,6 +101,7 @@ const GENERAL: NavItem[] = [
 const TITLES: { test: (p: string) => boolean; title: string }[] = [
   { test: (p) => p.startsWith("/dashboard"), title: "לוח בקרה" },
   { test: (p) => p.startsWith("/production"), title: "הפקה" },
+  { test: (p) => p.startsWith("/seating"), title: "הושבה" },
   { test: (p) => p.startsWith("/bookings"), title: "אירועים" },
   { test: (p) => p.startsWith("/menus"), title: "תפריטים" },
   { test: (p) => p.startsWith("/halls"), title: "תוכנית המתחם" },

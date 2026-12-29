@@ -1,0 +1,99 @@
+// What a browser may hand the guest list, made safe (EVE-213, spec §6): every action is a public POST.
+// A thing a person can correct comes back as a Hebrew refusal; a thing no screen sends throws.
+//
+// PURE.
+import { SPECIAL_MEALS, type SpecialMeal } from "@/lib/hosting/types";
+import { isUuid } from "./ids";
+import { cleanText } from "./parse";
+import { MAX_COUNT, MAX_GROUP_NAME, MAX_GUESTS, MAX_NAME, MAX_NOTE, MAX_SIDE_NAME, type SideNo } from "./types";
+
+/** Something the person can correct. ./write.ts turns it into `{ error }`, its transaction undone. */
+export class Refused extends Error {}
+
+export function idOf(value: unknown, field: string): string {
+  if (!isUuid(value)) throw new Error(`${field} must be a uuid`);
+  return value.toLowerCase();
+}
+
+export function idList(value: unknown, field: string, max = MAX_GUESTS): string[] {
+  if (!Array.isArray(value) || value.length > max) throw new Error(`${field} must be a list of at most ${max}`);
+  return [...new Set(value.map((v) => idOf(v, field)))];
+}
+
+const line = (value: unknown): string => (typeof value === "string" ? cleanText(value).replace(/\s+/g, " ").trim() : "");
+
+export function nameOf(value: unknown): string {
+  const name = line(value);
+  if (!name) throw new Refused("חסר שם");
+  if (name.length > MAX_NAME) throw new Refused(`השם ארוך מדי (עד ${MAX_NAME} תווים)`);
+  return name;
+}
+
+export function groupNameOf(value: unknown): string {
+  const name = line(value);
+  if (!name) throw new Refused("חסר שם לקבוצה");
+  if (name.length > MAX_GROUP_NAME) throw new Refused(`שם הקבוצה ארוך מדי (עד ${MAX_GROUP_NAME} תווים)`);
+  return name;
+}
+
+export function countOf(value: unknown): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > MAX_COUNT) throw new Refused(`כמות האנשים היא בין 1 ל־${MAX_COUNT}`);
+  return value;
+}
+
+export function noteOf(value: unknown): string {
+  const note = line(value);
+  if (note.length > MAX_NOTE) throw new Refused(`ההערה ארוכה מדי (עד ${MAX_NOTE} תווים)`);
+  return note;
+}
+
+export function mealOf(value: unknown): SpecialMeal | null {
+  if (value === null || value === undefined || value === "") return null;
+  if (!SPECIAL_MEALS.includes(value as SpecialMeal)) throw new Error("meal is not one of the four");
+  return value as SpecialMeal;
+}
+
+export function sideOf(value: unknown): SideNo | null {
+  if (value === null || value === undefined) return null;
+  if (value !== 1 && value !== 2) throw new Error("side must be 1, 2 or null");
+  return value;
+}
+
+/** The two sides' names; a trailing unnamed one is dropped. */
+export function sideLabelsOf(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length > 2) throw new Error("labels must be at most two names");
+  const labels = value.map((v) => line(v).slice(0, MAX_SIDE_NAME));
+  while (labels.length && !labels[labels.length - 1]) labels.pop();
+  if (labels.length === 2 && labels[0] === labels[1]) throw new Refused("שני הצדדים צריכים שמות שונים");
+  return labels;
+}
+
+/** One line of an import, as the preview sends it. */
+export interface ImportRow {
+  name: string;
+  count: number;
+  group: string | null;
+  side: string | null;
+  meal: SpecialMeal | null;
+  note: string;
+  /** Take this line's facts into the party on the list with this id, instead of adding one. */
+  update: string | null;
+}
+
+export function importRowsOf(value: unknown): ImportRow[] {
+  if (!Array.isArray(value)) throw new Error("rows must be a list");
+  if (value.length > MAX_GUESTS) throw new Refused(`אפשר לייבא עד ${MAX_GUESTS} רשומות בפעם אחת`);
+  return value.map((v) => {
+    if (!v || typeof v !== "object") throw new Error("a row must be an object");
+    const r = v as Record<string, unknown>;
+    return {
+      name: nameOf(r.name),
+      count: countOf(r.count),
+      group: line(r.group).slice(0, MAX_GROUP_NAME) || null,
+      side: line(r.side).slice(0, MAX_SIDE_NAME) || null,
+      meal: mealOf(r.meal),
+      note: line(r.note).slice(0, MAX_NOTE),
+      update: r.update === null || r.update === undefined ? null : idOf(r.update, "update"),
+    };
+  });
+}

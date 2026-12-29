@@ -37,7 +37,16 @@ export type NotificationKind =
   | "order.answered"
   /** To the studio: a client's installment passed its day unpaid (lib/notifications/late-payments.ts,
    *  a sweep). Written once per installment — `payload.dueKey` is what makes it once. */
-  | "installment.late";
+  | "installment.late"
+  /** EVE-213, the guest list. NEVER a guest's name in any of them. To the studio: a list was added to;
+   *  the client says the seating is done. */
+  | "seating.imported"
+  | "seating.sent"
+  /** To the linked venue: the same "done", about ITS booking. */
+  | "seating.ready"
+  /** To the event's clients: the studio locked the seating, or opened it again. */
+  | "seating.locked"
+  | "seating.unlocked";
 
 /** Whose bell a notification rings in. Every kind is written to exactly ONE side, so a notification's
  *  event id names an event in that side's own world — the studio's event, the hall's booking, the
@@ -59,6 +68,11 @@ export const KIND_SIDE: Record<NotificationKind, NotificationSide> = {
   "order.sent": "studio",
   "order.answered": "studio",
   "installment.late": "studio",
+  "seating.imported": "studio",
+  "seating.sent": "studio",
+  "seating.ready": "venue",
+  "seating.locked": "client",
+  "seating.unlocked": "client",
   "link.accepted": "venue",
   "link.declined": "venue",
   "proposal.resolved": "client",
@@ -73,7 +87,7 @@ export interface NotificationPayload {
   actorName?: string;
   /** The event as the recipient knows it — the couple's name for the studio, the venue for a client. */
   eventLabel?: string;
-  /** How many changes were sent (submitted) or answered (resolved). */
+  /** How many changes were sent (submitted) or answered (resolved), or lines added to a guest list. */
   changes?: number;
   /** Of those, how many were accepted (resolved). */
   accepted?: number;
@@ -167,6 +181,15 @@ export function notificationText(n: Pick<AppNotification, "kind" | "payload">): 
         title: `תשלום באיחור${p.amount ? `: ${shekels(p.amount)}` : ""}`,
         detail: [p.eventLabel, p.dueDate ? `היה לתשלום ב־${shortDay(p.dueDate)}` : ""].filter(Boolean).join(" · ") || undefined,
       };
+    case "seating.imported":
+      return { title: `${p.actorName || "הלקוח"}: ${p.changes === 1 ? "נוספה רשומה אחת" : `נוספו ${p.changes ?? 0} רשומות`} לרשימת האורחים`, detail: p.eventLabel };
+    case "seating.sent":
+    case "seating.ready":
+      return { title: "ההושבה מוכנה לבדיקה", detail: p.eventLabel };
+    case "seating.locked":
+      return { title: "הסטודיו נעל את ההושבה", detail: p.eventLabel };
+    case "seating.unlocked":
+      return { title: "ההושבה נפתחה לעריכה", detail: p.eventLabel };
   }
 }
 
@@ -194,6 +217,14 @@ export function notificationHref(n: Pick<AppNotification, "kind" | "eventId" | "
       const s = q.toString();
       return s ? `/studio?${s}` : "/studio";
     }
+    case "seating.imported":
+    case "seating.sent":
+      return n.eventId ? `/seating?event=${n.eventId}` : "/dashboard";
+    case "seating.ready":
+      return n.eventId ? `/bookings/${n.eventId}/seating` : "/bookings";
+    case "seating.locked":
+    case "seating.unlocked":
+      return n.eventId ? `/client/events/${n.eventId}?tab=seating` : "/client";
     case "order.sent":
       return "/orders";
     case "order.answered":

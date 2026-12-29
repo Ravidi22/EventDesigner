@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Link2, Link2Off, Pencil, Phone, Plus, Presentation, Trash2, Users } from "lucide-react";
+import { Armchair, CheckCircle2, Link2, Link2Off, Pencil, Phone, Plus, Presentation, Trash2, Users } from "lucide-react";
 import type { Appointment } from "@/lib/appointments/types";
 import { APPOINTMENT_KIND_LABEL, appointmentTimeLabel } from "@/lib/appointments/types";
 import type { Booking } from "@/lib/hosting/actions";
@@ -374,6 +374,12 @@ export function BookingDrawer({
                   >
                     <Users className="h-4 w-4" strokeWidth={1.75} />
                     סקיצת האולם של המעצב
+                  </Link>
+                )}
+                {link.state === "active" && (
+                  <Link href={`/bookings/${event.id}/seating`} className="flex items-center gap-1.5 text-sm font-semibold text-accent hover:text-accent-hover">
+                    <Armchair className="h-4 w-4" strokeWidth={1.75} />
+                    סידור ההושבה
                   </Link>
                 )}
               </div>

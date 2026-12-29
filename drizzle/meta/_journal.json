@@ -309,6 +309,13 @@
       "when": 1798272773327,
       "tag": "0043_venue_entity_same_org",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798580531221,
+      "tag": "0044_seating",
+      "breakpoints": true
     }
   ]
 }

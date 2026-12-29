@@ -112,6 +112,7 @@ jobs:
       - run: npm run db:verify:signup
       - run: npm run db:verify:two-step
       - run: npm run db:verify:venue
+      - run: npm run db:verify:seating
       - run: npm run db:verify:ai-connections
       - run: npm run db:verify:read-only
       - run: npm run db:verify:admin

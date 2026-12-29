@@ -40,6 +40,7 @@ import {
   uuid,
   text,
   integer,
+  smallint,
   bigint,
   numeric,
   boolean,
@@ -49,6 +50,7 @@ import {
   timestamp,
   primaryKey,
   foreignKey,
+  check,
   index,
   unique,
   uniqueIndex,
@@ -1773,6 +1775,82 @@ export const sketchProposals = pgTable(
     uniqueIndex("sketch_proposals_open_key")
       .on(t.eventId)
       .where(sql`${t.status} in ('draft', 'submitted')`),
+  ],
+);
+
+// ── Seating (EVE-213, docs/superpowers/specs/2026-12-28-seating-design.md §2) ───────────────────
+//
+// GUEST NAMES ARE PERSONAL DATA of people who never signed up for anything, so they are rows of their
+// own and never in the design document's jsonb: sealing a version or forking a proposal would copy
+// every name with the drawing. Read and written only by lib/seating/, which proves who is asking
+// (lib/seating/access.ts) — `check:guest-boundary` holds the rest of the app away from them.
+
+/** The header of an event's guest list: one row, made by the first write. `revision` goes up with
+ *  every write of the list, in its transaction, and is what the open screens poll. */
+export const eventSeating = pgTable("event_seating", {
+  eventId: uuid("event_id")
+    .primaryKey()
+    .references(() => events.id, { onDelete: "cascade" }),
+  organizationId: orgId(),
+  /** The event's two sides, named ("צד הכלה", "צד החתן"). Empty = not named yet. */
+  sideLabels: text("side_labels").array().notNull().default([]),
+  /** The studio's lock. Null = the client may still edit. */
+  lockedAt: timestamp("locked_at", { withTimezone: true }),
+  lockedBy: uuid("locked_by").references(() => users.id, { onDelete: "set null" }),
+  revision: integer("revision").notNull().default(0),
+  updatedAt: updated(),
+});
+
+/** GuestGroup (lib/seating/types.ts) — a category of guests ("חברים מהעבודה"). */
+export const guestGroups = pgTable(
+  "guest_groups",
+  {
+    id: id(),
+    organizationId: orgId(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** 1 | 2 = one of the event's sides; null = shared. */
+    side: smallint("side").$type<1 | 2>(),
+    position: integer("position").notNull().default(0),
+    createdAt: created(),
+  },
+  (t) => [
+    index("guest_groups_org_idx").on(t.organizationId),
+    index("guest_groups_event_idx").on(t.eventId, t.position),
+    check("guest_groups_side_check", sql`${t.side} in (1, 2)`),
+  ],
+);
+
+/** Guest (lib/seating/types.ts) — a PARTY: one line of the list, for one person or several.
+ *  `seat_at` names a table or a banquette of the designer's current drawing. Not a foreign key: the
+ *  drawing is jsonb, and a table that is deleted leaves its guests "orphaned", derived on read. */
+export const guests = pgTable(
+  "guests",
+  {
+    id: id(),
+    organizationId: orgId(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    groupId: uuid("group_id").references(() => guestGroups.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    /** People in the party. */
+    count: smallint("count").notNull().default(1),
+    seatAt: text("seat_at"),
+    meal: text("meal").$type<SpecialMeal>(),
+    note: text("note").notNull().default(""),
+    position: integer("position").notNull().default(0),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    index("guests_org_idx").on(t.organizationId),
+    index("guests_event_group_idx").on(t.eventId, t.groupId, t.position),
+    index("guests_event_seat_idx").on(t.eventId, t.seatAt),
+    check("guests_count_check", sql`${t.count} between 1 and 30`),
   ],
 );
 

@@ -1,7 +1,7 @@
 // npm run check:delta — the self-check of ./delta.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { DesignDocumentContent, DesignGroup, DesignTable, Placement } from "./types";
 import { duplicateNumbers } from "./groups";
-import { changeRows, diffDocuments, mergeChanges, rebaseDraft, type TableChange } from "./delta";
+import { changeRows, diffDocuments, mergeChanges, rebaseDraft, type TableChange, withoutTypedSeated } from "./delta";
 
 const assert = (ok: unknown, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -190,6 +190,16 @@ const base = doc([T("a", 1, 0), T("b", 2, 3000), T("c", 3, 6000)], [cloth("ca", 
   // save) is no change the designer is asked to review.
   const stray = doc([T("a", 1, 0), T("b", 2, 3000, { reserve: true }), T("c", 3, 6000)], base.placements);
   assert(!diffDocuments(stray, base).some((c) => c.key === "table:b"), "a stray reserve flag dropped is no change");
+}
+
+// ── with a guest list (EVE-213) nobody types how many sit at a table ──
+{
+  const typedBase = doc([T("a", 1, 0, { seated: 3 }), T("b", 2, 3000)]);
+  const typed = doc([T("a", 1, 0, { seated: 9, seats: 12 }), T("b", 2, 3000, { seated: 4 }), T("n", 3, 6000, { seated: 5 })]);
+  const kept = withoutTypedSeated(typedBase, typed);
+  assert(kept.tables[0].seated === 3 && kept.tables[0].seats === 12, "the drawing's own number stays, and the other changes go through");
+  assert(!("seated" in kept.tables[1]) && !("seated" in kept.tables[2]), "a table that had none, and one that is added, get none");
+  assert(!diffDocuments(typedBase, kept).some((c) => c.kind === "table" && c.op === "edit" && c.aspects.includes("seated")), "so no proposal asks the designer about it");
 }
 
 console.log("delta: all checks passed");

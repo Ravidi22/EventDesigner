@@ -56,6 +56,21 @@ const ASPECT_FIELDS: Record<TableAspect, (keyof DesignTable)[]> = {
 const MOVE_MM = 10;
 const TURN_DEG = 0.5;
 
+/** `sent` with every table's typed occupancy as `base` has it, a table it adds having none: for an event
+ *  with a guest list (EVE-213), where who sits at a table is the list's answer and nobody types it. */
+export function withoutTypedSeated(base: DesignDocumentContent, sent: DesignDocumentContent): DesignDocumentContent {
+  const was = new Map(base.tables.map((t) => [t.id, t.seated]));
+  return {
+    ...sent,
+    tables: sent.tables.map((t) => {
+      if (was.get(t.id) === t.seated) return t;
+      const { seated: _typed, ...rest } = t;
+      const seated = was.get(t.id);
+      return seated === undefined ? rest : { ...rest, seated };
+    }),
+  };
+}
+
 export interface TableChange {
   /** `table:<id>` — stable across re-diffs, so a review's ticks survive the preview re-rendering. */
   key: string;

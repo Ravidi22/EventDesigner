@@ -1,0 +1,122 @@
+// npm run check:guest-parse — the self-check of ./parse.ts, kept beside it so it never ships in the browser bundle.
+import { cleanText, parseGuestList, parseMeal, type ParsedParty } from "./parse";
+import { asksHowMany, foldName } from "./sort";
+
+let n = 0;
+const eq = (got: unknown, want: unknown, what: string) => {
+  n++;
+  const a = JSON.stringify(got);
+  const b = JSON.stringify(want);
+  if (a !== b) throw new Error(`FAIL: ${what}\n   got ${a}\n  want ${b}`);
+};
+const rows = (text: string) => parseGuestList(text).rows;
+/** name×count, "?" when the count was worked out. */
+const brief = (r: ParsedParty[]) => r.map((p) => `${p.name}×${p.count}${p.inferred ? "?" : ""}`);
+const one = (line: string) => brief(rows(line)).join(" | ");
+
+// ── Excel ──
+{
+  const r = parseGuestList("שם מלא\tכמות\tקבוצה\tצד\tמנה\tהערות\tטלפון\nדני לוי\t2\tחברים מהעבודה\tצד החתן\tטבעוני\tליד הבמה\t050-1234567\nרותי כהן\t\tמשפחה\tמשותף\tרגיל\t\t\n");
+  eq(brief(r.rows), ["דני לוי×2", "רותי כהן×1"], "an Excel paste with Hebrew headers");
+  eq([r.rows[0].group, r.rows[0].side, r.rows[0].meal, r.rows[0].note], ["חברים מהעבודה", "צד החתן", "vegan", "ליד הבמה"], "…its group, side, meal and note");
+  eq([r.rows[1].side, r.rows[1].meal, r.contactsDropped], [null, null, true], "…shared, a regular meal, and a phone column said and dropped");
+  eq(JSON.stringify(r).includes("1234567"), false, "no phone number comes back from a table");
+}
+eq(brief(rows("שם פרטי\tשם משפחה\tמס' מוזמנים\nדני\tלוי\t3\nנועה\tבן דוד\t1")), ["דני לוי×3", "נועה בן דוד×1"], "first and last name columns are joined");
+eq(brief(rows("אורחים\tקבוצה\nדני לוי\tצבא\nמשפחת כהן (5)\tמשפחה")), ["דני לוי×1", "משפחת כהן×5"], "a guests column with no other name column is the names; a count inside the name counts");
+eq(brief(rows("דני לוי\t2\nרותי כהן\t4\nגיא בר\t1")), ["דני לוי×2", "רותי כהן×4", "גיא בר×1"], "no header: names, then small integers");
+eq(brief(rows("1\tדני לוי\t2\n2\tרותי כהן\t4\n3\tגיא בר\t1")), ["דני לוי×2", "רותי כהן×4", "גיא בר×1"], "…a running number before the names is not the count");
+eq(brief(rows("הרשימה שלנו\t\nשם\tכמות\nדני\t2")), ["דני×2"], "a title row above the header");
+eq(brief(rows('שם\tכמות\nד"ר לוי\t2\n"ד""ר כהן"\t1')), ["ד״ר לוי×2", "ד״ר כהן×1"], "a quote mark inside a cell, and a cell Excel quoted");
+eq(rows("שם\tכמות\nצד הכלה:\t\nדני\t2\nחברים:\t\nרון\t1").map((p) => [p.name, p.side, p.group]), [["דני", "צד הכלה", null], ["רון", "צד הכלה", "חברים"]], "heading rows inside a sheet");
+eq(brief(rows("שם\tכמות\nדני\t2+1\nרון\t3 אנשים")), ["דני×3", "רון×3"], "a count cell that says 2+1, or 3 אנשים");
+eq(parseGuestList("שם\tכמות\nדני\t0\nרון\t40").skipped.map((s) => s.line), [2, 3], "0 and 40 are said, not imported");
+
+// ── CSV ──
+{
+  const r = rows('\uFEFFשם,כמות,הערה\r\n"כהן, דני",2,"ליד הבמה, לא ליד הרמקול"\r\nרותי,1,\r\n');
+  eq(brief(r), ["כהן, דני×2", "רותי×1"], "a quoted CSV with a BOM and CRLF");
+  eq(r[0].note, "ליד הבמה, לא ליד הרמקול", "…commas inside quotes stay");
+}
+eq(brief(rows("Name,Guests,Group\nDavid Cohen,2,Work\nAnna,1,Work")), ["David Cohen×2", "Anna×1"], "an English CSV");
+
+// ── WhatsApp ──
+{
+  const r = parseGuestList(
+    [
+      "[28/12/2026, 10:15:03] דנה: *משפחת הכלה*",
+      "\u200f[28/12/2026, 10:15:09] דנה: דודה שרה (2)",
+      "28.12.2026, 10:16 - דנה: יוסי ומירי",
+      "28.12.2026, 10:16 - ההודעות והשיחות מוצפנות מקצה לקצה",
+      "28.12.2026, 10:17 - דנה: <המדיה לא נכללה>",
+      "28.12.2026, 10:18 - דנה: https://example.com/x",
+    ].join("\n"),
+  );
+  eq(brief(r.rows), ["דודה שרה×2", "יוסי ומירי×2?"], "a WhatsApp export: stamps and senders are dropped");
+  eq(r.rows.map((p) => p.group), ["משפחת הכלה", "משפחת הכלה"], "…a bold line is the category");
+  eq(r.skipped.map((s) => s.line), [4, 5, 6], "…a system line, media and a link are said");
+}
+{
+  const r = rows("צד הכלה\nמשפחה קרובה:\n• סבתא רבקה 🎉\n- דוד משה x2\n1. ענת ❤️\n2) רון - 3\n\nצד החתן\nחברים מהצבא:\n* גיא\n✓ טל ×2\nמשותף\nהשכנים (4)");
+  eq(brief(r), ["סבתא רבקה×1", "דוד משה×2", "ענת×1", "רון×3", "גיא×1", "טל×2", "השכנים×4"], "bullets, numbering, emoji");
+  eq(r.map((p) => `${p.side ?? "-"}/${p.group ?? "-"}`), [...Array(4).fill("צד הכלה/משפחה קרובה"), "צד החתן/חברים מהצבא", "צד החתן/חברים מהצבא", "-/-"], "…sides and categories, until the next heading");
+}
+eq(cleanText("\u202Bדני\u200F\u00A0 לוי\u202C\uFE0F"), "דני לוי", "direction marks and hard spaces go");
+eq(rows("מוזמנים:\nדני").length, 1, "the list's own title is not a guest");
+
+// ── the count, wherever it is ──
+eq(one("משפחת כהן (5)"), "משפחת כהן×5", "(5)");
+eq(one("משפחת כהן [5]"), "משפחת כהן×5", "[5]");
+eq(one("משפחת כהן"), "משפחת כהן×1", "a family with no number is 1");
+eq([asksHowMany({ name: "משפחת כהן", count: 1 }), asksHowMany({ name: "משפחת כהן", count: 5 }), asksHowMany({ name: "דני ומשפחתו", count: 1 }), asksHowMany({ name: "דני", count: 1 })], [true, false, true, false], "…and asks how many");
+eq(one("דני לוי x2"), "דני לוי×2", "x2");
+eq(one("דני לוי ×2"), "דני לוי×2", "×2");
+eq(one("דני לוי * 2"), "דני לוי×2", "* 2");
+eq(one("דני לוי 2 אנשים"), "דני לוי×2", "2 אנשים");
+eq(one("דני לוי (2 מוזמנים)"), "דני לוי×2", "(2 מוזמנים)");
+eq(one("דני לוי - 2"), "דני לוי×2", "- 2");
+eq(one("2 - דני לוי"), "דני לוי×2", "2 - at the start");
+eq(one("דני לוי 4"), "דני לוי×4?", "a bare number at the end is a guess, and says so");
+eq(one("דני לוי +1"), "דני לוי×2", "+1");
+eq(one("דני לוי (+1)"), "דני לוי×2", "(+1)");
+eq(one("דני ורותי +2"), "דני ורותי×4", "+2 beside two people");
+eq(one("דני לוי + בת זוג"), "דני לוי×2", "+ בת זוג");
+eq(one("דני לוי + בן/בת זוג"), "דני לוי×2", "+ בן/בת זוג");
+eq(one("דני לוי ובת זוגו"), "דני לוי×2", "ובת זוגו");
+eq(one("דני לוי + זוג"), "דני לוי×2", "+ זוג");
+eq(one("זוג לוי"), "זוג לוי×2", "זוג is two, and stays in the name");
+
+// ── two people nobody counted ──
+eq(one("דני ורותי"), "דני ורותי×2?", "דני ורותי is 2, inferred");
+eq(one("דני ורותי לוי"), "דני ורותי לוי×2?", "…with a surname");
+eq(one("ורד כהן"), "ורד כהן×1", "ורד is a name, not 'and'");
+eq(one("דוד וייס"), "דוד וייס×1", "וייס is a surname");
+eq(one("משה וקנין"), "משה וקנין×1", "וקנין is a surname");
+eq(one("יוסי ויעל"), "יוסי ויעל×2?", "…and ויעל is 'and Yael'");
+
+// ── commas ──
+eq(one("דני, רותי, משה"), "דני×1 | רותי×1 | משה×1", "three parts are three people");
+eq(one("דני לוי, רותי כהן (2)"), "דני לוי×1 | רותי כהן×2", "two full names are two people");
+eq(one("כהן, דני"), "כהן, דני×1", "surname, name is one person");
+
+// ── contacts ──
+for (const line of ["דני לוי 050-1234567", "דני לוי, 0501234567", "דני לוי (+972 50-123-4567)", "דני לוי טל׳ 03-1234567", "דני לוי dani@example.com", "+44 7911 123456 דני לוי"]) {
+  const r = parseGuestList(line);
+  eq([brief(r.rows), r.contactsDropped], [["דני לוי×1"], true], `contacts leave: ${line}`);
+}
+eq(one("דני לוי 050-1234567 (3)"), "דני לוי×3", "a phone never eats the count");
+
+// ── names ──
+eq(one("David Cohen (2)"), "David Cohen×2", "a Latin name");
+eq(one("ג'קי ואן דאם"), "ג׳קי ואן דאם×1", "ואן is a name too");
+eq(rows("מיכל (צמחונית)\nרון (הדוד)").map((p) => [p.name, p.meal]), [["מיכל", "vegetarian"], ["רון (הדוד)", null]], "a meal in brackets is a meal; a nickname stays");
+eq([parseMeal("ללא גלוטן"), parseMeal("אלרגיה לבוטנים"), parseMeal("רגיל")], [{ meal: "gluten_free", note: "" }, { meal: "other", note: "אלרגיה לבוטנים" }, { meal: null, note: "" }], "meals, and an allergy's own words kept");
+eq(foldName("משפחת כהן") === foldName("משפ׳ כהן"), true, "a duplicate inside the paste folds to one key");
+eq(parseGuestList("12\n(3)\n").skipped.length, 2, "a lone number is said, not imported");
+
+// ── limits ──
+eq(!!parseGuestList(Array.from({ length: 2001 }, (_, i) => `אורח מספר ${"אבגדהוזחטי"[i % 10]} (2)`).join("\n")).refused, true, "more than 2000 rows are refused whole");
+eq(!!parseGuestList("א".repeat(150_000)).refused, true, "more than 200KB is refused");
+eq(parseGuestList("").rows.length, 0, "an empty paste is empty");
+
+console.log(`guest-parse self-check passed (${n})`);

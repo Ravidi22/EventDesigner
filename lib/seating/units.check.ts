@@ -1,0 +1,77 @@
+// npm run check:seating-units — the self-check of ./units.ts and ./import-plan.ts, kept beside them so it never ships in the browser bundle.
+import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
+import type { BenchLookup } from "@/lib/design-document/bench";
+import { apply } from "@/lib/design-document/actions";
+import { fitParties, seatedByUnit, seatingTotals, seatingUnits, unitIndex, unitOf, withSeated } from "./units";
+import { assignGroups, assignSides, previewRows } from "./import-plan";
+import type { ParsedParty } from "./parse";
+
+let n = 0;
+const eq = (got: unknown, want: unknown, what: string) => {
+  n++;
+  if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`FAIL: ${what}\n   got ${JSON.stringify(got)}\n  want ${JSON.stringify(want)}`);
+};
+const benches: BenchLookup = (p) => (p.variantId === "bench" ? { widthMm: 3000, depthMm: 450 } : null);
+const T = (id: string, number: number, extra: Partial<DesignTable> = {}): DesignTable => ({ id, type: "עגול", number, position: { x: 0, y: 0 }, rotation: 0, diameterMm: 1800, seats: 10, ...extra }) as DesignTable;
+const bench = { id: "b", variantId: "bench", layer: "floor", quantity: 1, position: { x: 0, y: 0 }, rotation: 0, scale: 1, bench: { number: 9, back: { kind: "chairs", seats: 5 }, seated: 2 } } as unknown as Placement;
+const doc = {
+  calibration: { mmPerUnit: 1 },
+  tables: [T("t1", 1, { seated: 7 }), T("t2", 2, { groupId: "g" }), T("t3", 3, { groupId: "g" }), T("r", 4, { unnumbered: true, reserve: true }), T("gift", 5, { unnumbered: true, seats: 0 }), T("head", 0)],
+  groups: [{ id: "g", number: 2 }],
+  placements: [bench],
+} as unknown as DesignDocumentContent;
+
+const units = seatingUnits(doc, benches);
+const index = unitIndex(units);
+const short = (ref: string | null) => {
+  const u = unitOf(ref, index);
+  return u && u !== "orphan" ? u.short : u;
+};
+eq(units.map((u) => [u.short, u.ref, u.seats]), [["ראש", "head", 10], ["1", "t1", 10], ["2", "t2", 20], ["9", "b", 5], ["R", "r", 10], ["ללא מספר", "gift", 0]], "every unit once: its label, what it is pointed at by, its seats");
+eq([short("t1"), short("t2"), short("t3"), short("b"), short("r"), short("gone"), short(null)], ["1", "2", "2", "9", "R", "orphan", null], "a member resolves to its block, a removed table to nobody");
+
+const G = (id: string, seatAt: string | null, count = 1) => ({ id, seatAt, count });
+const guests = [G("a", "t1", 4), G("b", "t3", 12), G("c", "b", 2), G("d", "gone", 3), G("e", null, 5), G("f", "r", 1)];
+const seated = seatedByUnit(guests, index);
+eq([seated.get("t1"), seated.get("g"), seated.get("b"), seated.get("r"), seated.get("head")], [4, 12, 2, 1, undefined], "people by unit");
+eq(seatingTotals(guests, index), { people: 27, seated: 19, waiting: 8, orphaned: 3 }, "seated, waiting (a removed table's among them)");
+
+// Ungrouping: a party seated through the block points at its first member, and stays there.
+{
+  const through = [G("a", units.find((u) => u.id === "g")!.ref, 18)];
+  const apart = apply(doc, { type: "ungroup", groupId: "g" });
+  const at = unitIndex(seatingUnits(apart, benches));
+  eq([seatedByUnit(through, at).get("t2"), seatedByUnit(through, at).get("t3")], [18, undefined], "after ungrouping everybody sits at the first member: 18 of 10, for the designer to fix");
+}
+
+// The derived drawing.
+{
+  const d = withSeated(doc, seated, units);
+  eq(d.tables.map((t) => t.seated ?? 0), [4, 12, 0, 1, 0, 0], "each unit's people on its first member; nobody's typed number left");
+  eq((d.placements[0].bench as { seated?: number }).seated ?? 0, 2, "…a banquette's too");
+  eq(withSeated(doc, seated, units).tables.every((t, i) => t === d.tables[i]), true, "the same tables come back, object for object");
+  eq(d.tables[4] === doc.tables[4], true, "a table with nothing to change is its own object");
+  eq(withSeated(doc, null, units) === doc, true, "no list: the drawing as it is, typed numbers and all");
+}
+
+// Filling.
+eq(fitParties([G("a", null, 4), G("b", null, 5), G("c", null, 2)], 10, 3), { fit: [G("a", null, 4), G("c", null, 2)], rest: [G("b", null, 5)] }, "in list order, whoever still fits");
+eq(fitParties([G("a", null, 4)], 10, 10).fit.length, 1, "one party is always let in");
+eq(fitParties([G("a", null, 1), G("b", null, 1)], 10, 12).fit.length, 0, "several onto a full table: nobody");
+
+// ── importing ──
+const P = (name: string, group: string | null = null, side: string | null = null): ParsedParty => ({ name, count: 1, group, side, meal: null, note: "", line: 1 });
+eq(previewRows([P("משפחת כהן"), P("דני"), P("דני"), P("רון")], [{ id: "x", name: "משפ׳ כהן" }]).map((r) => [r.act, r.existing ?? null, !!r.twice]), [["skip", "x", false], ["add", null, true], ["add", null, true], ["add", null, false]], "a name already on the list is unticked; one twice in the paste is marked");
+{
+  const s = assignSides([], ["צד הכלה", null, "צד החתן", "צד הכלה", "צד שלישי"]);
+  eq([s.labels, s.sideOf("צד הכלה"), s.sideOf("צד החתן"), s.sideOf("צד שלישי"), s.sideOf(null), s.lost], [["צד הכלה", "צד החתן"], 1, 2, null, null, ["צד שלישי"]], "sides fill the event's two; a third is said");
+  eq(assignSides(["צד אמא"], ["צד אבא"]).labels, ["צד אמא", "צד אבא"], "a named side keeps its place");
+  eq(assignSides([], ["צד ב׳"]).sideOf("צד ב׳"), 2, "an unnamed side is known by what the screen calls it");
+}
+{
+  let id = 0;
+  const g = assignGroups([{ id: "have", name: "משפחה", side: 1 }], [{ group: "משפחה", side: 1 }, { group: "משפחה", side: 2 }, { group: "צבא", side: null }, { group: null, side: 2 }, { group: null, side: null }], ["צד הכלה", "צד החתן"], () => `n${++id}`);
+  eq(g.created, [{ id: "n1", name: "משפחה (צד החתן)", side: 2 }, { id: "n2", name: "צבא", side: null }, { id: "n3", name: "צד החתן", side: 2 }], "one name on two sides is two categories; a side with no category keeps its side");
+  eq([g.groupOf("משפחה", 1), g.groupOf("משפחה", 2), g.groupOf("צבא", null), g.groupOf(null, 2), g.groupOf(null, null)], ["have", "n1", "n2", "n3", null], "…and each line finds its own");
+}
+console.log(`seating-units self-check passed (${n})`);
