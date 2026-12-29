@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ChevronLeft, Ellipsis, LogOut, Moon, Sun, type LucideIcon } from "lucide-react";
+import { ChevronDown, ChevronLeft, Ellipsis, LogOut, Moon, Smartphone, Sun, type LucideIcon } from "lucide-react";
 import { BottomSheet } from "@/components/bottom-sheet";
+import { InstallSteps } from "@/components/install-eve";
+import { install, useInstallWay } from "@/lib/install/use-install";
 import { setThemeChoice, useTheme } from "@/lib/theme/theme";
 import type { OrgKind } from "@/lib/auth/kinds";
 import { useKeyboardOpen } from "@/lib/ui/use-phone";
@@ -128,6 +130,7 @@ export function PhoneTabs({
               </span>
             </SheetLink>
             <ThemeRow />
+            <InstallRow />
             <button type="button" disabled={leaving} onClick={onLeave} className={SHEET_ROW + "text-ink active:bg-tray disabled:opacity-50"}>
               <LogOut className={SHEET_ICON} strokeWidth={1.6} aria-hidden />
               יציאה מהחשבון
@@ -161,6 +164,40 @@ function SheetLink({ href, active, children }: { href: string; active: boolean; 
       {children}
       <ChevronLeft className="ms-auto h-4 w-4 shrink-0 text-muted" strokeWidth={1.75} aria-hidden />
     </Link>
+  );
+}
+
+/** Eve on the home screen (EVE-81): the browser's own question where it has one, the steps under the row on
+ *  an iPhone. No row at all once installed, or where it cannot be. */
+function InstallRow() {
+  const way = useInstallWay();
+  const [steps, setSteps] = useState(false);
+  const id = useId();
+  if (!way) return null;
+  const byHand = way === "apple";
+  return (
+    <>
+      <button
+        type="button"
+        aria-expanded={byHand ? steps : undefined}
+        aria-controls={byHand ? id : undefined}
+        onClick={() => (byHand ? setSteps((s) => !s) : void install())}
+        className={SHEET_ROW + "text-ink active:bg-tray"}
+      >
+        <Smartphone className={SHEET_ICON} strokeWidth={1.6} aria-hidden />
+        הוספה למסך הבית
+        {byHand && (
+          <ChevronDown
+            className={"ms-auto h-4 w-4 shrink-0 text-muted transition-transform " + (steps ? "rotate-180" : "")}
+            strokeWidth={1.75}
+            aria-hidden
+          />
+        )}
+      </button>
+      <div id={id} hidden={!steps}>
+        {steps && <InstallSteps className="ps-12 pe-3 pt-1 pb-4" />}
+      </div>
+    </>
   );
 }
 
