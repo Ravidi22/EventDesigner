@@ -1,6 +1,6 @@
 "use client";
 
-import { Combine, FileDown, FileUp, Grid3x3, List, Plus, UtensilsCrossed } from "lucide-react";
+import { Combine, FileDown, FileSpreadsheet, FileUp, Grid3x3, List, Plus, UtensilsCrossed } from "lucide-react";
 import { CATEGORIES, CATEGORY_BY_ID, CATEGORY_GROUPS, LAYERS } from "@/lib/catalog/categories";
 import { styleTagsOf } from "@/lib/catalog/categories";
 import { shownCategories, shownGroups } from "@/lib/catalog/built-in";
@@ -81,6 +81,7 @@ export function Filters({
   onAddComposite,
   onAddSet,
   onImportCsv,
+  onCsvTemplate,
   onExportCsv,
   searchValue,
   onSearchChange,
@@ -105,6 +106,8 @@ export function Filters({
   /** A "סט כלי שולחן" — one place laid with the catalog's plates, glasses and cutlery (EVE-147). */
   onAddSet?: () => void;
   onImportCsv?: () => void;
+  /** The sheet to fill for that import (lib/catalog/csv-template.ts). */
+  onCsvTemplate?: () => void;
   /** The stock sheet — absent for crew: it is the studio's costs as well as its counts. */
   onExportCsv?: () => void;
   searchValue: string;
@@ -147,6 +150,7 @@ export function Filters({
     ...(onAddComposite ? [{ label: "פריט מורכב חדש", icon: Combine, onSelect: onAddComposite, hint: "כמה פריטים כאחד" }] : []),
     ...(onAddSet ? [{ label: "סט כלי שולחן חדש", icon: UtensilsCrossed, onSelect: onAddSet, hint: "צלחות, כוסות וסכו״ם למקום אחד" }] : []),
     ...(onImportCsv ? [{ label: "ייבוא מוצרים מקובץ CSV", icon: FileUp, onSelect: onImportCsv, separated: !!(onAddComposite || onAddSet) }] : []),
+    ...(onCsvTemplate ? [{ label: "הורדת תבנית CSV", icon: FileSpreadsheet, onSelect: onCsvTemplate }] : []),
     ...(onExportCsv && !pending && resultCount > 0
       ? [{ label: filtering ? "ייצוא המסוננים לקובץ CSV" : "ייצוא הקטלוג לקובץ CSV", icon: FileDown, onSelect: onExportCsv }]
       : []),
