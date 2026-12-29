@@ -299,6 +299,14 @@ assert(shifted.points[0].x === 100 && shifted.points[2].y === 4050 && railMoved(
   assert(indoors.posts.length === 0 && indoors.hangers.length === 3, `hung under a roof: hangers, no posts (${indoors.hangers.length})`);
   const sky = at(hung, bareWalls, [hall(0)]);
   assert(sky.hangers.length === 0 && sky.posts.length === 4, `hung under open sky: posts, as the room stands them, never a hanger from nothing (${sky.posts.length})`);
+  // At the ceiling itself (rods drawn indoors before this round were stored there), or so near it that
+  // the rod's own thickness fills the gap: hung all the same. Only a roof UNDER the cloth's top is none.
+  for (const heightMm of [3940, 3956, 3990, 4000]) {
+    const near4 = at({ ...hung, heightMm }, bareWalls, [hall(4000)]);
+    assert(near4.posts.length === 0 && near4.hangers.length === 3, `hung at ${heightMm} under a 4 m roof: hangers, no posts (${near4.hangers.length} / ${near4.posts.length})`);
+  }
+  const under = at({ ...hung, heightMm: 4001 }, bareWalls, [hall(4000)]);
+  assert(under.hangers.length === 0 && under.posts.length === 4, "a roof below the rod is nothing to hang from: posts");
   // The lines carry them, and a reader of lengths asking in between hands the drawing the same lines.
   const drawn = { structure: bareWalls, over: railOver(bareWalls, [hall(3000)]) };
   const follow: RodRail = { ...across, toCeiling: true };

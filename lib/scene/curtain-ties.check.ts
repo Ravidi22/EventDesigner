@@ -4,10 +4,10 @@
 import { buildScene } from "./build";
 import { fixtureInput } from "./fixture";
 import type { BodyNode, Part, SceneInput } from "./types";
-import { curtainLookPatch, newRailCurtain } from "@/lib/venues/curtain";
+import { curtainLines, curtainLookPatch, newRailCurtain } from "@/lib/venues/curtain";
 import type { StructureFeature } from "@/lib/venues/structure";
 import { tieGatherMm, tieHeightMm, tiesCount, type CurtainTie, type TieAt, type TieLook } from "@/lib/studio/curtain-tie";
-import { ROD_ABOVE_MM, rodCeilingClearanceMm, type RodRail } from "@/lib/studio/rail";
+import { ROD_ABOVE_MM, railOver, rodCeilingClearanceMm, type RodRail } from "@/lib/studio/rail";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -49,6 +49,40 @@ const of = <S extends Part["shape"]>(parts: Part[], shape: S) => parts.filter((q
   const boxes = of(parts, "box");
   assert(!boxes.some((b) => b.at.z === 0 && b.h > 1000), "a hung rod stands on no post");
   assert(boxes.filter((b) => near(b.at.x, X0) && b.w === 70).length === 1, "its wall end sits in a bracket");
+}
+
+// HUNG AT A TYPED HEIGHT near the hall's 4 m ceiling (re-review of #200): never a post, and a hanger
+// only as long as the gap over the rod — none where there is no gap. The plan's marks say the same.
+{
+  const typed = (heightMm: number, x = X0) => {
+    const r: RodRail = { type: "rod", points: [{ x, y: 6000 }, { x: x + L, y: 6000 }], heightMm, hung: true };
+    const f = { ...newRailCurtain(base.structure, r)!, id: "f-rod" } as StructureFeature;
+    const input: SceneInput = { ...base, structure: { ...base.structure, features: [...base.structure.features, f] } };
+    const parts = partsOf(input);
+    const line = curtainLines(input.structure, f, railOver(input.structure, input.plan.all))[0];
+    return {
+      posts: of(parts, "box").filter((b) => b.at.z === 0).length,
+      hangers: of(parts, "cylinder").filter((c) => !c.tiltDeg),
+      drawn: { posts: line.posts?.length ?? 0, hangers: line.hangers?.length ?? 0 },
+    };
+  };
+  const cases: [heightMm: number, hangers: number, gapMm: number, drawnHangers: number][] = [
+    [3940, 2, 15, 2],
+    [3950, 2, 5, 2],
+    [3956, 0, 0, 2],
+    [4000, 0, 0, 2],
+    [4100, 0, 0, 0],
+  ];
+  for (const [heightMm, count, gapMm, drawnHangers] of cases) {
+    const t = typed(heightMm);
+    assert(t.posts === t.drawn.posts, `hung at ${heightMm}: the room and the plan agree on the posts (${t.posts} / ${t.drawn.posts})`);
+    if (heightMm <= 4000) assert(t.posts === 0, `hung at ${heightMm}: no post (${t.posts})`);
+    else assert(t.posts > 0, `hung at ${heightMm}, over the roof: posts`);
+    assert(t.hangers.length === count && t.hangers.every((c) => near(c.h, gapMm) && c.h > 0), `hung at ${heightMm}: ${count} hangers of ${gapMm} mm (${t.hangers.map((c) => c.h)})`);
+    assert(t.drawn.hangers === drawnHangers, `hung at ${heightMm}: the plan marks ${drawnHangers} hangers (${t.drawn.hangers})`);
+  }
+  const sky = typed(4000, 60000);
+  assert(sky.posts > 0 && sky.posts === sky.drawn.posts && sky.hangers.length === 0 && sky.drawn.hangers === 0, `hung under open sky: posts (${sky.posts} / ${sky.drawn.posts})`);
 }
 
 // TIED, every way: closed at the rod, gathered to the bunch at the tie, down to the floor.

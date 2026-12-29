@@ -917,6 +917,13 @@ export function wallNormalAt(s: VenueStructure, p: Point): Point | null {
   return best?.n ?? null;
 }
 
+/** Is there a roof to hang a rod from — at or above its cloth's top? Not above the rod itself, which
+ *  stands ROD_ABOVE_MM over the cloth: rods drawn indoors were stored at exactly the ceiling's height,
+ *  and those hang from it with no gap. The one rule of the plan, the print and 3D (`curtainBody`). */
+export function roofHolds(roofMm: number | null | undefined, topMm: number): boolean {
+  return !!roofMm && roofMm > 0 && roofMm >= topMm;
+}
+
 /** What holds a rod up, derived on every read from its points and the walls — never stored per
  *  point, so a wall moved at /halls changes it:
  *  - an END on a wall that reaches the rod (touchesWall) is a BRACKET — a bend never is, a cantilevered tip never is;
@@ -943,8 +950,7 @@ export function rodMounts(rail: RodRail, path: readonly Point[], s: VenueStructu
     if (free(i)) hangers.push(path[i]);
   }
   if (!over) return { posts: [], brackets, hangers };
-  const rodAtMm = topMm + ROD_ABOVE_MM + rodThickMm(rail) / 2;
-  const roofed = (q: Point) => (over.roofAt(q) ?? 0) > rodAtMm;
+  const roofed = (q: Point) => roofHolds(over.roofAt(q), topMm);
   return { posts: hangers.filter((q) => !roofed(q)), brackets, hangers: hangers.filter(roofed) };
 }
 

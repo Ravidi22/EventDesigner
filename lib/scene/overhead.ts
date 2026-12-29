@@ -48,7 +48,7 @@ import { cageParts, rod, wireOf } from "./cage";
 import { buildSamiPendant } from "./sami-pendants";
 import { strungWithin, type StrandLay } from "./stone-parts";
 import { runDrop, runHalfWidth, runLights, runTop, type ClothRun } from "@/lib/studio/ceiling-cloth";
-import { ROD_ABOVE_MM, type RoofAt } from "@/lib/studio/rail";
+import { ROD_ABOVE_MM, roofHolds, type RoofAt } from "@/lib/studio/rail";
 import { type CurtainTie, clothSpanAt, tieGatherMm, tieHeightMm, tiePointsU, tiedCloths } from "@/lib/studio/curtain-tie";
 import { darkened } from "./item-primitives";
 
@@ -1648,12 +1648,14 @@ export function curtainBody(path: Point[], topMm: number, colour: string, tag: N
   // A rod end on a wall sits in a bracket — a block round the rod's end, never a post.
   const bracketH = 2 * rodR + 40;
   for (const q of opts.brackets ?? []) b.parts.push({ shape: "box", w: BRACKET_MM, d: BRACKET_MM, h: bracketH, at: vec3(q.x, q.y, h + ROD_ABOVE_MM - bracketH / 2), material: metal });
-  // A hung rod's hangers: from the rod's top up to the roof over it; a post under open sky.
+  // A hung rod's hangers: from the rod's top up to the roof over it — none where the rod is right at
+  // the ceiling and leaves no gap; a post under open sky or over the roof (roofHolds, as on the plan).
   for (const q of opts.hangers ?? []) {
     const roof = opts.roofAt?.(q);
     const from = h + ROD_ABOVE_MM + rodR;
-    if (roof && roof > from) b.parts.push({ shape: "cylinder", rTop: HANGER_R_MM, rBottom: HANGER_R_MM, h: roof - from, at: vec3(q.x, q.y, from), segments: 6, material: metal });
-    else b.parts.push({ shape: "box", w: post, d: post, h: from, at: vec3(q.x, q.y, 0), material: metal });
+    if (roof && roofHolds(roof, topMm)) {
+      if (roof - from >= 1) b.parts.push({ shape: "cylinder", rTop: HANGER_R_MM, rBottom: HANGER_R_MM, h: roof - from, at: vec3(q.x, q.y, from), segments: 6, material: metal });
+    } else b.parts.push({ shape: "box", w: post, d: post, h: from, at: vec3(q.x, q.y, 0), material: metal });
   }
   // The rail, one length per stretch of the path — a single rod on a straight wall, bent round the
   // bow of a curved one (a straight rod from end to end would cut through the room).
