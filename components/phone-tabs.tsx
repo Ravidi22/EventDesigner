@@ -102,41 +102,37 @@ export function PhoneTabs({
       </nav>
       {open && (
         <BottomSheet title="עוד" onClose={() => setOpenOn(null)}>
-          {(close) => (
-            <>
-              {venue}
-              {rest.length > 0 && (
-                <ul className="border-b border-border-soft pb-2">
-                  {rest.map((s) => (
-                    <li key={s.href}>
-                      <SheetLink href={s.href} active={s.active} close={close}>
-                        <s.icon className={SHEET_ICON} strokeWidth={1.6} aria-hidden />
-                        {s.label}
-                      </SheetLink>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <div className="pt-2">
-                <SheetLink href="/settings" active={account.active} close={close}>
-                  <span aria-hidden className="grad-cta -ms-1.5 -me-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[15px] font-bold text-canvas">
-                    {account.initial}
-                  </span>
-                  <span className="min-w-0 flex-1 leading-tight">
-                    <span className="block">הגדרות</span>
-                    <span className="block truncate text-xs font-medium text-muted">
-                      {account.name} · <bdi>{account.email}</bdi>
-                    </span>
-                  </span>
-                </SheetLink>
-                <ThemeRow />
-                <button type="button" disabled={leaving} onClick={onLeave} className={SHEET_ROW + "text-ink active:bg-tray disabled:opacity-50"}>
-                  <LogOut className={SHEET_ICON} strokeWidth={1.6} aria-hidden />
-                  יציאה מהחשבון
-                </button>
-              </div>
-            </>
+          {venue}
+          {rest.length > 0 && (
+            <ul className="border-b border-border-soft pb-2">
+              {rest.map((s) => (
+                <li key={s.href}>
+                  <SheetLink href={s.href} active={s.active}>
+                    <s.icon className={SHEET_ICON} strokeWidth={1.6} aria-hidden />
+                    {s.label}
+                  </SheetLink>
+                </li>
+              ))}
+            </ul>
           )}
+          <div className="pt-2">
+            <SheetLink href="/settings" active={account.active}>
+              <span aria-hidden className="grad-cta -ms-1.5 -me-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[15px] font-bold text-canvas">
+                {account.initial}
+              </span>
+              <span className="min-w-0 flex-1 leading-tight">
+                <span className="block">הגדרות</span>
+                <span className="block truncate text-xs font-medium text-muted">
+                  {account.name} · <bdi>{account.email}</bdi>
+                </span>
+              </span>
+            </SheetLink>
+            <ThemeRow />
+            <button type="button" disabled={leaving} onClick={onLeave} className={SHEET_ROW + "text-ink active:bg-tray disabled:opacity-50"}>
+              <LogOut className={SHEET_ICON} strokeWidth={1.6} aria-hidden />
+              יציאה מהחשבון
+            </button>
+          </div>
         </BottomSheet>
       )}
     </>
@@ -148,17 +144,17 @@ const SHEET_ROW =
 const SHEET_ICON = "h-5 w-5 shrink-0";
 
 /** `replace`: the page takes the sheet's own place in the history (components/bottom-sheet.tsx). */
-function SheetLink({ href, active, close, children }: { href: string; active: boolean; close: () => void; children: ReactNode }) {
+function SheetLink({ href, active, children }: { href: string; active: boolean; children: ReactNode }) {
   return (
     <Link
       href={href}
       replace
       aria-current={active ? "page" : undefined}
-      onNavigate={(e) => {
+      onClick={(e) => {
         // Already here: there is nowhere to go, and no change of page to close the sheet.
         if (window.location.pathname !== href) return;
         e.preventDefault();
-        close();
+        e.currentTarget.closest("dialog")?.close();
       }}
       className={SHEET_ROW + (active ? "bg-accent-tint text-accent" : "text-ink active:bg-tray")}
     >

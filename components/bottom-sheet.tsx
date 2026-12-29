@@ -18,7 +18,7 @@ const entryIs = (id: string) => (window.history.state as Record<string, unknown>
 /** A pull this far down lets it go. */
 const LET_GO = 90;
 
-export function BottomSheet({ title, onClose, children }: { title: string; onClose: () => void; children: (close: () => void) => ReactNode }) {
+export function BottomSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   const titleId = useId();
@@ -92,7 +92,7 @@ export function BottomSheet({ title, onClose, children }: { title: string; onClo
             <CloseButton onClick={close} className="-me-1.5 h-11! w-11!" />
           </div>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-[max(1rem,env(safe-area-inset-bottom))]">{children(close)}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-[max(1rem,env(safe-area-inset-bottom))]">{children}</div>
       </div>
     </dialog>
   );
