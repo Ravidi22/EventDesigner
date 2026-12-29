@@ -124,11 +124,10 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
     const stay = people(left);
     setNotice(stay === all ? `אין ב${unit.label} מקום לאף אחד מהם. לבחור שולחן אחר` : `נכנסו ${all - stay} מתוך ${all}. לבחור שולחן לשאר`);
   };
-  const drag = useSeatDrag((ids, id) => {
+  const { start: startDrag, ghost: dragGhost, over: dragOver, carrying } = useSeatDrag((ids, id) => {
     const unit = units.find((u) => u.id === id);
     if (unit) void seat(ids, unit);
   });
-  const startDrag = drag.start;
   const tables = useMemo(() => unitsInOrder(units, s.seated), [units, s.seated]);
   const pressUnit = useRef<(unit: SeatingUnit) => void>(() => {});
   useEffect(() => {
@@ -547,20 +546,20 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
           {tables.length === 0 ? (
             <EmptyState icon={Armchair} title="עוד אין שולחנות בסקיצה" body="אפשר לעבוד על הרשימה, ולשבץ כשהשולחנות יעלו על התוכנית." />
           ) : shown === "cards" ? (
-            <UnitCards units={tables} guests={list.guests} index={index} seated={s.seated} over={drag.over} choosing={canEdit && !!choosing} onUnit={onUnit} />
+            <UnitCards units={tables} guests={list.guests} index={index} seated={s.seated} over={dragOver} choosing={canEdit && !!choosing} onUnit={onUnit} />
           ) : (
             // The canvas measures the box it is mounted in, so it waits until that box is on screen.
             phone !== undefined && (!phone || pane === "tables") && s.plan && (
               <div className="relative min-h-0 flex-1">
-                <SeatPlan plan={s.plan} units={tables} seated={s.seated} over={drag.over} choosing={canEdit && !!choosing} onUnit={onUnit} />
+                <SeatPlan plan={s.plan} units={tables} seated={s.seated} over={dragOver} choosing={canEdit && !!choosing} onUnit={onUnit} />
               </div>
             )
           )}
         </section>
       </div>
-      {drag.carrying && (
-        <div ref={drag.ghost} aria-hidden className="nums pointer-events-none fixed left-0 top-0 z-50 max-w-60 truncate rounded-full bg-cta px-3 py-1.5 text-[13px] font-bold text-on-cta shadow-lifted">
-          {drag.carrying.text}
+      {carrying && (
+        <div ref={dragGhost} aria-hidden className="nums pointer-events-none fixed left-0 top-0 z-50 max-w-60 truncate rounded-full bg-cta px-3 py-1.5 text-[13px] font-bold text-on-cta shadow-lifted">
+          {carrying.text}
         </div>
       )}
       {unit && (
