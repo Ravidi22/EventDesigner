@@ -43,6 +43,7 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Segmented } from "@/components/segmented";
+import { CurtainTieFields } from "@/components/curtain-tie-fields";
 import { VENUE_EDGE_KINDS, VENUE_EDGE_LABEL, edgeRows, edgesMatter, featureGaps, takesEdgeItems, type VenueEdgeKind } from "@/lib/venues/stage-edges";
 import { BUILDING_HEIGHT_MM, featureWorldOutline, followsWalls } from "@/lib/venues/face-surfaces";
 import { canEditOutline } from "@/lib/venues/face-surfaces";
@@ -62,7 +63,7 @@ import { Button } from "@/components/button";
 import { NumberField } from "@/components/number-field";
 import { Select } from "@/components/select";
 import { ColorField, StyleFields } from "@/components/style-fields";
-import { Switch } from "@/components/toggle";
+import { Switch, SwitchRow } from "@/components/toggle";
 import { TextField } from "@/components/text-field";
 import { SegmentedToggle } from "@/components/plan-canvas";
 import { ALIGN_LABEL, needsThree, type AlignOp } from "@/lib/studio/align";
@@ -77,7 +78,7 @@ import { joinable, openingsAlong } from "@/lib/venues/wall-split";
 import { hingeOf } from "@/lib/venues/door-swing";
 import { DOOR_FINISHES, DOOR_FINISH_LABEL, DOOR_LEAF_STYLES, DOOR_LEAF_STYLE_LABEL, doorLookOf, doorLookPatch, doorLookWords } from "@/lib/venues/door-look";
 import { CURTAIN_AT, CURTAIN_FILL, curtainAtOf, curtainAtPatch, curtainLengthMm, curtainLines, curtainLookPatch, curtainOf, curtainPatch, curtainRail, curtainRailPatch, type CurtainAt } from "@/lib/venues/curtain";
-import { CANTILEVER_MAX_MM, type RailLine } from "@/lib/studio/rail";
+import { CANTILEVER_MAX_MM, type RailLine, type RoofAt, rodHeightField, rodTopMm, rodWithCeiling, rodWithHung } from "@/lib/studio/rail";
 import { ledLengthMm } from "@/lib/venues/led";
 import { VenueLedPopover } from "./led-panel";
 import { colourWrites, doorColourWrite, featuresStyleWrite, rimStyleWrite, styleWrites, type PlanWrites, type StructureEdit } from "@/lib/venues/colour-writes";
@@ -292,6 +293,8 @@ export interface HallsSelectionProps {
   /** A freehand zone's outline is out for editing on the plan — and the switch for it. */
   zoneOutlining?: boolean;
   onToggleZoneOutline?: () => void;
+  /** What roofs a point (lib/venues/roofs.ts) — a rod "עד התקרה" reads its height off it. */
+  roofOf?: RoofAt;
 }
 
 /** The kind of selection — what the end panel remembers its open groups by (lib/studio/panel-groups.ts). */
@@ -383,6 +386,7 @@ export function HallsSelection({
   onSelectZoneMembers,
   zoneOutlining,
   onToggleZoneOutline,
+  roofOf,
 }: HallsSelectionProps) {
   // Every discrete edit here is the plan's `apply`; colours spread the whole of `writes`.
   const { apply } = writes;
@@ -1548,7 +1552,7 @@ export function HallsSelection({
               <Note>הווילון תלוי על הקיר וזז איתו. בסקיצה אפשר להסיר אותו לאירוע אחד או להחליף אותו בווילון מהקטלוג - המתחם עצמו לא משתנה.</Note>
             </>
           ) : curtainLine ? (
-            <VenueRailFields feature={feature} line={curtainLine} apply={apply} />
+            <VenueRailFields feature={feature} line={curtainLine} apply={apply} roofAt={roofOf} />
           ) : (
             <Note>{curtainRail(feature)?.type === "side" ? "האלמנט שהווילון היה תלוי עליו נמחק. מחקו את הווילון ותלו אחד חדש." : "הקיר שהווילון היה תלוי עליו נמחק. מחקו את הווילון ותלו אחד חדש."}</Note>
           )}
@@ -1771,7 +1775,7 @@ export function HallsSelection({
 /** The venue curtain on a SIDE or a ROD (lib/studio/rail.ts, spec 2026-11-07 §6.1/§6.2): a side's
  *  stretch typed in metres along the side, the whole side again, the other side of it; a rod's height
  *  and its ר — no post under its end, the arm held to its reach. */
-function VenueRailFields({ feature, line, apply }: { feature: StructureFeature; line: RailLine; apply: (fn: (s: VenueStructure) => VenueStructure) => void }) {
+function VenueRailFields({ feature, line, apply, roofAt }: { feature: StructureFeature; line: RailLine; apply: (fn: (s: VenueStructure) => VenueStructure) => void; roofAt?: RoofAt }) {
   const rail = curtainRail(feature);
   const re = (fn: (s: VenueStructure, f: StructureFeature) => Partial<Omit<StructureFeature, "id">>) =>
     apply((s) => {
@@ -1805,8 +1809,15 @@ function VenueRailFields({ feature, line, apply }: { feature: StructureFeature; 
     return (
       <>
         <PanelRow label="גובה המוט (ס״מ)" htmlFor="curtain-rod-h">
-          <NumberField id="curtain-rod-h" decimals={0} min={50} max={800} step={10} commitOnBlur value={cmOf(rail.heightMm)} onChange={(cm) => re((s, f) => curtainRailPatch(s, f, { ...rail, heightMm: Math.round(cm * 10) }))} className="w-24" />
+          <NumberField id="curtain-rod-h" decimals={0} min={50} max={800} step={10} commitOnBlur value={rodHeightField(rail, roofAt).cm} onChange={(cm) => re((s, f) => curtainRailPatch(s, f, rodHeightField(rail, roofAt).typed(cm)))} className="w-24" />
         </PanelRow>
+        <SwitchRow checked={!!rail.toCeiling} onChange={(on) => re((s, f) => curtainRailPatch(s, f, rodWithCeiling(rail, on, roofAt)))} label="עד התקרה" hint="המוט נצמד מתחת לתקרה ועוקב אחרי הגובה שלה - הקלדת גובה מבטלת" />
+        <SwitchRow checked={!!rail.hung} onChange={(on) => re((s, f) => curtainRailPatch(s, f, rodWithHung(rail, on)))} label="תלוי מהתקרה" hint="בלי עמודים - מוטות תלייה מהתקרה. קצה ליד קיר מתחבר לקיר" />
+        {(() => {
+          const top = rodTopMm(rail, roofAt);
+          const drop = feature.curtain?.dropMm;
+          return <CurtainTieFields tie={feature.curtain?.tie} topMm={top} bottomMm={drop && drop > 0 && drop < top ? top - drop : 0} onTie={(tie) => re((_s, f) => curtainLookPatch(f, { tie }))} idPrefix="curtain" />;
+        })()}
         <label className="flex items-center justify-between gap-3 py-1 text-sm text-ink">
           <span>ללא עמוד בקצה (ר)</span>
           <input

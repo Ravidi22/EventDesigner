@@ -130,6 +130,9 @@ function DrapeRunsView({
   halo,
   ends,
   sagText,
+  rosette,
+  tent,
+  tails,
 }: {
   runs: readonly ClothRun[];
   /** A canopy's area, drawn dashed round its runs. */
@@ -151,18 +154,37 @@ function DrapeRunsView({
   /** …and how deep it hangs, "↓0.72", across from its middle (the printed sheet — on the canvas the
    *  depth's handle says it). */
   sagText?: boolean;
+  /** A star tent's rosette over its centre (ceiling-cloth.ts starRosette): a ruched knot of the cloth. */
+  rosette?: { centre: Point; rMm: number };
+  /** A CLOSED star (ceiling-cloth.ts ClothView.tent): its rim filled whole, a seam down every arm, and
+   *  no swag bands. Its lights still lie along the arms. */
+  tent?: { rim: readonly Point[] };
+  /** A star's tails (ceiling-cloth.ts starTails): a short bar across each arm's end, where its strip
+   *  falls to the floor. */
+  tails?: readonly { path: readonly Point[] }[];
 }) {
-  const figured = textMm !== undefined && runs.length === 1 && !(area && area.length >= 3) ? runs[0] : null;
+  const figured = textMm !== undefined && runs.length === 1 && !(area && area.length >= 3) && !tent ? runs[0] : null;
   return (
     <g className="pointer-events-none">
+      {tent && tent.rim.length >= 3 && (
+        <g>
+          <path d={polygonD([...tent.rim])} fill={fill} fillOpacity={fillOpacity} stroke={ink} strokeOpacity={inkOpacity} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+          {runs.map((run, i) => (
+            <line key={i} x1={run.a.x} y1={run.a.y} x2={run.b.x} y2={run.b.y} stroke={ink} strokeOpacity={inkOpacity * 0.7} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+          ))}
+        </g>
+      )}
       {area && area.length >= 3 && <path d={polygonD([...area])} fill="none" stroke={ink} strokeOpacity={inkOpacity} strokeWidth={1} strokeDasharray={dash} vectorEffect="non-scaling-stroke" />}
       {runs.map((run, i) => (
         <g key={i}>
-          <path d={polygonD(runOutline(run))} fill={fill} fillOpacity={fillOpacity} stroke={ink} strokeOpacity={inkOpacity} strokeWidth={1} vectorEffect="non-scaling-stroke" />
-          {runGatherTicks(run).map(([u, v], k) => (
-            <line key={k} x1={u.x} y1={u.y} x2={v.x} y2={v.y} stroke={ink} strokeOpacity={inkOpacity} strokeWidth={1} vectorEffect="non-scaling-stroke" />
-          ))}
+          {/* A closed star's arms are its seams (above): no band, gathers or folds of their own. */}
+          {!tent && <path d={polygonD(runOutline(run))} fill={fill} fillOpacity={fillOpacity} stroke={ink} strokeOpacity={inkOpacity} strokeWidth={1} vectorEffect="non-scaling-stroke" />}
+          {!tent &&
+            runGatherTicks(run).map(([u, v], k) => (
+              <line key={k} x1={u.x} y1={u.y} x2={v.x} y2={v.y} stroke={ink} strokeOpacity={inkOpacity} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+            ))}
           {pleats &&
+            !tent &&
             (run.waves === 1 ? (
               // ONE swag from point to point: its folds run its whole length, fanning out of the two
               // points it is tied to — never a curtain's zigzag down its middle.
@@ -183,6 +205,21 @@ function DrapeRunsView({
           )}
         </g>
       ))}
+      {tails?.map((t, i) => (
+        <polyline key={`t${i}`} points={t.path.map((q) => `${q.x},${q.y}`).join(" ")} fill="none" stroke={ink} strokeOpacity={inkOpacity} strokeWidth={3} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      ))}
+      {rosette && (
+        <g>
+          <circle cx={rosette.centre.x} cy={rosette.centre.y} r={rosette.rMm} fill={fill} stroke={ink} strokeOpacity={inkOpacity} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+          {ROSETTE_FOLDS.map((k) => {
+            const th = (k / ROSETTE_FOLDS.length) * Math.PI * 2;
+            const c = rosette.centre;
+            const r = rosette.rMm;
+            return <line key={k} x1={c.x + Math.cos(th) * r * 0.35} y1={c.y + Math.sin(th) * r * 0.35} x2={c.x + Math.cos(th) * r * 0.92} y2={c.y + Math.sin(th) * r * 0.92} stroke={ink} strokeOpacity={inkOpacity * 0.55} strokeWidth={1} vectorEffect="non-scaling-stroke" />;
+          })}
+          <circle cx={rosette.centre.x} cy={rosette.centre.y} r={rosette.rMm * 0.35} fill={fill} stroke={ink} strokeOpacity={inkOpacity} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+        </g>
+      )}
       {figured &&
         textMm !== undefined &&
         (() => {
@@ -212,6 +249,8 @@ function DrapeRunsView({
   );
 }
 export const DrapeRuns = memo(DrapeRunsView);
+/** The rosette's gathers, drawn as spokes. */
+const ROSETTE_FOLDS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
 // ── The catalog card and the drag image (ItemSymbol "sail" / "ceiling-drape") ─────────────────────
 

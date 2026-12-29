@@ -71,22 +71,24 @@ export default async function ClientEventPage({ params, searchParams }: { params
         </div>
       </header>
 
-      {/* The designer's last answer — shown while nothing new is open, so it is the first thing a
-          client sees after the bell sent them here, and gone once they start the next round. */}
-      {outcome && !proposal && (
-        <div className="rounded-md bg-success-tint px-4 py-3 text-[13px] leading-relaxed text-ink">
-          <span className="font-bold text-success-ink">
-            {outcome.accepted === 0
-              ? "המעצב השיב על השינויים שהצעתם"
-              : outcome.accepted === outcome.total
-                ? "המעצב אישר את השינויים שהצעתם"
-                : `המעצב אישר ${outcome.accepted} מתוך ${outcome.total} שינויים`}
-          </span>
-          {outcome.reply && <span className="text-ink-soft"> - {outcome.reply}</span>}
-        </div>
-      )}
+      <main className="flex min-h-0 flex-1 flex-col gap-3">
+        {/* The designer's last answer — shown while nothing new is open, so it is the first thing a
+            client sees after the bell sent them here, and gone once they start the next round. */}
+        {outcome && !proposal && (
+          <div className="rounded-md bg-success-tint px-4 py-3 text-[13px] leading-relaxed text-ink">
+            <span className="font-bold text-success-ink">
+              {outcome.accepted === 0
+                ? "המעצב השיב על השינויים שהצעתם"
+                : outcome.accepted === outcome.total
+                  ? "המעצב אישר את השינויים שהצעתם"
+                  : `המעצב אישר ${outcome.accepted} מתוך ${outcome.total} שינויים`}
+            </span>
+            {outcome.reply && <span className="text-ink-soft"> - {outcome.reply}</span>}
+          </div>
+        )}
 
-      <ClientTabs sketch={sketch} initialTab={tab === "seating" ? "seating" : "sketch"} />
+        <ClientTabs sketch={sketch} initialTab={tab === "seating" ? "seating" : "sketch"} />
+      </main>
     </div>
   );
 }
