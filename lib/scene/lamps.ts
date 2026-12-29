@@ -518,7 +518,9 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
   const own = ctx.profile ? lampParts(cleanRevolve(ctx.profile)) : null;
   const look = lampLookOf(tone, ctx.material, finishes, { globe: !own && ctx.drawStyle === "globe", ...(spec ? { spec } : {}) });
   const shade = look.shade;
-  const baseM = look.base;
+  // A wooden base the row asks to be solid timber (LampSpec.baseGrain — Sami 158, wave 2b): its grain
+  // runs up the turned leg (scene-geometry timberFrame); every other base as it was.
+  const baseM: MaterialRef = spec?.baseGrain && look.base.texture === "wood" ? { ...look.base, texture: "timber", grain: spec.baseGrain } : look.base;
   const b = make(shade);
   const scaleY = round && w > 0 && Math.abs(d - w) > 1 ? d / w : undefined;
 
@@ -1219,23 +1221,25 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         // 46245 מנורת רצפה פיור — Rectangular brass plate, twin parallel brass rods rising through wide low pleated white shade & joining in top bridge
         const rw = Math.max(w, 420);
         const rd = Math.min(d, rw * 0.65);
-        const rodX = rw * 0.34;
+        // Wave 2 2026-12-28 (Ravid: "just the square of the light needs to be wider than the base"): read
+        // off the photo, the plate is 0.62 of the shade's width and the rods stand 0.32 of it apart (they
+        // were 0.85 and 0.68 — a plate nearly the shade's width). The shade itself is unchanged; the plan's
+        // foot follows (lib/catalog/plan-draw.ts "double-rod-bridge").
+        const rodX = rw * 0.16;
         const shH = h * 0.24;
         const shZ = h * 0.66;
-        b.parts.push(tagged("base", box(rw * 0.85, rd * 0.75, 24, vec3(0, 0, 0), brassM)));
+        b.parts.push(tagged("base", box(rw * 0.62, rd * 0.75, 24, vec3(0, 0, 0), brassM)));
         b.parts.push(tagged("base", tube([vec3(-rodX, 0, 24), vec3(-rodX, 0, h - 18), vec3(rodX, 0, h - 18), vec3(rodX, 0, 24)], 11, vec3(0, 0, 0), brassM, { radialSegments: 8, tubularSegments: 24, smooth: false })));
-        // Wide low rounded-rectangle pleated white shade
-        b.parts.push(
-          tagged("shade.outside", {
-            shape: "lathe",
-            profile: [{ r: rw * 0.5, z: shZ }, { r: rw * 0.49, z: shZ + shH }],
-            at: vec3(0, 0, 0),
-            segments: 48,
-            scaleY: rd / rw,
-            material: warmFabricM,
-            relief: { kind: "fluted", count: 52, depthMm: 6 },
-          }),
-        );
+        // Second try (Ravid: "should be square"): the photo's shade is a RECTANGLE — four flat pleated
+        // white sides round the rods, open top and bottom — not the oval lathe it was. Same width and
+        // depth (the plan's head is unchanged), still wider than the plate; the pleats are the crinkle
+        // cloth's fine vertical folds.
+        const t = 4;
+        const pleatedM: MaterialRef = { ...warmFabricM, pattern: { kind: "crinkle" } };
+        for (const s of [-1, 1]) {
+          b.parts.push(tagged("shade.outside", box(rw, t, shH, vec3(0, s * (rd / 2 - t / 2), shZ), pleatedM)));
+          b.parts.push(tagged("shade.outside", box(t, rd - 2 * t, shH, vec3(s * (rw / 2 - t / 2), 0, shZ), pleatedM)));
+        }
         b.parts.push(tagged("bulb", cyl(rd * 0.35, 10, vec3(0, 0, shZ + 16), WARM_GLOW_M, rd * 0.35, 20)));
         b.emitters.push({ at: vec3(0, 0, shZ + shH * 0.5), radiusMm: rw * 0.35, colour: ENVELOPE.bulb, strength: 1 });
         return b;
@@ -1920,12 +1924,14 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
           } else if (isGoldDrum) {
             // Wide shallow burgundy velvet drum with gold stripe & gold rims + lit bottom diffuser
             const dr = clamp(Math.min(w, d) * 0.48, 220, 380);
-            const dh = dr * 0.62;
+            // Wave 2 2026-12-28 (Ravid: "more height to the body"): the photo's drum stands 0.46 of its
+            // width high (it was 0.31); its gold stripe 0.11–0.20 of that height up from the hem.
+            const dh = dr * 0.92;
             const dz = tip.z - 120 - dh;
             b.parts.push(tagged("arm", cyl(6, 125, vec3(tip.x, 0, dz + dh), goldM, 6, 8)));
             const burgM: MaterialRef = { ...clothMaterial("#6e1a2a"), twoSided: true };
             b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: dr, z: 0 }, { r: dr, z: dh }], at: vec3(tip.x, 0, dz), segments: 44, material: burgM }));
-            b.parts.push(tagged("trim", cyl(dr + 3, dh * 0.14, vec3(tip.x, 0, dz + dh * 0.14), goldM, dr + 3, 44)));
+            b.parts.push(tagged("trim", cyl(dr + 3, dh * 0.09, vec3(tip.x, 0, dz + dh * 0.11), goldM, dr + 3, 44)));
             b.parts.push(tagged("trim", { shape: "torus", r: dr, tube: 5, at: vec3(tip.x, 0, dz), segments: 44, material: goldM }));
             b.parts.push(tagged("trim", { shape: "torus", r: dr, tube: 5, at: vec3(tip.x, 0, dz + dh), segments: 44, material: goldM }));
             b.parts.push(tagged("bulb", cyl(dr * 0.94, 8, vec3(tip.x, 0, dz + 10), WARM_GLOW_M, dr * 0.94, 32)));

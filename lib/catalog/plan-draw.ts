@@ -298,7 +298,7 @@ const FORM_VIEWS: Partial<Record<LampForm, (w: number, d: number, R: number, var
   "double-rod-bridge": (w, d) => {
     const rw = Math.max(w, 420);
     const rd = Math.min(d, rw * 0.65);
-    return { foot: { ...O, r: rw * 0.425, ry: rd * 0.375, block: true }, arms: [[on(-rw * 0.34), on(rw * 0.34)]], over: true, heads: [{ ...O, r: rw / 2, ry: rd / 2 }] };
+    return { foot: { ...O, r: rw * 0.31, ry: rd * 0.375, block: true }, arms: [[on(-rw * 0.16), on(rw * 0.16)]], over: true, heads: [{ ...O, r: rw / 2, ry: rd / 2 }] };
   },
   // A rail of bare bulbs on staggered rods, every other one a step to the back.
   "bulb-wall": (w, d, _R, _v, heads) => {
@@ -376,6 +376,7 @@ export const LAMP_SPEC_ON_PLAN: Record<keyof LampSpec, true | string> = {
   accentColour: "a second colour on small hardware, a line's width on the plan",
   diffuser: "a disc closing the shade's bottom, hidden from above",
   cloth: "the shade's own cloth (a linen weave, a crinkle pleat), finer than a plan's line",
+  baseGrain: "a wooden base's grain, hidden under the shade",
 };
 
 /** What the plan draws of a lamp row in the shade `variantId`. */
