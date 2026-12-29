@@ -12,7 +12,7 @@ import { blockSeats } from "@/lib/design-document/block";
 import { groupSeats } from "@/lib/design-document/groups";
 import { CHAIR_D_MM, seatTransform, type Seat } from "@/lib/studio/seating";
 import { chairLookOf, type ChairLook } from "@/lib/catalog/chairs";
-import { FootprintShape, blockClothOf, dressBlockOf, dressingSpots, paintOrder, placementFootprint, productStyle, tableBlock, tableFootprint, tableSeats } from "./footprint-shape";
+import { FootprintShape, blockClothOf, dressBlockOf, dressingSpots, paintOrder, placementFootprint, productStyle, spotKey, tableBlock, tableFootprint, tableSeats } from "./footprint-shape";
 import { ClothDrape, SeatChair } from "./item-symbol";
 import { PlacedPiece as Piece } from "./placed-piece";
 import { useMounted } from "@/lib/use-mounted";
@@ -166,7 +166,7 @@ export function CompositionPieces({
       ))}
       {/* In ONE paint order (paintOrder): an item in a block's one garden bed drawn over it. */}
       {paintOrder(composition.tables.flatMap((t) => dressingSpots(t, onTable(t.id), dressBlockOf(composition.tables, t, onTable)))).map((sp) => (
-        <Piece key={sp.p.id} placement={sp.p} at={sp.at} rotation={sp.rotation} footprint={sp.footprint} />
+        <Piece key={spotKey(sp)} placement={sp.p} at={sp.at} rotation={sp.rotation} footprint={sp.footprint} />
       ))}
       {overhead.map((p) => (
         <Piece key={p.id} placement={p} at={p.position} rotation={p.rotation} overhead />

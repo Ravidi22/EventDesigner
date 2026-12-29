@@ -7,7 +7,7 @@ import { footprintBounds } from "@/lib/studio/footprint";
 import { CHAIR_D_MM } from "@/lib/studio/seating";
 import { resolve } from "@/lib/studio/catalog-resolver";
 import { ownMeasureOf } from "@/lib/outputs/lookup";
-import { dressingSpots, paintOrder, tableFootprint, tableSeats } from "@/components/footprint-shape";
+import { dressingSpots, onePerPlacement, paintOrder, spotKey, tableFootprint, tableSeats } from "@/components/footprint-shape";
 import { chairLookOf } from "@/lib/catalog/chairs";
 import { SheetFrame, LINE_WEIGHTS, type NoteRow, type SheetFrameProps } from "./sheet-frame";
 import { ChairGlyph, PlacementGlyph, TableGlyph, tablesPhrase, tableGroupBoxes } from "./placement-map";
@@ -137,6 +137,8 @@ export function TableDetail({
   const cloths = onUnit.filter((p) => resolve(p.variantId)?.anchor === "table");
   const chipsOf = (id: string) => onUnit.filter((p) => p.tableId === id && !cloths.includes(p));
   const spots = members.flatMap((t) => dressingSpots(t, chipsOf(t.id), block ? { members, chipsOf } : undefined));
+  // A spread's copies are all drawn, but called out ONCE (EVE-210): its note already says "×16".
+  const called = onePerPlacement(spots);
   // …drawn in ONE paint order across the block (paintOrder): an item in its one garden bed over it
   // (EVE-161). The callouts keep reading `spots`, so no bubble moves.
   const painted = paintOrder(spots);
@@ -190,9 +192,9 @@ export function TableDetail({
         // Callouts: each piece's ray out to the ring, then spread along it so no two bubbles touch.
         const r = 2.6 * den;
         const per = perimeter(centre, ringW - PAD_MM * 0.2, ringH - PAD_MM * 0.2);
-        const laid = spots
+        const laid = called
           .map((s, i) => {
-            const fallback = (i / Math.max(1, spots.length)) * Math.PI * 2 - Math.PI / 2;
+            const fallback = (i / Math.max(1, called.length)) * Math.PI * 2 - Math.PI / 2;
             const t0 = per.toT(rayToBox(centre, s.at, ringW - PAD_MM * 0.2, ringH - PAD_MM * 0.2, fallback));
             return { s, t0, t: t0 };
           })
@@ -232,8 +234,8 @@ export function TableDetail({
             {members.map((t) => (
               <TableGlyph key={t.id} t={t} mono={mono} />
             ))}
-            {painted.map(({ p, at, rotation, footprint }) => (
-              <PlacementGlyph key={p.id} placement={{ ...p, rotation } as Placement} x={at.x} y={at.y} shape={footprint} />
+            {painted.map(({ p, at, rotation, footprint, copy }) => (
+              <PlacementGlyph key={spotKey({ p, copy })} placement={{ ...p, rotation } as Placement} x={at.x} y={at.y} shape={footprint} />
             ))}
             {laid.map(({ s, t }) => {
               const b = per.toPt(t);

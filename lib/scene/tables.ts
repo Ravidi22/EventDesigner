@@ -38,6 +38,7 @@ import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import { ownBodyParts } from "./element-body";
 import { baseProfileOf } from "@/lib/element/adapter";
+import { copyKey } from "@/lib/design-document/scatter";
 import { type BlockClothView, type DressingSpot, KANT_LOOK, blockClothOf, dressBlockOf, dressingSpots, placementFootprint, tableBlock, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
 import { loneKantRun } from "@/lib/design-document/block-kant";
 import { KANT_CATEGORY, KANT_OUT_MM, KANT_THICK_MM, kantDropOf, kantStrips } from "@/lib/catalog/kant";
@@ -660,6 +661,8 @@ export function dressingOf(
     }
     const footprint = spot.footprint ?? placementFootprint(p);
     const kind = symbolOf(product, footprint);
+    // Every COPY of a spread is its own body (EVE-210) — the same placement, so the same tag.
+    const key = spot.copy?.index ? copyKey(p.id, spot.copy.index) : p.id;
     const ctx = itemContextOf(p, product, resolved, footprint, author);
     // A table garden is built to the height the plan reads for it (bedHeightMm): a row with no height
     // of its own stands BED_HEIGHT_MM, and what is set down in it stands among its heads (EVE-161).
@@ -684,7 +687,7 @@ export function dressingOf(
     const vase = vaseId ? resolve(vaseId) : undefined;
     if (vase) {
       const vaseCtx = contextFor(vase.product, vase, resolveFootprint(vase.product), author);
-      out.item(`${p.id}:vase`, { type: "item", id: p.id, label: vase.product.name }, itemBody("vase", vaseCtx), standAt(z));
+      out.item(`${key}:vase`, { type: "item", id: p.id, label: vase.product.name }, itemBody("vase", vaseCtx), standAt(z));
       z += vesselRimShare(vase.product, vase.variant?.id) * (vase.product.dimensions.heightMm || 0);
       const inside = vesselInsideOf(vaseCtx);
       if (inside) ctx.vessel = inside;
@@ -694,7 +697,7 @@ export function dressingOf(
     }
     // What stands on the table knows how far the floor is (a runner's fall hangs to it).
     ctx.standMm = tableHeightOf(table) + (z - topZ);
-    out.item(p.id, { type: kind === "flowers" ? "flowers" : "item", id: p.id, label: product?.name }, itemBody(kind, ctx), standAt(z));
+    out.item(key, { type: kind === "flowers" ? "flowers" : "item", id: p.id, label: product?.name }, itemBody(kind, ctx), standAt(z));
   }
   return spots.length;
 }
