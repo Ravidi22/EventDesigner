@@ -74,7 +74,9 @@ jobs:
             npm run lint > /tmp/lint.log 2>&1 &
             lint=$!
             failed=0
-            npm run typecheck || failed=1
+            # tsc outgrows Node's default heap here (about 2 GB). Only tsc gets more: lint runs beside it
+            # and the machine has 8 GB.
+            NODE_OPTIONS=--max-old-space-size=4096 npm run typecheck || failed=1
             wait "$lint" || failed=1
             cat /tmp/lint.log
             exit "$failed"
