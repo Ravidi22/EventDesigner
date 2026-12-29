@@ -34,7 +34,7 @@ export default function EquipmentSuppliersPage() {
           <div>
             <h1 className={`${pageHead} lg:text-[clamp(3.5rem,5.5vw,7.5rem)]`}>קטלוג ציוד לאירועים, במידות שנכנסות לתוכנית</h1>
             <p className={`${landLead} mt-7 max-w-[30em] text-ink-soft`}>
-              לכל פריט יש מידות, גובה, מחיר וכמות במלאי. סטודיו שמוסיף אותו לקטלוג שלו מציב אותו באולם בגודל האמיתי.
+              לכל פריט יש מידות, גובה ומחיר. סטודיו שמוסיף אותו לקטלוג שלו מציב אותו באולם בגודל האמיתי.
             </p>
             <SignUpLink business="supplier" className="mt-9" />
           </div>

@@ -125,7 +125,7 @@ assert(now - newSince(now).getTime() === 60 * 86_400_000, "a business is new for
 {
   const { products, refused } = parseCsvImport(sheetCsv(), CATEGORIES, () => crypto.randomUUID(), { isSupplier: true });
   assert(refused.length === 0 && products.length === SHEET_ROWS.length, `every line of it is imported: ${refused.join(" ")}`);
-  assert(products.every((p) => p.unitPrice && p.stockQty && p.dimensions.heightMm && (p.dimensions.diameterMm || (p.dimensions.widthMm && p.dimensions.depthMm))), "…with its size, price and count");
+  assert(products.every((p) => p.unitPrice && p.stockQty === undefined && p.dimensions.heightMm && (p.dimensions.diameterMm || (p.dimensions.widthMm && p.dimensions.depthMm))), "…with its size and price, and no count: a supplier's catalog keeps none");
   assert(products.every((p) => p.visibility === undefined), "…as a draft, until it is published");
 }
 

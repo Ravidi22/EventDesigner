@@ -20,6 +20,10 @@ paths:
   - "app/page.tsx"
   - "lib/marketing/**"
   - "components/marketing/**"
+  - "app/designers/**"
+  - "app/venues/**"
+  - "app/equipment-suppliers/**"
+  - "lib/seo/**"
 ---
 
 # First run and help
@@ -62,4 +66,8 @@ What a business meets on its first days (EVE-37, EVE-38). Long form: docs/decisi
   - `?business=` goes /signup → /welcome and only picks the card that opens. Read it through `businessFrom`; it grants nothing (`check:business-param`).
   - The page is as wide as the window: every section on `--gutter`, pictures to an edge or off it, type that grows (`landHead`, `landLead`, `landCta`). No centred column, no row of cards, no icon grid (Ravid).
   - Pictures in public/landing are the app on invented data: a screen in a day/night pair, a printed sheet once (`Shot`). The contact line is `SUPPORT_EMAIL` or nothing.
-- Checks: `check:event-film`, `check:theme` (`.film-card`), `check:onboarding`, `check:help`, `db:verify:onboarding`.
+- **Each business has a page a search can find (2026-12-29, EVE-60/61/63).**
+  - /designers, /venues, /equipment-suppliers (/suppliers is the studio's screen). Address, phrase and description: `PAGES` (lib/marketing/pages.ts); the frame is `AudiencePage`, the composition each page's own. Never a section the landing page has.
+  - Their titles are Hebrew ("<phrase> | Eve"), the only ones. A new one needs `AUDIENCE_PATHS`, proxy.ts, llms.txt and `check:seo`.
+  - Structured data goes through `jsonLd` (it escapes `<`); no offer, rating or review while there is none.
+- Checks: `check:seo`, `check:event-film`, `check:theme` (`.film-card`), `check:onboarding`, `check:help`, `db:verify:onboarding`.

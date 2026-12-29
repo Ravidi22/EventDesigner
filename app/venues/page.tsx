@@ -62,7 +62,7 @@ export default function VenuesPage() {
         </div>
       </section>
 
-      {/* What comes back from the studio, close: the hall alone, wall to wall. */}
+      {/* What comes back from the studio, close: the hall alone, wall to wall, by its table numbers. */}
       <section>
         <Shot
           name="hall"
