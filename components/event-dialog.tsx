@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { reachStep } from "@/lib/events/actions";
 import type { EventSummary } from "@/lib/events/types";
@@ -44,6 +44,7 @@ export function EventDialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const router = useRouter();
+  const titleId = useId();
 
   useEffect(() => {
     const d = ref.current;
@@ -55,6 +56,7 @@ export function EventDialog({
   return (
     <dialog
       ref={ref}
+      aria-labelledby={titleId}
       onClose={onClose}
       onCancel={onClose}
       // ⚠ NEVER PUT A `display` UTILITY ON THE <dialog> ITSELF — no `flex`, no `grid`, no `block`.
@@ -72,6 +74,7 @@ export function EventDialog({
       {open && (
         <EventForm
           event={event}
+          titleId={titleId}
           defaultDate={event ? undefined : defaultDate}
           onCancel={onClose}
           submitLabel={event ? "שמירה" : undefined}

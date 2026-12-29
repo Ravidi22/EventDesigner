@@ -74,7 +74,9 @@ jobs:
             npm run lint > /tmp/lint.log 2>&1 &
             lint=$!
             failed=0
-            npm run typecheck || failed=1
+            # tsc outgrows Node's default heap here (about 2 GB). Only tsc gets more: lint runs beside it
+            # and the machine has 8 GB.
+            NODE_OPTIONS=--max-old-space-size=4096 npm run typecheck || failed=1
             wait "$lint" || failed=1
             cat /tmp/lint.log
             exit "$failed"
@@ -85,6 +87,8 @@ jobs:
     environment:
       DATABASE_URL: postgres://ci:ci@127.0.0.1:5432/ci
       BETTER_AUTH_SECRET: ci-build-only-not-a-secret-0123456789abcdef
+      # next build's type check outgrows Node's default heap here (about 2 GB). The machine has 8 GB.
+      NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - prepare
       - run: npm run build
@@ -124,6 +128,8 @@ jobs:
     environment:
       DATABASE_URL: postgres://eve:eve@localhost:5432/eve
       PLAYWRIGHT_BROWSERS_PATH: /home/circleci/.playwright
+      # As in build: e2e:build type checks too.
+      NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - prepare:
           postgres: true
