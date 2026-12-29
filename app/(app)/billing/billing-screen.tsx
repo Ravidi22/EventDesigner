@@ -8,6 +8,7 @@ import { fetchCollections, type Ledger, type LedgerRow } from "@/lib/billing/act
 import { KIND_LABEL, STATUS_LABEL, documentName } from "@/lib/billing/types";
 import { formatPrice } from "@/lib/catalog/format";
 import { defused } from "@/lib/csv-cell";
+import { saveFile } from "@/lib/ui/save-file";
 import { formatEventDate } from "@/lib/events/types";
 import { Button } from "@/components/button";
 import { Menu } from "@/components/menu";
@@ -189,13 +190,6 @@ function downloadCsv(ledger: Ledger) {
       .map(cell)
       .join(",");
   });
-  const blob = new Blob(["﻿" + [head.map(cell).join(","), ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `eve-billing-${ledger.month}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  const csv = ["﻿" + [head.map(cell).join(","), ...lines].join("\r\n")];
+  void saveFile(new File(csv, `eve-billing-${ledger.month}.csv`, { type: "text/csv;charset=utf-8" }));
 }

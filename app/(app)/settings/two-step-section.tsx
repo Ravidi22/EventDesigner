@@ -20,6 +20,7 @@ import {
   type TwoStepFacts,
 } from "@/lib/auth/two-factor-actions";
 import { TRUST_DEVICE_DAYS } from "@/lib/auth/two-factor";
+import { saveFile } from "@/lib/ui/save-file";
 import { Note } from "./ui";
 
 // "אימות דו־שלבי" in החשבון שלי (EVE-49, the board's TwoStepSettings / TwoStepOn / TwoStepSetup
@@ -675,17 +676,7 @@ function OffDialog({
 function BackupCodes({ codes, lede }: { codes: string[]; lede: string }) {
   const download = () => {
     const text = ["Eve - קודי גיבוי לכניסה", "כל קוד עובד פעם אחת.", "", ...codes, ""].join("\n");
-    const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
-    // In the document while it is clicked, and the URL kept a moment after: some browsers (older
-    // Safari, some Firefox setups) cancel a download whose link is detached or already revoked.
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "eve-backup-codes.txt";
-    a.style.display = "none";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    void saveFile(new File([text], "eve-backup-codes.txt", { type: "text/plain;charset=utf-8" }));
   };
   return (
     <>

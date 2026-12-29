@@ -258,8 +258,8 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
         // A mailed code, per IP; the account has its own hourly limit (lib/auth/send-code.ts).
         "/two-factor/send-otp": { window: 60, max: 5 },
         // No such endpoint: this line keeps OUR counters alive. Better Auth prunes every row of this table
-        // older than its LONGEST window, a minute without this, and the hourly and daily counts live in the
-        // same table (lib/db/spend-window.ts, lib/email/quota.ts): any sign-in would wipe them (EVE-218).
+        // older than its LONGEST window, a minute without this, and our hourly and daily counts live in the
+        // same table (lib/db/spend-window.ts, lib/email/quota.ts): any sign-in could wipe them (EVE-220).
         "/eve-longest-window": { window: 24 * 60 * 60, max: 1 },
       },
     },

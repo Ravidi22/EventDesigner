@@ -6,6 +6,7 @@ import type { Product } from "@/lib/catalog/types";
 import { productCopy } from "@/lib/catalog/product-copy";
 import { CATEGORIES } from "@/lib/catalog/categories";
 import { useCatalog } from "@/lib/catalog/use-catalog";
+import { saveFile } from "@/lib/ui/save-file";
 import {
   CSV_BOM,
   IMPORT_MAX_BYTES,
@@ -173,14 +174,7 @@ export function CatalogScreen({
     }
   };
 
-  const downloadCsv = (name: string, text: string) => {
-    const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = name;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const downloadCsv = (name: string, text: string) => saveFile(new File([text], name, { type: "text/csv;charset=utf-8" }));
   const downloadTemplate = () => downloadCsv(TEMPLATE_FILE_NAME, csvTemplate(CATEGORIES, { isSupplier: supplierOrg }));
 
   // The stock sheet: what the studio owns, how much of it, what it costs and who it comes from.
@@ -200,7 +194,9 @@ export function CatalogScreen({
     // Stock is what the sheet is for, and a composite is no stock of its own — its parts are rows of
     // their own on the same sheet.
     const stock = filtered.filter((p) => !p.composition);
-    downloadCsv(inventoryFileName(), CSV_BOM + productsToCsv(stock, CATEGORIES, suppliers));
+    const outcome = await downloadCsv(inventoryFileName(), CSV_BOM + productsToCsv(stock, CATEGORIES, suppliers));
+    if (outcome === "cancelled") return;
+    if (outcome === "blocked") return setNotice("הקובץ מוכן - לחצו שוב על הייצוא.");
     const scope = hasActiveFilters({ ...filters, search }) ? " (לפי הסינון הפעיל)" : "";
     setNotice(`יוצאו ${stock.length} מוצרים לקובץ${scope}. הקובץ כולל עלויות - פנימי בלבד.`);
   };
