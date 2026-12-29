@@ -12,7 +12,9 @@
 //
 // ⚠ SERVER ONLY. It reads secrets. None of these may ever become NEXT_PUBLIC_ — the client secret
 // and the token key are the two values that make the stored refresh tokens worth stealing.
+import { appOrigin } from "@/lib/app-url";
 import { cleanEnv } from "@/lib/env/clean";
+import { onWorkers } from "@/lib/platform/workers";
 import { type RedirectVerdict } from "./types";
 
 export interface GoogleConfig {
@@ -122,6 +124,12 @@ function deploymentHost(): { host: string; env: string } | null {
   // Unset off-platform. Local `next dev` therefore returns null and every verdict below is "ok",
   // which is right: on a developer's machine the configured URI is the only thing that knows where
   // the app is answering.
+  // On Cloudflare Workers nothing is injected, and APP_URL is the deployment's own statement of where
+  // it answers (configuration, never the request), so it is what the URI is checked against.
+  if (onWorkers()) {
+    const origin = appOrigin();
+    return origin ? { host: new URL(origin).host, env: "production" } : null;
+  }
   if (!process.env.VERCEL) return null;
   const env = process.env.VERCEL_ENV ?? "production";
   // Prefers a custom domain when the project has one; falls back to the deployment URL.

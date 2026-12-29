@@ -1,0 +1,75 @@
+# The Cloudflare Workers trial (EVE-101): does the app still build for Workers, and do the five browser
+# flows pass on it, in Cloudflare's own runtime on the runner? docs/runbooks/cloudflare-trial.md.
+#
+# Runs only for a pull request that touches the trial's own files. Not a required check, holds no secret
+# and deploys nothing. Remove it with the trial, or move it beside the other jobs if the app moves.
+name: Cloudflare trial
+
+on:
+  pull_request:
+    paths:
+      - cloudflare/**
+      - lib/platform/**
+      - lib/db/index.ts
+      - lib/auth/auth.ts
+      - lib/auth/oauth.ts
+      - lib/files/**
+      - lib/google/**
+      - e2e/**
+      - proxy.ts
+      - next.config.ts
+      - package.json
+      - package-lock.json
+      - wrangler.jsonc
+      - .github/workflows/cloudflare-trial.yml
+
+concurrency:
+  group: cloudflare-trial-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  workers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+      WRANGLER_SEND_METRICS: false
+      DATABASE_URL: postgres://eve:eve@localhost:5432/eve
+      # Only so the build can construct the auth module; the flows sign with e2e/env.ts's own.
+      BETTER_AUTH_SECRET: ci-build-only-not-a-secret-0123456789abcdef
+      E2E_ON: workers
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            cloudflare/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix cloudflare --no-audit --no-fund
+      - run: npm run cf:build
+      # Bundles as a deploy would and prints the size ("Total Upload"); uploads nothing.
+      # The id is made up: the script refuses the placeholder.
+      - run: npm run cf:deploy -- --dry-run
+        env:
+          HYPERDRIVE_ID: 0123456789abcdef0123456789abcdef
+      - run: npm ci --prefix scripts/local-postgres --ignore-scripts --no-audit --no-fund
+      - run: npm run db:local -- --dir "$RUNNER_TEMP/postgres"
+      - run: npm run db:migrate
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run e2e
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: cloudflare-browser-tests
+          path: |
+            e2e/.results
+            e2e/.report
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7

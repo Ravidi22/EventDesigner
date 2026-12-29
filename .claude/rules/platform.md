@@ -43,3 +43,5 @@ Infrastructure that runs beside the app. For PRs and CI see CLAUDE.md; for chang
   - An installed Eve has no Back button: a new screen outside the shell needs its own way out.
   - The entry is in עוד and in /settings › פרופיל וכניסה, and only where it can be done (`useInstallWay`). Event clients get none (Ravid, 2026-12-29).
   - The status bar's colour is `THEME_GROUND` (lib/theme/script.ts), never Next's `viewport.themeColor`.
+
+- **The app also builds for Cloudflare Workers, a trial beside Vercel (2026-12-30, EVE-101).** `lib/platform/workers.ts` is the only test for "is this a Worker". A socket belongs to ONE request there, so nothing that holds a database client may sit on globalThis or in a module: keep it with `keeper()`. Never read `cf-connecting-ip` in the app (off Cloudflare anyone can type it): `cloudflare/client-ip.ts` puts it in `x-forwarded-for`. Never build beside a `.env` file: the adapter copies its values into the Worker. `check:workers`; docs/runbooks/cloudflare-trial.md.
