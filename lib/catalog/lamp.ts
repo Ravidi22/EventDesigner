@@ -143,9 +143,10 @@ export const LAMP_BAND_PATTERNS: readonly LampBandPattern[] = ["linen", "floral"
 
 /** A shade's own cloth, drawn in the room only (lib/scene/types.ts ClothPrintPattern — wave 1,
  *  2026-12-28): "linen" a woven linen (Sami 067 קובייה קאנטרי: "the texture should be בד"), "crinkle"
- *  fine vertical crinkle pleats (Sami 003 בייבי מסה). Absent = the plain shade. */
-export type LampCloth = "linen" | "crinkle";
-export const LAMP_CLOTHS: readonly LampCloth[] = ["linen", "crinkle"];
+ *  fine vertical crinkle pleats (Sami 003 בייבי מסה), "velvet" a crushed velvet's pile (Sami 068 CABARET
+ *  אדום, wave 2). Absent = the plain shade. */
+export type LampCloth = "linen" | "crinkle" | "velvet";
+export const LAMP_CLOTHS: readonly LampCloth[] = ["linen", "crinkle", "velvet"];
 
 export interface LampPlinth {
   shape: "round" | "square" | "hex" | "claw";

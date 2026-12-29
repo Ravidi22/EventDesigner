@@ -28,7 +28,7 @@ export const LATTICE_REPEAT_MM = 40;
 export const LATTICE_BAR_MM = 6;
 /** One repeat of a lamp band's cloth print (types.ts ClothPrintPattern), mm: a linen's threads are
  *  LINEN_THREAD_MM apart (a coarse linen or a burlap, as the photo of Sami 034 shows them). */
-export const CLOTH_PRINT_REPEAT_MM = { linen: 128, floral: 256, crinkle: 96 } as const;
+export const CLOTH_PRINT_REPEAT_MM = { linen: 128, floral: 256, crinkle: 96, velvet: 240 } as const;
 export const LINEN_THREAD_MM = 1.6;
 /** A fringe's repeat across, mm (types.ts FringePattern): wide enough that its clumps and its ragged
  *  hem never read as a repeat; its strands are FRINGE_STRAND_MM apart. */
@@ -114,6 +114,7 @@ export function patternRepeat(p: PatternIn): { wMm: number; hMm: number } {
     case "linen":
     case "floral":
     case "crinkle":
+    case "velvet":
       return { wMm: CLOTH_PRINT_REPEAT_MM[p.kind], hMm: CLOTH_PRINT_REPEAT_MM[p.kind] };
     case "fringe":
       return { wMm: FRINGE_REPEAT_MM, hMm: p.lengthMm > 0 ? p.lengthMm : 100 };

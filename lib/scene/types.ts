@@ -206,8 +206,10 @@ export interface PiercedPattern {
  *  grey-lilac cut of it); `crinkle` fine vertical crinkle pleats, lighter and darker, with a deeper
  *  fold here and there (Sami 003, and 210's cap). A `fine` linen is a lamp band's lighter burlap — its
  *  weave faint, its texture the specks and flecks of the cloth (Sami 034, third try 2026-12-28: "the
- *  pattern is more light"). Room-only like twill, never offered as a finish. */
-export type ClothPrintPattern = { kind: "linen"; colour?: string; fine?: boolean } | { kind: "floral"; colour?: string } | { kind: "crinkle"; colour?: string };
+ *  pattern is more light"). `velvet` a crushed velvet's pile: soft blotches a few centimetres across,
+ *  lighter and darker, where the pile lies one way or the other, over a fine speckle (wave 2
+ *  2026-12-28, Sami 068 CABARET אדום: "the texture" — a velvet). Room-only like twill, never offered as a finish. */
+export type ClothPrintPattern = { kind: "linen"; colour?: string; fine?: boolean } | { kind: "floral"; colour?: string } | { kind: "crinkle"; colour?: string } | { kind: "velvet"; colour?: string };
 
 /** A FRINGE (wave 1 2026-12-28, Sami 377/376/053 — Ravid: "make real fringe"): a curtain of fine
  *  strands in the surface's colour, lighter and darker, with clear gaps between them (cut out, as cane
@@ -220,6 +222,22 @@ export interface FringePattern {
    *  round that height, so the bulb reads as a warm glow THROUGH a full fringe (wave 1d, Ravid: "less
    *  see-through"). Absent = no bulb behind it. */
   glowAtMm?: number;
+  /** The strands' ends in another colour over their last `mm` (Sami 054 BARELLA's golden hem, wave 2
+   *  2026-12-28: "the waves cut at the bottom" — a light scalloped edge under the rust strands). Absent
+   *  = the strands one colour to their tips. */
+  tip?: { mm: number; colour: string };
+}
+
+/** A ribbon CUT IN WAVES (wave 2 2026-12-28 — Sami 054/056/068, Ravid: "the waves cut at the bottom"):
+ *  `count` scallops along the ribbon's path, each dipping `depthMm` at its middle and rising to a point
+ *  where two meet (|sin|), the path's start on a point. `level`: the top stays level and only the hem
+ *  is cut (a shade's cloth cut in lobes); else the whole strip follows the waves (a fringe hung from a
+ *  lobed edge — its hem the same waves). Its texture's v stays the strip's own height above its hem, so
+ *  a fringe's strands and ragged ends follow the waves. Absent = the straight strip. */
+export interface RibbonScallop {
+  count: number;
+  depthMm: number;
+  level?: boolean;
 }
 
 /** A French bistro chair's woven chevron (Ravid's RV1, 2026-12-27 — Kiss 003 "too rough and thick"):
@@ -276,7 +294,7 @@ export type PartShape =
   | { shape: "plane"; outline: BuiltOutline; holes?: BuiltOutline[]; at: Vec3; side?: "up" | "down" | "both"; rotDeg?: number; material?: MaterialRef }
   /** A vertical strip `h` high standing on `path` (a skirt along a stage edge, a curtain along a
    *  wall): `pleatMm` is the wavelength of its pleats, absent/0 = flat. */
-  | { shape: "ribbon"; path: Point[]; h: number; at: Vec3; pleatMm?: number; amplitudeMm?: number; material?: MaterialRef }
+  | { shape: "ribbon"; path: Point[]; h: number; at: Vec3; pleatMm?: number; amplitudeMm?: number; scallop?: RibbonScallop; material?: MaterialRef }
   /** A cloth hanging from a closed RIM (`outline`, the cloth's edge where it leaves the table, a
    *  flattened polygon about `at`) down `h`: folds every `foldPitchMm` that deepen to `foldDepthMm`
    *  at the hem, the hem flaring `flareMm` out. Smooth-shaded — fabric, not facets. With `foot` (a
