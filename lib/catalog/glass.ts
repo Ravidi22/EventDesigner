@@ -55,6 +55,10 @@ export interface GlassSpec {
   floorZ?: number;
   /** Explicit wall thickness in mm (for crisp thin-walled hurricanes & stemware). */
   wallMm?: number;
+  /** A closed glass's inside corner, where its floor meets its wall, rounded to this radius (mm), as a
+   *  pressed cylinder's heavy base is (Decor 080/081, Ravid 2026-12-28: "the bottom should be closed").
+   *  Absent = a sharp corner, as before. Not with `openBottom`. */
+  floorRoundMm?: number;
 }
 
 export const GLASS_RELIEFS: GlassRelief[] = ["smooth", "ribbed", "fluted", "cut", "hobnail", "swirl"];
@@ -100,6 +104,7 @@ export function glassSpecOf(appearance: Pick<MapAppearance, "glass"> | undefined
   if (raw.openBottom === true) out.openBottom = true;
   if (typeof raw.floorZ === "number" && raw.floorZ >= 0 && raw.floorZ <= 0.95) out.floorZ = raw.floorZ;
   if (typeof raw.wallMm === "number" && raw.wallMm >= 0.5 && raw.wallMm <= 25) out.wallMm = raw.wallMm;
+  if (typeof raw.floorRoundMm === "number" && raw.floorRoundMm > 0 && raw.floorRoundMm <= 60) out.floorRoundMm = raw.floorRoundMm;
   return Object.keys(out).length ? out : undefined;
 }
 

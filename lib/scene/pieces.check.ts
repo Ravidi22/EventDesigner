@@ -399,7 +399,7 @@ const assert = (ok: boolean, what: string) => {
   const cage = viewOf("sami/34976", "shade")!;
   assert(!cage.wall && cage.offered.join() === "outline" && cage.outline.length >= 3, "sami/34976's wire cage: no wall — its outline alone is offered, read off its wires");
   const drum = viewOf("sami/15649", "shade")!;
-  assert(!drum.wall && drum.copies === 1, "sami/15649's crystal drum: ONE shade of 192 beads (Part.copy), no wall");
+  assert(!drum.wall && drum.copies === 1, "sami/15649's crystal drum: ONE shade of its beads (Part.copy), no wall");
   const guards = viewOf("decor/CLT149L", "guards")!;
   assert(guards.wall && guards.copies === 9 && near(guards.wallMm, 2.5, 0.01) && guards.topOpen && guards.bottomOpen, "decor/CLT149L: nine glass guards, each a 2.5 mm wall open at both ends");
   const skirt = viewOf("kiss/saint-tropez", "skirt")!;

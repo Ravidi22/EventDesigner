@@ -61,7 +61,7 @@ import { bendCuts, clipSlab, panelPoint } from "@/lib/element/front";
 import { absoluteControlPoints } from "@/lib/studio/geometry";
 import { MM_PER_M, toWorld, worldRotationY } from "@/lib/scene/frame";
 import type { PartKey } from "@/lib/catalog/part-registry";
-import type { Bevel, BodyNode, LatheRelief, MaterialRef, Part, Vec3 } from "@/lib/scene/types";
+import type { Bevel, BodyNode, LatheRelief, MaterialRef, Part, RibbonScallop, Vec3 } from "@/lib/scene/types";
 
 const m = (mm: number) => mm / MM_PER_M;
 const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -773,9 +773,11 @@ function sheetGeometry(rows: Vec3[][]): BufferGeometry {
   return g;
 }
 
-function ribbonGeometry(path: Point[], h: number, pleatMm: number | undefined, amplitudeMm: number | undefined): BufferGeometry {
+function ribbonGeometry(path: Point[], h: number, pleatMm: number | undefined, amplitudeMm: number | undefined, scallop?: RibbonScallop): BufferGeometry {
   const pts = pleated(path, pleatMm ?? 0, amplitudeMm ?? DEFAULT_AMPLITUDE_MM);
   const H = m(h);
+  // Cut in waves (RibbonScallop): each point's dip by how far along the strip it lies; none = 0 everywhere.
+  const dipAt = ribbonDips(pts, scallop);
   const pos: number[] = [];
   const nor: number[] = [];
   const uv: number[] = [];
@@ -794,23 +796,33 @@ function ribbonGeometry(path: Point[], h: number, pleatMm: number | undefined, a
     const nz = (bx - ax) / len;
     const u0 = s;
     const u1 = s + len;
+    const da = dipAt[i];
+    const db = dipAt[i + 1];
+    // Top and bottom of each end: a level strip keeps its top and drops its hem; a following one drops
+    // both, its texture's v still from its own hem (0) to its top (H). Unscalloped: 0 and H, as always.
+    const level = !!scallop?.level;
+    const aLo = -da;
+    const bLo = -db;
+    const aHi = level ? H : H - da;
+    const bHi = level ? H : H - db;
+    const vLo = (lo: number) => (level ? lo : 0);
     const push = (x: number, y: number, z: number, u: number, v: number, sign: number) => {
       pos.push(x, y, z);
       nor.push(nx * sign, 0, nz * sign);
       uv.push(u, v);
     };
-    push(ax, 0, az, u0, 0, 1);
-    push(bx, 0, bz, u1, 0, 1);
-    push(bx, H, bz, u1, H, 1);
-    push(ax, 0, az, u0, 0, 1);
-    push(bx, H, bz, u1, H, 1);
-    push(ax, H, az, u0, H, 1);
-    push(ax, 0, az, u0, 0, -1);
-    push(bx, H, bz, u1, H, -1);
-    push(bx, 0, bz, u1, 0, -1);
-    push(ax, 0, az, u0, 0, -1);
-    push(ax, H, az, u0, H, -1);
-    push(bx, H, bz, u1, H, -1);
+    push(ax, aLo, az, u0, vLo(aLo), 1);
+    push(bx, bLo, bz, u1, vLo(bLo), 1);
+    push(bx, bHi, bz, u1, H, 1);
+    push(ax, aLo, az, u0, vLo(aLo), 1);
+    push(bx, bHi, bz, u1, H, 1);
+    push(ax, aHi, az, u0, H, 1);
+    push(ax, aLo, az, u0, vLo(aLo), -1);
+    push(bx, bHi, bz, u1, H, -1);
+    push(bx, bLo, bz, u1, vLo(bLo), -1);
+    push(ax, aLo, az, u0, vLo(aLo), -1);
+    push(ax, aHi, az, u0, H, -1);
+    push(bx, bHi, bz, u1, H, -1);
     s = u1;
   }
   const g = new BufferGeometry();
@@ -818,6 +830,17 @@ function ribbonGeometry(path: Point[], h: number, pleatMm: number | undefined, a
   g.setAttribute("normal", new Float32BufferAttribute(nor, 3));
   g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
   return g;
+}
+
+/** A ribbon's dip at each of its (pleated) points, metres (RibbonScallop): `count` waves along its
+ *  length, each `depthMm` deep at its middle, a point (no dip) at the start and between every two.
+ *  No scallop = all 0, so a plain ribbon builds as it always did. */
+function ribbonDips(pts: Point[], scallop: RibbonScallop | undefined): number[] {
+  if (!scallop || !(scallop.count > 0) || !(scallop.depthMm > 0)) return pts.map(() => 0);
+  const along = [0];
+  for (let i = 1; i < pts.length; i++) along.push(along[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+  const total = along[along.length - 1] || 1;
+  return along.map((d) => m(scallop.depthMm) * Math.abs(Math.sin((d / total) * Math.PI * scallop.count)));
 }
 
 /** A cloth falling from a closed rim (Part "drape"). The rim is resampled every DRAPE_STEP_MM; each
@@ -1289,7 +1312,7 @@ export function partGeometry(part: Part): BufferGeometry {
     case "plane":
       return planeGeometry(part.outline, part.side ?? "up", part.holes);
     case "ribbon":
-      return ribbonGeometry(part.path, part.h, part.pleatMm, part.amplitudeMm);
+      return ribbonGeometry(part.path, part.h, part.pleatMm, part.amplitudeMm, part.scallop);
     case "sheet":
       return sheetGeometry(part.rows);
     case "panel":
@@ -1833,6 +1856,13 @@ export function geometrySignature(body: BodyNode): string {
         num(p.pleatMm ?? 0);
         num(p.amplitudeMm ?? 0);
         for (const q of p.path) pt(q);
+        // Only when cut in waves, so every straight ribbon keys as it always did.
+        if (p.scallop) {
+          str("scallop");
+          num(p.scallop.count);
+          num(p.scallop.depthMm);
+          num(p.scallop.level ? 1 : 0);
+        }
         break;
       case "drape":
         num(p.h);

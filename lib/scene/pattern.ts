@@ -26,6 +26,14 @@ export const WEAVE_REPEAT_MM = { cane: 24, boucle: 24, basket: 32 } as const;
 /** A lattice's diamond (plan 2026-12-11 part shapes 4, C11), mm across, and its bars' width. */
 export const LATTICE_REPEAT_MM = 40;
 export const LATTICE_BAR_MM = 6;
+/** One repeat of a lamp band's cloth print (types.ts ClothPrintPattern), mm: a linen's threads are
+ *  LINEN_THREAD_MM apart (a coarse linen or a burlap, as the photo of Sami 034 shows them). */
+export const CLOTH_PRINT_REPEAT_MM = { linen: 128, floral: 256, crinkle: 96, velvet: 240 } as const;
+export const LINEN_THREAD_MM = 1.6;
+/** A fringe's repeat across, mm (types.ts FringePattern): wide enough that its clumps and its ragged
+ *  hem never read as a repeat; its strands are FRINGE_STRAND_MM apart. */
+export const FRINGE_REPEAT_MM = 96;
+export const FRINGE_STRAND_MM = 1.5;
 
 /** A bistro twill (types.ts TwillPattern): each light strand floats over TWILL_OVER warps and under as
  *  many, stepped one warp a row, so the weave repeats every TWILL_PERIOD rows along v — the photo of
@@ -99,8 +107,17 @@ export function patternRepeat(p: PatternIn): { wMm: number; hMm: number } {
       return { wMm: WEAVE_REPEAT_MM[p.kind], hMm: WEAVE_REPEAT_MM[p.kind] };
     case "lattice":
       return { wMm: LATTICE_REPEAT_MM, hMm: LATTICE_REPEAT_MM };
+    case "pierced":
+      return { wMm: p.pitchMm, hMm: p.pitchMm };
     case "twill":
       return { wMm: twillSpan(p), hMm: p.rowMm * TWILL_PERIOD };
+    case "linen":
+    case "floral":
+    case "crinkle":
+    case "velvet":
+      return { wMm: CLOTH_PRINT_REPEAT_MM[p.kind], hMm: CLOTH_PRINT_REPEAT_MM[p.kind] };
+    case "fringe":
+      return { wMm: FRINGE_REPEAT_MM, hMm: p.lengthMm > 0 ? p.lengthMm : 100 };
     case "image":
       return { wMm: p.tileMm, hMm: p.tileMm };
   }
