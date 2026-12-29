@@ -14,7 +14,7 @@ A checklist for one person taking a pull request to production. It was written o
 
 ## 1. Before merging a PR
 
-- [ ] CI is green: `gh pr checks <N>` shows all five jobs as `pass`. Vercel's own lines are not required checks. A migration PR also shows `backup`, the dump rehearsal. It is not required, but if it is red, a dump of the new schema does not restore, so do not migrate.
+- [ ] CI is green: `gh pr checks <N>` shows all five jobs as `pass`. Vercel's own lines are not required checks. A migration PR also shows `rehearsal`, the dump rehearsal (its `production` and `refused` jobs show as skipped). It is not required, but if it is red, a dump of the new schema does not restore, so do not migrate.
 - [ ] Find out whether it carries a migration: `gh pr diff <N> --name-only | grep '^drizzle/'`. A migration adds two files of its own, `drizzle/NNNN_<name>.sql` and `drizzle/meta/NNNN_snapshot.json`, and one entry in the shared `drizzle/meta/_journal.json`. If any of the three is missing, the PR is wrong. In a stack, check every PR below this one as well.
 - [ ] Check whether the PR body names a production data step or a new environment variable. `shipping-a-round` puts the deploy order there.
 
@@ -170,4 +170,4 @@ EVE-56 will automate part of this list. Until it does, run the whole list by han
 - **EVE-95: staging.** A Neon staging branch and a deployment that reads it. It fits in at the staging step in §1.
 - **EVE-164: a deploy guard** that would refuse a deploy while `drizzle/meta/_journal.json` is ahead of production. It is not decided yet. Until it exists, §1 is the only thing that keeps migrations ahead of the code.
 - **EVE-56** will automate part of the §3 smoke test.
-- **The `BACKUP_` secrets (EVE-13)** would turn the nightly dump on. Until they are set, the §1 step 2 dump is the only one there is.
+- **The `BACKUP_` secrets (EVE-13)** would turn the nightly dump on. They are repository secrets, added only once EVE-181's `backup.yml` is on master: `docs/runbooks/restore.md`, "The job's credentials" (EVE-181). Until they are set, the §1 step 2 dump is the only one there is.
