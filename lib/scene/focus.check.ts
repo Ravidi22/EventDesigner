@@ -5,7 +5,9 @@ import { type VenueStructure } from "@/lib/venues/structure";
 import type { ResolvedZone } from "@/lib/venues/zone";
 import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
 import { PORTRAIT_BACK_MM, PORTRAIT_EYE_MM } from "./viewpoints";
-import { focusViewpoint, FOCUS_ID, TABLE_TOP_MM, WALL_LOOK_MM, type FocusRef } from "./focus";
+import { focusViewpoint, FOCUS_ID, TABLE_TOP_MM, UNDER_CLOTH_MM, WALL_LOOK_MM, type FocusRef } from "./focus";
+import { starGores } from "@/lib/studio/ceiling-cloth";
+import type { StarRail } from "@/lib/studio/rail";
 
 // --- self-check -------------------------------------------------------------------------------------
 const assert = (cond: unknown, msg: string) => {
@@ -34,6 +36,11 @@ const doc = {
     placement("c1", { layer: "table", tableId: "t2", position: { x: 0, y: 0 } }),
     placement("ch", { layer: "ceiling", position: { x: 5000, y: 5000 }, hangHeightMm: 2800 }),
     // A swag from (1,1) to (9,7) m, 4 m down to 3 m, a metre deep — its placement left at a corner.
+    // A star tent over the middle: 8 arms of 4 m from (5,5) m.
+    placement("st", { layer: "ceiling", position: { x: 500, y: 500 }, rail: { type: "star", centre: { x: 5000, y: 5000 }, rimMm: 4000, arms: 8, turnDeg: 0, heightMm: 4000 } }),
+    // A closed tent across the whole room: 8 arms of 7 m from (5,5) m, its rim at 3.1 m, its gores
+    // sagging under that.
+    placement("tent", { layer: "ceiling", position: { x: 500, y: 500 }, rail: { type: "star", centre: { x: 5000, y: 5000 }, rimMm: 7000, arms: 8, turnDeg: 0, heightMm: 3900, rimHeightMm: 3100, closed: true } }),
     placement("sw", { layer: "ceiling", position: { x: 500, y: 500 }, rail: { type: "run", a: { x: 1000, y: 1000 }, b: { x: 9000, y: 7000 }, heightMm: 4000, heightBMm: 3000, waves: 1, sagMm: 1000 } }),
     placement("s1", {
       position: { x: 5000, y: 2000 },
@@ -92,6 +99,21 @@ assert(hung && near(hung.look.z, 2800) && near(hung.eye.z, PORTRAIT_EYE_MM), "a 
 const swag = at([{ kind: "placement", id: "sw" }]);
 assert(swag && near(swag.look.x, 5000) && near(swag.look.y, 4000) && swag.look.z > 2500 && swag.look.z < 3500, `a swag: looked at at its rail's middle, under its line (${swag?.look.z})`);
 assert(swag && Math.hypot(swag.eye.x - 5000, swag.eye.y - 4000) >= 5000, "…from at least its half-length away");
+
+// A star is framed by its centre and its arms' ends — its placement's position left behind.
+const star = at([{ kind: "placement", id: "st" }]);
+assert(star && near(star.look.x, 5000, 5) && near(star.look.y, 5000, 5) && star.look.z < 4000, `a star: looked at at its centre, under it (${star?.look.x}, ${star?.look.y})`);
+assert(star && Math.hypot(star.eye.x - 5000, star.eye.y - 5000) >= 4000, "…from far enough back to hold its arms");
+
+// A cloth as big as the room is photographed from UNDER it, never from between its back and the
+// ceiling (seen headless, 2026-12-28: a star to the walls framed as a grey frame).
+const tent = at([{ kind: "placement", id: "tent" }]);
+const tentRail = doc.placements.find((p) => p.id === "tent")!.rail as StarRail;
+const tentLow = Math.min(...starGores(tentRail, structure).map((g) => (g.heights[0] + g.heights[1] + g.heights[2]) / 3 - g.sagMm));
+assert(tent && TABLE_TOP_MM + 7000 * 0.35 > tentLow - UNDER_CLOTH_MM, "the tent's reach would otherwise lift the eye past its cloth");
+assert(tent && near(tent.eye.z, Math.max(PORTRAIT_EYE_MM, tentLow - UNDER_CLOTH_MM)), `a room-wide tent: the eye ${UNDER_CLOTH_MM} mm under its lowest cloth (${tent?.eye.z} vs ${tentLow})`);
+// …and a star small enough to stand back from keeps its rise.
+assert(star && near(star.eye.z, Math.max(PORTRAIT_EYE_MM, TABLE_TOP_MM + 4000 * 0.35), 2), `a small star keeps the rise (${star?.eye.z})`);
 
 // A stage at its deck.
 const stage = at([{ kind: "placement", id: "s1" }]);

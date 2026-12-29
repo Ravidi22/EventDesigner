@@ -106,8 +106,11 @@ export function railRunMm(p: Placement, ctx: Pick<MeasureContext, "wallLengthMm"
   const rail = railOf(p);
   if (!rail) return undefined;
   if (rail.type === "wall") return spanLengthMm(p, ctx.wallLengthMm);
-  // A rod, a run, a canopy are their own points — no plan needed to measure them.
-  if (rail.type === "rod" || rail.type === "run" || rail.type === "canopy") return railLengthMm(rail, { structure: NO_VENUE });
+  // A rod, a run, a canopy, a star are their own points — no plan needed to measure them. A star bills
+  // by its arms' plan length (spec 2026-12-25 DECIDE 13); one "עד הקירות" reads its arms against the
+  // walls when the context can, else off its circle.
+  if (rail.type === "star" && rail.toWalls) return ctx.railLengthMm?.(p) ?? railLengthMm(rail, { structure: NO_VENUE });
+  if (rail.type === "rod" || rail.type === "run" || rail.type === "canopy" || rail.type === "star") return railLengthMm(rail, { structure: NO_VENUE });
   return ctx.railLengthMm?.(p);
 }
 const NO_VENUE = { nodes: [], walls: [], entrances: [], features: [] };

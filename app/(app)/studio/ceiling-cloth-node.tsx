@@ -10,7 +10,8 @@
 // on its cloth carries the whole of it (a sail only when nothing in the room holds a corner of it).
 // A RUN's depth is a handle too (2026-11-13, the user: "drag it from point to point and put the curve
 // of it (depth)"): its profile folded onto the plan beside its line — the curve it makes from the side
-// — with a diamond at its lowest point; pulled away from the line the swag hangs deeper. Every drag goes through startPointerGesture; nothing here sets
+// — with a diamond at its lowest point; pulled away from the line the swag hangs deeper. A STAR's
+// centre grip is caught by a chandelier's hang point (2026-12-25 spec §1C; Alt frees it). Every drag goes through startPointerGesture; nothing here sets
 // state per pointermove — each frame is the host's one `setPlacementRail`, the thing being dragged
 // re-rendering and nothing else (.claude/rules/plan-canvas.md "Every drag is startPointerGesture").
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
@@ -18,10 +19,12 @@ import type { DesignDocumentContent, Placement } from "@/lib/design-document/typ
 import type { Point } from "@/lib/studio/hall";
 import type { CanvasLayerContext } from "@/components/plan-canvas";
 import type { VenueStructure } from "@/lib/venues/structure";
-import { railMoved, railOf, type Rail } from "@/lib/studio/rail";
+import { railMoved, railOf, type Rail, type StarRail } from "@/lib/studio/rail";
 import {
   canopyCornerMoved,
   clothPolygons,
+  starCentreMoved,
+  starRimMoved,
   runEndMoved,
   sagFromPoint,
   sailIsFree,
@@ -42,6 +45,7 @@ import { isAdditiveClick } from "@/lib/keyboard";
 import { isDark } from "@/lib/element-style";
 import { DrapeRuns, SailCloth, tieHeightText } from "@/components/ceiling-cloth";
 import { polygonD } from "@/components/curtain-cloth";
+import { hangPointOf } from "./hang-targets";
 
 /** How close (screen px) a dragged tie must come to a wall or a corner to be tied to it. */
 export const TIE_SNAP_PX = 14;
@@ -52,6 +56,9 @@ export interface ClothTies {
   /** Where a SWAG's end lands (ceiling-cloth.ts snapSwagEnd): another run's end, a thing's middle or
    *  corner, a wall — `exceptId`'s own ends are no catch for itself. */
   swagEnd: (raw: Point, tolMm: number, free: boolean, exceptId?: string) => ReturnType<typeof snapSwagEnd>;
+  /** The hang point of the chandelier nearest `raw` within `tolMm` (./hang-targets.ts hangPointOf),
+   *  or null — where a star's centre is caught. Nothing of it is stored: the centre is a point. */
+  chandelierAt: (raw: Point, tolMm: number) => Point | null;
 }
 
 /** The ties' lookup for this sketch: the PROPERTY's walls (no arrangement moves a wall) and the
@@ -90,11 +97,45 @@ export function useClothTies(
         }
         return snapSwagEnd(raw, ctxNow(), ends, tolMm, free);
       },
+      chandelierAt: (raw, tolMm) => {
+        let best: Point | null = null;
+        let bestD = tolMm;
+        for (const p of latest.current.doc.placements) {
+          if (resolve(p.variantId)?.product.category !== CHANDELIERS) continue;
+          const q = hangPointOf(p);
+          const d = Math.hypot(q.x - raw.x, q.y - raw.y);
+          if (d <= bestD) {
+            best = round(q);
+            bestD = d;
+          }
+        }
+        return best;
+      },
     };
   }, []);
 }
 
-const round = (p: Point): Point => ({ x: Math.round(p.x), y: Math.round(p.y) });
+function round(p: Point): Point {
+  return { x: Math.round(p.x), y: Math.round(p.y) };
+}
+
+/** The category whose hang point a star's centre is caught by. */
+const CHANDELIERS = "chandeliers";
+/** How close (screen px) a star's centre must come to a chandelier to be caught by it. */
+export const CHANDELIER_SNAP_PX = 24;
+
+const starGripCache = new WeakMap<ClothView, Point[]>();
+/** A star's grips — its centre and arm 0's end as drawn (on the wall when it reaches one) — one array
+ *  per view object, which is the same while the star and its walls are. */
+function starGrips(rail: StarRail, cloth: ClothView): Point[] {
+  let hit = starGripCache.get(cloth);
+  if (!hit) {
+    const arm = cloth.runs[0];
+    hit = arm ? [rail.centre, arm.b] : [rail.centre];
+    starGripCache.set(cloth, hit);
+  }
+  return hit;
+}
 
 export const CeilingClothNode = memo(function CeilingClothNode({
   placement,
@@ -159,9 +200,18 @@ export const CeilingClothNode = memo(function CeilingClothNode({
   };
 
   // The grips: every tie of a sail, the two ends of a run, every corner of a canopy.
-  const grips: Point[] = rail.type === "sail" ? (cloth.sheet?.polygon ?? []) : rail.type === "run" ? [rail.a, rail.b] : rail.type === "canopy" ? rail.outline : [];
+  // A star's two: its centre (the whole star moves) and arm 0's end (its radius and turn).
+  const grips: Point[] = rail.type === "sail" ? (cloth.sheet?.polygon ?? []) : rail.type === "run" ? [rail.a, rail.b] : rail.type === "canopy" ? rail.outline : rail.type === "star" ? starGrips(rail, cloth) : [];
   // Each grip lands where its snap puts it, and the canvas's marker says on what (EVE-155).
-  const moveGrip = (i: number, raw: Point, free: boolean, from: Rail): Rail | null => {
+  const moveGrip = (i: number, raw: Point, free: boolean, from: Rail, shift = false): Rail | null => {
+    if (from.type === "star") {
+      // The centre is caught by a chandelier's hang point within reach (Alt frees it); arm 0's end, and
+      // a centre with none near, take the canvas's own snap.
+      const caught = i === 0 && !free ? ties.chandelierAt(raw, ctx.mm(CHANDELIER_SNAP_PX)) : null;
+      ctx.showJoin(null);
+      const p = caught ?? (free ? round(raw) : ctx.snap(raw));
+      return i === 0 ? starCentreMoved(from, p) : starRimMoved(from, p, shift);
+    }
     if (from.type === "sail") {
       const tie = ties.snap(raw, ctx.mm(TIE_SNAP_PX), free);
       ctx.showJoin(tie.hit ?? null);
@@ -185,7 +235,7 @@ export const CeilingClothNode = memo(function CeilingClothNode({
     const from = rail;
     startPointerGesture(e, {
       onMove: (ev) => {
-        const next = moveGrip(i, ctx.clientToMm(ev.clientX, ev.clientY), ev.altKey, from);
+        const next = moveGrip(i, ctx.clientToMm(ev.clientX, ev.clientY), ev.altKey, from, ev.shiftKey);
         if (next) onRail(placement.id, next);
       },
       onEnd: (_ev, moved) => {
@@ -227,7 +277,7 @@ export const CeilingClothNode = memo(function CeilingClothNode({
           postFill="var(--color-ink-soft)"
         />
       ) : (
-        <DrapeRuns runs={cloth.runs} area={cloth.area} fill={colour} ink={ink} textMm={showHeights && run ? ctx.mm(11) : undefined} halo="var(--color-canvas)" ends={selected} />
+        <DrapeRuns runs={cloth.runs} area={cloth.area} rosette={cloth.rosette} tent={cloth.tent} tails={cloth.tails} fill={colour} ink={ink} textMm={showHeights && run ? ctx.mm(11) : undefined} halo="var(--color-canvas)" ends={selected} />
       )}
       {/* What takes the pointer: the whole cloth while it is being worked on, else its outline. */}
       {polys.map((poly, i) => (
@@ -272,7 +322,7 @@ export const CeilingClothNode = memo(function CeilingClothNode({
             strokeWidth={2.5}
             vectorEffect="non-scaling-stroke"
             role="slider"
-            aria-label={rail.type === "sail" ? `קשירה ${i + 1} של המפרש` : rail.type === "run" ? (i === 0 ? "תחילת הבד" : "סוף הבד") : `פינה ${i + 1} של השטח`}
+            aria-label={rail.type === "sail" ? `קשירה ${i + 1} של המפרש` : rail.type === "run" ? (i === 0 ? "תחילת הבד" : "סוף הבד") : rail.type === "star" ? (i === 0 ? "מרכז האוהל" : "קצה הזרוע הראשונה") : `פינה ${i + 1} של השטח`}
             className="cursor-grab touch-none focus:outline-none"
             onPointerDown={pressGrip(i)}
             onClick={(e) => e.stopPropagation()}

@@ -107,4 +107,31 @@ assert(blocked[0].items.join("|") === "מפה ×3", "…carrying what the whole 
   assert(!rows.some((r) => r.variantId === "charger"), "…the venue's charger is not packed");
   assert(rows.find((r) => r.variantId === "cloth")?.settingSpare === undefined, "…and a row no setting brings has no setting spare");
 }
+// Ties on the curtains (spec 2026-12-25 DECIDE 10b): a field of their own, by the row, only on a rod
+// and on cloth — never derived, so the spare maths never scales them.
+{
+  const rodAt = (x: number) => ({ type: "rod" as const, points: [{ x, y: 0 }, { x: x + 3000, y: 0 }], heightMm: 2400 });
+  const drape = (id: string, variantId: string, extra: object) => ({ id, variantId, layer: "floor" as const, quantity: 1, position: { x: 0, y: 0 }, rotation: 0, scale: 1, ...extra });
+  const tiedDoc: DesignDocumentContent = {
+    calibration: { mmPerUnit: 1 },
+    tables: [],
+    placements: [
+      drape("d1", "velvet", { rail: rodAt(0), tie: { at: "both", heightMm: 1200 } }),
+      drape("d2", "velvet", { rail: rodAt(5000), tie: { at: "start", heightMm: 1200, look: "brass" } }),
+      drape("d3", "velvet", { rail: rodAt(10000) }),
+      drape("d4", "velvet", { rail: { type: "wall", wallId: "w", from: 0, to: 1 }, tie: { at: "end", heightMm: 1200 } }),
+      drape("d5", "bare", { rail: rodAt(15000), tie: { at: "end", heightMm: 1200 } }),
+      drape("d6", "sheer", { rail: rodAt(20000) }),
+    ],
+  };
+  const curtains: ItemLookup = (id) =>
+    id === "bare"
+      ? { productName: "מוט", variantLabel: "מוט", categoryId: "curtain-rods", categoryLabel: "מוטות", categoryOrder: 5 }
+      : { productName: id, variantLabel: id, categoryId: "curtains", categoryLabel: "וילונות", categoryOrder: 6, priceUnit: "m" };
+  const rows = packingList(tiedDoc, curtains).flatMap((g) => g.rows);
+  const velvet = rows.find((r) => r.variantId === "velvet")!;
+  assert(velvet.ties === 3 && velvet.derived === undefined, `two ties for both sides + one to a side; one on a wall is not read; never derived (${velvet.ties})`);
+  assert(rows.find((r) => r.variantId === "bare")?.ties === undefined, "a bare rod has no cloth to tie");
+  assert(rows.find((r) => r.variantId === "sheer")?.ties === undefined, "an untied row carries no ties");
+}
 console.log("aggregate self-check passed");

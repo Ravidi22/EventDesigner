@@ -24,9 +24,10 @@ import { featureFootprint, isDoor, isWindow, nodeMap, plantSpecies, surfaceMater
 import { WindowGlazing } from "@/components/window-glazing";
 import { DoorSymbol } from "@/components/door-symbol";
 import { doorLookOf, isGlazedLeaf } from "@/lib/venues/door-look";
-import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainGaps, curtainPieces, type CurtainGap, type CurtainPiece } from "@/lib/venues/curtain";
-import { CurtainCloth, DrapePleatsAlong, RodMarks, polygonD } from "@/components/curtain-cloth";
-import { isRodRow, railBand, railClothLine, railLines, railOf, rodThickMm, sketchRailContext } from "@/lib/studio/rail";
+import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainGaps, curtainPieces, curtainRail, type CurtainGap, type CurtainPiece } from "@/lib/venues/curtain";
+import { curtainTieOf } from "@/lib/studio/curtain-tie";
+import { CurtainCloth, DrapePleatsAlong, RodMarks, TieMarks, polygonD } from "@/components/curtain-cloth";
+import { isRodRow, railBand, railClothLine, railLines, railOf, rodThickMm, sketchOver, sketchRailContext } from "@/lib/studio/rail";
 import { LED_COLOUR, LED_DEPTH_MM, isLedStrip, ledColour, ledPieces } from "@/lib/venues/led";
 import { LedLine, ScreenGlyph } from "@/components/led-glyph";
 import type { Point } from "@/lib/studio/hall";
@@ -348,6 +349,8 @@ export function PlacementMap({
   // the bar where the venue keeps it is a map of a room nobody is building. Walls, doors and zones
   // are the property's and are unchanged; only the features move (lib/design-document/features.ts).
   const structure = arrangedStructure(plan.structure, doc);
+  // What holds a curtain's rod up: the walls that reach it and what roofs it (lib/studio/rail.ts).
+  const over = sketchOver(doc, structure, plan.all, (v) => resolve(v)?.product);
   const nodes = nodeMap(structure);
   // Which side of each wall is inside, so a door swings into the room it belongs to.
   const faces = doorFaces(structure);
@@ -888,7 +891,7 @@ export function PlacementMap({
           {/* Venue features in their own colours, as the quote and the studio draw them — the crew
               sheets too: a lawn, a palm and a pool read faster in colour than as labelled outlines.
               Flattened to one pale tone each in the B&W booklet (`mono`). */}
-          {groundFirst(structure.features).map((f) => <ColourFeature key={f.id} f={f} den={den} mono={mono} pieces={f.kind === "curtain" ? curtainPieces(structure, f) : f.kind === "led" ? ledPieces(structure, f) : undefined} gaps={f.kind === "curtain" ? curtainGaps(structure, f) : undefined} />)}
+          {groundFirst(structure.features).map((f) => <ColourFeature key={f.id} f={f} den={den} mono={mono} pieces={f.kind === "curtain" ? curtainPieces(structure, f, over) : f.kind === "led" ? ledPieces(structure, f) : undefined} gaps={f.kind === "curtain" ? curtainGaps(structure, f) : undefined} />)}
 
           {/* THE FLOOR, back to front (stackOrder). Tables: "full" is the studio's own shape and style;
               "ghost" flattens every table to the same faint dot pattern, numbered only where the
@@ -1161,13 +1164,13 @@ export function PlacementMap({
                   <SailCloth key={p.id} sheet={cloth.sheet} fill={fill} fillOpacity={colour ? 0.35 : 0.6} ink={INK} inkOpacity={1} tieMm={1.8 * den} textMm={2.2 * den} textFill={INK} halo="#ffffff" postFill={INK} strokeWidth={LINE_WEIGHTS.overhead} dash={OVERHEAD_DASH} />
                 ) : null
               ) : (
-                <DrapeRuns key={p.id} runs={cloth.runs} area={cloth.area} fill={fill} fillOpacity={colour ? 0.5 : 0.7} ink={INK} inkOpacity={1} dash={OVERHEAD_DASH} textMm={2.2 * den} textFill={INK} halo="#ffffff" sagText />
+                <DrapeRuns key={p.id} runs={cloth.runs} area={cloth.area} rosette={cloth.rosette} tent={cloth.tent} tails={cloth.tails} fill={fill} fillOpacity={colour ? 0.5 : 0.7} ink={INK} inkOpacity={1} dash={OVERHEAD_DASH} textMm={2.2 * den} textFill={INK} halo="#ffffff" sagText />
               );
             }
             // The property's own walls, not the arranged copy — nothing on this surface moves a
             // wall, so a drape always measures itself against the real one; a side rail's thing
             // where this event stood it (lib/studio/rail.ts).
-            const lines = rail ? railLines(rail, sketchRailContext(doc, plan.structure, structure, (v) => resolve(v)?.product)) : [];
+            const lines = rail ? railLines(rail, sketchRailContext(doc, plan.structure, structure, (v) => resolve(v)?.product, plan.all)) : [];
             if (!lines.length) return null;
             const style = curtainStyleOf(resolve(p.variantId)?.product);
             // A BARE ROD (the built-in מוט וילון placed by itself): the rod at its thickness and its
@@ -1175,7 +1178,7 @@ export function PlacementMap({
             if (isRodRow(resolve(p.variantId)?.product))
               return (
                 <g key={p.id}>
-                  {lines.map((line, i) => (line.posts ? <RodMarks key={i} path={line.path} posts={line.posts} postMm={1.6 * den} ink={INK} rodMm={rail?.type === "rod" ? Math.max(rodThickMm(rail), 0.5 * den) : undefined} /> : null))}
+                  {lines.map((line, i) => (line.posts ? <RodMarks key={i} path={line.path} posts={line.posts} brackets={line.brackets} hangers={line.hangers} postMm={1.6 * den} ink={INK} rodMm={rail?.type === "rod" ? Math.max(rodThickMm(rail), 0.5 * den) : undefined} /> : null))}
                 </g>
               );
             // On the wall's own line — round the bow on a curved wall — out on its side for a side
@@ -1193,7 +1196,11 @@ export function PlacementMap({
                       vectorEffect="non-scaling-stroke"
                     />
                     <DrapePleatsAlong line={railClothLine(line, DRAPE_MM)} depthMm={DRAPE_MM} ink={INK} opacity={0.6} style={style} />
-                    {line.posts && <RodMarks path={line.path} posts={line.posts} postMm={1.6 * den} ink={INK} />}
+                    {line.posts && <RodMarks path={line.path} posts={line.posts} brackets={line.brackets} hangers={line.hangers} postMm={1.6 * den} ink={INK} />}
+                    {(() => {
+                      const tie = curtainTieOf(p, rail);
+                      return tie && line.posts ? <TieMarks path={line.path} tie={tie} r={DRAPE_MM * 0.32} fill={INK} /> : null;
+                    })()}
                   </g>
                 ))}
               </g>
@@ -1817,7 +1824,7 @@ function ColourFeature({ f, den, mono = false, pieces, gaps }: { f: StructureFea
             ) : f.kind === "curtain" ? (
               // The venue's curtain as a hired drape prints: the band in the elements' grey, pleated,
               // in the pieces its doors leave it, round the bow on a curved wall.
-              <CurtainCloth pieces={pieces ?? []} gaps={gaps} depthMm={CURTAIN_DEPTH_MM} fill={MONO.feature} ink={INK} opacity={0.6} style={f.curtain?.style} rodInk={INK} />
+              <CurtainCloth pieces={pieces ?? []} gaps={gaps} depthMm={CURTAIN_DEPTH_MM} fill={MONO.feature} ink={INK} opacity={0.6} style={f.curtain?.style} rodInk={INK} tie={curtainTieOf(f.curtain, curtainRail(f))} />
             ) : f.kind === "fountain" ? (
               // A fountain as the catalog's prints: white basin, ink lines.
               <ItemSymbol kind="fountain" footprint={fp} count={1} print ink={INK} tone="#ffffff" />
@@ -1914,6 +1921,7 @@ function ColourFeature({ f, den, mono = false, pieces, gaps }: { f: StructureFea
               opacity={0.5}
               style={f.curtain?.style}
               rodInk={INK}
+              tie={curtainTieOf(f.curtain, curtainRail(f))}
             />
           ) : (
             <FootprintShape

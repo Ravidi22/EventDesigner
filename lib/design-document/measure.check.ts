@@ -71,6 +71,12 @@ assert(measure(sail, clothCtx) === 12 && measure(sail, { ...clothCtx, railAreaMm
 assert(measure({ ...sail, variantId: "unit-sail" }, clothCtx) === 1, "…and one sail when its row is per unit");
 const canopy = { ...base, id: "canopy", variantId: "swag", quantity: 1, rail: { type: "canopy" as const, outline: [{ x: 0, y: 0 }, { x: 6000, y: 0 }, { x: 6000, y: 4000 }, { x: 0, y: 4000 }], heightMm: 3500, directionDeg: 0, spacingMm: 1000 } };
 assert(measure(canopy, clothCtx) === 24 && measure({ ...canopy, variantId: "drape-m2" }, clothCtx) === 28.8, "a canopy of four 6 m runs is 24 m of drape — 28.8 m² of 1.2 m cloth");
+// A STAR TENT (spec 2026-12-25 DECIDE 13): its arms' plan length, never the curve's.
+const star = { ...base, id: "star", variantId: "swag", quantity: 1, rail: { type: "star" as const, centre: { x: 5000, y: 5000 }, rimMm: 3000, arms: 8, turnDeg: 0, heightMm: 4000 } };
+assert(measure(star, clothCtx) === 24 && measure({ ...star, variantId: "drape-m2" }, clothCtx) === 28.8, "a star of eight 3 m arms is 24 m of drape — 28.8 m² of 1.2 m cloth");
+assert(measure({ ...star, rail: { ...star.rail, closed: true as const } }, clothCtx) === 24, "a closed tent bills its arms' plan length as an open star does");
+const walled = { ...star, rail: { ...star.rail, toWalls: true as const } };
+assert(measure(walled, { ...clothCtx, railLengthMm: () => 40_000 }) === 40 && measure(walled, clothCtx) === 24 && measure(star, { ...clothCtx, railLengthMm: () => 40_000 }) === 24, "עד הקירות bills its arms as they reach the walls (the plan's reading), else its circle; a star on its circle never asks");
 
 // Tables off the rail are counted; a table placed before tables came out of the catalog carries
 // no row and cannot be, which is what keeps every document drawn until now totalling as it did.
