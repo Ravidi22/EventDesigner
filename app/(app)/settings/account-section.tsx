@@ -1,6 +1,7 @@
 "use client";
 
 import { ThemeField } from "@/components/theme-field";
+import { InstallField } from "@/components/install-eve";
 import { useEffect, useRef, useState } from "react";
 import { DoorClosed, Lock, ShieldCheck, Trash2 } from "lucide-react";
 import { ROLE_SUMMARY, STUDIO_ROLE_LABEL, type StudioMember } from "@/lib/team/types";
@@ -13,7 +14,8 @@ import { DeleteAccountDialog } from "@/components/delete-account-dialog";
 import { useMounted } from "@/lib/use-mounted";
 import { ChangeEmailFields } from "./change-email-fields";
 import { accountLanding, withoutLanding, type AccountLanding } from "@/lib/auth/change-link";
-import { TwoStepSection, type TwoStepFacts } from "./two-step-section";
+import type { TwoStepFacts } from "@/lib/auth/two-factor-actions";
+import { TwoStepSection } from "./two-step-section";
 import { Avatar, Note, Panel, SavedFlag } from "./ui";
 
 // The signed-in person's own row — the real one.
@@ -82,11 +84,11 @@ export function AccountSection({
   return (
     <Panel className="min-w-0 flex-1" title="פרופיל וכניסה" hint="השם שמופיע לצד פעולות שלכם ובהזמנות שאתם שולחים, וכתובת הכניסה והסיסמה." action={<SavedFlag shown={saved} />}>
       <div className="flex max-w-3xl flex-col gap-5">
-        <div className="flex items-center gap-3.5 rounded-md border border-inset-border bg-inset px-4 py-3.5">
+        <div className="flex items-center gap-3.5 max-md:flex-wrap rounded-md border border-inset-border bg-inset px-4 py-3.5">
           <Avatar name={me.name} tone="self" className="h-14 w-14 text-[17px]" />
-          <div className="min-w-0">
+          <div className="min-w-0 max-md:flex-1">
             <p className="text-[15px] font-semibold text-ink">{me.name}</p>
-            <p dir="ltr" className="text-end text-caption text-muted">
+            <p dir="ltr" className="text-end text-caption text-muted max-md:truncate">
               {me.email}
             </p>
           </div>
@@ -95,7 +97,7 @@ export function AccountSection({
           <StatusChip tone="accent" icon={<ShieldCheck className="h-3.5 w-3.5" strokeWidth={2} />} className="ms-2">
             {STUDIO_ROLE_LABEL[me.role]}
           </StatusChip>
-          <p className="me-2 ms-auto max-w-xs text-caption leading-relaxed text-muted">{ROLE_SUMMARY[me.role]}</p>
+          <p className="me-2 ms-auto max-w-xs max-md:m-0 max-md:w-full max-md:max-w-none text-caption leading-relaxed text-muted">{ROLE_SUMMARY[me.role]}</p>
         </div>
 
         <div className="grid grid-cols-2 items-start gap-x-4 gap-y-5">
@@ -114,8 +116,9 @@ export function AccountSection({
           </div>
         </div>
 
-        <div className="max-w-sm">
+        <div className="flex max-w-sm flex-col gap-5">
           <ThemeField />
+          <InstallField />
         </div>
 
         <PasswordFields />
@@ -185,7 +188,7 @@ export function TwoStepPanel({
   const landing = useAccountLanding();
   if (!me) return null;
   return (
-    <Panel className="min-w-0 flex-1" title="אימות דו־שלבי" hint="קוד מאפליקציה בטלפון בכל כניסה עם סיסמה - מסמכי החיוב ופרטי הלקוחות נפתחים מהחשבון הזה.">
+    <Panel className="min-w-0 flex-1" title="אימות דו־שלבי" hint={`${twoStepFacts.method === "app" || (!twoFactor && twoStepFacts.mail === "off") ? "קוד מאפליקציה בטלפון" : "קוד למייל"} בכל כניסה עם סיסמה - מסמכי החיוב ופרטי הלקוחות נפתחים מהחשבון הזה.`}>
       <div className="max-w-3xl">
         <TwoStepSection
           initialOn={twoFactor}

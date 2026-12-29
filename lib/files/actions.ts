@@ -15,6 +15,7 @@
 import { currentOrg } from "@/lib/db/org";
 import { fileDriver, type UploadTicket } from "./driver";
 import { buildKey, isAllowedType, isFileKind, MAX_BYTES, type FileKind } from "./keys";
+import { fileUrlFor } from "./private-url";
 
 /**
  * A ticket to store one file.
@@ -38,7 +39,10 @@ export async function requestUpload(input: {
 
   // Built here, never taken from the caller — see the note at the top of this file.
   const key = buildKey(organizationId, input.kind, input.contentType);
-  return fileDriver().upload(key, input.contentType);
+  const ticket = await fileDriver().upload(key, input.contentType);
+  // What the uploader shows at once. For a private kind, a link that expires; saving it stores the
+  // address without the signature (ownedFileUrl).
+  return { ...ticket, publicUrl: fileUrlFor(ticket.publicUrl, organizationId) ?? ticket.publicUrl };
 }
 
 // No action deletes a file by its key (EVE-198 follow-up, 2026-12-26): `deleteFile` was one that no

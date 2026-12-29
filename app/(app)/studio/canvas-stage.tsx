@@ -2,7 +2,7 @@
 
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
-import { Fragment, createElement, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, createElement, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chairDrawOf, lampDrawOf } from "@/lib/catalog/plan-draw";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
@@ -50,7 +50,8 @@ import { isAdditiveClick, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
 import { KantSideHandles } from "./kant-side-handles";
 import { KANT_CATEGORY } from "@/lib/catalog/kant";
-import { FootprintShape, blockClothOf, blockDressingSpots, blockSpotsEach, blockLabelRoom, dressBlockOf, dressingSpots, kantRunIn, paintOrder, pointOnTable, type BlockClothView, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, type DressingSpot } from "@/components/footprint-shape";
+import { FootprintShape, OutlinePath, blockClothOf, blockDressingSpots, blockSpotsEach, canvasSpots, releaseSpreads, spotsHeldWhileLive, spreadAreaOf, spreadEpoch, subscribeSpreadEpoch, type SpreadArea, blockLabelRoom, dressBlockOf, dressingSpots, kantRunIn, paintOrder, pointOnTable, type BlockClothView, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, spotKey, type DressingSpot } from "@/components/footprint-shape";
+import { parseCopyKey } from "@/lib/design-document/scatter";
 import { chairLookOf, type ChairLook } from "@/lib/catalog/chairs";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { vesselOf } from "@/lib/catalog/vessel";
@@ -181,17 +182,37 @@ const roundAll = (pts: readonly Point[]) => pts.map((p) => ({ x: Math.round(p.x)
 const EMPTY_CHIPS: Placement[] = [];
 const EMPTY_PLACEMENTS: Placement[] = [];
 const sameItems = <T,>(a: readonly T[], b: readonly T[]) => a === b || (a.length === b.length && a.every((x, i) => x === b[i]));
-const spotsCache = new WeakMap<DesignTable, { version: number; chips: Placement[]; spots: DressingSpot[] }>();
-function cachedSpots(t: DesignTable, chips: Placement[], block?: DressBlock): DressingSpot[] {
-  // A table of a block laid out as one depends on its block-mates too: its block keeps the layout
-  // (footprint-shape.tsx blockLayout), and the per-table memo would miss a block-mate's change.
-  if (block) return dressingSpots(t, chips, block);
-  const hit = spotsCache.get(t);
-  if (hit && hit.version === catalogVersion && sameItems(hit.chips, chips)) return hit.spots;
-  const spots = dressingSpots(t, chips);
-  spotsCache.set(t, { version: catalogVersion, chips, spots });
-  return spots;
+/** A spread's area on the plan (EVE-210): its outline, faint and dashed, set in the room by its frame. */
+function SpreadAreaLine({ area }: { area: SpreadArea }) {
+  const { position, rotation, mirrored } = area.frame;
+  return (
+    <g transform={`translate(${position.x} ${position.y}) rotate(${rotation})${mirrored ? " scale(-1 1)" : ""}`} pointerEvents="none" data-spread-area={area.edgeMm}>
+      {area.outlines.map((o, i) => (
+        <OutlinePath key={i} outline={o.outline} edgeCurves={o.edgeCurves} fill="none" stroke="var(--color-accent)" strokeWidth={1.25} strokeDasharray="6 5" opacity={0.7} vectorEffect="non-scaling-stroke" />
+      ))}
+    </g>
+  );
 }
+
+/** The spreads' epoch (footprint-shape.tsx releaseSpreads): it moves on when a drag that drew a HELD
+ *  spread has ended — the canvas draws again then, with every spread as it now is. A release is a
+ *  pointer let go (or a key up, or the window left), read once the gesture's own handlers have run;
+ *  and after any render, for a gesture ended some other way. */
+function useSpreadRelease(): number {
+  useEffect(() => {
+    const later = () => window.setTimeout(releaseSpreads, 0);
+    const ends = ["pointerup", "pointercancel", "keyup", "blur"] as const;
+    for (const e of ends) window.addEventListener(e, later);
+    return () => {
+      for (const e of ends) window.removeEventListener(e, later);
+    };
+  }, []);
+  useEffect(() => {
+    releaseSpreads();
+  });
+  return useSyncExternalStore(subscribeSpreadEpoch, spreadEpoch, spreadEpoch);
+}
+
 // A LOOSE banquette as an edge item of the room (EVE-67 D6), remembered per placement object like the
 // rest: a drag frame of something else re-lays no banquette. Null for anything that is not a plain
 // strip on the floor.
@@ -308,13 +329,17 @@ const flushAbout = (hold: { x: number; y: number; widthMm: number; depthMm: numb
 });
 /** The placement as it faces on its table — the same object back for the same turn, so a memoised
  *  node on a turned table is not handed a fresh copy every frame. */
-const turnedCache = new WeakMap<Placement, { rotation: number; p: Placement }>();
+// Kept per turn: the copies of a scattered spread (EVE-210) are ONE placement drawn at many turns, and
+// one slot per placement handed each copy a fresh object every render.
+const turnedCache = new WeakMap<Placement, Map<number, Placement>>();
 function turned(p: Placement, rotation: number): Placement {
   if (rotation === p.rotation) return p;
-  const hit = turnedCache.get(p);
-  if (hit && hit.rotation === rotation) return hit.p;
+  let byTurn = turnedCache.get(p);
+  if (!byTurn) turnedCache.set(p, (byTurn = new Map()));
+  const hit = byTurn.get(rotation);
+  if (hit) return hit;
   const next = { ...p, rotation };
-  turnedCache.set(p, { rotation, p: next });
+  byTurn.set(rotation, next);
   return next;
 }
 
@@ -367,6 +392,7 @@ export function CanvasStage({
   doc,
   plan,
   selection,
+  spreadArea,
   layerVisible,
   spin,
   activeLayer,
@@ -654,18 +680,21 @@ export function CanvasStage({
    *  its items in front of the scrim and in hand — and this id names the member the bar's arrange
    *  actions are about (its centre lines are the ones drawn). */
   dressingTableId?: string | null;
+  /** The one item whose spread's AREA is drawn (EVE-210): the item selected on a table, and the edge
+   *  typed in "פיזור" while it is open — else the edge its spread has. */
+  spreadArea?: { placementId: string; edgeMm?: number } | null;
   /** A double-click on a table (or on an item on it): dress THAT table. */
   onFocusTable?: (tableId: string) => void;
   /** A click on the room around the table being dressed — back to the plan. */
   onExitDressing?: () => void;
   /** Items dragged on the table being dressed: where every item on it now stands, in the table's own
    *  frame — one frame of a gesture, closed by onEndDrag. */
-  onArrangeDressing?: (tableId: string, positions: { id: string; position: Point }[]) => void;
+  onArrangeDressing?: (tableId: string, positions: { id: string; position: Point; turn?: number }[]) => void;
   /** A קאנט's sides picked on the plan — sides of its RUN (kantRunIn: its table's, or its block's
    *  outline's, EVE-160); undefined = every side — one undo entry. */
   onSetEdgeSides?: (placementId: string, sides: number[] | undefined) => void;
   /** The same over a BLOCK being dressed — each item on the table of the block it now stands on. */
-  onArrangeBlock?: (positions: { id: string; tableId: string; position: Point }[]) => void;
+  onArrangeBlock?: (positions: { id: string; tableId: string; position: Point; turn?: number }[]) => void;
   /** Write each table's number and its `seated/seats` on it (a block's once, on the block) — the
    *  hall pass and the full studio. The design pass draws the room clean: one switch for both lines. */
   showTableNumbers?: boolean;
@@ -875,12 +904,20 @@ export function CanvasStage({
   const stack = useMemo(() => floorStack(doc, classify), [doc, classify]);
   // Where each table's items stand — laid out once per change of the plan, not once per frame of a
   // pan or a zoom (the layer below re-renders on every one).
+  //
+  // While a drag is live a spread on a table is HELD where it was drawn (footprint-shape.tsx, "Kept
+  // per table"): only these reads of the canvas's own are served one (spotsHeldWhileLive), and the
+  // release moves the spreads' EPOCH on — the memo below is keyed on it, so the plan draws every
+  // spread laid afresh the moment the drag ends, though the release itself changes nothing in the
+  // document (the review's re-check of #197).
+  const heldEpoch = useSpreadRelease();
   const spotsByTable = useMemo(
     () => {
+      void heldEpoch;
       const chipsOf = (id: string) => sorted.chipsByTable.get(id) ?? EMPTY_CHIPS;
-      return new Map(doc.tables.map((t) => [t.id, cachedSpots(t, chipsOf(t.id), dressBlockOf(doc.tables, t, chipsOf))]));
+      return spotsHeldWhileLive(() => new Map(doc.tables.map((t) => [t.id, canvasSpots(t, chipsOf(t.id), dressBlockOf(doc.tables, t, chipsOf))])));
     },
-    [doc.tables, sorted],
+    [doc.tables, sorted, heldEpoch],
   );
   // …and every table's items in ONE paint order (paintOrder): what lies on a top under what stands on
   // it, across tables too — a block's one garden bed is drawn by its first member, and a block-mate's
@@ -3037,7 +3074,7 @@ export function CanvasStage({
                 // to catch every press on a table's middle and move nothing.
                 const { p, at, rotation, footprint } = spot;
                 return (
-                  <Fragment key={p.id}>
+                  <Fragment key={spotKey(spot)}>
                   <PlacementNode
                     shape={footprint}
                     placement={turned(p, rotation)}
@@ -3110,6 +3147,19 @@ export function CanvasStage({
               onBand={(ids, mode) => onSelectMany(ids.map((id) => ({ kind: "placement" as const, id })), mode !== "replace", mode)}
             />
           )}
+
+          {(() => {
+            // THE AREA a spread keeps to (EVE-210): the table's own shape drawn in by its edge, a faint
+            // dashed line over the table while "פיזור" is open or the spread is selected. The plan's
+            // only — never a sheet, never the room.
+            if (!spreadArea || !layerVisible.table) return null;
+            const p = doc.placements.find((x) => x.id === spreadArea.placementId);
+            const t = p?.tableId ? doc.tables.find((x) => x.id === p.tableId) : undefined;
+            if (!p || !t) return null;
+            const chipsOf = (id: string) => sorted.chipsByTable.get(id) ?? EMPTY_CHIPS;
+            const area = spreadAreaOf(t, p, dressBlockOf(doc.tables, t, chipsOf), spreadArea.edgeMm);
+            return area ? <SpreadAreaLine area={area} /> : null;
+          })()}
 
           {edgingStage && onEdgeItemSelect && onEdgeItemChange && (
             <EdgeItemHandles
@@ -5149,8 +5199,8 @@ function DressingOverlay({
   isSelected: (placementId: string) => boolean;
   selectedIds: string[];
   chipDrag: (placementId: string) => DragProps;
-  onArrange: (tableId: string, positions: { id: string; position: Point }[]) => void;
-  onArrangeBlock: (positions: { id: string; tableId: string; position: Point }[]) => void;
+  onArrange: (tableId: string, positions: { id: string; position: Point; turn?: number }[]) => void;
+  onArrangeBlock: (positions: { id: string; tableId: string; position: Point; turn?: number }[]) => void;
   onEnd: () => void;
   onExit: () => void;
   /** What hangs over the tables being dressed — a band catches it too. */
@@ -5233,7 +5283,7 @@ function DressingOverlay({
   const blockCloth = blk ? cachedBlockCloth(members.map((m) => m.table), (id) => members.find((m) => m.table.id === id)?.cloth, blk) : null;
   const gesture = useRef<{
     pressed: string;
-    origins: Map<string, { local: Point; own: Point; box: { widthMm: number; depthMm: number }; tableId: string }>;
+    origins: Map<string, { local: Point; own: Point; box: { widthMm: number; depthMm: number }; tableId: string; turn?: number }>;
     /** Where each spot is DRAWN, in the block's frame: the lines a held item snaps to. */
     drawn: Map<string, Point>;
     moving: Set<string>;
@@ -5247,11 +5297,11 @@ function DressingOverlay({
             // Read back per table (eachBed): an item that does not move keeps the place it has, and
             // the block's one band or bed never hands the block's middle to the קאנט or bed under it.
             const spots = blockSpotsEach(members, dressBlock);
-            const picked = selectedIds.filter((id) => spots.some((s) => s.sp.p.id === id));
-            const drawn = new Map(members.flatMap((m) => dressingSpots(m.table, m.chips, dressBlock).map((sp) => [sp.p.id, toTableFrame(bf, sp.at)] as const)));
+            const picked = selectedIds.filter((id) => spots.some((s) => spotKey(s.sp) === id));
+            const drawn = new Map(members.flatMap((m) => dressingSpots(m.table, m.chips, dressBlock).map((sp) => [spotKey(sp), toTableFrame(bf, sp.at)] as const)));
             gesture.current = {
               pressed,
-              origins: new Map(spots.map((s) => [s.sp.p.id, { local: toTableFrame(bf, s.sp.at), own: s.sp.local, box: s.sp.box, tableId: s.tableId }])),
+              origins: new Map(spots.map((s) => [spotKey(s.sp), { local: toTableFrame(bf, s.sp.at), own: s.sp.local, box: s.sp.box, tableId: s.tableId, turn: s.sp.copy?.turn }])),
               drawn,
               moving: new Set(picked.includes(pressed) ? picked : [pressed]),
             };
@@ -5275,15 +5325,17 @@ function DressingOverlay({
           setSnapped(sx === undefined && sy === undefined ? null : { x: sx, y: sy });
           const top = { widthMm: blk.widthMm, depthMm: blk.depthMm, round: false };
           onArrangeBlock(
-            [...g.origins].map(([id, v]) => {
-              if (!g.moving.has(id)) return { id, tableId: v.tableId, position: v.own };
+            [...g.origins].filter(([id]) => handsBack(id, g.moving)).map(([id, v]) => {
+              // A freed copy keeps its own turn (EVE-210).
+              const turn = v.turn === undefined ? {} : { turn: v.turn };
+              if (!g.moving.has(id)) return { id, tableId: v.tableId, position: v.own, ...turn };
               const room = fromTableFrame(bf, clampToTable(top, v.box, { x: v.local.x + dx, y: v.local.y + dy }));
               const on = members.find((m) => pointOnTable(m.table, room))?.table;
-              if (on) return { id, tableId: on.id, position: toTableFrame(on, room) };
+              if (on) return { id, tableId: on.id, position: toTableFrame(on, room), ...turn };
               // In the air of the block (the hollow of a ח, the pinch between two rounds): onto the
               // nearest table's top — the block's box is not its shape.
               const near = [...members].sort((a, b) => Math.hypot(a.table.position.x - room.x, a.table.position.y - room.y) - Math.hypot(b.table.position.x - room.x, b.table.position.y - room.y))[0].table;
-              return { id, tableId: near.id, position: clampToTable(tableBox(near), v.box, toTableFrame(near, room)) };
+              return { id, tableId: near.id, position: clampToTable(tableBox(near), v.box, toTableFrame(near, room)), ...turn };
             }),
           );
         }
@@ -5348,13 +5400,13 @@ function DressingOverlay({
           (EVE-161). Each is dragged in the block's frame; the active member's outline goes on top. */}
       {grouped && blockMove ? (
         <>
-          {blockDressingSpots(members, dressBlock).map(({ spot }) => (
+          {spotsHeldWhileLive(() => blockDressingSpots(members, dressBlock)).map(({ spot }) => (
             <DressedSpot
-              key={spot.p.id}
+              key={spotKey(spot)}
               spot={spot}
               selected={isSelected(spot.p.id)}
               ctx={ctx}
-              drag={{ ...chipDrag(spot.p.id), onMove: blockMove(spot.p.id), onEnd: endBlockMove }}
+              drag={{ ...chipDrag(spot.p.id), onMove: blockMove(spotKey(spot)), onEnd: endBlockMove }}
             />
           ))}
           {members.map(
@@ -5401,12 +5453,22 @@ function DressingOverlay({
 const tableTransform = (table: DesignTable) =>
   `translate(${table.position.x} ${table.position.y})${table.rotation ? ` rotate(${table.rotation})` : ""}${table.mirrored ? ` ${MIRROR_TRANSFORM}` : ""}`;
 
+/** What a drag in the focus mode hands back: every single item, and the copies of a spread (EVE-210)
+ *  only when one of THEM is in hand — their keys free the spread (lib/design-document/scatter.ts
+ *  freeSpreads); a spread nobody touched stays laid by its rule. */
+function handsBack(key: string, moving: ReadonlySet<string>): boolean {
+  const copy = parseCopyKey(key);
+  if (!copy) return true;
+  for (const m of moving) if (parseCopyKey(m)?.id === copy.id) return true;
+  return false;
+}
+
 /** One spot of what is being dressed: its node, at the place its layout gives it, and its contour. */
 function DressedSpot({ spot, selected, ctx, drag }: { spot: DressingSpot; selected: boolean; ctx: CanvasLayerContext; drag: DragProps }) {
   const { p, at, rotation, footprint } = spot;
   return (
     <>
-      <PlacementNode shape={footprint} placement={rotation === p.rotation ? p : { ...p, rotation }} x={at.x} y={at.y} selected={selected} ctx={ctx} drag={drag} />
+      <PlacementNode shape={footprint} placement={turned(p, rotation)} x={at.x} y={at.y} selected={selected} ctx={ctx} drag={drag} />
       <SpotTrim spot={spot} />
     </>
   );
@@ -5432,16 +5494,17 @@ function DressedTable({
   isSelected: (placementId: string) => boolean;
   selectedIds: string[];
   chipDrag: (placementId: string) => DragProps;
-  onArrange: (positions: { id: string; position: Point }[]) => void;
+  onArrange: (positions: { id: string; position: Point; turn?: number }[]) => void;
   onEnd: () => void;
 }) {
   const gesture = useRef<{ pressed: string; origins: Map<string, Point>; moving: Set<string> } | null>(null);
   /** The lines the held item has just snapped to, in the table's frame — drawn while it is held. */
   const [snapped, setSnapped] = useState<{ x?: number; y?: number } | null>(null);
   // Already in paint order (dressingSpots lists קאנט, runners, beds, then items).
-  const spots = dressingSpots(table, chips);
+  const spots = spotsHeldWhileLive(() => dressingSpots(table, chips));
   const box = tableBox(table);
-  const sizes = new Map(spots.map((sp) => [sp.p.id, sp.box]));
+  const sizes = new Map(spots.map((sp) => [spotKey(sp), sp.box]));
+  const turns = new Map(spots.flatMap((sp) => (sp.copy ? [[spotKey(sp), sp.copy.turn] as const] : [])));
   const transform = tableTransform(table);
   const snapMm = ctx.mm(8);
 
@@ -5450,7 +5513,7 @@ function DressedTable({
       const picked = selectedIds.filter((id) => sizes.has(id));
       gesture.current = {
         pressed,
-        origins: new Map(spots.map((s) => [s.p.id, s.local])),
+        origins: new Map(spots.map((s) => [spotKey(s), s.local])),
         moving: new Set(picked.includes(pressed) ? picked : [pressed]),
       };
     }
@@ -5474,9 +5537,11 @@ function DressedTable({
     if (sy !== undefined) dy = sy - o.y;
     setSnapped(sx === undefined && sy === undefined ? null : { x: sx, y: sy });
     onArrange(
-      [...g.origins].map(([id, at]) => ({
+      [...g.origins].filter(([id]) => handsBack(id, g.moving)).map(([id, at]) => ({
         id,
         position: g.moving.has(id) ? clampToTable(box, sizes.get(id) ?? { widthMm: 0, depthMm: 0 }, { x: at.x + dx, y: at.y + dy }) : at,
+        // A freed copy keeps its own turn (EVE-210).
+        ...(turns.has(id) ? { turn: turns.get(id) } : {}),
       })),
     );
   };
@@ -5501,13 +5566,13 @@ function DressedTable({
       </g>
       {spots.map((spot) => (
         <DressedSpot
-          key={spot.p.id}
+          key={spotKey(spot)}
           spot={spot}
           selected={isSelected(spot.p.id)}
           ctx={ctx}
           drag={{
             ...chipDrag(spot.p.id),
-            onMove: moveFrom(spot.p.id),
+            onMove: moveFrom(spotKey(spot)),
             onEnd: () => {
               gesture.current = null;
               setSnapped(null);
@@ -5901,7 +5966,7 @@ function PlacementNodeView({
       {/* content.mode "none" renders nothing */}
 
       {/* A block's quantity IS its chairs, and they are drawn — no "×25" pill over them. */}
-      {placement.quantity > 1 && !block && (
+      {placement.quantity > 1 && !block && !placement.spread && (
         <g className="pointer-events-none">
           <rect
             x={-bounds.w / 2 + 40}

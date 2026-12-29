@@ -21,6 +21,8 @@ import { BookingDrawer } from "../bookings/booking-drawer";
 import { AppointmentDialog } from "./appointment-dialog";
 import { CalendarCard, type EventLook } from "./calendar-card";
 import { TodayFocus } from "./today-focus";
+import { PhoneHome } from "./phone-home";
+import { usePhone } from "@/lib/ui/use-phone";
 import { QuietDiary, diaryIsQuiet } from "./quiet-diary";
 import { toISODate } from "./dashboard-view-utils";
 import { quickAddItems } from "./quick-add";
@@ -60,7 +62,7 @@ export function VenueDashboard({
   const { value, error, retry } = useResolved(data);
   // The frame and the line above the screen are drawn here for both states; only the region switches.
   return (
-    <div className={PAGE_GUTTER} aria-busy={!value && !error}>
+    <div className={PAGE_GUTTER + " not-print:max-md:flex not-print:max-md:flex-col"} aria-busy={!value && !error}>
       {notice}
       {value ? (
         <VenueDashboardBody
@@ -160,6 +162,14 @@ function VenueDashboardBody({
   const open = bookings.find((b) => b.event.id === openId) ?? null;
   const bookOn = (date: string, eventId?: string) => setSitting({ editing: null, date, eventId });
   const editSitting = (a: Appointment) => setSitting({ editing: a, date: a.date });
+  const phone = usePhone();
+  const quiet = diaryIsQuiet({ fresh, liveEvents: bookings.filter((b) => !b.event.archived).length, appointments, busyByDate: busy.byDate });
+  const addItems = (iso: string) =>
+    quickAddItems("venue", {
+      kind: (k) => setSitting({ editing: null, date: iso, kind: k }),
+      other: () => bookOn(iso),
+      event: () => setEditing({ booking: null, seed: { date: iso } }),
+    });
 
   return (
     <>
@@ -169,8 +179,28 @@ function VenueDashboardBody({
         </p>
       )}
 
+      {/* A phone's own home, the designer's too (./phone-home.tsx). */}
+      {phone !== false && (
+        <div className="not-print:md:hidden">
+          <PhoneHome
+            events={events}
+            appointments={visibleAppointments}
+            busy={busy}
+            look={look}
+            summary={summary}
+            onOpenEvent={(e) => setOpenId(e.id)}
+            onOpenAppointment={editSitting}
+            addItems={addItems}
+            suggestGoogle={suggestGoogle}
+            quiet={quiet ? <QuietDiary onBook={() => bookOn(today)} /> : undefined}
+          />
+        </div>
+      )}
+
+      {phone !== true && (
+      <div className="contents not-print:max-md:hidden">
       {/* The designer's row exactly (./dashboard-screen.tsx says why it is two-up at lg). */}
-      {diaryIsQuiet({ fresh, liveEvents: bookings.filter((b) => !b.event.archived).length, appointments, busyByDate: busy.byDate }) ? (
+      {quiet ? (
         <QuietDiary onBook={() => bookOn(today)} />
       ) : (
         <div className="mb-6 grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
@@ -199,14 +229,10 @@ function VenueDashboardBody({
         onOpenAppointment={editSitting}
         look={look}
         summary={summary}
-        addItems={(iso) =>
-          quickAddItems("venue", {
-            kind: (k) => setSitting({ editing: null, date: iso, kind: k }),
-            other: () => bookOn(iso),
-            event: () => setEditing({ booking: null, seed: { date: iso } }),
-          })
-        }
+        addItems={addItems}
       />
+      </div>
+      )}
 
       <BookingDrawer
         booking={open}

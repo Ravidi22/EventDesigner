@@ -7,6 +7,8 @@ import { Download, Plus, ReceiptText } from "lucide-react";
 import { fetchCollections, type Ledger, type LedgerRow } from "@/lib/billing/actions";
 import { KIND_LABEL, STATUS_LABEL, documentName } from "@/lib/billing/types";
 import { formatPrice } from "@/lib/catalog/format";
+import { defused } from "@/lib/csv-cell";
+import { saveFile } from "@/lib/ui/save-file";
 import { formatEventDate } from "@/lib/events/types";
 import { Button } from "@/components/button";
 import { Menu } from "@/components/menu";
@@ -167,7 +169,7 @@ function downloadCsv(ledger: Ledger) {
   // The issuer's two columns are LAST (EVE-136), so a sheet the accountant already maps by position
   // keeps its columns. Empty on a document issued before the issuer was frozen — the business's own.
   const head = ["תאריך", "סוג", "מספר", "לקוח", "לפני מע״מ", "מע״מ", "סה״כ", "מצב", "מספר הקצאה", "אמצעי תשלום", "אירוע", "מנפיק", "ע.מ / ח.פ מנפיק"];
-  const cell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+  const cell = (v: string | number) => `"${defused(String(v)).replace(/"/g, '""')}"`;
   const lines = ledger.rows.map((r) => {
     const sign = r.kind === "credit" ? -1 : 1;
     return [
@@ -188,13 +190,6 @@ function downloadCsv(ledger: Ledger) {
       .map(cell)
       .join(",");
   });
-  const blob = new Blob(["﻿" + [head.map(cell).join(","), ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `eve-billing-${ledger.month}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  const csv = ["﻿" + [head.map(cell).join(","), ...lines].join("\r\n")];
+  void saveFile(new File(csv, `eve-billing-${ledger.month}.csv`, { type: "text/csv;charset=utf-8" }));
 }

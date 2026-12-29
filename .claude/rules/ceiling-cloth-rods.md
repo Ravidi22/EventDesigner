@@ -10,7 +10,7 @@ paths:
   - "components/ceiling-cloth*.tsx"
   - "components/curtain-tie-fields.tsx"
   - "app/*/studio/ceiling-cloth-*.tsx"
-  - "app/*/studio/rod-draw-pane.tsx"
+  - "components/rod-draw-pane.tsx"
 ---
 
 # Ceiling drapes, the star tent, rods at the ceiling, tied curtains

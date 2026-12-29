@@ -28,6 +28,7 @@ import type { MapAppearance, Product } from "./types";
 import { toProductRow, toVariantRows, type ProductInsert, type VariantInsert } from "./db-mapping";
 import { builtInKeyOf } from "./standard/built-ins";
 import { BUILT_IN_CATEGORY_REFUSAL, SUPPLIER_CATEGORY_REFUSAL, isBuiltInCategory, isSupplierCategory } from "./built-in";
+import { IMPORT_MAX_ROWS } from "./csv";
 import { productProblem } from "./product-values";
 import { withStructure } from "./flower-structure";
 import { cleanArrange } from "./arrange";
@@ -315,6 +316,8 @@ export async function writeNewProducts(list: Product[], afterWrite?: AfterWrite)
   list.forEach(assertProduct);
   if (list.length === 0) return;
   const { organizationId, organizationKind } = await catalogActor();
+  // One file's worth, as the import screen holds it: past it the one insert meets Postgres's limit on values.
+  if (list.length > IMPORT_MAX_ROWS) throw new Error(`an import takes at most ${IMPORT_MAX_ROWS} rows`);
   // The import screen refuses these rows by name (lib/catalog/csv.ts parseCsvImport); this is a
   // request that skipped it.
   if (organizationKind !== "supplier" && list.some((p) => isBuiltInCategory(p.category) || isSupplierCategory(p.category))) {

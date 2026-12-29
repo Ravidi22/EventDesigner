@@ -14,7 +14,8 @@ import { PAGE_GUTTER } from "@/components/page-gutter";
 import { Popover } from "@/components/popover";
 import { StatusChip } from "@/components/status-chip";
 import { TextField } from "@/components/text-field";
-import { buildQuotePdf, downloadFile, quoteFileName, shareFile } from "../../outputs/quote-pdf";
+import { saveFile } from "@/lib/ui/save-file";
+import { buildQuotePdf, quoteFileName, shareFile } from "../../outputs/quote-pdf";
 import { CreditDialog } from "../../dashboard/billing-dialogs";
 import { DocumentPage, type Stamp } from "../document-page";
 
@@ -86,12 +87,17 @@ export function DocumentView({ view, settings, venueName }: { view: View; settin
     window.print();
   };
 
+  // The last file made, for the second press a phone asks for when making it took too long: that press
+  // hands over this file at once. Any change to the document makes a new one.
+  const made = useRef<{ doc: BillingDocument; file: File } | null>(null);
   const makePdf = async () => {
+    if (made.current?.doc === doc) return made.current.file;
     setPrinting("copy");
     await settle();
     const pages = [...(pagesRef.current?.querySelectorAll<HTMLElement>("[data-quote-page]") ?? [])];
     const file = await buildQuotePdf(pages, quoteFileName(doc.customer.name, doc.documentDate, documentName(doc)), { title: documentName(doc), author: settings.businessName });
     setPrinting(null);
+    made.current = { doc, file };
     return file;
   };
 
@@ -116,8 +122,9 @@ export function DocumentView({ view, settings, venueName }: { view: View; settin
 
   const download = async () => {
     setBusy("pdf");
+    setNotice(null);
     try {
-      downloadFile(await makePdf());
+      if ((await saveFile(await makePdf())) === "blocked") setNotice({ tone: "warn", text: "ה-PDF מוכן - לחצו שוב על הורדה" });
     } catch {
       setNotice({ tone: "warn", text: "הפקת ה-PDF נכשלה - נסו שוב" });
     } finally {

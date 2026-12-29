@@ -11,6 +11,7 @@ import { accessApprovedEmail } from "./access-approved";
 import { helpMessageEmail } from "./help-message";
 import { notificationEmail } from "./notification";
 import { venueInvitationEmail } from "./venue-invitation";
+import { signInCodeEmail } from "./sign-in-code";
 import { EMAIL_GROUP } from "@/lib/notifications/email-groups";
 import type { NotificationKind } from "@/lib/notifications/types";
 import type { RenderedEmail } from "./layout";
@@ -26,6 +27,8 @@ const rendered: [string, RenderedEmail][] = [
   ["client invitation", clientInvitationEmail({ studioName: "סטודיו לילך", url: URL_, expiresInDays: 14 })],
   ["reset", resetPasswordEmail({ url: URL_, expiresInMinutes: 60 })],
   ["closed", businessClosedEmail({ name: "אירית עיצובים", eraseOn: "27.12.2026", url: URL_ })],
+  ["sign-in code", signInCodeEmail({ code: "048213", minutes: 10, purpose: "sign-in" })],
+  ["sign-in code, setup, its last minute", signInCodeEmail({ code: "048213", minutes: 1, purpose: "setup" })],
   ["verify", verifyEmailEmail({ url: URL_, expiresInHours: 24 })],
   ["change email", changeEmailEmail({ url: URL_, expiresInHours: 24 })],
   ["email changed", emailChangedEmail({ newEmail: "ronit.levi@gmail.com", url: URL_ })],
@@ -76,8 +79,11 @@ for (const [name, m] of rendered) {
     assert(!/undefined|null|NaN|\[object Object\]/.test(body), `${name}: no undefined/null in the ${part}`);
   }
   assert(m.html.includes('dir="rtl"') && m.html.includes('lang="he"'), `${name}: the html is Hebrew, right to left`);
-  // Everything links into the app but the help message, whose one thing to do is answer its writer.
-  const link = name.startsWith("help message") ? "mailto:ronit.levi@gmail.com" : URL_;
+  // Everything links into the app but the help message, whose one thing to do is answer its writer, and a
+  // code, which carries no link at all.
+  const isCode = name.startsWith("sign-in code");
+  if (isCode) assert(!/https?:|href=/.test(m.html + m.text) && !m.subject.includes("048213"), `${name}: no link, and the subject keeps the code to itself`);
+  const link = isCode ? "048213" : name.startsWith("help message") ? "mailto:ronit.levi@gmail.com" : URL_;
   assert(m.html.includes(link) && m.text.includes(link), `${name}: the link is in both bodies`);
   assert(!/<style/i.test(m.html), `${name}: inline styles only`);
   assert(!/[—–]/.test(m.subject + m.text), `${name}: no long dashes in the copy`);

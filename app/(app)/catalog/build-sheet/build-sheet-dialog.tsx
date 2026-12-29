@@ -17,7 +17,8 @@ import { fetchSettings } from "@/lib/settings/actions";
 import { MODAL_CLASS, ModalFooter, ModalHeader, ModalStatus } from "@/components/modal-frame";
 import { Button } from "@/components/button";
 import { TextField } from "@/components/text-field";
-import { buildQuotePdf, downloadFile, quoteFileName, shareFile } from "../../outputs/quote-pdf";
+import { saveFile } from "@/lib/ui/save-file";
+import { buildQuotePdf, quoteFileName, shareFile } from "../../outputs/quote-pdf";
 import { DesignShotPane } from "./design-shot";
 import { BuildSheetPages, SHEET_H_MM, SHEET_W_MM, sheetCount } from "./sheets";
 
@@ -109,8 +110,8 @@ export function BuildSheetDialog({
     try {
       const file = await makeFile();
       if (kind === "pdf") {
-        downloadFile(file);
-        setNote({ text: "הקובץ ירד." });
+        const out = await saveFile(file);
+        setNote(out === "blocked" ? { text: "הדפדפן ביקש לחיצה נוספת. לחצו שוב על הורדה.", alert: true } : out === "cancelled" ? null : { text: "הקובץ ירד." });
       } else {
         const out = await shareFile(file, `מפרט ייצור: ${product?.name ?? ""}`);
         setNote(out === "blocked" ? { text: "הדפדפן ביקש לחיצה נוספת. לחצו שוב על שיתוף.", alert: true } : out === "cancelled" ? null : { text: out === "shared" ? "נשלח." : "הקובץ ירד." });

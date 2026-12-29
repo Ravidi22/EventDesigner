@@ -58,7 +58,8 @@ import { QuotePhotoPicker } from "./quote-photo-picker";
 import { QuoteExtras } from "./quote-extras";
 import { QuoteStudioDetails, missingDetails } from "./quote-studio-details";
 import { PlacementMap, mapWorld } from "./placement-map";
-import { buildQuotePdf, downloadFile, quoteFileName, shareFile } from "./quote-pdf";
+import { saveFile } from "@/lib/ui/save-file";
+import { buildQuotePdf, quoteFileName, shareFile } from "./quote-pdf";
 import type { DocParts } from "./doc-parts";
 import { useViewOnly } from "@/components/view-only";
 
@@ -498,8 +499,9 @@ export function Quote({
     });
   const download = () =>
     run(async (file) => {
-      downloadFile(file);
-      setNotice({ tone: "ok", text: "ה-PDF הורד" });
+      const outcome = await saveFile(file);
+      if (outcome === "saved") setNotice({ tone: "ok", text: "ה-PDF הורד" });
+      else if (outcome === "blocked") setNotice({ tone: "warn", text: "ה-PDF מוכן - לחצו שוב על הורדה" });
     });
   const print = async () => {
     if (busy || !event) return;

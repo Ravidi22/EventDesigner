@@ -57,7 +57,8 @@ import { googleConfig } from "@/lib/google/config";
 import { googleSignUpFields } from "./google-sign-up";
 import { hashPassword, verifyPassword } from "./password";
 import { beforePersonErased, personRow, type AfterErased } from "@/lib/account/member";
-import { TRUST_DEVICE_DAYS } from "./two-factor";
+import { deliverCode } from "./email-code";
+import { EMAIL_CODE_MINUTES, TRUST_DEVICE_DAYS } from "./two-factor";
 import { emailChanged, emailChangeOf, tokenPurpose } from "./email-change";
 import { oauthProviderOptions } from "./oauth";
 import { mcpTokenPlugin } from "./mcp-token";
@@ -254,6 +255,12 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
         "/two-factor/enable": { window: 60, max: 5 },
         "/two-factor/disable": { window: 60, max: 5 },
         "/two-factor/generate-backup-codes": { window: 60, max: 5 },
+        // A mailed code, per IP; the account has its own hourly limit (lib/auth/send-code.ts).
+        "/two-factor/send-otp": { window: 60, max: 5 },
+        // No such endpoint: this line keeps OUR counters alive. Better Auth prunes every row of this table
+        // older than its LONGEST window, a minute without this, and our hourly and daily counts live in the
+        // same table (lib/db/spend-window.ts, lib/email/quota.ts): any sign-in could wipe them (EVE-220).
+        "/eve-longest-window": { window: 24 * 60 * 60, max: 1 },
       },
     },
 
@@ -308,7 +315,8 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
     },
 
     plugins: [
-      // Two-step sign-in (EVE-49): an authenticator app's code after the password, ten backup codes.
+      // Two-step sign-in: after the password, a code by mail (EVE-218) or from an authenticator app
+      // (EVE-49), or one of ten backup codes. Which of the two is lib/auth/email-code.ts methodOf.
       // A sign-in with two-step on answers { twoFactorRedirect: true } and sets a short-lived
       // "two_factor" cookie instead of a session; /login/code finishes it. Google sign-in is not
       // asked (DECIDE-9). Turning it off, new backup codes and a new address need a sign-in under a
@@ -318,6 +326,15 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
         trustDeviceMaxAge: TRUST_DEVICE_DAYS * 24 * 60 * 60,
         twoFactorCookieMaxAge: 10 * 60,
         backupCodeOptions: { amount: 10, length: 10 },
+        // Encrypted, not "hashed": a bare SHA-256 of six digits is a million guesses for whoever holds a
+        // dump. The code dies on use, after five wrong tries, or when the next one is sent.
+        otpOptions: {
+          digits: 6,
+          period: EMAIL_CODE_MINUTES,
+          allowedAttempts: 5,
+          storeOTP: "encrypted",
+          sendOTP: ({ user, otp }) => deliverCode(database, user, otp),
+        },
       }),
       // AI connections (EVE-117): OAuth sign-in for AI apps, whose tokens only /api/mcp honours.
       // Every choice is in ./oauth.ts; what a browser may reach of it, in ./public-routes.ts.

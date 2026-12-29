@@ -26,7 +26,10 @@ export type AuthCall<T> = { ok: true; data: T; cookies: Record<string, string> }
  *  otherwise act on the caller rather than on the address in the body. The admin console's resend of
  *  a verification mail (EVE-41) is one: with a session, Better Auth's /send-verification-email answers
  *  EMAIL_MISMATCH unless the address is the caller's own. The rate limit still counts the caller's IP. */
-export async function callAuth<T = unknown>(path: string, body: Record<string, unknown>, opts: { anonymous?: boolean } = {}): Promise<AuthCall<T>> {
+/* `carry`: the cookies an earlier call in THIS action was answered with (its `cookies`): the browser has
+ * not sent them yet. The mailed code's send follows the password step this way (EVE-218). An emptied one is
+ * taken off, so a session the password step ended is not sent along with the sign-in that replaced it. */
+export async function callAuth<T = unknown>(path: string, body: Record<string, unknown>, opts: { anonymous?: boolean; carry?: Record<string, string> } = {}): Promise<AuthCall<T>> {
   // Refused in an operator's view (EVE-41): Better Auth writes through its own handle, not the view's
   // read-only one, and it would act on the cookie it is sent, which is the OPERATOR'S, while the
   // action calling it believes the caller is the business's owner.
@@ -37,6 +40,15 @@ export async function callAuth<T = unknown>(path: string, body: Record<string, u
     if (opts.anonymous && name === "cookie") continue;
     const value = incoming.get(name);
     if (value) outgoing.set(name, value);
+  }
+
+  if (opts.carry) {
+    const jar = new Map((outgoing.get("cookie") ?? "").split(/;\s*/).filter(Boolean).map((pair) => [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)] as const));
+    for (const [name, value] of Object.entries(opts.carry)) {
+      if (value) jar.set(name, encodeURIComponent(value));
+      else jar.delete(name);
+    }
+    outgoing.set("cookie", [...jar].map(([name, value]) => `${name}=${value}`).join("; "));
   }
 
   const response = await auth().handler(

@@ -3,6 +3,8 @@
 import type { BenchSpec, ChairRows, DesignDocumentContent, DesignGroup, FeaturePlacement, Placement, PlacementClimb, DesignTable, Point, WallSpan, StageBuild } from "./types";
 import type { PlacementCover, PlaceSetting } from "./types";
 import type { RugPrint } from "./types";
+import type { PlacementSpread } from "./types";
+import { cleanSpread, freeSpreads, spreadCount } from "./scatter";
 import type { EdgeCurve } from "../studio/hall";
 import { chairRowsCount, cleanRows } from "./chair-rows";
 import { withStyleChange, type ElementStyle, type StyleChange } from "../element-style";
@@ -102,6 +104,10 @@ export type Action =
   // into its outline — replaced by the new row's. `position` when a block is re-closed around it.
   | { type: "retypeTable"; id: string; table: RetypedTable; position?: Point }
   | { type: "setPlacementQuantity"; id: string; quantity: number }
+  // MANY OF IT on its table (EVE-210, ./scatter.ts): the count and how they are laid out, written
+  // together — `quantity` is what is counted, packed and quoted, `spread` where the copies stand.
+  // Null = one thing again (quantity as given). Only on an item set out on a table.
+  | { type: "setPlacementSpread"; id: string; quantity: number; spread: PlacementSpread | null }
   // How big THIS one is drawn — a fuller arrangement on the head table, a smaller one on a cocktail
   // round. A drawing size, not a different product: the quote, the packing list and the order count
   // it as the row it is. Held to 30%–300%; 1 = the catalog's size.
@@ -224,12 +230,12 @@ export type Action =
   // the table's focus mode, or an arrange action. Writing any of them marks the table ARRANGED: from
   // then on it is drawn as placed rather than laid out automatically. The caller sends every item on
   // the table, so freezing the automatic layout and moving one item are the same single action.
-  | { type: "arrangeDressing"; tableId: string; positions: { id: string; position: Point }[] }
+  | { type: "arrangeDressing"; tableId: string; positions: { id: string; position: Point; turn?: number }[] }
   // The same across a BLOCK of tables, which is dressed as the one table it is: each item where it
   // stands, in the frame of the table it now stands on — which may be another table of the block than
   // before (a candlestick slid across the seam of a head table belongs to the half it is on now).
   // Every table named is marked arranged; the caller sends every item on them, as above.
-  | { type: "arrangeOnTables"; positions: { id: string; tableId: string; position: Point }[] }
+  | { type: "arrangeOnTables"; positions: { id: string; tableId: string; position: Point; turn?: number }[] }
   // These items worn by this ONE table, each already placed by the caller in the table's own frame —
   // what a block's dressing comes to on each of its members when it is carried onto another table or
   // block (app/(app)/studio/dressing-units.ts). The same rules as copyDressing; and "replace" with
@@ -632,6 +638,19 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
           p.id === action.id ? { ...p, position: action.position } : p,
         ),
       };
+    case "setPlacementSpread": {
+      const spread = action.spread ? cleanSpread(action.spread) : undefined;
+      const quantity = spread ? spreadCount(action.quantity) : Math.max(1, Math.round(action.quantity) || 1);
+      return {
+        ...doc,
+        placements: doc.placements.map((p) => {
+          if (p.id !== action.id || p.layer !== "table" || !p.tableId) return p;
+          const { spread: _s, ...plain } = p;
+          void _s;
+          return spread ? { ...plain, quantity, spread } : { ...plain, quantity };
+        }),
+      };
+    }
     case "setPlacementQuantity":
       return {
         ...doc,
@@ -1085,12 +1104,15 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
     case "arrangeDressing": {
       const table = doc.tables.find((t) => t.id === action.tableId);
       if (!table) return doc;
-      const at = new Map(action.positions.map((m) => [m.id, m.position]));
+      // A COPY of a spread handed back by its key frees the spread (./scatter.ts freeSpreads); a
+      // spread still whole has no place of its own to write — its copies are derived.
+      const freed = freeSpreads(doc.placements, action.positions);
+      const at = new Map(freed.entries.map((m) => [m.id, m.position]));
       return {
         ...doc,
         tables: table.arranged ? doc.tables : doc.tables.map((t) => (t.id === action.tableId ? { ...t, arranged: true } : t)),
-        placements: doc.placements.map((p) =>
-          p.tableId === action.tableId && at.has(p.id) ? { ...p, position: { x: Math.round(at.get(p.id)!.x), y: Math.round(at.get(p.id)!.y) } } : p,
+        placements: freed.placements.map((p) =>
+          p.tableId === action.tableId && !p.spread && at.has(p.id) ? { ...p, position: { x: Math.round(at.get(p.id)!.x), y: Math.round(at.get(p.id)!.y) } } : p,
         ),
       };
     }
@@ -1098,13 +1120,16 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
     case "arrangeOnTables": {
       const tableIds = new Set(action.positions.map((m) => m.tableId).filter((id) => doc.tables.some((t) => t.id === id)));
       if (tableIds.size === 0) return doc;
-      const at = new Map(action.positions.map((m) => [m.id, m]));
+      // As arrangeDressing: a copy's key frees its spread; a whole spread stays on its own table, laid
+      // by its rule (a copy drawn over another member is not a move of the placement there).
+      const freed = freeSpreads(doc.placements, action.positions);
+      const at = new Map(freed.entries.map((m) => [m.id, m]));
       return {
         ...doc,
         tables: doc.tables.map((t) => (tableIds.has(t.id) && !t.arranged ? { ...t, arranged: true } : t)),
-        placements: doc.placements.map((p) => {
+        placements: freed.placements.map((p) => {
           const m = at.get(p.id);
-          if (!m || p.layer !== "table" || !p.tableId || !tableIds.has(m.tableId)) return p;
+          if (!m || p.spread || p.layer !== "table" || !p.tableId || !tableIds.has(m.tableId)) return p;
           return { ...p, tableId: m.tableId, position: { x: Math.round(m.position.x), y: Math.round(m.position.y) } };
         }),
       };
@@ -1485,19 +1510,36 @@ function spreadOverTables(
   const covered = new Set<string>(); // tables whose existing item was recoloured in place
   let carried = 0; // tables that already wore it and took its contour
 
-  const placements = doc.placements.map((p) => {
-    if (!p.tableId || !targets.has(p.tableId) || p.layer !== "table") return p;
-    // A table already wearing it takes its contour (Placement.border) — "על כל השולחנות" is the hem
-    // too; one wearing another shade it replaces is recoloured, contour and all.
-    if (p.variantId === placement.variantId) {
-      const same = withCloth(withBorder(p, placement.border), placement.cloth);
-      if (same !== p) carried++;
-      return same;
+  // MANY OF IT (EVE-210): a spread sent to tables already wearing the item becomes THEIR count and
+  // layout — on the first such item of each table; the rest of that item there go, so a table does
+  // not end up with the spread and a stray copy beside it.
+  const spread = placement.spread ? cleanSpread(placement.spread) : undefined;
+  const spreadOn = new Set<string>();
+  const strays = new Set<string>();
+  const withSpread = (p: Placement): Placement => {
+    if (!spread || !p.tableId) return p;
+    if (spreadOn.has(p.tableId)) {
+      strays.add(p.id);
+      return p;
     }
-    if (!swap.has(p.variantId)) return p;
-    covered.add(p.tableId);
-    return withCloth(withBorder({ ...p, variantId: placement.variantId }, placement.border), placement.cloth);
-  });
+    spreadOn.add(p.tableId);
+    return { ...p, quantity: spreadCount(placement.quantity), spread };
+  };
+  const placements = doc.placements
+    .map((p) => {
+      if (!p.tableId || !targets.has(p.tableId) || p.layer !== "table") return p;
+      // A table already wearing it takes its contour (Placement.border) — "על כל השולחנות" is the hem
+      // too; one wearing another shade it replaces is recoloured, contour and all.
+      if (p.variantId === placement.variantId) {
+        const same = withSpread(withCloth(withBorder(p, placement.border), placement.cloth));
+        if (same !== p) carried++;
+        return same;
+      }
+      if (!swap.has(p.variantId)) return p;
+      covered.add(p.tableId);
+      return withSpread(withCloth(withBorder({ ...p, variantId: placement.variantId }, placement.border), placement.cloth));
+    })
+    .filter((p) => !strays.has(p.id));
 
   for (const t of tables) {
     if (covered.has(t.id)) continue;

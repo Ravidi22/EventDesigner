@@ -400,7 +400,8 @@ export const authVerifications = pgTable(
 
 /** A person's second step (Better Auth's twoFactor plugin): the authenticator app's secret and the
  *  backup codes, both ENCRYPTED with the auth secret. One row per person; it goes with them. A row
- *  with `verified` false is a setup whose first code was never typed back. */
+ *  with `verified` false is a setup whose first code was never typed back while users.two_factor_enabled
+ *  is false, and the MAILED code (EVE-218, lib/auth/email-code.ts) while it is true. */
 export const authTwoFactors = pgTable(
   "auth_two_factors",
   {

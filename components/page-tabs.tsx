@@ -51,7 +51,7 @@ export function PageTabs<T extends string>({
       </button>
     );
   });
-  const frame = "flex shrink-0 flex-wrap gap-1 rounded-pill bg-bg p-1";
+  const frame = "flex shrink-0 flex-wrap gap-1 rounded-pill bg-bg p-1 max-md:shrink max-md:rounded-lg";
   return routes ? (
     <nav aria-label={label} className={frame}>
       {items}

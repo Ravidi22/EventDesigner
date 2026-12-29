@@ -182,6 +182,20 @@ export interface RugPrint {
   rotation: number;
 }
 
+/** How many-of-one on a table are laid out (Placement.spread, EVE-210): along the table's spine, in
+ *  groups of `groupSize`, or scattered as if by hand. `shuffle` counts "ערבוב מחדש" — a new seed. */
+export type SpreadKind = "line" | "groups" | "scatter";
+export interface PlacementSpread {
+  kind: SpreadKind;
+  groupSize?: number;
+  shuffle?: number;
+  /** The AREA the copies keep to: the table's own shape, this far in from its edge, mm (typed in whole
+   *  cm, "מרחק מהקצה"). Set, it replaces the place zones round the seats (a worn setting's pieces still
+   *  stand in the way); absent — a spread laid before the area existed — the 3 cm rim and the place
+   *  zones, as they were. A new spread is set at 20 cm (EDGE_DEFAULT_MM). */
+  edgeMm?: number;
+}
+
 export interface Placement {
   id: string;
   variantId: string;
@@ -298,6 +312,13 @@ export interface Placement {
    *  spread along its length with the rest of its dressing — so it travels with the stage. Removing
    *  the stage removes what stood on it, as removing a table does. */
   perch?: { stageId: string; itemId: string };
+  /** MANY OF IT on its table, laid out by a rule (EVE-210, lib/design-document/scatter.ts): `quantity`
+   *  copies in a line, in groups, or scattered, each copy's place DERIVED every draw from the table,
+   *  its place settings, what else stands on it and a seed (table id + this id + `shuffle`) — never
+   *  stored, so `position` is unread. Counted, packed and quoted as `quantity`, as always. Dragging
+   *  one copy by hand FREES it (freeSpread): N placements where they stood. Only on an item set out
+   *  ON a table (never a cloth, a runner, a bed or a קאנט). Absent = one thing, as before. */
+  spread?: PlacementSpread;
   /** Drawn as its own mirror image, flipped across its own width before it is turned — a corner
    *  sofa with its long arm on the other side, a bar whose service end faces the other wall. One
    *  flag, not two: a flip top-to-bottom is a flip side-to-side and half a turn, and the mirror

@@ -1,18 +1,22 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
-import { PackagePlus, Plus } from "lucide-react";
+import { PackagePlus } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
 import { productCopy } from "@/lib/catalog/product-copy";
 import { CATEGORIES } from "@/lib/catalog/categories";
 import { useCatalog } from "@/lib/catalog/use-catalog";
+import { saveFile } from "@/lib/ui/save-file";
 import {
   CSV_BOM,
+  IMPORT_MAX_BYTES,
   inventoryFileName,
-  parseCsvImport,
   productsToCsv,
+  readCsvFile,
+  refusedNote,
   type CsvSupplier,
 } from "@/lib/catalog/csv";
+import { TEMPLATE_FILE_NAME, csvTemplate } from "@/lib/catalog/csv-template";
 import { fetchSuppliers } from "@/lib/suppliers/actions";
 import { useHeaderSearch } from "@/components/header-search-context";
 import { Button } from "@/components/button";
@@ -23,6 +27,7 @@ import { ProductCard, shownPrice } from "./product-card";
 import { useProductViewer } from "./use-product-viewer";
 import { LazyBuildSheetDialog } from "./build-sheet/build-sheet-lazy";
 import { VirtualGrid } from "@/components/virtual-grid";
+import { FirstCatalog } from "./first-catalog";
 import { Filters, EMPTY_FILTERS, hasActiveFilters, matchesFilters, type FilterState, type SourcingFilter } from "./filters";
 import { BulkSourcingBar } from "./bulk-sourcing-bar";
 import { ProductDrawer, blankProduct } from "./product-drawer";
@@ -83,6 +88,8 @@ export function CatalogScreen({
   // per card, and it is here because this is where the delete itself already lives.
   const [deleting, setDeleting] = useState<Product | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  /** A file is being read and stored: one at a time. */
+  const [importing, setImporting] = useState(false);
   // The "3D" chip on a card opens ONE product dialog for the screen (./use-product-viewer.tsx); its
   // verb is the drawer. The callback is stable — ProductCard is memo.
   const { open3d, viewer } = useProductViewer();
@@ -138,30 +145,37 @@ export function CatalogScreen({
   };
 
   const importCsv = async (file: File | undefined) => {
-    if (!file) return;
-    // A composite is made of other rows (lib/catalog/composition.ts) and a spreadsheet line cannot say
-    // which: its category is not one a row can be imported into.
-    // A studio's built-in-only categories and the suppliers' own (lib/catalog/built-in.ts) take no row
-    // by hand: those lines are left out and named, one sentence each. A supplier sells those things
-    // and imports them.
-    const { products: added, refused } = parseCsvImport(
-      await file.text(),
-      CATEGORIES.filter((c) => c.id !== COMPOSITE_CATEGORY),
-      () => crypto.randomUUID(),
-      { isSupplier: supplierOrg },
-    );
-    const refusedNote = refused.length ? ` לא יובאו: ${refused.join(" ")}` : "";
-    if (added.length === 0) {
-      setNotice(
-        refused.length
-          ? `לא יובאו שורות מהקובץ.${refusedNote}`
-          : "לא נמצאו שורות תקינות בקובץ. עמודות: שם, קטגוריה, קוטר/רוחב/עומק/גובה (ס״מ), מחיר.",
+    if (!file || importing) return;
+    setImporting(true);
+    setNotice(null);
+    try {
+      // A composite is made of other rows (lib/catalog/composition.ts) and a spreadsheet line cannot say
+      // which: its category is not one a row can be imported into.
+      // A studio's built-in-only categories and the suppliers' own (lib/catalog/built-in.ts) take no row
+      // by hand: those lines are left out and named, one sentence each. A supplier sells those things
+      // and imports them.
+      const { products: added, refused, problem } = readCsvFile(
+        // Past the size it takes, only enough of the file to be refused by it.
+        await file.slice(0, IMPORT_MAX_BYTES + 1).arrayBuffer(),
+        CATEGORIES.filter((c) => c.id !== COMPOSITE_CATEGORY),
+        () => crypto.randomUUID(),
+        { isSupplier: supplierOrg },
       );
-      return;
+      if (problem) return setNotice(problem);
+      if (added.length === 0) return setNotice(`לא יובאו שורות מהקובץ. ${refusedNote(refused)}`);
+      // A failed write is the error line's to say; nothing was added.
+      if (!(await importMany(added))) return;
+      const next = supplierOrg ? `${added.length === 1 ? "הוא טיוטה" : "הם טיוטות"} עד הפרסום בשוק הספקים.` : "וריאנטים ושדות מיוחדים מוזנים ידנית.";
+      setNotice(`${added.length === 1 ? "נוסף מוצר אחד" : `נוספו ${added.length.toLocaleString("he-IL")} מוצרים`} מהקובץ. ${next} ${refusedNote(refused)}`.trim());
+    } catch {
+      setNotice("הקובץ לא נקרא. נסו שוב.");
+    } finally {
+      setImporting(false);
     }
-    await importMany(added);
-    setNotice(`נוספו ${added.length} מוצרים מהקובץ. וריאנטים ושדות מיוחדים מוזנים ידנית.${refusedNote}`);
   };
+
+  const downloadCsv = (name: string, text: string) => saveFile(new File([text], name, { type: "text/csv;charset=utf-8" }));
+  const downloadTemplate = () => downloadCsv(TEMPLATE_FILE_NAME, csvTemplate(CATEGORIES, { isSupplier: supplierOrg }));
 
   // The stock sheet: what the studio owns, how much of it, what it costs and who it comes from.
   //
@@ -180,14 +194,9 @@ export function CatalogScreen({
     // Stock is what the sheet is for, and a composite is no stock of its own — its parts are rows of
     // their own on the same sheet.
     const stock = filtered.filter((p) => !p.composition);
-    const url = URL.createObjectURL(
-      new Blob([CSV_BOM + productsToCsv(stock, CATEGORIES, suppliers)], { type: "text/csv;charset=utf-8" }),
-    );
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = inventoryFileName();
-    a.click();
-    URL.revokeObjectURL(url);
+    const outcome = await downloadCsv(inventoryFileName(), CSV_BOM + productsToCsv(stock, CATEGORIES, suppliers));
+    if (outcome === "cancelled") return;
+    if (outcome === "blocked") return setNotice("הקובץ מוכן - לחצו שוב על הייצוא.");
     const scope = hasActiveFilters({ ...filters, search }) ? " (לפי הסינון הפעיל)" : "";
     setNotice(`יוצאו ${stock.length} מוצרים לקובץ${scope}. הקובץ כולל עלויות - פנימי בלבד.`);
   };
@@ -215,45 +224,42 @@ export function CatalogScreen({
           )}
         </p>
       )}
+      {/* The file picker and its answer stand in every state: an empty catalog imports too (EVE-44). */}
+      {canEdit && (
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".csv,text/csv"
+          className="sr-only"
+          onChange={(e) => {
+            void importCsv(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+      )}
+
+      {notice && (
+        <p className="mb-4 rounded-lg card px-4 py-2.5 text-sm text-ink-soft" role="status">
+          {notice}
+        </p>
+      )}
+
       {firstRun ? (
         // First run (F-2.3): an empty catalog is the adoption blocker, so this teaches what the
         // catalog is for and makes adding the first product the obvious next move.
-        <EmptyState
-          icon={PackagePlus}
-          title="הקטלוג עדיין ריק"
-          body={
-            canEdit
-              ? "הקטלוג הוא מאגר הפריטים שאיתם מלבישים כל אירוע - מפות, כיסאות, שנדליירים ועוד. כל פריט שמוסיפים כאן זמין לגרירה על מפת האולם, ומזין אוטומטית את רשימת הציוד ואת הצעת המחיר."
-              : "הפריטים שבעלי העסק והמעצבים מוסיפים לקטלוג יופיעו כאן, עם ספירת המלאי שלהם."
-          }
-          action={
-            canEdit ? (
-              <Button onClick={() => setEditing(blankProduct())}>
-                <Plus className="h-4 w-4" strokeWidth={2.5} />
-                הוספת מוצר ראשון
-              </Button>
-            ) : undefined
-          }
-        />
+        canEdit ? (
+          <FirstCatalog
+            supplier={supplierOrg}
+            importing={importing}
+            onAdd={() => setEditing(blankProduct())}
+            onImport={() => fileRef.current?.click()}
+            onTemplate={downloadTemplate}
+          />
+        ) : (
+          <EmptyState icon={PackagePlus} title="הקטלוג עדיין ריק" body="הפריטים שבעלי העסק והמעצבים מוסיפים לקטלוג יופיעו כאן, עם ספירת המלאי שלהם." />
+        )
       ) : (
         <>
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".csv,text/csv"
-            className="sr-only"
-            onChange={(e) => {
-              importCsv(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-          />
-
-          {notice && (
-            <p className="mb-4 rounded-lg card px-4 py-2.5 text-sm text-ink-soft" role="status">
-              {notice}
-            </p>
-          )}
-
           <Filters
             value={filters}
             onChange={setFilters}
@@ -266,6 +272,7 @@ export function CatalogScreen({
             // A set is laid with the studio's own plates and glasses — a supplier has no set to make.
             onAddSet={supplierOrg || !canEdit ? undefined : () => setEditing(newSet(products))}
             onImportCsv={canEdit ? () => fileRef.current?.click() : undefined}
+            onCsvTemplate={canEdit ? downloadTemplate : undefined}
             // The stock sheet carries the costs: not crew's.
             onExportCsv={priced ? () => void exportInventory() : undefined}
             priced={priced}

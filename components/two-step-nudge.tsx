@@ -29,7 +29,7 @@ export function TwoStepNudge() {
         <div className="min-w-0">
           <p className="text-[15px] leading-snug font-semibold text-ink">החשבון של העסק מוגן בסיסמה בלבד</p>
           <p className="mt-0.5 text-[13px] leading-normal text-ink-soft">
-            מסמכי החיוב ופרטי הלקוחות נפתחים מהחשבון הזה. אימות דו־שלבי מוסיף לכניסה קוד מאפליקציה בטלפון.
+            מסמכי החיוב ופרטי הלקוחות נפתחים מהחשבון הזה. אימות דו־שלבי מוסיף לכניסה קוד חד־פעמי.
           </p>
         </div>
       </div>

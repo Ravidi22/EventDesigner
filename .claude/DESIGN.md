@@ -146,7 +146,8 @@ Tailwind inlines a `shadow-*` token into its utility.
   quiet**: nothing bounces, drops or pops, one movement at a time, no fades between pictures. Whole on a device's
   first visit, the lights alone after it. The form stands on `.film-card`, the one translucent surface there is.
 - **Landing**: the same hall film edge to edge under the header (`components/landing-film.tsx`), the promise on
-  `.film-card` over it; on a phone, a band and a sheet. Seen here, sign-in then only raises its lights.
+  `.film-card` over it; on a phone, a band and a sheet. Seen here, sign-in then only raises its lights. Under it the page is as wide as the window
+  (2026-12-28): one gutter, no centred column, no cards; the product's own screens and sheets run to the edges.
 - **The mark**: a chocolate "E." over two baby-blue waves under a cream sky — the waves were asked for by name and
   stay whatever the colours (`npm run brand:icons`, `brand:og`).
 
