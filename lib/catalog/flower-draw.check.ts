@@ -1,6 +1,10 @@
 // npm run check:flower-draw — the self-check of ./flower-draw.ts, kept beside it so it never ships in the browser bundle (EVE-54).
+import { createHash } from "node:crypto";
+import type { Footprint } from "@/lib/studio/footprint";
+import type { ArrangementSpec, Product } from "./types";
 import { FLOWER_KIND_BY_ID } from "./flower-kinds";
 import { composeFlowers, DEFAULT_SHADE, defaultFlowerForm, defaultMix, FALL_SPILL, FLOWER_FORMS, lineColours, TAU, type FlowerDrawSpec, type FlowerForm, type FlowerItem } from "./flower-draw";
+import { flowerDrawSpecOf } from "./flower-spec";
 
 // ponytail: self-check. Run: npm run check:flower-draw
 const assert = (c: boolean, m: string) => {
@@ -96,4 +100,83 @@ assert(!leafy.some((i) => i.t === "head") && leafy.filter((i) => i.t === "green"
 
 const scaled = defaultMix(55);
 assert(scaled.reduce((s, l) => s + l.qty, 0) >= 50 && scaled.reduce((s, l) => s + l.qty, 0) <= 60, "the default mix scales to a typed total");
+
+// ── FROM A ROW: ONE SPEC PER SHAPE (EVE-211) ─────────────────────────────────────────────────────
+// ./flower-spec.ts keeps one spec object per row, size, shade — and OUTLINE, where the flowers follow
+// it. Keyed by its box alone, the second shape drawn in a box wore the first one's flowers.
+const row = (id: string, patch: Partial<Product> = {}): Product =>
+  ({
+    id,
+    name: "גינת ורדים",
+    category: "flower-arrangements",
+    layer: "floor",
+    dimensions: { heightMm: 400 },
+    categoryFields: {},
+    styleTags: [],
+    variants: [],
+    flowers: [{ id: "l1", name: "ורד", qty: 40 }, { id: "l2", name: "גיפסנית", qty: 10 }, { id: "l3", name: "אקליפטוס", qty: 12 }],
+    ...patch,
+  }) as Product;
+const outlined = (points: readonly (readonly [number, number])[], extra: Partial<Extract<Footprint, { kind: "custom" }>> = {}): Footprint => ({ kind: "custom", outline: points.map(([x, y]) => ({ x, y })), ...extra });
+// All of them 3 × 2 m.
+const ell = () => outlined([[-1500, -1000], [1500, -1000], [1500, -200], [-500, -200], [-500, 1000], [-1500, 1000]]);
+const triangle = () => outlined([[-1500, -1000], [1500, -1000], [-1500, 1000]]);
+const inTriangle = (x: number, y: number, slack: number) => x / 3000 + y / 2000 < slack; // under its long side
+const inEll = (x: number, y: number, slack: number) => y < -200 + slack || x < -500 + slack;
+
+const garden = row("garden");
+const ellSpec = flowerDrawSpecOf(garden, ell(), "#E8A0B4");
+const triSpec = flowerDrawSpecOf(garden, triangle(), "#E8A0B4");
+assert(ellSpec.w === triSpec.w && ellSpec.h === triSpec.h, "an L and a triangle in one 3 × 2 m box");
+assert(ellSpec !== triSpec, "two shapes in one box are two specs, not the first one's twice");
+const ellHeads = headsOf(composeFlowers(ellSpec));
+const triHeads = headsOf(composeFlowers(triSpec));
+assert(ellHeads.length > 40 && ellHeads.every((i) => inEll(i.x, i.y, 60)), `the L's flowers stand on the L (${ellHeads.length})`);
+assert(triHeads.length > 40 && triHeads.every((i) => inTriangle(i.x, i.y, 0.05)), `the triangle's stand on the triangle (${triHeads.length})`);
+assert(ellHeads.some((i) => !inTriangle(i.x, i.y, 0.05)), "…which the L's do not all do");
+// Whichever is asked for first.
+const turned = row("garden");
+const triFirst = flowerDrawSpecOf(turned, triangle(), "#E8A0B4");
+assert(JSON.stringify(composeFlowers(triFirst)) === JSON.stringify(composeFlowers(triSpec)) && JSON.stringify(composeFlowers(flowerDrawSpecOf(turned, ell(), "#E8A0B4"))) === JSON.stringify(composeFlowers(ellSpec)), "a shape's flowers do not depend on which shape was drawn first");
+// The identity the drawing memoises on: the same shape is the same object, however it was built.
+assert(flowerDrawSpecOf(garden, ell(), "#E8A0B4") === ellSpec && flowerDrawSpecOf(garden, triangle(), "#E8A0B4") === triSpec, "the same shape, size and shade is the same object");
+assert(flowerDrawSpecOf(garden, ell(), "#ffffff") !== ellSpec, "…and another shade another");
+// Everything else that makes an outline: a bent side, lines only, several shapes, a plain shape picked to be covered.
+const bent = outlined([[-1500, -1000], [1500, -1000], [-1500, 1000]], { edgeCurves: [null, { c1: { x: -900, y: -100 }, c2: { x: 100, y: -900 } }, null] });
+const lines = outlined([[-1500, -1000], [1500, -1000], [-1500, 1000]], { open: true });
+const several: Footprint = { kind: "multi", parts: [{ outline: [{ x: -1500, y: -1000 }, { x: -500, y: -1000 }, { x: -500, y: 1000 }, { x: -1500, y: 1000 }] }, { outline: [{ x: 500, y: -1000 }, { x: 1500, y: -1000 }, { x: 1500, y: 1000 }, { x: 500, y: 1000 }] }] };
+const oneOfEach = [ell(), triangle(), bent, lines, several].map((f) => flowerDrawSpecOf(garden, f, "#E8A0B4"));
+assert(new Set(oneOfEach).size === oneOfEach.length, "a bent side, lines only and several shapes are each a shape of their own");
+const covered = row("covered", { appearance: { symbolStyle: "shape" } } as Partial<Product>);
+assert(flowerDrawSpecOf(covered, { kind: "rect", widthMm: 1000, depthMm: 1000 }) !== flowerDrawSpecOf(covered, { kind: "circle", diameterMm: 1000 }), "a square and a circle picked to be covered are two shapes");
+const plainRow = row("plain");
+assert(flowerDrawSpecOf(plainRow, { kind: "rect", widthMm: 600, depthMm: 600 }) === flowerDrawSpecOf(plainRow, { kind: "circle", diameterMm: 600 }), "a form that never reads the outline is one spec per box, as before");
+
+// No arrangement changed but the wrong ones: every form, option and shape, each on a row of its own
+// (nothing to collide with), laid as it was before the outline joined the key — the fingerprint was
+// taken on that code (19fb3ff4).
+const BEFORE = "525df091d516a8bd";
+const kept: string[] = [];
+const footprints: Footprint[] = [
+  { kind: "circle", diameterMm: 400 },
+  { kind: "ellipse", widthMm: 700, depthMm: 500 },
+  { kind: "rect", widthMm: 1600, depthMm: 360 },
+  { kind: "rect", widthMm: 3000, depthMm: 1500 },
+  ell(), triangle(), bent, lines, several,
+];
+const arrangements: (ArrangementSpec | undefined)[] = [undefined, { fullness: "spec" }, { fall: "end" }, { trailMm: 600 }, { spiral: 2 }];
+const looks: Partial<Product>[] = [
+  ...FLOWER_FORMS.map((symbolStyle) => ({ appearance: { symbolStyle } }) as Partial<Product>),
+  ...arrangements.map((arrangement) => ({ appearance: arrangement ? { arrangement } : undefined }) as Partial<Product>),
+  { appearance: { revolve: [{ r: 0.5, z: 0 }, { r: 1, z: 0.5 }, { r: 0.3, z: 1 }] } } as Partial<Product>,
+  { flowers: undefined, categoryFields: { stems: 55 } } as Partial<Product>,
+  { category: "greenery", name: "אקליפטוס", flowers: undefined } as Partial<Product>,
+];
+for (const look of looks) for (const f of footprints) for (const shade of [undefined, "#6E1B2C"]) {
+  const s = flowerDrawSpecOf(row(`kept-${kept.length}`, look), f, shade);
+  kept.push(JSON.stringify([s, composeFlowers(s)], (_, v) => (typeof v === "number" ? Math.round(v * 100) / 100 : v)));
+}
+const print = createHash("sha256").update(kept.join("\n")).digest("hex").slice(0, 16);
+assert(print === BEFORE, `${kept.length} arrangements are laid exactly as they were (${print})`);
+
 console.log("catalog/flower-draw self-check passed");
