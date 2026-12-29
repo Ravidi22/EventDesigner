@@ -8,7 +8,7 @@
 import type { Metadata, MetadataRoute } from "next";
 import { appOrigin } from "@/lib/app-url";
 import { LEGAL_STATUS, legalPublished, type LegalStatus } from "@/lib/legal/status";
-import { ALWAYS_INDEXED, LEGAL_PATHS } from "./paths";
+import { ALWAYS_INDEXED, AUDIENCE_PATHS, LEGAL_PATHS } from "./paths";
 
 export const SITE_NAME = "Eve";
 
@@ -16,6 +16,8 @@ export const SITE_NAME = "Eve";
 // titles with a middle dot read as a draft, not a product). Every page says "<Page> | Eve" through
 // `pageTitle`; the landing and a page with no title of its own say what Eve is. The DESCRIPTION
 // stays Hebrew — it is the sentence a search result and a WhatsApp preview show to a Hebrew reader.
+// THE THREE AUDIENCE PAGES ARE THE EXCEPTION (EVE-60, Ravid 2026-12-29): each exists to be found by a
+// Hebrew search, so its title is that search's own words, "<phrase> | Eve" (lib/marketing/pages.ts).
 export const SITE_TITLE = "Eve | Event Studio";
 
 /** A page's full title — the root layout's template, and the title a link preview carries. */
@@ -46,6 +48,8 @@ export function robotsFile(origin: string = siteOrigin()): MetadataRoute.Robots 
   };
 }
 
+const isAudience = (path: string) => (AUDIENCE_PATHS as readonly string[]).includes(path);
+
 /** /sitemap.xml: one absolute address per indexed page, the landing first and weighted highest. */
 export function sitemapEntries(
   origin: string = siteOrigin(),
@@ -53,8 +57,8 @@ export function sitemapEntries(
 ): MetadataRoute.Sitemap {
   return indexedPaths(status).map((path) => ({
     url: path === "/" ? origin : `${origin}${path}`,
-    changeFrequency: path === "/" ? "weekly" : "yearly",
-    priority: path === "/" ? 1 : 0.5,
+    changeFrequency: path === "/" ? "weekly" : isAudience(path) ? "monthly" : "yearly",
+    priority: path === "/" ? 1 : isAudience(path) ? 0.8 : 0.5,
   }));
 }
 
