@@ -222,14 +222,35 @@ function addVictorianHead(b: ItemBuild, cx: number, cy: number, z0: number, R: n
   b.parts.push(tagged("frame", lathe([{ r: R * 0.2, z: 0 }, { r: R * 0.14, z: finH * 0.5 }, { r: 3, z: finH }], vec3(cx, cy, roofZ + roofH), frameM, { segments: 12 })));
 }
 
-/** One antler of the ארמאני chandelier (15774, wave 2 round 2 2026-12-29, rebuilt from the photo): a
- *  deer antler lying on its side. Its thick beam leaves the hub almost level (`climb` its first slope:
- *  below 0 it sags a little first, the photo's lower ring), runs out `len` along `yawDeg` and turns UP in
- *  its last third (`curl`), ending in a pale point; a knobbly burr at its foot. Three tines stand off its
- *  back, each leaning OUT as well as up (not straight up: the photo's tines fan outward), curving up at
- *  the end, the nearest the longest, their last third pale. Returns the seat for a candle: the beam's back
- *  at 45 %, where it runs level. */
-function antlerBeam(b: ItemBuild, origin: Vec3, yawDeg: number, len: number, baseR: number, climb: number, curl: number, mat: MaterialRef, tipMat: MaterialRef, seed: number): Vec3 {
+/** A red-deer antler's proportions, as fractions of its main-beam length L (15774, wave 2 round 3
+ *  2026-12-29, Ravid: "take real measurements of real deer antlers"). Measured means of prime-age stags,
+ *  UCLM farm herd (Animals 2025, 15(9), 1303, Table 2): beam 86.3 cm, burr circumference 23.7 cm, lower
+ *  beam 14.5 cm, upper beam 13.9 cm, brow tine 29.2 cm, trez (third) tine 29.2 cm, 13.2 points a pair —
+ *  so about six an antler (brow, bez, trez, royal, surroyal and the beam's own tip). The bez, royal and
+ *  surroyal lengths and where each tine leaves the beam are not in that table: read from the red deer's
+ *  usual form (the bez just above the brow and shorter than it, the trez near mid-beam, two crown points
+ *  near the top). */
+const ANTLER = {
+  burrR: 23.7 / 86.3 / (2 * Math.PI),
+  lowR: 14.5 / 86.3 / (2 * Math.PI),
+  upR: 13.9 / 86.3 / (2 * Math.PI),
+  // [where on the beam (0 burr … 1 tip), length / L, how far it leans out along the beam]
+  tines: [
+    [0.06, 29.2 / 86.3, 0.42], // brow — measured
+    [0.13, 0.22, 0.3], // bez — shorter than the brow
+    [0.42, 29.2 / 86.3, 0.3], // trez — measured
+    [0.7, 0.24, 0.26], // royal
+    [0.84, 0.18, 0.22], // surroyal
+  ] as [number, number, number][],
+};
+
+/** One antler of the ארמאני chandelier (15774), built to ANTLER's real proportions at beam length `len`:
+ *  lying on its side, its beam leaves the hub almost level (`climb` its first slope: below 0 it sags a
+ *  little first) and turns UP in its last third (`curl`); the burr a ring of knobs at its foot, the beam
+ *  hardly thinner from the bez to the crown, then tapering to its pale tip; five tines standing up off its
+ *  back, leaning out along it, their last third pale. Returns the seat for a candle: the beam's back
+ *  between the bez and the trez. */
+function antlerBeam(b: ItemBuild, origin: Vec3, yawDeg: number, len: number, climb: number, curl: number, mat: MaterialRef, tipMat: MaterialRef, seed: number): Vec3 {
   const yr = rad(yawDeg);
   const fx = Math.cos(yr);
   const fy = Math.sin(yr);
@@ -238,35 +259,41 @@ function antlerBeam(b: ItemBuild, origin: Vec3, yawDeg: number, len: number, bas
   const side = seed % 2 === 0 ? 1 : -1;
   const at = (t: number): Vec3 => {
     const out = len * t * (1 - 0.22 * t * t);
-    const sweep = side * Math.sin(t * Math.PI) * len * 0.1;
+    const sweep = side * Math.sin(t * Math.PI) * len * 0.08;
     const rise = len * (climb * t + curl * t * t * t);
     return vec3(origin.x + fx * out + sx * sweep, origin.y + fy * out + sy * sweep, origin.z + rise);
   };
-  const rAt = (t: number) => Math.max(3, baseR * (1 - 0.7 * t));
-  const N = 12;
-  const cut = 10;
+  const burrR = len * ANTLER.burrR;
+  const lowR = len * ANTLER.lowR;
+  const upR = len * ANTLER.upR;
+  // The coronet flares to the burr; lower to upper beam all but even; past the crown it tapers to a point.
+  const rAt = (t: number) => (t < 0.1 ? burrR * 0.8 + (lowR - burrR * 0.8) * (t / 0.1) : t < 0.75 ? lowR + (upR - lowR) * ((t - 0.1) / 0.65) : Math.max(2, upR * (1 - 0.8 * ((t - 0.75) / 0.25))));
+  const N = 16;
+  const cut = 14;
   const pts = Array.from({ length: N + 1 }, (_, i) => at(i / N));
-  b.parts.push(tagged("arms", tubePart(pts.slice(0, cut + 1), baseR, vec3(0, 0, 0), mat, { radii: pts.slice(0, cut + 1).map((_, i) => rAt(i / N)), radialSegments: 8, tubularSegments: 24 })));
+  b.parts.push(tagged("arms", tubePart(pts.slice(0, cut + 1), rAt(0), vec3(0, 0, 0), mat, { radii: pts.slice(0, cut + 1).map((_, i) => rAt(i / N)), radialSegments: 8, tubularSegments: 28 })));
   b.parts.push(tagged("arms", tubePart(pts.slice(cut), rAt(cut / N), vec3(0, 0, 0), tipMat, { radii: pts.slice(cut).map((_, i) => (cut + i === N ? 2 : rAt((cut + i) / N))), radialSegments: 8, tubularSegments: 6 })));
-  // The burr: a ring of knobs round the beam's foot.
-  const foot = at(0.05);
-  for (let k = 0; k < 5; k++) {
-    const a = rad(k * 72 + seed * 17);
-    b.parts.push(tagged("arms", sphere(baseR * 0.42, vec3(foot.x + Math.cos(a) * sx * baseR * 0.95, foot.y + Math.cos(a) * sy * baseR * 0.95, foot.z + Math.sin(a) * baseR * 0.95), mat, 6)));
+  // The burr: a ring of knobs round the beam's foot, out to the burr's measured girth.
+  const foot = at(0.015);
+  const knobR = Math.max(3, (burrR - lowR) * 0.9);
+  for (let k = 0; k < 8; k++) {
+    const a = rad(k * 45 + seed * 17);
+    const d = burrR - knobR * 0.6;
+    b.parts.push(tagged("arms", sphere(knobR, vec3(foot.x + Math.cos(a) * sx * d, foot.y + Math.cos(a) * sy * d, foot.z + Math.sin(a) * d), mat, 6)));
   }
-  // Three tines off the beam's back, leaning out and a little to alternate sides, curving up at the end.
-  const tines: [number, number, number][] = [[0.24, 0.4, 1], [0.5, 0.34, -1], [0.74, 0.26, 1]];
-  for (const [t, tl, s] of tines) {
+  // The five tines, up off the beam's back, alternating a little to either side, curving up at the end.
+  ANTLER.tines.forEach(([t, tl, lean], k) => {
     const p0 = at(t);
-    const tr = rAt(t) * 0.66;
+    const tr = rAt(t) * 0.75;
     const L = len * tl;
+    const s = k % 2 === 0 ? 1 : -1;
     const dir = (u: number, v: number, w: number) => vec3(p0.x + (fx * u + sx * s * side * v) * L, p0.y + (fy * u + sy * s * side * v) * L, p0.z + w * L);
-    const tp = [vec3(p0.x, p0.y, p0.z + tr * 0.4), dir(0.12, 0.05, 0.24), dir(0.25, 0.1, 0.5), dir(0.33, 0.13, 0.75), dir(0.36, 0.15, 0.97)];
-    b.parts.push(tagged("arms", tubePart(tp.slice(0, 4), tr, vec3(0, 0, 0), mat, { radii: [tr, tr * 0.8, tr * 0.6, tr * 0.42], radialSegments: 6, tubularSegments: 10 })));
-    b.parts.push(tagged("arms", tubePart(tp.slice(2), tr * 0.6, vec3(0, 0, 0), tipMat, { radii: [tr * 0.58, tr * 0.42, 1.5], radialSegments: 6, tubularSegments: 6 })));
-  }
-  const seat = at(0.45);
-  return vec3(seat.x, seat.y, seat.z + rAt(0.45) * 0.7);
+    const tp = [vec3(p0.x, p0.y, p0.z + tr * 0.4), dir(lean * 0.35, 0.04, 0.24), dir(lean * 0.7, 0.08, 0.5), dir(lean * 0.92, 0.11, 0.75), dir(lean, 0.13, 0.97)];
+    b.parts.push(tagged("arms", tubePart(tp.slice(0, 4), tr, vec3(0, 0, 0), mat, { radii: [tr, tr * 0.78, tr * 0.56, tr * 0.4], radialSegments: 6, tubularSegments: 10 })));
+    b.parts.push(tagged("arms", tubePart(tp.slice(2), tr * 0.56, vec3(0, 0, 0), tipMat, { radii: [tr * 0.54, tr * 0.4, 1.5], radialSegments: 6, tubularSegments: 6 })));
+  });
+  const seat = at(0.28);
+  return vec3(seat.x, seat.y, seat.z + rAt(0.28) * 0.7);
 }
 
 function addHolophane(b: ItemBuild, cx: number, cy: number, cz: number, r: number, metalM: MaterialRef, beltM: MaterialRef) {
@@ -1340,8 +1367,10 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       // two layers, each with 6 horns facing up"): TWO rings of SIX antlers, the upper ring turned 30° so
       // its antlers sit between the lower ones. Each antler lies on its side as in the photo — a thick
       // beam out from the hub, nearly level (the lower ring sags a little first), turning UP at its end,
-      // with three tines standing up and out off its back — so the crown is wide and open, its points all
-      // facing up, not a bowl of spikes. A brown column through the middle, a bronze cup under it. Every
+      // with its tines standing up and out off its back — so the crown is wide and open, its points all
+      // facing up, not a bowl of spikes. Round 3 (Ravid: "take real measurements of real deer antlers"):
+      // every antler is a red deer's, to the measured proportions in ANTLER, scaled to this crown — the
+      // lower ring's beams 1.1 R long (0.76 of a real 86 cm beam at Ø120), the upper ring's 0.86 R. A brown column through the middle, a bronze cup under it. Every
       // candle stands in its cup on its antler's beam (Ravid's round 1 note). The beams are the row's colour
       // (its "קרן טבעית" brown, or its silver), their points pale.
       const beamM: MaterialRef = { colour: /^#[0-9a-f]{6}$/i.test(tone) ? tone : "#8a6a48", kind: "matte" };
@@ -1355,12 +1384,12 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       for (let i = 0; i < 6; i++) {
         const a = i * 60;
         const o = polar(R * 0.05, a);
-        seats.push(antlerBeam(b, vec3(o.x, o.y, crownZ + 10), a, R * 1.1, 25, -0.1, 0.5, beamM, tipM, i));
+        seats.push(antlerBeam(b, vec3(o.x, o.y, crownZ + 10), a, R * 1.1, -0.1, 0.5, beamM, tipM, i));
       }
       for (let i = 0; i < 6; i++) {
         const a = i * 60 + 30;
         const o = polar(R * 0.04, a);
-        seats.push(antlerBeam(b, vec3(o.x, o.y, crownZ + 10 + tierGap), a, R * 0.86, 21, 0.05, 0.42, beamM, tipM, i + 6));
+        seats.push(antlerBeam(b, vec3(o.x, o.y, crownZ + 10 + tierGap), a, R * 0.86, 0.05, 0.42, beamM, tipM, i + 6));
       }
       // The candles stand ON the beams: a cup on the beam's back, the sleeve and its flame above it. Their
       // flames are small lights: at full strength twelve of them washed the brown antlers out to cream.
