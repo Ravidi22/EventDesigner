@@ -170,7 +170,20 @@ const flames = (s: Scene) => s.nodes.filter((n) => n.kind === "emitter").length;
 
 // ── a fan: its levels are fans ───────────────────────────────────────────────────────────────────────
 {
-  const p = row("decor/clt327c"); // fan of 13, curved
+  // A fan of 13, curved: no seeded row is a fan any more (Decor clt327c became tiered 6+6+1, cycle 4),
+  // so the check lays one on that row — its stored fan spec from before, 500 × 160 × 1000.
+  const miami = row("decor/clt327c");
+  const { revolve: _stem, forms: _forms, ...look } = miami.appearance!;
+  const p: Product = {
+    ...miami,
+    dimensions: { widthMm: 500, depthMm: 160, heightMm: 1000 },
+    appearance: {
+      ...look,
+      shape: "rect",
+      symbolStyle: "fan",
+      candles: { kind: "taper", heightMm: 230, heights: "centre", armShape: "curve", taperPalette: miami.appearance!.candles?.taperPalette },
+    },
+  };
   const before = sceneOf(p);
   assert(shapeOf(sceneOf(arranged(p, { arms: levels({ id: "0" }) }))) === shapeOf(before), "a fan's id minted: the same geometry");
   const two = sceneOf(arranged(p, { arms: levels({ id: "0", count: 7 }, { id: "1", count: 5 }) }));

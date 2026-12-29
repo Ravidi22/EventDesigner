@@ -73,6 +73,16 @@ export interface CandleSpec {
   stemShare?: number;
   /** Whether to place a central crowning cup/guard on top of the stem (default: odd arm count). */
   crown?: boolean;
+  /** A tiered piece's bobeche — the crystal pan under each cup — across, mm. Absent = sized off its
+   *  guard, as before. */
+  bobecheMm?: number;
+  /** `drops: "full"` on a tiered piece: how many strands hang from each bobeche, spaced round its RIM
+   *  (Decor NEW YORK 9, Ravid 2026-12-28: "the hanging stones are not like this"). Absent = six close
+   *  under the cup, as before. */
+  dropsPer?: number;
+  /** With `dropsPer`: every second strand is this share (0..1) of the strand's length — the stones from
+   *  its top that fit, then its end stone (long and short in turn, as photographed). Absent = all long. */
+  shortShare?: number;
 }
 
 export const CANDLE_KINDS: CandleKind[] = ["taper", "pillar", "hadorit", "led", "floating"];
