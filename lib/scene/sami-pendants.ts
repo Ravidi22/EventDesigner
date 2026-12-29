@@ -222,31 +222,78 @@ function addVictorianHead(b: ItemBuild, cx: number, cy: number, z0: number, R: n
   b.parts.push(tagged("frame", lathe([{ r: R * 0.2, z: 0 }, { r: R * 0.14, z: finH * 0.5 }, { r: 3, z: finH }], vec3(cx, cy, roofZ + roofH), frameM, { segments: 12 })));
 }
 
-function addAntlerLimb(b: ItemBuild, origin: Vec3, yawDeg: number, pitchDeg: number, len: number, baseR: number, mat: MaterialRef) {
+/** A red-deer antler's proportions, as fractions of its main-beam length L (15774, wave 2 round 3
+ *  2026-12-29, Ravid: "take real measurements of real deer antlers"). Measured means of prime-age stags,
+ *  UCLM farm herd (Animals 2025, 15(9), 1303, Table 2): beam 86.3 cm, burr circumference 23.7 cm, lower
+ *  beam 14.5 cm, upper beam 13.9 cm, brow tine 29.2 cm, trez (third) tine 29.2 cm, 13.2 points a pair —
+ *  so about six an antler (brow, bez, trez, royal, surroyal and the beam's own tip). The bez, royal and
+ *  surroyal lengths and where each tine leaves the beam are not in that table: read from the red deer's
+ *  usual form (the bez just above the brow and shorter than it, the trez near mid-beam, two crown points
+ *  near the top). */
+const ANTLER = {
+  burrR: 23.7 / 86.3 / (2 * Math.PI),
+  lowR: 14.5 / 86.3 / (2 * Math.PI),
+  upR: 13.9 / 86.3 / (2 * Math.PI),
+  // [where on the beam (0 burr … 1 tip), length / L, how far it leans out along the beam]
+  tines: [
+    [0.06, 29.2 / 86.3, 0.42], // brow — measured
+    [0.13, 0.22, 0.3], // bez — shorter than the brow
+    [0.42, 29.2 / 86.3, 0.3], // trez — measured
+    [0.7, 0.24, 0.26], // royal
+    [0.84, 0.18, 0.22], // surroyal
+  ] as [number, number, number][],
+};
+
+/** One antler of the ארמאני chandelier (15774), built to ANTLER's real proportions at beam length `len`:
+ *  lying on its side, its beam leaves the hub almost level (`climb` its first slope: below 0 it sags a
+ *  little first) and turns UP in its last third (`curl`); the burr a ring of knobs at its foot, the beam
+ *  hardly thinner from the bez to the crown, then tapering to its pale tip; five tines standing up off its
+ *  back, leaning out along it, their last third pale. Returns the seat for a candle: the beam's back
+ *  between the bez and the trez. */
+function antlerBeam(b: ItemBuild, origin: Vec3, yawDeg: number, len: number, climb: number, curl: number, mat: MaterialRef, tipMat: MaterialRef, seed: number): Vec3 {
   const yr = rad(yawDeg);
-  const pr = rad(pitchDeg);
-  const fx = Math.cos(yr) * Math.cos(pr);
-  const fy = Math.sin(yr) * Math.cos(pr);
-  const fz = Math.sin(pr);
-  const sx = -Math.sin(yr);
-  const sy = Math.cos(yr);
-  const pts: Vec3[] = [];
-  const radii: number[] = [];
-  for (let i = 0; i <= 5; i++) {
-    const t = i / 5;
-    const sweep = Math.sin(t * Math.PI * 0.9) * len * 0.24;
-    const lift = Math.pow(t, 1.5) * len * 0.38;
-    pts.push(vec3(origin.x + fx * len * t + sx * sweep, origin.y + fy * len * t + sy * sweep, origin.z + fz * len * t + lift));
-    radii.push(Math.max(3, baseR * (1 - 0.7 * t)));
+  const fx = Math.cos(yr);
+  const fy = Math.sin(yr);
+  const sx = -fy;
+  const sy = fx;
+  const side = seed % 2 === 0 ? 1 : -1;
+  const at = (t: number): Vec3 => {
+    const out = len * t * (1 - 0.22 * t * t);
+    const sweep = side * Math.sin(t * Math.PI) * len * 0.08;
+    const rise = len * (climb * t + curl * t * t * t);
+    return vec3(origin.x + fx * out + sx * sweep, origin.y + fy * out + sy * sweep, origin.z + rise);
+  };
+  const burrR = len * ANTLER.burrR;
+  const lowR = len * ANTLER.lowR;
+  const upR = len * ANTLER.upR;
+  // The coronet flares to the burr; lower to upper beam all but even; past the crown it tapers to a point.
+  const rAt = (t: number) => (t < 0.1 ? burrR * 0.8 + (lowR - burrR * 0.8) * (t / 0.1) : t < 0.75 ? lowR + (upR - lowR) * ((t - 0.1) / 0.65) : Math.max(2, upR * (1 - 0.8 * ((t - 0.75) / 0.25))));
+  const N = 16;
+  const cut = 14;
+  const pts = Array.from({ length: N + 1 }, (_, i) => at(i / N));
+  b.parts.push(tagged("arms", tubePart(pts.slice(0, cut + 1), rAt(0), vec3(0, 0, 0), mat, { radii: pts.slice(0, cut + 1).map((_, i) => rAt(i / N)), radialSegments: 8, tubularSegments: 28 })));
+  b.parts.push(tagged("arms", tubePart(pts.slice(cut), rAt(cut / N), vec3(0, 0, 0), tipMat, { radii: pts.slice(cut).map((_, i) => (cut + i === N ? 2 : rAt((cut + i) / N))), radialSegments: 8, tubularSegments: 6 })));
+  // The burr: a ring of knobs round the beam's foot, out to the burr's measured girth.
+  const foot = at(0.015);
+  const knobR = Math.max(3, (burrR - lowR) * 0.9);
+  for (let k = 0; k < 8; k++) {
+    const a = rad(k * 45 + seed * 17);
+    const d = burrR - knobR * 0.6;
+    b.parts.push(tagged("arms", sphere(knobR, vec3(foot.x + Math.cos(a) * sx * d, foot.y + Math.cos(a) * sy * d, foot.z + Math.sin(a) * d), mat, 6)));
   }
-  b.parts.push(tagged("arms", tubePart(pts, baseR, vec3(0, 0, 0), mat, { radii, radialSegments: 7, tubularSegments: 14 })));
-  for (const [idx, side, tl, zb] of [[2, 1, 0.42, 0.4], [3, -0.85, 0.35, 0.45], [4, 0.7, 0.28, 0.38]] as const) {
-    const p0 = pts[idx];
-    const tr = radii[idx] * 0.8;
-    const p1 = vec3(p0.x + (fx * 0.4 + sx * side * 0.8) * len * tl * 0.55, p0.y + (fy * 0.4 + sy * side * 0.8) * len * tl * 0.55, p0.z + len * tl * zb * 0.6);
-    const p2 = vec3(p0.x + (fx * 0.55 + sx * side * 0.95) * len * tl, p0.y + (fy * 0.55 + sy * side * 0.95) * len * tl, p0.z + len * tl * zb * 1.15);
-    b.parts.push(tagged("arms", tubePart([p0, p1, p2], tr, vec3(0, 0, 0), mat, { radii: [tr, tr * 0.55, 2], radialSegments: 6, tubularSegments: 8 })));
-  }
+  // The five tines, up off the beam's back, alternating a little to either side, curving up at the end.
+  ANTLER.tines.forEach(([t, tl, lean], k) => {
+    const p0 = at(t);
+    const tr = rAt(t) * 0.75;
+    const L = len * tl;
+    const s = k % 2 === 0 ? 1 : -1;
+    const dir = (u: number, v: number, w: number) => vec3(p0.x + (fx * u + sx * s * side * v) * L, p0.y + (fy * u + sy * s * side * v) * L, p0.z + w * L);
+    const tp = [vec3(p0.x, p0.y, p0.z + tr * 0.4), dir(lean * 0.35, 0.04, 0.24), dir(lean * 0.7, 0.08, 0.5), dir(lean * 0.92, 0.11, 0.75), dir(lean, 0.13, 0.97)];
+    b.parts.push(tagged("arms", tubePart(tp.slice(0, 4), tr, vec3(0, 0, 0), mat, { radii: [tr, tr * 0.78, tr * 0.56, tr * 0.4], radialSegments: 6, tubularSegments: 10 })));
+    b.parts.push(tagged("arms", tubePart(tp.slice(2), tr * 0.56, vec3(0, 0, 0), tipMat, { radii: [tr * 0.54, tr * 0.4, 1.5], radialSegments: 6, tubularSegments: 6 })));
+  });
+  const seat = at(0.28);
+  return vec3(seat.x, seat.y, seat.z + rAt(0.28) * 0.7);
 }
 
 function addHolophane(b: ItemBuild, cx: number, cy: number, cz: number, r: number, metalM: MaterialRef, beltM: MaterialRef) {
@@ -284,16 +331,29 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
 
   switch (spec.form) {
     case "barrel-vault": {
-      // 45785 BARELLA — 1.5m natural linen half-cylinder barrel vault with dark piped ribs, scalloped hem & long rust-brown fringe
+      // 45785 BARELLA — 1.5m natural linen half-cylinder barrel vault with dark piped ribs, its cloth CUT IN
+      // LOBES under every panel, and long rust-brown fringe hung from the lobes. Wave 2 2026-12-28 (Ravid:
+      // "the texture and the waves cut at the bottom"), measured on the photo: eight panels along each long
+      // side between the nine ribs and four round each end, each panel's cloth ending in a round lobe about a
+      // third of the panel's width deep; the fringe hangs from the lobed edge, so its hem is the same waves,
+      // REAL fringe (FringePattern, as 053's) with the photo's golden ends over its last few centimetres;
+      // the vault over the points about a third of the height.
       const L = Math.max(W, D);
       const dep = Math.min(W, D);
       const halfL = L / 2;
       const halfD = dep / 2;
-      const vaultH = H * 0.46;
-      const fringeH = H * 0.54;
+      const xr = halfL * 0.82;
+      const panelW = (2 * xr) / 8;
+      const lobeD = clamp(panelW * 0.34, 20, 80);
+      const fringeLen = clamp(spec.fringe?.lengthMm ?? H * 0.54, 60, H * 0.58);
+      // The lobes' points (where two lobes meet, at a rib's foot) and the vault's spring line.
+      const zc = fringeLen + lobeD;
+      const fringeH = zc;
+      const vaultH = Math.max(60, H - zc);
       const linenM: MaterialRef = { ...clothMaterial("#dccab2"), twoSided: true };
       const pipeM = clothMaterial("#3a2418");
-      const fringeM: MaterialRef = { ...clothMaterial(spec.fringe?.colour ?? "#7b4024"), twoSided: true };
+      const fringeCol = spec.fringe?.colour ?? "#5a2a1c";
+      const fringeM: MaterialRef = { colour: fringeCol, kind: "lit", twoSided: true, pattern: { kind: "fringe", lengthMm: Math.round(fringeLen), tip: { mm: 28, colour: "#c9a46e" } } };
       // Half-cylinder vaulted shell using a smooth 2D grid sheet with rounded ends
       const uN = 20;
       const vN = 12;
@@ -304,16 +364,16 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         const rz = fringeH + Math.sin(theta) * vaultH;
         const row: Vec3[] = [];
         for (let u = 0; u <= uN; u++) {
-          const s = (u / uN) * 2 - 1; // -1..1 along length
-          const endCap = Math.abs(s) > 0.8 ? Math.sqrt(Math.max(0.04, 1 - ((Math.abs(s) - 0.8) / 0.2) ** 2)) : 1;
-          row.push(vec3(s * halfL, ry * endCap, fringeH + (rz - fringeH) * Math.pow(endCap, 0.5)));
+          const sU = (u / uN) * 2 - 1; // -1..1 along length
+          const endCap = Math.abs(sU) > 0.8 ? Math.sqrt(Math.max(0.04, 1 - ((Math.abs(sU) - 0.8) / 0.2) ** 2)) : 1;
+          row.push(vec3(sU * halfL, ry * endCap, fringeH + (rz - fringeH) * Math.pow(endCap, 0.5)));
         }
         rows.push(row);
       }
       b.parts.push(tagged("globes", { shape: "sheet", rows, at: vec3(0, 0, 0), material: linenM }));
-      // Dark piped arches along the vault (9 ribs)
+      // Dark piped arches along the vault (9 ribs), each landing on the point between two lobes
       for (let i = 0; i <= 8; i++) {
-        const x = -halfL * 0.82 + (i / 8) * (halfL * 1.64);
+        const x = -xr + i * panelW;
         const archPts: Vec3[] = [];
         for (let k = 0; k <= 10; k++) {
           const a = (k / 10) * Math.PI;
@@ -321,21 +381,36 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         }
         b.parts.push(tagged("frame", tubePart(archPts, 5, vec3(0, 0, 0), pipeM, { radialSegments: 5, tubularSegments: 12 })));
       }
-      // Scalloped hem piping & long dense rust-brown fringe around the perimeter
-      const perim: Point[] = [];
-      const segs = 56;
-      for (let i = 0; i <= segs; i++) {
-        const a = (i / segs) * Math.PI * 2;
-        const cx = Math.cos(a);
-        const sy = Math.sin(a);
-        // Stadium oval perimeter
-        const px = Math.sign(cx) * Math.pow(Math.abs(cx), 0.55) * halfL;
-        const py = Math.sign(sy) * Math.pow(Math.abs(sy), 0.7) * halfD;
-        perim.push({ x: px, y: py });
+      // The hem, run by run: a long side (8 lobes), an end round the end's curve (4), the other long
+      // side (8), the other end (4) — each run its own ribbon so every lobe's point falls on a rib.
+      const endArc = (sx: number): Point[] => Array.from({ length: 25 }, (_, i) => {
+        const a = -Math.PI / 2 + (i / 24) * Math.PI;
+        return { x: sx * (xr + Math.cos(a) * (halfL - xr)), y: sx * Math.sin(a) * halfD };
+      });
+      const side = (sy: number): Point[] => Array.from({ length: 33 }, (_, i) => ({ x: -sy * xr + sy * (i / 32) * 2 * xr, y: -sy * halfD }));
+      const runs: [Point[], number][] = [[side(1), 8], [endArc(1), 4], [side(-1), 8], [endArc(-1), 4]];
+      for (const [path, count] of runs) {
+        // The cloth's lobes (level top, cut hem) just under the vault's edge, the fringe hung from them.
+        b.parts.push(tagged("globes", { shape: "ribbon", path, h: 8, at: vec3(0, 0, zc - 2), scallop: { count, depthMm: lobeD, level: true }, material: linenM }));
+        b.parts.push(tagged("globes", { shape: "ribbon", path, h: Math.round(fringeLen), at: vec3(0, 0, lobeD), pleatMm: 14, amplitudeMm: 5, scallop: { count, depthMm: lobeD }, material: fringeM }));
+        // The piping along the lobed edge
+        const n = count * 8;
+        let total = 0;
+        const along = [0];
+        for (let i = 1; i < path.length; i++) along.push((total += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y)));
+        const at = (d: number): Point => {
+          let k = 1;
+          while (k < along.length - 1 && along[k] < d) k++;
+          const t = (d - along[k - 1]) / Math.max(1e-6, along[k] - along[k - 1]);
+          return { x: path[k - 1].x + (path[k].x - path[k - 1].x) * t, y: path[k - 1].y + (path[k].y - path[k - 1].y) * t };
+        };
+        const edge: Vec3[] = [];
+        for (let i = 0; i <= n; i++) {
+          const p = at((i / n) * total);
+          edge.push(vec3(p.x * 1.004, p.y * 1.01, zc - lobeD * Math.abs(Math.sin((i / n) * Math.PI * count))));
+        }
+        b.parts.push(tagged("frame", tubePart(edge, 4, vec3(0, 0, 0), pipeM, { radialSegments: 5, tubularSegments: n })));
       }
-      b.parts.push(tagged("globes", { shape: "ribbon", path: perim, h: fringeH, at: vec3(0, 0, 0), pleatMm: 14, amplitudeMm: 5, material: fringeM }));
-      const scalPts = perim.map((p, i) => vec3(p.x, p.y, fringeH - Math.abs(Math.sin((i / segs) * Math.PI * 16)) * 28));
-      b.parts.push(tagged("frame", tubePart(scalPts, 5, vec3(0, 0, 0), pipeM, { closed: true, radialSegments: 5, tubularSegments: 64 })));
       // Warm glow inside & 2 suspension ropes
       for (const sx of [-halfL * 0.42, 0, halfL * 0.42]) {
         b.parts.push(tagged("bulb", sphere(36, vec3(sx, 0, fringeH + vaultH * 0.35), WARM_GLOW, 8)));
@@ -713,29 +788,63 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         return b;
       }
       if (variant === "ola-ring") {
-        // 34928 אולה 4m — Wide solid cream-gold top band + ~24 thick gold tubes of varying lengths + 12 inner whisk cages with Edison bulbs
-        const bandH = H * 0.14;
+        // 34928 אולה 4m — Wide cream-gold top band, a wire net across its top, ~30 THICK gold tubes round
+        // the inside of the band and 13 tall gold-wire WHISK CAGES (each with its globe bulb) hanging from
+        // the net. Wave 2 2026-12-28 (Ravid: "it is more complicated - it has couple elements - tubes, you
+        // missed all the גופים"): the cages were 22 cm toys lost among the tubes; measured from the photo
+        // (the ring 4 m across) each is ~60 cm wide and 1.4–1.9 m long — a body as long as the tubes — and
+        // the tubes are ~10 cm thick, plain open ends (no bulb on them).
+        const bandH = H * 0.15;
         const bandZ = H - bandH;
-        b.parts.push(tagged("frame", lathe([{ r: R, z: 0 }, { r: R, z: bandH }], vec3(0, 0, bandZ), metalMaterial("#dfd0b2"), { segments: 48 })));
-        b.parts.push(tagged("frame", torus(R, 12, vec3(0, 0, bandZ), GOLD_M, { segments: 48 })));
-        b.parts.push(tagged("frame", torus(R, 12, vec3(0, 0, H), GOLD_M, { segments: 48 })));
-        for (let i = 0; i < 24; i++) {
-          const p = polar(R * 0.96, i * 15);
-          const tLen = H * (0.48 + 0.36 * (((i * 3) % 5) / 4));
-          b.parts.push(tagged("crystal", cyl(26, tLen, vec3(p.x, p.y, bandZ - tLen), GOLD_M, 26, 12)));
-          b.parts.push(tagged("bulb", sphere(24, vec3(p.x, p.y, bandZ - tLen - 20), WARM_GLOW, 8)));
+        b.parts.push(tagged("frame", lathe([{ r: R, z: 0 }, { r: R, z: bandH }], vec3(0, 0, bandZ), { ...metalMaterial("#dfd0b2"), twoSided: true }, { segments: 64 })));
+        b.parts.push(tagged("frame", torus(R, 12, vec3(0, 0, bandZ), GOLD_M, { segments: 64 })));
+        b.parts.push(tagged("frame", torus(R, 12, vec3(0, 0, H), GOLD_M, { segments: 64 })));
+        // The net across the ring's top: thin dark wires both ways, every ~30 cm.
+        const netZ = H - 10;
+        const netStep = R / 6.5;
+        for (let k = -6; k <= 6; k++) {
+          const c = k * netStep;
+          const half = Math.sqrt(Math.max(0, R * R - c * c)) * 0.995;
+          b.parts.push(tagged("frame", rod(vec3(c, -half, netZ), vec3(c, half, netZ), 2.5, BLACK_M, 4)));
+          b.parts.push(tagged("frame", rod(vec3(-half, c, netZ), vec3(half, c, netZ), 2.5, BLACK_M, 4)));
         }
-        for (let i = 0; i < 12; i++) {
-          const p = polar(R * (i < 4 ? 0.28 : 0.62), i * 30 + 12);
-          const drop = H * (0.28 + 0.45 * (((i * 5) % 4) / 3));
-          const cz = bandZ - drop;
-          b.parts.push(tagged("chain", cyl(3, drop, vec3(p.x, p.y, cz), BLACK_M, 3, 5)));
-          for (let k = 0; k < 6; k++) {
-            const a = rad(k * 60);
-            b.parts.push(tagged("globes", tubePart([vec3(p.x + 25 * Math.cos(a), p.y + 25 * Math.sin(a), cz + 140), vec3(p.x + 110 * Math.cos(a), p.y + 110 * Math.sin(a), cz), vec3(p.x + 40 * Math.cos(a), p.y + 40 * Math.sin(a), cz - 140)], 4, vec3(0, 0, 0), GOLD_M)));
+        // ~30 thick gold tubes round the inside of the band, 0.68–0.76 of the height (the photo's bottoms
+        // wander between its tubes, no two neighbours alike — but by little: Ravid's W2 round 2, "the height
+        // differences should be smaller", so the tubes and the cages each keep their order at 0.4 of the old step).
+        const nTubes = 30;
+        const tubeLen = [0.752, 0.696, 0.728, 0.68, 0.744, 0.712, 0.688, 0.76, 0.704, 0.72];
+        for (let i = 0; i < nTubes; i++) {
+          const p = polar(R * 0.965, i * (360 / nTubes) + 3);
+          const tLen = H * tubeLen[(i * 3) % tubeLen.length];
+          b.parts.push(tagged("crystal", cyl(50, tLen, vec3(p.x, p.y, bandZ - tLen), GOLD_M, 50, 16)));
+        }
+        // 13 whisk cages: 8 on a ring inside the tubes, 4 nearer the middle, 1 in the middle. Each is
+        // ~18 gold wires from a point under the net, swelling to its widest three quarters down, then
+        // turning in a little to a ring at its foot (a second ring just above it), a globe bulb inside.
+        const CAGE: [number, number][] = [[0, 0.04], [0.07, 0.24], [0.18, 0.48], [0.32, 0.7], [0.48, 0.86], [0.62, 0.96], [0.74, 1], [0.86, 0.98], [0.95, 0.92], [1, 0.86]];
+        const cageW = Math.min(300, R * 0.15);
+        const cageLen = [0.662, 0.702, 0.678, 0.718];
+        const cages: [number, number][] = [
+          ...Array.from({ length: 8 }, (_, i) => [R * 0.66, i * 45 + 22] as [number, number]),
+          ...Array.from({ length: 4 }, (_, i) => [R * 0.33, i * 90 + 45] as [number, number]),
+          [0, 0],
+        ];
+        cages.forEach(([cr, ca], ci) => {
+          const p = polar(cr, ca);
+          const topZ = netZ - 40;
+          const len = H * cageLen[ci % cageLen.length];
+          const nWires = 18;
+          for (let k = 0; k < nWires; k++) {
+            const a = rad(k * (360 / nWires) + ci * 7);
+            const ax = Math.cos(a);
+            const ay = Math.sin(a);
+            b.parts.push(tagged("globes", tubePart(CAGE.map(([t, rr]) => vec3(p.x + ax * rr * cageW, p.y + ay * rr * cageW, topZ - t * len)), 3, vec3(0, 0, 0), GOLD_M, { radialSegments: 4, tubularSegments: 16 })));
           }
-          addEdisonBulb(b, p.x, p.y, cz + 70, 48, BLACK_M, true);
-        }
+          b.parts.push(tagged("globes", torus(cageW * 0.86, 4, vec3(p.x, p.y, topZ - len), GOLD_M, { segments: 24 })));
+          b.parts.push(tagged("globes", torus(cageW * 0.93, 3.5, vec3(p.x, p.y, topZ - len * 0.95), GOLD_M, { segments: 24 })));
+          b.parts.push(tagged("chain", cyl(3, 40, vec3(p.x, p.y, topZ), BLACK_M, 3, 5)));
+          addEdisonBulb(b, p.x, p.y, topZ - len * 0.38, 55, BLACK_M, true);
+        });
         addChain(b, H, ctx.chainMm, GOLD_M, 10);
         return b;
       }
@@ -778,8 +887,11 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
             const p = polar(tr, i * (360 / cnt));
             const topT = H * 0.96 - drop;
             b.parts.push(tagged("chain", cyl(2.5, drop, vec3(p.x, p.y, topT), BLACK_M, 2.5, 5)));
-            b.parts.push(tagged("globes", cyl(22, tLen, vec3(p.x, p.y, topT - tLen), tubeM, 22, 10)));
-            b.parts.push(tagged("bulb", sphere(18, vec3(p.x, p.y, topT - tLen - 14), WARM_GLOW, 8)));
+            // Wave 2 2026-12-28 (Ravid: "the tubes are wider"): 90 mm across, not 44 — read off the photo
+            // (the gap between two tubes of the outer ring ≈ 2.2 tube widths); the light is the tube's own
+            // lit mouth, a glowing disc on the tube's (capped) foot, no longer a bead hanging below.
+            b.parts.push(tagged("globes", cyl(45, tLen, vec3(p.x, p.y, topT - tLen), tubeM, 45, 16)));
+            b.parts.push(tagged("bulb", cyl(38, 4, vec3(p.x, p.y, topT - tLen - 2), WARM_GLOW, 38, 16)));
           }
         }
         b.emitters.push({ at: vec3(0, 0, H * 0.35), radiusMm: R * 0.8, colour: ENVELOPE.bulb, strength: 1.2 });
@@ -790,7 +902,9 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         for (let i = 0; i < n; i++) {
           const frac = Math.sqrt((i + 0.5) / n);
           const p = polar(R * 0.88 * frac, i * 137.508);
-          const tLen = H * (0.58 + 0.36 * (((i * 7) % 5) / 4));
+          // One length for every tube, the flame bulbs in one level (Ravid's W1 note, 2026-12-28: "should
+          // be the same height" — the staggered lengths were not the product).
+          const tLen = H * 0.9;
           const tz = H - 22 - tLen;
           b.parts.push(tagged("globes", cyl(14, tLen, vec3(p.x, p.y, tz), tubeM, 14, 10)));
           b.parts.push(tagged("bulb", lathe([{ r: 4, z: 0 }, { r: 12, z: 22 }, { r: 9, z: 48 }, { r: 1, z: 62 }], vec3(p.x, p.y, tz - 62), WARM_GLOW, { segments: 8 })));
@@ -822,13 +936,15 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         }
         b.parts.push(tagged("frame", { shape: "cylinder", rTop: discR * 0.16, rBottom: discR * 0.16, h: 14, at: vec3(0, side * depthHalf, cz), tiltDeg: 90, segments: 20, material: wireM }));
       }
-      // Outer rim band + glowing 6-ray LED linestra star inside
+      // Outer rim band + FOUR glowing LED linestra tubes inside, an X on the diagonals, each its own tube out
+      // from the hub (Ravid, SRV1 2026-12-27: "4 lights, not 6"; the photo's tubes start clear of the hub).
       b.parts.push(tagged("frame", torus(discR, 9, vec3(0, 0, cz), wireM, { segments: 40, tiltDeg: 90 })));
       const ledM: MaterialRef = { colour: "#fff7e6", kind: "emissive" };
-      for (let i = 0; i < 3; i++) {
-        const a = rad(i * 60 + 30);
-        const len = discR * 0.76;
-        b.parts.push(tagged("bulb", rod(vec3(-len * Math.cos(a), 0, cz - len * Math.sin(a)), vec3(len * Math.cos(a), 0, cz + len * Math.sin(a)), 11, ledM, 8)));
+      const from = discR * 0.2;
+      const len = discR * 0.76;
+      for (let i = 0; i < 4; i++) {
+        const a = rad(i * 90 + 45);
+        b.parts.push(tagged("bulb", rod(vec3(from * Math.cos(a), 0, cz + from * Math.sin(a)), vec3(len * Math.cos(a), 0, cz + len * Math.sin(a)), 11, ledM, 8)));
       }
       b.emitters.push({ at: vec3(0, 0, cz), radiusMm: discR * 0.8, colour: "#fff5e0", strength: 1.4 });
       addChain(b, cz + discR, ctx.chainMm, BLACK_M, 6);
@@ -1277,26 +1393,46 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
     }
 
     case "antler-chandelier": {
-      // 15774 קרני צבי ארמאני — Dense circular crown of knobbly brown-cream branching deer antlers in 2 layers + tucked candle sleeves & flames
-      const antlerM: MaterialRef = { colour: "#b59672", kind: "matte" };
-      const darkAntlerM: MaterialRef = { colour: "#8a6b48", kind: "matte" };
+      // 15774 קרני צבי ארמאני — deer antlers round a brown hub, a candle standing on every antler.
+      // Wave 2 round 2 2026-12-29 (Ravid: "not good enough, start it over. From the photo it seems to have
+      // two layers, each with 6 horns facing up"): TWO rings of SIX antlers, the upper ring turned 30° so
+      // its antlers sit between the lower ones. Each antler lies on its side as in the photo — a thick
+      // beam out from the hub, nearly level (the lower ring sags a little first), turning UP at its end,
+      // with its tines standing up and out off its back — so the crown is wide and open, its points all
+      // facing up, not a bowl of spikes. Round 3 (Ravid: "take real measurements of real deer antlers"):
+      // every antler is a red deer's, to the measured proportions in ANTLER, scaled to this crown — the
+      // lower ring's beams 1.1 R long (0.76 of a real 86 cm beam at Ø120), the upper ring's 0.86 R. A brown column through the middle, a bronze cup under it. Every
+      // candle stands in its cup on its antler's beam (Ravid's round 1 note). The beams are the row's colour
+      // (its "קרן טבעית" brown, or its silver), their points pale.
+      const beamM: MaterialRef = { colour: /^#[0-9a-f]{6}$/i.test(tone) ? tone : "#8a6a48", kind: "matte" };
+      const tipM: MaterialRef = { colour: "#e3d6bf", kind: "matte" };
       const crownZ = H * 0.42;
-      const nMain = 12;
-      for (let i = 0; i < nMain; i++) {
-        const a = i * (360 / nMain);
-        const p = polar(R * 0.22, a);
-        addAntlerLimb(b, vec3(p.x, p.y, crownZ), a + 28, 12, R * 0.78, 22, i % 2 === 0 ? antlerM : darkAntlerM);
-        addAntlerLimb(b, vec3(p.x * 0.7, p.y * 0.7, crownZ + H * 0.12), a - 32, 24, R * 0.62, 18, i % 2 === 0 ? darkAntlerM : antlerM);
+      const tierGap = Math.min(170, H * 0.13);
+      // The column the antlers grow from, and the bronze cup under it.
+      b.parts.push(tagged("arms", cyl(R * 0.045, tierGap + 120, vec3(0, 0, crownZ - 30), beamM, R * 0.04, 12)));
+      b.parts.push(tagged("frame", lathe([{ r: 6, z: -70 }, { r: R * 0.05, z: -50 }, { r: R * 0.09, z: -20 }, { r: R * 0.07, z: 0 }, { r: R * 0.05, z: 10 }], vec3(0, 0, crownZ), BRONZE_M, { segments: 18 })));
+      const seats: Vec3[] = [];
+      for (let i = 0; i < 6; i++) {
+        const a = i * 60;
+        const o = polar(R * 0.05, a);
+        seats.push(antlerBeam(b, vec3(o.x, o.y, crownZ + 10), a, R * 1.1, -0.1, 0.5, beamM, tipM, i));
       }
-      // 12 candle sleeves tucked among the tines (no crystals!)
-      const nCandles = Math.max(8, Math.round(ctx.count) || 12);
+      for (let i = 0; i < 6; i++) {
+        const a = i * 60 + 30;
+        const o = polar(R * 0.04, a);
+        seats.push(antlerBeam(b, vec3(o.x, o.y, crownZ + 10 + tierGap), a, R * 0.86, 0.05, 0.42, beamM, tipM, i + 6));
+      }
+      // The candles stand ON the beams: a cup on the beam's back, the sleeve and its flame above it. Their
+      // flames are small lights: at full strength twelve of them washed the brown antlers out to cream.
+      const nCandles = Math.min(seats.length, Math.max(6, Math.round(ctx.count) || 12));
+      const firstFlame = b.emitters.length;
       for (let i = 0; i < nCandles; i++) {
-        const tier = i % 2;
-        const p = polar(R * (tier === 0 ? 0.78 : 0.46), i * (360 / nCandles) + 15);
-        addCandle(b, p.x, p.y, crownZ + (tier === 0 ? 45 : 155), 11, 78, { colour: "#e8dcc6", kind: "matte" }, BRONZE_M);
+        const s = seats[(i % 2) * 6 + Math.floor(i / 2)]; // lower and upper ring in turn
+        addCandle(b, s.x, s.y, s.z, 11, 70, { colour: "#efe6d4", kind: "matte" }, BRONZE_M);
       }
-      // Subtle rustic suspension chain from antler crown
-      b.parts.push(tagged("chain", cyl(6, Math.max(80, H - (crownZ + H * 0.24)), vec3(0, 0, crownZ + H * 0.24), BRONZE_M, 6, 8)));
+      for (let k = firstFlame; k < b.emitters.length; k++) b.emitters[k] = { ...b.emitters[k], strength: b.emitters[k].strength * 0.35 };
+      const hubTop = crownZ - 30 + tierGap + 120;
+      b.parts.push(tagged("chain", cyl(6, Math.max(80, H - hubTop), vec3(0, 0, hubTop), BRONZE_M, 6, 8)));
       addChain(b, H, ctx.chainMm, BRONZE_M, 6);
       return b;
     }
@@ -1316,24 +1452,12 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       // 16691 single white Victorian street lantern / 16693 trio on ornate S-scroll horizontal bar
       const whiteMetal: MaterialRef = { colour: "#f2f0ec", kind: "gloss" };
       if (variant === "trio") {
-        const L = Math.max(W, 840);
-        const barZ = H * 0.78;
-        const headR = clamp(D * 0.44, 110, 145);
-        const headH = barZ - 20;
-        // Horizontal scrolled Victorian bar with end urn finials & S-scroll cresting
-        b.parts.push(tagged("frame", box(L, 26, 26, vec3(0, 0, barZ), whiteMetal)));
-        for (const sx of [-1, 1]) {
-          b.parts.push(tagged("frame", lathe([{ r: 16, z: 0 }, { r: 24, z: 26 }, { r: 8, z: 54 }], vec3(sx * (L / 2 + 6), 0, barZ), whiteMetal, { segments: 12 })));
-          b.parts.push(tagged("frame", tubePart([vec3(sx * L * 0.12, 0, barZ + 24), vec3(sx * L * 0.28, 0, barZ + 88), vec3(sx * L * 0.42, 0, barZ + 24)], 7, vec3(0, 0, 0), whiteMetal)));
-        }
-        b.parts.push(tagged("crown", lathe([{ r: 24, z: 0 }, { r: 34, z: 42 }, { r: 10, z: 95 }], vec3(0, 0, barZ + 24), whiteMetal, { segments: 14 })));
-        for (const hx of [-L * 0.36, 0, L * 0.36]) {
-          addVictorianHead(b, hx, 0, 0, headR, headH, whiteMetal);
-          b.parts.push(tagged("chain", cyl(5, Math.max(40, topWithChain - (barZ + 26)), vec3(hx, 0, barZ + 26), whiteMetal, 5, 8)));
-        }
+        victorianStarTrio(b, W, H, topWithChain, whiteMetal);
         return b;
       }
-      addVictorianHead(b, 0, 0, 0, R, H * 0.94, whiteMetal);
+      // Wave 2 2026-12-28 (Ravid: "the top is smaller than the bottom"): the single lantern has its own
+      // head, read off its photo (victorianSingleHead); the trio keeps addVictorianHead.
+      victorianSingleHead(b, R, H * 0.94, whiteMetal);
       addChain(b, H * 0.94, ctx.chainMm, whiteMetal, 6);
       return b;
     }
@@ -1448,7 +1572,9 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         const n = Math.max(8, Math.round(ctx.count) || 15);
         for (let i = 0; i < n; i++) {
           const x = -L * 0.46 + (i / (n - 1)) * (L * 0.92);
-          const drop = H * (0.45 + 0.42 * (((i * 7) % 5) / 4));
+          // Every cable one length: the bulbs hang at ONE height, in one straight line under the bar
+          // (Ravid's W1 note, 2026-12-28: "should be the same height and in one line").
+          const drop = H * 0.8;
           b.parts.push(tagged("chain", cyl(3, drop, vec3(x, 0, barZ - drop), BLACK_M, 3, 6)));
           addEdisonBulb(b, x, 0, barZ - drop, 48, BLACK_M, true);
         }
@@ -1735,8 +1861,6 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       // 34974 סהרון במבוק — Open 180° half-ring (crescent 4.7m x 2.35m) hanging thick knotted natural bamboo poles + bare Edison bulbs
       const arcR = W / 2;
       const topZ = H * 0.95;
-      const poleM = materialRefOf("wood", "#c69e5d");
-      const nodeM = materialRefOf("wood", "#8c6530");
       // Open half-ring arc tube (-90° to +90° shifted so it sits cleanly inside W x D)
       const arcPts: Vec3[] = [];
       for (let i = 0; i <= 24; i++) {
@@ -1744,26 +1868,27 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         arcPts.push(vec3(Math.cos(a) * arcR, Math.sin(a) * D - D * 0.5, topZ));
       }
       b.parts.push(tagged("frame", tubePart(arcPts, 18, vec3(0, 0, 0), BRONZE_M, { radialSegments: 8, tubularSegments: 32 })));
-      // 42 thick knotted bamboo poles hanging along the open crescent arc
+      // 42 bamboo canes hanging along the open crescent arc, every one the same length on its short wire,
+      // their feet in one level (Ravid's W1 note, 2026-12-28: "its במבוק we should add, should be the
+      // same height"): a cane is bamboo — a satin straw-gold culm, a raised ridge at every node — never
+      // the plank-textured wood cylinder it was (bambooCane).
       const nPoles = 42;
+      const wireMm = 70;
+      const caneLen = H * 0.82;
       for (let i = 0; i < nPoles; i++) {
         const a = (i / (nPoles - 1)) * Math.PI;
         const px = Math.cos(a) * arcR;
         const py = Math.sin(a) * D - D * 0.5;
-        const pLen = H * (0.72 + 0.22 * (((i * 5) % 4) / 3));
-        const pR = 28 + (i % 3) * 5;
-        b.parts.push(tagged("crystal", cyl(pR, pLen, vec3(px, py, topZ - pLen), poleM, pR * 0.94, 10)));
-        // Bamboo node rings
-        for (const nf of [0.25, 0.55, 0.82]) {
-          b.parts.push(tagged("crystal", torus(pR + 2, 4, vec3(px, py, topZ - pLen * nf), nodeM, { segments: 10 })));
-        }
+        const pR = 28 + (i % 3) * 4;
+        b.parts.push(tagged("chain", cyl(2, wireMm, vec3(px, py, topZ - wireMm), BLACK_M, 2, 4)));
+        bambooCane(b, px, py, topZ - wireMm, caneLen, pR, i);
       }
-      // 12 bare Edison bulbs on cords nestled along the crescent
+      // 12 bare Edison bulbs on cords between the canes, all at one height in the canes' upper third
       for (let i = 0; i < 12; i++) {
         const a = ((i + 0.5) / 12) * Math.PI;
         const px = Math.cos(a) * (arcR * 0.92);
         const py = Math.sin(a) * (D * 0.92) - D * 0.46;
-        const drop = H * (0.32 + 0.42 * (((i * 7) % 4) / 3));
+        const drop = H * 0.3;
         b.parts.push(tagged("chain", cyl(3, drop, vec3(px, py, topZ - drop), BLACK_M, 3, 5)));
         addEdisonBulb(b, px, py, topZ - drop, 46, BLACK_M, true);
       }
@@ -1880,9 +2005,9 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
             const fy = (iy / (rowsN - 1)) * 2 - 1;
             const px = fx * (W * 0.45);
             const py = fy * (D * 0.44);
-            // Boat/keel profile: deepest in middle, shallower toward ends & sides
-            const keel = Math.max(0.18, (1 - fx * fx * 0.7) * (1 - fy * fy * 0.55));
-            const drop = H * (0.22 + 0.64 * keel);
+            // Every bulb at ONE height (Ravid's W1 note, 2026-12-28: "should be at the same height") —
+            // the keel of longer cords down the middle was the classification's reading, not the photo's.
+            const drop = H * 0.86;
             b.parts.push(tagged("chain", cyl(2.2, drop, vec3(px, py, topZ - drop), BLACK_M, 2.2, 5)));
             addEdisonBulb(b, px, py, topZ - drop, 28, BLACK_M, false);
           }
@@ -1921,10 +2046,16 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
     case "clam-shell": {
       // 16675 aluminium & 15783 copper — Elongated 2:1 almond/clam shell split diagonally open with glowing white inner shell on thin cables
       const L = Math.max(W, 560);
-      const dep = Math.min(D, L * 0.68);
+      // Second try on 16675 (Ravid: "the shape needs to be like an (American) football, not a soccer
+      // ball"): read off the photo, each shell is ~2.4 times as long as it is across, its cross-section
+      // about as wide as it is high — so the aluminium one is 0.42 of its length across, not 0.68
+      // (end-on it read round). Copper (15783) as it was.
+      const dep = Math.min(D, L * (variant === "copper" ? 0.68 : 0.42));
       const halfL = L / 2;
       const halfD = dep / 2;
-      const outerM = variant === "copper" ? COPPER_M : CHROME_M;
+      // Wave 2 2026-12-28 (Ravid on 16675: "the top needs to be silver"): CHROME_M's pale tint read white in
+      // the product's lit room; the aluminium shell is a darker, mirror-polished silver. Copper unchanged.
+      const outerM = variant === "copper" ? COPPER_M : { ...metalMaterial("#a4aab2"), shine: "gloss" as const };
       const innerGlow: MaterialRef = { colour: "#fff6e6", kind: "emissive", opacity: 0.95 };
       const uN = 18;
       const vN = 10;
@@ -1961,41 +2092,58 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
 
     case "starburst-discs": {
       // 42693 מנורת כלוב צלחות מרחף — Airy starburst of wide flat radial-wire discs + nested downward wire cones + central cluster of candle & globe bulbs on twisted rope
+      // Wave 2 2026-12-28 (Ravid: "not the same shape at all, complicated"), measured from the photo's
+      // middle lamp (its fan disc = the 85 cm width, the dish's rim = its top, the last skirt = its
+      // bottom). Five wire layers round one hub two thirds up:
+      //  1. a DISH opening UPWARD over the hub (rim 0.79 R, at the top);
+      //  2. a wide, nearly flat FAN disc at the hub (rim R, drooping a little);
+      //  3–5. three nested downward SKIRTS, each narrower and longer than the last: a wide lampshade cone
+      //       (rim 0.8 R at 0.30 H), a deeper cone (0.51 R at 0.11 H) and a near-cylinder (0.25 R to the bottom).
+      // Dense radial wires (the photo's are ~1.5 cm apart at the rims), a ring at every rim and one half way
+      // out; candle bulbs standing in a cluster on the hub, small globes on short arms round it, one bulb
+      // down inside the skirts, the rope through the dish to the hub.
       const wireM = frameMetalOr(frame, BRASS_M);
-      const hubZ = H * 0.62;
-      // Two wide radial-spoke sunburst discs (upper R, mid 0.86 R)
-      for (const [dr, dz, nSpokes] of [
-        [R, hubZ + H * 0.12, 32],
-        [R * 0.86, hubZ - H * 0.04, 28],
-      ] as const) {
-        b.parts.push(tagged("globes", torus(dr, 3.5, vec3(0, 0, dz), wireM, { segments: 40 })));
-        for (let i = 0; i < nSpokes; i++) {
-          const p = polar(dr, i * (360 / nSpokes));
-          b.parts.push(tagged("globes", rod(vec3(0, 0, dz + 18), vec3(p.x, p.y, dz), 2.5, wireM, 5)));
+      const hubZ = H * 0.67;
+      const wr = 2.2;
+      const radial = (n: number, r0: number, z0: number, r1: number, z1: number, off = 0) => {
+        for (let i = 0; i < n; i++) {
+          const a = i * (360 / n) + off;
+          const p0 = polar(r0, a);
+          const p1 = polar(r1, a);
+          b.parts.push(tagged("globes", rod(vec3(p0.x, p0.y, z0), vec3(p1.x, p1.y, z1), wr, wireM, 4)));
         }
+        b.parts.push(tagged("globes", torus(r1, 3.2, vec3(0, 0, z1), wireM, { segments: 48 })));
+        const rm = (r0 + r1) / 2;
+        b.parts.push(tagged("globes", torus(rm, 2.6, vec3(0, 0, (z0 + z1) / 2), wireM, { segments: 40 })));
+      };
+      // 1. the upward dish
+      radial(56, R * 0.07, hubZ + H * 0.04, R * 0.79, H * 0.97);
+      // 2. the fan disc
+      radial(64, R * 0.08, hubZ, R, hubZ - H * 0.045, 2.8);
+      // 3–5. the skirts (vertical-ish wires from a ring near the hub out and down to each rim)
+      radial(56, R * 0.12, hubZ - H * 0.03, R * 0.8, H * 0.3, 1.6);
+      radial(44, R * 0.14, H * 0.52, R * 0.51, H * 0.11, 4);
+      radial(32, R * 0.2, H * 0.3, R * 0.25, 0, 5.6);
+      // The hub
+      b.parts.push(tagged("frame", cyl(R * 0.08, H * 0.05, vec3(0, 0, hubZ - H * 0.025), wireM, R * 0.08, 20)));
+      // A cluster of 4 candle bulbs standing on the hub
+      for (let i = 0; i < 4; i++) {
+        const p = polar(i === 0 ? 0 : R * 0.055, i * 120);
+        addCandle(b, p.x, p.y, hubZ + H * 0.025, 8, i === 0 ? 70 : 50, WHITE_M, BRASS_M);
       }
-      // Two nested downward-flaring open cones of vertical wires below the discs
-      for (const [rTop, rBot, zTop, zBot, cnt] of [
-        [R * 0.24, R * 0.56, hubZ - H * 0.04, H * 0.24, 24],
-        [R * 0.16, R * 0.34, H * 0.28, H * 0.04, 18],
-      ] as const) {
-        b.parts.push(tagged("globes", torus(rBot, 3.5, vec3(0, 0, zBot), wireM, { segments: 32 })));
-        for (let i = 0; i < cnt; i++) {
-          const pT = polar(rTop, i * (360 / cnt));
-          const pB = polar(rBot, i * (360 / cnt));
-          b.parts.push(tagged("globes", rod(vec3(pT.x, pT.y, zTop), vec3(pB.x, pB.y, zBot), 2.5, wireM, 5)));
-        }
+      // 8 small globes on short arms round the hub
+      for (let i = 0; i < 8; i++) {
+        const gp = polar(R * 0.26, i * 45 + 22.5);
+        b.parts.push(tagged("arms", rod(vec3(0, 0, hubZ), vec3(gp.x, gp.y, hubZ - 8), 4, wireM, 6)));
+        b.parts.push(tagged("bulb", sphere(22, vec3(gp.x, gp.y, hubZ - 8), WARM_GLOW, 10)));
       }
-      // Bristling central light cluster (6 candle bulbs + 6 small radial globes + lower tube bulb)
-      for (let i = 0; i < 6; i++) {
-        const p = polar(R * 0.18, i * 60);
-        addCandle(b, p.x, p.y, hubZ + 8, 8, 52, WHITE_M, BRASS_M);
-        const gp = polar(R * 0.34, i * 60 + 30);
-        b.parts.push(tagged("bulb", sphere(22, vec3(gp.x, gp.y, hubZ - 12), WARM_GLOW, 8)));
-      }
-      b.parts.push(tagged("bulb", cyl(14, H * 0.24, vec3(0, 0, H * 0.12), WARM_GLOW, 14, 10)));
+      // One bulb down inside the skirts
+      b.parts.push(tagged("frame", cyl(4, hubZ - H * 0.42, vec3(0, 0, H * 0.42), wireM, 4, 6)));
+      addEdisonBulb(b, 0, 0, H * 0.42, 30, BRASS_M, false);
       b.emitters.push({ at: vec3(0, 0, hubZ), radiusMm: R * 0.8, colour: ENVELOPE.bulb, strength: 1.2 });
-      addChain(b, hubZ + H * 0.16, ctx.chainMm, clothMaterial("#9e845c"), 8);
+      // The rope down through the dish to the hub
+      b.parts.push(tagged("chain", cyl(8, H - hubZ, vec3(0, 0, hubZ), clothMaterial("#9e845c"), 8, 8)));
+      addChain(b, H, ctx.chainMm, clothMaterial("#9e845c"), 8);
       return b;
     }
 
@@ -2043,13 +2191,55 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
               ? metalMaterial("#e6dfd2")
               : BLACK_M;
 
-      if (variant === "terrarium" || variant === "flower-gem" || variant === "black-diamond") {
+      if (variant === "black-diamond") {
+        // 16677 — Wave 2 2026-12-28 (Ravid: "not the same shape"), traced from the photo: NOT a squat
+        // bipyramid but a tall diamond as wide as it is high. Six rods fall from the apex to a wide hexagonal
+        // girdle a quarter up; a second hub on the stem, under the apex, drops six steeper rods to a smaller
+        // inner hexagon at the girdle's height (turned 30°); below the girdle a zigzag band closes onto a
+        // smaller bottom hexagon (0.74 of the girdle, turned 30°), which the inner hexagon's corners also
+        // reach. A black stem runs from the apex down to the socket, the globe bulb under it.
+        const Hc = H;
+        const Rg = Math.min(R, Hc * 0.5);
+        const zG = Hc * 0.26;
+        const zHub = Hc * 0.72;
+        const zTop = Hc;
+        const wire = 3.5;
+        const hex = (r: number, z: number, off: number) => Array.from({ length: 6 }, (_, i) => {
+          const p = polar(r, i * 60 + off);
+          return vec3(p.x, p.y, z);
+        });
+        const girdle = hex(Rg, zG, 0);
+        const inner = hex(Rg * 0.6, zG + Hc * 0.02, 30);
+        const bottom = hex(Rg * 0.74, 0, 30);
+        const apex = vec3(0, 0, zTop);
+        const hub = vec3(0, 0, zHub);
+        for (let i = 0; i < 6; i++) {
+          const j = (i + 1) % 6;
+          b.parts.push(tagged("frame", rod(girdle[i], girdle[j], wire, metalM, 6)));
+          b.parts.push(tagged("frame", rod(apex, girdle[i], wire, metalM, 6)));
+          b.parts.push(tagged("frame", rod(bottom[i], bottom[j], wire, metalM, 6)));
+          // the zigzag: bottom corner i sits between girdle corners i and i+1
+          b.parts.push(tagged("frame", rod(girdle[i], bottom[i], wire, metalM, 6)));
+          b.parts.push(tagged("frame", rod(girdle[j], bottom[i], wire, metalM, 6)));
+          b.parts.push(tagged("frame", rod(inner[i], inner[j], wire, metalM, 6)));
+          b.parts.push(tagged("frame", rod(hub, inner[i], wire, metalM, 6)));
+          b.parts.push(tagged("frame", rod(inner[i], bottom[i], wire, metalM, 6)));
+        }
+        b.parts.push(tagged("frame", cyl(6, zTop - Hc * 0.6, vec3(0, 0, Hc * 0.6), metalM, 6, 10)));
+        b.parts.push(tagged("frame", cyl(10, 14, vec3(0, 0, zHub - 7), metalM, 10, 12)));
+        b.parts.push(tagged("frame", cyl(10, 14, vec3(0, 0, zTop - 10), metalM, 10, 12)));
+        addEdisonBulb(b, 0, 0, Hc * 0.6, clamp(Rg * 0.26, 34, 52), BLACK_M, true);
+        addChain(b, zTop, ctx.chainMm, BLACK_M, 3.5);
+        return b;
+      }
+
+      if (variant === "terrarium" || variant === "flower-gem") {
         // Faceted hexagonal bipyramid / gem polyhedron with crisp straight edges
         const sides = 6;
-        const girdleZ = variant === "black-diamond" ? H * 0.25 : H * 0.5;
+        const girdleZ = H * 0.5;
         const botZ = H * 0.04;
         const topZ = H * 0.94;
-        const wire = variant === "black-diamond" ? 5 : 4;
+        const wire = 4;
         const ringPts = Array.from({ length: sides }, (_, i) => polar(R, i * (360 / sides)));
         for (let i = 0; i < sides; i++) {
           const p1 = ringPts[i];
@@ -2080,6 +2270,41 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         return b;
       }
 
+      if (variant === "queen") {
+        // 34916 Queen — a tall octagonal neck of flat black straps over a cut-diamond base. Wave 2 2026-12-28
+        // (Ravid: "almost, more details: the base is almost full black"), measured on the photo: the neck from
+        // 0.25 R at the top to 0.37 R at 0.49 of the height, then a shoulder ring (0.61 R at 0.31), the girdle
+        // (the full width at 0.185, a double band), a lower ring (0.95 R at 0.086) and the foot ring (0.6 R at
+        // the bottom); eight straps down through all of them, every one a FLAT bar ~16 mm wide; and the steel
+        // the photo's matte black, so the base reads as black bands with the light between, not gold-lit wire.
+        const sides = 8;
+        // Black steel as METAL, satin: a metal has no diffuse, so the faces turned to the bulb no longer catch
+        // its light and read cream (Wave 2 review 2026-12-28: "make the inner faces of the black straps dark").
+        const matteBlack: MaterialRef = { colour: "#141416", kind: "metal", shine: "satin" };
+        const levels: [number, number][] = [[0.25, 0.96], [0.37, 0.49], [0.61, 0.31], [1, 0.185], [0.95, 0.086], [0.6, 0.012]];
+        const strap = 8;
+        // A strap is a flat bar facing out: a box per segment, laid as a rod is (cage.ts rod — turned to its
+        // plan direction, leaned along it), so its width runs round the lamp and its thickness out.
+        const flatBar = (a: Vec3, c: Vec3, wide: number, thick: number) => {
+          const asRod = rod(a, c, 1, matteBlack, 4) as Extract<Part, { shape: "cylinder" }>;
+          b.parts.push(tagged("frame", { shape: "box", w: wide, d: thick, h: asRod.h, at: a, material: matteBlack, ...(asRod.rotDeg !== undefined ? { rotDeg: asRod.rotDeg } : {}), ...(asRod.tiltDeg !== undefined ? { tiltDeg: asRod.tiltDeg } : {}) }));
+        };
+        for (let i = 0; i < sides; i++) {
+          const deg = i * (360 / sides);
+          const pts = levels.map(([rf, zf]) => {
+            const p = polar(R * rf, deg);
+            return vec3(p.x, p.y, H * zf);
+          });
+          for (let k = 0; k + 1 < pts.length; k++) flatBar(pts[k], pts[k + 1], strap * 2, 3);
+        }
+        for (const [rf, zf] of levels) b.parts.push(tagged("frame", torus(R * rf, strap * 0.9, vec3(0, 0, H * zf), matteBlack, { segments: sides })));
+        // The girdle's second band, just under it
+        b.parts.push(tagged("frame", torus(R * 0.99, strap * 0.9, vec3(0, 0, H * 0.185 - strap * 2.2), matteBlack, { segments: sides })));
+        addEdisonBulb(b, 0, 0, H * 0.49, clamp(R * 0.26, 40, 62), BLACK_M, true);
+        addChain(b, H * 0.96, ctx.chainMm, BLACK_M, 6);
+        return b;
+      }
+
       if (variant === "queen" || variant === "king-hex") {
         // 34916 Queen (tall octagonal neck + cut-diamond flat steel straps) / 34917 King (hexagonal flat-strap lantern with arched crown)
         const sides = variant === "queen" ? 8 : 6;
@@ -2104,23 +2329,51 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         return b;
       }
 
-      if (variant === "star-rings" || variant === "spike-skirt") {
-        // 34912 geometric 3 rotated zigzag star rings / 34914 vertical rod cylinder splitting into spiky sunburst skirt + inner fringe
+      if (variant === "spike-skirt") {
+        // 34914 (Sami 141) — gold rods from a top ring, out over a rounded shoulder, down the widest part,
+        // then in to a narrow waist low on the lamp; at the waist a sunburst of spikes rising OUTWARD and UP,
+        // and below it a narrow bundle of straight rods. Wave 1g (2026-12-28, Ravid: "the middle part should
+        // face up and not down, and should be narrow in the bottom part"), measured on the photo with the
+        // spike span as the 750 mm diameter: top ring r 0.45R, shoulder 0.55R at 0.07 down, widest 0.57R
+        // from 0.3 to 0.55 down, waist 0.28R at 0.8 down; spike tips at R, 0.66–0.76 down (about 20° up);
+        // the bottom rods r 0.3R from 0.74 down to the foot; the bulb at 0.58 down.
         const nRods = 36;
         const topZ = H * 0.94;
-        const midZ = variant === "star-rings" ? H * 0.46 : H * 0.34;
+        const footZ = H * 0.02;
+        const zAt = (f: number) => topZ - f * (topZ - footZ);
+        const body: [number, number][] = [[0.45, 0], [0.55, 0.07], [0.57, 0.3], [0.57, 0.55], [0.28, 0.8]];
+        b.parts.push(tagged("frame", torus(R * 0.45, 5, vec3(0, 0, topZ), GOLD_M, { segments: 32 })));
+        b.parts.push(tagged("frame", torus(R * 0.28, 5, vec3(0, 0, zAt(0.8)), GOLD_M, { segments: 24 })));
+        for (let i = 0; i < nRods; i++) {
+          const a = rad(i * (360 / nRods));
+          const ca = Math.cos(a);
+          const sa = Math.sin(a);
+          const at = ([r, f]: [number, number]) => vec3(R * r * ca, R * r * sa, zAt(f));
+          for (let k = 1; k < body.length; k++) b.parts.push(tagged("globes", rod(at(body[k - 1]), at(body[k]), 3, GOLD_M, 5)));
+          // The spikes, each a little higher or lower at its tip, so the sunburst reads as a fan.
+          const tipF = 0.66 + ((i * 7) % 3) * 0.05;
+          const a2 = a + rad(180 / nRods);
+          b.parts.push(tagged("globes", rod(vec3(R * 0.28 * Math.cos(a2), R * 0.28 * Math.sin(a2), zAt(0.81)), vec3(R * Math.cos(a2), R * Math.sin(a2), zAt(tipF)), 3.2, GOLD_M, 5)));
+          b.parts.push(tagged("globes", rod(at([0.3, 0.74]), at([0.3, 1]), 3, GOLD_M, 5)));
+        }
+        addEdisonBulb(b, 0, 0, zAt(0.5), clamp(R * 0.18, 36, 56), GOLD_M, true);
+        addChain(b, topZ, ctx.chainMm, GOLD_M, 5);
+        return b;
+      }
+
+      if (variant === "star-rings") {
+        // 34912 geometric 3 rotated zigzag star rings
+        const nRods = 36;
+        const topZ = H * 0.94;
+        const midZ = H * 0.46;
         b.parts.push(tagged("frame", torus(R * 0.56, 6, vec3(0, 0, topZ), GOLD_M, { segments: 32 })));
         for (let i = 0; i < nRods; i++) {
           const a = rad(i * (360 / nRods));
           const ca = Math.cos(a);
           const sa = Math.sin(a);
           b.parts.push(tagged("globes", rod(vec3(R * 0.56 * ca, R * 0.56 * sa, topZ), vec3(R * 0.44 * ca, R * 0.44 * sa, H * 0.08), 3, GOLD_M, 5)));
-          if (variant === "spike-skirt") {
-            // Outer spikes flaring outward to sharp free tips
-            b.parts.push(tagged("globes", rod(vec3(R * 0.46 * ca, R * 0.46 * sa, midZ + 60), vec3(R * 1.02 * ca, R * 1.02 * sa, midZ - 55), 3.2, GOLD_M, 5)));
-          }
         }
-        if (variant === "star-rings") {
+        {
           // 3 stacked rotated 10-point zigzag wire star rings around mid-body
           for (let layer = 0; layer < 3; layer++) {
             const lz = midZ + (layer - 1) * H * 0.1;
@@ -2181,6 +2434,16 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       for (const idx of [0, Math.floor(rawProf.length / 2), rawProf.length - 1]) {
         const [rf, zf] = rawProf[idx];
         const bandH = variant === "birdcage-gold" || variant === "pagoda-badi" || variant === "pear-tier" ? 18 : 7;
+        if (variant === "birdcage-gold" && idx === 0) {
+          // Wave 2 2026-12-28 (Ravid: "the bottom is open"): the birdcage's foot is a RING, open below — a
+          // band of sheet (an open lathe), not the capped cylinder, which read as a floor.
+          // Second try (Ravid: "the bottom line should be wider"): read off the photo, the foot band is a
+          // broad flat strip, ~45 mm high (it was 18), standing a little OUTSIDE the bars (×1.05 of their
+          // radius), from the cage's very bottom up past the bars' feet.
+          const rr = R * rf * 1.05;
+          b.parts.push(tagged("frame", lathe([{ r: rr, z: 0 }, { r: rr, z: 45 }], vec3(0, 0, 0), { ...metalM, twoSided: true }, { segments: 48 })));
+          continue;
+        }
         b.parts.push(tagged("frame", cyl(R * rf + 2, bandH, vec3(0, 0, H * zf - bandH / 2), metalM, R * rf + 2, 32)));
       }
       if (variant === "fox" || variant === "raphael") {
@@ -2377,13 +2640,27 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         b.parts.push(tagged("chain", cyl(2, Math.max(120, topWithChain - (cz + sr + 16)), vec3(0, 0, cz + sr + 16), CHROME_M, 2, 6)));
         return b;
       }
-      // Faceted square-tile disco mirror ball (lathe with crisp faceted segments + hobnail/cut mosaic relief)
-      const prof: { r: number; z: number }[] = [];
-      for (let i = 0; i <= 16; i++) {
-        const a = -Math.PI / 2 + (i / 16) * Math.PI;
-        prof.push({ r: Math.max(2, sr * Math.cos(a)), z: sr * (1 + Math.sin(a)) });
+      // A disco mirror ball of SQUARE tiles (Ravid, SRV1 2026-12-27: "the pattern is not the same, should be
+      // squares" — the cut relief pressed triangles). Rows of latitude, each one flat-faceted ring whose
+      // own count makes its tiles as wide as a row is tall (fewer toward the poles, as a real ball's), each
+      // row turned a little against the last; a hair of dark grout between the rows over a dark core.
+      const rows = 28;
+      const rowRad = Math.PI / rows;
+      const tileMm = sr * rowRad;
+      const grout = Math.min(1.5, tileMm * 0.06);
+      const tileM = materialRefOf("mirror", "#dfe4ea");
+      b.parts.push(tagged("globes", sphere(sr * 0.985, vec3(0, 0, cz), { colour: "#2a2c30", kind: "matte" }, 24)));
+      for (let k = 0; k < rows; k++) {
+        const a0 = -Math.PI / 2 + k * rowRad;
+        const a1 = a0 + rowRad;
+        const z0 = cz + sr * Math.sin(a0) + grout / 2;
+        const z1 = cz + sr * Math.sin(a1) - grout / 2;
+        const r0 = Math.max(2, sr * Math.cos(a0));
+        const r1 = Math.max(2, sr * Math.cos(a1));
+        const rMid = sr * Math.cos((a0 + a1) / 2);
+        const count = Math.max(6, Math.round((2 * Math.PI * rMid) / tileMm));
+        b.parts.push(tagged("globes", lathe([{ r: r0, z: z0 }, { r: r1, z: z1 }], vec3(0, 0, 0), tileM, { segments: count, faceted: true, phiStartDeg: (k * 137.5) % (360 / count) })));
       }
-      b.parts.push(tagged("globes", lathe(prof, vec3(0, 0, 0), materialRefOf("mirror", "#dfe4ea"), { segments: 32, faceted: true, relief: { kind: "cut", count: 32, depthMm: 3 } })));
       b.parts.push(tagged("frame", torus(14, 3.5, vec3(0, 0, cz + sr + 10), CHROME_M, { segments: 14, tiltDeg: 90 })));
       b.parts.push(tagged("chain", cyl(3.5, Math.max(120, topWithChain - (cz + sr + 18)), vec3(0, 0, cz + sr + 18), CHROME_M, 3.5, 6)));
       return b;
@@ -2417,21 +2694,44 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       const glowFabric: MaterialRef = { colour: "#faf2e2", kind: "lit" };
       const strapM = metalMaterial("#b5893a");
       b.parts.push(tagged("globes", lathe([{ r: R * 0.98, z: 0 }, { r: R * 0.98, z: H }], vec3(0, 0, 0), glowFabric, { segments: 40 })));
-      // Wide gold bottom & top rim bands
-      b.parts.push(tagged("frame", cyl(R * 1.01, 36, vec3(0, 0, 0), strapM, R * 1.01, 40)));
-      b.parts.push(tagged("frame", cyl(R * 1.01, 18, vec3(0, 0, H - 18), strapM, R * 1.01, 40)));
-      // Diagonal criss-crossing diamond bronze/gold straps around the cylinder (12 left-helix + 12 right-helix)
-      const nDiags = 12;
-      for (let i = 0; i < nDiags; i++) {
-        for (const dir of [-1, 1]) {
-          const pts: Vec3[] = [];
-          for (let k = 0; k <= 8; k++) {
-            const t = k / 8;
-            const a = rad(i * (360 / nDiags) + dir * t * 90);
-            pts.push(vec3((R + 4) * Math.cos(a), (R + 4) * Math.sin(a), 18 + t * (H - 36)));
-          }
-          b.parts.push(tagged("frame", tubePart(pts, 5, vec3(0, 0, 0), strapM, { radialSegments: 5, tubularSegments: 14 })));
-        }
+      // Wave 1 2026-12-28 (Ravid: "the pattern doesn't match"), the strapwork read off the photo's tall
+      // cylinders, in place of a lattice of crossing diagonals: a wide gold band at the hem (0.06 H) and a thin
+      // rim at the top; straps standing straight up the shade every ~29 cm round it; between each two, a small
+      // square at mid-height; from the top and the foot of each upright a strap running in to the near corner
+      // of the square on either side (an hourglass between every two uprights); and a strap round the middle
+      // from square to square, through the uprights.
+      const bandH = Math.max(36, H * 0.06);
+      const rimH = 18;
+      b.parts.push(tagged("frame", cyl(R * 1.01, bandH, vec3(0, 0, 0), strapM, R * 1.01, 40)));
+      b.parts.push(tagged("frame", cyl(R * 1.01, rimH, vec3(0, 0, H - rimH), strapM, R * 1.01, 40)));
+      const sr = R + 4;
+      const on = (deg: number, z: number): Vec3 => vec3(sr * Math.cos(rad(deg)), sr * Math.sin(rad(deg)), z);
+      const strap = (a: [number, number], c: [number, number]) => {
+        const steps = Math.max(2, Math.ceil(Math.abs(c[0] - a[0]) / 6));
+        const pts = Array.from({ length: steps + 1 }, (_, k) => on(a[0] + ((c[0] - a[0]) * k) / steps, a[1] + ((c[1] - a[1]) * k) / steps));
+        b.parts.push(tagged("frame", tubePart(pts, 5, vec3(0, 0, 0), strapM, { radialSegments: 5, tubularSegments: steps * 2 })));
+      };
+      const modules = Math.max(4, Math.round((2 * Math.PI * R) / 290));
+      const step = 360 / modules;
+      const zMid = H * 0.49;
+      const zTop = H - rimH;
+      const half = Math.min(R * 0.17, H * 0.045, 50);
+      const halfDeg = (half / sr) * (180 / Math.PI);
+      for (let k = 0; k < modules; k++) {
+        const up = k * step;
+        const c = up + step / 2;
+        strap([up, bandH], [up, zTop]);
+        // The square at mid-height, and the strap round the middle to the next one.
+        strap([c - halfDeg, zMid - half], [c + halfDeg, zMid - half]);
+        strap([c + halfDeg, zMid - half], [c + halfDeg, zMid + half]);
+        strap([c + halfDeg, zMid + half], [c - halfDeg, zMid + half]);
+        strap([c - halfDeg, zMid + half], [c - halfDeg, zMid - half]);
+        strap([c + halfDeg, zMid], [c + step - halfDeg, zMid]);
+        // The hourglass: from each upright's top and foot in to the square's near corners.
+        strap([up, zTop], [c - halfDeg, zMid + half]);
+        strap([up + step, zTop], [c + halfDeg, zMid + half]);
+        strap([up, bandH], [c - halfDeg, zMid - half]);
+        strap([up + step, bandH], [c + halfDeg, zMid - half]);
       }
       b.emitters.push({ at: vec3(0, 0, H * 0.45), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.2 });
       addChain(b, H, ctx.chainMm, strapM, 4);
@@ -2442,6 +2742,11 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       // Rich bohemian / Victorian / striped / scalloped / fringed / pleated fabric & coolie shades:
       // cabaret (46196/46193/46195/46194), bella-vista (46010), marina (46339), soul (46338), solis (46327), safira (46177),
       // noma (46328), norma (46329), riva (46336), rival (46337), terra (46330), ombrella (45786), pink-fringe (41803), japanika (34981), sunny-coolie (16685)
+      if (variant === "cabaret-open") {
+        // 46196 CABARET שמנת alone (wave 2, Ravid: "the opening needs to be more open") — cabaretOpenShade.
+        cabaretOpenShade(b, R, H, ctx.chainMm, spec, accent ?? tone);
+        return b;
+      }
       if (variant === "sunny-coolie") {
         // 16685 — Matte-black flat shallow petal-scalloped metal coolie shade + large exposed clear ST64 Edison bulb below
         const matteBlk: MaterialRef = { colour: "#1e1e20", kind: "matte", twoSided: true };
@@ -2454,59 +2759,114 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       }
       if (variant === "japanika") {
         // 34981 JAPANIKA — Oblate glowing amber Hoi An silk pumpkin with 16 thin dark bamboo ribs + black wood base fitting + hanging bead & tassel
-        const silkGlow: MaterialRef = { colour: "#f0b464", kind: "lit" };
+        // Wave 2 2026-12-28 (Ravid: "the shape is off, add the hang thing — not the same shape and not the
+        // same colour — black"), from the photo: not a round pumpkin but the Hoi An onion — a long, gently
+        // convex cone falling from a high, fairly crisp shoulder to a small cream collar, under a domed top;
+        // the ribs follow the body. Under the collar the hanging piece is BLACK: a turned black finial, a
+        // short black cord, a black bead and a black tassel (it was a red cone). A black cap and cord on top.
+        const silkGlow: MaterialRef = { colour: "#f0b464", kind: "lit", pattern: { kind: "linen", fine: true } };
+        const hangH = H * 0.3;
+        const bodyZ = hangH;
         const bodyH = H * 0.66;
-        const bodyZ = H * 0.3;
-        const prof = [
-          { r: R * 0.28, z: 0 },
-          { r: R * 0.85, z: bodyH * 0.22 },
-          { r: R, z: bodyH * 0.5 },
-          { r: R * 0.84, z: bodyH * 0.78 },
-          { r: R * 0.26, z: bodyH },
+        const shoulder = 0.58;
+        // fractions of R (r) and of bodyH (z): the collar, the long lower cone, the rounded shoulder, the dome
+        const SHAPE: [number, number][] = [
+          [0.17, 0], [0.3, 0.06], [0.45, 0.14], [0.6, 0.24], [0.74, 0.34], [0.86, 0.44], [0.95, 0.52], [1, shoulder], [0.99, 0.63], [0.94, 0.7], [0.84, 0.78], [0.68, 0.86], [0.48, 0.93], [0.28, 0.98], [0.14, 1],
         ];
-        b.parts.push(tagged("globes", lathe(prof, vec3(0, 0, bodyZ), silkGlow, { segments: 32 })));
+        const prof = SHAPE.map(([r, z]) => ({ r: r * R, z: z * bodyH }));
+        b.parts.push(tagged("globes", lathe(prof, vec3(0, 0, bodyZ), silkGlow, { segments: 48 })));
         for (let i = 0; i < 16; i++) {
           const a = rad(i * 22.5);
-          b.parts.push(tagged("frame", tubePart(prof.map((q) => vec3((q.r + 3) * Math.cos(a), (q.r + 3) * Math.sin(a), bodyZ + q.z)), 2.5, vec3(0, 0, 0), BLACK_M, { radialSegments: 4, tubularSegments: 10 })));
+          b.parts.push(tagged("frame", tubePart(prof.map((q) => vec3((q.r + 3) * Math.cos(a), (q.r + 3) * Math.sin(a), bodyZ + q.z)), 3, vec3(0, 0, 0), BLACK_M, { radialSegments: 4, tubularSegments: 28 })));
         }
-        b.parts.push(tagged("frame", cyl(R * 0.28, 18, vec3(0, 0, bodyZ - 14), BLACK_M, R * 0.22, 16)));
-        b.parts.push(tagged("frame", cyl(R * 0.26, 18, vec3(0, 0, bodyZ + bodyH), BLACK_M, R * 0.22, 16)));
-        addTassel(b, 0, 0, bodyZ - 14, 14, bodyZ - 18, clothMaterial("#c84428"));
+        // The cream collar at the foot of the silk, then the black finial under it
+        const collarR = R * 0.19;
+        b.parts.push(tagged("frame", cyl(collarR, bodyH * 0.035, vec3(0, 0, bodyZ - bodyH * 0.025), { colour: "#e9e0cc", kind: "matte" }, collarR, 24)));
+        const finH = hangH * 0.22;
+        const finTop = bodyZ - bodyH * 0.025;
+        b.parts.push(tagged("frame", lathe([{ r: 3, z: 0 }, { r: collarR * 0.35, z: finH * 0.2 }, { r: collarR * 0.75, z: finH * 0.55 }, { r: collarR * 0.9, z: finH * 0.85 }, { r: collarR * 0.95, z: finH }], vec3(0, 0, finTop - finH), BLACK_M, { segments: 20 })));
+        // The black cord, bead and tassel
+        const cordTop = finTop - finH;
+        const beadR = Math.max(10, R * 0.05);
+        const cordLen = hangH * 0.3;
+        b.parts.push(tagged("frame", cyl(1.6, cordLen, vec3(0, 0, cordTop - cordLen), BLACK_M, 1.6, 6)));
+        b.parts.push(tagged("frame", sphere(beadR, vec3(0, 0, cordTop - cordLen - beadR), BLACK_M, 14)));
+        const tasselTop = cordTop - cordLen - beadR * 2;
+        // The tassel is built here, not by addTassel (which tags it "globes", the shade's piece): a fabric
+        // black took the lamp's own light and read beige in the Phase 2 shot. Ravid's note says the
+        // hanging piece is black, so the tassel is the bead's black.
+        const tasselR = beadR * 0.7;
+        const tasselLen = Math.max(20, tasselTop);
+        const tasselHeadH = Math.min(tasselLen * 0.24, tasselR * 2.2);
+        const tasselM = BLACK_M;
+        b.parts.push(tagged("frame", sphere(tasselR * 0.85, vec3(0, 0, tasselTop - tasselHeadH * 0.5), tasselM, 8)));
+        b.parts.push(tagged("frame", cyl(tasselR * 1.35, tasselLen - tasselHeadH, vec3(0, 0, tasselTop - tasselLen), tasselM, tasselR * 0.7, 10)));
+        // The black cap and cord on top
+        b.parts.push(tagged("frame", cyl(R * 0.15, 16, vec3(0, 0, bodyZ + bodyH - 4), BLACK_M, R * 0.1, 16)));
+        b.parts.push(tagged("chain", cyl(2.5, Math.max(1, H - (bodyZ + bodyH + 12)), vec3(0, 0, bodyZ + bodyH + 12), BLACK_M, 2.5, 6)));
         b.emitters.push({ at: vec3(0, 0, bodyZ + bodyH * 0.5), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.1 });
         addChain(b, H, ctx.chainMm, BLACK_M, 3);
         return b;
       }
       if (variant === "pink-fringe") {
-        // 41803 — Narrow dark bronze metal top band (~16% H) + 2 long dusty-rose fringe curtains (lower 90% width)
+        // 41803 — Narrow dark bronze metal top band (~16% H) + 2 long dusty-rose fringe curtains (lower 90% width).
+        // Wave 1 2026-12-28 (Ravid: "the colour and the texture are off, should be פרנזים"): the photo's dusty
+        // salmon-rose, not a candy pink; the band its dark brown bronze; and each curtain REAL FRINGE — fine
+        // strands with a ragged hem (FringePattern), as CALMA's. Wave 1b ("more see-through + the bulb
+        // inside"): one sheer, glowing curtain each, and a small bulb hanging inside the upper one. Wave 1c
+        // ("see the overlap", measured from the photo): the upper curtain's hem at 0.35 of the height hangs
+        // OVER the lower curtain, which hangs from its own thin bronze ring at 0.47 — the dark line the
+        // photo shows through the upper fringe — so the two overlap by 0.12 of the height.
         const bandH = H * 0.16;
         const bandZ = H - bandH;
-        const roseM: MaterialRef = { ...clothMaterial("#c87c88"), twoSided: true };
-        b.parts.push(tagged("frame", lathe([{ r: R, z: 0 }, { r: R, z: bandH }], vec3(0, 0, bandZ), BRONZE_M, { segments: 44 })));
+        const bronzeM = metalMaterial("#5e4232");
+        b.parts.push(tagged("frame", lathe([{ r: R, z: 0 }, { r: R, z: bandH }], vec3(0, 0, bandZ), bronzeM, { segments: 44 })));
         const ring = (rr: number) => Array.from({ length: 49 }, (_, i) => ({ x: Math.sin((i / 48) * Math.PI * 2) * rr, y: Math.cos((i / 48) * Math.PI * 2) * rr }));
-        b.parts.push(tagged("globes", { shape: "ribbon", path: ring(R * 0.99), h: H * 0.48, at: vec3(0, 0, bandZ - H * 0.48), pleatMm: 10, amplitudeMm: 4, material: roseM }));
-        b.parts.push(tagged("globes", { shape: "ribbon", path: ring(R * 0.88), h: H * 0.5, at: vec3(0, 0, 0), pleatMm: 10, amplitudeMm: 4, material: roseM }));
-        b.parts.push(tagged("bulb", sphere(R * 0.25, vec3(0, 0, H * 0.55), WARM_GLOW, 10)));
+        const lowerTop = H * 0.47;
+        const curtains: [number, number, number][] = [
+          [R * 0.99, H * 0.35, bandZ - H * 0.35],
+          [R * 0.88, 0, lowerTop],
+        ];
+        b.parts.push(tagged("frame", torus(R * 0.88, 4, vec3(0, 0, lowerTop), bronzeM, { segments: 44 })));
+        // Wave 1d ("less see-through"): a full curtain. Wave 1e: no glow band at the bulb's height (Ravid).
+        const bulbDown = Math.round(H * 0.2);
+        for (const [cr, cz, ch] of curtains) {
+          const len = Math.round(ch);
+          const sheer: MaterialRef = { colour: "#c98272", kind: "lit", twoSided: true, pattern: { kind: "fringe", lengthMm: len } };
+          b.parts.push(tagged("globes", { shape: "ribbon", path: ring(cr), h: len, at: vec3(0, 0, cz + ch - len), pleatMm: 10, amplitudeMm: 4, material: sheer }));
+        }
+        const bulbR = clamp(R * 0.09, 32, 55);
+        const bulbZ = bandZ - bulbDown;
+        b.parts.push(tagged("chain", rod(vec3(0, 0, bandZ + bandH * 0.5), vec3(0, 0, bulbZ + bulbR), 2, BLACK_M, 5)));
+        b.parts.push(tagged("bulb", sphere(bulbR, vec3(0, 0, bulbZ), WARM_GLOW, 12)));
         b.emitters.push({ at: vec3(0, 0, H * 0.5), radiusMm: R * 0.9, colour: ENVELOPE.bulb, strength: 1 });
         addChain(b, H, ctx.chainMm, GOLD_M, 4);
         return b;
       }
       if (variant === "bella-vista") {
-        // 46010 BELLA VISTA — Terracotta cap + shallow straight conical linen roof + vertical glowing linen drum band + long dusty-rose fringe curtain
-        const fringeH = H * 0.48;
-        const drumH = H * 0.22;
-        const roofH = H * 0.2;
-        const capH = H * 0.1;
+        // 46010 BELLA VISTA — Terracotta cap + shallow straight conical linen roof + vertical glowing linen drum band + long dusty-rose fringe curtain.
+        // Wave 2 2026-12-28 (Ravid: "the texture is off, and the length"), measured on the photo's lamps (the
+        // fringe and the drum stand upright, so a view from above shortens both alike): the fringe about 1.9
+        // times the drum and about a third of the width — 0.37 of the height, the drum 0.195, the roof 0.245
+        // and the cap 0.19 over it (it was 0.48 / 0.22 / 0.2 / 0.1) — the cap widening UP from the roof's
+        // top (0.14 R) to 0.255 R as the photo's; the fringe REAL fringe (FringePattern, as 053's), its
+        // strands lit by the drum over them; the drum band and the roof the photo's woven linen.
+        const fringeH = H * 0.37;
+        const drumH = H * 0.195;
+        const roofH = H * 0.245;
+        const capH = H * 0.19;
         const drumZ = fringeH;
         const roofZ = drumZ + drumH;
         const capZ = roofZ + roofH;
-        const linenGlow: MaterialRef = { colour: "#f5dec0", kind: "lit" };
+        const linenGlow: MaterialRef = { colour: "#f5dec0", kind: "lit", pattern: { kind: "linen" } };
         const terraM = clothMaterial("#b85d40");
-        const roseFringe: MaterialRef = { ...clothMaterial("#c87f82"), twoSided: true };
+        const fringeLen = Math.round(fringeH);
+        const roseFringe: MaterialRef = { colour: "#c87f82", kind: "lit", twoSided: true, pattern: { kind: "fringe", lengthMm: fringeLen } };
         b.parts.push(tagged("globes", lathe([{ r: R, z: 0 }, { r: R, z: drumH }], vec3(0, 0, drumZ), linenGlow, { segments: 44 })));
-        b.parts.push(tagged("globes", lathe([{ r: R, z: 0 }, { r: R * 0.22, z: roofH }], vec3(0, 0, roofZ), clothMaterial("#e4d2b4"), { segments: 44 })));
-        b.parts.push(tagged("frame", lathe([{ r: R * 0.22, z: 0 }, { r: R * 0.16, z: capH }], vec3(0, 0, capZ), terraM, { segments: 24 })));
+        b.parts.push(tagged("globes", lathe([{ r: R, z: 0 }, { r: R * 0.14, z: roofH }], vec3(0, 0, roofZ), { ...clothMaterial("#e4d2b4"), pattern: { kind: "linen" } }, { segments: 44 })));
+        b.parts.push(tagged("frame", lathe([{ r: R * 0.14, z: 0 }, { r: R * 0.255, z: capH }, { r: R * 0.2, z: capH }], vec3(0, 0, capZ), terraM, { segments: 24 })));
         const ring = Array.from({ length: 49 }, (_, i) => ({ x: Math.sin((i / 48) * Math.PI * 2) * R, y: Math.cos((i / 48) * Math.PI * 2) * R }));
-        b.parts.push(tagged("globes", { shape: "ribbon", path: ring, h: fringeH, at: vec3(0, 0, 0), pleatMm: 10, amplitudeMm: 3.5, material: roseFringe }));
+        b.parts.push(tagged("globes", { shape: "ribbon", path: ring, h: fringeLen, at: vec3(0, 0, 0), pleatMm: 10, amplitudeMm: 3.5, material: roseFringe }));
         b.emitters.push({ at: vec3(0, 0, drumZ + drumH * 0.5), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.2 });
         addChain(b, H, ctx.chainMm, BLACK_M, 4);
         return b;
@@ -2551,8 +2911,18 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       const domeH = H - fringeH - collarH;
       const domeZ = fringeH;
       const mainCol = accent ?? tone;
-      const mainM: MaterialRef = { ...clothMaterial(mainCol), twoSided: true };
+      // A shade in its own cloth (LampSpec.cloth — 068's velvet, wave 2 2026-12-28) wears it; absent = as it was.
+      const mainM: MaterialRef = { ...clothMaterial(mainCol), twoSided: true, ...(spec.cloth ? { pattern: { kind: spec.cloth } } : {}) };
       const altM: MaterialRef = { ...clothMaterial("#f6f2e8"), twoSided: true };
+      // CUT IN WAVES (wave 2 2026-12-28 — 068 CABARET אדום and 056 MARINA, Ravid: "the texture and the waves
+      // cut at the bottom"; the row's LampSpec.scallop with a depth — Riva and Rival's tassel scallops carry
+      // none and stay as they were): the cloth goes on below the dome's foot in one round lobe a wave, the
+      // waves' points on the ribs (a wave from +x, as the ribs), the piping along the lobed edge, and the
+      // fringe — REAL fringe (FringePattern, as 053's), lit by the bulb — hung from the lobes, so its hem
+      // is the same waves. Absent = the straight hem.
+      const waves = spec.scallop?.depthMm !== undefined ? { count: spec.scallop.count, depthMm: spec.scallop.depthMm } : undefined;
+      const waveDip = (a: number) => (waves ? waves.depthMm * Math.abs(Math.sin((a * waves.count) / 2)) : 0);
+      const ringFromX = (rr: number) => Array.from({ length: 97 }, (_, i) => ({ x: Math.cos((i / 96) * Math.PI * 2) * rr, y: Math.sin((i / 96) * Math.PI * 2) * rr }));
       const pipeCol = spec.ribs?.colour ?? spec.trim ?? "#1f1f1f";
       const pipeM = clothMaterial(pipeCol);
       const prof: { r: number; z: number }[] = isTulip
@@ -2569,16 +2939,27 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
             vec3(q.r * Math.cos(a1), q.r * Math.sin(a1), domeZ + q.z),
           ]);
           b.parts.push(tagged("globes", { shape: "sheet", rows, at: vec3(0, 0, 0), material: i % 2 === 0 ? mainM : altM }));
+          // Each stripe goes on down into the lobes: its foot cut in the waves, its top tucked under the dome.
+          if (waves) {
+            const cols = Array.from({ length: 7 }, (_, k) => a0 + ((a1 - a0) * k) / 6);
+            const foot = cols.map((a) => vec3(R * Math.cos(a), R * Math.sin(a), domeZ - waveDip(a)));
+            const top = cols.map((a) => vec3(R * Math.cos(a), R * Math.sin(a), domeZ + 4));
+            b.parts.push(tagged("globes", { shape: "sheet", rows: [foot, top], at: vec3(0, 0, 0), material: i % 2 === 0 ? mainM : altM }));
+          }
         }
       } else {
         b.parts.push(tagged("globes", lathe(prof, vec3(0, 0, domeZ), mainM, { segments: 40 })));
+        if (waves) b.parts.push(tagged("globes", { shape: "ribbon", path: ringFromX(R), h: 8, at: vec3(0, 0, domeZ - 2), scallop: { ...waves, level: true }, material: mainM }));
       }
       // Top fringed fabric collar (Cabaret)
       if (isCabaret) {
         const colR = R * 0.52;
         b.parts.push(tagged("globes", lathe([{ r: colR, z: 0 }, { r: colR, z: collarH }], vec3(0, 0, domeZ + domeH), mainM, { segments: 32 })));
         const cRing = Array.from({ length: 33 }, (_, i) => ({ x: Math.sin((i / 32) * Math.PI * 2) * (colR + 3), y: Math.cos((i / 32) * Math.PI * 2) * (colR + 3) }));
-        b.parts.push(tagged("globes", { shape: "ribbon", path: cRing, h: collarH * 0.92, at: vec3(0, 0, domeZ + domeH + 4), pleatMm: 9, amplitudeMm: 3, material: mainM }));
+        // With the waves the collar's fringe is real fringe too (the photo's collar is all strands).
+        const collarLen = waves ? Math.round(collarH * 0.92) : collarH * 0.92;
+        const collarM: MaterialRef = waves ? { colour: spec.fringe?.colour ?? mainCol, kind: "lit", twoSided: true, pattern: { kind: "fringe", lengthMm: collarLen } } : mainM;
+        b.parts.push(tagged("globes", { shape: "ribbon", path: cRing, h: collarLen, at: vec3(0, 0, domeZ + domeH + 4), pleatMm: 9, amplitudeMm: 3, material: collarM }));
       }
       // Horizontal bands (Terra)
       if (spec.bands) {
@@ -2594,12 +2975,13 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         b.parts.push(tagged("frame", tubePart(prof.map((q) => vec3((q.r + 3) * Math.cos(a), (q.r + 3) * Math.sin(a), domeZ + q.z)), 4, vec3(0, 0, 0), pipeM, { radialSegments: 5, tubularSegments: 10 })));
       }
       const scPts: Vec3[] = [];
-      for (let i = 0; i <= nRibs * 6; i++) {
-        const a = (i / (nRibs * 6)) * Math.PI * 2;
-        const dip = Math.abs(Math.sin((i / (nRibs * 6)) * Math.PI * nRibs)) * 32;
+      const scN = waves ? waves.count * 10 : nRibs * 6;
+      for (let i = 0; i <= scN; i++) {
+        const a = (i / scN) * Math.PI * 2;
+        const dip = waves ? waveDip(a) : Math.abs(Math.sin((i / (nRibs * 6)) * Math.PI * nRibs)) * 32;
         scPts.push(vec3((R + 3) * Math.cos(a), (R + 3) * Math.sin(a), domeZ - dip));
       }
-      b.parts.push(tagged("frame", tubePart(scPts, 4.5, vec3(0, 0, 0), pipeM, { closed: true, radialSegments: 5, tubularSegments: 48 })));
+      b.parts.push(tagged("frame", tubePart(scPts, 4.5, vec3(0, 0, 0), pipeM, { closed: true, radialSegments: 5, tubularSegments: waves ? scN : 48 })));
       // Tassels at points (Riva, Rival)
       if (spec.scallop?.tassels) {
         const tm = clothMaterial(spec.scallop.tassels);
@@ -2621,6 +3003,10 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         const f2M: MaterialRef = { ...clothMaterial(spec.fringe2.colour ?? "#ede3cf"), twoSided: true };
         b.parts.push(tagged("globes", { shape: "ribbon", path: ring(R * 0.99), h: fringeH * 0.52, at: vec3(0, 0, fringeH * 0.48), pleatMm: 10, amplitudeMm: 4, material: f1M }));
         b.parts.push(tagged("globes", { shape: "ribbon", path: ring(R * 0.94), h: fringeH * 0.96, at: vec3(0, 0, 0), pleatMm: 10, amplitudeMm: 4, material: f2M }));
+      } else if (waves) {
+        const len = Math.round(fringeH - waves.depthMm);
+        const fM: MaterialRef = { colour: spec.fringe?.colour ?? mainCol, kind: "lit", twoSided: true, pattern: { kind: "fringe", lengthMm: len } };
+        b.parts.push(tagged("globes", { shape: "ribbon", path: ringFromX(R * 0.98), h: len, at: vec3(0, 0, waves.depthMm), pleatMm: 10, amplitudeMm: 4, scallop: waves, material: fM }));
       } else {
         b.parts.push(tagged("globes", { shape: "ribbon", path: ring(R * 0.98), h: fringeH, at: vec3(0, 0, 0), pleatMm: 10, amplitudeMm: 4, material: f1M }));
       }
@@ -2738,11 +3124,61 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         return b;
       }
       if (variant === "flat-crystal-bell") {
-        // 42962 CRYSTAL BELL — Flat top broad brass rim (NO conical tent above!) + dense warm-glowing amber crystal basket
+        // 42962 CRYSTAL BELL — Flat top broad brass rim (NO conical tent above!) + dense warm-glowing amber crystal basket.
+        // Wave 2 2026-12-28 (Ravid: "the texture: it is small glass stones"): the basket is SMALL GLASS STONES,
+        // not a shell — measured on the photo, 17 rows from the rim to the tip, 64 to a row, each a little
+        // cut-crystal block as tall as its row and as wide as its place on the ring (the strings converge to
+        // the tip, so the stones narrow with the bell), every row turned half a stone from the one above; a
+        // dark string up between every second column; behind them the warm glow of the lit basket.
         const rimZ = H * 0.88;
         b.parts.push(tagged("frame", cyl(R, H * 0.12, vec3(0, 0, rimZ), BRASS_M, R, 36)));
-        b.parts.push(tagged("crystal", lathe([{ r: R * 0.14, z: 0 }, { r: R * 0.65, z: H * 0.28 }, { r: R * 0.94, z: H * 0.68 }, { r: R * 0.98, z: rimZ }], vec3(0, 0, 0), { colour: "#ffe0a0", kind: "crystal", opacity: 0.78 }, { segments: 32, relief: { kind: "cut", count: 32, depthMm: 5 } })));
-        b.parts.push(tagged("bulb", sphere(R * 0.4, vec3(0, 0, H * 0.5), WARM_GLOW, 10)));
+        const bell = [{ r: R * 0.14, z: 0 }, { r: R * 0.65, z: H * 0.28 }, { r: R * 0.94, z: H * 0.68 }, { r: R * 0.98, z: rimZ }];
+        const bellR = (z: number) => {
+          let k = 1;
+          while (k < bell.length - 1 && bell[k].z < z) k++;
+          const t = clamp((z - bell[k - 1].z) / (bell[k].z - bell[k - 1].z), 0, 1);
+          return bell[k - 1].r + (bell[k].r - bell[k - 1].r) * t;
+        };
+        // Inside, BULBS — no glowing basket (Wave 2e, Ravid: "it needs to be a bit see-through; the 'yellow' inside
+        // is from the bulbs"): the bell is open space, lit by a ring of five warm globe bulbs hung from the rim and
+        // one lower in the middle, the bright points the photo shows through the crystal.
+        for (let i = 0; i < 5; i++) {
+          const p = polar(R * 0.42, i * 72 + 18);
+          addEdisonBulb(b, p.x, p.y, rimZ, 30, BRASS_M, true);
+        }
+        addEdisonBulb(b, 0, 0, rimZ - 110, 32, BRASS_M, true);
+        b.parts.push(tagged("frame", cyl(4, 110, vec3(0, 0, rimZ - 110), BRASS_M, 4, 8)));
+        // The stones are CLEAR CUT CRYSTAL BEADS (Wave 2c/2d, Ravid: "almost — more like Swarovski"; flat boxes
+        // read as white tiles, the 0.7 bead sheet as milky pearls): many small six-segment beads, packed round each
+        // row and every row turned half a bead, in this product's own CLEAR crystal — the approved 178/179 balls'
+        // (lamps.ts wall-swarovski-lattice): crystalMaterial at 0.4, under SEE_THROUGH, so a product's own room
+        // draws it as physical glass and the warm core shows through. Never the shared CRYSTAL_M object.
+        // Wave 2e: clearer still (0.3, physical glass with no cloud at all) and a gap round every bead, so the eye
+        // goes INTO the bell to the bulbs.
+        const stoneM: MaterialRef = { ...crystalMaterial(), opacity: 0.3 };
+        const perRow = 64; // the strings' spacing (two columns of the old stones to a string)
+        const rowsN = 24;
+        const z0 = H * 0.03;
+        const pitch = (rimZ - z0) / rowsN;
+        const beadR = pitch * 0.42;
+        for (let row = 0; row < rowsN; row++) {
+          const z = z0 + (row + 0.5) * pitch;
+          const rr = bellR(z);
+          const n = Math.min(96, Math.floor((2 * Math.PI * rr) / (beadR * 2.4)));
+          if (n < 6) continue;
+          for (let i = 0; i < n; i++) {
+            const p = polar(rr - 1, ((i + (row % 2) * 0.5) * 360) / n);
+            b.parts.push(tagged("crystal", { shape: "sphere", r: beadR, at: vec3(p.x, p.y, z), segments: 6, material: stoneM }));
+          }
+        }
+        for (let i = 0; i < perRow / 2; i++) {
+          const deg = ((i * 2 + 0.75) * 360) / perRow;
+          const pts = bell.map((q) => {
+            const p = polar(q.r + 2, deg);
+            return vec3(p.x, p.y, q.z);
+          });
+          b.parts.push(tagged("frame", tubePart(pts, 1.2, vec3(0, 0, 0), metalMaterial("#5a4630"), { radialSegments: 4, tubularSegments: 12 })));
+        }
         b.emitters.push({ at: vec3(0, 0, H * 0.5), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.2 });
         addChain(b, H, ctx.chainMm, BRASS_M, 6);
         return b;
@@ -2926,13 +3362,25 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         const cylR = R * 0.58;
         const onionH = H * 0.44;
         const cylH = H * 0.54;
+        // Wave 2 2026-12-28 (Ravid: "you missed the closed brown ring"): the photo closes the onion's foot
+        // with a brown rattan ring a little wider than the cylinder (0.56 of the width's half, read off
+        // the photo); every hoop ends on it. Second try (Ravid: "the bottom ring should be outside"): the ring
+        // is a flat brown band 18 mm high, 0.52–0.57 of the half-width, OUTSIDE the hoops, which come down
+        // inside it and end on its top edge at 0.53 (read off the photo).
+        const footR = R * 0.53;
+        const footZ = 18;
         for (let i = 0; i < 42; i++) {
           const a = rad(i * (360 / 42));
           const ca = Math.cos(a);
           const sa = Math.sin(a);
           b.parts.push(tagged("globes", cyl(3.5, cylH, vec3(cylR * ca, cylR * sa, onionH), strawM, 3.5, 6)));
           // Bowed onion hoop below
-          b.parts.push(tagged("globes", tubePart([vec3(cylR * ca, cylR * sa, onionH), vec3(R * ca, R * sa, onionH * 0.52), vec3(cylR * 0.92 * ca, cylR * 0.92 * sa, 4)], 3.8, vec3(0, 0, 0), strawM, { radialSegments: 5, tubularSegments: 10 })));
+          b.parts.push(tagged("globes", tubePart([vec3(cylR * ca, cylR * sa, onionH), vec3(R * ca, R * sa, onionH * 0.52), vec3(footR * ca, footR * sa, footZ)], 3.8, vec3(0, 0, 0), strawM, { radialSegments: 5, tubularSegments: 10 })));
+        }
+        {
+          const ro = R * 0.57;
+          const ri = R * 0.52;
+          b.parts.push(tagged("frame", lathe([{ r: ri, z: 0 }, { r: ro, z: 0 }, { r: ro, z: footZ }, { r: ri, z: footZ }, { r: ri, z: 0 }], vec3(0, 0, 0), { ...darkRimM, twoSided: true }, { segments: 48 })));
         }
         b.parts.push(tagged("frame", torus(cylR, 9, vec3(0, 0, onionH), darkRimM, { segments: 32 })));
         b.parts.push(tagged("frame", torus(cylR, 8, vec3(0, 0, onionH + cylH), darkRimM, { segments: 32 })));
@@ -2941,12 +3389,14 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         return b;
       }
       if (variant === "strip-bell") {
-        // 38261 STRIP BELL — 4-part vertical stick lantern: flared collar (55%), narrow cyl (35%), wide short drum (100%), inverted cone narrowing to 50% bottom ring
+        // 38261 STRIP BELL — 4-part vertical stick lantern: a collar flaring OUT going down from a top ring as narrow as
+        // the cylinder (a little roof — Ravid, SRV1 2026-12-27: "the top part is flipped"), narrow cyl, wide short drum
+        // (100%), inverted cone narrowing to 50% bottom ring
         const parts4: [number, number, number, number][] = [
           [R * 0.5, R, 0, H * 0.34],
           [R, R, H * 0.34, H * 0.54],
           [R * 0.38, R * 0.38, H * 0.54, H * 0.78],
-          [R * 0.38, R * 0.56, H * 0.78, H * 0.98],
+          [R * 0.56, R * 0.38, H * 0.78, H * 0.98],
         ];
         for (const [r0, r1, z0, z1] of parts4) {
           b.parts.push(tagged("frame", torus(r0, 6, vec3(0, 0, z0), darkRimM, { segments: 32 })));
@@ -2993,17 +3443,77 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
           b.parts.push(tagged("globes", rod(vec3(crownR * Math.cos(a0), crownR * Math.sin(a0), brimZ), vec3(crownR * 0.58 * Math.cos(a1), crownR * 0.58 * Math.sin(a1), H), 3, strawM, 5)));
           b.parts.push(tagged("globes", rod(vec3(crownR * Math.cos(a1), crownR * Math.sin(a1), brimZ), vec3(crownR * 0.58 * Math.cos(a0), crownR * 0.58 * Math.sin(a0), H), 3, strawM, 5)));
         }
-        addEdisonBulb(b, 0, 0, brimZ + 18, 44, BLACK_M, true);
+        // Wave 2 2026-12-28 (Ravid: "put the bulb more inside"): the globe up in the crown, its centre half
+        // its radius over the brim, so only its lower quarter shows under the brim as in the photo
+        // (addEdisonBulb hangs the globe's centre sockH + 0.88·br under the socket's top).
+        const bulbR = 44;
+        addEdisonBulb(b, 0, 0, brimZ + bulbR * 0.5 + clamp(bulbR * 0.95, 22, 48) + bulbR * 0.88, bulbR, BLACK_M, true);
         addChain(b, H, ctx.chainMm, BLACK_M, 3);
         return b;
       }
       if (variant === "ratten-ball") {
         // 38258 RATTEN BALL — Near-round pale straw bird's-nest chaotic tangle of rattan strands on black cord
+        // Wave 1b 2026-12-28, Ravid's own words: dried rattan or coarse twine — dry, fibrous, matte, raw and
+        // rough, small flaws and stray ends; strands wrapping RANDOMLY ROUND the sphere, overlapping at every
+        // angle, a bird's nest or a tangled globe, never a grid or a basket; uneven gaps — irregular triangles
+        // and polygons — that let the light straight through. So: a hundred and ten long thin strands, each a
+        // third to three quarters of the way round, its plane drifting as it goes so no two follow one circle, its run
+        // wavering in and out of the shell; in four straw tones, a dry cane's grain along each (texture
+        // "wood"); some ends lifting off the ball, and here and there a short stray end sticking out.
+        // Seeded, so the ball is the same every time; one copy to the shell pass.
         const sr = Math.min(R, H * 0.48);
         const cz = sr;
-        const paleStraw = materialRefOf("rattan", "#d8c7a4");
-        for (let i = 0; i < 22; i++) {
-          b.parts.push(tagged("globes", torus(sr * (0.94 + (i % 3) * 0.03), 4.5, vec3(0, 0, cz), paleStraw, { segments: 28, tiltDeg: ((i * 47) % 160) - 80, rotDeg: (i * 73) % 180 })));
+        const canes: MaterialRef[] = ["#cfb07a", "#c2a068", "#dcc492", "#b38f58"].map((c) => ({ colour: c, kind: "matte", texture: "wood" }));
+        let seed = 38258;
+        const rnd = () => {
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+          return seed / 4294967296;
+        };
+        type V = [number, number, number];
+        const unit = (x: number, y: number, z: number): V => {
+          const l = Math.hypot(x, y, z) || 1;
+          return [x / l, y / l, z / l];
+        };
+        const onSphere = (): V => {
+          const z0 = rnd() * 2 - 1;
+          const t0 = rnd() * Math.PI * 2;
+          const s0 = Math.sqrt(1 - z0 * z0);
+          return [s0 * Math.cos(t0), s0 * Math.sin(t0), z0];
+        };
+        const STEP = rad(8);
+        for (let i = 0; i < 110; i++) {
+          const u = onSphere();
+          // A direction across u: any vector, less its share along u; n, square to both, is the plane's own.
+          const q = onSphere();
+          const d = q[0] * u[0] + q[1] * u[1] + q[2] * u[2];
+          const v = unit(q[0] - d * u[0], q[1] - d * u[1], q[2] - d * u[2]);
+          const n: V = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+          const span = rad(110 + rnd() * 160);
+          const drift = (rnd() - 0.5) * 0.7;
+          const wave = { k: 2 + rnd() * 3, ph: rnd() * Math.PI * 2, amp: 0.02 + rnd() * 0.025 };
+          const shell = sr * (0.9 + rnd() * 0.1);
+          const lift = [rnd() < 0.3 ? 0.05 + rnd() * 0.06 : 0, rnd() < 0.3 ? 0.05 + rnd() * 0.06 : 0];
+          const steps = Math.max(8, Math.ceil(span / STEP));
+          const pts = Array.from({ length: steps + 1 }, (_, k) => {
+            const t = k / steps;
+            const a = span * t;
+            const tilt = drift * (t - 0.5) * 2;
+            const dir = unit(u[0] * Math.cos(a) + v[0] * Math.sin(a) + n[0] * tilt, u[1] * Math.cos(a) + v[1] * Math.sin(a) + n[1] * tilt, u[2] * Math.cos(a) + v[2] * Math.sin(a) + n[2] * tilt);
+            const end = Math.max(0, 1 - t / 0.12) * lift[0] + Math.max(0, 1 - (1 - t) / 0.12) * lift[1];
+            const r = shell * (1 + wave.amp * Math.sin(t * wave.k * Math.PI * 2 + wave.ph) + end);
+            return vec3(dir[0] * r, dir[1] * r, dir[2] * r);
+          });
+          const cane = canes[Math.floor(rnd() * canes.length)];
+          b.parts.push({ ...tagged("globes", tubePart(pts, 1.6 + rnd() * 1.2, vec3(0, 0, cz), cane, { radialSegments: 5, tubularSegments: steps * 2 })), copy: 0 });
+          // A stray end: a short thin split of the cane, carrying on past its end and out off the ball.
+          if (rnd() < 0.35) {
+            const [p0, p1] = [pts[steps - 1], pts[steps]];
+            const along = unit(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z);
+            const out = unit(p1.x, p1.y, p1.z);
+            const len = 15 + rnd() * 25;
+            const tip = vec3(p1.x + (along[0] * 0.7 + out[0] * 0.5) * len, p1.y + (along[1] * 0.7 + out[1] * 0.5) * len, p1.z + (along[2] * 0.7 + out[2] * 0.5) * len);
+            b.parts.push({ ...tagged("globes", tubePart([p1, tip], 0.9 + rnd() * 0.6, vec3(0, 0, cz), cane, { radialSegments: 4, tubularSegments: 2 })), copy: 0 });
+          }
         }
         addEdisonBulb(b, 0, 0, cz + sr * 0.4, 38, BLACK_M, true);
         addChain(b, cz + sr, ctx.chainMm, BLACK_M, 3);
@@ -3144,16 +3654,38 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         const p = polar(R, i * 60);
         b.parts.push(tagged("chain", rod(vec3(0, 0, H - 20), vec3(p.x, p.y, topZ), 2.5, BLACK_M, 5)));
       }
+      // CALMA (46345 שמנת, 46342 בז׳ — variant "calma"; Ravid, SRV1 2026-12-27: "the texture should be fringes,
+      // and the bottom ring looks thinner"; wave 1 2026-12-28, second try: "might need to develop how to draw
+      // פרנזים better" / "you don't draw the פרנזים correctly"): the tiers as wide as the photos' (the top's
+      // full width, the middle 0.74 of it, the bottom half), each hung from a hoop in the cord's own colour,
+      // and every tier REAL FRINGE — a curtain of fine strands (FringePattern), its hem ragged strand by
+      // strand. Wave 1b (Ravid: "better, it needs to be more see-through + the bulb inside"): ONE sheer
+      // curtain a tier, glowing as a lit shade does, and a bulb hanging inside each of the two upper tiers
+      // on a cord from the plate, seen through the strands as in the photos. The other rope-fringe rows are
+      // as they were.
+      const calma = variant === "calma";
       const tiers3: [number, number, number][] = [
         [R, topZ - H * 0.36, H * 0.36],
-        [R * 0.84, topZ - H * 0.64, H * 0.36],
-        [R * 0.68, 0, H * 0.36],
+        [R * (calma ? 0.74 : 0.84), topZ - H * 0.64, H * 0.36],
+        [R * (calma ? 0.52 : 0.68), 0, H * 0.36],
       ];
-      for (const [tr, tz, th] of tiers3) {
-        b.parts.push(tagged("frame", torus(tr, 5, vec3(0, 0, tz + th), BLACK_M, { segments: 36 })));
-        b.parts.push(tagged("globes", { shape: "ribbon", path: ring(tr), h: th, at: vec3(0, 0, tz), pleatMm: 9, amplitudeMm: 4.5, material: ropeM }));
+      for (const [i, [tr, tz, th]] of tiers3.entries()) {
+        b.parts.push(tagged("frame", torus(tr, 5, vec3(0, 0, tz + th), calma ? ropeM : BLACK_M, { segments: 36 })));
+        if (!calma) {
+          b.parts.push(tagged("globes", { shape: "ribbon", path: ring(tr), h: th, at: vec3(0, 0, tz), pleatMm: 9, amplitudeMm: 4.5, material: ropeM }));
+          continue;
+        }
+        const len = Math.round(th);
+        // Wave 1d ("less see-through"): a full curtain; the two upper tiers' bulbs (at half their height) glow through.
+        const sheer: MaterialRef = { colour: fringeCol, kind: "lit", twoSided: true, pattern: { kind: "fringe", lengthMm: len, ...(i < 2 ? { glowAtMm: Math.round(th * 0.5) } : {}) } };
+        b.parts.push(tagged("globes", { shape: "ribbon", path: ring(tr), h: len, at: vec3(0, 0, tz + th - len), pleatMm: 9, amplitudeMm: 4.5, material: sheer }));
       }
-      b.parts.push(tagged("bulb", sphere(R * 0.26, vec3(0, 0, H * 0.45), WARM_GLOW, 10)));
+      if (calma) {
+        const bulbR = clamp(R * 0.09, 32, 55);
+        const bulbZ = tiers3.slice(0, 2).map(([, tz, th]) => tz + th * 0.5);
+        b.parts.push(tagged("chain", rod(vec3(0, 0, H - 22), vec3(0, 0, bulbZ[1] + bulbR), 2, BLACK_M, 5)));
+        for (const z of bulbZ) b.parts.push(tagged("bulb", sphere(bulbR, vec3(0, 0, z), WARM_GLOW, 12)));
+      } else b.parts.push(tagged("bulb", sphere(R * 0.26, vec3(0, 0, H * 0.45), WARM_GLOW, 10)));
       b.emitters.push({ at: vec3(0, 0, H * 0.45), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.1 });
       addChain(b, H, ctx.chainMm, BLACK_M, 5);
       return b;
@@ -3281,6 +3813,33 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
     case "glass-chimney": {
       // Sculpted clear-glass chimneys & oversized LED filament bulbs:
       // martin (15791), neo-2bulb (15794), hilton-rings (34946), whisky-decanter (17236), giant-bulb (34919/34918)
+      if (variant === "coal-pear") {
+        // 34919 COAL — Wave 2 2026-12-28 (Ravid: "the shape is off"), traced from the photo: a smooth PEAR,
+        // not six straight facets — a long narrow neck under the cap swelling slowly, then fast, to its
+        // widest a third of the way up, and a full round bottom. The glass 1.48× as tall as it is wide;
+        // a black cap over a brass collar, the cord above. 2 rows of vertical LED filaments round a stem.
+        const amberGlass: MaterialRef = { colour: "#e8b45c", kind: "glass", opacity: 0.34 };
+        const PEAR: [number, number][] = [
+          [0.04, 0], [0.26, 0.02], [0.48, 0.05], [0.7, 0.1], [0.86, 0.17], [0.96, 0.24], [1, 0.32], [0.97, 0.4], [0.9, 0.47], [0.78, 0.53], [0.64, 0.6], [0.47, 0.68], [0.36, 0.75], [0.3, 0.83], [0.25, 0.92], [0.24, 1],
+        ];
+        const capH = R * 0.36;
+        const bulbH = Math.min(H - capH, R * 2.96);
+        addBulb(b, { at: vec3(0, 0, 0), topZ: bulbH, shape: "edison", radiusMm: R, heightMm: bulbH, filament: "cage", today: { envelope: tagged("globes", lathe(PEAR.map(([r, z]) => ({ r: r * R, z: z * bulbH })), vec3(0, 0, 0), amberGlass, { segments: 48 })) } });
+        b.parts.push(tagged("frame", cyl(R * 0.23, capH * 0.6, vec3(0, 0, bulbH - 6), BRASS_M, R * 0.22, 24)));
+        b.parts.push(tagged("frame", cyl(R * 0.21, capH * 0.46, vec3(0, 0, bulbH - 6 + capH * 0.6), BLACK_M, R * 0.19, 24)));
+        const capTop = bulbH - 6 + capH * 1.06;
+        if (H > capTop) b.parts.push(tagged("chain", cyl(3, H - capTop, vec3(0, 0, capTop), BLACK_M, 3, 6)));
+        b.parts.push(tagged("bulb", cyl(4, bulbH * 0.7, vec3(0, 0, bulbH * 0.12), CLEAR_GLASS, 4, 8)));
+        for (const zf of [0.14, 0.4]) {
+          for (let i = 0; i < 6; i++) {
+            const p = polar(R * 0.23, i * 60);
+            b.parts.push(tagged("bulb", cyl(2.6, bulbH * 0.21, vec3(p.x, p.y, bulbH * zf), FILAMENT, 2.6, 5)));
+          }
+        }
+        b.emitters.push({ at: vec3(0, 0, bulbH * 0.4), radiusMm: R * 1.4, colour: ENVELOPE.bulb, strength: 1.2 });
+        addChain(b, H, ctx.chainMm, BLACK_M, 3);
+        return b;
+      }
       if (variant === "giant-bulb") {
         // 34919 COAL / 34918 MEGA — Oversized bare honey-tinted pear LED filament bulb with 2 stacked rows of bright glowing vertical LED filaments on black cord (NO canopy/cage!)
         const amberGlass: MaterialRef = { colour: "#e8b45c", kind: "glass", opacity: 0.34 };
@@ -3317,9 +3876,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       }
       if (variant === "whisky-decanter") {
         // 17236 — Tall water-clear cut-crystal whisky decanter with diamond/hobnail cuts + gold socket + braided brown cord
-        const decProf = [{ r: R * 0.78, z: 0 }, { r: R, z: H * 0.12 }, { r: R * 0.96, z: H * 0.54 }, { r: R * 0.36, z: H * 0.68 }, { r: R * 0.34, z: H * 0.94 }, { r: R * 0.46, z: H }];
-        b.parts.push(tagged("globes", lathe(decProf, vec3(0, 0, 0), CRYSTAL, { segments: 24, relief: { kind: "cut", count: 16, depthMm: 4 } })));
-        addEdisonBulb(b, 0, 0, H * 0.74, clamp(R * 0.45, 20, 32), GOLD_M, false);
+        whiskyBottle(b, R, H, ctx.resolved?.variant?.name ?? "");
         addChain(b, H, ctx.chainMm, BRONZE_M, 3.5);
         return b;
       }
@@ -3426,19 +3983,18 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       const isQuattro = variant === "quattro" || (ctx.count ?? 3) >= 4;
       const warmCream: MaterialRef = { colour: "#faecd4", kind: "lit" };
       const canopyZ = H - 22;
+      if (!isQuattro) {
+        trioOfTiltedShades(b, R, H, canopyZ, warmCream);
+        addChain(b, H, ctx.chainMm, BLACK_M, 4);
+        return b;
+      }
       b.parts.push(tagged("crown", cyl(R * 0.28, 22, vec3(0, 0, canopyZ), BLACK_M, R * 0.28, 20)));
-      const specs: [number, number, number, number, number][] = isQuattro
-        ? [
-            [-R * 0.38, -R * 0.18, H * 0.18, R * 0.42, H * 0.56],
-            [R * 0.34, -R * 0.24, H * 0.04, R * 0.46, H * 0.62],
-            [-R * 0.22, R * 0.32, H * 0.28, R * 0.38, H * 0.5],
-            [R * 0.28, R * 0.26, H * 0.14, R * 0.4, H * 0.54],
-          ]
-        : [
-            [-R * 0.42, 0, H * 0.2, R * 0.42, H * 0.54],
-            [0, R * 0.08, 0, R * 0.5, H * 0.64],
-            [R * 0.42, -R * 0.06, H * 0.22, R * 0.42, H * 0.52],
-          ];
+      const specs: [number, number, number, number, number][] = [
+        [-R * 0.38, -R * 0.18, H * 0.18, R * 0.42, H * 0.56],
+        [R * 0.34, -R * 0.24, H * 0.04, R * 0.46, H * 0.62],
+        [-R * 0.22, R * 0.32, H * 0.28, R * 0.38, H * 0.5],
+        [R * 0.28, R * 0.26, H * 0.14, R * 0.4, H * 0.54],
+      ];
       for (const [cx, cy, cz, sr, sh] of specs) {
         // Steep cone (top ~50% of bottom)
         b.parts.push(tagged("globes", lathe([{ r: sr, z: 0 }, { r: sr * 0.5, z: sh }], vec3(cx, cy, cz), warmCream, { segments: 32 })));
@@ -3486,4 +4042,396 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
     default:
       return null;
   }
+}
+
+// ── Fix wave 1 of 2026-12-28 (Ravid's review notes, F3: counts, heights and layout) ──────────────────
+
+/** 17236 בקבוק ויסקי's three bottles (Ravid's W1 answer, 2026-12-28: option b, "those are 3 different
+ *  shapes"): one bottle per piece, its SHADE the bottle the designer picks — the supplier's photograph
+ *  labels them A, B, C with their sizes, and the row's look names them "קנקן עגול, מרובע, טיפה". Each
+ *  traced off that photograph, in cm (radius, height from its foot), at the row's 13 × 25 cm scaled
+ *  to the piece's own size; its top always at the cord, so a shorter bottle hangs as high:
+ *  - "טיפה" (A, 13 × 21): a bell carafe, widest just above its foot, drawn in to a long narrow neck
+ *    and a flared lip;
+ *  - "מרובע" (B, 10 wide): a SQUARE bottle, a cut-crystal box to three quarters of its height
+ *    (`squareCutBody`), a domed shoulder, a short neck and lip, its socket hanging into mid-body. The photograph's figure says 25 cm tall, its own outline 2 : 1 — traced as drawn,
+ *    20 cm;
+ *  - "קנקן עגול" (C, 10 × 20): a round decanter, a straight drum to half its height, a rounded shoulder,
+ *    a ringed neck and lip.
+ *  Any other shade name (the row's old שקוף) is the טיפה. All three in the same cut crystal, a gold
+ *  socket inside at the neck. */
+const WHISKY_BOTTLES: Record<"drop" | "square" | "round", { body: [number, number][]; neckZ: number; square?: { side: number; h: number } }> = {
+  drop: { body: [[5.6, 0], [6.3, 0.8], [6.5, 2.5], [6.2, 4.5], [5.2, 6.5], [3.6, 8.5], [2.3, 10.3], [1.7, 12.5], [1.6, 17], [1.9, 19.5], [2.5, 20.6], [2.4, 21]], neckZ: 10.3 },
+  // The square one's socket hangs from its shoulder (15 cm) into the middle of the box, as photographed.
+  square: { body: [[5, 15], [4.4, 16.6], [2.8, 18], [1.8, 18.7], [1.8, 19.5], [2.3, 19.8], [2.2, 20.2]], neckZ: 15, square: { side: 10, h: 15 } },
+  round: { body: [[4.7, 0], [5, 0.6], [5, 9], [4.8, 10.5], [4, 12], [2.6, 13.4], [1.8, 14.2], [1.6, 15.5], [2, 16.5], [1.6, 17.5], [1.7, 19], [2.3, 19.6], [2.2, 20]], neckZ: 13.4 },
+};
+
+/** Which of the three bottles a shade is, by its name. */
+const whiskyBottleOf = (shade: string): keyof typeof WHISKY_BOTTLES => (shade.includes("מרובע") ? "square" : shade.includes("עגול") ? "round" : "drop");
+
+function whiskyBottle(b: ItemBuild, R: number, H: number, shade: string): void {
+  const bottle = WHISKY_BOTTLES[whiskyBottleOf(shade)];
+  // The row is 13 cm across and 25 cm tall: a cm of the photograph is R / 6.5 mm across, H / 25 mm up.
+  const kx = R / 6.5;
+  const kz = H / 25;
+  const top = bottle.body[bottle.body.length - 1][1];
+  const z0 = H - top * kz;
+  const cut = { kind: "cut" as const, count: 16, depthMm: 4 };
+  if (bottle.square) {
+    const side = bottle.square.side * kx;
+    squareCutBody(b, side, bottle.square.h * kz, z0, bottle.body[0][0] * kx);
+  }
+  b.parts.push(tagged("globes", lathe(bottle.body.map(([r, z]) => ({ r: r * kx, z: z * kz })), vec3(0, 0, z0), CRYSTAL, { segments: 24, relief: cut })));
+  addEdisonBulb(b, 0, 0, z0 + (bottle.neckZ + 2) * kz, clamp(R * 0.45, 20, 32), GOLD_M, false);
+}
+
+/** The square whisky bottle's body (17236 מרובע, photograph B): four faces of cut crystal, `side` square
+ *  and `h` tall from `z0`, its corners chamfered. Each face as photographed: a band of diamond cuts
+ *  round the foot (its lowest 0.3), a FAN of 13 cut rays opening from just above the foot's middle over
+ *  150° and up to 0.62 of the box, and plain glass above it; then a top closing the square onto the
+ *  shoulder's round foot (`shoulderR`); open underneath, as the round bottles' lathes are. A box cannot be
+ *  cut (its flat faces read milky-white in the room, W1d), so each face is a sheet whose points are
+ *  pressed in and out. A sheet is drawn from both its faces, so the far wall's inside shows through the
+ *  near one: each is half as opaque as the round bottles' one-sided crystal, so the two read as one. */
+function squareCutBody(b: ItemBuild, side: number, h: number, z0: number, shoulderR: number): void {
+  const half = side / 2;
+  const chamfer = Math.min(6, half * 0.12);
+  const depth = 4;
+  const cell = 12;
+  const across = 36;
+  const rowsN = Math.max(12, Math.round(h / 3));
+  const fanZ = h * 0.12;
+  const fanR = h * 0.62;
+  const fanHalf = rad(75);
+  const rays = 13;
+  const frac = (v: number) => v - Math.floor(v);
+  /** How far a face's point (s across from its middle, z up from the foot) is pressed out, mm. */
+  const press = (sx: number, z: number): number => {
+    const edge = Math.min(1, Math.max(0, (half - chamfer - Math.abs(sx)) / 6));
+    let d = 0;
+    if (z < h * 0.3) {
+      const u = sx / cell;
+      const v = z / cell;
+      const a = frac(u + v) - 0.5;
+      const c = frac(u - v) - 0.5;
+      d = depth * (1 - 2 * Math.max(Math.abs(a), Math.abs(c)));
+    }
+    const dz = z - fanZ;
+    const rr = Math.hypot(sx, dz);
+    const th = Math.atan2(sx, dz);
+    if (dz > 0 && rr < fanR && Math.abs(th) < fanHalf) {
+      const t = ((th + fanHalf) / (2 * fanHalf)) * rays;
+      const fade = Math.min(1, rr / 10) * Math.min(1, (fanR - rr) / 12);
+      d = Math.max(d * (1 - fade), depth * (1 - 2 * Math.abs(frac(t) - 0.5)) * fade);
+    }
+    return d * edge;
+  };
+  // One ring of the four faces at height z, pressed: face k's outward normal at 90k°, its points from
+  // its right corner's chamfer to its left's; the ring closes on its first point.
+  const ring = (z: number, pressed = true): Vec3[] => {
+    const pts: Vec3[] = [];
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2;
+      const nx = Math.cos(a);
+      const ny = Math.sin(a);
+      for (let i = 0; i < across; i++) {
+        const sx = -(half - chamfer) + ((2 * (half - chamfer)) * i) / (across - 1);
+        const out = half + (pressed ? press(sx, z) : 0);
+        pts.push(vec3(nx * out - ny * sx, ny * out + nx * sx, z0 + z));
+      }
+    }
+    pts.push(pts[0]);
+    return pts;
+  };
+  const glass: MaterialRef = { ...CRYSTAL, opacity: 1 - Math.sqrt(1 - (CRYSTAL.opacity ?? 0.78)) };
+  const rows = Array.from({ length: rowsN + 1 }, (_, j) => ring((h * j) / rowsN));
+  b.parts.push(tagged("globes", { shape: "sheet", rows, at: vec3(0, 0, 0), material: glass }));
+  // Its top, from the square's rim to the shoulder's round foot.
+  const rim = ring(h, false);
+  const onCircle = rim.map((q) => {
+    const r = Math.hypot(q.x, q.y) || 1;
+    return vec3((q.x / r) * shoulderR, (q.y / r) * shoulderR, q.z);
+  });
+  b.parts.push(tagged("globes", { shape: "sheet", rows: [rim, onCircle], at: vec3(0, 0, 0), material: glass }));
+}
+
+/** 16909 אשכול אהילי בד טריו — Ravid's W1 notes (2026-12-28): "should be 3 together but not in each other
+ *  — it is with angle", then "make them touch but not collide". Three tapered cloth shades in a triangle
+ *  round the cord, each hung from its top and LEANING OUT of the cluster as the photograph's side shades
+ *  splay; the front one (+y) hangs a little lower. They TOUCH: each shade's distance from the cord is
+ *  solved (`trioTouching`) so that the two back shades meet each other and the front one meets both,
+ *  TRIO_CLEAR_MM apart at the closest, so their wire rims (2 + 3 mm proud) meet and the cloth never
+ *  passes through. A lathe cannot lean, so each shade is a sheet: a cone's rows of points turned about
+ *  its top. */
+function trioOfTiltedShades(b: ItemBuild, R: number, H: number, canopyZ: number, mat: MaterialRef): void {
+  const sr = R * 0.37;
+  const topR = sr * 0.72;
+  const sh = H * 0.72;
+  const lean = rad(11);
+  const shadeM: MaterialRef = { ...mat, twoSided: true };
+  b.parts.push(tagged("crown", cyl(R * 0.16, 22, vec3(0, 0, canopyZ), BLACK_M, R * 0.16, 20)));
+  const cone = { sr, topR, sh, lean };
+  const front = { deg: 90, lift: 0 };
+  const back = { deg: 210, lift: H * 0.12 };
+  const back2 = { deg: 330, lift: H * 0.12 };
+  // The two back shades meet each other, then the front one meets them.
+  const rhoBack = trioTouching(cone, (rho) => [{ ...back, rho }, { ...back2, rho }], R * 2);
+  const rhoFront = trioTouching(cone, (rho) => [{ ...front, rho }, { ...back, rho: rhoBack }], R * 2);
+  const shades = [{ ...front, rho: rhoFront }, { ...back, rho: rhoBack }, { ...back2, rho: rhoBack }];
+  const uN = 40;
+  const vN = 6;
+  for (const s of shades) {
+    const place = trioPlace(cone, s);
+    const ring = (t: number, grow = 0): Vec3[] => Array.from({ length: uN + 1 }, (_, u) => place(sr + (topR - sr) * t + grow, (u / uN) * Math.PI * 2, -sh * (1 - t)));
+    const rows = Array.from({ length: vN + 1 }, (_, v) => ring(v / vN));
+    b.parts.push(tagged("globes", { shape: "sheet", rows, at: vec3(0, 0, 0), material: shadeM }));
+    // Its two wire rims, white as the shade's piping
+    for (const t of [0, 1]) b.parts.push(tagged("frame", tubePart(ring(t, 2).slice(0, uN), 3, vec3(0, 0, 0), WHITE_M, { closed: true, radialSegments: 5, tubularSegments: uN })));
+    b.parts.push(tagged("chain", rod(place(0, 0, 0), vec3(0, 0, canopyZ), 2.5, BLACK_M, 5)));
+    b.emitters.push({ at: place(0, 0, -sh * 0.45), radiusMm: sr * 1.1, colour: ENVELOPE.bulb, strength: 0.75 });
+  }
+}
+
+/** How far apart two of the trio's shades stand at their closest, mm: their cloth never closer, so the
+ *  rims (2 mm out, 3 mm thick) meet rather than pass. */
+const TRIO_CLEAR_MM = 6;
+
+type TrioCone = { sr: number; topR: number; sh: number; lean: number };
+type TrioShade = { deg: number; lift: number; rho: number };
+
+/** A point of a trio shade (radius r at angle phi, dz below its top) as it hangs: its top `rho` out from
+ *  the cord toward `deg` and `lift` + its height up, the cone leant out about its top. */
+function trioPlace(c: TrioCone, s: TrioShade): (r: number, phi: number, dz: number) => Vec3 {
+  const ux = Math.cos(rad(s.deg));
+  const uy = Math.sin(rad(s.deg));
+  const top = vec3(s.rho * ux, s.rho * uy, s.lift + c.sh);
+  return (r, phi, dz) => {
+    const lx = r * Math.cos(phi);
+    const ly = r * Math.sin(phi);
+    const pr = lx * ux + ly * uy;
+    const pt = -lx * uy + ly * ux;
+    const pr2 = pr * Math.cos(c.lean) - dz * Math.sin(c.lean);
+    const pz2 = pr * Math.sin(c.lean) + dz * Math.cos(c.lean);
+    return vec3(top.x + pr2 * ux - pt * uy, top.y + pr2 * uy + pt * ux, top.z + pz2);
+  };
+}
+
+/** How far a world point stands OUTSIDE a trio shade's cone, mm, measured across its axis (negative
+ *  inside); null above its top or below its foot. */
+function trioOutside(c: TrioCone, s: TrioShade, q: Vec3): number | null {
+  const ux = Math.cos(rad(s.deg));
+  const uy = Math.sin(rad(s.deg));
+  const dx = q.x - s.rho * ux;
+  const dy = q.y - s.rho * uy;
+  const dz0 = q.z - (s.lift + c.sh);
+  const pr2 = dx * ux + dy * uy;
+  const pt = -dx * uy + dy * ux;
+  // Undo the lean (a turn by −lean in the radial–vertical plane).
+  const pr = pr2 * Math.cos(c.lean) + dz0 * Math.sin(c.lean);
+  const dz = -pr2 * Math.sin(c.lean) + dz0 * Math.cos(c.lean);
+  if (dz > 0 || dz < -c.sh) return null;
+  const t = 1 + dz / c.sh;
+  return Math.hypot(pr, pt) - (c.sr + (c.topR - c.sr) * t);
+}
+
+/** The smallest distance from the cord (mm, up to `most`) at which `pair(rho)`'s two shades stand
+ *  TRIO_CLEAR_MM apart or more at their closest: no point of either within that of the other's cone. */
+function trioTouching(c: TrioCone, pair: (rho: number) => [TrioShade, TrioShade], most: number): number {
+  const clear = (rho: number): boolean => {
+    const [a, b] = pair(rho);
+    for (const [x, y] of [[a, b], [b, a]] as const) {
+      const place = trioPlace(c, x);
+      for (let v = 0; v <= 24; v++) {
+        const t = v / 24;
+        const r = c.sr + (c.topR - c.sr) * t;
+        for (let u = 0; u < 72; u++) {
+          const d = trioOutside(c, y, place(r, (u / 72) * Math.PI * 2, -c.sh * (1 - t)));
+          if (d !== null && d < TRIO_CLEAR_MM) return false;
+        }
+      }
+    }
+    return true;
+  };
+  let lo = 0;
+  let hi = most;
+  for (let i = 0; i < 30; i++) {
+    const mid = (lo + hi) / 2;
+    if (clear(mid)) hi = mid;
+    else lo = mid;
+  }
+  return hi;
+}
+
+/** A hanging bamboo cane, its top at `topZ`, `len` long, `r` its radius at the foot (34974 סהרון במבוק —
+ *  Ravid's W1 note, 2026-12-28: "its במבוק"): a satin straw-gold culm narrowing a little upward, a
+ *  raised double ridge at each of its five nodes with a darker ring in it, its cut foot dark. `seed`
+ *  staggers the nodes from cane to cane, as grown canes never line up. */
+function bambooCane(b: ItemBuild, x: number, y: number, topZ: number, len: number, r: number, seed: number): void {
+  const culm: MaterialRef = { colour: "#d3b06a", kind: "matte", texture: "timber", shine: "satin" };
+  const nodeM: MaterialRef = { colour: "#8a6a34", kind: "matte", shine: "satin" };
+  const nodes = 5;
+  const off = (((seed * 37) % 7) / 7) * 0.35;
+  const rAt = (t: number) => r * (0.88 + 0.12 * t);
+  const pts: Vec3[] = [vec3(x, y, topZ)];
+  const radii: number[] = [rAt(0)];
+  for (let k = 0; k < nodes; k++) {
+    const t = (k + 0.55 + off) / (nodes + 0.6);
+    const zn = topZ - t * len;
+    const rn = rAt(t);
+    for (const [dz, f] of [
+      [16, 1],
+      [6, 1.1],
+      [-6, 1.1],
+      [-16, 1],
+    ] as const) {
+      pts.push(vec3(x, y, zn + dz));
+      radii.push(rn * f);
+    }
+    b.parts.push(tagged("crystal", torus(rn * 1.06, 2.2, vec3(x, y, zn), nodeM, { segments: 12 })));
+  }
+  pts.push(vec3(x, y, topZ - len));
+  radii.push(rAt(1));
+  b.parts.push(tagged("crystal", tubePart(pts, r, vec3(0, 0, 0), culm, { radii, radialSegments: 12, tubularSegments: pts.length * 3 })));
+  b.parts.push(tagged("crystal", cyl(rAt(1) * 0.9, 3, vec3(x, y, topZ - len - 1), nodeM, rAt(1) * 0.9, 12)));
+}
+
+/** 16693 פנס רחוב תלוי טריו — Ravid's W1 note (2026-12-28): "it is not straight, its star with 3 זרועות".
+ *  Three arms out of a turned hub at 120° — one straight back (−y), two toward the front-left and the
+ *  front-right — a white Victorian lantern hanging under each arm's end, all at one height. From the
+ *  front (+y) the back lantern hangs in the middle under the hub and the two front ones either side,
+ *  as the photograph shows it. Each arm carries its scrolled cresting, an urn finial over its lantern
+ *  and an up-curled tip. Its size is read off the WIDTH alone (the lanterns ~0.31 W across), so the row's
+ *  depth only places it on the plan; the star is centred on the item's box (`oy`). */
+function victorianStarTrio(b: ItemBuild, W: number, H: number, topWithChain: number, whiteMetal: MaterialRef): void {
+  const headR = clamp(W * 0.155, 110, 145);
+  const reach = clamp((W / 2 - headR) / Math.cos(rad(30)), 200, 420);
+  const barZ = H * 0.78;
+  const headH = barZ - 20;
+  const oy = reach * 0.25;
+  // The hub: a turned post through the arms' meeting, a knob under it, its cap above.
+  b.parts.push(tagged("crown", lathe([{ r: 6, z: 0 }, { r: 26, z: 28 }, { r: 18, z: 52 }, { r: 30, z: 80 }, { r: 30, z: 150 }, { r: 20, z: 172 }, { r: 28, z: 188 }, { r: 8, z: 215 }], vec3(0, oy, barZ - 80), whiteMetal, { segments: 14 })));
+  for (const deg of [-90, 30, 150]) {
+    const u = polar(1, deg);
+    const at = (along: number, z: number) => vec3(u.x * along, oy + u.y * along, z);
+    // The flat arm out to the lantern, its tip curled up past the finial
+    b.parts.push(tagged("frame", rod(at(24, barZ), at(reach + 30, barZ), 12, whiteMetal, 8)));
+    b.parts.push(tagged("frame", tubePart([at(reach + 28, barZ + 2), at(reach + 62, barZ + 26), at(reach + 52, barZ + 56), at(reach + 30, barZ + 50)], 6, vec3(0, 0, 0), whiteMetal, { radialSegments: 6, tubularSegments: 12 })));
+    // The scrolled cresting over the arm near the hub
+    b.parts.push(tagged("frame", tubePart([at(30, barZ + 14), at(reach * 0.22, barZ + 92), at(reach * 0.42, barZ + 96), at(reach * 0.5, barZ + 62), at(reach * 0.42, barZ + 44), at(reach * 0.36, barZ + 58)], 7, vec3(0, 0, 0), whiteMetal, { radialSegments: 6, tubularSegments: 20 })));
+    b.parts.push(tagged("frame", tubePart([at(reach * 0.5, barZ + 14), at(reach * 0.62, barZ + 58), at(reach * 0.74, barZ + 48), at(reach * 0.7, barZ + 30)], 6, vec3(0, 0, 0), whiteMetal, { radialSegments: 6, tubularSegments: 12 })));
+    // The urn finial standing on the arm over the lantern
+    const end = at(reach, barZ);
+    b.parts.push(tagged("frame", lathe([{ r: 14, z: 0 }, { r: 20, z: 18 }, { r: 10, z: 34 }, { r: 16, z: 50 }, { r: 3, z: 80 }], vec3(end.x, end.y, barZ + 24), whiteMetal, { segments: 12 })));
+    // The lantern under the arm's end, on a short collar
+    b.parts.push(tagged("frame", cyl(9, 22, vec3(end.x, end.y, barZ - 22), whiteMetal, 9, 10)));
+    addVictorianHead(b, end.x, end.y, 0, headR, headH, whiteMetal);
+  }
+  b.parts.push(tagged("chain", cyl(5, Math.max(40, topWithChain - (barZ + 135)), vec3(0, oy, barZ + 135), whiteMetal, 5, 8)));
+}
+
+/** 46196 CABARET שמנת alone (wave 2, 2026-12-28; Ravid: "the opening needs to be more open"). Read off
+ *  its photo, the shade is far squatter than the row's 60 × 60 cm: 0.71 of its width high, collar,
+ *  dome and fringe included (collar 0.19, dome 0.55, fringe 0.26 of that), the collar 0.41 of the
+ *  half-width and the dome flaring from 0.45 of it — so its hem opens wide, an umbrella, not a bell.
+ *  The rest of the row's 60 cm is the brass chain the photo hangs it on, down to the collar. */
+function cabaretOpenShade(b: ItemBuild, R: number, H: number, chainMm: number | undefined, spec: NonNullable<ItemContext["lamp"]>, mainCol: string): void {
+  const shadeH = Math.min(H, R * 2 * 0.71);
+  const fringeH = shadeH * 0.26;
+  const domeH = shadeH * 0.55;
+  const collarH = shadeH - fringeH - domeH;
+  const domeZ = fringeH;
+  const mainM: MaterialRef = { ...clothMaterial(mainCol), twoSided: true };
+  const pipeM = clothMaterial(spec.ribs?.colour ?? spec.trim ?? "#1f1f1f");
+  const prof = [
+    { r: R, z: 0 },
+    { r: R * 0.93, z: domeH * 0.38 },
+    { r: R * 0.75, z: domeH * 0.71 },
+    { r: R * 0.45, z: domeH },
+  ];
+  // Second try (Ravid: "just the wave cut of the fringe, and the waves of the top part should be
+  // filled"): the dome's cloth runs down INTO each scallop — its hem row follows the scallop's curve
+  // (dip, as the piping), so no gap shows between the cloth and the piped edge; and the fringe hangs
+  // from that wavy hem, its own foot cut in the same waves.
+  // Third try (Ravid: "more small waves"): twice the row's rib count in scallops (16), each smaller
+  // and shallower. Fourth (Ravid: "each wave is a piece with his line to the top"): the shade is
+  // sewn from as many panels as waves — a rib runs from every peak up to the collar, so each panel
+  // ends in exactly one scallop, and the cloth is drawn in a little at each seam so the panels read.
+  const nWaves = (spec.ribs?.count ?? 8) * 2;
+  const DIP = 16;
+  const dipAt = (t: number) => Math.abs(Math.sin(t * Math.PI * nWaves)) * DIP;
+  // How far the cloth is drawn in at a seam (0 mid-panel), easing out to nothing at the collar.
+  const PINCH = 0.025;
+  const pinchW = [1, 1, 0.6, 0];
+  const pinchAt = (t: number, k: number) => 1 - PINCH * pinchW[k] * (1 - Math.abs(Math.sin(t * Math.PI * nWaves)));
+  const cols = nWaves * 12;
+  const domeRows: Vec3[][] = prof.map((q, k) =>
+    Array.from({ length: cols + 1 }, (_, i) => {
+      const t = i / cols;
+      const a = t * Math.PI * 2;
+      const r = q.r * pinchAt(t, k);
+      return vec3(r * Math.cos(a), r * Math.sin(a), domeZ + q.z - (k === 0 ? dipAt(t) : 0));
+    }),
+  );
+  b.parts.push(tagged("globes", { shape: "sheet", rows: domeRows, at: vec3(0, 0, 0), material: mainM }));
+  const colR = R * 0.41;
+  b.parts.push(tagged("globes", lathe([{ r: R * 0.45, z: 0 }, { r: colR, z: 4 }, { r: colR, z: collarH }], vec3(0, 0, domeZ + domeH), mainM, { segments: 32 })));
+  // The braided cord where the collar meets the dome.
+  b.parts.push(tagged("frame", torus(R * 0.45, 5, vec3(0, 0, domeZ + domeH), pipeM, { segments: 32 })));
+  for (let i = 0; i < nWaves; i++) {
+    const a = rad(i * (360 / nWaves));
+    b.parts.push(tagged("frame", tubePart(prof.map((q, k) => vec3((q.r * (1 - PINCH * pinchW[k]) + 3) * Math.cos(a), (q.r * (1 - PINCH * pinchW[k]) + 3) * Math.sin(a), domeZ + q.z)), 4, vec3(0, 0, 0), pipeM, { radialSegments: 5, tubularSegments: 10 })));
+  }
+  const scPts: Vec3[] = [];
+  for (let i = 0; i <= nWaves * 6; i++) {
+    const a = (i / (nWaves * 6)) * Math.PI * 2;
+    const rr = R * pinchAt(i / (nWaves * 6), 0) + 3;
+    scPts.push(vec3(rr * Math.cos(a), rr * Math.sin(a), domeZ - dipAt(i / (nWaves * 6))));
+  }
+  b.parts.push(tagged("frame", tubePart(scPts, 4.5, vec3(0, 0, 0), pipeM, { closed: true, radialSegments: 5, tubularSegments: 96 })));
+  // The fringe: a pleated curtain (10 mm pleats, 4 mm deep, as the ribbon it replaces) hung from the
+  // wavy hem just inside the piping, as long below it everywhere, so its foot is cut in the same waves.
+  const fringeM: MaterialRef = { ...clothMaterial(spec.fringe?.colour ?? mainCol), twoSided: true };
+  const fringeLen = fringeH - DIP;
+  const fCols = Math.round((2 * Math.PI * R) / 2.5);
+  const fringeRow = (drop: number): Vec3[] =>
+    Array.from({ length: fCols + 1 }, (_, i) => {
+      const t = i / fCols;
+      const a = t * Math.PI * 2;
+      const rr = R * 0.965 + 4 * Math.sin(((t * 2 * Math.PI * R) / 10) * Math.PI * 2);
+      return vec3(rr * Math.cos(a), rr * Math.sin(a), domeZ + 2 - dipAt(t) - drop);
+    });
+  b.parts.push(tagged("globes", { shape: "sheet", rows: [fringeRow(0), fringeRow(fringeLen + 2)], at: vec3(0, 0, 0), material: fringeM }));
+  b.parts.push(tagged("bulb", cyl(R * 0.65, 12, vec3(0, 0, domeZ + 12), WARM_GLOW, R * 0.65, 24)));
+  b.emitters.push({ at: vec3(0, 0, domeZ + domeH * 0.35), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.1 });
+  // The brass cap on the collar and the chain from it up to the row's height, then the hanging chain.
+  b.parts.push(tagged("frame", cyl(colR * 0.3, 14, vec3(0, 0, shadeH), BRASS_M, colR * 0.22, 16)));
+  if (H - shadeH - 14 > 1) b.parts.push(tagged("chain", cyl(5, H - shadeH - 14, vec3(0, 0, shadeH + 14), BRASS_M, 5, 8)));
+  addChain(b, H, chainMm, BRASS_M, 5);
+}
+
+/** 16691 פנס רחוב תלוי סינגל's own head (wave 2, 2026-12-28; Ravid: "the top is smaller than the
+ *  bottom"), read off its photo as fractions of the head's height and of R, the carved tray's
+ *  half-width (its widest): a carved tail to 0.24, a carved bowl flaring to the tray at 0.34–0.41,
+ *  the clear barrel to 0.88 (0.85 → 0.90 → 0.74 of R), then the roof — a flat rim only 0.63 of R and
+ *  a ribbed cap narrowing to the finial. The trio (16693) keeps addVictorianHead. */
+function victorianSingleHead(b: ItemBuild, R: number, H: number, frameM: MaterialRef): void {
+  const at = (q: [number, number][]) => q.map(([r, z]) => ({ r: R * r, z: H * z }));
+  b.parts.push(tagged("frame", lathe(at([[0.03, 0], [0.09, 0.02], [0.07, 0.05], [0.17, 0.09], [0.2, 0.13], [0.15, 0.18], [0.2, 0.24]]), vec3(0, 0, 0), frameM, { segments: 16 })));
+  b.parts.push(tagged("frame", lathe(at([[0.2, 0.24], [0.45, 0.27], [0.72, 0.31], [0.84, 0.34]]), vec3(0, 0, 0), frameM, { segments: 24, relief: { kind: "ribbed", count: 16, depthMm: 4 } })));
+  b.parts.push(tagged("frame", lathe(at([[0.84, 0.34], [1, 0.355], [1, 0.375], [0.92, 0.39], [0.9, 0.41], [0.82, 0.41]]), vec3(0, 0, 0), frameM, { segments: 32 })));
+  // Second try (Ravid: "the top doesn't seem connected"): the barrel's shoulder turns in under the roof
+  // as the photo's does (0.88 at 0.8, 0.8 at 0.855) and meets the roof's rim at 0.62, so the ribs end
+  // on the rim and the roof sits ON the lantern.
+  const glass: [number, number][] = [[0.85, 0.41], [0.9, 0.6], [0.88, 0.8], [0.8, 0.855], [0.62, 0.88]];
+  b.parts.push(tagged("globes", lathe(at(glass), vec3(0, 0, 0), CLEAR_GLASS, { segments: 24 })));
+  const wire = Math.max(5, R * 0.06);
+  for (let i = 0; i < 6; i++) {
+    const a = rad(i * 60);
+    b.parts.push(tagged("frame", tubePart(glass.map(([r, z]) => vec3((R * r + wire * 0.5) * Math.cos(a), (R * r + wire * 0.5) * Math.sin(a), H * z)), wire, vec3(0, 0, 0), frameM, { radialSegments: 6, tubularSegments: 10 })));
+  }
+  addEdisonBulb(b, 0, 0, H * 0.875, clamp(R * 0.28, 22, 42), frameM, false);
+  b.parts.push(tagged("frame", cyl(R * 0.68, H * 0.015, vec3(0, 0, H * 0.877), frameM, R * 0.68, 32)));
+  b.parts.push(tagged("frame", lathe(at([[0.58, 0.89], [0.5, 0.92], [0.36, 0.955], [0.18, 0.985]]), vec3(0, 0, 0), frameM, { segments: 18, relief: { kind: "ribbed", count: 12, depthMm: 4 } })));
+  b.parts.push(tagged("frame", cyl(R * 0.1, H * 0.015, vec3(0, 0, H * 0.985), frameM, R * 0.08, 12)));
 }
