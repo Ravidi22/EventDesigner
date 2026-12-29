@@ -72,3 +72,5 @@ The reasoning behind `.claude/rules/platform.md`, under the same bold titles. Th
   **Why the address is rewritten at the entry** and not read in the app: Vercel overwrites `x-forwarded-for`, Cloudflare appends to what the caller typed. A header the app reads "when on Cloudflare" is one wrong test away from being believed on Vercel.
 
   **What was found on the way.** With `serverExternalPackages: ["postgres"]` the adapter takes the driver's own Workers build, which connected through Hyperdrive in the local runtime; the failure of 2026-12-03 was the Node build speaking TLS itself. `sharp` and the guarded download are off in a Worker, not loosened (the runbook names what replaces them).
+
+  **Why the adapter and wrangler have their own folder** (`cloudflare/package.json`, as `scripts/local-postgres` has): in the root they added 304 packages, some with install scripts, to every production build on Vercel. `cloudflare/.npmrc` turns off peer installs, so the adapter finds the app's own `next` one folder up, and install scripts.

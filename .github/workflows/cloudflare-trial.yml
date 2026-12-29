@@ -12,9 +12,15 @@ on:
       - lib/platform/**
       - lib/db/index.ts
       - lib/auth/auth.ts
-      - open-next.config.ts
-      - wrangler.jsonc
+      - lib/auth/oauth.ts
+      - lib/files/**
+      - lib/google/**
+      - e2e/**
+      - proxy.ts
       - next.config.ts
+      - package.json
+      - package-lock.json
+      - wrangler.jsonc
       - .github/workflows/cloudflare-trial.yml
 
 concurrency:
@@ -41,12 +47,17 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            cloudflare/package-lock.json
       - run: npm ci
+      - run: npm ci --prefix cloudflare --no-audit --no-fund
       - run: npm run cf:build
       # Bundles as a deploy would and prints the size ("Total Upload"); uploads nothing.
-      - run: npx wrangler deploy --dry-run
+      # The id is made up: the script refuses the placeholder.
+      - run: npm run cf:deploy -- --dry-run
         env:
-          OPEN_NEXT_DEPLOY: "true"
+          HYPERDRIVE_ID: 0123456789abcdef0123456789abcdef
       - run: npm ci --prefix scripts/local-postgres --ignore-scripts --no-audit --no-fund
       - run: npm run db:local -- --dir "$RUNNER_TEMP/postgres"
       - run: npm run db:migrate

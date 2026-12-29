@@ -11,7 +11,7 @@ const ON_WORKERS = process.env.E2E_ON === "workers";
 const env = appEnv();
 
 const NODE_SERVER = `node_modules/next/dist/bin/next start -p ${PORT}`;
-const WORKER_SERVER = `node_modules/wrangler/bin/wrangler.js dev --ip 127.0.0.1 --port ${PORT} --var APP_URL:${env.APP_URL} --var BETTER_AUTH_SECRET:${env.BETTER_AUTH_SECRET}`;
+const WORKER_SERVER = `cloudflare/node_modules/wrangler/bin/wrangler.js dev --ip 127.0.0.1 --port ${PORT} --var APP_URL:${env.APP_URL} --var BETTER_AUTH_SECRET:${env.BETTER_AUTH_SECRET}`;
 
 export default defineConfig({
   testDir: "./flows",

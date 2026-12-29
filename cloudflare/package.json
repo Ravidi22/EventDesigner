@@ -1,0 +1,9 @@
+{
+  "name": "eve-cloudflare-trial",
+  "private": true,
+  "description": "The adapter and wrangler for the Workers trial (npm run cf:build, EVE-101). Their own package so that Vercel's production build does not install them. `next` is the app's own, found one folder up.",
+  "dependencies": {
+    "@opennextjs/cloudflare": "1.21.2",
+    "wrangler": "4.177.0"
+  }
+}

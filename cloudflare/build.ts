@@ -5,7 +5,7 @@
 // production ones among them) as source. What a build needs is given in the shell; what the running
 // app needs is a Worker secret. Build from a clean checkout, on Linux (the adapter's advice).
 import { spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, readdirSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 const root = process.cwd();
@@ -15,12 +15,16 @@ if (envFiles.length) {
   process.exit(1);
 }
 
-const cli = join(root, "node_modules/@opennextjs/cloudflare/dist/cli/index.js");
-const built = spawnSync(process.execPath, [cli, "build"], { stdio: "inherit", env: { ...process.env, EVE_BUILD_TARGET: "workers" } });
+const cli = join(root, "cloudflare/node_modules/@opennextjs/cloudflare/dist/cli/index.js");
+if (!existsSync(cli)) {
+  console.error("cf:build stopped: the adapter is not installed. Run npm ci --prefix cloudflare");
+  process.exit(1);
+}
+const built = spawnSync(process.execPath, [cli, "build", "--openNextConfigPath", "cloudflare/open-next.config.ts"], { stdio: "inherit", env: { ...process.env, EVE_BUILD_TARGET: "workers" } });
 if (built.status !== 0) process.exit(built.status ?? 1);
 
 const assets = join(root, ".open-next/assets");
 copyFileSync(join(root, "cloudflare/_headers"), join(assets, "_headers"));
-// The prerendered pages, where open-next.config.ts's cache looks for them (its CACHE_DIR). The adapter's
+// The prerendered pages, where cloudflare/open-next.config.ts's cache looks for them (its CACHE_DIR). The adapter's
 // own command for this wants a database address first. `cdn-cgi/` is readable by the Worker alone.
 cpSync(join(root, ".open-next/cache"), join(assets, "cdn-cgi/_next_cache"), { recursive: true });

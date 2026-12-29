@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "cf:build": "tsx cloudflare/build.ts",
+    "cf:deploy": "tsx cloudflare/deploy.ts",
     "e2e:build": "tsx e2e/build.ts",
     "e2e": "playwright test -c e2e",
     "lint": "eslint",
@@ -444,7 +445,6 @@
   },
   "devDependencies": {
     "@hebcal/core": "^6.9.2",
-    "@opennextjs/cloudflare": "1.21.2",
     "@playwright/test": "1.66.1",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
@@ -458,7 +458,6 @@
     "eslint-config-next": "16.5.3",
     "tailwindcss": "^4",
     "tsx": "^4.23.11",
-    "typescript": "^5",
-    "wrangler": "4.177.0"
+    "typescript": "^5"
   }
 }
