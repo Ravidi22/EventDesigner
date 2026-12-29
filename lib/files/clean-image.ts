@@ -18,6 +18,7 @@
 //   · Long side capped at LONG_SIDE[kind] (./shrink-rules.ts — the same rules as an upload), never
 //     enlarged; PNG stays PNG, a transparent WebP/AVIF becomes PNG, everything else JPEG.
 import sharp, { type Metadata } from "sharp";
+import { onWorkers } from "@/lib/platform/workers";
 import type { FileKind } from "./keys";
 import { MAX_BYTES } from "./keys";
 import { JPEG_QUALITY, LONG_SIDE, outputType, type OutputType } from "./shrink-rules";
@@ -39,6 +40,8 @@ export const CLEAN_IMAGE_ERRORS = {
   broken: "לא הצלחנו לקרוא את התמונה - ייתכן שהקובץ פגום.",
   huge: "התמונה גדולה מדי בפיקסלים - נסו קישור לגרסה קטנה יותר שלה.",
   busy: "כרגע מעבדים תמונות אחרות. נסו שוב בעוד כמה שניות.",
+  /** Cloudflare Workers, for the trial (EVE-101): sharp is native code and does not load there. */
+  off: "עיבוד תמונות בשרת לא זמין כרגע. אפשר להעלות את התמונה מכרטיס המוצר בקטלוג.",
   format: "סוג התמונה לא נתמך - רק JPEG, PNG, WebP או AVIF.",
 } as const;
 
@@ -104,6 +107,8 @@ const tooManyPixels = (error: unknown) => /pixel limit/i.test(String((error as E
 export type CleanImage = { bytes: Buffer; contentType: OutputType; width: number; height: number } | { error: string };
 
 export async function cleanImage(bytes: Buffer, sniffedType: string, kind: FileKind, opts: { maxPixels?: number; waitMs?: number } = {}): Promise<CleanImage> {
+  // Never "store it as it came": the redraw is what drops the metadata and proves it is a picture.
+  if (onWorkers()) return { error: CLEAN_IMAGE_ERRORS.off };
   const answer = await oneAtATime(() => redraw(bytes, sniffedType, kind, opts), opts.waitMs);
   return answer === "busy" ? { error: CLEAN_IMAGE_ERRORS.busy } : answer;
 }

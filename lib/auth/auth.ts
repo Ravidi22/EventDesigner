@@ -49,6 +49,7 @@ import {
   users,
 } from "@/lib/db/schema";
 import { appOrigin } from "@/lib/app-url";
+import { keeper } from "@/lib/platform/workers";
 import { emailEnabled } from "@/lib/email/config";
 import { sendEmail } from "@/lib/email/send";
 import { sendLater } from "@/lib/email/send-later";
@@ -360,15 +361,16 @@ async function stampLastSeen(database: Database, userId: string | undefined): Pr
 }
 
 type Auth = ReturnType<typeof buildAuth>;
-const holder = globalThis as typeof globalThis & { __eveAuth?: Auth };
 
-/** The Better Auth instance, built on first use.
+/** The Better Auth instance, built on first use: once per process, or once per request on Cloudflare
+ *  Workers, where the database handle it holds is the request's own (lib/platform/workers.ts).
  *
  *  It keeps the database handle it was built with for the life of the process, so it must never be
  *  first built inside an operator's read-only view (EVE-41): it would hold the READ-ONLY pool, and every
  *  sign-in afterwards, anyone's, would fail. Cannot happen in the app (currentSession() builds it, to
  *  read the cookie, before the view marks the request), and if it ever did, it fails here, loudly. */
 export function auth(): Auth {
+  const holder = keeper<{ __eveAuth?: Auth }>();
   if (!holder.__eveAuth && isReadOnly()) throw new Error("auth() first built inside a read-only view");
   holder.__eveAuth ??= buildAuth();
   return holder.__eveAuth;

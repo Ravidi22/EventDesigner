@@ -1,0 +1,20 @@
+// The Worker for the Cloudflare trial (EVE-101). docs/runbooks/cloudflare-trial.md says how it is used.
+// The repo is public: no account id, address or secret belongs here. Secrets are set with
+// `wrangler secret`, and the one id below is filled in at deploy time from the environment.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "eve-trial",
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-12-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // The adapter calls the Worker through this for its own background work.
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "eve-trial" }],
+  // Beside the database, not beside the visitor: one page makes several queries, one after another.
+  "placement": { "region": "aws:eu-central-1" },
+  // Made by the owner with caching OFF (the runbook, step 3): this app shows live data.
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "00000000000000000000000000000000" }],
+  // Variables set in the dashboard survive a deploy.
+  "keep_vars": true,
+  "observability": { "enabled": true }
+}

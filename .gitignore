@@ -21,6 +21,11 @@
 # production
 /build
 
+# the Cloudflare Workers trial (npm run cf:build, wrangler)
+/.open-next/
+/.wrangler/
+.dev.vars*
+
 # misc
 .DS_Store
 *.pem

@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "cf:build": "tsx cloudflare/build.ts",
     "e2e:build": "tsx e2e/build.ts",
     "e2e": "playwright test -c e2e",
     "lint": "eslint",
@@ -15,6 +16,7 @@
     "db:local": "tsx scripts/local-postgres/server.ts",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
+    "check:workers": "tsx lib/platform/workers.check.ts",
     "check:actions": "tsx lib/design-document/actions.check.ts",
     "check:placed-size": "tsx lib/design-document/placed-size.check.ts",
     "check:footprint": "tsx lib/studio/footprint.check.ts",
@@ -439,6 +441,7 @@
   },
   "devDependencies": {
     "@hebcal/core": "^6.9.2",
+    "@opennextjs/cloudflare": "1.21.2",
     "@playwright/test": "1.66.1",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
@@ -452,6 +455,7 @@
     "eslint-config-next": "16.5.3",
     "tailwindcss": "^4",
     "tsx": "^4.23.11",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wrangler": "4.177.0"
   }
 }

@@ -29,14 +29,18 @@ test("a client joins by the designer's link and sends a proposal back", async ({
   // header, where nobody can press it (found by this flow, reported on its pull request).
   await test.step("moves a table and sends it", async () => {
     await client.getByRole("button", { name: "הצעת שינויים בסקיצה" }).click();
-    const table = await client.getByText("0/10").boundingBox();
-    if (!table) throw new Error("the table is not on the sketch");
-    const [x, y] = [table.x + table.width / 2, table.y + table.height / 2];
-    await client.mouse.move(x, y);
-    await client.mouse.down();
-    await client.mouse.move(x + 200, y + 150, { steps: 8 });
-    await client.mouse.up();
-    await expect(client.getByRole("heading", { name: "מה שיניתם" })).toBeVisible();
+    // The sketch is drawn before its scripts have arrived, and a drag made then moves nothing: a person
+    // drags again (found on a slow server, EVE-101).
+    await expect(async () => {
+      const table = await client.getByText("0/10").boundingBox();
+      if (!table) throw new Error("the table is not on the sketch");
+      const [x, y] = [table.x + table.width / 2, table.y + table.height / 2];
+      await client.mouse.move(x, y);
+      await client.mouse.down();
+      await client.mouse.move(x + 200, y + 150, { steps: 8 });
+      await client.mouse.up();
+      await expect(client.getByRole("heading", { name: "מה שיניתם" })).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
     await client.getByRole("button", { name: "שליחה למעצב" }).click();
     await client.getByRole("textbox", { name: "הודעה למעצב" }).fill(note);
     await client.getByRole("button", { name: "שליחה", exact: true }).click();
