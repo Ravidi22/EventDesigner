@@ -12,6 +12,7 @@ import { VenueItemGlyph, itemHasPicture } from "@/components/venue-item";
 import { VenueTableGlyph } from "@/components/venue-table";
 import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainEnds, curtainGaps, curtainPieces, curtainRail, type CurtainEnds, type CurtainGap, type CurtainPiece } from "@/lib/venues/curtain";
 import { curtainTieOf } from "@/lib/studio/curtain-tie";
+import type { RailOver } from "@/lib/studio/rail";
 import { ledColour, ledEnds, ledPieces } from "@/lib/venues/led";
 import { LedLine } from "@/components/led-glyph";
 import { CurtainCloth } from "@/components/curtain-cloth";
@@ -841,8 +842,12 @@ export function StructureFeatures({
   onCurtainEnd,
   interactive,
   minSizeMm,
+  over,
 }: {
   structure: VenueStructure;
+  /** What stands round and over a curtain's rod (lib/studio/rail.ts railOver) — whether a wall reaches
+   *  it, what a hung one hangs from. Absent = every wall holds it and every hanger is drawn. */
+  over?: RailOver;
   /** The least a resize grip leaves a feature, mm (default MIN_FEATURE_MM, 200). The catalog's
    *  elevation view draws thin boxes — a 4 cm shelf — and passes its own, smaller floor. */
   minSizeMm?: number;
@@ -913,11 +918,11 @@ export function StructureFeatures({
   // Every curtain in the pieces its wall's doors leave it — once per structure, not per frame.
   const piecesOf = useMemo(() => {
     const m = new Map<string, CurtainPiece[]>();
-    for (const f of structure.features) if (f.kind === "curtain") m.set(f.id, curtainPieces(structure, f));
+    for (const f of structure.features) if (f.kind === "curtain") m.set(f.id, curtainPieces(structure, f, over));
     // …and every LED strip in the lines its rail resolves to (lib/venues/led.ts), the same way.
     for (const f of structure.features) if (f.kind === "led") m.set(f.id, ledPieces(structure, f));
     return m;
-  }, [structure]);
+  }, [structure, over]);
   // …and the gaps at its openings, where a header or a tied curtain still runs over the door.
   const gapsOf = useMemo(() => {
     const m = new Map<string, CurtainGap[]>();
@@ -1236,6 +1241,8 @@ const FeatureNode = memo(function FeatureNode({
                       style={f.curtain?.style}
                       tie={curtainTieOf(f.curtain, curtainRail(f))}
                       tieLabelMm={mm(11)}
+                      dropMm={f.curtain?.dropMm}
+                      turnDeg={f.rotationDeg}
                     />
                     <FootprintShape footprint={featureFootprint(f)} fill="transparent" stroke={selected ? "var(--color-accent)" : "none"} strokeWidth={selected ? 2 : 0} strokeDasharray={selected ? "4 3" : undefined} vectorEffect="non-scaling-stroke" />
                   </>

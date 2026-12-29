@@ -1,6 +1,6 @@
 // npm run check:curtain-tie — the self-check of ./curtain-tie.ts (spec 2026-12-25 §1B, §4), kept
 // beside it so it never ships in the browser bundle.
-import { clothSpanAt, curtainTieOf, defaultTieHeightMm, tieGatherMm, tieHeightMm, tiePointsU, tiedCloths, tiesCount, withTie, type CurtainTie, type TieAt } from "./curtain-tie";
+import { clothSpanAt, curtainTieOf, defaultTieHeightMm, tieGatherMm, tieHeightMm, tieLabel, tiePointsU, tiedCloths, tiesCount, withTie, type CurtainTie, type TieAt } from "./curtain-tie";
 import type { Rail } from "./rail";
 
 const assert = (c: boolean, m: string) => {
@@ -72,4 +72,12 @@ assert(!("look" in withTie(brass!, { look: null }, 3000)!), "back to the cloth d
 assert(withTie(brass!, { at: null }, 3000) === null, "ללא unties it");
 assert(withTie(brass!, { at: "middle" }, 3000)?.heightMm === 1000, "changing where keeps the height");
 
+assert(tieLabel({ heightMm: 1200 }, 2400) === "קשור 1.20" && tieLabel({ heightMm: 2300 }, 2400) === "קשור 2.10" && tieLabel({ heightMm: 300 }, 2400, 1400) === "קשור 1.10", "the plan's label is where the room holds it: under the rod, over a short cloth's hem");
+// A tie that is not one (a forged or half-written row) is no tie: reading it threw for every viewer.
+{
+  const rodRail = { type: "rod" as const, points: [{ x: 0, y: 0 }, { x: 3000, y: 0 }], heightMm: 2400 };
+  const forged = (tie: unknown) => curtainTieOf({ tie } as unknown as { tie?: CurtainTie }, rodRail);
+  assert(forged({ at: "sideways", heightMm: 1200 }) === null && forged({ at: "start" }) === null && forged("start") === null && forged({ at: "start", heightMm: "1200" }) === null, "a tie with no such place, or no height, is not read");
+  assert(forged({ at: "start", heightMm: 1200 }) !== null, "…a real one is");
+}
 console.log("curtain-tie self-check passed");

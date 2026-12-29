@@ -1,12 +1,15 @@
 // npm run check:rail — the self-check of ./rail.ts, kept beside it so it never ships in the browser bundle (EVE-54).
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Point } from "@/lib/studio/hall";
+import type { ResolvedZone, Zone } from "@/lib/venues/zone";
 import type { Placement } from "@/lib/design-document/types";
 import type { Product } from "@/lib/catalog/types";
 import { type VenueStructure } from "@/lib/venues/structure";
 import { pointInPolygon } from "@/lib/venues/faces";
 import { wallTrack } from "./anchor";
 import { polygonAreaMm2 } from "./geometry";
-import { canopyRuns, curtainDrop, defaultRailHeight, featureHost, footprintHost, hostSides, hostsSide, isRailed, isRodRow, nearestBareRod, nearestHostSide, nearestSideRail, offsetPath, railBand, railLengthMm, railLines, railMidpoint, railMoved, railNamesVenue, railOf, resolveRail, ROD_CATEGORY, ROD_HEIGHT_MM, ROD_MIN_MM, ROD_THICK_MAX_MM, ROD_THICK_MM, rodDropLength, rodPostMm, rodRunMm, rodThickMm, rodWithLength, rodWithThick, sideCandidates, sketchRailContext, withRail, rodMounts, rodTopMm, rodWithCeiling, rodWithHeight, rodWithHung, touchesWall, withNewRodHeight, ROD_HANGER_PITCH_MM, type CanopyRail, type RailContext, type ResolvedRail, type RodRail, type RunRail } from "./rail";
+import { rodHeightField, railOver, canopyRuns, curtainDrop, defaultRailHeight, featureHost, footprintHost, hostSides, hostsSide, isRailed, isRodRow, nearestBareRod, nearestHostSide, nearestSideRail, offsetPath, railBand, railLengthMm, railLines, railMidpoint, railMoved, railNamesVenue, railOf, resolveRail, ROD_CATEGORY, ROD_HEIGHT_MM, ROD_MIN_MM, ROD_THICK_MAX_MM, ROD_THICK_MM, rodDropLength, rodPostMm, rodRunMm, rodThickMm, rodWithLength, rodWithThick, sideCandidates, sketchRailContext, withRail, rodMounts, rodTopMm, rodWithCeiling, rodWithHeight, rodWithHung, touchesWall, withNewRodHeight, ROD_HANGER_PITCH_MM, type CanopyRail, type RailContext, type ResolvedRail, type RodRail, type RunRail } from "./rail";
 
 // ponytail: self-check. Run: npm run check:rail
 const assert = (c: boolean, m: string) => {
@@ -250,7 +253,7 @@ assert(shifted.points[0].x === 100 && shifted.points[2].y === 4050 && railMoved(
   const across: RodRail = { type: "rod", points: [{ x: 5000, y: 60 }, { x: 5000, y: 4000 }], heightMm: 2400 };
   const m = asLines(resolveRail(across, ctx), "across").lines[0];
   assert(m.brackets?.length === 1 && m.brackets[0].y === 60 && m.posts?.length === 1 && m.posts[0].y === 4000 && !m.hangers, "a rod whose end is on a wall: a bracket there, a post at the free end");
-  assert(touchesWall(structure, { x: 5000, y: 150 }) && !touchesWall(structure, { x: 5000, y: 151 }), "on a wall = within 15 cm of its line");
+  assert(touchesWall(structure, { x: 5000, y: 150 }, 2400) && !touchesWall(structure, { x: 5000, y: 151 }, 2400), "on a wall = within 15 cm of its line");
   const edged: VenueStructure = { ...structure, walls: structure.walls.map((w) => (w.id === "w" ? { ...w, kind: "edge" as const } : w)) };
   assert(rodMounts(across, across.points, edged).brackets.length === 0, "a kerb holds no bracket — a post stands there");
   const tipped = rodMounts({ ...across, cantilever: "start" }, across.points, structure);
@@ -276,6 +279,48 @@ assert(shifted.points[0].x === 100 && shifted.points[2].y === 4050 && railMoved(
   const off = rodWithCeiling({ ...up, heightMm: 1000 }, false, roof3);
   assert(!("toCeiling" in off) && off.heightMm === 2940, "turned off, the rod stays where it read");
   assert(rodWithCeiling(across, true).toCeiling === true && rodWithCeiling(across, true).heightMm === 2400, "turned on, the stored height stays the fallback");
+}
+// WHAT HOLDS A ROD, once the room round it is known (railOver — review of #200): a wall only when it
+// reaches the rod, a hanger only under a roof over it. The plan, the print and 3D read these marks.
+{
+  const across: RodRail = { type: "rod", points: [{ x: 5000, y: 60 }, { x: 5000, y: 4000 }], heightMm: 2400 };
+  const hall = (ceilingHeightMm: number): ResolvedZone => ({ zone: { id: "z", ceilingHeightMm } as Zone, boundary: [{ x: 0, y: 0 }, { x: 10000, y: 0 }, { x: 10000, y: 8000 }, { x: 0, y: 8000 }], detached: false });
+  const bareWalls: VenueStructure = { ...structure, features: [] };
+  const typedWall = (heightMm: number): VenueStructure => ({ ...bareWalls, walls: bareWalls.walls.map((w) => (w.id === "w" ? { ...w, heightMm } : w)) });
+  const at = (rail: RodRail, s: VenueStructure, zones: ResolvedZone[]) => rodMounts(rail, rail.points, s, railOver(s, zones));
+  const garden = at(across, bareWalls, []);
+  assert(garden.brackets.length === 0 && garden.posts.length === 2, "a wall that borders nothing is a 1 m garden wall: a 2.4 m rod keeps its post at it");
+  assert(at({ ...across, heightMm: 900 }, bareWalls, []).brackets.length === 1, "…and a rod lower than it is fixed to it");
+  assert(at(across, bareWalls, [hall(3000)]).brackets.length === 1, "a hall's wall is as tall as its ceiling: a bracket");
+  assert(at({ ...across, heightMm: 3000 }, bareWalls, [hall(3000)]).brackets.length === 1, "a rod typed at the ceiling itself is still on its wall");
+  assert(at(across, typedWall(2000), [hall(3000)]).brackets.length === 0 && at(across, typedWall(2400), []).brackets.length === 1, "a typed height wins, either way");
+  const hung = { ...across, hung: true as const };
+  const indoors = at(hung, bareWalls, [hall(3000)]);
+  assert(indoors.posts.length === 0 && indoors.hangers.length === 3, `hung under a roof: hangers, no posts (${indoors.hangers.length})`);
+  const sky = at(hung, bareWalls, [hall(0)]);
+  assert(sky.hangers.length === 0 && sky.posts.length === 4, `hung under open sky: posts, as the room stands them, never a hanger from nothing (${sky.posts.length})`);
+  // The lines carry them, and a reader of lengths asking in between hands the drawing the same lines.
+  const drawn = { structure: bareWalls, over: railOver(bareWalls, [hall(3000)]) };
+  const follow: RodRail = { ...across, toCeiling: true };
+  const first = railLines(follow, drawn);
+  assert(first[0].topMm === 2940, "a line's top is the ceiling's while the rod follows it");
+  railLengthMm(follow, { structure: bareWalls });
+  assert(railLines(follow, drawn) === first, "…and the lines stay the same object across a length read");
+  const zones = [hall(3000)];
+  assert(railOver(bareWalls, zones) === railOver({ ...bareWalls }, zones), "the same roofs and zones: the same RailOver");
+}
+// THE HEIGHT FIELD: what the rod reads now, and typing lets the ceiling go. The quick bar read and wrote
+// the stored height with "עד התקרה" still on, so 300 typed under a roof did nothing.
+{
+  const up: RodRail = { type: "rod", points: [{ x: 0, y: 0 }, { x: 3000, y: 0 }], heightMm: 2400, toCeiling: true };
+  const field = rodHeightField(up, () => 4000);
+  const typed = field.typed(300);
+  assert(field.cm === 394 && typed.heightMm === 3000 && !typed.toCeiling && rodTopMm(typed, () => 4000) === 3000, "the field reads the ceiling, and a typed height is the height");
+  for (const file of ["app/(app)/studio/inspector.tsx", "app/(app)/halls/halls-selection.tsx"]) {
+    const src = readFileSync(join(__dirname, "../..", file), "utf8");
+    const fields = src.split("\n").filter((l) => /<QuickNumber label="גובה המוט|id="(rod-height|curtain-rod-h)"/.test(l));
+    assert(fields.length > 0 && fields.every((l) => l.includes("rodHeightField(")), `${file}: every rod-height field goes through rodHeightField`);
+  }
 }
 // A STAR TENT (spec 2026-12-25 §1C): its arms' lines, its length their sum, carried by its centre.
 {

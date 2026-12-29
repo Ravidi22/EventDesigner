@@ -100,4 +100,28 @@ for (const [look, count] of looks) {
   if (look !== undefined) assert(of(parts, "box").filter((b) => b.h === 80).length === 0, `${look}: no cloth band beside it`);
 }
 
+// OUTDOORS, a wall holds a rod only when it reaches it (review of #200): a 2.4 m rod at a 1 m garden
+// wall (no height typed — the default) stands on a post there; at a wall typed 2.6 m, a bracket.
+{
+  const yard = (heightMm?: number): SceneInput => {
+    const structure = {
+      ...base.structure,
+      nodes: [...base.structure.nodes, { id: "y0", x: 60000, y: 0 }, { id: "y1", x: 60000, y: 8000 }],
+      walls: [...base.structure.walls, { id: "yard", a: "y0", b: "y1", kind: "wall" as const, ...(heightMm ? { heightMm } : {}) }],
+    };
+    const low: RodRail = { type: "rod", points: [{ x: 60060, y: 4000 }, { x: 63000, y: 4000 }], heightMm: 2400 };
+    const f = { ...newRailCurtain(structure, low)!, id: "f-rod" } as StructureFeature;
+    return { ...base, structure: { ...structure, features: [...structure.features, f] } };
+  };
+  const heldAtWall = (input: SceneInput) => {
+    const boxes = of(partsOf(input), "box").filter((b) => near(b.at.x, 60060));
+    return { posts: boxes.filter((b) => b.at.z === 0).length, brackets: boxes.filter((b) => b.w === 70).length };
+  };
+  const garden = heldAtWall(yard());
+  assert(garden.posts === 1 && garden.brackets === 0, `a 2.4 m rod at a garden wall stands on its post, no bracket in the air over the wall (${JSON.stringify(garden)})`);
+  const short = heldAtWall(yard(2000));
+  assert(short.posts === 1 && short.brackets === 0, "…and at a wall typed lower than the rod");
+  const tall = heldAtWall(yard(2600));
+  assert(tall.posts === 0 && tall.brackets === 1, `a wall that reaches the rod holds it by a bracket (${JSON.stringify(tall)})`);
+}
 console.log("scene curtain-ties self-check passed");

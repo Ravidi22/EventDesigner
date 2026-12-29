@@ -20,12 +20,16 @@
 import type { Point } from "@/lib/studio/hall";
 import type { DesignDocumentContent, Placement } from "@/lib/design-document/types";
 import type { Product } from "@/lib/catalog/types";
-import { featureFootprint, type StructureFeature, type VenueStructure } from "@/lib/venues/structure";
+import { featureFootprint, wallPoints, type StructureFeature, type VenueStructure, type Wall } from "@/lib/venues/structure";
 import { pointInPolygon } from "@/lib/venues/faces";
 import { resolveSpan, spanBand, wallTrack, type WallTrack } from "./anchor";
 import { flattenEdge, footprintOutlines, sizedFootprint, type Footprint } from "./footprint";
 import { placedHeightMm } from "@/lib/design-document/placed-size";
 import { absoluteControlPoints, polygonAreaMm2 } from "./geometry";
+import { roofHeightAt, sketchPergolas, type PergolaCover } from "@/lib/venues/roofs";
+import { followsWalls } from "@/lib/venues/face-surfaces";
+import { buildingsOf, wallHeightMm, wallPolyline } from "@/lib/venues/wall-height";
+import type { ResolvedZone } from "@/lib/venues/zone";
 
 // ── The rail itself ──────────────────────────────────────────────────────────────────────────────
 
@@ -488,10 +492,35 @@ export function nearestSideRail(candidates: readonly SideCandidate[], p: Point):
 
 /** What a rail is read against: the venue's WALLS (the property as drawn — no arrangement on a sketch
  *  moves a wall), and the lookup a side rail or a sail tie finds its thing by. Absent lookup = the
- *  structure's own features. */
+ *  structure's own features. `over`: what stands round and over a rod (railOver) — every surface that
+ *  DRAWS a rod's mounts passes it; a reader of lengths need not. */
 export interface RailContext {
   structure: VenueStructure;
   outlineOf?: (id: string) => RailHost | null;
+  over?: RailOver;
+}
+
+/** What a rod's mounts are read against besides the walls' lines: the property's zones (a wall's
+ *  height is derived from what it borders — lib/venues/wall-height.ts) and what roofs a point. */
+export interface RailOver {
+  zones: readonly ResolvedZone[];
+  roofAt: RoofAt;
+}
+const overCache = new WeakMap<readonly ResolvedZone[], { roofs: StructureFeature[]; pergolas: readonly PergolaCover[]; over: RailOver }>();
+const sameCover = (a: PergolaCover, b: PergolaCover) => a.id === b.id && a.heightMm === b.heightMm && a.outline.length === b.outline.length && a.outline.every((q, i) => q.x === b.outline[i].x && q.y === b.outline[i].y);
+/** The venue as `structure` has it, its zones and a sketch's hired pergolas, as a RailOver — the SAME
+ *  object while nothing that roofs anything changed, so a drag of something else re-draws no rod. */
+export function railOver(structure: Pick<VenueStructure, "features">, zones: readonly ResolvedZone[], pergolas: readonly PergolaCover[] = []): RailOver {
+  const roofs = structure.features.filter((f) => f.kind === "pergola" || (f.kind === "structure" && followsWalls(f)));
+  const hit = overCache.get(zones);
+  if (hit && hit.roofs.length === roofs.length && hit.roofs.every((f, i) => f === roofs[i]) && hit.pergolas.length === pergolas.length && hit.pergolas.every((c, i) => sameCover(c, pergolas[i]))) return hit.over;
+  const over: RailOver = { zones, roofAt: roofHeightAt({ features: roofs }, zones, pergolas) };
+  overCache.set(zones, { roofs, pergolas, over });
+  return over;
+}
+/** …for a SKETCH: the venue as this event arranged it, and the document's own hired pergolas. */
+export function sketchOver(doc: Pick<DesignDocumentContent, "placements">, arranged: VenueStructure, zones: readonly ResolvedZone[], productOf: (variantId: string) => Product | undefined): RailOver {
+  return railOver(arranged, zones, sketchPergolas(doc.placements, productOf));
 }
 
 const structureLookup = new WeakMap<VenueStructure, (id: string) => RailHost | null>();
@@ -514,12 +543,13 @@ const sketchLookup = new WeakMap<DesignDocumentContent["placements"], WeakMap<Ve
 /** The context a SKETCH reads its rails in: walls from the property, a side rail's thing from the
  *  document's own items first (a hired stage, bar, backdrop), then the venue's features where this
  *  event stood them (`arranged`). `productOf` is the caller's catalog — the browser's resolver, or
- *  the server's rows. */
+ *  the server's rows. `zones` (every zone of the property) for whoever draws a rod's mounts. */
 export function sketchRailContext(
   doc: Pick<DesignDocumentContent, "placements">,
   property: VenueStructure,
   arranged: VenueStructure,
   productOf: (variantId: string) => Product | undefined,
+  zones?: readonly ResolvedZone[],
 ): RailContext {
   let byStructure = sketchLookup.get(doc.placements);
   if (!byStructure) {
@@ -544,7 +574,7 @@ export function sketchRailContext(
     };
     byStructure.set(arranged, fn);
   }
-  return { structure: property, outlineOf: fn };
+  return { structure: property, outlineOf: fn, ...(zones ? { over: sketchOver(doc, arranged, zones, productOf) } : {}) };
 }
 
 /** One line a rail resolves to, in plan mm. */
@@ -570,7 +600,7 @@ export interface RailLine {
    *  wall (a bracket) and every point of a hung rod (`rodMounts`). Present (maybe empty) on every rod:
    *  readers take it as "this line is a rod". */
   posts?: Point[];
-  /** A rod's ends fixed to a wall (`WALL_TOUCH_MM`) — a wall bracket, never a post. */
+  /** A rod's ends fixed to a wall that reaches it (`touchesWall`) — a wall bracket, never a post. */
   brackets?: Point[];
   /** A hung rod's hangers from the roof: every `ROD_HANGER_PITCH_MM` and at every bend and free end. */
   hangers?: Point[];
@@ -590,7 +620,11 @@ export type ResolvedRail = { type: "lines"; lines: RailLine[]; lengthMm: number 
 const pathLength = (path: readonly Point[]) => path.slice(1).reduce((n, q, i) => n + Math.hypot(q.x - path[i].x, q.y - path[i].y), 0);
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 
-const resolveCache = new WeakMap<Rail, { structure: VenueStructure; host: RailHost | null; out: ResolvedRail | null }>();
+type Resolved = { structure: VenueStructure; host: RailHost | null; over?: RailOver; out: ResolvedRail | null };
+// Two memories: a surface that draws the mounts and a reader of lengths (no `over`) ask about the same
+// rail in one frame, and sharing one slot would hand the drawing new lines every time.
+const resolveCache = new WeakMap<Rail, Resolved>();
+const resolveOverCache = new WeakMap<Rail, Resolved>();
 
 /** A rail as lines (or a sheet), or null when what it hangs on is gone. Remembered per rail object
  *  against the walls and the host it was read against, so a drape that did not move resolves to the
@@ -598,11 +632,13 @@ const resolveCache = new WeakMap<Rail, { structure: VenueStructure; host: RailHo
 export function resolveRail(rail: Rail, ctx: RailContext): ResolvedRail | null {
   const lookup = ctx.outlineOf ?? featureHosts(ctx.structure);
   const host = rail.type === "side" ? lookup(rail.featureId) : null;
-  const hit = resolveCache.get(rail);
+  const over = rail.type === "rod" ? ctx.over : undefined;
+  const cache = over ? resolveOverCache : resolveCache;
+  const hit = cache.get(rail);
   // A sail may be tied to things that moved; it is cheap and rare, so it is never remembered.
-  if (hit && rail.type !== "sail" && hit.structure === ctx.structure && hit.host === host) return hit.out;
+  if (hit && rail.type !== "sail" && hit.structure === ctx.structure && hit.host === host && hit.over === over) return hit.out;
   const out = resolveFresh(rail, ctx, lookup, host);
-  if (rail.type !== "sail") resolveCache.set(rail, { structure: ctx.structure, host, out });
+  if (rail.type !== "sail") cache.set(rail, { structure: ctx.structure, host, over, out });
   return out;
 }
 
@@ -643,8 +679,8 @@ function resolveFresh(rail: Rail, ctx: RailContext, lookup: (id: string) => Rail
     case "rod": {
       const path = rodPath(rail);
       if (path.length < 2) return null;
-      const { posts, brackets, hangers } = rodMounts(rail, path, ctx.structure);
-      return lines([{ path, lengthMm: pathLength(path), topMm: rail.heightMm, hang: 0, posts, ...(brackets.length ? { brackets } : {}), ...(hangers.length ? { hangers } : {}) }]);
+      const { posts, brackets, hangers } = rodMounts(rail, path, ctx.structure, ctx.over);
+      return lines([{ path, lengthMm: pathLength(path), topMm: rodTopMm(rail, ctx.over?.roofAt), hang: 0, posts, ...(brackets.length ? { brackets } : {}), ...(hangers.length ? { hangers } : {}) }]);
     }
     case "run": {
       const path = [rail.a, rail.b];
@@ -821,6 +857,13 @@ export function rodWithHeight(rail: RodRail, heightMm: number): RodRail {
   return { ...plain, heightMm: Math.round(heightMm) };
 }
 
+/** The rod-height FIELD, the one every bar and panel shows ("גובה המוט", whole cm): what the rod reads
+ *  now — the ceiling's while it follows it — and the rail a typed value writes, which lets the
+ *  ceiling go. A field over `heightMm` alone showed a stale number and typed into nothing. */
+export function rodHeightField(rail: RodRail, roofAt?: RoofAt | null): { cm: number; typed: (cm: number) => RodRail } {
+  return { cm: Math.round(rodTopMm(rail, roofAt) / 10), typed: (cm) => rodWithHeight(rail, cm * 10) };
+}
+
 /** "עד התקרה" turned on or off: on, the height is read from the roof from now on (the stored one
  *  stays the fallback); off, the rod stays where it reads now. */
 export function rodWithCeiling(rail: RodRail, on: boolean, roofAt?: RoofAt | null): RodRail {
@@ -835,15 +878,26 @@ export function rodWithHung(rail: RodRail, on: boolean): RodRail {
   return on ? { ...plain, hung: true } : plain;
 }
 
+/** Does a built wall stand as high as `topMm`? Its typed height, else the one it is built at in the room
+ *  (lib/venues/wall-height.ts: what it borders, a garden wall's 1 m when nothing). `zones` absent = the
+ *  caller cannot say what an untyped wall borders, and it is taken to reach. */
+function wallReaches(s: VenueStructure, w: Wall, topMm: number, zones: readonly ResolvedZone[] | undefined): boolean {
+  if (w.heightMm !== undefined && w.heightMm > 0) return w.heightMm >= topMm;
+  if (!zones) return true;
+  const pts = wallPoints(s, w);
+  return !!pts && wallHeightMm(w, wallPolyline(pts.a, pts.b, w.curve), zones, buildingsOf(s)) >= topMm;
+}
+
 /** Is `p` on a wall's line — within WALL_TOUCH_MM of any built wall (never an edge: a kerb holds no
- *  bracket)? */
-export function touchesWall(s: VenueStructure, p: Point): boolean {
+ *  bracket) that stands as high as `topMm`, what is to be fixed to it? A 1 m garden wall holds no
+ *  2.4 m rod: the bracket would hang in the air over it. */
+export function touchesWall(s: VenueStructure, p: Point, topMm: number, zones?: readonly ResolvedZone[]): boolean {
   for (const w of s.walls) {
     if (w.kind !== "wall") continue;
     const tr = wallTrack(s, w.id);
     if (!tr) continue;
     const q = tr.at(tr.nearestT(p)).p;
-    if (Math.hypot(p.x - q.x, p.y - q.y) <= WALL_TOUCH_MM) return true;
+    if (Math.hypot(p.x - q.x, p.y - q.y) <= WALL_TOUCH_MM && wallReaches(s, w, topMm, zones)) return true;
   }
   return false;
 }
@@ -865,14 +919,16 @@ export function wallNormalAt(s: VenueStructure, p: Point): Point | null {
 
 /** What holds a rod up, derived on every read from its points and the walls — never stored per
  *  point, so a wall moved at /halls changes it:
- *  - an END on a wall (touchesWall) is a BRACKET — a bend never is, a cantilevered tip never is;
+ *  - an END on a wall that reaches the rod (touchesWall) is a BRACKET — a bend never is, a cantilevered tip never is;
  *  - a HUNG rod has no posts: a hanger every ROD_HANGER_PITCH_MM along it and at every bend and end
- *    that is neither a bracket nor a cantilevered tip;
+ *    that is neither a bracket nor a cantilevered tip — and, once what roofs it is known (`over`), a
+ *    post at each of those with no roof over the rod to hang from;
  *  - otherwise a POST at every point that is neither. */
-export function rodMounts(rail: RodRail, path: readonly Point[], s: VenueStructure): { posts: Point[]; brackets: Point[]; hangers: Point[] } {
+export function rodMounts(rail: RodRail, path: readonly Point[], s: VenueStructure, over?: RailOver): { posts: Point[]; brackets: Point[]; hangers: Point[] } {
   const last = path.length - 1;
   const tip = (i: number) => (rail.cantilever === "start" && i === 0) || (rail.cantilever === "end" && i === last);
-  const walled = path.map((p, i) => (i === 0 || i === last) && !tip(i) && touchesWall(s, p));
+  const topMm = rodTopMm(rail, over?.roofAt);
+  const walled = path.map((p, i) => (i === 0 || i === last) && !tip(i) && touchesWall(s, p, topMm, over?.zones));
   const brackets = path.filter((_, i) => walled[i]);
   const free = (i: number) => !tip(i) && !walled[i];
   if (!rail.hung) return { posts: path.filter((_, i) => free(i)), brackets, hangers: [] };
@@ -886,7 +942,10 @@ export function rodMounts(rail: RodRail, path: readonly Point[], s: VenueStructu
     }
     if (free(i)) hangers.push(path[i]);
   }
-  return { posts: [], brackets, hangers };
+  if (!over) return { posts: [], brackets, hangers };
+  const rodAtMm = topMm + ROD_ABOVE_MM + rodThickMm(rail) / 2;
+  const roofed = (q: Point) => (over.roofAt(q) ?? 0) > rodAtMm;
+  return { posts: hangers.filter((q) => !roofed(q)), brackets, hangers: hangers.filter(roofed) };
 }
 
 /** A rod with its thickness typed — the default is never stored (absent = the old drawing). */

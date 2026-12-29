@@ -27,7 +27,7 @@ import { doorLookOf, isGlazedLeaf } from "@/lib/venues/door-look";
 import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainGaps, curtainPieces, curtainRail, type CurtainGap, type CurtainPiece } from "@/lib/venues/curtain";
 import { curtainTieOf } from "@/lib/studio/curtain-tie";
 import { CurtainCloth, DrapePleatsAlong, RodMarks, TieMarks, polygonD } from "@/components/curtain-cloth";
-import { isRodRow, railBand, railClothLine, railLines, railOf, rodThickMm, sketchRailContext } from "@/lib/studio/rail";
+import { isRodRow, railBand, railClothLine, railLines, railOf, rodThickMm, sketchOver, sketchRailContext } from "@/lib/studio/rail";
 import { LED_COLOUR, LED_DEPTH_MM, isLedStrip, ledColour, ledPieces } from "@/lib/venues/led";
 import { LedLine, ScreenGlyph } from "@/components/led-glyph";
 import type { Point } from "@/lib/studio/hall";
@@ -349,6 +349,8 @@ export function PlacementMap({
   // the bar where the venue keeps it is a map of a room nobody is building. Walls, doors and zones
   // are the property's and are unchanged; only the features move (lib/design-document/features.ts).
   const structure = arrangedStructure(plan.structure, doc);
+  // What holds a curtain's rod up: the walls that reach it and what roofs it (lib/studio/rail.ts).
+  const over = sketchOver(doc, structure, plan.all, (v) => resolve(v)?.product);
   const nodes = nodeMap(structure);
   // Which side of each wall is inside, so a door swings into the room it belongs to.
   const faces = doorFaces(structure);
@@ -889,7 +891,7 @@ export function PlacementMap({
           {/* Venue features in their own colours, as the quote and the studio draw them — the crew
               sheets too: a lawn, a palm and a pool read faster in colour than as labelled outlines.
               Flattened to one pale tone each in the B&W booklet (`mono`). */}
-          {groundFirst(structure.features).map((f) => <ColourFeature key={f.id} f={f} den={den} mono={mono} pieces={f.kind === "curtain" ? curtainPieces(structure, f) : f.kind === "led" ? ledPieces(structure, f) : undefined} gaps={f.kind === "curtain" ? curtainGaps(structure, f) : undefined} />)}
+          {groundFirst(structure.features).map((f) => <ColourFeature key={f.id} f={f} den={den} mono={mono} pieces={f.kind === "curtain" ? curtainPieces(structure, f, over) : f.kind === "led" ? ledPieces(structure, f) : undefined} gaps={f.kind === "curtain" ? curtainGaps(structure, f) : undefined} />)}
 
           {/* THE FLOOR, back to front (stackOrder). Tables: "full" is the studio's own shape and style;
               "ghost" flattens every table to the same faint dot pattern, numbered only where the
@@ -1168,7 +1170,7 @@ export function PlacementMap({
             // The property's own walls, not the arranged copy — nothing on this surface moves a
             // wall, so a drape always measures itself against the real one; a side rail's thing
             // where this event stood it (lib/studio/rail.ts).
-            const lines = rail ? railLines(rail, sketchRailContext(doc, plan.structure, structure, (v) => resolve(v)?.product)) : [];
+            const lines = rail ? railLines(rail, sketchRailContext(doc, plan.structure, structure, (v) => resolve(v)?.product, plan.all)) : [];
             if (!lines.length) return null;
             const style = curtainStyleOf(resolve(p.variantId)?.product);
             // A BARE ROD (the built-in מוט וילון placed by itself): the rod at its thickness and its

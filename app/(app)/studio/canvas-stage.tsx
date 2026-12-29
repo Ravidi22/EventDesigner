@@ -25,7 +25,7 @@ import { PlaceSettingLayer, SettingLookDefs } from "./place-setting-layer";
 import { doorOpenings, wallSegment, wallTrack, nearestWall } from "@/lib/studio/anchor";
 import { curtainDrop, type CurtainDrop, isRailed, isRodRow, nearestBareRod, nearestSideRail, rodAt, rodDropLength, railClothLine, railLines, railMoved, railOf, rodPath, rodPointMoved, rodPostMm, rodThickMm, sideCandidates, sketchRailContext, type Rail, type RailLine } from "@/lib/studio/rail";
 import { RodMarks, TieMarks } from "@/components/curtain-cloth";
-import { curtainTieOf } from "@/lib/studio/curtain-tie";
+import { curtainTieOf, tieLabel } from "@/lib/studio/curtain-tie";
 import { RodDrawPane } from "@/components/rod-draw-pane";
 import { LedStripNode } from "./led-strip-node";
 import { isLedStrip, ledSideCandidates } from "@/lib/venues/led";
@@ -809,7 +809,7 @@ export function CanvasStage({
   const structure = useMemo(() => arrangedStructure(plan.structure, doc), [plan.structure, doc]);
   // What a drape's rail is read against (lib/studio/rail.ts): the property's walls, and a side rail's
   // thing — a hired stage or backdrop of this document, else the venue's feature as arranged here.
-  const railCtx = useMemo(() => sketchRailContext(doc, plan.structure, structure, (v) => resolve(v)?.product), [doc, plan.structure, structure]);
+  const railCtx = useMemo(() => sketchRailContext(doc, plan.structure, structure, (v) => resolve(v)?.product, plan.all), [doc, plan.structure, plan.all, structure]);
   // What a sail's ties are snapped against while one is dragged or drawn (./ceiling-cloth-node.tsx):
   // stable, read at the moment of the gesture.
   const clothTies = useClothTies(doc, plan.structure, structure);
@@ -2693,6 +2693,7 @@ export function CanvasStage({
             <g {...layerAttrs("floor")}>
               <StructureFeatures
                 structure={structure}
+                over={railCtx.over}
                 mm={mm}
                 selectedIds={selection.filter((r) => r.kind === "feature").map((r) => r.id)}
                 onSelect={(id, additive) => onSelect({ kind: "feature", id }, additive)}
@@ -4111,7 +4112,7 @@ const DrapeNode = memo(function DrapeNode({
       {/* A rod's own marks: the rod and a post at every end and bend but a cantilevered tip — a bare
           rod in its own shade, at its thickness. */}
       {line.posts && <RodMarks path={line.path} posts={line.posts} brackets={line.brackets} hangers={line.hangers} postMm={postMm} ink={bare ? "var(--color-ink)" : "var(--color-ink-soft)"} rodMm={bare ? rodMm : undefined} fill={bare ? colour : undefined} />}
-      {tie && <TieMarks path={line.path} tie={tie} r={ctx.mm(5)} fill={colour} labelMm={ctx.mm(11)} />}
+      {tie && <TieMarks path={line.path} tie={tie} r={ctx.mm(5)} fill={colour} labelMm={ctx.mm(11)} label={line.topMm ? tieLabel(tie, line.topMm, placement.dropMm) : undefined} />}
       {/* The selection outline is a second stroke rather than a colour change: a drape's whole
           point is the colour it is, and highlighting must not repaint it. */}
       <polyline

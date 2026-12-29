@@ -150,7 +150,7 @@ import { duplicateNumbers, reserveLabels, tableLabel } from "@/lib/design-docume
 import { SwitchRow } from "@/components/toggle";
 import { CurtainTieFields } from "@/components/curtain-tie-fields";
 import type { CurtainTie } from "@/lib/studio/curtain-tie";
-import { CANTILEVER_MAX_MM, isRodRow, railLengthMm, railOf, ROD_MIN_MM, ROD_THICK_MAX_MM, ROD_THICK_MIN_MM, rodRunMm, rodThickMm, rodTopMm, rodWithCeiling, rodWithHeight, rodWithHung, rodWithLength, rodWithThick, sketchRailContext, type Rail, type RoofAt } from "@/lib/studio/rail";
+import { CANTILEVER_MAX_MM, isRodRow, railLengthMm, railOf, ROD_MIN_MM, ROD_THICK_MAX_MM, ROD_THICK_MIN_MM, rodHeightField, rodRunMm, rodThickMm, rodTopMm, rodWithCeiling, rodWithHung, rodWithLength, rodWithThick, sketchRailContext, type Rail, type RoofAt } from "@/lib/studio/rail";
 import { clothKindOf, clothRuns, isDrapeRail, maxSagMm, RUN_SAG_MM, runEndHeight, runEndHeights, runLowestMm, sailSheet, withSag } from "@/lib/studio/ceiling-cloth";
 import { CeilingClothPopover } from "./ceiling-cloth-bar";
 import { arrangedStructure } from "@/lib/design-document/features";
@@ -2268,7 +2268,7 @@ export function Inspector({
             "height",
             <>
               <QuickLead icon={MoveVertical} label="גובה המוט (ס״מ)" />
-              <QuickNumber label="גובה המוט (ס״מ)" min={50} max={800} value={cm(drape.heightMm)} onChange={(v) => onRail(p.id, { ...drape, heightMm: Math.round(v * 10) })} />
+              <QuickNumber label="גובה המוט (ס״מ)" min={50} max={800} value={rodHeightField(drape, roofOf).cm} onChange={(v) => onRail(p.id, rodHeightField(drape, roofOf).typed(v))} />
               <QuickUnit>ס״מ</QuickUnit>
             </>,
           );
@@ -4645,7 +4645,7 @@ function DrapeRailFields({
             <NumberField id="rod-thick" decimals={0} min={ROD_THICK_MIN_MM} max={ROD_THICK_MAX_MM} commitOnBlur value={rodThickMm(rail)} onChange={(v) => onRail(rodWithThick(rail, v))} className="w-24" />
           </PanelRow>
           <PanelRow label="גובה המוט (ס״מ)" htmlFor="rod-height">
-            <NumberField id="rod-height" decimals={0} min={50} max={800} step={10} commitOnBlur value={Math.round(rodTopMm(rail, roofAt) / 10)} onChange={(cm) => onRail(rodWithHeight(rail, cm * 10))} className="w-24" />
+            <NumberField id="rod-height" decimals={0} min={50} max={800} step={10} commitOnBlur value={rodHeightField(rail, roofAt).cm} onChange={(cm) => onRail(rodHeightField(rail, roofAt).typed(cm))} className="w-24" />
           </PanelRow>
           <SwitchRow
             checked={!!rail.toCeiling}

@@ -34,7 +34,7 @@ import { useCatalog } from "@/lib/catalog/use-catalog";
 import { CATEGORIES, CATEGORY_BY_ID, DESIGN_PASS_GROUPS, anchorOf, categoryInPass, isRunner, isSettingPiece, passGroups, placesOnce, type CategoryGroupId } from "@/lib/catalog/categories";
 import { builtInRug } from "@/lib/catalog/built-in";
 import { doorOpenings, nearestWall } from "@/lib/studio/anchor";
-import { curtainRail } from "@/lib/venues/curtain";
+import { hiredInPlace } from "@/lib/venues/curtain";
 import { isLedStrip, ledDropRail, ledRunRail, ledSideCandidates } from "@/lib/venues/led";
 import { curtainDrop, defaultRailHeight, isRailed, isRodRow, nearestBareRod, nearestSideRail, railOf, rodAt, rodDropLength, rodWithThick, sideCandidates, withNewRodHeight, type Rail } from "@/lib/studio/rail";
 import { defaultClothHeight, endHeightAt, isCeilingClothCategory, newCanopy, newRun, newSail, newSwag, redrawnCloth, SAIL_MAX_TIES, starRedrawn, snapTie, tieCandidates } from "@/lib/studio/ceiling-cloth";
@@ -2325,18 +2325,17 @@ export function StudioScreen({
     (featureId: string, productId: string) => {
       const f = plan.structure.features.find((x) => x.id === featureId);
       const product = catalog.find((p) => p.id === productId);
-      // The venue curtain's own rail (lib/venues/curtain.ts curtainRail — its legacy wall fields
+      // The venue curtain's own rail, drop and tie (lib/venues/curtain.ts hiredInPlace — its legacy wall fields
       // read the same way): on a wall the drape hangs on the wall's line as every hired drape does,
       // on a side or a rod exactly where the venue's hung.
-      const venueRail = f?.kind === "curtain" ? curtainRail(f) : null;
-      if (!f || !venueRail || !product) return;
-      const rail: Rail = venueRail.type === "wall" ? { type: "wall", wallId: venueRail.wallId, from: venueRail.from, to: venueRail.to } : venueRail;
+      const hung = f?.kind === "curtain" ? hiredInPlace(f) : null;
+      if (!f || !hung || !product) return;
       const id = uid();
       batch([
         { type: "removeFeatures", featureIds: [featureId] },
         {
           type: "addPlacement",
-          placement: { id, variantId: defaultVariantId(product), layer: product.layer, quantity: 1, rotation: 0, scale: 1, position: { x: f.x, y: f.y }, rail, ...(f.curtain?.dropMm ? { dropMm: f.curtain.dropMm } : {}) },
+          placement: { id, variantId: defaultVariantId(product), layer: product.layer, quantity: 1, rotation: 0, scale: 1, position: { x: f.x, y: f.y }, ...hung },
         },
       ]);
       setSelected([{ kind: "placement", id }]);
@@ -6694,7 +6693,7 @@ export function StudioScreen({
     onTie: (id, tie) => act({ type: "setPlacementTie", id, tie }),
     // A curtain taken down off its rod, the rod left standing: the placement goes back to being the
     // studio's rod (its first מוט וילון row) on the same rail. Offered only while there is such a row.
-    onBareRod: rodRowVariant ? (id) => act({ type: "setPlacementVariant", id, variantId: rodRowVariant }) : undefined,
+    onBareRod: rodRowVariant ? (id) => batch([{ type: "setPlacementVariant", id, variantId: rodRowVariant }, { type: "setPlacementTie", id, tie: null }]) : undefined,
     onDrawRod: (id) => {
       setRodDraw(id);
       // An LED strip is drawn as a free run — its two ends (lib/venues/led.ts ledRunRail).

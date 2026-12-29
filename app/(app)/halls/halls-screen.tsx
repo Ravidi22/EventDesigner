@@ -123,7 +123,7 @@ import { roofHeightAt } from "@/lib/venues/roofs";
 import { defineColumns } from "@/lib/venues/column";
 import { curtainEndPatch, newCurtain, newRailCurtain, syncCurtains } from "@/lib/venues/curtain";
 import { ledDropRail, ledEndPatch, ledRunRail, ledSideCandidates, ledsFollowFeatures, newLedFeature, syncLeds } from "@/lib/venues/led";
-import { defaultRailHeight, nearestSideRail, sideCandidates, withNewRodHeight } from "@/lib/studio/rail";
+import { defaultRailHeight, nearestSideRail, railOver, sideCandidates, withNewRodHeight } from "@/lib/studio/rail";
 import { RodDrawPane } from "@/components/rod-draw-pane";
 import {
   ZoneRegions,
@@ -647,6 +647,8 @@ export function HallsScreen() {
   const faces = useMemo(() => detectFaces(structure), [structure]);
   // A zone made of features follows them the same way (lib/venues/feature-zones.ts).
   const resolved = useMemo(() => resolveZones(zones, faces, structure.features), [zones, faces, structure.features]);
+  // What holds a curtain's rod up: the walls that reach it and what roofs it (lib/studio/rail.ts).
+  const curtainOver = useMemo(() => railOver(structure, resolved), [structure, resolved]);
   // What a drawn point, a dragged corner and the tape land on (lib/venues/join-targets.ts, EVE-155):
   // the rooms, the loose walls, the traced zones and the features — cached per structure and zones,
   // read by the canvas once per gesture.
@@ -2581,6 +2583,7 @@ export function HallsScreen() {
                   )}
                   <StructureFeatures
                     structure={structure}
+                    over={curtainOver}
                     mm={mm}
                     interactive={placing || readOnly ? NEVER : undefined}
                     selectedIds={selection.filter((s) => s.kind === "feature").map((s) => s.id)}

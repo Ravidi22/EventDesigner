@@ -3,6 +3,7 @@ paths:
   - "lib/studio/ceiling-cloth*.ts"
   - "lib/studio/curtain-tie*.ts"
   - "lib/studio/rail*.ts"
+  - "lib/venues/wall-height.ts"
   - "lib/scene/overhead*.ts"
   - "lib/scene/star.check.ts"
   - "lib/scene/curtain-ties.check.ts"
@@ -17,7 +18,7 @@ paths:
 
 The cloth in the air and the rods a curtain hangs from. The older ceiling-drape rules are in `catalog-pictures.md` (the 2026-11-13 round, the fairy lights); the venue's curtains in `halls-venues.md`. This is the short form: reasons, history and how each rule breaks are in `docs/decisions/ceiling-cloth-rods.md`, same bold titles. Spec: docs/superpowers/specs/2026-12-25-star-tent-and-rod-ties-design.md (§6 is the DECIDE list).
 
-- **A rod at the ceiling is DERIVED, never stored per point (2026-12-25).** `RodRail.toCeiling` follows the roof over the rod's middle on every read (`rodTopMm`), clearing it by `ROD_ABOVE_MM + rodThick/2 + ROD_CEILING_GAP_MM`; a typed height drops it; a new rod under a roof is born with it. How it is held is `rodMounts`: an end within `WALL_TOUCH_MM` of a wall is a bracket (a bend never), `hung` swaps posts for hangers, a point nothing roofs gets its post back. Brackets, hangers and posts are never counted or quoted.
+- **A rod at the ceiling is DERIVED, never stored per point (2026-12-25).** `RodRail.toCeiling` follows the roof over the rod's middle on every read (`rodTopMm`), clearing it by `ROD_ABOVE_MM + rodThick/2 + ROD_CEILING_GAP_MM`; a typed height drops it; a new rod under a roof is born with it. How it is held is `rodMounts`: an end within `WALL_TOUCH_MM` of a wall that REACHES the rod is a bracket (a bend never; a 1 m garden wall never), `hung` swaps posts for hangers, a point nothing roofs gets its post back. Whoever DRAWS a rod passes `over` (`railOver`, `sketchRailContext(…, plan.all)`), or the plan disagrees with 3D. Every height field is `rodHeightField`. Brackets, hangers and posts are never counted or quoted.
 
 - **A curtain tied on its rod is read through ONE reader (2026-12-25).** `curtainTieOf` (lib/studio/curtain-tie.ts, `check:curtain-tie`): only on a ROD rail, only on cloth; a tie kept on a curtain moved off a rod is not read. The height is clamped on read (`tieHeightMm`), and the plan, the print and the room take the shape from `tiedCloths`/`clothSpanAt`. 3D: `tiedRodBody` → `pushTiedCloth` (`check:scene-curtain-ties`). Packed as "+N קשירות" in `PackRow.ties`, never in `derived` (the spare would scale it), never quoted; the venue's curtain is never packed.
 

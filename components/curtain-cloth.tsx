@@ -7,7 +7,7 @@ import { memo } from "react";
 import type { Point } from "@/lib/studio/hall";
 import type { CurtainGap, CurtainPiece } from "@/lib/venues/curtain";
 import type { CurtainStyle } from "@/lib/catalog/symbols";
-import { tiePointsU, type CurtainTie } from "@/lib/studio/curtain-tie";
+import { tieLabel, tiePointsU, type CurtainTie } from "@/lib/studio/curtain-tie";
 
 const PLEAT_MM = 150;
 
@@ -124,6 +124,8 @@ function CurtainClothView({
   gaps,
   tie,
   tieLabelMm,
+  dropMm,
+  turnDeg = 0,
 }: {
   pieces: CurtainPiece[];
   /** The openings it meets (curtainGaps): over a `header` or a `tied` gap the cloth still runs on the
@@ -146,6 +148,10 @@ function CurtainClothView({
   /** The "קשור 1.20" label's size, in the caller's mm; absent = no label (print — its figures go
    *  through placeLabels). */
   tieLabelMm?: number;
+  /** The cloth's drop, when it has one: with the piece's top, where a tie is held. */
+  dropMm?: number;
+  /** How far the group this is drawn in is turned: the label is turned back, so it reads level. */
+  turnDeg?: number;
 }) {
   return (
     <>
@@ -154,7 +160,7 @@ function CurtainClothView({
           <path d={polygonD(pc.band)} fill={fill} fillOpacity={fillOpacity} />
           <DrapePleatsAlong line={pc.line} depthMm={depthMm} ink={ink} opacity={opacity} style={style} />
           {pc.rod && pc.posts && <RodMarks path={pc.rod} posts={pc.posts} brackets={pc.brackets} hangers={pc.hangers} postMm={postMm ?? 80} ink={rodInk ?? "var(--color-ink-soft)"} />}
-          {tie && pc.rod && <TieMarks path={pc.rod} tie={tie} r={depthMm * 0.32} fill={rodInk ?? fill} labelMm={tieLabelMm} />}
+          {tie && pc.rod && <TieMarks path={pc.rod} tie={tie} r={depthMm * 0.32} fill={rodInk ?? fill} labelMm={tieLabelMm} label={tieLabelMm && pc.topMm ? tieLabel(tie, pc.topMm, dropMm) : undefined} turnDeg={turnDeg} />}
         </g>
       ))}
       {gaps?.map((g, i) =>
@@ -200,8 +206,9 @@ export const RodMarks = memo(RodMarksView);
 
 /** A curtain TIED on its rod, from above (spec 2026-12-25 §3): the band stays full length (the cloth
  *  still covers the rod at the top); a dot at each tie in the cloth's colour, ringed white (PR 100's
- *  mark), and — on a screen — one label "קשור 1.20" (a plan figure, metres) beside the first. */
-function TieMarksView({ path, tie, r, fill, labelMm }: { path: readonly Point[]; tie: CurtainTie; r: number; fill: string; labelMm?: number }) {
+ *  mark), and — on a screen — one label (`tieLabel`, "קשור 1.20") beside the first, level
+ *  whatever its group is turned by (`turnDeg`). */
+function TieMarksView({ path, tie, r, fill, labelMm, label, turnDeg = 0 }: { path: readonly Point[]; tie: CurtainTie; r: number; fill: string; labelMm?: number; label?: string; turnDeg?: number }) {
   const L = pathLengthOf(path);
   if (L < 1) return null;
   const pts = tiePointsU(L, tie.at).map((u) => pointAlong(path, u));
@@ -211,16 +218,17 @@ function TieMarksView({ path, tie, r, fill, labelMm }: { path: readonly Point[];
       {pts.map((q, i) => (
         <circle key={i} cx={q.x} cy={q.y} r={r} fill={fill} stroke="#ffffff" strokeWidth={1.25} vectorEffect="non-scaling-stroke" />
       ))}
-      {labelMm && first ? (
+      {labelMm && label && first ? (
         <text
           x={first.x}
           y={first.y}
           dy={-(r + labelMm * 0.6)}
+          transform={turnDeg ? `rotate(${-turnDeg} ${first.x} ${first.y})` : undefined}
           textAnchor="middle"
           fill="var(--color-ink)"
           style={{ fontSize: labelMm, fontWeight: 600, paintOrder: "stroke", stroke: "var(--color-surface)", strokeWidth: labelMm * 0.25, strokeLinejoin: "round" }}
         >
-          {`קשור ${(tie.heightMm / 1000).toFixed(2)}`}
+          {label}
         </text>
       ) : null}
     </g>

@@ -46,10 +46,13 @@ const GATHER_MAX_MM = 450;
 const SIDE_FOOT = 1.6;
 const MIDDLE_FOOT = 0.6;
 
-/** THE reader: the tie a curtain carries, or null — only on a rod, only on cloth. */
+/** THE reader: the tie a curtain carries, or null — only on a rod, only on cloth, and only a tie that
+ *  is one: a place nobody offers, or no height, is a forged row, and drawing it threw for every
+ *  viewer of the plan. */
 export function curtainTieOf(holder: { tie?: CurtainTie } | null | undefined, rail: Rail | null | undefined, bare = false): CurtainTie | null {
   const tie = holder?.tie;
   if (!tie || bare || rail?.type !== "rod") return null;
+  if (!TIE_AT.some((o) => o.at === tie.at) || !Number.isFinite(tie.heightMm)) return null;
   return tie;
 }
 
@@ -69,6 +72,17 @@ function clampTie(h: number, top: number, bottom: number): number {
   const hi = top - TIE_BELOW_TOP_MM;
   if (hi < lo) return Math.round((top + bottom) / 2);
   return Math.round(Math.max(lo, Math.min(hi, h)));
+}
+
+/** A curtain's hem, mm from the floor: 0, or the top less a drop shorter than it. */
+export function hemMm(topMm: number, dropMm: number | undefined): number {
+  return dropMm && dropMm > 0 && dropMm < topMm ? topMm - dropMm : 0;
+}
+
+/** The plan's words for a tie — "קשור 1.20", metres as every figure drawn on a plan — at the height the
+ *  room holds it (`tieHeightMm`), never the typed one a lower rod has since clamped. */
+export function tieLabel(tie: Pick<CurtainTie, "heightMm">, topMm: number, dropMm?: number): string {
+  return `קשור ${(tieHeightMm(tie, topMm, hemMm(topMm, dropMm)) / 1000).toFixed(2)}`;
 }
 
 /** How wide the cloth is gathered at the tie, mm, on a rod `lengthMm` long. */

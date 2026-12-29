@@ -107,4 +107,22 @@ assert(of(starOf(withStar({ ...STAR, arms: 12 })).parts, "sheet").length === 12,
   assert(pole[0].rBottom > cyls.find((c) => c !== pole[0])!.rBottom, "the pole is thicker than a post");
 }
 
+// OUTDOORS to a wall lower than its rim: the arm still ends there, on a post (review of #200); a wall
+// that reaches the rim holds it.
+{
+  const yard = (heightMm?: number): SceneInput => {
+    const input = withStar({ ...STAR, centre: { x: 64000, y: 4000 }, toWalls: true, arms: 4, turnDeg: 180 });
+    return {
+      ...input,
+      structure: {
+        ...input.structure,
+        nodes: [...input.structure.nodes, { id: "y0", x: 60000, y: 0 }, { id: "y1", x: 60000, y: 8000 }],
+        walls: [...input.structure.walls, { id: "yard", a: "y0", b: "y1", kind: "wall" as const, ...(heightMm ? { heightMm } : {}) }],
+      },
+    };
+  };
+  const postsAtWall = (input: SceneInput) => of(starOf(input).parts, "cylinder").filter((c) => near(c.at.x, 60100, 1)).length;
+  assert(postsAtWall(yard()) === 1, "an arm over a 1 m garden wall ends on a post");
+  assert(postsAtWall(yard(3200)) === 0, "a wall as tall as the rim (3.1 m) holds the arm");
+}
 console.log("scene star self-check passed");

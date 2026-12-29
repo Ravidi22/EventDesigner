@@ -15,6 +15,7 @@ import type { Point } from "@/lib/studio/hall";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import type { Product } from "@/lib/catalog/types";
 import type { StructureFeature, VenueStructure } from "@/lib/venues/structure";
+import type { ResolvedZone } from "@/lib/venues/zone";
 import { wallTrack } from "./anchor";
 import { defaultTieHeightMm, tieHeightMm, type CurtainTie } from "./curtain-tie";
 import {
@@ -557,7 +558,8 @@ export function starRosette(rail: StarRail): { centre: Point; rMm: number } {
 }
 
 /** What a star stands on where nothing holds it up (spec 2026-12-25 §1C "Outdoors", the sail's rule):
- *  a POST under every arm end with no roof over it and no wall at it, to the rim's height, and a POLE
+ *  a POST under every arm end with no roof over it and no wall at it that reaches the rim (`zones`:
+ *  what an untyped wall's height is read from — ./rail.ts touchesWall), to the rim's height, and a POLE
  *  under the centre when no roof is over it, to the centre's height. Derived on every read, never
  *  stored: a roof drawn or a wall moved at /halls changes it. Never counted or quoted (DECIDE 14). */
 export interface StarStand {
@@ -565,12 +567,13 @@ export interface StarStand {
   heightMm: number;
   pole?: true;
 }
-export function starStands(rail: StarRail, structure: VenueStructure | undefined, roofAt: RoofAt): StarStand[] {
+export function starStands(rail: StarRail, structure: VenueStructure | undefined, roofAt: RoofAt, zones?: readonly ResolvedZone[]): StarStand[] {
   const out: StarStand[] = [];
   for (const arm of starArms(rail, structure)) {
     if (roofAt(arm.b) !== null) continue;
-    if (structure && touchesWall(structure, arm.b)) continue;
-    out.push({ at: arm.b, heightMm: arm.heightBMm ?? arm.heightMm });
+    const heightMm = arm.heightBMm ?? arm.heightMm;
+    if (structure && touchesWall(structure, arm.b, heightMm, zones)) continue;
+    out.push({ at: arm.b, heightMm });
   }
   if (roofAt(rail.centre) === null) out.push({ at: rail.centre, heightMm: rail.heightMm, pole: true });
   return out;

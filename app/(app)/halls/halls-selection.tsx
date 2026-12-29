@@ -78,7 +78,7 @@ import { joinable, openingsAlong } from "@/lib/venues/wall-split";
 import { hingeOf } from "@/lib/venues/door-swing";
 import { DOOR_FINISHES, DOOR_FINISH_LABEL, DOOR_LEAF_STYLES, DOOR_LEAF_STYLE_LABEL, doorLookOf, doorLookPatch, doorLookWords } from "@/lib/venues/door-look";
 import { CURTAIN_AT, CURTAIN_FILL, curtainAtOf, curtainAtPatch, curtainLengthMm, curtainLines, curtainLookPatch, curtainOf, curtainPatch, curtainRail, curtainRailPatch, type CurtainAt } from "@/lib/venues/curtain";
-import { CANTILEVER_MAX_MM, type RailLine, type RoofAt, rodTopMm, rodWithCeiling, rodWithHeight, rodWithHung } from "@/lib/studio/rail";
+import { CANTILEVER_MAX_MM, type RailLine, type RoofAt, rodHeightField, rodTopMm, rodWithCeiling, rodWithHung } from "@/lib/studio/rail";
 import { ledLengthMm } from "@/lib/venues/led";
 import { VenueLedPopover } from "./led-panel";
 import { colourWrites, doorColourWrite, featuresStyleWrite, rimStyleWrite, styleWrites, type PlanWrites, type StructureEdit } from "@/lib/venues/colour-writes";
@@ -1809,7 +1809,7 @@ function VenueRailFields({ feature, line, apply, roofAt }: { feature: StructureF
     return (
       <>
         <PanelRow label="גובה המוט (ס״מ)" htmlFor="curtain-rod-h">
-          <NumberField id="curtain-rod-h" decimals={0} min={50} max={800} step={10} commitOnBlur value={cmOf(rodTopMm(rail, roofAt))} onChange={(cm) => re((s, f) => curtainRailPatch(s, f, rodWithHeight(rail, cm * 10)))} className="w-24" />
+          <NumberField id="curtain-rod-h" decimals={0} min={50} max={800} step={10} commitOnBlur value={rodHeightField(rail, roofAt).cm} onChange={(cm) => re((s, f) => curtainRailPatch(s, f, rodHeightField(rail, roofAt).typed(cm)))} className="w-24" />
         </PanelRow>
         <SwitchRow checked={!!rail.toCeiling} onChange={(on) => re((s, f) => curtainRailPatch(s, f, rodWithCeiling(rail, on, roofAt)))} label="עד התקרה" hint="המוט נצמד מתחת לתקרה ועוקב אחרי הגובה שלה - הקלדת גובה מבטלת" />
         <SwitchRow checked={!!rail.hung} onChange={(on) => re((s, f) => curtainRailPatch(s, f, rodWithHung(rail, on)))} label="תלוי מהתקרה" hint="בלי עמודים - מוטות תלייה מהתקרה. קצה ליד קיר מתחבר לקיר" />
