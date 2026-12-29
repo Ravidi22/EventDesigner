@@ -33,7 +33,7 @@ import { callAuth } from "./auth-call";
 import { VERIFY_TTL_HOURS } from "./auth";
 import { hasPasswordLogin } from "./logins";
 import { hashInviteToken } from "./invite-token";
-import { ORG_HOME, isOrgKind, type AccountKind, type OrgKind } from "./kinds";
+import { ORG_HOME, businessFrom, isOrgKind, withBusiness, type AccountKind, type BusinessChoice, type OrgKind } from "./kinds";
 import { hashPassword, passwordProblem } from "./password";
 import { safeNext } from "./next-path";
 import { codePath, mayChangePassword, sessionIsFresh, signInOutcome, twoFactorError } from "./two-factor";
@@ -82,7 +82,7 @@ function today(): string {
 type AuthUser = { id: string; kind?: string };
 
 /** Where a new studio account goes until it has named its business (app/welcome). */
-const WELCOME = "/welcome";
+const WELCOME = "/welcome" as const;
 
 /**
  * Open a studio account: a person, and nothing else yet.
@@ -104,7 +104,10 @@ export async function signUp(input: {
   acceptTerms?: boolean;
   /** The Turnstile token (EVE-21, lib/bot-check/). Required only while the check is on. */
   botToken?: string;
+  /** The card /welcome opens on, from the page that led here (EVE-32). Anything unknown is dropped. */
+  business?: BusinessChoice | null;
 }): Promise<AuthResult> {
+  const welcome = withBusiness(WELCOME, businessFrom(input?.business));
   const name = String(input?.name ?? "").trim();
   const email = normalizeEmail(String(input?.email ?? ""));
   const password = String(input?.password ?? "");
@@ -149,7 +152,7 @@ export async function signUp(input: {
     password,
     rememberMe: input?.remember === true,
     // Where the verification link lands, when mail requires one.
-    callbackURL: WELCOME,
+    callbackURL: welcome,
   });
   if (!created.ok) {
     if (created.status === 429) return { error: TOO_MANY };
@@ -164,7 +167,7 @@ export async function signUp(input: {
 
   // With mail configured, the address must be confirmed before there is a session.
   if (!created.data.token) return { verifyEmail: true };
-  return { home: WELCOME };
+  return { home: welcome };
 }
 
 /**
@@ -317,7 +320,11 @@ export async function startGoogleSignIn(input: {
  * holds them and, once the legal texts are published, the terms are asked. An address that already
  * has an account is simply signed in, and /welcome sends it home.
  */
-export async function startGoogleSignUp(): Promise<{ url: string } | { error: string }> {
+export async function startGoogleSignUp(input?: {
+  /** As in signUp: the card /welcome opens on. */
+  business?: BusinessChoice | null;
+}): Promise<{ url: string } | { error: string }> {
+  const business = businessFrom(input?.business);
   const config = googleConfig();
   if (!config || redirectUriBlocks(checkRedirectUri(config))) {
     return { error: "הרשמה עם Google אינה זמינה כאן. הירשמו עם אימייל וסיסמה." };
@@ -325,9 +332,9 @@ export async function startGoogleSignUp(): Promise<{ url: string } | { error: st
   const result = await callAuth<{ url?: string }>("/sign-in/social", {
     provider: "google",
     requestSignUp: true,
-    callbackURL: WELCOME,
-    newUserCallbackURL: WELCOME,
-    errorCallbackURL: "/signup",
+    callbackURL: withBusiness(WELCOME, business),
+    newUserCallbackURL: withBusiness(WELCOME, business),
+    errorCallbackURL: withBusiness("/signup", business),
     disableRedirect: true,
   });
   if (!result.ok || !result.data.url) {

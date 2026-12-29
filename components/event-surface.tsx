@@ -5,7 +5,8 @@ import Link from "next/link";
 import { ArrowRight, Box, PenTool, Presentation, Printer } from "lucide-react";
 import { EventWorkspaceProvider, useEventWorkspace } from "@/lib/events/use-workspace";
 import { formatEventDate, zonesLabelOf, type EventSummary } from "@/lib/events/types";
-import { HeaderSlot } from "@/components/header-slot";
+import { HeaderSlot, PhoneTabsSlot } from "@/components/header-slot";
+import { PhoneTab } from "@/components/phone-tabs";
 import { SkeletonText } from "@/components/skeleton";
 
 // The studio and the operational outputs are surfaces OF an event, not pages of the app — which is
@@ -21,6 +22,12 @@ import { SkeletonText } from "@/components/skeleton";
 // `no-print` throughout: the outputs underneath are the deliverable, and app chrome on a page the
 // crew carries around the hall is noise.
 export type EventSurfaceTab = "studio" | "outputs" | "scene";
+
+const SCREENS: readonly { tab: EventSurfaceTab; href: string; label: string; icon: typeof PenTool }[] = [
+  { tab: "studio", href: "/studio", label: "סטודיו", icon: PenTool },
+  { tab: "outputs", href: "/outputs", label: "פלטים", icon: Printer },
+  { tab: "scene", href: "/scene", label: "תלת-ממד", icon: Box },
+];
 
 /** The white card the work sits in — the meeting's own, shared with the pending view so the two
  *  cannot drift. */
@@ -62,18 +69,28 @@ function SurfaceHeader({ active }: { active: EventSurfaceTab }) {
 function SurfaceBar({ active, event, state }: { active: EventSurfaceTab; event: EventSummary | null; state: "pending" | "ready" | "failed" }) {
   const reading = !event && state === "pending";
   return (
+    <>
+    {/* On a phone the event's three screens are the bar at the foot, where the app's own tabs stand
+        outside an event (EVE-215). */}
+    <PhoneTabsSlot>
+      <nav className="flex flex-1 items-stretch" aria-label="מסכי האירוע">
+        {SCREENS.map((s) => (
+          <PhoneTab key={s.tab} href={s.href} icon={s.icon} label={s.label} active={active === s.tab} />
+        ))}
+      </nav>
+    </PhoneTabsSlot>
     <HeaderSlot>
       <Link
         href="/production"
         title="חזרה להפקה"
         aria-label="חזרה להפקה"
-        className="-ms-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-accent-tint hover:text-accent-hover"
+        className="-ms-2 flex h-9 w-9 shrink-0 max-md:-ms-1 max-md:h-11 max-md:w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-accent-tint hover:text-accent-hover"
       >
         <ArrowRight className="h-[18px] w-[18px]" strokeWidth={1.75} />
       </Link>
 
       <div className="flex min-w-0 flex-1 flex-col justify-center leading-tight">
-        <h1 className="truncate font-display text-[1.625rem] leading-[1.15] font-extrabold text-ink">
+        <h1 className="truncate font-display text-[1.625rem] leading-[1.15] font-extrabold text-ink max-md:text-[1.25rem]">
           {event?.clientName ??
             (reading ? (
               <>
@@ -102,30 +119,27 @@ function SurfaceBar({ active, event, state }: { active: EventSurfaceTab; event: 
       </div>
 
       {/* The meeting's stepper rail, holding the event's three working screens. */}
-      <nav className="flex shrink-0 items-center gap-0.5 rounded-pill bg-inset p-1" aria-label="מסכי האירוע">
-        <Tab href="/studio" icon={PenTool} active={active === "studio"}>
-          סטודיו
-        </Tab>
-        <Tab href="/outputs" icon={Printer} active={active === "outputs"}>
-          פלטים
-        </Tab>
-        <Tab href="/scene" icon={Box} active={active === "scene"}>
-          תלת-ממד
-        </Tab>
+      <nav className="flex shrink-0 items-center gap-0.5 rounded-pill bg-inset p-1 max-md:hidden" aria-label="מסכי האירוע">
+        {SCREENS.map((s) => (
+          <Tab key={s.tab} href={s.href} icon={s.icon} active={active === s.tab}>
+            {s.label}
+          </Tab>
+        ))}
       </nav>
 
-      <div className="flex flex-1 justify-end">
+      <div className="flex flex-1 justify-end max-md:flex-none">
         {event && (
           <Link
             href="/meeting"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-ink-soft transition-colors hover:bg-accent-tint hover:text-accent-hover"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 max-md:h-11 max-md:w-11 max-md:justify-center max-md:px-0 text-sm font-medium text-ink-soft transition-colors hover:bg-accent-tint hover:text-accent-hover"
           >
             <Presentation className="h-4 w-4" strokeWidth={1.75} />
-            מצב פגישה
+            <span className="max-md:sr-only">מצב פגישה</span>
           </Link>
         )}
       </div>
     </HeaderSlot>
+    </>
   );
 }
 
