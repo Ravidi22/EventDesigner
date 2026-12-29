@@ -219,4 +219,19 @@
   .phone-canvas > [data-scene-preview] {
     margin-bottom: var(--dock-h);
   }
+  /* The 3D card and the selection's bar are both the foot's: with a bar there the card stands over it,
+     small. Its own place and size (inline styles) are back when the bar goes. */
+  .phone-canvas:has(.quick-dock button) > [data-scene-preview] {
+    width: 200px !important;
+    inset-inline-end: 8px !important;
+    bottom: 182px !important;
+  }
+  .phone-canvas:has(.quick-dock button) > [data-scene-preview] > .relative {
+    height: 130px !important;
+  }
+  /* A sheet is up: nothing lies half under it, for a finger or for the keyboard. */
+  .phone-canvas:has(> :is([data-sheet="half"], [data-sheet="tall"])) > [data-scene-preview],
+  .phone-canvas:has(> [data-sheet="tall"]) :is(.canvas-strip, .view-cluster, .save-pill, .hint-row, .quick-dock, .float-strip, .scene-dock) {
+    visibility: hidden;
+  }
 }
