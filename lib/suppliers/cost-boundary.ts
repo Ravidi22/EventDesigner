@@ -20,6 +20,13 @@ import { join, relative, sep } from "node:path";
  *  the studio — and `app/meeting` is rendered on a screen the client is sitting in front of. */
 export const CLIENT_FACING = [
   "app/present",
+  // The public site: read by anyone at all.
+  "app/page.tsx",
+  "app/designers",
+  "app/venues",
+  "app/equipment-suppliers",
+  "components/marketing",
+  "lib/marketing",
   "app/client",
   "app/meeting",
   "app/(app)/outputs",

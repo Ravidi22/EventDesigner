@@ -12,6 +12,7 @@ export function Shot({
   sizes,
   night = true,
   position = "object-center",
+  first = false,
   className = "",
 }: {
   name: string;
@@ -20,7 +21,9 @@ export function Shot({
   height: number;
   sizes: string;
   night?: boolean;
-  position?: "object-center" | "object-top" | "object-right-top";
+  position?: "object-center" | "object-top" | "object-right-top" | "object-bottom";
+  /** The picture a page opens on. Only for one with a single face: of a day/night pair the browser would fetch both. */
+  first?: boolean;
   className?: string;
 }) {
   // A tall cut of a wide picture is shown larger than its box, so a phone fetches about twice the width.
@@ -28,7 +31,7 @@ export function Shot({
   const box = `block h-full w-full object-cover ${position}`;
   return (
     <div className={className}>
-      <Image {...picture} alt={alt} src={`/landing/${name}${night ? "-day" : ""}.webp`} className={night ? `theme-light-only ${box}` : box} />
+      <Image {...picture} preload={first && !night} alt={alt} src={`/landing/${name}${night ? "-day" : ""}.webp`} className={night ? `theme-light-only ${box}` : box} />
       {night && <Image {...picture} alt={alt} src={`/landing/${name}-night.webp`} className={`theme-dark-only ${box}`} />}
     </div>
   );

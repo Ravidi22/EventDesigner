@@ -5,6 +5,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHOICE_HINT, CHOICE_LABEL } from "@/lib/auth/kinds";
+import { CATEGORIES } from "@/lib/catalog/categories";
+import { parseCsvImport } from "@/lib/catalog/csv";
+import { SHEET_ROWS, sheetCsv } from "@/lib/marketing/sheet";
 import { STANDARD_ITEMS, standardProduct } from "@/lib/catalog/standard/items";
 import { standardProductId } from "@/lib/catalog/standard/id";
 import { orderedNumbering } from "@/lib/design-document/groups";
@@ -118,6 +121,14 @@ assert(progress("supplier", { items: true, publish: true, details: true }).next 
 assert(progress("supplier", { items: true, venue: true }).count === 1, "only this kind's own steps are counted");
 assert(now - newSince(now).getTime() === 60 * 86_400_000, "a business is new for sixty days");
 
+// ── the sheet on the suppliers' page (EVE-60) ── the importer takes it as it is drawn.
+{
+  const { products, refused } = parseCsvImport(sheetCsv(), CATEGORIES, () => crypto.randomUUID(), { isSupplier: true });
+  assert(refused.length === 0 && products.length === SHEET_ROWS.length, `every line of it is imported: ${refused.join(" ")}`);
+  assert(products.every((p) => p.unitPrice && p.stockQty && p.dimensions.heightMm && (p.dimensions.diameterMm || (p.dimensions.widthMm && p.dimensions.depthMm))), "…with its size, price and count");
+  assert(products.every((p) => p.visibility === undefined), "…as a draft, until it is published");
+}
+
 // ── the copy guard (EVE-209) ──
 // Hebrew word edges: \b is ASCII only. A one-letter prefix (ו, ש, כש, ל, ב, מ, ה) is heard where it cannot
 // make another word: on the pronouns and the singular verbs, every prefix ("ואני", "כשתלחץ", "שעליך"); on
@@ -170,6 +181,11 @@ const COPY: [string, string][] = [
   // The public pages (EVE-32): the same voice before sign-up as after it.
   ["lib/marketing/audiences.ts", copyOf("lib/marketing/audiences.ts")],
   ["lib/marketing/faq.ts", copyOf("lib/marketing/faq.ts")],
+  ["lib/marketing/pages.ts", copyOf("lib/marketing/pages.ts")],
+  ["app/designers/page.tsx", copyOf("app/designers/page.tsx")],
+  ["app/venues/page.tsx", copyOf("app/venues/page.tsx")],
+  ["app/equipment-suppliers/page.tsx", copyOf("app/equipment-suppliers/page.tsx")],
+  ["components/marketing/audience-page.tsx", copyOf("components/marketing/audience-page.tsx")],
   ["app/page.tsx", copyOf("app/page.tsx")],
   ["components/marketing/parts.tsx", copyOf("components/marketing/parts.tsx")],
   ["signup-screen.tsx TITLE", copyOf("app/signup/signup-screen.tsx", "const TITLE", "\n};")],
