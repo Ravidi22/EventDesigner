@@ -23,6 +23,7 @@ const good: EnvMap = {
   R2_ACCESS_KEY_ID: "key",
   R2_SECRET_ACCESS_KEY: "secret",
   R2_BUCKET: "eve-media",
+  R2_PRIVATE_BUCKET: "eve-private",
   NEXT_PUBLIC_R2_PUBLIC_URL: "https://media.example.com",
   R2_JURISDICTION: "eu",
   GOOGLE_CLIENT_ID: "id.apps.googleusercontent.com",
@@ -43,7 +44,7 @@ const text = (findings: ReturnType<typeof judgeEnv>) => findings.map((f) => f.te
 
 const all = prod({});
 assert(envPasses(all) && all.every((f) => f.level === "ok"), "a complete production environment passes with nothing to say");
-assert(new Set(all.map((f) => f.group)).size === 10, "…and every one of the ten groups is judged");
+assert(new Set(all.map((f) => f.group)).size === 11, "…and every one of the eleven groups is judged");
 
 // AI connections' beta (EVE-117): unset is nobody — said, never a fault; a value that is no id is.
 assert(level(prod({ AI_CONNECTIONS_BETA: undefined }), "ai-beta") === "off" && envPasses(prod({ AI_CONNECTIONS_BETA: "" })), "no beta list: AI connections are off, and that passes");
@@ -96,6 +97,10 @@ assert(level(judgeEnv({ DATABASE_URL: good.DATABASE_URL }, { production: false }
 assert(level(prod({ R2_ACCOUNT_ID: undefined, R2_ACCESS_KEY_ID: undefined, R2_SECRET_ACCESS_KEY: undefined, R2_BUCKET: undefined, NEXT_PUBLIC_R2_PUBLIC_URL: undefined }), "files") === "error", "file storage off in production is an error — the disk does not persist");
 assert(/half-set: missing R2_BUCKET, NEXT_PUBLIC_R2_PUBLIC_URL/.test(text(prod({ R2_BUCKET: undefined, NEXT_PUBLIC_R2_PUBLIC_URL: " " }))), "half of the files group names what is missing, blank counted as missing");
 assert(level(prod({ R2_JURISDICTION: "europe" }), "files") === "error", "a misspelt jurisdiction is an error");
+// The private bucket (EVE-55): its absence is said and passes, a name that protects nothing does not.
+assert(level(prod({ R2_PRIVATE_BUCKET: undefined }), "private-files") === "warn" && envPasses(prod({ R2_PRIVATE_BUCKET: "" })), "no private bucket is said, and passes");
+assert(level(prod({ R2_PRIVATE_BUCKET: "eve-media " }), "private-files") === "error", "the public bucket named as the private one is an error");
+assert(level(prod({ R2_BUCKET: undefined }), "private-files") === "error", "a private bucket with no file storage is an error");
 const onR2Dev = prod({ NEXT_PUBLIC_R2_PUBLIC_URL: "https://pub-abc.r2.dev" });
 assert(level(onR2Dev, "files") === "warn" && envPasses(onR2Dev), "the r2.dev address in production is said, and passes");
 assert(envPasses(prod({ NEXT_PUBLIC_R2_RETIRED_URLS: "https://pub-abc.r2.dev" })), "a retired base that is an https address is fine");

@@ -3,7 +3,8 @@
 //
 //   1. ask the server for a ticket   (it decides the key, and authorises it)
 //   2. PUT the bytes to ticket.url   (a bucket, or this app's own route)
-//   3. keep ticket.publicUrl         (what goes in the database)
+//   3. keep ticket.publicUrl         (what is shown, and saved: a private kind's expiring signature is
+//                                     taken off by the save, lib/files/owned.ts)
 //
 // Step 2 is the one that matters: the file goes straight to storage and never through a server
 // action. Server actions are not a file transport — the bytes would be serialised into a POST to

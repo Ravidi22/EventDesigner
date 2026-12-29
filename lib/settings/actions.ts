@@ -29,6 +29,7 @@ import { studioSettingsActor } from "@/lib/team/role-guard";
 import { revalidateProduction, revalidateSettings, revalidateShell } from "@/lib/db/revalidate";
 import { studioSettings } from "@/lib/db/schema";
 import { ownedFileUrl } from "@/lib/files/owned";
+import { fileUrlFor } from "@/lib/files/private-url";
 import { removeReplacedFile } from "@/lib/files/release";
 import { DEFAULT_FLOW, normalizeFlow, type MeetingStepId } from "@/lib/meeting/steps";
 import {
@@ -80,7 +81,8 @@ export async function fetchSettings(): Promise<BusinessSettings> {
     logoUrl: row.logoUrl ?? undefined,
     vatRate: toRate(row.vatRate),
     pricesIncludeVat: row.pricesIncludeVat,
-    signatureUrl: row.signatureUrl ?? undefined,
+    // A private file (EVE-55): the row keeps its address, the screen gets a link that expires.
+    signatureUrl: fileUrlFor(row.signatureUrl, organizationId) ?? undefined,
     showBsd: row.showBsd,
     quotePlaceSettings: row.quotePlaceSettings,
     currency: row.currency,
@@ -185,7 +187,8 @@ export async function saveSettings(input: BusinessSettings): Promise<BusinessSet
  *
  * The old value is read under a row lock in the write's own transaction (an upsert answers with the
  * new row), so two changes at once delete each other's predecessor and never the picture kept.
- * Answers the URL now stored.
+ * Answers the picture now stored, as fetchSettings hands it to a screen: the logo's URL, or the
+ * signature's link that expires.
  */
 export async function saveLetterheadImage(which: LetterheadImage, url: string | null): Promise<string | null> {
   const actor = await currentActor();
@@ -210,7 +213,7 @@ export async function saveLetterheadImage(which: LetterheadImage, url: string | 
   });
   await removeReplacedFile(previous, next, organizationId);
   revalidateSettings();
-  return next;
+  return fileUrlFor(next, organizationId);
 }
 
 /**
