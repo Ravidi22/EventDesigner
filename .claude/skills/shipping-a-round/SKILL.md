@@ -5,7 +5,7 @@ description: Use when a round of work in this repo is built and needs to reach m
 
 # Shipping a round: branch → PR → review → merge
 
-Master (`Ravidi22/EventDesigner`) is protected: a pull request and five green checks (`typecheck`, `lint`, `checks`, `build`, `isolation`), admins included. A round ends with a PR, never a push to master. **Ravid merges; you never do.**
+Master (`Ravidi22/EventDesigner`) is protected: a pull request and five green checks (`typecheck`, `lint`, `checks`, `build`, `isolation`), admins included. A sixth job, `e2e`, runs the browser flows (docs/runbooks/browser-tests.md): wait for it too. A round ends with a PR, never a push to master. **Ravid merges; you never do.**
 
 ## Before the PR
 
