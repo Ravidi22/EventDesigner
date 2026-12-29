@@ -1259,7 +1259,9 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const plinthH = h * 0.087;
         const stackTop = h * 0.527;
         const plinthR = R * 0.28;
-        b.parts.push(tagged("base", cyl(plinthR, plinthH, vec3(0, 0, 0), stoneM, plinthR * 0.97, 32)));
+        // The plinth black (Ravid's W2 round 2: "nice, just keep the base black"); the discs stay the stone.
+        const plinthM: MaterialRef = { colour: "#141416", kind: "matte" };
+        b.parts.push(tagged("base", cyl(plinthR, plinthH, vec3(0, 0, 0), plinthM, plinthR * 0.97, 32)));
         const nDiscs = 9;
         const p = (stackTop - plinthH) / nDiscs;
         const core = R * 0.29;
