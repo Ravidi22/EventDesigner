@@ -36,8 +36,9 @@ npm run dev                    # http://localhost:3000
 ```
 
 Before a pull request: `npm run typecheck`, `npm run lint`, `npm run checks` (every `check:*`
-self-check). CI runs those, the build and the cross-tenant isolation test; master accepts a pull
-request only when all five are green.
+self-check). CI runs those, the build and the cross-tenant isolation test, and
+five flows in a browser (docs/runbooks/browser-tests.md); master accepts a pull
+request only when the required ones are green.
 
 ### Changing the schema
 
