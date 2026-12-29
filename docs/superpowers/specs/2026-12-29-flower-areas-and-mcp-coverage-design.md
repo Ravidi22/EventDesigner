@@ -1,6 +1,6 @@
 # Drawn flower areas, and an MCP coverage check (EVE-211)
 
-Version 1.0 | 2026-12-29 | **Spec only. No code yet.** Three open questions for Ravid are in §13. Everything else is settled in §14, each with its reason.
+Version 1.1 | 2026-12-29 | **Spec only. No code yet.** Ravid answered the three open questions on 2026-12-29 (§13). Everything else is settled in §14, each with its reason.
 
 Ravid's note (2026-12-28): "סידורי פרחים מהתקרה / גינת פרחים לפי צורה, לבדוק שהפעולות החדשות מיוחצנות ל־mcp".
 
@@ -60,7 +60,7 @@ Ravid's note (2026-12-28): "סידורי פרחים מהתקרה / גינת פר
 
 - It adds a star tent, rods that follow the ceiling ("עד התקרה") and tied curtains. It has no flower area and no outline on the ceiling, so nothing overlaps in meaning.
 - It touches files this round also touches: `studio-screen.tsx`, `canvas-stage.tsx`, `inspector.tsx`, `placement-map.tsx`, `packing-list.tsx`, `measure.ts`, `actions.ts`, `aggregate.ts`, `zone-sheets.ts`, `lib/scene/build.ts`, `overhead.ts`, `focus.ts`, `lib/mcp/event-view.ts`.
-- It sets two precedents used here: a height read from the ceiling on every read, and a part that is packed but never quoted ("+N קשירות").
+- It sets one precedent used here: a height read from the ceiling on every read.
 - It adds a reducer action, `setPlacementTie`. Whichever merges second must give it a row in the coverage list (§9).
 
 ---
@@ -107,7 +107,7 @@ It is one item on the plan: one selection, one undo step, one place on the quote
 
 One mix can be used on the floor and on the ceiling.
 
-**Density factors:** דליל 0.6, רגיל 1, צפוף 1.5. They live in one constant beside `areaStems(p, product)` in a new pure module, `lib/design-document/flower-area.ts`. `cleanFlowerArea` drops an unknown density and ignores the field on a row that is not an area mix.
+**Density factors, for stems only:** דליל 0.6, רגיל 1, צפוף 1.5. They change the stem counts and how full the area looks, never a price. They live in one constant beside `areaStems(p, product)` in a new pure module, `lib/design-document/flower-area.ts`. `cleanFlowerArea` drops an unknown density and ignores the field on a row that is not an area mix.
 
 ---
 
@@ -137,15 +137,21 @@ One mix can be used on the floor and on the ceiling.
 ## 4. Price and quote
 
 - Quantity on the quote is the **true m²** of the outline, curves included, to two decimals, as a rug's.
-- Unit price is the mix's price per m², adjusted by density if DECIDE 1 is answered as recommended.
+- **Line total = m² × the price per m² the designer typed on the mix.** Density never changes it (§13, 1). The quote's final price can still be typed by hand, as today.
 - A floor area goes under the zone it stands in, or the room's floor. A ceiling area goes under the ceiling section. Both exist today.
-- Areas of one mix at one density in one section are one line. A different density is its own line, with "מילוי דליל" or "מילוי צפוף" after the name.
-- **Line keys:** רגיל keeps `<section>|<variant>`. Other densities add `|light` or `|dense`, so hidden and gift marks stay on the right line.
+- Areas of one mix in one section are one line, whatever their densities. The line key stays `<section>|<variant>`, and the quote does not name the density.
 - A mix with no price is unpriced, with today's warning.
 - Overlapping areas are billed in full. Nothing standing in a garden is subtracted. The panel says when two areas on one surface overlap.
-- The studio's cost per m² follows the same rule as the price, in the forecast and margin only. It never reaches a client surface (`check:costs`).
+- The studio's cost per m² is also as typed, and density does not change it. It stays in the forecast and margin only and never reaches a client surface (`check:costs`).
 
-`lib/outputs/quote.ts` and `lib/outputs/composites.ts` also multiply an amount by a price. All of them take the rate from one function, `areaRate(p, unitPrice)`, so no total can disagree.
+So `lib/outputs/quote.ts`, `quote-sections.ts` and `composites.ts` need no change: they already multiply the m² by the row's price.
+
+**Density beside the price.** A denser area uses more stems at the same price, so the two are shown together:
+
+- In the area's panel, צפיפות and the mix's price per m² sit side by side, with the area's stems per m²: "צפוף · 42 גבעולים למ״ר · 1,000 ₪ למ״ר". Only roles that see money see the price.
+- Pressing the price opens the mix's drawer at its price field. Beside that field is the density of the area it was opened from, and its stems per m².
+- The price belongs to the mix, so a new price applies to every area of it. To charge differently for a dense area, the designer makes another mix or types the final price.
+- Nothing changes by itself, and there is no warning or dialog.
 
 ---
 
@@ -154,7 +160,6 @@ One mix can be used on the floor and on the ceiling.
 - **Packing list:** one row per mix, in m². Under it, the stems of each flower, summed over every area with its density: "ורד ×149 · הידראנגאה ×50".
 - **Stems are rounded up** to whole stems per flower, after summing. Today a measured row could print 148.8. The rounding applies to area mixes only, so existing lists do not change.
 - **Different heights** are listed under the row as "מתוכם", as other items are.
-- **Ceiling frame:** see DECIDE 2.
 - **Ordering:** procurement already makes one line per flower. It must take the density-weighted amount and not the plain m². `measureTotals` keeps returning m²; a second reduction, `stemAmounts(doc, ctx)`, returns the weighted amount and equals `measureTotals` for everything that is not an area. The 10% spare stays as it is.
 
 ---
@@ -278,7 +283,7 @@ The 12 sent today: `addPlacement`, `addTable`, `applyToTables`, `hangOverTables`
 | Marketplace, orders, procurement, expenses | 21 | mixed; gaps likely |
 | Daily work: meetings, production, outputs, gallery, 3D, saved sketches, event states, stock | 51 | mixed; gaps likely |
 
-The counts are exact. The row each of the 232 gets is written in PR 2 and reviewed there; the group column is where I expect them to land. The check reads these lists itself, so this table is history once it exists.
+The counts are exact. The row each of the 232 gets is written in step 3 of §12 and reviewed there; the group column is where I expect them to land. The check reads these lists itself, so this table is history once it exists.
 
 ---
 
@@ -308,11 +313,11 @@ The counts are exact. The row each of the 232 gets is written in PR 2 and review
 
 | Check | Holds |
 | --- | --- |
-| `check:flower-area` (new) | Area, stems and rate at each density; rounding up; cleaning; two outlines in one box get different flowers; heads keep their size from 1 to 100 m²; every flower inside its outline; same seed, same places. |
+| `check:flower-area` (new) | Area and stems at each density; rounding up; cleaning; two outlines in one box get different flowers; heads keep their size from 1 to 100 m²; every flower inside its outline; same seed, same places. |
 | `check:mcp-coverage` (new) | §9. Its own test feeds it a missing row, a dead row, a false tool, a short note and one gap too many. |
 | `check:scene-flower-area` (new) | Level middle and soft edge; the ceiling body is under the ceiling; the instance, modelled and triangle limits at 5, 40 and 100 m². |
 | `check:flower-cover`, `check:scene-flower-cover`, `check:flower-draw` | Existing arrangements draw exactly as before, by fingerprint. |
-| `check:quote-sections`, `check:aggregate`, `check:measure` | One mix at two densities; floor and ceiling; hidden and gift keys; packing stems equal ordered stems. |
+| `check:quote-sections`, `check:aggregate`, `check:measure` | The same shape costs the same at all three densities; one mix at two densities is one quote line; floor and ceiling; packing stems follow the density and equal ordered stems. |
 | `check:zone-sheets`, `check:delta`, `check:costs`, `check:scene` | One sheet each; a client's proposal cannot touch an area; no cost or price where a client looks. |
 | `check:mcp-tools` | The three tools' inputs, refusals and view. |
 | `db:verify:ai-connections` | Create a mix, draw both areas, change one, read packing and quote, undo. |
@@ -324,48 +329,25 @@ No new server action is planned. If one is added, it needs an isolation case and
 
 ## 12. Build order
 
-Small PRs, each shippable. Start after #200 merges, or rebase over it once, because thirteen files are touched by both.
+Small PRs, each shippable. Steps 1 and 3 can start now. Start the rest after #200 merges, or rebase over it once, because thirteen files are touched by both.
 
-1. **Fix the flower cache, and flowers that keep their size.** The outline joins the cache key. Fixed size and level body are options that only areas turn on. Nothing changes on screen except the two-shapes bug.
-2. **`check:mcp-coverage` with today's baseline.** Independent; can go first. From here on, every new action needs a row.
-3. **The model and the money.** `flowerArea`, the area mix in the drawer, measure, quote, packing, ordering. Nothing can draw one yet.
-4. **How it looks.** Plan node, placement map, 3D with the measured limits.
-5. **The actions and their MCP tools together,** so no action lands without a route.
-6. **The studio tool and panel,** with the browser check.
+1. **Fix the flower cache bug. Ships alone, now.** `flowerDrawSpecOf` puts the outline in its cache key, so two different shapes in one box each get their own flowers. A check in `check:flower-draw` fails on today's code. It needs nothing else from this spec, does not wait for #200, and changes no arrangement except the wrong ones.
+2. **Flowers that keep their size, and a level bed.** Options in the shape-following code that only areas turn on. Nothing changes on screen.
+3. **`check:mcp-coverage` with today's baseline.** Independent of steps 1 and 2. From here on, every new action needs a row.
+4. **The model and the counts.** `flowerArea`, the area mix in the drawer, m² on the quote, density-weighted stems in packing and ordering. Nothing can draw an area yet.
+5. **How it looks.** Plan node, placement map, 3D with the measured limits.
+6. **The actions and their MCP tools together,** so no action lands without a route.
+7. **The studio tool and panel,** with density beside the price, and the browser check.
 
 **Rules files.** `studio-sketch.md` and `ai-connections.md` are 12 bytes under their 12,000-byte limit. The area's rules go in a new `.claude/rules/flower-areas.md` with its own `paths:`, the long form in `docs/decisions/flower-areas.md`, and one row in CLAUDE.md. The one coverage line in `ai-connections.md` needs a trim first.
 
 ---
 
-## 13. DECIDE: open for Ravid
+## 13. Decided by Ravid, 2026-12-29
 
-### DECIDE 1. Does the price per m² change with the density?
-
-Example: a mix at 1,000 ₪ per m², 10 m².
-
-- **1a. No.** 10,000 ₪ at any density. Simplest, but צפוף uses 50% more flowers at the same price.
-- **1b. Yes, by itself (recommended).** רגיל is the catalog price. צפוף is 1.5 times it (15,000 ₪) and דליל 0.6 times (6,000 ₪). You type one price, and the panel shows the result before you choose. The final price on the quote can still be typed by hand.
-- **1c. You type three prices per mix.** Most exact, but three numbers to keep up to date for every mix.
-
-**Why 1b:** flowers are most of the cost, so a denser area should not quietly lose money.
-
-### DECIDE 2. The net or frame that holds ceiling flowers
-
-- **2a. Not mentioned.** The crew has to remember it.
-- **2b. On the packing list only (recommended).** The ceiling mix's row adds "+ רשת לתלייה 12.4 מ״ר". The client does not see it and it adds no price.
-- **2c. A catalog item with its own price.** It is added to the quote for every ceiling area.
-
-**Why 2b:** the crew cannot hang the flowers without it, and your price per m² can already include it. PR #200 treats curtain ties the same way.
-
-### DECIDE 3. The old actions an AI cannot do yet
-
-The new check will list them. The ticket names five: arranging items on a table, changing the vase, changing a hang height, table patterns, and flowers on a new arrangement.
-
-- **3a. List them now, build them in the next round (recommended).** This round adds the flower areas and the check. The list can only get shorter.
-- **3b. Build those five in this round too.** One round for everything, but the flower areas arrive later.
-- **3c. Leave them out for good,** with a written reason.
-
-**Why 3a:** the check stops new gaps from day one, and the old ones become their own small task with a clear list.
+1. **The price is set by hand; density never changes it.** His words: "the price should be by the hand". The designer types the price per m², the quote is area × that price, and the final price can still be typed. Example: 10 m² at 1,000 ₪ per m² is 10,000 ₪ at every density. Density changes the stems in the packing list and the flower order. It is shown beside the price (§4) so the designer can take it into account. *Rejected:* a price that follows the density by itself, and three typed prices per mix.
+2. **The net or frame that holds ceiling flowers is not mentioned anywhere:** not on the packing list, the map or the quote. *Rejected:* a packing-list note, and a priced catalog item.
+3. **Actions an AI cannot do yet are listed now and built in the next round.** This round adds the flower areas and the check. The list includes the ticket's five: arranging items on a table, changing the vase, changing a hang height, table patterns, and flowers on a new arrangement. Each gets a `gap` row with the next round's Jira key, and `GAP_MAX` keeps the list from growing.
 
 ---
 
