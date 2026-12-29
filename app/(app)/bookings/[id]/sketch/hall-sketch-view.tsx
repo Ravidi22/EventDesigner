@@ -11,19 +11,23 @@ import { seatLookups } from "@/lib/studio/catalog-resolver";
 import { reserveLine, seatCount } from "@/lib/design-document/seat-count";
 import { reserveLabels } from "@/lib/design-document/groups";
 import { ALL_PLANES_VISIBLE } from "@/lib/studio/planes";
+import { useSeated } from "@/components/seating/use-seated";
 import type { HallSketch } from "@/lib/event-links/types";
 
 const NOOP = () => {};
 const NO_CLEARANCE = { subjects: [], issues: [] };
 const NO_SELECTION: SelectionRef[] = [];
 
-export function HallSketchView({ sketch }: { sketch: HallSketch }) {
+export function HallSketchView({ sketch, eventId }: { sketch: HallSketch; eventId: string }) {
   // Primed before the first child draws, in the initialiser, for the reason useCatalog gives.
   useState(() => {
     primeCatalog(sketch.products);
     return true;
   });
   const plan = useMemo(() => eventPlan({ venueId: sketch.venueId ?? undefined, zoneIds: sketch.zoneIds }, sketch.geometry), [sketch]);
+  // With a guest list, each table says how many of ITS guests sit there (EVE-213), as in the studio.
+  const people = useSeated(eventId, sketch.content, seatLookups.benchOf);
+  const drawn = useMemo(() => (people ? people.drawn(sketch.content) : sketch.content), [people, sketch.content]);
   // Everyone who sits — at the tables, on the banquettes, on the sofas (lib/design-document/seat-count.ts);
   // the reserve tables and their places on a line of their own (EVE-175), out of both counts.
   const count = seatCount(sketch.content, seatLookups);
@@ -34,7 +38,7 @@ export function HallSketchView({ sketch }: { sketch: HallSketch }) {
   return (
     <div className="relative min-h-[70dvh] flex-1 overflow-hidden rounded-lg bg-surface shadow-card">
       <CanvasStage
-        doc={sketch.content}
+        doc={drawn}
         plan={plan}
         selection={NO_SELECTION}
         layerVisible={ALL_PLANES_VISIBLE}
