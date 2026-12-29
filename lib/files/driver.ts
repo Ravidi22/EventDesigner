@@ -16,6 +16,7 @@
 // ⚠ SERVER ONLY. It reads credentials.
 import { cleanEnv } from "@/lib/env/clean";
 import { inViewAs, VIEW_ONLY } from "@/lib/admin/in-view";
+import { onWorkers } from "@/lib/platform/workers";
 import { parseListObjects } from "./list-objects";
 import { isPrivateKey } from "./keys";
 import { presign } from "./sigv4";
@@ -335,6 +336,8 @@ function localDriver(): FileDriver {
 /** The driver this deployment is using. R2 when it is fully configured, local otherwise. */
 export function fileDriver(): FileDriver {
   const config = r2Config();
+  // A Worker's disk is its own memory: a photo "saved" there is gone with the request (EVE-101).
+  if (!config && onWorkers()) throw new Error("no R2 variables: a Cloudflare Worker has no disk to keep files on");
   const driver = config ? r2Driver(config) : localDriver();
   return inViewAs() ? viewOnly(driver) : driver;
 }

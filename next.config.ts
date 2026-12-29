@@ -9,6 +9,9 @@ const ownAddresses = Object.values(networkInterfaces())
   .filter((a) => a?.family === "IPv4")
   .map((a) => a!.address);
 
+/** Set by `npm run cf:build` and nothing else: this build is for Cloudflare Workers (EVE-101). */
+const forWorkers = process.env.EVE_BUILD_TARGET === "workers";
+
 const nextConfig: NextConfig = {
   // DEV ONLY. The dev server serves its scripts to the hostname it was started on — `localhost` —
   // and refuses them to any other origin, so the same server opened as 127.0.0.1:3000, or from a
@@ -19,7 +22,10 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ownAddresses,
 
   // A stray lockfile higher up the tree confuses Next's root inference; pin it here.
-  turbopack: { root: __dirname },
+  // On Workers `sharp` (native code) is replaced by a stub that throws (cloudflare/sharp-off.ts).
+  turbopack: { root: __dirname, ...(forWorkers && { resolveAlias: { sharp: "./cloudflare/sharp-off.ts" } }) },
+  // …and the Postgres driver is left out of Next's bundle, so the adapter picks its Workers build.
+  ...(forWorkers && { serverExternalPackages: ["postgres"] }),
 
   // The repo's agent instructions are .claude/CLAUDE.md and nothing else. Left on, `next dev` writes
   // (and re-writes) an AGENTS.md at the root with its own Next.js block and upgrade reminders — a second

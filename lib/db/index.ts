@@ -22,18 +22,19 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema";
+import { keeper, workerRequest } from "@/lib/platform/workers";
 import { isReadOnly } from "./read-only";
 import { readOnlyClient } from "./read-only-pool";
 
 type Pool = ReturnType<typeof postgres>;
 type Db = ReturnType<typeof drizzle<typeof schema>>;
 
-const holder = globalThis as typeof globalThis & {
+interface Holder {
   __evePool?: Pool;
   __eveDb?: Db;
   __eveReadPool?: Pool;
   __eveReadDb?: Db;
-};
+}
 
 /** Connections per pool, the writable one and the read-only one alike (see db() below). */
 const POOL_MAX = 10;
@@ -55,7 +56,14 @@ function databaseUrl(): string {
  */
 export function db(): Db {
   if (isReadOnly()) return readOnlyDb();
+  const holder = keeper<Holder>();
   if (holder.__eveDb) return holder.__eveDb;
+
+  const worker = workerRequest();
+  if (worker) {
+    holder.__eveDb = drizzle(workerPool(holder, worker.databaseUrl), { schema });
+    return holder.__eveDb;
+  }
 
   const url = databaseUrl();
 
@@ -69,12 +77,26 @@ export function db(): Db {
   return holder.__eveDb;
 }
 
+/** On Cloudflare Workers (EVE-101): a client for ONE request, to Hyperdrive, which holds the real pool
+ *  beside the database. Five is Cloudflare's number: a request may hold six connections open at once,
+ *  and a file read needs one too. No idle timeout: the request's end closes it. */
+function workerPool(holder: Holder, url: string): Pool {
+  return (holder.__evePool ??= postgres(url, { max: 5, connect_timeout: 10 }));
+}
+
 /** The client a read-only request gets: the same database, every statement in a `BEGIN READ ONLY`
  *  of its own (./read-only-pool.ts). NO session setting, on purpose: behind Neon's pooler a server
  *  connection moves between clients, and a session left read-only could fail an ordinary request's
  *  writes (PR #118 review). Its own pool all the same, so a view's queries queue apart. */
 function readOnlyDb(): Db {
+  const holder = keeper<Holder>();
   if (holder.__eveReadDb) return holder.__eveReadDb;
+  const worker = workerRequest();
+  if (worker) {
+    // The request's one pool: a second would pass the six-connection limit (workerPool).
+    holder.__eveReadDb = drizzle({ client: readOnlyClient(workerPool(holder, worker.databaseUrl)), schema });
+    return holder.__eveReadDb;
+  }
   holder.__eveReadPool ??= postgres(databaseUrl(), { max: POOL_MAX, idle_timeout: 20, connect_timeout: 10 });
   holder.__eveReadDb = drizzle({ client: readOnlyClient(holder.__eveReadPool), schema });
   return holder.__eveReadDb;
