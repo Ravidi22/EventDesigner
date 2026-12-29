@@ -15,7 +15,7 @@ import { useViewOnly } from "@/components/view-only";
 /** The top-start card: a zone or venue chooser, the 3D toggle. */
 export function ViewCluster({ children }: { children: ReactNode }) {
   return (
-    <div className="absolute start-4 top-4 z-20 flex items-center gap-0.5 rounded-md border border-border bg-surface p-1 shadow-floating">{children}</div>
+    <div className="view-cluster absolute start-4 top-4 z-20 flex items-center gap-0.5 rounded-md border border-border bg-surface p-1 shadow-floating">{children}</div>
   );
 }
 
@@ -27,7 +27,7 @@ export type SaveState = "saving" | "saved" | "error" | "readonly";
 export function SavePill({ state: given, onRetry }: { state: SaveState; onRetry?: () => void }) {
   const state: SaveState = useViewOnly().active ? "readonly" : given;
   return (
-    <div className="absolute bottom-4 start-4 z-20 flex h-7 items-center rounded-pill border border-border bg-surface px-2.5 text-xs text-muted shadow-floating" aria-live="polite">
+    <div className="save-pill absolute bottom-4 start-4 z-20 flex h-7 items-center rounded-pill border border-border bg-surface px-2.5 text-xs text-muted shadow-floating" aria-live="polite">
       {state === "readonly" ? (
         <span className="inline-flex items-center gap-1.5">
           <Eye className="h-3.5 w-3.5" strokeWidth={2} />
@@ -56,7 +56,7 @@ export function SavePill({ state: given, onRetry }: { state: SaveState; onRetry?
 /** The row the hints stand in: under the corners' line (68px down — the board's), centred. Each
  *  child is one `HintPill`; the row takes no pointer, a pill with a button in it takes its own. */
 export function HintRow({ children }: { children: ReactNode }) {
-  return <div className="pointer-events-none absolute inset-x-4 top-[68px] z-10 flex flex-col items-center gap-1.5">{children}</div>;
+  return <div className="hint-row pointer-events-none absolute inset-x-4 top-[68px] z-10 flex flex-col items-center gap-1.5">{children}</div>;
 }
 
 /** One hint: what the armed tool waits for, or a standing notice (a viewer's, a refused delete's).
@@ -70,6 +70,6 @@ export function HintPill({ tone = "ink", interactive = false, children }: { tone
         ? "border border-border bg-surface text-ink-soft"
         : "bg-ink/85 text-canvas";
   return (
-    <div className={"max-w-[70%] rounded-pill px-4 py-2 text-center text-[13px] leading-snug shadow-floating " + look + (interactive ? " pointer-events-auto" : "")}>{children}</div>
+    <div className={"hint-pill max-w-[70%] rounded-pill px-4 py-2 text-center text-[13px] leading-snug shadow-floating " + look + (interactive ? " pointer-events-auto" : "")}>{children}</div>
   );
 }

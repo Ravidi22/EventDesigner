@@ -27,6 +27,8 @@ import { shownPrice } from "../catalog/product-card";
 import { Skeleton, SkeletonText } from "@/components/skeleton";
 import { usePref } from "@/components/use-pref";
 import { useRoleCan } from "@/components/studio-role-context";
+import { SheetPanel, type SheetTab } from "@/components/panel-sheet";
+import type { SheetId } from "@/lib/ui/panel-sheets";
 import { VirtualSectionList } from "@/components/virtual-section-list";
 import type { Section } from "@/lib/ui/section-items";
 import { CATALOG_SORT_IDS, shownSort, sortProducts } from "@/lib/catalog/order";
@@ -61,6 +63,7 @@ export function CatalogRail({
   eventFolder = true,
   onStageFill,
   stageFillActive = false,
+  sheet,
 }: {
   products?: Product[];
   groups?: CategoryGroupId[];
@@ -99,6 +102,8 @@ export function CatalogRail({
   onStageFill?: () => void;
   /** The fill tool is open — the card wears its pressed look. */
   stageFillActive?: boolean;
+  /** The sheet this rail is on a phone (components/panel-sheet.tsx). Absent = a column at any width. */
+  sheet?: SheetId;
 } = {}) {
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
@@ -252,7 +257,7 @@ export function CatalogRail({
   const active = hasActiveFilters(filters);
 
   return (
-    <aside className={RAIL_FRAME}>
+    <SheetPanel id={sheet} title="קטלוג" className={RAIL_FRAME}>
       <div className={RAIL_HEAD}>
         <div className="flex items-center gap-2">
           <h2 className="text-[13px] font-bold text-ink">קטלוג</h2>
@@ -370,12 +375,12 @@ export function CatalogRail({
         )}
         after={empty && <p className="p-4 text-center text-sm text-muted">אין תוצאות</p>}
       />
-      <p className="border-t border-border px-3 py-2 text-xs leading-relaxed text-muted">
+      <p className="rail-hint border-t border-border px-3 py-2 text-xs leading-relaxed text-muted">
         {armedId
           ? "לחיצה על התוכנית מניחה את הפריט המסומן. Esc, לחיצה ימנית או לחיצה נוספת על הפריט - לסיום."
           : (hint ?? "לחצו על פריט ואז על התוכנית, או גררו אותו. פריטי שולחן - על שולחן; רצפה ותקרה - לכל נקודה.")}
       </p>
-    </aside>
+    </SheetPanel>
   );
 }
 
@@ -591,10 +596,16 @@ function FillCard({ active, onClick }: { active: boolean; onClick?: () => void }
   );
 }
 
+/** The studio's two sheets on a phone. With something selected the panel holds ITS fields, and says so. */
+export const studioSheets = (selected: boolean): SheetTab[] => [
+  { id: "rail", label: "קטלוג", icon: Plus },
+  { id: "panel", label: selected ? "פרטי הבחירה" : "הסקיצה", icon: SlidersHorizontal },
+];
+
 // The rail's frame, its head, its two head buttons and its list — shared with CatalogRailPending so
 // the pending rail is this one's geometry (spec 2026-11-29 §3.2).
 const RAIL_FRAME = "flex w-[272px] shrink-0 flex-col border-e border-border bg-surface";
-const RAIL_HEAD = "flex flex-col gap-2.5 border-b border-border p-3";
+const RAIL_HEAD = "rail-head flex flex-col gap-2.5 border-b border-border p-3";
 const RAIL_ADD = "ms-auto inline-flex shrink-0 items-center gap-1 rounded-pill bg-accent-tint px-2.5 py-1 text-xs font-bold text-accent transition-colors hover:bg-accent-wash";
 const RAIL_FILTER = "relative shrink-0 rounded-md border p-2";
 const RAIL_LIST = "scroll-slim flex-1 p-2";
@@ -604,7 +615,7 @@ const RAIL_LIST = "scroll-slim flex-1 p-2";
  *  as bars. Which pass it is, and so its label, is the screen's; /studio has none. */
 export function CatalogRailPending() {
   return (
-    <aside className={RAIL_FRAME}>
+    <SheetPanel id="rail" title="קטלוג" className={RAIL_FRAME}>
       <div className={RAIL_HEAD}>
         <div className="flex items-center gap-2">
           <h2 className="text-[13px] font-bold text-ink">קטלוג</h2>
@@ -625,7 +636,7 @@ export function CatalogRailPending() {
           <RailRowSkeleton key={i} />
         ))}
       </div>
-    </aside>
+    </SheetPanel>
   );
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Crosshair, Maximize, Minus, Plus, Redo2, Ruler, RulerDimensionLine, Undo2, X, type LucideIcon } from "lucide-react";
+import { Crosshair, Ellipsis, Maximize, Minus, Plus, Redo2, Ruler, RulerDimensionLine, Undo2, X, type LucideIcon } from "lucide-react";
 import type { Point, EdgeCurve, Entrance, Fixture, Column } from "@/lib/studio/hall";
 import { WindowGlazing } from "@/components/window-glazing";
 import { DOOR_LEAF_PX, DoorSymbol } from "@/components/door-symbol";
@@ -739,6 +739,7 @@ export function PlanCanvas({
   // The centre-line guides. Off by default: a hall with a crosshair through it all evening is noise,
   // and the question "is this centred" is asked in moments, not continuously.
   const [guidesOn, setGuidesOn] = useState(false);
+  const [moreTools, setMoreTools] = useState(false);
   // The SketchUp value-control-box: type a length (Tab switches to the angle) and Enter commits the
   // next corner at exactly that dimension instead of wherever the cursor happened to be.
   const [entry, setEntry] = useState<{ field: "length" | "angle"; length: string; angle: string } | null>(null);
@@ -3082,7 +3083,7 @@ export function PlanCanvas({
 
     </div>
 
-    <div className="absolute top-4 end-4 flex items-center gap-0.5 rounded-md border border-border bg-surface p-1 shadow-floating">
+    <div data-more={moreTools ? "" : undefined} className="canvas-strip absolute top-4 end-4 flex items-center gap-0.5 rounded-md border border-border bg-surface p-1 shadow-floating">
       {onUndo && onRedo && (
         <>
           <IconButton label="ביטול פעולה" onClick={onUndo} disabled={!canUndo}>
@@ -3103,6 +3104,12 @@ export function PlanCanvas({
       <IconButton label="התאמת התצוגה לתרשים" onClick={() => { cancelFocus(); fitTo(contentBox, rect.w, rect.h); }}>
         <Maximize className="h-4 w-4" strokeWidth={2} />
       </IconButton>
+      {/* The view's switches. A drawing screen on a phone keeps them behind a "…", in a second row of
+          the strip (app/phone-canvas.css, EVE-217); everywhere else this wrapper lays nothing out. */}
+      <IconButton label="עוד כלי תצוגה" onClick={() => setMoreTools((on) => !on)} pressed={moreTools} aria-expanded={moreTools} className="strip-more hidden">
+        <Ellipsis className="h-4 w-4" strokeWidth={2} />
+      </IconButton>
+      <div className="strip-tools contents">
       <div className="mx-0.5 h-5 w-px bg-border" />
       <IconButton label={showDims ? "הסתרת מידות" : "הצגת מידות"} onClick={() => setDimsOverride(!showDims)} pressed={showDims}>
         <Ruler className="h-4 w-4" strokeWidth={2} />
@@ -3126,6 +3133,7 @@ export function PlanCanvas({
         </IconButton>
       )}
       {toolbarExtras}
+      </div>
     </div>
     {/* How far the one selected thing's centre sits off the plan's — the number the guides are
         asked for. "במרכז" once it is within a centimetre, which is as centred as a crew can set it. */}

@@ -138,7 +138,8 @@ import { VenueDims } from "@/components/venue-dims";
 import { UnderlayCropModal } from "@/components/underlay-crop-modal";
 import { Note, PanelRow } from "@/components/inspector-bar";
 import { NumberField } from "@/components/number-field";
-import { HallsRail } from "./halls-rail";
+import { SheetDock } from "@/components/panel-sheet";
+import { HallsRail, hallsSheets } from "./halls-rail";
 import { HALLS_CARD, HallsPendingColumns } from "./halls-pending";
 import { WallDrawBar } from "./wall-draw-bar";
 import { HintPill, HintRow, SavePill } from "@/components/canvas-chrome";
@@ -2734,7 +2735,7 @@ export function HallsScreen() {
               "החלקה" (app/(app)/halls/outline-bar.tsx). Its ✕ ends the editing: a feature goes back
               to its own bar, a zone is let go. */}
           {outlineBarShown && outlineShapeNow && (
-            <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center ps-[124px]">
+            <div className="quick-dock pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center ps-[124px]">
               <div className="pointer-events-auto flex min-w-0 justify-center">
                 <OutlineBar
                   title={editableRegion ? `עריכת הקווים · ${editableRegion.name || "אזור"}` : "עריכת הקווים"}
@@ -2757,7 +2758,7 @@ export function HallsScreen() {
               studio-screen.tsx), built from the same Bar and chips. A lone zone is the one selection
               with nothing to show here: its fields live in its edit dialog (the ✎ on its row). */}
           {(draftZone || selection.length > 0) && !outlineBarShown && !readOnly && (
-            <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center ps-[124px]">
+            <div className="quick-dock pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center ps-[124px]">
               <div className="pointer-events-auto flex min-w-0 justify-center">
                 <HallsSelection part="bar" {...selectionProps} />
               </div>
@@ -2776,7 +2777,7 @@ export function HallsScreen() {
           <SavePill state={readOnly ? "readonly" : saveState} onRetry={retrySave} />
           {/* Drawing walls: the quick bar is the drawing bar — קיר / גבול שטח, ביטול, סיום. */}
           {mode === "walls" && !readOnly && !draftZone && (
-            <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center ps-[124px]">
+            <div className="quick-dock pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center ps-[124px]">
               <div className="pointer-events-auto flex min-w-0 justify-center">
                 <WallDrawBar
                   kind={wallKind}
@@ -2795,7 +2796,7 @@ export function HallsScreen() {
 
         {/* The end panel (components/end-panel.tsx): the zones, and with nothing selected the traced
             plan; the selection's groups below them. */}
-        <EndPanel screen="halls" collapsible>
+        <EndPanel screen="halls" title={selection.length > 0 ? "פרטי הבחירה" : undefined} collapsible>
           {/* THE LIST: the venue's zones, folded to one line while something that is not a zone is
               selected (its groups below need the room). A zone selected keeps it open, its row lit. */}
           {listOpen ? (
@@ -2942,6 +2943,11 @@ export function HallsScreen() {
             onPlace={placeScene}
           />
         )}
+        {/* A phone's: the two panels as sheets, put away when a tool is taken up. */}
+        <SheetDock
+          tabs={hallsSheets(!readOnly, selection.length > 0)}
+          tool={armedTool?.id ?? (mode !== "select" ? mode : null) ?? (region !== null || rodFrom ? "trace" : null) ?? (calib ? "calib" : null)}
+        />
           </>
         )}
       </section>

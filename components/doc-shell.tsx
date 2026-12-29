@@ -33,7 +33,7 @@ export function PanelFoot({
   side?: ReactNode;
   action?: FootAction;
   extras?: FootAction[];
-  /** Under the buttons, centred and quiet (the 3D view's scene figures). */
+  /** Under the buttons, centred and quiet (the 3D view's scene figures, in development). */
   below?: ReactNode;
 }) {
   return (
@@ -101,6 +101,23 @@ export function CollapsedAction({ action }: { action: FootAction }) {
       className="flex h-9 w-9 items-center justify-center rounded-full bg-cta text-on-cta transition-colors hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-50"
     >
       <action.icon className="h-4 w-4" strokeWidth={2} />
+    </button>
+  );
+}
+
+/** The foot's action on a phone, in the row under the work (components/panel-sheet.tsx): one press away
+ *  with the panel down. `wide`: alone in the row (the client view), so it says its name. */
+export function DockAction({ action, wide }: { action: FootAction; wide: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={action.onClick}
+      disabled={action.disabled}
+      aria-label={action.label}
+      className={"flex h-11 shrink-0 items-center justify-center gap-2 rounded-pill bg-cta px-4 text-sm font-bold text-on-cta transition-colors active:bg-cta-hover disabled:opacity-50 " + (wide ? "flex-1" : "")}
+    >
+      <action.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={2} aria-hidden />
+      {wide && <span className="truncate">{action.label}</span>}
     </button>
   );
 }
@@ -190,7 +207,7 @@ export function PanelSkeleton() {
 /** The strip that floats at the top centre of the work. */
 export function FloatStrip({ children, under }: { children: ReactNode; under?: ReactNode }) {
   return (
-    <div className="no-print pointer-events-none absolute inset-x-0 top-3 z-20 flex flex-col items-center gap-2.5">
+    <div className="float-strip no-print pointer-events-none absolute inset-x-0 top-3 z-20 flex flex-col items-center gap-2.5">
       <div className="pointer-events-auto flex items-center gap-1 rounded-pill bg-inset p-1 shadow-lifted">{children}</div>
       {under}
     </div>
@@ -228,7 +245,7 @@ export function ClientChip({ on, onChange }: { on: boolean; onChange: (on: boole
         (on ? "bg-accent-tint font-bold text-accent" : "font-semibold text-ink-soft hover:bg-surface hover:text-ink")
       }
     >
-      <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
+      <Eye className="phone-hide h-3.5 w-3.5" strokeWidth={1.75} />
       תצוגת לקוח
     </button>
   );

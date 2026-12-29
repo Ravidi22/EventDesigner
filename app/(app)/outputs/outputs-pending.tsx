@@ -1,11 +1,12 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { ClipboardList, Map as MapIcon, Printer, ReceiptText, Share2, Truck, type LucideIcon } from "lucide-react";
+import { ClipboardList, Map as MapIcon, Printer, ReceiptText, Share2, SlidersHorizontal, Truck, type LucideIcon } from "lucide-react";
 import { PendingSurface } from "@/components/event-surface";
 import { CanvasPendingCard } from "@/components/canvas-pending";
 import { EndPanel, PanelGroupsHeader } from "@/components/end-panel";
 import { PanelFoot, PanelSkeleton } from "@/components/doc-shell";
+import type { SheetTab } from "@/components/panel-sheet";
 import { SheetLoading } from "@/components/sheet-loading";
 import { useRoleCan } from "@/components/studio-role-context";
 import { DocRail, type RailDoc } from "./doc-rail";
@@ -50,6 +51,12 @@ export function idleFoot(view: View, info: string) {
   return <PanelFoot info={info} action={{ label: view === "quote" ? "שיתוף PDF" : "הדפסה / PDF", icon: view === "quote" ? Share2 : Printer, disabled: true }} />;
 }
 
+/** The screen's two sheets on a phone. */
+export const OUTPUTS_SHEETS: SheetTab[] = [
+  { id: "rail", label: "מסמכים", icon: ClipboardList },
+  { id: "panel", label: "הגדרות", icon: SlidersHorizontal },
+];
+
 const noop = () => {};
 
 /** The documents a screen lists: the load-in sheet is not the meeting's, and the quote is money, so a
@@ -87,6 +94,7 @@ export function OutputsPending() {
     <PendingSurface active="outputs">
       <CanvasPendingCard
         label="טוען את הפלטים…"
+        sheets={OUTPUTS_SHEETS}
         rail={<DocRail docs={pendingDocs(false, money)} active={view} onSelect={noop} />}
         endPanel={
           <EndPanel screen="outputs" collapsible foot={idleFoot(view, "טוען…")}>

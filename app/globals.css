@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./phone-canvas.css";
 
 /* A window too low for a screen's comfortable spacing — a laptop at 125% display scaling leaves
    about 500px under the browser's own chrome. `short:` is how a screen that must fit in ONE

@@ -53,7 +53,8 @@ import { SheetLoading } from "@/components/sheet-loading";
 import { Segmented } from "@/components/segmented";
 import { SwitchRow } from "@/components/toggle";
 import { EndPanel, PanelGroups, PanelGroupsHeader, panelGroup as G } from "@/components/end-panel";
-import { CheckRow, CollapsedAction, PanelFoot, PanelSkeleton } from "@/components/doc-shell";
+import { SheetDock } from "@/components/panel-sheet";
+import { CheckRow, CollapsedAction, DockAction, PanelFoot, PanelSkeleton } from "@/components/doc-shell";
 import { PackingList } from "./packing-list";
 import { LoadInSheet } from "./load-in-sheet";
 import { KitSchedule, PlacementMap, StageSchedule, mapWorld } from "./placement-map";
@@ -69,7 +70,7 @@ import { WorkspaceFailed } from "@/components/workspace-failed";
 import { Quote, statusOf } from "./quote";
 import { buildQuotePdf, quoteFileName, shareFile } from "./quote-pdf";
 import { DocRail, type RailDoc } from "./doc-rail";
-import { HEADS, idleFoot, MARGIN_MM, openingView, shownViews, TRIM, type Paper } from "./outputs-pending";
+import { HEADS, OUTPUTS_SHEETS, idleFoot, MARGIN_MM, openingView, shownViews, TRIM, type Paper } from "./outputs-pending";
 import { useRoleCan } from "@/components/studio-role-context";
 import { SheetStage } from "./sheet-stage";
 import type { DocParts } from "./doc-parts";
@@ -807,7 +808,7 @@ export function OutputsScreen({
     const head = HEADS[view];
     const failed = !loading && catalog.error;
     return (
-      <div className="flex h-full min-h-0 print:block print:h-auto">
+      <div className="phone-canvas flex h-full min-h-0 print:block print:h-auto">
         {/* F-6.1: page setup applies when printing. A PLAN SHEET OWNS ITS OWN MARGIN (sheet-frame.tsx
             draws the border and title block inside a full-trim page), so the map and the quote print
             at `margin: 0`; named pages carry each drawing sheet's own orientation into the PDF. */}
@@ -857,6 +858,8 @@ export function OutputsScreen({
             </>
           )}
         </EndPanel>
+        {/* A phone's: another document chosen puts the list away. */}
+        <SheetDock tabs={client ? [] : OUTPUTS_SHEETS} tool={view} trailing={parts?.foot.action && <DockAction action={parts.foot.action} wide={client} />} />
       </div>
     );
   };

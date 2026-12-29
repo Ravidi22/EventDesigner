@@ -3,7 +3,7 @@
 import { CanvasPendingCard, PendingEndPanel } from "@/components/canvas-pending";
 import { CANVAS_PAGE } from "@/components/page-gutter";
 import { Skeleton } from "@/components/skeleton";
-import { HallsRailPending } from "./halls-rail";
+import { HallsRailPending, hallsSheets } from "./halls-rail";
 
 // /halls before its plan has been read (spec 2026-11-29 §6): the screen's own flush `CANVAS_PAGE` card with its
 // three columns — the rail (./halls-rail.tsx HallsRailPending), the canvas a quiet plane with only
@@ -13,11 +13,11 @@ import { HallsRailPending } from "./halls-rail";
 // the same columns inside its card until its first plan arrives.
 
 /** The halls screen's card — the screen and this pending view share it. */
-export const HALLS_CARD = "relative flex min-h-96 flex-1 overflow-hidden rounded-lg bg-surface shadow-card lg:min-h-0";
+export const HALLS_CARD = "phone-canvas relative flex min-h-96 flex-1 overflow-hidden rounded-lg bg-surface shadow-card lg:min-h-0";
 
 export function HallsPendingColumns() {
   return (
-    <CanvasPendingCard label="טוען את תוכנית המתחם…" rail={<HallsRailPending />} endPanel={<PendingEndPanel screen="halls" />}>
+    <CanvasPendingCard label="טוען את תוכנית המתחם…" sheets={hallsSheets(true, false)} rail={<HallsRailPending />} endPanel={<PendingEndPanel screen="halls" />}>
       <Skeleton className="absolute end-4 top-4 h-[38px] w-[232px] rounded-md" />
     </CanvasPendingCard>
   );

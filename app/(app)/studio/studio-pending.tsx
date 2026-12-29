@@ -3,7 +3,7 @@
 import { PendingSurface } from "@/components/event-surface";
 import { CanvasPendingCard, PendingEndPanel } from "@/components/canvas-pending";
 import { Skeleton } from "@/components/skeleton";
-import { CatalogRailPending } from "./catalog-rail";
+import { CatalogRailPending, studioSheets } from "./catalog-rail";
 
 // /studio before its page has arrived (spec 2026-11-29 §6): the event surface's bar and card, the
 // catalog rail with its head real and its rows as bars, the canvas a quiet plane with only its strip
@@ -13,7 +13,7 @@ import { CatalogRailPending } from "./catalog-rail";
 export function StudioPending() {
   return (
     <PendingSurface active="studio">
-      <CanvasPendingCard label="טוען את הסטודיו…" rail={<CatalogRailPending />} endPanel={<PendingEndPanel screen="studio" title="הסקיצה" />}>
+      <CanvasPendingCard label="טוען את הסטודיו…" sheets={studioSheets(false)} rail={<CatalogRailPending />} endPanel={<PendingEndPanel screen="studio" title="הסקיצה" />}>
         <Skeleton className="absolute end-4 top-4 h-[42px] w-[394px] rounded-md" />
       </CanvasPendingCard>
     </PendingSurface>
