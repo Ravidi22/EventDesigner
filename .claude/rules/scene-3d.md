@@ -23,15 +23,13 @@ Shader compiles, not frames, are what make it slow. Reasons, history, how it bre
   - `frame.ts` is the ONE mapping into three: `toWorld` plan (x, y, z) → metres (x, z, y), `worldRotationY = −θ`. mm→m only in scene-geometry/scene-nodes.
   - Only `components/scene/` imports three / @react-three (`check:scene-boundary`).
   - No price reaches it: lib/scene, components/scene, app/(app)/scene and app/v are in `check:costs`' scan; `check:scene` asserts the fixture's secret price never appears.
-  - The mood is the viewer's, never the builder's. No table numbers in the room. `quantity > 1` is drawn once; the ILLUSTRATED place settings are never counted; a table's own is (place-settings rule).
-  - The trusting reads (`lib/client-portal/reads.ts`, `lib/scene/reads.ts`, `lib/scene/share-read.ts`) are PLAIN modules: never "use server", never imported by a client component (`check:scene-share`). `/v` is a server component calling `sceneByToken` — no endpoint. One live link per event (`mintSceneLink` revokes the last).
+  - The mood is the viewer's, never the builder's. No table numbers in the room. `quantity > 1` is drawn once, a spread's every copy (EVE-210); the ILLUSTRATED place settings are never counted; a table's own is (place-settings rule).
+  - The trusting reads (`lib/client-portal/reads.ts`, `lib/scene/reads.ts`, `lib/scene/share-read.ts`) are PLAIN modules: never "use server" nor imported by a client component (`check:scene-share`). `/v` is a server component calling `sceneByToken` — no endpoint. One live link per event (`mintSceneLink` revokes the last).
   - The client's room and `/v` go through ONE view (`client-scene-view.tsx`) and ONE server assembly (`clientSceneFor`, `lib/scene/reads.ts`). `check:flowers` is the catalog's; the scene's is `check:scene-flowers`.
   - The light COUNT never changes across moods (lights go dark, never unmounted or invisible); the point-light pool is the profile's FULL size whenever there is any emitter (`CAPABLE.pointLights`, `EmitterLights`), never content-sized.
-  - `FrameGate` holds the loop at "never" until `gl.compileAsync`; the environment is set in a LAYOUT effect and tone mapping in the Canvas `gl` props so nothing recompiles after it. `gl.debug.checkShaderErrors` stays off. MaterialKind `petal` is never physical.
-  - The camera's frame callback runs FIRST (`CAMERA_FIRST`).
+  - `FrameGate` holds the loop at "never" until `gl.compileAsync`; the environment is set in a LAYOUT effect and tone mapping in the Canvas `gl` props so nothing recompiles after it. `gl.debug.checkShaderErrors` stays off. MaterialKind `petal` is never physical. The camera's frame callback runs FIRST (`CAMERA_FIRST`).
   - A stage's platform is its OUTLINE (lib/scene/stage.ts): one slab per surface, only a sunk flight's recess cut out (`recessHole`) — never deck by deck.
-  - A thing stands on a platform when at least half its FOOTPRINT is on it, not its centre (`floorUnder`, elevation.ts, `check:elevation`). A RUG goes by the plan's paint order (`rugBase`; stages rule, EVE-124).
-  - `Part.tiltDeg` leans about the part's own x axis at its BASE; positive = top toward plan +y.
+  - A thing stands on a platform when at least half its FOOTPRINT is on it, not its centre (`floorUnder`, elevation.ts, `check:elevation`). A RUG goes by the plan's paint order (`rugBase`; stages rule, EVE-124). `Part.tiltDeg` leans about the part's own x axis at its BASE; positive = top toward plan +y.
   - `lib/scene/structures.ts` (`check:structures`) reads the venue's architecture off its drawing; never two faces at one height.
   - Scene settings go through `lib/scene/actions.ts` + `clean.ts` (`check:scene-settings`). The meeting stage `scene` is NOT in `DEFAULT_FLOW`.
 
@@ -47,17 +45,13 @@ Shader compiles, not frames, are what make it slow. Reasons, history, how it bre
   - Designer-only, desktop: never the meeting, the client's view or `/v`; crew sees no export doors (`SceneScreen crew`).
   - `app/(app)/scene/export-dialog.tsx` is mounted only while open and holds the live viewer (`hidden`) meanwhile. `components/scene/export/` is the ONE extra renderer, loaded ONLY by `import()` — `check:scene-boundary` and `bundle:report` keep it, fflate and mp4-muxer out of /scene's first load.
   - The maths is pure: `lib/scene/shots.ts` (`check:shots`; `shotPoseAt` is the ONE function the preview, the stills and the video call), `lib/scene/export-setup.ts` (`check:export-setup`), `lib/scene/export-run.ts` (`check:export-run`).
-  - `createExportRenderer` has its OWN PMREM environment; `EXPORT_LOD_SCALE` is never Infinity and is set BEFORE `compileAsync`; lights re-aimed on EVERY frame through `ViewerHandle` (components/scene/viewer-handle.ts).
-  - Never swap `scene.environment` across an await, and never leave the export's detail or lights on the live viewer.
-  - No `preserveDrawingBuffer`: every read of the export canvas is made in the task that rendered it. A run OWNS the renderer (`busy`) and is an `AbortController`; nothing writes state after it stops.
-  - `forClient` (lib/scene/clean.ts) STRIPS `SceneSettings.exportSetup`.
+  - `createExportRenderer` has its OWN PMREM environment; `EXPORT_LOD_SCALE` is never Infinity and is set BEFORE `compileAsync`; lights re-aimed on EVERY frame through `ViewerHandle` (components/scene/viewer-handle.ts). Never swap `scene.environment` across an await, and never leave the export's detail or lights on the live viewer.
+  - No `preserveDrawingBuffer`: every read of the export canvas is made in the task that rendered it. A run OWNS the renderer (`busy`) and is an `AbortController`; nothing writes state after it stops. `forClient` (lib/scene/clean.ts) STRIPS `SceneSettings.exportSetup`.
 
 - **The 3D card is shared by /studio and /halls, and a product has a 3D dialog on every screen that lists products (2026-12-03).**
-  - The card is `components/scene-preview.tsx` and knows no event; every rule of the pane holds. Prefs are per screen (`scenePreviewKey`, lib/studio/storage.ts).
-  - `components/scene-toggle-button.tsx` imports nothing from lib/scene.
+  - The card is `components/scene-preview.tsx` and knows no event; every rule of the pane holds. Prefs are per screen (`scenePreviewKey`, lib/studio/storage.ts). `components/scene-toggle-button.tsx` imports nothing from lib/scene.
   - /halls loads the card through `next/dynamic` (`ssr: false`) and reads nothing of the venue until it is up: `sceneLive = sceneMounted && open`, else `EMPTY_PLAN`.
-  - `lib/venues/venue-scene.ts` (`check:venue-scene`) is the pure half: `venueFocusRefs` gives a door as its wall and a corner as nothing; `sameRefs` — the screen hands the card the SAME refs array until it changes by value.
-  - The venue's DEFAULT TABLE LAYOUT is never in this room. `railingAboveMm` is null on /halls.
+  - `lib/venues/venue-scene.ts` (`check:venue-scene`) is the pure half: `venueFocusRefs` gives a door as its wall and a corner as nothing; `sameRefs` — the screen hands the card the SAME refs array until it changes by value. The venue's DEFAULT TABLE LAYOUT is never in this room. `railingAboveMm` is null on /halls.
   - A product in 3D is ONE dialog per screen (`useProductViewer()`, `app/(app)/catalog/use-product-viewer.tsx`): mounted on the FIRST open, then only hidden — one GL context.
   - Built ONLY from `clientProduct(product)` — never a price, cost or supplier. `productViewerKey` (`check:product-viewer`): a price edit rebuilds nothing.
   - `hasItemScene` (lib/scene/has-item-scene.ts) decides which rows get the chip WITHOUT a build: it imports only categories and types, never the builder (`check:has-item-scene`).
@@ -66,8 +60,7 @@ Shader compiles, not frames, are what make it slow. Reasons, history, how it bre
 - **Grounding, round 1 of the 3D realism plan (2026-12-10, epic EVE-102, `docs/Eve 3D — improvement plan.md`; DECIDEs 5a, 6a).**
   - Contact shadows come from the BUILDER (`lib/scene/contact.ts`, `check:scene-contact`): one soft `plane` under each standing thing, instanced by size. Never under what `casts` refuses, a rug, a place setting, a wall, or a footprint under `CONTACT_MIN_MM` both ways.
   - The viewer draws `MaterialKind "contact"` as ONE unlit `MeshBasicMaterial`; its strength is a MOOD UNIFORM (`CONTACT_BY_MOOD`) — a mood change recompiles nothing. `userData.noPick`.
-  - Rounded edges are a PART field (`bevelMm` on `box`/`extrude`): outline and height stay exact (`bevelFor`), never with holes; in the geometry signature.
-  - `DEFAULT_FOV_DEG` is 45; a saved viewpoint keeps its own `fovDeg`.
+  - Rounded edges are a PART field (`bevelMm` on `box`/`extrude`): outline and height stay exact (`bevelFor`), never with holes; in the geometry signature. `DEFAULT_FOV_DEG` is 45; a saved viewpoint keeps its own `fovDeg`.
   - An upright canvas steps back, not stretches: `fitFov` stops at `FIT_FOV_MAX_DEG` 75, then `uprightEye` moves the export's eye and the client's LANDING (`stepBackUpright`), never the designer's or mid-orbit.
 - **Indoor light, round 2 of the 3D realism plan (2026-12-10, EVE-109–111; DECIDEs 3a, 4a).**
   - ONE rig per mood (`components/scene/light-rig.ts`, pure, `check:scene-viewer`): a sun outdoors and a house light under a roof, the same directional light (3a). `blendRig(rig, t)` is the whole difference — uniforms only, the light count never changes.
