@@ -84,7 +84,7 @@ Written before the trial. Each line gets a result, a figure where there is one, 
 | 8 | Quote PDF | Opens, Hebrew right to left, the right sum | Works |
 | 9 | Account export | The ZIP opens and holds the files | The server's half works |
 | 10 | 3D link on a phone | Opens on a real phone, off Wi-Fi, and turns | Not tried |
-| 11 | Isolation | See below | Works |
+| 11 | Isolation | See below | Works: 400 pages, two businesses, 20 at a time, none crossed |
 | 12 | Memory | No "Exceeded Memory" in the Worker's metrics over the whole trial | See "What could sink it" |
 | 13 | Response time | p50 and p95 of dashboard, catalog, studio and production no worse than Vercel's, same data, 50 requests each, measured from Israel | Cannot be judged locally |
 | 14 | An AI app (`/api/mcp`) | Connects and searches the catalog | Discovery only |
