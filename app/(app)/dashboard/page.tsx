@@ -58,14 +58,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const notice =
     nudge || firstSteps ? (
       <>
-        {/* On a phone the card fills the screen: once there is a real event, the event leads and the steps
-            left come after it (EVE-215). */}
+        {/* On a phone, once there is a real event, the event and the calendar lead: the reminder and then
+            what is left of the steps come after them (EVE-215). */}
         {firstSteps && (
-          <div className={"contents" + (waits ? "" : " max-md:order-last max-md:mt-6 max-md:block")}>
+          <div className={"contents" + (waits ? "" : " max-md:order-2 max-md:mt-6 max-md:block")}>
             <FirstStepsCard steps={firstSteps} dismissible />
           </div>
         )}
-        {nudge && <TwoStepNudge />}
+        {nudge && (
+          <div className="contents max-md:order-1 max-md:mt-6 max-md:block">
+            <TwoStepNudge />
+          </div>
+        )}
       </>
     ) : undefined;
 
