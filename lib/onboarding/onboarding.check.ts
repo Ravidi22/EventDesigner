@@ -167,6 +167,7 @@ const COPY: [string, string][] = [
   ["components/sample-row.tsx", copyOf("components/sample-row.tsx")],
   ["components/two-step-nudge.tsx", copyOf("components/two-step-nudge.tsx")],
   ["app/(app)/dashboard/quiet-diary.tsx", copyOf("app/(app)/dashboard/quiet-diary.tsx")],
+  ["app/(app)/catalog/first-catalog.tsx", copyOf("app/(app)/catalog/first-catalog.tsx")],
   // The public pages (EVE-32): the same voice before sign-up as after it.
   ["lib/marketing/audiences.ts", copyOf("lib/marketing/audiences.ts")],
   ["lib/marketing/faq.ts", copyOf("lib/marketing/faq.ts")],
