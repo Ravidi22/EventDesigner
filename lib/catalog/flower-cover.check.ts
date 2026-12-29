@@ -1,4 +1,5 @@
 // npm run check:flower-cover — the self-check of ./flower-cover.ts, kept beside it so it never ships in the browser bundle (EVE-54).
+import { createHash } from "node:crypto";
 import { COVER_MAX_SPOTS, coverSpots, insidePoly, polyArea, spiralOutline, type CoverPoint } from "./flower-cover";
 
 const assert = (ok: boolean, what: string) => {
@@ -46,4 +47,12 @@ const sp = spiralOutline(1200, 2.5);
 assert(sp.every((p) => Math.abs(p.x) <= 601 && Math.abs(p.y) <= 601) && polyArea(sp) > 0.15 * 1200 * 1200 && polyArea(sp) < 0.6 * 1200 * 1200, "a spiral is a band inside its box, mostly air");
 const spiral = coverSpots([{ poly: sp }], o);
 assert(spiral.spots.length > 60 && !insidePoly(sp, 0, 0), `…covered along its band (${spiral.spots.length}), its eye open`);
+
+// Every layout above is what it was before a flower area joined this file (EVE-211): the fingerprint was
+// taken on the code of 19fb3ff4.
+const BEFORE = "40a73f6c93b6882d";
+const laid = [disc, ring, thin, lines, two, big, spiral]
+  .map((x) => JSON.stringify(x, (_, v) => (typeof v === "number" ? Math.round(v * 100) / 100 : v)));
+const print = createHash("sha256").update(laid.join("\n")).digest("hex").slice(0, 16);
+assert(print === BEFORE, `${laid.length} shapes are covered exactly as they were (${print})`);
 console.log("flower-cover self-check passed");
