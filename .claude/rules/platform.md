@@ -7,6 +7,10 @@ paths:
   - "scripts/**"
   - "docs/runbooks/**"
   - "e2e/**"
+  - "app/manifest.ts"
+  - "lib/install/**"
+  - "components/install-eve.tsx"
+  - "lib/ui/save-file.ts"
   - "next.config.ts"
 ---
 
@@ -28,3 +32,9 @@ Infrastructure that runs beside the app. For PRs and CI see CLAUDE.md; for chang
 - **"Is this database on this machine?" has ONE answer, the driver's (2026-12-25, PR #120 review S2): `lib/db/local-url.ts`, `check:local-url`.** Every script that destroys data or mails people when pointed at the wrong database asks it: the `db:verify:*` runs (`refusal`, lib/db/isolation/env.ts), `db:reset`, `accounts:erase-due` and `notifications:late-payments`. Never `new URL(url).hostname` alone: WHATWG reads the host after the LAST "@", postgres.js after the FIRST and splits it on "," into a fail-over list, so `postgres://u:p@<neon>,x@127.0.0.1/db` passed as localhost while the driver dialled Neon. `whyNotLocal` refuses a second "@" or any "," in the authority, any host in `postgres(url).options.host` (lazy, no connection) that is not localhost/127.0.0.1, and an empty host (PGHOST). No `::1`: the driver reads `[::1]` as "[". The sweeps' production door is `sweepTarget`: `--prod-ok` AND DATABASE_URL exactly PROD_DIRECT_URL, a whole-string match, never a host test. The module is PURE (env.ts unsets keys as it loads, so it cannot hold this).
 
 - **The browser flows have no switch in the app (2026-12-28, EVE-56).** `e2e/` clicks five flows against a production build in the app's own "not configured" state (`e2e/env.ts`: every known variable blank, a database on this machine or a throw). Never add an "if testing" to the app for them. What a flow is about goes through the screens; only what comes before it is seeded, by the app's own actions. How to run and add one: docs/runbooks/browser-tests.md.
+
+- **Eve on a home screen (2026-12-29, EVE-81).** `app/manifest.ts`, start address /dashboard for every kind (the guards send each person on), no service worker: nothing works offline and no browser needs one to install.
+  - EVERY file a person saves goes through `saveFile` (lib/ui/save-file.ts), never a download link of its own: in an Eve installed on an iPhone that link leads to a screen with no way back. Handle "blocked" (the file is ready, one more press). `check:install` is the guard.
+  - An installed Eve has no Back button: a new screen outside the shell needs its own way out.
+  - The entry is in עוד and in /settings › פרופיל וכניסה, and only where it can be done (`useInstallWay`). Event clients get none (Ravid, 2026-12-29).
+  - The status bar's colour is `THEME_GROUND` (lib/theme/script.ts), never Next's `viewport.themeColor`.
