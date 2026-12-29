@@ -167,6 +167,12 @@ const COPY: [string, string][] = [
   ["components/sample-row.tsx", copyOf("components/sample-row.tsx")],
   ["components/two-step-nudge.tsx", copyOf("components/two-step-nudge.tsx")],
   ["app/(app)/dashboard/quiet-diary.tsx", copyOf("app/(app)/dashboard/quiet-diary.tsx")],
+  // The public pages (EVE-32): the same voice before sign-up as after it.
+  ["lib/marketing/audiences.ts", copyOf("lib/marketing/audiences.ts")],
+  ["lib/marketing/faq.ts", copyOf("lib/marketing/faq.ts")],
+  ["app/page.tsx", copyOf("app/page.tsx")],
+  ["components/marketing/parts.tsx", copyOf("components/marketing/parts.tsx")],
+  ["signup-screen.tsx TITLE", copyOf("app/signup/signup-screen.tsx", "const TITLE", "\n};")],
   ["orders-screen.tsx, the line under the first steps", copyOf("app/(app)/orders/orders-screen.tsx", "if (cardStands)", "return (\n      <div className={PAGE_GUTTER}>\n        {notice}\n        <EmptyState")],
 ];
 for (const [where, text] of COPY) {
