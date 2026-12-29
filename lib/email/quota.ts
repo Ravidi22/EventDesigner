@@ -10,6 +10,8 @@
 // a table of its own would be the same three columns. ONE statement, so two requests at once cannot
 // both take the last unit.
 //
+// The row lasts its day because of "/eve-longest-window" in lib/auth/auth.ts (EVE-220).
+//
 // A PLAIN module, never "use server": it trusts the organisation id it is handed.
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
