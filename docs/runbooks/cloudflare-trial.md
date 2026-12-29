@@ -41,8 +41,11 @@ wrangler login
    ```
    read -rs TRIAL_DB
    wrangler hyperdrive create eve-trial --connection-string="$TRIAL_DB" --caching-disabled --sslmode require
+   TRIAL_DB="$TRIAL_DB" node -e 'const q=require("postgres")(process.env.TRIAL_DB);q`update platform_settings set waitlist_open=false`.then(r=>{console.log("closed, rows:",r.count);return q.end()}).catch(e=>{console.error("NOT closed:",e.code||e.name);process.exit(1)})'
    unset TRIAL_DB
    ```
+
+   The `node` line closes the trial's own "פתוח לכולם" switch, which came with the copy (step 6). It needs `npm ci` in the checkout. It must print `closed`; `rows: 0` is fine, because a missing row counts as closed. It runs on the address you just pasted, never in Neon's SQL editor, where one wrong branch in the menu would change production.
 
    `--caching-disabled` matters: with it on, a screen can show what was true a minute ago. Check with `wrangler hyperdrive get <id>` that caching is disabled. Pass on the **id** it prints. It is not a secret, but it stays out of the repo: the deploy reads it from `HYPERDRIVE_ID`.
 4. **The Worker itself, empty.** Cloudflare's Editor role can update a Worker but cannot create or delete one, so its owner makes it once, with nothing inside. In a new folder **outside the checkout**:
@@ -60,7 +63,7 @@ wrangler login
    - Photos that came with the copy **cannot be managed in the trial**: they may not show, and replacing or deleting one leaves its file where it is. Test only with photos uploaded in the trial.
 6. **Close the trial. Required before the first deploy.** Otherwise anybody who finds the address can open a business on a copy of develop. Use the waitlist:
    - Write the secrets file (below) with `ACCESS_WAITLIST=on` and `OPERATOR_EMAILS` set to your address, and load it into the empty Worker.
-   - The switch "פתוח לכולם" is stored in the database, so it came with the copy. In Neon's SQL editor, **on the branch `cloudflare-trial`**: `update platform_settings set waitlist_open = false;`
+   - The switch "פתוח לכולם" is stored in the database, so it came with the copy. Step 3 closed it: go on only if it printed `closed`.
    - The waitlist stops new businesses. It does not stop accounts that already exist on develop, so change or delete any test account there with a password others know, on the trial branch.
 
    Cloudflare Access (Workers & Pages → `eve-trial` → Settings → Domains & Routes) is the stricter choice: nobody passes without a code mailed by Cloudflare. It also blocks whatever cannot answer that question: an AI app (`/api/mcp` and its sign-in, line 14), a health monitor, and the scripts that measure lines 1, 11 and 13 unless they are given a service token. A client's 3D link (line 10) would ask for the code first. Hence the waitlist, unless those lines are tested last with Access off.
@@ -139,7 +142,7 @@ Written before the trial. Each line gets a result, a figure where there is one, 
 
 **11, isolation.** `npm run db:verify:isolation` calls the actions in Node, so it proves the code's rules but never runs in a Worker. The new risk there is one request receiving another's client. So both are needed: the script green on this branch, and two businesses signed in on the trial, each opening the catalog and the dashboard 100 times at the same moment, with no page holding the other's name.
 
-**13, response time.** Compare like with like: a Vercel Preview of this branch reading the same Neon branch, not production.
+**13, response time.** Compare like with like: the same code on Vercel reading the same Neon branch, not production. Vercel no longer builds previews of branches (`vercel.json`), so somebody has to make that one by hand.
 
 ## Off for the trial
 
