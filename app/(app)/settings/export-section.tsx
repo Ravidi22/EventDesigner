@@ -65,14 +65,14 @@ export function ExportSection({ exporter }: { exporter: AccountExport }) {
           <>
             <div className="flex flex-wrap items-center gap-3">
               <StatusChip tone="success" icon={<Check className="h-3.5 w-3.5" strokeWidth={2.5} />}>
-                ירד
+                {state.saved ? "ירד" : "הקובץ מוכן"}
               </StatusChip>
               <span dir="ltr" className="nums min-w-0 truncate text-sm text-ink">
                 {state.fileName}
               </span>
               <span className="nums text-[13px] text-ink-soft">· {sizeLabel(state.bytes)}</span>
               <Button size="sm" variant="ghost" onClick={save} className="ms-auto">
-                הורדה שוב
+                {state.saved ? "הורדה שוב" : "שמירה"}
               </Button>
             </div>
             {state.missing > 0 && (

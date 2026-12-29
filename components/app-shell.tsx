@@ -29,14 +29,16 @@ import { NotificationBell } from "@/components/notification-bell";
 import { Tooltip } from "@/components/tooltip";
 import { HeaderSearchProvider } from "@/components/header-search-context";
 import { MainScrollProvider } from "@/components/main-scroll";
-import { HeaderSlotProvider } from "@/components/header-slot";
+import { HeaderSlotProvider, NO_SLOTS } from "@/components/header-slot";
 import { requestNewEvent, useNewEventRequest } from "@/components/new-event-request";
 import { SidePanel } from "@/components/side-panel";
+import { PHONE_BAR, PHONE_BAR_ROW, PhoneTabs } from "@/components/phone-tabs";
 import { buttonClass } from "@/components/button";
 import { OrgKindProvider } from "@/components/org-kind-context";
 import { useRoleCan } from "@/components/studio-role-context";
 import { EventDialogLoading, EventDialogUnavailable } from "@/components/event-dialog-unavailable";
 import { ORG_HOME, type OrgKind } from "@/lib/auth/kinds";
+import { usePhone } from "@/lib/ui/use-phone";
 
 // The "אירוע חדש" dialog is loaded on its own, not with the shell (EVE-54). Through its event form's
 // venue zones it brings the whole venue model — structure, stages, footprints, the catalog's types —
@@ -142,13 +144,18 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
   // A studio page that asks for a new event (the first steps, the studio with no event open) gets the
   // shell's own dialog. A hall's pages answer for themselves (components/new-event-request.tsx).
   useNewEventRequest(() => {
-    if (user.orgKind !== "studio") return;
+    if (user.orgKind !== "studio") return false;
     setDialogMounted(true);
     setCreating(true);
   });
   // The top bar's own node, for a page that fills it (HeaderSlot). A callback ref into state, so the
   // page renders into it on the pass after the bar mounts.
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  // …and, on a phone, the bar at the foot, which an event fills with its own three screens.
+  const [tabsSlot, setTabsSlot] = useState<HTMLElement | null>(null);
+  // Below 768px the rail is gone and the tabs at the foot take its place (components/phone-tabs.tsx,
+  // EVE-215). CSS decides which is SEEN, so the first paint is right; this only drops the other one.
+  const phone = usePhone();
   // The <main> that scrolls every page, for the virtual lists that measure it (components/main-scroll).
   const [mainEl, setMainEl] = useState<HTMLElement | null>(null);
   // Venues come from the (app) layout's server-side read, through VenuesProvider — the switcher does
@@ -200,6 +207,33 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
   // two words: plenty of people have one.
   const initial = displayName.slice(0, 1).toUpperCase();
 
+  const active = (item: NavItem) => (item.match ? item.match(pathname) : pathname === item.href || pathname.startsWith(item.href + "/"));
+
+  // A supplier has no properties — the switcher would be an empty list with an "add" button leading to a
+  // wall editor they have no use for. A venue's are the ones it owns.
+  const venueSwitcher = (at: { collapsed?: boolean; inline?: boolean }) =>
+    user.orgKind !== "supplier" && (
+      <VenueSwitcher
+        venues={venues}
+        activeId={activeVenueId}
+        {...at}
+        onSelect={(id) => setActiveVenueId(id)}
+        onAdd={() => {
+          void add().then(() => {
+            // A venue with nothing drawn on it isn't a real state — send the designer straight
+            // into drawing its first room. From the phone's sheet the page takes the sheet's place in
+            // the history (components/bottom-sheet.tsx).
+            if (at.inline) router.replace("/halls");
+            else router.push("/halls");
+          });
+        }}
+        onRename={(id, name) => rename(id, name)}
+        onSetLogo={(id, url) => setLogo(id, url)}
+        onDelete={(id) => remove(id)}
+        onFollow={(id) => follow(id)}
+      />
+    );
+
   const leave = async () => {
     setLeaving(true);
     await signOut();
@@ -209,7 +243,7 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
   };
 
   const shell = (
-    <div dir="rtl" className={`flex ${band ? "min-h-0 flex-1" : "h-dvh"} w-full gap-3 overflow-hidden page-ground p-3 print:block print:h-auto print:overflow-visible print:p-0`}>
+    <div dir="rtl" className={`flex ${band ? "min-h-0 flex-1" : "h-dvh"} w-full gap-3 overflow-hidden page-ground pe-[max(0.75rem,env(safe-area-inset-left))] ps-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] ${band ? "pt-3" : "pt-[max(0.75rem,env(safe-area-inset-top))]"} print:block print:h-auto print:overflow-visible print:p-0`}>
       {/* Sidebar — a floating card on the bg plane: subtle rounded corners, a soft lift, ink
           text, one muted accent. Internal panels (nav, profile, venue switcher) use a smaller
           radius than this outer card so the nesting reads as proportional, not arbitrary.
@@ -217,11 +251,12 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
           (components/side-panel.tsx) — the venue plan's zone panel is built from the same one, so
           the two collapse identically instead of by two hand-rolled copies that drift apart. No
           `rail` here: these rows collapse to their own icons rather than being stood in for. */}
+      {phone !== true && (
       <SidePanel
         collapsed={collapsed}
         onToggle={() => setCollapsed((c) => !c)}
         label="סרגל הצד"
-        className="rail no-print shrink-0 py-6"
+        className="rail no-print shrink-0 py-6 max-md:hidden"
         expandedClassName="w-[258px] px-4"
         collapsedClassName="w-[96px] px-2"
       >
@@ -239,31 +274,11 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
           {!collapsed && <span className="mt-1.5 text-xs text-muted">אולפן עיצוב אירועים</span>}
         </Link>
 
-        {/* A supplier has no properties — the switcher would be an empty list with an "add" button
-            leading to a wall editor they have no use for. A venue's are the ones it owns. */}
-        {user.orgKind !== "supplier" && (
-        <VenueSwitcher
-          venues={venues}
-          activeId={activeVenueId}
-          collapsed={collapsed}
-          onSelect={(id) => setActiveVenueId(id)}
-          onAdd={() => {
-            void add().then(() => {
-              // A venue with nothing drawn on it isn't a real state — send the designer straight
-              // into drawing its first room.
-              router.push("/halls");
-            });
-          }}
-          onRename={(id, name) => rename(id, name)}
-          onSetLogo={(id, url) => setLogo(id, url)}
-          onDelete={(id) => remove(id)}
-          onFollow={(id) => follow(id)}
-        />
-        )}
+        {venueSwitcher({ collapsed })}
 
         <nav className="flex flex-col gap-[3px]">
           {nav.map((item) => (
-            <NavRow key={item.href} item={item} pathname={pathname} collapsed={collapsed} />
+            <NavRow key={item.href} item={item} active={active(item)} collapsed={collapsed} />
           ))}
         </nav>
 
@@ -323,6 +338,7 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
           </Tooltip>
         </div>
       </SidePanel>
+      )}
 
       {/* Main. `no-print` on the sidebar and this header, and `print:` on the boxes between them
           and the screen: the shell is a viewport-fixed flex box (h-dvh + overflow-hidden, a
@@ -336,18 +352,18 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
             (12px, less than PAGE_GUTTER's top, so nothing at rest is under it). */}
         <header
           className={
-            "no-print relative z-10 flex h-16 shrink-0 items-center gap-4 px-8" +
+            "no-print relative z-10 flex h-16 shrink-0 items-center gap-4 px-8 max-md:h-14 max-md:gap-2 max-md:px-1" +
             (flush ? "" : " after:pointer-events-none after:absolute after:inset-x-0 after:top-[calc(100%+0.75rem)] after:h-3 after:bg-linear-to-b after:from-bg after:to-transparent")
           }
         >
           {surface ? (
             // Filled by the event surface (EventSurface → HeaderSlot): the event's name, the way
             // between its studio and its outputs, and into the meeting.
-            <div ref={setSlot} className="flex min-w-0 flex-1 items-center gap-4" />
+            <div ref={setSlot} className="flex min-w-0 flex-1 items-center gap-4 max-md:gap-1" />
           ) : (
             <>
               {meta ? (
-                <h1 className="shrink-0 font-display text-title font-extrabold text-ink">{meta.title}</h1>
+                <h1 className="shrink-0 font-display text-title font-extrabold text-ink max-md:min-w-0 max-md:shrink max-md:truncate max-md:text-h2">{meta.title}</h1>
               ) : (
                 <Wordmark tone="mono" className="shrink-0 text-[22px]" />
               )}
@@ -374,7 +390,7 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
                   setDialogMounted(true);
                   setCreating(true);
                 }}
-                className={buttonClass("primary")}
+                className={buttonClass("primary", "md", "max-md:px-4")}
               >
                 + יצירת אירוע חדש
               </button>
@@ -384,15 +400,35 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
           )}
         </header>
 
-        <main ref={setMainEl} className="min-h-0 flex-1 overflow-auto print:block print:overflow-visible">
+        <main ref={setMainEl} className={"min-h-0 flex-1 overflow-auto print:block print:overflow-visible" + (flush ? "" : " max-md:scroll-pb-8")}>
           <OrgKindProvider value={user.orgKind}>
-            <HeaderSlotProvider value={surface ? slot : null}>
+            <HeaderSlotProvider value={surface ? { bar: slot, tabs: tabsSlot } : NO_SLOTS}>
               <MainScrollProvider value={mainEl}>
                 <HeaderSearchProvider value={{ value: headerSearch, setValue: setHeaderSearch }}>{children}</HeaderSearchProvider>
               </MainScrollProvider>
             </HeaderSlotProvider>
           </OrgKindProvider>
         </main>
+
+        {/* A phone's way around. Inside an event the app's tabs step aside: the bar is the event's own
+            three screens, and the arrow at the top is the way out. */}
+        {phone !== false &&
+          (surface ? (
+            <div className={PHONE_BAR}>
+              <div ref={setTabsSlot} className={PHONE_BAR_ROW} />
+            </div>
+          ) : (
+            <PhoneTabs
+              kind={user.orgKind}
+              screens={nav.map((item) => ({ href: item.href, label: item.label, icon: item.icon, active: active(item) }))}
+              pathname={pathname}
+              overlap={!flush}
+              account={{ name: displayName, email: user.email, initial, active: settingsActive }}
+              venue={venueSwitcher({ inline: true })}
+              leaving={leaving}
+              onLeave={leave}
+            />
+          ))}
 
         {/* Mounted at the shell, so "אירוע חדש" is reachable from every page without each of them
             carrying its own copy. A <dialog> renders in the top layer — where it sits in the tree
@@ -403,17 +439,14 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
   );
   if (!band) return shell;
   return (
-    <div dir="rtl" className="flex h-dvh w-full flex-col page-ground print:block print:h-auto">
+    <div dir="rtl" className="flex h-dvh w-full flex-col page-ground pt-[env(safe-area-inset-top)] print:pt-0 print:block print:h-auto">
       {band}
       {shell}
     </div>
   );
 }
 
-function NavRow({ item, pathname, collapsed }: { item: NavItem; pathname: string; collapsed: boolean }) {
-  const active = item.match
-    ? item.match(pathname)
-    : pathname === item.href || pathname.startsWith(item.href + "/");
+function NavRow({ item, active, collapsed }: { item: NavItem; active: boolean; collapsed: boolean }) {
   return (
     <Tooltip label={collapsed ? item.label : null} side="end">
     <Link

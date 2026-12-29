@@ -1,18 +1,14 @@
 // The export's readable tables (EVE-51, spec §5.8): events, clients, catalog, billing — Excel-ready.
 // Pure; `check:export-csv` holds it. UTF-8 with a BOM (Excel reads Hebrew only with one), CRLF rows,
 // every cell that could run as a formula defused with a leading apostrophe.
+import { csvField } from "../csv-cell";
 import type { ExportData, Row } from "./export-types";
 import { peopleOf, type EventContact, type EventPerson } from "@/lib/events/people";
 
 export function csvCell(value: unknown): string {
   if (value === null || value === undefined) return "";
   if (typeof value === "boolean") return value ? "כן" : "לא";
-  let s = typeof value === "object" ? JSON.stringify(value) : String(value);
-  // A leading = + - @ — or tab or carriage return (OWASP) — makes a spreadsheet evaluate the cell.
-  // Left as typed: a plain (negative) number, and a phone — digits with spaces, dashes and brackets
-  // after a sign call no function; the apostrophe showed on every +972… number (PR #5 review).
-  if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s) && !/^\+?[\d ()-]*\d[\d ()-]*$/.test(s)) s = `'${s}`;
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  return csvField(typeof value === "object" ? JSON.stringify(value) : String(value));
 }
 
 function csv(header: string[], rows: unknown[][]): string {

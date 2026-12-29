@@ -60,6 +60,10 @@ const PUBLIC = [
   "/privacy",
   "/terms",
   "/accessibility",
+  // Each business's own page (EVE-60), for whoever has no account yet.
+  "/designers",
+  "/venues",
+  "/equipment-suppliers",
   "/",
 ];
 

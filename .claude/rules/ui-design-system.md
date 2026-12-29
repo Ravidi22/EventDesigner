@@ -33,6 +33,8 @@ How the shared components look and behave, against the `@theme` tokens in `app/g
 
 - **Sidebar width:** `w-[258px]` expanded (exact, not `w-64`), `w-[96px]` collapsed.
 
+- **Bottom tabs on a phone (2026-12-28, EVE-215):** below 768px the rail is gone: `PhoneTabs` is the column's last row (never `fixed`), four screens by business + עוד, whose `BottomSheet` holds the rest by the rail's own role rules (Back closes it: links inside use `replace`). Inside an event the bar is the event's three screens (`PhoneTabsSlot`). The dashboard has its own `PhoneHome`. What is SEEN is `max-md:`/`md:hidden` classes, never JS, or the first paint jumps; `usePhone` only unmounts the other version. `PAGE_GUTTER` is 4px a side there; /settings' list is one `Select`.
+
 - **Sidebar wordmark (2026-12-06):** every `Wordmark` tone is flat ink with the accent dot. Expanded, the caption under it is Hebrew, `אולפן עיצוב אירועים` (`mt-1.5 text-xs text-muted`) — the tracked "EVENT STUDIO" overline broke the no-eyebrow rule. The size has flip-flopped; say so if asked to resize.
 
 - **A page's frame is `components/page-gutter.ts` (2026-12-03, canvas polish A):** list pages wear `PAGE_GUTTER`, canvas pages `CANVAS_PAGE`; /studio, /outputs and /scene get the same flush box from `EventSurface`'s `SURFACE_FRAME`. A screen and its skeleton import the same constant; `check:page-gutter` holds the pairs — add one with every new page.

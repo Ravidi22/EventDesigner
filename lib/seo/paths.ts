@@ -18,8 +18,12 @@
 // Nothing private is listed in robots.txt's Disallow: a disallowed page is never fetched, so its
 // noindex is never read, and Google may still list the bare address it saw linked elsewhere.
 
+/** The page of each business (EVE-60). Not "/suppliers": that is the studio's own screen. proxy.ts opens
+ *  each by name (check:seo holds the two together). */
+export const AUDIENCE_PATHS = ["/designers", "/venues", "/equipment-suppliers"] as const;
+
 /** The marketing and account pages a search engine may list, always. */
-export const ALWAYS_INDEXED = ["/", "/signup", "/login"] as const;
+export const ALWAYS_INDEXED = ["/", ...AUDIENCE_PATHS, "/signup", "/login"] as const;
 
 /** The legal documents — listed only once LEGAL_STATUS is "published" (lib/legal/status.ts). */
 export const LEGAL_PATHS = ["/privacy", "/terms", "/accessibility"] as const;

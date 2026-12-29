@@ -1,8 +1,8 @@
 // The Eve mark as the app's icons (EVE-26): app/icon.svg (the tab), app/apple-icon.png (an iPhone's
-// home screen, 180×180) and app/favicon.ico (16/32/48, for whatever still asks /favicon.ico — Google's
-// result favicon among them).
+// home screen, 180×180), app/favicon.ico (16/32/48, for whatever still asks /favicon.ico — Google's
+// result favicon among them) and public/icons/ (the installed app's, app/manifest.ts).
 //
-//   npm run brand:icons   — writes the three files; commit them.
+//   npm run brand:icons   — writes them all; commit them.
 //
 // The mark is the wordmark's "E." in chocolate over two baby-blue waves ("Baby Blue & Chocolate",
 // DESIGN.md, 2026-12-25). The waves came first with the violet icon of 2026-12-04; they were asked for by name, so
@@ -11,17 +11,19 @@
 // It is DRAWN, not set in Urbanist: a browser draws a favicon without the page's web fonts, so a <text>
 // would fall back to whatever sans the machine has. The E is Urbanist 900's geometry — a stem and three
 // square-ended arms, the middle one shorter.
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 
 const APP = join(process.cwd(), "app");
+const INSTALLED = join(process.cwd(), "public", "icons");
 
 const E_INK = "#3b2418"; // --color-ink
 const DOT_INK = E_INK; // the dot sits on the waves' edge, where a cream one is lost at 16px
 
 /** The mark on a 512 grid. `rounded` = the tile's own corners (the tab); an Apple icon is full-bleed
- *  and iOS rounds it. */
+ *  and iOS rounds it, and so is a maskable one, which Android cuts to its own shape: the E and its dot are
+ *  all within 192 of the centre, inside the 204.8 (80% across) that no shape may cut. */
 function markSvg({ rounded }: { rounded: boolean }): string {
   const S = 64; // stroke
   const x = 115; // the E's left edge — E 186 + gap 24 + dot 72 = 282, centred on 512
@@ -104,7 +106,12 @@ async function main() {
   writeFileSync(join(APP, "apple-icon.png"), await png(markSvg({ rounded: false }), 180));
   const sizes = [16, 32, 48];
   writeFileSync(join(APP, "favicon.ico"), ico(await Promise.all(sizes.map(async (size) => ({ size, data: await png(tab, size) })))));
-  console.log("wrote app/icon.svg, app/apple-icon.png, app/favicon.ico");
+  mkdirSync(INSTALLED, { recursive: true });
+  for (const size of [192, 512]) {
+    writeFileSync(join(INSTALLED, `icon-${size}.png`), await png(tab, size));
+    writeFileSync(join(INSTALLED, `icon-maskable-${size}.png`), await png(markSvg({ rounded: false }), size));
+  }
+  console.log("wrote app/icon.svg, app/apple-icon.png, app/favicon.ico, public/icons/*.png");
 }
 
 main().catch((e) => {

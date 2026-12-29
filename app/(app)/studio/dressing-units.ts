@@ -20,7 +20,7 @@ import { tableNumber } from "@/lib/design-document/groups";
 import { clampToTable, toTableFrame } from "@/lib/design-document/dressing";
 import { relativeSpot, type OverFrame } from "@/lib/studio/hang-over";
 import { resolve } from "@/lib/studio/catalog-resolver";
-import { KANT_LOOK, dressBlockOf, dressingSpots, pointOnTable, tableBlock, tableBox } from "@/components/footprint-shape";
+import { KANT_LOOK, dressBlockOf, dressingSpots, onePerPlacement, pointOnTable, tableBlock, tableBox } from "@/components/footprint-shape";
 import { carryKantPick } from "@/lib/design-document/block-kant";
 import type { PatternTable } from "@/lib/studio/table-patterns";
 import { framesInRoom, ringFrames, seatFrames, type SeatFrame } from "@/lib/design-document/place-setting";
@@ -153,8 +153,10 @@ export function carriedDressing(doc: DesignDocumentContent, from: DressUnit, to:
     const chipsOf = (tableId: string) => doc.placements.filter((p) => p.layer === "table" && p.tableId === tableId && resolve(p.variantId)?.anchor !== "table");
     // Where they stand as DRAWN — a block laid out automatically is laid out as one (dressBlockOf) —
     // but each table's garden bed is its own (the last argument): a block's one drawn bed is not a spot to carry.
-    for (const sp of dressingSpots(src, chipsOf(id), dressBlockOf(doc.tables, src, chipsOf), true)) {
-      const landed = landOn(doc, from.frame, to, sp.at, sp.box);
+    // A spread (EVE-210) is carried ONCE, as the spread it is — to the table of the target at its own
+    // table's relative spot — and lays itself anew there: a new placement, a new seed, its own scatter.
+    for (const sp of onePerPlacement(dressingSpots(src, chipsOf(id), dressBlockOf(doc.tables, src, chipsOf), true))) {
+      const landed = landOn(doc, from.frame, to, sp.copy ? src.position : sp.at, sp.box);
       if (!landed) continue;
       const entry = out.get(landed.table.id);
       if (!entry) continue;

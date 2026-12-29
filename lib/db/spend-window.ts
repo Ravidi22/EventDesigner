@@ -6,6 +6,9 @@
 // ones. ⚠ The key must not hold a person's id: the table is nobody's and outlives an erased account. Give
 // it a digest.
 //
+// ⚠ Better Auth prunes this table by its longest configured window, which "/eve-longest-window" in
+// lib/auth/auth.ts makes a day (EVE-220). A window longer than a day here needs that line raised too.
+//
 // A FIXED window: one atomic upsert either starts a new window (count 1) or adds one to the current.
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";

@@ -33,10 +33,11 @@ import { callAuth } from "./auth-call";
 import { VERIFY_TTL_HOURS } from "./auth";
 import { hasPasswordLogin } from "./logins";
 import { hashInviteToken } from "./invite-token";
-import { ORG_HOME, isOrgKind, type AccountKind, type OrgKind } from "./kinds";
+import { ORG_HOME, businessFrom, isOrgKind, withBusiness, type AccountKind, type BusinessChoice, type OrgKind } from "./kinds";
 import { hashPassword, passwordProblem } from "./password";
 import { safeNext } from "./next-path";
-import { codePath, mayChangePassword, sessionIsFresh, signInOutcome, twoFactorError } from "./two-factor";
+import { firstSignInCode } from "./send-code";
+import { codePath, mayChangePassword, sessionIsFresh, signInOutcome, twoFactorError, type Unsent } from "./two-factor";
 import { homeOf } from "./home";
 import { currentSession, sessionIgnoringView, sessionStartedAt, type Session } from "./session";
 import { closeView, VIEW_COOKIE } from "@/lib/admin/view-as";
@@ -63,6 +64,8 @@ export interface AuthResult {
   /** The password was right and the account has two-step sign-in on (EVE-49): no session yet — the
    *  code step (/login/code) finishes it. */
   twoStep?: true;
+  /** …and the code that should have been mailed was not (EVE-218); the code step says so. */
+  unsent?: Unsent;
 }
 
 const TOO_MANY = "יותר מדי ניסיונות. נסו שוב בעוד דקה.";
@@ -82,7 +85,7 @@ function today(): string {
 type AuthUser = { id: string; kind?: string };
 
 /** Where a new studio account goes until it has named its business (app/welcome). */
-const WELCOME = "/welcome";
+const WELCOME = "/welcome" as const;
 
 /**
  * Open a studio account: a person, and nothing else yet.
@@ -104,7 +107,10 @@ export async function signUp(input: {
   acceptTerms?: boolean;
   /** The Turnstile token (EVE-21, lib/bot-check/). Required only while the check is on. */
   botToken?: string;
+  /** The card /welcome opens on, from the page that led here (EVE-32). Anything unknown is dropped. */
+  business?: BusinessChoice | null;
 }): Promise<AuthResult> {
+  const welcome = withBusiness(WELCOME, businessFrom(input?.business));
   const name = String(input?.name ?? "").trim();
   const email = normalizeEmail(String(input?.email ?? ""));
   const password = String(input?.password ?? "");
@@ -149,7 +155,7 @@ export async function signUp(input: {
     password,
     rememberMe: input?.remember === true,
     // Where the verification link lands, when mail requires one.
-    callbackURL: WELCOME,
+    callbackURL: welcome,
   });
   if (!created.ok) {
     if (created.status === 429) return { error: TOO_MANY };
@@ -164,7 +170,7 @@ export async function signUp(input: {
 
   // With mail configured, the address must be confirmed before there is a session.
   if (!created.data.token) return { verifyEmail: true };
-  return { home: WELCOME };
+  return { home: welcome };
 }
 
 /**
@@ -254,7 +260,10 @@ export async function signIn(input: {
   }
 
   // Two-step on: Better Auth set a pending-sign-in cookie instead of a session.
-  if (signInOutcome(result.data) === "twoStep" || !("user" in result.data)) return { twoStep: true };
+  if (signInOutcome(result.data) === "twoStep" || !("user" in result.data)) {
+    const code = await firstSignInCode(result.cookies);
+    return code && !code.sent ? { twoStep: true, unsent: code.why } : { twoStep: true };
+  }
   // ONE sign-in form for both kinds, on purpose. Which half of the app you belong to is a fact
   // about your account, not a thing to make you declare at the door.
   return { home: await homeOf(result.data.user.id) };
@@ -277,7 +286,7 @@ export async function signInFromForm(formData: FormData): Promise<void> {
     redirect(`/login?${query}`);
   }
   // Review Focus 1: two-step on — the code step, never a page that would find no session.
-  if (result.twoStep) redirect(codePath(next));
+  if (result.twoStep) redirect(codePath(next, result.unsent));
   redirect(next ?? result.home ?? "/dashboard");
 }
 
@@ -317,7 +326,11 @@ export async function startGoogleSignIn(input: {
  * holds them and, once the legal texts are published, the terms are asked. An address that already
  * has an account is simply signed in, and /welcome sends it home.
  */
-export async function startGoogleSignUp(): Promise<{ url: string } | { error: string }> {
+export async function startGoogleSignUp(input?: {
+  /** As in signUp: the card /welcome opens on. */
+  business?: BusinessChoice | null;
+}): Promise<{ url: string } | { error: string }> {
+  const business = businessFrom(input?.business);
   const config = googleConfig();
   if (!config || redirectUriBlocks(checkRedirectUri(config))) {
     return { error: "הרשמה עם Google אינה זמינה כאן. הירשמו עם אימייל וסיסמה." };
@@ -325,9 +338,9 @@ export async function startGoogleSignUp(): Promise<{ url: string } | { error: st
   const result = await callAuth<{ url?: string }>("/sign-in/social", {
     provider: "google",
     requestSignUp: true,
-    callbackURL: WELCOME,
-    newUserCallbackURL: WELCOME,
-    errorCallbackURL: "/signup",
+    callbackURL: withBusiness(WELCOME, business),
+    newUserCallbackURL: withBusiness(WELCOME, business),
+    errorCallbackURL: withBusiness("/signup", business),
     disableRedirect: true,
   });
   if (!result.ok || !result.data.url) {

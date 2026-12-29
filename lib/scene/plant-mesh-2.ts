@@ -691,16 +691,24 @@ const tinyFloret: FloretFn = (rnd) => {
   return f;
 };
 
-/** Limonium (לימוניום): a dense puff of tiny papery florets, radius 0.5. */
+/** Limonium (לימוניום, "עדעד"): a dense puff of tiny papery florets, radius 0.5, over a few dim ones in
+ *  its depth, so it reads as a clump and not as florets in the air. */
 function limoniumCloud(m: BloomMesh, rnd: () => number, count = 70): void {
-  const placed: V3[] = [];
-  for (let tries = 0; placed.length < count && tries < count * 40; tries++) {
-    const p: V3 = [(rnd() * 2 - 1) * 0.46, (rnd() * 2 - 1) * 0.46, (rnd() * 2 - 1) * 0.28 + 0.08];
-    if (Math.hypot(p[0], p[1], p[2] * 1.4) > 0.46) continue;
-    if (placed.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < 0.07)) continue;
-    placed.push(p);
+  for (let i = 0; i < Math.round(count / 6); i++) {
+    const a = i * GOLDEN;
+    const c = 1 - (i + 0.5) / (count / 6);
+    const s = Math.sqrt(1 - c * c) * 0.27;
+    beadInto(m, [s * Math.cos(a), s * Math.sin(a), 0.2 * c], 0.13, 0.62, 0.8);
   }
-  for (const p of placed) placeInto(m, tinyFloret(rnd), p, unit(add(p, [0, 0, 0.3])), rnd() * 6, 0.9 + 0.4 * rnd());
+  // Even over a low dome (a golden spiral), each floret nudged off its spot.
+  for (let i = 0; i < count; i++) {
+    const c = 1 - ((i + 0.5) / count) * 1.25;
+    const s = Math.sqrt(Math.max(0, 1 - c * c));
+    const a = i * GOLDEN + rnd() * 0.5;
+    const k = 0.36 + 0.1 * rnd();
+    const p: V3 = [k * s * Math.cos(a), k * s * Math.sin(a), k * 0.8 * c];
+    placeInto(m, tinyFloret(rnd), p, unit(add(p, [0, 0, 0.12])), rnd() * 6, 1.35 + 0.5 * rnd());
+  }
 }
 
 /** Goldenrod (סולידגו): arching side sprays strung along their upper side with tiny florets, into a
@@ -741,7 +749,7 @@ const solidagoStem: StemBuilder = (len, rnd) => {
 
 /** A wiry stem forking again and again into clusters (limonium, as gypsophila is built). */
 const cloudStem =
-  (cluster: (m: BloomMesh, rnd: () => number) => void, o: { trunk: number; depth: number; scale: number; winged?: boolean }): StemBuilder =>
+  (cluster: (m: BloomMesh, rnd: () => number) => void, o: { trunk: number; depth: number; scale: number; minMm: number; winged?: boolean }): StemBuilder =>
   (len, rnd) => {
     const st: StemMesh = { heads: emptyMesh(), green: emptyMesh() };
     const trunkPath = arc([0, 0, 0], Z, X, len * o.trunk, 0, 0, 6);
@@ -753,13 +761,13 @@ const cloudStem =
       if (depth >= o.depth) {
         const c = emptyMesh();
         cluster(c, rnd);
-        placeInto(st.heads, c, end.p, end.d, rnd() * 6, len * o.scale);
+        placeInto(st.heads, c, end.p, end.d, rnd() * 6, Math.max(o.minMm, len * o.scale));
         return;
       }
       const [a, b] = across(end.d, Z);
       for (let k = 0; k < 3; k++) {
         const az = (k / 3) * Math.PI * 2 + rnd() * 1.2;
-        const spread = 0.45 + 0.25 * rnd();
+        const spread = 0.36 + 0.2 * rnd();
         branch(end.p, unit(add(end.d, add(mul(a, Math.cos(az) * spread), mul(b, Math.sin(az) * spread)))), L * (0.62 + 0.15 * rnd()), depth + 1);
       }
     };
@@ -1157,7 +1165,7 @@ export const STEMS_2: Readonly<Record<string, StemBuilder>> = {
   bouvardia: singleHead(bouvardia, { r: 38, nod: 0.08, stemR: 2.8, leaves: opposite(4, 50, 20, { shape: "ovate", t0: 0.3, t1: 0.9 }) }),
   phlox: singleHead(phlox, { r: 48, nod: 0.06, stemR: 3.4, leaves: opposite(6, 70, 20, { t0: 0.15, t1: 0.9, rise: 0.9 }) }),
   asclepias: spray(asclepias, { r: 30, heads: 4, buds: 0, leaf: alternate(12, 80, 12, { t0: 0.1, t1: 0.95, rise: 1.2 }), budLen: 10, slim: 0.4, fork: 0.78, calyx: 0, out: [0.4, 0.4] }),
-  limonium: cloudStem((m, rnd) => limoniumCloud(m, rnd, 26), { trunk: 0.4, depth: 3, scale: 0.075, winged: true }),
+  limonium: cloudStem((m, rnd) => limoniumCloud(m, rnd, 26), { trunk: 0.4, depth: 2, scale: 0.075, minMm: 48, winged: true }),
   solidago: solidagoStem,
   pampas: uprightSprig(pampasSprig),
   callicarpa: uprightSprig(callicarpaSprig, 2),

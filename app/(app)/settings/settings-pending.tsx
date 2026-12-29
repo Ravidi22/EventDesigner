@@ -29,6 +29,7 @@ import { useIsSupplier, useIsVenue } from "@/components/org-kind-context";
 import { fieldLabelClassName } from "@/components/control";
 import { PAGE_GUTTER } from "@/components/page-gutter";
 import { SearchInput } from "@/components/search-input";
+import { Select } from "@/components/select";
 import { Skeleton, SkeletonText } from "@/components/skeleton";
 
 // /settings' nav and its pending panel (spec 2026-11-29 §6; regrouped 2026-12-03 on the user's
@@ -82,8 +83,8 @@ export const SECTIONS = [
   { id: "setup", label: "יום ההקמה", icon: Truck, group: "work", words: "העמסה הגעה פירוק משאית הובלה למי לחזור תזכורת" },
   { id: "stages", label: "במות", icon: Grid2x2, group: "work", words: "מעקה מדרגות במה" },
   { id: "calendar", label: "יומן Google", icon: CalendarSync, group: "work", words: "גוגל סנכרון יומן" },
-  { id: "account", label: "פרופיל וכניסה", icon: UserRound, group: "me", words: "שם סיסמה מייל כתובת מחיקה החשבון שלי" },
-  { id: "twostep", label: "אימות דו־שלבי", icon: ShieldCheck, group: "me", words: "קוד אפליקציה אבטחה גיבוי" },
+  { id: "account", label: "פרופיל וכניסה", icon: UserRound, group: "me", words: "שם סיסמה מייל כתובת מחיקה החשבון שלי מסך הבית אפליקציה התקנה מצב כהה" },
+  { id: "twostep", label: "אימות דו־שלבי", icon: ShieldCheck, group: "me", words: "קוד מייל אפליקציה אבטחה גיבוי" },
   { id: "notifications", label: "התראות במייל", icon: BellRing, group: "me", words: "מייל אימייל התראה פעמון הודעה" },
   // EVE-117 step 6. Last in its group, so a row that joins once the reads land moves nothing below it.
   { id: "ai", label: "חיבורי AI", icon: Bot, group: "me", words: "בינה מלאכותית Claude ChatGPT Gemini צ׳אט חיבור קטלוג MCP" },
@@ -140,7 +141,17 @@ export function SettingsNav({
   const ownerShown = ownerOpen || owner.some((s) => s.id === section) || (query.trim() !== "" && owner.length > 0);
 
   return (
-    <nav aria-label="הגדרות" className="sticky top-0 flex w-[248px] shrink-0 flex-col rounded-lg card p-2">
+    <>
+    {/* On a phone the 248px list left the section 96px (EVE-215): there the sections are one picker over
+        the panel, the owner's at its end. The search and the rows' statuses are the list's. */}
+    <Select
+      value={section}
+      onChange={(id) => onGo(id as SectionId)}
+      options={sections.map((s) => ({ value: s.id, label: s.label }))}
+      aria-label="הגדרות"
+      className="w-full md:hidden"
+    />
+    <nav aria-label="הגדרות" className="sticky top-0 flex w-[248px] shrink-0 flex-col rounded-lg card p-2 max-md:hidden">
       <form
         role="search"
         className="mb-1"
@@ -190,6 +201,7 @@ export function SettingsNav({
 
       {found.length === 0 && <p className="px-3.5 py-3 text-[13px] text-muted">אין הגדרה בשם הזה</p>}
     </nav>
+    </>
   );
 }
 
@@ -259,7 +271,7 @@ const noop = () => {};
 export function SettingsPending() {
   const sections = useSettingsSections(false);
   return (
-    <div className={`flex items-start gap-3 ${PAGE_GUTTER}`} inert aria-busy="true">
+    <div className={`flex items-start gap-3 max-md:flex-col max-md:items-stretch ${PAGE_GUTTER}`} inert aria-busy="true">
       <SettingsNav sections={sections} section="business" onGo={noop} />
       <SettingsPanelSkeleton />
       <span className="sr-only">טוען את ההגדרות…</span>

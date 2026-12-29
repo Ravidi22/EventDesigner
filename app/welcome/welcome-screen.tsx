@@ -9,17 +9,17 @@ import type { SceneName } from "@/components/event-film/director";
 import { completeOnboarding, signOut } from "@/lib/auth/actions";
 import { TermsLine } from "@/components/terms-line";
 import { TERMS_REQUIRED } from "@/lib/legal/acceptance";
-import { CHOICE_HINT, CHOICE_LABEL, CHOICE_OF, type OrgKind } from "@/lib/auth/kinds";
+import { CHOICE_HINT, CHOICE_LABEL, CHOICE_OF, type BusinessChoice, type OrgKind } from "@/lib/auth/kinds";
 import { setActiveVenueId } from "@/lib/venues/storage";
 
 /** The three businesses a studio account can open (lib/auth/kinds.ts). A client is not one of them —
  *  an event owner comes in by their designer's invitation, never through sign-up. The hall owner
  *  leads (the user, 2026-10-30: "the owner option should be on the top"), and is the one selected. */
-type Business = "designer" | "supplier" | "venue";
+type Business = BusinessChoice;
 const BUSINESSES: Business[] = ["venue", "designer", "supplier"];
 
 const PLACEHOLDER: Record<Business, string> = {
-  designer: "סטודיו לעיצוב אירועים",
+  designer: "שם הסטודיו",
   supplier: "שם העסק",
   venue: "שם האולם או המתחם",
 };
@@ -49,6 +49,7 @@ export function WelcomeScreen({
   waiting: initialWaiting = null,
   askTerms = false,
   invitedBy = [],
+  asked = null,
 }: {
   name: string;
   held?: boolean;
@@ -57,10 +58,13 @@ export function WelcomeScreen({
   askTerms?: boolean;
   /** The halls whose invitation waits on this address for a studio (EVE-45) — the studio leads. */
   invitedBy?: readonly string[];
+  /** The business the page that led to sign-up was about (EVE-32): its card is the one chosen. An
+   *  invitation still leads, because only a studio can answer it. */
+  asked?: Business | null;
 }) {
   const router = useRouter();
   const [waiting, setWaiting] = useState<WaitingRequest | null>(initialWaiting);
-  const [business, setBusiness] = useState<Business>(invitedBy.length > 0 ? "designer" : BUSINESSES[0]);
+  const [business, setBusiness] = useState<Business>(invitedBy.length > 0 ? "designer" : (asked ?? BUSINESSES[0]));
   const [studioName, setStudioName] = useState("");
   const [phone, setPhone] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -163,7 +167,8 @@ export interface WaitingRequest {
   orgKind: OrgKind;
 }
 
-const KIND_WORD: Record<OrgKind, string> = { studio: "סטודיו לעיצוב אירועים", supplier: "ספק", venue: "אולם או מתחם" };
+/** The business is named as /welcome named it: one name for one thing. */
+const KIND_WORD: Record<OrgKind, string> = { studio: CHOICE_LABEL.designer, supplier: CHOICE_LABEL.supplier, venue: CHOICE_LABEL.venue };
 
 /** Whose invitation brought this person here (EVE-45). The studio is chosen for them; if they pick
  *  another business the line says plainly that the invitation goes only to a studio. Hall names only —
@@ -231,8 +236,8 @@ function WaitingCard({ name, request }: { name: string; request: WaitingRequest 
   );
 }
 
-/** A designer's studio, a supplier or a venue — a radiogroup of cards, because the difference is a
- *  sentence, not a word. The cards stand in a column: ↓ is the next one, ↑ the previous, and in RTL
+/** A designer's studio, a supplier or a venue — a radiogroup of cards: the business's name at 600 and one
+ *  neutral line under it. The cards stand in a column: ↓ is the next one, ↑ the previous, and in RTL
  *  ← is the next and → the previous. Only the selected card is in the Tab order. */
 function BusinessChooser({ value, onChange }: { value: Business; onChange: (b: Business) => void }) {
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
@@ -279,7 +284,7 @@ function BusinessChooser({ value, onChange }: { value: Business; onChange: (b: B
                 {selected && <span className="h-2 w-2 rounded-full bg-ink" />}
               </span>
               <span className="min-w-0">
-                <span className="block text-[15px] leading-snug font-medium text-ink">{CHOICE_LABEL[b]}</span>
+                <span className="block text-[15px] leading-snug font-semibold text-ink">{CHOICE_LABEL[b]}</span>
                 <span className="mt-0.5 block text-[13px] leading-relaxed text-ink-soft">{CHOICE_HINT[b]}</span>
               </span>
             </button>

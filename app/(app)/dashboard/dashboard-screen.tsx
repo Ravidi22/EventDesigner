@@ -14,6 +14,8 @@ import { useVenues } from "@/lib/venues/use-venues";
 import { useActiveVenueScope } from "@/lib/venues/use-active-venue-scope";
 import { CalendarCard } from "./calendar-card";
 import { TodayFocus } from "./today-focus";
+import { PhoneHome } from "./phone-home";
+import { usePhone } from "@/lib/ui/use-phone";
 import { EventDetailDrawer } from "./event-detail-drawer";
 import { EventDialog } from "@/components/event-dialog";
 import { PAGE_GUTTER } from "@/components/page-gutter";
@@ -23,6 +25,7 @@ import { quickAddItems } from "./quick-add";
 import { toISODate } from "./dashboard-view-utils";
 import { useResolved } from "@/components/use-resolved";
 import { DashboardPendingRegion } from "./dashboard-pending";
+import { QuietDiary, diaryIsQuiet } from "./quiet-diary";
 import { followLink, type LinkState } from "@/lib/events/event-link";
 
 // F-1.1: the Dashboard's old event-card grid (filters, search, sort) moved off this screen — first
@@ -56,17 +59,20 @@ export function DashboardScreen({
   busyWindow,
   initialEventId,
   notice,
+  fresh = false,
 }: {
   data: StudioDashboardData | Promise<StudioDashboardData>;
   busyWindow: { from: string; to: string };
   initialEventId?: string;
   notice?: ReactNode;
+  /** The business is new and its first-event step is open (EVE-209): an empty diary is then one line. */
+  fresh?: boolean;
 }) {
   const { value, error, retry } = useResolved(data);
   // The frame and the line above the screen are drawn HERE, for both states: only the region under
   // them switches when the rows land, so nothing above it is mounted twice.
   return (
-    <div className={PAGE_GUTTER} aria-busy={!value && !error}>
+    <div className={PAGE_GUTTER + " not-print:max-md:flex not-print:max-md:flex-col"} aria-busy={!value && !error}>
       {notice}
       {value ? (
         <DashboardBody
@@ -77,6 +83,7 @@ export function DashboardScreen({
           googleConnected={value.googleConnected}
           suggestGoogle={value.suggestGoogle}
           initialEventId={initialEventId}
+          fresh={fresh}
         />
       ) : (
         <DashboardPendingRegion onRetry={error ? retry : undefined} />
@@ -93,6 +100,7 @@ function DashboardBody({
   googleConnected,
   suggestGoogle = false,
   initialEventId,
+  fresh,
 }: {
   initialEvents: EventSummary[];
   initialAppointments: Appointment[];
@@ -108,6 +116,7 @@ function DashboardBody({
   /** `?event=` — a link that names an event (the notifications sheet's group header) opens its
    *  drawer on arrival. */
   initialEventId?: string;
+  fresh: boolean;
 }) {
   const router = useRouter();
   // Seeded by page.tsx's server-side read, so both lists are here for the first paint. The hooks
@@ -217,6 +226,14 @@ function DashboardBody({
   );
 
   const bookOn = (iso: string, kind?: AppointmentKind) => setBooking({ editing: null, date: iso, kind });
+  const phone = usePhone();
+  const quiet = diaryIsQuiet({ fresh, liveEvents: events.filter((e) => !e.archived).length, appointments, busyByDate: busy.byDate });
+  const addItems = (iso: string) =>
+    quickAddItems("studio", {
+      kind: (k) => bookOn(iso, k),
+      other: () => bookOn(iso),
+      event: () => setCreatingOn(iso),
+    });
   const bookToday = () => bookOn(toISODate(new Date()));
   const editAppointment = (a: Appointment) => setBooking({ editing: a, date: a.date });
 
@@ -255,22 +272,44 @@ function DashboardBody({
         </p>
       )}
 
+      {/* A phone's own home (EVE-215). Both are drawn until the browser says which it is (usePhone). */}
+      {phone !== false && (
+        <div className="not-print:md:hidden">
+          <PhoneHome
+            events={visibleEvents}
+            appointments={visibleAppointments}
+            busy={busy}
+            onOpenEvent={setSelectedEvent}
+            onOpenAppointment={editAppointment}
+            addItems={addItems}
+            suggestGoogle={suggestGoogle}
+            quiet={quiet ? <QuietDiary onBook={bookToday} /> : undefined}
+          />
+        </div>
+      )}
+
+      {phone !== true && (
+      <div className="contents not-print:max-md:hidden">
       {/* `lg:`, not `sm:`, and three-up only at `xl:`. The row is measured against the CONTENT width,
           and the sidebar takes a fixed 258px out of it before this grid sees anything — at the sm
           breakpoint (640px viewport) each of two cards got about 147px, and three at lg would be
           about 205px each, narrower than the week's seven-day strip reads. Two-up at lg (the week
           spanning under them), three once there is genuinely room for three. */}
-      <div className="mb-6 grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
-        <TodayFocus
-          events={visibleEvents}
-          appointments={visibleAppointments}
-          busy={busy.byDate.get(toISODate(new Date())) ?? []}
-          onOpenEvent={setSelectedEvent}
-          onOpenAppointment={editAppointment}
-          onCreateAppointment={bookToday}
-          onJump={jumpTo}
-        />
-      </div>
+      {quiet ? (
+        <QuietDiary onBook={bookToday} />
+      ) : (
+        <div className="mb-6 grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
+          <TodayFocus
+            events={visibleEvents}
+            appointments={visibleAppointments}
+            busy={busy.byDate.get(toISODate(new Date())) ?? []}
+            onOpenEvent={setSelectedEvent}
+            onOpenAppointment={editAppointment}
+            onCreateAppointment={bookToday}
+            onJump={jumpTo}
+          />
+        </div>
+      )}
 
       <CalendarCard
         suggestGoogle={suggestGoogle}
@@ -281,14 +320,10 @@ function DashboardBody({
         busy={busy}
         onOpenEvent={setSelectedEvent}
         onOpenAppointment={editAppointment}
-        addItems={(iso) =>
-          quickAddItems("studio", {
-            kind: (k) => bookOn(iso, k),
-            other: () => bookOn(iso),
-            event: () => setCreatingOn(iso),
-          })
-        }
+        addItems={addItems}
       />
+      </div>
+      )}
 
       <EventDetailDrawer
         event={selectedEvent}

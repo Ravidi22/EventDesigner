@@ -10,10 +10,16 @@ import { openSample, removeSample } from "@/lib/onboarding/actions";
 import { setActiveVenueId } from "@/lib/venues/storage";
 import { useVenues } from "@/lib/venues/use-venues";
 
-// The sample event's one line (EVE-37): open it, and take it away. Under the first steps, and in the settings'
-// help for as long as the studio likes. The first press makes it (lib/onboarding/sample-write.ts), which takes a
-// moment, so the button says so.
-export function SampleRow({ sample }: { sample: { eventId: string; venueId: string } | null }) {
+type Sample = { eventId: string; venueId: string } | null;
+
+// The sample event (EVE-37): open it, and take it away. The first steps' card holds it as a ghost button
+// beside its action and a row of its "…" (EVE-209); the settings' help holds it as this one line for as long
+// as the studio likes. The first press makes it (lib/onboarding/sample-write.ts), which takes a moment, so
+// the button says so. The busy words are plural ("פותחים…"): a singular participle reads as a man.
+
+/** Opening and removing the sample, for whichever surface shows it. `confirm` is the removal's question,
+ *  to be put on the page wherever the asking button is. */
+export function useSample(sample: Sample) {
   const router = useRouter();
   const { reload } = useVenues();
   const [busy, setBusy] = useState<"open" | "remove" | null>(null);
@@ -46,46 +52,63 @@ export function SampleRow({ sample }: { sample: { eventId: string; venueId: stri
       await reload();
       router.refresh();
     } catch {
-      setError("לא ניתן להסיר את הדוגמה כרגע. נסו שוב.");
+      setError("לא ניתן להסיר את האירוע לדוגמה כרגע. נסו שוב.");
     } finally {
       setBusy(null);
     }
   };
 
+  const confirm = (
+    <ConfirmDialog
+      open={asking}
+      title="להסיר את האירוע לדוגמה?"
+      body="האירוע לדוגמה והאולם שלו יימחקו. שום דבר אחר לא משתנה."
+      confirmLabel="הסרה"
+      confirmIcon={Trash2}
+      onConfirm={() => {
+        setAsking(false);
+        void remove();
+      }}
+      onClose={() => setAsking(false)}
+    />
+  );
+
+  return {
+    busy,
+    error,
+    open: () => void open(),
+    ask: () => setAsking(true),
+    confirm,
+    /** The open button's words: it makes the sample, or goes back to it. */
+    openLabel: busy === "open" ? "פותחים…" : sample ? "לאירוע לדוגמה" : "פתיחת אירוע לדוגמה",
+    removeLabel: busy === "remove" ? "מסירים…" : "הסרת האירוע לדוגמה",
+  };
+}
+
+/** The settings' help: one sentence and its buttons, once the first steps are done or gone. */
+export function SampleRow({ sample }: { sample: Sample }) {
+  const s = useSample(sample);
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <p className="min-w-0 flex-1 basis-64 text-[13px] leading-normal text-ink-soft">
-          {sample
-            ? "האירוע לדוגמה מחכה בסטודיו: אולם, גן, שולחנות ערוכים והצעת מחיר. אפשר לשנות בו הכול."
-            : "אפשר להתחיל מאירוע מוכן: אולם, גן, שולחנות ערוכים והצעת מחיר. משנים בו הכול, ומסירים בלחיצה."}
+          {sample ? "האירוע לדוגמה פתוח בסטודיו, עד שמסירים אותו." : "ערב שלם באולם לדוגמה, עם סקיצה והצעת מחיר. מה שמשנים בו לא נוגע בשום דבר אחר."}
         </p>
         {sample && (
-          <Button size="sm" variant="danger" disabled={busy !== null} onClick={() => setAsking(true)}>
-            {busy === "remove" ? "מסיר…" : "הסרת הדוגמה"}
+          <Button size="sm" variant="danger" disabled={s.busy !== null} onClick={s.ask}>
+            {s.removeLabel}
           </Button>
         )}
-        <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void open()}>
-          {busy === "open" ? "פותח…" : "פתיחת אירוע לדוגמה"}
+        <Button size="sm" variant="outline" disabled={s.busy !== null} onClick={s.open}>
+          {s.openLabel}
         </Button>
       </div>
-      {error && (
+      {s.error && (
         <p role="alert" className="mt-2 text-[13px] text-alert-ink">
-          {error}
+          {s.error}
         </p>
       )}
-      <ConfirmDialog
-        open={asking}
-        title="להסיר את האירוע לדוגמה?"
-        body="האירוע, הסקיצה שלו והאולם לדוגמה יימחקו, כולל מה ששיניתם בהם. האירועים והאולמות האחרים שלכם נשארים כמו שהם."
-        confirmLabel="הסרה"
-        confirmIcon={Trash2}
-        onConfirm={() => {
-          setAsking(false);
-          void remove();
-        }}
-        onClose={() => setAsking(false)}
-      />
+      {s.confirm}
     </>
   );
 }

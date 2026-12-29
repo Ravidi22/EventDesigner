@@ -51,6 +51,13 @@ function retiredBases(): string[] {
 }
 
 /**
+ * The query of a link to a PRIVATE file (./private-url.ts): its expiry and its signature, and nothing
+ * else. Taken off wherever a URL is read for its key or stored: a link that expires is never what a
+ * row holds.
+ */
+const SIGNED_QUERY = /\?e=\d{1,12}&s=[A-Za-z0-9_-]{43}$/;
+
+/**
  * The stored key inside one of our own URLs, or null for anything else.
  *
  * "Anything else" is real and must be left alone: a venue logo can be a data URL or an address
@@ -67,7 +74,7 @@ export function keyFromUrl(url: unknown): string | null {
 
   const marker = "/api/files/";
   const local = url.indexOf(marker);
-  if (local !== -1) return url.slice(local + marker.length);
+  if (local !== -1) return url.slice(local + marker.length).replace(SIGNED_QUERY, "");
 
   const current = currentBase();
   for (const base of current ? [current, ...retiredBases()] : retiredBases()) {
@@ -99,6 +106,9 @@ const ABSOLUTE_ROUTE = /^https?:\/\/[^/?#\\\s]+\/api\/files\/([^/?#\s]+\/[^/?#\s
  *   Dropping it instead (PR #128's first review round) would have destroyed, on the next autosave of
  *   its row, the very key `files:rebase` exists to repair.
  *
+ * The signature of a private file's link is taken off first (`SIGNED_QUERY`): the screen saves the
+ * link it was handed, and the row keeps the address that does not expire (EVE-55).
+ *
  * The key must be one this app could have minted (`isSafeKey`) in every shape. Everything else is
  * null: a `javascript:` or `data:` URL, a protocol-relative one, a query or a hash, our path anywhere
  * but at the start of the URL's path, a host that only STARTS like a base.
@@ -110,8 +120,9 @@ const ABSOLUTE_ROUTE = /^https?:\/\/[^/?#\\\s]+\/api\/files\/([^/?#\s]+\/[^/?#\s
  * shown to every business that browses the marketplace, would tell its server who looked). Reading
  * stays lax: the erase and the clean-up must still find the keys in rows written under any old shape.
  */
-export function issuedFileUrl(url: unknown): { url: string; key: string } | null {
-  if (typeof url !== "string") return null;
+export function issuedFileUrl(value: unknown): { url: string; key: string } | null {
+  if (typeof value !== "string") return null;
+  const url = value.replace(SIGNED_QUERY, "");
   const marker = "/api/files/";
   if (url.startsWith(marker)) {
     const key = url.slice(marker.length);
@@ -151,17 +162,33 @@ export function pictureMayBeClear(url: string): boolean {
 /** One of our own files on THIS origin (`/api/files/<key>`, which proxies the bucket), so a script
  *  on the page may read its bytes — the bucket's public domain sends no CORS header, and a PDF
  *  built in the browser (app/(app)/outputs/quote-pdf.ts) captured every photo as a blank. Anything
- *  that is not ours is returned as it was. */
+ *  that is not ours is returned as it was, and so is a URL already on the route: a private file's
+ *  link carries its signature in the query. */
 export function sameOriginUrl(url: string): string {
+  if (url.startsWith("/api/files/")) return url;
   const key = keyFromUrl(url);
   return key ? `/api/files/${key}` : url;
 }
 
-/** What a file is FOR. It decides the folder and, later, which sizes get generated — not who may
- *  read it, which is the key prefix's job. */
+/** What a file is FOR. It decides the folder, and whether the file is private (`PRIVATE_KINDS`). */
 export type FileKind = "gallery" | "product" | "underlay" | "logo" | "signature" | "dish" | "sketch";
 
 export const FILE_KINDS: FileKind[] = ["gallery", "product", "underlay", "logo", "signature", "dish", "sketch"];
+
+/**
+ * The kinds nobody reads by knowing the address (EVE-55): the route wants a link that has not expired
+ * or a signed-in member of the owning business (./private-url.ts), and the bytes live in the private
+ * bucket when there is one (./driver.ts). Every other kind is public to whoever holds its URL.
+ *
+ * Adding a kind is not only this line: each read of its column must hand out `fileUrlFor`, or the
+ * picture is broken for everyone outside the business. docs/decisions/platform.md.
+ */
+export const PRIVATE_KINDS: readonly FileKind[] = ["signature"];
+
+export function isPrivateKey(key: string): boolean {
+  const kind = kindOfKey(key);
+  return kind !== null && PRIVATE_KINDS.includes(kind);
+}
 
 export function isFileKind(value: unknown): value is FileKind {
   return typeof value === "string" && (FILE_KINDS as string[]).includes(value);

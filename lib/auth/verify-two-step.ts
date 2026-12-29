@@ -7,12 +7,14 @@
 // Each step sends its own x-forwarded-for, so the router's limits (5 sign-ins a minute, 3 two-factor
 // calls in 10 seconds) count each step apart.
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, like, or } from "drizzle-orm";
 import { base32 } from "@better-auth/utils/base32";
 import { createOTP } from "@better-auth/utils/otp";
 import { signJWT } from "better-auth/crypto";
 import { refusal } from "@/lib/db/isolation/env";
 import { db } from "@/lib/db";
+import { spendWindow } from "@/lib/db/spend-window";
+import { takeMailQuota } from "@/lib/email/quota";
 import { auditLog, authAccounts, authRateLimits, authSessions, authTwoFactors, authVerifications, organizations, users } from "@/lib/db/schema";
 import { GET as authRouteGet } from "@/app/api/auth/[...all]/route";
 import { AUTH_BASE_PATH, authOrigin, buildAuth } from "./auth";
@@ -20,6 +22,7 @@ import { forgetTrustedDevices, settleTwoStepOn } from "./other-sessions";
 import { resetTwoFactor } from "./reset-two-factor";
 import { hashPassword } from "./password";
 import { sessionTokenOf } from "./two-factor";
+import { walkEmailCode } from "./verify-email-code";
 
 let failures = 0;
 const check = (ok: boolean, what: string) => {
@@ -28,7 +31,7 @@ const check = (ok: boolean, what: string) => {
 };
 
 /** One browser: the cookies Better Auth set on it, sent back on every request. */
-class Jar {
+export class Jar {
   private cookies = new Map<string, string>();
   take(res: Response) {
     for (const line of res.headers.getSetCookie()) {
@@ -53,7 +56,7 @@ class Jar {
   }
 }
 
-type Auth = ReturnType<typeof buildAuth>;
+export type Auth = ReturnType<typeof buildAuth>;
 let step = 0;
 
 async function post(a: Auth, jar: Jar, path: string, body: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
@@ -283,8 +286,52 @@ async function main() {
     await database.delete(users).where(eq(users.id, userId));
     check((await database.select().from(authTwoFactors).where(eq(authTwoFactors.userId, userId))).length === 0, "11. deleting the person deletes it (cascade)");
     check((await database.select().from(authSessions).where(eq(authSessions.userId, userId))).length === 0, "11. …and every session");
+
+    // 14. Better Auth prunes the rate-limit table when a sign-in's minute is over. Our hourly and daily
+    // counts live there too and must outlast it (lib/auth/auth.ts "/eve-longest-window", EVE-220), while
+    // the sign-in limit itself stays five a minute and a row over a day old still goes.
+    step = 14;
+    await database.delete(authRateLimits);
+    const tryNobody = async (times: number) => {
+      const statuses: number[] = [];
+      for (let i = 0; i < times; i++) statuses.push((await post(a, new Jar(), "/sign-in/email", { email: "nobody@example.test", password })).status);
+      return statuses.join(" ");
+    };
+    const FIVE_THEN_REFUSED = "401 401 401 401 401 429";
+    const firstMinute = await tryNobody(6);
+    check(firstMinute === FIVE_THEN_REFUSED, `14. five sign-ins a minute, the sixth refused (${firstMinute})`);
+    const tenMinutesAgo = Date.now() - 10 * 60_000;
+    const mailKey = `eve:mail:two-step:${org.id}`;
+    await spendWindow("two-step:hour", 3600, 1, tenMinutesAgo);
+    await takeMailQuota("two-step", org.id, 1);
+    await database.update(authRateLimits).set({ lastRequest: tenMinutesAgo }).where(eq(authRateLimits.key, mailKey));
+    await database.insert(authRateLimits).values({ key: "two-step:old", count: 1, lastRequest: Date.now() - 25 * 60 * 60_000 });
+    await database.update(authRateLimits).set({ lastRequest: Date.now() - 61_000 }).where(like(authRateLimits.key, "%/sign-in/email"));
+    const nextMinute = await tryNobody(6); // the first of these starts a new minute, and prunes
+    check(nextMinute === FIVE_THEN_REFUSED, `14. …and the same again once the minute is over (${nextMinute})`);
+    check("retryAfter" in (await spendWindow("two-step:hour", 3600, 1)), "14. an hourly count is still there after the pruning");
+    check(!(await takeMailQuota("two-step", org.id, 1)), "14. …and so is the day's mail quota");
+    check((await database.select().from(authRateLimits).where(eq(authRateLimits.key, "two-step:old"))).length === 0, "14. …and a row over a day old is gone");
+
+    // 20–29. The code by mail (EVE-218), on a person of its own.
+    const mailId = randomUUID();
+    made.push(mailId);
+    await walkEmailCode({
+      database,
+      userId: mailId,
+      organizationId: org.id,
+      password,
+      check,
+      newJar: () => new Jar(),
+      totpOf,
+      post: (at, m, jar, path, body) => {
+        step = at;
+        return post(m, jar, path, body);
+      },
+    });
   } finally {
     for (const id of made) await database.delete(users).where(eq(users.id, id));
+    await database.delete(authRateLimits).where(or(like(authRateLimits.key, "two-step:%"), like(authRateLimits.key, "eve:mail:two-step:%")));
     await database.delete(auditLog).where(eq(auditLog.organizationId, org.id));
     await database.delete(organizations).where(eq(organizations.id, org.id));
   }
