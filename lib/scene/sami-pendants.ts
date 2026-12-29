@@ -2926,23 +2926,32 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
           const t = clamp((z - bell[k - 1].z) / (bell[k].z - bell[k - 1].z), 0, 1);
           return bell[k - 1].r + (bell[k].r - bell[k - 1].r) * t;
         };
-        // The glow behind the stones: an opaque lit basket a stone's depth inside them, warm and bright.
-        b.parts.push(tagged("globes", lathe(bell.map((q) => ({ r: Math.max(2, q.r - 9), z: q.z })), vec3(0, 0, 0), { colour: "#ffcf78", kind: "lit", twoSided: true }, { segments: 32 })));
+        // Inside, BULBS — no glowing basket (Wave 2e, Ravid: "it needs to be a bit see-through; the 'yellow' inside
+        // is from the bulbs"): the bell is open space, lit by a ring of five warm globe bulbs hung from the rim and
+        // one lower in the middle, the bright points the photo shows through the crystal.
+        for (let i = 0; i < 5; i++) {
+          const p = polar(R * 0.42, i * 72 + 18);
+          addEdisonBulb(b, p.x, p.y, rimZ, 30, BRASS_M, true);
+        }
+        addEdisonBulb(b, 0, 0, rimZ - 110, 32, BRASS_M, true);
+        b.parts.push(tagged("frame", cyl(4, 110, vec3(0, 0, rimZ - 110), BRASS_M, 4, 8)));
         // The stones are CLEAR CUT CRYSTAL BEADS (Wave 2c/2d, Ravid: "almost — more like Swarovski"; flat boxes
         // read as white tiles, the 0.7 bead sheet as milky pearls): many small six-segment beads, packed round each
         // row and every row turned half a bead, in this product's own CLEAR crystal — the approved 178/179 balls'
         // (lamps.ts wall-swarovski-lattice): crystalMaterial at 0.4, under SEE_THROUGH, so a product's own room
         // draws it as physical glass and the warm core shows through. Never the shared CRYSTAL_M object.
-        const stoneM: MaterialRef = { ...crystalMaterial(), opacity: 0.4 };
+        // Wave 2e: clearer still (0.3, physical glass with no cloud at all) and a gap round every bead, so the eye
+        // goes INTO the bell to the bulbs.
+        const stoneM: MaterialRef = { ...crystalMaterial(), opacity: 0.3 };
         const perRow = 64; // the strings' spacing (two columns of the old stones to a string)
         const rowsN = 24;
         const z0 = H * 0.03;
         const pitch = (rimZ - z0) / rowsN;
-        const beadR = pitch * 0.5;
+        const beadR = pitch * 0.42;
         for (let row = 0; row < rowsN; row++) {
           const z = z0 + (row + 0.5) * pitch;
           const rr = bellR(z);
-          const n = Math.min(96, Math.floor((2 * Math.PI * rr) / (beadR * 2.04)));
+          const n = Math.min(96, Math.floor((2 * Math.PI * rr) / (beadR * 2.4)));
           if (n < 6) continue;
           for (let i = 0; i < n; i++) {
             const p = polar(rr - 1, ((i + (row % 2) * 0.5) * 360) / n);
@@ -2957,7 +2966,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
           });
           b.parts.push(tagged("frame", tubePart(pts, 1.2, vec3(0, 0, 0), metalMaterial("#5a4630"), { radialSegments: 4, tubularSegments: 12 })));
         }
-        b.emitters.push({ at: vec3(0, 0, H * 0.5), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.5 });
+        b.emitters.push({ at: vec3(0, 0, H * 0.5), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.2 });
         addChain(b, H, ctx.chainMm, BRASS_M, 6);
         return b;
       }
