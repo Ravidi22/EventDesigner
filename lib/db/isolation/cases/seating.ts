@@ -13,6 +13,7 @@ import {
   deleteGuests,
   exportGuestsCsv,
   fetchGuestList,
+  fetchHallMeals,
   fetchHallSeating,
   fetchSeatedCounts,
   fetchSeating,
@@ -41,6 +42,7 @@ async function peopleOn(eventId: string): Promise<number> {
 
 export const SEATING_CASES: Cases = {
   "lib/seating/actions.ts#fetchSeating": { as: "venueB", call: (a) => fetchSeating(a.linkedEventId) },
+  "lib/seating/actions.ts#fetchHallMeals": { as: "venueB", call: (a) => fetchHallMeals(a.bookingEventId) },
   "lib/seating/actions.ts#fetchHallSeating": { as: "venueB", call: (a) => fetchHallSeating(a.bookingEventId) },
   "lib/seating/actions.ts#fetchGuestList": { as: "clientB", call: (a) => fetchGuestList(a.eventId) },
   "lib/seating/actions.ts#fetchSeatingPlan": { as: "venueB", call: (a) => fetchSeatingPlan(a.linkedEventId), expect: (r) => !JSON.stringify(r ?? null).includes("סטודיו א") },

@@ -47,7 +47,7 @@ import { fetchSettings, fetchStageRules } from "@/lib/settings/actions";
 import { fetchEventIssuer } from "@/lib/billing/entity-actions";
 import { fetchIssuedQuote } from "@/lib/quotes/actions";
 import type { LoadInFacts } from "@/lib/production/actions";
-import { zonesLabelOf } from "@/lib/events/types";
+import { formatEventDate, zonesLabelOf } from "@/lib/events/types";
 import { Button } from "@/components/button";
 import { SheetLoading } from "@/components/sheet-loading";
 import { Segmented } from "@/components/segmented";
@@ -73,6 +73,9 @@ import { HEADS, idleFoot, MARGIN_MM, openingView, shownViews, TRIM, type Paper }
 import { useRoleCan } from "@/components/studio-role-context";
 import { SheetStage } from "./sheet-stage";
 import type { DocParts } from "./doc-parts";
+import { useSeatingDoc } from "./use-seating-doc";
+import { EntrancePages, PRINT_CSS, SeatingPages } from "@/components/seating/sheets/seating-sheets";
+import type { SortBy } from "@/lib/seating/sort";
 
 import { TITLES, type View } from "./views";
 export type { View } from "./views";
@@ -432,6 +435,13 @@ export function OutputsScreen({
   const packItems = packGroups.reduce((s, g) => s + g.rows.reduce((n, r) => (r.unit === "unit" ? n + r.quantity + (r.settingSpare ?? 0) + (spares[r.variantId] ?? 0) : n), 0), 0);
   const [loadFacts, setLoadFacts] = useState<LoadInFacts | null>(null);
 
+  // ── The seating (EVE-213): the guest list over this drawing, read when its document is listed. ──
+  const seating = useSeatingDoc(meeting ? undefined : eventId, money, loading ? null : doc);
+  const [seatingSheetKind, setSeatingSheetKind] = useState<"seating" | "entrance">("seating");
+  const [entranceBy, setEntranceBy] = useState<SortBy>("name");
+  const [withNumbersMap, setWithNumbersMap] = useState(true);
+  const seatingMeta = !eventId ? "אין אירוע פתוח" : seating.doc === "failed" ? "לא נטענה" : !seating.doc ? "" : seating.doc.people === 0 ? "אין רשימת אורחים" : `${seating.doc.people} אורחים${seating.doc.waiting > 0 ? ` · ${seating.doc.waiting} ללא שולחן` : ""}`;
+
   const railDocs: RailDoc<View>[] = shownViews(meeting, money).map(({ id, icon }) => ({
     id,
     icon,
@@ -442,6 +452,7 @@ export function OutputsScreen({
       : id === "quote" ? (quoteMeta?.meta ?? "טיוטה")
       : id === "map" ? `חוברת · ${setPages.length} ${setPages.length === 1 ? "עמוד" : "עמודים"}`
       : id === "packing" ? `${packItems} פריטים · ${packGroups.length} קטגוריות`
+      : id === "seating" ? seatingMeta
       : "עמוד אחד לראש הצוות",
     warn: !loading && id === "quote" && !!quoteMeta?.warn,
     pending: loading,
@@ -474,6 +485,60 @@ export function OutputsScreen({
   const printAction = (label: string) => ({ label, icon: Printer, onClick: () => void print(), disabled: loading });
 
   // ── The crew documents' parts (the quote builds its own, ./quote.tsx) ──────────────────────────
+  const seatingParts = (): DocParts | null => {
+    const d = seating.doc;
+    if (!d && eventId) return null;
+    const note = (text: string, action?: React.ReactNode) => (
+      <div className="no-print flex flex-col items-center gap-3 bg-canvas px-10 py-20 text-center shadow-lifted" style={{ width: `${TRIM.A4[0]}mm` }}>
+        <p className="text-sm text-ink-soft">{text}</p>
+        {action}
+      </div>
+    );
+    const empty = (pages: React.ReactNode, info: string): DocParts => ({ pages, groups: [], foot: { info, action: { ...printAction("הדפסה / PDF"), disabled: true } } });
+    if (!d) return empty(note("אין אירוע פתוח להדפיס לו הושבה."), "אין מה להפיק");
+    if (d === "failed")
+      return empty(
+        note(
+          "רשימת האורחים לא נטענה.",
+          <Button variant="outline" size="sm" onClick={seating.again}>
+            לנסות שוב
+          </Button>,
+        ),
+        "אין מה להפיק",
+      );
+    const open = money && event && (
+      <Link href={`/seating?event=${event.id}`} className="text-[13px] font-bold text-accent hover:text-accent-hover">
+        לרשימת האורחים
+      </Link>
+    );
+    if (d.people === 0) return empty(note("עוד אין רשימת אורחים לאירוע הזה.", open), "אין מה להפיק");
+    const kind = d.entrance ? seatingSheetKind : "seating";
+    const facts = { theme: crewTheme, event: event?.clientName ?? "", date: event?.date ? formatEventDate(event.date) : "" };
+    return {
+      pages: (
+        <>
+          <style>{PRINT_CSS}</style>
+          {kind === "entrance" && d.entrance ? <EntrancePages facts={facts} list={d.entrance(entranceBy)} /> : <SeatingPages facts={facts} sheet={d.sheet} map={withNumbersMap ? { doc, plan, units: d.units } : undefined} />}
+        </>
+      ),
+      groups: [
+        G(
+          "sheet",
+          FileIcon,
+          "גיליון",
+          kind === "seating" ? "סידור הושבה" : "רשימת כניסה",
+          <div className="flex flex-col gap-3">
+            {d.entrance && <Segmented<"seating" | "entrance"> label="מה להדפיס" value={kind} onChange={setSeatingSheetKind} options={[["seating", "סידור הושבה"], ["entrance", "רשימת כניסה"]]} />}
+            {kind === "seating" ? <SwitchRow checked={withNumbersMap} onChange={setWithNumbersMap} label="מפת מספרים בעמוד הראשון" /> : <Segmented<SortBy> label="לפי מה למיין" value={entranceBy} onChange={setEntranceBy} options={[["name", "כמו שנכתב"], ["last", "לפי שם משפחה"]]} />}
+            {open}
+          </div>,
+        ),
+      ],
+      foot: { info: `${d.people} אורחים${d.waiting > 0 ? ` · ${d.waiting} ללא שולחן` : ""}`, action: printAction("הדפסה / PDF") },
+      defaultOpen: ["sheet"],
+    };
+  };
+
   const crewParts = (): DocParts => {
     if (view === "map") {
       const sheets = selectedSheets.length * shownZones.length;
@@ -880,6 +945,6 @@ export function OutputsScreen({
         {shell}
       </Quote>
     );
-  return shell(crewParts());
+  return shell(view === "seating" ? seatingParts() : crewParts());
 }
 

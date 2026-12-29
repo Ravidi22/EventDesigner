@@ -11,6 +11,7 @@ import { EVENT_READ_TOOLS } from "./tools-events";
 import { EVENT_WRITE_TOOLS } from "./tools-event-write";
 import { DESIGN_TOOLS } from "./tools-design";
 import { QUOTE_TOOLS } from "./tools-quote";
+import { SEATING_TOOLS } from "./tools-seating";
 
 export { CHANGE_FIELDS, CREATE_MAX, PRODUCT_FIELDS, SUPPLIER_FIELDS } from "./tools-catalog";
 
@@ -33,6 +34,7 @@ export const TOOL_SCOPES = {
   list_venues: "events:read",
   get_venue: "events:read",
   get_quote: "events:read",
+  get_seating: "events:read",
   create_event: "events:write",
   update_event: "events:write",
   set_setup_day: "events:write",
@@ -43,6 +45,9 @@ export const TOOL_SCOPES = {
   set_item_measures: "events:write",
   undo_last_change: "events:write",
   update_quote_draft: "events:write",
+  import_guests: "events:write",
+  seat_guests: "events:write",
+  update_guest: "events:write",
 } as const;
 export type ToolName = keyof typeof TOOL_SCOPES;
 
@@ -54,7 +59,7 @@ export const STUDIO_ONLY: ReadonlySet<ToolName> = new Set<ToolName>(
 // No cast (PR #91 review): a name in TOOL_SCOPES with no registration fails the build here, instead
 // of `REGISTER[name] is not a function` on every /api/mcp call of that scope. check:mcp-tools also
 // holds the other direction, a registration with no scope.
-const REGISTER = { ...CATALOG_TOOLS, ...EVENT_READ_TOOLS, ...EVENT_WRITE_TOOLS, ...DESIGN_TOOLS, ...QUOTE_TOOLS } satisfies Record<ToolName, (server: McpServer) => void>;
+const REGISTER = { ...CATALOG_TOOLS, ...EVENT_READ_TOOLS, ...EVENT_WRITE_TOOLS, ...DESIGN_TOOLS, ...QUOTE_TOOLS, ...SEATING_TOOLS } satisfies Record<ToolName, (server: McpServer) => void>;
 /** Every tool that has a registration, for check:mcp-tools. */
 export const REGISTERED_TOOLS: readonly string[] = Object.keys(REGISTER);
 
@@ -69,6 +74,7 @@ const CATALOG_LINES = [
 const EVENT_READ_LINES = [
   "Events: list_events finds them (by date, name or client), get_event gives one event's details, get_event_design what is drawn on its plan - tables with their seats, chairs and items, loose items, which zone of the venue each stands in.",
   "get_packing_list is what goes out to the event; get_venue a venue's zones (sizes in metres, ceilings in cm) and fixed features; get_quote the quote's draft and totals (only for people who see money).",
+  "get_seating is the guest list and who sits where. Guests' names are other people's details: ask for them only when the person's request needs them, and repeat only what it needs.",
   "Positions (atCm) are centimetres from the top-left corner of the zone named beside them; read a zone's name rather than coordinates when talking to the person.",
 ];
 
@@ -78,6 +84,7 @@ const EVENT_WRITE_LINES = [
   "The drawing: read it first (get_event_design, get_venue). place_items puts items in a zone by layout (grid, row, center) or at points in the zone's frame; dress_tables dresses tables (cloth, centrepiece, chair, place setting, a chandelier over each; many of one small thing per table in a line, in groups or scattered - give it a quantity and a layout); move_items and remove_items by table number or item id; set_item_measures gives a placed item its own height or width x depth (whole cm), as its measures panel in Eve does. Every change keeps the drawing as it was a version back; undo_last_change puts back your last one.",
   "Stages, rugs, dance floors, curtains, drapes, aisles and composites are drawn by the person in Eve. If the drawing changed meanwhile your change is refused: read it again.",
   "update_quote_draft fills the quote's draft (people who see money only); the quote's lines come from the drawing, and the person sends it from Eve.",
+  "Guests: import_guests adds parties from text, seat_guests puts parties or a whole category at a table by its number, update_guest edits one. Deleting the list, and locking or unlocking the seating, the person does in Eve.",
 ];
 
 /** What the server tells the AI — only what the tools it was given can do. */

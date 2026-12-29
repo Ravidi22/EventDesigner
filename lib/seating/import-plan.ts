@@ -1,5 +1,5 @@
 // From a parsed paste to what is written (EVE-213, spec §3.1): which rows are ticked, which are already
-// on the list, and which sides and categories they fall into. `check:guest-import`.
+// on the list, and which sides and categories they fall into. `check:guest-parse`.
 //
 // PURE. The screen builds it for the preview; the server builds it again from what it is sent.
 import type { ParsedParty } from "./parse";

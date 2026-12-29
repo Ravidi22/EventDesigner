@@ -23,7 +23,8 @@ import { managingActor, namesActor, seatingActor, writingActor, type SeatingActo
 import { assignGroups, assignSides } from "./import-plan";
 import { countOf, groupNameOf, idList, idOf, importRowsOf, mealOf, nameOf, noteOf, Refused, sideLabelsOf, sideOf } from "./input";
 import { readCounts, readEventFacts, readList, readStamp, readUnits } from "./reads";
-import { guestRows } from "./sheets";
+import type { SpecialMeal } from "@/lib/hosting/types";
+import { guestRows, mealsOf } from "./sheets";
 import { foldText } from "./sort";
 import { MAX_GROUPS, MAX_GUESTS, people } from "./types";
 import { fitParties, seatedByUnit, unitIndex } from "./units";
@@ -43,16 +44,28 @@ export async function fetchSeating(eventId: string): Promise<SeatingView> {
   return { eventId: actor.eventId, side: actor.side, mayWrite: actor.write, canManage: actor.manage, event, list };
 }
 
+/** The designer's event behind one of the venue's own bookings, while the link is active. */
+async function linkedEvent(venueEventId: unknown): Promise<string | null> {
+  const venue = await requireVenueActor();
+  const link = await linkRowOf(idOf(venueEventId, "venueEventId"));
+  return link && link.venueOrgId === venue.organizationId && link.state === "active" ? link.studioEventId : null;
+}
+
 /** The linked designer's list and drawing for one of the venue's own bookings, or null when nobody is
  *  linked to it. The venue knows its booking, not the designer's event. */
 export async function fetchHallSeating(venueEventId: string): Promise<{ view: SeatingView; plan: SeatingPlan | null } | null> {
-  const venue = await requireVenueActor();
-  const booking = idOf(venueEventId, "venueEventId");
-  const link = await linkRowOf(booking);
-  if (!link || link.venueOrgId !== venue.organizationId || link.state !== "active" || !link.studioEventId) return null;
+  const studioEventId = await linkedEvent(venueEventId);
+  if (!studioEventId) return null;
   // …and the usual door, which proves the link again from the event's side.
-  const [view, plan] = await Promise.all([fetchSeating(link.studioEventId), fetchSeatingPlan(link.studioEventId)]);
+  const [view, plan] = await Promise.all([fetchSeating(studioEventId), fetchSeatingPlan(studioEventId)]);
   return { view, plan };
+}
+
+/** What the designer's guest list asks of this booking's kitchen: portions by special meal, and no name.
+ *  Beside the venue's own typed counts, never written into them. Null = no linked designer. */
+export async function fetchHallMeals(venueEventId: string): Promise<Partial<Record<SpecialMeal, number>> | null> {
+  const studioEventId = await linkedEvent(venueEventId);
+  return studioEventId ? mealsOf((await readList(await namesActor(studioEventId))).guests) : null;
 }
 
 /** The list alone, for a screen whose poll said it moved. */

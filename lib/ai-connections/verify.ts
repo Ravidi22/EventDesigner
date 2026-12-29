@@ -71,6 +71,7 @@ import { readEvent, writeEvent } from "@/lib/events/event-write";
 import { fetchDocument, saveDocument } from "@/lib/studio/actions";
 import { fetchIssuedQuote, fetchQuoteDraft, issueQuote, saveQuoteDraft } from "@/lib/quotes/actions";
 import { writeQuoteDraft } from "@/lib/quotes/draft-write";
+import { lockSeating } from "@/lib/seating/actions";
 import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
 
 let failures = 0;
@@ -744,6 +745,32 @@ async function main() {
     const undone = await call("undo_last_change", { eventId: madeId });
     check(!toolRefused(undone) && (await drawing())?.tables?.length === 10, `12h. undo_last_change puts it back (${JSON.stringify(toolJson(undone)).slice(0, 120)})`);
     check(toolRefused(await call("undo_last_change", { eventId: madeId })), "12h. …once: an undo is not undone by another");
+    await database.delete(authRateLimits).where(like(authRateLimits.key, "mcp:%"));
+    // 12i. The guest list and the seating (EVE-213): as the person, by names and table numbers, one
+    //      audit row a write with no guest in it, and nothing once the studio locked it.
+    {
+      const added = await call("import_guests", { eventId: madeId, text: "חברים:\nעומר ומאיה 2\nליאור שחר 1\nמשפחת אדלר - 9\n050-1234567" });
+      check(!toolRefused(added) && toolJson(added)?.added === 3 && toolJson(added)?.people === 12, `12i. import_guests adds the list (${JSON.stringify(toolJson(added)).slice(0, 200)})`);
+      const again = await call("import_guests", { eventId: madeId, text: "ליאור שחר 1" });
+      check(toolRefused(again) && toolJson(again)?.alreadyListed?.length === 1, "12i. …a name already there is not added twice");
+      const sat = await call("seat_guests", { eventId: madeId, category: "חברים", table: "1" });
+      const view = toolJson(await call("get_seating", { eventId: madeId }));
+      const first = view?.tables?.find((t: { table: string }) => t.table === "שולחן 1");
+      check(!toolRefused(sat) && first?.seated > 0 && first.seated <= first.seats && first.seated === toolJson(sat)?.seated, `12i. seat_guests fills table 1 and says who did not fit (${JSON.stringify(toolJson(sat)).slice(0, 200)})`);
+      const edited = await call("update_guest", { eventId: madeId, guest: "ליאור שחר", changes: { count: 2, meal: "vegan" } });
+      check(!toolRefused(edited) && toolJson(edited)?.updated?.count === 2 && toolJson(edited)?.updated?.category === "חברים", "12i. update_guest changes what it names and keeps the rest");
+      check(toolRefused(await call("seat_guests", { eventId: madeId, guests: ["ליאור שחר"], table: "99" })), "12i. a table the drawing does not have is refused");
+      for (const [tool, args] of [["get_seating", {}], ["import_guests", { text: "זר 1" }], ["seat_guests", { guests: ["x"], table: null }], ["update_guest", { guest: "x", changes: { count: 1 } }]] as const) {
+        check(toolRefused(await call(tool, { eventId: strangerEvent, ...args })), `12i. ${tool} finds no event of another business`);
+      }
+      const rows = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.seating_changed")));
+      check(rows.length === 3 && rows.every((r) => r.targetId === madeId) && !/עומר|ליאור|אדלר/.test(JSON.stringify(rows)), `12i. one audit row a write, and no guest in it (${rows.length})`);
+      actAsUserForScript(ownerId);
+      await lockSeating(madeId ?? "");
+      actAsUserForScript(null);
+      check(toolRefused(await call("seat_guests", { eventId: madeId, guests: ["ליאור שחר"], table: null })) && toolRefused(await call("update_guest", { eventId: madeId, guest: "ליאור שחר", changes: { count: 5 } })), "12i. a locked seating takes nothing from an AI");
+      check(!toolRefused(await call("get_seating", { eventId: madeId })), "12i. …and is still read");
+    }
     const designAudits = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.design_changed")));
     check(designAudits.length === 5 && designAudits.every((r) => typeof (r.details as { fromVersion?: number }).fromVersion === "number"), `12h. every change is audited with the version it was made on (${designAudits.length})`);
     const draftSaved = await call("update_quote_draft", { eventId: madeId, agreedPrice: 48_000, priceMode: "sections", extras: [{ label: "הובלה", price: 800 }], concept: "ערב לבן וזהב" });
