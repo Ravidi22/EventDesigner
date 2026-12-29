@@ -7,7 +7,7 @@ A checklist for one person taking a pull request to production. It was written o
 ## 0. How a release works here
 
 - **master is protected.** Changes arrive only by pull request. Five checks are required: `typecheck`, `lint`, `checks`, `build` and `isolation` (`.github/workflows/ci.yml`). The rule covers admins too, and force pushes are refused. No approving review is required. A PR does NOT need to be up to date with master before it merges ("strict" is off).
-- **Vercel deploys master on merge.** Every push to master becomes a Production deployment of the Vercel project `eve` (region `fra1`, `vercel.json`), served at https://evestudio.co.il. Every PR branch gets a Preview deployment, and Previews run on the **develop** database (`docs/decisions/ai-connections.md`). Nothing needs to be pressed.
+- **Vercel deploys master on merge.** Every push to master becomes a Production deployment of the Vercel project `eve` (region `fra1`, `vercel.json`), served at https://evestudio.co.il. No other branch is deployed (`git.deploymentEnabled` in `vercel.json`, 2026-12-29): the free plan allows 100 deployments a day, and previews used most of them. So a PR has no Preview link; look at it with `npm run dev`. A branch that has not merged master since then still gets one, and it runs on the **develop** database (`docs/decisions/ai-connections.md`). Nothing needs to be pressed.
 - **Deploying does NOT migrate.** Vercel runs `next build`, never `db:migrate`. A database's schema changes only when someone runs a migration against it: `npm run db:migrate:prod` for production, `npm run db:migrate` for develop.
 - **Only Ravid migrates production**, with `npm run db:migrate:prod` (`scripts/db-migrate.ts`) in his own terminal. The script reads `PROD_DIRECT_URL` from `.env.local`. That is Neon's DIRECT host, never the `-pooler` one: a migration through the pooler hangs and prints no error. The script lists what is pending and asks you to type `prod`. Without a terminal it refuses.
 - **A migration reaches production BEFORE the code that reads it.** Better Auth reads whole `users` rows. If the code declares a column the database lacks, every sign-in fails, not just the new feature (0031, `users.two_factor_enabled`). A missing table can do the same: in 0036 the auth plugin seeds `oauth_resources` when it starts. So the old code has to keep working on the new schema. A migration adds tables, or columns that are nullable or have a DEFAULT. A `NOT NULL` column without a default breaks the old code's inserts, both between the migration and the merge and after a rollback. A drop or a rename goes in a later release, after the code has stopped reading the column.
@@ -61,7 +61,7 @@ A checklist for one person taking a pull request to production. It was written o
 4. **Migrate production.** Run `npm run db:migrate:prod` and type `prod`. Run this one command from PowerShell or Windows Terminal, in the worktree's folder. In Git Bash's own window Node may get no terminal, and the script then refuses and suggests `--yes`. Never add `--yes`. ⚠ That refusal was not reproduced here. You should see `PRODUCTION is up to date — <the count before + k> applied.` There are two ways it can fail:
    - `drizzle-kit migrate failed (exit N)`: drizzle runs the whole batch in one transaction, so production is unchanged. Run `--status` again, and merge nothing until you understand it.
    - `Still pending after the run: …`: the run finished but did not apply everything. Treat it the same way.
-5. **Migrate develop**, from the same worktree. Previews and every local `npm run dev` run on develop, which is the real studio. Run `npx tsx scripts/db-migrate.ts --status`, and if it lists anything, `npm run db:migrate`. Develop also takes migrations from feature branches while they are built, so there `Up to date` can hide a skipped entry: a branch's newer `when` hides this one (step 1's rule, and how develop lost #6's 0031). If the PR's author never ran it on develop, suspect that.
+5. **Migrate develop**, from the same worktree. Every local `npm run dev` runs on develop, which is the real studio. Run `npx tsx scripts/db-migrate.ts --status`, and if it lists anything, `npm run db:migrate`. Develop also takes migrations from feature branches while they are built, so there `Up to date` can hide a skipped entry: a branch's newer `when` hides this one (step 1's rule, and how develop lost #6's 0031). If the PR's author never ran it on develop, suspect that.
 6. Delete the copied `.env.local` from the worktree (`rm .env.local`), because it holds production's secrets. Then merge (§2) soon: from now on, production runs the old code on the new schema.
 
 ### If it needs a production data step
@@ -90,7 +90,7 @@ Once a staging environment exists, it goes here:
 3. Run the §3 smoke test there.
 4. Only then migrate production.
 
-Until EVE-95 is built there is no staging. A Vercel Preview is not staging: it runs on develop, which is Ravid's real studio, not a copy. Anything you write on a Preview lands there.
+Until EVE-95 is built there is no staging. A local `npm run dev` is not staging: it runs on develop, which is Ravid's real studio, not a copy. Anything you write there lands in it.
 
 ## 2. Merging
 

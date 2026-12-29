@@ -518,7 +518,9 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
   const own = ctx.profile ? lampParts(cleanRevolve(ctx.profile)) : null;
   const look = lampLookOf(tone, ctx.material, finishes, { globe: !own && ctx.drawStyle === "globe", ...(spec ? { spec } : {}) });
   const shade = look.shade;
-  const baseM = look.base;
+  // A wooden base the row asks to be solid timber (LampSpec.baseGrain — Sami 158, wave 2b): its grain
+  // runs up the turned leg (scene-geometry timberFrame); every other base as it was.
+  const baseM: MaterialRef = spec?.baseGrain && look.base.texture === "wood" ? { ...look.base, texture: "timber", grain: spec.baseGrain } : look.base;
   const b = make(shade);
   const scaleY = round && w > 0 && Math.abs(d - w) > 1 ? d / w : undefined;
 
@@ -658,6 +660,8 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
           b.parts.push(tagged("shade.outside", { shape: "blob", r: clamp(rs * 0.2, 22, 55), at: vec3(x + p.x, y + p.y, zf), seed: rIdx * 31 + k + 1, lumps: 5, rough: 0.35, squash: 0.65, detail: 1, material: shade }));
         }
       }
+    } else if (spec?.shadeKind === "smocked-pleats") {
+      b.parts.push(...smockedPleatShade(pts, vec3(x, y, 0), rs, shade, look.inside));
     } else if (spec?.shadeKind === "vertical-slats") {
       // Closely spaced vertical reed/bamboo slats (e.g. 15737 Philip green reed shade)
       const nSlats = clamp(Math.round((2 * Math.PI * rs) / 14), 32, 72);
@@ -1135,6 +1139,10 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
 
       case "laser-scrolls": {
         // 15563 / 15638 / 15725 פיליפ סטארק חיתוך לייזר — Square base, slim central rod flanked by mirror-image baroque C/S scroll wings
+        if (variant === "zebra") {
+          zebraScrollLamp(b, h, R, chromeM);
+          return b;
+        }
         const metM = variant === "gold" ? goldM : chromeM;
         const shH = h * (h > 1200 ? 0.26 : 0.34);
         const shZ = h - shH;
@@ -1219,23 +1227,25 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         // 46245 מנורת רצפה פיור — Rectangular brass plate, twin parallel brass rods rising through wide low pleated white shade & joining in top bridge
         const rw = Math.max(w, 420);
         const rd = Math.min(d, rw * 0.65);
-        const rodX = rw * 0.34;
+        // Wave 2 2026-12-28 (Ravid: "just the square of the light needs to be wider than the base"): read
+        // off the photo, the plate is 0.62 of the shade's width and the rods stand 0.32 of it apart (they
+        // were 0.85 and 0.68 — a plate nearly the shade's width). The shade itself is unchanged; the plan's
+        // foot follows (lib/catalog/plan-draw.ts "double-rod-bridge").
+        const rodX = rw * 0.16;
         const shH = h * 0.24;
         const shZ = h * 0.66;
-        b.parts.push(tagged("base", box(rw * 0.85, rd * 0.75, 24, vec3(0, 0, 0), brassM)));
+        b.parts.push(tagged("base", box(rw * 0.62, rd * 0.75, 24, vec3(0, 0, 0), brassM)));
         b.parts.push(tagged("base", tube([vec3(-rodX, 0, 24), vec3(-rodX, 0, h - 18), vec3(rodX, 0, h - 18), vec3(rodX, 0, 24)], 11, vec3(0, 0, 0), brassM, { radialSegments: 8, tubularSegments: 24, smooth: false })));
-        // Wide low rounded-rectangle pleated white shade
-        b.parts.push(
-          tagged("shade.outside", {
-            shape: "lathe",
-            profile: [{ r: rw * 0.5, z: shZ }, { r: rw * 0.49, z: shZ + shH }],
-            at: vec3(0, 0, 0),
-            segments: 48,
-            scaleY: rd / rw,
-            material: warmFabricM,
-            relief: { kind: "fluted", count: 52, depthMm: 6 },
-          }),
-        );
+        // Second try (Ravid: "should be square"): the photo's shade is a RECTANGLE — four flat pleated
+        // white sides round the rods, open top and bottom — not the oval lathe it was. Same width and
+        // depth (the plan's head is unchanged), still wider than the plate; the pleats are the crinkle
+        // cloth's fine vertical folds.
+        const t = 4;
+        const pleatedM: MaterialRef = { ...warmFabricM, pattern: { kind: "crinkle" } };
+        for (const s of [-1, 1]) {
+          b.parts.push(tagged("shade.outside", box(rw, t, shH, vec3(0, s * (rd / 2 - t / 2), shZ), pleatedM)));
+          b.parts.push(tagged("shade.outside", box(t, rd - 2 * t, shH, vec3(s * (rw / 2 - t / 2), 0, shZ), pleatedM)));
+        }
         b.parts.push(tagged("bulb", cyl(rd * 0.35, 10, vec3(0, 0, shZ + 16), WARM_GLOW_M, rd * 0.35, 20)));
         b.emitters.push({ at: vec3(0, 0, shZ + shH * 0.5), radiusMm: rw * 0.35, colour: ENVELOPE.bulb, strength: 1 });
         return b;
@@ -1243,36 +1253,69 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
 
       case "stacked-discs": {
         // 45495 VALERYA — 9 chunky rough black-stone radiator discs stacked on core + brass stem + wide flat glossy black drum
-        const stoneM = matte("#27272a");
-        const shH = h * 0.3;
-        const shZ = h - shH;
-        const stackH = shZ * 0.82;
-        const footH = 26;
-        b.parts.push(tagged("base", cyl(R * 0.32, footH, vec3(0, 0, 0), stoneM, R * 0.32, 24)));
-        b.parts.push(tagged("base", cyl(R * 0.22, stackH, vec3(0, 0, footH), stoneM, R * 0.22, 20)));
+        // Wave 2 2026-12-28 (Ravid: "the base structure doesnt match at all"), measured from the photo (the
+        // drum = the 52 cm): a short rough PLINTH cylinder (0.28 R, the lowest 9 % of the height) under NINE
+        // equal LENS-shaped stone discs (0.44 R) stacked edge to edge up to 0.53 h — each bevelled above and
+        // below to a thin rim, so deep V grooves part them at the core — a brass flange on the top disc, the
+        // brass stem and its cup up into the drum (0.63 h to the top). Dark charcoal stone with a rough grain.
+        // ALTERNATIVE (Ravid picks): the discs matte black too, the other reading of his W2 round 2 "keep the
+        // base black" — the whole stone base, not only the plinth. Their upper bevels still take the bulb's light.
+        const stoneM: MaterialRef = { colour: "#0b0b0c", kind: "matte" };
+        const shZ = h * 0.633;
+        const plinthH = h * 0.087;
+        const stackTop = h * 0.527;
+        const plinthR = R * 0.28;
+        // The plinth black (Ravid's W2 round 2: "nice, just keep the base black"); the discs stay the stone.
+        const plinthM: MaterialRef = { colour: "#141416", kind: "matte" };
+        b.parts.push(tagged("base", cyl(plinthR, plinthH, vec3(0, 0, 0), plinthM, plinthR * 0.97, 32)));
         const nDiscs = 9;
-        const step = stackH / nDiscs;
+        const p = (stackTop - plinthH) / nDiscs;
+        const core = R * 0.29;
+        const rim = R * 0.44;
         for (let i = 0; i < nDiscs; i++) {
-          const dr = R * (0.44 + 0.05 * Math.sin(i * 1.1));
-          b.parts.push(tagged("base", cyl(dr, step * 0.58, vec3(0, 0, footH + i * step + step * 0.15), stoneM, dr * 0.97, 24)));
+          const z0 = plinthH + i * p;
+          const top = i === nDiscs - 1;
+          const disc = [
+            { r: core, z: 0 },
+            { r: R * 0.39, z: p * 0.2 },
+            { r: rim * 0.985, z: p * 0.4 },
+            { r: rim, z: p * 0.5 },
+            { r: rim * 0.97, z: p * 0.6 },
+            { r: R * 0.38, z: p * 0.8 },
+            { r: top ? R * 0.33 : core, z: p * 0.99 },
+            ...(top ? [{ r: 1, z: p }] : []),
+          ];
+          b.parts.push(tagged("base", { shape: "lathe", profile: disc, at: vec3(0, 0, z0), segments: 44, material: stoneM }));
         }
-        // Brass neck stem
-        b.parts.push(tagged("stem", cyl(10, shZ - (footH + stackH) + 30, vec3(0, 0, footH + stackH), brassM, 10, 12)));
+        b.parts.push(tagged("base", cyl(R * 0.16, 6, vec3(0, 0, stackTop), brassM, R * 0.16, 28)));
+        // Brass stem and its cup under the drum
+        b.parts.push(tagged("stem", cyl(10, shZ - stackTop + 20, vec3(0, 0, stackTop + 6), brassM, 10, 12)));
+        b.parts.push(tagged("stem", cyl(18, 22, vec3(0, 0, shZ - 12), brassM, 20, 16)));
         // Wide flat glossy-black drum shade
-        b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R, z: shZ }, { r: R * 0.98, z: h }], at: vec3(0, 0, 0), segments: 40, material: { colour: "#18181b", kind: "gloss", twoSided: true } }));
+        b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R, z: shZ }, { r: R * 0.99, z: h }], at: vec3(0, 0, 0), segments: 48, material: { colour: "#18181b", kind: "gloss", twoSided: true } }));
         b.parts.push(tagged("bulb", cyl(R * 0.72, 8, vec3(0, 0, shZ + 12), WARM_GLOW_M, R * 0.72, 24)));
-        b.emitters.push({ at: vec3(0, 0, shZ + shH * 0.45), radiusMm: R * 0.6, colour: ENVELOPE.bulb, strength: 1 });
+        b.emitters.push({ at: vec3(0, 0, shZ + (h - shZ) * 0.45), radiusMm: R * 0.6, colour: ENVELOPE.bulb, strength: 1 });
         return b;
       }
 
       case "oval-cylinder": {
-        // 46380 LOREN — Black base ring, tall offset linen cylinder rising through wide low oval open linen band shade
+        // 46380 LOREN — Black base ring, tall offset linen cylinder rising through wide low oval open linen band shade.
+        // Wave 1 2026-12-28 (Ravid: "see that the material is בד, and see that the vertical is not in the middle"):
+        // both in a woven linen (ClothPrintPattern "linen"), and the column where the photo has it — back against
+        // the oval's far wall (just clear of it) and a fifth of the oval's half-width to the right of its middle.
         const rx = Math.max(w, d) / 2;
         const ry = Math.min(w, d) / 2;
-        const linenM: MaterialRef = { ...clothMaterial("#ebe2d2"), twoSided: true };
-        b.parts.push(tagged("base", cyl(rx * 0.42, 18, vec3(0, -ry * 0.2, 0), blackM, rx * 0.42, 32)));
+        const linenM: MaterialRef = { ...clothMaterial("#ebe2d2"), twoSided: true, pattern: { kind: "linen" } };
+        const colR = rx * 0.36;
+        const colX = rx * 0.2;
+        // The farthest back the column stands with every point of it inside the oval (2 mm clear): the oval
+        // read at the column's back edge, round its rim.
+        const inside = (y: number) => Array.from({ length: 36 }, (_, i) => (i / 36) * Math.PI * 2).every((t) => ((colX + Math.cos(t) * colR) / (rx - 2)) ** 2 + ((y + Math.sin(t) * colR) / (ry - 2)) ** 2 <= 1);
+        let colY = 0;
+        while (colY > -ry && inside(colY - 1)) colY -= 1;
+        b.parts.push(tagged("base", cyl(rx * 0.42, 18, vec3(colX, colY, 0), blackM, rx * 0.42, 32)));
         // Rising linen cylinder column
-        b.parts.push(tagged("stem", cyl(rx * 0.36, h * 0.95, vec3(0, -ry * 0.2, 18), linenM, rx * 0.36, 32)));
+        b.parts.push(tagged("stem", cyl(colR, h * 0.95, vec3(colX, colY, 18), linenM, colR, 32)));
         // Wide low oval open linen band shade
         const shH = h * 0.34;
         const shZ = h * 0.52;
@@ -1339,39 +1382,57 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
 
       case "side-diamond": {
         // 16716 דיימונד כלוב גיאומטרי — Faceted black iron-rod diamond lying ON ITS SIDE directly on the table, exposed amber Edison bulb along axis
-        const L = Math.max(w, d, h);
-        const radM = Math.min(w, d, h) * 0.48;
-        const cz = radM * 0.92;
+        // Wave 2 2026-12-28 (Ravid: "should look mor like diamond shape"): a CUT DIAMOND, not a spindle
+        // pointed at both ends — a flat octagonal TABLE at one end, a short crown of zigzag star facets out to
+        // the widest GIRDLE, then a long pavilion (a zigzag band to a lower break ring, then straight rods)
+        // to the CULET point, where the socket is. It lies as the photo has it: on its girdle and its culet,
+        // so its axis tips down toward the point; the bulb inside along the axis, the cord off the point.
+        const N = 8;
+        const Rg = Math.min(h, d) * 0.5;
+        const L = Math.max(w, d) * 0.95;
+        const uG = Rg * 0.35;
+        const uB = uG + (L - uG) * 0.35;
+        const tilt = Math.atan2(Rg, L - uG);
+        const ca = Math.cos(tilt);
+        const sa = Math.sin(tilt);
+        // (u along the axis from the table, v across, t up off the axis) → room, before the lift onto the table
+        const raw = (u: number, v: number, t: number) => vec3(u * ca + t * sa, v, -u * sa + t * ca);
+        const ring = (u: number, r: number, off: number) => Array.from({ length: N }, (_, i) => {
+          const a = ((i + off) / N) * Math.PI * 2;
+          return raw(u, Math.cos(a) * r, Math.sin(a) * r);
+        });
+        const table = ring(0, Rg * 0.56, 0.5);
+        const girdle = ring(uG, Rg, 0);
+        const brk = ring(uB, Rg * 0.8, 0.5);
+        const culet = raw(L, 0, 0);
+        const all = [...table, ...girdle, ...brk, culet];
+        const dz = -Math.min(...all.map((q) => q.z)) + 4.5;
+        const dx = -(Math.min(...all.map((q) => q.x)) + Math.max(...all.map((q) => q.x))) / 2;
+        const put = (q: Vec3) => vec3(q.x + dx, q.y, q.z + dz);
         const wireR = 4.5;
-        const x0 = -L * 0.48;
-        const x1 = -L * 0.12;
-        const x2 = L * 0.28;
-        const x3 = L * 0.48;
-        const r1 = radM * 0.65;
-        const r2 = radM;
-        const ring1 = Array.from({ length: 6 }, (_, i) => {
-          const a = (i / 6) * Math.PI * 2;
-          return vec3(x1, Math.cos(a) * r1, cz + Math.sin(a) * r1);
-        });
-        const ring2 = Array.from({ length: 6 }, (_, i) => {
-          const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
-          return vec3(x2, Math.cos(a) * r2, cz + Math.sin(a) * r2);
-        });
-        const tipA = vec3(x0, 0, cz);
-        const tipB = vec3(x3, 0, cz);
-        for (let i = 0; i < 6; i++) {
-          const j = (i + 1) % 6;
-          b.parts.push(tagged("shade.outside", rod(tipA, ring1[i], wireR, blackM)));
-          b.parts.push(tagged("shade.outside", rod(ring1[i], ring1[j], wireR, blackM)));
-          b.parts.push(tagged("shade.outside", rod(ring1[i], ring2[i], wireR, blackM)));
-          b.parts.push(tagged("shade.outside", rod(ring1[j], ring2[i], wireR, blackM)));
-          b.parts.push(tagged("shade.outside", rod(ring2[i], ring2[j], wireR, blackM)));
-          b.parts.push(tagged("shade.outside", rod(ring2[i], tipB, wireR, blackM)));
+        const edge = (a: Vec3, c: Vec3) => b.parts.push(tagged("shade.outside", rod(put(a), put(c), wireR, blackM)));
+        for (let i = 0; i < N; i++) {
+          const j = (i + 1) % N;
+          edge(table[i], table[j]);
+          edge(table[i], girdle[i]);
+          edge(table[i], girdle[j]);
+          edge(girdle[i], girdle[j]);
+          edge(girdle[i], brk[i]);
+          edge(girdle[j], brk[i]);
+          edge(brk[i], brk[j]);
+          edge(brk[i], culet);
         }
-        // Black socket at narrow tip + glowing amber Edison bulb along horizontal axis
-        b.parts.push(tagged("base", rod(vec3(x0, 0, cz), vec3(x0 + 55, 0, cz), 18, blackM, 12)));
-        b.parts.push(tagged("bulb", sphere(42, vec3(x0 + 110, 0, cz), { colour: "#ffb84d", kind: "emissive" })));
-        b.emitters.push({ at: vec3(x0 + 110, 0, cz), radiusMm: radM * 0.8, colour: ENVELOPE.bulb, strength: 1.1 });
+        // The socket just inside the culet and an amber Edison bulb along the axis toward the table
+        const at = (u: number) => put(raw(u, 0, 0));
+        b.parts.push(tagged("base", rod(at(L - 18), at(L - L * 0.2), 19, blackM, 14)));
+        b.parts.push(tagged("bulb", rod(at(L - L * 0.2), at(L - L * 0.32), 15, { colour: "#f2c477", kind: "glass", opacity: 0.4 }, 14)));
+        const bc = at(L - L * 0.42);
+        b.parts.push(tagged("bulb", sphere(Math.min(46, Rg * 0.3), bc, { colour: "#f2c477", kind: "glass", opacity: 0.4 })));
+        b.parts.push(tagged("bulb", rod(at(L - L * 0.3), at(L - L * 0.48), 2.6, emissiveMaterial("#ffb347"), 6)));
+        // The cord leaves the point along the table
+        const tip = at(L);
+        b.parts.push(tagged("base", rod(tip, vec3(tip.x + 140, tip.y + 40, 3), 3, blackM, 6)));
+        b.emitters.push({ at: bc, radiusMm: Rg * 0.8, colour: ENVELOPE.bulb, strength: 1.1 });
         return b;
       }
 
@@ -1391,9 +1452,14 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
             b.parts.push(tagged("trim", sphere(8, vec3(p.x, p.y, h * 0.32), { colour: "#b81c2c", kind: "gloss" })));
           }
         }
-        const splitZ = h * 0.72;
-        b.parts.push(tagged("stem", cyl(12, splitZ, vec3(0, 0, 30), pm, 10, 12)));
         const spanX = R * 0.64;
+        // UNITY's arms are each a PERFECT half circle (Ravid's SRV1 note, 2026-12-27: "the curve is not a
+        // perfect half circle like the real one"): leaving the post straight up, over, and straight down
+        // above the globe — its diameter the post-to-globe span, its top the lamp's top. So the post
+        // rises to the circle's centre line. The Tiffany lanterns keep their scroll arms, as approved.
+        const arcR = spanX / 2;
+        const splitZ = isTiffany ? h * 0.72 : h - arcR;
+        b.parts.push(tagged("stem", cyl(12, isTiffany ? splitZ : splitZ - 30, vec3(0, 0, 30), pm, 10, 12)));
         // The lantern or globe hung from the arm out on side sx.
         const head = (sx: number) => {
           if (isTiffany) {
@@ -1413,27 +1479,25 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
             b.emitters.push({ at: vec3(sx * spanX, 0, gz), radiusMm: gr * 0.9, colour: ENVELOPE.bulb, strength: 0.95 });
           }
         };
+        // A globe's cap top (head's trim, 26 mm tall from h * 0.82 - 6): a half-circle arm drops into it.
+        const capTop = h * 0.82 + 20;
+        const armPoints = (sx: number): Vec3[] => {
+          if (isTiffany) return [vec3(0, 0, splitZ), vec3(sx * spanX * 0.35, 0, h * 0.95), vec3(sx * spanX * 0.82, 0, h * 0.98), vec3(sx * spanX, 0, h * 0.86)];
+          // The half circle, densely sampled so the smoothed tube follows the circle itself.
+          const pts: Vec3[] = [];
+          for (let i = 0; i <= 24; i++) {
+            const a = Math.PI * (1 - i / 24);
+            pts.push(vec3(sx * (arcR + arcR * Math.cos(a)), 0, splitZ + arcR * Math.sin(a)));
+          }
+          // …then straight down into the globe's cap.
+          const drop = splitZ - (capTop - 6);
+          if (drop > 4) for (const f of [0.5, 1]) pts.push(vec3(sx * spanX, 0, splitZ - drop * f));
+          return pts;
+        };
         for (const sx of [-1, 1]) {
           const id = sx < 0 ? "0" : "1";
-          asArm(b, id, () =>
-            b.parts.push(
-              tagged(
-                "arm",
-                tube(
-                  [
-                    vec3(0, 0, splitZ),
-                    vec3(sx * spanX * 0.35, 0, h * 0.95),
-                    vec3(sx * spanX * 0.82, 0, h * 0.98),
-                    vec3(sx * spanX, 0, h * 0.86),
-                  ],
-                  7,
-                  vec3(0, 0, 0),
-                  pm,
-                  { radialSegments: 8, tubularSegments: 18 },
-                ),
-              ),
-            ),
-          );
+          const points = armPoints(sx);
+          asArm(b, id, () => b.parts.push(tagged("arm", tube(points, 7, vec3(0, 0, 0), pm, { radialSegments: 8, tubularSegments: isTiffany ? 18 : 48 }))));
           onArm(b, id, () => head(sx));
         }
         return b;
@@ -1526,8 +1590,9 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         }
         // Classic Victorian / Tuscan / Parisian / Single street-lamp post
         const plinthW = clamp(R * 0.65, 220, 440);
-        b.parts.push(tagged("base", box(plinthW, plinthW, h * 0.04, vec3(0, 0, 0), postM)));
-        b.parts.push(
+        if (variant === "") tuscanPostBody(b, h, plinthW, postM);
+        else b.parts.push(tagged("base", box(plinthW, plinthW, h * 0.04, vec3(0, 0, 0), postM)));
+        if (variant !== "") b.parts.push(
           tagged(
             "base",
             lathe(
@@ -1560,13 +1625,15 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
             onArm(b, String(i), () => addCarriageLantern(b, p.x, p.y, capZ - 10, lanR, lanH, postM, opalM, 6));
           }
         } else {
-          // 3-head Parisian / Tuscan: central raised head + 2 scrolled side arms
+          // 3-head Parisian / Tuscan: central raised head + 2 scrolled side arms. The Tuscan's own lantern
+          // (tuscanLantern — Ravid's W1b note, 2026-12-28: "just the hanging thing"); the Parisian's as before.
           const armR = R * 0.65;
-          addCarriageLantern(b, 0, 0, capZ + lanH * 0.15, lanR, lanH, postM, clearGlassM, 6);
+          const lantern = (x: number, z: number) => (variant === "" ? tuscanLantern(b, x, 0, z, lanR, lanH, postM, clearGlassM) : addCarriageLantern(b, x, 0, z, lanR, lanH, postM, clearGlassM, 6));
+          lantern(0, capZ + lanH * 0.15);
           for (const sx of [-1, 1]) {
             const id = sx < 0 ? "0" : "1";
             asArm(b, id, () => b.parts.push(sScrollTube(vec3(0, 0, capZ - 50), vec3(sx * armR, 0, capZ - 20), 12, 80, postM, "arm")));
-            onArm(b, id, () => addCarriageLantern(b, sx * armR, 0, capZ - 20, lanR, lanH, postM, clearGlassM, 6));
+            onArm(b, id, () => lantern(sx * armR, capZ - 20));
           }
         }
         return b;
@@ -1602,15 +1669,21 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const baseTop = shZ * 0.86;
         b.parts.push(tagged("base", cyl(R * 0.56, 18, vec3(0, 0, 0), brassM, R * 0.54, 32)));
         b.parts.push(tagged("stem", cyl(14, shZ + 20, vec3(0, 0, 18), brassM, 14, 12)));
-        // Lower & upper brass collars
-        const rodRingR = R * 0.4;
+        // Lower & upper brass collars. The rod tube is clearly NARROWER than the brass disc it stands on
+        // (Ravid's SRV1 note, 2026-12-27: "the tube body should be smaller than the base" — in the photo
+        // the collars are ~0.64 of the disc's width; at R * 0.4 they were 0.82): the ring at R * 0.3,
+        // its rods scaled with it so the wall of rods keeps its rod-to-gap look.
+        const rodRingR = R * 0.3;
+        const rodR = 6;
         b.parts.push(tagged("trim", cyl(rodRingR + 10, 18, vec3(0, 0, 20), brassM, rodRingR + 10, 32)));
         b.parts.push(tagged("trim", cyl(rodRingR + 10, 18, vec3(0, 0, baseTop - 18), brassM, rodRingR + 10, 32)));
         for (let i = 0; i < 20; i++) {
           const p = polar(rodRingR, i * 18);
-          b.parts.push(tagged("base", cyl(8, baseTop - 36, vec3(p.x, p.y, 38), CRYSTAL_M, 8, 8)));
+          b.parts.push(tagged("base", cyl(rodR, baseTop - 36, vec3(p.x, p.y, 38), CRYSTAL_M, rodR, 8)));
         }
-        const champM: MaterialRef = { ...clothMaterial("#c8b69c"), twoSided: true };
+        // The shade is a REFLECTIVE champagne (the same note: "the lamp colour is more reflective") — a
+        // satin metallic, as the photo's sheen reads, never the matte cloth it was.
+        const champM: MaterialRef = { colour: "#b3a58e", kind: "metal", shine: "satin", twoSided: true };
         b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R, z: shZ }, { r: R * 0.72, z: h }], at: vec3(0, 0, 0), segments: 44, material: champM }));
         b.parts.push(tagged("trim", { shape: "torus", r: R, tube: 4, at: vec3(0, 0, shZ), segments: 44, material: brassM }));
         b.parts.push(tagged("trim", { shape: "torus", r: R * 0.72, tube: 4, at: vec3(0, 0, h), segments: 44, material: brassM }));
@@ -1706,51 +1779,41 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
       }
 
       case "moroccan-stand": {
-        // 34988 מנורת רצפה מרוקאית — Tall brass pipe stand with curved crook arm hanging pierced gold Moroccan pumpkin globe lantern on chain
-        const L = Math.max(w, d, 900);
-        const baseX = -L * 0.32;
-        const headX = L * 0.28;
-        b.parts.push(tagged("base", cyl(180, 26, vec3(baseX, 0, 0), brassM, 150, 32)));
+        // 34988 מנורת רצפה מרוקאית — Ravid's W1 note (2026-12-28): "it is like a T every stand have 2 in each
+        // side, and the element itself doesnt have the same pattern - עיטורים". A brass pole on its round
+        // foot, ONE crossbar over its top drooping to a crook at each end (one run, as double-empire's: a
+        // lantern tied to each end, f 0 and f 1), and from each a pierced Moroccan lantern in its own
+        // ornament (moroccanLantern): a wave of light round its belly, medallions above and below it, a
+        // turned stem over it and a long tail under it. The plan draws the same T (plan-draw.ts).
+        const L = Math.max(w, 900);
+        const lanR = clamp(d * 0.5, 130, 190);
+        const span = L / 2 - lanR;
+        b.parts.push(tagged("base", cyl(180, 26, vec3(0, 0, 0), brassM, 150, 32)));
+        b.parts.push(tagged("stem", cyl(14, h * 0.88 - 26, vec3(0, 0, 26), brassM, 12, 14)));
+        b.parts.push(tagged("finial", lathe([{ r: 16, z: 0 }, { r: 22, z: 18 }, { r: 4, z: 52 }], vec3(0, 0, h * 0.94), brassM)));
         asArm(b, "0", () =>
           b.parts.push(
             tagged(
               "arm",
               tube(
                 [
-                  vec3(baseX, 0, 26),
-                  vec3(baseX, 0, h * 0.8),
-                  vec3(baseX + L * 0.14, 0, h * 0.96),
-                  vec3(headX - 40, 0, h * 0.99),
-                  vec3(headX, 0, h * 0.92),
+                  vec3(-span, 0, h * 0.93),
+                  vec3(-span * 0.92, 0, h * 0.975),
+                  vec3(-span * 0.55, 0, h * 0.99),
+                  vec3(0, 0, h * 0.965),
+                  vec3(span * 0.55, 0, h * 0.99),
+                  vec3(span * 0.92, 0, h * 0.975),
+                  vec3(span, 0, h * 0.93),
                 ],
-                13,
+                11,
                 vec3(0, 0, 0),
                 brassM,
-                { radialSegments: 10, tubularSegments: 28 },
+                { radialSegments: 10, tubularSegments: 36 },
               ),
             ),
           ),
         );
-        // Short hanging chain + pierced gold Moroccan lantern globe + onion crown & drop finial
-        const lanR = clamp(Math.min(w, d) * 0.52, 130, 190);
-        const lanCZ = h * 0.92 - 140 - lanR;
-        onArm(b, "0", () => {
-          b.parts.push(tagged("arm", cyl(4, 130, vec3(headX, 0, lanCZ + lanR + 20), brassM, 4, 6)));
-          const piercedM: MaterialRef = { colour: "#c9a24a", kind: "metal", pattern: { kind: "dots", colours: ["#c9a24a", "#ffb84d"], dotMm: 6, gapMm: 8 } };
-          b.parts.push(
-            tagged("shade.outside", {
-              shape: "lathe",
-              profile: sphereProfile(lanR),
-              at: vec3(headX, 0, lanCZ - lanR),
-              segments: 32,
-              material: piercedM,
-              relief: { kind: "ribbed", count: 16, depthMm: 5 },
-            }),
-          );
-          b.parts.push(tagged("finial", lathe([{ r: lanR * 0.35, z: 0 }, { r: lanR * 0.22, z: 32 }, { r: 4, z: 68 }], vec3(headX, 0, lanCZ + lanR * 0.92), brassM)));
-          b.parts.push(tagged("finial", lathe([{ r: 2, z: 0 }, { r: 16, z: 32 }, { r: lanR * 0.25, z: 60 }], vec3(headX, 0, lanCZ - lanR - 55), brassM)));
-          b.emitters.push({ at: vec3(headX, 0, lanCZ), radiusMm: lanR * 1.1, colour: ENVELOPE.bulb, strength: 1.1 });
-        });
+        for (const sx of [-1, 1]) onArm(b, "0", () => moroccanLantern(b, sx * span, 0, h * 0.93, lanR), sx < 0 ? 0 : 1);
         return b;
       }
 
@@ -1822,14 +1885,21 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         b.parts.push(tagged("base", cyl(R * 0.42, 16, vec3(0, 0, 0), goldM, R * 0.4, 28)));
         b.parts.push(tagged("stem", cyl(8, shZ + shH * 0.85, vec3(0, 0, 16), goldM, 8, 10)));
         b.parts.push(tagged("trim", { shape: "torus", r: R, tube: 6, at: vec3(0, 0, h), segments: 36, material: goldM }));
-        b.parts.push(tagged("trim", { shape: "torus", r: R * 0.62, tube: 5, at: vec3(0, 0, h + 18), segments: 28, material: goldM }));
-        const nStrands = 32;
-        for (let i = 0; i < nStrands; i++) {
-          const p = polar(R, i * (360 / nStrands));
-          for (let j = 0; j < 6; j++) {
-            b.parts.push(tagged("shade.outside", { shape: "sphere", r: clamp(R * 0.048, 5, 11), at: vec3(p.x, p.y, shZ + (j / 5) * shH), segments: 6, material: CRYSTAL_M }));
+        // Wave 2 2026-12-28 (Ravid: "almost, just more stones"): the photo's drum is a packed curtain of
+        // crystal — twice the strands round it, each strung twice as close (bead to bead), every other strand
+        // half a bead lower so the beads lie staggered (it was 32 strands of 6, see-through). ONE ring, one curtain,
+        // as in the photo (Wave 2b, Ravid: "why double ring?" — the inner ring and its curtain are gone).
+        const beadR = clamp(R * 0.032, 4, 8);
+        const curtain = (rr: number, n: number, per: number) => {
+          for (let i = 0; i < n; i++) {
+            const p = polar(rr, i * (360 / n));
+            const drop = i % 2 ? shH / (per - 1) / 2 : 0;
+            for (let j = 0; j < per; j++) {
+              b.parts.push(tagged("shade.outside", { shape: "sphere", r: beadR, at: vec3(p.x, p.y, shZ + (j / (per - 1)) * shH - drop), segments: 6, material: CRYSTAL_M }));
+            }
           }
-        }
+        };
+        curtain(R, 64, 12);
         b.parts.push(tagged("bulb", sphere(R * 0.2, vec3(0, 0, shZ + shH * 0.5), WARM_GLOW_M)));
         b.emitters.push({ at: vec3(0, 0, shZ + shH * 0.5), radiusMm: R * 0.7, colour: ENVELOPE.bulb, strength: 1 });
         oneShade(b, 0);
@@ -1901,12 +1971,14 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
           } else if (isGoldDrum) {
             // Wide shallow burgundy velvet drum with gold stripe & gold rims + lit bottom diffuser
             const dr = clamp(Math.min(w, d) * 0.48, 220, 380);
-            const dh = dr * 0.62;
+            // Wave 2 2026-12-28 (Ravid: "more height to the body"): the photo's drum stands 0.46 of its
+            // width high (it was 0.31); its gold stripe 0.11–0.20 of that height up from the hem.
+            const dh = dr * 0.92;
             const dz = tip.z - 120 - dh;
             b.parts.push(tagged("arm", cyl(6, 125, vec3(tip.x, 0, dz + dh), goldM, 6, 8)));
             const burgM: MaterialRef = { ...clothMaterial("#6e1a2a"), twoSided: true };
             b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: dr, z: 0 }, { r: dr, z: dh }], at: vec3(tip.x, 0, dz), segments: 44, material: burgM }));
-            b.parts.push(tagged("trim", cyl(dr + 3, dh * 0.14, vec3(tip.x, 0, dz + dh * 0.14), goldM, dr + 3, 44)));
+            b.parts.push(tagged("trim", cyl(dr + 3, dh * 0.09, vec3(tip.x, 0, dz + dh * 0.11), goldM, dr + 3, 44)));
             b.parts.push(tagged("trim", { shape: "torus", r: dr, tube: 5, at: vec3(tip.x, 0, dz), segments: 44, material: goldM }));
             b.parts.push(tagged("trim", { shape: "torus", r: dr, tube: 5, at: vec3(tip.x, 0, dz + dh), segments: 44, material: goldM }));
             b.parts.push(tagged("bulb", cyl(dr * 0.94, 8, vec3(tip.x, 0, dz + 10), WARM_GLOW_M, dr * 0.94, 32)));
@@ -1974,7 +2046,11 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const postW = clamp(R * 0.32, 70, 110);
         b.parts.push(tagged("base", box(plateW, plateW, 32, vec3(0, 0, 0), pineM)));
         b.parts.push(tagged("base", box(postW, postW, shZ + 20, vec3(0, 0, 32), pineM)));
-        b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R, z: shZ }, { r: R * 0.62, z: h }], at: vec3(0, 0, 0), segments: 48, material: warmFabricM, relief: { kind: "fluted", count: 44, depthMm: 8 } }));
+        // Wave 1b 2026-12-28 (Ravid: "the pattern on the lamp's fabric is almost like Sami 003"): 003's own
+        // cloth — its cream, lit from within, in the fine crinkle pleats (ClothPrintPattern "crinkle") he
+        // approved there — over finer, shallower gathers.
+        const crinkleM: MaterialRef = { colour: "#F4E4CE", kind: "lit", twoSided: true, pattern: { kind: "crinkle" } };
+        b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R, z: shZ }, { r: R * 0.62, z: h }], at: vec3(0, 0, 0), segments: 48, material: crinkleM, relief: { kind: "fluted", count: 72, depthMm: 4 } }));
         b.parts.push(tagged("bulb", cyl(R * 0.72, 10, vec3(0, 0, shZ + 18), WARM_GLOW_M, R * 0.72, 24)));
         b.emitters.push({ at: vec3(0, 0, shZ + shH * 0.45), radiusMm: R * 0.6, colour: ENVELOPE.bulb, strength: 1 });
         return b;
@@ -2048,9 +2124,15 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
           }
           b.parts.push(tagged("shade.outside", box(sw, sw, h - 22, vec3(0, 0, 22), glowCloth)));
         } else {
-          b.parts.push(tagged("shade.outside", cyl(R, h - 18, vec3(0, 0, 0), glowCloth, R, 40)));
-          // Thin silver top band
-          b.parts.push(tagged("trim", cyl(R + 1.5, 18, vec3(0, 0, h - 18), chromeM, R + 1.5, 40)));
+          // קאוונטר (Ravid's SRV1 note, 2026-12-27: "the thick line is at the top, and the colours look off
+          // a bit"): a THICK band crowns the column — ~6% of its height in the photo (85 mm of 1.35 m),
+          // a brushed warm-grey metal, never bright chrome — over a cloth that glows a warm cream-amber
+          // rather than near-white.
+          const bandH = Math.round(h * 0.063);
+          const warmGlow: MaterialRef = { colour: "#f4dfb4", kind: "lit" };
+          const bandM: MaterialRef = { colour: "#a39b91", kind: "metal", shine: "satin" };
+          b.parts.push(tagged("shade.outside", cyl(R, h - bandH, vec3(0, 0, 0), warmGlow, R, 40)));
+          b.parts.push(tagged("trim", cyl(R + 1.5, bandH, vec3(0, 0, h - bandH), bandM, R + 1.5, 40)));
         }
         b.emitters.push({ at: vec3(0, 0, h * 0.5), radiusMm: R * 1.4, colour: ENVELOPE.bulb, strength: 1 });
         return b;
@@ -2251,13 +2333,24 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const rx = w * 0.48;
         const ry = d * 0.88;
         b.parts.push(tagged("base", box(w * 0.55, 14, h * 0.75, vec3(0, backY + 7, mount + h * 0.12), wireM)));
-        const cols = 7;
-        const rows = 5;
+        // Wave 2 2026-12-28 (Ravid on both: "the stones are off"; one stone method for both), counted on the
+        // photos: the lattice's diamonds six round the half-cylinder and six high on the gold, eight round and
+        // seven high on the silver, and a cut crystal ball in EVERY diamond — the ones between the rows too, so
+        // the balls stand staggered, nearly touching (11 and 13 rows of them), each about 0.42 of the distance
+        // to its diagonal neighbour across (it was 7 × 5, every other diamond empty, small cloudy balls).
+        const cols = isSilver ? 8 : 6;
+        const rows = isSilver ? 7 : 6;
         const cellH = h / rows;
         const ptAt = (colF: number, rowF: number): Vec3 => {
           const a = clamp(colF / cols, 0, 1) * Math.PI;
           return vec3(Math.cos(a) * rx, backY + 14 + Math.sin(a) * ry, mount + rowF * cellH);
         };
+        const pitch = (Math.PI * (rx + ry)) / 2 / cols;
+        const ballR = 0.42 * Math.hypot(pitch / 2, cellH / 2);
+        // The balls are CLEAR glass (Wave 2 review 2026-12-28): a crystal of their own under SEE_THROUGH, drawn as
+        // physical glass in a product's own room — never the shared CRYSTAL_M, the bead every other lamp keeps.
+        const clearBallM: MaterialRef = { ...crystalMaterial(), opacity: 0.4 };
+        const ball = (at: Vec3) => b.parts.push(tagged("shade.outside", { shape: "sphere", r: ballR, at, segments: 12, material: clearBallM }));
         // Diamond wire cells + crystal ball in every diamond cell
         for (let r = 0; r < rows; r++) {
           for (let c = 0; c < cols; c++) {
@@ -2270,9 +2363,11 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
             b.parts.push(tagged("trim", rod(pBot, pRight, 2.5, wireM, 4)));
             b.parts.push(tagged("trim", rod(pTop, pLeft, 2.5, wireM, 4)));
             b.parts.push(tagged("trim", rod(pTop, pRight, 2.5, wireM, 4)));
-            b.parts.push(tagged("shade.outside", { shape: "sphere", r: Math.min(cellH * 0.34, (Math.PI * rx) / (cols * 2.6)), at: pMid, segments: 8, material: CRYSTAL_M }));
+            ball(pMid);
           }
         }
+        // …and the diamonds between them, where four cells meet (their points at the side edges are halves: none).
+        for (let r = 1; r < rows; r++) for (let c = 1; c < cols; c++) ball(ptAt(c, r));
         b.parts.push(tagged("bulb", sphere(rx * 0.25, vec3(0, backY + ry * 0.45, mount + h * 0.5), WARM_GLOW_M)));
         b.emitters.push({ at: vec3(0, backY + ry * 0.5, mount + h * 0.5), radiusMm: rx, colour: ENVELOPE.bulb, strength: 1 });
         oneShade(b, 0);
@@ -2730,4 +2825,297 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
   const top = shadePts[shadePts.length - 1];
   if (heads === 1 && !spec?.bare && top.r > 0.05) b.parts.push(tagged("finial", sphere(R * 0.07, vec3(0, 0, h + mount), look.finial)));
   return b;
+}
+
+/** A pierced Moroccan lantern hanging from `topZ`, `R` its globe's radius (34988 — Ravid's W1 notes,
+ *  2026-12-28: "the element itself doesnt have the same pattern - עיטורים", then "the pattern or the
+ *  material on the hanging thing doesnt match"). As the photograph draws it:
+ *  - the METAL is a dark antique brass, satin, never bright polished gold — it reads near-black where
+ *    unlit, pierced ALL OVER with small round holes the light comes through (dots: pale gold on the
+ *    dark ground);
+ *  - the motifs are where the holes crowd into lines of LIGHT, warm gold (an emissive so dark it does
+ *    not clip to white — the round before drew them white): a broad wave round the belly, three crests,
+ *    its swing 0.4 of the globe's height; a rosette medallion (a ring, an inner ring, a boss) in every
+ *    bay of the wave, 0.38 R across; a ring of slot-cut dashes round the dome's foot and another
+ *    round the dark rim band low on the globe;
+ *  - no glass: the bulbs' light is seen only through the holes — Ravid W1c (2026-12-28): "small hollow
+ *    dots that the light goes through". The dome, globe and bowl are PIERCED metal (pattern "pierced":
+ *    round holes cut clean through, 4 mm on a staggered 11 mm grid), each with a lit CORE just inside
+ *    it (a warm emissive lathe at 0.9 of its radius) that the holes show, and the bulb's light in the
+ *    middle. The holes glow in the core's own light (PiercedPattern.glow), so that from across the
+ *    room, where the holes are too small to draw, the body still reads as lit specks on dark bronze;
+ *  - the shape: a short beaded stem, a low onion dome, the globe 0.81 as tall as it is wide, widest
+ *    just below its middle and tucked in at its foot, a pierced bowl under it and a long turned tail. */
+function moroccanLantern(b: ItemBuild, cx: number, cy: number, topZ: number, R: number): void {
+  // Measured off the photograph: its unlit metal is near-black bronze (#3a2a12 to #4a3818); at #5a4421
+  // the room's reflections still read it as bright polished gold.
+  const metal: MaterialRef = { colour: "#3a2a12", kind: "metal", shine: "satin" };
+  const pierced: MaterialRef = { colour: "#3a2a12", kind: "metal", shine: "satin", pattern: { kind: "pierced", holeMm: 4, pitchMm: 11, glow: "#ffd380" } };
+  // The light inside, seen through the holes: pale warm gold (×2.2 it is #ffd380, the photo's lit
+  // holes, yellow-white, and the holes' own glow), never the motif's deeper gold.
+  const coreM: MaterialRef = { colour: "#76603a", kind: "emissive" };
+  /** A pierced shell and its lit core just inside it. */
+  const shell = (profile: { r: number; z: number }[], at: Vec3, segments: number) => {
+    b.parts.push(tagged("shade.outside", { shape: "lathe", profile, at, segments, material: pierced }));
+    b.parts.push(tagged("shade.inside", { shape: "lathe", profile: profile.map((q) => ({ r: q.r * 0.9, z: q.z })), at, segments: Math.round(segments / 2), material: coreM }));
+  };
+  const lightM: MaterialRef = { colour: "#6e5a2c", kind: "emissive" };
+  const hook = 50;
+  const stemH = R * 0.9;
+  const domeH = R * 0.3;
+  const globeH = R * 1.62;
+  const bowlH = R * 0.5;
+  const tailH = R * 1.05;
+  let z = topZ - hook;
+  b.parts.push(tagged("arm", cyl(4, hook, vec3(cx, cy, z), metal, 4, 6)));
+  // The turned, beaded stem
+  z -= stemH;
+  b.parts.push(tagged("finial", lathe([{ r: R * 0.24, z: 0 }, { r: R * 0.16, z: stemH * 0.12 }, { r: R * 0.13, z: stemH * 0.3 }, { r: R * 0.17, z: stemH * 0.4 }, { r: R * 0.1, z: stemH * 0.52 }, { r: R * 0.14, z: stemH * 0.62 }, { r: R * 0.08, z: stemH * 0.76 }, { r: R * 0.11, z: stemH * 0.86 }, { r: 6, z: stemH }], vec3(cx, cy, z), metal)));
+  // The low onion dome over the globe, pierced, a ring of slot dashes round its foot
+  z -= domeH;
+  shell([{ r: R * 0.64, z: 0 }, { r: R * 0.56, z: domeH * 0.4 }, { r: R * 0.38, z: domeH * 0.75 }, { r: R * 0.22, z: domeH }], vec3(cx, cy, z), 36);
+  const dashes = (n: number, rr: number, zz: number, half: number, tube: number) => {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const d = half / rr;
+      b.parts.push(tagged("trim", tube3([vec3(cx + rr * Math.cos(a - d), cy + rr * Math.sin(a - d), zz), vec3(cx + rr * Math.cos(a + d), cy + rr * Math.sin(a + d), zz)], tube, lightM)));
+    }
+  };
+  dashes(24, R * 0.6 + 2, z + domeH * 0.18, R * 0.035, 3);
+  // The globe
+  z -= globeH;
+  const gz = z;
+  const GLOBE: [number, number][] = [[0, 0.58], [0.08, 0.78], [0.2, 0.92], [0.4, 1], [0.6, 0.98], [0.78, 0.86], [0.92, 0.72], [1, 0.64]];
+  shell(GLOBE.map(([t, r]) => ({ r: R * r, z: globeH * t })), vec3(cx, cy, gz), 44);
+  const rAt = (zz: number) => {
+    const t = clamp(zz / globeH, 0, 1);
+    for (let i = 1; i < GLOBE.length; i++) {
+      if (t <= GLOBE[i][0]) {
+        const u = (t - GLOBE[i - 1][0]) / (GLOBE[i][0] - GLOBE[i - 1][0]);
+        return R * (GLOBE[i - 1][1] + (GLOBE[i][1] - GLOBE[i - 1][1]) * u);
+      }
+    }
+    return R * GLOBE[GLOBE.length - 1][1];
+  };
+  // The wave of light round the belly: three crests, a broad band
+  const waves = 3;
+  const amp = globeH * 0.2;
+  const zc = globeH * 0.52;
+  const N = 120;
+  const wave: Vec3[] = [];
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    const zz = zc + amp * Math.sin(a * waves);
+    const rr = rAt(zz) + 3;
+    wave.push(vec3(cx + rr * Math.cos(a), cy + rr * Math.sin(a), gz + zz));
+  }
+  b.parts.push(tagged("trim", tube(wave, Math.max(4, R * 0.04), vec3(0, 0, 0), lightM, { closed: true, radialSegments: 6, tubularSegments: N })));
+  // A rosette medallion in every bay of the wave: over each trough, under each crest
+  const medR = R * 0.19;
+  for (let k = 0; k < waves * 2; k++) {
+    const a = ((k + 0.5) / waves) * Math.PI;
+    const crest = Math.sin(a * waves) > 0;
+    const zz = crest ? zc + amp - medR * 1.6 : zc - amp + medR * 1.6;
+    const rr = rAt(zz) + 2;
+    const at = vec3(cx + rr * Math.cos(a), cy + rr * Math.sin(a), gz + zz);
+    const face = { rotDeg: (a * 180) / Math.PI + 90, tiltDeg: 90 };
+    b.parts.push(tagged("trim", { shape: "torus", r: medR, tube: 3, at, segments: 20, ...face, material: lightM }));
+    b.parts.push(tagged("trim", { shape: "torus", r: medR * 0.5, tube: 2.2, at, segments: 14, ...face, material: lightM }));
+    b.parts.push(tagged("trim", sphere(medR * 0.18, at, lightM)));
+  }
+  // The dark rim band low on the globe, a ring of slot dashes round it
+  const bandZ = globeH * 0.1;
+  b.parts.push(tagged("trim", { shape: "torus", r: rAt(bandZ) + 1, tube: globeH * 0.045, at: vec3(cx, cy, gz + bandZ), segments: 44, material: metal }));
+  dashes(28, rAt(bandZ) + globeH * 0.045, gz + bandZ, R * 0.04, 3.5);
+  // The pierced bowl under it, and the long turned tail
+  z -= bowlH;
+  shell([{ r: R * 0.14, z: 0 }, { r: R * 0.36, z: bowlH * 0.35 }, { r: R * 0.48, z: bowlH * 0.75 }, { r: R * 0.56, z: bowlH }], vec3(cx, cy, z), 32);
+  z -= tailH;
+  b.parts.push(tagged("finial", lathe([{ r: 3, z: 0 }, { r: R * 0.07, z: tailH * 0.18 }, { r: R * 0.12, z: tailH * 0.32 }, { r: R * 0.07, z: tailH * 0.46 }, { r: R * 0.13, z: tailH * 0.62 }, { r: R * 0.09, z: tailH * 0.78 }, { r: R * 0.16, z: tailH }], vec3(cx, cy, z), metal)));
+  b.emitters.push({ at: vec3(cx, cy, gz + globeH * 0.5), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.1 });
+}
+
+/** A short straight run of light (a slot dash) from `pts[0]` to `pts[1]`. */
+const tube3 = (pts: Vec3[], r: number, m: MaterialRef): Part => tube(pts, r, vec3(0, 0, 0), m, { radialSegments: 5, tubularSegments: 2 });
+
+/** 15742 פנס רחוב טוסקני's post (Ravid's W1 note, 2026-12-28: "it is ok - just need to be more exact on
+ *  the body"), as the photograph draws it from the floor up: a wide THIN square floor plate, a short
+ *  square socket (the plate is the plan's foot, plinthW), a thick fluted lower column between turned collars to about a third of the height, a
+ *  slim upper post with a collar at its middle, two black street signs crossed on it under the lanterns,
+ *  and the turned cap the arms leave from (capZ = 0.8 h, the lanterns and arms as before). */
+function tuscanPostBody(b: ItemBuild, h: number, plate: number, postM: MaterialRef): void {
+  b.parts.push(tagged("base", box(plate, plate, 26, vec3(0, 0, 0), postM)));
+  b.parts.push(tagged("base", box(150, 150, 70, vec3(0, 0, 26), postM)));
+  const lowTop = h * 0.34;
+  // The thick fluted lower column between its turned collars
+  b.parts.push(tagged("base", lathe([{ r: 62, z: 96 }, { r: 70, z: 112 }, { r: 52, z: 132 }, { r: 50, z: 150 }], vec3(0, 0, 0), postM)));
+  b.parts.push(tagged("base", { shape: "lathe", profile: [{ r: 50, z: 150 }, { r: 46, z: lowTop - 40 }], at: vec3(0, 0, 0), segments: 24, material: postM, relief: { kind: "fluted", count: 12, depthMm: 5 } }));
+  b.parts.push(tagged("base", lathe([{ r: 46, z: lowTop - 40 }, { r: 58, z: lowTop - 22 }, { r: 40, z: lowTop }, { r: 30, z: lowTop + 20 }], vec3(0, 0, 0), postM)));
+  // The slim upper post, a collar at its middle, a turned cap under the arms
+  b.parts.push(tagged("base", cyl(30, h * 0.76 - lowTop - 20, vec3(0, 0, lowTop + 20), postM, 26, 16)));
+  b.parts.push(tagged("base", lathe([{ r: 30, z: 0 }, { r: 42, z: 16 }, { r: 30, z: 32 }], vec3(0, 0, h * 0.5), postM)));
+  b.parts.push(tagged("base", lathe([{ r: 26, z: h * 0.76 }, { r: 44, z: h * 0.79 }, { r: 30, z: h * 0.81 }, { r: 22, z: h * 0.82 }], vec3(0, 0, 0), postM)));
+  // Two street signs crossed on the post: black plates with a thin white rule along each long edge
+  const signZ = h * 0.66;
+  const whiteM: MaterialRef = { colour: "#f2f0ec", kind: "matte" };
+  for (const along of ["x", "y"] as const) {
+    const z = along === "x" ? signZ : signZ - 120;
+    const [sw, sd] = along === "x" ? [420, 10] : [10, 420];
+    const [ox, oy] = along === "x" ? [sw / 2 - 10, 0] : [0, sd / 2 - 10];
+    b.parts.push(tagged("base", box(sw, sd, 100, vec3(ox, oy, z), postM)));
+    for (const ez of [z + 10, z + 86]) b.parts.push(tagged("base", box(along === "x" ? sw - 24 : sd + 2, along === "x" ? sd + 2 : sd - 24, 4, vec3(ox, oy, ez), whiteM)));
+  }
+}
+
+/** 15742's lantern (Ravid's W1b note, 2026-12-28: "just the hanging thing"), standing on its arm's end or
+ *  the post's top as the photograph shows the three: a short socket and a small round cup; a ROUND
+ *  glass body (never the carriage lantern's hexagon), an inverted urn widest just under its roof, held
+ *  by eight thin black ribs between two collars; a wide, shallow, flared black hat that overhangs the
+ *  glass all round; a tall slender spike on top. No drop under it: it sits on the arm. `r` and `h` are
+ *  the carriage lantern's, and the glass is as wide (0.94 r), so the plan's heads stand as they were. */
+function tuscanLantern(b: ItemBuild, cx: number, cy: number, baseZ: number, r: number, h: number, frameM: MaterialRef, glassM: MaterialRef): void {
+  const neckH = h * 0.06;
+  const cupH = h * 0.07;
+  const bodyH = h * 0.46;
+  const roofH = h * 0.17;
+  const spireH = h * 0.22;
+  const cupZ = baseZ + neckH;
+  const bodyZ = cupZ + cupH;
+  const roofZ = bodyZ + bodyH;
+  b.parts.push(tagged("finial", cyl(r * 0.16, neckH, vec3(cx, cy, baseZ), frameM, r * 0.14, 14)));
+  b.parts.push(tagged("base", lathe([{ r: r * 0.18, z: 0 }, { r: r * 0.46, z: cupH * 0.6 }, { r: r * 0.6, z: cupH }], vec3(cx, cy, cupZ), frameM)));
+  const GLASS: [number, number][] = [[0, 0.6], [0.3, 0.76], [0.65, 0.9], [0.86, 0.94], [1, 0.88]];
+  b.parts.push(tagged("shade.outside", { shape: "lathe", profile: GLASS.map(([t, q]) => ({ r: r * q, z: bodyH * t })), at: vec3(cx, cy, bodyZ), segments: 32, material: glassM }));
+  const wire = Math.max(3, r * 0.035);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    b.parts.push(tagged("trim", tube(GLASS.map(([t, q]) => vec3(cx + (r * q + wire * 0.5) * Math.cos(a), cy + (r * q + wire * 0.5) * Math.sin(a), bodyZ + bodyH * t)), wire, vec3(0, 0, 0), frameM, { radialSegments: 5, tubularSegments: 10 })));
+  }
+  b.parts.push(tagged("trim", { shape: "torus", r: r * 0.6, tube: wire * 1.3, at: vec3(cx, cy, bodyZ), segments: 28, material: frameM }));
+  b.parts.push(tagged("trim", { shape: "torus", r: r * 0.89, tube: wire * 1.4, at: vec3(cx, cy, roofZ), segments: 32, material: frameM }));
+  b.parts.push(tagged("bulb", sphere(r * 0.22, vec3(cx, cy, bodyZ + bodyH * 0.45), WARM_GLOW_M)));
+  b.emitters.push({ at: vec3(cx, cy, bodyZ + bodyH * 0.45), radiusMm: r * 0.8, colour: ENVELOPE.bulb, strength: 0.9 });
+  // The wide flared hat: a turned-down brim past the glass, a shallow dome over it
+  b.parts.push(tagged("base", lathe([{ r: r * 1.12, z: -roofH * 0.12 }, { r: r * 1.16, z: 0 }, { r: r * 1.08, z: roofH * 0.18 }, { r: r * 0.8, z: roofH * 0.45 }, { r: r * 0.45, z: roofH * 0.8 }, { r: r * 0.2, z: roofH }], vec3(cx, cy, roofZ), frameM)));
+  // The tall slender spike, a small knob at its foot
+  b.parts.push(tagged("finial", lathe([{ r: r * 0.2, z: 0 }, { r: r * 0.13, z: spireH * 0.1 }, { r: r * 0.12, z: spireH * 0.2 }, { r: r * 0.06, z: spireH * 0.3 }, { r: r * 0.05, z: spireH * 0.6 }, { r: 1, z: spireH }], vec3(cx, cy, roofZ + roofH), frameM)));
+}
+
+/** The laser-cut scroll plate of 15563 (פיליפ סטארק חיתוך לייזר, zebra), traced from the photo at the
+ *  lamp's 900 mm: (out from the rod's axis, height), mm — the outer edge from the foot up over the
+ *  top volute, then the inner edge back down beside the rod. */
+const ZEBRA_FIN: [number, number][] = [
+  [21, 77], [31, 106], [39, 135], [44, 164], [48, 193], [52, 217], [69, 236], [58, 252], [55, 274], [69, 294], [73, 313], [67, 332], [73, 351], [62, 371], [54, 390], [64, 404], [81, 414], [100, 422], [114, 438], [117, 457], [112, 474], [96, 484], [77, 488], [58, 483], [39, 474], [21, 460],
+  [15, 433], [20, 395], [25, 356], [29, 318], [26, 279], [22, 241], [24, 202], [22, 164], [18, 125], [15, 91],
+];
+
+/** 15563 פיליפ סטארק חיתוך לייזר (zebra). Wave 2 2026-12-28 (Ravid: "the body and the lamp pattern and
+ *  shape is off"), measured from the photo: a thin square mirror plate; a slim chrome rod; either side of
+ *  it a FLAT laser-cut chrome plate — a narrow S-strip with a rolled volute at its top (an eye cut through
+ *  it), little hooks down its outer edge, tapering into a collar at the rod's foot — the two mirror
+ *  images in one plane; collars where they meet the rod. The shade a TAPERED drum (top 0.83 of the
+ *  bottom) printed with WAVY black-and-white zebra stripes — 18 black bands, each one S-wave over the
+ *  height — between wide chrome bands top and bottom. */
+function zebraScrollLamp(b: ItemBuild, h: number, R: number, chromeM: MaterialRef): void {
+  const k = h / 900;
+  const shZ = h * 0.652;
+  const shH = h - shZ;
+  const topR = R * 0.83;
+  const plate = Math.min(R * 1.2, 255 * k);
+  b.parts.push(tagged("base", { shape: "box", w: plate, d: plate, h: 22 * k, at: vec3(0, 0, 0), bevelMm: 3, material: chromeM }));
+  b.parts.push(tagged("base", cyl(7 * k, shZ + 20 - 22 * k, vec3(0, 0, 22 * k), chromeM, 7 * k, 12)));
+  for (const [z, r, hh] of [[62, 22, 30], [433, 22, 30]] as const) b.parts.push(tagged("base", cyl(r * k, hh * k, vec3(0, 0, z * k), chromeM, r * k, 20)));
+  // The two flat scroll plates, mirror images either side of the rod
+  const ss = ZEBRA_FIN.map(([s]) => s * k);
+  const zs = ZEBRA_FIN.map(([, z]) => z * k);
+  const sMin = Math.min(...ss);
+  const sMax = Math.max(...ss);
+  const zMin = Math.min(...zs);
+  const zMax = Math.max(...zs);
+  const mid = (sMin + sMax) / 2;
+  const zMid = (zMin + zMax) / 2;
+  for (const sx of [-1, 1]) {
+    const face = ZEBRA_FIN.map(([s, z]) => ({ x: sx * (s * k - mid), y: -(z * k - zMid) }));
+    const eye = Array.from({ length: 14 }, (_, i) => {
+      const a = (i / 14) * Math.PI * 2;
+      return { x: sx * (96 * k - mid) + Math.cos(a) * 11 * k, y: -(452 * k - zMid) + Math.sin(a) * 11 * k };
+    });
+    b.parts.push(tagged("base", { shape: "panel", face: [{ outline: sx < 0 ? face.reverse() : face }], holes: [{ outline: sx < 0 ? eye.reverse() : eye }], widthMm: sMax - sMin, faceHeightMm: zMax - zMin, thicknessMm: 5, bendDeg: 0, at: vec3(sx * mid, 0, zMin), material: chromeM }));
+  }
+  // The tapered drum: white cloth inside, black wavy stripes laid on it, chrome bands top and bottom
+  const rAt = (z: number) => R + (topR - R) * ((z - shZ) / shH);
+  b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R, z: shZ }, { r: topR, z: h }], at: vec3(0, 0, 0), segments: 64, material: { ...clothMaterial("#f4f2ee"), twoSided: true } }));
+  const stripeM: MaterialRef = { colour: "#18181a", kind: "fabric", twoSided: true };
+  const nStripes = 18;
+  const rows = 18;
+  const bandH = 19 * k;
+  for (let i = 0; i < nStripes; i++) {
+    const grid: Vec3[][] = [];
+    for (let j = 0; j <= rows; j++) {
+      const z = shZ + bandH + ((shH - 2 * bandH) * j) / rows;
+      const t = (z - shZ) / shH;
+      const r = rAt(z) + 1.5;
+      const pitch = (Math.PI * 2) / nStripes;
+      const centre = i * pitch + (Math.sin(t * Math.PI * 2 + 0.6) * 16 * k) / r;
+      const half = pitch * 0.27;
+      grid.push([-1, -0.5, 0, 0.5, 1].map((u) => vec3(Math.cos(centre + u * half) * r, Math.sin(centre + u * half) * r, z - shZ)));
+    }
+    b.parts.push(tagged("shade.outside", { shape: "sheet", rows: grid, at: vec3(0, 0, shZ), material: stripeM }));
+  }
+  b.parts.push(tagged("trim", cyl(R + 2, bandH, vec3(0, 0, shZ), chromeM, R + 2 + (topR - R) * (bandH / shH), 64)));
+  b.parts.push(tagged("trim", cyl(topR + 2 - (topR - R) * (bandH / shH), bandH, vec3(0, 0, h - bandH), chromeM, topR + 2, 64)));
+  b.parts.push(tagged("bulb", cyl(R * 0.7, 10, vec3(0, 0, shZ + 18), WARM_GLOW_M, R * 0.7, 24)));
+  b.emitters.push({ at: vec3(0, 0, shZ + shH * 0.45), radiusMm: R * 0.6, colour: ENVELOPE.bulb, strength: 1 });
+}
+
+/** A shade of SMOCKED PLEATS (LampSpec.shadeKind "smocked-pleats"; the ברברה table lamp 16917, wave 2
+ *  2026-12-28 — Ravid: "the lamp doesnt match the pattern"): vertical pleats, ~7 cm apart, pinched in
+ *  pairs — each pleat leans toward one neighbour, meets it, and swings over to meet the other — so the
+ *  crests draw long V's and diamonds down the shade, pinched at the bottom, the middle and the top, as the
+ *  photo's are. Built as a pressed SHEET over the shade's own profile `pts` (absolute r, z; about `at`),
+ *  `rs` its radius; the plain inside, when the shade has one, just inside the folds. */
+function smockedPleatShade(pts: readonly { r: number; z: number }[], at: Vec3, rs: number, material: MaterialRef, inside?: MaterialRef): Part[] {
+  const z0 = pts[0].z;
+  const z1 = pts[pts.length - 1].z;
+  const rAt = (z: number) => {
+    for (let i = 1; i < pts.length; i++) {
+      if (z <= pts[i].z || i === pts.length - 1) {
+        const dz = pts[i].z - pts[i - 1].z;
+        const t = dz > 1e-6 ? Math.min(1, Math.max(0, (z - pts[i - 1].z) / dz)) : 0;
+        return pts[i - 1].r + (pts[i].r - pts[i - 1].r) * t;
+      }
+    }
+    return pts[0].r;
+  };
+  const nP = 2 * Math.round(Math.min(36, Math.max(20, (2 * Math.PI * rs) / 68)) / 2);
+  const depth = Math.min(10, Math.max(4, rs * 0.03));
+  const cols = nP * 8;
+  const nRows = 48;
+  const rows: Vec3[][] = [];
+  for (let j = 0; j <= nRows; j++) {
+    const t = j / nRows;
+    const z = z0 + (z1 - z0) * t;
+    const r = rAt(z);
+    const swing = 0.5 * Math.cos(2 * Math.PI * t);
+    // the hem and the top edge stay round (no relief in their last 2 %)
+    const fade = Math.min(1, t / 0.02, (1 - t) / 0.02);
+    const row: Vec3[] = [];
+    for (let c = 0; c <= cols; c++) {
+      const phi = ((c % cols) / cols) * Math.PI * 2;
+      const u = (phi / (Math.PI * 2)) * nP;
+      let crest = 0;
+      for (let i = Math.floor(u) - 1; i <= Math.floor(u) + 2; i++) {
+        const line = i + (((i % 2) + 2) % 2 === 0 ? swing : -swing);
+        const dd = Math.abs(u - line);
+        if (dd < 0.5) crest = Math.max(crest, Math.cos(Math.PI * dd) ** 2);
+      }
+      const rr = r + depth * (crest - 0.5) * fade;
+      row.push(vec3(at.x + Math.cos(phi) * rr, at.y + Math.sin(phi) * rr, z - z0));
+    }
+    rows.push(row);
+  }
+  // `at` is the shade's FOOT (the stem pass lifts a part by its at.z — ./part-sizes.ts bottomOf), the rows above it.
+  const out: Part[] = [{ shape: "sheet", rows, at: vec3(0, 0, at.z + z0), material: { ...material, twoSided: true }, piece: "shade.outside" }];
+  if (inside) out.push({ shape: "lathe", profile: pts.map((p) => ({ r: Math.max(2, p.r - depth * 0.6), z: p.z })), at, segments: 48, material: inside, piece: "shade.inside" });
+  return out;
 }

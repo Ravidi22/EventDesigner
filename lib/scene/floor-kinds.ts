@@ -1465,6 +1465,55 @@ function alongSeg(a: Point, b: Point, w: number, h: number, z: number, material:
   return box(L + extend, w, h, vec3((a.x + b.x) / 2, (a.y + b.y) / 2, z), material, (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI);
 }
 
+/** A hired pergola row's connectors (categoryFields.connectors, a hex colour): the sleeves that join
+ *  each post to the beams over it — Sami's פרגולה להשכרה, whose wooden posts and beams meet in WHITE
+ *  connectors (Ravid's SRV1 note, 2026-12-27: "the ends have white connectors"). Absent = none: the
+ *  bare post-and-beam pergola every other row, and every venue's own, has always been. */
+export const PERGOLA_CONNECTOR_FIELD = "connectors";
+function connectorColourOf(product: Pick<Product, "categoryFields"> | undefined): string | undefined {
+  const v = product?.categoryFields?.[PERGOLA_CONNECTOR_FIELD];
+  return typeof v === "string" ? hexOf(v) : undefined;
+}
+
+/** How a connector sits round the wood, from the photo: a wall `CONNECTOR_WALL_MM` thick; a sleeve
+ *  down the post 1.8 posts below the beam; an arm along each beam reaching 2.5 posts from the post. */
+const CONNECTOR_WALL_MM = 6;
+const CONNECTOR_DROP_POSTS = 1.8;
+const CONNECTOR_REACH_POSTS = 2.5;
+/** The post's sleeve stands this much over the beams' sleeves, so their tops never z-fight. */
+const CONNECTOR_CAP_MM = 3;
+
+/** A connector at every post: a sleeve over the post's top, from a hair over the beams' sleeves down past
+ *  their bottom, and a sleeve over each beam the post carries, out along the beam from inside the post's
+ *  sleeve (both ways for a post along a side, under one running beam). No two faces share a plane. */
+function pergolaConnectors(g: NonNullable<ReturnType<typeof pergolaGeometry>>, beamW: number, beamH: number, beamTop: number, material: MaterialRef): Part[] {
+  const P = g.postMm;
+  const t = CONNECTOR_WALL_MM;
+  const reach = P * CONNECTOR_REACH_POSTS;
+  const sleeveH = beamH + P * CONNECTOR_DROP_POSTS;
+  const out: Part[] = [];
+  const ring = g.ring;
+  for (const post of g.posts) {
+    out.push(box(P + 2 * t, P + 2 * t, sleeveH + t + CONNECTOR_CAP_MM, vec3(post.at.x, post.at.y, beamTop - sleeveH), material, post.deg));
+    ring.forEach((a, i) => {
+      const c = ring[(i + 1) % ring.length];
+      const L = Math.hypot(c.x - a.x, c.y - a.y);
+      if (L < 1) return;
+      const ux = (c.x - a.x) / L;
+      const uy = (c.y - a.y) / L;
+      // The post along this beam (s) and off it (n): only a post the beam passes over carries it.
+      const s = (post.at.x - a.x) * ux + (post.at.y - a.y) * uy;
+      const n = Math.abs((post.at.x - a.x) * uy - (post.at.y - a.y) * ux);
+      if (n > P / 2 + 1 || s < -P || s > L + P) return;
+      const from = Math.max(s - reach, -P / 2);
+      const to = Math.min(s + reach, L + P / 2);
+      const mid = (from + to) / 2;
+      out.push(box(to - from, beamW + 2 * t, beamH + 2 * t, vec3(a.x + ux * mid, a.y + uy * mid, beamTop - beamH - t), material, (Math.atan2(uy, ux) * 180) / Math.PI));
+    });
+  }
+  return out;
+}
+
 /** A pergola — the venue's own (ctx.pergola, envelope.ts featureBodies) or a hired row (its post
  *  from categoryFields.postMm, its roof its drawing style) — from the geometry the plan draws: a
  *  square post at every post of pergolaGeometry, from the floor to the beams; a beam along every
@@ -1487,6 +1536,8 @@ export function pergolaBody(ctx: ItemContext): ItemBuild {
   const beamBottom = beamTop - beamH;
   for (const post of g.posts) b.parts.push(box(P, P, beamTop, vec3(post.at.x, post.at.y, 0), wood, post.deg));
   const ring = g.ring;
+  const joint = connectorColourOf(ctx.product);
+  if (joint) b.parts.push(...pergolaConnectors(g, beamW, beamH, beamTop, matte(joint)));
   ring.forEach((a, i) => {
     const part = alongSeg(a, ring[(i + 1) % ring.length], beamW, beamH, beamBottom, wood, beamW * 0.5);
     if (part) b.parts.push(part);
