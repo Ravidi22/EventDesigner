@@ -3,9 +3,9 @@
 //
 // Every surface that draws an arrangement — the studio canvas, the rail's drag image, the catalog
 // card, the appearance editor, the printed map — asks here, with the footprint it is drawing at and
-// the shade it is drawing in, and gets the SAME object back for the same row, size and shade. That
-// identity is what lets the drawing memoise (ItemSymbol compares its props by identity) and the
-// layout run once per arrangement rather than once per table.
+// the shade it is drawing in, and gets the SAME object back for the same row, size and shade (and
+// outline, where the flowers follow it). That identity is what lets the drawing memoise (ItemSymbol
+// compares its props by identity) and the layout run once per arrangement, not once per table.
 //
 // What the spec is made of: the row's flower lines, each read to a kind by the kind it carries or
 // by its name (lib/catalog/flower-kinds.ts); its form — the appearance editor's choice, else by its
@@ -117,11 +117,24 @@ export function faceFlowerSpecOf(product: Product, key: string, pieces: readonly
   return spec;
 }
 
+/** A footprint's outlines as a cache key, to the millimetre — as its box is keyed. Only what the
+ *  flowers follow: the points, the bends, and whether it is lines only. */
+function outlineKey(footprint: Footprint): string {
+  const mm = (p: { x: number; y: number }) => `${Math.round(p.x)},${Math.round(p.y)}`;
+  return footprintOutlines(footprint)
+    .map((o) => `${o.open ? "lines" : "area"} ${o.outline.map((p, i) => {
+      const c = o.edgeCurves?.[i];
+      return c ? `${mm(p)}~${mm(c.c1)}~${mm(c.c2)}` : mm(p);
+    }).join(" ")}`)
+    .join(";");
+}
+
 const specs = new WeakMap<Product, Map<string, FlowerDrawSpec>>();
 
 /**
  * The spec an arrangement is drawn from, at this footprint, in this shade. One object per
- * (row, size, shade), kept for the row's lifetime.
+ * (row, size, shade), kept for the row's lifetime — and per OUTLINE where the flowers follow it
+ * (EVE-211): two shapes in one box are two arrangements. Any other form reads the box alone.
  *
  * `shade` is the colour the caller resolved for the placement — its variant's swatch, else the
  * row's fill — the same `tone` every ItemSymbol gets. A stem product's shade is its own colour.
@@ -130,7 +143,13 @@ export function flowerDrawSpecOf(product: Product, footprint: Footprint, shade?:
   const b = footprintBounds(footprint);
   const w = Math.round(b.w);
   const h = Math.round(b.h);
-  const key = `${w}|${h}|${shade ?? ""}`;
+  const stem = isStemCategory(product.category);
+  // A STRUCTURED row (lib/catalog/flower-structure.ts) is its stems, whatever its footprint or form.
+  const structure = stem ? undefined : product.appearance?.arrangement?.structure;
+  // Anything but a plain circle, ellipse or rectangle: the flowers follow the shape as drawn — and a
+  // plain one too when its form says so (picked, or a box too long for a round form).
+  const shaped = !stem && !structure && (followsShape(footprint) || flowerFormOf(product, w, h) === "shape");
+  const key = `${w}|${h}|${shade ?? ""}${shaped ? `|${outlineKey(footprint)}` : ""}`;
   let byKey = specs.get(product);
   if (!byKey) {
     byKey = new Map();
@@ -139,12 +158,6 @@ export function flowerDrawSpecOf(product: Product, footprint: Footprint, shade?:
   const hit = byKey.get(key);
   if (hit) return hit;
   const lines = drawLinesOf(product);
-  const stem = isStemCategory(product.category);
-  // A STRUCTURED row (lib/catalog/flower-structure.ts) is its stems, whatever its footprint or form.
-  const structure = stem ? undefined : product.appearance?.arrangement?.structure;
-  // Anything but a plain circle, ellipse or rectangle: the flowers follow the shape as drawn — and a
-  // plain one too when its form says so (picked, or a box too long for a round form).
-  const shaped = !stem && !structure && (followsShape(footprint) || flowerFormOf(product, w, h) === "shape");
   const spec: FlowerDrawSpec = {
     form: shaped ? "shape" : flowerFormOf(product, w, h),
     w,
