@@ -45,7 +45,7 @@ import { daysUntilLabel, rowDateLabel } from "./view-utils";
 // screen faded three icon buttons in on hover, which said nothing at all on the tablet this app is
 // meant to be usable from and had nowhere to put a fourth. See the note at the top of menu.tsx.
 /** The row's card — shared with RunwayRowSkeleton so the two cannot drift (spec 2026-11-29 §3.2). */
-export const RUNWAY_ROW_FRAME = "rounded-md border border-border bg-surface px-4 py-3.5";
+export const RUNWAY_ROW_FRAME = "rounded-lg card px-4 py-3.5";
 
 export function RunwayRowCard({
   row,
@@ -171,7 +171,7 @@ export function RunwayRowCard({
                 type="button"
                 onClick={() => onAction(row.action!.target)}
                 disabled={busy}
-                className="ms-auto inline-flex shrink-0 items-center gap-1 rounded-sm bg-surface px-2.5 py-1 text-[12px] font-bold text-alert-ink transition-colors hover:bg-canvas disabled:opacity-50"
+                className="ms-auto inline-flex shrink-0 items-center gap-1 rounded-pill bg-alert-tint px-3 py-1 text-[12px] font-bold text-alert-ink transition-opacity hover:opacity-80 disabled:opacity-50"
               >
                 {row.action.label}
                 <ArrowLeft className="h-3.5 w-3.5" strokeWidth={2.25} aria-hidden />
@@ -192,7 +192,7 @@ export function RunwayRowCard({
  *  a black-and-white print and a colour-blind reader alike. `children` is the band's one button. */
 function AlertBand({ text, children }: { text: string; children?: React.ReactNode }) {
   return (
-    <div className="mt-3 flex items-center gap-2 rounded-sm bg-alert-tint px-3 py-1.5 text-[13px] leading-snug font-semibold text-alert-ink">
+    <div className="mt-3 flex items-center gap-2 border-t border-border-soft pt-3 text-[13px] leading-snug font-semibold text-alert-ink">
       <TriangleAlert className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden />
       <p className="min-w-0 py-0.5">{text}</p>
       {children}

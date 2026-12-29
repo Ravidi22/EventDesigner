@@ -32,7 +32,7 @@ export const MarketProductCard = memo(function MarketProductCard({
 }) {
   const { product, wholesalePrice, supplier, inCatalog } = item;
   return (
-    <div className="flex flex-col rounded-md border border-border bg-surface p-2 text-right" data-market-card>
+    <div className="flex flex-col rounded-lg card p-2 text-right" data-market-card>
       <div className="aspect-[4/3] overflow-hidden rounded-sm border border-inset-border">
         <ProductImage product={product} />
       </div>

@@ -15,12 +15,14 @@ export interface BusinessSettings {
   email: string;
   /** Instagram handle, without the @ — printed on the quote's letterhead. */
   instagram: string;
+  /** Written ALONE, by saveLetterheadImage (EVE-173): saveSettings never writes it. */
   logoUrl?: string;
   vatRate: number; // 0.18 = 18%
   /** Catalog prices and a quote's typed price already include VAT (the quote shows the VAT inside
    *  the total), or exclude it (the quote adds it on top). */
   pricesIncludeVat: boolean;
-  /** The studio's signature, uploaded — printed over the studio's line on the quote. */
+  /** The studio's signature, uploaded — printed over the studio's line on the quote. Written alone,
+   *  like the logo (saveLetterheadImage). */
   signatureUrl?: string;
   /** בס״ד at the top of every quote page. */
   showBsd: boolean;
@@ -41,6 +43,12 @@ export interface BusinessSettings {
    *  (saveDocStyle) — saveSettings never writes it, so the letterhead form cannot reset it. */
   docStyle: DocStyleSetting;
 }
+
+/** The letterhead's two pictures, each saved on its own (lib/settings/actions.ts saveLetterheadImage). */
+export type LetterheadImage = "logo" | "signature";
+
+/** The settings field each picture lives in. */
+export const LETTERHEAD_IMAGE_FIELD = { logo: "logoUrl", signature: "signatureUrl" } as const satisfies Record<LetterheadImage, keyof BusinessSettings>;
 
 /**
  * Shown as the terms field's PLACEHOLDER, never written into the row.

@@ -37,7 +37,11 @@ export function ShopAvatar({ supplier, className = "" }: { supplier: MarketSuppl
       className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-surface bg-accent-tint shadow-lifted ${className}`}
     >
       {supplier.logoUrl ? (
-        <FadeImg src={supplier.logoUrl} alt="" className="h-full w-full object-cover" fallback={<ShopInitial supplier={supplier} />} />
+        // A logo is drawn for a light page (dark ink on a clear ground vanished in the dark): it sits
+        // on paper in both themes.
+        <span className="paper block h-full w-full bg-surface">
+          <FadeImg src={supplier.logoUrl} alt="" className="h-full w-full object-cover" fallback={<ShopInitial supplier={supplier} />} />
+        </span>
       ) : (
         <ShopInitial supplier={supplier} />
       )}

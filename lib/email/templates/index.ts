@@ -8,7 +8,9 @@ export { changeEmailEmail } from "./change-email";
 export { emailChangedEmail } from "./email-changed";
 export { accessRequestedEmail } from "./access-requested";
 export { accessApprovedEmail } from "./access-approved";
+export { helpMessageEmail } from "./help-message";
 export { notificationEmail } from "./notification";
 export { venueInvitationEmail } from "./venue-invitation";
+export { signInCodeEmail } from "./sign-in-code";
 export type { RenderedEmail } from "./layout";
 

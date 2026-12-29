@@ -23,7 +23,7 @@
 import type { Footprint } from "@/lib/studio/footprint";
 import { footprintOutlines } from "@/lib/studio/footprint";
 import type { Point } from "@/lib/studio/hall";
-import type { MapAppearance, Product } from "@/lib/catalog/types";
+import { bulbKindOf, type MapAppearance, type Product } from "@/lib/catalog/types";
 import { resolve, type Resolved } from "@/lib/studio/catalog-resolver";
 import { isSettingPiece } from "@/lib/catalog/categories";
 import { hasChosenPieceDesign } from "@/lib/catalog/piece-look";
@@ -53,8 +53,8 @@ import { FALL_DROP_MM, flowerBuild, type VesselInside } from "./flowers";
 import { shapedFlowersBody } from "./flower-cover";
 import { applyTransform, compose, turn } from "./frame";
 import { turnSweep } from "./sweep";
-import { ENVELOPE, clothMaterial, emissiveMaterial, glassMaterial, glossMaterial, materialRefOf, metalMaterial } from "./materials";
-import type { Material } from "@/lib/catalog/material";
+import { ENVELOPE, type GlassRole, clothMaterial, emissiveMaterial, glassKindOf, glassMaterial, glossMaterial, materialRefOf, metalMaterial } from "./materials";
+import { isMaterial, type Material } from "@/lib/catalog/material";
 import { armLevels, candleLook, type CandleLook, type CandleSpec } from "@/lib/catalog/candles";
 import { fireLayout } from "@/lib/catalog/fire";
 import { chairDesignKey, chairDesignOf, cushionOf, type ChairCushion, type ChairDesign } from "@/lib/catalog/chair";
@@ -100,8 +100,8 @@ import { cleanSizes } from "@/lib/catalog/part-sizes";
 import { cleanCustomStones, type CustomStone, type Strand } from "@/lib/catalog/stones";
 import { dropPlaces } from "@/lib/catalog/strand-layout";
 import { strungWithin, type StrandLay } from "./stone-parts";
-import { chairPatternOf, resolveIn, statedFinish, type Finish } from "@/lib/catalog/finish";
-import { ROOT, cleanAddedParts, type PartKey } from "@/lib/catalog/part-registry";
+import { chairPatternOf, resolveFinish, resolveIn, statedFinish, type Finish } from "@/lib/catalog/finish";
+import { ROOT, cleanAddedParts, parentOf, partsOf, type PartKey } from "@/lib/catalog/part-registry";
 import { FINIAL_PRESET, turnedProfileOf } from "@/lib/catalog/part-forms";
 import { partBox } from "@/lib/build-sheet/solids";
 import { finishFieldsOf, isUnconverted, ROOT_MATERIAL_ELSEWHERE } from "@/lib/catalog/part-fields";
@@ -153,7 +153,7 @@ const GLASS = glassMaterial();
 
 /** A candelabrum's arms: the metal where it has a colour; faint and clear where it is crystal or
  *  white, or they would be the only thing you see of it (item-symbol.tsx:346 armLine). */
-const armMaterial = (tone: string, material?: Material): MaterialRef => (material ? materialRefOf(material, tone) : pale(tone) ? { colour: "#d6d2dd", kind: "glass", opacity: 0.5 } : metalMaterial(tone));
+const armMaterial = (tone: string, material?: Material): MaterialRef => (material === "crystal" ? VESSEL_CRYSTAL : material ? materialRefOf(material, tone) : pale(tone) ? { colour: "#d6d2dd", kind: "glass", opacity: 0.5 } : metalMaterial(tone));
 
 // ── part constructors ───────────────────────────────────────────────────────────────────────────
 
@@ -258,7 +258,12 @@ const CRYSTAL: MaterialRef = { colour: "#e6eef2", kind: "glass", opacity: 0.7 };
 /** What a candelabrum's foot, stem and bar are made of: crystal when its shade is clear (a
  *  near-white tone — "שקוף"), else metal in its tone. A clear piece in metal read as a grey lab
  *  rack (plan A's "פמוט צינורות קריסטל", 2026-10-24). */
-const frameOf = (tone: string, material?: Material): MaterialRef => (material ? materialRefOf(material, tone) : pale(tone) ? CRYSTAL : metalMaterial(tone));
+/** Cut glass as a VESSEL — a vase, a goblet, a holder — or a candlestick's solid frame and arms is
+ *  water-clear and sparkling, never milky: see-through, so the product's own room draws it as physical
+ *  glass. A chandelier's bead (crystalMaterial, 0.78) and a strung drop (CRYSTAL) keep their sheet. */
+const VESSEL_CRYSTAL: MaterialRef = { colour: "#f4f8fc", kind: "crystal", opacity: 0.28 };
+const frameOf = (tone: string, material?: Material): MaterialRef =>
+  material === "crystal" || (!material && pale(tone)) ? VESSEL_CRYSTAL : material ? materialRefOf(material, tone) : metalMaterial(tone);
 
 /** A candle standing at (x, y) from `from` up to `top`: its holder cup in the metal, the wax, the
  *  flame emitter at its tip — and in a sleeve the glass round it 1.75× its radius (item-symbol.tsx:362
@@ -740,14 +745,92 @@ export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   const ownRelief = !!finishes && Object.values(finishes.own).some((f) => f.relief);
   // A hung row's arm drooped below its floor by these passes (./hung-floor.ts): noted for the hang.
   const droop = ctx.product?.layer === "ceiling" ? addedDroopMm(built, b) : 0;
-  if (!relief && !ownRelief) return noteDroop(b, droop);
+  // The droop is noted on the build RETURNED: withGlassKinds copies a build it tags, and a note on the
+  // object before it would be lost (PR #170 review; check:scene-rod-forms).
+  if (!relief && !ownRelief) return noteDroop(withGlassKinds(b, kind, ctx), droop);
   const variantId = ctx.resolved?.variant?.id ?? ctx.product?.id;
   // A vessel's rim is laid where its band is (plan 2026-12-16 part shapes 7, G13): its form's section and
   // its typed height.
   const rimSize = kind === "vase" && storedSizes ? cleanSizes("vase", storedSizes, ctx.drawStyle)?.rim : undefined;
   const rimSection = kind === "vase" && forms?.rim ? turnedProfileOf("vase", "rim", forms.rim) : null;
   const rim = rimSection || rimSize?.heightMm !== undefined ? { rim: { section: rimSection, ...(rimSize?.heightMm !== undefined ? { heightMm: rimSize.heightMm } : {}) } } : {};
-  return noteDroop(withGlass(b, relief, { finishes, style: ctx.drawStyle, band: (piece) => statedFinish(ctx.product?.appearance, piece, variantId), ...rim }), droop);
+  return noteDroop(withGlassKinds(withGlass(b, relief, { finishes, style: ctx.drawStyle, band: (piece) => statedFinish(ctx.product?.appearance, piece, variantId), ...rim }), kind, ctx), droop);
+}
+
+/** A glass piece's ROLE in its recipe (./materials.ts GlassRole), by the piece the builder named — the
+ *  structure, never its colour or opacity: a strung or studded crystal (a chandelier's crystal and drops,
+ *  a fringe, a tier's stones) is a bead; a vessel's walls (`body.outside` / `body.inside`), a globe, a
+ *  shade, an arm's shade and a lantern's guards are walls — and so is a VASE turned as one lathe (its
+ *  body, or a body of no piece); everything else (a column, arms, bobeches, a cup, a crown, a foot, an
+ *  element model's shape) is solid. */
+export function glassRoleOf(kind: SymbolKind | null, piece: PartKey | undefined, shape: Part["shape"]): GlassRole {
+  if (piece === "crystal" || piece === "drops" || piece === "fringe" || (piece !== undefined && /^tier:[^.]+\.stones$/.test(piece))) return "bead";
+  if (piece !== undefined && (piece.endsWith(".outside") || piece.endsWith(".inside") || piece === "globes" || piece === "shade" || piece.startsWith("shade.") || piece === "armShades" || piece === "guards")) return "wall";
+  if (kind === "vase" && (piece === undefined || piece === "body") && shape === "lathe") return "wall";
+  // A vase's foot is split out of its one outside lathe (the editor's view): it IS the outside until
+  // it says something, so its glass is the outside's kind (check:scene-product-parts).
+  if (kind === "vase" && piece === "foot") return "wall";
+  return "solid";
+}
+
+/** Every glass part of an item TAGGED with the kind of glass it is (MaterialRef.glass — Track G, QA fix
+ *  cycle 4, round G0): the Material the row states for the part's piece (resolveFinish — the piece's own,
+ *  a shade's, the row's), by the part's role in the recipe (`glassRoleOf`; frosted glass in a build that
+ *  holds a light is frosted round a bulb). A part a builder tagged already keeps its tag; a bulb's
+ *  envelope is ./bulbs.ts addBulb's to tag, its type (`bulb`) the row's `appearance.bulb` alone; glass the recipe GUESSED (no glass Material stated for its
+ *  piece) stays untagged — never a kind read off a colour, an opacity or a word. A chair is left to its
+ *  own builder (./chairs.ts). Every part of one piece that shared a ref gets the same kind, so the
+ *  viewer's merge per material (scene-geometry.ts bodyGeometry, keyed on the whole ref) holds within a
+ *  piece; ACROSS pieces of one body a shared ref may now take two kinds (a vase's wall and a solid
+ *  column in one glass) and split into two groups — one more draw call each, the same pixels. Measured
+ *  on the PR #170 review over every parity row (795 scenes, 2041 bodies, 283 of them tagged): 0 such
+ *  splits today. In G0 nothing reads the tag, so the room is drawn exactly as before. */
+function withGlassKinds(b: ItemBuild, kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
+  if (kind === "chair") return b;
+  const glassy = (m: MaterialRef) => !m.glass && (m.kind === "glass" || m.kind === "crystal");
+  const appearance = ctx.product?.appearance;
+  // A bulb's type is the row's to state (MapAppearance.bulb), on the envelope ./bulbs.ts tagged; none
+  // stated = none set, the builder's own bulb.
+  const bulb = bulbKindOf(appearance);
+  const typed = (m: MaterialRef) => !!bulb && m.glass === "bulb" && !m.bulb;
+  if (!glassy(b.material) && !b.parts.some((p) => p.material && (glassy(p.material) || typed(p.material)))) return b;
+  const variantId = ctx.resolved?.variant?.id;
+  const lit = b.emitters.length > 0;
+  const k = kind ?? undefined;
+  const style = ctx.drawStyle;
+  // A level of the part tree the style LISTS but takes no Material on (the editor withholds it,
+  // finishFieldsOf): its recipe ignores a Material said there, so the kind skips it too, reading up the
+  // tree as resolveFinish does — what is never drawn never names the glass (check:part-fields).
+  const listed = new Set<PartKey>(partsOf(k, style).flatMap((p) => [p.key, ...(p.slots ?? []).map((sl) => sl.key)]));
+  const converted = !isUnconverted(k, style);
+  const blind = (level: PartKey) => converted && (level === ROOT || listed.has(level)) && !finishFieldsOf(k, style, level).includes("material");
+  const stated = new Map<string, Material | undefined>();
+  const materialAt = (piece: PartKey | undefined): Material | undefined => {
+    const key = piece ?? ROOT;
+    if (!stated.has(key)) {
+      let level: PartKey | undefined = key;
+      for (let depth = 0; level !== undefined && blind(level) && depth < 16; depth++) level = parentOf(k, level, style);
+      // …and, said nowhere on the row, the item's own (ctx.material — the root's as the finish model
+      // resolves it, which the recipe built in).
+      const m = level === undefined ? undefined : (resolveFinish(appearance, k, level, variantId, style).material ?? (blind(ROOT) ? undefined : ctx.material));
+      stated.set(key, isMaterial(m) ? m : undefined);
+    }
+    return stated.get(key);
+  };
+  let changed = false;
+  const parts = b.parts.map((p) => {
+    const m = p.material ?? b.material;
+    if (bulb && typed(m)) {
+      changed = true;
+      return { ...p, material: { ...m, bulb } };
+    }
+    if (!glassy(m) || p.piece === "bulb") return p;
+    const glass = glassKindOf(materialAt(p.piece), glassRoleOf(kind, p.piece, p.shape), lit);
+    if (!glass) return p;
+    changed = true;
+    return { ...p, material: { ...m, glass } };
+  });
+  return changed ? { ...b, parts } : b;
 }
 
 /**
@@ -957,8 +1040,6 @@ const bandPiece = (piece: PartKey | undefined): PartKey | undefined => (isPartOr
 
 /** A turned body under this share of the widest one is a fitting (a bulb, a socket), not the glass. */
 const GLASS_MIN_SHARE = 0.3;
-/** Cut glass as a VESSEL — a vase, a goblet, a holder — is water-clear and sparkling, never milky. */
-const VESSEL_CRYSTAL: MaterialRef = { colour: "#f4f8fc", kind: "crystal", opacity: 0.28 };
 
 function itemBuild(kind: SymbolKind | null, ctx: ItemContext, finishes?: PartFinishes): ItemBuild {
   // A bar keeps its recipe (it honours its back pieces' own heights); a FRONT panel added to it
@@ -1225,14 +1306,20 @@ export interface CandlestickLook {
  * glass), a material builds it. The shades are their own, else a lit cream cloth — a material builds
  * them seen from both sides.
  */
+/** Crystal a part's finish names IN A COLOUR (Sami's silver and gold crystal balls) is a studded skin of
+ *  beads on a frame, not water-clear glass: it keeps the bead (crystalMaterial), as it always was. The
+ *  see-through VESSEL_CRYSTAL there read as dark smoked glass (QA cycle 3 R17, Sami 112/113). Its kind
+ *  of glass is beads (Track G). */
+const studded = (f: Finish): MaterialRef | null => (f.material === "crystal" && f.colour ? materialRefOf("crystal", undefined, "bead") : null);
+
 export function candlestickLookOf(tone: string, material: Material | undefined, finishes: CandlestickFinishes | undefined): CandlestickLook {
   const resolved = finishes?.resolved ?? {};
   const part = (key: PartKey): Finish => resolveIn(resolved, "candlestick", key);
   const mine = (key: PartKey): Finish => (finishes ? saidBelowRoot(finishes, key) : {});
   const f = part("frame");
-  const frame = dressedIn(frameOf(f.colour ?? tone, f.material ?? material), f);
+  const frame = dressedIn(studded(f) ?? frameOf(f.colour ?? tone, f.material ?? material), f);
   const a = part("arms");
-  const arms = saysSurface(finishes?.own.frame) && !saysSurface(finishes?.own.arms) ? frame : dressedIn(armMaterial(a.colour ?? tone, a.material ?? material), a);
+  const arms = saysSurface(finishes?.own.frame) && !saysSurface(finishes?.own.arms) ? frame : dressedIn(studded(a) ?? armMaterial(a.colour ?? tone, a.material ?? material), a);
   const said = { candles: mine("candles"), guards: mine("guards"), drops: mine("drops") };
   const shade = candleShadeIn(mine("shades"));
   // The frame's parts that state something of their own, each built once.
@@ -1240,7 +1327,7 @@ export function candlestickLookOf(tone: string, material: Material | undefined, 
   for (const key of FRAME_PARTS as CandleFramePart[]) {
     if (!saysSurface(finishes?.own[key])) continue;
     const f = part(key);
-    parts.set(key, dressedIn(frameOf(f.colour ?? tone, f.material ?? material), f));
+    parts.set(key, dressedIn(studded(f) ?? frameOf(f.colour ?? tone, f.material ?? material), f));
   }
   const partsSaid = parts.size ? Object.fromEntries([...parts.keys()].map((k) => [k, finishes!.own[k]])) : null;
   return {

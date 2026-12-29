@@ -119,7 +119,7 @@ export function LegalTocMobile({ entries }: { entries: TocEntry[] }) {
   const current = useCurrent(entries, "(max-width: 900px)");
   const [open, setOpen] = useState(false);
   return (
-    <nav aria-label="תוכן העניינים" className="mt-5 rounded-md border border-border bg-surface min-[901px]:hidden">
+    <nav aria-label="תוכן העניינים" className="mt-5 rounded-lg card min-[901px]:hidden">
       <button
         type="button"
         aria-expanded={open}

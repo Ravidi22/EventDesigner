@@ -20,6 +20,13 @@ import { join, relative, sep } from "node:path";
  *  the studio — and `app/meeting` is rendered on a screen the client is sitting in front of. */
 export const CLIENT_FACING = [
   "app/present",
+  // The public site: read by anyone at all.
+  "app/page.tsx",
+  "app/designers",
+  "app/venues",
+  "app/equipment-suppliers",
+  "components/marketing",
+  "lib/marketing",
   "app/client",
   "app/meeting",
   "app/(app)/outputs",
@@ -32,6 +39,9 @@ export const CLIENT_FACING = [
   // no-login share link — the same builder for all four, so the builder itself is client-facing.
   "lib/scene",
   "components/scene",
+  // What stands behind the sign-in, the join and the client's own account screens.
+  "components/event-film",
+  "lib/event-film",
   "app/(app)/scene",
   "app/v",
   // The element model: one definition read by the sketch, the print, the room and the client's
@@ -59,6 +69,12 @@ export const CLIENT_FACING = [
   "lib/catalog/cut-edit.ts",
   // The build sheet's maths (Plan 4): the room's cut forms and parts read its solids and stock.
   "lib/build-sheet",
+  // What the client's sketch (app/client) draws and edits with, from outside app/client: the studio's
+  // canvas, the drawing's reducer and the history writers over it (EVE-194, EVE-200). A client's phone
+  // loads every one of them.
+  "app/(app)/studio/canvas-stage.tsx",
+  "lib/design-document/actions.ts",
+  "lib/studio/sketch-history.ts",
 ];
 
 /** What none of them may reference. Import paths and identifiers, not loose words: matching the

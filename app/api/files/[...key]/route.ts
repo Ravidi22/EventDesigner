@@ -11,9 +11,11 @@
 // (see there): it proxies the bucket, so the page's own scripts can read a photo's bytes.
 import { NextResponse } from "next/server";
 import { currentSession } from "@/lib/auth/session";
+import { inViewAs } from "@/lib/admin/in-view";
 import { fileDriver } from "@/lib/files/driver";
-import { readLocalFile, writeLocalFile } from "@/lib/files/driver-local";
-import { ALLOWED_TYPES, isSafeKey, orgOfKey, MAX_BYTES } from "@/lib/files/keys";
+import { writeLocalFile } from "@/lib/files/driver-local";
+import { ALLOWED_TYPES, isPrivateKey, isSafeKey, orgOfKey, MAX_BYTES } from "@/lib/files/keys";
+import { linkSecondsLeft, mayReadAsMember } from "@/lib/files/private-url";
 
 /** The key is the path after /api/files/, which Next hands over as segments. */
 async function keyOf(context: { params: Promise<{ key: string[] }> }): Promise<string | null> {
@@ -48,6 +50,8 @@ export async function PUT(request: Request, context: { params: Promise<{ key: st
   if (!session?.organizationId) {
     return NextResponse.json({ error: "not signed in" }, { status: 401 });
   }
+  // An operator's read-only view (EVE-41): nothing is stored on the business's behalf.
+  if (inViewAs()) return NextResponse.json({ error: "view only" }, { status: 403 });
 
   const key = await keyOf(context);
   if (!key) return NextResponse.json({ error: "bad key" }, { status: 400 });
@@ -75,16 +79,20 @@ export async function PUT(request: Request, context: { params: Promise<{ key: st
 /**
  * Serve the bytes.
  *
- * PUBLIC, exactly as the R2 half is: reads there come off a public custom domain with no session,
- * because a gallery photograph is rendered in an <img> that carries no credentials, and /present
- * shows these on a screen a client is looking at. The key is an unguessable uuid, which is the same
- * protection the bucket's public domain gives.
+ * A PRIVATE kind (EVE-55, `PRIVATE_KINDS`) wants a link that has not expired, or a signed-in member of
+ * the business it belongs to (lib/files/private-url.ts says who); anybody else gets the 404 a file that
+ * does not exist gets. The rule is here and not in a driver, so it holds the same on disk and on R2.
+ *
+ * Every other kind is PUBLIC, exactly as the R2 half is: reads there come off a public custom domain
+ * with no session, because a gallery photograph is rendered in an <img> that carries no credentials,
+ * and /present shows these on a screen a client is looking at. The key is an unguessable uuid, which is
+ * the same protection the bucket's public domain gives.
  *
  * `Content-Type` comes from the key's own extension rather than from anything stored: the extension
  * was chosen by the server from an allowlist (lib/files/keys.ts), so it cannot be talked into
  * serving `text/html` — which is what turns an image host into a cross-site scripting hole.
  */
-export async function GET(_request: Request, context: { params: Promise<{ key: string[] }> }) {
+export async function GET(request: Request, context: { params: Promise<{ key: string[] }> }) {
   const key = await keyOf(context);
   if (!key) return NextResponse.json({ error: "bad key" }, { status: 400 });
 
@@ -92,27 +100,36 @@ export async function GET(_request: Request, context: { params: Promise<{ key: s
   const type = Object.entries(ALLOWED_TYPES).find(([, e]) => e === ext)?.[0];
   if (!type) return NextResponse.json({ error: "not found" }, { status: 404 });
 
+  // Immutable: the key contains a uuid minted per upload, so this exact object never changes.
+  // Re-uploading produces a different key, which is what makes a year-long cache safe.
+  let cacheControl = "public, max-age=31536000, immutable";
+  if (isPrivateKey(key)) {
+    const seconds = linkSecondsLeft(key, new URL(request.url).searchParams);
+    // The session is read only when the link does not answer by itself.
+    if (seconds === 0 && !mayReadAsMember(key, await currentSession())) {
+      return NextResponse.json({ error: "not found" }, { status: 404, headers: { "Cache-Control": "no-store" } });
+    }
+    // Never kept past the link's end, and never by a cache shared between people.
+    cacheControl = seconds > 0 ? `private, max-age=${seconds}` : "private, no-store";
+  }
+
   // With R2 on, this is a same-origin window onto the bucket — the one exception to "this route
   // does not run when R2 is configured". <img> tags keep reading the public domain (free egress);
   // only a script that must READ the bytes comes here (`sameOriginUrl`, lib/files/keys.ts), which
-  // is a handful of photos per PDF. Uploads stay presigned and never pass through this process.
-  const driver = fileDriver();
-  let bytes: Uint8Array<ArrayBuffer> | null;
-  if (driver.name === "r2") {
-    const upstream = await fetch(driver.publicUrl(key));
-    bytes = upstream.ok ? new Uint8Array(await upstream.arrayBuffer()) : null;
-  } else {
-    const local = await readLocalFile(key);
-    bytes = local ? new Uint8Array(local.buffer.slice(local.byteOffset, local.byteOffset + local.byteLength) as ArrayBuffer) : null;
-  }
+  // is a handful of photos per PDF, and a private file. Uploads stay presigned and never pass
+  // through this process.
+  const bytes = await fileDriver()
+    .read(key)
+    .catch((e) => {
+      console.error("[files]", e);
+      return null;
+    });
   if (!bytes) return NextResponse.json({ error: "not found" }, { status: 404 });
 
   return new NextResponse(bytes, {
     headers: {
       "Content-Type": type,
-      // Immutable: the key contains a uuid minted per upload, so this exact object never changes.
-      // Re-uploading produces a different key, which is what makes a year-long cache safe.
-      "Cache-Control": "public, max-age=31536000, immutable",
+      "Cache-Control": cacheControl,
       // The file is served as an image and never as a document, whatever a browser might sniff.
       "X-Content-Type-Options": "nosniff",
       "Content-Disposition": "inline",

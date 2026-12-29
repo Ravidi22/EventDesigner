@@ -61,7 +61,7 @@ Restore beside production as above, then copy only what was lost from `eve_resto
 
 ## Bring back a photo
 
-The app stores a photo's address, and the last part of the address is its key (`<organisation>/<kind>/<file>`). In the backup bucket the same file is at `media/<key>`. Copy it back to the photo bucket under the same key and the address works again.
+The app stores a photo's address, and the last part of the address is its key (`<organisation>/<kind>/<file>`). In the backup bucket the same file is at `media/<key>` (a signature, once it is in the private bucket, only if the nightly job was told to copy that bucket too: docs/runbooks/private-files.md, step 7). Copy it back to the photo bucket under the same key and the address works again.
 
 ## Rehearse it
 

@@ -32,6 +32,7 @@ import { fetchVenuePlan } from "@/lib/venues/actions";
 import { useVenues } from "@/lib/venues/use-venues";
 import type { Zone } from "@/lib/venues/zone";
 import { formatPrice } from "@/lib/catalog/format";
+import { useRoleCan } from "@/components/studio-role-context";
 import { fieldLabelClassName } from "@/components/control";
 import { DateField } from "@/components/date-field";
 import { MultiSelect } from "@/components/multi-select";
@@ -281,7 +282,10 @@ function MenuFields({ draft, dishes, packages, frame }: { draft: BookingDraft; d
   const { event, hosting, host } = draft;
   const pkg = packages.find((p) => p.id === hosting.packageId);
   const livePackages = packages.filter((p) => !p.archived || p.id === hosting.packageId);
-  const lines = pkg ? packageLines(pkg, hosting, event.guests) : [];
+  // A role without the money (a venue's crew) is handed the menu priceless (fetchMenu, EVE-182): no
+  // figure on a package, an extra or the price box.
+  const money = useRoleCan("money");
+  const lines = pkg && money ? packageLines(pkg, hosting, event.guests) : [];
 
   if (packages.length === 0) {
     return (
@@ -304,7 +308,7 @@ function MenuFields({ draft, dishes, packages, frame }: { draft: BookingDraft; d
             className="w-full"
             options={[
               { value: "", label: "טרם נבחרה" },
-              ...livePackages.map((p) => ({ value: p.id, label: `${p.name} · ${formatPrice(p.priceAdult)} למבוגר` })),
+              ...livePackages.map((p) => ({ value: p.id, label: money ? `${p.name} · ${formatPrice(p.priceAdult)} למבוגר` : p.name })),
             ]}
           />
         </Labelled>
@@ -370,7 +374,13 @@ function MenuFields({ draft, dishes, packages, frame }: { draft: BookingDraft; d
               const on = hosting.extraIds.includes(x.id);
               return (
                 <TagToggle key={x.id} active={on} onClick={() => host({ extraIds: on ? hosting.extraIds.filter((i) => i !== x.id) : [...hosting.extraIds, x.id] })}>
-                  {x.name} · <span className="nums">{formatPrice(x.price)}</span> {EXTRA_PER_LABEL[x.per]}
+                  {money ? (
+                    <>
+                      {x.name} · <span className="nums">{formatPrice(x.price)}</span> {EXTRA_PER_LABEL[x.per]}
+                    </>
+                  ) : (
+                    x.name
+                  )}
                 </TagToggle>
               );
             })}
@@ -425,7 +435,7 @@ function DishTile({ dish, on, fixed, full, onToggle }: { dish: Dish; on: boolean
           </span>
         )}
         {on && (
-          <span className="absolute end-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-accent text-canvas shadow-floating">
+          <span className="absolute end-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-cta text-on-cta">
             <Check className="h-3.5 w-3.5" strokeWidth={3} />
           </span>
         )}
@@ -543,7 +553,8 @@ function NotesFields({ draft }: { draft: BookingDraft }) {
 export function BookingSummary({ draft, dishes, packages }: { draft: BookingDraft; dishes: Dish[]; packages: MenuPackage[] }) {
   const { event, hosting, zones, ownVenues } = draft;
   const pkg = packages.find((p) => p.id === hosting.packageId);
-  const lines = pkg ? packageLines(pkg, hosting, event.guests) : [];
+  const money = useRoleCan("money");
+  const lines = pkg && money ? packageLines(pkg, hosting, event.guests) : [];
   const venue = ownVenues.find((v) => v.id === event.venueId)?.name;
   const rooms = event.zoneIds.map((id) => zones.find((z) => z.id === id)?.name).filter(Boolean).join(" · ");
   const special = SPECIAL_MEALS.filter((k) => hosting.specialMeals[k]).map((k) => `${SPECIAL_MEAL_LABEL[k]} ${hosting.specialMeals[k]}`);

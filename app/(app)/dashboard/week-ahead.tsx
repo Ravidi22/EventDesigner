@@ -3,11 +3,11 @@
 import { useMemo } from "react";
 import { CircleCheck, Sparkles } from "lucide-react";
 import type { EventSummary } from "@/lib/events/types";
-import type { Appointment, AppointmentKind } from "@/lib/appointments/types";
+import type { Appointment } from "@/lib/appointments/types";
 import { APPOINTMENT_KIND_LABEL } from "@/lib/appointments/types";
 import { hourOf, weekAhead, type AgendaRow, type WeekDay } from "@/lib/appointments/week-ahead";
 import type { EventLook } from "./calendar-cards";
-import { KIND_ICON, STATUS_CARD_THEME, addDays, kindTheme, toISODate } from "./dashboard-view-utils";
+import { KIND_DOT, KIND_ICON, STATUS_CARD_THEME, addDays, kindTheme, toISODate } from "./dashboard-view-utils";
 
 // השבוע הקרוב — the top row's third tile (2026-11-10, the "Dashboard structure design" board, 1b): a
 // rolling seven days from TOMORROW (today has the two tiles beside it), as a strip of days over an
@@ -17,21 +17,6 @@ import { KIND_ICON, STATUS_CARD_THEME, addDays, kindTheme, toISODate } from "./d
 // meeting dialog. Google's blocks stay on the calendar: this tile is the studio's own week.
 //
 // The days and their rows are lib/appointments/week-ahead.ts — pure and self-checked.
-
-/** A diary kind's DOT: the saturated rail hue KIND_CARD_THEME draws as a card's 3px edge, as a fill.
- *  Mirrored here rather than derived — the theme holds `border-s-*` classes, and Tailwind only
- *  generates a class it can read whole in the source. Keep the two tables in step. */
-const KIND_DOT: Record<AppointmentKind, string> = {
-  consultation: "bg-accent",
-  followup: "bg-accent-deep",
-  walkthrough: "bg-success",
-  constraint: "bg-alert",
-  vacation: "bg-warn",
-  supply: "bg-magenta",
-  personal: "bg-blush-ink",
-  other: "bg-faint",
-  tasting: "bg-warn",
-};
 
 /** "11–17 בנובמבר", or "28 בנובמבר – 4 בדצמבר" across a month. The number range is isolated
  *  left-to-right (LRI…PDI), or the bidi algorithm prints 11–17 as 17–11. */
@@ -75,7 +60,7 @@ export function WeekAhead({
   const eventCount = counts[0] === 1 ? "אירוע אחד" : `${counts[0]} אירועים`;
 
   return (
-    <div className={"flex min-h-0 flex-col gap-3.5 rounded-lg border border-border bg-surface p-5 " + className}>
+    <div className={"flex min-h-0 flex-col gap-3.5 rounded-lg card p-5 " + className}>
       <div>
         <h3 className="font-display text-h2 text-ink">השבוע הקרוב</h3>
         <p className="nums mt-0.5 text-xs text-muted">

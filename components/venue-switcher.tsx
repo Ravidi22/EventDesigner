@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarSearch, Camera, Check, ChevronDown, Loader2, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { Building2, CalendarSearch, Camera, Check, ChevronDown, Loader2, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import type { Venue } from "@/lib/venues/storage";
 import type { VenueDeleteRefusal } from "@/lib/venues/use-venues";
 import type { VenueDirectoryEntry } from "@/lib/venues/types";
@@ -33,13 +33,13 @@ function VenueAvatar({
         (venue.logoUrl
           ? "border border-border bg-canvas"
           : tone === "solid"
-            ? "bg-accent text-canvas"
+            ? "bg-ink text-canvas"
             : "bg-accent-tint text-accent")
       }
     >
       {venue.logoUrl ? (
         // eslint-disable-next-line @next/next/no-img-element -- user-supplied URLs; next/image needs remote config we don't have yet
-        <img src={venue.logoUrl} alt="" className="h-full w-full object-cover" />
+        <img src={venue.logoUrl} alt="" className="paper h-full w-full bg-surface object-cover" />
       ) : (
         venue.name.trim().charAt(0) || "?"
       )}
@@ -53,6 +53,7 @@ export function VenueSwitcher({
   venues,
   activeId,
   collapsed = false,
+  inline = false,
   onSelect,
   onAdd,
   onRename,
@@ -64,6 +65,9 @@ export function VenueSwitcher({
   /** Null on a studio with no venues yet — the switcher shows its own empty state. */
   activeId: string | null;
   collapsed?: boolean;
+  /** The list opens in the flow, under the trigger, not over what follows: in the phone's sheet
+   *  (components/phone-tabs.tsx), whose own edge would cut it. */
+  inline?: boolean;
   onSelect: (id: string) => void;
   onAdd: () => void;
   onRename: (id: string, name: string) => Promise<void>;
@@ -186,12 +190,12 @@ export function VenueSwitcher({
   };
 
   return (
-    <div ref={rootRef} className={"relative mb-6 " + (collapsed ? "px-0" : "px-2")}>
+    <div ref={rootRef} className={"relative " + (inline ? "mb-2" : collapsed ? "mb-6 px-0" : "mb-6 px-2")}>
       <button
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={collapsed ? `אולם נבחר: ${active?.name ?? ""}` : undefined}
+        aria-label={collapsed ? (active ? `אולם נבחר: ${active.name}` : "אין עדיין אולם") : undefined}
         title={collapsed ? active?.name : undefined}
         onClick={() => (open ? closeMenu() : setOpen(true))}
         className={
@@ -202,11 +206,14 @@ export function VenueSwitcher({
         {active ? (
           <VenueAvatar venue={active} tone="solid" size="lg" />
         ) : (
-          <span className="h-10 w-10 shrink-0 rounded-full bg-accent-tint" />
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-tint text-accent">
+            <Building2 className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden />
+          </span>
         )}
         {!collapsed && (
           <>
-            <span className="flex-1 truncate text-sm font-medium text-ink">{active?.name}</span>
+            {/* A new business has no venue yet: an empty box said nothing, and this is where one is added. */}
+            <span className={"flex-1 truncate text-sm font-medium " + (active ? "text-ink" : "text-muted")}>{active?.name ?? "אין עדיין אולם"}</span>
             <ChevronDown
               className={"h-4 w-4 shrink-0 text-muted transition-transform duration-150 " + (open ? "rotate-180" : "")}
               strokeWidth={2}
@@ -222,8 +229,9 @@ export function VenueSwitcher({
           className={
             // z-40: above the sidebar's own floating collapse toggle (app-shell.tsx, z-30) — an open
             // menu is focused, active UI and must never render underneath a piece of persistent chrome.
-            "absolute top-[calc(100%+6px)] z-40 w-max min-w-[14rem] overflow-hidden rounded-md border border-border bg-surface p-1 shadow-lifted " +
-            (collapsed ? "start-0" : "start-0 w-full")
+            (inline ? "mt-1.5 " : "absolute start-0 top-[calc(100%+6px)] z-40 w-max min-w-[14rem] shadow-lifted ") +
+            "overflow-hidden rounded-md border border-border bg-surface p-1" +
+            (collapsed ? "" : " w-full")
           }
         >
           {venues.map((v) => {

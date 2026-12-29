@@ -327,9 +327,10 @@ export const singleHead =
 /** A branching spray (ורד ספריי, ליזיאנטוס): a main stem that parts near its top into stalks, each to
  *  a head or a bud. `fork`: where it parts (share of its length, absent 0.62); `calyx`: the sepals'
  *  length as a share of the head (absent 0.45; 0 = none); `up`: how near upright the stalks stand
- *  (absent: 0.28–0.63 out for 1 up). */
+ *  (absent: 0.28–0.63 out for 1 up); `greenBuds`: its closed buds are still green, not the flower's
+ *  colour (a lisianthus's). */
 export const spray =
-  (build: HeadBuilder, o: { r: number; heads: number; buds: number; leaf: "rose" | "pairs" | LeafFn; budLen: number; slim: number; fork?: number; calyx?: number; out?: [number, number]; stemR?: number }): StemBuilder =>
+  (build: HeadBuilder, o: { r: number; heads: number; buds: number; leaf: "rose" | "pairs" | LeafFn; budLen: number; slim: number; fork?: number; calyx?: number; out?: [number, number]; stemR?: number; greenBuds?: boolean }): StemBuilder =>
   (len, rnd, seed) => {
     const st: StemMesh = { heads: emptyMesh(), green: emptyMesh() };
     const { heads, green } = st;
@@ -351,7 +352,7 @@ export const spray =
       tubeInto(green, stalk, 1.8, 1.4, 0.55, 5);
       const end = along(stalk, 1);
       if (isBud) {
-        budAt(heads, end.p, end.d, o.budLen * (0.8 + 0.4 * rnd()), rnd, o.slim);
+        budAt(o.greenBuds ? green : heads, end.p, end.d, o.budLen * (0.8 + 0.4 * rnd()), rnd, o.slim);
         if (cx) calyx(green, end.p, end.d, o.budLen * 0.35, 0.5);
       } else {
         const r = o.r * (0.8 + 0.3 * rnd());

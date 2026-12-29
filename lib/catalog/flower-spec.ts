@@ -17,7 +17,7 @@ import { flattenEdge, footprintBounds, footprintOutlines } from "@/lib/studio/fo
 import type { CoverShape } from "./flower-cover";
 import { stemsOf } from "./flowers";
 import { isFlowerKindId, kindOfName, type FlowerKindId } from "./flower-kinds";
-import { drawKindOf, isPlantId, PLANT_BY_ID, plantOfLine, plantOfName } from "./flower-library";
+import { drawKindOf, isPlantId, PLANT_BY_ID, plantOfLine, plantOfName, shownVarietyOf, varietyOfName } from "./flower-library";
 import { defaultFlowerForm, defaultMix, isFlowerForm, seedOf, type DrawLine, type FlowerDrawSpec, type FlowerForm } from "./flower-draw";
 
 /** The categories whose product IS one flower — a stem, a sprig, a dried plume — sold by the
@@ -45,14 +45,14 @@ export function drawKindOfLine(line: { name: string; kind?: string; plant?: stri
 export function drawLinesOf(product: Product): DrawLine[] {
   if (isStemCategory(product.category)) {
     const plant = plantOfName(product.name, { dried: product.category === "dried-flowers" });
-    return [{ kind: kindOfName(product.name, STEM_CATEGORY_FALLBACK[product.category]), qty: 1, headMm: product.dimensions.diameterMm, ...(plant ? { plant: plant.id } : {}) }];
+    return [{ kind: kindOfName(product.name, STEM_CATEGORY_FALLBACK[product.category]), qty: 1, headMm: product.dimensions.diameterMm, ...(plant ? { plant: varietyOfName(plant, product.name)?.model ?? plant.id } : {}) }];
   }
   const lines = (product.flowers ?? [])
     .filter((l) => l.name.trim() !== "" && l.qty > 0)
     .map((l): DrawLine => {
       // The room draws the line's PLANT (its model, lib/scene/plant-mesh.ts); the plan its kind.
       const plant = plantOfLine(l);
-      return { kind: drawKindOfLine(l), qty: l.qty, colour: l.colour, ...(plant ? { plant: plant.id } : {}), ...(l.id ? { id: l.id } : {}) };
+      return { kind: drawKindOfLine(l), qty: l.qty, colour: l.colour, ...(plant ? { plant: shownVarietyOf(l, plant)?.model ?? plant.id } : {}), ...(l.id ? { id: l.id } : {}) };
     });
   return lines.length ? lines : defaultMix(stemsOf(product));
 }

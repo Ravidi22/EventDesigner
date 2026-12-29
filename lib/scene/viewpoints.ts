@@ -21,6 +21,7 @@ import { edgeItemShape, toRoom, type StagePlacement } from "@/lib/design-documen
 import { placementFootprint, tableBlock, tableFootprint } from "@/components/footprint-shape";
 import { footprintBounds } from "@/lib/studio/footprint";
 import { isRailed } from "@/lib/studio/rail";
+import { placedHeightMm } from "@/lib/design-document/placed-size";
 import type { DesignTable } from "@/lib/design-document/types";
 import { isReserveTable, isUnnumbered, tableLabel, tableNumber } from "@/lib/design-document/groups";
 import {
@@ -192,7 +193,7 @@ export function sightOf(structure: VenueStructure, zones: ResolvedZone[], doc?: 
       continue;
     }
     const product = resolve(p.variantId)?.product;
-    if (!product || product.dimensions.heightMm < BLOCKS_SIGHT_MM || product.category === "chairs") continue;
+    if (!product || placedHeightMm(p, product) < BLOCKS_SIGHT_MM || product.category === "chairs") continue;
     for (const poly of footprintPolygons(placementFootprint(p), p.position, p.rotation ?? 0, !!p.mirrored, p.scale ?? 1)) {
       if (poly.length < 3) continue;
       solids.push(poly);

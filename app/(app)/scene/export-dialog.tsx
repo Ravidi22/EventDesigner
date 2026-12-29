@@ -29,6 +29,7 @@ import type { ViewerHandle } from "@/components/scene/viewer-handle";
 import type { CameraPose } from "@/components/scene/camera-rules";
 import { fetchSettings } from "@/lib/settings/actions";
 import { MOODS, MOOD_LABEL, type Mood } from "@/lib/scene/types";
+import { saveFile } from "@/lib/ui/save-file";
 import {
   MAX_STILL_PX,
   MAX_VIDEO_LONG_PX,
@@ -471,7 +472,7 @@ function Running({
             aria-valuenow={run.done}
             className="h-2 overflow-hidden rounded-pill bg-accent-tint"
           >
-            <div className="h-full rounded-pill bg-accent transition-[width] duration-150" style={{ width: `${share * 100}%` }} />
+            <div className="h-full rounded-pill bg-cta transition-[width] duration-150" style={{ width: `${share * 100}%` }} />
           </div>
           <span className="text-xs text-muted">אפשר לבטל בכל רגע - שום דבר לא נשמר עד הסוף.</span>
         </div>
@@ -489,8 +490,8 @@ function Running({
 function Done({ run, video, header, onAgain }: { run: Extract<ExportRun, { kind: "done" }>; video: boolean; header: HeaderFn; onAgain: () => void }) {
   const title = video ? "הסרטון מוכן" : run.count > 1 ? "התמונות מוכנות" : "התמונה מוכנה";
   // The file's name, its size and the seconds each their own isolate (see the facts line).
-  const headFacts = [ltr(run.name), mb(run.blob.size), video ? secondsFact(run.durationMs) : run.count > 1 ? `${ltr(String(run.count))} תמונות` : null].filter(Boolean).join(" · ");
-  const tooBig = video && run.blob.size > WHATSAPP_MAX_BYTES;
+  const headFacts = [ltr(run.file.name), mb(run.file.size), video ? secondsFact(run.durationMs) : run.count > 1 ? `${ltr(String(run.count))} תמונות` : null].filter(Boolean).join(" · ");
+  const tooBig = video && run.file.size > WHATSAPP_MAX_BYTES;
   const what = video
     ? tooBig
       ? "גדול ממה שוואטסאפ מקבל (16 MB). אפשר לקצר את הסרטון ולייצא שוב."
@@ -504,7 +505,7 @@ function Done({ run, video, header, onAgain }: { run: Extract<ExportRun, { kind:
     if (!run.share) return;
     try {
       // `title` only: a `text` arrives in WhatsApp as a second message (the quote's PDF share).
-      await navigator.share({ files: [run.share], title: run.name });
+      await navigator.share({ files: [run.share], title: run.file.name });
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError")) console.error("[export] share failed", e);
     }
@@ -535,14 +536,10 @@ function Done({ run, video, header, onAgain }: { run: Extract<ExportRun, { kind:
             שיתוף
           </Button>
         )}
-        <a
-          href={run.url}
-          download={run.name}
-          className="inline-flex h-9 items-center gap-2 rounded-pill px-4 text-[13px] font-bold text-canvas shadow-cta transition-all grad-cta hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
+        <Button size="sm" onClick={() => void saveFile(run.file)}>
           <Download className="h-4 w-4" strokeWidth={2} aria-hidden />
           הורדה
-        </a>
+        </Button>
       </ModalFooter>
     </>
   );

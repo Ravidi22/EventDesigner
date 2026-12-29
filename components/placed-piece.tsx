@@ -9,6 +9,7 @@ import type { Footprint } from "@/lib/studio/footprint";
 import { aisleOf, chairBlockOf, resolve, type AisleView } from "@/lib/studio/catalog-resolver";
 import { chairStyleOf, drawStyleOf, symbolCount, symbolOf } from "@/lib/catalog/symbols";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
+import { chairDrawOf, lampDrawOf } from "@/lib/catalog/plan-draw";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import { pergolaPostOf } from "@/lib/venues/pergola";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
@@ -73,7 +74,7 @@ export function PlacedPiece({
       {aisle ? (
         <AisleDrawing view={aisle} tone={toneOver} ink={ink} print={print} detail={detail} />
       ) : block ? (
-        <ChairBlock product={block.product} spec={block.spec} tone={tone} ink={ink} print={print} />
+        <ChairBlock product={block.product} variantId={p.variantId} spec={block.spec} tone={tone} ink={ink} print={print} />
       ) : symbol && product ? (
         <ItemSymbol
           kind={symbol}
@@ -85,6 +86,8 @@ export function PlacedPiece({
           print={print}
           overhead={overhead}
           chairStyle={chairStyleOf(product)}
+          chair={chairDrawOf(product, p.variantId)}
+          lamp={lampDrawOf(product, p.variantId)}
           drawStyle={drawStyleOf(product)}
           chandelier={chandelierDrawOf(product.appearance, product.variants)}
           chuppah={chuppahDrawOf(product.appearance)} candles={candleSpecOf(product.appearance)} fire={fireSpecOf(product.appearance)}

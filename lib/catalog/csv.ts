@@ -7,6 +7,7 @@
 // Header row in Hebrew or English. Categories are injected so this stays import-free of the
 // category registry (which pulls lucide-react) and node-runnable.
 // Run: npm run check:csv
+import { csvField, undefused } from "../csv-cell";
 import type { Layer } from "../design-document/types";
 import { PRICE_UNIT_LABEL, STOCK_KIND_LABEL, type PriceUnit, type Product, type StockKind } from "./types";
 import { flowerSummary } from "./flowers";
@@ -162,7 +163,7 @@ export function parseCsvImport(
   for (const [index, cells] of rows.slice(1).entries()) {
     const row: Record<string, string> = {};
     header.forEach((key, i) => {
-      if (key) row[key] = (cells[i] ?? "").trim();
+      if (key) row[key] = undefused((cells[i] ?? "").trim());
     });
     if (!row.name) continue;
     const refuse = (why: string) => refused.push(`שורה ${index + 2} (${row.name}): ${why}`);
@@ -245,6 +246,55 @@ export function parseCsvImport(
   return { products: out, refused };
 }
 
+// ── A file, as somebody picked it ──────────────────────────────────────────────────────────────
+
+/** What one import takes. Together they keep the request under the megabyte a server action accepts
+ *  (Next's bodySizeLimit): each line's text once, and about 330 bytes of keys and ids around it. */
+export const IMPORT_MAX_ROWS = 1000;
+export const IMPORT_MAX_BYTES = 600_000;
+
+const TOO_BIG = `הקובץ גדול מדי: עד ${IMPORT_MAX_ROWS.toLocaleString("he-IL")} שורות ו־${IMPORT_MAX_BYTES / 1000}KB בייבוא אחד. אפשר לחלק אותו לכמה קבצים.`;
+
+/** The file's text. UTF-8, or the codepage Excel's plain "CSV" saves Hebrew in (windows-1255), which is
+ *  never valid UTF-8: read as such, its header was mojibake and every line was lost. */
+function decodeSheet(bytes: ArrayBuffer): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1255").decode(bytes);
+  }
+}
+
+/** A picked file, read whole: its products and the lines left out, or the one sentence that says why
+ *  nothing in it could be read (EVE-44). The file is anybody's: nothing here throws on its content. */
+export function readCsvFile(
+  bytes: ArrayBuffer,
+  categories: CsvCategory[],
+  makeId: () => string,
+  { isSupplier }: { isSupplier: boolean },
+): { products: Product[]; refused: string[]; problem: string | null } {
+  const none = (problem: string) => ({ products: [], refused: [], problem });
+  if (bytes.byteLength > IMPORT_MAX_BYTES) return none(TOO_BIG);
+  // An .xlsx is a zip, whatever it was renamed to.
+  const head = new Uint8Array(bytes.slice(0, 2));
+  if (head[0] === 0x50 && head[1] === 0x4b) return none("זה קובץ Excel. צריך לשמור אותו בסוג CSV UTF-8 ולייבא שוב.");
+  const text = decodeSheet(bytes);
+  const rows = splitCsvRows(text);
+  if (rows.length === 0) return none("הקובץ ריק.");
+  const columns = new Set(rows[0].map((h) => COLS[headerKey(h)]));
+  if (!columns.has("name") || !columns.has("category")) return none('בשורה הראשונה של הקובץ צריכות להיות העמודות "שם" ו"קטגוריה". אפשר להוריד תבנית CSV ולמלא אותה.');
+  if (rows.length - 1 > IMPORT_MAX_ROWS) return none(TOO_BIG);
+  const read = parseCsvImport(text, categories, makeId, { isSupplier });
+  return { ...read, problem: read.products.length || read.refused.length ? null : "אין בקובץ שורות עם שם של פריט." };
+}
+
+/** The lines left out, said: the first few in full, the rest as a number. */
+export function refusedNote(refused: readonly string[], shown = 5): string {
+  if (refused.length === 0) return "";
+  const rest = refused.length - shown;
+  return `לא יובאו: ${refused.slice(0, shown).join(" ")}${rest > 0 ? (rest === 1 ? " ועוד שורה אחת." : ` ועוד ${rest.toLocaleString("he-IL")} שורות.`) : ""}`;
+}
+
 // ── Export ─────────────────────────────────────────────────────────────────────────────────────
 
 /** Excel reads a UTF-8 file as the machine's codepage unless it opens with a byte-order mark —
@@ -283,12 +333,11 @@ const HEADER = [
   "מפרט",
 ];
 
-/** RFC 4180 again, writing this time: quote a field holding a delimiter, a quote or a newline, and
- *  double the quotes inside it. Not theoretical — a spec is free multi-line text, and the label for
- *  a per-square-metre price has a quote character in the middle of it. */
+/** Quoting is not theoretical — a spec is free multi-line text, and the label for a per-square-metre
+ *  price has a quote character in the middle of it. Nor is the formula: a marketplace copy's name and
+ *  spec were written by another business (lib/csv-cell.ts). */
 function cell(value: string | number | undefined): string {
-  const s = value == null ? "" : String(value);
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  return value == null ? "" : csvField(String(value));
 }
 
 /** mm → cm, the unit the import reads and the designer thinks in. Absent and zero both write an

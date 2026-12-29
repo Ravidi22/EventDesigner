@@ -211,17 +211,18 @@ export function itemGeometry(doc: DesignDocumentContent, structure: VenueStructu
         return shape && shape.kind !== "barrier" && shape.kind !== "backdrop" ? [shape.polygon.map((q) => toRoom({ position: c, rotation: p.rotation, mirrored: p.mirrored }, q))] : [];
       });
     // A rug with curved sides is measured along its curves; the rectangle it was is only its box.
+    // A mirrored rug is measured as it is drawn: its outline mirrored (EVE-184).
     const bows = rugShapeOf(p);
     // A carpet laid to an outline (lib/studio/cover.ts) is measured, hit and stacked by that outline.
     const carpet = carpetShape(p);
     const polysAt =
       carpet
-        ? (c: Point): Poly[] => [carpetPolygon(carpet).map((q) => toRoom({ position: c, rotation: p.rotation }, q))]
+        ? (c: Point): Poly[] => [carpetPolygon(carpet).map((q) => toRoom({ position: c, rotation: p.rotation, mirrored: p.mirrored }, q))]
         : r?.sizing === "stretch"
         ? bows
           ? (c: Point): Poly[] => {
               const s = stretchSize(p);
-              return [rugPolygon(s.widthMm, s.depthMm, bows).map((q) => toRoom({ position: c, rotation: p.rotation }, q))];
+              return [rugPolygon(s.widthMm, s.depthMm, bows).map((q) => toRoom({ position: c, rotation: p.rotation, mirrored: p.mirrored }, q))];
             }
           : (c: Point) => footprintPolygons({ kind: "rect", ...stretchSize(p) }, c, p.rotation || 0)
         : (c: Point) => [...footprintPolygons(placementFootprint(p), c, p.rotation || 0, !!p.mirrored, p.scale || 1), ...stairPolys(c)];

@@ -98,7 +98,7 @@ export function ProposalReview({
 
   return (
     <div className="absolute inset-0 z-30 flex gap-3 bg-bg/70 p-3 backdrop-blur-[1px]">
-      <div className="relative min-w-0 flex-1 overflow-hidden rounded-md bg-surface shadow-floating">
+      <div className="relative min-w-0 flex-1 overflow-hidden rounded-lg bg-surface shadow-card">
         <CanvasStage
           doc={merged.doc}
           plan={plan}
@@ -137,7 +137,7 @@ export function ProposalReview({
         </p>
       </div>
 
-      <aside className="flex w-[340px] shrink-0 flex-col overflow-hidden rounded-md bg-surface shadow-floating">
+      <aside className="flex w-[340px] shrink-0 flex-col overflow-hidden rounded-lg bg-surface shadow-card">
         <div className="flex items-center gap-2 border-b border-border-soft py-2 ps-4 pe-2">
           <h2 className="min-w-0 flex-1 text-sm font-bold text-ink">שינויים מהלקוח</h2>
           <CloseButton label="סגירה - להחליט אחר כך" onClick={onClose} />

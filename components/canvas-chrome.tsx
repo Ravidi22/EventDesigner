@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Check, Loader2, Eye, TriangleAlert } from "lucide-react";
+import { useViewOnly } from "@/components/view-only";
 
 // What floats over a canvas besides the selection's bar (2026-11-09, the user's "Studio + Halls"
 // board, top-bar option 1b — "everything floats"): no header bar above the plan. The canvas's own
@@ -21,8 +22,10 @@ export function ViewCluster({ children }: { children: ReactNode }) {
 export type SaveState = "saving" | "saved" | "error" | "readonly";
 
 /** Whether the plan is written down — there is no save button on these screens and never was: a
- *  write that fails has to say so itself. */
-export function SavePill({ state, onRetry }: { state: SaveState; onRetry?: () => void }) {
+ *  write that fails has to say so itself. In an Eve operator's read-only view (EVE-41) nothing is
+ *  written, so it reads "צפייה בלבד", as for a venue viewer. */
+export function SavePill({ state: given, onRetry }: { state: SaveState; onRetry?: () => void }) {
+  const state: SaveState = useViewOnly().active ? "readonly" : given;
   return (
     <div className="absolute bottom-4 start-4 z-20 flex h-7 items-center rounded-pill border border-border bg-surface px-2.5 text-xs text-muted shadow-floating" aria-live="polite">
       {state === "readonly" ? (

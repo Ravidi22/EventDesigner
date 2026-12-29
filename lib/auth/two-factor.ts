@@ -3,9 +3,18 @@
 // PLAIN — no server-only imports — so the sign-in code screen can print the same number the
 // plugin is configured with. Self-checked: npm run check:two-factor.
 import { safeNext } from "./next-path";
+import { ACCOUNT_DISABLED_CODE, ACCOUNT_DISABLED_LINE } from "./disabled";
 
 /** "לזכור את המכשיר הזה ל־30 יום": how long a trusted device skips the code. */
 export const TRUST_DEVICE_DAYS = 30;
+
+/** How long a mailed code is good for (EVE-218), and how often one may be asked for. */
+export const EMAIL_CODE_MINUTES = 10;
+export const RESEND_SECONDS = 60;
+export const CODES_PER_HOUR = 6;
+
+/** Why no code went out: asked again too soon, the hour's codes are spent, or the mail failed. */
+export type Unsent = "wait" | "limit" | "failed";
 
 const TOO_MANY = "יותר מדי ניסיונות. נסו שוב בעוד דקה.";
 
@@ -75,9 +84,44 @@ export function twoFactorError(status: number, code: string | null): { error: st
     // A session older than FRESH_HOURS, refused by our own check (sessionIsFresh) or Better Auth's.
     case "SESSION_NOT_FRESH":
       return { error: "כדי לשנות את זה, התחברו מחדש ונסו שוב." };
+    // Disabled by an Eve operator (EVE-41) between the password and the code: the session the code
+    // would mint is refused (lib/auth/auth.ts session.create.before).
+    case ACCOUNT_DISABLED_CODE:
+      return { error: ACCOUNT_DISABLED_LINE };
   }
   if (status === 429) return { error: TOO_MANY };
   return { error: "הפעולה לא הצליחה. נסו שוב." };
+}
+
+/** The same, for a code that was MAILED: one that ran out or was tried too often is not the end of the
+ *  sign-in, only of that code. */
+export function emailCodeError(status: number, code: string | null): { error: string; restart?: true } {
+  switch (code) {
+    case "INVALID_CODE":
+      return { error: "הקוד שגוי. הקוד הנכון הוא זה שבמייל האחרון." };
+    case "OTP_HAS_EXPIRED":
+      return { error: "הקוד הזה כבר לא תקף. אפשר לשלוח קוד חדש." };
+    case "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE":
+      return { error: "יותר מדי ניסיונות עם הקוד הזה. אפשר לשלוח קוד חדש." };
+  }
+  return twoFactorError(status, code);
+}
+
+/** A code that did not go out, in words. `signIn`: the backup codes are the way in meanwhile. */
+export function unsentLine(why: Unsent, wait: number | undefined, signIn: boolean): string {
+  const other = signIn ? " אפשר להיכנס גם עם קוד גיבוי." : "";
+  if (why === "wait") return `כבר שלחנו קוד. אפשר לשלוח שוב בעוד ${wait ?? RESEND_SECONDS} שניות.`;
+  if (why === "limit") {
+    const minutes = Math.ceil((wait ?? 3600) / 60);
+    return `נשלחו יותר מדי קודים. אפשר לשלוח שוב ${minutes <= 1 ? "בעוד דקה" : `בעוד ${minutes} דקות`}.${other}`;
+  }
+  return `המייל עם הקוד לא נשלח. נסו לשלוח שוב.${other}`;
+}
+
+/** The address as the code page shows it: enough for its owner to know it, no more than that. */
+export function maskEmail(email: string): string {
+  const at = email.lastIndexOf("@");
+  return at < 1 ? "•••" : `${email.slice(0, 1)}•••${email.slice(at)}`;
 }
 
 /** The authenticator secret out of its otpauth:// URI, in groups of four — for a person who adds
@@ -98,8 +142,19 @@ export function signInOutcome(response: { twoFactorRedirect?: boolean } | { user
   return "twoFactorRedirect" in response && response.twoFactorRedirect === true ? "twoStep" : "signedIn";
 }
 
-/** The code step, keeping where the sign-in was going — only ever a path on this site. */
-export function codePath(next: string | null): string {
+/** The pending sign-in is over: the sign-in form, saying so and still knowing where it was going (an AI
+ *  connection's window must find its way back, EVE-218). */
+export function expiredPath(next: string | null): string {
   const onward = safeNext(next);
-  return onward ? `/login/code?${new URLSearchParams({ next: onward })}` : "/login/code";
+  return `/login?${new URLSearchParams({ error: "expired", ...(onward ? { next: onward } : {}) })}`;
+}
+
+/** The code step, keeping where the sign-in was going — only ever a path on this site. `unsent`: the first
+ *  mailed code did not go out, and the page says so. */
+export function codePath(next: string | null, unsent?: Unsent): string {
+  const query = new URLSearchParams();
+  const onward = safeNext(next);
+  if (onward) query.set("next", onward);
+  if (unsent) query.set("unsent", unsent);
+  return query.size ? `/login/code?${query}` : "/login/code";
 }

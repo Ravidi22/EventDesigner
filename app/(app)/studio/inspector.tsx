@@ -86,7 +86,7 @@ import { ChairRowsPopover } from "@/components/chair-rows-popover";
 import { TABLE_COPY_GAP_MM } from "@/lib/studio/clipboard";
 import { MAX_PER_ROW, MAX_ROWS } from "@/lib/design-document/chair-rows";
 import { BENCH_SIDE_KINDS, BENCH_SIDE_LABEL, BENCH_TOP_RANGE_MM, SOFA_SEAT_RANGE_MM, type BenchLayout, type BenchSideLayout } from "@/lib/design-document/bench";
-import { kantTableOfTable, placementFootprint, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
+import { kantRunIn, kantTableOfTable, placementFootprint, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
 import { footprintBounds } from "@/lib/studio/footprint";
 import {
   climbAccessibleEdit,
@@ -112,12 +112,12 @@ import { PieceFields, SettingFields, settingSummary, type PlaceSettingPanel } fr
 import { UtensilsCrossed } from "lucide-react";
 import { Bar, BarButton, ModeVerb, Note, PanelRow, QuickLead, QuickNumber, QuickSep, QuickTail, QuickTurn, QuickUnit, ltr } from "@/components/inspector-bar";
 import { PanelGroups, PanelListRow, PickRow, panelGroup as G, type PanelGroup } from "@/components/end-panel";
-import type { ElementStyle } from "@/lib/element-style";
 import type { FeatureKind, VenueStructure } from "@/lib/venues/structure";
 import { FEATURE_KIND_LABEL } from "@/lib/venues/structure";
 import { Button } from "@/components/button";
 import { NumberField } from "@/components/number-field";
-import { StyleFields } from "@/components/style-fields";
+import { colourWrites, type PlanWrites } from "@/lib/colour/live-writes";
+import { aisleWrite, borderWrite, type DesignEdit } from "@/lib/studio/colour-writes";
 import { Swatch, SwatchPicker } from "@/components/swatch-field";
 import { Segmented } from "@/components/segmented";
 import { RUG_FORM_LABEL, RUG_FORMS, rugFormOf, type RugForm } from "@/lib/studio/rug-shape";
@@ -130,7 +130,8 @@ import { LAYER_LABEL } from "@/lib/catalog/categories";
 import { productVessel, takesVessel } from "@/lib/catalog/vessel";
 import { borderOf, cleanBorder, takesBorder, type Border } from "@/lib/catalog/border";
 import { BorderPanel } from "@/components/border-fields";
-import { ClothParts, type ClothGesture, type OnCloth } from "./cloth-parts";
+import { ClothParts, type OnCloth } from "./cloth-parts";
+import { tableLookGroup } from "./table-look";
 import type { ClothPart } from "@/lib/catalog/cloth";
 import { LedRailPopover } from "./led-popover";
 import { isLedStrip } from "@/lib/venues/led";
@@ -153,6 +154,7 @@ import { CeilingClothPopover } from "./ceiling-cloth-bar";
 import { arrangedStructure } from "@/lib/design-document/features";
 import { ArrowDownToLine, ImageUp } from "lucide-react";
 import { hangHeightOf, HANG_MAX_MM } from "@/lib/studio/hang";
+import { PLACED_HEIGHT_MAX_MM, PLACED_HEIGHT_MIN_MM, TABLE_HEIGHT_MAX_MM, TABLE_HEIGHT_MIN_MM, placedHeightMm } from "@/lib/design-document/placed-size";
 import { ceilingUndersideMm } from "@/lib/scene/overhead";
 import type { Point } from "@/lib/studio/hall";
 import type { Selection, SelectionRef, SpinMode } from "./canvas-stage";
@@ -471,7 +473,8 @@ export type InspectorProps = {
   renderDesigns: (tableId: string) => ReactNode;
   /** How big one placed item is DRAWN (Placement.scale) — not what it costs or how many there are. */
   onScale: (placementId: string, scale: number) => void;
-  /** A קאנט's sides on its table (Placement.edgeSides) — `null` = every side. */
+  /** A קאנט's sides — of its RUN (kantRunIn: its table's, or its block's outline's, EVE-160) —
+   *  `null` = every side. */
   onEdgeSides?: (placementId: string, sides: number[] | null) => void;
   /** How high one CEILING item hangs above the floor (Placement.hangHeightMm); null = its catalog
    *  row's default again. A rigging fact — nothing priced or packed reads it. */
@@ -488,12 +491,9 @@ export type InspectorProps = {
   /** The vase an arrangement stands in (lib/catalog/vessel.ts): a variant, null = none, undefined =
    *  its catalog row's own. */
   onVessel?: (placementIds: string[], vessel: string | null | undefined) => void;
-  /** A rug's or a cloth's contour on this plan (Placement.border, lib/catalog/border.ts): a contour,
-   *  null = none here, undefined = its catalog row's again. Several ids: a block's cloths at once. */
-  onBorder?: (placementIds: string[], border: Border | null | undefined) => void;
-  /** One part of these cloths on this plan (EVE-130, Placement.cloth): a patch, and for a colour drag
-   *  its frames ("live", one undo entry) and its end ("commit"). */
-  onCloth?: (placementIds: string[], part: ClothPart, patch: Record<string, unknown>, gesture?: ClothGesture) => void;
+  /** One part of these cloths on this plan (EVE-130, Placement.cloth): a patch. Its colour goes
+   *  through `writes`. */
+  onCloth?: (placementIds: string[], part: ClothPart, patch: Record<string, unknown>) => void;
   /** An AISLE's own answers on this plan (lib/catalog/aisle.ts): a patch over what it carries; a
    *  field given as null goes back to its row's. */
   onAisle?: (placementIds: string[], patch: AislePatch) => void;
@@ -538,7 +538,12 @@ export type InspectorProps = {
    *  מותאם…" (a new row of the studio's own). Empty / absent = none offered. */
   stageCoverItems?: MenuItem[];
   onRenumber: (id: string, number: number) => void;
-  onStyleTable: (id: string, style: ElementStyle | undefined) => void;
+  /** Every colour field's writes (EVE-186, lib/studio/colour-writes.ts): a table's look (one table, a
+   *  block's, a multi-selection's), a rug's or a cloth's contour (Placement.border: a contour, null =
+   *  none here, undefined = its catalog row's again), an aisle's runner and a cloth part's colour. A
+   *  pick is one undo step and a drag in the picker ONE step; every field spreads `colourWrites` /
+   *  `styleWrites` over these, as they are. */
+  writes: PlanWrites<DesignEdit>;
   /** Copy + paste in one press — offered by every bar, because "another one of these" is the same
    *  wish whatever is selected. */
   onDuplicate: () => void;
@@ -583,10 +588,17 @@ export type InspectorProps = {
   onMirror?: (axis: MirrorAxis) => void;
   /** The safety distances the one selected thing is party to, by the other thing's name. */
   breaches: { other: string; distance: number; required: number }[];
-  /** Set when the one selected thing may be stretched (Product.resize). */
+  /** Set when the one selected thing may be stretched (Product.resize) — or, a placed item, typed a
+   *  width × depth of its own (EVE-177, lib/design-document/placed-size.ts ownSizeOf: `free`). */
   sizePanel: SizePanel | null;
   /** A typed size (snapped by the screen), or null for the catalog's. */
   onSize: (size: { widthMm: number; depthMm: number } | null) => void;
+  /** Set when the one selected placed item may stand at a height of its own (EVE-177, ownHeightOf):
+   *  the first number of its bar and of its ״מידות״ group — and for a selected table or block, its
+   *  own height for this event (EVE-203), the head of its ״מידות״ group. */
+  heightPanel?: HeightPanel | null;
+  /** A typed height (mm) for THIS copy, or null for its catalog row's (the screen makes it whole cm). */
+  onHeight?: (heightMm: number | null) => void;
   /** The air between the selected things now — null when they cannot all be moved. */
   spacing: Spacing | null;
   onSpace: (gapMm: number, mode: "x" | "y" | "direct") => void;
@@ -693,8 +705,6 @@ export type InspectorProps = {
   /** A BLOCK's cloth — every table of it at once, as the one table it is: another shade, another
    *  cloth, or off. */
   onBlockCloth?: (tableIds: string[], op: { variantId: string } | { productId: string } | "remove") => void;
-  /** One look over several tables (a block's), in one history entry. */
-  onStyleTables?: (tableIds: string[], style: ElementStyle | undefined) => void;
   /** The clipboard (Ctrl+C / Ctrl+X) — the first rows of a converted kind's ⋯. The quick bar's copy
    *  button duplicates (onDuplicate); this copy can be pasted into another sketch. */
   onCopy?: () => void;
@@ -752,7 +762,6 @@ export function Inspector({
   onSpreadRow,
   onHangOverDressing,
   onVessel,
-  onBorder,
   onCloth,
   onAisle,
   onClimb,
@@ -774,7 +783,7 @@ export function Inspector({
   onDetachCover,
   stageCoverItems,
   onRenumber,
-  onStyleTable,
+  writes,
   onDuplicate,
   onRemovePlacement,
   zoneFocused,
@@ -794,6 +803,8 @@ export function Inspector({
   breaches,
   sizePanel,
   onSize,
+  heightPanel,
+  onHeight,
   spacing,
   onSpace,
   stagePanel,
@@ -841,7 +852,6 @@ export function Inspector({
   onEditProduct,
   onSaveComposite,
   onBlockCloth,
-  onStyleTables,
   onCopy,
   onCut,
   onSelectItems,
@@ -1100,6 +1110,16 @@ export function Inspector({
             note="הכסאות מסודרים סביב הבלוק כולו ומתחלקים בין השולחנות שבו; התפוסה ממלאת כל שולחן עד מלוא הכסאות שלו."
           />,
         ),
+        // Its tables' height for this event (EVE-203): one field over every table of it.
+        !!heightPanel &&
+          !!onHeight &&
+          G(
+            "size",
+            Scaling,
+            "מידות",
+            heightPanel.mixed ? "גבהים שונים" : <>גובה {ltr(String(cm(heightPanel.heightMm)))}</>,
+            <TableHeightFields panel={heightPanel} onHeight={onHeight} block />,
+          ),
         !!blockCloth &&
           !!onBlockCloth &&
           G(
@@ -1113,7 +1133,9 @@ export function Inspector({
               onProduct={(productId) => onBlockCloth(group.tableIds, { productId })}
               onShade={(variantId) => onBlockCloth(group.tableIds, { variantId })}
               // Its parts — the first cloth's shown, a change reaches every cloth of the block.
-              onCloth={onCloth ? (part, patch, g) => onCloth(covers.map((c) => c.id), part, patch, g) : undefined}
+              onCloth={onCloth ? (part, patch) => onCloth(covers.map((c) => c.id), part, patch) : undefined}
+              clothIds={covers.map((c) => c.id)}
+              writes={writes}
               onAll={() => onApplyToAllTables(blockCloth.id)}
               onRemove={() => onBlockCloth(group.tableIds, "remove")}
               note={covers.length < members.length ? `${members.length - covers.length} מהשולחנות בבלוק בלי מפה - שינוי כאן חל על מי שיש לו. להלבשת כולם: גוררים מפה מהסרגל על הבלוק.` : undefined}
@@ -1125,7 +1147,7 @@ export function Inspector({
         // relative places. The design pass's only.
         !!onDressTable && !!lead && G("designs", BookmarkPlus, "עיצובי שולחן", "שמירה והחלה", renderDesigns(lead.id)),
         !!onDressTable && !!lead && blockDressed && G("pattern", LayoutGrid, "דפוס", "החלה על שולחנות", renderPattern(lead.id, undefined, true)),
-        !!lead && !!onStyleTables && tableLookGroup(lead, (style) => onStyleTables(group.tableIds, style)),
+        !!lead && tableLookGroup(members, writes),
       ],
       ["members", "seating", "setting-piece"],
     );
@@ -1469,7 +1491,9 @@ export function Inspector({
               options={clothOptions}
               onProduct={(productId) => onBlockCloth(selectedTableIds, { productId })}
               onShade={(variantId) => onBlockCloth(selectedTableIds, { variantId })}
-              onCloth={onCloth ? (part, patch, g) => onCloth(covers.map((c) => c.id), part, patch, g) : undefined}
+              onCloth={onCloth ? (part, patch) => onCloth(covers.map((c) => c.id), part, patch) : undefined}
+              clothIds={covers.map((c) => c.id)}
+              writes={writes}
               onAll={() => onApplyToAllTables(covers[0].id)}
               onRemove={() => onBlockCloth(selectedTableIds, "remove")}
               note={
@@ -1496,7 +1520,7 @@ export function Inspector({
         // block aimed at the room), or turn each where it stands (twelve tables scattered across a
         // hall, which would otherwise all orbit the middle of the room). Set once per selection.
         G("spin", Orbit, "סיבוב", SPIN_LABEL[spin], <SpinFields spin={spin} onSpin={onSpin} />),
-        !!lead && !!onStyleTables && tableLookGroup(lead, (style) => onStyleTables(selectedTableIds, style)),
+        !!lead && tableLookGroup(tables, writes),
       ],
       ["seating", "spacing"],
     );
@@ -2020,6 +2044,10 @@ export function Inspector({
     // shade, its vessel, its contour, its size and — on or over a table — the same item onto others.
     const r = resolve(p.variantId);
     const table = p.tableId ? doc.tables.find((t) => t.id === p.tableId) : undefined;
+    // A קאנט of a block's band (EVE-160) with others in it: Delete takes the whole band (EVE-191,
+    // studio-screen's deleteSelection), and its panel removes this table's קאנט alone.
+    const kantBand = !!table && r?.product.category === KANT_CATEGORY ? kantRunIn(doc, p)?.block?.group : undefined;
+    const inBand = !!kantBand && kantBand.length > 1;
     // A ceiling item hung OVER a table (Placement.over): named here, centred, arranged in that
     // table's focus mode, and hung over other tables in a pattern — the table-item verbs, above.
     const overTable = p.layer === "ceiling" && p.over ? doc.tables.find((t) => t.id === p.over) : undefined;
@@ -2156,10 +2184,21 @@ export function Inspector({
       .join(" · ");
 
     const ceiling = p.layer === "ceiling";
-    // Drawn bigger or smaller on THIS plan — unless its row has a size of its own to type (מידות), it
-    // stretches, it hangs on a rail, it is a climb (its run follows the step it covers) or a block of
-    // chairs (its size is its rows; its chairs are drawn at their real size).
-    const scaled = !sizePanel && !stretch && !drape && !p.stage && !climb && !block && !aisle;
+    // Drawn bigger or smaller on THIS plan — unless it takes a width × depth of its own (״מידות״: a
+    // resizable row, or any copy EVE-177 lets type one) at 100%: EVE-203 retired the scale there, one way
+    // to size a copy. A copy still carrying a legacy scale keeps the control, to be seen and reset (a
+    // saved drawing is never folded on open, placed-size.ts); a typed measure folds it in. Never for what
+    // stretches, hangs on a rail, a climb (its run follows its step) or a block of chairs (its rows).
+    const scaled = (!sizePanel || (p.scale || 1) !== 1) && !stretch && !drape && !p.stage && !climb && !block && !aisle;
+    // THIS copy's own height (EVE-177): the bar's first number, and the head of its ״מידות״ group.
+    const ownHeight = heightPanel && onHeight ? { panel: heightPanel, set: onHeight } : null;
+    const heightQuick = ownHeight ? (
+      <>
+        <QuickLead icon={MoveVertical} label="גובה (ס״מ)" />
+        <QuickNumber label="גובה הפריט (ס״מ)" min={PLACED_HEIGHT_MIN_MM / 10} max={PLACED_HEIGHT_MAX_MM / 10} value={cm(ownHeight.panel.heightMm)} onChange={(v) => ownHeight.set(v * 10)} />
+        <QuickUnit>ס״מ</QuickUnit>
+      </>
+    ) : null;
     const pct = Math.round((p.scale || 1) * 100);
     // The table it stands on, or hangs over: its focus mode is where it is moved and arranged.
     const dressOn = table ?? overTable;
@@ -2168,7 +2207,7 @@ export function Inspector({
         ? {
             own: p.hangHeightMm,
             fallback: hangHeightOf({}, r?.product),
-            underRoof: roofOf ? ceilingUndersideMm(roofOf(p.position), r?.product.dimensions.heightMm ?? 0) : undefined,
+            underRoof: roofOf ? ceilingUndersideMm(roofOf(p.position), placedHeightMm(p, r?.product)) : undefined,
             set: (mm: number | null) => onHang(p.id, mm),
           }
         : null;
@@ -2380,6 +2419,11 @@ export function Inspector({
             <QuickUnit>ס״מ</QuickUnit>
           </>,
         );
+        if (heightQuick) seg("height", heightQuick);
+      } else if (heightQuick) {
+        // A copy that may stand at its own height leads with it (EVE-177, Ravid: "height first"); its
+        // count and its drawing size are in its groups.
+        seg("height", heightQuick);
       } else if (scaled && p.quantity <= 1) {
         seg(
           "scale",
@@ -2421,7 +2465,7 @@ export function Inspector({
             onCopy={onDuplicate}
             copyLabel="שכפול הפריט"
             onDelete={onDelete}
-            deleteLabel="מחיקת הפריט"
+            deleteLabel={inBand ? "מחיקת הפס מכל הבלוק" : "מחיקת הפריט"}
             more={moreOf(itemSections)}
             moreLabel="עוד פעולות לפריט"
           />
@@ -2437,8 +2481,8 @@ export function Inspector({
       climb: ["climb", "item"],
       cover: ["cover", "item"],
       rug: ["rugsize", "item"],
-      ceiling: ["hang", "item"],
-      item: ["item", "shade"],
+      ceiling: ["hang", "size"],
+      item: ["size", "item"],
     };
     const railGroup =
       !!drape &&
@@ -2487,7 +2531,7 @@ export function Inspector({
         // while no piece is chosen (it stands bare and counts nothing).
         !!aisle &&
           !!onAisle &&
-          G("aisle", Route, "שדרה", aisle.piece ? aisleWords(aisle.layout) : "לא נבחר פריט", <AislePanel id={p.id} view={aisle} own={p.aisle} onAisle={(patch) => onAisle([p.id], patch)} />, !aisle.piece),
+          G("aisle", Route, "שדרה", aisle.piece ? aisleWords(aisle.layout) : "לא נבחר פריט", <AislePanel id={p.id} view={aisle} own={p.aisle} onAisle={(patch) => onAisle([p.id], patch)} writes={writes} />, !aisle.piece),
         // A STANDALONE BANQUETTE: its number, its height and its two sides — as a table's ״שולחן״ and
         // ״ישיבה״.
         !!bench &&
@@ -2633,6 +2677,20 @@ export function Inspector({
         // How high it hangs — the bar's number, with the row's height back and what the room does
         // when neither says.
         !!hang && !!hung && G("hang", ArrowDownToLine, "תלייה", hung.shown ? ltr(hung.words) : hung.words, <HangFields own={hang.own} fallback={hang.fallback} underRoof={hang.underRoof} onHang={hang.set} />),
+        // ITS ״מידות״ — a resizable row's size, and (EVE-177) any copy's own height and width × depth,
+        // height first. Each changed field has its own way back to the catalog's.
+        (!!sizePanel || !!ownHeight) &&
+          G(
+            "size",
+            Ruler,
+            "מידות",
+            <>
+              {ownHeight && <>גובה {ltr(String(cm(ownHeight.panel.heightMm)))}</>}
+              {ownHeight && sizePanel && " · "}
+              {sizePanel && ltr(sizePanel.axes.uniform ? `⌀${cm(sizePanel.size.widthMm)}` : `${cm(sizePanel.size.widthMm)}×${cm(sizePanel.size.depthMm)}`)}
+            </>,
+            <SizeFields panel={sizePanel} onSize={onSize} labels={aisle ? { width: "אורך", depth: "רוחב" } : undefined} height={ownHeight?.panel} onHeight={ownHeight?.set} />,
+          ),
         G(
           "item",
           Sparkles,
@@ -2670,8 +2728,7 @@ export function Inspector({
           r.product.layer !== "ceiling" &&
           G("vessel", Amphora, "כלי", vesselView(p.vessel, rowVessel).name, <VesselPickRow own={p.vessel} rowVessel={rowVessel} onVessel={(v) => onVessel([p.id], v)} />),
         // A rug's or a runner's contour on THIS plan — its row's until it is given its own.
-        !!onBorder &&
-          !!r &&
+        !!r &&
           takesBorder(r.product) &&
           (r.product.category !== "tablecloths" || isRunner(r.product)) &&
           G(
@@ -2682,33 +2739,47 @@ export function Inspector({
               {contour && <Swatch color={contour.colour} size={12} />}
               {borderWords(contour)}
             </>,
-            <BorderPanel own={p.border} row={cleanBorder(r.product.appearance?.border)} category={r.product.category} onBorder={(b) => onBorder([p.id], b)} idPrefix={`border-${p.id}`} />,
+            <BorderPanel own={p.border} row={cleanBorder(r.product.appearance?.border)} category={r.product.category} {...colourWrites(writes, borderWrite([p.id]))} idPrefix={`border-${p.id}`} />,
           ),
         scaled && G("scale", Scaling, "גודל על התוכנית", ltr(`${pct}%`), <ScaleFields scale={p.scale || 1} onScale={(v) => onScale(p.id, v)} />),
-        !!sizePanel &&
-          G(
-            "size",
-            Ruler,
-            "מידות",
-            ltr(sizePanel.axes.uniform ? `⌀${cm(sizePanel.size.widthMm)}` : `${cm(sizePanel.size.widthMm)}×${cm(sizePanel.size.depthMm)}`),
-            <SizeFields panel={sizePanel} onSize={onSize} labels={aisle ? { width: "אורך", depth: "רוחב" } : undefined} />,
-          ),
-        // A קאנט on a table: which of the table's sides it runs on (lib/catalog/kant.ts) — every side
-        // until one is unticked (DECIDE 14).
+        // A קאנט on a table: which sides it runs on (lib/catalog/kant.ts) — every side until one is
+        // unticked (DECIDE 14). Its table's sides, or on a block that makes one outline, the
+        // outline's (EVE-160, kantRunIn): the band one קאנט of the row draws for the whole block.
         !!table &&
           r?.product.category === KANT_CATEGORY &&
           !!onEdgeSides &&
           (() => {
-            const kt = kantTableOfTable(table);
+            const run = kantRunIn(doc, p) ?? { table: kantTableOfTable(table), sides: p.edgeSides };
+            const kt = run.table;
             const n = sideCount(kt);
-            const names = n === 4 ? ["עליון", "ימני", "תחתון", "שמאלי"] : n === 1 ? ["מסביב"] : Array.from({ length: n }, (_, i) => `צד ${i + 1}`);
-            const on = p.edgeSides ?? Array.from({ length: n }, (_, i) => i);
-            const metres = (kantRunMm(kt, p.edgeSides) / 1000).toFixed(2);
+            const named = n === 4 && !kt.sideOf;
+            const names = named ? ["עליון", "ימני", "תחתון", "שמאלי"] : n === 1 ? ["מסביב"] : Array.from({ length: n }, (_, i) => `צד ${i + 1}`);
+            const on = run.sides ?? Array.from({ length: n }, (_, i) => i);
+            const metres = (kantRunMm(kt, run.sides) / 1000).toFixed(2);
+            // On a block, ONE band of every קאנט of the row: the first draws it and, by the metre,
+            // bills it (absorbedKant); a row sold by the unit bills a piece per קאנט all the same.
+            const band = "block" in run ? run.block : undefined;
+            const byUnit = (r.product.priceUnit ?? "unit") === "unit";
+            const absorbed = !!band && "shown" in run && !run.shown;
+            // The קאנט that draws the band (EVE-190). The plan shows a block's ONE number on all its
+            // tables, so no "table 2 of the block" the designer could find: it is named as this table
+            // when it is on it, else reached by a press that selects it (its band, its sides, its metres).
+            const carrierId = absorbed && band ? band.group[0] : undefined;
+            const carrierHere = !!carrierId && doc.placements.find((q) => q.id === carrierId)?.tableId === table.id;
+            const note = !band
+              ? `הקאנט מחושב לפי המטרים של הצדדים שנבחרו - ${metres} מ׳.`
+              : absorbed
+                ? byUnit
+                  ? `הקאנט הזה הוא חלק מהפס שמקיף את הבלוק, והפס מצויר ${carrierHere ? "מהקאנט שעל השולחן הזה" : "מקאנט אחר בבלוק"}. כל קאנט נמכר ביחידה, ולכן גם הזה מחושב כיחידה.`
+                  : `הקאנט הזה הוא חלק מהפס שמקיף את הבלוק. הפס מצויר ומחושב ${carrierHere ? "בקאנט שעל השולחן הזה" : "בקאנט אחר בבלוק"} - ${metres} מ׳, ולכן כאן 0 מ׳.`
+                : band.group.length > 1
+                  ? `בבלוק ${band.group.length} קאנטים, והם פס אחד שמקיף את הבלוק כולו כשולחן אחד. ${byUnit ? "כל קאנט נמכר ביחידה, ומחושב כיחידה." : `הפס מחושב פעם אחת, כאן, לפי המטרים של הצדדים שנבחרו - ${metres} מ׳.`}`
+                  : `הקאנט מקיף את הבלוק כולו כשולחן אחד, ומחושב לפי המטרים של הצדדים שנבחרו - ${metres} מ׳.`;
             return G(
               "kant",
               Ruler,
               "צדדים",
-              ltr(`${metres} מ׳`),
+              ltr(`${absorbed && !byUnit ? "0.00" : metres} מ׳`),
               <div className="space-y-1.5">
                 {names.map((label, i) => (
                   <SwitchRow
@@ -2717,13 +2788,27 @@ export function Inspector({
                     onChange={(v) => {
                       // The plan's rule too (toggleKantSide): the last side on stays on.
                       if (v === on.includes(i)) return;
-                      const next = toggleKantSide(kt, p.edgeSides, i);
-                      if (!sameKantSides(next, p.edgeSides)) onEdgeSides(p.id, next ?? null);
+                      const next = toggleKantSide(kt, run.sides, i);
+                      if (!sameKantSides(next, run.sides)) onEdgeSides(p.id, next ?? null);
                     }}
                     label={label}
                   />
                 ))}
-                <Note>הקאנט מחושב לפי המטרים של הצדדים שנבחרו - {metres} מ׳.</Note>
+                <Note>{note}</Note>
+                {carrierId && !carrierHere && onSelectItems && (
+                  <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => onSelectItems([{ kind: "placement", id: carrierId }])}>
+                    <Crosshair className="h-3.5 w-3.5" strokeWidth={2} />
+                    בחירת הקאנט שמצייר את הפס
+                  </Button>
+                )}
+                {/* Delete takes the whole band (EVE-191); this takes this table's קאנט alone, and the
+                    rest of the band stays, drawn by the next. */}
+                {inBand && !p.locked && (
+                  <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => onRemovePlacement(p.id)}>
+                    <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
+                    הסרת הקאנט מהשולחן הזה בלבד
+                  </Button>
+                )}
               </div>,
             );
           })(),
@@ -2927,21 +3012,28 @@ export function Inspector({
           </div>
         </SeatingFields>,
       ),
+      // Its height for this event first (EVE-203), then its size.
       G(
         "size",
         Scaling,
         "מידות",
-        ltr(sizeWords),
-        sizePanel ? (
-          <SizeFields panel={sizePanel} onSize={onSize} />
-        ) : (
-          <>
-            <PanelRow label={round ? "קוטר (ס״מ)" : "רוחב × עומק (ס״מ)"}>
-              <span className="nums text-sm font-semibold text-ink">{ltr(round ? cm(box.w).toString() : `${cm(box.w)}×${cm(box.h)}`)}</span>
-            </PanelRow>
-            <Note>הגודל של סוג השולחן בקטלוג - שולחן מהסוג הזה לא נמתח על התוכנית. לגודל אחר: סוג שולחן אחר בקבוצה ״שולחן״.</Note>
-          </>
-        ),
+        <>
+          {heightPanel && <>גובה {ltr(String(cm(heightPanel.heightMm)))} · </>}
+          {ltr(sizeWords)}
+        </>,
+        <>
+          {heightPanel && onHeight && <TableHeightFields panel={heightPanel} onHeight={onHeight} />}
+          {sizePanel ? (
+            <SizeFields panel={sizePanel} onSize={onSize} />
+          ) : (
+            <>
+              <PanelRow label={round ? "קוטר (ס״מ)" : "רוחב × עומק (ס״מ)"}>
+                <span className="nums text-sm font-semibold text-ink">{ltr(round ? cm(box.w).toString() : `${cm(box.w)}×${cm(box.h)}`)}</span>
+              </PanelRow>
+              <Note>הגודל של סוג השולחן בקטלוג - שולחן מהסוג הזה לא נמתח על התוכנית. לגודל אחר: סוג שולחן אחר בקבוצה ״שולחן״.</Note>
+            </>
+          )}
+        </>,
       ),
       !!cloth &&
         G(
@@ -2955,7 +3047,9 @@ export function Inspector({
             onProduct={(productId) => onReplaceCloth(cloth.id, productId)}
             onShade={(variantId) => onVariant(cloth.id, variantId)}
             // Its three parts — top, קונטור and skirt (EVE-130).
-            onCloth={onCloth ? (part, patch, g) => onCloth([cloth.id], part, patch, g) : undefined}
+            onCloth={onCloth ? (part, patch) => onCloth([cloth.id], part, patch) : undefined}
+            clothIds={[cloth.id]}
+            writes={writes}
             onAll={() => onApplyToAllTables(cloth.id)}
             onRemove={() => onRemovePlacement(cloth.id)}
           />,
@@ -2976,7 +3070,7 @@ export function Inspector({
       // pattern. The design pass's — the hall pass lays tables out and does not dress them.
       !!onDressTable && G("designs", BookmarkPlus, "עיצובי שולחן", "שמירה והחלה", renderDesigns(t.id)),
       !!onDressTable && (count > 0 || !!t.setting?.pieces.length) && G("pattern", LayoutGrid, "דפוס", "החלה על שולחנות", renderPattern(t.id)),
-      tableLookGroup(t, (style) => onStyleTable(t.id, style)),
+      tableLookGroup([t], writes),
     ],
     ["seating", "cloth", "setting-piece"],
   );
@@ -3140,23 +3234,6 @@ function SeatingFields({
   );
 }
 
-/** A table's (or a block's) ״מראה״: its own look, read back as its fill. At rest a table is drawn at
- *  its catalog row's weight (productStyle, components/footprint-shape.tsx), so that is the number
- *  shown for it — not the canvas's own 2.5 when the row says otherwise. */
-function tableLookGroup(table: DesignTable, onChange: (style: ElementStyle | undefined) => void): PanelGroup {
-  return G(
-    "look",
-    Palette,
-    "מראה",
-    table.style?.fill ? <Swatch color={table.style.fill} size={12} /> : "ברירת מחדל",
-    <StyleFields
-      style={table.style}
-      onChange={onChange}
-      strokeWidthDefault={(table.variantId ? resolve(table.variantId)?.product.appearance?.style?.strokeWidthPx : undefined) ?? 2.5}
-    />,
-  );
-}
-
 /** What stands on a table (or what a group of design items is made of), one row each: its picture's
  *  category (or its shade), its name, its shade and how many. A click selects it (absent = plain
  *  rows — a group's member cannot be selected out of its group). */
@@ -3238,6 +3315,8 @@ function ClothFields({
   onProduct,
   onShade,
   onCloth,
+  clothIds,
+  writes,
   onAll,
   onRemove,
   note,
@@ -3248,6 +3327,9 @@ function ClothFields({
   onProduct: (productId: string) => void;
   onShade: (variantId: string) => void;
   onCloth?: OnCloth;
+  /** The cloths a part's edit reaches (a block's, at once) and the colour writes (EVE-186). */
+  clothIds: string[];
+  writes: PlanWrites<DesignEdit>;
   onAll: () => void;
   onRemove: () => void;
   note?: string;
@@ -3287,7 +3369,7 @@ function ClothFields({
       )}
       {onCloth && (
         <div className="mt-3 border-t border-border-soft pt-2">
-          <ClothParts cloth={cloth} product={product} swatch={shade?.swatch} onCloth={onCloth} />
+          <ClothParts cloth={cloth} product={product} swatch={shade?.swatch} onCloth={onCloth} clothIds={clothIds} writes={writes} />
         </div>
       )}
       {note && <Note>{note}</Note>}
@@ -3471,6 +3553,22 @@ export interface SizePanel {
   spec: ResizeSpec;
   /** Whether it has been stretched away from the catalog's size at all. */
   custom: boolean;
+  /** A placed copy of a row with no resize of its own (EVE-177): typed only, in whole centimetres —
+   *  no handles on the plan, no module, no range to say. */
+  free?: boolean;
+  /** The plan has no handles to stretch it by (an item on a table). Absent = it has, as a resizable
+   *  row standing on the floor always had. */
+  noHandles?: boolean;
+}
+
+/** A placed copy's own height (EVE-177, lib/design-document/placed-size.ts): what it stands at, its
+ *  catalog row's, and whether it has one of its own. */
+export interface HeightPanel {
+  heightMm: number;
+  catalogMm: number;
+  custom: boolean;
+  /** A block whose tables stand at different heights (EVE-203): `heightMm` is its first table's. */
+  mixed?: boolean;
 }
 
 export interface Spacing {
@@ -4002,15 +4100,84 @@ function SurfaceFields({
   );
 }
 
-/** The size fields — a table's and an item's ״מידות״ group. */
-function SizeFields({ panel, onSize, labels }: { panel: SizePanel; onSize: (size: { widthMm: number; depthMm: number } | null) => void; /** An aisle's two numbers are its length and its width across. */ labels?: { width: string; depth: string } }) {
-  const { size, catalog, axes, spec, custom } = panel;
+/** The size fields — a table's and an item's ״מידות״ group. A placed item's (EVE-177) lead with ITS
+ *  height when it may stand at one of its own (`height`), and a copy of a row with no resize of its
+ *  own (`panel.free`) is typed in whole centimetres, with no range or handles to tell of. Each field
+ *  changed has its own way back to the catalog's. */
+function SizeFields({
+  panel,
+  onSize,
+  labels,
+  height,
+  onHeight,
+}: {
+  panel: SizePanel | null;
+  onSize: (size: { widthMm: number; depthMm: number } | null) => void;
+  /** An aisle's two numbers are its length and its width across. */
+  labels?: { width: string; depth: string };
+  height?: HeightPanel | null;
+  onHeight?: (heightMm: number | null) => void;
+}) {
+  return (
+    <>
+      {height && onHeight && (
+        <PanelRow label="גובה (ס״מ)" htmlFor="placed-height">
+          <NumberField id="placed-height" decimals={0} min={PLACED_HEIGHT_MIN_MM / 10} max={PLACED_HEIGHT_MAX_MM / 10} commitOnBlur value={cm(height.heightMm)} onChange={(v) => onHeight(v * 10)} className="w-24" />
+        </PanelRow>
+      )}
+      {panel && <SizeRows panel={panel} onSize={onSize} labels={labels} />}
+      {(height || panel?.free) && <Note>{panel ? "המידות" : "הגובה"} של הפריט הזה בתוכנית בלבד - הפריט בקטלוג לא משתנה.</Note>}
+      {height?.custom && onHeight && (
+        <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => onHeight(null)}>
+          <Undo2 className="h-3.5 w-3.5" strokeWidth={2} />
+          חזרה לגובה הקטלוג ({cm(height.catalogMm)} ס״מ)
+        </Button>
+      )}
+      {panel?.custom && (
+        <Button size="sm" variant="outline" className={`${height?.custom ? "mt-2" : "mt-3"} w-full`} onClick={() => onSize(null)}>
+          <Undo2 className="h-3.5 w-3.5" strokeWidth={2} />
+          חזרה לגודל הקטלוג ({ltr(panel.axes.uniform ? `⌀${cm(panel.catalog.widthMm)}` : `${cm(panel.catalog.widthMm)}×${cm(panel.catalog.depthMm)}`)})
+        </Button>
+      )}
+    </>
+  );
+}
+
+/** A table's own height for this event (EVE-203) — a lone table's, or every table of a block at once:
+ *  whole centimetres, the catalog row untouched, with its way back to the row's height. */
+function TableHeightFields({ panel, onHeight, block }: { panel: HeightPanel; onHeight: (heightMm: number | null) => void; block?: boolean }) {
+  return (
+    <>
+      <PanelRow label="גובה (ס״מ)" htmlFor="table-height">
+        <NumberField id="table-height" decimals={0} min={TABLE_HEIGHT_MIN_MM / 10} max={TABLE_HEIGHT_MAX_MM / 10} commitOnBlur value={cm(panel.heightMm)} onChange={(v) => onHeight(v * 10)} className="w-24" />
+      </PanelRow>
+      <Note>
+        {block
+          ? panel.mixed
+            ? "השולחנות בבלוק בגבהים שונים (מוצג הגובה של הראשון). גובה שנקבע כאן חל על כולם."
+            : "הגובה חל על כל השולחנות בבלוק."
+          : "גובה השולחן הזה באירוע הזה בלבד."}{" "}
+        סוג השולחן בקטלוג לא משתנה.
+      </Note>
+      {panel.custom && (
+        <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => onHeight(null)}>
+          <Undo2 className="h-3.5 w-3.5" strokeWidth={2} />
+          חזרה לגובה הקטלוג ({cm(panel.catalogMm)} ס״מ)
+        </Button>
+      )}
+    </>
+  );
+}
+
+/** The width × depth (or ⌀) rows of the ״מידות״ group, and what a resizable row is stretched by. */
+function SizeRows({ panel, onSize, labels }: { panel: SizePanel; onSize: (size: { widthMm: number; depthMm: number } | null) => void; labels?: { width: string; depth: string } }) {
+  const { size, axes, spec, free } = panel;
   const step = spec.stepMm || 100;
   const range = (r?: { minMm: number; maxMm: number }) => (r ? `${cm(r.minMm)}–${cm(r.maxMm)}` : null);
   return (
     <>
       {axes.width && spec.width && (
-        <PanelRow label={axes.uniform ? "קוטר" : (labels?.width ?? "רוחב")} htmlFor="resize-w">
+        <PanelRow label={`${axes.uniform ? "קוטר" : (labels?.width ?? "רוחב")} (ס״מ)`} htmlFor="resize-w">
           <NumberField
             id="resize-w"
             decimals={0}
@@ -4025,7 +4192,7 @@ function SizeFields({ panel, onSize, labels }: { panel: SizePanel; onSize: (size
         </PanelRow>
       )}
       {axes.depth && spec.depth && (
-        <PanelRow label={labels?.depth ?? "עומק"} htmlFor="resize-d">
+        <PanelRow label={`${labels?.depth ?? "עומק"} (ס״מ)`} htmlFor="resize-d">
           <NumberField
             id="resize-d"
             decimals={0}
@@ -4039,16 +4206,12 @@ function SizeFields({ panel, onSize, labels }: { panel: SizePanel; onSize: (size
           />
         </PanelRow>
       )}
-      <Note>
-        בקפיצות של {cm(step)} ס״מ
-        {axes.width && spec.width ? ` · ${axes.uniform ? "קוטר" : "רוחב"} ${range(spec.width)}` : ""}
-        {axes.depth && spec.depth ? ` · עומק ${range(spec.depth)}` : ""}. אפשר גם למתוח בידיות שעל התוכנית.
-      </Note>
-      {custom && (
-        <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => onSize(null)}>
-          <Undo2 className="h-3.5 w-3.5" strokeWidth={2} />
-          חזרה לגודל הקטלוג ({axes.uniform ? `⌀${cm(catalog.widthMm)}` : `${cm(catalog.widthMm)}×${cm(catalog.depthMm)}`})
-        </Button>
+      {!free && (
+        <Note>
+          בקפיצות של {cm(step)} ס״מ
+          {axes.width && spec.width ? ` · ${axes.uniform ? "קוטר" : "רוחב"} ${range(spec.width)}` : ""}
+          {axes.depth && spec.depth ? ` · עומק ${range(spec.depth)}` : ""}.{panel.noHandles ? "" : " אפשר גם למתוח בידיות שעל התוכנית."}
+        </Note>
       )}
     </>
   );
@@ -4635,7 +4798,7 @@ export type AislePatch = { [K in keyof AislePlacement]?: AislePlacement[K] | nul
 /** The ״שדרה״ group: the piece as a pick row (its picker beside the panel), then the lining's fields.
  *  Everything shown is what is IN FORCE — the row's answers under this plan's own — and every edit is
  *  this plan's; "כמו בקטלוג" hands them all back. */
-function AislePanel({ id, view, own, onAisle }: { id: string; view: AisleView; own: AislePlacement | undefined; onAisle: (patch: AislePatch) => void }) {
+function AislePanel({ id, view, own, onAisle, writes }: { id: string; view: AisleView; own: AislePlacement | undefined; onAisle: (patch: AislePatch) => void; writes: PlanWrites<DesignEdit> }) {
   const choices = aislePieceChoices(loadProducts());
   const mine = !!own && Object.keys(own).length > 0;
   return (
@@ -4668,7 +4831,7 @@ function AislePanel({ id, view, own, onAisle }: { id: string; view: AisleView; o
           />
         )}
       </PickRow>
-      <AisleFields spec={view.spec} layout={view.layout} onChange={onAisle} idPrefix={`aisle-${id}`} />
+      <AisleFields spec={view.spec} layout={view.layout} {...colourWrites(writes, aisleWrite([id]))} idPrefix={`aisle-${id}`} />
       {mine && (
         <Button variant="outline" size="sm" className="w-full" onClick={() => onAisle({ piece: null, pitchMm: null, sides: null, stagger: null, runner: null })}>
           כמו בקטלוג

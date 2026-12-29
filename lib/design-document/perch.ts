@@ -11,6 +11,7 @@
 // never on a drag frame: a grip pushed across a neighbour drops it for a frame and gives it back
 // when the pointer comes back, and its dressing must still be there when it does.
 import type { DesignDocumentContent, Placement } from "./types";
+import type { History } from "./actions";
 import { edgeKind } from "./stage";
 
 /** `doc` without the placements perched on a banquette its stage no longer holds. The same object
@@ -30,4 +31,12 @@ export function dropOrphanPerches(doc: DesignDocumentContent): DesignDocumentCon
     (gone ??= new Set()).add(p.id);
   }
   return gone ? { ...doc, placements: doc.placements.filter((p) => !gone!.has(p.id)) } : doc;
+}
+
+/** The studio's `tidy` (lib/studio/sketch-history.ts): `dropOrphanPerches` over the drawing as an edit
+ *  leaves it, the history returned as it was when nothing goes. Here, beside the rule, so
+ *  check:sketch-history drives the studio's own (EVE-200). */
+export function prunePerches(h: History): History {
+  const present = dropOrphanPerches(h.present);
+  return present === h.present ? h : { ...h, present };
 }

@@ -17,6 +17,7 @@ import {
   type PackageCourse,
 } from "@/lib/menus/types";
 import { formatPrice } from "@/lib/catalog/format";
+import { useRoleCan } from "@/components/studio-role-context";
 import { Button } from "@/components/button";
 import { fieldLabelClassName } from "@/components/control";
 import { Drawer } from "@/components/drawer";
@@ -108,6 +109,9 @@ function MenusBody({
 }) {
   const [dishes, setDishes] = useState(initialDishes);
   const [packages, setPackages] = useState(initialPackages);
+  // A venue's crew reads the menu without its prices: fetchMenu hands them 0 (EVE-182), and no figure
+  // is drawn in their place.
+  const money = useRoleCan("money");
   const [showArchived, setShowArchived] = useState(false);
   const [dish, setDish] = useState<Dish | null>(() => (openNew === "dishes" ? blankDish(initialDishes) : null));
   const [pkg, setPkg] = useState<MenuPackage | null>(() => (openNew === "packages" ? blankPackage() : null));
@@ -225,10 +229,14 @@ function MenusBody({
                   {p.extras.length > 0 && <p className="text-[13px] text-muted">תוספות: {p.extras.map((x) => x.name).join(" · ")}</p>}
                 </div>
                 <div className="-mx-4 mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-border px-4 pt-3">
-                  <span className="nums text-lg font-bold text-ink">{formatPrice(p.priceAdult)}</span>
-                  <span className="text-xs text-muted">למבוגר</span>
-                  {p.priceChild > 0 && <span className="nums text-sm text-ink-soft">{formatPrice(p.priceChild)} לילד</span>}
-                  {p.priceVendor > 0 && <span className="nums text-sm text-ink-soft">{formatPrice(p.priceVendor)} למנת ספק</span>}
+                  {money && (
+                    <>
+                      <span className="nums text-lg font-bold text-ink">{formatPrice(p.priceAdult)}</span>
+                      <span className="text-xs text-muted">למבוגר</span>
+                      {p.priceChild > 0 && <span className="nums text-sm text-ink-soft">{formatPrice(p.priceChild)} לילד</span>}
+                      {p.priceVendor > 0 && <span className="nums text-sm text-ink-soft">{formatPrice(p.priceVendor)} למנת ספק</span>}
+                    </>
+                  )}
                   {p.minGuests > 0 && <span className="nums ms-auto text-xs text-muted">מינימום {p.minGuests} מנות</span>}
                 </div>
               </div>
@@ -372,6 +380,8 @@ function DishDrawer({ dish, isNew, onClose, onSave }: { dish: Dish; isNew: boole
 function PackageDrawer({ pkg, isNew, dishes, onClose, onSave }: { pkg: MenuPackage; isNew: boolean; dishes: Dish[]; onClose: () => void; onSave: (p: MenuPackage) => Promise<void> }) {
   const [p, setP] = useState(pkg);
   const [saving, setSaving] = useState(false);
+  // No price fields for crew (EVE-182): its packages come with every price 0, and it saves nothing.
+  const money = useRoleCan("money");
   const set = (patch: Partial<MenuPackage>) => setP((x) => ({ ...x, ...patch }));
   const editCourse = (id: string, patch: Partial<PackageCourse>) => set({ courses: p.courses.map((c) => (c.id === id ? { ...c, ...patch } : c)) });
   const usedCourses = new Set(p.courses.map((c) => c.course));
@@ -395,14 +405,18 @@ function PackageDrawer({ pkg, isNew, dishes, onClose, onSave }: { pkg: MenuPacka
           </div>
         </DrawerSection>
 
-        <DrawerSection title="מחירים">
+        <DrawerSection title={money ? "מחירים" : "מינימום"}>
           <div className="grid grid-cols-2 gap-4">
-            <NumberField label="מחיר למבוגר" value={p.priceAdult} onChange={(priceAdult) => set({ priceAdult })} min={0} decimals={2} />
-            <NumberField label="מחיר לילד" value={p.priceChild} onChange={(priceChild) => set({ priceChild })} min={0} decimals={2} hideZero />
-            <NumberField label="מנת ספק" value={p.priceVendor} onChange={(priceVendor) => set({ priceVendor })} min={0} decimals={2} hideZero />
+            {money && (
+              <>
+                <NumberField label="מחיר למבוגר" value={p.priceAdult} onChange={(priceAdult) => set({ priceAdult })} min={0} decimals={2} />
+                <NumberField label="מחיר לילד" value={p.priceChild} onChange={(priceChild) => set({ priceChild })} min={0} decimals={2} hideZero />
+                <NumberField label="מנת ספק" value={p.priceVendor} onChange={(priceVendor) => set({ priceVendor })} min={0} decimals={2} hideZero />
+              </>
+            )}
             <NumberField label="מינימום מנות" value={p.minGuests} onChange={(minGuests) => set({ minGuests })} min={0} hideZero />
           </div>
-          <p className="mt-3 text-xs text-muted">מחירים כולל מע״מ - מה שהלקוח משלם.</p>
+          {money && <p className="mt-3 text-xs text-muted">מחירים כולל מע״מ - מה שהלקוח משלם.</p>}
         </DrawerSection>
 
         <DrawerSection title="שלבי הארוחה">
@@ -456,7 +470,7 @@ function PackageDrawer({ pkg, isNew, dishes, onClose, onSave }: { pkg: MenuPacka
                   aria-label="שם התוספת"
                   wrapperClassName="min-w-0 flex-1"
                 />
-                <NumberField value={x.price} onChange={(price) => set({ extras: p.extras.map((y) => (y.id === x.id ? { ...y, price } : y)) })} min={0} decimals={2} className="w-24" />
+                {money && <NumberField value={x.price} onChange={(price) => set({ extras: p.extras.map((y) => (y.id === x.id ? { ...y, price } : y)) })} min={0} decimals={2} className="w-24" />}
                 <Select
                   value={x.per}
                   onChange={(v) => set({ extras: p.extras.map((y) => (y.id === x.id ? { ...y, per: v === "event" ? "event" : "guest" } : y)) })}

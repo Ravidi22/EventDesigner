@@ -7,6 +7,7 @@
 // only React can dispatch — there is nothing for Google to redirect to. See
 // app/api/google/callback/route.ts, which is deliberately the only route handler this feature adds.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { refuseInView } from "@/lib/admin/in-view";
 import { GOOGLE_SCOPES, requireGoogleConfig, type GoogleConfig } from "./config";
 
 const AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -116,6 +117,7 @@ export function authorizationUrl(state: string, config: GoogleConfig = requireGo
  * row that works for an hour — see `connectGoogle` in ./actions.ts.
  */
 export async function exchangeCode(code: string, config: GoogleConfig = requireGoogleConfig()): Promise<GoogleTokens> {
+  refuseInView();
   const response = await fetch(TOKEN_ENDPOINT, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -154,6 +156,7 @@ export async function refreshAccessToken(
   refreshToken: string,
   config: GoogleConfig = requireGoogleConfig(),
 ): Promise<GoogleTokens> {
+  refuseInView();
   const response = await fetch(TOKEN_ENDPOINT, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -186,6 +189,9 @@ export async function refreshAccessToken(
 
 /** Which account consented. Used once, at connect time, so settings can name it. */
 export async function fetchGoogleEmail(accessToken: string): Promise<string> {
+  // Only ever after exchangeCode, which refuses a view already; refused here too, so no call to Google
+  // leaves a view by any route (EVE-41).
+  refuseInView();
   const response = await fetch(USERINFO_ENDPOINT, {
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",

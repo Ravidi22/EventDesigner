@@ -15,7 +15,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Eye, EyeOff, Plus, Redo2, RotateCcw, Send, Table2, Trash2, Undo2 } from "lucide-react";
 import { CanvasStage, type SelectionRef } from "@/app/(app)/studio/canvas-stage";
-import { amend, dispatch, initHistory, redo, undo, type Action, type History, type RetypedTable } from "@/lib/design-document/actions";
+import { initHistory, type Action, type History, type RetypedTable } from "@/lib/design-document/actions";
+import { noTidy, sketchEdits } from "@/lib/studio/sketch-history";
 import { diffDocuments, mergeChanges, type DocChange } from "@/lib/design-document/delta";
 import { expandToGroups, isUnnumbered, nextTableNumber, reserveLabels, tableLabel, tableNumber, duplicateNumbers } from "@/lib/design-document/groups";
 import type { DesignDocumentContent, DesignTable, Point } from "@/lib/design-document/types";
@@ -34,7 +35,6 @@ import { SketchDelta } from "@/components/sketch-delta";
 import { Bar, BarButton, PanelRow, Rotation, ltr } from "@/components/inspector-bar";
 import { Popover } from "@/components/popover";
 import { NumberField } from "@/components/number-field";
-import { Select } from "@/components/select";
 import { Button } from "@/components/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { discardProposal, saveProposal, startProposal, submitProposal, withdrawProposal } from "@/lib/client-portal/actions";
@@ -89,30 +89,26 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
   const [focused, setFocused] = useState<string | null>(null);
 
   // ── history ─────────────────────────────────────────────────────────────────────────────────
-  const gestureOpen = useRef(false);
-  const act = useCallback((a: Action) => {
-    gestureOpen.current = false;
-    setHistory((h) => dispatch(h, a));
-  }, []);
-  const drag = useCallback((a: Action) => {
-    const open = gestureOpen.current;
-    gestureOpen.current = true;
-    setHistory((h) => (open ? amend(h, a) : dispatch(h, a)));
-  }, []);
-  const batch = useCallback((actions: Action[]) => {
-    if (actions.length === 0) return;
-    gestureOpen.current = false;
-    setHistory((h) => actions.reduce((acc, a, i) => (i === 0 ? dispatch(acc, a) : amend(acc, a)), h));
-  }, []);
-  const endDrag = useCallback(() => {
-    gestureOpen.current = false;
-  }, []);
+  // The studio's own writers (lib/studio/sketch-history.ts, EVE-194) over this history and its ONE
+  // gesture flag. Ctrl+Z and its button used to be `setHistory(undo)` with the flag left open, so a
+  // drag going on after it amended the step UNDER the one taken back; and a batch dispatched its first
+  // action and amended the rest, so a first action that changed nothing folded the batch into the
+  // edit before it. Every write goes through `edits` (check:studio-colour-writes).
+  // A box held for the screen's life, not a `useRef`: `sketchEdits` is built during render and keeps
+  // it, and a ref handed to a call during render is a `react-hooks/refs` lint error ("Passing a ref
+  // to a function may read its value during render").
+  const [gestureOpen] = useState(() => ({ current: false }));
+  const edits = useMemo(() => sketchEdits({ update: setHistory, gesture: gestureOpen, tidy: noTidy }), [gestureOpen]);
+  const { act, drag, batch, endDrag } = edits;
   /** Start over from a document — a new draft, a withdrawn one, the designer's sketch again. */
-  const reset = useCallback((content: DesignDocumentContent) => {
-    setHistory(initHistory(content));
-    setSelected([]);
-    setArmed(null);
-  }, []);
+  const reset = useCallback(
+    (content: DesignDocumentContent) => {
+      edits.reset(initHistory(content));
+      setSelected([]);
+      setArmed(null);
+    },
+    [edits],
+  );
 
   // ── autosave (edit only) ────────────────────────────────────────────────────────────────────
   const [save, setSave] = useState<SaveState>("saved");
@@ -292,10 +288,11 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
       const mod = e.ctrlKey || e.metaKey;
       if (mod && isShortcut(e, "z")) {
         e.preventDefault();
-        setHistory((h) => (e.shiftKey ? redo(h) : undo(h)));
+        if (e.shiftKey) edits.redo();
+        else edits.undo();
       } else if (mod && isShortcut(e, "y")) {
         e.preventDefault();
-        setHistory(redo);
+        edits.redo();
       } else if (mod && isShortcut(e, "d")) {
         e.preventDefault();
         duplicate();
@@ -306,7 +303,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [armed, editing, duplicate, removeSelected]);
+  }, [armed, editing, duplicate, removeSelected, edits]);
 
   // ── the proposal's life ─────────────────────────────────────────────────────────────────────
   const begin = async () => {
@@ -376,48 +373,53 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
-      <div className="relative min-h-[60dvh] min-w-0 flex-1 overflow-hidden rounded-md bg-surface shadow-floating lg:min-h-0">
-        <CanvasStage
-          doc={doc}
-          plan={plan}
-          selection={selected}
-          layerVisible={ALL_PLANES_VISIBLE}
-          spin="together"
-          activeLayer={editing ? "tables" : null}
-          focusZoneId={null}
-          onSelect={pick}
-          onSelectMany={pickMany}
-          onMoveTable={moveTable}
-          onMovePlacement={NOOP}
-          onMoveFeature={NOOP}
-          onMoveMany={moveMany}
-          onRotateMany={rotateMany}
-          onEndDrag={endDrag}
-          onResizePlacement={NOOP}
-          onSpanPlacement={NOOP}
-          onDropProduct={NOOP}
-          clearance={NO_CLEARANCE}
-          showClearance={false}
-          onToggleClearance={NOOP}
-          onResizeTable={resizeTable}
-          drawArea={false}
-          onArea={NOOP}
-          onCancelArea={NOOP}
-          areaPreview={null}
-          onPickFront={NOOP}
-          armed={editing ? armed : null}
-          onPlaceArmed={placeArmed}
-          onDisarm={() => setArmed(null)}
-          showTableNumbers
-          extraOverlay={extraOverlay}
-        />
+      <div className="relative min-h-[60dvh] min-w-0 flex-1 overflow-hidden rounded-lg bg-surface shadow-card lg:min-h-0">
+        {/* Pinned to the card, not sized by it: below `lg` the card has only a min-height, which the plan's
+            own `h-full` cannot measure, so the svg fell back to a strip 150px tall (EVE-216). */}
+        <div className="absolute inset-0">
+          <CanvasStage
+            doc={doc}
+            plan={plan}
+            selection={selected}
+            layerVisible={ALL_PLANES_VISIBLE}
+            spin="together"
+            activeLayer={editing ? "tables" : null}
+            focusZoneId={null}
+            onSelect={pick}
+            onSelectMany={pickMany}
+            onMoveTable={moveTable}
+            onMovePlacement={NOOP}
+            onMoveFeature={NOOP}
+            onMoveMany={moveMany}
+            onRotateMany={rotateMany}
+            onEndDrag={() => endDrag()}
+            onResizePlacement={NOOP}
+            onSpanPlacement={NOOP}
+            onDropProduct={NOOP}
+            clearance={NO_CLEARANCE}
+            showClearance={false}
+            onToggleClearance={NOOP}
+            onResizeTable={resizeTable}
+            drawArea={false}
+            onArea={NOOP}
+            onCancelArea={NOOP}
+            areaPreview={null}
+            onPickFront={NOOP}
+            armed={editing ? armed : null}
+            onPlaceArmed={placeArmed}
+            onDisarm={() => setArmed(null)}
+            showTableNumbers
+            extraOverlay={extraOverlay}
+          />
+        </div>
 
-        {/* The tools, top start: undo/redo, the delta, adding a table. */}
-        <div className="absolute start-3 top-3 flex flex-wrap items-center gap-1.5">
+        {/* The tools, top start: undo/redo, the delta, adding a table. Under the canvas's own zoom bar on a
+            phone, where the two do not fit side by side and "+" lay on top of it. */}
+        <div className="absolute start-3 top-16 flex flex-wrap items-center gap-1.5 md:top-3">
           {editing && (
             <div className="flex items-center gap-0.5 rounded-md border border-border bg-surface p-0.5 shadow-lifted">
-              <BarButton icon={Undo2} label="ביטול · Ctrl+Z" disabled={history.past.length === 0} onClick={() => setHistory(undo)} />
-              <BarButton icon={Redo2} label="חזרה · Ctrl+Y" disabled={history.future.length === 0} onClick={() => setHistory(redo)} />
+              <BarButton icon={Undo2} label="ביטול · Ctrl+Z" disabled={history.past.length === 0} onClick={edits.undo} />
+              <BarButton icon={Redo2} label="חזרה · Ctrl+Y" disabled={history.future.length === 0} onClick={edits.redo} />
             </div>
           )}
           {proposal && (
@@ -432,36 +434,25 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
             </button>
           )}
           {editing && tableTypes.length > 0 && (
-            <Popover label="שולחן חדש" icon={Plus} value={armed ? armed.name : undefined} panelClassName="w-72">
+            // Downwards: this bar runs along the canvas's TOP edge, and Popover's default opens up (EVE-216).
+            <Popover label="שולחן חדש" icon={Plus} value={armed ? armed.name : undefined} side="bottom" panelClassName="w-72">
               {(close) => (
-                <PanelRow label="איזה שולחן?" stack>
-                  <div className="flex flex-col gap-1">
-                    {tableTypes.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => {
-                          setArmed(p);
-                          close();
-                        }}
-                        className={
-                          "flex items-center justify-between rounded-sm px-2.5 py-2 text-start text-sm transition-colors " +
-                          (armed?.id === p.id ? "bg-accent-wash text-accent" : "hover:bg-accent-tint")
-                        }
-                      >
-                        <span className="truncate">{p.name}</span>
-                        {Number(p.categoryFields?.seats) > 0 && <span className="text-xs text-muted">{ltr(String(p.categoryFields.seats))} מקומות</span>}
-                      </button>
-                    ))}
-                  </div>
-                </PanelRow>
+                <TableTypeRows
+                  label="איזה שולחן?"
+                  types={tableTypes}
+                  chosen={armed?.id}
+                  onPick={(p) => {
+                    setArmed(p);
+                    close();
+                  }}
+                />
               )}
             </Popover>
           )}
         </div>
 
         {armed && (
-          <div className="pointer-events-none absolute inset-x-3 top-16 flex justify-center">
+          <div className="pointer-events-none absolute inset-x-3 top-28 flex justify-center md:top-16">
             <p className="rounded-pill bg-ink/85 px-4 py-2 text-[13px] text-canvas">לחצו על התוכנית כדי להניח את השולחן · Esc לביטול</p>
           </div>
         )}
@@ -487,7 +478,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
 
       {/* The side panel: where things stand, what changed, and sending it. Below the plan on a phone. */}
       <aside className="flex w-full shrink-0 flex-col gap-3 lg:w-[340px]">
-        <section className="rounded-md bg-surface p-4 shadow-floating">
+        <section className="rounded-lg bg-surface p-4 shadow-card">
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="text-sm font-bold text-ink">{mode === "view" ? "הסקיצה של המעצב" : mode === "sent" ? "נשלח למעצב" : "ההצעה שלכם"}</h2>
             {editing && <SaveLabel state={save} />}
@@ -580,7 +571,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
         )}
 
         {proposal && changes.length > 0 && (
-          <section className="rounded-md bg-surface p-4 shadow-floating">
+          <section className="rounded-lg bg-surface p-4 shadow-card">
             <h3 className="text-sm font-bold text-ink">מה שיניתם</h3>
             <ul className="mt-2 flex flex-col">
               {changes.map((c) => {
@@ -626,6 +617,33 @@ function SaveLabel({ state }: { state: SaveState }) {
   const text = state === "saved" ? "נשמר" : state === "saving" ? "שומר…" : state === "stale" ? "נשמר ממכשיר אחר" : "לא נשמר";
   const ink = state === "saved" ? "text-muted" : state === "saving" ? "text-muted" : "text-alert-ink";
   return <span className={`text-xs ${ink}`}>{text}</span>;
+}
+
+/** The studio's table types, one row each: what "שולחן חדש" places and what "סוג" swaps to. Rows in the
+ *  panel, never a Select in it: the panel keeps itself inside the canvas and scrolls, while a Select's
+ *  list hangs below the panel and is cut off by the canvas's bottom edge (EVE-216). */
+function TableTypeRows({ label, types, chosen, onPick }: { label: string; types: Product[]; chosen?: string; onPick: (type: Product) => void }) {
+  return (
+    <PanelRow label={label} stack>
+      <div className="flex flex-col gap-1">
+        {types.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            aria-pressed={chosen === p.id}
+            onClick={() => onPick(p)}
+            className={
+              "flex items-center justify-between rounded-sm px-2.5 py-2 text-start text-sm transition-colors " +
+              (chosen === p.id ? "bg-accent-wash text-accent" : "hover:bg-accent-tint")
+            }
+          >
+            <span className="truncate">{p.name}</span>
+            {Number(p.categoryFields?.seats) > 0 && <span className="text-xs text-muted">{ltr(String(p.categoryFields.seats))} מקומות</span>}
+          </button>
+        ))}
+      </div>
+    </PanelRow>
+  );
 }
 
 /** One table — or one block — selected: what it is, and in edit mode what a client may change. */
@@ -694,16 +712,17 @@ function TableBar({
       )}
       {!block && tableTypes.length > 1 && (
         <Popover label="סוג" value={table.type} panelClassName="w-80">
-          <PanelRow label="להחליף לשולחן אחר" stack>
-            <Select
-              value={tableTypes.find((p) => p.id === table.variantId || p.variants.some((v) => v.id === table.variantId))?.id ?? ""}
-              options={tableTypes.map((p) => ({ value: p.id, label: p.name }))}
-              onChange={(id) => {
-                const p = tableTypes.find((x) => x.id === id);
-                if (p) act({ type: "retypeTable", id: table.id, table: tableFields(p) });
+          {(close) => (
+            <TableTypeRows
+              label="להחליף לשולחן אחר"
+              types={tableTypes}
+              chosen={tableTypes.find((p) => p.id === table.variantId || p.variants.some((v) => v.id === table.variantId))?.id}
+              onPick={(p) => {
+                act({ type: "retypeTable", id: table.id, table: tableFields(p) });
+                close();
               }}
             />
-          </PanelRow>
+          )}
         </Popover>
       )}
       <div className="ms-auto flex items-center gap-1">

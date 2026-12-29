@@ -85,7 +85,7 @@ async function withFixture(run: (f: Fixture) => Promise<number>): Promise<number
   } finally {
     if (fixture) {
       const f = fixture;
-      await cleanup([...f.aOrgs, f.orgB, f.orgB2, f.orgB3], [f.clientC, f.users.clientB], f.filePath);
+      await cleanup([...f.aOrgs, f.orgB, f.orgB2, f.orgB3], [f.clientC, f.users.clientB], [f.filePath, f.logoPath]);
     } else {
       await sweep();
     }

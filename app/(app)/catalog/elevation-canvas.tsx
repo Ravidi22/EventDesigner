@@ -22,6 +22,7 @@ import type { ElementStyle } from "@/lib/element-style";
 import { ELEVATION_MIN_H_MM, ENVELOPE_MAX_R, boxGripSpots, boxRect, elevationBoxes, elevationFrame, envelopeEdit, handleSpots, orthoFrame, profileHandles, profilePoint, rectEdit, runsClearOf, type ElevationBox, type ElevationRect, type ElevationView } from "@/lib/element/elevation";
 import { addedPoint, movedPoint, normalisedRevolve, removedPoint, revolveSilhouette } from "@/lib/element/revolve";
 import { startPointerGesture } from "@/lib/studio/gesture";
+import { elevationJoinTargets } from "@/lib/catalog/shape-joins";
 import { PlanCanvas, type CanvasFocus, type CanvasLayerContext, type HostSnapOptions, type MarqueeMode } from "@/components/plan-canvas";
 import { StructureFeatures } from "@/components/venue-plan";
 import { Dim } from "@/components/venue-dims";
@@ -183,6 +184,8 @@ export function ElevationCanvas({ view, shapes, itemHeightMm, itemStyle, selecte
       onUndo={history.onUndo}
       onRedo={history.onRedo}
       {...drawing}
+      // A point drawn on the חזית lands on the other faces and on the floor (EVE-155).
+      joinTargets={drawing ? () => elevationJoinTargets(boxes) : undefined}
       framePoints={framePoints}
       focus={focus}
       defaultDims

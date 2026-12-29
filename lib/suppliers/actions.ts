@@ -14,6 +14,9 @@
 // The expenses, the margin and the forecast's costs start with moneyActor() (lib/team/role-guard.ts)
 // and refuse crew by a throw; fetchSuppliers answers crew the names with no spend. /suppliers
 // redirects crew and /production reads the costs only for a role that sees money.
+// …and crew writes nothing here (EVE-182, Ravid 2026-12-25): a supplier's row (saveSupplier,
+// removeSupplier) is the cost side's, so moneyActor(); who sells a catalog row and how it is stocked
+// (assignSupplier, assignSupplierMany, setSourcing) is a catalog write, so catalogActor(). Both throw.
 //
 // The forecast is computed HERE rather than in the browser, unlike the packing list and the quote.
 // Those two reduce ONE document the screen already has; this one reduces every document in a date
@@ -23,7 +26,7 @@
 import { and, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentActor, currentOrg } from "@/lib/db/org";
-import { moneyActor } from "@/lib/team/role-guard";
+import { catalogActor, moneyActor } from "@/lib/team/role-guard";
 import { ROLE_CAPABILITIES } from "@/lib/team/types";
 import { events, expenses, issuedQuotes, productVariants, products, suppliers } from "@/lib/db/schema";
 import type { StockKind } from "@/lib/catalog/types";
@@ -89,7 +92,7 @@ async function assertSupplierOwned(organizationId: string, supplierId: string): 
 export async function assignSupplier(variantId: string, supplierId: string | null): Promise<void> {
   assertId(variantId, "variantId");
   if (supplierId !== null) assertId(supplierId, "supplierId");
-  const organizationId = await currentOrg();
+  const { organizationId } = await catalogActor();
   if (supplierId) await assertSupplierOwned(organizationId, supplierId);
   const database = db();
   const [variant] = await database
@@ -111,7 +114,7 @@ export async function assignSupplierMany(variantIds: string[], supplierId: strin
   assertId(supplierId, "supplierId");
   const ids = variantIds.filter((v): v is string => typeof v === "string" && UUID.test(v));
   if (ids.length === 0) return;
-  const organizationId = await currentOrg();
+  const { organizationId } = await catalogActor();
   await assertSupplierOwned(organizationId, supplierId);
   const database = db();
   const variants = await database
@@ -148,7 +151,7 @@ export async function setSourcing(productIds: string[], patch: SourcingPatch): P
     set.supplierId = patch.supplierId;
   }
   if (set.stockKind === undefined && set.supplierId === undefined) return;
-  const organizationId = await currentOrg();
+  const { organizationId } = await catalogActor();
   if (set.supplierId) await assertSupplierOwned(organizationId, set.supplierId);
   await db()
     .update(products)
@@ -258,6 +261,8 @@ export async function fetchSuppliers(): Promise<SupplierSummary[]> {
 
 export async function saveSupplier(supplier: Supplier): Promise<SupplierSummary[]> {
   assertSupplier(supplier);
+  // The supplier directory is the cost side's (EVE-182): crew is refused before the write.
+  await moneyActor();
   // The write itself (scoped by currentOrg) is shared with the AI tools, which add an audit row to
   // its transaction (lib/suppliers/supplier-write.ts).
   await writeSupplier(supplier);
@@ -271,7 +276,7 @@ export async function saveSupplier(supplier: Supplier): Promise<SupplierSummary[
  *  screen would show a stack trace. Asking first turns that into an archive and a sentence. */
 export async function removeSupplier(id: string): Promise<{ suppliers: SupplierSummary[]; archived: boolean }> {
   assertId(id, "id");
-  const organizationId = await currentOrg();
+  const { organizationId } = await moneyActor();
   const database = db();
 
   const [spent] = await database

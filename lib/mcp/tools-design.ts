@@ -1,5 +1,5 @@
 // An event's drawing, changed by an AI app (EVE-117 round 2, stage 4 — events:write, studios only):
-// place_items, dress_tables, move_items, remove_items, undo_last_change. Every change goes through
+// place_items, dress_tables, move_items, remove_items, set_item_measures, undo_last_change. Every change goes through
 // ./design-change.ts (seal → the studio's reducer → a guarded write → audit); where things land is
 // ./design-input.ts. Positions are never invented: a zone and a layout, or points in a zone's frame.
 //
@@ -11,14 +11,18 @@
 import * as z from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Action } from "@/lib/design-document/actions";
-import type { DesignDocumentContent, DesignTable, Placement, Point } from "@/lib/design-document/types";
+import type { DesignDocumentContent, DesignTable, Placement, Point, SpreadKind } from "@/lib/design-document/types";
 import { nextTableNumber } from "@/lib/design-document/groups";
 import type { Product } from "@/lib/catalog/types";
-import { anchorOf, CATEGORY_BY_ID } from "@/lib/catalog/categories";
-import { defaultVariantId } from "@/lib/studio/catalog-resolver";
+import { anchorOf, CATEGORY_BY_ID, isRunner } from "@/lib/catalog/categories";
+import { KANT_CATEGORY } from "@/lib/catalog/kant";
+import { bedOf } from "@/lib/catalog/table-bed";
+import { EDGE_DEFAULT_MM, EDGE_MAX_MM, GROUP_MAX, GROUP_MIN, SPREAD_KINDS, SPREAD_MAX, cleanSpread, spreadCount } from "@/lib/design-document/scatter";
+import { defaultVariantId, resolve } from "@/lib/studio/catalog-resolver";
 import { chairRowsCount, chairRowsLayout, cleanRows, FALLBACK_CHAIR } from "@/lib/design-document/chair-rows";
 import { cleanSetting } from "@/lib/design-document/setting-clean";
-import { changeDesign, undoLastChange, type ChangeOutcome, type Planned } from "./design-change";
+import { ownHeightOf, ownMeasureActions, ownMeasuresShown, sizeOffered } from "@/lib/design-document/placed-size";
+import { applied, changeDesign, undoLastChange, type ChangeOutcome, type Planned } from "./design-change";
 import { ITEM_GAP_MM, ITEM_MARGIN_MM, layoutPoints, pickTables, TABLE_GAP_MM, TABLE_MARGIN_MM, type Occupied } from "./design-input";
 import { designView, zoneAt, zoneBoxes, type ZoneBox } from "./event-view";
 import type { EventScope } from "./event-read";
@@ -159,12 +163,25 @@ export const DESIGN_TOOLS = {
         description: [
           "Dresses tables the way the studio's \"apply to tables\" does: items ON the table (cloth, runner, centrepiece, flowers, candlesticks, vases, plates, napkins) - a table wears ONE cloth, so a cloth replaces the cloth it had; another shade of an item already there is recoloured, not doubled; ceiling items (chandeliers, pendants) are hung OVER each table;",
           "the chair round the tables (a chairs row); and a saved place setting (a place-settings row) laid at every seat. clearFirst takes what stands on those tables off before dressing them.",
+          "MANY OF ONE THING on each table (small vases, tea lights, a single flower in a little vase): give the item a quantity (at most 48 with a layout) and a layout - line (evenly along the table's centre line), groups (groupSize at a time, 2-12, default 4; the last group takes the rest) or scatter (spread naturally over the top, as if by hand). With a layout, edgeCm (whole cm, 0-100, default 20) is the AREA the copies keep to: the table's own shape, that far in from its edge (held to what each table leaves; only with a layout). Eve lays the copies itself inside it, clear of the place-setting pieces and of what else stands there, and every table gets its OWN arrangement; the quote and the packing list count the quantity. A table already wearing the item takes the new quantity and layout. Without a layout, quantity is a count on one spot, as before.",
           "Which tables: all, by number, or by zone.",
         ].join(" "),
         inputSchema: {
           eventId: EVENT_ID,
           tables: TABLES,
-          items: z.array(z.object({ productId: PRODUCT_ID, shade: z.string().max(80).optional(), quantity: z.number().int().min(1).max(50).optional() })).max(20).optional(),
+          items: z
+            .array(
+              z.object({
+                productId: PRODUCT_ID,
+                shade: z.string().max(80).optional(),
+                quantity: z.number().int().min(1).max(50).optional(),
+                layout: z.enum(SPREAD_KINDS as unknown as [SpreadKind, ...SpreadKind[]]).optional(),
+                groupSize: z.number().int().min(GROUP_MIN).max(GROUP_MAX).optional(),
+                edgeCm: z.number().int().min(0).max(EDGE_MAX_MM / 10).optional(),
+              }),
+            )
+            .max(20)
+            .optional(),
           chair: PRODUCT_ID.optional(),
           placeSetting: PRODUCT_ID.optional(),
           clearFirst: z.boolean().optional(),
@@ -215,6 +232,38 @@ export const DESIGN_TOOLS = {
         annotations: { ...WRITE, destructiveHint: true },
       },
       async (input) => answer(await changeDesign(input.eventId, "remove_items", (scope) => planRemove(scope, input))),
+    ),
+
+  set_item_measures: (server) =>
+    server.registerTool(
+      "set_item_measures",
+      {
+        title: "Set a placed item's own height or size",
+        description: [
+          "Gives placed items (by id from get_event_design - loose or standing on a table) a height and/or a width x depth of their OWN, for this drawing only, as the item's measures panel in Eve does: the catalog row, its price and its count do not change.",
+          "Whole centimetres. heightCm: null puts the catalog's height back; sizeCm: null the catalog's size. A round item has one measurement: width is its diameter. A size is held to the item's own range and step where its row has one.",
+          "Not every item takes them: what takes its height from what it covers or hangs on (cloths, runners, rugs, curtains, LED strips), stages and their parts, chair rows and composites are refused. All or none; locked items are skipped.",
+        ].join(" "),
+        inputSchema: {
+          eventId: EVENT_ID,
+          items: z
+            .array(
+              z.object({
+                itemId: z.string().uuid().describe("An item's id from get_event_design."),
+                heightCm: z.number().int().min(1).max(3000).nullable().optional().describe("Its own height, whole cm; null = the catalog's."),
+                sizeCm: z
+                  .object({ width: z.number().int().min(1).max(10_000), depth: z.number().int().min(1).max(10_000).optional() })
+                  .nullable()
+                  .optional()
+                  .describe("Its own width x depth, whole cm (a round item: width = its diameter, depth ignored); null = the catalog's."),
+              }),
+            )
+            .min(1)
+            .max(200),
+        },
+        annotations: WRITE,
+      },
+      async (input) => answer(await changeDesign(input.eventId, "set_item_measures", (scope) => planMeasures(scope, input))),
     ),
 
   undo_last_change: (server) =>
@@ -332,10 +381,38 @@ function planPlace(scope: EventScope, input: PlaceInput): Planned {
 
 interface DressInput {
   tables: { all?: boolean; numbers?: number[]; zone?: string };
-  items?: { productId: string; shade?: string; quantity?: number }[];
+  items?: DressItemInput[];
   chair?: string;
   placeSetting?: string;
   clearFirst?: boolean;
+}
+
+interface DressItemInput {
+  productId: string;
+  shade?: string;
+  quantity?: number;
+  layout?: SpreadKind;
+  groupSize?: number;
+  /** The area's edge, whole cm (EVE-210) — only with a layout; 20 when a layout is given without it. */
+  edgeCm?: number;
+}
+
+/** One item as dress_tables sends it to every table: a plain count, or — with a layout — a SPREAD
+ *  (EVE-210, lib/design-document/scatter.ts): quantity copies laid by the rule on each table, each
+ *  table its own. The studio's "פיזור" writes the same fields. */
+/** A spread lays at most SPREAD_MAX copies (the schema allows 50 for a count on one spot): asked for
+ *  more with a layout, the call is refused with the limit rather than laying fewer than asked. */
+export function spreadLimit(it: Pick<DressItemInput, "quantity" | "layout" | "edgeCm">, name: string): string | null {
+  if (it.edgeCm !== undefined && !it.layout) return `edgeCm הוא השטח של פיזור - הוא בא רק עם layout (״${name}״).`;
+  if (it.edgeCm !== undefined && (!Number.isInteger(it.edgeCm) || it.edgeCm < 0 || it.edgeCm > EDGE_MAX_MM / 10)) return `edgeCm הוא מספר שלם של ס״מ, 0 עד ${EDGE_MAX_MM / 10}.`;
+  return it.layout && (it.quantity ?? 1) > SPREAD_MAX ? `פיזור על שולחן הוא עד ${SPREAD_MAX} - ביקשת ${it.quantity} של ״${name}״.` : null;
+}
+
+export function dressPlacement(variantId: string, it: Pick<DressItemInput, "quantity" | "layout" | "groupSize" | "edgeCm">): Omit<Placement, "id" | "tableId"> {
+  // A new spread keeps to an area, 20 cm in unless asked otherwise — as the studio's "פיזור" does.
+  const spread = it.layout ? cleanSpread({ kind: it.layout, groupSize: it.groupSize, edgeMm: (it.edgeCm ?? EDGE_DEFAULT_MM / 10) * 10 }) : undefined;
+  const quantity = spread ? spreadCount(it.quantity ?? 1) : it.quantity ?? 1;
+  return { variantId, layer: "table", quantity, position: { x: 0, y: 0 }, rotation: 0, scale: 1, ...(spread ? { spread } : {}) };
 }
 
 function planDress(scope: EventScope, input: DressInput): Planned {
@@ -377,10 +454,16 @@ function planDress(scope: EventScope, input: DressInput): Planned {
       continue;
     }
     if (product.layer !== "table") return { error: `״${product.name}״ לא עומד על שולחן - מניחים אותו ב־place_items.` };
+    const tooMany = spreadLimit(it, product.name);
+    if (tooMany) return { error: tooMany };
+    const placement = dressPlacement(variant, it);
+    // A cloth, a runner, a garden bed or a קאנט lies along the table: one of it, never laid by a rule.
+    if (placement.spread && (anchorOf(product) === "table" || isRunner(product) || product.category === KANT_CATEGORY || !!bedOf(product.appearance)))
+      return { error: `״${product.name}״ נפרש לאורך השולחן - אין לו layout.` };
     actions.push({
       type: "applyToTables",
       tableIds: ids,
-      placement: { variantId: variant, layer: "table", quantity: it.quantity ?? 1, position: { x: 0, y: 0 }, rotation: 0, scale: 1 },
+      placement,
       replaces: anchorOf(product) === "table" ? coverIds : product.variants.map((v) => v.id),
     });
   }
@@ -473,4 +556,60 @@ function planRemove(scope: EventScope, input: { tableNumbers?: number[]; itemIds
   if (missing.length) return { error: `לא נמצאו בשרטוט: ${missing.join(", ")}` };
   if (!actions.length) return { error: skipped.length ? "כל מה שביקשת להסיר נעול." : "לא נבחר מה להסיר." };
   return { actions, what: `הסרת ${actions.length} פריטים`, answer: { removed: actions.length, ...(skipped.length ? { lockedSkipped: skipped } : {}) } };
+}
+
+export interface MeasuresInput {
+  items: { itemId: string; heightCm?: number | null; sizeCm?: { width: number; depth?: number } | null }[];
+}
+
+/** A copy's own measures, through the studio's own edit (placed-size.ts ownMeasureActions — the ״מידות״
+ *  panel's gate, whole centimetres, a resizable row's range and step, a scale folded in): all or none. */
+export function planMeasures(scope: Pick<EventScope, "doc">, input: MeasuresInput): Planned {
+  const actions: Action[] = [];
+  const skipped: string[] = [];
+  const done: string[] = [];
+  // Each item once: a second edit of one copy would be planned against the copy as it was read.
+  const twice = input.items.find((it, i) => input.items.findIndex((x) => x.itemId === it.itemId) !== i);
+  if (twice) return { error: `הפריט ${twice.itemId} מופיע פעמיים - שלחו את המידות שלו פעם אחת.` };
+  for (const it of input.items) {
+    const p = scope.doc.placements.find((x) => x.id === it.itemId);
+    if (!p) return { error: `אין בשרטוט פריט ${it.itemId}.` };
+    const product = resolve(p.variantId)?.product;
+    const name = product?.name ?? "הפריט";
+    if (it.heightCm === undefined && it.sizeCm === undefined) return { error: `לא נשלח מה לשנות ב״${name}״ - heightCm או sizeCm.` };
+    if (!product) return { error: `״${it.itemId}״ אינו פריט מהקטלוג - את המידות שלו משנים ב־Eve.` };
+    if (it.heightCm !== undefined && !ownHeightOf(p, product)) return { error: `ל״${name}״ אין גובה משלו בשרטוט: הגובה שלו של הקטלוג, או של מה שהוא מכסה או תלוי עליו.` };
+    const own = it.sizeCm !== undefined ? sizeOffered(p, product) : null;
+    if (it.sizeCm !== undefined && !own) return { error: `ל״${name}״ אין רוחב ועומק משלו בשרטוט.` };
+    if (p.locked) {
+      skipped.push(it.itemId);
+      continue;
+    }
+    // A depth left out keeps the depth it is drawn at; a round item's depth follows its diameter.
+    const drawnDepthMm = ownMeasuresShown(p, product).sizeMm?.depthMm ?? own?.catalog.depthMm ?? 0;
+    const size = it.sizeCm ? { widthMm: it.sizeCm.width * 10, depthMm: own?.axes.uniform ? it.sizeCm.width * 10 : it.sizeCm.depth !== undefined ? it.sizeCm.depth * 10 : drawnDepthMm } : it.sizeCm;
+    actions.push(
+      ...ownMeasureActions(p, product, {
+        ...(it.heightCm !== undefined ? { heightMm: it.heightCm === null ? null : it.heightCm * 10 } : {}),
+        ...(size !== undefined ? { size } : {}),
+      }),
+    );
+    done.push(it.itemId);
+  }
+  if (!done.length) return { error: "כל מה שביקשת לשנות נעול.", skipped };
+  // What each copy stands at now — after the module, the range and whole centimetres had their say.
+  const after = applied(scope.doc, actions);
+  // null = the catalog's; a measure the item does not take is left out.
+  const cm = (mm: number) => Math.round(mm / 10);
+  const items = done.map((id) => {
+    const p = after.placements.find((x) => x.id === id)!;
+    const product = resolve(p.variantId)?.product;
+    const m = ownMeasuresShown(p, product);
+    return {
+      itemId: id,
+      ...(ownHeightOf(p, product) ? { heightCm: m.heightMm !== undefined ? cm(m.heightMm) : null } : {}),
+      ...(sizeOffered(p, product) ? { sizeCm: m.sizeMm ? (m.uniform ? { diameter: cm(m.sizeMm.widthMm) } : { width: cm(m.sizeMm.widthMm), depth: cm(m.sizeMm.depthMm) }) : null } : {}),
+    };
+  });
+  return { actions, what: `מידות ל־${done.length} פריטים`, answer: { changed: done.length, items, ...(skipped.length ? { lockedSkipped: skipped } : {}) } };
 }

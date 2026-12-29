@@ -4,6 +4,7 @@ import { VenueItemGlyph, itemHasPicture } from "@/components/venue-item";
 import { BackToStudio } from "./back-to-studio";
 import { Fragment, useId } from "react";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
+import { chairDrawOf, lampDrawOf } from "@/lib/catalog/plan-draw";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
 import { labelAnchor } from "@/lib/studio/label-anchor";
@@ -41,7 +42,7 @@ import { anySurface } from "@/lib/catalog/textures";
 import { materialLook } from "@/lib/catalog/material-look";
 import { PlantGlyph } from "@/components/plant-glyph";
 import { ItemSurface, SurfaceFill, ZoneSurface } from "@/components/surface-fill";
-import { FootprintShape, blockClothOf, blockLabelRoom, dressBlockOf, type BlockClothView, dressingSpots, tableBlock, tableFootprint, tableLabelPoint, tableSeats, placementFootprint, productStyle, OVERHEAD_DASH } from "@/components/footprint-shape";
+import { FootprintShape, blockClothOf, blockLabelRoom, dressBlockOf, type BlockClothView, dressingSpots, paintOrder, spotKey, tableBlock, tableFootprint, tableLabelPoint, tableSeats, placementFootprint, productStyle, OVERHEAD_DASH } from "@/components/footprint-shape";
 import { blockSeats } from "@/lib/design-document/block";
 import { ClothDrape, ItemSymbol, RugPattern, SeatChair, SofaCushions } from "@/components/item-symbol";
 import { DanceFloorPattern } from "@/components/dance-floor";
@@ -97,6 +98,7 @@ import { seatTransform, CHAIR_D_MM, CHAIR_W_MM, type Seat } from "@/lib/studio/s
 import { measurements, type Dim, type DimKind, type Leader, type MeasureInput, type MeasureOptions, type Solid } from "@/lib/outputs/measurements";
 import { placeLabels, type Box } from "@/lib/outputs/labels";
 import { formatHang, hangHeightOf, wallRuns } from "@/lib/studio/hang";
+import { ownHeightNote, ownTableHeightNote } from "@/lib/design-document/placed-size";
 import { hangCentreOf, hangPointOf, hangTargetsOf } from "../studio/hang-targets";
 import { tablesPhrase, type TableKit } from "@/lib/outputs/table-kits";
 import { chairLookOf, chairOf, defaultChair, type ChairLook } from "@/lib/catalog/chairs";
@@ -705,12 +707,33 @@ export function PlacementMap({
     // Off the table it is LINKED to (Placement.over), even hanging past its rim — else what is under it.
     return { p, at, over: hangCentreOf(p, doc, hangTargets) ?? undefined, polygon, height: hangHeightOf(p, resolve(p.variantId)?.product) };
   });
-  // Each item's height beside it, placed with the figures so none lands on another.
-  const hangNotes = hung.flatMap(({ polygon, height }) => {
-    if (height === undefined) return [];
+  // Each item's height beside it, placed with the figures so none lands on another — how high it
+  // hangs, and how tall it is when THIS copy is not its row's height (EVE-177).
+  const noteUnder = (polygon: Pt[], text: string) => {
     const xs = polygon.map((q) => q.x), maxY = Math.max(...polygon.map((q) => q.y));
-    return [{ a: { x: Math.min(...xs), y: maxY }, b: { x: Math.max(...xs), y: maxY }, text: formatHang(height) }];
+    return { a: { x: Math.min(...xs), y: maxY }, b: { x: Math.max(...xs), y: maxY }, text };
+  };
+  const hangNotes = hung.flatMap(({ p, polygon, height }) => {
+    const text = [height !== undefined ? formatHang(height) : null, ownHeightNote(p, resolve(p.variantId)?.product)].filter(Boolean).join(" · ");
+    return text ? [noteUnder(polygon, text)] : [];
   });
+  // A floor copy standing at a height of its own (EVE-177): its height beside it on the sheets that
+  // measure sizes — the crew sets that bar at 1.40, not at its catalog's 1.10.
+  const ownNotes = sheet.measure?.sizes
+    ? [
+        ...floorItems.flatMap((p) => {
+          const text = p.stage || p.rows ? null : ownHeightNote(p, resolve(p.variantId)?.product);
+          return text ? [noteUnder(toWorld(outlineOf(placementFootprint(p)), p.position, p.rotation, p.mirrored, p.scale || 1), text)] : [];
+        }),
+        // …and a table standing at a height of its own (EVE-203): the bar table at 1.05.
+        ...(sheet.tables !== "none"
+          ? doc.tables.flatMap((t) => {
+              const text = ownTableHeightNote(t, t.variantId ? resolve(t.variantId)?.product : undefined);
+              return text ? [noteUnder(toWorld(outlineOf(tableFootprint(t)), t.position, t.rotation, t.mirrored), text)] : [];
+            })
+          : []),
+      ]
+    : [];
   const measureInput: MeasureInput = {
     boundaries: roomZones.map((z) => z.boundary),
     walls,
@@ -1098,13 +1121,19 @@ export function PlacementMap({
             <AcrossCornerGlyph key={`across-${i}`} corner={c} />
           ))}
 
-          {/* Table-layer items — clustered on their table, like the studio canvas draws them. */}
-          {[...chipsByTable.entries()].flatMap(([tableId, chips]) => {
-            const t = tableById.get(tableId);
-            if (!t) return [];
-            // A block laid out automatically is laid out as one, as on screen (dressBlockOf).
-            return dressingSpots(t, chips, dressBlockOf(doc.tables, t, (id) => chipsByTable.get(id) ?? [])).map(({ p, at, rotation, footprint, trim, trimColour }) => (
-              <Fragment key={p.id}>
+          {/* Table-layer items — clustered on their table, like the studio canvas draws them, and in
+              ONE paint order (paintOrder) as the canvas does: a block's one garden bed is drawn by its
+              first member, and an item set down in it on another member was drawn UNDER it whenever
+              that member's items came first in the plan (EVE-161). */}
+          {paintOrder(
+            [...chipsByTable.entries()].flatMap(([tableId, chips]) => {
+              const t = tableById.get(tableId);
+              if (!t) return [];
+              // A block laid out automatically is laid out as one, as on screen (dressBlockOf).
+              return dressingSpots(t, chips, dressBlockOf(doc.tables, t, (id) => chipsByTable.get(id) ?? []));
+            }),
+          ).map(({ p, at, rotation, footprint, trim, trimColour, copy }) => (
+              <Fragment key={spotKey({ p, copy })}>
                 <PlacementGlyph placement={{ ...p, rotation }} x={at.x} y={at.y} shape={footprint} colour={colour} />
                 {/* A קאנט's contour, along the outside of its band (lib/catalog/border.ts) — ink in the grey booklet. */}
                 {trim && (
@@ -1113,8 +1142,7 @@ export function PlacementMap({
                   </g>
                 )}
               </Fragment>
-            ));
-          })}
+          ))}
 
           {perchedSpots.map(({ p, at }) => (
             <PlacementGlyph key={p.id} placement={p} x={at.x} y={at.y} colour={colour} />
@@ -1203,7 +1231,7 @@ export function PlacementMap({
             furniture={furnitureBoxes}
             shapes={[...elementShapes, ...hung.map((h) => h.polygon)]}
             roomCentre={roomCentre}
-            notes={hangNotes}
+            notes={[...hangNotes, ...ownNotes]}
           />
         </g>
         )}
@@ -1685,7 +1713,7 @@ export function TableGlyph({
           strokeDasharray={dash}
           vectorEffect="non-scaling-stroke"
         />
-        {surfaced && <ItemSurface appearance={look} footprint={footprint} color={t.style?.fill ?? product?.appearance?.style?.fill} seed={t.id} />}
+        {surfaced && <ItemSurface appearance={look} footprint={footprint} color={t.style?.fill ?? product?.appearance?.style?.fill} seed={t.id} mirrored={t.mirrored} />}
       </g>
     );
   }
@@ -1965,9 +1993,9 @@ export function ChairGlyph({ seat, look, colour = false, mono = false }: { seat:
   return (
     <g transform={seatTransform(seat)}>
       {colour ? (
-        <SeatChair widthMm={w} depthMm={d} style={look?.style} tone={look?.tone} ink={MUTED} />
+        <SeatChair widthMm={w} depthMm={d} style={look?.style} chair={look?.draw} tone={look?.tone} ink={MUTED} />
       ) : (
-        <SeatChair widthMm={w} depthMm={d} style={look?.style} ink={INK} print tone={fl ? fl.chair : undefined} />
+        <SeatChair widthMm={w} depthMm={d} style={look?.style} chair={look?.draw} ink={INK} print tone={fl ? fl.chair : undefined} />
       )}
     </g>
   );
@@ -2093,10 +2121,10 @@ export function PlacementGlyph({
     const dark = !!own && isDark(own);
     return (
       <g transform={`${placed({ x, y }, placement.rotation, placement.mirrored)}${scale !== 1 ? ` scale(${scale})` : ""}`}>
-        {block && <ChairBlock product={block.product} spec={block.spec} tone={own} ink={MUTED} />}
+        {block && <ChairBlock product={block.product} variantId={placement.variantId} spec={block.spec} tone={own} ink={MUTED} />}
         {aisle && <AisleDrawing view={aisle} ink={MUTED} detail={textMm === undefined || textMm <= 2.6 * 50} />}
         {vessel && <VesselMark variantId={vessel} pass="under" holder={footprint} ink={MUTED} />}
-        {symbol && r && <ItemSymbol kind={symbol} footprint={footprint} count={symbolCount(r.product, symbol)} tone={own} overhead={overhead} chairStyle={chairStyleOf(r.product)} drawStyle={drawStyleOf(r.product)} chandelier={chandelierDrawOf(r.product.appearance, r.product.variants)} chuppah={chuppahDrawOf(r.product.appearance)} candles={candleSpecOf(r.product.appearance)} fire={fireSpecOf(r.product.appearance)} postMm={pergolaPostOf(r.product)} {...climbProps} {...benchProps} {...flowerProps} border={symbol === "runner" ? borderOf(placement, r.product) : undefined} {...(symbol === "screen" ? { label: r.product.name, textMm } : {})} />}
+        {symbol && r && <ItemSymbol kind={symbol} footprint={footprint} count={symbolCount(r.product, symbol)} tone={own} overhead={overhead} chairStyle={chairStyleOf(r.product)} chair={chairDrawOf(r.product, placement.variantId)} lamp={lampDrawOf(r.product, placement.variantId)} drawStyle={drawStyleOf(r.product)} chandelier={chandelierDrawOf(r.product.appearance, r.product.variants)} chuppah={chuppahDrawOf(r.product.appearance)} candles={candleSpecOf(r.product.appearance)} fire={fireSpecOf(r.product.appearance)} postMm={pergolaPostOf(r.product)} {...climbProps} {...benchProps} {...flowerProps} border={symbol === "runner" ? borderOf(placement, r.product) : undefined} {...(symbol === "screen" ? { label: r.product.name, textMm } : {})} />}
         {vessel && <VesselMark variantId={vessel} pass="over" holder={footprint} ink={MUTED} />}
         {!symbol && !block && !aisle && cut && (
           <CarpetCut
@@ -2125,12 +2153,13 @@ export function PlacementGlyph({
         )}
         {surfaced && (
           <g transform={lift}>
-            <ItemSurface appearance={look} footprint={footprint} color={own} seed={placement.id} />
+            <ItemSurface appearance={look} footprint={footprint} color={own} seed={placement.id} mirrored={placement.mirrored} />
           </g>
         )}
         {r?.product.category === "rugs" && patternBox && !joined && <RugPattern w={patternBox.w} h={patternBox.h} shape={rugShape} ink={dark ? "#ffffff" : INK} opacity={0.5} border={borderOf(placement, r.product)} footprint={carpetFp} />}
-        {/* Its print (EVE-129), as the studio draws it. */}
-        {r?.product.category === "rugs" && stretched && placement.print && <RugPrintImage print={placement.print} clip={rugLocalOutline(placement, stretched)} />}
+        {/* Its print (EVE-129), as the studio draws it: on a mirrored rug where the mirror puts it, never
+            backwards (EVE-184). */}
+        {r?.product.category === "rugs" && stretched && placement.print && <RugPrintImage print={placement.print} clip={rugLocalOutline(placement, stretched)} mirrored={placement.mirrored} />}
         {dance && patternBox && <DanceFloorPattern w={patternBox.w} h={patternBox.h} shape={rugShape} footprint={carpetFp} holes={carpet?.holes} tone={own ?? screen.fill} ink={MUTED} />}
       </g>
     );
@@ -2140,10 +2169,10 @@ export function PlacementGlyph({
   const flat = fl ? (overhead ? fl.overhead : rug ? fl.rug : fl.item) : undefined;
   return (
     <g transform={`${placed({ x, y }, placement.rotation, placement.mirrored)}${scale !== 1 ? ` scale(${scale})` : ""}`}>
-      {block && <ChairBlock product={block.product} spec={block.spec} tone={flat} ink={INK} print />}
+      {block && <ChairBlock product={block.product} variantId={placement.variantId} spec={block.spec} tone={flat} ink={INK} print />}
       {aisle && <AisleDrawing view={aisle} tone={flat} runnerTone={fl ? fl.rug : "#ffffff"} ink={INK} print detail={textMm === undefined || textMm <= 2.6 * 50} />}
       {vessel && <VesselMark variantId={vessel} pass="under" holder={footprint} ink={INK} print tone={flat} />}
-      {symbol && r && <ItemSymbol kind={symbol} footprint={footprint} count={symbolCount(r.product, symbol)} tone={flat} ink={INK} print overhead={overhead} chairStyle={chairStyleOf(r.product)} drawStyle={drawStyleOf(r.product)} chandelier={chandelierDrawOf(r.product.appearance, r.product.variants)} chuppah={chuppahDrawOf(r.product.appearance)} candles={candleSpecOf(r.product.appearance)} fire={fireSpecOf(r.product.appearance)} postMm={pergolaPostOf(r.product)} {...climbProps} {...benchProps} {...flowerProps} border={symbol === "runner" ? borderOf(placement, r.product) : undefined} {...(symbol === "screen" ? { label: r.product.name, textMm } : {})} />}
+      {symbol && r && <ItemSymbol kind={symbol} footprint={footprint} count={symbolCount(r.product, symbol)} tone={flat} ink={INK} print overhead={overhead} chairStyle={chairStyleOf(r.product)} chair={chairDrawOf(r.product, placement.variantId)} lamp={lampDrawOf(r.product, placement.variantId)} drawStyle={drawStyleOf(r.product)} chandelier={chandelierDrawOf(r.product.appearance, r.product.variants)} chuppah={chuppahDrawOf(r.product.appearance)} candles={candleSpecOf(r.product.appearance)} fire={fireSpecOf(r.product.appearance)} postMm={pergolaPostOf(r.product)} {...climbProps} {...benchProps} {...flowerProps} border={symbol === "runner" ? borderOf(placement, r.product) : undefined} {...(symbol === "screen" ? { label: r.product.name, textMm } : {})} />}
       {vessel && <VesselMark variantId={vessel} pass="over" holder={footprint} ink={INK} print />}
       {/* A block's chairs are each outlined; round them all goes the line the crew sets the block
           out by, at the weight of a note. */}
@@ -2170,7 +2199,7 @@ export function PlacementGlyph({
       )}
       {/* Its print (EVE-129) in grey, lightened, inside a dashed frame: where it lies and which way it
           faces, without the picture drowning the sheet's ink. */}
-      {rug && stretched && placement.print && <RugPrintImage print={placement.print} clip={rugLocalOutline(placement, stretched)} mono frameInk={INK} frameWidth={LINE_WEIGHTS.annotation} />}
+      {rug && stretched && placement.print && <RugPrintImage print={placement.print} clip={rugLocalOutline(placement, stretched)} mono frameInk={INK} frameWidth={LINE_WEIGHTS.annotation} mirrored={placement.mirrored} />}
       {/* A dance floor's panels and seams over its grey (the B&W booklet: MONO's item grey). */}
       {dance && patternBox && <DanceFloorPattern w={patternBox.w} h={patternBox.h} shape={rugShape} footprint={carpetFp} holes={carpet?.holes} tone={flat ?? style.fill} ink={INK} print />}
     </g>
@@ -2217,12 +2246,16 @@ export function KitSchedule({
                   const info = lookup(i.variantId);
                   const name = info?.variantLabel ?? productName(i.variantId) ?? "פריט";
                   return (
-                    <li key={i.variantId} className="flex items-center gap-2">
+                    <li key={`${i.variantId}:${i.own ?? ""}`} className="flex items-center gap-2">
                       {info?.imageUrl && (
                         // eslint-disable-next-line @next/next/no-img-element -- a print sheet: the file is printed as-is, not optimised for a viewport
                         <img src={info.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-sm border border-border object-cover" />
                       )}
-                      <span>{i.quantity > 1 ? `${name} ×${i.quantity}` : name}</span>
+                      <span>
+                        {i.quantity > 1 ? `${name} ×${i.quantity}` : name}
+                        {/* A copy at measures of its own (EVE-177): which, for the crew. */}
+                        {i.own && <span className="text-muted"> · {i.own}</span>}
+                      </span>
                     </li>
                   );
                 })}

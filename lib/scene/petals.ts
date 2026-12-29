@@ -90,6 +90,71 @@ export function petalInto(m: BloomMesh, p: Petal): void {
   }
 }
 
+/** One petal WRAPPED round the axis: a strip of a bowl, `half` either side of `az` (radians), rising
+ *  from `foot` out at `z0` to `rad` out at `z0 + h`, its lip rolled `roll` outward and its two upper
+ *  corners turned `corner` back under it, which leaves the middle a point (a rose petal's). `tuck` stands one edge that much further out than the
+ *  other, so each petal of a spiral lies over the last and under the next: laid at growing radii they
+ *  NEST. (`petalInto`'s flat petals, cupped and twisted, cut through their neighbours, and a rose's heart
+ *  read as shards.) `ripple` frills the lip that much, by the angle ABOUT THE AXIS, so petals that touch
+ *  ripple together. Shaded `dark` in the depth to `light` at the lip, the depth warmer than the lip: light
+ *  through a petal comes out redder. Units of r. */
+export interface WrapPetal {
+  az: number;
+  half: number;
+  foot: number;
+  rad: number;
+  z0: number;
+  h: number;
+  roll: number;
+  corner: number;
+  tuck: number;
+  /** How soon it bellies out (absent 0.85; less = a fuller cup, seen from the side). */
+  belly?: number;
+  dark: number;
+  light: number;
+  ripple?: number;
+  ripples?: number;
+  ripplePhase?: number;
+  rows?: number;
+  cols?: number;
+}
+
+export function wrapPetalInto(m: BloomMesh, p: WrapPetal): void {
+  const start = m.positions.length / 3;
+  const rows = p.rows ?? 7;
+  const cols = p.cols ?? 7;
+  for (let k = 0; k < rows; k++) {
+    // Rows crowd toward the lip, where the roll is.
+    const v = 1 - Math.pow(1 - k / (rows - 1), 1.35);
+    for (let j = 0; j < cols; j++) {
+      const u = (2 * j) / (cols - 1) - 1;
+      const e = Math.abs(u);
+      // Its top edge is an arc: the sides stop short of the middle.
+      const t = v * (1 - 0.3 * e * e * e);
+      const th = p.az + u * p.half * (0.55 + 0.45 * Math.sin((Math.PI / 2) * Math.min(1, v * 1.6)));
+      const lip = Math.max(0, (v - 0.55) / 0.45);
+      let rho = p.foot + (p.rad - p.foot) * Math.pow(Math.sin((t * Math.PI) / 2), p.belly ?? 0.85) + p.tuck * u * v;
+      let z = p.z0 + p.h * Math.pow(t, 1.25);
+      rho += (p.roll - p.corner * 0.55 * e * e) * lip * lip;
+      z -= (p.roll * 0.6 + p.corner * e * e) * lip * lip;
+      if (p.ripple) {
+        const w = p.ripple * lip * Math.sin((p.ripples ?? 11) * th + (p.ripplePhase ?? 0));
+        rho += w * 0.6;
+        z += w;
+      }
+      m.positions.push(Math.max(0, rho) * Math.cos(th), Math.max(0, rho) * Math.sin(th), z);
+      const s = (p.dark + (p.light - p.dark) * Math.pow(v, 2)) * (1 - 0.05 * e);
+      m.colours.push(Math.pow(s, 0.5), s, Math.pow(s, 1.15));
+    }
+  }
+  for (let k = 0; k + 1 < rows; k++) {
+    for (let j = 0; j + 1 < cols; j++) {
+      const a = start + k * cols + j;
+      m.indices.push(a, a + 1, a + cols + 1, a, a + cols + 1, a + cols);
+    }
+  }
+}
+
 /** `n` petals evenly round the axis from `phase`, each nudged by the bloom's seed. */
 export function ring(m: BloomMesh, n: number, phase: number, rnd: () => number, p: Omit<Petal, "az">): void {
   for (let i = 0; i < n; i++) {

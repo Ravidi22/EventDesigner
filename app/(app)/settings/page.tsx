@@ -10,6 +10,9 @@ import { hasPasswordLogin } from "@/lib/auth/logins";
 import { twoStepFacts } from "@/lib/auth/two-factor-actions";
 import { checkRedirectUri, googleConfig } from "@/lib/google/config";
 import { redirectUriBlocks } from "@/lib/google/types";
+import { supportFrom } from "@/lib/help/support";
+import { readFirstSteps } from "@/lib/onboarding/reads";
+import { sampleState } from "@/lib/onboarding/sample-write";
 import { showsAiSection } from "@/lib/ai-connections/section";
 import { ROLE_CAPABILITIES } from "@/lib/team/types";
 import { SettingsScreen, type SettingsData } from "./settings-screen";
@@ -32,6 +35,9 @@ export const metadata: Metadata = { title: "Settings" };
 export default async function SettingsPage() {
   // The layout's guard races this file rather than gating it — see lib/auth/guard.ts.
   const session = await requireStudio();
+  const kind = session.organizationKind ?? "studio";
+  // The sample outlives the checklist: a studio past its first weeks may still want it, or want it gone.
+  const draws = kind === "studio" && session.role !== "crew" && !!session.organizationId;
   // NOT waited for (spec 2026-11-29 §3.6): one pending promise, streamed in the same response — the
   // nav is drawn at once, the panel when the reads land.
   const data: Promise<SettingsData> = Promise.all([
@@ -58,7 +64,11 @@ export default async function SettingsPage() {
     twoStepFacts(),
     // The legal entities (EVE-136), for the billing section. Crew is refused the billing: an empty list.
     fetchLegalEntities().catch(() => []),
-  ]).then(([settings, me, members, google, offsets, stageRules, setupRules, counters, needsPassword, twoStep, entities]) => ({
+    // The help section (EVE-38): what is left of the first steps, and the sample. Neither may cost the
+    // settings their page, so a failed read is an absent card.
+    readFirstSteps(session),
+    draws ? sampleState(session.organizationId!).catch(() => null) : null,
+  ]).then(([settings, me, members, google, offsets, stageRules, setupRules, counters, needsPassword, twoStep, entities, firstSteps, sample]) => ({
     settings,
     me,
     members,
@@ -70,6 +80,13 @@ export default async function SettingsPage() {
     needsPassword,
     twoStep,
     entities,
+    help: {
+      kind,
+      support: supportFrom(process.env),
+      email: session.email,
+      firstSteps,
+      sample: sample ? { made: sample.event ? { eventId: sample.ids.eventId, venueId: sample.ids.venueId } : null } : null,
+    },
   }));
   // The same test the sign-in page makes before it offers Google.
   const googleAuth = googleConfig();

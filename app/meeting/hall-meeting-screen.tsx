@@ -76,8 +76,8 @@ export function HallMeetingScreen({
   };
 
   return (
-    <div dir="rtl" className="flex h-dvh flex-col gap-3 bg-bg p-3">
-      <header className="flex h-16 shrink-0 items-center gap-4 rounded-md bg-surface px-4 shadow-floating sm:px-5">
+    <div dir="rtl" className="page-ground flex h-dvh flex-col gap-3 p-3">
+      <header className="flex h-16 shrink-0 items-center gap-4 rounded-lg bg-surface px-4 shadow-card sm:px-5">
         <div className="flex min-w-0 flex-1 flex-col justify-center leading-tight">
           <span className="truncate font-display text-h2 text-ink">{event.clientName || "אירוע חדש"}</span>
           {event.date && (
@@ -109,14 +109,14 @@ export function HallMeetingScreen({
       <main className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto w-full max-w-4xl py-6">
           {/* No overflow-hidden: it would clip the date and select popovers flat. */}
-          <div className="rounded-lg bg-surface p-6 shadow-floating sm:p-8">
+          <div className="rounded-lg bg-surface p-6 shadow-card sm:p-8">
             <h2 className="mb-6 font-display text-h2 text-ink">{BOOKING_STEP_LABEL[step]}</h2>
             <BookingStep step={step} draft={draft} dishes={dishes} packages={packages} frame="meeting" autoFocus={!booking && at === 0} />
           </div>
         </div>
       </main>
 
-      <footer className="flex h-16 shrink-0 items-center justify-between gap-4 rounded-md bg-surface px-4 shadow-floating sm:px-5">
+      <footer className="flex h-16 shrink-0 items-center justify-between gap-4 rounded-lg bg-surface px-4 shadow-card sm:px-5">
         <Button variant="ghost" onClick={() => prev && void go(at - 1)} disabled={!prev || saving}>
           <ChevronRight className="h-4 w-4" strokeWidth={2} />
           {prev ? `חזרה ל${BOOKING_STEP_LABEL[prev]}` : "לשלב הקודם"}

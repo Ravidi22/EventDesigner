@@ -150,7 +150,7 @@ export function ChaseCard({ items, action }: { items: ChaseItem[]; action: (item
   const shown = items.filter((i) => kind === "all" || i.kind === kind);
   const list = all ? shown : shown.slice(0, SHOWN);
   return (
-    <section className="mb-4 shrink-0 rounded-md border border-border bg-surface" aria-label="למי לחזור היום">
+    <section className="mb-4 shrink-0 rounded-lg card" aria-label="למי לחזור היום">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pb-2 pt-3">
         <h2 className="text-[15px] font-bold text-ink">למי לחזור היום</h2>
         <span className="nums text-xs font-semibold text-muted">{items.length}</span>

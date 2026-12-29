@@ -10,24 +10,30 @@
 // The mutating helpers hand back the fresh list the action returned, so one write updates the
 // database, the cache and this component's state together.
 import { useCallback, useEffect, useState } from "react";
-import type { Product } from "./types";
+import type { Product, SaveProductOptions } from "./types";
 import { primeCatalog } from "./storage";
 import { CATALOG_READ_FAILED } from "./read-error";
-import { fetchProducts, saveProduct, removeProduct, importProducts, installStageBasics, installStageParts } from "./actions";
+import { fetchProducts, saveProduct, saveStockCount, removeProduct, importProducts, installStageBasics, installStageParts } from "./actions";
 
 export interface CatalogHandle {
   products: Product[];
   /** False until the first fetch resolves — the difference between "no products" and "not yet". */
   ready: boolean;
   error: string | null;
-  /** True once the server has it. False means `error` says why. */
-  save: (product: Product) => Promise<boolean>;
+  /** True once the server has it. False means `error` says why. An existing row's stock count is
+   *  written only when `options.stockChanged` says so (EVE-192, saveProduct). `onNote` hears what a
+   *  save that landed says beyond that: a photo it left out, deleted meanwhile (EVE-198, saveProduct). */
+  save: (product: Product, options?: SaveProductOptions, onNote?: (note: string) => void) => Promise<boolean>;
   /** The same save, answering WHY it did not take: true, or the reason — the server's own for a row it
    *  refuses (a stock count that is not whole, a size that is no size), else that the save failed. The
    *  product drawer stays open on its draft and shows it (QA 2026-11-20, PR-2). */
-  saveExplained: (product: Product) => Promise<true | string>;
+  saveExplained: (product: Product, options?: SaveProductOptions, onNote?: (note: string) => void) => Promise<true | string>;
+  /** The stock count alone (saveStockCount) — the one catalog write crew makes (EVE-182). True, or
+   *  the reason it did not take. */
+  saveStock: (productId: string, stockQty: number | null) => Promise<true | string>;
   remove: (id: string) => Promise<{ archived: boolean }>;
-  importMany: (list: Product[]) => Promise<void>;
+  /** Whether the rows were stored: false leaves the reason on `error`. */
+  importMany: (list: Product[]) => Promise<boolean>;
   reload: () => Promise<void>;
   /** Give the studio the stage tool's decks, stairs and skirt, if it has none (installStageBasics). */
   installStageBasics: () => Promise<Product[] | null>;
@@ -129,14 +135,15 @@ export function useCatalog(initial?: Product[] | Promise<Product[]>): CatalogHan
   }, [adopt]);
 
   const saveExplained = useCallback(
-    async (product: Product): Promise<true | string> => {
+    async (product: Product, options?: SaveProductOptions, onNote?: (note: string) => void): Promise<true | string> => {
       try {
-        const answer = await saveProduct(product);
+        const answer = await saveProduct(product, options);
         if ("error" in answer) {
           setError(answer.error);
           return answer.error;
         }
         adopt(answer.products);
+        if (answer.note) onNote?.(answer.note);
         return true;
       } catch {
         setError(SAVE_FAILED);
@@ -145,7 +152,24 @@ export function useCatalog(initial?: Product[] | Promise<Product[]>): CatalogHan
     },
     [adopt],
   );
-  const save = useCallback(async (product: Product) => (await saveExplained(product)) === true, [saveExplained]);
+  const save = useCallback(
+    async (product: Product, options?: SaveProductOptions, onNote?: (note: string) => void) => (await saveExplained(product, options, onNote)) === true,
+    [saveExplained],
+  );
+
+  const saveStock = useCallback(
+    async (productId: string, stockQty: number | null): Promise<true | string> => {
+      try {
+        const answer = await saveStockCount(productId, stockQty);
+        if ("error" in answer) return answer.error;
+        adopt(answer.products);
+        return true;
+      } catch {
+        return SAVE_FAILED;
+      }
+    },
+    [adopt],
+  );
 
   const remove = useCallback(
     async (id: string) => {
@@ -167,8 +191,10 @@ export function useCatalog(initial?: Product[] | Promise<Product[]>): CatalogHan
     async (list: Product[]) => {
       try {
         adopt(await importProducts(list));
+        return true;
       } catch {
-        setError("הייבוא נכשל");
+        setError("הייבוא נכשל - לא נוסף אף פריט. נסו שוב.");
+        return false;
       }
     },
     [adopt],
@@ -195,7 +221,7 @@ export function useCatalog(initial?: Product[] | Promise<Product[]>): CatalogHan
     }
   }, [adopt]);
 
-  return { products, ready, error, save, saveExplained, remove, importMany, reload, installStageBasics: installBasics, installStageParts: installParts };
+  return { products, ready, error, save, saveExplained, saveStock, remove, importMany, reload, installStageBasics: installBasics, installStageParts: installParts };
 }
 
 /** What a save that threw is reported as — the network, the database: nothing the form can fix. */

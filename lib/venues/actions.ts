@@ -22,7 +22,8 @@ import { currentActor, type Actor } from "@/lib/db/org";
 import { revalidateSettings, revalidateShell } from "@/lib/db/revalidate";
 import { organizations, users, venues, venueGrants, zones, venueStructures, events, eventZones } from "@/lib/db/schema";
 import { reachesAllVenues } from "@/lib/team/types";
-import { ownedFileUrl, removeReplacedFile } from "@/lib/files/owned";
+import { ownedFileUrl } from "@/lib/files/owned";
+import { removeReplacedFile } from "@/lib/files/release";
 import { peopleOf, recordAudit, type Database } from "@/lib/audit/write";
 import { closureOf, notClosed } from "@/lib/account/closure";
 import { personToken } from "@/lib/audit/render";
@@ -41,6 +42,8 @@ import {
 import { emptyStructure, type VenueStructure } from "./structure";
 import { emptyPlan, type Venue, type VenueDirectoryEntry, type VenueGeometry } from "./types";
 import type { Zone } from "./zone";
+import { eraseVenue } from "./venue-delete";
+import { isSampleVenue } from "@/lib/onboarding/sample-id";
 import { toGrant, toVenue, toVenueRow, toZone, toZoneRow, toStructureRow } from "./db-mapping";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -202,14 +205,15 @@ export async function fetchVenues(): Promise<Venue[]> {
 export async function fetchVenueDirectory(): Promise<VenueDirectoryEntry[]> {
   const mine = new Set((await fetchVenues()).map((v) => v.id));
   const rows = await db()
-    .select({ id: venues.id, name: venues.name, logoUrl: venues.logoUrl, ownerName: organizations.name })
+    .select({ id: venues.id, name: venues.name, logoUrl: venues.logoUrl, ownerOrgId: venues.organizationId, ownerName: organizations.name })
     .from(venues)
     .leftJoin(organizations, eq(organizations.id, venues.organizationId))
     // A closed business's venues take no new followers or events (EVE-22, DECIDE-14).
     .where(notClosed(venues.organizationId))
     .orderBy(asc(venues.name));
   return rows
-    .filter((r) => !mine.has(r.id))
+    // Nor anybody's SAMPLE (lib/onboarding): it is a drawing to learn on, not a property to book.
+    .filter((r) => !mine.has(r.id) && !isSampleVenue(r.id, r.ownerOrgId))
     .map((r) => ({ id: r.id, name: r.name, logoUrl: r.logoUrl ?? undefined, ownerName: r.ownerName ?? "" }));
 }
 
@@ -253,9 +257,32 @@ export async function followVenue(venueId: string): Promise<{ venues: Venue[]; i
  *  apart invites a moment where one has loaded and the other has not. */
 export async function fetchVenuePlan(
   venueId: string,
-): Promise<{ structure: VenueStructure; zones: Zone[]; role: VenueRole }> {
-  const { role } = await requireVenueAccess(venueId, "viewer");
-  return { ...(await venuePlanFor(venueId)), role };
+): Promise<{ structure: VenueStructure; zones: Zone[]; role: VenueRole; booked: BookedZoneCount[] }> {
+  const { actor, role, ownerOrgId } = await requireVenueAccess(venueId, "viewer");
+  const plan = await venuePlanFor(venueId);
+  // Which zones events are booked into (connected drawings, DECIDE 21, EVE-157): a booked zone is
+  // never merged into another, because merging it in IS deleting it, and event_zones refuses that.
+  // To the owning studio only: another business sees the plan, never events (SHARED in the
+  // isolation cases), so a guest learns nothing here and the save's `blocked` stays its backstop.
+  const booked = actor.organizationId === ownerOrgId && plan.zones.length ? await bookedZoneCounts(plan.zones.map((z) => z.id), actor.organizationId) : [];
+  return { ...plan, role, booked };
+}
+
+/** A zone events are booked into, and how many of them are the caller's own (the words say so). */
+export type BookedZoneCount = { zoneId: string; events: number };
+
+/** Not exported as an action on purpose: it trusts the organisation it is handed (fetchVenuePlan
+ *  passes the caller's own, after the access check). Every row counts as booked, as the foreign key
+ *  counts it; only the caller's own events are counted for the words. */
+async function bookedZoneCounts(zoneIds: string[], orgId: string): Promise<BookedZoneCount[]> {
+  const rows = await db()
+    .select({ zoneId: eventZones.zoneId, own: events.id })
+    .from(eventZones)
+    .leftJoin(events, and(eq(events.id, eventZones.eventId), eq(events.organizationId, orgId)))
+    .where(inArray(eventZones.zoneId, zoneIds));
+  const byZone = new Map<string, number>();
+  for (const r of rows) byZone.set(r.zoneId, (byZone.get(r.zoneId) ?? 0) + (r.own ? 1 : 0));
+  return [...byZone].map(([zoneId, n]) => ({ zoneId, events: n }));
 }
 
 /**
@@ -569,45 +596,16 @@ export async function deleteVenue(id: string): Promise<Venue[] | { error: string
   // Only the business that owns a property may delete it — a guest manager runs it; it is not theirs
   // to take away from everyone else standing in it.
   if (ownerOrgId !== actor.organizationId) throw new Error("רק בעלי המתחם יכולים למחוק אותו");
-  const database = db();
-
-  // Every business's events, not only ours: events.venue_id is RESTRICT whoever's event it is.
-  const [booked] = await database
-    .select({ count: sql<number>`count(*)::int` })
-    .from(events)
-    .where(eq(events.venueId, id));
-  const eventCount = booked?.count ?? 0;
-  if (eventCount > 0) {
-    return {
-      error:
-        eventCount === 1
-          ? "יש במתחם אירוע אחד - יש למחוק אותו לפני מחיקת המתחם"
-          : `יש במתחם ${eventCount} אירועים - יש למחוק אותם לפני מחיקת המתחם`,
-      eventCount,
-    };
-  }
-
-  // The delete and its audit row are one transaction (lib/audit/write.ts; PR #5 review).
-  await database.transaction(async (tx) => {
-    const gone = await tx
-      .delete(venues)
-      .where(and(eq(venues.id, id), eq(venues.organizationId, actor.organizationId)))
-      .returning({ name: venues.name });
-    if (gone.length === 0) return;
-    await recordAudit(tx, {
-      organizationId: actor.organizationId,
-      actorUserId: actor.userId,
-      action: "venue.deleted",
-      target: { kind: "venue", id },
-      summary: `מחיקת מתחם: ${gone[0].name}`,
-      people: await peopleOf(tx, [actor.userId]),
-    });
-  });
+  // The refusal and the delete are ./venue-delete.ts, shared with the sample's removal.
+  const refused = await eraseVenue(actor, id);
+  if (refused) return refused;
   revalidateShell();
   return fetchVenues();
 }
 
-/** Persist a venue record itself — its name, logo, and the plan's calibration/underlay.
+/** Persist a venue record itself — its name and the plan's calibration/underlay. Never its logo:
+ *  that is setVenueLogo's, which keeps only a file the caller's business uploaded and deletes the one
+ *  it replaces. Written from here, any URL a request named was stored as the logo (2026-12-26).
  *
  *  ⚠ Insert-or-update, so this is also the one path that could CREATE a property from an id the
  *  caller chose. requireVenueAccess() refuses an id that does not already exist, which is what
@@ -616,17 +614,17 @@ export async function deleteVenue(id: string): Promise<Venue[] | { error: string
 export async function saveVenue(venue: Venue): Promise<Venue[]> {
   if (!venue || typeof venue !== "object") throw new Error("venue must be an object");
   assertName(venue.name, "venue.name");
-  // `editor`, not `manager`: the plan's calibration and underlay are part of drawing it. The name and
-  // logo ride along unchanged from what the caller read.
+  // `editor`, not `manager`: the plan's calibration and underlay are part of drawing it. The name
+  // rides along unchanged from what the caller read; the logo is not written at all.
   const { ownerOrgId } = await requireVenueAccess(venue.id, "editor");
   const row = toVenueRow(venue, ownerOrgId);
   await db()
     .insert(venues)
-    .values(row)
+    .values({ ...row, logoUrl: null })
     .onConflictDoUpdate({
       target: venues.id,
       setWhere: eq(venues.organizationId, ownerOrgId),
-      set: { name: row.name, logoUrl: row.logoUrl, plan: row.plan, updatedAt: new Date() },
+      set: { name: row.name, plan: row.plan, updatedAt: new Date() },
     });
   revalidateShell();
   return fetchVenues();

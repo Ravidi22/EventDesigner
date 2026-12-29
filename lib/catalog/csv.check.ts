@@ -1,6 +1,8 @@
 // npm run check:csv — the self-check of ./csv.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { STOCK_KIND_LABEL, type Product } from "./types";
-import { CSV_BOM, inventoryFileName, parseCsvImport, parseCsvProducts, productsToCsv, splitCsvRows, type CsvCategory } from "./csv";
+import { CATEGORIES } from "./categories";
+import { CSV_BOM, IMPORT_MAX_BYTES, IMPORT_MAX_ROWS, inventoryFileName, parseCsvImport, parseCsvProducts, productsToCsv, readCsvFile, refusedNote, splitCsvRows, type CsvCategory } from "./csv";
+import { csvTemplate } from "./csv-template";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -150,5 +152,52 @@ const seeded = studioImport("שם,קטגוריה\nכיפת ורדים,פרחים
 assert(seeded[0].stockKind === "consumable" && seeded[1].priceUnit === "m", "a line with no stock kind or price unit gets its category's");
 const unknownUnit = studioImport("שם,קטגוריה,תמחור לפי\nכיסא,כיסאות,לשעה\n");
 assert(unknownUnit.products.length === 0 && unknownUnit.refused[0].includes("לשעה"), "an unknown price unit refuses the line rather than meaning something else");
+
+// ── A picked file (EVE-44) ─────────────────────────────────────────────────────────────────────
+const bytes = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
+const pick = (data: ArrayBuffer, isSupplier = true) => readCsvFile(data, CATEGORIES, id, { isSupplier });
+
+// The template, read by the importer it is for: a renamed category or column fails here.
+for (const isSupplier of [true, false]) {
+  const text = csvTemplate(CATEGORIES, { isSupplier });
+  assert(text.startsWith(CSV_BOM) && text.endsWith("\r\n"), "the template opens as Hebrew in Excel");
+  assert(text.includes("כמות במלאי") === !isSupplier, "a supplier's catalog keeps no stock count, so its template asks for none");
+  const { products, refused, problem } = pick(bytes(text), isSupplier);
+  assert(problem === null && refused.length === 0 && products.length === 3, `every line of the template is taken: ${problem ?? refused.join(" ")}`);
+  assert(products.every((p) => p.name.startsWith("דוגמה: ") && p.unitPrice !== undefined && (p.dimensions.diameterMm || (p.dimensions.widthMm && p.dimensions.depthMm))), "each is named as an example, with a price and a size");
+  assert(products[0].spec === "עץ מלא, מושב מרופד" && products[1].dimensions.diameterMm === 1600 && products[2].priceUnit === "m", "a comma in a cell, a diameter and a price by the metre are read as written");
+  assert(products.every((p) => p.visibility === undefined), "an imported item is a draft until it is published");
+  assert(products[0].stockQty === (isSupplier ? undefined : 200), "a studio's count is read");
+}
+
+// Hebrew as Excel's plain "CSV" saves it: one byte a letter, which is no UTF-8.
+const ansi = Uint8Array.from("שם,קטגוריה\nכיסא,כיסאות\n", (c) => (c >= "א" && c <= "ת" ? c.charCodeAt(0) - 0x5d0 + 0xe0 : c.charCodeAt(0)));
+assert(pick(ansi.buffer).products[0]?.name === "כיסא", "a sheet saved in the Hebrew codepage is read");
+
+const problemOf = (text: string) => pick(bytes(text)).problem ?? "";
+assert(problemOf("") === "הקובץ ריק." && problemOf(CSV_BOM + "\r\n , \r\n") === "הקובץ ריק.", "an empty file is said to be empty");
+assert(problemOf("מוצר,סוג\nכיסא,כיסאות\n").includes('"שם"') && problemOf("שם,מחיר\nכיסא,5\n").includes('"קטגוריה"'), "a file without the two columns is told which they are");
+assert(problemOf("שם,קטגוריה\n").includes("אין בקובץ") && problemOf("שם,קטגוריה\n,כיסאות\n").includes("אין בקובץ"), "a header alone, or lines with no name, hold no items");
+assert(problemOf("PK\u0003\u0004…").includes("Excel"), "an .xlsx is told from a sheet, whatever its name");
+const lines = (count: number) => "שם,קטגוריה\n" + "כיסא,כיסאות\n".repeat(count);
+assert(pick(bytes(lines(IMPORT_MAX_ROWS))).products.length === IMPORT_MAX_ROWS, "a full file is taken");
+assert(problemOf(lines(IMPORT_MAX_ROWS + 1)).includes("גדול מדי") && !!pick(new ArrayBuffer(IMPORT_MAX_BYTES + 1)).problem?.includes("גדול מדי"), "one line or one byte more is refused");
+// What the two limits promise: the biggest file they let through still fits one server action (1 MB).
+const fat = CSV_BOM + "שם,קטגוריה,קוטר,רוחב,עומק,גובה,מחיר,תמחור לפי,סוג מלאי,כמות במלאי,עלות,יחידת הזמנה,מקדם הזמנה,מפרט\n" + ("כיסא,כיסאות,45.5,45.5,45.5,90.5,20.5,למטר,שוכרים לאירוע,,12.5,גליל,2.5," + "א".repeat(247) + "\n").repeat(IMPORT_MAX_ROWS);
+const biggest = pick(bytes(fat));
+assert(bytes(fat).byteLength > IMPORT_MAX_BYTES * 0.95 && biggest.products.length === IMPORT_MAX_ROWS, `a file at both limits is read (${bytes(fat).byteLength} bytes, ${biggest.problem ?? biggest.refused[0]})`);
+const sent = bytes(JSON.stringify(biggest.products.map((p) => ({ ...p, id: crypto.randomUUID() })))).byteLength;
+assert(sent < 1024 * 1024, `…and what it sends fits a server action (${sent} bytes)`);
+
+const many = Array.from({ length: 8 }, (_, k) => `שורה ${k + 2}.`);
+assert(refusedNote([]) === "" && refusedNote(many.slice(0, 5)).endsWith("שורה 6.") && refusedNote(many.slice(0, 6)).endsWith("ועוד שורה אחת.") && refusedNote(many).endsWith("ועוד 3 שורות."), "the first lines left out are said in full, the rest counted");
+
+// A formula in anybody's words leaves as text, and comes back as it was typed.
+const formula = product({ name: '=HYPERLINK("http://x","לחצו")', spec: "@SUM(A1)", styleTags: ["-כפרי"], variants: [{ id: "v", name: "+1+cmd" }] });
+const [, defusedRow] = splitCsvRows(productsToCsv([formula], cats));
+assert(defusedRow.every((c) => !/^[=+@-]/.test(c)) && defusedRow[0].startsWith("'="), "no cell of the export opens as a formula");
+const [asTyped] = parseCsvProducts(productsToCsv([formula], cats), cats, id);
+assert(asTyped.name === formula.name && asTyped.spec === formula.spec && asTyped.styleTags[0] === "-כפרי", "…and the round trip gives the words back");
+assert(parseCsvProducts("שם,קטגוריה\n'70s,כיסאות\n", cats, id)[0].name === "'70s", "an apostrophe somebody typed is kept");
 
 console.log("catalog/csv self-check passed");

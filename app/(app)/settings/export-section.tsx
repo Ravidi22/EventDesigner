@@ -50,7 +50,7 @@ export function ExportSection({ exporter }: { exporter: AccountExport }) {
               className="h-1.5 overflow-hidden rounded-pill bg-accent-tint"
             >
               <div
-                className="h-full rounded-pill bg-accent transition-[width]"
+                className="h-full rounded-pill bg-cta transition-[width]"
                 style={{ width: `${state.total ? Math.round((state.done / state.total) * 100) : 4}%` }}
               />
             </div>
@@ -65,14 +65,14 @@ export function ExportSection({ exporter }: { exporter: AccountExport }) {
           <>
             <div className="flex flex-wrap items-center gap-3">
               <StatusChip tone="success" icon={<Check className="h-3.5 w-3.5" strokeWidth={2.5} />}>
-                ירד
+                {state.saved ? "ירד" : "הקובץ מוכן"}
               </StatusChip>
               <span dir="ltr" className="nums min-w-0 truncate text-sm text-ink">
                 {state.fileName}
               </span>
               <span className="nums text-[13px] text-ink-soft">· {sizeLabel(state.bytes)}</span>
               <Button size="sm" variant="ghost" onClick={save} className="ms-auto">
-                הורדה שוב
+                {state.saved ? "הורדה שוב" : "שמירה"}
               </Button>
             </div>
             {state.missing > 0 && (

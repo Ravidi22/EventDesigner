@@ -122,12 +122,34 @@ assert(onWall.to.kind === "wall" && onWall.to.wallId === "w" && near(onWall.to.t
 assert(snapTie({ x: 9950, y: 4000 }, tctx, 150).to.kind === "post", "an edge (a kerb) is no wall to tie to — a post");
 assert(snapTie({ x: 6000, y: 3000 }, tctx, 150).to.kind === "post" && snapTie({ x: 6000, y: 120 }, tctx, 150, true).to.kind === "post", "open ground is a post, and so is anything with Alt held");
 
+// EVE-155: a tie is snapJoin's — a wall's middle and its ends are join points of the wall; a thing
+// offers a tie its corners only (no tie stores a side), and the marker is handed the hit.
+const atMiddle = snapTie({ x: 5060, y: 90 }, tctx, 150);
+assert(atMiddle.to.kind === "wall" && atMiddle.to.wallId === "w" && atMiddle.to.t === 0.5 && atMiddle.p.x === 5000 && atMiddle.p.y === 0, "a tie by a wall's middle lands on it, t 0.5");
+assert(atMiddle.hit?.mark === "middle", "…and says so, for the marker");
+const atNode = snapTie({ x: 60, y: 70 }, tctx, 150);
+assert(atNode.to.kind === "wall" && atNode.to.t === 0 && atNode.p.x === 0 && atNode.p.y === 0, "a tie by a wall's end is ON the end, t 0");
+assert(snapTie({ x: 3000, y: 1060 }, tctx, 150).to.kind === "post", "a tie by a building's side middle is not tied to it: a post (Q2)");
+assert(snapTie({ x: 2050, y: 1030 }, tctx, 150).hit?.mark === "corner", "a tie on a corner hands its hit");
+// A thing's corner in reach is tied before a wall's end, even a nearer one (the order before EVE-155;
+// PR #160 review).
+const byNodeStructure: VenueStructure = {
+  ...structure,
+  features: [{ id: "c", kind: "structure", label: "מבנה", x: 1100, y: 1100, widthMm: 2000, depthMm: 2000, heightMm: 3500, shape: "rect", rotationDeg: 0 }],
+};
+const byNode = snapTie({ x: 40, y: 40 }, { structure: byNodeStructure, candidates: tieCandidates(byNodeStructure.features) }, 150);
+assert(byNode.to.kind === "feature" && byNode.to.featureId === "c" && byNode.p.x === 100 && byNode.p.y === 100, "a building's corner beats a nearer wall end");
+
 // A swag's end: another swag's end first, then a thing's middle or corner, then a wall, else itself.
 const others = [{ x: 5000, y: 5000 }];
 assert(snapSwagEnd({ x: 5060, y: 4950 }, tctx, others, 150).p.x === 5000 && snapSwagEnd({ x: 5060, y: 4950 }, tctx, others, 150).tied, "an end by another swag's end shares its point");
 const onMid = snapSwagEnd({ x: 3040, y: 1980 }, tctx, others, 150);
 assert(onMid.tied && onMid.p.x === 3000 && onMid.p.y === 2000, "…by a thing's middle it goes to the middle");
 assert(snapSwagEnd({ x: 2050, y: 1030 }, tctx, others, 150).p.x === 2000 && snapSwagEnd({ x: 6000, y: 120 }, tctx, others, 150).p.y === 0, "…to its corner, or onto a wall's line");
+const onSideMid = snapSwagEnd({ x: 3040, y: 1060 }, tctx, others, 150);
+assert(onSideMid.tied && onSideMid.p.x === 3000 && onSideMid.p.y === 1000 && onSideMid.hit?.mark === "middle", "…by a building's side middle, on it (EVE-155)");
+const onSide = snapSwagEnd({ x: 3600, y: 1040 }, tctx, others, 150);
+assert(onSide.tied && onSide.p.x === 3600 && onSide.p.y === 1000, "…anywhere along its side, on the side");
 const loose = snapSwagEnd({ x: 6000.4, y: 3000 }, tctx, others, 150);
 assert(!loose.tied && loose.p.x === 6000 && !snapSwagEnd({ x: 5060, y: 4950 }, tctx, others, 150, true).tied, "open air is where it is, and so is anything with Alt held");
 

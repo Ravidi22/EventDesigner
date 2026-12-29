@@ -12,7 +12,7 @@ import { BackToSuppliers, ShopBar } from "./shop-bar";
 // live, while the read the page started is still out. It reads nothing itself.
 
 /** The header card's frame and its row, shared with the shop so the skeleton stands where it will. */
-export const SHOP_HEADER_FRAME = "mb-6 overflow-hidden rounded-lg border border-border bg-surface";
+export const SHOP_HEADER_FRAME = "mb-6 overflow-hidden rounded-lg card";
 export const SHOP_HEADER_ROW = "flex flex-wrap items-end gap-x-5 gap-y-3 px-5 pb-5";
 
 /** The shop's grid: `repeat(auto-fill, minmax(220px, 1fr))`, gap 16, and a card's height before it is

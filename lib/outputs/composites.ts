@@ -48,12 +48,13 @@ export function compositeParts(
  *  catalog composite and a copy of it on a plan then measure alike — what the quote's "changed since
  *  it was placed" difference is taken in, so the parts nobody changed cancel to the agora. */
 export function roomless(ctx: MeasureContext): MeasureContext {
-  const { wallLengthMm: _w, wallDistance: _d, railLengthMm: _r, railAreaMm2: _a, edgeRunMm: _e, ...rest } = ctx;
+  const { wallLengthMm: _w, wallDistance: _d, railLengthMm: _r, railAreaMm2: _a, edgeRunMm: _e, absorbed: _b, ...rest } = ctx;
   void _w;
   void _d;
   void _r;
   void _a;
   void _e;
+  void _b;
   return rest;
 }
 

@@ -30,7 +30,7 @@ export function EventDialogLoading() {
   return (
     <div
       role="status"
-      className="pointer-events-none fixed bottom-6 left-1/2 z-40 -translate-x-1/2 rounded-pill bg-surface px-4 py-2 text-sm font-semibold text-ink-soft shadow-floating"
+      className="pointer-events-none fixed bottom-6 max-md:bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 rounded-pill bg-surface px-4 py-2 text-sm font-semibold text-ink-soft shadow-floating"
     >
       פותחים את הטופס…
     </div>

@@ -147,7 +147,7 @@ export function ProductionScreen({ data, venueId, money = false }: { data: Produ
       {/* Scoped to one venue (page.tsx's `?venue=`): say so, and give the whole book back. Without
           this line the lane counts would quietly disagree with every other visit to this screen. */}
       {venueId && (
-        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-surface px-4 py-2.5 text-sm">
+        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg card px-4 py-2.5 text-sm">
           <span className="font-semibold text-ink">אירועים ב״{venueName}״</span>
           <span className="nums text-muted">{scope ? scope.rows.length : <SkeletonText width="1ch" />}</span>
           {scope && scope.rows.length > 0 && (
@@ -646,7 +646,7 @@ function ProductionBody({
           {/* Sticky against the list's own scroller, on the page plane's own colour so rows pass
               cleanly underneath it. `z-10` and not higher: an open row menu lifts to `z-30` and has
               to be able to overhang this. */}
-          <h2 className="sticky top-0 z-10 flex items-baseline gap-2 bg-bg py-2 text-caption font-bold text-muted">
+          <h2 className="sticky top-0 z-10 flex items-baseline gap-2 page-ground page-strip py-2 text-caption font-bold text-muted">
             {group.label}
             <span className="nums font-semibold text-muted">{group.rows.length}</span>
           </h2>

@@ -178,7 +178,7 @@ function StonePreview({ draft, label }: { draft: StoneDraft; label: string }) {
   const hole = map(o.points[0]);
   const foot = poly.reduce((lo, p) => (p.y > lo.y ? p : lo), poly[0]);
   return (
-    <div className="flex h-[120px] items-center justify-center rounded-md bg-[#241a3d]">
+    <div className="flex h-[120px] items-center justify-center rounded-md bg-item-ink">
       <svg width={PW} height={PH} viewBox={`0 0 ${PW} ${PH}`} role="img" aria-label={label}>
         <polygon points={body} fill="#cfe0ee" stroke={draft.facet === "flat" ? "#ffffff" : "none"} strokeWidth={1.2} strokeLinejoin="round" />
         {draft.facet === "polished" && (
@@ -193,8 +193,8 @@ function StonePreview({ draft, label }: { draft: StoneDraft; label: string }) {
             return <polygon key={i} points={`${cx},${cy} ${p.x},${p.y} ${q.x},${q.y}`} fill={i % 2 ? "#ffffff" : "#8fb0cc"} opacity={0.5} stroke="#ffffff" strokeOpacity={0.35} strokeWidth={0.6} />;
           })}
         {draft.facet === "cut" && <polygon points={corners.map(toward(0.4)).join(" ")} fill="#ffffff" opacity={0.6} />}
-        <circle cx={hole.x} cy={hole.y + 3.5} r={1.8} fill="#241a3d" />
-        {draft.hang === "both" && <circle cx={foot.x} cy={foot.y - 3.5} r={1.8} fill="#241a3d" />}
+        <circle cx={hole.x} cy={hole.y + 3.5} r={1.8} fill="var(--color-item-ink)" />
+        {draft.hang === "both" && <circle cx={foot.x} cy={foot.y - 3.5} r={1.8} fill="var(--color-item-ink)" />}
       </svg>
     </div>
   );

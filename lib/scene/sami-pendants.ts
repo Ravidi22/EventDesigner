@@ -6,6 +6,7 @@ import type { ItemBuild } from "./collect";
 import type { ItemContext } from "./item-context";
 import { ENVELOPE, clothMaterial, crystalMaterial, emissiveMaterial, foliageMaterial, materialRefOf, metalMaterial } from "./materials";
 import { rod } from "./cage";
+import { addBulb } from "./bulbs";
 import { type MaterialRef, type Part, type Vec3, tagged, vec3 } from "./types";
 
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -93,21 +94,43 @@ function addChain(b: ItemBuild, topZ: number, chainMm: number | undefined, mat: 
   b.parts.push(tagged("chain", cyl(r, chainMm, vec3(0, 0, topZ), mat, r, 8)));
 }
 
+/** A socket and its bulb hanging from `topZ`: a globe bulb, or an Edison teardrop — the bulb itself is
+ *  ./bulbs.ts addBulb's (a thin wrapper since Track G round G0, which builds it exactly as before). */
 function addEdisonBulb(b: ItemBuild, x: number, y: number, topZ: number, br: number, sockM: MaterialRef = BLACK_M, globe = false) {
   const sockH = clamp(br * 0.95, 22, 48);
   b.parts.push(tagged("frame", cyl(br * 0.42, sockH, vec3(x, y, topZ - sockH), sockM, br * 0.42, 12)));
   if (globe) {
     const cz = topZ - sockH - br * 0.88;
-    b.parts.push(tagged("bulb", sphere(br, vec3(x, y, cz), { colour: "#f5d79c", kind: "glass", opacity: 0.36 }, 16)));
-    b.parts.push(tagged("bulb", cyl(2.8, br * 0.9, vec3(x, y, cz - br * 0.45), FILAMENT, 2.8, 6)));
-    b.parts.push(tagged("bulb", sphere(br * 0.32, vec3(x, y, cz), WARM_GLOW, 8)));
-    b.emitters.push({ at: vec3(x, y, cz), radiusMm: br * 2.2, colour: ENVELOPE.bulb, strength: 0.85 });
+    addBulb(b, {
+      at: vec3(x, y, cz - br),
+      topZ: cz + br,
+      shape: "globe",
+      radiusMm: br,
+      heightMm: 2 * br,
+      filament: "hairpin",
+      today: {
+        envelope: tagged("bulb", sphere(br, vec3(x, y, cz), { colour: "#f5d79c", kind: "glass", opacity: 0.36 }, 16)),
+        filament: tagged("bulb", cyl(2.8, br * 0.9, vec3(x, y, cz - br * 0.45), FILAMENT, 2.8, 6)),
+        core: tagged("bulb", sphere(br * 0.32, vec3(x, y, cz), WARM_GLOW, 8)),
+        emitter: { at: vec3(x, y, cz), radiusMm: br * 2.2, colour: ENVELOPE.bulb, strength: 0.85 },
+      },
+    });
   } else {
     const bh = br * 2.5;
     const z0 = topZ - sockH - bh;
-    b.parts.push(tagged("bulb", lathe(EDISON_PROF.map((p) => ({ r: p.r * br, z: p.z * bh })), vec3(x, y, z0), BULB_GLASS, { segments: 16 })));
-    b.parts.push(tagged("bulb", cyl(2.6, bh * 0.5, vec3(x, y, z0 + bh * 0.25), FILAMENT, 2.6, 6)));
-    b.emitters.push({ at: vec3(x, y, z0 + bh * 0.45), radiusMm: br * 2, colour: ENVELOPE.bulb, strength: 0.8 });
+    addBulb(b, {
+      at: vec3(x, y, z0),
+      topZ: z0 + bh,
+      shape: "edison",
+      radiusMm: br,
+      heightMm: bh,
+      filament: "hairpin",
+      today: {
+        envelope: tagged("bulb", lathe(EDISON_PROF.map((p) => ({ r: p.r * br, z: p.z * bh })), vec3(x, y, z0), BULB_GLASS, { segments: 16 })),
+        filament: tagged("bulb", cyl(2.6, bh * 0.5, vec3(x, y, z0 + bh * 0.25), FILAMENT, 2.6, 6)),
+        emitter: { at: vec3(x, y, z0 + bh * 0.45), radiusMm: br * 2, colour: ENVELOPE.bulb, strength: 0.8 },
+      },
+    });
   }
 }
 
@@ -1484,9 +1507,19 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         b.parts.push(tagged("arms", rod(hb, tip, 7, BLACK_M, 8)));
         b.parts.push(tagged("frame", cyl(22, 42, vec3(tx, ty, tz - 20), BLACK_M, 22, 12)));
         b.parts.push(tagged("frame", cyl(24, 12, vec3(tx, ty, tz - 26), CHROME_M, 24, 14)));
-        b.parts.push(tagged("bulb", sphere(64, vec3(tx, ty, tz - 82), { colour: "#e8b458", kind: "glass", opacity: 0.42 }, 16)));
-        b.parts.push(tagged("bulb", cyl(3, 62, vec3(tx, ty, tz - 112), FILAMENT, 3, 6)));
-        b.emitters.push({ at: vec3(tx, ty, tz - 82), radiusMm: 160, colour: ENVELOPE.bulb, strength: 0.75 });
+        addBulb(b, {
+          at: vec3(tx, ty, tz - 146),
+          topZ: tz - 18,
+          shape: "g125",
+          radiusMm: 64,
+          heightMm: 128,
+          filament: "hairpin",
+          today: {
+            envelope: tagged("bulb", sphere(64, vec3(tx, ty, tz - 82), { colour: "#e8b458", kind: "glass", opacity: 0.42 }, 16)),
+            filament: tagged("bulb", cyl(3, 62, vec3(tx, ty, tz - 112), FILAMENT, 3, 6)),
+            emitter: { at: vec3(tx, ty, tz - 82), radiusMm: 160, colour: ENVELOPE.bulb, strength: 0.75 },
+          },
+        });
       }
       return b;
     }
@@ -1512,8 +1545,18 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
           for (let i = 0; i < cnt; i++) {
             const p = polar(rr, i * (360 / cnt) + 15);
             b.parts.push(tagged("frame", cyl(18, 42, vec3(p.x, p.y, zz + 10), BLACK_M, 18, 12)));
-            b.parts.push(tagged("bulb", sphere(34, vec3(p.x, p.y, zz + 84), { colour: "#f4d18c", kind: "glass", opacity: 0.38 }, 12)));
-            b.parts.push(tagged("bulb", cyl(2.5, 42, vec3(p.x, p.y, zz + 62), FILAMENT, 2.5, 6)));
+            addBulb(b, {
+              at: vec3(p.x, p.y, zz + 50),
+              topZ: zz + 118,
+              shape: "globe",
+              radiusMm: 34,
+              heightMm: 68,
+              filament: "hairpin",
+              today: {
+                envelope: tagged("bulb", sphere(34, vec3(p.x, p.y, zz + 84), { colour: "#f4d18c", kind: "glass", opacity: 0.38 }, 12)),
+                filament: tagged("bulb", cyl(2.5, 42, vec3(p.x, p.y, zz + 62), FILAMENT, 2.5, 6)),
+              },
+            });
           }
         }
         // 7 clear glass aquarium jars hanging in U-cradles below the rings (4 lower, 3 upper)
@@ -2326,7 +2369,8 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         // A coloured mirror ball (red 39679, gold 38083, blue 39678, iridescent 39680) is a metal of
         // ITS colour: `materialRefOf("mirror", c)` is always the plain silver mirror, whatever `c`
         // says — and all four came out chrome (fix cycle 2 R1). No accent = the silver ball.
-        const mat: MaterialRef = accent ? metalMaterial(accent) : materialRefOf("mirror");
+        // Its kind of glass is a mirror (Track G): the recipe IS a mirror ball, whatever its colour.
+        const mat: MaterialRef = { ...(accent ? metalMaterial(accent) : materialRefOf("mirror")), glass: "mirror" };
         b.parts.push(tagged("globes", sphere(sr, vec3(0, 0, cz), mat, 40)));
         // Tiny eyelet ring only (no lamp cap!)
         b.parts.push(tagged("frame", torus(12, 3, vec3(0, 0, cz + sr + 8), CHROME_M, { segments: 14, tiltDeg: 90 })));
@@ -3242,7 +3286,8 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         const amberGlass: MaterialRef = { colour: "#e8b45c", kind: "glass", opacity: 0.34 };
         const bulbH = H * 0.84;
         const sockH = H * 0.16;
-        b.parts.push(tagged("globes", lathe(EDISON_PROF.map((p) => ({ r: p.r * R, z: p.z * bulbH })), vec3(0, 0, 0), amberGlass, { segments: 32 })));
+        // The glass IS the bulb (./bulbs.ts addBulb): its filaments are laid below, after its socket.
+        addBulb(b, { at: vec3(0, 0, 0), topZ: bulbH, shape: "edison", radiusMm: R, heightMm: bulbH, filament: "cage", today: { envelope: tagged("globes", lathe(EDISON_PROF.map((p) => ({ r: p.r * R, z: p.z * bulbH })), vec3(0, 0, 0), amberGlass, { segments: 32 })) } });
         b.parts.push(tagged("frame", cyl(R * 0.32, sockH, vec3(0, 0, bulbH - 8), BLACK_M, R * 0.28, 18)));
         b.parts.push(tagged("frame", cyl(R * 0.34, 14, vec3(0, 0, bulbH - 12), BRASS_M, R * 0.34, 18)));
         // Central glass stem + 2 stacked rings of 6 bright glowing vertical LED filaments

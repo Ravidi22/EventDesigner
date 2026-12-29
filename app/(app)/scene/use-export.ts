@@ -85,10 +85,7 @@ export type ExportRun =
     }
   | {
       kind: "done";
-      blob: Blob;
-      name: string;
-      /** An object URL for the <a download>; revoked when the run is left or the dialog goes. */
-      url: string;
+      file: File;
       /** The file `navigator.share` is handed — null when this browser cannot share files. */
       share: File | null;
       count: number;
@@ -143,20 +140,12 @@ export function useExportRun({
 }) {
   const [run, setRun] = useState<ExportRun>(IDLE);
   const ctrl = useRef<AbortController | null>(null);
-  const url = useRef<string | null>(null);
   /** Up from the press until the run ends: the preview leaves the renderer alone. */
   const busy = useRef(false);
 
   // A run belongs to the renderer it started on: a new renderer (or none) ends it. And the dialog
-  // going ends it, and lets go of the file's URL.
+  // going ends it.
   useEffect(() => () => ctrl.current?.abort(), [renderer]);
-  useEffect(
-    () => () => {
-      ctrl.current?.abort();
-      letGoOf(url);
-    },
-    [],
-  );
 
   const start = useCallback(
     async (setup: ExportSetup) => {
@@ -290,9 +279,6 @@ export function useExportRun({
       }
 
       function finish(blob: Blob, name: string, type: string | null, count: number, durationMs: number) {
-        letGoOf(url);
-        const href = URL.createObjectURL(blob);
-        url.current = href;
         const file = new File([blob], name, { type: type ?? blob.type });
         let share: File | null = null;
         try {
@@ -300,7 +286,7 @@ export function useExportRun({
         } catch {
           share = null;
         }
-        setRun({ kind: "done", blob, name, url: href, share, count, durationMs, thumb });
+        setRun({ kind: "done", file, share, count, durationMs, thumb });
       }
     },
     [renderer, ctx, currentPose, logoUrl, thumbBox],
@@ -316,16 +302,10 @@ export function useExportRun({
 
   /** "ייצוא נוסף", "מעבר לתמונה", or dismissing a failure: back to the setup. */
   const reset = useCallback(() => {
-    letGoOf(url);
     setRun(IDLE);
   }, []);
 
   return { run, start, cancel, reset, busy };
-}
-
-function letGoOf(url: { current: string | null }) {
-  if (url.current) URL.revokeObjectURL(url.current);
-  url.current = null;
 }
 
 async function logoOf(m: ExportModule, logoUrl: () => Promise<string | null>): Promise<HTMLImageElement | null> {

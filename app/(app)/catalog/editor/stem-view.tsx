@@ -484,7 +484,7 @@ export function StemView({
                   aria-checked={on}
                   title={`${t.label} (${t.key.toUpperCase()})`}
                   onClick={() => setTool(t.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-pill px-3 py-1 text-[13px] font-semibold transition-colors ${on ? "bg-accent text-white" : "text-ink-soft hover:bg-inset"}`}
+                  className={`inline-flex items-center gap-1.5 rounded-pill px-3 py-1 text-[13px] font-semibold transition-colors ${on ? "bg-cta text-on-cta" : "text-ink-soft hover:bg-inset"}`}
                 >
                   <Icon className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />
                   {t.label}

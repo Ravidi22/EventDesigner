@@ -10,7 +10,7 @@ import { Skeleton, SkeletonText } from "@/components/skeleton";
 // instant the link is clicked; the screen draws the same parts while the read is still out.
 
 /** A presentation card's frame — shared with PresentationCardSkeleton so the two cannot drift. */
-export const PRESENTATION_CARD_FRAME = "flex flex-col overflow-hidden rounded-xl border border-border bg-surface";
+export const PRESENTATION_CARD_FRAME = "flex flex-col overflow-hidden rounded-lg card";
 
 export const PRESENTATION_GRID = { gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))" };
 

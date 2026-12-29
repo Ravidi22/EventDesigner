@@ -1,11 +1,12 @@
 // What a deployment's environment must hold — the pure half of `npm run env:check` (EVE-90).
 //
-// The app reads its variables in nine groups, and every group is all-or-nothing by design
+// The app reads its variables in ten groups, and every group is all-or-nothing by design
 // (lib/files/driver.ts, lib/email/config.ts, lib/google/config.ts, lib/bot-check/config.ts each fall back to "off" when one
 // of theirs is missing). That is right for a laptop and wrong for production, where "off" is
 // silent: email off means anyone signs up as any address and a password reset sends nothing; files
 // off means uploads land on a disk that vanishes with the instance. Nothing on screen says so.
 // This names every group that is off, half-set or mis-set — and NEVER prints a value.
+import { reachable, supportFrom } from "@/lib/help/support";
 import { parseBases } from "@/lib/files/keys";
 import { operatorEmails, waitlistArmed } from "@/lib/access/rules";
 import { isTestSecret } from "@/lib/bot-check/rules";
@@ -56,12 +57,14 @@ export const KNOWN_VARIABLES = [
   "APP_URL",
   ...EMAIL,
   ...FILES,
+  "R2_PRIVATE_BUCKET",
   "R2_JURISDICTION",
   "NEXT_PUBLIC_R2_RETIRED_URLS",
   ...GOOGLE,
   ...BOT_CHECK,
   "ACCESS_WAITLIST",
   "OPERATOR_EMAILS",
+  "SUPPORT_EMAIL",
   "AI_CONNECTIONS_BETA",
 ];
 
@@ -122,6 +125,13 @@ export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] 
     say("files", "warn", "NEXT_PUBLIC_R2_PUBLIC_URL is the bucket's r2.dev address - rate-limited and uncached; move to the media domain (EVE-92)");
   } else say("files", "ok", "R2 (five variables)");
 
+  // The bucket with no public address, for signatures (EVE-55, lib/files/driver.ts).
+  const vault = cleanEnv(env.R2_PRIVATE_BUCKET);
+  if (vault && filesMissing.length) say("private-files", "error", "R2_PRIVATE_BUCKET is set but file storage is not - it does nothing without the five R2 variables");
+  else if (vault && vault === cleanEnv(env.R2_BUCKET)) say("private-files", "error", "R2_PRIVATE_BUCKET names the PUBLIC bucket - signatures stay readable by anyone with the address");
+  else if (vault) say("private-files", "ok", "R2_PRIVATE_BUCKET");
+  else say("private-files", production ? "warn" : "off", "no private bucket (R2_PRIVATE_BUCKET) - signatures are in the public one, and an old address of theirs still opens (docs/runbooks/private-files.md)");
+
   const retiredRaw = (env.NEXT_PUBLIC_R2_RETIRED_URLS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   if (retiredRaw.length) {
     const retired = parseBases(env.NEXT_PUBLIC_R2_RETIRED_URLS);
@@ -175,6 +185,13 @@ export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] 
   // ── What a paste left round a value ───────────────────────────────────────────────────────────
   // Said for every variable, cleaned by its reader or not: a secret with a line break after it
   // works until the day somebody types the same secret somewhere else without one.
+  // ── Help (lib/help/support.ts) ───────────────────────────────────────────────────────────────
+  const support = supportFrom(env);
+  if (set(env, "SUPPORT_EMAIL") && !support.email) say("help", "error", "SUPPORT_EMAIL is not an address - help leaves it out");
+  else if (!reachable(support)) say("help", production ? "warn" : "off", "SUPPORT_EMAIL and OPERATOR_EMAILS are both unset - help has no way to reach you");
+  else if (production && !support.email) say("help", "warn", "SUPPORT_EMAIL is not set - help offers the message form alone");
+  else say("help", "ok", "help's contact");
+
   const stray = KNOWN_VARIABLES.filter((name) => hasStrayEdge(env[name]));
   if (stray.length) {
     say("spacing", "warn", `a space, a line break or an invisible character at an end of: ${stray.join(", ")} - clear the field and type the value again`);

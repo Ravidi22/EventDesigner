@@ -20,6 +20,7 @@ export type Material =
   | "glass-clear"
   | "glass-frosted"
   | "glass-tinted"
+  | "glass-smoked"
   | "crystal"
   | "acrylic"
   | "stone"
@@ -34,13 +35,15 @@ export type Material =
   | "paper"
   | "mirror";
 
-export const MATERIALS: Material[] = ["metal", "glass-clear", "glass-frosted", "glass-tinted", "crystal", "acrylic", "mirror", "stone", "marble", "concrete", "wood", "ceramic", "velvet", "linen", "leather", "rattan", "paper"];
+export const MATERIALS: Material[] = ["metal", "glass-clear", "glass-frosted", "glass-tinted", "glass-smoked", "crystal", "acrylic", "mirror", "stone", "marble", "concrete", "wood", "ceramic", "velvet", "linen", "leather", "rattan", "paper"];
 
 export const MATERIAL_LABEL: Record<Material, string> = {
   metal: "מתכת",
   "glass-clear": "זכוכית שקופה",
   "glass-frosted": "זכוכית חלבית",
   "glass-tinted": "זכוכית צבעונית",
+  // Black or grey see-through glass (Ravid, R-1 of the glass kinds, 2026-12-26).
+  "glass-smoked": "זכוכית מעושנת",
   crystal: "קריסטל",
   acrylic: "אקריליק",
   mirror: "מראה",
@@ -72,6 +75,7 @@ export const MATERIAL_TONE: Record<Material, string> = {
   "glass-clear": "#e8f0f5",
   "glass-frosted": "#eef2f4",
   "glass-tinted": "#9fb8c8",
+  "glass-smoked": "#3a3a3e",
   crystal: "#f4f8fc",
   acrylic: "#f2f6f8",
   mirror: "#dfe6ea",

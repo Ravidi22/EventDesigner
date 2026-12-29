@@ -74,6 +74,17 @@ export function newFaceAfter(before: VenueStructure, after: VenueStructure): Fac
   return detectFaces(after).find((f) => !prior.has(sig(f))) ?? null;
 }
 
+/** The walls two rooms share, node to node — what "הרחבה של <A>" removes when a run closed a room
+ *  beside A (connected drawings §3, DECIDE 19, EVE-157): every wall whose two ends are consecutive
+ *  corners of BOTH faces. Whole walls always — a run started mid-wall split that wall there (§5). */
+export function sharedWalls(s: VenueStructure, a: Face, b: Face): string[] {
+  const edge = (x: string, y: string) => (x < y ? `${x}|${y}` : `${y}|${x}`);
+  const sides = (f: Face) => new Set(f.nodeIds.map((id, i) => edge(id, f.nodeIds[(i + 1) % f.nodeIds.length])));
+  const mine = sides(a);
+  const theirs = sides(b);
+  return s.walls.filter((w) => mine.has(edge(w.a, w.b)) && theirs.has(edge(w.a, w.b))).map((w) => w.id);
+}
+
 /** A double-click on a corner (spec §5: "where exactly two walls meet"): it only ever JOINS. On any
  *  other corner it changes nothing and says why — removing a T's three walls is Delete's to do. */
 export function removePoint(s: VenueStructure, nodeId: string): { structure: VenueStructure; hint?: string } {

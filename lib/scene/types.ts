@@ -20,10 +20,11 @@ import type { EventPlan } from "@/lib/events/plan";
 import type { VenueStructure } from "@/lib/venues/structure";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { ShellPleats, ShellSides } from "@/lib/catalog/part-forms";
-import type { DrawnPattern, Shine } from "@/lib/catalog/finish";
+import type { DrawnPattern, Grain, PatternColour, Shine } from "@/lib/catalog/finish";
 import type { ExportSetup } from "./export-setup";
 import type { RodSection } from "@/lib/catalog/part-forms";
 import type { StoneShape } from "@/lib/catalog/stones";
+import type { BulbKind } from "@/lib/catalog/types";
 
 /** A point in plan mm with a height: +y down the plan, z up from the floor. */
 export interface Vec3 {
@@ -108,10 +109,26 @@ export const isPlantForm = (form: BloomForm): form is PlantForm => form.startsWi
  *  kind's default tone; a `texture` is one of the plan's materials drawn procedurally by the viewer
  *  at its real repeat (./materials.ts TEXTURE_REPEAT_MM) tinted by `colour`; an `image` is the
  *  designer's own picture and wins over `texture`, as on the plan. */
+/** A texture the ROOM draws: one of the plan's (lib/catalog/textures.ts), or `timber`, the scene's own —
+ *  solid furniture wood, no plank seams, its grain running along each part (a chair's frame and seat;
+ *  the plan's `wood` is a run of 180 mm floor planks). Never offered to a designer, never on the plan. */
+export type SceneTexture = Texture | "timber";
+
+/** What KIND of glass a part is (Track G, QA fix cycle 4 — glass-kinds.md): a vase's or a bell's thin
+ *  wall, a solid crystal block, tinted, smoked or frosted glass, frosted glass round a bulb, a strung
+ *  bead, a mirror, a bulb's envelope. A FACT the builder states — the row's Material and the piece it
+ *  is making — never read off a colour or an opacity. Absent = the glass as it was always drawn. */
+export type GlassKind = "clear-wall" | "clear-solid" | "tinted" | "smoked" | "frosted" | "frosted-lit" | "beads" | "mirror" | "bulb";
+
+/** Every glass kind (components/scene/glass-materials.ts GLASS_KINDS must hold each). */
+export const GLASS_KIND_NAMES: readonly GlassKind[] = ["clear-wall", "clear-solid", "tinted", "smoked", "frosted", "frosted-lit", "beads", "mirror", "bulb"];
+
+export type { BulbKind };
+
 export interface MaterialRef {
   colour: string;
   kind: MaterialKind;
-  texture?: Texture;
+  texture?: SceneTexture;
   image?: TextureImage;
   /** A STRETCHED `image` spread over this box (mm, centred on the body's own origin, plan x × plan y)
    *  rather than over the body's own extent — a rug's print cut by the rug's edge keeps its proportion
@@ -125,6 +142,11 @@ export interface MaterialRef {
    *  glass and could paint over a vase on the rug). Absent = a SURFACE's own picture, laid over the
    *  surface's own colour (EVE-165): nothing is under a surface to show. */
   imageAlpha?: boolean;
+  /** The body is drawn MIRRORED (its instances' transforms are) and its picture — `image`, stretched or
+   *  tiled, or a fabric photo `pattern` — is laid flipped across in its own frame, so in the room it
+   *  reads the right way round: a picture is printed on one face and never reads backwards (EVE-184).
+   *  Set only by the collector (./collect.ts `readRight`), never by a builder; absent = as laid. */
+  pictureFlipped?: boolean;
   /** 0–1; absent = opaque. Glass and halos use it. */
   opacity?: number;
   /** Seen from both faces — a lamp shade, a pendant's shade open underneath: its inside shows. */
@@ -143,6 +165,16 @@ export interface MaterialRef {
   /** מט · סאטן · מבריק — the surface's roughness (components/scene/scene-rules.ts SHINE_ROUGHNESS).
    *  Absent = the material kind's own. */
   shine?: Shine;
+  /** A solid wood's finish drawn into its grain (lib/catalog/finish.ts Grain — limed, brushed, washed,
+   *  tortoise, figured; components/scene/timber-grain.ts): only beside `texture` "timber" (./materials.ts
+   *  dressedIn). Absent = the timber as it always was. */
+  grain?: Grain;
+  /** The KIND of glass this surface is (GlassKind), set by the builder that knows the piece; absent = the
+   *  glass as it always was. Round G0 only TAGS: no material reads it yet (glass-materials.ts). */
+  glass?: GlassKind;
+  /** A bulb envelope's type (`glass: "bulb"`): amber, clear or warm — the row's `appearance.bulb`
+   *  (lib/catalog/types.ts bulbKindOf), never a guess; absent = the builder's own look. */
+  bulb?: BulbKind;
 }
 
 /** A pattern the room draws: a finish's (never plain — a plain finish is a surface with NO pattern,
@@ -150,7 +182,23 @@ export interface MaterialRef {
  *  finish offers — it is the material's own surface. `lattice` (שבכה) is a cut part's opening filled
  *  with a diagonal lattice (plan 2026-12-11 part shapes 4, C11): room-only like `basket`, never offered
  *  as a finish — bars in `colour` (else the surface's) over a darker ground. */
-export type ScenePattern = DrawnPattern | { kind: "basket"; colour?: string } | { kind: "lattice"; colour?: string };
+export type ScenePattern = DrawnPattern | { kind: "basket"; colour?: string } | { kind: "lattice"; colour?: string } | TwillPattern;
+
+/** A French bistro chair's woven chevron (Ravid's RV1, 2026-12-27 — Kiss 003 "too rough and thick"):
+ *  rows of `colours[1]` strands lying across (u), each a float over TWILL_OVER warps of `colours[0]`
+ *  standing along (v), stepped one warp a row so the floats line up into diagonals, the diagonals
+ *  mirrored at u = 0 (and again at u = spanMm / 2) into ONE V whose point is toward low v — down a
+ *  back, toward the back on a seat. `rowMm` is a row's pitch along v, `unitMm` a warp's across u;
+ *  `spanMm` is the repeat across, wider than twice the part's half-width so only the one V shows.
+ *  Room-only, never offered as a finish: a recipe lays it in place of a finish's chevron
+ *  (lib/scene/chairs.ts, "bistro-paris"). */
+export interface TwillPattern {
+  kind: "twill";
+  colours: [PatternColour, PatternColour];
+  rowMm: number;
+  unitMm: number;
+  spanMm: number;
+}
 
 /** A chamfer round a flat outline's two faces (a cut stone's facets, a rounded seat's edge): `mm` in
  *  from the outline on each face and `mm` deep, in `segments` (1 = a straight chamfer, more = rounded).
@@ -230,7 +278,7 @@ export type PartShape =
   /** A flower head of real petals (./flowers.ts bloomMesh), opening up +z, `r` across its widest
    *  ring as the plan draws it. `at` is its CENTRE, as a sphere's; `seed` varies its petals; a face
    *  has `petals` round a `disc` (#rrggbb) of its own colour — a sunflower's brown. */
-  | { shape: "bloom"; form: BloomForm; r: number; at: Vec3; seed: number; disc?: string; petals?: number; plant?: string; /** A plant's whole stem arched this many degrees toward its +y over its length (a structured stem's `bend`). */ bendDeg?: number; material?: MaterialRef }
+  | { shape: "bloom"; form: BloomForm; r: number; at: Vec3; seed: number; disc?: string; petals?: number; plant?: string; /** A plant's whole stem arched this many degrees toward its +y over its length (a structured stem's `bend`). */ bendDeg?: number; /** A weeping green's stem that hangs: how far its instance leans, so its leaves are built falling (./plant-mesh.ts HANGING_PLANTS). */ leanDeg?: number; material?: MaterialRef }
   /** A cloth stretched in the air — a sail, a swag across a ceiling (./overhead.ts sailBody,
    *  ceilingDrapeBody): a GRID of points, rows × columns (every row the same length), in the part's
    *  frame about `at`. The builder works out every point's sag; the viewer only stitches the grid into
@@ -242,7 +290,9 @@ export type PartShape =
    *  (lib/element/front.ts panelPoint), turned `rotDeg` on the plan. `at` is the centre of its plan
    *  band's box, z its bottom. `holes` (in the face's frame, each cut from the face outline round it)
    *  and `bevel` (its front and back chamfered, the silhouette and thickness kept) are a FLAT panel's:
-   *  a bent one ignores both. */
+   *  a bent one ignores both. `boxUv` (a WALL's face round its openings, ./envelope.ts doorPieces):
+   *  its faces are laid as a box's are, metres from its start and its base, so a wall's plaster sits
+   *  the same with a door in it and without (a flat panel's only). */
   | {
       shape: "panel";
       face: BuiltOutline[];
@@ -254,6 +304,7 @@ export type PartShape =
       rotDeg?: number;
       holes?: BuiltOutline[];
       bevel?: Bevel;
+      boxUv?: boolean;
       material?: MaterialRef;
     }
   /** A smooth 3D swept rod/tube along `points` in the part's frame (plan mm, z up) about `at`:

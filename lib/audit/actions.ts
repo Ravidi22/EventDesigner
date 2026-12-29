@@ -2,8 +2,9 @@
 // The owner reads the business's audit log (EVE-52, spec §5.9). Writing is lib/audit/write.ts.
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { auditLog } from "@/lib/db/schema";
+import { adminViews, auditLog } from "@/lib/db/schema";
 import { currentActor } from "@/lib/db/org";
+import { viewedLine, viewMinutes } from "@/lib/admin/rules";
 import { actorLabel, renderLine } from "./render";
 import { AUDIT_ACTIONS, AUDIT_GROUP, type AuditGroup, type AuditRow } from "./types";
 
@@ -44,14 +45,28 @@ export async function fetchAuditLog(input?: {
 
   const page = rows.slice(0, PAGE);
   const last = page[page.length - 1];
+  // Eve's team looked (EVE-41, the OwnerLog board): the line says for how long, read from the view's own
+  // row (lib/admin/view-as.ts), or that it is still going on.
+  const viewIds = page.flatMap(({ row: r }) => (r.action === "admin.viewed" && typeof r.details?.viewId === "string" ? [r.details.viewId] : []));
+  const views = viewIds.length
+    ? new Map(
+        (await db().select({ id: adminViews.id, startedAt: adminViews.startedAt, endsAt: adminViews.endsAt, endedAt: adminViews.endedAt }).from(adminViews).where(inArray(adminViews.id, viewIds))).map(
+          (v) => [v.id, v],
+        ),
+      )
+    : null;
+  const lineOf = (r: (typeof page)[number]["row"]) => {
+    const view = r.action === "admin.viewed" && typeof r.details?.viewId === "string" ? views?.get(r.details.viewId) : undefined;
+    return view ? viewedLine(viewMinutes(view)) : renderLine(r.summary, r.people);
+  };
   return {
     rows: page.map(({ row: r }) => ({
       id: r.id,
       at: r.at.toISOString(),
       action: r.action,
       group: AUDIT_GROUP[r.action],
-      actor: actorLabel(r.actorUserId, r.people),
-      line: renderLine(r.summary, r.people),
+      actor: actorLabel(r.actorUserId, r.people, r.action),
+      line: lineOf(r),
     })),
     more: rows.length > PAGE,
     ...(rows.length > PAGE && last ? { next: `${last.exactAt}|${last.row.id}` } : {}),

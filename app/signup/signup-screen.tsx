@@ -3,8 +3,8 @@
 import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
-import { Button } from "@/components/button";
+
+import { ArrowButton, Button } from "@/components/button";
 import { AuthShell, Field, FormError } from "@/components/auth-shell";
 import { TermsLine } from "@/components/terms-line";
 import { signUp, startGoogleSignUp } from "@/lib/auth/actions";
@@ -13,6 +13,8 @@ import { TERMS_REQUIRED } from "@/lib/legal/acceptance";
 import { legalPublished } from "@/lib/legal/status";
 import { BotCheck, type BotCheckHandle } from "@/components/bot-check";
 import { BOT_CHECK_WAITING } from "@/lib/bot-check/rules";
+import { BUSINESS_PARAM, businessFrom, type BusinessChoice } from "@/lib/auth/kinds";
+import { ACCOUNT_DISABLED_CODE, ACCOUNT_DISABLED_LINE } from "@/lib/auth/disabled";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -20,12 +22,22 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  *  nothing; the rest are /login's sentences in the sign-up's words. */
 function returnedError(code: string | null): string | null {
   if (!code || code === "access_denied") return null;
+  // An account an Eve operator disabled (EVE-41): Google's return says so, as /login does.
+  if (code === ACCOUNT_DISABLED_CODE) return ACCOUNT_DISABLED_LINE;
   if (code.includes("state") || code === "please_restart_the_process") return "ההרשמה עם Google לא הושלמה בזמן. נסו שוב.";
   // A session refused: the address holds an invitation never accepted (lib/auth/auth.ts).
   if (code.includes("session")) return "הכתובת הזו הוזמנה לסטודיו. הצטרפו דרך קישור ההזמנה שקיבלתם.";
   if (code.includes("email") && code.includes("verif")) return "Google לא אימת את כתובת האימייל של החשבון הזה.";
   return "ההרשמה עם Google נכשלה. נסו שוב.";
 }
+
+/** The form's name once the page that led here said which business it is (EVE-32); a visitor who came
+ *  straight to /signup reads the studio's. The business itself is still chosen on /welcome. */
+const TITLE: Record<BusinessChoice, string> = {
+  designer: "פתיחת חשבון סטודיו",
+  venue: "פתיחת חשבון אולם",
+  supplier: "פתיחת חשבון ספק",
+};
 
 // Opening a studio account: a person, three fields. The business itself (its name, its phone, the
 // organisation and its base catalog) is set up on /welcome right after — so this form stays the
@@ -46,6 +58,7 @@ export function SignupScreen({
 }) {
   const router = useRouter();
   const params = useSearchParams();
+  const business = businessFrom(params.get(BUSINESS_PARAM));
   const [name, setName] = useState("");
   // A hall's invitation email links here with the invited address (EVE-45): signing up with THAT
   // address is what adopts the invitation, so it starts filled in. Only a well-formed address is taken.
@@ -87,7 +100,7 @@ export function SignupScreen({
 
     setBusy(true);
     try {
-      const result = await signUp({ name, email, password, remember, acceptTerms, botToken: botToken ?? undefined });
+      const result = await signUp({ name, email, password, remember, acceptTerms, botToken: botToken ?? undefined, business });
       if (result.error) {
         if (result.field) setErrors({ [result.field]: result.error });
         else setFormError(result.error);
@@ -117,7 +130,7 @@ export function SignupScreen({
     setFormError(null);
     setBusyGoogle(true);
     try {
-      const result = await startGoogleSignUp();
+      const result = await startGoogleSignUp({ business });
       if ("error" in result) {
         setFormError(result.error);
         setBusyGoogle(false);
@@ -135,6 +148,7 @@ export function SignupScreen({
     return (
       <AuthShell
         title="בדקו את תיבת המייל"
+        film="chandelier"
         lede="שלחנו קישור לאישור הכתובת. החשבון ייפתח אחרי הלחיצה עליו."
         footer={
           <Link href="/login" className="font-medium text-accent transition-colors hover:text-accent-hover">
@@ -152,7 +166,9 @@ export function SignupScreen({
 
   return (
     <AuthShell
-      title="פתיחת חשבון סטודיו"
+      title={TITLE[business ?? "designer"]}
+      long
+      film="chandelier"
       lede={early ? "Eve בהרצה ונפתחת בהדרגה. שלושה פרטים, מספרים לנו על העסק, ונעדכן כשהחשבון ייפתח." : "שלושה פרטים, ובשלב הבא מספרים לנו על העסק."}
       footer={
         <>
@@ -164,7 +180,7 @@ export function SignupScreen({
         </>
       }
     >
-      <form onSubmit={submit} className="mt-6 flex flex-col gap-4 short:mt-4 short:gap-3" noValidate>
+      <form onSubmit={submit} className="mt-8 flex flex-col gap-5 short:mt-4 short:gap-3" noValidate>
         <FormError message={formError} />
         <Field
           id="name"
@@ -220,15 +236,14 @@ export function SignupScreen({
 
         {botCheckKey && <BotCheck ref={botCheck} siteKey={botCheckKey} action="signup" onToken={setBotToken} />}
 
-        <Button
+        <ArrowButton
           type="submit"
-          size="lg"
+          running={busy}
           aria-busy={busy}
-          icon={<ArrowLeft className={`h-[18px] w-[18px] ${busy ? "arrow-run" : "arrow-nudge"}`} strokeWidth={1.8} />}
-          className="group mt-1 w-full"
+          className="mt-2 w-full"
         >
           {busy ? "פותחים…" : "פתיחת חשבון"}
-        </Button>
+        </ArrowButton>
 
         {google && (
           <>

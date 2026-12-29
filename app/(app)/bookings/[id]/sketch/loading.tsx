@@ -10,7 +10,7 @@ export default function Loading() {
         <SkeletonText width="6rem" />
         <SkeletonText width="14rem" />
       </div>
-      <div className="relative min-h-[70dvh] flex-1 rounded-md bg-surface shadow-floating" />
+      <div className="relative min-h-[70dvh] flex-1 rounded-lg bg-surface shadow-card" />
       <span className="sr-only">טוען את הסקיצה…</span>
     </div>
   );

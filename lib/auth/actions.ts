@@ -12,7 +12,8 @@
 // They return `{ error }` rather than throwing. An unhandled throw in a server action reaches the
 // browser as a generic "an error occurred", which is the right amount of detail for a bug and the
 // wrong amount for "that password is incorrect" — a person needs to be told which field to fix.
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, notInArray, sql } from "drizzle-orm";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { checkRedirectUri, googleConfig } from "@/lib/google/config";
@@ -21,7 +22,8 @@ import { emailEnabled } from "@/lib/email/config";
 import { authAccounts, eventClients, events, organizations, users } from "@/lib/db/schema";
 import { acceptedTerms, recordTerms, settleNewAccount } from "./new-account";
 import { openBusiness } from "./open-business";
-import { invitedAddress, notifyOperators, recordRequest, requestOf, waitlistActive } from "@/lib/access/gate";
+import { ACCOUNT_DISABLED_LINE } from "./disabled";
+import { invitedAddress, notifyOperators, operatorAddresses, recordRequest, requestOf, waitlistActive } from "@/lib/access/gate";
 import { notify, studioRecipients } from "@/lib/notifications/write";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { termsAcceptance } from "@/lib/legal/acceptance";
@@ -31,12 +33,15 @@ import { callAuth } from "./auth-call";
 import { VERIFY_TTL_HOURS } from "./auth";
 import { hasPasswordLogin } from "./logins";
 import { hashInviteToken } from "./invite-token";
-import { ORG_HOME, isOrgKind, type AccountKind, type OrgKind } from "./kinds";
+import { ORG_HOME, businessFrom, isOrgKind, withBusiness, type AccountKind, type BusinessChoice, type OrgKind } from "./kinds";
 import { hashPassword, passwordProblem } from "./password";
 import { safeNext } from "./next-path";
-import { codePath, mayChangePassword, sessionIsFresh, signInOutcome, twoFactorError } from "./two-factor";
+import { firstSignInCode } from "./send-code";
+import { codePath, mayChangePassword, sessionIsFresh, signInOutcome, twoFactorError, type Unsent } from "./two-factor";
 import { homeOf } from "./home";
-import { currentSession, sessionStartedAt, type Session } from "./session";
+import { currentSession, sessionIgnoringView, sessionStartedAt, type Session } from "./session";
+import { closeView, VIEW_COOKIE } from "@/lib/admin/view-as";
+import { parseId } from "@/lib/admin/rules";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -59,6 +64,8 @@ export interface AuthResult {
   /** The password was right and the account has two-step sign-in on (EVE-49): no session yet — the
    *  code step (/login/code) finishes it. */
   twoStep?: true;
+  /** …and the code that should have been mailed was not (EVE-218); the code step says so. */
+  unsent?: Unsent;
 }
 
 const TOO_MANY = "יותר מדי ניסיונות. נסו שוב בעוד דקה.";
@@ -78,7 +85,7 @@ function today(): string {
 type AuthUser = { id: string; kind?: string };
 
 /** Where a new studio account goes until it has named its business (app/welcome). */
-const WELCOME = "/welcome";
+const WELCOME = "/welcome" as const;
 
 /**
  * Open a studio account: a person, and nothing else yet.
@@ -100,7 +107,10 @@ export async function signUp(input: {
   acceptTerms?: boolean;
   /** The Turnstile token (EVE-21, lib/bot-check/). Required only while the check is on. */
   botToken?: string;
+  /** The card /welcome opens on, from the page that led here (EVE-32). Anything unknown is dropped. */
+  business?: BusinessChoice | null;
 }): Promise<AuthResult> {
+  const welcome = withBusiness(WELCOME, businessFrom(input?.business));
   const name = String(input?.name ?? "").trim();
   const email = normalizeEmail(String(input?.email ?? ""));
   const password = String(input?.password ?? "");
@@ -145,7 +155,7 @@ export async function signUp(input: {
     password,
     rememberMe: input?.remember === true,
     // Where the verification link lands, when mail requires one.
-    callbackURL: WELCOME,
+    callbackURL: welcome,
   });
   if (!created.ok) {
     if (created.status === 429) return { error: TOO_MANY };
@@ -160,7 +170,7 @@ export async function signUp(input: {
 
   // With mail configured, the address must be confirmed before there is a session.
   if (!created.data.token) return { verifyEmail: true };
-  return { home: WELCOME };
+  return { home: welcome };
 }
 
 /**
@@ -215,6 +225,10 @@ export async function completeOnboarding(input: {
   return { home: opened.home, venueId: opened.venueId };
 }
 
+/** What a disabled person hears after the RIGHT password (EVE-41) — and Google's callback says the same
+ *  through /login?error=ACCOUNT_DISABLED (app/login/login-screen.tsx). */
+const ACCOUNT_DISABLED = ACCOUNT_DISABLED_LINE;
+
 export async function signIn(input: {
   email: string;
   password: string;
@@ -239,11 +253,17 @@ export async function signIn(input: {
     if (result.code === "EMAIL_NOT_VERIFIED") {
       return { error: "צריך לאשר את כתובת האימייל. שלחנו אליה קישור אימות.", field: "email" };
     }
+    // Disabled by Eve's team (EVE-41, lib/auth/auth.ts session.create.before) — also only reachable
+    // with the right password.
+    if (result.code === "ACCOUNT_DISABLED") return { error: ACCOUNT_DISABLED };
     return { error: "האימייל או הסיסמה שגויים", field: "password" };
   }
 
   // Two-step on: Better Auth set a pending-sign-in cookie instead of a session.
-  if (signInOutcome(result.data) === "twoStep" || !("user" in result.data)) return { twoStep: true };
+  if (signInOutcome(result.data) === "twoStep" || !("user" in result.data)) {
+    const code = await firstSignInCode(result.cookies);
+    return code && !code.sent ? { twoStep: true, unsent: code.why } : { twoStep: true };
+  }
   // ONE sign-in form for both kinds, on purpose. Which half of the app you belong to is a fact
   // about your account, not a thing to make you declare at the door.
   return { home: await homeOf(result.data.user.id) };
@@ -261,12 +281,12 @@ export async function signInFromForm(formData: FormData): Promise<void> {
     remember: formData.get("remember") === "on",
   });
   if (result.error) {
-    const query = new URLSearchParams({ error: "credentials" });
+    const query = new URLSearchParams({ error: result.error === ACCOUNT_DISABLED ? "ACCOUNT_DISABLED" : "credentials" });
     if (next) query.set("next", next);
     redirect(`/login?${query}`);
   }
   // Review Focus 1: two-step on — the code step, never a page that would find no session.
-  if (result.twoStep) redirect(codePath(next));
+  if (result.twoStep) redirect(codePath(next, result.unsent));
   redirect(next ?? result.home ?? "/dashboard");
 }
 
@@ -306,7 +326,11 @@ export async function startGoogleSignIn(input: {
  * holds them and, once the legal texts are published, the terms are asked. An address that already
  * has an account is simply signed in, and /welcome sends it home.
  */
-export async function startGoogleSignUp(): Promise<{ url: string } | { error: string }> {
+export async function startGoogleSignUp(input?: {
+  /** As in signUp: the card /welcome opens on. */
+  business?: BusinessChoice | null;
+}): Promise<{ url: string } | { error: string }> {
+  const business = businessFrom(input?.business);
   const config = googleConfig();
   if (!config || redirectUriBlocks(checkRedirectUri(config))) {
     return { error: "הרשמה עם Google אינה זמינה כאן. הירשמו עם אימייל וסיסמה." };
@@ -314,15 +338,25 @@ export async function startGoogleSignUp(): Promise<{ url: string } | { error: st
   const result = await callAuth<{ url?: string }>("/sign-in/social", {
     provider: "google",
     requestSignUp: true,
-    callbackURL: WELCOME,
-    newUserCallbackURL: WELCOME,
-    errorCallbackURL: "/signup",
+    callbackURL: withBusiness(WELCOME, business),
+    newUserCallbackURL: withBusiness(WELCOME, business),
+    errorCallbackURL: withBusiness("/signup", business),
     disableRedirect: true,
   });
   if (!result.ok || !result.data.url) {
     return { error: result.ok || result.status !== 429 ? "ההרשמה עם Google נכשלה. נסו שוב." : TOO_MANY };
   }
   return { url: result.data.url };
+}
+
+/** No invitation to an address on OPERATOR_EMAILS is ever claimed (PR #112 review): its link went to
+ *  the INVITER, and claiming marks the address verified, which is half of being an operator. Such a
+ *  link reads as one that is no longer valid, like any other dead link. The invitation and share
+ *  actions refuse to mint one (they ask isOperator, lib/access/gate.ts); this is for a row that
+ *  predates the address being listed. */
+function notOperatorAddress() {
+  const listed = operatorAddresses();
+  return listed.length ? notInArray(sql`lower(${users.email})`, listed) : undefined;
 }
 
 /**
@@ -349,6 +383,7 @@ export async function inviteInfo(
         eq(users.inviteTokenHash, hashInviteToken(value)),
         eq(users.state, "pending"),
         gt(users.inviteExpiresAt, new Date()),
+        notOperatorAddress(),
       ),
     )
     .limit(1);
@@ -408,6 +443,7 @@ export async function acceptInvite(input: {
           eq(users.inviteTokenHash, hashInviteToken(token)),
           eq(users.state, "pending"),
           gt(users.inviteExpiresAt, new Date()),
+          notOperatorAddress(),
         ),
       )
       .returning({ id: users.id, kind: users.kind, email: users.email });
@@ -449,6 +485,13 @@ export async function acceptInvite(input: {
 }
 
 export async function signOut(): Promise<void> {
+  // An operator who signs out in the middle of a view of a business (EVE-41) ends the view too. Read
+  // without currentSession(), which would mark this request read-only (lib/auth/session.ts).
+  const store = await cookies();
+  const viewId = parseId(store.get(VIEW_COOKIE)?.value);
+  if (store.has(VIEW_COOKIE)) store.delete(VIEW_COOKIE);
+  const real = viewId ? await sessionIgnoringView() : null;
+  if (viewId && real) await closeView(db(), real.userId, viewId).catch((e) => console.error("ending a view at sign-out", e));
   await callAuth("/sign-out", {});
 }
 

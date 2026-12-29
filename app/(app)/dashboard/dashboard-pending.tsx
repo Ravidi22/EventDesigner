@@ -5,7 +5,9 @@ import { Button } from "@/components/button";
 import { PAGE_GUTTER } from "@/components/page-gutter";
 import { SkeletonText } from "@/components/skeleton";
 import { useIsVenue } from "@/components/org-kind-context";
+import { usePhone } from "@/lib/ui/use-phone";
 import { CalendarCard } from "./calendar-card";
+import { PhoneHome } from "./phone-home";
 
 // The dashboard before its rows have arrived — a studio's and a hall's alike (spec 2026-11-29 §6,
 // DECIDE 13). The top row is its three tiles at their real frames and spans, the events tile a plain
@@ -19,7 +21,7 @@ const TILE_MIN = "min-h-[356px]";
 
 function TileFrame({ title, className = "", withButton = false }: { title: string; className?: string; withButton?: boolean }) {
   return (
-    <div className={`flex flex-col gap-3.5 rounded-lg border border-border bg-surface p-5 ${TILE_MIN} ${className}`} aria-hidden data-tile-skeleton>
+    <div className={`flex flex-col gap-3.5 rounded-lg card p-5 ${TILE_MIN} ${className}`} aria-hidden data-tile-skeleton>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <h3 className="font-display text-h2 text-ink">{title}</h3>
@@ -62,6 +64,7 @@ const NO_BUSY: BusyHandle = { byDate: new Map(), ensureRange: noop };
 export function DashboardPendingRegion({ onRetry }: { onRetry?: () => void }) {
   // The layer toggle is real here, so it says what the loaded one will.
   const venue = useIsVenue();
+  const phone = usePhone();
   return (
     <>
       {onRetry && (
@@ -73,8 +76,17 @@ export function DashboardPendingRegion({ onRetry }: { onRetry?: () => void }) {
         </p>
       )}
       <div inert>
-        <DashboardTilesSkeleton />
-        <CalendarCard pending eventsLabel={venue ? VENUE_EVENTS_LABEL : undefined} events={[]} appointments={[]} busy={NO_BUSY} onOpenEvent={noop} onOpenAppointment={noop} addItems={() => []} />
+        {phone !== false && (
+          <div className="not-print:md:hidden">
+            <PhoneHome pending events={[]} appointments={[]} busy={NO_BUSY} onOpenEvent={noop} onOpenAppointment={noop} addItems={() => []} />
+          </div>
+        )}
+        {phone !== true && (
+          <div className="contents not-print:max-md:hidden">
+            <DashboardTilesSkeleton />
+            <CalendarCard pending eventsLabel={venue ? VENUE_EVENTS_LABEL : undefined} events={[]} appointments={[]} busy={NO_BUSY} onOpenEvent={noop} onOpenAppointment={noop} addItems={() => []} />
+          </div>
+        )}
       </div>
       {!onRetry && <span className="sr-only" role="status">טוען את לוח הבקרה…</span>}
     </>

@@ -3,10 +3,13 @@
 // faces), plane facing, holes, the tilt rule, the torus, the cache and its far box, the materials
 // table (with the floors' polygon offset), the viewer's pure rules (lights, LOD, floor ranks) and
 // the camera's inverse mapping.
-import { AddEquation, BackSide, CustomBlending, DoubleSide, FrontSide, Matrix4, OneFactor, OneMinusSrcAlphaFactor, ShaderLib, SRGBColorSpace, Texture, Vector3, ZeroFactor, type DataTexture, type Material } from "three";
+import { AddEquation, BackSide, CustomBlending, DoubleSide, FrontSide, Matrix4, OneFactor, OneMinusSrcAlphaFactor, ShaderChunk, ShaderLib, SRGBColorSpace, Texture, Vector3, ZeroFactor, type DataTexture, type Material } from "three";
 import { GeometryCache, bodyGeometry, geometrySignature, partGeometry, proxyGeometry } from "@/components/scene/scene-geometry";
 import { previewScene } from "@/components/scene/preview-scene";
-import { bleedClear, glassCloud, INSIDE_GLASS_ORDER, isPhysicalGlass, MaterialCache, refsOf, SHADOW_SHARE_ANCHOR, SURFACE_LONG_SIDE, tint, wearPhoto, withLitFalloff, withShadowShare, type PictureLoader } from "@/components/scene/scene-materials";
+import { bleedClear, MaterialCache, refsOf, SHADOW_SHARE_ANCHOR, SURFACE_LONG_SIDE, tint, wearPhoto, withLitFalloff, withShadowShare, type PictureLoader } from "@/components/scene/scene-materials";
+import { GLASS_KINDS, glassCloud, INSIDE_GLASS_ORDER, isPhysicalGlass } from "@/components/scene/glass-materials";
+import { GLASS_KIND_NAMES } from "@/lib/scene/types";
+import { bulbKindOf } from "@/lib/catalog/types";
 import { GLOW_BY_MOOD, LIT_BY_MOOD, SHINE_ROUGHNESS, shineApplies, splitMirrored } from "@/components/scene/scene-rules";
 import { SET_MIRROR, instanceMatrix, instanceMatrixIn } from "@/components/scene/drawn-bodies";
 import { CHAIR_BOX_MM, floorRank, intensityOf, lightDistanceM, lodVisibility, pickLit, polygonOffsetOf, renderOrderOf } from "@/components/scene/scene-rules";
@@ -26,6 +29,7 @@ import { COMPOSED_ASPECT, FIT_FOV_MAX_DEG, UPRIGHT_REACH_MAX, UPRIGHT_WALL_CLEAR
   tourFrom,
   turnedLook,
   walkKeysLive,
+  walkKeyRoute,
   wheelHead,
   zoomedFov,
   arrivalPose,
@@ -38,7 +42,7 @@ import { COMPOSED_ASPECT, FIT_FOV_MAX_DEG, UPRIGHT_REACH_MAX, UPRIGHT_WALL_CLEAR
 } from "@/components/scene/camera-rules";
 import { readFileSync } from "node:fs";
 import { toWorld } from "@/lib/scene/frame";
-import { blendRig, fadeStep, INDOOR_FADE_S, indoorTarget, mixHex, RIGS, roofsOf, toLightPlan, type Roof } from "@/components/scene/light-rig";
+import { blendRig, fadeStep, INDOOR_FADE_S, indoorTarget, mixHex, PRODUCT_DAY, RIGS, rigOf, roofsOf, toLightPlan, type Roof } from "@/components/scene/light-rig";
 import { castsShadow, CRYSTAL_OPACITY, drawnOpacity, GLASS_OPACITY, seeThrough, shadowShare, surfaceDetailOf } from "@/components/scene/scene-rules";
 import { MOODS } from "@/lib/scene/types";
 import { DEFAULT_FOV_DEG, vec3, type BodyNode, type MaterialKind, type MaterialRef, type Part, type Transform } from "@/lib/scene/types";
@@ -370,6 +374,26 @@ assert(glass.transparent && near(glass.opacity, 0.35) && glass.depthWrite === fa
   const clearGlass = own.get({ colour: "#e8f0f5", kind: "glass", opacity: 0.22 }, false);
   assert(clearGlass.depthWrite === false && clearGlass.depthTest, "physical glass: no depth write (what is inside or behind still draws), depth-tested");
   assert(own.glassOrder({ colour: "#e8f0f5", kind: "glass", opacity: 0.22, side: "back" }) === INSIDE_GLASS_ORDER && own.glassOrder({ colour: "#e8f0f5", kind: "glass", opacity: 0.22 }) === undefined, "physical glass: the inside wall draws first, the outside keeps its body's order");
+  // A vessel's inside takes its outside's own ref (no side): its PIECE makes it the inside wall, so
+  // it and its floor draw before the pressed outside (decor-shape-vases.md §0.1 D0) — the outside, a
+  // non-glass inside and an event's room keep their order.
+  const vessel = { colour: "#f4f8fc", kind: "crystal", opacity: 0.28 } as const;
+  assert(own.glassOrder(vessel, "body.inside") === INSIDE_GLASS_ORDER && own.glassOrder(vessel, "cup.inside") === INSIDE_GLASS_ORDER && own.glassOrder(vessel, "body.outside") === undefined && own.glassOrder(vessel, null) === undefined && own.glassOrder(vessel) === undefined, "physical glass: a vessel's inside piece draws before its outside, in the outside's own ref");
+  assert(materials.glassOrder(vessel, "body.inside") === undefined && own.glassOrder({ colour: "#ffffff", kind: "matte" }, "body.inside") === undefined, "physical glass: …but not in an event's room, nor an inside that is not glass");
+  // D0 try 2: order alone lets the outside's faces BEHIND the inside win (a tray's foot over its
+  // floor), so the inside draws in a twin that WRITES depth — the same twin each time, the source's
+  // look, freed with it — and nothing else changes: the outside, an event's room, a back-faced inside.
+  const vesselMat = own.get(vessel, false);
+  const insideTwin = own.insideGlass(vesselMat, vessel, "body.inside");
+  assert(insideTwin !== vesselMat && insideTwin.depthWrite === true && vesselMat.depthWrite === false && own.insideGlass(vesselMat, vessel, "cup.inside") === insideTwin && insideTwin.type === vesselMat.type && (insideTwin as unknown as { transmission: number }).transmission === (vesselMat as unknown as { transmission: number }).transmission, "physical glass: a vessel's inside draws in a depth-writing twin of its own material, one per material");
+  const eventMat = materials.get(vessel, false);
+  const backRef = { ...vessel, side: "back" as const };
+  const backMat = own.get(backRef, false);
+  assert(own.insideGlass(vesselMat, vessel, "body.outside") === vesselMat && own.insideGlass(vesselMat, vessel, null) === vesselMat && materials.insideGlass(eventMat, vessel, "body.inside") === eventMat && own.insideGlass(backMat, backRef, "body.inside") === backMat, "physical glass: the outside, an event's room and a back-faced inside draw in their own material, as before");
+  let freed = false;
+  insideTwin.addEventListener("dispose", () => { freed = true; });
+  vesselMat.dispose();
+  assert(freed, "physical glass: the inside's twin is freed with its material");
   assert(materials.glassOrder({ colour: "#e8f0f5", kind: "glass", opacity: 0.22, side: "back" }) === undefined && own.glassOrder({ colour: "#ffffff", kind: "matte", side: "back" }) === undefined, "physical glass: an event's room and anything not physical glass keep their order");
   // …and its stored opacity still parts clear from cloudy: clear exactly as before, cloudier rougher.
   const cloudy = own.get({ colour: "#e8f0f5", kind: "glass", opacity: 0.55 }, false) as unknown as { roughness: number; transmission: number };
@@ -596,7 +620,7 @@ materials.dispose();
   const tile: Px = { width: 2, height: 2, data: new Uint8ClampedArray([200, 30, 30, 255, 0, 0, 0, 0, 0, 0, 200, 128, 0, 0, 0, 0]) };
   const logo: Px = { width: 4, height: 4, data: new Uint8ClampedArray(64) };
   logo.data!.set([240, 230, 210, 255], (1 * 4 + 1) * 4);
-  const pictures: Record<string, Px> = { "damask.png": tile, "logo.png": logo, "wood.jpg": { width: 2, height: 2 }, "big.png": { width: 4096, height: 2048 } };
+  const pictures: Record<string, Px> = { "damask.png": tile, "logo.png": logo, "wood.jpg": { width: 2, height: 2 }, "big.png": { width: 4096, height: 2048 }, "bigtile.png": { width: 4096, height: 2048 } };
   const loads: { url: string; texture: Texture; arrive: () => void; fail: () => void }[] = [];
   const loader = {
     load(url: string, onLoad?: (t: Texture) => void, _progress?: unknown, onError?: (e: unknown) => void): Texture {
@@ -643,9 +667,13 @@ materials.dispose();
   const bled = bledImage?.data ? { data: bledImage.data } : undefined;
   assert(!!bled?.data && film.map!.flipY && !film.map!.premultiplyAlpha, "browser: a print's picture goes up as its bytes, flipped and unpremultiplied (a canvas would premultiply the bleed away)");
   assert(!!bled && bled.data[3] === 0 && bled.data[0] === 240 && bled.data[1] === 230 && bled.data[2] === 210, `browser: a print's clear texel carries the logo's colour, still clear (got ${bled ? Array.from(bled.data.slice(0, 4)).join() : "none"})`);
-  // A picture larger than the room needs: a surface's at most SURFACE_LONG_SIDE, a print's the upload's.
+  // A picture larger than the room needs: a surface's at most SURFACE_LONG_SIDE by how it is laid — a
+  // stretched one is ONE copy over the whole shape, a 4 m rug ~4 mm a texel at 1024 (EVE-180), so it
+  // keeps more than a tile does — a print's the upload's.
+  assert(SURFACE_LONG_SIDE.stretch === 2048 && SURFACE_LONG_SIDE.tile === 1024, "browser: a stretched surface picture is redrawn at up to 2048, a tile at 1024");
   browser.get({ colour: "#ffffff", kind: "fabric", image: { url: "/api/files/org/product/big.png", fit: "stretch" } }, false);
   browser.get({ colour: "#ffffff", kind: "fabric", image: { url: "/api/files/org/product/big.png", fit: "stretch" }, imageAlpha: true }, false);
+  browser.get({ colour: "#ffffff", kind: "fabric", image: { url: "/api/files/org/product/bigtile.png", fit: "tile", tileMm: 400 } }, false);
   const sized: FakeCanvas[] = [];
   const createElement = (host.document as { createElement: () => FakeCanvas }).createElement;
   (host.document as { createElement: () => FakeCanvas }).createElement = () => {
@@ -654,8 +682,11 @@ materials.dispose();
     return c;
   };
   loadOf("big.png").arrive();
+  loadOf("bigtile.png").arrive();
   (host.document as { createElement: () => FakeCanvas }).createElement = createElement;
-  assert(sized.length === 2 && sized[0].width === SURFACE_LONG_SIDE && sized[0].height === SURFACE_LONG_SIDE / 2 && sized[1].width === 2400, `browser: a big surface picture is redrawn at ${SURFACE_LONG_SIDE}, a print at the upload's 2400 (got ${sized.map((c) => `${c.width}×${c.height}`).join(", ")})`);
+  const sizes = sized.map((c) => `${c.width}×${c.height}`).join(", ");
+  assert(sized.length === 3 && sized[0].width === SURFACE_LONG_SIDE.stretch && sized[0].height === SURFACE_LONG_SIDE.stretch / 2 && sized[1].width === 2400, `browser: a big stretched surface picture is redrawn at ${SURFACE_LONG_SIDE.stretch}, a print at the upload's 2400 (got ${sizes})`);
+  assert(sized[2]?.width === SURFACE_LONG_SIDE.tile && sized[2].height === SURFACE_LONG_SIDE.tile / 2, `browser: a big TILED surface picture is redrawn at ${SURFACE_LONG_SIDE.tile} (got ${sizes})`);
 
   // The SWEEP (PR #114's review): a colour tried on a cloth and left made a picture of its own, kept for
   // the viewer's life. After each build, what the scene no longer wears goes — canvas, GPU copy, the
@@ -874,6 +905,14 @@ assert(near(w[0], 1) && near(w[1], 0.75) && near(w[2], 2), "toWorld as frame.ts 
   const s1 = blendRig(studio, 1);
   assert(s0.elevationDeg === s1.elevationDeg && s0.colour === s1.colour && s0.intensity === s1.intensity && s0.skyHemisphere === s1.skyHemisphere, "rig studio: the house light IS the key light — nothing moves under the item room's roof");
 
+  // A product's own room by day (supplier QA cycle 3, Round 7): its own rig, and it reflects the studio
+  // box at `environment` — never the event day's `skyEnvironment` 1.6 over a room that bakes no sky.
+  assert(rigOf("day", true) === PRODUCT_DAY && rigOf("day", false) === RIGS.day, "rig: a product's room by day is PRODUCT_DAY, an event's day is the day");
+  for (const m of [...MOODS.filter((x) => x !== "day"), "studio"] as const) assert(rigOf(m, true) === RIGS[m] && rigOf(m, false) === RIGS[m], `rig ${m}: the product room changes only the day`);
+  assert(PRODUCT_DAY.skyEnvironment === null && blendRig(PRODUCT_DAY, 0).environmentIntensity === PRODUCT_DAY.environment, "rig product day: the studio box at its own strength");
+  assert(PRODUCT_DAY.sun.colour === "#ffffff" && PRODUCT_DAY.sun.intensity < RIGS.day.sun.intensity && PRODUCT_DAY.environment < RIGS.day.skyEnvironment!, "rig product day: a white key, dimmer than the event sun, reflections far under the sky's");
+  assert(PRODUCT_DAY.dome === RIGS.day.dome && PRODUCT_DAY.exposure === RIGS.day.exposure, "rig product day: the same sky and exposure as the day — only the light changes");
+
   const day = RIGS.day;
   const out = blendRig(day, 0);
   const inn = blendRig(day, 1);
@@ -957,7 +996,7 @@ assert(near(w[0], 1) && near(w[1], 0.75) && near(w[2], 2), "toWorld as frame.ts 
 
 // --- whose keys the arrows are (2026-11-30 review): the studio's 3D card stays mounted when closed, and
 // its camera took every arrow on the page — the sketch's arrows, which move the selection, went dead.
-assert(walkKeysLive({ hidden: false, onlyWhileOver: false, over: false }), "walk keys: a full viewer (/scene) walks wherever the pointer is");
+assert(walkKeysLive({ hidden: false, onlyWhileOver: false, over: false }), "walk keys: a viewer that is not compact (the client's room: the portal, /v) walks wherever the pointer is");
 assert(!walkKeysLive({ hidden: true, onlyWhileOver: false, over: true }), "walk keys: a hidden viewer takes no key");
 assert(!walkKeysLive({ hidden: false, onlyWhileOver: true, over: false }), "walk keys: the studio card leaves the arrows to the sketch unless the pointer is on it");
 assert(walkKeysLive({ hidden: false, onlyWhileOver: true, over: true }), "walk keys: …and walks while the pointer is on it");
@@ -971,6 +1010,36 @@ assert(walkKeysLive({ hidden: false, onlyWhileOver: true, over: true }), "walk k
   assert(!keyOwnedByControl("ArrowUp", inside("[role='toolbar']")) && !keyOwnedByControl("KeyW", inside("[role='toolbar']")), "walk keys: …↑/↓ and WASD still walk from a chip just clicked");
   assert(keyOwnedByControl("KeyW", inside("input")) && keyOwnedByControl("ArrowLeft", inside("[role='radiogroup']")) && keyOwnedByControl("KeyA", inside("dialog")), "walk keys: a field, a radio row, a dialog take every key");
   assert(!keyOwnedByControl("ArrowLeft", inside()) && !keyOwnedByControl("ArrowLeft", null), "walk keys: a key on the page (the canvas, the body) walks");
+  // A control with arrows of its own keeps them (PR #126 review): the camera now STOPS what it takes,
+  // so a slider, a tab row, a select's combobox or a number's spinbutton under it lost its arrows
+  // while the pointer rested on the card.
+  for (const role of ["slider", "tablist", "tab", "combobox", "spinbutton"])
+    assert(keyOwnedByControl("ArrowUp", inside(`[role='${role}']`)) && keyOwnedByControl("ArrowLeft", inside(`[role='${role}']`)), `walk keys: a ${role} keeps its arrows`);
+}
+
+// A walking key the camera takes is the camera's ALONE (EVE-168): its listener ran on the window in the
+// bubble phase and only called preventDefault, so the same press also reached the screen behind the
+// card: /halls' W started or stopped wall drawing, and the studio's fill tool moved its picked deck
+// with the arrows (deckKey never asks defaultPrevented).
+{
+  const live = { hidden: false, onlyWhileOver: true, over: true };
+  const press = { walkKey: true, modifier: false, owned: false, held: false };
+  assert(walkKeyRoute(press, live) === "walk", "walk route: W over the card is the camera's");
+  assert(walkKeyRoute({ ...press, walkKey: false }, live) === "pass", "walk route: a key the camera does not walk with (H, Space, Delete) is the page's");
+  assert(walkKeyRoute({ ...press, modifier: true }, live) === "pass", "walk route: Ctrl, Cmd or Alt with a walk key is the page's shortcut");
+  assert(walkKeyRoute({ ...press, owned: true }, live) === "pass", "walk route: a key a field or a toolbar owns is not the camera's");
+  assert(walkKeyRoute(press, { ...live, over: false }) === "pass", "walk route: off the card, the sketch's");
+  assert(walkKeyRoute({ ...press, held: true }, { ...live, over: false }) === "walk", "walk route: a key held for a walk stays the camera's (its repeats) after the pointer leaves");
+  assert(walkKeyRoute({ ...press, held: true }, { ...live, hidden: true }) === "pass" && walkKeyRoute(press, { ...live, hidden: true }) === "pass", "walk route: a hidden card takes nothing, held or not");
+  assert(walkKeyRoute(press, { hidden: false, onlyWhileOver: false, over: false }) === "walk", "walk route: a viewer that is not compact (the client's room: the portal, /v) walks wherever the pointer is");
+  const camera = readFileSync("components/scene/scene-camera.tsx", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  const at = camera.indexOf("const down = (e: KeyboardEvent)");
+  const down = at >= 0 ? camera.slice(at, camera.indexOf("const up = (e: KeyboardEvent)", at)) : "";
+  assert(/window\.addEventListener\("keydown", down, true\)/.test(camera) && /window\.removeEventListener\("keydown", down, true\)/.test(camera), "camera: the walk keys are read on the window in the CAPTURE phase, ahead of every screen's shortcut");
+  assert(/window\.addEventListener\("keyup", up, true\)/.test(camera) && /window\.removeEventListener\("keyup", up, true\)/.test(camera), "camera: …and let go of there too, added and removed in the same phase");
+  assert(down.includes("walkKeyRoute(") && /e\.preventDefault\(\);\s*e\.stopPropagation\(\);/.test(down), "camera: a key it walks with goes no further (preventDefault and stopPropagation)");
+  assert(/held:\s*held\.current\.has\(e\.code\)/.test(down), "camera: the route is told whether THIS key is already held for a walk");
+  assert(/const owned = [^;]*keyOwnedByControl\([^)]*\)\s*\|\|\s*keyIsDialogs\(e, el\)/.test(down) && /\bowned,/.test(down), "camera: a key behind an open modal is the modal's (keyIsDialogs), as a field's is the field's");
 }
 
 // The client's free camera ARRIVES stepped back on an upright canvas (EVE-47 review): the curated eye
@@ -1046,6 +1115,73 @@ assert(walkKeysLive({ hidden: false, onlyWhileOver: true, over: true }), "walk k
   assert(nextChip(0, -1, null, true) === -1, "bar arrows: no chips, nowhere to go");
   const bar = readFileSync("components/scene/scene-bar.tsx", "utf8");
   assert(bar.includes("nextChip(") && !/activeIndex < 0 \? \(forward \? 0 : n - 1\)/.test(bar), "bar arrows: the bar asks nextChip");
+}
+
+// --- the glass kinds, round G0 (Track G, QA fix cycle 4 — glass-kinds.md §1.5, §3.4) -----------------
+// G0 TAGS every glass and bulb part with its kind (MaterialRef.glass / .bulb) and builds every one of
+// them exactly as before: the record of planned values is asserted, and nothing reads it yet.
+{
+  // The record holds every kind, and only the kinds.
+  assert(GLASS_KIND_NAMES.every((k) => k in GLASS_KINDS) && Object.keys(GLASS_KINDS).length === GLASS_KIND_NAMES.length, "glass kinds: GLASS_KINDS holds every kind");
+  // No kind tints twice (attenuation off on every physical kind); tinted, smoked, frosted and a bulb carry
+  // no reflection boost (the R18 guard: a boost turned coloured glass and bulbs silver); a clear face is
+  // never chrome (face boost at most 1.3 — R18's 055/061).
+  const plans = Object.entries(GLASS_KINDS);
+  assert(plans.every(([, k]) => k.material !== "physical" || k.attenuationDistance === Infinity), "glass kinds: every physical kind has attenuation off (the tint applied once)");
+  assert((["tinted", "smoked", "frosted", "frosted-lit", "bulb"] as const).every((k) => GLASS_KINDS[k].boost === null), "glass kinds: tinted, smoked, frosted and a bulb carry no reflection boost");
+  assert((["clear-wall", "clear-solid"] as const).every((k) => (GLASS_KINDS[k].boost?.face ?? 1) <= 1.3), "glass kinds: a clear face's boost is at most 1.3 (never chrome)");
+
+  // No material reads a kind yet: a TAGGED ref builds the very material its untagged twin does — in a
+  // product's own room and in an event's, for every kind and bulb type, on clear, frosted and tinted
+  // glass, a crystal vessel, a crystal bead and a glowing core.
+  const snap = (m: Material) => {
+    const o = m as unknown as Record<string, unknown> & { color?: { getHex(): number }; emissive?: { getHex(): number }; attenuationColor?: { getHex(): number } };
+    return JSON.stringify({
+      type: o.type,
+      ...Object.fromEntries(["transparent", "opacity", "depthWrite", "side", "roughness", "metalness", "envMapIntensity", "flatShading", "emissiveIntensity", "toneMapped", "transmission", "thickness", "ior", "attenuationDistance", "clearcoat", "clearcoatRoughness", "specularIntensity"].map((k) => [k, o[k]])),
+      color: o.color?.getHex(),
+      emissive: o.emissive?.getHex(),
+      attenuation: o.attenuationColor?.getHex(),
+      program: typeof (m as { customProgramCacheKey?: () => string }).customProgramCacheKey === "function" ? (m as { customProgramCacheKey: () => string }).customProgramCacheKey() : "",
+    });
+  };
+  const twins: MaterialRef[] = [
+    { colour: "#e8f0f5", kind: "glass", opacity: 0.22 },
+    { colour: "#eef2f4", kind: "glass", opacity: 0.72 },
+    { colour: "#7a5562", kind: "glass", opacity: 0.45 },
+    { colour: "#f4f8fc", kind: "crystal", opacity: 0.28 },
+    { colour: "#f4f8fc", kind: "crystal", opacity: 0.78 },
+    { colour: "#ffd99c", kind: "emissive", opacity: 0.88 },
+  ];
+  for (const physical of [true, false]) {
+    const cache = new MaterialCache(undefined, 4, physical);
+    let same = true;
+    for (const ref of twins) {
+      const plain = snap(cache.get(ref, false));
+      for (const glass of GLASS_KIND_NAMES) if (snap(cache.get({ ...ref, glass }, false)) !== plain) same = false;
+      for (const bulb of ["amber", "clear", "warm"] as const) if (snap(cache.get({ ...ref, glass: "bulb", bulb }, false)) !== plain) same = false;
+    }
+    assert(same, `glass kinds: no material reads a kind yet — a tagged ref builds its untagged twin's material (${physical ? "a product's room" : "an event's room"})`);
+    cache.dispose();
+  }
+  // …and no code does: the glass module's own source never reads `.glass` or `.bulb` off a ref, nor indexes
+  // GLASS_KINDS, and the cache never names either.
+  const glassSrc = readFileSync("components/scene/glass-materials.ts", "utf8");
+  const cacheSrc = readFileSync("components/scene/scene-materials.ts", "utf8");
+  assert(![glassSrc, cacheSrc].some((src) => /ref\.glass|ref\.bulb|GLASS_KINDS\[/.test(src)) && !cacheSrc.includes("GLASS_KINDS"), "glass kinds: no material code reads a kind's values yet (G0)");
+
+  // appearance.bulb is cleaned: a junk type is no type (the panel rows: scripts/glass-kinds.check.ts).
+  assert(bulbKindOf({ bulb: "amber" }) === "amber" && bulbKindOf({ bulb: "neon" as never }) === undefined && bulbKindOf(undefined) === undefined, "glass kinds: appearance.bulb is read amber | clear | warm, anything else as none");
+  // The anchor the clear kinds' reflection patch will write at (glass-kinds.md §1.1) is in three's
+  // getIBLRadiance — a three upgrade that moves it would silently drop the patch. three 0.186 has it
+  // TWICE: getIBLRadiance, and getIBLRetroRadiance under USE_RETROREFLECTION (not "exactly once", as
+  // the spec has it); the patch's round (G2) must patch the first, or both.
+  const radiance = "return envMapColor.rgb * envMapIntensity;";
+  const chunk = ShaderChunk.envmap_physical_pars_fragment;
+  const ibl = chunk.slice(chunk.indexOf("vec3 getIBLRadiance("), chunk.indexOf("#ifdef USE_RETROREFLECTION"));
+  assert(ibl.split(radiance).length === 2, "glass kinds: three's getIBLRadiance has the reflection anchor once");
+  // The light count is never the bulbs' (scene-3d rule): the pool stays the profile's.
+  assert(CAPABLE.pointLights === 8 && MODEST.pointLights === 0, "glass kinds: the point-light pool is unchanged (8 on a capable device, none on a modest one)");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nscene viewer smoke ok");

@@ -12,6 +12,7 @@ import {
   FileText,
   Grid2x2,
   KeyRound,
+  LifeBuoy,
   ListChecks,
   Palette,
   ReceiptText,
@@ -28,6 +29,7 @@ import { useIsSupplier, useIsVenue } from "@/components/org-kind-context";
 import { fieldLabelClassName } from "@/components/control";
 import { PAGE_GUTTER } from "@/components/page-gutter";
 import { SearchInput } from "@/components/search-input";
+import { Select } from "@/components/select";
 import { Skeleton, SkeletonText } from "@/components/skeleton";
 
 // /settings' nav and its pending panel (spec 2026-11-29 §6; regrouped 2026-12-03 on the user's
@@ -41,6 +43,8 @@ import { Skeleton, SkeletonText } from "@/components/skeleton";
 //   מסמכים וכסף    VAT and numbering, the quote's terms, how the documents look.
 //   תהליך העבודה   the meeting, the production clock, the setup day, stages, the calendar.
 //   החשבון שלי     the person: profile and sign-in, two-step.
+//   עזרה           the articles, the shortcuts and a line to Eve (EVE-38), here and not in the sidebar
+//                  (Ravid, 2026-12-25).
 //   ניהול העסק     the owner's: the whole business in a zip, who did what, and the way out
 //                  (lib/account/, lib/audit/; EVE-22/51/52) — one fold, closed unless one is open.
 //
@@ -48,13 +52,14 @@ import { Skeleton, SkeletonText } from "@/components/skeleton";
 // weights of the same thing. One is inside the business; the other is another designer standing in
 // a hall you drew, and sees the property alone.
 
-type GroupId = "business" | "docs" | "work" | "me" | "owner";
+type GroupId = "business" | "docs" | "work" | "me" | "help" | "owner";
 
 export const GROUPS: readonly { id: GroupId; title: string }[] = [
   { id: "business", title: "העסק" },
   { id: "docs", title: "מסמכים וכסף" },
   { id: "work", title: "תהליך העבודה" },
   { id: "me", title: "החשבון שלי" },
+  { id: "help", title: "עזרה" },
 ];
 
 interface SectionDef {
@@ -78,11 +83,12 @@ export const SECTIONS = [
   { id: "setup", label: "יום ההקמה", icon: Truck, group: "work", words: "העמסה הגעה פירוק משאית הובלה למי לחזור תזכורת" },
   { id: "stages", label: "במות", icon: Grid2x2, group: "work", words: "מעקה מדרגות במה" },
   { id: "calendar", label: "יומן Google", icon: CalendarSync, group: "work", words: "גוגל סנכרון יומן" },
-  { id: "account", label: "פרופיל וכניסה", icon: UserRound, group: "me", words: "שם סיסמה מייל כתובת מחיקה החשבון שלי" },
-  { id: "twostep", label: "אימות דו־שלבי", icon: ShieldCheck, group: "me", words: "קוד אפליקציה אבטחה גיבוי" },
+  { id: "account", label: "פרופיל וכניסה", icon: UserRound, group: "me", words: "שם סיסמה מייל כתובת מחיקה החשבון שלי מסך הבית אפליקציה התקנה מצב כהה" },
+  { id: "twostep", label: "אימות דו־שלבי", icon: ShieldCheck, group: "me", words: "קוד מייל אפליקציה אבטחה גיבוי" },
   { id: "notifications", label: "התראות במייל", icon: BellRing, group: "me", words: "מייל אימייל התראה פעמון הודעה" },
   // EVE-117 step 6. Last in its group, so a row that joins once the reads land moves nothing below it.
   { id: "ai", label: "חיבורי AI", icon: Bot, group: "me", words: "בינה מלאכותית Claude ChatGPT Gemini צ׳אט חיבור קטלוג MCP" },
+  { id: "help", label: "מדריכים ופנייה אלינו", icon: LifeBuoy, group: "help", words: "עזרה תמיכה איך עושים מדריך קיצורי מקלדת מייל הודעה תקלה צעדים ראשונים אירוע לדוגמה" },
   { id: "export", label: "ייצוא נתונים", icon: Download, group: "owner", words: "הורדה זיפ גיבוי" },
   { id: "audit", label: "יומן פעולות", icon: ScrollText, group: "owner", words: "היסטוריה מי עשה" },
   { id: "close", label: "סגירת העסק", icon: DoorClosed, group: "owner", words: "מחיקה סגירה" },
@@ -135,7 +141,17 @@ export function SettingsNav({
   const ownerShown = ownerOpen || owner.some((s) => s.id === section) || (query.trim() !== "" && owner.length > 0);
 
   return (
-    <nav aria-label="הגדרות" className="sticky top-0 flex w-[248px] shrink-0 flex-col rounded-md border border-border bg-surface p-2">
+    <>
+    {/* On a phone the 248px list left the section 96px (EVE-215): there the sections are one picker over
+        the panel, the owner's at its end. The search and the rows' statuses are the list's. */}
+    <Select
+      value={section}
+      onChange={(id) => onGo(id as SectionId)}
+      options={sections.map((s) => ({ value: s.id, label: s.label }))}
+      aria-label="הגדרות"
+      className="w-full md:hidden"
+    />
+    <nav aria-label="הגדרות" className="sticky top-0 flex w-[248px] shrink-0 flex-col rounded-lg card p-2 max-md:hidden">
       <form
         role="search"
         className="mb-1"
@@ -185,6 +201,7 @@ export function SettingsNav({
 
       {found.length === 0 && <p className="px-3.5 py-3 text-[13px] text-muted">אין הגדרה בשם הזה</p>}
     </nav>
+    </>
   );
 }
 
@@ -221,7 +238,7 @@ function NavRow({ s, active, meta, onGo }: { s: Section; active: boolean; meta?:
  *  that stays. */
 export function SettingsPanelSkeleton() {
   return (
-    <section className="min-w-0 flex-1 rounded-md border border-border bg-surface" aria-hidden data-panel-skeleton>
+    <section className="min-w-0 flex-1 rounded-lg card" aria-hidden data-panel-skeleton>
       <header className="flex items-start justify-between gap-4 border-b border-border-soft px-6 py-5">
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-h2">
@@ -254,7 +271,7 @@ const noop = () => {};
 export function SettingsPending() {
   const sections = useSettingsSections(false);
   return (
-    <div className={`flex items-start gap-3 ${PAGE_GUTTER}`} inert aria-busy="true">
+    <div className={`flex items-start gap-3 max-md:flex-col max-md:items-stretch ${PAGE_GUTTER}`} inert aria-busy="true">
       <SettingsNav sections={sections} section="business" onGo={noop} />
       <SettingsPanelSkeleton />
       <span className="sr-only">טוען את ההגדרות…</span>

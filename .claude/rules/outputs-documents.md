@@ -41,6 +41,7 @@ paths:
   - Chairs-sheet labels are ONE stack centred on the label point, never separate layers.
   - Place settings: packed by SEATS + spares, one quote line per distinct setting, a crew card per kind — `.claude/rules/place-settings.md`.
   - שחור-לבן is its own drawing (`MONO` in placement-map.tsx), not the colour one greyed.
+  - A mirrored thing's SHAPE is mirrored, its picture and print never (EVE-184): every `ItemSurface` and `RugPrintImage` inside `placed(…, mirrored)` gets `mirrored`.
   - Setting-out chains (`lib/outputs/setting-out.ts`, `check:setting-out`) refuse a scatter.
 
 - **The quote is read by AREA, written for a client, and sent as a PDF built in the browser**
@@ -55,4 +56,5 @@ paths:
   - The CLIENT VIEW (default) shows the pages and the share button only — no list sum, no warnings, no tools.
   - Pages are A4 `<section data-quote-page>` boxes packed by `paginate` (`check:paginate`). The sketch is drawn only on the page — the hidden measuring column gets a box of its height, or a second copy's SVG ids capture the url(#…) references.
   - The PDF (`quote-pdf.ts`) captures photos through `/api/files/<key>` (`sameOriginUrl`) — the bucket has no CORS header. Only `title` goes to `navigator.share`; on Windows the shared file gets an ASCII name.
+  - The studio's signature is a PRIVATE file: `signatureUrl` is a link that expires (`fetchSettings`), never to be stored (.claude/rules/platform.md, EVE-55).
   - "שיתוף PDF" issues first when needed (sealing the drawing). The PDF embeds fonts read off ALL pages.

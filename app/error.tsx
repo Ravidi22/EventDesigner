@@ -19,12 +19,12 @@ export default function RootError({
   unstable_retry: () => void;
 }) {
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center bg-bg px-6 py-16">
+    <main className="flex min-h-dvh flex-col items-center justify-center page-ground px-6 py-16">
       <Link href="/" aria-label="Eve - לדף הבית" className="mb-4">
         <Wordmark tone="solid" className="text-[34px]" />
       </Link>
 
-      <div className="w-full max-w-md rounded-lg bg-surface px-6 shadow-floating">
+      <div className="w-full max-w-md rounded-lg bg-surface px-6 shadow-card">
         <ErrorPanel error={error} retry={unstable_retry} />
       </div>
 

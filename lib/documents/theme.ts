@@ -19,7 +19,7 @@ export const FONT_VARS: Record<DocFont, string> = {
   "Suez One": "--doc-suez",
   Rubik: "--doc-rubik",
   "Noto Serif Hebrew": "--doc-noto-serif",
-  Assistant: "--font-assistant",
+  Assistant: "--doc-assistant",
 };
 
 const SERIF = new Set<DocFont>(["Bellefair", "David Libre", "Frank Ruhl Libre", "Noto Serif Hebrew", "Suez One"]);

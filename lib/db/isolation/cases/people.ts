@@ -1,4 +1,6 @@
 // People and accounts: auth, the team, notifications, Google, settings, files.
+import { openSample, removeSample } from "@/lib/onboarding/actions";
+import { sendHelpMessage } from "@/lib/help/actions";
 import { existsSync } from "node:fs";
 import { currentUser } from "@/lib/auth/actions";
 import { emailInvite, fetchCurrentMember, fetchMembers, fetchTeamLoad, inviteMember, regenerateInvite, removeMember, setMemberRole, updateMyName } from "@/lib/team/actions";
@@ -22,12 +24,13 @@ import {
   fetchSetupRules,
   saveSetupRules,
   saveDocStyle,
+  saveLetterheadImage,
   saveMeetingFlow,
   saveSettings,
   saveStageRules,
   saveStageTemplate,
 } from "@/lib/settings/actions";
-import { deleteFile, fileStorageBackend, requestUpload } from "@/lib/files/actions";
+import { fileStorageBackend, requestUpload } from "@/lib/files/actions";
 import { addSavedColour, fetchSavedColours, removeSavedColour } from "@/lib/colour/actions";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -45,6 +48,11 @@ const OPERATOR_ONLY =
 const CREDENTIALS = "a credential flow - takes an email, a password or a token, never an organisation's id; it acts on whoever holds them";
 
 export const PEOPLE_CASES: Cases = {
+  // ── the first steps and help (EVE-37, EVE-38) ──
+  "lib/onboarding/actions.ts#openSample": { call: () => openSample(), control: "it takes no id: the sample is the caller's own business's, its ids derived from that business's" },
+  "lib/onboarding/actions.ts#removeSample": { call: () => removeSample(), control: "it takes no id: it removes the caller's own sample, whose ids are derived" },
+  "lib/help/actions.ts#sendHelpMessage": { call: () => sendHelpMessage("B was here"), control: "it takes the text alone and answers sent or not; the writer is the session's" },
+
   // ── auth: credential flows act on the caller or on a token, never on another tenant's id ──
   "lib/auth/actions.ts#signUp": { reason: `${CREDENTIALS}; opens a NEW person and organisation` },
   "lib/auth/actions.ts#completeOnboarding": { reason: "names the caller's own new organisation; takes no id" },
@@ -89,6 +97,10 @@ export const PEOPLE_CASES: Cases = {
   // Two-step sign-in (EVE-49): the caller's own second step; db:verify:two-step walks each one.
   "lib/auth/two-factor-actions.ts#startTwoStep": { reason: `${CREDENTIALS}; the caller's own second step` },
   "lib/auth/two-factor-actions.ts#confirmTwoStep": { reason: `${CREDENTIALS}; the caller's own second step` },
+  "lib/auth/two-factor-actions.ts#startEmailTwoStep": { reason: `${CREDENTIALS}; a code to the caller's own address; takes no input` },
+  "lib/auth/two-factor-actions.ts#confirmEmailTwoStep": { reason: `${CREDENTIALS}; the caller's own second step` },
+  "lib/auth/two-factor-actions.ts#sendCodeAgain": { reason: `${CREDENTIALS}; the pending sign-in's signed cookie names the person` },
+  "lib/auth/two-factor-actions.ts#sendCodeAgainFromForm": { reason: `${CREDENTIALS}; a form post that redirects` },
   "lib/auth/two-factor-actions.ts#stopTwoStep": { reason: `${CREDENTIALS}; the caller's own second step` },
   "lib/auth/two-factor-actions.ts#newBackupCodes": { reason: `${CREDENTIALS}; the caller's own second step` },
   "lib/auth/two-factor-actions.ts#signInCode": { reason: `${CREDENTIALS}; the pending sign-in's signed cookie names the person` },
@@ -144,6 +156,10 @@ export const PEOPLE_CASES: Cases = {
   "lib/settings/actions.ts#fetchSettings": { call: () => fetchSettings(), expect: notAs },
   "lib/settings/actions.ts#saveSettings": { call: async () => saveSettings(await fetchSettings()), expect: notAs },
   "lib/settings/actions.ts#saveDocStyle": { call: () => saveDocStyle({}) },
+  // A's own LOGO file as B's logo (EVE-173): refused, A's file untouched. As A it becomes A's logo — a
+  // file uploaded as a logo, since the letterhead refuses any other kind (a gallery photo would throw
+  // for A too, and the control would prove nothing).
+  "lib/settings/actions.ts#saveLetterheadImage": { call: (a) => saveLetterheadImage("logo", `/api/files/${a.logoKey}`), verify: async (a) => existsSync(a.logoPath) },
   // A's flow has no gallery stage; the default (B's) does.
   "lib/settings/actions.ts#fetchMeetingFlow": { call: () => fetchMeetingFlow(), expect: (r) => isErr(r) || JSON.stringify(r).includes("gallery") },
   "lib/settings/actions.ts#saveMeetingFlow": { call: async () => saveMeetingFlow(await fetchMeetingFlow()) },
@@ -170,8 +186,7 @@ export const PEOPLE_CASES: Cases = {
     verify: async (a) => JSON.stringify((await db().select({ c: studioSettings.savedColours }).from(studioSettings).where(eq(studioSettings.organizationId, a.orgA)))[0]?.c ?? null).includes("#a1b2c3"),
   },
 
-  // ── files: a key's first segment is its organisation; A's file must survive B's delete ──
+  // ── files: a key's first segment is its organisation, minted by the server from B's session ──
   "lib/files/actions.ts#requestUpload": { call: () => requestUpload({ kind: "gallery", contentType: "image/jpeg", size: 10 }) },
-  "lib/files/actions.ts#deleteFile": { call: (a) => deleteFile(a.fileKey), verify: async (a) => existsSync(a.filePath) },
   "lib/files/actions.ts#fileStorageBackend": { call: () => fileStorageBackend(), control: "which storage this server uses; it takes no id and holds no data" },
 };

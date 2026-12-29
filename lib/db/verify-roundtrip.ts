@@ -11,6 +11,8 @@ config({ path: ".env.local" });
 config();
 
 import { and, eq } from "drizzle-orm";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { actAsOrgForScript, SINGLE_ORG_ID } from "@/lib/db/org";
 
 // This script is a plain Node process: there is no request and no session cookie for currentOrg()
@@ -59,6 +61,7 @@ import type { Appointment } from "@/lib/appointments/types";
 import {
   fetchSettings,
   saveSettings,
+  saveLetterheadImage,
   fetchMeetingFlow,
   saveMeetingFlow,
   resetMeetingFlow,
@@ -97,7 +100,8 @@ import type { Expense, Supplier } from "@/lib/suppliers/types";
 import { likedProductIds } from "@/lib/gallery/folder-logic";
 import type { GalleryImage, Presentation } from "@/lib/gallery/types";
 import { db } from "@/lib/db";
-import { venues, events, designDocuments, galleryImages, users } from "@/lib/db/schema";
+import { venues, events, designDocuments, galleryImages, studioSettings, users } from "@/lib/db/schema";
+import { issuedFileUrl } from "@/lib/files/keys";
 
 /** There is no deleteVenue or deleteEvent action — the app has no such button, only archive — so
  *  fixtures are removed directly. A test must not be the reason a destructive production action
@@ -201,7 +205,13 @@ async function main() {
   // ── the product image ────────────────────────────────────────────────────────────────────────
   // Same rule as the letterhead's and the gallery's, and it is wired separately in each, so it is
   // asserted separately: only a URL naming an object THIS studio uploaded may be stored.
-  const ownImage = `/api/files/${SINGLE_ORG_ID}/product/${crypto.randomUUID()}.jpg`;
+  // Written to the local driver's folder first: a save leaves out a file the store does not hold
+  // (EVE-198, lib/catalog/product-write.ts leaveOutGoneFiles).
+  const ownKey = `${SINGLE_ORG_ID}/product/${crypto.randomUUID()}.jpg`;
+  const ownPath = resolve(process.cwd(), ".uploads", ownKey);
+  mkdirSync(dirname(ownPath), { recursive: true });
+  writeFileSync(ownPath, Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+  const ownImage = `/api/files/${ownKey}`;
   const pictured = saved(await saveProduct({ ...original, imageUrl: ownImage })).find((p) => p.id === original.id);
   check("an uploaded product image survives", pictured?.imageUrl === ownImage, pictured?.imageUrl);
 
@@ -209,6 +219,7 @@ async function main() {
     (p) => p.id === original.id,
   );
   check("an external URL is refused as a product image", external?.imageUrl === undefined, external?.imageUrl);
+  rmSync(ownPath, { force: true });
 
   // ── update ───────────────────────────────────────────────────────────────────────────────────
   const edited = { ...original, name: "בדיקה - שם מעודכן", variants: [] };
@@ -681,7 +692,7 @@ async function verifySettings() {
   const originalFlow = await fetchMeetingFlow();
 
   // A URL shaped like one this app issued, for THIS organisation. It has to be: the letterhead is
-  // an uploader now, not a "paste a link" field, so saveSettings stores only URLs that name an
+  // an uploader now, not a "paste a link" field, so saveLetterheadImage stores only URLs that name an
   // object this studio uploaded (lib/files/owned.ts). The fixture used to be example.com, which is
   // exactly what the new rule exists to drop.
   const ownLogo = `/api/files/${SINGLE_ORG_ID}/logo/${crypto.randomUUID()}.png`;
@@ -694,7 +705,7 @@ async function verifySettings() {
     businessNumber: "515151515",
     email: "studio@example.com",
     instagram: "@studio.test/",
-    logoUrl: ownLogo,
+    logoUrl: ownLogo, // ignored on purpose: the pictures are saveLetterheadImage's (EVE-173)
     vatRate: 0.17,
     pricesIncludeVat: false,
     showBsd: true,
@@ -723,17 +734,20 @@ async function verifySettings() {
     negativeValidity.quoteValidityDays === 0,
     String(negativeValidity.quoteValidityDays),
   );
-  check("an uploaded logo survives", written.logoUrl === ownLogo, written.logoUrl);
+  // The row's save holds a COPY of the row, so it never writes the pictures (EVE-173): a copy older
+  // than the logo would put the old one back. The logo is saved alone.
+  check("saving the row leaves the logo alone", written.logoUrl === original.logoUrl, written.logoUrl);
+  const storedLogo = await saveLetterheadImage("logo", ownLogo);
+  check("an uploaded logo survives", storedLogo === ownLogo && (await fetchSettings()).logoUrl === ownLogo, storedLogo ?? undefined);
 
   // The rule that replaced "any string is a logo". An address on the internet, and a well-formed
-  // key belonging to somebody else, are both dropped rather than stored — the first would let a
-  // quote's letterhead be pointed anywhere, the second at another studio's object.
-  const external = await saveSettings({ ...written, logoUrl: "https://example.com/logo.png" });
-  check("an external URL is refused as a logo", external.logoUrl === undefined, external.logoUrl);
-
+  // key belonging to somebody else, are both refused — the first would let a quote's letterhead be
+  // pointed anywhere, the second at another studio's object — and the logo kept stays.
+  const refused = async (run: () => Promise<unknown>) => run().then(() => false, () => true);
+  check("an external URL is refused as a logo", await refused(() => saveLetterheadImage("logo", "https://example.com/logo.png")));
   const otherOrg = `/api/files/${crypto.randomUUID()}/logo/${crypto.randomUUID()}.png`;
-  const foreign = await saveSettings({ ...written, logoUrl: otherOrg });
-  check("…and so is another studio's key", foreign.logoUrl === undefined, foreign.logoUrl);
+  check("…and so is another studio's key", await refused(() => saveLetterheadImage("logo", otherOrg)));
+  check("…and the logo kept stays", (await fetchSettings()).logoUrl === ownLogo, (await fetchSettings()).logoUrl);
   // numeric, not float: a VAT rate multiplies every line of every quote.
   check("the VAT rate keeps its decimals", written.vatRate === 0.17, String(written.vatRate));
   // The screen makes this read-only; the ACTION is what enforces it, because the screen is not
@@ -774,6 +788,16 @@ async function verifySettings() {
 
   // ── put it back ──────────────────────────────────────────────────────────────────────────────
   await saveSettings(original);
+  // The pictures through the row itself, as they were stored. The action takes only this studio's
+  // uploads of the picture's own kind, and a logo pasted as a link before uploads existed is KEPT
+  // (EVE-173: nothing but saveLetterheadImage writes it) — through the action, the restore of such a
+  // studio would throw. (The original's file, when it was an upload, went as "replaced" when the test
+  // logo was saved; its bytes are not this script's to keep.)
+  await db()
+    .update(studioSettings)
+    // The signature came as a link that expires (EVE-55): put back what the row holds.
+    .set({ logoUrl: original.logoUrl ?? null, signatureUrl: issuedFileUrl(original.signatureUrl)?.url ?? original.signatureUrl ?? null })
+    .where(eq(studioSettings.organizationId, SINGLE_ORG_ID));
   if (originalFlow.join() === DEFAULT_FLOW.join()) await resetMeetingFlow();
   else await saveMeetingFlow(originalFlow);
 
