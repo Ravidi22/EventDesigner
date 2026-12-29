@@ -10,6 +10,7 @@ import { Button } from "@/components/button";
 import { Drawer } from "@/components/drawer";
 import { NumberField } from "@/components/number-field";
 import { TextField } from "@/components/text-field";
+import { shortDay, shortRange } from "./suppliers-bits";
 
 /** What להזמין hands over: one supplier's card — the lines no order holds yet — and the days it is
  *  for (lib/suppliers/to-order.ts). */
@@ -51,8 +52,8 @@ export function OrderDrawer({ draft, onSent, onClose }: { draft: OrderDraft; onS
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
           <p className="text-xs leading-relaxed text-muted">
             הכמויות נלקחו מהתוכניות לטווח{" "}
-            <span className="nums" dir="ltr">
-              {draft.windowFrom} – {draft.windowTo}
+            <span className="nums">
+              {draft.windowFrom === draft.windowTo ? shortDay(draft.windowFrom) : shortRange(draft.windowFrom, draft.windowTo)}
             </span>
             . אפשר לתקן לפני השליחה; שורה עם 0 לא נשלחת.
           </p>
