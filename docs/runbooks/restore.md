@@ -4,9 +4,9 @@ Written for whoever operates Eve on the day something was deleted or broken. Rea
 
 ## What exists
 
-⚠ **Not yet, as of 2026-12-25.** The five `BACKUP_` secrets are missing, so each nightly run is skipped. It still shows green, with the warning "production was NOT backed up", and the bucket holds no dump. Until the secrets are set, the copies that exist are the dump taken by hand before a migration (`docs/release.md` §1 step 2) and Neon's own restore. Everything below describes the job once it runs. Once the secrets are in and the repository variable `BACKUP_REQUIRED` is `true`, a run that finds a secret missing fails instead.
+⚠ **Not yet, as of 2026-12-29.** The five `BACKUP_` secrets are missing, so each nightly run backs nothing up. It still shows green, with the warning "production was NOT backed up" in its log and its summary, and the bucket holds no dump. Until the secrets are set, the copies that exist are the dump taken by hand before a migration (`docs/release.md` §1 step 2) and Neon's own restore. Everything below describes the job once it runs. Once the secrets are in and the repository variable `BACKUP_REQUIRED` is `true`, a run that finds a secret missing fails instead.
 
-Who hears about a failed run: GitHub emails a failed *scheduled* run to the user who last changed the workflow's `cron:` line (Ravid, since EVE-13), or who last re-enabled the schedule, and only if that account has Actions email notifications on (GitHub → Settings → Notifications → Actions). A failed "Run workflow" goes to whoever started it. Nobody else is told. And in a public repository, GitHub turns a schedule off after 60 days with no activity in the repository; Actions → Backup then offers to turn it back on.
+Who hears about a failed run: GitHub emails a failed *scheduled* run to the user who last changed the workflow's `cron:` line (Ravid, since EVE-13), or who last re-enabled the schedule, and only if that account has Actions email notifications on (GitHub → Settings → Notifications → Actions). A failed "Run workflow" goes to whoever started it. Nobody else is told. While the repository is public, GitHub also turns a schedule off after 60 days with no activity in it; Actions → Backup then offers to turn it back on. Once it is private on GitHub Free, all workflows together have 2,000 Actions minutes a month: when they run out, GitHub starts no job until the next month, and there is no backup. Settings → Billing shows what is left.
 
 Every night `.github/workflows/backup.yml` does three things:
 
@@ -16,9 +16,9 @@ Every night `.github/workflows/backup.yml` does three things:
 
 Each night's dump is also copied to `monthly/eve-YYYY-MM.dump` (with its `.counts.json`). Every night of a month overwrites it, so what stays is the month's last night. The bucket's lifecycle rules keep `db/` for 35 days, `monthly/` for 400 days and `failed/` for 14 days. There are two tiers because expiry by age goes on deleting when the nightly stops: after 35 days without a run, `db/` is empty, and `monthly/` still holds a year. The photo copy is never pruned: a photo deleted in the app stays in the copy.
 
-To see that last night's run happened: GitHub → Actions → Backup. The run's summary gives the file name and says every check passed. It shows no row counts and no sizes: the repository is public, and so are its Actions logs and summaries. The figures are in the bucket, in the `.counts.json` beside each dump: compare two nights' files to see whether rows went missing. A rehearsal (a pull request) still lists its row counts, which come from an empty database.
+To see that last night's run happened: GitHub → Actions → Backup. The run's summary gives the file name and says every check passed. It shows no row counts and no sizes, because everybody who can open the repository can read its Actions logs and summaries. The figures are in the bucket, in the `.counts.json` beside each dump: compare two nights' files to see whether rows went missing. A rehearsal (a pull request) still lists its row counts, which come from an empty database.
 
-When a run fails, its public log names the step that failed and says nothing else. The messages of `pg_dump`, `pg_restore`, `psql` and the photo copy can quote a client's row, the database server or a photo's key, so the job keeps them in `failed/<UTC time>-run<run id>/` in the backup bucket, one `.log` per step. If storing them failed too, the log says so; the R2 token or the bucket's name is then the likely cause. To see a restore error yourself, take a dump by hand (`docs/release.md` §1 step 2) and restore it on your machine.
+When a run fails, its log names the step that failed and says nothing else. The messages of `pg_dump`, `pg_restore`, `psql` and the photo copy can quote a client's row, the database server or a photo's key, so the job keeps them in `failed/<UTC time>-run<run id>/` in the backup bucket, one `.log` per step. If storing them failed too, the log says so; the R2 token or the bucket's name is then the likely cause. To see a restore error yourself, take a dump by hand (`docs/release.md` §1 step 2) and restore it on your machine.
 
 ## Before you restore anything
 
@@ -72,6 +72,18 @@ The nightly check proves the dump restores into a plain Postgres. It does not pr
 ## The job's credentials and the bucket's rules
 
 Each of these is set up once, and redone the same way to rotate a credential. Each credential may do only what the job does (EVE-181).
+
+The order matters: make the repository private first (GitHub → Settings → General → Danger Zone → Change visibility). Then make the two credentials, set the bucket's rules, and add the secrets under Settings → Secrets and variables → Actions → **Secrets** → New repository secret. Their names are at the top of `.github/workflows/backup.yml`.
+
+### Who can read these secrets
+
+They are repository secrets. A private repository on GitHub Free has nothing stronger: environments, branch protection and rulesets need a paid plan. So:
+
+- **Anyone with write access can read them**, from any branch, without a review: a branch runs its own copy of the workflows, and a workflow can send a secret anywhere. On a repository owned by a personal account, every collaborator has write access. So does any token or app that was given it. The repository has two collaborators.
+- `backup.yml` uses the secrets only in a scheduled or manual run on `master`, and never in a pull request. That prevents accidents. It does not stop a person who writes another workflow.
+- **What a leak would give:** the database address reads all of production, and the R2 token reads every stored dump and photo, and can overwrite or delete the backups. Neither can change production's database or the live photos, if they were made as described below.
+
+So before adding the secrets, decide whether each collaborator may see all of production's data, and remove the ones who may not (Settings → Collaborators). When somebody with write access leaves, or a leak is suspected, rotate both credentials: for the database `ALTER ROLE backup_reader PASSWORD '<new>'`, for R2 "Roll" the token, then update the secrets.
 
 ### The database: a role that may only read
 
@@ -141,4 +153,4 @@ Set these under R2 → the backup bucket → Settings → Object lifecycle rules
 - `monthly/`: delete after **400 days**.
 - `failed/`: delete after **14 days**. Those files can quote client rows, and two weeks is enough to read them.
 
-Optional: if the account offers R2 bucket locks, a 30-day lock on `db/` stops a leaked token from deleting the recent dumps. Do not lock `monthly/`, because every night overwrites it.
+Optional: if the account offers R2 bucket locks, a 30-day lock on `db/` stops a leaked token from deleting the recent dumps. It is worth more now that a collaborator can read the token. Do not lock `monthly/`, because every night overwrites it.
