@@ -13,7 +13,8 @@ import { DeleteAccountDialog } from "@/components/delete-account-dialog";
 import { useMounted } from "@/lib/use-mounted";
 import { ChangeEmailFields } from "./change-email-fields";
 import { accountLanding, withoutLanding, type AccountLanding } from "@/lib/auth/change-link";
-import { TwoStepSection, type TwoStepFacts } from "./two-step-section";
+import type { TwoStepFacts } from "@/lib/auth/two-factor-actions";
+import { TwoStepSection } from "./two-step-section";
 import { Avatar, Note, Panel, SavedFlag } from "./ui";
 
 // The signed-in person's own row — the real one.
@@ -185,7 +186,7 @@ export function TwoStepPanel({
   const landing = useAccountLanding();
   if (!me) return null;
   return (
-    <Panel className="min-w-0 flex-1" title="אימות דו־שלבי" hint="קוד מאפליקציה בטלפון בכל כניסה עם סיסמה - מסמכי החיוב ופרטי הלקוחות נפתחים מהחשבון הזה.">
+    <Panel className="min-w-0 flex-1" title="אימות דו־שלבי" hint={`${twoStepFacts.method === "app" || (!twoFactor && twoStepFacts.mail === "off") ? "קוד מאפליקציה בטלפון" : "קוד למייל"} בכל כניסה עם סיסמה - מסמכי החיוב ופרטי הלקוחות נפתחים מהחשבון הזה.`}>
       <div className="max-w-3xl">
         <TwoStepSection
           initialOn={twoFactor}

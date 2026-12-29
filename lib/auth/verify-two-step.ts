@@ -20,6 +20,7 @@ import { forgetTrustedDevices, settleTwoStepOn } from "./other-sessions";
 import { resetTwoFactor } from "./reset-two-factor";
 import { hashPassword } from "./password";
 import { sessionTokenOf } from "./two-factor";
+import { walkEmailCode } from "./verify-email-code";
 
 let failures = 0;
 const check = (ok: boolean, what: string) => {
@@ -28,7 +29,7 @@ const check = (ok: boolean, what: string) => {
 };
 
 /** One browser: the cookies Better Auth set on it, sent back on every request. */
-class Jar {
+export class Jar {
   private cookies = new Map<string, string>();
   take(res: Response) {
     for (const line of res.headers.getSetCookie()) {
@@ -53,7 +54,7 @@ class Jar {
   }
 }
 
-type Auth = ReturnType<typeof buildAuth>;
+export type Auth = ReturnType<typeof buildAuth>;
 let step = 0;
 
 async function post(a: Auth, jar: Jar, path: string, body: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
@@ -283,6 +284,23 @@ async function main() {
     await database.delete(users).where(eq(users.id, userId));
     check((await database.select().from(authTwoFactors).where(eq(authTwoFactors.userId, userId))).length === 0, "11. deleting the person deletes it (cascade)");
     check((await database.select().from(authSessions).where(eq(authSessions.userId, userId))).length === 0, "11. …and every session");
+
+    // 20–29. The code by mail (EVE-218), on a person of its own.
+    const mailId = randomUUID();
+    made.push(mailId);
+    await walkEmailCode({
+      database,
+      userId: mailId,
+      organizationId: org.id,
+      password,
+      check,
+      newJar: () => new Jar(),
+      totpOf,
+      post: (at, m, jar, path, body) => {
+        step = at;
+        return post(m, jar, path, body);
+      },
+    });
   } finally {
     for (const id of made) await database.delete(users).where(eq(users.id, id));
     await database.delete(auditLog).where(eq(auditLog.organizationId, org.id));

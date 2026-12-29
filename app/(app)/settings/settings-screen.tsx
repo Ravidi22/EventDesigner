@@ -13,7 +13,7 @@ import { BrandingSection } from "./branding-section";
 import type { SeriesCounter } from "@/lib/billing/actions";
 import type { LegalEntity } from "@/lib/billing/entities";
 import { AccountSection, TwoStepPanel } from "./account-section";
-import type { TwoStepFacts } from "./two-step-section";
+import type { TwoStepFacts } from "@/lib/auth/two-factor-actions";
 import { MeetingSection } from "./meeting-section";
 import { NotificationsSection } from "./notifications-section";
 import { CheckpointsSection } from "./checkpoints-section";

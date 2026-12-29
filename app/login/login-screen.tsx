@@ -105,7 +105,7 @@ export function LoginScreen({ google, canReset }: { google: boolean; canReset: b
       }
       // Two-step on: the password was right, and the code step finishes the sign-in (EVE-49).
       if (result.twoStep) {
-        router.replace(codePath(params.get("next")));
+        router.replace(codePath(params.get("next"), result.unsent));
         return;
       }
       // Where the guard sent them from, if anywhere; otherwise wherever this KIND of account
