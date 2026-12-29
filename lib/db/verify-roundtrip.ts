@@ -101,6 +101,7 @@ import { likedProductIds } from "@/lib/gallery/folder-logic";
 import type { GalleryImage, Presentation } from "@/lib/gallery/types";
 import { db } from "@/lib/db";
 import { venues, events, designDocuments, galleryImages, studioSettings, users } from "@/lib/db/schema";
+import { issuedFileUrl } from "@/lib/files/keys";
 
 /** There is no deleteVenue or deleteEvent action — the app has no such button, only archive — so
  *  fixtures are removed directly. A test must not be the reason a destructive production action
@@ -794,7 +795,8 @@ async function verifySettings() {
   // logo was saved; its bytes are not this script's to keep.)
   await db()
     .update(studioSettings)
-    .set({ logoUrl: original.logoUrl ?? null, signatureUrl: original.signatureUrl ?? null })
+    // The signature came as a link that expires (EVE-55): put back what the row holds.
+    .set({ logoUrl: original.logoUrl ?? null, signatureUrl: issuedFileUrl(original.signatureUrl)?.url ?? original.signatureUrl ?? null })
     .where(eq(studioSettings.organizationId, SINGLE_ORG_ID));
   if (originalFlow.join() === DEFAULT_FLOW.join()) await resetMeetingFlow();
   else await saveMeetingFlow(originalFlow);
