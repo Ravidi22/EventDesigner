@@ -83,11 +83,11 @@ export function AccountSection({
   return (
     <Panel className="min-w-0 flex-1" title="פרופיל וכניסה" hint="השם שמופיע לצד פעולות שלכם ובהזמנות שאתם שולחים, וכתובת הכניסה והסיסמה." action={<SavedFlag shown={saved} />}>
       <div className="flex max-w-3xl flex-col gap-5">
-        <div className="flex items-center gap-3.5 rounded-md border border-inset-border bg-inset px-4 py-3.5">
+        <div className="flex items-center gap-3.5 max-md:flex-wrap rounded-md border border-inset-border bg-inset px-4 py-3.5">
           <Avatar name={me.name} tone="self" className="h-14 w-14 text-[17px]" />
-          <div className="min-w-0">
+          <div className="min-w-0 max-md:flex-1">
             <p className="text-[15px] font-semibold text-ink">{me.name}</p>
-            <p dir="ltr" className="text-end text-caption text-muted">
+            <p dir="ltr" className="text-end text-caption text-muted max-md:truncate">
               {me.email}
             </p>
           </div>
@@ -96,7 +96,7 @@ export function AccountSection({
           <StatusChip tone="accent" icon={<ShieldCheck className="h-3.5 w-3.5" strokeWidth={2} />} className="ms-2">
             {STUDIO_ROLE_LABEL[me.role]}
           </StatusChip>
-          <p className="me-2 ms-auto max-w-xs text-caption leading-relaxed text-muted">{ROLE_SUMMARY[me.role]}</p>
+          <p className="me-2 ms-auto max-w-xs max-md:m-0 max-md:w-full max-md:max-w-none text-caption leading-relaxed text-muted">{ROLE_SUMMARY[me.role]}</p>
         </div>
 
         <div className="grid grid-cols-2 items-start gap-x-4 gap-y-5">

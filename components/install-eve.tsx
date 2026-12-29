@@ -20,7 +20,7 @@ export function InstallSteps({ className = "" }: { className?: string }) {
           גללו ובחרו <b className="font-semibold text-ink">הוספה למסך הבית</b>.
         </Step>
         <Step n={3}>
-          השאירו את ״פתיחה ביישום רשת״ מופעל, ולחצו <b className="font-semibold text-ink">הוסף</b>.
+          לחצו <b className="font-semibold text-ink">הוסף</b>. אם מופיע ״פתיחה ביישום רשת״, השאירו אותו מופעל.
         </Step>
       </ol>
       <p className="mt-3 text-caption text-muted">בפתיחה הראשונה מהאייקון צריך להיכנס לחשבון שוב.</p>
