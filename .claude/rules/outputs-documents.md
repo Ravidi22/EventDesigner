@@ -61,5 +61,6 @@ paths:
 
 - **On an iPhone every document leaves as a FILE, never through iOS printing (2026-12-30, EVE-222).**
   - iOS adds its own margins, address and time, and prints backgrounds; no page can stop it. `crewFoot` puts "שיתוף PDF" first on an iPhone/iPad; elsewhere the printer stays first.
+  - The page can change while the file is made: `makeSheetFile` drops it. Whatever changes a page goes in `fileKey`; no export recorded, no file.
   - A sheet as tall as its content carries `FLOW_SHEET` and is cut between rows (`lib/outputs/cut-pages.ts`, `check:cut-pages`); the quote passes no `flow`.
   - Nothing round a sheet has a ground on paper (`print:bg-transparent`); `.sheet` prints white. A bare "תאריך" on a sheet is the event's, never the day of printing.

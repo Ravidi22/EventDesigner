@@ -251,6 +251,7 @@
     "check:billing-entities": "tsx lib/billing/entities.check.ts",
     "check:collect": "tsx lib/billing/collect.check.ts",
     "check:event-people": "tsx lib/events/people.check.ts",
+    "check:sheet-file": "tsx lib/outputs/sheet-file.check.ts",
     "check:cut-pages": "tsx lib/outputs/cut-pages.check.ts",
     "check:paginate": "tsx lib/outputs/paginate.check.ts",
     "check:page-gutter": "tsx components/page-gutter.check.ts",

@@ -44,13 +44,16 @@ export function LoadInSheet({
   entries: SetEntry[];
   meeting?: boolean;
   /** The crew and the deliveries as read, for the end panel's "מאיפה הדף נבנה" (outputs-screen). */
-  onFacts?: (facts: LoadInFacts) => void;
+  onFacts?: (facts: LoadInFacts | null) => void;
 }) {
   const [facts, setFacts] = useState<LoadInFacts | null>(null);
   useEffect(() => {
     if (facts) onFacts?.(facts);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [facts]);
+  // Put away: the next time it is opened it reads them again, and is not ready until it has.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => () => onFacts?.(null), []);
   const { venues } = useVenues();
   const venueName = event?.venueId ? venues.find((v) => v.id === event.venueId)?.name : undefined;
 

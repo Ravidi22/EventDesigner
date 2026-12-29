@@ -24,6 +24,8 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 // metric covers reserves too, instead of pen-on-paper additions.
 /** `meeting`: see Quote — the empty state points back into the flow rather than out to /studio. */
 /** `theme`: the studio's document direction, in ink (./crew-doc.tsx). */
+/** `onReady`: whether the reserves and the venue's walls, which the counts and metres come from, are in
+ *  (`failed`: they will not be). Null when the list is put away. */
 /** `onSpares`: the reserves as saved and typed, for the end panel's "רזרבה" group (outputs-screen). */
 export function PackingList({
   theme: t,
@@ -31,12 +33,14 @@ export function PackingList({
   eventId,
   meeting = false,
   onSpares,
+  onReady,
 }: {
   theme: DocTheme;
   doc: DesignDocumentContent;
   eventId: string | null;
   meeting?: boolean;
   onSpares?: (spares: Spares) => void;
+  onReady?: (state: "ready" | "failed" | null) => void;
 }) {
   const [spares, setSpares] = useState<Spares>({});
   const spareKey = JSON.stringify(spares);
@@ -76,12 +80,13 @@ export function PackingList({
 
   useEffect(() => {
     let live = true;
-    if (eventId) {
-      void fetchSpares(eventId).then((saved) => {
-        if (live) setSpares(saved);
-      });
-    }
-    void (async () => {
+    onReady?.(null);
+    const reserves = eventId
+      ? fetchSpares(eventId).then((saved) => {
+          if (live) setSpares(saved);
+        })
+      : null;
+    const walls = (async () => {
       const ev = await activeEvent();
       const geometry = await fetchVenueGeometry(ev?.venueId);
       if (live) {
@@ -89,9 +94,15 @@ export function PackingList({
         setVenueDenied(geometry.access === "denied");
       }
     })();
+    Promise.all([reserves, walls]).then(
+      () => live && onReady?.("ready"),
+      () => live && onReady?.("failed"),
+    );
     return () => {
       live = false;
+      onReady?.(null);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onReady is the screen's own setter
   }, [eventId]);
 
   // Whatever is still waiting on its debounce when this screen closes goes out now — a reserve

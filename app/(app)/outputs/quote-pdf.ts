@@ -18,7 +18,7 @@
 
 import { saveFile } from "@/lib/ui/save-file";
 import { sameOriginUrl } from "@/lib/files/keys";
-import { cutPages, type Block } from "@/lib/outputs/cut-pages";
+import { cutPages, type Block, type Heading } from "@/lib/outputs/cut-pages";
 
 /** A4 in PDF points. */
 const A4_PT: [number, number] = [595.28, 841.89];
@@ -37,15 +37,26 @@ const CAPTURING = "data-capturing";
 
 const MM = 96 / 25.4;
 
-/** What a cut must not go through, measured in the sheet's own px (it may be drawn scaled): a row, a
- *  line, whatever CSS keeps in one piece on paper, and a heading with the first row under it. */
-function blocksOf(sheet: HTMLElement, capacity: number): Block[] {
+/** Where an element stands in its sheet, in the sheet's own px (it may be drawn scaled). */
+function placeIn(sheet: HTMLElement): (el: Element) => Block {
   const box = sheet.getBoundingClientRect();
   const scale = box.height / sheet.offsetHeight || 1;
-  const at = (el: Element): Block => {
+  return (el) => {
     const r = el.getBoundingClientRect();
     return { top: (r.top - box.top) / scale, bottom: (r.bottom - box.top) / scale };
   };
+}
+
+/** The column headings of the sheet's tables, for the pages a table runs on to. */
+function headingsOf(sheet: HTMLElement): Heading[] {
+  const at = placeIn(sheet);
+  return [...sheet.querySelectorAll("table")].flatMap((table) => (table.tHead ? [{ ...at(table.tHead), until: at(table).bottom }] : []));
+}
+
+/** What a cut must not go through, in the sheet's own px: a row, a
+ *  line, whatever CSS keeps in one piece on paper, and a heading with the first row under it. */
+function blocksOf(sheet: HTMLElement, capacity: number): Block[] {
+  const at = placeIn(sheet);
   const walk = (el: Element): Block[] => {
     const block = at(el);
     if (block.bottom === block.top) return [];
@@ -159,8 +170,10 @@ export async function buildQuotePdf(pages: HTMLElement[], fileName: string, meta
       const [w, h, margin] = [el.offsetWidth, meta.flow.heightMm * MM, meta.flow.marginMm * MM];
       const capacity = h - margin * 2;
       const total = el.offsetHeight - margin * 2;
+      const inside = (x: Block): Block => ({ top: x.top - margin, bottom: x.bottom - margin });
       const scale = capacity / total >= SMALLEST ? capacity / total : 1;
-      const cuts = scale < 1 ? [{ top: 0, bottom: total }] : cutPages(blocksOf(el, capacity).map((x) => ({ top: x.top - margin, bottom: x.bottom - margin })), total, capacity);
+      const cuts = scale < 1 ? [{ top: 0, bottom: total }] : cutPages(blocksOf(el, capacity).map(inside), total, capacity, headingsOf(el).map((x) => ({ ...inside(x), until: x.until - margin })));
+      const heads = new Map<number, HTMLCanvasElement>();
       const add = async (photo: HTMLCanvasElement, tall: number) => {
         const image = await pdf.embedJpg(photo.toDataURL("image/jpeg", 0.88));
         const [pw, ph] = [w * scale * 0.75, tall * scale * 0.75];
@@ -182,24 +195,35 @@ export async function buildQuotePdf(pages: HTMLElement[], fileName: string, meta
           imagePlaceholder: BLANK_PIXEL,
           onImageErrorHandler: () => {},
         });
-        for (const cut of cuts.slice(i, j + 1)) {
+        // A stretch of the strip on white, under the headings it continues when it has any.
+        const piece = (part: Block, over?: HTMLCanvasElement) => {
           const photo = document.createElement("canvas");
+          const above = over?.height ?? 0;
+          const tall = Math.ceil((part.bottom - part.top) * 2);
           photo.width = strip.width;
-          photo.height = Math.ceil((cut.bottom - cut.top) * 2);
+          photo.height = above + tall;
           const ctx = photo.getContext("2d");
           if (!ctx) throw new Error("no canvas");
           ctx.fillStyle = "#ffffff";
           ctx.fillRect(0, 0, photo.width, photo.height);
-          ctx.drawImage(strip, 0, -Math.round((cut.top - cuts[i].top) * 2));
+          ctx.drawImage(strip, 0, Math.round((part.top - cuts[i].top) * 2), strip.width, tall, 0, above, strip.width, tall);
+          if (over) ctx.drawImage(over, 0, 0);
+          return photo;
+        };
+        for (const { head } of cuts)
+          if (head && !heads.has(head.top) && head.top >= cuts[i].top && head.bottom <= cuts[j].bottom) heads.set(head.top, piece(head));
+        for (const cut of cuts.slice(i, j + 1)) {
+          const photo = piece(cut, cut.head && heads.get(cut.head.top));
           await add(photo, photo.height / 2);
           photo.width = 0; // an iPhone counts every live canvas against one limit
         }
         strip.width = 0;
         i = j + 1;
       }
+      for (const head of heads.values()) head.width = 0;
       continue;
     }
-    const url = await toJpeg(el, {
+    const options = {
       pixelRatio: 2,
       quality: 0.88,
       backgroundColor: "#ffffff",
@@ -213,8 +237,14 @@ export async function buildQuotePdf(pages: HTMLElement[], fileName: string, meta
       // the whole file with a bare image error event; it is a blank space instead.
       imagePlaceholder: BLANK_PIXEL,
       onImageErrorHandler: () => {},
-    });
-    const bytes = await (await fetch(url)).arrayBuffer();
+    };
+    let bytes: string | ArrayBuffer;
+    if (meta.flow) {
+      // A booklet is dozens of pages: each one's canvas is let go before the next is taken.
+      const photo = await toCanvas(el, options);
+      bytes = photo.toDataURL("image/jpeg", options.quality);
+      photo.width = 0;
+    } else bytes = await (await fetch(await toJpeg(el, options))).arrayBuffer();
     const image = await pdf.embedJpg(bytes);
     const [w, h]: [number, number] = meta.trueSize ? [el.offsetWidth * 0.75, el.offsetHeight * 0.75] : A4_PT;
     const page = pdf.addPage([w, h]);

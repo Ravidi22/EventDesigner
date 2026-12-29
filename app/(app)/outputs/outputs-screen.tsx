@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   BookOpen,
@@ -69,6 +69,7 @@ import { VenueAccessNotice } from "@/components/venue-access-notice";
 import { WorkspaceFailed } from "@/components/workspace-failed";
 import { Quote, statusOf } from "./quote";
 import { FLOW_SHEET, buildQuotePdf, quoteFileName, shareFile } from "./quote-pdf";
+import { makeSheetFile, SheetFileStopped } from "@/lib/outputs/sheet-file";
 import { saveFile } from "@/lib/ui/save-file";
 import { isAppleTouch } from "@/lib/install/device";
 import { DocRail, type RailDoc } from "./doc-rail";
@@ -336,7 +337,7 @@ export function OutputsScreen({
   // F-6.4: every export carries a date and a running number — and now a ROW, which also seals the
   // drawing it was made from, so a sheet in a crew's hands stays checkable against the design it
   // came from rather than merely being numbered.
-  // Records the export and paints its number on the sheets before they leave — print or share.
+  // Records the export and paints its number on the sheets before they leave the printer.
   const stamp = async () => {
     const type = EXPORT_OF[view];
     if (!event || !type) return;
@@ -347,6 +348,9 @@ export function OutputsScreen({
       // Recording failed. The sheet still prints: a crew waiting on paper is not helped by a failed
       // log write. It simply doesn't enter the history, which is the honest outcome.
     }
+    return paint(printed);
+  };
+  const paint = async (printed: number) => {
     setVersion(printed);
     // Let React paint the number before the print dialog freezes the page — the sheet has to carry
     // the number that was actually recorded, not the one it was showing a moment ago.
@@ -360,56 +364,87 @@ export function OutputsScreen({
   };
 
   // THE SHEET AS A FILE, for WhatsApp — the quote's own path (./quote-pdf.ts): every page photographed
-  // at its true size and bound in the browser. A share the browser refuses for a stale tap keeps the
-  // file, and the next tap shares it — as long as nothing on the pages has changed since.
+  // at its true size and bound in the browser. A share that was cancelled, or refused for a stale tap,
+  // keeps the file, and the next tap sends it — as long as nothing on the pages has changed since.
   const [w, h] = sizeOf(textOrient);
   const sheetsRef = useRef<HTMLDivElement>(null);
   const [spares, setSpares] = useState<Spares>({});
+  const [packReady, setPackReady] = useState<"ready" | "failed" | null>(null);
   const [loadFacts, setLoadFacts] = useState<LoadInFacts | null>(null);
   const [making, setMaking] = useState(false);
-  const [fileNote, setFileNote] = useState<{ view: View; text: string; warn?: boolean } | null>(null);
-  const pending = useRef<{ key: string; file: File } | null>(null);
-  const fileKey = JSON.stringify([view, event?.id, workspace?.document?.version, entries, paper, orient, mono, spares, loadFacts, studioName, studioPhone, docStyle]);
+  // `key`: gone once the pages change. `button`: what the button itself says, because on a phone it can
+  // be the only part of the foot in sight.
+  const [fileNote, setFileNote] = useState<{ view: View; key?: string; text: string; warn?: boolean; button?: string; way?: "share" | "download"; print?: boolean } | null>(null);
+  const kept = useRef<{ key: string; file: File } | null>(null);
+  // The number already recorded for these pages, when their file never left: the next try carries it.
+  const recorded = useRef<{ key: string; number: number } | null>(null);
+  const fileKey = JSON.stringify([view, event?.id, workspace?.document?.version, entries, withCover, paper, orient, mono, spares, packReady, loadFacts, studioName, studioPhone, docStyle]);
+  const onPages = useRef({ key: fileKey, view });
+  useLayoutEffect(() => {
+    onPages.current = { key: fileKey, view };
+  }, [fileKey, view]);
   const fileTitle = view === "map" ? "חוברת הפקה" : TITLES[view];
   const sendFile = async (way: "share" | "download") => {
     if (making) return;
     setFileNote(null);
     setMaking(true);
+    let done: (() => void) | undefined;
     try {
       const title = [fileTitle, event?.clientName?.trim()].filter(Boolean).join(" - ");
-      let file = pending.current?.key === fileKey ? pending.current.file : null;
-      let done: (() => void) | undefined;
-      if (!file) {
-        done = await stamp();
-        await document.fonts?.ready;
-        const pages = [...(sheetsRef.current?.querySelectorAll<HTMLElement>("article.sheet") ?? [])];
-        file = await buildQuotePdf(pages, quoteFileName(event?.clientName, event?.date, fileTitle), {
-          title,
-          author: studioName || undefined,
-          trueSize: true,
-          flow: { heightMm: h, marginMm: MARGIN_MM },
-        });
-      }
+      const type = EXPORT_OF[view];
+      const file =
+        kept.current?.key === fileKey
+          ? kept.current.file
+          : await makeSheetFile({
+              now: () => onPages.current,
+              // Unlike print, a file is not sent unrecorded: it would carry a number the next one gets too.
+              record: async () => {
+                if (event && type) {
+                  if (recorded.current?.key !== fileKey) recorded.current = { key: fileKey, number: await recordExport(event.id, type) };
+                  done = await paint(recorded.current.number);
+                }
+                await document.fonts?.ready;
+              },
+              pages: () => [...(sheetsRef.current?.querySelectorAll<HTMLElement>("article.sheet") ?? [])],
+              build: (pages) =>
+                buildQuotePdf(pages, quoteFileName(event?.clientName, event?.date, fileTitle), {
+                  title,
+                  author: studioName || undefined,
+                  trueSize: true,
+                  flow: { heightMm: h, marginMm: MARGIN_MM },
+                }),
+            });
+      kept.current = { key: fileKey, file };
       const outcome = way === "share" ? await shareFile(file, title) : await saveFile(file);
       if (outcome === "blocked") {
-        pending.current = { key: fileKey, file };
-        setFileNote({ view, warn: true, text: `ה-PDF מוכן - לחצו שוב על ${way === "share" ? "שיתוף" : "הורדה"}` });
-      } else {
-        pending.current = null;
+        const again = way === "share" ? "לחצו שוב לשיתוף" : "לחצו שוב להורדה";
+        setFileNote({ view, key: fileKey, warn: true, text: `ה-PDF מוכן - ${again}`, button: again, way });
+      } else if (outcome !== "cancelled") {
+        kept.current = null;
+        recorded.current = null;
         if (outcome === "downloaded") setFileNote({ view, text: "הדפדפן לא תומך בשיתוף קבצים - ה-PDF הורד" });
         else if (outcome === "saved") setFileNote({ view, text: "ה-PDF הורד" });
       }
-      done?.();
     } catch (e) {
-      console.error("sheet PDF failed", e);
-      setFileNote({ view, warn: true, text: "הפקת ה-PDF נכשלה - נסו שוב" });
+      const why = e instanceof SheetFileStopped ? e.why : null;
+      if (why === "changed") {
+        // Said on the document that is open now. The quote's foot is its own: it waits on this one.
+        const open = onPages.current.view;
+        setFileNote({ view: open === "quote" ? view : open, warn: true, text: `${fileTitle}: הדף השתנה בזמן ההכנה, ולכן ה-PDF לא נשלח. נסו שוב.`, button: "הדף השתנה - נסו שוב", way });
+      } else if (why === "unrecorded") {
+        setFileNote({ view, warn: true, text: "הייצוא לא נרשם, ולכן ה-PDF לא הופק. בדקו את החיבור ונסו שוב.", button: "לא נשלח - נסו שוב", way });
+      } else {
+        console.error("sheet PDF failed", e);
+        setFileNote({ view, warn: true, text: "הפקת ה-PDF נכשלה - נסו שוב", button: "נכשל - נסו שוב", way, print: true });
+      }
     } finally {
+      done?.();
       setMaking(false);
     }
   };
 
   const today = new Date().toLocaleDateString("he-IL", { day: "numeric", month: "long", year: "numeric" });
-  const eventDay = event?.date ? new Date(event.date).toLocaleDateString("he-IL", { day: "numeric", month: "long", year: "numeric" }) : undefined;
+  const eventDay = event?.date ? new Date(event.date).toLocaleDateString("he-IL", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : undefined;
   // The quote prints its own letterhead (./quote-sheet.tsx) and a plan sheet carries a proper
   // drafting title block (sheet-frame.tsx) — the packing list and the load-in sheet have neither,
   // so they are the two views that need this generic stamp above them.
@@ -481,21 +516,28 @@ export function OutputsScreen({
       {view === "map" && <Segmented<"color" | "mono"> label="צבע" value={mono ? "mono" : "color"} options={[["color", "צבעוני"], ["mono", "שחור-לבן"]]} onChange={(v) => setMono(v === "mono")} />}
     </div>,
   );
-  const printAction = (label: string) => ({ label, icon: Printer, onClick: () => void print(), disabled: loading });
+  const printAction = (label: string) => ({ label, icon: Printer, onClick: () => void print(), disabled: loading || making });
   // On an iPhone or an iPad the file IS the way out (EVE-222): iOS prints with margins of its own and
   // the page's address at the foot, and no page can turn either off. Paper is one step on, in the share
   // sheet's own "print". Elsewhere the printer stays first and the file is beside it.
   const apple = useSyncExternalStore(noSubscription, isAppleTouch, () => false);
-  const crewFoot = (info: string, side: string, label: string, ready = true): DocParts["foot"] => {
-    const note = fileNote?.view === view ? fileNote : null;
+  const crewFoot = (info: string, side: string, label: string, ready = true, missing?: string): DocParts["foot"] => {
+    const note = fileNote?.view === view && (!fileNote.key || fileNote.key === fileKey) ? fileNote : null;
     const disabled = loading || making || !ready;
-    const share = { label: apple && making ? "מכין PDF…" : "שיתוף PDF", icon: Share2, onClick: () => void sendFile("share"), disabled };
+    const says = (way: "share" | "download", label: string) => (note?.way === way && note.button) || label;
+    const share = { label: apple && making ? "מכין PDF…" : says("share", missing ? "לא נטען - רעננו את הדף" : "שיתוף PDF"), icon: Share2, onClick: () => void sendFile("share"), disabled };
     return {
-      info: making ? "מכין PDF…" : (note?.text ?? info),
-      warn: !making && !!note?.warn,
+      info: making ? "מכין PDF…" : (note?.text ?? missing ?? info),
+      warn: !making && (note ? !!note.warn : !!missing),
       side,
       action: apple ? share : printAction(label),
-      extras: [apple ? { label: "הורדת PDF", icon: Download, onClick: () => void sendFile("download"), disabled } : share],
+      extras: apple
+        ? [
+            { label: says("download", "הורדת PDF"), icon: Download, onClick: () => void sendFile("download"), disabled },
+            // The file could not be made: iOS printing, footer and all, is still a page in the crew's hands.
+            ...(note?.print ? [printAction("הדפסה")] : []),
+          ]
+        : [share],
     };
   };
 
@@ -594,7 +636,7 @@ export function OutputsScreen({
     }
 
     const sheet = (
-      <article {...{ [FLOW_SHEET]: "" }} className="sheet flex flex-col bg-canvas shadow-lifted" style={{ width: `${w}mm`, minHeight: `${h}mm`, padding: `${MARGIN_MM}mm` }}>
+      <article key={view} {...{ [FLOW_SHEET]: "" }} className="sheet flex flex-col bg-canvas shadow-lifted" style={{ width: `${w}mm`, minHeight: `${h}mm`, padding: `${MARGIN_MM}mm` }}>
         {/* F-6.4: date + version stamp — on screen and in print, in the studio's document direction.
             The load-in sheet is not an export of its own, so it carries no version. */}
         {stamped && (
@@ -615,7 +657,7 @@ export function OutputsScreen({
           {view === "loadin" ? (
             <LoadInSheet theme={crewTheme} event={event} doc={doc} entries={entries} meeting={meeting} onFacts={setLoadFacts} />
           ) : (
-            <PackingList theme={crewTheme} doc={doc} eventId={event?.id ?? null} meeting={meeting} onSpares={setSpares} />
+            <PackingList theme={crewTheme} doc={doc} eventId={event?.id ?? null} meeting={meeting} onSpares={setSpares} onReady={setPackReady} />
           )}
         </div>
         {stamped && (
@@ -660,7 +702,13 @@ export function OutputsScreen({
           ),
           paperGroup,
         ],
-        foot: crewFoot(`${packItems} פריטים · כולל רזרבה`, `גרסה ${version}`, "הדפסה / PDF"),
+        foot: crewFoot(
+          `${packItems} פריטים · כולל רזרבה`,
+          `גרסה ${version}`,
+          "הדפסה / PDF",
+          packReady === "ready",
+          packReady === "failed" ? "הרזרבות או מידות האולם לא נטענו - רעננו את הדף" : undefined,
+        ),
         defaultOpen: ["spares"],
       };
     }
