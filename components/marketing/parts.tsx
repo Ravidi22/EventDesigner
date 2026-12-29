@@ -17,22 +17,41 @@ export const landHead = "font-display text-[clamp(2.125rem,1.2rem+3.4vw,6rem)] l
 export const landLead = "text-[clamp(1.125rem,0.95rem+0.62vw,1.75rem)] leading-[1.5] text-pretty";
 /** Beside a button's own classes: a section's button, which grows a little on a very wide window. */
 export const landCta = "h-[clamp(3rem,2.5vw,4rem)] shrink-0 px-[clamp(1.75rem,1.9vw,2.75rem)] text-[clamp(0.9375rem,0.85vw,1.25rem)]";
+/** A quiet link beside a button: the page that tells the rest. */
+export const landMore =
+  "text-[clamp(0.9375rem,0.85vw,1.25rem)] font-bold text-ink underline decoration-(--word-line) decoration-2 underline-offset-[0.4em] transition-colors hover:text-accent";
 /** A word of a headline that is a link: the page's blue under it. */
 export const wordLink = "underline decoration-(--word-line) decoration-[0.09em] underline-offset-[0.14em] transition-colors hover:text-accent";
 
-/** The head of a public page: the mark, its links (from lg up), the way in and the way to join. */
-export function SiteHeader({ links, signUp, signUpLabel }: { links: readonly { href: string; label: string }[]; signUp: string; signUpLabel: string }) {
+/** The head of a public page: the mark, its links (from lg up), the way in and the way to join. On the landing
+ *  page the links are its own sections; on a business's page (`current`) they are the three pages. */
+export function SiteHeader({
+  links,
+  current,
+  signUp,
+  signUpLabel,
+}: {
+  links: readonly { href: string; label: string }[];
+  current?: string;
+  signUp: string;
+  signUpLabel: string;
+}) {
   return (
     <header className="sticky top-0 z-40 bg-bg/95 backdrop-blur-sm">
       <div className="flex h-[68px] w-full items-center gap-3 px-(--gutter) lg:gap-10">
-        <a href="#top" aria-label="Eve, לראש הדף" className="shrink-0">
+        <Link href={current ? "/" : "#top"} aria-label={current ? "Eve, לדף הבית" : "Eve, לראש הדף"} className="shrink-0">
           <Wordmark tone="solid" className="text-[26px]" />
-        </a>
-        <nav aria-label="בדף זה" className="hidden items-center gap-7 lg:flex">
+        </Link>
+        <nav aria-label={current ? "למי זה מתאים" : "בדף זה"} className="hidden items-center gap-7 lg:flex">
           {links.map((l) => (
-            <a key={l.href} href={l.href} className="text-[clamp(0.9375rem,0.8vw,1.125rem)] whitespace-nowrap text-ink-soft transition-colors hover:text-ink">
+            <Link
+              key={l.href}
+              href={l.href}
+              aria-current={l.href === current ? "page" : undefined}
+              className="text-[clamp(0.9375rem,0.8vw,1.125rem)] whitespace-nowrap text-ink-soft transition-colors hover:text-ink aria-[current=page]:font-bold aria-[current=page]:text-ink"
+            >
               {l.label}
-            </a>
+            </Link>
           ))}
         </nav>
         <div className="ms-auto flex items-center gap-2">

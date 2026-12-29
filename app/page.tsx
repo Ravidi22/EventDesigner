@@ -3,12 +3,15 @@ import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { ItemShelf } from "@/components/item-shelf";
 import { LandingFilm } from "@/components/landing-film";
-import { SiteFooter, SiteHeader, inkCta, landCta, landHead, landLead, lineCta, wordLink } from "@/components/marketing/parts";
+import { SiteFooter, SiteHeader, inkCta, landCta, landHead, landLead, landMore, lineCta, wordLink } from "@/components/marketing/parts";
 import { Caption, Shot } from "@/components/marketing/shot";
 import { CLIENT, signUpOf } from "@/lib/marketing/audiences";
 import { FAQ } from "@/lib/marketing/faq";
+import { PAGES, PAGE_LINKS } from "@/lib/marketing/pages";
+import { supportFrom } from "@/lib/help/support";
 import { waitlistArmed } from "@/lib/access/rules";
-import { SITE_DESCRIPTION, SITE_TITLE, publicPage } from "@/lib/seo/site";
+import { SITE_DESCRIPTION, SITE_TITLE, publicPage, siteOrigin } from "@/lib/seo/site";
+import { jsonLd, structuredData } from "@/lib/seo/structured-data";
 
 // THE LAYOUT (Ravid, 2026-12-28): the page is as wide as the window. Every section stands on `--gutter`
 // (app/globals.css), never in a centred column, and its pictures run to an edge of the screen or off it. No
@@ -37,6 +40,8 @@ const LINKS = SECTIONS.map((s) => ({ href: `#${s.id}`, label: s.label }));
 export default function Home() {
   return (
     <main className="landing flex min-h-dvh flex-col bg-bg">
+      {/* What the page tells a machine (EVE-61). React escapes nothing inside a script, so jsonLd does. */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(structuredData(siteOrigin(), FAQ, supportFrom(process.env).email)) }} />
       <SiteHeader links={LINKS} signUp="/signup" signUpLabel={JOIN} />
 
       {/* The first screen: the event being made, and the promise on a card over it. The same film and the
@@ -88,9 +93,14 @@ export default function Home() {
       <section id="features" className="scroll-mt-[68px]">
         <div className="flex flex-col items-start gap-x-16 gap-y-7 px-(--gutter) md:flex-row md:items-end md:justify-between">
           <h2 className={`${landHead} max-w-[13em]`}>לסטודיו: שרטוט אחד, וכל המסמכים ממנו</h2>
-          <Link href={signUpOf("designer", EARLY).href} className={`${inkCta} ${landCta} md:mb-3`}>
-            {signUpOf("designer", EARLY).label}
-          </Link>
+          <div className="flex flex-wrap items-center gap-x-7 gap-y-4 md:mb-3 md:flex-row-reverse">
+            <Link href={signUpOf("designer", EARLY).href} className={`${inkCta} ${landCta}`}>
+              {signUpOf("designer", EARLY).label}
+            </Link>
+            <Link href={PAGES.designer.path} className={landMore}>
+              {PAGES.designer.more}
+            </Link>
+          </div>
         </div>
         <Shot
           name="studio"
@@ -190,9 +200,14 @@ export default function Home() {
           <p className={`${landLead} max-w-[38em]`}>
             אופציה מסומנת בנפרד, עד היום שנקבע לה. כרטיס האירוע מחזיק את המוזמנים, המנות המיוחדות, התפריט ולוח הערב. הסטודיו שמעצב את הערב מקבל כל שינוי בתאריך ובמספר המוזמנים, והמחירים נשארים באולם.
           </p>
-          <Link href={signUpOf("venue", EARLY).href} className={`${inkCta} ${landCta}`}>
-            {signUpOf("venue", EARLY).label}
-          </Link>
+          <div className="flex flex-wrap items-center gap-x-7 gap-y-4 md:flex-row-reverse">
+            <Link href={signUpOf("venue", EARLY).href} className={`${inkCta} ${landCta}`}>
+              {signUpOf("venue", EARLY).label}
+            </Link>
+            <Link href={PAGES.venue.path} className={landMore}>
+              {PAGES.venue.more}
+            </Link>
+          </div>
         </div>
       </section>
 
@@ -205,9 +220,14 @@ export default function Home() {
             <p className={`${landLead} mt-6 max-w-[34em] text-ink-soft`}>
               פריט שמתפרסם בשוק הספקים נכנס לתוכנית במידות שלו. ההזמנה חוזרת עם הפריטים, הכמויות והתאריכים, ועונים עליה באישור מלא, חלקי או בדחייה.
             </p>
-            <Link href={signUpOf("supplier", EARLY).href} className={`${inkCta} ${landCta} mt-9`}>
-              {signUpOf("supplier", EARLY).label}
-            </Link>
+            <div className="mt-9 flex flex-wrap items-center gap-x-7 gap-y-4">
+              <Link href={signUpOf("supplier", EARLY).href} className={`${inkCta} ${landCta}`}>
+                {signUpOf("supplier", EARLY).label}
+              </Link>
+              <Link href={PAGES.supplier.path} className={landMore}>
+                {PAGES.supplier.more}
+              </Link>
+            </div>
           </div>
           <Shot
             name="orders"
@@ -252,7 +272,7 @@ export default function Home() {
             {JOIN}
           </Link>
         </section>
-        <SiteFooter links={LINKS} />
+        <SiteFooter links={[...PAGE_LINKS, ...LINKS.filter((l) => l.href === "#pricing" || l.href === "#faq")]} />
       </div>
     </main>
   );
