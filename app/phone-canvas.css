@@ -229,6 +229,16 @@
   .phone-canvas:has(.quick-dock button) > [data-scene-preview] > .relative {
     height: 130px !important;
   }
+  /* Placed for it, so not by hand: a drag here would store a place and a size nobody can see. */
+  .phone-canvas:has(.quick-dock button) > [data-scene-preview] > button {
+    display: none;
+  }
+  .phone-canvas:has(.quick-dock button) > [data-scene-preview] > .touch-none {
+    pointer-events: none;
+  }
+  .phone-canvas:has(.quick-dock button) > [data-scene-preview] > .touch-none button {
+    pointer-events: auto;
+  }
   /* A sheet is up: nothing lies half under it, for a finger or for the keyboard. */
   .phone-canvas:has(> :is([data-sheet="half"], [data-sheet="tall"])) > [data-scene-preview],
   .phone-canvas:has(> [data-sheet="tall"]) :is(.canvas-strip, .view-cluster, .save-pill, .hint-row, .quick-dock, .float-strip, .scene-dock) {

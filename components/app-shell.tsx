@@ -402,7 +402,7 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
           )}
         </header>
 
-        <main ref={setMainEl} className={"min-h-0 flex-1 overflow-auto print:block print:overflow-visible" + (flush ? "" : " max-md:scroll-pb-8") + (drawing ? " max-md:-mx-3 max-md:-my-3" : "")}>
+        <main ref={setMainEl} className={"min-h-0 flex-1 overflow-auto print:block print:overflow-visible" + (flush ? "" : " max-md:scroll-pb-8") + (drawing ? " not-print:max-md:-mx-3 not-print:max-md:-my-3" : "")}>
           <OrgKindProvider value={user.orgKind}>
             <HeaderSlotProvider value={surface ? { bar: slot, tabs: tabsSlot } : NO_SLOTS}>
               <MainScrollProvider value={mainEl}>

@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { ChevronsDown, ChevronsUp, type LucideIcon } from "lucide-react";
-import { LET_GO, SheetHead, useBackCloses, useDropStaleEntry } from "@/components/bottom-sheet";
+import { LET_GO, SheetHead } from "@/components/bottom-sheet";
 import { escapeLeavesField, keyIsDialogs } from "@/lib/keyboard";
-import { closeSheet, openSheet, setSheetTall, useSheets, type SheetId } from "@/lib/ui/panel-sheets";
+import { useBackCloses } from "@/lib/ui/back-closes";
+import { closeSheet, openSheet, setSheetTall, sheetDomId, useSheets, type SheetId } from "@/lib/ui/panel-sheets";
 import { usePhone } from "@/lib/ui/use-phone";
 
 // THE DRAWING SCREENS ON A PHONE (EVE-217): /studio, /halls, /outputs and /scene give the card to the
@@ -18,8 +19,6 @@ import { usePhone } from "@/lib/ui/use-phone";
 // NOT A DIALOG. BottomSheet (components/bottom-sheet.tsx) is modal; here the plan above a half-open sheet
 // is still panned, pinched and tapped, and the panel follows what is tapped. So the page is not inert and
 // focus is not trapped: it moves into the sheet when it opens and back to its button when it closes.
-
-const domId = (id: SheetId) => `sheet-${id}`;
 
 /** A side panel that is a sheet on a phone. Without an `id` it is an ordinary <aside> at every width
  *  (the catalog's rail inside the composition editor). */
@@ -61,7 +60,7 @@ function SheetAside({ id, title, children, ...aside }: Omit<ComponentProps<"asid
 
   const Size = tall ? ChevronsDown : ChevronsUp;
   return (
-    <aside aria-label={title} {...aside} ref={ref} id={domId(id)} tabIndex={phone ? -1 : undefined} data-sheet={shown ? (tall ? "tall" : "half") : "closed"}>
+    <aside aria-label={title} {...aside} ref={ref} id={sheetDomId(id)} tabIndex={phone ? -1 : undefined} data-sheet={shown ? (tall ? "tall" : "half") : "closed"}>
       {phone !== false && (
         <div className="shrink-0 md:hidden">
           <SheetHead title={title} onPull={pull} onClose={closeSheet}>
@@ -92,41 +91,42 @@ export interface SheetTab {
 export function SheetDock({ tabs, tool, trailing }: { tabs: SheetTab[]; tool?: string | number | null; trailing?: ReactNode }) {
   const phone = usePhone();
   const { open, tall } = useSheets();
-  const id = useId();
   const was = useRef<SheetId | null>(null);
-  useBackCloses(id, open !== null, closeSheet);
-  useDropStaleEntry();
+  useBackCloses(open !== null, closeSheet);
 
   // Something was taken up to draw or place with: the sheet it came from gives the plan back.
   useEffect(() => {
     if (tool) closeSheet();
   }, [tool]);
+  // The client view has no panels: a sheet of the designer's settings must not stay in front of a client.
+  const none = tabs.length === 0;
   useEffect(() => {
-    if (phone === false) closeSheet();
-  }, [phone]);
+    if (phone === false || none) closeSheet();
+  }, [phone, none]);
   useEffect(() => closeSheet, []);
 
   useEffect(() => {
     const before = was.current;
     was.current = open;
     if (open === before) return;
-    if (open) document.getElementById(domId(open))?.focus({ preventScroll: true });
+    if (open) document.getElementById(sheetDomId(open))?.focus({ preventScroll: true });
     else if (before) {
       const at = document.activeElement;
-      if (!at || at === document.body || document.getElementById(domId(before))?.contains(at)) {
-        document.querySelector<HTMLElement>(`[aria-controls="${domId(before)}"]`)?.focus({ preventScroll: true });
+      if (!at || at === document.body || document.getElementById(sheetDomId(before))?.contains(at)) {
+        document.querySelector<HTMLElement>(`[aria-controls="${sheetDomId(before)}"]`)?.focus({ preventScroll: true });
       }
     }
   }, [open]);
 
-  // Escape, on the document in the bubble phase: after an armed tool and an open popover, which take
-  // theirs in the capture phase, and before the screen's own on the window, which lets go of the
-  // selection.
+  // Escape, with the focus in the sheet or nowhere. On the document in the bubble phase: after what takes
+  // its Escape in the capture phase (an open popover, the studio's armed tool), and before the screens'
+  // own keys on the window (letting go of the selection; on /halls the armed tool too, so there the sheet
+  // goes first). A list that listens as late as this one is asked about by its trigger, below.
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || keyIsDialogs(e)) return;
-      const sheet = document.getElementById(domId(open));
+      const sheet = document.getElementById(sheetDomId(open));
       const at = document.activeElement;
       if (at !== document.body && !sheet?.contains(at)) return;
       if (sheet?.querySelector('[aria-haspopup][aria-expanded="true"]') || escapeLeavesField(e)) return;
@@ -150,7 +150,7 @@ export function SheetDock({ tabs, tool, trailing }: { tabs: SheetTab[]; tool?: s
               key={tab}
               type="button"
               aria-expanded={on}
-              aria-controls={domId(tab)}
+              aria-controls={sheetDomId(tab)}
               onClick={() => (on ? closeSheet() : openSheet(tab))}
               className={
                 "flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-md px-3 text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent " +

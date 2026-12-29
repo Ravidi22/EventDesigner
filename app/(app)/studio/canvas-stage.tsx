@@ -2591,6 +2591,7 @@ export function CanvasStage({
       // not the whole property's: a stage centred on the ballroom is what the designer is checking,
       // and the property's centre may be in the car park.
       centerGuides={{ plan: widthMm || heightMm ? { minX, minY, maxX, maxY } : null, items: guideItems }}
+      keepInView={{ key: selection.map((r) => `${r.kind}:${r.id}`).join(), boxes: guideItems }}
       toolbarExtras={
         <>
           <IconButton

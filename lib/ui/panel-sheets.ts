@@ -18,9 +18,33 @@ export interface SheetState {
 
 const CLOSED: SheetState = { open: null, tall: false };
 let state = CLOSED;
+/** What the sheets become once a dialog in the open one is gone, and the wait for that. */
+let after = CLOSED;
+let waiting: number | undefined;
 const listeners = new Set<() => void>();
+
+export const sheetDomId = (id: SheetId) => `sheet-${id}`;
+/** A modal <dialog> asked from inside the sheet is up. Hidden with the sheet it would stay modal: nothing
+ *  to see, and the whole page inert. */
+const holdsDialog = (id: SheetId) => [...(document.getElementById(sheetDomId(id))?.querySelectorAll("dialog[open]") ?? [])].some((d) => d.matches(":modal"));
+
 const set = (next: SheetState) => {
   if (next.open === state.open && next.tall === state.tall) return;
+  // So a sheet with a dialog up goes once the dialog has: polled, because one that React takes away open
+  // fires no `close`.
+  const from = state.open;
+  if (from && next.open !== from && holdsDialog(from)) {
+    if (waiting === undefined) {
+      waiting = window.setInterval(() => {
+        if (state.open === from && holdsDialog(from)) return;
+        window.clearInterval(waiting);
+        waiting = undefined;
+        if (state.open === from) set(after);
+      }, 100);
+    }
+    after = next;
+    return;
+  }
   state = next;
   listeners.forEach((tell) => tell());
 };

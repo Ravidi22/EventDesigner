@@ -113,6 +113,7 @@ import {
   isOpenAir,
   newZone,
   resolveZones,
+  zoneBounds,
   zoneAreaM2,
   type ZoneKind,
   type ZoneSource,
@@ -648,6 +649,20 @@ export function HallsScreen() {
   const faces = useMemo(() => detectFaces(structure), [structure]);
   // A zone made of features follows them the same way (lib/venues/feature-zones.ts).
   const resolved = useMemo(() => resolveZones(zones, faces, structure.features), [zones, faces, structure.features]);
+  /** The selection's boxes, for the canvas to keep out from under a phone's details sheet. */
+  const keepInView = useMemo(() => {
+    const at = (x: number, y: number, w = 0, h = 0) => ({ minX: x - w / 2, minY: y - h / 2, maxX: x + w / 2, maxY: y + h / 2 });
+    const corner = (id: string) => structure.nodes.filter((n) => n.id === id).map((n) => at(n.x, n.y));
+    const wall = (id: string) => structure.walls.filter((w) => w.id === id).flatMap((w) => [...corner(w.a), ...corner(w.b)]);
+    const boxesOf = ({ kind, id }: PlanSelection) => {
+      if (kind === "node") return corner(id);
+      if (kind === "wall") return wall(id);
+      if (kind === "door") return structure.entrances.filter((e) => e.id === id).flatMap((e) => wall(e.wallId));
+      if (kind === "zone") return resolved.filter((z) => z.zone.id === id && z.boundary.length > 0).map(zoneBounds);
+      return structure.features.filter((f) => f.id === id).map(featureBox).map((b) => at(b.x, b.y, b.widthMm, b.depthMm));
+    };
+    return { key: selection.map((r) => `${r.kind}:${r.id}`).join(), boxes: selection.flatMap(boxesOf) };
+  }, [selection, structure, resolved]);
   // What holds a curtain's rod up: the walls that reach it and what roofs it (lib/studio/rail.ts).
   const curtainOver = useMemo(() => railOver(structure, resolved), [structure, resolved]);
   // What a drawn point, a dragged corner and the tape land on (lib/venues/join-targets.ts, EVE-155):
@@ -2392,6 +2407,7 @@ export function HallsScreen() {
                 the wall graph itself; this screen supplies only the zone tints beneath, the doors
                 above, and what a click means in the current mode. */}
           <PlanCanvas
+            keepInView={keepInView}
             // Mid-drawing the button is the keys' Backspace (spec §6, K2): the trace's last point, the
             // run's last click; a plain history undo would leave the run going on from a gone corner.
             onUndo={readOnly ? undefined : drawingOpen ? removeLastPoint : hist.undo}

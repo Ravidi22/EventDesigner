@@ -1,60 +1,24 @@
 "use client";
 
 import { useEffect, useId, useRef, type PointerEvent, type ReactNode } from "react";
+import { useBackCloses } from "@/lib/ui/back-closes";
 import { CloseButton } from "./close-button";
 
 /** A phone's sheet: a modal <dialog> risen from the foot of the screen — the tab bar's "עוד"
  *  (components/phone-tabs.tsx). The dialog brings the focus trap, Escape and the inert page behind it.
  *
- *  THE BACK GESTURE CLOSES IT, as it closes every sheet on a phone: opening pushes an entry onto the
- *  history (same address), and Back pops it. Closed any other way, the entry is taken off again. So a
- *  link inside must navigate with `replace` — it takes the sheet's entry, not one after it — and must
- *  not close the sheet itself: the caller unmounts it when the page changes.
+ *  THE BACK GESTURE CLOSES IT, as it closes every sheet on a phone: while it is up the history holds an
+ *  entry of the same address, and Back pops it (lib/ui/back-closes.ts). So a link inside must
+ *  navigate with `replace` — it takes the sheet's entry, not one after it — and must not close the sheet
+ *  itself: the caller unmounts it when the page changes.
  *
  *  Mounting opens it, unmounting closes it, as the Drawer.
  *
  *  A PANEL of a drawing screen is the same sheet without the dialog (components/panel-sheet.tsx): the
- *  drawing behind it stays in use. The head, the pull and Back are shared from here. */
-const ENTRY = "eveSheet";
-const entryIs = (id: string) => (window.history.state as Record<string, unknown> | null)?.[ENTRY] === id;
+ *  drawing behind it stays in use. The head and the pull are shared from here. */
 
 /** A pull this far down lets it go. */
 export const LET_GO = 90;
-
-/** Back closes what is open: while `open`, the history holds an entry of the same address, and popping
- *  it calls `close`. Closed any other way, the entry is taken off again. */
-export function useBackCloses(id: string, open: boolean, close: () => void) {
-  const latest = useRef(close);
-  useEffect(() => {
-    latest.current = close;
-  });
-  useEffect(() => {
-    if (!open) return;
-    // A tick late, so React's development double mount does not push twice.
-    const push = setTimeout(() => window.history.pushState({ ...window.history.state, [ENTRY]: id }, ""), 0);
-    const onPop = () => {
-      if (!entryIs(id)) latest.current();
-    };
-    window.addEventListener("popstate", onPop);
-    return () => {
-      clearTimeout(push);
-      window.removeEventListener("popstate", onPop);
-      if (entryIs(id)) window.history.back();
-    };
-  }, [id, open]);
-}
-
-/** A screen left by a link with its sheet up keeps that sheet's entry, so coming Back to it would take a
- *  second press to leave. For a screen that mounts with nothing open: step off the entry. */
-export function useDropStaleEntry() {
-  useEffect(() => {
-    // A tick late, so React's development double mount does not go back twice.
-    const drop = setTimeout(() => {
-      if ((window.history.state as Record<string, unknown> | null)?.[ENTRY]) window.history.back();
-    }, 0);
-    return () => clearTimeout(drop);
-  }, []);
-}
 
 /** A sheet's head: the grabber, the name, the ✕, and the pull. `onPull` is told how far the finger has
  *  gone since it came down (down is positive), and `end` once, when it lifts. */
@@ -105,7 +69,6 @@ export function SheetHead({
 
 export function BottomSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const id = useId();
   const titleId = useId();
   const close = () => ref.current?.close();
 
@@ -113,7 +76,7 @@ export function BottomSheet({ title, onClose, children }: { title: string; onClo
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
-  useBackCloses(id, true, close);
+  useBackCloses(true, close, ref);
 
   const pull = (by: number, end: boolean) => {
     if (!ref.current) return;

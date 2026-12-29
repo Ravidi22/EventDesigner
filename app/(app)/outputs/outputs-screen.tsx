@@ -54,6 +54,7 @@ import { Segmented } from "@/components/segmented";
 import { SwitchRow } from "@/components/toggle";
 import { EndPanel, PanelGroups, PanelGroupsHeader, panelGroup as G } from "@/components/end-panel";
 import { SheetDock } from "@/components/panel-sheet";
+import { closeSheet } from "@/lib/ui/panel-sheets";
 import { CheckRow, CollapsedAction, DockAction, PanelFoot, PanelSkeleton } from "@/components/doc-shell";
 import { PackingList } from "./packing-list";
 import { LoadInSheet } from "./load-in-sheet";
@@ -118,6 +119,11 @@ export function OutputsScreen({
   // refuse crew whatever this screen shows.
   const money = useRoleCan("money");
   const [view, setView] = useState<View>(() => openingView(initialView, money));
+  /** Chosen in the list: on a phone the list is a sheet, and has done its work (the open document too). */
+  const chooseDoc = (id: View) => {
+    setView(id);
+    closeSheet();
+  };
   const [paper, setPaper] = useState<Paper>("A4");
   const [orient, setOrient] = useState<Orient>("auto");
   // The booklet in colour (the venue's lawn, pool, trees) or in black and white for a crew that gets
@@ -814,7 +820,7 @@ export function OutputsScreen({
             at `margin: 0`; named pages carry each drawing sheet's own orientation into the PDF. */}
         <style>{`@media print { @page { size: ${view === "quote" ? "A4 portrait" : `${paper} ${textOrient}`}; ${view === "map" || view === "quote" ? "margin: 0;" : ""} } @page sheet-portrait { size: ${paper} portrait; margin: 0; } @page sheet-landscape { size: ${paper} landscape; margin: 0; } }`}</style>
 
-        <DocRail docs={railDocs} active={view} onSelect={setView} forcedClosed={client ? leaveClient : undefined} />
+        <DocRail docs={railDocs} active={view} onSelect={chooseDoc} forcedClosed={client ? leaveClient : undefined} />
 
         <SheetStage pageSelector={view === "quote" ? "[data-quote-page]" : "article.sheet"} client={client} onClient={setClient} contentRef={sheetsRef} resetKey={view}>
           {workspaceFailed ? (
@@ -858,8 +864,7 @@ export function OutputsScreen({
             </>
           )}
         </EndPanel>
-        {/* A phone's: another document chosen puts the list away. */}
-        <SheetDock tabs={client ? [] : OUTPUTS_SHEETS} tool={view} trailing={parts?.foot.action && <DockAction action={parts.foot.action} wide={client} />} />
+        <SheetDock tabs={client ? [] : OUTPUTS_SHEETS} trailing={parts?.foot.action && <DockAction action={parts.foot.action} wide={client} />} />
       </div>
     );
   };
