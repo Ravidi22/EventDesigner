@@ -99,6 +99,8 @@ export function zoneSheets(doc: DesignDocumentContent, plan: EventPlan): ZoneShe
       // The middle of the run on its rail — on a wall, out on the bow of a curved one, not its chord.
       // No catalog here: a side rail on a hired thing that is not a stage goes by where that thing
       // stands, which is the zone it hangs in anyway.
+      // A star tent is on the sheet of the zone its centre is over, never its first arm's middle.
+      if (rail.type === "star") return rail.centre;
       const line = railLines(rail, railCtx)[0];
       if (line) return railMidpoint(line);
       if (rail.type === "side") return placementById.get(rail.featureId)?.position ?? null;

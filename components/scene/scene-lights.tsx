@@ -27,14 +27,17 @@ import {
   type DirectionalLight,
   DoubleSide,
   type HemisphereLight,
+  type Material,
   Mesh,
   MeshBasicMaterial,
+  NoToneMapping,
   type PointLight,
   Quaternion,
   Scene,
   ShaderMaterial,
   SphereGeometry,
   Vector3,
+  type WebGLRenderer,
 } from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { Bounds } from "@/lib/studio/geometry";
@@ -74,7 +77,28 @@ uniform float uClouds;
 uniform vec3 uCloudLit;
 uniform vec3 uCloudShade;
 uniform float uStars;
+uniform float uThroughGlass;
+uniform float uExposure;
 varying vec3 vDir;
+
+// The colour that three's NeutralToneMapping (r186 tonemapping_pars_fragment, at the exposure) turns
+// back into y: what the dome writes into the TRANSMISSION pass, so clear glass shows the sky as the
+// sky itself is shown (skyThroughGlass, below). The compression's inverse is capped, so a sun's disc
+// seen through glass stays a bright spot instead of a blot; its desaturation is left out (a few
+// per cent, and only above the compression's start).
+vec3 neutralInverse(vec3 y, float exposure) {
+  const float S = 0.76;
+  float peak = max(y.r, max(y.g, y.b));
+  if (peak > S) {
+    float d = 1.0 - S;
+    float np = min(peak, 0.97);
+    y *= (d * d / (1.0 - np) - d + S) / peak;
+  }
+  float m = max(0.0, min(y.r, min(y.g, y.b)));
+  float x = m < 0.04 ? sqrt(m / 6.25) : m + 0.04;
+  float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
+  return (y + offset) / max(exposure, 1e-4);
+}
 
 float hash12(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -150,6 +174,7 @@ void main() {
     }
   }
 
+  if (uThroughGlass > 0.5) col = neutralInverse(col, uExposure);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -176,12 +201,35 @@ function skyMaterial(): ShaderMaterial {
       uCloudLit: v3(),
       uCloudShade: v3(),
       uStars: { value: 0 },
+      uThroughGlass: { value: 0 },
+      uExposure: { value: 1 },
     },
     side: BackSide,
     depthWrite: false,
     fog: false,
     toneMapped: false,
   });
+}
+
+/**
+ * The live dome's draw, before it (Object3D.onBeforeRender): in three's TRANSMISSION pass (the only
+ * draw of the live dome with tone mapping off — three turns it off there so the room's opaque things
+ * are not tone-mapped twice) the dome writes the colour the glass's own tone mapping turns back into
+ * the sky's. The dome is drawn untone-mapped (`toneMapped: false`), so without it a physical glass
+ * showed the sky through it darker than the sky beside it: the studio's charcoal #2e2e34 came through
+ * as #11111c, and a clear wind guard against the sweep read as black glass (Decor 076–079, Ravid
+ * 2026-12-28: "why is the wind guard so dark? It should be glass"). Only a product's own room draws
+ * physical glass, so an event's room never runs the inverse. The dome baked into a sky environment is
+ * another mesh, so a bake is untouched. `skyDrawn` puts it back after the draw.
+ */
+function skyThroughGlass(renderer: WebGLRenderer, _scene: unknown, _camera: unknown, _geometry: unknown, material: Material): void {
+  const m = material as ShaderMaterial;
+  m.uniforms.uThroughGlass.value = renderer.toneMapping === NoToneMapping && renderer.getRenderTarget() !== null ? 1 : 0;
+  m.uniforms.uExposure.value = renderer.toneMappingExposure;
+  m.uniformsNeedUpdate = true;
+}
+function skyDrawn(_renderer: WebGLRenderer, _scene: unknown, _camera: unknown, _geometry: unknown, material: Material): void {
+  (material as ShaderMaterial).uniforms.uThroughGlass.value = 0;
 }
 
 /** One mood's dome into the material, the disc where the light stands (`toLight`, world, unit). */
@@ -564,7 +612,7 @@ export function SceneLights({
       {/* Last of the opaque pass, on the far plane: only the pixels nothing else covered run the sky
           shader. noPick: a double-click focus (scene-camera.tsx) looks through it to the floor. */}
       {withSky && (
-        <mesh position={[cx, 0, cz]} frustumCulled={false} material={sky} userData={{ noPick: true }} renderOrder={1000}>
+        <mesh position={[cx, 0, cz]} frustumCulled={false} material={sky} userData={{ noPick: true }} renderOrder={1000} onBeforeRender={skyThroughGlass} onAfterRender={skyDrawn}>
           <sphereGeometry args={[SKY_RADIUS_M, 24, 12]} />
         </mesh>
       )}

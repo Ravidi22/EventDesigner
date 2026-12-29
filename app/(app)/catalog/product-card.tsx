@@ -2,7 +2,7 @@
 
 import { memo, useState } from "react";
 import { Copy, Globe, Layers, PackageCheck, Palette, Pencil, Ruler, Trash2 } from "lucide-react";
-import type { Product } from "@/lib/catalog/types";
+import { PRICE_UNIT_LABEL, type Product } from "@/lib/catalog/types";
 import { CATEGORY_BY_ID, LAYER_LABEL } from "@/lib/catalog/categories";
 import { formatDimensions, formatPrice } from "@/lib/catalog/format";
 import { flowerSummary } from "@/lib/catalog/flowers";
@@ -118,7 +118,7 @@ export const ProductCard = memo(function ProductCard({
         : product.composition && product.unitPrice != null
           ? "מחיר חבילה"
           : product.unitPrice != null
-            ? "ליחידה"
+            ? PRICE_UNIT_LABEL[product.priceUnit ?? "unit"]
             : null;
   // The open panel hangs past the bottom of the card, and the next card in the grid is later in the
   // DOM — so without lifting this one out of the flow the menu is painted underneath its neighbour.
@@ -302,7 +302,7 @@ export const ProductCard = memo(function ProductCard({
 
         {priced && (
           <div className="-mx-2 mt-3 flex items-baseline justify-between gap-1 border-t border-border px-4 pb-1 pt-2.5">
-            {priceNote && <span className="text-xs text-muted">{parts || product.composition ? priceNote : "מחיר ליחידה"}</span>}
+            {priceNote && <span className="text-xs text-muted">{product.composition ? priceNote : `מחיר ${priceNote}`}</span>}
             <span className="nums text-lg font-bold text-ink">{formatPrice(price)}</span>
           </div>
         )}

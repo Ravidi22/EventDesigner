@@ -66,7 +66,8 @@ export function HallSketchView({ sketch }: { sketch: HallSketch }) {
         onDisarm={NOOP}
         showTableNumbers
       />
-      <p className="nums pointer-events-none absolute start-3 top-3 rounded-md border border-border bg-surface px-3 py-1.5 text-xs text-ink-soft shadow-lifted">
+      {/* Below `md` it sits under the canvas's zoom bar: side by side they do not fit a phone (EVE-221). */}
+      <p className="nums pointer-events-none absolute start-3 top-16 md:top-3 rounded-md border border-border bg-surface px-3 py-1.5 text-xs text-ink-soft shadow-lifted">
         {tables} שולחנות · {seats} מקומות ישיבה
         {reserve && ` · ${reserve}`}
       </p>

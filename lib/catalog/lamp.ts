@@ -5,6 +5,7 @@
 // what differs. The 3D builds it (lib/scene/items.ts lampBody); the plan keeps the shade seen from
 // above.
 import type { MapAppearance } from "./types";
+import type { Grain } from "./finish";
 
 export type LampArms = "tree" | "side" | "arc";
 
@@ -132,7 +133,21 @@ export interface LampBand {
   /** Fraction 0..1 of shade height for band height. */
   h: number;
   colour: string;
+  /** The band's own cloth, drawn in the room only (lib/scene/types.ts ScenePattern): "linen" a woven
+   *  linen / burlap with its slubs and flecks, "floral" a small flower print on the band's colour (Sami
+   *  034 כריסטופר, Ravid SRV1 2026-12-27: "the correct material & pattern"). Absent = the plain band. */
+  pattern?: LampBandPattern;
 }
+
+export type LampBandPattern = "linen" | "floral";
+export const LAMP_BAND_PATTERNS: readonly LampBandPattern[] = ["linen", "floral"];
+
+/** A shade's own cloth, drawn in the room only (lib/scene/types.ts ClothPrintPattern — wave 1,
+ *  2026-12-28): "linen" a woven linen (Sami 067 קובייה קאנטרי: "the texture should be בד"), "crinkle"
+ *  fine vertical crinkle pleats (Sami 003 בייבי מסה), "velvet" a crushed velvet's pile (Sami 068 CABARET
+ *  אדום, wave 2). Absent = the plain shade. */
+export type LampCloth = "linen" | "crinkle" | "velvet";
+export const LAMP_CLOTHS: readonly LampCloth[] = ["linen", "crinkle", "velvet"];
 
 export interface LampPlinth {
   shape: "round" | "square" | "hex" | "claw";
@@ -191,8 +206,8 @@ export interface LampSpec {
   handles?: "loop" | "scroll" | "lug";
   /** Surface relief on a lamp base. */
   baseRelief?: "fluted" | "ribbed" | "hammered" | "cut" | "faceted" | "spiral";
-  /** Specialized shade wall style. */
-  shadeKind?: "pleated" | "origami" | "feathers" | "smocked" | "mesh" | "cane" | "vertical-slats";
+  /** Specialized shade wall style. `smocked-pleats`: vertical pleats pinched into V's (the ברברה table lamp, wave 2 2026-12-28). */
+  shadeKind?: "pleated" | "origami" | "feathers" | "smocked" | "smocked-pleats" | "mesh" | "cane" | "vertical-slats";
   /** Upgraded smooth tube S-scroll arms / crystal crown / empire perimeter candle arms. */
   armStyle?: "scroll" | "rococo" | "candle-ring" | "empire-arms";
   /** Open wire/bamboo cage construction style. */
@@ -207,6 +222,12 @@ export interface LampSpec {
   accentColour?: string;
   /** Solid closed diffuser disc at bottom of drum/accordion shade. */
   diffuser?: boolean;
+  /** The shade's own cloth (LampCloth), on a pendant's shade; absent = the plain shade. */
+  cloth?: LampCloth;
+  /** A WOODEN base drawn as solid timber with its grain (Sami 158 BIANCA, wave 2b 2026-12-28 — Ravid:
+   *  "the wood mark on the leg is missing"): the room only, read where the base is wood; absent = the
+   *  base as it was. */
+  baseGrain?: Grain;
 }
 
 export const LAMP_SIDES = [0, 4, 6, 8] as const;
@@ -266,7 +287,9 @@ export function lampSpecOf(appearance: Pick<MapAppearance, "lamp"> | undefined):
       const z = num(o.z, 0, 1);
       const bh = num(o.h, 0.005, 1);
       const col = hex(o.colour);
-      if (z !== undefined && bh !== undefined && col) bands.push({ z, h: bh, colour: col });
+      // A pattern only from the list (a row may arrive from the editor); anything else is dropped.
+      const pat = LAMP_BAND_PATTERNS.find((p) => p === o.pattern);
+      if (z !== undefined && bh !== undefined && col) bands.push({ z, h: bh, colour: col, ...(pat ? { pattern: pat } : {}) });
     }
     if (bands.length) out.bands = bands;
   }
@@ -311,7 +334,7 @@ export function lampSpecOf(appearance: Pick<MapAppearance, "lamp"> | undefined):
   }
   if (raw.handles === "loop" || raw.handles === "scroll" || raw.handles === "lug") out.handles = raw.handles;
   if (raw.baseRelief === "fluted" || raw.baseRelief === "ribbed" || raw.baseRelief === "hammered" || raw.baseRelief === "cut" || raw.baseRelief === "faceted" || raw.baseRelief === "spiral") out.baseRelief = raw.baseRelief;
-  if (raw.shadeKind === "pleated" || raw.shadeKind === "origami" || raw.shadeKind === "feathers" || raw.shadeKind === "smocked" || raw.shadeKind === "mesh" || raw.shadeKind === "cane" || raw.shadeKind === "vertical-slats") out.shadeKind = raw.shadeKind;
+  if (raw.shadeKind === "pleated" || raw.shadeKind === "origami" || raw.shadeKind === "feathers" || raw.shadeKind === "smocked" || raw.shadeKind === "smocked-pleats" || raw.shadeKind === "mesh" || raw.shadeKind === "cane" || raw.shadeKind === "vertical-slats") out.shadeKind = raw.shadeKind;
   if (raw.armStyle === "scroll" || raw.armStyle === "rococo" || raw.armStyle === "candle-ring" || raw.armStyle === "empire-arms") out.armStyle = raw.armStyle;
   if (raw.cageStyle === "vertical" || raw.cageStyle === "diamond" || raw.cageStyle === "hex" || raw.cageStyle === "flat-strap" || raw.cageStyle === "mesh") out.cageStyle = raw.cageStyle;
   if (raw.dense === true) out.dense = true;
@@ -326,6 +349,10 @@ export function lampSpecOf(appearance: Pick<MapAppearance, "lamp"> | undefined):
   const ac = hex(raw.accentColour);
   if (ac) out.accentColour = ac;
   if (raw.diffuser === true) out.diffuser = true;
+  // A cloth only from the list (a row may arrive from the editor); anything else is dropped.
+  const cloth = LAMP_CLOTHS.find((c) => c === raw.cloth);
+  if (cloth) out.cloth = cloth;
+  if (raw.baseGrain === "limed" || raw.baseGrain === "brushed" || raw.baseGrain === "washed" || raw.baseGrain === "tortoise" || raw.baseGrain === "figured") out.baseGrain = raw.baseGrain;
   return Object.keys(out).length ? out : undefined;
 }
 

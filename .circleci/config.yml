@@ -1,0 +1,188 @@
+# The same tests as .github/workflows/ci.yml, on CircleCI's free plan, for when the repository goes
+# private (EVE-219). GitHub Actions stays the required CI until then: keep the two files in step.
+#
+# The free plan is 30,000 credits a month. This machine (Arm, 2 CPUs, 8 GB, "gen2") is the cheapest one
+# with the memory the typecheck needs (about 2.5 GB): 6 credits a minute, so 5,000 minutes a month.
+# Time is what costs, so where ci.yml spreads work over jobs, this file saves minutes:
+#   - typecheck, lint and the self-checks share one job and one install;
+#   - typecheck and lint run side by side (each keeps one CPU busy);
+#   - every pull request is tested as merged with master (below), so a push to master runs only the
+#     tenant-isolation job, and master gets the whole set once a night. Two pull requests that are green
+#     alone can still break together: merge master in again before merging if it has moved.
+# A branch runs its OWN copy of this file, so after a change here merge master into the open branches.
+#
+# No secrets: nothing here reaches Neon, Vercel or R2. The build gets the same dummy values as ci.yml.
+version: 2.1
+
+executors:
+  node:
+    docker:
+      - image: cimg/node:24.24.0
+    resource_class: arm.medium.gen2
+    environment:
+      NEXT_TELEMETRY_DISABLED: 1
+
+commands:
+  prepare:
+    description: The branch as it will be once merged, and its packages
+    parameters:
+      postgres:
+        description: Also install the throwaway Postgres (scripts/local-postgres)
+        type: boolean
+        default: false
+    steps:
+      - checkout
+      # GitHub Actions tests a pull request merged with its base; CircleCI checks out the branch alone,
+      # which would miss two changes that break only together. A conflict fails here, by name.
+      - run:
+          name: Merge master into the branch
+          command: |
+            git fetch origin master
+            git -c user.name=ci -c user.email=ci@localhost merge --no-edit FETCH_HEAD
+      - restore_cache:
+          keys:
+            - npm-v1-{{ arch }}-{{ checksum "package-lock.json" }}-{{ checksum "scripts/local-postgres/package-lock.json" }}
+            - npm-v1-{{ arch }}-
+      - run: npm ci --no-audit --no-fund
+      # --ignore-scripts: the one install script there (the binaries' symlinks) is run by server.ts.
+      - when:
+          condition: << parameters.postgres >>
+          steps:
+            - run: npm ci --prefix scripts/local-postgres --ignore-scripts --no-audit --no-fund
+            - run:
+                name: Start Postgres and migrate
+                command: |
+                  npm run db:local -- --dir /tmp/postgres
+                  npm run db:migrate
+
+  postgres-log:
+    steps:
+      - run:
+          name: Postgres's log
+          when: on_fail
+          command: cat /tmp/postgres/server.log || true
+
+jobs:
+  static:
+    executor: node
+    steps:
+      - prepare
+      - run: npm audit --omit=dev --audit-level=high
+      - run:
+          name: Typecheck and lint
+          command: |
+            npm run lint > /tmp/lint.log 2>&1 &
+            lint=$!
+            failed=0
+            # tsc outgrows Node's default heap here (about 2 GB). Only tsc gets more: lint runs beside it
+            # and the machine has 8 GB.
+            NODE_OPTIONS=--max-old-space-size=4096 npm run typecheck || failed=1
+            wait "$lint" || failed=1
+            cat /tmp/lint.log
+            exit "$failed"
+      - run: npm run checks
+
+  build:
+    executor: node
+    environment:
+      DATABASE_URL: postgres://ci:ci@127.0.0.1:5432/ci
+      BETTER_AUTH_SECRET: ci-build-only-not-a-secret-0123456789abcdef
+      # next build's type check outgrows Node's default heap here (about 2 GB). The machine has 8 GB.
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - prepare
+      - run: npm run build
+      - run: npm run bundle:report -- --fail-on-checks
+
+  # What each script proves is written beside it in ci.yml.
+  isolation:
+    executor: node
+    environment:
+      DATABASE_URL: postgres://eve:eve@localhost:5432/eve
+    steps:
+      - prepare:
+          postgres: true
+      # Saved here only: this job downloads everything the others need, the Postgres binaries included.
+      - save_cache:
+          key: npm-v1-{{ arch }}-{{ checksum "package-lock.json" }}-{{ checksum "scripts/local-postgres/package-lock.json" }}
+          paths:
+            - ~/.npm
+      - run: npm run db:verify:isolation
+      - run: npm run db:verify:account
+      - run: npm run db:verify:billing
+      - run: npm run db:verify:crew-catalog
+      - run: npm run db:verify:shared-files
+      - run: npm run db:verify:settings
+      - run: npm run db:verify:signup
+      - run: npm run db:verify:two-step
+      - run: npm run db:verify:venue
+      - run: npm run db:verify:ai-connections
+      - run: npm run db:verify:read-only
+      - run: npm run db:verify:admin
+      - run: npm run db:verify:view-as
+      - run: npm run db:verify:onboarding
+      - postgres-log
+
+  e2e:
+    executor: node
+    environment:
+      DATABASE_URL: postgres://eve:eve@localhost:5432/eve
+      PLAYWRIGHT_BROWSERS_PATH: /home/circleci/.playwright
+      # As in build: e2e:build type checks too.
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - prepare:
+          postgres: true
+      - run: npm run e2e:build
+      # The browser belongs to one version of Playwright, so that version is the whole cache key.
+      - run: node -p "require('@playwright/test/package.json').version" > /tmp/playwright-version
+      - restore_cache:
+          keys:
+            - playwright-v1-{{ arch }}-{{ checksum "/tmp/playwright-version" }}
+      - run: npx playwright install --with-deps --only-shell chromium
+      - save_cache:
+          key: playwright-v1-{{ arch }}-{{ checksum "/tmp/playwright-version" }}
+          paths:
+            - /home/circleci/.playwright
+      # ci.yml's limit too: a hang must not eat the month's credits.
+      - run: timeout --kill-after=30s 15m npm run e2e
+      - run:
+          name: Keep the screens and traces
+          when: on_fail
+          command: |
+            mkdir -p /tmp/browser-tests
+            cp -r e2e/.results e2e/.report /tmp/browser-tests/ || true
+      - store_artifacts:
+          path: /tmp/browser-tests
+      - postgres-log
+
+workflows:
+  ci:
+    jobs:
+      - static: &pull-requests
+          filters:
+            branches:
+              ignore: master
+      - build: *pull-requests
+      - isolation: *pull-requests
+      - e2e: *pull-requests
+
+  master:
+    jobs:
+      - isolation:
+          filters:
+            branches:
+              only: master
+
+  nightly:
+    triggers:
+      - schedule:
+          cron: "20 1 * * *"
+          filters:
+            branches:
+              only: master
+    jobs:
+      - static
+      - build
+      - isolation
+      - e2e

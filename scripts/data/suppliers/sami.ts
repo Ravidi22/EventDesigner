@@ -216,11 +216,12 @@ const BALUSTER_DRUM = { profile: [[0.45, 0], [0.45, 0.03], [0.2, 0.08], [0.28, 0
  *  longer ask for a candle of their own; the recipe's height-filling candles are the default now). */
 const BAROQUE = { candles: { kind: "taper", armShape: "s", drops: "full" }, profile: BALUSTER };
 
-type AuditEntry = Partial<Classified> & { fields?: Record<string, number>; pieces?: PieceLooksDef; lamp?: Record<string, unknown>; candles?: Record<string, unknown>; glass?: Record<string, unknown>; arrangement?: Record<string, unknown> };
+type AuditEntry = Partial<Classified> & { /** A fabric shade's top over its bottom as the PHOTOGRAPH shows it, over the supplier's figures (shadeTaper). */ taper?: number; fields?: Record<string, number | string>; pieces?: PieceLooksDef; lamp?: Record<string, unknown>; candles?: Record<string, unknown>; glass?: Record<string, unknown>; arrangement?: Record<string, unknown> };
 const AUDIT: Record<number, AuditEntry> = {
   // A cube pergola (four posts and beams, dressed on site) — a pergola, open on top; as "אחר" it
-  // was a solid block 3 × 3 × 2.6 m the camera stood inside.
-  41807: { category: "pergolas", style: "none", layer: "floor", fields: { postMm: 100 } },
+  // was a solid block 3 × 3 × 2.6 m the camera stood inside. Its posts meet the beams in WHITE
+  // connectors (Ravid's SRV1 note, 2026-12-27 — lib/scene/floor-kinds.ts PERGOLA_CONNECTOR_FIELD).
+  41807: { category: "pergolas", style: "none", layer: "floor", fields: { postMm: 100, connectors: "#F4F2EE" } },
   // A tree of warm-white LEDs — a blossom tree in its warm white; as "אחר" a brown block 3.5 m high.
   15703: { category: "trees", style: "blossom", layer: "floor" },
   // (the crystal-studded balls 15713 / 15715 are in the hard pass below — turned in crystal)
@@ -463,6 +464,10 @@ const AUDIT: Record<number, AuditEntry> = {
 
 // Reusable turned-lamp profiles (tall slender base ~58% H, wide shallow shade ~36% H)
 const TALL_BALUSTER_EMPIRE: [number, number][] = [[0.44, 0], [0.44, 0.04], [0.22, 0.09], [0.28, 0.2], [0.14, 0.34], [0.22, 0.46], [0.12, 0.56], [0.1, 0.62], [1, 0.63], [0.64, 1]];
+/** The ברברה table lamp (16917), traced from its photo (wave 2 2026-12-28): r of the shade's bottom radius,
+ *  z of the height — a domed foot, a slender stem to a low bulb, two rings, an egg, a collar, a cup, the
+ *  brass neck; the empire shade from 0.57 up (its top 0.69 of its bottom). */
+const BARBARA_TABLE: [number, number][] = [[0.35, 0], [0.35, 0.02], [0.322, 0.031], [0.26, 0.048], [0.184, 0.07], [0.129, 0.092], [0.098, 0.114], [0.083, 0.142], [0.083, 0.186], [0.092, 0.23], [0.101, 0.269], [0.092, 0.291], [0.08, 0.3], [0.101, 0.31], [0.08, 0.32], [0.095, 0.33], [0.077, 0.34], [0.092, 0.363], [0.107, 0.396], [0.107, 0.424], [0.092, 0.452], [0.071, 0.474], [0.067, 0.487], [0.095, 0.498], [0.074, 0.509], [0.117, 0.523], [0.123, 0.534], [0.04, 0.538], [0.035, 0.57], [1, 0.57], [0.69, 1]];
 const TALL_BALUSTER_DRUM: [number, number][] = [[0.44, 0], [0.44, 0.04], [0.22, 0.09], [0.28, 0.2], [0.14, 0.34], [0.22, 0.46], [0.12, 0.56], [0.1, 0.62], [1, 0.63], [1, 1]];
 const TALL_BALUSTER_BELL: [number, number][] = [[0.44, 0], [0.44, 0.04], [0.2, 0.1], [0.24, 0.26], [0.14, 0.42], [0.2, 0.52], [0.1, 0.58], [1, 0.59], [0.76, 0.72], [0.54, 0.88], [0.4, 1]];
 const WIDE_JAR_COOLIE: [number, number][] = [[0.42, 0], [0.68, 0.12], [0.78, 0.32], [0.66, 0.5], [0.34, 0.58], [0.32, 0.64], [1, 0.66], [0.58, 1]];
@@ -568,14 +573,23 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   46239: { profile: [[0.14, 0], [0.14, 0.72], [1, 0.74], [1, 1]], lamp: { base: "tripod", glow: true }, pieces: { shade: { material: "velvet", colour: "#38302C" }, base: { material: "metal", colour: "#C9A24A" } } },
   15740: { profile: [[0.14, 0], [0.14, 0.72], [1, 0.74], [1, 1]], lamp: { base: "tripod", glow: true }, pieces: { shade: { material: "velvet", colour: "#F4F2EE" }, base: { material: "metal", colour: "#F4F2EE" } } },
   15733: { profile: [[0.14, 0], [0.14, 0.72], [1, 0.74], [1, 1]], lamp: { base: "tripod", glow: true }, pieces: { shade: { material: "velvet", colour: "#1F1F1F" }, base: { material: "metal", colour: "#303236" } } },
-  45499: { profile: CONE_COLUMN_EMPIRE, lamp: { plinth: { shape: "round", colour: "#C8A474" }, glow: true }, pieces: { base: { material: "wood", colour: "#C8A474" } } },
+  // Wave 2 2026-12-28 (Ravid: "the bottom and the body connection need to be sharper, not continuous"):
+  // the cone stands on its wooden disc with a STEP — the disc's flat top, then the column 0.6 of the
+  // disc's width straight up (the tiny segments keep the shading's corner sharp too); and no metal
+  // plinth under it, which the photo does not have — one wooden disc. Wave 2b ("the wood mark on the leg
+  // is missing"): the pine's grain drawn on the leg (LampSpec.baseGrain, solid timber, its bold figure).
+  45499: { profile: [[0.48, 0], [0.48, 0.04], [0.475, 0.04], [0.295, 0.04], [0.29, 0.041], [0.2, 0.58], [0.16, 0.62], [1, 0.64], [0.68, 1]], lamp: { glow: true, baseGrain: "figured" }, pieces: { base: { material: "wood", colour: "#C8A474" } } },
   15646: { profile: TALL_BALUSTER_EMPIRE, lamp: { pleats: true, baseRelief: "fluted", plinth: { shape: "round", colour: "#1F1F1F", wFrac: 1.18 }, glow: true }, pieces: { base: { material: "metal", colour: "#C9A24A" } } },
   15724: { profile: SLIM_COLUMN_EMPIRE, lamp: { glow: true } },
   15634: { profile: SLIM_COLUMN_EMPIRE, lamp: { pleats: true, plinth: { shape: "claw", colour: "#1F1F1F" }, glow: true } },
   46390: { profile: PILLAR_GLOBE_COL, pieces: { shade: { material: "glass-frosted", colour: "#F4F2EE" }, base: { material: "metal", colour: "#1F1F1F" } } },
   46389: { profile: PILLAR_GLOBE_COL, pieces: { shade: { material: "glass-frosted", colour: "#F4F2EE" }, base: { material: "ceramic", colour: "#F4F2EE" } } },
   16916: { profile: TALL_BALUSTER_EMPIRE, lamp: { shadeKind: "smocked", glow: true }, pieces: { base: { material: "ceramic", colour: "#F4F2EE" } } },
-  16917: { profile: TALL_BALUSTER_EMPIRE, lamp: { shadeKind: "smocked", glow: true }, pieces: { shade: { material: "velvet", colour: "#EFE2D4" }, base: { material: "ceramic", colour: "#F4F2EE" } } },
+  // ברברה table lamp — wave 2 2026-12-28 (Ravid: "the base and the lamp dosnt match the pattern - and the
+  // body is rude"): its own turned body traced from the photo (a domed foot, a slender stem swelling to a
+  // low bulb, two turned rings, an egg, a collar and a cup, the brass fitting) and its shade in SMOCKED
+  // pleats — vertical pleats pinched into V's — not the quilted diamonds.
+  16917: { profile: BARBARA_TABLE, lamp: { shadeKind: "smocked-pleats", neck: { colour: "#C9A24A" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#EFE2D4" }, base: { material: "ceramic", colour: "#F4F2EE" } } },
   16914: { profile: TALL_BALUSTER_DRUM, lamp: { trim: "#F4F2EE", glow: true }, pieces: { shade: { material: "velvet", colour: "#B8B6B2" }, base: { material: "ceramic", colour: "#F4F2EE" } } },
   16918: { profile: TALL_BALUSTER_EMPIRE, lamp: { ribs: { count: 26, colour: "#1F1F1F", widthMm: 8 }, trim: "#D0D5DC", glow: true }, pieces: { shade: { material: "velvet", colour: "#F4EFE6" }, base: { material: "ceramic", colour: "#F4F2EE" } } },
   16924: { profile: TALL_BALUSTER_EMPIRE, lamp: { sides: 4, pleats: true, plinth: { shape: "claw", colour: "#F4F2EE" }, glow: true }, pieces: { base: { material: "ceramic", colour: "#F4F2EE" } } },
@@ -653,7 +667,7 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   15567: { profile: SLIM_COLUMN_DRUM, lamp: { sides: 4, pleats: true, baseRelief: "spiral", plinth: { shape: "hex", colour: "#C9A24A" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#F4F0E8" }, base: { material: "metal", colour: "#C9A24A" } } },
   34976: { profile: [[0.3, 0], [0.1, 0.06], [0.08, 0.78], [1, 0.8], [0.92, 0.9], [0.62, 0.98], [0.22, 1]], lamp: { glow: true }, pieces: { shade: { material: "rattan", colour: "#C9A86A", open: true }, base: { material: "metal", colour: "#1F1F1F" } } },
   // ── CHANDELIERS & PENDANTS: ALL 60 BESPOKE FORMS ──────────────────────────────────────────────
-  45785: { lamp: { form: "barrel-vault", fringe: { lengthMm: 270, colour: "#7B4024" } } },
+  45785: { lamp: { form: "barrel-vault", fringe: { lengthMm: 270, colour: "#5A2A1C" } } },
   34968: { lamp: { form: "bamboo-canoe" } },
   15763: { lamp: { form: "rect-fabric-box" } },
   15678: { lamp: { form: "rect-fabric-box" } },
@@ -662,7 +676,6 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   46341: { lamp: { form: "rect-fabric-box", variant: "becelino" } },
   34969: { lamp: { form: "wood-birdcage" } },
   46347: { lamp: { form: "lotus-petals" } },
-  38267: { lamp: { form: "thai-scoop" } },
   38251: { lamp: { form: "cricket-whisk" } },
   34930: { lamp: { form: "jungle-cages" } },
   34905: { lamp: { form: "tube-forest" } },
@@ -685,7 +698,8 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   15774: { lamp: { form: "antler-chandelier" } },
   16895: { lamp: { form: "floating-candle" } },
   16691: { lamp: { form: "victorian-lantern" } },
-  16693: { lamp: { form: "victorian-lantern", variant: "trio" } },
+  // A STAR of three arms, not a straight bar (Ravid's W1 note, 2026-12-28): 90 wide and ~80 deep on the plan.
+  16693: { size: { widthCm: 90, depthCm: 80, heightCm: 70 }, lamp: { form: "victorian-lantern", variant: "trio" } },
   34906: { lamp: { form: "fairy-curtain" } },
   34953: { lamp: { form: "crystal-mini-pendant" } },
   34926: { lamp: { form: "flower-ceiling-chand" } },
@@ -739,9 +753,10 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   34958: { lamp: { form: "moroccan-pierced", variant: "lafita-bell" } },
   // Opal cascada, Holophane brasserie globes, Disco & Giant Mirror spheres, Crystal-studded ball
   46365: { lamp: { form: "opal-cascada" } },
-  15787: { lamp: { form: "brasserie-globe" } },
-  15790: { lamp: { form: "brasserie-globe", variant: "silver" } },
-  15788: { lamp: { form: "brasserie-globe", variant: "antique" } },
+  // Holophane glass reads frosted, as photographed (Ravid, 2026-12-26; glass-kinds-data R-8).
+  15787: { material: "glass-frosted", lamp: { form: "brasserie-globe" } },
+  15790: { material: "glass-frosted", lamp: { form: "brasserie-globe", variant: "silver" } },
+  15788: { material: "glass-frosted", lamp: { form: "brasserie-globe", variant: "antique" } },
   16901: { lamp: { form: "disco-ball" } },
   39679: { lamp: { form: "disco-ball", variant: "mirror-sphere", accentColour: "#C61C24" } },
   38083: { lamp: { form: "disco-ball", variant: "mirror-sphere", accentColour: "#D49E42" } },
@@ -752,12 +767,14 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   15786: { lamp: { form: "crystal-studded-ball" }, pieces: { frame: { material: "metal", colour: "#C6CBD1" } } },
   // Dior strap drum, Boho / Cabaret / Striped / Fringed fabric shades
   41804: { lamp: { form: "dior-strap-drum" } },
-  46196: { lamp: { form: "boho-shade", variant: "cabaret", accentColour: "#EDE3CF", ribs: { count: 8, colour: "#D8CEB8" }, fringe: { lengthMm: 170, colour: "#EDE3CF" } } },
-  46193: { lamp: { form: "boho-shade", variant: "cabaret", accentColour: "#9E1B24", ribs: { count: 8, colour: "#7A121A" }, fringe: { lengthMm: 170, colour: "#9E1B24" } } },
+  46196: { lamp: { form: "boho-shade", variant: "cabaret-open", accentColour: "#EDE3CF", ribs: { count: 8, colour: "#D8CEB8" }, fringe: { lengthMm: 170, colour: "#EDE3CF" } } },
+  // 068 and 056, wave 2 2026-12-28 (Ravid: "the texture and the waves cut at the bottom"): the hem cut in one
+  // wave a panel (068 velvet, 45 mm deep; 056 ten panels on the photo, 30 mm deep), real fringe hung from it.
+  46193: { lamp: { form: "boho-shade", variant: "cabaret", accentColour: "#9E1B24", ribs: { count: 8, colour: "#7A121A" }, scallop: { count: 8, depthMm: 45 }, cloth: "velvet", fringe: { lengthMm: 170, colour: "#9E1B24" } } },
   46195: { lamp: { form: "boho-shade", variant: "cabaret", accentColour: "#56683C", ribs: { count: 8, colour: "#D8C89C" }, fringe: { lengthMm: 170, colour: "#56683C" } } },
   46194: { lamp: { form: "boho-shade", variant: "cabaret", accentColour: "#24428A", ribs: { count: 8, colour: "#C8BCE0" }, fringe: { lengthMm: 170, colour: "#24428A" } } },
   46010: { size: { diameterCm: 110, heightCm: 100 }, lamp: { form: "boho-shade", variant: "bella-vista" } },
-  46339: { lamp: { form: "boho-shade", variant: "marina", accentColour: "#1C305C", ribs: { count: 12, colour: "#C9A24A" }, fringe: { lengthMm: 180, colour: "#F4EFE2" } } },
+  46339: { lamp: { form: "boho-shade", variant: "marina", accentColour: "#1C305C", ribs: { count: 10, colour: "#C9A24A" }, scallop: { count: 10, depthMm: 30 }, fringe: { lengthMm: 180, colour: "#F4EFE2" } } },
   46338: { lamp: { form: "boho-shade", variant: "soul", accentColour: "#D85E24", ribs: { count: 10, colour: "#C9A24A" }, fringe: { lengthMm: 210, colour: "#F4EFE2" } } },
   46327: { lamp: { form: "boho-shade", variant: "solis", accentColour: "#B43624", ribs: { count: 8, colour: "#8C2618" }, fringe: { lengthMm: 270, colour: "#D8A642" } } },
   46177: { size: { diameterCm: 50, heightCm: 80 }, lamp: { form: "boho-shade", variant: "safira" } },
@@ -821,8 +838,8 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   15773: { lamp: { form: "tassel-hoop" } },
   39892: { lamp: { form: "macrame-tiers", variant: "macrame" } },
   42699: { lamp: { form: "macrame-tiers", fringe: { lengthMm: 450, colour: "#EDE3CF" } } },
-  46342: { lamp: { form: "macrame-tiers", fringe: { lengthMm: 450, colour: "#D8C6A2" } } },
-  46345: { lamp: { form: "macrame-tiers", fringe: { lengthMm: 450, colour: "#F2ECE0" } } },
+  46342: { lamp: { form: "macrame-tiers", variant: "calma", fringe: { lengthMm: 450, colour: "#D8C6A2" } } },
+  46345: { lamp: { form: "macrame-tiers", variant: "calma", fringe: { lengthMm: 450, colour: "#F2ECE0" } } },
   46344: { lamp: { form: "wood-bead-isla" } },
   42690: { lamp: { form: "wood-bead-isla", variant: "3tier-dome" } },
   46191: { lamp: { form: "melted-glass" } },
@@ -832,8 +849,21 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   15791: { lamp: { form: "glass-chimney" } },
   15794: { lamp: { form: "glass-chimney", variant: "neo-2bulb" } },
   34946: { lamp: { form: "glass-chimney", variant: "hilton-rings" } },
-  17236: { lamp: { form: "glass-chimney", variant: "whisky-decanter" } },
-  34919: { lamp: { form: "glass-chimney", variant: "giant-bulb" } },
+  // Three bottles, one a shade (Ravid's W1 answer, 2026-12-28: option b — "those are 3 different shapes"),
+  // named as the row's look names them; the photograph's A (the טיפה, in its middle) first, so the row's
+  // old שקוף shade (s0) is the טיפה and keeps its id. The same clear crystal on all three. Their shapes:
+  // lib/scene/sami-pendants.ts WHISKY_BOTTLES.
+  17236: {
+    lamp: { form: "glass-chimney", variant: "whisky-decanter" },
+    shades: [
+      { name: "טיפה", swatch: "#EEF3F6" },
+      { name: "מרובע", swatch: "#EEF3F6" },
+      { name: "קנקן עגול", swatch: "#EEF3F6" },
+    ],
+  },
+  // COAL — wave 2 2026-12-28 (Ravid: "the shape is off"): its own smooth pear traced from the photo; MEGA
+  // (34918, approved) keeps the giant bulb it was approved in.
+  34919: { lamp: { form: "glass-chimney", variant: "coal-pear" } },
   34918: { lamp: { form: "glass-chimney", variant: "giant-bulb" } },
   15796: { lamp: { form: "glass-bell-tassel" } },
   15795: { lamp: { form: "glass-bell-tassel", variant: "plain-bell" } },
@@ -847,26 +877,33 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
 
   // ── STANDARD FABRIC SHADES: BANDS, STRIPES, RIBS, PLEATS, DIFFUSERS & WARM GLOW ──────────────
   15726: { profile: [[1, 0], [1, 1]], lamp: { pleats: true, pleatDepth: 11, diffuser: true, glow: true, accentColour: "#FAF6EE" } },
-  15683: { lamp: { pleats: true, pleatDepth: 5, bands: [{ z: 0, h: 0.13, colour: "#1F1F1F" }], glow: true, accentColour: "#F4E4CE" } },
-  16907: { lamp: { bands: [{ z: 0.22, h: 0.025, colour: "#FFFFFF" }, { z: 0.27, h: 0.025, colour: "#FFFFFF" }, { z: 0.32, h: 0.025, colour: "#FFFFFF" }], glow: true, accentColour: "#F2E2C8" } },
-  16908: { lamp: { bands: [{ z: 0.16, h: 0.025, colour: "#FFFFFF" }, { z: 0.22, h: 0.025, colour: "#FFFFFF" }], glow: true, accentColour: "#E8A662" } },
+  15683: { lamp: { pleats: true, pleatDepth: 5, bands: [{ z: 0, h: 0.13, colour: "#1F1F1F" }], glow: true, accentColour: "#F4E4CE", cloth: "crinkle" } },
+  // Ravid's W1 notes (2026-12-28): the grey shade has TWO white lines, not three, and its shape is a
+  // little off — the photograph's top is ~0.75 of its bottom (the supplier's 30/45 drew 0.67), the two
+  // thin lines close together a fifth of the way up; the LARGE one has THREE lines, not two.
+  16907: { taper: 0.75, lamp: { bands: [{ z: 0.18, h: 0.014, colour: "#FFFFFF" }, { z: 0.21, h: 0.014, colour: "#FFFFFF" }], glow: true, accentColour: "#F2E2C8" } },
+  16908: { lamp: { bands: [{ z: 0.15, h: 0.01, colour: "#FFFFFF" }, { z: 0.175, h: 0.01, colour: "#FFFFFF" }, { z: 0.2, h: 0.01, colour: "#FFFFFF" }], glow: true, accentColour: "#E8A662" } },
   15765: { lamp: { ribs: { count: 10, colour: "#DFD4C0" }, glow: true, accentColour: "#FAF0DC" } },
   15596: { lamp: { ribs: { count: 8, colour: "#DCD4C4" }, bands: [{ z: 0.08, h: 0.03, colour: "#E8DEC8" }], glow: true, accentColour: "#FAF2E2" } },
   15593: { lamp: { glow: true, accentColour: "#F4CFC2" } },
-  34983: { lamp: { bands: [{ z: 0.12, h: 0.045, colour: "#1F1F1F" }, { z: 0.97, h: 0.03, colour: "#1F1F1F" }], ribs: { count: 8, colour: "#DCD4C4" }, glow: true, accentColour: "#FAF2E2" } },
+  34983: { lamp: { bands: [{ z: 0.12, h: 0.045, colour: "#1F1F1F" }, { z: 0.97, h: 0.03, colour: "#1F1F1F" }], ribs: { count: 4, colour: "#DCD4C4" }, glow: true, accentColour: "#FAF2E2" } },
   15595: { profile: [[1, 0], [0.76, 0.28], [0.56, 0.62], [0.46, 1]], lamp: { ribs: { count: 8, colour: "#303034" }, glow: true } },
   34982: { lamp: { bands: [{ z: 0, h: 0.03, colour: "#2A2420" }], ribs: { count: 8, colour: "#DCD4C4" }, glow: true, accentColour: "#FAF3E4" } },
   15764: { lamp: { bands: [{ z: 0.07, h: 0.025, colour: "#B62028" }, { z: 0.12, h: 0.025, colour: "#B62028" }, { z: 0.88, h: 0.025, colour: "#B62028" }, { z: 0.93, h: 0.025, colour: "#B62028" }], glow: true, accentColour: "#FAF2E2" } },
   34980: { lamp: { bands: [{ z: 0, h: 0.04, colour: "#1F1F1F" }], glow: true, accentColour: "#F6E8D0" } },
-  15762: { size: { diameterCm: 60, heightCm: 160 }, lamp: { bands: [{ z: 0, h: 0.2, colour: "#1E2B48" }, { z: 0.2, h: 0.2, colour: "#F8F6F0" }, { z: 0.4, h: 0.25, colour: "#B8986E" }, { z: 0.65, h: 0.35, colour: "#DCC8A8" }], glow: true } },
+  15762: { size: { diameterCm: 60, heightCm: 160 }, lamp: { bands: [{ z: 0, h: 0.2, colour: "#25283A", pattern: "floral" }, { z: 0.2, h: 0.2, colour: "#F8F6F0" }, { z: 0.4, h: 0.25, colour: "#A8835C", pattern: "linen" }, { z: 0.65, h: 0.35, colour: "#B89270", pattern: "linen" }], glow: true } },
   16903: { lamp: { bands: [{ z: 0, h: 0.025, colour: "#1F1F1F" }, { z: 0.08, h: 0.025, colour: "#1F1F1F" }], glow: true, accentColour: "#FAF3E4" } },
+  // קובייה קאנטרי: the cube in its woven linen (wave 1 2026-12-28, Ravid: "the texture should be בד").
+  16904: { lamp: { cloth: "linen" } },
   15761: { lamp: { bands: [{ z: 0.02, h: 0.045, colour: "#1C2434" }], glow: true, accentColour: "#E8C49A" } },
   16915: { lamp: { pleats: true, pleatDepth: 7, glow: true, accentColour: "#D6A848" } },
   15685: { profile: [[1, 0], [0.96, 0.55], [0.78, 0.84], [0.38, 1]], lamp: { pleats: true, pleatDepth: 6, trim: "#C9A24A", fringe: { lengthMm: 35, colour: "#C9A24A" }, diffuser: true, glow: true, accentColour: "#F6E8CE" } },
   17636: { lamp: { bands: [{ z: 0.08, h: 0.07, colour: "#8C7A46" }, { z: 0.18, h: 0.03, colour: "#8C7A46" }, { z: 0.78, h: 0.03, colour: "#8C7A46" }, { z: 0.84, h: 0.07, colour: "#8C7A46" }], diffuser: true, glow: true, accentColour: "#FAF3E4" } },
-  16923: { lamp: { bands: [{ z: 0.02, h: 0.04, colour: "#6A4E32" }], glow: true, accentColour: "#F6EBD8" } },
+  16923: { lamp: { bands: [{ z: 0.02, h: 0.08, colour: "#6A4E32" }], glow: true, accentColour: "#F6EBD8" } },
   16911: { lamp: { bands: [{ z: 0, h: 0.12, colour: "#8C6238" }], glow: true } },
-  16912: { lamp: { trim: "#2A2420", glow: true } },
+  // 046, wave 2 2026-12-28 (Ravid: "you missed the lines pattern, and it is 3 rings and closed"): eight
+  // seams a drum, and the drums closed — stacked flush, a lit floor each, one dark rim at each foot.
+  16912: { lamp: { trim: "#2A2420", ribs: { count: 8, colour: "#2A2420" }, diffuser: true, noTail: true, glow: true } },
   15785: { lamp: { trim: "#2A2420", glow: true } },
 
   // ── CRYSTAL, EMPIRE, PRISM & ROCOCO CHANDELIERS ───────────────────────────────────────────────
@@ -970,7 +1007,7 @@ function productOf(c0: Classified): ProductDef {
   // the supplier's bottom diameter to its top one — never the glass pendant's closed cone (a pointed
   // hat) or its closed cylinder (the audit of 2026-11-25).
   const fabricShade = pendant && c.material === "velvet" && (c.profile === "cone" || c.profile === "cylinder");
-  const taper = fabricShade ? (c.profile === "cylinder" ? 1 : (shadeTaper(src, c.look) ?? 0.72)) : undefined;
+  const taper = fabricShade ? (c.profile === "cylinder" ? 1 : (ov?.taper ?? shadeTaper(src, c.look) ?? 0.72)) : undefined;
   const revolve = bare
     ? /צינור/.test(c.look)
       ? PENDANT_GLASS.tube

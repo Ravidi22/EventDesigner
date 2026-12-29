@@ -4,7 +4,7 @@ import { type RodRail } from "@/lib/studio/rail";
 import { fromLocalFrame } from "@/lib/studio/geometry";
 import { type StructureFeature, type VenueStructure } from "./structure";
 import { splitWall } from "./wall-split";
-import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainAtOf, curtainAtPatch, curtainEndPatch, curtainGapHeights, curtainGaps, HEADER_CLEAR_MM, curtainEnds, curtainEndT, curtainLengthMm, curtainLookPatch, curtainOf, curtainPatch, curtainPieces, curtainRail, DOOR_CLEAR_MM, newCurtain, newRailCurtain, syncCurtains } from "./curtain";
+import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainAtOf, curtainAtPatch, curtainEndPatch, curtainGapHeights, curtainGaps, HEADER_CLEAR_MM, curtainEnds, curtainEndT, curtainLengthMm, curtainLookPatch, curtainOf, curtainPatch, curtainPieces, curtainRail, curtainRailPatch, hiredInPlace, DOOR_CLEAR_MM, newCurtain, newRailCurtain, syncCurtains } from "./curtain";
 
 // ponytail: self-check. Run: npm run check:curtain
 const assert = (c: boolean, m: string) => {
@@ -204,4 +204,21 @@ const looked = curtainLookPatch(made!, { style: "sheer", dropMm: 2200 });
 assert(looked.curtain?.style === "sheer" && looked.curtain.dropMm === 2200 && looked.curtain.rail === made!.curtain?.rail, "a style and a drop are the curtain's own, its rail untouched");
 assert(curtainLookPatch({ curtain: looked.curtain }, { style: null, dropMm: null }).curtain?.style === undefined, "…and cleared again");
 assert(curtainPatch(s, { ...made!, id: "x", curtain: looked.curtain }, { from: 0.5 }).curtain?.style === "sheer", "re-laying the stretch keeps the look");
+
+// A curtain TIED on its rod keeps its tie through every edit of the rod (review of #200): each one
+// rewrites the rail, and the rewrite used to drop the tie without a word.
+{
+  const rod: RodRail = { type: "rod", points: [{ x: 1000, y: 3000 }, { x: 4000, y: 3000 }], heightMm: 2400 };
+  const hungOn = { ...newRailCurtain(s, rod)!, id: "r" } as StructureFeature;
+  const tied = { ...hungOn, ...curtainLookPatch(hungOn, { tie: { at: "both", heightMm: 1200, look: "rope" } }) } as StructureFeature;
+  const want = JSON.stringify({ at: "both", heightMm: 1200, look: "rope" });
+  const lower = curtainRailPatch(s, tied, { ...rod, heightMm: 2200 });
+  assert(JSON.stringify(lower.curtain?.tie) === want, "a rod's height typed: the tie stays");
+  const hired = hiredInPlace(tied);
+  assert(JSON.stringify(hired?.tie) === want && hired?.rail === tied.curtain?.rail, "a hired curtain in its place hangs on the same rod, tied the same");
+  const onWall = hiredInPlace(made!);
+  assert(onWall?.rail?.type === "wall" && !("side" in onWall.rail) && !onWall.tie, "…and on a wall, on the wall's own line");
+  const pulled = curtainEndPatch({ ...s, features: [tied] }, tied, "to", { x: 5000, y: 3000 });
+  assert(JSON.stringify(pulled?.curtain?.tie) === want, "a rod's end dragged: the tie stays");
+}
 console.log("venue curtains ok");
