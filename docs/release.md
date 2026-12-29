@@ -170,4 +170,4 @@ EVE-56 will automate part of this list. Until it does, run the whole list by han
 - **EVE-95: staging.** A Neon staging branch and a deployment that reads it. It fits in at the staging step in §1.
 - **EVE-164: a deploy guard** that would refuse a deploy while `drizzle/meta/_journal.json` is ahead of production. It is not decided yet. Until it exists, §1 is the only thing that keeps migrations ahead of the code.
 - **EVE-56** will automate part of the §3 smoke test.
-- **The `BACKUP_` secrets (EVE-13)** would turn the nightly dump on. They are repository secrets, added only once the repository is private: `docs/runbooks/restore.md`, "The job's credentials" (EVE-181). Until they are set, the §1 step 2 dump is the only one there is.
+- **The `BACKUP_` secrets (EVE-13)** would turn the nightly dump on. They are repository secrets, added only once EVE-181's `backup.yml` is on master: `docs/runbooks/restore.md`, "The job's credentials" (EVE-181). Until they are set, the §1 step 2 dump is the only one there is.

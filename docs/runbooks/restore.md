@@ -6,7 +6,7 @@ Written for whoever operates Eve on the day something was deleted or broken. Rea
 
 ⚠ **Not yet, as of 2026-12-29.** The five `BACKUP_` secrets are missing, so each nightly run backs nothing up. It still shows green, with the warning "production was NOT backed up" in its log and its summary, and the bucket holds no dump. Until the secrets are set, the copies that exist are the dump taken by hand before a migration (`docs/release.md` §1 step 2) and Neon's own restore. Everything below describes the job once it runs. Once the secrets are in and the repository variable `BACKUP_REQUIRED` is `true`, a run that finds a secret missing fails instead.
 
-Who hears about a failed run: GitHub emails a failed *scheduled* run to the user who last changed the workflow's `cron:` line (Ravid, since EVE-13), or who last re-enabled the schedule, and only if that account has Actions email notifications on (GitHub → Settings → Notifications → Actions). A failed "Run workflow" goes to whoever started it. Nobody else is told. While the repository is public, GitHub also turns a schedule off after 60 days with no activity in it; Actions → Backup then offers to turn it back on. Once it is private on GitHub Free, all workflows together have 2,000 Actions minutes a month: when they run out, GitHub starts no job until the next month, and there is no backup. Settings → Billing shows what is left.
+Who hears about a failed run: GitHub emails a failed *scheduled* run to the user who last changed the workflow's `cron:` line (Ravid, since EVE-13), or who last re-enabled the schedule, and only if that account has Actions email notifications on (GitHub → Settings → Notifications → Actions). A failed "Run workflow" goes to whoever started it. Nobody else is told. While the repository is public, GitHub also turns a schedule off after 60 days with no activity in it; Actions → Backup then offers to turn it back on. Once it is private on GitHub Free, all workflows together have about 2,000 Actions minutes a month: when they run out, GitHub starts no job until the next month, and there is no backup. Settings → Billing shows what is left.
 
 Every night `.github/workflows/backup.yml` does three things:
 
@@ -54,6 +54,11 @@ When a run fails, its log names the step that failed and says nothing else. The 
    ```
 
 6. To switch production to it: in Vercel, set `DATABASE_URL` to `eve_restore`'s **pooled** address and redeploy. Keep the damaged database until you are sure; rename it rather than deleting it.
+7. Point everything else at it, or the nightly job goes on backing up the damaged database and the next migration runs on it:
+   - In `.env.local`, set `PROD_DIRECT_URL` to `eve_restore`'s **direct** address: it is the one `npm run db:migrate:prod` uses. Set `PROD_DATABASE_URL` to the pooled one. Then `npm run db:migrate:prod -- --status` should say it is up to date.
+   - Give the backup's reader its rights again: in Neon's SQL Editor, with the database `eve_restore` selected, run the grants from "The database: a role that may only read" below. The restore leaves rights out (`--no-privileges`), and grants belong to one database. The role itself is still there, so skip `CREATE ROLE`. If it was given `pg_read_all_data`, that still holds and there is nothing to run.
+   - On GitHub, update the secret `BACKUP_DATABASE_URL`: the same role and password, with the new database's name.
+   - Run Backup once (Actions → Backup → Run workflow, on `master`) and see that it is green.
 
 ## Bring back one thing, not everything
 
@@ -73,11 +78,24 @@ The nightly check proves the dump restores into a plain Postgres. It does not pr
 
 Each of these is set up once, and redone the same way to rotate a credential. Each credential may do only what the job does (EVE-181).
 
-The order matters: make the repository private first (GitHub → Settings → General → Danger Zone → Change visibility). Then make the two credentials, set the bucket's rules, and add the secrets under Settings → Secrets and variables → Actions → **Secrets** → New repository secret. Their names are at the top of `.github/workflows/backup.yml`.
+The order matters:
+
+1. **The `backup.yml` of EVE-181 is on `master` first.** The one before it prints production's row counts in the log.
+2. Make the two credentials and set the bucket's rules, below.
+3. Add the secrets: GitHub → Settings → Secrets and variables → Actions → **Secrets** → New repository secret. Their names are at the top of `.github/workflows/backup.yml`.
+
+The repository may still be public at step 3 (Ravid, 2026-12-29: it stays public until the move to Cloudflare hosting is finished). A pull request from a fork gets no secrets, and a production run prints only the dump's file name, how many tables and migrations there are, and that the checks passed. The same people have write access either way.
+
+⚠ **From the moment the secrets exist:**
+- Start Backup only from `master`. An older branch still holds the old file, and "Run workflow" on it would print production's row counts in a public log.
+- Never press "Re-run" on a Backup run from before the merge: a re-run uses that run's old file with today's secrets.
+- Tell everybody who has write access.
+
+**The day the repository goes private,** CI must leave GitHub Actions the same day. A CI run costs about 15 billed minutes, and a private repository on GitHub Free has about 2,000 a month for everything ($12 of use). Once they are gone, no job starts, this one included.
 
 ### Who can read these secrets
 
-They are repository secrets. A private repository on GitHub Free has nothing stronger: environments, branch protection and rulesets need a paid plan. So:
+They are repository secrets. Once the repository is private on GitHub Free there is nothing stronger: environments, branch protection and rulesets need a paid plan there. So:
 
 - **Anyone with write access can read them**, from any branch, without a review: a branch runs its own copy of the workflows, and a workflow can send a secret anywhere. On a repository owned by a personal account, every collaborator has write access. So does any token or app that was given it. The repository has two collaborators.
 - `backup.yml` uses the secrets only in a scheduled or manual run on `master`, and never in a pull request. That prevents accidents. It does not stop a person who writes another workflow.
@@ -153,4 +171,4 @@ Set these under R2 → the backup bucket → Settings → Object lifecycle rules
 - `monthly/`: delete after **400 days**.
 - `failed/`: delete after **14 days**. Those files can quote client rows, and two weeks is enough to read them.
 
-Optional: if the account offers R2 bucket locks, a 30-day lock on `db/` stops a leaked token from deleting the recent dumps. It is worth more now that a collaborator can read the token. Do not lock `monthly/`, because every night overwrites it.
+Optional: if the account offers R2 bucket locks, a 30-day lock on `db/` stops a leaked token from deleting the recent dumps. It matters because every collaborator can read the token. Do not lock `monthly/`, because every night overwrites it.

@@ -22,10 +22,10 @@
 # so what a pull request rehearses is what the night runs.
 #
 # What this file CANNOT do: keep the secrets from a collaborator. They are repository secrets, because
-# a private repository on GitHub Free has no environments, branch protection or rulesets. A branch runs
-# its own copy of the workflows, so whoever can push one (a collaborator, or a token or app with write
-# access) can read every repository secret with a workflow of their own, unreviewed. The conditions
-# below bind only the copy on master. So each credential may do only what the job does, and whoever
+# the repository will go private on GitHub Free, which has no environments, branch protection or
+# rulesets there. A branch runs its own copy of the workflows, so whoever can push one (a
+# collaborator, or a token or app with write access) can read every repository secret with a workflow
+# of their own, unreviewed. The conditions below bind only the copy on master. So each credential may do only what the job does, and whoever
 # has write access is trusted with production's data. docs/runbooks/restore.md, "Who can read these
 # secrets".
 #
@@ -38,9 +38,10 @@
 # failed/ in the private backup bucket (the last step), and the log gets a fixed line. A rehearsal
 # prints everything: its database is empty.
 #
-# Repository secrets (Settings → Secrets and variables → Actions → "Secrets"). Make the repository
-# private FIRST, then add them. docs/runbooks/restore.md, "The job's credentials", makes both
-# credentials:
+# Repository secrets (Settings → Secrets and variables → Actions → "Secrets"). Add them only once THIS
+# file is on master, and from then on start the backup only from master and never re-run a run from
+# before it: the file it replaced prints production's row counts, and a re-run uses the old file with
+# today's secrets. docs/runbooks/restore.md, "The job's credentials", makes both credentials:
 #   BACKUP_DATABASE_URL          production's DIRECT Neon address (not the -pooler host), as a role
 #                                made in SQL that may only READ: never the owner role, and never a
 #                                role made in Neon's console (those join neon_superuser)
@@ -399,8 +400,9 @@ jobs:
           aws s3 cp "$FILE" "s3://${R2_BUCKET}/db/${FILE}" --endpoint-url "$ENDPOINT" --only-show-errors
           aws s3 cp "${FILE}.counts.json" "s3://${R2_BUCKET}/db/${FILE}.counts.json" --endpoint-url "$ENDPOINT" --only-show-errors
           # Read it back: an upload that "succeeded" into the wrong place is the failure this catches.
-          # Its exit code is the check; its line (the size) stays out of the log.
-          aws s3 ls "s3://${R2_BUCKET}/db/${FILE}" --endpoint-url "$ENDPOINT" >/dev/null \
+          # By its exact key: `aws s3 ls` matches a prefix, so the counts file alone would pass. The exit
+          # code is the check; the answer (the size) stays out of the log.
+          aws s3api head-object --bucket "$R2_BUCKET" --key "db/${FILE}" --endpoint-url "$ENDPOINT" >/dev/null \
             || { echo "::error title=Backup::The dump is not where it was just written (db/${FILE})."; exit 1; }
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "Stored as \`db/${FILE}\` in the backup bucket, with its row counts beside it (\`.counts.json\`)." >> "$GITHUB_STEP_SUMMARY"
@@ -426,7 +428,12 @@ jobs:
           exec 2>>"$RUNNER_TEMP/failed/photos.log"
           trap '[ $? -eq 0 ] || echo "::error title=Backup::The photo copy failed. Its messages name the photos of each business, so they are kept out of this log: see failed/ in the backup bucket."' EXIT
           ENDPOINT="https://${R2_ACCOUNT_ID}.${R2_JURISDICTION:+${R2_JURISDICTION}.}r2.cloudflarestorage.com"
-          aws s3 sync "s3://${MEDIA_BUCKET}" "s3://${R2_BUCKET}/media" --endpoint-url "$ENDPOINT" --only-show-errors >>"$RUNNER_TEMP/failed/photos.log"
+          # R2 has no object tags, and aws asks for them when it copies a file in parts (from 8 MB; a photo
+          # may be 25). So every photo is copied in one request, and --metadata-directive COPY keeps its
+          # type. NOT --copy-props: it puts a tagging header on every small copy, which R2 refuses.
+          export AWS_CONFIG_FILE="$RUNNER_TEMP/aws-config"
+          printf '[default]\ns3 =\n  multipart_threshold = 4GB\n' > "$AWS_CONFIG_FILE"
+          aws s3 sync "s3://${MEDIA_BUCKET}" "s3://${R2_BUCKET}/media" --metadata-directive COPY --endpoint-url "$ENDPOINT" --only-show-errors >>"$RUNNER_TEMP/failed/photos.log"
           # Read back as before (a copy with nothing in it fails here); the count stays out of the summary.
           aws s3 ls "s3://${R2_BUCKET}/media/" --recursive --endpoint-url "$ENDPOINT" >/dev/null
           echo "" >> "$GITHUB_STEP_SUMMARY"
@@ -452,7 +459,7 @@ jobs:
           # As in Keep the dump, aws's own messages name only these keys and the masked bucket.
           if ! { aws s3 cp "$FILE" "s3://${R2_BUCKET}/${MONTHLY}" --endpoint-url "$ENDPOINT" --only-show-errors \
               && aws s3 cp "${FILE}.counts.json" "s3://${R2_BUCKET}/${MONTHLY}.counts.json" --endpoint-url "$ENDPOINT" --only-show-errors \
-              && aws s3 ls "s3://${R2_BUCKET}/${MONTHLY}" --endpoint-url "$ENDPOINT" >/dev/null; }; then
+              && aws s3api head-object --bucket "$R2_BUCKET" --key "$MONTHLY" --endpoint-url "$ENDPOINT" >/dev/null; }; then
             echo "::error title=Backup::Tonight's dump is stored (db/${FILE}), but this month's copy (${MONTHLY}) failed."
             echo "" >> "$GITHUB_STEP_SUMMARY"
             echo "⚠ Tonight's dump is stored, but this month's copy (\`${MONTHLY}\`) failed." >> "$GITHUB_STEP_SUMMARY"

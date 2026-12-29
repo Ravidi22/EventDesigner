@@ -59,7 +59,7 @@ Prove it: take a key the bucket showed in step 4 or 5 and open `<public address>
 `.github/workflows/backup.yml` copies only the photo bucket. Once the `BACKUP_` secrets exist, the private bucket needs its own line, or signatures are in no backup. Beside the existing `aws s3 sync "s3://${MEDIA_BUCKET}" …`:
 
 ```
-aws s3 sync "s3://${PRIVATE_BUCKET}" "s3://${R2_BUCKET}/media" --endpoint-url "$ENDPOINT" --only-show-errors >>"$RUNNER_TEMP/failed/photos.log"
+aws s3 sync "s3://${PRIVATE_BUCKET}" "s3://${R2_BUCKET}/media" --metadata-directive COPY --endpoint-url "$ENDPOINT" --only-show-errors >>"$RUNNER_TEMP/failed/photos.log"
 ```
 
-with `PRIVATE_BUCKET` in that step's `env`, from a repository secret (a variable is printed unmasked), and the backup token allowed to read `eve-private`. The keys never clash, so the same `media/` folder serves a restore.
+with `PRIVATE_BUCKET` in that step's `env`, from a repository secret (a variable is printed unmasked), and the backup token allowed to read `eve-private`. Put it after the existing line, in the same step: that step's `AWS_CONFIG_FILE` makes each copy one request, which R2 needs. The keys never clash, so the same `media/` folder serves a restore.
