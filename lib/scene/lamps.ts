@@ -1254,7 +1254,9 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         // equal LENS-shaped stone discs (0.44 R) stacked edge to edge up to 0.53 h — each bevelled above and
         // below to a thin rim, so deep V grooves part them at the core — a brass flange on the top disc, the
         // brass stem and its cup up into the drum (0.63 h to the top). Dark charcoal stone with a rough grain.
-        const stoneM: MaterialRef = { colour: "#2c2c2e", kind: "matte", texture: "gravel" };
+        // ALTERNATIVE (Ravid picks): the discs matte black too, the other reading of his W2 round 2 "keep the
+        // base black" — the whole stone base, not only the plinth. Their upper bevels still take the bulb's light.
+        const stoneM: MaterialRef = { colour: "#0b0b0c", kind: "matte" };
         const shZ = h * 0.633;
         const plinthH = h * 0.087;
         const stackTop = h * 0.527;
