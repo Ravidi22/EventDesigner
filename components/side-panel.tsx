@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ReactNode, type Ref } from "react";
+import { useId, type ReactNode } from "react";
 import { ChevronsLeft } from "lucide-react";
 
 /** A collapsible side panel: the floating card, the "liquid glass" puck that straddles its edge,
@@ -40,18 +40,10 @@ export function SidePanel({
   desktopOnly = false,
   scrolls = false,
   rail,
-  toggleRef,
-  floating = false,
   children,
 }: {
   collapsed: boolean;
   onToggle: () => void;
-  /** The puck, for a caller that hands focus back to it (the phone's rail closing on Escape). */
-  toggleRef?: Ref<HTMLButtonElement>;
-  /** Laid over what is beside it rather than in the row: `absolute` in place of `relative`. Never by
-   *  an `absolute` in `className` — two position utilities would be settled by stylesheet order (see
-   *  the `hidden`/`flex` note below). The caller places it (inset, z-index). */
-  floating?: boolean;
   /** The panel's name, for the toggle's label — "כיווץ {label}" / "הרחבת {label}". */
   label: string;
   /** Which of the panel's own edges the puck straddles. "end" for a panel everything else sits
@@ -87,9 +79,7 @@ export function SidePanel({
   return (
     <aside
       className={
-        "group/panel " +
-        (floating ? "absolute" : "relative") +
-        " flex flex-col rounded-lg bg-surface shadow-card transition-[width] duration-200 ease-fluid " +
+        "group/panel relative flex flex-col rounded-lg bg-surface shadow-card transition-[width] duration-200 ease-fluid " +
         className +
         " " +
         (collapsed ? collapsedClassName : expandedClassName)
@@ -99,7 +89,6 @@ export function SidePanel({
           it whenever the hover state wasn't active at that exact moment (no persistent hover on
           touch or trackpad), which reads as "the button doesn't work". */}
       <button
-        ref={toggleRef}
         type="button"
         onClick={onToggle}
         aria-label={collapsed ? `הרחבת ${label}` : `כיווץ ${label}`}
