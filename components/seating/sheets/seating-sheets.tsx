@@ -8,7 +8,7 @@ import { MIRROR_TRANSFORM } from "@/lib/design-document/mirror";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import type { DocTheme } from "@/lib/documents/theme";
 import type { EventPlan } from "@/lib/events/plan";
-import { SPECIAL_MEALS, SPECIAL_MEAL_LABEL } from "@/lib/hosting/types";
+import { SPECIAL_MEALS } from "@/lib/hosting/types";
 import { BLOCK, COLUMN_MM, ENTRANCE, entrancePages, PAGE, seatingPages, type BlockPart, type EntranceLine } from "@/lib/seating/pages";
 import { MEAL_MARK, mealsLine, type EntranceList, type SeatingSheet } from "@/lib/seating/sheets";
 import type { SeatingUnit } from "@/lib/seating/units";

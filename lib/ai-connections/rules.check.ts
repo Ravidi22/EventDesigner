@@ -54,6 +54,7 @@ assert(!!person({ organizationKind: "venue", role: "owner" }), "a venue's owner 
 assert(!!person({ organizationKind: null }), "…nor an account whose business kind is unknown");
 
 for (const scope of AI_SCOPES) assert(!!SCOPE_LINES[scope], `${scope} has its line on the approval page`);
+assert(/רשימות האורחים עם השמות/.test(SCOPE_LINES["events:read"]) && /אורחים/.test(SCOPE_LINES["events:write"]), "whoever approves an app is told it will read guests' names (EVE-213)");
 assert(!Object.hasOwn(SCOPE_LINES, "offline_access"), "offline_access is not a line a person reads");
 const asked = [...AI_SCOPES, "offline_access"];
 assert(scopeLinesFor(asked, "studio").length === AI_SCOPES.length, "a studio's page lists every scope asked");

@@ -60,8 +60,8 @@ export async function aiSectionShown(person: ConnectingPerson, beta: string | un
 export const SCOPE_LINES: Record<string, string> = {
   "catalog:read": "לקרוא את המוצרים, הקטגוריות והספקים שבקטלוג",
   "catalog:write": "ליצור ולערוך מוצרים וספקים",
-  "events:read": "לקרוא את האירועים, השרטוטים, רשימות הציוד, המתחמים והצעות המחיר",
-  "events:write": "ליצור ולערוך אירועים, לסדר ולעצב את השרטוט ולמלא טיוטת הצעת מחיר",
+  "events:read": "לקרוא את האירועים, השרטוטים, רשימות הציוד, המתחמים והצעות המחיר, וגם את רשימות האורחים עם השמות וההושבה",
+  "events:write": "ליצור ולערוך אירועים, לסדר ולעצב את השרטוט, למלא טיוטת הצעת מחיר, להוסיף אורחים ולשבץ אותם לשולחנות",
 };
 
 /** The event scopes — a studio's alone (round 2, D2): a supplier's page never lists them. */
