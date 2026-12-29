@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { CloseButton } from "./close-button";
 
 /** The app's side drawer: a floating `.drawer` <dialog> with a titled header and a body that
@@ -58,6 +58,7 @@ export function Drawer({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
     ref.current?.showModal();
@@ -70,6 +71,7 @@ export function Drawer({
     // top layer, where its height does not stretch to fill top+bottom offsets on its own.
     <dialog
       ref={ref}
+      aria-labelledby={titleId}
       // Its OWN close only. `close` does not bubble in the DOM, but React dispatches it up the fiber
       // tree, so a ConfirmDialog opened inside the drawer (the client-access card's "הסרת הגישה")
       // shut the whole drawer when it was answered — the appearance editor carried its own guard
@@ -102,19 +104,19 @@ export function Drawer({
           {subtitle ? (
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-2">
-                <h2 className="min-w-0 shrink truncate whitespace-nowrap text-base font-bold">{title}</h2>
+                <h2 id={titleId} className="min-w-0 shrink truncate whitespace-nowrap text-base font-bold">{title}</h2>
                 {titleAside}
               </div>
               <p className="nums truncate text-xs text-muted">{subtitle}</p>
             </div>
           ) : titleAside ? (
             <>
-              <h2 className="min-w-0 shrink truncate whitespace-nowrap text-base font-semibold">{title}</h2>
+              <h2 id={titleId} className="min-w-0 shrink truncate whitespace-nowrap text-base font-semibold">{title}</h2>
               {titleAside}
               <div className="flex-1" />
             </>
           ) : (
-            <h2 className="min-w-0 flex-1 truncate text-base font-semibold">{title}</h2>
+            <h2 id={titleId} className="min-w-0 flex-1 truncate text-base font-semibold">{title}</h2>
           )}
           {actions}
           <CloseButton

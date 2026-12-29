@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Calendar, ChevronRight } from "lucide-react";
 import { controlClassName, fieldLabelClassName } from "./control";
 import { IconButton } from "./icon-button";
@@ -81,6 +81,9 @@ export function DateField({
   const [focusDate, setFocusDate] = useState(() => selected ?? new Date());
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const ownId = useId();
+  const triggerId = id ?? ownId;
+  const labelId = `${triggerId}-label`;
   const cellRefs = useRef(new Map<string, HTMLButtonElement>());
   const today = new Date();
 
@@ -169,7 +172,7 @@ export function DateField({
   return (
     <div ref={rootRef} className={`relative ${wrapperClassName}`}>
       {label && (
-        <span className={fieldLabelClassName}>
+        <span id={labelId} className={fieldLabelClassName}>
           {label}
           {required && <span className="text-alert-ink"> *</span>}
         </span>
@@ -177,11 +180,13 @@ export function DateField({
       <button
         ref={triggerRef}
         type="button"
-        id={id}
+        id={triggerId}
         disabled={disabled}
         aria-haspopup="true"
         aria-expanded={open}
         aria-label={ariaLabel}
+        // The label and then the chosen day, which is the button's own text: "תאריך האירוע 7 בדצמבר 2026".
+        aria-labelledby={label && !ariaLabel ? `${labelId} ${triggerId}` : undefined}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={onTriggerKeyDown}
         className={`${controlClassName} flex w-full items-center gap-2 ps-3 pe-2.5 text-start disabled:cursor-not-allowed disabled:opacity-50 ${

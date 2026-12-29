@@ -10,13 +10,18 @@ import { EmptyState } from "@/components/empty-state";
 import { PAGE_GUTTER } from "@/components/page-gutter";
 import { TextField } from "@/components/text-field";
 import { StatusChip } from "../suppliers/order-status-chip";
+import { localDay, shortDay, shortRange } from "../suppliers/suppliers-bits";
 import { useResolved } from "@/components/use-resolved";
 import { useRoleCan } from "@/components/studio-role-context";
 import { usePref } from "@/components/use-pref";
 import { useMounted } from "@/lib/use-mounted";
 import { ORDER_ROW_FRAME, OrdersSkeletonRegion } from "./orders-pending";
 
-const day = (iso: string) => iso.slice(0, 10);
+/** The day an order arrived, with its year: an inbox keeps last year's orders too. */
+const sentDay = (instant: string) => `${shortDay(localDay(instant))}.${localDay(instant).slice(0, 4)}`;
+/** The days it is for: "7.12", or "3.12–2.1". */
+const windowDays = (from: string, to: string) => (from === to ? shortDay(from) : shortRange(from, to));
+
 const ANSWERS: { status: OrderStatus; label: string; variant: "primary" | "outline" | "danger" }[] = [
   { status: "confirmed", label: "אישור", variant: "primary" },
   { status: "partial", label: "אישור חלקי", variant: "outline" },
@@ -115,12 +120,8 @@ function OrdersBody({ initial, notice }: { initial: IncomingOrder[]; notice?: Re
             <li key={o.id} className={`${ORDER_ROW_FRAME} ${busy === o.id ? "opacity-60" : ""}`}>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <div className="w-[96px] shrink-0">
-                  <div className="nums text-sm font-bold text-ink" dir="ltr">
-                    {day(o.sentAt)}
-                  </div>
-                  <div className="nums text-[11px] text-muted" dir="ltr">
-                    {o.windowFrom} – {o.windowTo}
-                  </div>
+                  <div className="nums text-sm font-bold text-ink">{sentDay(o.sentAt)}</div>
+                  <div className="nums text-[11px] text-muted">{windowDays(o.windowFrom, o.windowTo)}</div>
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-bold text-ink">{o.studioName}</div>
