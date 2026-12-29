@@ -1,12 +1,15 @@
-# TRIAL: the same tests as .github/workflows/ci.yml, on CircleCI's free plan, to learn whether they fit
-# there once the repository is private. GitHub Actions stays the required CI until that is decided.
+# The same tests as .github/workflows/ci.yml, on CircleCI's free plan, for when the repository goes
+# private (EVE-219). GitHub Actions stays the required CI until then: keep the two files in step.
 #
 # The free plan is 30,000 credits a month. This machine (Arm, 2 CPUs, 8 GB, "gen2") is the cheapest one
 # with the memory the typecheck needs (about 2.5 GB): 6 credits a minute, so 5,000 minutes a month.
 # Time is what costs, so where ci.yml spreads work over jobs, this file saves minutes:
 #   - typecheck, lint and the self-checks share one job and one install;
 #   - typecheck and lint run side by side (each keeps one CPU busy);
-#   - nothing runs on master: every pull request is tested as merged with master, below.
+#   - every pull request is tested as merged with master (below), so a push to master runs only the
+#     tenant-isolation job, and master gets the whole set once a night. Two pull requests that are green
+#     alone can still break together: merge master in again before merging if it has moved.
+# A branch runs its OWN copy of this file, so after a change here merge master into the open branches.
 #
 # No secrets: nothing here reaches Neon, Vercel or R2. The build gets the same dummy values as ci.yml.
 version: 2.1
@@ -135,7 +138,8 @@ jobs:
           key: playwright-v1-{{ arch }}-{{ checksum "/tmp/playwright-version" }}
           paths:
             - /home/circleci/.playwright
-      - run: npm run e2e
+      # ci.yml's limit too: a hang must not eat the month's credits.
+      - run: timeout --kill-after=30s 15m npm run e2e
       - run:
           name: Keep the screens and traces
           when: on_fail
@@ -156,3 +160,23 @@ workflows:
       - build: *pull-requests
       - isolation: *pull-requests
       - e2e: *pull-requests
+
+  master:
+    jobs:
+      - isolation:
+          filters:
+            branches:
+              only: master
+
+  nightly:
+    triggers:
+      - schedule:
+          cron: "20 1 * * *"
+          filters:
+            branches:
+              only: master
+    jobs:
+      - static
+      - build
+      - isolation
+      - e2e
