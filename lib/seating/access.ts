@@ -16,6 +16,10 @@ import { eventClients, eventLinks, events } from "@/lib/db/schema";
 import { isUuid } from "./ids";
 import type { SeatingSide } from "./types";
 
+/** Every role at the linked hall reads the names, its crew too (spec §4.1): the people who seat the guests
+ *  at the door are the hall's crew. `false` here closes it to them, as the studio's own crew is (DECIDE 2). */
+const HALL_CREW_READS_NAMES: boolean = true;
+
 export const DENIED = "אין לך גישה לאירוע הזה";
 
 export interface SeatingActor {
@@ -55,7 +59,7 @@ export async function seatingActor(eventId: unknown): Promise<SeatingActor> {
       .where(and(eq(eventLinks.studioEventId, eventId), eq(eventLinks.venueOrgId, actor.organizationId), eq(events.organizationId, actor.organizationId), eq(eventLinks.state, "active")))
       .limit(1);
     if (!link?.studioOrgId || (await closureOf(link.studioOrgId))) throw new Error(DENIED);
-    return { side: "venue", eventId, organizationId: link.studioOrgId, userId: actor.userId, names: true, write: false, manage: false };
+    return { side: "venue", eventId, organizationId: link.studioOrgId, userId: actor.userId, names: HALL_CREW_READS_NAMES || actor.role !== "crew", write: false, manage: false };
   }
   if (actor.organizationKind !== "studio") throw new Error(DENIED);
   const [row] = await db()

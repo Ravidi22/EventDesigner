@@ -32,6 +32,16 @@ export async function writeList<T extends object>(actor: SeatingActor, work: (tx
     });
   } catch (err) {
     if (err instanceof Refused) return { error: err.message };
-    throw err;
+    throw withoutValues(err);
   }
+}
+
+/** ⚠ A failed query's error prints its PARAMETERS, and here those are guests' names: Next writes what an
+ *  action throws to the server's log. Only the database's own code goes on. */
+export function withoutValues(err: unknown): unknown {
+  const cause = err instanceof Error ? (err as { cause?: unknown }).cause : undefined;
+  const code = (cause as { code?: unknown } | undefined)?.code ?? (err as { code?: unknown } | null)?.code;
+  const query = err instanceof Error && (err.name === "DrizzleQueryError" || err.message.startsWith("Failed query"));
+  if (!query && typeof code !== "string") return err;
+  return new Error(`the guest list could not be written (${typeof code === "string" ? code : "no code"})`);
 }

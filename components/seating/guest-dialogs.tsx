@@ -210,7 +210,7 @@ export function SidesDialog({ labels, eventType, onSave, onClose }: { labels: re
 }
 
 /** Deleting the whole list: the number of guests is typed, so it is read first (DECIDE 10). */
-export function ClearDialog({ total, onClear, onClose }: { total: number; onClear: () => Promise<string | null>; onClose: () => void }) {
+export function ClearDialog({ total, locked, onClear, onClose }: { total: number; locked: boolean; onClear: () => Promise<string | null>; onClose: () => void }) {
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -244,7 +244,7 @@ export function ClearDialog({ total, onClear, onClose }: { total: number; onClea
         </>
       }
     >
-      <p className="text-sm leading-relaxed text-ink-soft">כל השמות, הקבוצות והשיבוץ לשולחנות יימחקו, גם אצל הסטודיו והלקוחות. אי אפשר לשחזר. השולחנות בסקיצה לא משתנים.</p>
+      <p className="text-sm leading-relaxed text-ink-soft">כל השמות, הקבוצות והשיבוץ לשולחנות יימחקו, גם אצל הסטודיו והלקוחות. אי אפשר לשחזר. השולחנות בסקיצה לא משתנים.{locked && " ההושבה גם תיפתח מהנעילה, והלקוחות יוכלו להתחיל רשימה חדשה."}</p>
       <TextField label={`לאישור, להקליד את מספר האורחים: ${total}`} value={typed} onChange={setTyped} className="w-32" autoComplete="off" />
     </SeatingDialog>
   );

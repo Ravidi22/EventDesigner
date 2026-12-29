@@ -8,7 +8,7 @@ import { Button } from "@/components/button";
 import { boxedControlClassName, controlClassName } from "@/components/control";
 import { ModalStatus } from "@/components/modal-frame";
 import { Select } from "@/components/select";
-import { previewRows, type PreviewRow } from "@/lib/seating/import-plan";
+import { importRows, previewRows, rowCount, type DraftRow, type PreviewRow } from "@/lib/seating/import-plan";
 import { CONTACTS_NOTE, parseGuestList, type ParseResult } from "@/lib/seating/parse";
 import { asksHowMany } from "@/lib/seating/sort";
 import { MAX_COUNT, MAX_GROUP_NAME, MAX_NAME, MAX_NOTE, sideName, type Guest, type GuestGroup } from "@/lib/seating/types";
@@ -21,12 +21,13 @@ const SHARED = "";
 
 interface Read {
   result: ParseResult;
-  rows: PreviewRow[];
+  rows: DraftRow[];
 }
 
-export function readPaste(text: string, guests: readonly Guest[]): Read {
+/** Each line gets the id it will be stored under HERE, so a press that is repeated adds nothing twice. */
+function readPaste(text: string): Read {
   const result = parseGuestList(text);
-  return { result, rows: previewRows(result.rows, guests) };
+  return { result, rows: result.rows.map((r) => ({ ...r, id: crypto.randomUUID() })) };
 }
 
 export function ImportDialog({
@@ -47,13 +48,15 @@ export function ImportDialog({
   onClose: () => void;
 }) {
   const [text, setText] = useState(initialText);
-  const [read, setRead] = useState<Read | null>(() => (initialText.trim() ? readPaste(initialText, guests) : null));
+  const [read, setRead] = useState<Read | null>(() => (initialText.trim() ? readPaste(initialText) : null));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const patch = useCallback((at: number, change: Partial<PreviewRow>) => setRead((r) => (r ? { ...r, rows: r.rows.map((row, i) => (i === at ? { ...row, ...change } : row)) } : r)), []);
-  const taken = useMemo(() => read?.rows.filter((r) => r.act !== "skip") ?? [], [read]);
-  const total = taken.reduce((n, r) => n + r.count, 0);
+  const patch = useCallback((at: number, change: Partial<DraftRow>) => setRead((r) => (r ? { ...r, rows: r.rows.map((row, i) => (i === at ? { ...row, ...change } : row)) } : r)), []);
+  const drafts = read?.rows;
+  const rows = useMemo(() => (drafts ? previewRows(drafts, guests) : []), [drafts, guests]);
+  const taken = useMemo(() => rows.filter((r) => r.act !== "skip"), [rows]);
+  const total = taken.reduce((n, r) => n + rowCount(r), 0);
   const nameless = taken.some((r) => !r.name.trim());
   // The sides on offer: the event's own two, and any the paste names.
   const sides = useMemo(() => {
@@ -65,9 +68,7 @@ export function ImportDialog({
   const submit = async () => {
     setBusy(true);
     setError(null);
-    const failed = await onImport(
-      taken.map((r) => ({ name: r.name, count: r.count, group: r.group?.trim() || null, side: r.side || null, meal: r.meal, note: r.note, update: r.act === "update" ? (r.existing ?? null) : null })),
-    );
+    const failed = await onImport(importRows(taken));
     if (failed) {
       setError(failed);
       setBusy(false);
@@ -84,7 +85,7 @@ export function ImportDialog({
         onClose={onClose}
         footer={
           <>
-            <Button size="sm" disabled={!text.trim()} onClick={() => setRead(readPaste(text, guests))}>
+            <Button size="sm" disabled={!text.trim()} onClick={() => setRead(readPaste(text))}>
               לבדיקת הרשימה
             </Button>
             {why && <ModalStatus tone="alert">{why}</ModalStatus>}
@@ -96,7 +97,7 @@ export function ImportDialog({
     );
   }
 
-  const { result, rows } = read;
+  const { result } = read;
   return (
     <SeatingDialog
       icon={ClipboardPaste}
@@ -122,17 +123,18 @@ export function ImportDialog({
           <option key={c} value={c} />
         ))}
       </datalist>
-      <div role="table" aria-label="הרשומות שזוהו" className="flex flex-col">
-        <div role="row" className="hidden grid-cols-[2.25rem_minmax(0,1.6fr)_4.5rem_minmax(0,1.1fr)_8.5rem_8.5rem_minmax(0,1fr)] gap-2 border-b border-border pb-2 text-xs font-semibold text-muted md:grid">
+      {/* A list of rows of fields, each field named by itself: the heads are for the eye alone. */}
+      <div className="flex flex-col">
+        <div aria-hidden className="hidden grid-cols-[2.25rem_minmax(0,1.6fr)_4.5rem_minmax(0,1.1fr)_8.5rem_8.5rem_minmax(0,1fr)] gap-2 border-b border-border pb-2 text-xs font-semibold text-muted md:grid">
           {["", "שם", "כמות", "קבוצה", "צד", "מנה", "הערה"].map((h, i) => (
-            <span key={i} role="columnheader">
-              {h}
-            </span>
+            <span key={i}>{h}</span>
           ))}
         </div>
+        <ul aria-label="הרשומות שזוהו" className="flex flex-col">
         {rows.map((row, i) => (
-          <Row key={i} at={i} row={row} sides={sides} onChange={patch} />
+          <Row key={row.id ?? i} at={i} row={row} sides={sides} onChange={patch} />
         ))}
+        </ul>
       </div>
       {result.skipped.length > 0 && (
         <section className="rounded-md bg-inset p-3 text-[13px]">
@@ -152,21 +154,23 @@ export function ImportDialog({
   );
 }
 
-const Row = memo(function Row({ at, row, sides, onChange }: { at: number; row: PreviewRow; sides: { value: string; label: string }[]; onChange: (at: number, change: Partial<PreviewRow>) => void }) {
+const Row = memo(function Row({ at, row, sides, onChange }: { at: number; row: PreviewRow; sides: { value: string; label: string }[]; onChange: (at: number, change: Partial<DraftRow>) => void }) {
   const off = row.act === "skip";
-  const set = (change: Partial<PreviewRow>) => onChange(at, change);
+  const set = (change: Partial<DraftRow>) => onChange(at, change);
+  // An update takes a category from its own line alone, so a heading's is not shown as if it did.
+  const stays = row.act === "update" && !row.placed;
+  const place = (change: Pick<DraftRow, "group"> | Pick<DraftRow, "side">) => set({ ...(stays ? { group: null, side: null } : {}), ...change, placed: true });
   return (
-    <div
-      role="row"
+    <li
       className={`grid grid-cols-[2.25rem_minmax(0,1fr)_4.5rem] items-center gap-2 border-b border-border py-2 [contain-intrinsic-size:auto_56px] [content-visibility:auto] has-[[aria-expanded=true]]:[content-visibility:visible] hover:[content-visibility:visible] focus-within:[content-visibility:visible] md:grid-cols-[2.25rem_minmax(0,1.6fr)_4.5rem_minmax(0,1.1fr)_8.5rem_8.5rem_minmax(0,1fr)] ${off ? "opacity-60" : ""}`}
     >
-      <Tick on={!off} label={`לייבא את ${row.name}`} onToggle={() => set({ act: off ? (row.existing ? "update" : "add") : "skip" })} />
+      <Tick on={!off} label={`לייבא את ${row.name}`} onToggle={() => set({ choice: !off ? "off" : row.existing ? "update" : undefined })} />
       <div className="flex min-w-0 flex-col gap-1">
         <input className={cell} dir="auto" aria-label="שם" maxLength={MAX_NAME} value={row.name} onChange={(e) => set({ name: e.target.value })} />
-        {(row.inferred || row.existing || row.twice || asksHowMany(row)) && (
+        {((row.inferred && row.act !== "update") || row.existing || row.twice || asksHowMany(row)) && (
           <span className="flex flex-wrap items-center gap-1.5">
-            {row.inferred && <Hint tone="plain">{`חושב: ${row.count}`}</Hint>}
-            {asksHowMany(row) && <Hint>כמה?</Hint>}
+            {row.inferred && row.act !== "update" && <Hint tone="plain">{`חושב: ${row.count}`}</Hint>}
+            {asksHowMany(row) && row.act !== "update" && <Hint>כמה?</Hint>}
             {row.twice && <Hint>כפול?</Hint>}
             {row.existing && (
               <span className="inline-flex items-center gap-1.5 text-xs text-ink-soft">
@@ -175,7 +179,7 @@ const Row = memo(function Row({ at, row, sides, onChange }: { at: number; row: P
                   aria-label={`מה לעשות עם ${row.name}`}
                   className="w-36"
                   value={row.act}
-                  onChange={(v) => set({ act: v as PreviewRow["act"] })}
+                  onChange={(v) => set({ choice: v === "update" ? "update" : v === "add" ? "again" : "off" })}
                   options={[
                     { value: "skip", label: "להשאיר" },
                     { value: "update", label: "עדכון" },
@@ -191,21 +195,21 @@ const Row = memo(function Row({ at, row, sides, onChange }: { at: number; row: P
         className={`${cell} nums text-center`}
         aria-label="כמות"
         inputMode="numeric"
-        value={row.count || ""}
+        value={rowCount(row) || ""}
         onChange={(e) => {
           const n = Number(e.target.value.replace(/\D/g, ""));
-          set({ count: Math.min(MAX_COUNT, n), inferred: undefined });
+          set({ count: Math.min(MAX_COUNT, n), inferred: undefined, counted: true });
         }}
         onBlur={() => row.count < 1 && set({ count: 1 })}
       />
       {/* On a phone the rest is a second block under the name, and a row that is not coming in has none. */}
       <div className={`gap-2 max-md:col-span-2 max-md:col-start-2 max-md:grid-cols-2 md:contents ${off ? "max-md:hidden" : "max-md:grid"}`}>
-        <input className={cell} dir={row.group ? "auto" : "rtl"} aria-label="קבוצה" placeholder="ללא קבוצה" list="seating-categories" maxLength={MAX_GROUP_NAME} value={row.group ?? ""} onChange={(e) => set({ group: e.target.value })} />
-        <Select aria-label="צד" className="w-full" value={row.side ?? SHARED} onChange={(v) => set({ side: v || null })} options={sides} />
+        <input className={cell} dir={row.group ? "auto" : "rtl"} aria-label="קבוצה" placeholder={stays ? "בלי שינוי" : "ללא קבוצה"} list="seating-categories" maxLength={MAX_GROUP_NAME} value={stays ? "" : (row.group ?? "")} onChange={(e) => place({ group: e.target.value })} />
+        <Select aria-label="צד" className="w-full" value={stays ? SHARED : (row.side ?? SHARED)} onChange={(v) => place({ side: v || null })} options={sides} />
         <MealSelect value={row.meal} onChange={(meal) => set({ meal })} />
         <input className={cell} dir={row.note ? "auto" : "rtl"} aria-label="הערה" placeholder="הערה" maxLength={MAX_NOTE} value={row.note} onChange={(e) => set({ note: e.target.value })} />
       </div>
-    </div>
+    </li>
   );
 });
 

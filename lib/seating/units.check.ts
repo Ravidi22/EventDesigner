@@ -3,7 +3,7 @@ import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design
 import type { BenchLookup } from "@/lib/design-document/bench";
 import { apply } from "@/lib/design-document/actions";
 import { fitParties, seatedByUnit, seatingTotals, seatingUnits, unitIndex, unitOf, withSeated } from "./units";
-import { assignGroups, assignSides, previewRows } from "./import-plan";
+import { assignGroups, assignSides, importRows, previewRows, rowCount } from "./import-plan";
 import type { ParsedParty } from "./parse";
 
 let n = 0;
@@ -61,7 +61,22 @@ eq(fitParties([G("a", null, 1), G("b", null, 1)], 10, 12).fit.length, 0, "severa
 
 // ── importing ──
 const P = (name: string, group: string | null = null, side: string | null = null): ParsedParty => ({ name, count: 1, group, side, meal: null, note: "", line: 1 });
-eq(previewRows([P("משפחת כהן"), P("דני"), P("דני"), P("רון")], [{ id: "x", name: "משפ׳ כהן" }]).map((r) => [r.act, r.existing ?? null, !!r.twice]), [["skip", "x", false], ["add", null, true], ["add", null, true], ["add", null, false]], "a name already on the list is unticked; one twice in the paste is marked");
+eq(previewRows([P("משפחת כהן"), P("דני"), P("דני"), P("רון")], [{ id: "x", name: "משפ׳ כהן", count: 5 }]).map((r) => [r.act, r.existing ?? null, !!r.twice]), [["skip", "x", false], ["add", null, true], ["add", null, true], ["add", null, false]], "a name already on the list is unticked; one twice in the paste is marked");
+{
+  const have = [{ id: "x", name: "דני כהן", count: 4 }];
+  const typo = P("דני כהן-לוי");
+  const other = P("רון");
+  const before = previewRows([typo, other], have);
+  const fixed = previewRows([{ ...typo, name: "דני כהן" }, other], have);
+  eq([before[0].act, fixed[0].act, fixed[0].existing], ["add", "skip", "x"], "a name corrected into one on the list is matched again");
+  eq(fixed[1] === before[1], true, "…and the row nobody touched keeps its object");
+  const update = previewRows([{ ...P("דני כהן", "תחת כותרת", "צד הכלה"), choice: "update" }], have);
+  eq([importRows(update)[0].count, importRows(update)[0].group, importRows(update)[0].side, rowCount(update[0])], [null, null, null, 4], "an update brings no count nobody wrote, and no heading's category");
+  const own = importRows(previewRows([{ ...P("דני כהן", "צבא"), count: 2, counted: true, placed: true, choice: "update" }], have))[0];
+  eq([own.count, own.group, own.update], [2, "צבא", "x"], "…and brings both when its own line says them");
+  eq(importRows(previewRows([{ ...P("דני כהן"), id: "n", choice: "again" }], have)).map((r) => [r.id, r.again, r.update]), [["n", true, null]], "another of the same name is asked for by name");
+  eq(previewRows([{ ...P("רון"), choice: "again" }], have)[0].act, "add", "a choice made for a match means nothing without one");
+}
 {
   const s = assignSides([], ["צד הכלה", null, "צד החתן", "צד הכלה", "צד שלישי"]);
   eq([s.labels, s.sideOf("צד הכלה"), s.sideOf("צד החתן"), s.sideOf("צד שלישי"), s.sideOf(null), s.lost], [["צד הכלה", "צד החתן"], 1, 2, null, null, ["צד שלישי"]], "sides fill the event's two; a third is said");

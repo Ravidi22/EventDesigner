@@ -12,6 +12,8 @@ import { Menu, type MenuItem } from "@/components/menu";
 import { Segmented } from "@/components/segmented";
 import { StatusChip } from "@/components/status-chip";
 import {
+  addGroup,
+  addGuest,
   applyGuestCount,
   clearGuestList,
   deleteGroup,
@@ -29,6 +31,8 @@ import {
   splitGuest,
   unlockSeating,
 } from "@/lib/seating/actions";
+import { dropContacts } from "@/lib/seating/contacts";
+import { CONTACTS_NOTE } from "@/lib/seating/parse";
 import { foldText } from "@/lib/seating/sort";
 import { fitParties, seatedByUnit, unitOf, unitsInOrder, type SeatingUnit } from "@/lib/seating/units";
 import { people, type Guest, type GuestGroup } from "@/lib/seating/types";
@@ -55,6 +59,8 @@ type Open =
   | { kind: "sides" }
   | { kind: "lock" }
   | { kind: "clear" };
+
+type GuestFacts = Pick<Guest, "name" | "count" | "groupId" | "meal" | "note">;
 
 const EMPTY: ReadonlySet<string> = new Set();
 const uid = () => crypto.randomUUID();
@@ -177,11 +183,21 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
     [unseat, list.groups, write, eventId, index, startDrag],
   );
 
-  const saveParty = (guest: Guest | null, facts: Pick<Guest, "name" | "count" | "groupId" | "meal" | "note">) => {
+  // What the server will store, so the screen never shows a number that was not kept.
+  const kept = (text: string) => {
+    const { text: out, found } = dropContacts(text);
+    if (found) setNotice(CONTACTS_NOTE);
+    return out;
+  };
+  const saveParty = (guest: Guest | null, typed: GuestFacts) => {
+    const facts = { ...typed, name: kept(typed.name), note: kept(typed.note) };
     const id = guest?.id ?? uid();
+    // Only what was changed: the rest may have been corrected on another screen since this one opened.
+    const change = guest ? (Object.fromEntries(Object.entries(facts).filter(([k, v]) => v !== guest[k as keyof GuestFacts])) as Partial<GuestFacts>) : null;
+    if (change && Object.keys(change).length === 0) return;
     void write(
-      (l) => (guest ? guestsOf(l, (g) => (g.id === id ? { ...g, ...facts } : g)) : { ...l, guests: [...l.guests, { id, seatAt: null, position: l.guests.length, ...facts }] }),
-      () => saveGuest(eventId, { id, ...facts }),
+      (l) => (guest ? guestsOf(l, (g) => (g.id === id ? { ...g, ...change } : g)) : { ...l, guests: [...l.guests, { id, seatAt: null, position: l.guests.length, ...facts }] }),
+      () => (change ? saveGuest(eventId, id, change) : addGuest(eventId, { id, ...facts })),
     );
   };
   const act = async (run: () => Promise<{ error: string } | object>, done?: string) => {
@@ -198,10 +214,12 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
       setBusy(false);
     }
   };
+  /** A fetch that fails here is the poll's to repeat: what was asked for did happen. */
+  const refetch = () => reload().catch(() => {});
   const setLock = (locked: boolean) =>
     void act(async () => {
       const answer = await (locked ? lockSeating(eventId) : unlockSeating(eventId));
-      await reload();
+      await refetch();
       return answer;
     });
   // An installed iPhone app shares the file, and only straight from a press: a sheet that came too late is
@@ -227,14 +245,16 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
           onImport={async (rows) => {
             try {
               const answer = await importGuests(eventId, rows);
+              await refetch();
               if ("error" in answer) return answer.error;
-              await reload();
               setPasted("");
-              const said = [answer.added ? `נוספו ${partiesText(answer.added)}` : "", answer.updated ? `עודכנו ${partiesText(answer.updated)}` : "", answer.sidesLost.length ? `לאירוע יש שני צדדים, ולכן ${answer.sidesLost.join(", ")} נכנסו כמשותף` : ""];
+              const said = [answer.added ? `נוספו ${partiesText(answer.added)}` : "", answer.updated ? `עודכנו ${partiesText(answer.updated)}` : "", answer.already ? `${partiesText(answer.already)} כבר ברשימה` : "", answer.sidesLost.length ? `לאירוע יש שני צדדים, ולכן ${answer.sidesLost.join(", ")} נכנסו כמשותף` : ""];
               setNotice(said.filter(Boolean).join(" · "));
               return null;
             } catch {
-              return "הרשימה לא נשמרה. כדאי לבדוק את החיבור ולנסות שוב";
+              // It may have landed all the same: the list says, and sending it again adds nothing twice.
+              await refetch();
+              return "לא ידוע אם הרשימה נשמרה. כדאי לבדוק את החיבור ולנסות שוב";
             }
           }}
         />
@@ -244,7 +264,8 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
         <SplitDialog
           guest={open.guest}
           onClose={close}
-          onSplit={(take, name) => {
+          onSplit={(take, typed) => {
+            const name = kept(typed);
             const { guest } = open;
             const id = uid();
             void write(
@@ -260,11 +281,13 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
           labels={list.sideLabels}
           taken={(name) => list.groups.some((g) => g.id !== open.group?.id && foldText(g.name) === foldText(name))}
           onClose={close}
-          onSave={(name, at) => {
-            const id = open.group?.id ?? uid();
+          onSave={(typed, at) => {
+            const { group } = open;
+            const name = kept(typed);
+            const id = group?.id ?? uid();
             void write(
               (l) => ({ ...l, groups: open.group ? l.groups.map((g) => (g.id === id ? { ...g, name, side: at } : g)) : [...l.groups, { id, name, side: at, position: l.groups.length }] }),
-              () => saveGroup(eventId, { id, name, side: at }),
+              () => (group ? saveGroup(eventId, id, { ...(name === group.name ? {} : { name }), ...(at === group.side ? {} : { side: at }) }) : addGroup(eventId, { id, name, side: at })),
             );
           }}
         />
@@ -281,15 +304,19 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
           }}
         />
       )}
-      {open?.kind === "sides" && <SidesDialog labels={list.sideLabels} eventType={event.eventType} onClose={close} onSave={(labels) => void write((l) => ({ ...l, sideLabels: labels }), () => setSideLabels(eventId, labels))} />}
+      {open?.kind === "sides" && <SidesDialog labels={list.sideLabels} eventType={event.eventType} onClose={close} onSave={(typed) => {
+        const labels = typed.map(kept);
+        void write((l) => ({ ...l, sideLabels: labels }), () => setSideLabels(eventId, labels));
+      }} />}
       {open?.kind === "clear" && (
         <ClearDialog
           total={totals.people}
+          locked={!!list.lockedAt}
           onClose={close}
           onClear={async () => {
             try {
               const answer = await clearGuestList(eventId, totals.people);
-              await reload();
+              await refetch();
               setSelected(EMPTY);
               return "error" in answer ? answer.error : null;
             } catch {
@@ -363,6 +390,14 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
       </IconButton>
     </p>
   );
+
+  if (s.closed) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-lg bg-surface px-5 py-10 shadow-card">
+        <EmptyState icon={Lock} title="אין יותר גישה לרשימה הזאת" body="ההרשאה לאירוע השתנתה. מי ששיתף אותו יכול לפתוח אותה שוב." />
+      </div>
+    );
+  }
 
   if (list.guests.length === 0 && list.groups.length === 0) {
     return (
