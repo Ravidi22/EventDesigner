@@ -206,8 +206,8 @@ export interface LampSpec {
   handles?: "loop" | "scroll" | "lug";
   /** Surface relief on a lamp base. */
   baseRelief?: "fluted" | "ribbed" | "hammered" | "cut" | "faceted" | "spiral";
-  /** Specialized shade wall style. */
-  shadeKind?: "pleated" | "origami" | "feathers" | "smocked" | "mesh" | "cane" | "vertical-slats";
+  /** Specialized shade wall style. `smocked-pleats`: vertical pleats pinched into V's (the ברברה table lamp, wave 2 2026-12-28). */
+  shadeKind?: "pleated" | "origami" | "feathers" | "smocked" | "smocked-pleats" | "mesh" | "cane" | "vertical-slats";
   /** Upgraded smooth tube S-scroll arms / crystal crown / empire perimeter candle arms. */
   armStyle?: "scroll" | "rococo" | "candle-ring" | "empire-arms";
   /** Open wire/bamboo cage construction style. */
@@ -334,7 +334,7 @@ export function lampSpecOf(appearance: Pick<MapAppearance, "lamp"> | undefined):
   }
   if (raw.handles === "loop" || raw.handles === "scroll" || raw.handles === "lug") out.handles = raw.handles;
   if (raw.baseRelief === "fluted" || raw.baseRelief === "ribbed" || raw.baseRelief === "hammered" || raw.baseRelief === "cut" || raw.baseRelief === "faceted" || raw.baseRelief === "spiral") out.baseRelief = raw.baseRelief;
-  if (raw.shadeKind === "pleated" || raw.shadeKind === "origami" || raw.shadeKind === "feathers" || raw.shadeKind === "smocked" || raw.shadeKind === "mesh" || raw.shadeKind === "cane" || raw.shadeKind === "vertical-slats") out.shadeKind = raw.shadeKind;
+  if (raw.shadeKind === "pleated" || raw.shadeKind === "origami" || raw.shadeKind === "feathers" || raw.shadeKind === "smocked" || raw.shadeKind === "smocked-pleats" || raw.shadeKind === "mesh" || raw.shadeKind === "cane" || raw.shadeKind === "vertical-slats") out.shadeKind = raw.shadeKind;
   if (raw.armStyle === "scroll" || raw.armStyle === "rococo" || raw.armStyle === "candle-ring" || raw.armStyle === "empire-arms") out.armStyle = raw.armStyle;
   if (raw.cageStyle === "vertical" || raw.cageStyle === "diamond" || raw.cageStyle === "hex" || raw.cageStyle === "flat-strap" || raw.cageStyle === "mesh") out.cageStyle = raw.cageStyle;
   if (raw.dense === true) out.dense = true;

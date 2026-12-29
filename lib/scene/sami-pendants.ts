@@ -222,31 +222,78 @@ function addVictorianHead(b: ItemBuild, cx: number, cy: number, z0: number, R: n
   b.parts.push(tagged("frame", lathe([{ r: R * 0.2, z: 0 }, { r: R * 0.14, z: finH * 0.5 }, { r: 3, z: finH }], vec3(cx, cy, roofZ + roofH), frameM, { segments: 12 })));
 }
 
-function addAntlerLimb(b: ItemBuild, origin: Vec3, yawDeg: number, pitchDeg: number, len: number, baseR: number, mat: MaterialRef) {
+/** A red-deer antler's proportions, as fractions of its main-beam length L (15774, wave 2 round 3
+ *  2026-12-29, Ravid: "take real measurements of real deer antlers"). Measured means of prime-age stags,
+ *  UCLM farm herd (Animals 2025, 15(9), 1303, Table 2): beam 86.3 cm, burr circumference 23.7 cm, lower
+ *  beam 14.5 cm, upper beam 13.9 cm, brow tine 29.2 cm, trez (third) tine 29.2 cm, 13.2 points a pair —
+ *  so about six an antler (brow, bez, trez, royal, surroyal and the beam's own tip). The bez, royal and
+ *  surroyal lengths and where each tine leaves the beam are not in that table: read from the red deer's
+ *  usual form (the bez just above the brow and shorter than it, the trez near mid-beam, two crown points
+ *  near the top). */
+const ANTLER = {
+  burrR: 23.7 / 86.3 / (2 * Math.PI),
+  lowR: 14.5 / 86.3 / (2 * Math.PI),
+  upR: 13.9 / 86.3 / (2 * Math.PI),
+  // [where on the beam (0 burr … 1 tip), length / L, how far it leans out along the beam]
+  tines: [
+    [0.06, 29.2 / 86.3, 0.42], // brow — measured
+    [0.13, 0.22, 0.3], // bez — shorter than the brow
+    [0.42, 29.2 / 86.3, 0.3], // trez — measured
+    [0.7, 0.24, 0.26], // royal
+    [0.84, 0.18, 0.22], // surroyal
+  ] as [number, number, number][],
+};
+
+/** One antler of the ארמאני chandelier (15774), built to ANTLER's real proportions at beam length `len`:
+ *  lying on its side, its beam leaves the hub almost level (`climb` its first slope: below 0 it sags a
+ *  little first) and turns UP in its last third (`curl`); the burr a ring of knobs at its foot, the beam
+ *  hardly thinner from the bez to the crown, then tapering to its pale tip; five tines standing up off its
+ *  back, leaning out along it, their last third pale. Returns the seat for a candle: the beam's back
+ *  between the bez and the trez. */
+function antlerBeam(b: ItemBuild, origin: Vec3, yawDeg: number, len: number, climb: number, curl: number, mat: MaterialRef, tipMat: MaterialRef, seed: number): Vec3 {
   const yr = rad(yawDeg);
-  const pr = rad(pitchDeg);
-  const fx = Math.cos(yr) * Math.cos(pr);
-  const fy = Math.sin(yr) * Math.cos(pr);
-  const fz = Math.sin(pr);
-  const sx = -Math.sin(yr);
-  const sy = Math.cos(yr);
-  const pts: Vec3[] = [];
-  const radii: number[] = [];
-  for (let i = 0; i <= 5; i++) {
-    const t = i / 5;
-    const sweep = Math.sin(t * Math.PI * 0.9) * len * 0.24;
-    const lift = Math.pow(t, 1.5) * len * 0.38;
-    pts.push(vec3(origin.x + fx * len * t + sx * sweep, origin.y + fy * len * t + sy * sweep, origin.z + fz * len * t + lift));
-    radii.push(Math.max(3, baseR * (1 - 0.7 * t)));
+  const fx = Math.cos(yr);
+  const fy = Math.sin(yr);
+  const sx = -fy;
+  const sy = fx;
+  const side = seed % 2 === 0 ? 1 : -1;
+  const at = (t: number): Vec3 => {
+    const out = len * t * (1 - 0.22 * t * t);
+    const sweep = side * Math.sin(t * Math.PI) * len * 0.08;
+    const rise = len * (climb * t + curl * t * t * t);
+    return vec3(origin.x + fx * out + sx * sweep, origin.y + fy * out + sy * sweep, origin.z + rise);
+  };
+  const burrR = len * ANTLER.burrR;
+  const lowR = len * ANTLER.lowR;
+  const upR = len * ANTLER.upR;
+  // The coronet flares to the burr; lower to upper beam all but even; past the crown it tapers to a point.
+  const rAt = (t: number) => (t < 0.1 ? burrR * 0.8 + (lowR - burrR * 0.8) * (t / 0.1) : t < 0.75 ? lowR + (upR - lowR) * ((t - 0.1) / 0.65) : Math.max(2, upR * (1 - 0.8 * ((t - 0.75) / 0.25))));
+  const N = 16;
+  const cut = 14;
+  const pts = Array.from({ length: N + 1 }, (_, i) => at(i / N));
+  b.parts.push(tagged("arms", tubePart(pts.slice(0, cut + 1), rAt(0), vec3(0, 0, 0), mat, { radii: pts.slice(0, cut + 1).map((_, i) => rAt(i / N)), radialSegments: 8, tubularSegments: 28 })));
+  b.parts.push(tagged("arms", tubePart(pts.slice(cut), rAt(cut / N), vec3(0, 0, 0), tipMat, { radii: pts.slice(cut).map((_, i) => (cut + i === N ? 2 : rAt((cut + i) / N))), radialSegments: 8, tubularSegments: 6 })));
+  // The burr: a ring of knobs round the beam's foot, out to the burr's measured girth.
+  const foot = at(0.015);
+  const knobR = Math.max(3, (burrR - lowR) * 0.9);
+  for (let k = 0; k < 8; k++) {
+    const a = rad(k * 45 + seed * 17);
+    const d = burrR - knobR * 0.6;
+    b.parts.push(tagged("arms", sphere(knobR, vec3(foot.x + Math.cos(a) * sx * d, foot.y + Math.cos(a) * sy * d, foot.z + Math.sin(a) * d), mat, 6)));
   }
-  b.parts.push(tagged("arms", tubePart(pts, baseR, vec3(0, 0, 0), mat, { radii, radialSegments: 7, tubularSegments: 14 })));
-  for (const [idx, side, tl, zb] of [[2, 1, 0.42, 0.4], [3, -0.85, 0.35, 0.45], [4, 0.7, 0.28, 0.38]] as const) {
-    const p0 = pts[idx];
-    const tr = radii[idx] * 0.8;
-    const p1 = vec3(p0.x + (fx * 0.4 + sx * side * 0.8) * len * tl * 0.55, p0.y + (fy * 0.4 + sy * side * 0.8) * len * tl * 0.55, p0.z + len * tl * zb * 0.6);
-    const p2 = vec3(p0.x + (fx * 0.55 + sx * side * 0.95) * len * tl, p0.y + (fy * 0.55 + sy * side * 0.95) * len * tl, p0.z + len * tl * zb * 1.15);
-    b.parts.push(tagged("arms", tubePart([p0, p1, p2], tr, vec3(0, 0, 0), mat, { radii: [tr, tr * 0.55, 2], radialSegments: 6, tubularSegments: 8 })));
-  }
+  // The five tines, up off the beam's back, alternating a little to either side, curving up at the end.
+  ANTLER.tines.forEach(([t, tl, lean], k) => {
+    const p0 = at(t);
+    const tr = rAt(t) * 0.75;
+    const L = len * tl;
+    const s = k % 2 === 0 ? 1 : -1;
+    const dir = (u: number, v: number, w: number) => vec3(p0.x + (fx * u + sx * s * side * v) * L, p0.y + (fy * u + sy * s * side * v) * L, p0.z + w * L);
+    const tp = [vec3(p0.x, p0.y, p0.z + tr * 0.4), dir(lean * 0.35, 0.04, 0.24), dir(lean * 0.7, 0.08, 0.5), dir(lean * 0.92, 0.11, 0.75), dir(lean, 0.13, 0.97)];
+    b.parts.push(tagged("arms", tubePart(tp.slice(0, 4), tr, vec3(0, 0, 0), mat, { radii: [tr, tr * 0.78, tr * 0.56, tr * 0.4], radialSegments: 6, tubularSegments: 10 })));
+    b.parts.push(tagged("arms", tubePart(tp.slice(2), tr * 0.56, vec3(0, 0, 0), tipMat, { radii: [tr * 0.54, tr * 0.4, 1.5], radialSegments: 6, tubularSegments: 6 })));
+  });
+  const seat = at(0.28);
+  return vec3(seat.x, seat.y, seat.z + rAt(0.28) * 0.7);
 }
 
 function addHolophane(b: ItemBuild, cx: number, cy: number, cz: number, r: number, metalM: MaterialRef, beltM: MaterialRef) {
@@ -741,29 +788,63 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         return b;
       }
       if (variant === "ola-ring") {
-        // 34928 אולה 4m — Wide solid cream-gold top band + ~24 thick gold tubes of varying lengths + 12 inner whisk cages with Edison bulbs
-        const bandH = H * 0.14;
+        // 34928 אולה 4m — Wide cream-gold top band, a wire net across its top, ~30 THICK gold tubes round
+        // the inside of the band and 13 tall gold-wire WHISK CAGES (each with its globe bulb) hanging from
+        // the net. Wave 2 2026-12-28 (Ravid: "it is more complicated - it has couple elements - tubes, you
+        // missed all the גופים"): the cages were 22 cm toys lost among the tubes; measured from the photo
+        // (the ring 4 m across) each is ~60 cm wide and 1.4–1.9 m long — a body as long as the tubes — and
+        // the tubes are ~10 cm thick, plain open ends (no bulb on them).
+        const bandH = H * 0.15;
         const bandZ = H - bandH;
-        b.parts.push(tagged("frame", lathe([{ r: R, z: 0 }, { r: R, z: bandH }], vec3(0, 0, bandZ), metalMaterial("#dfd0b2"), { segments: 48 })));
-        b.parts.push(tagged("frame", torus(R, 12, vec3(0, 0, bandZ), GOLD_M, { segments: 48 })));
-        b.parts.push(tagged("frame", torus(R, 12, vec3(0, 0, H), GOLD_M, { segments: 48 })));
-        for (let i = 0; i < 24; i++) {
-          const p = polar(R * 0.96, i * 15);
-          const tLen = H * (0.48 + 0.36 * (((i * 3) % 5) / 4));
-          b.parts.push(tagged("crystal", cyl(26, tLen, vec3(p.x, p.y, bandZ - tLen), GOLD_M, 26, 12)));
-          b.parts.push(tagged("bulb", sphere(24, vec3(p.x, p.y, bandZ - tLen - 20), WARM_GLOW, 8)));
+        b.parts.push(tagged("frame", lathe([{ r: R, z: 0 }, { r: R, z: bandH }], vec3(0, 0, bandZ), { ...metalMaterial("#dfd0b2"), twoSided: true }, { segments: 64 })));
+        b.parts.push(tagged("frame", torus(R, 12, vec3(0, 0, bandZ), GOLD_M, { segments: 64 })));
+        b.parts.push(tagged("frame", torus(R, 12, vec3(0, 0, H), GOLD_M, { segments: 64 })));
+        // The net across the ring's top: thin dark wires both ways, every ~30 cm.
+        const netZ = H - 10;
+        const netStep = R / 6.5;
+        for (let k = -6; k <= 6; k++) {
+          const c = k * netStep;
+          const half = Math.sqrt(Math.max(0, R * R - c * c)) * 0.995;
+          b.parts.push(tagged("frame", rod(vec3(c, -half, netZ), vec3(c, half, netZ), 2.5, BLACK_M, 4)));
+          b.parts.push(tagged("frame", rod(vec3(-half, c, netZ), vec3(half, c, netZ), 2.5, BLACK_M, 4)));
         }
-        for (let i = 0; i < 12; i++) {
-          const p = polar(R * (i < 4 ? 0.28 : 0.62), i * 30 + 12);
-          const drop = H * (0.28 + 0.45 * (((i * 5) % 4) / 3));
-          const cz = bandZ - drop;
-          b.parts.push(tagged("chain", cyl(3, drop, vec3(p.x, p.y, cz), BLACK_M, 3, 5)));
-          for (let k = 0; k < 6; k++) {
-            const a = rad(k * 60);
-            b.parts.push(tagged("globes", tubePart([vec3(p.x + 25 * Math.cos(a), p.y + 25 * Math.sin(a), cz + 140), vec3(p.x + 110 * Math.cos(a), p.y + 110 * Math.sin(a), cz), vec3(p.x + 40 * Math.cos(a), p.y + 40 * Math.sin(a), cz - 140)], 4, vec3(0, 0, 0), GOLD_M)));
+        // ~30 thick gold tubes round the inside of the band, 0.68–0.76 of the height (the photo's bottoms
+        // wander between its tubes, no two neighbours alike — but by little: Ravid's W2 round 2, "the height
+        // differences should be smaller", so the tubes and the cages each keep their order at 0.4 of the old step).
+        const nTubes = 30;
+        const tubeLen = [0.752, 0.696, 0.728, 0.68, 0.744, 0.712, 0.688, 0.76, 0.704, 0.72];
+        for (let i = 0; i < nTubes; i++) {
+          const p = polar(R * 0.965, i * (360 / nTubes) + 3);
+          const tLen = H * tubeLen[(i * 3) % tubeLen.length];
+          b.parts.push(tagged("crystal", cyl(50, tLen, vec3(p.x, p.y, bandZ - tLen), GOLD_M, 50, 16)));
+        }
+        // 13 whisk cages: 8 on a ring inside the tubes, 4 nearer the middle, 1 in the middle. Each is
+        // ~18 gold wires from a point under the net, swelling to its widest three quarters down, then
+        // turning in a little to a ring at its foot (a second ring just above it), a globe bulb inside.
+        const CAGE: [number, number][] = [[0, 0.04], [0.07, 0.24], [0.18, 0.48], [0.32, 0.7], [0.48, 0.86], [0.62, 0.96], [0.74, 1], [0.86, 0.98], [0.95, 0.92], [1, 0.86]];
+        const cageW = Math.min(300, R * 0.15);
+        const cageLen = [0.662, 0.702, 0.678, 0.718];
+        const cages: [number, number][] = [
+          ...Array.from({ length: 8 }, (_, i) => [R * 0.66, i * 45 + 22] as [number, number]),
+          ...Array.from({ length: 4 }, (_, i) => [R * 0.33, i * 90 + 45] as [number, number]),
+          [0, 0],
+        ];
+        cages.forEach(([cr, ca], ci) => {
+          const p = polar(cr, ca);
+          const topZ = netZ - 40;
+          const len = H * cageLen[ci % cageLen.length];
+          const nWires = 18;
+          for (let k = 0; k < nWires; k++) {
+            const a = rad(k * (360 / nWires) + ci * 7);
+            const ax = Math.cos(a);
+            const ay = Math.sin(a);
+            b.parts.push(tagged("globes", tubePart(CAGE.map(([t, rr]) => vec3(p.x + ax * rr * cageW, p.y + ay * rr * cageW, topZ - t * len)), 3, vec3(0, 0, 0), GOLD_M, { radialSegments: 4, tubularSegments: 16 })));
           }
-          addEdisonBulb(b, p.x, p.y, cz + 70, 48, BLACK_M, true);
-        }
+          b.parts.push(tagged("globes", torus(cageW * 0.86, 4, vec3(p.x, p.y, topZ - len), GOLD_M, { segments: 24 })));
+          b.parts.push(tagged("globes", torus(cageW * 0.93, 3.5, vec3(p.x, p.y, topZ - len * 0.95), GOLD_M, { segments: 24 })));
+          b.parts.push(tagged("chain", cyl(3, 40, vec3(p.x, p.y, topZ), BLACK_M, 3, 5)));
+          addEdisonBulb(b, p.x, p.y, topZ - len * 0.38, 55, BLACK_M, true);
+        });
         addChain(b, H, ctx.chainMm, GOLD_M, 10);
         return b;
       }
@@ -1312,26 +1393,46 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
     }
 
     case "antler-chandelier": {
-      // 15774 קרני צבי ארמאני — Dense circular crown of knobbly brown-cream branching deer antlers in 2 layers + tucked candle sleeves & flames
-      const antlerM: MaterialRef = { colour: "#b59672", kind: "matte" };
-      const darkAntlerM: MaterialRef = { colour: "#8a6b48", kind: "matte" };
+      // 15774 קרני צבי ארמאני — deer antlers round a brown hub, a candle standing on every antler.
+      // Wave 2 round 2 2026-12-29 (Ravid: "not good enough, start it over. From the photo it seems to have
+      // two layers, each with 6 horns facing up"): TWO rings of SIX antlers, the upper ring turned 30° so
+      // its antlers sit between the lower ones. Each antler lies on its side as in the photo — a thick
+      // beam out from the hub, nearly level (the lower ring sags a little first), turning UP at its end,
+      // with its tines standing up and out off its back — so the crown is wide and open, its points all
+      // facing up, not a bowl of spikes. Round 3 (Ravid: "take real measurements of real deer antlers"):
+      // every antler is a red deer's, to the measured proportions in ANTLER, scaled to this crown — the
+      // lower ring's beams 1.1 R long (0.76 of a real 86 cm beam at Ø120), the upper ring's 0.86 R. A brown column through the middle, a bronze cup under it. Every
+      // candle stands in its cup on its antler's beam (Ravid's round 1 note). The beams are the row's colour
+      // (its "קרן טבעית" brown, or its silver), their points pale.
+      const beamM: MaterialRef = { colour: /^#[0-9a-f]{6}$/i.test(tone) ? tone : "#8a6a48", kind: "matte" };
+      const tipM: MaterialRef = { colour: "#e3d6bf", kind: "matte" };
       const crownZ = H * 0.42;
-      const nMain = 12;
-      for (let i = 0; i < nMain; i++) {
-        const a = i * (360 / nMain);
-        const p = polar(R * 0.22, a);
-        addAntlerLimb(b, vec3(p.x, p.y, crownZ), a + 28, 12, R * 0.78, 22, i % 2 === 0 ? antlerM : darkAntlerM);
-        addAntlerLimb(b, vec3(p.x * 0.7, p.y * 0.7, crownZ + H * 0.12), a - 32, 24, R * 0.62, 18, i % 2 === 0 ? darkAntlerM : antlerM);
+      const tierGap = Math.min(170, H * 0.13);
+      // The column the antlers grow from, and the bronze cup under it.
+      b.parts.push(tagged("arms", cyl(R * 0.045, tierGap + 120, vec3(0, 0, crownZ - 30), beamM, R * 0.04, 12)));
+      b.parts.push(tagged("frame", lathe([{ r: 6, z: -70 }, { r: R * 0.05, z: -50 }, { r: R * 0.09, z: -20 }, { r: R * 0.07, z: 0 }, { r: R * 0.05, z: 10 }], vec3(0, 0, crownZ), BRONZE_M, { segments: 18 })));
+      const seats: Vec3[] = [];
+      for (let i = 0; i < 6; i++) {
+        const a = i * 60;
+        const o = polar(R * 0.05, a);
+        seats.push(antlerBeam(b, vec3(o.x, o.y, crownZ + 10), a, R * 1.1, -0.1, 0.5, beamM, tipM, i));
       }
-      // 12 candle sleeves tucked among the tines (no crystals!)
-      const nCandles = Math.max(8, Math.round(ctx.count) || 12);
+      for (let i = 0; i < 6; i++) {
+        const a = i * 60 + 30;
+        const o = polar(R * 0.04, a);
+        seats.push(antlerBeam(b, vec3(o.x, o.y, crownZ + 10 + tierGap), a, R * 0.86, 0.05, 0.42, beamM, tipM, i + 6));
+      }
+      // The candles stand ON the beams: a cup on the beam's back, the sleeve and its flame above it. Their
+      // flames are small lights: at full strength twelve of them washed the brown antlers out to cream.
+      const nCandles = Math.min(seats.length, Math.max(6, Math.round(ctx.count) || 12));
+      const firstFlame = b.emitters.length;
       for (let i = 0; i < nCandles; i++) {
-        const tier = i % 2;
-        const p = polar(R * (tier === 0 ? 0.78 : 0.46), i * (360 / nCandles) + 15);
-        addCandle(b, p.x, p.y, crownZ + (tier === 0 ? 45 : 155), 11, 78, { colour: "#e8dcc6", kind: "matte" }, BRONZE_M);
+        const s = seats[(i % 2) * 6 + Math.floor(i / 2)]; // lower and upper ring in turn
+        addCandle(b, s.x, s.y, s.z, 11, 70, { colour: "#efe6d4", kind: "matte" }, BRONZE_M);
       }
-      // Subtle rustic suspension chain from antler crown
-      b.parts.push(tagged("chain", cyl(6, Math.max(80, H - (crownZ + H * 0.24)), vec3(0, 0, crownZ + H * 0.24), BRONZE_M, 6, 8)));
+      for (let k = firstFlame; k < b.emitters.length; k++) b.emitters[k] = { ...b.emitters[k], strength: b.emitters[k].strength * 0.35 };
+      const hubTop = crownZ - 30 + tierGap + 120;
+      b.parts.push(tagged("chain", cyl(6, Math.max(80, H - hubTop), vec3(0, 0, hubTop), BRONZE_M, 6, 8)));
       addChain(b, H, ctx.chainMm, BRONZE_M, 6);
       return b;
     }
@@ -1991,41 +2092,58 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
 
     case "starburst-discs": {
       // 42693 מנורת כלוב צלחות מרחף — Airy starburst of wide flat radial-wire discs + nested downward wire cones + central cluster of candle & globe bulbs on twisted rope
+      // Wave 2 2026-12-28 (Ravid: "not the same shape at all, complicated"), measured from the photo's
+      // middle lamp (its fan disc = the 85 cm width, the dish's rim = its top, the last skirt = its
+      // bottom). Five wire layers round one hub two thirds up:
+      //  1. a DISH opening UPWARD over the hub (rim 0.79 R, at the top);
+      //  2. a wide, nearly flat FAN disc at the hub (rim R, drooping a little);
+      //  3–5. three nested downward SKIRTS, each narrower and longer than the last: a wide lampshade cone
+      //       (rim 0.8 R at 0.30 H), a deeper cone (0.51 R at 0.11 H) and a near-cylinder (0.25 R to the bottom).
+      // Dense radial wires (the photo's are ~1.5 cm apart at the rims), a ring at every rim and one half way
+      // out; candle bulbs standing in a cluster on the hub, small globes on short arms round it, one bulb
+      // down inside the skirts, the rope through the dish to the hub.
       const wireM = frameMetalOr(frame, BRASS_M);
-      const hubZ = H * 0.62;
-      // Two wide radial-spoke sunburst discs (upper R, mid 0.86 R)
-      for (const [dr, dz, nSpokes] of [
-        [R, hubZ + H * 0.12, 32],
-        [R * 0.86, hubZ - H * 0.04, 28],
-      ] as const) {
-        b.parts.push(tagged("globes", torus(dr, 3.5, vec3(0, 0, dz), wireM, { segments: 40 })));
-        for (let i = 0; i < nSpokes; i++) {
-          const p = polar(dr, i * (360 / nSpokes));
-          b.parts.push(tagged("globes", rod(vec3(0, 0, dz + 18), vec3(p.x, p.y, dz), 2.5, wireM, 5)));
+      const hubZ = H * 0.67;
+      const wr = 2.2;
+      const radial = (n: number, r0: number, z0: number, r1: number, z1: number, off = 0) => {
+        for (let i = 0; i < n; i++) {
+          const a = i * (360 / n) + off;
+          const p0 = polar(r0, a);
+          const p1 = polar(r1, a);
+          b.parts.push(tagged("globes", rod(vec3(p0.x, p0.y, z0), vec3(p1.x, p1.y, z1), wr, wireM, 4)));
         }
+        b.parts.push(tagged("globes", torus(r1, 3.2, vec3(0, 0, z1), wireM, { segments: 48 })));
+        const rm = (r0 + r1) / 2;
+        b.parts.push(tagged("globes", torus(rm, 2.6, vec3(0, 0, (z0 + z1) / 2), wireM, { segments: 40 })));
+      };
+      // 1. the upward dish
+      radial(56, R * 0.07, hubZ + H * 0.04, R * 0.79, H * 0.97);
+      // 2. the fan disc
+      radial(64, R * 0.08, hubZ, R, hubZ - H * 0.045, 2.8);
+      // 3–5. the skirts (vertical-ish wires from a ring near the hub out and down to each rim)
+      radial(56, R * 0.12, hubZ - H * 0.03, R * 0.8, H * 0.3, 1.6);
+      radial(44, R * 0.14, H * 0.52, R * 0.51, H * 0.11, 4);
+      radial(32, R * 0.2, H * 0.3, R * 0.25, 0, 5.6);
+      // The hub
+      b.parts.push(tagged("frame", cyl(R * 0.08, H * 0.05, vec3(0, 0, hubZ - H * 0.025), wireM, R * 0.08, 20)));
+      // A cluster of 4 candle bulbs standing on the hub
+      for (let i = 0; i < 4; i++) {
+        const p = polar(i === 0 ? 0 : R * 0.055, i * 120);
+        addCandle(b, p.x, p.y, hubZ + H * 0.025, 8, i === 0 ? 70 : 50, WHITE_M, BRASS_M);
       }
-      // Two nested downward-flaring open cones of vertical wires below the discs
-      for (const [rTop, rBot, zTop, zBot, cnt] of [
-        [R * 0.24, R * 0.56, hubZ - H * 0.04, H * 0.24, 24],
-        [R * 0.16, R * 0.34, H * 0.28, H * 0.04, 18],
-      ] as const) {
-        b.parts.push(tagged("globes", torus(rBot, 3.5, vec3(0, 0, zBot), wireM, { segments: 32 })));
-        for (let i = 0; i < cnt; i++) {
-          const pT = polar(rTop, i * (360 / cnt));
-          const pB = polar(rBot, i * (360 / cnt));
-          b.parts.push(tagged("globes", rod(vec3(pT.x, pT.y, zTop), vec3(pB.x, pB.y, zBot), 2.5, wireM, 5)));
-        }
+      // 8 small globes on short arms round the hub
+      for (let i = 0; i < 8; i++) {
+        const gp = polar(R * 0.26, i * 45 + 22.5);
+        b.parts.push(tagged("arms", rod(vec3(0, 0, hubZ), vec3(gp.x, gp.y, hubZ - 8), 4, wireM, 6)));
+        b.parts.push(tagged("bulb", sphere(22, vec3(gp.x, gp.y, hubZ - 8), WARM_GLOW, 10)));
       }
-      // Bristling central light cluster (6 candle bulbs + 6 small radial globes + lower tube bulb)
-      for (let i = 0; i < 6; i++) {
-        const p = polar(R * 0.18, i * 60);
-        addCandle(b, p.x, p.y, hubZ + 8, 8, 52, WHITE_M, BRASS_M);
-        const gp = polar(R * 0.34, i * 60 + 30);
-        b.parts.push(tagged("bulb", sphere(22, vec3(gp.x, gp.y, hubZ - 12), WARM_GLOW, 8)));
-      }
-      b.parts.push(tagged("bulb", cyl(14, H * 0.24, vec3(0, 0, H * 0.12), WARM_GLOW, 14, 10)));
+      // One bulb down inside the skirts
+      b.parts.push(tagged("frame", cyl(4, hubZ - H * 0.42, vec3(0, 0, H * 0.42), wireM, 4, 6)));
+      addEdisonBulb(b, 0, 0, H * 0.42, 30, BRASS_M, false);
       b.emitters.push({ at: vec3(0, 0, hubZ), radiusMm: R * 0.8, colour: ENVELOPE.bulb, strength: 1.2 });
-      addChain(b, hubZ + H * 0.16, ctx.chainMm, clothMaterial("#9e845c"), 8);
+      // The rope down through the dish to the hub
+      b.parts.push(tagged("chain", cyl(8, H - hubZ, vec3(0, 0, hubZ), clothMaterial("#9e845c"), 8, 8)));
+      addChain(b, H, ctx.chainMm, clothMaterial("#9e845c"), 8);
       return b;
     }
 
@@ -2073,13 +2191,55 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
               ? metalMaterial("#e6dfd2")
               : BLACK_M;
 
-      if (variant === "terrarium" || variant === "flower-gem" || variant === "black-diamond") {
+      if (variant === "black-diamond") {
+        // 16677 — Wave 2 2026-12-28 (Ravid: "not the same shape"), traced from the photo: NOT a squat
+        // bipyramid but a tall diamond as wide as it is high. Six rods fall from the apex to a wide hexagonal
+        // girdle a quarter up; a second hub on the stem, under the apex, drops six steeper rods to a smaller
+        // inner hexagon at the girdle's height (turned 30°); below the girdle a zigzag band closes onto a
+        // smaller bottom hexagon (0.74 of the girdle, turned 30°), which the inner hexagon's corners also
+        // reach. A black stem runs from the apex down to the socket, the globe bulb under it.
+        const Hc = H;
+        const Rg = Math.min(R, Hc * 0.5);
+        const zG = Hc * 0.26;
+        const zHub = Hc * 0.72;
+        const zTop = Hc;
+        const wire = 3.5;
+        const hex = (r: number, z: number, off: number) => Array.from({ length: 6 }, (_, i) => {
+          const p = polar(r, i * 60 + off);
+          return vec3(p.x, p.y, z);
+        });
+        const girdle = hex(Rg, zG, 0);
+        const inner = hex(Rg * 0.6, zG + Hc * 0.02, 30);
+        const bottom = hex(Rg * 0.74, 0, 30);
+        const apex = vec3(0, 0, zTop);
+        const hub = vec3(0, 0, zHub);
+        for (let i = 0; i < 6; i++) {
+          const j = (i + 1) % 6;
+          b.parts.push(tagged("frame", rod(girdle[i], girdle[j], wire, metalM, 6)));
+          b.parts.push(tagged("frame", rod(apex, girdle[i], wire, metalM, 6)));
+          b.parts.push(tagged("frame", rod(bottom[i], bottom[j], wire, metalM, 6)));
+          // the zigzag: bottom corner i sits between girdle corners i and i+1
+          b.parts.push(tagged("frame", rod(girdle[i], bottom[i], wire, metalM, 6)));
+          b.parts.push(tagged("frame", rod(girdle[j], bottom[i], wire, metalM, 6)));
+          b.parts.push(tagged("frame", rod(inner[i], inner[j], wire, metalM, 6)));
+          b.parts.push(tagged("frame", rod(hub, inner[i], wire, metalM, 6)));
+          b.parts.push(tagged("frame", rod(inner[i], bottom[i], wire, metalM, 6)));
+        }
+        b.parts.push(tagged("frame", cyl(6, zTop - Hc * 0.6, vec3(0, 0, Hc * 0.6), metalM, 6, 10)));
+        b.parts.push(tagged("frame", cyl(10, 14, vec3(0, 0, zHub - 7), metalM, 10, 12)));
+        b.parts.push(tagged("frame", cyl(10, 14, vec3(0, 0, zTop - 10), metalM, 10, 12)));
+        addEdisonBulb(b, 0, 0, Hc * 0.6, clamp(Rg * 0.26, 34, 52), BLACK_M, true);
+        addChain(b, zTop, ctx.chainMm, BLACK_M, 3.5);
+        return b;
+      }
+
+      if (variant === "terrarium" || variant === "flower-gem") {
         // Faceted hexagonal bipyramid / gem polyhedron with crisp straight edges
         const sides = 6;
-        const girdleZ = variant === "black-diamond" ? H * 0.25 : H * 0.5;
+        const girdleZ = H * 0.5;
         const botZ = H * 0.04;
         const topZ = H * 0.94;
-        const wire = variant === "black-diamond" ? 5 : 4;
+        const wire = 4;
         const ringPts = Array.from({ length: sides }, (_, i) => polar(R, i * (360 / sides)));
         for (let i = 0; i < sides; i++) {
           const p1 = ringPts[i];
@@ -2599,24 +2759,51 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       }
       if (variant === "japanika") {
         // 34981 JAPANIKA — Oblate glowing amber Hoi An silk pumpkin with 16 thin dark bamboo ribs + black wood base fitting + hanging bead & tassel
-        const silkGlow: MaterialRef = { colour: "#f0b464", kind: "lit" };
+        // Wave 2 2026-12-28 (Ravid: "the shape is off, add the hang thing — not the same shape and not the
+        // same colour — black"), from the photo: not a round pumpkin but the Hoi An onion — a long, gently
+        // convex cone falling from a high, fairly crisp shoulder to a small cream collar, under a domed top;
+        // the ribs follow the body. Under the collar the hanging piece is BLACK: a turned black finial, a
+        // short black cord, a black bead and a black tassel (it was a red cone). A black cap and cord on top.
+        const silkGlow: MaterialRef = { colour: "#f0b464", kind: "lit", pattern: { kind: "linen", fine: true } };
+        const hangH = H * 0.3;
+        const bodyZ = hangH;
         const bodyH = H * 0.66;
-        const bodyZ = H * 0.3;
-        const prof = [
-          { r: R * 0.28, z: 0 },
-          { r: R * 0.85, z: bodyH * 0.22 },
-          { r: R, z: bodyH * 0.5 },
-          { r: R * 0.84, z: bodyH * 0.78 },
-          { r: R * 0.26, z: bodyH },
+        const shoulder = 0.58;
+        // fractions of R (r) and of bodyH (z): the collar, the long lower cone, the rounded shoulder, the dome
+        const SHAPE: [number, number][] = [
+          [0.17, 0], [0.3, 0.06], [0.45, 0.14], [0.6, 0.24], [0.74, 0.34], [0.86, 0.44], [0.95, 0.52], [1, shoulder], [0.99, 0.63], [0.94, 0.7], [0.84, 0.78], [0.68, 0.86], [0.48, 0.93], [0.28, 0.98], [0.14, 1],
         ];
-        b.parts.push(tagged("globes", lathe(prof, vec3(0, 0, bodyZ), silkGlow, { segments: 32 })));
+        const prof = SHAPE.map(([r, z]) => ({ r: r * R, z: z * bodyH }));
+        b.parts.push(tagged("globes", lathe(prof, vec3(0, 0, bodyZ), silkGlow, { segments: 48 })));
         for (let i = 0; i < 16; i++) {
           const a = rad(i * 22.5);
-          b.parts.push(tagged("frame", tubePart(prof.map((q) => vec3((q.r + 3) * Math.cos(a), (q.r + 3) * Math.sin(a), bodyZ + q.z)), 2.5, vec3(0, 0, 0), BLACK_M, { radialSegments: 4, tubularSegments: 10 })));
+          b.parts.push(tagged("frame", tubePart(prof.map((q) => vec3((q.r + 3) * Math.cos(a), (q.r + 3) * Math.sin(a), bodyZ + q.z)), 3, vec3(0, 0, 0), BLACK_M, { radialSegments: 4, tubularSegments: 28 })));
         }
-        b.parts.push(tagged("frame", cyl(R * 0.28, 18, vec3(0, 0, bodyZ - 14), BLACK_M, R * 0.22, 16)));
-        b.parts.push(tagged("frame", cyl(R * 0.26, 18, vec3(0, 0, bodyZ + bodyH), BLACK_M, R * 0.22, 16)));
-        addTassel(b, 0, 0, bodyZ - 14, 14, bodyZ - 18, clothMaterial("#c84428"));
+        // The cream collar at the foot of the silk, then the black finial under it
+        const collarR = R * 0.19;
+        b.parts.push(tagged("frame", cyl(collarR, bodyH * 0.035, vec3(0, 0, bodyZ - bodyH * 0.025), { colour: "#e9e0cc", kind: "matte" }, collarR, 24)));
+        const finH = hangH * 0.22;
+        const finTop = bodyZ - bodyH * 0.025;
+        b.parts.push(tagged("frame", lathe([{ r: 3, z: 0 }, { r: collarR * 0.35, z: finH * 0.2 }, { r: collarR * 0.75, z: finH * 0.55 }, { r: collarR * 0.9, z: finH * 0.85 }, { r: collarR * 0.95, z: finH }], vec3(0, 0, finTop - finH), BLACK_M, { segments: 20 })));
+        // The black cord, bead and tassel
+        const cordTop = finTop - finH;
+        const beadR = Math.max(10, R * 0.05);
+        const cordLen = hangH * 0.3;
+        b.parts.push(tagged("frame", cyl(1.6, cordLen, vec3(0, 0, cordTop - cordLen), BLACK_M, 1.6, 6)));
+        b.parts.push(tagged("frame", sphere(beadR, vec3(0, 0, cordTop - cordLen - beadR), BLACK_M, 14)));
+        const tasselTop = cordTop - cordLen - beadR * 2;
+        // The tassel is built here, not by addTassel (which tags it "globes", the shade's piece): a fabric
+        // black took the lamp's own light and read beige in the Phase 2 shot. Ravid's note says the
+        // hanging piece is black, so the tassel is the bead's black.
+        const tasselR = beadR * 0.7;
+        const tasselLen = Math.max(20, tasselTop);
+        const tasselHeadH = Math.min(tasselLen * 0.24, tasselR * 2.2);
+        const tasselM = BLACK_M;
+        b.parts.push(tagged("frame", sphere(tasselR * 0.85, vec3(0, 0, tasselTop - tasselHeadH * 0.5), tasselM, 8)));
+        b.parts.push(tagged("frame", cyl(tasselR * 1.35, tasselLen - tasselHeadH, vec3(0, 0, tasselTop - tasselLen), tasselM, tasselR * 0.7, 10)));
+        // The black cap and cord on top
+        b.parts.push(tagged("frame", cyl(R * 0.15, 16, vec3(0, 0, bodyZ + bodyH - 4), BLACK_M, R * 0.1, 16)));
+        b.parts.push(tagged("chain", cyl(2.5, Math.max(1, H - (bodyZ + bodyH + 12)), vec3(0, 0, bodyZ + bodyH + 12), BLACK_M, 2.5, 6)));
         b.emitters.push({ at: vec3(0, 0, bodyZ + bodyH * 0.5), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.1 });
         addChain(b, H, ctx.chainMm, BLACK_M, 3);
         return b;
@@ -3626,6 +3813,33 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
     case "glass-chimney": {
       // Sculpted clear-glass chimneys & oversized LED filament bulbs:
       // martin (15791), neo-2bulb (15794), hilton-rings (34946), whisky-decanter (17236), giant-bulb (34919/34918)
+      if (variant === "coal-pear") {
+        // 34919 COAL — Wave 2 2026-12-28 (Ravid: "the shape is off"), traced from the photo: a smooth PEAR,
+        // not six straight facets — a long narrow neck under the cap swelling slowly, then fast, to its
+        // widest a third of the way up, and a full round bottom. The glass 1.48× as tall as it is wide;
+        // a black cap over a brass collar, the cord above. 2 rows of vertical LED filaments round a stem.
+        const amberGlass: MaterialRef = { colour: "#e8b45c", kind: "glass", opacity: 0.34 };
+        const PEAR: [number, number][] = [
+          [0.04, 0], [0.26, 0.02], [0.48, 0.05], [0.7, 0.1], [0.86, 0.17], [0.96, 0.24], [1, 0.32], [0.97, 0.4], [0.9, 0.47], [0.78, 0.53], [0.64, 0.6], [0.47, 0.68], [0.36, 0.75], [0.3, 0.83], [0.25, 0.92], [0.24, 1],
+        ];
+        const capH = R * 0.36;
+        const bulbH = Math.min(H - capH, R * 2.96);
+        addBulb(b, { at: vec3(0, 0, 0), topZ: bulbH, shape: "edison", radiusMm: R, heightMm: bulbH, filament: "cage", today: { envelope: tagged("globes", lathe(PEAR.map(([r, z]) => ({ r: r * R, z: z * bulbH })), vec3(0, 0, 0), amberGlass, { segments: 48 })) } });
+        b.parts.push(tagged("frame", cyl(R * 0.23, capH * 0.6, vec3(0, 0, bulbH - 6), BRASS_M, R * 0.22, 24)));
+        b.parts.push(tagged("frame", cyl(R * 0.21, capH * 0.46, vec3(0, 0, bulbH - 6 + capH * 0.6), BLACK_M, R * 0.19, 24)));
+        const capTop = bulbH - 6 + capH * 1.06;
+        if (H > capTop) b.parts.push(tagged("chain", cyl(3, H - capTop, vec3(0, 0, capTop), BLACK_M, 3, 6)));
+        b.parts.push(tagged("bulb", cyl(4, bulbH * 0.7, vec3(0, 0, bulbH * 0.12), CLEAR_GLASS, 4, 8)));
+        for (const zf of [0.14, 0.4]) {
+          for (let i = 0; i < 6; i++) {
+            const p = polar(R * 0.23, i * 60);
+            b.parts.push(tagged("bulb", cyl(2.6, bulbH * 0.21, vec3(p.x, p.y, bulbH * zf), FILAMENT, 2.6, 5)));
+          }
+        }
+        b.emitters.push({ at: vec3(0, 0, bulbH * 0.4), radiusMm: R * 1.4, colour: ENVELOPE.bulb, strength: 1.2 });
+        addChain(b, H, ctx.chainMm, BLACK_M, 3);
+        return b;
+      }
       if (variant === "giant-bulb") {
         // 34919 COAL / 34918 MEGA — Oversized bare honey-tinted pear LED filament bulb with 2 stacked rows of bright glowing vertical LED filaments on black cord (NO canopy/cage!)
         const amberGlass: MaterialRef = { colour: "#e8b45c", kind: "glass", opacity: 0.34 };

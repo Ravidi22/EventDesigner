@@ -464,6 +464,10 @@ const AUDIT: Record<number, AuditEntry> = {
 
 // Reusable turned-lamp profiles (tall slender base ~58% H, wide shallow shade ~36% H)
 const TALL_BALUSTER_EMPIRE: [number, number][] = [[0.44, 0], [0.44, 0.04], [0.22, 0.09], [0.28, 0.2], [0.14, 0.34], [0.22, 0.46], [0.12, 0.56], [0.1, 0.62], [1, 0.63], [0.64, 1]];
+/** The ברברה table lamp (16917), traced from its photo (wave 2 2026-12-28): r of the shade's bottom radius,
+ *  z of the height — a domed foot, a slender stem to a low bulb, two rings, an egg, a collar, a cup, the
+ *  brass neck; the empire shade from 0.57 up (its top 0.69 of its bottom). */
+const BARBARA_TABLE: [number, number][] = [[0.35, 0], [0.35, 0.02], [0.322, 0.031], [0.26, 0.048], [0.184, 0.07], [0.129, 0.092], [0.098, 0.114], [0.083, 0.142], [0.083, 0.186], [0.092, 0.23], [0.101, 0.269], [0.092, 0.291], [0.08, 0.3], [0.101, 0.31], [0.08, 0.32], [0.095, 0.33], [0.077, 0.34], [0.092, 0.363], [0.107, 0.396], [0.107, 0.424], [0.092, 0.452], [0.071, 0.474], [0.067, 0.487], [0.095, 0.498], [0.074, 0.509], [0.117, 0.523], [0.123, 0.534], [0.04, 0.538], [0.035, 0.57], [1, 0.57], [0.69, 1]];
 const TALL_BALUSTER_DRUM: [number, number][] = [[0.44, 0], [0.44, 0.04], [0.22, 0.09], [0.28, 0.2], [0.14, 0.34], [0.22, 0.46], [0.12, 0.56], [0.1, 0.62], [1, 0.63], [1, 1]];
 const TALL_BALUSTER_BELL: [number, number][] = [[0.44, 0], [0.44, 0.04], [0.2, 0.1], [0.24, 0.26], [0.14, 0.42], [0.2, 0.52], [0.1, 0.58], [1, 0.59], [0.76, 0.72], [0.54, 0.88], [0.4, 1]];
 const WIDE_JAR_COOLIE: [number, number][] = [[0.42, 0], [0.68, 0.12], [0.78, 0.32], [0.66, 0.5], [0.34, 0.58], [0.32, 0.64], [1, 0.66], [0.58, 1]];
@@ -581,7 +585,11 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   46390: { profile: PILLAR_GLOBE_COL, pieces: { shade: { material: "glass-frosted", colour: "#F4F2EE" }, base: { material: "metal", colour: "#1F1F1F" } } },
   46389: { profile: PILLAR_GLOBE_COL, pieces: { shade: { material: "glass-frosted", colour: "#F4F2EE" }, base: { material: "ceramic", colour: "#F4F2EE" } } },
   16916: { profile: TALL_BALUSTER_EMPIRE, lamp: { shadeKind: "smocked", glow: true }, pieces: { base: { material: "ceramic", colour: "#F4F2EE" } } },
-  16917: { profile: TALL_BALUSTER_EMPIRE, lamp: { shadeKind: "smocked", glow: true }, pieces: { shade: { material: "velvet", colour: "#EFE2D4" }, base: { material: "ceramic", colour: "#F4F2EE" } } },
+  // ברברה table lamp — wave 2 2026-12-28 (Ravid: "the base and the lamp dosnt match the pattern - and the
+  // body is rude"): its own turned body traced from the photo (a domed foot, a slender stem swelling to a
+  // low bulb, two turned rings, an egg, a collar and a cup, the brass fitting) and its shade in SMOCKED
+  // pleats — vertical pleats pinched into V's — not the quilted diamonds.
+  16917: { profile: BARBARA_TABLE, lamp: { shadeKind: "smocked-pleats", neck: { colour: "#C9A24A" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#EFE2D4" }, base: { material: "ceramic", colour: "#F4F2EE" } } },
   16914: { profile: TALL_BALUSTER_DRUM, lamp: { trim: "#F4F2EE", glow: true }, pieces: { shade: { material: "velvet", colour: "#B8B6B2" }, base: { material: "ceramic", colour: "#F4F2EE" } } },
   16918: { profile: TALL_BALUSTER_EMPIRE, lamp: { ribs: { count: 26, colour: "#1F1F1F", widthMm: 8 }, trim: "#D0D5DC", glow: true }, pieces: { shade: { material: "velvet", colour: "#F4EFE6" }, base: { material: "ceramic", colour: "#F4F2EE" } } },
   16924: { profile: TALL_BALUSTER_EMPIRE, lamp: { sides: 4, pleats: true, plinth: { shape: "claw", colour: "#F4F2EE" }, glow: true }, pieces: { base: { material: "ceramic", colour: "#F4F2EE" } } },
@@ -853,7 +861,9 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
       { name: "קנקן עגול", swatch: "#EEF3F6" },
     ],
   },
-  34919: { lamp: { form: "glass-chimney", variant: "giant-bulb" } },
+  // COAL — wave 2 2026-12-28 (Ravid: "the shape is off"): its own smooth pear traced from the photo; MEGA
+  // (34918, approved) keeps the giant bulb it was approved in.
+  34919: { lamp: { form: "glass-chimney", variant: "coal-pear" } },
   34918: { lamp: { form: "glass-chimney", variant: "giant-bulb" } },
   15796: { lamp: { form: "glass-bell-tassel" } },
   15795: { lamp: { form: "glass-bell-tassel", variant: "plain-bell" } },
