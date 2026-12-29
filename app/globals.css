@@ -988,6 +988,9 @@ html[data-theme="dark"] .bottom-sheet::backdrop {
     min-height: 0 !important;
     padding: 0 !important;
     box-shadow: none !important;
+    /* White, not the screen's ivory: an iPhone prints backgrounds and keeps margins of its own, so the
+       ivory ended partway down the page (EVE-222). */
+    background: #fff !important;
     /* F-6.x: printing a set of plan sheets is one page per sheet — CSS pagination, not JS. Every
        .sheet starts a fresh page except the last, which needs no break after it (a trailing
        break-after: page prints a blank final page in most engines), and never splits its own
@@ -997,6 +1000,11 @@ html[data-theme="dark"] .bottom-sheet::backdrop {
   }
   .sheet:last-of-type {
     break-after: auto;
+  }
+  /* The packing list and the setup sheet are as wide as the paper between its margins. At the screen's
+     210mm they ran past it, and a browser cut the end off: phone numbers, totals, tick boxes. */
+  .sheet[data-flow-sheet]:not(.sheet-text) {
+    width: auto !important;
   }
   /* The quote is its own A4 pages (app/(app)/outputs/quote-document.tsx), the same boxes its PDF
      is built from, printed at `@page { margin: 0 }` — each box carries its own margin. One box per
@@ -1020,6 +1028,17 @@ html[data-theme="dark"] .bottom-sheet::backdrop {
   @page {
     margin: 16mm;
   }
+}
+
+/* The crew's sheets while they are photographed for a PDF file (app/(app)/outputs/quote-pdf.ts): what
+   the print rules put away is put away there too. */
+[data-capturing] .no-print {
+  display: none !important;
+}
+[data-capturing] input {
+  border-color: transparent !important;
+  background: transparent !important;
+  transition: none !important;
 }
 
 /* Reduced motion is not optional. */
