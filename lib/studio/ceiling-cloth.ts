@@ -15,7 +15,9 @@ import type { Point } from "@/lib/studio/hall";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import type { Product } from "@/lib/catalog/types";
 import type { StructureFeature, VenueStructure } from "@/lib/venues/structure";
+import type { ResolvedZone } from "@/lib/venues/zone";
 import { wallTrack } from "./anchor";
+import { defaultTieHeightMm, tieHeightMm, type CurtainTie } from "./curtain-tie";
 import {
   canopyRuns,
   defaultRailHeight,
@@ -27,7 +29,14 @@ import {
   placementHost,
   resolveRail,
   SIDE_MIN_HEIGHT_MM,
+  starArms,
+  starRimHeightMm,
+  STAR_ARMS,
+  touchesWall,
+  wallNormalAt,
   type CanopyRail,
+  type RoofAt,
+  type StarRail,
   type Rail,
   type RailContext,
   type RailHost,
@@ -59,7 +68,7 @@ export type ClothKind = "sail" | "drape";
 export function clothKindOf(category: string | undefined, rail: Rail | null | undefined): ClothKind | null {
   if (!rail) return null;
   if (category === "sails" && rail.type === "sail") return "sail";
-  if (category === "ceiling-drapes" && (rail.type === "run" || rail.type === "canopy")) return "drape";
+  if (category === "ceiling-drapes" && (rail.type === "run" || rail.type === "canopy" || rail.type === "star")) return "drape";
   return null;
 }
 
@@ -122,26 +131,39 @@ export interface ClothRun {
   lights: boolean;
 }
 
-const runsCache = new WeakMap<RunRail | CanopyRail, ClothRun[]>();
+/** A drape's rail: one swag, an area of them, or a star of them. */
+export type DrapeRail = RunRail | CanopyRail | StarRail;
+/** Is this rail a drape's (a run, a canopy, a star)? */
+export function isDrapeRail(rail: Rail | null | undefined): rail is DrapeRail {
+  return rail?.type === "run" || rail?.type === "canopy" || rail?.type === "star";
+}
+
+const runsCache = new WeakMap<DrapeRail, { structure: VenueStructure | undefined; out: ClothRun[] }>();
 /** A run's one swag, or a canopy's runs (./rail.ts canopyRuns, re-cut on every read) — each with its
  *  width, its scallops and its sag, the rail's or the defaults. Remembered per rail object, so a
- *  drape that did not change hands every reader the same array. */
-export function clothRuns(rail: RunRail | CanopyRail): ClothRun[] {
+ *  drape that did not change hands every reader the same array. A star "עד הקירות" reads the walls of
+ *  `structure` (./rail.ts starArms) and is remembered per structure; without one it keeps its circle. */
+export function clothRuns(rail: DrapeRail, structure?: VenueStructure): ClothRun[] {
+  const walls = rail.type === "star" && rail.toWalls ? structure : undefined;
   const hit = runsCache.get(rail);
-  if (hit) return hit;
+  if (hit && hit.structure === walls) return hit.out;
   const widthMm = Math.max(MIN_WIDTH_MM, rail.widthMm ?? CLOTH_WIDTH_MM);
-  const lines = rail.type === "run" ? [rail] : canopyRuns(rail);
+  // A star's arms are swags (./rail.ts starArms): each its own end heights, one scallop.
+  const lines: RunRail[] = rail.type === "run" ? [rail] : rail.type === "star" ? starArms(rail, walls) : canopyRuns(rail);
   const out = lines
     .map((r) => {
       const lengthMm = Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y);
-      const tilt: { heightBMm?: number } = rail.type === "run" && rail.heightBMm !== undefined && rail.heightBMm !== rail.heightMm ? { heightBMm: rail.heightBMm } : {};
+      const tilt: { heightBMm?: number } = rail.type !== "canopy" && r.heightBMm !== undefined && r.heightBMm !== r.heightMm ? { heightBMm: r.heightBMm } : {};
       // The cloth never hangs to the floor: a depth typed before an end was lowered is held above it.
       const lowEnd = Math.min(r.heightMm, tilt.heightBMm ?? r.heightMm);
-      const sagMm = Math.min(Math.max(0, rail.sagMm ?? RUN_SAG_MM), Math.max(0, lowEnd - SWAG_FLOOR_MM));
-      return { a: r.a, b: r.b, heightMm: r.heightMm, ...tilt, sagMm, widthMm, waves: wavesFor(lengthMm, rail.waves), lengthMm, lights: rail.lights === true };
+      // A closed star's arms are the gores' straight seams: no swag of their own (its sag is the gores').
+      const asked = rail.type === "star" && rail.closed ? 0 : (rail.sagMm ?? (rail.type === "star" ? swagSagFor(lengthMm) : RUN_SAG_MM));
+      const sagMm = Math.min(Math.max(0, asked), Math.max(0, lowEnd - SWAG_FLOOR_MM));
+      const waves = rail.type === "star" ? 1 : wavesFor(lengthMm, rail.waves);
+      return { a: r.a, b: r.b, heightMm: r.heightMm, ...tilt, sagMm, widthMm, waves, lengthMm, lights: rail.lights === true };
     })
     .filter((r) => r.lengthMm >= 1);
-  runsCache.set(rail, out);
+  runsCache.set(rail, { structure: walls, out });
   return out;
 }
 
@@ -432,13 +454,14 @@ export function redrawnCloth<R extends RunRail | CanopyRail | SailRail>(prior: R
     if (prior.type !== "sail") return next;
     return { ...next, ties: next.ties.map((t, i) => (prior.ties[i] ? { ...t, heightMm: prior.ties[i].heightMm } : t)), ...(prior.sagMm !== undefined ? { sagMm: prior.sagMm } : {}) } as R;
   }
-  if (prior.type !== "run" && prior.type !== "canopy") return next;
+  if (prior.type !== "run" && prior.type !== "canopy" && prior.type !== "star") return next;
   const kept = {
     heightMm: prior.heightMm,
     ...(prior.type === "run" && next.type === "run" && prior.heightBMm !== undefined ? { heightBMm: prior.heightBMm } : {}),
     ...(prior.sagMm !== undefined ? { sagMm: prior.sagMm } : {}),
     ...(prior.widthMm !== undefined ? { widthMm: prior.widthMm } : {}),
-    ...(prior.waves !== undefined ? { waves: prior.waves } : {}),
+    ...(prior.type !== "star" && prior.waves !== undefined ? { waves: prior.waves } : {}),
+    ...(prior.lights ? { lights: true as const } : {}),
   };
   if (next.type === "run") return { ...next, ...kept } as R;
   const spacingMm = prior.type === "canopy" ? prior.spacingMm : (prior.widthMm ?? next.spacingMm);
@@ -456,6 +479,232 @@ export function canopyCornerMoved(rail: CanopyRail, i: number, p: Point): Canopy
   const outline = rail.outline.slice();
   outline[i] = round(p);
   return { ...rail, outline };
+}
+
+// ── A star tent (spec 2026-12-25 §1C) ─────────────────────────────────────────────────────────
+
+/** "אוהל כוכב" — a swag turned into a star IN PLACE: its A the centre, its length the radius, its
+ *  bearing the first arm's, B's height the rim's when it differs; its depth, width and lights kept. */
+export function starFromRun(run: RunRail, arms = STAR_ARMS): StarRail {
+  const rimMm = Math.round(Math.hypot(run.b.x - run.a.x, run.b.y - run.a.y));
+  const turnDeg = Math.round(((Math.atan2(run.b.y - run.a.y, run.b.x - run.a.x) * 180) / Math.PI) * 10) / 10;
+  return {
+    type: "star",
+    centre: round(run.a),
+    rimMm,
+    arms,
+    turnDeg,
+    heightMm: run.heightMm,
+    ...(run.heightBMm !== undefined && run.heightBMm !== run.heightMm ? { rimHeightMm: run.heightBMm } : {}),
+    ...(run.sagMm !== undefined ? { sagMm: run.sagMm } : {}),
+    ...(run.widthMm !== undefined ? { widthMm: run.widthMm } : {}),
+    ...(run.lights ? { lights: true as const } : {}),
+  };
+}
+
+/** "קו אחד" — a star back to ONE swag: its first arm, with what was typed for the star. */
+export function runFromStar(star: StarRail, structure?: VenueStructure): RunRail {
+  const arm = starArms(star, structure)[0];
+  const b = arm?.b ?? star.centre;
+  const rim = starRimHeightMm(star);
+  return {
+    type: "run",
+    a: star.centre,
+    b,
+    heightMm: star.heightMm,
+    ...(rim !== star.heightMm ? { heightBMm: rim } : {}),
+    waves: 1,
+    sagMm: star.sagMm ?? swagSagFor(star.rimMm),
+    ...(star.widthMm !== undefined ? { widthMm: star.widthMm } : {}),
+    ...(star.lights ? { lights: true as const } : {}),
+  };
+}
+
+/** A star drawn AGAIN — the swag's press-drag from its centre out to its rim: the new centre, radius
+ *  and turn; every height, depth, width, count, light, look, tails and "עד הקירות" it had. */
+export function starRedrawn(prior: StarRail, run: RunRail): StarRail {
+  const next = starFromRun(run, prior.arms);
+  const { heightMm, rimHeightMm, sagMm, widthMm, lights, toWalls, closed, tails } = prior;
+  return { ...next, heightMm, ...(toWalls ? { toWalls } : {}), ...(closed ? { closed } : {}), ...(tails ? { tails } : {}), ...(rimHeightMm !== undefined ? { rimHeightMm } : {}), ...(sagMm !== undefined ? { sagMm } : {}), ...(widthMm !== undefined ? { widthMm } : {}), ...(lights ? { lights } : {}) };
+}
+
+/** The star's centre carried to `p`. */
+export function starCentreMoved(rail: StarRail, p: Point): StarRail {
+  return { ...rail, centre: round(p) };
+}
+
+/** Arm 0's end carried to `p`: the radius and the turn together (`keepTurn`: the radius alone). A
+ *  star "עד הקירות" takes the turn only: the walls say where its arms end. */
+export function starRimMoved(rail: StarRail, p: Point, keepTurn = false): StarRail {
+  const turnDeg = Math.round(((Math.atan2(p.y - rail.centre.y, p.x - rail.centre.x) * 180) / Math.PI) * 10) / 10;
+  if (rail.toWalls) return { ...rail, turnDeg };
+  const rimMm = Math.max(100, Math.round(Math.hypot(p.x - rail.centre.x, p.y - rail.centre.y)));
+  if (keepTurn) return { ...rail, rimMm };
+  return { ...rail, rimMm, turnDeg };
+}
+
+/** "עד הקירות" turned on or off. Turning it off keeps the circle the star had before. */
+export function starWithWalls(rail: StarRail, on: boolean): StarRail {
+  const { toWalls: _w, ...plain } = rail;
+  void _w;
+  return on ? { ...plain, toWalls: true } : plain;
+}
+
+/** The rosette over a star's centre (always there — DECIDE 4a): a gathered knot of the cloth, its
+ *  diameter half the cloth's width, 30 to 90 cm. */
+export function starRosette(rail: StarRail): { centre: Point; rMm: number } {
+  const width = Math.max(MIN_WIDTH_MM, rail.widthMm ?? CLOTH_WIDTH_MM);
+  return { centre: rail.centre, rMm: Math.max(300, Math.min(900, width / 2)) / 2 };
+}
+
+/** What a star stands on where nothing holds it up (spec 2026-12-25 §1C "Outdoors", the sail's rule):
+ *  a POST under every arm end with no roof over it and no wall at it that reaches the rim (`zones`:
+ *  what an untyped wall's height is read from — ./rail.ts touchesWall), to the rim's height, and a POLE
+ *  under the centre when no roof is over it, to the centre's height. Derived on every read, never
+ *  stored: a roof drawn or a wall moved at /halls changes it. Never counted or quoted (DECIDE 14). */
+export interface StarStand {
+  at: Point;
+  heightMm: number;
+  pole?: true;
+}
+export function starStands(rail: StarRail, structure: VenueStructure | undefined, roofAt: RoofAt, zones?: readonly ResolvedZone[]): StarStand[] {
+  const out: StarStand[] = [];
+  for (const arm of starArms(rail, structure)) {
+    if (roofAt(arm.b) !== null) continue;
+    const heightMm = arm.heightBMm ?? arm.heightMm;
+    if (structure && touchesWall(structure, arm.b, heightMm, zones)) continue;
+    out.push({ at: arm.b, heightMm });
+  }
+  if (roofAt(rail.centre) === null) out.push({ at: rail.centre, heightMm: rail.heightMm, pole: true });
+  return out;
+}
+
+/** One triangle of a CLOSED star (a tent): the centre and two neighbouring arms' ends, each at its
+ *  height, and how deep it sags at its middle — a sail's sheet (lib/scene/overhead.ts sailGrid), its
+ *  three edges straight, so the gores meet edge to edge along the arms. */
+export interface StarGore {
+  polygon: [Point, Point, Point];
+  heights: [number, number, number];
+  sagMm: number;
+}
+/** A gore's default sag: a sail's, 8% of its longest side. */
+export const STAR_GORE_SAG = 0.08;
+
+const goresCache = new WeakMap<StarRail, { structure: VenueStructure | undefined; out: StarGore[] }>();
+/** A closed star's gores, one between every two neighbouring arms (none for an open star). The sag is
+ *  the star's own when typed, else each gore's default, and never brings the cloth nearer the floor
+ *  than a swag may come. Remembered per rail, and per structure when it reads the walls. */
+export function starGores(rail: StarRail, structure?: VenueStructure): StarGore[] {
+  const walls = rail.toWalls ? structure : undefined;
+  const hit = goresCache.get(rail);
+  if (hit && hit.structure === walls) return hit.out;
+  const out: StarGore[] = [];
+  const arms = rail.closed ? starArms(rail, walls) : [];
+  for (let k = 0; k < arms.length && arms.length >= 3; k++) {
+    const a = arms[k];
+    const b = arms[(k + 1) % arms.length];
+    const hA = a.heightBMm ?? a.heightMm;
+    const hB = b.heightBMm ?? b.heightMm;
+    const polygon: [Point, Point, Point] = [rail.centre, a.b, b.b];
+    const longest = Math.max(dist(rail.centre, a.b), dist(rail.centre, b.b), dist(a.b, b.b));
+    // sailGrid hangs the sag at the triangle's centroid, under the mean of its corners' heights.
+    const room = Math.max(0, Math.floor((rail.heightMm + hA + hB) / 3 - SWAG_FLOOR_MM));
+    const sagMm = Math.min(Math.max(0, rail.sagMm ?? Math.round(longest * STAR_GORE_SAG)), room);
+    out.push({ polygon, heights: [rail.heightMm, hA, hB], sagMm });
+  }
+  goresCache.set(rail, { structure: walls, out });
+  return out;
+}
+const dist = (p: Point, q: Point) => Math.hypot(q.x - p.x, q.y - p.y);
+
+/** The sag a closed star's first gore takes when none is typed — the bar's placeholder. */
+export function starGoreSagMm(rail: StarRail, structure?: VenueStructure): number {
+  const { sagMm: _s, ...untyped } = rail;
+  void _s;
+  return starGores({ ...untyped, closed: true }, structure)[0]?.sagMm ?? 0;
+}
+
+/** The cloth a closed star's gores are, mm² — each triangle as it is tilted from the centre down to
+ *  the rim (its sag adds a few percent more). Information only, as starClothMm is. */
+export function starGoreAreaMm2(gores: readonly StarGore[]): number {
+  let n = 0;
+  for (const g of gores) {
+    const [p, q, r] = g.polygon;
+    const u = { x: q.x - p.x, y: q.y - p.y, z: g.heights[1] - g.heights[0] };
+    const v = { x: r.x - p.x, y: r.y - p.y, z: g.heights[2] - g.heights[0] };
+    n += Math.hypot(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x) / 2;
+  }
+  return n;
+}
+
+/** "פתוח" / "סגור" — the star's look. Its depth (open) and its sag (closed) are one field: a value
+ *  typed for one look is no sense in the other, so a change of look leaves it to the default. */
+export function starWithClosed(rail: StarRail, closed: boolean): StarRail {
+  if (!!rail.closed === closed) return rail;
+  const { closed: _c, sagMm: _s, ...plain } = rail;
+  void _c;
+  void _s;
+  return closed ? { ...plain, closed: true } : plain;
+}
+
+/** One TAIL of a star (spec 2026-12-25 §1C): a strip of the cloth half the arm's width, on a short
+ *  line square to the arm at its end — along the wall's face where the arm ends on a wall, held a
+ *  hand off it — falling from the rim to the floor, tied in the middle (a tied curtain's hourglass,
+ *  lib/scene/overhead.ts pushTiedCloth). */
+export interface StarTail {
+  path: [Point, Point];
+  topMm: number;
+  tie: CurtainTie;
+}
+/** A tail on a wall hangs this far off its face, so its folds keep out of the wall. */
+const TAIL_OFF_WALL_MM = 60;
+
+const tailsCache = new WeakMap<StarRail, { structure: VenueStructure | undefined; out: StarTail[] }>();
+/** A star's tails, one per arm end (none unless `tails` is on). The tie's height is the typed one,
+ *  held where a tied curtain's may be (curtain-tie.ts tieHeightMm). Remembered per rail, and per
+ *  structure: a wall turns its tail and the reach moves its end. */
+export function starTails(rail: StarRail, structure?: VenueStructure): StarTail[] {
+  const hit = tailsCache.get(rail);
+  if (hit && hit.structure === structure) return hit.out;
+  const out: StarTail[] = [];
+  if (rail.tails) {
+    // The strip is half the arm's cloth across; its line runs that far, centred on the end.
+    const reach = Math.max(MIN_WIDTH_MM, rail.widthMm ?? CLOTH_WIDTH_MM) / 4;
+    for (const arm of starArms(rail, structure)) {
+      const L = Math.hypot(arm.b.x - arm.a.x, arm.b.y - arm.a.y);
+      if (L < 1) continue;
+      const u = { x: (arm.b.x - arm.a.x) / L, y: (arm.b.y - arm.a.y) / L };
+      const n = structure ? wallNormalAt(structure, arm.b) : null;
+      const along = n ? { x: n.y, y: -n.x } : { x: -u.y, y: u.x };
+      const c = n ? { x: arm.b.x - u.x * TAIL_OFF_WALL_MM, y: arm.b.y - u.y * TAIL_OFF_WALL_MM } : arm.b;
+      const topMm = arm.heightBMm ?? arm.heightMm;
+      out.push({
+        path: [round({ x: c.x - along.x * reach, y: c.y - along.y * reach }), round({ x: c.x + along.x * reach, y: c.y + along.y * reach })],
+        topMm,
+        tie: { at: "middle", heightMm: tieHeightMm({ heightMm: rail.tails.tieMm }, topMm, 0) },
+      });
+    }
+  }
+  tailsCache.set(rail, { structure, out });
+  return out;
+}
+
+/** "זנבות" turned on (tied at a third of the rim's height, a tied curtain's default) or off. */
+export function starWithTails(rail: StarRail, on: boolean): StarRail {
+  const { tails: _t, ...plain } = rail;
+  void _t;
+  return on ? { ...plain, tails: rail.tails ?? { tieMm: defaultTieHeightMm(starRimHeightMm(rail), 0) } } : plain;
+}
+
+/** The cloth to cut for a star, mm — every arm along its curve. Information only: the quote bills
+ *  the arms' plan length (DECIDE 13). Tails included. */
+export function starClothMm(rail: StarRail, structure?: VenueStructure): number {
+  return clothRuns(rail, structure).reduce((n, r) => n + runClothLengthMm(r), 0) + starTailsMm(rail, structure);
+}
+
+/** The strips a star's tails are cut from, mm — each its drop, rim to floor. Information only. */
+export function starTailsMm(rail: StarRail, structure?: VenueStructure): number {
+  return starTails(rail, structure).reduce((n, t) => n + t.topMm, 0);
 }
 
 // ── A sail's ties ───────────────────────────────────────────────────────────────────────────────
@@ -649,6 +898,13 @@ export interface ClothView {
   sheet: RailSheet | null;
   runs: readonly ClothRun[];
   area?: readonly Point[];
+  /** A star's rosette over its centre (starRosette). */
+  rosette?: { centre: Point; rMm: number };
+  /** A CLOSED star: its gores (starGores) and its rim — the arms' ends in order, the outline the
+   *  whole tent fills on the plan. */
+  tent?: { gores: readonly StarGore[]; rim: readonly Point[] };
+  /** A star's tails (starTails), when it has them. */
+  tails?: readonly StarTail[];
 }
 
 const NO_RUNS: readonly ClothRun[] = [];
@@ -660,19 +916,23 @@ export function clothView(category: string | undefined, rail: Rail, ctx: RailCon
   const kind = clothKindOf(category, rail);
   if (!kind) return null;
   const sheet = rail.type === "sail" ? sailSheet(rail, ctx) : null;
-  const runs = rail.type === "run" || rail.type === "canopy" ? clothRuns(rail) : NO_RUNS;
+  const runs = isDrapeRail(rail) ? clothRuns(rail, ctx.structure) : NO_RUNS;
+  const gores = rail.type === "star" && rail.closed ? starGores(rail, ctx.structure) : null;
+  const tails = rail.type === "star" && rail.tails ? starTails(rail, ctx.structure) : null;
   const hit = viewCache.get(rail);
-  if (hit && hit.kind === kind && hit.sheet === sheet && hit.runs === runs) return hit;
-  const out: ClothView = { kind, sheet, runs, ...(rail.type === "canopy" ? { area: rail.outline } : {}) };
+  if (hit && hit.kind === kind && hit.sheet === sheet && hit.runs === runs && (hit.tent?.gores ?? null) === gores && (hit.tails ?? null) === tails) return hit;
+  const tent = gores && gores.length ? { gores, rim: gores.map((g) => g.polygon[1]) } : undefined;
+  const out: ClothView = { kind, sheet, runs, ...(rail.type === "canopy" ? { area: rail.outline } : {}), ...(rail.type === "star" ? { rosette: starRosette(rail) } : {}), ...(tent ? { tent } : {}), ...(tails && tails.length ? { tails } : {}) };
   viewCache.set(rail, out);
   return out;
 }
 
 /** The cloth's outline(s) on the plan, room mm — what it is hit-tested and measured by: a sail's
- *  polygon, each run's band, a canopy's area. */
+ *  polygon, each run's band, a canopy's area, a closed star's rim. */
 export function clothPolygons(view: ClothView): Point[][] {
   if (view.kind === "sail") return view.sheet ? [view.sheet.polygon] : [];
   if (view.area && view.area.length >= 3) return [[...view.area]];
+  if (view.tent) return [[...view.tent.rim]];
   return view.runs.map((r) => runOutline(r, 4));
 }
 
@@ -687,7 +947,7 @@ export function clothAreaMm2(rail: Rail, ctx?: RailContext): number | undefined 
     const sheet = ctx ? sailSheet(rail, ctx) : null;
     return sheet ? sheet.areaMm2 : Math.abs(polygonAreaMm2(rail.ties.map((t) => t.p)));
   }
-  if (rail.type === "run" || rail.type === "canopy") return clothRuns(rail).reduce((n, r) => n + r.lengthMm * r.widthMm, 0);
+  if (isDrapeRail(rail)) return clothRuns(rail, ctx?.structure).reduce((n, r) => n + r.lengthMm * r.widthMm, 0);
   return undefined;
 }
 

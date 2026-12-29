@@ -28,10 +28,11 @@
 // fields. Door parting is a WALL rail's alone (curtainPieces). The cloth's look (`style`) and its drop
 // are the feature's too, drawing-only like a hired drape's.
 import type { Point } from "@/lib/studio/hall";
-import type { WallSpan } from "@/lib/design-document/types";
+import type { Placement, WallSpan } from "@/lib/design-document/types";
 import type { CurtainStyle } from "@/lib/catalog/symbols";
+import type { CurtainTie } from "@/lib/studio/curtain-tie";
 import { spanBand, wallTrack, type WallTrack } from "@/lib/studio/anchor";
-import { featureHosts, rodPointMoved, hostSide, railBand, railClothLine, resolveRail, type Rail, type RailContext, type RailLine, type RodRail, type SideRail } from "@/lib/studio/rail";
+import { featureHosts, rodPointMoved, hostSide, railBand, railClothLine, resolveRail, type Rail, type RailContext, type RailLine, type RailOver, type RodRail, type SideRail } from "@/lib/studio/rail";
 import { fromLocalFrame, toLocalFrame, wallAngleDeg } from "@/lib/studio/geometry";
 import { DOOR_HEIGHT_MM } from "@/lib/scene/types";
 import { isDoor, newFeature, windowHeights, type StructureEntrance, type StructureFeature, type VenueStructure } from "./structure";
@@ -52,6 +53,8 @@ export interface FeatureCurtain {
   style?: CurtainStyle;
   /** How far the cloth comes down, mm. Absent = to the floor. */
   dropMm?: number;
+  /** Tied on its rod (lib/studio/curtain-tie.ts); read only through `curtainTieOf`. Never packed. */
+  tie?: CurtainTie;
   wallId?: string;
   from?: number;
   to?: number;
@@ -97,17 +100,27 @@ export function curtainOf(f: Pick<StructureFeature, "curtain">): WallCurtain | n
   return { wallId: r.wallId, from: lo, to: hi, side: r.side === -1 ? -1 : 1 };
 }
 
-/** What a curtain's stored field becomes when its rail is written: the rail, its look kept, the
+/** What a curtain's stored field becomes when its rail is written: the rail, its look and tie kept, the
  *  legacy wall fields let go. */
 function withCurtainRail(f: Pick<StructureFeature, "curtain">, rail: Rail): FeatureCurtain {
-  return { rail, ...(f.curtain?.style ? { style: f.curtain.style } : {}), ...(f.curtain?.dropMm !== undefined ? { dropMm: f.curtain.dropMm } : {}) };
+  return { rail, ...(f.curtain?.style ? { style: f.curtain.style } : {}), ...(f.curtain?.dropMm !== undefined ? { dropMm: f.curtain.dropMm } : {}), ...(f.curtain?.tie ? { tie: f.curtain.tie } : {}) };
+}
+
+/** The hired curtain that takes a venue curtain's place, as its placement hangs: on the venue's rail (a
+ *  wall one on the wall's own line, as every hired drape), with its drop and its tie. Null when it
+ *  hangs on nothing. */
+export function hiredInPlace(f: Pick<StructureFeature, "curtain">): Pick<Placement, "rail" | "dropMm" | "tie"> | null {
+  const own = curtainRail(f);
+  if (!own) return null;
+  const rail: Rail = own.type === "wall" ? { type: "wall", wallId: own.wallId, from: own.from, to: own.to } : own;
+  return { rail, ...(f.curtain?.dropMm ? { dropMm: f.curtain.dropMm } : {}), ...(f.curtain?.tie ? { tie: f.curtain.tie } : {}) };
 }
 
 /** A curtain's rail as lines, read against the venue — its own features are what a side rail hangs
- *  from. */
-export function curtainLines(s: VenueStructure, f: Pick<StructureFeature, "curtain">): RailLine[] {
+ *  from. `over` (lib/studio/rail.ts railOver) for whoever draws what holds a rod up. */
+export function curtainLines(s: VenueStructure, f: Pick<StructureFeature, "curtain">, over?: RailOver): RailLine[] {
   const rail = curtainRail(f);
-  const r = rail ? resolveRail(rail, curtainCtx(s)) : null;
+  const r = rail ? resolveRail(rail, over ? { ...curtainCtx(s), over } : curtainCtx(s)) : null;
   return r?.type === "lines" ? r.lines : [];
 }
 const ctxCache = new WeakMap<VenueStructure, RailContext>();
@@ -272,7 +285,7 @@ export function curtainRailPatch(s: VenueStructure, f: Pick<StructureFeature, "c
 }
 
 /** The curtain's look and drop changed — nothing about where it hangs. `null` clears one. */
-export function curtainLookPatch(f: Pick<StructureFeature, "curtain">, patch: { style?: CurtainStyle | null; dropMm?: number | null }): Partial<Omit<StructureFeature, "id">> {
+export function curtainLookPatch(f: Pick<StructureFeature, "curtain">, patch: { style?: CurtainStyle | null; dropMm?: number | null; tie?: CurtainTie | null }): Partial<Omit<StructureFeature, "id">> {
   const next: FeatureCurtain = { ...(f.curtain ?? {}) };
   if (patch.style !== undefined) {
     if (patch.style) next.style = patch.style;
@@ -281,6 +294,10 @@ export function curtainLookPatch(f: Pick<StructureFeature, "curtain">, patch: { 
   if (patch.dropMm !== undefined) {
     if (patch.dropMm && patch.dropMm > 0) next.dropMm = Math.round(patch.dropMm);
     else delete next.dropMm;
+  }
+  if (patch.tie !== undefined) {
+    if (patch.tie) next.tie = { at: patch.tie.at, heightMm: Math.round(patch.tie.heightMm), ...(patch.tie.look ? { look: patch.tie.look } : {}) };
+    else delete next.tie;
   }
   return { curtain: next };
 }
@@ -300,6 +317,11 @@ export interface CurtainPiece {
   /** On a free-standing ROD: the rod itself and its posts (none under a ר's arm), in the same frame. */
   rod?: Point[];
   posts?: Point[];
+  /** A rod end on a wall, and a hung rod's hangers (lib/studio/rail.ts rodMounts), in the same frame. */
+  brackets?: Point[];
+  hangers?: Point[];
+  /** …and its cloth's top, mm — what a tie's height is clamped under. */
+  topMm?: number;
 }
 
 // ── where the curtain meets an opening (the user, 2026-12-21; spec
@@ -415,12 +437,13 @@ export function curtainGapHeights(gap: Pick<CurtainGap, "openings">, topMm: numb
  *  MIN_CURTAIN_MM dropped. What a `header` or a `tied` gap holds above or across it is read from
  *  curtainGaps. One whole piece on a wall with none. Derived on every read, so a door slid along its
  *  wall at /halls parts the curtain where it now is. An opening's place is read as doorGeometry reads
- *  it (distance ÷ chord as the wall's own fraction), so on a bowed wall the gap is where it is. */
-export function curtainPieces(s: VenueStructure, f: StructureFeature): CurtainPiece[] {
+ *  it (distance ÷ chord as the wall's own fraction), so on a bowed wall the gap is where it is.
+ *  `over`: as curtainLines. */
+export function curtainPieces(s: VenueStructure, f: StructureFeature, over?: RailOver): CurtainPiece[] {
   const c = curtainOf(f);
   const tr = c ? wallTrack(s, c.wallId) : null;
   // On a side or a rod: one piece per line, nothing to part — a door is a wall's.
-  const other = !c && curtainRail(f) ? curtainLines(s, f) : [];
+  const other = !c && curtainRail(f) ? curtainLines(s, f, over) : [];
   if (other.length) {
     const local = (p: Point) => toLocalFrame(p, { x: f.x, y: f.y }, f.rotationDeg);
     return other.map((line) => ({
@@ -429,7 +452,7 @@ export function curtainPieces(s: VenueStructure, f: StructureFeature): CurtainPi
       lengthMm: Math.round(line.lengthMm),
       band: railBand(line, CURTAIN_DEPTH_MM).map(local),
       line: railClothLine(line, CURTAIN_DEPTH_MM).map(local),
-      ...(line.posts ? { rod: line.path.map(local), posts: line.posts.map(local) } : {}),
+      ...(line.posts ? { rod: line.path.map(local), topMm: line.topMm, posts: line.posts.map(local), ...(line.brackets ? { brackets: line.brackets.map(local) } : {}), ...(line.hangers ? { hangers: line.hangers.map(local) } : {}) } : {}),
     }));
   }
   if (!c || !tr || tr.chordMm < 1) {

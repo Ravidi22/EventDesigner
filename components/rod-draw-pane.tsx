@@ -70,12 +70,13 @@ export function RodDrawPane({
   maxPoints?: number;
   /** Fewer is no shape. Absent = two, or three when `closed`. */
   minPoints?: number;
-  /** Where a click lands, in place of the 45° steps and typed lengths (`free` = Alt held). */
-  snap?: (raw: Point, free: boolean) => DrawSnap;
+  /** Where a click lands, in place of the 45° steps and typed lengths (`free` = Alt held; `index` =
+   *  which point of the drawing it would be, 0 the first). */
+  snap?: (raw: Point, free: boolean, index: number) => DrawSnap;
   /** A press-drag draws it: press = the first point, release = the last. */
   drag?: boolean;
 }) {
-  const [pts, setPts] = useState<Point[]>(() => (start ? [snap ? snap(start, false).p : { x: Math.round(start.x), y: Math.round(start.y) }] : []));
+  const [pts, setPts] = useState<Point[]>(() => (start ? [snap ? snap(start, false, 0).p : { x: Math.round(start.x), y: Math.round(start.y) }] : []));
   const [entry, setEntry] = useState<TypedEntry>(EMPTY_ENTRY);
   /** What is typed, as the side it lays: a length (cm) and an angle, either or both. */
   const aim = (t: TypedEntry): { typedMm?: number; angleDeg?: number } => {
@@ -98,7 +99,7 @@ export function RodDrawPane({
   const landing = (clientX: number, clientY: number, free: boolean, typed: { typedMm?: number; angleDeg?: number } = {}, base: Point[] = pts, hover = false): DrawSnap => {
     const { typedMm, angleDeg } = typed;
     const raw = ctx.clientToMm(clientX, clientY);
-    if (snap) return snap(raw, free);
+    if (snap) return snap(raw, free, base.length);
     const last = base[base.length - 1];
     let c: Point;
     if (!last) {

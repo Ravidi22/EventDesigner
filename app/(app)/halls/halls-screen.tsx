@@ -123,7 +123,7 @@ import { roofHeightAt } from "@/lib/venues/roofs";
 import { defineColumns } from "@/lib/venues/column";
 import { curtainEndPatch, newCurtain, newRailCurtain, syncCurtains } from "@/lib/venues/curtain";
 import { ledDropRail, ledEndPatch, ledRunRail, ledSideCandidates, ledsFollowFeatures, newLedFeature, syncLeds } from "@/lib/venues/led";
-import { defaultRailHeight, nearestSideRail, sideCandidates } from "@/lib/studio/rail";
+import { defaultRailHeight, nearestSideRail, railOver, sideCandidates, withNewRodHeight } from "@/lib/studio/rail";
 import { RodDrawPane } from "@/components/rod-draw-pane";
 import {
   ZoneRegions,
@@ -647,6 +647,8 @@ export function HallsScreen() {
   const faces = useMemo(() => detectFaces(structure), [structure]);
   // A zone made of features follows them the same way (lib/venues/feature-zones.ts).
   const resolved = useMemo(() => resolveZones(zones, faces, structure.features), [zones, faces, structure.features]);
+  // What holds a curtain's rod up: the walls that reach it and what roofs it (lib/studio/rail.ts).
+  const curtainOver = useMemo(() => railOver(structure, resolved), [structure, resolved]);
   // What a drawn point, a dragged corner and the tape land on (lib/venues/join-targets.ts, EVE-155):
   // the rooms, the loose walls, the traced zones and the features — cached per structure and zones,
   // read by the canvas once per gesture.
@@ -2037,7 +2039,8 @@ export function HallsScreen() {
     setRodFrom(null);
     // Under a roof the rod starts at it — a zone's ceiling, a building's, the pergola it stands
     // under (lib/venues/roofs.ts); under open sky, the rod's 2.4 m.
-    const made = newRailCurtain(structure, { type: "rod", points, heightMm: defaultRailHeight(points[0], roofHeightAt(structure, resolved)) });
+    const roof = roofHeightAt(structure, resolved);
+    const made = newRailCurtain(structure, withNewRodHeight({ type: "rod", points, heightMm: defaultRailHeight(points[0], roof) }, roof));
     if (!made) return;
     const { structure: next, featureId } = addFeature(structure, made);
     editStructure(() => next);
@@ -2197,6 +2200,7 @@ export function HallsScreen() {
     structure,
     // Every edit the bar makes, and a colour dragged in its picker as ONE undo step (EVE-167).
     writes: planWrites,
+    roofOf: (pt) => roofHeightAt(structure, resolved)(pt),
     onDelete: deleteSelection,
     onDuplicate: featureSelection.length > 0 ? duplicateSelection : undefined,
     onClose: () => setSelection([]),
@@ -2579,6 +2583,7 @@ export function HallsScreen() {
                   )}
                   <StructureFeatures
                     structure={structure}
+                    over={curtainOver}
                     mm={mm}
                     interactive={placing || readOnly ? NEVER : undefined}
                     selectedIds={selection.filter((s) => s.kind === "feature").map((s) => s.id)}

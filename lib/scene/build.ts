@@ -28,8 +28,8 @@ import { pointInPolygon } from "@/lib/venues/faces";
 import { footprintPolygons } from "@/lib/studio/proximity";
 import type { StructureFeature } from "@/lib/venues/structure";
 import { typedHeightAlong } from "@/lib/venues/wall-split";
-import { CURTAIN_FILL, curtainGapHeights, curtainGaps, curtainLines, curtainOf, curtainPieces } from "@/lib/venues/curtain";
-import { isRailed, isRodRow, offsetPath, railLines, railOf, rodPostMm, rodThickMm, sketchRailContext } from "@/lib/studio/rail";
+import { CURTAIN_FILL, curtainGapHeights, curtainGaps, curtainLines, curtainOf, curtainPieces, curtainRail } from "@/lib/venues/curtain";
+import { type RoofAt, isRailed, isRodRow, offsetPath, railLines, railOf, rodPostMm, rodThickMm, rodTopMm, sketchRailContext } from "@/lib/studio/rail";
 import type { Placement } from "@/lib/design-document/types";
 import type { Point } from "@/lib/studio/hall";
 import { SceneCollector } from "./collect";
@@ -49,9 +49,10 @@ import { aisleRunnerBody, floorKindBody, rugBody, RUG_BAND_MM } from "./floor-ki
 import { printBody } from "./rug-print";
 import { danceFloorBody } from "./dance-floor";
 import { hexOf } from "./materials";
-import { ceilingUndersideMm, curtainBody, hungFlowersBody, tiedBackBody } from "./overhead";
+import { ceilingUndersideMm, curtainBody, hungFlowersBody, tiedBackBody, tiedRodBody } from "./overhead";
+import { curtainTieOf, hemMm } from "@/lib/studio/curtain-tie";
 import { ceilingDrapeBody, sailBody } from "./overhead";
-import { clothView } from "@/lib/studio/ceiling-cloth";
+import { clothView, starStands } from "@/lib/studio/ceiling-cloth";
 import { chairSpecOf, itemContextOf, tableNodes, topsOf } from "./tables";
 import { stageNodes, venueStageNodes, type StageOpts } from "./stage";
 import { type Scene, type SceneInput, WALL_THICK_MM, transform, vec3 } from "./types";
@@ -68,9 +69,13 @@ export function buildScene(input: SceneInput): Scene {
   // What stands on what first: a venue's planter under a sketch stage stands on its deck too.
   const elevation = elevationOf(input.doc, input.structure);
   const { roofedMm } = envelopeNodes(input, out, elevation.floorUnder);
+  // What a hanging thing hangs from — and a rod that follows the ceiling (lib/venues/roofs.ts): the roofed zone it is in, else the
+  // building, else the venue's pergola, else a hired one in this sketch — never "the tallest ceiling
+  // anywhere on the plan", which gave a chandelier on the open terrace a chain to the hall's roof.
+  const roofOf = roofHeightAt(input.structure, input.plan.all, sketchPergolas(input.doc.placements, (v) => resolve(v)?.product));
   for (const f of input.structure.features) {
     if (f.kind === "stage") venueStageNodes(f, out, stageOpts(input));
-    else if (f.kind === "curtain") venueCurtain(input, out, f);
+    else if (f.kind === "curtain") venueCurtain(input, out, f, roofOf);
     else venueClimb(input, out, f);
   }
   // The venue's own LED (spec 2026-11-07 §7.3): a strip along its rail, a screen on what is under it.
@@ -78,10 +83,6 @@ export function buildScene(input: SceneInput): Scene {
     if (f.kind === "led") venueLed(input, out, f);
     else if (f.kind === "screen") venueScreen(out, f, elevation);
   }
-  // What a hanging thing hangs from (lib/venues/roofs.ts): the roofed zone it is in, else the
-  // building, else the venue's pergola, else a hired one in this sketch — never "the tallest ceiling
-  // anywhere on the plan", which gave a chandelier on the open terrace a chain to the hall's roof.
-  const roofOf = roofHeightAt(input.structure, input.plan.all, sketchPergolas(input.doc.placements, (v) => resolve(v)?.product));
   const tables = new Map(input.doc.tables.map((t) => [t.id, t]));
   tableNodes(input, out, (tableId) => {
     const t = tables.get(tableId);
@@ -94,8 +95,8 @@ export function buildScene(input: SceneInput): Scene {
       ledStrip(input, out, p);
       continue;
     }
-    if (isRailed(p) && ceilingCloth(input, out, p)) continue; // a sail or a ceiling drape
-    if (isRailed(p)) curtain(input, out, p);
+    if (isRailed(p) && ceilingCloth(input, out, p, roofOf)) continue; // a sail or a ceiling drape
+    if (isRailed(p)) curtain(input, out, p, roofOf);
     else if (p.perch) perched(input, out, p, elevation);
     else if (p.layer === "ceiling") ceilingPlacement(input, out, p, roofOf(p.position));
     else floorPlacement(input, out, p, elevation, roofOf(p.position));
@@ -284,7 +285,7 @@ function ceilingPlacement(input: SceneInput, out: SceneCollector, p: Placement, 
 /** A SAIL or a CEILING DRAPE (lib/studio/ceiling-cloth.ts — the canvas's own reading of its rail): a
  *  sagging sheet on its ties and its own poles, or a swag per run, in the row's shade. False when the
  *  placement is not one (a curtain, an LED strip), for the caller to go on. */
-function ceilingCloth(input: SceneInput, out: SceneCollector, p: Placement): boolean {
+function ceilingCloth(input: SceneInput, out: SceneCollector, p: Placement, roofAt: RoofAt): boolean {
   const rail = railOf(p);
   const resolved = resolve(p.variantId);
   const view = rail ? clothView(resolved?.product.category, rail, sketchRailContext(input.doc, input.structure, input.structure, (v) => resolve(v)?.product)) : null;
@@ -294,13 +295,19 @@ function ceilingCloth(input: SceneInput, out: SceneCollector, p: Placement): boo
   const tag = { type: "item" as const, id: p.id, label: product?.name };
   if (view.kind === "sail") {
     if (view.sheet) out.item(p.id, tag, sailBody(view.sheet, colour), transform(vec3(0, 0, 0), 0));
-  } else if (view.runs.length) out.item(p.id, tag, ceilingDrapeBody(view.runs, colour), transform(vec3(0, 0, 0), 0));
+  } else if (view.runs.length) {
+    // A star's rosette sits where its arms meet, at the centre's height; outdoors its open-sky ends
+    // stand on posts and its unroofed centre on a pole (starStands).
+    const rosette = view.rosette ? { ...view.rosette, zMm: view.runs[0].heightMm } : undefined;
+    const stands = rail?.type === "star" ? starStands(rail, input.structure, roofAt, input.plan.all) : undefined;
+    out.item(p.id, tag, ceilingDrapeBody(view.runs, colour, rosette, stands, view.tent?.gores, view.tails), transform(vec3(0, 0, 0), 0));
+  }
   return true;
 }
 
-function curtain(input: SceneInput, out: SceneCollector, p: Placement): void {
+function curtain(input: SceneInput, out: SceneCollector, p: Placement, roofAt: RoofAt): void {
   const rail = railOf(p);
-  const line = rail ? railLines(rail, sketchRailContext(input.doc, input.structure, input.structure, (v) => resolve(v)?.product))[0] : undefined;
+  const line = rail ? railLines(rail, sketchRailContext(input.doc, input.structure, input.structure, (v) => resolve(v)?.product, input.plan.all))[0] : undefined;
   if (!rail || !line) return;
   const resolved = resolve(p.variantId);
   const product = resolved?.product;
@@ -312,7 +319,7 @@ function curtain(input: SceneInput, out: SceneCollector, p: Placement): void {
     style: curtainStyleOf(product),
     dropMm: p.dropMm,
     posts: line.posts,
-    ...(rail.type === "rod" ? { rodMm: rodThickMm(rail), postMm: rodPostMm(rail) } : {}),
+    ...(rail.type === "rod" ? { rodMm: rodThickMm(rail), postMm: rodPostMm(rail), brackets: line.brackets, hangers: line.hangers, roofAt } : {}),
     ...(bare ? { bare: true, rodColour: hexOf(resolved?.swatch) ?? hexOf(product?.appearance?.style?.fill) } : {}),
   };
   const tag = { type: "item" as const, id: p.id };
@@ -337,8 +344,13 @@ function curtain(input: SceneInput, out: SceneCollector, p: Placement): void {
   }
   // A side's cloth stands a hand off the thing's face, on the side it hangs; a rod's under it.
   const path = line.hang ? offsetPath(line.path, CURTAIN_OFF_WALL_MM * line.hang) : line.path;
-  const topMm = line.topMm && line.topMm > 0 ? line.topMm : product?.dimensions.heightMm || 3000;
-  out.item(p.id, { type: "item", id: p.id, label: product?.name }, curtainBody(path, topMm, colour, tag, opts), transform(vec3(0, 0, 0), 0));
+  // A rod that follows the ceiling reads its height off the roof over it (rodTopMm).
+  const lineTop = rail.type === "rod" ? rodTopMm(rail, roofAt) : line.topMm;
+  const topMm = lineTop && lineTop > 0 ? lineTop : product?.dimensions.heightMm || 3000;
+  // Tied on its rod (lib/studio/curtain-tie.ts — a rod, cloth): gathered at its height.
+  const tie = curtainTieOf(p, rail, bare);
+  const body = tie ? tiedRodBody(path, topMm, hemMm(topMm, p.dropMm), tie, colour, tag, opts) : curtainBody(path, topMm, colour, tag, opts);
+  out.item(p.id, { type: "item", id: p.id, label: product?.name }, body, transform(vec3(0, 0, 0), 0));
 }
 
 /** A WALL's own typed height (Wall.heightMm), when it has one. */
@@ -360,17 +372,23 @@ export function wallCurtainTop(ceilingMm: number | undefined, wallMm: number | u
  *  from the ceiling of the zone on that side — or the wall's own typed height when lower — its own
  *  height under open sky, else 3 m, in the pieces its doors leave it. On a side or a rod, as a hired
  *  drape is. */
-function venueCurtain(input: SceneInput, out: SceneCollector, f: StructureFeature): void {
+function venueCurtain(input: SceneInput, out: SceneCollector, f: StructureFeature, roofAt: RoofAt): void {
   const colour = hexOf(f.style?.fill) ?? CURTAIN_FILL;
   const tag = { type: "feature" as const, id: f.id, label: f.label };
   const opts = { style: f.curtain?.style, dropMm: f.curtain?.dropMm };
   const c = curtainOf(f);
   if (!c) {
     // On a side or a rod (curtainLines reads the rail against the venue's own features).
-    curtainLines(input.structure, f).forEach((line, i) => {
+    const rail = curtainRail(f);
+    const rod = rail?.type === "rod" ? rail : null;
+    curtainLines(input.structure, f, { zones: input.plan.all, roofAt }).forEach((line, i) => {
       const path = line.hang ? offsetPath(line.path, CURTAIN_OFF_WALL_MM * line.hang) : line.path;
-      const topMm = line.topMm && line.topMm > 0 ? line.topMm : f.heightMm > 0 ? f.heightMm : 3000;
-      out.item(`feature:${f.id}:${i}`, tag, curtainBody(path, topMm, colour, tag, { ...opts, posts: line.posts }), transform(vec3(0, 0, 0), 0));
+      const lineTop = rod ? rodTopMm(rod, roofAt) : line.topMm;
+      const topMm = lineTop && lineTop > 0 ? lineTop : f.heightMm > 0 ? f.heightMm : 3000;
+      const mounts = rod ? { rodMm: rodThickMm(rod), postMm: rodPostMm(rod), brackets: line.brackets, hangers: line.hangers, roofAt } : {};
+      const all = { ...opts, posts: line.posts, ...mounts };
+      const tie = curtainTieOf(f.curtain, rail);
+      out.item(`feature:${f.id}:${i}`, tag, tie ? tiedRodBody(path, topMm, hemMm(topMm, opts.dropMm), tie, colour, tag, all) : curtainBody(path, topMm, colour, tag, all), transform(vec3(0, 0, 0), 0));
     });
     return;
   }

@@ -6,6 +6,7 @@
 // resolveStyle (lib/element-style.ts) is what turns it into pixels, and it lives outside this file.
 import type { ElementStyle } from "../element-style";
 import type { Rail } from "../studio/rail";
+import type { CurtainTie } from "../studio/curtain-tie";
 import type { Border } from "../catalog/border";
 import type { ClothSpec } from "../catalog/cloth";
 import type { AislePlacement } from "../catalog/aisle";
@@ -217,6 +218,10 @@ export interface Placement {
    *  user: "mostly always touch the floor"). A drawing fact for the 3D room; the quote bills the
    *  rail's length either way. */
   dropMm?: number;
+  /** A curtain TIED on its rod (lib/studio/curtain-tie.ts, spec 2026-12-25 §1B). Read only through
+   *  `curtainTieOf` — on a rod, on cloth; kept but not read on any other rail. Never quoted; packed
+   *  as "+N קשירות". */
+  tie?: CurtainTie;
   /** For an arrangement (lib/catalog/vessel.ts): the vase or jug it stands in, a `vases` variant id;
    *  null = none on this plan, whatever its row says; absent = its row's own (`categoryFields.vessel`).
    *  Packed and counted beside it, drawn under it. */
