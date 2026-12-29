@@ -628,6 +628,15 @@ html[data-theme="dark"] .hero-ledge {
 html:has(.landing) {
   scroll-behavior: smooth;
 }
+/* The public pages are as wide as the window: every line of them starts on this one gutter, and a picture may
+   ignore it and run to the edge. There is no centred column to fall back to. */
+.landing {
+  --gutter: clamp(16px, 4vw, 72px);
+  --word-line: var(--color-hero); /* the blue under a headline's linked word */
+}
+html[data-theme="dark"] .landing {
+  --word-line: var(--color-cta);
+}
 .landing ::selection {
   background: var(--color-accent-wash);
   color: var(--color-accent-deep);
