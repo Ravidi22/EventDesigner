@@ -12,6 +12,14 @@ export class SheetFileStopped extends Error {
   }
 }
 
+/** Everything the pages show, as one string to compare. The same facts in another order are the same page:
+ *  the reserves come back from the server in whatever order the database gives them. */
+export function pagesKey(parts: readonly unknown[]): string {
+  return JSON.stringify(parts, (_, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v,
+  );
+}
+
 /** `now`: what is on the pages, as an object replaced on every change: put back is still changed.
  *  `record`: writes the export and puts its number on the pages. */
 export async function makeSheetFile<Page, Made>(steps: {

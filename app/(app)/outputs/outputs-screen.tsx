@@ -26,6 +26,7 @@ import { emptyDocument } from "@/lib/design-document/types";
 import { loadScratch } from "@/lib/studio/storage";
 import { EMPTY_PLAN, eventPlan, type EventPlan } from "@/lib/events/plan";
 import { useEventWorkspace } from "@/lib/events/use-workspace";
+import { useVenues } from "@/lib/venues/use-venues";
 import { recordExport, type ExportType, type Spares } from "@/lib/outputs/actions";
 import { PLAN_SHEETS, sheetHasContent } from "@/lib/outputs/sheets";
 import { resolve, seatLookups } from "@/lib/studio/catalog-resolver";
@@ -69,7 +70,7 @@ import { VenueAccessNotice } from "@/components/venue-access-notice";
 import { WorkspaceFailed } from "@/components/workspace-failed";
 import { Quote, statusOf } from "./quote";
 import { FLOW_SHEET, buildQuotePdf, quoteFileName, shareFile } from "./quote-pdf";
-import { makeSheetFile, SheetFileStopped } from "@/lib/outputs/sheet-file";
+import { makeSheetFile, pagesKey, SheetFileStopped } from "@/lib/outputs/sheet-file";
 import { saveFile } from "@/lib/ui/save-file";
 import { isAppleTouch } from "@/lib/install/device";
 import { DocRail, type RailDoc } from "./doc-rail";
@@ -378,7 +379,9 @@ export function OutputsScreen({
   const kept = useRef<{ key: string; file: File } | null>(null);
   // The number already recorded for these pages, when their file never left: the next try carries it.
   const recorded = useRef<{ key: string; number: number } | null>(null);
-  const fileKey = JSON.stringify([view, event?.id, workspace?.document?.version, entries, withCover, paper, orient, mono, spares, packReady, loadFacts, studioName, studioPhone, docStyle]);
+  const { venues } = useVenues();
+  const venueName = venues.find((v) => v.id === event?.venueId)?.name; // on the setup sheet
+  const fileKey = pagesKey([view, event?.id, venueName, railingAboveMm, workspace?.document?.version, entries, withCover, paper, orient, mono, spares, packReady, loadFacts, studioName, studioPhone, docStyle]);
   const onPages = useRef({ key: fileKey, view });
   useLayoutEffect(() => {
     onPages.current = { key: fileKey, view };
