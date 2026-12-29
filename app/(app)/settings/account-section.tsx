@@ -1,6 +1,7 @@
 "use client";
 
 import { ThemeField } from "@/components/theme-field";
+import { InstallField } from "@/components/install-eve";
 import { useEffect, useRef, useState } from "react";
 import { DoorClosed, Lock, ShieldCheck, Trash2 } from "lucide-react";
 import { ROLE_SUMMARY, STUDIO_ROLE_LABEL, type StudioMember } from "@/lib/team/types";
@@ -114,8 +115,9 @@ export function AccountSection({
           </div>
         </div>
 
-        <div className="max-w-sm">
+        <div className="flex max-w-sm flex-col gap-5">
           <ThemeField />
+          <InstallField />
         </div>
 
         <PasswordFields />

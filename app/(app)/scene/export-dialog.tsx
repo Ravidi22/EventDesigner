@@ -20,7 +20,7 @@ import { Check, Clapperboard, Download, Info, Play, Share2 } from "lucide-react"
 import { MODAL_CLASS, ModalFooter, ModalHeader, ModalStatus } from "@/components/modal-frame";
 import { UnderlineTabs, tabPanelProps } from "@/components/underline-tabs";
 import { Segmented } from "@/components/segmented";
-import { Button, buttonClass } from "@/components/button";
+import { Button } from "@/components/button";
 import { SwitchRow } from "@/components/toggle";
 import { Select } from "@/components/select";
 import { NumberField } from "@/components/number-field";
@@ -29,6 +29,7 @@ import type { ViewerHandle } from "@/components/scene/viewer-handle";
 import type { CameraPose } from "@/components/scene/camera-rules";
 import { fetchSettings } from "@/lib/settings/actions";
 import { MOODS, MOOD_LABEL, type Mood } from "@/lib/scene/types";
+import { saveFile } from "@/lib/ui/save-file";
 import {
   MAX_STILL_PX,
   MAX_VIDEO_LONG_PX,
@@ -489,8 +490,8 @@ function Running({
 function Done({ run, video, header, onAgain }: { run: Extract<ExportRun, { kind: "done" }>; video: boolean; header: HeaderFn; onAgain: () => void }) {
   const title = video ? "הסרטון מוכן" : run.count > 1 ? "התמונות מוכנות" : "התמונה מוכנה";
   // The file's name, its size and the seconds each their own isolate (see the facts line).
-  const headFacts = [ltr(run.name), mb(run.blob.size), video ? secondsFact(run.durationMs) : run.count > 1 ? `${ltr(String(run.count))} תמונות` : null].filter(Boolean).join(" · ");
-  const tooBig = video && run.blob.size > WHATSAPP_MAX_BYTES;
+  const headFacts = [ltr(run.file.name), mb(run.file.size), video ? secondsFact(run.durationMs) : run.count > 1 ? `${ltr(String(run.count))} תמונות` : null].filter(Boolean).join(" · ");
+  const tooBig = video && run.file.size > WHATSAPP_MAX_BYTES;
   const what = video
     ? tooBig
       ? "גדול ממה שוואטסאפ מקבל (16 MB). אפשר לקצר את הסרטון ולייצא שוב."
@@ -504,7 +505,7 @@ function Done({ run, video, header, onAgain }: { run: Extract<ExportRun, { kind:
     if (!run.share) return;
     try {
       // `title` only: a `text` arrives in WhatsApp as a second message (the quote's PDF share).
-      await navigator.share({ files: [run.share], title: run.name });
+      await navigator.share({ files: [run.share], title: run.file.name });
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError")) console.error("[export] share failed", e);
     }
@@ -535,14 +536,10 @@ function Done({ run, video, header, onAgain }: { run: Extract<ExportRun, { kind:
             שיתוף
           </Button>
         )}
-        <a
-          href={run.url}
-          download={run.name}
-          className={buttonClass("primary", "sm")}
-        >
+        <Button size="sm" onClick={() => void saveFile(run.file)}>
           <Download className="h-4 w-4" strokeWidth={2} aria-hidden />
           הורדה
-        </a>
+        </Button>
       </ModalFooter>
     </>
   );

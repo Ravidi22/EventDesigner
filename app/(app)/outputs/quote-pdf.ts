@@ -15,6 +15,7 @@
 // bucket's public domain) needs a CORS rule allowing GET from the app's origin, or it is captured
 // as an empty box. The local file driver is same-origin and needs nothing.
 
+import { saveFile } from "@/lib/ui/save-file";
 import { sameOriginUrl } from "@/lib/files/keys";
 
 /** A4 in PDF points. */
@@ -150,17 +151,6 @@ export async function shareFile(file: File, title: string): Promise<ShareOutcome
       throw e;
     }
   }
-  downloadFile(file);
+  await saveFile(file);
   return "downloaded";
-}
-
-export function downloadFile(file: File): void {
-  const url = URL.createObjectURL(file);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = file.name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }

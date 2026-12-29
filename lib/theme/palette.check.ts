@@ -4,6 +4,7 @@
 // that fails looks fine to the person who chose it — so the arithmetic is done here.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { THEME_GROUND } from "./script";
 
 const css = readFileSync(join(__dirname, "../../app/globals.css"), "utf8");
 type Set_ = Record<string, string>;
@@ -135,6 +136,13 @@ const doc = tokens(".paper {");
 for (const name of Object.keys(tokens('html[data-theme="dark"] {'))) {
   if (!doc[name]) {
     console.error(`FAIL: a document does not declare ${name}, which the night changes`);
+    failed++;
+  }
+}
+// The phone's status bar is the page's own ground (EVE-81).
+for (const [theme, set] of [["light", day], ["dark", night]] as const) {
+  if (THEME_GROUND[theme] !== set.bg) {
+    console.error(`FAIL: THEME_GROUND.${theme} is ${THEME_GROUND[theme]}, and --color-bg is ${set.bg}`);
     failed++;
   }
 }

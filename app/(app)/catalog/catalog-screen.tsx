@@ -6,6 +6,7 @@ import type { Product } from "@/lib/catalog/types";
 import { productCopy } from "@/lib/catalog/product-copy";
 import { CATEGORIES } from "@/lib/catalog/categories";
 import { useCatalog } from "@/lib/catalog/use-catalog";
+import { saveFile } from "@/lib/ui/save-file";
 import {
   CSV_BOM,
   inventoryFileName,
@@ -180,14 +181,11 @@ export function CatalogScreen({
     // Stock is what the sheet is for, and a composite is no stock of its own — its parts are rows of
     // their own on the same sheet.
     const stock = filtered.filter((p) => !p.composition);
-    const url = URL.createObjectURL(
-      new Blob([CSV_BOM + productsToCsv(stock, CATEGORIES, suppliers)], { type: "text/csv;charset=utf-8" }),
+    const outcome = await saveFile(
+      new File([CSV_BOM + productsToCsv(stock, CATEGORIES, suppliers)], inventoryFileName(), { type: "text/csv;charset=utf-8" }),
     );
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = inventoryFileName();
-    a.click();
-    URL.revokeObjectURL(url);
+    if (outcome === "cancelled") return;
+    if (outcome === "blocked") return setNotice("הקובץ מוכן - לחצו שוב על הייצוא.");
     const scope = hasActiveFilters({ ...filters, search }) ? " (לפי הסינון הפעיל)" : "";
     setNotice(`יוצאו ${stock.length} מוצרים לקובץ${scope}. הקובץ כולל עלויות - פנימי בלבד.`);
   };
