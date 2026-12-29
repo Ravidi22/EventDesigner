@@ -958,6 +958,7 @@ export function StructureFeatures({
             selected={selected}
             labelPx={wantsLabel(f) ? labelPx : undefined}
             mm={selected ? mm : undefined}
+            tieLabelMm={f.kind === "curtain" && curtainTieOf(f.curtain, curtainRail(f)) ? mm(TIE_LABEL_PX) : undefined}
             onSelect={onSelect && stable.onSelect}
             onMove={onMove && stable.onMove}
             onResize={onResize && stable.onResize}
@@ -1063,6 +1064,9 @@ type FeatureHandlers = {
 };
 
 const unscaled = (px: number) => px;
+/** A tied curtain's "קשור 1.20", on screen — sized by the live zoom like the names (an unselected
+ *  feature's own `mm` is unscaled: read through it, the label was 11 mm tall and nobody saw it). */
+const TIE_LABEL_PX = 11;
 
 /** One fixed feature. Memoised on plain props — see StructureFeatures. `mm` is supplied only to a
  *  selected feature (its handles are the only thing sized by the live zoom besides the label, which
@@ -1071,6 +1075,7 @@ const FeatureNode = memo(function FeatureNode({
   f,
   selected,
   labelPx,
+  tieLabelMm,
   mm = unscaled,
   onSelect,
   onMove: onMoveProp,
@@ -1086,7 +1091,7 @@ const FeatureNode = memo(function FeatureNode({
   clientToMm,
   onContextMenu,
   minSizeMm,
-}: FeatureHandlers & { f: StructureFeature; minSizeMm?: number; selected: boolean; labelPx?: number; mm?: (px: number) => number; activeEdgeItem?: string | null; wallDistance?: WallDistance; pieces?: CurtainPiece[]; gaps?: CurtainGap[]; ends?: CurtainEnds }) {
+}: FeatureHandlers & { f: StructureFeature; minSizeMm?: number; selected: boolean; labelPx?: number; tieLabelMm?: number; mm?: (px: number) => number; activeEdgeItem?: string | null; wallDistance?: WallDistance; pieces?: CurtainPiece[]; gaps?: CurtainGap[]; ends?: CurtainEnds }) {
         // A locked feature (StructureFeature.locked) keeps its click and its right-click — that is how
         // it gets unlocked — and loses every gesture that would change it. The GROUND does one more
         // thing: a surface moves only once it is already selected. It is the biggest thing on the
@@ -1240,7 +1245,7 @@ const FeatureNode = memo(function FeatureNode({
                       opacity={isDark(f.style?.fill ?? CURTAIN_FILL) ? 0.45 : 0.35}
                       style={f.curtain?.style}
                       tie={curtainTieOf(f.curtain, curtainRail(f))}
-                      tieLabelMm={mm(11)}
+                      tieLabelMm={tieLabelMm}
                       dropMm={f.curtain?.dropMm}
                       turnDeg={f.rotationDeg}
                     />
