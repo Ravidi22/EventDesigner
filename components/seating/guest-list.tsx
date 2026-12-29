@@ -3,7 +3,7 @@
 // party is one row: its name as written, how many, and its table. What is ticked is the screen's
 // (./seating-screen.tsx), so the plan beside it can seat it.
 import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, FolderInput, FolderPen, MessageSquareText, Pencil, Split, Trash2, UserMinus } from "lucide-react";
+import { Armchair, ChevronDown, FolderInput, FolderPen, MessageSquareText, Pencil, Split, Trash2, UserMinus } from "lucide-react";
 import { Menu, type MenuItem } from "@/components/menu";
 import { SearchInput } from "@/components/search-input";
 import { Select } from "@/components/select";
@@ -18,6 +18,11 @@ import { Hint, Tick } from "./fields";
 export type ListFilter = "all" | "waiting" | "side-1" | "side-2" | "shared";
 
 export interface GuestActions {
+  /** Choose a table for these. */
+  seat: (ids: string[]) => void;
+  /** A press that may become carrying it onto a table. */
+  carry: (e: React.PointerEvent, g: Guest) => void;
+  carryGroup: (e: React.PointerEvent, name: string, guests: readonly Guest[]) => void;
   edit: (g: Guest) => void;
   split: (g: Guest) => void;
   unseat: (ids: string[]) => void;
@@ -171,7 +176,12 @@ function SectionBlock({
     <section aria-label={name} className="mb-1">
       <header className="sticky top-0 z-10 flex items-center gap-1 rounded-md bg-inset pe-1.5 text-[13px]">
         {canEdit && ids.length > 0 ? <Tick on={on === ids.length} some={on > 0} label={`לסמן את כל ${name}`} onToggle={() => onSelect(ids, on !== ids.length)} /> : <span className="w-3" />}
-        <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-start">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={onToggle}
+          onPointerDown={canEdit ? (e) => actions.carryGroup(e, name, guests) : undefined}
+          className="flex min-h-11 select-none min-w-0 flex-1 items-center gap-2 text-start">
           <span className="min-w-0 truncate font-bold text-ink">
             <bdi>{name}</bdi>
           </span>
@@ -215,6 +225,7 @@ const GuestRow = memo(function GuestRow({
 }) {
   const toggle = useCallback(() => onSelect([guest.id], !on), [onSelect, guest.id, on]);
   const items: MenuItem[] = [
+    { label: guest.seatAt ? "מעבר לשולחן אחר" : "שיבוץ לשולחן", icon: Armchair, onSelect: () => actions.seat([guest.id]) },
     { label: "עריכה", icon: Pencil, onSelect: () => actions.edit(guest) },
     ...(guest.count > 1 ? [{ label: "פיצול לשתי רשומות", icon: Split, onSelect: () => actions.split(guest) }] : []),
     { label: "העברה לקבוצה", icon: FolderInput, onSelect: () => actions.move([guest.id]) },
@@ -224,7 +235,10 @@ const GuestRow = memo(function GuestRow({
   // An off-screen row is not drawn (a list runs to 2000). Such a box also CLIPS what is placed over it, so
   // a row being pointed at, or with its menu open, is an ordinary one: its menu and tooltip hang outside it.
   return (
-    <li className={`flex min-h-11 items-center gap-1 rounded-md pe-1.5 text-sm transition-colors [contain-intrinsic-size:auto_44px] [content-visibility:auto] has-[[aria-expanded=true]]:[content-visibility:visible] hover:[content-visibility:visible] focus-within:[content-visibility:visible] ${on ? "bg-accent-wash" : "hover:bg-tray"}`}>
+    <li
+      onPointerDown={canEdit ? (e) => !(e.target as Element).closest("button") && actions.carry(e, guest) : undefined}
+      className={`flex min-h-11 items-center gap-1 rounded-md pe-1.5 text-sm transition-colors [contain-intrinsic-size:auto_44px] [content-visibility:auto] has-[[aria-expanded=true]]:[content-visibility:visible] hover:[content-visibility:visible] focus-within:[content-visibility:visible] ${canEdit ? "md:cursor-grab md:select-none" : ""} ${on ? "bg-accent-wash" : "hover:bg-tray"}`}
+    >
       {canEdit ? <Tick on={on} label={`לסמן את ${guest.name}`} onToggle={toggle} /> : <span className="w-3" />}
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
         <bdi className="truncate font-medium text-ink">{guest.name}</bdi>

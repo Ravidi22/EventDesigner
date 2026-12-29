@@ -471,6 +471,7 @@ export function CanvasStage({
   onArrangeBlock,
   showTableNumbers = false,
   extraOverlay,
+  pressOverlay,
 }: {
   doc: DesignDocumentContent;
   plan: EventPlan;
@@ -699,6 +700,9 @@ export function CanvasStage({
   /** Drawn over the plan, in world mm, above everything this stage draws and taking no pointer —
    *  the delta of a client's proposal (components/sketch-delta.tsx), for its two hosts. */
   extraOverlay?: (ctx: CanvasLayerContext) => ReactNode;
+  /** Drawn LAST, over the tables themselves, and pressed instead of them: the seating plan's drop targets
+   *  (components/seating/seat-plan.tsx, EVE-213). For a read-only host. */
+  pressOverlay?: (ctx: CanvasLayerContext) => ReactNode;
 }) {
   // THE PLANES FOLLOW THE HAND. With no plane chosen (the end panel's list), the one being worked in is read
   // off the gesture: dragging a table (or a stage, a rug — anything standing on the floor) holds
@@ -3937,6 +3941,7 @@ export function CanvasStage({
               </g>
             );
           })}
+          {pressOverlay?.(ctx)}
         </>
       )}
     />

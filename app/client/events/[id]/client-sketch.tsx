@@ -37,6 +37,7 @@ import { Popover } from "@/components/popover";
 import { NumberField } from "@/components/number-field";
 import { Button } from "@/components/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useSeated } from "@/components/seating/use-seated";
 import { discardProposal, saveProposal, startProposal, submitProposal, withdrawProposal } from "@/lib/client-portal/actions";
 import type { ClientSketch, ProposalView } from "@/lib/client-portal/types";
 
@@ -180,6 +181,9 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
   // Everyone who sits — at the tables, on the banquettes, on the sofas (lib/design-document/seat-count.ts).
   // A reserve table is not for a guest (EVE-175): it and its places are out of both counts, said on
   // their own.
+  // …and with a guest list, how many of THEM sit at each table: read off it, on the plan and in the bar.
+  const people = useSeated(eventId, doc, seatLookups.benchOf);
+  const drawn = useMemo(() => (people ? people.drawn(doc) : doc), [people, doc]);
   const count = seatCount(doc, seatLookups);
   const seats = count.total;
   const reserve = reserveLine(count);
@@ -380,7 +384,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
             own `h-full` cannot measure, so the svg fell back to a strip 150px tall (EVE-216). */}
         <div className="absolute inset-0">
           <CanvasStage
-            doc={doc}
+            doc={drawn}
             plan={plan}
             selection={selected}
             layerVisible={ALL_PLANES_VISIBLE}
@@ -465,6 +469,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
             <TableBar
               doc={doc}
               table={sole ?? selectedTables[0]}
+              listed={people ? (people.byUnit.get(sole?.id ?? "") ?? 0) : null}
               block={block}
               editing={editing}
               tableTypes={tableTypes}
@@ -653,6 +658,7 @@ function TableBar({
   doc,
   table,
   block,
+  listed,
   editing,
   tableTypes,
   duplicateNumber,
@@ -664,6 +670,8 @@ function TableBar({
   doc: DesignDocumentContent;
   table: DesignTable;
   block: string | null;
+  /** How many of the guest list sit at a lone table; null = no list, so the number is typed. */
+  listed: number | null;
   editing: boolean;
   tableTypes: Product[];
   duplicateNumber: boolean;
@@ -703,13 +711,20 @@ function TableBar({
         </Popover>
       )}
       {!block && (
-        <Popover label="מקומות" value={ltr(`${table.seated ?? 0}/${table.seats ?? 0}`)}>
+        <Popover label="מקומות" value={ltr(`${listed ?? table.seated ?? 0}/${table.seats ?? 0}`)}>
           <PanelRow label="כמה מקומות סביב השולחן" htmlFor="client-table-seats">
             <NumberField id="client-table-seats" value={table.seats ?? 0} min={0} max={60} decimals={0} className="w-20" onChange={(n) => act({ type: "setTableSeats", id: table.id, seats: n })} />
           </PanelRow>
-          <PanelRow label="כמה אורחים יושבים בו" htmlFor="client-table-seated">
-            <NumberField id="client-table-seated" value={table.seated ?? 0} min={0} max={60} decimals={0} className="w-20" onChange={(n) => act({ type: "setTableSeated", id: table.id, seated: n })} />
-          </PanelRow>
+          {listed === null ? (
+            <PanelRow label="כמה אורחים יושבים בו" htmlFor="client-table-seated">
+              <NumberField id="client-table-seated" value={table.seated ?? 0} min={0} max={60} decimals={0} className="w-20" onChange={(n) => act({ type: "setTableSeated", id: table.id, seated: n })} />
+            </PanelRow>
+          ) : (
+            <PanelRow label="כמה אורחים יושבים בו">
+              <span className="nums text-sm text-ink">{listed}</span>
+              <span className="text-xs text-muted">לפי ההושבה</span>
+            </PanelRow>
+          )}
         </Popover>
       )}
       {!block && tableTypes.length > 1 && (

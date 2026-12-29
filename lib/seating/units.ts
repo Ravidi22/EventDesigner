@@ -38,6 +38,13 @@ export function seatingUnits(doc: DesignDocumentContent, benches: BenchLookup): 
   });
 }
 
+/** In the order every list of tables reads: the numbers, then the reserve, then what has no number. A
+ *  table with no seats and nobody at it (a gift table) is left out. */
+export function unitsInOrder(units: readonly SeatingUnit[], seated: ReadonlyMap<string, number>): SeatingUnit[] {
+  const rank = (u: SeatingUnit) => (!u.unnumbered ? 0 : u.reserve ? 1 : 2);
+  return units.filter((u) => u.seats > 0 || (seated.get(u.id) ?? 0) > 0).sort((a, b) => rank(a) - rank(b) || a.number - b.number);
+}
+
 /** Every id a party may point at → its unit. */
 export function unitIndex(units: readonly SeatingUnit[]): Map<string, SeatingUnit> {
   const out = new Map<string, SeatingUnit>();

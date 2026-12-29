@@ -27,6 +27,8 @@ import { benchOf, coverOn, deckOf, defaultVariantId, firstVariantId, primeEventS
 import { BENCH_TABLE_DEPTH_MM, benchIsNumbered, benchSideRows, benchSpecOf, patchBenchSide, sofaFacingTable, standaloneBench, type BenchFrame } from "@/lib/design-document/bench";
 import { seatLookups } from "@/lib/studio/catalog-resolver";
 import { reservePlaces, seatCount } from "@/lib/design-document/seat-count";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useSeated } from "@/components/seating/use-seated";
 import { productById } from "@/lib/catalog/storage";
 import type { Composition, Product, SaveProductOptions } from "@/lib/catalog/types";
 import { productCopy } from "@/lib/catalog/product-copy";
@@ -660,9 +662,23 @@ export function StudioScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [mode, catalog],
   );
-  const canvasDoc = useMemo(
-    () => (mode === "hall" ? { ...doc, placements: doc.placements.filter(shownInPass) } : doc),
-    [mode, doc, shownInPass],
+  // An event with a guest list (EVE-213) prints ITS people on the tables, not the typed numbers.
+  const people = useSeated(workspace?.event?.id ?? null, doc, seatLookups.benchOf);
+  const canvasDoc = useMemo(() => {
+    const shown = mode === "hall" ? { ...doc, placements: doc.placements.filter(shownInPass) } : doc;
+    return people ? people.drawn(shown) : shown;
+  }, [mode, doc, shownInPass, people]);
+  /** Taking out a table somebody sits at asks first: the guests stay on the list, without a table. */
+  const [unseating, setUnseating] = useState<{ people: number; places: number; name: string; go: () => void } | null>(null);
+  const askSeated = useCallback(
+    (refs: readonly SelectionRef[], go: () => void) => {
+      const n = people?.peopleAt(refs.map((r) => r.id)) ?? 0;
+      if (n === 0) return go();
+      const tables = refs.filter((r) => r.kind === "table").map((r) => r.id);
+      const unit = numberedUnits(doc, seatLookups.benchOf).filter((u) => u.tableIds.some((id) => tables.includes(id)) || refs.some((r) => r.id === u.placementId));
+      setUnseating({ people: n, places: unit.length, name: unit.length === 1 && unit[0].kind !== "bench" && unit[0].number > 0 && !unit[0].unnumbered ? ` ${unit[0].number}` : "", go });
+    },
+    [people, doc],
   );
 
   // Open the editor on the saved drawing, once the one read that resolved this event surface has
@@ -1737,17 +1753,19 @@ export function StudioScreen({
     const others = (keep: (q: Placement) => boolean) => kantBandDelete(doc, KANT_LOOK, picked, keep).filter((id) => !picked.includes(id));
     const band = others((q) => !!q.locked || goesWithTable(q));
     const lockedLeft = others(goesWithTable).length - band.length;
-    setSelected([]);
-    batch([
-      ...refs.map((r): Action => (r.kind === "table" ? { type: "removeTable", id: r.id } : { type: "removePlacement", id: r.id })),
-      ...band.map((id): Action => ({ type: "removePlacement", id })),
-      ...(venueOut.length ? [{ type: "removeFeatures", featureIds: venueOut } satisfies Action] : []),
-    ]);
-    if (venueOut.length > 0) showHint(venueOut.length === 1 ? "פריט המתחם הוסר מהסקיצה של האירוע הזה בלבד" : `${venueOut.length} פריטי מתחם הוסרו מהסקיצה של האירוע הזה בלבד`);
-    // Every other קאנט of the band locked: nothing more goes, and the band, drawn by a locked one,
-    // looks unchanged; say so rather than leave a Delete that seemed to do nothing.
-    else if (band.length > 0 || lockedLeft > 0) showHint(lockedLeft === 0 ? "הפס הוסר מכל הבלוק" : lockedLeft === 1 ? "הפס הוסר, מלבד קאנט נעול שנשאר בבלוק ומצייר אותו" : "הפס הוסר, מלבד קאנטים נעולים שנשארו בבלוק ומציירים אותו");
-  }, [selected, unlocked, batch, docRefs, featureRefs, plan.structure, doc]);
+    askSeated(refs, () => {
+      setSelected([]);
+      batch([
+        ...refs.map((r): Action => (r.kind === "table" ? { type: "removeTable", id: r.id } : { type: "removePlacement", id: r.id })),
+        ...band.map((id): Action => ({ type: "removePlacement", id })),
+        ...(venueOut.length ? [{ type: "removeFeatures", featureIds: venueOut } satisfies Action] : []),
+      ]);
+      if (venueOut.length > 0) showHint(venueOut.length === 1 ? "פריט המתחם הוסר מהסקיצה של האירוע הזה בלבד" : `${venueOut.length} פריטי מתחם הוסרו מהסקיצה של האירוע הזה בלבד`);
+      // Every other קאנט of the band locked: nothing more goes, and the band, drawn by a locked one,
+      // looks unchanged; say so rather than leave a Delete that seemed to do nothing.
+      else if (band.length > 0 || lockedLeft > 0) showHint(lockedLeft === 0 ? "הפס הוסר מכל הבלוק" : lockedLeft === 1 ? "הפס הוסר, מלבד קאנט נעול שנשאר בבלוק ומצייר אותו" : "הפס הוסר, מלבד קאנטים נעולים שנשארו בבלוק ומציירים אותו");
+    });
+  }, [selected, unlocked, batch, docRefs, featureRefs, plan.structure, doc, askSeated]);
 
   /** Bring venue features this event took out back into its room, where it last had them. */
   const restoreFeatures = useCallback(
@@ -2002,18 +2020,21 @@ export function StudioScreen({
     // A locked table or item is copied but stays — a cut of it is a copy. What stands on a copied
     // table goes with it (removeTable takes it) or stays with it (a locked one); never on its own.
     const clipTables = new Set(clip.tables.map((t) => t.id));
-    setSelected([]);
-    batch([
-      ...clip.tables.filter((t) => !t.locked).map((t) => ({ type: "removeTable" as const, id: t.id })),
-      ...clip.placements
-        .filter((x) => !x.locked && (x.tableId === undefined || !clipTables.has(x.tableId)))
-        .map((x) => ({ type: "removePlacement" as const, id: x.id })),
-    ]);
-    const n = clipCount(clip);
-    // Replaces the "הועתקו" the copy above just set — both are synchronous, so only this one is
-    // ever painted, and what happened was a cut.
-    showHint(n === 1 ? "נגזר פריט" : `נגזרו ${n} פריטים`);
-  }, [copy, batch]);
+    const going: SelectionRef[] = [...clip.tables.filter((t) => !t.locked).map((t) => ({ kind: "table" as const, id: t.id })), ...clip.placements.filter((x) => !x.locked).map((x) => ({ kind: "placement" as const, id: x.id }))];
+    askSeated(going, () => {
+      setSelected([]);
+      batch([
+        ...clip.tables.filter((t) => !t.locked).map((t) => ({ type: "removeTable" as const, id: t.id })),
+        ...clip.placements
+          .filter((x) => !x.locked && (x.tableId === undefined || !clipTables.has(x.tableId)))
+          .map((x) => ({ type: "removePlacement" as const, id: x.id })),
+      ]);
+      const n = clipCount(clip);
+      // Replaces the "הועתקו" the copy above just set — both are synchronous, so only this one is
+      // ever painted, and what happened was a cut.
+      showHint(n === 1 ? "נגזר פריט" : `נגזרו ${n} פריטים`);
+    });
+  }, [copy, batch, askSeated]);
 
   /** "שכפול" — the button form of Ctrl+C, Ctrl+V, and nothing more. It replaced a bespoke
    *  duplicate that rebuilt one table by hand and, in doing so, left its cloth and its centrepiece
@@ -2139,7 +2160,7 @@ export function StudioScreen({
       tables: tables.length,
       items: placements.length,
       seats: groupSeats(doc, soleGroup),
-      seated: groupSeated(doc, soleGroup),
+      seated: people ? (people.byUnit.get(soleGroup) ?? 0) : groupSeated(doc, soleGroup),
       // Counted from the right along the block, as the dressing bar names a member ("שולחן 1 מתוך 2")
       // — the panel's member rows read in this order.
       tableIds: [...tables].sort((a, b) => blockMemberIndex(doc, a) - blockMemberIndex(doc, b)).map((t) => t.id),
@@ -2147,7 +2168,7 @@ export function StudioScreen({
       // Its name as a reserve block ("R1"), when every table in it is a reserve table (EVE-175).
       reserve: unit?.reserve,
     };
-  }, [doc, soleGroup]);
+  }, [doc, soleGroup, people]);
 
   const groupSelection = useCallback(() => {
     const refs = docRefs(selected);
@@ -4356,7 +4377,7 @@ export function StudioScreen({
 
   /** Everyone the plan seats — at its tables, on its banquettes, on its sofas — as every sheet and the
    *  quote count them (lib/design-document/seat-count.ts). */
-  const seating = useMemo(() => seatCount(doc, seatLookups), [doc]);
+  const seating = useMemo(() => seatCount(doc, seatLookups, people?.byUnit), [doc, people]);
   /** A reserve table's name ("R", "R1"…) by table id (EVE-175) — for the surfaces that draw tables
    *  outside the canvas (the דפוס dialog's map). */
   const reserveOf = useMemo(() => reserveLabels({ tables: doc.tables, groups: doc.groups }), [doc.tables, doc.groups]);
@@ -6651,6 +6672,7 @@ export function StudioScreen({
     onUngroup: ungroupSelection,
     onRenumberGroup: (groupId, number) => act({ type: "renumberGroup", groupId, number }),
     onSeats: (id, seats) => act({ type: "setTableSeats", id, seats }),
+    listed: people?.byUnit,
     onSeated: (id, seated) => act({ type: "setTableSeated", id, seated }),
     onBlockedSides: (id, sides) => act({ type: "setTableBlockedSides", id, sides }),
     // One number for the block, laid back over the tables it is made of — one history
@@ -7485,6 +7507,7 @@ export function StudioScreen({
                         {seating.sofas > 0 && <FactRow label="מהם על ספות" value={seating.sofas} />}
                         {/* A reserve table's places are not for a guest: out of the count above, said apart (EVE-175). */}
                         {seating.reserveTables > 0 && <FactRow label="רזרבה" value={reservePlaces(seating)} />}
+                        {seating.reserveSeated > 0 && <FactRow label="יושבים ברזרבה" value={seating.reserveSeated} />}
                         {/* …and no reserve table in the tables either, as the client and hall sketches count them. */}
                         <FactRow label="שולחנות" value={doc.tables.length - reserveOf.size} />
                       </>
@@ -7667,6 +7690,17 @@ export function StudioScreen({
           />
         )}
       </div>
+      <ConfirmDialog
+        open={!!unseating}
+        title={unseating?.places === 1 ? `להסיר את השולחן${unseating.name}?` : "להסיר את השולחנות?"}
+        body={unseating ? `${unseating.people === 1 ? "יושב שם אורח אחד" : `יושבים שם ${unseating.people} אורחים`}. ${unseating.people === 1 ? "השם יחזור" : "השמות יחזרו"} לרשימה, בלי שולחן.` : ""}
+        confirmLabel="הסרה"
+        onConfirm={() => {
+          unseating?.go();
+          setUnseating(null);
+        }}
+        onClose={() => setUnseating(null)}
+      />
       {applyDialog && applyNow && (
         <ApplyTablesDialog
           tables={doc.tables}

@@ -53,3 +53,5 @@ export function Hint({ children, tone = "warn" }: { children: string; tone?: "wa
 
 export const partiesText = (n: number) => (n === 1 ? "רשומה אחת" : `${n} רשומות`);
 export const guestsText = (n: number) => (n === 1 ? "אורח אחד" : `${n} אורחים`);
+/** "ל־12 אורחים", "לאורח אחד". */
+export const toGuestsText = (n: number) => (n === 1 ? "לאורח אחד" : `ל־${n} אורחים`);

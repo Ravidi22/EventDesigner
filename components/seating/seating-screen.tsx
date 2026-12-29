@@ -2,13 +2,14 @@
 // The seating of one event (EVE-213, spec §4.2, §4.3): one screen for the studio (/seating), the client
 // (the הושבה tab of their event) and the linked hall (/bookings/<id>/seating). What each may do comes
 // with the view (`side`, `mayWrite`, `canManage`); the server asks again on every write.
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Armchair, ClipboardPaste, FileSpreadsheet, FolderInput, FolderPlus, Lock, LockOpen, Send, Trash2, UserMinus, UserPlus, UsersRound, X } from "lucide-react";
 import { Button } from "@/components/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
 import { IconButton } from "@/components/icon-button";
 import { Menu, type MenuItem } from "@/components/menu";
+import { Segmented } from "@/components/segmented";
 import { StatusChip } from "@/components/status-chip";
 import {
   applyGuestCount,
@@ -29,13 +30,18 @@ import {
   unlockSeating,
 } from "@/lib/seating/actions";
 import { foldText } from "@/lib/seating/sort";
+import { fitParties, seatedByUnit, unitOf, unitsInOrder, type SeatingUnit } from "@/lib/seating/units";
 import { people, type Guest, type GuestGroup } from "@/lib/seating/types";
 import type { SeatingList, SeatingPlan, SeatingView } from "@/lib/seating/view";
 import { saveFile } from "@/lib/ui/save-file";
-import { guestsText, partiesText } from "./fields";
+import { usePhone } from "@/lib/ui/use-phone";
+import { guestsText, partiesText, toGuestsText } from "./fields";
 import { ClearDialog, GroupDialog, GuestDialog, MoveDialog, SidesDialog, SplitDialog } from "./guest-dialogs";
 import { GuestList, type GuestActions } from "./guest-list";
 import { ImportDialog, PasteBox } from "./import-dialog";
+import { SeatPlan } from "./seat-plan";
+import { UnitCards, UnitDialog } from "./unit-cards";
+import { useSeatDrag } from "./use-seat-drag";
 import { useSeating } from "./use-seating";
 
 type Open =
@@ -56,7 +62,7 @@ const guestsOf = (list: SeatingList, change: (g: Guest) => Guest): SeatingList =
 
 export function SeatingScreen({ initial, plan: initialPlan }: { initial: SeatingView; plan: SeatingPlan | null }) {
   const s = useSeating(initial, initialPlan);
-  const { view, canEdit, index, totals, write, reload } = s;
+  const { view, canEdit, units, index, totals, write, reload } = s;
   const { eventId, list, event, side } = view;
   const [selected, setSelected] = useState<ReadonlySet<string>>(EMPTY);
   const [open, setOpen] = useState<Open | null>(null);
@@ -88,8 +94,70 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
     },
     [write, eventId],
   );
+  // ── onto a table ──
+  /** Guests picked, their table not yet: the next unit pressed takes them. */
+  const [choosing, setChoosing] = useState<string[] | null>(null);
+  const [unitId, setUnitId] = useState<string | null>(null);
+  const phone = usePhone();
+  const [pane, setPane] = useState<"list" | "tables">("list");
+  const [look, setLook] = useState<"plan" | "cards" | null>(null);
+  const seat = async (ids: readonly string[], unit: SeatingUnit) => {
+    const wanted = new Set(ids);
+    const parties = list.guests.filter((g) => wanted.has(g.id));
+    setChoosing(null);
+    if (parties.length === 0) return;
+    // Drawn as the server will answer: the same rule over the same list.
+    const others = seatedByUnit(list.guests.filter((g) => !wanted.has(g.id)), index).get(unit.id) ?? 0;
+    const going = new Set(fitParties(parties, unit.seats, others).fit.map((g) => g.id));
+    setNotice(null);
+    const answer = await write(going.size ? (l) => guestsOf(l, (g) => (going.has(g.id) ? { ...g, seatAt: unit.ref } : g)) : null, () => seatGuests(eventId, [...ids], unit.ref));
+    if (!answer) return;
+    const left = parties.filter((g) => answer.left.includes(g.id));
+    setSelected((cur) => new Set([...[...cur].filter((id) => !wanted.has(id)), ...left.map((g) => g.id)]));
+    if (left.length === 0) return;
+    // Never overfilled in silence: what did not fit stays picked, and the next table takes it.
+    setChoosing(left.map((g) => g.id));
+    const all = people(parties);
+    const stay = people(left);
+    setNotice(stay === all ? `אין ב${unit.label} מקום לאף אחד מהם. לבחור שולחן אחר` : `נכנסו ${all - stay} מתוך ${all}. לבחור שולחן לשאר`);
+  };
+  const drag = useSeatDrag((ids, id) => {
+    const unit = units.find((u) => u.id === id);
+    if (unit) void seat(ids, unit);
+  });
+  const startDrag = drag.start;
+  const tables = useMemo(() => unitsInOrder(units, s.seated), [units, s.seated]);
+  const pressUnit = useRef<(unit: SeatingUnit) => void>(() => {});
+  useEffect(() => {
+    pressUnit.current = (unit) => {
+      if (canEdit && choosing) void seat(choosing, unit);
+      else setUnitId(unit.id);
+    };
+  });
+  const onUnit = useCallback((unit: SeatingUnit) => pressUnit.current(unit), []);
+  // What is ticked, read by a press without making every row a new one.
+  const ticked = useRef<Guest[]>(picked);
+  useEffect(() => {
+    ticked.current = picked;
+  });
+
   const actions = useMemo<GuestActions>(
     () => ({
+      seat: (ids) => {
+        setChoosing(ids);
+        setPane("tables");
+      },
+      carry: (e, guest) => {
+        // One of the ticked carries them all.
+        const all = ticked.current.some((g) => g.id === guest.id) ? ticked.current : [guest];
+        startDrag(e, all.map((g) => g.id), all.length === 1 ? guest.name : guestsText(people(all)));
+      },
+      carryGroup: (e, name, guests) => {
+        // A category carries those with no table yet; once all of them have one, all of them.
+        const waiting = guests.filter((g) => !g.seatAt || unitOf(g.seatAt, index) === "orphan");
+        const all = waiting.length ? waiting : guests;
+        startDrag(e, all.map((g) => g.id), `${name} · ${guestsText(people(all))}`);
+      },
       edit: (guest) => setOpen({ kind: "guest", guest }),
       split: (guest) => setOpen({ kind: "split", guest }),
       unseat,
@@ -107,7 +175,7 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
         void write((l) => ({ ...l, groups: [...l.groups].sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0)) }), () => reorderGroups(eventId, ids));
       },
     }),
-    [unseat, list.groups, write, eventId],
+    [unseat, list.groups, write, eventId, index, startDrag],
   );
 
   const saveParty = (guest: Guest | null, facts: Pick<Guest, "name" | "count" | "groupId" | "meal" | "note">) => {
@@ -332,6 +400,8 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
     { label: "ייצוא לאקסל", icon: FileSpreadsheet, separated: canEdit, onSelect: download },
     ...(canEdit ? [{ label: "מחיקת רשימת האורחים", icon: Trash2, danger: true, separated: true, onSelect: () => setOpen({ kind: "clear" }) }] : []),
   ];
+  const shown = look ?? (phone ? "cards" : "plan");
+  const unit = unitId ? units.find((u) => u.id === unitId) : undefined;
   const gap = view.canManage && totals.people !== event.guests;
 
   return (
@@ -394,41 +464,112 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
         )}
       </header>
       {status}
-      <div className="flex min-h-0 flex-1 flex-col [&>section]:flex-1">
-        <GuestList
-          list={list}
-          index={index}
-          canEdit={canEdit}
-          selected={selected}
-          onSelect={onSelect}
-          actions={actions}
-          footer={
-            canEdit && picked.length > 0 ? (
-              <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-3 py-2.5">
-                <span className="nums text-[13px] font-semibold text-ink">
-                  סומנו {partiesText(picked.length)} · {guestsText(people(picked))}
-                </span>
-                <span className="ms-auto flex items-center gap-1">
-                  <IconButton size="md" label="העברה לקבוצה" onClick={() => setOpen({ kind: "move", ids: picked.map((g) => g.id) })}>
-                    <FolderInput className="h-[18px] w-[18px]" strokeWidth={1.6} />
-                  </IconButton>
-                  {picked.some((g) => g.seatAt) && (
-                    <IconButton size="md" label="הסרה מהשולחן" onClick={() => unseat(picked.map((g) => g.id))}>
-                      <UserMinus className="h-[18px] w-[18px]" strokeWidth={1.6} />
-                    </IconButton>
-                  )}
-                  <IconButton size="md" label="מחיקה" onClick={() => setOpen({ kind: "remove", ids: picked.map((g) => g.id) })}>
-                    <Trash2 className="h-[18px] w-[18px]" strokeWidth={1.6} />
-                  </IconButton>
-                  <IconButton size="md" label="ביטול הסימון" onClick={() => setSelected(EMPTY)}>
-                    <X className="h-[18px] w-[18px]" strokeWidth={1.6} />
-                  </IconButton>
-                </span>
-              </div>
-            ) : null
-          }
+      <div className="md:hidden">
+        <Segmented
+          label="מה להציג"
+          hideLabel
+          value={pane}
+          onChange={setPane}
+          options={[
+            ["list", "רשימה"],
+            ["tables", "שולחנות"],
+          ]}
         />
       </div>
+      <div className="flex min-h-0 flex-1 gap-3">
+        <div className={`flex min-h-0 min-w-0 flex-1 flex-col md:max-w-[24rem] [&>section]:flex-1 ${pane === "list" ? "" : "max-md:hidden"}`}>
+          <GuestList
+            list={list}
+            index={index}
+            canEdit={canEdit}
+            selected={selected}
+            onSelect={onSelect}
+            actions={actions}
+            footer={
+              canEdit && picked.length > 0 ? (
+                <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-3 py-2.5">
+                  <span className="nums text-[13px] font-semibold text-ink">
+                    סומנו {partiesText(picked.length)} · {guestsText(people(picked))}
+                  </span>
+                  <Button size="sm" className="ms-auto" onClick={() => actions.seat(picked.map((g) => g.id))} icon={<Armchair className="h-4 w-4" strokeWidth={1.75} />}>
+                    שיבוץ לשולחן
+                  </Button>
+                  <span className="flex items-center gap-1">
+                    <IconButton size="md" label="העברה לקבוצה" onClick={() => setOpen({ kind: "move", ids: picked.map((g) => g.id) })}>
+                      <FolderInput className="h-[18px] w-[18px]" strokeWidth={1.6} />
+                    </IconButton>
+                    {picked.some((g) => g.seatAt) && (
+                      <IconButton size="md" label="הסרה מהשולחן" onClick={() => unseat(picked.map((g) => g.id))}>
+                        <UserMinus className="h-[18px] w-[18px]" strokeWidth={1.6} />
+                      </IconButton>
+                    )}
+                    <IconButton size="md" label="מחיקה" onClick={() => setOpen({ kind: "remove", ids: picked.map((g) => g.id) })}>
+                      <Trash2 className="h-[18px] w-[18px]" strokeWidth={1.6} />
+                    </IconButton>
+                    <IconButton size="md" label="ביטול הסימון" onClick={() => setSelected(EMPTY)}>
+                      <X className="h-[18px] w-[18px]" strokeWidth={1.6} />
+                    </IconButton>
+                  </span>
+                </div>
+              ) : null
+            }
+          />
+        </div>
+        <section aria-label="השולחנות" className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-surface shadow-card ${pane === "tables" ? "" : "max-md:hidden"}`}>
+          <header className="flex min-h-[3.25rem] shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+            {canEdit && choosing ? (
+              <>
+                <p className="nums text-sm font-bold text-ink">לבחור שולחן {toGuestsText(people(list.guests.filter((g) => choosing.includes(g.id))))}</p>
+                <Button size="sm" variant="ghost" onClick={() => setChoosing(null)}>
+                  ביטול
+                </Button>
+              </>
+            ) : (
+              <p className="nums text-sm font-semibold text-ink-soft">{tables.length === 1 ? "שולחן אחד" : `${tables.length} שולחנות`}</p>
+            )}
+            <div className="ms-auto w-44">
+              <Segmented
+                label="איך להציג את השולחנות"
+                hideLabel
+                value={shown}
+                onChange={setLook}
+                options={[
+                  ["plan", "תוכנית"],
+                  ["cards", "כרטיסים"],
+                ]}
+              />
+            </div>
+          </header>
+          {tables.length === 0 ? (
+            <EmptyState icon={Armchair} title="עוד אין שולחנות בסקיצה" body="אפשר לעבוד על הרשימה, ולשבץ כשהשולחנות יעלו על התוכנית." />
+          ) : shown === "cards" ? (
+            <UnitCards units={tables} guests={list.guests} index={index} seated={s.seated} over={drag.over} choosing={canEdit && !!choosing} onUnit={onUnit} />
+          ) : (
+            // The canvas measures the box it is mounted in, so it waits until that box is on screen.
+            phone !== undefined && (!phone || pane === "tables") && s.plan && (
+              <div className="relative min-h-0 flex-1">
+                <SeatPlan plan={s.plan} units={tables} seated={s.seated} over={drag.over} choosing={canEdit && !!choosing} onUnit={onUnit} />
+              </div>
+            )
+          )}
+        </section>
+      </div>
+      {drag.carrying && (
+        <div ref={drag.ghost} aria-hidden className="nums pointer-events-none fixed left-0 top-0 z-50 max-w-60 truncate rounded-full bg-cta px-3 py-1.5 text-[13px] font-bold text-on-cta shadow-lifted">
+          {drag.carrying.text}
+        </div>
+      )}
+      {unit && (
+        <UnitDialog
+          key={unit.id}
+          unit={unit}
+          guests={list.guests.filter((g) => index.get(g.seatAt ?? "") === unit)}
+          people={s.seated.get(unit.id) ?? 0}
+          canEdit={canEdit}
+          onUnseat={unseat}
+          onClose={() => setUnitId(null)}
+        />
+      )}
       {dialogs}
     </div>
   );
