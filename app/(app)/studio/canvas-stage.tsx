@@ -80,8 +80,8 @@ import { IconButton } from "@/components/icon-button";
 import { ShieldAlert } from "lucide-react";
 import { lengthSnapper, type LengthSnap, type MissingPiece } from "@/lib/studio/stage-fill";
 import { clipToWalls, crossesWalls, wallAt, wallPolylines } from "@/lib/studio/wall-clip";
-import { AREA_MAX_WORDS, areaShapeProblem } from "@/lib/studio/flower-area-shape";
-import { AREA_MIN_WORDS } from "@/lib/design-document/flower-area";
+import { AREA_MAX_WORDS, areaShapeProblem, penShape } from "@/lib/studio/flower-area-shape";
+import { AREA_MAX_POINTS, AREA_MIN_WORDS } from "@/lib/design-document/flower-area";
 import { boundsOf, deckBox, snapDeck } from "@/lib/studio/deck-move";
 import { sameDeckRef, type DeckRef } from "./stage-fill-panel";
 import type { StageDeck, StageHole } from "@/lib/design-document/stage";
@@ -137,6 +137,8 @@ const AREA_WORDS: Record<AreaSubject, { the: string; she: string; around: string
   rug: { the: "השטיח", she: "", around: "לשטיח" },
   area: { the: "אזור הפרחים", she: "", around: "לאזור הפרחים" },
 };
+const AREA_TOO_SMALL = `האזור קטן מדי לפרחים: צריך לפחות ${AREA_MIN_WORDS}.`;
+const AREA_TOO_BIG = `האזור גדול מדי: אזור פרחים אחד הוא עד ${AREA_MAX_WORDS} לכל כיוון, ועד ${AREA_MAX_POINTS} פינות.`;
 /** Where the corners tool's next click lands, and the join point it lands on (lib/studio/joins.ts,
  *  EVE-66, EVE-155) — with the drawing's start as a ref on that same room when it lands on the room
  *  the drawing started on. */
@@ -449,6 +451,7 @@ export function CanvasStage({
   stageRailings,
   onStageOutline,
   placeGhost,
+  areaGhost,
   onPlaceStage,
   armed,
   armedSize,
@@ -633,6 +636,8 @@ export function CanvasStage({
   onStageOutline?: (id: string, stage: StageBuild, position: Point) => void;
   /** Placing a saved stage: its outline (in its own frame) follows the pointer; a click puts it down. */
   placeGhost?: Point[] | null;
+  /** A drawn flower area waiting for its first mix (EVE-211): its outline in the room, a picture only. */
+  areaGhost?: Point[] | null;
   /** The catalog item armed on the rail (click-to-place): it follows the pointer, at true scale,
    *  and every click on the plan puts one down where it shows. */
   armed?: Product | null;
@@ -1174,13 +1179,13 @@ export function CanvasStage({
       // The same two tests closeFor puts to a close along the walls before it offers one (areaRefusal).
       // A flower area asks its own: one that only touches itself is fine (a garden round a dance floor),
       // and one too small is not. Here alone, once: it is too slow to ask as the pointer moves.
-      const refused = drawWhat === "area" ? areaShapeProblem({ outline: clean }, walls) : areaRefusal(clean, walls);
+      const refused = drawWhat === "area" ? areaShapeProblem(penShape(clean, smooth), walls) : areaRefusal(clean, walls);
       if (refused === "small") {
-        onAreaRefused?.(`האזור קטן מדי לפרחים: צריך לפחות ${AREA_MIN_WORDS}. Backspace מחזיר את הפינה האחרונה`);
+        onAreaRefused?.(`${AREA_TOO_SMALL} Backspace מחזיר את הפינה האחרונה`);
         return;
       }
       if (refused === "big") {
-        onAreaRefused?.(`האזור גדול מדי: אזור פרחים אחד הוא עד ${AREA_MAX_WORDS} לכל כיוון. Backspace מחזיר את הפינה האחרונה`);
+        onAreaRefused?.(`${AREA_TOO_BIG} Backspace מחזיר את הפינה האחרונה`);
         return;
       }
       if (refused === "crossed") {
@@ -1414,7 +1419,12 @@ export function CanvasStage({
     const finishing = areaShape === "half" ? areaPts.length === 2 : areaPts.length === 1;
     if (finishing) {
       if (!r.shape) return;
-      if (walls.length && crossesWalls(r.shape.outline, walls)) {
+      const refused = drawWhat === "area" ? areaShapeProblem(penShape(r.shape.outline, r.shape.smooth), walls) : walls.length && crossesWalls(r.shape.outline, walls) ? "wall" : null;
+      if (refused === "small" || refused === "big") {
+        onAreaRefused?.(refused === "small" ? AREA_TOO_SMALL : AREA_TOO_BIG);
+        return;
+      }
+      if (refused) {
         onAreaRefused?.(`${AREA_WORDS[drawWhat].the} עובר${AREA_WORDS[drawWhat].she} דרך קיר - הקיר צריך להישאר מחוץ ${AREA_WORDS[drawWhat].around}`);
         return;
       }
@@ -3402,6 +3412,19 @@ export function CanvasStage({
                 />
               )}
             </g>
+          )}
+
+          {areaGhost && (
+            <polygon
+              className="pointer-events-none"
+              points={areaGhost.map((q) => `${q.x},${q.y}`).join(" ")}
+              fill="var(--color-accent)"
+              fillOpacity={0.12}
+              stroke="var(--color-accent)"
+              strokeWidth={2}
+              strokeDasharray="6 4"
+              vectorEffect="non-scaling-stroke"
+            />
           )}
 
           {rodDraw && <RodDrawPane key={rodDraw.id ?? 0} ctx={ctx} maxPoints={rodDraw.maxPoints} drag={rodDraw.drag} onFinish={rodDraw.onFinish} onCancel={rodDraw.onCancel} />}

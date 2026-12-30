@@ -658,7 +658,7 @@ type RequiredKey = "name" | "shape" | "dims" | "height";
 /** The folded rows a row opens with: every one folded, but an aisle's make-up — the piece that lines
  *  it is the first thing asked of it — and a table piece's design (EVE-147), what it IS. */
 const openRowsFor = (p: Product | null): ReadonlySet<RowKey> =>
-  new Set<RowKey>(p?.category === AISLE_CATEGORY ? ["aisle"] : isSettingPiece(p?.category) ? ["piece"] : p?.category === "place-settings" ? ["set"] : []);
+  new Set<RowKey>(p?.category === AISLE_CATEGORY ? ["aisle"] : isSettingPiece(p?.category) ? ["piece"] : p?.category === "place-settings" ? ["set"] : isAreaMix(p ?? undefined) && !p?.id ? ["flowers", "price"] : []);
 
 /** "מוצר חדש" / "עריכת מוצר" — the catalog's product drawer (2026-11-09, the user's redesign from
  *  claude.ai/design, "Create Product.dc.html"):

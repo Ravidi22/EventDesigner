@@ -1,10 +1,15 @@
 // npm run check:flower-area-shape — what a flower area's shape may be, asked alike by the studio's pen and
 // the AI's tools (EVE-211 step 6), and how one drawn in the room becomes a placement's fields.
-import { AREA_MAX_POINTS } from "@/lib/design-document/flower-area";
+import { productProblem } from "@/lib/catalog/product-values";
+import { starterMix } from "@/lib/catalog/starter-mix";
+import type { Product } from "@/lib/catalog/types";
+import { AREA_MAX_POINTS, isAreaMix, withAreaMix } from "@/lib/design-document/flower-area";
 import type { Placement, Point } from "@/lib/design-document/types";
 import { areaOutline } from "./flower-area";
 import { carpetAreaMm2 } from "./cover";
-import { AREA_EDIT_REFUSED, areaEditProblem, areaFields, areaShapeProblem, ringProblem, ellipseAt, rectangleAt, shapeRing, zoneShape } from "./flower-area-shape";
+import { mixForNewArea, newArea } from "./flower-area-tool";
+import { ellipseArea, halfRoundArea } from "./stage-draw";
+import { AREA_EDIT_REFUSED, areaEditProblem, areaFields, areaShapeProblem, ringProblem, ellipseAt, penShape, rectangleAt, shapeRing, zoneShape } from "./flower-area-shape";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -54,6 +59,42 @@ assert(near(carpetAreaMm2(circle)! / 1e6, Math.PI * 4, 0.05), "a circle 4 m acro
   assert(Object.values(AREA_EDIT_REFUSED).every((s) => s.includes("נשארה כמו שהייתה")), "every refusal says the shape stayed");
   const circle = placed(manySided(AREA_MAX_POINTS));
   assert(ringProblem(areaOutline(circle), [], hall) === "outside" && ringProblem(areaOutline(at), wall, hall) === null, "one being moved is asked of the room alone");
+}
+
+// ── what the round tool draws ──
+{
+  const at = { x: 6300, y: 4100 };
+  const onCurve = (drawn: { outline: Point[]; smooth: number[] }) => {
+    const s = penShape(drawn.outline, drawn.smooth);
+    const ring = shapeRing(s);
+    const gap = (p: Point) => Math.min(...ring.map((q, i) => { const r = ring[(i + 1) % ring.length]; const l2 = (r.x - q.x) ** 2 + (r.y - q.y) ** 2 || 1; const t = Math.max(0, Math.min(1, ((p.x - q.x) * (r.x - q.x) + (p.y - q.y) * (r.y - q.y)) / l2)); return Math.hypot(p.x - q.x - t * (r.x - q.x), p.y - q.y - t * (r.y - q.y)); }));
+    return { s, m2: carpetAreaMm2(placed(s))! / 1e6, off: Math.max(...drawn.outline.map(gap)) };
+  };
+  const disc = onCurve(ellipseArea(at, 4000, 4000));
+  assert(disc.s.outline.length === 4 && near(disc.m2, 4 * Math.PI, 0.02) && disc.off < 15, "a circle drawn is four curved sides, and its m² are the circle's");
+  const oval = onCurve(ellipseArea(at, 6000, 2000, 30));
+  assert(oval.s.outline.length === 4 && near(oval.m2, 3 * Math.PI, 0.02) && oval.off < 15, "an oval turned to a wall keeps its turn and its size");
+  for (const side of [1, -1] as const) {
+    const bow = onCurve(halfRoundArea({ x: 1000, y: 2000 }, { x: 4000, y: 6000 }, side));
+    assert(bow.s.outline.length === 3 && !bow.s.edgeCurves![2] && near(bow.m2, (Math.PI * 6.25) / 2, 0.02) && bow.off < 15, `a half-round is a straight side and two curved ones, bulging the way it was drawn (${side})`);
+  }
+  const drawnRoom = hall.flatMap((p, i) => [p, { x: (p.x + hall[(i + 1) % 4].x) / 2, y: (p.y + hall[(i + 1) % 4].y) / 2 }]);
+  assert(penShape(hall).outline.length === 4 && !penShape(hall).edgeCurves && penShape(drawnRoom, [1, 2, 3, 4, 5, 6]).outline.length === 8, "corners stay the corners drawn, and a curve that is no circle keeps its own");
+}
+
+// ── the tool: which mix, and the area it makes ──
+{
+  const mix = (id: string, more: Partial<Product> = {}) => ({ id, name: id, category: "flower-arrangements", layer: "floor", dimensions: { heightMm: 400 }, categoryFields: {}, styleTags: [], variants: [{ id: `${id}-pink`, name: "ורוד" }], appearance: { shape: "circle", content: "none", arrangement: { area: true } }, ...more }) as Product;
+  const rows = [mix("table", { appearance: { shape: "circle", content: "none" } }), mix("a"), mix("b"), mix("old", { archived: true })];
+  const on = (variantId: string) => ({ variantId, flowerArea: {} });
+  assert(mixForNewArea(rows, [])?.product.id === "a" && mixForNewArea(rows.slice(0, 1), []) === null && mixForNewArea([rows[3]], []) === null, "a new area takes the first live mix, never an arrangement nor an archived one, and none is none");
+  const last = mixForNewArea(rows, [on("a"), on("b-pink"), on("old"), { variantId: "a" }]);
+  assert(last?.product.id === "b" && last.variantId === "b-pink", "…else the last one used on the drawing, in its shade");
+  assert(mixForNewArea(rows, [on("b-pink")], "a")?.product.id === "a" && mixForNewArea(rows, [on("b")], "old")?.product.id === "b", "…and the one it was started with first of all, while it is live");
+  const made = newArea("n", "b-pink", "ceiling", rectangleAt({ x: 7500, y: 5000 }, 3000, 2000));
+  assert(made.layer === "ceiling" && !made.flowerArea!.density && made.heightMm === undefined && made.position.x === 7500, "it lands at רגיל, at the mix's own height, against the ceiling");
+  const start = withAreaMix(starterMix({ id: "", name: "", category: "flower-arrangements", layer: "table", dimensions: { heightMm: 0 }, categoryFields: {}, styleTags: [], variants: [] }, () => crypto.randomUUID()), true);
+  assert(isAreaMix(start) && start.flowers!.length === 3 && start.flowers!.every((f) => f.plant) && start.priceUnit === "m2" && start.unitPrice === undefined && productProblem({ ...start, id: "x" }) === null, "the starter mix can be saved as it is, and has no price");
 }
 
 // ── a whole zone ──
