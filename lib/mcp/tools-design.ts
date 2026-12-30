@@ -21,17 +21,16 @@ import { EDGE_DEFAULT_MM, EDGE_MAX_MM, GROUP_MAX, GROUP_MIN, SPREAD_KINDS, SPREA
 import { defaultVariantId, resolve } from "@/lib/studio/catalog-resolver";
 import { chairRowsCount, chairRowsLayout, cleanRows, FALLBACK_CHAIR } from "@/lib/design-document/chair-rows";
 import { cleanSetting } from "@/lib/design-document/setting-clean";
+import { isAreaMix, isFlowerArea } from "@/lib/design-document/flower-area";
 import { ownHeightOf, ownMeasureActions, ownMeasuresShown, sizeOffered } from "@/lib/design-document/placed-size";
-import { applied, changeDesign, undoLastChange, type ChangeOutcome, type Planned } from "./design-change";
+import { applied, changeDesign, undoLastChange, type Planned } from "./design-change";
+import { answer, EVENT_ID, liveProduct, PRODUCT_ID, variantOf, WRITE, zoneOf } from "./design-shared";
+import { movedAreaProblem } from "./tools-areas";
 import { ITEM_GAP_MM, ITEM_MARGIN_MM, layoutPoints, pickTables, TABLE_GAP_MM, TABLE_MARGIN_MM, type Occupied } from "./design-input";
-import { designView, zoneAt, zoneBoxes, type ZoneBox } from "./event-view";
+import { designView, zoneAt, zoneBoxes } from "./event-view";
 import type { EventScope } from "./event-read";
-import { json, refused } from "./tool-kit";
 
 type Register = (server: McpServer) => void;
-const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
-const EVENT_ID = z.string().uuid().describe("The event's id from list_events.");
-const PRODUCT_ID = z.string().uuid().describe("A product's id from search_catalog.");
 const TABLES = z
   .object({
     all: z.boolean().optional().describe("Every table on the plan."),
@@ -40,29 +39,19 @@ const TABLES = z
   })
   .describe("Which tables: all, by number, or by zone.");
 
-const answer = (o: ChangeOutcome) => (o.ok ? json(o.answer) : refused(o.refusal));
-const fold = (s: string) => s.normalize("NFKC").toLocaleLowerCase("he").replace(/\s+/g, " ").trim();
-
 /** Categories an AI does not draw, and why — in the words the person will read. */
 const NOT_DRAWN: Record<string, string> = {
   stages: "במות", "stage-decks": "במות", "stage-stairs": "במות", "stage-skirts": "במות", "stage-barriers": "במות", "stage-backdrops": "במות", "stage-ramps": "במות", "stage-surfaces": "במות",
   rugs: "שטיחים", "dance-floors": "רחבות ריקודים", aisles: "שדרות", composites: "פריטים מורכבים",
 };
 
-function liveProduct(scope: EventScope, id: string): Product | undefined {
-  return scope.products.find((p) => p.id === id && !p.archived);
-}
-
-/** The shade asked for by name, else the event's default for the row. */
-function variantOf(product: Product, shade: string | undefined): string | { error: string } {
-  if (!shade) return defaultVariantId(product);
-  const v = product.variants.find((x) => !x.archived && fold(x.name) === fold(shade));
-  return v ? v.id : { error: `ל״${product.name}״ אין גוון בשם ״${shade}״. הגוונים: ${product.variants.filter((x) => !x.archived).map((x) => x.name).join(", ") || "אין"}` };
-}
+/** An area mix is priced and counted per m² of an area drawn: put down as an item it would be a price per piece. */
+const MIX_REFUSAL = (name: string) => `״${name}״ הוא מיקס לאזור פרחים - מציירים איתו אזור ב־draw_flower_area.`;
 
 /** Why this row cannot be put on the floor by an AI, or null. */
 function floorRefusal(p: Product): string | null {
   if (p.composition || p.category === "composites") return `״${p.name}״ הוא פריט מורכב - מניחים אותו ב־Eve.`;
+  if (isAreaMix(p)) return MIX_REFUSAL(p.name);
   if (NOT_DRAWN[p.category]) return `${NOT_DRAWN[p.category]} משרטטים ב־Eve, לא דרך החיבור.`;
   const cat = CATEGORY_BY_ID[p.category];
   if (cat?.anchor === "wall") return `״${p.name}״ נתלה על קיר או על מוט - משרטטים אותו ב־Eve.`;
@@ -70,30 +59,17 @@ function floorRefusal(p: Product): string | null {
   return null;
 }
 
-/** The zone a call names — or the event's only zone. */
-function zoneOf(scope: EventScope, name: string | undefined): ZoneBox | { error: string } {
-  if (!scope.event.venueId) return { error: "לאירוע עוד אין מתחם - קבעו אותו ב־update_event." };
-  const all = zoneBoxes(scope.plan.all, scope.plan.mmPerUnit);
-  const own = zoneBoxes(scope.plan.zones, scope.plan.mmPerUnit);
-  if (!name) {
-    if (own.length === 1) return own[0];
-    if (all.length === 1) return all[0];
-    return { error: `באיזה אזור? ${(own.length ? own : all).map((z) => z.name).join(", ")}` };
-  }
-  const hit = all.find((z) => fold(z.name) === fold(name)) ?? (all.filter((z) => fold(z.name).includes(fold(name))).length === 1 ? all.find((z) => fold(z.name).includes(fold(name))) : undefined);
-  return hit ?? { error: `אין אזור בשם ״${name}״. האזורים: ${all.map((z) => z.name).join(", ") || "אין"}` };
-}
-
 /** A catalog row's footprint by product or variant id, mm (600 × 600 when it has none). */
-function sizeOf(scope: EventScope, id: string): { w: number; h: number } {
+function sizeOf(scope: Pick<EventScope, "products">, id: string): { w: number; h: number } {
   const p = scope.products.find((x) => x.id === id || x.variants.some((v) => v.id === id));
   const d = p?.dimensions;
   return { w: d?.diameterMm || d?.widthMm || 600, h: d?.diameterMm || d?.depthMm || 600 };
 }
 
 /** Everything standing on the floor, as boxes in mm, each with the id of what it is — what a new or
- *  moved item must keep clear of. */
-function floorBoxes(scope: EventScope): (Occupied & { id: string })[] {
+ *  moved item must keep clear of. Never a flower area: it lies under everything (EVE-211), and tables
+ *  stand in a garden. */
+export function floorBoxes(scope: Pick<EventScope, "doc" | "products">): (Occupied & { id: string })[] {
   const mmPer = scope.doc.calibration?.mmPerUnit || 1;
   const tables = scope.doc.tables.map((t) => {
     const w = t.sizeMm?.widthMm ?? t.diameterMm ?? t.widthMm ?? 1800;
@@ -101,7 +77,7 @@ function floorBoxes(scope: EventScope): (Occupied & { id: string })[] {
     return { id: t.id, x: t.position.x * mmPer, y: t.position.y * mmPer, widthMm: w, depthMm: d };
   });
   const items = scope.doc.placements
-    .filter((p) => p.layer === "floor" && !p.tableId && !p.perch)
+    .filter((p) => p.layer === "floor" && !p.tableId && !p.perch && !isFlowerArea(p, resolve(p.variantId)?.product))
     .map((p) => {
       const s = sizeOf(scope, p.variantId);
       const w = p.sizeMm?.widthMm ?? s.w;
@@ -439,6 +415,7 @@ function planDress(scope: EventScope, input: DressInput): Planned {
     const product = liveProduct(scope, it.productId);
     if (!product) return { error: `אין מוצר פעיל עם המזהה ${it.productId}.` };
     if (product.composition || product.category === "composites") return { error: `״${product.name}״ הוא פריט מורכב - מלבישים אותו ב־Eve.` };
+    if (isAreaMix(product)) return { error: MIX_REFUSAL(product.name) };
     const variant = variantOf(product, it.shade);
     if (typeof variant !== "string") return variant;
     names.push(product.name);
@@ -514,6 +491,14 @@ function planMove(scope: EventScope, input: MoveInput): Planned {
     }
     const zone = zoneOf(scope, m.zone ?? zoneAt({ x: thing.position.x * mmPer, y: thing.position.y * mmPer }, [], zoneBoxes(scope.plan.all, scope.plan.mmPerUnit))?.name);
     if ("error" in zone) return zone;
+    // A flower area is held by its own outline, as when it was drawn, and nothing on the floor stops it.
+    if (item && isFlowerArea(item, resolve(item.variantId)?.product)) {
+      const position = { x: Math.round((zone.minX + m.atCm.x * 10) / mmPer), y: Math.round((zone.minY + m.atCm.y * 10) / mmPer) };
+      const problem = movedAreaProblem(scope, item, position, zone);
+      if (problem) return { error: problem };
+      moves.push({ kind: "placement", id: item.id, position });
+      continue;
+    }
     const own = boxes.find((b) => b.id === thing.id);
     const size = own ?? (() => { const s = sizeOf(scope, item?.variantId ?? ""); return { widthMm: s.w, depthMm: s.h }; })();
     const laid = layoutPoints({

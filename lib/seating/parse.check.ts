@@ -122,6 +122,11 @@ for (const phone of PHONES) {
   for (const [what, read] of [["name", nameOf], ["note", noteOf], ["category", groupNameOf]] as const) eq(read(`דני כהן ${phone}`), "דני כהן", `the server strips a ${what} too: ${phone}`);
 }
 eq(importRowsOf([{ name: "דני 050-1234567", count: 1, group: "צבא 050 1234 567", side: "צד הכלה 0501234567", meal: null, note: "להתקשר ל dani@example.com", update: null }]).map((r) => [r.name, r.group, r.side, r.note]), [["דני", "צבא", "צד הכלה", "להתקשר ל"]], "…every word of an import");
+{
+  const wide = "\u{20000}"; // a letter of two units, which a cut at an even place after one unit splits
+  const [r] = importRowsOf([{ name: "דני \uD840", count: 1, group: `א${wide.repeat(40)}`, side: `א${wide.repeat(40)}`, meal: null, note: `א${wide.repeat(200)}`, update: null }]);
+  eq([r.name, r.group, r.side, r.note].map((t) => t!.isWellFormed()), [true, true, true, true], "no half character is stored, sent or cut");
+}
 eq(one("דני לוי 050-1234567 (3)"), "דני לוי×3", "a phone never eats the count");
 eq([one("דני לוי 050-1234567 3"), one("דני לוי 5 050-1234567"), one("דני לוי - 050-1234567 - 4"), one("דני לוי +1 050-1234567")], ["דני לוי×3?", "דני לוי×5?", "דני לוי×4", "דני לוי×2"], "…nor one beside it");
 eq(one("1. 050-1234567 דני לוי"), "דני לוי×1", "…nor the line's own number");

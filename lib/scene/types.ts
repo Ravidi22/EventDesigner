@@ -76,12 +76,15 @@ export interface LatheRelief {
   whole?: { z0: number; height: number; rMax: number };
 }
 
-export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "water" | "foliage" | "leaves" | "petal" | "florets" | "emissive" | "lit" | "glow" | "crystal" | "contact";
+export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "water" | "foliage" | "leaves" | "petal" | "florets" | "blooms" | "emissive" | "lit" | "glow" | "crystal" | "contact";
 /** A surface lit from within that keeps its own shading — a cloth, paper or opal shade with its bulb on
  *  (supplier fidelity round 2a): opaque, shaded by the room in its own colour, glowing by the MOOD
  *  (the viewer's LIT_BY_MOOD, a uniform). `emissive` stays for what IS the light — a bulb, a flame, a
  *  filament, a diffuser seen through a shade — which is flat and clips to white. */
 export const selfLit = (kind: MaterialKind | undefined): boolean => kind === "emissive" || kind === "lit";
+// `florets` and `blooms` wear one picture of a flower area's heads (./area-heads.ts): `florets` cut out along
+// it, `blooms` the heads that fill their part of it, drawn plain, since a cut-out surface costs the GPU its
+// early depth test and there are ten thousand of them.
 // `contact` is a contact shadow (./contact.ts): black, unlit, its alpha falling off from its middle,
 // its strength the mood's (components/scene/scene-rules.ts CONTACT_BY_MOOD) — never a thing's surface.
 // `crystal` is cut glass — a chandelier's beads, drops and rods: faceted (flat-shaded, so a low sphere
@@ -95,9 +98,9 @@ export const selfLit = (kind: MaterialKind | undefined): boolean => kind === "em
  *  layers, a tulip's cup, a lily's star, a gerbera's ring round its disc, an orchid's five. */
 export type BloomForm = "rose" | "peony" | "cup" | "star" | "face" | "orchid" | AreaForm | PlantForm;
 
-/** A flower area's own light heads (./area-heads.ts): a mophead near and far, a cloud of small flowers, a
- *  rose, a peony, any other flower from afar. */
-export type AreaForm = "mop" | "mop-far" | "cloud" | "rosette" | "rosette-full" | "bump";
+/** A flower area's own light heads (./area-heads.ts): a mophead near, on the foliage under the others, and far, a cloud of small flowers, a
+ *  rose, a peony, a daisy, any other flower from afar. */
+export type AreaForm = "mop" | "mop-low" | "mop-far" | "cloud" | "rosette" | "rosette-full" | "rosette-far" | "ray" | "bump";
 
 /** A flower-library plant's model (./plant-mesh.ts), its `plant` the library id: its HEAD (about its
  *  centre, `r` its widest ring, as any bloom); a green's SPRIG (from `at` along +x, `r` long); its
@@ -151,6 +154,11 @@ export interface MaterialRef {
    *  reads the right way round: a picture is printed on one face and never reads backwards (EVE-184).
    *  Set only by the collector (./collect.ts `readRight`), never by a builder; absent = as laid. */
   pictureFlipped?: boolean;
+  /** This part of a body that casts (BodyNode.castShadow) does not: the flowers on a flower area's mound. */
+  noShadow?: true;
+  /** Petals hung overhead (`petal`, `florets`), seen from below against the light: they pass some of it on,
+   *  as much as the MOOD says (BOUNCE_BY_MOOD), so white ones are white and not the grey of their shade. */
+  hung?: true;
   /** 0–1; absent = opaque. Glass and halos use it. */
   opacity?: number;
   /** Seen from both faces — a lamp shade, a pendant's shade open underneath: its inside shows. */
@@ -513,8 +521,9 @@ export interface BodyNode {
   instances: Transform[];
   tag: NodeTag;
   /** A near/far pair: the `near` body hides beyond `beyondMm` from the camera and the `far` one
-   *  shows beyond it (flower fills vanish, chairs become boxes). Absent = always drawn. */
-  lod?: { tier: "near" | "far"; beyondMm: number };
+   *  shows beyond it (flower fills vanish, chairs become boxes). Absent = always drawn. `area`: a drawn
+   *  flower area's flowers, whose distance a light computer shortens on its own (DeviceProfile.areaScale). */
+  lod?: { tier: "near" | "far"; beyondMm: number; area?: true };
   /** Absent = casts a shadow (walls, tables, big things). Flowers, chairs and small items say
    *  false: six hundred shadow casters is what sinks a phone. */
   castShadow?: boolean;

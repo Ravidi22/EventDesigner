@@ -5,6 +5,7 @@ import type { InstanceRequest } from "./collect";
 import { applyTransform } from "./frame";
 import { type NodeTag, type Part, vec3 } from "./types";
 import { bloomMesh, flowerBuild, headPart, LEAF_Z, MASS_SINK, TRUNK, TRUNK_STEMS } from "./flowers";
+import { meanRim, widestRing } from "./petals";
 
 // ponytail: self-check. Run: npm run check:scene-flowers
 const assert = (ok: boolean, msg: string) => {
@@ -51,6 +52,12 @@ for (const [form, opts] of [["rose", {}], ["peony", {}], ["cup", {}], ["star", {
   assert(m.colours.length === m.positions.length && m.indices.every((i) => i >= 0 && i < n) && m.colours.every((c) => c > 0 && c <= 1), `a ${form}'s indices and colours are whole`);
   assert(JSON.stringify(bloomMesh(form, 40, 7, opts)) === JSON.stringify(m), `a ${form} is the same twice`);
 }
+// A flower area's mophead has swells of its own, so r is its AVERAGE reach (EVE-211): its widest swell goes past it.
+for (const form of ["mop", "mop-low"] as const)
+  for (const seed of [1, 7, 20]) {
+    const m = bloomMesh(form, 80, seed);
+    assert(near(meanRim(m), 80, 1e-6) && widestRing(m) > 84 && widestRing(m) < 100, `a ${form} is its flower's size on average, and its widest swell a little more (${widestRing(m).toFixed(1)})`);
+  }
 assert(headPart({ t: "head", kind: "rose", r: 38 }).shape === "bloom" && headPart({ t: "head", kind: "hydrangea", r: 80 }).shape === "blob" && headPart({ t: "fill", kind: "gyps", r: 20 }).shape === "blob", "a rose is petals; a mophead and a filler are balls of florets");
 const face = headPart({ t: "head", kind: "sunflower", r: 75 });
 assert(face.shape === "bloom" && face.form === "face" && face.disc === "#3d2a14", "a sunflower is a face with a brown disc");

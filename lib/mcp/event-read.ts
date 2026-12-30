@@ -63,6 +63,7 @@ export function designOf(s: EventScope, counts: SeatedCounts | null = null) {
         category: (id) => resolve(id)?.category,
         chairOf: (t) => chairOf(t, fallback),
         measures: (p) => ownMeasuresShown(p, resolve(p.variantId)?.product),
+        product: (id) => resolve(id)?.product,
       });
     },
     s.event.shades,

@@ -4,15 +4,15 @@
 // a browser is ./actions.ts isPlacedAnywhere, and the save asks it too (./product-write.ts), which that
 // file imports.
 import { and, eq, or, sql, type SQLWrapper } from "drizzle-orm";
+import type { Database } from "@/lib/audit/write";
 import { db } from "@/lib/db";
 import { products, designDocuments, sketchProposals, sketchTemplates, studioSettings } from "@/lib/db/schema";
 import { APPEARANCE_VARIANT_PATHS, COMPOSITION_VARIANT_PATHS, DRAWING_VARIANT_PATHS, STAGE_TEMPLATE_VARIANT_PATHS, namesAny } from "./variant-refs";
 
 /** Is any of these variants placed, or in use, anywhere in this studio (./actions.ts isPlacedAnywhere says
- *  what is asked and why)? */
-export async function isPlacedIn(organizationId: string, variantIds: string[]): Promise<boolean> {
+ *  what is asked and why)? `database`: the transaction asking, when a write waits on the answer. */
+export async function isPlacedIn(organizationId: string, variantIds: string[], database: Database = db()): Promise<boolean> {
   if (variantIds.length === 0) return false;
-  const database = db();
   const one = { one: sql<number>`1` };
 
   // Bound one parameter per id (`in ($2, $3, …)`) rather than handing Postgres a JS array for
@@ -84,7 +84,7 @@ export async function isPlacedIn(organizationId: string, variantIds: string[]): 
   if (setPiece) return true;
 
   // …or a part of a composite, which is a design waiting to be placed (isPartOfComposite).
-  return isPartOfComposite(variantIds, organizationId);
+  return isPartOfComposite(variantIds, organizationId, database);
 }
 
 /** Is any of these variants a PART of one of this studio's live composites (lib/catalog/
@@ -92,9 +92,8 @@ export async function isPlacedIn(organizationId: string, variantIds: string[]): 
  *  line of the list it was laid out from? A composite is a drawing waiting to be placed, so a part of
  *  one is as much in use as a placed row: deleting it would leave the composite pasting items that
  *  resolve to nothing. */
-async function isPartOfComposite(variantIds: string[], organizationId: string): Promise<boolean> {
-  if (variantIds.length === 0) return false;
-  const [hit] = await db()
+async function isPartOfComposite(variantIds: string[], organizationId: string, database: Database): Promise<boolean> {
+  const [hit] = await database
     .select({ one: sql<number>`1` })
     .from(products)
     .where(

@@ -187,6 +187,7 @@ export const PRODUCT_CHANGED_REFUSAL = "המוצר השתנה מאז שנקרא 
 export const AREA_MIX_PLACED_REFUSAL = "הפריט כבר בשימוש בסקיצה או בפריט אחר, ולכן אי אפשר להפוך אותו למיקס לאזור פרחים או להפסיק להיות כזה. שכפלו אותו ושנו את העותק.";
 
 class ProductChangedMeanwhile extends Error {}
+class AreaMixPlaced extends Error {}
 
 /** Create or update one product and its variants, atomically — `saveProduct`'s write (./actions.ts
  *  documents it). `{ error }` for a refusal the person can act on; a request no form could have sent
@@ -254,17 +255,6 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
     return { error: isSupplierCategory(row.category) ? SUPPLIER_CATEGORY_REFUSAL : BUILT_IN_CATEGORY_REFUSAL };
   }
 
-  // A row in use never turns into an area mix, nor out of one, by the switch or by its category (EVE-211):
-  // its placements would turn from pieces into m² on every quote and order. The drawer asks first; this
-  // holds for whoever writes.
-  if (existing && switchesMix(existing, row)) {
-    const shades = await db()
-      .select({ id: productVariants.id })
-      .from(productVariants)
-      .where(and(eq(productVariants.productId, product.id), eq(productVariants.organizationId, organizationId)));
-    if (await isPlacedIn(organizationId, [product.id, ...shades.map((v) => v.id)])) return { error: AREA_MIX_PLACED_REFUSAL };
-  }
-
   // Compared to the millisecond: a JS date carries no more, and the column's own default (now()) does.
   const since = opts.unchangedSince ? new Date(opts.unchangedSince) : null;
   if (since && Number.isNaN(since.getTime())) throw new Error("unchangedSince must be a date");
@@ -274,6 +264,24 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
       // The row may name a file another row names too (a שכפול keeps its original's photos): a delete
       // of that file waits for this write and then sees it (lib/files/release.ts, EVE-198).
       await holdFiles(tx, organizationId);
+      // A row in use never turns into an area mix, nor out of one, by the switch or by its category
+      // (EVE-211): its placements would turn from pieces into m² on every quote and order. The drawer asks
+      // first; this holds for whoever writes. Asked of the row as it is NOW, held until this commits, so two
+      // saves at once cannot slip past each other.
+      if (existing) {
+        const [stored] = await tx
+          .select({ category: products.category, appearance: products.appearance })
+          .from(products)
+          .where(and(eq(products.id, product.id), eq(products.organizationId, organizationId)))
+          .for("update");
+        if (stored && switchesMix(stored, row)) {
+          const shades = await tx
+            .select({ id: productVariants.id })
+            .from(productVariants)
+            .where(and(eq(productVariants.productId, product.id), eq(productVariants.organizationId, organizationId)));
+          if (await isPlacedIn(organizationId, [product.id, ...shades.map((v) => v.id)], tx)) throw new AreaMixPlaced();
+        }
+      }
       // …and one already deleted, by a copy built from a list read before the delete: left out.
       leftOut = await leaveOutGoneFiles(tx, organizationId, product.id, row, variantRows);
       // The UPDATE's columns: the row, less its stock count when this save did not change it (EVE-192).
@@ -314,6 +322,7 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
     });
   } catch (error) {
     if (error instanceof ProductChangedMeanwhile) return { error: PRODUCT_CHANGED_REFUSAL };
+    if (error instanceof AreaMixPlaced) return { error: AREA_MIX_PLACED_REFUSAL };
     throw error;
   }
 
