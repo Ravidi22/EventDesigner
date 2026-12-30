@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Info } from "lucide-react";
 import type { BusinessSettings } from "@/lib/settings/types";
@@ -155,6 +156,12 @@ function BillingPanels({
             <p className="mt-2 max-w-3xl text-[13px] leading-relaxed text-ink-soft">מודפס על דרישת תשלום, כדי שהלקוח יוכל להעביר. לא מופיע על חשבונית או קבלה.</p>
           )}
         </OwnerFields>
+        {/* The sidebar has no row while billing is closed, so the books of a business that issued before are reached from here. */}
+        {!open && (
+          <Link href="/billing" className="mt-4 inline-block text-[13px] font-semibold text-accent hover:text-accent-hover">
+            למסמכים שכבר הופקו ←
+          </Link>
+        )}
       </Panel>
 
       <EntitiesPanels entities={entities} onEntities={onEntities} owner={owner} />
