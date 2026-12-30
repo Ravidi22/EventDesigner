@@ -12,11 +12,13 @@
 // under the full one, and the instances' matrices are dealt out between them. Only when the camera
 // settles, as every level of detail here (./scene-nodes.tsx).
 //
-// THE FORMS ARE MADE WHILE NOTHING MOVES, one at a time, after the room is on screen (`FormMaker`): ten to
-// a hundred milliseconds each, and until one is ready the finer one is drawn. Bodies that share a shape
-// (one rose in fourteen colours) share its forms.
+// THE FORMS ARE MADE WHILE NOTHING MOVES, a few milliseconds at a time, after the room is on screen
+// (`FormMaker`), and until one is ready the finer one is drawn. A big shape is a fifth of a second of work on
+// a desktop and more than a second on a phone, so it is never done in one go: the thread is handed back every
+// SLICE_MS, and a camera that starts to move puts the work down where it is. Bodies that share a shape (one
+// rose in fourteen colours) share its forms.
 import { BufferGeometry, type Camera, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute, InstancedMesh, type Sphere, Vector3 } from "three";
-import { simplify } from "@/lib/scene/simplify";
+import { simplifying } from "@/lib/scene/simplify";
 import type { BodyNode, MaterialRef } from "@/lib/scene/types";
 
 /** The forms, finest first: what `simplify` is held to, and how far off the full shape the result was
@@ -74,10 +76,24 @@ export const trianglesOf = (g: BufferGeometry): number => (g.index ? g.index.cou
 /** `g` in form `n` (1…): the corners `simplify` keeps, each with all it carried. Null where it saves nothing.
  *  `stretch`: how many times tighter its height is held (LAID_STRETCH). */
 export function formOf(g: BufferGeometry, n: number, stretch = 1): BufferGeometry | null {
+  const work = forming(g, n, stretch);
+  for (;;) {
+    const step = work.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** …in small steps (lib/scene/simplify.ts). */
+function* forming(g: BufferGeometry, n: number, stretch: number): Generator<void, BufferGeometry | null> {
   const flat = g.index ? g.toNonIndexed() : g;
-  const of = (name: string) => flat.getAttribute(name)?.array as ArrayLike<number> | undefined;
-  const position = stretch === 1 ? of("position")! : Float32Array.from(of("position")!, (v, i) => (i % 3 === 1 ? v * stretch : v));
-  const keep = simplify({ position, normal: of("normal"), uv: of("uv"), color: of("color") }, FORMS[n - 1].limitM);
+  const of = (name: string) => flat.getAttribute(name)?.array as Float32Array | undefined;
+  let position = of("position")!;
+  if (stretch !== 1) {
+    position = position.slice();
+    for (let i = 1; i < position.length; i += 3) position[i] *= stretch;
+  }
+  yield;
+  const keep = yield* simplifying({ position, normal: of("normal"), uv: of("uv"), color: of("color") }, FORMS[n - 1].limitM);
   if (!keep) return null;
   const out = new BufferGeometry();
   for (const [name, a] of Object.entries(flat.attributes)) {
@@ -103,8 +119,9 @@ interface Forms {
 
 const keys = new WeakMap<BufferGeometry, string>();
 
-/** What a shape is, by all its numbers: two bodies' own copies of one rose are the same shape. */
-function contentKey(g: BufferGeometry): string {
+/** What a shape is, by all its numbers and by which corners its triangles stand on: two bodies' own copies of
+ *  one rose are the same shape. */
+export function contentKey(g: BufferGeometry): string {
   const known = keys.get(g);
   if (known) return known;
   let a = 0x811c9dc5 | 0;
@@ -117,21 +134,45 @@ function contentKey(g: BufferGeometry): string {
       b = (Math.imul(b, 31) + bits[i]) | 0;
     }
   }
-  const key = `${trianglesOf(g)}:${a}:${b}`;
+  for (let i = 0, index = g.index?.array; index && i < index.length; i++) {
+    a = Math.imul(a ^ index[i], 16777619);
+    b = (Math.imul(b, 31) + index[i]) | 0;
+  }
+  const key = `${g.index ? "i" : ""}${trianglesOf(g)}:${a}:${b}`;
   keys.set(g, key);
   return key;
 }
 
+/** The camera must have been still this long before anything is made. */
+export const STILL_MS = 150;
+/** Two frames of a moving camera this near one another are one move. */
+const SAME_MOVE_MS = 1000;
+/** How long is worked at a time, and what is left between: a finger's press waits for one slice at most. */
+export const SLICE_MS = 6;
+const GAP_MS = 4;
+/** A form made is shown at most this often: each time is a frame drawn. */
+const TELL_MS = 250;
+
+interface Job { key: string; from: BufferGeometry; n: number; stretch: number; work?: Generator<void, BufferGeometry | null> }
+
 /** Every shape's forms, one per viewer. */
 export class FormMaker {
   private readonly shapes = new Map<string, Forms>();
-  private readonly queue: { key: string; from: BufferGeometry; n: number; stretch: number }[] = [];
+  /** The first of them is the one under way, once it has its `work`. */
+  private readonly queue: Job[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
-  /** When the camera last moved. */
-  private moved = 0;
+  /** When the camera last moved, and how long it must have been still since. */
+  private moved = -Infinity;
+  private still = STILL_MS;
+  /** Forms made that nobody was told of yet, and when they last were. */
+  private untold = false;
+  private toldAt = -Infinity;
 
-  /** Told after each form is made: something may now be drawn in it. */
-  constructor(private readonly onMade: () => void) {}
+  /** Told after forms are made: something may now be drawn in them. */
+  constructor(
+    private readonly onMade: () => void,
+    private readonly now: () => number = () => performance.now(),
+  ) {}
 
   /** A body starts using a shape's forms; they are asked for, finest last (the far ones save the most). */
   take(g: BufferGeometry, stretch = 1): { key: string; forms: Forms } {
@@ -163,35 +204,52 @@ export class FormMaker {
     }
   }
 
-  /** The camera moves: nothing is made until it has been still for a while. */
+  /** The camera moves: what is being made is put down, and taken up once it has been still for a while. */
   hold(): void {
-    this.moved = performance.now();
+    const now = this.now();
+    // Where a frame takes longer than STILL_MS to draw, two of them are one and the same drag.
+    const gap = now - this.moved;
+    this.still = gap < SAME_MOVE_MS ? Math.max(STILL_MS, gap * 2) : STILL_MS;
+    this.moved = now;
   }
 
   private schedule(): void {
     if (this.timer !== undefined || !this.queue.length) return;
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      if (performance.now() - this.moved >= STILL_MS) this.step();
+      this.slice();
       this.schedule();
-    }, GAP_MS);
+    }, Math.max(GAP_MS, this.moved + this.still - this.now()));
   }
 
-  /** Makes the next form; false when there is none. */
-  step(): boolean {
-    const job = this.queue.shift();
-    if (!job) return false;
-    const forms = this.shapes.get(job.key);
-    if (forms) {
-      const g = formOf(job.from, job.n, job.stretch);
-      // Against the coarser one already made, too: two forms of nearly one size are one mesh too many.
-      const coarser = forms.made.slice(job.n).find((x) => x);
-      const worth = g && trianglesOf(g) < WORTH * trianglesOf(job.from) && !(coarser && trianglesOf(coarser) > WORTH * trianglesOf(g));
-      if (!worth) g?.dispose();
-      forms.made[job.n - 1] = worth ? g : null;
-      if (worth) this.onMade();
+  /** One turn of the work: nothing while the camera moves, else SLICE_MS of it. False when it did nothing. */
+  slice(): boolean {
+    const from = this.now();
+    if (!this.queue.length || from - this.moved < this.still) return false;
+    while (this.queue.length && this.now() - from < SLICE_MS) this.go();
+    if (this.untold && (!this.queue.length || this.now() - this.toldAt >= TELL_MS)) {
+      this.untold = false;
+      this.toldAt = this.now();
+      this.onMade();
     }
     return true;
+  }
+
+  /** The next small step of the job under way; the job is over when it answers. */
+  private go(): void {
+    const job = this.queue[0];
+    job.work ??= forming(job.from, job.n, job.stretch);
+    const step = job.work.next();
+    if (!step.done) return;
+    this.queue.shift();
+    const g = step.value;
+    const forms = this.shapes.get(job.key)!;
+    // Against the coarser one already made, too: two forms of nearly one size are one mesh too many.
+    const coarser = forms.made.slice(job.n).find((x) => x);
+    const worth = g && trianglesOf(g) < WORTH * trianglesOf(job.from) && !(coarser && trianglesOf(coarser) > WORTH * trianglesOf(g));
+    if (!worth) g?.dispose();
+    forms.made[job.n - 1] = worth ? g : null;
+    if (worth) this.untold = true;
   }
 
   dispose(): void {
@@ -202,10 +260,6 @@ export class FormMaker {
     this.shapes.clear();
   }
 }
-
-/** The camera must have been still this long, and a frame's worth is left between two forms. */
-const STILL_MS = 150;
-const GAP_MS = 24;
 
 // --- drawing with them ----------------------------------------------------------------------------------
 
@@ -328,3 +382,47 @@ export class DealtMesh {
   }
 }
 
+// --- when they are dealt --------------------------------------------------------------------------------
+
+/** How far (metres) the camera goes before the forms are dealt again while it moves. */
+export const REDEAL_M = 0.5;
+/** The height an export is judged at, whatever the window beside it: a 4K picture's. */
+export const EXPORT_PX = 2160;
+/** The height of the picture that distance is judged for: the canvas's own, and for a camera that is not the
+ *  screen's (`lent`: an export's) never less than a 4K picture's. */
+export const judgedHeight = (canvasPx: number, lent: boolean): number => (lent ? Math.max(canvasPx, EXPORT_PX) : canvasPx);
+
+/** Every dealt mesh of a viewer, and the maker their forms come from (./scene-nodes.tsx LodRegistry). */
+export class FormDealer {
+  readonly dealt = new Set<DealtMesh>();
+  readonly maker = new FormMaker(() => this.onMade());
+  /** Where the camera stood at the last deal. */
+  private readonly dealtFrom = new Vector3();
+  private onMade: () => void = () => {};
+
+  /** Called after forms are made; returns the undo. */
+  onForm(told: () => void): () => void {
+    this.onMade = told;
+    return () => {
+      this.onMade = () => {};
+    };
+  }
+
+  /** Deal every thing the form its distance asks for; true when any changed. */
+  deal(camera: Camera, lodScale: number, heightPx: number): boolean {
+    camera.updateMatrixWorld();
+    this.dealtFrom.setFromMatrixPosition(camera.matrixWorld);
+    const px = pixelsPerMetre(camera, heightPx);
+    let changed = false;
+    for (const d of this.dealt) if (d.deal(camera, px, lodScale)) changed = true;
+    return changed;
+  }
+
+  /** The camera is somewhere else than in the last frame: nothing is made meanwhile, and every REDEAL_M all is
+   *  dealt again. Not while another camera's forms are on (`lent`). */
+  cameraMoved(camera: Camera, lodScale: number, heightPx: number, lent: boolean): void {
+    this.maker.hold();
+    if (lent || scratch.setFromMatrixPosition(camera.matrixWorld).distanceTo(this.dealtFrom) < REDEAL_M) return;
+    this.deal(camera, lodScale, heightPx);
+  }
+}

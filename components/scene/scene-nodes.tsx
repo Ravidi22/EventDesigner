@@ -52,7 +52,7 @@ import { GeometryCache, outlineGeometry } from "./scene-geometry";
 import { MaterialCache, refsOf } from "./scene-materials";
 import { BOUNCE_BY_MOOD, CONTACT_BY_MOOD, GLOW_BY_MOOD, LIT_BY_MOOD, OUTLINE_PX, splitMirrored } from "./scene-rules";
 import { HALO_BY_MOOD, castsShadow, floorRank, hasFarBox, lodMatters, lodVisibility, renderOrderOf, surfaceDetailOf } from "./scene-rules";
-import { DealtMesh, FormMaker, hasForms, pixelsPerMetre, stretchOf, trianglesOf } from "./scene-forms";
+import { DealtMesh, FormDealer, hasForms, judgedHeight, stretchOf, trianglesOf } from "./scene-forms";
 import { useCameraSettle } from "./scene-settle";
 
 /** What a shadow may fall on. Receiving is one lookup per fragment; casting is what costs, and
@@ -80,28 +80,9 @@ interface LodEntry {
   far: Group | null;
 }
 
-/** How far (metres) the camera goes before the forms are dealt again while it moves. */
-const REDEAL_M = 0.5;
-/** The height an export is judged at, whatever the window beside it: a 4K picture's. */
-const EXPORT_PX = 2160;
-
 /** The bodies that take part in the distance evaluation, by id. One per mounted SceneNodes. */
-class LodRegistry {
+class LodRegistry extends FormDealer {
   readonly entries = new Map<string, LodEntry>();
-  /** The meshes whose instances are dealt out between their forms. */
-  readonly dealt = new Set<DealtMesh>();
-  /** Where the camera stood at the last deal. */
-  readonly dealtFrom = new Vector3();
-  readonly maker = new FormMaker(() => this.onMade());
-  private onMade: () => void = () => {};
-
-  /** Called after each form is made; returns the undo. */
-  onForm(told: () => void): () => void {
-    this.onMade = told;
-    return () => {
-      this.onMade = () => {};
-    };
-  }
 
   /** The distance from `eye` (metres) to the nearest instance, in plan mm. */
   static nearestMm(entry: LodEntry, eye: Vector3): number {
@@ -115,16 +96,6 @@ class LodRegistry {
       if (d < best) best = d;
     }
     return lengthMm(Math.sqrt(best));
-  }
-
-  /** Deal every thing the form its distance asks for; true when any changed. */
-  deal(camera: Camera, lodScale: number, heightPx: number): boolean {
-    camera.updateMatrixWorld();
-    this.dealtFrom.setFromMatrixPosition(camera.matrixWorld);
-    const px = pixelsPerMetre(camera, heightPx);
-    let changed = false;
-    for (const d of this.dealt) if (d.deal(camera, px, lodScale)) changed = true;
-    return changed;
   }
 
   /** Write every entry's visibility for the camera where it stands, and deal every thing its form
@@ -635,19 +606,16 @@ export function SceneNodes({
   // their finer forms on the way, every REDEAL_M, before this very frame is drawn: waiting for the camera
   // to settle would walk up to a table still drawn for across the hall.
   const pose = useRef(new Matrix4());
-  const eye = useRef(new Vector3());
   useFrame(({ camera }) => {
     if (pose.current.equals(camera.matrixWorld)) return;
     pose.current.copy(camera.matrixWorld);
-    registry.maker.hold();
-    if (lent.current || eye.current.setFromMatrixPosition(camera.matrixWorld).distanceTo(registry.dealtFrom) < REDEAL_M) return;
-    registry.deal(camera, lodScale, get().gl.domElement.height);
+    registry.cameraMoved(camera, lodScale, get().gl.domElement.height, lent.current);
   });
   useEffect(() => {
     if (!lodRef) return;
     lodRef.current = (camera, scale, areas) => {
       lent.current = camera !== get().camera;
-      registry.evaluate(camera, scale, areas, Math.max(get().gl.domElement.height, lent.current ? EXPORT_PX : 0));
+      registry.evaluate(camera, scale, areas, judgedHeight(get().gl.domElement.height, lent.current));
     };
     return () => {
       lodRef.current = null;

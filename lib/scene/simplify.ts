@@ -10,6 +10,10 @@
 // moves takes on the look (normal, colour, pattern) of the corner it lands on, which is what keeps the
 // shading of the full shape. An open edge, a petal's rim, folds only along itself.
 //
+// IN SMALL STEPS (`simplifying`): a big shape is a fifth of a second here and a second on a phone, on the
+// thread that also answers the finger. So it hands back between small pieces of its work, and whoever asked
+// decides how long to go on (components/scene/scene-forms.ts FormMaker). `simplify` runs it through.
+//
 // Not WebAssembly (three ships meshoptimizer's): the app's content policy refuses it.
 
 export interface Corners {
@@ -30,9 +34,45 @@ const TURN = 0.35;
 const RIM = 3;
 const MAX_PASSES = 40;
 
+interface Fold { u: number; v: number; c: number }
+/** The cheapest first, and never a tie: an edge folds once. */
+const cheaper = (x: Fold, y: Fold) => x.c - y.c || x.u - y.u || x.v - y.v;
+
+/** `folds` in order, in small steps: Array.sort of a big shape's edges is one long one. */
+function* inOrder(folds: Fold[]): Generator<void, Fold[]> {
+  const RUN = 256;
+  let from: Fold[] = [];
+  for (let i = 0; i < folds.length; i += RUN) {
+    from.push(...folds.slice(i, i + RUN).sort(cheaper));
+    yield;
+  }
+  for (let run = RUN; run < from.length; run *= 2) {
+    const to: Fold[] = [];
+    for (let lo = 0; lo < from.length; lo += run * 2) {
+      const mid = Math.min(lo + run, from.length), end = Math.min(lo + run * 2, from.length);
+      let i = lo, j = mid;
+      while (i < mid || j < end) {
+        to.push(j >= end || (i < mid && cheaper(from[i], from[j]) <= 0) ? from[i++] : from[j++]);
+        if ((to.length & 1023) === 0) yield;
+      }
+    }
+    from = to;
+  }
+  return from;
+}
+
 /** Which corners of the full shape draw the simpler one: three indices into its corners a triangle, or null
  *  where nothing could go. */
 export function simplify(c: Corners, limit: number): Uint32Array | null {
+  const work = simplifying(c, limit);
+  for (;;) {
+    const step = work.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** The same, handing back after every small piece of the work (well under a millisecond each). */
+export function* simplifying(c: Corners, limit: number): Generator<void, Uint32Array | null> {
   const P = c.position;
   const nc = Math.floor(P.length / 9) * 3;
   if (!(limit > 0) || nc < 12) return null;
@@ -50,6 +90,7 @@ export function simplify(c: Corners, limit: number): Uint32Array | null {
       at.push(x, y, z);
     }
     point[i] = id;
+    if ((i & 255) === 255) yield;
   }
   const np = at.length / 3;
 
@@ -81,16 +122,22 @@ export function simplify(c: Corners, limit: number): Uint32Array | null {
     return L;
   };
   const edgeKey = (a: number, b: number) => (a < b ? a * np + b : b * np + a);
-  const rims = () => {
+  const rims = function* (): Generator<void, Map<number, number>> {
     const uses = new Map<number, number>();
-    for (const t of tris) for (let k = 0; k < 3; k++) {
-      const e = edgeKey(p[t * 3 + k], p[t * 3 + ((k + 1) % 3)]);
-      uses.set(e, (uses.get(e) ?? 0) + 1);
+    let n = 0;
+    for (const t of tris) {
+      for (let k = 0; k < 3; k++) {
+        const e = edgeKey(p[t * 3 + k], p[t * 3 + ((k + 1) % 3)]);
+        uses.set(e, (uses.get(e) ?? 0) + 1);
+      }
+      if ((++n & 511) === 0) yield;
     }
     return uses;
   };
-  let uses = rims();
+  let uses = yield* rims();
+  let done = 0;
   for (const t of tris) {
+    if ((++done & 511) === 0) yield;
     const [a, b, d] = [p[t * 3], p[t * 3 + 1], p[t * 3 + 2]];
     if (!(face(a, b, d) > 0)) continue;
     const [x, y, z] = n;
@@ -135,27 +182,34 @@ export function simplify(c: Corners, limit: number): Uint32Array | null {
     const first = new Uint32Array(np + 1);
     for (const t of tris) for (let k = 0; k < 3; k++) first[p[t * 3 + k] + 1]++;
     for (let v = 0; v < np; v++) first[v + 1] += first[v];
+    yield;
     const fill = first.slice();
     const on = new Uint32Array(tris.length * 3);
     for (const t of tris) for (let k = 0; k < 3; k++) on[fill[p[t * 3 + k]]++] = t;
+    yield;
 
     rim.fill(0);
-    for (const [e, m] of uses) if (m === 1) { rim[Math.floor(e / np)] = 1; rim[e % np] = 1; }
-    const folds: { u: number; v: number; c: number }[] = [];
     for (const [e, m] of uses) {
+      if (m === 1) { rim[Math.floor(e / np)] = 1; rim[e % np] = 1; }
+      if ((++done & 2047) === 0) yield;
+    }
+    const all: Fold[] = [];
+    for (const [e, m] of uses) {
+      if ((++done & 1023) === 0) yield;
       const a = Math.floor(e / np), b = e % np;
       // An open edge's point stays on the open edge, and an edge three faces share stays where it is.
       const ab = m <= 2 && (!rim[a] || m === 1) ? cost(a, b) : Infinity;
       const ba = m <= 2 && (!rim[b] || m === 1) ? cost(b, a) : Infinity;
       const best = Math.min(ab, ba);
-      if (best <= max) folds.push(ab <= ba ? { u: a, v: b, c: ab } : { u: b, v: a, c: ba });
+      if (best <= max) all.push(ab <= ba ? { u: a, v: b, c: ab } : { u: b, v: a, c: ba });
     }
-    if (!folds.length) break;
-    folds.sort((x, y) => x.c - y.c || x.u - y.u || x.v - y.v);
+    if (!all.length) break;
+    const folds = yield* inOrder(all);
 
     moved.fill(0);
     let did = 0;
     for (const { u, v } of folds) {
+      if ((++done & 127) === 0) yield;
       if (moved[u] || moved[v]) continue;
       // No face it leaves standing may crease or flip, nor become a sliver of nothing.
       let ok = true;
@@ -199,8 +253,10 @@ export function simplify(c: Corners, limit: number): Uint32Array | null {
       did++;
     }
     if (!did) break;
+    yield;
     tris = tris.filter((t) => p[t * 3] !== p[t * 3 + 1] && p[t * 3 + 1] !== p[t * 3 + 2] && p[t * 3] !== p[t * 3 + 2]);
-    uses = rims();
+    yield;
+    uses = yield* rims();
   }
   if (tris.length >= before) return null;
   const out = new Uint32Array(tris.length * 3);
