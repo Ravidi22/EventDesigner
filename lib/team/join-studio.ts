@@ -57,6 +57,9 @@ import {
   venues,
   zones,
 } from "@/lib/db/schema";
+import { toProduct } from "@/lib/catalog/db-mapping";
+import { withAreaMix } from "@/lib/design-document/flower-area";
+import type { Product } from "@/lib/catalog/types";
 import { standardProductId } from "@/lib/catalog/standard/id";
 import { RETIRED_STANDARD_KEYS, STANDARD_ITEMS } from "@/lib/catalog/standard/items";
 
@@ -65,6 +68,12 @@ function today(): string {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** The columns a save would clean on this row (withAreaMix), or none: a sound row is copied as it is. */
+function areaMixColumns(product: Product): { appearance?: Product["appearance"] | null; composition?: Product["composition"] | null } {
+  const clean = withAreaMix(product);
+  return clean === product ? {} : { appearance: clean.appearance ?? null, composition: clean.composition ?? null };
 }
 
 async function studioUser(email: string) {
@@ -229,8 +238,10 @@ async function main() {
     const newId = new Map(toCopy.map((p) => [p.id, crypto.randomUUID()]));
     if (toCopy.length) {
       await tx.insert(products).values(
-        toCopy.map(({ createdAt: _c, updatedAt: _u, ...p }) => ({
+        toCopy.map(({ createdAt, updatedAt, ...p }) => ({
           ...p,
+          // A flower-area mix is written as any save writes it (EVE-211): not at all while none is offered.
+          ...areaMixColumns(toProduct({ ...p, createdAt, updatedAt }, [])),
           id: newId.get(p.id)!,
           organizationId: intoOrg,
           supplierId: null,

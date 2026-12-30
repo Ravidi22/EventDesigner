@@ -32,6 +32,7 @@ import type { Product } from "@/lib/catalog/types";
 import { remapShadeKeys } from "@/lib/catalog/finish";
 import { appearanceFileUrls, mapAppearanceFiles } from "@/lib/catalog/appearance-files";
 import { withCleanPieceDesign } from "@/lib/catalog/piece-look";
+import { withAreaMix } from "@/lib/design-document/flower-area";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { SUPPLIER_CATEGORY_REFUSAL, isSupplierCategory } from "@/lib/catalog/built-in";
 import { knownFlowerOfProduct, type KnownFlower } from "@/lib/catalog/flowers";
@@ -277,7 +278,7 @@ export async function addToCatalog(sourceProductId: string): Promise<{ productId
   });
 
   await database.transaction(async (tx) => {
-    await tx.insert(products).values({ ...toProductRow(copy, organizationId), syncedAt: new Date() });
+    await tx.insert(products).values({ ...toProductRow(withAreaMix(copy), organizationId), syncedAt: new Date() });
     const rows = toVariantRows(copy, organizationId);
     if (rows.length) await tx.insert(productVariants).values(rows);
   });

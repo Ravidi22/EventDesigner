@@ -32,6 +32,8 @@ import { IMPORT_MAX_ROWS } from "./csv";
 import { productProblem } from "./product-values";
 import { withStructure } from "./flower-structure";
 import { withAreaMix } from "@/lib/design-document/flower-area";
+import { switchesMix } from "./area-mix";
+import { isPlacedIn } from "./placed";
 import { cleanArrange } from "./arrange";
 import { cleanAddedParts } from "./part-registry";
 import { cleanForms } from "./part-forms";
@@ -181,6 +183,9 @@ export function photosLeftOutNote(name: string, { dropped, kept }: { dropped: nu
 /** The answer when `unchangedSince` no longer holds: someone saved the row after the caller read it. */
 export const PRODUCT_CHANGED_REFUSAL = "המוצר השתנה מאז שנקרא (אולי נשמר בינתיים ב־Eve). קראו אותו שוב ונסו שוב.";
 
+/** The answer to a save that would turn a row in use into a flower-area mix, or back. */
+export const AREA_MIX_PLACED_REFUSAL = "הפריט כבר בשימוש בסקיצה או בפריט אחר, ולכן אי אפשר להפוך אותו למיקס לאזור פרחים או להפסיק להיות כזה. שכפלו אותו ושנו את העותק.";
+
 class ProductChangedMeanwhile extends Error {}
 
 /** Create or update one product and its variants, atomically — `saveProduct`'s write (./actions.ts
@@ -230,7 +235,7 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
   // Read BEFORE the write: an upsert answers with the new row, so the old URL has to be fetched
   // while it is still the current one.
   const [existing] = await db()
-    .select({ imageUrl: products.imageUrl, category: products.category })
+    .select({ imageUrl: products.imageUrl, category: products.category, appearance: products.appearance })
     .from(products)
     .where(and(eq(products.id, product.id), eq(products.organizationId, organizationId)))
     .limit(1);
@@ -247,6 +252,17 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
     // its arrangements, and a stem reaches it as a spec line. Answered, not thrown (QA PR-8): a copy
     // of an old stem row reached here, and the screen could say only "השמירה נכשלה".
     return { error: isSupplierCategory(row.category) ? SUPPLIER_CATEGORY_REFUSAL : BUILT_IN_CATEGORY_REFUSAL };
+  }
+
+  // A row in use never turns into an area mix, nor out of one, by the switch or by its category (EVE-211):
+  // its placements would turn from pieces into m² on every quote and order. The drawer asks first; this
+  // holds for whoever writes.
+  if (existing && switchesMix(existing, row)) {
+    const shades = await db()
+      .select({ id: productVariants.id })
+      .from(productVariants)
+      .where(and(eq(productVariants.productId, product.id), eq(productVariants.organizationId, organizationId)));
+    if (await isPlacedIn(organizationId, [product.id, ...shades.map((v) => v.id)])) return { error: AREA_MIX_PLACED_REFUSAL };
   }
 
   // Compared to the millisecond: a JS date carries no more, and the column's own default (now()) does.

@@ -303,6 +303,9 @@ export function changedProduct(existing: Product, changes: ProductChanges, ctx: 
     if (!c) return { error: categoryProblem(undefined, changes.category, ctx.isSupplier) ?? "" };
     if (c.id !== existing.category) {
       if (existing.builtIn) return { error: `"${existing.name}" הוא פריט מובנה - הקטגוריה שלו קבועה.` };
+      // Its flowers and its price are per m² of an area, which no other category has: refiled, they would
+      // be a price per piece. Asked of the row as it IS, before the category changes under it.
+      if (isAreaMix(existing)) return { error: `"${existing.name}" הוא מיקס לאזור פרחים - הקטגוריה שלו קבועה.` };
       const refused = categoryProblem(c, changes.category, ctx.isSupplier);
       if (refused || !c) return { error: refused ?? "" };
       p = recategorized(p, c.id);
