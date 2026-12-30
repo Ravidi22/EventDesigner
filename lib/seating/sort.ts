@@ -73,15 +73,30 @@ function scriptRank(key: string): number {
 
 const collator = new Intl.Collator("he", { sensitivity: "base", numeric: true, ignorePunctuation: true });
 
+interface SortKey {
+  key: string;
+  rank: number;
+}
+const sortKey = (name: string, by: SortBy): SortKey => {
+  const key = guestSortKey(name, by);
+  return { key, rank: scriptRank(key) };
+};
+const compareKeys = (a: SortKey, b: SortKey) => a.rank - b.rank || collator.compare(a.key, b.key);
+
 export function compareNames(a: string, b: string, by: SortBy = "name"): number {
-  const ka = guestSortKey(a, by);
-  const kb = guestSortKey(b, by);
-  return scriptRank(ka) - scriptRank(kb) || collator.compare(ka, kb) || (a < b ? -1 : a > b ? 1 : 0);
+  return compareKeys(sortKey(a, by), sortKey(b, by)) || (a < b ? -1 : a > b ? 1 : 0);
 }
 
-/** Guests in the entrance list's order. Two alike keep a steady order by id. */
+/** Guests in the entrance list's order. Two alike keep a steady order by id. A name's key is worked out
+ *  once: a sort asks for each a dozen times. */
 export function compareGuests(by: SortBy = "name") {
-  return (a: { name: string; id: string }, b: { name: string; id: string }) => compareNames(a.name, b.name, by) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const known = new Map<string, SortKey>();
+  const of = (name: string): SortKey => {
+    let key = known.get(name);
+    if (!key) known.set(name, (key = sortKey(name, by)));
+    return key;
+  };
+  return (a: { name: string; id: string }, b: { name: string; id: string }) => compareKeys(of(a.name), of(b.name)) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
 /** The letter a name is filed under on the entrance list: א…ת, A…Z, another script's own, or "#". */

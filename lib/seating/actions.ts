@@ -22,7 +22,7 @@ import { requireVenueActor } from "@/lib/hosting/guard";
 import { patchEvent } from "@/lib/events/actions";
 import { eventClientRecipients, notify, studioRecipients } from "@/lib/notifications/write";
 import { managingActor, namesActor, seatingActor, writingActor, type SeatingActor } from "./access";
-import { assignGroups, assignSides } from "./import-plan";
+import { assignGroups, assignSides, tooManyGroups } from "./import-plan";
 import { checked, countOf, groupNameOf, idList, idOf, importRowsOf, mealOf, nameOf, noteOf, Refused, sideLabelsOf, sideOf } from "./input";
 import { readCounts, readEventFacts, readList, readStamp, readUnits } from "./reads";
 import { guestRows } from "./sheets";
@@ -35,6 +35,7 @@ import { LOCKED, type Tx, withoutValues, writeList } from "./write";
 type Written = { revision: number };
 type GuestFacts = { name: string; count: number; groupId: string | null; meal?: string | null; note?: string };
 const GONE = "הרשומה כבר לא קיימת";
+const FULL_OF_GROUPS = `רשימה יכולה להכיל עד ${MAX_GROUPS} קבוצות`;
 const NO_GROUP = "הקבוצה כבר לא קיימת";
 
 const mineOf = (a: SeatingActor) => and(eq(guests.eventId, a.eventId), eq(guests.organizationId, a.organizationId));
@@ -124,15 +125,19 @@ async function ownGroup(tx: Tx, actor: SeatingActor, value: unknown): Promise<st
  */
 export async function importGuests(eventId: string, rows: unknown): Promise<(Written & { added: number; updated: number; already: number; skipped: string[]; sidesLost: string[] }) | SeatingError> {
   const actor = await writingActor(eventId);
-  const read = checked(() => ({ sent: importRowsOf(rows) }));
+  const read = checked(() => {
+    const sent = importRowsOf(rows);
+    if (tooManyGroups(sent, MAX_GROUPS)) throw new Refused(FULL_OF_GROUPS);
+    return { sent, keys: new Map(sent.map((l) => [l, foldName(l.name)])) };
+  });
   if ("error" in read) return read;
-  const { sent } = read;
+  const { sent, keys } = read;
   const done = await writeList(actor, async (tx, header) => {
     if (sent.length === 0) throw new Refused("לא נבחרו רשומות לייבוא");
     const present = await tx.select({ id: guests.id, name: guests.name }).from(guests).where(mineOf(actor));
     const ids = new Set(present.map((g) => g.id));
     const names = new Set(present.map((g) => foldName(g.name)));
-    const lines = sent.filter((l) => l.update || !((l.id && ids.has(l.id)) || (!l.again && names.has(foldName(l.name)))));
+    const lines = sent.filter((l) => l.update || !((l.id && ids.has(l.id)) || (!l.again && names.has(keys.get(l)!))));
     const kept = new Set(lines);
     const skipped = sent.filter((l) => !kept.has(l)).flatMap((l) => l.id ?? []);
     const already = sent.length - lines.length;
@@ -140,8 +145,8 @@ export async function importGuests(eventId: string, rows: unknown): Promise<(Wri
     const have = await tx.select().from(guestGroups).where(groupsOf(actor)).orderBy(asc(guestGroups.position));
     const { labels, sideOf: sideFor, lost } = assignSides(header.sideLabels, lines.map((l) => l.side));
     const placed = lines.map((l) => ({ ...l, sideNo: sideFor(l.side) }));
-    const { created, groupOf } = assignGroups(have, placed.map((l) => ({ group: l.group, side: l.sideNo })), labels, () => crypto.randomUUID());
-    if (have.length + created.length > MAX_GROUPS) throw new Refused(`רשימה יכולה להכיל עד ${MAX_GROUPS} קבוצות`);
+    const { created, groupOf } = assignGroups(have, placed.map((l) => ({ group: l.group, side: l.sideNo })), labels, () => crypto.randomUUID(), MAX_GROUPS);
+    if (have.length + created.length > MAX_GROUPS) throw new Refused(FULL_OF_GROUPS);
     const from = (have[have.length - 1]?.position ?? -1) + 1;
     if (created.length) await tx.insert(guestGroups).values(created.map((g, i) => ({ ...g, organizationId: actor.organizationId, eventId: actor.eventId, position: from + i })));
     if (labels.join("\n") !== header.sideLabels.join("\n")) await tx.update(eventSeating).set({ sideLabels: labels }).where(eq(eventSeating.eventId, actor.eventId));
@@ -163,17 +168,24 @@ export async function importGuests(eventId: string, rows: unknown): Promise<(Wri
     // In slices: a row is nine parameters, and Postgres takes 65,535 in one statement.
     let added = 0;
     for (let i = 0; i < values.length; i += 500) added += (await tx.insert(guests).values(values.slice(i, i + 500)).onConflictDoNothing().returning({ id: guests.id })).length;
-    let updated = 0;
+    // One statement for all of them: a trip to the database each would hold the list for seconds. Two lines
+    // for one party are one change, the later line's word over the earlier's.
+    const changes = new Map<string, { id: string; count?: number; group_id?: string; meal?: string; note?: string }>();
     for (const l of placed) {
       if (!l.update) continue;
       const groupId = groupOf(l.group, l.sideNo);
+      changes.set(l.update, { ...changes.get(l.update), id: l.update, ...(l.count === null ? {} : { count: l.count }), ...(groupId ? { group_id: groupId } : {}), ...(l.meal ? { meal: l.meal } : {}), ...(l.note ? { note: l.note } : {}) });
+    }
+    const updated = changes.size;
+    if (updated) {
+      const said = sql`jsonb_to_recordset(${JSON.stringify([...changes.values()])}::text::jsonb) as said(id uuid, count smallint, group_id uuid, meal text, note text)`;
       const hit = await tx
         .update(guests)
-        .set({ ...(l.count === null ? {} : { count: l.count }), ...(groupId ? { groupId } : {}), ...(l.meal ? { meal: l.meal } : {}), ...(l.note ? { note: l.note } : {}), updatedAt: new Date() })
-        .where(and(mineOf(actor), eq(guests.id, l.update)))
+        .set({ count: sql`coalesce(said.count, ${guests.count})`, groupId: sql`coalesce(said.group_id, ${guests.groupId})`, meal: sql`coalesce(said.meal, ${guests.meal})`, note: sql`coalesce(said.note, ${guests.note})`, updatedAt: new Date() })
+        .from(said)
+        .where(and(mineOf(actor), sql`${guests.id} = said.id`))
         .returning({ id: guests.id });
-      if (!hit.length) throw new Refused("אחת הרשומות לעדכון נמחקה בינתיים. כדאי להדביק שוב");
-      updated += 1;
+      if (hit.length !== updated) throw new Refused("אחת הרשומות לעדכון נמחקה בינתיים. כדאי להדביק שוב");
     }
     return { added, updated, already: already + adding.length - added, skipped, sidesLost: lost };
   });
@@ -301,7 +313,8 @@ export async function seatGuests(eventId: string, ids: string[], seatAt: string 
 
 async function freeName(tx: Tx, actor: SeatingActor, name: string, id: string) {
   const have = await tx.select().from(guestGroups).where(groupsOf(actor)).orderBy(asc(guestGroups.position));
-  if (have.some((g) => g.id !== id && foldText(g.name) === foldText(name))) throw new Refused("כבר יש קבוצה בשם הזה");
+  const key = foldText(name);
+  if (have.some((g) => g.id !== id && foldText(g.name) === key)) throw new Refused("כבר יש קבוצה בשם הזה");
   return { have };
 }
 
@@ -318,7 +331,7 @@ export async function addGroup(eventId: string, group: { id: string; name: strin
     const { have } = await freeName(tx, actor, name, id);
     // The same add, sent again.
     if (have.some((g) => g.id === id)) return {};
-    if (have.length >= MAX_GROUPS) throw new Refused(`רשימה יכולה להכיל עד ${MAX_GROUPS} קבוצות`);
+    if (have.length >= MAX_GROUPS) throw new Refused(FULL_OF_GROUPS);
     const added = await tx
       .insert(guestGroups)
       .values({ id, organizationId: actor.organizationId, eventId: actor.eventId, name, side, position: (have[have.length - 1]?.position ?? -1) + 1 })
@@ -407,8 +420,9 @@ async function tellOnce(people: readonly string[], eventId: string, draft: Param
 }
 
 /** "סיימנו": tells the studio, and the linked venue. Nothing changes state: the list stays open until
- *  the studio locks it (DECIDE 7). `told` is false when the studio heard of it minutes ago. */
-export async function sendSeating(eventId: string): Promise<{ ok: true; told: boolean } | SeatingError> {
+ *  the studio locks it (DECIDE 7). `told` is false when the studio heard of it minutes ago; `hall` says
+ *  how it went with the linked venue, when there is one. */
+export async function sendSeating(eventId: string): Promise<{ ok: true; told: boolean; hall?: "told" | "lately" | "failed" } | SeatingError> {
   const actor = await writingActor(eventId);
   const counts = await readCounts(actor);
   if (counts.parties === 0) return { error: "אין עדיין אורחים ברשימה" };
@@ -422,9 +436,9 @@ export async function sendSeating(eventId: string): Promise<{ ok: true; told: bo
     .innerJoin(events, eq(events.id, eventLinks.venueEventId))
     .where(and(eq(eventLinks.studioEventId, actor.eventId), eq(eventLinks.state, "active")))
     .limit(1);
-  if (link) await tellOnce(await studioRecipients(link.venueOrgId), actor.eventId, { kind: "seating.ready", organizationId: link.venueOrgId, eventId: link.bookingId, payload: { eventLabel: link.label } });
+  const hall = link && (await tellOnce(await studioRecipients(link.venueOrgId), actor.eventId, { kind: "seating.ready", organizationId: link.venueOrgId, eventId: link.bookingId, payload: { eventLabel: link.label } }));
   if (studio === "failed") return { error: "ההודעה לא נשלחה. כדאי לנסות שוב" };
-  return { ok: true, told: studio === "told" };
+  return { ok: true, told: studio === "told", ...(hall ? { hall } : {}) };
 }
 
 async function setLock(eventId: string, locked: boolean): Promise<(Written & { lockedAt: string | null }) | SeatingError> {

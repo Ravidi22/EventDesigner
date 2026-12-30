@@ -61,6 +61,13 @@ const uid = () => crypto.randomUUID();
 const guestsOf = (list: SeatingList, change: (g: Guest) => Guest): SeatingList => ({ ...list, guests: list.guests.map(change) });
 
 /** Whom an import left out because the list has them, by name: the first few, and how many more. */
+/** What came of "סיימנו". The studio and the hall are told apart, and one may fail alone. */
+function sentWords({ told, hall }: { told: boolean; hall?: "told" | "lately" | "failed" }): string {
+  const studio = told ? "נשלח. אפשר להמשיך לערוך עד שהסטודיו ינעל" : "הסטודיו כבר קיבל הודעה בדקות האחרונות. השינויים מופיעים אצלו ברשימה.";
+  if (hall === "failed") return `${told ? "נשלח לסטודיו" : "הסטודיו כבר קיבל הודעה בדקות האחרונות"}, אבל ההודעה לאולם לא נשלחה. כדאי ללחוץ שוב על השליחה`;
+  return !told && hall === "told" ? `${studio} האולם קיבל הודעה עכשיו.` : studio;
+}
+
 function skippedNames(rows: readonly { id?: string; name: string }[], skipped: readonly string[], already: number): string {
   const ids = new Set(skipped);
   const names = rows.flatMap((r) => (r.id && ids.has(r.id) ? r.name : [])).slice(0, 5);
@@ -403,7 +410,7 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
             </>
           )}
           {canEdit && side === "client" && (
-            <Button size="sm" disabled={busy} onClick={() => void act(() => sendSeating(eventId), (a) => ("told" in a && !a.told ? "הסטודיו כבר קיבל הודעה בדקות האחרונות. השינויים מופיעים אצלו ברשימה." : "נשלח. אפשר להמשיך לערוך עד שהסטודיו ינעל"))} icon={<Send className="h-4 w-4" strokeWidth={1.75} />}>
+            <Button size="sm" disabled={busy} onClick={() => void act(() => sendSeating(eventId), (a) => ("ok" in a ? sentWords(a) : ""))} icon={<Send className="h-4 w-4" strokeWidth={1.75} />}>
               סיימנו - לשלוח לסטודיו
             </Button>
           )}
