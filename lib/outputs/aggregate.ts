@@ -2,7 +2,8 @@
 // legend are just reductions. Both take an injected lookup so this file has no runtime
 // dependency on the catalog/alias graph — which keeps the self-check runnable under node.
 import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
-import { measureTotals, type MeasureContext, type MeasureUnit } from "@/lib/design-document/measure";
+import { measureTotals, stemAmounts, type MeasureContext, type MeasureUnit } from "@/lib/design-document/measure";
+import { stemAmountWithSpare, wholeStems } from "@/lib/design-document/flower-area";
 import { numberedUnits } from "../design-document/groups";
 import { splitComposites } from "../design-document/composites";
 import type { Composition } from "@/lib/catalog/types";
@@ -24,6 +25,8 @@ export interface ItemInfo {
    *  (Product.flowers). The counts sum to armsMultiplier.count; the list is what the florist is
    *  phoned with, so it is carried beside the total rather than folded into it. */
   components?: { label: string; count: number }[];
+  /** An AREA MIX (EVE-211, lib/design-document/flower-area.ts): its multiplier is stems per m². */
+  areaMix?: true;
   /** The shade's own photo, else the product's — shown beside the item on the kit pages. */
   imageUrl?: string;
   /** A COMPOSITE row's parts (Product.composition): a copy of it placed as one thing on the plan is
@@ -42,6 +45,10 @@ export interface PackRow {
   derived?: { label: string; quantity: number };
   /** The derived quantity broken down by component — each already × quantity, like `derived`. */
   breakdown?: { label: string; quantity: number }[];
+  /** A FLOWER AREA mix's row (EVE-211): its m² with each area's density counted, and the stems per m²
+   *  of each `breakdown` line (of the whole, where there is none) — what `stemsWithSpare` counts whole
+   *  stems from. */
+  stems?: { amount: number; perM2: number[] };
   /** A placed COMPOSITE's row (EVE-125): what is in its copies, each already × quantity — what the
    *  crew actually loads. Its parts are not counted again in their own categories. */
   parts?: { label: string; quantity: number; unit: MeasureUnit }[];
@@ -65,6 +72,19 @@ export function partsWithSpare(row: Pick<PackRow, "quantity" | "parts">, spare: 
   if (!row.parts) return [];
   const k = row.quantity > 0 ? (row.quantity + spare) / row.quantity : 1;
   return row.parts.map((b) => ({ ...b, quantity: b.unit === "unit" ? Math.round(b.quantity * k) : Math.round(b.quantity * k * 10) / 10 }));
+}
+
+/** A row's derived count and its breakdown with `spare` more of the row than the plan holds — candles =
+ *  holders × arms (F-6.2). A flower area's stems are whole, rounded up per flower, as they are ordered
+ *  (lib/suppliers/demand.ts derivedRows). */
+export function stemsWithSpare(row: Pick<PackRow, "quantity" | "derived" | "breakdown" | "stems">, spare: number): { derived: number; breakdown?: { label: string; quantity: number }[] } {
+  if (row.stems) {
+    const amount = stemAmountWithSpare(row.quantity, row.stems.amount, spare);
+    const whole = row.stems.perM2.map((per) => wholeStems(amount, per));
+    return { derived: whole.reduce((n, q) => n + q, 0), ...(row.breakdown ? { breakdown: row.breakdown.map((b, i) => ({ label: b.label, quantity: whole[i] })) } : {}) };
+  }
+  const k = (perPlan: number) => Math.round((perPlan / row.quantity) * (row.quantity + spare));
+  return { derived: row.derived ? k(row.derived.quantity) : 0, ...(row.breakdown ? { breakdown: row.breakdown.map((b) => ({ label: b.label, quantity: k(b.quantity) })) } : {}) };
 }
 
 export interface PackGroup {
@@ -101,6 +121,8 @@ export function packingList(
   // catalog is packed as its parts.
   const split = splitComposites(doc, (productId) => !!lookup(productId)?.composition);
   const totals = measureTotals(split.rest, measureCtx);
+  // …and what its flower areas' stems are counted from, by density (EVE-211).
+  const stems = stemAmounts(split.rest, { ...measureCtx, isAreaMix: (id) => !!lookup(id)?.areaMix }, totals);
   // Every place setting's studio pieces, seats × each, beside the chairs — never the venue's.
   const settings = settingTotals(split.rest);
   for (const [v, n] of settings.pieces) totals.set(v, (totals.get(v) ?? 0) + n);
@@ -182,6 +204,12 @@ export function packingList(
       row.derived = { label: info.armsMultiplier.label, quantity: info.armsMultiplier.count * quantity };
       if (info.components?.length) {
         row.breakdown = info.components.map((c) => ({ label: c.label, quantity: c.count * quantity }));
+      }
+      if (info.areaMix) {
+        row.stems = { amount: stems.get(variantId) ?? quantity, perM2: info.components?.length ? info.components.map((c) => c.count) : [info.armsMultiplier.count] };
+        const whole = stemsWithSpare(row, 0);
+        row.derived.quantity = whole.derived;
+        if (whole.breakdown) row.breakdown = whole.breakdown;
       }
     }
     const g = groups.get(info.categoryId) ?? {

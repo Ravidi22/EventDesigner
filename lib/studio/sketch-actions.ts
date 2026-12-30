@@ -14,6 +14,7 @@ import type { DesignDocumentContent } from "@/lib/design-document/types";
 import { emptyDocument } from "@/lib/design-document/types";
 import { ownedFileUrl } from "@/lib/files/owned";
 import { removeReplacedFile } from "@/lib/files/release";
+import { cleanFlowerAreas } from "@/lib/design-document/flower-area";
 import { mapDocumentFiles } from "@/lib/design-document/files";
 import { fetchProducts } from "@/lib/catalog/actions";
 import { fetchEvent } from "@/lib/events/actions";
@@ -85,7 +86,7 @@ export async function saveSketchTemplate(input: {
   const cleaned = cleanContent(input?.content);
   if (!cleaned) return { error: "לא ניתן לשמור את הסקיצה" };
   // A cloth part's picture is kept only when it is this studio's own upload (lib/design-document/files.ts).
-  const content = mapDocumentFiles(cleaned, (url) => ownedFileUrl(url, organizationId));
+  const content = mapDocumentFiles(cleanFlowerAreas(cleaned), (url) => ownedFileUrl(url, organizationId));
   if (content.tables.length + content.placements.length === 0) return { error: "הסקיצה ריקה - אין מה לשמור" };
   const [{ n }] = await db()
     .select({ n: sql<number>`count(*)` })

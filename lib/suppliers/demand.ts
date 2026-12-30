@@ -28,7 +28,8 @@ import type { Product } from "@/lib/catalog/types";
 import { cleanFlowers } from "@/lib/catalog/flowers";
 import { flowerLineLabel } from "@/lib/catalog/flower-library";
 import { toProducts } from "@/lib/catalog/db-mapping";
-import { measureTotals, type MeasureContext, type MeasureUnit } from "@/lib/design-document/measure";
+import { measureTotals, stemAmounts, type MeasureContext, type MeasureUnit } from "@/lib/design-document/measure";
+import { isAreaMix, stemAmountWithSpare, wholeStems } from "@/lib/design-document/flower-area";
 import { settingRows } from "@/lib/design-document/setting-count";
 import { nearestWall, wallTrack } from "@/lib/studio/anchor";
 import { railLengthMm, railOf, sketchRailContext } from "@/lib/studio/rail";
@@ -68,8 +69,8 @@ const derivedKey = (variantId: string, field: string) => `derived:${variantId}:$
 
 /** The item index, and — per variant id — the derived consumable keys a placement of it fans out
  *  to. Returned together so the demand assembly below and the index can never disagree about
- *  which synthetic rows exist. */
-function buildItemIndex(
+ *  which synthetic rows exist. Exported for the self-checks only. */
+export function buildItemIndex(
   catalog: Product[],
   supplierNames: Map<string, string>,
 ): { index: Map<string, ProcurementItem>; derived: Map<string, string[]> } {
@@ -157,6 +158,29 @@ function buildItemIndex(
   return { index, derived };
 }
 
+/** The rows of one event with their count-multipliers fanned out into consumable rows of their own
+ *  (candles off candlesticks, one row per flower off an arrangement with a spec). An AREA MIX's flowers
+ *  are counted from its density-weighted m² (EVE-211) and in WHOLE stems, rounded up per flower: the
+ *  number the packing list prints (lib/outputs/aggregate.ts stemsWithSpare). The פחת goes on top of it,
+ *  as on every flower. Exported for its self-check. */
+export function derivedRows(
+  rows: readonly { variantId: string; quantity: number }[],
+  from: { planned: ReadonlyMap<string, number>; stems: ReadonlyMap<string, number>; derivedOf: ReadonlyMap<string, string[]>; itemOf: ProcurementLookup; isMix: (variantId: string) => boolean },
+): { variantId: string; quantity: number }[] {
+  const out: { variantId: string; quantity: number }[] = [...rows];
+  for (const row of rows) {
+    for (const key of from.derivedOf.get(row.variantId) ?? []) {
+      const per = from.itemOf(key)?.orderFactor ?? 0;
+      if (per > 0 && from.isMix(row.variantId)) {
+        const planned = from.planned.get(row.variantId) ?? 0;
+        const amount = stemAmountWithSpare(planned, from.stems.get(row.variantId) ?? planned, row.quantity - planned);
+        out.push({ variantId: key, quantity: wholeStems(amount, per) / per });
+      } else out.push({ variantId: key, quantity: row.quantity });
+    }
+  }
+  return out;
+}
+
 /** A MeasureContext built from product ROWS rather than the browser's primed catalog cache
  *  (lib/studio/catalog-resolver.ts is client-only). Same three questions, same fallbacks. Exported
  *  for its self-check only (lib/design-document/block-kant.check.ts): this module is plain, never
@@ -217,6 +241,7 @@ export function serverMeasureContext(byVariant: Map<string, Product>, structure?
       : undefined,
     // …by the metre; a קאנט sold by the unit is a piece per placement (absorbedKant).
     absorbed: doc ? (p) => absorbedKant(runs(doc).get(p.id), byVariant.get(p.variantId)?.priceUnit) : undefined,
+    isAreaMix: (variantId) => isAreaMix(byVariant.get(variantId)),
     unitOf: (variantId) => (byVariant.get(variantId)?.priceUnit ?? "unit") as MeasureUnit,
     // A stage's rug surface runs down its flights (lib/design-document/stair-carpet.ts, EVE-126).
     isCarpet: (variantId) => surfaceIsCarpet(byVariant.get(variantId)),
@@ -361,11 +386,15 @@ export async function assembleDemands(
     .map((e) => {
       const doc = docByEvent.get(e.id);
       const structure = e.venueId ? structureByVenue.get(e.venueId) : undefined;
-      const rows: { variantId: string; quantity: number }[] = [];
+      let rows: { variantId: string; quantity: number }[] = [];
+      let planned: Map<string, number> = new Map();
+      let stems: Map<string, number> = planned;
 
       if (doc) {
         const ctx = serverMeasureContext(byVariant, structure, doc);
         const totals = measureTotals(doc, ctx);
+        planned = new Map(totals);
+        stems = stemAmounts(doc, ctx, planned);
         // The place settings' studio pieces, their spares included — what the packing list loads
         // (EVE-132); the venue's pieces are never bought.
         for (const { variantId, quantity } of settingRows(doc)) totals.set(variantId, (totals.get(variantId) ?? 0) + quantity);
@@ -381,9 +410,7 @@ export async function assembleDemands(
 
       // Fan the count-multipliers out into their own consumable rows (candles off candlesticks, one
       // row per flower off an arrangement with a spec).
-      for (const row of [...rows]) {
-        for (const key of derivedOf.get(row.variantId) ?? []) rows.push({ variantId: key, quantity: row.quantity });
-      }
+      rows = derivedRows(rows, { planned, stems, derivedOf, itemOf: lookup, isMix: (v) => isAreaMix(byVariant.get(v)) });
 
       // "Measured" only matters where something is measured rather than counted. An event with no
       // stretch items is fully measured whether or not its plan was reachable.

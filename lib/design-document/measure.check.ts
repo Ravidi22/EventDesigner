@@ -1,5 +1,5 @@
 // npm run check:measure — the self-check of ./measure.ts, kept beside it so it never ships in the browser bundle (EVE-54).
-import { measure, measureTotals, rodLengthMm, type MeasureContext } from "./measure";
+import { measure, measureTotals, rodLengthMm, stemAmounts, type MeasureContext } from "./measure";
 import type { Placement } from "./types";
 
 // ponytail: self-check. Run: npm run check:measure
@@ -258,5 +258,21 @@ assert(vased.get("peony") === 3 && vased.get("jug") === 3, "three arrangements i
   const b = { ...freeBench, id: "lb", rotation: 270, position: { x: 3000 + 225, y: -1500 } };
   const both = measureTotals({ calibration: { mmPerUnit: 1 }, tables: [], placements: [a, b] }, looseCtx);
   assert(both.get("bench") === 6, "two loose banquettes at a square corner are 3 m + 3 m of banquette, no corner seat");
+}
+
+// A drawn FLOWER AREA (EVE-211): its true m² at every density; only the stems follow the density.
+{
+  const mixCtx: MeasureContext = { unitOf: (v) => (v === "mix" ? "m2" : "unit"), isAreaMix: (v) => v === "mix" };
+  const areaAt = (flowerArea: Placement["flowerArea"], variantId = "mix"): Placement => ({ ...base, id: "fa", variantId, quantity: 1, sizeMm: { widthMm: 4000, depthMm: 2500 }, outline: [{ x: -2000, y: -1250 }, { x: 2000, y: -1250 }, { x: 2000, y: 1250 }, { x: -2000, y: 1250 }], flowerArea });
+  const totalsOf = (p: Placement) => {
+    const d = { calibration: { mmPerUnit: 1 }, tables: [], placements: [p] };
+    return [measureTotals(d, mixCtx).get(p.variantId), stemAmounts(d, mixCtx).get(p.variantId)].join();
+  };
+  assert(totalsOf(areaAt({ density: "light" })) === "10,6" && totalsOf(areaAt({})) === "10,10" && totalsOf(areaAt({ density: "dense" })) === "10,15", "10 m² are billed as 10 at three densities, and hold 6, 10 and 15 m² of stems");
+  assert(totalsOf(areaAt({ density: "dense" }, "row")) === "1,1", "a density on a row that is no mix is unread");
+  // A side bent out by an arc is billed with its bow, to two decimals.
+  const bent = { ...areaAt({ density: "dense" }), sizeMm: { widthMm: 4450, depthMm: 2500 }, edgeCurves: [null, { c1: { x: 2600, y: -400 }, c2: { x: 2600, y: 400 } }, null, null] };
+  const bowed = measure(bent, mixCtx);
+  assert(bowed > 10.2 && bowed < 10.6 && bowed === Math.round(bowed * 100) / 100, `a bent side is in the m² (${bowed})`);
 }
 console.log("measure self-check passed");

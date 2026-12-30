@@ -5,7 +5,7 @@ import { chairOf, defaultChair } from "@/lib/catalog/chairs";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import { BackToStudio } from "./back-to-studio";
 import { tiesLabel } from "@/lib/outputs/ties-label";
-import { packingList, partsWithSpare, UNTYPED_CHAIRS } from "@/lib/outputs/aggregate";
+import { packingList, partsWithSpare, stemsWithSpare, UNTYPED_CHAIRS } from "@/lib/outputs/aggregate";
 import { itemLookup, measureContext, ownMeasureOf, tableOwnMeasureOf } from "@/lib/outputs/lookup";
 import { activeEvent } from "@/lib/events/storage";
 import { eventPlan } from "@/lib/events/plan";
@@ -181,23 +181,22 @@ export function PackingList({
                 // The place settings' own spare (EVE-132) rides with the count; the typed one comes on top.
                 const spare = (spares[r.variantId] ?? 0) + (r.settingSpare ?? 0);
                 // Multiplier math covers spares too: candles = holders × arms (F-6.2).
-                const withSpare = (perPlan: number) => Math.round((perPlan / r.quantity) * (r.quantity + spare));
-                const derivedTotal = r.derived ? withSpare(r.derived.quantity) : 0;
+                const stems = stemsWithSpare(r, spare);
                 return (
                   <tr key={r.variantId} style={{ borderTop: rowLine }}>
                     <td className="py-2">
                       {r.label}
                       {r.derived && (
                         <span className="mt-0.5 block" style={{ fontSize: 11, color: t.muted }}>
-                          כולל <span style={crewNums(t)}>{derivedTotal}</span> {r.derived.label}
+                          כולל <span style={crewNums(t)}>{stems.derived}</span> {r.derived.label}
                           {/* The flower spec, totalled for the whole event: what the florist is
                               asked for, flower by flower, under the stem total it adds up to. */}
-                          {r.breakdown && (
+                          {stems.breakdown && (
                             <span className="block" style={crewNums(t)}>
-                              {r.breakdown.map((b, i) => (
+                              {stems.breakdown.map((b, i) => (
                                 <span key={`${b.label}-${i}`}>
                                   {i > 0 && " · "}
-                                  {b.label} ×{withSpare(b.quantity)}
+                                  {b.label} ×{b.quantity}
                                 </span>
                               ))}
                             </span>

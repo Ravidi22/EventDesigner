@@ -16,6 +16,7 @@ import { AISLE_CATEGORY } from "@/lib/catalog/aisle";
 import { COMPOSITE_CATEGORY } from "@/lib/catalog/composition";
 import { MAX_SIZE_MM, productProblem } from "@/lib/catalog/product-values";
 import { fold, supplierNameTaken } from "./names";
+import { isAreaMix } from "@/lib/design-document/flower-area";
 import { defaultShapeOf, recategorized } from "@/lib/catalog/product-rules";
 import { FRONT_THICK_MM, usesDiameter, type MapShape, type PriceUnit, type Product, type StockKind, type Variant } from "@/lib/catalog/types";
 
@@ -344,6 +345,8 @@ export function changedProduct(existing: Product, changes: ProductChanges, ctx: 
 
   if (changes.spec !== undefined) p.spec = changes.spec?.trim() || undefined;
   if (changes.price !== undefined) p.unitPrice = changes.price ?? undefined;
+  // An area mix (EVE-211) is priced per m² whatever is asked: said, not written over in silence.
+  if (changes.priceUnit !== undefined && changes.priceUnit !== "m2" && isAreaMix(p)) return { error: `"${p.name}" הוא מיקס לאזור פרחים, והמחיר שלו תמיד למ״ר.` };
   if (changes.priceUnit !== undefined) p.priceUnit = changes.priceUnit === "unit" ? undefined : changes.priceUnit;
   if (changes.costPrice !== undefined) p.costPrice = changes.costPrice ?? undefined;
   if (changes.supplier !== undefined) {

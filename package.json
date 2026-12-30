@@ -86,6 +86,7 @@
     "check:selection": "tsx lib/venues/selection.check.ts",
     "check:add-tools": "tsx lib/venues/add-tools.check.ts",
     "check:measure": "tsx lib/design-document/measure.check.ts",
+    "check:flower-area-model": "tsx lib/design-document/flower-area.check.ts",
     "check:anchor": "tsx lib/studio/anchor.check.ts",
     "check:wall-clip": "tsx lib/studio/wall-clip.check.ts",
     "check:draw-keys": "tsx lib/studio/draw-keys.check.ts",
