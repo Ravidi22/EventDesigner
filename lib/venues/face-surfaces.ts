@@ -127,7 +127,7 @@ export function canEditOutline(f: StructureFeature): boolean {
   if (f.locked || followsWalls(f)) return false;
   // A pergola too (lib/venues/pergola.ts): its posts stand on whatever corners its outline has,
   // bowed and rounded ones included, so its outline is the venue's to draw.
-  const drawn = f.kind === "pool" || f.kind === "surface" || f.kind === "structure" || f.kind === "other" || f.kind === "pergola" || (f.shape === "custom" && (f.kind === "bar" || f.kind === "stage"));
+  const drawn = f.kind === "pool" || f.kind === "surface" || f.kind === "clear" || f.kind === "structure" || f.kind === "other" || f.kind === "pergola" || (f.shape === "custom" && (f.kind === "bar" || f.kind === "stage"));
   return drawn && footprintOutlines(featureFootprint(f)).length === 1;
 }
 

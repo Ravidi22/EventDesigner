@@ -40,7 +40,7 @@ import { RugPrintImage } from "@/components/rug-print-image";
 import { carpetFootprint, carpetPathD, carpetShape } from "@/lib/studio/cover";
 import { FLOOR_COVER, mayOverlap, nudgeApart, overlappingAtStart, pushApart, wallSolids, type SolidBox } from "@/lib/studio/collide";
 import { ringInRoom, seatRing } from "@/lib/studio/seat-ring";
-import { featureFootprint, featureMovable, type VenueStructure } from "@/lib/venues/structure";
+import { featureFootprint, featureMovable, isGroundFeature, type VenueStructure } from "@/lib/venues/structure";
 import { resolveFootprint, resolveContent, footprintBounds, catalogBox, clampSize, resizeAxes, type Footprint } from "@/lib/studio/footprint";
 import type { EdgeCurve, Point } from "@/lib/studio/hall";
 import type { EventPlan } from "@/lib/events/plan";
@@ -77,6 +77,7 @@ import { climbRise } from "@/lib/studio/climb-item";
 import { labelAnchor } from "@/lib/studio/label-anchor";
 import { PlanCanvas, RotateHandle, rotateKnobPoint, type CanvasFocus, type CanvasLayerContext, type ContextMenuItem, type MarqueeMode, type MeasureTarget } from "@/components/plan-canvas";
 import { IconButton } from "@/components/icon-button";
+import { ClearAreaMark } from "@/components/clear-area-mark";
 import { ShieldAlert } from "lucide-react";
 import { lengthSnapper, type LengthSnap, type MissingPiece } from "@/lib/studio/stage-fill";
 import { clipToWalls, crossesWalls, wallAt, wallPolylines } from "@/lib/studio/wall-clip";
@@ -133,11 +134,12 @@ import { namedRoomTargets } from "@/lib/venues/join-targets";
 import { ShowJoin } from "@/components/join-marker";
 
 /** What the area pen draws, as its messages name it. */
-export type AreaSubject = "stage" | "rug" | "area";
+export type AreaSubject = "stage" | "rug" | "area" | "clear";
 const AREA_WORDS: Record<AreaSubject, { the: string; she: string; around: string }> = {
   stage: { the: "הבמה", she: "ת", around: "לבמה" },
   rug: { the: "השטיח", she: "", around: "לשטיח" },
   area: { the: "אזור הפרחים", she: "", around: "לאזור הפרחים" },
+  clear: { the: "השטח", she: "", around: "לשטח" },
 };
 const AREA_TOO_SMALL = `האזור קטן מדי לפרחים: צריך לפחות ${AREA_MIN_WORDS}.`;
 const AREA_TOO_BIG = `האזור גדול מדי: אזור פרחים אחד הוא עד ${AREA_MAX_WORDS} לכל כיוון, ועד ${AREA_MAX_POINTS} פינות.`;
@@ -404,6 +406,7 @@ export function CanvasStage({
   layerVisible,
   spin,
   activeLayer,
+  reach,
   focusZoneId,
   onSelect,
   onSelectMany,
@@ -493,6 +496,10 @@ export function CanvasStage({
   spin: SpinMode;
   /** The layer being worked in, or null for "all of them" — see the note on `isLive` below. */
   activeLayer: Plane | null;
+  /** Which placements the pointer may take: a client's canvas, where the studio opened some items and
+   *  not others (EVE-212). The rest are drawn as they are and pressed through, the venue's own movable
+   *  things with them. Absent = every one, as in the studio. The tables are not asked about. */
+  reach?: (placementId: string) => boolean;
   /** The zone the designer asked to be shown (the view cluster's zone chip). Frames it and holds everything
    *  else back; null = the whole event, which is what the surface opens on. */
   focusZoneId: string | null;
@@ -750,6 +757,8 @@ export function CanvasStage({
   /** What a plane's <g> wears when it is visible but not the one being worked in. */
   const layerAttrs = (l: Plane) =>
     isLive(l) ? undefined : { opacity: 0.35, style: { pointerEvents: "none" as const } };
+  /** …and what one item's wears: drawn as it is, but out of reach. */
+  const itemAttrs = (l: Plane, id: string) => layerAttrs(l) ?? (reach && !reach(id) ? { style: { pointerEvents: "none" as const } } : undefined);
 
   // Frame the event's zones — or the one zone the eye picked — and only once there is something to
   // frame: the plan resolves from the server after mount, so framing on the first render would
@@ -1023,7 +1032,7 @@ export function CanvasStage({
         for (const f of structure.features) {
           // The ground is not furniture: a band drawn round three tables on a lawn must not take
           // the whole lawn along with them, and a table dragged across it is not "near" its edge.
-          if (f.kind === "surface") continue;
+          if (isGroundFeature(f)) continue;
           // Nor a curtain: it is the wall's face, not a thing to align a table to.
           if (f.kind === "curtain") continue;
           // …nor an LED strip: a line of light on a wall or an edge, not furniture.
@@ -1054,12 +1063,14 @@ export function CanvasStage({
   const movable = useMemo(
     () =>
       boxesOn((p) => layerVisible[p] && isLive(p)).filter((m) => {
+        if (m.ref.kind === "placement" && reach && !reach(m.ref.id)) return false;
         if (m.ref.kind !== "feature") return true;
+        if (reach) return false;
         const f = structure.features.find((x) => x.id === m.ref.id);
         return !!f && featureMovable(f);
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [boxesOn, layerVisible, activeLayer, autoPlane],
+    [boxesOn, layerVisible, activeLayer, autoPlane, reach],
   );
 
   /** What a drag LINES UP WITH — everything on screen, whether or not its plane is the live one.
@@ -1636,7 +1647,8 @@ export function CanvasStage({
       const clamp = (s: { widthMm: number; depthMm: number }) => clampSize(product, s);
       return { ref, axes, clamp, centre: t.position, rotation: t.rotation || 0, size: t.sizeMm ?? catalogBox(product) };
     }
-    if (ref.kind !== "placement") return null;
+    // A client's item keeps the size it has: no proposal carries one (lib/design-document/item-delta.ts).
+    if (ref.kind !== "placement" || reach) return null;
     const p = doc.placements.find((x) => x.id === ref.id);
     // A STAGE that is a rectangle stretches like any resizable item, in whole modules of the decks it
     // is built from — so a pull from its front grows it by a row of decks, not by 37cm. An L or a T
@@ -1684,7 +1696,7 @@ export function CanvasStage({
     const product = r.product;
     const clamp = (s: { widthMm: number; depthMm: number }) => clampSize(product, s);
     return { ref, axes, clamp, centre: p.position, rotation: p.rotation || 0, size: p.sizeMm ?? catalogBox(product) };
-  }, [selection, doc]);
+  }, [selection, doc, reach]);
 
   /** The one selected flower area, whose sides bend: not a locked one, nor while its outline is drawn again. */
   const bendingArea = useMemo(() => {
@@ -2778,7 +2790,7 @@ export function CanvasStage({
                 unselectable was the one state worth ruling out — `movable` gates it on both, and a
                 thing on screen that nothing can pick up is a bug report waiting to be written. */}
             {layerVisible.floor && (
-            <g {...layerAttrs("floor")}>
+            <g {...(layerAttrs("floor") ?? (reach ? { style: { pointerEvents: "none" as const } } : undefined))}>
               <StructureFeatures
                 structure={structure}
                 over={railCtx.over}
@@ -2795,6 +2807,13 @@ export function CanvasStage({
                 interactive={featureMovable}
                 clientToMm={ctx.clientToMm}
               />
+              {/* This event's own areas kept clear of tables (lib/venues/clear-area.ts): marks on the
+                  floor, managed in the panel and never picked up here. */}
+              {doc.clearAreas?.map((c) => (
+                <g key={c.id} className="pointer-events-none">
+                  <ClearAreaMark outline={c.outline} reason={c.reason} id={c.id} labelPx={mm(12)} />
+                </g>
+              ))}
             </g>
             )}
           </>
@@ -3042,13 +3061,13 @@ export function CanvasStage({
             const plane = entry.kind === "carpet" ? "floor" : p?.layer;
             if (!p || !plane || !layerVisible[plane]) return null;
             return entry.kind === "carpet" && !flowerAreaIn(p) ? (
-              <g key={`c-${p.id}`} {...layerAttrs(plane)}>
+              <g key={`c-${p.id}`} {...itemAttrs(plane, p.id)}>
                 <CarpetNode
                   placement={p}
                   selected={isSel("placement", p.id)}
                   // A carpet laid OVER a surface or a stage (Placement.cover) is where that is: it
                   // selects and opens like a pinned one, and takes no drag or grip.
-                  locked={p.locked || !!p.cover}
+                  locked={p.locked || !!p.cover || !!reach}
                   ctx={ctx}
                   drag={nodeProps({ kind: "placement", id: p.id }, !p.locked && !p.cover)}
                   onResize={stable.resizePlacement}
@@ -3065,7 +3084,7 @@ export function CanvasStage({
                 })()}
               </g>
             ) : (
-              <g key={`p-${p.id}`} {...layerAttrs(plane)}>
+              <g key={`p-${p.id}`} {...itemAttrs(plane, p.id)}>
                 <PlacementNode
                   placement={p}
                   x={p.position.x}
@@ -3147,7 +3166,7 @@ export function CanvasStage({
                 // to catch every press on a table's middle and move nothing.
                 const { p, at, rotation, footprint } = spot;
                 return (
-                  <Fragment key={spotKey(spot)}>
+                  <g key={spotKey(spot)} {...(reach && !reach(p.id) ? { style: { pointerEvents: "none" as const } } : {})}>
                   <PlacementNode
                     shape={footprint}
                     placement={turned(p, rotation)}
@@ -3163,7 +3182,7 @@ export function CanvasStage({
                     openId={t.id}
                   />
                   <SpotTrim spot={spot} />
-                  </Fragment>
+                  </g>
                 );
               })}
             {/* …and on a stage's banquettes, spread along each one. Not dragged — they belong to the
@@ -3352,6 +3371,7 @@ export function CanvasStage({
           <g {...layerAttrs("ceiling")}>
             {/* Drapes, over the wall they hang on — they are overhead (the ceiling layer), and a
                 wall drawn on top of a curtain would read as the curtain being behind it. */}
+            <g {...(reach ? { style: { pointerEvents: "none" as const } } : {})}>
             {layerVisible.ceiling &&
               sorted.drapes.map((p) => {
                 const rail = railOf(p);
@@ -3410,6 +3430,7 @@ export function CanvasStage({
                   />
                 );
               })}
+            </g>
 
             {/* OVERHEAD, and therefore last. A chandelier is not standing on the floor: nothing down
                 there can be in front of it, so it is drawn after everything, outside the floor stack.
@@ -3420,7 +3441,7 @@ export function CanvasStage({
                 // hand; the rest of the room's ceiling is held back with the room.
                 const held = !!dressingTable && !(p.over && dressingIds.has(p.over));
                 return (
-                  <g key={p.id} {...(held ? { opacity: 0.25, style: { pointerEvents: "none" as const } } : {})}>
+                  <g key={p.id} {...(held ? { opacity: 0.25, style: { pointerEvents: "none" as const } } : reach && !reach(p.id) ? { style: { pointerEvents: "none" as const } } : {})}>
                     <PlacementNode
                       placement={p}
                       x={p.position.x}

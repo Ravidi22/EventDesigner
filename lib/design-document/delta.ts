@@ -20,16 +20,21 @@
 // place: a removed table takes its dressing with it and frees what hung over it, a moved table
 // carries its hung chandelier (settleHung), an emptied group is pruned.
 //
+// THE ITEMS ON THE PLAN (EVE-212) are compared only where a caller asks for them (`items: true`), which
+// every reader of a proposal does: ./item-delta.ts is that half. Without it the answer is the tables'
+// alone, and nothing a client did to an item is carried.
+//
 // Pure, shared by the server (the filter) and the browser (the review), self-checked:
 // `npm run check:delta`.
 import type { DesignDocumentContent, DesignGroup, DesignTable, Placement } from "./types";
-import { apply } from "./actions";
+import { apply, pruneGroups } from "./actions";
 import { addedTable } from "./added-table";
+import { addedCopy, diffItems, extrasOf, isLoose, itemAspects, itemToAdd, itemToRestore, type PlacementAspect, type PlacementChange, withItemAspect } from "./item-delta";
 import { duplicateNumbers, isReserveTable, nextTableNumber, numberedUnits } from "./groups";
 
 /** One thing about a table that a change can be about. Applied in this order — a retype first, so
  *  a size or a seat count chosen after it lands on the new table rather than being reset by it. */
-export const TABLE_ASPECTS = ["type", "size", "position", "rotation", "seats", "seated", "number", "numbered"] as const;
+export const TABLE_ASPECTS = ["type", "size", "position", "rotation", "seats", "seated", "number", "numbered", "chair"] as const;
 export type TableAspect = (typeof TABLE_ASPECTS)[number];
 
 /** The fields an aspect COPIES when it is applied. Absent in the proposal = absent in the result,
@@ -50,6 +55,8 @@ const ASPECT_FIELDS: Record<TableAspect, (keyof DesignTable)[]> = {
   // merge can never land "reserve" on a table that still shows a number, or drop it from one that
   // does not.
   numbered: ["unnumbered", "reserve"],
+  // Compared only with `items`: whether chairs are the client's to choose is the filter's.
+  chair: ["chairVariantId"],
 };
 
 /** Under these a move or a turn is a hand resting on the mouse, not a decision. */
@@ -77,7 +84,8 @@ export interface TableChange {
   kind: "table";
   op: "add" | "remove" | "edit";
   id: string;
-  /** For an edit: which aspects changed, in TABLE_ASPECTS order. Empty for an add or a remove. */
+  /** For an edit: which aspects changed, in TABLE_ASPECTS order. Empty for a remove, and for an add but
+   *  "chair": chairs of the client's own choice round a table they add. */
   aspects: TableAspect[];
   /** The table in the base drawing (edit, remove). */
   before?: DesignTable;
@@ -96,7 +104,8 @@ export interface GroupChange {
   after: DesignGroup;
 }
 
-export type DocChange = TableChange | GroupChange;
+export type { PlacementAspect, PlacementChange } from "./item-delta";
+export type DocChange = TableChange | GroupChange | PlacementChange;
 
 export type ConflictReason =
   /** The designer has removed the table this change is about. */
@@ -108,11 +117,13 @@ export type ConflictReason =
   /** The number is shown by another table on the merged plan. */
   | "number-taken"
   /** An added table is a copy of one the drawing no longer has as it was copied. */
-  | "copy-changed";
+  | "copy-changed"
+  /** The item, or what it was swapped for, is not open to the client any more. */
+  | "closed";
 
 export interface Conflict {
   key: string;
-  aspect?: TableAspect | "number";
+  aspect?: TableAspect | PlacementAspect | "number";
   reason: ConflictReason;
   /** For "copy-changed": the number the dropped table showed, to name it by. Absent = it showed none. */
   number?: number;
@@ -167,8 +178,8 @@ function sameAspect(aspect: TableAspect, a: DesignTable, b: DesignTable): boolea
   }
 }
 
-function changedAspects(a: DesignTable, b: DesignTable): TableAspect[] {
-  return TABLE_ASPECTS.filter((x) => !sameAspect(x, a, b));
+function changedAspects(a: DesignTable, b: DesignTable, items = false): TableAspect[] {
+  return TABLE_ASPECTS.filter((x) => (x !== "chair" || items) && !sameAspect(x, a, b));
 }
 
 /** `to` with this aspect's fields taken from `from` — present or absent, exactly as `from` has them. */
@@ -181,23 +192,32 @@ function withAspect(to: DesignTable, from: DesignTable, aspect: TableAspect): De
   return next as unknown as DesignTable;
 }
 
+export interface DiffOptions {
+  /** The items and the tables' chairs too (EVE-212). */
+  items?: boolean;
+  /** As in MergeOptions. */
+  restore?: boolean;
+}
+
 /**
  * Every change from `base` to `proposed`, keyed by what it is about. Tables first in the proposal's
- * order (adds and edits), then removals in the base's order, then block numbers.
+ * order (adds and edits), then the items, then the tables removed in the base's order, then block
+ * numbers. A merge applies them in this order: an item moved off a table goes before the table does.
  */
-export function diffDocuments(base: DesignDocumentContent, proposed: DesignDocumentContent): DocChange[] {
+export function diffDocuments(base: DesignDocumentContent, proposed: DesignDocumentContent, { items = false, restore = false }: DiffOptions = {}): DocChange[] {
   const out: DocChange[] = [];
   const was = new Map(base.tables.map((t) => [t.id, t]));
   const now = new Map(proposed.tables.map((t) => [t.id, t]));
   for (const t of proposed.tables) {
     const b = was.get(t.id);
     if (!b) {
-      out.push({ key: tableKey(t.id), kind: "table", op: "add", id: t.id, aspects: [], after: t });
+      out.push({ key: tableKey(t.id), kind: "table", op: "add", id: t.id, aspects: items && !restore && extrasOf(base, proposed, t).chair ? ["chair"] : [], after: t });
       continue;
     }
-    const aspects = changedAspects(b, t);
+    const aspects = changedAspects(b, t, items);
     if (aspects.length) out.push({ key: tableKey(t.id), kind: "table", op: "edit", id: t.id, aspects, before: b, after: t });
   }
+  if (items) out.push(...diffItems(base, proposed, restore));
   for (const t of base.tables) {
     if (!now.has(t.id)) out.push({ key: tableKey(t.id), kind: "table", op: "remove", id: t.id, aspects: [], before: t });
   }
@@ -230,6 +250,18 @@ function putTable(doc: DesignDocumentContent, table: DesignTable): DesignDocumen
   return apply(doc, { type: "loadDocument", content: { ...doc, tables: doc.tables.map((t) => (t.id === table.id ? table : t)) } });
 }
 
+/** …and an item in place of the one with its id. */
+function putItem(doc: DesignDocumentContent, item: Placement): DesignDocumentContent {
+  return apply(doc, { type: "loadDocument", content: { ...doc, placements: doc.placements.map((p) => (p.id === item.id ? item : p)) } });
+}
+
+/** Everything about an item but where it stands, which `itemAspects` reads. */
+function whatItIs(p: Placement): Partial<Placement> {
+  const { position: _p, rotation: _r, mirrored: _m, order: _o, over: _v, ...rest } = p;
+  void [_p, _r, _m, _o, _v];
+  return rest;
+}
+
 /** The block a table change is about (its table's group, before or after), or null for a lone
  *  table and a block number. A block's member changes travel TOGETHER: ticked, forced and refused as
  *  one — half a head table moved, or removed, leaves a group whose chairs ring a gap. */
@@ -237,21 +269,59 @@ export function blockOfChange(c: DocChange): string | null {
   return c.kind === "table" ? ((c.before ?? c.after)?.groupId ?? null) : null;
 }
 
-/** The changes as the designer decides them: one row per block (its members' changes), one per
- *  anything else — in the diff's order, each row keyed by its first change. */
-export function changeRows(changes: readonly DocChange[]): { key: string; keys: string[]; change: DocChange }[] {
-  const rows: { key: string; keys: string[]; change: DocChange }[] = [];
-  const byBlock = new Map<string, { key: string; keys: string[]; change: DocChange }>();
+/** What makes many changes one row: a block's members, and the same swap, the same item added or taken
+ *  away, or the same chairs, over many tables ("לכל השולחנות כמו זה"). Null = a row of its own. */
+function rowOf(c: DocChange): string | null {
+  const g = blockOfChange(c);
+  if (g) return `${c.kind}:${(c as TableChange).op}:${g}`;
+  if (c.kind === "table") return c.op === "edit" && c.aspects.length === 1 && c.aspects[0] === "chair" ? `chair:${c.before?.chairVariantId ?? ""}:${c.after?.chairVariantId ?? ""}` : null;
+  if (c.kind !== "placement" || (c.before ?? c.after)?.tableId === undefined) return null;
+  if (c.op === "edit" && (c.aspects.length !== 1 || c.aspects[0] !== "variant")) return null;
+  return `placement:${c.op}:${c.before?.variantId ?? ""}:${c.after?.variantId ?? ""}`;
+}
+
+/** One decision: the changes it is made of, said by the first of them. */
+export interface ChangeRow {
+  key: string;
+  keys: string[];
+  change: DocChange;
+  /** Every table of the drawing for others (newLayoutOf): how many there were, and how many there are. */
+  layout?: { from: number; to: number };
+}
+
+/** A NEW LAYOUT (EVE-212, spec 2026-12-28 §4.4): every table of the drawing taken away and others laid.
+ *  Derived, never stored, so it is one however the client got there. Taken or left whole: half of one is
+ *  two layouts on one floor. The keys of its changes, or null. One table changed for another is only that. */
+export function newLayoutOf(changes: readonly DocChange[], base: DesignDocumentContent): string[] | null {
+  const tables = changes.filter((c) => c.kind === "table" && c.op !== "edit");
+  const gone = tables.filter((c) => c.op === "remove").length;
+  return base.tables.length > 1 && gone === base.tables.length && tables.length > gone ? tables.map((c) => c.key) : null;
+}
+
+/** Did the answer take part of a new layout and leave the rest? */
+export function splitsLayout(changes: readonly DocChange[], base: DesignDocumentContent, accepted: Iterable<string>, rejected: Iterable<string>): boolean {
+  const layout = new Set(newLayoutOf(changes, base) ?? []);
+  const some = (keys: Iterable<string>) => [...keys].some((k) => layout.has(k));
+  return layout.size > 0 && some(accepted) && some(rejected);
+}
+
+/** The changes as the designer decides them: one row for a whole new layout, one per block (its members'
+ *  changes) or per change made over many tables, one per anything else - in the diff's order, each row
+ *  keyed by its first change. `base`: the drawing the changes are from. */
+export function changeRows(changes: readonly DocChange[], base: DesignDocumentContent): ChangeRow[] {
+  const rows: ChangeRow[] = [];
+  const byRow = new Map<string, ChangeRow>();
+  const layout = new Set(newLayoutOf(changes, base) ?? []);
   for (const c of changes) {
-    const g = blockOfChange(c);
-    const row = g ? byBlock.get(`${c.kind}:${(c as TableChange).op}:${g}`) : undefined;
+    const g = layout.has(c.key) ? "layout" : rowOf(c);
+    const row = g ? byRow.get(g) : undefined;
     if (row) {
       row.keys.push(c.key);
       continue;
     }
-    const fresh = { key: c.key, keys: [c.key], change: c };
+    const fresh: ChangeRow = { key: c.key, keys: [c.key], change: c, ...(g === "layout" ? { layout: { from: base.tables.length, to: layout.size - base.tables.length } } : {}) };
     rows.push(fresh);
-    if (g) byBlock.set(`${c.kind}:${(c as TableChange).op}:${g}`, fresh);
+    if (g) byRow.set(g, fresh);
   }
   return rows;
 }
@@ -264,6 +334,10 @@ export interface MergeOptions {
   /** `proposed` is the STUDIO'S OWN drawing, not a client's (the client's screen undoing a removal): a
    *  table it adds comes back whole, as it is there. Never set for anything a client sent. */
   restore?: boolean;
+  /** Carry the changes to items and chairs too (EVE-212). */
+  items?: boolean;
+  /** Is this row a table's cloth? Asked so an added cloth never lands on a table that wears one. */
+  isCloth?: (variantId: string) => boolean;
 }
 
 /**
@@ -279,7 +353,7 @@ export function mergeChanges(
   options: MergeOptions = {},
 ): MergeResult {
   // A block is decided whole: a tick or a force on any member's change is one on every member's.
-  const all = diffDocuments(base, proposed);
+  const all = diffDocuments(base, proposed, options);
   const wholeBlocks = (keys: Iterable<string>) => {
     const set = new Set(keys);
     const blocks = new Set(all.filter((c) => set.has(c.key)).map(blockOfChange).filter((g): g is string => !!g));
@@ -291,8 +365,7 @@ export function mergeChanges(
   };
   const accept = options.accept ? wholeBlocks(options.accept) : null;
   const force = wholeBlocks(options.force ?? []);
-  const restore = !!options.restore;
-  const first = mergeOnce(current, base, proposed, all, accept, force, restore);
+  const first = mergeOnce(current, base, proposed, all, accept, force, options);
   // …and refused whole: a block one member of which conflicts is held back entirely, every member
   // reported, rather than merged in half.
   const split = new Set(
@@ -304,7 +377,7 @@ export function mergeChanges(
   if (split.size === 0) return first;
   const held = all.filter((c) => split.has(blockOfChange(c) ?? ""));
   const heldKeys = new Set(held.map((c) => c.key));
-  const rest = mergeOnce(current, base, proposed, all, new Set([...(accept ?? all.map((c) => c.key))].filter((k) => !heldKeys.has(k))), force, restore);
+  const rest = mergeOnce(current, base, proposed, all, new Set([...(accept ?? all.map((c) => c.key))].filter((k) => !heldKeys.has(k))), force, options);
   const reason = (k: string) => first.conflicts.find((x) => x.key === k);
   const blockReason = (g: string) => first.conflicts.find((x) => held.some((c) => c.key === x.key && blockOfChange(c) === g))!;
   return {
@@ -328,7 +401,7 @@ function mergeOnce(
   all: DocChange[],
   accept: Set<string> | null,
   force: Set<string>,
-  restore: boolean,
+  { restore = false, items = false, isCloth }: MergeOptions,
 ): MergeResult {
   const changes = accept ? all.filter((c) => accept.has(c.key)) : all;
 
@@ -341,6 +414,10 @@ function mergeOnce(
   const currentGroups = new Set((current.groups ?? []).map((g) => g.id));
 
   const tableIn = (d: DesignDocumentContent, id: string) => d.tables.find((t) => t.id === id);
+  // A table on its way out holds no number: a whole new layout is numbered from 1 again. One that is
+  // kept after all is seen by the clash pass below.
+  const leaving = new Set(changes.filter((c) => c.kind === "table" && c.op === "remove").map((c) => c.id));
+  const staying = () => (leaving.size ? pruneGroups({ ...doc, tables: doc.tables.filter((t) => !leaving.has(t.id)) }) : doc);
 
   for (const c of changes) {
     if (c.kind === "group") {
@@ -363,6 +440,70 @@ function mergeOnce(
       continue;
     }
 
+    if (c.kind === "placement") {
+      const cur = doc.placements.find((p) => p.id === c.id);
+      if (c.op === "add") {
+        if (cur) {
+          applied.push(c.key); // merged before
+          continue;
+        }
+        const placement = restore ? itemToRestore(c.after!, proposed, doc) : itemToAdd(c.after!, proposed, doc);
+        if (!placement) {
+          conflicts.push({ key: c.key, reason: "removed" });
+          continue;
+        }
+        const worn = isCloth?.(placement.variantId) ? doc.placements.find((p) => p.tableId === placement.tableId && isCloth(p.variantId)) : undefined;
+        if (worn && !force.has(c.key)) {
+          conflicts.push({ key: c.key, reason: "changed" });
+          continue;
+        }
+        // Forced over a cloth the studio put on since: that one becomes this, never a second.
+        doc = worn ? putItem(doc, { ...worn, variantId: placement.variantId }) : apply(doc, { type: "addPlacement", placement });
+        applied.push(c.key);
+        continue;
+      }
+      if (!cur) {
+        if (c.op === "remove") applied.push(c.key); // the designer removed it too
+        else conflicts.push({ key: c.key, reason: "removed" });
+        continue;
+      }
+      // What the designer did to it since is read off THEIR drawing, not off the one being merged, where
+      // a table moved a moment ago has carried it.
+      const theirs = current.placements.find((p) => p.id === c.id) ?? cur;
+      const since = itemAspects(c.before!, base, theirs, current);
+      if (c.op === "remove") {
+        if ((since.length > 0 || !isLoose(theirs) || !sameValue(whatItIs(c.before!), whatItIs(theirs))) && !force.has(c.key)) {
+          conflicts.push({ key: c.key, reason: "edited-since" });
+          continue;
+        }
+        doc = apply(doc, { type: "removePlacement", id: c.id });
+        applied.push(c.key);
+        continue;
+      }
+      let item = cur;
+      let took = false;
+      for (const aspect of c.aspects) {
+        if (!itemAspects(c.after!, proposed, item, doc).includes(aspect)) {
+          took = true; // both sides made it
+          continue;
+        }
+        if ((since.includes(aspect) || !isLoose(theirs)) && !force.has(c.key)) {
+          conflicts.push({ key: c.key, aspect, reason: "changed" });
+          continue;
+        }
+        const next = withItemAspect(item, c.after!, aspect, proposed, doc);
+        if (!next) {
+          conflicts.push({ key: c.key, aspect, reason: "removed" });
+          continue;
+        }
+        item = next;
+        took = true;
+      }
+      if (item !== cur) doc = putItem(doc, item);
+      if (took) applied.push(c.key);
+      continue;
+    }
+
     if (c.op === "add") {
       if (tableIn(doc, c.id)) {
         applied.push(c.key); // merged before: nothing to add twice
@@ -371,11 +512,14 @@ function mergeOnce(
       // A client's table is one their screen can make: what it carries is the studio's (EVE-225).
       const { table: after, placements: brought } = restore
         ? { table: c.after!, placements: proposed.placements.filter((p) => p.tableId === c.id || p.over === c.id) }
-        : addedTable(base, proposed, c.after!);
+        : items
+          ? addedCopy(base, proposed, c.after!, extrasOf(base, proposed, c.after!))
+          : addedTable(base, proposed, c.after!);
       // A client cannot make a block or join one. A restored table goes back into its block, if the
       // drawing still has it.
       let table: DesignTable = after.groupId && !currentGroups.has(after.groupId) ? (({ groupId: _g, ...rest }) => (void _g, rest))(after) : after;
-      if (!table.groupId && !table.unnumbered && table.number > 0 && shownBy(doc, table.number)) {
+      if (c.aspects.includes("chair")) table = withAspect(table, c.after!, "chair");
+      if (!table.groupId && !table.unnumbered && table.number > 0 && shownBy(staying(), table.number)) {
         const to = nextTableNumber(doc);
         renumbered.push({ key: c.key, from: table.number, to });
         table = { ...table, number: to };
@@ -384,6 +528,8 @@ function mergeOnce(
       const have = new Set(doc.placements.map((p) => p.id));
       for (const p of brought) {
         if (!have.has(p.id)) doc = apply(doc, { type: "addPlacement", placement: p });
+        // Hanging free since its table was taken away, it is that table's again.
+        else if (restore && p.over === c.id && isLoose(p)) doc = apply(doc, { type: "setPlacementOver", id: p.id, over: c.id });
       }
       if (!table.groupId) numberedHere.set(c.id, { key: c.key, previous: null });
       applied.push(c.key);
@@ -398,8 +544,9 @@ function mergeOnce(
       }
       // Edited since = any aspect of the table, OR what stands on it: a table the designer dressed
       // after the client forked carries their work, and removing it would throw that away unseen.
-      const redressed = !sameValue(dressingOf(base, c.id), dressingOf(doc, c.id));
-      if ((changedAspects(c.before!, cur).length > 0 || redressed) && !force.has(c.key)) {
+      const redressed = !sameValue(dressingOf(base, c.id), dressingOf(current, c.id));
+      // Read off THEIR drawing: half of a block taken away a moment ago has numbered the other half anew.
+      if ((changedAspects(c.before!, tableIn(current, c.id) ?? cur).length > 0 || redressed) && !force.has(c.key)) {
         conflicts.push({ key: c.key, reason: "edited-since" });
         continue;
       }
@@ -472,14 +619,16 @@ export function rebaseDraft(
   oldBase: DesignDocumentContent,
   draft: DesignDocumentContent,
   newBase: DesignDocumentContent,
+  isCloth?: MergeOptions["isCloth"],
 ): { content: DesignDocumentContent; dropped: Conflict[] } {
-  const all = diffDocuments(oldBase, draft);
-  const gone = all.filter((c) => c.kind === "table" && c.op === "add" && addedTable(newBase, draft, c.after!).missing).map((c) => c.key);
-  const { doc, conflicts } = mergeChanges(newBase, oldBase, draft, { accept: all.map((c) => c.key).filter((k) => !gone.includes(k)) });
+  const items = true;
+  const all = diffDocuments(oldBase, draft, { items });
+  const gone = all.filter((c) => c.kind === "table" && c.op === "add" && addedCopy(newBase, draft, c.after!, extrasOf(oldBase, draft, c.after!)).missing).map((c) => c.key);
+  const { doc, conflicts } = mergeChanges(newBase, oldBase, draft, { items, isCloth, accept: all.map((c) => c.key).filter((k) => !gone.includes(k)) });
   const numberOf = (key: string) => {
     const t = draft.tables.find((x) => tableKey(x.id) === key);
     return t && !t.unnumbered ? { number: t.number } : {};
   };
   // Once more against the newer drawing alone, so a copy that stays looks as its table does there.
-  return { content: mergeChanges(newBase, newBase, doc).doc, dropped: [...conflicts, ...gone.map((key): Conflict => ({ key, reason: "copy-changed", ...numberOf(key) }))] };
+  return { content: mergeChanges(newBase, newBase, doc, { items }).doc, dropped: [...conflicts, ...gone.map((key): Conflict => ({ key, reason: "copy-changed", ...numberOf(key) }))] };
 }
