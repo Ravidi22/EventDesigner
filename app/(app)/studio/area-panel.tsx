@@ -12,7 +12,7 @@ import { stemsOf } from "@/lib/catalog/flowers";
 import type { Product } from "@/lib/catalog/types";
 import type { FlowerDensity } from "@/lib/design-document/flower-area";
 import type { DesignDocumentContent, Placement, Point } from "@/lib/design-document/types";
-import { areaHangOf, areaNotes, areaSizeWords, areaStemsPerM2, DENSITY_WORD, TRAIL_CM } from "@/lib/studio/flower-area";
+import { areaHangOf, areaNotes, areaSizeWords, areaStemsPerM2, DENSITY_WORD, TRAIL_CM, UNPRICED_NOTE } from "@/lib/studio/flower-area";
 import { flowerAreaIn, resolve } from "@/lib/studio/catalog-resolver";
 
 export const AreaIcon = Flower2;
@@ -28,8 +28,9 @@ export interface AreaPanel {
   notes: string[];
 }
 
-/** The one selected placement as an area, or null. `roofAt`: what is over a point of the plan, mm. */
-export function areaPanelOf(doc: Pick<DesignDocumentContent, "placements">, id: string, roofAt: (q: Point) => number | null): AreaPanel | null {
+/** The one selected placement as an area, or null. `roofAt`: what is over a point of the plan, mm.
+ *  `internal`: off in the client's meeting, where a missing price is not said. */
+export function areaPanelOf(doc: Pick<DesignDocumentContent, "placements">, id: string, roofAt: (q: Point) => number | null, internal: boolean): AreaPanel | null {
   const p = doc.placements.find((x) => x.id === id);
   const view = p && flowerAreaIn(p);
   const product = p && resolve(p.variantId)?.product;
@@ -40,7 +41,7 @@ export function areaPanelOf(doc: Pick<DesignDocumentContent, "placements">, id: 
     density: view.density,
     stems: { light: areaStemsPerM2(product, "light"), regular: areaStemsPerM2(product, "regular"), dense: areaStemsPerM2(product, "dense") },
     ...(roofMm !== null ? { underRoofMm: Math.max(0, roofMm - view.heightMm) } : {}),
-    notes: areaNotes(p, product, roofAt, doc.placements.filter((x: Placement) => x.id !== p.id && !!flowerAreaIn(x))),
+    notes: areaNotes(p, product, roofAt, doc.placements.filter((x: Placement) => x.id !== p.id && !!flowerAreaIn(x))).filter((n) => internal || n !== UNPRICED_NOTE),
   };
 }
 

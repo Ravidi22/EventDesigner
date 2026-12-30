@@ -18,6 +18,9 @@ import type { DesignDocumentContent, FlowerArea, Placement, Point } from "./type
 
 export { AREA_MIX_CATEGORY, isAreaMix };
 
+/** The least an area is, as every refusal says it: AREA_MIN_MM2 in words. */
+export const AREA_MIN_WORDS = `${AREA_MIN_MM2 / 1e6} מ״ר`;
+
 /** Whether a designer is offered an area mix at all. OFF until step 7 of the spec's §12, the studio's own
  *  tool: until something can draw an area, a mix would be a switch that leads nowhere. While it is off the
  *  drawer shows no switch, and everything WRITTEN loses the marks (`withAreaMix`, `cleanFlowerAreas`):
@@ -135,8 +138,9 @@ const okPoint = (v: unknown): v is Point => {
   return Number.isFinite(x) && Number.isFinite(y) && Math.abs(x!) <= AREA_MAX_MM && Math.abs(y!) <= AREA_MAX_MM;
 };
 
-/** Whether an area's outline, curves and size are ones the geometry can be handed. */
-function soundOutline(p: Placement): boolean {
+/** Whether an area's outline, curves and size are ones the geometry can be handed, as a placement keeps them
+ *  (centred on its box). The save drops the shape of one that is not, so whoever makes one asks first. */
+export function soundOutline(p: Placement): boolean {
   const { outline, edgeCurves, sizeMm } = p;
   if (!Array.isArray(outline) || outline.length < 3 || outline.length > AREA_MAX_POINTS || !outline.every(okPoint)) return false;
   if (edgeCurves !== undefined && !(Array.isArray(edgeCurves) && edgeCurves.length <= outline.length && edgeCurves.every((c) => c === null || (typeof c === "object" && okPoint(c.c1) && okPoint(c.c2))))) return false;

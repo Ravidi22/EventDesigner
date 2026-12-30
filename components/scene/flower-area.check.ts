@@ -12,7 +12,7 @@ import { overview } from "@/lib/scene/viewpoints";
 import { MODEST } from "./device";
 import { mergeBodies } from "./drawn-bodies";
 import { bodyGeometry } from "./scene-geometry";
-import { castsShadow, lodVisibility } from "./scene-rules";
+import { BOUNCE_BY_MOOD, castsShadow, lodVisibility } from "./scene-rules";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -41,6 +41,11 @@ const rimOf = (poly: readonly CoverPoint[], x: number, y: number) =>
   );
 const of = (b: ItemBuild, kind: string) => b.instanced.filter((r) => r.key.startsWith(`area-${kind}`));
 const isHead = (r: InstanceRequest) => r.key.startsWith("area-near:") || r.key.startsWith("area-model:");
+
+// ── overhead, by the mood ──
+// How bright petals hung overhead are, judged against photographs: brighter in the evening than by day (the
+// hall's own light is low), and dim at night, where they would else glow with no lamp near them.
+assert(JSON.stringify(BOUNCE_BY_MOOD) === JSON.stringify({ day: 0.34, evening: 0.42, night: 0.14, studio: 0.3 }), "a flower ceiling's own light in each mood is as it was judged");
 
 // ── the shape ──
 const spec5 = areaOf(5);

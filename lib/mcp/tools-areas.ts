@@ -10,12 +10,12 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Product } from "@/lib/catalog/types";
 import type { Action } from "@/lib/design-document/actions";
 import { arrangedStructure } from "@/lib/design-document/features";
-import { isAreaMix, isFlowerArea, type FlowerDensity } from "@/lib/design-document/flower-area";
+import { AREA_MIN_WORDS, isAreaMix, isFlowerArea, type FlowerDensity } from "@/lib/design-document/flower-area";
 import { heightEdit } from "@/lib/design-document/placed-size";
 import type { Placement, Point } from "@/lib/design-document/types";
 import { resolve } from "@/lib/studio/catalog-resolver";
 import { areaNotes, areaOutline, areaSizeWords } from "@/lib/studio/flower-area";
-import { areaFields, areaShapeProblem, ellipseAt, rectangleAt, zoneShape, type AreaProblem, type AreaShape } from "@/lib/studio/flower-area-shape";
+import { AREA_MAX_WORDS, areaFields, areaShapeProblem, ellipseAt, rectangleAt, ringProblem, zoneShape, type AreaProblem, type AreaShape } from "@/lib/studio/flower-area-shape";
 import { HANG_MAX_MM } from "@/lib/studio/hang";
 import { wallPolylines } from "@/lib/studio/wall-clip";
 import { roofHeightAt, sketchPergolas } from "@/lib/venues/roofs";
@@ -71,7 +71,7 @@ export const AREA_TOOLS = {
         title: "Draw a flower area",
         description: [
           "Draws one area filled with flowers on the event's plan: a garden on the floor, or flowers under the ceiling. It is filled with a flower mix (a search_catalog product with flowerMix: true, or a new one from create_flower_mix), counted in m² and priced by the mix's price per m².",
-          "The shape stays inside one zone; one that leaves it, crosses itself, goes through a wall or is under 0.1 m² is refused and nothing is drawn.",
+          "The shape stays inside one zone; one that leaves it, crosses itself, goes through a wall or is over 200 m either way, or under 0.1 m² is refused and nothing is drawn.",
           "A floor area lies under everything, so tables may stand in it. A ceiling area with no hangCm lies against the ceiling.",
         ].join(" "),
         inputSchema: {
@@ -115,8 +115,9 @@ export const AREA_TOOLS = {
 } satisfies Record<string, Register>;
 
 const REFUSAL: Record<AreaProblem, (zone: string) => string> = {
+  big: () => `האזור גדול מדי: אזור פרחים אחד הוא עד ${AREA_MAX_WORDS} לכל כיוון. חלקו אותו לכמה אזורים.`,
   crossed: () => "הקווים של האזור חוצים זה את זה. שלחו את הפינות לפי הסדר, מסביב לאזור.",
-  small: () => "האזור קטן מ־0.1 מ״ר. שלחו אזור גדול יותר.",
+  small: () => `האזור קטן מ־${AREA_MIN_WORDS}. שלחו אזור גדול יותר.`,
   wall: () => "האזור עובר דרך קיר. הקיר צריך להישאר מחוץ לאזור.",
   outside: (zone) => `האזור יוצא מהגבול של ״${zone}״. כל הצורה צריכה להיות בתוך האזור במתחם.`,
 };
@@ -139,7 +140,7 @@ export function shapeInZone(input: ShapeInput, zone: ZoneBox, walls: readonly (r
 /** Why an area moved to `position` (the drawing's units) may not stand there, or null: move_items asks. */
 export function movedAreaProblem(scope: EventScope, p: Placement, position: Point, zone: ZoneBox): string | null {
   const mm = scope.doc.calibration?.mmPerUnit || 1;
-  const problem = areaShapeProblem({ outline: areaOutline({ ...p, position: { x: position.x * mm, y: position.y * mm } }) }, wallsOf(scope), zone.polygon);
+  const problem = ringProblem(areaOutline({ ...p, position: { x: position.x * mm, y: position.y * mm } }), wallsOf(scope), zone.polygon);
   return problem ? REFUSAL[problem](zone.name) : null;
 }
 

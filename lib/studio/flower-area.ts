@@ -73,10 +73,29 @@ function onPlan(p: Placement, q: Point): Point {
   return { x: p.position.x + x * Math.cos(t) - y * Math.sin(t), y: p.position.y + x * Math.sin(t) + y * Math.cos(t) };
 }
 
-/** The area's outline on the plan, curves sampled. */
+// A placement is never changed in place, so what is read off one is kept by it: an area's notes are asked for
+// at every change of the document, and a big curved outline is thousands of points.
+const outlines = new WeakMap<Placement, Point[]>();
+const roofsOver = new WeakMap<Placement, { roofAt: (q: Point) => number | null; heights: number[] }>();
+const overlaps = new WeakMap<Placement, WeakMap<Placement, boolean>>();
+
+/** The area's outline on the plan, curves sampled. Shared: not the caller's to change. */
 export function areaOutline(p: Placement): Point[] {
+  const had = outlines.get(p);
+  if (had) return had;
   const shape = carpetShape(p);
-  return shape ? carpetPolygon(shape).map((q) => onPlan(p, q)) : [];
+  const ring = shape ? carpetPolygon(shape).map((q) => onPlan(p, q)) : [];
+  outlines.set(p, ring);
+  return ring;
+}
+
+/** Every height of roof over any of the area, each once; empty under open sky. */
+function roofHeights(p: Placement, roofAt: (q: Point) => number | null): number[] {
+  const had = roofsOver.get(p);
+  if (had?.roofAt === roofAt) return had.heights;
+  const heights = [...new Set([...areaOutline(p), areaLabelPoint(p)].map(roofAt).filter((v): v is number => v !== null && v > 0))];
+  roofsOver.set(p, { roofAt, heights });
+  return heights;
 }
 
 /** Where its name goes: the roomiest point inside it, on the plan. */
@@ -100,7 +119,7 @@ export function areaCorners(p: Placement): Point[] {
 /** How a ceiling area hangs: its underside above the floor, and the LOWEST roof over any of it (null = open
  *  sky). With no height typed it lies against the ceiling, and it never reaches through one. */
 export function areaHangOf(p: Placement, product: Product | undefined, heightMm: number, roofAt: (q: Point) => number | null): { zMm: number; roofMm: number | null } {
-  const roofs = [...areaOutline(p), areaLabelPoint(p)].map(roofAt).filter((v): v is number => v !== null && v > 0);
+  const roofs = roofHeights(p, roofAt);
   const typed = hangHeightOf(p, product);
   if (roofs.length === 0) return { zMm: typed ?? HANG_OPEN_SKY_MM, roofMm: null };
   const roofMm = Math.min(...roofs);
@@ -133,11 +152,51 @@ export function areaNameFit(p: Placement, chars: number, lines: number, least: n
 /** Whether two areas on one surface lie over each other: both are drawn, and both are billed in full. */
 function areasOverlap(a: Placement, b: Placement): boolean {
   if (a.layer !== b.layer) return false;
+  let of = overlaps.get(a);
+  if (!of) overlaps.set(a, (of = new WeakMap()));
+  const had = of.get(b);
+  if (had !== undefined) return had;
+  const over = outlinesOverlap(a, b);
+  of.set(b, over);
+  return over;
+}
+
+function outlinesOverlap(a: Placement, b: Placement): boolean {
   const [ra, rb] = [areaOutline(a), areaOutline(b)];
   if (ra.length < 3 || rb.length < 3) return false;
+  const [ba, bb] = [boundsOf(ra), boundsOf(rb)];
+  if (ba.x1 < bb.x0 || bb.x1 < ba.x0 || ba.y1 < bb.y0 || bb.y1 < ba.y0) return false;
+  // The cheap question first: it settles most that do lie over each other.
   const holds = (ring: Point[], q: Point) => insidePoly(ring, q.x, q.y);
-  return crossesWalls(ra, [[...rb, rb[0]]]) || crossesWalls(rb, [[...ra, ra[0]]]) || holds(ra, areaLabelPoint(b)) || holds(rb, areaLabelPoint(a));
+  return holds(ra, areaLabelPoint(b)) || holds(rb, areaLabelPoint(a)) || throughEachOther(coarse(ra), coarse(rb));
 }
+
+const throughEachOther = (a: Point[], b: Point[]): boolean => crossesWalls(a, [[...b, b[0]]]) || crossesWalls(b, [[...a, a[0]]]);
+
+/** An outline with the points let go of that its neighbours' line passes within a centimetre of: well inside
+ *  what crossesWalls calls touching, and a big curved outline is hundreds of times quicker to ask about. */
+function coarse(ring: Point[], tol = 10): Point[] {
+  const out: Point[] = [];
+  for (let i = 0; i < ring.length; ) {
+    const a = ring[i];
+    out.push(a);
+    let j = i + 1;
+    for (; j + 1 < ring.length; j++) {
+      const b = ring[j + 1];
+      const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      if (ring.slice(i + 1, j + 1).some((q) => Math.abs((b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x)) / l > tol)) break;
+    }
+    i = j;
+  }
+  return out;
+}
+
+const boundsOf = (ring: readonly Point[]) =>
+  ring.reduce((b, q) => ({ x0: Math.min(b.x0, q.x), x1: Math.max(b.x1, q.x), y0: Math.min(b.y0, q.y), y1: Math.max(b.y1, q.y) }), { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity });
+
+/** A mix with no price of its own adds nothing to the quote, and nothing else would say so. */
+export const UNPRICED_NOTE = "למיקס אין מחיר למ״ר, ולכן האזור לא מוסיף סכום להצעת המחיר.";
+export const unpricedMix = (product: Pick<Product, "unitPrice">): boolean => !((product.unitPrice ?? 0) > 0);
 
 const cmWords = (mm: number) => `${Math.round(mm / 10)} ס״מ`;
 
@@ -150,12 +209,12 @@ export function areaNotes(p: Placement, product: Product | undefined, roofAt: (q
   if (p.layer === "ceiling") {
     const { zMm, roofMm } = areaHangOf(p, product, view.heightMm, roofAt);
     const typed = hangHeightOf(p, product);
-    const roofs = new Set([...areaOutline(p), areaLabelPoint(p)].map(roofAt).filter((v): v is number => v !== null && v > 0));
     if (roofMm === null && !typed) notes.push(`אין תקרה מעל האזור. עד שמקלידים גובה תלייה הוא תלוי בגובה ${cmWords(HANG_OPEN_SKY_MM)}.`);
     if (roofMm !== null && typed && zMm < typed) notes.push(`בגובה שהוקלד הפרחים עוברים את התקרה, לכן הם תלויים צמוד אליה, בגובה ${cmWords(zMm)}.`);
-    if (roofs.size > 1) notes.push("מעל האזור יש תקרות בכמה גבהים. הוא תלוי לפי הנמוכה.");
+    if (roofHeights(p, roofAt).length > 1) notes.push("מעל האזור יש תקרות בכמה גבהים. הוא תלוי לפי הנמוכה.");
   }
   if (others.some((q) => q.id !== p.id && areasOverlap(p, q))) notes.push("האזור חופף לאזור פרחים אחר באותו משטח. שניהם נספרים בהצעת המחיר במלואם.");
+  if (product && unpricedMix(product)) notes.push(UNPRICED_NOTE);
   return notes;
 }
 

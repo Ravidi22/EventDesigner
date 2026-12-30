@@ -11,7 +11,7 @@ import { floorStack } from "@/lib/design-document/stacking";
 import type { DesignDocumentContent, Placement, Point } from "@/lib/design-document/types";
 import { pointInPolygon } from "@/lib/venues/faces";
 import { flowerAreaIn, lies } from "./catalog-resolver";
-import { areaCorners, areaNotes, areaStemsPerM2, areaHangOf, areaLabelPoint, areaNameFit, areaOutline, areaSizeWords, flowerAreaOf } from "./flower-area";
+import { areaCorners, areaNotes, UNPRICED_NOTE, areaStemsPerM2, areaHangOf, areaLabelPoint, areaNameFit, areaOutline, areaSizeWords, flowerAreaOf } from "./flower-area";
 import { HANG_OPEN_SKY_MM } from "./hang";
 
 const assert = (ok: boolean, what: string) => {
@@ -98,6 +98,19 @@ assert(areaHangOf(up(), above, 400, () => null).zMm === HANG_OPEN_SKY_MM && area
   const over = up({ id: "b", position: { x: 11000, y: 5000 } });
   assert(says(up(), flat, [beside]).length === 0 && says(up(), flat, [over]).some((n) => n.includes("חופף")), "two that lie over each other are both billed in full: said");
   assert(says(up(), flat, [{ ...over, layer: "floor" }]).length === 0, "…a garden under a ceiling is no overlap");
+  const free = { ...above, unitPrice: undefined } as unknown as Product;
+  assert(areaNotes(up({ hangHeightMm: 2600 }), free, flat, []).join() === UNPRICED_NOTE && !/[0-9₪]/.test(UNPRICED_NOTE), "a mix with no price: said, with no price in the words");
+  // Kept by the placement: the answers of a big outline are read once, until it or the roof changes.
+  let asked = 0;
+  const roof = () => (asked++, flat());
+  const big = up();
+  areaNotes(big, above, roof, [over]);
+  const once = asked;
+  areaNotes(big, above, roof, [over]);
+  areaHangOf(big, above, 400, roof);
+  assert(once > 0 && asked === once && areaOutline(big) === areaOutline(big), `the roof over an area is asked once (${once} points)`);
+  areaNotes({ ...big, position: { x: 5100, y: 5000 } }, above, roof, []);
+  assert(asked === 2 * once, "…and again once it has moved");
   assert(areaStemsPerM2(mix, "light") === 10 && areaStemsPerM2(mix, "regular") === 16 && areaStemsPerM2(mix, "dense") === 24, "16 stems per m² are 10 thin and 24 dense");
 }
 

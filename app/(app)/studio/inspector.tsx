@@ -2717,7 +2717,7 @@ export function Inspector({
               {ownHeight && sizePanel && " · "}
               {sizePanel && ltr(sizePanel.axes.uniform ? `⌀${cm(sizePanel.size.widthMm)}` : `${cm(sizePanel.size.widthMm)}×${cm(sizePanel.size.depthMm)}`)}
             </>,
-            <SizeFields panel={sizePanel} onSize={onSize} labels={aisle ? { width: "אורך", depth: "רוחב" } : undefined} height={ownHeight?.panel} onHeight={ownHeight?.set} />,
+            <SizeFields panel={sizePanel} onSize={onSize} labels={aisle ? { width: "אורך", depth: "רוחב" } : undefined} height={ownHeight?.panel} onHeight={ownHeight?.set} area={!!area} />,
           ),
         G(
           "item",
@@ -3627,6 +3627,8 @@ export interface SwapPanel {
   options: Product[];
   /** What the picker is titled, when it is not a swap — a bare rod's list hangs a curtain on it. */
   label?: string;
+  /** They are flower areas: the rows are mixes, and what stays is the room's. */
+  areas?: boolean;
 }
 
 /** What a swap list remembers while its trigger stays up: what was typed into its search, and whether
@@ -3669,7 +3671,7 @@ function SwapPickRow({
 }) {
   const state = useSwapScope(swap);
   const current = swap.options.find((p) => p.id === swap.current);
-  const many = swap.kind === "tables" ? "שולחנות" : "פריטים";
+  const many = swap.kind === "tables" ? "שולחנות" : swap.areas ? "אזורים" : "פריטים";
   return (
     <PickRow
       glyph={current ? <span className="block h-full w-full overflow-hidden rounded-sm"><ProductImage product={current} /></span> : <Replace className="h-4 w-4 text-muted" strokeWidth={1.75} />}
@@ -3718,7 +3720,7 @@ function SwapList({ swap, onSwap, state }: { swap: SwapPanel; onSwap: (productId
     const sections = categories.map((c) => ({ id: c, label: CATEGORY_BY_ID[c]?.label ?? c, headless, items: byCategory.get(c)! }));
     return { shown, sections };
   }, [swap.options, q, currentCategory]);
-  const [one, many] = swap.kind === "tables" ? ["שולחן", "שולחנות"] : ["פריט", "פריטים"];
+  const [one, many] = swap.kind === "tables" ? ["שולחן", "שולחנות"] : swap.areas ? ["אזור", "אזורים"] : ["פריט", "פריטים"];
   const renderRow = useCallback(
     (p: Product) => (
       <div role="listitem">
@@ -3744,7 +3746,7 @@ function SwapList({ swap, onSwap, state }: { swap: SwapPanel; onSwap: (productId
         </div>
       )}
       {swap.options.length > 8 && (
-        <SearchInput value={query} onChange={setQuery} placeholder="חיפוש…" aria-label={`חיפוש ${many}`} className="mb-2" />
+        <SearchInput value={query} onChange={setQuery} placeholder="חיפוש…" aria-label={`חיפוש ${swap.areas ? "מיקסים" : many}`} className="mb-2" />
       )}
       {/* Only the rows in view are drawn (2026-12-10, the user: "the lists are getting slow to
           scroll"): a class like "on the table" offers hundreds of rows, each a photo or the item as
@@ -3756,7 +3758,7 @@ function SwapList({ swap, onSwap, state }: { swap: SwapPanel; onSwap: (productId
         estimateHeadingPx={30}
         rowGapPx={2}
         sectionGapPx={0}
-        listLabel={swap.label ?? (swap.kind === "tables" ? "שולחנות להחלפה" : "פריטים להחלפה")}
+        listLabel={swap.label ?? (swap.kind === "tables" ? "שולחנות להחלפה" : swap.areas ? "מיקסים להחלפה" : "פריטים להחלפה")}
         renderHeading={renderSwapHeading}
         renderRow={renderRow}
         after={shown.length === 0 && <p className="p-3 text-center text-sm text-muted">אין תוצאות</p>}
@@ -3764,7 +3766,9 @@ function SwapList({ swap, onSwap, state }: { swap: SwapPanel; onSwap: (productId
       <Note>
         {swap.kind === "tables"
           ? "המספר, הקבוצה, התפוסה והעיצוב שעל השולחן נשארים; הגודל והכסאות באים מהשולחן החדש. שולחנות צמודים בקבוצה נשארים צמודים."
-          : "המקום והכמות נשארים; הגוון חוזר לברירת המחדל של הפריט החדש."}
+          : swap.areas
+            ? "השטח, הצפיפות, הגובה וגובה התלייה נשארים; הגוון חוזר לברירת המחדל של המיקס החדש."
+            : "המקום והכמות נשארים; הגוון חוזר לברירת המחדל של הפריט החדש."}
       </Note>
     </>
   );
@@ -4139,6 +4143,7 @@ function SizeFields({
   labels,
   height,
   onHeight,
+  area,
 }: {
   panel: SizePanel | null;
   onSize: (size: { widthMm: number; depthMm: number } | null) => void;
@@ -4146,6 +4151,8 @@ function SizeFields({
   labels?: { width: string; depth: string };
   height?: HeightPanel | null;
   onHeight?: (heightMm: number | null) => void;
+  /** It is a flower area, not an item. */
+  area?: boolean;
 }) {
   return (
     <>
@@ -4155,7 +4162,7 @@ function SizeFields({
         </PanelRow>
       )}
       {panel && <SizeRows panel={panel} onSize={onSize} labels={labels} />}
-      {(height || panel?.free) && <Note>{panel ? "המידות" : "הגובה"} של הפריט הזה בתוכנית בלבד - הפריט בקטלוג לא משתנה.</Note>}
+      {(height || panel?.free) && <Note>{panel ? "המידות" : "הגובה"} של {area ? "האזור" : "הפריט"} הזה בתוכנית בלבד - {area ? "המיקס" : "הפריט"} בקטלוג לא משתנה.</Note>}
       {height?.custom && onHeight && (
         <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => onHeight(null)}>
           <Undo2 className="h-3.5 w-3.5" strokeWidth={2} />
@@ -5021,7 +5028,7 @@ function ItemFields({
   return (
     <>
       {swap ? (
-        <SwapPickRow swap={swap} onSwap={onSwap} label="החלפה בפריט אחר" />
+        <SwapPickRow swap={swap} onSwap={onSwap} label={swap.areas ? "החלפה במיקס אחר" : "החלפה בפריט אחר"} />
       ) : product ? (
         <div className="flex items-center gap-2.5 rounded-md border border-inset-border bg-inset p-2">
           <span className="h-10 w-10 shrink-0 overflow-hidden rounded-sm border border-border bg-surface">
