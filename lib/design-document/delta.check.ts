@@ -1,7 +1,8 @@
 // npm run check:delta — the self-check of ./delta.ts, kept beside it so it never ships in the browser bundle (EVE-54).
+import { broughtWith } from "./delta";
 import type { DesignDocumentContent, DesignGroup, DesignTable, Placement } from "./types";
 import { duplicateNumbers } from "./groups";
-import { broughtWith, changeRows, diffDocuments, mergeChanges, rebaseDraft, type TableChange } from "./delta";
+import { changeRows, diffDocuments, mergeChanges, rebaseDraft, type TableChange } from "./delta";
 
 const assert = (ok: unknown, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -175,6 +176,22 @@ const base = doc([T("a", 1, 0), T("b", 2, 3000), T("c", 3, 6000)], [cloth("ca", 
   assert(withSetting(undefined) !== undefined && withSetting(undefined)?.setting === undefined, "…and a table without one is added without one");
 }
 
+// ── a client's proposal never adds a FLOWER AREA (EVE-211) ──
+// An added table brings what hangs over it, and an area is billed by the m² of the outline sent.
+{
+  const over = (id: string, extra: object): Placement => ({ id, variantId: "v-mix", layer: "ceiling", quantity: 1, over: "n", position: { x: 9000, y: 0 }, rotation: 0, scale: 1, ...extra }) as Placement;
+  const square = [{ x: -5000, y: -5000 }, { x: 5000, y: -5000 }, { x: 5000, y: 5000 }, { x: -5000, y: 5000 }];
+  const mine = over("mine", { over: "a", outline: square, flowerArea: {} });
+  const from = doc(base.tables, [...base.placements, mine]);
+  const lamp = over("lamp", { variantId: "v-lamp" });
+  const sent = doc([...from.tables, T("n", 4, 9000)], [...from.placements, over("area", { outline: square, flowerArea: { density: "dense" } }), over("bad", { flowerArea: null }), over("bare", { outline: square }), lamp, cloth("cn", "n")]);
+  const merged = mergeChanges(from, from, sent).doc;
+  assert(merged.tables.some((t) => t.id === "n") && merged.placements.some((p) => p.id === "lamp") && merged.placements.some((p) => p.id === "cn"), "an added table still brings its cloth and its lamp");
+  assert(!merged.placements.some((p) => ["area", "bad", "bare"].includes(p.id)), "…and no flower area, marked, badly marked, or the same row's outline without the mark");
+  assert(merged.placements.some((p) => p.id === "mine" && p.flowerArea), "…the designer's own area stays");
+  assert(broughtWith(from, sent, "n").map((p) => p.id).sort().join() === "cn,lamp", "…and the portal's filter is handed the same list");
+}
+
 // ── a reserve table (EVE-175) is the "numbered" aspect: both flags travel together ──
 {
   const spare = doc([T("a", 1, 0), T("b", 2, 3000, { unnumbered: true, reserve: true }), T("c", 3, 6000)], base.placements);
@@ -190,22 +207,6 @@ const base = doc([T("a", 1, 0), T("b", 2, 3000), T("c", 3, 6000)], [cloth("ca", 
   // save) is no change the designer is asked to review.
   const stray = doc([T("a", 1, 0), T("b", 2, 3000, { reserve: true }), T("c", 3, 6000)], base.placements);
   assert(!diffDocuments(stray, base).some((c) => c.key === "table:b"), "a stray reserve flag dropped is no change");
-}
-
-// ── a client's proposal never adds a FLOWER AREA (EVE-211) ──
-// An added table brings what hangs over it, and an area is billed by the m² of the outline sent.
-{
-  const over = (id: string, extra: object): Placement => ({ id, variantId: "v-mix", layer: "ceiling", quantity: 1, over: "n", position: { x: 9000, y: 0 }, rotation: 0, scale: 1, ...extra }) as Placement;
-  const square = [{ x: -5000, y: -5000 }, { x: 5000, y: -5000 }, { x: 5000, y: 5000 }, { x: -5000, y: 5000 }];
-  const mine = over("mine", { over: "a", outline: square, flowerArea: {} });
-  const from = doc(base.tables, [...base.placements, mine]);
-  const lamp = over("lamp", { variantId: "v-lamp" });
-  const sent = doc([...from.tables, T("n", 4, 9000)], [...from.placements, over("area", { outline: square, flowerArea: { density: "dense" } }), over("bad", { flowerArea: null }), over("bare", { outline: square }), lamp, cloth("cn", "n")]);
-  const merged = mergeChanges(from, from, sent).doc;
-  assert(merged.tables.some((t) => t.id === "n") && merged.placements.some((p) => p.id === "lamp") && merged.placements.some((p) => p.id === "cn"), "an added table still brings its cloth and its lamp");
-  assert(!merged.placements.some((p) => ["area", "bad", "bare"].includes(p.id)), "…and no flower area, marked, badly marked, or the same row's outline without the mark");
-  assert(merged.placements.some((p) => p.id === "mine" && p.flowerArea), "…the designer's own area stays");
-  assert(broughtWith(from, sent, "n").map((p) => p.id).sort().join() === "cn,lamp", "…and the portal's filter is handed the same list");
 }
 
 console.log("delta: all checks passed");

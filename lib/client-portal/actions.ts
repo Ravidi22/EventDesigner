@@ -30,12 +30,13 @@ import {
   venues,
 } from "@/lib/db/schema";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
-import { broughtWith, diffDocuments, mergeChanges, rebaseDraft } from "@/lib/design-document/delta";
+import { diffDocuments, mergeChanges, rebaseDraft } from "@/lib/design-document/delta";
 import { dropStrayReserve } from "@/lib/design-document/groups";
 import { notify, studioRecipients } from "@/lib/notifications/write";
 import { catalogOf, clientCatalog, designerDocument, eventGeometry, studioContact, variantIdsOf } from "./reads";
 import { clientSceneFor } from "@/lib/scene/reads";
 import type { ClientScene } from "@/lib/scene/client";
+import { broughtWith } from "@/lib/design-document/delta";
 import type { ClientError, ClientEvent, ClientEventDetail, ClientRole, ClientSketch, ProposalOutcome, ProposalView } from "./types";
 
 export type { ClientEvent } from "./types";
