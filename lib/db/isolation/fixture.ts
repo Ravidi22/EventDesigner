@@ -228,8 +228,10 @@ export async function seed(): Promise<Fixture> {
   const id = () => randomUUID();
   const marker = randomUUID();
   /** On A's PRIVATE records only — shared things (a venue, an organisation's name, a published row)
-   *  carry none — so a leak of one shows even when no id comes back with it (round-1 review). */
-  const M = marker.slice(0, 8);
+   *  carry none — so a leak of one shows even when no id comes back with it (round-1 review). LETTERS only: a run of
+   *  eight digits that opens with 0 is a phone to lib/seating/contacts.ts, which took the marker off a guest's
+   *  name, and one run in four hundred failed for it. */
+  const M = marker.slice(0, 8).replace(/\d/g, (d) => "ghijklmnop"[Number(d)]);
 
   const orgA = id(), orgS = id(), orgV = id(), orgB = id(), orgB2 = id(), orgB3 = id();
   await database.insert(schema.organizations).values([
