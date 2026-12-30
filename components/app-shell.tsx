@@ -20,6 +20,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { signOut } from "@/lib/auth/actions";
+import { mayLeave } from "@/lib/ui/leave-guard";
 import { setActiveVenueId } from "@/lib/venues/storage";
 import { useVenues } from "@/lib/venues/use-venues";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -219,6 +220,7 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
         {...at}
         onSelect={(id) => setActiveVenueId(id)}
         onAdd={() => {
+          if (!mayLeave()) return;
           void add().then(() => {
             // A venue with nothing drawn on it isn't a real state — send the designer straight
             // into drawing its first room. From the phone's sheet the page takes the sheet's place in
@@ -235,6 +237,7 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
     );
 
   const leave = async () => {
+    if (!mayLeave()) return;
     setLeaving(true);
     await signOut();
     // replace, not push: the studio must not be one Back button away from a signed-out browser.

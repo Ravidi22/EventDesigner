@@ -19,6 +19,7 @@ import { currentUser } from "@/lib/auth/actions";
 import { fetchNotifications, markNotificationsRead, type NotificationFeed } from "@/lib/notifications/actions";
 import { BELL_OPEN, KIND_SIDE, notificationHref, type AppNotification, type NotificationSide } from "@/lib/notifications/types";
 import { setActiveEventId } from "@/lib/events/storage";
+import { mayLeave } from "@/lib/ui/leave-guard";
 
 const POLL_MS = 60_000;
 
@@ -77,6 +78,11 @@ export function NotificationBell({ side: given }: { side?: NotificationSide } = 
   }, [load, mustAsk]);
 
   const follow = (n: AppNotification) => {
+    // Before anything: the event's pointer moves below, and a studio that stays would be on another event.
+    if (!mayLeave()) {
+      setOpen(false);
+      return;
+    }
     void markNotificationsRead([n.id]);
     setOpen(false);
     // A studio notification about an event opens THAT event: the studio resolves which event is

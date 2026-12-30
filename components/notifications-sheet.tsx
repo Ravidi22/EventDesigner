@@ -39,6 +39,7 @@ import {
   type PendingAction,
 } from "@/lib/notifications/groups";
 import { notificationText, type AppNotification, type NotificationSide } from "@/lib/notifications/types";
+import { mayLeave } from "@/lib/ui/leave-guard";
 
 type Filter = "all" | "unread" | "action";
 
@@ -141,6 +142,7 @@ export function NotificationsSheet({
 
   const go = (href: string) => {
     onClose();
+    if (!mayLeave()) return;
     router.push(href);
   };
   const answered = (rows: AppNotification[]) => {
@@ -149,6 +151,10 @@ export function NotificationsSheet({
     setReads((n) => n + 1);
   };
   const review = (p: PendingProposal, rows: AppNotification[]) => {
+    if (!mayLeave()) {
+      onClose();
+      return;
+    }
     const unread = rows.filter((n) => !n.readAt).map((n) => n.id);
     if (unread.length) onMarkRead(unread);
     // The studio resolves its event from this device's pointer once, when it mounts — so the

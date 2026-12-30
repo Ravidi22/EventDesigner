@@ -152,7 +152,8 @@ import { areaSizeWords } from "@/lib/studio/flower-area";
 import { FLOWER_AREAS_OPEN, type FlowerDensity } from "@/lib/design-document/flower-area";
 import { areaPanelOf } from "./area-panel";
 import { AreaDrawBar, AreaMixBar } from "./area-draw-bar";
-import { closedShape, fillWaiting, mixForNewArea, type AreaSurface } from "@/lib/studio/flower-area-tool";
+import { type AreaSurface, areaToolRefusal, closedShape, fillWaiting, mixForNewArea } from "@/lib/studio/flower-area-tool";
+import { holdLeaving } from "@/lib/ui/leave-guard";
 import { newPrint } from "@/lib/studio/rug-print";
 import { pictureAspect } from "@/lib/files/picture-aspect";
 import { featureFootprint, type StructureFeature } from "@/lib/venues/structure";
@@ -4371,32 +4372,16 @@ export function StudioScreen({
   }
   const areaMix = areaTool ? mixForNewArea(catalog, doc.placements, areaTool.productId) : null;
   const areaGhost = useMemo(() => (areaDraft ? shapeRing(areaDraft.shape) : null), [areaDraft]);
-  // A drawn shape that waits for its mix is not in the drawing yet, so no save keeps it. A closing tab asks;
-  // a link out of the studio stops once and says what would be lost, and the next click on one leaves.
-  const warnedOf = useRef<typeof areaDraft>(null);
+  // A drawn shape that waits for its mix is not in the drawing yet, so no save keeps it: the first way out
+  // says so and stops, the next one leaves (lib/ui/leave-guard.ts).
   useEffect(() => {
     if (!areaDraft) return;
-    const onClick = (e: MouseEvent) => {
-      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
-      if (!a || a.target === "_blank" || a.pathname === window.location.pathname || e.metaKey || e.ctrlKey || e.shiftKey || warnedOf.current === areaDraft) return;
-      warnedOf.current = areaDraft;
-      e.preventDefault();
-      e.stopPropagation();
-      // Longer than a hint's own time: it is read before the second click.
-      setHint("האזור שציירתם עוד לא מולא במיקס ויימחק ביציאה. לחיצה נוספת יוצאת בלעדיו");
+    return holdLeaving(() => {
+      setHint("האזור שציירתם עוד לא מולא במיקס, ויימחק אם תמשיכו. לחיצה נוספת ממשיכה בלעדיו");
       clearTimeout(hintTimer.current);
+      // Longer than a hint's own time: it is read before the second click.
       hintTimer.current = setTimeout(() => setHint(null), 6000);
-    };
-    const onUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("click", onClick, true);
-    window.addEventListener("beforeunload", onUnload);
-    return () => {
-      window.removeEventListener("click", onClick, true);
-      window.removeEventListener("beforeunload", onUnload);
-    };
+    });
   }, [areaDraft]);
   // Escape lets go of a drawn shape that has no mix (the pen's own Escape is the canvas').
   useEffect(() => {
@@ -7856,14 +7841,9 @@ export function StudioScreen({
   /** The flower area tool taken up, with `mixId` when a mix was picked for it. It opens on the plane being
    *  worked in, else the one the mix is filed on. */
   function startAreaTool(mixId?: string) {
-    // Not offered for now (FLOWER_AREAS_OPEN): the areas and mixes there are stay as they are.
-    if (!FLOWER_AREAS_OPEN) {
-      showHint("ציור של אזורי פרחים חדשים לא זמין כרגע");
-      return;
-    }
-    // Crew draws with the studio's mixes and makes none: said before a shape is drawn for nothing.
-    if (!canCatalog && !mixForNewArea(catalog, doc.placements, mixId)) {
-      showHint("אין בקטלוג מיקס לאזור פרחים - בעלי העסק או המעצבים יכולים להוסיף אותו");
+    const refusal = areaToolRefusal(FLOWER_AREAS_OPEN, canCatalog, mixForNewArea(catalog, doc.placements, mixId));
+    if (refusal) {
+      showHint(refusal);
       return;
     }
     setStageFill(null);
