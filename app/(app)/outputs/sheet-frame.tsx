@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { fitScale, scaleBarSteps, type Extent } from "@/lib/outputs/scale";
 import type { PlanSheet } from "@/lib/outputs/sheets";
+import { FlowerHatchDefs } from "@/components/flower-area-mark";
 import { OVERHEAD_DASH } from "@/components/footprint-shape";
 import { docTheme, type DocTheme } from "@/lib/documents/theme";
 
@@ -81,7 +82,7 @@ const HIDDEN_SWATCH_DASH = HIDDEN_DASH.split(" ")
   .map((n) => (n / 120) * 1.6)
   .join(" ");
 
-export type LegendSwatch = "hatch-diagonal" | "hatch-cross" | "dot-ghost" | "solid" | "outline" | "overhead" | "hidden" | "mark" | "fill" | "dash-dot";
+export type LegendSwatch = "hatch-diagonal" | "hatch-cross" | "dot-ghost" | "solid" | "outline" | "overhead" | "hidden" | "mark" | "fill" | "dash-dot" | "flowers-light" | "flowers-regular" | "flowers-dense";
 
 /** The "dash-dot" swatch — an LED strip's line on a crew sheet (placement-map LED_DASH), at the
  *  legend box's size. */
@@ -286,6 +287,7 @@ export function SheetFrame({
             is what makes the key legible. */}
         {hatchDefs("", 1)}
         {hatchDefs("-sw", 1 / 60)}
+        <FlowerHatchDefs ink={INK} />
       </defs>
 
       {/* The border — the drafting frame's printed edge, one line inside the paper margin. */}

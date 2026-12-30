@@ -79,6 +79,8 @@ export function arrangementPatch(prev: ArrangementSpec | undefined, patch: { [K 
   if (!next.fall) delete next.fall;
   if (!(next.trailMm && next.trailMm > 0)) delete next.trailMm;
   if (!(next.spiral && next.spiral > 0)) delete next.spiral;
+  if (!next.area) delete next.area;
+  else delete next.bed; // never both: a table garden's outline is its table's
   if (!next.bed) delete next.bed;
   if (!next.structure) delete next.structure;
   return Object.keys(next).length ? next : undefined;
@@ -114,6 +116,34 @@ export function faceFlowerSpecOf(product: Product, key: string, pieces: readonly
   const ys = cover.flatMap((c) => c.poly.map((p) => p.y));
   const spec: FlowerDrawSpec = { form: "shape", w: Math.round(Math.max(...xs) - Math.min(...xs)) || 1, h: Math.round(Math.max(...ys) - Math.min(...ys)) || 1, lines: drawLinesOf(product), shade, seed: seedOf((product.id || product.name) + key), cover, coverMax: 420 };
   byKey.set(k, spec);
+  return spec;
+}
+
+/** The last few looks of each flower area of a row, by placement: a corner dragged makes a new outline a
+ *  frame, and a layout of thousands of flowers is not kept for each. More than one, because the plan and
+ *  the room may be a moment apart. */
+const areaSpecs = new WeakMap<Product, Map<string, { key: string; spec: FlowerDrawSpec }[]>>();
+const AREA_LOOKS = 4;
+
+/** A drawn FLOWER AREA's spec (EVE-211): the row's mix over the area's own outline, seeded by the
+ *  PLACEMENT, so two areas of one mix are two gardens and the plan, the print and the room lay each one
+ *  alike. `spread` is its density as a distance between heads. One object while nothing it reads changes. */
+export function flowerAreaSpecOf(product: Product, footprint: Footprint, id: string, spread: number, shade?: string): FlowerDrawSpec {
+  let byId = areaSpecs.get(product);
+  if (!byId) areaSpecs.set(product, (byId = new Map()));
+  let looks = byId.get(id);
+  if (!looks) byId.set(id, (looks = []));
+  const key = `${shade ?? ""}|${spread}|${outlineKey(footprint)}`;
+  const at = looks.findIndex((l) => l.key === key);
+  if (at >= 0) {
+    const [hit] = looks.splice(at, 1);
+    looks.unshift(hit);
+    return hit.spec;
+  }
+  const b = footprintBounds(footprint);
+  const spec: FlowerDrawSpec = { form: "shape", w: Math.round(b.w), h: Math.round(b.h), lines: drawLinesOf(product), shade, seed: seedOf(id), cover: coverShapesOf(footprint), area: true, ...(spread === 1 ? {} : { areaSpread: spread }) };
+  looks.unshift({ key, spec });
+  looks.length = Math.min(looks.length, AREA_LOOKS);
   return spec;
 }
 

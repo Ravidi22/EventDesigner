@@ -23,6 +23,7 @@ import { panelPoint } from "@/lib/element/front";
 import { flattenEdge, footprintOutlines, pieceOf, type BuiltOutline } from "@/lib/studio/footprint";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import { elementOf, elementParts } from "./element-body";
+import { areaBuild } from "./flower-area";
 import { headLook, massColour, plantOfItem, SPRIG_UNIT_MM, sprigLook } from "./flowers";
 import type { ItemContext } from "./item-context";
 import { foliageMaterial } from "./materials";
@@ -140,6 +141,7 @@ function sectionOf(piece: CoverPiece, dep: number) {
  * and height `pieceOf` says. In the footprint's frame, z up from the item's own floor.
  */
 export function coverBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => CoverPiece, tag: NodeTag): ItemBuild {
+  if (spec.area) return areaBuild(spec, pieceAt, tag);
   const items = composeFlowers(spec);
   const greenCol = items.find((it): it is Extract<FlowerItem, { t: "green" }> => it.t === "green")?.col ?? LEAF;
   const build: ItemBuild = { parts: [], material: foliageMaterial(greenCol), instanced: [], emitters: [] };

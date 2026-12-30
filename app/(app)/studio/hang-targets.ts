@@ -38,11 +38,11 @@ export function hangTargetsOf(doc: DesignDocumentContent, structure: VenueStruct
   }
   for (const p of doc.placements) {
     // Only what stands on the floor with a shape of its own: not a ceiling item, not anything on a
-    // table or a banquette (it is its table's), not a drape (its wall's), not a rug (laid under
+    // table or a banquette (it is its table's), not a drape (its wall's), not a rug nor a garden (laid under
     // things — what hangs over the rug hangs over the table on it).
     if (p.layer === "ceiling" || p.tableId || p.perch) continue;
     const r = resolve(p.variantId);
-    if (r?.anchor === "wall" || r?.sizing === "stretch") continue;
+    if (r?.anchor === "wall" || r?.sizing === "stretch" || p.flowerArea) continue;
     out.push(hangTarget(`placement:${p.id}`, placementFootprint(p), p.position, p.rotation ?? 0, !!p.mirrored, p.stage ? 1 : p.scale || 1));
   }
   for (const f of structure.features) {
@@ -118,7 +118,7 @@ export function tableUnderHang(doc: DesignDocumentContent, targets: readonly Han
  *  one on top of it (which is how one event came to have two chandeliers from one point). The
  *  document itself when there is nothing to adopt. */
 export function adoptHung(doc: DesignDocumentContent, structure: VenueStructure): DesignDocumentContent {
-  const free = doc.placements.filter((p) => p.layer === "ceiling" && !p.over && !isRailed(p) && resolve(p.variantId)?.anchor !== "wall");
+  const free = doc.placements.filter((p) => p.layer === "ceiling" && !p.over && !p.flowerArea && !isRailed(p) && resolve(p.variantId)?.anchor !== "wall");
   if (free.length === 0 || doc.tables.length === 0) return doc;
   const targets = hangTargetsOf(doc, structure);
   const link = new Map<string, string>();

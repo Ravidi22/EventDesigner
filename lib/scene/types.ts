@@ -76,12 +76,15 @@ export interface LatheRelief {
   whole?: { z0: number; height: number; rMax: number };
 }
 
-export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "water" | "foliage" | "leaves" | "petal" | "emissive" | "lit" | "glow" | "crystal" | "contact";
+export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "water" | "foliage" | "leaves" | "petal" | "florets" | "blooms" | "emissive" | "lit" | "glow" | "crystal" | "contact";
 /** A surface lit from within that keeps its own shading — a cloth, paper or opal shade with its bulb on
  *  (supplier fidelity round 2a): opaque, shaded by the room in its own colour, glowing by the MOOD
  *  (the viewer's LIT_BY_MOOD, a uniform). `emissive` stays for what IS the light — a bulb, a flame, a
  *  filament, a diffuser seen through a shade — which is flat and clips to white. */
 export const selfLit = (kind: MaterialKind | undefined): boolean => kind === "emissive" || kind === "lit";
+// `florets` and `blooms` wear one picture of a flower area's heads (./area-heads.ts): `florets` cut out along
+// it, `blooms` the heads that fill their part of it, drawn plain, since a cut-out surface costs the GPU its
+// early depth test and there are ten thousand of them.
 // `contact` is a contact shadow (./contact.ts): black, unlit, its alpha falling off from its middle,
 // its strength the mood's (components/scene/scene-rules.ts CONTACT_BY_MOOD) — never a thing's surface.
 // `crystal` is cut glass — a chandelier's beads, drops and rods: faceted (flat-shaded, so a low sphere
@@ -93,7 +96,11 @@ export const selfLit = (kind: MaterialKind | undefined): boolean => kind === "em
 
 /** A flower head's family of petals (./flowers.ts bloomMesh): a rose's spiral, a peony's ruffled
  *  layers, a tulip's cup, a lily's star, a gerbera's ring round its disc, an orchid's five. */
-export type BloomForm = "rose" | "peony" | "cup" | "star" | "face" | "orchid" | PlantForm;
+export type BloomForm = "rose" | "peony" | "cup" | "star" | "face" | "orchid" | AreaForm | PlantForm;
+
+/** A flower area's own light heads (./area-heads.ts): a mophead near, on the foliage under the others, and far, a cloud of small flowers, a
+ *  rose, a peony, a daisy, any other flower from afar. */
+export type AreaForm = "mop" | "mop-low" | "mop-far" | "cloud" | "rosette" | "rosette-full" | "rosette-far" | "ray" | "bump";
 
 /** A flower-library plant's model (./plant-mesh.ts), its `plant` the library id: its HEAD (about its
  *  centre, `r` its widest ring, as any bloom); a green's SPRIG (from `at` along +x, `r` long); its
@@ -147,6 +154,11 @@ export interface MaterialRef {
    *  reads the right way round: a picture is printed on one face and never reads backwards (EVE-184).
    *  Set only by the collector (./collect.ts `readRight`), never by a builder; absent = as laid. */
   pictureFlipped?: boolean;
+  /** This part of a body that casts (BodyNode.castShadow) does not: the flowers on a flower area's mound. */
+  noShadow?: true;
+  /** Petals hung overhead (`petal`, `florets`), seen from below against the light: they pass some of it on,
+   *  as much as the MOOD says (BOUNCE_BY_MOOD), so white ones are white and not the grey of their shade. */
+  hung?: true;
   /** 0–1; absent = opaque. Glass and halos use it. */
   opacity?: number;
   /** Seen from both faces — a lamp shade, a pendant's shade open underneath: its inside shows. */
@@ -316,7 +328,7 @@ export type PartShape =
    *  middle whose surface seeded lumps push in and out (`lumps` round its girth, `rough` of r deep,
    *  ./organic.ts lumpField), `squash` its height over its width. `at` is its CENTRE, as a sphere's;
    *  `detail` its subdivision (2 a far shrub, 3 a near canopy or a floret head). */
-  | { shape: "blob"; r: number; at: Vec3; seed: number; lumps?: number; rough?: number; squash?: number; detail?: number; material?: MaterialRef }
+  | { shape: "blob"; r: number; at: Vec3; seed: number; lumps?: number; rough?: number; squash?: number; detail?: number; /** Its texture laid from above: a clump flat enough that the crown's oblique one would smear. */ flatUv?: boolean; material?: MaterialRef }
   /** A leaf or a palm frond grown from `at` along its own +y (turned `rotDeg`): `len` long, rising
    *  `liftDeg` above level and drooping `droopDeg` by its tip. A blade `w` wide at its widest, its
    *  halves folded `foldDeg` up; or, with `leaflets`, pinnate — that many pairs of leaflets up to `w`
@@ -509,8 +521,9 @@ export interface BodyNode {
   instances: Transform[];
   tag: NodeTag;
   /** A near/far pair: the `near` body hides beyond `beyondMm` from the camera and the `far` one
-   *  shows beyond it (flower fills vanish, chairs become boxes). Absent = always drawn. */
-  lod?: { tier: "near" | "far"; beyondMm: number };
+   *  shows beyond it (flower fills vanish, chairs become boxes). Absent = always drawn. `area`: a drawn
+   *  flower area's flowers, whose distance a light computer shortens on its own (DeviceProfile.areaScale). */
+  lod?: { tier: "near" | "far"; beyondMm: number; area?: true };
   /** Absent = casts a shadow (walls, tables, big things). Flowers, chairs and small items say
    *  false: six hundred shadow casters is what sinks a phone. */
   castShadow?: boolean;
@@ -518,6 +531,9 @@ export interface BodyNode {
    *  recipe NAMED (`Part.piece`) as a geometry of its own, and never merges the body with another, so
    *  a click can say which part it hit. The room never sets it — it keeps merging by material. */
   keepPieces?: boolean;
+  /** Built once and handed to every rebuild as the SAME object (./flower-area-nodes.ts): the viewer keeps
+   *  its mesh while it is. Never written to. */
+  kept?: true;
 }
 
 /** A thing that glows in the evening and at night — a flame, a bulb, a lamp's shade. The viewer
@@ -631,6 +647,9 @@ export interface SceneInput {
   /** The item editor's own view (./item-scene.ts itemScene `seams`, plan 2026-12-16 part shapes 7, G1 b):
    *  every placement's context gets ItemContext.seams. Never set for a room. */
   seams?: boolean;
+  /** A phone or a small machine is looking (components/scene/device.ts): the flower areas take a phone's
+   *  budget. Absent = a capable one. */
+  phone?: boolean;
 }
 
 // --- small constructors, so builders read as geometry rather than as object literals -----------

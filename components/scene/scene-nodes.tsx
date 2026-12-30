@@ -49,7 +49,7 @@ import type { PartKey } from "@/lib/catalog/part-registry";
 import { type DrawnBody, SET_MIRROR, instanceMatrixIn, instanceQuaternion, mergeBodies } from "./drawn-bodies";
 import { GeometryCache, outlineGeometry } from "./scene-geometry";
 import { MaterialCache, refsOf } from "./scene-materials";
-import { CONTACT_BY_MOOD, GLOW_BY_MOOD, LIT_BY_MOOD, OUTLINE_PX, splitMirrored } from "./scene-rules";
+import { BOUNCE_BY_MOOD, CONTACT_BY_MOOD, GLOW_BY_MOOD, LIT_BY_MOOD, OUTLINE_PX, splitMirrored } from "./scene-rules";
 import { HALO_BY_MOOD, castsShadow, floorRank, hasFarBox, lodMatters, lodVisibility, renderOrderOf, surfaceDetailOf } from "./scene-rules";
 import { useCameraSettle } from "./scene-settle";
 
@@ -97,11 +97,11 @@ class LodRegistry {
   }
 
   /** Write every entry's visibility for the camera where it stands; true when anything changed. */
-  evaluate(camera: Camera, lodScale: number): boolean {
+  evaluate(camera: Camera, lodScale: number, areaScale: number): boolean {
     let changed = false;
     for (const entry of this.entries.values()) {
       const distMm = LodRegistry.nearestMm(entry, camera.position);
-      const v = lodVisibility(entry.lod, entry.far !== null, distMm, lodScale);
+      const v = lodVisibility(entry.lod, entry.far !== null, distMm, lodScale, areaScale);
       if (entry.main && entry.main.visible !== v.main) {
         entry.main.visible = v.main;
         changed = true;
@@ -489,6 +489,7 @@ export function SceneNodes({
   mood,
   author,
   lodScale = 1,
+  areaScale = 1,
   highlight = null,
   outlineColour,
   lodRef,
@@ -498,10 +499,12 @@ export function SceneNodes({
   mood: Mood;
   author: boolean;
   lodScale?: number;
+  /** A drawn flower area's distance again (DeviceProfile.areaScale). */
+  areaScale?: number;
   /** Filled with the level-of-detail evaluation (a camera and a scale → near/far visibility) while
    *  mounted — the viewer's handle lets another camera (the export's) set detail. Absent = nothing
    *  is exposed. */
-  lodRef?: MutableRefObject<((camera: Camera, lodScale: number) => void) | null>;
+  lodRef?: MutableRefObject<((camera: Camera, lodScale: number, areaScale: number) => void) | null>;
   /** The part to outline, on the body that owns it — every mesh of it (a part may be built in
    *  several materials); null = none. */
   highlight?: PieceHit | null;
@@ -547,22 +550,24 @@ export function SceneNodes({
     const lit = caches.material.setLit(LIT_BY_MOOD[mood]);
     // …and every contact shadow is as dark as the mood says (lib/scene/contact.ts), the same way.
     const contact = caches.material.setContact(CONTACT_BY_MOOD[mood]);
-    if (glow || lit || contact) invalidate();
+    // …and so are petals hung overhead as bright.
+    const bounce = caches.material.setBounce(BOUNCE_BY_MOOD[mood]);
+    if (glow || lit || contact || bounce) invalidate();
   }, [mood, bodies, caches, invalidate]);
 
   // The bodies register in their own layout effects, which run before this one: a new scene is
   // evaluated against the camera where it stands before its first frame.
   useLayoutEffect(() => {
-    registry.evaluate(get().camera, lodScale);
+    registry.evaluate(get().camera, lodScale, areaScale);
     invalidate();
-  }, [scene, lodScale, registry, get, invalidate]);
+  }, [scene, lodScale, areaScale, registry, get, invalidate]);
   useCameraSettle((camera) => {
-    if (registry.evaluate(camera, lodScale)) invalidate();
+    if (registry.evaluate(camera, lodScale, areaScale)) invalidate();
   });
   useEffect(() => {
     if (!lodRef) return;
-    lodRef.current = (camera, scale) => {
-      registry.evaluate(camera, scale);
+    lodRef.current = (camera, scale, areas) => {
+      registry.evaluate(camera, scale, areas);
     };
     return () => {
       lodRef.current = null;

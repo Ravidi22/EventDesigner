@@ -16,7 +16,7 @@
 // memoised per spec object (the spec is cached per product/shade/size upstream), so a plan with
 // sixty arrangements lays each product out once. `npm run check:flower-draw`.
 import { FLOWER_KIND_BY_ID, type FlowerKindId } from "./flower-kinds";
-import { COVER_MAX_SPOTS, coverSpots, type CoverShape } from "./flower-cover";
+import { AREA_MIN_MM2, COVER_MAX_SPOTS, coverSpots, evenOrder, polyArea, type CoverShape } from "./flower-cover";
 import type { FlowerStructure, PlacedStem, RevolvePoint } from "./types";
 
 export type FlowerForm = "dome" | "cushion" | "garden" | "cascade" | "runner" | "bud" | "single" | "shape";
@@ -112,6 +112,14 @@ export interface FlowerDrawSpec {
   /** Form `shape`: at most this many heads however large the shapes (absent = COVER_PLAN_MAX) — past
    *  it the heads grow, so the shape is still covered. A card's thumbnail asks for fewer. */
   coverMax?: number;
+  /** Form `shape`: a FLOWER AREA (EVE-211), a garden or a ceiling of many square metres. Its flowers keep
+   *  their REAL size: past the budget they spread apart over the foliage, where any other shape's grow
+   *  to cover it; and the room builds a level bed with a soft edge (lib/scene/flower-area.ts), not a
+   *  hill. Absent = as every arrangement is drawn. */
+  area?: true;
+  /** A flower area's heads stand this many times their usual distance apart: over 1 for a thin one, under
+   *  it for a dense one (lib/design-document/flower-area.ts DENSITY_FACTOR). Absent = 1. */
+  areaSpread?: number;
   /** Exactly the stems the spec lists, however much room is left bare (MapAppearance.arrangement
    *  `fullness: "spec"`). Absent = FULL: the spec says the MIX, the size says how many — the heads
    *  are repeated in their own proportions until the surface is covered (the user, 2026-11-13: "the
@@ -708,7 +716,7 @@ export const FALL_FLOOR = 0.86;
 
 /** How closely a covered shape's heads stand (1 = petal to petal) — and closer on a FACE, which is
  *  looked at square on, with nothing but its board behind the heads. */
-const COVER_PACK = 0.84;
+export const COVER_PACK = 0.84;
 const FACE_PACK = 0.72;
 /** A covered shape on the PLAN is drawn with at most this many heads (every one is SVG, on every
  *  table of the room); the room's own faces take COVER_MAX_SPOTS (instances). */
@@ -737,7 +745,77 @@ export function composeCover(spec: FlowerDrawSpec, shapes: readonly CoverShape[]
   return items;
 }
 
-function composeShape(rows: readonly Coloured[], shapes: readonly CoverShape[], seed: number, rng: () => number, max: number, pack = COVER_PACK): FlowerItem[] {
+/** A flower area is laid out with at most this many heads, spread evenly: more could never be drawn (the
+ *  room's 12,000 instances, a near and a far one for each — lib/scene/flower-area.ts). */
+export const AREA_MAX_HEADS = 6000;
+
+/** A flower area laid out: its foliage, and its flowers a CLUSTER at a time (a head, the small flower
+ *  in the hollow beside it, a sprig), in evenOrder — the first n are n spread evenly over the area. */
+export interface AreaLayout {
+  base: FlowerItem[];
+  clusters: FlowerItem[][];
+}
+const areas = new WeakMap<FlowerDrawSpec, AreaLayout>();
+
+/** An area's outlines: the shapes it covers, or its own box where it has none. */
+export const areaShapes = (spec: FlowerDrawSpec): readonly CoverShape[] => (spec.cover?.length ? spec.cover : [boxShape(spec.w, spec.h)]).filter((s) => !s.open && Math.abs(polyArea(s.poly)) >= AREA_MIN_MM2);
+
+/** The layout every surface takes its share of: the plan's flowers are some of the room's, each at the
+ *  same place. Memoised per spec object. */
+export function composeArea(spec: FlowerDrawSpec): AreaLayout {
+  const hit = areas.get(spec);
+  if (hit) return hit;
+  const lines = spec.lines.length ? spec.lines : defaultMix();
+  const colours = lineColours(lines, spec.shade);
+  const starts: number[] = [];
+  const items = composeShape(lines.map((l, i) => ({ ...l, ...colours[i] })), areaShapes(spec), spec.seed, mulberry32(spec.seed), AREA_MAX_HEADS, COVER_PACK * (spec.areaSpread ?? 1), starts);
+  const clusters = starts.map((from, i) => items.slice(from, starts[i + 1] ?? items.length)).filter((c) => c.length);
+  const layout = {
+    base: items.slice(0, starts[0] ?? items.length),
+    clusters: evenOrder(clusters.map((c) => ({ x: (c[0] as { x: number }).x, y: (c[0] as { y: number }).y }))).map((i) => clusters[i]),
+  };
+  areas.set(spec, layout);
+  return layout;
+}
+
+const isFlower = (it: FlowerItem): boolean => it.t === "head" || it.t === "fill";
+
+/** The plan's share of a flower area: at most `max` flowers, spread evenly. */
+function areaOnPlan(spec: FlowerDrawSpec, max: number): FlowerItem[] {
+  const { base, clusters } = composeArea(spec);
+  const items = [...base];
+  let left = max;
+  for (const c of clusters) {
+    left -= Math.max(1, c.filter(isFlower).length);
+    if (left < 0) break;
+    items.push(...c);
+  }
+  return items;
+}
+
+/** What fills the plan between the flowers it has room to draw: one tile of the area's own flowers at their
+ *  real size and spacing, repeating in both directions. Null when the plan draws every flower. */
+export const AREA_TILE_SIDE = 12;
+export function areaTile(spec: FlowerDrawSpec, max = COVER_PLAN_MAX): { w: number; h: number; dots: { x: number; y: number; r: number; col: string }[] } | null {
+  const { clusters } = composeArea(spec);
+  if (clusters.reduce((n, c) => n + c.filter(isFlower).length, 0) <= max) return null;
+  const heads = clusters.slice(0, AREA_TILE_SIDE ** 2).flatMap((c) => c.filter((it): it is Extract<FlowerItem, { t: "head" | "fill" }> => it.t === "head"));
+  if (!heads.length) return null;
+  const step = (heads.reduce((s, it) => s + it.r, 0) / heads.length) * 2 * COVER_PACK * (spec.areaSpread ?? 1);
+  const [w, h] = [step * AREA_TILE_SIDE, step * AREA_TILE_SIDE * 0.866];
+  const dots = Array.from({ length: AREA_TILE_SIDE ** 2 }, (_, i) => {
+    const it = heads[i % heads.length];
+    const row = Math.floor(i / AREA_TILE_SIDE);
+    return { x: ((i % AREA_TILE_SIDE) + (row % 2) / 2 + 0.12 * Math.sin(it.rot * 7)) * step, y: (row + 0.12 * Math.cos(it.rot * 5)) * step * 0.866, r: it.r, col: it.col };
+  });
+  // One over the tile's edge is drawn at the other edge too.
+  const over = (v: number, r: number, side: number) => [0, ...(v < r ? [side] : []), ...(v > side - r ? [-side] : [])];
+  return { w, h, dots: dots.flatMap((d) => over(d.x, d.r, w).flatMap((dx) => over(d.y, d.r, h).map((dy) => ({ ...d, x: d.x + dx, y: d.y + dy })))) };
+}
+
+/** `starts` = laid as a FLOWER AREA (FlowerDrawSpec.area): real sizes whatever the spacing, level but for
+ *  its rim, no small flower the mix does not name; and it is handed the index each spot's items start at. */
+function composeShape(rows: readonly Coloured[], shapes: readonly CoverShape[], seed: number, rng: () => number, max: number, pack = COVER_PACK, starts?: number[]): FlowerItem[] {
   const items: FlowerItem[] = [];
   for (const s of shapes) if (!s.open && s.poly.length >= 3) items.push({ t: "base", d: s.poly });
   const heads = byRole(rows, "head");
@@ -750,13 +828,14 @@ function composeShape(rows: readonly Coloured[], shapes: readonly CoverShape[], 
   const step0 = rbar * 2 * pack;
   const lay = coverSpots(shapes, { step: step0, inset: rbar * 0.55, seed, max });
   // Past the budget the spacing grew: the heads grow with it, so the shape is still covered.
-  const grow = lay.step / step0;
+  const grow = starts ? 1 : lay.step / step0;
   const gk: Coloured[] = greens.length ? greens : [{ kind: "euca", qty: 1, col: FLOWER_KIND_BY_ID.euca.natural! }];
   const sprig = (x: number, y: number, ang: number, len: number, sh: number) => {
     const g = gk[Math.floor(rng() * gk.length)];
     items.push({ t: "green", ...ids(g), x, y, ang, len, bend: len * 0.22 * (rng() * 2 - 1), col: g.col, sh });
   };
   lay.spots.forEach((p, i) => {
+    starts?.push(items.length);
     const dep = Math.max(lay.depth[p.shape], rbar * grow * 0.9);
     const out = Math.atan2(p.ny, p.nx);
     // A garland has two sides: its sprigs go out of both in turn.
@@ -765,7 +844,7 @@ function composeShape(rows: readonly Coloured[], shapes: readonly CoverShape[], 
     const on = { shape: p.shape, d: p.d, dep, nx: p.nx, ny: p.ny, rim: p.rim, u: p.u, garland };
     if (list.length) {
       const r = list[i % list.length];
-      const t = Math.min(1, p.d / dep);
+      const t = Math.min(1, p.d / (starts ? Math.min(dep, rbar * 3) : dep));
       const sc = garland ? 1 : Math.max(0.62, Math.sqrt(Math.max(0, 1 - (1 - t) ** 2)));
       items.push({ t: "head", ...ids(r), x: p.x, y: p.y, r: headRadius(r) * grow, col: pickColour(r, rng), rot: rng() * TAU, sc, ang: out, z: p.d, on });
       // Something smaller in the hollow between this head and its neighbours.
@@ -773,7 +852,7 @@ function composeShape(rows: readonly Coloured[], shapes: readonly CoverShape[], 
         const fl = fills.length && heads.length ? fills[i % fills.length] : null;
         const fx = garland ? p.x - p.ny * lay.step * 0.5 : p.x + lay.step * 0.5;
         const fy = garland ? p.y + p.nx * lay.step * 0.5 : p.y + lay.step * 0.29 * (i % 2 ? 1 : -1);
-        items.push({ t: "fill", ...(fl ? ids(fl) : { kind: "filler" as FlowerKindId }), x: fx, y: fy, r: (fl ? Math.min(headRadius(fl), rbar * 0.6) : rbar * 0.42) * grow, col: fl ? pickColour(fl, rng) : lighten(r.col, 0.45), rot: rng() * TAU, sc: 1, ang: out, z: p.d - 1, on });
+        if (fl || !starts) items.push({ t: "fill", ...(fl ? ids(fl) : { kind: "filler" as FlowerKindId }), x: fx, y: fy, r: (fl ? Math.min(headRadius(fl), rbar * 0.6) : rbar * 0.42) * grow, col: fl ? pickColour(fl, rng) : lighten(r.col, 0.45), rot: rng() * TAU, sc: 1, ang: out, z: p.d - 1, on });
       }
     }
     // Greens: out past the rim every third head; all over a shape of greens alone.
@@ -870,6 +949,7 @@ export function composeFlowers(spec: FlowerDrawSpec): FlowerItem[] {
   if (spec.structure) items = composeStructure(spec.structure, rows);
   else if (w <= 0 || h <= 0) items = [];
   else if (spec.form === "single") items = composeSingle(rows, w, h, rng);
+  else if (spec.form === "shape" && spec.area) items = areaOnPlan(spec, spec.coverMax ?? COVER_PLAN_MAX);
   else if (spec.form === "shape") items = composeShape(rows, spec.cover?.length ? spec.cover : [boxShape(w, h)], spec.seed, rng, spec.coverMax ?? COVER_PLAN_MAX);
   else if (spec.form === "runner") items = w >= h ? composeRunner(rows, w, h, rng, !spec.sparse, spec.fall) : composeRunner(rows, h, w, rng, !spec.sparse, spec.fall).map(turnQuarter);
   else if (spec.form === "bud") items = composeBud(rows, Math.min(w, h) / 2, rng);

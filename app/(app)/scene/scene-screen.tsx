@@ -22,7 +22,7 @@ import { SceneBar } from "@/components/scene/scene-bar";
 import { MOVED, OPENING, chosenView, standingViewpoint, type CameraPose, type ViewChoice } from "@/components/scene/camera-rules";
 import type { ViewerHandle } from "@/components/scene/viewer-handle";
 import { Button } from "@/components/button";
-import { detectDevice } from "@/components/scene/device";
+import { detectDevice, isModest } from "@/components/scene/device";
 import { previewScene } from "@/components/scene/preview-scene";
 import { Segmented } from "@/components/segmented";
 import { SwitchRow } from "@/components/toggle";
@@ -134,9 +134,9 @@ export function SceneScreen({
     // synchronous resolves see this studio's rows — catalog.products is the dependency that
     // rebuilds the scene when a row changes under the plan.
     // Only the place-settings switch reaches the builder; the mood and the camera work are the viewer's.
-    return buildScene({ doc, plan, structure, settings: { ...DEFAULT_SETTINGS, tableware: settings.tableware }, author: !curated, railingAboveMm });
+    return buildScene({ doc, plan, structure, settings: { ...DEFAULT_SETTINGS, tableware: settings.tableware }, author: !curated, railingAboveMm, phone: isModest(device) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, empty, doc, plan, structure, railingAboveMm, curated, catalog.products, settings.tableware]);
+  }, [loading, empty, doc, plan, structure, railingAboveMm, curated, catalog.products, settings.tableware, device]);
 
   // The viewpoints a client is shown when the designer has saved none — generated from the plan
   // (the example room frames its own bounds). Built only once the data is here, like the scene.

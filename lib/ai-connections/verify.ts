@@ -40,6 +40,7 @@ import { emptyStructure } from "@/lib/venues/structure";
 import { actAsOrgForScript } from "@/lib/db/org";
 import { importProducts } from "@/lib/catalog/actions";
 import type { Product } from "@/lib/catalog/types";
+import { FLOWER_AREAS_OPEN } from "@/lib/design-document/flower-area";
 import { COMPOSITE_CATEGORY } from "@/lib/catalog/composition";
 import { GET as mcpGet, POST as mcpPost } from "@/app/api/mcp/route";
 import { GET as authGet, POST as authPost } from "@/app/api/auth/[...all]/route";
@@ -63,7 +64,7 @@ import { keyFromUrl } from "@/lib/files/keys";
 import { REMOTE_IMAGE_ERRORS } from "@/lib/files/remote-image";
 import { attachPhoto } from "@/lib/mcp/photo";
 import { readProduct } from "@/lib/mcp/catalog-read";
-import { PRODUCT_CHANGED_REFUSAL, writeProduct } from "@/lib/catalog/product-write";
+import { AREA_MIX_PLACED_REFUSAL, PRODUCT_CHANGED_REFUSAL, writeProduct } from "@/lib/catalog/product-write";
 import { limitKey, MCP_LIMITS } from "@/lib/mcp/rate-limit";
 import { TOOL_SCOPES, toolsFor } from "@/lib/mcp/tools";
 import { saveEvent } from "@/lib/events/actions";
@@ -847,6 +848,46 @@ async function main() {
       !!quietEvent && quietOpen === null && quietIssue.conflict === true && quietIssue.layout.finalPrice === 9_000 && (await fetchIssuedQuote(quietEvent)) === null,
       "12h. …and at \"\": a share from a screen that opened before the AI wrote the first draft issues nothing",
     );
+
+    // 12i. FLOWER AREAS (EVE-211): a mix made, a garden and a ceiling drawn, one changed, what the crew
+    //      packs and the client pays read back, one change undone. While FLOWER_AREAS_OPEN is off the tools
+    //      are neither listed nor answered; run once more with it on, the walk is made.
+    await database.delete(authRateLimits).where(like(authRateLimits.key, "mcp:%")); // a fresh minute for this block
+    const areaTools = ["create_flower_mix", "draw_flower_area", "set_flower_area"];
+    if (!FLOWER_AREAS_OPEN) {
+      check(areaTools.every((t) => !names.includes(t)), "12i. flower areas are off: none of their three tools is listed");
+      const shut = await call("create_flower_mix", { name: "מיקס סגור", flowers: [{ name: "ורד", stemsPerM2: 10 }] });
+      check(!toolJson(shut)?.created && !(await catalogOf(org.id)).some((r) => r.name === "מיקס סגור"), "12i. …and one called by name makes nothing");
+    } else {
+      check(areaTools.every((t) => names.includes(t)), "12i. the three flower area tools are listed");
+      const flowerEvent = toolJson(await call("create_event", { name: "אירוע עם גינה", date: "2027-10-12", venue: "אולמי הבדיקה", zones: ["אולם"] }))?.eventId as string | undefined;
+      const mixMade = await call("create_flower_mix", { name: "גינת ורדים", pricePerM2: 1000, flowers: [{ name: "ורד", stemsPerM2: 18 }, { name: "אקליפטוס", stemsPerM2: 10 }] });
+      const mix = (await catalogOf(org.id)).find((r) => r.name === "גינת ורדים");
+      check(!toolRefused(mixMade) && mix?.priceUnit === "m2" && Number(mix.unitPrice) === 1000, `12i. create_flower_mix makes a mix priced per m² (${JSON.stringify(toolJson(mixMade)).slice(0, 160)})`);
+      const areas = async () => ((toolJson(await call("get_event_design", { eventId: flowerEvent }))?.items ?? []) as { id: string; flowerArea?: { surface: string; areaM2: number; density: string; stemsPerM2: number } }[]).filter((i) => i.flowerArea);
+      const garden = await call("draw_flower_area", { eventId: flowerEvent, mixId: mix?.id, surface: "floor", zone: "אולם", shape: { kind: "rectangle", atCm: { x: 500, y: 500 }, widthCm: 400, depthCm: 250 } });
+      const ceiling = await call("draw_flower_area", { eventId: flowerEvent, mixId: mix?.id, surface: "ceiling", zone: "אולם", shape: { kind: "ellipse", atCm: { x: 1300, y: 700 }, widthCm: 200, depthCm: 200 }, density: "light" });
+      const drawn = await areas();
+      const floorArea = drawn.find((i) => i.flowerArea!.surface === "floor");
+      check(!toolRefused(garden) && !toolRefused(ceiling) && drawn.length === 2 && floorArea?.flowerArea?.areaM2 === 10, `12i. a garden of 10 m² and a ceiling are drawn, and read back as areas (${JSON.stringify(drawn.map((i) => i.flowerArea)).slice(0, 200)})`);
+      check(toolRefused(await call("draw_flower_area", { eventId: flowerEvent, mixId: mix?.id, surface: "floor", zone: "אולם", shape: { kind: "rectangle", atCm: { x: 100, y: 100 }, widthCm: 400, depthCm: 250 } })) && (await areas()).length === 2, "12i. …one that leaves its zone is refused, and nothing is drawn");
+      const priceNow = async () => (toolJson(await call("get_quote", { eventId: flowerEvent }))?.figures ?? {}) as Record<string, unknown>;
+      const before = await priceNow();
+      const denser = await call("set_flower_area", { eventId: flowerEvent, itemId: floorArea?.id, density: "dense" });
+      const after = await priceNow();
+      const packed = JSON.stringify(toolJson(await call("get_packing_list", { eventId: flowerEvent })));
+      // Roses: (10 m² × 1.5 on the floor + π m² × 0.6 under the ceiling) × 18, rounded up.
+      check(!toolRefused(denser) && (await areas()).find((i) => i.id === floorArea?.id)?.flowerArea?.stemsPerM2 === 42, "12i. set_flower_area makes the garden dense: 42 stems per m²");
+      check(JSON.stringify(before) === JSON.stringify(after) && JSON.stringify(after).includes("1314"), `12i. …and the price stays 13.14 m² × 1,000 ₪ (${JSON.stringify(after).slice(0, 200)})`);
+      check(packed.includes("גינת ורדים") && packed.includes("ורד") && packed.includes("304"), `12i. …while the packing list counts the denser stems (${packed.slice(0, 400)})`);
+      // The mix is in use: no save turns it back into an arrangement.
+      const inUse = mix ? await readProduct(mix.id) : null;
+      actAsOrgForScript(org.id);
+      const switched = inUse ? await writeProduct({ ...inUse, appearance: { ...inUse.appearance!, arrangement: undefined } }) : null;
+      check(!!switched && "error" in switched && switched.error === AREA_MIX_PLACED_REFUSAL && ((await catalogOf(org.id)).find((r) => r.id === mix?.id)?.appearance as Product["appearance"])?.arrangement?.area === true, "12i. a mix on a drawing is not switched back, asked inside the save");
+      const undoneArea = await call("undo_last_change", { eventId: flowerEvent });
+      check(!toolRefused(undoneArea) && (await areas()).find((i) => i.id === floorArea?.id)?.flowerArea?.density === "regular", "12i. undo_last_change puts its density back");
+    }
 
     // 12b. An empty change changes nothing and leaves no line (PR #53 review).
     const auditedEdits = async () => (await database.select({ id: auditLog.id }).from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.product_updated")))).length;

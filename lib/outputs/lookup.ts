@@ -7,7 +7,8 @@ import { absorbedKant, kantRunBilledMm, kantRuns } from "@/lib/design-document/b
 import { aisleBrings, benchOf, deckOf, resolve } from "@/lib/studio/catalog-resolver";
 import { loadProducts } from "@/lib/catalog/storage";
 import { CATEGORIES, CATEGORY_BY_ID } from "@/lib/catalog/categories";
-import { stemsOf } from "@/lib/catalog/flowers";
+import { isAreaMix } from "@/lib/design-document/flower-area";
+import { cleanFlowers, stemsOf } from "@/lib/catalog/flowers";
 import { flowerLineLabel } from "@/lib/catalog/flower-library";
 import { resolveFootprint, footprintBounds } from "@/lib/studio/footprint";
 import type { VenueStructure } from "@/lib/venues/structure";
@@ -46,8 +47,9 @@ export const itemLookup: ItemLookup = (variantId) => {
   // the flower categories the count is the spec's sum (stemsOf), and the spec's rows ride along as
   // the breakdown the florist is actually phoned with.
   const armsField = cat?.fields.find((f) => f.suffix);
-  const flowers = cat?.flowers ? r.product.flowers : undefined;
-  const arms = armsField ? (cat?.flowers ? stemsOf(r.product) : r.product.categoryFields?.[armsField.key]) : undefined;
+  // Cleaned as the order cleans it (lib/suppliers/demand.ts buildItemIndex): one list, one count.
+  const flowers = cat?.flowers ? cleanFlowers(r.product.flowers) : undefined;
+  const arms = armsField ? (cat?.flowers ? stemsOf({ ...r.product, flowers }) : r.product.categoryFields?.[armsField.key]) : undefined;
   return {
     productName: r.product.name,
     variantLabel: r.label,
@@ -61,6 +63,7 @@ export const itemLookup: ItemLookup = (variantId) => {
         : undefined,
     // Each flower as a spec reads it — its variety and stem length too ("ורד אוולנש 60 ס״מ").
     components: flowers?.length ? flowers.map((f) => ({ label: flowerLineLabel(f), count: f.qty })) : undefined,
+    ...(isAreaMix(r.product) ? { areaMix: true as const } : {}),
     imageUrl: r.variant?.imageUrl || r.product.imageUrl || undefined,
     // A composite placed as one thing is packed as itself (lib/design-document/composites.ts).
     composition: r.product.composition,
@@ -142,6 +145,7 @@ export function measureContext(structure?: VenueStructure, doc?: DesignDocumentC
       : undefined,
     // …by the metre; a קאנט sold by the unit is a piece per placement (absorbedKant).
     absorbed: doc ? (p) => absorbedKant(kantRuns(doc, KANT_LOOK).get(p.id), resolve(p.variantId)?.product.priceUnit) : undefined,
+    isAreaMix: (variantId) => isAreaMix(resolve(variantId)?.product),
     unitOf: (variantId) => resolve(variantId)?.product.priceUnit ?? "unit",
     // Along the wall — a drape round a bowed wall covers the arc, not the chord.
     wallLengthMm: structure ? (wallId) => wallTrack(structure, wallId)?.lengthMm : undefined,

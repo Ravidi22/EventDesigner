@@ -948,7 +948,7 @@ function drapeGeometry(outline: Point[], h: number, pitchMm: number, depthMm: nu
 /** A blob (Part "blob"): an icosphere in metres, every vertex pushed out along its direction by
  *  the seeded lump field (lib/scene/organic.ts), its height scaled by `squash`, welded and smooth-
  *  shaded so the lumps read as one living surface; a spherical UV so it merges with the rest. */
-function blobGeometry(r: number, seed: number, lumps: number, rough: number, squash: number, detail: number): BufferGeometry {
+function blobGeometry(r: number, seed: number, lumps: number, rough: number, squash: number, detail: number, flatUv?: boolean): BufferGeometry {
   const ico = new IcosahedronGeometry(1, Math.max(1, Math.min(4, detail)));
   ico.deleteAttribute("uv");
   ico.deleteAttribute("normal");
@@ -973,7 +973,10 @@ function blobGeometry(r: number, seed: number, lumps: number, rough: number, squ
     pos.setXYZ(i, X, Y, Z);
     // An oblique projection in metres: no seam (a wrapped longitude crushed the leaf pattern into
     // a stripe down every clump — seen 2026-10-24), stretched only where a face lies along it.
-    uv.push(X * 0.8 + Z * 0.6, Y * 0.9 + X * 0.25 - Z * 0.3);
+    // Laid from above by how far round it a point is, not how far out: no leaf is drawn out down its side.
+    const round = Math.min(2, Math.acos(Math.max(-1, Math.min(1, y)))) / Math.max(0.5, Math.hypot(x, z) || 1);
+    if (flatUv) uv.push(X * Math.max(1, round), Z * Math.max(1, round));
+    else uv.push(X * 0.8 + Z * 0.6, Y * 0.9 + X * 0.25 - Z * 0.3);
     // Light where the clump bulges and on top, dark in its hollows and underneath — the shade
     // between leaves that makes a mass of them read as a tree, not as felt.
     const shade = (0.84 + 0.14 * Math.max(-1.4, Math.min(1.4, (f - 1) / deep))) * (0.72 + 0.28 * (y * 0.5 + 0.5));
@@ -1094,6 +1097,8 @@ function bloomGeometry(part: Extract<Part, { shape: "bloom" }>): BufferGeometry 
     uv[(i / 3) * 2] = pos[i];
     uv[(i / 3) * 2 + 1] = pos[i + 2];
   }
+  // A head that wears a picture of its flower says where each vertex lies in it.
+  if (mesh.uvs) uv.set(mesh.uvs);
   const g = new BufferGeometry();
   g.setAttribute("position", new Float32BufferAttribute(pos, 3));
   g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
@@ -1281,7 +1286,7 @@ export function partGeometry(part: Part): BufferGeometry {
     case "sphere":
       return sphereGeometry(part.r, part.segments ?? DEFAULT_SPHERE);
     case "blob":
-      return blobGeometry(part.r, part.seed, part.lumps ?? 4, part.rough ?? 0.2, part.squash ?? 1, part.detail ?? 3);
+      return blobGeometry(part.r, part.seed, part.lumps ?? 4, part.rough ?? 0.2, part.squash ?? 1, part.detail ?? 3, part.flatUv);
     case "frond":
       return frondGeometry(part);
     case "sweep":
@@ -1769,6 +1774,7 @@ export function geometrySignature(body: BodyNode): string {
         num((p.rough ?? 0) * 1000);
         num((p.squash ?? 1) * 1000);
         num(p.detail ?? 0);
+        num(p.flatUv ? 1 : 0);
         break;
       case "frond":
         num(p.len);

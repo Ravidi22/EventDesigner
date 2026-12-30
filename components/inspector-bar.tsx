@@ -192,7 +192,8 @@ export function QuickLead({ icon: Icon, label }: { icon: LucideIcon; label: stri
 export function QuickTurn({ value, onChange, label = "זווית במעלות" }: { value: number | null; onChange: (deg: number) => void; label?: string }) {
   const turn = (by: number) => onChange(((((value ?? 0) + by) % 360) + 360) % 360);
   return (
-    <>
+    // One piece: on a narrow bar the second button stays beside its field, never alone on a row.
+    <span className="inline-flex shrink-0 items-center gap-1.5">
       <BarButton icon={RotateCcw} label="רבע סיבוב שמאלה" onClick={() => turn(-90)} />
       <QuickNumber
         label={label}
@@ -204,7 +205,7 @@ export function QuickTurn({ value, onChange, label = "זווית במעלות" }
       />
       <QuickUnit>°</QuickUnit>
       <BarButton icon={RotateCw} label="רבע סיבוב ימינה" onClick={() => turn(90)} />
-    </>
+    </span>
   );
 }
 

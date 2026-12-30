@@ -17,6 +17,9 @@ import type { PackGroup } from "@/lib/outputs/aggregate";
 import { pointInPolygon } from "@/lib/venues/faces";
 import { reserveLabels } from "@/lib/design-document/groups";
 import { cleanTableHeight } from "@/lib/design-document/placed-size";
+import type { Product } from "@/lib/catalog/types";
+import { areaOutline, areaStemsPerM2, flowerAreaOf } from "@/lib/studio/flower-area";
+import { isEllipseOutline } from "@/lib/studio/rug-shape";
 
 const cm = (mm: number | undefined): number | undefined => (typeof mm === "number" && Number.isFinite(mm) ? Math.round(mm / 10) : undefined);
 const m2 = (mm: number) => Math.round(mm / 10) / 100;
@@ -142,6 +145,8 @@ export interface ItemNames {
   /** The chair round a table, its catalog id — chairOf with the studio's default. */
   chairOf: (t: DesignTable) => string | undefined;
   /** A placed copy's OWN measures, mm, where they are its own (placed-size.ts ownMeasuresShown, EVE-203). */
+  /** The row of a catalog id, for what is a drawn FLOWER AREA (EVE-211). */
+  product?: (variantId: string) => Product | undefined;
   measures?: (p: Placement) => { heightMm?: number; sizeMm?: { widthMm: number; depthMm: number }; uniform?: boolean };
 }
 
@@ -152,6 +157,35 @@ function ownMeasuresCm(m: ReturnType<NonNullable<ItemNames["measures"]>> | undef
   return {
     ...(m.heightMm !== undefined ? { heightCm: cm(m.heightMm) } : {}),
     ...(m.sizeMm ? { sizeCm: m.uniform ? { diameter: cm(m.sizeMm.widthMm) } : { width: cm(m.sizeMm.widthMm), depth: cm(m.sizeMm.depthMm) } } : {}),
+  };
+}
+
+const AREA_POINTS = 60;
+
+/** An area's shape in its zone's frame, as draw_flower_area and set_flower_area take one. A bent side is
+ *  read as points along it (`curved`). */
+function areaShapeView(p: Placement, zone: ZoneBox) {
+  const cmAt = (q: Point) => ({ x: Math.round((q.x - zone.minX) / 10), y: Math.round((q.y - zone.minY) / 10) });
+  if (isEllipseOutline(p.outline, p.edgeCurves) && (p.rotation || 0) % 180 === 0 && p.sizeMm)
+    return { kind: "ellipse", atCm: cmAt(p.position), widthCm: cm(p.sizeMm.widthMm), depthCm: cm(p.sizeMm.depthMm) };
+  const ring = areaOutline(p);
+  const step = Math.max(1, Math.ceil(ring.length / AREA_POINTS));
+  return { kind: "points", pointsCm: ring.filter((_, i) => i % step === 0).map(cmAt), ...(p.edgeCurves?.some(Boolean) || step > 1 ? { curved: true } : {}) };
+}
+
+/** A flower area as the AI reads it (its position in mm), or {} for what is not one. Its density never
+ *  touches its m² or its price. */
+export function areaView(p: Placement, product: Product | undefined, zone?: ZoneBox): Record<string, unknown> {
+  const area = flowerAreaOf(p, product);
+  if (!area || !product) return {};
+  return {
+    surface: p.layer === "ceiling" ? "ceiling" : "floor",
+    areaM2: Math.round(area.mm2 / 1e4) / 100,
+    density: area.density,
+    stemsPerM2: areaStemsPerM2(product, area.density),
+    heightCm: cm(area.heightMm),
+    ...(p.layer === "ceiling" ? { hangCm: p.hangHeightMm ? cm(p.hangHeightMm) : null } : {}),
+    ...(zone ? { shape: areaShapeView(p, zone) } : {}),
   };
 }
 
@@ -200,6 +234,12 @@ export function designView(doc: DesignDocumentContent, plan: Pick<EventPlan, "zo
       };
     });
 
+  const areaOf = (p: Placement) => {
+    if (!p.flowerArea) return {};
+    const mm = { ...p, position: { x: p.position.x * mmPer, y: p.position.y * mmPer } };
+    const area = areaView(mm, names.product?.(p.variantId), zoneAt(mm.position, own, all));
+    return "surface" in area ? { flowerArea: area } : {};
+  };
   const loose = doc.placements.filter((p) => !p.tableId);
   const items = loose.map((p) => ({
     ...item(p),
@@ -211,6 +251,7 @@ export function designView(doc: DesignDocumentContent, plan: Pick<EventPlan, "zo
     ...(p.perch ? { onBanquette: true } : {}),
     ...(p.locked ? { locked: true } : {}),
     ...(p.perch ? {} : at(p.position)),
+    ...areaOf(p),
   }));
 
   return {
@@ -298,6 +339,8 @@ export function packingView(groups: readonly PackGroup[]) {
       ...(r.derived ? { derived: r.derived } : {}),
       ...(r.breakdown?.length ? { breakdown: r.breakdown } : {}),
       ...(r.parts?.length ? { parts: r.parts } : {}),
+      // How much of a flower mix belongs to which composite (EVE-211): counted in `quantity` here.
+      ...(r.inside?.length ? { inComposites: r.inside.map((i) => ({ composite: i.label, quantity: i.m2 })) } : {}),
       ...(r.settingSpare ? { spare: r.settingSpare } : {}),
       ...(r.ties ? { ties: r.ties } : {}),
     })),

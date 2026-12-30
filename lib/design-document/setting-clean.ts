@@ -1,6 +1,6 @@
 // THE PLACE SETTING's cleaner (EVE-132): a setting as a browser may have sent it, made safe. Pure — no
 // geometry, no catalog — so every door a setting comes in by uses it: the catalog's writeProduct
-// (withCleanSetting), a worn set (wearSet) and a table a client's proposal ADDS (./delta.ts).
+// (withCleanSetting) and a worn set (wearSet). A table a client's proposal adds copies the drawing's own.
 import type { PlaceSetting, SettingPiece } from "./types";
 
 const MAX_PIECES = 40;

@@ -3,7 +3,7 @@
 import { memo, useEffect, useMemo, useState, type RefObject } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
-import { Copy, Grid2x2Plus, Heart, MousePointerClick, Pencil, Plus, SlidersHorizontal, Sparkles, Wrench, X } from "lucide-react";
+import { Copy, Flower2, Grid2x2Plus, Heart, MousePointerClick, Pencil, Plus, SlidersHorizontal, Sparkles, Wrench, X, type LucideIcon } from "lucide-react";
 import { Pin } from "lucide-react";
 import { canDuplicate, railBuiltIns, shownGroups } from "@/lib/catalog/built-in";
 import { Menu } from "@/components/menu";
@@ -15,6 +15,7 @@ import { CompositionPieces, compositionBox } from "@/components/composition-draw
 import type { Product } from "@/lib/catalog/types";
 import { CATEGORY_BY_ID, CATEGORY_GROUPS, categoryInPass, styleTagsOf, type CategoryGroupId } from "@/lib/catalog/categories";
 import { formatDimensions } from "@/lib/catalog/format";
+import { mixFacts } from "./area-panel";
 import { fetchFolder, fetchImages } from "@/lib/gallery/actions";
 import { likedProductIds } from "@/lib/gallery/folder-logic";
 import { activeEvent } from "@/lib/events/storage";
@@ -64,6 +65,8 @@ export function CatalogRail({
   onStageFill,
   stageFillActive = false,
   sheet,
+  onFlowerArea,
+  flowerAreaActive = false,
 }: {
   products?: Product[];
   groups?: CategoryGroupId[];
@@ -104,6 +107,9 @@ export function CatalogRail({
   stageFillActive?: boolean;
   /** The sheet this rail is on a phone (components/panel-sheet.tsx). Absent = a column at any width. */
   sheet?: SheetId;
+  /** The flower area tool (EVE-211), a card beside it. Absent = no card. */
+  onFlowerArea?: () => void;
+  flowerAreaActive?: boolean;
 } = {}) {
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
@@ -193,6 +199,12 @@ export function CatalogRail({
     const q = filters.search.trim();
     return !q || FILL_WORDS.some((w) => w.includes(q) || q.includes(w));
   }, [onStageFill, filters.category, filters.search]);
+  const areaCard = useMemo(() => {
+    if (!onFlowerArea) return false;
+    if (filters.category && filters.category !== "grp-florals") return false;
+    const q = filters.search.trim();
+    return !q || AREA_WORDS.some((w) => w.includes(q) || q.includes(w));
+  }, [onFlowerArea, filters.category, filters.search]);
 
   // One heading per department, in the departments' own order, each with how many rows it holds and
   // its rows in the catalog's order. A row whose category is unknown to the lookup lands in a last "אחר".
@@ -253,7 +265,7 @@ export function CatalogRail({
     [added, pinned, liked, departments],
   );
 
-  const empty = added.length === 0 && pinned.length === 0 && liked.length === 0 && rest.length === 0 && !rowsChair && !fillCard;
+  const empty = added.length === 0 && pinned.length === 0 && liked.length === 0 && rest.length === 0 && !rowsChair && !fillCard && !areaCard;
   const active = hasActiveFilters(filters);
 
   return (
@@ -349,16 +361,21 @@ export function CatalogRail({
         sectionGapPx={16}
         // The TOOLS first — "מילוי במות" and "שורות כיסאות" make things rather than pick a row, and
         // under eleven pinned built-ins the fill tool sat below the fold where nobody found it (the
-        // user, 2026-11-10: "where is the stage fill-out feature"). Two cards: drawn whole.
+        // user, 2026-11-10: "where is the stage fill-out feature"). A few cards: drawn whole.
         before={
-          (fillCard || !!rowsChair) && (
+          (fillCard || areaCard || !!rowsChair) && (
             <>
               <SectionLabel>
                 <Wrench className="h-3.5 w-3.5 text-accent" strokeWidth={2} />
                 כלים
               </SectionLabel>
               <ul className="mb-4 flex flex-col gap-1">
-                {fillCard && <FillCard active={stageFillActive} onClick={onStageFill} />}
+                {fillCard && (
+                  <ToolCard icon={Grid2x2Plus} title="מילוי במות" line="סימון אזור על התוכנית" tip={stageFillActive ? "סגירת מילוי הבמות · Esc" : "מילוי אזור בבמות - סימון האזור על התוכנית"} active={stageFillActive} onClick={onStageFill} />
+                )}
+                {areaCard && (
+                  <ToolCard icon={Flower2} title="אזור פרחים" line="גינה על הרצפה או תקרת פרחים" tip={flowerAreaActive ? "סגירת הכלי · Esc" : "ציור אזור על התוכנית, מלא בפרחים"} active={flowerAreaActive} onClick={onFlowerArea} />
+                )}
                 {rowsChair && <RowsCard chair={rowsChair} mmPerPx={mmPerPx} armed={armedId === rowsToolId(rowsChair.id)} onArm={onArm} />}
               </ul>
             </>
@@ -455,6 +472,7 @@ function compositeGlyph(product: Product, mmPerPx: number): { node: React.ReactN
 
 const ROWS_WORDS = ["שורות", "כיסא", "כיסאות", "חופה", "טקס"];
 const FILL_WORDS = ["מילוי במות", "במה", "במות", "מילוי", "אזור"];
+const AREA_WORDS = ["אזור פרחים", "גינה", "גינת", "תקרה", "תקרת פרחים", "מיקס"];
 
 /** The block's drag image: its chairs at the canvas's zoom, kept between 30 and 240 px on its longest
  *  side like any item's (plan-glyph.tsx), held by its centre. */
@@ -563,16 +581,16 @@ function RowsCard({
   );
 }
 
-/** The stage fill tool as a card: a tool, not a product — it arms nothing, it opens the area tool on
- *  the plan (and a second click closes it). Pressed while the tool is open. */
-function FillCard({ active, onClick }: { active: boolean; onClick?: () => void }) {
+/** A drawing tool as a card (the stage fill, the flower area): a tool, not a product. It arms nothing, it
+ *  opens the pen on the plan (and a second click closes it). Pressed while the tool is open. */
+function ToolCard({ icon: Icon, title, line, tip, active, onClick }: { icon: LucideIcon; title: string; line: string; tip: string; active: boolean; onClick?: () => void }) {
   return (
     <li>
       <div
         role="button"
         tabIndex={0}
         aria-pressed={active}
-        title={active ? "סגירת מילוי הבמות · Esc" : "מילוי אזור בבמות - סימון האזור על התוכנית"}
+        title={tip}
         onClick={onClick}
         onKeyDown={(e) => {
           if (e.key !== "Enter" && e.key !== " ") return;
@@ -585,11 +603,11 @@ function FillCard({ active, onClick }: { active: boolean; onClick?: () => void }
         }
       >
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-inset text-accent">
-          <Grid2x2Plus className="h-[18px] w-[18px]" strokeWidth={1.4} />
+          <Icon className="h-[18px] w-[18px]" strokeWidth={1.4} />
         </div>
         <div className="min-w-0 flex-1">
-          <p className={"truncate text-sm font-medium " + (active ? "text-accent" : "text-ink")}>מילוי במות</p>
-          <p className="truncate text-xs text-muted">סימון אזור על התוכנית</p>
+          <p className={"truncate text-sm font-medium " + (active ? "text-accent" : "text-ink")}>{title}</p>
+          <p className="truncate text-xs text-muted">{line}</p>
         </div>
       </div>
     </li>
@@ -728,7 +746,7 @@ const ProductRow = memo(function ProductRow({
         </div>
         <div className="min-w-0 flex-1">
           <p className={"truncate text-sm font-medium " + (armed ? "text-accent" : "text-ink")}>{p.name}</p>
-          <p className="nums truncate text-xs text-muted">{formatDimensions(p.dimensions)}</p>
+          <p className="nums truncate text-xs text-muted">{mixFacts(p) ?? formatDimensions(p.dimensions)}</p>
         </div>
         {armed ? (
           <span className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-surface px-1.5 py-0.5 text-xs font-semibold text-accent">

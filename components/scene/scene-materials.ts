@@ -36,7 +36,7 @@ import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
 import { FRINGE_STRAND_MM, LATTICE_BAR_MM, LINEN_THREAD_MM, TWILL_PERIOD, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, twillOver, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
 import type { BodyNode, MaterialRef, SceneTexture } from "@/lib/scene/types";
-import { LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
+import { BOUNCE_BY_MOOD, LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
 import { glassMaterialOf, glassOrderOf, insideWritesDepth, sheetGlass } from "./glass-materials";
 import { GRAIN_ROUGHNESS, grainTexture } from "./timber-grain";
 
@@ -1123,6 +1123,98 @@ function leafTexture(base: string): CanvasTexture | null {
   return t;
 }
 
+/** The picture a flower area's heads wear (lib/scene/area-heads.ts, MaterialKind "florets"), in tints of one
+ *  colour: a 2×2 atlas of two single florets of four round sepals on a clear ground, a patch of many over
+ *  the shade between them, and a rose from above, its petals overlapping round a tight heart. Drawn once
+ *  per colour; cut out by the material's alphaTest. */
+function floretAtlas(base: string): CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = LEAF_ATLAS;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const cell = LEAF_ATLAS / 2;
+  const rnd = seeded(`florets:${base}`);
+  // The shade between them is their own colour in the dark, a little green from the leaves behind.
+  const shade = tint(tint(base, "#000000", 0.42), "#8a7a55", 0.22);
+  const pale = tint(base, "#ffffff", 0.22);
+  const dab = (x: number, y: number, rx: number, ry: number, a: number, fill: string | CanvasGradient) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, a, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  /** One floret `R` from its eye to its tips. */
+  const floret = (x: number, y: number, R: number, a: number, body: string) => {
+    for (const p of [0, 2, 1, 3]) {
+      const b = a + (p * Math.PI) / 2 + (rnd() - 0.5) * 0.16;
+      const [px, py] = [x + Math.cos(b) * R * 0.52, y + Math.sin(b) * R * 0.52];
+      // The next one's shade on it, then the sepal: deeper toward the eye, light at its rim.
+      dab(px, py, R * 0.5, R * 0.5, b, tint(body, shade, 0.6));
+      const g = ctx.createRadialGradient(x, y, R * 0.05, x, y, R);
+      g.addColorStop(0, tint(body, shade, 0.6));
+      g.addColorStop(0.4, tint(body, shade, 0.14));
+      g.addColorStop(1, tint(body, pale, 0.7));
+      dab(px, py, R * 0.465, R * 0.455, b, g);
+    }
+    dab(x, y, R * 0.09, R * 0.09, 0, tint(base, "#e9e2b0", 0.55));
+  };
+  for (const c of [0, 1]) floret(cell * (c + 0.5), cell / 2, cell * 0.485, c * 0.6 + 0.3, c ? tint(base, pale, 0.35) : base);
+  // The patch.
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, cell, cell, cell);
+  ctx.clip();
+  ctx.fillStyle = tint(base, shade, 0.85);
+  ctx.fillRect(0, cell, cell, cell);
+  const N = 8;
+  for (let i = 0; i < N * N * 2; i++) {
+    const over = i >= N * N;
+    const [gx, gy] = [i % N, Math.floor(i / N) % N];
+    const at = (g: number) => ((g + (over ? 0.5 : 0) + 0.25 + rnd() * 0.5) / N) * cell;
+    floret(at(gx), cell + at(gy), (cell / N) * 0.56, rnd() * Math.PI, over ? tint(base, shade, rnd() * 0.3) : tint(base, shade, 0.5 + rnd() * 0.3));
+  }
+  ctx.restore();
+  // The rose.
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(cell, cell, cell, cell);
+  ctx.clip();
+  ctx.translate(cell * 1.5, cell * 1.5);
+  ctx.fillStyle = tint(base, shade, 0.4);
+  ctx.fillRect(-cell / 2, -cell / 2, cell, cell);
+  const R = cell * 0.47;
+  ([[1.06, 6], [0.84, 5], [0.64, 5], [0.46, 4], [0.31, 3], [0.18, 3]] as const).forEach(([out, n], k) => {
+    const turn = k * 0.9 + rnd() * 0.5;
+    for (let i = 0; i < n; i++) {
+      const a = turn + (i / n) * Math.PI * 2;
+      const d = out * R;
+      // A petal is a broad scale: its outer edge an arc, its foot under the ring inside it.
+      const [w, x, y] = [d * (0.5 + 1 / n) * 0.72, Math.cos(a) * d * 0.5, Math.sin(a) * d * 0.5];
+      dab(x + Math.cos(a) * d * 0.03, y + Math.sin(a) * d * 0.03, d * 0.515, w * 1.04, a, tint(base, shade, 0.66));
+      const g = ctx.createRadialGradient(0, 0, d * 0.42, 0, 0, d);
+      g.addColorStop(0, tint(base, shade, 0.7));
+      g.addColorStop(0.45, tint(base, shade, 0.28));
+      g.addColorStop(0.84, tint(base, shade, 0.04));
+      g.addColorStop(1, pale);
+      dab(x, y, d * 0.49, w, a, g);
+    }
+  });
+  dab(0, 0, R * 0.05, R * 0.03, 0.6, shade);
+  ctx.restore();
+  const t = new CanvasTexture(canvas);
+  t.colorSpace = SRGBColorSpace;
+  t.wrapS = ClampToEdgeWrapping;
+  t.wrapT = ClampToEdgeWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** Petals hung overhead give back their colour (`MaterialRef.hung`), in the shade their vertices carry. */
+const throughPetals: MeshStandardMaterial["onBeforeCompile"] = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor.rgb;");
+};
+
 /** A crown's leaf cards (Part "leaves"): a 2×2 atlas of LEAF CLUSTERS on a transparent ground —
  *  twigs from a cell's foot fanning out, a few dozen pointed leaves along them in lighter and
  *  darker tints of the leaf colour, the gaps between them clear so the sky shows through a crown.
@@ -1371,12 +1463,21 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
       mat.vertexColors = true;
       break;
     case "petal":
+    case "florets":
+    case "blooms":
       // A petal is a thin sheet seen from both faces, its heart darker than its rim by the
       // geometry's own vertex colours (lib/scene/flowers.ts bloomMesh). Standard, not physical: a
       // sheen would cost a shader of its own on every cold cache for something seen at arm's length.
       mat.roughness = 0.62;
       mat.side = DoubleSide;
       mat.vertexColors = true;
+      // A floret is a card cut out of its picture, as a leaf is.
+      if (ref.kind === "florets") cutOut(mat);
+      if (ref.hung) {
+        mat.emissive = colour.clone();
+        mat.onBeforeCompile = throughPetals;
+        mat.customProgramCacheKey = () => "hung";
+      }
       break;
     case "leaves":
       // Cut out of the leaf atlas: no sorting; coverage smooths the cut edges (`cutOut`).
@@ -1900,6 +2001,14 @@ export class MaterialCache {
       if (t) this.textures.set(key, t);
       return t;
     }
+    if (ref.kind === "florets" || ref.kind === "blooms") {
+      const key = `florets:${ref.colour}`;
+      const hit = this.textures.get(key);
+      if (hit) return hit;
+      const t = floretAtlas(ref.colour);
+      if (t) this.textures.set(key, t);
+      return t;
+    }
     if (ref.kind === "foliage" && !ref.texture) {
       const key = `leaf:${ref.colour}`;
       const hit = this.textures.get(key);
@@ -1955,6 +2064,10 @@ export class MaterialCache {
       mat.emissiveIntensity = this.glow;
       this.glows.add(mat);
     }
+    if (ref.hung) {
+      mat.emissiveIntensity = this.bounce;
+      this.bounces.add(mat);
+    }
     // A designer's picture is never put on at once: a print is cut out over the rug (`cutOutPicture`),
     // a surface's own lies over its colour (`surfacePicture`).
     const image = ref.image?.url ? ref.image : null;
@@ -1965,6 +2078,10 @@ export class MaterialCache {
       mat.map = map;
       // The pattern is already tinted.
       mat.color.set("#ffffff");
+      if (ref.hung) {
+        mat.emissiveMap = map;
+        mat.emissive.set("#ffffff");
+      }
       // Leaves have depth: the same dabs, as bumps.
       if (ref.kind === "foliage" && !ref.texture) {
         mat.bumpMap = map;
@@ -2093,6 +2210,17 @@ export class MaterialCache {
     return this.glows.size > 0;
   }
 
+  /** How bright petals hung overhead are of themselves (scene-rules.ts BOUNCE_BY_MOOD), and those that are. */
+  private bounce = BOUNCE_BY_MOOD.studio;
+  private readonly bounces = new Set<MeshStandardMaterial>();
+  /** Set it: a uniform, as `setGlow`. */
+  setBounce(level: number): boolean {
+    if (level === this.bounce) return false;
+    this.bounce = level;
+    for (const m of this.bounces) m.emissiveIntensity = level;
+    return this.bounces.size > 0;
+  }
+
   /** The draw order a mesh in `ref` takes among the room's glass, or undefined for its body's own: a
    *  PHYSICAL glass's inside wall (`side: "back"`, or a vessel's `….inside` piece) draws before its
    *  outside, since physical glass writes no depth and the last drawn wins — the near wall, as with depth. */
@@ -2212,6 +2340,7 @@ export class MaterialCache {
     this.pictures.clear();
     this.wearers.clear();
     this.glows.clear();
+    this.bounces.clear();
     this.lits.clear();
     for (const t of this.textures.values()) t.dispose();
     this.textures.clear();

@@ -687,7 +687,7 @@ const ownMaterial = (ctx: ItemContext): MaterialRef => ({ colour: ctx.tone, kind
 
 /** The surfaces a root finish never re-dresses: each is its own finish already (water, a lit shade, a
  *  glass or crystal, foliage and petals). */
-const OWN_FINISH: ReadonlySet<MaterialKind> = new Set<MaterialKind>(["water", "emissive", "lit", "glow", "crystal", "glass", "foliage", "leaves", "petal"]);
+const OWN_FINISH: ReadonlySet<MaterialKind> = new Set<MaterialKind>(["water", "emissive", "lit", "glow", "crystal", "glass", "foliage", "leaves", "petal", "florets", "blooms"]);
 
 /**
  * An UNCONVERTED kind's root (the item editor round, plan 2 task 8): a kind with no parts of its own in
