@@ -87,7 +87,8 @@ const flames = (s: Scene) => s.nodes.filter((n) => n.kind === "emitter").length;
   const minted = sceneOf(arranged(p, { crystal: levels({ id: "0" }, { id: "1" }, { id: "2" }) }));
   assert(geometryOf(minted) === geometryOf(before), "an empire's rings minted with nothing typed: the same geometry");
   const fewer = sceneOf(arranged(p, { crystal: levels({ id: "0" }, { id: "1" }, { id: "2", count: 8 }) }));
-  const stonesOf = (s: Scene, key: string) => partsOf(s).filter((pp) => pp.piece === key).length;
+  // A cut bead is an instance of its shape (./gems.ts); a tie is a part.
+  const stonesOf = (s: Scene, key: string) => s.nodes.reduce((n, b) => n + (b.kind === "body" ? b.parts.filter((pp) => pp.piece === key).length * b.instances.length : 0), 0);
   assert(stonesOf(fewer, "tier:2.stones") < stonesOf(before, "tier:2.stones"), "a ring typed to 8 strands hangs fewer than its share");
 }
 

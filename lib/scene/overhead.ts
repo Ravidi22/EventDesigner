@@ -24,7 +24,7 @@ import type { Point } from "@/lib/studio/hall";
 import type { CurtainStyle, SymbolKind } from "@/lib/catalog/symbols";
 import { FORMS, type FlowerDrawSpec, isPale } from "@/lib/catalog/flower-draw";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
-import { CASCADE, CHANDELIER_H_MM, CHANDELIER_PROFILES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, RECT_STRAND_Z, SPIRAL, type CrystalBead, armSweep, chandelierOf, crystalBeads, empireCrownR, equalGlobes, glassFinishOf, globeRise, profileAt, rectStrandR, rectStrands, ringGlobe, ringPoint, scrollArmsOf, sweptArms } from "@/lib/catalog/chandelier";
+import { CASCADE, CHANDELIER_H_MM, CHANDELIER_PROFILES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, RECT_STRAND_Z, SPIRAL, type ChandelierTier, type CrystalBead, armSweep, chandelierOf, crystalBeads, empireCrownR, equalGlobes, glassFinishOf, globeRise, profileAt, rectStrandR, rectStrands, ringGlobe, ringPoint, scrollArmsOf, sweptArms } from "@/lib/catalog/chandelier";
 import { arrangedTiers, tieredPartOf } from "@/lib/catalog/chandelier-levels";
 import type { Strand } from "@/lib/catalog/stones";
 import { dropPlaces, strandPlaces, strandPlacesBy, type StonePlace } from "@/lib/catalog/strand-layout";
@@ -45,6 +45,7 @@ import { frondSpan } from "./organic";
 import { sweepSpan } from "./sweep";
 import { fractionAtReach } from "./rod-forms";
 import { cageParts, rod, wireOf } from "./cage";
+import { redressed } from "./gems";
 import { buildSamiPendant } from "./sami-pendants";
 import { strungWithin, type StrandLay } from "./stone-parts";
 import { runDrop, runHalfWidth, runLights, runTop, type ClothRun } from "@/lib/studio/ceiling-cloth";
@@ -399,7 +400,9 @@ function chandelierBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "chandelie
     const q = m === p.material ? p : { ...p, material: m };
     return p.piece === "globes" ? q : fittedIn(q, b.material);
   });
-  return { ...b, parts };
+  // …and the stones a recipe hung one by one (./gems.ts).
+  const instanced = b.instanced.map((req) => (isStone(req.parts[0]?.piece) ? redressed(req, look.stone(req.parts[0].piece!)) : req));
+  return { ...b, parts, instanced };
 }
 
 /** A strung stone in its part's finish (`dressed`, look.stone over cut crystal — ruling: the strand's
@@ -593,6 +596,53 @@ function chandelierPicture(ctx: ItemContext, look: ChandelierLook, finishes: Cha
   }
   return b;
 }
+
+/** The most strands round one ring of a dense basket, and the most stones on one of them. */
+const DENSE_ROUND = 52;
+/** A pear basket's crystal with no gap in it: every ring's strands run bead against bead down to the ring
+ *  under it (the lowest sweeping in to the small ring), and the tent up to the crown. A ball where every
+ *  stone hangs; ./gems.ts cuts it. */
+function denseBasket(tiers: readonly ChandelierTier[], R: number, h: number, crownR: number, strands = 0): Part[] {
+  const r = clamp(R * 0.022, 8, 17);
+  const out: Part[] = [];
+  // As many strands as the ring's level says, or shoulder to shoulder.
+  const hang = (piece: PartKey, wide: number, line: (t: number) => [number, number], turn: number, said?: number) => {
+    const n = said || Math.max(12, Math.min(DENSE_ROUND, Math.round((2 * Math.PI * R * wide) / (r * 3))));
+    const pts = Array.from({ length: 41 }, (_, i) => line(i / 40));
+    const at: [number, number][] = [];
+    let left = r;
+    for (let i = 1; i < pts.length; i++) {
+      const [r0, z0] = pts[i - 1];
+      const [r1, z1] = pts[i];
+      const len = Math.hypot((r1 - r0) * R, (z1 - z0) * h);
+      let s = left;
+      for (; s <= len; s += r * 2.12) at.push([r0 + ((r1 - r0) * s) / len, z0 + ((z1 - z0) * s) / len]);
+      left = s - len;
+    }
+    for (let i = 0; i < n; i++)
+      for (const [q, z] of at) {
+        const p = polar(q * R, turn + (i * 360) / n);
+        out.push(tagged(piece, sphere(r, vec3(p.x, p.y, z * h), CRYSTAL, 6)));
+      }
+  };
+  tiers.forEach((t, k) => {
+    const piece: PartKey = `${tierKey(String(k))}.stones`;
+    if (k === 0) hang(piece, t.r, (s) => [EMPIRE.bottomR + (t.r - EMPIRE.bottomR) * (1 - Math.pow(s, 2.6)), t.z - (t.z - EMPIRE.bottomZ) * s], 0, t.strands || strands);
+    else hang(piece, t.r, (s) => [t.r * (1 + 0.05 * Math.sin(Math.PI * s)), t.z - (t.z - tiers[k - 1].z - 0.012) * s], k * 3, t.strands || strands);
+  });
+  const top = tiers[tiers.length - 1];
+  hang(`${tierKey(String(tiers.length - 1))}.stones`, top.r * 0.7, (s) => [crownR + (top.r - crownR) * Math.pow(s, 1.5), EMPIRE.crownZ - (EMPIRE.crownZ - top.z) * s], 2);
+  for (let i = 0; i < 8; i++) {
+    const p = polar(R * EMPIRE.bottomR * 0.8, 45 * i);
+    out.push(...pearOf(p.x, p.y, h * EMPIRE.bottomZ, r * 1.3));
+  }
+  return out;
+}
+/** A recipe's teardrop, hung from `top`: the ball and the cone ./gems.ts reads as one pear. */
+const pearOf = (x: number, y: number, top: number, r: number): Part[] => [
+  tagged("crystal", sphere(r, vec3(x, y, top - r * 1.75), CRYSTAL, 6)),
+  tagged("crystal", { shape: "cylinder", rTop: r * 0.12, rBottom: r * 0.9, h: r * 1.6, at: vec3(x, y, top - r * 1.6), segments: 6, material: CRYSTAL }),
+];
 
 function chandelierRecipe(ctx: ItemContext, look: ChandelierLook, finishes: ChandelierFinishes, lays: StrandLay[], ids: string[]): ItemBuild {
   const R = Math.max(50, Math.min(ctx.widthMm, ctx.depthMm) / 2); // item-symbol.tsx:924
@@ -1143,16 +1193,17 @@ function chandelierRecipe(ctx: ItemContext, look: ChandelierLook, finishes: Chan
         const lr = lampR(Math.min(R * 0.06, ((Math.PI * R * lightR) / t.count) * 0.3));
         for (const a of t.angles) light(polar(R * lightR, a), h * lz, lr);
       });
-      beads();
+      // Shoulder to shoulder, as these pieces are strung; the style's own sparse strands where the designer
+      // strung them (a strand of the crystal's, or of one ring's).
+      if (ctx.lamp?.dense && !ctx.strand && !tierStrands.size) b.parts.push(...denseBasket(tiers, R, h, crownR, ctx.chandelier?.strands));
+      else beads();
       if (ctx.lamp?.dense) {
-        // Tall glittering crystal crown tent & dense faceted basket veil for pear Empire chandeliers
+        // The band round the widest of a pear basket's upper rings.
         const mainT = tiers[tiers.length - 1];
         const mainZ = h * mainT.z;
         const mainR = R * mainT.r;
         const bandH = clamp(h * 0.045, 24, 58);
         b.parts.push(tagged(tierKey(tid(tiers.length - 1)), { shape: "lathe", profile: [{ r: mainR, z: 0 }, { r: mainR, z: bandH }], at: vec3(0, 0, mainZ - bandH * 0.5), segments: 40, material: ring(tiers.length - 1, frame) }));
-        b.parts.push(tagged("crystal", { shape: "lathe", profile: [{ r: mainR * 0.98, z: mainZ }, { r: R * crownR, z: h * EMPIRE.crownZ }], at: vec3(0, 0, 0), segments: 40, relief: { kind: "fluted", count: 48, depthMm: 6 }, material: { colour: "#fff2d8", kind: "crystal", opacity: 0.6 } }));
-        b.parts.push(tagged("crystal", { shape: "lathe", profile: [{ r: R * EMPIRE.bottomR, z: h * EMPIRE.bottomZ }, { r: mainR * 0.85, z: (h * EMPIRE.bottomZ + mainZ) * 0.52 }, { r: mainR * 0.98, z: mainZ }], at: vec3(0, 0, 0), segments: 40, relief: { kind: "cut", count: 44, depthMm: 6 }, material: { colour: "#fff2d8", kind: "crystal", opacity: 0.65 } }));
       }
       if (ctx.lamp?.armStyle === "empire-arms") {
         // Perimeter S-scroll candle arms projecting outward around the main ring (Silver Empire 140/210, Renaissance Gold 18-arm)

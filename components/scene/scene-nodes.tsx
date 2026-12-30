@@ -590,7 +590,9 @@ export function SceneNodes({
     const contact = caches.material.setContact(CONTACT_BY_MOOD[mood]);
     // …and so are petals hung overhead as bright.
     const bounce = caches.material.setBounce(BOUNCE_BY_MOOD[mood]);
-    if (glow || lit || contact || bounce) invalidate();
+    // …and the lamps that crystal and metal show are the mood's (./cut-crystal.ts).
+    const lamps = caches.material.setLamps(mood);
+    if (glow || lit || contact || bounce || lamps) invalidate();
   }, [mood, bodies, caches, invalidate]);
 
   // The bodies register in their own layout effects, which run before this one: a new scene is

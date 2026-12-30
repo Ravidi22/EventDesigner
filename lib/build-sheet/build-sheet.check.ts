@@ -181,13 +181,13 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
   // The 6-arm, 3-tier chandelier: 23 parts with no form — what the base branch (origin/feat/2026-12-08-part-shapes,
   // before the rod pass) derives for the same row, run in a temporary worktree on 2026-12-11.
   const plain3 = buildSheetOf(chand(3));
-  assert(plain3.parts.length === 23, `the 3-tier chandelier has the base branch's 23 parts (${plain3.parts.length})`);
+  assert(plain3.parts.length === 22, `the 3-tier chandelier has the base branch's 23 parts, a teardrop's ball and cone now one pear (${plain3.parts.length})`);
   const s3 = buildSheetOf(chand(3, { arms: { preset: "s" } }));
   const arm3 = s3.parts.filter((q) => q.key.startsWith("arms"));
   assert(arm3.length === 3 && arm3.map((q) => q.qty).sort().join() === "4,5,6", `…and with S arms one rod group per tier (${arm3.map((q) => q.key + "x" + q.qty).join(", ")})`);
-  const garland = (b: typeof plain3) => b.parts.find((q) => q.key === "crystal:3");
+  const garland = (b: typeof plain3) => b.parts.find((q) => q.key === "crystal:2");
   assert(!!garland(plain3) && garland(plain3)!.qty === garland(s3)!.qty && garland(s3)!.qty > 1, `the garland crystals group as before, one part (${garland(s3)?.qty})`);
-  assert(s3.parts.length === 17, `the S-armed chandelier has 17 parts (${s3.parts.length})`);
+  assert(s3.parts.length === 16, `the S-armed chandelier has 16 parts (its drops one pear each) (${s3.parts.length})`);
   // Turned on the plan or mirrored, an arm is the same part.
   const mk = (sign: number, theta: number): Solid[] => {
     const path = [{ x: 0, y: 0, z: 0 }, { x: 60, y: 10 * sign, z: 40 }, { x: 120, y: 0, z: 0 }].map((q) => ({ x: q.x * Math.cos(theta) - q.y * Math.sin(theta), y: q.x * Math.sin(theta) + q.y * Math.cos(theta), z: q.z }));

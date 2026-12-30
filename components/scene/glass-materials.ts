@@ -5,7 +5,8 @@
 //
 // G0 is structure only: the builders tag every glass and bulb part with its kind, and GLASS_KINDS
 // holds each kind's PLANNED values (glass-kinds.md §1.2) — but nothing reads them yet. Every ref, tagged
-// or not, is built exactly as before: the pixels are master's.
+// or not, is built exactly as before. One exception stands outside this file: a clear CRYSTAL vessel is
+// drawn by ./cut-crystal.ts (isCutVessel), before this module is asked.
 import { BackSide, Color, DoubleSide, MeshPhysicalMaterial, type MeshStandardMaterial } from "three";
 import type { GlassKind, MaterialRef } from "@/lib/scene/types";
 import { drawnOpacity, GLASS_OPACITY, SEE_THROUGH, seeThrough } from "./scene-rules";
