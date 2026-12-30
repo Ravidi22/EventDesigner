@@ -36,7 +36,7 @@ import { notify, studioRecipients } from "@/lib/notifications/write";
 import { catalogOf, clientCatalog, designerDocument, eventGeometry, studioContact, variantIdsOf } from "./reads";
 import { clientSceneFor } from "@/lib/scene/reads";
 import type { ClientScene } from "@/lib/scene/client";
-import { broughtWith } from "@/lib/design-document/delta";
+import { withStudioTables } from "./studio-tables";
 import type { ClientError, ClientEvent, ClientEventDetail, ClientRole, ClientSketch, ProposalOutcome, ProposalView } from "./types";
 
 export type { ClientEvent } from "./types";
@@ -293,28 +293,31 @@ function assertContent(value: unknown): asserts value is DesignDocumentContent {
 
 /**
  * What of `sent` a client may keep, carried onto `base`: every table change the delta knows, minus
- * a table of a type that is not one of the studio's own tables and an added table whose dressing
- * or place setting names anything the base drawing does not already use (a client copies a dressed table; they never
- * pick a centrepiece). The merge then copies only the fields of the aspects it applies.
+ * a table of a type that is not one of the studio's own tables and an added table whose place setting
+ * names anything the base drawing does not already use. The merge then copies only the fields of the
+ * aspects it applies, and an added table's dressing off the base drawing itself (added-table.ts).
  */
 function sanitize(base: DesignDocumentContent, raw: DesignDocumentContent, tableVariants: Set<string>): DesignDocumentContent {
   // A `reserve` flag without `unnumbered` names nothing (isReserveTable): it is not carried in.
   const sent = dropStrayReserve(raw);
   const baseVariants = variantIdsOf(base);
-  const okTable = (variantId: string | undefined) => !variantId || tableVariants.has(variantId) || baseVariants.has(variantId);
+  // A type of the studio's, or one a TABLE of the drawing already is (an archived row, a table with no
+  // row) — never the row of some other item of the drawing.
+  const baseTypes = new Set(base.tables.map((t) => t.variantId));
+  const okTable = (variantId: string | undefined) => baseTypes.has(variantId) || (!!variantId && tableVariants.has(variantId));
   let added = 0;
   const accept = diffDocuments(base, sent)
     .filter((c) => {
       if (c.kind === "group") return true;
       if (c.op === "remove") return true;
       if (!okTable(c.after?.variantId)) return false;
+      // No swap leaves a table with no row behind: it would be off the quote.
+      if (c.op === "edit" && c.before?.variantId && !c.after?.variantId) return false;
       if (c.op === "add") {
         if (++added > MAX_ADDED_TABLES) return false;
         // …its place setting too (EVE-132): a client copies a set table, never picks a plate.
         const pieces = Array.isArray(c.after?.setting?.pieces) ? c.after.setting.pieces : [];
-        if (!pieces.every((q) => !!q && typeof q === "object" && baseVariants.has((q as { variantId?: unknown }).variantId as string))) return false;
-        // A flower area over the table is not carried at all (broughtWith), so it refuses nothing here.
-        return broughtWith(base, sent, c.id).every((p) => baseVariants.has(p.variantId));
+        return pieces.every((q) => !!q && typeof q === "object" && baseVariants.has((q as { variantId?: unknown }).variantId as string));
       }
       return true;
     })
@@ -323,18 +326,20 @@ function sanitize(base: DesignDocumentContent, raw: DesignDocumentContent, table
 }
 
 /** Autosave the client's draft. `revision` is the one this device last saw. */
-export async function saveProposal(eventId: string, content: unknown, revision: number): Promise<{ revision: number } | ClientError> {
+export async function saveProposal(eventId: string, sent: unknown, revision: number): Promise<{ revision: number } | ClientError> {
   const { event } = await sharedEvent(eventId);
   if (event.detail.role !== "editor") return { error: "אין לכם הרשאה להציע שינויים בסקיצה הזאת" };
-  assertContent(content);
+  assertContent(sent);
   const open = await openProposal(event.id);
   if (!open) return { error: "ההצעה כבר לא פתוחה", stale: true };
   if (open.status === "submitted") return { error: "השינויים נשלחו למעצב וממתינים לאישור", stale: true };
   if (open.revision !== revision) return { error: "השינויים נשמרו ממכשיר אחר", stale: true };
 
+  const rows = (await catalogOf(event.organizationId)).filter((p) => p.category === "tables");
+  const content = withStudioTables(open.base, sent, rows);
   const tableVariants = new Set(
     // A row with no variants is placed under its own id (defaultVariantId) — both count.
-    (await catalogOf(event.organizationId)).filter((p) => p.category === "tables" && !p.archived).flatMap((p) => [p.id, ...p.variants.map((v) => v.id)]),
+    rows.filter((p) => !p.archived).flatMap((p) => [p.id, ...p.variants.map((v) => v.id)]),
   );
   const [row] = await db()
     .update(sketchProposals)

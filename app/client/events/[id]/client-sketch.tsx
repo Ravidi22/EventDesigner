@@ -270,7 +270,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
   const revert = useCallback(
     (key: string) => {
       if (!proposal) return;
-      act({ type: "loadDocument", content: mergeChanges(doc, doc, proposal.base, { accept: [key] }).doc });
+      act({ type: "loadDocument", content: mergeChanges(doc, doc, proposal.base, { accept: [key], restore: true }).doc });
     },
     [proposal, doc, act],
   );

@@ -2,6 +2,7 @@
 // designer's review panel, so both read the same sentence about the same change.
 import type { DesignDocumentContent, DesignTable } from "@/lib/design-document/types";
 import type { ConflictReason, DocChange, TableAspect } from "@/lib/design-document/delta";
+import { addedTable } from "@/lib/design-document/added-table";
 import { isReserveTable, tableLabel } from "@/lib/design-document/groups";
 
 /** Numbers in a Hebrew line read right-to-left unless isolated: "8 → 10" would print as "10 ← 8". */
@@ -41,6 +42,32 @@ export function describeChange(c: DocChange, base: DesignDocumentContent, propos
   if (c.op === "remove") return { title: tableLabel(base, c.before!), detail: "הוסר", tone: "remove" };
   const words = c.aspects.map((a) => ASPECT_WORD[a](c.before!, c.after!));
   return { title: tableLabel(proposed, c.after!), detail: words.join(" · "), tone: "edit" };
+}
+
+/** Everything an added table brings, one line each, as it will land (EVE-225): its chairs, its place
+ *  setting, what stands on it and what hangs over it, with how many and at what size. */
+export function describeBrought(base: DesignDocumentContent, proposed: DesignDocumentContent, sent: DesignTable, nameOf: (variantId: string) => string | undefined): string[] {
+  const { table, placements } = addedTable(base, proposed, sent);
+  const cm = (s: { widthMm: number; depthMm: number }) => `${iso(`${Math.round(s.widthMm / 10)}×${Math.round(s.depthMm / 10)}`)} ס״מ`;
+  const name = (variantId: string) => nameOf(variantId) ?? "פריט שאינו בקטלוג";
+  const items = new Map<string, number>();
+  for (const p of placements) {
+    const line = name(p.variantId) + (p.sizeMm ? ` ${cm(p.sizeMm)}` : "");
+    items.set(line, (items.get(line) ?? 0) + p.quantity);
+  }
+  return [
+    ...(table.sizeMm ? [`שולחן במידה ${cm(table.sizeMm)}`] : []),
+    ...(table.chairVariantId ? [`כיסאות: ${name(table.chairVariantId)}`] : []),
+    ...(table.setting ? [`עריכת מקום: ${[...new Set(table.setting.pieces.map((q) => name(q.variantId)))].join(", ")}`] : []),
+    ...[...items].map(([line, n]) => (n === 1 ? line : `${line} ${iso(`×${n}`)}`)),
+  ];
+}
+
+/** A change as the designer decides it: an added table says everything that comes with it. */
+export function describeForReview(c: DocChange, base: DesignDocumentContent, proposed: DesignDocumentContent, nameOf: (variantId: string) => string | undefined): ChangeWords {
+  const words = describeChange(c, base, proposed);
+  const brought = c.kind === "table" && c.op === "add" && c.after ? describeBrought(base, proposed, c.after, nameOf) : [];
+  return brought.length ? { ...words, detail: `${words.detail} · יחד איתו: ${brought.join(" · ")}` } : words;
 }
 
 export const CONFLICT_WORD: Record<ConflictReason, string> = {

@@ -1,4 +1,9 @@
 // npm run check:delta — the self-check of ./delta.ts, kept beside it so it never ships in the browser bundle (EVE-54).
+import { withStudioTables } from "@/lib/client-portal/studio-tables";
+import type { Product } from "@/lib/catalog/types";
+import { describeBrought } from "@/lib/proposals/describe";
+import { copySelection, pasteInto } from "@/lib/studio/clipboard";
+import { measureTotals } from "./measure";
 import { broughtWith } from "./delta";
 import type { DesignDocumentContent, DesignGroup, DesignTable, Placement } from "./types";
 import { duplicateNumbers } from "./groups";
@@ -164,15 +169,17 @@ const base = doc([T("a", 1, 0), T("b", 2, 3000), T("c", 3, 6000)], [cloth("ca", 
   assert(forced.doc.tables.filter((t) => t.groupId === "g").every((t) => t.position.y === 1000), "forcing one member forces the block");
 }
 
-// ── a table a client ADDS carries its place setting only as a cleaned one (review, EVE-132) ──
-// The add copies the proposed table whole, so a hand-made POST could put `setting: {}` (every reader
-// reads `t.setting?.pieces.length`) or `{ pieces: 5 }` into the studio's drawing.
+// ── a table a client ADDS carries only a place setting the drawing has (review, EVE-132; EVE-225) ──
+// Every reader reads `t.setting?.pieces.length`, so a malformed one must never land.
 {
   const withSetting = (setting: unknown) => mergeChanges(base, base, doc([...base.tables, T("n", 4, 9000, { setting: setting as DesignTable["setting"] })], base.placements)).doc.tables.find((t) => t.id === "n");
   assert(withSetting({})?.setting === undefined, "an added table's malformed setting ({}) is dropped");
   assert(withSetting({ pieces: 5 })?.setting === undefined, "…and { pieces: 5 } too");
-  const good = withSetting({ pieces: [{ id: "p", variantId: "v-plate", x: 1e9, y: 120, rotationDeg: 0 }, { id: "p", variantId: "v-plate", x: 0, y: 0, rotationDeg: 0 }, { id: "q", variantId: 7 }] })?.setting;
-  assert(good?.pieces.length === 1 && good.pieces[0].x === 1500, "…a sane one is kept CLEANED: numbers held, a bad piece and a repeated id dropped");
+  const piece = { id: "p", variantId: "v-plate", x: 0, y: 120, rotationDeg: 0 };
+  assert(withSetting({ pieces: [piece] })?.setting === undefined, "…and a sound one when no table of the drawing is set");
+  const set = doc([T("a", 1, 0, { setting: { pieces: [piece] } })]);
+  const sent = doc([...set.tables, T("n", 4, 9000, { setting: { pieces: [piece, { ...piece, id: "q" }], fromId: "other" } })]);
+  assert(JSON.stringify(mergeChanges(set, set, sent).doc.tables[1].setting) === JSON.stringify({ pieces: [piece] }), "…a set table's is copied as the studio laid it, not as it was sent");
   assert(withSetting(undefined) !== undefined && withSetting(undefined)?.setting === undefined, "…and a table without one is added without one");
 }
 
@@ -182,7 +189,7 @@ const base = doc([T("a", 1, 0), T("b", 2, 3000), T("c", 3, 6000)], [cloth("ca", 
   const over = (id: string, extra: object): Placement => ({ id, variantId: "v-mix", layer: "ceiling", quantity: 1, over: "n", position: { x: 9000, y: 0 }, rotation: 0, scale: 1, ...extra }) as Placement;
   const square = [{ x: -5000, y: -5000 }, { x: 5000, y: -5000 }, { x: 5000, y: 5000 }, { x: -5000, y: 5000 }];
   const mine = over("mine", { over: "a", outline: square, flowerArea: {} });
-  const from = doc(base.tables, [...base.placements, mine]);
+  const from = doc(base.tables, [...base.placements, mine, over("mine-lamp", { over: "a", variantId: "v-lamp" })]);
   const lamp = over("lamp", { variantId: "v-lamp" });
   const sent = doc([...from.tables, T("n", 4, 9000)], [...from.placements, over("area", { outline: square, flowerArea: { density: "dense" } }), over("bad", { flowerArea: null }), over("bare", { outline: square }), lamp, cloth("cn", "n")]);
   const merged = mergeChanges(from, from, sent).doc;
@@ -190,6 +197,88 @@ const base = doc([T("a", 1, 0), T("b", 2, 3000), T("c", 3, 6000)], [cloth("ca", 
   assert(!merged.placements.some((p) => ["area", "bad", "bare"].includes(p.id)), "…and no flower area, marked, badly marked, or the same row's outline without the mark");
   assert(merged.placements.some((p) => p.id === "mine" && p.flowerArea), "…the designer's own area stays");
   assert(broughtWith(from, sent, "n").map((p) => p.id).sort().join() === "cn,lamp", "…and the portal's filter is handed the same list");
+}
+
+// ── an added table brings only what the client's screen can make: a copy of the studio's own (EVE-225) ──
+{
+  const rugOver = (id: string, over: string, side: number, extra: Partial<Placement> = {}): Placement => ({ id, variantId: "v-rug", layer: "floor", quantity: 1, over, position: { x: 0, y: 0 }, rotation: 0, scale: 1, sizeMm: { widthMm: side, depthMm: side }, outline: [{ x: -side / 2, y: -side / 2 }, { x: side / 2, y: -side / 2 }, { x: side / 2, y: side / 2 }, { x: -side / 2, y: side / 2 }], ...extra });
+  const perM2 = { unitOf: (v: string) => (v === "v-rug" ? ("m2" as const) : ("unit" as const)) };
+  const m2 = (d: DesignDocumentContent) => measureTotals(d, perM2).get("v-rug") ?? 0;
+  const free: Placement = { ...rugOver("rf", "", 2000), over: undefined };
+  const from = doc(base.tables, [...base.placements, free]);
+  const N = T("n", 4, 9000);
+  const sent = doc([...from.tables, N], [...from.placements, cloth("cn", "n"), rugOver("big", "n", 50000)]);
+  const merged = mergeChanges(from, from, sent).doc;
+  assert(m2(merged) === m2(from), "a rug no table of the drawing wears does not come with an added table, and its m² stay the drawing's");
+  assert(merged.placements.some((p) => p.id === "cn"), "…while the cloth of the copied table does");
+
+  // Worn by a table of the drawing, it comes at the studio's size and count, once per copy.
+  const worn = doc(from.tables, [...from.placements, rugOver("ra", "a", 3000)]);
+  const forged = doc([...worn.tables, N], [...worn.placements, { ...cloth("cn", "n"), quantity: 900 }, rugOver("r1", "n", 50000, { quantity: 40, price: 1 } as object), rugOver("r2", "n", 3000), rugOver("r2", "n", 3000)]);
+  const got = mergeChanges(worn, worn, forged).doc.placements.filter((p) => p.tableId === "n" || p.over === "n");
+  assert(got.length === 2 && got.every((p) => p.quantity === 1), "a copy brings each thing once, in the studio's quantity");
+  assert(got.filter((p) => p.variantId === "v-rug").every((p) => p.sizeMm?.widthMm === 3000 && p.outline?.[2].x === 1500 && !("price" in p)), "…at the studio's size and outline, with nothing else the request names");
+}
+{
+  // The screen's own copy ("עוד שולחן כמו זה"), through the clipboard it uses: it arrives whole.
+  const setting = { pieces: [{ id: "p", variantId: "v-plate", x: 0, y: 120, rotationDeg: 0 }], fromId: "set" };
+  const A = T("a", 1, 0, { chairVariantId: "gold", arranged: true, heightMm: 900, blockedSides: [0], style: { fill: "#fff" }, setting });
+  const from = doc(
+    [A, T("b", 2, 3000, { chairVariantId: "silver" })],
+    [
+      { ...cloth("ca", "a"), cloth: { top: { colour: "#eee" } } } as unknown as Placement,
+      { ...cloth("v1", "a"), variantId: "v-vase", position: { x: 200, y: 0 } },
+      { ...cloth("v2", "a"), variantId: "v-vase", position: { x: -200, y: 0 }, quantity: 3 },
+      { id: "h", variantId: "v-lamp", layer: "ceiling", quantity: 1, over: "a", position: { x: 50, y: 0 }, rotation: 10, scale: 1, hangHeightMm: 2600 },
+      { ...cloth("cb", "b"), quantity: 2 },
+    ],
+  );
+  let n = 0;
+  const copyOf = (d: DesignDocumentContent, id: string, dx: number) => {
+    const c = pasteInto(copySelection(d, [{ kind: "table", id }], () => false), { dx, dy: 0, firstNumber: Math.max(...d.tables.map((t) => t.number)) + 1, newId: () => `new-${n++}` });
+    return { c, doc: { ...d, tables: [...d.tables, ...c.tables], placements: [...d.placements, ...c.placements] } };
+  };
+  const plain = (v: unknown) => JSON.stringify(v, (_k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x));
+  const one = copyOf(from, "a", 5000);
+  const kept = mergeChanges(from, from, one.doc).doc;
+  assert(plain(kept.tables) === plain(one.doc.tables) && plain(kept.placements) === plain(one.doc.placements), "a copied table arrives exactly as the client's screen made it: cloth, vases, lamp, chairs, setting");
+  // A copy of the copy, its first one retyped and turned, and the table it was copied from removed.
+  const two = copyOf(one.doc, one.c.tables[0].id, 5000);
+  const later = { ...two.doc, tables: two.doc.tables.filter((t) => t.id !== "a").map((t) => (t.id === one.c.tables[0].id ? (({ blockedSides: _b, ...r }) => (void _b, { ...r, type: "מלבן", variantId: "v-rect", rotation: 90 }))(t) : t)), placements: two.doc.placements.filter((p) => p.tableId !== "a" && p.over !== "a") };
+  const kept2 = mergeChanges(from, from, later).doc;
+  assert(plain(kept2.placements.filter((p) => (p.tableId ?? p.over ?? "").startsWith("new-"))) === plain(later.placements.filter((p) => (p.tableId ?? p.over ?? "").startsWith("new-"))), "…so does a copy of a copy, retyped, with the table they came from taken away");
+  assert(plain(kept2.tables.filter((t) => t.id.startsWith("new-"))) === plain(later.tables.filter((t) => t.id.startsWith("new-"))), "…each table as it was sent");
+  // Undoing a removal on the client's screen restores the studio's table whole.
+  const gone = doc(from.tables.filter((t) => t.id !== "a"), from.placements.filter((p) => p.tableId !== "a" && p.over !== "a"));
+  const undone = mergeChanges(gone, gone, from, { accept: ["table:a"], restore: true }).doc;
+  assert(plain(undone.tables.find((t) => t.id === "a")) === plain(A) && undone.placements.filter((p) => p.tableId === "a" || p.over === "a").length === 4, "undoing a removal brings the studio's table back with everything on it");
+  // Chairs, a setting and a height no table of the drawing has are not the client's to name.
+  const odd = mergeChanges(from, from, doc([...from.tables, T("n", 9, 9000, { chairVariantId: "throne", heightMm: 5, groupId: "g", compositeId: "k", setting: { pieces: Array.from({ length: 40 }, (_, i) => ({ id: `${i}`, variantId: "v-plate", x: 0, y: 0, rotationDeg: 0 })), fromId: "other" } })], from.placements)).doc.tables.find((t) => t.id === "n")!;
+  assert(odd.chairVariantId !== "throne" && odd.heightMm !== 5 && (odd.setting?.pieces.length ?? 0) <= 1 && odd.groupId === undefined && odd.compositeId === undefined, "an added table's chairs, setting and height are the studio's, and it joins no block and no composite");
+}
+
+// ── the review names everything that comes with an added table (EVE-225) ──
+{
+  const from = doc([T("a", 1, 0, { chairVariantId: "gold" })], [cloth("ca", "a"), { id: "h", variantId: "v-rug", layer: "ceiling", quantity: 2, over: "a", position: { x: 0, y: 0 }, rotation: 0, scale: 1, sizeMm: { widthMm: 3000, depthMm: 2000 } }]);
+  const sent = doc([...from.tables, T("n", 2, 5000, { chairVariantId: "gold" })], [...from.placements, cloth("cn", "n"), { ...from.placements[1], id: "hn", over: "n", quantity: 70 }]);
+  const words = describeBrought(from, sent, sent.tables[1], (v) => v);
+  assert(words.length === 3 && words[0].includes("gold") && words[1] === "v-cloth" && words[2].includes("v-rug") && words[2].includes("2") && words[2].includes("300×200") && !words[2].includes("70"), "chairs, cloth and what hangs over it, with the count and size that will land");
+}
+
+// ── a table's own facts are its catalog row's, or the drawing's (EVE-225) ──
+{
+  const row = (id: string, extra: object): Product => ({ id, name: id, category: "tables", layer: "floor", styleTags: [], variants: [], categoryFields: { seats: 10 }, ...extra }) as unknown as Product;
+  const rows = [row("v-round", { name: "עגול 180", dimensions: { diameterMm: 1800 } }), row("v-rect", { name: "מלבן 240", dimensions: { widthMm: 2400, depthMm: 1000 } }), row("v-long", { name: "ארוך", dimensions: { widthMm: 2400, depthMm: 1000 }, resize: { stepMm: 100, width: { minMm: 1200, maxMm: 6000 } } })];
+  const from = doc([T("a", 1, 0, { seats: 80 }), T("b", 2, 3000)]);
+  const clean = (t: DesignTable) => withStudioTables(from, doc([from.tables[0], t]), rows).tables[1];
+  const rect = { type: "מלבן 240", variantId: "v-rect", diameterMm: undefined, widthMm: 2400, depthMm: 1000, seats: 10 };
+  assert(withStudioTables(from, from, rows).tables.every((t, i) => t === from.tables[i]), "a table nobody changed is left as it is");
+  assert(clean(T("b", 2, 3000, rect)).widthMm === 2400 && clean(T("b", 2, 3000, { ...rect, widthMm: 90000, type: "x" })).widthMm === 2400, "a retype has its row's size, whatever was sent");
+  assert(clean(T("n", 3, 0, { ...rect, sizeMm: { widthMm: 9000, depthMm: 9000 } })).sizeMm === undefined, "a table of one size is not stretched");
+  const long = { ...rect, type: "ארוך", variantId: "v-long" };
+  const size = (w: number) => clean(T("n", 3, 0, { ...long, sizeMm: { widthMm: w, depthMm: 1000 } })).sizeMm;
+  assert(size(3600)?.widthMm === 3600 && size(90000)?.widthMm === 6000, "one that stretches keeps a size inside its row's range, and is held to it");
+  assert(clean(T("b", 2, 3000, { seats: 14, seated: 3 })).seats === 14 && clean(T("b", 2, 3000, { seats: 99999 })).seats === 80, "seats are held to what the screen allows, or the most a table of the drawing has");
 }
 
 // ── a reserve table (EVE-175) is the "numbered" aspect: both flags travel together ──
