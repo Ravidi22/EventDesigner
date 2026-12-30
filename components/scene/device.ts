@@ -97,9 +97,11 @@ export function decide(facts: { touch: boolean; cores: number; renderer: () => s
 
 /** One step down from where a watched machine started. Nothing in it compiles a program. It gives up
  *  pixels and a flower area's petals, never `lodScale`: at any less of it the place settings the designer
- *  laid are gone from an ordinary hall's opening view. */
-export function easedProfile(p: DeviceProfile): DeviceProfile {
-  return { ...p, stillShadows: true, maxDpr: p.maxDpr > 1 ? 1 : 0.75, areaScale: p.areaScale * 0.5, watch: false };
+ *  laid are gone from an ordinary hall's opening view.
+ *  The pixels come down from the ratio IN USE, the cap or the screen's own where that is less: at 100 %
+ *  scaling a cap of 1.5 draws at 1, and a step to 1 would change nothing (EVE-228); from 110 % it would change next to nothing. */
+export function easedProfile(p: DeviceProfile, screenRatio = Infinity): DeviceProfile {
+  return { ...p, stillShadows: true, maxDpr: Math.min(p.maxDpr, screenRatio) >= 1.25 ? 1 : 0.75, areaScale: p.areaScale * 0.5, watch: false };
 }
 
 /** A frame slower than this (under 22 a second) is slow. Over a browser's own 30-a-second battery saver. */
@@ -139,7 +141,9 @@ let eased = false;
 export const hasSteppedDown = (): boolean => eased;
 /** What a viewer draws by: its own profile, a step down from it once the page has taken one. Only a watched
  *  one steps: a profile already eased (detectDevice, after the step), or set by hand, stays as it is. */
-export const shownProfile = (own: DeviceProfile, stepped: boolean): DeviceProfile => (stepped && own.watch ? easedProfile(own) : own);
+export const shownProfile = (own: DeviceProfile, stepped: boolean): DeviceProfile => (stepped && own.watch ? easedProfile(own, screenRatio()) : own);
+/** The screen's own pixel ratio: 1 at 100 % scaling. */
+const screenRatio = (): number => (typeof window === "undefined" ? undefined : window.devicePixelRatio) || Infinity;
 export function stepDown(): void {
   eased = true;
   // For support, not for the client: nothing is shown on the page.
