@@ -21,8 +21,26 @@ export function idList(value: unknown, field: string, max = MAX_GUESTS): string[
   return [...new Set(value.map((v) => idOf(v, field)))];
 }
 
+/** What the caller sent, read BEFORE ./write.ts opens its transaction: nothing holds the list's row while a
+ *  long text is looked through. */
+export function checked<T extends object>(read: () => T): T | { error: string } {
+  try {
+    return read();
+  } catch (err) {
+    if (err instanceof Refused) return { error: err.message };
+    throw err;
+  }
+}
+
+/** The longest text any field is read from. Far above what every one of them keeps. */
+export const MAX_RAW = 1000;
+
 /** Every word that is stored goes through here, so no phone or address is, whoever sent it. */
-const line = (value: unknown): string => (typeof value === "string" ? withoutContacts(cleanText(value)).replace(/\s+/g, " ").trim() : "");
+function line(value: unknown): string {
+  if (typeof value !== "string") return "";
+  if (value.length > MAX_RAW) throw new Refused(`הטקסט ארוך מדי (עד ${MAX_RAW} תווים בשדה)`);
+  return withoutContacts(cleanText(value)).replace(/\s+/g, " ").trim();
+}
 
 export function nameOf(value: unknown): string {
   const name = line(value);

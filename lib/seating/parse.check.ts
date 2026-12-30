@@ -1,7 +1,7 @@
 // npm run check:guest-parse — the self-check of ./parse.ts, kept beside it so it never ships in the browser bundle.
 import { cleanText, parseGuestList, parseMeal, type ParsedParty } from "./parse";
 import { dropContacts } from "./contacts";
-import { groupNameOf, importRowsOf, nameOf, noteOf } from "./input";
+import { checked, groupNameOf, importRowsOf, nameOf, noteOf } from "./input";
 import { asksHowMany, foldName } from "./sort";
 
 let n = 0;
@@ -108,6 +108,7 @@ for (const line of ["דני לוי 050-1234567", "דני לוי, 0501234567", "�
 }
 // …however the number is broken up, and wherever it stands (PR #220 review, M1).
 const PHONES = [
+  "050:1234567", "050 | 1234567", "050\\1234567", "050~1234567", "050+1234567", "050,1234567", "050, 123-4567",
   "050 - 1234567", "050\u20131234567", "050\u20111234567", "050\u22121234567", "050/1234567", "050--1234567", "050 1234 567", "50-1234567", "0044 7911 123456", "447911123456",
   "(050) 1234567", "050-12-34-567", "0501-234-567", "1-700-123-456", "050.123.4567", "050 123 45 67", "+972 (0)50-1234567", "03-1234567", "04 12 34 56", "٠٥٠١٢٣٤٥٦٧",
 ];
@@ -124,7 +125,7 @@ eq([one("דני לוי 050-1234567 3"), one("דני לוי 5 050-1234567"), one(
 eq(one("1. 050-1234567 דני לוי"), "דני לוי×1", "…nor the line's own number");
 eq(one("דניdani@gmail.com"), "דני×1", "a name glued to an address stays");
 eq(brief(rows("*דני dani@example.com*\nרון")), ["דני×1", "רון×1"], "a bold line with an address is a guest");
-for (const kept of ["משפחת כהן 12", "נולד 01.06.2027", "2027-06-01", "דירה 14/3", "שולחנות 12-14", "מגיעים 19:30-20:15", "כיתה ח2 1998"]) eq(dropContacts(kept), { text: kept, found: false }, `not a phone: ${kept}`);
+for (const kept of ["משפחת כהן 12", "נולד 01.06.2027", "2027-06-01", "דירה 14/3", "שולחנות 12-14", "מגיעים 19:30-20:15", "כיתה ח2 1998", "09:30-10:15", "גילאים 10 12 14 16 18", "2027 2028 2029", "3, 5, 7", "שולחנות 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9", "2+1"]) eq(dropContacts(kept), { text: kept, found: false }, `not a phone: ${kept}`);
 eq(dropContacts("אמא (050-1234567, אחות)").text, "אמא (אחות)", "brackets stay whole");
 eq(brief(rows("דני כהן\t050-1234567\nרותי לוי\tאין\nגיא בר\tאין\nטל\tאין")), ["דני כהן×1", "רותי לוי×1", "גיא בר×1", "טל×1"], "a phone column that is mostly אין");
 eq(rows("דני כהן\t050-1234567\nרותי לוי\tאין\nגיא בר\tאין").map((p) => [p.group, p.note]), [[null, ""], [null, ""], [null, ""]], "…is no category and no note");
@@ -138,6 +139,28 @@ eq(/\d{5}/.test(JSON.stringify(parseGuestList("050-1234567\n0501234567 (40)"))),
   const r = rows("חברים:\nדני 3\nרותי ומשה\nרון");
   eq(r.map((p) => [!!p.counted, !!p.placed]), [[true, false], [false, false], [false, false]], "what the line itself says, apart from what was worked out or stands above it");
   eq(rows("שם\tקבוצה\tכמות\nדני\tצבא\t2\nרון\t\t").map((p) => [!!p.counted, !!p.placed]), [[true, true], [false, false]], "…in a table too");
+}
+
+// ── time: it runs on what a stranger sends, so a long text costs its length and no more ──
+{
+  const ms = (work: () => unknown) => {
+    const from = performance.now();
+    work();
+    return performance.now() - from;
+  };
+  // Seconds each when the time grew with the square (PR #220 review, R1); milliseconds now. The room is for CI.
+  const LIMIT_MS = 4000;
+  for (const unit of ["a", "א", ".", "-", " ", "1", "9", "0 ", "050-", "(", "a@", "a.", "+", "|", ",", '"', '"",', '"a,', "דני ", "א,", "א 0,", "050-1234567 ", "1/1/2027 ", "טל ", "*", "ו"]) {
+    for (const end of ["", "x"]) {
+      const text = unit.repeat(Math.ceil(100_000 / unit.length)) + end;
+      eq(ms(() => dropContacts(text)) < LIMIT_MS, true, `100,000 characters of ${JSON.stringify(unit)} are searched quickly`);
+      eq(ms(() => parseGuestList(text)) < LIMIT_MS, true, `…and read as a list`);
+      eq(ms(() => parseGuestList(`שם\tכמות\n${text}\t2`)) < LIMIT_MS, true, `…and as a table`);
+    }
+  }
+  eq(checked(() => ({ name: nameOf("א".repeat(1001)) })), { error: "הטקסט ארוך מדי (עד 1000 תווים בשדה)" }, "a field past its length is refused unread");
+  eq(parseGuestList(`דני\n${"א".repeat(6000)}\nרון`).skipped.map((l) => l.line), [2], "a line past its length is said, and the rest is read");
+  eq(rows(Array.from({ length: 400 }, (_, i) => `אורח${"אבגדהוזחטי"[i % 10]}`).join(", ")).length, 400, "a whole list on one line is read");
 }
 
 // ── names ──
