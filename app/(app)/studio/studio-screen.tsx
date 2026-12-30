@@ -152,7 +152,7 @@ import { areaSizeWords } from "@/lib/studio/flower-area";
 import { FLOWER_AREAS_OPEN, type FlowerDensity } from "@/lib/design-document/flower-area";
 import { areaPanelOf } from "./area-panel";
 import { AreaDrawBar, AreaMixBar } from "./area-draw-bar";
-import { mixForNewArea, newArea, type AreaSurface } from "@/lib/studio/flower-area-tool";
+import { closedShape, fillWaiting, mixForNewArea, type AreaSurface } from "@/lib/studio/flower-area-tool";
 import { newPrint } from "@/lib/studio/rug-print";
 import { pictureAspect } from "@/lib/files/picture-aspect";
 import { featureFootprint, type StructureFeature } from "@/lib/venues/structure";
@@ -1049,8 +1049,8 @@ export function StudioScreen({
 
     // An area mix is an amount per m², not a thing to put down: letting one go takes up the area tool.
     if (isAreaMix(product)) {
-      startAreaTool(product.id);
       showHint(`״${product.name}״ ממלא אזור - ציירו את האזור על התוכנית`);
+      startAreaTool(product.id);
       return false;
     }
 
@@ -4371,6 +4371,33 @@ export function StudioScreen({
   }
   const areaMix = areaTool ? mixForNewArea(catalog, doc.placements, areaTool.productId) : null;
   const areaGhost = useMemo(() => (areaDraft ? shapeRing(areaDraft.shape) : null), [areaDraft]);
+  // A drawn shape that waits for its mix is not in the drawing yet, so no save keeps it. A closing tab asks;
+  // a link out of the studio stops once and says what would be lost, and the next click on one leaves.
+  const warnedOf = useRef<typeof areaDraft>(null);
+  useEffect(() => {
+    if (!areaDraft) return;
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || a.target === "_blank" || a.pathname === window.location.pathname || e.metaKey || e.ctrlKey || e.shiftKey || warnedOf.current === areaDraft) return;
+      warnedOf.current = areaDraft;
+      e.preventDefault();
+      e.stopPropagation();
+      // Longer than a hint's own time: it is read before the second click.
+      setHint("האזור שציירתם עוד לא מולא במיקס ויימחק ביציאה. לחיצה נוספת יוצאת בלעדיו");
+      clearTimeout(hintTimer.current);
+      hintTimer.current = setTimeout(() => setHint(null), 6000);
+    };
+    const onUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("click", onClick, true);
+    window.addEventListener("beforeunload", onUnload);
+    return () => {
+      window.removeEventListener("click", onClick, true);
+      window.removeEventListener("beforeunload", onUnload);
+    };
+  }, [areaDraft]);
   // Escape lets go of a drawn shape that has no mix (the pen's own Escape is the canvas').
   useEffect(() => {
     if (!areaDraft) return;
@@ -7829,6 +7856,11 @@ export function StudioScreen({
   /** The flower area tool taken up, with `mixId` when a mix was picked for it. It opens on the plane being
    *  worked in, else the one the mix is filed on. */
   function startAreaTool(mixId?: string) {
+    // Not offered for now (FLOWER_AREAS_OPEN): the areas and mixes there are stay as they are.
+    if (!FLOWER_AREAS_OPEN) {
+      showHint("ציור של אזורי פרחים חדשים לא זמין כרגע");
+      return;
+    }
     // Crew draws with the studio's mixes and makes none: said before a shape is drawn for nothing.
     if (!canCatalog && !mixForNewArea(catalog, doc.placements, mixId)) {
       showHint("אין בקטלוג מיקס לאזור פרחים - בעלי העסק או המעצבים יכולים להוסיף אותו");
@@ -7857,12 +7889,14 @@ export function StudioScreen({
     if (!areaTool) return;
     const shape = penShape(polygon, smooth);
     setAreaTool(null);
-    if (areaMix) placeArea(shape, areaTool.surface, areaMix.variantId);
-    else setAreaDraft({ shape, surface: areaTool.surface });
+    const made = closedShape(uid(), areaTool.surface, shape, areaMix);
+    if ("area" in made) placeArea(made.area);
+    else setAreaDraft(made.waiting);
   }
-  function placeArea(shape: FlowerAreaShape, surface: AreaSurface, variantId: string) {
-    const id = uid();
-    act({ type: "addPlacement", placement: newArea(id, variantId, surface, shape) });
+  function placeArea(area: Placement) {
+    const id = area.id;
+    const surface = area.layer;
+    act({ type: "addPlacement", placement: area });
     landNew([{ kind: "placement", id }]);
     setAreaDraft(null);
     setSelected([{ kind: "placement", id }]);
@@ -7892,8 +7926,9 @@ export function StudioScreen({
     // The first mix, made for a shape already drawn (EVE-211): it fills it at once. A row saved as
     // anything else leaves the shape waiting.
     if (areaDraft) {
-      if (isAreaMix(p)) placeArea(areaDraft.shape, areaDraft.surface, defaultVariantId(p));
-      hint(isAreaMix(p) ? `״${p.name}״ נשמר בקטלוג ומילא את האזור` : `${p.name} נוסף לקטלוג, אבל הוא לא מיקס לאזור פרחים`);
+      const area = fillWaiting(uid(), areaDraft, p);
+      if (area) placeArea(area);
+      hint(area ? `״${p.name}״ נשמר בקטלוג ומילא את האזור` : `${p.name} נוסף לקטלוג, אבל הוא לא מיקס לאזור פרחים`);
       return answer;
     }
     // A set made from a table's "סט חדש" (EVE-147): that table — its block — wears it at once.
