@@ -10,7 +10,8 @@ import { procurementReport } from "@/lib/suppliers/procurement";
 import { ownMeasureWords } from "./placed-size";
 import { switchesMix } from "@/lib/catalog/area-mix";
 import { canBeAislePiece } from "@/lib/catalog/aisle";
-import { AREA_MAX_MM, AREA_MAX_POINTS, cleanFlowerArea, cleanFlowerAreas as cleanAreas, densityOf, DENSITY_FACTOR, FLOWER_AREAS_OPEN, isAreaMix, withAreaMix as asMix } from "./flower-area";
+import { AREA_MAX_MM, AREA_MAX_POINTS, areaCrosses, areaTooSmall, cleanFlowerArea, cleanFlowerAreas as cleanAreas, densityOf, DENSITY_FACTOR, FLOWER_AREAS_OPEN, isAreaMix, withAreaMix as asMix } from "./flower-area";
+import { apply, type Action } from "./actions";
 import { partsKey } from "./composites";
 import { measureTotals, stemAmounts } from "./measure";
 import type { DesignDocumentContent, Placement } from "./types";
@@ -56,7 +57,7 @@ assert(withAreaMix(plain) === plain && withAreaMix(row("y", { priceUnit: "m", ap
 const filed = { ...mix, category: "arches" };
 assert(switchesMix(plain, mix) && switchesMix(mix, plain) && switchesMix(mix, filed) && switchesMix({ ...mix, appearance: null }, mix), "marked, unmarked or filed elsewhere, a mix has switched");
 assert(!switchesMix(mix, { ...mix, name: "x" } as Product) && !switchesMix(plain, { ...plain, category: "arches" }), "…and any other save has not");
-assert(/if \(existing && switchesMix\(existing, row\)\) \{[^]{0,400}isPlacedIn\([^]{0,120}AREA_MIX_PLACED_REFUSAL/.test(readFileSync("lib/catalog/product-write.ts", "utf8")), "…the save compares the STORED row, and refuses one in use");
+assert(/transaction\([^]*\.for\("update"\);\s*if \(stored && switchesMix\(stored, row\)\) \{[^]{0,400}isPlacedIn\([^]{0,90}, tx\)\) throw new AreaMixPlaced/.test(readFileSync("lib/catalog/product-write.ts", "utf8")), "…the save compares the STORED row, held inside its own transaction, and refuses one in use");
 
 // ── the placement ──
 assert(same(cleanFlowerArea({ density: "dense" }), { density: "dense" }) && same(cleanFlowerArea({ density: "light", x: 1 }), { density: "light" }), "a known density is kept, nothing else");
@@ -82,6 +83,47 @@ assert(same(dirty.placements.map((p) => p.flowerArea), [{}, undefined, { density
 const sized = (w: number, d: number): Partial<Placement> => ({ sizeMm: { widthMm: w, depthMm: d }, outline: [{ x: -w / 2, y: -d / 2 }, { x: w / 2, y: -d / 2 }, { x: w / 2, y: d / 2 }, { x: -w / 2, y: d / 2 }] });
 const kept = (patch: Partial<Placement>) => "flowerArea" in cleanFlowerAreas(docOf(area("a", { density: "dense" }, patch))).placements[0];
 assert(kept(sized(400, 250)) && !kept(sized(390, 250)) && !kept(sized(20, 20)) && !kept(sized(4000, 0)) && !kept({ outline: undefined }) && !kept({ outline: [{ x: 0, y: 0 }, { x: NaN, y: 0 }, { x: 0, y: 9 }] }), "an area under 0.1 m², or with no shape at all, is let go of; 0.1 m² is one");
+{
+  // A figure eight measures 1.5 m² by its corners and has flowers on more: refused, its shape kept.
+  const eight = { sizeMm: undefined, outline: [{ x: -1500, y: -1000 }, { x: 1500, y: 1000 }, { x: 1500, y: -1000 }, { x: -1500, y: 1500 }] };
+  const crossed = cleanFlowerAreas(docOf(area("a", {}, eight))).placements[0];
+  assert(areaCrosses(area("a", {}, eight)) && !areaTooSmall(area("a", {}, eight)) && !("flowerArea" in crossed) && same(crossed.outline, eight.outline), "an outline that crosses itself is no area, and is kept as it was drawn");
+  // Through a corner, not between two: 3 m² by its corners, flowers on 5.
+  const at = (...q: [number, number][]) => ({ sizeMm: undefined, outline: q.map(([x, y]) => ({ x: x * 1000, y: y * 1000 })) });
+  assert(!kept(at([-2, -2], [0, 0], [1, 1], [1, -1], [0, 0], [-2, 2])), "…nor one that crosses exactly at a corner it comes back to");
+  assert(!kept(at([-2, -2], [1, 1], [1, -1], [0, 0], [-2, 2])), "…or at a corner lying on another side");
+  assert(!kept(at([0, 0], [4, 0], [4, 4], [0, 4], [0, 0], [2, 1], [2, 2], [1, 2])), "…or that goes round one part twice");
+  assert(kept(at([0, 0], [4, 0], [4, 4], [2, 4], [2, 3], [3, 3], [3, 1], [1, 1], [1, 3], [2, 3], [2, 4], [0, 4])), "a ring, in along a line and out along it, fills what it bills");
+  assert(kept(at([-2, -2], [0, 0], [2, -2], [2, 2], [0, 0], [-2, 2])), "…and so do two halves that meet at a point");
+  const square = sized(2000, 2000);
+  const loop = { ...square, sizeMm: undefined, edgeCurves: [{ c1: { x: 0, y: 3500 }, c2: { x: 0, y: 3500 } }, null, null, null] };
+  assert(kept(square) && !kept(loop), "…a curve that crosses the far side too");
+}
+{
+  // Two points meant to be one are a rounding error apart, and which side they fall on is chance: an
+  // honest outline was refused in 118 and 87 of these 300 (2026-12-30).
+  const turned = (q: readonly [number, number][], i: number, round: boolean) => {
+    const [c, s] = [Math.cos(i * 0.7131), Math.sin(i * 0.7131)];
+    const to = (v: number) => (round ? Math.round(v) : v);
+    return q.map(([x, y]) => ({ x: to((x * c - y * s) * 1000), y: to((x * s + y * c) * 1000) }));
+  };
+  const each = (n: number, ok: (i: number) => boolean) => Array.from({ length: n }, (_, i) => i).filter(ok).length;
+  const crosses = (outline: { x: number; y: number }[], patch: Partial<Placement> = {}) => areaCrosses(area("a", {}, { sizeMm: undefined, outline, ...patch }));
+  const touching: [number, number][] = [[0, 0], [4, 1.3], [4, 4], [2, 0.65], [0, 3]];
+  assert(each(300, (i) => crosses(turned(touching, i, i % 2 === 0))) === 0, "a corner laid on the middle of a slanted side touches it, whichever way the shape is turned");
+  const closed = (i: number) => {
+    const ring = turned([[0, 0], [4, 0.4], [4.4, 3], [0.6, 3.3]], i, false);
+    return [...ring, { x: ring[0].x + Math.sin(i * 3.1) * 0.4, y: ring[0].y + Math.cos(i * 1.7) * 0.4 }];
+  };
+  assert(each(300, (i) => crosses(closed(i))) === 0, "…and so does a ring whose last point is its first, but for a rounding error");
+  const over: [number, number][] = [[0, 0], [4, 1.3], [4, 4], [2, 0.62], [0, 3]];
+  assert(each(300, (i) => crosses(turned(over, i, i % 2 === 0))) === 300, "3 cm past the side is a crossing, whichever way it is turned");
+  // Stretched, the answer is the drawing's: a save after a stretch would otherwise drop the mark unasked.
+  const flips = each(300, (i) => [0.3, 0.9, 1.7, 6].some((k) => crosses(turned(touching, i, true), { sizeMm: { widthMm: 5000 * k, depthMm: 5000 / k } }) || !crosses(turned(over, i, true), { sizeMm: { widthMm: 5000 * k, depthMm: 5000 / k } })));
+  assert(flips === 0, "a stretch never changes whether it crosses");
+  const small = turned([[0, 0], [0.4, 0], [0.4, 0.4], [0.2, -0.004], [0, 0.4]], 3, false);
+  assert(crosses(small), "a small shape is allowed less");
+}
 assert(cleanFlowerAreas({} as DesignDocumentContent) !== null && cleanFlowerAreas({ ...old, placements: [null as never] }).placements[0] === null, "…and a document that is not one does not throw here");
 
 {
@@ -233,9 +275,34 @@ assert(FLOWER_AREAS_OPEN === false, "no mix is offered before the studio can dra
     // What writes the mark on a row, or on a placement: the drawer's one switch, behind the constant.
     if (/\barea: true|flowerArea:/.test(text)) offers.push(f.replaceAll("\\", "/"));
   }
-  assert(same(offers, ["app/(app)/catalog/product-drawer.tsx"]), `the drawer alone makes a mix; no other screen and no AI tool does (${offers.join(", ")})`);
+  // The AI's three tools are behind it too (./tools.ts toolsFor, check:mcp-tools); event-view only reads.
+  assert(same(offers, ["app/(app)/catalog/product-drawer.tsx", "lib/mcp/event-view.ts", "lib/mcp/mix-input.ts", "lib/mcp/tools-areas.ts"]), `the drawer and the AI's own tools make a mix or an area; no other screen does (${offers.join(", ")})`);
   const drawer = readFileSync(offers[0], "utf8");
   assert((drawer.match(/setAreaMix\(/g) ?? []).length === 1 && /\{FLOWER_AREAS_OPEN && [^\n]*\n(?:[^\n]*\n){0,2}[^\n]*setAreaMix\(/.test(drawer), "…from one switch, shown only when the constant is on");
+}
+
+// ── what its panel and the AI's tools change (step 6) ──
+{
+  const at = docOf(area("a", { density: "dense" }, { heightMm: 600, hangHeightMm: 2500 }));
+  const act = (d: DesignDocumentContent, action: Action) => apply(d, action).placements[0];
+  const light = act(at, { type: "setPlacementDensity", id: "a", density: "light" });
+  assert(same(light.flowerArea, { density: "light" }) && same(act(at, { type: "setPlacementDensity", id: "a", density: "regular" }).flowerArea, {}), "a density is set, and רגיל is none");
+  assert(apply(at, { type: "setPlacementDensity", id: "a", density: "dense" }) === at && apply(old, { type: "setPlacementDensity", id: old.placements[0].id, density: "dense" }) === old, "…the same one again, or one on an ordinary item, changes nothing");
+  assert(apply(at, { type: "setPlacementDensity", id: "a", density: "huge" as never }).placements[0].flowerArea?.density !== ("huge" as never), "…and one that is none is never stored");
+  assert(apply(at, { type: "setPlacementScale", id: "a", scale: 2 }) === at, "an area takes no drawing scale: it would look bigger and be billed the same");
+  const swapped = act(at, { type: "setPlacementVariant", id: "a", variantId: "other" });
+  assert(swapped.variantId === "other" && same([swapped.outline, swapped.heightMm, swapped.hangHeightMm, swapped.flowerArea], [at.placements[0].outline, 600, 2500, { density: "dense" }]), "another mix keeps its shape, height, hang height and density");
+  const square = [[0, 0], [3000, 0], [3000, 3000], [0, 3000]].map(([x, y]) => ({ x, y }));
+  const redrawn = act(at, { type: "setPlacementOutline", id: "a", shape: { outline: square }, position: { x: 0, y: 0 }, rotation: 0 });
+  assert(redrawn.outline!.length === 4 && same([redrawn.heightMm, redrawn.hangHeightMm, redrawn.flowerArea], [600, 2500, { density: "dense" }]), "drawn again, it keeps them too");
+  const eight = [[0, 0], [3000, 3000], [3000, 0], [0, 3500]].map(([x, y]) => ({ x, y }));
+  const tiny = square.map((q) => ({ x: q.x / 20, y: q.y / 20 }));
+  for (const [what, shape] of [["none", null], ["one with a hole", { outline: square, holes: [tiny] }], ["one that crosses itself", { outline: eight }], ["one too small", { outline: tiny }]] as const)
+    assert(apply(at, { type: "setPlacementOutline", id: "a", shape: shape as never, position: { x: 0, y: 0 }, rotation: 0 }) === at, `an outline that would lose the mark, ${what}, leaves the area as it was`);
+  assert(apply(at, { type: "resizePlacement", id: "a", sizeMm: { widthMm: 100, depthMm: 100 } }).placements[0] === at.placements[0], "…and so does a stretch to nothing");
+  assert(apply(at, { type: "resizePlacement", id: "a", sizeMm: { widthMm: 210000, depthMm: 3000 }, position: { x: 90000, y: 0 } }).placements[0] === at.placements[0], "…or past 200 m, which the save would drop: neither its size nor its place changes");
+  const wider = act(at, { type: "resizePlacement", id: "a", sizeMm: { widthMm: 4000, depthMm: 3000 }, position: { x: 500, y: 0 } });
+  assert(wider.sizeMm?.widthMm === 4000 && wider.position.x === 500, "one that is taken lands where its other side stays");
 }
 
 // ── the sealed, the archived, the deleted ──

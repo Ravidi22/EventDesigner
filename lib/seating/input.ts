@@ -39,8 +39,12 @@ export const MAX_RAW = 1000;
 function line(value: unknown): string {
   if (typeof value !== "string") return "";
   if (value.length > MAX_RAW) throw new Refused(`הטקסט ארוך מדי (עד ${MAX_RAW} תווים בשדה)`);
-  return withoutContacts(cleanText(value)).replace(/\s+/g, " ").trim();
+  return withoutContacts(cleanText(value.toWellFormed())).replace(/\s+/g, " ").trim();
 }
+
+/** Cut to `max`. A cut can fall inside an emoji or a rare letter, and half a character is one Postgres
+ *  refuses inside JSON: the whole import would fail with it. */
+const cut = (text: string, max: number): string => text.slice(0, max).toWellFormed();
 
 export function nameOf(value: unknown): string {
   const name = line(value);
@@ -82,7 +86,7 @@ export function sideOf(value: unknown): SideNo | null {
 /** The two sides' names; a trailing unnamed one is dropped. */
 export function sideLabelsOf(value: unknown): string[] {
   if (!Array.isArray(value) || value.length > 2) throw new Error("labels must be at most two names");
-  const labels = value.map((v) => line(v).slice(0, MAX_SIDE_NAME));
+  const labels = value.map((v) => cut(line(v), MAX_SIDE_NAME));
   while (labels.length && !labels[labels.length - 1]) labels.pop();
   if (labels.length === 2 && labels[0] === labels[1]) throw new Refused("שני הצדדים צריכים שמות שונים");
   return labels;
@@ -117,10 +121,10 @@ export function importRowsOf(value: unknown): ImportRow[] {
       ...(r.id === undefined ? {} : { id: idOf(r.id, "id") }),
       name: nameOf(r.name),
       count: update && r.count === null ? null : countOf(r.count),
-      group: line(r.group).slice(0, MAX_GROUP_NAME) || null,
-      side: line(r.side).slice(0, MAX_SIDE_NAME) || null,
+      group: cut(line(r.group), MAX_GROUP_NAME) || null,
+      side: cut(line(r.side), MAX_SIDE_NAME) || null,
       meal: mealOf(r.meal),
-      note: line(r.note).slice(0, MAX_NOTE),
+      note: cut(line(r.note), MAX_NOTE),
       update,
       ...(r.again === true ? { again: true as const } : {}),
     };

@@ -80,6 +80,9 @@ import { IconButton } from "@/components/icon-button";
 import { ShieldAlert } from "lucide-react";
 import { lengthSnapper, type LengthSnap, type MissingPiece } from "@/lib/studio/stage-fill";
 import { clipToWalls, crossesWalls, wallAt, wallPolylines } from "@/lib/studio/wall-clip";
+import { AreaSideGrips } from "./area-side-grips";
+import { AREA_MAX_WORDS, areaShapeProblem, penShape } from "@/lib/studio/flower-area-shape";
+import { AREA_MAX_POINTS, AREA_MIN_WORDS } from "@/lib/design-document/flower-area";
 import { boundsOf, deckBox, snapDeck } from "@/lib/studio/deck-move";
 import { sameDeckRef, type DeckRef } from "./stage-fill-panel";
 import type { StageDeck, StageHole } from "@/lib/design-document/stage";
@@ -129,11 +132,14 @@ import { namedRoomTargets } from "@/lib/venues/join-targets";
 import { ShowJoin } from "@/components/join-marker";
 
 /** What the area pen draws, as its messages name it. */
-export type AreaSubject = "stage" | "rug";
+export type AreaSubject = "stage" | "rug" | "area";
 const AREA_WORDS: Record<AreaSubject, { the: string; she: string; around: string }> = {
   stage: { the: "הבמה", she: "ת", around: "לבמה" },
   rug: { the: "השטיח", she: "", around: "לשטיח" },
+  area: { the: "אזור הפרחים", she: "", around: "לאזור הפרחים" },
 };
+const AREA_TOO_SMALL = `האזור קטן מדי לפרחים: צריך לפחות ${AREA_MIN_WORDS}.`;
+const AREA_TOO_BIG = `האזור גדול מדי: אזור פרחים אחד הוא עד ${AREA_MAX_WORDS} לכל כיוון, ועד ${AREA_MAX_POINTS} פינות.`;
 /** Where the corners tool's next click lands, and the join point it lands on (lib/studio/joins.ts,
  *  EVE-66, EVE-155) — with the drawing's start as a ref on that same room when it lands on the room
  *  the drawing started on. */
@@ -434,6 +440,7 @@ export function CanvasStage({
   onAreaRefused,
   stageJoin,
   drawWhat = "stage",
+  drawPlane = "floor",
   areaRefDeg,
   areaPreview,
   onDeckPick,
@@ -445,6 +452,7 @@ export function CanvasStage({
   stageRailings,
   onStageOutline,
   placeGhost,
+  areaGhost,
   onPlaceStage,
   armed,
   armedSize,
@@ -590,6 +598,8 @@ export function CanvasStage({
   /** What the area pen is drawing — a stage (the fill, a level) or a rug's free shape (EVE-127) — for
    *  the words of its refusals. Absent = a stage. */
   drawWhat?: AreaSubject;
+  /** The plane the area pen works in: a ceiling flower area is drawn with the ceiling lit. */
+  drawPlane?: Placement["layer"];
   /** The angle the area tool squares its sides to — a level is square to its stage. Absent = square
    *  to the wall nearest the first corner (a stage along an angled wall is square to THAT wall). */
   areaRefDeg?: number;
@@ -628,6 +638,8 @@ export function CanvasStage({
   onStageOutline?: (id: string, stage: StageBuild, position: Point) => void;
   /** Placing a saved stage: its outline (in its own frame) follows the pointer; a click puts it down. */
   placeGhost?: Point[] | null;
+  /** A drawn flower area waiting for its first mix (EVE-211): its outline in the room, a picture only. */
+  areaGhost?: Point[] | null;
   /** The catalog item armed on the rail (click-to-place): it follows the pointer, at true scale,
    *  and every click on the plan puts one down where it shows. */
   armed?: Product | null;
@@ -721,7 +733,7 @@ export function CanvasStage({
    *  all the way. Its real place is settled when it lands (the host's autoStack). State rather than
    *  the ref below, because the paint order is read during render. */
   const [lifted, setLifted] = useState<string[]>([]);
-  const autoPlane: Plane | null = gesturePlane ?? (armed ? armed.layer : drawArea || stairPick || placeGhost ? "floor" : null);
+  const autoPlane: Plane | null = gesturePlane ?? (armed ? armed.layer : drawArea ? drawPlane : stairPick || placeGhost ? "floor" : null);
   const relevant = (p: Plane): readonly Plane[] => (p === "ceiling" ? ["ceiling"] : p === "table" ? ["tables", "table"] : ["tables", "floor"]);
   const livePlanes = activeLayer !== null ? [activeLayer] : autoPlane ? relevant(autoPlane) : null;
   /** Is this plane accepting the pointer? With nothing chosen and no gesture under way every
@@ -1170,7 +1182,17 @@ export function CanvasStage({
       const { outline: clean, smooth } = tidyOutline(along ? roundAll(along.outline) : squareUp(pts), along?.smooth);
       if (clean.length < 3) return;
       // The same two tests closeFor puts to a close along the walls before it offers one (areaRefusal).
-      const refused = areaRefusal(clean, walls);
+      // A flower area asks its own: one that only touches itself is fine (a garden round a dance floor),
+      // and one too small is not. Here alone, once: it is too slow to ask as the pointer moves.
+      const refused = drawWhat === "area" ? areaShapeProblem(penShape(clean, smooth), walls) : areaRefusal(clean, walls);
+      if (refused === "small") {
+        onAreaRefused?.(`${AREA_TOO_SMALL} Backspace מחזיר את הפינה האחרונה`);
+        return;
+      }
+      if (refused === "big") {
+        onAreaRefused?.(`${AREA_TOO_BIG} Backspace מחזיר את הפינה האחרונה`);
+        return;
+      }
       if (refused === "crossed") {
         onAreaRefused?.(`הקווים חוצים זה את זה - סמנו את הפינות לפי הסדר, מסביב ${AREA_WORDS[drawWhat].around}`);
         return;
@@ -1402,7 +1424,12 @@ export function CanvasStage({
     const finishing = areaShape === "half" ? areaPts.length === 2 : areaPts.length === 1;
     if (finishing) {
       if (!r.shape) return;
-      if (walls.length && crossesWalls(r.shape.outline, walls)) {
+      const refused = drawWhat === "area" ? areaShapeProblem(penShape(r.shape.outline, r.shape.smooth), walls) : walls.length && crossesWalls(r.shape.outline, walls) ? "wall" : null;
+      if (refused === "small" || refused === "big") {
+        onAreaRefused?.(refused === "small" ? AREA_TOO_SMALL : AREA_TOO_BIG);
+        return;
+      }
+      if (refused) {
         onAreaRefused?.(`${AREA_WORDS[drawWhat].the} עובר${AREA_WORDS[drawWhat].she} דרך קיר - הקיר צריך להישאר מחוץ ${AREA_WORDS[drawWhat].around}`);
         return;
       }
@@ -1603,6 +1630,13 @@ export function CanvasStage({
       const clamp = (s: { widthMm: number; depthMm: number }, magnetMm = 0) => ({ widthMm: snap(s.widthMm, magnetMm), depthMm: snap(s.depthMm, magnetMm) });
       return { ref, axes: { width: true, depth: true, uniform: false }, clamp, centre: p.position, rotation: p.rotation || 0, size, outset: stageGripOutset(p.stage, size) };
     }
+    // A flower area is any size, in whole centimetres; its outline stretches with its box.
+    if (p && flowerAreaIn(p)) {
+      const whole = (mm: number) => Math.max(100, Math.round(mm / 10) * 10);
+      const box = footprintBounds(placementFootprint(p));
+      // By its box's corners, as a rug: the middle of a side is where it bends (./area-side-grips.tsx).
+      return { ref, axes: { width: true, depth: true, uniform: false, corners: true }, clamp: (s: { widthMm: number; depthMm: number }) => ({ widthMm: whole(s.widthMm), depthMm: whole(s.depthMm) }), centre: p.position, rotation: p.rotation || 0, size: p.sizeMm ?? { widthMm: box.w, depthMm: box.h } };
+    }
     const r = p ? resolve(p.variantId) : undefined;
     // Not a stretch item (a carpet has corners of its own), nothing on a table, nothing on a wall —
     // and not a block of chairs, whose size is its rows (its bar's "שורות").
@@ -1614,6 +1648,12 @@ export function CanvasStage({
     return { ref, axes, clamp, centre: p.position, rotation: p.rotation || 0, size: p.sizeMm ?? catalogBox(product) };
   }, [selection, doc]);
 
+  /** The one selected flower area, whose sides bend: not a locked one, nor while its outline is drawn again. */
+  const bendingArea = useMemo(() => {
+    if (drawArea || selection.length !== 1 || selection[0].kind !== "placement") return null;
+    const p = doc.placements.find((x) => x.id === selection[0].id);
+    return p && !p.locked && flowerAreaIn(p) ? p : null;
+  }, [drawArea, selection, doc.placements]);
   /** The one selected stage, for its edge items' grips and its bare stretches. */
   // A lone STANDALONE banquette picked, with a sofa on a side: its sofa slides along it (§2.1). Not a
   // banquette laid along a shape (its cushions follow the shape's spine), nor a locked one.
@@ -3246,6 +3286,9 @@ export function CanvasStage({
               onEnd={() => onEndDrag([resizing.ref])}
             />
           )}
+          {bendingArea && onOutlinePlacement && (
+            <AreaSideGrips key={bendingArea.id} placement={bendingArea} walls={walls} ctx={ctx} onBend={stable.outlinePlacement} onEnd={() => onEndDrag([{ kind: "placement", id: bendingArea.id }])} onRefused={onAreaRefused} />
+          )}
 
           {/* THE CEILING LAYER, one <g> for the whole of it — drapes and the overhead pass share it
               rather than each wearing its own dim/lock wrapper. */}
@@ -3384,6 +3427,19 @@ export function CanvasStage({
                 />
               )}
             </g>
+          )}
+
+          {areaGhost && (
+            <polygon
+              className="pointer-events-none"
+              points={areaGhost.map((q) => `${q.x},${q.y}`).join(" ")}
+              fill="var(--color-accent)"
+              fillOpacity={0.12}
+              stroke="var(--color-accent)"
+              strokeWidth={2}
+              strokeDasharray="6 4"
+              vectorEffect="non-scaling-stroke"
+            />
           )}
 
           {rodDraw && <RodDrawPane key={rodDraw.id ?? 0} ctx={ctx} maxPoints={rodDraw.maxPoints} drag={rodDraw.drag} onFinish={rodDraw.onFinish} onCancel={rodDraw.onCancel} />}
@@ -7011,7 +7067,8 @@ function ResizeHandles({
   centre: Point;
   rotation: number;
   size: { widthMm: number; depthMm: number };
-  axes: { width: boolean; depth: boolean; uniform: boolean };
+  /** `corners`: no side grips, the corners alone. */
+  axes: { width: boolean; depth: boolean; uniform: boolean; corners?: boolean };
   /** `magnetMm`: how far a length is pulled to one the item is built in (a stage's decks). */
   clamp: (size: { widthMm: number; depthMm: number }, magnetMm?: number) => { widthMm: number; depthMm: number };
   /** How much further out a SIDE grip is drawn (mm) — a stage's grip stands past the flight or
@@ -7031,8 +7088,8 @@ function ResizeHandles({
     return o > 0 ? o + ctx.mm(10) : 0;
   };
   const grips: [number, number][] = [
-    ...(axes.width ? ([[-1, 0], [1, 0]] as [number, number][]) : []),
-    ...(axes.depth ? ([[0, -1], [0, 1]] as [number, number][]) : []),
+    ...(axes.width && !axes.corners ? ([[-1, 0], [1, 0]] as [number, number][]) : []),
+    ...(axes.depth && !axes.corners ? ([[0, -1], [0, 1]] as [number, number][]) : []),
     ...(axes.width && axes.depth ? (CORNERS.map(([a, b]) => [a, b]) as [number, number][]) : []),
   ];
   const s = ctx.mm(5);

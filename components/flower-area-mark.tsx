@@ -2,7 +2,7 @@
 // client's colour map and the crew's sheets. A garden is its own flowers; a layer under the ceiling is a
 // light fill and a dashed edge, so the tables under it stay readable; a crew sheet is the "flowers"
 // hatch (sheet-frame.tsx), closer the denser the area. Drawn in the area's own frame.
-import { memo, useId } from "react";
+import { Fragment, memo, useId } from "react";
 import { FlowerDrawing } from "@/components/flower-symbol";
 import { FootprintShape } from "@/components/footprint-shape";
 import { areaTile } from "@/lib/catalog/flower-draw";
@@ -11,8 +11,9 @@ import { uprightTransform } from "@/lib/design-document/mirror";
 import type { Placement } from "@/lib/design-document/types";
 import { areaNameFit, areaSizeWords, type FlowerAreaView } from "@/lib/studio/flower-area";
 
-/** Past this the petals are too small to see on a plan, and thousands of paths are not drawn for them. */
-const DETAIL_MM2 = 8e6;
+/** Past this the petals are too small to see on a plan that shows the whole area, and are not drawn: with
+ *  them five square metres were its heaviest drawing, 2,750 elements (1,790 without). */
+const DETAIL_MM2 = 1.5e6;
 /** Overhead, in screen or printed px: a non-scaling stroke measures its dash so, whatever the zoom. */
 const LAYER_DASH = "6 4";
 const LAYER_FILL = "#e8bcce";
@@ -69,10 +70,44 @@ export function FlowerAreaHatch({ view, fill, ink, overhead, width }: { view: Fl
   );
 }
 
+/** One little flower of the hatch, 172 mm across at `k` 1. */
+const hatchFlower = (key: number, x: number, y: number, k: number, ink: string, line: number) => (
+  <g key={key} transform={`translate(${x} ${y}) scale(${k})`}>
+    {[0, 72, 144, 216, 288].map((a) => (
+      <ellipse key={a} cx={0} cy={-46} rx={26} ry={40} transform={`rotate(${a})`} fill="none" stroke={ink} strokeWidth={line} />
+    ))}
+    <circle r={14} fill={ink} />
+  </g>
+);
+
+/** The sheet's patterns of an area: little flowers on whatever fills it, closer the denser it is, in a brick
+ *  pattern so a photocopy never reads it as a grid. On the plan at their distances in room mm. In the KEY
+ *  (`-sw`) those would all come out about one swatch wide, so there the densities are told apart by how many
+ *  flowers stand in the box, counted from its own corner: 2, 8 and 18 in the key's 5 mm. */
+const HATCH: [FlowerDensity, number, number][] = [["light", 620, 1], ["regular", 440, 2], ["dense", 300, 3]];
+const KEY_MM = 5;
+export function FlowerHatchDefs({ ink }: { ink: string }) {
+  return (
+    <>
+      {HATCH.map(([d, step, n]) => (
+        <Fragment key={d}>
+          <pattern id={hatchOf(d)} patternUnits="userSpaceOnUse" width={step} height={step * 1.6}>
+            {[0.25, 0.75].map((u) => hatchFlower(u, u * step, u * step * 1.6, 1, ink, 9))}
+          </pattern>
+          <pattern id={`${hatchOf(d)}-sw`} patternUnits="objectBoundingBox" width={1 / n} height={1 / n}>
+            {[0.25, 0.75].map((u) => hatchFlower(u, (u * KEY_MM) / n, (u * KEY_MM) / n, 1 / 150, ink, 14))}
+          </pattern>
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 export const hatchOf = (d: FlowerDensity) => `flowers-${d}` as const;
 
-/** "גינת ורדים · 12.4 מ״ר" in the middle of it, upright; nothing where it does not fit. */
-export function FlowerAreaName({ view, placement, ink = "var(--color-ink)" }: { view: FlowerAreaView; placement: Placement; ink?: string }) {
+/** "גינת ורדים · 12.4 מ״ר" in the middle of it, upright; nothing where it does not fit.
+ *  `halo` is the ground it is read on: the app's own surface, which turns dark with its ink; white on paper. */
+export function FlowerAreaName({ view, placement, ink = "var(--color-ink)", halo = "var(--color-surface)" }: { view: FlowerAreaView; placement: Placement; ink?: string; halo?: string }) {
   const text = `${view.name} · ${areaSizeWords(view.mm2)}`;
   const at = areaNameFit(placement, text.length, 1, 130, 340);
   if (!at) return null;
@@ -86,7 +121,7 @@ export function FlowerAreaName({ view, placement, ink = "var(--color-ink)" }: { 
       fontWeight={600}
       fontFamily="Assistant, sans-serif"
       fill={ink}
-      stroke="#ffffff"
+      stroke={halo}
       strokeWidth={at.size * 0.22}
       strokeLinejoin="round"
       paintOrder="stroke"

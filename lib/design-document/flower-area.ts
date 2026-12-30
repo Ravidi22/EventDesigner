@@ -12,10 +12,14 @@
 import { AREA_MIX_CATEGORY, isAreaMix } from "@/lib/catalog/area-mix";
 import { AREA_MIN_MM2 } from "@/lib/catalog/flower-cover";
 import type { Product } from "@/lib/catalog/types";
-import { carpetAreaMm2 } from "@/lib/studio/cover";
+import { carpetAreaMm2, carpetPolygon, carpetShape } from "@/lib/studio/cover";
+import { outlineAreaMm2 } from "@/lib/studio/shaped-outline";
 import type { DesignDocumentContent, FlowerArea, Placement, Point } from "./types";
 
 export { AREA_MIX_CATEGORY, isAreaMix };
+
+/** The least an area is, as every refusal says it: AREA_MIN_MM2 in words. */
+export const AREA_MIN_WORDS = `${AREA_MIN_MM2 / 1e6} מ״ר`;
 
 /** Whether a designer is offered an area mix at all. OFF until step 7 of the spec's §12, the studio's own
  *  tool: until something can draw an area, a mix would be a switch that leads nowhere. While it is off the
@@ -55,6 +59,75 @@ export const areaTooSmall = (p: Placement): boolean => {
   return mm2 === null || !(mm2 >= AREA_MIN_MM2);
 };
 
+/** The floor inside a closed outline as it is FILLED (even-odd, `insidePoly`'s rule), where no two of its
+ *  sides cross: strips between its corners' heights, each the runs between every other side. */
+function filledMm2(poly: readonly Point[]): number {
+  const ys = [...new Set(poly.map((q) => q.y))].sort((a, b) => a - b);
+  return ys.slice(1).reduce((sum, y1, i) => {
+    const mid = (ys[i] + y1) / 2;
+    const xs = poly.flatMap((a, k) => {
+      const b = poly[(k + 1) % poly.length];
+      return a.y > mid !== b.y > mid ? [a.x + ((mid - a.y) * (b.x - a.x)) / (b.y - a.y)] : [];
+    }).sort((a, b) => a - b);
+    return sum + (y1 - ys[i]) * xs.reduce((n, x, k) => n + (k % 2 ? x : -x), 0);
+  }, 0);
+}
+
+/** How far one side must reach past another to be crossing it: two points meant to be one are a rounding
+ *  error apart. Less on a small shape, whose whole width is not many times that. */
+const TOUCH_MM = 1;
+
+/** Whether two sides that are not neighbours cross by more than `tol`. (`selfIntersects`, lib/studio/geometry,
+ *  has no such allowance: a corner laid ON a slanted side is over it or not as its last digit falls.) */
+function sidesCross(poly: readonly Point[], tol: number): boolean {
+  const n = poly.length;
+  const sides = poly.map((a, i) => {
+    const b = poly[(i + 1) % n];
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return { a, b, ux: (b.x - a.x) / l, uy: (b.y - a.y) / l, x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y) };
+  });
+  type Side = (typeof sides)[number];
+  const past = (s: Side, q: Point) => s.ux * (q.y - s.a.y) - s.uy * (q.x - s.a.x);
+  const through = (s: Side, t: Side) => {
+    const [d, e] = [past(s, t.a), past(s, t.b)];
+    return d * e < 0 && Math.min(Math.abs(d), Math.abs(e)) > tol;
+  };
+  for (let i = 0; i < n; i++)
+    for (let j = i + 2; j < n; j++) {
+      const [s, t] = [sides[i], sides[j]];
+      if ((i === 0 && j === n - 1) || s.x1 < t.x0 || t.x1 < s.x0 || s.y1 < t.y0 || t.y1 < s.y0) continue;
+      if (through(s, t) && through(t, s)) return true;
+    }
+  return false;
+}
+
+/** The answer for an outline already asked about: it is asked at every step of a stretch and every save. */
+const crossings = new WeakMap<object, { curves: unknown; crosses: boolean }>();
+
+/** Whether an outline crosses itself, its curves followed: a figure eight has two sides to be inside of, so
+ *  its m² are one number and its flowers another. A crossing AT a corner is none to `sidesCross`, so the two
+ *  numbers are compared too; an outline that only touches itself (a ring drawn round a dance floor, in along
+ *  a line and out along it) fills what it bills, and is an area. Read off the outline as it was DRAWN,
+ *  before `sizeMm` stretches it: a stretch crosses nothing and uncrosses nothing, so it never changes the
+ *  answer. The pen and the AI's tools refuse one as it is drawn; the cleaning below lets go of the mark and
+ *  leaves the shape.
+ *
+ *  ⚠ Up to 0.2 s for 200 curved corners: ask once a shape is closed, never as the pointer moves. */
+export const areaCrosses = (p: Placement): boolean => {
+  if (!p.outline || p.outline.length < 3) return false;
+  const hit = crossings.get(p.outline);
+  if (hit && hit.curves === p.edgeCurves) return hit.crosses;
+  const { sizeMm: _stretched, ...asDrawn } = p;
+  void _stretched;
+  const shape = carpetShape(asDrawn);
+  const poly = shape ? carpetPolygon(shape) : [];
+  const round = poly.reduce((sum, a, i) => sum + Math.hypot(poly[(i + 1) % poly.length].x - a.x, poly[(i + 1) % poly.length].y - a.y), 0);
+  const tol = Math.min(TOUCH_MM, round * 2e-4);
+  const crosses = poly.length > 2 && (sidesCross(poly, tol) || Math.abs(filledMm2(poly) - outlineAreaMm2(poly)) > Math.max(1, round * tol));
+  crossings.set(p.outline, { curves: p.edgeCurves, crosses });
+  return crosses;
+};
+
 /** The most corners an area's outline has, and the farthest it reaches either way: past any hall, and
  *  short of what would hang a browser. */
 export const AREA_MAX_POINTS = 200;
@@ -65,8 +138,9 @@ const okPoint = (v: unknown): v is Point => {
   return Number.isFinite(x) && Number.isFinite(y) && Math.abs(x!) <= AREA_MAX_MM && Math.abs(y!) <= AREA_MAX_MM;
 };
 
-/** Whether an area's outline, curves and size are ones the geometry can be handed. */
-function soundOutline(p: Placement): boolean {
+/** Whether an area's outline, curves and size are ones the geometry can be handed, as a placement keeps them
+ *  (centred on its box). The save drops the shape of one that is not, so whoever makes one asks first. */
+export function soundOutline(p: Placement): boolean {
   const { outline, edgeCurves, sizeMm } = p;
   if (!Array.isArray(outline) || outline.length < 3 || outline.length > AREA_MAX_POINTS || !outline.every(okPoint)) return false;
   if (edgeCurves !== undefined && !(Array.isArray(edgeCurves) && edgeCurves.length <= outline.length && edgeCurves.every((c) => c === null || (typeof c === "object" && okPoint(c.c1) && okPoint(c.c2))))) return false;
@@ -86,7 +160,7 @@ function cleanArea(p: Placement, open: boolean): Placement {
     void _size;
     return plain;
   }
-  const flowerArea = open && !areaTooSmall(rest) ? cleanFlowerArea(stored) : undefined;
+  const flowerArea = open && !areaTooSmall(rest) && !areaCrosses(rest) ? cleanFlowerArea(stored) : undefined;
   if (!flowerArea) {
     const { flowerArea: _mark, ...plain } = p;
     void _mark;
@@ -104,7 +178,7 @@ export function cleanFlowerAreas<T extends Pick<DesignDocumentContent, "placemen
   let changed = false;
   const placements = content.placements.map((p) => {
     if (!p || typeof p !== "object" || !("flowerArea" in p)) return p;
-    const sound = open && !("holes" in p) && p.quantity === 1 && soundOutline(p) && !areaTooSmall(p);
+    const sound = open && !("holes" in p) && p.quantity === 1 && soundOutline(p) && !areaTooSmall(p) && !areaCrosses(p);
     if (sound && JSON.stringify(cleanFlowerArea(p.flowerArea)) === JSON.stringify(p.flowerArea)) return p;
     changed = true;
     return cleanArea(p, open);
