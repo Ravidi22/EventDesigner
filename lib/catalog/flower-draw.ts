@@ -16,7 +16,7 @@
 // memoised per spec object (the spec is cached per product/shade/size upstream), so a plan with
 // sixty arrangements lays each product out once. `npm run check:flower-draw`.
 import { FLOWER_KIND_BY_ID, type FlowerKindId } from "./flower-kinds";
-import { COVER_MAX_SPOTS, coverSpots, evenOrder, polyArea, type CoverShape } from "./flower-cover";
+import { AREA_MIN_MM2, COVER_MAX_SPOTS, coverSpots, evenOrder, polyArea, type CoverShape } from "./flower-cover";
 import type { FlowerStructure, PlacedStem, RevolvePoint } from "./types";
 
 export type FlowerForm = "dome" | "cushion" | "garden" | "cascade" | "runner" | "bud" | "single" | "shape";
@@ -117,6 +117,9 @@ export interface FlowerDrawSpec {
    *  to cover it; and the room builds a level bed with a soft edge (lib/scene/flower-area.ts), not a
    *  hill. Absent = as every arrangement is drawn. */
   area?: true;
+  /** A flower area's heads stand this many times their usual distance apart: over 1 for a thin one, under
+   *  it for a dense one (lib/design-document/flower-area.ts DENSITY_FACTOR). Absent = 1. */
+  areaSpread?: number;
   /** Exactly the stems the spec lists, however much room is left bare (MapAppearance.arrangement
    *  `fullness: "spec"`). Absent = FULL: the spec says the MIX, the size says how many — the heads
    *  are repeated in their own proportions until the surface is covered (the user, 2026-11-13: "the
@@ -713,7 +716,7 @@ export const FALL_FLOOR = 0.86;
 
 /** How closely a covered shape's heads stand (1 = petal to petal) — and closer on a FACE, which is
  *  looked at square on, with nothing but its board behind the heads. */
-const COVER_PACK = 0.84;
+export const COVER_PACK = 0.84;
 const FACE_PACK = 0.72;
 /** A covered shape on the PLAN is drawn with at most this many heads (every one is SVG, on every
  *  table of the room); the room's own faces take COVER_MAX_SPOTS (instances). */
@@ -754,10 +757,6 @@ export interface AreaLayout {
 }
 const areas = new WeakMap<FlowerDrawSpec, AreaLayout>();
 
-/** The smallest outline that is an area, mm²: 0.1 m² (spec §10). Under it, or with its corners on one
- *  line, there is nothing to fill: no flower is laid. */
-const AREA_MIN_MM2 = 100_000;
-
 /** An area's outlines: the shapes it covers, or its own box where it has none. */
 export const areaShapes = (spec: FlowerDrawSpec): readonly CoverShape[] => (spec.cover?.length ? spec.cover : [boxShape(spec.w, spec.h)]).filter((s) => !s.open && Math.abs(polyArea(s.poly)) >= AREA_MIN_MM2);
 
@@ -769,7 +768,7 @@ export function composeArea(spec: FlowerDrawSpec): AreaLayout {
   const lines = spec.lines.length ? spec.lines : defaultMix();
   const colours = lineColours(lines, spec.shade);
   const starts: number[] = [];
-  const items = composeShape(lines.map((l, i) => ({ ...l, ...colours[i] })), areaShapes(spec), spec.seed, mulberry32(spec.seed), AREA_MAX_HEADS, COVER_PACK, starts);
+  const items = composeShape(lines.map((l, i) => ({ ...l, ...colours[i] })), areaShapes(spec), spec.seed, mulberry32(spec.seed), AREA_MAX_HEADS, COVER_PACK * (spec.areaSpread ?? 1), starts);
   const clusters = starts.map((from, i) => items.slice(from, starts[i + 1] ?? items.length)).filter((c) => c.length);
   const layout = {
     base: items.slice(0, starts[0] ?? items.length),
@@ -792,6 +791,26 @@ function areaOnPlan(spec: FlowerDrawSpec, max: number): FlowerItem[] {
     items.push(...c);
   }
   return items;
+}
+
+/** What fills the plan between the flowers it has room to draw: one tile of the area's own flowers at their
+ *  real size and spacing, repeating in both directions. Null when the plan draws every flower. */
+export const AREA_TILE_SIDE = 12;
+export function areaTile(spec: FlowerDrawSpec, max = COVER_PLAN_MAX): { w: number; h: number; dots: { x: number; y: number; r: number; col: string }[] } | null {
+  const { clusters } = composeArea(spec);
+  if (clusters.reduce((n, c) => n + c.filter(isFlower).length, 0) <= max) return null;
+  const heads = clusters.slice(0, AREA_TILE_SIDE ** 2).flatMap((c) => c.filter((it): it is Extract<FlowerItem, { t: "head" | "fill" }> => it.t === "head"));
+  if (!heads.length) return null;
+  const step = (heads.reduce((s, it) => s + it.r, 0) / heads.length) * 2 * COVER_PACK * (spec.areaSpread ?? 1);
+  const [w, h] = [step * AREA_TILE_SIDE, step * AREA_TILE_SIDE * 0.866];
+  const dots = Array.from({ length: AREA_TILE_SIDE ** 2 }, (_, i) => {
+    const it = heads[i % heads.length];
+    const row = Math.floor(i / AREA_TILE_SIDE);
+    return { x: ((i % AREA_TILE_SIDE) + (row % 2) / 2 + 0.12 * Math.sin(it.rot * 7)) * step, y: (row + 0.12 * Math.cos(it.rot * 5)) * step * 0.866, r: it.r, col: it.col };
+  });
+  // One over the tile's edge is drawn at the other edge too.
+  const over = (v: number, r: number, side: number) => [0, ...(v < r ? [side] : []), ...(v > side - r ? [-side] : [])];
+  return { w, h, dots: dots.flatMap((d) => over(d.x, d.r, w).flatMap((dx) => over(d.y, d.r, h).map((dy) => ({ ...d, x: d.x + dx, y: d.y + dy })))) };
 }
 
 /** `starts` = laid as a FLOWER AREA (FlowerDrawSpec.area): real sizes whatever the spacing, level but for

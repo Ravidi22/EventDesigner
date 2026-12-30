@@ -81,7 +81,7 @@ const HIDDEN_SWATCH_DASH = HIDDEN_DASH.split(" ")
   .map((n) => (n / 120) * 1.6)
   .join(" ");
 
-export type LegendSwatch = "hatch-diagonal" | "hatch-cross" | "dot-ghost" | "solid" | "outline" | "overhead" | "hidden" | "mark" | "fill" | "dash-dot";
+export type LegendSwatch = "hatch-diagonal" | "hatch-cross" | "dot-ghost" | "solid" | "outline" | "overhead" | "hidden" | "mark" | "fill" | "dash-dot" | "flowers-light" | "flowers-regular" | "flowers-dense";
 
 /** The "dash-dot" swatch — an LED strip's line on a crew sheet (placement-map LED_DASH), at the
  *  legend box's size. */
@@ -599,6 +599,20 @@ function hatchDefs(suffix: string, k: number) {
         <line x1={0} y1={140 * k} x2={280 * k} y2={140 * k} stroke={INK} strokeWidth={18 * k} />
         <line x1={140 * k} y1={0} x2={140 * k} y2={280 * k} stroke={INK} strokeWidth={18 * k} />
       </pattern>
+      {/* A flower area (EVE-211): little flowers on whatever the sheet fills it with, closer the denser it
+          is, in a brick pattern so a photocopy never reads it as a grid. */}
+      {([["light", 620], ["regular", 440], ["dense", 300]] as const).map(([d, step]) => (
+        <pattern key={d} id={`flowers-${d}${suffix}`} patternUnits="userSpaceOnUse" width={step * k} height={step * 1.6 * k}>
+          {[[0.25, 0.25], [0.75, 0.75]].map(([u, v]) => (
+            <g key={u} transform={`translate(${u * step * k} ${v * step * 1.6 * k}) scale(${k})`}>
+              {[0, 72, 144, 216, 288].map((a) => (
+                <ellipse key={a} cx={0} cy={-46} rx={26} ry={40} transform={`rotate(${a})`} fill="none" stroke={INK} strokeWidth={9} />
+              ))}
+              <circle r={14} fill={INK} />
+            </g>
+          ))}
+        </pattern>
+      ))}
       {/* A ghosted table: a sparse grey half-tone, not a hue, so a photocopy still shows it as
           de-emphasised rather than as a different colour that turns flat grey anyway. */}
       <pattern id={`dot-ghost${suffix}`} patternUnits="userSpaceOnUse" width={260 * k} height={260 * k}>
