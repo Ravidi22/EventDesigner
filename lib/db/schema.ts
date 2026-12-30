@@ -54,6 +54,7 @@ import {
   index,
   unique,
   uniqueIndex,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import type { DesignDocumentContent, StageTemplate, TableDesign } from "@/lib/design-document/types";
 import type { Composition, FlowerLine, MapAppearance, ResizeSpec } from "@/lib/catalog/types";
@@ -73,6 +74,8 @@ import type { NotificationKind, NotificationPayload } from "@/lib/notifications/
 import type { EmailGroup } from "@/lib/notifications/email-groups";
 import type { SceneSettings } from "@/lib/scene/types";
 import type { Course, DishTag, PackageCourse, PackageExtra } from "@/lib/menus/types";
+import type { ClientAccess, ClientPrices, ClientStart } from "@/lib/client-portal/access";
+import type { CommentAnchor, CommentSide } from "@/lib/comments/types";
 import type { DaySlot, EventVendor, RunStep, ServiceStyle, SpecialMeal } from "@/lib/hosting/types";
 import type { LinkState } from "@/lib/event-links/types";
 import type { IssuerSnapshot, PrintedFacts } from "@/lib/account/rules";
@@ -696,6 +699,9 @@ export const studioSettings = pgTable("studio_settings", {
    *  step it was made with, so changing these never redraws a plan already issued. */
   stageStairRiserMm: integer("stage_stair_riser_mm"),
   stageStairTreadMm: integer("stage_stair_tread_mm"),
+  /** What a client may do in a newly shared event (ClientAccess, lib/client-portal/access.ts), set by
+   *  "שמירה כברירת מחדל". Seeds an event's row on its first share and is never applied again. */
+  clientAccessDefault: jsonb("client_access_default").$type<ClientAccess>(),
   /** The studio's saved stages (StageTemplate[], lib/design-document/types.ts) — a shape, its
    *  levels and edges, its finishes, placed again from the stage tool. jsonb for the reason
    *  checkpointOffsets is: a short list rewritten whole and never queried into. Null = none saved. */
@@ -1853,6 +1859,62 @@ export const guests = pgTable(
     index("guests_event_group_idx").on(t.eventId, t.groupId, t.position),
     index("guests_event_seat_idx").on(t.eventId, t.seatAt),
     check("guests_count_check", sql`${t.count} between 1 and 30`),
+  ],
+);
+
+// ── What a client may do (EVE-212, the same spec, §2.1) ─────────────────────────────────────────
+
+/** ClientAccess (lib/client-portal/access.ts), one row per event. No row = tables only, no prices. */
+export const eventClientAccess = pgTable(
+  "event_client_access",
+  {
+    eventId: uuid("event_id")
+      .primaryKey()
+      .references(() => events.id, { onDelete: "cascade" }),
+    organizationId: orgId(),
+    openCategories: text("open_categories").array().notNull().default([]),
+    openItems: uuid("open_items").array().notNull().default([]),
+    closedItems: uuid("closed_items").array().notNull().default([]),
+    prices: text("prices").$type<ClientPrices>().notNull().default("off"),
+    start: jsonb("start").$type<ClientStart>(),
+    updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+    updatedAt: updated(),
+  },
+  (t) => [index("event_client_access_org_idx").on(t.organizationId), check("event_client_access_prices_check", sql`${t.prices} in ('off', 'quote', 'items')`)],
+);
+
+// ── Comments on the sketch (EVE-212, docs/superpowers/specs/2026-12-28-client-side-phase-2-design.md §2.2) ──
+
+/** A message pinned to a spot of the event's sketch, or a reply in its thread (lib/comments/). Never part
+ *  of the drawing: a comment is about it. `thread_id` null = this row IS the thread, and holds its pin
+ *  and whether it is resolved. The pin's number is its place among the event's threads, never stored,
+ *  so a row is emptied when its author deletes it and never removed. */
+export const sketchComments = pgTable(
+  "sketch_comments",
+  {
+    id: id(),
+    organizationId: orgId(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    threadId: uuid("thread_id").references((): AnyPgColumn => sketchComments.id, { onDelete: "cascade" }),
+    anchor: jsonb("anchor").$type<CommentAnchor>(),
+    body: text("body").notNull(),
+    authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+    /** Which side wrote it: a fact that outlives the author's account. */
+    authorSide: text("author_side").$type<CommentSide>().notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolvedBy: uuid("resolved_by").references(() => users.id, { onDelete: "set null" }),
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    createdAt: created(),
+  },
+  (t) => [
+    index("sketch_comments_org_idx").on(t.organizationId),
+    index("sketch_comments_event_idx").on(t.eventId, t.createdAt),
+    index("sketch_comments_thread_idx").on(t.threadId),
+    check("sketch_comments_side_check", sql`${t.authorSide} in ('studio', 'client')`),
+    check("sketch_comments_pin_check", sql`(${t.threadId} is null) = (${t.anchor} is not null)`),
   ],
 );
 

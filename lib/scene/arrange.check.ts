@@ -2,7 +2,7 @@
 // docs/superpowers/plans/2026-12-16-part-shapes-6-arrange.md Tasks 2–4): levels laid by the recipe from
 // MapAppearance.arrange, on real rows. Absent = the SAME build (`check:item-parity` holds the 773 hashes);
 // here: ids minted with nothing typed = the same geometry, and every typed field lays what it says.
-import { parityRows } from "@/scripts/scene-parity-core";
+import { inItsStyle, parityRows } from "@/scripts/scene-parity-core";
 import type { Arrangement, LevelSpec } from "@/lib/catalog/arrange";
 import type { Product } from "@/lib/catalog/types";
 import { itemScene } from "./item-scene";
@@ -16,7 +16,7 @@ const rows = parityRows();
 const row = (key: string): Product => {
   const r = rows.find((x) => x.key === key);
   if (!r) throw new Error(`no parity row ${key}`);
-  return r.product;
+  return inItsStyle(r.product);
 };
 const arranged = (p: Product, arrange: Record<string, Arrangement>): Product => ({ ...p, appearance: { ...p.appearance!, arrange } });
 const levels = (...specs: LevelSpec[]): Arrangement => ({ levels: specs });
@@ -87,7 +87,8 @@ const flames = (s: Scene) => s.nodes.filter((n) => n.kind === "emitter").length;
   const minted = sceneOf(arranged(p, { crystal: levels({ id: "0" }, { id: "1" }, { id: "2" }) }));
   assert(geometryOf(minted) === geometryOf(before), "an empire's rings minted with nothing typed: the same geometry");
   const fewer = sceneOf(arranged(p, { crystal: levels({ id: "0" }, { id: "1" }, { id: "2", count: 8 }) }));
-  const stonesOf = (s: Scene, key: string) => partsOf(s).filter((pp) => pp.piece === key).length;
+  // A cut bead is an instance of its shape (./gems.ts); a tie is a part.
+  const stonesOf = (s: Scene, key: string) => s.nodes.reduce((n, b) => n + (b.kind === "body" ? b.parts.filter((pp) => pp.piece === key).length * b.instances.length : 0), 0);
   assert(stonesOf(fewer, "tier:2.stones") < stonesOf(before, "tier:2.stones"), "a ring typed to 8 strands hangs fewer than its share");
 }
 

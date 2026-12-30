@@ -170,7 +170,7 @@ export function sightOf(structure: VenueStructure, zones: ResolvedZone[], doc?: 
     .filter((p): p is { a: Point; b: Point } => !!p);
   const solids: Point[][] = [];
   for (const f of structure.features) {
-    if (f.heightMm < BLOCKS_SIGHT_MM || f.kind === "surface" || f.kind === "pool" || f.kind === "plant") continue;
+    if (f.heightMm < BLOCKS_SIGHT_MM || f.kind === "surface" || f.kind === "clear" || f.kind === "pool" || f.kind === "plant") continue;
     for (const poly of footprintPolygons(featureFootprint(f), { x: f.x, y: f.y }, f.rotationDeg ?? 0)) {
       if (poly.length < 3) continue;
       solids.push(poly);

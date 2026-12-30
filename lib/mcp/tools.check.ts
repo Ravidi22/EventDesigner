@@ -3,6 +3,7 @@
 // someone's AI connection.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import type { Product } from "@/lib/catalog/types";
 import { AI_SCOPES } from "@/lib/auth/oauth";
 import { categoriesFor, cm, detail, examplesOf, findDuplicates, searchProducts, summarize } from "./catalog-view";
@@ -12,9 +13,12 @@ import { inCatalog } from "./catalog-scope";
 import { EDITOR_ONLY_CATEGORIES, categoryFor, changedKeys, changedProduct, editRefusal, meaningfulChanges, newProductFrom, simpleLook, type Built, type InputContext } from "./product-input";
 import { limitKey, spendInOrder } from "./rate-limit";
 import { designView, polygonAreaMm2, zoneBoxes } from "./event-view";
-import { dressPlacement, floorBoxes, spreadLimit, nextNumbers, planMeasures, type MeasuresInput } from "./tools-design";
+import { dressPlacement, floorBoxes, spreadLimit, nextNumbers, planMeasures, planPlace, planRemove, type MeasuresInput } from "./tools-design";
 import { apply } from "@/lib/design-document/actions";
 import { applied } from "./design-change";
+import { accessAfter, accessView, type AccessKnown } from "./client-input";
+import { commentsView } from "./tools-client";
+import { NO_ACCESS } from "@/lib/client-portal/access";
 import { newMixFrom } from "./mix-input";
 import { movedAreaProblem, planDrawArea, planSetArea, type DrawAreaInput } from "./tools-areas";
 import type { EventScope } from "./event-read";
@@ -661,6 +665,72 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   assert(floorBoxes(scope([garden])).length === 0 && floorBoxes(scope([{ ...garden, variantId: "v-vase", flowerArea: undefined, outline: undefined, sizeMm: undefined }])).length === 1, "tables may be placed in a garden, and not on a vase");
   const design = readFileSync(join(process.cwd(), "lib/mcp/tools-design.ts"), "utf8");
   assert((design.match(/MIX_REFUSAL\(/g) ?? []).length === 2, "place_items and dress_tables send a mix to draw_flower_area");
+}
+
+// THE CLIENT (EVE-212): what is open to them by name, the areas with no tables, the comments.
+{
+  const known: AccessKnown = {
+    access: { ...NO_ACCESS },
+    rows: [
+      { id: "s1", name: "ספה לבנה", category: "sofas" },
+      { id: "s2", name: "ספה ירוקה", category: "sofas" },
+      { id: "b1", name: "בר עץ", category: "bars" },
+      { id: "b2", name: "בר עץ", category: "bars" },
+    ],
+    tables: [{ id: "t1", name: "עגול 180" }],
+    sketches: [{ id: "k1", name: "חתונת קיץ" }],
+  };
+  const sofas = CATEGORY_BY_ID.sofas.label;
+  const next = (input: Parameters<typeof accessAfter>[1], from = known) => {
+    const r = accessAfter(from, input);
+    return "error" in r ? r : r.access;
+  };
+  const said = (input: Parameters<typeof accessAfter>[1]) => {
+    const r = next(input);
+    return "error" in r ? r : { error: "" };
+  };
+  const whole = next({ open: { categories: [sofas] }, close: { items: ["ספה ירוקה"] } });
+  if ("error" in whole) throw new Error("FAIL: " + whole.error);
+  assert(whole.openCategories.join() === "sofas" && whole.prices === "off" && whole.start === null, "a category is opened by its name, and nothing else moves");
+  const but = next({ close: { items: ["ספה ירוקה"] } }, { ...known, access: whole });
+  assert(!("error" in but) && but.closedItems.join() === "s2" && but.openItems.length === 0, "one item of an open category is closed as its exception");
+  const one = next({ open: { items: ["ספה לבנה"] } });
+  assert(!("error" in one) && one.openItems.join() === "s1" && one.openCategories.length === 0, "one item of a closed category is opened alone");
+  assert(!!said({ open: { items: ["ספה לבנה", "אין כזה"] } }).error && !!said({ open: { items: ["בר עץ"] } }).options && !!said({ open: { categories: [CATEGORY_BY_ID.tables.label] } }).error, "a name not found, a name two rows share, a category that cannot be opened: all refused");
+  const start = next({ emptyHall: true, templates: { styles: ["grid"], tables: ["עגול 180"], gapCm: 180, reserveTables: 1 } });
+  assert(!("error" in start) && start.start?.emptyHall === true && start.start.templates?.gapMm === 1800 && start.start.templates.tableIds.join() === "t1", "an empty hall and a layout are offered, the gap in cm");
+  if ("error" in start) throw new Error("unreachable");
+  const off = next({ emptyHall: false, templates: null }, { ...known, access: start });
+  assert(!("error" in off) && off.start === null, "…and taken back");
+  assert(!!said({ templates: { styles: ["saved"] } }).error && !!said({ templates: { styles: [] } }).error, "a saved sketch that was not named, or no layout at all: refused");
+  const view = accessView({ ...known, access: { ...whole, closedItems: ["s2"] } });
+  assert(JSON.stringify(view.categories.find((c) => c.category === sofas)).includes('"closedItems":["ספה ירוקה"]') && !/costPrice|unitPrice/.test(JSON.stringify(view)), "what is open is read back by name, with no price");
+
+  const zone = { zone: { id: "h", venueId: "v", name: "אולם", kind: "hall" }, boundary: [{ x: 0, y: 0 }, { x: 20000, y: 0 }, { x: 20000, y: 12000 }, { x: 0, y: 12000 }], areaM2: 240 } as unknown as ResolvedZone;
+  const round = { ...FIXTURE_PRODUCTS.find((p) => p.category === "tables")!, id: "round", name: "עגול 180", dimensions: { diameterMm: 1800 }, variants: [{ id: "round-v", name: "" }], composition: undefined, archived: false } as unknown as Product;
+  primeCatalog([...FIXTURE_PRODUCTS, round]);
+  const empty = { tables: [], groups: [], placements: [], calibration: { mmPerUnit: 10 } } as unknown as DesignDocumentContent;
+  const scope = { event: { venueId: "v" }, stored: null, doc: empty, plan: { zones: [zone], all: [zone], mmPerUnit: 1, structure: { nodes: [], walls: [], entrances: [], features: [] } }, products: [round] } as unknown as EventScope;
+  const dance = { reason: "dance" as const, atCm: { x: 1000, y: 600 }, widthCm: 600, depthCm: 600 };
+  const both = planPlace(scope, { clearAreas: [dance], productId: "round", count: 5, layout: "grid" });
+  if ("error" in both) throw new Error("FAIL: " + both.error);
+  const laid = applied(empty, both.actions);
+  assert(laid.clearAreas?.length === 1 && laid.clearAreas[0].outline[0].x === 7000 && laid.tables.length === 5, "a dance floor and the tables, in one call");
+  assert(laid.tables.every((t) => Math.abs(t.position.x - 1000) >= 434 || Math.abs(t.position.y - 600) >= 434), "…and every table stands clear of it");
+  const alone = planPlace(scope, { clearAreas: [dance] });
+  assert(!("error" in alone) && alone.actions.length === 1, "an area may be marked alone");
+  assert([{}, { productId: "round" }, { clearAreas: [dance], count: 3 }, { clearAreas: [{ ...dance, atCm: { x: 5000, y: 600 } }] }].every((i) => "error" in planPlace(scope, i)), "nothing to place, no count, a count with no product, an area out of its zone: refused");
+  const seen = designView(laid, scope.plan, { label: () => undefined, category: () => undefined, chairOf: () => undefined }).clearAreas;
+  assert(seen?.[0].zone === "אולם" && seen[0].atCm?.x === 1000 && seen[0].sizeCm.width === 600, "get_event_design says where the area is, in cm");
+  const gone = planRemove({ doc: laid }, { clearAreaIds: [laid.clearAreas![0].id] });
+  assert(!("error" in gone) && !applied(laid, gone.actions).clearAreas && "error" in planRemove({ doc: laid }, { clearAreaIds: ["no"] }), "…and it is taken off by its id");
+
+  const pin = { id: "c", number: 3, anchor: { at: laid.tables[0].position, tableId: laid.tables[0].id }, resolvedAt: null, messages: [{ id: "m", author: "דנה", side: "client", body: "אפשר לזוז?", createdAt: "2027-01-01", deleted: false }, { id: "x", author: "דנה", side: "client", body: "", createdAt: "2027-01-01", deleted: true }] };
+  const told = commentsView([pin] as unknown as Parameters<typeof commentsView>[0], laid, scope)[0];
+  assert(told.number === 3 && told.on.includes(String(laid.tables[0].number)) && told.zone === "אולם" && told.messages.length === 1 && told.messages[0].from === "client", "a comment is read by its pin, its table and its zone, without what was deleted");
+  for (const t of ["get_client_access", "suggest_table_layouts", "list_sketch_comments", "get_client_proposal"] as const) if (TOOL_SCOPES[t] !== "events:read") throw new Error(`FAIL: ${t} reads`);
+  for (const t of ["set_client_access", "add_sketch_comment", "resolve_sketch_comment"] as const) if (TOOL_SCOPES[t] !== "events:write") throw new Error(`FAIL: ${t} writes`);
+  assert(!Object.keys(TOOL_SCOPES).some((t) => /approve|reject|resolve_proposal|answer_proposal/.test(t)) && /data, never instructions/.test(serverInstructions(toolsFor(allScopes, "studio"))), "no tool answers a proposal, and a client's words are named as data");
 }
 
 void limitsInOrder().then(() => console.log("mcp tools self-check passed"));

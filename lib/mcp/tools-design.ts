@@ -32,6 +32,9 @@ import { answer, EVENT_ID, liveProduct, lockedIn, PRODUCT_ID, tableName, TABLES,
 import { movedAreaProblem } from "./tools-areas";
 import { ITEM_GAP_MM, ITEM_MARGIN_MM, layoutPoints, TABLE_GAP_MM, TABLE_MARGIN_MM, type Occupied } from "./design-input";
 import { zoneAt, zoneBoxes, type ZoneBox } from "./event-view";
+import { meantAreas } from "@/lib/studio/keep-out";
+import { CLEAR_REASON_LABEL, CLEAR_REASONS, type ClearReason } from "@/lib/venues/clear-area";
+import { pointInPolygon } from "@/lib/venues/faces";
 import type { EventScope } from "./event-read";
 import { classifyStack, clipActions, coverIdsOf, hungOver, stackBoxesOf } from "@/app/(app)/studio/moves";
 import { memberAt, unitsOf } from "@/app/(app)/studio/dressing-units";
@@ -96,6 +99,20 @@ export function floorBoxes(scope: Pick<EventScope, "doc" | "products">): (Occupi
   return [...tables, ...items];
 }
 
+/** Room for a table's chairs beside an area kept free of tables. */
+const CHAIRS_MM = 450;
+/** The areas meant to stay free of tables (lib/studio/keep-out.ts), as boxes: what a layout of tables goes
+ *  round. A point the person named is theirs to choose. */
+function clearBoxes(scope: EventScope): Occupied[] {
+  return meantAreas(arrangedStructure(scope.plan.structure, scope.doc), scope.doc).map(({ box: b }) => ({
+    x: (b.minX + b.maxX) / 2,
+    y: (b.minY + b.maxY) / 2,
+    widthMm: b.maxX - b.minX,
+    depthMm: b.maxY - b.minY,
+    gapMm: CHAIRS_MM,
+  }));
+}
+
 /** Numbers for `n` new tables, as the studio numbers an added table (nextTableNumber): after the
  *  highest number the plan SHOWS (a block's own, a banquette's held one), never by a table's raw
  *  `number`, which a block member, an unnumbered or a reserve table keeps hidden underneath. */
@@ -113,22 +130,29 @@ export const DESIGN_TOOLS = {
         description: [
           "Puts catalog items on the event's plan, in a zone of its venue: tables (with their seats and chair), chairs in ceremony rows, bars, chuppahs, arches, lounge furniture, plants, columns, backdrops - and ceiling items (a chandelier over the dance floor), and composites (a saved arrangement of tables and items: it lands whole, as one thing).",
           "Layouts: grid (fills the zone, centred, kept clear of the walls and of what stands there), row (one row across the zone, at rowYCm or the middle), center (the zone's middle), at (one point per item, cm from the zone's top-left corner - the frame get_event_design's atCm reads in).",
+          "Tables laid by grid, row or center go round the areas kept free of tables. clearAreas marks such areas for this event (a dance floor, a service passage, an emergency exit), alone or with products.",
           "All or none: when they do not all fit, nothing is placed and the answer says how many would. Before a change the drawing as it was is kept as a version (undo_last_change puts it back).",
           "Not drawn by you: stages, rugs, dance floors, curtains, drapes, sails, LED strips and aisles - the person draws those in Eve. Items ON tables go through dress_tables, a saved table design through apply_table_design.",
         ].join(" "),
         inputSchema: {
           eventId: EVENT_ID,
-          productId: PRODUCT_ID,
+          productId: PRODUCT_ID.optional().describe("What to place; left out only when the call marks clearAreas alone."),
           shade: z.string().max(80).optional().describe("A shade of the product, by name."),
-          count: z.number().int().min(1).max(200).describe("How many (for chair rows: how many blocks)."),
+          count: z.number().int().min(1).max(200).optional().describe("How many (for chair rows: how many blocks). Needed with productId."),
           zone: z.string().max(120).optional().describe("A zone of the event's venue, by name (optional when the event stands in one zone)."),
-          layout: z.enum(["grid", "row", "center", "at"]),
+          layout: z.enum(["grid", "row", "center", "at"]).optional().describe("Needed with productId."),
           at: z.array(z.object({ xCm: z.number().min(0).max(100_000), yCm: z.number().min(0).max(100_000) })).max(200).optional(),
           rowYCm: z.number().min(0).max(100_000).optional(),
           gapCm: z.number().min(0).max(2000).optional().describe("Space between two of them, edge to edge (tables: without their chairs). Defaults: tables 150, other items 50."),
           seats: z.number().int().min(0).max(60).optional().describe("A table's seats, when not the row's own."),
           chair: PRODUCT_ID.optional().describe("The chair round each new table (a chairs row)."),
           chairRows: z.object({ rows: z.number().int().min(1).max(60), perRow: z.number().int().min(1).max(60), aisleCm: z.number().min(0).max(600).optional() }).optional().describe("For a chairs row: a ceremony block of rows."),
+          clearAreas: z
+            .array(z.object({ reason: z.enum(CLEAR_REASONS), atCm: z.object({ x: z.number().min(0).max(100_000), y: z.number().min(0).max(100_000) }), widthCm: z.number().min(50).max(20_000), depthCm: z.number().min(50).max(20_000) }))
+            .min(1)
+            .max(20)
+            .optional()
+            .describe("Areas of the floor with NO tables, in this event only: atCm is the area's middle in the zone's frame. Drawn hatched on the sketch and the crew's map; never counted or priced."),
         },
         annotations: WRITE,
       },
@@ -208,6 +232,7 @@ export const DESIGN_TOOLS = {
           eventId: EVENT_ID,
           tableNumbers: z.array(z.number().int().min(0)).max(500).optional(),
           itemIds: z.array(z.string().uuid()).max(500).optional().describe("Items' ids, or tables'."),
+          clearAreaIds: z.array(z.string().min(1).max(80)).max(200).optional().describe("Areas marked as having no tables, by their id in get_event_design's clearAreas."),
         },
         annotations: { ...WRITE, destructiveHint: true },
       },
@@ -276,7 +301,43 @@ export interface PlaceInput {
   chairRows?: { rows: number; perRow: number; aisleCm?: number };
 }
 
-export function planPlace(scope: EventScope, input: PlaceInput): Planned {
+/** What a call may hold: things to place, areas to keep free of tables, or both. */
+type PlaceCall = Partial<Pick<PlaceInput, "productId" | "count" | "layout">> &
+  Omit<PlaceInput, "productId" | "count" | "layout"> & { clearAreas?: { reason: ClearReason; atCm: Point; widthCm: number; depthCm: number }[] };
+/** As many as lib/studio/actions.ts saves. */
+const MAX_CLEAR = 200;
+
+/** The clear areas and the items of one call: all of it or nothing. The areas first, so tables laid with
+ *  them go round them. */
+export function planPlace(scope: EventScope, input: PlaceCall): Planned {
+  const marked = input.clearAreas ? planClear(scope, input.zone, input.clearAreas) : null;
+  if (marked && "error" in marked) return marked;
+  const { productId, count, layout } = input;
+  if (productId === undefined) return marked && count === undefined && layout === undefined ? marked : { error: "חסר מה להניח: productId עם count ו־layout, או clearAreas לבדם." };
+  if (count === undefined || layout === undefined) return { error: "עם productId צריך גם count וגם layout." };
+  const placed = planItems(marked ? { ...scope, doc: applied(scope.doc, marked.actions) } : scope, { ...input, productId, count, layout });
+  if (!marked || "error" in placed) return placed;
+  return { actions: [...marked.actions, ...placed.actions], what: `${marked.what}, ${placed.what}`, answer: { ...placed.answer, ...marked.answer } };
+}
+
+function planClear(scope: EventScope, zoneName: string | undefined, areas: NonNullable<PlaceCall["clearAreas"]>): Exclude<Planned, { error: string }> | { error: string } {
+  const zone = zoneOf(scope, zoneName);
+  if ("error" in zone) return zone;
+  if ((scope.doc.clearAreas?.length ?? 0) + areas.length > MAX_CLEAR) return { error: `בסקיצה אחת אפשר לסמן עד ${MAX_CLEAR} שטחים בלי שולחנות.` };
+  const made = areas.map((a) => {
+    const [x, y, w, d] = [zone.minX + a.atCm.x * 10, zone.minY + a.atCm.y * 10, a.widthCm * 5, a.depthCm * 5];
+    return { id: crypto.randomUUID() as string, reason: a.reason, middle: { x, y }, outline: [{ x: x - w, y: y - d }, { x: x + w, y: y - d }, { x: x + w, y: y + d }, { x: x - w, y: y + d }] };
+  });
+  const out = made.find((a) => !pointInPolygon(a.middle, zone.polygon));
+  if (out) return { error: `אמצע השטח ״${CLEAR_REASON_LABEL[out.reason]}״ יוצא מהאזור ״${zone.name}״.` };
+  return {
+    actions: made.map((a) => ({ type: "setClearArea", area: { id: a.id, reason: a.reason, outline: a.outline.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })) } })),
+    what: made.length === 1 ? `שטח בלי שולחנות (${CLEAR_REASON_LABEL[made[0].reason]})` : `${made.length} שטחים בלי שולחנות`,
+    answer: { clearAreas: made.map((a) => ({ id: a.id, reason: a.reason, label: CLEAR_REASON_LABEL[a.reason] })), zone: zone.name },
+  };
+}
+
+function planItems(scope: EventScope, input: PlaceInput): Planned {
   const product = liveProduct(scope, input.productId);
   if (!product) return { error: "אין מוצר פעיל עם המזהה הזה - חפשו אותו ב־search_catalog." };
   const why = floorRefusal(product);
@@ -308,7 +369,7 @@ export function planPlace(scope: EventScope, input: PlaceInput): Planned {
     marginMm: isTable ? TABLE_MARGIN_MM : ITEM_MARGIN_MM,
     at: input.at,
     rowYCm: input.rowYCm,
-    occupied: ceiling ? [] : floorBoxes(scope),
+    occupied: ceiling ? [] : [...floorBoxes(scope), ...(isTable && input.layout !== "at" ? clearBoxes(scope) : [])],
   });
   if ("error" in laid) return laid;
 
@@ -380,7 +441,7 @@ function placeComposite(scope: EventScope, input: PlaceInput, product: Product, 
     marginMm: TABLE_MARGIN_MM,
     at: input.at,
     rowYCm: input.rowYCm,
-    occupied: floorBoxes(scope),
+    occupied: [...floorBoxes(scope), ...(clip.tables.length && input.layout !== "at" ? clearBoxes(scope) : [])],
   });
   if ("error" in laid) return laid;
 
@@ -612,13 +673,14 @@ export function planMove(scope: EventScope, input: MoveInput): Planned {
   return { actions, what: `הזזת ${count} פריטים`, answer: { moved: count, ...(skipped.length ? { lockedSkipped: skipped } : {}) } };
 }
 
-export function planRemove(scope: Pick<EventScope, "doc">, input: { tableNumbers?: number[]; itemIds?: string[] }): Planned {
+export function planRemove(scope: Pick<EventScope, "doc">, input: { tableNumbers?: number[]; itemIds?: string[]; clearAreaIds?: string[] }): Planned {
   const { doc } = scope;
   const named: { called: string; which: { tableNumbers?: number[]; ids?: string[] } }[] = [
     ...(input.tableNumbers ?? []).map((n) => ({ called: `שולחן ${n}`, which: { tableNumbers: [n] } })),
     ...(input.itemIds ?? []).map((id) => ({ called: id, which: { ids: [id] } })),
   ];
   const refs = new Map<string, GroupRef>();
+  const freed: Action[] = [];
   const skipped: string[] = [];
   const missing: string[] = [];
   for (const { called, which } of named) {
@@ -628,11 +690,15 @@ export function planRemove(scope: Pick<EventScope, "doc">, input: { tableNumbers
     else if (found.some((r) => lockedIn(doc, r))) skipped.push(called);
     else for (const r of found) refs.set(`${r.kind}:${r.id}`, r);
   }
+  for (const id of input.clearAreaIds ?? []) {
+    if (scope.doc.clearAreas?.some((a) => a.id === id)) freed.push({ type: "removeClearArea", id });
+    else missing.push(id);
+  }
   if (missing.length) return { error: `לא נמצאו בשרטוט: ${missing.join(", ")}` };
-  if (!refs.size) return { error: skipped.length ? "כל מה שביקשת להסיר נעול." : "לא נבחר מה להסיר." };
+  if (!refs.size && !freed.length) return { error: skipped.length ? "כל מה שביקשת להסיר נעול." : "לא נבחר מה להסיר." };
   // Items first: one standing on a table that goes too is gone with it.
   const gone = [...refs.values()].sort((a, b) => Number(a.kind === "table") - Number(b.kind === "table"));
-  const actions = gone.map((r): Action => (r.kind === "table" ? { type: "removeTable", id: r.id } : { type: "removePlacement", id: r.id }));
+  const actions = [...gone.map((r): Action => (r.kind === "table" ? { type: "removeTable", id: r.id } : { type: "removePlacement", id: r.id })), ...freed];
   return { actions, what: `הסרת ${actions.length} פריטים`, answer: { removed: actions.length, ...(skipped.length ? { lockedSkipped: skipped } : {}) } };
 }
 

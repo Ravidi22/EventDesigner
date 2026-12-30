@@ -23,7 +23,7 @@ import { uShapeBandOf } from "@/lib/studio/footprint";
 import { usesDiameter } from "@/lib/catalog/types";
 import { rotateKnobPoint } from "@/components/plan-canvas";
 import { doorFaces, doorInteriorHint } from "@/lib/venues/door-swing";
-import { doorOffsets, isDoor, nodeMap, wallPoints, type StructureEntrance, type StructureFeature, type VenueStructure } from "@/lib/venues/structure";
+import { doorOffsets, isDoor, isGroundFeature, nodeMap, wallPoints, type StructureEntrance, type StructureFeature, type VenueStructure } from "@/lib/venues/structure";
 import type { ResolvedZone } from "@/lib/venues/zone";
 import { asRound, curveSides } from "@/lib/outputs/measurements";
 import { rimMeasure, rimOf } from "@/lib/venues/rim";
@@ -340,7 +340,7 @@ export function VenueDims({
   // Where a selected, unlocked element's rotate knob hangs — the one spot no figure may sit on.
   const knobOf = (f: StructureFeature): Point | null =>
     selectedFeatureIds.includes(f.id) && !f.locked ? rotateKnobPoint({ x: f.x, y: f.y }, (usesDiameter(f.shape) ? f.widthMm : f.depthMm) / 2, f.rotationDeg ?? 0, mm) : null;
-  const gapFeature = dims && selectedFeatureIds.length === 1 ? structure.features.find((f) => f.id === selectedFeatureIds[0] && f.kind !== "surface") : undefined;
+  const gapFeature = dims && selectedFeatureIds.length === 1 ? structure.features.find((f) => f.id === selectedFeatureIds[0] && !isGroundFeature(f)) : undefined;
   return (
     <g aria-hidden>
       {dims &&
@@ -348,7 +348,7 @@ export function VenueDims({
       {editingOutline && editingOutline.length >= 3 && <RegionSides boundary={editingOutline} mm={mm} />}
       {dims &&
         structure.features
-          .filter((f) => f.kind !== "plant" && f.kind !== "surface")
+          .filter((f) => f.kind !== "plant" && f.kind !== "surface" && f.kind !== "clear")
           .map((f) => <FeatureSize key={f.id} f={f} mm={mm} knob={knobOf(f)} />)}
       {dims && structure.features.filter((f) => rimOf(f)).map((f) => <RimWidth key={`rim-${f.id}`} f={f} mm={mm} />)}
       {structure.walls.map((w) => {

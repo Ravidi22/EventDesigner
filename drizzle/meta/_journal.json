@@ -316,6 +316,13 @@
       "when": 1798586824434,
       "tag": "0044_seating",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798619943506,
+      "tag": "0045_client_phase_two",
+      "breakpoints": true
     }
   ]
 }

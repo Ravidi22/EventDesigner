@@ -2,7 +2,7 @@
 // docs/superpowers/plans/2026-12-16-part-shapes-6-arrange.md L8, L9, Task 5): the arrangement written,
 // a candlestick's arm count following its levels (and staying put edit after edit), the item grown to a
 // ⌀ or a height typed past its box — and nothing else grown, on real rows.
-import { parityRows } from "@/scripts/scene-parity-core";
+import { inItsStyle, parityRows } from "@/scripts/scene-parity-core";
 import { ITEM_COPIES_MAX, type Arrangement, type LevelSpec } from "./arrange";
 import { arrangedDraft, builtArms } from "./arrange-edit";
 import { previewOf, type PartDraft } from "./part-size-edit";
@@ -19,7 +19,7 @@ const rows = parityRows();
 const row = (key: string): Product => {
   const r = rows.find((x) => x.key === key);
   if (!r) throw new Error(`no parity row ${key}`);
-  return r.product;
+  return inItsStyle(r.product);
 };
 const draftOf = (p: Product): PartDraft => ({ look: p, shapes: shapesOf(p) });
 const levels = (...specs: LevelSpec[]): Arrangement => ({ levels: specs });

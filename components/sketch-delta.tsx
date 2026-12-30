@@ -15,8 +15,8 @@
 // Pure drawing in world millimetres, inside the canvas's own overlay (CanvasStage `extraOverlay`):
 // pointer-events none throughout, sized through the canvas's `mm` so it reads the same at any zoom.
 import { memo } from "react";
-import type { DesignTable, Point } from "@/lib/design-document/types";
-import { FootprintShape, tableFootprint } from "@/components/footprint-shape";
+import type { DesignTable, Placement, Point } from "@/lib/design-document/types";
+import { FootprintShape, placementFootprint, tableFootprint } from "@/components/footprint-shape";
 import type { DeltaMark } from "@/lib/proposals/marks";
 
 export type { DeltaMark } from "@/lib/proposals/marks";
@@ -28,7 +28,9 @@ const INK = {
   edit: "var(--color-accent)",
 } as const;
 
-function Placed({ t, children }: { t: DesignTable; children: React.ReactNode }) {
+const footprintOf = (x: DesignTable | Placement) => ("layer" in x ? placementFootprint(x) : tableFootprint(x));
+
+function Placed({ t, children }: { t: DesignTable | Placement; children: React.ReactNode }) {
   return (
     <g transform={`translate(${t.position.x} ${t.position.y}) rotate(${t.rotation})${t.mirrored ? " scale(-1 1)" : ""}`}>{children}</g>
   );
@@ -69,16 +71,16 @@ function Tag({ at, text, ink, mm }: { at: Point; text: string; ink: string; mm: 
   );
 }
 
-/** Where a tag goes: above the table's box, in the room's frame. */
-function above(t: DesignTable, mm: (px: number) => number): Point {
-  const f = tableFootprint(t);
+/** Where a tag goes: above the thing's box (or under it), in the room's frame. */
+function beside(t: DesignTable | Placement, mm: (px: number) => number, below = false): Point {
+  const f = footprintOf(t);
   const r =
     f.kind === "circle"
       ? f.diameterMm / 2
       : f.kind === "rect" || f.kind === "ellipse"
         ? Math.hypot(f.widthMm, f.depthMm) / 2
         : 900;
-  return { x: t.position.x, y: t.position.y - r - mm(16) };
+  return { x: t.position.x, y: t.position.y + (below ? 1 : -1) * (r + mm(16)) };
 }
 
 export const SketchDelta = memo(function SketchDelta({ marks, mm }: { marks: DeltaMark[]; mm: (px: number) => number }) {
@@ -93,7 +95,7 @@ export const SketchDelta = memo(function SketchDelta({ marks, mm }: { marks: Del
             {m.ghost && (
               <Placed t={m.ghost}>
                 <FootprintShape
-                  footprint={tableFootprint(m.ghost)}
+                  footprint={footprintOf(m.ghost)}
                   fill={m.kind === "remove" ? "var(--color-alert-tint)" : "none"}
                   fillOpacity={m.kind === "remove" ? 0.6 : undefined}
                   stroke={ink}
@@ -111,7 +113,7 @@ export const SketchDelta = memo(function SketchDelta({ marks, mm }: { marks: Del
             {m.at && m.kind !== "remove" && (
               <Placed t={m.at}>
                 <FootprintShape
-                  footprint={tableFootprint(m.at)}
+                  footprint={footprintOf(m.at)}
                   fill="none"
                   stroke={ink}
                   strokeOpacity={m.kind === "add" ? 0.45 : 0.35}
@@ -125,7 +127,7 @@ export const SketchDelta = memo(function SketchDelta({ marks, mm }: { marks: Del
                 <Arrow from={m.from} to={m.to} ink={ink} width={stroke} head={mm(14)} />
               </g>
             )}
-            {m.tag && (m.at ?? m.ghost) && <Tag at={above((m.at ?? m.ghost)!, mm)} text={m.tag} ink={ink} mm={mm} />}
+            {m.tag && (m.at ?? m.ghost) && <Tag at={beside((m.at ?? m.ghost)!, mm, m.below)} text={m.tag} ink={ink} mm={mm} />}
           </g>
         );
       })}

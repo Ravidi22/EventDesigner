@@ -182,7 +182,7 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
   const meta = TITLES.find((t) => t.test(pathname));
   const surface = isEventSurface(pathname);
   // A canvas page sits flush under the header and never scrolls (components/page-gutter.ts CANVAS_PAGE).
-  const flush = surface || pathname.startsWith("/halls") || /^\/bookings\/[^/]+\/sketch/.test(pathname);
+  const flush = surface || pathname.startsWith("/halls") || pathname.startsWith("/seating") || /^\/bookings\/[^/]+\/(sketch|seating)/.test(pathname);
   // On a phone these four give the screen to the drawing, edge to edge (components/panel-sheet.tsx).
   const drawing = surface || pathname.startsWith("/halls");
   const settingsActive = pathname.startsWith("/settings");

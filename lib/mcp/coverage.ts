@@ -125,6 +125,8 @@ export const REDUCER_COVERAGE: Record<Action["type"], Coverage> = {
   setPlacementTie: why("hand", CURTAIN),
 
   // The venue's fixtures, moved for this event alone.
+  setClearArea: tools(["place_items"]),
+  removeClearArea: tools(["remove_items"]),
   arrangeFeature: tools(["arrange_venue_fixtures"], "arrangeFeatures"),
   arrangeFeatures: tools(["arrange_venue_fixtures"]),
   removeFeatures: tools(["arrange_venue_fixtures"]),
@@ -269,7 +271,11 @@ export const SERVER_COVERAGE: Record<string, Coverage> = {
   "lib/files/actions.ts#requestUpload": tools(["attach_photo"], "putFile"), // a product's photo only
 
   // The client, linked businesses, a venue's bookings and menus.
+  "lib/client-portal/access-actions.ts#fetchClientAccess": tools(["get_client_access"]),
+  "lib/client-portal/access-actions.ts#fetchStartPreview": tools(["suggest_table_layouts"], "startLayouts"),
+  "lib/client-portal/access-actions.ts#saveClientAccess": tools(["set_client_access"]),
   "lib/client-portal/actions.ts#discardProposal": why("other", CLIENT),
+  "lib/client-portal/actions.ts#fetchClientQuote": why("other", CLIENT),
   "lib/client-portal/actions.ts#fetchClientScene": why("other", CLIENT),
   "lib/client-portal/actions.ts#fetchClientSketch": why("other", CLIENT),
   "lib/client-portal/actions.ts#fetchMyEvents": why("other", CLIENT),
@@ -277,6 +283,12 @@ export const SERVER_COVERAGE: Record<string, Coverage> = {
   "lib/client-portal/actions.ts#startProposal": why("other", CLIENT),
   "lib/client-portal/actions.ts#submitProposal": why("other", CLIENT),
   "lib/client-portal/actions.ts#withdrawProposal": why("other", CLIENT),
+  "lib/comments/actions.ts#addComment": tools(["add_sketch_comment"]),
+  "lib/comments/actions.ts#deleteComment": why("person", "Takes back words already read by the other side. Their writer does it."),
+  "lib/comments/actions.ts#editComment": why("person", "Changes words already read by the other side. Their writer does it."),
+  "lib/comments/actions.ts#fetchComments": tools(["list_sketch_comments"]),
+  "lib/comments/actions.ts#replyToComment": tools(["add_sketch_comment"]),
+  "lib/comments/actions.ts#resolveComment": tools(["resolve_sketch_comment"]),
   "lib/events/client-actions.ts#canEmailClients": why("other", SHARING),
   "lib/events/client-actions.ts#emailClientInvite": why("other", SHARING),
   "lib/events/client-actions.ts#fetchEventClients": why("other", SHARING),
@@ -285,7 +297,7 @@ export const SERVER_COVERAGE: Record<string, Coverage> = {
   "lib/events/client-actions.ts#shareEventWithClient": why("other", SHARING),
   "lib/events/client-actions.ts#unshareEventClient": why("other", SHARING),
   "lib/proposals/actions.ts#fetchPendingProposals": why("other", "What clients asked to change, reviewed on the drawing side by side."),
-  "lib/proposals/actions.ts#fetchSubmittedProposal": why("other", "What a client asked to change, reviewed on the drawing side by side."),
+  "lib/proposals/actions.ts#fetchSubmittedProposal": tools(["get_client_proposal"]),
   "lib/proposals/actions.ts#resolveProposal": why("other", "The designer's answer to the client, given by the designer."),
   "lib/event-links/actions.ts#acceptLinkInvite": why("other", LINK),
   "lib/event-links/actions.ts#cancelDesignerLink": why("other", LINK),

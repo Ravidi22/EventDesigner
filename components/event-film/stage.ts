@@ -16,6 +16,8 @@ export interface Drawn {
   unit?: number;
   eye?: readonly [number, number];
   zoom?: number;
+  /** Arrives without the gold on its edge: over a picture of the same thing, where it must not be noticed. */
+  hush?: boolean;
   /** Seconds into the drawing, the cloth and the light. */
   draw: number;
   cloth: number;
@@ -146,6 +148,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage | null {
         gl.uniform1f(place("unit"), (layer.unit ?? 1) * ratio);
         gl.uniform2f(place("eye"), ...(layer.eye ?? ([0.38, 0.42] as const)));
         gl.uniform1f(place("zoom"), layer.zoom ?? 1);
+        gl.uniform1f(place("hush"), layer.hush ? 1 : 0);
         gl.uniform1f(place("drawAt"), layer.draw);
         gl.uniform1f(place("clothAt"), layer.cloth);
         gl.uniform1f(place("lightAt"), layer.light);

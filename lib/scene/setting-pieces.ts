@@ -11,12 +11,13 @@ import { RELIEF_MM, RELIEF_SHARE, glassCountOf, glassSpecOf } from "@/lib/catalo
 import { MATERIALS, type Material } from "@/lib/catalog/material";
 import { PATTERN_DARKER, PATTERN_TONE, resolveFinish } from "@/lib/catalog/finish";
 import { ROOT } from "@/lib/catalog/part-registry";
-import { METAL_HEX, cutleryOutline, hasChosenPieceDesign, pieceDesignOf, pieceMaterialOf, pieceProfile, type GlassForm, type PlateDesign } from "@/lib/catalog/piece-look";
+import { METAL_HEX, hasChosenPieceDesign, pieceDesignOf, pieceMaterialOf, pieceProfile, type GlassForm, type PlateDesign } from "@/lib/catalog/piece-look";
 import type { Product } from "@/lib/catalog/types";
 import { fromSeat, pieceRotation, type SeatFrame } from "@/lib/design-document/place-setting";
 import type { PlaceSetting, SettingPiece } from "@/lib/design-document/types";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import { clothMaterial, glassMaterial, hexOf, materialRefOf, metalMaterial } from "./materials";
+import { WAIST_AT_MM, beadedLine, cutleryParts, drinkingGlass, napkinParts, napkinTop, ringParts, rounded, underneath } from "./table-pieces";
 import { type LatheRelief, type MaterialRef, type Part, transform, vec3 } from "./types";
 
 type Fold = SettingPiece["fold"];
@@ -55,14 +56,15 @@ function ownProfile(product: Product, R: number, H: number): { r: number; z: num
 }
 
 /** A turned part at its real size, its lip pressed or scalloped as asked. */
-function turned(profile: { r: number; z: number }[], material: MaterialRef, relief?: LatheRelief, square = false): Part {
+function turned(profile: { r: number; z: number }[], material: MaterialRef, relief?: LatheRelief, square = false, own = false): Part {
   // A square plate: the same section turned in four flat faces, its corners at R·√2.
-  const prof = square ? profile.map((q) => ({ r: q.r * Math.SQRT2, z: q.z })) : profile;
+  const R = Math.max(...profile.map((q) => q.r));
+  const prof = square ? profile.map((q) => ({ r: q.r * Math.SQRT2, z: q.z })) : own ? profile : rounded(profile, R > 60 ? 1 : 2);
   return {
     shape: "lathe",
     profile: prof,
     at: vec3(0, 0, 0),
-    segments: square ? 4 : 48,
+    segments: square ? 4 : R > 60 ? 44 : 28,
     ...(square ? { phiStartDeg: 45, faceted: true } : {}),
     ...(relief ? { relief } : {}),
     material,
@@ -76,12 +78,9 @@ function lipBand(r: number, z: number, colour: string, R: number): Part {
 }
 
 /** Beads round a flange: as many as fit at `r`, their tops at `z`. */
-function beadRing(r: number, z: number, beadR: number, material: MaterialRef, max = 96): Part[] {
-  const n = Math.max(12, Math.min(max, Math.floor((2 * Math.PI * r) / (beadR * 2.3))));
-  return Array.from({ length: n }, (_, i) => {
-    const a = (i * 2 * Math.PI) / n;
-    return { shape: "sphere" as const, r: beadR, at: vec3(Math.cos(a) * r, Math.sin(a) * r, Math.max(beadR, z - beadR)), segments: 8, material };
-  });
+function beadRing(r: number, z: number, beadR: number, material: MaterialRef, max = 80): Part[] {
+  const n = Math.max(12, Math.min(max, Math.floor((2 * Math.PI * r) / (beadR * 2.2))));
+  return [beadedLine(n, beadR, (a, o, u) => vec3(Math.cos(a) * (r + o), Math.sin(a) * (r + o), Math.max(beadR, z - beadR) + u), material)];
 }
 
 /** The surface a plate is glazed in: its finish's shine, its pattern laid over. */
@@ -137,21 +136,23 @@ export function piecePartsOf(product: Product, variantId: string | undefined, fo
   switch (design?.kind) {
     case "plate": {
       const h = design.role === "charger" ? Math.min(Math.max(H, 6), 22) : Math.max(H, 8);
+      const traced = ownProfile(product, R, h);
       const surface = plateSurface(design, material, R);
       const relief: LatheRelief | undefined =
         design.rim === "scalloped"
           ? { count: design.role === "charger" ? 36 : 24, depthMm: 0, rim: "scalloped", rimCount: design.role === "charger" ? 36 : 24, rimDepthMm: Math.max(2.5, R * 0.025), zMin: 0.98, zMax: 1 }
           : undefined;
-      const out: Part[] = [turned(ownProfile(product, R, h) ?? pieceProfile(design, { R, H: h })!, surface, relief, design.shape === "square")];
+      const out: Part[] = [turned(traced ?? pieceProfile(design, { R, H: h })!, surface, relief, design.shape === "square", !!traced), underneath(2 * R, 2 * R)];
       if (design.rim === "beaded" && design.shape === "round") out.push(...beadRing(R * 0.955, h, Math.max(2, Math.min(4.5, R * 0.022)), material.kind === "glass" ? material : surface));
       if (design.band !== "none" && design.shape === "round") out.push(lipBand(R, h, METAL_HEX[design.band], R));
       return out;
     }
     case "glass": {
       const h = Math.max(H, 60);
-      const glass = material.kind === "glass" || material.kind === "crystal" ? material : glassMaterial();
-      const prof = ownProfile(product, R, h) ?? pieceProfile(design, { R, H: h })!;
-      const out: Part[] = [turned(prof, glass, glassRelief(product, R, STEMMED.includes(design.form)))];
+      const glass = drinkingGlass(material);
+      const traced = ownProfile(product, R, h);
+      const prof = traced ?? pieceProfile(design, { R, H: h })!;
+      const out: Part[] = [turned(prof, glass, glassRelief(product, R, STEMMED.includes(design.form)), false, !!traced)];
       if (design.band !== "none") {
         const lip = Math.max(...prof.filter((q) => q.z >= h - 0.5).map((q) => q.r));
         out.push(lipBand(lip, h, METAL_HEX[design.band], R));
@@ -162,31 +163,12 @@ export function piecePartsOf(product: Product, variantId: string | undefined, fo
       const made = pieceMaterialOf(product, variantId);
       const metal = !made || made === "metal" || made === "mirror";
       const surface: MaterialRef = metal ? { ...metalMaterial(METAL_HEX[design.finish]), shine: design.shine === "matte" ? "matte" : "gloss" } : material;
-      return [{ shape: "extrude", outline: { outline: cutleryOutline(design.piece, design.line, W, L) }, h: 2.5, at: vec3(0, 0, 0), bevelMm: 0.8, material: surface }];
+      return cutleryParts(design.piece, design.line, W, L, surface);
     }
     case "napkin":
-      // Rolled into a ring it lies across the plate along the diner's line; in a pocket it is a
-      // folded sleeve; else a folded square, flat.
-      if (fold === "ring") return [{ shape: "cylinder", rTop: 22, rBottom: 22, h: L * 0.9, at: vec3(0, -L * 0.45, 22), tiltDeg: 90, segments: 16, material }];
-      if (fold === "pocket") return [{ shape: "box", w: W * 0.9, d: L * 0.7, h: 14, at: vec3(0, 0, 0), bevelMm: 3, material }];
-      return [{ shape: "box", w: W, d: L, h: Math.max(8, Math.min(H || 12, 12)), at: vec3(0, 0, 0), bevelMm: 3, material }];
-    case "ring": {
-      // Standing round the rolled napkin, its hole along the diner's line.
-      const r = R * 0.8;
-      const tube = Math.max(3, R * 0.2);
-      if (design.form === "beaded") {
-        const n = Math.max(10, Math.min(28, Math.floor((2 * Math.PI * r) / (tube * 2))));
-        return Array.from({ length: n }, (_, i) => {
-          const a = (i * 2 * Math.PI) / n;
-          return { shape: "sphere" as const, r: tube * 1.05, at: vec3(Math.cos(a) * r, 0, R + Math.sin(a) * r), segments: 8, material };
-        });
-      }
-      const band: Part = { shape: "torus", r, tube, at: vec3(0, 0, R), tiltDeg: 90, segments: 24, material };
-      if (design.form === "knot") return [band, { shape: "sphere", r: tube * 1.8, at: vec3(0, 0, R + r + tube * 0.6), segments: 14, material }];
-      if (design.form === "leaf")
-        return [band, { shape: "sphere", r: tube * 1.6, at: vec3(-tube * 1.4, 0, R + r + tube * 0.4), segments: 10, material }, { shape: "sphere", r: tube * 1.6, at: vec3(tube * 1.4, 0, R + r + tube * 0.4), segments: 10, material }];
-      return [band];
-    }
+      return [...napkinParts(fold, W, L, H, material, design.hem !== "plain"), underneath(W * (fold === "ring" ? 0.9 : 1), L, 1.2)];
+    case "ring":
+      return ringParts(design.form, R, H, material);
     case "menu":
       if (design.stand === "standing") return [{ shape: "box", w: W, d: 2, h: L, at: vec3(0, 0, 0), tiltDeg: -12, material }];
       return [{ shape: "box", w: W, d: L, h: 2, at: vec3(0, 0, 0), material }];
@@ -224,6 +206,9 @@ export function setBuild(product: Product, look: (variantId: string) => PieceLoo
 
 const CLOTH_MM = 4;
 
+/** What nothing is laid on: its far forms need not keep a stack's order (components/scene/scene-forms.ts). */
+const LOOSE = new Set(["cutlery", "tableware", "napkin-rings"]);
+
 /** How high what stands on this piece stands above the piece's own base. */
 function standOn(product: Product, fold: Fold): number {
   const H = product.dimensions.heightMm || 0;
@@ -245,7 +230,7 @@ function standOn(product: Product, fold: Fold): number {
     case "placemats":
       return 3;
     case "napkins":
-      return fold === "ring" ? 44 : fold === "pocket" ? 14 : Math.max(8, Math.min(H, 12));
+      return napkinTop(fold, H);
     default:
       return Math.max(2, H);
   }
@@ -279,7 +264,10 @@ export function settingInstances(setting: PlaceSetting, frames: readonly SeatFra
     if (known !== undefined) return known;
     const under = p.on ? byId.get(p.on) : undefined;
     const below = under && depth < 8 ? look(under.variantId) : undefined;
-    const z = under && below ? zOf(under, depth + 1) + standOn(below.product, under.fold) : 0;
+    let z = under && below ? zOf(under, depth + 1) + standOn(below.product, under.fold) : 0;
+    // A ring goes ROUND the napkin drawn through it: its middle on the napkin's, not standing on top.
+    const own = below?.product.category === "napkins" && under?.fold === "ring" ? look(p.variantId)?.product : undefined;
+    if (own?.category === "napkin-rings") z = Math.max(0, zOf(under!) + WAIST_AT_MM - (own.dimensions.diameterMm || 50) / 2);
     lift.set(p.id, z);
     return z;
   };
@@ -303,7 +291,7 @@ export function settingInstances(setting: PlaceSetting, frames: readonly SeatFra
         key,
         parts: kind.parts,
         material: kind.material,
-        tag: { type: "tableware", label: kind.label },
+        tag: { type: "tableware", label: kind.label, ...(LOOSE.has(l.product.category) ? { loose: true } : {}) },
         castShadow: false,
         at: transform(vec3(at.x, at.y, z), pieceRotation(f, p)),
         pieceId: p.id,

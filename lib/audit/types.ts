@@ -34,6 +34,7 @@ export type AuditAction =
   | "ai.event_updated"
   | "ai.design_changed"
   | "ai.seating_changed"
+  | "ai.client_access_changed"
   | "ai.quote_draft_saved"
   | "ai.meeting_saved"
   | "ai.sketch_saved"
@@ -77,6 +78,7 @@ export const AUDIT_ACTIONS: readonly AuditAction[] = [
   "ai.event_updated",
   "ai.design_changed",
   "ai.seating_changed",
+  "ai.client_access_changed",
   "ai.quote_draft_saved",
   "ai.meeting_saved",
   "ai.sketch_saved",
@@ -129,6 +131,7 @@ export const AUDIT_GROUP: Record<AuditAction, AuditGroup> = {
   "ai.event_updated": "ai",
   "ai.design_changed": "ai",
   "ai.seating_changed": "ai",
+  "ai.client_access_changed": "ai",
   "ai.quote_draft_saved": "ai",
   "ai.meeting_saved": "ai",
   "ai.sketch_saved": "ai",

@@ -12,6 +12,7 @@ import { readQuoteDraft } from "@/lib/quotes/draft-write";
 import { fetchExports, fetchNextExportNumber, fetchSpares, recordExport, saveSpare } from "@/lib/outputs/actions";
 import { fetchSceneLinks, fetchSceneSettings, mintSceneLink, revokeSceneLink, saveSceneSettings } from "@/lib/scene/actions";
 import { fetchEventProduction, fetchLoadIn, fetchRunway, setEventCrew } from "@/lib/production/actions";
+import { addComment, deleteComment, editComment, fetchComments, replyToComment, resolveComment } from "@/lib/comments/actions";
 import { fetchPendingProposals, fetchSubmittedProposal, resolveProposal } from "@/lib/proposals/actions";
 import { deletePresentation, fetchFolder, fetchImages, fetchPresentations, saveImage, saveImagesBatch, savePresentation, toggleLike } from "@/lib/gallery/actions";
 import { deleteAppointment, fetchAppointments, saveAppointment, setAppointmentDone } from "@/lib/appointments/actions";
@@ -130,6 +131,14 @@ export const STUDIO_CASES: Cases = {
   "lib/proposals/actions.ts#fetchSubmittedProposal": { call: (a) => fetchSubmittedProposal(a.eventId) },
   "lib/proposals/actions.ts#fetchPendingProposals": { call: () => fetchPendingProposals() },
   "lib/proposals/actions.ts#resolveProposal": { call: (a) => resolveProposal(a.proposalId, { accept: [], force: [] } as never) },
+
+  // ── comments pinned to the sketch (both sides read and write them; delete last) ──
+  "lib/comments/actions.ts#fetchComments": { as: "clientB", call: (a) => fetchComments(a.eventId) },
+  "lib/comments/actions.ts#addComment": { as: "clientB", call: (a) => addComment(a.draftEventId, { at: { x: 1, y: 1 } }, "B was here") },
+  "lib/comments/actions.ts#replyToComment": { call: (a) => replyToComment(a.eventId, a.commentId, "B was here") },
+  "lib/comments/actions.ts#editComment": { as: "clientB", call: (a) => editComment(a.draftEventId, a.clientCommentId, "B was here") },
+  "lib/comments/actions.ts#resolveComment": { call: (a) => resolveComment(a.eventId, a.commentId, true) },
+  "lib/comments/actions.ts#deleteComment": { call: (a) => deleteComment(a.eventId, a.commentId) },
 
   // ── gallery ──
   "lib/gallery/actions.ts#fetchImages": { call: () => fetchImages() },

@@ -38,7 +38,11 @@ export function EventFilm({
         if (!playing) return;
         // Remembered as it begins, not as it ends: someone whose browser fills the password in is gone in
         // three seconds, and would otherwise meet the same opening every morning.
-        if (!lightsOnly) rememberFilm(shown.id, scene);
+        if (!lightsOnly) {
+          rememberFilm(shown.id, scene);
+          // The dive ends in the hall: /welcome, next, does not draw it again from nothing.
+          if (scene === "dive") rememberFilm(shown.id, "hall");
+        }
         if (warm) director.warm(shown, warm.filter((name) => name !== scene));
       });
     },

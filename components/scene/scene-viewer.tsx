@@ -34,9 +34,11 @@ import { type DeviceProfile, hasSteppedDown, resolveDevice, shownProfile, slowWa
 import { type CameraPose, SceneCamera } from "./scene-camera";
 import { type AssignOpts, EmitterLights, type RigLock, SceneLights } from "./scene-lights";
 import { roofsOf } from "./light-rig";
+import { motionQuality } from "./motion-quality";
 import { pieceOfHit } from "./drawn-bodies";
 import { OutlineWarmup, SceneNodes } from "./scene-nodes";
 import { isClick, nextClick, type PendingClick } from "./scene-rules";
+import { SETTLE_MS } from "./scene-settle";
 import { EXPORT_LOD_SCALE, type ViewerHandle } from "./viewer-handle";
 
 export interface SceneViewerProps {
@@ -466,6 +468,66 @@ function SlowWatch({ busy, onSlow }: { busy: RefObject<boolean>; onSlow: () => v
   return null;
 }
 
+/** Under this from one drawn frame to the next the picture does not visibly move: half a millimetre, a
+ *  quarter of a pixel. */
+const REST_M = 0.0005;
+const REST_RAD = 0.0003;
+
+/** Fewer pixels while the camera moves on a machine that cannot keep up, all of them when it rests
+ *  (./motion-quality.ts). Set on the renderer, not on fiber's `dpr`: the store's ratio stays the full one,
+ *  so nothing re-renders and no level of detail moves. Whole while an export holds the room. */
+function MotionQuality({ busy, playing }: { busy: RefObject<boolean>; playing: boolean }) {
+  const get = useThree((s) => s.get);
+  const [quality] = useState(motionQuality);
+  const last = useRef({ p: new Vector3(), q: new Quaternion(), seen: false });
+  const asked = useRef(0);
+  const timer = useRef(0);
+  const slowest = useRef(0);
+  // A tour is watched, not steered: it gives up less.
+  const most = playing ? 1 : undefined;
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(asked.current);
+      window.clearTimeout(timer.current);
+    },
+    [],
+  );
+  const rest = () => {
+    const { gl, viewport, invalidate } = get();
+    quality.rest();
+    slowest.current = 0;
+    if (gl.getPixelRatio() === viewport.dpr) return;
+    gl.setPixelRatio(viewport.dpr);
+    invalidate();
+  };
+  useFrame(({ camera, gl, viewport }) => {
+    const l = last.current;
+    // Moving as the eye sees it: the controls' damping goes on for hundreds of frames under a pixel each,
+    // and waiting for the last of them (useCameraSettle) left the picture soft for seconds.
+    const moved = l.seen && (l.p.distanceTo(camera.position) > REST_M || l.q.angleTo(camera.quaternion) > REST_RAD);
+    if (moved || !l.seen) {
+      l.p.copy(camera.position);
+      l.q.copy(camera.quaternion);
+      l.seen = true;
+    }
+    if (!moved || busy.current) return;
+    const ratio = quality.ratio(viewport.dpr, most);
+    if (gl.getPixelRatio() !== ratio) gl.setPixelRatio(ratio);
+    // Longer than the machine takes over two frames, or it would turn whole between two of one movement.
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(rest, Math.max(SETTLE_MS, slowest.current * 2));
+    const from = performance.now();
+    // The browser's own time of its next frame: by the time this is told, that frame's draw may be done
+    // too (fiber asked first), and a clock read then would count two.
+    asked.current = requestAnimationFrame((next) => {
+      if (busy.current || document.visibilityState === "hidden") return;
+      slowest.current = Math.max(slowest.current, Math.min(1000, next - from));
+      quality.frame(next - from, most);
+    });
+  });
+  return null;
+}
+
 /** The page's accent (app/globals.css `--color-accent`), read once: the picked part's outline wears
  *  it. Absent (no stylesheet) = undefined, and the outline takes drei's own colour. */
 function accentColour(): string | undefined {
@@ -509,7 +571,8 @@ function PerfProbe({ target, stats }: { target: RefObject<HTMLElement | null>; s
  *  PRIMARY pointer is coarse (a phone, a tablet — a touch-screen laptop used with a mouse keeps the
  *  mouse's; `DeviceProfile.touch` also counts any touch point, which is right for the GPU tier and wrong
  *  for this): at the TOP, since the client's bar fills a phone's foot, and faded out at the first touch
- *  of the room — on a phone the room needs every pixel. A mouse's at the bottom end, as it was. */
+ *  of the room — on a phone the room needs every pixel. A mouse's is at the top too, and stays: at the
+ *  foot, the viewpoints' bar (scene-bar.tsx) grew over it once a room had a handful of them. */
 function CameraHint() {
   const [finger] = useState(() => window.matchMedia?.("(pointer: coarse)")?.matches === true);
   const [used, setUsed] = useState(false);
@@ -523,7 +586,7 @@ function CameraHint() {
   }, [finger]);
   if (!finger) {
     return (
-      <div dir="rtl" className="pointer-events-none absolute bottom-3 end-3 rounded-pill bg-surface/85 px-3 py-1 text-[11px] text-muted shadow-lifted">
+      <div dir="rtl" className="pointer-events-none absolute end-3 top-3 max-w-[calc(100%-1.5rem)] rounded-pill bg-surface/85 px-3 py-1 text-[11px] text-muted shadow-lifted">
         גרירה: סיבוב · לחצן ימני: הזזה · גלגלת: זום לנקודה · לחיצה כפולה: מיקוד · <span dir="ltr">W A S D</span>: תנועה
       </div>
     );
@@ -595,6 +658,7 @@ export default function SceneViewer({
   const relightRef = useRef<((camera: Camera, opts?: AssignOpts) => void) | null>(null);
   const rigRef = useRef<RigLock | null>(null);
   const roofs = useMemo(() => roofsOf(scene), [scene]);
+  const room = useMemo<RoomFrame>(() => ({ ...scene.bounds, walls: scene.walls }), [scene]);
   const emitters = useMemo(() => scene.nodes.filter((n): n is EmitterNode => n.kind === "emitter"), [scene]);
   if (!webgl) return <NoWebGL className={className} onRetry={retry} />;
   return (
@@ -650,6 +714,7 @@ export default function SceneViewer({
             hidden={hidden}
             keysOnlyWhileOver={compact}
             bounds={scene.bounds}
+            room={room}
             roofedMm={scene.roofedMm}
             viewpoints={viewpoints}
             zones={zones}
@@ -664,11 +729,12 @@ export default function SceneViewer({
             stepBackUpright={stepBackUpright}
             onCamera={onCamera}
           />
+          <MotionQuality busy={exporting} playing={playing} />
           {profile.watch && <SlowWatch busy={exporting} onSlow={onSlow} />}
           {perf && <PerfProbe target={readout} stats={scene.stats} />}
           {onPick && <Picker onPick={onPick} onOpen={onOpen} />}
           {onPick && <OutlineWarmup colour={accent} />}
-          {onHandle && <Grab onHandle={onHandle} lodRef={lodRef} relightRef={relightRef} rigRef={rigRef} lodScale={profile.lodScale} areaScale={profile.areaScale} room={scene.bounds} busy={exporting} />}
+          {onHandle && <Grab onHandle={onHandle} lodRef={lodRef} relightRef={relightRef} rigRef={rigRef} lodScale={profile.lodScale} areaScale={profile.areaScale} room={room} busy={exporting} />}
           <FrameGate scene={scene} hidden={hidden} onWarm={setWarm} />
         </Canvas>
       </CanvasBoundary>
