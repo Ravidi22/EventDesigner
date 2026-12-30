@@ -9,8 +9,8 @@
 // so a name that can mean both kinds is `unknown`, and ./device.ts watches its real frames instead.
 
 /** `software`: drawn by the processor. `integrated`: a graphics part inside the processor, sharing its
- *  memory. `discrete`: a card of its own. `apple`: an M-series Mac. `unknown`: hidden, new or ambiguous. */
-export type GpuClass = "software" | "integrated" | "discrete" | "apple" | "unknown";
+ *  memory. `discrete`: a card of its own. `weak`: one no faster than a good integrated part. `apple`: an M-series Mac. `unknown`: hidden, new or ambiguous. */
+export type GpuClass = "software" | "integrated" | "discrete" | "weak" | "apple" | "unknown";
 
 /** The card's own words: out of ANGLE's brackets, without the device id, the driver and the API (their
  *  digits would read as a model number). */
@@ -20,7 +20,7 @@ function cardOf(name: string): string {
     // ANGLE over Vulkan and over Metal says the API first and the card inside.
     .replace(/^Vulkan [\d.]+ \(/, "")
     .replace(/^ANGLE Metal Renderer: /, "")
-    .replace(/\s*\((?:0x|radeonsi|LLVM|navi|DRM)[^)]*\)?.*$/i, "")
+    .replace(/\s*\((?:0x|radeonsi|RADV|LLVM|navi|DRM)[^)]*\)?.*$/i, "")
     .replace(/\s*(?:Direct3D|OpenGL (?:ES )?\d|Vulkan \d|vs_\d|\/PCIe).*$/i, "")
     .replace(/\((?:R|TM)\)/gi, "")
     .replace(/\s+/g, " ")
@@ -35,24 +35,32 @@ export function gpuClass(raw: string | null | undefined): GpuClass {
   // Firefox's bucket: `card` names the family, not the machine.
   const bucket = /, or similar$/i.test(name);
 
+  // The laptop cards and the cheapest desktop ones: 920M-940MX, MX110-MX250 and the MX330 made of it, GT 710-1030.
+  if (/\b(?:MX[12]\d\d|MX330|[89][1-4]\dM?X?|GT \d{3,4}M?)\b/i.test(card) && /nvidia|geforce/i.test(card)) return "weak";
   if (/nvidia|geforce|quadro|nouveau|^NV[0-9A-F]{2,3}$/i.test(card)) return "discrete";
 
   if (/\bArc\b/i.test(card)) {
     if (bucket) return "unknown";
     // A cards of their own: A310–A770(M), B570/B580, Pro A30M–A60, Pro B50/B60. "Arc Graphics", "Arc 140V",
     // "Arc B390" are inside a Core Ultra.
-    return /\bArc (?:Pro )?(?:A\d{2,3}M?|B[57][5-8]0|B[56]0)\b/i.test(card) ? "discrete" : "integrated";
+    return /\bArc (?:Pro )?(?:A\d{2,3}M?|B[57][5-8]0|B[5-7]0)\b/i.test(card) ? "discrete" : "integrated";
   }
   if (/intel/i.test(name)) return "integrated";
 
   if (/radeon|firepro|\bAMD\b|\bATI\b/i.test(card)) {
     if (bucket) return /HD 3200/i.test(card) ? "integrated" : "unknown";
-    // Mesa says the chip where the name has no model: navi is a card.
-    if (/\bnavi ?\d\d/i.test(name)) return "discrete";
+    // Mesa says the chip where the name has no model: navi is a card, and so are the gfx numbers it goes by.
+    if (/\bnavi ?\d\d|\bgfx(?:101\d|103[0-4]|110[0-2]|12\d\d)\b/i.test(name)) return "discrete";
+    // Strix Halo by its chip, as below by its model.
+    if (/\bgfx1151\b|\bstrix_?halo\b/i.test(name)) return "unknown";
+    // A Steam Deck's, and older Mesa's bare chip names.
+    if (/\bAMD Custom GPU\b|\bAMD (?:RAVEN2?|PICASSO|RENOIR|LUCIENNE|CEZANNE|BARCELO|REMBRANDT|MENDOCINO|VANGOGH|PHOENIX\d?|STONEY|CARRIZO|KAVERI|KABINI|MULLINS)\b/i.test(name)) return "integrated";
     // Strix Halo (8050S, 8060S): inside the processor, as fast as a laptop's card.
     if (/\b80[4-6]0S\b/i.test(card)) return "unknown";
     // Ryzen's: "Vega 8 Graphics", "RX Vega 10 Graphics", "780M"; the older A-series: "R7 Graphics", "HD 7660D".
     if (/\bVega \d{1,2} (?:Mobile )?Graphics|\bRadeon (?:Graphics )?\d{3}M\b|\bR[2-7] Graphics|\bHD \d{4}[DG]\b|\bHD (?:3200|4200|4250) Graphics/i.test(card)) return "integrated";
+    // R5 M330, R7 M260: a laptop's small card.
+    if (/\bR[57] M\d{3}\b/i.test(card)) return "weak";
     if (/firepro|\bRX\b|\bVII\b|\bVega\b|\bFury\b|\bPro (?:WX |W|V|SSG|Duo)?\s?\d|\bR[5-9] (?:M?\d{3}|Nano)|\bHD \d{4}/i.test(card)) return "discrete";
     // "AMD Radeon(TM) Graphics": no model number at all is a Ryzen's own.
     return /radeon (?:pro )?graphics$/i.test(card) ? "integrated" : "unknown";

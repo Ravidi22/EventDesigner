@@ -3,8 +3,9 @@
 //           capped at 1.25, no real point lights (the emitters' halos alone), LOD thresholds halved, the
 //           fog brought nearer, a phone's share of flowers.
 //   LIGHT   a computer whose graphics are inside the processor (./gpu.ts reads the card's name): the same
-//           room and the same light, with fewer pixels, detail given up nearer, and the shadow map drawn
-//           when the picture changes and not on every frame of a turn.
+//           room and the same light, with fewer pixels, a drawn flower area's petals given up nearer, and
+//           the shadow map drawn when the picture changes and not on every frame of a turn. Laid
+//           tables, chairs and flowers keep the full distances: a hall opens 15 m from its tables.
 //   CAPABLE everything else: shadows, 1.5, eight lights and the full distances.
 // Read once by the screen that mounts the viewer. No three here — plain DOM.
 //
@@ -31,6 +32,8 @@ export interface DeviceProfile {
   pointLights: number;
   /** Multiplies every LOD distance: 0.5 halves them, so a phone drops detail twice as near. */
   lodScale: number;
+  /** Multiplies a drawn flower area's distance again: its petals are the one thing whose number has no end. */
+  areaScale: number;
   /** Multiplies where the fog starts and ends: under 1 it closes in and hides the far venue. */
   fogScale: number;
   touch: boolean;
@@ -45,9 +48,9 @@ export interface DeviceProfile {
   watch: boolean;
 }
 
-export const CAPABLE: DeviceProfile = { shadows: true, stillShadows: false, maxDpr: 1.5, pointLights: 8, lodScale: 1, fogScale: 1, touch: false, transmission: true, phone: false, watch: false };
-export const LIGHT: DeviceProfile = { ...CAPABLE, stillShadows: true, maxDpr: 1, lodScale: 0.5, watch: true };
-export const MODEST: DeviceProfile = { shadows: false, stillShadows: false, maxDpr: 1.25, pointLights: 0, lodScale: 0.5, fogScale: 0.6, touch: true, transmission: false, phone: true, watch: false };
+export const CAPABLE: DeviceProfile = { shadows: true, stillShadows: false, maxDpr: 1.5, pointLights: 8, lodScale: 1, areaScale: 1, fogScale: 1, touch: false, transmission: true, phone: false, watch: false };
+export const LIGHT: DeviceProfile = { ...CAPABLE, stillShadows: true, maxDpr: 1, areaScale: 0.5, watch: true };
+export const MODEST: DeviceProfile = { shadows: false, stillShadows: false, maxDpr: 1.25, pointLights: 0, lodScale: 0.5, areaScale: 1, fogScale: 0.6, touch: true, transmission: false, phone: true, watch: false };
 
 /** Whether this machine is given a phone's share of the heavy things (SceneInput.phone). */
 export const isModest = (d: Partial<DeviceProfile> | undefined): boolean => d?.phone ?? false;
@@ -81,6 +84,8 @@ export function decide(facts: { touch: boolean; cores: number; renderer: () => s
     // An M-series Mac is integrated by name only: the weakest of them draws like a small card, with
     // memory to spare. Full, and watched — a big hall on a fanless one may still be too much.
     case "apple":
+    // A card of its own no faster than the graphics inside a processor: it has its own memory, so the same.
+    case "weak":
     // A hidden or unheard-of name says nothing of the machine: it keeps what it had until its own frames
     // say otherwise. Lowering every privacy-minded Mac and strong PC would be the worse guess.
     case "unknown":
@@ -90,9 +95,11 @@ export function decide(facts: { touch: boolean; cores: number; renderer: () => s
 
 // --- the safety net ---------------------------------------------------------------------------------
 
-/** One step down from where a watched machine started. Nothing in it compiles a program. */
+/** One step down from where a watched machine started. Nothing in it compiles a program. It gives up
+ *  pixels and a flower area's petals, never `lodScale`: at any less of it the place settings the designer
+ *  laid are gone from an ordinary hall's opening view. */
 export function easedProfile(p: DeviceProfile): DeviceProfile {
-  return { ...p, stillShadows: true, maxDpr: p.maxDpr > 1 ? 1 : 0.75, lodScale: p.lodScale * 0.5, watch: false };
+  return { ...p, stillShadows: true, maxDpr: p.maxDpr > 1 ? 1 : 0.75, areaScale: p.areaScale * 0.5, watch: false };
 }
 
 /** A frame slower than this (under 22 a second) is slow. Over a browser's own 30-a-second battery saver. */
@@ -104,7 +111,8 @@ export const SLOW_STRETCHES = 2;
 const STALL_MS = 2000;
 
 /** Told the time of each frame drawn while the camera moves; true once, when the machine has been slow
- *  for a while. The MEDIAN of a stretch: a hitch or two in a smooth turn is not a slow machine. */
+ *  for a while. The AVERAGE of a stretch, its longest frame left out: a machine that draws two quick frames
+ *  and stops for the third is as slow as one that is late every time, and one hitch is not a slow machine. */
 export function slowWatch(): (ms: number) => boolean {
   let stretch: number[] = [];
   let sum = 0;
@@ -115,8 +123,9 @@ export function slowWatch(): (ms: number) => boolean {
     stretch.push(ms);
     sum += ms;
     if (sum < SLOW_STRETCH_MS) return false;
-    const median = stretch.sort((a, b) => a - b)[Math.floor(stretch.length / 2)];
-    slow = median > SLOW_MS ? slow + 1 : 0;
+    const longest = Math.max(...stretch);
+    const average = stretch.length > 1 ? (sum - longest) / (stretch.length - 1) : longest;
+    slow = average > SLOW_MS ? slow + 1 : 0;
     stretch = [];
     sum = 0;
     done = slow >= SLOW_STRETCHES;
@@ -127,10 +136,14 @@ export function slowWatch(): (ms: number) => boolean {
 /** Whether this page has stepped down: every viewer opened after it starts there. Never back up, and
  *  forgotten with the page. */
 let eased = false;
+export const hasSteppedDown = (): boolean => eased;
+/** What a viewer draws by: its own profile, a step down from it once the page has taken one. Only a watched
+ *  one steps: a profile already eased (detectDevice, after the step), or set by hand, stays as it is. */
+export const shownProfile = (own: DeviceProfile, stepped: boolean): DeviceProfile => (stepped && own.watch ? easedProfile(own) : own);
 export function stepDown(): void {
   eased = true;
   // For support, not for the client: nothing is shown on the page.
-  console.info("[3D] frames stayed slow: stepped down once (fewer pixels, nearer detail)");
+  console.info("[3D] frames stayed slow: stepped down once (fewer pixels, a flower area's petals nearer)");
 }
 
 // --- this machine ------------------------------------------------------------------------------------
@@ -161,7 +174,7 @@ export function detectDevice(): DeviceProfile {
     told = true;
     console.info(`[3D] profile: ${tier} (${why})${renderer ? ` · ${renderer}` : ""}`);
   }
-  return eased && profile.watch ? easedProfile(profile) : profile;
+  return shownProfile(profile, eased);
 }
 
 /** A caller's partial profile (an older screen passes shadows and dpr alone) filled from CAPABLE. */
