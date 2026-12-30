@@ -773,6 +773,46 @@ function sheetGeometry(rows: Vec3[][]): BufferGeometry {
   return g;
 }
 
+/** The skin of a solid (Part "sheet", `closed`): each row a loop, joined to itself with no seam in the
+ *  shading, and turned outward whichever way the rows were given. */
+function skinGeometry(rows: Vec3[][]): BufferGeometry {
+  const R = rows.length;
+  const C = R ? rows[0].length : 0;
+  const g = new BufferGeometry();
+  if (R < 2 || C < 3 || rows.some((r) => r.length !== C)) return g;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  for (const row of rows)
+    for (const q of row) {
+      pos.push(m(q.x), m(q.z), m(q.y));
+      uv.push(m(q.x), m(q.y));
+    }
+  const idx: number[] = [];
+  let volume = 0;
+  const tri = (a: number, b: number, c: number) => {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = [a, b, c].flatMap((k) => pos.slice(k * 3, k * 3 + 3));
+    volume += ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
+    // A row drawn in to a point makes slivers of no size: left out.
+    const ux = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
+    const uy = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+    const uz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    if (ux * ux + uy * uy + uz * uz > 1e-18) idx.push(a, b, c);
+  };
+  for (let j = 0; j < R - 1; j++)
+    for (let i = 0; i < C; i++) {
+      const n = (i + 1) % C;
+      const [a, b, c, d] = [j * C + i, j * C + n, (j + 1) * C + i, (j + 1) * C + n];
+      tri(a, c, b);
+      tri(b, c, d);
+    }
+  if (volume < 0) for (let k = 0; k < idx.length; k += 3) [idx[k + 1], idx[k + 2]] = [idx[k + 2], idx[k + 1]];
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 function ribbonGeometry(path: Point[], h: number, pleatMm: number | undefined, amplitudeMm: number | undefined, scallop?: RibbonScallop): BufferGeometry {
   const pts = pleated(path, pleatMm ?? 0, amplitudeMm ?? DEFAULT_AMPLITUDE_MM);
   const H = m(h);
@@ -1319,7 +1359,7 @@ export function partGeometry(part: Part): BufferGeometry {
     case "ribbon":
       return ribbonGeometry(part.path, part.h, part.pleatMm, part.amplitudeMm, part.scallop);
     case "sheet":
-      return sheetGeometry(part.rows);
+      return part.closed ? skinGeometry(part.rows) : sheetGeometry(part.rows);
     case "panel":
       return panelGeometry(part);
     case "tube":
@@ -1884,6 +1924,7 @@ export function geometrySignature(body: BodyNode): string {
         }
         break;
       case "sheet":
+        if (p.closed) num(1);
         num(p.rows.length);
         for (const row of p.rows) {
           num(row.length);

@@ -258,7 +258,8 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
   }
   const z = floorOf(footprint);
   // Its contact shadow on what it stands on (./contact.ts) — once, under the vessel when it has one.
-  if (casts(kind)) out.contactUnder(footprint, roomTransform(p, z));
+  // A saved table setting is a square of cloth lying flat: its plates lay their own.
+  if (casts(kind) && product?.category !== "place-settings") out.contactUnder(footprint, roomTransform(p, z));
   // A chuppah hung with no posts rides on cables to the ceiling over it (lib/venues/roofs.ts).
   if (kind === "chuppah" && roofedMm && roofedMm > z + ctx.heightMm) ctx.chainMm = roofedMm - z - ctx.heightMm;
   // An arrangement standing on the floor IN A VESSEL (lib/catalog/vessel.ts) — an urn, or a PLINTH it

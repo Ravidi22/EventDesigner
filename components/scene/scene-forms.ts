@@ -44,7 +44,7 @@ const FORMED = new Set<string>(["tableware", "chair", "flowers", "cloth"]);
  *  form sunk by four would show the charger through it from anywhere in the hall, however small the error
  *  is. So what is laid on a table is held this many times tighter in height than sideways. */
 export const LAID_STRETCH = 16;
-export const stretchOf = (body: Pick<BodyNode, "tag">): number => (body.tag.type === "tableware" ? LAID_STRETCH : 1);
+export const stretchOf = (body: Pick<BodyNode, "tag">): number => (body.tag.type === "tableware" && !body.tag.loose ? LAID_STRETCH : 1);
 
 /** Whether this body may be drawn in forms: something laid, sat on or grown that stands many times. Of a
  *  cloth only its fall: the sheet on top is two millimetres of fabric whose rim lies exactly on the fall's,

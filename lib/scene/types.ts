@@ -190,6 +190,10 @@ export interface MaterialRef {
    *  glass as it always was. Only a crystal vessel's clear kinds are drawn by it (cut-crystal.ts
    *  isCutVessel); the others are tags still (glass-materials.ts). */
   glass?: GlassKind;
+  /** A `contact` shadow under something laid on a table: it lies exactly where it is put. */
+  laid?: true;
+  /** Blown thin — a drinking glass: seen through but for its outline, with none of a pressed wall's lit ribs. */
+  thin?: true;
   /** A bulb envelope's type (`glass: "bulb"`): amber, clear or warm — the row's `appearance.bulb`
    *  (lib/catalog/types.ts bulbKindOf), never a guess; absent = the builder's own look. */
   bulb?: BulbKind;
@@ -356,8 +360,10 @@ export type PartShape =
   /** A cloth stretched in the air — a sail, a swag across a ceiling (./overhead.ts sailBody,
    *  ceilingDrapeBody): a GRID of points, rows × columns (every row the same length), in the part's
    *  frame about `at`. The builder works out every point's sag; the viewer only stitches the grid into
-   *  a smooth surface seen from both faces. */
-  | { shape: "sheet"; rows: Vec3[][]; at: Vec3; material?: MaterialRef }
+   *  a smooth surface seen from both faces. `closed`: every row is a LOOP (its last point joined to its
+   *  first, not repeated), so the grid is the skin of a solid — a fork's handle, a folded napkin
+   *  (./table-pieces.ts) — drawn once, from outside, with no seam. */
+  | { shape: "sheet"; rows: Vec3[][]; closed?: true; at: Vec3; material?: MaterialRef }
   /** A FRONT shape (lib/element/front.ts): its FACE — `face` outlines in the face's own frame, x
    *  across about its middle, y = −up about its middle, `widthMm` × `faceHeightMm` the face's box —
    *  pushed back `thicknessMm` (the face toward plan +y), bent `bendDeg` along an arc on the plan
@@ -513,6 +519,8 @@ export interface NodeTag {
   type: NodeType;
   id?: string;
   label?: string;
+  /** Tableware nothing is laid on — a fork, a glass (components/scene/scene-forms.ts stretchOf). */
+  loose?: true;
 }
 
 /** One geometry (its parts, in the body's own frame), placed once or many times. A body with many

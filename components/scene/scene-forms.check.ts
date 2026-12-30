@@ -306,10 +306,12 @@ function count(bodies: BodyNode[], m: number): number {
     }
   return Math.round(sum);
 }
+// Raised on 2026-12-30, when the pieces became solids (lib/scene/table-pieces.ts): a hall of 24 set tables
+// measured no slower for it, its forms being lighter where most of the tables stand.
 const said: string[] = [];
 for (const [name, bodies, budget] of [
-  ["the drawn setting", table(null), { close: 187_000, near: 95_000, far: 38_000 }],
-  ["a classic setting", classic, { close: 302_000, near: 180_000, far: 58_000 }],
+  ["the drawn setting", table(null), { close: 252_000, near: 128_000, far: 49_000 }],
+  ["a classic setting", classic, { close: 318_000, near: 180_000, far: 65_000 }],
 ] as const) {
   const got = { close: count(bodies, 0), near: count(bodies, 4), far: count(bodies, 14) };
   for (const k of ["close", "near", "far"] as const) assert(got[k] <= budget[k], `${name}: a table ${k} is ${got[k]} triangles, over its ${budget[k]}`);

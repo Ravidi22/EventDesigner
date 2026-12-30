@@ -2073,7 +2073,7 @@ export class MaterialCache {
    *  same tint may be the ground under one venue and a zone's floor in the next. */
   /** What a body's mesh wears: `get`'s material, or for a contact shadow the one unlit contact sheet. */
   forBody(ref: MaterialRef, mirrored: boolean, floorRank = 0, detail: SurfaceDetail | null = null): MeshStandardMaterial | MeshBasicMaterial {
-    if (ref.kind === "contact") return this.contactMaterial();
+    if (ref.kind === "contact") return ref.laid ? this.laidContact() : this.contactMaterial();
     if (isCutVessel(ref)) return this.vesselMaterial(ref);
     return ref.cut ? this.cutMaterial(ref.colour) : this.get(ref, mirrored, floorRank, detail);
   }
@@ -2091,7 +2091,7 @@ export class MaterialCache {
   private readonly vessels = new Map<string, MeshBasicMaterial>();
   private readonly vesselAt = vesselLevel("evening");
   private vesselMaterial(ref: MaterialRef): MeshBasicMaterial {
-    const key = `${ref.colour}|${ref.twoSided ? 2 : 1}`;
+    const key = `${ref.colour}|${ref.twoSided ? 2 : 1}|${ref.thin ? 1 : 0}`;
     let mat = this.vessels.get(key);
     if (!mat) this.vessels.set(key, (mat = cutVessel(ref, this.vesselAt)));
     return mat;
@@ -2349,13 +2349,23 @@ export class MaterialCache {
     return mat;
   }
 
+  /** The one under something LAID on a table (MaterialRef.laid): the same shadow, not pulled toward the
+   *  camera, or it would show through the plate that throws it. */
+  private laid: MeshBasicMaterial | null = null;
+  private laidContact(): MeshBasicMaterial {
+    if (this.laid) return this.laid;
+    this.laid = this.contactMaterial().clone();
+    this.laid.polygonOffset = false;
+    return this.laid;
+  }
+
   /** How dark every contact shadow is (scene-rules.ts CONTACT_BY_MOOD) — written in place, no
    *  recompile. True when it changed and there is a contact to show it. */
   setContact(level: number): boolean {
     if (level === this.contactLevel) return false;
     this.contactLevel = level;
     // No map = Node (the smoke check): the sheet stays pinned at opacity 0, so the level is only kept.
-    if (this.contact && this.contact.map) this.contact.opacity = level;
+    for (const mat of [this.contact, this.laid]) if (mat?.map) mat.opacity = level;
     return this.contact !== null;
   }
 
@@ -2397,6 +2407,8 @@ export class MaterialCache {
     for (const m of this.materials.values()) m.dispose();
     this.materials.clear();
     this.contact?.dispose();
+    this.laid?.dispose();
+    this.laid = null;
     this.contact = null;
     for (const m of this.cuts.values()) m.dispose();
     this.cuts.clear();

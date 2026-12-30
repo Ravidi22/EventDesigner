@@ -217,12 +217,14 @@ const VESSEL_FRAGMENT = `
   vec3 gemU = normalize( gemT - gemN * ( 1.0 - gemC ) * 1.6 );
   vec3 gemI = gemStrips( gemU );
   vec3 gemS = gemStrips( reflect( gemV, gemN ) ) * ( gemF * 1.4 + 0.07 ) + vec3( gemI.rg, gemStrips( gemU + gemN * 0.05 ).b ) * mix( 0.17, 0.5, 1.0 - gemC );
-  gemS *= gemLamps;
+  // A blown wall is too thin to bend much: its middle passes the room as it is, its outline holds the light.
+  float gemW = mix( 1.0, 0.06 + 0.75 * pow( 1.0 - gemC, 2.2 ), gemThin );
+  gemS *= gemLamps * gemW;
   float gemR = smoothstep( 0.25, 1.0, 1.0 - gemC );
   float gemB = 0.02 + 0.4 * gemR * gemR * gemR;
   outgoingLight = diffuseColor.rgb * ( gemS + gemAir * gemB );
   // Where a rib shows the dark between two lamps it hides a little of what is behind it.
-  diffuseColor.a = clamp( gemB * 0.8 + dot( gemS, vec3( 0.3 ) ) + gemShade * ( 1.0 - gemC ) * ( 1.0 - min( 1.0, gemI.g * 2.0 ) ), 0.0, 0.96 );
+  diffuseColor.a = clamp( gemB * 0.8 + dot( gemS, vec3( 0.3 ) ) + gemShade * mix( 1.0, 0.55, gemThin ) * ( 1.0 - gemC ) * ( 1.0 - min( 1.0, gemI.g * 2.0 ) ), 0.0, 0.96 );
   ${FRAGMENT_ANCHOR}`;
 
 /** A see-through crystal vessel or a solid clear-glass piece, as the row's Material says (GlassKind). */
@@ -237,8 +239,9 @@ export function cutVessel(ref: MaterialRef, level: VesselLevel): MeshBasicMateri
     shader.uniforms.gemLamps = level.lamps;
     shader.uniforms.gemAir = level.edge;
     shader.uniforms.gemShade = level.shade;
+    shader.uniforms.gemThin = { value: ref.thin ? 1 : 0 };
     shader.vertexShader = varyings + v.replace(VERTEX_ANCHOR, `${VERTEX_ANCHOR}${VESSEL_VERTEX}`);
-    shader.fragmentShader = varyings + "uniform float gemLamps;\nuniform float gemAir;\nuniform float gemShade;\n" + STRIPS_GLSL + f.replace(FRAGMENT_ANCHOR, VESSEL_FRAGMENT);
+    shader.fragmentShader = varyings + "uniform float gemLamps;\nuniform float gemAir;\nuniform float gemShade;\nuniform float gemThin;\n" + STRIPS_GLSL + f.replace(FRAGMENT_ANCHOR, VESSEL_FRAGMENT);
   };
   mat.customProgramCacheKey = () => "cut-vessel";
   return mat;
