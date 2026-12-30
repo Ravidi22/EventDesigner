@@ -55,8 +55,9 @@ const BEVEL_STEP = 0.75;
 const BEVEL_TRIES = 12;
 /** Two fraction points closer than this are one (a zero-length edge). */
 const SAME = 1e-9;
-/** A cushion lies on the seat when its bottom is within this of the old seat's top, mm. */
-const ON_SEAT_MM = 1;
+/** A cushion lies on the seat when its bottom is within this of the old seat's top, mm (a measured chair's
+ *  cushion is sunk 4 mm into its pan). */
+const ON_SEAT_MM = 5;
 /** The request key of a stool (lib/scene/items.ts chairRequest): left as built. */
 export const STOOL_KEY = "chair:stool:";
 
@@ -121,6 +122,8 @@ const EPS = 1e-6;
  *  front (leaned a quarter turn, its axis along plan y) — is the round outline; one box, or anything else,
  *  the unit rectangle. */
 function builtOutline(key: PartKey, prims: readonly Part[]): Outline {
+  // A stuffed round seat is turned (lib/scene/chairs.ts): as round as the disc it stands for.
+  if (key === "seat" && prims.length === 1 && prims[0].shape === "lathe") return ROUND;
   if (prims.length !== 1 || prims[0].shape !== "cylinder") return UNIT;
   const p = prims[0];
   const tilt = p.tiltDeg ?? 0;

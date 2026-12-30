@@ -181,9 +181,22 @@ export interface MaterialRef {
    *  tortoise, figured; components/scene/timber-grain.ts): only beside `texture` "timber" (./materials.ts
    *  dressedIn). Absent = the timber as it always was. */
   grain?: Grain;
+  /** A `lit` cloth's bulb behind it, for a shade whose bulb shows through: `colour` at height `zMm` (the
+   *  body's own frame), fading to the cloth's own over `mm` up and down. */
+  hot?: { colour: string; zMm: number; mm: number };
+  /** Cut crystal strung stone by stone (./gems.ts): drawn by components/scene/cut-crystal.ts. */
+  cut?: true;
   /** The KIND of glass this surface is (GlassKind), set by the builder that knows the piece; absent = the
-   *  glass as it always was. Round G0 only TAGS: no material reads it yet (glass-materials.ts). */
+   *  glass as it always was. Only a crystal vessel's clear kinds are drawn by it (cut-crystal.ts
+   *  isCutVessel); the others are tags still (glass-materials.ts). */
   glass?: GlassKind;
+  /** A `contact` shadow under something laid on a table: it lies exactly where it is put. */
+  laid?: true;
+  /** A `contact` shadow lying on the room's FLOOR: drawn before the furniture, so a hem or a chair's foot
+   *  stands in front of it (components/scene/scene-rules.ts CONTACT_ORDER). */
+  floor?: true;
+  /** Blown thin — a drinking glass: seen through but for its outline, with none of a pressed wall's lit ribs. */
+  thin?: true;
   /** A bulb envelope's type (`glass: "bulb"`): amber, clear or warm — the row's `appearance.bulb`
    *  (lib/catalog/types.ts bulbKindOf), never a guess; absent = the builder's own look. */
   bulb?: BulbKind;
@@ -318,6 +331,8 @@ export type PartShape =
       outline: Point[];
       h: number;
       at: Vec3;
+      /** The rim's rounded edge: the cloth starts this far inside `outline`, level, and turns down over it. */
+      roundMm?: number;
       foldPitchMm?: number;
       foldDepthMm?: number;
       flareMm?: number;
@@ -350,8 +365,12 @@ export type PartShape =
   /** A cloth stretched in the air — a sail, a swag across a ceiling (./overhead.ts sailBody,
    *  ceilingDrapeBody): a GRID of points, rows × columns (every row the same length), in the part's
    *  frame about `at`. The builder works out every point's sag; the viewer only stitches the grid into
-   *  a smooth surface seen from both faces. */
-  | { shape: "sheet"; rows: Vec3[][]; at: Vec3; material?: MaterialRef }
+   *  a smooth surface seen from both faces. `closed`: every row is a LOOP (its last point joined to its
+   *  first, not repeated), so the grid is the skin of a solid — a fork's handle, a folded napkin
+   *  (./table-pieces.ts) — drawn once, from outside, with no seam.
+   *  `facing: "front"` lays a closed skin's weave or pattern on its face as seen from the front (an
+   *  upholstered back), not from above. */
+  | { shape: "sheet"; rows: Vec3[][]; closed?: true; facing?: "front"; at: Vec3; material?: MaterialRef }
   /** A FRONT shape (lib/element/front.ts): its FACE — `face` outlines in the face's own frame, x
    *  across about its middle, y = −up about its middle, `widthMm` × `faceHeightMm` the face's box —
    *  pushed back `thicknessMm` (the face toward plan +y), bent `bendDeg` along an arc on the plan
@@ -507,6 +526,8 @@ export interface NodeTag {
   type: NodeType;
   id?: string;
   label?: string;
+  /** Tableware nothing is laid on — a fork, a glass (components/scene/scene-forms.ts stretchOf). */
+  loose?: true;
 }
 
 /** One geometry (its parts, in the body's own frame), placed once or many times. A body with many
@@ -621,6 +642,13 @@ export const DOOR_LEAF_MM = 40;
 export const GROUND_MARGIN_MM = 20000;
 export const WATER_DEPTH_MM = 300;
 
+/** One straight stretch of a wall on the plan and how high it stands (./sight-walls.ts). */
+export interface SightWall {
+  a: Point;
+  b: Point;
+  topMm: number;
+}
+
 export interface Scene {
   nodes: SceneNode[];
   /** The plan's frame (EventPlan.bounds), for the ground, the sky and the default camera. */
@@ -628,6 +656,9 @@ export interface Scene {
   /** The tallest roofed zone's ceiling, or null when nothing on the plan has a ceiling — what a
    *  chandelier's chain reaches for and the author camera's upper clamp. */
   roofedMm: number | null;
+  /** The venue's walls, which an upright canvas's eye never steps back through (camera-rules.ts
+   *  uprightEye). Absent = a scene with no venue (a product's preview). */
+  walls?: SightWall[];
   stats: { bodies: number; instances: number; emitters: number };
 }
 

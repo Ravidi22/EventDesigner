@@ -20,7 +20,7 @@ uniform vec2 view;      // the canvas, device pixels
 uniform vec4 rect;      // where this layer's picture stands: x, y, w, h
 uniform float unit;     // device pixels to one drawing unit
 uniform int kind;
-uniform float day, over, drawAt, clothAt, lightAt, clock, zoom, clothPace;
+uniform float day, over, drawAt, clothAt, lightAt, clock, zoom, clothPace, hush;
 uniform vec2 eye;
 out vec4 result;
 
@@ -53,6 +53,8 @@ vec3 unlit(vec3 p){ return mix(vec3(grey(p)), p, .88) * (day > .5 ? vec3(.80, .7
 
 vec4 room(vec2 px, vec2 v){
   vec2 uv = ((px - rect.xy) / rect.zw - eye) / zoom + eye;
+  // A hall drawn back into may end a little inside the picture for a moment: its curtains go on, mirrored.
+  if (over > .5) uv = 1. - abs(1. - abs(uv));
   vec3 bare = ground(v);
   if (outside(uv)) return over > .5 ? vec4(0.) : vec4(bare, 1.);
   vec3 when = texture(map, uv).rgb * SPAN;
@@ -61,6 +63,8 @@ vec4 room(vec2 px, vec2 v){
   float slow = day > .5 && over < .5 ? 2.1 : 1.35;
   float d = clothAt - when.g * clothPace, k = ss(0., slow, d), front = exp(-pow((d - .36) / .30, 2.)) * ss(0., .12, d);
   float lum = grey(p), L = dimmer(lightAt - when.b * .95);
+  // hush: an arrival nobody is meant to see (a piece handed over to its own photograph): no gold on its edge.
+  front *= 1. - hush;
   vec3 real = mix(unlit(p), p * 1.02, L);
   vec3 c = real;
   if (over < .5) {
@@ -80,8 +84,10 @@ vec4 room(vec2 px, vec2 v){
   vec3 add = GOLD * front * (.10 + 1.5 * lum + a * .30) * (over > .5 ? .30 : day > .5 ? .16 : .46);
   add += a * (1. - L) * k * exp(-max(d - .6, 0.) / .8) * GOLD * .16;
   float breath = 1. + .05 * sin(clock * 1.7 + uv.x * 9.) + .03 * sin(clock * 3.1 + uv.y * 7.);
-  add += texture(bloom, uv).rgb * vec3(1., .86, .66) * (L * .50 * breath + .04 * k) * (1. - c * .55);
-  add += sparkle(uv, L * 1.15);
+  vec3 lamps = texture(bloom, uv).rgb * vec3(1., .86, .66) * (L * .50 * breath + .04 * k) * (1. - c * .55) + sparkle(uv, L * 1.15);
+  add += over > .5 ? lamps * k : lamps; // no lamp shines before the room it hangs in is there
+  // Half brown over cream is grey, and grey reads as smoke: it passes through champagne instead.
+  if (over > .5 && day > .5) add += vec3(.09, .025, -.03) * 4. * k * (1. - k) * (1. - hush) * (1. - ss(.3, .7, lum));
   add += (hash(px + fract(clock) * 61.) - .5) * .012;
   return over > .5 ? vec4(max(c * k + add * ss(0., .3, d), 0.), k) : vec4(c + add, 1.);
 }

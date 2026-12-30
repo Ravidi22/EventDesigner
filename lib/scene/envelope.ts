@@ -320,6 +320,9 @@ function windowBodies(e: StructureEntrance, o: WallOpening, poly: readonly Point
  *  (lib/venues/door-swing.ts, EVE-123: never a second opinion, so 3D opens the door the way /halls
  *  draws it) — when `swingInward`, the other otherwise; a single leaf hangs on node a's jamb or, for
  *  `hingeAt: "b"`, node b's. `o` is in mm along the wall's POLYLINE (`along` long), as the cut is. */
+/** How wide a door's casing is on the wall's face. */
+const CASING_MM = 110;
+
 function doorBodies(e: StructureEntrance, o: WallOpening, poly: readonly Point[], along: number, wallH: number, inward: Point, out: SceneCollector): void {
   const s = Math.max(0, Math.min(along, o.startMm));
   const t = Math.max(0, Math.min(along, o.endMm));
@@ -343,7 +346,23 @@ function doorBodies(e: StructureEntrance, o: WallOpening, poly: readonly Point[]
   const trimH = headed ? h - HEAD_DROP_MM : h;
   const trim = (j: ReturnType<typeof alongPolyline>): Part => ({ shape: "box", w: FRAME_TRIM_MM, d: depth, h: trimH, at: vec3(j.p.x, j.p.y, 0), rotDeg: heading(j.u) });
   const head: Part[] = headed ? [{ shape: "box", w: width + FRAME_TRIM_MM, d: depth, h: FRAME_TRIM_MM + HEAD_DROP_MM, at: vec3(mid.p.x, mid.p.y, trimH), rotDeg: heading(mid.u) }] : [];
-  out.body(`door-frame:${e.id}`, tag, finish, [trim(jambA), trim(jambB), ...head], [here()]);
+  // …and its casing on both faces of the wall: a flat board round the opening with a raised outer edge,
+  // laid only where the wall has room for it beside the door and over it.
+  const casing: Part[] = [];
+  const beside = Math.min(CASING_MM, s - 20, along - t - 20);
+  if (headed && beside > FRAME_TRIM_MM && h + CASING_MM + 20 <= wallH) {
+    for (const face of [-1, 1])
+      for (const [wide, proud, off] of [[beside, 14, 0], [beside * 0.28, 26, beside * 0.72]] as const) {
+        const f = face * (WALL_THICK_MM / 2 + proud / 2 - 1);
+        const up = h + off;
+        for (const [j, into] of [[jambA, -1], [jambB, 1]] as const) {
+          const u = into * (off + wide / 2);
+          casing.push({ shape: "box", w: wide, d: proud, h: up, at: vec3(j.p.x + j.u.x * u + j.n.x * f, j.p.y + j.u.y * u + j.n.y * f, 0), rotDeg: heading(j.u), bevelMm: 3 });
+        }
+        casing.push({ shape: "box", w: width + 2 * (off + wide), d: proud, h: wide, at: vec3(mid.p.x + mid.n.x * f, mid.p.y + mid.n.y * f, up), rotDeg: heading(mid.u), bevelMm: 3 });
+      }
+  }
+  out.body(`door-frame:${e.id}`, tag, finish, [trim(jambA), trim(jambB), ...head, ...casing], [here()]);
 
   const side = (inward.x * mid.n.x + inward.y * mid.n.y >= 0 ? 1 : -1) * (e.swingInward ? 1 : -1);
   const leafW = e.doubleDoor ? width / 2 : width;

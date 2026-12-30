@@ -235,7 +235,7 @@ assert(formOf("chair", "frame") === "rod" && formOf("chair", "legs") === "rod", 
     if (!inside(partBox(ex)!, env)) throw new Error(`FAIL: ${style}: the seat leaves its envelope`);
     // The cushion ON the seat takes the seat's outline in its own envelope; an upright back pad stays.
     const oldCushion = of(p0.parts, "cushion");
-    const onSeat = oldCushion.filter((p) => near(partBox(p)!.min.z, env.max.z, 1));
+    const onSeat = oldCushion.filter((p) => near(partBox(p)!.min.z, env.max.z, 5));
     const upright = oldCushion.filter((p) => !onSeat.includes(p));
     const cushion = of(p1.parts, "cushion");
     if (onSeat.length) pads++;

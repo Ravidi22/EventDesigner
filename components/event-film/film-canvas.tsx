@@ -41,7 +41,10 @@ export function FilmCanvas({
   return (
     <div aria-hidden className={`film-ground pointer-events-none overflow-hidden print:hidden ${className ?? ""}`}>
       {failed ? (
-        <div className="h-full w-full bg-cover bg-center" style={{ backgroundImage: `url(${EVENTS[0].hall.photo[1].src})` }} />
+        <>
+          <div className="theme-light-only h-full w-full bg-cover bg-center" style={{ backgroundImage: `url(${EVENTS[0].hall.photo[1].src})` }} />
+          <div className="theme-dark-only h-full w-full bg-cover bg-center" style={{ backgroundImage: `url(${(EVENTS[0].hall.night ?? EVENTS[0].hall.photo)[1].src})` }} />
+        </>
       ) : (
         <canvas ref={canvas} className="block h-full w-full opacity-0 transition-opacity duration-500 ease-out" />
       )}

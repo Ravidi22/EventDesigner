@@ -1,7 +1,7 @@
 // npm run check:scene-shell-forms — ./shell-forms.ts: the shell pass, on real supplier rows built as the
 // catalog builds them and on builds made by hand (plan docs/superpowers/plans/2026-12-15-part-shapes-5-
 // shells.md Task 4, W3–W16).
-import { parityRows } from "@/scripts/scene-parity-core";
+import { inItsStyle, parityRows } from "@/scripts/scene-parity-core";
 import type { Product } from "@/lib/catalog/types";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import { itemScene } from "./item-scene";
@@ -132,7 +132,7 @@ const lathe = (p: Part) => p as Lathe;
 
 // ── a chandelier: arm shades on their candles, globes from their hang point, a drum closed below ──
 {
-  const base = row("sami/15598");
+  const base = inItsStyle(row("sami/15598"));
   const reshaped = withA(base, { forms: { armShades: { preset: "drum" }, arms: { preset: "s" } }, sizes: { arms: { reachMm: 400 }, armShades: { heightMm: 80 } } });
   const parts = listOf(reshaped, "armShades");
   const shades = shellCopies(parts, shellKeysOf("chandelier", "armShades")!);

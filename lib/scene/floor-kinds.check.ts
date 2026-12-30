@@ -15,7 +15,8 @@ import { BILLIARD_POCKET } from "@/lib/catalog/game-tables";
 import { ENVELOPE } from "./materials";
 import { type Part, transform, vec3 } from "./types";
 import { applyTransform } from "./frame";
-import { BATTEN_MM, chairRowsBody, floorKindBody, GATE_VOUSSOIRS, POSY_SHARE, profileBowls, rad, rugBody, SHEER_OPACITY, SLAT_H_MM, turnPart } from "./floor-kinds";
+import { BATTEN_MM, chairRowsBody, floorKindBody, POSY_SHARE, profileBowls, rad, rugBody, SHEER_OPACITY, SLAT_H_MM, turnPart } from "./floor-kinds";
+import { ARCH_HEADS_MAX } from "./entrance";
 
 // ponytail: self-check. Run: npm run check:floor-kinds
 const assert = (ok: boolean, msg: string) => {
@@ -91,29 +92,37 @@ assert(fountain.parts.some((p) => p.shape === "extrude" && p.h === 350 && (p.hol
 assert(fountain.emitters.length === 1 && fountain.emitters[0].strength === 0.6 && near(fountain.emitters[0].radiusMm, 100), "fountain: one spout, 0.1 R");
 assert(fountain.parts.some((p) => p.shape === "lathe" && p.profile.some((q) => near(q.r, 420))), "fountain: a bowl 0.42 R");
 
-// An arch 3000×600×2500: two feet to 2250, the span across them, the garland in flowers.
-const arch = floorKindBody("arch", ctxOf({ kind: "rect", widthMm: 3000, depthMm: 600 }, 2500, DEFAULT_TONE.arch));
-const feet = boxes(arch).filter((p) => p.w === 600 && p.d === 600 && near(top(p), 2250));
-assert(feet.length === 2 && feet.every((p) => near(Math.abs(p.at.x), 1200)), `arch: two feet min(D, 0.2 L) square to 0.9 h (${feet.length})`);
-assert(boxes(arch).some((p) => near(p.at.z, 2250) && near(p.d, 228) && p.w === 2400), "arch: the span D·0.38 deep across the feet");
-assert(arch.instanced.some((r) => r.key.startsWith("flower:")) && arch.instanced.every((r) => r.at.at.z >= 2250 + 120 - 1e-9), "arch: a garland of flowers on the span");
-const tallArch = floorKindBody("arch", ctxOf({ kind: "rect", widthMm: 600, depthMm: 3000 }, 2500, DEFAULT_TONE.arch));
-assert(boxes(tallArch).filter((p) => near(top(p), 2250)).every((p) => near(Math.abs(p.at.y), 1200) && near(p.at.x, 0)), "an arch stored deep runs along y");
+// The entrance (./entrance.ts). An arch 3000×600×2500 keeps its row's size whatever it wears; each style
+// is its own build, and flowers stand on the frame, never floating over it.
+type Built = ReturnType<typeof floorKindBody>;
+const sweepsOf = (b: Built) => b.parts.filter((p): p is Extract<Part, { shape: "sweep" }> => p.shape === "sweep");
+const sheetsOf = (b: Built) => b.parts.filter((p): p is Extract<Part, { shape: "sheet" }> => p.shape === "sheet");
+const archAs = (drawStyle?: string, w = 3000, d = 600) => floorKindBody("arch", ctxOf({ kind: "rect", widthMm: w, depthMm: d }, 2500, DEFAULT_TONE.arch, (drawStyle ? { drawStyle } : {}) as Partial<ItemContext>));
+const arch = archAs();
+const headsOf = (b: Built) => b.instanced.filter((r) => r.key.startsWith("flower:"));
+assert(headsOf(arch).length > 200 && headsOf(arch).length <= ARCH_HEADS_MAX * 1.1, `arch: flowers all along it, within its budget (${headsOf(arch).length})`);
+for (const [name, b] of [["floral", arch], ["corner", archAs("corner")], ["draped", archAs("draped")], ["bare", archAs("bare")]] as const) {
+  const pts = [...sweepsOf(b).flatMap((p) => p.path), ...sheetsOf(b).flatMap((p) => p.rows.flat()), ...b.instanced.map((r) => r.at.at)];
+  assert(pts.every((q) => Number.isFinite(q.x + q.y + q.z) && Math.abs(q.x) <= 1500 + 60 && Math.abs(q.y) <= 300 + 60 && q.z >= -1 && q.z <= 2500 + 60), `arch (${name}): inside its row's 3000 × 600 × 2500, the petals of its outer row apart`);
+  assert(Math.max(...pts.map((q) => q.z)) > 2300 && Math.min(...sweepsOf(b).flatMap((p) => p.path).map((q) => q.z)) < 1, `arch (${name}): from the floor to its height`);
+}
+assert(!archAs("bare").instanced.length && !archAs("draped").instanced.length && sheetsOf(archAs("draped")).length >= 6, "arch: a bare one is its frame, a draped one its cloth");
+const cornerX = headsOf(archAs("corner")).map((r) => r.at.at);
+assert(cornerX.some((q) => q.x < -800 && q.z > 1500) && cornerX.some((q) => q.x > 1000 && q.z < 600) && !cornerX.some((q) => q.x > 900 && q.z > 1000), "arch: flowers in one corner and at the foot across from it, none between");
+assert(headsOf(archAs(undefined, 600, 3000)).every((r) => Math.abs(r.at.at.x) <= 360) && headsOf(archAs(undefined, 600, 3000)).some((r) => Math.abs(r.at.at.y) > 1200), "an arch stored deep runs along y");
 
-// A gate 3000×500×2800: two columns 500 square at ±1250, joined by a lintel to h — or, arched, by
-// voussoirs laid from the +x column over to the −x one, each ending where the next begins, the
-// crown's centre line half the ring (0.6 P) under h.
-const gateSq = floorKindBody("gate", ctxOf({ kind: "rect", widthMm: 3000, depthMm: 500 }, 2800, DEFAULT_TONE.gate));
-assert(boxes(gateSq).filter((p) => p.w === 500 && p.d === 500).every((p) => near(Math.abs(p.at.x), 1250)) && cyls(gateSq).length === 2, "gate: two columns min(D, 0.2 L) square at ±(L − P)/2");
-assert(boxes(gateSq).some((p) => p.w === 3000 && near(top(p), 2800)), "gate: a square entrance is a lintel across both columns to h");
-const gateArch = floorKindBody("gate", ctxOf({ kind: "rect", widthMm: 3000, depthMm: 500 }, 2800, DEFAULT_TONE.gate, { drawStyle: "arched" }));
-const vous = boxes(gateArch).filter((p) => p.rotDeg === 90 && p.tiltDeg !== undefined);
-const endOf = (p: Extract<Part, { shape: "box" }>) => ({ x: p.at.x - p.h * Math.sin(rad(p.tiltDeg!)), z: p.at.z + p.h * Math.cos(rad(p.tiltDeg!)) });
-assert(vous.length === GATE_VOUSSOIRS && !boxes(gateArch).some((p) => p.w === 3000), `gate: an arched entrance is ${GATE_VOUSSOIRS} voussoirs and no lintel (${vous.length})`);
-assert(near(vous[0].at.x, 1250) && vous.every((p, i) => i === vous.length - 1 || Math.hypot(endOf(p).x - vous[i + 1].at.x, endOf(p).z - vous[i + 1].at.z) < 0.03 * p.h), "gate: the voussoirs join, from the +x column over");
-assert(near(endOf(vous[vous.length - 1]).x, -1250, 0.03 * vous[0].h) && near(endOf(vous[vous.length - 1]).z, vous[0].at.z, 0.03 * vous[0].h), "gate: …landing on the −x column at the springing");
-assert(near(Math.max(...vous.map((p) => p.at.z)), 2800 - 150), "gate: the crown's centre line half the ring under h");
-assert(near(top(boxes(floorKindBody("gate", ctxOf({ kind: "rect", widthMm: 500, depthMm: 3000 }, 2800, DEFAULT_TONE.gate))).find((p) => p.d === 3000 || p.w === 3000)!), 2800), "a gate stored deep runs along y");
+// A gate 3000×500×2800: two columns 500 square at ±1250, under an entablature to h — or a moulded round
+// arch from capital to capital, its keystone's top at h.
+const gateAs = (drawStyle?: string, w = 3000, d = 500) => floorKindBody("gate", ctxOf({ kind: "rect", widthMm: w, depthMm: d }, 2800, DEFAULT_TONE.gate, (drawStyle ? { drawStyle } : {}) as Partial<ItemContext>));
+const gateSq = gateAs();
+assert(boxes(gateSq).filter((p) => p.w === 500 && p.d === 500).length === 2 && boxes(gateSq).filter((p) => p.w === 500 && p.d === 500).every((p) => near(Math.abs(p.at.x), 1250)), "gate: two columns min(D, 0.2 L) square at ±(L − P)/2");
+assert(near(Math.max(...boxes(gateSq).map(top)), 2800) && boxes(gateSq).some((p) => near(top(p), 2800) && p.w > 2800), "gate: a square entrance is an entablature across both columns to h");
+assert(gateSq.parts.some((p) => p.shape === "lathe" && p.relief?.kind === "fluted"), "gate: its shafts are fluted");
+const gateArch = gateAs("arched");
+const ringZ = sheetsOf(gateArch).map((p) => p.rows.flat());
+assert(ringZ.length === 2 && ringZ.every((q) => q.every((v) => Number.isFinite(v.x + v.y + v.z))) && near(Math.max(...ringZ.flat().map((v) => v.z)), 2800, 15), `gate: an arch and its keystone, to h (${Math.round(Math.max(...ringZ.flat().map((v) => v.z)))})`);
+assert(near(Math.max(...ringZ[0].map((v) => v.x)), -Math.min(...ringZ[0].map((v) => v.x)), 1) && Math.max(...ringZ[0].map((v) => v.x)) < 1500, "gate: …springing alike from both columns, inside their width");
+assert(boxes(gateAs(undefined, 500, 3000)).some((p) => near(top(p), 2800) && (p.d > 2800 || p.w > 2800)), "a gate stored deep runs along y");
 
 // A tree ⌀3500 × 4000: the venue's own tree (./plants.ts) in the row's shade.
 const tree = floorKindBody("tree", ctxOf({ kind: "circle", diameterMm: 3500 }, 4000, DEFAULT_TONE.tree));
