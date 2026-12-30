@@ -1,5 +1,7 @@
 // npm run check:guest-parse — the self-check of ./parse.ts, kept beside it so it never ships in the browser bundle.
 import { cleanText, parseGuestList, parseMeal, type ParsedParty } from "./parse";
+import { dropContacts } from "./contacts";
+import { groupNameOf, importRowsOf, nameOf, noteOf } from "./input";
 import { asksHowMany, foldName } from "./sort";
 
 let n = 0;
@@ -104,7 +106,39 @@ for (const line of ["דני לוי 050-1234567", "דני לוי, 0501234567", "�
   const r = parseGuestList(line);
   eq([brief(r.rows), r.contactsDropped], [["דני לוי×1"], true], `contacts leave: ${line}`);
 }
+// …however the number is broken up, and wherever it stands (PR #220 review, M1).
+const PHONES = [
+  "050 - 1234567", "050\u20131234567", "050\u20111234567", "050\u22121234567", "050/1234567", "050--1234567", "050 1234 567", "50-1234567", "0044 7911 123456", "447911123456",
+  "(050) 1234567", "050-12-34-567", "0501-234-567", "1-700-123-456", "050.123.4567", "050 123 45 67", "+972 (0)50-1234567", "03-1234567", "04 12 34 56", "٠٥٠١٢٣٤٥٦٧",
+];
+for (const phone of PHONES) {
+  for (const [line, want] of [[`דני כהן ${phone}`, "דני כהן×1"], [`${phone} דני כהן`, "דני כהן×1"], [`*דני כהן ${phone}*`, "דני כהן×1"], [`דני כהן ${phone}:`, "דני כהן×1"], [`דני כהן (${phone})`, "דני כהן×1"], [`דני כהן ${phone} (3)`, "דני כהן×3"]]) {
+    const r = parseGuestList(line);
+    eq([brief(r.rows).map((b) => b.replace("?", "")), r.rows[0]?.group, r.contactsDropped], [[want], null, true], `a phone leaves, and the guest stays: ${line}`);
+  }
+  for (const [what, read] of [["name", nameOf], ["note", noteOf], ["category", groupNameOf]] as const) eq(read(`דני כהן ${phone}`), "דני כהן", `the server strips a ${what} too: ${phone}`);
+}
+eq(importRowsOf([{ name: "דני 050-1234567", count: 1, group: "צבא 050 1234 567", side: "צד הכלה 0501234567", meal: null, note: "להתקשר ל dani@example.com", update: null }]).map((r) => [r.name, r.group, r.side, r.note]), [["דני", "צבא", "צד הכלה", "להתקשר ל"]], "…every word of an import");
 eq(one("דני לוי 050-1234567 (3)"), "דני לוי×3", "a phone never eats the count");
+eq([one("דני לוי 050-1234567 3"), one("דני לוי 5 050-1234567"), one("דני לוי - 050-1234567 - 4"), one("דני לוי +1 050-1234567")], ["דני לוי×3?", "דני לוי×5?", "דני לוי×4", "דני לוי×2"], "…nor one beside it");
+eq(one("1. 050-1234567 דני לוי"), "דני לוי×1", "…nor the line's own number");
+eq(one("דניdani@gmail.com"), "דני×1", "a name glued to an address stays");
+eq(brief(rows("*דני dani@example.com*\nרון")), ["דני×1", "רון×1"], "a bold line with an address is a guest");
+for (const kept of ["משפחת כהן 12", "נולד 01.06.2027", "2027-06-01", "דירה 14/3", "שולחנות 12-14", "מגיעים 19:30-20:15", "כיתה ח2 1998"]) eq(dropContacts(kept), { text: kept, found: false }, `not a phone: ${kept}`);
+eq(dropContacts("אמא (050-1234567, אחות)").text, "אמא (אחות)", "brackets stay whole");
+eq(brief(rows("דני כהן\t050-1234567\nרותי לוי\tאין\nגיא בר\tאין\nטל\tאין")), ["דני כהן×1", "רותי לוי×1", "גיא בר×1", "טל×1"], "a phone column that is mostly אין");
+eq(rows("דני כהן\t050-1234567\nרותי לוי\tאין\nגיא בר\tאין").map((p) => [p.group, p.note]), [[null, ""], [null, ""], [null, ""]], "…is no category and no note");
+eq(brief(rows("אין\tדני כהן\t2\n050-1234567\tרותי\t3\n050-1234568\tטל\t3")), ["דני כהן×2", "רותי×3", "טל×3"], "…nor the names, when it comes first");
+{
+  const r = parseGuestList("שם\tקבוצה\tמנה\tכמות\nדני\tצבא 050-1234567\tטבעוני 050-1234567\t2\nרון\tצבא\tאלרגיה לבוטנים 0501234567\t050-1234567");
+  eq([r.rows.map((p) => [p.name, p.group, p.meal, p.note, p.count]), r.contactsDropped], [[["דני", "צבא", "vegan", "", 2], ["רון", "צבא", "other", "אלרגיה לבוטנים", 1]], true], "every cell of a table is stripped");
+}
+eq(/\d{5}/.test(JSON.stringify(parseGuestList("050-1234567\n0501234567 (40)"))), false, "a line that was only a phone is said without it");
+{
+  const r = rows("חברים:\nדני 3\nרותי ומשה\nרון");
+  eq(r.map((p) => [!!p.counted, !!p.placed]), [[true, false], [false, false], [false, false]], "what the line itself says, apart from what was worked out or stands above it");
+  eq(rows("שם\tקבוצה\tכמות\nדני\tצבא\t2\nרון\t\t").map((p) => [!!p.counted, !!p.placed]), [[true, true], [false, false]], "…in a table too");
+}
 
 // ── names ──
 eq(one("David Cohen (2)"), "David Cohen×2", "a Latin name");

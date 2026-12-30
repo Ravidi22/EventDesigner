@@ -203,6 +203,7 @@
     "check:csv": "tsx lib/catalog/csv.check.ts",
     "check:setting-categories": "tsx lib/catalog/setting-categories.check.ts",
     "check:refile": "tsx lib/catalog/refile.check.ts",
+    "check:catalog-storage": "tsx lib/catalog/storage.check.ts",
     "check:catalog-order": "tsx lib/catalog/order.check.ts",
     "check:catalog-read-error": "tsx lib/catalog/read-error.check.ts",
     "check:grid-columns": "tsx lib/ui/grid-columns.check.ts",

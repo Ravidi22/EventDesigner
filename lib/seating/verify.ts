@@ -26,6 +26,8 @@ import type { DesignDocumentContent } from "@/lib/design-document/types";
 import { deleteEvent, fetchEvent } from "@/lib/events/actions";
 import { saveDocument } from "@/lib/studio/actions";
 import {
+  addGroup,
+  addGuest,
   applyGuestCount,
   clearGuestList,
   deleteGroup,
@@ -47,12 +49,13 @@ import {
   splitGuest,
   unlockSeating,
 } from "./actions";
-import { previewRows, type PreviewRow } from "./import-plan";
+import { importRows, previewRows, type PreviewRow } from "./import-plan";
 import { parseGuestList } from "./parse";
 import { mealsOf } from "./sheets";
 import { people } from "./types";
 import { seatedByUnit, seatingUnits, unitIndex } from "./units";
 import { canEditSeating } from "./view";
+import { withoutValues } from "./write";
 
 const host = new URL(process.env.DATABASE_URL ?? "postgres://none").hostname;
 if (!["localhost", "127.0.0.1", "::1"].includes(host)) {
@@ -94,7 +97,7 @@ const PASTE = [
   "סבתא רחל",
   "משפחת ביטון 4",
 ].join("\n");
-const rowsOf = (rows: PreviewRow[]) => rows.filter((r) => r.act !== "skip").map((r) => ({ name: r.name, count: r.count, group: r.group, side: r.side, meal: r.meal, note: r.note, update: r.act === "update" ? (r.existing ?? null) : null }));
+const rowsOf = (rows: PreviewRow[]) => importRows(rows);
 
 async function main() {
   const database = db();
@@ -146,6 +149,33 @@ async function main() {
     const taken = ok(await importGuests(eventId, rowsOf(previewRows(parseGuestList("סבתא רחל (2)").rows, list.guests).map((r) => ({ ...r, act: "update" as const })))), "update");
     check("…and an update takes the count, keeping the category", taken.added === 0 && taken.updated === 1 && (await fetchGuestList(eventId)).guests.some((g) => g.name === "סבתא רחל" && g.count === 2 && !!g.groupId));
     const bad = await importGuests(eventId, [{ name: "טוב", count: 1, group: null, side: null, meal: null, note: "", update: null }, { name: "רע", count: 99, group: null, side: null, meal: null, note: "", update: null }]);
+    // ── the same list, twice: a retry, and two people side by side ──
+    const sent = importRows(previewRows([{ id: id(), name: "אורי גל", count: 2, counted: true, group: null, side: null, meal: null, note: "טל׳ 050-1234567", line: 1 }], []));
+    const first = ok(await importGuests(eventId, sent), "import a line");
+    const retry = ok(await importGuests(eventId, sent), "…again, its answer lost");
+    const twin = ok(await importGuests(eventId, sent.map((r) => ({ ...r, id: id(), name: "אורי  גל" }))), "…and from another phone");
+    check("an import sent twice, or by two people, lands once", first.added === 1 && retry.added === 0 && retry.already === 1 && twin.added === 0 && twin.already === 1 && (await fetchGuestList(eventId)).guests.length === 7, { first, retry, twin });
+    const uri = (await fetchGuestList(eventId)).guests.find((g) => g.name === "אורי גל")!;
+    check("the server drops a phone by itself", uri.note === "");
+    ok(await importGuests(eventId, [{ ...sent[0], id: id(), again: true }]), "another of the same name, asked for");
+    const both = (await fetchGuestList(eventId)).guests.filter((g) => g.name === "אורי גל");
+    check("…and one the person asked for is added", both.length === 2);
+    // An update whose line says no number and stands under a heading changes neither.
+    ok(await importGuests(eventId, importRows(previewRows(parseGuestList("חדשה:\nסבתא רחל\nדני ורותי לוי").rows.map((r) => ({ ...r, choice: "update" as const })), (await fetchGuestList(eventId)).guests))), "a bare update");
+    const same = await fetchGuestList(eventId);
+    check("an update without a number keeps the count, and a heading does not move the party", same.guests.find((g) => g.name === "סבתא רחל")?.count === 2 && !same.groups.some((g) => g.name === "חדשה"));
+
+    // ── two screens on one party, and one that was deleted ──
+    ok(await saveGuest(eventId, uri.id, { count: 5 }), "the count from one screen");
+    ok(await saveGuest(eventId, uri.id, { note: "ליד הבמה" }), "the note from another");
+    const merged = (await fetchGuestList(eventId)).guests.find((g) => g.id === uri.id);
+    check("two corrections of one party are both kept", merged?.count === 5 && merged.note === "ליד הבמה");
+    ok(await deleteGuests(eventId, both.map((g) => g.id)), "delete them");
+    check("an edit does not bring a deleted party back", errorOf(await saveGuest(eventId, uri.id, { count: 3 })) === "הרשומה כבר לא קיימת" && errorOf(await saveGroup(eventId, id(), { name: "רוח" })) === "הקבוצה כבר לא קיימת" && (await fetchGuestList(eventId)).guests.length === 6);
+    const leak = await database.insert(guests).values({ organizationId: studio, eventId, name: "שם סודי", count: 99 }).then(() => null, (e: unknown) => e);
+    const told = withoutValues(leak);
+    check("a failed write says its code and no name", String(leak).includes("שם סודי") && told instanceof Error && told.message.includes("23514") && !`${told.message}${told.stack}${String(told.cause ?? "")}`.includes("סודי"));
+
     check("an import with one bad line writes none of it", !!errorOf(bad) && (await fetchGuestList(eventId)).guests.length === 6);
 
     // ── seating ──
@@ -153,7 +183,8 @@ async function main() {
     const family = list.groups[1];
     const of = async (gid: string) => (await fetchGuestList(eventId)).guests.filter((g) => g.groupId === gid);
     const lone = id();
-    ok(await saveGuest(eventId, { id: lone, name: "משפחת אלון", count: 3, groupId: family.id }), "add");
+    ok(await addGuest(eventId, { id: lone, name: "משפחת אלון", count: 3, groupId: family.id }), "add");
+    ok(await addGuest(eventId, { id: lone, name: "משפחת אלון", count: 3, groupId: family.id }), "the same add, sent again");
     ok(await seatGuests(eventId, [lone], "t1"), "seat");
     const some = ok(await seatGuests(eventId, (await of(work.id)).map((g) => g.id), "t1"), "seat a category");
     check("a category that does not fit seats who fits, in list order, and says who is left", some.seated.length === 2 && some.left.length === 2, some);
@@ -169,7 +200,7 @@ async function main() {
     ok(await splitGuest(eventId, lone, 1, half), "split");
     const parts = (await fetchGuestList(eventId)).guests.filter((g) => g.id === lone || g.id === half);
     check("a split keeps the people and leaves the new line without a table", people(parts) === 3 && parts.find((g) => g.id === half)?.seatAt === null && parts.find((g) => g.id === lone)?.seatAt === "t1");
-    check("a name is one category's", !!errorOf(await saveGroup(eventId, { id: id(), name: " חברים  מהעבודה ", side: null })));
+    check("a name is one category's", !!errorOf(await addGroup(eventId, { id: id(), name: " חברים  מהעבודה ", side: null })));
     ok(await reorderGroups(eventId, [family.id]), "reorder");
     check("categories keep the order they are given", (await fetchGuestList(eventId)).groups[0].id === family.id);
     ok(await deleteGroup(eventId, family.id), "delete a category");
@@ -193,10 +224,10 @@ async function main() {
     check("…and is refused the list, the sheet and every write", (await throws(() => fetchSeating(eventId))) && (await throws(() => fetchGuestList(eventId))) && (await throws(() => exportGuestsCsv(eventId))) && (await throws(() => deleteGuests(eventId, [lone]))) && (await throws(() => lockSeating(eventId))));
     for (const [who, uid] of [["another studio", stranger], ["a hall with no link", hallUser]] as const) {
       actAsUserForScript(uid);
-      check(`${who} is refused`, (await throws(() => fetchSeating(eventId))) && (await throws(() => fetchSeatedCounts(eventId))) && (await throws(() => fetchSeatingStamp(eventId))) && (await throws(() => seatGuests(eventId, [lone], null))) && (await throws(() => clearGuestList(eventId, 19))));
+      check(`${who} is refused`, (await throws(() => fetchSeating(eventId))) && (await throws(() => fetchSeatedCounts(eventId))) && (await fetchSeatingStamp(eventId)) === null && (await throws(() => seatGuests(eventId, [lone], null))) && (await throws(() => clearGuestList(eventId, 19))));
     }
     actAsUserForScript(designer);
-    check("a guest of one event is not reached through another", !!errorOf(await seatGuests(second, [lone], "t1")) && (await throws(() => saveGuest(second, { id: lone, name: "זר", count: 1, groupId: null }))) && !!errorOf(await saveGuest(second, { id: id(), name: "זר", count: 1, groupId: work.id })));
+    check("a guest of one event is not reached through another", !!errorOf(await seatGuests(second, [lone], "t1")) && (await throws(() => addGuest(second, { id: lone, name: "זר", count: 1, groupId: null }))) && !!errorOf(await saveGuest(second, lone, { name: "זר" })) && !!errorOf(await addGuest(second, { id: id(), name: "זר", count: 1, groupId: work.id })));
     check("…and that event still has no list", (await fetchSeatedCounts(second)).parties === 0 && (await fetchGuestList(eventId)).guests.some((g) => g.id === lone && g.name === "משפחת אלון"));
 
     // ── the designer removes a table ──
@@ -212,6 +243,7 @@ async function main() {
     check("a client cannot unlock", await throws(() => unlockSeating(eventId)));
     actAsUserForScript(designer);
     check("…and not the studio", !errorOf(await seatGuests(eventId, [lone], null)));
+    check("a locked list is not sent", errorOf(await sendSeating(eventId)).includes("ננעלה"));
     ok(await unlockSeating(eventId), "unlock");
 
     // ── the count ──
@@ -233,9 +265,10 @@ async function main() {
     // ── the bell ──
     actAsUserForScript(editor);
     ok(await sendSeating(eventId), "send");
+    ok(await sendSeating(eventId), "…and again, at once");
     const rung = await database.select().from(notifications).where(inArray(notifications.organizationId, [studio, hall]));
     const to = (kind: string) => rung.filter((n) => n.kind === kind).map((n) => n.userId).sort();
-    check("an import and a send ring for the owner and the designer, never the crew", [to("seating.imported"), to("seating.sent")].every((l) => JSON.stringify(l) === JSON.stringify([owner, designer].sort())), rung.map((n) => [n.kind, n.userId]));
+    check("an import and a send ring for the owner and the designer, never the crew, and a second send at once rings nobody", [[...new Set(to("seating.imported"))], to("seating.sent")].every((l) => JSON.stringify(l) === JSON.stringify([owner, designer].sort())), rung.map((n) => [n.kind, n.userId]));
     check("the hall's bell names its own booking", rung.some((n) => n.kind === "seating.ready" && n.userId === hallUser && n.eventId === booking));
     check("the lock rings for the event's clients", JSON.stringify(to("seating.locked")) === JSON.stringify([editor, viewer].sort()));
     check("no notification names a guest", !/לוי|כהן|אלון|ביטון|רחל/.test(JSON.stringify(rung.map((n) => n.payload))));
@@ -245,12 +278,18 @@ async function main() {
     check("the sheet opens in Excel with every party", csv.startsWith("\uFEFFשם,כמות") && csv.trim().split("\r\n").length === 9, csv);
     const exported = JSON.stringify(await exportData(studio));
     check("the business's export holds the list", exported.includes("משפחת אלון") && exported.includes("חברים מהעבודה"));
+    const before = (await fetchGuestList(eventId)).revision;
     check("a clear with the wrong number is refused", !!errorOf(await clearGuestList(eventId, 5)));
+    actAsUserForScript(owner);
+    ok(await lockSeating(eventId), "lock before the clear");
     ok(await clearGuestList(eventId, 19), "clear");
+    actAsUserForScript(editor);
     const left = async () => (await Promise.all([database.select().from(guests).where(eq(guests.organizationId, studio)), database.select().from(guestGroups).where(eq(guestGroups.organizationId, studio)), database.select().from(eventSeating).where(and(eq(eventSeating.organizationId, studio), eq(eventSeating.eventId, eventId)))])).reduce((n, r) => n + r.length, 0);
-    check("nothing of the list is left", (await left()) === 0);
+    const bareList = await fetchGuestList(eventId);
+    check("nothing of the list is left, its sides and its lock included", (await left()) === 1 && bareList.guests.length === 0 && bareList.groups.length === 0 && bareList.sideLabels.length === 0 && bareList.lockedAt === null, bareList);
+    check("…but its revision only rises, so an open screen lets go of the names", bareList.revision > before, [before, bareList.revision]);
     const log = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, studio), eq(auditLog.action, "seating.cleared")));
-    check("…and the log says how many, by whom, and names no guest", log.length === 1 && log[0].summary.includes("19") && log[0].actorUserId === editor && !/לוי|כהן|אלון/.test(JSON.stringify(log[0])));
+    check("…and the log says how many, by whom, and names no guest", log.length === 1 && log[0].summary.includes("19") && log[0].actorUserId === owner && !/לוי|כהן|אלון/.test(JSON.stringify(log[0])));
     ok(await importGuests(eventId, rowsOf(previewRows(parsed.rows, []))), "import again");
     actAsUserForScript(owner);
     await database.delete(eventLinks).where(eq(eventLinks.venueEventId, booking));

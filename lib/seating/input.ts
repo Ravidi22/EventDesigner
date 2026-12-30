@@ -4,6 +4,7 @@
 // PURE.
 import { SPECIAL_MEALS, type SpecialMeal } from "@/lib/hosting/types";
 import { isUuid } from "./ids";
+import { withoutContacts } from "./contacts";
 import { cleanText } from "./parse";
 import { MAX_COUNT, MAX_GROUP_NAME, MAX_GUESTS, MAX_NAME, MAX_NOTE, MAX_SIDE_NAME, type SideNo } from "./types";
 
@@ -20,7 +21,8 @@ export function idList(value: unknown, field: string, max = MAX_GUESTS): string[
   return [...new Set(value.map((v) => idOf(v, field)))];
 }
 
-const line = (value: unknown): string => (typeof value === "string" ? cleanText(value).replace(/\s+/g, " ").trim() : "");
+/** Every word that is stored goes through here, so no phone or address is, whoever sent it. */
+const line = (value: unknown): string => (typeof value === "string" ? withoutContacts(cleanText(value)).replace(/\s+/g, " ").trim() : "");
 
 export function nameOf(value: unknown): string {
   const name = line(value);
@@ -70,14 +72,20 @@ export function sideLabelsOf(value: unknown): string[] {
 
 /** One line of an import, as the preview sends it. */
 export interface ImportRow {
+  /** The new party's id, minted by the preview: the same import sent twice adds it once. */
+  id?: string;
   name: string;
-  count: number;
+  /** Null, on an update only: the line says no number, so the party keeps its own. */
+  count: number | null;
   group: string | null;
   side: string | null;
   meal: SpecialMeal | null;
   note: string;
   /** Take this line's facts into the party on the list with this id, instead of adding one. */
   update: string | null;
+  /** The list has this name and the person asked for another. Without it such a line is not added:
+   *  somebody pasted the same list meanwhile. */
+  again?: true;
 }
 
 export function importRowsOf(value: unknown): ImportRow[] {
@@ -86,14 +94,17 @@ export function importRowsOf(value: unknown): ImportRow[] {
   return value.map((v) => {
     if (!v || typeof v !== "object") throw new Error("a row must be an object");
     const r = v as Record<string, unknown>;
+    const update = r.update === null || r.update === undefined ? null : idOf(r.update, "update");
     return {
+      ...(r.id === undefined ? {} : { id: idOf(r.id, "id") }),
       name: nameOf(r.name),
-      count: countOf(r.count),
+      count: update && r.count === null ? null : countOf(r.count),
       group: line(r.group).slice(0, MAX_GROUP_NAME) || null,
       side: line(r.side).slice(0, MAX_SIDE_NAME) || null,
       meal: mealOf(r.meal),
       note: line(r.note).slice(0, MAX_NOTE),
-      update: r.update === null || r.update === undefined ? null : idOf(r.update, "update"),
+      update,
+      ...(r.again === true ? { again: true as const } : {}),
     };
   });
 }

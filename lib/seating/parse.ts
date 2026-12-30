@@ -10,6 +10,7 @@
 //
 // PURE. No DOM.
 import type { SpecialMeal } from "@/lib/hosting/types";
+import { dropContacts } from "./contacts";
 import { MAX_COUNT, MAX_GROUP_NAME, MAX_GUESTS, MAX_NAME, MAX_NOTE } from "./types";
 
 export interface ParsedParty {
@@ -17,7 +18,12 @@ export interface ParsedParty {
   count: number;
   /** The count was worked out, not written ("דני ורותי" is 2). Shown as "חושב". */
   inferred?: true;
+  /** The line itself says how many. Without it, an update leaves the count alone. */
+  counted?: true;
   group: string | null;
+  /** The category or the side is the line's own, not a heading's above it: only that moves a party
+   *  already on the list. */
+  placed?: true;
   /** The side as the list names it ("צד הכלה"); null = shared, or none said. */
   side: string | null;
   meal: SpecialMeal | null;
@@ -56,23 +62,6 @@ export function cleanText(text: string): string {
     .replace(/[\u0000-\u001F\u007F]/g, " ")
     .replace(/ {2,}/g, " ")
     .trim();
-}
-
-const EMAIL = /[^\s@<>(),;:]+@[^\s@<>(),;:]+\.[^\s@<>(),;:]+/g;
-/** An Israeli number (0… or +972…), however it is broken up, then any other international one. */
-const PHONES = [/(?<!\d)(?:(?:\+|00)?972[-. ]?\(?0?\)?|0)[-. ]?\d{1,2}[-. ]?\d{3}[-. ]?\d{2}[-. ]?\d{2}(?!\d)/g, /\+\d[\d\-(). ]{6,16}\d(?!\d)/g, /(?<!\d)5\d{8}(?!\d)/g];
-
-function dropContacts(text: string): { text: string; found: boolean } {
-  let out = text.replace(EMAIL, " ");
-  for (const re of PHONES) out = out.replace(re, " ");
-  if (out === text) return { text, found: false };
-  // What stood around the number goes with it: "דני - 050…", "דני (050…)", "דני, טל׳ 050…".
-  out = out
-    .replace(/\(\s*\)|\[\s*\]/g, " ")
-    .replace(/(?:^|\s)(?:טל׳?|טלפון|נייד|פלאפון|tel|phone|mobile)\s*[:.]?(?=\s|$)/gi, " ")
-    .replace(/ {2,}/g, " ")
-    .replace(/^[\s\-–—,:;|]+|[\s\-–—,:;|]+$/g, "");
-  return { text: out, found: true };
 }
 
 const isLink = (s: string) => /^(?:https?:\/\/|www\.)\S+$/i.test(s);
@@ -191,14 +180,14 @@ interface Where {
   side: string | null;
 }
 
-/** A line that names the lines under it, or null. A line with a count is a party, never a heading. */
-function headingOf(line: string): Partial<Where> | null {
+/** A line that names the lines under it, or null. A line with a count or a phone is a party. */
+function headingOf(line: string, contact: boolean): Partial<Where> | null {
   const bold = /^\*([^*]+)\*:?$/.exec(line);
   const text = tidyName((bold ? bold[1] : line).replace(/:\s*$/, "")).trim();
   if (!text) return null;
   const side = SHARED.test(text) ? { side: null, group: null } : SIDE.test(text) && !/\d/.test(text) ? { side: text, group: null } : null;
   if (side) return side;
-  if (!bold && !/:$/.test(line)) return null;
+  if (contact || (!bold && !/:$/.test(line))) return null;
   if (countIn(text).written || text.length > MAX_GROUP_NAME) return null;
   return { group: text };
 }
@@ -227,14 +216,7 @@ class Reader {
   contacts = false;
 
   skip(line: number, text: string, why: string) {
-    this.skipped.push({ line, text: text.slice(0, 80), why });
-  }
-
-  /** Take the contacts out of a piece of text, and remember that there were some. */
-  strip(text: string): string {
-    const { text: out, found } = dropContacts(text);
-    if (found) this.contacts = true;
-    return out;
+    this.skipped.push({ line, text: (dropContacts(text).text || (text ? "פרטי קשר" : "")).slice(0, 80), why });
   }
 
   add(line: number, raw: string, p: Omit<ParsedParty, "line">) {
@@ -274,23 +256,26 @@ function readList(lines: string[], out: Reader) {
     if (out.rows.length === 0 && TITLE_LINE.test(text)) return out.skip(no, text, WHY.title);
 
     const before = text;
+    // The contacts go FIRST: a bold "*דני כהן 050…*" is a guest with a phone, never a category.
+    const { text: clean, found } = dropContacts(text);
+    if (found) out.contacts = true;
+    text = clean;
     // The heading is read before the bullets go: "*משפחה*" is bold, "* משפחה" is a bullet.
-    let heading = headingOf(text);
+    let heading = headingOf(text, found);
     if (!heading) {
       text = text.replace(BULLET, "").trim();
-      heading = headingOf(text);
+      heading = headingOf(text, found);
     }
     if (heading) {
       at = { ...at, ...heading };
       return;
     }
-    text = out.strip(text);
     if (!text) return out.skip(no, before, WHY.noName);
     if (/^[\d\s.,+\-–—()]+$/.test(text)) return out.skip(no, before, WHY.number);
     for (const part of splitPeople(text)) {
       const { text: named, meal } = mealIn(part);
-      const { name, count, inferred } = countIn(named);
-      out.add(no, before, { name, count, ...(inferred ? { inferred } : {}), group: at.group, side: at.side, meal, note: "" });
+      const { name, count, inferred, written } = countIn(named);
+      out.add(no, before, { name, count, ...(inferred ? { inferred } : {}), ...(written ? { counted: true as const } : {}), group: at.group, side: at.side, meal, note: "" });
     }
   });
 }
@@ -380,13 +365,32 @@ export function delimited(text: string, delimiter: string): { cells: string[]; l
 
 const smallInt = (s: string) => /^\d{1,3}(?:\.0+)?$/.test(s);
 
+/** What stands in a phone column where there is no phone. */
+const NO_CONTACT = /^(?:אין|אין לי|לא|לא ידוע|ללא|חסר|none|no|n\/a|[-?.–]+)?$/i;
+
+/** The columns that hold contacts: every cell a contact or nothing, or most of them. A name with its
+ *  phone in one cell is still a name. */
+function contactColumns(rows: string[][]): Set<number> {
+  const out = new Set<number>();
+  const width = Math.max(...rows.map((r) => r.length));
+  for (let c = 0; c < width; c++) {
+    const v = rows.map((r) => r[c] ?? "").filter(Boolean);
+    const contacts = v.filter((x) => {
+      const { text, found } = dropContacts(x);
+      return found && !/\p{L}/u.test(text);
+    });
+    if (contacts.length > 0 && (contacts.length * 2 > v.length || v.every((x) => contacts.includes(x) || NO_CONTACT.test(x)))) out.add(c);
+  }
+  return out;
+}
+
 /** With no header: which column is the name, which the count, and what the words beside them are. */
-function guessColumns(rows: string[][]): (Column | null)[] {
+function guessColumns(rows: string[][], contacts: ReadonlySet<number>): (Column | null)[] {
   const width = Math.max(...rows.map((r) => r.length));
   const filled = (c: number) => rows.map((r) => r[c] ?? "").filter(Boolean);
   const cols: (Column | null)[] = Array.from({ length: width }, () => null);
   const isNumbers = (c: number) => filled(c).length > 0 && filled(c).every(smallInt);
-  const words = Array.from({ length: width }, (_, c) => c).filter((c) => filled(c).some((v) => /\p{L}/u.test(v)));
+  const words = Array.from({ length: width }, (_, c) => c).filter((c) => !contacts.has(c) && filled(c).some((v) => /\p{L}/u.test(v)));
   const name = words[0];
   if (name === undefined) return cols;
   cols[name] = "name";
@@ -400,8 +404,7 @@ function guessColumns(rows: string[][]): (Column | null)[] {
   for (const c of words) {
     if (c === name) continue;
     const v = filled(c);
-    if (v.every((x) => dropContacts(x).found)) cols[c] = "contact";
-    else if (v.every((x) => SIDE.test(x) || SHARED.test(x))) cols[c] = "side";
+    if (v.every((x) => SIDE.test(x) || SHARED.test(x))) cols[c] = "side";
     else if (!cols.includes("group") && v.length > 1 && new Set(v).size < v.length) cols[c] = "group";
     else if (!cols.includes("note")) cols[c] = "note";
   }
@@ -421,34 +424,44 @@ function readTable(table: { cells: string[]; line: number }[], out: Reader) {
   if (rows.length === 0) return;
   // A sheet often opens with a title of its own above the header.
   const headerAt = rows.slice(0, 3).findIndex((r) => headerOf(r.cells) !== null);
-  const cols = headerAt >= 0 ? headerOf(rows[headerAt].cells)! : guessColumns(rows.map((r) => r.cells));
+  const cols = headerAt >= 0 ? headerOf(rows[headerAt].cells)! : guessColumns(rows.map((r) => r.cells), contactColumns(rows.map((r) => r.cells)));
+  const body = rows.slice(headerAt + 1);
+  // Whatever its header says, unless it says it is the names.
+  if (body.length) for (const c of contactColumns(body.map((r) => r.cells))) if (!["name", "first", "last"].includes(cols[c] ?? "")) cols[c] = "contact";
   for (let i = 0; i < headerAt; i++) out.skip(rows[i].line, rows[i].cells.filter(Boolean).join(" · "), WHY.title);
 
   let at: Where = { group: null, side: null };
-  for (const { line, cells } of rows.slice(headerAt + 1)) {
+  for (const { line, cells: typedCells } of body) {
+    // EVERY cell: a phone in the category, the meal or the count is a phone.
+    const stripped = typedCells.map((v, i) => (cols[i] === "contact" ? { text: "", found: !NO_CONTACT.test(v) } : dropContacts(v)));
+    const cells = stripped.map((x) => x.text);
+    const contact = stripped.some((x) => x.found);
+    if (contact) out.contacts = true;
     const all = (c: Column) => cells.filter((v, i) => cols[i] === c && v);
-    const raw = cells.filter(Boolean).join(" · ");
+    const raw = typedCells.filter(Boolean).join(" · ");
     const named = all("name").join(" ") || [...all("first"), ...all("last")].join(" ");
     // A row with one cell and nothing else is a heading of the rows under it.
     if (cells.filter(Boolean).length === 1 && named) {
-      const heading = headingOf(named);
+      const heading = headingOf(named, contact);
       if (heading) {
         at = { ...at, ...heading };
         continue;
       }
     }
-    if (cells.some((v, i) => cols[i] === "contact" && v)) out.contacts = true;
-    const { text, meal: beside } = mealIn(out.strip(named));
+    const { text, meal: beside } = mealIn(named);
     const counted = countIn(text);
     const typed = countCell(all("count")[0] ?? "");
     const { meal, note } = parseMeal(all("meal").join(" "));
     const side = all("side")[0];
-    const words = out.strip(all("note").join(" · "));
+    const words = all("note").join(" · ");
+    const group = all("group")[0];
     out.add(line, raw, {
       name: counted.name,
       count: typed ?? counted.count,
       ...(typed === null && counted.inferred ? { inferred: true as const } : {}),
-      group: (all("group")[0] ?? at.group)?.slice(0, MAX_GROUP_NAME) || null,
+      ...(typed !== null || counted.written ? { counted: true as const } : {}),
+      ...(group || side ? { placed: true as const } : {}),
+      group: (group ?? at.group)?.slice(0, MAX_GROUP_NAME) || null,
       side: side ? (SHARED.test(side) ? null : side) : at.side,
       meal: meal ?? beside,
       note: [note, words].filter(Boolean).join(" · "),

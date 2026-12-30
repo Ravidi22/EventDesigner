@@ -12,6 +12,8 @@ import { Menu, type MenuItem } from "@/components/menu";
 import { Segmented } from "@/components/segmented";
 import { StatusChip } from "@/components/status-chip";
 import {
+  addGroup,
+  addGuest,
   applyGuestCount,
   clearGuestList,
   deleteGroup,
@@ -30,13 +32,16 @@ import {
   unlockSeating,
 } from "@/lib/seating/actions";
 import { formatEventDate } from "@/lib/events/types";
+import { dropContacts } from "@/lib/seating/contacts";
+import { CONTACTS_NOTE } from "@/lib/seating/parse";
 import { foldText } from "@/lib/seating/sort";
-import { fitParties, seatedByUnit, unitOf, unitsInOrder, type SeatingUnit } from "@/lib/seating/units";
+import { fitParties, inListOrder, seatedByUnit, unitOf, unitsInOrder, type SeatingUnit } from "@/lib/seating/units";
 import { people, type Guest, type GuestGroup } from "@/lib/seating/types";
 import type { SeatingList, SeatingPlan, SeatingView } from "@/lib/seating/view";
+import { isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
 import { saveFile } from "@/lib/ui/save-file";
 import { usePhone } from "@/lib/ui/use-phone";
-import { guestsText, partiesText, toGuestsText } from "./fields";
+import { guestsText, partiesText, toGuestsText, unitsText } from "./fields";
 import { ClearDialog, GroupDialog, GuestDialog, MoveDialog, SidesDialog, SplitDialog } from "./guest-dialogs";
 import { GuestList, type GuestActions } from "./guest-list";
 import { ImportDialog, PasteBox } from "./import-dialog";
@@ -58,6 +63,8 @@ type Open =
   | { kind: "lock" }
   | { kind: "clear" }
   | { kind: "print" };
+
+type GuestFacts = Pick<Guest, "name" | "count" | "groupId" | "meal" | "note">;
 
 const EMPTY: ReadonlySet<string> = new Set();
 const uid = () => crypto.randomUUID();
@@ -106,14 +113,20 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
   const [look, setLook] = useState<"plan" | "cards" | null>(null);
   const seat = async (ids: readonly string[], unit: SeatingUnit) => {
     const wanted = new Set(ids);
-    const parties = list.guests.filter((g) => wanted.has(g.id));
+    const parties = inListOrder(list.guests, list.groups).filter((g) => wanted.has(g.id));
+    const from = new Map(parties.map((g) => [g.id, g.seatAt]));
     setChoosing(null);
     if (parties.length === 0) return;
-    // Drawn as the server will answer: the same rule over the same list.
+    // Drawn as the server will answer: the same rule over the same list. The answer decides all the same:
+    // somebody else may have taken a chair since this list was read.
     const others = seatedByUnit(list.guests.filter((g) => !wanted.has(g.id)), index).get(unit.id) ?? 0;
     const going = new Set(fitParties(parties, unit.seats, others).fit.map((g) => g.id));
     setNotice(null);
-    const answer = await write(going.size ? (l) => guestsOf(l, (g) => (going.has(g.id) ? { ...g, seatAt: unit.ref } : g)) : null, () => seatGuests(eventId, [...ids], unit.ref));
+    const answer = await write(
+      going.size ? (l) => guestsOf(l, (g) => (going.has(g.id) ? { ...g, seatAt: unit.ref } : g)) : null,
+      () => seatGuests(eventId, [...ids], unit.ref),
+      (l, { seated, left }) => guestsOf(l, (g) => (seated.includes(g.id) ? { ...g, seatAt: unit.ref } : left.includes(g.id) ? { ...g, seatAt: from.get(g.id) ?? null } : g)),
+    );
     if (!answer) return;
     const left = parties.filter((g) => answer.left.includes(g.id));
     setSelected((cur) => new Set([...[...cur].filter((id) => !wanted.has(id)), ...left.map((g) => g.id)]));
@@ -124,6 +137,16 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
     const stay = people(left);
     setNotice(stay === all ? `אין ב${unit.label} מקום לאף אחד מהם. לבחור שולחן אחר` : `נכנסו ${all - stay} מתוך ${all}. לבחור שולחן לשאר`);
   };
+  // Escape lets go of a choice, unless a dialog or a field has the key.
+  useEffect(() => {
+    if (!choosing) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || keyIsDialogs(e) || isTypingTarget()) return;
+      setChoosing(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [choosing]);
   const { start: startDrag, ghost: dragGhost, over: dragOver, carrying } = useSeatDrag((ids, id) => {
     const unit = units.find((u) => u.id === id);
     if (unit) void seat(ids, unit);
@@ -174,17 +197,64 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
         if (at < 0 || to < 0 || to >= ids.length) return;
         [ids[at], ids[to]] = [ids[to], ids[at]];
         const rank = new Map(ids.map((id, i) => [id, i]));
-        void write((l) => ({ ...l, groups: [...l.groups].sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0)) }), () => reorderGroups(eventId, ids));
+        void write(
+          (l) => {
+            const groups = [...l.groups].sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
+            return { ...l, groups, guests: inListOrder(l.guests, groups) };
+          },
+          () => reorderGroups(eventId, ids),
+        );
       },
     }),
     [unseat, list.groups, write, eventId, index, startDrag],
   );
 
-  const saveParty = (guest: Guest | null, facts: Pick<Guest, "name" | "count" | "groupId" | "meal" | "note">) => {
+  const footer = useMemo(
+    () =>
+      canEdit && picked.length > 0 ? (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-3 py-2.5">
+          <span className="nums text-[13px] font-semibold text-ink">
+            סומנו {partiesText(picked.length)} · {guestsText(people(picked))}
+          </span>
+          <Button size="sm" className="ms-auto" onClick={() => actions.seat(picked.map((g) => g.id))} icon={<Armchair className="h-4 w-4" strokeWidth={1.75} />}>
+            שיבוץ לשולחן
+          </Button>
+          <span className="flex items-center gap-1">
+            <IconButton size="md" label="העברה לקבוצה" onClick={() => setOpen({ kind: "move", ids: picked.map((g) => g.id) })}>
+              <FolderInput className="h-[18px] w-[18px]" strokeWidth={1.6} />
+            </IconButton>
+            {picked.some((g) => g.seatAt) && (
+              <IconButton size="md" label="הסרה מהשולחן" onClick={() => unseat(picked.map((g) => g.id))}>
+                <UserMinus className="h-[18px] w-[18px]" strokeWidth={1.6} />
+              </IconButton>
+            )}
+            <IconButton size="md" label="מחיקה" onClick={() => setOpen({ kind: "remove", ids: picked.map((g) => g.id) })}>
+              <Trash2 className="h-[18px] w-[18px]" strokeWidth={1.6} />
+            </IconButton>
+            <IconButton size="md" label="ביטול הסימון" onClick={() => setSelected(EMPTY)}>
+              <X className="h-[18px] w-[18px]" strokeWidth={1.6} />
+            </IconButton>
+          </span>
+        </div>
+      ) : null,
+    [canEdit, picked, actions, unseat],
+  );
+
+  // What the server will store, so the screen never shows a number that was not kept.
+  const kept = (text: string) => {
+    const { text: out, found } = dropContacts(text);
+    if (found) setNotice(CONTACTS_NOTE);
+    return out;
+  };
+  const saveParty = (guest: Guest | null, typed: GuestFacts) => {
+    const facts = { ...typed, name: kept(typed.name), note: kept(typed.note) };
     const id = guest?.id ?? uid();
+    // Only what was changed: the rest may have been corrected on another screen since this one opened.
+    const change = guest ? (Object.fromEntries(Object.entries(facts).filter(([k, v]) => v !== guest[k as keyof GuestFacts])) as Partial<GuestFacts>) : null;
+    if (change && Object.keys(change).length === 0) return;
     void write(
-      (l) => (guest ? guestsOf(l, (g) => (g.id === id ? { ...g, ...facts } : g)) : { ...l, guests: [...l.guests, { id, seatAt: null, position: l.guests.length, ...facts }] }),
-      () => saveGuest(eventId, { id, ...facts }),
+      (l) => (guest ? guestsOf(l, (g) => (g.id === id ? { ...g, ...change } : g)) : { ...l, guests: [...l.guests, { id, seatAt: null, position: Math.max(-1, ...l.guests.map((g) => g.position)) + 1, ...facts }] }),
+      () => (change ? saveGuest(eventId, id, change) : addGuest(eventId, { id, ...facts })),
     );
   };
   const act = async (run: () => Promise<{ error: string } | object>, done?: string) => {
@@ -201,10 +271,12 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
       setBusy(false);
     }
   };
+  /** A fetch that fails here is the poll's to repeat: what was asked for did happen. */
+  const refetch = () => reload().catch(() => {});
   const setLock = (locked: boolean) =>
     void act(async () => {
       const answer = await (locked ? lockSeating(eventId) : unlockSeating(eventId));
-      await reload();
+      await refetch();
       return answer;
     });
   // An installed iPhone app shares the file, and only straight from a press: a sheet that came too late is
@@ -230,14 +302,16 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
           onImport={async (rows) => {
             try {
               const answer = await importGuests(eventId, rows);
+              await refetch();
               if ("error" in answer) return answer.error;
-              await reload();
               setPasted("");
-              const said = [answer.added ? `נוספו ${partiesText(answer.added)}` : "", answer.updated ? `עודכנו ${partiesText(answer.updated)}` : "", answer.sidesLost.length ? `לאירוע יש שני צדדים, ולכן ${answer.sidesLost.join(", ")} נכנסו כמשותף` : ""];
+              const said = [answer.added ? `נוספו ${partiesText(answer.added)}` : "", answer.updated ? `עודכנו ${partiesText(answer.updated)}` : "", answer.already ? `${partiesText(answer.already)} כבר ברשימה` : "", answer.sidesLost.length ? `לאירוע יש שני צדדים, ולכן ${answer.sidesLost.join(", ")} נכנסו כמשותף` : ""];
               setNotice(said.filter(Boolean).join(" · "));
               return null;
             } catch {
-              return "הרשימה לא נשמרה. כדאי לבדוק את החיבור ולנסות שוב";
+              // It may have landed all the same: the list says, and sending it again adds nothing twice.
+              await refetch();
+              return "לא ידוע אם הרשימה נשמרה. כדאי לבדוק את החיבור ולנסות שוב";
             }
           }}
         />
@@ -247,7 +321,8 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
         <SplitDialog
           guest={open.guest}
           onClose={close}
-          onSplit={(take, name) => {
+          onSplit={(take, typed) => {
+            const name = kept(typed);
             const { guest } = open;
             const id = uid();
             void write(
@@ -263,11 +338,13 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
           labels={list.sideLabels}
           taken={(name) => list.groups.some((g) => g.id !== open.group?.id && foldText(g.name) === foldText(name))}
           onClose={close}
-          onSave={(name, at) => {
-            const id = open.group?.id ?? uid();
+          onSave={(typed, at) => {
+            const { group } = open;
+            const name = kept(typed);
+            const id = group?.id ?? uid();
             void write(
               (l) => ({ ...l, groups: open.group ? l.groups.map((g) => (g.id === id ? { ...g, name, side: at } : g)) : [...l.groups, { id, name, side: at, position: l.groups.length }] }),
-              () => saveGroup(eventId, { id, name, side: at }),
+              () => (group ? saveGroup(eventId, id, { ...(name === group.name ? {} : { name }), ...(at === group.side ? {} : { side: at }) }) : addGroup(eventId, { id, name, side: at })),
             );
           }}
         />
@@ -284,15 +361,19 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
           }}
         />
       )}
-      {open?.kind === "sides" && <SidesDialog labels={list.sideLabels} eventType={event.eventType} onClose={close} onSave={(labels) => void write((l) => ({ ...l, sideLabels: labels }), () => setSideLabels(eventId, labels))} />}
+      {open?.kind === "sides" && <SidesDialog labels={list.sideLabels} eventType={event.eventType} onClose={close} onSave={(typed) => {
+        const labels = typed.map(kept);
+        void write((l) => ({ ...l, sideLabels: labels }), () => setSideLabels(eventId, labels));
+      }} />}
       {open?.kind === "clear" && (
         <ClearDialog
           total={totals.people}
+          locked={!!list.lockedAt}
           onClose={close}
           onClear={async () => {
             try {
               const answer = await clearGuestList(eventId, totals.people);
-              await reload();
+              await refetch();
               setSelected(EMPTY);
               return "error" in answer ? answer.error : null;
             } catch {
@@ -366,6 +447,14 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
       </IconButton>
     </p>
   );
+
+  if (s.closed) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-lg bg-surface px-5 py-10 shadow-card">
+        <EmptyState icon={Lock} title="אין יותר גישה לרשימה הזאת" body="ההרשאה לאירוע השתנתה. מי ששיתף אותו יכול לפתוח אותה שוב." />
+      </div>
+    );
+  }
 
   if (list.guests.length === 0 && list.groups.length === 0) {
     return (
@@ -488,34 +577,7 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
             selected={selected}
             onSelect={onSelect}
             actions={actions}
-            footer={
-              canEdit && picked.length > 0 ? (
-                <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-3 py-2.5">
-                  <span className="nums text-[13px] font-semibold text-ink">
-                    סומנו {partiesText(picked.length)} · {guestsText(people(picked))}
-                  </span>
-                  <Button size="sm" className="ms-auto" onClick={() => actions.seat(picked.map((g) => g.id))} icon={<Armchair className="h-4 w-4" strokeWidth={1.75} />}>
-                    שיבוץ לשולחן
-                  </Button>
-                  <span className="flex items-center gap-1">
-                    <IconButton size="md" label="העברה לקבוצה" onClick={() => setOpen({ kind: "move", ids: picked.map((g) => g.id) })}>
-                      <FolderInput className="h-[18px] w-[18px]" strokeWidth={1.6} />
-                    </IconButton>
-                    {picked.some((g) => g.seatAt) && (
-                      <IconButton size="md" label="הסרה מהשולחן" onClick={() => unseat(picked.map((g) => g.id))}>
-                        <UserMinus className="h-[18px] w-[18px]" strokeWidth={1.6} />
-                      </IconButton>
-                    )}
-                    <IconButton size="md" label="מחיקה" onClick={() => setOpen({ kind: "remove", ids: picked.map((g) => g.id) })}>
-                      <Trash2 className="h-[18px] w-[18px]" strokeWidth={1.6} />
-                    </IconButton>
-                    <IconButton size="md" label="ביטול הסימון" onClick={() => setSelected(EMPTY)}>
-                      <X className="h-[18px] w-[18px]" strokeWidth={1.6} />
-                    </IconButton>
-                  </span>
-                </div>
-              ) : null
-            }
+            footer={footer}
           />
         </div>
         <section aria-label="השולחנות" className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-surface shadow-card ${pane === "tables" ? "" : "max-md:hidden"}`}>
@@ -528,7 +590,7 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
                 </Button>
               </>
             ) : (
-              <p className="nums text-sm font-semibold text-ink-soft">{tables.length === 1 ? "שולחן אחד" : `${tables.length} שולחנות`}</p>
+              <p className="nums text-sm font-semibold text-ink-soft">{unitsText(tables)}</p>
             )}
             <div className="ms-auto w-44">
               <Segmented

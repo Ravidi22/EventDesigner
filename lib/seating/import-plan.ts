@@ -2,31 +2,75 @@
 // on the list, and which sides and categories they fall into. `check:guest-parse`.
 //
 // PURE. The screen builds it for the preview; the server builds it again from what it is sent.
+import type { ImportRow } from "./input";
 import type { ParsedParty } from "./parse";
 import { foldName, foldText } from "./sort";
 import { MAX_GROUP_NAME, sideName, type Guest, type GuestGroup, type SideNo } from "./types";
 
-export interface PreviewRow extends ParsedParty {
-  /** The party on the list with the same folded name, if there is one. */
+/** A parsed line as the preview holds it: its own id, so sending it twice adds it once, and what the
+ *  person said to do with it. No `choice` = what a line like it does by itself. */
+export interface DraftRow extends ParsedParty {
+  id?: string;
+  choice?: "off" | "update" | "again";
+}
+
+export interface PreviewRow extends DraftRow {
+  /** The party on the list with the same folded name, if there is one, and how many it is. */
   existing?: string;
+  had?: number;
   /** Another row of this paste has the same folded name. */
   twice?: true;
   /** "add" a new party, "update" the existing one with this count, category and meal, or neither. */
   act: "add" | "update" | "skip";
 }
 
-/** A name already on the list is left alone until the person says otherwise: a re-paste never doubles
- *  the list, and never deletes from it (DECIDE 5). */
-export function previewRows(rows: readonly ParsedParty[], guests: readonly Pick<Guest, "id" | "name">[]): PreviewRow[] {
-  const have = new Map<string, string>();
-  for (const g of guests) if (!have.has(foldName(g.name))) have.set(foldName(g.name), g.id);
+const drawn = new WeakMap<DraftRow, PreviewRow>();
+
+/** The rows against the list AS IT IS: run again on every correction, so a name that is fixed into one
+ *  the list has (or out of it) is matched again. A name already there is left alone until the person says
+ *  otherwise: a re-paste never doubles the list, and never deletes from it (DECIDE 5). A row nothing
+ *  changed for keeps its object, so typing in one of 2,000 draws one. */
+export function previewRows(rows: readonly DraftRow[], guests: readonly Pick<Guest, "id" | "name" | "count">[]): PreviewRow[] {
+  const have = new Map<string, Pick<Guest, "id" | "count">>();
+  for (const g of guests) if (!have.has(foldName(g.name))) have.set(foldName(g.name), g);
+  const keys = rows.map((r) => foldName(r.name));
   const times = new Map<string, number>();
-  for (const r of rows) times.set(foldName(r.name), (times.get(foldName(r.name)) ?? 0) + 1);
-  return rows.map((r) => {
-    const key = foldName(r.name);
-    const existing = have.get(key);
-    return { ...r, ...(existing ? { existing } : {}), ...((times.get(key) ?? 0) > 1 ? { twice: true as const } : {}), act: existing ? "skip" : "add" };
+  for (const key of keys) times.set(key, (times.get(key) ?? 0) + 1);
+  return rows.map((r, i) => {
+    const hit = have.get(keys[i]);
+    const twice = (times.get(keys[i]) ?? 0) > 1;
+    const act = r.choice === "off" ? "skip" : !hit ? "add" : r.choice === "update" ? "update" : r.choice === "again" ? "add" : "skip";
+    const last = drawn.get(r);
+    if (last && last.act === act && last.existing === hit?.id && last.had === hit?.count && !!last.twice === twice) return last;
+    const next: PreviewRow = { ...r, ...(hit ? { existing: hit.id, had: hit.count } : {}), ...(twice ? { twice: true as const } : {}), act };
+    drawn.set(r, next);
+    return next;
   });
+}
+
+/** How many people a row brings: an update whose line says no number leaves the party's own (spec §3.1). */
+export const rowCount = (r: PreviewRow): number => (r.act === "update" && !r.counted ? (r.had ?? r.count) : r.count);
+
+/** What is sent for the rows that are coming in. An update carries only what its OWN line says: a count
+ *  that was worked out and a category from a heading above it stay behind. */
+export function importRows(rows: readonly PreviewRow[]): ImportRow[] {
+  return rows
+    .filter((r) => r.act !== "skip")
+    .map((r) => {
+      const update = r.act === "update" ? (r.existing ?? null) : null;
+      const placed = !update || r.placed;
+      return {
+        ...(r.id && !update ? { id: r.id } : {}),
+        name: r.name,
+        count: update && !r.counted ? null : r.count,
+        group: placed ? r.group?.trim() || null : null,
+        side: placed ? r.side || null : null,
+        meal: r.meal,
+        note: r.note,
+        update,
+        ...(r.act === "add" && r.existing ? { again: true as const } : {}),
+      };
+    });
 }
 
 /** The event's two sides after this paste, and which of them each side named in it is. A side the

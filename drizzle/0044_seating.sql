@@ -45,5 +45,6 @@ ALTER TABLE "guests" ADD CONSTRAINT "guests_created_by_users_id_fk" FOREIGN KEY 
 CREATE INDEX "guest_groups_org_idx" ON "guest_groups" USING btree ("organization_id");--> statement-breakpoint
 CREATE INDEX "guest_groups_event_idx" ON "guest_groups" USING btree ("event_id","position");--> statement-breakpoint
 CREATE INDEX "guests_org_idx" ON "guests" USING btree ("organization_id");--> statement-breakpoint
+CREATE INDEX "guests_group_idx" ON "guests" USING btree ("group_id");--> statement-breakpoint
 CREATE INDEX "guests_event_group_idx" ON "guests" USING btree ("event_id","group_id","position");--> statement-breakpoint
 CREATE INDEX "guests_event_seat_idx" ON "guests" USING btree ("event_id","seat_at");

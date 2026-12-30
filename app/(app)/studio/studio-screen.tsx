@@ -29,6 +29,7 @@ import { seatLookups } from "@/lib/studio/catalog-resolver";
 import { reservePlaces, seatCount } from "@/lib/design-document/seat-count";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useSeated } from "@/components/seating/use-seated";
+import { removalNote, removalQuestion, seatingUnits } from "@/lib/seating/units";
 import { productById } from "@/lib/catalog/storage";
 import type { Composition, Product, SaveProductOptions } from "@/lib/catalog/types";
 import { productCopy } from "@/lib/catalog/product-copy";
@@ -669,14 +670,27 @@ export function StudioScreen({
     return people ? people.drawn(shown) : shown;
   }, [mode, doc, shownInPass, people]);
   /** Taking out a table somebody sits at asks first: the guests stay on the list, without a table. */
-  const [unseating, setUnseating] = useState<{ people: number; places: number; name: string; go: () => void } | null>(null);
+  const [unseating, setUnseating] = useState<{ title: string; body: string; confirm: string; go: () => void } | null>(null);
+  const asking = useRef(false);
   const askSeated = useCallback(
-    (refs: readonly SelectionRef[], go: () => void) => {
-      const n = people?.peopleAt(refs.map((r) => r.id)) ?? 0;
-      if (n === 0) return go();
-      const tables = refs.filter((r) => r.kind === "table").map((r) => r.id);
-      const unit = numberedUnits(doc, seatLookups.benchOf).filter((u) => u.tableIds.some((id) => tables.includes(id)) || refs.some((r) => r.id === u.placementId));
-      setUnseating({ people: n, places: unit.length, name: unit.length === 1 && unit[0].kind !== "bench" && unit[0].number > 0 && !unit[0].unnumbered ? ` ${unit[0].number}` : "", go });
+    (ids: readonly string[], go: () => void, said: { title?: string; more?: string; confirm?: string } = {}) => {
+      const units = people ? seatingUnits(doc, seatLookups.benchOf) : [];
+      // No guest list, or nothing here anybody could sit at: as fast as it ever was.
+      const seats = units.flatMap((u) => (u.placementId ? [u.placementId] : u.tableIds)).filter((id) => ids.includes(id));
+      if (!people || seats.length === 0) return go();
+      if (asking.current) return;
+      asking.current = true;
+      const event = eventId.current;
+      void people
+        .peopleAtNow(seats)
+        .then((n) => {
+          if (event !== eventId.current) return;
+          if (n === 0) return go();
+          setUnseating({ title: said.title ?? removalQuestion(units, new Set(seats)), body: `${removalNote(n)}${said.more ? ` ${said.more}` : ""}`, confirm: said.confirm ?? "הסרה", go });
+        })
+        .finally(() => {
+          asking.current = false;
+        });
     },
     [people, doc],
   );
@@ -1756,7 +1770,7 @@ export function StudioScreen({
     const others = (keep: (q: Placement) => boolean) => kantBandDelete(doc, KANT_LOOK, picked, keep).filter((id) => !picked.includes(id));
     const band = others((q) => !!q.locked || goesWithTable(q));
     const lockedLeft = others(goesWithTable).length - band.length;
-    askSeated(refs, () => {
+    askSeated(refs.map((r) => r.id), () => {
       setSelected([]);
       batch([
         ...refs.map((r): Action => (r.kind === "table" ? { type: "removeTable", id: r.id } : { type: "removePlacement", id: r.id })),
@@ -1785,7 +1799,7 @@ export function StudioScreen({
   // The rules for what a selection amounts to, and what a paste has to do to it, are in
   // lib/studio/clipboard.ts and self-checked there. This is the wiring: the catalog question that
   // file refuses to ask for itself, the zoom-relative offset, and what the designer is told.
-  const copy = useCallback(() => {
+  const clipSelected = useCallback(() => {
     if (selected.length === 0) return null;
     // The venue's own features are dropped here: a copy of the property's bar is not a second bar,
     // and pasting one could only mean adding a row to a venue this screen does not edit.
@@ -1809,13 +1823,19 @@ export function StudioScreen({
       showHint("וילון נמדד על הקיר שלו - אין לו עותק");
       return null;
     }
-    holdClip(clip);
-    lastCopied.current = "plan";
-    showHint(n === 1 ? "הועתק פריט" : `הועתקו ${n} פריטים`);
     return clip;
     // spotsOn reads only `doc` and the catalog.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc, selected, docRefs]);
+  const copy = useCallback(() => {
+    const clip = clipSelected();
+    if (!clip) return null;
+    holdClip(clip);
+    lastCopied.current = "plan";
+    const n = clipCount(clip);
+    showHint(n === 1 ? "הועתק פריט" : `הועתקו ${n} פריטים`);
+    return clip;
+  }, [clipSelected]);
 
   /** Every floor thing's turned box, keyed the way the stacker keys them — what tells it which thing
    *  stands on which (autoStack after a drag, and the cargo "to the front" carries). */
@@ -1983,7 +2003,7 @@ export function StudioScreen({
       );
       return pasteOffset({ widthMm: box.maxX - box.minX, depthMm: box.maxY - box.minY }, k, blocked);
     })();
-    const fresh = pasteInto(clip, { dx: beside?.dx ?? step, dy: beside?.dy ?? step, firstNumber: nextNumber(), newId: uid });
+    const fresh = pasteInto(clip, { dx: beside?.dx ?? step, dy: beside?.dy ?? step, firstNumber: nextNumber(), newId: uid, ...(heldClipWasCut() ? { taken: new Set([...doc.tables, ...doc.placements].map((x) => x.id)) } : {}) });
     // What stood on a table that was NOT copied with it is pasted onto a table top (pasteDressing),
     // not back over its original where nobody could see it, and not left unselected.
     const pastedTables = new Set(fresh.tables.map((t) => t.id));
@@ -2015,16 +2035,18 @@ export function StudioScreen({
   // that removePlacement records a smart-apply exception (F-5.3) against a table about to cease
   // existing — garbage in the document that a later "on all tables" would have to step over.
   const cut = useCallback(() => {
-    const clip = copy();
+    const clip = clipSelected();
     if (!clip) return;
-    // Held as a CUT: its originals go, so its paste keeps the small step — a table copy lands 150cm
-    // beside its original (pasteOffset), and a cut one has no original to be beside.
-    holdClip(clip, { cut: true });
     // A locked table or item is copied but stays — a cut of it is a copy. What stands on a copied
     // table goes with it (removeTable takes it) or stays with it (a locked one); never on its own.
     const clipTables = new Set(clip.tables.map((t) => t.id));
     const going: SelectionRef[] = [...clip.tables.filter((t) => !t.locked).map((t) => ({ kind: "table" as const, id: t.id })), ...clip.placements.filter((x) => !x.locked).map((x) => ({ kind: "placement" as const, id: x.id }))];
-    askSeated(going, () => {
+    askSeated(going.map((r) => r.id), () => {
+      // Held as a CUT: its originals go, so its paste keeps the small step — a table copy lands 150cm
+      // beside its original (pasteOffset), and a cut one has no original to be beside. Only here: a cut
+      // that was asked about and called off took nothing, and what was held before it still is.
+      holdClip(clip, { cut: true });
+      lastCopied.current = "plan";
       setSelected([]);
       batch([
         ...clip.tables.filter((t) => !t.locked).map((t) => ({ type: "removeTable" as const, id: t.id })),
@@ -2033,11 +2055,9 @@ export function StudioScreen({
           .map((x) => ({ type: "removePlacement" as const, id: x.id })),
       ]);
       const n = clipCount(clip);
-      // Replaces the "הועתקו" the copy above just set — both are synchronous, so only this one is
-      // ever painted, and what happened was a cut.
       showHint(n === 1 ? "נגזר פריט" : `נגזרו ${n} פריטים`);
-    });
-  }, [copy, batch, askSeated]);
+    }, { more: "הדבקה בסקיצה הזאת מחזירה אותם לשולחן." });
+  }, [clipSelected, batch, askSeated]);
 
   /** "שכפול" — the button form of Ctrl+C, Ctrl+V, and nothing more. It replaced a bespoke
    *  duplicate that rebuilt one table by hand and, in doing so, left its cloth and its centrepiece
@@ -4282,9 +4302,16 @@ export function StudioScreen({
         return;
       }
       if (mode === "replace") {
-        setSelected([]);
-        act({ type: "loadDocument", content });
-        showHint("הסקיצה נטענה במקום הקיימת - Ctrl+Z מחזיר את הקודמת");
+        const stays = new Set([...content.tables, ...content.placements].map((x) => x.id));
+        askSeated(
+          [...doc.tables, ...doc.placements].map((x) => x.id).filter((x) => !stays.has(x)),
+          () => {
+            setSelected([]);
+            act({ type: "loadDocument", content });
+            showHint("הסקיצה נטענה במקום הקיימת - Ctrl+Z מחזיר את הקודמת");
+          },
+          { title: "לטעון את הסקיצה במקום הקיימת?", confirm: "טעינה" },
+        );
         return;
       }
       const fresh = pasteInto(
@@ -4295,7 +4322,7 @@ export function StudioScreen({
       addClip(fresh);
       showHint(`נוספו ${clipCount(fresh)} פריטים מהסקיצה - הם נבחרים, ואפשר לגרור אותם למקומם`);
     },
-    [eventVenueId, act, addClip, nextNumber],
+    [eventVenueId, act, addClip, nextNumber, askSeated, doc],
   );
   const deleteSketch = useCallback(async (id: string) => {
     setSketches(await deleteSketchTemplate(id));
@@ -7171,6 +7198,7 @@ export function StudioScreen({
               proposal={proposal}
               current={doc}
               plan={plan}
+              seated={people}
               onClose={() => setReviewing(false)}
               onApply={async (merged, accepted, rejected, reply) => {
                 // Answered FIRST — resolveProposal writes the merged drawing before it marks the
@@ -7188,7 +7216,9 @@ export function StudioScreen({
                   // elsewhere, reload, and lose the Ctrl+Z just promised (PR #94 review).
                   if ("revision" in r && r.revision) revision.current = r.revision;
                   if (accepted.length) act({ type: "loadDocument", content: merged });
-                  showHint(accepted.length ? "השינויים נכנסו לסקיצה · Ctrl+Z מבטל" : "התשובה נשלחה ללקוח");
+                  const stays = new Set(merged.tables.map((t) => t.id));
+                  const up = accepted.length ? (people?.peopleAt(doc.tables.filter((t) => !stays.has(t.id)).map((t) => t.id)) ?? 0) : 0;
+                  showHint(accepted.length ? `השינויים נכנסו לסקיצה${up ? ` · ${up === 1 ? "אורח אחד נשאר" : `${up} אורחים נשארו`} בלי שולחן` : ""} · Ctrl+Z מבטל` : "התשובה נשלחה ללקוח");
                 }
                 setProposal(null);
                 setReviewing(false);
@@ -7698,9 +7728,9 @@ export function StudioScreen({
       </div>
       <ConfirmDialog
         open={!!unseating}
-        title={unseating?.places === 1 ? `להסיר את השולחן${unseating.name}?` : "להסיר את השולחנות?"}
-        body={unseating ? `${unseating.people === 1 ? "יושב שם אורח אחד" : `יושבים שם ${unseating.people} אורחים`}. ${unseating.people === 1 ? "השם יחזור" : "השמות יחזרו"} לרשימה, בלי שולחן.` : ""}
-        confirmLabel="הסרה"
+        title={unseating?.title ?? ""}
+        body={unseating?.body}
+        confirmLabel={unseating?.confirm ?? "הסרה"}
         onConfirm={() => {
           unseating?.go();
           setUnseating(null);

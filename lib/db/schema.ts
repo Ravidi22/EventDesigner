@@ -1848,6 +1848,8 @@ export const guests = pgTable(
   },
   (t) => [
     index("guests_org_idx").on(t.organizationId),
+    // Deleting a category sets its guests' `group_id` to null, by `group_id` alone.
+    index("guests_group_idx").on(t.groupId),
     index("guests_event_group_idx").on(t.eventId, t.groupId, t.position),
     index("guests_event_seat_idx").on(t.eventId, t.seatAt),
     check("guests_count_check", sql`${t.count} between 1 and 30`),

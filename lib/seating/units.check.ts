@@ -2,8 +2,8 @@
 import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
 import type { BenchLookup } from "@/lib/design-document/bench";
 import { apply } from "@/lib/design-document/actions";
-import { fitParties, seatedByUnit, seatingTotals, seatingUnits, unitIndex, unitOf, withSeated } from "./units";
-import { assignGroups, assignSides, previewRows } from "./import-plan";
+import { countsReader, fitParties, inListOrder, removalNote, removalQuestion, seatedByUnit, seatingTotals, seatingUnits, unitIndex, unitOf, withSeated } from "./units";
+import { assignGroups, assignSides, importRows, previewRows, rowCount } from "./import-plan";
 import type { ParsedParty } from "./parse";
 
 let n = 0;
@@ -51,7 +51,43 @@ eq(seatingTotals(guests, index), { people: 27, seated: 19, waiting: 8, orphaned:
   eq((d.placements[0].bench as { seated?: number }).seated ?? 0, 2, "…a banquette's too");
   eq(withSeated(doc, seated, units).tables.every((t, i) => t === d.tables[i]), true, "the same tables come back, object for object");
   eq(d.tables[4] === doc.tables[4], true, "a table with nothing to change is its own object");
+  eq(withSeated(doc, seated, units) === d, true, "…and so do the list of them and the document");
+  eq(withSeated({ ...doc }, seated, units).tables === d.tables, true, "a document changed elsewhere keeps the tables it had");
+  const none = { ...doc, tables: doc.tables.map(({ seated: _s, ...t }) => t), placements: [] } as typeof doc;
+  eq(withSeated(none, new Map(), units) === none, true, "nothing to change: the document itself");
   eq(withSeated(doc, null, units) === doc, true, "no list: the drawing as it is, typed numbers and all");
+}
+
+// The same answer while nothing it says changed.
+{
+  const read = countsReader();
+  const byRef = { t1: 4, t3: 12 };
+  const first = read(doc, benches, byRef);
+  const dragged = { ...doc, tables: doc.tables.map((t) => (t.id === "t1" ? { ...t, position: { x: 9000, y: 9000 } } : t)) };
+  eq(read(dragged, benches, byRef) === first, true, "a table dragged: the same counts, object for object");
+  eq(read({ ...doc, tables: doc.tables.map((t) => (t.id === "t1" ? { ...t, seats: 11 } : t)) }, benches, byRef) === first, false, "a table with another chair: a new answer");
+  eq(read(doc, benches, { t1: 5 }).byUnit.get("t1"), 5, "…and so is somebody seated");
+}
+
+// Taking units out of the drawing.
+{
+  const ask = (...ids: string[]) => removalQuestion(units, new Set(ids));
+  eq([ask("t1"), ask("b"), ask("r"), ask("t2", "t3"), ask("t1", "r"), ask("t1", "b")], ["להסיר את שולחן 1?", "להסיר את בנקט 9?", "להסיר את שולחן R?", "להסיר את שולחן 2?", "להסיר את השולחנות?", "להסיר את השולחנות והבנקטים?"], "the question names what goes");
+  // A block's FIRST table alone: whoever sits at the block points at it, so all of them are asked about.
+  const block = units.find((u) => u.id === "g")!;
+  eq(ask(block.ref), `להסיר חלק מ${block.label}?`, "half a block is said to be a part");
+  const without = (id: string) => seatingTotals([G("x", block.ref, 12)], unitIndex(seatingUnits(apply(doc, { type: "removeTable", id }), benches))).orphaned;
+  eq([without(block.ref), without(block.tableIds[1])], [12, 0], "its first table takes everybody's place with it; its second takes nobody's");
+  eq([removalNote(1).startsWith("יושב שם אורח אחד"), removalNote(8).startsWith("יושבים שם 8 אורחים")], [true, true], "and how many");
+}
+
+// The list's order, on both sides of the wire.
+{
+  const P2 = (id: string, groupId: string | null, position: number, count: number) => ({ id, groupId, position, count, seatAt: null });
+  const list = [P2("a", "g1", 0, 6), P2("b", "g2", 1, 6), P2("c", null, 2, 1), P2("d", "g1", 3, 2)];
+  eq(inListOrder(list, [{ id: "g1" }, { id: "g2" }]).map((g) => g.id), ["a", "d", "b", "c"], "by category, no category last");
+  eq(fitParties(inListOrder(list, [{ id: "g1" }, { id: "g2" }]), 10, 0).fit.map((g) => g.id), ["a", "d", "c"], "who fits…");
+  eq(fitParties(inListOrder(list, [{ id: "g2" }, { id: "g1" }]), 10, 0).fit.map((g) => g.id), ["b", "d", "c"], "…goes by the categories' order after they were moved");
 }
 
 // Filling.
@@ -61,7 +97,22 @@ eq(fitParties([G("a", null, 1), G("b", null, 1)], 10, 12).fit.length, 0, "severa
 
 // ── importing ──
 const P = (name: string, group: string | null = null, side: string | null = null): ParsedParty => ({ name, count: 1, group, side, meal: null, note: "", line: 1 });
-eq(previewRows([P("משפחת כהן"), P("דני"), P("דני"), P("רון")], [{ id: "x", name: "משפ׳ כהן" }]).map((r) => [r.act, r.existing ?? null, !!r.twice]), [["skip", "x", false], ["add", null, true], ["add", null, true], ["add", null, false]], "a name already on the list is unticked; one twice in the paste is marked");
+eq(previewRows([P("משפחת כהן"), P("דני"), P("דני"), P("רון")], [{ id: "x", name: "משפ׳ כהן", count: 5 }]).map((r) => [r.act, r.existing ?? null, !!r.twice]), [["skip", "x", false], ["add", null, true], ["add", null, true], ["add", null, false]], "a name already on the list is unticked; one twice in the paste is marked");
+{
+  const have = [{ id: "x", name: "דני כהן", count: 4 }];
+  const typo = P("דני כהן-לוי");
+  const other = P("רון");
+  const before = previewRows([typo, other], have);
+  const fixed = previewRows([{ ...typo, name: "דני כהן" }, other], have);
+  eq([before[0].act, fixed[0].act, fixed[0].existing], ["add", "skip", "x"], "a name corrected into one on the list is matched again");
+  eq(fixed[1] === before[1], true, "…and the row nobody touched keeps its object");
+  const update = previewRows([{ ...P("דני כהן", "תחת כותרת", "צד הכלה"), choice: "update" }], have);
+  eq([importRows(update)[0].count, importRows(update)[0].group, importRows(update)[0].side, rowCount(update[0])], [null, null, null, 4], "an update brings no count nobody wrote, and no heading's category");
+  const own = importRows(previewRows([{ ...P("דני כהן", "צבא"), count: 2, counted: true, placed: true, choice: "update" }], have))[0];
+  eq([own.count, own.group, own.update], [2, "צבא", "x"], "…and brings both when its own line says them");
+  eq(importRows(previewRows([{ ...P("דני כהן"), id: "n", choice: "again" }], have)).map((r) => [r.id, r.again, r.update]), [["n", true, null]], "another of the same name is asked for by name");
+  eq(previewRows([{ ...P("רון"), choice: "again" }], have)[0].act, "add", "a choice made for a match means nothing without one");
+}
 {
   const s = assignSides([], ["צד הכלה", null, "צד החתן", "צד הכלה", "צד שלישי"]);
   eq([s.labels, s.sideOf("צד הכלה"), s.sideOf("צד החתן"), s.sideOf("צד שלישי"), s.sideOf(null), s.lost], [["צד הכלה", "צד החתן"], 1, 2, null, null, ["צד שלישי"]], "sides fill the event's two; a third is said");

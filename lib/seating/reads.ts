@@ -8,7 +8,7 @@ import { catalogOf, designerDocument } from "@/lib/client-portal/reads";
 import { designDocuments, eventHosting, eventLinks, eventSeating, events, guestGroups, guests } from "@/lib/db/schema";
 import { benchLookupIn } from "./benches";
 import type { Guest, GuestGroup } from "./types";
-import { seatingUnits, unitIndex, type SeatingUnit } from "./units";
+import { inListOrder, seatingUnits, unitIndex, type SeatingUnit } from "./units";
 import type { SeatedCounts, SeatingList, SeatingStamp, SeatingView } from "./view";
 
 /** The event an actor stands in. */
@@ -25,14 +25,12 @@ export async function readList(e: EventRef, database: Database = db()): Promise<
   const [header] = await database.select().from(eventSeating).where(and(eq(eventSeating.eventId, e.eventId), eq(eventSeating.organizationId, e.organizationId))).limit(1);
   const groupRows = await database.select().from(guestGroups).where(and(eq(guestGroups.eventId, e.eventId), eq(guestGroups.organizationId, e.organizationId))).orderBy(asc(guestGroups.position), asc(guestGroups.createdAt), asc(guestGroups.id));
   const guestRows = await database.select().from(guests).where(and(eq(guests.eventId, e.eventId), eq(guests.organizationId, e.organizationId))).orderBy(asc(guests.position), asc(guests.createdAt), asc(guests.id));
-  const rank = new Map(groupRows.map((g, i) => [g.id, i]));
-  const at = (g: { groupId: string | null }) => (g.groupId ? (rank.get(g.groupId) ?? groupRows.length) : groupRows.length);
   return {
     revision: header?.revision ?? 0,
     sideLabels: header?.sideLabels ?? [],
     lockedAt: header?.lockedAt?.toISOString() ?? null,
     groups: groupRows.map(toGroup),
-    guests: guestRows.map(toGuest).sort((a, b) => at(a) - at(b)),
+    guests: inListOrder(guestRows.map(toGuest), groupRows),
   };
 }
 

@@ -39,7 +39,7 @@ interface Section {
   guests: Guest[];
 }
 
-export function GuestList({
+export const GuestList = memo(function GuestList({
   list,
   index,
   canEdit,
@@ -130,7 +130,7 @@ export function GuestList({
       {footer}
     </section>
   );
-}
+});
 
 function SectionBlock({
   section,

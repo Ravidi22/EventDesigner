@@ -24,10 +24,13 @@ export interface Seating {
   totals: ReturnType<typeof seatingTotals>;
   error: string | null;
   clearError: () => void;
-  /** Draw `change`, send `call`. Resolves to its answer, or null when it was refused or failed. */
-  write: <T extends { revision: number }>(change: ((list: SeatingList) => SeatingList) | null, call: () => Promise<T | { error: string }>) => Promise<T | null>;
+  /** Draw `change`, send `call`. Resolves to its answer, or null when it was refused or failed. `settle`
+   *  draws what the answer says was really done, when that may differ from `change`. */
+  write: <T extends { revision: number }>(change: ((list: SeatingList) => SeatingList) | null, call: () => Promise<T | { error: string }>, settle?: (list: SeatingList, answer: T) => SeatingList) => Promise<T | null>;
   reload: () => Promise<void>;
   setGuestTotal: (guests: number) => void;
+  /** The person may no longer read this list: the names are gone from the screen. */
+  closed: boolean;
 }
 
 export function useSeating(initial: SeatingView, initialPlan: SeatingPlan | null): Seating {
@@ -41,7 +44,11 @@ export function useSeating(initial: SeatingView, initialPlan: SeatingPlan | null
   const waiting = useRef(0);
   const behind = useRef(false);
 
+  const [closed, setClosed] = useState(false);
+
   const reload = useCallback(async () => {
+    // Until it is here we are behind, so a fetch that fails is asked for again by the poll.
+    behind.current = true;
     const list = await fetchGuestList(eventId);
     // Something was written while it was on its way: that write's own answer decides.
     if (waiting.current > 0) {
@@ -54,7 +61,7 @@ export function useSeating(initial: SeatingView, initialPlan: SeatingPlan | null
   }, [eventId]);
 
   const write = useCallback(
-    <T extends { revision: number }>(change: ((list: SeatingList) => SeatingList) | null, call: () => Promise<T | { error: string }>): Promise<T | null> => {
+    <T extends { revision: number }>(change: ((list: SeatingList) => SeatingList) | null, call: () => Promise<T | { error: string }>, settle?: (list: SeatingList, answer: T) => SeatingList): Promise<T | null> => {
       setError(null);
       if (change) setView((v) => ({ ...v, list: change(v.list) }));
       waiting.current += 1;
@@ -65,6 +72,9 @@ export function useSeating(initial: SeatingView, initialPlan: SeatingPlan | null
           if (answer.revision !== known.current + 1) behind.current = true;
           known.current = answer.revision;
           done = answer;
+          // With another change already drawn over this one, the list is fetched once they are all in.
+          if (settle && waiting.current > 1) behind.current = true;
+          else if (settle) setView((v) => ({ ...v, list: settle(v.list, answer) }));
         } else {
           setError(answer.error);
           behind.current = true;
@@ -87,7 +97,14 @@ export function useSeating(initial: SeatingView, initialPlan: SeatingPlan | null
       try {
         const stamp = await fetchSeatingStamp(eventId);
         if (!live || waiting.current > 0) return;
-        if (stamp.revision !== known.current) await reload();
+        if (!stamp) {
+          behind.current = true;
+          setPlan(null);
+          setView((v) => ({ ...v, mayWrite: false, canManage: false, list: { revision: 0, sideLabels: [], lockedAt: null, groups: [], guests: [] } }));
+          setClosed(true);
+          return;
+        }
+        if (behind.current || stamp.revision !== known.current) await reload();
         if (live && stamp.drawingAt !== drawn.current) {
           const next = await fetchSeatingPlan(eventId);
           drawn.current = next?.updatedAt ?? null;
@@ -126,6 +143,7 @@ export function useSeating(initial: SeatingView, initialPlan: SeatingPlan | null
     clearError: useCallback(() => setError(null), []),
     write,
     reload,
+    closed,
     setGuestTotal: useCallback((guests: number) => setView((v) => ({ ...v, event: { ...v.event, guests } })), []),
   };
 }
