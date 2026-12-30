@@ -102,8 +102,10 @@ assert(!!dining && dining.instances.length === 12 && dining.instances.every((t) 
 }
 
 // ── place settings: one per TABLE seat — never at the ceremony rows or the banquette ─────────────
-const settings = bodies.filter((b) => b.tag.type === "tableware").flatMap((b) => b.instances);
+// Each is laid in two: the plates, and what lies beside them (./tableware.ts).
+const settings = bodies.filter((b) => b.tag.type === "tableware" && !b.tag.loose).flatMap((b) => b.instances);
 assert(settings.length === 10 + 16, `a place setting at every table seat (got ${settings.length})`);
+assert(bodies.filter((b) => b.tag.type === "tableware" && b.tag.loose).flatMap((b) => b.instances).length === settings.length, "…with its cutlery and glasses beside it");
 assert(settings.every((t) => near(t.at.z, 750)), "…on the table tops");
 const round1 = settings.filter((t) => Math.hypot(t.at.x - 5000, t.at.y - 5000) < 900);
 assert(round1.length === 10 && round1.every((t) => Math.hypot(t.at.x - 5000, t.at.y - 5000) > 500), "…inside the rim, round the round table");

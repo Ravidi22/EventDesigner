@@ -34,9 +34,11 @@ import { type DeviceProfile, hasSteppedDown, resolveDevice, shownProfile, slowWa
 import { type CameraPose, SceneCamera } from "./scene-camera";
 import { type AssignOpts, EmitterLights, type RigLock, SceneLights } from "./scene-lights";
 import { roofsOf } from "./light-rig";
+import { motionQuality } from "./motion-quality";
 import { pieceOfHit } from "./drawn-bodies";
 import { OutlineWarmup, SceneNodes } from "./scene-nodes";
 import { isClick, nextClick, type PendingClick } from "./scene-rules";
+import { SETTLE_MS } from "./scene-settle";
 import { EXPORT_LOD_SCALE, type ViewerHandle } from "./viewer-handle";
 
 export interface SceneViewerProps {
@@ -466,6 +468,66 @@ function SlowWatch({ busy, onSlow }: { busy: RefObject<boolean>; onSlow: () => v
   return null;
 }
 
+/** Under this from one drawn frame to the next the picture does not visibly move: half a millimetre, a
+ *  quarter of a pixel. */
+const REST_M = 0.0005;
+const REST_RAD = 0.0003;
+
+/** Fewer pixels while the camera moves on a machine that cannot keep up, all of them when it rests
+ *  (./motion-quality.ts). Set on the renderer, not on fiber's `dpr`: the store's ratio stays the full one,
+ *  so nothing re-renders and no level of detail moves. Whole while an export holds the room. */
+function MotionQuality({ busy, playing }: { busy: RefObject<boolean>; playing: boolean }) {
+  const get = useThree((s) => s.get);
+  const [quality] = useState(motionQuality);
+  const last = useRef({ p: new Vector3(), q: new Quaternion(), seen: false });
+  const asked = useRef(0);
+  const timer = useRef(0);
+  const slowest = useRef(0);
+  // A tour is watched, not steered: it gives up less.
+  const most = playing ? 1 : undefined;
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(asked.current);
+      window.clearTimeout(timer.current);
+    },
+    [],
+  );
+  const rest = () => {
+    const { gl, viewport, invalidate } = get();
+    quality.rest();
+    slowest.current = 0;
+    if (gl.getPixelRatio() === viewport.dpr) return;
+    gl.setPixelRatio(viewport.dpr);
+    invalidate();
+  };
+  useFrame(({ camera, gl, viewport }) => {
+    const l = last.current;
+    // Moving as the eye sees it: the controls' damping goes on for hundreds of frames under a pixel each,
+    // and waiting for the last of them (useCameraSettle) left the picture soft for seconds.
+    const moved = l.seen && (l.p.distanceTo(camera.position) > REST_M || l.q.angleTo(camera.quaternion) > REST_RAD);
+    if (moved || !l.seen) {
+      l.p.copy(camera.position);
+      l.q.copy(camera.quaternion);
+      l.seen = true;
+    }
+    if (!moved || busy.current) return;
+    const ratio = quality.ratio(viewport.dpr, most);
+    if (gl.getPixelRatio() !== ratio) gl.setPixelRatio(ratio);
+    // Longer than the machine takes over two frames, or it would turn whole between two of one movement.
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(rest, Math.max(SETTLE_MS, slowest.current * 2));
+    const from = performance.now();
+    // The browser's own time of its next frame: by the time this is told, that frame's draw may be done
+    // too (fiber asked first), and a clock read then would count two.
+    asked.current = requestAnimationFrame((next) => {
+      if (busy.current || document.visibilityState === "hidden") return;
+      slowest.current = Math.max(slowest.current, Math.min(1000, next - from));
+      quality.frame(next - from, most);
+    });
+  });
+  return null;
+}
+
 /** The page's accent (app/globals.css `--color-accent`), read once: the picked part's outline wears
  *  it. Absent (no stylesheet) = undefined, and the outline takes drei's own colour. */
 function accentColour(): string | undefined {
@@ -667,6 +729,7 @@ export default function SceneViewer({
             stepBackUpright={stepBackUpright}
             onCamera={onCamera}
           />
+          <MotionQuality busy={exporting} playing={playing} />
           {profile.watch && <SlowWatch busy={exporting} onSlow={onSlow} />}
           {perf && <PerfProbe target={readout} stats={scene.stats} />}
           {onPick && <Picker onPick={onPick} onOpen={onOpen} />}

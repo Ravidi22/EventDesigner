@@ -87,12 +87,14 @@ const FRAME = "#11aa11";
 const CUSHION = "#1111aa";
 const looks = { seat: { colour: SEAT }, frame: { colour: FRAME }, cushion: { colour: CUSHION } };
 const WANT: Record<string, string> = { seat: SEAT, back: SEAT, backPanel: SEAT, frame: FRAME, legs: FRAME, cushion: CUSHION };
+/** A measured chair's bolt where two slats cross, and the black glide under a leg: their own stuff whatever the frame is. */
+const BOLT = (q: Part) => (q.shape === "sphere" && q.r <= 6 && q.material?.kind === "metal") || (q.shape === "cylinder" && q.at.z === 0 && q.h <= 6 && q.material?.colour === "#1a1a1a");
 for (const style of CHAIR_STYLES) {
   if (style === "ghost") continue;
   for (const [name, chair] of Object.entries(CHAIR_DESIGNS)) {
     const L = chairLookOf("#888888", undefined, chairFinishesOf({ pieces: looks } as unknown as MapAppearance), { cushion: "seat-back", ...(chair ?? {}) } as ChairDesign);
     const { parts, material } = chairParts(style as ChairStyle, 450, 500, 900, L);
-    const off = parts.filter((q) => q.piece && q.piece !== "skirt" && (q.material ?? material).colour !== WANT[q.piece]);
+    const off = parts.filter((q) => q.piece && q.piece !== "skirt" && (q.material ?? material).colour !== WANT[q.piece] && !BOLT(q));
     if (off.length) throw new Error(`FAIL: chair ${style} · ${name}: ${off.map((q) => `${q.shape} tagged ${q.piece} is ${(q.material ?? material).colour}`).join("; ")}`);
   }
 }

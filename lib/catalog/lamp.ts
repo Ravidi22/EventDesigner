@@ -118,6 +118,11 @@ export type LampForm =
   | "renaissance-basket"
   /** A candelabrum, not a lamp: פמוט ריקו (lib/scene/rico.ts), read by the candlestick recipe. */
   | "rico-candelabrum"
+  /** The armed pieces measured off their photographs (lib/scene/crystal-arms.ts): two chandeliers, two candlesticks. */
+  | "maria-theresa"
+  | "iron-gold"
+  | "crystal-candelabrum"
+  | "east-candlestick"
   | "beaded-bell"
   | "prism-cascade"
   | "bamboo-specialty"

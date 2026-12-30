@@ -2,7 +2,8 @@
 // every standing thing gets exactly one, at the height of what it stands on, and nothing that hangs,
 // lies flat or is laid out at a seat gets one. (A *.check.ts — never in the browser bundle, EVE-54.)
 import { buildScene } from "./build";
-import { fixtureInput } from "./fixture";
+import { FIXTURE_PRODUCTS, fixtureInput } from "./fixture";
+import { primeCatalog } from "@/lib/catalog/storage";
 import { CONTACT_LIFT_MM, CONTACT_STEP_MM, casts, contactRequest, contactSize, footprintBox } from "./contact";
 import { SceneCollector } from "./collect";
 import { transform, vec3, type BodyNode, type Transform } from "./types";
@@ -37,10 +38,15 @@ const sameSpot = (a: Transform, b: Transform, eps = 1) => near(a.at.x, b.at.x, e
   assert(casts("bar") && casts("sofa") && casts("candlestick") && casts(null), "a mass on the floor does — a box with no picture too");
   // Two chairs of one size are one body; their contact follows each one's turn.
   const out = new SceneCollector();
-  out.contact(450, 500, transform(vec3(1000, 0, 0), 30));
+  out.contact(450, 500, transform(vec3(1000, 0, 300), 30));
   out.contact(450, 500, transform(vec3(2000, 0, 600), 90));
   const bodies = out.nodes().filter((n): n is BodyNode => n.kind === "body");
   assert(bodies.length === 1 && bodies[0].instances.length === 2 && bodies[0].instances[1].rotationDeg === 90 && bodies[0].instances[1].at.z === 600, "contacts of one size merge into one instanced body, each at its own turn and floor");
+  const mixed = new SceneCollector();
+  mixed.contact(450, 500, transform(vec3(0, 0, 0)));
+  mixed.contact(450, 500, transform(vec3(0, 0, 600)));
+  const refs = mixed.nodes().filter((n): n is BodyNode => n.kind === "body").map((n) => n.material);
+  assert(refs.length === 2 && refs.filter((m) => m.floor).length === 1, "…but on the room's floor it is a body of its own, drawn before what stands there");
 }
 
 // ── the fixture ───────────────────────────────────────────────────────────────────────────────────
@@ -70,11 +76,22 @@ for (const id of ["p-ring", "p-cluster", "p-lamp"]) {
   assert(!!b && contactsAt(b.instances[0]).length === 1 && near(b.instances[0].at.z, 750), `${id} has its contact on the table top`);
 }
 // What stands on the floor, a deck or a banquette.
-for (const id of ["p-bar", "p-sofa", "p-screen", "p-perched-vase"]) {
+for (const id of ["p-bar", "p-sofa", "p-screen"]) {
   const b = ofId(id).find((x) => x.instances.length === 1)!;
   assert(!!b && contactsAt(b.instances[0]).length === 1, `${id} stands on exactly one contact`);
 }
-assert(contactsAt(ofId("p-perched-vase").find((x) => x.instances.length === 1)!.instances[0])[0].at.z === 600 + 750, "…the perched vase on the banquette's top");
+// Light passes a clear glass vase: the patch would show through its own bottom. One of ceramic has it, on the
+// banquette's top, as wide as its foot.
+const perchedAt = ofId("p-perched-vase").find((x) => x.instances.length === 1)!.instances[0];
+assert(contactsAt(perchedAt).length === 0, "a clear glass vase has no contact");
+{
+  const input = fixtureInput(true);
+  primeCatalog(FIXTURE_PRODUCTS.map((p) => (p.id === "vase" ? { ...p, appearance: { shape: "circle" as const, content: "none" as const, material: "ceramic" as const } } : p)));
+  const under = buildScene(input).nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type === "contact").filter((n) => n.instances.some((c) => sameSpot(c, perchedAt)));
+  primeCatalog(FIXTURE_PRODUCTS);
+  const part = under[0]?.parts[0];
+  assert(under.length === 1 && perchedAt.at.z === 600 + 750 && part?.shape === "plane" && Math.max(...part.outline.outline!.map((q) => q.x)) <= 75, "…a ceramic one has, under its foot on the banquette's top");
+}
 
 // Nothing that hangs, lies flat, is walked under or through.
 // (The chandelier hangs over table 1, whose own contact is under it on the floor: a hung thing is

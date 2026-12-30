@@ -267,20 +267,6 @@ function localOf(part: Part): Local {
         }
         return pts;
       };
-      /** A ring of radius r round `c`, square to direction `d` — a flat end. */
-      const disc = (c: V3, d: V3, r: number): V3[] => {
-        const l = Math.hypot(d.x, d.y, d.z) || 1;
-        const n = v(d.x / l, d.y / l, d.z / l);
-        const a = Math.abs(n.z) < 0.9 ? v(0, 0, 1) : v(1, 0, 0);
-        const u0 = v(a.y * n.z - a.z * n.y, a.z * n.x - a.x * n.z, a.x * n.y - a.y * n.x);
-        const ul = Math.hypot(u0.x, u0.y, u0.z) || 1;
-        const u = v(u0.x / ul, u0.y / ul, u0.z / ul);
-        const w = v(n.y * u.z - n.z * u.y, n.z * u.x - n.x * u.z, n.x * u.y - n.y * u.x);
-        return Array.from({ length: RING }, (_, k) => {
-          const t = (2 * Math.PI * k) / RING;
-          return v(c.x + r * (Math.cos(t) * u.x + Math.sin(t) * w.x), c.y + r * (Math.cos(t) * u.y + Math.sin(t) * w.y), c.z + r * (Math.cos(t) * u.z + Math.sin(t) * w.z));
-        });
-      };
       const rAt = (i: number) => Math.max(0, part.r[0] + (part.r[1] - part.r[0]) * (gone[i] / total));
       for (let i = 0; i + 1 < path.length; i++) {
         const a = path[i];
@@ -310,6 +296,9 @@ function localOf(part: Part): Local {
       const step = (i: number) => {
         const p = pts[i];
         const ri = part.radii?.[i] ?? r;
+        // An end is cut flat across the rod, as a sweep's: a leg stands ON the floor, not r under it.
+        const to = i === 0 ? pts[1] : i === pts.length - 1 ? pts[i - 1] : null;
+        if (to && !part.closed) return disc(p, v(to.x - p.x, to.y - p.y, to.z - p.z), ri);
         return [
           v(p.x - ri, p.y, p.z),
           v(p.x + ri, p.y, p.z),
@@ -324,6 +313,21 @@ function localOf(part: Part): Local {
       return out;
     }
   }
+}
+
+/** A ring of radius r round `c`, square to direction `d` — a flat end. */
+function disc(c: V3, d: V3, r: number): V3[] {
+  const l = Math.hypot(d.x, d.y, d.z) || 1;
+  const n = v(d.x / l, d.y / l, d.z / l);
+  const a = Math.abs(n.z) < 0.9 ? v(0, 0, 1) : v(1, 0, 0);
+  const u0 = v(a.y * n.z - a.z * n.y, a.z * n.x - a.x * n.z, a.x * n.y - a.y * n.x);
+  const ul = Math.hypot(u0.x, u0.y, u0.z) || 1;
+  const u = v(u0.x / ul, u0.y / ul, u0.z / ul);
+  const w = v(n.y * u.z - n.z * u.y, n.z * u.x - n.x * u.z, n.x * u.y - n.y * u.x);
+  return Array.from({ length: RING }, (_, k) => {
+    const t = (2 * Math.PI * k) / RING;
+    return v(c.x + r * (Math.cos(t) * u.x + Math.sin(t) * w.x), c.y + r * (Math.cos(t) * u.y + Math.sin(t) * w.y), c.z + r * (Math.cos(t) * u.z + Math.sin(t) * w.z));
+  });
 }
 
 /** A part's point in its body: leaned, turned, at its place. */

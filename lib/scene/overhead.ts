@@ -46,6 +46,7 @@ import { sweepSpan } from "./sweep";
 import { fractionAtReach } from "./rod-forms";
 import { cageParts, rod, wireOf } from "./cage";
 import { redressed } from "./gems";
+import { ironGold, mariaTheresa } from "./crystal-arms";
 import { buildSamiPendant } from "./sami-pendants";
 import { strungWithin, type StrandLay } from "./stone-parts";
 import { runDrop, runHalfWidth, runLights, runTop, type ClothRun } from "@/lib/studio/ceiling-cloth";
@@ -532,7 +533,8 @@ export function chandelierLookOf(tone: string, material: Material | undefined, f
  *  flame and its glow stay as they are. */
 function armShadesOn(b: ItemBuild, ctx: ItemContext, look: ChandelierLook): ItemBuild {
   const kind = chandelierOf(ctx.drawStyle, ctx.chandelier).armShades;
-  if (!kind) return b;
+  // A measured piece dresses its own candles (./crystal-arms.ts).
+  if (!kind || b.parts.some((p) => p.piece === "armShades")) return b;
   const shade = look.armShade(kind);
   const added: Part[] = [];
   for (const p of b.parts) {
@@ -578,6 +580,8 @@ function chandelierPicture(ctx: ItemContext, look: ChandelierLook, finishes: Cha
   // A bespoke model yields to the recipe when the designer strings its crystal or lays its levels (the
   // Bridge Rule; plan 2026-12-16 part shapes 6, L7): what was edited is what the style builds.
   if (ctx.lamp?.form && !ctx.strand && !ctx.arrange) {
+    const armed = ctx.lamp.form === "maria-theresa" ? mariaTheresa : ctx.lamp.form === "iron-gold" ? ironGold : null;
+    if (armed) return armed(ctx, look);
     const bespoke = buildSamiPendant(ctx, look.frame);
     if (bespoke) {
       for (const p of bespoke.parts) if (p.piece === "chain") p.piece = "frame";

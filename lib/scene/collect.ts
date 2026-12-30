@@ -12,7 +12,7 @@
 // in data.
 import { applyTransform, compose } from "./frame";
 import { withCutBeads } from "./gems";
-import { contactRequest, footprintBox } from "./contact";
+import { contactRequest, footprintBox, type ContactOn } from "./contact";
 import type { Footprint } from "@/lib/studio/footprint";
 import { type BodyNode, type EmitterNode, type LabelNode, type MaterialRef, type NodeTag, type Part, type SceneNode, type Transform, type Vec3 } from "./types";
 
@@ -119,16 +119,16 @@ export class SceneCollector {
 
   /** A contact shadow (./contact.ts) under a footprint `widthMm` × `depthMm` centred on `at`'s
    *  origin, on the floor `at` stands on — merged with every contact of its size in the room. */
-  contact(widthMm: number, depthMm: number, at: Transform, centre?: { x: number; y: number }): void {
-    const req = contactRequest(widthMm, depthMm, centre && (centre.x || centre.y) ? { at: { x: centre.x, y: centre.y, z: 0 }, rotationDeg: 0 } : undefined);
+  contact(widthMm: number, depthMm: number, at: Transform, centre?: { x: number; y: number }, on: ContactOn = Math.abs(at.at.z) < 1 ? "floor" : "platform", minMm?: number): void {
+    const req = contactRequest(widthMm, depthMm, centre && (centre.x || centre.y) ? { at: { x: centre.x, y: centre.y, z: 0 }, rotationDeg: 0 } : undefined, on, minMm);
     if (req) this.instance(req, at);
   }
 
   /** A contact under a footprint, at the thing's own transform `at` (`share` of its box — ./contact.ts
    *  footprintBox). */
-  contactUnder(footprint: Footprint, at: Transform, share = 1): void {
+  contactUnder(footprint: Footprint, at: Transform, share = 1, minMm?: number): void {
     const box = footprintBox(footprint, share);
-    this.contact(box.w, box.d, at, box.centre);
+    this.contact(box.w, box.d, at, box.centre, undefined, minMm);
   }
 
   emit(e: EmitterRequest, outer?: Transform): void {

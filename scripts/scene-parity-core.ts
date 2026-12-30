@@ -67,6 +67,14 @@ export function parityRows(): { key: string; product: Product }[] {
   return rows;
 }
 
+/** A row measured off its photograph (lib/scene/crystal-arms.ts) as its STYLE builds it: what a check of the
+ *  styles' own recipes, their levels and their strands samples. */
+export function inItsStyle(p: Product): Product {
+  if (!p.appearance?.lamp?.form) return p;
+  const { form: _form, ...lamp } = p.appearance.lamp;
+  return { ...p, appearance: { ...p.appearance, lamp } };
+}
+
 /** Every row's hash, keyed as above, sorted by key. */
 export function buildParity(): Record<string, ParityRow> {
   const rows: Record<string, ParityRow> = {};

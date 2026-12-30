@@ -26,7 +26,7 @@ import type { BodyNode, MaterialRef } from "@/lib/scene/types";
 export const FORMS = [
   { limitM: 0.0015, offM: 0.0009 },
   { limitM: 0.0035, offM: 0.0022 },
-  { limitM: 0.009, offM: 0.0045 },
+  { limitM: 0.009, offM: 0.0049 },
   { limitM: 0.022, offM: 0.0125 },
 ] as const;
 
@@ -44,15 +44,18 @@ const FORMED = new Set<string>(["tableware", "chair", "flowers", "cloth"]);
  *  form sunk by four would show the charger through it from anywhere in the hall, however small the error
  *  is. So what is laid on a table is held this many times tighter in height than sideways. */
 export const LAID_STRETCH = 16;
-export const stretchOf = (body: Pick<BodyNode, "tag">): number => (body.tag.type === "tableware" ? LAID_STRETCH : 1);
+export const stretchOf = (body: Pick<BodyNode, "tag">): number => (body.tag.type === "tableware" && !body.tag.loose ? LAID_STRETCH : 1);
+
+/** A solid of see-through crystal (lib/scene/crystal-arms.ts). */
+const solidGlass = (m: MaterialRef): boolean => m.kind === "crystal" && (m.glass === "clear-solid" || m.glass === "tinted");
 
 /** Whether this body may be drawn in forms: something laid, sat on or grown that stands many times. Of a
  *  cloth only its fall: the sheet on top is two millimetres of fabric whose rim lies exactly on the fall's,
- *  and with fewer corners the fall shows past it. Cut crystal too, whatever it hangs on. Never another item (its bands and prints stand under a
+ *  and with fewer corners the fall shows past it. Cut crystal too, whatever it hangs on, and a chandelier's arms and dishes of solid crystal: nothing lies on them. Never another item (its bands and prints stand under a
  *  millimetre proud of it), a drawn flower area (its own near and far, one budget), a one-item room's parts (they are picked), or a
  *  surface cut out of a picture (its card is its shape already). */
 export function hasForms(body: Pick<BodyNode, "tag" | "lod" | "keepPieces" | "parts">, material: MaterialRef, instances: number, triangles: number): boolean {
-  return instances > 1 && !body.keepPieces && !body.lod?.area && (FORMED.has(body.tag.type) || !!material.cut) && (body.tag.type !== "cloth" || body.parts.every((p) => p.shape === "drape")) && material.kind !== "contact" && material.kind !== "leaves" && triangles * instances > FORMS_FROM_TRIANGLES;
+  return instances > 1 && !body.keepPieces && !body.lod?.area && (FORMED.has(body.tag.type) || !!material.cut || solidGlass(material)) && (body.tag.type !== "cloth" || body.parts.every((p) => p.shape === "drape")) && material.kind !== "contact" && material.kind !== "leaves" && triangles * instances > FORMS_FROM_TRIANGLES;
 }
 
 /** How many pixels a metre is across, a metre from the camera (its zoom included); 0 for a camera with no
