@@ -79,6 +79,8 @@ export function arrangementPatch(prev: ArrangementSpec | undefined, patch: { [K 
   if (!next.fall) delete next.fall;
   if (!(next.trailMm && next.trailMm > 0)) delete next.trailMm;
   if (!(next.spiral && next.spiral > 0)) delete next.spiral;
+  if (!next.area) delete next.area;
+  else delete next.bed; // never both: a table garden's outline is its table's
   if (!next.bed) delete next.bed;
   if (!next.structure) delete next.structure;
   return Object.keys(next).length ? next : undefined;

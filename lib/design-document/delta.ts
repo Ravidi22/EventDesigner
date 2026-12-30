@@ -193,9 +193,12 @@ export function diffDocuments(base: DesignDocumentContent, proposed: DesignDocum
 }
 
 /** What an added table brings with it: its dressing, and anything hung over it, as the proposal has
- *  them — "one more like this one" is a dressed table, not a bare top. */
-function broughtWith(proposed: DesignDocumentContent, tableId: string): Placement[] {
-  return proposed.placements.filter((p) => p.tableId === tableId || p.over === tableId);
+ *  them — "one more like this one" is a dressed table, not a bare top. Never a FLOWER AREA (EVE-211): it
+ *  is billed by the m² of an outline the client would send, so no proposal adds one, nor another item of
+ *  a row the drawing's areas are filled with. The client portal's own filter (sanitize) asks here too. */
+export function broughtWith(base: DesignDocumentContent, proposed: DesignDocumentContent, tableId: string): Placement[] {
+  const mixes = new Set(base.placements.filter((p) => p.flowerArea).map((p) => p.variantId));
+  return proposed.placements.filter((p) => (p.tableId === tableId || p.over === tableId) && !("flowerArea" in p) && !mixes.has(p.variantId));
 }
 
 /** What stands on a table, in a stable order — compared between two drawings. */
@@ -360,7 +363,7 @@ function mergeOnce(
       }
       doc = apply(doc, { type: "addTable", table });
       const have = new Set(doc.placements.map((p) => p.id));
-      for (const p of broughtWith(proposed, c.id)) {
+      for (const p of broughtWith(base, proposed, c.id)) {
         if (!have.has(p.id)) doc = apply(doc, { type: "addPlacement", placement: p });
       }
       if (!table.groupId) numberedHere.set(c.id, { key: c.key, previous: null });

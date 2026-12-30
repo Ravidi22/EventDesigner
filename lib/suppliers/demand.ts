@@ -28,7 +28,10 @@ import type { Product } from "@/lib/catalog/types";
 import { cleanFlowers } from "@/lib/catalog/flowers";
 import { flowerLineLabel } from "@/lib/catalog/flower-library";
 import { toProducts } from "@/lib/catalog/db-mapping";
-import { measureTotals, type MeasureContext, type MeasureUnit } from "@/lib/design-document/measure";
+import { measureTotals, stemAmounts, type MeasureContext, type MeasureUnit } from "@/lib/design-document/measure";
+import { isAreaMix, stemAmountWithSpare, wholeStems } from "@/lib/design-document/flower-area";
+import { splitComposites } from "@/lib/design-document/composites";
+import { copySpare, mixesInside } from "@/lib/design-document/mix-inside";
 import { settingRows } from "@/lib/design-document/setting-count";
 import { nearestWall, wallTrack } from "@/lib/studio/anchor";
 import { railLengthMm, railOf, sketchRailContext } from "@/lib/studio/rail";
@@ -68,8 +71,8 @@ const derivedKey = (variantId: string, field: string) => `derived:${variantId}:$
 
 /** The item index, and — per variant id — the derived consumable keys a placement of it fans out
  *  to. Returned together so the demand assembly below and the index can never disagree about
- *  which synthetic rows exist. */
-function buildItemIndex(
+ *  which synthetic rows exist. Exported for the self-checks only. */
+export function buildItemIndex(
   catalog: Product[],
   supplierNames: Map<string, string>,
 ): { index: Map<string, ProcurementItem>; derived: Map<string, string[]> } {
@@ -127,7 +130,7 @@ function buildItemIndex(
               supplierName: base.supplierName,
               unit: "unit",
               orderUnit: field.suffix,
-              orderFactor: f.qty,
+              ...(isAreaMix(product) ? { stemsPerM2: f.qty } : { orderFactor: f.qty }),
               // The stems lose what the arrangement loses.
               spareRate: base.spareRate,
             });
@@ -147,7 +150,7 @@ function buildItemIndex(
           categoryLabel,
           stockKind: "consumable",
           unit: "unit",
-          orderFactor: count,
+          ...(isAreaMix(product) ? { stemsPerM2: count } : { orderFactor: count }),
         });
         derived.set(id, [key]);
       }
@@ -155,6 +158,74 @@ function buildItemIndex(
   }
 
   return { index, derived };
+}
+
+/** The rows of one event with their count-multipliers fanned out into consumable rows of their own
+ *  (candles off candlesticks, one row per flower off an arrangement with a spec). An AREA MIX's flowers
+ *  are counted from its density-weighted m² (EVE-211) and carried as WHOLE stems, rounded up per flower: the
+ *  number the packing list prints (lib/outputs/aggregate.ts stemsWithSpare). The פחת goes on top of it,
+ *  as on every flower. */
+function derivedRows(
+  rows: readonly { variantId: string; quantity: number }[],
+  from: { planned: ReadonlyMap<string, number>; stems: ReadonlyMap<string, number>; derivedOf: ReadonlyMap<string, string[]>; itemOf: ProcurementLookup },
+): { variantId: string; quantity: number }[] {
+  const out: { variantId: string; quantity: number }[] = [...rows];
+  for (const row of rows) {
+    for (const key of from.derivedOf.get(row.variantId) ?? []) {
+      const perM2 = from.itemOf(key)?.stemsPerM2;
+      if (perM2) {
+        const planned = from.planned.get(row.variantId) ?? 0;
+        const amount = stemAmountWithSpare(planned, from.stems.get(row.variantId) ?? planned, row.quantity - planned);
+        out.push({ variantId: key, quantity: wholeStems(amount, perM2) });
+      } else out.push({ variantId: key, quantity: row.quantity });
+    }
+  }
+  return out;
+}
+
+/** What one event needs: its drawing measured, its spares, and what those fan out into. `doc` absent = no
+ *  drawing yet, so its spares alone. Exported for its self-check. */
+export function demandRows(
+  doc: DesignDocumentContent | undefined,
+  structure: VenueStructure | undefined,
+  spares: readonly { variantId: string; quantity: number }[],
+  from: { byVariant: Map<string, Product>; derivedOf: ReadonlyMap<string, string[]>; itemOf: ProcurementLookup },
+): { variantId: string; quantity: number }[] {
+  const rows: { variantId: string; quantity: number }[] = [];
+  let planned: Map<string, number> = new Map();
+  let stems: Map<string, number> = planned;
+  if (doc) {
+    const ctx = serverMeasureContext(from.byVariant, structure, doc);
+    const totals = measureTotals(doc, ctx);
+    planned = new Map(totals);
+    stems = stemAmounts(doc, ctx, planned);
+    // The place settings' studio pieces, their spares included — what the packing list loads
+    // (EVE-132); the venue's pieces are never bought.
+    for (const { variantId, quantity } of settingRows(doc)) totals.set(variantId, (totals.get(variantId) ?? 0) + quantity);
+    // A spare copy of a composite brings its flower areas with it (EVE-211), as the packing list says.
+    const isMix = (v: string) => isAreaMix(from.byVariant.get(v));
+    const inside = mixesInside(splitComposites(doc, (id) => !!from.byVariant.get(id)?.composition).composites, ctx, isMix);
+    for (const variantId of new Set(inside.map((i) => i.variantId))) {
+      const more = copySpare(inside.filter((i) => i.variantId === variantId), (id) => spares.find((s) => s.variantId === id)?.quantity ?? 0);
+      if (!(more.m2 > 0)) continue;
+      const was = planned.get(variantId) ?? 0;
+      planned.set(variantId, was + more.m2);
+      stems.set(variantId, (stems.get(variantId) ?? was) + more.stems);
+      totals.set(variantId, (totals.get(variantId) ?? 0) + more.m2);
+    }
+    for (const [variantId, quantity] of totals) rows.push({ variantId, quantity });
+  }
+
+  // Spares are what the crew brings on top of the plan, and they get bought too.
+  for (const spare of spares) {
+    const existing = rows.find((r) => r.variantId === spare.variantId);
+    if (existing) existing.quantity += spare.quantity;
+    else rows.push({ variantId: spare.variantId, quantity: spare.quantity });
+  }
+
+  // Fan the count-multipliers out into their own consumable rows (candles off candlesticks, one
+  // row per flower off an arrangement with a spec).
+  return derivedRows(rows, { planned, stems, derivedOf: from.derivedOf, itemOf: from.itemOf });
 }
 
 /** A MeasureContext built from product ROWS rather than the browser's primed catalog cache
@@ -217,6 +288,7 @@ export function serverMeasureContext(byVariant: Map<string, Product>, structure?
       : undefined,
     // …by the metre; a קאנט sold by the unit is a piece per placement (absorbedKant).
     absorbed: doc ? (p) => absorbedKant(runs(doc).get(p.id), byVariant.get(p.variantId)?.priceUnit) : undefined,
+    isAreaMix: (variantId) => isAreaMix(byVariant.get(variantId)),
     unitOf: (variantId) => (byVariant.get(variantId)?.priceUnit ?? "unit") as MeasureUnit,
     // A stage's rug surface runs down its flights (lib/design-document/stair-carpet.ts, EVE-126).
     isCarpet: (variantId) => surfaceIsCarpet(byVariant.get(variantId)),
@@ -361,29 +433,7 @@ export async function assembleDemands(
     .map((e) => {
       const doc = docByEvent.get(e.id);
       const structure = e.venueId ? structureByVenue.get(e.venueId) : undefined;
-      const rows: { variantId: string; quantity: number }[] = [];
-
-      if (doc) {
-        const ctx = serverMeasureContext(byVariant, structure, doc);
-        const totals = measureTotals(doc, ctx);
-        // The place settings' studio pieces, their spares included — what the packing list loads
-        // (EVE-132); the venue's pieces are never bought.
-        for (const { variantId, quantity } of settingRows(doc)) totals.set(variantId, (totals.get(variantId) ?? 0) + quantity);
-        for (const [variantId, quantity] of totals) rows.push({ variantId, quantity });
-      }
-
-      // Spares are what the crew brings on top of the plan, and they get bought too.
-      for (const spare of sparesByEvent.get(e.id) ?? []) {
-        const existing = rows.find((r) => r.variantId === spare.variantId);
-        if (existing) existing.quantity += spare.quantity;
-        else rows.push({ variantId: spare.variantId, quantity: spare.quantity });
-      }
-
-      // Fan the count-multipliers out into their own consumable rows (candles off candlesticks, one
-      // row per flower off an arrangement with a spec).
-      for (const row of [...rows]) {
-        for (const key of derivedOf.get(row.variantId) ?? []) rows.push({ variantId: key, quantity: row.quantity });
-      }
+      const rows = demandRows(doc, structure, sparesByEvent.get(e.id) ?? [], { byVariant, derivedOf, itemOf: lookup });
 
       // "Measured" only matters where something is measured rather than counted. An event with no
       // stretch items is fully measured whether or not its plan was reachable.
