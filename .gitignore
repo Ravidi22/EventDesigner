@@ -3,6 +3,7 @@
 # dependencies
 /node_modules
 /scripts/local-postgres/node_modules
+/cloudflare/node_modules
 /.pnp
 .pnp.*
 .yarn/*
@@ -20,6 +21,14 @@
 
 # production
 /build
+
+# the Cloudflare Workers trial (npm run cf:build, wrangler)
+/.open-next/
+/.wrangler/
+.dev.vars*
+# npm run cf:deploy writes the database's id here; the secrets file belongs outside the checkout anyway
+/wrangler.deploy.jsonc
+trial-secrets*.json
 
 # misc
 .DS_Store

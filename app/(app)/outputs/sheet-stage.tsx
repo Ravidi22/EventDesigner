@@ -110,7 +110,7 @@ export function SheetStage({
   const step = (by: number) => setManual(Math.min(MAX, Math.max(MIN, Math.round((zoom + by) * 100) / 100)));
 
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg print:block">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg print:block print:bg-transparent">
       <style>{`@media print { .sheet-sizer { width: auto !important; height: auto !important; padding: 0 !important; } .sheet-column { position: static !important; transform: none !important; width: auto !important; } }`}</style>
       <FloatStrip>
         <StripIcon icon={ChevronRight} label="העמוד הקודם" onClick={() => go(page.at - 1)} disabled={page.at <= 0} />

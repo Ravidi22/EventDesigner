@@ -20,7 +20,7 @@ import { fetchProducts, saveProduct } from "@/lib/catalog/actions";
 import { standardProductId } from "@/lib/catalog/standard/id";
 import type { Product } from "@/lib/catalog/types";
 import { db } from "@/lib/db";
-import { authAccounts, users, zones } from "@/lib/db/schema";
+import { authAccounts, authRateLimits, users, zones } from "@/lib/db/schema";
 import { emptyDocument, type DesignDocumentContent } from "@/lib/design-document/types";
 import { confirmEvent, patchEvent, saveEvent } from "@/lib/events/actions";
 import type { EventSummary } from "@/lib/events/types";
@@ -180,6 +180,9 @@ async function main() {
   if (why) throw new Error(why);
   const name = process.argv[2] as keyof Scenarios;
   if (!SCENARIOS[name]) throw new Error(`seed: no scenario "${name}" (${Object.keys(SCENARIOS).join(", ")})`);
+  // On a Worker every browser of the run has one address (./playwright.config.ts), and the flows together
+  // sign in more than five times a minute. Each flow starts the count again; within one it still holds.
+  if (process.env.E2E_ON === "workers") await db().delete(authRateLimits);
   const made = await SCENARIOS[name]();
   // Written whole before the exit: process.stdout is asynchronous on a pipe.
   writeSync(1, JSON.stringify(made));
