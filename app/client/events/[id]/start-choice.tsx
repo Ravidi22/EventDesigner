@@ -49,7 +49,7 @@ export function StartChoice({
           </p>
         )}
         <Way icon={MapIcon} title="מהסקיצה של הסטודיו" body="להזיז, להוסיף ולהסיר ממה שכבר מונח" disabled={busy} onClick={() => onPick("studio")} />
-        {offer.emptyHall && <Way icon={DoorOpen} title="מאולם ריק" body="בלי שולחנות. מניחים אותם אחד אחד" disabled={busy} onClick={() => onPick("empty")} />}
+        {offer.emptyHall && <Way icon={DoorOpen} title="מאולם ריק" body="בלי השולחנות והפריטים שפתוחים לכם. מניחים אותם אחד אחד" disabled={busy} onClick={() => onPick("empty")} />}
         {templates && (
           <section className="mt-2">
             <h3 className="text-sm font-bold text-ink">מתבנית</h3>
