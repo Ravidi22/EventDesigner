@@ -17,11 +17,16 @@ const SIDES = 8;
 
 /** Sizes are kept to half a millimetre, so beads that look alike share one shape. */
 const step = (mm: number) => Math.round(mm * 2) / 2;
-/** A steady 0–1 for a place: the same bead is turned the same way in every build. */
+/** A steady 0–1 for a place: the same bead is turned the same way in every build. Asked of a PLACED point
+ *  (`placed`): the sine is multiplied up, so a last-digit difference between two machines' arithmetic
+ *  would turn the bead another way. */
 const steady = (p: Vec3, salt: number) => {
   const s = Math.sin(p.x * 12.9898 + p.y * 78.233 + p.z * 37.719 + salt * 4.1414) * 43758.5453;
   return s - Math.floor(s);
 };
+/** A point to the hundredth of a millimetre. */
+const placed = (p: Vec3): Vec3 => vec3(fine(p.x), fine(p.y), fine(p.z));
+const fine = (n: number) => Math.round(n * 100) / 100;
 const deg = (r: number) => (r * 180) / Math.PI;
 
 /** Is this the bead's cut crystal — see-through vessels and films keep their glass? */
@@ -55,7 +60,7 @@ function request(shape: string, part: Part, g: GemPlace, turn: { rotationDeg: nu
     material: part.material!,
     tag: { type: "item" },
     castShadow: false,
-    at: { at: g.at, ...turn },
+    at: { at: g.at, rotationDeg: fine(turn.rotationDeg), ...(turn.tiltDeg !== undefined ? { tiltDeg: fine(turn.tiltDeg) } : {}) },
   };
 }
 
@@ -68,7 +73,8 @@ export function redressed(req: InstanceRequest, m: MaterialRef): InstanceRequest
 
 /** An octagon bead centred at `at`, `r` its radius: upright on its strand, facing out from the item's
  *  axis with a small turn of its own, so no two neighbours catch the same lamp. */
-export function octagonBead(r: number, g: GemPlace): InstanceRequest {
+export function octagonBead(r: number, place: GemPlace): InstanceRequest {
+  const g = { ...place, at: placed(place.at) };
   const R = step(r);
   const out = deg(Math.atan2(g.at.y, g.at.x));
   // An instance's lean tips its up axis toward its own +y: at 90 the octagon's axis lies level.
@@ -77,7 +83,8 @@ export function octagonBead(r: number, g: GemPlace): InstanceRequest {
 }
 
 /** A pear drop hung from `at`, `w` wide and `len` long. */
-export function pearDrop(w: number, len: number, g: GemPlace): InstanceRequest {
+export function pearDrop(w: number, len: number, place: GemPlace): InstanceRequest {
+  const g = { ...place, at: placed(place.at) };
   const W = step(w / 2);
   const L = step(len);
   return request(`pear:${W}:${L}`, lathe(PEAR, W, L, 0.62, cutOf(g.material), g.piece), g, { rotationDeg: 360 * steady(g.at, 2) });
