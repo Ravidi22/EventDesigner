@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { LandingFilm } from "@/components/landing-film";
-import { HallChooser } from "@/components/marketing/home/hall-chooser";
+import { HallShow } from "@/components/marketing/home/hall-show";
 import { SupplierRow } from "@/components/marketing/home/supplier-row";
 import { SiteFooter, SiteHeader, inkCta, landCta, landMore, lineCta } from "@/components/marketing/parts";
 import { Shot } from "@/components/marketing/shot";
@@ -15,7 +15,7 @@ import { jsonLd, structuredData } from "@/lib/seo/structured-data";
 
 // THE LAYOUT (Alik, 2026-12-30; it replaced the page as wide as the window of 2026-12-28): the film is edge to
 // edge, and every section after it stands in one centred column (`COLUMN`), so nothing is stretched. The
-// visitor designs the film's own hall before anything is told to them; then each business has one picture of
+// film's own hall comes first, as a room to walk into; then each business has one picture of
 // what it gets. The supplier's products are the one row that runs off the screen, because it moves.
 
 /** While production is on the waitlist (ACCESS_WAITLIST, lib/access/) the sign-up buttons say what
@@ -28,7 +28,7 @@ export const metadata: Metadata = publicPage({ path: "/", title: { absolute: SIT
 
 // The header's links stay on this page: each one is a section below, reached by its id.
 const SECTIONS = [
-  { id: "design", label: "עיצוב אולם" },
+  { id: "hall", label: "תלת־ממד" },
   { id: "features", label: "לסטודיו" },
   { id: "clients", label: "לבעלי אירוע" },
   { id: "venues", label: "לאולמות" },
@@ -64,8 +64,8 @@ export default function Home() {
           מעצבים את האולם פעם אחת, והצעת המחיר, מפת ההצבה ורשימת הציוד נגזרות מאותו שרטוט.
         </p>
         <div className="mt-7 flex flex-wrap items-center gap-3 lg:mt-9">
-          <a href="#design" className={`${inkCta} ${landCta}`}>
-            לעצב את האולם הזה
+          <a href="#hall" className={`${inkCta} ${landCta}`}>
+            לראות את האולם
           </a>
           <Link href="/signup" className={`${lineCta} ${landCta}`}>
             {JOIN}
@@ -73,17 +73,13 @@ export default function Home() {
         </div>
       </LandingFilm>
 
-      {/* The film's hall, in the visitor's hands: no account, and nothing to load but pictures. */}
-      <section id="design" className={SECTION}>
+      {/* The film's hall again, now as a room to walk into: a picture until somebody asks for it. */}
+      <section id="hall" className={SECTION}>
         <div className="mb-8 max-w-[38em] lg:mb-10">
-          <h2 className={HEAD}>בוחרים, והאולם משתנה</h2>
-          <p className={`${LEAD} mt-4`}>בד, תאורה ופרחים. אותו אולם, בעיצוב שלכם, בלי הרשמה.</p>
+          <h2 className={HEAD}>רואים את האירוע לפני שמקימים אותו</h2>
+          <p className={`${LEAD} mt-4`}>האולם נפתח בתלת־ממד: מסתובבים בין השולחנות ומסתכלים מקרוב על הנברשות ועל הפרחים.</p>
         </div>
-        <HallChooser>
-          <Link href="/signup" className={`${inkCta} h-12 px-7 text-[15px]`}>
-            {JOIN}
-          </Link>
-        </HallChooser>
+        <HallShow />
       </section>
 
       <section id="features" className={SECTION}>

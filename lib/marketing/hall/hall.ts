@@ -1,6 +1,6 @@
 // The home page's hall: the hall of the film above it (public/events/01/hall.webp), built as a 3D room in the
-// colours a visitor chose. Its shell is the app's own (lib/scene/build.ts, a dark hall); what stands in it is
-// modelled from the picture (./pieces.ts). Its pictures (./choices.ts) are taken from this same room.
+// film's own colours by day or by night. Its shell is the app's own (lib/scene/build.ts, a dark hall); what stands in it is
+// modelled from the picture (./pieces.ts). Its pictures (./views.ts) are taken from this same room.
 //
 // Every place is said as the camera sees it: metres to its right, metres ahead of it (./views.ts EYE).
 import type { DesignDocumentContent } from "@/lib/design-document/types";
@@ -12,24 +12,23 @@ import type { Product } from "@/lib/catalog/types";
 import { buildScene } from "@/lib/scene/build";
 import type { Scene, SceneNode, SceneSettings, Transform } from "@/lib/scene/types";
 import * as P from "./pieces";
-import type { HallChoice } from "./choices";
 import { seeded } from "./random";
-import { EYE } from "./views";
+import { EYE, type HallLook } from "./views";
 const W = 27000, D = 21000, H = 9500;
 const at = (x: number, d: number, z = 0, rot = 0, s = 1): Transform => P.T(EYE.x + x * 1000, EYE.y - d * 1000, z, rot, s);
 const xy = (x: number, d: number) => ({ x: EYE.x + x * 1000, y: EYE.y - d * 1000 });
 
-const CLOTHS: Record<HallChoice["drape"], { drape: string; cloth: string; floor: string }> = {
-  brown: { drape: "#412a20", cloth: "#4b3934", floor: "#382823" },
-  navy: { drape: "#1b3060", cloth: "#1f2c50", floor: "#101a33" },
-  cream: { drape: "#d9c9b2", cloth: "#d8c8b2", floor: "#6d5a49" },
+const CLOTHS: Record<HallLook, { drape: string; cloth: string; floor: string }> = {
+  day: { drape: "#412a20", cloth: "#4b3934", floor: "#382823" },
+  night: { drape: "#1b3060", cloth: "#1f2c50", floor: "#101a33" },
 };
-const HEADS: Record<HallChoice["flower"], string[]> = { white: ["#f3f6ff", "#f4f3ea"], pink: ["#ecb9d0", "#f8e6ee"], wine: ["#4a0d1c", "#651a2c"] };
+/** White, cool and warm: the film's flowers. */
+const HEADS = ["#f3f6ff", "#f4f3ea"];
 
 export const HALL_SETTINGS: SceneSettings = { mood: "night", viewpoints: [], tour: null, tableware: false, darkHall: true };
 
-export function hallScene(choice: HallChoice): Scene {
-  const o = { ...CLOTHS[choice.drape], flower: HEADS[choice.flower], lamp: choice.light };
+export function hallScene(look: HallLook): Scene {
+  const o = { ...CLOTHS[look], flower: HEADS };
   // The floor covering is a rug from wall to wall. It is this room's own row, never the visitor's catalog's.
   const rug = { id: "home-hall-floor", name: "", category: "rugs", layer: "floor", dimensions: { widthMm: 3000, depthMm: 2000, heightMm: 0 }, categoryFields: {}, styleTags: [], variants: [{ id: "home-hall-floor", name: "", swatch: o.floor }] } as unknown as Product;
   const doc = { calibration: { mmPerUnit: 1 }, tables: [], placements: [{ id: "f", variantId: "home-hall-floor", layer: "floor", quantity: 1, position: { x: W / 2, y: D / 2 }, rotation: 0, scale: 1, sizeMm: { widthMm: W - 100, depthMm: D - 100 } }] } as unknown as DesignDocumentContent;
@@ -41,7 +40,7 @@ export function hallScene(choice: HallChoice): Scene {
   const add = (_part: string, nodes: () => SceneNode[]) => n.push(...nodes());
   add("lights", () => {
     const g = [at(-5.7, 9.4, 3150), at(2.75, 14.6, 3250), at(9.6, 11.4, 3400)], b = [at(-2.65, 13.2, 3050)];
-    return o.lamp === "bowls" ? P.bowlChandelier([...g, ...b]) : o.lamp === "grand" ? P.grandChandelier([...g, ...b]) : [...P.grandChandelier(g), ...P.bowlChandelier(b)];
+    return [...P.grandChandelier(g), ...P.bowlChandelier(b)];
   });
   add("drapes", () => {
     const g = (id: string, a: [number, number], b: [number, number], tieZ: number, tie: number, s: number) => P.gatheredDrape(id, xy(...a), xy(...b), H, tieZ, tie, o.drape, s);

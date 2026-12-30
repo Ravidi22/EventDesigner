@@ -1,6 +1,12 @@
 // Where a visitor may stand in the home page's hall. The first is where its pictures are taken from.
 import type { Viewpoint } from "@/lib/scene/types";
 
+/** The hall in the page's two lights: the film's brown by day, its midnight blue by night. */
+export type HallLook = "day" | "night";
+/** Its pictures, public/landing/<this>-day.webp and -night.webp, taken in the room itself. */
+export const HALL_PICTURE = "hall-3d";
+export const hallPicture = (look: HallLook): string => `/landing/${HALL_PICTURE}-${look}.webp`;
+
 /** The camera of the pictures, on the hall's plan (mm): every place in the hall is measured from it. */
 export const EYE = { x: 13000, y: 19500 };
 

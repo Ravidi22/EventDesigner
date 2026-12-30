@@ -68,7 +68,7 @@ What a business meets on its first days (EVE-37, EVE-38). Long form: docs/decisi
   - Pictures in public/landing are the app on invented data: a screen in a day/night pair, a printed sheet once (`Shot`). The contact line is `SUPPORT_EMAIL` or nothing.
 - **The home page's hall and its products (2026-12-30).** Reasons: the decision of the same title.
   - The film is edge to edge; every section after it stands in ONE column (`COLUMN`, app/page.tsx). This is Alik's and replaced "as wide as the window" on the home page only: the businesses' pages keep `--gutter`.
-  - `#design`: three choices of three change a PICTURE (lib/marketing/hall/choices.ts); the live hall (`hallScene`) loads on a tap and never with the page. Hall changed = its pictures retaken: scripts/home-hall-pictures.ts.
+  - `#hall`: one picture per theme (brown by day, blue by night) and nothing to choose; the live hall (`hallScene`) loads on a tap and never with the page. Hall changed = its pictures retaken: scripts/home-hall-pictures.ts.
   - The supplier row shows items of a supplier who agreed to it, with no name and no price. Its 3D is the catalog's own item (scripts/home-items.ts). It rests under a mouse, a finger or the keyboard, has a stop button, and stands for reduced motion.
   - `check:home-page` holds the pictures, the products and that the page imports no 3D.
 - **Each business has a page a search can find (2026-12-29, EVE-60/61/63).**
