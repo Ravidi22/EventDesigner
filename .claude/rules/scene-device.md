@@ -2,6 +2,9 @@
 paths:
   - "components/scene/device*.ts"
   - "components/scene/gpu.ts"
+  - "components/scene/scene-forms*.ts"
+  - "components/scene/scene-nodes.tsx"
+  - "lib/scene/simplify.ts"
   - "components/scene/scene-viewer.tsx"
   - "components/scene/scene-lights.tsx"
   - "components/scene/export/**"
@@ -18,3 +21,12 @@ Reasons and numbers: `docs/decisions/scene-3d.md`, same bold title.
   - `stillShadows`: the map is redrawn on a change, never on a turn; the export's lock (`rig`) turns that off while it draws.
   - `slowWatch` (the average of a stretch, never its median) steps down ONCE a page, never up, a viewer mounted again included, and is deaf while an export draws. A new renderer string goes into `npm run check:scene-device` first.
   - The console says the profile and why; `?gpu=light` / `?gpu=full` sets it by hand. Nothing is shown on the page.
+- **The one step down starts from the pixels in use (2026-12-30, EVE-228).** `easedProfile(p, screenRatio)`: `min(screen, cap)`, never the cap alone.
+
+# How much of a thing is drawn
+
+- **What stands many times is drawn in the form its distance asks for (2026-12-30, EVE-228).**
+  - `scene-forms.ts` deals each INSTANCE of a chair, flower, setting or cloth's fall between the full shape and up to four simpler ones made from it (`lib/scene/simplify.ts`), by how many pixels the form is off. Same material, so nothing is compiled.
+  - Surfaces that lie on one another must keep their order: settings are held 16 times tighter in height, a cloth's top sheet and every ITEM have no forms. A new thing laid on another needs the same.
+  - Dealt at settle and every half metre while moving. `setDetail` (exports) judges at 4K height, three times as far.
+  - A heavier piece on a table: `npm run check:scene-forms` holds a laid table's triangles. Look from ABOVE as well as from the door before raising a form's distance.
