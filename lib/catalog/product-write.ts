@@ -31,6 +31,7 @@ import { BUILT_IN_CATEGORY_REFUSAL, SUPPLIER_CATEGORY_REFUSAL, isBuiltInCategory
 import { IMPORT_MAX_ROWS } from "./csv";
 import { productProblem } from "./product-values";
 import { withStructure } from "./flower-structure";
+import { withAreaMix } from "@/lib/design-document/flower-area";
 import { cleanArrange } from "./arrange";
 import { cleanAddedParts } from "./part-registry";
 import { cleanForms } from "./part-forms";
@@ -200,7 +201,8 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
   // …and any place setting it carries (EVE-132) — a saved set's recipe, a table design's setting —
   // cleaned the same way the studio cleans one it reads out of the catalog.
   // …and a setting piece's design (EVE-147): only the fields and values its kind knows.
-  const product = withCleanPieceDesign(withCleanSetting(withStructure(input)));
+  // …and a flower-area mix (EVE-211): priced per m², whatever was sent.
+  const product = withAreaMix(withCleanPieceDesign(withCleanSetting(withStructure(input))));
   const { organizationId } = await catalogActor();
   // The numbers a row cannot be stored with (./product-values.ts): a stock count of 2.5 or a פחת of
   // 7.5 (integer columns), a negative or absurd size, a price that is no price. The column would
@@ -331,7 +333,7 @@ export async function writeNewProducts(list: Product[], afterWrite?: AfterWrite)
   // The rows are written as they came, but an image only if this studio uploaded it (QA PR-12): a
   // sheet names none, a request may name anybody's.
   // A setting piece's design kept to what its kind knows (EVE-147) — the same cleaning a save gets.
-  const clean = list.map(withCleanPieceDesign);
+  const clean = list.map((p) => withAreaMix(withCleanPieceDesign(p)));
   await db().transaction(async (tx) => {
     await holdFiles(tx, organizationId); // its rows may name files that exist (lib/files/release.ts)
     await tx.insert(products).values(clean.map((p) => ({ ...toProductRow(p, organizationId), imageUrl: ownedFileUrl(p.imageUrl, organizationId), appearance: ownedAppearance(p.appearance, organizationId, p.category) ?? null })));

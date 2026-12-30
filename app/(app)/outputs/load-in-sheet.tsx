@@ -44,13 +44,16 @@ export function LoadInSheet({
   entries: SetEntry[];
   meeting?: boolean;
   /** The crew and the deliveries as read, for the end panel's "מאיפה הדף נבנה" (outputs-screen). */
-  onFacts?: (facts: LoadInFacts) => void;
+  onFacts?: (facts: LoadInFacts | null) => void;
 }) {
   const [facts, setFacts] = useState<LoadInFacts | null>(null);
   useEffect(() => {
     if (facts) onFacts?.(facts);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [facts]);
+  // Put away: the next time it is opened it reads them again, and is not ready until it has.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => () => onFacts?.(null), []);
   const { venues } = useVenues();
   const venueName = event?.venueId ? venues.find((v) => v.id === event.venueId)?.name : undefined;
 
@@ -205,13 +208,13 @@ export function LoadInSheet({
         ) : (
           <>
             <p style={{ ...crewNums(t), fontSize: 13 }}>
-              סה״כ {items} פריטים ב־{groups.length} קטגוריות - הפירוט ברשימת הציוד.{ties > 0 ? ` קשירות לווילונות: ${ties}.` : ""}
+              סה״כ {items === 1 ? "פריט אחד" : `${items} פריטים`} {groups.length === 1 ? "בקטגוריה אחת" : `ב־${groups.length} קטגוריות`} - הפירוט ברשימת הציוד.{ties > 0 ? ` קשירות לווילונות: ${ties}.` : ""}
             </p>
             <ul className="mt-1.5 grid grid-cols-2 gap-x-8" style={{ fontSize: 13 }}>
               {groups.map((g) => (
                 <li key={g.categoryId} className="flex items-baseline justify-between gap-4 py-1" style={{ borderBottom: rowLine }}>
                   <span>{g.label}</span>
-                  <span style={{ ...crewNums(t), color: t.soft }}>{g.rows.length} שורות</span>
+                  <span style={{ ...crewNums(t), color: t.soft }}>{g.rows.length === 1 ? "שורה אחת" : `${g.rows.length} שורות`}</span>
                 </li>
               ))}
             </ul>

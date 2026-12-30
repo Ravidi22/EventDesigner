@@ -19,6 +19,7 @@ import { clothAreaMm2 } from "../studio/ceiling-cloth";
 import { carpetAreaMm2 } from "../studio/cover";
 import { rugAreaMm2, rugShapeOf } from "../studio/rug-shape";
 import { stairCarpetMm2 } from "./stair-carpet";
+import { DENSITY_FACTOR, densityOf } from "./flower-area";
 
 /** What a placement's amount is counted in, decided by the product's price unit. */
 export type MeasureUnit = "unit" | "m" | "m2";
@@ -86,6 +87,9 @@ export interface MeasureContext {
    *  list, the stock peak, the florist's order and the quote all see fourteen boxes of roses. Absent =
    *  no catalog to say, and the aisle is one of its own row. */
   aisleOf?: (p: Placement) => { variantId: string; count: number }[] | undefined;
+  /** Is this variant an AREA MIX (./flower-area.ts isAreaMix)? Its stems follow the area's density
+   *  (`stemAmounts`); its m² never do. Absent = none is known to be. */
+  isAreaMix?: (variantId: string) => boolean;
 }
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -303,4 +307,18 @@ export function measureTotals(doc: DesignDocumentContent, ctx: MeasureContext): 
     totals.set(t.variantId, round2((totals.get(t.variantId) ?? 0) + 1));
   }
   return totals;
+}
+
+/** The amounts STEMS are counted from: `measureTotals`, but each flower area's m² taken at its density
+ *  (EVE-211). The packing list and the florist's order multiply these by the mix's stems per m²; the
+ *  quote, the stock and the row's own quantity never read them. `totals` = measureTotals of the same
+ *  document, when the caller already has it. */
+export function stemAmounts(doc: DesignDocumentContent, ctx: MeasureContext, totals: ReadonlyMap<string, number> = measureTotals(doc, ctx)): Map<string, number> {
+  const out = new Map(totals);
+  for (const p of doc.placements) {
+    const factor = p.flowerArea ? DENSITY_FACTOR[densityOf(p, !!ctx.isAreaMix?.(p.variantId))] : 1;
+    // Not to two decimals, as an amount is: a stem is rounded once, up, at the end.
+    if (factor !== 1) out.set(p.variantId, Math.round(((out.get(p.variantId) ?? 0) + measure(p, ctx) * (factor - 1)) * 1e6) / 1e6);
+  }
+  return out;
 }
