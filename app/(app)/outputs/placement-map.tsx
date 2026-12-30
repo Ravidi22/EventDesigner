@@ -2103,9 +2103,6 @@ function RugJoinGlyph({ join, colour, mono, dark }: { join: RugJoin; colour: boo
   );
 }
 
-/** One free-standing placement: a stage, a bar, a chandelier, a loose chair — whatever the catalog
- *  says its shape is, outlined at furniture weight. `overhead` forces it unfilled and dashed
- *  (components/footprint-shape.tsx), the one convention every surface that draws this plan shares. */
 /** A drawn flower area (EVE-211): the studio's own drawing in colour, the hatch on a crew's sheet, whose
  *  words are placed with the sheet's figures (`placeAreaWords`). */
 function FlowerAreaGlyph({ placement, view, overhead, colour, mono }: { placement: Placement; view: FlowerAreaView; overhead?: boolean; colour: boolean; mono: boolean | Flat }) {
@@ -2125,6 +2122,9 @@ function FlowerAreaGlyph({ placement, view, overhead, colour, mono }: { placemen
   );
 }
 
+/** One free-standing placement: a stage, a bar, a chandelier, a loose chair — whatever the catalog
+ *  says its shape is, outlined at furniture weight. `overhead` forces it unfilled and dashed
+ *  (components/footprint-shape.tsx), the one convention every surface that draws this plan shares. */
 export function PlacementGlyph({
   placement,
   x,
