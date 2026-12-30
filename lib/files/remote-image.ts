@@ -32,6 +32,7 @@ import { promises as dnsPromises, type LookupAddress } from "node:dns";
 import { Agent, request } from "node:https";
 import { BlockList, isIP } from "node:net";
 import type { IncomingMessage } from "node:http";
+import { onWorkers } from "@/lib/platform/workers";
 import { MAX_BYTES } from "./keys";
 
 export const MAX_URL_LENGTH = 2048;
@@ -50,6 +51,8 @@ export const REMOTE_IMAGE_ERRORS = {
   redirectTarget: "הקישור מפנה לכתובת שאי אפשר להוריד ממנה - נסו קישור ישיר לתמונה עצמה.",
   tooBig: "התמונה גדולה מדי (יותר מ־25MB).",
   timeout: "הורדת התמונה לקחה יותר מדי זמן.",
+  /** Cloudflare Workers, for the trial (EVE-101): see fetchRemoteImage. */
+  off: "הוספת תמונה מקישור לא זמינה כרגע. אפשר להעלות את התמונה מכרטיס המוצר בקטלוג.",
   notImage: "בקישור אין תמונה מסוג JPEG, PNG, WebP או AVIF - אולי זה דף אינטרנט ולא התמונה עצמה.",
 } as const;
 
@@ -275,6 +278,10 @@ export function readCapped(res: IncomingMessage, max: number): Promise<Buffer | 
 
 /** The picture at `raw`, or why not. Never throws for anything the address or the far server did. */
 export async function fetchRemoteImage(raw: unknown, opts: FetchOptions = {}): Promise<RemoteImage> {
+  // A Worker cannot check an address at connect time (no socket lookup of ours is ever asked), and
+  // without that check this is an open door into a network. So it is off there, not weakened; what
+  // replaces it is in docs/runbooks/cloudflare-trial.md.
+  if (onWorkers()) return { error: REMOTE_IMAGE_ERRORS.off };
   const first = checkImageUrl(raw);
   if ("error" in first) return first;
   // A timer of our own, not AbortSignal.timeout: that one's timer does not keep the process alive,
