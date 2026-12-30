@@ -18,12 +18,13 @@ config();
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { exportData } from "@/lib/account/export";
 import { actAsUserForScript } from "@/lib/auth/session";
-import { fetchClientSketch, saveProposal, startProposal } from "@/lib/client-portal/actions";
+import { fetchClientSketch, saveProposal, startProposal, submitProposal, withdrawProposal } from "@/lib/client-portal/actions";
 import { db } from "@/lib/db";
-import { auditLog, eventClients, eventLinks, events, eventSeating, guestGroups, guests, notifications, organizations, users } from "@/lib/db/schema";
+import { auditLog, eventClients, eventLinks, events, eventSeating, guestGroups, guests, notifications, organizations, sketchProposals, users } from "@/lib/db/schema";
 import { diffDocuments } from "@/lib/design-document/delta";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import { deleteEvent, fetchEvent } from "@/lib/events/actions";
+import { fetchSubmittedProposal } from "@/lib/proposals/actions";
 import { saveDocument } from "@/lib/studio/actions";
 import {
   addGroup,
@@ -227,6 +228,23 @@ async function main() {
     ok(await saveProposal(eventId, typed, draft.revision), "save proposal");
     const kept = (await fetchClientSketch(eventId)).proposal!;
     check("a proposal keeps its other changes and drops the typed occupancy", kept.content.tables[0].seats === 12 && kept.content.tables[0].seated === 3 && diffDocuments(kept.base, kept.content).length === 1, kept.content.tables[0]);
+    // …nor by a draft that was stored before there was a list, through the other doors.
+    const store = (more: Partial<typeof sketchProposals.$inferInsert> = {}) => database.update(sketchProposals).set({ content: typed, ...more }).where(eq(sketchProposals.eventId, eventId));
+    const t1Of = (d: DesignDocumentContent | undefined) => [d?.tables[0].seated, d?.tables[0].seats].join();
+    await store();
+    const sentTyped = await submitProposal(eventId, "", kept.revision);
+    const cleaned = (await fetchClientSketch(eventId)).proposal!;
+    check("sending one takes the number out, says so and sends nothing", !!errorOf(sentTyped) && cleaned.status === "draft" && t1Of(cleaned.content) === "3,12", [sentTyped, cleaned.content.tables[0]]);
+    await store({ baseUpdatedAt: new Date(0) });
+    const rebased = (await fetchClientSketch(eventId)).proposal!;
+    check("one carried onto a newer drawing loses it", rebased.revision > cleaned.revision && t1Of(rebased.content) === "3,12", rebased.content.tables[0]);
+    ok(await submitProposal(eventId, "", rebased.revision), "send the proposal");
+    await store();
+    actAsUserForScript(designer);
+    const reviewed = await fetchSubmittedProposal(eventId);
+    check("the studio reviews one without it", t1Of(reviewed?.content) === "3,12" && reviewed?.trimmed === true, reviewed?.content.tables[0]);
+    actAsUserForScript(editor);
+    ok(await withdrawProposal(eventId), "take it back");
 
     // ── who may not ──
     actAsUserForScript(viewer);
