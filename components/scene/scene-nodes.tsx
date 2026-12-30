@@ -49,7 +49,7 @@ import type { PartKey } from "@/lib/catalog/part-registry";
 import { type DrawnBody, SET_MIRROR, instanceMatrixIn, instanceQuaternion, mergeBodies } from "./drawn-bodies";
 import { GeometryCache, outlineGeometry } from "./scene-geometry";
 import { MaterialCache, refsOf } from "./scene-materials";
-import { CONTACT_BY_MOOD, GLOW_BY_MOOD, LIT_BY_MOOD, OUTLINE_PX, splitMirrored } from "./scene-rules";
+import { BOUNCE_BY_MOOD, CONTACT_BY_MOOD, GLOW_BY_MOOD, LIT_BY_MOOD, OUTLINE_PX, splitMirrored } from "./scene-rules";
 import { HALO_BY_MOOD, castsShadow, floorRank, hasFarBox, lodMatters, lodVisibility, renderOrderOf, surfaceDetailOf } from "./scene-rules";
 import { useCameraSettle } from "./scene-settle";
 
@@ -547,7 +547,9 @@ export function SceneNodes({
     const lit = caches.material.setLit(LIT_BY_MOOD[mood]);
     // …and every contact shadow is as dark as the mood says (lib/scene/contact.ts), the same way.
     const contact = caches.material.setContact(CONTACT_BY_MOOD[mood]);
-    if (glow || lit || contact) invalidate();
+    // …and so are petals hung overhead as bright.
+    const bounce = caches.material.setBounce(BOUNCE_BY_MOOD[mood]);
+    if (glow || lit || contact || bounce) invalidate();
   }, [mood, bodies, caches, invalidate]);
 
   // The bodies register in their own layout effects, which run before this one: a new scene is

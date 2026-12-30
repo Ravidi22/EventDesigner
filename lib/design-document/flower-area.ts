@@ -12,7 +12,8 @@
 import { AREA_MIX_CATEGORY, isAreaMix } from "@/lib/catalog/area-mix";
 import { AREA_MIN_MM2 } from "@/lib/catalog/flower-cover";
 import type { Product } from "@/lib/catalog/types";
-import { carpetAreaMm2 } from "@/lib/studio/cover";
+import { carpetAreaMm2, carpetPolygon, carpetShape } from "@/lib/studio/cover";
+import { selfIntersects } from "@/lib/studio/geometry";
 import type { DesignDocumentContent, FlowerArea, Placement, Point } from "./types";
 
 export { AREA_MIX_CATEGORY, isAreaMix };
@@ -55,6 +56,14 @@ export const areaTooSmall = (p: Placement): boolean => {
   return mm2 === null || !(mm2 >= AREA_MIN_MM2);
 };
 
+/** Whether an outline crosses itself, its curves followed: a figure eight has two sides to be inside of, so
+ *  its m² are one number and its flowers another. The pen and the AI's tools are to refuse one as it is
+ *  drawn; the cleaning below lets go of the mark and leaves the shape, so nothing drawn is lost. */
+export const areaCrosses = (p: Placement): boolean => {
+  const shape = carpetShape(p);
+  return !!shape && selfIntersects(carpetPolygon(shape));
+};
+
 /** The most corners an area's outline has, and the farthest it reaches either way: past any hall, and
  *  short of what would hang a browser. */
 export const AREA_MAX_POINTS = 200;
@@ -86,7 +95,7 @@ function cleanArea(p: Placement, open: boolean): Placement {
     void _size;
     return plain;
   }
-  const flowerArea = open && !areaTooSmall(rest) ? cleanFlowerArea(stored) : undefined;
+  const flowerArea = open && !areaTooSmall(rest) && !areaCrosses(rest) ? cleanFlowerArea(stored) : undefined;
   if (!flowerArea) {
     const { flowerArea: _mark, ...plain } = p;
     void _mark;
@@ -104,7 +113,7 @@ export function cleanFlowerAreas<T extends Pick<DesignDocumentContent, "placemen
   let changed = false;
   const placements = content.placements.map((p) => {
     if (!p || typeof p !== "object" || !("flowerArea" in p)) return p;
-    const sound = open && !("holes" in p) && p.quantity === 1 && soundOutline(p) && !areaTooSmall(p);
+    const sound = open && !("holes" in p) && p.quantity === 1 && soundOutline(p) && !areaTooSmall(p) && !areaCrosses(p);
     if (sound && JSON.stringify(cleanFlowerArea(p.flowerArea)) === JSON.stringify(p.flowerArea)) return p;
     changed = true;
     return cleanArea(p, open);

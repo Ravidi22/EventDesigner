@@ -10,6 +10,8 @@ export interface BloomMesh {
   positions: number[];
   colours: number[];
   indices: number[];
+  /** Where each vertex lies in its material's picture (0–1, v up); absent = the plan's own x and y. */
+  uvs?: number[];
 }
 
 export const emptyMesh = (): BloomMesh => ({ positions: [], colours: [], indices: [] });

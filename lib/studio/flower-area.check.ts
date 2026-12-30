@@ -2,6 +2,9 @@
 // it (EVE-211 step 5): its shape and m², where its name goes, the corners the crew marks, how a ceiling
 // one hangs, and that it lies as a rug lies, never as a thing that stands. The room's own drawing is
 // check:scene-flower-areas'.
+import { createElement, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { FlowerAreaDrawing, FlowerHatchDefs } from "@/components/flower-area-mark";
 import { primeCatalog } from "@/lib/catalog/storage";
 import type { Product } from "@/lib/catalog/types";
 import { floorStack } from "@/lib/design-document/stacking";
@@ -38,6 +41,25 @@ assert(!flowerAreaIn(area("a", { flowerArea: undefined })) && !flowerAreaIn(area
 assert(flowerAreaIn(area("a"))!.spec === seen.spec, "an area untouched keeps the very same flowers");
 assert(flowerAreaIn(area("b"))!.spec.seed !== seen.spec.seed, "two areas of one mix are not the same picture twice");
 assert(flowerAreaIn(area("a", { position: { x: 0, y: 0 } }))!.spec === seen.spec, "moved, it keeps its flowers");
+
+// The plan keeps its drawing by the VIEW, so a drag must hand it the very same one, frame after frame.
+for (const patch of [{ position: { x: 1, y: 2 } }, { rotation: 33 }, { mirrored: true }, { scale: 1, hangHeightMm: 2500 }] as Partial<Placement>[]) assert(flowerAreaIn(area("a", patch))! === seen, `the same view with ${JSON.stringify(patch)}: nothing is drawn again`);
+assert(flowerAreaIn(area("a", { heightMm: 700 }))!.heightMm === 700 && flowerAreaIn(area("a", { flowerArea: { density: "dense" } }))!.density === "dense" && flowerAreaIn(area("a", { outline: L.map((q) => ({ x: q.x, y: q.y * 1.1 })), sizeMm: undefined }))! !== seen, "…and another one when its height, its density or its shape changed");
+
+// ── what is drawn ──
+const elements = (node: ReactElement) => (renderToStaticMarkup(node).match(/<[a-z]/g) ?? []).length;
+for (const side of [1, 1.4, 2.3, 4, 6.4, 10]) {
+  const view = flowerAreaIn(area(`e${side}`, { sizeMm: undefined, outline: [[0, 0], [1, 0], [1, 1], [0, 1]].map(([x, y]) => ({ x: x * side * 1000, y: y * side * 1000 })) }))!;
+  const n = elements(createElement(FlowerAreaDrawing, { view }));
+  assert(n < 2000, `${areaSizeWords(view.mm2)} are ${n} elements on the plan`);
+}
+// The key: a box of 5 mm, where the three must differ in black and white.
+const defs = renderToStaticMarkup(createElement(FlowerHatchDefs, { ink: "#000" }));
+const inBox = ["light", "regular", "dense"].map((d) => {
+  const [, w, h, body] = new RegExp(`<pattern id="flowers-${d}-sw" patternUnits="objectBoundingBox" width="([^"]+)" height="([^"]+)">(.*?)</pattern>`).exec(defs)!;
+  return Math.round((body.match(/<circle/g) ?? []).length / (Number(w) * Number(h)));
+});
+assert(inBox.every((n, i) => n >= 2 && (!i || n >= inBox[i - 1] * 2)), `the key shows ${inBox.join(", ")} flowers for the three densities`);
 
 // ── where things are on the plan ──
 for (const [what, patch] of [["as drawn", {}], ["turned", { rotation: 40 }], ["mirrored", { mirrored: true }], ["turned, mirrored and scaled", { rotation: 115, mirrored: true, scale: 1.5 }]] as [string, Partial<Placement>][]) {

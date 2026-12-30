@@ -26,6 +26,9 @@ export const LIT_BY_MOOD: Record<Mood, { glow: number; albedo: number }> = {
   night: { glow: 0.8, albedo: 0.3 },
   studio: { glow: 0.7, albedo: 0.22 },
 };
+/** How much of their own colour petals hung overhead give back (MaterialRef.hung): the light through them
+ *  and off the floor, which the room's one sky does not reach. A uniform (MaterialCache.setBounce). */
+export const BOUNCE_BY_MOOD: Record<Mood, number> = { day: 0.34, evening: 0.16, night: 0.08, studio: 0.3 };
 /** How dark a contact shadow is at its middle (lib/scene/contact.ts), by mood — the material's
  *  opacity, a uniform: lighter by day, where the sun already casts a real shadow outdoors, darkest at
  *  night, when nothing else grounds a thing (the point lights cast none). */
@@ -235,8 +238,8 @@ export function seeThrough(m: Pick<MaterialRef, "kind" | "opacity">): boolean {
 /** Whether a mesh in this material casts into the shadow map. A leaf card's shadow would be its square
  *  (the crown's clumps cast the tree's); the contact sheet IS a shadow. Everything else casts — a
  *  see-through one only partly (`shadowShare`). */
-export function castsShadow(m: Pick<MaterialRef, "kind" | "opacity">): boolean {
-  return m.kind !== "leaves" && m.kind !== "contact";
+export function castsShadow(m: Pick<MaterialRef, "kind" | "opacity" | "noShadow">): boolean {
+  return !m.noShadow && m.kind !== "leaves" && m.kind !== "contact";
 }
 
 /** How much of the light a mesh in this material stops in the shadow map: null = all of it (a solid

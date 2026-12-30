@@ -31,22 +31,33 @@ export interface FlowerAreaView {
   name: string;
 }
 
-/** What `p` looks like as an area of `product`, or null when it is not one. */
+/** The last view of each area's flowers. A drag asks for one every frame, and nothing in it changes: the
+ *  SAME object back is what lets the plan keep thousands of drawn petals (components/flower-area-mark.tsx). */
+const views = new WeakMap<FlowerDrawSpec, { key: string; view: FlowerAreaView }>();
+
+/** What `p` looks like as an area of `product`, or null when it is not one. The same object while nothing
+ *  in it changed: neither its place nor its turn is part of it. */
 export function flowerAreaOf(p: Placement, product: Product | undefined, shade?: string): FlowerAreaView | null {
   if (!product || !isFlowerArea(p, product)) return null;
   const shape = carpetShape(p);
   if (!shape) return null;
   const density = densityOf(p, true);
   const footprint = carpetFootprint(shape);
-  return {
+  // Twice the stems stand 1/√2 as far apart.
+  const spec = flowerAreaSpecOf(product, footprint, p.id, 1 / Math.sqrt(DENSITY_FACTOR[density]), shade);
+  const view: FlowerAreaView = {
     footprint,
-    // Twice the stems stand 1/√2 as far apart.
-    spec: flowerAreaSpecOf(product, footprint, p.id, 1 / Math.sqrt(DENSITY_FACTOR[density]), shade),
+    spec,
     mm2: carpetAreaMm2(p) ?? 0,
     heightMm: Math.max(LEAST_HIGH_MM, placedHeightMm(p, product) || NO_HEIGHT_MM),
     density,
     name: product.name,
   };
+  const key = JSON.stringify([footprint, view.mm2, view.heightMm, density]);
+  const last = views.get(spec);
+  if (last?.key === key) return last.view;
+  views.set(spec, { key, view });
+  return view;
 }
 
 /** "12.4 מ״ר": to one decimal, as an area is spoken of; the quote keeps two. */
