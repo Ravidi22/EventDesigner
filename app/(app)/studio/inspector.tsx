@@ -534,6 +534,8 @@ export type InspectorProps = {
   /** The one selected placement as a FLOWER AREA (./area-panel.tsx), its density, and its outline drawn again. */
   area?: AreaPanel | null;
   onAreaDensity?: (id: string, density: FlowerDensity) => void;
+  /** Its mix opened at the price per m², with the density it was asked from. Absent = the price is only read. */
+  onAreaPrice?: (productId: string, density: FlowerDensity) => void;
   onRedrawArea?: (id: string) => void;
   /** A rug's PRINT (EVE-129, lib/studio/rug-print.ts): a picture uploaded onto it — the answer is a
    *  Hebrew reason when it could not be — and the print moved, sized, turned or taken off (null). */
@@ -790,6 +792,7 @@ export function Inspector({
   rugDrawing,
   area = null,
   onAreaDensity,
+  onAreaPrice,
   onRedrawArea,
   onRugPrintUpload,
   onRugPrint,
@@ -2551,7 +2554,7 @@ export function Inspector({
         breaches.length > 0 && G("clearance", ShieldAlert, "מרחק ביטחון", breaches.length === 1 ? "חריגה אחת" : `${breaches.length} חריגות`, <BreachList breaches={breaches} />, true),
         !!area && areaNotesGroup(area),
         railGroup,
-        !!area && !!onAreaDensity && areaDensityGroup(area, (density) => onAreaDensity(p.id, density)),
+        !!area && !!onAreaDensity && areaDensityGroup(area, (density) => onAreaDensity(p.id, density), onAreaPrice && r ? () => onAreaPrice(r.product.id, area.density) : undefined),
         // AN AISLE: which piece lines it, a piece every so far, one side or both, its runner — warn
         // while no piece is chosen (it stands bare and counts nothing).
         !!aisle &&

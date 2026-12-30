@@ -556,12 +556,23 @@ export function StageFillPanel({
   );
 }
 
-const SHAPES: readonly (readonly [AreaShape, string, string])[] = [
+/** The shapes the area pen draws, for its bars: a stage's, and a flower area's (./area-draw-bar.tsx). */
+export const DRAW_SHAPES: readonly (readonly [AreaShape, string, string])[] = [
   ["corners", "פינות", "פינה אחר פינה - מלבן, ר׳, ח׳ וכל צורה ישרה"],
   ["circle", "עיגול", "מרכז, ואז הגודל - מספר ו־Enter קובע קוטר בס״מ"],
   ["ellipse", "אליפסה", "פינה אחת ואז הפינה שמולה · Shift לעיגול"],
   ["half", "חצי עיגול", "הקוטר כמו צלע, ואז הצד שאליו הקשת פונה"],
 ];
+
+/** What the pen waits for at each shape, over the canvas. `of`: whose middle a circle starts from. */
+export const drawHint = (shape: AreaShape, of: string): string =>
+  shape === "circle"
+    ? `לחצו על מרכז ${of} ואז על השפה · הקלדת מספר ו־Enter קובעת קוטר בס״מ · Alt בלי עיגול ל־10 ס״מ · Esc ליציאה`
+    : shape === "ellipse"
+      ? "לחצו על פינה אחת ואז על הפינה שמולה · Shift לעיגול · Alt בלי עיגול ל־10 ס״מ · Esc ליציאה"
+      : shape === "half"
+        ? "סמנו את שני קצות הקוטר (מספר ו־Enter קובע אורך בס״מ), ואז לחצו בצד שאליו הקשת פונה · Esc ליציאה"
+        : "סמנו את פינות האזור · הקלדת מספר ו־Enter קובעת אורך בס״מ · Alt לקו חופשי · לחיצה כפולה או Enter לסגירה · Esc ליציאה";
 
 /** A few templates sit in the bar, each a button with its ✕; more than this go behind one
  *  "תבניות" menu (place one, or delete one), or the bar would run off a narrow canvas. */
@@ -591,14 +602,14 @@ export function StageDrawBar({
 }) {
   // The instruction for the shape chosen — what each option's tooltip used to say — and the
   // templates as the other way in.
-  const how = SHAPES.find(([v]) => v === shape)?.[2] ?? SHAPES[0][2];
+  const how = DRAW_SHAPES.find(([v]) => v === shape)?.[2] ?? DRAW_SHAPES[0][2];
   // A saved template is gone for good once deleted (studio settings, no undo): every delete asks the
   // same question first, the inline bin's and the menu's (components/confirm-dialog.tsx).
   const [asking, setAsking] = useState<{ id: string; name: string } | null>(null);
   return (
     <>
       <Bar icon={Grid2x2Plus} title="במה חדשה" facts={templates.length > 0 ? `${how} - או במה מתבנית` : how}>
-        <SegmentedToggle value={shape} options={SHAPES.map(([value, label]) => ({ value, label }))} onChange={onShape} ariaLabel="צורת הבמה" />
+        <SegmentedToggle value={shape} options={DRAW_SHAPES.map(([value, label]) => ({ value, label }))} onChange={onShape} ariaLabel="צורת הבמה" />
         {templates.length > 0 && <QuickSep />}
         {templates.length > TEMPLATES_INLINE ? (
           <Menu
