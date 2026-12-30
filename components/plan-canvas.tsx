@@ -29,7 +29,7 @@ import { JOIN_MARK_PX, JOIN_SIDE_PX, joinIndex, lockOnto, snapJoin, type JoinInd
 import { JoinMarkerLayer, type JoinMarkerHandle } from "@/components/join-marker";
 import { addTape, anchorAt, pruneTape, removeTape, resolveTape, tapeId, tapeReadout, type TapeAnchor, type TapeLookup, type TapeMeasurement, type TapeSegment } from "@/lib/studio/tape";
 import { isAdditiveClick, isTypingTarget, keyIsDialogs, keyIsPlanSpace, pointerFocusAt, spaceHold } from "@/lib/keyboard";
-import { cancelAllGestures, startPointerGesture, swallowNextClick } from "@/lib/studio/gesture";
+import { cancelAllGestures, gestureActive, startPointerGesture, swallowNextClick } from "@/lib/studio/gesture";
 import { CLOSE_PX, drawKey } from "@/lib/studio/draw-keys";
 import { resolveStyle } from "@/lib/element-style";
 import { IconButton } from "@/components/icon-button";
@@ -1039,6 +1039,11 @@ export function PlanCanvas({
   /** A finger came down. True when it started a pinch — the press is the view's then, not the item's. */
   const touchDown = (e: React.PointerEvent): boolean => {
     touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // A view on its way somewhere stops under the finger, or what it grabs would slide from under it.
+    if (focusAnim.current !== null) {
+      cancelFocus();
+      commitView();
+    }
     const svg = svgRef.current;
     if (touches.current.size !== 2 || pinch.current || !svg) return false;
     cancelAllGestures();
@@ -1900,7 +1905,7 @@ export function PlanCanvas({
 
   // The details sheet came up over the plan's foot, or something else was selected with it up: what it is
   // about is brought out from under it, by the least the view can move. In sight already, nothing moves;
-  // nor while a finger is on the plan, whose view it is.
+  // nor while a finger is on the plan, whose view it is, or a drag is running.
   const inViewKey = keepInView?.key ?? "";
   const lastInView = useRef({ key: "", h: 0 });
   useEffect(() => {
@@ -1908,7 +1913,7 @@ export function PlanCanvas({
     lastInView.current = { key: inViewKey, h: rect.h };
     const svg = svgRef.current;
     if (!svg || !hasRect || !keepInView?.boxes.length || (inViewKey === was.key && rect.h >= was.h)) return;
-    if (!document.querySelector('#sheet-panel[data-sheet="half"]') || touches.current.size > 0 || pan.current || marquee.current) return;
+    if (!document.querySelector('#sheet-panel[data-sheet="half"]') || touches.current.size > 0 || gestureActive() || pan.current || marquee.current) return;
     const v = live.current;
     const px = (mmAt: number, centre: number, size: number) => (mmAt - centre) / v.mmPerPx + size / 2;
     const [left, right] = [px(Math.min(...keepInView.boxes.map((b) => b.minX)), v.cx, rect.w), px(Math.max(...keepInView.boxes.map((b) => b.maxX)), v.cx, rect.w)];

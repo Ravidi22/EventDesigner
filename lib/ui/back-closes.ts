@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, type RefObject } from "react";
+import { backEntry } from "@/lib/ui/back-entry";
 
 // THE BACK GESTURE CLOSES A PHONE'S SHEET (EVE-215, EVE-217). While any sheet is up the history holds ONE
 // entry of the same address on top of the page's own, and Back pops it: the topmost sheet closes. Closed
 // any other way, the entry is taken off again.
 //
 // ONE PLACE DECIDES, from two facts: is a sheet up, and does the history stand on our entry. A sheet that
-// opens, closes or goes with its screen only says so, and `settle` puts the history right a tick later.
+// opens, closes or goes with its screen only says so, and `settle` puts the history right a tick later (./back-entry.ts).
 // When every sheet pushed and popped an entry of its own, a screen swapped for another in one commit (the
 // outputs' quote) had the old one and the new one both go back, and the second left the page.
 //
@@ -24,23 +25,21 @@ interface Sheet {
 
 /** The sheets that are up, the topmost last. */
 const sheets: Sheet[] = [];
-/** A history.back() of ours that has not landed. A second one before it would leave the page. */
-let leaving = false;
 let leavingTimer: number | undefined;
 let queued: number | undefined;
 
-const onEntry = () => !!(window.history.state as Record<string, unknown> | null)?.[ENTRY];
+const entry = backEntry({
+  marked: () => !!(window.history.state as Record<string, unknown> | null)?.[ENTRY],
+  path: () => window.location.pathname + window.location.search,
+  push: () => window.history.pushState({ ...window.history.state, [ENTRY]: true }, ""),
+  back: () => window.history.back(),
+  up: () => sheets.length > 0,
+  closeTop,
+});
 
 function settle() {
   queued = undefined;
-  if (leaving) return; // its popstate settles again
-  if (sheets.length > 0 && !onEntry()) window.history.pushState({ ...window.history.state, [ENTRY]: true }, "");
-  else if (sheets.length === 0 && onEntry()) {
-    leaving = true;
-    // Should the popstate never come, the next sheet must still have its Back.
-    leavingTimer = window.setTimeout(() => (leaving = false), 1000);
-    window.history.back();
-  }
+  if (entry.settle()) leavingTimer = window.setTimeout(entry.giveUp, 1000);
 }
 /** A tick late: a commit that takes one sheet away and brings another is one change, and so is React's
  *  double mount in development. */
@@ -54,18 +53,18 @@ function dialogOver(sheet: Sheet | undefined): HTMLDialogElement | undefined {
   return [...document.querySelectorAll<HTMLDialogElement>("dialog[open]")].filter((d) => d !== own && d.matches(":modal")).at(-1);
 }
 
+/** The user's own Back. A dialog over the sheet takes it, as it would Escape (it may refuse), and the sheet
+ *  stays up under it: hidden, it would take the dialog with it and leave the page inert. */
+function closeTop() {
+  const over = dialogOver(sheets.at(-1));
+  if (over) {
+    if (over.dispatchEvent(new Event("cancel", { cancelable: true }))) over.close();
+  } else sheets.pop()?.close();
+}
+
 function onPop() {
-  if (leaving) {
-    leaving = false;
-    window.clearTimeout(leavingTimer);
-  } else if (sheets.length > 0 && !onEntry()) {
-    // The user's own Back. A dialog over the sheet takes it, as it would Escape (it may refuse), and the
-    // sheet stays up under it: hidden, it would take the dialog with it and leave the page inert.
-    const over = dialogOver(sheets.at(-1));
-    if (over) {
-      if (over.dispatchEvent(new Event("cancel", { cancelable: true }))) over.close();
-    } else sheets.pop()?.close();
-  }
+  window.clearTimeout(leavingTimer);
+  entry.popped();
   settleSoon();
 }
 

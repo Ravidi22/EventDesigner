@@ -5,7 +5,7 @@ import { ChevronsDown, ChevronsUp, type LucideIcon } from "lucide-react";
 import { LET_GO, SheetHead } from "@/components/bottom-sheet";
 import { escapeLeavesField, keyIsDialogs } from "@/lib/keyboard";
 import { useBackCloses } from "@/lib/ui/back-closes";
-import { closeSheet, openSheet, setSheetTall, sheetDomId, useSheets, type SheetId } from "@/lib/ui/panel-sheets";
+import { closeSheet, closeSheetForWidth, openSheet, setSheetTall, sheetDomId, useSheets, type SheetId } from "@/lib/ui/panel-sheets";
 import { usePhone } from "@/lib/ui/use-phone";
 
 // THE DRAWING SCREENS ON A PHONE (EVE-217): /studio, /halls, /outputs and /scene give the card to the
@@ -101,7 +101,8 @@ export function SheetDock({ tabs, tool, trailing }: { tabs: SheetTab[]; tool?: s
   // The client view has no panels: a sheet of the designer's settings must not stay in front of a client.
   const none = tabs.length === 0;
   useEffect(() => {
-    if (phone === false || none) closeSheet();
+    if (none) closeSheet();
+    else if (phone === false) closeSheetForWidth();
   }, [phone, none]);
   useEffect(() => closeSheet, []);
 

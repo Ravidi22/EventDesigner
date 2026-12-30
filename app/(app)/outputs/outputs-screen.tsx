@@ -532,7 +532,8 @@ export function OutputsScreen({
     const note = fileNote?.view === view && (!fileNote.key || fileNote.key === fileKey) ? fileNote : null;
     const disabled = loading || making || !ready;
     const says = (way: "share" | "download", label: string) => (note?.way === way && note.button) || label;
-    const share = { label: apple && making ? "מכין PDF…" : says("share", missing ? "לא נטען - רעננו את הדף" : "שיתוף PDF"), icon: Share2, onClick: () => void sendFile("share"), disabled };
+    const say = making ? "מכין PDF…" : says("share", missing ? "לא נטען - רעננו את הדף" : "") || undefined;
+    const share = { label: (apple || !making ? say : undefined) ?? "שיתוף PDF", say, icon: Share2, onClick: () => void sendFile("share"), disabled };
     return {
       info: making ? "מכין PDF…" : (note?.text ?? missing ?? info),
       warn: !making && (note ? !!note.warn : !!missing),
