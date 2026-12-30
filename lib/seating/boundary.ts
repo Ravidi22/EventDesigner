@@ -61,7 +61,7 @@ const COUNTING = new Set(["fetchSeatedCounts", "fetchHallMeals"]);
 
 /** Reached through a screen that shows names to some and not to others. */
 export const LET_THROUGH: Readonly<Record<string, string>> = {
-  "app/(app)/outputs/use-seating-doc.ts": "/outputs' own reader: the list for whoever may see it, counts for a crew, and nothing at all in a meeting (the screen hands it no event there)",
+  "app/(app)/outputs/use-seating-doc.ts": "/outputs' own reader: the list for whoever may see it, counts for a crew, and nothing at all in a meeting or in תצוגת לקוח (the screen hands it no event there)",
   "components/seating/sheets/seating-sheets.tsx": "draws the sheets it is handed; it reads nothing",
 };
 

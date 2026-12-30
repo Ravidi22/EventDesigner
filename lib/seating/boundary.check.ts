@@ -1,6 +1,7 @@
 // npm run check:guest-boundary — the self-check of ./boundary.ts, kept beside it so it never ships in the browser bundle.
 import { NOTIFICATION_ICON } from "@/lib/notifications/groups";
 import { KIND_SIDE, notificationHref, notificationText, type NotificationKind } from "@/lib/notifications/types";
+import { shownViews, viewOnTable } from "@/app/(app)/outputs/outputs-pending";
 import { readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { importsOf, onlyCounts, pathToNames, readsGuestTables, scanGuestBoundary, type Files } from "./boundary";
@@ -44,7 +45,10 @@ check(readsGuestTables('import * as schema from "../db/schema"; db().select().fr
 
 check(onlyCounts('import { fetchSeatedCounts } from "@/lib/seating/actions";') && !onlyCounts('import { fetchSeatedCounts, fetchGuestList } from "@/lib/seating/actions";') && !onlyCounts('import * as a from "@/lib/seating/actions";'), "a module let through for its counts is held to them");
 // The outputs screen closes a client meeting too (app/meeting): there its reader is handed no event.
-check(readFileSync("app/(app)/outputs/outputs-screen.tsx", "utf8").includes("useSeatingDoc(meeting ? undefined : eventId"), "no guest list is read in a client meeting");
+check(readFileSync("app/(app)/outputs/outputs-screen.tsx", "utf8").includes("useSeatingDoc(meeting || client ? undefined : eventId"), "no guest list is read in a client meeting, nor in תצוגת לקוח");
+const offers = (...at: Parameters<typeof shownViews>) => shownViews(...at).some((v) => v.id === "seating");
+check(offers(false, true, false) && !offers(false, true, true) && !offers(true, true) && !offers(true, true, false), "the seating document is offered on the designer's own screen alone");
+check(viewOnTable("seating", true, true) === "quote" && viewOnTable("seating", true, false) === "map" && viewOnTable("seating", false, true) === "seating" && viewOnTable("packing", true, true) === "packing", "turning תצוגת לקוח on over it shows another document");
 
 const { leaks, missing, scanned } = scanGuestBoundary(process.cwd());
 for (const l of leaks) console.error(`FAIL: ${l.file} - ${l.why}`);

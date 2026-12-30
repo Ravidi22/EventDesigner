@@ -74,7 +74,7 @@ import { makeSheetFile, pagesKey, SheetFileStopped } from "@/lib/outputs/sheet-f
 import { saveFile } from "@/lib/ui/save-file";
 import { isAppleTouch } from "@/lib/install/device";
 import { DocRail, type RailDoc } from "./doc-rail";
-import { HEADS, idleFoot, MARGIN_MM, openingView, shownViews, TRIM, type Paper } from "./outputs-pending";
+import { HEADS, idleFoot, MARGIN_MM, openingView, shownViews, TRIM, type Paper, viewOnTable } from "./outputs-pending";
 import { useRoleCan } from "@/components/studio-role-context";
 import { SheetStage } from "./sheet-stage";
 import type { DocParts } from "./doc-parts";
@@ -126,7 +126,11 @@ export function OutputsScreen({
   // light table, and the screen opens on the map set (EVE-172, Ravid 2026-12-25). The quote's reads
   // refuse crew whatever this screen shows.
   const money = useRoleCan("money");
-  const [view, setView] = useState<View>(() => openingView(initialView, money));
+  const [chosen, setView] = useState<View>(() => openingView(initialView, money));
+  // THE CLIENT VIEW: both drawers put away, the pages alone (and the quote without its tools).
+  // The meeting opens on it — the client sits beside the designer there. The guest list is not on it.
+  const [client, setClient] = useState(meeting);
+  const view = viewOnTable(chosen, client, money);
   const [paper, setPaper] = useState<Paper>("A4");
   const [orient, setOrient] = useState<Orient>("auto");
   // The booklet in colour (the venue's lawn, pool, trees) or in black and white for a crew that gets
@@ -484,13 +488,13 @@ export function OutputsScreen({
   const packItems = packGroups.reduce((s, g) => s + g.rows.reduce((n, r) => (r.unit === "unit" ? n + r.quantity + (r.settingSpare ?? 0) + (spares[r.variantId] ?? 0) : n), 0), 0);
 
   // ── The seating (EVE-213): the guest list over this drawing, read when its document is listed. ──
-  const seating = useSeatingDoc(meeting ? undefined : eventId, money, loading ? null : doc);
+  const seating = useSeatingDoc(meeting || client ? undefined : eventId, money, loading ? null : doc);
   const [seatingSheetKind, setSeatingSheetKind] = useState<"seating" | "entrance">("seating");
   const [entranceBy, setEntranceBy] = useState<SortBy>("name");
   const [withNumbersMap, setWithNumbersMap] = useState(true);
   const seatingMeta = !eventId ? "אין אירוע פתוח" : seating.doc === "failed" ? "לא נטענה" : !seating.doc ? "" : seating.doc.people === 0 ? "אין רשימת אורחים" : `${seating.doc.people} אורחים${seating.doc.waiting > 0 ? ` · ${seating.doc.waiting} ללא שולחן` : ""}`;
 
-  const railDocs: RailDoc<View>[] = shownViews(meeting, money).map(({ id, icon }) => ({
+  const railDocs: RailDoc<View>[] = shownViews(meeting, money, client).map(({ id, icon }) => ({
     id,
     icon,
     title: TITLES[id],
@@ -506,9 +510,6 @@ export function OutputsScreen({
     pending: loading,
   }));
 
-  // ── THE CLIENT VIEW: both drawers put away, the pages alone (and the quote without its tools).
-  // The meeting opens on it — the client sits beside the designer there. ──
-  const [client, setClient] = useState(meeting);
   const leaveClient = useMemo(() => ({ onOpen: () => setClient(false) }), []);
 
   // ── The page setup, one group for every crew document ──
