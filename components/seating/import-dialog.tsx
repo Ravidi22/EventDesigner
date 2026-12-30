@@ -160,9 +160,10 @@ const Row = memo(function Row({ at, row, sides, onChange }: { at: number; row: P
   // An update takes a category from its own line alone, so a heading's is not shown as if it did.
   const stays = row.act === "update" && !row.placed;
   const place = (change: Pick<DraftRow, "group"> | Pick<DraftRow, "side">) => set({ ...(stays ? { group: null, side: null } : {}), ...change, placed: true });
+  // Not dimmed while a menu is open in it: a dimmed row is a layer of its own, and the menu went under the next one.
   return (
     <li
-      className={`grid grid-cols-[2.25rem_minmax(0,1fr)_4.5rem] items-center gap-2 border-b border-border py-2 [contain-intrinsic-size:auto_56px] [content-visibility:auto] has-[[aria-expanded=true]]:[content-visibility:visible] hover:[content-visibility:visible] focus-within:[content-visibility:visible] md:grid-cols-[2.25rem_minmax(0,1.6fr)_4.5rem_minmax(0,1.1fr)_8.5rem_8.5rem_minmax(0,1fr)] ${off ? "opacity-60" : ""}`}
+      className={`grid grid-cols-[2.25rem_minmax(0,1fr)_4.5rem] items-center gap-2 border-b border-border py-2 [contain-intrinsic-size:auto_56px] [content-visibility:auto] has-[[aria-expanded=true]]:[content-visibility:visible] hover:[content-visibility:visible] focus-within:[content-visibility:visible] md:grid-cols-[2.25rem_minmax(0,1.6fr)_4.5rem_minmax(0,1.1fr)_8.5rem_8.5rem_minmax(0,1fr)] ${off ? "opacity-60 has-[[aria-expanded=true]]:opacity-100" : ""}`}
     >
       <Tick on={!off} label={`לייבא את ${row.name}`} onToggle={() => set({ choice: !off ? "off" : row.existing ? "update" : undefined })} />
       <div className="flex min-w-0 flex-col gap-1">
