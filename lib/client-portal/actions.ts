@@ -31,7 +31,7 @@ import {
 } from "@/lib/db/schema";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import { diffDocuments, rebaseDraft } from "@/lib/design-document/delta";
-import { hasGuestList } from "@/lib/seating/reads";
+import { hasGuestList } from "@/lib/seating/listed";
 import { notify, studioRecipients } from "@/lib/notifications/write";
 import { catalogOf, clientCatalog, designerDocument, eventGeometry, studioContact } from "./reads";
 import { clientSceneFor } from "@/lib/scene/reads";

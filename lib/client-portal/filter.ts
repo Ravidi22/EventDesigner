@@ -42,7 +42,7 @@ function readable(raw: DesignDocumentContent): DesignDocumentContent {
  * studio archived since the client chose it stays theirs. It only ever un-archives one of `rows`, so a
  * stored drawing nobody filtered can vouch for no other kind of thing.
  *
- * `listed`: the event has a guest list (EVE-213, lib/seating/reads.ts hasGuestList), so how many sit at a
+ * `listed`: the event has a guest list (EVE-213, lib/seating/listed.ts), so how many sit at a
  * table is the list's answer. A typed number is not carried in, nor one stored before there was a list.
  */
 export function clientProposal(base: DesignDocumentContent, raw: DesignDocumentContent, rows: readonly Product[], chosen: DesignDocumentContent | undefined, listed: boolean): DesignDocumentContent {

@@ -80,12 +80,6 @@ export async function readCounts(e: EventRef): Promise<SeatedCounts> {
   };
 }
 
-/** THE RULE (spec §2.4): an event has a guest list when it has a party. */
-export async function hasGuestList(e: EventRef): Promise<boolean> {
-  const [row] = await db().select({ id: guests.id }).from(guests).where(and(eq(guests.eventId, e.eventId), eq(guests.organizationId, e.organizationId))).limit(1);
-  return !!row;
-}
-
 /** Where people can sit in the designer's CURRENT drawing. The catalog is read only for a drawing with
  *  a numbered banquette: nothing else needs it. */
 export async function readUnits(e: EventRef): Promise<SeatingUnit[]> {
