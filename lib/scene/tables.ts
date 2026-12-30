@@ -48,10 +48,10 @@ import { settingInstances, type PieceLook } from "./setting-pieces";
 import { framesInRoom, ringFrames, seatFrames, unitSetting, type SeatFrame } from "@/lib/design-document/place-setting";
 import type { PlaceSetting } from "@/lib/design-document/types";
 import { SceneCollector } from "./collect";
-import { casts, footprintBox } from "./contact";
+import { VESSEL_CONTACT_MIN_MM, casts, footprintBox } from "./contact";
 import { applyTransform, roomTransform, seatTransform } from "./frame";
 import { pointInPolygon } from "@/lib/venues/faces";
-import { chairLookOfRow, chairRequest, itemBody, vesselInsideOf, vesselRimShare, type ChairLook, type ItemContext } from "./items";
+import { chairLookOfRow, chairRequest, itemBody, vesselBaseShare, vesselInsideOf, vesselRimShare, type ChairLook, type ItemContext } from "./items";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { PartForm } from "@/lib/catalog/part-forms";
 import type { PartSize } from "@/lib/catalog/part-sizes";
@@ -682,13 +682,15 @@ export function dressingOf(
     // of its FOOT, not its spread (a candelabrum's arms reach far over a small base). A runner is a
     // cover, not a mass; an item in a bed stands among flowers, and a dark patch on the top under the
     // bed would only show through its stems.
-    if (!spot.runner && !spot.inBed && casts(kind)) {
-      const box = footprintBox(footprint, FOOT_SHARE_BY_KIND[kind ?? ""] ?? 1);
+    // …and light passes a clear glass vessel: its own bottom would only show the patch.
+    if (!spot.runner && !spot.inBed && casts(kind) && !(kind === "vase" && vesselInsideOf(ctx)?.glass)) {
+      const vessel = kind === "vase";
+      const box = footprintBox(footprint, vessel ? vesselBaseShare(product, ctx.widthMm, ctx.depthMm, ctx.heightMm) : (FOOT_SHARE_BY_KIND[kind ?? ""] ?? 1));
       // A candlestick stands on its foot: never less than CANDLE_FOOT_MM, never more than two.
       const foot = (v: number) => Math.min(Math.max(v, CANDLE_FOOT_MM), 2 * CANDLE_FOOT_MM);
       const w = kind === "candlestick" ? foot(box.w) : box.w;
       const d = kind === "candlestick" ? foot(box.d) : box.d;
-      out.contact(w, d, standAt(topZ), box.centre, "table");
+      out.contact(w, d, standAt(topZ), box.centre, "table", vessel ? VESSEL_CONTACT_MIN_MM : undefined);
     }
     const vaseId = vesselOf(p, (id) => resolve(id)?.product);
     const vase = vaseId ? resolve(vaseId) : undefined;

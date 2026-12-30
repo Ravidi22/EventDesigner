@@ -26,7 +26,7 @@ import type { BodyNode, MaterialRef } from "@/lib/scene/types";
 export const FORMS = [
   { limitM: 0.0015, offM: 0.0009 },
   { limitM: 0.0035, offM: 0.0022 },
-  { limitM: 0.009, offM: 0.0045 },
+  { limitM: 0.009, offM: 0.0049 },
   { limitM: 0.022, offM: 0.0125 },
 ] as const;
 

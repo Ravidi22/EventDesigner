@@ -236,7 +236,7 @@ const assert = (ok: boolean, what: string) => {
   const plain = cutViewsOf(itemScene(real).scene);
   const seat = plain("seat");
   const back = plain("back");
-  assert(!!seat && seat.view === "top" && seat.w > 0 && seat.h > 0 && seat.t > 0 && !seat.round, `the seat is seen from above, its frame as built (${seat && [seat.w, seat.h, seat.t].map(Math.round).join(" × ")})`);
+  assert(!!seat && seat.view === "top" && seat.w > 0 && seat.h > 0 && seat.t > 0 && seat.round, `the seat is seen from above, round as it is turned, its frame as built (${seat && [seat.w, seat.h, seat.t].map(Math.round).join(" × ")})`);
   assert(!!back && back.view === "front" && back.w > 0 && back.h > 0 && back.t > 0, `the back front-on (${back && [back.w, back.h, back.t].map(Math.round).join(" × ")})`);
   assert(back!.others.length > 0 && back!.others.some((poly) => poly.some((p) => p.y < 0)), "…with the rest of the chair round it — the legs below its bottom");
   assert(plain("arms") === null && plain("legs") === null, "no view of a part no cut reshapes");

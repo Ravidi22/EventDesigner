@@ -280,8 +280,8 @@ maker.dispose();
   const code = readFileSync("components/scene/scene-nodes.tsx", "utf8").replaceAll("\r", "");
   for (const [what, line] of [
     ["sweeps after every scene", /useEffect\(\(\) => \{\s*caches\.geometry\.sweep\([^\n]*\n\s*registry\.maker\.sweep\(\);[^]{0,700}\}, \[bodies, /],
-    ["tells of a camera that moved, before the frame", /useFrame\(\(\{ camera \}\) => \{\s*if \(pose\.current\.equals\(camera\.matrixWorld\)\) return;\s*pose\.current\.copy\(camera\.matrixWorld\);\s*registry\.cameraMoved\(camera, lodScale, get\(\)\.gl\.domElement\.height, lent\.current\);/],
-    ["judges an export's picture by its own height", /lent\.current = camera !== get\(\)\.camera;\s*registry\.evaluate\(camera, scale, areas, judgedHeight\(get\(\)\.gl\.domElement\.height, lent\.current\)\);/],
+    ["tells of a camera that moved, before the frame", /useFrame\(\(\{ camera \}\) => \{\s*if \(pose\.current\.equals\(camera\.matrixWorld\)\) return;\s*pose\.current\.copy\(camera\.matrixWorld\);\s*registry\.cameraMoved\(camera, lodScale, fullHeight\(get\(\)\), lent\.current\);/],
+    ["judges an export's picture by its own height", /lent\.current = camera !== get\(\)\.camera;\s*registry\.evaluate\(camera, scale, areas, judgedHeight\(fullHeight\(get\(\)\), lent\.current\)\);/],
     ["draws a form that was made", /registry\.onForm\(\(\) => \{\s*if \(lent\.current\) return;[^]{0,200}registry\.evaluate\([^\n]*\) invalidate\(\);/],
     ["lets go of a mesh's forms with the mesh", /forms\.dealt\.delete\(dealt\);\s*dealt\.dispose\(\);/],
   ] as const) assert(line.test(code), `the viewer ${what}`);
@@ -307,11 +307,14 @@ function count(bodies: BodyNode[], m: number): number {
   return Math.round(sum);
 }
 // Raised on 2026-12-30, when the pieces became solids (lib/scene/table-pieces.ts): a hall of 24 set tables
-// measured no slower for it, its forms being lighter where most of the tables stand.
+// measured no slower for it, its forms being lighter where most of the tables stand. Raised again the same
+// day for Eve's own chairs as measured models, the cloth's soft edge and the smooth vase: a hall of 16 set
+// tables and 160 chairs takes 16 to 21 % longer a frame at the same pixels, and with the fewer pixels a slow
+// machine draws while it moves (motion-quality.ts) 45 % less than before both.
 const said: string[] = [];
 for (const [name, bodies, budget] of [
-  ["the drawn setting", table(null), { close: 252_000, near: 128_000, far: 49_000 }],
-  ["a classic setting", classic, { close: 318_000, near: 180_000, far: 65_000 }],
+  ["the drawn setting", table(null), { close: 288_000, near: 162_000, far: 61_000 }],
+  ["a classic setting", classic, { close: 355_000, near: 213_000, far: 77_000 }],
 ] as const) {
   const got = { close: count(bodies, 0), near: count(bodies, 4), far: count(bodies, 14) };
   for (const k of ["close", "near", "far"] as const) assert(got[k] <= budget[k], `${name}: a table ${k} is ${got[k]} triangles, over its ${budget[k]}`);

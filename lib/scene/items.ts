@@ -263,6 +263,9 @@ const CRYSTAL: MaterialRef = { colour: "#e6eef2", kind: "glass", opacity: 0.7 };
 /** Cut glass as a VESSEL — a vase, a goblet, a holder — or a candlestick's solid frame and arms is
  *  water-clear and sparkling, never milky: see-through, so the product's own room draws it as physical
  *  glass. A chandelier's bead (crystalMaterial, 0.78) and a strung drop (CRYSTAL) keep their sheet. */
+/** A vessel's clear glass: blown thin, drawn by the light its outline holds (components/scene/cut-crystal.ts).
+ *  As a grey sheet at 0.22 a clear vase was a smudge over its own shadow. */
+const BLOWN: MaterialRef = { ...glassMaterial(), glass: "clear-wall", thin: true };
 const VESSEL_CRYSTAL: MaterialRef = { colour: "#f4f8fc", kind: "crystal", opacity: 0.28 };
 const frameOf = (tone: string, material?: Material): MaterialRef =>
   material === "crystal" || (!material && pale(tone)) ? VESSEL_CRYSTAL : material ? materialRefOf(material, tone) : metalMaterial(tone);
@@ -2173,7 +2176,7 @@ export function vesselInsideOf(vctx: ItemContext): VesselInside | undefined {
   // The inside, from the opening down, as (radius share, height share) — a turned profile's own
   // outline a wall in from it.
   const own = vctx.profile && vctx.profile.length >= 2 ? vctx.profile : undefined;
-  const inner: [number, number][] = own ? [...own].sort((a, b) => b.z - a.z).map((q) => [q.r * 0.9, q.z] as [number, number]) : VESSEL_PROFILES[form].inner;
+  const inner: [number, number][] = own ? [...own].sort((a, b) => b.z - a.z).map((q) => [q.r * 0.9, q.z] as [number, number]) : drawnVessel(form, R, h, vesselLookOf(vctx.tone, vctx.material, ctxFinishes(vctx, "vase"), { shade: vctx.resolved?.variant?.name }).outside).inner;
   const floor = own ? 0.03 : inner[inner.length - 1][1];
   const rAt = (z: number): number => {
     for (let i = 0; i + 1 < inner.length; i++) {
@@ -2242,8 +2245,9 @@ export function vesselLookOf(tone: string, material: Material | undefined, finis
     const colour = f.colour ?? tone;
     if (opts.plinth) return m ? materialRefOf(m, colour) : metal ? metalMaterial(colour) : matte(colour);
     if (m === "crystal") return f.colour ? { ...VESSEL_CRYSTAL, colour: f.colour } : VESSEL_CRYSTAL;
+    if (m === "glass-clear") return BLOWN;
     if (m) return materialRefOf(m, colour);
-    return pale(colour) && !metal ? glassMaterial(colour) : metal ? metalMaterial(colour) : glossMaterial(colour);
+    return pale(colour) && !metal ? { ...BLOWN, colour } : metal ? metalMaterial(colour) : glossMaterial(colour);
   };
   const surface = (f: Finish): MaterialRef => dressedIn(stuff(f), f);
   /** `ref`, or the first of `like` it reads exactly as (that object). */
@@ -2251,6 +2255,77 @@ export function vesselLookOf(tone: string, material: Material | undefined, finis
   const item = surface(part(ROOT));
   const outside = alike(surface(part("body.outside")), item);
   return { item, outside, inside: alike(surface(part("body.inside")), outside, item), handles: alike(surface(part("handles")), outside, item), foot: alike(surface(part("foot")), outside, item) };
+}
+
+/** A wall of the room's own vessels, by what it is made of: blown glass and spun metal are thin, glaze is not. */
+const VESSEL_WALL_MM = { thin: 4, glazed: 8 };
+
+/** The room's own vessel of `form` as it is BUILT: VESSEL_PROFILES' line (the tile's, the plan's) run smooth
+ *  above its foot, a rolled lip, and an inside one real wall in from it, down to the floor the form states —
+ *  the line's few corners read as a folded-paper vase, and its inside stood a fifth of the width in from the
+ *  rim with a gap between the two (2026-12-30). Shares of R and h, as the line's. */
+function drawnVessel(form: VesselForm, R: number, h: number, wallOf: MaterialRef): { outer: [number, number][]; inner: [number, number][] } {
+  const line = VESSEL_PROFILES[form];
+  if (!line.inner.length) return line;
+  // Under this a turned foot keeps its edges.
+  const FOOT = 0.045;
+  const pts = line.outer.filter(([r, z], i) => !(i === 0 && r === 0 && z === 0));
+  const from = Math.max(0, pts.findIndex((p) => p[1] >= FOOT - 1e-9) - 1);
+  const foot = pts.slice(0, from);
+  const curve = smoothRadius(pts.slice(from), 4);
+  const mm = wallOf.kind === "gloss" || wallOf.kind === "matte" ? VESSEL_WALL_MM.glazed : VESSEL_WALL_MM.thin;
+  const wall = Math.min(0.1, mm / Math.max(1, R));
+  const rollZ = Math.min(0.02, (wall * R) / 2 / Math.max(1, h));
+  const [rimR] = curve[curve.length - 1];
+  const body = [...foot, ...curve].filter((p) => p[1] < 1 - rollZ - 1e-6);
+  // A blown or thrown bottom has no knife edge where it meets the table.
+  const base = body[0];
+  const baseR = Math.min(0.06, 3 / Math.max(1, R));
+  const baseZ = Math.min(0.02, 3 / Math.max(1, h));
+  const under: [number, number][] = [[0, 0], [base[0] - baseR, 0], [base[0] - baseR * 0.3, baseZ * 0.3], [base[0], baseZ]];
+  const roll: [number, number][] = [0, 45, 90, 135, 180].map((a) => [rimR - wall / 2 + (wall / 2) * Math.cos((a * Math.PI) / 180), 1 - rollZ + rollZ * Math.sin((a * Math.PI) / 180)]);
+  const outer: [number, number][] = [...under, ...body.filter((p) => p[1] > baseZ + 1e-6), ...roll];
+  const floorZ = line.inner[line.inner.length - 1][1];
+  const inner = vesselInside([...body, [rimR, 1 - rollZ]], { wallShare: wall, floorZ, floorRound: { r: 12 / Math.max(1, R), z: 12 / Math.max(1, h) } });
+  return { outer, inner };
+}
+
+/** A turned line made smooth, its radius read as a curve of its height that never swells past a point it
+ *  passes (monotone cubic): `steps` to a span. */
+function smoothRadius(pts: readonly (readonly [number, number])[], steps: number): [number, number][] {
+  const n = pts.length;
+  if (n < 3) return pts.map(([r, z]) => [r, z]);
+  const slope = pts.slice(1).map(([r, z], i) => (r - pts[i][0]) / (z - pts[i][1]));
+  const tangent = pts.map((_, i) => {
+    if (i === 0) return slope[0];
+    if (i === n - 1) return slope[n - 2];
+    const [a, b] = [slope[i - 1], slope[i]];
+    return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
+  });
+  const out: [number, number][] = [];
+  for (let i = 0; i + 1 < n; i++) {
+    const dz = pts[i + 1][1] - pts[i][1];
+    for (let k = 0; k < steps; k++) {
+      const t = k / steps;
+      const [t2, t3] = [t * t, t * t * t];
+      const r = (2 * t3 - 3 * t2 + 1) * pts[i][0] + (t3 - 2 * t2 + t) * dz * tangent[i] + (3 * t2 - 2 * t3) * pts[i + 1][0] + (t3 - t2) * dz * tangent[i + 1];
+      out.push([r, pts[i][1] + t * dz]);
+    }
+  }
+  out.push([pts[n - 1][0], pts[n - 1][1]]);
+  return out;
+}
+
+/** How wide a vessel stands, as a share of its widest: what its contact shadow lies under (./contact.ts) — a
+ *  trumpet's shadow as wide as its mouth read as a stain round a slim foot. */
+export function vesselBaseShare(product: Product | undefined, w: number, d: number, h: number): number {
+  const own = product?.appearance?.revolve;
+  if (own && own.length >= 2) {
+    const line = revolveProfileMm(own, 1, 1);
+    return Math.max(0.2, Math.min(1, Math.max(...line.filter((p) => p.z <= 0.06).map((p) => p.r), 0) / Math.max(...line.map((p) => p.r), 1e-6)));
+  }
+  const outer = VESSEL_PROFILES[vesselFormOf(product?.appearance?.symbolStyle, product?.name, w, d, h)].outer;
+  return Math.max(...outer.filter((p) => p[1] <= 0.06).map((p) => p[0]));
 }
 
 /** A vessel: its form's profile (vesselForm) lathed on its width — an oval one stretched to its
@@ -2355,7 +2430,7 @@ function vaseBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "vase")): ItemBu
     b.parts.push(tagged("body.outside", ctx.footprint.kind === "rect" ? inOwn(box(w, d, h, at), look.outside) : shaped(VESSEL_PROFILES.plinth.outer, look.outside)));
     return b;
   }
-  const { outer, inner } = VESSEL_PROFILES[form];
+  const { outer, inner } = drawnVessel(form, R, h, look.outside);
   b.parts.push(tagged("body.outside", shaped(outer, look.outside)), tagged("body.inside", shaped(inner, look.inside)));
   if (form === "urn") b.parts.push(...urnHandles(R, scaleY ?? 1, h).map((q) => tagged("handles", inOwn(q, look.handles))));
   return b;

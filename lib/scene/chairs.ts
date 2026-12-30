@@ -178,6 +178,25 @@ function ownModel(style: ChairStyle, D: ChairDesign): ChairModel | undefined {
   return D.backPanel ? FILLED_MODEL[style] : STYLE_MODEL[style];
 }
 
+/** A measured chair's rod with fewer sides, and one ring to a bamboo knuckle where the model turns five (its
+ *  two ridges and the dip between them are a millimetre): a supplier's chair is looked at alone, Eve's own
+ *  stands three hundred to a hall. */
+function lightRod(p: Part): Part {
+  if (p.shape !== "tube" || p.r > 14) return p;
+  const n = p.points.length;
+  const out = { ...p, radialSegments: Math.min(8, p.radialSegments ?? 10), ...(p.tubularSegments ? { tubularSegments: Math.ceil(p.tubularSegments * 0.7) } : {}) };
+  if (p.smooth !== false || !p.radii || n < 7 || (n - 2) % 5) return out;
+  const points = [p.points[0]];
+  const radii = [p.radii[0]];
+  for (let i = 1; i + 4 < n; i += 5) {
+    points.push(p.points[i], p.points[i + 2], p.points[i + 4]);
+    radii.push(p.radii[i], Math.max(...p.radii.slice(i, i + 5)), p.radii[i + 4]);
+  }
+  points.push(p.points[n - 1]);
+  radii.push(p.radii[n - 1]);
+  return { ...out, points, radii };
+}
+
 /** Upholstered, so drawn full and soft: cloth, or the plain painted look a row with no material has. A
  *  wooden, metal, woven or see-through seat is a flat board with its edge rounded. */
 const padded = (m: MaterialRef): boolean => m.kind === "fabric" || (m.kind === "matte" && !m.texture);
@@ -261,7 +280,10 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
   const model = D.model ?? ownModel(style, D);
   if (model) {
     const built = chairModelParts(model, w, d, h, seatZ, L, D);
-    if (D.model || !L.cushion) return built;
+    if (D.model) return built;
+    // Eve's own chair fills whole halls: the same rods, drawn with half the triangles.
+    built.parts = built.parts.map(lightRod);
+    if (!L.cushion) return built;
     // A cushion on a measured chair whose photo has none: laid on its seat.
     const top = Math.max(...built.parts.filter((p) => p.piece === "seat").map((p) => partBox(p)?.max.z ?? seatZ));
     if (!built.parts.some((p) => p.piece === "cushion")) built.parts.push(tagged("cushion", stuffedSeat((inset) => roundedRect(w * 0.41 - inset, d * 0.36 - inset, Math.max(6, 34 - inset * 0.5), d * 0.03, 0.1), top, top + 38, L.cushion.material)));

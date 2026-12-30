@@ -943,7 +943,7 @@ function drapeGeometry(outline: Point[], h: number, pitchMm: number, depthMm: nu
   // Down the skirt: evenly, or — turning in — `turnRows` over the turn and the rest over the column.
   const tAt = (j: number): number => (!feet ? j / rows : j <= turnRows ? (turn * j) / turnRows : turn + ((1 - turn) * (j - turnRows)) / (rows - turnRows));
   // Over the edge first: a quarter turn from level to straight down, `roundMm` in from the rim.
-  const BEND = roundMm > 0 && h > roundMm * 2 ? 4 : 0;
+  const BEND = roundMm > 0 && h > roundMm * 2 ? 3 : 0;
   for (let j = 0; j < BEND; j++) {
     const a = (j / BEND) * (Math.PI / 2);
     for (let i = 0; i <= N; i++) {

@@ -16,7 +16,7 @@ import { flowerAreaIn, resolve, aisleOf, chairBlockOf, planRugJoins, withResolve
 import { itemProductOf, itemVariantId } from "@/lib/venues/item";
 import { placementFootprint } from "@/components/footprint-shape";
 import { catalogBox, type Footprint } from "@/lib/studio/footprint";
-import { chairStyleOf, curtainStyleOf, symbolOf } from "@/lib/catalog/symbols";
+import { type SymbolKind, chairStyleOf, curtainStyleOf, symbolOf } from "@/lib/catalog/symbols";
 import { DEFAULT_TONE } from "@/components/item-symbol";
 import { chairRowsLayout } from "@/lib/design-document/chair-rows";
 import { hangHeightOf } from "@/lib/studio/hang";
@@ -36,14 +36,14 @@ import { type RoofAt, isRailed, isRodRow, offsetPath, railLines, railOf, rodPost
 import type { Placement } from "@/lib/design-document/types";
 import type { Point } from "@/lib/studio/hall";
 import { SceneCollector } from "./collect";
-import { casts } from "./contact";
+import { VESSEL_CONTACT_MIN_MM, casts } from "./contact";
 import { LED_COLOUR, isLedStrip, ledColour, ledLines, ledRail } from "@/lib/venues/led";
 import type { RailLine } from "@/lib/studio/rail";
 import { SCREEN_FRAME, ledStripBody, screenBody, stripBaseMm } from "./led";
 import { envelopeNodes } from "./envelope";
 import { RUG_MM, elevationOf, type Elevation } from "./elevation";
 import { roomTransform } from "./frame";
-import { chairLookOfRow, chairRequest, itemBody, rootDressed, vesselInsideOf, vesselRimShare } from "./items";
+import { chairLookOfRow, chairRequest, itemBody, rootDressed, vesselBaseShare, vesselInsideOf, vesselRimShare } from "./items";
 import { droopOf } from "./hung-floor";
 import { formsRequest, storedForms, storedSizes } from "./part-forms";
 import { vesselOf } from "@/lib/catalog/vessel";
@@ -259,7 +259,7 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
   const z = floorOf(footprint);
   // Its contact shadow on what it stands on (./contact.ts) — once, under the vessel when it has one.
   // A saved table setting is a square of cloth lying flat: its plates lay their own.
-  if (casts(kind) && product?.category !== "place-settings") out.contactUnder(footprint, roomTransform(p, z));
+  if (casts(kind) && product?.category !== "place-settings") contactOf(out, kind, ctx, footprint, roomTransform(p, z));
   // A chuppah hung with no posts rides on cables to the ceiling over it (lib/venues/roofs.ts).
   if (kind === "chuppah" && roofedMm && roofedMm > z + ctx.heightMm) ctx.chainMm = roofedMm - z - ctx.heightMm;
   // An arrangement standing on the floor IN A VESSEL (lib/catalog/vessel.ts) — an urn, or a PLINTH it
@@ -282,13 +282,21 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
   out.item(p.id, tagOf(kind, p, product?.name), itemBody(kind, ctx), roomTransform(p, z + lift));
 }
 
+/** A thing's contact on what it stands on: its footprint's, a vessel's under its FOOT alone — and a clear one
+ *  none: light passes it, and the dark patch showed through its own bottom. */
+function contactOf(out: SceneCollector, kind: SymbolKind | null, ctx: ItemContext, footprint: Footprint, at: ReturnType<typeof transform>): void {
+  if (kind === "vase" && vesselInsideOf(ctx)?.glass) return;
+  if (kind === "vase") out.contactUnder(footprint, at, vesselBaseShare(ctx.product, ctx.widthMm, ctx.depthMm, ctx.heightMm), VESSEL_CONTACT_MIN_MM);
+  else out.contactUnder(footprint, at);
+}
+
 /** A design item standing on a banquette: where the plan spreads it along the strip, on its top. */
 function perched(input: SceneInput, out: SceneCollector, p: Placement, elevation: Elevation): void {
   const perch = elevation.perchOf(p);
   if (!perch) return; // its banquette is gone: the plan draws nothing either
   const { product, kind, ctx, footprint } = contextOf(input, p);
   const at = transform(vec3(perch.at.x, perch.at.y, perch.zMm), p.rotation ?? 0, p.mirrored, p.scale);
-  if (casts(kind)) out.contactUnder(footprint, at);
+  if (casts(kind)) contactOf(out, kind, ctx, footprint, at);
   out.item(p.id, tagOf(kind, p, product?.name), itemBody(kind, ctx), at);
 }
 
