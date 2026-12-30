@@ -12,6 +12,10 @@ import { EVENT_READ_TOOLS } from "./tools-events";
 import { EVENT_WRITE_TOOLS } from "./tools-event-write";
 import { AREA_TOOLS } from "./tools-areas";
 import { DESIGN_TOOLS } from "./tools-design";
+import { DRESSING_TOOLS } from "./tools-dressing";
+import { FIXTURE_TOOLS } from "./tools-fixtures";
+import { ITEM_TOOLS } from "./tools-items";
+import { TABLE_TOOLS } from "./tools-tables";
 import { QUOTE_TOOLS } from "./tools-quote";
 import { SEATING_TOOLS } from "./tools-seating";
 
@@ -46,6 +50,14 @@ export const TOOL_SCOPES = {
   move_items: "events:write",
   remove_items: "events:write",
   set_item_measures: "events:write",
+  edit_items: "events:write",
+  edit_tables: "events:write",
+  number_tables: "events:write",
+  group_items: "events:write",
+  turn_items: "events:write",
+  arrange_table: "events:write",
+  apply_table_design: "events:write",
+  arrange_venue_fixtures: "events:write",
   draw_flower_area: "events:write",
   set_flower_area: "events:write",
   undo_last_change: "events:write",
@@ -69,7 +81,7 @@ export const AREA_TOOL_NAMES: ReadonlySet<ToolName> = new Set<ToolName>(["create
 // No cast (PR #91 review): a name in TOOL_SCOPES with no registration fails the build here, instead
 // of `REGISTER[name] is not a function` on every /api/mcp call of that scope. check:mcp-tools also
 // holds the other direction, a registration with no scope.
-const REGISTER = { ...CATALOG_TOOLS, ...EVENT_READ_TOOLS, ...EVENT_WRITE_TOOLS, ...DESIGN_TOOLS, ...AREA_TOOLS, ...QUOTE_TOOLS, ...SEATING_TOOLS } satisfies Record<ToolName, (server: McpServer) => void>;
+const REGISTER = { ...CATALOG_TOOLS, ...EVENT_READ_TOOLS, ...EVENT_WRITE_TOOLS, ...DESIGN_TOOLS, ...TABLE_TOOLS, ...ITEM_TOOLS, ...DRESSING_TOOLS, ...FIXTURE_TOOLS, ...AREA_TOOLS, ...QUOTE_TOOLS, ...SEATING_TOOLS } satisfies Record<ToolName, (server: McpServer) => void>;
 /** Every tool that has a registration, for check:mcp-tools. */
 export const REGISTERED_TOOLS: readonly string[] = Object.keys(REGISTER);
 
@@ -91,7 +103,9 @@ const EVENT_WRITE_LINES = [
   "create_event opens an event as Eve's details form does (look in list_events first; venue and zones by name); update_event changes only what it names; set_setup_day the crew's logistics.",
   "You never confirm, archive or delete an event, send a quote, or see or write ID numbers and billing details: the person does those in Eve.",
   "The drawing: read it first (get_event_design, get_venue). place_items puts items in a zone by layout (grid, row, center) or at points in the zone's frame; dress_tables dresses tables (cloth, centrepiece, chair, place setting, a chandelier over each; many of one small thing per table in a line, in groups or scattered - give it a quantity and a layout); move_items and remove_items by table number or item id; set_item_measures gives a placed item its own height or width x depth (whole cm), as its measures panel in Eve does. Every change keeps the drawing as it was a version back; undo_last_change puts back your last one.",
-  "Stages, rugs, dance floors, curtains, drapes, aisles and composites are drawn by the person in Eve. If the drawing changed meanwhile your change is refused: read it again.",
+  "What stands there is edited in place, never removed and placed again: edit_tables (another table in its place, size, height, seats), number_tables (numbers, reserve, out of the numbering), group_items (tables joined into one, or taken apart), turn_items (facing, mirrored), edit_items (shade, another product, hang height, over which table, the vase, chair rows, front or back).",
+  "One table at a time: dress it, place things with arrange_table, then apply_table_design gives its whole design to other tables or to a rhythm in the room (zigzag, every other). arrange_venue_fixtures moves the venue's own movable fixtures for this event alone.",
+  "Stages, rugs, dance floors, curtains, drapes and aisles are drawn by the person in Eve. If the drawing changed meanwhile your change is refused: read it again.",
   "update_quote_draft fills the quote's draft (people who see money only); the quote's lines come from the drawing, and the person sends it from Eve.",
 ];
 

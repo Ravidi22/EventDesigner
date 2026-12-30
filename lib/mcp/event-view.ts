@@ -12,10 +12,11 @@ import { eventStatus, STATUS_LABEL } from "@/lib/events/types";
 import { peopleOf } from "@/lib/events/people";
 import type { EventPlan } from "@/lib/events/plan";
 import type { ResolvedZone } from "@/lib/venues/zone";
-import type { StructureFeature } from "@/lib/venues/structure";
+import { featureMovable, type StructureFeature } from "@/lib/venues/structure";
+import { arrangedFeature, isFeatureMoved, isFeatureRemoved } from "@/lib/design-document/features";
 import type { PackGroup } from "@/lib/outputs/aggregate";
 import { pointInPolygon } from "@/lib/venues/faces";
-import { reserveLabels } from "@/lib/design-document/groups";
+import { isUnnumbered, reserveLabels, tableNumber } from "@/lib/design-document/groups";
 import { cleanTableHeight } from "@/lib/design-document/placed-size";
 import type { Product } from "@/lib/catalog/types";
 import { areaOutline, areaStemsPerM2, flowerAreaOf } from "@/lib/studio/flower-area";
@@ -148,6 +149,10 @@ export interface ItemNames {
   /** The row of a catalog id, for what is a drawn FLOWER AREA (EVE-211). */
   product?: (variantId: string) => Product | undefined;
   measures?: (p: Placement) => { heightMm?: number; sizeMm?: { widthMm: number; depthMm: number }; uniform?: boolean };
+  /** Where each thing standing on a table is drawn, cm from the table's middle (./tools-dressing.ts). */
+  places?: ReadonlyMap<string, { x: number; y: number }>;
+  /** The vase an arrangement stands in, by name (lib/catalog/vessel.ts). */
+  vaseOf?: (p: Placement) => string | undefined;
 }
 
 /** A copy's own height and width × depth in cm, only where set — a round item's one measurement as its
@@ -200,19 +205,33 @@ export function designView(doc: DesignDocumentContent, plan: Pick<EventPlan, "zo
   };
   // A reserve table (EVE-175) has no number: it is named R (R1, R2… with several), as the plan says.
   const reserve = reserveLabels(doc);
-  const tableNo = new Map<string, number | string | null>(doc.tables.map((t) => [t.id, reserve.get(t.id) ?? (t.unnumbered ? null : t.number)]));
+  // The number the plan SHOWS: a joined table's is its block's (EVE-224), never the one kept under it.
+  const shown = (t: DesignTable) => (isUnnumbered(doc, t) ? null : tableNumber(doc, t));
+  const tableNo = new Map<string, number | string | null>(doc.tables.map((t) => [t.id, reserve.get(t.id) ?? shown(t)]));
   const groupNo = new Map((doc.groups ?? []).map((g) => [g.id, g.number]));
   const onTable = new Map<string, Placement[]>();
   for (const p of doc.placements) if (p.tableId) onTable.set(p.tableId, [...(onTable.get(p.tableId) ?? []), p]);
-  const item = (p: Placement) => ({ id: p.id, name: names.label(p.variantId) ?? "פריט שאינו בקטלוג", quantity: p.quantity, ...ownMeasuresCm(names.measures?.(p)) });
+  const facts = (p: Placement) => {
+    const vase = names.vaseOf?.(p);
+    const at = names.places?.get(p.id);
+    return {
+      ...(p.rotation ? { degrees: Math.round(p.rotation) } : {}),
+      ...(p.hangHeightMm && !p.flowerArea ? { hangCm: cm(p.hangHeightMm) } : {}),
+      ...(vase ? { vase } : {}),
+      ...(p.notSeating ? { countsAsSeats: false } : {}),
+      ...(p.compositeId && doc.composites?.some((c) => c.id === p.compositeId) ? { composite: p.compositeId } : {}),
+      ...(at ? { fromMiddleCm: at } : {}),
+    };
+  };
+  const item = (p: Placement) => ({ id: p.id, name: names.label(p.variantId) ?? "פריט שאינו בקטלוג", quantity: p.quantity, ...ownMeasuresCm(names.measures?.(p)), ...facts(p) });
 
   const tables = [...doc.tables]
-    .sort((a, b) => a.number - b.number)
+    .sort((a, b) => (shown(a) ?? a.number) - (shown(b) ?? b.number))
     .map((t) => {
       const chair = names.chairOf(t);
       return {
         id: t.id,
-        number: t.unnumbered ? null : t.number,
+        number: shown(t),
         ...(reserve.has(t.id) ? { reserve: reserve.get(t.id) } : {}),
         ...(t.variantId && names.label(t.variantId) ? { row: names.label(t.variantId) } : {}),
         shape: t.type,
@@ -227,7 +246,9 @@ export function designView(doc: DesignDocumentContent, plan: Pick<EventPlan, "zo
         ...(t.seated !== undefined ? { seated: t.seated } : {}),
         ...(chair && names.label(chair) ? { chair: names.label(chair) } : {}),
         ...(t.setting ? { placeSetting: t.setting.fromId ? (names.label(t.setting.fromId) ?? "סט כלי שולחן") : "סט כלי שולחן", settingPieces: t.setting.pieces.length } : {}),
-        ...(t.groupId ? { block: groupNo.get(t.groupId) ?? true } : {}),
+        ...(t.groupId ? { block: groupNo.get(t.groupId) ?? true, blockId: t.groupId } : {}),
+        ...(t.compositeId && doc.composites?.some((c) => c.id === t.compositeId) ? { composite: t.compositeId } : {}),
+        ...(t.rotation ? { degrees: Math.round(t.rotation) } : {}),
         ...(t.locked ? { locked: true } : {}),
         ...at(t.position),
         items: (onTable.get(t.id) ?? []).map(item),
@@ -246,6 +267,7 @@ export function designView(doc: DesignDocumentContent, plan: Pick<EventPlan, "zo
     category: names.category(p.variantId) ?? "",
     layer: p.layer,
     ...(p.over && tableNo.get(p.over) !== undefined ? { overTable: tableNo.get(p.over) } : {}),
+    ...(p.groupId ? { blockId: p.groupId } : {}),
     ...(p.rows ? { chairRows: { rows: p.rows.rows, perRow: p.rows.perRow } } : {}),
     ...(p.stage ? { stage: true } : {}),
     ...(p.perch ? { onBanquette: true } : {}),
@@ -291,6 +313,37 @@ const FEATURE_WORD: Partial<Record<StructureFeature["kind"], string>> = {
 };
 
 const MAX_FEATURES = 150;
+const MAX_FIXTURES = 80;
+
+/** Pinned to its wall or edge: an event may take it down, never move it. */
+export const staysPut = (f: Pick<StructureFeature, "kind">): boolean => f.kind === "curtain" || f.kind === "led";
+
+/** The venue's own fixtures an event may arrange (featureMovable), as THIS event has them. */
+export function fixtureViews(doc: DesignDocumentContent, plan: Pick<EventPlan, "all" | "structure" | "mmPerUnit">) {
+  const boxes = zoneBoxes(plan.all, plan.mmPerUnit);
+  return plan.structure.features
+    .filter((f) => f.kind !== "table" && featureMovable(f))
+    .slice(0, MAX_FIXTURES)
+    .map((f) => {
+      const here = arrangedFeature(doc, f);
+      const mm = { x: here.x * plan.mmPerUnit, y: here.y * plan.mmPerUnit };
+      const z = zoneAt(mm, boxes, []);
+      return {
+        fixtureId: f.id,
+        kind: FEATURE_WORD[f.kind] ?? f.kind,
+        ...(f.label ? { label: f.label } : {}),
+        sizeCm: { width: cm(f.widthMm), depth: cm(f.depthMm) },
+        ...(isFeatureRemoved(doc, f)
+          ? { inRoom: false }
+          : {
+              ...(z ? { zone: z.name, atCm: { x: Math.round((mm.x - z.minX) / 10), y: Math.round((mm.y - z.minY) / 10) } } : {}),
+              ...(here.rotationDeg ? { degrees: Math.round(here.rotationDeg) } : {}),
+              ...(isFeatureMoved(doc, f.id) ? { movedForThisEvent: true } : {}),
+              ...(staysPut(f) ? { staysPut: true } : {}),
+            }),
+      };
+    });
+}
 
 export function venueView(venue: { id: string; name: string; owned?: boolean; ownerName?: string }, plan: Pick<EventPlan, "all" | "structure" | "mmPerUnit">) {
   const boxes = zoneBoxes(plan.all, plan.mmPerUnit);
