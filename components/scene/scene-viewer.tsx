@@ -509,7 +509,8 @@ function PerfProbe({ target, stats }: { target: RefObject<HTMLElement | null>; s
  *  PRIMARY pointer is coarse (a phone, a tablet — a touch-screen laptop used with a mouse keeps the
  *  mouse's; `DeviceProfile.touch` also counts any touch point, which is right for the GPU tier and wrong
  *  for this): at the TOP, since the client's bar fills a phone's foot, and faded out at the first touch
- *  of the room — on a phone the room needs every pixel. A mouse's at the bottom end, as it was. */
+ *  of the room — on a phone the room needs every pixel. A mouse's is at the top too, and stays: at the
+ *  foot, the viewpoints' bar (scene-bar.tsx) grew over it once a room had a handful of them. */
 function CameraHint() {
   const [finger] = useState(() => window.matchMedia?.("(pointer: coarse)")?.matches === true);
   const [used, setUsed] = useState(false);
@@ -523,7 +524,7 @@ function CameraHint() {
   }, [finger]);
   if (!finger) {
     return (
-      <div dir="rtl" className="pointer-events-none absolute bottom-3 end-3 rounded-pill bg-surface/85 px-3 py-1 text-[11px] text-muted shadow-lifted">
+      <div dir="rtl" className="pointer-events-none absolute end-3 top-3 max-w-[calc(100%-1.5rem)] rounded-pill bg-surface/85 px-3 py-1 text-[11px] text-muted shadow-lifted">
         גרירה: סיבוב · לחצן ימני: הזזה · גלגלת: זום לנקודה · לחיצה כפולה: מיקוד · <span dir="ltr">W A S D</span>: תנועה
       </div>
     );
@@ -595,6 +596,7 @@ export default function SceneViewer({
   const relightRef = useRef<((camera: Camera, opts?: AssignOpts) => void) | null>(null);
   const rigRef = useRef<RigLock | null>(null);
   const roofs = useMemo(() => roofsOf(scene), [scene]);
+  const room = useMemo<RoomFrame>(() => ({ ...scene.bounds, walls: scene.walls }), [scene]);
   const emitters = useMemo(() => scene.nodes.filter((n): n is EmitterNode => n.kind === "emitter"), [scene]);
   if (!webgl) return <NoWebGL className={className} onRetry={retry} />;
   return (
@@ -650,6 +652,7 @@ export default function SceneViewer({
             hidden={hidden}
             keysOnlyWhileOver={compact}
             bounds={scene.bounds}
+            room={room}
             roofedMm={scene.roofedMm}
             viewpoints={viewpoints}
             zones={zones}
@@ -668,7 +671,7 @@ export default function SceneViewer({
           {perf && <PerfProbe target={readout} stats={scene.stats} />}
           {onPick && <Picker onPick={onPick} onOpen={onOpen} />}
           {onPick && <OutlineWarmup colour={accent} />}
-          {onHandle && <Grab onHandle={onHandle} lodRef={lodRef} relightRef={relightRef} rigRef={rigRef} lodScale={profile.lodScale} areaScale={profile.areaScale} room={scene.bounds} busy={exporting} />}
+          {onHandle && <Grab onHandle={onHandle} lodRef={lodRef} relightRef={relightRef} rigRef={rigRef} lodScale={profile.lodScale} areaScale={profile.areaScale} room={room} busy={exporting} />}
           <FrameGate scene={scene} hidden={hidden} onWarm={setWarm} />
         </Canvas>
       </CanvasBoundary>

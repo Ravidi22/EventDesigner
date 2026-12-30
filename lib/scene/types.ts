@@ -621,6 +621,13 @@ export const DOOR_LEAF_MM = 40;
 export const GROUND_MARGIN_MM = 20000;
 export const WATER_DEPTH_MM = 300;
 
+/** One straight stretch of a wall on the plan and how high it stands (./sight-walls.ts). */
+export interface SightWall {
+  a: Point;
+  b: Point;
+  topMm: number;
+}
+
 export interface Scene {
   nodes: SceneNode[];
   /** The plan's frame (EventPlan.bounds), for the ground, the sky and the default camera. */
@@ -628,6 +635,9 @@ export interface Scene {
   /** The tallest roofed zone's ceiling, or null when nothing on the plan has a ceiling — what a
    *  chandelier's chain reaches for and the author camera's upper clamp. */
   roofedMm: number | null;
+  /** The venue's walls, which an upright canvas's eye never steps back through (camera-rules.ts
+   *  uprightEye). Absent = a scene with no venue (a product's preview). */
+  walls?: SightWall[];
   stats: { bodies: number; instances: number; emitters: number };
 }
 

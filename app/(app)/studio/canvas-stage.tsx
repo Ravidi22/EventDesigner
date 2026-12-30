@@ -1780,6 +1780,10 @@ export function CanvasStage({
   // and the chairs that go round the outside of the lot — round the members' REAL shapes where they
   // stand (lib/design-document/block.ts), the seams between them left empty, their blocked sides
   // kept, the whole ring turning with the block.
+  /** What a table standing alone writes on itself: a reserve table's name, its number, or nothing. */
+  const numberOf = (t: DesignTable) => reserveOf.get(t.id) ?? (!t.unnumbered && t.number > 0 ? t.number : null);
+  /** Something is drawn standing on this table, so its label goes over the dressing. */
+  const isDressed = (tableId: string) => layerVisible.table && (sorted.chipsByTable.get(tableId)?.length ?? 0) > 0;
   const tableGroups = useMemo(() => {
     return (doc.groups ?? [])
       .map((g) => {
@@ -3001,8 +3005,9 @@ export function CanvasStage({
                     onOpen={focusTable}
                     // A grouped table draws neither a number nor a count of its own — its block draws
                     // the one of each they share. A reserve table draws its R where the number goes.
-                    number={showTableNumbers && !t.groupId ? (reserveOf.get(t.id) ?? (!t.unnumbered && t.number > 0 ? t.number : null)) : null}
+                    number={showTableNumbers && !t.groupId ? numberOf(t) : null}
                     showSeats={showTableNumbers && !t.groupId}
+                    labelAbove={isDressed(t.id)}
                   />
                   {groupCloth && lastOfGroup.get(t.groupId!) === t.id && (
                     <g className="pointer-events-none">
@@ -3099,27 +3104,10 @@ export function CanvasStage({
           )}
 
           {/* The group, drawn once over its members: the outline that says where the one larger
-              table ends, while it is selected, and — in the passes that write numbers — its ONE label.
-              (The block's CHAIRS are drawn in the stack, under its first table.) */}
+              table ends, while it is selected. (Its CHAIRS are drawn in the stack, under its first
+              table; its ONE label below, over the dressing.) */}
           {layerVisible.tables && tableGroups.map((g) => (
             <g key={`group-${g.id}`} className="pointer-events-none" {...layerAttrs("tables")}>
-              {/* The block's ONE number over its ONE occupancy — what its tables hold between them
-                  (groupSeated): nobody seated at a block of four thinks of themselves as being at the
-                  second table of it. Haloed, because the middle of a block is exactly where two of its
-                  tables meet and a seam would run through the digits. */}
-              {showTableNumbers && (
-                <TableLabel
-                  x={g.label.x}
-                  y={g.label.y}
-                  number={g.reserve ?? (g.number !== null && g.number > 0 ? g.number : null)}
-                  seated={g.seated}
-                  seats={g.seats}
-                  shortSideMm={Math.min(g.widthMm, g.depthMm, g.shortMm)}
-                  ctx={ctx}
-                  ink={g.selected ? "var(--color-accent)" : "var(--color-muted)"}
-                  halo
-                />
-              )}
               {/* Only while the block is selected. At rest a block of tables reads as the one table it
                   is — a dashed box round it all evening ran straight through its own chairs. */}
               {g.selected && (
@@ -3193,6 +3181,35 @@ export function CanvasStage({
                 />
               ))}
           </g>
+
+          {/* The labels that stand over the dressing. A lone table's only when something is on it (an
+              empty table writes its own, in TableNode); a block's always: its ONE number over its ONE
+              occupancy — what its tables hold between them (groupSeated): nobody seated at a block of
+              four thinks of themselves as being at the second table of it. Haloed, because the middle of
+              a block is exactly where two of its tables meet and a seam would run through the digits. */}
+          {layerVisible.tables && showTableNumbers && (
+            <g className="pointer-events-none" {...layerAttrs("tables")}>
+              {doc.tables.map((t) =>
+                !t.groupId && isDressed(t.id) ? (
+                  <DressedLabel key={t.id} table={t} number={numberOf(t)} selected={isSel("table", t.id)} onItem={sorted.coverByTable.has(t.id) || utilOf(t) > 1} ctx={ctx} />
+                ) : null,
+              )}
+              {tableGroups.map((g) => (
+                <TableLabel
+                  key={g.id}
+                  x={g.label.x}
+                  y={g.label.y}
+                  number={g.reserve ?? (g.number !== null && g.number > 0 ? g.number : null)}
+                  seated={g.seated}
+                  seats={g.seats}
+                  shortSideMm={Math.min(g.widthMm, g.depthMm, g.shortMm)}
+                  ctx={ctx}
+                  ink={g.selected ? "var(--color-accent)" : g.tables.some((t) => isDressed(t.id)) ? "var(--color-ink)" : "var(--color-muted)"}
+                  halo
+                />
+              ))}
+            </g>
+          )}
 
           {dressingTable && (
             <DressingOverlay
@@ -4965,6 +4982,49 @@ function draggable(at: Point, ctx: CanvasLayerContext, h: DragProps) {
   };
 }
 
+/** A table's own look: its row's, under what the inspector set on it. */
+const tableStyle = (table: DesignTable) =>
+  resolveStyle(productStyle(table.variantId ? resolve(table.variantId)?.product : undefined, table.style), "screen", {
+    fill: "var(--color-surface)",
+    stroke: "var(--color-ink)",
+    strokeWidth: 2.5,
+  });
+/** Painted by its row or by hand, rather than in the plan's own surface. */
+const hasOwnFill = (style: ReturnType<typeof tableStyle>) => !style.fill.startsWith("var(") && style.fillOpacity > 0.5;
+
+/** The label of a table with something standing on it, drawn OVER the dressing: under it, a candlestick
+ *  or a bowl of flowers in the middle of the table hid the number the crew and the client look for.
+ *  Haloed and in the full ink, since what is behind it can be any colour. Never takes the pointer: a
+ *  press on it is a press on the item or the table below. */
+const DressedLabel = memo(function DressedLabel({
+  table,
+  number,
+  selected,
+  onItem,
+  ctx,
+}: {
+  table: DesignTable;
+  number: number | string | null;
+  selected: boolean;
+  /** The table wears a cloth or a warning, which keep their day colours at night (`.on-item`). */
+  onItem: boolean;
+  ctx: CanvasLayerContext;
+}) {
+  const footprint = tableFootprint(table);
+  const at = labelAnchor(footprint);
+  const box = footprintBounds(footprint);
+  const upright = uprightTransform(table.rotation, table.mirrored);
+  return (
+    <g
+      transform={`translate(${table.position.x} ${table.position.y})${table.rotation ? ` rotate(${table.rotation})` : ""}${table.mirrored ? ` ${MIRROR_TRANSFORM}` : ""} translate(${at.x} ${at.y})${upright ? ` ${upright}` : ""}`}
+      className={"pointer-events-none" + (onItem || hasOwnFill(tableStyle(table)) ? " on-item" : "")}
+      aria-hidden
+    >
+      <TableLabel x={0} y={0} number={number} seated={table.seated ?? 0} seats={table.seats ?? 0} shortSideMm={Math.min(box.w, box.h)} ctx={ctx} ink={selected ? "var(--color-accent)" : "var(--color-ink)"} halo />
+    </g>
+  );
+});
+
 // MEMOISED, like every node on the plan: its props are the table object (a new one only when THIS
 // table changed), plain values, and handlers with one identity for the table's lifetime (nodeProps,
 // `stable`) — so a frame of a drag re-renders the table being dragged and no other.
@@ -4978,6 +5038,7 @@ const TableNode = memo(function TableNode({
   onOpen,
   number = null,
   showSeats = false,
+  labelAbove = false,
   blockCloth = false,
 }: {
   table: DesignTable;
@@ -5000,6 +5061,8 @@ const TableNode = memo(function TableNode({
    *  one, which have the count without the number. The same passes as the number; a block's member
    *  leaves it to the block. */
   showSeats?: boolean;
+  /** Something stands on this table: its label is drawn over that (DressedLabel), not here. */
+  labelAbove?: boolean;
 }) {
   const overflow = util > 1;
   // The cover's top colour, and its קונטור as the hem when it looks different (EVE-130).
@@ -5009,11 +5072,7 @@ const TableNode = memo(function TableNode({
   // set in the inspector — overrides it key by key (productStyle); selection and the overflow
   // warning are functional states that must stay legible regardless, so they still override
   // stroke/fill on top of that (mirrors the hall editor's fixtures, whose selection works the same way).
-  const style = resolveStyle(productStyle(table.variantId ? resolve(table.variantId)?.product : undefined, table.style), "screen", {
-    fill: "var(--color-surface)",
-    stroke: "var(--color-ink)",
-    strokeWidth: 2.5,
-  });
+  const style = tableStyle(table);
   const shape = {
     // A dressed table shows its cloth. The overflow warning still wins over it: that one is a
     // problem to notice, not a colour choice, and it has to stay legible whatever is on the table.
@@ -5031,12 +5090,12 @@ const TableNode = memo(function TableNode({
   const seats = table.seats ?? 0;
   // A label when there is a number to write, or a seat count the pass shows (a head table and an
   // unnumbered one have the count without the number).
-  const labelled = number !== null || (showSeats && seats > 0);
+  const labelled = !labelAbove && (number !== null || (showSeats && seats > 0));
   const labelAt = labelled ? labelAnchor(footprint) : { x: 0, y: 0 };
   const upright = uprightTransform(table.rotation, table.mirrored);
   const darkCloth = !!clothColour && isDark(clothColour);
   // A bare table painted by its row or by hand keeps its colour at night, as a cloth does (`.on-item`).
-  const ownFill = !style.fill.startsWith("var(") && style.fillOpacity > 0.5;
+  const ownFill = hasOwnFill(style);
   const tableProduct = table.variantId ? resolve(table.variantId)?.product : undefined;
   // What it is made of (its row's material too — lib/catalog/material-look.ts). Under a cloth, or on an
   // overflow warning, the top is not seen: no look is asked for, so none can paint over either.

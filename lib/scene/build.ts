@@ -57,6 +57,7 @@ import { curtainTieOf, hemMm } from "@/lib/studio/curtain-tie";
 import { ceilingDrapeBody, sailBody } from "./overhead";
 import { clothView, starStands } from "@/lib/studio/ceiling-cloth";
 import { chairSpecOf, itemContextOf, tableNodes, topsOf } from "./tables";
+import { sightWalls } from "./sight-walls";
 import { stageNodes, venueStageNodes, type StageOpts } from "./stage";
 import { type Scene, type SceneInput, WALL_THICK_MM, transform, vec3 } from "./types";
 import type { StagePlacement } from "@/lib/design-document/stage";
@@ -122,7 +123,7 @@ export function buildScene(input: SceneInput): Scene {
       else floorPlacement(input, out, p, elevation, roofOf(p.position));
     });
   }
-  return { nodes: out.nodes(), bounds: input.plan.bounds, roofedMm, stats: out.stats() };
+  return { nodes: out.nodes(), bounds: input.plan.bounds, roofedMm, walls: sightWalls(input.structure, input.plan.all), stats: out.stats() };
 }
 
 /** The scene's drawn FLOWER AREAS (EVE-211), each with its share of what they may draw together. */

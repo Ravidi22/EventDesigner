@@ -61,7 +61,7 @@ Shader compiles, not frames, are what make it slow. Reasons, history, how it bre
   - Contact shadows come from the BUILDER (`lib/scene/contact.ts`, `check:scene-contact`): one soft `plane` under each standing thing, instanced by size. Never under what `casts` refuses, a rug, a place setting, a wall, or a footprint under `CONTACT_MIN_MM` both ways.
   - The viewer draws `MaterialKind "contact"` as ONE unlit `MeshBasicMaterial`; its strength is a MOOD UNIFORM (`CONTACT_BY_MOOD`) — a mood change recompiles nothing. `userData.noPick`.
   - Rounded edges are a PART field (`bevelMm` on `box`/`extrude`): outline and height stay exact (`bevelFor`), never with holes; in the geometry signature. `DEFAULT_FOV_DEG` is 45; a saved viewpoint keeps its own `fovDeg`.
-  - An upright canvas steps back, not stretches: `fitFov` stops at `FIT_FOV_MAX_DEG` 75, then `uprightEye` moves the export's eye and the client's LANDING (`stepBackUpright`), never the designer's or mid-orbit.
+  - An upright canvas steps back: past `FIT_FOV_MAX_DEG` 75 `uprightEye` moves the export's eye and the client's LANDING (`stepBackUpright`), never through a wall (`Scene.walls`), never the designer's or mid-orbit.
 - **Indoor light, round 2 of the 3D realism plan (2026-12-10, EVE-109–111; DECIDEs 3a, 4a).**
   - ONE rig per mood (`components/scene/light-rig.ts`, pure, `check:scene-viewer`): a sun outdoors and a house light under a roof, the same directional light (3a). `blendRig(rig, t)` is the whole difference — uniforms only, the light count never changes.
   - The CAMERA chooses (4a): `indoorTarget` is 1 when the eye is under a ceiling, or above every ceiling looking down onto a roofed floor; the rig fades over `INDOOR_FADE_S` 0.5 s in `useFrame`, dt clamped.
