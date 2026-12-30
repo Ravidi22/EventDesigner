@@ -270,6 +270,14 @@ Ravid: Gemini worked, ChatGPT hit a snag, and "the MCP has too little informatio
 
 **No action, no migration.** The tool is a registry entry over plain lib/ functions, not a `"use server"` export, so there is no isolation case; the document is jsonb. `check:mcp-tools` holds the view (own measures only, a round one by its diameter, on a table too), the scope and `planMeasures` (the same id twice, an unknown id, a measure the item does not take, all or none, locked skipped, `null` back to the catalog's, a round item's diameter, a depth left out); `check:placed-size` holds `ownMeasureActions` (the fold in the same batch, a resizable row's step, nothing for a copy that takes neither).
 
+## **Every action has a row in lib/mcp/coverage.ts (EVE-211, `check:mcp-coverage`):**
+
+2026-12-30. Ravid asked that new actions reach the AI apps. Nothing noticed when one did not, so the list is now part of the build: an action of the drawing (`Action["type"]`) or a server action with no row fails CI.
+
+- **A row is one of three.** `{ tools }` (with `via`, the plain function or equal action the tool uses), `{ why, note }` from a closed list of reasons, or `{ gap }` with the Jira key of the round that builds it. A tool that reaches only part of an action says so in `missing`, which counts as a gap: `create_products` makes an arrangement and refuses its flowers.
+- **A `tools` row is proved from code.** The check reads lib/mcp's syntax tree: a drawing action counts where a `{ type: "x" }` is built, a server action where it is imported from its own module and used. A comment, a tool's description or an unused import proves nothing, and `lib/billing`'s `fetchDocument` is not taken for `lib/studio`'s. It does not prove that the named tool is the one that calls it.
+- **`GAP_MAX` is the count of gaps.** Lower it when one closes. The check only says so when it is too high; it fails when it is too low.
+
 ## The guests' own permission (EVE-213, 2026-12-30)
 
 `guests:read` (`get_seating`) and `guests:write` (`import_guests`, `seat_guests`, `update_guest`), studios only. The tools and their rules are in `docs/decisions/seating.md`.

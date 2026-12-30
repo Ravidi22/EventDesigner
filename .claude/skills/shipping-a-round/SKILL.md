@@ -12,7 +12,7 @@ Master (`Ravidi22/EventDesigner`) is protected: a pull request and five green ch
 1. Work on a branch, `feat/<yyyy-mm-dd>-<topic>` (or `fix/…`, `chore/…`). For parallel work, use a worktree under `.claude/worktrees/<topic>`. A worktree has no `.env.local`: copy it in for a run, then delete it.
 2. Commit at the end of each round (one round = one commit or a few), with messages that say what changed and why.
 3. Run locally: `npm run typecheck`, `npm run lint`, `npm run checks` (or `npm run checks <part-of-a-name>`), plus every `check:*` and `db:verify:*` the change touches. `db:verify:*` scripts refuse a non-local database — use the `local-postgres` skill.
-4. A new server action needs a case in `lib/db/isolation/cases/`. A new table needs its entry in `lib/account/tables.ts`. A new client-facing folder goes on `CLIENT_FACING` in `lib/suppliers/cost-boundary.ts`.
+4. A new server action needs a case in `lib/db/isolation/cases/` and a row in `lib/mcp/coverage.ts` (so does a new drawing action): the MCP tool that does it, why it is not for an AI, or a gap with a Jira key. A new table needs its entry in `lib/account/tables.ts`. A new client-facing folder goes on `CLIENT_FACING` in `lib/suppliers/cost-boundary.ts`.
 5. UI changes: look at them headless (the `headless-browser-check` skill) and say which screens you saw.
 6. Ask before pushing — pushing and opening a PR are outward-facing.
 
