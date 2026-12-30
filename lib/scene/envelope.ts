@@ -901,6 +901,7 @@ function featureBodies(structure: VenueStructure, wells: readonly Well[], out: S
       case "seating":
         seatingBodies(f, out, floorOf);
         break;
+      case "clear": // an area kept clear of tables is a mark on the plan, not a thing in the room
       case "curtain": // built with the sketch's drapes (./build.ts venueCurtain)
       case "stage": // TODO(B1): featureStage → the stage builder (decks, flights, ramps, skirt)
       case "stairs": // TODO(B2): lib/venues/climb.ts flights as tread boxes

@@ -30,7 +30,7 @@ import {
   Waves,
   type LucideIcon,
 } from "lucide-react";
-import { Monitor, Zap } from "lucide-react";
+import { Ban, Monitor, Zap } from "lucide-react";
 // A pergola's posts and slats (lib/venues/pergola.ts) — the catalog's own icon for its pergolas.
 import { Columns3 } from "lucide-react";
 // A catalog item put down in the venue (lib/venues/item.ts).
@@ -105,6 +105,7 @@ export const FEATURE_ICON: Record<FeatureKind, LucideIcon> = {
   pergola: Columns3,
   item: Package,
   table: Table2,
+  clear: Ban,
 };
 
 /** The icon an add-element entry wears, keyed by its feature kind — or by "entrance" for the one

@@ -1,6 +1,8 @@
 "use client";
 
+import { CLEAR_REASON_LABEL, CLEAR_REASONS, type ClearArea, type ClearReason } from "@/lib/venues/clear-area";
 import { useId, useRef, useState } from "react";
+import { IconButton } from "@/components/icon-button";
 import { Camera, ImageOff, Trash2 } from "lucide-react";
 import type { NumberingCorner, NumberingOptions } from "@/lib/design-document/groups";
 import type { SketchTemplateSummary } from "@/lib/studio/sketches";
@@ -277,6 +279,38 @@ export function RemovedFeaturesList({ features, onRestore }: { features: { id: s
         </Button>
       )}
       <Note>הוסרו מהסקיצה של האירוע הזה בלבד - בתוכנית המתחם ובאירועים האחרים הם במקומם.</Note>
+    </>
+  );
+}
+
+/** "שטחים בלי שולחנות": this event's own areas (DesignDocumentContent.clearAreas) with their reasons, the
+ *  venue's by name, and the pen for another one. */
+export function ClearAreasList({ areas, venue, drawing, onDraw, onReason, onRemove }: { areas: ClearArea[]; venue: string[]; drawing: boolean; onDraw: () => void; onReason: (id: string, reason: ClearReason) => void; onRemove: (id: string) => void }) {
+  return (
+    <>
+      {areas.length > 0 && (
+        <ul className="mb-3 space-y-2">
+          {areas.map((a) => (
+            <li key={a.id} className="flex items-center gap-2">
+              <Select
+                value={a.reason}
+                options={CLEAR_REASONS.map((r) => ({ value: r, label: CLEAR_REASON_LABEL[r] }))}
+                onChange={(v) => onReason(a.id, v as ClearReason)}
+                aria-label="למה בלי שולחנות"
+                className="min-w-0 flex-1"
+              />
+              <IconButton label={`מחיקת השטח: ${CLEAR_REASON_LABEL[a.reason]}`} onClick={() => onRemove(a.id)}>
+                <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+              </IconButton>
+            </li>
+          ))}
+        </ul>
+      )}
+      {venue.length > 0 && <Note>מהמתחם: {venue.join(", ")}.</Note>}
+      <Button size="sm" variant="outline" className="mt-2 w-full" onClick={onDraw} aria-pressed={drawing}>
+        {drawing ? "ביטול הסימון" : "סימון שטח על התוכנית"}
+      </Button>
+      <Note>שולחן שעומד בשטח כזה מקבל אזהרה, ותבניות ישיבה לא מניחות בו שולחנות. השטח לא מופיע בתלת־ממד, בהצעה או בליקוט.</Note>
     </>
   );
 }

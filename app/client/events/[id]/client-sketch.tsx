@@ -14,6 +14,7 @@
 //   edit — a draft: the client's copy, autosaved (one write in the air, the newest queued — the
 //          studio's flush(), smaller), with the delta drawn over it and the list of changes;
 //   sent — waiting for the designer: the client's copy, read-only, and "משיכת ההצעה".
+import { keepOutBreaches, keepOutWords, meantAreas } from "@/lib/studio/keep-out";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Armchair, ArrowRight, Eye, EyeOff, Plus, Redo2, RotateCcw, Send, Shapes, Table2, Trash2, Undo2 } from "lucide-react";
 import { CanvasStage, type SelectionRef } from "@/app/(app)/studio/canvas-stage";
@@ -221,6 +222,8 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
   const reserve = reserveLine(count);
   const tables = doc.tables.length - reserveLabels(doc).size;
   const twice = useMemo(() => duplicateNumbers(doc), [doc]);
+  /** The tables standing in floor meant to stay free, as the studio is told (lib/studio/keep-out.ts). */
+  const keptFree = useMemo(() => keepOutBreaches(meantAreas(arrangedStructure(plan.structure, doc), doc), doc), [plan.structure, doc]);
 
   // ── selection ───────────────────────────────────────────────────────────────────────────────
   /** May they take hold of this one? */
@@ -610,6 +613,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
             <TableBar
               doc={doc}
               table={sole ?? selectedTables[0]}
+              keptFree={keptFree.filter((b) => b.tableIds.includes((sole ?? selectedTables[0]).id)).map((b) => b.label)}
               listed={people ? (people.byUnit.get(sole?.id ?? "") ?? 0) : null}
               block={block}
               editing={editing}
@@ -855,6 +859,7 @@ function TableBar({
   editing,
   tableTypes,
   duplicateNumber,
+  keptFree,
   act,
   batch,
   priceOf,
@@ -874,6 +879,8 @@ function TableBar({
   editing: boolean;
   tableTypes: Product[];
   duplicateNumber: boolean;
+  /** The areas meant to stay free of tables that it reaches into, by name. */
+  keptFree: string[];
   act: (a: Action) => void;
   batch: (a: Action[]) => void;
   priceOf: (pick: Pick) => string | null;
@@ -899,6 +906,7 @@ function TableBar({
   }
   return (
     <Bar icon={Table2} title={label} facts={facts} onClose={onClose}>
+      {keptFree.length > 0 && <span className="text-xs font-semibold text-warn-ink">{keepOutWords(keptFree.join(", "))}</span>}
       {!block && <Rotation value={table.rotation} onChange={(deg) => act({ type: "rotateTable", id: table.id, rotation: deg })} />}
       {/* A table out of the numbering (a reserve table too, named R in the title) has no number to
           change — the one it keeps underneath is shown nowhere. */}

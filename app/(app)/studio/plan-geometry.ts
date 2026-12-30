@@ -17,7 +17,7 @@ import { clothPolygons, clothView, isCeilingClothCategory } from "@/lib/studio/c
 import { footprintBounds, resolveFootprint } from "@/lib/studio/footprint";
 import { rugPolygon, rugShapeOf } from "@/lib/studio/rug-shape";
 import { carpetPolygon, carpetShape } from "@/lib/studio/cover";
-import { featureFootprint, type StructureFeature, type VenueStructure } from "@/lib/venues/structure";
+import { featureFootprint, isGroundFeature, type StructureFeature, type VenueStructure } from "@/lib/venues/structure";
 import { obstacleFootprint } from "@/lib/venues/rim";
 import { isLedStrip } from "@/lib/venues/led";
 import { isPergolaRow, pergolaGeometry, pergolaOf, pergolaOfProduct, pergolaPostsInRoom } from "@/lib/venues/pergola";
@@ -291,7 +291,7 @@ export function clearanceSubjects(
   // Nor the venue's LED strip, for the same reason as a hired one.
   // A venue's pergola, as a hired one: its posts alone.
   // Nor a catalog item the venue hangs (lib/venues/item.ts — its chandelier): it is overhead.
-  if (visible.floor) for (const f of structure.features) if (f.kind !== "surface" && f.kind !== "curtain" && f.kind !== "pergola" && f.kind !== "led" && !(f.kind === "item" && f.item?.layer === "ceiling")) add({ kind: "feature", id: f.id });
+  if (visible.floor) for (const f of structure.features) if (!isGroundFeature(f) && f.kind !== "curtain" && f.kind !== "pergola" && f.kind !== "led" && !(f.kind === "item" && f.item?.layer === "ceiling")) add({ kind: "feature", id: f.id });
   if (visible.floor)
     for (const f of structure.features) {
       if (f.kind !== "pergola") continue;

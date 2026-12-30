@@ -129,6 +129,8 @@ export const REDUCER_COVERAGE: Record<Action["type"], Coverage> = {
   setPlacementTie: why("hand", CURTAIN),
 
   // The venue's fixtures, moved for this event alone.
+  setClearArea: tools(["place_items"]),
+  removeClearArea: tools(["remove_items"]),
   arrangeFeature: gap("Where this event stands one of the venue's movable fixtures."),
   arrangeFeatures: gap("The same for several fixtures."),
   removeFeatures: gap("A movable fixture taken out for this event."),

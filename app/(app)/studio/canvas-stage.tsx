@@ -40,7 +40,7 @@ import { RugPrintImage } from "@/components/rug-print-image";
 import { carpetFootprint, carpetPathD, carpetShape } from "@/lib/studio/cover";
 import { FLOOR_COVER, mayOverlap, nudgeApart, overlappingAtStart, pushApart, wallSolids, type SolidBox } from "@/lib/studio/collide";
 import { ringInRoom, seatRing } from "@/lib/studio/seat-ring";
-import { featureFootprint, featureMovable, type VenueStructure } from "@/lib/venues/structure";
+import { featureFootprint, featureMovable, isGroundFeature, type VenueStructure } from "@/lib/venues/structure";
 import { resolveFootprint, resolveContent, footprintBounds, catalogBox, clampSize, resizeAxes, type Footprint } from "@/lib/studio/footprint";
 import type { EdgeCurve, Point } from "@/lib/studio/hall";
 import type { EventPlan } from "@/lib/events/plan";
@@ -77,6 +77,7 @@ import { climbRise } from "@/lib/studio/climb-item";
 import { labelAnchor } from "@/lib/studio/label-anchor";
 import { PlanCanvas, RotateHandle, rotateKnobPoint, type CanvasFocus, type CanvasLayerContext, type ContextMenuItem, type MarqueeMode, type MeasureTarget } from "@/components/plan-canvas";
 import { IconButton } from "@/components/icon-button";
+import { ClearAreaMark } from "@/components/clear-area-mark";
 import { ShieldAlert } from "lucide-react";
 import { lengthSnapper, type LengthSnap, type MissingPiece } from "@/lib/studio/stage-fill";
 import { clipToWalls, crossesWalls, wallAt, wallPolylines } from "@/lib/studio/wall-clip";
@@ -133,11 +134,12 @@ import { namedRoomTargets } from "@/lib/venues/join-targets";
 import { ShowJoin } from "@/components/join-marker";
 
 /** What the area pen draws, as its messages name it. */
-export type AreaSubject = "stage" | "rug" | "area";
+export type AreaSubject = "stage" | "rug" | "area" | "clear";
 const AREA_WORDS: Record<AreaSubject, { the: string; she: string; around: string }> = {
   stage: { the: "הבמה", she: "ת", around: "לבמה" },
   rug: { the: "השטיח", she: "", around: "לשטיח" },
   area: { the: "אזור הפרחים", she: "", around: "לאזור הפרחים" },
+  clear: { the: "השטח", she: "", around: "לשטח" },
 };
 const AREA_TOO_SMALL = `האזור קטן מדי לפרחים: צריך לפחות ${AREA_MIN_WORDS}.`;
 const AREA_TOO_BIG = `האזור גדול מדי: אזור פרחים אחד הוא עד ${AREA_MAX_WORDS} לכל כיוון, ועד ${AREA_MAX_POINTS} פינות.`;
@@ -1030,7 +1032,7 @@ export function CanvasStage({
         for (const f of structure.features) {
           // The ground is not furniture: a band drawn round three tables on a lawn must not take
           // the whole lawn along with them, and a table dragged across it is not "near" its edge.
-          if (f.kind === "surface") continue;
+          if (isGroundFeature(f)) continue;
           // Nor a curtain: it is the wall's face, not a thing to align a table to.
           if (f.kind === "curtain") continue;
           // …nor an LED strip: a line of light on a wall or an edge, not furniture.
@@ -2801,6 +2803,13 @@ export function CanvasStage({
                 interactive={featureMovable}
                 clientToMm={ctx.clientToMm}
               />
+              {/* This event's own areas kept clear of tables (lib/venues/clear-area.ts): marks on the
+                  floor, managed in the panel and never picked up here. */}
+              {doc.clearAreas?.map((c) => (
+                <g key={c.id} className="pointer-events-none">
+                  <ClearAreaMark outline={c.outline} reason={c.reason} id={c.id} labelPx={mm(12)} />
+                </g>
+              ))}
             </g>
             )}
           </>

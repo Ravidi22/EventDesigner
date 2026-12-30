@@ -288,6 +288,7 @@ const FEATURE_WORD: Partial<Record<StructureFeature["kind"], string>> = {
   item: "פריט",
   table: "שולחן",
   other: "אחר",
+  clear: "אין שולחנות כאן",
 };
 
 const MAX_FEATURES = 150;

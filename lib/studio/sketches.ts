@@ -70,12 +70,14 @@ export function takeLayers(
     .map((p) => (p.over && !tableIds.has(p.over) ? { ...p, over: undefined } : p))
     // A carpet over a stage left behind stays where it lay, let go (lib/studio/cover.ts).
     .map((p) => (p.cover?.stageId && !stageIds.has(p.cover.stageId) ? detachCover(p) : p));
-  const { features, exceptions, ...rest } = doc;
+  const { features, exceptions, clearAreas, ...rest } = doc;
   return pruneGroups({
     ...rest,
     tables,
     placements,
     ...(take.tables && features ? { features } : {}),
+    // The areas kept clear of tables are about where the tables go.
+    ...(take.tables && clearAreas ? { clearAreas } : {}),
     ...(take.tables && take.design && exceptions ? { exceptions: exceptions.filter((x) => tableIds.has(x.tableId)) } : {}),
   });
 }
@@ -102,7 +104,8 @@ export const MAX_SKETCH_NAME = 80;
  */
 export function adoptSketch(content: DesignDocumentContent, sameVenue: boolean): DesignDocumentContent {
   if (sameVenue) return content;
-  const { features: _theirs, ...rest } = content;
+  // Its areas kept clear of tables are the other room's doors and paths, too.
+  const { features: _theirs, clearAreas: _paths, ...rest } = content;
   // Since rails (lib/studio/rail.ts): what names the OTHER room is a drape on its wall or on one of
   // its features; a drape on a hired stage of this very sketch, or on a free-standing rod, comes along.
   const own = new Set(content.placements.map((p) => p.id));
