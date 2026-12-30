@@ -111,7 +111,7 @@ import { sheetById, type PlanSheet } from "@/lib/outputs/sheets";
 import { FlowerAreaDrawing, FlowerAreaHatch, FlowerAreaName, hatchOf } from "@/components/flower-area-mark";
 import { areaCorners, areaHangOf, areaLabelPoint, areaNameFit, areaOutline, areaSizeWords, DENSITY_WORD, type FlowerAreaView } from "@/lib/studio/flower-area";
 import { roofHeightAt, sketchPergolas } from "@/lib/venues/roofs";
-import { SheetFrame, HIDDEN_DASH, LINE_WEIGHTS, type SheetFrameProps, type LegendRow } from "./sheet-frame";
+import { SheetFrame, HIDDEN_DASH, LED_DASH, LINE_WEIGHTS, type SheetFrameProps, type LegendRow } from "./sheet-frame";
 
 // The B&W print ink — matches SheetFrame's own tokens, so the drawing and the frame around it read
 // as one document rather than two components that each remembered the palette separately.
@@ -1272,7 +1272,7 @@ export function PlacementMap({
             return (
               <g key={p.id}>
                 {lines.map((line, i) => (
-                  <LedPrintLine key={i} path={railClothLine(line, LED_DEPTH_MM)} colour={r?.swatch ?? r?.product.appearance?.style?.fill ?? LED_COLOUR} den={den} mono={!colour} />
+                  <LedPrintLine key={i} path={railClothLine(line, LED_DEPTH_MM)} colour={r?.swatch ?? r?.product.appearance?.style?.fill ?? LED_COLOUR} mono={!colour} />
                 ))}
               </g>
             );
@@ -2017,11 +2017,11 @@ function ColourFeature({ f, den, mono = false, pieces, gaps }: { f: StructureFea
 }
 
 /** An LED strip's line on a sheet (components/led-glyph.tsx): glowing in its colour, or — `mono`, every
- *  crew sheet's hired strip and the B&W booklet's — an ink dash-dot line, the key's "LED". Weights in
- *  printed px like every line here; the dash in printed mm × the denominator (OVERHEAD_DASH's way). */
-function LedPrintLine({ path, colour, den, mono }: { path: Point[]; colour: string; den: number; mono: boolean }) {
+ *  crew sheet's hired strip and the B&W booklet's — an ink dash-dot line, the key's "LED". Weights
+ *  and dash in printed px, like every line here (./sheet-frame.tsx LED_DASH). */
+function LedPrintLine({ path, colour, mono }: { path: Point[]; colour: string; mono: boolean }) {
   return mono ? (
-    <LedLine path={path} core={LINE_WEIGHTS.feature} glow={LINE_WEIGHTS.feature} nonScaling mono ink={INK} dash={`${4 * den} ${1.2 * den} ${0.8 * den} ${1.2 * den}`} />
+    <LedLine path={path} core={LINE_WEIGHTS.feature} glow={LINE_WEIGHTS.feature} nonScaling mono ink={INK} dash={LED_DASH} />
   ) : (
     <LedLine path={path} colour={colour} core={LINE_WEIGHTS.wall} glow={LINE_WEIGHTS.wall * 4} nonScaling />
   );
@@ -2037,7 +2037,7 @@ function VenueLedPrint({ f, den, mono, pieces }: { f: StructureFeature; den: num
         {f.kind === "screen" ? (
           <ScreenGlyph w={f.widthMm} h={f.depthMm} label={f.label} tone={mono ? MONO.feature : f.style?.fill} print={mono} ink={INK} textMm={2.6 * den} />
         ) : (
-          (pieces ?? []).map((pc, i) => <LedPrintLine key={i} path={pc.line} colour={ledColour(f)} den={den} mono={mono} />)
+          (pieces ?? []).map((pc, i) => <LedPrintLine key={i} path={pc.line} colour={ledColour(f)} mono={mono} />)
         )}
       </g>
     </g>

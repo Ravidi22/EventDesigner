@@ -64,3 +64,5 @@ paths:
   - The page can change while the file is made: `makeSheetFile` drops it. Whatever changes a page goes in `fileKey`; no export recorded, no file.
   - A sheet as tall as its content carries `FLOW_SHEET` and is cut between rows (`lib/outputs/cut-pages.ts`, `check:cut-pages`); the quote passes no `flow`.
   - Nothing round a sheet has a ground on paper (`print:bg-transparent`); `.sheet` prints white. A bare "תאריך" on a sheet is the event's, never the day of printing.
+
+- **A dash on a plan or a sheet is in PX (2026-12-30, EVE-226, `check:plan-dash`).** `non-scaling-stroke` measures the dash after the zoom, as it does the width: never world mm (`OVERHEAD_DASH`), and printed mm only times `MM` (`LED_DASH`, sheet-frame.tsx).
