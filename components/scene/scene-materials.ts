@@ -1421,7 +1421,7 @@ export function withWash(shader: { vertexShader: string; fragmentShader: string 
   #endif
   vWashAt = (modelMatrix * washAt).xyz;`,
     )}`,
-    fragmentShader: `varying vec3 vWashAt;\nuniform vec4 uWashLine;\nuniform float uWashEven;\n${shader.fragmentShader.replace(
+    fragmentShader: `varying vec3 vWashAt;\nuniform vec4 uWashLine;\nuniform float uWashEven;\nuniform float uWashPower;\n${shader.fragmentShader.replace(
       LIT_FALLOFF_ANCHOR,
       `${LIT_FALLOFF_ANCHOR}
   float washH = max(vWashAt.y, 0.0);
@@ -1431,7 +1431,7 @@ export function withWash(shader: { vertexShader: string; fragmentShader: string 
   float washFold = mix(0.3, 1.0, abs(dot(normalize(normal), normalize(vViewPosition))));
   // A pale cloth takes a smaller share: at a dark one's it would burn to white.
   float washGain = 5.0 / (1.0 + 5.0 * dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));
-  totalEmissiveRadiance *= (diffuseColor.rgb * washGain + 0.045) * washFold * washFold * (uWashEven > 0.0 ? uWashEven : washPool);`,
+  totalEmissiveRadiance *= (diffuseColor.rgb * washGain + 0.045) * washFold * washFold * (uWashEven > 0.0 ? uWashEven : washPool * uWashPower);`,
     )}`,
   };
 }
@@ -1450,6 +1450,7 @@ function washOn(mat: MeshStandardMaterial, wash: ClothWash): void {
     Object.assign(shader, patched);
     shader.uniforms.uWashLine = { value: line };
     shader.uniforms.uWashEven = { value: even };
+    shader.uniforms.uWashPower = { value: wash.kind === "line" ? (wash.power ?? 1) : 1 };
   };
   mat.customProgramCacheKey = () => "wash";
 }

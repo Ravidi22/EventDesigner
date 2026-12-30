@@ -133,9 +133,9 @@ export const GLASS_KIND_NAMES: readonly GlassKind[] = ["clear-wall", "clear-soli
 export type { BulbKind };
 
 /** Where the up-lights stand under a cloth (./wash.ts), plan mm. `line`: a lamp every `everyMm` along the
- *  unit direction (x, y), one of them at `atMm` along it. `even`: no lamp of its own — a bend, a ring, the
+ *  unit direction (x, y), one of them at `atMm` along it, `power` times as strong (absent = 1). `even`: no lamp of its own — a bend, a ring, the
  *  cloth in the air, which takes what the walls send up. */
-export type ClothWash = { kind: "line"; x: number; y: number; atMm: number; everyMm: number } | { kind: "even"; share: number };
+export type ClothWash = { kind: "line"; x: number; y: number; atMm: number; everyMm: number; power?: number } | { kind: "even"; share: number };
 
 export interface MaterialRef {
   colour: string;
