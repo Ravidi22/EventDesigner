@@ -354,6 +354,8 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
       revision.current = r.revision;
       setPanel(false);
       setSelected([]);
+    } catch {
+      setMessage("ההצעה לא נשלחה - בדקו את החיבור ונסו שוב");
     } finally {
       setBusy(false);
     }
@@ -379,6 +381,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
   const discard = async () => {
     setConfirmDiscard(false);
     setBusy(true);
+    setMessage(null);
     try {
       await discardProposal(eventId);
       setProposal(null);
@@ -386,6 +389,8 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
       setSave("saved");
       reset(sketch.designer.content);
       persisted.current = sketch.designer.content;
+    } catch {
+      setMessage("השינויים לא נמחקו - בדקו את החיבור ונסו שוב");
     } finally {
       setBusy(false);
     }
