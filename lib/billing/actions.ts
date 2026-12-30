@@ -39,6 +39,7 @@ import { collectEventsOf } from "./reads";
 import { fetchOrders } from "@/lib/orders/actions";
 import { fetchExpenses } from "@/lib/suppliers/actions";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
+import { BILLING_CLOSED, billingOpen } from "./billing-open";
 import {
   allocationRequired,
   amountLine,
@@ -637,6 +638,7 @@ export interface OrderInput {
  */
 export async function issueOrder(eventId: string, input: OrderInput): Promise<BillingDocument | { error: string }> {
   const actor = await moneyActor();
+  if (!billingOpen()) return { error: BILLING_CLOSED };
   assertId(eventId, "eventId");
   if (!input || typeof input !== "object") throw new Error("order must be an object");
   const organizationId = actor.organizationId;
@@ -755,6 +757,7 @@ export interface PaymentInput {
  */
 export async function recordPayment(eventId: string, input: PaymentInput): Promise<BillingDocument | { error: string }> {
   const actor = await moneyActor();
+  if (!billingOpen()) return { error: BILLING_CLOSED };
   assertId(eventId, "eventId");
   if (!input || typeof input !== "object") throw new Error("payment must be an object");
   const organizationId = actor.organizationId;
@@ -820,6 +823,7 @@ export interface InvoiceInput {
  *  arrives (recordPayment with `againstInvoiceId`). Not offered to an exempt studio. */
 export async function issueInvoice(eventId: string, input: InvoiceInput): Promise<BillingDocument | { error: string }> {
   const actor = await moneyActor();
+  if (!billingOpen()) return { error: BILLING_CLOSED };
   assertId(eventId, "eventId");
   if (!input || typeof input !== "object") throw new Error("invoice must be an object");
   const organizationId = actor.organizationId;
@@ -864,6 +868,7 @@ export interface RequestInput {
  *  never be mistaken for an invoice. */
 export async function issuePaymentRequest(eventId: string, input: RequestInput): Promise<BillingDocument | { error: string }> {
   const actor = await moneyActor();
+  if (!billingOpen()) return { error: BILLING_CLOSED };
   assertId(eventId, "eventId");
   if (!input || typeof input !== "object") throw new Error("request must be an object");
   const organizationId = actor.organizationId;

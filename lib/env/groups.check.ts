@@ -44,7 +44,7 @@ const text = (findings: ReturnType<typeof judgeEnv>) => findings.map((f) => f.te
 
 const all = prod({});
 assert(envPasses(all) && all.every((f) => f.level === "ok"), "a complete production environment passes with nothing to say");
-assert(new Set(all.map((f) => f.group)).size === 11, "…and every one of the eleven groups is judged");
+assert(new Set(all.map((f) => f.group)).size === 12, "…and every one of the twelve groups is judged");
 
 // AI connections' beta (EVE-117): unset is nobody — said, never a fault; a value that is no id is.
 assert(level(prod({ AI_CONNECTIONS_BETA: undefined }), "ai-beta") === "off" && envPasses(prod({ AI_CONNECTIONS_BETA: "" })), "no beta list: AI connections are off, and that passes");
@@ -126,6 +126,11 @@ assert(level(prod(testKeys), "bot-check") === "error", "Cloudflare's test secret
 assert(level(judgeEnv({ ...good, ...testKeys }, { production: false }), "bot-check") === "ok", "…and fine on a laptop");
 assert(!text(prod({ NEXT_PUBLIC_TURNSTILE_SITE_KEY: undefined })).includes(TURNSTILE_SECRET), "…and a line about a set secret never prints it");
 assert(/TURNSTILE_SECRET_KEY/.test(text(prod({ TURNSTILE_SECRET_KEY: TURNSTILE_SECRET + "\n" }))), "a line break after the secret is said by name");
+
+// Billing (EVE-16): closed unless it is exactly 1, and open in production is said.
+assert(level(prod({ NEXT_PUBLIC_BILLING_OPEN: undefined }), "billing") === "ok", "billing unset is closed, which is how production is meant to be");
+assert(level(prod({ NEXT_PUBLIC_BILLING_OPEN: "true" }), "billing") === "error", "a word that does not open billing is an error");
+assert(level(prod({ NEXT_PUBLIC_BILLING_OPEN: "1" }), "billing") === "warn" && envPasses(prod({ NEXT_PUBLIC_BILLING_OPEN: "1" })), "billing open in production is said, and passes");
 
 // What a paste left round a value (2026-12-04: a redirect URI with a character after it — Google's 400).
 const pasted = prod({ GOOGLE_REDIRECT_URI: good.GOOGLE_REDIRECT_URI + "\n", BETTER_AUTH_SECRET: SECRET + " ", APP_URL: "‏" + good.APP_URL });

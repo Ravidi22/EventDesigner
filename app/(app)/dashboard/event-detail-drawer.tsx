@@ -29,6 +29,7 @@ import { dayWord, nextMeeting, waitingItems, type WaitingItem } from "@/lib/even
 import { fetchEventClients, type EventClientRow } from "@/lib/events/client-actions";
 import { fetchPendingProposals, type PendingProposal } from "@/lib/proposals/actions";
 import { fetchEventBilling, type EventBilling } from "@/lib/billing/actions";
+import { billingOpen } from "@/lib/billing/billing-open";
 import { lateInstallment, type Installment } from "@/lib/billing/rules";
 import { formatPrice } from "@/lib/catalog/format";
 import { STEP_BY_ID, stepAt } from "@/lib/meeting/steps";
@@ -485,7 +486,7 @@ export function EventDetailDrawer({
             {money && (
               <FoldRow
                 icon={ReceiptText}
-                title="הצעת מחיר ותשלומים"
+                title={billingOpen() ? "הצעת מחיר ותשלומים" : "הצעת מחיר"}
                 tone={billingLine.warn ? "warn" : "default"}
                 summary={billingLine.text}
                 open={!!folds.billing}
@@ -635,7 +636,7 @@ function billingSummary(
   if (order) return { text: `הזמנה ${order.number} · ${balance !== undefined && balance > 0.005 ? `יתרה ${formatPrice(balance)}` : "שולם במלואו"}` };
   if (paid > 0) return { text: `התקבלו ${formatPrice(paid)}` };
   if (billing.quote) {
-    const when = confirmedAt ? "אושרה בעל-פה" : `נשלחה ${formatEventDate(toISODate(new Date(billing.quote.issuedAt)))}`;
+    const when = confirmedAt ? (billingOpen() ? "אושרה בעל-פה" : "אושרה") : `נשלחה ${formatEventDate(toISODate(new Date(billing.quote.issuedAt)))}`;
     return { text: `הצעה ${formatPrice(billing.quote.total)} · ${when}` };
   }
   return { text: "טרם הונפקה הצעה" };

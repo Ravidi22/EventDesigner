@@ -426,16 +426,19 @@ export interface EventOutcome {
  * makes the refusal safe here is that "send the quote" is not paperwork the designer was skipping —
  * it is the artefact the yes refers to, and the studio wanted it in writing anyway.
  *
+ * A VENUE is not asked for a quote: it sells a menu package and never issues one, so "הלקוח סגר" on a
+ * booking was refused for every venue. Its order needs no quote either (lib/billing issueOrder).
+ *
  * ⚠ It is a PRODUCT guard, not a security control. A caller can still write the column through
  * patchEvent, exactly as they can stamp quoteSentAt and then confirm. What it protects is the
  * studio's own data from its own fastest path, which is all a guard on your own tenant can be.
  */
 export async function confirmEvent(id: string): Promise<EventOutcome> {
   assertId(id, "id");
-  const { organizationId, role } = await currentActor();
+  const { organizationId, organizationKind, role } = await currentActor();
   const current = await fetchEvent(id);
   if (!current) throw new Error("event not found");
-  if (!current.quoteSentAt) {
+  if (!current.quoteSentAt && organizationKind !== "venue") {
     return { event: current, error: "אי אפשר לאשר אירוע לפני שנשלחה הצעת מחיר." };
   }
 

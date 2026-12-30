@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Download, Plus, ReceiptText } from "lucide-react";
 import { fetchCollections, type Ledger, type LedgerRow } from "@/lib/billing/actions";
+import { BILLING_CLOSED, billingOpen } from "@/lib/billing/billing-open";
 import { KIND_LABEL, STATUS_LABEL, documentName } from "@/lib/billing/types";
 import { formatPrice } from "@/lib/catalog/format";
 import { defused } from "@/lib/csv-cell";
@@ -77,9 +78,11 @@ export function BillingScreen({ data, month }: { data: Ledger | Promise<Ledger>;
               label="עוד פעולות"
               items={[{ label: "ייצוא לרואה החשבון (CSV)", icon: Download, onSelect: () => { if (ledger && ledger.rows.length > 0) downloadCsv(ledger); } }]}
             />
-            <Button size="sm" icon={<Plus className="h-3.5 w-3.5" strokeWidth={2.5} />} onClick={() => void openNew()}>
-              מסמך חדש
-            </Button>
+            {billingOpen() && (
+              <Button size="sm" icon={<Plus className="h-3.5 w-3.5" strokeWidth={2.5} />} onClick={() => void openNew()}>
+                מסמך חדש
+              </Button>
+            )}
           </>
         }
       />
@@ -116,7 +119,7 @@ export function BillingScreen({ data, month }: { data: Ledger | Promise<Ledger>;
           <EmptyState
             icon={ReceiptText}
             title={ledger.rows.length === 0 ? "אין מסמכים בחודש הזה" : "אין מסמכים שתואמים לסינון"}
-            body={ledger.rows.length === 0 ? "הזמנות, חשבוניות וקבלות מופקות מהמגירה של כל אירוע - ״הצעת מחיר, הזמנה ותשלומים״." : "נסו סוג אחר או חודש אחר."}
+            body={ledger.rows.length === 0 ? !billingOpen() ? BILLING_CLOSED : "הזמנות, חשבוניות וקבלות מופקות מהמגירה של כל אירוע - ״הצעת מחיר, הזמנה ותשלומים״." : "נסו סוג אחר או חודש אחר."}
           />
         ) : (
           <LedgerTable>

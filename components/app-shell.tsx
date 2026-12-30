@@ -19,6 +19,7 @@ import {
   LogOut,
   type LucideIcon,
 } from "lucide-react";
+import { billingOpen } from "@/lib/billing/billing-open";
 import { signOut } from "@/lib/auth/actions";
 import { setActiveVenueId } from "@/lib/venues/storage";
 import { useVenues } from "@/lib/venues/use-venues";
@@ -197,7 +198,7 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
       : user.orgKind === "venue" && (pathname.startsWith("/dashboard") || pathname.startsWith("/bookings"));
   const money = useRoleCan("money");
   const nav = [
-    ...GENERAL.filter((item) => (item.for ?? ["studio"]).includes(user.orgKind) && (money || !item.money)),
+    ...GENERAL.filter((item) => (item.for ?? ["studio"]).includes(user.orgKind) && (money || !item.money) && (billingOpen() || item.href !== "/billing")),
     ...(user.operator ? [ADMIN_ROW] : []),
   ];
 
