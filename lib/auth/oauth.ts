@@ -28,9 +28,8 @@ import { onWorkers } from "@/lib/platform/workers";
  *  A scope arrives with the tools that use it (PR #92 review): events:write came with stage 3's write
  *  tools, so no deploy showed an approval for what the connection could not yet do.
  *  The guest list has its own pair (EVE-213): names, meals and notes of people who never signed up are
- *  not something an approval of "events" gave. ⚠ An app keeps the scopes it REGISTERED with
- *  (oauth_clients.scopes), so one from before them is refused when it asks (`invalid_scope`): it goes on
- *  with what it has, and gets these only removed and added again. */
+ *  not something an approval of "events" gave. An app from before a scope goes on with what it has, and
+ *  gets the new one when it connects again and a person approves it (./oauth-clients.ts). */
 export const AI_SCOPES = ["catalog:read", "catalog:write", "events:read", "events:write", "guests:read", "guests:write"] as const;
 export type AiScope = (typeof AI_SCOPES)[number];
 

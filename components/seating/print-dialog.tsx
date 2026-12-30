@@ -4,7 +4,7 @@
 //
 // On an iPhone or an iPad they leave as a FILE (EVE-222: iOS prints margins, the address and the time of
 // its own): the pages stand beside the screen instead of being put away, so they can be photographed.
-import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Printer, Share2 } from "lucide-react";
 import { buildQuotePdf, quoteFileName, shareFile } from "@/app/(app)/outputs/quote-pdf";
@@ -41,6 +41,15 @@ export function PrintDialog({ list, plan, units, seated, title, date, day, onClo
   useLayoutEffect(() => {
     onPages.current = shown;
   }, [shown]);
+  // The window closed: what was being made for it is not sent. A new object, so `makeSheetFile` stops.
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      onPages.current = {};
+    };
+  }, []);
   const kept = useRef<{ of: object; file: File } | null>(null);
   const [making, setMaking] = useState(false);
   const [note, setNote] = useState<{ of: object; text: string; failed?: boolean } | null>(null);
@@ -62,9 +71,11 @@ export function PrintDialog({ list, plan, units, seated, title, date, day, onClo
               pages: () => [...(pagesRef.current?.querySelectorAll<HTMLElement>("article.sheet") ?? [])],
               build: (pages) => buildQuotePdf(pages, quoteFileName(title, day, name), { title: full, trueSize: true, flow: { heightMm: PAGE.heightMm, marginMm: PAGE.marginMm } }),
             });
+      if (gone.current) return;
       kept.current = { of: shown, file };
       if ((await shareFile(file, full)) === "blocked") setNote({ of: shown, text: "ה-PDF מוכן. לחצו שוב לשיתוף." });
     } catch (e) {
+      if (gone.current) return;
       const changed = e instanceof SheetFileStopped && e.why === "changed";
       // No name in the log: the error's kind alone.
       if (!changed) console.error("seating PDF failed", e instanceof Error ? e.name : "error");

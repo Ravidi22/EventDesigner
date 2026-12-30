@@ -105,7 +105,11 @@ export const SEATING_TOOLS = {
         if (!adding.length) return refused({ error: "אין בטקסט רשומות חדשות להוסיף.", ...told });
         const done = await attempt("import_guests", () => importGuests(eventId, importRows(adding)));
         if ("error" in done) return refused(done);
-        return json({ event: at.name, added: done.added, people: adding.reduce((n, r) => n + r.count, 0), ...told, ...(done.sidesLost.length ? { sidesNotKept: done.sidesLost } : {}) });
+        // Listed by somebody else between the reading and the writing: not added, and said by name.
+        const late = new Set(done.skipped);
+        const came = adding.filter((r) => !r.id || !late.has(r.id));
+        const listed = [...told.alreadyListed, ...adding.filter((r) => !came.includes(r)).map((r) => r.name)];
+        return json({ event: at.name, added: done.added, people: came.reduce((n, r) => n + r.count, 0), ...told, alreadyListed: listed, ...(done.sidesLost.length ? { sidesNotKept: done.sidesLost } : {}) });
       },
     ),
 

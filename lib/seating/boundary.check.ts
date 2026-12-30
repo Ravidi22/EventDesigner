@@ -4,7 +4,7 @@ import { KIND_SIDE, notificationHref, notificationText, type NotificationKind } 
 import { shownViews, viewOnTable } from "@/app/(app)/outputs/outputs-pending";
 import { readFileSync } from "node:fs";
 import { posix } from "node:path";
-import { importsOf, onlyCounts, pathToNames, readsGuestTables, scanGuestBoundary, type Files } from "./boundary";
+import { importsOf, onlyCounts, pathToNames, pathToReaders, readsGuestTables, scanGuestBoundary, type Files } from "./boundary";
 
 let failed = false;
 const check = (ok: boolean, what: string) => {
@@ -44,6 +44,23 @@ check(readsGuestTables('import { events, guests } from "@/lib/db/schema";') && !
 check(readsGuestTables('import * as schema from "../db/schema"; db().select().from(schema.guests)') && !readsGuestTables('import * as schema from "../db/schema"; schema.events'), "…and through the whole schema");
 
 check(onlyCounts('import { fetchSeatedCounts } from "@/lib/seating/actions";') && !onlyCounts('import { fetchSeatedCounts, fetchGuestList } from "@/lib/seating/actions";') && !onlyCounts('import * as a from "@/lib/seating/actions";'), "a module let through for its counts is held to them");
+check(!onlyCounts('const { fetchGuestList } = await import("@/lib/seating/actions");') && !onlyCounts('import { fetchGuestList } from "../seating/actions";'), "…by a lazy import and a relative one too");
+check(!onlyCounts('export { fetchGuestList } from "@/lib/seating/actions";'), "…nor by handing them on");
+// A module let through as drawing alone may take the shapes of a sheet, and has no way to a reader, not
+// even through a module that is itself let through.
+{
+  const DRAWN = "components/seating/sheets/seating-sheets.tsx";
+  const wayFrom = (source: string) =>
+    pathToReaders(DRAWN, {
+      read: (p) => (p === DRAWN ? source : p.endsWith("use-seating-doc.ts") ? 'import { fetchGuestList } from "@/lib/seating/actions";' : ""),
+      find: (_from, spec) => (spec.startsWith("@/") ? `${spec.slice(2)}.ts` : null),
+    });
+  check(wayFrom('import { mealsLine } from "@/lib/seating/sheets";') === null, "the sheets draw what they are handed");
+  check(
+    !!wayFrom('import { fetchSeatedCounts } from "@/lib/seating/actions";') && !!wayFrom('const r = await import("@/lib/seating/reads");') && !!wayFrom('import { useSeatingDoc } from "@/app/(app)/outputs/use-seating-doc";'),
+    "…and are held to it: no action, no lazy read, no reader let through elsewhere",
+  );
+}
 // The outputs screen closes a client meeting too (app/meeting): there its reader is handed no event.
 check(readFileSync("app/(app)/outputs/outputs-screen.tsx", "utf8").includes("useSeatingDoc(meeting || client ? undefined : event?.id"), "no guest list is read in a client meeting, nor in תצוגת לקוח");
 const offers = (...at: Parameters<typeof shownViews>) => shownViews(...at).some((v) => v.id === "seating");

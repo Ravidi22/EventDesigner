@@ -59,16 +59,20 @@ export const COUNTS_ONLY: Readonly<Record<string, string>> = {
 /** The actions that answer numbers and no name. */
 const COUNTING = new Set(["fetchSeatedCounts", "fetchHallMeals"]);
 
+const SHEETS = "components/seating/sheets/seating-sheets.tsx";
 /** Reached through a screen that shows names to some and not to others. */
 export const LET_THROUGH: Readonly<Record<string, string>> = {
   "app/(app)/outputs/use-seating-doc.ts": "/outputs' own reader: the list for whoever may see it, counts for a crew, and nothing at all in a meeting or in תצוגת לקוח (the screen hands it no event there)",
-  "components/seating/sheets/seating-sheets.tsx": "draws the sheets it is handed; it reads nothing",
+  [SHEETS]: "draws the sheets it is handed; it reads nothing (held to it)",
 };
 
 /** Whether a module's calls to the list's actions are the counting ones only. */
 export function onlyCounts(source: string): boolean {
   const code = source.replace(/^\s*\/\/.*$/gm, " ");
-  const taken = [...code.matchAll(/import\s*(\{[^}]*\}|[^"';]*?)\s*from\s*["'][^"']*lib\/seating\/(?:actions|reads|write)["']/g)].map((m) => m[1]);
+  // Lazily, or handed on to whoever imports this: which of them is used cannot be read here.
+  if (/\b(?:import|require)\s*\(\s*["'`][^"'`]*seating\/(?:actions|reads|write)["'`]/.test(code)) return false;
+  if (/\bexport\s+(?!type\b)[^"'`;]*?\sfrom\s*["'][^"']*seating\/(?:actions|reads|write)["']/.test(code)) return false;
+  const taken = [...code.matchAll(/import\s*(\{[^}]*\}|[^"';]*?)\s*from\s*["'][^"']*seating\/(?:actions|reads|write)["']/g)].map((m) => m[1]);
   return taken.every((t) => t.startsWith("{") && t.slice(1, -1).split(",").map((n) => n.trim()).filter(Boolean).every((n) => COUNTING.has(n)));
 }
 
@@ -113,6 +117,15 @@ export interface Files {
 
 /** The way from `start` to a name, as the files on it, or null when there is none. */
 export function pathToNames(start: string, files: Files, known: Map<string, string[]> = new Map()): string[] | null {
+  return pathTo(start, files, known, NAMED, (file) => Object.hasOwn(COUNTS_ONLY, file) || Object.hasOwn(LET_THROUGH, file));
+}
+
+/** The way from a module that is to read NOTHING to the list's readers, with nothing let through on it. */
+export function pathToReaders(start: string, files: Files, known: Map<string, string[]> = new Map()): string[] | null {
+  return pathTo(start, files, known, /^lib\/seating\/(?:reads|actions|write)\.ts$/, () => false);
+}
+
+function pathTo(start: string, files: Files, known: Map<string, string[]>, target: RegExp, pass: (file: string) => boolean): string[] | null {
   const from = new Map<string, string | null>([[start, null]]);
   const queue = [start];
   while (queue.length) {
@@ -123,9 +136,9 @@ export function pathToNames(start: string, files: Files, known: Map<string, stri
       known.set(at, next);
     }
     for (const to of next) {
-      if (from.has(to) || Object.hasOwn(COUNTS_ONLY, to) || Object.hasOwn(LET_THROUGH, to)) continue;
+      if (from.has(to) || pass(to)) continue;
       from.set(to, at);
-      if (NAMED.test(to)) {
+      if (target.test(to)) {
         const way: string[] = [];
         for (let p: string | null = to; p; p = from.get(p) ?? null) way.unshift(p);
         return way;
@@ -173,6 +186,8 @@ export function scanGuestBoundary(root: string): { leaks: Leak[]; missing: strin
       if (/^lib\/(seating|db)\//.test(path)) continue;
       if (readsGuestTables(readFileSync(file, "utf8"))) leaks.push({ file: path, why: "reads the guest tables outside lib/seating" });
     }
+  const read = pathToReaders(SHEETS, files, known);
+  if (read) leaks.push({ file: SHEETS, why: `is let through as drawing alone, and reads the list: ${read.join(" > ")}` });
   for (const file of Object.keys(COUNTS_ONLY)) if (!onlyCounts(files.read(file))) leaks.push({ file, why: "is let through as counts alone, and asks for more" });
   const gone = [...NAMELESS, ...Object.keys(COUNTS_ONLY), ...Object.keys(LET_THROUGH)].filter((a) => !statSync(join(root, a), { throwIfNoEntry: false }));
   return { leaks, missing: gone, scanned };

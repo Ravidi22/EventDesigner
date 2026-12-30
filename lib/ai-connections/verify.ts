@@ -52,7 +52,7 @@ import { actAsUserForScript, type Session } from "@/lib/auth/session";
 import { showsAiSection } from "@/lib/ai-connections/section";
 import { setMemberRole } from "@/lib/team/actions";
 import { decideConnection, disconnectAi, fetchAiConnections } from "./actions";
-import { authorizeQuery, BETA_REFUSAL } from "./rules";
+import { authorizeQuery, BETA_REFUSAL, SCOPE_LINES, scopeLinesFor } from "./rules";
 import { recordConnected } from "./audit";
 import sharp from "sharp";
 import { rm } from "node:fs/promises";
@@ -412,52 +412,80 @@ async function main() {
       await database.delete(oauthClients).where(eq(oauthClients.clientId, gptId));
     }
 
-    // 7d. An app connected BEFORE the guests' permission (EVE-213). Its registration names the scopes of
-    //     its day: it goes on doing all it did, refreshes included, is offered no guest tool, and cannot
-    //     ask for the new permission — it is removed and added again, which registers it anew.
-    {
-      const oldScopes = ["catalog:read", "catalog:write", "events:read", "events:write"];
-      const register = async (name: string) => {
-        const res = await authPost(
-          new Request(`${base()}/oauth2/register`, {
-            method: "POST",
-            headers: { "content-type": "application/json", ...fwd() },
-            body: JSON.stringify({ client_name: name, redirect_uris: [redirectUri], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }),
-          }),
-        );
-        return String(((await res.json().catch(() => ({}))) as { client_id?: string }).client_id ?? "");
-      };
-      const oldId = await register("connected before");
-      // A registration is given every scope the server knows on its day, so an old app's row is this.
-      await database.update(oauthClients).set({ scopes: [...oldScopes, "offline_access"] }).where(eq(oauthClients.clientId, oldId));
-      const newId = await register("added again");
+    // 7d. Apps connected BEFORE the guests' permission (EVE-213): one from round 2, one from round 1. Each
+    //     goes on doing all it did, refreshes included, with no guest tool. When it connects again it asks
+    //     for everything our 401 names, as a client that keeps its id does: it reaches the approval page
+    //     (its registration is brought up to date, lib/auth/oauth-clients.ts), and only a yes there gives it more.
+    for (const [round, oldScopes] of [["round 2", ["catalog:read", "catalog:write", "events:read", "events:write"]], ["round 1", ["catalog:read", "catalog:write"]]] as const) {
+      const say = (ok: boolean, what: string) => check(ok, `7d. ${round}: ${what}`);
+      const res = await authPost(
+        new Request(`${base()}/oauth2/register`, {
+          method: "POST",
+          headers: { "content-type": "application/json", ...fwd() },
+          body: JSON.stringify({ client_name: `connected in ${round}`, redirect_uris: [redirectUri], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }),
+        }),
+      );
+      const oldId = String(((await res.json().catch(() => ({}))) as { client_id?: string }).client_id ?? "");
       const cookie = await signIn(emailOf(designerId), password);
       const v = randomBytes(32).toString("base64url");
-      const askFor = async (id: string, scopes: string[]) => {
-        const query = new URLSearchParams({ response_type: "code", client_id: id, redirect_uri: redirectUri, scope: [...scopes, "offline_access"].join(" "), state: "s", code_challenge: createHash("sha256").update(v).digest("base64url"), code_challenge_method: "S256", resource });
-        const res = await authGet(new Request(`${base()}/oauth2/authorize?${query}`, { headers: { accept: "text/html", cookie, ...fwd() } }));
-        return new URL(res.headers.get("location") ?? "/", origin);
+      const askFor = async (scopes: readonly string[], as = cookie) => {
+        const query = new URLSearchParams({ response_type: "code", client_id: oldId, redirect_uri: redirectUri, scope: scopes.join(" "), state: "s", code_challenge: createHash("sha256").update(v).digest("base64url"), code_challenge_method: "S256", resource });
+        const answer = await authGet(new Request(`${base()}/oauth2/authorize?${query}`, { headers: { accept: "text/html", cookie: as, ...fwd() } }));
+        return new URL(answer.headers.get("location") ?? "/", origin);
       };
-      const page = await askFor(oldId, oldScopes);
-      const said = await auth().handler(
-        new Request(`${base()}/oauth2/consent`, { method: "POST", headers: { "content-type": "application/json", cookie, origin, ...fwd() }, body: JSON.stringify({ accept: true, oauth_query: page.searchParams.toString() }) }),
-      );
-      const code = new URL(((await said.json().catch(() => ({}))) as { url?: string }).url ?? "https://x.invalid/").searchParams.get("code") ?? "";
-      const had = await form("/oauth2/token", { grant_type: "authorization_code", code, redirect_uri: redirectUri, client_id: oldId, code_verifier: v, resource });
-      const kept = await form("/oauth2/token", { grant_type: "refresh_token", refresh_token: String(had.body.refresh_token ?? ""), client_id: oldId, resource });
-      const token = String(kept.body.access_token ?? "");
-      const offered = (((await mcp(token, "tools/list")).body?.result as { tools?: { name: string }[] } | undefined)?.tools ?? []).map((t) => t.name).sort();
-      const before = Object.entries(TOOL_SCOPES).filter(([, scope]) => oldScopes.includes(scope)).map(([name]) => name).sort();
-      check(kept.status === 200 && offered.join() === before.join() && offered.includes("place_items"), `7d. an app connected before the guests' permission refreshes and keeps every tool it had (${offered.length})`);
-      check(!offered.some((n) => /guest|seating/.test(n)), "7d. …and is offered none of the guests' tools");
-      check(!toolRefused(await mcp(token, "tools/call", { name: "list_events", arguments: {} })), "7d. …which work as before");
-      const called = await mcp(token, "tools/call", { name: "get_seating", arguments: { eventId: randomUUID() } });
-      check(toolRefused(called) || !!called.body?.error, "7d. …calling one anyway is refused");
-      const wider = await askFor(oldId, [...oldScopes, "guests:read", "guests:write"]);
-      check(wider.searchParams.get("error") === "invalid_scope", `7d. asking for the guests with its old registration is refused (${wider.pathname} ${wider.searchParams.get("error")})`);
-      const anew = await askFor(newId, [...oldScopes, "guests:read", "guests:write"]);
-      check(anew.pathname === CONNECT_CONSENT_PAGE && /guests:read/.test(anew.searchParams.get("scope") ?? ""), `7d. removed and added again, it reaches the approval page with them (${anew.pathname})`);
-      for (const id of [oldId, newId]) await database.delete(oauthClients).where(eq(oauthClients.clientId, id));
+      const decide = async (page: URL, accept: boolean) => {
+        const said = await auth().handler(
+          new Request(`${base()}/oauth2/consent`, { method: "POST", headers: { "content-type": "application/json", cookie, origin, ...fwd() }, body: JSON.stringify({ accept, oauth_query: page.searchParams.toString() }) }),
+        );
+        return new URL(((await said.json().catch(() => ({}))) as { url?: string }).url ?? "https://x.invalid/");
+      };
+      const buy = (back: URL) => form("/oauth2/token", { grant_type: "authorization_code", code: back.searchParams.get("code") ?? "", redirect_uri: redirectUri, client_id: oldId, code_verifier: v, resource });
+      const renew = (token: unknown, more: Record<string, string> = {}) => form("/oauth2/token", { grant_type: "refresh_token", refresh_token: String(token ?? ""), client_id: oldId, resource, ...more });
+      const toolsOf = async (token: unknown) => (((await mcp(String(token ?? ""), "tools/list")).body?.result as { tools?: { name: string }[] } | undefined)?.tools ?? []).map((t) => t.name).sort();
+      const consentOf = async () => (await database.select({ scopes: oauthConsents.scopes }).from(oauthConsents).where(eq(oauthConsents.clientId, oldId))).map((c) => [...c.scopes].sort().join(" "));
+      const guest = (names: string[]) => names.filter((n) => /guest|seating/.test(n));
+      const before = Object.entries(TOOL_SCOPES).filter(([, scope]) => (oldScopes as readonly string[]).includes(scope)).map(([name]) => name).sort();
+
+      const had = await buy(await decide(await askFor([...oldScopes, "offline_access"]), true));
+      // A registration is given every scope the server knows on its day, so an old app's row is this.
+      await database.update(oauthClients).set({ scopes: [...oldScopes, "offline_access"] }).where(eq(oauthClients.clientId, oldId));
+      const oldConsent = await consentOf();
+
+      const kept = await renew(had.body.refresh_token);
+      const offered = await toolsOf(kept.body.access_token);
+      say(kept.status === 200 && offered.join() === before.join() && offered.includes("search_catalog"), `it refreshes and keeps every tool it had (${offered.length})`);
+      say(guest(offered).length === 0 && !toolRefused(await mcp(String(kept.body.access_token), "tools/call", { name: "list_categories", arguments: {} })), "…which work as before, and is offered none of the guests'");
+      const called = await mcp(String(kept.body.access_token), "tools/call", { name: "get_seating", arguments: { eventId: randomUUID() } });
+      say(toolRefused(called) || !!called.body?.error, "…calling one anyway is refused");
+
+      // It connects again, asking for all our 401 names.
+      const hint = /scope="([^"]*)"/.exec((await mcp(null, "tools/list")).challenge)?.[1].split(" ") ?? [];
+      const page = await askFor(hint);
+      say(hint.includes("guests:write") && page.pathname === CONNECT_CONSENT_PAGE && (page.searchParams.get("scope") ?? "").includes("guests:read"), `asking for everything, it reaches the approval page (${page.pathname} ${page.searchParams.get("error") ?? ""})`);
+      const asked = (page.searchParams.get("scope") ?? "").split(" ");
+      say(scopeLinesFor(asked, "studio").includes(SCOPE_LINES["guests:read"]) && !scopeLinesFor(asked, "supplier").some((l) => l === SCOPE_LINES["guests:read"] || l === SCOPE_LINES["guests:write"]), "…which tells a studio of the guests, and a supplier is never offered them");
+      const still = await renew(kept.body.refresh_token);
+      say(still.status === 200 && (await toolsOf(still.body.access_token)).join() === before.join(), "before the answer it has what it had, and a refresh adds nothing");
+      const greedy = await renew(still.body.refresh_token, { scope: hint.join(" ") });
+      say(greedy.status === 400 && guest(await toolsOf(greedy.body.access_token)).length === 0, `…not even one that asks for more (${greedy.status} ${greedy.body.error ?? ""})`);
+
+      const no = await decide(page, false);
+      say(no.searchParams.get("error") === "access_denied" && (await consentOf()).join() === oldConsent.join() && (await toolsOf(still.body.access_token)).join() === before.join(), "a no leaves everything as it was");
+
+      const crewPage = await askFor(hint, await signIn(emailOf(crewId), password));
+      actAsUserForScript(crewId);
+      const crewSaid = await decideConnection({ oauthQuery: crewPage.searchParams.toString(), accept: true });
+      actAsUserForScript(null);
+      say("error" in crewSaid && (await consentOf()).length === 1, "a crew member cannot say yes");
+
+      const more = await buy(await decide(await askFor(hint), true));
+      const now = await toolsOf(more.body.access_token);
+      say(more.status === 200 && guest(now).length === 4 && before.every((t) => now.includes(t)), `a yes gives it the guests' tools beside its own (${now.length})`);
+      await database.update(organizations).set({ kind: "supplier" }).where(eq(organizations.id, org.id));
+      const supplier = await toolsOf(more.body.access_token);
+      await database.update(organizations).set({ kind: "studio" }).where(eq(organizations.id, org.id));
+      say(supplier.length > 0 && guest(supplier).length === 0, "…and a supplier's connection none of them, whatever it was granted");
+      await database.delete(oauthClients).where(eq(oauthClients.clientId, oldId));
     }
 
     // 8. Crew reaches the approval page too (it says why not); the page's action refuses "yes"
