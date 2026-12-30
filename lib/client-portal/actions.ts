@@ -30,19 +30,16 @@ import {
   venues,
 } from "@/lib/db/schema";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
-import { diffDocuments, mergeChanges, rebaseDraft } from "@/lib/design-document/delta";
-import { dropStrayReserve } from "@/lib/design-document/groups";
+import { diffDocuments, rebaseDraft } from "@/lib/design-document/delta";
 import { notify, studioRecipients } from "@/lib/notifications/write";
-import { catalogOf, clientCatalog, designerDocument, eventGeometry, studioContact, variantIdsOf } from "./reads";
+import { catalogOf, clientCatalog, designerDocument, eventGeometry, studioContact } from "./reads";
 import { clientSceneFor } from "@/lib/scene/reads";
 import type { ClientScene } from "@/lib/scene/client";
-import { withStudioTables } from "./studio-tables";
+import { clientProposal, leftBehind } from "./filter";
 import type { ClientError, ClientEvent, ClientEventDetail, ClientRole, ClientSketch, ProposalOutcome, ProposalView } from "./types";
 
 export type { ClientEvent } from "./types";
 
-/** A client may add at most this many tables in one proposal — a hall, not a stress test. */
-const MAX_ADDED_TABLES = 200;
 const MAX_NOTE = 2000;
 const MAX_CONTENT_BYTES = 2_000_000;
 
@@ -211,7 +208,7 @@ export async function fetchClientSketch(eventId: string): Promise<ClientSketch> 
   let proposal: ProposalView | null = open ? toView(open) : null;
   const moved = designer.updatedAt && (!open?.baseUpdatedAt || designer.updatedAt.getTime() > open.baseUpdatedAt.getTime());
   if (open && open.status === "draft" && moved) {
-    const { content, dropped } = rebaseDraft(open.base, open.content, designer.content);
+    const { content, dropped } = rebaseDraft(open.base, clientProposal(open.base, open.content, await tableRows(event.organizationId), { stored: true }), designer.content);
     const [row] = await db()
       .update(sketchProposals)
       .set({
@@ -291,37 +288,8 @@ function assertContent(value: unknown): asserts value is DesignDocumentContent {
   if (JSON.stringify(value).length > MAX_CONTENT_BYTES) throw new Error("content is too large");
 }
 
-/**
- * What of `sent` a client may keep, carried onto `base`: every table change the delta knows, minus
- * a table of a type that is not one of the studio's own tables and an added table whose place setting
- * names anything the base drawing does not already use. The merge then copies only the fields of the
- * aspects it applies, and an added table's dressing off the base drawing itself (added-table.ts).
- */
-function sanitize(base: DesignDocumentContent, raw: DesignDocumentContent, tableVariants: Set<string>): DesignDocumentContent {
-  // A `reserve` flag without `unnumbered` names nothing (isReserveTable): it is not carried in.
-  const sent = dropStrayReserve(raw);
-  const baseVariants = variantIdsOf(base);
-  // A type of the studio's, or one a TABLE of the drawing already is (an archived row, a table with no
-  // row) — never the row of some other item of the drawing.
-  const baseTypes = new Set(base.tables.map((t) => t.variantId));
-  const okTable = (variantId: string | undefined) => baseTypes.has(variantId) || (!!variantId && tableVariants.has(variantId));
-  let added = 0;
-  const accept = diffDocuments(base, sent)
-    .filter((c) => {
-      if (c.kind === "group") return true;
-      if (c.op === "remove") return true;
-      if (!okTable(c.after?.variantId)) return false;
-      if (c.op === "add") {
-        if (++added > MAX_ADDED_TABLES) return false;
-        // …its place setting too (EVE-132): a client copies a set table, never picks a plate.
-        const pieces = Array.isArray(c.after?.setting?.pieces) ? c.after.setting.pieces : [];
-        return pieces.every((q) => !!q && typeof q === "object" && baseVariants.has((q as { variantId?: unknown }).variantId as string));
-      }
-      return true;
-    })
-    .map((c) => c.key);
-  return mergeChanges(base, base, sent, { accept }).doc;
-}
+/** The studio's table rows, archived ones too: what a client's tables are held to (./filter.ts). */
+const tableRows = async (organizationId: string) => (await catalogOf(organizationId)).filter((p) => p.category === "tables");
 
 /** Autosave the client's draft. `revision` is the one this device last saw. */
 export async function saveProposal(eventId: string, sent: unknown, revision: number): Promise<{ revision: number } | ClientError> {
@@ -333,15 +301,10 @@ export async function saveProposal(eventId: string, sent: unknown, revision: num
   if (open.status === "submitted") return { error: "השינויים נשלחו למעצב וממתינים לאישור", stale: true };
   if (open.revision !== revision) return { error: "השינויים נשמרו ממכשיר אחר", stale: true };
 
-  const rows = (await catalogOf(event.organizationId)).filter((p) => p.category === "tables");
-  const content = withStudioTables(open.base, sent, rows);
-  const tableVariants = new Set(
-    // A row with no variants is placed under its own id (defaultVariantId) — both count.
-    rows.filter((p) => !p.archived).flatMap((p) => [p.id, ...p.variants.map((v) => v.id)]),
-  );
+  const content = clientProposal(open.base, sent, await tableRows(event.organizationId));
   const [row] = await db()
     .update(sketchProposals)
-    .set({ content: sanitize(open.base, content, tableVariants), revision: revision + 1, updatedAt: new Date() })
+    .set({ content, revision: revision + 1, updatedAt: new Date() })
     .where(and(eq(sketchProposals.id, open.id), eq(sketchProposals.revision, revision), eq(sketchProposals.status, "draft")))
     .returning({ revision: sketchProposals.revision });
   if (!row) return { error: "השינויים נשמרו ממכשיר אחר", stale: true };
@@ -355,13 +318,23 @@ export async function submitProposal(eventId: string, note: string, revision: nu
   const open = await openProposal(event.id);
   if (!open || open.status !== "draft") return { error: "אין טיוטה פתוחה לשליחה", stale: true };
   if (open.revision !== revision) return { error: "השינויים נשמרו ממכשיר אחר", stale: true };
-  const changes = diffDocuments(open.base, open.content).length;
+  // A draft saved before a rule of the filter existed, or before the studio changed its tables.
+  const content = clientProposal(open.base, open.content, await tableRows(event.organizationId), { stored: true });
+  if (leftBehind(open.base, open.content, content)) {
+    await db()
+      .update(sketchProposals)
+      .set({ content, revision: revision + 1, updatedAt: new Date() })
+      .where(and(eq(sketchProposals.id, open.id), eq(sketchProposals.revision, revision), eq(sketchProposals.status, "draft")));
+    return { error: "חלק מהשינויים כבר לא מתאימים לסקיצה של המעצב והוסרו. טענו מחדש ובדקו לפני השליחה.", stale: true };
+  }
+  const changes = diffDocuments(open.base, content).length;
   if (changes === 0) return { error: "עדיין לא שיניתם דבר בסקיצה" };
 
   const [row] = await db()
     .update(sketchProposals)
     .set({
       status: "submitted",
+      content,
       note: String(note ?? "").trim().slice(0, MAX_NOTE),
       submittedBy: session.userId,
       submittedAt: new Date(),

@@ -91,7 +91,9 @@ export type ConflictReason =
   /** A remove of a table the designer has edited since — removing it would discard their work. */
   | "edited-since"
   /** The number is shown by another table on the merged plan. */
-  | "number-taken";
+  | "number-taken"
+  /** An added table is a copy of one the drawing no longer has as it was copied. */
+  | "copy-changed";
 
 export interface Conflict {
   key: string;
@@ -446,13 +448,16 @@ function shownBy(doc: DesignDocumentContent, n: number): boolean {
 /**
  * A draft forked from `oldBase`, carried onto the designer's newer `newBase` (the client opened the
  * editor after the designer had moved on). What still applies is kept; what the designer has since
- * changed underneath is dropped and returned, so the editor can say which.
+ * changed underneath is dropped and returned, so the editor can say which. A copy of a table the designer
+ * has since re-dressed or removed is among it, whole: the newer drawing cannot say what it wore (EVE-225).
  */
 export function rebaseDraft(
   oldBase: DesignDocumentContent,
   draft: DesignDocumentContent,
   newBase: DesignDocumentContent,
 ): { content: DesignDocumentContent; dropped: Conflict[] } {
-  const { doc, conflicts } = mergeChanges(newBase, oldBase, draft);
-  return { content: doc, dropped: conflicts };
+  const all = diffDocuments(oldBase, draft);
+  const gone = all.filter((c) => c.kind === "table" && c.op === "add" && addedTable(newBase, draft, c.after!).missing).map((c) => c.key);
+  const { doc, conflicts } = mergeChanges(newBase, oldBase, draft, { accept: all.map((c) => c.key).filter((k) => !gone.includes(k)) });
+  return { content: doc, dropped: [...conflicts, ...gone.map((key): Conflict => ({ key, reason: "copy-changed" }))] };
 }

@@ -3,11 +3,15 @@
 // one of the studio's types, or "one more like this one", a copy of a table of the drawing with what it
 // wears. So everything a copy carries (its dressing, what hangs over it, its chairs, its place setting,
 // its height) is READ OFF THE STUDIO'S DRAWING. What was sent only says which table it is a copy of,
-// which things came with it, and where they stand.
+// which things came with it, and where they stand. A thing no table of the drawing has exactly so is left
+// behind, never swapped for one like it (`missing` says so).
 //
 // Pure, shared by the server (the portal's filter) and the browser (the review) through ./delta.ts,
 // and checked there: `npm run check:delta`.
-import type { DesignDocumentContent, DesignTable, Placement } from "./types";
+import { ownsItsRail } from "../studio/clipboard";
+import { railMoved, type Rail } from "../studio/rail";
+import { cleanSetting } from "./setting-clean";
+import type { DesignDocumentContent, DesignTable, Placement, Point } from "./types";
 
 /** What the client sets on a table they add. Its type, its size and its counts are held to the catalog
  *  by the portal (lib/client-portal/studio-tables.ts), which has the rows. */
@@ -30,17 +34,62 @@ function untied(p: Placement): Omit<Placement, "id"> {
   return rest;
 }
 
-/** Which thing it is, and exactly how it is. What hangs over a table goes where the table goes, so its
- *  place says nothing about which table it was copied with. */
-function labelOf(p: Placement): { kind: string; exact: string } {
-  const kind = `${p.tableId !== undefined ? "on" : "over"}:${p.variantId}`;
-  const { position, rotation, mirrored, ...rest } = untied(p);
-  return { kind, exact: kind + textOf(p.tableId !== undefined ? { position, rotation, mirrored, ...rest } : rest) };
+/** Exactly how a thing is, as text. What hangs over a table goes where the table goes, so its place says
+ *  nothing about which table it was copied with; its rail is compared by its shape (sameRail). */
+function labelOf(p: Placement): string {
+  const { position, rotation, mirrored, rail, ...rest } = untied(p);
+  void rail;
+  return p.tableId !== undefined ? `on:${textOf({ position, rotation, mirrored, ...rest })}` : `over:${textOf(rest)}`;
+}
+
+/** Where a rail of its own points starts: a copy's is the original's, moved. */
+function railStart(rail: Rail): Point | null {
+  switch (rail.type) {
+    case "rod":
+      return rail.points[0] ?? null;
+    case "run":
+      return rail.a;
+    case "canopy":
+      return rail.outline[0] ?? null;
+    case "star":
+      return rail.centre;
+    case "sail":
+      return rail.ties[0]?.p ?? null;
+    default:
+      return null;
+  }
+}
+
+/** The studio's rail laid where the sent one starts. */
+function railAt(own: Rail, sent: Rail): Rail | null {
+  if (own.type !== sent.type) return null;
+  const from = railStart(own);
+  const to = railStart(sent);
+  if (!from || !to || !isPlace(to)) return null;
+  return railMoved(own, to.x - from.x, to.y - from.y);
+}
+
+/** Two plain values alike, numbers within a millimetre (a moved rail's points are sums). */
+function near(a: unknown, b: unknown): boolean {
+  if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) <= 1;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return a === b;
+  const of = (x: object) => Object.keys(x).filter((k) => (x as Record<string, unknown>)[k] !== undefined);
+  const keys = of(a);
+  return keys.length === of(b).length && keys.every((k) => near((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+
+function sameRail(sent: Placement, own: Placement): boolean {
+  if (!sent.rail || !own.rail) return !sent.rail && !own.rail;
+  try {
+    const moved = railAt(own.rail, sent.rail);
+    return !!moved && near(moved, sent.rail);
+  } catch {
+    return false; // a sent rail that is not one
+  }
 }
 
 interface Worn {
   p: Placement;
-  kind: string;
   exact: string;
 }
 interface Source {
@@ -49,62 +98,72 @@ interface Source {
 }
 
 /** Every table of a drawing with what a copy of it would bring. Never a FLOWER AREA (EVE-211), nor an item
- *  of a row the drawing's areas are filled with; nor a thing on a wall or a rail, which no copy takes. */
-const sources = new WeakMap<DesignDocumentContent, Source[]>();
-function sourcesOf(doc: DesignDocumentContent): Source[] {
+ *  of a row the drawing's areas are filled with; nor a thing on a wall or another thing's side, which no copy takes. */
+const sources = new WeakMap<DesignDocumentContent, { tables: Source[]; mixes: Set<string> }>();
+const stays = (p: Placement, mixes: ReadonlySet<string>) => "flowerArea" in p || mixes.has(p.variantId) || !!p.span || (!!p.rail && !ownsItsRail(p));
+function sourcesOf(doc: DesignDocumentContent): { tables: Source[]; mixes: Set<string> } {
   const kept = sources.get(doc);
   if (kept) return kept;
   const mixes = new Set(doc.placements.filter((p) => p.flowerArea).map((p) => p.variantId));
   const byTable = new Map<string, Worn[]>();
   for (const p of doc.placements) {
     const on = p.tableId ?? p.over;
-    if (on === undefined || mixes.has(p.variantId) || p.rail || p.span) continue;
-    byTable.set(on, [...(byTable.get(on) ?? []), { p, ...labelOf(p) }]);
+    if (on === undefined || stays(p, mixes)) continue;
+    byTable.set(on, [...(byTable.get(on) ?? []), { p, exact: labelOf(p) }]);
   }
-  const out = doc.tables.map((table) => ({ table, worn: byTable.get(table.id) ?? [] }));
+  const out = { tables: doc.tables.map((table) => ({ table, worn: byTable.get(table.id) ?? [] })), mixes };
   sources.set(doc, out);
   return out;
 }
 
-/** Which of a table's things each sent one is: the very same one first, else one of the same row. Each is
- *  used once, so a copy never brings more of anything than its table has. */
-function pair(sent: readonly Worn[], worn: readonly Worn[]): { of: Map<Worn, Placement>; exact: number } {
+/** Which of a table's things each sent one is: the one exactly like it. Each is used once, so a copy never
+ *  brings more of anything than its table has. */
+function pair(sent: readonly Worn[], worn: readonly Worn[]): Map<Worn, Placement> {
   const left = [...worn];
   const of = new Map<Worn, Placement>();
-  const take = (same: (s: Worn, w: Worn) => boolean) => {
-    for (const s of sent) {
-      if (left.length === 0) return;
-      if (of.has(s)) continue;
-      const i = left.findIndex((w) => same(s, w));
-      if (i >= 0) of.set(s, left.splice(i, 1)[0].p);
-    }
-  };
-  take((s, w) => s.exact === w.exact);
-  const exact = of.size;
-  take((s, w) => s.kind === w.kind);
-  return { of, exact };
+  for (const s of sent) {
+    if (left.length === 0) break;
+    const i = left.findIndex((w) => s.exact === w.exact && sameRail(s.p, w.p));
+    if (i >= 0) of.set(s, left.splice(i, 1)[0].p);
+  }
+  return of;
 }
 
-const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+/** Further than any plan reaches, mm (a thousand kilometres): past it a number is not a place on one. */
+const FAR_MM = 1e9;
+export const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+/** A point a thing can stand at. */
+export const isPlace = (v: unknown): v is Point => {
+  const p = v as Point | null | undefined;
+  return !!p && finite(p.x) && finite(p.y) && Math.abs(p.x) <= FAR_MM && Math.abs(p.y) <= FAR_MM;
+};
+/** A turn, in degrees. */
+export const isTurn = (v: unknown): v is number => finite(v) && Math.abs(v) <= 1e6;
 
-/** The table `sent` (one `proposed` adds) and what comes with it, as copies of what `base` has. */
-export function addedTable(base: DesignDocumentContent, proposed: DesignDocumentContent, sent: DesignTable): { table: DesignTable; placements: Placement[] } {
+/** The table `sent` (one `proposed` adds) and what comes with it, as copies of what `base` has. `missing`:
+ *  it was sent wearing something no one table of `base` accounts for, which stays behind — a copy of a
+ *  table the studio has since changed or taken away. */
+export function addedTable(base: DesignDocumentContent, proposed: DesignDocumentContent, sent: DesignTable): { table: DesignTable; placements: Placement[]; missing: boolean } {
+  const { tables: candidates, mixes } = sourcesOf(base);
   const seen = new Set<string>();
   const asked: Worn[] = [];
   for (const p of proposed.placements) {
     if (p.tableId !== sent.id && p.over !== sent.id) continue;
-    if (typeof p.id !== "string" || seen.has(p.id)) continue;
+    if (typeof p.id !== "string" || !p.id || seen.has(p.id) || stays(p, mixes)) continue;
     seen.add(p.id);
-    asked.push({ p, ...labelOf(p) });
+    asked.push({ p, exact: labelOf(p) });
   }
-  const fields = [...COPIED_FIELDS, ...SHAPE_FIELDS].filter((f) => sent[f] !== undefined).map((f) => ({ f, text: textOf(sent[f]) }));
+  const textIn = (t: DesignTable, f: (typeof COPIED_FIELDS)[number] | (typeof SHAPE_FIELDS)[number]) => textOf(f === "setting" ? cleanSetting(t.setting) : t[f]);
+  const fields = [...COPIED_FIELDS, ...SHAPE_FIELDS].filter((f) => sent[f] !== undefined).map((f) => ({ f, text: textIn(sent, f) }));
+  const has = (t: DesignTable, { f, text }: (typeof fields)[number]) =>
+    t[f] !== undefined && textIn(t, f) === text && (t.variantId === sent.variantId || !(SHAPE_FIELDS as readonly string[]).includes(f));
 
   // The table it is a copy of: the one that wears the most of what was sent, then the most like it.
   let best: { source: Source; of: Map<Worn, Placement>; score: number[] } | null = null;
-  for (const source of sourcesOf(base)) {
-    const { of, exact } = pair(asked, source.worn);
-    const alike = fields.filter(({ f, text }) => textOf(source.table[f]) === text).length;
-    const score = [exact, of.size, alike, source.table.variantId === sent.variantId ? 1 : 0];
+  for (const source of candidates) {
+    const of = pair(asked, source.worn);
+    const alike = fields.filter((x) => has(source.table, x)).length;
+    const score = [of.size, alike];
     const at = best ? score.findIndex((n, i) => n !== best!.score[i]) : 0;
     if (!best || (at >= 0 && score[at] > best.score[at])) best = { source, of, score };
   }
@@ -112,9 +171,10 @@ export function addedTable(base: DesignDocumentContent, proposed: DesignDocument
   const table: Record<string, unknown> = {};
   for (const f of CLIENT_FIELDS) if (sent[f] !== undefined) table[f] = sent[f];
   const from = best?.source.table;
-  const sameKind = from?.variantId === sent.variantId;
-  for (const { f } of fields) {
-    if (from?.[f] !== undefined && (sameKind || !(SHAPE_FIELDS as readonly string[]).includes(f))) table[f] = from[f];
+  let missing = asked.length > (best?.of.size ?? 0);
+  for (const x of fields) {
+    if (from && has(from, x)) table[x.f] = from[x.f];
+    else missing = true;
   }
 
   const placements = asked.flatMap((s): Placement[] => {
@@ -125,8 +185,9 @@ export function addedTable(base: DesignDocumentContent, proposed: DesignDocument
     // Where it hangs is a point in the room, which the client's screen moved with the table.
     const { mirrored: _m, ...rest } = untied(own);
     void _m;
-    const position = finite(p.position?.x) && finite(p.position?.y) ? { x: p.position.x, y: p.position.y } : sent.position;
-    return [{ ...rest, id: p.id, over: sent.id, position, rotation: finite(p.rotation) ? p.rotation : own.rotation, ...(p.mirrored === true ? { mirrored: true } : {}) }];
+    const position = isPlace(p.position) ? { x: p.position.x, y: p.position.y } : sent.position;
+    const rail = own.rail && p.rail ? railAt(own.rail, p.rail) : null;
+    return [{ ...rest, id: p.id, over: sent.id, position, rotation: isTurn(p.rotation) ? p.rotation : own.rotation, ...(p.mirrored === true ? { mirrored: true } : {}), ...(rail ? { rail } : {}) }];
   });
-  return { table: table as unknown as DesignTable, placements };
+  return { table: table as unknown as DesignTable, placements, missing };
 }

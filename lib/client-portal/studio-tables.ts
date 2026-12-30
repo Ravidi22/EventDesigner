@@ -1,15 +1,19 @@
 // A client's tables, held to what their screen can choose (EVE-225): a type has its catalog row's size,
-// a stretched table stays in its row's range, and a count of places is one the fields take. Quantities on
-// the quote follow from these, so none of them is read from the request as it is.
+// a stretched table stays in its row's range, a count of places is one the fields take, and a place, a
+// turn and a number are ones. A value that is none keeps the studio's own. Quantities on the quote follow
+// from some of these, so none of them is read from the request as it is.
 //
 // Only what the client CHANGED is looked at: a table as the studio drew it is returned untouched.
 // Pure; checked in `npm run check:delta`.
 import type { Product } from "@/lib/catalog/types";
+import { finite, isPlace, isTurn } from "@/lib/design-document/added-table";
+import { nextTableNumber } from "@/lib/design-document/groups";
 import type { DesignDocumentContent, DesignTable } from "@/lib/design-document/types";
 import { clampSize, resizeAxes } from "@/lib/studio/footprint";
 
 /** The most the client's fields take (client-sketch.tsx TableBar). */
 const MAX_PLACES = 60;
+const MAX_NUMBER = 1e6;
 
 type Kind = Pick<DesignTable, "type" | "diameterMm" | "widthMm" | "depthMm">;
 const kindOf = (t: Kind): Kind => ({ type: t.type, diameterMm: t.diameterMm, widthMm: t.widthMm, depthMm: t.depthMm });
@@ -28,16 +32,30 @@ export function withStudioTables(base: DesignDocumentContent, sent: DesignDocume
   for (const t of base.tables) alikeOf.set(t.variantId, [...(alikeOf.get(t.variantId) ?? []), t]);
   const most = Math.max(MAX_PLACES, ...base.tables.map((t) => t.seats ?? 0), ...rows.map((p) => Number(p.categoryFields?.seats) || 0));
 
-  const held = (sentTable: DesignTable): DesignTable => {
+  /** The table as it may be kept; null for an added one that stands nowhere. */
+  const held = (sentTable: DesignTable): DesignTable | null => {
     const before = was.get(sentTable.id);
     // No swap on the client's screen leaves a table without a row (it would be off the quote): it stays the
     // kind it was, and whatever else changed about it goes through.
-    const unrowed = !!before?.variantId && !sentTable.variantId;
+    const unrowed = !!before?.variantId && (!sentTable.variantId || typeof sentTable.variantId !== "string");
     const t: DesignTable = unrowed ? { ...sentTable, ...kindOf(before), variantId: before.variantId } : sentTable;
     const row = t.variantId ? rowOf.get(t.variantId) : undefined;
     const alike = alikeOf.get(t.variantId) ?? [];
     const next: DesignTable = { ...t };
     let changed = false;
+    const keep = <K extends keyof DesignTable>(k: K, v: DesignTable[K] | undefined) => {
+      if (v === undefined) delete next[k];
+      else next[k] = v;
+      changed = true;
+    };
+
+    if (!isPlace(t.position)) {
+      if (!before) return null;
+      keep("position", before.position);
+    } else if (Object.keys(t.position).length > 2) keep("position", { x: t.position.x, y: t.position.y });
+    if (!isTurn(t.rotation)) keep("rotation", before?.rotation ?? 0);
+    if (t.number !== before?.number && !(finite(t.number) && t.number >= 0 && t.number <= MAX_NUMBER)) keep("number", before?.number ?? nextTableNumber(base));
+    for (const f of ["unnumbered", "reserve", "mirrored"] as const) if (t[f] !== undefined && typeof t[f] !== "boolean") keep(f, before?.[f]);
 
     if (!before || before.variantId !== t.variantId || !sameKind(before, t)) {
       const known = alike.some((b) => sameKind(b, t)) || (!!row && sameKind(kindOfRow(row), t));
@@ -49,30 +67,28 @@ export function withStudioTables(base: DesignDocumentContent, sent: DesignDocume
         Object.assign(next, kind);
         changed = true;
       }
-      // A swap for another table leaves the sides closed on the old one behind.
-      if (before && before.variantId !== t.variantId && next.blockedSides) {
-        delete next.blockedSides;
-        changed = true;
-      }
+      // The sides closed on a table are the studio's: a swap leaves them behind, and nothing else changes them.
+      if (before && next.blockedSides) keep("blockedSides", before.variantId === t.variantId ? before.blockedSides : undefined);
     }
 
     const size = t.sizeMm;
-    if (size && !alike.some((b) => b.sizeMm?.widthMm === size.widthMm && b.sizeMm?.depthMm === size.depthMm)) {
-      if (row && resizeAxes(row)) next.sizeMm = clampSize(row, size);
-      else delete next.sizeMm;
-      changed = true;
+    if (size !== undefined && size !== before?.sizeMm) {
+      const own = before?.variantId === t.variantId ? before?.sizeMm : undefined;
+      if (!size || !finite(size.widthMm) || !finite(size.depthMm)) keep("sizeMm", own);
+      else {
+        const { widthMm, depthMm } = size;
+        const known = alike.some((b) => b.sizeMm && b.sizeMm.widthMm === widthMm && b.sizeMm.depthMm === depthMm);
+        keep("sizeMm", known ? { widthMm, depthMm } : row && resizeAxes(row) ? clampSize(row, { widthMm, depthMm }) : undefined);
+      }
     }
 
     for (const f of ["seats", "seated"] as const) {
       const n = t[f];
       if (n === undefined || n === before?.[f]) continue;
-      const fit = Number.isFinite(n) ? Math.min(most, Math.max(0, Math.round(n))) : undefined;
-      if (fit === n) continue;
-      if (fit === undefined) delete next[f];
-      else next[f] = fit;
-      changed = true;
+      const fit = finite(n) ? Math.min(most, Math.max(0, Math.round(n))) : before?.[f];
+      if (fit !== n) keep(f, fit);
     }
     return changed ? next : t;
   };
-  return { ...sent, tables: sent.tables.map(held) };
+  return { ...sent, tables: sent.tables.map(held).filter((t): t is DesignTable => !!t) };
 }
