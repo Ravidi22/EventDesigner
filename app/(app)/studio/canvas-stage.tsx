@@ -46,7 +46,7 @@ import type { EdgeCurve, Point } from "@/lib/studio/hall";
 import type { EventPlan } from "@/lib/events/plan";
 import { zoneBounds } from "@/lib/venues/zone";
 import { isDark, resolveStyle } from "@/lib/element-style";
-import { isAdditiveClick, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
+import { focusArrivedByPointer, isAdditiveClick, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
 import { KantSideHandles } from "./kant-side-handles";
 import { KANT_CATEGORY } from "@/lib/catalog/kant";
@@ -1456,6 +1456,24 @@ export function CanvasStage({
     if (r.point && (areaShape !== "half" || areaPts.length === 0 || r.shape)) setAreaPts((cur) => [...cur, r.point!]);
   };
 
+  /** What a key brought the focus to while the pen is up; a press anywhere ends it. */
+  const tabbedTo = useRef<EventTarget | null>(null);
+  useEffect(() => {
+    if (!drawArea) return;
+    tabbedTo.current = null;
+    const onFocus = (e: FocusEvent) => {
+      tabbedTo.current = e.target instanceof Element && !focusArrivedByPointer(e.target) ? e.target : null;
+    };
+    const onPress = () => {
+      tabbedTo.current = null;
+    };
+    window.addEventListener("focusin", onFocus);
+    window.addEventListener("pointerdown", onPress, true);
+    return () => {
+      window.removeEventListener("focusin", onFocus);
+      window.removeEventListener("pointerdown", onPress, true);
+    };
+  }, [drawArea]);
   // Taken in the CAPTURE phase and stopped there: the studio's own window listener would otherwise
   // read the same Backspace as "delete the selection" and Escape as "deselect".
   useEffect(() => {
@@ -1467,6 +1485,9 @@ export function CanvasStage({
       // handler, which only blurs the field (lib/keyboard.ts escapeLeavesField); the next one is the
       // tool's.
       if (isTypingTarget() || keyIsDialogs(e)) return;
+      // Enter on a button TABBED to presses it ("פינה אחורה", "ביטול"). One a click left the focus on (the
+      // tool's own card) is not being asked: there Enter closes the drawing, as ever.
+      if (e.key === "Enter" && e.target instanceof HTMLButtonElement && e.target === tabbedTo.current) return;
       // The contract (spec §6, lib/studio/draw-keys.ts): Escape drops the digits, then the corners,
       // then the tool; Backspace and Ctrl+Z take the last corner (a character of the digits first).
       const act = drawKey(e, { typed: entryOpen(areaEntry), points: areaPts.length });

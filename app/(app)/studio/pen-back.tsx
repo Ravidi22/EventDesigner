@@ -34,7 +34,8 @@ export function usePenCorners(drawing: boolean, corners: number, back: () => voi
 /** What takes the last corner back, named for the hand that reads it. The key where no bar has the button. */
 export const penBackName = () => (isTouch() && buttons > 0 ? "״פינה אחורה״" : "Backspace");
 
-export function PenBackButton() {
+/** `again`: in the bar of a thing drawn again, a row taller than the pen's own (app/phone-canvas.css). */
+export function PenBackButton({ again = false }: { again?: boolean }) {
   const none = useSyncExternalStore(subscribe, () => !pen?.corners, () => true);
   useEffect(() => {
     buttons++;
@@ -43,7 +44,7 @@ export function PenBackButton() {
   // The word only where a finger draws: beside a mouse it sent ביטול to a row of its own at 1440.
   const named = useTouch();
   return (
-    <Button size="sm" variant="ghost" disabled={none} onClick={() => pen?.back()} title="מחיקת הפינה האחרונה · Backspace">
+    <Button data-pen-back={again ? "again" : ""} size="sm" variant="ghost" disabled={none} onClick={() => pen?.back()} title="מחיקת הפינה האחרונה · Backspace">
       <Undo2 className="h-3.5 w-3.5" strokeWidth={2} />
       <span className={named ? "" : "sr-only"}>פינה אחורה</span>
     </Button>

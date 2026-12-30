@@ -21,6 +21,31 @@ const SIDE_MIN_PX = 30;
  *  corners at its ends keep their own presses. */
 const FINGER_PX = 44;
 const CORNER_CLEAR_PX = 12;
+/** …and into the area by no more than this share of the way across, so a small one is still taken by its
+ *  middle and moved. */
+const INWARD_SHARE = 0.25;
+/** How far it is across the outline from `at`, square to `side` (a, b), and which way that is: 1 when it is
+ *  a quarter turn on from a→b as the screen turns, else -1. Every other side is taken straight. */
+function acrossFrom(outline: readonly Point[], side: number, at: Point): { mm: number; way: 1 | -1 } {
+  const n = outline.length;
+  const [a, b] = [outline[side], outline[(side + 1) % n]];
+  const L = Math.hypot(b.x - a.x, b.y - a.y);
+  const area = outline.reduce((s, q, i) => s + q.x * outline[(i + 1) % n].y - outline[(i + 1) % n].x * q.y, 0);
+  const way = area > 0 ? 1 : -1;
+  const d = { x: (-(b.y - a.y) / L) * way, y: ((b.x - a.x) / L) * way };
+  let mm = Infinity;
+  outline.forEach((p, i) => {
+    if (i === side) return;
+    const q = outline[(i + 1) % n];
+    const e = { x: q.x - p.x, y: q.y - p.y };
+    const cross = d.x * e.y - d.y * e.x;
+    if (!cross) return;
+    const t = ((p.x - at.x) * e.y - (p.y - at.y) * e.x) / cross;
+    const u = ((p.x - at.x) * d.y - (p.y - at.y) * d.x) / cross;
+    if (t > 0 && u >= 0 && u <= 1) mm = Math.min(mm, t);
+  });
+  return { mm, way };
+}
 /** Let go this near the straight line, the side is straight: the finger's way back, with no double tap. */
 const STRAIGHT_PX = { mouse: 4, touch: 12 };
 
@@ -89,7 +114,9 @@ export function AreaSideGrips({
         };
         const [from, to] = [onPlan(a), onPlan(b)];
         const along = Math.min(ctx.mm(FINGER_PX), Math.hypot(b.x - a.x, b.y - a.y) - ctx.mm(CORNER_CLEAR_PX * 2));
-        const across = ctx.mm(FINGER_PX);
+        const half = ctx.mm(FINGER_PX / 2);
+        const over = touch ? acrossFrom(outline.map(onPlan), side, at) : { mm: 0, way: 1 };
+        const inward = Math.min(half, over.mm * INWARD_SHARE);
         return (
           <g
             key={side}
@@ -118,9 +145,9 @@ export function AreaSideGrips({
             {touch && (
               <rect
                 x={at.x - along / 2}
-                y={at.y - across / 2}
+                y={at.y - (over.way === 1 ? half : inward)}
                 width={along}
-                height={across}
+                height={half + inward}
                 fill="transparent"
                 transform={`rotate(${(Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI} ${at.x} ${at.y})`}
               />

@@ -193,6 +193,20 @@
   .phone-canvas:has(> #sheet-panel[data-sheet="half"]) .quick-dock {
     display: none;
   }
+  /* The studio's passing word. Low, as on a desktop; over the drawing bar while one is up, since a refusal
+     names the button in it; and at the very foot over a half sheet, where little of the plan is left. */
+  .phone-canvas .said {
+    inset-inline: 8px;
+  }
+  .phone-canvas:has(.quick-dock [data-pen-back]):not(:has(> [data-sheet="half"])) .said {
+    bottom: 176px;
+  }
+  .phone-canvas:has(.quick-dock [data-pen-back="again"]):not(:has(> [data-sheet="half"])) .said {
+    bottom: 232px;
+  }
+  .phone-canvas:has(> [data-sheet="half"]) .said {
+    bottom: 26px;
+  }
   /* The strip's second row is out: what hangs under it steps down. */
   .phone-canvas:has(.canvas-strip[data-more]) :is(.save-pill, .view-cluster) {
     top: 112px;

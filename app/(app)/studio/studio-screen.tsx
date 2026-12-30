@@ -170,6 +170,7 @@ import { SheetDock } from "@/components/panel-sheet";
 import { CatalogRail, studioSheets } from "./catalog-rail";
 import { KANT_CATEGORY, kantSidePoints, sideCount } from "@/lib/catalog/kant";
 import { HintPill, HintRow, SavePill, ViewCluster } from "@/components/canvas-chrome";
+import { isTouch, useTouch } from "@/lib/ui/use-touch";
 import { Menu } from "@/components/menu";
 import { ProductDrawer, blankProduct } from "../catalog/product-drawer";
 import { clipOf, compositeShell, fromSelection, isTableSet, settingRow } from "@/lib/catalog/composition";
@@ -3896,6 +3897,7 @@ export function StudioScreen({
   // fill's corners, held to the room's 45° and whole 10cm, the walls kept out. Null when none. The
   // drawn outline replaces the rug's shape in one undo entry; Escape leaves the rug as it was.
   const [rugDraw, setRugDraw] = useState<string | null>(null);
+  const touch = useTouch();
   // A rug deleted (or undone away) while its pen is up ends the pen — and so does another area tool
   // (the stage fill, a level, a flight) or the selection leaving that rug: the pen is checked first
   // where a drawn area lands, so left up it would take the stage drawn next as the rug's shape.
@@ -3912,7 +3914,7 @@ export function StudioScreen({
     setStageFill(null);
     setStageTool(null);
     setRugDraw(id);
-    showHint(`ציירו את ${what}: לחיצה בכל פינה, Enter או לחיצה על הפינה הראשונה לסיום, Esc לביטול`);
+    showHint(`ציירו את ${what}: לחיצה בכל פינה, ${isTouch() ? "ולחיצה על הפינה הראשונה לסיום" : "Enter או לחיצה על הפינה הראשונה לסיום, Esc לביטול"}`);
   };
   /** The flower area being drawn again, when that is what the pen is on. */
   const areaDrawn = rugDraw ? doc.placements.find((x) => x.id === rugDraw && !!x.flowerArea) : undefined;
@@ -6778,7 +6780,7 @@ export function StudioScreen({
     onBows: (id, bows) => act({ type: "setPlacementBows", id, bows }),
     onCorners: (id, corners) => act({ type: "setPlacementCorners", id, corners }),
     onRugForm: setRugForm,
-    rugDrawing: rugDraw,
+    penOn: rugDraw ?? (stageTool?.kind === "level" ? stageTool.stageId : null),
     area: areaPanel,
     onAreaDensity: (id, density) => act({ type: "setPlacementDensity", id, density }),
     onAreaPrice: canCatalog
@@ -7452,7 +7454,9 @@ export function StudioScreen({
             {stageTool && (
               <HintPill>
                 {stageTool.kind === "level"
-                  ? "סמנו את פינות המפלס על הבמה · הקלדת מספר ו־Enter קובעת אורך בס״מ · לחיצה כפולה או Enter לסגירה · Esc ליציאה"
+                  ? touch
+                    ? "לחצו על הבמה להוספת פינות המפלס · לחיצה על הפינה הראשונה סוגרת אותו"
+                    : "סמנו את פינות המפלס על הבמה · הקלדת מספר ו־Enter קובעת אורך בס״מ · לחיצה כפולה או Enter לסגירה · Esc ליציאה"
                   : stageTool.clip
                     ? `הדבקת ${edgeClipLabel(stageTool.clip)}: לחצו על צד של הבמה או של מפלס · Esc ליציאה`
                     : `לחצו על צד של הבמה או של מפלס - שם ${stageTool.edgeKind === "bench" ? "יעמוד הבנקט" : stageTool.edgeKind === "barrier" ? "יעמוד המחסום" : "יעמדו המדרגות"} · לחיצה על קטע פתוח ממלאת את כולו · Esc ליציאה`}
@@ -7549,10 +7553,9 @@ export function StudioScreen({
           {/* Stable live region so the drop hint / smart-apply confirmation is announced, not just shown. */}
           {/* Above the inspector bar, not under it: both are centred along the bottom edge (the dock
               under it is z-10) — and above the 3D card (z-30), which stands in the bottom-start
-              corner: a refusal is never read through a picture of the room. On a phone the bar has two rows,
-              and a refusal names a button in it. */}
+              corner: a refusal is never read through a picture of the room. `said`: app/phone-canvas.css. */}
           <div
-            className="pointer-events-none absolute inset-x-0 bottom-20 z-40 flex justify-center max-md:inset-x-2 max-md:bottom-44"
+            className="pointer-events-none said absolute inset-x-0 bottom-20 z-40 flex justify-center"
             aria-live="polite"
           >
             {hint && (

@@ -11,6 +11,7 @@ import type { AreaShape, RoundedAt } from "@/lib/studio/stage-draw";
 import type { PieceInfo } from "@/lib/studio/stage-rim";
 import { MissingPieces, missingSummary } from "./missing-pieces";
 import { PenBackButton } from "./pen-back";
+import { usePhone } from "@/lib/ui/use-phone";
 import { useTouch } from "@/lib/ui/use-touch";
 import { Bar, BarButton, Note, PanelRow, QuickSep, ltr } from "@/components/inspector-bar";
 import { Button } from "@/components/button";
@@ -588,8 +589,8 @@ const drawHint = (shape: AreaShape, of: string): string =>
         ? "סמנו את שני קצות הקוטר (מספר ו־Enter קובע אורך בס״מ), ואז לחצו בצד שאליו הקשת פונה · Esc ליציאה"
         : "סמנו את פינות האזור · הקלדת מספר ו־Enter קובעת אורך בס״מ · Alt לקו חופשי · לחיצה כפולה או Enter לסגירה · Esc ליציאה";
 
-/** A few templates sit in the bar, each a button with its ✕; more than this go behind one
- *  "תבניות" menu (place one, or delete one), or the bar would run off a narrow canvas. */
+/** A few templates sit in the bar, each a button with its ✕; more than this, or any on a phone, go behind
+ *  one "תבניות" menu (place one, or delete one), or the bar would run off a narrow canvas. */
 const TEMPLATES_INLINE = 2;
 
 /** What the area tool asks before anything is drawn: the SHAPE of the stage — corner by corner, or
@@ -618,6 +619,7 @@ export function StageDrawBar({
   // templates as the other way in.
   const [, , does, keys = ""] = DRAW_SHAPES.find(([v]) => v === shape) ?? DRAW_SHAPES[0];
   const how = useTouch() ? does : does + keys;
+  const phone = usePhone();
   // A saved template is gone for good once deleted (studio settings, no undo): every delete asks the
   // same question first, the inline bin's and the menu's (components/confirm-dialog.tsx).
   const [asking, setAsking] = useState<{ id: string; name: string } | null>(null);
@@ -626,7 +628,7 @@ export function StageDrawBar({
       <Bar icon={Grid2x2Plus} title="במה חדשה" facts={templates.length > 0 ? `${how} - או במה מתבנית` : how}>
         <SegmentedToggle value={shape} options={DRAW_SHAPES.map(([value, label]) => ({ value, label }))} onChange={onShape} ariaLabel="צורת הבמה" />
         {templates.length > 0 && <QuickSep />}
-        {templates.length > TEMPLATES_INLINE ? (
+        {templates.length > (phone ? 0 : TEMPLATES_INLINE) ? (
           <Menu
             trigger="pill"
             icon={LayoutTemplate}
