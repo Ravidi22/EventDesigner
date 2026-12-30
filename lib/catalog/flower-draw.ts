@@ -793,6 +793,23 @@ function areaOnPlan(spec: FlowerDrawSpec, max: number): FlowerItem[] {
   return items;
 }
 
+/** What shows between an area's flowers on the plan: their own colour in shade, with a little leaf in it.
+ *  Leaves alone made a pink garden grey, since pink and green seen from far away cancel out. A mix of greens
+ *  alone keeps the leaves. */
+export function areaGround(spec: FlowerDrawSpec, leaf: string): string {
+  const heads = composeArea(spec).clusters.flat().filter((it): it is Extract<FlowerItem, { t: "head" | "fill" }> => isFlower(it));
+  let weight = 0;
+  const sum = [0, 0, 0];
+  for (const h of heads) {
+    const w = h.r * h.r;
+    weight += w;
+    hex2rgb(h.col).forEach((v, i) => (sum[i] += v * w));
+  }
+  if (!weight) return leaf;
+  // A colour laid over itself: deeper and of the same hue, as petals shade petals.
+  return mix(rgb2hex(sum.map((v) => (v / weight) ** 2 / 255)), leaf, 0.15);
+}
+
 /** What fills the plan between the flowers it has room to draw: one tile of the area's own flowers at their
  *  real size and spacing, repeating in both directions. Null when the plan draws every flower. */
 export const AREA_TILE_SIDE = 12;

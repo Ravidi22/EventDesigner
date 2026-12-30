@@ -21,8 +21,8 @@ export const MIX_HEIGHT_CM = 40;
 /** A mix's own box, which only its picture in the catalog is drawn in: an area's size is its outline's. */
 const SAMPLE_CM = 50;
 
-/** A new area mix from what the AI sent, or why not. `open`: FLOWER_AREAS_OPEN; only the checks pass it. */
-export function newMixFrom(input: MixInput, ctx: InputContext, open?: boolean): Built {
+/** A new area mix from what the AI sent, or why not. */
+export function newMixFrom(input: MixInput, ctx: InputContext): Built {
   const known = knownFlowersOf([]);
   const seen = new Set<string>();
   const lines: FlowerLine[] = [];
@@ -54,5 +54,5 @@ export function newMixFrom(input: MixInput, ctx: InputContext, open?: boolean): 
   );
   if ("error" in built) return built;
   const p = built.product;
-  return { product: withAreaMix({ ...p, flowers, appearance: { ...p.appearance!, arrangement: { area: true } } }, open) };
+  return { product: withAreaMix({ ...p, flowers, appearance: { ...p.appearance!, arrangement: { area: true } } }) };
 }

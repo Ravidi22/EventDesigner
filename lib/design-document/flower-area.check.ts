@@ -10,15 +10,13 @@ import { procurementReport } from "@/lib/suppliers/procurement";
 import { ownMeasureWords } from "./placed-size";
 import { switchesMix } from "@/lib/catalog/area-mix";
 import { canBeAislePiece } from "@/lib/catalog/aisle";
-import { AREA_MAX_MM, AREA_MAX_POINTS, areaCrosses, areaTooSmall, cleanFlowerArea, cleanFlowerAreas as cleanAreas, densityOf, DENSITY_FACTOR, FLOWER_AREAS_OPEN, isAreaMix, withAreaMix as asMix } from "./flower-area";
+import { AREA_MAX_MM, AREA_MAX_POINTS, areaCrosses, areaTooSmall, cleanFlowerArea, cleanFlowerAreas, densityOf, DENSITY_FACTOR, isAreaMix, withAreaMix as asMix } from "./flower-area";
 import { apply, type Action } from "./actions";
 import { partsKey } from "./composites";
 import { measureTotals, stemAmounts } from "./measure";
 import type { DesignDocumentContent, Placement } from "./types";
 
-// As they are once step 7 opens the feature; what they do until then is under "closed until step 7".
-const cleanFlowerAreas = <T extends Parameters<typeof cleanAreas>[0]>(c: T): T => cleanAreas(c, true);
-const withAreaMix = (p: Product): Product => asMix(p, true);
+const withAreaMix = (p: Product): Product => asMix(p);
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -57,7 +55,7 @@ assert(withAreaMix(plain) === plain && withAreaMix(row("y", { priceUnit: "m", ap
 const filed = { ...mix, category: "arches" };
 assert(switchesMix(plain, mix) && switchesMix(mix, plain) && switchesMix(mix, filed) && switchesMix({ ...mix, appearance: null }, mix), "marked, unmarked or filed elsewhere, a mix has switched");
 assert(!switchesMix(mix, { ...mix, name: "x" } as Product) && !switchesMix(plain, { ...plain, category: "arches" }), "…and any other save has not");
-assert(/transaction\([^]*\.for\("update"\);\s*if \(stored && switchesMix\(stored, row\)\) \{[^]{0,400}isPlacedIn\([^]{0,90}, tx\)\) throw new AreaMixPlaced/.test(readFileSync("lib/catalog/product-write.ts", "utf8")), "…the save compares the STORED row, held inside its own transaction, and refuses one in use");
+assert(/transaction\([^]*leaveOutGoneFiles\(tx[^]*\.for\("no key update"\);\s*if \(stored && switchesMix\(stored, row\)\) \{[^]{0,400}isPlacedIn\([^]{0,90}, tx\)\) throw new AreaMixPlaced/.test(readFileSync("lib/catalog/product-write.ts", "utf8")), "…the save compares the STORED row, held inside its own transaction once the file store has answered, and refuses one in use");
 
 // ── the placement ──
 assert(same(cleanFlowerArea({ density: "dense" }), { density: "dense" }) && same(cleanFlowerArea({ density: "light", x: 1 }), { density: "light" }), "a known density is kept, nothing else");
@@ -247,18 +245,15 @@ assert(same(three.packed, [36, 12]) && same(three.ordered, [36, 12]), "an ordina
   assert(copySpareOf(mixRow, { chuppah: 1 }).m2 === 5.2 && partsWithSpare(parts, 1)[0].quantity === 15.6, "…5.2 m² more in the mix's row, and in what the composite says it holds");
 }
 
-// ── closed until step 7 ──
-// No tool draws an area yet, so nothing may offer a mix. STEP 7 (the studio's tool) opens it: turn
-// FLOWER_AREAS_OPEN on, and this line with it.
-assert(FLOWER_AREAS_OPEN === false, "no mix is offered before the studio can draw an area (step 7 turns it on)");
+// ── the switch hides the offer, and nothing else ──
+// FLOWER_AREAS_OPEN is a kill switch: turned off after studios have drawn areas, it must lose none of them.
+// So these hold whichever way it stands.
 {
   const area1 = docOf(area("a", { density: "dense" }), area("b", undefined));
-  const shut = cleanAreas(area1);
-  assert(!("flowerArea" in shut.placements[0]) && !!shut.placements[0].outline && shut.placements[1] === area1.placements[1], "until then no area is written, whoever sends it: the item stays, a plain one");
-  assert(cleanAreas(old) === old, "…and an older drawing is the same object still");
-  assert(!isAreaMix(asMix(mix)) && asMix(plain) === plain, "…nor is a mix");
-  const made = row("c", { category: "composites", composition: area1 as never });
-  assert(!JSON.stringify(asMix(made)).includes("flowerArea") && JSON.stringify(asMix(made, true)).includes("flowerArea"), "…nor inside a composite's own drawing");
+  assert(cleanFlowerAreas(area1) === area1 && same(area1.placements[0].flowerArea, { density: "dense" }), "a drawn area is saved as it is, switch on or off");
+  assert(isAreaMix(asMix(mix)) && asMix(plain) === plain, "…and so is a mix");
+  const made = row("c", { category: "composites", composition: docOf(area("a", { density: "huge" })) as never });
+  assert(JSON.stringify(asMix(made)).includes('"flowerArea":{}'), "…and an area inside a composite's own drawing, cleaned");
   // Every server write that makes a row or a drawing passes through one of the two.
   const writes: Record<string, RegExp> = {
     "lib/catalog/product-write.ts": /withAreaMix\(withCleanPieceDesign\(withCleanSetting[^]*withAreaMix\(withCleanPieceDesign\(p\)\)/,
@@ -275,10 +270,15 @@ assert(FLOWER_AREAS_OPEN === false, "no mix is offered before the studio can dra
     // What writes the mark on a row, or on a placement: the drawer's one switch, behind the constant.
     if (/\barea: true|flowerArea:/.test(text)) offers.push(f.replaceAll("\\", "/"));
   }
+  // Who asks the switch: only what OFFERS. A save, a drawing, a count or a quote that asked it would lose
+  // or hide the areas there are when it is turned off.
+  const asks = ["app", "components", "lib", "scripts"].flatMap(files).filter((f) => /FLOWER_AREAS_OPEN/.test(readFileSync(f, "utf8").replace(/\/\*[^]*?\*\/|\/\/.*$/gm, ""))).map((f) => f.replaceAll("\\", "/"));
+  assert(same(asks.sort(), ["app/(app)/catalog/product-drawer.tsx", "app/(app)/studio/studio-screen.tsx", "lib/ai-connections/verify.ts", "lib/design-document/flower-area.ts", "lib/design-document/flower-areas-open.ts", "lib/help/articles.ts", "lib/mcp/tools.ts"].sort()), `only the tool, the drawer's switch, the AI's tools and the help ask it (${asks.join(", ")})`);
+  assert((readFileSync("lib/design-document/flower-area.ts", "utf8").match(/^(?! \*|\/\*).*FLOWER_AREAS_OPEN/gm) ?? []).length === 1, "…and the module that cleans what is written only hands it on");
   // The AI's three tools are behind it too (./tools.ts toolsFor, check:mcp-tools); event-view only reads.
   assert(same(offers, ["app/(app)/catalog/product-drawer.tsx", "lib/mcp/event-view.ts", "lib/mcp/mix-input.ts", "lib/mcp/tools-areas.ts"]), `the drawer and the AI's own tools make a mix or an area; no other screen does (${offers.join(", ")})`);
   const drawer = readFileSync(offers[0], "utf8");
-  assert((drawer.match(/setAreaMix\(/g) ?? []).length === 1 && /\{FLOWER_AREAS_OPEN && [^\n]*\n(?:[^\n]*\n){0,2}[^\n]*setAreaMix\(/.test(drawer), "…from one switch, shown only when the constant is on");
+  assert((drawer.match(/setAreaMix\(/g) ?? []).length === 1 && /\{\(FLOWER_AREAS_OPEN \|\| areaMix \|\| isAreaMix\(baseline\)\) && [^\n]*\n(?:[^\n]*\n){0,2}[^\n]*setAreaMix\(/.test(drawer), "…from one switch, shown when it is offered, or on a row that is a mix already");
 }
 
 // ── what its panel and the AI's tools change (step 6) ──

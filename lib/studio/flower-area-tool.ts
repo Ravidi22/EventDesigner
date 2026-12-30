@@ -22,5 +22,16 @@ export function mixForNewArea(catalog: readonly Product[], placements: readonly 
   return mixes[0] ? { product: mixes[0], variantId: defaultVariantId(mixes[0]) } : null;
 }
 
+/** What the pen's closing does: the shape filled with the mix at once as area `id`, or, with no mix in the
+ *  catalog, kept waiting for one to be made. */
+export function closedShape(id: string, surface: AreaSurface, shape: AreaShape, mix: { variantId: string } | null): { area: Placement } | { waiting: { surface: AreaSurface; shape: AreaShape } } {
+  return mix ? { area: newArea(id, mix.variantId, surface, shape) } : { waiting: { surface, shape } };
+}
+
+/** What a row just saved does for a shape that waits: fills it when it is a mix, and leaves it waiting
+ *  (null) when it was saved as anything else. */
+export const fillWaiting = (id: string, waiting: { surface: AreaSurface; shape: AreaShape }, row: Product): Placement | null =>
+  isAreaMix(row) ? newArea(id, defaultVariantId(row), waiting.surface, waiting.shape) : null;
+
 /** A drawn shape as a new area, at רגיל and the mix's own height; under a ceiling, against it. */
 export const newArea = (id: string, variantId: string, layer: AreaSurface, shape: AreaShape): Placement => ({ id, variantId, layer, quantity: 1, rotation: 0, scale: 1, flowerArea: {}, ...areaFields(shape) });

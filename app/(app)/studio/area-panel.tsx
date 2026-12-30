@@ -10,7 +10,7 @@ import { panelGroup as G, type PanelGroup } from "@/components/end-panel";
 import { Segmented } from "@/components/segmented";
 import { isAreaMix } from "@/lib/catalog/area-mix";
 import { stemsOf } from "@/lib/catalog/flowers";
-import { formatUnitPrice } from "@/lib/catalog/format";
+import { formatUnitPrice, variantPrice } from "@/lib/catalog/format";
 import type { Product } from "@/lib/catalog/types";
 import type { FlowerDensity } from "@/lib/design-document/flower-area";
 import type { DesignDocumentContent, Placement, Point } from "@/lib/design-document/types";
@@ -34,7 +34,8 @@ export interface AreaPanel {
 }
 
 /** The one selected placement as an area, or null. `roofAt`: what is over a point of the plan, mm.
- *  `internal`: off in the client's meeting, where a missing price is not said. `money`: the role sees prices. */
+ *  `internal`: off in the client's meeting. `money`: the role sees prices; crew's rows come without them, so
+ *  "no price" would be said of every mix. */
 export function areaPanelOf(doc: Pick<DesignDocumentContent, "placements">, id: string, roofAt: (q: Point) => number | null, internal: boolean, money: boolean): AreaPanel | null {
   const p = doc.placements.find((x) => x.id === id);
   const view = p && flowerAreaIn(p);
@@ -46,9 +47,15 @@ export function areaPanelOf(doc: Pick<DesignDocumentContent, "placements">, id: 
     density: view.density,
     stems: { light: areaStemsPerM2(product, "light"), regular: areaStemsPerM2(product, "regular"), dense: areaStemsPerM2(product, "dense") },
     ...(roofMm !== null ? { underRoofMm: Math.max(0, roofMm - view.heightMm) } : {}),
-    ...(internal && money ? { price: product.variants.find((v) => v.id === p.variantId)?.unitPrice ?? product.unitPrice ?? null } : {}),
-    notes: areaNotes(p, product, roofAt, doc.placements.filter((x: Placement) => x.id !== p.id && !!flowerAreaIn(x))).filter((n) => internal || n !== UNPRICED_NOTE),
+    ...(internal && money ? { price: priceOf(product, p.variantId) ?? null } : {}),
+    notes: areaNotes(p, product, roofAt, doc.placements.filter((x: Placement) => x.id !== p.id && !!flowerAreaIn(x))).filter((n) => (internal && money) || n !== UNPRICED_NOTE),
   };
+}
+
+/** What the quote bills a m² of it at: its shade's own price first. */
+function priceOf(product: Product, variantId: string): number | undefined {
+  const shade = product.variants.find((v) => v.id === variantId);
+  return shade ? variantPrice(product, shade) : product.unitPrice;
 }
 
 const stemWords = (n: number) => `${n} גבעולים למ״ר`;
