@@ -137,6 +137,7 @@ import { LedRailPopover } from "./led-popover";
 import { isLedStrip } from "@/lib/venues/led";
 import type { FlowerDensity } from "@/lib/design-document/flower-area";
 import { areaDensityGroup, AreaHangHint, AreaIcon, areaNotesGroup, mixFacts, type AreaPanel } from "./area-panel";
+import { PenBackButton } from "./pen-back";
 import { fieldLabelClassName } from "@/components/control";
 import { VesselPicker, vesselChoices } from "../catalog/vessel-picker";
 import { loadProducts } from "@/lib/catalog/storage";
@@ -532,8 +533,9 @@ export type InspectorProps = {
   /** A rug's FORM (EVE-127, lib/studio/rug-shape.ts RugForm): the rectangle, round, an oval — or
    *  "free", which arms the area pen to draw it. */
   onRugForm?: (id: string, form: RugForm) => void;
-  /** The rug whose free shape the area pen is drawing right now — its bar shows ״חופשי״ meanwhile. */
-  rugDrawing?: string | null;
+  /** What the area pen is drawing right now: a rug's free shape or a flower area's outline (its bar shows
+   *  so meanwhile), or the stage a level is drawn on. Its bar has the pen's "פינה אחורה". */
+  penOn?: string | null;
   /** The one selected placement as a FLOWER AREA (./area-panel.tsx), its density, and its outline drawn again. */
   area?: AreaPanel | null;
   onAreaDensity?: (id: string, density: FlowerDensity) => void;
@@ -793,7 +795,7 @@ export function Inspector({
   onBows,
   onCorners,
   onRugForm,
-  rugDrawing,
+  penOn,
   area = null,
   onAreaDensity,
   onAreaPrice,
@@ -1899,6 +1901,7 @@ export function Inspector({
             <QuickTurn value={facing} onChange={onFace} />
             <QuickSep />
             <ModeVerb icon={PenLine} label="עריכת הפלטות" onClick={onEditStage} />
+            {penOn === selection.id && <PenBackButton again />}
             {/* Taking it apart into loose decks is one way, so it is a row in the "…", not a verb
                 beside עריכת הפלטות a slip away from it. */}
             <QuickTail
@@ -2478,8 +2481,9 @@ export function Inspector({
           seg("verb", <ModeVerb icon={PenLine} label={again === "canopy" ? "ציור השטח מחדש" : "ציור מחדש"} onClick={() => onDrawCloth(p.id, again)} />);
         }
       } else if (area) {
-        if (onRedrawArea && !p.locked) seg("verb", <ModeVerb icon={PenLine} label="ציור מחדש" active={rugDrawing === p.id} onClick={() => onRedrawArea(p.id)} />);
+        if (onRedrawArea && !p.locked) seg("verb", <ModeVerb icon={PenLine} label="ציור מחדש" active={penOn === p.id} onClick={() => onRedrawArea(p.id)} />);
       } else if (dressOn && onDressTable) seg("verb", <ModeVerb icon={PaintRoller} label="הלבשה" onClick={() => onDressTable(dressOn.id)} />);
+      if (penOn === p.id) seg("pen", <PenBackButton again />);
       return (
         <Bar icon={icon} title={title} facts={facts} onClose={onClose}>
           {lead.map(({ key, node }, i) => (
@@ -2688,7 +2692,7 @@ export function Inspector({
               onCorners={onCorners ? (corners) => onCorners(p.id, corners) : undefined}
               onBows={onBows ? (bows) => onBows(p.id, bows) : undefined}
               onForm={onRugForm && r?.product.category === "rugs" ? (form) => onRugForm(p.id, form) : undefined}
-              drawing={rugDrawing === p.id}
+              drawing={penOn === p.id}
             />,
           ),
         // A picture printed on the rug (EVE-129) — one per rug (DECIDE 7).

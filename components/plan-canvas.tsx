@@ -3531,6 +3531,7 @@ export function RotateHandle({
   return (
     <g className="text-accent">
       <line
+        className="pointer-events-none"
         x1={stalkFrom.x}
         y1={stalkFrom.y}
         x2={at.x}

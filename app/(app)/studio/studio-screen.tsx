@@ -122,7 +122,7 @@ import { MIN_EDGE_ITEM_MM, separateEdgeItems, isRoundPiece, isShapedPiece, piece
 const ROOM_FRAME: Frame = { position: { x: 0, y: 0 }, rotation: 0 };
 /** What the fill tool's layout is laid FROM — a change to any of these lays it afresh. */
 const FILL_LAID_FROM = ["polygon", "front", "smooth", "chosen", "exceed", "roundedMm", "roundedAt", "bowMm", "pieces"] as const satisfies readonly (keyof Extract<StageFillState, { phase: "pick" }>)[];
-import { drawHint, StageDrawBar, StageFillPanel, sameDeckRef, type DeckAction, type DeckRef, type PickedDeck, type StageFillPanelProps, type StageFillState } from "./stage-fill-panel";
+import { DrawHint, StageDrawBar, StageFillPanel, sameDeckRef, type DeckAction, type DeckRef, type PickedDeck, type StageFillPanelProps, type StageFillState } from "./stage-fill-panel";
 import { growStage } from "@/lib/studio/stage-grow";
 import { EDGE_KIND_LABEL } from "./inspector";
 import { boundsOf, deckBox, snapDeck } from "@/lib/studio/deck-move";
@@ -174,6 +174,7 @@ import { SheetDock } from "@/components/panel-sheet";
 import { CatalogRail, studioSheets } from "./catalog-rail";
 import { KANT_CATEGORY, kantSidePoints, sideCount } from "@/lib/catalog/kant";
 import { HintPill, HintRow, SavePill, ViewCluster } from "@/components/canvas-chrome";
+import { isTouch, useTouch } from "@/lib/ui/use-touch";
 import { Menu } from "@/components/menu";
 import { ProductDrawer, blankProduct } from "../catalog/product-drawer";
 import { clipOf, compositeShell, fromSelection, isTableSet, settingRow } from "@/lib/catalog/composition";
@@ -3956,13 +3957,14 @@ export function StudioScreen({
   /** `clip`: the stair / banquette copied off a stage (Ctrl+C on it), placed by this click instead of
    *  a fresh one of `edgeKind` (lib/design-document/edge-copy.ts pasteEdgeAt). */
   const [stageTool, setStageTool] = useState<{ kind: "level" | "stair"; stageId: string; edgeKind?: EdgeKindId; clip?: EdgeClip } | null>(null);
-  // Placing a flight ends the moment the stage it was for stops being the selection — adjusted
-  // during render, like the area tool's reset, rather than in an effect a frame later.
-  if (stageTool?.kind === "stair" && soleStage?.id !== stageTool.stageId) setStageTool(null);
+  // Either ends the moment the stage it was for stops being the selection (the bar's ✕ is a finger's
+  // Escape) — adjusted during render, like the area tool's reset, rather than in an effect a frame later.
+  if (stageTool && soleStage?.id !== stageTool.stageId) setStageTool(null);
   // THE RUG PEN (EVE-127): the rug whose FREE shape is being drawn with the area pen — the stage
   // fill's corners, held to the room's 45° and whole 10cm, the walls kept out. Null when none. The
   // drawn outline replaces the rug's shape in one undo entry; Escape leaves the rug as it was.
   const [rugDraw, setRugDraw] = useState<string | null>(null);
+  const touch = useTouch();
   // A rug deleted (or undone away) while its pen is up ends the pen — and so does another area tool
   // (the stage fill, a level, a flight) or the selection leaving that rug: the pen is checked first
   // where a drawn area lands, so left up it would take the stage drawn next as the rug's shape.
@@ -3979,7 +3981,7 @@ export function StudioScreen({
     setStageFill(null);
     setStageTool(null);
     setRugDraw(id);
-    showHint(`ציירו את ${what}: לחיצה בכל פינה, Enter או לחיצה על הפינה הראשונה לסיום, Esc לביטול`);
+    showHint(`ציירו את ${what}: לחיצה בכל פינה, ${isTouch() ? "ולחיצה על הפינה הראשונה לסיום" : "Enter או לחיצה על הפינה הראשונה לסיום, Esc לביטול"}`);
   };
   /** The flower area being drawn again, when that is what the pen is on. */
   const areaDrawn = rugDraw ? doc.placements.find((x) => x.id === rugDraw && !!x.flowerArea) : undefined;
@@ -6864,7 +6866,7 @@ export function StudioScreen({
     onBows: (id, bows) => act({ type: "setPlacementBows", id, bows }),
     onCorners: (id, corners) => act({ type: "setPlacementCorners", id, corners }),
     onRugForm: setRugForm,
-    rugDrawing: rugDraw,
+    penOn: rugDraw ?? (stageTool?.kind === "level" ? stageTool.stageId : null),
     area: areaPanel,
     onAreaDensity: (id, density) => act({ type: "setPlacementDensity", id, density }),
     onAreaPrice: canCatalog
@@ -7526,9 +7528,9 @@ export function StudioScreen({
             )}
             {/* What the area tool is waiting for. */}
             {stageFill?.phase === "draw" && (
-              <HintPill>{drawHint(stageFill.shape ?? "corners", "הבמה")}</HintPill>
+              <HintPill><DrawHint shape={stageFill.shape ?? "corners"} of="הבמה" /></HintPill>
             )}
-            {areaTool && <HintPill>{drawHint(areaTool.shape, "האזור")}</HintPill>}
+            {areaTool && <HintPill><DrawHint shape={areaTool.shape} of="האזור" /></HintPill>}
             {stageFill?.phase === "pick" && (
               <HintPill>
                 {stageFill.smooth?.length
@@ -7541,10 +7543,12 @@ export function StudioScreen({
             {stageTool && (
               <HintPill>
                 {stageTool.kind === "level"
-                  ? "סמנו את פינות המפלס על הבמה · הקלדת מספר ו־Enter קובעת אורך בס״מ · לחיצה כפולה או Enter לסגירה · Esc ליציאה"
+                  ? touch
+                    ? "לחצו על הבמה להוספת פינות המפלס · לחיצה על הפינה הראשונה סוגרת אותו"
+                    : "סמנו את פינות המפלס על הבמה · הקלדת מספר ו־Enter קובעת אורך בס״מ · לחיצה כפולה או Enter לסגירה · Esc ליציאה"
                   : stageTool.clip
-                    ? `הדבקת ${edgeClipLabel(stageTool.clip)}: לחצו על צד של הבמה או של מפלס · Esc ליציאה`
-                    : `לחצו על צד של הבמה או של מפלס - שם ${stageTool.edgeKind === "bench" ? "יעמוד הבנקט" : stageTool.edgeKind === "barrier" ? "יעמוד המחסום" : "יעמדו המדרגות"} · לחיצה על קטע פתוח ממלאת את כולו · Esc ליציאה`}
+                    ? `הדבקת ${edgeClipLabel(stageTool.clip)}: לחצו על צד של הבמה או של מפלס${touch ? "" : " · Esc ליציאה"}`
+                    : `לחצו על צד של הבמה או של מפלס - שם ${stageTool.edgeKind === "bench" ? "יעמוד הבנקט" : stageTool.edgeKind === "barrier" ? "יעמוד המחסום" : "יעמדו המדרגות"} · לחיצה על קטע פתוח ממלאת את כולו${touch ? "" : " · Esc ליציאה"}`}
               </HintPill>
             )}
             {/* A קאנט picked on a table: its sides are lines on the plan (KantSideHandles). */}
@@ -7638,9 +7642,9 @@ export function StudioScreen({
           {/* Stable live region so the drop hint / smart-apply confirmation is announced, not just shown. */}
           {/* Above the inspector bar, not under it: both are centred along the bottom edge (the dock
               under it is z-10) — and above the 3D card (z-30), which stands in the bottom-start
-              corner: a refusal is never read through a picture of the room. */}
+              corner: a refusal is never read through a picture of the room. `said`: app/phone-canvas.css. */}
           <div
-            className="pointer-events-none absolute inset-x-0 bottom-20 z-40 flex justify-center"
+            className="pointer-events-none said absolute inset-x-0 bottom-20 z-40 flex justify-center"
             aria-live="polite"
           >
             {hint && (
@@ -7863,7 +7867,7 @@ export function StudioScreen({
         {/* A phone's: the two panels as sheets, put away when something is taken up to draw or place. */}
         <SheetDock
           tabs={studioSheets(selected.length > 0)}
-          tool={armedId ?? (areaTool ? `area ${areaTool.productId ?? ""}` : null) ?? clothDraw?.id ?? rodTool?.id ?? rodDraw ?? rugDraw ?? placing?.id ?? stageTool?.kind ?? (stageFill?.phase === "draw" ? "fill" : null)}
+          tool={armedId ?? (areaTool ? `area ${areaTool.productId ?? ""}` : null) ?? clothDraw?.id ?? rodTool?.id ?? rodDraw ?? rugDraw ?? placing?.id ?? (stageTool ? `${stageTool.kind} ${stageTool.edgeKind ?? ""}` : null) ?? (stageFill?.phase === "draw" ? "fill" : null)}
         />
       </div>
       <ConfirmDialog
