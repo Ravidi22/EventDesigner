@@ -7,6 +7,7 @@
 // deletes the list, locks it or unlocks it: those are a person's, on the screen.
 //
 // ⚠ SERVER ONLY. Runs inside runAsAiConnection: currentActor() here IS the person who connected.
+import { randomUUID } from "node:crypto";
 import * as z from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { SPECIAL_MEALS } from "@/lib/hosting/types";
@@ -93,10 +94,13 @@ export const SEATING_TOOLS = {
         if ("retryAfter" in limit) return refused({ error: `יותר מדי ייבואים בדקה. נסו שוב בעוד ${limit.retryAfter} שניות.` });
         const parsed = parseGuestList(text);
         if (parsed.refused) return refused({ error: parsed.refused });
-        const rows = previewRows(parsed.rows, (await readList(at.actor)).guests);
+        // Each under an id of its own, as the screen gives them: it is by id that a name the list has by now
+        // comes back.
+        const rows = previewRows(parsed.rows.map((r) => ({ ...r, id: randomUUID() })), (await readList(at.actor)).guests);
         const adding = rows.filter((r) => r.act === "add");
+        const inferredOf = (some: typeof rows) => some.filter((r) => r.inferred).map((r) => ({ name: r.name, count: r.count }));
         const told = {
-          inferred: adding.filter((r) => r.inferred).map((r) => ({ name: r.name, count: r.count })),
+          inferred: inferredOf(adding),
           repeated: adding.filter((r) => r.twice).map((r) => r.name),
           alreadyListed: rows.filter((r) => r.existing).map((r) => r.name),
           skipped: parsed.skipped,
@@ -107,9 +111,10 @@ export const SEATING_TOOLS = {
         if ("error" in done) return refused(done);
         // Listed by somebody else between the reading and the writing: not added, and said by name.
         const late = new Set(done.skipped);
-        const came = adding.filter((r) => !r.id || !late.has(r.id));
-        const listed = [...told.alreadyListed, ...adding.filter((r) => !came.includes(r)).map((r) => r.name)];
-        return json({ event: at.name, added: done.added, people: came.reduce((n, r) => n + r.count, 0), ...told, alreadyListed: listed, ...(done.sidesLost.length ? { sidesNotKept: done.sidesLost } : {}) });
+        const isLate = (r: { id?: string }) => !!r.id && late.has(r.id);
+        const came = adding.filter((r) => !isLate(r));
+        const listed = [...told.alreadyListed, ...adding.filter(isLate).map((r) => r.name)];
+        return json({ event: at.name, added: done.added, people: came.reduce((n, r) => n + r.count, 0), ...told, inferred: inferredOf(came), alreadyListed: listed, ...(done.sidesLost.length ? { sidesNotKept: done.sidesLost } : {}) });
       },
     ),
 
@@ -139,7 +144,8 @@ export const SEATING_TOOLS = {
         const done = await attempt("seat_guests", () => seatGuests(eventId, who.ids, unit?.ref ?? null));
         if ("error" in done) return refused(done);
         const after = seatingSummary(await readList(at.actor), units);
-        const names = (ids: readonly string[]) => ids.map((id) => list.guests.find((g) => g.id === id)?.name ?? "");
+        const nameOf = new Map(list.guests.map((g) => [g.id, g.name]));
+        const names = (ids: readonly string[]) => ids.map((id) => nameOf.get(id) ?? "");
         const now = unit ? after.tables.find((t) => t.table === unit.label) : undefined;
         return json({ event: at.name, moved: names(done.seated), notSeated: names(done.left), ...(now ? { table: now.table, seated: now.seated, seats: now.seats } : {}), totals: after.totals });
       },

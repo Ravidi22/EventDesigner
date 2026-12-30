@@ -81,6 +81,12 @@ export function scopeLinesFor(scopes: readonly string[], organizationKind: OrgKi
     .map((s) => SCOPE_LINES[s]);
 }
 
+/** Of those lines, the ones the person has not approved for this app before: a reconnection that asks for
+ *  more must not look like the approval they gave. `approved` null = the first time, when nothing is marked. */
+export function newLinesFor(scopes: readonly string[], approved: readonly string[] | null, organizationKind: OrgKind | null): string[] {
+  return approved ? scopeLinesFor(scopes.filter((s) => !approved.includes(s)), organizationKind) : [];
+}
+
 /** What a connection can never do, whatever it asked for (DECIDE-4, DECIDE-7). */
 export const NEVER_LINE = "לא יוכל למחוק או להעביר לארכיון, ולא יראה אירועים, לקוחות או הצעות מחיר";
 

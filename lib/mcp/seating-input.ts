@@ -21,18 +21,41 @@ export function tableNamed(units: readonly SeatingUnit[], wanted: string): Seati
   return { error: "אין שולחן כזה בסקיצה.", options: unitsInOrder(units, new Map()).slice(0, OPTIONS_MAX).map((u) => u.label) };
 }
 
+interface Named {
+  id: Map<string, Guest>;
+  keys: { guest: Guest; key: string }[];
+  key: Map<string, Guest[]>;
+}
+const named = new WeakMap<readonly Guest[], Named>();
+/** The list by id and by folded name, each name folded once: `seat_guests` looks up to 200 of them. */
+function byName(guests: readonly Guest[]): Named {
+  const known = named.get(guests);
+  if (known) return known;
+  const keys = guests.map((guest) => ({ guest, key: foldName(guest.name) }));
+  const key = new Map<string, Guest[]>();
+  for (const k of keys) {
+    const same = key.get(k.key);
+    if (same) same.push(k.guest);
+    else key.set(k.key, [k.guest]);
+  }
+  const made = { id: new Map(guests.map((g) => [g.id, g])), keys, key };
+  named.set(guests, made);
+  return made;
+}
+
 /** A party by its name as the list has it, titles aside, or by the id a refusal offered. */
 export function partyNamed(list: Pick<SeatingList, "guests" | "groups">, wanted: string): Guest | Miss {
-  const byId = list.guests.find((g) => g.id === wanted);
+  const names = byName(list.guests);
+  const byId = names.id.get(wanted);
   if (byId) return byId;
   const key = foldName(wanted);
-  const hits = list.guests.filter((g) => foldName(g.name) === key);
+  const hits = names.key.get(key) ?? [];
   if (hits.length === 1) return hits[0];
   const group = new Map(list.groups.map((g) => [g.id, g.name]));
   const shown = (parties: readonly Guest[]) =>
     parties.slice(0, OPTIONS_MAX).map((g) => ({ id: g.id, name: g.name, count: g.count, ...(g.groupId ? { category: group.get(g.groupId) } : {}) }));
   if (hits.length > 1) return { error: `יש כמה רשומות בשם ״${wanted}״. לאיזו הכוונה?`, options: shown(hits) };
-  const near = key ? list.guests.filter((g) => foldName(g.name).includes(key)) : [];
+  const near = key ? names.keys.filter((k) => k.key.includes(key)).map((k) => k.guest) : [];
   return { error: `אין ברשימה ״${wanted}״.`, ...(near.length ? { options: shown(near) } : {}) };
 }
 

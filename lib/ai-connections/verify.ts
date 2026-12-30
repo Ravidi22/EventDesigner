@@ -52,7 +52,7 @@ import { actAsUserForScript, type Session } from "@/lib/auth/session";
 import { showsAiSection } from "@/lib/ai-connections/section";
 import { setMemberRole } from "@/lib/team/actions";
 import { decideConnection, disconnectAi, fetchAiConnections } from "./actions";
-import { authorizeQuery, BETA_REFUSAL, SCOPE_LINES, scopeLinesFor } from "./rules";
+import { authorizeQuery, BETA_REFUSAL, newLinesFor, SCOPE_LINES, scopeLinesFor } from "./rules";
 import { recordConnected } from "./audit";
 import sharp from "sharp";
 import { rm } from "node:fs/promises";
@@ -460,10 +460,29 @@ async function main() {
 
       // It connects again, asking for all our 401 names.
       const hint = /scope="([^"]*)"/.exec((await mcp(null, "tools/list")).challenge)?.[1].split(" ") ?? [];
+      if (round === "round 2") {
+        // An app that cannot be brought up to date is still answered by the plugin, and the log says no id.
+        const lines: string[] = [];
+        const log = console.error;
+        await database.execute(sql.raw(`create function verify_no_scopes() returns trigger language plpgsql as $$ begin raise exception 'scopes refused (db:verify:ai-connections)'; end $$`));
+        await database.execute(sql.raw(`create trigger verify_no_scopes before update on oauth_clients for each row execute function verify_no_scopes()`));
+        console.error = (...said: unknown[]) => void lines.push(said.map(String).join(" "));
+        const refused = await askFor(hint).finally(async () => {
+          console.error = log;
+          await database.execute(sql.raw(`drop trigger verify_no_scopes on oauth_clients`));
+          await database.execute(sql.raw(`drop function verify_no_scopes()`));
+        });
+        say(refused.searchParams.get("error") === "invalid_scope" && lines.some((l) => l.includes("not brought up to date")) && !lines.some((l) => l.includes(oldId)), "a failed update is logged without the app's id, and the plugin answers");
+        const odd = await authGet(new Request(`${base()}/oauth2/authorize?response_type=code&client_id=%00&redirect_uri=${encodeURIComponent(redirectUri)}&state=s`, { headers: { accept: "text/html", cookie, ...fwd() } }));
+        say(odd.status < 500, `a client_id no app has is the plugin's to answer (${odd.status})`);
+      }
       const page = await askFor(hint);
       say(hint.includes("guests:write") && page.pathname === CONNECT_CONSENT_PAGE && (page.searchParams.get("scope") ?? "").includes("guests:read"), `asking for everything, it reaches the approval page (${page.pathname} ${page.searchParams.get("error") ?? ""})`);
       const asked = (page.searchParams.get("scope") ?? "").split(" ");
       say(scopeLinesFor(asked, "studio").includes(SCOPE_LINES["guests:read"]) && !scopeLinesFor(asked, "supplier").some((l) => l === SCOPE_LINES["guests:read"] || l === SCOPE_LINES["guests:write"]), "…which tells a studio of the guests, and a supplier is never offered them");
+      const [stored] = await database.select({ scopes: oauthConsents.scopes }).from(oauthConsents).where(eq(oauthConsents.clientId, oldId));
+      const fresh = newLinesFor(asked, stored?.scopes ?? null, "studio");
+      say(fresh.includes(SCOPE_LINES["guests:read"]) && fresh.includes(SCOPE_LINES["events:write"]) === (round === "round 1") && !fresh.includes(SCOPE_LINES["catalog:read"]), "…and marks as new only what was not approved before");
       const still = await renew(kept.body.refresh_token);
       say(still.status === 200 && (await toolsOf(still.body.access_token)).join() === before.join(), "before the answer it has what it had, and a refresh adds nothing");
       const greedy = await renew(still.body.refresh_token, { scope: hint.join(" ") });
@@ -849,6 +868,23 @@ async function main() {
       }
       const rows = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.seating_changed")));
       check(rows.length === 3 && rows.every((r) => r.targetId === madeId) && !/עומר|ליאור|אדלר/.test(JSON.stringify(rows)), `12i. one audit row a write, and no guest in it (${rows.length})`);
+      // A name listed by somebody else between the tool's reading and its writing: the event's row is held
+      // until the tool waits for it, and by then the name is there.
+      let racing: ReturnType<typeof call> | undefined;
+      await database.transaction(async (tx) => {
+        await tx.execute(sql`select 1 from event_seating where event_id = ${madeId} for update`);
+        racing = call("import_guests", { eventId: madeId, text: "נועם פרץ 4\nגילי רז 3" });
+        for (let i = 0; i < 100; i++) {
+          const [held] = (await database.execute(sql`select count(*)::int as n from pg_locks where not granted`)) as unknown as { n: number }[];
+          if (held.n > 0) break;
+          await new Promise((done) => setTimeout(done, 50));
+        }
+        // By hand: the guest tables are lib/seating's to import (check:guest-boundary), and its actions wait for this row.
+        await tx.execute(sql`insert into guests (organization_id, event_id, name, count, position) values (${org.id}, ${madeId}, 'נועם פרץ', 4, 99)`);
+      });
+      const raced = toolJson(await racing!);
+      const noams = (await database.execute(sql`select 1 from guests where event_id = ${madeId} and name = 'נועם פרץ'`)) as unknown as unknown[];
+      check(raced?.added === 1 && raced?.people === 3 && raced?.alreadyListed?.join() === "נועם פרץ" && raced?.inferred?.length === 1 && noams.length === 1, `12i. a name listed while the tool was at it is not added twice, is said, and is not counted (${JSON.stringify(raced)})`);
       actAsUserForScript(ownerId);
       await lockSeating(madeId ?? "");
       actAsUserForScript(null);
