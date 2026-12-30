@@ -11,6 +11,7 @@
 // to, the item's `at` in the room (or a table's frame, composed by the caller) — the SVG nesting,
 // in data.
 import { applyTransform, compose } from "./frame";
+import { withCutBeads } from "./gems";
 import { contactRequest, footprintBox } from "./contact";
 import type { Footprint } from "@/lib/studio/footprint";
 import { type BodyNode, type EmitterNode, type LabelNode, type MaterialRef, type NodeTag, type Part, type SceneNode, type Transform, type Vec3 } from "./types";
@@ -141,7 +142,9 @@ export class SceneCollector {
 
   /** Place a whole `ItemBuild` at `at`: its own parts as one body there, its instanced parts
    *  merged by key, its emitters carried into the room. */
-  item(id: string, tag: NodeTag, build: ItemBuild, at: Transform, extra?: Partial<Pick<BodyNode, "lod" | "castShadow">>): void {
+  item(id: string, tag: NodeTag, built: ItemBuild, at: Transform, extra?: Partial<Pick<BodyNode, "lod" | "castShadow">>): void {
+    // Its crystal beads as cut stones (./gems.ts), once every pass that moves a part is done.
+    const build = withCutBeads(built);
     this.body(id, tag, build.material, build.parts, [at], extra);
     for (const req of build.instanced) this.instance(req, at);
     for (const e of build.emitters) this.emit(e, at);

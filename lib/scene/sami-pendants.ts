@@ -1,6 +1,7 @@
 // Bespoke 3D builders for Sami Chandelier's architectural pendants & chandeliers (LampSpec.form).
 // Pure: zero Three.js, zero React. Every part grows UP from z = 0 (underside) to z = h (top)
 // in body frame millimetres, with optional chain rising from h to h + chainMm.
+import { renaissanceBasket } from "./renaissance";
 import type { Point } from "@/lib/studio/hall";
 import type { ItemBuild } from "./collect";
 import type { ItemContext } from "./item-context";
@@ -3070,6 +3071,8 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       return b;
     }
 
+    case "renaissance-basket":
+      return renaissanceBasket(ctx, frame);
     case "pearl-empire-bell": {
       // Tall concave bell-over-bowl chain/crystal/wood-bead empires:
       // chrome-chain (46205), coffee-chain (46183), black-chain (46206), gala-lattice (46190), oblong-champagne (46187), flat-crystal-bell (42962), wood-bead-empire (41805/42689)

@@ -132,7 +132,8 @@ const CHANDELIER_SPECS: Record<string, MapAppearance["chandelier"]> = {
   "tube shades": { armShades: "tube" },
   "three tiers": { tiers: 3 },
 };
-const crystalOf = (q: Part) => q.material === CRYSTAL;
+// The recipe's own crystal, or the same crystal cut stone by stone (./gems.ts).
+const crystalOf = (q: Part) => q.material === CRYSTAL || !!q.material?.cut;
 for (const style of SYMBOL_STYLES.chandelier!.styles)
   for (const [name, spec] of Object.entries(CHANDELIER_SPECS)) {
     const by = holds("chandelier", `chandelier ${style} · ${name}`, row("chandeliers", `${style}-${name}`, style === "linear" ? { widthMm: 1200, depthMm: 300, heightMm: 600 } : { diameterMm: 800, heightMm: 700 }, { shape: style === "linear" ? "rect" : "circle", symbolStyle: style, ...(spec ? { chandelier: spec } : {}) }), style);

@@ -1,5 +1,6 @@
 // Lamp 3D builders — extracted from items.ts for modular ownership.
 // Pure: no React, no three.
+import { bellLamp } from "./bell-lamp";
 import type { MapAppearance } from "@/lib/catalog/types";
 import { addBulb } from "./bulbs";
 import type { Material } from "@/lib/catalog/material";
@@ -774,6 +775,8 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
     const variant = spec.variant ?? "";
 
     switch (spec.form) {
+      case "beaded-bell":
+        return bellLamp(ctx, shade.colour, look.fringe);
       case "double-empire": {
         // 34989 אגס אביניון — Tall brass pole carrying TWO hanging crystal Empire basket chandeliers
         const poleM = brassM;

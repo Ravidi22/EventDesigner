@@ -20,6 +20,7 @@
 // chairs; the floor kinds are phase B and get the ADR-5 fallback meanwhile, marked per kind below.
 //
 // Pure: no React, no three. `npm run check:items` runs the self-check.
+import { ricoCandelabrum } from "./rico";
 import type { Footprint } from "@/lib/studio/footprint";
 import { footprintOutlines } from "@/lib/studio/footprint";
 import type { Point } from "@/lib/studio/hall";
@@ -1398,6 +1399,9 @@ function candlestickPicture(ctx: ItemContext, finish: CandlestickLook): ItemBuil
   const round = isRound(ctx.footprint);
   const long = !round && Math.max(w, d) / Math.min(w, d) >= 1.8;
   const style = isCandleStyle(ctx.drawStyle) ? ctx.drawStyle : long ? "row" : "ring";
+  // A bespoke piece stands as it was measured until the designer picks another style, lays its arms or
+  // strings its drops.
+  if (ctx.lamp?.form === "rico-candelabrum" && style === "ring" && !ctx.strand && !ctx.arrange) return ricoCandelabrum(ctx, finish.frame);
   // The spec's candles, guards, heights and crystal (lib/catalog/candles.ts); none = the old candles.
   const lays: StrandLay[] = [];
   // A level's own drops strand (plan 2026-12-16 part shapes 6, L6) strings its drops too, whether or not

@@ -181,8 +181,14 @@ export interface MaterialRef {
    *  tortoise, figured; components/scene/timber-grain.ts): only beside `texture` "timber" (./materials.ts
    *  dressedIn). Absent = the timber as it always was. */
   grain?: Grain;
+  /** A `lit` cloth's bulb behind it, for a shade whose bulb shows through: `colour` at height `zMm` (the
+   *  body's own frame), fading to the cloth's own over `mm` up and down. */
+  hot?: { colour: string; zMm: number; mm: number };
+  /** Cut crystal strung stone by stone (./gems.ts): drawn by components/scene/cut-crystal.ts. */
+  cut?: true;
   /** The KIND of glass this surface is (GlassKind), set by the builder that knows the piece; absent = the
-   *  glass as it always was. Round G0 only TAGS: no material reads it yet (glass-materials.ts). */
+   *  glass as it always was. Only a crystal vessel's clear kinds are drawn by it (cut-crystal.ts
+   *  isCutVessel); the others are tags still (glass-materials.ts). */
   glass?: GlassKind;
   /** A bulb envelope's type (`glass: "bulb"`): amber, clear or warm — the row's `appearance.bulb`
    *  (lib/catalog/types.ts bulbKindOf), never a guess; absent = the builder's own look. */

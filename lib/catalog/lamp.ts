@@ -115,6 +115,10 @@ export type LampForm =
   | "boho-shade"
   | "velora-petals"
   | "pearl-empire-bell"
+  | "renaissance-basket"
+  /** A candelabrum, not a lamp: פמוט ריקו (lib/scene/rico.ts), read by the candlestick recipe. */
+  | "rico-candelabrum"
+  | "beaded-bell"
   | "prism-cascade"
   | "bamboo-specialty"
   | "tassel-hoop"
