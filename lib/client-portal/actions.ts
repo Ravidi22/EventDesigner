@@ -7,8 +7,8 @@
 // deliberately shared an event — and it is applied as a JOIN rather than a filter added afterwards,
 // so there is no version of these queries that forgets it.
 //
-// ⚠ WHAT IS RETURNED IS CLIENT-FACING. The same rule as /present and meeting mode: no prices, no
-// costs, no quantities on hand, no other client's anything. That is why this returns hand-built
+// ⚠ WHAT IS RETURNED IS CLIENT-FACING: no costs, no quantities on hand, no other client's anything, and
+// no price unless this event's studio turned prices on (./prices.ts, the only way one gets here). That is why this returns hand-built
 // shapes (./types.ts) rather than the studio's EventSummary, and products through clientProduct()
 // (./safe-product.ts), an allow-list.
 //
@@ -30,14 +30,20 @@ import {
   venues,
 } from "@/lib/db/schema";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
-import { diffDocuments, rebaseDraft } from "@/lib/design-document/delta";
+import { anchorOf } from "@/lib/catalog/categories";
+import { changeRows, diffDocuments, rebaseDraft } from "@/lib/design-document/delta";
 import { hasGuestList } from "@/lib/seating/listed";
 import { notify, studioRecipients } from "@/lib/notifications/write";
-import { catalogOf, clientCatalog, designerDocument, eventGeometry, studioContact } from "./reads";
+import { catalogOf, clientRows, designerDocument, eventGeometry, studioContact } from "./reads";
 import { clientSceneFor } from "@/lib/scene/reads";
 import type { ClientScene } from "@/lib/scene/client";
-import { clientProposal, leftBehind } from "./filter";
-import type { ClientError, ClientEvent, ClientEventDetail, ClientRole, ClientSketch, ProposalOutcome, ProposalView } from "./types";
+import { readAccess, rulesFor } from "./access-store";
+import { byVariant, clientProposal, closedChanges, leftBehind } from "./filter";
+import { inCatalog } from "@/lib/mcp/catalog-scope";
+import type { VenueGeometry } from "@/lib/venues/types";
+import { clientPrices, estimatedChange, type PriceEstimate } from "./prices";
+import { issuedQuoteFor, taxOf } from "./quote-read";
+import type { ClientError, ClientEvent, ClientEventDetail, ClientQuote, ClientRole, ClientSketch, ProposalOutcome, ProposalView } from "./types";
 
 export type { ClientEvent } from "./types";
 
@@ -192,7 +198,8 @@ function toView(row: ProposalRow, dropped: ProposalView["dropped"] = []): Propos
  */
 export async function fetchClientSketch(eventId: string): Promise<ClientSketch> {
   const { event } = await sharedEvent(eventId);
-  const [designer, geometry, zoneRows, studio, open, [last]] = await Promise.all([
+  const [held, designer, geometry, zoneRows, studio, open, [last]] = await Promise.all([
+    heldTo(event),
     designerDocument(event.organizationId, event.id),
     eventGeometry(event.organizationId, event.venueId),
     db().select({ id: eventZones.zoneId }).from(eventZones).where(eq(eventZones.eventId, event.id)).orderBy(asc(eventZones.position)),
@@ -208,8 +215,17 @@ export async function fetchClientSketch(eventId: string): Promise<ClientSketch> 
 
   let proposal: ProposalView | null = open ? toView(open) : null;
   const moved = designer.updatedAt && (!open?.baseUpdatedAt || designer.updatedAt.getTime() > open.baseUpdatedAt.getTime());
-  if (open && open.status === "draft" && moved) {
-    const { content, dropped } = rebaseDraft(open.base, clientProposal(open.base, open.content, await tableRows(event.organizationId), open.content, await hasGuestList({ organizationId: event.organizationId, eventId: event.id })), designer.content);
+  const kept = open && open.status === "draft" ? held.keep(open.base, open.content, open.content) : null;
+  // …and what the studio has closed since goes from the draft too, said the same way.
+  const closed = open && kept ? closedChanges(diffDocuments(open.base, open.content, { items: true }), held.rules) : [];
+  if (open && kept && (moved || closed.length)) {
+    const cloths = byVariant(held.catalog);
+    const rebased = rebaseDraft(open.base, kept, designer.content, (v) => {
+      const p = cloths.get(v);
+      return !!p && anchorOf(p) === "table";
+    });
+    const content = rebased.content;
+    const dropped = [...rebased.dropped, ...closed.map((key) => ({ key, reason: "closed" as const }))];
     const [row] = await db()
       .update(sketchProposals)
       .set({
@@ -236,10 +252,39 @@ export async function fetchClientSketch(eventId: string): Promise<ClientSketch> 
     geometry,
     zoneIds: zoneRows.map((z) => z.id),
     designer: { content: designer.content, version: designer.version },
-    products: await clientCatalog(event.organizationId, designer.content, ...(proposal ? [proposal.content] : [])),
+    products: clientRows(held.catalog, held.rules.open, designer.content, ...(proposal ? [proposal.base, proposal.content] : [])),
+    open: held.catalog.filter(held.rules.open).map((p) => p.id),
+    prices: held.access.prices,
+    itemPrices: clientPrices(held.catalog, held.access),
+    estimate: proposal ? await estimateOf(event, held, proposal.base, proposal.content, geometry) : null,
     proposal,
     outcome,
   };
+}
+
+/** What the draft would change at list price, or null unless the studio shows item prices. */
+async function estimateOf(
+  event: Shared["event"],
+  held: Awaited<ReturnType<typeof heldTo>>,
+  base: DesignDocumentContent,
+  content: DesignDocumentContent,
+  known?: VenueGeometry,
+): Promise<PriceEstimate | null> {
+  if (held.access.prices !== "items") return null;
+  const [geometry, tax] = await Promise.all([known ?? eventGeometry(event.organizationId, event.venueId), taxOf(event.organizationId)]);
+  return inCatalog(held.catalog, () => estimatedChange(base, content, geometry.structure, tax));
+}
+
+/** The issued quote, when the studio shows it: null when it does not, or has issued none. */
+export async function fetchClientQuote(eventId: string): Promise<ClientQuote | null> {
+  const { event } = await sharedEvent(eventId);
+  const access = await readAccess(event.organizationId, event.id);
+  if (access.prices === "off") return null;
+  const [geometry, zoneRows] = await Promise.all([
+    eventGeometry(event.organizationId, event.venueId),
+    db().select({ id: eventZones.zoneId }).from(eventZones).where(eq(eventZones.eventId, event.id)).orderBy(asc(eventZones.position)),
+  ]);
+  return issuedQuoteFor(event, geometry, zoneRows.map((z) => z.id));
 }
 
 /** The event in 3D, for the client it is shared with (spec §6.3): the designer's live drawing, the
@@ -289,11 +334,22 @@ function assertContent(value: unknown): asserts value is DesignDocumentContent {
   if (JSON.stringify(value).length > MAX_CONTENT_BYTES) throw new Error("content is too large");
 }
 
-/** The studio's table rows, archived ones too: what a client's tables are held to (./filter.ts). */
-const tableRows = async (organizationId: string) => (await catalogOf(organizationId)).filter((p) => p.category === "tables");
+/** The filter over this event's proposal (./filter.ts), with what it is held to read once: the studio's
+ *  table rows, archived ones too, whether there is a guest list, and the items open to this client. */
+async function heldTo(event: { id: string; organizationId: string }) {
+  const [catalog, listed, access] = await Promise.all([catalogOf(event.organizationId), hasGuestList({ organizationId: event.organizationId, eventId: event.id }), readAccess(event.organizationId, event.id)]);
+  const tables = catalog.filter((p) => p.category === "tables");
+  const rules = rulesFor(catalog, access);
+  return {
+    catalog,
+    access,
+    rules,
+    keep: (base: DesignDocumentContent, raw: DesignDocumentContent, chosen: DesignDocumentContent) => clientProposal(base, raw, tables, chosen, listed, rules),
+  };
+}
 
 /** Autosave the client's draft. `revision` is the one this device last saw. */
-export async function saveProposal(eventId: string, sent: unknown, revision: number): Promise<{ revision: number } | ClientError> {
+export async function saveProposal(eventId: string, sent: unknown, revision: number): Promise<{ revision: number; estimate: PriceEstimate | null } | ClientError> {
   const { event } = await sharedEvent(eventId);
   if (event.detail.role !== "editor") return { error: "אין לכם הרשאה להציע שינויים בסקיצה הזאת" };
   assertContent(sent);
@@ -302,14 +358,15 @@ export async function saveProposal(eventId: string, sent: unknown, revision: num
   if (open.status === "submitted") return { error: "השינויים נשלחו למעצב וממתינים לאישור", stale: true };
   if (open.revision !== revision) return { error: "השינויים נשמרו ממכשיר אחר", stale: true };
 
-  const content = clientProposal(open.base, sent, await tableRows(event.organizationId), open.content, await hasGuestList({ organizationId: event.organizationId, eventId: event.id }));
+  const held = await heldTo(event);
+  const content = held.keep(open.base, sent, open.content);
   const [row] = await db()
     .update(sketchProposals)
     .set({ content, revision: revision + 1, updatedAt: new Date() })
     .where(and(eq(sketchProposals.id, open.id), eq(sketchProposals.revision, revision), eq(sketchProposals.status, "draft")))
     .returning({ revision: sketchProposals.revision });
   if (!row) return { error: "השינויים נשמרו ממכשיר אחר", stale: true };
-  return { revision: row.revision };
+  return { revision: row.revision, estimate: await estimateOf(event, held, open.base, content) };
 }
 
 /** Send the draft to the designer. */
@@ -320,7 +377,7 @@ export async function submitProposal(eventId: string, note: string, revision: nu
   if (!open || open.status !== "draft") return { error: "אין טיוטה פתוחה לשליחה", stale: true };
   if (open.revision !== revision) return { error: "השינויים נשמרו ממכשיר אחר", stale: true };
   // A draft saved before a rule of the filter existed, or before the studio changed its tables.
-  const content = clientProposal(open.base, open.content, await tableRows(event.organizationId), open.content, await hasGuestList({ organizationId: event.organizationId, eventId: event.id }));
+  const content = (await heldTo(event)).keep(open.base, open.content, open.content);
   if (leftBehind(open.base, open.content, content)) {
     await db()
       .update(sketchProposals)
@@ -328,7 +385,7 @@ export async function submitProposal(eventId: string, note: string, revision: nu
       .where(and(eq(sketchProposals.id, open.id), eq(sketchProposals.revision, revision), eq(sketchProposals.status, "draft")));
     return { error: "חלק מהשינויים כבר לא מתאימים לסקיצה של המעצב והוסרו. טענו מחדש ובדקו לפני השליחה.", stale: true, trimmed: true };
   }
-  const changes = diffDocuments(open.base, content).length;
+  const changes = changeRows(diffDocuments(open.base, content, { items: true })).length;
   if (changes === 0) return { error: "עדיין לא שיניתם דבר בסקיצה" };
 
   const [row] = await db()

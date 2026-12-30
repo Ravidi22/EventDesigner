@@ -44,6 +44,8 @@ import { setEventCrew } from "@/lib/production/actions";
 import { inviteMember } from "@/lib/team/actions";
 import { shareEventWithClient } from "@/lib/events/client-actions";
 import { addComment } from "@/lib/comments/actions";
+import { saveClientAccess } from "@/lib/client-portal/access-actions";
+import { NO_ACCESS } from "@/lib/client-portal/access";
 import { saveProposal, startProposal, submitProposal } from "@/lib/client-portal/actions";
 import { fetchPendingProposals } from "@/lib/proposals/actions";
 import { saveBooking } from "@/lib/hosting/actions";
@@ -375,6 +377,8 @@ export async function seed(): Promise<Fixture> {
   // SENT proposal (A's people answer it), one with a draft to save and send, one with a draft to
   // discard, one with a sent proposal to withdraw. Each drawing has a table she moves.
   const share = await shareEventWithClient(eventId, { name: `לקוחה ${TAG} ${M}`, email: mail("client-c"), role: "editor" as never });
+  // The client reads the issued quote only once the studio shows prices (EVE-212).
+  await saveClientAccess(eventId, { ...NO_ACCESS, prices: "quote" });
   const clientC = share.userId ?? share.clients[0]?.userId;
   if (!clientC) throw new Error(`fixture: A's client was not shared (${share.error ?? "no id"})`);
   await database.update(schema.users).set({ state: "active" }).where(eq(schema.users.id, clientC));

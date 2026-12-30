@@ -3,9 +3,11 @@
 //
 // THE CANVAS IS THE STUDIO'S (CanvasStage over PlanCanvas, .claude/rules/plan-canvas.md),
 // hosted here by a host a fraction of the studio's size: no rail, no inspector, no stage tools. The
-// tables plane is the one the client works in (`activeLayer = "tables"`), so a cloth, a chandelier or
-// a stage cannot even be picked up — the server's filter (lib/client-portal/actions.ts sanitize)
-// would throw such a change away anyway, but a control that does nothing is a lie on screen.
+// tables are always the client's to work with, and so is each item the studio OPENED to them (EVE-212,
+// `sketch.open`); with none open the tables plane is the one worked in (`activeLayer = "tables"`), and
+// with some the canvas is told what the pointer may take (`reach`). Anything else cannot even be picked
+// up — the server's filter (lib/client-portal/filter.ts) would throw such a change away anyway, but a
+// control that does nothing is a lie on screen.
 //
 // THE DRAWING IS A PROPOSAL (sketch_proposals). Three states, one screen:
 //   view — no draft: the designer's sketch, and "הצעת שינויים" to start one;
@@ -13,27 +15,33 @@
 //          studio's flush(), smaller), with the delta drawn over it and the list of changes;
 //   sent — waiting for the designer: the client's copy, read-only, and "משיכת ההצעה".
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Eye, EyeOff, Plus, Redo2, RotateCcw, Send, Table2, Trash2, Undo2 } from "lucide-react";
+import { Armchair, ArrowRight, Eye, EyeOff, Plus, Redo2, RotateCcw, Send, Shapes, Table2, Trash2, Undo2 } from "lucide-react";
 import { CanvasStage, type SelectionRef } from "@/app/(app)/studio/canvas-stage";
 import { initHistory, type Action, type History, type RetypedTable } from "@/lib/design-document/actions";
 import { noTidy, sketchEdits } from "@/lib/studio/sketch-history";
-import { diffDocuments, mergeChanges, type DocChange } from "@/lib/design-document/delta";
+import { changeRows, diffDocuments, mergeChanges, type DocChange } from "@/lib/design-document/delta";
 import { expandToGroups, isUnnumbered, nextTableNumber, reserveLabels, tableLabel, tableNumber, duplicateNumbers } from "@/lib/design-document/groups";
-import type { DesignDocumentContent, DesignTable, Point } from "@/lib/design-document/types";
+import type { DesignDocumentContent, DesignTable, Placement, Point } from "@/lib/design-document/types";
 import { eventPlan } from "@/lib/events/plan";
+import { formatPrice, formatUnitPrice } from "@/lib/catalog/format";
 import { primeCatalog } from "@/lib/catalog/storage";
 import type { Product } from "@/lib/catalog/types";
 import { defaultVariantId, resolve, seatLookups } from "@/lib/studio/catalog-resolver";
 import { reserveLine, seatCount } from "@/lib/design-document/seat-count";
 import { copySelection, pasteInto } from "@/lib/studio/clipboard";
 import { ALL_PLANES_VISIBLE } from "@/lib/studio/planes";
-import { tableBox } from "@/components/footprint-shape";
+import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
+import { blockOf, clothOf, isTheirs, layCloth, likeOnEvery, placeItem, swapItem, tablesLike } from "@/lib/client-portal/item-edits";
+import { arrangedStructure } from "@/lib/design-document/features";
+import { hangPointOf, hangTargetsOf, positionHungAt, tableUnderHang } from "@/app/(app)/studio/hang-targets";
+import { tableBox, tableUnder } from "@/components/footprint-shape";
 import { isShortcut, isTypingTarget } from "@/lib/keyboard";
-import { describeChange } from "@/lib/proposals/describe";
+import { describeRow } from "@/lib/proposals/describe";
 import { deltaMarks } from "@/lib/proposals/marks";
 import { SketchDelta } from "@/components/sketch-delta";
 import { Bar, BarButton, PanelRow, Rotation, ltr } from "@/components/inspector-bar";
 import { Popover } from "@/components/popover";
+import { Tablecloth } from "@/components/tablecloth-icon";
 import { NumberField } from "@/components/number-field";
 import { Button } from "@/components/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -44,6 +52,7 @@ import { CommentsCard } from "@/components/comments/comments-card";
 import type { CanvasLayerContext } from "@/components/plan-canvas";
 import { discardProposal, saveProposal, startProposal, submitProposal, withdrawProposal } from "@/lib/client-portal/actions";
 import type { ClientSketch, ProposalView } from "@/lib/client-portal/types";
+import { ItemBar, OpenRows, type Pick, PickPopover } from "./open-items";
 
 const NOOP = () => {};
 const NO_CLEARANCE = { subjects: [], issues: [] };
@@ -62,6 +71,8 @@ function tableFields(product: Product): RetypedTable {
 }
 
 const uid = () => crypto.randomUUID();
+const rowOf = (variantId: string) => resolve(variantId)?.product;
+const labelOf = (variantId: string) => resolve(variantId)?.label;
 
 /** `trimmed`: the server took something out of the draft when it was sent, and it was not sent. */
 type SaveState = "saved" | "saving" | "error" | "stale" | "trimmed";
@@ -77,6 +88,11 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
     return sketch.products;
   });
   const tableTypes = useMemo(() => products.filter((p) => p.category === "tables" && !p.archived), [products]);
+  // What the studio opened to them besides the tables.
+  const open = useMemo(() => new Set(sketch.open), [sketch.open]);
+  const openRows = useMemo(() => products.filter((p) => open.has(p.id)), [products, open]);
+  /** …to place one at a time. A chair is chosen round a table, never set down by itself. */
+  const placeable = useMemo(() => openRows.filter((p) => p.category !== "chairs"), [openRows]);
   const plan = useMemo(() => eventPlan({ venueId: sketch.venueId ?? undefined, zoneIds: sketch.zoneIds }, sketch.geometry), [sketch]);
 
   const [proposal, setProposal] = useState<ProposalView | null>(sketch.proposal);
@@ -87,6 +103,9 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
 
   const [selected, setSelected] = useState<SelectionRef[]>([]);
   const [armed, setArmed] = useState<Product | null>(null);
+  /** The shade of what is armed: an item's, picked with it. */
+  const [armedShade, setArmedShade] = useState<string | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
   const [showDelta, setShowDelta] = useState(true);
   const [panel, setPanel] = useState(false);
   const [note, setNote] = useState("");
@@ -119,6 +138,8 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
 
   // ── autosave (edit only) ────────────────────────────────────────────────────────────────────
   const [save, setSave] = useState<SaveState>("saved");
+  // What it would change at list price, as the server last worked it out. Null: the studio shows none.
+  const [estimate, setEstimate] = useState(sketch.estimate);
   const persisted = useRef<DesignDocumentContent>(doc);
   const pending = useRef<DesignDocumentContent | null>(null);
   const inFlight = useRef(false);
@@ -150,6 +171,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
         }
         revision.current = result.revision;
         persisted.current = next;
+        setEstimate(result.estimate);
         if (pending.current === next) {
           pending.current = null;
           setSave("saved");
@@ -179,7 +201,8 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
   }, [save]);
 
   // ── what changed ────────────────────────────────────────────────────────────────────────────
-  const changes: DocChange[] = useMemo(() => (proposal ? diffDocuments(proposal.base, doc) : []), [proposal, doc]);
+  const changes: DocChange[] = useMemo(() => (proposal ? diffDocuments(proposal.base, doc, { items: true }) : []), [proposal, doc]);
+  const rows = useMemo(() => changeRows(changes), [changes]);
   const marks = useMemo(() => (showDelta && proposal ? deltaMarks(changes, doc, { focused }) : []), [showDelta, proposal, changes, doc, focused]);
   const extraOverlay = useCallback((ctx: { mm: (px: number) => number }) => (marks.length ? <SketchDelta marks={marks} mm={ctx.mm} /> : null), [marks]);
 
@@ -200,17 +223,26 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
   const twice = useMemo(() => duplicateNumbers(doc), [doc]);
 
   // ── selection ───────────────────────────────────────────────────────────────────────────────
-  const tablesOnly = useCallback(
-    (refs: SelectionRef[]): SelectionRef[] =>
-      expandToGroups(doc, refs.filter((r) => r.kind === "table").map((r) => ({ kind: "table" as const, id: r.id })))
+  /** May they take hold of this one? */
+  const reach = useCallback((id: string) => {
+    const p = doc.placements.find((x) => x.id === id);
+    return !!p && isTheirs(p, rowOf, open);
+  }, [doc.placements, open]);
+  /** What of a press is theirs: whole blocks of tables, and open items. A cloth is its table's surface,
+   *  changed from the table's bar and never picked by itself. */
+  const theirs = useCallback(
+    (refs: SelectionRef[]): SelectionRef[] => [
+      ...expandToGroups(doc, refs.filter((r) => r.kind === "table").map((r) => ({ kind: "table" as const, id: r.id })))
         .filter((r) => r.kind === "table")
         .map((r) => ({ kind: "table" as const, id: r.id })),
-    [doc],
+      ...(proposal?.status === "draft" ? refs.filter((r) => r.kind === "placement" && reach(r.id) && resolve(doc.placements.find((p) => p.id === r.id)?.variantId ?? "")?.anchor !== "table") : []),
+    ],
+    [doc, proposal, reach],
   );
   const pick = useCallback(
     (ref: SelectionRef | null, additive: boolean) => {
       if (!ref) return setSelected([]);
-      const refs = tablesOnly([ref]);
+      const refs = theirs([ref]);
       if (refs.length === 0) return;
       setSelected((cur) => {
         if (!additive) return refs;
@@ -218,34 +250,56 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
         return has ? cur.filter((c) => !refs.some((r) => r.id === c.id)) : [...cur, ...refs.filter((r) => !cur.some((c) => c.id === r.id))];
       });
     },
-    [tablesOnly],
+    [theirs],
   );
   const pickMany = useCallback((refs: SelectionRef[], additive: boolean) => {
-    const t = tablesOnly(refs);
+    const t = theirs(refs);
     setSelected((cur) => (additive ? [...cur, ...t.filter((r) => !cur.some((c) => c.id === r.id))] : t));
-  }, [tablesOnly]);
-  const selectedTables = useMemo(() => selected.map((r) => doc.tables.find((t) => t.id === r.id)).filter((t): t is DesignTable => !!t), [selected, doc]);
-  const sole: DesignTable | null = selectedTables.length === 1 ? selectedTables[0] : null;
-  const block = selectedTables.length > 1 && selectedTables.every((t) => t.groupId && t.groupId === selectedTables[0].groupId) ? selectedTables[0].groupId! : null;
+  }, [theirs]);
+  const selectedTables = useMemo(() => selected.filter((r) => r.kind === "table").map((r) => doc.tables.find((t) => t.id === r.id)).filter((t): t is DesignTable => !!t), [selected, doc]);
+  const sole: DesignTable | null = selected.length === 1 && selectedTables.length === 1 ? selectedTables[0] : null;
+  const item: Placement | null = selected.length === 1 && selected[0].kind === "placement" ? (doc.placements.find((p) => p.id === selected[0].id) ?? null) : null;
+  const block = selectedTables.length > 1 && selectedTables.length === selected.length && selectedTables.every((t) => t.groupId && t.groupId === selectedTables[0].groupId) ? selectedTables[0].groupId! : null;
 
   // ── edits (edit mode only — every handler checks, so a viewer's drag moves nothing) ─────────
   // Nor after a send was refused ("trimmed"): this device saves nothing more until it is reloaded, so an
   // edit made meanwhile would be lost.
   const editing = mode === "edit" && save !== "trimmed";
+  /** The ceiling item in hand: over which table it hangs is read when it is let go. */
+  const carriedCeiling = useRef<Set<string>>(new Set());
+  const moveItem = useCallback(
+    (id: string, position: Point) => {
+      if (!editing || !reach(id)) return;
+      if (doc.placements.find((p) => p.id === id)?.layer === "ceiling") carriedCeiling.current.add(id);
+      drag({ type: "movePlacement", id, position });
+    },
+    [editing, reach, doc.placements, drag],
+  );
+  const dropped = useCallback(() => {
+    if (carriedCeiling.current.size) {
+      const targets = hangTargetsOf(doc, arrangedStructure(plan.structure, doc));
+      for (const id of carriedCeiling.current) {
+        const p = doc.placements.find((x) => x.id === id);
+        if (p) drag({ type: "setPlacementOver", id, over: tableUnderHang(doc, targets, hangPointOf(p)) ?? null });
+      }
+      carriedCeiling.current.clear();
+    }
+    endDrag();
+  }, [doc, plan.structure, drag, endDrag]);
   const moveTable = useCallback((id: string, position: Point) => editing && drag({ type: "moveTable", id, position }), [editing, drag]);
   const moveMany = useCallback(
     (moves: { kind: SelectionRef["kind"]; id: string; position: Point }[]) => {
-      const t = moves.filter((m) => m.kind === "table");
+      const t = moves.filter((m) => m.kind === "table" || (m.kind === "placement" && reach(m.id)));
       if (editing && t.length) drag({ type: "moveMany", moves: t });
     },
-    [editing, drag],
+    [editing, drag, reach],
   );
   const rotateMany = useCallback(
     (turns: { kind: SelectionRef["kind"]; id: string; position: Point; rotation: number }[]) => {
-      const t = turns.filter((m) => m.kind === "table");
+      const t = turns.filter((m) => m.kind === "table" || (m.kind === "placement" && reach(m.id)));
       if (editing && t.length) drag({ type: "rotateMany", turns: t });
     },
-    [editing, drag],
+    [editing, drag, reach],
   );
   const resizeTable = useCallback(
     (id: string, sizeMm: { widthMm: number; depthMm: number }, position: Point) => {
@@ -255,19 +309,40 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
     },
     [editing, drag],
   );
-  const placeArmed = useCallback(
-    (at: Point) => {
-      if (!editing || !armed) return;
-      const id = uid();
-      act({ type: "addTable", table: { id, ...tableFields(armed), number: nextTableNumber(doc), position: at, rotation: 0 } as DesignTable });
-      setArmed(null);
-      setSelected([{ kind: "table", id }]);
-    },
-    [editing, armed, act, doc],
-  );
+  const edit = { doc, base, rowOf, open, newId: uid };
+  /** Take a row up to place it: a table's type, or an open item in a shade. */
+  const arm = (product: Product | null, variantId: string | null = null) => {
+    setArmed(product);
+    setArmedShade(variantId);
+    setHint(null);
+  };
+  const place = (product: Product, variantId: string, at: Point) => {
+    const table = product.layer === "floor" ? undefined : tableUnder(doc.tables, at);
+    const r = placeItem(edit, { variantId, product }, at, table, positionHungAt);
+    // Kept in hand: they missed the table, and try again.
+    if (!r) return setHint(`${product.name} - צריך להניח על שולחן`);
+    batch(r.actions);
+    arm(null);
+    if (r.id) setSelected([{ kind: "placement", id: r.id }]);
+  };
+  const placeArmed = (at: Point) => {
+    if (!editing || !armed) return;
+    if (armed.category !== "tables") return place(armed, armedShade ?? defaultVariantId(armed), at);
+    const id = uid();
+    act({ type: "addTable", table: { id, ...tableFields(armed), number: nextTableNumber(doc), position: at, rotation: 0 } as DesignTable });
+    arm(null);
+    setSelected([{ kind: "table", id }]);
+  };
+  const dropProduct = (productId: string, x: number, y: number) => {
+    const product = placeable.find((p) => p.id === productId);
+    if (editing && product) place(product, defaultVariantId(product), { x, y });
+  };
+  /** An item, or what its table wears, as another row or shade. */
+  const swap = (p: Placement, to: Pick) =>
+    batch(swapItem(edit, p, to, CATEGORY_BY_ID[to.product.category]?.sizing === "stretch", rowOf(p.variantId)?.id === to.product.id));
   const removeSelected = useCallback(() => {
     if (!editing || selected.length === 0) return;
-    batch(selected.map((r) => ({ type: "removeTable", id: r.id }) as Action));
+    batch(selected.map((r) => (r.kind === "table" ? { type: "removeTable", id: r.id } : { type: "removePlacement", id: r.id }) as Action));
     setSelected([]);
   }, [editing, selected, batch]);
   /** "One more like this one" — the studio's own copy and paste, its dressing and what hangs over
@@ -284,9 +359,11 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
     if (pasted.tables[0]) setSelected([{ kind: "table", id: pasted.tables[0].id }]);
   }, [editing, sole, doc, batch]);
   const revert = useCallback(
-    (key: string) => {
+    (keys: string[]) => {
       if (!proposal) return;
-      act({ type: "loadDocument", content: mergeChanges(doc, doc, proposal.base, { accept: [key], restore: true }).doc });
+      // One at a time, each off the drawing the last one left: a table put back brings its things with it.
+      const back = keys.reduce((d, key) => mergeChanges(d, d, proposal.base, { accept: [key], restore: true, items: true }).doc, doc);
+      act({ type: "loadDocument", content: back });
     },
     [proposal, doc, act],
   );
@@ -297,7 +374,10 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
     const onKey = (e: KeyboardEvent) => {
       if (isTypingTarget()) return;
       if (e.key === "Escape") {
-        if (armed) setArmed(null);
+        if (armed) {
+          setArmed(null);
+          setHint(null);
+        }
         else setSelected([]);
         return;
       }
@@ -377,6 +457,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
     try {
       await discardProposal(eventId);
       setProposal(null);
+      setEstimate(null);
       pending.current = null;
       setSave("saved");
       reset(sketch.designer.content);
@@ -386,7 +467,13 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
     }
   };
 
+  const priceOf = (pick: Pick) => {
+    const p = sketch.itemPrices[pick.variantId];
+    return p ? formatUnitPrice(p.price, p.unit) : null;
+  };
   const ready = save === "saved";
+  const closed = new Set(proposal?.dropped.filter((c) => c.reason === "closed").map((c) => c.key)).size;
+  const overridden = (proposal?.dropped.length ?? 0) - (proposal?.dropped.filter((c) => c.reason === "closed").length ?? 0);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
@@ -400,19 +487,20 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
             selection={selected}
             layerVisible={ALL_PLANES_VISIBLE}
             spin="together"
-            activeLayer={editing ? "tables" : null}
+            activeLayer={editing && placeable.length === 0 ? "tables" : null}
+            reach={editing && placeable.length > 0 ? reach : undefined}
             focusZoneId={null}
             onSelect={pick}
             onSelectMany={pickMany}
             onMoveTable={moveTable}
-            onMovePlacement={NOOP}
+            onMovePlacement={moveItem}
             onMoveFeature={NOOP}
             onMoveMany={moveMany}
             onRotateMany={rotateMany}
-            onEndDrag={() => endDrag()}
+            onEndDrag={dropped}
             onResizePlacement={NOOP}
             onSpanPlacement={NOOP}
-            onDropProduct={NOOP}
+            onDropProduct={dropProduct}
             clearance={NO_CLEARANCE}
             showClearance={false}
             onToggleClearance={NOOP}
@@ -424,7 +512,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
             onPickFront={NOOP}
             armed={editing ? armed : null}
             onPlaceArmed={placeArmed}
-            onDisarm={() => setArmed(null)}
+            onDisarm={() => arm(null)}
             showTableNumbers
             extraOverlay={extraOverlay}
             pressOverlay={comments.on ? pins : undefined}
@@ -456,31 +544,67 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
           </div>
           {editing && tableTypes.length > 0 && (
             // Downwards: this bar runs along the canvas's TOP edge, and Popover's default opens up (EVE-216).
-            <Popover label="שולחן חדש" icon={Plus} value={armed ? armed.name : undefined} side="bottom" panelClassName="w-72">
+            <Popover label="שולחן חדש" icon={Plus} value={armed?.category === "tables" ? armed.name : "שולחן"} side="bottom" panelClassName="w-72">
               {(close) => (
                 <TableTypeRows
                   label="איזה שולחן?"
                   types={tableTypes}
                   chosen={armed?.id}
                   onPick={(p) => {
-                    setArmed(p);
+                    arm(p);
                     close();
                   }}
                 />
               )}
             </Popover>
           )}
+          {editing && placeable.length > 0 && (
+            // On a wide screen the same rows stand open beside the plan, to be dragged from too.
+            <div className="lg:hidden">
+              <Popover label="פריט חדש" icon={Shapes} value={armed && armed.category !== "tables" ? armed.name : "פריט"} side="bottom" panelClassName="w-80">
+                {(close) => (
+                  <OpenRows
+                    priceOf={priceOf}
+                    products={placeable}
+                    chosen={armedShade ?? undefined}
+                    onPick={(pick) => {
+                      arm(pick.product, pick.variantId);
+                      close();
+                    }}
+                  />
+                )}
+              </Popover>
+            </div>
+          )}
         </div>
 
         {armed && (
           <div className="pointer-events-none absolute inset-x-3 top-28 flex justify-center md:top-16">
-            <p className="rounded-pill bg-ink/85 px-4 py-2 text-[13px] text-canvas">לחצו על התוכנית כדי להניח את השולחן · Esc לביטול</p>
+            <p className="rounded-pill bg-ink/85 px-4 py-2 text-[13px] text-canvas">{hint ?? (armed.category === "tables" ? "לחצו על התוכנית כדי להניח את השולחן" : armed.layer === "table" ? `לחצו על שולחן כדי להניח: ${armed.name}` : `לחצו על התוכנית כדי להניח: ${armed.name}`)} · Esc לביטול</p>
           </div>
         )}
 
         {comments.on && <CommentsCard comments={comments} doc={doc} />}
 
         {/* The selection's bar, bottom centre — the studio's inspector bar, a client's verbs on it. */}
+        {editing && item && !armed && (
+          <div className="absolute inset-x-3 bottom-3 flex justify-center">
+            <ItemBar
+              priceOf={priceOf}
+              item={item}
+              where={(() => {
+                const t = doc.tables.find((x) => x.id === (item.tableId ?? item.over));
+                return t ? `${item.tableId ? "על" : "מעל"} ${tableLabel(doc, t)}` : undefined;
+              })()}
+              options={placeable.filter((p) => p.category === rowOf(item.variantId)?.category && resolve(defaultVariantId(p))?.anchor !== "table")}
+              onSwap={(to) => swap(item, to)}
+              onEvery={item.tableId && rowOf(item.variantId) ? () => batch(likeOnEvery(edit, item, rowOf(item.variantId)!)) : undefined}
+              onRotate={item.tableId ? undefined : (rotation) => act({ type: "rotatePlacement", id: item.id, rotation })}
+              onDelete={removeSelected}
+              onClose={() => setSelected([])}
+            />
+          </div>
+        )}
         {(sole || block) && (
           <div className="absolute inset-x-3 bottom-3 flex justify-center">
             <TableBar
@@ -492,6 +616,27 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
               tableTypes={tableTypes}
               duplicateNumber={twice.has((sole ?? selectedTables[0]).number)}
               act={act}
+              batch={batch}
+              priceOf={priceOf}
+              cloth={(() => {
+                const t = sole ?? selectedTables[0];
+                const worn = clothOf(doc, t.id, rowOf) ?? clothOf(base, t.id, rowOf);
+                const options = placeable.filter((p) => resolve(defaultVariantId(p))?.anchor === "table");
+                // The studio's own cloth, when it is not theirs to change, is nobody's to choose here.
+                if (!options.length || (worn && !isTheirs(worn, rowOf, open))) return undefined;
+                const tables = blockOf(doc, t);
+                const now = clothOf(doc, t.id, rowOf);
+                return {
+                  options,
+                  chosen: now?.variantId,
+                  onPick: (to: Pick) => batch(layCloth(edit, tables, to)),
+                  onEvery: now && (() => batch(likeOnEvery(edit, now, rowOf(now.variantId)!))),
+                  onRemove: now && (() => batch(tables.flatMap((x) => clothOf(doc, x.id, rowOf) ?? []).map((p) => ({ type: "removePlacement", id: p.id }) as Action))),
+                };
+              })()}
+              chairs={openRows.filter((p) => p.category === "chairs")}
+              dressing={sole ? doc.placements.filter((p) => p.tableId === sole.id && reach(p.id) && resolve(p.variantId)?.anchor !== "table") : []}
+              onItem={(id) => setSelected([{ kind: "placement", id }])}
               onDuplicate={duplicate}
               onDelete={removeSelected}
               onClose={() => setSelected([])}
@@ -501,7 +646,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
       </div>
 
       {/* The side panel: where things stand, what changed, and sending it. Below the plan on a phone. */}
-      <aside className="flex w-full shrink-0 flex-col gap-3 lg:w-[340px]">
+      <aside className="flex w-full shrink-0 flex-col gap-3 scroll-slim lg:-m-1 lg:min-h-0 lg:w-[348px] lg:overflow-y-auto lg:p-1">
         <section className="rounded-lg bg-surface p-4 shadow-card">
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="text-sm font-bold text-ink">{mode === "view" ? "הסקיצה של המעצב" : mode === "sent" ? "נשלח למעצב" : "ההצעה שלכם"}</h2>
@@ -519,6 +664,14 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
             )}
           </p>
 
+          {mode !== "view" && estimate && rows.length > 0 && (
+            <p className="mt-2 text-[13px] leading-relaxed text-ink-soft">
+              שינוי משוער: <strong className="nums font-bold text-ink">{ltr(`${estimate.change > 0 ? "+" : estimate.change < 0 ? "−" : ""}${formatPrice(Math.abs(estimate.change))}`)}</strong>
+              <span className="text-muted"> (לפני הנחות, {estimate.vatIncluded ? "כולל מע״מ" : "לפני מע״מ"})</span>
+              {estimate.partial && <span className="block text-muted">לא כולל פריטים שעוד אין להם מחיר.</span>}
+            </p>
+          )}
+
           {mode === "view" && canEdit && (
             <Button onClick={begin} disabled={busy} className="mt-4 w-full">
               הצעת שינויים בסקיצה
@@ -529,7 +682,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
           {mode === "sent" && (
             <>
               <p className="mt-3 text-[13px] leading-relaxed text-ink-soft">
-                {changes.length === 1 ? "השינוי ממתין" : `${changes.length} השינויים ממתינים`} לאישור המעצב. תקבלו התראה כשיענה.
+                {rows.length === 1 ? "השינוי ממתין" : `${rows.length} השינויים ממתינים`} לאישור המעצב. תקבלו התראה כשיענה.
               </p>
               {proposal?.note && <p className="mt-2 rounded-sm bg-inset px-3 py-2 text-[13px] text-ink-soft">{proposal.note}</p>}
               <Button variant="outline" size="sm" onClick={withdraw} disabled={busy} className="mt-3 w-full">
@@ -541,7 +694,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
           {editing && (
             <>
               <p className="mt-3 text-[13px] leading-relaxed text-muted">
-                גררו שולחן כדי להזיז אותו, ושתי אצבעות כדי להתקרב. הסקיצה של המעצב לא משתנה עד שהוא מאשר.
+                גררו שולחן כדי להזיז אותו, ושתי אצבעות כדי להתקרב.{placeable.length > 0 && " לחצו על פריט כדי להחליף או להסיר אותו."} הסקיצה של המעצב לא משתנה עד שהוא מאשר.
               </p>
               {!panel ? (
                 <Button onClick={() => setPanel(true)} disabled={changes.length === 0} className="mt-4 w-full">
@@ -585,11 +738,26 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
           )}
         </section>
 
-        {proposal && proposal.dropped.length > 0 && (
+        {closed > 0 && (
+          <section className="rounded-md bg-warn-tint p-4">
+            <h3 className="text-[13px] font-bold text-warn-ink">חלק מהפריטים כבר לא פתוחים לשינוי</h3>
+            <p className="mt-1 text-[13px] leading-relaxed text-ink-soft">{closed === 1 ? "שינוי אחד שלכם" : `${closed} שינויים שלכם`} היו בפריטים שהסטודיו סגר מאז, ולכן לא נשמרו.</p>
+          </section>
+        )}
+        {editing && placeable.length > 0 && (
+          <section className="hidden rounded-lg bg-surface p-4 shadow-card lg:block">
+            <h3 className="text-sm font-bold text-ink">הקטלוג שנפתח לכם</h3>
+            <p className="mt-1 mb-3 text-[13px] text-muted">לחצו על פריט ואז על התוכנית, או גררו אותו אליה.</p>
+            <div className="scroll-slim -mx-2 max-h-96 overflow-y-auto px-2">
+              <OpenRows products={placeable} chosen={armedShade ?? undefined} draggable priceOf={priceOf} onPick={(pick) => (armedShade === pick.variantId ? arm(null) : arm(pick.product, pick.variantId))} />
+            </div>
+          </section>
+        )}
+        {proposal && overridden > 0 && (
           <section className="rounded-md bg-warn-tint p-4">
             <h3 className="text-[13px] font-bold text-warn-ink">המעצב עדכן את הסקיצה בינתיים</h3>
             <p className="mt-1 text-[13px] leading-relaxed text-ink-soft">
-              {proposal.dropped.length === 1 ? "שינוי אחד שלכם" : `${proposal.dropped.length} שינויים שלכם`} נגעו במה שהמעצב שינה מאז, ולכן לא נשמרו. אפשר לעשות אותם שוב.
+              {overridden === 1 ? "שינוי אחד שלכם" : `${overridden} שינויים שלכם`} נגעו במה שהמעצב שינה מאז, ולכן לא נשמרו. אפשר לעשות אותם שוב.
             </p>
             {proposal.dropped
               .filter((c) => c.reason === "copy-changed")
@@ -605,8 +773,9 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
           <section className="rounded-lg bg-surface p-4 shadow-card">
             <h3 className="text-sm font-bold text-ink">מה שיניתם</h3>
             <ul className="mt-2 flex flex-col">
-              {changes.map((c) => {
-                const w = describeChange(c, base, doc);
+              {rows.map((row) => {
+                const c = row.change;
+                const w = describeRow(row, base, doc, labelOf);
                 return (
                   <li
                     key={c.key}
@@ -623,7 +792,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
                       <span className="block truncate text-[13px] font-semibold text-ink">{w.title}</span>
                       <span className="block truncate text-xs text-muted">{w.detail}</span>
                     </span>
-                    {editing && <BarButton icon={RotateCcw} label="ביטול השינוי" onClick={() => revert(c.key)} />}
+                    {editing && <BarButton icon={RotateCcw} label="ביטול השינוי" onClick={() => revert(row.keys)} />}
                   </li>
                 );
               })}
@@ -687,6 +856,12 @@ function TableBar({
   tableTypes,
   duplicateNumber,
   act,
+  batch,
+  priceOf,
+  cloth,
+  chairs,
+  dressing,
+  onItem,
   onDuplicate,
   onDelete,
   onClose,
@@ -700,6 +875,15 @@ function TableBar({
   tableTypes: Product[];
   duplicateNumber: boolean;
   act: (a: Action) => void;
+  batch: (a: Action[]) => void;
+  priceOf: (pick: Pick) => string | null;
+  /** Its cloth, when cloths are open to them. */
+  cloth?: { options: Product[]; chosen?: string; onPick: (to: Pick) => void; onEvery?: () => void; onRemove?: () => void };
+  /** The open chairs. */
+  chairs: Product[];
+  /** The open items standing on it. On the plan a vase is a few pixels: here a finger can find it. */
+  dressing: Placement[];
+  onItem: (placementId: string) => void;
   onDuplicate: () => void;
   onDelete: () => void;
   onClose: () => void;
@@ -765,6 +949,55 @@ function TableBar({
             />
           )}
         </Popover>
+      )}
+      {cloth && (
+        <PickPopover priceOf={priceOf} label="מפה" icon={Tablecloth} value={cloth.chosen ? labelOf(cloth.chosen) : "בלי מפה"} options={cloth.options} chosen={cloth.chosen} onPick={cloth.onPick}>
+          {(close) =>
+            cloth.chosen && (
+              <div className="mt-3 flex gap-2 border-t border-border-soft pt-3">
+                <Button size="sm" variant="outline" onClick={() => { cloth.onEvery?.(); close(); }} className="flex-1">
+                  לכל השולחנות כמו זה
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => { cloth.onRemove?.(); close(); }}>
+                  בלי מפה
+                </Button>
+              </div>
+            )
+          }
+        </PickPopover>
+      )}
+      {dressing.length > 0 && (
+        <Popover label="פריטים על השולחן" icon={Shapes} value={dressing.length === 1 ? labelOf(dressing[0].variantId) : `${dressing.length} פריטים`} panelClassName="w-64">
+          {(close) => (
+            <ul className="flex flex-col gap-0.5">
+              {dressing.map((p) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      close();
+                      onItem(p.id);
+                    }}
+                    className="w-full truncate rounded-sm px-2 py-2 text-start text-[13px] text-ink hover:bg-accent-tint"
+                  >
+                    {labelOf(p.variantId) ?? "פריט"}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Popover>
+      )}
+      {chairs.length > 0 && (
+        <PickPopover priceOf={priceOf} label="כיסאות" icon={Armchair} value={table.chairVariantId ? labelOf(table.chairVariantId) : undefined} options={chairs} chosen={table.chairVariantId} onPick={(to) => act({ type: "setTableChair", ids: members.map((t) => t.id), variantId: to.variantId })}>
+          {(close) =>
+            table.chairVariantId && (
+              <Button size="sm" variant="outline" onClick={() => { batch([{ type: "setTableChair", ids: tablesLike(doc, table, rowOf).map((t) => t.id), variantId: table.chairVariantId! }]); close(); }} className="mt-3 w-full">
+                לכל השולחנות כמו זה
+              </Button>
+            )
+          }
+        </PickPopover>
       )}
       <div className="ms-auto flex items-center gap-1">
         {!block && <BarButton icon={Plus} label="עוד שולחן כמו זה · Ctrl+D" onClick={onDuplicate} />}

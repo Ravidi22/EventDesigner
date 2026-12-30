@@ -22,7 +22,9 @@ import { closeFinalCount, fetchBookings, saveBooking } from "@/lib/hosting/actio
 import { emptyHosting } from "@/lib/hosting/types";
 import { archiveDish, archiveMenuPackage, fetchMenu, saveDish, saveMenuPackage } from "@/lib/menus/actions";
 import { acceptLinkInvite, cancelDesignerLink, declineLinkInvite, fetchDesignerSketch, fetchHostingForEvent, fetchStudioLinks, inviteDesigner, unlinkFromVenue } from "@/lib/event-links/actions";
-import { discardProposal, fetchClientScene, fetchClientSketch, fetchMyEvents, saveProposal, startProposal, submitProposal, withdrawProposal } from "@/lib/client-portal/actions";
+import { fetchClientAccess, saveClientAccess } from "@/lib/client-portal/access-actions";
+import { NO_ACCESS } from "@/lib/client-portal/access";
+import { discardProposal, fetchClientQuote, fetchClientScene, fetchClientSketch, fetchMyEvents, saveProposal, startProposal, submitProposal, withdrawProposal } from "@/lib/client-portal/actions";
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import type { Fixture } from "../fixture";
@@ -92,6 +94,9 @@ export const VENUE_CASES: Cases = {
   "lib/client-portal/actions.ts#fetchMyEvents": { as: "clientB", call: () => fetchMyEvents() },
   "lib/client-portal/actions.ts#fetchClientSketch": { as: "clientB", call: (a) => fetchClientSketch(a.eventId) },
   "lib/client-portal/actions.ts#fetchClientScene": { as: "clientB", call: (a) => fetchClientScene(a.eventId) },
+  "lib/client-portal/actions.ts#fetchClientQuote": { as: "clientB", call: (a) => fetchClientQuote(a.eventId) },
+  "lib/client-portal/access-actions.ts#fetchClientAccess": { call: (a) => fetchClientAccess(a.eventId) },
+  "lib/client-portal/access-actions.ts#saveClientAccess": { call: (a) => saveClientAccess(a.eventId, { ...NO_ACCESS, prices: "quote", openCategories: ["centerpieces"] }) },
   "lib/client-portal/actions.ts#startProposal": { as: "clientB", call: (a) => startProposal(a.eventId) },
   // A's DRAFT, at the revision it really has now — so only the membership check stands in B's way.
   "lib/client-portal/actions.ts#saveProposal": { as: "clientB", call: async (a) => saveProposal(a.draftEventId, MOVED, await revisionOf(a.draftEventId)) },

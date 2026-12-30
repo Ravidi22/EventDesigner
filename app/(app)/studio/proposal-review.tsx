@@ -19,7 +19,7 @@ import { CanvasStage } from "./canvas-stage";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import type { EventPlan } from "@/lib/events/plan";
 import { changeRows, diffDocuments, mergeChanges } from "@/lib/design-document/delta";
-import { CONFLICT_WORD, describeForReview } from "@/lib/proposals/describe";
+import { conflictWord, describeRow } from "@/lib/proposals/describe";
 import { resolve } from "@/lib/studio/catalog-resolver";
 import { deltaMarks } from "@/lib/proposals/marks";
 import type { SubmittedProposal } from "@/lib/proposals/actions";
@@ -36,6 +36,8 @@ import type { CanvasLayerContext } from "@/components/plan-canvas";
 
 const NOOP = () => {};
 const NO_CLEARANCE = { subjects: [], issues: [] };
+/** What a review carries over: the items too, and never a second cloth onto a table. */
+const CARRY = { items: true, isCloth: (variantId: string) => resolve(variantId)?.anchor === "table" };
 
 export function ProposalReview({
   proposal,
@@ -57,24 +59,26 @@ export function ProposalReview({
   onApply: (merged: DesignDocumentContent, accepted: string[], rejected: string[], reply: string) => Promise<void>;
   onClose: () => void;
 }) {
-  const changes = useMemo(() => diffDocuments(proposal.base, proposal.content), [proposal]);
+  const changes = useMemo(() => diffDocuments(proposal.base, proposal.content, { items: true }), [proposal]);
   // One row per BLOCK: a head table of two the client moved is one decision, not two that could
   // be answered apart (the merge decides a block whole either way — lib/design-document/delta.ts).
   const rows = useMemo(() => changeRows(changes), [changes]);
   // What the designer has ALSO changed since the fork — read once, merging everything unforced.
   const conflicts = useMemo(() => {
-    const r = mergeChanges(current, proposal.base, proposal.content);
+    const r = mergeChanges(current, proposal.base, proposal.content, CARRY);
+    const kindOf = new Map(changes.map((c) => [c.key, c.kind]));
     const byKey = new Map<string, string[]>();
-    for (const c of r.conflicts) byKey.set(c.key, [...(byKey.get(c.key) ?? []), CONFLICT_WORD[c.reason]]);
+    for (const c of r.conflicts) byKey.set(c.key, [...(byKey.get(c.key) ?? []), conflictWord(c.reason, kindOf.get(c.key) ?? "table")]);
+    for (const key of proposal.closed) byKey.set(key, [...(byKey.get(key) ?? []), conflictWord("closed", "placement")]);
     return byKey;
-  }, [current, proposal]);
+  }, [current, proposal, changes]);
   const [ticked, setTicked] = useState<Set<string>>(() => new Set(changes.filter((c) => !conflicts.has(c.key)).map((c) => c.key)));
   const [reply, setReply] = useState("");
   const [focused, setFocused] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const merged = useMemo(
-    () => mergeChanges(current, proposal.base, proposal.content, { accept: ticked, force: [...ticked].filter((k) => conflicts.has(k)) }),
+    () => mergeChanges(current, proposal.base, proposal.content, { ...CARRY, accept: ticked, force: [...ticked].filter((k) => conflicts.has(k)) }),
     [current, proposal, ticked, conflicts],
   );
   // The room as it will be, with the guests where they sit and not the numbers typed before the list.
@@ -192,7 +196,7 @@ export function ProposalReview({
           </div>
           <ul className="mt-1 flex flex-col">
             {rows.map(({ key, keys, change: c }) => {
-              const w = describeForReview(c, proposal.base, proposal.content, (v) => resolve(v)?.label);
+              const w = describeRow({ keys, change: c }, proposal.base, proposal.content, (v) => resolve(v)?.label);
               const why = keys.map((k) => conflicts.get(k)).find((x) => !!x);
               const on = keys.some((k) => ticked.has(k));
               const sitting = sitAt(keys);
@@ -208,7 +212,7 @@ export function ProposalReview({
                       <span className="block text-[13px] font-semibold text-ink">{w.title}</span>
                       <span className="block text-xs text-muted">{w.detail}</span>
                       {sitting > 0 && <span className="nums mt-0.5 block text-xs font-semibold text-warn-ink">{removalNote(sitting)}</span>}
-                      {why && <span className="mt-0.5 block text-xs font-semibold text-warn-ink">{why[0]}{on ? " - יוחלף בגרסת הלקוח" : ""}</span>}
+                      {why && <span className="mt-0.5 block text-xs font-semibold text-warn-ink">{why[0]}{on && why[0] !== conflictWord("closed", "placement") ? " - יוחלף בגרסת הלקוח" : ""}</span>}
                     </span>
                   </label>
                 </li>

@@ -238,6 +238,8 @@
     "check:meeting": "tsx lib/meeting/steps.check.ts",
     "check:availability": "tsx lib/events/availability.check.ts",
     "check:day-strip": "tsx lib/appointments/day-strip.check.ts",
+    "check:client-openable": "tsx lib/client-portal/openable.check.ts",
+    "check:client-prices": "tsx lib/client-portal/prices.check.ts",
     "check:comments": "tsx lib/comments/pins.check.ts",
     "check:notification-groups": "tsx lib/notifications/groups.check.ts",
     "check:notification-email": "tsx lib/notifications/email-groups.check.ts",

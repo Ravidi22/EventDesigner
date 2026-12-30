@@ -4,6 +4,10 @@ import type { DesignDocumentContent } from "@/lib/design-document/types";
 import type { Conflict } from "@/lib/design-document/delta";
 import type { Product } from "@/lib/catalog/types";
 import type { VenueGeometry } from "@/lib/venues/types";
+import type { QuoteFigures, QuoteLayout, ResolvedSection } from "@/lib/quotes/layout";
+import type { BusinessSettings } from "@/lib/settings/types";
+import type { ClientPrices } from "./access";
+import type { ClientPrice, PriceEstimate } from "./prices";
 
 /** One event, as its client sees it. */
 export interface ClientEvent {
@@ -76,8 +80,43 @@ export interface ClientSketch {
   /** Client-safe rows (./safe-product.ts): what the plans use, the studio's table types, its chairs
    *  and the pieces a stage is laid from. Never the catalog, never a price. */
   products: Product[];
+  /** Ids of the products the studio opened to this client: theirs to add, swap, move and take away. */
+  open: string[];
+  /** What the studio shows of money (./access.ts). "off": the two below are empty and null. */
+  prices: ClientPrices;
+  /** The open items' list prices, by the id each is placed under. */
+  itemPrices: Record<string, ClientPrice>;
+  /** What the open proposal would change at list price. */
+  estimate: PriceEstimate | null;
   proposal: ProposalView | null;
   outcome: ProposalOutcome | null;
+}
+
+export interface ClientQuotePhoto {
+  id: string;
+  src: string;
+  name: string;
+}
+
+/** The issued quote as its client reads it: the pages that were sent, with only the prices they print
+ *  (./prices.ts quoteAsSent). */
+export interface ClientQuote {
+  issuedAt: number;
+  reference: string;
+  /** The studio's drawing moved on after it was issued. */
+  moved: boolean;
+  clientName: string;
+  eventType?: string;
+  settings: BusinessSettings;
+  layout: QuoteLayout;
+  sections: ResolvedSection[];
+  figures: QuoteFigures;
+  /** By section key, and by the page keys (COVER_PHOTO…). */
+  photos: Record<string, ClientQuotePhoto[]>;
+  palette: { shades: { name: string; swatch?: string }[]; cloths: string[] };
+  /** The sealed drawing it was made from, and the client-safe rows it draws with. */
+  content: DesignDocumentContent;
+  products: Product[];
 }
 
 /** A user-correctable failure, worded for the client (Next redacts thrown messages in production). */

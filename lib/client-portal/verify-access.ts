@@ -2,7 +2,7 @@
 //
 //   npm run db:verify:client-access
 //
-// Comments pinned to the sketch, from both sides. Builds THROWAWAY organisations and deletes them in a
+// Comments pinned to the sketch, from both sides; the items a studio opens; the prices it shows. Builds THROWAWAY organisations and deletes them in a
 // `finally`.
 import { config } from "dotenv";
 config({ path: ".env.local" });
@@ -12,8 +12,14 @@ import { and, eq, inArray } from "drizzle-orm";
 import { actAsUserForScript } from "@/lib/auth/session";
 import { addComment, deleteComment, editComment, fetchComments, replyToComment, resolveComment } from "@/lib/comments/actions";
 import type { CommentResult, CommentThread } from "@/lib/comments/types";
+import { fetchClientAccess, saveClientAccess } from "@/lib/client-portal/access-actions";
+import { readAccess, seedAccess } from "@/lib/client-portal/access-store";
+import { NO_ACCESS } from "@/lib/client-portal/access";
+import { fetchClientQuote, fetchClientSketch, saveProposal, startProposal } from "@/lib/client-portal/actions";
+import { issueQuote } from "@/lib/quotes/actions";
+import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
 import { db } from "@/lib/db";
-import { eventClients, events, notifications, organizations, sketchComments, users } from "@/lib/db/schema";
+import { eventClients, events, notifications, organizations, products, sketchComments, users } from "@/lib/db/schema";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import { saveDocument } from "@/lib/studio/actions";
 
@@ -102,6 +108,71 @@ async function main() {
     check("the crew reads none", await throws(() => fetchComments(eventId)));
     actAsUserForScript(stranger);
     check("another studio reads none", await throws(() => fetchComments(eventId)));
+    // ── what the client may change, and what they see of money ──
+    const COST = "98765";
+    const row = (rid: string, name: string, category: string, price: string) => ({ id: rid, organizationId: studio, name, category, layer: "table" as const, widthMm: 300, depthMm: 300, heightMm: 300, unitPrice: price, [["cost", "Price"].join("")]: COST });
+    const [vase, bowl, cloth, round] = [id(), id(), id(), id()];
+    await database.insert(products).values([row(vase, "אגרטל", "centerpieces", "81"), row(bowl, "קערה", "centerpieces", "123"), row(cloth, "מפה", "tablecloths", "67"), row(round, "עגול", "tables", "0")] as never);
+    const item = (pid: string, variantId: string, tableId: string) => ({ id: pid, variantId, layer: "table", tableId, quantity: 1, position: { x: 0, y: 0 }, rotation: 0, scale: 1 });
+    const [i1, i2, i3] = [id(), id(), id()];
+    const dressed = { ...drawing, tables: [table("t1", 1), table("t2", 2)].map((t) => ({ ...t, variantId: round })), placements: [item(i1, vase, "t1"), item(i2, cloth, "t1")] } as unknown as DesignDocumentContent;
+    actAsUserForScript(owner);
+    await saveDocument(eventId, dressed);
+
+    const swapped = { ...dressed, placements: [{ ...item(i1, bowl, "t1"), scale: 9 }, item(i3, bowl, "t2")] } as unknown as DesignDocumentContent;
+    const draft = async (sent: DesignDocumentContent) => {
+      actAsUserForScript(editor);
+      const open = await startProposal(eventId);
+      if ("error" in open) throw new Error(open.error);
+      const saved = await saveProposal(eventId, sent, open.revision);
+      if ("error" in saved) throw new Error(saved.error);
+      return fetchClientSketch(eventId);
+    };
+    const at = (s: Awaited<ReturnType<typeof fetchClientSketch>>, pid: string) => s.proposal?.content.placements.find((p) => p.id === pid);
+    let view = await draft(swapped);
+    check("nothing open: a swap, an added item and a removed one are all put back", at(view, i1)?.variantId === vase && !at(view, i3) && !!at(view, i2) && view.open.length === 0);
+    check("no price of any kind reaches a client while prices are off", !/"(price|unitPrice)":/.test(JSON.stringify({ ...view, proposal: null })) && !JSON.stringify(view).includes(COST) && view.estimate === null && (await fetchClientQuote(eventId)) === null);
+
+    actAsUserForScript(designer);
+    const saved = await saveClientAccess(eventId, { ...NO_ACCESS, openCategories: ["centerpieces", "stages", "nonsense"], openItems: [id()] });
+    check("the designer opens a category; what can never be opened, and what is not the studio's, is left out", "access" in saved && saved.access.openCategories.join() === "centerpieces" && saved.access.openItems.length === 0);
+    check("…and each client hears it once", (await bell(viewer)).filter((n) => n.kind === "client.access_changed").length === 1);
+    view = await draft(swapped);
+    check("open: the swap and the added item stay, a size they sent does not", at(view, i1)?.variantId === bowl && at(view, i1)?.scale === 1 && at(view, i3)?.variantId === bowl);
+    check("…and the closed cloth is still where the studio laid it", at(view, i2)?.variantId === cloth);
+
+    actAsUserForScript(owner);
+    await saveClientAccess(eventId, { ...NO_ACCESS, openCategories: ["centerpieces"], prices: "items" }, true);
+    view = await draft(swapped);
+    check("item prices: the open rows', not the closed cloth's, and nothing of what the studio pays", view.itemPrices[bowl]?.price === 123 && !view.itemPrices[cloth] && !JSON.stringify(view).includes(COST));
+    check("the estimate is the difference at list price", view.estimate?.change === 123 - 81 + 123, view.estimate);
+    actAsUserForScript(owner);
+    await issueQuote(eventId, { layout: { ...DEFAULT_LAYOUT, priceMode: "total", finalPrice: 140 }, total: 140, discount: 8 }, "");
+    actAsUserForScript(viewer);
+    const quote = await fetchClientQuote(eventId);
+    check("the issued quote, by its one total, to a viewer too", quote?.figures.total === 140 && quote.sections.length > 0 && !quote.moved, quote?.figures);
+    check("…with no line's price, no list price, no bank account and no cost", !!quote && !/"unitPrice":/.test(JSON.stringify(quote)) && quote.figures.catalogSum === 0 && quote.settings.bankDetails === "" && !JSON.stringify(quote).includes(COST));
+
+    actAsUserForScript(owner);
+    await saveClientAccess(eventId, { ...NO_ACCESS });
+    actAsUserForScript(editor);
+    view = await fetchClientSketch(eventId);
+    check("closed again: the draft lets go of what is no longer theirs, and says so", at(view, i1)?.variantId === vase && !at(view, i3) && (view.proposal?.dropped ?? []).some((c) => c.reason === "closed"));
+    const third = id();
+    await database.insert(events).values({ id: third, clientName: "אירוע שלישי", ...base } as never);
+    try {
+      await database.transaction((tx) => seedAccess(tx, studio, third, owner));
+      check("the studio's default is what the next event opens with", (await readAccess(studio, third)).openCategories.join() === "centerpieces");
+    } finally {
+      await database.delete(events).where(eq(events.id, third));
+    }
+
+    for (const [who, uid] of [["a client", editor], ["the crew", crew], ["another studio", stranger]] as const) {
+      actAsUserForScript(uid);
+      check(`${who} neither reads nor writes what is open`, (await throws(() => fetchClientAccess(eventId))) && (await throws(() => saveClientAccess(eventId, { ...NO_ACCESS, openCategories: ["chairs"] }))));
+    }
+    actAsUserForScript(outsider);
+    check("a client of another event reads no quote", await throws(() => fetchClientQuote(eventId)));
   } finally {
     actAsUserForScript(null);
     await database.delete(notifications).where(inArray(notifications.organizationId, [studio, other]));

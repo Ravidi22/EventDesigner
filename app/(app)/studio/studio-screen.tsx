@@ -187,7 +187,7 @@ import { useComments } from "@/components/comments/use-comments";
 import { CommentPins, CommentsButton } from "@/components/comments/comment-pins";
 import { CommentsCard } from "@/components/comments/comments-card";
 import { fetchSubmittedProposal, resolveProposal, type SubmittedProposal } from "@/lib/proposals/actions";
-import { diffDocuments } from "@/lib/design-document/delta";
+import { changeRows, diffDocuments } from "@/lib/design-document/delta";
 // A plain import now that the canvas is the app's shared SVG one: it renders on the server like any
 // other component, so there is nothing left to defer and no "loading the studio" flash to cover.
 import { CanvasStage, type SelectionKind, type SelectionRef, type SpinMode } from "./canvas-stage";
@@ -7527,7 +7527,7 @@ export function StudioScreen({
               <HintPill tone="quiet" interactive>
                 <span className="flex items-center gap-3">
                   <span className="min-w-0">
-                    <span className="font-bold text-ink">{proposal.submittedBy}</span> הציע/ה {diffDocuments(proposal.base, proposal.content).length} שינויים בסקיצה
+                    <span className="font-bold text-ink">{proposal.submittedBy}</span> הציע/ה {changeRows(diffDocuments(proposal.base, proposal.content, { items: true })).length} שינויים בסקיצה
                   </span>
                   <button
                     type="button"

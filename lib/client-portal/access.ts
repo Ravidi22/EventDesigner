@@ -1,5 +1,6 @@
 // What an event's client may do besides moving tables (EVE-212, spec 2026-12-28 §2.1, §2.4). PURE: the
 // server's filter, the designer's card, the client's screen and the self-check read the same rules.
+import { isAreaMix } from "@/lib/catalog/area-mix";
 import type { Product } from "@/lib/catalog/types";
 
 /** What the client sees of money: nothing, the issued quote, or that and each open item's client price. */
@@ -68,10 +69,18 @@ export const CLIENT_OPENABLE = [
 ] as const;
 const OPENABLE: ReadonlySet<string> = new Set(CLIENT_OPENABLE);
 
+type OpenRow = Pick<Product, "id" | "category" | "archived"> & Partial<Pick<Product, "composition" | "appearance">>;
+
+/** A row that CAN be opened: of one of the categories above, and one thing. A composite is many, and an
+ *  area mix is sold by the m² of an area the studio draws. */
+export function canOpen(product: OpenRow): boolean {
+  return OPENABLE.has(product.category) && !product.composition && !isAreaMix(product as Product);
+}
+
 /** Whether this event's client may place, swap, move and remove this row. An archived row is open to
  *  nobody. Every shade of an open row is open (DECIDE 5). */
-export function isOpenFor(product: Pick<Product, "id" | "category" | "archived"> & { composition?: Product["composition"] }, access: ClientAccess): boolean {
-  if (product.archived || !OPENABLE.has(product.category) || product.composition) return false;
+export function isOpenFor(product: OpenRow, access: ClientAccess): boolean {
+  if (product.archived || !canOpen(product)) return false;
   return access.openCategories.includes(product.category) ? !access.closedItems.includes(product.id) : access.openItems.includes(product.id);
 }
 
