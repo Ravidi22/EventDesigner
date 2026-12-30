@@ -543,10 +543,12 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
               type="button"
               onClick={() => setShowDelta((on) => !on)}
               aria-pressed={showDelta}
+              aria-label="סימון השינויים"
               className="flex h-9 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13px] font-semibold text-ink-soft shadow-lifted hover:text-accent"
             >
               {showDelta ? <Eye className="h-4 w-4" strokeWidth={1.75} /> : <EyeOff className="h-4 w-4" strokeWidth={1.75} />}
-              {showDelta ? "מסמן את השינויים" : "השינויים מוסתרים"}
+              {/* On a phone the eye alone: the bar is over the plan, and every row of it hides some. */}
+              <span className="hidden md:inline">{showDelta ? "מסמן את השינויים" : "השינויים מוסתרים"}</span>
             </button>
           )}
           <div className="rounded-md border border-border bg-surface p-0.5 shadow-lifted">
@@ -554,23 +556,25 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
           </div>
           {editing && tableTypes.length > 0 && (
             // Downwards: this bar runs along the canvas's TOP edge, and Popover's default opens up (EVE-216).
-            <Popover label="שולחן חדש" icon={Plus} value={armed?.category === "tables" ? armed.name : "שולחן"} side="bottom" panelClassName="w-72">
-              {(close) => (
-                <TableTypeRows
-                  label="איזה שולחן?"
-                  types={tableTypes}
-                  chosen={armed?.id}
-                  onPick={(p) => {
-                    arm(p);
-                    close();
-                  }}
-                />
-              )}
-            </Popover>
+            <div className="rounded-md border border-border bg-surface p-0.5 shadow-lifted">
+              <Popover label="שולחן חדש" icon={Plus} value={armed?.category === "tables" ? armed.name : "שולחן"} side="bottom" panelClassName="w-72">
+                {(close) => (
+                  <TableTypeRows
+                    label="איזה שולחן?"
+                    types={tableTypes}
+                    chosen={armed?.id}
+                    onPick={(p) => {
+                      arm(p);
+                      close();
+                    }}
+                  />
+                )}
+              </Popover>
+            </div>
           )}
           {editing && placeable.length > 0 && (
             // On a wide screen the same rows stand open beside the plan, to be dragged from too.
-            <div className="lg:hidden">
+            <div className="rounded-md border border-border bg-surface p-0.5 shadow-lifted lg:hidden">
               <Popover label="פריט חדש" icon={Shapes} value={armed && armed.category !== "tables" ? armed.name : "פריט"} side="bottom" panelClassName="w-80">
                 {(close) => (
                   <OpenRows
