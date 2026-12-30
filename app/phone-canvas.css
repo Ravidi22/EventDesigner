@@ -4,7 +4,8 @@
    paper (`screen`: a printed page is narrower than 768px too).
 
    Unlayered on purpose, so it wins over the utilities the desktop is written in. `.phone-canvas` is the
-   card; everything is scoped to it, so a canvas in a dialog or on the client's pages is untouched. */
+   card; everything is scoped to it, so a canvas in a dialog or on the client's pages is untouched. The seating's
+   plan (components/seating/seating-screen.tsx) wears it for the strip alone: it has no sheets. */
 @media screen and (max-width: 767.98px) {
   .phone-canvas {
     --dock-h: 53px;
