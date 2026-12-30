@@ -24,7 +24,7 @@ const product = (id: string, name: string, category: string, archived = false): 
 
 // An empty catalog is the studio that predates the base library. Every kind is still placeable.
 const empty = addTools([]);
-assert(empty.length === 18 + STANDARD_TABLES.length + POOL_PRESETS.length + PLANT_SPECIES.length + SURFACE_MATERIALS.length, "an empty catalog offers the seventeen plain things — door, window, curtain, a curtain on a rod, an LED strip on a wall or a side, a free one, an LED screen, stairs, ramp, fountain, structure, column, pergola, other, bar, stage, chairs in rows — the billiard table, a pool in each of its shapes, and the planting");
+assert(empty.length === 19 + STANDARD_TABLES.length + POOL_PRESETS.length + PLANT_SPECIES.length + SURFACE_MATERIALS.length, "an empty catalog offers the eighteen plain things — door, window, curtain, a curtain on a rod, an LED strip on a wall or a side, a free one, an LED screen, stairs, ramp, fountain, structure, column, pergola, an area kept free of tables, other, bar, stage, chairs in rows — the billiard table, a pool in each of its shapes, and the planting");
 const billiard = empty.find((t) => t.section === "lounge");
 assert(!!billiard && billiard.kind === "item" && billiard.product === BILLIARD_TABLE, "the standard billiard table is offered to every business, as the venue's own item");
 assert(findAddTool(empty, "led")?.kind === "led" && findAddTool(empty, "led-run")?.kind === "led" && findAddTool(empty, "screen")?.kind === "screen", "the venue's LED strip (on a wall or a side, or drawn free) and its screen");

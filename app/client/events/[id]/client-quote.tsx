@@ -16,7 +16,6 @@ import { reserveLine, seatCount } from "@/lib/design-document/seat-count";
 import { eventPlan } from "@/lib/events/plan";
 import type { EventSummary } from "@/lib/events/types";
 import { zoneSheets } from "@/lib/outputs/zone-sheets";
-import { quoteTitle } from "@/lib/quotes/layout";
 import { seatLookups } from "@/lib/studio/catalog-resolver";
 import { saveFile } from "@/lib/ui/save-file";
 
@@ -55,7 +54,7 @@ export function ClientQuoteView({ quote, sketch }: { quote: ClientQuote; sketch:
     try {
       await document.fonts?.ready;
       const pages = [...(pagesRef.current?.querySelectorAll<HTMLElement>("[data-quote-page]") ?? [])];
-      const file = await buildQuotePdf(pages, quoteFileName(quote.clientName, event.date), { title: quoteTitle(quote.eventType), author: quote.settings.businessName });
+      const file = await buildQuotePdf(pages, quoteFileName(quote.clientName, event.date), { title: quote.title, author: quote.settings.businessName });
       setState((await saveFile(file)) === "blocked" ? "blocked" : "idle");
     } catch (e) {
       console.error("quote PDF failed", e);

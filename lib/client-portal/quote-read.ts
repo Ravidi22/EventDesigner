@@ -14,7 +14,7 @@ import { fileUrlFor } from "@/lib/files/private-url";
 import type { GalleryImage } from "@/lib/gallery/types";
 import { inCatalog } from "@/lib/mcp/catalog-scope";
 import { zoneSheets } from "@/lib/outputs/zone-sheets";
-import { CLOSING_PHOTO, CONCEPT_PHOTO, COVER_PHOTO, normalizeLayout } from "@/lib/quotes/layout";
+import { CLOSING_PHOTO, CONCEPT_PHOTO, COVER_PHOTO, normalizeLayout, quoteTitle } from "@/lib/quotes/layout";
 import { eventPhotosOf, pagePhotoOf, photoPoolOf, quotePalette, sectionPhotos } from "@/lib/quotes/pictures";
 import { DEFAULT_SETTINGS, type BusinessSettings } from "@/lib/settings/types";
 import type { VenueGeometry } from "@/lib/venues/types";
@@ -128,6 +128,7 @@ export async function issuedQuoteFor(event: { id: string; organizationId: string
     moved: current.version > issued.documentVersion,
     clientName: about?.clientName ?? "",
     eventType: about?.eventType ?? undefined,
+    title: quoteTitle(about?.eventType ?? undefined),
     settings,
     content,
     products: clientRows(catalog, () => false, content),

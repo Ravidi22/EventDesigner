@@ -111,6 +111,8 @@ export interface ClientQuotePhoto {
 /** The issued quote as its client reads it: the pages that were sent, with only the prices they print
  *  (./prices.ts quoteAsSent). */
 export interface ClientQuote {
+  /** Of the PDF, as the studio's own is titled. */
+  title: string;
   issuedAt: number;
   reference: string;
   /** The studio's drawing moved on after it was issued. */
