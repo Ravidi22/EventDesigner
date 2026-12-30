@@ -19,7 +19,7 @@ import { cleanBorder, sameBorder, type Border } from "../catalog/border";
 import { CLOTH_PARTS, patchCloth, sameCloth as sameClothSpec, type ClothPart, type ClothSpec } from "../catalog/cloth";
 import { cleanAisle, type AislePlacement } from "../catalog/aisle";
 import { cleanPlacedHeight, cleanTableHeight } from "./placed-size";
-import { areaCrosses, areaTooSmall, cleanFlowerArea, type FlowerDensity } from "./flower-area";
+import { areaCrosses, areaTooSmall, soundOutline, cleanFlowerArea, type FlowerDensity } from "./flower-area";
 
 /** Two small plain objects, key order aside. */
 const sameJson = (x: object, y: object) => {
@@ -30,7 +30,7 @@ import { cleanCover, detachCover, settleCovers } from "../studio/cover";
 
 /** `next`, unless `p` is a flower area whose shape would no longer be one (EVE-211): saved so, it would lose
  *  its mark without a word (cleanFlowerAreas), and with it the stems its density asks for. */
-const heldArea = (p: Placement, next: Placement): Placement => (p.flowerArea && next !== p && (areaTooSmall(next) || areaCrosses(next)) ? p : next);
+const heldArea = (p: Placement, next: Placement): Placement => (p.flowerArea && next !== p && (!soundOutline(next) || areaTooSmall(next) || areaCrosses(next)) ? p : next);
 
 /** A table number as stored: whole and not negative (0 is the head table). Null for nothing usable. */
 const tableNo = (n: number): number | null => (Number.isFinite(n) ? Math.max(0, Math.round(n)) : null);
@@ -172,7 +172,8 @@ export type Action =
   // A stretch item resized on the plan (a carpet's corners), or a resizable one stretched to size.
   // null = back to the catalog's size — the field goes, rather than a copy of the catalog's number
   // staying behind to go stale the day the catalog row is edited.
-  | { type: "resizePlacement"; id: string; sizeMm: { widthMm: number; depthMm: number } | null }
+  // `position`: where its middle lands with it, for one stretched by a side (a flower area: held or taken whole).
+  | { type: "resizePlacement"; id: string; sizeMm: { widthMm: number; depthMm: number } | null; position?: Point }
   // How tall THIS copy is (Placement.heightMm, EVE-177 — ./placed-size.ts `heightEdit` builds the
   // number): whole centimetres; null = back to its catalog row's height, the field gone. One field
   // typed, one entry; the same height again is no edit.
@@ -875,7 +876,7 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
         placements: doc.placements.map((p) => {
           if (p.id !== action.id) return p;
           // A rug made smaller keeps its print on it (lib/studio/rug-print.ts withPrintHeld).
-          if (action.sizeMm) return heldArea(p, withPrintHeld({ ...p, sizeMm: action.sizeMm }));
+          if (action.sizeMm) return heldArea(p, withPrintHeld({ ...p, sizeMm: action.sizeMm, ...(action.position ? { position: action.position } : {}) }));
           const { sizeMm: _catalog, ...rest } = p;
           return rest;
         }),

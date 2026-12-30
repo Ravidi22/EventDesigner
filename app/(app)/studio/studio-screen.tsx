@@ -146,6 +146,7 @@ import { adoptHung, hangCentreOf, hangPointOf, hangTargetsOf, positionHungAt, ta
 import { COVERABLE_FEATURES, adoptCovers, featureName, layCover, primeCovers } from "@/lib/studio/cover";
 import { ellipseOutline, type RugForm } from "@/lib/studio/rug-shape";
 import { isAreaMix } from "@/lib/catalog/area-mix";
+import { areaEditProblem } from "@/lib/studio/flower-area-shape";
 import { areaPanelOf } from "./area-panel";
 import { newPrint } from "@/lib/studio/rug-print";
 import { pictureAspect } from "@/lib/files/picture-aspect";
@@ -5005,11 +5006,19 @@ export function StudioScreen({
     return { heightMm: Math.round(placedHeightMm(p, product) * s), catalogMm: product.dimensions.heightMm ?? 0, custom: hasOwnHeight(p, product) || s !== 1 };
   }, [sole, doc.placements, doc.tables, groupPanel]);
 
+  // The same function while the roofs stand where they did, whatever else on the plan changes: a big
+  // area asks it of thousands of points, and keeps the answers by it (lib/studio/flower-area.ts).
+  const sketchRoofsKey = useMemo(() => JSON.stringify(sketchPergolas(doc.placements, (v) => resolve(v)?.product)), [doc.placements]);
+  const areaRoofAt = useMemo(
+    () => roofHeightAt(arrangedStructure(plan.structure, { features: doc.features } as DesignDocumentContent), plan.all, JSON.parse(sketchRoofsKey) as ReturnType<typeof sketchPergolas>),
+    [plan.structure, plan.all, doc.features, sketchRoofsKey],
+  );
+
   /** The one selected placement as a flower area (./area-panel.tsx), or null. */
   const areaPanel = useMemo(() => {
     if (sole?.kind !== "placement" || !doc.placements.some((p) => p.id === sole.id && p.flowerArea)) return null;
-    return areaPanelOf(doc, sole.id, roofHeightAt(arrangedStructure(plan.structure, doc), plan.all, sketchPergolas(doc.placements, (v) => resolve(v)?.product)));
-  }, [sole, doc, plan.structure, plan.all]);
+    return areaPanelOf(doc, sole.id, areaRoofAt, mode === "full");
+  }, [sole, doc, areaRoofAt, mode]);
 
   /** A typed height for the selected table, or every table of the selected block (EVE-203), as ONE
    *  undo entry: whole centimetres, each table's own row's height — or null — takes the field away
@@ -6095,7 +6104,7 @@ export function StudioScreen({
     const options = live.filter((p) => (areas ? isAreaMix(p) : !unswappable(p) && swapClass(p) === cls && (!isAreaMix(p) || p.id === current)));
     if (options.every((p) => p.id === current)) return null;
     const similar = current ? doc.placements.filter((p) => !p.stage && resolve(p.variantId)?.product.id === current).length : 0;
-    return { kind: "items", count: items.length, current, similar, options };
+    return { kind: "items", count: items.length, current, similar, options, ...(areas ? { areas } : {}) };
   }, [selected, doc, catalog, railCategories, docRefs]);
 
   /** Tables to another row. A block swapped whole is re-closed about its middle (refitBlock), so a run
@@ -6154,7 +6163,7 @@ export function StudioScreen({
         ];
       }),
     );
-    showHint(items.length === 1 ? `הוחלף ל${product.name}` : `${items.length} פריטים הוחלפו ל${product.name}`);
+    showHint(items.length === 1 ? `הוחלף ל${product.name}` : `${items.length} ${items.every((p) => p.flowerArea) ? "אזורים" : "פריטים"} הוחלפו ל${product.name}`);
   };
 
   const swapSelection = (productId: string, all: boolean) => {
@@ -6986,6 +6995,12 @@ export function StudioScreen({
                 const stage = { ...was.stage, outline: rectOutline(sizeMm.widthMm, sizeMm.depthMm), levels };
                 if (throughWall(stage)) return;
                 drag({ type: "setPlacementStage", id, stage, position });
+                return;
+              }
+              // A flower area is stretched and moved as one: past what it may be, or through a wall, the
+              // handle holds.
+              if (was?.flowerArea) {
+                if (!areaEditProblem(was, { ...was, sizeMm, position }, stageWalls)) drag({ type: "resizePlacement", id, sizeMm, position });
                 return;
               }
               drag({ type: "resizePlacement", id, sizeMm });

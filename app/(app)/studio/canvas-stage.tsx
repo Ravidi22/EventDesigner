@@ -80,7 +80,8 @@ import { IconButton } from "@/components/icon-button";
 import { ShieldAlert } from "lucide-react";
 import { lengthSnapper, type LengthSnap, type MissingPiece } from "@/lib/studio/stage-fill";
 import { clipToWalls, crossesWalls, wallAt, wallPolylines } from "@/lib/studio/wall-clip";
-import { areaShapeProblem } from "@/lib/studio/flower-area-shape";
+import { AREA_MAX_WORDS, areaShapeProblem } from "@/lib/studio/flower-area-shape";
+import { AREA_MIN_WORDS } from "@/lib/design-document/flower-area";
 import { boundsOf, deckBox, snapDeck } from "@/lib/studio/deck-move";
 import { sameDeckRef, type DeckRef } from "./stage-fill-panel";
 import type { StageDeck, StageHole } from "@/lib/design-document/stage";
@@ -1175,7 +1176,11 @@ export function CanvasStage({
       // and one too small is not. Here alone, once: it is too slow to ask as the pointer moves.
       const refused = drawWhat === "area" ? areaShapeProblem({ outline: clean }, walls) : areaRefusal(clean, walls);
       if (refused === "small") {
-        onAreaRefused?.("האזור קטן מדי לפרחים: צריך לפחות 0.1 מ״ר. Backspace מחזיר את הפינה האחרונה");
+        onAreaRefused?.(`האזור קטן מדי לפרחים: צריך לפחות ${AREA_MIN_WORDS}. Backspace מחזיר את הפינה האחרונה`);
+        return;
+      }
+      if (refused === "big") {
+        onAreaRefused?.(`האזור גדול מדי: אזור פרחים אחד הוא עד ${AREA_MAX_WORDS} לכל כיוון. Backspace מחזיר את הפינה האחרונה`);
         return;
       }
       if (refused === "crossed") {

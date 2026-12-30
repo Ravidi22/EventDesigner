@@ -2,10 +2,11 @@
 // the room becomes a placement's fields. The studio's pen and the AI's tools ask `areaShapeProblem`, so they
 // never disagree about what an area may be; what is stored is cleaned by lib/design-document/flower-area.ts.
 // Pure: no React, no catalog lookup. Run: npm run check:flower-area-shape
-import { areaCrosses, areaTooSmall, AREA_MAX_POINTS } from "@/lib/design-document/flower-area";
+import { areaCrosses, areaTooSmall, AREA_MAX_MM, AREA_MAX_POINTS, AREA_MIN_WORDS, soundOutline } from "@/lib/design-document/flower-area";
 import type { Placement, Point } from "@/lib/design-document/types";
 import { pointInPolygon } from "@/lib/venues/faces";
 import { carpetPolygon, carpetShape } from "./cover";
+import { areaOutline } from "./flower-area";
 import { evenInset } from "./footprint";
 import type { EdgeCurve } from "./hall";
 import { ellipseOutline, layRugOutline } from "./rug-shape";
@@ -16,7 +17,11 @@ export interface AreaShape {
   edgeCurves?: (EdgeCurve | null)[];
 }
 
-export type AreaProblem = "small" | "crossed" | "wall" | "outside";
+/** `big`: past what the save keeps (AREA_MAX_MM, AREA_MAX_POINTS). */
+export type AreaProblem = "big" | "small" | "crossed" | "wall" | "outside";
+
+/** The farthest an area reaches either way, in words. */
+export const AREA_MAX_WORDS = `${AREA_MAX_MM / 1000} מטר`;
 
 /** A shape as a placement standing where it was given, for the readers that take one. */
 const drawn = (s: AreaShape): Placement => ({ id: "", variantId: "", layer: "floor", quantity: 1, position: { x: 0, y: 0 }, rotation: 0, scale: 1, outline: s.outline, ...(s.edgeCurves?.some(Boolean) ? { edgeCurves: s.edgeCurves } : {}) });
@@ -41,12 +46,35 @@ function toEdge(p: Point, poly: readonly Point[]): number {
  *  not crossing it). `zone`: what it has to stay inside, when it was asked for in one. */
 export function areaShapeProblem(s: AreaShape, walls: readonly (readonly Point[])[] = [], zone?: readonly Point[]): AreaProblem | null {
   const p = drawn(s);
+  if (!soundOutline(layRugOutline(p, s))) return "big";
   if (areaCrosses(p)) return "crossed";
   if (areaTooSmall(p)) return "small";
-  const ring = shapeRing(s);
+  return ringProblem(shapeRing(s), walls, zone);
+}
+
+/** The room's half of the question, of an outline already an area (one being moved): its curves sampled, so it
+ *  may have any number of points. */
+export function ringProblem(ring: Point[], walls: readonly (readonly Point[])[] = [], zone?: readonly Point[]): "wall" | "outside" | null {
   if (zone && (ring.some((q) => !pointInPolygon(q, [...zone]) && toEdge(q, zone) > WALL_TOUCH_MM) || crossesWalls(ring, [[...zone, zone[0]]]))) return "outside";
   return walls.length && crossesWalls(ring, walls) ? "wall" : null;
 }
+
+/** Why a placed area may not become `next` (stretched, a side bent), or null. A wall it already stood
+ *  through may stay as deep: only what the edit made worse is refused, as a stage's (crossesWalls). */
+export function areaEditProblem(was: Placement, next: Placement, walls: readonly (readonly Point[])[] = []): AreaProblem | null {
+  if (!soundOutline(next)) return "big";
+  if (areaCrosses(next)) return "crossed";
+  if (areaTooSmall(next)) return "small";
+  return walls.length && crossesWalls(areaOutline(next), walls, areaOutline(was)) ? "wall" : null;
+}
+
+/** The words for an edit that was not taken. */
+export const AREA_EDIT_REFUSED: Record<Exclude<AreaProblem, "outside">, string> = {
+  big: `אזור פרחים אחד הוא עד ${AREA_MAX_WORDS} לכל כיוון, ועד ${AREA_MAX_POINTS} פינות. הצורה נשארה כמו שהייתה.`,
+  small: `אזור פרחים הוא לפחות ${AREA_MIN_WORDS}. הצורה נשארה כמו שהייתה.`,
+  crossed: "הצד חוצה צד אחר של האזור. הצורה נשארה כמו שהייתה.",
+  wall: "האזור היה עובר דרך קיר. הצורה נשארה כמו שהייתה.",
+};
 
 /** A shape given in the room, mm, as the fields a placement keeps: centred on its own box, standing where it
  *  was given. `mmPerUnit`: the drawing's scale, for its position. */
