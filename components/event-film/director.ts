@@ -127,6 +127,20 @@ function dive(piece: Loaded, plan: Loaded, hall: () => Loaded | null): Part {
       if (room && from === Infinity) from = Math.max(made.takes, age);
       const since = age - from;
       if (!room || since <= 0) return made.layers(view, age);
+      if (location.search.includes("back")) {
+        const full = cover(view, HALL), T = 4.6, g = ease(since / T);
+        const [, hanging] = made.layers(view, age);
+        const [x, y, w, h] = hanging.rect;
+        const tw = full[2] * 0.163, th = (tw * h) / w;
+        const tx = full[0] + full[2] * 0.137, ty = full[1] + full[3] * 0.287;
+        const z = Math.pow(w / tw, 1 - g);
+        const cx = tx + (x + w / 2 - tx) * ((z - 1) / (w / tw - 1)), cy = ty + (y + h / 2 - ty) * ((z - 1) / (w / tw - 1));
+        const r = [cx - full[2] * 0.137 * z, cy - full[3] * 0.287 * z, full[2] * z, full[3] * z] as const;
+        const hallAt = (cloth: number, over: boolean): Drawn => ({ kind: "room", textures: room, rect: r, over, draw: DONE, cloth, light: since - 1.2 });
+        if (since >= T) return [hallAt(DONE, false)];
+        const [floor] = made.layers(view, age);
+        return [floor, hallAt(since * 2.6, true), { ...hanging, unit: (hanging.unit ?? 1) * (z * tw) / w, rect: [cx - (tw * z) / 2, cy - (th * z) / 2, tw * z, th * z] }, hallAt((since - 3.5) * 5, true)];
+      }
       const rect = cover(view, HALL);
       const eye = [rect[0] + rect[2] * STAIRS[0], rect[1] + rect[3] * STAIRS[1]] as const;
       const gone = ease(since / DIVE);
