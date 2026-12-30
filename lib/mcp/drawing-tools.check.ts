@@ -1,0 +1,217 @@
+// npm run check:mcp-drawing — the tools that change what is already drawn (EVE-224): tables edited,
+// numbered, joined and turned, items edited, one table arranged and its design given to others, the
+// venue's fixtures, composites, and a block moved, dressed and taken off as the one table it is. Each
+// plan is run on a small room and applied with the studio's own reducer.
+import type { Product } from "@/lib/catalog/types";
+import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
+import { FIXTURE_PRODUCTS } from "@/lib/scene/fixture";
+import { tableNumber } from "@/lib/design-document/groups";
+import { emptyStructure, type StructureFeature } from "@/lib/venues/structure";
+import type { ResolvedZone } from "@/lib/venues/zone";
+import { inCatalog } from "./catalog-scope";
+import { applied, type Planned } from "./design-change";
+import type { EventScope } from "./event-read";
+import { designOf } from "./event-read";
+import { planDress, planMove, planPlace, planRemove } from "./tools-design";
+import { planApplyDesign, planArrange } from "./tools-dressing";
+import { planFixtures } from "./tools-fixtures";
+import { planEditItems } from "./tools-items";
+import { planEditTables, planGroup, planNumbers, planTurn } from "./tools-tables";
+
+const assert = (ok: boolean, what: string) => {
+  if (!ok) {
+    console.error(`FAIL: ${what}`);
+    process.exit(1);
+  }
+  console.log(`  ok   ${what}`);
+};
+
+const table = (id: string, number: number, x: number, y: number, over: Partial<DesignTable> = {}): DesignTable => ({ id, number, position: { x, y }, rotation: 0, type: "שולחן עגול 180", variantId: "table-round", diameterMm: 1800, seats: 10, ...over });
+const long = (id: string, number: number, x: number, y: number, over: Partial<DesignTable> = {}) => table(id, number, x, y, { type: "שולחן מלבן 240×120", variantId: "table-rect", diameterMm: undefined, widthMm: 2400, depthMm: 1200, seats: 8, ...over });
+const item = (id: string, variantId: string, over: Partial<Placement> = {}): Placement => ({ id, variantId, layer: "table", position: { x: 0, y: 0 }, rotation: 0, scale: 1, quantity: 1, ...over });
+
+const variant = (p: Product, id: string, name: string): Product => ({ ...p, variants: [...p.variants, { id, name } as Product["variants"][number]] });
+const by = (id: string) => FIXTURE_PRODUCTS.find((p) => p.id === id)!;
+const design: Product = {
+  ...by("arrangement"), id: "design", name: "עיצוב ורוד", category: "composites", variants: [], appearance: undefined,
+  composition: { tables: [], groups: [], frame: { widthMm: 1800, depthMm: 1800, round: true }, placements: [item("d1", "v-arr-blush"), item("d2", "v-candle-gold", { position: { x: 400, y: 0 } })] },
+} as unknown as Product;
+const composite: Product = {
+  ...by("bar-straight"), id: "head-set", name: "שולחן כבוד", category: "composites", variants: [], appearance: undefined,
+  composition: { tables: [long("p1", 1, -1200, 0, { groupId: "g" }), long("p2", 1, 1200, 0, { groupId: "g" })], groups: [{ id: "g", number: 1 }], placements: [item("p3", "v-arr-blush", { tableId: "p1", position: { x: 1200, y: 0 } })] },
+} as unknown as Product;
+const PRODUCTS: Product[] = [
+  ...FIXTURE_PRODUCTS.map((p) => (p.id === "arrangement" ? variant(p, "v-arr-white", "לבן") : p)),
+  { ...by("vase"), id: "vase-tall", name: "אגרטל גבוה", variants: [{ id: "v-tall", name: "שקוף" }] } as unknown as Product,
+  design,
+  composite,
+];
+
+const room = {
+  zone: { id: "h", venueId: "v", name: "אולם", kind: "hall", source: { kind: "polygon", points: [] }, ceilingHeightMm: 6000, createdAt: 0 },
+  boundary: [{ x: 0, y: 0 }, { x: 24000, y: 0 }, { x: 24000, y: 16000 }, { x: 0, y: 16000 }], areaM2: 384,
+} as unknown as ResolvedZone;
+const bar = { id: "bar", kind: "bar", label: "בר המתחם", x: 21000, y: 14000, widthMm: 2000, depthMm: 600, movable: true } as unknown as StructureFeature;
+const pillar = { id: "pillar", kind: "column", label: "עמוד", x: 12000, y: 14000, widthMm: 400, depthMm: 400 } as unknown as StructureFeature;
+
+// A head table of two (its block shows 1), and six rounds in two rows.
+const DOC = {
+  calibration: { mmPerUnit: 1 },
+  tables: [
+    long("a", 1, 4000, 2000, { groupId: "g1" }), long("b", 7, 6400, 2000, { groupId: "g1" }),
+    table("t2", 2, 3000, 7000), table("t3", 3, 8000, 7000), table("t4", 4, 13000, 7000),
+    table("t5", 5, 3000, 12000), table("t6", 6, 8000, 12000),
+  ],
+  groups: [{ id: "g1", number: 1 }],
+  placements: [
+    item("cloth", "v-cloth-plum", { tableId: "t2" }), item("arr", "v-arr-blush", { tableId: "t2" }), item("candle", "v-candle-gold", { tableId: "t2" }),
+    item("chand", "v-chand-gold", { layer: "ceiling", position: { x: 18000, y: 3000 } }),
+    item("sofa", "sofa", { layer: "floor", position: { x: 18000, y: 8000 } }),
+    item("chair", "v-chair-ivory", { layer: "floor", position: { x: 18000, y: 12000 } }),
+  ],
+  exceptions: [],
+} as unknown as DesignDocumentContent;
+
+const scope = (doc = DOC): EventScope =>
+  ({ event: { id: "e", venueId: "v", clientName: "נועה", zoneIds: ["h"] }, stored: null, doc, products: PRODUCTS, plan: { zones: [room], all: [room], mmPerUnit: 1, layoutTables: [], structure: { ...emptyStructure(), features: [bar, pillar] } } }) as unknown as EventScope;
+
+/** A plan, and the drawing after it. */
+function run(plan: (s: EventScope) => Planned, doc = DOC) {
+  const s = scope(doc);
+  const r = inCatalog(PRODUCTS, () => plan(s) as never) as Planned;
+  if ("error" in r) return { error: r.error as string, doc, answer: {} as Record<string, unknown> };
+  return { error: "", doc: inCatalog(PRODUCTS, () => applied(doc, r.actions) as never) as DesignDocumentContent, answer: r.answer };
+}
+const good = (r: ReturnType<typeof run>, what: string) => {
+  assert(r.error === "", `${what}${r.error ? ` (refused: ${r.error})` : ""}`);
+  return r.doc;
+};
+const refusedWith = (r: ReturnType<typeof run>, what: string) => assert(r.error !== "" && /[א-ת]/.test(r.error), what);
+const T = (d: DesignDocumentContent, id: string) => d.tables.find((t) => t.id === id)!;
+const P = (d: DesignDocumentContent, id: string) => d.placements.find((p) => p.id === id)!;
+const on = (d: DesignDocumentContent, id: string) => d.placements.filter((p) => p.tableId === id);
+
+// ── what is read ──
+{
+  const view = designOf(scope());
+  assert(view.tables.filter((t) => t.number === 1).length === 2 && !view.tables.some((t) => t.number === 7), "a joined table reads the number its block shows, never the one hidden under it");
+  assert(view.tables.find((t) => t.id === "t2")!.items.every((i) => "fromMiddleCm" in i || i.id === "cloth"), "what stands on a table says where, from its middle");
+  assert(view.venueFixtures?.length === 1 && view.venueFixtures[0].fixtureId === "bar", "only the venue's movable fixtures are listed as such");
+}
+
+// ── tables ──
+{
+  const d = good(run((s) => planEditTables(s, { tables: { numbers: [1] }, changes: { seats: 20 } })), "a block's seats are set for the whole block");
+  assert((T(d, "a").seats ?? 0) + (T(d, "b").seats ?? 0) === 20, "…and shared out between its tables");
+  const e = good(run((s) => planEditTables(s, { tables: { numbers: [2] }, changes: { productId: "table-rect", heightCm: 90, colour: "#aabbcc" } })), "a table is swapped, raised and coloured in one call");
+  assert(T(e, "t2").variantId === "table-rect" && T(e, "t2").heightMm === 900 && T(e, "t2").number === 2 && on(e, "t2").length === 3 && !T(e, "t2").diameterMm, "…keeping its number and everything on it, with the new row's size");
+  const r = good(run((s) => planEditTables(s, { tables: { numbers: [6] }, changes: { reserve: true } })), "a table is made a reserve table");
+  refusedWith(run((s) => planEditTables(s, { tables: { numbers: [6] }, changes: { seats: 4 } }), r), "…and no longer answers to a number");
+  refusedWith(run((s) => planEditTables(s, { tables: { numbers: [2] }, changes: { productId: "sofa" } })), "a table is swapped for a table only");
+  refusedWith(run((s) => planEditTables(s, { tables: { numbers: [2, 99] }, changes: { seats: 4 } })), "one table that is not there: nothing changes");
+  refusedWith(run((s) => planEditTables(s, { tables: { all: true, numbers: [2] }, changes: { seats: 4 } })), "two ways of naming tables at once: refused");
+}
+{
+  const d = good(run((s) => planNumbers(s, { numbers: [{ table: 2, number: 3 }, { table: 3, number: 2 }] })), "two tables swap numbers");
+  assert(T(d, "t2").number === 3 && T(d, "t3").number === 2, "…both of them");
+  refusedWith(run((s) => planNumbers(s, { numbers: [{ table: 2, number: 3 }] })), "a number another table keeps is refused");
+  const b = good(run((s) => planNumbers(s, { numbers: [{ table: 1, number: 9 }] })), "a block takes a number");
+  assert(tableNumber(b, T(b, "a")) === 9 && tableNumber(b, T(b, "b")) === 9, "…as one table");
+  const o = good(run((s) => planNumbers(s, { inOrder: { corner: "bottom-left" } })), "the room is numbered in order");
+  assert(new Set(o.tables.map((t) => tableNumber(o, t))).size === 6, "…each table its own number, the block one");
+}
+{
+  const j = good(run((s) => planGroup(s, { action: "join", tableNumbers: [3, 4] })), "two tables are joined");
+  assert(!!T(j, "t3").groupId && T(j, "t3").groupId === T(j, "t4").groupId && tableNumber(j, T(j, "t4")) === 3, "…into one, with the lower number");
+  const u = good(run((s) => planGroup(s, { action: "split", tableNumbers: [1] })), "a block is taken apart");
+  assert(!T(u, "a").groupId && !T(u, "b").groupId && T(u, "a").number !== T(u, "b").number, "…into tables with a number each");
+  refusedWith(run((s) => planGroup(s, { action: "join", tableNumbers: [3], ids: ["arr"] })), "what stands on a table is not joined to another");
+  refusedWith(run((s) => planGroup(s, { action: "split", tableNumbers: [3] })), "a lone table is not taken apart");
+}
+{
+  const d = good(run((s) => planTurn(s, { tableNumbers: [1], toDegrees: 90 })), "a block is turned");
+  assert(T(d, "a").rotation === 90 && T(d, "b").rotation === 90 && Math.abs(T(d, "a").position.x - T(d, "b").position.x) <= 1 && Math.abs(Math.abs(T(d, "a").position.y - T(d, "b").position.y) - 2400) <= 1, "…as one body about its middle");
+  const m = good(run((s) => planTurn(s, { ids: ["sofa"], mirror: "side_to_side" })), "an item is mirrored");
+  assert(P(m, "sofa").position.x === 18000, "…on its own spot");
+}
+
+// ── items ──
+{
+  const d = good(run((s) => planEditItems(s, { items: [{ itemId: "arr", shade: "לבן", vase: { productId: "vase-tall" } }, { itemId: "chand", hangCm: 320, overTable: 1 }] })), "an arrangement is recoloured and stood in a vase, a chandelier hung over a table");
+  assert(P(d, "arr").variantId === "v-arr-white" && P(d, "arr").vessel === "v-tall", "…the vase kept as its own row, so it is packed");
+  assert(P(d, "chand").hangHeightMm === 3200 && P(d, "chand").over === "a" && Math.abs(P(d, "chand").position.x - 5200) <= 1, "…over the middle of the block");
+  const c = good(run((s) => planEditItems(s, { items: [{ itemId: "chair", chairRows: { rows: 4, perRow: 10 } }, { itemId: "sofa", countsAsSeats: false }] })), "a chair becomes rows, a sofa stops counting");
+  assert(P(c, "chair").quantity === 40 && P(c, "sofa").notSeating === true, "…forty chairs, and no seats on the sofa");
+  const w = good(run((s) => planEditItems(s, { items: [{ itemId: "candle", productId: "lamp" }] })), "an item is swapped for another of its kind");
+  assert(P(w, "candle").variantId === "lamp" && P(w, "candle").tableId === "t2", "…on the same table");
+  refusedWith(run((s) => planEditItems(s, { items: [{ itemId: "candle", productId: "sofa" }] })), "a candlestick never becomes a sofa");
+  refusedWith(run((s) => planEditItems(s, { items: [{ itemId: "sofa", hangCm: 200 }] })), "what stands on the floor has no hang height");
+  refusedWith(run((s) => planEditItems(s, { items: [{ itemId: "candle", vase: { productId: "vase-tall" } }] })), "only an arrangement stands in a vase");
+  refusedWith(run((s) => planEditItems(s, { items: [{ itemId: "arr", vase: { productId: "lamp" } }] })), "…and only a vase is one");
+}
+
+// ── one table arranged, and its design given to others ──
+{
+  const r = run((s) => planArrange(s, { table: 2, positions: [{ itemId: "arr", xCm: -40, yCm: 0 }] }));
+  const d = good(r, "one thing is put at its place on a table");
+  const items = (r.answer.items as { itemId: string; fromMiddleCm: { x: number; y: number } }[]).filter((i) => i.itemId === "arr");
+  assert(items[0].fromMiddleCm.x === -40 && items[0].fromMiddleCm.y === 0, "…and reads back there");
+  const before = designOf(scope()).tables.find((t) => t.id === "t2")!.items.find((i) => i.id === "candle") as unknown as { fromMiddleCm: { x: number } };
+  const after = designOf(scope(d)).tables.find((t) => t.id === "t2")!.items.find((i) => i.id === "candle") as unknown as { fromMiddleCm: { x: number } };
+  assert(before.fromMiddleCm.x === after.fromMiddleCm.x, "…while what was not named stays where it was drawn");
+  const off = run((s) => planArrange(s, { table: 2, positions: [{ itemId: "arr", xCm: 500, yCm: 0 }] }));
+  assert(off.error === "" && Math.abs((off.answer.items as { itemId: string; fromMiddleCm: { x: number } }[]).find((i) => i.itemId === "arr")!.fromMiddleCm.x) <= 90, "a place off the table is kept on its top");
+  good(run((s) => planArrange(s, { table: 2, layout: "row" })), "a table is laid in a row");
+  assert(!T(good(run((s) => planArrange(s, { table: 2, layout: "automatic" }), d), "…and back to the automatic layout"), "t2").arranged, "…by Eve's own rule again");
+  refusedWith(run((s) => planArrange(s, { table: 2, positions: [{ itemId: "cloth", xCm: 0, yCm: 0 }] })), "a cloth has no place of its own");
+  refusedWith(run((s) => planArrange(s, { table: 3, positions: [{ itemId: "arr", xCm: 0, yCm: 0 }] })), "an item of another table is refused");
+
+  const g = good(run((s) => planApplyDesign(s, { fromTable: 2, mode: "replace", tables: { numbers: [1, 3] } }), d), "a table's design goes on a round and on a block");
+  assert(on(g, "t3").length === 3, "the round wears all of it");
+  assert([...on(g, "a"), ...on(g, "b")].filter((p) => p.variantId === "v-cloth-plum").length === 2 && [...on(g, "a"), ...on(g, "b")].filter((p) => p.variantId === "v-arr-blush").length === 1, "the block wears a cloth on each half and ONE centrepiece");
+  const z = good(run((s) => planApplyDesign(s, { fromTable: 2, mode: "replace", pattern: { rhythm: "every_other" } })), "…or by a rhythm in the room");
+  const dressed = z.tables.filter((t) => t.id !== "t2" && on(z, t.id).length > 0).length;
+  assert(dressed > 0 && dressed < 6, "…some of the tables, not all");
+  assert(on(good(run((s) => planApplyDesign(s, { designId: "design", mode: "replace", tables: { numbers: [4] } })), "a saved design goes on a table"), "t4").length === 2, "…with both its pieces");
+  refusedWith(run((s) => planApplyDesign(s, { designId: "head-set", mode: "replace", tables: { all: true } })), "a composite is no table design");
+}
+
+// ── a block and a composite as ONE thing ──
+{
+  const d = good(run((s) => planDress(s, { tables: { all: true }, items: [{ productId: "arrangement" }, { productId: "cloth" }, { productId: "chandelier" }] })), "the room is dressed");
+  const block = [...on(d, "a"), ...on(d, "b")];
+  assert(block.filter((p) => p.variantId === "v-arr-blush").length === 1 && block.filter((p) => p.variantId === "v-cloth-plum").length === 2, "a block gets one centrepiece and a cloth on each table");
+  assert(d.placements.filter((p) => p.layer === "ceiling" && (p.over === "a" || p.over === "b")).length === 1, "…and one chandelier");
+  const m = good(run((s) => planMove(s, { moves: [{ tableNumber: 1, atCm: { x: 1500, y: 300 } }] })), "a block is moved by its number");
+  assert(T(m, "b").position.x - T(m, "a").position.x === 2400 && Math.abs((T(m, "a").position.x + T(m, "b").position.x) / 2 - 15000) <= 1, "…whole, its middle at the point");
+  assert(P(good(run((s) => planMove(s, { moves: [{ itemId: "chand", atCm: { x: 800, y: 700 } }] })), "a chandelier is moved over a table"), "chand").over === "t3", "…and hangs over it");
+  refusedWith(run((s) => planMove(s, { moves: [{ tableNumber: 1, atCm: { x: 300, y: 700 } }] })), "a block is not moved onto another table");
+  assert(good(run((s) => planRemove(s, { tableNumbers: [1] })), "a block is taken off").tables.length === 5, "…both its tables");
+
+  const r = run((s) => planPlace(s, { productId: "head-set", count: 1, layout: "at", at: [{ xCm: 1900, yCm: 500 }] }));
+  const c = good(r, "a composite is put down whole");
+  const cid = c.composites?.[0]?.id;
+  const parts = c.tables.filter((t) => t.compositeId === cid);
+  assert(!!cid && parts.length === 2 && c.placements.filter((p) => parts.some((t) => t.id === p.tableId)).length === 1 && tableNumber(c, parts[0]) === 7, "…its tables one block with the next free number, its centrepiece on it");
+  const cm = good(run((s) => planMove(s, { moves: [{ itemId: parts[0].id, atCm: { x: 1500, y: 300 } }] }), c), "it is moved by any part");
+  assert(cm.tables.filter((t) => t.compositeId === cid).every((t) => t.position.y === 3000), "…whole");
+  const split = good(run((s) => planGroup(s, { action: "split", ids: [parts[0].id] }), c), "it is taken apart");
+  assert(!split.composites?.length && split.tables.length === 9, "…into the things it is made of");
+  refusedWith(run((s) => planPlace(s, { productId: "design", count: 1, layout: "center" })), "a table design is not put on the floor");
+  refusedWith(run((s) => planPlace(s, { productId: "head-set", count: 9, layout: "grid" })), "more than fit: none are placed");
+}
+
+// ── the venue's fixtures ──
+{
+  const r = run((s) => planFixtures(s, { fixtures: [{ fixtureId: "bar", atCm: { x: 2000, y: 1000 }, toDegrees: 90 }] }));
+  const d = good(r, "the venue's bar is moved for this event");
+  const now = (r.answer.fixtures as { atCm: { x: number; y: number }; degrees: number }[])[0];
+  assert(now.atCm.x === 2000 && now.atCm.y === 1000 && now.degrees === 90 && bar.x === 21000, "…to the point, turned, the venue itself as it was");
+  const out = good(run((s) => planFixtures(s, { fixtures: [{ fixtureId: "bar", inRoom: false }] }), d), "it is taken out of the room");
+  refusedWith(run((s) => planFixtures(s, { fixtures: [{ fixtureId: "bar", atCm: { x: 2000, y: 1000 } }] }), out), "…and not moved while it is out");
+  good(run((s) => planFixtures(s, { fixtures: [{ fixtureId: "bar", inRoom: true }] }), out), "it is brought back");
+  assert(!good(run((s) => planFixtures(s, { fixtures: [{ fixtureId: "bar", asInVenue: true }] }), d), "it goes back where the venue has it").features?.length, "…with nothing kept of the move");
+  refusedWith(run((s) => planFixtures(s, { fixtures: [{ fixtureId: "pillar", inRoom: false }] })), "a pillar is the building's");
+}
+
+console.log("drawing tools: ok");

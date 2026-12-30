@@ -5,6 +5,7 @@
 // cm), so what the AI reads back matches what the designer sees in the drawer; the catalog stores mm.
 // Prices are shekels. The cost price is shown only to a role that sees money (ROLE_CAPABILITIES) —
 // today every role that can connect does, but the rule lives here, not in that coincidence.
+import { isTableSet } from "@/lib/catalog/composition";
 import { isAreaMix } from "@/lib/catalog/area-mix";
 import { CATEGORIES, CATEGORY_BY_ID, CATEGORY_GROUPS, type CategoryDef } from "@/lib/catalog/categories";
 import { aiCreatable, settableFields } from "./product-input";
@@ -98,6 +99,10 @@ export interface ProductSummary {
   hasImage: boolean;
   /** A mix that fills drawn flower areas (EVE-211): its price and its stems are per m². */
   flowerMix?: true;
+  /** A table's whole design, saved: apply_table_design puts it on tables (EVE-224). */
+  tableDesign?: true;
+  /** A saved arrangement of several things: place_items puts it down whole. */
+  composite?: true;
   /** One of the business's built-in kit rows (editable only in Eve). */
   builtIn?: true;
   /** The category's count fields as set (seats, arms) — what create_products' `fields` writes. */
@@ -140,6 +145,7 @@ export function summarize(p: Product, ctx: SummaryContext): ProductSummary {
     ...(p.spec ? { spec: p.spec } : {}),
     hasImage: !!p.imageUrl || p.variants.some((v) => !!v.imageUrl),
     ...(isAreaMix(p) ? { flowerMix: true as const } : {}),
+    ...(p.composition ? (isTableSet(p.composition) ? { tableDesign: true as const } : { composite: true as const }) : {}),
     ...(p.builtIn ? { builtIn: true as const } : {}),
     ...countFields(p),
     ...(p.stockKind ? { stockKind: p.stockKind } : {}),

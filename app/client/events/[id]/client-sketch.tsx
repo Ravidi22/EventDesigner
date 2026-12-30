@@ -16,7 +16,7 @@
 //   sent — waiting for the designer: the client's copy, read-only, and "משיכת ההצעה".
 import { keepOutBreaches, keepOutWords, meantAreas } from "@/lib/studio/keep-out";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Box, Armchair, ArrowRight, Eye, EyeOff, Plus, Redo2, RotateCcw, Send, Shapes, Table2, Trash2, Undo2 } from "lucide-react";
+import { Box, Armchair, ArrowRight, Eye, EyeOff, Loader2, Plus, Redo2, RotateCcw, Send, Shapes, Table2, Trash2, Undo2 } from "lucide-react";
 import { CanvasStage, type SelectionRef } from "@/app/(app)/studio/canvas-stage";
 import { initHistory, type Action, type History } from "@/lib/design-document/actions";
 import { noTidy, sketchEdits } from "@/lib/studio/sketch-history";
@@ -102,6 +102,8 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
   const [panel, setPanel] = useState(false);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  /** The server was asked for a draft to edit and has not answered: the plan is covered and says so (EVE-223). */
+  const [preparing, setPreparing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [focused, setFocused] = useState<string | null>(null);
@@ -407,8 +409,11 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
     const layout = templates && startLayouts({ offer: templates, plan, base: content, products, guests, saved, newId: uid }).find((l) => l.key === pick.layout);
     return layout ? withStartLayout(content, layout, products, uid) : null;
   };
+  // `begin` and `withdraw` both end in a draft to edit. Until the answer is here there is no draft to put a
+  // drag in, so `preparing` keeps the pointer off the plan; an answer that never comes is said, not swallowed.
   const begin = async (pick: StartPick = "studio") => {
     setBusy(true);
+    setPreparing(true);
     setMessage(null);
     try {
       const r = await startProposal(eventId);
@@ -423,7 +428,10 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
       if (changeRows(diffDocuments(r.base, r.content, { items: true }), r.base).length) return;
       const from = startFrom(pick, r.content);
       if (from) act({ type: "loadDocument", content: from });
+    } catch {
+      setMessage("לא הצלחנו לפתוח את הסקיצה לעריכה - בדקו את החיבור ונסו שוב");
     } finally {
+      setPreparing(false);
       setBusy(false);
     }
   };
@@ -443,12 +451,16 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
       revision.current = r.revision;
       setPanel(false);
       setSelected([]);
+    } catch {
+      setMessage("ההצעה לא נשלחה - בדקו את החיבור ונסו שוב");
     } finally {
       setBusy(false);
     }
   };
   const withdraw = async () => {
     setBusy(true);
+    setPreparing(true);
+    setMessage(null);
     try {
       const r = await withdrawProposal(eventId);
       if ("error" in r) return setMessage(r.error);
@@ -456,13 +468,17 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
       revision.current = r.revision;
       persisted.current = r.content;
       reset(r.content);
+    } catch {
+      setMessage("לא הצלחנו למשוך את ההצעה - בדקו את החיבור ונסו שוב");
     } finally {
+      setPreparing(false);
       setBusy(false);
     }
   };
   const discard = async () => {
     setConfirmDiscard(false);
     setBusy(true);
+    setMessage(null);
     try {
       await discardProposal(eventId);
       setProposal(null);
@@ -471,6 +487,8 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
       setSave("saved");
       reset(sketch.designer.content);
       persisted.current = sketch.designer.content;
+    } catch {
+      setMessage("השינויים לא נמחקו - בדקו את החיבור ונסו שוב");
     } finally {
       setBusy(false);
     }
@@ -592,6 +610,16 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
           )}
         </div>
 
+        {/* Over the plan and its tools: a drag made now has no draft to land in, so it cannot start. */}
+        {preparing && (
+          <div className="absolute inset-0 z-10 flex cursor-progress touch-none items-center justify-center bg-surface/60 p-3">
+            <p role="status" className="flex items-center gap-2 rounded-pill bg-ink/85 px-4 py-2 text-[13px] text-canvas">
+              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+              מכינים את הסקיצה לעריכה…
+            </p>
+          </div>
+        )}
+
         {armed && (
           <div className="pointer-events-none absolute inset-x-3 top-28 flex justify-center md:top-16">
             <p className="rounded-pill bg-ink/85 px-4 py-2 text-[13px] text-canvas">{hint ?? (armed.category === "tables" ? "לחצו על התוכנית כדי להניח את השולחן" : armed.layer === "table" ? `לחצו על שולחן כדי להניח: ${armed.name}` : `לחצו על התוכנית כדי להניח: ${armed.name}`)} · Esc לביטול</p>
@@ -689,7 +717,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
 
           {mode === "view" && canEdit && (
             <Button onClick={() => (sketch.start ? setChoosing(true) : void begin())} disabled={busy} className="mt-4 w-full">
-              הצעת שינויים בסקיצה
+              {preparing ? "מכינים…" : "הצעת שינויים בסקיצה"}
             </Button>
           )}
           {mode === "view" && !canEdit && <p className="mt-3 text-[13px] text-muted">אפשר לצפות בסקיצה ולהתקרב אליה. להצעת שינויים - בקשו מהמעצב הרשאת עריכה.</p>}
@@ -701,7 +729,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
               </p>
               {proposal?.note && <p className="mt-2 rounded-sm bg-inset px-3 py-2 text-[13px] text-ink-soft">{proposal.note}</p>}
               <Button variant="outline" size="sm" onClick={withdraw} disabled={busy} className="mt-3 w-full">
-                משיכת ההצעה להמשך עריכה
+                {preparing ? "מכינים…" : "משיכת ההצעה להמשך עריכה"}
               </Button>
             </>
           )}
@@ -745,7 +773,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
               </button>
             </>
           )}
-          {message && <p className="mt-3 text-[13px] font-semibold text-alert-ink">{message}</p>}
+          {message && <p role="alert" className="mt-3 text-[13px] font-semibold text-alert-ink">{message}</p>}
           {(save === "stale" || save === "trimmed") && (
             <Button variant="outline" size="sm" onClick={() => window.location.reload()} className="mt-2 w-full">
               טעינה מחדש

@@ -8,6 +8,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { seatingActor } from "@/lib/seating/access";
 import { readCounts } from "@/lib/seating/reads";
 import { fetchEvents } from "@/lib/events/actions";
+import { fetchSpares } from "@/lib/outputs/actions";
 import { fetchVenueGeometry, fetchVenues } from "@/lib/venues/actions";
 import { eventPlan } from "@/lib/events/plan";
 import { fetchIssuedQuote, fetchQuoteDraft } from "@/lib/quotes/actions";
@@ -75,7 +76,7 @@ export const EVENT_READ_TOOLS = {
       {
         title: "Read an event's drawing",
         description:
-          "What is drawn for an event, as a list: every table (id, number - null for a table out of the numbering, catalog row, shape, size in cm, heightCm = its OWN height when it has one (otherwise the row's), seats, seated, chair, place setting, block, zone, atCm = its centre in cm from its zone's top-left corner, and the items standing on it (each with heightCm/sizeCm as below); a reserve table has no number and says reserve: R, or R1, R2… when there are several, and its seats are left out of totals.seats and counted in totals.reserveSeats), every other item (id, name, category, layer floor/ceiling/table, quantity, heightCm and sizeCm = its OWN height and width x depth (or diameter) when this copy has them - otherwise the catalog row's, zone, atCm, overTable = the table it hangs over: its number, or a reserve name such as R1, chair rows, stage), the areas of this event kept free of tables (clearAreas: id, reason, zone, atCm = the middle), and totals. The ids are what move_items and remove_items take.",
+          "What is drawn for an event, as a list: every table (id, number - null for a table out of the numbering, catalog row, shape, size in cm, heightCm = its OWN height when it has one (otherwise the row's), seats, seated, chair, place setting, block, zone, atCm = its centre in cm from its zone's top-left corner, and the items standing on it (each with heightCm/sizeCm as below, and fromMiddleCm = where it stands from the table's middle, as arrange_table takes it); tables with one blockId are joined into ONE table and share its number; a reserve table has no number and says reserve: R, or R1, R2… when there are several, and its seats are left out of totals.seats and counted in totals.reserveSeats), every other item (id, name, category, layer floor/ceiling/table, quantity, heightCm and sizeCm = its OWN height and width x depth (or diameter) when this copy has them - otherwise the catalog row's, zone, atCm, overTable = the table it hangs over: its number, or a reserve name such as R1, chair rows, stage), degrees = its turn, hangCm = how high a ceiling item hangs when that is its own, vase = what an arrangement stands in, composite = the placed composite it is a part of (listed under composites); venueFixtures = the venue's own movable fixtures as THIS event has them (inRoom: false = taken out), which arrange_venue_fixtures moves; clearAreas = the areas of this event kept free of tables (id, reason, zone, atCm = the middle); and totals. The ids are what the tools that change the drawing take.",
         inputSchema: { eventId: EVENT_ID },
         annotations: READ_ONLY,
       },
@@ -98,14 +99,14 @@ export const EVENT_READ_TOOLS = {
       {
         title: "Read an event's packing list",
         description:
-          "What goes out for an event, from its drawing - grouped as the printed list: each item with its count and unit, derived counts (candles, stems), composite parts and place-setting spares. The crew's list: no prices.",
+          "What goes out for an event, from its drawing - grouped as the printed list: each item with its count and unit, derived counts (candles, stems), composite parts, the place settings' own spare, and extra = the spare the studio typed on top of the count (set_spares, by rowId). The crew's list: no prices.",
         inputSchema: { eventId: EVENT_ID },
         annotations: READ_ONLY,
       },
       async ({ eventId }) => {
         const scope = await readEventScope(eventId);
         if (!scope) return refused({ error: NO_EVENT });
-        return json({ event: scope.event.clientName, groups: packingOf(scope) });
+        return json({ event: scope.event.clientName, groups: packingOf(scope, await fetchSpares(eventId)) });
       },
     ),
 

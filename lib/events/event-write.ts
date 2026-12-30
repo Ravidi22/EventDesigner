@@ -197,13 +197,16 @@ export async function writeSetupDay(organizationId: string, eventId: string, val
 /** The event's palette (גווני האירוע) — one column, cleaned on the way in; an empty list clears it.
  *  Its own write, so a pick made in the drawer or the studio never carries a stale copy of the rest of
  *  the event over a change made meanwhile. Throws "event not found" outside the organisation. */
-export async function writeEventShades(organizationId: string, eventId: string, value: unknown): Promise<string[]> {
+export async function writeEventShades(organizationId: string, eventId: string, value: unknown, afterWrite?: AfterEventWrite): Promise<string[]> {
   const shades = cleanShades(value);
-  const done = await db()
-    .update(events)
-    .set({ shades })
-    .where(and(eq(events.id, eventId), eq(events.organizationId, organizationId)))
-    .returning({ id: events.id });
-  if (done.length === 0) throw new Error("event not found");
+  await db().transaction(async (tx) => {
+    const done = await tx
+      .update(events)
+      .set({ shades })
+      .where(and(eq(events.id, eventId), eq(events.organizationId, organizationId)))
+      .returning({ id: events.id });
+    if (done.length === 0) throw new Error("event not found");
+    if (afterWrite) await afterWrite(tx);
+  });
   return shades;
 }

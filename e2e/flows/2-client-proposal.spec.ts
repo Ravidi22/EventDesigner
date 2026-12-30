@@ -25,13 +25,9 @@ test("a client joins by the designer's link and sends a proposal back", async ({
     await client.waitForURL((url) => url.pathname === `/client/events/${event.id}`);
   });
 
-  // Moves a table and does not add one: "שולחן חדש" opens its list above the sketch, under the page's
-  // header, where nobody can press it (found by this flow, reported on its pull request).
-  await test.step("moves a table and sends it", async () => {
-    await client.getByRole("button", { name: "הצעת שינויים בסקיצה" }).click();
-    // The press asks the server for a proposal, and until it answers the sketch ignores a drag. The button
-    // goes in the same render that starts the editing (found on a slow server, EVE-101).
-    await expect(client.getByRole("button", { name: "הצעת שינויים בסקיצה" })).toBeHidden();
+  const propose = client.getByRole("button", { name: "הצעת שינויים בסקיצה" });
+  const changed = client.getByRole("heading", { name: "מה שיניתם" });
+  const dragTheTable = async () => {
     const table = await client.getByText("0/10").boundingBox();
     if (!table) throw new Error("the table is not on the sketch");
     const [x, y] = [table.x + table.width / 2, table.y + table.height / 2];
@@ -39,7 +35,74 @@ test("a client joins by the designer's link and sends a proposal back", async ({
     await client.mouse.down();
     await client.mouse.move(x + 200, y + 150, { steps: 8 });
     await client.mouse.up();
-    await expect(client.getByRole("heading", { name: "מה שיניתם" })).toBeVisible();
+  };
+  // Every server action of this page is a POST to its own address.
+  const page = (url: URL) => url.pathname === `/client/events/${event.id}`;
+
+  /** Press with the connection down: the screen says so. `reached`: the server did it, and only its answer was lost. */
+  const failing = async (press: () => Promise<void>, says: RegExp, { reached = false } = {}) => {
+    await client.route(page, async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      if (reached) await route.fetch();
+      await route.abort();
+    });
+    await press();
+    await expect(client.getByText(says)).toBeVisible();
+    await client.unroute(page);
+  };
+  const preparing = client.getByText("מכינים את הסקיצה לעריכה…");
+  /** Press with the answer held back: the sketch says it is being prepared, and `meanwhile` runs under it. */
+  const slowly = async (press: () => Promise<void>, meanwhile: () => Promise<void>) => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await client.route(page, async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.fallback();
+    });
+    await press();
+    await expect(preparing).toBeVisible();
+    await meanwhile();
+    answer();
+    await expect(preparing).toBeHidden();
+    await client.unroute(page);
+  };
+
+  await test.step("a press the server never answers says so, and can be pressed again", async () => {
+    await failing(() => propose.click(), /לא הצלחנו לפתוח את הסקיצה לעריכה/);
+    await expect(propose).toBeEnabled();
+  });
+
+  await test.step("while the server is slow the sketch takes no drag", async () => {
+    await slowly(() => propose.click(), dragTheTable);
+    await expect(client.getByRole("button", { name: "שליחה למעצב" })).toBeDisabled();
+    await expect(changed).toBeHidden();
+  });
+
+  // Moves a table and does not add one: "שולחן חדש" opens its list above the sketch, under the page's
+  // header, where nobody can press it (found by this flow, reported on its pull request).
+  await test.step("moves a table and sends it", async () => {
+    await dragTheTable();
+    await expect(changed).toBeVisible();
+    await client.getByRole("button", { name: "שליחה למעצב" }).click();
+    await client.getByRole("textbox", { name: "הודעה למעצב" }).fill(note);
+    const send = client.getByRole("button", { name: "שליחה", exact: true });
+    const sent = client.getByRole("heading", { name: "נשלח למעצב" });
+    await expect(send).toBeEnabled(); // saved, so the only answer lost is the sending's
+    await failing(() => send.click(), /ההצעה לא נשלחה/);
+    await send.click();
+    await expect(sent).toBeVisible();
+  });
+
+  await test.step("takes it back, and sends it again", async () => {
+    const takeBack = client.getByRole("button", { name: "משיכת ההצעה להמשך עריכה" });
+    await failing(() => takeBack.click(), /לא הצלחנו למשוך את ההצעה/, { reached: true });
+    await slowly(() => takeBack.click(), async () => {});
+    await expect(changed).toBeVisible();
+    await failing(async () => {
+      await client.getByRole("button", { name: "חזרה לסקיצה של המעצב" }).click();
+      await client.getByRole("button", { name: "מחיקת השינויים" }).click();
+    }, /השינויים לא נמחקו/);
+    await expect(changed).toBeVisible();
     await client.getByRole("button", { name: "שליחה למעצב" }).click();
     await client.getByRole("textbox", { name: "הודעה למעצב" }).fill(note);
     await client.getByRole("button", { name: "שליחה", exact: true }).click();
