@@ -16,7 +16,7 @@ import type { Action } from "@/lib/design-document/actions";
 import type { DesignDocumentContent, DesignTable } from "@/lib/design-document/types";
 import { placedComposite } from "@/lib/design-document/composites";
 import { arrangedStructure } from "@/lib/design-document/features";
-import { duplicateNumbers, orderedNumbering, spreadSeated, tableNumber, type GroupRef, type Renumbering } from "@/lib/design-document/groups";
+import { duplicateNumbers, orderedNumbering, spreadSeated, type GroupRef, type Renumbering } from "@/lib/design-document/groups";
 import { TABLE_HEIGHT_MAX_MM, TABLE_HEIGHT_MIN_MM } from "@/lib/design-document/placed-size";
 import { readCounts } from "@/lib/seating/reads";
 import { seatingActor } from "@/lib/seating/access";
@@ -25,7 +25,7 @@ import { clampSize, resizeAxes } from "@/lib/studio/footprint";
 import { footprintPolygons, polysGap } from "@/lib/studio/proximity";
 import { isRailed } from "@/lib/studio/rail";
 import { applied, changeDesign, type Planned } from "./design-change";
-import { answer, EVENT_ID, liveProduct, lockedIn, oneTable, PRODUCT_ID, TABLE, tableName, TABLES, tablesOf, THINGS, thingsOf, variantOf, WRITE, zoneOf, type TableInput, type TablesInput } from "./design-shared";
+import { answer, EVENT_ID, liveProduct, lockedIn, oneTable, PRODUCT_ID, TABLE, tableName, TABLES, tablesOf, THINGS, thingsOf, variantOf, WRITE, type TableInput, type TablesInput } from "./design-shared";
 import type { EventScope } from "./event-read";
 import { refused } from "./tool-kit";
 

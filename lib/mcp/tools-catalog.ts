@@ -20,7 +20,7 @@ import { readLiveNames, readLiveProducts, readProduct } from "./catalog-read";
 import { categoriesFor, detail, examplesOf, findDuplicates, searchProducts, summarize, type SummaryContext } from "./catalog-view";
 import { supplierNameTaken } from "./names";
 import { changedKeys, changedProduct, meaningfulChanges, newProductFrom, type InputContext, type ProductChanges, type ProductInput } from "./product-input";
-import { newMixFrom } from "./mix-input";
+import { newArrangementFrom, newMixFrom } from "./mix-input";
 import { spendInOrder, spendLimit } from "./rate-limit";
 import { attachPhoto } from "./photo";
 import { caller, FAILED, json, NO_MONEY, refused, type Caller } from "./tool-kit";
@@ -99,6 +99,26 @@ export const MIX_FIELDS = {
         name: z.string().min(1).max(80).describe("The flower or greenery, in Hebrew, singular (\"ורד\", \"אקליפטוס\")."),
         stemsPerM2: z.number().int().min(1).max(1000).describe("Its stems in one m²."),
         colour: z.string().max(7).optional().describe("Its own hex colour, when not the mix's shade."),
+        lengthCm: z.number().int().min(5).max(250).optional().describe("The stem's length, whole cm."),
+      }),
+    )
+    .min(1)
+    .max(40),
+};
+/** A flower arrangement with its flowers (EVE-224), per one arrangement. */
+export const ARRANGEMENT_FIELDS = {
+  name: PRODUCT_FIELDS.name,
+  sizeCm: z
+    .object({ diameter: z.number().positive().max(3000).optional(), width: z.number().positive().max(3000).optional(), depth: z.number().positive().max(3000).optional(), height: z.number().positive().max(3000) })
+    .describe("The whole arrangement, flowers included: diameter (or width and depth), and height."),
+  price: money.optional().describe("What the CLIENT pays for one, in ₪, as the person says it."),
+  shades: z.array(z.object({ name: SHADE.shape.name, colour: SHADE.shape.colour })).max(20).optional().describe("Shades it comes in: a flower with no colour of its own takes the shade's."),
+  flowers: z
+    .array(
+      z.object({
+        name: MIX_FIELDS.flowers.element.shape.name,
+        stems: z.number().int().min(1).max(2000).describe("Its stems in ONE arrangement."),
+        colour: z.string().max(7).optional().describe("Its own hex colour, when not the shade's."),
         lengthCm: z.number().int().min(5).max(250).optional().describe("The stem's length, whole cm."),
       }),
     )
@@ -354,6 +374,25 @@ export const CATALOG_TOOLS = {
         const limit = await spendLimit("create_products", w);
         if ("retryAfter" in limit) return refused({ error: `יותר מדי בקשות יצירה בדקה. נסו שוב בעוד ${limit.retryAfter} שניות.` });
         const built = newMixFrom(input, w.ctx);
+        return "error" in built ? refused({ created: 0, error: built.error }) : createRows(w, [built.product]);
+      },
+    ),
+
+  create_arrangement: (server) =>
+    server.registerTool(
+      "create_arrangement",
+      {
+        title: "Create a flower arrangement",
+        description:
+          "Add one flower arrangement to the business's catalog WITH its flowers: each flower by name and its stems in one arrangement. Eve draws it from them and counts them in the packing list and the florist's order; its stem count is their sum. Ask for the price, never work it out from the stems. Private to the business. Call search_catalog first. The vase it stands in is chosen on the drawing (edit_items) or in Eve. Flowers that fill an area of the floor or ceiling are not an arrangement.",
+        inputSchema: ARRANGEMENT_FIELDS,
+        annotations: WRITES,
+      },
+      async (input) => {
+        const w = await writeContext(false);
+        const limit = await spendLimit("create_products", w);
+        if ("retryAfter" in limit) return refused({ error: `יותר מדי בקשות יצירה בדקה. נסו שוב בעוד ${limit.retryAfter} שניות.` });
+        const built = newArrangementFrom(input, w.ctx);
         return "error" in built ? refused({ created: 0, error: built.error }) : createRows(w, [built.product]);
       },
     ),

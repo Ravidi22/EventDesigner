@@ -8,6 +8,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { seatingActor } from "@/lib/seating/access";
 import { readCounts } from "@/lib/seating/reads";
 import { fetchEvents } from "@/lib/events/actions";
+import { fetchSpares } from "@/lib/outputs/actions";
 import { fetchVenueGeometry, fetchVenues } from "@/lib/venues/actions";
 import { eventPlan } from "@/lib/events/plan";
 import { fetchIssuedQuote, fetchQuoteDraft } from "@/lib/quotes/actions";
@@ -98,14 +99,14 @@ export const EVENT_READ_TOOLS = {
       {
         title: "Read an event's packing list",
         description:
-          "What goes out for an event, from its drawing - grouped as the printed list: each item with its count and unit, derived counts (candles, stems), composite parts and place-setting spares. The crew's list: no prices.",
+          "What goes out for an event, from its drawing - grouped as the printed list: each item with its count and unit, derived counts (candles, stems), composite parts, the place settings' own spare, and extra = the spare the studio typed on top of the count (set_spares, by rowId). The crew's list: no prices.",
         inputSchema: { eventId: EVENT_ID },
         annotations: READ_ONLY,
       },
       async ({ eventId }) => {
         const scope = await readEventScope(eventId);
         if (!scope) return refused({ error: NO_EVENT });
-        return json({ event: scope.event.clientName, groups: packingOf(scope) });
+        return json({ event: scope.event.clientName, groups: packingOf(scope, await fetchSpares(eventId)) });
       },
     ),
 

@@ -15,7 +15,6 @@ import { patternUnits, unitOf, unitsOf, type DressUnit } from "@/app/(app)/studi
 import { hangPointOf, positionHungAt } from "@/app/(app)/studio/hang-targets";
 import { chipBox } from "@/components/footprint-shape";
 import type { Action } from "@/lib/design-document/actions";
-import type { Point } from "@/lib/design-document/types";
 import { arrange, clampToTable, fromTableFrame, toTableFrame } from "@/lib/design-document/dressing";
 import { isTableSet } from "@/lib/catalog/composition";
 import { resolve } from "@/lib/studio/catalog-resolver";
@@ -103,7 +102,7 @@ export function planArrange(scope: EventScope, input: ArrangeInput): Planned {
   const actions: Action[] = [];
   if (input.layout === "automatic") {
     if (input.itemIds) return { error: "הסידור האוטומטי הוא של כל השולחן - בלי itemIds." };
-    actions.push(...s.members.filter((m) => m.arranged).map((m) => ({ type: "resetDressing" as const, tableId: m.id })));
+    actions.push(...s.members.filter((m) => m.arranged).map((m): Action => ({ type: "resetDressing", tableId: m.id })));
     if (!actions.length) return { error: `השולחן ${name} כבר בסידור האוטומטי.` };
   } else {
     // A runner lies along the table and a spread's copies keep to their own rule (EVE-210).

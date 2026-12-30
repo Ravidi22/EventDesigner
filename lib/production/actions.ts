@@ -39,6 +39,7 @@
 // same rule, and the crew role, whose entire line is "מפות הצבה ורשימות הובלה בלבד — בלי מחירים",
 // is refused the total below rather than trusted to look away.
 import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { auditAiWrite } from "@/lib/ai-connections/audit";
 import { db } from "@/lib/db";
 import { currentActor } from "@/lib/db/org";
 import { revalidateProduction } from "@/lib/db/revalidate";
@@ -395,6 +396,7 @@ export async function setEventCrew(eventId: string, userIds: string[]): Promise<
     if (members.length) {
       await tx.insert(eventCrew).values(members.map((m) => ({ eventId, userId: m.id, organizationId })));
     }
+    await auditAiWrite(tx, organizationId, { action: "ai.event_updated", target: { kind: "event", id: eventId }, what: `צוות האירוע נקבע (${members.length})`, details: { eventId, changed: ["crew"] } });
   });
   revalidateProduction();
 }

@@ -60,8 +60,8 @@ export async function aiSectionShown(person: ConnectingPerson, beta: string | un
 export const SCOPE_LINES: Record<string, string> = {
   "catalog:read": "לקרוא את המוצרים, הקטגוריות והספקים שבקטלוג",
   "catalog:write": "ליצור ולערוך מוצרים וספקים",
-  "events:read": "לקרוא את האירועים, השרטוטים, רשימות הציוד, המתחמים והצעות המחיר",
-  "events:write": "ליצור ולערוך אירועים, לסדר ולעצב את השרטוט ולמלא טיוטת הצעת מחיר",
+  "events:read": "לקרוא את האירועים, השרטוטים, רשימות הציוד, המתחמים, הצעות המחיר, יומן הפגישות, ההפקה וההזמנות מהספקים",
+  "events:write": "ליצור ולערוך אירועים, פגישות וצוות, לסדר ולעצב את השרטוט ולמלא טיוטת הצעת מחיר",
   "guests:read": "לקרוא את רשימות האורחים של האירועים: שמות, מנות מיוחדות, הערות ומי יושב בכל שולחן",
   "guests:write": "להוסיף אורחים לרשימה, לערוך כמות, מנה והערה, ולשבץ אותם לשולחנות",
 };
@@ -94,7 +94,7 @@ export const NEVER_LINE = "לא יוכל למחוק או להעביר לארכי
  *  ID numbers or billing details (round 2, DECIDE 5–7). */
 // "מהקטלוג", not a bare "למחוק": once the AI may edit a drawing it takes items OFF one, which a
 // studio must not be told it cannot do. Nothing is ever archived (PR #92 review).
-export const NEVER_LINE_EVENTS = "לא יוכל למחוק מהקטלוג, להעביר לארכיון, לשלוח הצעת מחיר, לאשר או לבטל אירוע, ולא יראה תעודות זהות ופרטי חיוב";
+export const NEVER_LINE_EVENTS = "לא יוכל למחוק מהקטלוג, להעביר לארכיון, לשלוח הצעת מחיר או הזמנה לספק, לאשר או לבטל אירוע, ולא יראה תעודות זהות ופרטי חיוב";
 
 export function neverLineFor(scopes: readonly string[], organizationKind: OrgKind | null): string {
   return organizationKind === "studio" && scopes.some((s) => STUDIO_SCOPES.includes(s)) ? NEVER_LINE_EVENTS : NEVER_LINE;

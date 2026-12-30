@@ -382,10 +382,12 @@ export function venueView(venue: { id: string; name: string; owned?: boolean; ow
 
 // ── the packing list ──
 
-export function packingView(groups: readonly PackGroup[]) {
+/** `extra`: the spare quantities typed on the list, by row. Only a catalog row can have one. */
+export function packingView(groups: readonly PackGroup[], extra: Readonly<Record<string, number>> = {}) {
   return groups.map((g) => ({
     group: g.label,
     rows: g.rows.map((r) => ({
+      ...(/^[0-9a-f]{8}-/i.test(r.variantId) ? { rowId: r.variantId } : {}),
       item: r.label,
       quantity: r.quantity,
       unit: r.unit === "unit" ? "יח׳" : r.unit === "m" ? "מ׳" : "מ״ר",
@@ -395,6 +397,7 @@ export function packingView(groups: readonly PackGroup[]) {
       // How much of a flower mix belongs to which composite (EVE-211): counted in `quantity` here.
       ...(r.inside?.length ? { inComposites: r.inside.map((i) => ({ composite: i.label, quantity: i.m2 })) } : {}),
       ...(r.settingSpare ? { spare: r.settingSpare } : {}),
+      ...(extra[r.variantId] ? { extra: extra[r.variantId] } : {}),
       ...(r.ties ? { ties: r.ties } : {}),
     })),
   }));

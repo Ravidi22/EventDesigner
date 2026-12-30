@@ -80,12 +80,12 @@ export function designOf(s: EventScope, counts: SeatedCounts | null = null) {
   );
 }
 
-export function packingOf(s: EventScope) {
+export function packingOf(s: EventScope, extra: Readonly<Record<string, number>> = {}) {
   return inCatalog(
     s.products,
     () => {
       const fallback = defaultChair();
-      return packingView(packingList(s.doc, itemLookup, measureContext(s.plan.structure, s.doc), (t) => chairOf(t, fallback)));
+      return packingView(packingList(s.doc, itemLookup, measureContext(s.plan.structure, s.doc), (t) => chairOf(t, fallback)), extra);
     },
     s.event.shades,
   );

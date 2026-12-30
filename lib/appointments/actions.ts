@@ -22,7 +22,9 @@ import { revalidateAppointments } from "@/lib/db/revalidate";
 import { appointments, events, venues } from "@/lib/db/schema";
 import { linksForAppointment, pushAppointment, removeFromGoogle } from "@/lib/google/sync";
 import type { Appointment } from "./types";
-import { isAppointmentKind } from "./types";
+import { APPOINTMENT_KIND_LABEL, isAppointmentKind } from "./types";
+import { auditAiWrite } from "@/lib/ai-connections/audit";
+import { auditText } from "@/lib/audit/render";
 import { toAppointment, toAppointmentRow } from "./db-mapping";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -93,6 +95,13 @@ async function assertLinks(
   }
 }
 
+/** The line an AI's change to the diary leaves (lib/ai-connections/audit.ts). */
+const meetingEntry = (a: Appointment, did: string) => ({
+  target: { kind: "appointment", id: a.id },
+  what: `${APPOINTMENT_KIND_LABEL[a.kind]}${a.clientName.trim() ? ` - ״${auditText(a.clientName)}״` : ""} (${a.date}): ${did}`,
+  details: { appointmentId: a.id, ...(a.eventId ? { eventId: a.eventId } : {}) },
+});
+
 /** Every meeting this studio has, soonest first — the order the calendar and Today's Focus read in.
  *
  *  ASCENDING, unlike fetchEvents(). An event list is a backlog you scan from the newest thing added;
@@ -114,30 +123,34 @@ export async function saveAppointment(appointment: Appointment): Promise<Appoint
   await assertLinks(organizationId, appointment.eventId, appointment.venueId);
 
   const row = toAppointmentRow(appointment, organizationId);
-  await db()
-    .insert(appointments)
-    .values(row)
-    .onConflictDoUpdate({
-      target: appointments.id,
-      // Without this, a caller who knows another studio's appointment id could overwrite it: the
-      // conflict target is the primary key alone, so the INSERT arm's org column never gets tested.
-      setWhere: eq(appointments.organizationId, organizationId),
-      // Column by column, never a spread of the payload — organizationId is the tenant boundary and
-      // must not be writable. createdAt is absent too: re-saving must not move when it was booked.
-      set: {
-        eventId: row.eventId,
-        clientName: row.clientName,
-        phone: row.phone,
-        venueId: row.venueId,
-        date: row.date,
-        startTime: row.startTime,
-        durationMin: row.durationMin,
-        kind: row.kind,
-        note: row.note,
-        done: row.done,
-        updatedAt: row.updatedAt,
-      },
-    });
+  await db().transaction(async (tx) => {
+    const saved = await tx
+      .insert(appointments)
+      .values(row)
+      .onConflictDoUpdate({
+        target: appointments.id,
+        // Without this, a caller who knows another studio's appointment id could overwrite it: the
+        // conflict target is the primary key alone, so the INSERT arm's org column never gets tested.
+        setWhere: eq(appointments.organizationId, organizationId),
+        // Column by column, never a spread of the payload — organizationId is the tenant boundary and
+        // must not be writable. createdAt is absent too: re-saving must not move when it was booked.
+        set: {
+          eventId: row.eventId,
+          clientName: row.clientName,
+          phone: row.phone,
+          venueId: row.venueId,
+          date: row.date,
+          startTime: row.startTime,
+          durationMin: row.durationMin,
+          kind: row.kind,
+          note: row.note,
+          done: row.done,
+          updatedAt: row.updatedAt,
+        },
+      })
+      .returning({ id: appointments.id });
+    if (saved.length) await auditAiWrite(tx, organizationId, { action: "ai.meeting_saved", ...meetingEntry(appointment, "נשמר ביומן") });
+  });
   revalidateAppointments();
 
   // Google, after the response. Deferred rather than awaited: the meeting is already committed and
@@ -163,10 +176,14 @@ export async function setAppointmentDone(id: string, done: boolean): Promise<App
   assertId(id, "id");
   if (typeof done !== "boolean") throw new Error("done must be a boolean");
   const organizationId = await currentOrg();
-  await db()
-    .update(appointments)
-    .set({ done, updatedAt: new Date() })
-    .where(and(eq(appointments.id, id), eq(appointments.organizationId, organizationId)));
+  await db().transaction(async (tx) => {
+    const [row] = await tx
+      .update(appointments)
+      .set({ done, updatedAt: new Date() })
+      .where(and(eq(appointments.id, id), eq(appointments.organizationId, organizationId)))
+      .returning();
+    if (row) await auditAiWrite(tx, organizationId, { action: "ai.meeting_saved", ...meetingEntry(toAppointment(row), done ? "סומן שהתקיים" : "סומן שעוד לא התקיים") });
+  });
   revalidateAppointments();
   return fetchAppointments();
 }

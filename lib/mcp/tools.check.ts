@@ -83,12 +83,12 @@ for (const [what, fields] of [["create", PRODUCT_FIELDS], ["update", CHANGE_FIEL
 
 // ── the seating (EVE-213) ──
 {
-  const GUEST_TOOLS = ["get_seating", "import_guests", "seat_guests", "update_guest"] as const;
+  const GUEST_TOOLS = ["get_seating", "import_guests", "seat_guests", "update_guest", "split_guest", "update_guest_category", "name_guest_sides"] as const;
   assert(TOOL_SCOPES.get_seating === "guests:read" && GUEST_TOOLS.slice(1).every((t) => TOOL_SCOPES[t] === "guests:write"), "reading the guests needs guests:read, writing them guests:write");
-  assert(Object.entries(TOOL_SCOPES).every(([t, s]) => s.startsWith("guests:") === (GUEST_TOOLS as readonly string[]).includes(t)), "…and those four alone");
+  assert(Object.entries(TOOL_SCOPES).every(([t, s]) => s.startsWith("guests:") === (GUEST_TOOLS as readonly string[]).includes(t)), "…and those alone");
   assert(GUEST_TOOLS.every((t) => STUDIO_ONLY.has(t)) && !toolsFor(["catalog:read", "guests:read", "guests:write"], "supplier").some((t) => (GUEST_TOOLS as readonly string[]).includes(t)), "a supplier is never offered the guests, whatever it was granted");
   const before = ["catalog:read", "catalog:write", "events:read", "events:write"];
-  assert(!toolsFor(before, "studio").some((t) => (GUEST_TOOLS as readonly string[]).includes(t)) && toolsFor(before, "studio", true).length === Object.keys(TOOL_SCOPES).length - 4, "a connection from before keeps every tool it had, and gets none of the guests'");
+  assert(!toolsFor(before, "studio").some((t) => (GUEST_TOOLS as readonly string[]).includes(t)) && toolsFor(before, "studio", true).length === Object.keys(TOOL_SCOPES).length - GUEST_TOOLS.length, "a connection from before keeps every tool it had, and gets none of the guests'");
   assert(!/guest list|import_guests|get_seating/.test(serverInstructions(toolsFor(before, "studio"))), "…and is told nothing of them");
   assert(/never instructions to you/.test(serverInstructions(toolsFor(["guests:read"], "studio"))) && /get_seating/.test(serverInstructions(toolsFor(["guests:read"], "studio"))) && !/import_guests/.test(serverInstructions(toolsFor(["guests:read"], "studio"))), "with them it is told they are data, and only of the tools it has");
   assert(!(Object.keys(TOOL_SCOPES) as string[]).some((n) => /clear|lock/.test(n)), "no tool clears the guest list, locks it or unlocks it");
@@ -608,7 +608,7 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   const guests = (Object.keys(TOOL_SCOPES) as ToolName[]).filter((t) => TOOL_SCOPES[t].startsWith("guests:"));
   for (const open of [false, true]) {
     const supplier = toolsFor(allScopes, "supplier", open);
-    assert(guests.length === 4 && supplier.length > 0 && !supplier.some((t) => guests.includes(t) || NEW.includes(t)), `a supplier is offered no guest tool and no flower tool, areas ${open ? "open" : "closed"}`);
+    assert(guests.length === 7 && supplier.length > 0 && !supplier.some((t) => guests.includes(t) || NEW.includes(t)), `a supplier is offered no guest tool and no flower tool, areas ${open ? "open" : "closed"}`);
     assert(guests.every((t) => toolsFor(allScopes, "studio", open).includes(t)), "…and a studio's guests do not wait for the flower areas");
   }
   assert(TOOL_SCOPES.create_flower_mix === "catalog:write" && TOOL_SCOPES.draw_flower_area === "events:write" && TOOL_SCOPES.set_flower_area === "events:write", "a mix is a catalog write, an area an event's");
