@@ -671,28 +671,41 @@ export function StudioScreen({
   }, [mode, doc, shownInPass, people]);
   /** Taking out a table somebody sits at asks first: the guests stay on the list, without a table. */
   const [unseating, setUnseating] = useState<{ title: string; body: string; confirm: string; go: () => void } | null>(null);
-  const asking = useRef(false);
+  /** The removal being asked about, from the count's reading to the answer. A paste pressed meanwhile waits
+   *  for it (`paste`): the clipboard is a cut's only once the cut has happened. */
+  const asking = useRef<{ cut: boolean; paste: boolean } | null>(null);
+  const [pasteDue, setPasteDue] = useState(0);
+  const answered = useCallback((went: boolean) => {
+    const was = asking.current;
+    asking.current = null;
+    // A cut that was called off leaves nothing of its own to paste. The paste runs once the drawing has changed.
+    if (was?.paste && (went || !was.cut)) setPasteDue((n) => n + 1);
+  }, []);
   const askSeated = useCallback(
-    (ids: readonly string[], go: () => void, said: { title?: string; more?: string; confirm?: string } = {}) => {
+    (ids: readonly string[], go: () => void, said: { title?: string; more?: string; confirm?: string; cut?: boolean } = {}) => {
       const units = people ? seatingUnits(doc, seatLookups.benchOf) : [];
       // No guest list, or nothing here anybody could sit at: as fast as it ever was.
       const seats = units.flatMap((u) => (u.placementId ? [u.placementId] : u.tableIds)).filter((id) => ids.includes(id));
       if (!people || seats.length === 0) return go();
-      if (asking.current) return;
-      asking.current = true;
+      if (asking.current) return showHint("בודקים מי יושב בשולחן. אפשר לנסות שוב עוד רגע");
+      asking.current = { cut: !!said.cut, paste: false };
       const event = eventId.current;
       void people
         .peopleAtNow(seats)
         .then((n) => {
-          if (event !== eventId.current) return;
-          if (n === 0) return go();
+          if (event !== eventId.current) {
+            asking.current = null;
+            return;
+          }
+          if (n === 0) {
+            go();
+            return answered(true);
+          }
           setUnseating({ title: said.title ?? removalQuestion(units, new Set(seats)), body: `${removalNote(n)}${said.more ? ` ${said.more}` : ""}`, confirm: said.confirm ?? "הסרה", go });
         })
-        .finally(() => {
-          asking.current = false;
-        });
+        .catch(() => answered(false));
     },
-    [people, doc],
+    [people, doc, answered],
   );
 
   // Open the editor on the saved drawing, once the one read that resolved this event surface has
@@ -1970,6 +1983,10 @@ export function StudioScreen({
   };
 
   const paste = useCallback(() => {
+    if (asking.current) {
+      asking.current.paste = true;
+      return;
+    }
     const clip = heldClip();
     if (clipCount(clip) === 0) return;
     // A screen-relative step, so a paste lands a thumb's width away whether the whole hall is on
@@ -2026,6 +2043,14 @@ export function StudioScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addClip, nextNumber, doc, selected, dressing, units, plan.structure]);
 
+  // The paste that waited for a removal's answer, on the drawing as that answer left it.
+  const pasted = useRef(0);
+  useEffect(() => {
+    if (pasteDue === pasted.current) return;
+    pasted.current = pasteDue;
+    paste();
+  }, [pasteDue, paste]);
+
   // A cut removes exactly what it TOOK, not what was selected. The two differ by a drape, which
   // copySelection refuses to copy — deleting the selection wholesale would take a curtain off the
   // wall and put nothing on the clipboard to put it back with, which is a cut that loses work.
@@ -2056,7 +2081,7 @@ export function StudioScreen({
       ]);
       const n = clipCount(clip);
       showHint(n === 1 ? "נגזר פריט" : `נגזרו ${n} פריטים`);
-    }, { more: "הדבקה בסקיצה הזאת מחזירה אותם לשולחן." });
+    }, { cut: true, more: "הדבקה בסקיצה הזאת מחזירה אותם לשולחן." });
   }, [clipSelected, batch, askSeated]);
 
   /** "שכפול" — the button form of Ctrl+C, Ctrl+V, and nothing more. It replaced a bespoke
@@ -6255,7 +6280,7 @@ export function StudioScreen({
         else cut();
       } else if (mod && !typing && isShortcut(e, "v")) {
         e.preventDefault();
-        if (!pasteEdge()) paste();
+        if (asking.current?.cut || !pasteEdge()) paste();
       } else if (mod && !typing && !e.shiftKey && !e.altKey && isShortcut(e, "d")) {
         // The quick bar's copy button, on the keyboard (after deckKey, so a picked deck in the
         // fill tool still takes its own Ctrl+D). The browser would bookmark the page. Not with stairs,
@@ -7734,8 +7759,12 @@ export function StudioScreen({
         onConfirm={() => {
           unseating?.go();
           setUnseating(null);
+          answered(true);
         }}
-        onClose={() => setUnseating(null)}
+        onClose={() => {
+          setUnseating(null);
+          answered(false);
+        }}
       />
       {applyDialog && applyNow && (
         <ApplyTablesDialog
