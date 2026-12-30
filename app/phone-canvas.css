@@ -1,6 +1,6 @@
 /* THE DRAWING SCREENS ON A PHONE (EVE-217): /studio, /halls, /outputs and /scene below 768px. The card is
    the drawing, its panels are sheets over its foot (components/panel-sheet.tsx), and what floats on the
-   drawing is laid out for a thumb. One file, one media query: nothing in it can reach a wider screen, or
+   drawing is laid out for a thumb. One file, all in media queries: nothing in it can reach a wider screen, or
    paper (`screen`: a printed page is narrower than 768px too).
 
    Unlayered on purpose, so it wins over the utilities the desktop is written in. `.phone-canvas` is the
@@ -132,9 +132,32 @@
     border-top: 1px solid var(--color-border-soft);
     padding-top: 2px;
   }
+  /* Which zone: an icon in the strip's own line, since its name lay on the tables (Ravid, 2026-12-30). */
   .phone-canvas .view-cluster {
-    top: 64px;
+    top: 8px;
     inset-inline-start: 8px;
+    padding: 2px;
+  }
+  .phone-canvas:has(.view-cluster) .canvas-strip {
+    max-width: calc(100% - 66px);
+  }
+  .phone-canvas .view-cluster > div > button {
+    width: 44px;
+    padding-inline: 0;
+    justify-content: center;
+  }
+  .phone-canvas .view-cluster > div > button > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .phone-canvas .view-cluster > div > button > svg:last-child {
+    display: none;
+  }
+  .phone-canvas .view-cluster[data-narrowed] > div > button {
+    background: var(--color-accent-tint);
   }
   /* Under the strip, at its end: the foot is the selection bar's and the sheets'. */
   .phone-canvas .save-pill {
@@ -194,7 +217,7 @@
     display: none;
   }
   /* The strip's second row is out: what hangs under it steps down. */
-  .phone-canvas:has(.canvas-strip[data-more]) :is(.save-pill, .view-cluster) {
+  .phone-canvas:has(.canvas-strip[data-more]) .save-pill {
     top: 112px;
   }
   .phone-canvas:has(.canvas-strip[data-more]) .hint-row {
@@ -243,5 +266,26 @@
   .phone-canvas:has(> :is([data-sheet="half"], [data-sheet="tall"])) > [data-scene-preview],
   .phone-canvas:has(> [data-sheet="tall"]) :is(.canvas-strip, .view-cluster, .save-pill, .hint-row, .quick-dock, .float-strip, .scene-dock) {
     visibility: hidden;
+  }
+}
+
+/* The strip's second row needs a 390px phone to stand beside the zone's icon: on a narrower one the open strip
+   takes the width and the icon steps under it. */
+@media screen and (max-width: 389.98px) {
+  .phone-canvas:has(.canvas-strip[data-more]) .canvas-strip {
+    max-width: calc(100% - 16px);
+  }
+  .phone-canvas:has(.canvas-strip[data-more]) .view-cluster {
+    top: 112px;
+  }
+}
+
+/* Narrower than the strip and the icon together: it is always under the strip. */
+@media screen and (max-width: 359.98px) {
+  .phone-canvas:has(.view-cluster) .canvas-strip {
+    max-width: calc(100% - 16px);
+  }
+  .phone-canvas:not(:has(.canvas-strip[data-more])) .view-cluster {
+    top: 64px;
   }
 }

@@ -18,6 +18,7 @@ import type { DesignDocumentContent } from "@/lib/design-document/types";
 import { diffDocuments } from "@/lib/design-document/delta";
 import { clientProposal, leftBehind } from "@/lib/client-portal/filter";
 import { catalogOf } from "@/lib/client-portal/reads";
+import { hasGuestList } from "@/lib/seating/listed";
 import { saveDocument } from "@/lib/studio/actions";
 import { eventClientRecipients, notify } from "@/lib/notifications/write";
 
@@ -54,7 +55,7 @@ export async function fetchSubmittedProposal(eventId: string): Promise<Submitted
   // Filtered again on the way in: what is reviewed, and so what an approval writes, is held to today's
   // rules even when the row was stored before them (EVE-225).
   const tables = (await catalogOf(organizationId)).filter((p) => p.category === "tables");
-  const content = clientProposal(row.p.base, row.p.content, tables, row.p.content);
+  const content = clientProposal(row.p.base, row.p.content, tables, row.p.content, await hasGuestList({ organizationId, eventId: row.p.eventId }));
   return {
     id: row.p.id,
     eventId: row.p.eventId,

@@ -16,6 +16,7 @@ export type AuditAction =
   | "billing.original_marked"
   | "billing.entity_changed"
   | "event.deleted"
+  | "seating.cleared"
   | "product.deleted"
   | "export.downloaded"
   | "business.closed"
@@ -32,6 +33,7 @@ export type AuditAction =
   | "ai.event_created"
   | "ai.event_updated"
   | "ai.design_changed"
+  | "ai.seating_changed"
   | "ai.quote_draft_saved"
   | "admin.viewed"
   | "admin.verification_resent"
@@ -54,6 +56,7 @@ export const AUDIT_ACTIONS: readonly AuditAction[] = [
   "billing.original_marked",
   "billing.entity_changed",
   "event.deleted",
+  "seating.cleared",
   "product.deleted",
   "export.downloaded",
   "business.closed",
@@ -70,6 +73,7 @@ export const AUDIT_ACTIONS: readonly AuditAction[] = [
   "ai.event_created",
   "ai.event_updated",
   "ai.design_changed",
+  "ai.seating_changed",
   "ai.quote_draft_saved",
   "admin.viewed",
   "admin.verification_resent",
@@ -98,6 +102,8 @@ export const AUDIT_GROUP: Record<AuditAction, AuditGroup> = {
   // entity's, and the business's own against the organisation (EVE-162).
   "billing.entity_changed": "documents",
   "event.deleted": "deletions",
+  // EVE-213: a whole guest list, by the studio or by the client. How many, never who.
+  "seating.cleared": "deletions",
   "product.deleted": "deletions",
   "export.downloaded": "account",
   "business.closed": "account",
@@ -116,6 +122,7 @@ export const AUDIT_GROUP: Record<AuditAction, AuditGroup> = {
   "ai.event_created": "ai",
   "ai.event_updated": "ai",
   "ai.design_changed": "ai",
+  "ai.seating_changed": "ai",
   "ai.quote_draft_saved": "ai",
   // Eve's own team acting on the business (EVE-41): written with actorUserId null, the line says who.
   "admin.viewed": "eve",

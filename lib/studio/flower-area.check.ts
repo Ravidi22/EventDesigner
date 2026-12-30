@@ -2,6 +2,7 @@
 // it (EVE-211 step 5): its shape and m², where its name goes, the corners the crew marks, how a ceiling
 // one hangs, and that it lies as a rug lies, never as a thing that stands. The room's own drawing is
 // check:scene-flower-areas'.
+import { readFileSync } from "node:fs";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FlowerAreaDrawing, FlowerHatchDefs } from "@/components/flower-area-mark";
@@ -10,8 +11,11 @@ import type { Product } from "@/lib/catalog/types";
 import { floorStack } from "@/lib/design-document/stacking";
 import type { DesignDocumentContent, Placement, Point } from "@/lib/design-document/types";
 import { pointInPolygon } from "@/lib/venues/faces";
+import { areaPanelOf } from "@/app/(app)/studio/area-panel";
+import { measureContext, priceLookup } from "@/lib/outputs/lookup";
+import { quoteSections } from "@/lib/outputs/quote-sections";
 import { flowerAreaIn, lies } from "./catalog-resolver";
-import { areaCorners, areaNotes, UNPRICED_NOTE, areaStemsPerM2, areaHangOf, areaLabelPoint, areaNameFit, areaOutline, areaSizeWords, flowerAreaOf } from "./flower-area";
+import { areaCorners, areaNotes, unpricedMix, UNPRICED_NOTE, areaStemsPerM2, areaHangOf, areaLabelPoint, areaNameFit, areaOutline, areaSizeWords, flowerAreaOf } from "./flower-area";
 import { HANG_OPEN_SKY_MM } from "./hang";
 
 const assert = (ok: boolean, what: string) => {
@@ -100,6 +104,30 @@ assert(areaHangOf(up(), above, 400, () => null).zMm === HANG_OPEN_SKY_MM && area
   assert(says(up(), flat, [{ ...over, layer: "floor" }]).length === 0, "…a garden under a ceiling is no overlap");
   const free = { ...above, unitPrice: undefined } as unknown as Product;
   assert(areaNotes(up({ hangHeightMm: 2600 }), free, flat, []).join() === UNPRICED_NOTE && !/[0-9₪]/.test(UNPRICED_NOTE), "a mix with no price: said, with no price in the words");
+  // The price is the SHADE's when it has one, as the quote bills it.
+  const shades = { ...free, variants: [{ id: "v-above", name: "לבן", unitPrice: 800 }, { id: "v-none", name: "ורוד" }] } as unknown as Product;
+  const noteOf = (variantId: string, product: Product) => areaNotes(up({ hangHeightMm: 2600, variantId }), product, flat, []).includes(UNPRICED_NOTE);
+  assert(!noteOf("v-above", shades) && noteOf("v-none", shades), "priced on its shade alone: nothing is said of that shade, and it is said of the one with none");
+  assert(noteOf("v-above", { ...shades, unitPrice: 900, variants: [{ ...shades.variants[0], unitPrice: 0 }] }) && !noteOf("v-none", { ...shades, unitPrice: 900 }), "…a shade at 0 bills 0 whatever the row says, and one with none takes the row's");
+  assert(!unpricedMix(shades) && unpricedMix(free) && unpricedMix({ ...free, variants: [] }) && !unpricedMix({ ...above, variants: [] }), "a row just made: unpriced when neither it nor any shade of it has a price");
+  // …and the quote end to end, through the catalog's own price lookup: 10 m² at the shade's 800.
+  primeCatalog([mix, shades, bar]);
+  const ten = [{ x: -2000, y: -1250 }, { x: 2000, y: -1250 }, { x: 2000, y: 1250 }, { x: -2000, y: 1250 }];
+  const drawn = (variantId: string) => ({ calibration: { mmPerUnit: 1 }, tables: [], groups: [], placements: [area("q", { variantId, layer: "floor", outline: ten, sizeMm: { widthMm: 4000, depthMm: 2500 } })] }) as unknown as DesignDocumentContent;
+  const billed = (variantId: string) => { const d = drawn(variantId); return quoteSections(d, { lookup: priceLookup, ctx: measureContext(undefined, d) }).flatMap((s) => s.lines)[0]; };
+  assert(billed("v-above").quantity === 10 && billed("v-above").lineTotal === 8000 && billed("v-above").priced, "10 m² of a mix priced on its shade alone are billed 8,000");
+  assert(!billed("v-none").priced && billed("v-none").lineTotal === 0, "…and its other shade, with no price, bills nothing, as the note says");
+  // WHO sees a price in the panel: the studio's own screen, for a role that sees money. Nobody else, and
+  // nobody else is told it is missing (crew's rows come with no prices at all).
+  const panel = (variantId: string, internal: boolean, money: boolean) => areaPanelOf(drawn(variantId), "q", flat, internal, money)!;
+  for (const [internal, money] of [[true, true], [true, false], [false, true], [false, false]]) {
+    const sees = internal && money;
+    assert(("price" in panel("v-above", internal, money)) === sees && (panel("v-none", internal, money).notes.includes(UNPRICED_NOTE)) === sees, `${internal ? "the studio" : "a client's meeting"}, a role ${money ? "with" : "without"} money: the price is ${sees ? "" : "not "}shown`);
+  }
+  assert(panel("v-above", true, true).price === 800 && panel("v-none", true, true).price === null, "…the shade's own");
+  const screen = readFileSync("app/(app)/studio/studio-screen.tsx", "utf8");
+  assert(screen.includes('areaPanelOf(doc, sole.id, areaRoofAt, mode === "full", seesMoney)'), "…and the studio asks it with its own mode and the role's right to money");
+  primeCatalog([mix, above, bar]);
   // Kept by the placement: the answers of a big outline are read once, until it or the roof changes.
   let asked = 0;
   const roof = () => (asked++, flat());

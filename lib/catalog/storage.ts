@@ -32,6 +32,17 @@ export function primeCatalog(list: Product[]): void {
   catalogVersion++;
 }
 
+/** Add `list` to the cached catalog, its rows in place of the ones they are newer than. For a screen that
+ *  was handed only the rows ITS drawing needs and shares the page with another drawing: replacing the
+ *  cache would leave that other one's placements unresolved the next time it draws (EVE-213: the client's
+ *  cloths and chandeliers turned to grey boxes after a look at the seating tab). In the browser only; on
+ *  the server the module is every request's, and adding there would pile one business's rows on another's. */
+export function primeCatalogToo(list: Product[]): void {
+  if (typeof window === "undefined") return primeCatalog(list);
+  const ids = new Set(list.map((p) => p.id));
+  primeCatalog([...cache.filter((p) => !ids.has(p.id)), ...list]);
+}
+
 /** `fn` with `list` as the catalog, for ONE synchronous call, then the cache as it was — for a SERVER
  *  caller (the AI tools, lib/mcp/catalog-scope.ts) that runs the browser's pure readers over one
  *  business's rows. On the server this module is shared by every request in the process, so it must

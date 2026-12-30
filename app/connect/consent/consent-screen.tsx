@@ -20,6 +20,8 @@ type Props =
       business: string;
       email: string;
       lines: string[];
+      /** Those of them this person has not approved for this app before; none on a first approval. */
+      newLines: string[];
       /** What it can never do — longer once the studio's events are in the ask (rules.ts neverLineFor). */
       never: string;
       /** The ask includes the studio's events, so it is not "only the catalog" (round 2, D1). */
@@ -44,7 +46,7 @@ export function ConsentScreen(props: Props) {
     );
   }
 
-  const { oauthQuery, appName, returnTo, business, email, lines, never, withEvents, refusal } = props;
+  const { oauthQuery, appName, returnTo, business, email, lines, newLines, never, withEvents, refusal } = props;
   const where = withEvents ? "בקטלוג ובאירועים של הסטודיו" : "בקטלוג";
 
   const decide = async (accept: boolean) => {
@@ -88,7 +90,10 @@ export function ConsentScreen(props: Props) {
           {lines.map((line) => (
             <li key={line} className="flex items-start gap-2 text-ink">
               <Check className="mt-0.5 h-4 w-4 shrink-0 text-accent" strokeWidth={2} aria-hidden />
-              {line}
+              <span>
+                {line}
+                {newLines.includes(line) && <span className="ms-1.5 inline-block rounded-pill bg-accent-wash px-2 text-xs font-bold text-accent-hover">חדש</span>}
+              </span>
             </li>
           ))}
           <li className="flex items-start gap-2 text-ink-soft">

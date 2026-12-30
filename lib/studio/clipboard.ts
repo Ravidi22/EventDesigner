@@ -143,20 +143,26 @@ function wholeGroups(clip: Clip): Clip {
  * The id remap is what keeps a copied table's dressing attached to the copy: a cloth whose table
  * came along is re-pointed at the new one, while a cloth whose table stayed behind keeps pointing
  * at the original, which is exactly the two cases copySelection can produce.
+ *
+ * `taken` is given for a CUT: the ids the document holds now. A table that is not among them is the one
+ * that was cut, put back somewhere else, so it comes back under its OWN id, and so does a banquette:
+ * the guests seated at it point at that id (lib/seating/units.ts), and sit there again. Pasted once
+ * more, or after the cut was undone, the id is taken and the paste is a copy like any other.
  */
 export function pasteInto(
   clip: Clip,
-  opts: { dx: number; dy: number; firstNumber: number; newId: () => string; keepNumbers?: boolean },
+  opts: { dx: number; dy: number; firstNumber: number; newId: () => string; keepNumbers?: boolean; taken?: ReadonlySet<string> },
 ): Clip {
   // A clip saved before copySelection let go of a group of one (a composite, a sketch) is put right
   // on the way in.
   clip = wholeGroups(clip);
   const remap = new Map<string, string>();
-  for (const t of clip.tables) remap.set(t.id, opts.newId());
+  const own = (id: string) => !!opts.taken && !opts.taken.has(id);
+  for (const t of clip.tables) remap.set(t.id, own(t.id) ? t.id : opts.newId());
   // Placement ids are minted up front too, so an item on a copied stage's banquette can be re-pointed
   // at the copy — its edge-item ids travel inside the stage unchanged, so only the stage id moves.
   const remapP = new Map<string, string>();
-  for (const p of clip.placements) remapP.set(p.id, opts.newId());
+  for (const p of clip.placements) remapP.set(p.id, p.bench && own(p.id) ? p.id : opts.newId());
   // Groups are re-minted the same way ids are. A pasted block is a NEW block: it has to be
   // ungroupable on its own, and dragging it must not drag the tables it was copied from.
   const regroup = new Map<string, string>();

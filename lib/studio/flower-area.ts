@@ -6,6 +6,7 @@
 import { flowerAreaSpecOf } from "@/lib/catalog/flower-spec";
 import { insidePoly } from "@/lib/catalog/flower-cover";
 import type { FlowerDrawSpec } from "@/lib/catalog/flower-draw";
+import { variantPrice } from "@/lib/catalog/format";
 import type { Product } from "@/lib/catalog/types";
 import { placedHeightMm } from "@/lib/design-document/placed-size";
 import { DENSITY_FACTOR, densityOf, isFlowerArea, type FlowerDensity } from "@/lib/design-document/flower-area";
@@ -196,7 +197,12 @@ const boundsOf = (ring: readonly Point[]) =>
 
 /** A mix with no price of its own adds nothing to the quote, and nothing else would say so. */
 export const UNPRICED_NOTE = "למיקס אין מחיר למ״ר, ולכן האזור לא מוסיף סכום להצעת המחיר.";
-export const unpricedMix = (product: Pick<Product, "unitPrice">): boolean => !((product.unitPrice ?? 0) > 0);
+/** Whether an area of the mix adds nothing: asked of the shade it is placed in, whose own price is what the
+ *  quote bills (variantPrice). With no shade named (a row just made), whether no shade of it has one. */
+export const unpricedMix = (product: Product, variantId?: string): boolean => {
+  const live = product.variants.filter((v) => (variantId === undefined ? !v.archived : v.id === variantId));
+  return live.length ? live.every((v) => !((variantPrice(product, v) ?? 0) > 0)) : !((product.unitPrice ?? 0) > 0);
+};
 
 const cmWords = (mm: number) => `${Math.round(mm / 10)} ס״מ`;
 
@@ -214,7 +220,7 @@ export function areaNotes(p: Placement, product: Product | undefined, roofAt: (q
     if (roofHeights(p, roofAt).length > 1) notes.push("מעל האזור יש תקרות בכמה גבהים. הוא תלוי לפי הנמוכה.");
   }
   if (others.some((q) => q.id !== p.id && areasOverlap(p, q))) notes.push("האזור חופף לאזור פרחים אחר באותו משטח. שניהם נספרים בהצעת המחיר במלואם.");
-  if (product && unpricedMix(product)) notes.push(UNPRICED_NOTE);
+  if (product && unpricedMix(product, p.variantId)) notes.push(UNPRICED_NOTE);
   return notes;
 }
 

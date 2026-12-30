@@ -57,6 +57,7 @@ import { issuePaymentRequest, recordPayment } from "@/lib/billing/actions";
 import { addToCatalog } from "@/lib/marketplace/actions";
 import { saveCheckpointOffsets, saveMeetingFlow, saveStageRules, saveSetupRules, fetchMeetingFlow } from "@/lib/settings/actions";
 import { addSavedColour } from "@/lib/colour/actions";
+import { fetchGuestList, importGuests, seatGuests } from "@/lib/seating/actions";
 import { refsOf, stable } from "./judge";
 
 export type Actor = "studioB" | "supplierB" | "venueB" | "clientB";
@@ -135,6 +136,16 @@ export interface Fixture {
   spareEntityId: string;
   entityEventId: string;
   venue: Venue;
+  /** A's guest list on its main event (EVE-213): a party of four with no table, one seated at the
+   *  drawing's table, one to delete, and their category. The event linked to V's evening has one too. */
+  guestId: string;
+  seatedGuestId: string;
+  spareGuestId: string;
+  guestGroupId: string;
+  /** …and on the event her draft is on, where A's client stays an editor: the main event's own cases
+   *  make her a viewer there. */
+  clientGuestId: string;
+  clientGroupId: string;
   /** V's invitations to A: one pending (to accept, then V cancels its evening), one pending (to
    *  decline); V's booking of the first; a booking with no designer yet (to invite one). */
   pendingLinkId: string;
@@ -442,6 +453,20 @@ export async function seed(): Promise<Fixture> {
   await addSavedColour({ hex: "#a1b2c3", name: "הזהב של א" });
   await saveMeetingFlow((await fetchMeetingFlow()).filter((s) => s !== "gallery"));
 
+  step("guest lists");
+  const party = (name: string, count: number) => ({ name: `${name} ${M}`, count, group: `משפחה ${M}`, side: "צד הכלה", meal: "vegan", note: "", update: null });
+  ok(await importGuests(eventId, [party("משפחת כהן", 4), party("דני לוי", 2), party("רות", 1)]), "A's guest list");
+  ok(await importGuests(linkedEventId, [party("משפחת לוי", 3)]), "the linked event's guest list");
+  const guestList = await fetchGuestList(eventId);
+  const [guestId, seatedGuestId, spareGuestId] = guestList.guests.map((g) => g.id);
+  const guestGroupId = guestList.groups[0].id;
+  ok(await seatGuests(eventId, [seatedGuestId], "t-1"), "seating A's guest");
+  const linkedList = await fetchGuestList(linkedEventId);
+  ok(await importGuests(draftEventId, [party("משפחת גל", 3)]), "the guest list A's client edits");
+  const clientList = await fetchGuestList(draftEventId);
+  const clientGuestId = clientList.guests[0].id;
+  const clientGroupId = clientList.groups[0].id;
+
   step("file");
   // A file of A's on the local driver (the run has no bucket).
   const fileKey = `${orgA}/gallery/${id()}.jpg`;
@@ -481,6 +506,7 @@ export async function seed(): Promise<Fixture> {
     ["billing_documents", paymentRequestId], ["venues", venueId], ["venues", spareVenueId], ["zones", zone.id], ["venue_grants", grantId],
     ["event_links", linkId], ["event_links", pendingLinkId], ["event_links", declineLinkId], ["menu_dishes", dish.id], ["menu_packages", pkg.id],
     ["scene_links", sceneLinkId!], ["sketch_templates", sketchTemplateId!], ["sketch_proposals", proposalId!], ["users", pendingMemberA!],
+    ["guests", guestId], ["guests", seatedGuestId], ["guests", spareGuestId], ["guest_groups", guestGroupId], ["guests", clientGuestId], ["guest_groups", clientGroupId],
     ["library_items", libraryItemId!], ["legal_entities", entityId], ["legal_entities", spareEntityId], ["events", entityEventId],
   ];
   for (const [table, rowId] of expectRows) {
@@ -504,11 +530,13 @@ export async function seed(): Promise<Fixture> {
     invoiceId, paymentRequestId, copyProductId, draftEventId, discardEventId, withdrawEventId, bareEventId,
     spareVenueId, pendingLinkId, pendingBookingId, declineLinkId, declineBookingId, freeBookingId,
     entityId, spareEntityId, entityEventId,
+    guestId, seatedGuestId, spareGuestId, guestGroupId, clientGuestId, clientGroupId, ...linkedList.guests.map((g) => g.id), ...linkedList.groups.map((g) => g.id),
     ...proposals.map((p) => p.event_id),
   ];
 
   return {
     aiClientId,
+    guestId, seatedGuestId, spareGuestId, guestGroupId, clientGuestId, clientGroupId,
     orgA, orgS, orgV, ownerA, ownerAEmail: mail("owner-a"), memberA, pendingMemberA: pendingMemberA!, supplierUserS, venueUserV, clientC,
     venueId, zoneId: zone.id, grantId, eventId, event, linkedEventId, bookingEventId, booking, linkId,
     product, productId: product.id, variantId, publicProductS: publicS.id, publicVariantS: publicS.variants![0].id, marker, privateProductS: privateS.id,

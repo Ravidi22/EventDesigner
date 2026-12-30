@@ -264,16 +264,20 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
       // The row may name a file another row names too (a שכפול keeps its original's photos): a delete
       // of that file waits for this write and then sees it (lib/files/release.ts, EVE-198).
       await holdFiles(tx, organizationId);
+      // …and one already deleted, by a copy built from a list read before the delete: left out. Before the
+      // row is held below: this may ask the file store over the network.
+      leftOut = await leaveOutGoneFiles(tx, organizationId, product.id, row, variantRows);
       // A row in use never turns into an area mix, nor out of one, by the switch or by its category
       // (EVE-211): its placements would turn from pieces into m² on every quote and order. The drawer asks
       // first; this holds for whoever writes. Asked of the row as it is NOW, held until this commits, so two
-      // saves at once cannot slip past each other.
+      // saves at once cannot slip past each other. NO KEY: the id does not change, so a row being written
+      // elsewhere that points at this one does not wait.
       if (existing) {
         const [stored] = await tx
           .select({ category: products.category, appearance: products.appearance })
           .from(products)
           .where(and(eq(products.id, product.id), eq(products.organizationId, organizationId)))
-          .for("update");
+          .for("no key update");
         if (stored && switchesMix(stored, row)) {
           const shades = await tx
             .select({ id: productVariants.id })
@@ -282,8 +286,6 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
           if (await isPlacedIn(organizationId, [product.id, ...shades.map((v) => v.id)], tx)) throw new AreaMixPlaced();
         }
       }
-      // …and one already deleted, by a copy built from a list read before the delete: left out.
-      leftOut = await leaveOutGoneFiles(tx, organizationId, product.id, row, variantRows);
       // The UPDATE's columns: the row, less its stock count when this save did not change it (EVE-192).
       const { stockQty: _stock, ...rowButStock } = row;
       void _stock;

@@ -1695,7 +1695,7 @@ export function ProductDrawer({
               >
                 {category.flowers ? (
                   <div className="space-y-4">
-                    {FLOWER_AREAS_OPEN && draft.category === AREA_MIX_CATEGORY && !draftStructure && (
+                    {(FLOWER_AREAS_OPEN || areaMix || isAreaMix(baseline)) && draft.category === AREA_MIX_CATEGORY && !draftStructure && (
                       <div className="space-y-1.5">
                         <SwitchRow checked={areaMix} onChange={(on) => void setAreaMix(on)} label="מיקס לאזור פרחים" hint="לגינה על הרצפה או לפרחים מהתקרה: הגבעולים והמחיר הם למ״ר." />
                         {mixNote && (

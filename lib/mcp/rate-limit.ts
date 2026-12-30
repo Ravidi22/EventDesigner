@@ -20,6 +20,8 @@ export const MCP_LIMITS = {
   create_event: { windowSeconds: 60, max: 10 },
   /** Every change to a drawing (stage 4: place, dress, move, remove, undo) — each seals a version. */
   design_changes: { windowSeconds: 60, max: 20 },
+  /** import_guests: up to 2,000 parties a call (lib/mcp/tools-seating.ts). */
+  import_guests: { windowSeconds: 60, max: 10 },
   /** attach_photo: a download and a redraw each (lib/mcp/photo.ts) — per connection… */
   attach_photo: { windowSeconds: 60, max: 20 },
   /** …per PERSON, whatever app (registration is open: one person could approve many apps)… */

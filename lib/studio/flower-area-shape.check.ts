@@ -1,5 +1,6 @@
 // npm run check:flower-area-shape — what a flower area's shape may be, asked alike by the studio's pen and
 // the AI's tools (EVE-211 step 6), and how one drawn in the room becomes a placement's fields.
+import { readFileSync } from "node:fs";
 import { productProblem } from "@/lib/catalog/product-values";
 import { starterMix } from "@/lib/catalog/starter-mix";
 import type { Product } from "@/lib/catalog/types";
@@ -7,7 +8,7 @@ import { AREA_MAX_POINTS, isAreaMix, withAreaMix } from "@/lib/design-document/f
 import type { Placement, Point } from "@/lib/design-document/types";
 import { areaOutline } from "./flower-area";
 import { carpetAreaMm2 } from "./cover";
-import { mixForNewArea, newArea } from "./flower-area-tool";
+import { closedShape, fillWaiting, mixForNewArea, newArea } from "./flower-area-tool";
 import { ellipseArea, halfRoundArea } from "./stage-draw";
 import { AREA_EDIT_REFUSED, areaEditProblem, areaFields, areaShapeProblem, ringProblem, ellipseAt, penShape, rectangleAt, shapeRing, zoneShape } from "./flower-area-shape";
 
@@ -93,7 +94,23 @@ assert(near(carpetAreaMm2(circle)! / 1e6, Math.PI * 4, 0.05), "a circle 4 m acro
   assert(mixForNewArea(rows, [on("b-pink")], "a")?.product.id === "a" && mixForNewArea(rows, [on("b")], "old")?.product.id === "b", "…and the one it was started with first of all, while it is live");
   const made = newArea("n", "b-pink", "ceiling", rectangleAt({ x: 7500, y: 5000 }, 3000, 2000));
   assert(made.layer === "ceiling" && !made.flowerArea!.density && made.heightMm === undefined && made.position.x === 7500, "it lands at רגיל, at the mix's own height, against the ceiling");
-  const start = withAreaMix(starterMix({ id: "", name: "", category: "flower-arrangements", layer: "table", dimensions: { heightMm: 0 }, categoryFields: {}, styleTags: [], variants: [] }, () => crypto.randomUUID()), true);
+  // The pen closes: with a mix the shape is filled at once, on the plane it was drawn on; with none it waits.
+  const garden = rectangleAt({ x: 7500, y: 5000 }, 3000, 2000);
+  const filled = closedShape("n", "ceiling", garden, mixForNewArea(rows, [on("b-pink")]));
+  assert("area" in filled && filled.area.variantId === "b-pink" && filled.area.layer === "ceiling" && !!filled.area.flowerArea && near(carpetAreaMm2(filled.area)! / 1e6, 6, 0.01), "a shape drawn with a mix in the catalog is an area of it at once");
+  const waits = closedShape("n", "floor", garden, mixForNewArea(rows.slice(0, 1), []));
+  assert(!("area" in waits) && waits.waiting.shape === garden && waits.waiting.surface === "floor", "…and with none it waits, shape and plane, and is no area");
+  const late = "waiting" in waits ? fillWaiting("m", waits.waiting, mix("first")) : null;
+  assert(late?.variantId === "first-pink" && late.layer === "floor" && !!late.flowerArea && near(carpetAreaMm2(late)! / 1e6, 6, 0.01), "the first mix saved fills the shape that waited");
+  assert("waiting" in waits && fillWaiting("m", waits.waiting, rows[0]) === null, "…a row saved as anything else does not");
+  const screen = readFileSync("app/(app)/studio/studio-screen.tsx", "utf8");
+  for (const [what, line] of [
+    ["the pen's shape goes to the tool", "onArea={areaTool ? finishAreaTool :"],
+    ["what it makes is asked here", "const made = closedShape(uid(), areaTool.surface, shape, areaMix);\n    if (\"area\" in made) placeArea(made.area);\n    else setAreaDraft(made.waiting);"],
+    ["the area is added to the drawing", "act({ type: \"addPlacement\", placement: area });"],
+    ["a row saved for it fills it", "const area = fillWaiting(uid(), areaDraft, p);\n      if (area) placeArea(area);"],
+  ]) assert(screen.replaceAll("\r", "").includes(line), `the studio: ${what}`);
+  const start = withAreaMix(starterMix({ id: "", name: "", category: "flower-arrangements", layer: "table", dimensions: { heightMm: 0 }, categoryFields: {}, styleTags: [], variants: [] }, () => crypto.randomUUID()));
   assert(isAreaMix(start) && start.flowers!.length === 3 && start.flowers!.every((f) => f.plant) && start.priceUnit === "m2" && start.unitPrice === undefined && productProblem({ ...start, id: "x" }) === null, "the starter mix can be saved as it is, and has no price");
 }
 

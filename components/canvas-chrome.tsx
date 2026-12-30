@@ -12,10 +12,11 @@ import { useViewOnly } from "@/components/view-only";
 // a pill in the bottom-start corner; and what the armed tool is waiting for reads in one row of
 // pills under the corners' line, centred.
 
-/** The top-start card: a zone or venue chooser, the 3D toggle. */
-export function ViewCluster({ children }: { children: ReactNode }) {
+/** The top-start card: a zone or venue chooser, the 3D toggle. On a phone its chip is an icon beside the strip
+ *  (app/phone-canvas.css), so `narrowed`, one zone being worked in, is told by the icon's colour there. */
+export function ViewCluster({ narrowed = false, children }: { narrowed?: boolean; children: ReactNode }) {
   return (
-    <div className="view-cluster absolute start-4 top-4 z-20 flex items-center gap-0.5 rounded-md border border-border bg-surface p-1 shadow-floating">{children}</div>
+    <div data-narrowed={narrowed ? "" : undefined} className="view-cluster absolute start-4 top-4 z-20 flex items-center gap-0.5 rounded-md border border-border bg-surface p-1 shadow-floating">{children}</div>
   );
 }
 

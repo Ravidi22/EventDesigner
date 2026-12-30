@@ -2,7 +2,7 @@
 // set_flower_area. Written through ./design-change.ts like every other change; what an area may be is
 // lib/studio/flower-area-shape.ts, the very question the studio's pen asks. A shape is given in a zone's
 // frame (cm from its top-left corner, as `atCm` reads) and refused whole, in Hebrew.
-// Not offered while FLOWER_AREAS_OPEN is off (./tools.ts toolsFor): a drawing's save drops an area's mark.
+// Not offered while FLOWER_AREAS_OPEN is off (./tools.ts toolsFor).
 //
 // ⚠ SERVER ONLY.
 import * as z from "zod";

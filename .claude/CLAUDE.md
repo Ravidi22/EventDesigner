@@ -21,7 +21,7 @@ This file holds only what applies everywhere. The rest lives beside the code it 
   | `catalog-csv` | the catalog's CSV import, template and export, and the formula guard on every CSV export |
   | `ceiling-cloth-rods` | ceiling drapes and the star tent, rods at the ceiling, curtains tied on a rod |
   | `scene-3d` | `lib/scene` builder, `components/scene` viewer, the shared 3D card (/studio, /halls), the product 3D dialog, picture/video export, client links |
-  | `scene-part-shapes` | a part's own shape and typed size in 3D: the rod pass's `sweep`, the size pass, the cut pass (stones, holes, bevels) |
+  | `scene-part-shapes` | a part's own shape and typed size in 3D: the rod pass's `sweep`, the size pass, the cut pass |
   | `outputs-documents` | placement map set, the quote, document directions and settings |
   | `billing` | numbered billing documents, collection |
   | `suppliers-procurement` | suppliers, orders, procurement, the marketplace |
@@ -29,10 +29,11 @@ This file holds only what applies everywhere. The rest lives beside the code it 
   | `events-dashboard-settings` | events and their people, dashboard, meeting vs diary, Google Calendar, /settings |
   | `venue-owners` | venue-owner organisations, bookings, menus, linked events |
   | `client-side` | client proposals, sharing, notifications |
+  | `seating` | the guest list and seating |
   | `auth-accounts` | Better Auth, two-step sign-in, account lifecycle, audit log |
   | `ai-connections` | an AI app (Claude, ChatGPT, Gemini) connecting through OAuth and acting at `/api/mcp` |
   | `catalog-library` | the library of saved shapes, finishes, stones and free shapes |
-  | `place-settings` | a table's place setting (EVE-132): pieces at every seat, 3D, packing, quote line, crew card |
+  | `place-settings` | a table's place setting: pieces at every seat, 3D, packing, quote line, crew card |
   | `first-run` | the first steps and the sample event, the event films behind the account screens, help (/settings#help, /client/help), writing to Eve |
   | `platform` | nightly backups, file URL bases, environment variables |
   | `admin-console` | /admin (Eve's operator desk), disabling a person, last seen, view-as and its read-only pool |

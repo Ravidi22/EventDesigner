@@ -4,6 +4,7 @@
 // and `npm run check:help` looks each one up in the app's source, so renaming a button without its article
 // fails. Say what a person does and what they get; anything a screen already explains stays there.
 import type { OrgKind } from "@/lib/auth/kinds";
+import { FLOWER_AREAS_OPEN } from "@/lib/design-document/flower-areas-open";
 
 export type HelpKind = OrgKind | "client";
 
@@ -39,6 +40,19 @@ const TEAM: Article = {
   link: { href: "/settings#team", label: "לצוות והרשאות" },
 };
 
+/** Shown while the studio offers the tool. */
+export const FLOWER_AREAS: Article = {
+  id: "flower-areas",
+  title: "ממלאים אזור בפרחים",
+  steps: [
+    "בסטודיו, תחת **כלים**, לוחצים על **אזור פרחים** ובוחרים: גינה על הרצפה או פרחים מתחת לתקרה.",
+    "מציירים את הצורה על התוכנית. אין עדיין מיקס בקטלוג? הצורה מחכה, וב**מיקס חדש** יוצרים אחד: אילו פרחים וכמה גבעולים למ״ר.",
+    "את המחיר למ״ר מקלידים במיקס. ההצעה מכפילה אותו בשטח שציירתם.",
+    "**צפיפות** משנה רק את מספר הגבעולים ברשימת הציוד ובהזמנה מהספק, אף פעם לא את המחיר.",
+  ],
+  link: { href: "/studio", label: "לסטודיו" },
+};
+
 export const ARTICLES: Record<HelpKind, readonly Article[]> = {
   studio: [
     HALL,
@@ -63,6 +77,7 @@ export const ARTICLES: Record<HelpKind, readonly Article[]> = {
       ],
       link: { href: "/studio", label: "לסטודיו" },
     },
+    ...(FLOWER_AREAS_OPEN ? [FLOWER_AREAS] : []),
     {
       id: "quote",
       title: "מוציאים הצעת מחיר",

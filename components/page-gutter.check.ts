@@ -15,6 +15,8 @@ const CONSTANTS: readonly Constant[] = ["PAGE_GUTTER", "CANVAS_PAGE"];
 const PAIRS: readonly { files: readonly [string, string]; constant: Constant }[] = [
   { files: ["app/(app)/billing/[id]/document-view.tsx", "app/(app)/billing/[id]/document-pending.tsx"], constant: "PAGE_GUTTER" },
   { files: ["app/(app)/bookings/[id]/sketch/page.tsx", "app/(app)/bookings/[id]/sketch/loading.tsx"], constant: "CANVAS_PAGE" },
+  { files: ["app/(app)/bookings/[id]/seating/page.tsx", "app/(app)/bookings/[id]/seating/loading.tsx"], constant: "CANVAS_PAGE" },
+  { files: ["app/(app)/seating/page.tsx", "app/(app)/seating/loading.tsx"], constant: "CANVAS_PAGE" },
   // /billing since the Billing board (2026-12-03): the loading view is collect-screen.tsx's own
   // CollectPending, and the ledger tab is ONE tree in billing-screen.tsx for every state.
   { files: ["app/(app)/billing/collect-screen.tsx", "app/(app)/billing/billing-screen.tsx"], constant: "PAGE_GUTTER" },
