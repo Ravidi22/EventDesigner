@@ -173,6 +173,9 @@ export function centreOffset(p: Point, centre: Point, minMm = OFFSET_MIN_MM): Ha
   return out;
 }
 
+/** Where a hung thing with no typed height hangs under open sky. */
+export const HANG_OPEN_SKY_MM = 3000;
+
 /** How high above the floor this item hangs, mm: its own override, else its catalog row's default.
  *  Undefined = nobody said, and nothing is printed. */
 export function hangHeightOf(p: Pick<Placement, "hangHeightMm">, product: Pick<Product, "categoryFields"> | undefined): number | undefined {

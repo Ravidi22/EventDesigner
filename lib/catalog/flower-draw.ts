@@ -16,7 +16,7 @@
 // memoised per spec object (the spec is cached per product/shade/size upstream), so a plan with
 // sixty arrangements lays each product out once. `npm run check:flower-draw`.
 import { FLOWER_KIND_BY_ID, type FlowerKindId } from "./flower-kinds";
-import { COVER_MAX_SPOTS, coverSpots, evenOrder, polyArea, type CoverShape } from "./flower-cover";
+import { AREA_MIN_MM2, COVER_MAX_SPOTS, coverSpots, evenOrder, polyArea, type CoverShape } from "./flower-cover";
 import type { FlowerStructure, PlacedStem, RevolvePoint } from "./types";
 
 export type FlowerForm = "dome" | "cushion" | "garden" | "cascade" | "runner" | "bud" | "single" | "shape";
@@ -117,6 +117,9 @@ export interface FlowerDrawSpec {
    *  to cover it; and the room builds a level bed with a soft edge (lib/scene/flower-area.ts), not a
    *  hill. Absent = as every arrangement is drawn. */
   area?: true;
+  /** A flower area's heads stand this many times their usual distance apart: over 1 for a thin one, under
+   *  it for a dense one (lib/design-document/flower-area.ts DENSITY_FACTOR). Absent = 1. */
+  areaSpread?: number;
   /** Exactly the stems the spec lists, however much room is left bare (MapAppearance.arrangement
    *  `fullness: "spec"`). Absent = FULL: the spec says the MIX, the size says how many — the heads
    *  are repeated in their own proportions until the surface is covered (the user, 2026-11-13: "the
@@ -754,10 +757,6 @@ export interface AreaLayout {
 }
 const areas = new WeakMap<FlowerDrawSpec, AreaLayout>();
 
-/** The smallest outline that is an area, mm²: 0.1 m² (spec §10). Under it, or with its corners on one
- *  line, there is nothing to fill: no flower is laid. */
-const AREA_MIN_MM2 = 100_000;
-
 /** An area's outlines: the shapes it covers, or its own box where it has none. */
 export const areaShapes = (spec: FlowerDrawSpec): readonly CoverShape[] => (spec.cover?.length ? spec.cover : [boxShape(spec.w, spec.h)]).filter((s) => !s.open && Math.abs(polyArea(s.poly)) >= AREA_MIN_MM2);
 
@@ -769,7 +768,7 @@ export function composeArea(spec: FlowerDrawSpec): AreaLayout {
   const lines = spec.lines.length ? spec.lines : defaultMix();
   const colours = lineColours(lines, spec.shade);
   const starts: number[] = [];
-  const items = composeShape(lines.map((l, i) => ({ ...l, ...colours[i] })), areaShapes(spec), spec.seed, mulberry32(spec.seed), AREA_MAX_HEADS, COVER_PACK, starts);
+  const items = composeShape(lines.map((l, i) => ({ ...l, ...colours[i] })), areaShapes(spec), spec.seed, mulberry32(spec.seed), AREA_MAX_HEADS, COVER_PACK * (spec.areaSpread ?? 1), starts);
   const clusters = starts.map((from, i) => items.slice(from, starts[i + 1] ?? items.length)).filter((c) => c.length);
   const layout = {
     base: items.slice(0, starts[0] ?? items.length),
