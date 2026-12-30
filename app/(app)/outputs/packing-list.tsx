@@ -5,7 +5,7 @@ import { chairOf, defaultChair } from "@/lib/catalog/chairs";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import { BackToStudio } from "./back-to-studio";
 import { tiesLabel } from "@/lib/outputs/ties-label";
-import { packingList, partsWithSpare, stemsWithSpare, UNTYPED_CHAIRS } from "@/lib/outputs/aggregate";
+import { copySpareOf, packingList, partsWithSpare, stemsWithSpare, UNTYPED_CHAIRS } from "@/lib/outputs/aggregate";
 import { itemLookup, measureContext, ownMeasureOf, tableOwnMeasureOf } from "@/lib/outputs/lookup";
 import { activeEvent } from "@/lib/events/storage";
 import { eventPlan } from "@/lib/events/plan";
@@ -181,7 +181,9 @@ export function PackingList({
                 // The place settings' own spare (EVE-132) rides with the count; the typed one comes on top.
                 const spare = (spares[r.variantId] ?? 0) + (r.settingSpare ?? 0);
                 // Multiplier math covers spares too: candles = holders × arms (F-6.2).
-                const stems = stemsWithSpare(r, spare);
+                // …and a spare copy of a composite brings its flower areas, counted in the mix's own row (EVE-211).
+                const copies = copySpareOf(r, spares);
+                const stems = stemsWithSpare(r, spare, copies);
                 return (
                   <tr key={r.variantId} style={{ borderTop: rowLine }}>
                     <td className="py-2">
@@ -216,6 +218,18 @@ export function PackingList({
                           ))}
                         </span>
                       )}
+                      {/* A flower mix (EVE-211): whose areas these are, when they are a composite's. */}
+                      {r.inside && (
+                        <span className="mt-0.5 block" style={{ ...crewNums(t), fontSize: 11, color: t.muted }}>
+                          מתוכם{" "}
+                          {r.inside.map((o, i) => (
+                            <span key={o.productId}>
+                              {i > 0 && " · "}
+                              {formatAmount(o.m2, r.unit)} ב״{o.label}״
+                            </span>
+                          ))}
+                        </span>
+                      )}
                       {/* A placed COMPOSITE (EVE-125): one row for it, and what its copies hold under
                           it — what the crew loads — spares included, as the multiplier is. */}
                       {r.parts && (
@@ -225,6 +239,7 @@ export function PackingList({
                             <span key={`${b.label}-${i}`}>
                               {i > 0 && " · "}
                               {b.label} {b.unit === "unit" ? `×${b.quantity}` : formatAmount(b.quantity, b.unit)}
+                              {b.countedApart && " (נספר בשורה שלו)"}
                             </span>
                           ))}
                         </span>
@@ -235,6 +250,11 @@ export function PackingList({
                       {r.settingSpare ? (
                         <span className="block whitespace-nowrap" style={{ fontSize: 11, color: t.muted }}>
                           +{r.settingSpare} רזרבה
+                        </span>
+                      ) : null}
+                      {copies.m2 > 0 ? (
+                        <span className="block whitespace-nowrap" style={{ fontSize: 11, color: t.muted }}>
+                          +{formatAmount(copies.m2, r.unit)} רזרבה
                         </span>
                       ) : null}
                       {/* The ties that hold this row's curtains on their rods (PackRow.ties) — loaded
@@ -262,7 +282,7 @@ export function PackingList({
                       />
                       )}
                     </td>
-                    <td className="py-2" style={{ ...crewNums(t), fontWeight: 600 }}>{formatAmount(round1(r.quantity + spare), r.unit)}</td>
+                    <td className="py-2" style={{ ...crewNums(t), fontWeight: 600 }}>{formatAmount(round1(r.quantity + spare + copies.m2), r.unit)}</td>
                     <td className="py-2 text-center">
                       <Tick t={t} size={15} />
                     </td>
