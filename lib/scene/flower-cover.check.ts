@@ -1,4 +1,5 @@
 // npm run check:scene-flower-cover — the self-check of ./flower-cover.ts, kept beside it so it never ships in the browser bundle (EVE-54).
+import { createHash } from "node:crypto";
 import { type FlowerDrawSpec } from "@/lib/catalog/flower-draw";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import { type NodeTag, vec3 } from "./types";
@@ -59,4 +60,12 @@ assert(wall.length > 500 && wall.every((r) => r.at.at.y > 0 && r.at.at.y < 200 &
 const limb: Panel = { ...wallPanel, face: [{ outline: [{ x: -100, y: -1200 }, { x: 100, y: -1200 }, { x: 100, y: 1200 }, { x: -100, y: 1200 }] }], widthMm: 200 };
 const post = flowersOf(faceCoverBuild(disc, limb, tag, 2));
 assert(post.some((r) => r.at.at.y > 40) && post.some((r) => r.at.at.y < -40), "a narrow face is flowered front and back");
+
+// Every arrangement above is built exactly as before a flower area came to share this builder (EVE-211):
+// the fingerprint was taken on the code of 19fb3ff4.
+const BEFORE = "a973d7198cc7aa4c";
+const built = [...[0, 2200].flatMap((zMm) => [150, 320, 3000].flatMap((heightMm) => [disc, ring, { ...ring, spiral: 3 }, line].map((s) => coverBuild(s, () => ({ zMm, heightMm }), tag)))), faceCoverBuild(disc, wallPanel, tag, 1), faceCoverBuild(disc, limb, tag, 2)]
+  .map((x) => JSON.stringify(x, (_, v) => (typeof v === "number" ? Math.round(v * 100) / 100 : v)));
+const print = createHash("sha256").update(built.join("\n")).digest("hex").slice(0, 16);
+assert(print === BEFORE, `${built.length} arrangements are built exactly as they were (${print})`);
 console.log("scene flower-cover self-check passed");

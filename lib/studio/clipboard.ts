@@ -5,7 +5,7 @@ import type { Point } from "./hall";
 import { crossesWalls, segmentCrossing } from "./wall-clip";
 
 /** A rail made of its own points — a rod, a run, a canopy — names nothing in the room. */
-function ownsItsRail(p: Pick<Placement, "rail">): boolean {
+export function ownsItsRail(p: Pick<Placement, "rail">): boolean {
   const t: Rail["type"] | undefined = p.rail?.type;
   // …and a sail standing on its own posts (lib/studio/ceiling-cloth.ts) — one tied to a wall or a
   // thing names it, and is not copied, as a curtain on a wall is not.
