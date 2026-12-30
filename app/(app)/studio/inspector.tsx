@@ -137,6 +137,7 @@ import { LedRailPopover } from "./led-popover";
 import { isLedStrip } from "@/lib/venues/led";
 import type { FlowerDensity } from "@/lib/design-document/flower-area";
 import { areaDensityGroup, AreaHangHint, AreaIcon, areaNotesGroup, mixFacts, type AreaPanel } from "./area-panel";
+import { PenBackButton } from "./pen-back";
 import { fieldLabelClassName } from "@/components/control";
 import { VesselPicker, vesselChoices } from "../catalog/vessel-picker";
 import { loadProducts } from "@/lib/catalog/storage";
@@ -2474,6 +2475,7 @@ export function Inspector({
         }
       } else if (area) {
         if (onRedrawArea && !p.locked) seg("verb", <ModeVerb icon={PenLine} label="ציור מחדש" active={rugDrawing === p.id} onClick={() => onRedrawArea(p.id)} />);
+        if (onRedrawArea && rugDrawing === p.id) seg("pen", <PenBackButton />);
       } else if (dressOn && onDressTable) seg("verb", <ModeVerb icon={PaintRoller} label="הלבשה" onClick={() => onDressTable(dressOn.id)} />);
       return (
         <Bar icon={icon} title={title} facts={facts} onClose={onClose}>

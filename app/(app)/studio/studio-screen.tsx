@@ -119,7 +119,7 @@ import { MIN_EDGE_ITEM_MM, separateEdgeItems, isRoundPiece, isShapedPiece, piece
 const ROOM_FRAME: Frame = { position: { x: 0, y: 0 }, rotation: 0 };
 /** What the fill tool's layout is laid FROM — a change to any of these lays it afresh. */
 const FILL_LAID_FROM = ["polygon", "front", "smooth", "chosen", "exceed", "roundedMm", "roundedAt", "bowMm", "pieces"] as const satisfies readonly (keyof Extract<StageFillState, { phase: "pick" }>)[];
-import { drawHint, StageDrawBar, StageFillPanel, sameDeckRef, type DeckAction, type DeckRef, type PickedDeck, type StageFillPanelProps, type StageFillState } from "./stage-fill-panel";
+import { DrawHint, StageDrawBar, StageFillPanel, sameDeckRef, type DeckAction, type DeckRef, type PickedDeck, type StageFillPanelProps, type StageFillState } from "./stage-fill-panel";
 import { growStage } from "@/lib/studio/stage-grow";
 import { EDGE_KIND_LABEL } from "./inspector";
 import { boundsOf, deckBox, snapDeck } from "@/lib/studio/deck-move";
@@ -7437,9 +7437,9 @@ export function StudioScreen({
             )}
             {/* What the area tool is waiting for. */}
             {stageFill?.phase === "draw" && (
-              <HintPill>{drawHint(stageFill.shape ?? "corners", "הבמה")}</HintPill>
+              <HintPill><DrawHint shape={stageFill.shape ?? "corners"} of="הבמה" /></HintPill>
             )}
-            {areaTool && <HintPill>{drawHint(areaTool.shape, "האזור")}</HintPill>}
+            {areaTool && <HintPill><DrawHint shape={areaTool.shape} of="האזור" /></HintPill>}
             {stageFill?.phase === "pick" && (
               <HintPill>
                 {stageFill.smooth?.length
@@ -7549,9 +7549,10 @@ export function StudioScreen({
           {/* Stable live region so the drop hint / smart-apply confirmation is announced, not just shown. */}
           {/* Above the inspector bar, not under it: both are centred along the bottom edge (the dock
               under it is z-10) — and above the 3D card (z-30), which stands in the bottom-start
-              corner: a refusal is never read through a picture of the room. */}
+              corner: a refusal is never read through a picture of the room. On a phone the bar has two rows,
+              and a refusal names a button in it. */}
           <div
-            className="pointer-events-none absolute inset-x-0 bottom-20 z-40 flex justify-center"
+            className="pointer-events-none absolute inset-x-0 bottom-20 z-40 flex justify-center max-md:inset-x-2 max-md:bottom-44"
             aria-live="polite"
           >
             {hint && (

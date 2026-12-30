@@ -81,6 +81,7 @@ import { ShieldAlert } from "lucide-react";
 import { lengthSnapper, type LengthSnap, type MissingPiece } from "@/lib/studio/stage-fill";
 import { clipToWalls, crossesWalls, wallAt, wallPolylines } from "@/lib/studio/wall-clip";
 import { AreaSideGrips } from "./area-side-grips";
+import { penBackName, usePenCorners } from "./pen-back";
 import { AREA_MAX_WORDS, areaShapeProblem, penShape } from "@/lib/studio/flower-area-shape";
 import { AREA_MAX_POINTS, AREA_MIN_WORDS } from "@/lib/design-document/flower-area";
 import { boundsOf, deckBox, snapDeck } from "@/lib/studio/deck-move";
@@ -1182,11 +1183,11 @@ export function CanvasStage({
       // and one too small is not. Here alone, once: it is too slow to ask as the pointer moves.
       const refused = drawWhat === "area" ? areaShapeProblem(penShape(clean, smooth), walls) : areaRefusal(clean, walls);
       if (refused === "small") {
-        onAreaRefused?.(`${AREA_TOO_SMALL} Backspace מחזיר את הפינה האחרונה`);
+        onAreaRefused?.(`${AREA_TOO_SMALL} ${penBackName()} מחזיר את הפינה האחרונה`);
         return;
       }
       if (refused === "big") {
-        onAreaRefused?.(`${AREA_TOO_BIG} Backspace מחזיר את הפינה האחרונה`);
+        onAreaRefused?.(`${AREA_TOO_BIG} ${penBackName()} מחזיר את הפינה האחרונה`);
         return;
       }
       if (refused === "crossed") {
@@ -1197,7 +1198,7 @@ export function CanvasStage({
       // side is never clipped, nor a wall meeting the first side from the stage's side — the drawing
       // did not yet know which side that was.
       if (refused === "wall") {
-        onAreaRefused?.(`${AREA_WORDS[drawWhat].the} עובר${AREA_WORDS[drawWhat].she} דרך קיר - Backspace מחזיר את הפינה האחרונה, והקיר נשאר מחוץ ${AREA_WORDS[drawWhat].around}`);
+        onAreaRefused?.(`${AREA_WORDS[drawWhat].the} עובר${AREA_WORDS[drawWhat].she} דרך קיר - ${penBackName()} מחזיר את הפינה האחרונה, והקיר נשאר מחוץ ${AREA_WORDS[drawWhat].around}`);
         return;
       }
       areaCtx.current?.endSnap();
@@ -1225,6 +1226,22 @@ export function CanvasStage({
     setAreaStart(null);
     setCloseFlip(false);
   }
+  /** The last corner taken back. The first one going takes the join it started on with it; any corner going
+   *  takes the flip: the next close shown starts from the short way round again. */
+  const oneCorner = areaPts.length <= 1;
+  const dropCorner = useCallback(() => {
+    if (oneCorner) setAreaStart(null);
+    setCloseFlip(false);
+    setAreaPts((p) => p.slice(0, -1));
+    setRoundDraft(null);
+  }, [oneCorner]);
+  // …by the bar's button: what was typed goes too, and the side still drawn to where the finger last was.
+  const penBack = useCallback(() => {
+    dropCorner();
+    setAreaEntry(EMPTY_ENTRY);
+    setAreaCursor(null);
+  }, [dropCorner]);
+  usePenCorners(drawArea, areaPts.length, penBack);
   /** Where the next corner goes, from the pointer: the first corner snaps to walls and items like
    *  any drag; the first SIDE is held to the room's 45° grid (and along or square to a genuinely
    *  angled wall beside it — firstSideLock), every later one to that grid and along or square to
@@ -1467,12 +1484,7 @@ export function CanvasStage({
         areaCtx.current?.endSnap();
         onCancelArea();
       } else if (act === "removeLast") {
-        // The first corner going takes the join it started on with it; any corner going takes the
-        // flip — the next close shown starts from the short way round again.
-        if (areaPts.length <= 1) setAreaStart(null);
-        setCloseFlip(false);
-        setAreaPts((p) => p.slice(0, -1));
-        setRoundDraft(null);
+        dropCorner();
       } else if (typing) {
         setAreaEntry(typing);
       } else if (e.key === "Enter" && areaShape !== "corners") {
@@ -1506,12 +1518,7 @@ export function CanvasStage({
         // the selection is often what is being drawn on (a level on the selected stage, a rug's
         // outline). Delete is Backspace here, as it always was.
         if (entryOpen(areaEntry)) setAreaEntry(entryKey(areaEntry, "Backspace") ?? EMPTY_ENTRY);
-        else if (areaPts.length) {
-          if (areaPts.length <= 1) setAreaStart(null);
-          setCloseFlip(false);
-          setAreaPts((p) => p.slice(0, -1));
-          setRoundDraft(null);
-        }
+        else if (areaPts.length) dropCorner();
       } else return;
       e.preventDefault();
       e.stopPropagation();
@@ -1520,7 +1527,7 @@ export function CanvasStage({
     return () => window.removeEventListener("keydown", onKey, true);
     // nextCorner and roundStep read areaPts, closeFor areaPts, areaCursor and closeFlip — all in the list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawArea, areaShape, areaPts, areaEntry, areaCursor, closeFlip, finishArea, onCancelArea]);
+  }, [drawArea, areaShape, areaPts, areaEntry, areaCursor, closeFlip, finishArea, onCancelArea, dropCorner]);
 
   /** What the tape can pick up whole — everything on a visible plane that has a place of its own on
    *  the floor, as the outline it is drawn with (./plan-geometry.ts). A drape is on it though it is
@@ -3265,6 +3272,10 @@ export function CanvasStage({
             />
           )}
 
+          {/* Under the box's corners: a finger's catch round a side must not take a corner's press. */}
+          {bendingArea && onOutlinePlacement && (
+            <AreaSideGrips key={bendingArea.id} placement={bendingArea} walls={walls} ctx={ctx} onBend={stable.outlinePlacement} onEnd={() => onEndDrag([{ kind: "placement", id: bendingArea.id }])} onRefused={onAreaRefused} />
+          )}
           {resizing && (
             <ResizeHandles
               centre={resizing.centre}
@@ -3282,9 +3293,6 @@ export function CanvasStage({
               // Named, so the host settles what the resize did (a stage's edge items, QA EI-7).
               onEnd={() => onEndDrag([resizing.ref])}
             />
-          )}
-          {bendingArea && onOutlinePlacement && (
-            <AreaSideGrips key={bendingArea.id} placement={bendingArea} walls={walls} ctx={ctx} onBend={stable.outlinePlacement} onEnd={() => onEndDrag([{ kind: "placement", id: bendingArea.id }])} onRefused={onAreaRefused} />
           )}
 
           {/* THE CEILING LAYER, one <g> for the whole of it — drapes and the overhead pass share it
