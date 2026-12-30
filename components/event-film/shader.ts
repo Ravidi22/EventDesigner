@@ -20,7 +20,7 @@ uniform vec2 view;      // the canvas, device pixels
 uniform vec4 rect;      // where this layer's picture stands: x, y, w, h
 uniform float unit;     // device pixels to one drawing unit
 uniform int kind;
-uniform float day, over, drawAt, clothAt, lightAt, clock, zoom, clothPace;
+uniform float day, over, drawAt, clothAt, lightAt, clock, zoom, clothPace, push;
 uniform vec2 eye;
 out vec4 result;
 
@@ -52,7 +52,11 @@ vec3 sparkle(vec2 uv, float light){
 vec3 unlit(vec3 p){ return mix(vec3(grey(p)), p, .88) * (day > .5 ? vec3(.80, .755, .72) : vec3(.66, .67, .74)); }
 
 vec4 room(vec2 px, vec2 v){
-  vec2 uv = ((px - rect.xy) / rect.zw - eye) / zoom + eye;
+  // push walks into the photograph: what stands at its edges and at our feet is near and passes quickly, what
+  // is about the eye is far and hardly grows. Solved backwards, for the point that lands under this pixel.
+  vec2 seen = ((px - rect.xy) / rect.zw - eye) / zoom, s = seen;
+  if (push > 0.) for (int i = 0; i < 4; i++) s = seen * (1. - push * mix(.25, 1., ss(0., .62, length(s))));
+  vec2 uv = s + eye;
   vec3 bare = ground(v);
   if (outside(uv)) return over > .5 ? vec4(0.) : vec4(bare, 1.);
   vec3 when = texture(map, uv).rgb * SPAN;

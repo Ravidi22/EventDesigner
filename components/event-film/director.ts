@@ -7,7 +7,8 @@ import type { Level, Opening } from "@/lib/event-film/rotation";
 import { createStage, type Drawn, type Loaded, type Stage, type Urls } from "./stage";
 import type { FilmEvent, Plate, Sizes } from "./events/types";
 
-export type SceneName = "hall" | "table" | "chandelier";
+/** `dive`: the chandelier is made, and then the camera goes in under it, to the hall it hangs in. */
+export type SceneName = "hall" | "table" | "chandelier" | "dive";
 /** `over`: arriving on top of the picture before it. `still`: finished, for a person who asked for less motion. */
 type Way = Opening | "over" | "still";
 
@@ -95,6 +96,66 @@ function chandelier(piece: Loaded, plan: Loaded, way: Way): Part {
   };
 }
 
+const DIVE = 5; // seconds from the chandelier to the hall
+const WALK = 0.24; // how far into the hall it ends (shader.ts, `push`)
+const STAIRS = [0.372, 0.52] as const; // the point of the hall that is walked towards
+
+const ease = (t: number) => {
+  const x = Math.min(1, Math.max(0, t));
+  return x * x * x * (x * (x * 6 - 15) + 10);
+};
+
+/** The hall from where the dive ends. */
+function inside(hall: Loaded, way: Way): Part {
+  const part = room(hall, way);
+  return { ...part, layers: (view, age) => part.layers(view, age).map((layer) => ({ ...layer, eye: STAIRS, zoom: 1, push: WALK })) };
+}
+
+/** One movement: the camera sinks a little and goes forward, so the chandelier passes overhead and out of the
+ *  picture while the hall's cloth arrives behind it. Nothing fades. `hall` answers null until its pictures are
+ *  here: the chandelier simply hangs there until they are, and for good if they never come. */
+function dive(piece: Loaded, plan: Loaded, hall: () => Loaded | null): Part {
+  const made = chandelier(piece, plan, "film");
+  let from = Infinity;
+  return {
+    get takes() {
+      return from < Infinity ? from + DIVE : made.takes;
+    },
+    covers: made.covers,
+    layers: (view, age) => {
+      const room = hall();
+      if (room && from === Infinity) from = Math.max(made.takes, age);
+      const since = age - from;
+      if (!room || since <= 0) return made.layers(view, age);
+      const rect = cover(view, HALL);
+      const eye = [rect[0] + rect[2] * STAIRS[0], rect[1] + rect[3] * STAIRS[1]] as const;
+      const gone = ease(since / DIVE);
+      const arriving: Drawn = {
+        kind: "room",
+        textures: room,
+        rect,
+        eye: STAIRS,
+        push: WALK * gone,
+        over: since < DIVE,
+        draw: DONE,
+        cloth: since < DIVE ? since * 2.3 : DONE,
+        light: since - 1.5,
+      };
+      if (since >= DIVE) return [arriving];
+      const [floor, hanging] = made.layers(view, age);
+      const near = 1 / (1 - 0.86 * gone);
+      const [x, y, w, h] = hanging.rect;
+      const sink = (y + h - eye[1] + view.h * 0.22) * Math.min(1, gone * 2.2);
+      const far = 1 + gone * 1.4;
+      return [
+        { ...floor, unit: (floor.unit ?? 1) * far, rect: [eye[0] + (floor.rect[0] - eye[0]) * far, eye[1] * (1 - far), 0, 0] },
+        arriving,
+        { ...hanging, unit: (hanging.unit ?? 1) * near, rect: [eye[0] + (x - eye[0]) * near, eye[1] + (y - eye[1] - sink) * near, w * near, h * near] },
+      ];
+    },
+  };
+}
+
 export interface Director {
   /** True once it is playing; false when something newer was asked for first, or it could not. */
   scene(event: FilmEvent, name: SceneName, opening: Opening): Promise<boolean>;
@@ -116,7 +177,25 @@ export function createDirector(
 
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
   const pick = (sizes: Sizes) => sizes[canvas.clientWidth * window.devicePixelRatio > 1300 ? 0 : 1].src;
-  const plate = (p: Plate, photo: Sizes = p.photo): Urls => ({ photo: pick(photo), ink: pick(p.ink), map: p.map.src, bloom: p.bloom.src, spark: p.spark.src });
+  const isDay = () => document.documentElement.dataset.theme !== "dark";
+  // What the lights turning changes: a picture with a night of its own is swapped for it, in place.
+  const twofold = new Map<Loaded, () => string>();
+  const dress = async (textures: Loaded, photo: () => string) => {
+    for (let url = ""; url !== photo(); ) {
+      url = photo();
+      textures.photo = (await stage.load({ photo: url })).photo;
+    }
+  };
+  const hang = async (p: Plate, look: Pick<Plate, "photo" | "night"> = p): Promise<Loaded> => {
+    const photo = () => pick((!isDay() && look.night) || look.photo);
+    const urls: Urls = { photo: photo(), ink: pick(p.ink), map: p.map.src, bloom: p.bloom.src, spark: p.spark.src };
+    const textures = await stage.load(urls);
+    if (look.night) {
+      if (photo() !== urls.photo) await dress(textures, photo);
+      twofold.set(textures, photo);
+    }
+    return textures;
+  };
 
   let acts: Act[] = [];
   let asked = "";
@@ -148,7 +227,7 @@ export function createDirector(
     // 3.2 million pixels is a full laptop screen at 1.5: past it nobody sees the difference, and the card's
     // own typing would.
     const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(3.2e6 / (view.w * view.h))) * scale;
-    stage.draw(acts.flatMap((act) => act.layers(view, act.age)), { day: document.documentElement.dataset.theme !== "dark", clock, ratio });
+    stage.draw(acts.flatMap((act) => act.layers(view, act.age)), { day: isDay(), clock, ratio });
   };
 
   const tick = (now: number) => {
@@ -196,7 +275,11 @@ export function createDirector(
 
   const sizes = new ResizeObserver(repaint);
   sizes.observe(canvas);
-  const theme = new MutationObserver(repaint);
+  const theme = new MutationObserver(() => {
+    repaint();
+    // A picture that does not come leaves the other theme's up.
+    for (const [textures, photo] of twofold) dress(textures, photo).then(repaint, () => undefined);
+  });
   theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   const seen = new IntersectionObserver(([entry]) => {
     onScreen = entry.isIntersecting;
@@ -234,7 +317,7 @@ export function createDirector(
   const play = (key: string, part: Part) => {
     // Two pictures at most: pressed quickly through the choices, the one half-way in is let go.
     if (acts.length > 1) acts = acts.slice(-1);
-    acts.push({ key, age: 0, ...part });
+    acts.push(Object.assign(part, { key, age: 0 })); // not a copy: a dive's length is known only once it begins
     canvas.style.opacity = "1"; // it was let in with its first picture (./film-canvas.tsx)
     rested = 0;
     if (!frame) last = 0;
@@ -259,16 +342,34 @@ export function createDirector(
 
   const scenery = {
     hall: async (event: FilmEvent, way: () => Way) => {
-      const hall = await stage.load(plate(event.hall));
+      const hall = await hang(event.hall);
       return () => room(hall, way(), HALL);
     },
     table: async (event: FilmEvent, way: () => Way) => {
-      const table = await stage.load(plate(event.table));
+      const table = await hang(event.table);
       return () => room(table, way(), TABLE);
     },
     chandelier: async (event: FilmEvent, way: () => Way) => {
-      const [piece, plan] = await Promise.all([stage.load(plate(event.chandelier)), stage.load({ ink: pick(event.plan.ink), map: event.plan.map.src })]);
+      const [piece, plan] = await Promise.all([hang(event.chandelier), stage.load({ ink: pick(event.plan.ink), map: event.plan.map.src })]);
       return () => chandelier(piece, plan, way());
+    },
+    dive: async (event: FilmEvent, way: () => Way) => {
+      const room = hang(event.hall);
+      // Only a first visit is walked in; every other finds the hall it leads to.
+      if (way() !== "film") {
+        const hall = await room;
+        return () => inside(hall, way());
+      }
+      let hall: Loaded | null = null;
+      room.then(
+        (loaded) => {
+          hall = loaded;
+          wake(); // the chandelier may have come to rest while this was on its way
+        },
+        () => undefined,
+      );
+      const [piece, plan] = await Promise.all([hang(event.chandelier), stage.load({ ink: pick(event.plan.ink), map: event.plan.map.src })]);
+      return () => dive(piece, plan, () => hall);
     },
   } satisfies Record<SceneName, unknown>;
 
@@ -292,8 +393,8 @@ export function createDirector(
     level: (event, from, to, fresh) =>
       next(`${event.id}/level-${to}`, async (stale) => {
         const [hall, draped] = await Promise.all([
-          stage.load(plate(event.hall)),
-          from === 1 || to === 1 ? stage.load(plate(event.hall, event.draped)) : null,
+          hang(event.hall),
+          from === 1 || to === 1 ? hang(event.hall, event.draped) : null,
         ]);
         if (stale()) return false;
         // Off the bare drawing the cloth comes as it does at the front door, dyed into the paper; over a room
