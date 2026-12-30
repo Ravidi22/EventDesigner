@@ -3890,9 +3890,9 @@ export function StudioScreen({
   /** `clip`: the stair / banquette copied off a stage (Ctrl+C on it), placed by this click instead of
    *  a fresh one of `edgeKind` (lib/design-document/edge-copy.ts pasteEdgeAt). */
   const [stageTool, setStageTool] = useState<{ kind: "level" | "stair"; stageId: string; edgeKind?: EdgeKindId; clip?: EdgeClip } | null>(null);
-  // Placing a flight ends the moment the stage it was for stops being the selection — adjusted
-  // during render, like the area tool's reset, rather than in an effect a frame later.
-  if (stageTool?.kind === "stair" && soleStage?.id !== stageTool.stageId) setStageTool(null);
+  // Either ends the moment the stage it was for stops being the selection (the bar's ✕ is a finger's
+  // Escape) — adjusted during render, like the area tool's reset, rather than in an effect a frame later.
+  if (stageTool && soleStage?.id !== stageTool.stageId) setStageTool(null);
   // THE RUG PEN (EVE-127): the rug whose FREE shape is being drawn with the area pen — the stage
   // fill's corners, held to the room's 45° and whole 10cm, the walls kept out. Null when none. The
   // drawn outline replaces the rug's shape in one undo entry; Escape leaves the rug as it was.
@@ -7458,8 +7458,8 @@ export function StudioScreen({
                     ? "לחצו על הבמה להוספת פינות המפלס · לחיצה על הפינה הראשונה סוגרת אותו"
                     : "סמנו את פינות המפלס על הבמה · הקלדת מספר ו־Enter קובעת אורך בס״מ · לחיצה כפולה או Enter לסגירה · Esc ליציאה"
                   : stageTool.clip
-                    ? `הדבקת ${edgeClipLabel(stageTool.clip)}: לחצו על צד של הבמה או של מפלס · Esc ליציאה`
-                    : `לחצו על צד של הבמה או של מפלס - שם ${stageTool.edgeKind === "bench" ? "יעמוד הבנקט" : stageTool.edgeKind === "barrier" ? "יעמוד המחסום" : "יעמדו המדרגות"} · לחיצה על קטע פתוח ממלאת את כולו · Esc ליציאה`}
+                    ? `הדבקת ${edgeClipLabel(stageTool.clip)}: לחצו על צד של הבמה או של מפלס${touch ? "" : " · Esc ליציאה"}`
+                    : `לחצו על צד של הבמה או של מפלס - שם ${stageTool.edgeKind === "bench" ? "יעמוד הבנקט" : stageTool.edgeKind === "barrier" ? "יעמוד המחסום" : "יעמדו המדרגות"} · לחיצה על קטע פתוח ממלאת את כולו${touch ? "" : " · Esc ליציאה"}`}
               </HintPill>
             )}
             {/* A קאנט picked on a table: its sides are lines on the plan (KantSideHandles). */}
@@ -7777,7 +7777,7 @@ export function StudioScreen({
         {/* A phone's: the two panels as sheets, put away when something is taken up to draw or place. */}
         <SheetDock
           tabs={studioSheets(selected.length > 0)}
-          tool={armedId ?? (areaTool ? `area ${areaTool.productId ?? ""}` : null) ?? clothDraw?.id ?? rodTool?.id ?? rodDraw ?? rugDraw ?? placing?.id ?? stageTool?.kind ?? (stageFill?.phase === "draw" ? "fill" : null)}
+          tool={armedId ?? (areaTool ? `area ${areaTool.productId ?? ""}` : null) ?? clothDraw?.id ?? rodTool?.id ?? rodDraw ?? rugDraw ?? placing?.id ?? (stageTool ? `${stageTool.kind} ${stageTool.edgeKind ?? ""}` : null) ?? (stageFill?.phase === "draw" ? "fill" : null)}
         />
       </div>
       {applyDialog && applyNow && (

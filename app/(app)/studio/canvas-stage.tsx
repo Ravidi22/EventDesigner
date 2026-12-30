@@ -46,7 +46,7 @@ import type { EdgeCurve, Point } from "@/lib/studio/hall";
 import type { EventPlan } from "@/lib/events/plan";
 import { zoneBounds } from "@/lib/venues/zone";
 import { isDark, resolveStyle } from "@/lib/element-style";
-import { focusArrivedByPointer, isAdditiveClick, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
+import { isAdditiveClick, isTypingTarget, keyIsDialogs, pointerFocusAt } from "@/lib/keyboard";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
 import { KantSideHandles } from "./kant-side-handles";
 import { KANT_CATEGORY } from "@/lib/catalog/kant";
@@ -1461,17 +1461,27 @@ export function CanvasStage({
   useEffect(() => {
     if (!drawArea) return;
     tabbedTo.current = null;
+    let pressedSinceKey = false;
     const onFocus = (e: FocusEvent) => {
-      tabbedTo.current = e.target instanceof Element && !focusArrivedByPointer(e.target) ? e.target : null;
+      tabbedTo.current = pointerFocusAt(e.target, pressedSinceKey) ? null : e.target;
     };
     const onPress = () => {
+      pressedSinceKey = true;
       tabbedTo.current = null;
     };
-    window.addEventListener("focusin", onFocus);
+    // Back from another window the focus may come by a key the page never saw (PlanCanvas does the same).
+    const onKeyOrBlur = () => {
+      pressedSinceKey = false;
+    };
+    window.addEventListener("focusin", onFocus, true);
     window.addEventListener("pointerdown", onPress, true);
+    window.addEventListener("keydown", onKeyOrBlur, true);
+    window.addEventListener("blur", onKeyOrBlur);
     return () => {
-      window.removeEventListener("focusin", onFocus);
+      window.removeEventListener("focusin", onFocus, true);
       window.removeEventListener("pointerdown", onPress, true);
+      window.removeEventListener("keydown", onKeyOrBlur, true);
+      window.removeEventListener("blur", onKeyOrBlur);
     };
   }, [drawArea]);
   // Taken in the CAPTURE phase and stopped there: the studio's own window listener would otherwise
