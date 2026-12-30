@@ -24,7 +24,9 @@ import { readAllProducts } from "./catalog-read";
 import { inCatalog } from "./catalog-scope";
 import { countsReader, withSeated } from "@/lib/seating/units";
 import type { SeatedCounts } from "@/lib/seating/view";
-import { designView, packingView } from "./event-view";
+import { takesVessel, vesselOf } from "@/lib/catalog/vessel";
+import { designView, fixtureViews, packingView } from "./event-view";
+import { placesOnTables } from "./design-places";
 
 export interface EventScope {
   event: EventSummary;
@@ -58,24 +60,32 @@ export function designOf(s: EventScope, counts: SeatedCounts | null = null) {
     () => {
       const fallback = defaultChair();
       const at = counts && counts.parties > 0 ? countsReader()(s.doc, seatLookups.benchOf, counts.byRef) : null;
-      return designView(at ? withSeated(s.doc, at.byUnit, at.units) : s.doc, s.plan, {
+      const view = designView(at ? withSeated(s.doc, at.byUnit, at.units) : s.doc, s.plan, {
         label: (id) => resolve(id)?.label,
         category: (id) => resolve(id)?.category,
         chairOf: (t) => chairOf(t, fallback),
         measures: (p) => ownMeasuresShown(p, resolve(p.variantId)?.product),
         product: (id) => resolve(id)?.product,
+        places: placesOnTables(s.doc),
+        vaseOf: (p) => {
+          const vase = takesVessel(resolve(p.variantId)?.product) ? vesselOf(p, (v) => resolve(v)?.product) : undefined;
+          return vase ? resolve(vase)?.label : undefined;
+        },
       });
+      const composites = (s.doc.composites ?? []).map((c) => ({ id: c.id, name: resolve(c.productId)?.label ?? "פריט מורכב" }));
+      const venueFixtures = fixtureViews(s.doc, s.plan);
+      return { ...view, ...(composites.length ? { composites } : {}), ...(venueFixtures.length ? { venueFixtures } : {}) };
     },
     s.event.shades,
   );
 }
 
-export function packingOf(s: EventScope) {
+export function packingOf(s: EventScope, extra: Readonly<Record<string, number>> = {}) {
   return inCatalog(
     s.products,
     () => {
       const fallback = defaultChair();
-      return packingView(packingList(s.doc, itemLookup, measureContext(s.plan.structure, s.doc), (t) => chairOf(t, fallback)));
+      return packingView(packingList(s.doc, itemLookup, measureContext(s.plan.structure, s.doc), (t) => chairOf(t, fallback)), extra);
     },
     s.event.shades,
   );

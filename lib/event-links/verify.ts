@@ -31,7 +31,7 @@ import { fetchBookings, saveBooking } from "@/lib/hosting/actions";
 import { emptyHosting } from "@/lib/hosting/types";
 import { fetchMenu, saveDish, saveMenuPackage } from "@/lib/menus/actions";
 import { acceptLinkInvite, fetchDesignerSketch, fetchHostingForEvent, fetchStudioLinks, inviteDesigner, unlinkFromVenue } from "./actions";
-import { fetchEvent } from "@/lib/events/actions";
+import { confirmEvent, fetchEvent, reopenEvent } from "@/lib/events/actions";
 import { saveDocument } from "@/lib/studio/actions";
 import type { EventSummary } from "@/lib/events/types";
 import type { Zone } from "@/lib/venues/zone";
@@ -139,6 +139,11 @@ async function main() {
     const saved = await saveBooking(event, hosting);
     const b = saved.find((x) => x.event.id === bookingId);
     check("a booking saves its event and its hosting together", b?.hosting.vendorMeals === 12 && b.hosting.runOfShow.length === 1 && b.event.zoneIds.length === 2);
+
+    // A venue sells a package and never issues a quote: its client's yes needs none (lib/events confirmEvent).
+    const closed = await confirmEvent(bookingId);
+    check("a venue confirms a booking with no quote sent", !closed.error && !!closed.event.confirmedAt, closed.error);
+    await reopenEvent(bookingId);
 
     // ── the link ──
     const invited = await inviteDesigner(bookingId, designerEmail);

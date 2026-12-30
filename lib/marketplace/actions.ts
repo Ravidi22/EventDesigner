@@ -21,6 +21,8 @@
 // (addToCatalog and acceptSourcePrice start with catalogActor and throw). /marketplace sends crew home.
 import { notClosed } from "@/lib/account/closure";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { auditAiWrite } from "@/lib/ai-connections/audit";
+import { auditText } from "@/lib/audit/render";
 import { db } from "@/lib/db";
 import { currentActor } from "@/lib/db/org";
 import { catalogActor } from "@/lib/team/role-guard";
@@ -281,6 +283,7 @@ export async function addToCatalog(sourceProductId: string): Promise<{ productId
     await tx.insert(products).values({ ...toProductRow(withAreaMix(copy), organizationId), syncedAt: new Date() });
     const rows = toVariantRows(copy, organizationId);
     if (rows.length) await tx.insert(productVariants).values(rows);
+    await auditAiWrite(tx, organizationId, { action: "ai.products_created", target: { kind: "product", id: copy.id }, what: `״${auditText(copy.name)}״ נוסף לקטלוג מהמרקטפלייס`, details: { productIds: [copy.id], sourceProductId: source.id } });
   });
   revalidateCatalog();
   return { productId: copy.id };

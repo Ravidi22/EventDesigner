@@ -7,6 +7,7 @@ import { confirmEvent } from "@/lib/events/actions";
 import type { EventSummary } from "@/lib/events/types";
 import { formatEventDate } from "@/lib/events/types";
 import { fetchEventBilling, type EventBilling } from "@/lib/billing/actions";
+import { billingOpen } from "@/lib/billing/billing-open";
 import { kindsFor } from "@/lib/billing/rules";
 import { KIND_LABEL, STATUS_LABEL, documentName, type BillingDocument } from "@/lib/billing/types";
 import { formatPrice } from "@/lib/catalog/format";
@@ -96,15 +97,18 @@ export function EventBillingSection({
   const documents = data?.documents ?? [];
 
   const more: MenuItem[] = [];
-  const canOrder = !!data?.quote || !!orderLines;
+  // Billing not open yet (lib/billing/billing-open.ts): nothing here issues a document. The quote, the
+  // client's yes and any document that already exists stay.
+  const open = billingOpen();
+  const canOrder = open && (!!data?.quote || !!orderLines);
   if (canOrder) more.push({ label: order ? "הזמנה מתוקנת" : "הפקת הזמנה", icon: FileSignature, onSelect: () => setDialog("order") });
-  if (kinds.has("tax_invoice")) more.push({ label: "חשבונית מס לתשלום", icon: ReceiptText, onSelect: () => setDialog("invoice") });
-  more.push({ label: "דרישת תשלום", icon: HandCoins, onSelect: () => setDialog("request") });
+  if (open && kinds.has("tax_invoice")) more.push({ label: "חשבונית מס לתשלום", icon: ReceiptText, onSelect: () => setDialog("invoice") });
+  if (open) more.push({ label: "דרישת תשלום", icon: HandCoins, onSelect: () => setDialog("request") });
 
   return (
     <>
       <DrawerSection
-        title="הצעת מחיר, הזמנה ותשלומים"
+        title={open ? "הצעת מחיר, הזמנה ותשלומים" : "הצעת מחיר ואישור"}
         bare={bare}
         action={
           data && more.length > 0 ? (
@@ -198,15 +202,27 @@ export function EventBillingSection({
                     <FileSignature className="h-4 w-4" strokeWidth={2} />
                     הלקוח אישר - הפקת הזמנה
                   </Button>
-                ) : (
+                ) : open ? (
                   <p className="text-xs text-muted">הזמנה מופקת על הצעת מחיר שנשלחה.</p>
+                ) : (
+                  // A venue's yes has its own button, in its drawer's status card.
+                  !orderLines &&
+                  !confirmedAt &&
+                  event.quoteSentAt && (
+                    <Button variant="outline" className="w-full" onClick={() => void verbalYes()} disabled={busy}>
+                      <BadgeCheck className="h-4 w-4" strokeWidth={2} />
+                      הלקוח אישר
+                    </Button>
+                  )
                 )}
                 {confirmedAt ? (
                   <p className="nums flex items-center gap-2 text-xs text-success-ink">
                     <BadgeCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                    אושר בעל-פה {formatEventDate(toISODate(new Date(confirmedAt)))} - ללא הזמנה כתובה
+                    {open ? "אושר בעל-פה" : "הלקוח אישר"} {formatEventDate(toISODate(new Date(confirmedAt)))}
+                    {open && " - ללא הזמנה כתובה"}
                   </p>
                 ) : (
+                  open &&
                   event.quoteSentAt && (
                     <button type="button" onClick={() => void verbalYes()} disabled={busy} className="text-xs text-muted underline-offset-2 hover:text-ink hover:underline">
                       אישור בעל-פה בלי מסמך
@@ -217,29 +233,33 @@ export function EventBillingSection({
             )}
 
             {/* Money in. */}
-            <div className="flex items-center justify-between gap-2">
-              <Button variant="outline" size="sm" onClick={() => setDialog("payment")} disabled={!order && !canOrder && documents.length === 0}>
-                <HandCoins className="h-4 w-4" strokeWidth={2} />
-                התקבל תשלום
-              </Button>
-              {ledger && (ledger.paid > 0 || order) && (
-                <span className="nums text-sm">
-                  {ledger.balance !== undefined && ledger.balance > 0.005 ? (
-                    <>
-                      <span className="text-muted">יתרה </span>
-                      <span className="font-semibold text-ink">{formatPrice(ledger.balance)}</span>
-                    </>
-                  ) : ledger.balance !== undefined ? (
-                    <span className="font-semibold text-success-ink">שולם במלואו</span>
-                  ) : (
-                    <>
-                      <span className="text-muted">התקבלו </span>
-                      <span className="font-semibold text-ink">{formatPrice(ledger.paid)}</span>
-                    </>
-                  )}
-                </span>
-              )}
-            </div>
+            {(open || order || (ledger && ledger.paid > 0)) && (
+              <div className="flex items-center justify-between gap-2">
+                {open && (
+                  <Button variant="outline" size="sm" onClick={() => setDialog("payment")} disabled={!order && !canOrder && documents.length === 0}>
+                    <HandCoins className="h-4 w-4" strokeWidth={2} />
+                    התקבל תשלום
+                  </Button>
+                )}
+                {ledger && (ledger.paid > 0 || order) && (
+                  <span className="nums text-sm">
+                    {ledger.balance !== undefined && ledger.balance > 0.005 ? (
+                      <>
+                        <span className="text-muted">יתרה </span>
+                        <span className="font-semibold text-ink">{formatPrice(ledger.balance)}</span>
+                      </>
+                    ) : ledger.balance !== undefined ? (
+                      <span className="font-semibold text-success-ink">שולם במלואו</span>
+                    ) : (
+                      <>
+                        <span className="text-muted">התקבלו </span>
+                        <span className="font-semibold text-ink">{formatPrice(ledger.paid)}</span>
+                      </>
+                    )}
+                  </span>
+                )}
+              </div>
+            )}
 
             {/* The documents, oldest first — the event's paper trail. */}
             {documents.length > 0 && (

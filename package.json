@@ -445,6 +445,8 @@
     "check:auth-routes": "tsx lib/auth/public-routes.check.ts",
     "check:ai-connections": "tsx lib/ai-connections/rules.check.ts",
     "check:mcp-tools": "tsx lib/mcp/tools.check.ts",
+    "check:mcp-drawing": "tsx lib/mcp/drawing-tools.check.ts",
+    "check:mcp-work": "tsx lib/mcp/work.check.ts",
     "check:mcp-coverage": "tsx lib/mcp/coverage.check.ts",
     "check:remote-image": "tsx lib/files/remote-image.check.ts",
     "check:two-factor": "tsx lib/auth/two-factor.check.ts",

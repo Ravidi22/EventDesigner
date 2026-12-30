@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Info } from "lucide-react";
 import type { BusinessSettings } from "@/lib/settings/types";
 import { fetchCounters, setCounterStart, type SeriesCounter } from "@/lib/billing/actions";
 import { KIND_LABEL, VAT_STATUSES, VAT_STATUS_LABEL, type VatStatus } from "@/lib/billing/types";
 import type { LegalEntity } from "@/lib/billing/entities";
+import { BILLING_CLOSED, billingOpen } from "@/lib/billing/billing-open";
 import { kindsFor } from "@/lib/billing/rules";
 import { Segmented } from "@/components/segmented";
 import { TextField } from "@/components/text-field";
@@ -100,6 +102,8 @@ function BillingPanels({
     onLists({ entities: next });
   };
   const [error, setError] = useState<string | null>(null);
+  // Closed (lib/billing/billing-open.ts): what is left is what the QUOTE reads - the VAT and the entities.
+  const open = billingOpen();
 
   // One group of series per issuer, each showing the kinds THAT issuer may issue (a פטור entity has
   // no invoice series). An entity just added has no counters until they are read again.
@@ -117,95 +121,111 @@ function BillingPanels({
     <div className="min-w-0 flex-1 space-y-4">
       <Panel
         title="חיוב ומספור"
-        hint="מעמד העסק מול מע״מ קובע אילו מסמכים אפשר להפיק. הכותרת וע.מ/ח.פ נלקחים מפרטי העסק."
+        hint={open ? "מעמד העסק מול מע״מ קובע אילו מסמכים אפשר להפיק. הכותרת וע.מ/ח.פ נלקחים מפרטי העסק." : `המע״מ שלפיו מחושבת הצעת המחיר. ${BILLING_CLOSED}`}
         action={owner ? <SavedFlag shown={saved} /> : <ViewOnlyFlag />}
       >
         <OwnerFields owner={owner}>
           <div className="grid max-w-3xl grid-cols-2 gap-x-4 gap-y-5">
             <div className="col-span-2">
               <Segmented<VatStatus> label="מעמד מול מע״מ" value={s.vatStatus} options={STATUSES} onChange={(vatStatus) => patch({ vatStatus })} />
-              <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft">
-                {s.vatStatus === "exempt"
-                  ? "עוסק פטור אינו גובה מע״מ ואינו מפיק חשבונית מס - על כל תשלום מופקת קבלה."
-                  : "על כל תשלום מופקת חשבונית מס / קבלה; ללקוח עסקי שמשלם בתנאי אשראי - חשבונית מס ואחריה קבלה."}
-              </p>
+              {open && (
+                <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft">
+                  {s.vatStatus === "exempt"
+                    ? "עוסק פטור אינו גובה מע״מ ואינו מפיק חשבונית מס - על כל תשלום מופקת קבלה."
+                    : "על כל תשלום מופקת חשבונית מס / קבלה; ללקוח עסקי שמשלם בתנאי אשראי - חשבונית מס ואחריה קבלה."}
+                </p>
+              )}
             </div>
             {/* Moved here from פרטי העסק (the "Settings" board): the rate a document computes by sits
                 beside the standing that says whether it charges VAT at all. */}
             <NumberField label="שיעור מע״מ (%)" min={0} max={50} decimals={0} value={Math.round(s.vatRate * 100)} onChange={(v) => patch({ vatRate: v / 100 })} />
             <TextField label="מטבע" value={s.currency} onChange={() => {}} readOnly className="bg-bg text-muted" />
-            <TextField
-              label="פרטי חשבון בנק"
-              multiline
-              rows={2}
-              value={s.bankDetails}
-              onChange={(v) => patch({ bankDetails: v })}
-              placeholder="בנק · סניף · מספר חשבון · שם המוטב"
-              wrapperClassName="col-span-2"
-            />
+            {open && (
+              <TextField
+                label="פרטי חשבון בנק"
+                multiline
+                rows={2}
+                value={s.bankDetails}
+                onChange={(v) => patch({ bankDetails: v })}
+                placeholder="בנק · סניף · מספר חשבון · שם המוטב"
+                wrapperClassName="col-span-2"
+              />
+            )}
           </div>
-          <p className="mt-2 max-w-3xl text-[13px] leading-relaxed text-ink-soft">מודפס על דרישת תשלום, כדי שהלקוח יוכל להעביר. לא מופיע על חשבונית או קבלה.</p>
+          {open && (
+            <p className="mt-2 max-w-3xl text-[13px] leading-relaxed text-ink-soft">מודפס על דרישת תשלום, כדי שהלקוח יוכל להעביר. לא מופיע על חשבונית או קבלה.</p>
+          )}
         </OwnerFields>
+        {/* The sidebar has no row while billing is closed, so the books of a business that issued before are reached from here. */}
+        {!open && (
+          <Link href="/billing" className="mt-4 inline-block text-[13px] font-semibold text-accent hover:text-accent-hover">
+            למסמכים שכבר הופקו ←
+          </Link>
+        )}
       </Panel>
 
       <EntitiesPanels entities={entities} onEntities={onEntities} owner={owner} />
 
-      <Panel
-        title="מספור המסמכים"
-        hint={`לכל סוג מסמך סדרה משלו, רצופה וללא דילוגים. אפשר לקבוע מאיפה היא מתחילה רק כל עוד לא הופק בה מסמך - סטודיו שעבר מתוכנה אחרת ממשיך את המספור שלו.${owner ? "" : " את נקודת ההתחלה קובעים בעלי העסק."}`}
-      >
-        <div className="max-w-3xl space-y-4">
-          {issuers.map((issuer) => {
-            const allowed = new Set(kindsFor(issuer.status));
-            const rows = counters.filter((c) => c.entityId === issuer.id && allowed.has(c.kind));
-            if (!rows.length) return null;
-            return (
-              <div key={issuer.id ?? "own"}>
-                {issuers.length > 1 && <p className="mb-1 text-xs font-semibold text-muted">{issuer.name}</p>}
-                {rows.map((c) => (
-                  <CounterRow
-                    key={c.series}
-                    counter={c}
-                    // Every series' books start where the OWNER says (setCounterStart refuses anyone else).
-                    readOnly={!owner}
-                    onSave={async (next) => {
-                      setError(null);
-                      const out = await setCounterStart(c.series, next);
-                      if ("error" in out) setError(out.error);
-                      else setCounters(out);
-                    }}
-                  />
-                ))}
-              </div>
-            );
-          })}
-          {error && (
-            <p role="status" className="mt-3 text-xs font-medium text-alert-ink">
-              {error}
-            </p>
-          )}
-        </div>
-      </Panel>
+      {open && (
+        <Panel
+          title="מספור המסמכים"
+          hint={`לכל סוג מסמך סדרה משלו, רצופה וללא דילוגים. אפשר לקבוע מאיפה היא מתחילה רק כל עוד לא הופק בה מסמך - סטודיו שעבר מתוכנה אחרת ממשיך את המספור שלו.${owner ? "" : " את נקודת ההתחלה קובעים בעלי העסק."}`}
+        >
+          <div className="max-w-3xl space-y-4">
+            {issuers.map((issuer) => {
+              const allowed = new Set(kindsFor(issuer.status));
+              const rows = counters.filter((c) => c.entityId === issuer.id && allowed.has(c.kind));
+              if (!rows.length) return null;
+              return (
+                <div key={issuer.id ?? "own"}>
+                  {issuers.length > 1 && <p className="mb-1 text-xs font-semibold text-muted">{issuer.name}</p>}
+                  {rows.map((c) => (
+                    <CounterRow
+                      key={c.series}
+                      counter={c}
+                      // Every series' books start where the OWNER says (setCounterStart refuses anyone else).
+                      readOnly={!owner}
+                      onSave={async (next) => {
+                        setError(null);
+                        const out = await setCounterStart(c.series, next);
+                        if ("error" in out) setError(out.error);
+                        else setCounters(out);
+                      }}
+                    />
+                  ))}
+                </div>
+              );
+            })}
+            {error && (
+              <p role="status" className="mt-3 text-xs font-medium text-alert-ink">
+                {error}
+              </p>
+            )}
+          </div>
+        </Panel>
+      )}
 
-      <Panel title="מה החוק מבקש" hint="הכללים שהמסמכים כבר מקיימים, כדי שתדעו למה המסך מתנהג כך.">
-        <div className="max-w-3xl space-y-3">
-          <Note icon={<Info className="h-4 w-4" strokeWidth={1.75} />}>
-            <strong>מסמך שהופק אינו ניתן לעריכה.</strong> טעות מתקנים במסמך חדש: חשבונית זיכוי מול חשבונית, הזמנה מתוקנת מול הזמנה. ביטול במקום אפשרי רק למסמך שהמקור שלו עוד לא הופק ולא נשלח, בתוך החודש שבו הופק.
-          </Note>
-          <Note icon={<Info className="h-4 w-4" strokeWidth={1.75} />}>
-            <strong>מקור והעתק.</strong> חשבונית, קבלה וזיכוי מודפסים פעם אחת כ״מקור״ - זה העותק שנמסר ללקוח. כל הדפסה נוספת היא ״העתק״. קובץ PDF שנשלח בלי חתימה אלקטרונית מאושרת הוא העתק, לא מקור.
-          </Note>
-          <Note icon={<Info className="h-4 w-4" strokeWidth={1.75} />}>
-            <strong>מספר הקצאה.</strong> חשבונית מס מעל 5,000 ₪ לפני מע״מ צריכה מספר הקצאה מרשות המסים (״חשבוניות ישראל״). עד שהחיבור האוטומטי יוקם, מקלידים אותו על המסמך מתוך האזור האישי ברשות.
-          </Note>
-          <Note icon={<Info className="h-4 w-4" strokeWidth={1.75} />}>
-            <strong>מזומן.</strong> עד 6,000 ₪ לעסקה, ומעל 6,000 ₪ - הנמוך מבין 6,000 ₪ ו-10% מסכום העסקה. קבלה על שיק מציינת את מספרו; על כרטיס - את ארבע הספרות האחרונות.
-          </Note>
-          <Note icon={<Info className="h-4 w-4" strokeWidth={1.75} />}>
-            <strong>שמירה.</strong> המסמכים נשמרים שבע שנים ואינם נמחקים לעולם; אירוע שיש לו מסמכים עובר לארכיון ולא נמחק.
-          </Note>
-        </div>
-      </Panel>
+      {open && (
+        <Panel title="מה החוק מבקש" hint="הכללים שהמסמכים כבר מקיימים, כדי שתדעו למה המסך מתנהג כך.">
+          <div className="max-w-3xl space-y-3">
+            <Note icon={<Info className="h-4 w-4" strokeWidth={1.75} />}>
+              <strong>מסמך שהופק אינו ניתן לעריכה.</strong> טעות מתקנים במסמך חדש: חשבונית זיכוי מול חשבונית, הזמנה מתוקנת מול הזמנה. ביטול במקום אפשרי רק למסמך שהמקור שלו עוד לא הופק ולא נשלח, בתוך החודש שבו הופק.
+            </Note>
+            <Note icon={<Info className="h-4 w-4" strokeWidth={1.75} />}>
+              <strong>מקור והעתק.</strong> חשבונית, קבלה וזיכוי מודפסים פעם אחת כ״מקור״ - זה העותק שנמסר ללקוח. כל הדפסה נוספת היא ״העתק״. קובץ PDF שנשלח בלי חתימה אלקטרונית מאושרת הוא העתק, לא מקור.
+            </Note>
+            <Note icon={<Info className="h-4 w-4" strokeWidth={1.75} />}>
+              <strong>מספר הקצאה.</strong> חשבונית מס מעל 5,000 ₪ לפני מע״מ צריכה מספר הקצאה מרשות המסים (״חשבוניות ישראל״). עד שהחיבור האוטומטי יוקם, מקלידים אותו על המסמך מתוך האזור האישי ברשות.
+            </Note>
+            <Note icon={<Info className="h-4 w-4" strokeWidth={1.75} />}>
+              <strong>מזומן.</strong> עד 6,000 ₪ לעסקה, ומעל 6,000 ₪ - הנמוך מבין 6,000 ₪ ו-10% מסכום העסקה. קבלה על שיק מציינת את מספרו; על כרטיס - את ארבע הספרות האחרונות.
+            </Note>
+            <Note icon={<Info className="h-4 w-4" strokeWidth={1.75} />}>
+              <strong>שמירה.</strong> המסמכים נשמרים שבע שנים ואינם נמחקים לעולם; אירוע שיש לו מסמכים עובר לארכיון ולא נמחק.
+            </Note>
+          </div>
+        </Panel>
+      )}
     </div>
   );
 }

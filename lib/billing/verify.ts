@@ -23,6 +23,7 @@
 // used to read `.env.local`, which names a Neon database (PR #110 review). CI's isolation job runs it
 // against the Postgres that job starts on localhost (npm run db:local, EVE-174).
 import { refusal } from "@/lib/db/isolation/env";
+import { BILLING_CLOSED } from "./billing-open";
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { actAsOrgForScript } from "@/lib/db/org";
@@ -113,6 +114,18 @@ async function main() {
     // The series may start anywhere while it is empty.
     const started = await setCounterStart("order", 1000);
     check("a series start can be typed while empty", !isError(started) && started.find((c) => c.series === "order")?.next === 1000);
+
+    // Closed (./billing-open.ts), nothing is issued by any of the four, whoever asks and whatever is sent.
+    process.env.NEXT_PUBLIC_BILLING_OPEN = "";
+    const shut = [
+      await issueOrder(eventId, { customer: { name: "x", address: "" }, lines: [], schedule: [] }),
+      await recordPayment(eventId, { payment: { means: "transfer", amount: 100, date: today } }),
+      await issueInvoice(eventId, { amount: 100 }),
+      await issuePaymentRequest(eventId, { amount: 100, dueDate: today }),
+    ];
+    check("billing closed: the four that issue refuse, saying so", shut.every((o) => isError(o) && o.error === BILLING_CLOSED), JSON.stringify(shut));
+    check("…and no document was made", (await fetchEventBilling(eventId)).documents.length === 0);
+    process.env.NEXT_PUBLIC_BILLING_OPEN = "1";
 
     // No order before a quote.
     const early = await issueOrder(eventId, { customer: { name: "לקוח בדיקה", address: "" }, lines: [], schedule: [] });

@@ -7,6 +7,8 @@
 // starts with currentOrg() and scopes every statement by it, and nothing trusts an id it was
 // handed. The content caps are design_documents' own — see assertContent in ./actions.ts.
 import { and, desc, eq, sql } from "drizzle-orm";
+import { auditAiWrite } from "@/lib/ai-connections/audit";
+import { auditText } from "@/lib/audit/render";
 import { db } from "@/lib/db";
 import { currentOrg } from "@/lib/db/org";
 import { sketchTemplates } from "@/lib/db/schema";
@@ -93,9 +95,13 @@ export async function saveSketchTemplate(input: {
     .from(sketchTemplates)
     .where(eq(sketchTemplates.organizationId, organizationId));
   if (Number(n) >= MAX_SKETCHES) return { error: `אפשר לשמור עד ${MAX_SKETCHES} סקיצות` };
-  await db()
-    .insert(sketchTemplates)
-    .values({ organizationId, name, venueId: isId(input.venueId) ? input.venueId : null, content });
+  await db().transaction(async (tx) => {
+    const [row] = await tx
+      .insert(sketchTemplates)
+      .values({ organizationId, name, venueId: isId(input.venueId) ? input.venueId : null, content })
+      .returning({ id: sketchTemplates.id });
+    await auditAiWrite(tx, organizationId, { action: "ai.sketch_saved", target: { kind: "sketch", id: row.id }, what: `סקיצה נשמרה בשם ״${auditText(name)}״`, details: { sketchId: row.id } });
+  });
   return fetchSketchTemplates();
 }
 

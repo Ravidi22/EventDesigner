@@ -27,6 +27,8 @@ for (const key of [
 ]) {
   delete process.env[key];
 }
+// The runs issue documents, so billing is open for them; db:verify:billing closes it for its own case.
+process.env.NEXT_PUBLIC_BILLING_OPEN = "1";
 process.env.BETTER_AUTH_SECRET ??= "isolation-test-only-not-a-secret-0123456789";
 
 /** Why this database must not be used, or null. `ci` is only for the message: it allows nothing.

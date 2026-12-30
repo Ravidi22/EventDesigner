@@ -12,6 +12,17 @@ export const refused = (value: unknown): CallToolResult => ({ isError: true, con
 export const FAILED = "השמירה נכשלה. נסו שוב בעוד רגע.";
 export const NO_MONEY = "לתפקיד שלך בעסק אין גישה למחירים ולספקים.";
 
+/** A refusal is an answer; anything thrown is logged by its class alone (a message could carry a name)
+ *  and answered in words. */
+export async function attempt<T>(tool: string, work: () => Promise<T | { error: string }>): Promise<T | { error: string }> {
+  try {
+    return await work();
+  } catch (err) {
+    console.error(`[mcp] ${tool} could not save:`, err instanceof Error ? err.name : "error");
+    return { error: FAILED };
+  }
+}
+
 /** The person and app behind one call, and what their role may see. */
 export interface Caller {
   organizationId: string;

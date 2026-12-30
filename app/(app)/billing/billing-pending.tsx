@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import type { Ledger } from "@/lib/billing/actions";
 import { DOCUMENT_KINDS, KIND_LABEL, type DocumentKind } from "@/lib/billing/types";
+import { billingOpen } from "@/lib/billing/billing-open";
 import { formatPrice } from "@/lib/catalog/format";
 import { Button } from "@/components/button";
 import { ControlBar, FilterChip } from "@/components/control-bar";
@@ -67,7 +68,7 @@ export function LedgerBar({
     <ControlBar
       start={
         <>
-          <BillingRail tab="ledger" />
+          {billingOpen() && <BillingRail tab="ledger" />}
           <MonthNav month={month} onGo={onGo} />
           <SearchInput value={search} onChange={onSearch} placeholder="חיפוש לקוח או מספר מסמך…" aria-label="חיפוש לקוח או מספר מסמך" className="min-w-48 max-w-80 flex-[1_1_224px]" />
         </>
