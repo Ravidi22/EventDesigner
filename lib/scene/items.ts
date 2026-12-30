@@ -20,6 +20,7 @@
 // chairs; the floor kinds are phase B and get the ADR-5 fallback meanwhile, marked per kind below.
 //
 // Pure: no React, no three. `npm run check:items` runs the self-check.
+import { crystalCandelabrum, eastCandlestick } from "./crystal-arms";
 import { ricoCandelabrum } from "./rico";
 import type { Footprint } from "@/lib/studio/footprint";
 import { footprintOutlines } from "@/lib/studio/footprint";
@@ -1378,6 +1379,8 @@ export function candlestickLookOf(tone: string, material: Material | undefined, 
  *  cylinder the picture built (loose or instanced), a truncated cone open top and bottom in the
  *  shades' finish (candlestickLookOf), else lit cream cloth. The candle and its flame stay. */
 function candleShadesOn(b: ItemBuild, look: CandlestickLook): ItemBuild {
+  // A measured piece dresses its own candles (./crystal-arms.ts).
+  if (b.parts.some((p) => p.piece === "shades")) return b;
   const shade = look.shade;
   const over = (parts: Part[]): Part[] =>
     parts.flatMap((p) => {
@@ -1402,6 +1405,8 @@ function candlestickPicture(ctx: ItemContext, finish: CandlestickLook): ItemBuil
   // A bespoke piece stands as it was measured until the designer picks another style, lays its arms or
   // strings its drops.
   if (ctx.lamp?.form === "rico-candelabrum" && style === "ring" && !ctx.strand && !ctx.arrange) return ricoCandelabrum(ctx, finish.frame);
+  const armed = ctx.lamp?.form === "crystal-candelabrum" ? crystalCandelabrum : ctx.lamp?.form === "east-candlestick" ? eastCandlestick : null;
+  if (armed && style === "ring" && !ctx.strand && !ctx.arrange) return armed(ctx, finish);
   // The spec's candles, guards, heights and crystal (lib/catalog/candles.ts); none = the old candles.
   const lays: StrandLay[] = [];
   // A level's own drops strand (plan 2026-12-16 part shapes 6, L6) strings its drops too, whether or not

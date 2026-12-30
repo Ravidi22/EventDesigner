@@ -2,7 +2,7 @@
 // docs/superpowers/plans/2026-12-16-part-shapes-6-arrange.md Tasks 2–4): levels laid by the recipe from
 // MapAppearance.arrange, on real rows. Absent = the SAME build (`check:item-parity` holds the 773 hashes);
 // here: ids minted with nothing typed = the same geometry, and every typed field lays what it says.
-import { parityRows } from "@/scripts/scene-parity-core";
+import { inItsStyle, parityRows } from "@/scripts/scene-parity-core";
 import type { Arrangement, LevelSpec } from "@/lib/catalog/arrange";
 import type { Product } from "@/lib/catalog/types";
 import { itemScene } from "./item-scene";
@@ -16,7 +16,7 @@ const rows = parityRows();
 const row = (key: string): Product => {
   const r = rows.find((x) => x.key === key);
   if (!r) throw new Error(`no parity row ${key}`);
-  return r.product;
+  return inItsStyle(r.product);
 };
 const arranged = (p: Product, arrange: Record<string, Arrangement>): Product => ({ ...p, appearance: { ...p.appearance!, arrange } });
 const levels = (...specs: LevelSpec[]): Arrangement => ({ levels: specs });

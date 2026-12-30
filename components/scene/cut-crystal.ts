@@ -228,7 +228,7 @@ const VESSEL_FRAGMENT = `
   ${FRAGMENT_ANCHOR}`;
 
 /** A see-through crystal vessel or a solid clear-glass piece, as the row's Material says (GlassKind). */
-export const isCutVessel = (ref: MaterialRef): boolean => ref.kind === "crystal" && (ref.glass === "clear-wall" || ref.glass === "clear-solid") && !ref.pattern && seeThrough(ref);
+export const isCutVessel = (ref: MaterialRef): boolean => ref.kind === "crystal" && (ref.glass === "clear-wall" || ref.glass === "clear-solid" || ref.glass === "tinted") && !ref.pattern && seeThrough(ref);
 
 export function cutVessel(ref: MaterialRef, level: VesselLevel): MeshBasicMaterial {
   const mat = new MeshBasicMaterial({ color: new Color(ref.colour), transparent: true, depthWrite: false, fog: false, side: ref.twoSided ? DoubleSide : FrontSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });

@@ -1,6 +1,6 @@
 // npm run check:scene-pieces — ./pieces.ts: the parts a one-item scene built and the look each was built
 // in (what the item editor's tree lists and shows), and who a pick names (`ownerOf`).
-import { parityRows } from "@/scripts/scene-parity-core";
+import { inItsStyle, parityRows } from "@/scripts/scene-parity-core";
 import { itemScene } from "./item-scene";
 import { builtPieces, cutParts, cutViewsOf, levelViews, ownerOf, pieceLooks, pieceOwners, rodParts, shellParts, turnableParts, type RodView } from "./pieces";
 import { body, vec3, type MaterialRef, type Part, type Scene, type ScenePattern } from "./types";
@@ -113,7 +113,7 @@ const assert = (ok: boolean, what: string) => {
     `a ring candlestick's stem, cups and candles can be reshaped, its arms cannot (${[...t.turnable].join(", ")})`,
   );
   const sami = rows.find((r) => r.key === "sami/15601")!;
-  const c = turnableParts(itemScene(sami.product).scene);
+  const c = turnableParts(itemScene(inItsStyle(sami.product)).scene);
   assert(
     ["column", "crown", "bobeches", "candles"].every((k) => c.turnable.has(k)) && !c.turnable.has("arms") && !c.turnable.has("chain"),
     `a chandelier's column, crown, drip pans and candles can be reshaped; its arms cannot (${[...c.turnable].join(", ")})`,
@@ -170,17 +170,17 @@ const assert = (ok: boolean, what: string) => {
 
   // Sami's Maria Theresa: two tiers of three-rod arms out of the column.
   const rows = parityRows();
-  const sami = rodParts(itemScene(rows.find((r) => r.key === "sami/15601")!.product).scene);
+  const sami = rodParts(itemScene(inItsStyle(rows.find((r) => r.key === "sami/15601")!.product)).scene);
   const ch = sami.runs.get("arms");
   assert(sami.rods.has("arms") && ch?.from === "column", `a classic chandelier's arms come out of its column (${ch?.from})`);
-  const samiRow = rows.find((r) => r.key === "sami/15601")!.product;
+  const samiRow = inItsStyle(rows.find((r) => r.key === "sami/15601")!.product);
   assert(!!ch && ch.startZ > 0 && ch.startZ < (samiRow.dimensions.heightMm ?? 0), `…starting ${ch?.startZ.toFixed(1)} mm above the piece's own underside — inside its height, never the hang height`);
   assert(has(ch, "bobeches", "candles") && !ch!.ends.includes("crystal") && !ch!.ends.includes("column"), `…drip pans and candles on their ends, no crystal (${ch?.ends.join(" ← ")})`);
   assert(ch?.copies.length === 35 && ch.section === "round" && ch.thickMm >= 10 && ch.thickMm <= 20, `…35 copies over its two tiers, round, ${ch?.thickMm} mm (${ch?.copies.length}, ${ch?.section}, ${ch?.thickMm})`);
   assert(!!ch && storable(ch) && ch.builtPath.points.length >= 2 && near(ch.builtPath.points.at(-1)!.x, 1, 0.002) && near(ch.builtPath.points.at(-1)!.y, 0, 0.002), `…its line as built a storable path from (0, 0) to (1, 0) (${JSON.stringify(ch?.builtPath.points)})`);
 
   // A real ring of S-arms strung of beads: more points than a line may store, read back storable.
-  const east = rodParts(itemScene(rows.find((r) => r.key === "sami/16884")!.product).scene).runs.get("arms");
+  const east = rodParts(itemScene(inItsStyle(rows.find((r) => r.key === "sami/16884")!.product)).scene).runs.get("arms");
   assert(!!east && east.copies.length === 6 && east.from === "body" && has(east, "cup", "candles"), `a ring with no neck: its arms come out of its stem (${east?.from}, ${east?.ends.join(" ← ")})`);
   assert(!!east && storable(east) && east.builtPath.points.length > 2, `…its 35-bead S read back as a storable line of ${east?.builtPath.points.length} points`);
 
@@ -226,7 +226,7 @@ const assert = (ok: boolean, what: string) => {
     `the cut parts a build has: a tier's stones (and so the crystal), a seat, the drops; never an arm (${[...cuts].join(", ")})`,
   );
   const rows = parityRows();
-  const sami = cutParts(itemScene(rows.find((r) => r.key === "sami/15601")!.product).scene).cuts;
+  const sami = cutParts(itemScene(inItsStyle(rows.find((r) => r.key === "sami/15601")!.product)).scene).cuts;
   assert(sami.has("crystal"), `Sami's arms chandelier has its crystal to string (${[...sami].join(", ")})`);
 }
 
@@ -422,7 +422,7 @@ const assert = (ok: boolean, what: string) => {
 // ── the levels as the סידור card reads them (plan 2026-12-16-part-shapes-6-arrange Task 7) ────────────
 {
   const sceneOf = (key: string, arrange?: Record<string, Arrangement>) => {
-    const p = parityRows().find((r) => r.key === key)!.product;
+    const p = inItsStyle(parityRows().find((r) => r.key === key)!.product);
     return itemScene(arrange ? { ...p, appearance: { ...p.appearance!, arrange } } : p).scene;
   };
   const tiers = levelViews(sceneOf("sami/15598"), "arms");

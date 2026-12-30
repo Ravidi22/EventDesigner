@@ -53,8 +53,8 @@ const built = (key: string) => {
   let top = 0;
   let wide = 0;
   for (const n of nodes) for (const t of n.instances) for (const q of n.parts) {
-    top = Math.max(top, t.at.z + q.at.z + (q.shape === "lathe" ? Math.max(...q.profile.map((v) => v.z)) : 0));
-    wide = Math.max(wide, Math.hypot(t.at.x + q.at.x, t.at.y + q.at.y) + (q.shape === "lathe" ? Math.max(...q.profile.map((v) => v.r)) : 0));
+    top = Math.max(top, t.at.z + q.at.z + (q.shape === "lathe" ? Math.max(...q.profile.map((v) => v.z)) : q.shape === "sheet" ? Math.max(...q.rows.flat().map((v) => v.z)) : 0));
+    wide = Math.max(wide, Math.hypot(t.at.x + q.at.x, t.at.y + q.at.y) + (q.shape === "lathe" ? Math.max(...q.profile.map((v) => v.r)) : q.shape === "sheet" ? Math.max(...q.rows.flat().map((v) => Math.hypot(v.x, v.y))) : 0));
   }
   return { p, nodes, cut, stones: cut.reduce((s, n) => s + n.instances.length, 0), top, wide };
 };
@@ -66,5 +66,21 @@ for (const [key, what] of [["15757", "the RICO candelabrum"], ["15570", "the bea
   const r = built(key);
   const { heightMm, diameterMm = 0 } = r.p.dimensions;
   assert(Math.abs(r.top - heightMm) < heightMm * 0.03 && r.wide <= (diameterMm / 2) * 1.12, `${what} stands in its listed size (${Math.round(r.top)} of ${heightMm} mm tall, ${Math.round(r.wide * 2)} of ${diameterMm} across)`);
+}
+// The armed pieces (./crystal-arms.ts), each at the size, the arms and the shades its row states.
+for (const { key, product } of parityRows().filter((r) => ["maria-theresa", "iron-gold", "crystal-candelabrum", "east-candlestick"].includes(String(r.product.appearance?.lamp?.form)))) {
+  const r = built(key.slice(5));
+  const { heightMm, diameterMm = 0 } = product.dimensions;
+  const scene = itemScene(product).scene;
+  const lamps = scene.nodes.filter((n) => n.kind === "emitter").length;
+  const count = (piece: string) => r.nodes.reduce((s, n) => s + n.instances.length * n.parts.filter((q) => q.piece === piece).length, 0);
+  const low = Math.min(...r.nodes.flatMap((n) => n.instances.flatMap((t) => n.parts.map((q) => t.at.z + q.at.z + (q.shape === "lathe" ? Math.min(...q.profile.map((v) => v.z)) : 0)))));
+  // A chandelier hangs: its own size is measured from its lowest stone.
+  const size = r.top - low;
+  const candles = Number(product.categoryFields?.arms);
+  const east = product.appearance?.lamp?.form === "east-candlestick";
+  assert(Math.abs(size - heightMm) < heightMm * 0.04 && r.wide <= (diameterMm / 2) * 1.06 && r.wide > (diameterMm / 2) * 0.9, `${key} stands in its listed size (${Math.round(size)} of ${heightMm} mm tall, ${Math.round(r.wide * 2)} of ${diameterMm} across)`);
+  assert(r.stones < 6500 && r.cut.length <= 14 && (east ? count("cup") === candles : count("candles") === candles && lamps > 0 && lamps <= candles), `...its ${candles} candles (${count("candles")}), ${r.stones} stones in ${r.cut.length} shapes`);
+  if (product.appearance?.chandelier?.armShades) assert(count("armShades") === candles, "...a shade on every candle, and one only");
 }
 console.log("check:scene-gems ok");

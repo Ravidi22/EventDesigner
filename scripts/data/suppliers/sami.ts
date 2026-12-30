@@ -5,6 +5,7 @@
 // the shades) in sami-classified.json — with what the app cannot show of it as gaps.
 import type { RevolvePoint } from "@/lib/catalog/types";
 import { CHANDELIER_PROFILES, PENDANT_GLASS } from "@/lib/catalog/chandelier";
+import type { LampForm } from "@/lib/catalog/lamp";
 import { LAMP_PROFILES } from "@/lib/catalog/body-profiles";
 import type { AppearanceDef, MaterialName, PieceLooksDef, ProductDef, SupplierDef } from "./types";
 import type { Gap } from "./gaps";
@@ -973,6 +974,20 @@ function shadeTaper(src: Source | undefined, look: string): number | undefined {
   return bottom > 0 && top > 0 ? Math.min(1, top / bottom) : undefined;
 }
 
+/** Rows measured off their own photographs as one piece (lib/scene/crystal-arms.ts). What the rest of a row
+ *  says - its arms, tiers, shades and colours - still builds it, and is what the general picture reads the
+ *  moment a designer lays its levels or strings its crystal. */
+const MEASURED = new Map<number, LampForm>(
+  (
+    [
+      ["maria-theresa", [15598, 15601, 15602, 15605, 15606, 15607, 15609, 15612, 15614, 15722, 15723, 34947, 34952, 46179, 46180, 46216, 46220]],
+      ["iron-gold", [15798]],
+      ["crystal-candelabrum", [16712, 16713]],
+      ["east-candlestick", [16884, 16885, 16886, 16889, 16890]],
+    ] as const
+  ).flatMap(([form, ids]) => ids.map((id) => [id, form] as const)),
+);
+
 function productOf(c0: Classified): ProductDef {
   const ov0 = AUDIT[c0.id];
   const ov1 = QA_OVERRIDES[c0.id];
@@ -1081,7 +1096,8 @@ function productOf(c0: Classified): ProductDef {
       autoLamp.glow = true;
     }
   }
-  const lampSpec = Object.keys(autoLamp).length || ov?.lamp ? { ...autoLamp, ...(lampSpec2 ?? {}), ...(ov?.lamp ?? {}) } : lampSpec2;
+  const measured = MEASURED.get(c.id);
+  const lampSpec = Object.keys(autoLamp).length || ov?.lamp || measured ? { ...autoLamp, ...(lampSpec2 ?? {}), ...(ov?.lamp ?? {}), ...(measured ? { form: measured } : {}) } : lampSpec2;
   // Special glass the relief can say (lib/catalog/glass.ts): prismatic / holophane ribs, cut crystal,
   // an iridescent lustre. Tiffany, mosaic and blown glass are not built.
   const glassSpec =

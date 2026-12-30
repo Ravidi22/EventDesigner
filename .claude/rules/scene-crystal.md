@@ -6,6 +6,7 @@ paths:
   - "lib/scene/gems*.ts"
   - "lib/scene/renaissance.ts"
   - "lib/scene/rico.ts"
+  - "lib/scene/crystal-arms.ts"
   - "lib/scene/bell-lamp.ts"
 ---
 
@@ -13,4 +14,4 @@ paths:
 
 The long form is in `docs/decisions/scene-3d.md` under the same bold title.
 
-- **Cut crystal and gold (2026-12-30).** Beads are instanced octagons and pears (`lib/scene/gems.ts`); see-through crystal vessels are `cutVessel`; metal after dark reflects `lampHall` (`components/scene/cut-crystal.ts`). Never clone these materials: the clone loses its shader and draws solid white. The map stays DARK with small bright lamps; brightened all round, crystal is milk again. A piece measured off its photo is a `LampSpec.form` and yields to its style's recipe once its strands or levels are edited.
+- **Cut crystal and gold (2026-12-30).** Beads are instanced octagons and pears (`lib/scene/gems.ts`); see-through crystal vessels are `cutVessel`; metal after dark reflects `lampHall` (`components/scene/cut-crystal.ts`). Never clone these materials: the clone loses its shader and draws solid white. The map stays DARK with small bright lamps; brightened all round, crystal is milk again. A piece measured off its photo is a `LampSpec.form` and yields to its style's recipe once its strands or levels are edited. A stone's origin is its MIDDLE (the shader bends light round it), and a fluted body that repeats is a closed `sheet`, never a lathe with `relief` (`lib/scene/crystal-arms.ts turned`).

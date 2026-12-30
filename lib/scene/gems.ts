@@ -11,8 +11,9 @@ import { vec3, type MaterialRef, type Part, type Vec3 } from "./types";
 
 /** An octagon's section from its face to its back, as shares of its radius: a table, a crown, the girdle. */
 const OCTAGON: readonly [number, number][] = [[0.001, -0.42], [0.42, -0.42], [0.8, -0.26], [1, -0.05], [1, 0.05], [0.8, 0.26], [0.42, 0.42], [0.001, 0.42]];
-/** A pear drop from its point down to its foot, hung from z 0: shares of its width and its length. */
-const PEAR: readonly [number, number][] = [[0.001, -1], [0.3, -0.98], [0.78, -0.86], [1, -0.66], [0.72, -0.42], [0.34, -0.16], [0.1, 0], [0.001, 0.02]];
+/** A pear drop from its foot up to its hook, about its middle: shares of its width and its length. */
+const PEAR_MIDDLE = 0.62;
+const PEAR = ([[0.001, -1], [0.3, -0.98], [0.78, -0.86], [1, -0.66], [0.72, -0.42], [0.34, -0.16], [0.1, 0], [0.001, 0.02]] as const).map(([r, z]): [number, number] => [r, z + PEAR_MIDDLE]);
 const SIDES = 8;
 
 /** Sizes are kept to half a millimetre, so beads that look alike share one shape. */
@@ -66,7 +67,8 @@ function request(shape: string, part: Part, g: GemPlace, turn: { rotationDeg: nu
 
 /** A hung stone in its part's finish: cut glass of another colour, or whatever else the designer says it is. */
 export function redressed(req: InstanceRequest, m: MaterialRef): InstanceRequest {
-  const material = isBeadCrystal(m) ? cutOf(m) : m;
+  const cut = isBeadCrystal(m) ? cutOf(m) : m;
+  const material = cut.kind === "crystal" && !cut.glass && req.material.glass ? { ...cut, glass: req.material.glass } : cut;
   if (JSON.stringify(material) === JSON.stringify(req.material)) return req;
   return { ...req, key: `${req.key}|${JSON.stringify(material)}`, material, parts: req.parts.map((p) => ({ ...p, material })) };
 }
@@ -84,9 +86,11 @@ export function octagonBead(r: number, place: GemPlace): InstanceRequest {
 
 /** A pear drop hung from `at`, `w` wide and `len` long. */
 export function pearDrop(w: number, len: number, place: GemPlace): InstanceRequest {
-  const g = { ...place, at: placed(place.at) };
   const W = step(w / 2);
   const L = step(len);
+  // Its shape stands about its own middle: the viewer bends a stone's light round its origin
+  // (components/scene/cut-crystal.ts), and one whose origin was its hook was one flat grey.
+  const g = { ...place, at: placed(vec3(place.at.x, place.at.y, place.at.z - PEAR_MIDDLE * L)) };
   return request(`pear:${W}:${L}`, lathe(PEAR, W, L, 0.62, cutOf(g.material), g.piece), g, { rotationDeg: 360 * steady(g.at, 2) });
 }
 
