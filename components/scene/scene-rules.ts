@@ -76,8 +76,9 @@ export function pickLit(candidates: LitCandidate[], n: number): number[] {
 
 // --- level of detail ------------------------------------------------------------------------------
 
-/** Past this a chair is drawn as its box (spec §8). */
-export const CHAIR_BOX_MM = 25000;
+/** Past this a chair is drawn as its box (spec §8). 25 m until EVE-228: a far chair's own form
+ *  (./scene-forms.ts) costs little more than the box did. */
+export const CHAIR_BOX_MM = 40000;
 
 export interface LodVisibility {
   /** The body as built. */

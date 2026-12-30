@@ -17,8 +17,9 @@
 // are the proper matrices left once it is taken off, so three draws the set as it draws one mirrored
 // mesh: right side out, in the same materials as the plain set. Its outline does the same.
 //
-// LEVEL OF DETAIL is a visibility toggle, never a geometry swap: a body with `lod` (a flower
-// fill's `near`/15 m) or a box stand-in (every chair past 25 m, scene-rules.ts) registers its
+// LEVEL OF DETAIL has two halves. A thing that stands many times draws each of its instances in the form
+// its distance asks for (./scene-forms.ts, EVE-228). The other is a visibility toggle, never a geometry swap: a body with `lod` (a flower
+// fill's `near`/15 m) or a box stand-in (every chair past 40 m, scene-rules.ts) registers its
 // world positions and its two groups — the body as built, the far box — in the registry below,
 // and `evaluate` runs ONLY when the camera settles (scene-settle.ts) or the scene changes, writing
 // `visible` on the groups and invalidating once. The distance read is to the body's NEAREST
@@ -41,7 +42,7 @@
 import { type MutableRefObject, type ReactNode, memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { AdditiveBlending, BufferGeometry, Color, type Camera, Float32BufferAttribute, type Group, InstancedBufferAttribute, type InstancedMesh, type Material, Matrix4, type Mesh, Object3D, Quaternion, Vector3 } from "three";
 import { Html, Outlines } from "@react-three/drei";
-import { useThree } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { fromWorld, toWorld } from "@/lib/scene/frame";
 import { vec3, type BodyNode, type EmitterNode, type LabelNode, type Mood, type NodeType, type Scene, type Transform } from "@/lib/scene/types";
 import type { PieceHit } from "@/lib/scene/pieces";
@@ -51,6 +52,7 @@ import { GeometryCache, outlineGeometry } from "./scene-geometry";
 import { MaterialCache, refsOf } from "./scene-materials";
 import { BOUNCE_BY_MOOD, CONTACT_BY_MOOD, GLOW_BY_MOOD, LIT_BY_MOOD, OUTLINE_PX, splitMirrored } from "./scene-rules";
 import { HALO_BY_MOOD, castsShadow, floorRank, hasFarBox, lodMatters, lodVisibility, renderOrderOf, surfaceDetailOf } from "./scene-rules";
+import { DealtMesh, FormMaker, hasForms, pixelsPerMetre, stretchOf, trianglesOf } from "./scene-forms";
 import { useCameraSettle } from "./scene-settle";
 
 /** What a shadow may fall on. Receiving is one lookup per fragment; casting is what costs, and
@@ -78,9 +80,28 @@ interface LodEntry {
   far: Group | null;
 }
 
+/** How far (metres) the camera goes before the forms are dealt again while it moves. */
+const REDEAL_M = 0.5;
+/** The height an export is judged at, whatever the window beside it: a 4K picture's. */
+const EXPORT_PX = 2160;
+
 /** The bodies that take part in the distance evaluation, by id. One per mounted SceneNodes. */
 class LodRegistry {
   readonly entries = new Map<string, LodEntry>();
+  /** The meshes whose instances are dealt out between their forms. */
+  readonly dealt = new Set<DealtMesh>();
+  /** Where the camera stood at the last deal. */
+  readonly dealtFrom = new Vector3();
+  readonly maker = new FormMaker(() => this.onMade());
+  private onMade: () => void = () => {};
+
+  /** Called after each form is made; returns the undo. */
+  onForm(told: () => void): () => void {
+    this.onMade = told;
+    return () => {
+      this.onMade = () => {};
+    };
+  }
 
   /** The distance from `eye` (metres) to the nearest instance, in plan mm. */
   static nearestMm(entry: LodEntry, eye: Vector3): number {
@@ -96,9 +117,20 @@ class LodRegistry {
     return lengthMm(Math.sqrt(best));
   }
 
-  /** Write every entry's visibility for the camera where it stands; true when anything changed. */
-  evaluate(camera: Camera, lodScale: number, areaScale: number): boolean {
+  /** Deal every thing the form its distance asks for; true when any changed. */
+  deal(camera: Camera, lodScale: number, heightPx: number): boolean {
+    camera.updateMatrixWorld();
+    this.dealtFrom.setFromMatrixPosition(camera.matrixWorld);
+    const px = pixelsPerMetre(camera, heightPx);
     let changed = false;
+    for (const d of this.dealt) if (d.deal(camera, px, lodScale)) changed = true;
+    return changed;
+  }
+
+  /** Write every entry's visibility for the camera where it stands, and deal every thing its form
+   *  (`heightPx`: the picture's); true when anything changed. */
+  evaluate(camera: Camera, lodScale: number, areaScale: number, heightPx: number): boolean {
+    let changed = this.deal(camera, lodScale, heightPx);
     for (const entry of this.entries.values()) {
       const distMm = LodRegistry.nearestMm(entry, camera.position);
       const v = lodVisibility(entry.lod, entry.far !== null, distMm, lodScale, areaScale);
@@ -142,6 +174,8 @@ function Instanced({
   roof = false,
   children,
   mirroredSet = false,
+  forms = null,
+  stretch = 1,
 }: {
   geometry: BufferGeometry;
   material: ReturnType<MaterialCache["forBody"]>;
@@ -167,6 +201,10 @@ function Instanced({
   /** These are a body's MIRRORED instances (./scene-rules.ts splitMirrored): the mesh wears the mirror
    *  (SET_MIRROR) and each instance the proper matrix left under it, so the set is right side out. */
   mirroredSet?: boolean;
+  /** Where its instances are dealt out between simpler forms (./scene-forms.ts); null = always as built. */
+  forms?: LodRegistry | null;
+  /** How many times tighter a form is held in height (stretchOf). */
+  stretch?: number;
 }) {
   const ref = useRef<InstancedMesh>(null);
   useLayoutEffect(() => {
@@ -187,7 +225,14 @@ function Instanced({
     mesh.count = instances.length;
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [instances, geometry, vary, mirroredSet]);
+    if (!forms) return;
+    const dealt = new DealtMesh(mesh, forms.maker, stretch);
+    forms.dealt.add(dealt);
+    return () => {
+      forms.dealt.delete(dealt);
+      dealt.dispose();
+    };
+  }, [instances, geometry, material, vary, mirroredSet, forms, stretch]);
   return (
     <instancedMesh
       ref={ref}
@@ -395,6 +440,8 @@ const BodyView = memo(function BodyView({
               piece={b.piece}
               owner={body.owner}
               roof={roof}
+              forms={hasForms(body, b.material, set.instances.length, trianglesOf(b.geometry)) ? registry : null}
+              stretch={stretchOf(body)}
               vary={body.tag.type === "flowers" || body.id.includes(":flower:") || (body.tag.type === "feature" && body.material.kind === "foliage")}
             >
               {lit !== null && b.piece === lit && <PieceOutline geometry={b.geometry} instances={set.instances} mirroredSet={set.mirroredSet} colour={outlineColour} />}
@@ -515,6 +562,8 @@ export function SceneNodes({
 }) {
   const invalidate = useThree((s) => s.invalidate);
   const get = useThree((s) => s.get);
+  // The picture's height: a bigger one keeps the full shapes farther.
+  const heightPx = useThree((s) => s.size.height * s.viewport.dpr);
   // Created once per mount; disposed on unmount. A disposed geometry or texture is re-uploaded by
   // three on its next draw, so a StrictMode double-mount costs an upload, never a blank frame.
   const gl = useThree((s) => s.gl);
@@ -522,7 +571,24 @@ export function SceneNodes({
     () => ({ geometry: new GeometryCache(), material: new MaterialCache(invalidate, gl.capabilities.getMaxAnisotropy(), physicalGlass) }),
     [invalidate, gl, physicalGlass],
   );
+  // Read by what runs between renders: a form just made is drawn, and a camera's detail asked for again.
+  const detail = useRef([lodScale, areaScale] as const);
+  useLayoutEffect(() => {
+    detail.current = [lodScale, areaScale];
+  }, [lodScale, areaScale]);
+  /** True while another camera's detail is on (an export): a form made meanwhile waits for the live one. */
+  const lent = useRef(false);
   const registry = useMemo(() => new LodRegistry(), []);
+  useLayoutEffect(
+    () =>
+      registry.onForm(() => {
+        if (lent.current) return;
+        const { camera, gl: now } = get();
+        if (registry.evaluate(camera, ...detail.current, now.domElement.height)) invalidate();
+      }),
+    [registry, get, invalidate],
+  );
+  useEffect(() => () => registry.maker.dispose(), [registry]);
   const bodies = useMemo(() => mergeBodies(scene.nodes.filter((n): n is BodyNode => n.kind === "body")), [scene]);
   const clouds = useMemo(() => emitterClouds(scene.nodes.filter((n): n is EmitterNode => n.kind === "emitter")), [scene]);
   useEffect(
@@ -534,11 +600,12 @@ export function SceneNodes({
   );
   useEffect(() => {
     caches.geometry.sweep(new Set(bodies.map((b) => b.id)));
+    registry.maker.sweep();
     // …and the pictures made for a colour or a print the scene no longer has (a colour tried on a cloth
     // and left): up to 1024² each, in a viewer that is never unmounted (MaterialCache.sweepPictures).
     caches.material.sweepPictures(refsOf(bodies));
     invalidate();
-  }, [bodies, caches, invalidate]);
+  }, [bodies, caches, registry, invalidate]);
   useEffect(() => {
     invalidate();
   }, [mood, author, invalidate]);
@@ -558,21 +625,34 @@ export function SceneNodes({
   // The bodies register in their own layout effects, which run before this one: a new scene is
   // evaluated against the camera where it stands before its first frame.
   useLayoutEffect(() => {
-    registry.evaluate(get().camera, lodScale, areaScale);
+    registry.evaluate(get().camera, lodScale, areaScale, get().gl.domElement.height);
     invalidate();
-  }, [scene, lodScale, areaScale, registry, get, invalidate]);
+  }, [scene, lodScale, areaScale, registry, get, invalidate, heightPx]);
   useCameraSettle((camera) => {
-    if (registry.evaluate(camera, lodScale, areaScale)) invalidate();
+    if (registry.evaluate(camera, lodScale, areaScale, get().gl.domElement.height)) invalidate();
+  });
+  // Nothing is made while the camera moves (./scene-forms.ts). On a walk or a tour the things ahead take
+  // their finer forms on the way, every REDEAL_M, before this very frame is drawn: waiting for the camera
+  // to settle would walk up to a table still drawn for across the hall.
+  const pose = useRef(new Matrix4());
+  const eye = useRef(new Vector3());
+  useFrame(({ camera }) => {
+    if (pose.current.equals(camera.matrixWorld)) return;
+    pose.current.copy(camera.matrixWorld);
+    registry.maker.hold();
+    if (lent.current || eye.current.setFromMatrixPosition(camera.matrixWorld).distanceTo(registry.dealtFrom) < REDEAL_M) return;
+    registry.deal(camera, lodScale, get().gl.domElement.height);
   });
   useEffect(() => {
     if (!lodRef) return;
     lodRef.current = (camera, scale, areas) => {
-      registry.evaluate(camera, scale, areas);
+      lent.current = camera !== get().camera;
+      registry.evaluate(camera, scale, areas, Math.max(get().gl.domElement.height, lent.current ? EXPORT_PX : 0));
     };
     return () => {
       lodRef.current = null;
     };
-  }, [lodRef, registry]);
+  }, [lodRef, registry, get]);
 
   return (
     <>
