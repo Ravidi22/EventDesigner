@@ -25,13 +25,9 @@ test("a client joins by the designer's link and sends a proposal back", async ({
     await client.waitForURL((url) => url.pathname === `/client/events/${event.id}`);
   });
 
-  // Moves a table and does not add one: "שולחן חדש" opens its list above the sketch, under the page's
-  // header, where nobody can press it (found by this flow, reported on its pull request).
-  await test.step("moves a table and sends it", async () => {
-    await client.getByRole("button", { name: "הצעת שינויים בסקיצה" }).click();
-    // The press asks the server for a proposal, and until it answers the sketch ignores a drag. The button
-    // goes in the same render that starts the editing (found on a slow server, EVE-101).
-    await expect(client.getByRole("button", { name: "הצעת שינויים בסקיצה" })).toBeHidden();
+  const propose = client.getByRole("button", { name: "הצעת שינויים בסקיצה" });
+  const changed = client.getByRole("heading", { name: "מה שיניתם" });
+  const dragTheTable = async () => {
     const table = await client.getByText("0/10").boundingBox();
     if (!table) throw new Error("the table is not on the sketch");
     const [x, y] = [table.x + table.width / 2, table.y + table.height / 2];
@@ -39,7 +35,46 @@ test("a client joins by the designer's link and sends a proposal back", async ({
     await client.mouse.down();
     await client.mouse.move(x + 200, y + 150, { steps: 8 });
     await client.mouse.up();
-    await expect(client.getByRole("heading", { name: "מה שיניתם" })).toBeVisible();
+  };
+  // Every server action of this page is a POST to its own address.
+  const page = (url: URL) => url.pathname === `/client/events/${event.id}`;
+
+  await test.step("a press the server never answers says so, and can be pressed again", async () => {
+    await client.route(page, (route) => (route.request().method() === "POST" ? route.abort() : route.fallback()));
+    await propose.click();
+    await expect(client.getByText(/לא הצלחנו לפתוח את הסקיצה לעריכה/)).toBeVisible();
+    await expect(propose).toBeEnabled();
+    await client.unroute(page);
+  });
+
+  await test.step("while the server is slow the sketch says it is being prepared, and takes no drag", async () => {
+    let answer = () => {};
+    const slow = new Promise<void>((resolve) => (answer = resolve));
+    await client.route(page, async (route) => {
+      if (route.request().method() === "POST") await slow;
+      await route.fallback();
+    });
+    await propose.click();
+    const preparing = client.getByText("מכינים את הסקיצה לעריכה…");
+    await expect(preparing).toBeVisible();
+    // The cover is what the pointer meets where the table is, not the table.
+    const table = await client.getByText("0/10").boundingBox();
+    if (!table) throw new Error("the table is not on the sketch");
+    const covered = await client.evaluate(([x, y]) => !document.elementFromPoint(x, y)?.closest("svg"), [table.x + table.width / 2, table.y + table.height / 2]);
+    expect(covered).toBe(true);
+    await dragTheTable();
+    answer();
+    await expect(preparing).toBeHidden();
+    await expect(client.getByRole("button", { name: "שליחה למעצב" })).toBeDisabled();
+    await expect(changed).toBeHidden();
+    await client.unroute(page);
+  });
+
+  // Moves a table and does not add one: "שולחן חדש" opens its list above the sketch, under the page's
+  // header, where nobody can press it (found by this flow, reported on its pull request).
+  await test.step("moves a table and sends it", async () => {
+    await dragTheTable();
+    await expect(changed).toBeVisible();
     await client.getByRole("button", { name: "שליחה למעצב" }).click();
     await client.getByRole("textbox", { name: "הודעה למעצב" }).fill(note);
     await client.getByRole("button", { name: "שליחה", exact: true }).click();
