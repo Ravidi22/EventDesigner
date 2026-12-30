@@ -53,6 +53,10 @@ jobs:
       - run: npm ci
       - run: npm ci --prefix cloudflare --no-audit --no-fund
       - run: npm run cf:build
+        env:
+          # Flow 5 issues an invoice, and billing is closed unless the BUILD opens it. Here only: this build
+          # is never uploaded.
+          NEXT_PUBLIC_BILLING_OPEN: "1"
       # Bundles as a deploy would and prints the size ("Total Upload"); uploads nothing.
       # The id is made up: the script refuses the placeholder.
       - run: npm run cf:deploy -- --dry-run
