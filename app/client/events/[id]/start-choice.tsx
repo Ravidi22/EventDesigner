@@ -41,7 +41,7 @@ export function StartChoice({
   }, [templates, plan, base, products, guests, saved]);
   const room = useMemo(() => startRoom(plan, base), [plan, base]);
   return (
-    <Drawer title="מאיפה להתחיל?" subtitle="הסקיצה של הסטודיו לא משתנה עד שהוא מאשר" onClose={onClose}>
+    <Drawer title="מאיפה להתחיל?" subtitle={busy ? "מכינים את הסקיצה לעריכה…" : "הסקיצה של הסטודיו לא משתנה עד שהוא מאשר"} onClose={onClose}>
       <div className="scroll-slim flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-5">
         {error && (
           <p role="alert" className="text-[13px] font-semibold text-alert-ink">
