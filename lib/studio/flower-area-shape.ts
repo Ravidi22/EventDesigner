@@ -64,7 +64,7 @@ export function ringProblem(ring: Point[], walls: readonly (readonly Point[])[] 
 
 /** Why a placed area may not become `next` (stretched, a side bent), or null. A wall it already stood
  *  through may stay as deep: only what the edit made worse is refused, as a stage's (crossesWalls). */
-export function areaEditProblem(was: Placement, next: Placement, walls: readonly (readonly Point[])[] = []): AreaProblem | null {
+export function areaEditProblem(was: Placement, next: Placement, walls: readonly (readonly Point[])[] = []): Exclude<AreaProblem, "outside"> | null {
   if (!soundOutline(next)) return "big";
   if (areaCrosses(next)) return "crossed";
   if (areaTooSmall(next)) return "small";
