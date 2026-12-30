@@ -69,7 +69,8 @@ export function seatingSheet(guests: readonly Guest[], groups: readonly GuestGro
     const u = unitOf(g.seatAt, index);
     if (u === null) waiting.push(g);
     else if (u === "orphan") orphans.push(g);
-    else at.set(u.id, [...(at.get(u.id) ?? []), g]);
+    else if (at.has(u.id)) at.get(u.id)!.push(g);
+    else at.set(u.id, [g]);
   }
   const block = (kind: SeatingBlock["kind"], id: string, short: string, label: string, seats: number | null, list: Guest[]): SeatingBlock => ({
     kind,

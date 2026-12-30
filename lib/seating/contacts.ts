@@ -30,8 +30,8 @@ const EMAILS = [/(?<![A-Za-z0-9._%+'-])[A-Za-z0-9._%+'-]+\s?@\s?[A-Za-z0-9-]+(?:
 /** One or more whole Israeli numbers: what is left beside them is not part of a number. */
 const NUMBERS = /^(?:(?:00)?(?:972)?0?(?:[57]\d{8}|[23489]\d{7}))+$/;
 const whole = (digits: string): boolean => digits.length <= 60 && NUMBERS.test(digits);
-/** "0XX,1234567", which no list of small numbers looks like. */
-const COMMA_PHONE = /(?<!\d)0\d{1,2},\s?\d{3}-?\d{4}(?!\d)/g;
+/** "0XX,1234567" and "05XXXXX,XXX", which no list of small numbers looks like. */
+const COMMA_PHONE = /(?<!\d)(?:0\d{1,2}[,;*]\s?\d{3}-?\d{4}|05\d{5}[,;*]\s?\d{3})(?!\d)/g;
 
 const digitsOf = (s: string): string =>
   [...s]
@@ -93,6 +93,7 @@ export function dropContacts(text: string): { text: string; found: boolean } {
     .replace(/(?:^|[\s,(])(?:טל[׳']?|טלפון|נייד|פלאפון|tel|phone|mobile|מייל|אימייל|e-?mail)\s*[:.]?(?=\s|$)/gi, " ")
     .replace(/([([])\s*[,;:\-\u2010-\u2015]+\s*/g, "$1")
     .replace(/\s{2,}/g, " ")
+    .replace(/([,;])(?:\s?[,;])+/g, "$1")
     .replace(/^[\s\-\u2010-\u2015,:;|/]+|(?<![\s\-\u2010-\u2015,:;|/])[\s\-\u2010-\u2015,:;|/]+$/g, "");
   return { text: out, found: true };
 }
