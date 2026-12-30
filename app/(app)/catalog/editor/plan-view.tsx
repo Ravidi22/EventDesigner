@@ -217,7 +217,7 @@ export function PlanView({
                 fill="none"
                 className="stroke-accent"
                 strokeWidth={1.25}
-                strokeDasharray="80 60"
+                strokeDasharray="6 4.5"
                 vectorEffect="non-scaling-stroke"
                 opacity={0.7}
               />

@@ -83,11 +83,13 @@ function OutlineBody({ outline, edgeCurves, open, ...props }: { outline: Point[]
   );
 }
 
-/** The dash pattern for anything overhead, in world millimetres — 12cm on, 9cm off, which reads as
- *  a dashed line from a whole-hall zoom down to one table. The architectural convention for
+/** The dash pattern for anything overhead, in SCREEN px (printed px on a sheet, where 6 is 1.6 mm): it is
+ *  only ever drawn with `non-scaling-stroke`, which measures a dash as it measures the line's width, after
+ *  the zoom. It was written in world mm once ("120 90"), so an outline shorter than 120 px had no gap at all
+ *  (EVE-226, `check:plan-dash`). The architectural convention for
  *  something above the cut plane, and the reason a ceiling plan is legible when it is photocopied
  *  in black and white: an overhead item and a floor item cannot be told apart by fill alone. */
-export const OVERHEAD_DASH = "120 90";
+export const OVERHEAD_DASH = "6 4.5";
 
 /** A footprint centred on (0,0) in its own local frame — the caller's <g> carries the position,
  *  rotation and scale. Custom outlines are translated so their bounding-box centre sits at (0,0),
