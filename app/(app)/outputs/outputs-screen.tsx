@@ -388,12 +388,20 @@ export function OutputsScreen({
   const recorded = useRef<{ key: string; number: number } | null>(null);
   const { venues } = useVenues();
   const venueName = venues.find((v) => v.id === event?.venueId)?.name; // on the setup sheet
-  const fileKey = pagesKey([view, event?.id, venueName, railingAboveMm, workspace?.document?.version, entries, withCover, paper, orient, mono, spares, packReady, loadFacts, studioName, studioPhone, docStyle]);
+  // ── The seating (EVE-213): the guest list over this drawing, read when its document is listed. ──
+  const seating = useSeatingDoc(meeting || client ? undefined : event?.id, money, loading ? null : doc);
+  const [seatingSheetKind, setSeatingSheetKind] = useState<"seating" | "entrance">("seating");
+  const [entranceBy, setEntranceBy] = useState<SortBy>("name");
+  const [withNumbersMap, setWithNumbersMap] = useState(true);
+  // What its pages show beside what every sheet's do. The revision moves with every change to the list.
+  const seatingKey = view === "seating" && seating.doc && seating.doc !== "failed" ? [seatingSheetKind, entranceBy, withNumbersMap, seating.doc.revision, event?.clientName, event?.date] : null;
+  const fileKey = pagesKey([view, event?.id, venueName, railingAboveMm, workspace?.document?.version, entries, withCover, paper, orient, mono, spares, packReady, loadFacts, studioName, studioPhone, docStyle, seatingKey]);
   const onPages = useRef({ key: fileKey, view });
   useLayoutEffect(() => {
     onPages.current = { key: fileKey, view };
   }, [fileKey, view]);
-  const fileTitle = view === "map" ? "חוברת הפקה" : TITLES[view];
+  const seatingTitle = seatingSheetKind === "entrance" && money ? "רשימת כניסה" : "סידור הושבה";
+  const fileTitle = view === "map" ? "חוברת הפקה" : view === "seating" ? seatingTitle : TITLES[view];
   const sendFile = async (way: "share" | "download") => {
     if (making) return;
     setFileNote(null);
@@ -487,11 +495,6 @@ export function OutputsScreen({
   );
   const packItems = packGroups.reduce((s, g) => s + g.rows.reduce((n, r) => (r.unit === "unit" ? n + r.quantity + (r.settingSpare ?? 0) + (spares[r.variantId] ?? 0) : n), 0), 0);
 
-  // ── The seating (EVE-213): the guest list over this drawing, read when its document is listed. ──
-  const seating = useSeatingDoc(meeting || client ? undefined : eventId, money, loading ? null : doc);
-  const [seatingSheetKind, setSeatingSheetKind] = useState<"seating" | "entrance">("seating");
-  const [entranceBy, setEntranceBy] = useState<SortBy>("name");
-  const [withNumbersMap, setWithNumbersMap] = useState(true);
   const seatingMeta = !eventId ? "אין אירוע פתוח" : seating.doc === "failed" ? "לא נטענה" : !seating.doc ? "" : seating.doc.people === 0 ? "אין רשימת אורחים" : `${seating.doc.people} אורחים${seating.doc.waiting > 0 ? ` · ${seating.doc.waiting} ללא שולחן` : ""}`;
 
   const railDocs: RailDoc<View>[] = shownViews(meeting, money, client).map(({ id, icon }) => ({
@@ -606,7 +609,7 @@ export function OutputsScreen({
           </div>,
         ),
       ],
-      foot: { info: `${d.people} אורחים${d.waiting > 0 ? ` · ${d.waiting} ללא שולחן` : ""}`, action: printAction("הדפסה / PDF") },
+      foot: crewFoot(`${d.people} אורחים${d.waiting > 0 ? ` · ${d.waiting} ללא שולחן` : ""}`, "", "הדפסה / PDF"),
       defaultOpen: ["sheet"],
     };
   };

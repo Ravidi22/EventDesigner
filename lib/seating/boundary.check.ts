@@ -45,7 +45,7 @@ check(readsGuestTables('import * as schema from "../db/schema"; db().select().fr
 
 check(onlyCounts('import { fetchSeatedCounts } from "@/lib/seating/actions";') && !onlyCounts('import { fetchSeatedCounts, fetchGuestList } from "@/lib/seating/actions";') && !onlyCounts('import * as a from "@/lib/seating/actions";'), "a module let through for its counts is held to them");
 // The outputs screen closes a client meeting too (app/meeting): there its reader is handed no event.
-check(readFileSync("app/(app)/outputs/outputs-screen.tsx", "utf8").includes("useSeatingDoc(meeting || client ? undefined : eventId"), "no guest list is read in a client meeting, nor in תצוגת לקוח");
+check(readFileSync("app/(app)/outputs/outputs-screen.tsx", "utf8").includes("useSeatingDoc(meeting || client ? undefined : event?.id"), "no guest list is read in a client meeting, nor in תצוגת לקוח");
 const offers = (...at: Parameters<typeof shownViews>) => shownViews(...at).some((v) => v.id === "seating");
 check(offers(false, true, false) && !offers(false, true, true) && !offers(true, true) && !offers(true, true, false), "the seating document is offered on the designer's own screen alone");
 check(viewOnTable("seating", true, true) === "quote" && viewOnTable("seating", true, false) === "map" && viewOnTable("seating", false, true) === "seating" && viewOnTable("packing", true, true) === "packing", "turning תצוגת לקוח on over it shows another document");

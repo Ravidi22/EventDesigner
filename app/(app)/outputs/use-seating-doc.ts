@@ -17,6 +17,8 @@ export interface SeatingDoc {
   entrance: ((by: SortBy) => EntranceList) | null;
   people: number;
   waiting: number;
+  /** The list's, for a file made of these pages. */
+  revision: number;
 }
 
 type Read = { eventId: string; guests: Awaited<ReturnType<typeof fetchGuestList>> | null; counts: Awaited<ReturnType<typeof fetchSeatedCounts>> | null; failed?: boolean };
@@ -53,6 +55,7 @@ export function useSeatingDoc(eventId: string | undefined, names: boolean, doc: 
       entrance: list ? (by: SortBy) => entranceList(list.guests, units, by) : null,
       people,
       waiting: people - totals.seated,
+      revision: (read.guests ?? read.counts)?.revision ?? 0,
     };
   }, [read, doc, eventId]);
   return { doc: made, again: useCallback(() => setAsked((n) => n + 1), []) };

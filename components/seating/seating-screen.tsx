@@ -635,7 +635,7 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
           onClose={() => setUnitId(null)}
         />
       )}
-      {open?.kind === "print" && <PrintDialog list={list} plan={s.plan} units={units} seated={s.seated} title={event.title} date={event.date ? formatEventDate(event.date) : ""} onClose={close} />}
+      {open?.kind === "print" && <PrintDialog list={list} plan={s.plan} units={units} seated={s.seated} title={event.title} date={event.date ? formatEventDate(event.date) : ""} day={event.date || undefined} onClose={close} />}
       {dialogs}
     </div>
   );
