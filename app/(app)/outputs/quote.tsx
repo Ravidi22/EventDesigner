@@ -396,10 +396,10 @@ export function Quote({
   const issue = async (): Promise<boolean> => {
     if (!event) return false;
     if (loadedFor.current !== event.id) {
-      setNotice({ tone: "warn", text: "ההצעה עוד נטענת - נסו שוב בעוד רגע" });
+      setNotice({ tone: "warn", text: "ההצעה עוד נטענת - נסו שוב בעוד רגע", button: "עוד נטענת - נסו שוב" });
       return false;
     }
-    const stopped = () => setNotice({ tone: "warn", text: STOPPED, reloaded: true });
+    const stopped = () => setNotice({ tone: "warn", text: STOPPED, reloaded: true, button: "עודכנה - בדקו ולחצו שוב" });
     if ((await drafts.flush()).has(event.id)) {
       stopped();
       return false;
@@ -428,7 +428,9 @@ export function Quote({
   const [ready, setReady] = useState<{ doc: DesignDocumentContent; key: string; file: File } | null>(null);
   const readyFile = ready && ready.doc === doc && ready.key === layoutKey && !needsIssue ? ready.file : null;
   // `reloaded`: a word about a draft that changed elsewhere, cleared by the next save that lands.
-  const [notice, setNotice] = useState<{ tone: "ok" | "warn"; text: string; reloaded?: true } | null>(null);
+  // `button`: what a phone's share button says of it, the only part of the foot in sight there.
+  // `kept`: only while the file it speaks of is still the page's.
+  const [notice, setNotice] = useState<{ tone: "ok" | "warn"; text: string; reloaded?: true; button?: string; kept?: true } | null>(null);
   // A save refused because the draft changed elsewhere (EVE-154): the draft as it now stands, and a
   // word. The next save of this event that lands takes the word away (PR #104 QA).
   useEffect(() => {
@@ -473,7 +475,7 @@ export function Quote({
     return file;
   };
 
-  const run = async (deliver: (file: File) => Promise<void>) => {
+  const run = async (way: "share" | "download", deliver: (file: File) => Promise<void>) => {
     if (busy || !event) return;
     setNotice(null);
     try {
@@ -484,21 +486,21 @@ export function Quote({
       console.error("quote PDF failed", e);
       // Said out loud rather than swallowed: a designer who believes a quote went out, and a
       // client who never received one, is the worst outcome this screen has.
-      setNotice({ tone: "warn", text: "הפקת ה-PDF נכשלה - נסו שוב" });
+      setNotice({ tone: "warn", text: "הפקת ה-PDF נכשלה - נסו שוב", button: way === "share" ? "נכשל - נסו שוב" : undefined });
     } finally {
       setBusy(null);
     }
   };
 
   const share = () =>
-    run(async (file) => {
+    run("share", async (file) => {
       const outcome = await shareFile(file, [quoteTitle(event?.eventType), event?.clientName?.trim()].filter(Boolean).join(" - "));
       if (outcome === "shared") setNotice({ tone: "ok", text: "ההצעה שותפה" });
       else if (outcome === "downloaded") setNotice({ tone: "ok", text: "הדפדפן לא תומך בשיתוף קבצים - ה-PDF הורד" });
-      else if (outcome === "blocked") setNotice({ tone: "warn", text: "ה-PDF מוכן - לחצו שוב על שיתוף" });
+      else if (outcome === "blocked") setNotice({ tone: "warn", text: "ה-PDF מוכן - לחצו שוב על שיתוף", button: "לחצו שוב לשיתוף", kept: true });
     });
   const download = () =>
-    run(async (file) => {
+    run("download", async (file) => {
       const outcome = await saveFile(file);
       if (outcome === "saved") setNotice({ tone: "ok", text: "ה-PDF הורד" });
       else if (outcome === "blocked") setNotice({ tone: "warn", text: "ה-PDF מוכן - לחצו שוב על הורדה" });
@@ -583,7 +585,7 @@ export function Quote({
     info: working ?? (loaded ? null : "טוען את ההצעה…") ?? notice?.text ?? status.short,
     warn: !working && loaded && (notice ? notice.tone === "warn" : status.warn),
     side: currentVersion !== null ? `גרסה ${currentVersion}` : undefined,
-    action: { label: working ?? "שיתוף PDF", icon: Share2, onClick: share, disabled: off, title: "מפיק את ההצעה, חותם את גרסת העיצוב ופותח את חלון השיתוף" },
+    action: { label: working ?? "שיתוף PDF", say: working ?? (notice?.kept && !readyFile ? undefined : notice?.button), icon: Share2, onClick: share, disabled: off, title: "מפיק את ההצעה, חותם את גרסת העיצוב ופותח את חלון השיתוף" },
     extras: [
       { label: "הורדת PDF", icon: Download, onClick: download, disabled: off },
       { label: "הדפסה", icon: Printer, onClick: print, disabled: off },

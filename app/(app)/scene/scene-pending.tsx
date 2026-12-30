@@ -1,9 +1,10 @@
 "use client";
 
-import { Moon, Rotate3d, Sun, Sunset } from "lucide-react";
+import { Moon, Rotate3d, SlidersHorizontal, Sun, Sunset } from "lucide-react";
 import { MOODS, MOOD_LABEL, type Mood } from "@/lib/scene/types";
 import { PendingSurface } from "@/components/event-surface";
 import { CanvasPendingCard, PendingEndPanel } from "@/components/canvas-pending";
+import type { SheetTab } from "@/components/panel-sheet";
 import { ClientChip, FloatStrip, PanelFoot, StripDivider } from "@/components/doc-shell";
 
 // /scene before its page has arrived (spec 2026-11-29 §6), and the parts the loaded screen shares
@@ -12,6 +13,9 @@ import { ClientChip, FloatStrip, PanelFoot, StripDivider } from "@/components/do
 // three moods, none pressed until the event's own is read.
 
 export const MOOD_ICON = { day: Sun, evening: Sunset, night: Moon, studio: Moon } as const;
+
+/** The room's one sheet on a phone. */
+export const SCENE_SHEETS: SheetTab[] = [{ id: "panel", label: "הגדרות התצוגה", icon: SlidersHorizontal }];
 
 /** The put-away end panel's three moods. `mood` absent: none pressed (the pending view). */
 export function MoodColumn({ mood, onMood }: { mood?: Mood; onMood?: (m: Mood) => void }) {
@@ -66,6 +70,7 @@ export function ScenePending() {
     <PendingSurface active="scene">
       <CanvasPendingCard
         label="טוען את התלת־ממד…"
+        sheets={SCENE_SHEETS}
         endPanel={<PendingEndPanel screen="scene" title="תצוגת תלת-ממד" sub="מה שהלקוח יראה" foot={<PanelFoot info="טוען…" />} collapsedTools={<MoodColumn />} />}
       >
         <ViewerPlane />

@@ -183,6 +183,8 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
   const surface = isEventSurface(pathname);
   // A canvas page sits flush under the header and never scrolls (components/page-gutter.ts CANVAS_PAGE).
   const flush = surface || pathname.startsWith("/halls") || /^\/bookings\/[^/]+\/sketch/.test(pathname);
+  // On a phone these four give the screen to the drawing, edge to edge (components/panel-sheet.tsx).
+  const drawing = surface || pathname.startsWith("/halls");
   const settingsActive = pathname.startsWith("/settings");
   // The "new event" CTA is a dashboard/events action — everywhere else (the venue plan, the
   // catalog, the gallery, settings…) it is chrome with nothing to act on. The BELL is on every studio
@@ -404,7 +406,7 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
           )}
         </header>
 
-        <main ref={setMainEl} className={"min-h-0 flex-1 overflow-auto print:block print:overflow-visible" + (flush ? "" : " max-md:scroll-pb-8")}>
+        <main ref={setMainEl} className={"min-h-0 flex-1 overflow-auto print:block print:overflow-visible" + (flush ? "" : " max-md:scroll-pb-8") + (drawing ? " not-print:max-md:-mx-3 not-print:max-md:-my-3" : "")}>
           <OrgKindProvider value={user.orgKind}>
             <HeaderSlotProvider value={surface ? { bar: slot, tabs: tabsSlot } : NO_SLOTS}>
               <MainScrollProvider value={mainEl}>
@@ -427,6 +429,7 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
               screens={nav.map((item) => ({ href: item.href, label: item.label, icon: item.icon, active: active(item) }))}
               pathname={pathname}
               overlap={!flush}
+              square={drawing}
               account={{ name: displayName, email: user.email, initial, active: settingsActive }}
               venue={venueSwitcher({ inline: true })}
               leaving={leaving}

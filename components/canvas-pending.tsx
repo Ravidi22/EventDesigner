@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { EndPanel, PanelGroupsHeader } from "./end-panel";
 import { PanelSkeleton } from "./doc-shell";
+import { SheetDock, type SheetTab } from "./panel-sheet";
 
 // A canvas screen before its work has landed (spec 2026-11-29 §6, "Canvas screens"): the card's
 // columns at their real widths — the start rail the screen draws, a quiet plane where the work goes,
@@ -11,12 +12,13 @@ import { PanelSkeleton } from "./doc-shell";
 // event surface's card (PendingSurface) or the halls screen's own flush `CANVAS_PAGE` card. Inert: nothing in a
 // pending view may be pressed, and nothing in it reads.
 
-export function CanvasPendingCard({ rail, endPanel, children, label }: { rail?: ReactNode; endPanel: ReactNode; children?: ReactNode; label: string }) {
+export function CanvasPendingCard({ rail, endPanel, children, label, sheets }: { rail?: ReactNode; endPanel: ReactNode; children?: ReactNode; label: string; /** The screen's sheet buttons on a phone. */ sheets: SheetTab[] }) {
   return (
-    <div className="flex h-full min-h-0 w-full" inert aria-busy="true">
+    <div className="phone-canvas flex h-full min-h-0 w-full" inert aria-busy="true">
       {rail}
       <div className="relative min-w-0 flex-1">{children}</div>
       {endPanel}
+      <SheetDock tabs={sheets} />
       <span className="sr-only">{label}</span>
     </div>
   );

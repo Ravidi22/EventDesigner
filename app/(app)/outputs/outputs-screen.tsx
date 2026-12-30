@@ -55,7 +55,9 @@ import { SheetLoading } from "@/components/sheet-loading";
 import { Segmented } from "@/components/segmented";
 import { SwitchRow } from "@/components/toggle";
 import { EndPanel, PanelGroups, PanelGroupsHeader, panelGroup as G } from "@/components/end-panel";
-import { CheckRow, CollapsedAction, PanelFoot, PanelSkeleton } from "@/components/doc-shell";
+import { SheetDock } from "@/components/panel-sheet";
+import { closeSheet } from "@/lib/ui/panel-sheets";
+import { CheckRow, CollapsedAction, DockAction, PanelFoot, PanelSkeleton } from "@/components/doc-shell";
 import { PackingList } from "./packing-list";
 import { LoadInSheet } from "./load-in-sheet";
 import { KitSchedule, PlacementMap, StageSchedule, mapWorld } from "./placement-map";
@@ -74,7 +76,7 @@ import { makeSheetFile, pagesKey, SheetFileStopped } from "@/lib/outputs/sheet-f
 import { saveFile } from "@/lib/ui/save-file";
 import { isAppleTouch } from "@/lib/install/device";
 import { DocRail, type RailDoc } from "./doc-rail";
-import { HEADS, idleFoot, MARGIN_MM, openingView, shownViews, TRIM, type Paper, viewOnTable } from "./outputs-pending";
+import { HEADS, OUTPUTS_SHEETS, idleFoot, MARGIN_MM, openingView, shownViews, TRIM, type Paper, viewOnTable } from "./outputs-pending";
 import { useRoleCan } from "@/components/studio-role-context";
 import { SheetStage } from "./sheet-stage";
 import type { DocParts } from "./doc-parts";
@@ -131,6 +133,11 @@ export function OutputsScreen({
   // The meeting opens on it — the client sits beside the designer there. The guest list is not on it.
   const [client, setClient] = useState(meeting);
   const view = viewOnTable(chosen, client, money);
+  /** Chosen in the list: on a phone the list is a sheet, and has done its work (the open document too). */
+  const chooseDoc = (id: View) => {
+    setView(id);
+    closeSheet();
+  };
   const [paper, setPaper] = useState<Paper>("A4");
   const [orient, setOrient] = useState<Orient>("auto");
   // The booklet in colour (the venue's lawn, pool, trees) or in black and white for a crew that gets
@@ -543,7 +550,8 @@ export function OutputsScreen({
     const note = fileNote?.view === view && (!fileNote.key || fileNote.key === fileKey) ? fileNote : null;
     const disabled = loading || making || !ready;
     const says = (way: "share" | "download", label: string) => (note?.way === way && note.button) || label;
-    const share = { label: apple && making ? "מכין PDF…" : says("share", missing ? "לא נטען - רעננו את הדף" : "שיתוף PDF"), icon: Share2, onClick: () => void sendFile("share"), disabled };
+    const say = making ? "מכין PDF…" : says("share", missing ? "לא נטען - רעננו את הדף" : "") || undefined;
+    const share = { label: (apple || !making ? say : undefined) ?? "שיתוף PDF", say, icon: Share2, onClick: () => void sendFile("share"), disabled };
     return {
       info: making ? "מכין PDF…" : (note?.text ?? missing ?? info),
       warn: !making && (note ? !!note.warn : !!missing),
@@ -955,13 +963,13 @@ export function OutputsScreen({
     const head = HEADS[view];
     const failed = !loading && catalog.error;
     return (
-      <div className="flex h-full min-h-0 print:block print:h-auto">
+      <div className="phone-canvas flex h-full min-h-0 print:block print:h-auto">
         {/* F-6.1: page setup applies when printing. A PLAN SHEET OWNS ITS OWN MARGIN (sheet-frame.tsx
             draws the border and title block inside a full-trim page), so the map and the quote print
             at `margin: 0`; named pages carry each drawing sheet's own orientation into the PDF. */}
         <style>{`@media print { @page { size: ${view === "quote" ? "A4 portrait" : `${paper} ${textOrient}`}; ${view === "map" || view === "quote" ? "margin: 0;" : ""} } @page sheet-portrait { size: ${paper} portrait; margin: 0; } @page sheet-landscape { size: ${paper} landscape; margin: 0; } }`}</style>
 
-        <DocRail docs={railDocs} active={view} onSelect={setView} forcedClosed={client ? leaveClient : undefined} />
+        <DocRail docs={railDocs} active={view} onSelect={chooseDoc} forcedClosed={client ? leaveClient : undefined} />
 
         <SheetStage pageSelector={view === "quote" ? "[data-quote-page]" : "article.sheet"} client={client} onClient={setClient} contentRef={sheetsRef} resetKey={view}>
           {workspaceFailed ? (
@@ -1005,6 +1013,7 @@ export function OutputsScreen({
             </>
           )}
         </EndPanel>
+        <SheetDock tabs={client ? [] : OUTPUTS_SHEETS} trailing={parts?.foot.action && <DockAction action={parts.foot.action} wide={client} />} />
       </div>
     );
   };

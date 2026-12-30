@@ -170,7 +170,8 @@ import { carrySetting, changedFromSet, cleanSetting, nearestSeat, PRESET_LABEL, 
 import { addPiece, laidPreset, movePiece, patchPiece, removePiece, retarget, seatDelta } from "@/lib/studio/setting-edit";
 import type { PlaceSettingPanel } from "./place-setting-group";
 import { escapeLeavesField, hasTextSelection, isShortcut, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
-import { CatalogRail } from "./catalog-rail";
+import { SheetDock } from "@/components/panel-sheet";
+import { CatalogRail, studioSheets } from "./catalog-rail";
 import { KANT_CATEGORY, kantSidePoints, sideCount } from "@/lib/catalog/kant";
 import { HintPill, HintRow, SavePill, ViewCluster } from "@/components/canvas-chrome";
 import { Menu } from "@/components/menu";
@@ -7031,8 +7032,9 @@ export function StudioScreen({
           own questions — numbering, saved sketches, removed venue features — are end-panel groups.
           The canvas card's three columns: the catalog rail | the canvas (and the 3D pane beside it)
           | the end panel. */}
-      <div className="relative flex min-h-0 flex-1">
+      <div className="phone-canvas relative flex min-h-0 flex-1">
         <CatalogRail
+          sheet="rail"
           products={catalog}
           groups={RAIL[mode].groups}
           pass={mode === "hall" || mode === "design" ? mode : undefined}
@@ -7360,7 +7362,7 @@ export function StudioScreen({
               because its own popovers open upwards and centred on their chip: from a corner, half
               of them would open past the edge of the plane. The dock is /halls' (`ps-[124px]`
               keeps the bar clear of the save pill in the bottom-start corner). */}
-          <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center ps-[124px]">
+          <div className="quick-dock pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center ps-[124px]">
             <div className="pointer-events-auto flex min-w-0 justify-center">
               {areaTool ? (
                 <AreaDrawBar
@@ -7401,7 +7403,7 @@ export function StudioScreen({
               isn't drawn at all. No venue chip (the venue is the event's, chosen in its details); the
               3D toggle is the strip's. */}
           {zoneOptions.length > 1 && (
-            <ViewCluster>
+            <ViewCluster narrowed={!!focusZoneId}>
               {/* The board's "zone ▾": the chip the view cluster is made for (components/menu.tsx), the
                   toolbar's height. The chip names the zone being worked in. */}
               <Menu
@@ -7648,7 +7650,7 @@ export function StudioScreen({
         </div>
         {/* The end panel (components/end-panel.tsx): what is on the plan, plane by plane, and with
             nothing selected the sketch's own groups under it. */}
-        <EndPanel screen="studio" collapsible>
+        <EndPanel screen="studio" title={selected.length > 0 ? "פרטי הבחירה" : undefined} collapsible>
           {/* Held still while something is dragged on the canvas (./hold-while-dragging.tsx). */}
           <HoldWhileDragging area={columnRef}>
             {/* Nothing selected: the sketch's own groups FIRST, the list under them (the user,
@@ -7858,6 +7860,11 @@ export function StudioScreen({
             onPlace={({ widthPx, pos }) => patchScene({ widthPx, pos })}
           />
         )}
+        {/* A phone's: the two panels as sheets, put away when something is taken up to draw or place. */}
+        <SheetDock
+          tabs={studioSheets(selected.length > 0)}
+          tool={armedId ?? (areaTool ? `area ${areaTool.productId ?? ""}` : null) ?? clothDraw?.id ?? rodTool?.id ?? rodDraw ?? rugDraw ?? placing?.id ?? stageTool?.kind ?? (stageFill?.phase === "draw" ? "fill" : null)}
+        />
       </div>
       <ConfirmDialog
         open={!!unseating}
