@@ -80,6 +80,7 @@ import { IconButton } from "@/components/icon-button";
 import { ShieldAlert } from "lucide-react";
 import { lengthSnapper, type LengthSnap, type MissingPiece } from "@/lib/studio/stage-fill";
 import { clipToWalls, crossesWalls, wallAt, wallPolylines } from "@/lib/studio/wall-clip";
+import { areaShapeProblem } from "@/lib/studio/flower-area-shape";
 import { boundsOf, deckBox, snapDeck } from "@/lib/studio/deck-move";
 import { sameDeckRef, type DeckRef } from "./stage-fill-panel";
 import type { StageDeck, StageHole } from "@/lib/design-document/stage";
@@ -129,10 +130,11 @@ import { namedRoomTargets } from "@/lib/venues/join-targets";
 import { ShowJoin } from "@/components/join-marker";
 
 /** What the area pen draws, as its messages name it. */
-export type AreaSubject = "stage" | "rug";
+export type AreaSubject = "stage" | "rug" | "area";
 const AREA_WORDS: Record<AreaSubject, { the: string; she: string; around: string }> = {
   stage: { the: "הבמה", she: "ת", around: "לבמה" },
   rug: { the: "השטיח", she: "", around: "לשטיח" },
+  area: { the: "אזור הפרחים", she: "", around: "לאזור הפרחים" },
 };
 /** Where the corners tool's next click lands, and the join point it lands on (lib/studio/joins.ts,
  *  EVE-66, EVE-155) — with the drawing's start as a ref on that same room when it lands on the room
@@ -434,6 +436,7 @@ export function CanvasStage({
   onAreaRefused,
   stageJoin,
   drawWhat = "stage",
+  drawPlane = "floor",
   areaRefDeg,
   areaPreview,
   onDeckPick,
@@ -589,6 +592,8 @@ export function CanvasStage({
   /** What the area pen is drawing — a stage (the fill, a level) or a rug's free shape (EVE-127) — for
    *  the words of its refusals. Absent = a stage. */
   drawWhat?: AreaSubject;
+  /** The plane the area pen works in: a ceiling flower area is drawn with the ceiling lit. */
+  drawPlane?: Placement["layer"];
   /** The angle the area tool squares its sides to — a level is square to its stage. Absent = square
    *  to the wall nearest the first corner (a stage along an angled wall is square to THAT wall). */
   areaRefDeg?: number;
@@ -717,7 +722,7 @@ export function CanvasStage({
    *  all the way. Its real place is settled when it lands (the host's autoStack). State rather than
    *  the ref below, because the paint order is read during render. */
   const [lifted, setLifted] = useState<string[]>([]);
-  const autoPlane: Plane | null = gesturePlane ?? (armed ? armed.layer : drawArea || stairPick || placeGhost ? "floor" : null);
+  const autoPlane: Plane | null = gesturePlane ?? (armed ? armed.layer : drawArea ? drawPlane : stairPick || placeGhost ? "floor" : null);
   const relevant = (p: Plane): readonly Plane[] => (p === "ceiling" ? ["ceiling"] : p === "table" ? ["tables", "table"] : ["tables", "floor"]);
   const livePlanes = activeLayer !== null ? [activeLayer] : autoPlane ? relevant(autoPlane) : null;
   /** Is this plane accepting the pointer? With nothing chosen and no gesture under way every
@@ -1166,7 +1171,13 @@ export function CanvasStage({
       const { outline: clean, smooth } = tidyOutline(along ? roundAll(along.outline) : squareUp(pts), along?.smooth);
       if (clean.length < 3) return;
       // The same two tests closeFor puts to a close along the walls before it offers one (areaRefusal).
-      const refused = areaRefusal(clean, walls);
+      // A flower area asks its own: one that only touches itself is fine (a garden round a dance floor),
+      // and one too small is not. Here alone, once: it is too slow to ask as the pointer moves.
+      const refused = drawWhat === "area" ? areaShapeProblem({ outline: clean }, walls) : areaRefusal(clean, walls);
+      if (refused === "small") {
+        onAreaRefused?.("האזור קטן מדי לפרחים: צריך לפחות 0.1 מ״ר. Backspace מחזיר את הפינה האחרונה");
+        return;
+      }
       if (refused === "crossed") {
         onAreaRefused?.(`הקווים חוצים זה את זה - סמנו את הפינות לפי הסדר, מסביב ${AREA_WORDS[drawWhat].around}`);
         return;
@@ -1598,6 +1609,12 @@ export function CanvasStage({
       const snap = (mm: number, magnetMm: number) => Math.max(100, pullTo(mm, { magnetMm }));
       const clamp = (s: { widthMm: number; depthMm: number }, magnetMm = 0) => ({ widthMm: snap(s.widthMm, magnetMm), depthMm: snap(s.depthMm, magnetMm) });
       return { ref, axes: { width: true, depth: true, uniform: false }, clamp, centre: p.position, rotation: p.rotation || 0, size, outset: stageGripOutset(p.stage, size) };
+    }
+    // A flower area is any size, in whole centimetres; its outline stretches with its box.
+    if (p && flowerAreaIn(p)) {
+      const whole = (mm: number) => Math.max(100, Math.round(mm / 10) * 10);
+      const box = footprintBounds(placementFootprint(p));
+      return { ref, axes: { width: true, depth: true, uniform: false }, clamp: (s: { widthMm: number; depthMm: number }) => ({ widthMm: whole(s.widthMm), depthMm: whole(s.depthMm) }), centre: p.position, rotation: p.rotation || 0, size: p.sizeMm ?? { widthMm: box.w, depthMm: box.h } };
     }
     const r = p ? resolve(p.variantId) : undefined;
     // Not a stretch item (a carpet has corners of its own), nothing on a table, nothing on a wall —

@@ -28,7 +28,7 @@ export const LIT_BY_MOOD: Record<Mood, { glow: number; albedo: number }> = {
 };
 /** How much of their own colour petals hung overhead give back (MaterialRef.hung): the light through them
  *  and off the floor, which the room's one sky does not reach. A uniform (MaterialCache.setBounce). */
-export const BOUNCE_BY_MOOD: Record<Mood, number> = { day: 0.34, evening: 0.16, night: 0.08, studio: 0.3 };
+export const BOUNCE_BY_MOOD: Record<Mood, number> = { day: 0.34, evening: 0.42, night: 0.14, studio: 0.3 };
 /** How dark a contact shadow is at its middle (lib/scene/contact.ts), by mood — the material's
  *  opacity, a uniform: lighter by day, where the sun already casts a real shadow outdoors, darkest at
  *  night, when nothing else grounds a thing (the point lights cast none). */
