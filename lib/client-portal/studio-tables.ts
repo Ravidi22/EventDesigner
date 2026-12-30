@@ -28,8 +28,12 @@ export function withStudioTables(base: DesignDocumentContent, sent: DesignDocume
   for (const t of base.tables) alikeOf.set(t.variantId, [...(alikeOf.get(t.variantId) ?? []), t]);
   const most = Math.max(MAX_PLACES, ...base.tables.map((t) => t.seats ?? 0), ...rows.map((p) => Number(p.categoryFields?.seats) || 0));
 
-  const held = (t: DesignTable): DesignTable => {
-    const before = was.get(t.id);
+  const held = (sentTable: DesignTable): DesignTable => {
+    const before = was.get(sentTable.id);
+    // No swap on the client's screen leaves a table without a row (it would be off the quote): it stays the
+    // kind it was, and whatever else changed about it goes through.
+    const unrowed = !!before?.variantId && !sentTable.variantId;
+    const t: DesignTable = unrowed ? { ...sentTable, ...kindOf(before), variantId: before.variantId } : sentTable;
     const row = t.variantId ? rowOf.get(t.variantId) : undefined;
     const alike = alikeOf.get(t.variantId) ?? [];
     const next: DesignTable = { ...t };

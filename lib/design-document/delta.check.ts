@@ -274,6 +274,8 @@ const base = doc([T("a", 1, 0), T("b", 2, 3000), T("c", 3, 6000)], [cloth("ca", 
   const rect = { type: "מלבן 240", variantId: "v-rect", diameterMm: undefined, widthMm: 2400, depthMm: 1000, seats: 10 };
   assert(withStudioTables(from, from, rows).tables.every((t, i) => t === from.tables[i]), "a table nobody changed is left as it is");
   assert(clean(T("b", 2, 3000, rect)).widthMm === 2400 && clean(T("b", 2, 3000, { ...rect, widthMm: 90000, type: "x" })).widthMm === 2400, "a retype has its row's size, whatever was sent");
+  const bare = clean(T("b", 2, 4000, { variantId: undefined, type: "x", diameterMm: 500 }));
+  assert(bare.variantId === "v-round" && bare.diameterMm === 1800 && bare.position.x === 4000, "a table sent without its row keeps it, and its move goes through");
   assert(clean(T("n", 3, 0, { ...rect, sizeMm: { widthMm: 9000, depthMm: 9000 } })).sizeMm === undefined, "a table of one size is not stretched");
   const long = { ...rect, type: "ארוך", variantId: "v-long" };
   const size = (w: number) => clean(T("n", 3, 0, { ...long, sizeMm: { widthMm: w, depthMm: 1000 } })).sizeMm;

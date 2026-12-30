@@ -311,8 +311,6 @@ function sanitize(base: DesignDocumentContent, raw: DesignDocumentContent, table
       if (c.kind === "group") return true;
       if (c.op === "remove") return true;
       if (!okTable(c.after?.variantId)) return false;
-      // No swap leaves a table with no row behind: it would be off the quote.
-      if (c.op === "edit" && c.before?.variantId && !c.after?.variantId) return false;
       if (c.op === "add") {
         if (++added > MAX_ADDED_TABLES) return false;
         // …its place setting too (EVE-132): a client copies a set table, never picks a plate.
