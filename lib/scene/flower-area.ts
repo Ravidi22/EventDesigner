@@ -8,11 +8,11 @@
 // budget has flowers it carries the colour.
 //
 // DETAIL FALLS WITH DISTANCE, in cells of CELL_MM as the place settings are (./tableware.ts): near, each
-// flower is a head of simple petals, a few of them the plant's own model; past AREA_NEAR_MM every one is a
+// flower is a head of simple petals, a few of them the plant's own model; past the budget's `nearMm` every one is a
 // bump in its colour. The two of a pair share a cell and a group, so they swap at the same moment.
 // Pure. Run: npm run check:scene-flower-area
 import { areaShapes, composeArea, type FlowerDrawSpec, type FlowerItem } from "@/lib/catalog/flower-draw";
-import { coverSpots } from "@/lib/catalog/flower-cover";
+import { coverSpots, insidePoly, type CoverPoint } from "@/lib/catalog/flower-cover";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import type { CoverPiece } from "./flower-cover";
 import { headLook, headPart, massColour, plantOfItem } from "./flowers";
@@ -21,17 +21,17 @@ import { HEADED_PLANTS } from "./plant-mesh";
 import { type NodeTag, type Part, transform, vec3 } from "./types";
 
 /** What the flower areas of a scene may draw TOGETHER (spec §7): instances of every sort, a near and a far
- *  one for each flower and the foliage under them included; and how many flowers are the plant's own model. */
+ *  one for each flower and the foliage under them included; how many flowers are the plant's own model;
+ *  and up to where a flower has petals (past it, it is a bump) — before the viewer's `lodScale`. */
 export interface AreaBudget {
   instances: number;
   modelled: number;
+  nearMm: number;
 }
-export const AREA_BUDGET: AreaBudget = { instances: 12000, modelled: 400 };
-/** A phone's: the same flowers, fewer of them modelled. */
-export const AREA_BUDGET_PHONE: AreaBudget = { instances: 12000, modelled: 150 };
+export const AREA_BUDGET: AreaBudget = { instances: 12000, modelled: 400, nearMm: 8000 };
+/** A phone's: the same flowers, fewer of them modelled, petals up to 2.5 m (its lodScale halves this). */
+export const AREA_BUDGET_PHONE: AreaBudget = { instances: 12000, modelled: 150, nearMm: 5000 };
 
-/** Up to here a flower has petals; past it, it is a bump. */
-export const AREA_NEAR_MM = 8000;
 const CELL_MM = 2000;
 /** The bed's top is uneven by this share of its height at most, and never by more than this. */
 const UNEVEN_SHARE = 0.08;
@@ -39,8 +39,20 @@ const UNEVEN_MM = 25;
 /** A foliage clump every this far; at most this many, and past that each covers more ground. */
 const CLUMP_STEP_MM = 200;
 const CLUMP_MAX = 900;
-/** A clump's height over its width. */
+/** A clump's height over its width, at most: flatter in a low bed, so it stays under the flowers. */
 const CLUMP_SQUASH = 0.6;
+/** …and in mm: a very wide one is a mat, not a hill the flowers float over. */
+const CLUMP_UP_MM = 150;
+/** How far past the outline the foliage may reach. */
+const CLUMP_OVER_MM = 80;
+/** The rim's own clumps, this far apart and this far in: the wide ones inside cannot reach it. */
+const RIM_STEP_MM = 150;
+const RIM_IN_MM = 45;
+const RIM_MAX = 600;
+/** When the budget is full, the small flowers go first, down to this share of them. */
+const FILL_LEAST = 0.25;
+/** The lowest a clump's top may be: at the very rim the bed is lower than its flowers are thick. */
+const LOWEST_TOP_MM = 20;
 const LEAF = "#8fae84";
 
 type Head = Extract<FlowerItem, { t: "head" | "fill" }>;
@@ -53,6 +65,29 @@ export function bedAt(heightMm: number, dep: number, d: number): { z: number; le
   const u = 1 - Math.min(1, d / edge);
   const s = Math.sqrt(Math.max(0, 1 - u * u));
   return { z: heightMm * s, lean: deg(Math.atan2(u * heightMm, Math.max(1e-6, s * edge))) };
+}
+
+/** Points along an outline, a little inside it, each with how far in it really is (less at a corner). */
+function rimSpots(poly: readonly CoverPoint[]): { x: number; y: number; d: number }[] {
+  const sides = poly.map((a, i) => ({ a, b: poly[(i + 1) % poly.length] })).map((e) => ({ ...e, len: Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y) })).filter((e) => e.len > 0);
+  const step = Math.max(RIM_STEP_MM, sides.reduce((n, e) => n + e.len, 0) / RIM_MAX);
+  const out: { x: number; y: number; d: number }[] = [];
+  let next = step / 2;
+  for (const { a, b, len } of sides) {
+    const [ux, uy] = [(b.x - a.x) / len, (b.y - a.y) / len];
+    for (; next < len; next += step) {
+      const [x, y] = [a.x + ux * next, a.y + uy * next];
+      // Inside is one side or the other; a band thinner than this has neither, and the clump stands on the line.
+      const q = [1, -1].map((w) => ({ x: x - uy * w * RIM_IN_MM, y: y + ux * w * RIM_IN_MM })).find((c) => insidePoly(poly, c.x, c.y)) ?? { x, y };
+      const d = Math.min(...sides.map((e) => {
+        const u = Math.max(0, Math.min(1, ((q.x - e.a.x) * (e.b.x - e.a.x) + (q.y - e.a.y) * (e.b.y - e.a.y)) / e.len ** 2));
+        return Math.hypot(q.x - e.a.x - u * (e.b.x - e.a.x), q.y - e.a.y - u * (e.b.y - e.a.y));
+      }));
+      out.push({ ...q, d });
+    }
+    next -= len;
+  }
+  return out;
 }
 
 /** A far flower: six sides and two rows, 24 triangles. */
@@ -85,26 +120,42 @@ export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cove
   const deep = shapes.map(() => 0);
   for (const c of clusters) for (const it of c) if ("on" in it && it.on) deep[it.on.shape] = Math.max(deep[it.on.shape], it.on.dep);
   mass.depth.forEach((d, i) => (deep[i] = Math.max(deep[i], d)));
-  for (const s of mass.spots) {
-    const piece = pieceAt(s.shape);
-    if (piece.skip) continue;
-    // Wide enough to meet its neighbours, never far past the rim, and a few sizes only (each is one geometry).
-    const r = Math.max(50, Math.floor(Math.min(mass.step * 0.9, s.d + mass.step * 0.4) / 25) * 25);
-    const top = bedAt(heightOf(s.shape), deep[s.shape], s.d).z - rbar * 1.1;
+  const clump = (shape: number, x: number, y: number, d: number, wide: number) => {
+    const piece = pieceAt(shape);
+    if (piece.skip) return;
+    // Its top lies under the heads. In a low bed it is flat, and no wider than it can be flat for.
+    const under = (at: number) => Math.max(LOWEST_TOP_MM, bedAt(heightOf(shape), deep[shape], Math.max(0, at)).z - rbar * 1.1);
+    // A few sizes and a few squashes only: each is one geometry.
+    const flat = (top: number, r: number) => Math.max(1, Math.min(CLUMP_SQUASH * 10, Math.floor((Math.min(top / 1.1, CLUMP_UP_MM) / r) * 10))) / 10;
+    const r = Math.max(50, Math.floor(Math.min(wide, d + CLUMP_OVER_MM, under(d) / 0.11) / 25) * 25);
+    // On the slope the bed falls away toward the rim faster than the clump does: under it there too.
+    const up = r * flat(under(d), r);
+    const top = Math.max(LOWEST_TOP_MM, Math.min(...[0, 0.3, 0.6, 0.8].map((t) => under(d - t * r) + up * (1 - Math.sqrt(1 - t * t)))));
+    const squash = flat(top, r);
     put({
-      key: `area-mass:${tag.id ?? ""}:${greenCol}:${r}`,
-      parts: [{ shape: "blob", r, at: vec3(0, 0, 0), seed: 5, lumps: 9, rough: 0.2, squash: CLUMP_SQUASH, detail: 1 }],
+      key: `area-mass:${tag.id ?? ""}:${greenCol}:${r}:${squash}`,
+      parts: [{ shape: "blob", r, at: vec3(0, 0, 0), seed: 5, lumps: 9, rough: 0.2, squash, detail: 1 }],
       material: { colour: massColour(greenCol), kind: "matte" },
-      at: transform(vec3(s.x, s.y, piece.zMm + Math.max(r * 0.1, top - r * CLUMP_SQUASH)), (build.instanced.length * 67) % 360),
+      at: transform(vec3(x, y, piece.zMm + top - r * squash), (build.instanced.length * 67) % 360),
       castShadow: true,
     });
-  }
+  };
+  for (const s of mass.spots) clump(s.shape, s.x, s.y, s.d, mass.step * 0.9);
+  shapes.forEach((s, i) => rimSpots(s.poly).forEach((q) => clump(i, q.x, q.y, q.d, 125)));
 
   // The flowers, from the front of their even order until the budget is spent.
   const ph = [spec.seed % 6.28, (spec.seed >>> 7) % 6.28];
   const uneven = (H: number, x: number, y: number) => Math.min(UNEVEN_MM, H * UNEVEN_SHARE) * (0.5 + 0.25 * Math.sin(x / 210 + ph[0]) + 0.25 * Math.sin(y / 170 + x / 390 + ph[1]));
+  // Too many for what is left: the small ones thin out first, then all of them. The clusters come in even
+  // order, so the first of them keeping their small flower keeps those even too.
+  const fills = items.reduce((n, it) => n + (it.t === "fill" ? 1 : 0), 0);
+  const others = items.reduce((n, it) => n + (it.t === "head" ? 2 : it.t === "green" ? 1 : 0), 0);
+  const left = budget.instances - build.instanced.length;
+  const kept = fills ? Math.min(1, Math.max(FILL_LEAST, (left - others) / fills)) : 1;
+  const filled = kept < 1 ? kept * Math.min(clusters.length, (left / (others + kept * fills)) * clusters.length) : clusters.length;
   let modelled = 0;
-  for (const cluster of clusters) {
+  for (const [ci, whole] of clusters.entries()) {
+    const cluster = ci < filled ? whole : whole.filter((it) => it.t !== "fill");
     const cost = cluster.reduce((n, it) => n + (it.t === "head" ? 2 : 1), 0);
     if (build.instanced.length + cost > budget.instances) break;
     for (const it of cluster) {
@@ -116,7 +167,7 @@ export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cove
           parts: [{ shape: "frond", len: 100, w: 38, at: vec3(0, 0, 0), rotDeg: -90, liftDeg: 18, droopDeg: 55, foldDeg: 22 }],
           material: foliageMaterial(it.col),
           at: transform(vec3(it.x, it.y, piece.zMm + Math.min(rbar * 1.1, heightOf(it.sh ?? 0) * 0.5)), deg(it.ang), false, it.len / 100),
-          lod: { tier: "near", beyondMm: AREA_NEAR_MM },
+          lod: { tier: "near", beyondMm: budget.nearMm },
           castShadow: false,
         });
         continue;
@@ -134,8 +185,8 @@ export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cove
       const look = own ? headLook({ ...it, rot: Math.abs(Math.floor(it.x / CELL_MM) + Math.floor(it.y / CELL_MM)) / 7.31 + 0.001 }) : { key: `flower:${it.kind}:${it.col}:${Math.round(it.r)}`, parts: [simple(it)] };
       const place = { ...transform(vec3(it.x, it.y, z), deg(Math.atan2(it.on.ny, it.on.nx)) - 90), spinDeg: deg(it.rot), ...(bed.lean > 0.5 ? { tiltDeg: Math.round(bed.lean * 10) / 10 } : {}) };
       const material = { colour: it.col, kind: "petal" as const };
-      put({ key: `area-${own ? "model" : it.t === "fill" ? "fill" : "near"}:${look.key}:${cell}`, parts: look.parts, material, at: place, lod: { tier: "near", beyondMm: AREA_NEAR_MM }, castShadow: false });
-      if (it.t === "head") put({ key: `area-far${own ? "-model" : ""}:${look.key}:${cell}`, parts: [bump(Math.round(it.r))], material, at: place, lod: { tier: "far", beyondMm: AREA_NEAR_MM }, castShadow: false });
+      put({ key: `area-${own ? "model" : it.t === "fill" ? "fill" : "near"}:${look.key}:${cell}`, parts: look.parts, material, at: place, lod: { tier: "near", beyondMm: budget.nearMm }, castShadow: false });
+      if (it.t === "head") put({ key: `area-far${own ? "-model" : ""}:${look.key}:${cell}`, parts: [bump(Math.round(it.r))], material, at: place, lod: { tier: "far", beyondMm: budget.nearMm }, castShadow: false });
     }
   }
   return build;

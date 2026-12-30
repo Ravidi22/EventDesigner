@@ -64,4 +64,10 @@ assert([...evenOrder(ell(3).concat(ell(7)))].sort((a, b) => a - b).every((v, i) 
 const strip = areaOf(1, { w: 4000, h: 40, cover: [{ poly: [{ x: -2000, y: -20 }, { x: 2000, y: -20 }, { x: 2000, y: 20 }, { x: -2000, y: 20 }] }] });
 const row = headsOf(composeFlowers(strip));
 assert(row.length > 30 && row.every((i) => Math.abs(i.y) <= 20) && sizes(row) === real, `a strip narrower than a flower is one row (${row.length})`);
+// No area to fill: nothing is laid, on the plan or in the room.
+const corners = (...at: [number, number][]) => at.map(([x, y]) => ({ x, y }));
+for (const [name, poly] of Object.entries({ "a line": corners([0, 0], [1000, 0], [2000, 0]), "a point": corners([5, 5], [5, 5], [5, 5]), "2 × 2 cm": corners([0, 0], [20, 0], [20, 20], [0, 20]), "under 0.1 m²": corners([0, 0], [390, 0], [390, 250], [0, 250]) })) {
+  const none = areaOf(1, { w: 1000, h: 1000, cover: [{ poly }] });
+  assert(composeArea(none).clusters.length === 0 && flowersOf(composeFlowers(none)).length === 0, `${name} is no area: no flower`);
+}
 console.log("flower-area self-check passed");

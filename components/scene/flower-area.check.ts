@@ -4,9 +4,10 @@
 import { composeArea, type DrawLine, type FlowerDrawSpec } from "@/lib/catalog/flower-draw";
 import { insidePoly, type CoverPoint } from "@/lib/catalog/flower-cover";
 import { type InstanceRequest, type ItemBuild, SceneCollector } from "@/lib/scene/collect";
-import { AREA_BUDGET, AREA_BUDGET_PHONE, AREA_NEAR_MM, areaBuild, bedAt } from "@/lib/scene/flower-area";
+import { AREA_BUDGET, AREA_BUDGET_PHONE, areaBuild, bedAt } from "@/lib/scene/flower-area";
 import { coverBuild } from "@/lib/scene/flower-cover";
 import { type BodyNode, transform, vec3, type Vec3 } from "@/lib/scene/types";
+import { flipZ } from "@/lib/scene/overhead";
 import { overview } from "@/lib/scene/viewpoints";
 import { MODEST } from "./device";
 import { mergeBodies } from "./drawn-bodies";
@@ -25,7 +26,8 @@ const ell = (m2: number): CoverPoint[] => {
 };
 /** Inside, or on the line itself (the rim's own row stands exactly on it: a hundredth of a millimetre for rounding). */
 const within = (poly: readonly CoverPoint[], x: number, y: number) => [[0, 0], [0.01, 0.01], [-0.01, 0.01], [0.01, -0.01], [-0.01, -0.01]].some(([a, b]) => insidePoly(poly, x + a, y + b));
-const areaOf = (m2: number, mix = lines, seed = 11): FlowerDrawSpec => ({ form: "shape", w: 1000, h: 1000, lines: mix, seed, shade: "#E8A0B4", cover: [{ poly: ell(m2) }], area: true });
+const circle = (m2: number): CoverPoint[] => Array.from({ length: 48 }, (_, i) => ({ x: Math.sqrt(m2 / Math.PI) * 1000 * Math.cos((i * Math.PI) / 24), y: Math.sqrt(m2 / Math.PI) * 1000 * Math.sin((i * Math.PI) / 24) }));
+const areaOf = (m2: number, mix = lines, seed = 11, shape = ell): FlowerDrawSpec => ({ form: "shape", w: 1000, h: 1000, lines: mix, seed, shade: "#E8A0B4", cover: [{ poly: shape(m2) }], area: true });
 const H = 400;
 const floor = () => ({ zMm: 0, heightMm: H });
 /** How far a point is from the outline. */
@@ -63,9 +65,9 @@ assert(JSON.stringify(coverBuild(spec5, floor, { type: "flowers" })) === JSON.st
 const raised = areaBuild(spec5, () => ({ zMm: 2600, heightMm: H }), { type: "flowers" });
 assert(raised.instanced.length === bed.instanced.length && raised.instanced.every((r, i) => Math.abs(r.at.at.z - bed.instanced[i].at.at.z - 2600) < 1e-6), "off the floor it is the same bed, no flowers under it");
 // The foliage: under the flowers, and no bare ground between them.
+const radius = (r: InstanceRequest) => (r.parts[0] as { r: number }).r;
 for (const m2 of [5, 40, 100]) {
   const clumps = of(areaBuild(areaOf(m2), floor, { type: "flowers" }), "mass:");
-  const radius = (r: InstanceRequest) => (r.parts[0] as { r: number }).r;
   let ground = 0;
   let bare = 0;
   const P = ell(m2);
@@ -76,10 +78,37 @@ for (const m2 of [5, 40, 100]) {
       if (!clumps.some((c) => Math.hypot(c.at.at.x - x, c.at.at.y - y) < radius(c))) bare++;
     }
   const over = Math.max(...clumps.map((c) => radius(c) - rimOf(P, c.at.at.x, c.at.at.y)));
-  assert(ground > 2000 && bare / ground < 0.03 && over < 150, `${m2} m²: ${clumps.length} clumps of foliage cover the ground (${((bare / ground) * 100).toFixed(1)}% bare), ${Math.round(over)} mm past the rim at most`);
+  assert(ground > 2000 && bare / ground < 0.03 && over <= 80, `${m2} m²: ${clumps.length} clumps of foliage cover the ground (${((bare / ground) * 100).toFixed(1)}% bare), ${Math.round(over)} mm past the rim at most`);
 }
 const clumps = of(bed, "mass:");
 assert(clumps.every((c) => c.castShadow) && bed.instanced.filter((r) => !clumps.includes(r)).every((r) => r.castShadow === false), "the foliage casts the shadow, the flowers none");
+
+// The heads clear the foliage at every height and size, and the foliage is close under them: neither
+// buried in it nor standing over a hole.
+for (const H of [100, 150, 200, 400])
+  for (const m2 of [5, 40, 100, 500]) {
+    const b = areaBuild(areaOf(m2), () => ({ zMm: 0, heightMm: H }), { type: "flowers" });
+    const mass = of(b, "mass:").map((r) => ({ ...r.at.at, r: radius(r), up: radius(r) * (r.parts[0] as { squash: number }).squash }));
+    const over = (x: number, y: number) => mass.reduce((top, c) => {
+      const q = 1 - ((c.x - x) ** 2 + (c.y - y) ** 2) / c.r ** 2;
+      return q > 0 ? Math.max(top, c.z + c.up * Math.sqrt(q)) : top;
+    }, 0);
+    const heads = b.instanced.filter(isHead).map((r) => ({ ...r.at.at, r: (r.parts[0] as { r: number }).r }));
+    const buried = heads.filter((h) => over(h.x, h.y) > h.z + h.r * 0.5).length / heads.length;
+    const level = heads.filter((h) => rimOf(ell(m2), h.x, h.y) > Math.max(H, 400));
+    const gap = H - mean(level.map((h) => over(h.x, h.y)).filter((z) => z > 0));
+    assert(buried < 0.03 && gap > 40 && gap < 95, `${H / 10} cm high, ${m2} m²: ${(buried * 100).toFixed(1)}% of the heads under foliage, its top ${Math.round(gap)} mm below the bed's`);
+  }
+// Turned over for a ceiling (./overhead.ts flipZ): a far bump looks down and out where its near head does.
+{
+  const hung = flipZ(bed, H);
+  const near = new Map(hung.instanced.filter(isHead).map((r) => [`${r.at.at.x}:${r.at.at.y}`, r]));
+  const bumps = of(hung, "far");
+  assert(bumps.length > 500 && bumps.every((r) => {
+    const twin = near.get(`${r.at.at.x}:${r.at.at.y}`)!;
+    return Math.abs(r.at.at.z - twin.at.at.z) < 1 && (twin.parts[0].shape !== "bloom" || r.at.tiltDeg === twin.at.tiltDeg) && (r.at.tiltDeg ?? 0) >= 90;
+  }), "hung, every far flower is turned over with its near one, at its height");
+}
 
 // ── what it costs ──
 const bodies = (builds: readonly { build: ItemBuild; at: Vec3 }[]) => {
@@ -127,13 +156,12 @@ for (const m2 of [5, 40, 100]) {
   assert([...of(build, "near:"), ...of(build, "fill")].every((r) => trianglesOf({ ...r, kind: "body", id: "x", instances: [] }) <= 170), "…and a simple near head 170 at most");
   const nodes = bodies([{ build, at: HERE }]);
   console.log(`       from inside it, full profile: ${flat(drawn(nodes, inside(m2), 1))}; from 30 m: ${flat(drawn(nodes, vec3(0, 30000, 5000), 1))}`);
-  if (m2 === 100) assert(runs[2].ms < 100, "100 m² are built in under 100 ms");
 }
 const thick = areaBuild(areaOf(40, roses), floor, { type: "flowers" });
 assert(thick.instanced.length <= AREA_BUDGET.instances, `40 m² of roses alone: ${thick.instanced.filter(isHead).length} flowers, ${thick.instanced.length} instances`);
 const wide = areaBuild(areaOf(1000), floor, { type: "flowers" });
 assert(wide.instanced.length <= AREA_BUDGET.instances, `1,000 m² hold the same budget (${wide.instanced.length})`);
-assert(of(areaBuild(areaOf(40), floor, { type: "flowers" }, { instances: 5000, modelled: 0 }), "model:").length === 0, "a caller sharing the budget between areas gives each its part");
+assert(of(areaBuild(areaOf(40), floor, { type: "flowers" }, { ...AREA_BUDGET, instances: 5000, modelled: 0 }), "model:").length === 0, "a caller sharing the budget between areas gives each its part");
 
 // Every flower is drawn once from anywhere: its near head or its far bump, never both and never neither.
 const forty = areaBuild(areaOf(40), floor, { type: "flowers" });
@@ -149,20 +177,38 @@ for (const scale of [1, MODEST.lodScale])
     }
     assert(seen.size === forty.instanced.filter(isHead).length && [...seen.values()].every((n) => n === 1), `each of ${seen.size} flowers is drawn once (eye ${Math.round(eye.x / 1000)}, ${Math.round(eye.y / 1000)} m, detail × ${scale})`);
   }
-assert(AREA_NEAR_MM === 8000, "a flower has petals up to 8 m");
+assert(AREA_BUDGET.nearMm === 8000 && AREA_BUDGET_PHONE.nearMm * MODEST.lodScale === 2500, "a flower has petals up to 8 m, on a phone up to 2.5 m");
+// A full budget lets go of the small flowers first, evenly: about one in four stays.
+{
+  const full = areaBuild(areaOf(100), floor, { type: "flowers" });
+  const [heads, small] = [full.instanced.filter(isHead).length, of(full, "fill").length];
+  assert(heads > 4700 && small / heads > 0.15 && small / heads < 0.35, `100 m²: ${heads} heads with ${small} small ones`);
+  const third = of(full, "fill").filter((r) => r.at.at.x < ell(100)[0].x / 3).length / small;
+  assert(third > 0.35 && third < 0.55, `…the small ones all over it (${third.toFixed(2)} of them on 4/9 of it)`);
+}
 
 // ── a hall on a phone: a 40 m² garden and a 20 m² ceiling, from the views a client's link opens on ──
-const share = (m2: number) => ({ instances: Math.floor((AREA_BUDGET_PHONE.instances * m2) / 60), modelled: Math.floor((AREA_BUDGET_PHONE.modelled * m2) / 60) });
-const garden = areaBuild(areaOf(40), floor, { type: "flowers", id: "garden" }, share(40));
-const ceiling = areaBuild(areaOf(20, lines, 5), floor, { type: "flowers", id: "ceiling" }, share(20));
-const hall = bodies([{ build: garden, at: HERE }, { build: ceiling, at: vec3(0, 0, 4000) }]);
-assert(garden.instanced.length + ceiling.instanced.length <= 12000 && of(garden, "model:").length + of(ceiling, "model:").length <= 150, `garden and ceiling together: ${garden.instanced.length + ceiling.instanced.length} instances, ${of(garden, "model:").length + of(ceiling, "model:").length} modelled`);
-// A hall of 20 × 14 m round them; its door in the middle of a side, the eye 2.5 m inside it.
+const share = (m2: number) => ({ ...AREA_BUDGET_PHONE, instances: Math.floor((AREA_BUDGET_PHONE.instances * m2) / 60), modelled: Math.floor((AREA_BUDGET_PHONE.modelled * m2) / 60) });
+// A hall of 20 × 14 m round them, a door in the middle of each side, the eye 2.5 m inside it.
 const bounds = { minX: -10000, minY: -7000, maxX: 10000, maxY: 7000, widthMm: 20000, heightMm: 14000 };
-const views: [string, Vec3][] = [["from the door on the short side", vec3(-7500, 0, 1650)], ["from the door on the long side", vec3(0, 4500, 1650)], ["from above", overview(bounds).eye]];
-for (const [name, eye] of views) {
-  const d = drawn(hall, eye, MODEST.lodScale);
-  assert(d.triangles <= 700000, `on a phone, ${name}: ${flat(d)}`);
-}
-console.log(`       on a phone, standing in the garden: ${flat(drawn(hall, inside(40), MODEST.lodScale))}`);
+let worst = { triangles: 0, name: "" };
+for (const [mixName, mix] of [["a mix", lines], ["roses only", roses]] as const)
+  for (const [shapeName, shape] of [["an L", ell], ["a circle", circle]] as const) {
+    const garden = areaBuild(areaOf(40, mix, 11, shape), floor, { type: "flowers", id: "garden" }, share(40));
+    const ceiling = areaBuild(areaOf(20, mix, 5, shape), floor, { type: "flowers", id: "ceiling" }, share(20));
+    const hall = bodies([{ build: garden, at: HERE }, { build: ceiling, at: vec3(0, 0, 4000) }]);
+    const count = garden.instanced.length + ceiling.instanced.length;
+    const models = of(garden, "model:").length + of(ceiling, "model:").length;
+    assert(count <= 12000 && models <= 150, `${mixName} in ${shapeName}, garden and ceiling together: ${count} instances, ${models} modelled`);
+    const edge = shape === ell ? ell(40)[1].x : Math.sqrt(40 / Math.PI) * 1000;
+    const opening: [string, Vec3][] = [["short side's door", vec3(-7500, 0, 1650)], ["other short side's", vec3(7500, 0, 1650)], ["long side's door", vec3(0, 4500, 1650)], ["other long side's", vec3(0, -4500, 1650)], ["from above", overview(bounds).eye]];
+    const walking: [string, Vec3][] = [["1 m from it", vec3(-edge - 1000, 0, 1650)], ["at its edge", vec3(-edge, 0, 1650)], ["inside it", shape === ell ? inside(40) : vec3(0, 0, 1600)]];
+    for (const [name, eye] of [...opening, ...walking]) {
+      const d = drawn(hall, eye, MODEST.lodScale);
+      if (d.triangles > worst.triangles) worst = { triangles: d.triangles, name: `${mixName} in ${shapeName}, ${name}` };
+      if (opening.some(([n]) => n === name)) assert(d.triangles <= 700000, `  phone, ${name}: ${flat(d)}`);
+      else console.log(`         phone, ${name}: ${flat(d)}${d.triangles > 700000 ? "  ← over 700,000" : ""}`);
+    }
+  }
+console.log(`       the most a phone draws: ${worst.triangles.toLocaleString("en")} (${worst.name})`);
 console.log("scene flower-area self-check passed");

@@ -16,7 +16,7 @@
 // memoised per spec object (the spec is cached per product/shade/size upstream), so a plan with
 // sixty arrangements lays each product out once. `npm run check:flower-draw`.
 import { FLOWER_KIND_BY_ID, type FlowerKindId } from "./flower-kinds";
-import { COVER_MAX_SPOTS, coverSpots, evenOrder, type CoverShape } from "./flower-cover";
+import { COVER_MAX_SPOTS, coverSpots, evenOrder, polyArea, type CoverShape } from "./flower-cover";
 import type { FlowerStructure, PlacedStem, RevolvePoint } from "./types";
 
 export type FlowerForm = "dome" | "cushion" | "garden" | "cascade" | "runner" | "bud" | "single" | "shape";
@@ -754,8 +754,12 @@ export interface AreaLayout {
 }
 const areas = new WeakMap<FlowerDrawSpec, AreaLayout>();
 
+/** The smallest outline that is an area, mm²: 0.1 m² (spec §10). Under it, or with its corners on one
+ *  line, there is nothing to fill: no flower is laid. */
+const AREA_MIN_MM2 = 100_000;
+
 /** An area's outlines: the shapes it covers, or its own box where it has none. */
-export const areaShapes = (spec: FlowerDrawSpec): readonly CoverShape[] => (spec.cover?.length ? spec.cover : [boxShape(spec.w, spec.h)]);
+export const areaShapes = (spec: FlowerDrawSpec): readonly CoverShape[] => (spec.cover?.length ? spec.cover : [boxShape(spec.w, spec.h)]).filter((s) => !s.open && Math.abs(polyArea(s.poly)) >= AREA_MIN_MM2);
 
 /** The layout every surface takes its share of: the plan's flowers are some of the room's, each at the
  *  same place. Memoised per spec object. */

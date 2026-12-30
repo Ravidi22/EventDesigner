@@ -1501,6 +1501,9 @@ function flipInstance(r: InstanceRequest, H: number): InstanceRequest {
   if (!r.parts.length) lo = hi = 0;
   const at = { ...r.at, at: vec3(r.at.at.x, r.at.at.y, H - r.at.at.z - hi - lo) };
   if (r.parts[0]?.shape === "bloom") at.tiltDeg = 180 - (r.at.tiltDeg ?? 0);
+  // A flower area's far bump (./flower-area.ts) turns over as the head it stands for does, about the
+  // same point: every other lathe hung here keeps its way up.
+  else if (r.key.startsWith("area-far")) return { ...r, at: { ...at, at: vec3(at.at.x, at.at.y, H - r.at.at.z), tiltDeg: 180 - (r.at.tiltDeg ?? 0) } };
   return { ...r, at };
 }
 
