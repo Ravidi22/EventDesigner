@@ -1,7 +1,9 @@
 // npm run check:guest-boundary — the self-check of ./boundary.ts, kept beside it so it never ships in the browser bundle.
 import { NOTIFICATION_ICON } from "@/lib/notifications/groups";
 import { KIND_SIDE, notificationHref, notificationText, type NotificationKind } from "@/lib/notifications/types";
-import { LIST_IMPORT, scanGuestBoundary, TABLE_IMPORT } from "./boundary";
+import { readFileSync } from "node:fs";
+import { posix } from "node:path";
+import { importsOf, onlyCounts, pathToNames, readsGuestTables, scanGuestBoundary, type Files } from "./boundary";
 
 let failed = false;
 const check = (ok: boolean, what: string) => {
@@ -10,10 +12,39 @@ const check = (ok: boolean, what: string) => {
     console.error(`FAIL: ${what}`);
   }
 };
-check(LIST_IMPORT.test('import { readList } from "@/lib/seating/reads";') && LIST_IMPORT.test('import { x } from "../seating/../../lib/seating/actions"'), "an import of the list is caught");
-check(LIST_IMPORT.test('import { SeatingScreen } from "@/components/seating/seating-screen";') && LIST_IMPORT.test('const x = await import("@/lib/seating/reads")'), "…a screen of it, and a lazy one");
-check(!LIST_IMPORT.test('import { seatingUnits } from "@/lib/seating/units";'), "a count of people is not a name");
-check(TABLE_IMPORT.test('import { events, guests } from "@/lib/db/schema";') && !TABLE_IMPORT.test('import { events } from "@/lib/db/schema"; const guests = 1;'), "the tables are caught by their import");
+// Every way of writing an import is seen, and followed.
+const wants = (source: string, spec: string) => importsOf(source).includes(spec);
+check(wants('import { readList } from "@/lib/seating/reads";', "@/lib/seating/reads") && wants('import * as seating from "../seating/actions";', "../seating/actions"), "a named import and a whole one");
+check(wants('export { x } from "./b";', "./b") && wants('import "./c";', "./c") && wants('const x = await import("./d");', "./d") && wants('const y = require("./e")', "./e"), "…a re-export, a side effect, a lazy one, a require");
+check(wants('import {\n  a,\n  type B,\n} from "./f";', "./f"), "…and one over several lines with a value in it");
+check(!wants('import type { Guest } from "./g";', "./g") && !wants('import { type Guest, type Group } from "./g";', "./g") && !wants('// import { a } from "./g";', "./g"), "types alone are gone when the code runs, and a comment is not an import");
+{
+  const tree: Record<string, string> = {
+    "app/v/page.tsx": 'import { room } from "@/lib/room";',
+    "lib/room.ts": 'import * as deep from "./deep";',
+    "lib/deep.ts": 'export { readList } from "./seating/reads";',
+    "lib/seating/reads.ts": "",
+    "app/v/plan.tsx": 'import { useSeated } from "@/components/seating/use-seated"; import { seatingUnits } from "@/lib/seating/units";',
+    "components/seating/use-seated.ts": 'import { fetchSeatedCounts } from "@/lib/seating/actions";',
+    "lib/seating/actions.ts": "",
+    "lib/seating/units.ts": "",
+  };
+  const files: Files = {
+    read: (p) => tree[p] ?? "",
+    find: (from, spec) => {
+      const base = spec.startsWith("@/") ? spec.slice(2) : posix.join(posix.dirname(from), spec);
+      return [`${base}.ts`, `${base}.tsx`].find((p) => p in tree) ?? null;
+    },
+  };
+  check(pathToNames("app/v/page.tsx", files)?.join() === "app/v/page.tsx,lib/room.ts,lib/deep.ts,lib/seating/reads.ts", "a name three modules away is found, with the way to it");
+  check(pathToNames("app/v/plan.tsx", files) === null, "the counts, let through by name, are not a name");
+}
+check(readsGuestTables('import { events, guests } from "@/lib/db/schema";') && !readsGuestTables('import { events } from "@/lib/db/schema"; const guests = 1;'), "the tables are caught by their import");
+check(readsGuestTables('import * as schema from "../db/schema"; db().select().from(schema.guests)') && !readsGuestTables('import * as schema from "../db/schema"; schema.events'), "…and through the whole schema");
+
+check(onlyCounts('import { fetchSeatedCounts } from "@/lib/seating/actions";') && !onlyCounts('import { fetchSeatedCounts, fetchGuestList } from "@/lib/seating/actions";') && !onlyCounts('import * as a from "@/lib/seating/actions";'), "a module let through for its counts is held to them");
+// The outputs screen closes a client meeting too (app/meeting): there its reader is handed no event.
+check(readFileSync("app/(app)/outputs/outputs-screen.tsx", "utf8").includes("useSeatingDoc(meeting ? undefined : eventId"), "no guest list is read in a client meeting");
 
 const { leaks, missing, scanned } = scanGuestBoundary(process.cwd());
 for (const l of leaks) console.error(`FAIL: ${l.file} - ${l.why}`);

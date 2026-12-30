@@ -3,15 +3,16 @@
 // then table → names) and the entrance list (name → table). Ink on white in the studio's document
 // direction; read by weight, size and rule, never by colour. The pages are lib/seating/pages.ts'.
 import { useMemo, type CSSProperties, type ReactNode } from "react";
-import { FootprintShape, placementFootprint, tableFootprint } from "@/components/footprint-shape";
+import { blockLabelRoom, FootprintShape, placementFootprint, placementLabelPoint, tableBlock, tableFootprint, tableLabelPoint } from "@/components/footprint-shape";
 import { MIRROR_TRANSFORM } from "@/lib/design-document/mirror";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import type { DocTheme } from "@/lib/documents/theme";
 import type { EventPlan } from "@/lib/events/plan";
 import { SPECIAL_MEALS } from "@/lib/hosting/types";
-import { BLOCK, COLUMN_MM, ENTRANCE, entrancePages, PAGE, seatingPages, type BlockPart, type EntranceLine } from "@/lib/seating/pages";
+import { BLOCK, COLUMN_MM, ENTRANCE, entrancePages, PAGE, partyLines, rowLines, seatingPages, type BlockPart, type EntranceLine } from "@/lib/seating/pages";
 import { MEAL_MARK, mealsLine, type EntranceList, type SeatingSheet } from "@/lib/seating/sheets";
 import type { SeatingUnit } from "@/lib/seating/units";
+import { footprintBounds } from "@/lib/studio/footprint";
 
 export interface SheetFacts {
   theme: DocTheme;
@@ -84,8 +85,8 @@ function Block({ block: b, t }: { block: BlockPart; t: DocTheme }) {
         </span>
       </h3>
       {b.parties.map((p) => (
-        <p key={p.id} className="flex items-center gap-1.5" style={{ height: mm(BLOCK.rowMm), fontSize: 13, borderBottom: `0.5px solid ${t.hair}` }}>
-          <bdi className="min-w-0 truncate">{p.name}</bdi>
+        <p key={p.id} className="flex items-center gap-1.5 overflow-hidden" style={{ height: mm(BLOCK.rowMm * partyLines(p)), fontSize: BLOCK.font, lineHeight: 1.3, borderBottom: `0.5px solid ${t.hair}` }}>
+          <bdi className="min-w-0 [overflow-wrap:anywhere]">{p.name}</bdi>
           {p.count > 1 && <span className="shrink-0" style={{ fontWeight: 700 }}>×{p.count}</span>}
           {p.meal && (
             <span className="ms-auto flex">
@@ -106,8 +107,14 @@ function NumbersMap({ doc, plan, units, t }: { doc: DesignDocumentContent; plan:
     return units.map((unit) => {
       const bench = unit.placementId ? placements.get(unit.placementId) : undefined;
       const parts = bench ? [{ ...bench, footprint: placementFootprint(bench) }] : unit.tableIds.flatMap((id) => (tables.has(id) ? [{ ...tables.get(id)!, footprint: tableFootprint(tables.get(id)!) }] : []));
-      const at = { x: parts.reduce((n, p) => n + p.position.x, 0) / (parts.length || 1), y: parts.reduce((n, p) => n + p.position.y, 0) / (parts.length || 1) };
-      return { unit, parts, at };
+      // Where the plan itself writes it: the middle of a ח of tables is the floor between them.
+      const members = unit.tableIds.flatMap((id) => tables.get(id) ?? []);
+      const block = members.length > 1 ? tableBlock(members) : null;
+      const at = bench ? placementLabelPoint(bench) : block ? blockLabelRoom(block) : members[0] ? tableLabelPoint(members[0]) : null;
+      // A table with no number has only the letter that tells it from the others; alone, nothing.
+      const text = unit.unnumbered && !unit.reserve ? (unit.mark ?? "") : unit.short;
+      const wide = Math.max(1, ...parts.map((p) => footprintBounds(p.footprint).w));
+      return { unit, parts, at, text, fits: (wide * 0.9) / Math.max(1, text.length * 0.62) };
     });
   }, [doc, units]);
   const zones = plan.zones.filter((z) => !z.detached && z.boundary.length > 2);
@@ -124,16 +131,16 @@ function NumbersMap({ doc, plan, units, t }: { doc: DesignDocumentContent; plan:
       {zones.map((z) => (
         <polygon key={z.zone.id} points={z.boundary.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke={t.text} strokeWidth={unitMm * 0.5} strokeLinejoin="round" />
       ))}
-      {shapes.map(({ unit, parts, at }) => (
+      {shapes.map(({ unit, parts, at, text, fits }) => (
         <g key={unit.id}>
           {parts.map((p) => (
             <g key={p.id} transform={`translate(${p.position.x} ${p.position.y})${p.rotation ? ` rotate(${p.rotation})` : ""}${p.mirrored ? ` ${MIRROR_TRANSFORM}` : ""}`}>
               <FootprintShape footprint={p.footprint} fill="#ffffff" stroke={t.text} strokeWidth={unitMm * 0.25} />
             </g>
           ))}
-          {!(unit.unnumbered && !unit.reserve) && (
-            <text x={at.x} y={at.y} textAnchor="middle" dominantBaseline="central" fill={t.text} style={{ ...DIGITS, fontSize: Math.max(unitMm * 3.4, Math.min(900, unitMm * 7)), fontWeight: 700 }}>
-              {unit.short}
+          {at && text && (
+            <text x={at.x} y={at.y} textAnchor="middle" dominantBaseline="central" fill={t.text} style={{ ...DIGITS, fontSize: Math.max(unitMm * 2.4, Math.min(900, unitMm * 7, fits)), fontWeight: 700 }}>
+              {text}
             </text>
           )}
         </g>
@@ -193,12 +200,12 @@ function Line({ line, t }: { line: EntranceLine; t: DocTheme }) {
     );
   const { name, count, table } = line.row;
   return (
-    <p className="flex items-end gap-1.5" style={{ height: mm(ENTRANCE.rowMm), fontSize: 15, lineHeight: 1.2 }}>
-      <bdi className="min-w-0 truncate">{name}</bdi>
+    <p className="flex items-end gap-1.5" style={{ height: mm(ENTRANCE.rowMm * rowLines(line.row)), fontSize: ENTRANCE.font, lineHeight: 1.2 }}>
+      <bdi className="min-w-0 [overflow-wrap:anywhere]">{name}</bdi>
       {count > 1 && <span className="shrink-0" style={{ fontWeight: 700 }}>×{count}</span>}
       <span aria-hidden className="mb-1 min-w-4 flex-1" style={{ borderBottom: `1px dotted ${t.muted}` }} />
       {/* The dash is the print's own sign for "no table" (spec §4.5), not a sentence's. */}
-      <span className="shrink-0" style={table && /^[R\d]/.test(table) ? { ...DIGITS, fontSize: 19, fontWeight: 700, lineHeight: 1 } : { fontSize: 14, fontWeight: 700 }}>
+      <span className="shrink-0" style={table && /^[R\d]/.test(table) ? { ...DIGITS, fontSize: ENTRANCE.tableFont, fontWeight: 700, lineHeight: 1 } : { fontSize: ENTRANCE.wordFont, fontWeight: 700 }}>
         {table ?? "\u2014"}
       </span>
     </p>
@@ -209,7 +216,7 @@ export function EntrancePages({ facts, list }: { facts: SheetFacts; list: Entran
   const pages = useMemo(() => entrancePages(list), [list]);
   return pages.map((columns, i) => (
     <Page key={i} facts={facts} title="רשימת כניסה" at={i + 1} of={pages.length} foot={i === pages.length - 1 && <span style={{ fontWeight: 700 }}>סה״כ {list.people} אורחים</span>}>
-      <Columns count={ENTRANCE.columns} gapMm={PAGE.gapMm * 2} columns={columns}>
+      <Columns count={ENTRANCE.columns} gapMm={ENTRANCE.gapMm} columns={columns}>
         {(c) => columns[c].map((l) => <Line key={l.kind === "row" ? l.id : l.kind === "letter" ? `l-${l.letter}` : "unseated"} line={l} t={facts.theme} />)}
       </Columns>
     </Page>

@@ -19,9 +19,11 @@ import { quoteSections } from "@/lib/outputs/quote-sections";
 import { zoneSheets } from "@/lib/outputs/zone-sheets";
 import { extrasSection, normalizeLayout, quoteFigures, resolveSections, type QuoteLayout } from "@/lib/quotes/layout";
 import type { BusinessSettings } from "@/lib/settings/types";
-import { resolve } from "@/lib/studio/catalog-resolver";
+import { resolve, seatLookups } from "@/lib/studio/catalog-resolver";
 import { readAllProducts } from "./catalog-read";
 import { inCatalog } from "./catalog-scope";
+import { countsReader, withSeated } from "@/lib/seating/units";
+import type { SeatedCounts } from "@/lib/seating/view";
 import { designView, packingView } from "./event-view";
 
 export interface EventScope {
@@ -48,12 +50,15 @@ export async function venueNames(): Promise<(id: string) => string | undefined> 
   return (id) => names.get(id);
 }
 
-export function designOf(s: EventScope) {
+/** What is drawn. `counts`: how many of the event's guests sit where (EVE-213), told in place of the numbers
+ *  typed on the tables when it has a guest list, as every screen does. */
+export function designOf(s: EventScope, counts: SeatedCounts | null = null) {
   return inCatalog(
     s.products,
     () => {
       const fallback = defaultChair();
-      return designView(s.doc, s.plan, {
+      const at = counts && counts.parties > 0 ? countsReader()(s.doc, seatLookups.benchOf, counts.byRef) : null;
+      return designView(at ? withSeated(s.doc, at.byUnit, at.units) : s.doc, s.plan, {
         label: (id) => resolve(id)?.label,
         category: (id) => resolve(id)?.category,
         chairOf: (t) => chairOf(t, fallback),

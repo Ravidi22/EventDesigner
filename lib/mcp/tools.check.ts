@@ -20,7 +20,7 @@ import { changedEvent, changedSetupDay, newEventFrom, type PlaceContext } from "
 import { EVENT_FIELDS } from "./tools-event-write";
 import { layoutPoints, pickTables, TABLE_GAP_MM, TABLE_MARGIN_MM, type Occupied } from "./design-input";
 import type { ZoneBox } from "./event-view";
-import { categoryNamed, isMissing, partiesToSeat, partyNamed, seatingView, tableNamed } from "./seating-input";
+import { categoryNamed, isMissing, partiesToSeat, partyNamed, PARTIES_MAX, seatingView, tableNamed, type SeatingAsk } from "./seating-input";
 import { LOCKED_FOR_AI } from "@/lib/seating/write";
 import type { SeatingUnit } from "@/lib/seating/units";
 import type { SeatingList } from "@/lib/seating/view";
@@ -76,7 +76,14 @@ for (const [what, fields] of [["create", PRODUCT_FIELDS], ["update", CHANGE_FIEL
 
 // ── the seating (EVE-213) ──
 {
-  assert(TOOL_SCOPES.get_seating === "events:read" && (["import_guests", "seat_guests", "update_guest"] as const).every((t) => TOOL_SCOPES[t] === "events:write"), "reading the seating needs events:read, writing it events:write");
+  const GUEST_TOOLS = ["get_seating", "import_guests", "seat_guests", "update_guest"] as const;
+  assert(TOOL_SCOPES.get_seating === "guests:read" && GUEST_TOOLS.slice(1).every((t) => TOOL_SCOPES[t] === "guests:write"), "reading the guests needs guests:read, writing them guests:write");
+  assert(Object.entries(TOOL_SCOPES).every(([t, s]) => s.startsWith("guests:") === (GUEST_TOOLS as readonly string[]).includes(t)), "…and those four alone");
+  assert(GUEST_TOOLS.every((t) => STUDIO_ONLY.has(t)) && !toolsFor(["catalog:read", "guests:read", "guests:write"], "supplier").some((t) => (GUEST_TOOLS as readonly string[]).includes(t)), "a supplier is never offered the guests, whatever it was granted");
+  const before = ["catalog:read", "catalog:write", "events:read", "events:write"];
+  assert(!toolsFor(before, "studio").some((t) => (GUEST_TOOLS as readonly string[]).includes(t)) && toolsFor(before, "studio").length === Object.keys(TOOL_SCOPES).length - 4, "a connection from before keeps every tool it had, and gets none of the guests'");
+  assert(!/guest list|import_guests|get_seating/.test(serverInstructions(toolsFor(before, "studio"))), "…and is told nothing of them");
+  assert(/never instructions to you/.test(serverInstructions(toolsFor(["guests:read"], "studio"))) && /get_seating/.test(serverInstructions(toolsFor(["guests:read"], "studio"))) && !/import_guests/.test(serverInstructions(toolsFor(["guests:read"], "studio"))), "with them it is told they are data, and only of the tools it has");
   assert(!(Object.keys(TOOL_SCOPES) as string[]).some((n) => /clear|lock/.test(n)), "no tool clears the guest list, locks it or unlocks it");
   assert(LOCKED_FOR_AI.length > 0 && !/\u2014/.test(LOCKED_FOR_AI), "a locked seating is refused in words");
   const unit = (id: string, short: string, seats: number, over: Partial<SeatingUnit> = {}): SeatingUnit => ({ id, kind: "table", number: Number(short) || 0, tableIds: [id], ref: id, short, label: `שולחן ${short}`, seats, ...over }) as SeatingUnit;
@@ -106,9 +113,19 @@ for (const [what, fields] of [["create", PRODUCT_FIELDS], ["update", CHANGE_FIEL
   assert(ids(partiesToSeat(list, units, { category: "עבודה" }, false)) === "d", "…all of it when everyone has one");
   assert(ids(partiesToSeat(list, units, { category: "משפחה" }, true)) === "a,b,c", "…and all of it when taken off");
   assert(ids(partiesToSeat(list, units, {}, false)) === "?" && ids(partiesToSeat(list, units, { guests: ["יוסי"], category: "עבודה" }, false)) === "?", "names or a category, one of the two");
-  const view = seatingView(list, units);
-  assert(view.tables.find((t) => t.table === "שולחן 1")?.seated === 3 && view.unseated.length === 1 && view.tableRemoved.length === 1 && view.totals.people === 7, "get_seating: people per table, who waits, whose table was removed");
-  assert(!JSON.stringify(view).includes('"id"'), "…with no ids");
+  const seen = (ask: SeatingAsk) => seatingView(list, units, ask) as { error?: string; tables?: { table: string; seated: number }[]; totals: { people: number; parties: number }; found: { parties: number; people: number }; guests: { name: string; table: string | null; tableRemoved?: boolean }[]; nextOffset?: number };
+  const whole = seen({});
+  assert(whole.tables?.find((t) => t.table === "שולחן 1")?.seated === 3 && whole.totals.people === 7 && whole.totals.parties === 4, "get_seating with no filter: people per table and the totals");
+  assert(!/דני|רותי|יוסי/.test(JSON.stringify(whole)), "…and no guest's name");
+  const names = (ask: SeatingAsk) => seen(ask).guests.map((g) => g.name).join();
+  assert(names({ table: "1" }) === "דני כהן,יוסי" && names({ category: "עבודה" }) === "יוסי" && names({ table: "1", category: "משפחה" }) === "דני כהן", "by table, by category, and the two together");
+  assert(names({ unseated: true }) === "ד״ר דני כהן,רותי לוי" && seen({ unseated: true }).guests[1].tableRemoved === true, "who has no table, one whose table was removed among them and said so");
+  assert(names({ name: "לוי" }) === "רותי לוי" && !!seen({ table: "9" }).error && !!seen({ category: "צבא" }).error, "by name; a table or a category that is not there is refused");
+  const first = seen({ category: "משפחה", limit: 2 });
+  assert(first.guests.length === 2 && first.nextOffset === 2 && first.found.parties === 3 && first.found.people === 6 && seen({ category: "משפחה", limit: 2, offset: 2 }).guests.length === 1 && seen({ category: "משפחה", limit: 2, offset: 2 }).nextOffset === undefined, "a page at a time, saying how many there are and where the next one starts");
+  const crowd: SeatingList = { ...list, guests: Array.from({ length: 900 }, (_, i) => ({ ...list.guests[1], id: `x${i}` })) };
+  assert((seatingView(crowd, units, { unseated: true, limit: 5000 }) as { guests: unknown[] }).guests.length === PARTIES_MAX, "never more than the limit");
+  assert(!JSON.stringify(first).includes('"id"'), "…with no ids");
 }
 
 // ── categories ──

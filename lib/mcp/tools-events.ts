@@ -5,6 +5,8 @@
 // ⚠ SERVER ONLY. Runs inside runAsAiConnection: currentActor() here IS the person who connected.
 import * as z from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { seatingActor } from "@/lib/seating/access";
+import { readCounts } from "@/lib/seating/reads";
 import { fetchEvents } from "@/lib/events/actions";
 import { fetchVenueGeometry, fetchVenues } from "@/lib/venues/actions";
 import { eventPlan } from "@/lib/events/plan";
@@ -84,7 +86,8 @@ export const EVENT_READ_TOOLS = {
           event: scope.event.clientName,
           version: scope.stored?.version ?? null,
           zones: scope.plan.zones.map((zn) => zn.zone.name),
-          ...designOf(scope),
+          // A count and never a name, so it needs no permission for the guests.
+          ...designOf(scope, await readCounts(await seatingActor(eventId))),
         });
       },
     ),

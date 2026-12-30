@@ -272,7 +272,7 @@ async function main() {
       response_type: "code",
       client_id: clientId,
       redirect_uri: redirectUri,
-      scope: "catalog:read catalog:write events:read events:write offline_access",
+      scope: "catalog:read catalog:write events:read events:write guests:read guests:write offline_access",
       state: "state-1",
       code_challenge: challenge,
       code_challenge_method: "S256",
@@ -412,6 +412,54 @@ async function main() {
       await database.delete(oauthClients).where(eq(oauthClients.clientId, gptId));
     }
 
+    // 7d. An app connected BEFORE the guests' permission (EVE-213). Its registration names the scopes of
+    //     its day: it goes on doing all it did, refreshes included, is offered no guest tool, and cannot
+    //     ask for the new permission — it is removed and added again, which registers it anew.
+    {
+      const oldScopes = ["catalog:read", "catalog:write", "events:read", "events:write"];
+      const register = async (name: string) => {
+        const res = await authPost(
+          new Request(`${base()}/oauth2/register`, {
+            method: "POST",
+            headers: { "content-type": "application/json", ...fwd() },
+            body: JSON.stringify({ client_name: name, redirect_uris: [redirectUri], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }),
+          }),
+        );
+        return String(((await res.json().catch(() => ({}))) as { client_id?: string }).client_id ?? "");
+      };
+      const oldId = await register("connected before");
+      // A registration is given every scope the server knows on its day, so an old app's row is this.
+      await database.update(oauthClients).set({ scopes: [...oldScopes, "offline_access"] }).where(eq(oauthClients.clientId, oldId));
+      const newId = await register("added again");
+      const cookie = await signIn(emailOf(designerId), password);
+      const v = randomBytes(32).toString("base64url");
+      const askFor = async (id: string, scopes: string[]) => {
+        const query = new URLSearchParams({ response_type: "code", client_id: id, redirect_uri: redirectUri, scope: [...scopes, "offline_access"].join(" "), state: "s", code_challenge: createHash("sha256").update(v).digest("base64url"), code_challenge_method: "S256", resource });
+        const res = await authGet(new Request(`${base()}/oauth2/authorize?${query}`, { headers: { accept: "text/html", cookie, ...fwd() } }));
+        return new URL(res.headers.get("location") ?? "/", origin);
+      };
+      const page = await askFor(oldId, oldScopes);
+      const said = await auth().handler(
+        new Request(`${base()}/oauth2/consent`, { method: "POST", headers: { "content-type": "application/json", cookie, origin, ...fwd() }, body: JSON.stringify({ accept: true, oauth_query: page.searchParams.toString() }) }),
+      );
+      const code = new URL(((await said.json().catch(() => ({}))) as { url?: string }).url ?? "https://x.invalid/").searchParams.get("code") ?? "";
+      const had = await form("/oauth2/token", { grant_type: "authorization_code", code, redirect_uri: redirectUri, client_id: oldId, code_verifier: v, resource });
+      const kept = await form("/oauth2/token", { grant_type: "refresh_token", refresh_token: String(had.body.refresh_token ?? ""), client_id: oldId, resource });
+      const token = String(kept.body.access_token ?? "");
+      const offered = (((await mcp(token, "tools/list")).body?.result as { tools?: { name: string }[] } | undefined)?.tools ?? []).map((t) => t.name).sort();
+      const before = Object.entries(TOOL_SCOPES).filter(([, scope]) => oldScopes.includes(scope)).map(([name]) => name).sort();
+      check(kept.status === 200 && offered.join() === before.join() && offered.includes("place_items"), `7d. an app connected before the guests' permission refreshes and keeps every tool it had (${offered.length})`);
+      check(!offered.some((n) => /guest|seating/.test(n)), "7d. …and is offered none of the guests' tools");
+      check(!toolRefused(await mcp(token, "tools/call", { name: "list_events", arguments: {} })), "7d. …which work as before");
+      const called = await mcp(token, "tools/call", { name: "get_seating", arguments: { eventId: randomUUID() } });
+      check(toolRefused(called) || !!called.body?.error, "7d. …calling one anyway is refused");
+      const wider = await askFor(oldId, [...oldScopes, "guests:read", "guests:write"]);
+      check(wider.searchParams.get("error") === "invalid_scope", `7d. asking for the guests with its old registration is refused (${wider.pathname} ${wider.searchParams.get("error")})`);
+      const anew = await askFor(newId, [...oldScopes, "guests:read", "guests:write"]);
+      check(anew.pathname === CONNECT_CONSENT_PAGE && /guests:read/.test(anew.searchParams.get("scope") ?? ""), `7d. removed and added again, it reaches the approval page with them (${anew.pathname})`);
+      for (const id of [oldId, newId]) await database.delete(oauthClients).where(eq(oauthClients.clientId, id));
+    }
+
     // 8. Crew reaches the approval page too (it says why not); the page's action refuses "yes"
     //    (lib/ai-connections/actions.ts, connectRefusal — check:ai-connections).
     const crew = await signIn(emailOf(crewId), password);
@@ -494,14 +542,14 @@ async function main() {
     check(init.status === 200 && serverInfo.serverInfo?.name === "eve" && !!serverInfo.instructions, `10. initialize answers as "eve", with instructions (${init.status})`);
     const listed = await mcp(live, "tools/list");
     const names = ((listed.body?.result as { tools?: { name: string }[] } | undefined)?.tools ?? []).map((t) => t.name).sort();
-    const studioTools = [...toolsFor(["catalog:read", "catalog:write", "events:read", "events:write"], "studio")].sort();
-    check(names.join() === studioTools.join() && names.includes("list_events"), `10. tools/list: ${names.join(", ")}`);
+    const studioTools = [...toolsFor(["catalog:read", "catalog:write", "events:read", "events:write", "guests:read", "guests:write"], "studio")].sort();
+    check(names.join() === studioTools.join() && names.includes("list_events") && names.includes("get_seating"), `10. tools/list: ${names.join(", ")}`);
     // A supplier's token may HOLD the event scopes (its page hides them, the grant is what was asked);
     // what keeps a supplier out is toolsFor's per-request check of the business's kind (PR #92 review).
     await database.update(organizations).set({ kind: "supplier" }).where(eq(organizations.id, org.id));
     const asSupplier = ((await mcp(live, "tools/list")).body?.result as { tools?: { name: string }[] } | undefined)?.tools?.map((t) => t.name) ?? [];
     await database.update(organizations).set({ kind: "studio" }).where(eq(organizations.id, org.id));
-    check(asSupplier.length > 0 && asSupplier.every((n) => !n.includes("event") && !n.includes("venue") && !n.includes("quote")), `10. a supplier holding the event scopes is listed no event tool (${asSupplier.join(", ")})`);
+    check(asSupplier.length > 0 && asSupplier.every((n) => !n.includes("event") && !n.includes("venue") && !n.includes("quote") && !n.includes("guest") && !n.includes("seating")), `10. a supplier holding the event and guest scopes is listed none of their tools (${asSupplier.join(", ")})`);
 
     const cats = toolJson(await mcp(live, "tools/call", { name: "list_categories", arguments: {} }));
     check(Array.isArray(cats?.categories) && cats.categories.some((c: { id: string }) => c.id === "tables"), "10. list_categories answers the categories");
@@ -756,9 +804,17 @@ async function main() {
       const sat = await call("seat_guests", { eventId: madeId, category: "חברים", table: "1" });
       const view = toolJson(await call("get_seating", { eventId: madeId }));
       const first = view?.tables?.find((t: { table: string }) => t.table === "שולחן 1");
+      check(view?.totals?.people === 12 && !/עומר|ליאור|אדלר/.test(JSON.stringify(view)), "12i. get_seating with no filter tells the counts and no name");
+      const atOne = toolJson(await call("get_seating", { eventId: madeId, table: "1" }));
+      const paged = toolJson(await call("get_seating", { eventId: madeId, category: "חברים", limit: 1 }));
+      check(atOne?.guests?.length > 0 && atOne.guests.every((g: { table: string | null }) => g.table === "שולחן 1") && paged?.guests?.length === 1, "12i. …with one, whom it asked for and no more than its limit");
+      check(toolRefused(await call("get_seating", { eventId: madeId, table: "99" })), "12i. …and a table that is not there is refused");
+      const drawn = toolJson(await call("get_event_design", { eventId: madeId }));
+      check(JSON.stringify(drawn).includes(`"seated":${first?.seated}`), "12i. get_event_design counts the people of the list at table 1");
       check(!toolRefused(sat) && first?.seated > 0 && first.seated <= first.seats && first.seated === toolJson(sat)?.seated, `12i. seat_guests fills table 1 and says who did not fit (${JSON.stringify(toolJson(sat)).slice(0, 200)})`);
       const edited = await call("update_guest", { eventId: madeId, guest: "ליאור שחר", changes: { count: 2, meal: "vegan" } });
       check(!toolRefused(edited) && toolJson(edited)?.updated?.count === 2 && toolJson(edited)?.updated?.category === "חברים", "12i. update_guest changes what it names and keeps the rest");
+      check(toolRefused(await call("update_guest", { eventId: madeId, guest: "אין כזה", changes: { count: 2 } })), "12i. …and a guest who is not listed is refused, not added");
       check(toolRefused(await call("seat_guests", { eventId: madeId, guests: ["ליאור שחר"], table: "99" })), "12i. a table the drawing does not have is refused");
       for (const [tool, args] of [["get_seating", {}], ["import_guests", { text: "זר 1" }], ["seat_guests", { guests: ["x"], table: null }], ["update_guest", { guest: "x", changes: { count: 1 } }]] as const) {
         check(toolRefused(await call(tool, { eventId: strangerEvent, ...args })), `12i. ${tool} finds no event of another business`);

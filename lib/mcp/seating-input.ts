@@ -66,28 +66,69 @@ export function partiesToSeat(list: SeatingList, units: readonly SeatingUnit[], 
   return { ids: [...ids] };
 }
 
-/** The whole seating, as `get_seating` answers: every table with who sits at it, then who does not. */
-export function seatingView(list: SeatingList, units: readonly SeatingUnit[]) {
+export interface SeatingAsk {
+  table?: string;
+  category?: string;
+  unseated?: boolean;
+  name?: string;
+  limit?: number;
+  offset?: number;
+}
+export const PARTIES_DEFAULT = 50;
+export const PARTIES_MAX = 200;
+
+/** The seating with no name in it: every table's count, the categories and how many wait. */
+export function seatingSummary(list: SeatingList, units: readonly SeatingUnit[]) {
   const index = unitIndex(units);
   const seated = seatedByUnit(list.guests, index);
-  const group = new Map(list.groups.map((g) => [g.id, g.name]));
-  const party = (g: Guest) => ({
-    name: g.name,
-    count: g.count,
-    ...(g.groupId ? { category: group.get(g.groupId) } : {}),
-    ...(g.meal ? { meal: g.meal } : {}),
-    ...(g.note ? { note: g.note } : {}),
-  });
-  const at = (where: SeatingUnit | "orphan" | null) => list.guests.filter((g) => {
-    const u = unitOf(g.seatAt, index);
-    return where && where !== "orphan" ? !!u && u !== "orphan" && u.id === where.id : u === where;
-  });
+  const inGroup = new Map<string | null, number>();
+  for (const g of list.guests) inGroup.set(g.groupId, (inGroup.get(g.groupId) ?? 0) + g.count);
   return {
     locked: !!list.lockedAt,
-    totals: seatingTotals(list.guests, index),
-    categories: list.groups.map((g) => ({ name: g.name, ...(g.side ? { side: sideName(list.sideLabels, g.side) } : {}) })),
-    tables: unitsInOrder(units, seated).map((u) => ({ table: u.label, seated: seated.get(u.id) ?? 0, seats: u.seats, guests: at(u).map(party) })),
-    unseated: at(null).map(party),
-    tableRemoved: at("orphan").map(party),
+    totals: { parties: list.guests.length, ...seatingTotals(list.guests, index) },
+    categories: list.groups.map((g) => ({ name: g.name, ...(g.side ? { side: sideName(list.sideLabels, g.side) } : {}), people: inGroup.get(g.id) ?? 0 })),
+    tables: unitsInOrder(units, seated).map((u) => ({ table: u.label, seated: seated.get(u.id) ?? 0, seats: u.seats })),
+  };
+}
+
+/** What `get_seating` answers. With no filter there are counts alone: a list runs to 2000 parties, and most
+ *  questions ("which tables have room?") need no name. The filters narrow together. */
+export function seatingView(list: SeatingList, units: readonly SeatingUnit[], ask: SeatingAsk) {
+  const summary = seatingSummary(list, units);
+  if (!ask.table && !ask.category && !ask.unseated && !ask.name) return summary;
+  const index = unitIndex(units);
+  const unit = ask.table ? tableNamed(units, ask.table) : null;
+  if (unit && isMissing(unit)) return unit;
+  const category = ask.category ? categoryNamed(list.groups, ask.category) : null;
+  if (category && isMissing(category)) return category;
+  const named = ask.name ? foldName(ask.name) : "";
+  const group = new Map(list.groups.map((g) => [g.id, g.name]));
+  const hits = list.guests.flatMap((g) => {
+    const at = unitOf(g.seatAt, index);
+    const sits = at && at !== "orphan" ? at : null;
+    if (unit && sits?.id !== unit.id) return [];
+    if (category && g.groupId !== category.id) return [];
+    if (ask.unseated && sits) return [];
+    if (named && !foldName(g.name).includes(named)) return [];
+    return [{
+      name: g.name,
+      count: g.count,
+      ...(g.groupId ? { category: group.get(g.groupId) } : {}),
+      ...(g.meal ? { meal: g.meal } : {}),
+      ...(g.note ? { note: g.note } : {}),
+      table: sits ? sits.label : null,
+      ...(at === "orphan" ? { tableRemoved: true } : {}),
+    }];
+  });
+  const from = ask.offset ?? 0;
+  const guests = hits.slice(from, from + Math.min(ask.limit ?? PARTIES_DEFAULT, PARTIES_MAX));
+  const next = from + guests.length;
+  return {
+    locked: summary.locked,
+    totals: summary.totals,
+    ...(unit ? { table: summary.tables.find((t) => t.table === unit.label) } : {}),
+    found: { parties: hits.length, people: hits.reduce((n, g) => n + g.count, 0) },
+    guests,
+    ...(next < hits.length ? { nextOffset: next } : {}),
   };
 }

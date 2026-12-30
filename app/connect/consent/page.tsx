@@ -7,7 +7,7 @@ import { oauthClients, organizations } from "@/lib/db/schema";
 import { auth } from "@/lib/auth/auth";
 import { currentSession, sessionStartedAt } from "@/lib/auth/session";
 import { sessionIsFresh } from "@/lib/auth/two-factor";
-import { connectRefusal, EVENT_SCOPES, neverLineFor, returnTarget, scopeLinesFor } from "@/lib/ai-connections/rules";
+import { connectRefusal, neverLineFor, returnTarget, scopeLinesFor, STUDIO_SCOPES } from "@/lib/ai-connections/rules";
 import { reconnectLogin } from "@/lib/ai-connections/login";
 import { ConsentScreen } from "./consent-screen";
 
@@ -59,7 +59,7 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
       email={session.email}
       lines={scopeLinesFor(scopes, session.organizationKind)}
       never={neverLineFor(scopes, session.organizationKind)}
-      withEvents={session.organizationKind === "studio" && scopes.some((s) => EVENT_SCOPES.includes(s))}
+      withEvents={session.organizationKind === "studio" && scopes.some((s) => STUDIO_SCOPES.includes(s))}
       refusal={connectRefusal(session)}
     />
   );
