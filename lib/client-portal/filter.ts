@@ -6,7 +6,7 @@
 // fields of the aspects it applies, and an added table's dressing off the base drawing (added-table.ts).
 import type { Product } from "@/lib/catalog/types";
 import { addedTable, finite } from "@/lib/design-document/added-table";
-import { diffDocuments, mergeChanges } from "@/lib/design-document/delta";
+import { diffDocuments, mergeChanges, withoutTypedSeated } from "@/lib/design-document/delta";
 import { dropStrayReserve } from "@/lib/design-document/groups";
 import type { DesignDocumentContent, DesignTable } from "@/lib/design-document/types";
 import { withStudioTables } from "./studio-tables";
@@ -41,10 +41,14 @@ function readable(raw: DesignDocumentContent): DesignDocumentContent {
  * `rows`: the studio's `tables` rows, archived ones too. `chosen`: the proposal as it is stored — a type the
  * studio archived since the client chose it stays theirs. It only ever un-archives one of `rows`, so a
  * stored drawing nobody filtered can vouch for no other kind of thing.
+ *
+ * `listed`: the event has a guest list (EVE-213, lib/seating/reads.ts hasGuestList), so how many sit at a
+ * table is the list's answer. A typed number is not carried in, nor one stored before there was a list.
  */
-export function clientProposal(base: DesignDocumentContent, raw: DesignDocumentContent, rows: readonly Product[], chosen?: DesignDocumentContent): DesignDocumentContent {
+export function clientProposal(base: DesignDocumentContent, raw: DesignDocumentContent, rows: readonly Product[], chosen: DesignDocumentContent | undefined, listed: boolean): DesignDocumentContent {
   // A `reserve` flag without `unnumbered` names nothing (isReserveTable): it is not carried in.
-  const sent = dropStrayReserve(withStudioTables(base, readable(raw), rows));
+  const drawn = readable(raw);
+  const sent = dropStrayReserve(withStudioTables(base, listed ? withoutTypedSeated(base, drawn) : drawn, rows));
   // A row with no variants is placed under its own id (defaultVariantId) — both count.
   const theirs = new Set(chosen?.tables.map((t) => t.variantId));
   const types = new Set<string | undefined>(rows.flatMap((p) => [p.id, ...p.variants.map((v) => v.id)].filter((id) => !p.archived || theirs.has(id))));
