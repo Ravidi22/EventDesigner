@@ -154,7 +154,7 @@ async function main() {
     const first = ok(await importGuests(eventId, sent), "import a line");
     const retry = ok(await importGuests(eventId, sent), "…again, its answer lost");
     const twin = ok(await importGuests(eventId, sent.map((r) => ({ ...r, id: id(), name: "אורי  גל" }))), "…and from another phone");
-    check("an import sent twice, or by two people, lands once", first.added === 1 && retry.added === 0 && retry.already === 1 && twin.added === 0 && twin.already === 1 && (await fetchGuestList(eventId)).guests.length === 7, { first, retry, twin });
+    check("an import sent twice, or by two people, lands once", first.added === 1 && retry.added === 0 && retry.already === 1 && twin.added === 0 && twin.already === 1 && first.skipped.length === 0 && retry.skipped[0] === sent[0].id && twin.skipped.length === 1 && (await fetchGuestList(eventId)).guests.length === 7, { first, retry, twin });
     const uri = (await fetchGuestList(eventId)).guests.find((g) => g.name === "אורי גל")!;
     check("the server drops a phone by itself", uri.note === "");
     ok(await importGuests(eventId, [{ ...sent[0], id: id(), again: true }]), "another of the same name, asked for");
@@ -264,8 +264,9 @@ async function main() {
 
     // ── the bell ──
     actAsUserForScript(editor);
-    ok(await sendSeating(eventId), "send");
-    ok(await sendSeating(eventId), "…and again, at once");
+    const sentOnce = ok(await sendSeating(eventId), "send");
+    const sentTwice = ok(await sendSeating(eventId), "…and again, at once");
+    check("the second send says nobody was told", sentOnce.told === true && sentTwice.told === false);
     const rung = await database.select().from(notifications).where(inArray(notifications.organizationId, [studio, hall]));
     const to = (kind: string) => rung.filter((n) => n.kind === kind).map((n) => n.userId).sort();
     check("an import and a send ring for the owner and the designer, never the crew, and a second send at once rings nobody", [[...new Set(to("seating.imported"))], to("seating.sent")].every((l) => JSON.stringify(l) === JSON.stringify([owner, designer].sort())), rung.map((n) => [n.kind, n.userId]));

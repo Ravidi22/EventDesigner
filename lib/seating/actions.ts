@@ -15,7 +15,7 @@ import { recordAudit, peopleOf } from "@/lib/audit/write";
 import { auditText, personToken } from "@/lib/audit/render";
 import { csvField } from "@/lib/csv-cell";
 import { db } from "@/lib/db";
-import { spendWindow } from "@/lib/db/spend-window";
+import { forgetWindow, spendWindow } from "@/lib/db/spend-window";
 import { eventLinks, eventSeating, events, guestGroups, guests, users } from "@/lib/db/schema";
 import { designerHallSketch, linkRowOf } from "@/lib/event-links/reads";
 import { requireVenueActor } from "@/lib/hosting/guard";
@@ -23,7 +23,7 @@ import { patchEvent } from "@/lib/events/actions";
 import { eventClientRecipients, notify, studioRecipients } from "@/lib/notifications/write";
 import { managingActor, namesActor, seatingActor, writingActor, type SeatingActor } from "./access";
 import { assignGroups, assignSides } from "./import-plan";
-import { countOf, groupNameOf, idList, idOf, importRowsOf, mealOf, nameOf, noteOf, Refused, sideLabelsOf, sideOf } from "./input";
+import { checked, countOf, groupNameOf, idList, idOf, importRowsOf, mealOf, nameOf, noteOf, Refused, sideLabelsOf, sideOf } from "./input";
 import { readCounts, readEventFacts, readList, readStamp, readUnits } from "./reads";
 import type { SpecialMeal } from "@/lib/hosting/types";
 import { guestRows, mealsOf } from "./sheets";
@@ -133,19 +133,23 @@ async function ownGroup(tx: Tx, actor: SeatingActor, value: unknown): Promise<st
  *
  * Sent twice, it lands once: a new line comes with its id. And a new line whose name is on the list by
  * now (two people pasted the same list, side by side) is not added unless the person asked for another
- * of that name (`again`); `already` counts both.
+ * of that name (`again`); `already` counts both, and `skipped` is their ids, for the screen to name.
  */
-export async function importGuests(eventId: string, rows: unknown): Promise<(Written & { added: number; updated: number; already: number; sidesLost: string[] }) | SeatingError> {
+export async function importGuests(eventId: string, rows: unknown): Promise<(Written & { added: number; updated: number; already: number; skipped: string[]; sidesLost: string[] }) | SeatingError> {
   const actor = await writingActor(eventId);
+  const read = checked(() => ({ sent: importRowsOf(rows) }));
+  if ("error" in read) return read;
+  const { sent } = read;
   const done = await writeList(actor, async (tx, header) => {
-    const sent = importRowsOf(rows);
     if (sent.length === 0) throw new Refused("לא נבחרו רשומות לייבוא");
     const present = await tx.select({ id: guests.id, name: guests.name }).from(guests).where(mineOf(actor));
     const ids = new Set(present.map((g) => g.id));
     const names = new Set(present.map((g) => foldName(g.name)));
     const lines = sent.filter((l) => l.update || !((l.id && ids.has(l.id)) || (!l.again && names.has(foldName(l.name)))));
+    const kept = new Set(lines);
+    const skipped = sent.filter((l) => !kept.has(l)).flatMap((l) => l.id ?? []);
     const already = sent.length - lines.length;
-    if (lines.length === 0) return { added: 0, updated: 0, already, sidesLost: [] };
+    if (lines.length === 0) return { added: 0, updated: 0, already, skipped, sidesLost: [] };
     const have = await tx.select().from(guestGroups).where(groupsOf(actor)).orderBy(asc(guestGroups.position));
     const { labels, sideOf: sideFor, lost } = assignSides(header.sideLabels, lines.map((l) => l.side));
     const placed = lines.map((l) => ({ ...l, sideNo: sideFor(l.side) }));
@@ -184,7 +188,7 @@ export async function importGuests(eventId: string, rows: unknown): Promise<(Wri
       if (!hit.length) throw new Refused("אחת הרשומות לעדכון נמחקה בינתיים. כדאי להדביק שוב");
       updated += 1;
     }
-    return { added, updated, already: already + adding.length - added, sidesLost: lost };
+    return { added, updated, already: already + adding.length - added, skipped, sidesLost: lost };
   });
   if (!("error" in done) && done.added > 0) {
     await notify(await studioRecipients(actor.organizationId, actor.userId), { kind: "seating.imported", organizationId: actor.organizationId, eventId: actor.eventId, payload: { ...(await namesFor(actor)), changes: done.added } });
@@ -198,8 +202,10 @@ export async function addGuest(eventId: string, guest: { id: string } & GuestFac
   const actor = await writingActor(eventId);
   if (!guest || typeof guest !== "object") throw new Error("guest must be an object");
   const id = idOf(guest.id, "guest.id");
+  const read = checked(() => ({ name: nameOf(guest.name), count: countOf(guest.count), meal: mealOf(guest.meal), note: noteOf(guest.note) }));
+  if ("error" in read) return read;
   return writeList(actor, async (tx) => {
-    const facts = { name: nameOf(guest.name), count: countOf(guest.count), groupId: await ownGroup(tx, actor, guest.groupId), meal: mealOf(guest.meal), note: noteOf(guest.note) };
+    const facts = { ...read, groupId: await ownGroup(tx, actor, guest.groupId) };
     const position = await room(tx, actor, 1);
     const added = await tx.insert(guests).values({ id, ...facts, organizationId: actor.organizationId, eventId: actor.eventId, position, createdBy: actor.userId }).onConflictDoNothing().returning({ id: guests.id });
     if (added.length) return {};
@@ -216,14 +222,15 @@ export async function saveGuest(eventId: string, guestId: string, change: Partia
   const actor = await writingActor(eventId);
   const id = idOf(guestId, "guestId");
   if (!change || typeof change !== "object") throw new Error("change must be an object");
+  const read = checked(() => ({
+    ...(change.name === undefined ? {} : { name: nameOf(change.name) }),
+    ...(change.count === undefined ? {} : { count: countOf(change.count) }),
+    ...(change.meal === undefined ? {} : { meal: mealOf(change.meal) }),
+    ...(change.note === undefined ? {} : { note: noteOf(change.note) }),
+  }));
+  if ("error" in read) return { error: read.error };
   return writeList(actor, async (tx) => {
-    const facts = {
-      ...(change.name === undefined ? {} : { name: nameOf(change.name) }),
-      ...(change.count === undefined ? {} : { count: countOf(change.count) }),
-      ...(change.groupId === undefined ? {} : { groupId: await ownGroup(tx, actor, change.groupId) }),
-      ...(change.meal === undefined ? {} : { meal: mealOf(change.meal) }),
-      ...(change.note === undefined ? {} : { note: noteOf(change.note) }),
-    };
+    const facts = { ...read, ...(change.groupId === undefined ? {} : { groupId: await ownGroup(tx, actor, change.groupId) }) };
     const changed = await tx.update(guests).set({ ...facts, updatedAt: new Date() }).where(and(mineOf(actor), eq(guests.id, id))).returning({ id: guests.id });
     if (!changed.length) throw new Refused(GONE);
     return {};
@@ -236,6 +243,8 @@ export async function splitGuest(eventId: string, guestId: string, take: number,
   const actor = await writingActor(eventId);
   const id = idOf(guestId, "guestId");
   const fresh = idOf(newId, "newId");
+  const read = checked(() => (name === undefined ? {} : { name: nameOf(name) }));
+  if ("error" in read) return { error: read.error };
   return writeList(actor, async (tx) => {
     const [party] = await tx.select().from(guests).where(and(mineOf(actor), eq(guests.id, id))).limit(1);
     if (!party) throw new Refused(GONE);
@@ -244,7 +253,7 @@ export async function splitGuest(eventId: string, guestId: string, take: number,
     await tx.update(guests).set({ count: party.count - take, updatedAt: new Date() }).where(and(mineOf(actor), eq(guests.id, id)));
     const added = await tx
       .insert(guests)
-      .values({ id: fresh, organizationId: actor.organizationId, eventId: actor.eventId, groupId: party.groupId, name: name === undefined ? party.name : nameOf(name), count: take, meal: party.meal, note: party.note, position: party.position, createdBy: actor.userId })
+      .values({ id: fresh, organizationId: actor.organizationId, eventId: actor.eventId, groupId: party.groupId, name: read.name ?? party.name, count: take, meal: party.meal, note: party.note, position: party.position, createdBy: actor.userId })
       .onConflictDoNothing()
       .returning({ id: guests.id });
     if (!added.length) throw new Error("this guest is not on this event's list");
@@ -303,11 +312,10 @@ export async function seatGuests(eventId: string, ids: string[], seatAt: string 
 
 // ── categories and sides ────────────────────────────────────────────────────────────────────────
 
-async function freeName(tx: Tx, actor: SeatingActor, value: unknown, id: string) {
-  const name = groupNameOf(value);
+async function freeName(tx: Tx, actor: SeatingActor, name: string, id: string) {
   const have = await tx.select().from(guestGroups).where(groupsOf(actor)).orderBy(asc(guestGroups.position));
   if (have.some((g) => g.id !== id && foldText(g.name) === foldText(name))) throw new Refused("כבר יש קבוצה בשם הזה");
-  return { name, have };
+  return { have };
 }
 
 /** Add a category, under an id the browser minted. A name is one category's in an event. */
@@ -316,8 +324,11 @@ export async function addGroup(eventId: string, group: { id: string; name: strin
   if (!group || typeof group !== "object") throw new Error("group must be an object");
   const id = idOf(group.id, "group.id");
   const side = sideOf(group.side);
+  const read = checked(() => ({ name: groupNameOf(group.name) }));
+  if ("error" in read) return read;
+  const { name } = read;
   return writeList(actor, async (tx) => {
-    const { name, have } = await freeName(tx, actor, group.name, id);
+    const { have } = await freeName(tx, actor, name, id);
     // The same add, sent again.
     if (have.some((g) => g.id === id)) return {};
     if (have.length >= MAX_GROUPS) throw new Refused(`רשימה יכולה להכיל עד ${MAX_GROUPS} קבוצות`);
@@ -336,8 +347,10 @@ export async function saveGroup(eventId: string, groupId: string, change: { name
   const actor = await writingActor(eventId);
   const id = idOf(groupId, "groupId");
   if (!change || typeof change !== "object") throw new Error("change must be an object");
+  const facts = checked(() => ({ ...(change.name === undefined ? {} : { name: groupNameOf(change.name) }), ...(change.side === undefined ? {} : { side: sideOf(change.side) }) }));
+  if ("error" in facts) return { error: facts.error };
   return writeList(actor, async (tx) => {
-    const facts = { ...(change.name === undefined ? {} : { name: (await freeName(tx, actor, change.name, id)).name }), ...(change.side === undefined ? {} : { side: sideOf(change.side) }) };
+    if (facts.name !== undefined) await freeName(tx, actor, facts.name, id);
     const mine = and(groupsOf(actor), eq(guestGroups.id, id));
     const hit = Object.keys(facts).length ? await tx.update(guestGroups).set(facts).where(mine).returning({ id: guestGroups.id }) : await tx.select({ id: guestGroups.id }).from(guestGroups).where(mine);
     if (!hit.length) throw new Refused(NO_GROUP);
@@ -370,8 +383,10 @@ export async function reorderGroups(eventId: string, ids: string[]): Promise<Wri
 
 export async function setSideLabels(eventId: string, labels: string[]): Promise<Written | SeatingError> {
   const actor = await writingActor(eventId);
+  const read = checked(() => ({ sideLabels: sideLabelsOf(labels) }));
+  if ("error" in read) return read;
   return writeList(actor, async (tx) => {
-    await tx.update(eventSeating).set({ sideLabels: sideLabelsOf(labels) }).where(eq(eventSeating.eventId, actor.eventId));
+    await tx.update(eventSeating).set(read).where(eq(eventSeating.eventId, actor.eventId));
     return {};
   });
 }
@@ -389,26 +404,30 @@ async function namesFor(actor: SeatingActor): Promise<{ actorName?: string; even
 
 const SEND_AGAIN_SECONDS = 10 * 60;
 
-/** Of these people, the ones nobody told "the seating is ready" of this event in the last ten minutes:
- *  a button pressed again and again rings once. The key is a digest (lib/db/spend-window.ts). */
-async function notToldLately(people: readonly string[], eventId: string): Promise<string[]> {
-  const out: string[] = [];
+/** Tell these people, except whoever was told of this event in the last ten minutes: a button pressed again
+ *  and again rings once. A notice that did not go out gives its ten minutes back. The key is a digest
+ *  (lib/db/spend-window.ts). */
+async function tellOnce(people: readonly string[], eventId: string, draft: Parameters<typeof notify>[1]): Promise<"told" | "lately" | "failed"> {
+  const fresh: { userId: string; key: string }[] = [];
   for (const userId of people) {
     const key = `seating:${createHash("sha256").update(`${eventId}\u0000${userId}`).digest("hex").slice(0, 40)}`;
-    if ("ok" in (await spendWindow(key, SEND_AGAIN_SECONDS, 1))) out.push(userId);
+    if ("ok" in (await spendWindow(key, SEND_AGAIN_SECONDS, 1))) fresh.push({ userId, key });
   }
-  return out;
+  if (fresh.length === 0) return "lately";
+  if (await notify(fresh.map((f) => f.userId), draft)) return "told";
+  for (const { key } of fresh) await forgetWindow(key);
+  return "failed";
 }
 
 /** "סיימנו": tells the studio, and the linked venue. Nothing changes state: the list stays open until
- *  the studio locks it (DECIDE 7). */
-export async function sendSeating(eventId: string): Promise<{ ok: true } | SeatingError> {
+ *  the studio locks it (DECIDE 7). `told` is false when the studio heard of it minutes ago. */
+export async function sendSeating(eventId: string): Promise<{ ok: true; told: boolean } | SeatingError> {
   const actor = await writingActor(eventId);
   const counts = await readCounts(actor);
   if (counts.parties === 0) return { error: "אין עדיין אורחים ברשימה" };
   if (counts.lockedAt) return { error: LOCKED };
   const payload = await namesFor(actor);
-  await notify(await notToldLately(await studioRecipients(actor.organizationId, actor.userId), actor.eventId), { kind: "seating.sent", organizationId: actor.organizationId, eventId: actor.eventId, payload });
+  const studio = await tellOnce(await studioRecipients(actor.organizationId, actor.userId), actor.eventId, { kind: "seating.sent", organizationId: actor.organizationId, eventId: actor.eventId, payload });
   // The venue's own bell and its own booking: a notification lives on the recipient's side.
   const [link] = await db()
     .select({ bookingId: eventLinks.venueEventId, venueOrgId: eventLinks.venueOrgId, label: events.clientName })
@@ -416,8 +435,9 @@ export async function sendSeating(eventId: string): Promise<{ ok: true } | Seati
     .innerJoin(events, eq(events.id, eventLinks.venueEventId))
     .where(and(eq(eventLinks.studioEventId, actor.eventId), eq(eventLinks.state, "active")))
     .limit(1);
-  if (link) await notify(await notToldLately(await studioRecipients(link.venueOrgId), actor.eventId), { kind: "seating.ready", organizationId: link.venueOrgId, eventId: link.bookingId, payload: { eventLabel: link.label } });
-  return { ok: true };
+  if (link) await tellOnce(await studioRecipients(link.venueOrgId), actor.eventId, { kind: "seating.ready", organizationId: link.venueOrgId, eventId: link.bookingId, payload: { eventLabel: link.label } });
+  if (studio === "failed") return { error: "ההודעה לא נשלחה. כדאי לנסות שוב" };
+  return { ok: true, told: studio === "told" };
 }
 
 async function setLock(eventId: string, locked: boolean): Promise<(Written & { lockedAt: string | null }) | SeatingError> {

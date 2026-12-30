@@ -70,6 +70,14 @@ const EMPTY: ReadonlySet<string> = new Set();
 const uid = () => crypto.randomUUID();
 const guestsOf = (list: SeatingList, change: (g: Guest) => Guest): SeatingList => ({ ...list, guests: list.guests.map(change) });
 
+/** Whom an import left out because the list has them, by name: the first few, and how many more. */
+function skippedNames(rows: readonly { id?: string; name: string }[], skipped: readonly string[], already: number): string {
+  const ids = new Set(skipped);
+  const names = rows.flatMap((r) => (r.id && ids.has(r.id) ? r.name : [])).slice(0, 5);
+  if (names.length === 0) return partiesText(already);
+  return `${names.join(", ")}${already > names.length ? ` ועוד ${already - names.length}` : ""}`;
+}
+
 export function SeatingScreen({ initial, plan: initialPlan }: { initial: SeatingView; plan: SeatingPlan | null }) {
   const s = useSeating(initial, initialPlan);
   const { view, canEdit, units, index, totals, write, reload } = s;
@@ -257,12 +265,12 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
       () => (change ? saveGuest(eventId, id, change) : addGuest(eventId, { id, ...facts })),
     );
   };
-  const act = async (run: () => Promise<{ error: string } | object>, done?: string) => {
+  const act = async <T extends object>(run: () => Promise<{ error: string } | T>, done?: string | ((answer: T) => string)) => {
     setBusy(true);
     setNotice(null);
     try {
       const answer = await run();
-      setNotice("error" in answer ? String(answer.error) : (done ?? null));
+      setNotice("error" in answer ? String(answer.error) : typeof done === "function" ? done(answer as T) : (done ?? null));
       return !("error" in answer);
     } catch {
       setNotice("הפעולה לא הושלמה. כדאי לבדוק את החיבור ולנסות שוב");
@@ -305,7 +313,7 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
               await refetch();
               if ("error" in answer) return answer.error;
               setPasted("");
-              const said = [answer.added ? `נוספו ${partiesText(answer.added)}` : "", answer.updated ? `עודכנו ${partiesText(answer.updated)}` : "", answer.already ? `${partiesText(answer.already)} כבר ברשימה` : "", answer.sidesLost.length ? `לאירוע יש שני צדדים, ולכן ${answer.sidesLost.join(", ")} נכנסו כמשותף` : ""];
+              const said = [answer.added ? `נוספו ${partiesText(answer.added)}` : "", answer.updated ? `עודכנו ${partiesText(answer.updated)}` : "", answer.already ? `כבר ברשימה ולא נוספו: ${skippedNames(rows, answer.skipped, answer.already)}` : "", answer.sidesLost.length ? `לאירוע יש שני צדדים, ולכן ${answer.sidesLost.join(", ")} נכנסו כמשותף` : ""];
               setNotice(said.filter(Boolean).join(" · "));
               return null;
             } catch {
@@ -522,7 +530,7 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
             </>
           )}
           {canEdit && side === "client" && (
-            <Button size="sm" disabled={busy} onClick={() => void act(() => sendSeating(eventId), "נשלח. אפשר להמשיך לערוך עד שהסטודיו ינעל")} icon={<Send className="h-4 w-4" strokeWidth={1.75} />}>
+            <Button size="sm" disabled={busy} onClick={() => void act(() => sendSeating(eventId), (a) => ("told" in a && !a.told ? "הסטודיו כבר קיבל הודעה בדקות האחרונות. השינויים מופיעים אצלו ברשימה." : "נשלח. אפשר להמשיך לערוך עד שהסטודיו ינעל"))} icon={<Send className="h-4 w-4" strokeWidth={1.75} />}>
               סיימנו - לשלוח לסטודיו
             </Button>
           )}

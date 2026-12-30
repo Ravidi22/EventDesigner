@@ -41,6 +41,11 @@ export interface GuestGroup {
 
 export type SeatingSide = "studio" | "client" | "venue";
 
+/** Every role at the linked hall reads the names, its crew too (spec §4.1): the people who seat the guests
+ *  at the door are the hall's crew. `false` here closes it to them, as the studio's own crew is (DECIDE 2),
+ *  and takes the link out of their booking. ./access.ts is what refuses. */
+export const HALL_CREW_READS_NAMES: boolean = true;
+
 /** The two sides as they print: the event's own names, or "צד א׳" / "צד ב׳" until it names them. */
 export function sideName(labels: readonly string[], side: SideNo): string {
   return labels[side - 1]?.trim() || (side === 1 ? "צד א׳" : "צד ב׳");
