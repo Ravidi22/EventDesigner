@@ -328,7 +328,9 @@ const BARE_REQUEST: Omit<InstanceRequest, "at"> = { ...REQUEST, key: "tableware:
  *  SETTINGS_LOD_MM from the camera: from across a hall a plate is a pixel, and six hundred of them
  *  were a quarter of plan A's triangles (2026-10-24). A few more draw calls, none drawn far off. */
 export const SETTINGS_CELL_MM = 12000;
-export const SETTINGS_LOD_MM = 22000;
+/** 22 m until EVE-228: a hall over twenty metres opened with bare tables. A far setting is drawn in a far
+ *  form now (components/scene/scene-forms.ts), so it is seen from across any hall. */
+export const SETTINGS_LOD_MM = 40000;
 
 /** The settings of one ring, laid by `laySettings`, on a top `topZ` above the venue floor. */
 export function placeSettings(seats: readonly SettingSeat[], tops: readonly Point[][], keepouts: readonly Keepout[], topZ: number | ((at: Point) => number), out: SceneCollector): number {

@@ -1928,7 +1928,7 @@ export function geometrySignature(body: BodyNode): string {
 }
 
 /** The far stand-in for a body: one box over the bounding box of everything it is made of, in the
- *  body's own frame (a chair past 25 m is its box — the shape still reads as a chair's size at
+ *  body's own frame (a chair past 40 m is its box — the shape still reads as a chair's size at
  *  that distance, and six hundred of them are one instanced draw of twelve triangles). */
 export function proxyGeometry(built: Built[]): BufferGeometry {
   let minX = Infinity;

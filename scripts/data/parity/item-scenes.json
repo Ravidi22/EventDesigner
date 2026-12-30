@@ -3049,11 +3049,11 @@
  },
  "standard/setting-charger-glass": {
   "name": "תחתית זכוכית שפת זהב",
-  "hash": "a5655ca66f03b9697f506e81f2628ba570b5c6416ff39e6433fe8a324948c110"
+  "hash": "fc67193ae33ed8121fc4095ac09bd3cf71be29c844f041edc32060e9ab2160c7"
  },
  "standard/setting-charger-gold": {
   "name": "תחתית זהב",
-  "hash": "1197120a9e6421d109eea2dd64b9e612f3dd45bce9188a07614efccd4801d8b9"
+  "hash": "300e426addbe3e50464504555767d798507d07c9e1ea3f0e75effae011fa7f58"
  },
  "standard/setting-dessert-spoon": {
   "name": "כפית קינוח כסופה",
@@ -3109,7 +3109,7 @@
  },
  "standard/setting-ring-beaded": {
   "name": "חבק חרוזים",
-  "hash": "caddd84288aedc99a56ec9cc17ec26761c1ad129d6c5706077012c5071395453"
+  "hash": "aa28e1e442e16c3dbc22da16a3535359cab4b9ab3ebefbf8fe7f7e08e2250b82"
  },
  "standard/setting-ring-gold": {
   "name": "חבק זהב",
@@ -3153,34 +3153,34 @@
  },
  "standard/table-half-round-120": {
   "name": "חצי עיגול 120×60",
-  "hash": "9420364f90a948bb7da28f12caa72da1fd331ccfb8f5ea16b02bff68ad5af9ed"
+  "hash": "e07d8d3e5cebe97160240c6e70900f2c9d9d73b87afb58e6d1c65f94a3853aef"
  },
  "standard/table-rect-180x120": {
   "name": "מלבן 180×120",
-  "hash": "116a7a1eaa4e783dbfa8859c75085f324ba2c326169ba16746da1838190ffbd8"
+  "hash": "6c4456c5474925d03afc1893fac63db506520c7d52fe7d11930f07bc241fec67"
  },
  "standard/table-rect-240x120": {
   "name": "מלבן 240×120",
-  "hash": "a93169dc357fad4ffdaaf0b23006ff022e0dc46e03eebab70e40145dd021c483"
+  "hash": "b3a6d4737846fb399ab212c6844476bbc2e3b2dd0c01fff0c6bd559ca969a157"
  },
  "standard/table-rect-480x120": {
   "name": "מלבן 480×120",
-  "hash": "6a907a2696b5c9b583f7d731b61ddebbff426463d9f1627e9b220ebe9b2ac137"
+  "hash": "a3f9ca9f60b8893b246be3f7e22755bc1970dea74389f5866d74f3e8c4d07c37"
  },
  "standard/table-round-180": {
   "name": "עגול 180",
-  "hash": "f51f3e923e6471d51b0076c085f0e8a7af633b2691bd3bc3541d62ba0f1b08dd"
+  "hash": "05e64ac7715c89ac995a0c18f51c92ec0e48baa001c177f56cea2e98e5aee56e"
  },
  "standard/table-round-244": {
   "name": "עגול 244",
-  "hash": "2e5d5bd5d384e75d9a20f62be443f07c372e8ff4ac88937938295db9d33a2169"
+  "hash": "2054fb086c5b8b5d269a9c6476f8cb52b77c797f3d46a3df09d952c50f076614"
  },
  "standard/table-square-120": {
   "name": "מרובע 120×120",
-  "hash": "c934def048a5bbefc85f0005d8fcd5fa73ce02ff582b3d8667bc988d6fe0e06c"
+  "hash": "8da26960270e40cb141e31ff8d02a838af19fd6088e8fd2b272eaedeb89c9d46"
  },
  "standard/table-square-160": {
   "name": "מרובע 160×160",
-  "hash": "45c08251de950ecf50fe05fec1badbc45963d88530bcdce14e0824b69770cf3f"
+  "hash": "b165551dc4775d41eb5c3c9339d7d6fa3967148be54d8cb47d7372d31fc02573"
  }
 }

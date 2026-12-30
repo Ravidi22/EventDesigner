@@ -815,10 +815,10 @@ assert(lodVisibility(fill, false, 14000, 1).main && !lodVisibility(fill, false, 
 assert(!lodVisibility(fill, false, 8000, 0.5).main && lodVisibility(fill, false, 7000, 0.5).main, "lod: a phone's 0.5 halves the threshold");
 const farBody: BodyNode["lod"] = { tier: "far", beyondMm: 15000 };
 assert(!lodVisibility(farBody, false, 14000, 1).main && lodVisibility(farBody, false, 16000, 1).main, "lod: a far body is the complement");
-assert(lodVisibility(undefined, true, CHAIR_BOX_MM - 1, 1).main && !lodVisibility(undefined, true, CHAIR_BOX_MM - 1, 1).far, "lod: a chair within 25 m is itself");
+assert(lodVisibility(undefined, true, CHAIR_BOX_MM - 1, 1).main && !lodVisibility(undefined, true, CHAIR_BOX_MM - 1, 1).far, "lod: a chair within 40 m is itself");
 const boxed = lodVisibility(undefined, true, CHAIR_BOX_MM + 1, 1);
-assert(!boxed.main && boxed.far, "lod: a chair past 25 m is its box, never both");
-assert(!lodVisibility(undefined, true, 13000, 0.5).main && lodVisibility(undefined, true, 13000, 0.5).far, "lod: …at 12.5 m on a phone");
+assert(!boxed.main && boxed.far, "lod: a chair past 40 m is its box, never both");
+assert(!lodVisibility(undefined, true, CHAIR_BOX_MM * 0.5 + 1, 0.5).main && lodVisibility(undefined, true, CHAIR_BOX_MM * 0.5 + 1, 0.5).far, "lod: …at half that on a phone");
 const gone = lodVisibility(fill, true, 30000, 1);
 assert(!gone.main && !gone.far, "lod: a near body out of range shows neither itself nor a box");
 assert(lodVisibility(undefined, false, 1e9, 1).main, "lod: a body with no lod and no box is always drawn");

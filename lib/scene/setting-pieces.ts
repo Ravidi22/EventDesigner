@@ -80,7 +80,7 @@ function beadRing(r: number, z: number, beadR: number, material: MaterialRef, ma
   const n = Math.max(12, Math.min(max, Math.floor((2 * Math.PI * r) / (beadR * 2.3))));
   return Array.from({ length: n }, (_, i) => {
     const a = (i * 2 * Math.PI) / n;
-    return { shape: "sphere" as const, r: beadR, at: vec3(Math.cos(a) * r, Math.sin(a) * r, Math.max(beadR, z - beadR)), segments: 10, material };
+    return { shape: "sphere" as const, r: beadR, at: vec3(Math.cos(a) * r, Math.sin(a) * r, Math.max(beadR, z - beadR)), segments: 8, material };
   });
 }
 
@@ -178,7 +178,7 @@ export function piecePartsOf(product: Product, variantId: string | undefined, fo
         const n = Math.max(10, Math.min(28, Math.floor((2 * Math.PI * r) / (tube * 2))));
         return Array.from({ length: n }, (_, i) => {
           const a = (i * 2 * Math.PI) / n;
-          return { shape: "sphere" as const, r: tube * 1.05, at: vec3(Math.cos(a) * r, 0, R + Math.sin(a) * r), segments: 10, material };
+          return { shape: "sphere" as const, r: tube * 1.05, at: vec3(Math.cos(a) * r, 0, R + Math.sin(a) * r), segments: 8, material };
         });
       }
       const band: Part = { shape: "torus", r, tube, at: vec3(0, 0, R), tiltDeg: 90, segments: 24, material };
