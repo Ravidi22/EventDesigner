@@ -12,15 +12,18 @@ import { and, eq, inArray } from "drizzle-orm";
 import { actAsUserForScript } from "@/lib/auth/session";
 import { addComment, deleteComment, editComment, fetchComments, replyToComment, resolveComment } from "@/lib/comments/actions";
 import type { CommentResult, CommentThread } from "@/lib/comments/types";
-import { fetchClientAccess, saveClientAccess } from "@/lib/client-portal/access-actions";
+import { fetchClientAccess, fetchStartPreview, saveClientAccess } from "@/lib/client-portal/access-actions";
 import { readAccess, seedAccess } from "@/lib/client-portal/access-store";
 import { NO_ACCESS } from "@/lib/client-portal/access";
-import { fetchClientQuote, fetchClientSketch, saveProposal, startProposal } from "@/lib/client-portal/actions";
+import { fetchClientQuote, fetchClientSketch, saveProposal, startProposal, submitProposal } from "@/lib/client-portal/actions";
 import { issueQuote } from "@/lib/quotes/actions";
 import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
 import { db } from "@/lib/db";
-import { eventClients, events, notifications, organizations, products, sketchComments, users } from "@/lib/db/schema";
+import { eventClients, events, notifications, organizations, products, sketchComments, sketchTemplates, users, venues } from "@/lib/db/schema";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
+import { diffDocuments } from "@/lib/design-document/delta";
+import { fetchPendingProposals, fetchSubmittedProposal, resolveProposal } from "@/lib/proposals/actions";
+import { addGuest } from "@/lib/seating/actions";
 import { saveDocument } from "@/lib/studio/actions";
 
 const host = new URL(process.env.DATABASE_URL ?? "postgres://none").hostname;
@@ -158,6 +161,40 @@ async function main() {
     actAsUserForScript(editor);
     view = await fetchClientSketch(eventId);
     check("closed again: the draft lets go of what is no longer theirs, and says so", at(view, i1)?.variantId === vase && !at(view, i3) && (view.proposal?.dropped ?? []).some((c) => c.reason === "closed"));
+
+    // ── what a proposal may start from ──
+    const [venue, elsewhere, summer, winter] = [id(), id(), id(), id()];
+    await database.insert(venues).values([venue, elsewhere].map((v) => ({ id: v, organizationId: studio, name: "גן", plan: {} })) as never);
+    await database.update(events).set({ venueId: venue }).where(eq(events.id, eventId));
+    const theirs = { ...dressed, tables: dressed.tables.map((t) => ({ ...t, seated: 7 })), placements: [item(id(), vase, "t1")] };
+    await database.insert(sketchTemplates).values([{ id: summer, name: "קיץ", venueId: venue, organizationId: studio, content: theirs }, { id: winter, name: "חורף", venueId: elsewhere, organizationId: studio, content: theirs }] as never);
+    actAsUserForScript(owner);
+    const offered = await saveClientAccess(eventId, { ...NO_ACCESS, start: { emptyHall: true, templates: { styles: ["grid", "saved"], tableIds: [round, vase], gapMm: 1500, reserve: 0, savedSketchIds: [summer, winter] } } });
+    check("a sketch of another venue, and a row that is no table, are not offered", "access" in offered && offered.access.start?.templates?.savedSketchIds.join() === summer && offered.access.start.templates.tableIds.join() === round);
+    const preview = await fetchStartPreview(eventId);
+    check("the studio's preview has this venue's sketches", preview.saved.map((s) => s.id).join() === summer && preview.guests === 120);
+    actAsUserForScript(editor);
+    view = await fetchClientSketch(eventId);
+    check("a client who may propose gets the offer, the guests and the sketch's tables alone", view.start?.guests === 120 && view.start.saved.length === 1 && view.start.saved[0].tables.length === 2 && !/seated|placements/.test(JSON.stringify(view.start.saved)));
+    actAsUserForScript(viewer);
+    check("a client who only looks gets none of it", (await fetchClientSketch(eventId)).start === null);
+    actAsUserForScript(owner);
+    for (const [name, count] of [["כהן", 4], ["לוי", 3]] as const) await addGuest(eventId, { id: id(), name, count, groupId: null });
+    actAsUserForScript(editor);
+    check("with a guest list, the guests are the list's", (await fetchClientSketch(eventId)).start?.guests === 7);
+
+    const anew = { ...dressed, tables: [1, 2, 3].map((n) => ({ ...table(id(), n), variantId: round, position: { x: n * 4000, y: 6000 } })), placements: [] } as unknown as DesignDocumentContent;
+    view = await draft(anew);
+    check("a whole new layout is kept with its own numbers", view.proposal?.content.tables.map((t) => t.number).join() === "1,2,3");
+    const sent = await submitProposal(eventId, "", view.proposal!.revision);
+    if ("error" in sent) throw new Error(sent.error);
+    actAsUserForScript(owner);
+    const waiting = await fetchSubmittedProposal(eventId);
+    const keys = diffDocuments(waiting!.base, waiting!.content, { items: true }).map((c) => c.key);
+    check("…counted as one change", (await fetchPendingProposals()).find((p) => p.eventId === eventId)?.changes === 1);
+    check("…and refused by halves", !!errorOf(await resolveProposal(waiting!.id, { accepted: keys.slice(0, 2), rejected: keys.slice(2), reply: "" })));
+    check("…while whole it is answered", !errorOf(await resolveProposal(waiting!.id, { accepted: [], rejected: keys, reply: "" })));
+
     const third = id();
     await database.insert(events).values({ id: third, clientName: "אירוע שלישי", ...base } as never);
     try {

@@ -5,9 +5,22 @@
 // Pure but for the primed catalog. Checked with the filter: `npm run check:client-openable`.
 import { anchorOf } from "@/lib/catalog/categories";
 import type { Product } from "@/lib/catalog/types";
-import type { Action } from "@/lib/design-document/actions";
+import type { Action, RetypedTable } from "@/lib/design-document/actions";
 import { isLoose, isPlainItem } from "@/lib/design-document/item-delta";
+import { defaultVariantId } from "@/lib/studio/catalog-resolver";
 import type { DesignDocumentContent, DesignTable, Placement, Point } from "@/lib/design-document/types";
+
+/** What a table takes from its catalog row — the studio's own rule (studio-screen tableFields). */
+export function tableFields(product: Product): RetypedTable {
+  const d = product.dimensions;
+  const seats = Number(product.categoryFields?.seats);
+  return {
+    type: product.name,
+    variantId: defaultVariantId(product),
+    ...(d.diameterMm ? { diameterMm: d.diameterMm } : { widthMm: d.widthMm ?? 0, depthMm: d.depthMm ?? 0 }),
+    ...(seats > 0 ? { seats } : {}),
+  };
+}
 
 export type RowOf = (variantId: string) => Product | undefined;
 

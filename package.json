@@ -241,6 +241,8 @@
     "check:client-openable": "tsx lib/client-portal/openable.check.ts",
     "check:client-prices": "tsx lib/client-portal/prices.check.ts",
     "check:keep-out": "tsx lib/studio/keep-out.check.ts",
+    "check:layout-gen": "tsx lib/studio/table-layout-gen.check.ts",
+    "check:client-start": "tsx lib/client-portal/start.check.ts",
     "check:comments": "tsx lib/comments/pins.check.ts",
     "check:notification-groups": "tsx lib/notifications/groups.check.ts",
     "check:notification-email": "tsx lib/notifications/email-groups.check.ts",

@@ -11,6 +11,7 @@ import { SearchInput } from "@/components/search-input";
 import { Segmented } from "@/components/segmented";
 import { useRoleCan } from "@/components/studio-role-context";
 import { Switch } from "@/components/toggle";
+import { ClientStartRules } from "./client-start-rules";
 import { CATEGORY_BY_ID, CATEGORY_GROUPS } from "@/lib/catalog/categories";
 import { CLIENT_OPENABLE, type ClientAccess, type ClientPrices } from "@/lib/client-portal/access";
 import { fetchClientAccess, saveClientAccess, type AccessRow, type AccessView } from "@/lib/client-portal/access-actions";
@@ -32,6 +33,7 @@ function summaryOf({ access, rows }: AccessView): string {
   const open = rows.filter((r) => isOpen(r, access)).length;
   const parts = [open === 0 ? "רק השולחנות" : open === 1 ? "השולחנות ופריט אחד" : `השולחנות ו־${open} פריטים`];
   if (access.prices !== "off") parts.push(access.prices === "quote" ? "הצעת המחיר מוצגת" : "מחירים מוצגים");
+  if (access.start) parts.push(access.start.templates ? (access.start.emptyHall ? "אולם ריק או תבנית" : "אפשר להתחיל מתבנית") : "אפשר להתחיל מאולם ריק");
   return parts.join(" · ");
 }
 
@@ -144,6 +146,8 @@ function RulesDrawer({ eventId, view, onSaved, onClose }: { eventId: string; vie
             ))
           )}
         </section>
+
+        <ClientStartRules eventId={eventId} start={access.start} tables={view.tables} sketches={view.sketches} onChange={(start) => setAccess((a) => ({ ...a, start }))} />
 
         {money && (
           <section>

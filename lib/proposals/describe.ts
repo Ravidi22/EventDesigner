@@ -1,7 +1,7 @@
 // A change to the sketch, in words — the line on the client's "what I changed" list and on the
 // designer's review panel, so both read the same sentence about the same change.
 import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
-import type { ConflictReason, DocChange, TableAspect } from "@/lib/design-document/delta";
+import type { ChangeRow, ConflictReason, DocChange, TableAspect } from "@/lib/design-document/delta";
 import { addedCopy, extrasOf } from "@/lib/design-document/item-delta";
 import { isReserveTable, tableLabel } from "@/lib/design-document/groups";
 
@@ -53,8 +53,29 @@ function describeItem(c: Extract<DocChange, { kind: "placement" }>, base: Design
   return { title: name(c.before), detail: words.filter(Boolean).join(" · "), tone: "edit" };
 }
 
+const tablesWord = (n: number) => (n === 1 ? "שולחן אחד" : `${iso(String(n))} שולחנות`);
+
+/** A whole new layout, as one line: how many tables for how many, of which kinds, and what they bring. */
+function describeLayout({ from, to }: { from: number; to: number }, keys: readonly string[], base: DesignDocumentContent, proposed: DesignDocumentContent, nameOf: NameOf): ChangeWords {
+  const mine = new Set(keys);
+  const added = proposed.tables.filter((t) => mine.has(`table:${t.id}`));
+  const kinds = new Map<string, number>();
+  for (const t of added) kinds.set(t.type, (kinds.get(t.type) ?? 0) + 1);
+  const brought = new Set(added.flatMap((t) => describeBrought(base, proposed, t, nameOf)));
+  return {
+    title: "פריסה חדשה של השולחנות",
+    detail: [
+      `${tablesWord(to)} במקום ${iso(String(from))}`,
+      [...kinds].map(([type, n]) => (kinds.size === 1 ? type : `${type} ${iso(`×${n}`)}`)).join(", "),
+      ...(brought.size ? [`יחד איתם: ${[...brought].join(" · ")}`] : []),
+    ].join(" · "),
+    tone: "edit",
+  };
+}
+
 /** A row of changes (changeRows): one change in its own words, or the same thing done over many tables. */
-export function describeRow(row: { keys: readonly string[]; change: DocChange }, base: DesignDocumentContent, proposed: DesignDocumentContent, nameOf: NameOf): ChangeWords {
+export function describeRow(row: Pick<ChangeRow, "keys" | "change" | "layout">, base: DesignDocumentContent, proposed: DesignDocumentContent, nameOf: NameOf): ChangeWords {
+  if (row.layout) return describeLayout(row.layout, row.keys, base, proposed, nameOf);
   const { change: c, keys } = row;
   const words = describeForReview(c, base, proposed, nameOf);
   const chairs = c.kind === "table" && c.op === "edit" && c.aspects.length === 1 && c.aspects[0] === "chair";

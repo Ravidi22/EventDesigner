@@ -27,7 +27,7 @@
 // Pure, shared by the server (the filter) and the browser (the review), self-checked:
 // `npm run check:delta`.
 import type { DesignDocumentContent, DesignGroup, DesignTable, Placement } from "./types";
-import { apply } from "./actions";
+import { apply, pruneGroups } from "./actions";
 import { addedTable } from "./added-table";
 import { addedCopy, diffItems, extrasOf, isLoose, itemAspects, itemToAdd, itemToRestore, type PlacementAspect, type PlacementChange, withItemAspect } from "./item-delta";
 import { duplicateNumbers, isReserveTable, nextTableNumber, numberedUnits } from "./groups";
@@ -280,19 +280,46 @@ function rowOf(c: DocChange): string | null {
   return `placement:${c.op}:${c.before?.variantId ?? ""}:${c.after?.variantId ?? ""}`;
 }
 
-/** The changes as the designer decides them: one row per block (its members' changes) or per change made
- *  over many tables, one per anything else — in the diff's order, each row keyed by its first change. */
-export function changeRows(changes: readonly DocChange[]): { key: string; keys: string[]; change: DocChange }[] {
-  const rows: { key: string; keys: string[]; change: DocChange }[] = [];
-  const byRow = new Map<string, { key: string; keys: string[]; change: DocChange }>();
+/** One decision: the changes it is made of, said by the first of them. */
+export interface ChangeRow {
+  key: string;
+  keys: string[];
+  change: DocChange;
+  /** Every table of the drawing for others (newLayoutOf): how many there were, and how many there are. */
+  layout?: { from: number; to: number };
+}
+
+/** A NEW LAYOUT (EVE-212, spec 2026-12-28 §4.4): every table of the drawing taken away and others laid.
+ *  Derived, never stored, so it is one however the client got there. Taken or left whole: half of one is
+ *  two layouts on one floor. The keys of its changes, or null. One table changed for another is only that. */
+export function newLayoutOf(changes: readonly DocChange[], base: DesignDocumentContent): string[] | null {
+  const tables = changes.filter((c) => c.kind === "table" && c.op !== "edit");
+  const gone = tables.filter((c) => c.op === "remove").length;
+  return base.tables.length > 1 && gone === base.tables.length && tables.length > gone ? tables.map((c) => c.key) : null;
+}
+
+/** Did the answer take part of a new layout and leave the rest? */
+export function splitsLayout(changes: readonly DocChange[], base: DesignDocumentContent, accepted: Iterable<string>, rejected: Iterable<string>): boolean {
+  const layout = new Set(newLayoutOf(changes, base) ?? []);
+  const some = (keys: Iterable<string>) => [...keys].some((k) => layout.has(k));
+  return layout.size > 0 && some(accepted) && some(rejected);
+}
+
+/** The changes as the designer decides them: one row for a whole new layout, one per block (its members'
+ *  changes) or per change made over many tables, one per anything else - in the diff's order, each row
+ *  keyed by its first change. `base`: the drawing the changes are from. */
+export function changeRows(changes: readonly DocChange[], base: DesignDocumentContent): ChangeRow[] {
+  const rows: ChangeRow[] = [];
+  const byRow = new Map<string, ChangeRow>();
+  const layout = new Set(newLayoutOf(changes, base) ?? []);
   for (const c of changes) {
-    const g = rowOf(c);
+    const g = layout.has(c.key) ? "layout" : rowOf(c);
     const row = g ? byRow.get(g) : undefined;
     if (row) {
       row.keys.push(c.key);
       continue;
     }
-    const fresh = { key: c.key, keys: [c.key], change: c };
+    const fresh: ChangeRow = { key: c.key, keys: [c.key], change: c, ...(g === "layout" ? { layout: { from: base.tables.length, to: layout.size - base.tables.length } } : {}) };
     rows.push(fresh);
     if (g) byRow.set(g, fresh);
   }
@@ -387,6 +414,10 @@ function mergeOnce(
   const currentGroups = new Set((current.groups ?? []).map((g) => g.id));
 
   const tableIn = (d: DesignDocumentContent, id: string) => d.tables.find((t) => t.id === id);
+  // A table on its way out holds no number: a whole new layout is numbered from 1 again. One that is
+  // kept after all is seen by the clash pass below.
+  const leaving = new Set(changes.filter((c) => c.kind === "table" && c.op === "remove").map((c) => c.id));
+  const staying = () => (leaving.size ? pruneGroups({ ...doc, tables: doc.tables.filter((t) => !leaving.has(t.id)) }) : doc);
 
   for (const c of changes) {
     if (c.kind === "group") {
@@ -488,7 +519,7 @@ function mergeOnce(
       // drawing still has it.
       let table: DesignTable = after.groupId && !currentGroups.has(after.groupId) ? (({ groupId: _g, ...rest }) => (void _g, rest))(after) : after;
       if (c.aspects.includes("chair")) table = withAspect(table, c.after!, "chair");
-      if (!table.groupId && !table.unnumbered && table.number > 0 && shownBy(doc, table.number)) {
+      if (!table.groupId && !table.unnumbered && table.number > 0 && shownBy(staying(), table.number)) {
         const to = nextTableNumber(doc);
         renumbered.push({ key: c.key, from: table.number, to });
         table = { ...table, number: to };
@@ -514,7 +545,8 @@ function mergeOnce(
       // Edited since = any aspect of the table, OR what stands on it: a table the designer dressed
       // after the client forked carries their work, and removing it would throw that away unseen.
       const redressed = !sameValue(dressingOf(base, c.id), dressingOf(current, c.id));
-      if ((changedAspects(c.before!, cur).length > 0 || redressed) && !force.has(c.key)) {
+      // Read off THEIR drawing: half of a block taken away a moment ago has numbered the other half anew.
+      if ((changedAspects(c.before!, tableIn(current, c.id) ?? cur).length > 0 || redressed) && !force.has(c.key)) {
         conflicts.push({ key: c.key, reason: "edited-since" });
         continue;
       }

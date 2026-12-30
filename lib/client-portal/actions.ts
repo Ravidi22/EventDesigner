@@ -42,6 +42,7 @@ import { byVariant, clientProposal, closedChanges, leftBehind } from "./filter";
 import { inCatalog } from "@/lib/mcp/catalog-scope";
 import type { VenueGeometry } from "@/lib/venues/types";
 import { clientPrices, estimatedChange, type PriceEstimate } from "./prices";
+import { guestsOf, savedTables } from "./start-read";
 import { issuedQuoteFor, taxOf } from "./quote-read";
 import type { ClientError, ClientEvent, ClientEventDetail, ClientQuote, ClientRole, ClientSketch, ProposalOutcome, ProposalView } from "./types";
 
@@ -242,6 +243,10 @@ export async function fetchClientSketch(eventId: string): Promise<ClientSketch> 
     proposal = row ? toView(row, dropped) : toView((await openProposal(event.id)) ?? open);
   }
 
+  // Only for somebody who may propose at all.
+  const offer = event.detail.role === "editor" ? held.access.start : null;
+  const [guests, saved] = offer ? await Promise.all([guestsOf(event.organizationId, event.id), savedTables(event.organizationId, event.venueId, offer.templates?.styles.includes("saved") ? offer.templates.savedSketchIds : [])]) : [null, []];
+
   const outcome: ProposalOutcome | null = last
     ? { id: last.id, resolvedAt: last.resolvedAt?.toISOString() ?? "", accepted: last.accepted.length, total: last.accepted.length + last.rejected.length, reply: last.reply }
     : null;
@@ -257,6 +262,7 @@ export async function fetchClientSketch(eventId: string): Promise<ClientSketch> 
     prices: held.access.prices,
     itemPrices: clientPrices(held.catalog, held.access),
     estimate: proposal ? await estimateOf(event, held, proposal.base, proposal.content, geometry) : null,
+    start: offer && { ...offer, guests, saved },
     proposal,
     outcome,
   };
@@ -385,7 +391,7 @@ export async function submitProposal(eventId: string, note: string, revision: nu
       .where(and(eq(sketchProposals.id, open.id), eq(sketchProposals.revision, revision), eq(sketchProposals.status, "draft")));
     return { error: "חלק מהשינויים כבר לא מתאימים לסקיצה של המעצב והוסרו. טענו מחדש ובדקו לפני השליחה.", stale: true, trimmed: true };
   }
-  const changes = changeRows(diffDocuments(open.base, content, { items: true })).length;
+  const changes = changeRows(diffDocuments(open.base, content, { items: true }), open.base).length;
   if (changes === 0) return { error: "עדיין לא שיניתם דבר בסקיצה" };
 
   const [row] = await db()

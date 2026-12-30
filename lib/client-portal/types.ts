@@ -6,7 +6,8 @@ import type { Product } from "@/lib/catalog/types";
 import type { VenueGeometry } from "@/lib/venues/types";
 import type { QuoteFigures, QuoteLayout, ResolvedSection } from "@/lib/quotes/layout";
 import type { BusinessSettings } from "@/lib/settings/types";
-import type { ClientPrices } from "./access";
+import type { ClientPrices, ClientStart } from "./access";
+import type { SavedTables } from "./layouts";
 import type { ClientPrice, PriceEstimate } from "./prices";
 
 /** One event, as its client sees it. */
@@ -88,8 +89,17 @@ export interface ClientSketch {
   itemPrices: Record<string, ClientPrice>;
   /** What the open proposal would change at list price. */
   estimate: PriceEstimate | null;
+  /** What a proposal may start from besides the studio's sketch, null = nothing else. */
+  start: StartOffer | null;
   proposal: ProposalView | null;
   outcome: ProposalOutcome | null;
+}
+
+/** The studio's offer (./access.ts ClientStart), with what its layouts are worked out of. */
+export interface StartOffer extends ClientStart {
+  guests: number | null;
+  /** The offered saved sketches: their tables, and nothing else of them. */
+  saved: SavedTables[];
 }
 
 export interface ClientQuotePhoto {

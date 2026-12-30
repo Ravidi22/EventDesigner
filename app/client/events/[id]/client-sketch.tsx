@@ -18,7 +18,7 @@ import { keepOutBreaches, keepOutWords, meantAreas } from "@/lib/studio/keep-out
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Armchair, ArrowRight, Eye, EyeOff, Plus, Redo2, RotateCcw, Send, Shapes, Table2, Trash2, Undo2 } from "lucide-react";
 import { CanvasStage, type SelectionRef } from "@/app/(app)/studio/canvas-stage";
-import { initHistory, type Action, type History, type RetypedTable } from "@/lib/design-document/actions";
+import { initHistory, type Action, type History } from "@/lib/design-document/actions";
 import { noTidy, sketchEdits } from "@/lib/studio/sketch-history";
 import { changeRows, diffDocuments, mergeChanges, type DocChange } from "@/lib/design-document/delta";
 import { expandToGroups, isUnnumbered, nextTableNumber, reserveLabels, tableLabel, tableNumber, duplicateNumbers } from "@/lib/design-document/groups";
@@ -32,7 +32,7 @@ import { reserveLine, seatCount } from "@/lib/design-document/seat-count";
 import { copySelection, pasteInto } from "@/lib/studio/clipboard";
 import { ALL_PLANES_VISIBLE } from "@/lib/studio/planes";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
-import { blockOf, clothOf, isTheirs, layCloth, likeOnEvery, placeItem, swapItem, tablesLike } from "@/lib/client-portal/item-edits";
+import { blockOf, clothOf, isTheirs, layCloth, likeOnEvery, placeItem, swapItem, tableFields, tablesLike } from "@/lib/client-portal/item-edits";
 import { arrangedStructure } from "@/lib/design-document/features";
 import { hangPointOf, hangTargetsOf, positionHungAt, tableUnderHang } from "@/app/(app)/studio/hang-targets";
 import { tableBox, tableUnder } from "@/components/footprint-shape";
@@ -53,23 +53,13 @@ import { CommentsCard } from "@/components/comments/comments-card";
 import type { CanvasLayerContext } from "@/components/plan-canvas";
 import { discardProposal, saveProposal, startProposal, submitProposal, withdrawProposal } from "@/lib/client-portal/actions";
 import type { ClientSketch, ProposalView } from "@/lib/client-portal/types";
+import { emptyHall, startLayouts, withStartLayout } from "@/lib/client-portal/layouts";
+import { StartChoice, type StartPick } from "./start-choice";
 import { ItemBar, OpenRows, type Pick, PickPopover } from "./open-items";
 
 const NOOP = () => {};
 const NO_CLEARANCE = { subjects: [], issues: [] };
 const SAVE_DEBOUNCE_MS = 700;
-
-/** What a table takes from its catalog row — the studio's own rule (studio-screen tableFields). */
-function tableFields(product: Product): RetypedTable {
-  const d = product.dimensions;
-  const seats = Number(product.categoryFields?.seats);
-  return {
-    type: product.name,
-    variantId: defaultVariantId(product),
-    ...(d.diameterMm ? { diameterMm: d.diameterMm } : { widthMm: d.widthMm ?? 0, depthMm: d.depthMm ?? 0 }),
-    ...(seats > 0 ? { seats } : {}),
-  };
-}
 
 const uid = () => crypto.randomUUID();
 const rowOf = (variantId: string) => resolve(variantId)?.product;
@@ -114,6 +104,8 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
   const [message, setMessage] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [focused, setFocused] = useState<string | null>(null);
+  /** "מאיפה להתחיל?" is open. */
+  const [choosing, setChoosing] = useState(false);
 
   // ── history ─────────────────────────────────────────────────────────────────────────────────
   // The studio's own writers (lib/studio/sketch-history.ts, EVE-194) over this history and its ONE
@@ -203,7 +195,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
 
   // ── what changed ────────────────────────────────────────────────────────────────────────────
   const changes: DocChange[] = useMemo(() => (proposal ? diffDocuments(proposal.base, doc, { items: true }) : []), [proposal, doc]);
-  const rows = useMemo(() => changeRows(changes), [changes]);
+  const rows = useMemo(() => changeRows(changes, proposal?.base ?? sketch.designer.content), [changes, proposal, sketch.designer.content]);
   const marks = useMemo(() => (showDelta && proposal ? deltaMarks(changes, doc, { focused }) : []), [showDelta, proposal, changes, doc, focused]);
   const extraOverlay = useCallback((ctx: { mm: (px: number) => number }) => (marks.length ? <SketchDelta marks={marks} mm={ctx.mm} /> : null), [marks]);
 
@@ -406,7 +398,15 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
   }, [active, armed, editing, duplicate, removeSelected, edits]);
 
   // ── the proposal's life ─────────────────────────────────────────────────────────────────────
-  const begin = async () => {
+  /** The drawing a pick opens on, made on the studio's sketch as it is now. Null: the sketch itself. */
+  const startFrom = (pick: StartPick, content: DesignDocumentContent): DesignDocumentContent | null => {
+    if (pick === "studio" || !sketch.start) return null;
+    if (pick === "empty") return emptyHall(content, (p) => open.has(p.id));
+    const { templates, guests, saved } = sketch.start;
+    const layout = templates && startLayouts({ offer: templates, plan, base: content, products, guests, saved, newId: uid }).find((l) => l.key === pick.layout);
+    return layout ? withStartLayout(content, layout, products, uid) : null;
+  };
+  const begin = async (pick: StartPick = "studio") => {
     setBusy(true);
     setMessage(null);
     try {
@@ -417,6 +417,11 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
       persisted.current = r.content;
       reset(r.content);
       setSave("saved");
+      setChoosing(false);
+      // A draft the partner already has changes in is opened as it is. A start is one step, so it can be undone.
+      if (changeRows(diffDocuments(r.base, r.content, { items: true }), r.base).length) return;
+      const from = startFrom(pick, r.content);
+      if (from) act({ type: "loadDocument", content: from });
     } finally {
       setBusy(false);
     }
@@ -677,7 +682,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
           )}
 
           {mode === "view" && canEdit && (
-            <Button onClick={begin} disabled={busy} className="mt-4 w-full">
+            <Button onClick={() => (sketch.start ? setChoosing(true) : void begin())} disabled={busy} className="mt-4 w-full">
               הצעת שינויים בסקיצה
             </Button>
           )}
@@ -804,6 +809,10 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
           </section>
         )}
       </aside>
+
+      {choosing && sketch.start && (
+        <StartChoice offer={sketch.start} plan={plan} base={sketch.designer.content} products={products} busy={busy} error={message} onPick={(pick) => void begin(pick)} onClose={() => setChoosing(false)} />
+      )}
 
       <ConfirmDialog
         open={confirmDiscard}

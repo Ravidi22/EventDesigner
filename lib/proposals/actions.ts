@@ -15,7 +15,7 @@ import { db } from "@/lib/db";
 import { currentActor, currentOrg } from "@/lib/db/org";
 import { events, organizations, sketchProposals, users, venues } from "@/lib/db/schema";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
-import { changeRows, diffDocuments } from "@/lib/design-document/delta";
+import { changeRows, diffDocuments, splitsLayout } from "@/lib/design-document/delta";
 import { canOpen } from "@/lib/client-portal/access";
 import { readAccess, rulesFor } from "@/lib/client-portal/access-store";
 import { clientProposal, closedChanges, leftBehind } from "@/lib/client-portal/filter";
@@ -100,7 +100,7 @@ export async function fetchPendingProposals(): Promise<PendingProposal[]> {
     eventId: r.eventId,
     clientName: r.clientName,
     submittedAt: r.submittedAt?.toISOString() ?? "",
-    changes: changeRows(diffDocuments(r.base, r.content, { items: true })).length,
+    changes: changeRows(diffDocuments(r.base, r.content, { items: true }), r.base).length,
   }));
 }
 
@@ -124,7 +124,7 @@ export async function resolveProposal(id: string, resolution: Resolution): Promi
   const actor = await currentActor();
   const database = db();
   const [p] = await database
-    .select({ status: sketchProposals.status })
+    .select({ status: sketchProposals.status, base: sketchProposals.base, content: sketchProposals.content })
     .from(sketchProposals)
     .where(and(eq(sketchProposals.id, id), eq(sketchProposals.organizationId, actor.organizationId)))
     .limit(1);
@@ -134,6 +134,8 @@ export async function resolveProposal(id: string, resolution: Resolution): Promi
   const keys = (v: unknown) => (Array.isArray(v) ? v.filter((k): k is string => typeof k === "string").slice(0, 2000) : []);
   const accepted = keys(resolution?.accepted);
   const rejected = keys(resolution?.rejected);
+  // Half of a new layout is two layouts on one floor: the review's one tick is held here too.
+  if (splitsLayout(diffDocuments(p.base, p.content, { items: true }), p.base, accepted, rejected)) return { error: "פריסה חדשה של השולחנות מאשרים או דוחים בשלמותה" };
   const reply = String(resolution?.reply ?? "").trim().slice(0, 2000);
 
   // MARKED FIRST, conditionally, so a client withdrawing at the same moment (or a colleague answering)

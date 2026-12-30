@@ -157,7 +157,7 @@ const base = doc([T("a", 1, 0), T("b", 2, 3000), T("c", 3, 6000)], [cloth("ca", 
 {
   const grouped = doc([T("a", 1, 0, { groupId: "g" }), T("b", 1, 1800, { groupId: "g" }), T("c", 3, 6000)], [], [{ id: "g", number: 1 }]);
   const moved = doc([T("a", 1, 0, { groupId: "g", position: { x: 0, y: 1000 } }), T("b", 1, 1800, { groupId: "g", position: { x: 1800, y: 1000 } }), T("c", 3, 6000)], [], [{ id: "g", number: 1 }]);
-  const rows = changeRows(diffDocuments(grouped, moved));
+  const rows = changeRows(diffDocuments(grouped, moved), grouped);
   assert(rows.length === 1 && rows[0].keys.length === 2, "a block moved is ONE row to decide");
   const r = mergeChanges(grouped, grouped, moved, { accept: ["table:a"] });
   assert(r.doc.tables.filter((t) => t.groupId === "g").every((t) => t.position.y === 1000), "ticking one member moves the whole block");

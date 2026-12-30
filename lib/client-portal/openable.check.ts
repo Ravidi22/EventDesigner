@@ -173,7 +173,7 @@ console.log("one row for the same thing over many tables, and undoing it");
 {
   const all = open(["centerpieces"]);
   const every = keep(edit((p) => (p.variantId === "vase-v" ? { ...p, variantId: "bowl-v" } : p)), all);
-  const rows = changeRows(diff(base, every));
+  const rows = changeRows(diff(base, every), base);
   assert(rows.length === 1 && rows[0].keys.length === 3, "three swaps, one row");
   const name = (v: string) => ({ "vase-v": "אגרטל", "bowl-v": "קערה" })[v];
   const words = describeRow(rows[0], base, every, name);

@@ -7546,7 +7546,7 @@ export function StudioScreen({
               <HintPill tone="quiet" interactive>
                 <span className="flex items-center gap-3">
                   <span className="min-w-0">
-                    <span className="font-bold text-ink">{proposal.submittedBy}</span> הציע/ה {changeRows(diffDocuments(proposal.base, proposal.content, { items: true })).length} שינויים בסקיצה
+                    <span className="font-bold text-ink">{proposal.submittedBy}</span> הציע/ה {changeRows(diffDocuments(proposal.base, proposal.content, { items: true }), proposal.base).length} שינויים בסקיצה
                   </span>
                   <button
                     type="button"

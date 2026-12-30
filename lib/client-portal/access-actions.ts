@@ -5,14 +5,18 @@
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentActor } from "@/lib/db/org";
-import { events, sketchTemplates, studioSettings, venues } from "@/lib/db/schema";
+import { events, eventZones, sketchTemplates, studioSettings, venues } from "@/lib/db/schema";
 import { eventClientRecipients, notify } from "@/lib/notifications/write";
 import { ROLE_CAPABILITIES } from "@/lib/team/types";
 import { canOpen, type ClientAccess, cleanAccess, opensMore } from "./access";
 import { readAccess, writeAccess } from "./access-store";
-import { catalogOf } from "./reads";
+import { catalogOf, designerDocument, eventGeometry } from "./reads";
+import { guestsOf, savedTables } from "./start-read";
 import { clientProduct } from "./safe-product";
 import type { Product } from "@/lib/catalog/types";
+import type { DesignDocumentContent } from "@/lib/design-document/types";
+import type { VenueGeometry } from "@/lib/venues/types";
+import type { SavedTables } from "./layouts";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -63,6 +67,30 @@ export async function fetchClientAccess(eventId: string): Promise<AccessView> {
   const { actor, event } = await ownEvent(eventId);
   const [access, { openable, tables, sketches }] = await Promise.all([readAccess(actor.organizationId, event.id), choices(actor.organizationId, event.venueId)]);
   return { access, rows: openable.map(clientProduct), tables: tables.map(clientProduct), sketches };
+}
+
+/** What the card shows the layouts on: the event's plan, its drawing, its guests and the tables of the
+ *  saved sketches of its venue. The layouts are worked out on the screen, as the client's are. */
+export interface StartPreview {
+  venueId: string | null;
+  geometry: VenueGeometry;
+  zoneIds: string[];
+  base: DesignDocumentContent;
+  guests: number | null;
+  saved: SavedTables[];
+}
+
+export async function fetchStartPreview(eventId: string): Promise<StartPreview> {
+  const { actor, event } = await ownEvent(eventId);
+  const org = actor.organizationId;
+  const [geometry, zoneRows, designer, guests, saved] = await Promise.all([
+    eventGeometry(org, event.venueId),
+    db().select({ id: eventZones.zoneId }).from(eventZones).where(eq(eventZones.eventId, event.id)).orderBy(asc(eventZones.position)),
+    designerDocument(org, event.id),
+    guestsOf(org, event.id),
+    savedTables(org, event.venueId),
+  ]);
+  return { venueId: event.venueId, geometry, zoneIds: zoneRows.map((z) => z.id), base: designer.content, guests, saved };
 }
 
 /** Save it. `asDefault` keeps it for the studio's next events too (never applied to one already set). */

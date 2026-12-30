@@ -62,7 +62,7 @@ export function ProposalReview({
   const changes = useMemo(() => diffDocuments(proposal.base, proposal.content, { items: true }), [proposal]);
   // One row per BLOCK: a head table of two the client moved is one decision, not two that could
   // be answered apart (the merge decides a block whole either way — lib/design-document/delta.ts).
-  const rows = useMemo(() => changeRows(changes), [changes]);
+  const rows = useMemo(() => changeRows(changes, proposal.base), [changes, proposal]);
   // What the designer has ALSO changed since the fork — read once, merging everything unforced.
   const conflicts = useMemo(() => {
     const r = mergeChanges(current, proposal.base, proposal.content, CARRY);
@@ -72,7 +72,13 @@ export function ProposalReview({
     for (const key of proposal.closed) byKey.set(key, [...(byKey.get(key) ?? []), conflictWord("closed", "placement")]);
     return byKey;
   }, [current, proposal, changes]);
-  const [ticked, setTicked] = useState<Set<string>>(() => new Set(changes.filter((c) => !conflicts.has(c.key)).map((c) => c.key)));
+  // A new layout is taken or left whole: one table of it the designer has worked on since unticks it all.
+  const [ticked, setTicked] = useState<Set<string>>(() => new Set(rows.flatMap((r) => (r.layout && r.keys.some((k) => conflicts.has(k)) ? [] : r.keys.filter((k) => !conflicts.has(k))))));
+  /** Tables drawn since the client's sketch was forked: a new layout is laid beside them. */
+  const since = useMemo(() => {
+    const was = new Set(proposal.base.tables.map((t) => t.id));
+    return current.tables.filter((t) => !was.has(t.id)).length;
+  }, [proposal, current]);
   const [reply, setReply] = useState("");
   const [focused, setFocused] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -195,8 +201,8 @@ export function ProposalReview({
             </div>
           </div>
           <ul className="mt-1 flex flex-col">
-            {rows.map(({ key, keys, change: c }) => {
-              const w = describeRow({ keys, change: c }, proposal.base, proposal.content, (v) => resolve(v)?.label);
+            {rows.map(({ key, keys, change: c, layout }) => {
+              const w = describeRow({ keys, change: c, layout }, proposal.base, proposal.content, (v) => resolve(v)?.label);
               const why = keys.map((k) => conflicts.get(k)).find((x) => !!x);
               const on = keys.some((k) => ticked.has(k));
               const sitting = sitAt(keys);
@@ -212,6 +218,7 @@ export function ProposalReview({
                       <span className="block text-[13px] font-semibold text-ink">{w.title}</span>
                       <span className="block text-xs text-muted">{w.detail}</span>
                       {sitting > 0 && <span className="nums mt-0.5 block text-xs font-semibold text-warn-ink">{removalNote(sitting)}</span>}
+                      {layout && since > 0 && <span className="mt-0.5 block text-xs font-semibold text-warn-ink">{since === 1 ? "שולחן אחד שהוספתם מאז נשאר" : `⁦${since}⁩ שולחנות שהוספתם מאז נשארים`} בסקיצה</span>}
                       {why && <span className="mt-0.5 block text-xs font-semibold text-warn-ink">{why[0]}{on && why[0] !== conflictWord("closed", "placement") ? " - יוחלף בגרסת הלקוח" : ""}</span>}
                     </span>
                   </label>
