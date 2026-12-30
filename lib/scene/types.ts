@@ -99,8 +99,8 @@ export const selfLit = (kind: MaterialKind | undefined): boolean => kind === "em
 export type BloomForm = "rose" | "peony" | "cup" | "star" | "face" | "orchid" | AreaForm | PlantForm;
 
 /** A flower area's own light heads (./area-heads.ts): a mophead near, on the foliage under the others, and far, a cloud of small flowers, a
- *  rose, a peony, any other flower from afar. */
-export type AreaForm = "mop" | "mop-low" | "mop-far" | "cloud" | "rosette" | "rosette-full" | "rosette-far" | "bump";
+ *  rose, a peony, a daisy, any other flower from afar. */
+export type AreaForm = "mop" | "mop-low" | "mop-far" | "cloud" | "rosette" | "rosette-full" | "rosette-far" | "ray" | "bump";
 
 /** A flower-library plant's model (./plant-mesh.ts), its `plant` the library id: its HEAD (about its
  *  centre, `r` its widest ring, as any bloom); a green's SPRIG (from `at` along +x, `r` long); its

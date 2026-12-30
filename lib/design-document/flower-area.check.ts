@@ -87,6 +87,13 @@ assert(kept(sized(400, 250)) && !kept(sized(390, 250)) && !kept(sized(20, 20)) &
   const eight = { sizeMm: undefined, outline: [{ x: -1500, y: -1000 }, { x: 1500, y: 1000 }, { x: 1500, y: -1000 }, { x: -1500, y: 1500 }] };
   const crossed = cleanFlowerAreas(docOf(area("a", {}, eight))).placements[0];
   assert(areaCrosses(area("a", {}, eight)) && !areaTooSmall(area("a", {}, eight)) && !("flowerArea" in crossed) && same(crossed.outline, eight.outline), "an outline that crosses itself is no area, and is kept as it was drawn");
+  // Through a corner, not between two: 3 m² by its corners, flowers on 5.
+  const at = (...q: [number, number][]) => ({ sizeMm: undefined, outline: q.map(([x, y]) => ({ x: x * 1000, y: y * 1000 })) });
+  assert(!kept(at([-2, -2], [0, 0], [1, 1], [1, -1], [0, 0], [-2, 2])), "…nor one that crosses exactly at a corner it comes back to");
+  assert(!kept(at([-2, -2], [1, 1], [1, -1], [0, 0], [-2, 2])), "…or at a corner lying on another side");
+  assert(!kept(at([0, 0], [4, 0], [4, 4], [0, 4], [0, 0], [2, 1], [2, 2], [1, 2])), "…or that goes round one part twice");
+  assert(kept(at([0, 0], [4, 0], [4, 4], [2, 4], [2, 3], [3, 3], [3, 1], [1, 1], [1, 3], [2, 3], [2, 4], [0, 4])), "a ring, in along a line and out along it, fills what it bills");
+  assert(kept(at([-2, -2], [0, 0], [2, -2], [2, 2], [0, 0], [-2, 2])), "…and so do two halves that meet at a point");
   const square = sized(2000, 2000);
   const loop = { ...square, sizeMm: undefined, edgeCurves: [{ c1: { x: 0, y: 3500 }, c2: { x: 0, y: 3500 } }, null, null, null] };
   assert(kept(square) && !kept(loop), "…a curve that crosses the far side too");
