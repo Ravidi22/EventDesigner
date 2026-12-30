@@ -13,7 +13,8 @@ export function SeatingDialog({ icon: Icon, title, facts, width = "27.5rem", foo
   }, []);
   return (
     <dialog ref={ref} dir="rtl" aria-labelledby={titleId} onClose={onClose} className={MODAL_CLASS}>
-      <div className="flex max-h-[92dvh] flex-col text-start" style={{ width: `min(94vw, ${width})` }}>
+      {/* A browser keeps a dialog 38px narrower than the screen: wider than that, its far edge was cut. */}
+      <div className="flex max-h-[92dvh] flex-col text-start" style={{ width: `min(100vw - 2.5rem, ${width})` }}>
         <ModalHeader tile={<Icon className="h-[18px] w-[18px]" strokeWidth={1.75} />} title={title} titleId={titleId} facts={facts} onClose={() => ref.current?.close()} closeTabIndex={-1} />
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">{children}</div>
         <ModalFooter>{footer}</ModalFooter>
