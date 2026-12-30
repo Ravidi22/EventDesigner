@@ -30,7 +30,7 @@ import {
   venues,
 } from "@/lib/db/schema";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
-import { diffDocuments, mergeChanges, rebaseDraft } from "@/lib/design-document/delta";
+import { broughtWith, diffDocuments, mergeChanges, rebaseDraft } from "@/lib/design-document/delta";
 import { dropStrayReserve } from "@/lib/design-document/groups";
 import { notify, studioRecipients } from "@/lib/notifications/write";
 import { catalogOf, clientCatalog, designerDocument, eventGeometry, studioContact, variantIdsOf } from "./reads";
@@ -312,7 +312,8 @@ function sanitize(base: DesignDocumentContent, raw: DesignDocumentContent, table
         // …its place setting too (EVE-132): a client copies a set table, never picks a plate.
         const pieces = Array.isArray(c.after?.setting?.pieces) ? c.after.setting.pieces : [];
         if (!pieces.every((q) => !!q && typeof q === "object" && baseVariants.has((q as { variantId?: unknown }).variantId as string))) return false;
-        return sent.placements.filter((p) => p.tableId === c.id || p.over === c.id).every((p) => baseVariants.has(p.variantId));
+        // A flower area over the table is not carried at all (broughtWith), so it refuses nothing here.
+        return broughtWith(base, sent, c.id).every((p) => baseVariants.has(p.variantId));
       }
       return true;
     })

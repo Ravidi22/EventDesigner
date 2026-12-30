@@ -298,6 +298,8 @@ export function packingView(groups: readonly PackGroup[]) {
       ...(r.derived ? { derived: r.derived } : {}),
       ...(r.breakdown?.length ? { breakdown: r.breakdown } : {}),
       ...(r.parts?.length ? { parts: r.parts } : {}),
+      // How much of a flower mix belongs to which composite (EVE-211): counted in `quantity` here.
+      ...(r.inside?.length ? { inComposites: r.inside.map((i) => ({ composite: i.label, quantity: i.m2 })) } : {}),
       ...(r.settingSpare ? { spare: r.settingSpare } : {}),
       ...(r.ties ? { ties: r.ties } : {}),
     })),

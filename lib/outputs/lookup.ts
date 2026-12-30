@@ -8,7 +8,7 @@ import { aisleBrings, benchOf, deckOf, resolve } from "@/lib/studio/catalog-reso
 import { loadProducts } from "@/lib/catalog/storage";
 import { CATEGORIES, CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { isAreaMix } from "@/lib/design-document/flower-area";
-import { stemsOf } from "@/lib/catalog/flowers";
+import { cleanFlowers, stemsOf } from "@/lib/catalog/flowers";
 import { flowerLineLabel } from "@/lib/catalog/flower-library";
 import { resolveFootprint, footprintBounds } from "@/lib/studio/footprint";
 import type { VenueStructure } from "@/lib/venues/structure";
@@ -47,8 +47,9 @@ export const itemLookup: ItemLookup = (variantId) => {
   // the flower categories the count is the spec's sum (stemsOf), and the spec's rows ride along as
   // the breakdown the florist is actually phoned with.
   const armsField = cat?.fields.find((f) => f.suffix);
-  const flowers = cat?.flowers ? r.product.flowers : undefined;
-  const arms = armsField ? (cat?.flowers ? stemsOf(r.product) : r.product.categoryFields?.[armsField.key]) : undefined;
+  // Cleaned as the order cleans it (lib/suppliers/demand.ts buildItemIndex): one list, one count.
+  const flowers = cat?.flowers ? cleanFlowers(r.product.flowers) : undefined;
+  const arms = armsField ? (cat?.flowers ? stemsOf({ ...r.product, flowers }) : r.product.categoryFields?.[armsField.key]) : undefined;
   return {
     productName: r.product.name,
     variantLabel: r.label,

@@ -4,13 +4,20 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Product } from "@/lib/catalog/types";
-import { packingList, stemsWithSpare, type ItemLookup } from "@/lib/outputs/aggregate";
-import { buildItemIndex, derivedRows, serverMeasureContext } from "@/lib/suppliers/demand";
-import { orderQuantity } from "@/lib/suppliers/procurement";
+import { copySpareOf, packingList, partsWithSpare, stemsWithSpare, type ItemLookup } from "@/lib/outputs/aggregate";
+import { buildItemIndex, demandRows, serverMeasureContext } from "@/lib/suppliers/demand";
+import { procurementReport } from "@/lib/suppliers/procurement";
 import { ownMeasureWords } from "./placed-size";
-import { cleanFlowerArea, cleanFlowerAreas, densityOf, DENSITY_FACTOR, FLOWER_AREAS_OPEN, isAreaMix, withAreaMix } from "./flower-area";
+import { switchesMix } from "@/lib/catalog/area-mix";
+import { canBeAislePiece } from "@/lib/catalog/aisle";
+import { AREA_MAX_MM, AREA_MAX_POINTS, cleanFlowerArea, cleanFlowerAreas as cleanAreas, densityOf, DENSITY_FACTOR, FLOWER_AREAS_OPEN, isAreaMix, withAreaMix as asMix } from "./flower-area";
+import { partsKey } from "./composites";
 import { measureTotals, stemAmounts } from "./measure";
 import type { DesignDocumentContent, Placement } from "./types";
+
+// As they are once step 7 opens the feature; what they do until then is under "closed until step 7".
+const cleanFlowerAreas = <T extends Parameters<typeof cleanAreas>[0]>(c: T): T => cleanAreas(c, true);
+const withAreaMix = (p: Product): Product => asMix(p, true);
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -45,6 +52,12 @@ assert(!moved.appearance?.arrangement && moved.priceUnit === undefined, "a row f
 assert(same(withAreaMix(row("x", { appearance: look({ area: 1, bed: {} }) })).appearance?.arrangement, { bed: {} }), "a bad mark is dropped, the bed kept");
 assert(withAreaMix(plain) === plain && withAreaMix(row("y", { priceUnit: "m", appearance: look({ bed: {} }) })).priceUnit === "m", "any other row is saved exactly as it was");
 
+// A row in use never switches, by its mark or by its category: the save asks (product-write.ts).
+const filed = { ...mix, category: "arches" };
+assert(switchesMix(plain, mix) && switchesMix(mix, plain) && switchesMix(mix, filed) && switchesMix({ ...mix, appearance: null }, mix), "marked, unmarked or filed elsewhere, a mix has switched");
+assert(!switchesMix(mix, { ...mix, name: "x" } as Product) && !switchesMix(plain, { ...plain, category: "arches" }), "…and any other save has not");
+assert(/if \(existing && switchesMix\(existing, row\)\) \{[^]{0,400}isPlacedIn\([^]{0,120}AREA_MIX_PLACED_REFUSAL/.test(readFileSync("lib/catalog/product-write.ts", "utf8")), "…the save compares the STORED row, and refuses one in use");
+
 // ── the placement ──
 assert(same(cleanFlowerArea({ density: "dense" }), { density: "dense" }) && same(cleanFlowerArea({ density: "light", x: 1 }), { density: "light" }), "a known density is kept, nothing else");
 for (const bad of [{ density: "huge" }, { density: 3 }, { density: null }, { density: "toString" }, { density: "regular" }, {}]) assert(same(cleanFlowerArea(bad), {}), `${JSON.stringify(bad)} is an area at רגיל`);
@@ -71,6 +84,33 @@ const kept = (patch: Partial<Placement>) => "flowerArea" in cleanFlowerAreas(doc
 assert(kept(sized(400, 250)) && !kept(sized(390, 250)) && !kept(sized(20, 20)) && !kept(sized(4000, 0)) && !kept({ outline: undefined }) && !kept({ outline: [{ x: 0, y: 0 }, { x: NaN, y: 0 }, { x: 0, y: 9 }] }), "an area under 0.1 m², or with no shape at all, is let go of; 0.1 m² is one");
 assert(cleanFlowerAreas({} as DesignDocumentContent) !== null && cleanFlowerAreas({ ...old, placements: [null as never] }).placements[0] === null, "…and a document that is not one does not throw here");
 
+{
+  const cleaned = (patch: object) => cleanFlowerAreas(docOf(area("a", { density: "dense" }, patch as Partial<Placement>))).placements[0];
+  const three = cleaned({ quantity: 3, holes: [[{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 0, y: 100 }]] });
+  assert(three.quantity === 1 && !("holes" in three) && same(three.flowerArea, { density: "dense" }), "an area is one, with no holes");
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ x: Math.round(3000 * Math.cos((i / n) * 2 * Math.PI)), y: Math.round(3000 * Math.sin((i / n) * 2 * Math.PI)) }));
+  assert("flowerArea" in cleaned({ outline: many(AREA_MAX_POINTS) }), `${AREA_MAX_POINTS} corners are an area`);
+  const far = AREA_MAX_MM + 1;
+  const bad: Record<string, object> = {
+    "too many corners": { outline: many(AREA_MAX_POINTS + 1) }, "no list": { outline: "x" }, "a corner that is none": { outline: [null, { x: 0, y: 0 }, { x: 9, y: 9 }] }, "two corners": { outline: many(2) },
+    "a corner past any hall": { outline: [{ x: far, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 9000 }] }, "a size past any hall": { sizeMm: { widthMm: far, depthMm: 100 } }, "a size that is none": { sizeMm: null },
+    "curves that are none": { edgeCurves: [{}] }, "a curve that is a word": { edgeCurves: ["x"] },
+  };
+  for (const [what, patch] of Object.entries(bad)) {
+    const p = cleaned(patch);
+    assert(!("flowerArea" in p) && !("outline" in p) && !("edgeCurves" in p) && !("sizeMm" in p) && p.variantId === "mix", `${what}: cleaned to a plain item, and nothing throws`);
+  }
+  assert(!canBeAislePiece(mix) && canBeAislePiece(plain), "a mix lines no aisle: it is an amount per m², not a piece");
+}
+{
+  const one = { tables: [], placements: [area("a", {})] };
+  const with_ = (patch: Partial<Placement>) => partsKey({ tables: [], placements: [area("b", {}, patch)] });
+  assert(partsKey(one) === with_({ position: { x: 5, y: 5 }, rotation: 90 }), "a composite's area moved or turned is the same composite");
+  assert(partsKey(one) !== with_({ outline: outline.map((p, i) => (i === 3 ? { x: 500, y: 200 } : p)) }) && partsKey(one) !== with_({ flowerArea: { density: "dense" } }), "…redrawn in the same box, or at another density, it is changed");
+  const rug = (o: typeof outline) => partsKey({ tables: [], placements: [area("r", undefined, { variantId: "rug", outline: o })] });
+  assert(rug(outline) === rug(outline.slice(1)) && !rug(outline).includes("area"), "…any other placement's key is what it was");
+}
+
 // ── packed = ordered ──
 const catalog = [mix, plain];
 const byVariant = new Map(catalog.map((p) => [p.id, p]));
@@ -82,20 +122,22 @@ const lookup: ItemLookup = (id) => {
     armsMultiplier: { label: "גבעולים", count: 16 }, components: p.flowers!.map((f) => ({ label: f.name, count: f.qty })), ...(isAreaMix(p) ? { areaMix: true as const } : {}),
   };
 };
-/** The stems of one row, packed and ordered, with `spare` more of it. */
-const stemsOfRow = (doc: DesignDocumentContent, id: string, spare = 0, look: ItemLookup = lookup) => {
+type Spares = Record<string, number>;
+const RATE = 10;
+/** What the ORDER asks of a row's flowers over `docs`, one confirmed event each: the real report, end to
+ *  end. The florist's פחת is off, as the packing list has none; `rate` puts it back on. */
+const orderedStems = (docs: DesignDocumentContent[], id: string, spares: Spares = {}, rate = 0) => {
+  const itemOf = (v: string) => index.get(v) && { ...index.get(v)!, spareRate: rate };
+  const typed = Object.entries(spares).map(([variantId, quantity]) => ({ variantId, quantity }));
+  const demands = docs.map((doc, i) => ({ eventId: `e${i}`, label: `e${i}`, date: `2027-01-${10 + i}`, committed: true, drawn: true, measured: true, rows: demandRows(doc, undefined, typed, { byVariant, derivedOf: derived, itemOf }) }));
+  const lines = procurementReport(demands, itemOf, { from: "2027-01-01", to: "2027-01-31" }).order.flatMap((g) => g.lines);
+  return derived.get(id)!.map((key) => lines.find((l) => l.variantId === key)!);
+};
+/** The stems of one row, packed and ordered, with `spares` typed on the packing list. */
+const stemsOfRow = (doc: DesignDocumentContent, id: string, spares: Spares = {}, look: ItemLookup = lookup) => {
   const packed = packingList(doc, look).flatMap((g) => g.rows).find((r) => r.variantId === id)!;
-  const ctx = serverMeasureContext(byVariant, undefined, doc);
-  const planned = measureTotals(doc, ctx);
-  const rows = [...planned].map(([variantId, q]) => ({ variantId, quantity: variantId === id ? q + spare : q }));
-  const ordered = derivedRows(rows, { planned, stems: stemAmounts(doc, ctx), derivedOf: derived, itemOf: (v) => index.get(v), isMix: (v) => isAreaMix(byVariant.get(v)) });
-  const without = (key: string) => ({ ...index.get(key)!, spareRate: 0 });
-  return {
-    m2: packed.quantity,
-    packed: stemsWithSpare(packed, spare).breakdown!.map((b) => b.quantity),
-    total: stemsWithSpare(packed, spare).derived!,
-    ordered: ordered.filter((r) => r.variantId.startsWith(`derived:${id}:`)).map((r) => orderQuantity(r.quantity, without(r.variantId))),
-  };
+  const stems = stemsWithSpare(packed, spares[id] ?? 0, copySpareOf(packed, spares));
+  return { row: packed, m2: packed.quantity, packed: stems.breakdown!.map((b) => b.quantity), total: stems.derived, ordered: orderedStems([doc], id, spares).map((l) => l.quantity) };
 };
 const expected = { light: [90, 30], regular: [149, 50], dense: [224, 75] };
 for (const [density, stems] of Object.entries(expected)) {
@@ -106,7 +148,7 @@ const both = docOf(area("a", { density: "light" }), area("b", { density: "dense"
 const two = stemsOfRow(both, "mix");
 assert(two.m2 === 24.8 && same(two.packed, [313, 105]) && same(two.ordered, two.packed), `two densities are summed first and rounded up once (${two.packed.join(" + ")})`);
 for (const spare of [1, 3]) {
-  const more = stemsOfRow(both, "mix", spare);
+  const more = stemsOfRow(both, "mix", { mix: spare });
   assert(more.packed.every((n, i) => n > two.packed[i]) && same(more.ordered, more.packed), `…with ${spare} m² to spare too (${more.packed.join(" + ")})`);
 }
 const withPlain = docOf(area("a", { density: "dense" }), area("b", { density: "dense" }, { variantId: "plain", outline: undefined, sizeMm: undefined, quantity: 3 }));
@@ -121,6 +163,17 @@ assert(same(three.packed, [36, 12]) && same(three.ordered, [36, 12]), "an ordina
   assert(same([...stemAmounts(plainDoc, c)], [...measureTotals(plainDoc, c)]), "a document with no area: the same amounts exactly");
 }
 
+// SEVERAL EVENTS in one order: each event's own whole stems, summed. The florist's פחת comes on top.
+{
+  const docs = [docOf(area("a", { density: "dense" })), docOf(area("a", { density: "light" })), docOf(area("a", {}), area("b", { density: "dense" }))];
+  const packed = docs.map((d) => stemsOfRow(d, "mix").packed);
+  const lines = orderedStems(docs, "mix");
+  assert(lines.every((l, i) => l.quantity === packed.reduce((n, p) => n + p[i], 0)), `three events: ${lines.map((l) => l.quantity).join(" + ")} stems, the sum of what each packs`);
+  assert(lines.every((l, i) => same(l.parts!.map((p) => p.quantity), packed.map((p) => p[i]))), "…and each event's share is what it packs");
+  const over = orderedStems(docs, "mix", {}, RATE);
+  assert(over.every((l, i) => l.quantity === Math.round(lines[i].quantity * (100 + RATE)) / 100 && l.spare!.rate === RATE), "…with the florist's פחת on top of the whole stems, as on every flower");
+}
+
 // IN A PLACED COMPOSITE: 5.2 m² in each of two copies and 5.2 loose, at דליל, are 15.6 m² → 112.32 + 37.44
 // stems. Rounded in three places they would be 114 + 39; the packing list and the order both sum
 // the whole drawing and round once. The arches beside them stay parts of the composite.
@@ -130,22 +183,48 @@ assert(same(three.packed, [36, 12]) && same(three.ordered, [36, 12]), "an ordina
     ...docOf(small("a", "k1"), area("p1", undefined, { variantId: "plain", outline: undefined, sizeMm: undefined, compositeId: "k1" }), small("b", "k2"), area("p2", undefined, { variantId: "plain", outline: undefined, sizeMm: undefined, compositeId: "k2" }), small("c")),
     composites: [{ id: "k1", productId: "chuppah" }, { id: "k2", productId: "chuppah" }],
   } as DesignDocumentContent;
-  byVariant.set("chuppah", row("chuppah", { category: "composites", flowers: undefined }));
+  byVariant.set("chuppah", row("chuppah", { category: "composites", flowers: undefined, composition: { tables: [], placements: [] } as never }));
   const withComposite: ItemLookup = (id) => (id === "chuppah" ? { productName: id, variantLabel: id, categoryId: "composites", categoryLabel: "", categoryOrder: 0, composition: { tables: [], placements: [] } as never } : lookup(id));
   const alone = { ...inside, placements: inside.placements.map(({ compositeId: _c, ...p }) => (void _c, p)), composites: undefined } as DesignDocumentContent;
   for (const spare of [0, 1, 4]) {
-    const got = stemsOfRow(inside, "mix", spare, withComposite);
-    assert(same(got.packed, got.ordered) && same(got.packed, stemsOfRow(alone, "mix", spare).packed), `areas inside composites and one outside, ${spare} m² to spare: ${got.packed.join(" + ")} stems packed, ordered, and as if none were in a composite`);
+    const got = stemsOfRow(inside, "mix", { mix: spare }, withComposite);
+    assert(same(got.packed, got.ordered) && same(got.packed, stemsOfRow(alone, "mix", { mix: spare }).packed), `areas inside composites and one outside, ${spare} m² to spare: ${got.packed.join(" + ")} stems packed, ordered, and as if none were in a composite`);
   }
-  assert(stemsOfRow(inside, "mix", 0, withComposite).m2 === 15.6 && same(stemsOfRow(inside, "mix", 0, withComposite).packed, [113, 38]), "…in one row of the mix, all its m², 113 + 38 and not 114 + 39");
+  assert(stemsOfRow(inside, "mix", {}, withComposite).m2 === 15.6 && same(stemsOfRow(inside, "mix", {}, withComposite).packed, [113, 38]), "…in one row of the mix, all its m², 113 + 38 and not 114 + 39");
   const parts = packingList(inside, withComposite).flatMap((g) => g.rows).find((r) => r.variantId === "chuppah")!;
-  assert(parts.quantity === 2 && parts.parts!.map((q) => `${q.label} ${q.quantity}`).join() === "plain 2", "…and not listed again among the composite's parts");
+  assert(parts.quantity === 2 && parts.parts!.map((q) => `${q.label} ${q.quantity}${q.countedApart ? " apart" : ""}`).join() === "mix 10.4 apart,plain 2", "…the composite still says it holds 10.4 m² of it, counted apart");
+  const mixRow = stemsOfRow(inside, "mix", {}, withComposite).row;
+  assert(mixRow.inside?.length === 1 && mixRow.inside[0].label === "chuppah" && mixRow.inside[0].m2 === 10.4, "…and the mix's row says 10.4 of its 15.6 m² are the composite's");
+  const lone: DesignDocumentContent = { ...inside, placements: inside.placements.filter((p) => p.compositeId === "k1" && p.variantId === "mix"), composites: [{ id: "k1", productId: "chuppah" }] } as DesignDocumentContent;
+  assert(packingList(lone, withComposite).flatMap((g) => g.rows).find((r) => r.variantId === "chuppah")!.parts?.length === 1, "a composite of flowers alone is still explained");
+  // A SPARE COPY of the composite (typed on ITS row) brings its flowers: 1 of 2 copies is 5.2 m² more.
+  for (const spares of [{ chuppah: 1 }, { chuppah: 3 }, { chuppah: 1, mix: 2 }] as Spares[]) {
+    const got = stemsOfRow(inside, "mix", spares, withComposite);
+    assert(same(got.packed, got.ordered) && got.packed[0] > 113, `a spare of ${JSON.stringify(spares)}: ${got.packed.join(" + ")} stems packed and ordered`);
+  }
+  assert(copySpareOf(mixRow, { chuppah: 1 }).m2 === 5.2 && partsWithSpare(parts, 1)[0].quantity === 15.6, "…5.2 m² more in the mix's row, and in what the composite says it holds");
 }
 
 // ── closed until step 7 ──
 // No tool draws an area yet, so nothing may offer a mix. STEP 7 (the studio's tool) opens it: turn
 // FLOWER_AREAS_OPEN on, and this line with it.
 assert(FLOWER_AREAS_OPEN === false, "no mix is offered before the studio can draw an area (step 7 turns it on)");
+{
+  const area1 = docOf(area("a", { density: "dense" }), area("b", undefined));
+  const shut = cleanAreas(area1);
+  assert(!("flowerArea" in shut.placements[0]) && !!shut.placements[0].outline && shut.placements[1] === area1.placements[1], "until then no area is written, whoever sends it: the item stays, a plain one");
+  assert(cleanAreas(old) === old, "…and an older drawing is the same object still");
+  assert(!isAreaMix(asMix(mix)) && asMix(plain) === plain, "…nor is a mix");
+  const made = row("c", { category: "composites", composition: area1 as never });
+  assert(!JSON.stringify(asMix(made)).includes("flowerArea") && JSON.stringify(asMix(made, true)).includes("flowerArea"), "…nor inside a composite's own drawing");
+  // Every server write that makes a row or a drawing passes through one of the two.
+  const writes: Record<string, RegExp> = {
+    "lib/catalog/product-write.ts": /withAreaMix\(withCleanPieceDesign\(withCleanSetting[^]*withAreaMix\(withCleanPieceDesign\(p\)\)/,
+    "lib/marketplace/actions.ts": /toProductRow\(withAreaMix\(copy\)/, "lib/team/join-studio.ts": /areaMixColumns\(toProduct\(/,
+    "lib/studio/document-write.ts": /content = cleanFlowerAreas\(content\)/, "lib/studio/sketch-actions.ts": /cleanFlowerAreas\(cleaned\)/,
+  };
+  for (const [file, clean] of Object.entries(writes)) assert(clean.test(readFileSync(file, "utf8")), `${file} cleans what it writes`);
+}
 {
   const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) && !/\.check\./.test(e.name) ? [join(dir, e.name)] : []));
   const offers: string[] = [];

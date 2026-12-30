@@ -199,6 +199,14 @@ assert(/שלם/.test(why(newProductFrom({ name: "x", category: "vases", sizeCm: 
 const chair = product({ id: "c1", appearance: { shape: "rect", content: "none" } });
 const priced = made(changedProduct(chair, { price: 30, spec: "  ", costPrice: null }, ctx()));
 assert(priced.unitPrice === 30 && priced.spec === undefined && priced.costPrice === undefined && priced.name === chair.name && priced.id === "c1", "an edit sets, clears, and keeps the rest");
+// A flower-area mix keeps its category and its m² (EVE-211), also when both are asked for at once.
+{
+  const mix = { ...chair, category: "flower-arrangements", priceUnit: "m2", appearance: { shape: "circle", content: "none", arrangement: { area: true } } } as Product;
+  for (const ask of [{ category: "arches" }, { category: "arches", priceUnit: "unit" }, { priceUnit: "unit" }] as const) {
+    const got = changedProduct(mix, ask, ctx());
+    assert("error" in got && got.error.includes("מיקס לאזור פרחים"), `a mix asked for ${JSON.stringify(ask)} is refused in words`);
+  }
+}
 const reshaded = made(changedProduct(chair, { shades: [{ name: "לבן", colour: "#ffffff" }, { name: "כסף" }] }, ctx()));
 assert(reshaded.variants.length === 3 && reshaded.variants[0].id === "v1" && reshaded.variants[1].id === "v2" && !reshaded.variants[1].archived && reshaded.variants[1].swatch === "#ffffff", "a named shade keeps its id (and comes back from the archive); an unnamed one stays");
 assert(reshaded.variants[2].name === "כסף" && !!reshaded.variants[2].id, "a new shade is added");
