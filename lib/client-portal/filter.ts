@@ -38,14 +38,16 @@ function readable(raw: DesignDocumentContent): DesignDocumentContent {
  * What of `raw` a client may keep, carried onto `base`: every table change the delta knows, minus a table
  * of a type that is not one of the studio's own.
  *
- * `rows`: the studio's `tables` rows, archived ones too. `stored`: a proposal already saved, where a type
- * the studio has archived since is still the table the client chose.
+ * `rows`: the studio's `tables` rows, archived ones too. `chosen`: the proposal as it is stored — a type the
+ * studio archived since the client chose it stays theirs. It only ever un-archives one of `rows`, so a
+ * stored drawing nobody filtered can vouch for no other kind of thing.
  */
-export function clientProposal(base: DesignDocumentContent, raw: DesignDocumentContent, rows: readonly Product[], options: { stored?: boolean } = {}): DesignDocumentContent {
+export function clientProposal(base: DesignDocumentContent, raw: DesignDocumentContent, rows: readonly Product[], chosen?: DesignDocumentContent): DesignDocumentContent {
   // A `reserve` flag without `unnumbered` names nothing (isReserveTable): it is not carried in.
   const sent = dropStrayReserve(withStudioTables(base, readable(raw), rows));
   // A row with no variants is placed under its own id (defaultVariantId) — both count.
-  const types = new Set<string | undefined>(rows.filter((p) => options.stored || !p.archived).flatMap((p) => [p.id, ...p.variants.map((v) => v.id)]));
+  const theirs = new Set(chosen?.tables.map((t) => t.variantId));
+  const types = new Set<string | undefined>(rows.flatMap((p) => [p.id, ...p.variants.map((v) => v.id)].filter((id) => !p.archived || theirs.has(id))));
   // …or a type a TABLE of the drawing already is (an archived row, a table with no row) — never the row of
   // some other item of the drawing.
   for (const t of base.tables) types.add(t.variantId);
@@ -60,7 +62,8 @@ export function clientProposal(base: DesignDocumentContent, raw: DesignDocumentC
   return mergeChanges(base, base, sent, { accept }).doc;
 }
 
-/** Did the filter leave behind anything the client would notice? Asked when a stored draft is sent. */
+/** Did the filter leave behind anything the client would notice? Asked when a stored draft is sent, and
+ *  when the studio opens a sent one. */
 export function leftBehind(base: DesignDocumentContent, stored: DesignDocumentContent, kept: DesignDocumentContent): boolean {
   if (diffDocuments(kept, stored).length > 0) return true;
   const was = new Set(base.tables.map((t) => t.id));

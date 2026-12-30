@@ -16,11 +16,15 @@ import type { DesignDocumentContent, DesignTable, Placement, Point } from "./typ
 /** What the client sets on a table they add. Its type, its size and its counts are held to the catalog
  *  by the portal (lib/client-portal/studio-tables.ts), which has the rows. */
 const CLIENT_FIELDS = ["id", "type", "variantId", "number", "position", "rotation", "diameterMm", "widthMm", "depthMm", "sizeMm", "seats", "seated"] as const;
-/** What a copy takes from the table it is a copy of. A new field of a table is not carried until it is
- *  listed here. */
-const COPIED_FIELDS = ["unnumbered", "reserve", "chairVariantId", "style", "mirrored", "heightMm", "arranged", "setting", "order"] as const;
-/** …and these only while it is still the same kind of table: a retype drops them. */
-const SHAPE_FIELDS = ["blockedSides", "footprint"] as const;
+/** What a copy takes from the table it is a copy of, and is known by: one that has any of it otherwise is
+ *  not its table. A new field of a table is not carried until it is listed here or in LOOSE_FIELDS. */
+const OWN_FIELDS = ["chairVariantId", "setting", "heightMm", "footprint"] as const;
+/** …and what it takes as the studio has it now: a look, a place in the stack, a closed side. The studio
+ *  changing one of these does not make the copy another table's. */
+const LOOSE_FIELDS = ["unnumbered", "reserve", "style", "mirrored", "arranged", "order", "blockedSides"] as const;
+type Field = (typeof OWN_FIELDS)[number] | (typeof LOOSE_FIELDS)[number];
+/** Read only while it is still the same kind of table: a retype drops them. */
+const SHAPE_FIELDS: readonly Field[] = ["blockedSides", "footprint"];
 
 /** Plain data as one string, whatever order its keys are in; an undefined field is no field. */
 const textOf = (v: unknown): string =>
@@ -34,13 +38,16 @@ function untied(p: Placement): Omit<Placement, "id"> {
   return rest;
 }
 
-/** Exactly how a thing is, as text. What hangs over a table goes where the table goes, so its place says
- *  nothing about which table it was copied with; its rail is compared by its shape (sameRail). */
+/** What a thing is, as text: everything about it but where it stands (its place, its turn, its order in the
+ *  stack), which the studio may nudge without making it another thing. Nor the frame a trim's sides were
+ *  picked in (`blockSidesTurns`): it is kept by table id, and a copy has its own. A rail is compared by its
+ *  shape (sameRail). */
 function labelOf(p: Placement): string {
-  const { position, rotation, mirrored, rail, ...rest } = untied(p);
-  void rail;
-  return p.tableId !== undefined ? `on:${textOf({ position, rotation, mirrored, ...rest })}` : `over:${textOf(rest)}`;
+  const { position: _p, rotation: _r, mirrored: _m, order: _o, blockSidesTurns: _b, rail: _l, ...rest } = untied(p);
+  void [_p, _r, _m, _o, _b, _l];
+  return `${p.tableId !== undefined ? "on" : "over"}:${textOf(rest)}`;
 }
+const spotOf = (p: Placement) => textOf([p.position, p.rotation, !!p.mirrored]);
 
 /** Where a rail of its own points starts: a copy's is the original's, moved. */
 function railStart(rail: Rail): Point | null {
@@ -91,6 +98,7 @@ function sameRail(sent: Placement, own: Placement): boolean {
 interface Worn {
   p: Placement;
   exact: string;
+  spot: string;
 }
 interface Source {
   table: DesignTable;
@@ -109,24 +117,31 @@ function sourcesOf(doc: DesignDocumentContent): { tables: Source[]; mixes: Set<s
   for (const p of doc.placements) {
     const on = p.tableId ?? p.over;
     if (on === undefined || stays(p, mixes)) continue;
-    byTable.set(on, [...(byTable.get(on) ?? []), { p, exact: labelOf(p) }]);
+    byTable.set(on, [...(byTable.get(on) ?? []), { p, exact: labelOf(p), spot: spotOf(p) }]);
   }
   const out = { tables: doc.tables.map((table) => ({ table, worn: byTable.get(table.id) ?? [] })), mixes };
   sources.set(doc, out);
   return out;
 }
 
-/** Which of a table's things each sent one is: the one exactly like it. Each is used once, so a copy never
- *  brings more of anything than its table has. */
-function pair(sent: readonly Worn[], worn: readonly Worn[]): Map<Worn, Placement> {
+/** Which of a table's things each sent one is: the same thing where it was sent, else the same thing
+ *  elsewhere on the table. Each is used once, so a copy never brings more of anything than its table has.
+ *  `inPlace`: how many stand where they were sent. */
+function pair(sent: readonly Worn[], worn: readonly Worn[]): { of: Map<Worn, Placement>; inPlace: number } {
   const left = [...worn];
   const of = new Map<Worn, Placement>();
-  for (const s of sent) {
-    if (left.length === 0) break;
-    const i = left.findIndex((w) => s.exact === w.exact && sameRail(s.p, w.p));
-    if (i >= 0) of.set(s, left.splice(i, 1)[0].p);
-  }
-  return of;
+  const take = (same: (s: Worn, w: Worn) => boolean) => {
+    for (const s of sent) {
+      if (left.length === 0) return;
+      if (of.has(s)) continue;
+      const i = left.findIndex((w) => s.exact === w.exact && same(s, w));
+      if (i >= 0) of.set(s, left.splice(i, 1)[0].p);
+    }
+  };
+  take((s, w) => s.spot === w.spot && sameRail(s.p, w.p));
+  const inPlace = of.size;
+  take((s, w) => sameRail(s.p, w.p));
+  return { of, inPlace };
 }
 
 /** Further than any plan reaches, mm (a thousand kilometres): past it a number is not a place on one. */
@@ -151,19 +166,21 @@ export function addedTable(base: DesignDocumentContent, proposed: DesignDocument
     if (p.tableId !== sent.id && p.over !== sent.id) continue;
     if (typeof p.id !== "string" || !p.id || seen.has(p.id) || stays(p, mixes)) continue;
     seen.add(p.id);
-    asked.push({ p, exact: labelOf(p) });
+    asked.push({ p, exact: labelOf(p), spot: spotOf(p) });
   }
-  const textIn = (t: DesignTable, f: (typeof COPIED_FIELDS)[number] | (typeof SHAPE_FIELDS)[number]) => textOf(f === "setting" ? cleanSetting(t.setting) : t[f]);
-  const fields = [...COPIED_FIELDS, ...SHAPE_FIELDS].filter((f) => sent[f] !== undefined).map((f) => ({ f, text: textIn(sent, f) }));
-  const has = (t: DesignTable, { f, text }: (typeof fields)[number]) =>
-    t[f] !== undefined && textIn(t, f) === text && (t.variantId === sent.variantId || !(SHAPE_FIELDS as readonly string[]).includes(f));
+  const textIn = (t: DesignTable, f: Field) => textOf(f === "setting" ? cleanSetting(t.setting) : t[f]);
+  const sentFields = (list: readonly Field[]) => list.filter((f) => sent[f] !== undefined).map((f) => ({ f, text: textIn(sent, f) }));
+  const own = sentFields(OWN_FIELDS);
+  const loose = sentFields(LOOSE_FIELDS);
+  const offers = (t: DesignTable, f: Field) => t[f] !== undefined && (t.variantId === sent.variantId || !SHAPE_FIELDS.includes(f));
+  const has = (t: DesignTable, { f, text }: { f: Field; text: string }) => offers(t, f) && textIn(t, f) === text;
 
   // The table it is a copy of: the one that wears the most of what was sent, then the most like it.
   let best: { source: Source; of: Map<Worn, Placement>; score: number[] } | null = null;
   for (const source of candidates) {
-    const of = pair(asked, source.worn);
-    const alike = fields.filter((x) => has(source.table, x)).length;
-    const score = [of.size, alike];
+    const { of, inPlace } = pair(asked, source.worn);
+    const count = (list: typeof own) => list.filter((x) => has(source.table, x)).length;
+    const score = [of.size, count(own), inPlace + count(loose)];
     const at = best ? score.findIndex((n, i) => n !== best!.score[i]) : 0;
     if (!best || (at >= 0 && score[at] > best.score[at])) best = { source, of, score };
   }
@@ -172,16 +189,28 @@ export function addedTable(base: DesignDocumentContent, proposed: DesignDocument
   for (const f of CLIENT_FIELDS) if (sent[f] !== undefined) table[f] = sent[f];
   const from = best?.source.table;
   let missing = asked.length > (best?.of.size ?? 0);
-  for (const x of fields) {
+  for (const x of own) {
     if (from && has(from, x)) table[x.f] = from[x.f];
     else missing = true;
+  }
+  // The looser ones as its table has them now — if it is known to be its table by something it wears.
+  const known = !missing && asked.length + own.length > 0;
+  for (const x of loose) if (from && (known ? offers(from, x.f) : has(from, x))) table[x.f] = from[x.f];
+  // Where its things stand is the studio's too, and so is whether they stand there by hand.
+  if (from && [...(best?.of.values() ?? [])].some((p) => p.tableId !== undefined)) {
+    delete table.arranged;
+    if (from.arranged !== undefined) table.arranged = from.arranged;
   }
 
   const placements = asked.flatMap((s): Placement[] => {
     const own = best?.of.get(s);
     if (!own) return [];
     const { p } = s;
-    if (own.tableId !== undefined) return [{ ...untied(own), id: p.id, tableId: sent.id }];
+    if (own.tableId !== undefined) {
+      // A trim's frame names tables by id: the copy's for its own, as the clipboard has it.
+      const turns = own.blockSidesTurns && Object.fromEntries(Object.entries(own.blockSidesTurns).map(([id, t]) => [id === own.tableId ? sent.id : id, t]));
+      return [{ ...untied(own), id: p.id, tableId: sent.id, ...(turns ? { blockSidesTurns: turns } : {}) }];
+    }
     // Where it hangs is a point in the room, which the client's screen moved with the table.
     const { mirrored: _m, ...rest } = untied(own);
     void _m;

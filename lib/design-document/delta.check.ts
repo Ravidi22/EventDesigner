@@ -285,6 +285,13 @@ const base = doc([T("a", 1, 0), T("b", 2, 3000), T("c", 3, 6000)], [cloth("ca", 
   const long = { ...rect, type: "ארוך", variantId: "v-long" };
   const size = (w: number) => clean(T("n", 3, 0, { ...long, sizeMm: { widthMm: w, depthMm: 1000 } })).sizeMm;
   assert(size(3600)?.widthMm === 3600 && size(90000)?.widthMm === 6000, "one that stretches keeps a size inside its row's range, and is held to it");
+  // A range that starts and ends between steps: a size held once is held.
+  const odd = [{ ...rows[2], resize: { stepMm: 100, width: { minMm: 1250, maxMm: 5930 } } } as Product];
+  const held = (w: number) => withStudioTables(from, doc([from.tables[0], T("n", 3, 0, { ...long, sizeMm: { widthMm: w, depthMm: 1000 } })]), odd).tables[1].sizeMm!.widthMm;
+  assert(held(1200) === 1250 && held(1250) === 1250 && held(9000) === 5930 && held(5930) === 5930 && held(1333) === 1300 && held(1300) === 1300, "holding a size to its range twice is holding it once");
+  const disc = [row("v-disc", { name: "דיסק", dimensions: { diameterMm: 1800 }, resize: { stepMm: 100, width: { minMm: 1250, maxMm: 3000 } } })];
+  const round = (w: number) => withStudioTables(from, doc([from.tables[0], T("n", 3, 0, { type: "דיסק", variantId: "v-disc", sizeMm: { widthMm: w, depthMm: w } })]), disc).tables[1].sizeMm!;
+  assert(round(1250).widthMm === 1250 && round(1250).depthMm === 1250 && round(1610).widthMm === 1600, "…a round one too");
   assert(clean(T("b", 2, 3000, { seats: 14, seated: 3 })).seats === 14 && clean(T("b", 2, 3000, { seats: 99999 })).seats === 80, "seats are held to what the screen allows, or the most a table of the drawing has");
 }
 
@@ -326,11 +333,18 @@ const base = doc([T("a", 1, 0), T("b", 2, 3000), T("c", 3, 6000)], [cloth("ca", 
     [{ ...A, position: { x: 400, y: 900 }, rotation: 45, seats: 10, seated: 4 }, { id: "b", type: "מלבן 240", variantId: "v-rect", number: 7, position: { x: 3000, y: 0 }, rotation: 0, widthMm: 2400, depthMm: 1000, seats: 12 }, { ...good, number: 8 }, { ...T("o", 9, 12000), type: "ישן", variantId: "v-old", diameterMm: 1500 }],
     [...from.placements, cloth("cn", "n")],
   ))) as DesignDocumentContent;
-  const again = clientProposal(from, honest, rows, { stored: true });
+  const again = clientProposal(from, honest, rows, honest);
   assert(JSON.stringify(again.tables.map((t) => Object.entries(t).sort())) === JSON.stringify(honest.tables.map((t) => Object.entries(t).sort())) && again.placements.length === 3 && !leftBehind(from, honest, again), "an honest stored proposal is unchanged");
-  assert(!leftBehind(from, again, clientProposal(from, again, rows, { stored: true })), "…and filtering twice is filtering once");
+  assert(!leftBehind(from, again, clientProposal(from, again, rows, again)), "…and filtering twice is filtering once");
   const tainted = doc([...from.tables, good], [...from.placements, { ...cloth("cn", "n"), quantity: 50 }]);
-  assert(leftBehind(from, tainted, clientProposal(from, tainted, rows, { stored: true })), "one that loses something says so");
+  // A type archived while the client was drawing: theirs once it is stored, and only a table's row.
+  const oldie = { ...T("o", 9, 12000), type: "ישן", variantId: "v-old", diameterMm: 1500 };
+  const midDraft = doc([...from.tables, oldie], from.placements);
+  const moved = doc([...from.tables, { ...oldie, position: { x: 13000, y: 0 } }], from.placements);
+  assert(clientProposal(from, moved, rows, midDraft).tables[2]?.position.x === 13000, "a type archived since the client chose it stays on their next save");
+  const never = doc([...from.tables, bad], from.placements);
+  assert(clientProposal(from, never, rows, never).tables.length === 2, "…and a stored drawing nobody filtered vouches for no other kind of thing");
+  assert(leftBehind(from, tainted, clientProposal(from, tainted, rows, tainted)), "one that loses something says so");
 }
 
 // ── a copy of a table the studio has since changed or removed is dropped, and said (EVE-225) ──
@@ -346,7 +360,35 @@ const base = doc([T("a", 1, 0), T("b", 2, 3000), T("c", 3, 6000)], [cloth("ca", 
   assert(gone.dropped.length === 1 && gone.dropped[0].key === "table:n" && gone.dropped[0].reason === "copy-changed", "…and the client is told");
   const redressed = rebaseDraft(was, draft, doc([A, V], [wear("ca", "a", "white"), wear("cv", "v", "blue")]));
   assert(!redressed.content.tables.some((t) => t.id === "n") && redressed.dropped.some((c) => c.key === "table:n"), "the original re-dressed: the same");
+  assert(gone.dropped[0].number === 3, "…by its number");
+  // What does not make it another table: the stack, a closed side, a look, a thing nudged on its top.
+  const D = { ...V, order: 2, blockedSides: [0], arranged: true, style: { fill: "#111" } };
+  const vase = (id: string, tableId: string, x: number, order?: number): Placement => ({ ...cloth(id, tableId), variantId: "v-vase", position: { x, y: 0 }, ...(order === undefined ? {} : { order }) });
+  const from = doc([A, D], [...was.placements, vase("vv", "v", 200, 1)]);
+  const mine = doc([A, D, { ...D, id: "n", number: 3, position: { x: 6000, y: 0 } }], [...from.placements, wear("cn", "n", "red"), vase("vn", "n", 200, 1)]);
+  const nudged = rebaseDraft(from, mine, doc([A, { ...D, order: 9, blockedSides: [2], style: { fill: "#222" }, mirrored: true }], [...was.placements, vase("vv", "v", 210, 7)]));
+  const N = nudged.content.tables.find((t) => t.id === "n");
+  assert(nudged.dropped.length === 0 && N?.order === 9 && N.blockedSides?.join() === "2" && N.style?.fill === "#222" && N.chairVariantId === "gold" && !!N.setting, "the original restacked, restyled, a side of it closed: its copy stays, as the studio has it now");
+  assert(nudged.content.placements.find((p) => p.id === "vn")?.position.x === 210, "…and a vase nudged on it is where the studio put it");
+  const bare = rebaseDraft(from, mine, doc([A, { ...D, order: undefined, blockedSides: undefined, style: undefined }], from.placements));
+  assert(bare.dropped.length === 0 && bare.content.tables.some((t) => t.id === "n" && t.order === undefined && t.style === undefined), "…also when the studio took them off");
+  assert(rebaseDraft(from, mine, doc([A, { ...D, chairVariantId: "wood" }], from.placements)).dropped.length === 1, "…while other chairs make it another table");
   assert(rebaseDraft(was, draft, doc([A, { ...V, position: { x: 0, y: 9000 } }], was.placements)).dropped.length === 0, "the original only moved: its copy stays");
+}
+
+// ── a trim whose sides were picked in a block keeps its frame on a copy (EVE-225) ──
+{
+  const trim = { ...cloth("k", "a"), variantId: "v-kant", blockSides: [{ x: 0, y: 0.5 }], blockSidesTurns: { a: 0, gone: 90 } } as Placement;
+  const from = doc([T("a", 1, 0)], [trim]);
+  let k = 0;
+  const copy = (d: DesignDocumentContent, id: string) => {
+    const c = pasteInto(copySelection(d, [{ kind: "table", id }], () => false), { dx: 2200, dy: 0, firstNumber: d.tables.length + 1, newId: () => `t${k++}` });
+    return { id: c.tables[0].id, doc: doc([...d.tables, ...c.tables], [...d.placements, ...c.placements]) };
+  };
+  const one = copy(from, "a");
+  const two = copy(one.doc, one.id);
+  const kept = mergeChanges(from, from, two.doc).doc.placements;
+  assert(kept.length === 3 && kept.every((p) => p.blockSidesTurns?.[p.tableId!] === 0 && p.blockSidesTurns.gone === 90 && Object.keys(p.blockSidesTurns).length === 2), "a copy, and its copy, keep the trim and the sides it runs on");
 }
 
 // ── a ceiling cloth on its own points, linked to a table, is copied with it at the studio's size (EVE-225) ──

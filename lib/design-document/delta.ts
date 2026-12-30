@@ -99,6 +99,8 @@ export interface Conflict {
   key: string;
   aspect?: TableAspect | "number";
   reason: ConflictReason;
+  /** For "copy-changed": the number the dropped table showed, to name it by. Absent = it showed none. */
+  number?: number;
 }
 
 export interface MergeResult {
@@ -449,7 +451,7 @@ function shownBy(doc: DesignDocumentContent, n: number): boolean {
  * A draft forked from `oldBase`, carried onto the designer's newer `newBase` (the client opened the
  * editor after the designer had moved on). What still applies is kept; what the designer has since
  * changed underneath is dropped and returned, so the editor can say which. A copy of a table the designer
- * has since re-dressed or removed is among it, whole: the newer drawing cannot say what it wore (EVE-225).
+ * has since dressed otherwise or removed is among it, whole: the newer drawing cannot say what it wore (EVE-225).
  */
 export function rebaseDraft(
   oldBase: DesignDocumentContent,
@@ -459,5 +461,10 @@ export function rebaseDraft(
   const all = diffDocuments(oldBase, draft);
   const gone = all.filter((c) => c.kind === "table" && c.op === "add" && addedTable(newBase, draft, c.after!).missing).map((c) => c.key);
   const { doc, conflicts } = mergeChanges(newBase, oldBase, draft, { accept: all.map((c) => c.key).filter((k) => !gone.includes(k)) });
-  return { content: doc, dropped: [...conflicts, ...gone.map((key): Conflict => ({ key, reason: "copy-changed" }))] };
+  const numberOf = (key: string) => {
+    const t = draft.tables.find((x) => tableKey(x.id) === key);
+    return t && !t.unnumbered ? { number: t.number } : {};
+  };
+  // Once more against the newer drawing alone, so a copy that stays looks as its table does there.
+  return { content: mergeChanges(newBase, newBase, doc).doc, dropped: [...conflicts, ...gone.map((key): Conflict => ({ key, reason: "copy-changed", ...numberOf(key) }))] };
 }

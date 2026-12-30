@@ -155,6 +155,8 @@ export function ProposalReview({
             </p>
           )}
 
+          {proposal.trimmed && <p className="mt-2 text-xs text-warn-ink">חלק ממה שנשלח לא מתאים לסקיצה ולא נכלל כאן.</p>}
+
           <div className="mt-4 flex items-center justify-between">
             <h3 className="text-[13px] font-bold text-ink">{rows.length === 1 ? "שינוי אחד" : `${rows.length} שינויים`}</h3>
             <div className="flex gap-3 text-xs font-semibold">

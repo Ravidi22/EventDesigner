@@ -208,7 +208,7 @@ export async function fetchClientSketch(eventId: string): Promise<ClientSketch> 
   let proposal: ProposalView | null = open ? toView(open) : null;
   const moved = designer.updatedAt && (!open?.baseUpdatedAt || designer.updatedAt.getTime() > open.baseUpdatedAt.getTime());
   if (open && open.status === "draft" && moved) {
-    const { content, dropped } = rebaseDraft(open.base, clientProposal(open.base, open.content, await tableRows(event.organizationId), { stored: true }), designer.content);
+    const { content, dropped } = rebaseDraft(open.base, clientProposal(open.base, open.content, await tableRows(event.organizationId), open.content), designer.content);
     const [row] = await db()
       .update(sketchProposals)
       .set({
@@ -301,7 +301,7 @@ export async function saveProposal(eventId: string, sent: unknown, revision: num
   if (open.status === "submitted") return { error: "השינויים נשלחו למעצב וממתינים לאישור", stale: true };
   if (open.revision !== revision) return { error: "השינויים נשמרו ממכשיר אחר", stale: true };
 
-  const content = clientProposal(open.base, sent, await tableRows(event.organizationId));
+  const content = clientProposal(open.base, sent, await tableRows(event.organizationId), open.content);
   const [row] = await db()
     .update(sketchProposals)
     .set({ content, revision: revision + 1, updatedAt: new Date() })
@@ -319,13 +319,13 @@ export async function submitProposal(eventId: string, note: string, revision: nu
   if (!open || open.status !== "draft") return { error: "אין טיוטה פתוחה לשליחה", stale: true };
   if (open.revision !== revision) return { error: "השינויים נשמרו ממכשיר אחר", stale: true };
   // A draft saved before a rule of the filter existed, or before the studio changed its tables.
-  const content = clientProposal(open.base, open.content, await tableRows(event.organizationId), { stored: true });
+  const content = clientProposal(open.base, open.content, await tableRows(event.organizationId), open.content);
   if (leftBehind(open.base, open.content, content)) {
     await db()
       .update(sketchProposals)
       .set({ content, revision: revision + 1, updatedAt: new Date() })
       .where(and(eq(sketchProposals.id, open.id), eq(sketchProposals.revision, revision), eq(sketchProposals.status, "draft")));
-    return { error: "חלק מהשינויים כבר לא מתאימים לסקיצה של המעצב והוסרו. טענו מחדש ובדקו לפני השליחה.", stale: true };
+    return { error: "חלק מהשינויים כבר לא מתאימים לסקיצה של המעצב והוסרו. טענו מחדש ובדקו לפני השליחה.", stale: true, trimmed: true };
   }
   const changes = diffDocuments(open.base, content).length;
   if (changes === 0) return { error: "עדיין לא שיניתם דבר בסקיצה" };

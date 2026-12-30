@@ -24,6 +24,18 @@ const kindOfRow = (p: Product): Kind => ({
   ...(p.dimensions.diameterMm ? { diameterMm: p.dimensions.diameterMm } : { widthMm: p.dimensions.widthMm ?? 0, depthMm: p.dimensions.depthMm ?? 0 }),
 });
 
+/** `clampSize`, leaving alone a size it can itself have given: an end of the range that is no whole number of
+ *  steps (1250 by steps of 100) is snapped again there, a step further on every save. */
+function heldSize(row: Product, size: { widthMm: number; depthMm: number }): { widthMm: number; depthMm: number } {
+  const to = clampSize(row, size);
+  const ends = [clampSize(row, { widthMm: 0, depthMm: 0 }), clampSize(row, { widthMm: 1e9, depthMm: 1e9 })];
+  if (resizeAxes(row)?.uniform) return ends.find((e) => e.widthMm === size.widthMm) ?? to;
+  return {
+    widthMm: ends.some((e) => e.widthMm === size.widthMm) ? size.widthMm : to.widthMm,
+    depthMm: ends.some((e) => e.depthMm === size.depthMm) ? size.depthMm : to.depthMm,
+  };
+}
+
 /** `rows`: the studio's tables, archived ones too (a drawing may stand on one). */
 export function withStudioTables(base: DesignDocumentContent, sent: DesignDocumentContent, rows: readonly Product[]): DesignDocumentContent {
   const was = new Map(base.tables.map((t) => [t.id, t]));
@@ -78,7 +90,7 @@ export function withStudioTables(base: DesignDocumentContent, sent: DesignDocume
       else {
         const { widthMm, depthMm } = size;
         const known = alike.some((b) => b.sizeMm && b.sizeMm.widthMm === widthMm && b.sizeMm.depthMm === depthMm);
-        keep("sizeMm", known ? { widthMm, depthMm } : row && resizeAxes(row) ? clampSize(row, { widthMm, depthMm }) : undefined);
+        keep("sizeMm", known ? { widthMm, depthMm } : row && resizeAxes(row) ? heldSize(row, { widthMm, depthMm }) : undefined);
       }
     }
 
