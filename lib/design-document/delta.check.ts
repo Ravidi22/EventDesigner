@@ -301,7 +301,7 @@ const base = doc([T("a", 1, 0), T("b", 2, 3000), T("c", 3, 6000)], [cloth("ca", 
   const rows = [row("v-round", "עגול 180", { dimensions: { diameterMm: 1800 } }), row("v-rect", "מלבן 240", { dimensions: { widthMm: 2400, depthMm: 1000 } }), row("v-old", "ישן", { dimensions: { diameterMm: 1500 }, archived: true })];
   const lamp: Placement = { ...cloth("l", ""), variantId: "v-chandelier", layer: "ceiling", tableId: undefined };
   const from = doc([T("a", 1, 0), T("b", 2, 3000, { blockedSides: [1] })], [cloth("ca", "a"), lamp]);
-  const run = (tables: unknown[], placements: unknown[] = from.placements) => clientProposal(from, { ...from, tables, placements } as DesignDocumentContent, rows);
+  const run = (tables: unknown[], placements: unknown[] = from.placements) => clientProposal(from, { ...from, tables, placements } as DesignDocumentContent, rows, undefined, false);
   const [A, B] = from.tables;
   const fine = (d: DesignDocumentContent) => d.tables.every((t) => t.variantId === "v-round" && t.diameterMm === 1800 && t.widthMm === undefined);
   assert(run([A, B]) === from, "nothing changed, nothing kept but the drawing");
@@ -322,7 +322,7 @@ const base = doc([T("a", 1, 0), T("b", 2, 3000), T("c", 3, 6000)], [cloth("ca", 
   for (const number of ["9", { a: 1 }, null, -4, Infinity]) assert(b({ number }).number === 2 && n({ number }).number === 3, "…and a number that is none");
   for (const sizeMm of [{}, "junk", null, { widthMm: "9", depthMm: 1 }, { widthMm: 90000, depthMm: 90000 }]) assert(!("sizeMm" in b({ sizeMm })) && !("sizeMm" in n({ sizeMm })), "a size that is none, or that a table of one size cannot have, is not kept");
   const stretched = doc([{ ...A, sizeMm: { widthMm: 2000, depthMm: 2000 } }, B]);
-  const s = clientProposal(stretched, doc([...stretched.tables, { ...good, sizeMm: { widthMm: 2000, depthMm: 2000, more: 1 } as never }]), rows).tables[2];
+  const s = clientProposal(stretched, doc([...stretched.tables, { ...good, sizeMm: { widthMm: 2000, depthMm: 2000, more: 1 } as never }]), rows, undefined, false).tables[2];
   assert(JSON.stringify(s.sizeMm) === JSON.stringify({ widthMm: 2000, depthMm: 2000 }), "a copied table's size is its two numbers");
   assert(b({ type: "אחר", blockedSides: [0, 1, 2] }).blockedSides?.join() === "1", "a table's closed sides are the studio's, whatever its kind is called");
   assert(b({ type: "מלבן 240", variantId: "v-rect", diameterMm: undefined, widthMm: 2400, depthMm: 1000, blockedSides: [0] }).blockedSides === undefined, "…and a swap leaves them behind");
@@ -333,18 +333,18 @@ const base = doc([T("a", 1, 0), T("b", 2, 3000), T("c", 3, 6000)], [cloth("ca", 
     [{ ...A, position: { x: 400, y: 900 }, rotation: 45, seats: 10, seated: 4 }, { id: "b", type: "מלבן 240", variantId: "v-rect", number: 7, position: { x: 3000, y: 0 }, rotation: 0, widthMm: 2400, depthMm: 1000, seats: 12 }, { ...good, number: 8 }, { ...T("o", 9, 12000), type: "ישן", variantId: "v-old", diameterMm: 1500 }],
     [...from.placements, cloth("cn", "n")],
   ))) as DesignDocumentContent;
-  const again = clientProposal(from, honest, rows, honest);
+  const again = clientProposal(from, honest, rows, honest, false);
   assert(JSON.stringify(again.tables.map((t) => Object.entries(t).sort())) === JSON.stringify(honest.tables.map((t) => Object.entries(t).sort())) && again.placements.length === 3 && !leftBehind(from, honest, again), "an honest stored proposal is unchanged");
-  assert(!leftBehind(from, again, clientProposal(from, again, rows, again)), "…and filtering twice is filtering once");
+  assert(!leftBehind(from, again, clientProposal(from, again, rows, again, false)), "…and filtering twice is filtering once");
   const tainted = doc([...from.tables, good], [...from.placements, { ...cloth("cn", "n"), quantity: 50 }]);
   // A type archived while the client was drawing: theirs once it is stored, and only a table's row.
   const oldie = { ...T("o", 9, 12000), type: "ישן", variantId: "v-old", diameterMm: 1500 };
   const midDraft = doc([...from.tables, oldie], from.placements);
   const moved = doc([...from.tables, { ...oldie, position: { x: 13000, y: 0 } }], from.placements);
-  assert(clientProposal(from, moved, rows, midDraft).tables[2]?.position.x === 13000, "a type archived since the client chose it stays on their next save");
+  assert(clientProposal(from, moved, rows, midDraft, false).tables[2]?.position.x === 13000, "a type archived since the client chose it stays on their next save");
   const never = doc([...from.tables, bad], from.placements);
-  assert(clientProposal(from, never, rows, never).tables.length === 2, "…and a stored drawing nobody filtered vouches for no other kind of thing");
-  assert(leftBehind(from, tainted, clientProposal(from, tainted, rows, tainted)), "one that loses something says so");
+  assert(clientProposal(from, never, rows, never, false).tables.length === 2, "…and a stored drawing nobody filtered vouches for no other kind of thing");
+  assert(leftBehind(from, tainted, clientProposal(from, tainted, rows, tainted, false)), "one that loses something says so");
 }
 
 // ── a copy of a table the studio has since changed or removed is dropped, and said (EVE-225) ──
@@ -429,6 +429,8 @@ const base = doc([T("a", 1, 0), T("b", 2, 3000), T("c", 3, 6000)], [cloth("ca", 
   const kept = withoutTypedSeated(typedBase, typed);
   assert(kept.tables[0].seated === 3 && kept.tables[0].seats === 12, "the drawing's own number stays, and the other changes go through");
   assert(!("seated" in kept.tables[1]) && !("seated" in kept.tables[2]), "a table that had none, and one that is added, get none");
+  const through = (listed: boolean) => clientProposal(typedBase, typed, [], typed, listed).tables.map((t) => t.seated);
+  assert(through(true)[0] === 3 && through(true)[1] === undefined && through(false)[0] === 9, "every door's filter drops the typed number when there is a list, and only then");
   assert(!diffDocuments(typedBase, kept).some((c) => c.kind === "table" && c.op === "edit" && c.aspects.includes("seated")), "so no proposal asks the designer about it");
 }
 
