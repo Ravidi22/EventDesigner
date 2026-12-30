@@ -7,7 +7,7 @@ import type { Level, Opening } from "@/lib/event-film/rotation";
 import { createStage, type Drawn, type Loaded, type Stage, type Urls } from "./stage";
 import type { FilmEvent, Plate, Sizes } from "./events/types";
 
-/** `dive`: the chandelier is made, and then the camera goes in under it, to the hall it hangs in. */
+/** `dive`: the chandelier is made, and then the camera draws back to the event it hangs in. */
 export type SceneName = "hall" | "table" | "chandelier" | "dive";
 /** `over`: arriving on top of the picture before it. `still`: finished, for a person who asked for less motion. */
 type Way = Opening | "over" | "still";
@@ -96,24 +96,22 @@ function chandelier(piece: Loaded, plan: Loaded, way: Way): Part {
   };
 }
 
-const DIVE = 5; // seconds from the chandelier to the hall
-const WALK = 0.24; // how far into the hall it ends (shader.ts, `push`)
-const STAIRS = [0.372, 0.52] as const; // the point of the hall that is walked towards
+const DIVE = 4.7; // seconds from the chandelier to the hall
+const HANDED = 3.7; // from here the hall's own photograph of it takes over
+// Held nearer its start than the sign-in's hall, so the chandelier's place is in the picture on a narrow screen too.
+const DIVE_HALL = { across: 0.2, down: 0.5 };
+/** Where the hall's near chandelier hangs in its photograph, as parts of it, for the cut-out's whole picture. */
+const HOOK = { x: 0.1377, y: 0.2864, w: 0.163, h: 0.2266 };
 
 const ease = (t: number) => {
   const x = Math.min(1, Math.max(0, t));
   return x * x * x * (x * (x * 6 - 15) + 10);
 };
 
-/** The hall from where the dive ends. */
-function inside(hall: Loaded, way: Way): Part {
-  const part = room(hall, way);
-  return { ...part, layers: (view, age) => part.layers(view, age).map((layer) => ({ ...layer, eye: STAIRS, zoom: 1, push: WALK })) };
-}
-
-/** One movement: the camera sinks a little and goes forward, so the chandelier passes overhead and out of the
- *  picture while the hall's cloth arrives behind it. Nothing fades. `hall` answers null until its pictures are
- *  here: the chandelier simply hangs there until they are, and for good if they never come. */
+/** One movement: the camera draws back from the chandelier, and the event it hangs in is all around it. The hall
+ *  is there from the start at the chandelier's own scale, its cloth arriving fold by fold, so the two move as one
+ *  thing. `hall` answers null until its pictures are here: the chandelier simply hangs there until they are, and
+ *  for good if they never come. */
 function dive(piece: Loaded, plan: Loaded, hall: () => Loaded | null): Part {
   const made = chandelier(piece, plan, "film");
   let from = Infinity;
@@ -123,34 +121,37 @@ function dive(piece: Loaded, plan: Loaded, hall: () => Loaded | null): Part {
     },
     covers: made.covers,
     layers: (view, age) => {
-      const room = hall();
-      if (room && from === Infinity) from = Math.max(made.takes, age);
+      const textures = hall();
+      if (textures && from === Infinity) from = Math.max(made.takes, age);
       const since = age - from;
-      if (!room || since <= 0) return made.layers(view, age);
-      const rect = cover(view, HALL);
-      const eye = [rect[0] + rect[2] * STAIRS[0], rect[1] + rect[3] * STAIRS[1]] as const;
-      const gone = ease(since / DIVE);
-      const arriving: Drawn = {
-        kind: "room",
-        textures: room,
-        rect,
-        eye: STAIRS,
-        push: WALK * gone,
-        over: since < DIVE,
-        draw: DONE,
-        cloth: since < DIVE ? since * 2.3 : DONE,
-        light: since - 1.5,
-      };
-      if (since >= DIVE) return [arriving];
+      if (!textures || since <= 0) return made.layers(view, age);
+      const [fx, fy, fw, fh] = cover(view, DIVE_HALL);
       const [floor, hanging] = made.layers(view, age);
-      const near = 1 / (1 - 0.86 * gone);
       const [x, y, w, h] = hanging.rect;
-      const sink = (y + h - eye[1] + view.h * 0.22) * Math.min(1, gone * 2.2);
-      const far = 1 + gone * 1.4;
+      const close = w / (fw * HOOK.w); // how much larger the chandelier is now than in its place
+      const zoom = Math.pow(close, 1 - ease(since / DIVE)); // even to the eye: a zoom is felt in ratios
+      const left = close > 1.001 ? (zoom - 1) / (close - 1) : 1 - ease(since / DIVE);
+      const placeX = fx + fw * HOOK.x;
+      const placeY = fy + fh * HOOK.y;
+      const cx = placeX + (x + w / 2 - placeX) * left;
+      const cy = placeY + (y + h / 2 - placeY) * left;
+      const room = (cloth: number, more: Partial<Drawn>): Drawn => ({
+        kind: "room",
+        textures,
+        rect: [cx - fw * HOOK.x * zoom, cy - fh * HOOK.y * zoom, fw * zoom, fh * zoom],
+        draw: DONE,
+        cloth,
+        light: since - 1.2,
+        ...more,
+      });
+      if (since >= DIVE) return [room(DONE, {})];
+      const pw = fw * HOOK.w * zoom;
+      const ph = fh * HOOK.h * zoom + (h - fh * HOOK.h * close) * left;
       return [
-        { ...floor, unit: (floor.unit ?? 1) * far, rect: [eye[0] + (floor.rect[0] - eye[0]) * far, eye[1] * (1 - far), 0, 0] },
-        arriving,
-        { ...hanging, unit: (hanging.unit ?? 1) * near, rect: [eye[0] + (x - eye[0]) * near, eye[1] + (y - eye[1] - sink) * near, w * near, h * near] },
+        floor,
+        room(since * 2.6, { over: true }),
+        { ...hanging, unit: ((hanging.unit ?? 1) * pw) / w, rect: [cx - pw / 2, cy - ph / 2, pw, ph] },
+        room((since - HANDED) * 6, { over: true, hush: true }),
       ];
     },
   };
@@ -354,14 +355,14 @@ export function createDirector(
       return () => chandelier(piece, plan, way());
     },
     dive: async (event: FilmEvent, way: () => Way) => {
-      const room = hang(event.hall);
-      // Only a first visit is walked in; every other finds the hall it leads to.
+      const arriving = hang(event.hall);
+      // Only a first visit is taken there; every other finds the hall it leads to.
       if (way() !== "film") {
-        const hall = await room;
-        return () => inside(hall, way());
+        const hall = await arriving;
+        return () => room(hall, way(), DIVE_HALL);
       }
       let hall: Loaded | null = null;
-      room.then(
+      arriving.then(
         (loaded) => {
           hall = loaded;
           wake(); // the chandelier may have come to rest while this was on its way
