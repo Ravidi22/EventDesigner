@@ -246,6 +246,7 @@
     "check:event-link": "tsx lib/events/event-link.check.ts",
     "check:standard": "tsx lib/catalog/standard/items.check.ts && tsx lib/catalog/standard/id.check.ts && tsx lib/catalog/standard/default-chair.check.ts",
     "check:built-in": "tsx lib/catalog/built-in.check.ts && tsx lib/catalog/standard/built-ins.check.ts",
+    "suppliers:prod": "tsx scripts/supplier-seed.ts --db PROD_DATABASE_URL",
     "catalog:standard": "tsx lib/catalog/standard/backfill.ts",
     "catalog:refile-setting": "tsx scripts/refile-setting-rows.ts",
     "catalog:design": "tsx lib/catalog/design-items.ts",
