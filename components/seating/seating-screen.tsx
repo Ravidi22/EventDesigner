@@ -3,7 +3,7 @@
 // (the הושבה tab of their event) and the linked hall (/bookings/<id>/seating). What each may do comes
 // with the view (`side`, `mayWrite`, `canManage`); the server asks again on every write.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Armchair, ClipboardPaste, FileSpreadsheet, FolderInput, FolderPlus, Lock, LockOpen, Send, Trash2, UserMinus, UserPlus, UsersRound, X } from "lucide-react";
+import { Armchair, ClipboardPaste, FileSpreadsheet, FolderInput, FolderPlus, Lock, LockOpen, Printer, Send, Trash2, UserMinus, UserPlus, UsersRound, X } from "lucide-react";
 import { Button } from "@/components/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
@@ -31,6 +31,7 @@ import {
   splitGuest,
   unlockSeating,
 } from "@/lib/seating/actions";
+import { formatEventDate } from "@/lib/events/types";
 import { dropContacts } from "@/lib/seating/contacts";
 import { CONTACTS_NOTE } from "@/lib/seating/parse";
 import { foldText } from "@/lib/seating/sort";
@@ -44,6 +45,7 @@ import { guestsText, partiesText, toGuestsText, unitsText } from "./fields";
 import { ClearDialog, GroupDialog, GuestDialog, MoveDialog, SidesDialog, SplitDialog } from "./guest-dialogs";
 import { GuestList, type GuestActions } from "./guest-list";
 import { ImportDialog, PasteBox } from "./import-dialog";
+import { PrintDialog } from "./print-dialog";
 import { SeatPlan } from "./seat-plan";
 import { UnitCards, UnitDialog } from "./unit-cards";
 import { useSeatDrag } from "./use-seat-drag";
@@ -59,7 +61,8 @@ type Open =
   | { kind: "removeGroup"; group: GuestGroup }
   | { kind: "sides" }
   | { kind: "lock" }
-  | { kind: "clear" };
+  | { kind: "clear" }
+  | { kind: "print" };
 
 type GuestFacts = Pick<Guest, "name" | "count" | "groupId" | "meal" | "note">;
 
@@ -500,7 +503,8 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
 
   const more: MenuItem[] = [
     ...(canEdit ? [{ label: "קבוצה חדשה", icon: FolderPlus, onSelect: () => setOpen({ kind: "group", group: null }) }, { label: "שמות הצדדים", icon: UsersRound, onSelect: () => setOpen({ kind: "sides" }) }] : []),
-    { label: "ייצוא לאקסל", icon: FileSpreadsheet, separated: canEdit, onSelect: download },
+    { label: "הדפסה", icon: Printer, separated: canEdit, onSelect: () => setOpen({ kind: "print" }) },
+    { label: "ייצוא לאקסל", icon: FileSpreadsheet, onSelect: download },
     ...(canEdit ? [{ label: "מחיקת רשימת האורחים", icon: Trash2, danger: true, separated: true, onSelect: () => setOpen({ kind: "clear" }) }] : []),
   ];
   const shown = look ?? (phone ? "cards" : "plan");
@@ -646,6 +650,7 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
           onClose={() => setUnitId(null)}
         />
       )}
+      {open?.kind === "print" && <PrintDialog list={list} plan={s.plan} units={units} seated={s.seated} title={event.title} date={event.date ? formatEventDate(event.date) : ""} day={event.date || undefined} onClose={close} />}
       {dialogs}
     </div>
   );

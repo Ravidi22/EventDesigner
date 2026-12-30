@@ -17,6 +17,8 @@ export interface SeatingUnit extends NumberedUnit {
   ref: string;
   /** Alone, as the plan prints it: "7", "R1", "ראש", "ללא מספר". */
   short: string;
+  /** Told apart by a letter, where several have the same words for a name: "א". */
+  mark?: string;
   /** In a line: "שולחן 7", "שולחן R1", "שולחן ראש", "שולחן ללא מספר", "בנקט 4". */
   label: string;
   seats: number;
@@ -25,18 +27,26 @@ export interface SeatingUnit extends NumberedUnit {
 export function seatingUnits(doc: DesignDocumentContent, benches: BenchLookup): SeatingUnit[] {
   const tables = new Map(doc.tables.map((t) => [t.id, t]));
   const placements = new Map(doc.placements.map((p) => [p.id, p]));
-  return numberedUnits(doc, benches).map((u) => {
-    const short = u.reserve ?? (u.unnumbered ? "ללא מספר" : u.number > 0 ? String(u.number) : "ראש");
+  const units = numberedUnits(doc, benches).map((u) => {
     const bench = u.placementId ? placements.get(u.placementId) : undefined;
     return {
       ...u,
-      ref: u.placementId ?? u.tableIds[0],
-      short,
-      label: `${u.kind === "bench" ? "בנקט" : "שולחן"} ${short}`,
+      word: u.reserve || (!u.unnumbered && u.number > 0) ? null : u.unnumbered ? "ללא מספר" : "ראש",
       seats: bench ? (standaloneBench(bench, benches)?.seats ?? 0) : u.tableIds.reduce((n, id) => n + (tables.get(id)?.seats ?? 0), 0),
     };
   });
+  // Two tables with no number would be one line on the entrance list: "ללא מספר" sends a guest to neither.
+  const alike = (word: string) => units.filter((u) => u.word === word && u.seats > 0);
+  return units.map(({ word, ...u }) => {
+    const peers = word && u.seats > 0 ? alike(word) : [];
+    const mark = peers.length > 1 ? letterAt(peers.findIndex((p) => p.id === u.id)) : undefined;
+    const short = u.reserve ?? (word ? (mark ? `${word} ${mark}` : word) : String(u.number));
+    return { ...u, ref: u.placementId ?? u.tableIds[0], short, ...(mark ? { mark } : {}), label: `${u.kind === "bench" ? "בנקט" : "שולחן"} ${short}` };
+  });
 }
+
+const LETTERS = "אבגדהוזחטיכלמנסעפצקרשת";
+const letterAt = (i: number) => `${LETTERS[i % LETTERS.length]}${i < LETTERS.length ? "" : Math.floor(i / LETTERS.length) + 1}`;
 
 /** In the order every list of tables reads: the numbers, then the reserve, then what has no number. A
  *  table with no seats and nobody at it (a gift table) is left out. */
@@ -94,8 +104,8 @@ export function removalQuestion(units: readonly SeatingUnit[], ids: ReadonlySet<
   if (going.length !== 1) return benches === 0 ? "להסיר את השולחנות?" : benches === going.length ? "להסיר את הבנקטים?" : "להסיר את השולחנות והבנקטים?";
   const [u] = going;
   const part = !u.placementId && u.tableIds.some((id) => !ids.has(id));
-  if (part) return u.unnumbered && !u.reserve ? "להסיר חלק מהשולחן?" : `להסיר חלק מ${u.label}?`;
-  if (u.unnumbered && !u.reserve) return u.kind === "bench" ? "להסיר את הבנקט?" : "להסיר את השולחן?";
+  if (part) return u.unnumbered && !u.reserve && !u.mark ? "להסיר חלק מהשולחן?" : `להסיר חלק מ${u.label}?`;
+  if (u.unnumbered && !u.reserve && !u.mark) return u.kind === "bench" ? "להסיר את הבנקט?" : "להסיר את השולחן?";
   return `להסיר את ${u.label}?`;
 }
 

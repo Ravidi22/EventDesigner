@@ -1,6 +1,7 @@
 // npm run check:seating-sheets — the self-check of ./sheets.ts, kept beside it so it never ships in the browser bundle.
 import type { SeatingUnit } from "./units";
 import { entranceList, guestRows, mealsLine, seatingSheet, seatsText } from "./sheets";
+import { blockMm, COLUMN_MM, entrancePages, lineMm, linesOf, partyLines, rowLines, seatingPages } from "./pages";
 import { people, type Guest, type GuestGroup } from "./types";
 
 let n = 0;
@@ -28,4 +29,22 @@ eq(list.letters.map((l) => `${l.letter}:${l.rows.map((r) => `${r.name}=${r.table
 eq([list.letters.flatMap((l) => l.rows).length, list.people, list.unseated.map((r) => r.name)], [6, 14, ["בני", "גדי"]], "once each; who has no table is listed again");
 eq(entranceList(guests, units, "last").letters.map((l) => l.letter), ["א", "ב", "ג", "ת", "C"], "by last name");
 eq(guestRows(guests, groups, units, ["צד הכלה"])[2], ["משפחת אלון", "5", "חברים מהעבודה", "צד הכלה", "1", "טבעוני", ""], "a spreadsheet row");
+// ── on paper ──
+const many = Array.from({ length: 240 }, (_, i) => G(`אורח ${i}`, 1 + (i % 3), i < 60 ? null : i < 140 ? "t1" : "t2"));
+const paper = seatingPages(seatingSheet(many, groups, units));
+eq(paper.flat(2).flatMap((b) => b.parties.map((x) => x.id)).sort(), many.map((g) => g.id).sort(), "every party is printed once, a table longer than a column included");
+eq(paper.flat().every((c) => c.reduce((t, b) => t + blockMm(b), 0) <= COLUMN_MM), true, "no column runs over its page");
+const door = entrancePages(entranceList(many, units));
+eq([door.flat().every((c) => c.reduce((t, l) => t + lineMm(l), 0) <= COLUMN_MM), door.flat().every((c) => c[c.length - 1].kind === "row")], [true, true], "…nor on the entrance list, and no heading ends a column");
+eq(door.flat(2).filter((l) => l.kind === "row").length, 240 + 60, "everyone once, and who has no table again");
+// A long name goes on in the next line, and its page knows.
+{
+  const long = "משפחת אבוטבול-רוזנצוויג מקיבוץ מעגן מיכאל והילדים";
+  eq([partyLines({ name: "משפחת כהן", count: 5, meal: "vegan" }), partyLines({ name: long, count: 5, meal: "vegan" }) >= 2, rowLines({ name: "דני ורותי לוי", count: 2, table: "12" }), rowLines({ name: long, count: 5, table: "12" })], [1, true, 1, 2], "an ordinary name is one line, a long one is more");
+  eq([linesOf("א".repeat(120), 50, 13) > 4, linesOf("", 50, 13)], [true, 1], "one word wider than its line is broken");
+  const wide = Array.from({ length: 200 }, (_, i) => G(`${long} ${i}`, 2, i < 90 ? "t1" : i < 180 ? "t2" : null));
+  const laid = seatingPages(seatingSheet(wide, groups, units));
+  eq([laid.flat().every((c) => c.reduce((t, b) => t + blockMm(b), 0) <= COLUMN_MM), laid.flat(2).flatMap((b) => b.parties).length], [true, 200], "a table of long names still ends with its column, everybody on it");
+  eq(entrancePages(entranceList(wide, units)).flat().every((c) => c.reduce((t, l) => t + lineMm(l), 0) <= COLUMN_MM), true, "…and so does the entrance list");
+}
 console.log(`seating-sheets self-check passed (${n})`);

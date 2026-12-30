@@ -58,6 +58,15 @@ eq(seatingTotals(guests, index), { people: 27, seated: 19, waiting: 8, orphaned:
   eq(withSeated(doc, null, units) === doc, true, "no list: the drawing as it is, typed numbers and all");
 }
 
+// Several tables with no number are told apart: a guest is sent to one of them.
+{
+  const two = { ...doc, tables: [...doc.tables, T("u1", 6, { unnumbered: true }), T("u2", 7, { unnumbered: true }), T("head2", 0)] } as unknown as DesignDocumentContent;
+  const named = new Map(seatingUnits(two, benches).map((u) => [u.id, u]));
+  eq(["u1", "u2", "gift", "head", "head2", "t1", "r"].map((id) => named.get(id)?.short), ["ללא מספר א", "ללא מספר ב", "ללא מספר", "ראש א", "ראש ב", "1", "R"], "a letter each, and none for a table nobody can sit at");
+  eq([named.get("u2")?.label, named.get("u2")?.mark, named.get("t1")?.mark], ["שולחן ללא מספר ב", "ב", undefined], "…in the line and on the map");
+  eq(seatingUnits({ ...doc, tables: [...doc.tables, T("u1", 6, { unnumbered: true })] } as unknown as DesignDocumentContent, benches).find((u) => u.id === "u1")?.short, "ללא מספר", "one alone needs none");
+}
+
 // The same answer while nothing it says changed.
 {
   const read = countsReader();

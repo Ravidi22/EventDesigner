@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { ClipboardList, Map as MapIcon, Printer, ReceiptText, Share2, Truck, type LucideIcon } from "lucide-react";
+import { Armchair, ClipboardList, Map as MapIcon, Printer, ReceiptText, Share2, Truck, type LucideIcon } from "lucide-react";
 import { PendingSurface } from "@/components/event-surface";
 import { CanvasPendingCard } from "@/components/canvas-pending";
 import { EndPanel, PanelGroupsHeader } from "@/components/end-panel";
@@ -24,6 +24,7 @@ export const VIEWS: { id: View; icon: LucideIcon }[] = [
   { id: "map", icon: MapIcon },
   { id: "packing", icon: ClipboardList },
   { id: "loadin", icon: Truck },
+  { id: "seating", icon: Armchair },
 ];
 
 /** Each document's heading in the end panel. */
@@ -32,6 +33,7 @@ export const HEADS: Record<View, { title: string; sub: string }> = {
   map: { title: "מפת הצבה", sub: "חוברת הפקה לצוות" },
   packing: { title: "רשימת ציוד", sub: "לצוות · כמויות בלבד, בלי מחירים" },
   loadin: { title: "דף הקמה", sub: "לצוות · מסכם את כל השאר" },
+  seating: { title: "הושבה", sub: "לאולם ולכניסה · לפי רשימת האורחים" },
 };
 
 export type Paper = "A4" | "A3";
@@ -52,10 +54,18 @@ export function idleFoot(view: View, info: string) {
 
 const noop = () => {};
 
-/** The documents a screen lists: the load-in sheet is not the meeting's, and the quote is money, so a
- *  role without money (crew) never gets it (EVE-172). The loaded screen filters by the same rule. */
-export function shownViews(meeting: boolean, money: boolean): { id: View; icon: LucideIcon }[] {
-  return VIEWS.filter(({ id }) => (!meeting || id !== "loadin") && (money || id !== "quote"));
+/** The documents a screen lists: the load-in sheet is not the meeting's, nor the seating (a list of names
+ *  is not for a screen a client sits beside), and the quote is money, so a
+ *  role without money (crew) never gets it (EVE-172). `client`: "תצוגת לקוח" is on, and whoever is looking
+ *  need not be the couple whose guests they are. The loaded screen filters by the same rule. */
+export function shownViews(meeting: boolean, money: boolean, client = meeting): { id: View; icon: LucideIcon }[] {
+  return VIEWS.filter(({ id }) => (!meeting || id !== "loadin") && (id !== "seating" || !(meeting || client)) && (money || id !== "quote"));
+}
+
+/** The document on the light table: the one chosen, unless it is the seating and "תצוגת לקוח" is on. It
+ *  comes back when the client view is left. */
+export function viewOnTable(chosen: View, client: boolean, money: boolean): View {
+  return client && chosen === "seating" ? openingView(undefined, money) : chosen;
 }
 
 /** Where a screen opens when nothing was asked for, or what was asked for is not this role's: the

@@ -42,6 +42,7 @@ import { Select } from "@/components/select";
 import { TagToggle } from "@/components/tag-toggle";
 import { TextField } from "@/components/text-field";
 import { TimeField } from "@/components/time-field";
+import { ListedMeals } from "@/components/seating/listed-meals";
 
 // ONE booking form, TWO frames — the way the designer's EventForm is the create dialog and the
 // meeting's first stage (components/event-form.tsx). The hall's used to be a single dialog of eight
@@ -279,7 +280,7 @@ function DetailsFields({ draft, autoFocus }: { draft: BookingDraft; autoFocus?: 
 
 // The package, the choices inside it, the extras, the special meals — and what it comes to.
 function MenuFields({ draft, dishes, packages, frame }: { draft: BookingDraft; dishes: Dish[]; packages: MenuPackage[]; frame: BookingFrame }) {
-  const { event, hosting, host } = draft;
+  const { event, hosting, host, saved } = draft;
   const pkg = packages.find((p) => p.id === hosting.packageId);
   const livePackages = packages.filter((p) => !p.archived || p.id === hosting.packageId);
   // A role without the money (a venue's crew) is handed the menu priceless (fetchMenu, EVE-182): no
@@ -403,6 +404,7 @@ function MenuFields({ draft, dishes, packages, frame }: { draft: BookingDraft; d
           ))}
           <NumberField label="מנות ספקים" value={hosting.vendorMeals} onChange={(n) => host({ vendorMeals: n })} min={0} hideZero />
         </div>
+        {saved && <ListedMeals bookingId={event.id} />}
         <TextField label="פירוט אלרגיות ובקשות" value={hosting.specialNote} onChange={(v) => host({ specialNote: v })} placeholder="2 ללא אגוזים, שולחן 7" />
       </section>
 

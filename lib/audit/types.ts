@@ -33,6 +33,7 @@ export type AuditAction =
   | "ai.event_created"
   | "ai.event_updated"
   | "ai.design_changed"
+  | "ai.seating_changed"
   | "ai.quote_draft_saved"
   | "admin.viewed"
   | "admin.verification_resent"
@@ -72,6 +73,7 @@ export const AUDIT_ACTIONS: readonly AuditAction[] = [
   "ai.event_created",
   "ai.event_updated",
   "ai.design_changed",
+  "ai.seating_changed",
   "ai.quote_draft_saved",
   "admin.viewed",
   "admin.verification_resent",
@@ -120,6 +122,7 @@ export const AUDIT_GROUP: Record<AuditAction, AuditGroup> = {
   "ai.event_created": "ai",
   "ai.event_updated": "ai",
   "ai.design_changed": "ai",
+  "ai.seating_changed": "ai",
   "ai.quote_draft_saved": "ai",
   // Eve's own team acting on the business (EVE-41): written with actorUserId null, the line says who.
   "admin.viewed": "eve",

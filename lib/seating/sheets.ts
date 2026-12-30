@@ -89,6 +89,12 @@ export function seatingSheet(guests: readonly Guest[], groups: readonly GuestGro
   return { blocks, people: people(guests), meals: mealsOf(guests) };
 }
 
+/** The seating sheet with no names on it: a crew sets tables, it greets nobody (DECIDE 2). */
+export function countsSheet(units: readonly SeatingUnit[], seated: ReadonlyMap<string, number>, total: number): SeatingSheet {
+  const at = (u: SeatingUnit) => seated.get(u.id) ?? 0;
+  return { blocks: unitsInOrder(units, seated).map((u) => ({ kind: "unit", id: u.id, short: u.short, label: u.label, seats: u.seats, seated: at(u), meals: {}, parties: [] })), people: total, meals: {} };
+}
+
 export interface EntranceRow {
   id: string;
   name: string;

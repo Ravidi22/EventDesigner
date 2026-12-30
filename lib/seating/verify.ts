@@ -34,6 +34,7 @@ import {
   deleteGroup,
   deleteGuests,
   exportGuestsCsv,
+  fetchHallMeals,
   fetchGuestList,
   fetchSeatedCounts,
   fetchSeating,
@@ -51,6 +52,7 @@ import {
 } from "./actions";
 import { importRows, previewRows, type PreviewRow } from "./import-plan";
 import { parseGuestList } from "./parse";
+import { mealsOf } from "./sheets";
 import { people } from "./types";
 import { seatedByUnit, seatingUnits, unitIndex } from "./units";
 import { canEditSeating } from "./view";
@@ -284,8 +286,10 @@ async function main() {
     actAsUserForScript(hallUser);
     const seen = await fetchSeating(eventId);
     check("the linked hall reads the list and changes nothing", seen.side === "venue" && seen.list.guests.length === 8 && !canEditSeating(seen) && !seen.canManage && (await throws(() => seatGuests(eventId, [lone], null))) && (await throws(() => lockSeating(eventId))));
+    const meals = await fetchHallMeals(booking);
+    check("…and its booking is told the meals: portions by kind, and no name", !!meals && JSON.stringify(meals) === JSON.stringify(mealsOf(seen.list.guests)) && Object.values(meals).every((n) => typeof n === "number"));
     actAsUserForScript(hallBUser);
-    check("another hall does not", await throws(() => fetchSeating(eventId)));
+    check("another hall does not", (await throws(() => fetchSeating(eventId))) && (await fetchHallMeals(booking)) === null);
     actAsUserForScript(designer);
     check("a linked event's count is the hall's", !!errorOf(await applyGuestCount(eventId)));
 
