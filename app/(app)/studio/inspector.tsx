@@ -448,6 +448,9 @@ export type InspectorProps = {
   onSeated: (id: string, seated: number) => void;
   /** The sides of this table nobody sits at; null hands the question back to its catalog row. */
   onBlockedSides: (id: string, sides: number[] | null) => void;
+  /** The event has a guest list (EVE-213): how many of it sit at each unit, by the unit's id. The typed
+   *  occupancy is then read by nobody, so the panel shows this one and offers no field. */
+  listed?: ReadonlyMap<string, number> | null;
   /** The same, for a whole block — one number for the lot, spread back over its tables. */
   onGroupSeated: (groupId: string, seated: number) => void;
   /** How many chairs go round a whole block — spread evenly back over its tables. */
@@ -752,6 +755,7 @@ export function Inspector({
   onSeats,
   onSeated,
   onBlockedSides,
+  listed,
   onGroupSeated,
   onGroupSeats,
   doc,
@@ -1119,7 +1123,7 @@ export function Inspector({
             seats={group.seats}
             seated={group.seated}
             onSeats={(v) => onGroupSeats(group.id, v)}
-            onSeated={(v) => onGroupSeated(group.id, v)}
+            onSeated={listed ? undefined : (v) => onGroupSeated(group.id, v)}
             chair={blockChair}
             chairLabel="סוג הכיסא סביב הבלוק"
             onChair={onChairForSelection}
@@ -2155,6 +2159,7 @@ export function Inspector({
     // kind, lib/studio/panel-groups.ts).
     const kind = area ? "area" : drape ? "rail" : aisle ? "aisle" : bench ? "bench" : rowsAllowed ? "rows" : climb ? "climb" : covered ? "cover" : stretch ? "rug" : p.layer === "ceiling" ? "ceiling" : "item";
     const name = r?.product.name ?? "פריט";
+    const benchSeated = listed ? (listed.get(p.id) ?? 0) : (benchPanel?.spec?.seated ?? 0);
     const title = bench ? (benchPanel?.numbered && benchNumber ? `בנקט ${benchNumber}` : "בנקט") : block ? "שורות כיסאות" : name;
     const icon = area ? AreaIcon : aisle ? Route : bench ? RectangleHorizontal : block ? Rows3 : climb ? (climb.kind === "ramp" ? Accessibility : Footprints) : led ? Zap : bareRod ? Minus : clothKind ? (drape?.type === "sail" ? Sailboat : Waves) : Sparkles;
     // Where a rail runs, in words — or, when what it ran along is gone, that.
@@ -2600,7 +2605,7 @@ export function Inspector({
             "seating",
             Armchair,
             "ישיבה",
-            bench.seats > 0 ? ltr(`${benchPanel.spec?.seated ?? 0}/${bench.seats}`) : "ללא ישיבה",
+            bench.seats > 0 ? ltr(`${benchSeated}/${bench.seats}`) : "ללא ישיבה",
             <>
               <BenchSidesFields
                 idPrefix="bench"
@@ -2619,10 +2624,7 @@ export function Inspector({
                 onSofaHeight={(mm) => onBench(p.id, { sofaHeightMm: mm })}
               />
               {bench.seats > 0 && (
-                <PanelRow label="תפוסה" htmlFor="bench-seated">
-                  <NumberField id="bench-seated" decimals={0} min={0} value={benchPanel.spec?.seated ?? 0} onChange={(v) => onBench(p.id, { seated: v })} className="w-20" />
-                  <span className={"text-xs " + occupancyInk(benchPanel.spec?.seated ?? 0, bench.seats)}>מתוך {bench.seats}</span>
-                </PanelRow>
+                <OccupancyRow id="bench-seated" seated={benchSeated} seats={bench.seats} onSeated={listed ? undefined : (v) => onBench(p.id, { seated: v })} />
               )}
               <Note>
                 הצד האחורי הוא הצד העליון של הבנקט כפי שהונח. כיסאות נספרים ונארזים כמו כיסאות שולחן; ספה נספרת במקומות הישיבה בלבד.
@@ -3002,13 +3004,13 @@ export function Inspector({
         "seating",
         Armchair,
         "ישיבה",
-        seatingSummary(t.seated ?? 0, seats, chairNameOf(t)),
+        seatingSummary(listed ? (listed.get(t.id) ?? 0) : (t.seated ?? 0), seats, chairNameOf(t)),
         <SeatingFields
           idPrefix="table"
           seats={seats}
-          seated={t.seated ?? 0}
+          seated={listed ? (listed.get(t.id) ?? 0) : (t.seated ?? 0)}
           onSeats={(v) => onSeats(t.id, v)}
-          onSeated={(v) => onSeated(t.id, v)}
+          onSeated={listed ? undefined : (v) => onSeated(t.id, v)}
           chair={t.chairVariantId ?? ""}
           chairLabel="סוג הכיסא"
           onChair={onChair ? (variantId) => onChair(t.id, variantId) : undefined}
@@ -3200,6 +3202,25 @@ function TableNumberFields({
   );
 }
 
+/** How many of the places are taken: typed, or read off the event's guest list when it has one. */
+function OccupancyRow({ id, seated, seats, onSeated }: { id: string; seated: number; seats: number; onSeated?: (n: number) => void }) {
+  if (!onSeated)
+    return (
+      <PanelRow label="תפוסה">
+        <span className={"nums text-sm " + occupancyInk(seated, seats)}>
+          {seated} מתוך {seats}
+        </span>
+        <span className="text-xs text-muted">לפי רשימת האורחים</span>
+      </PanelRow>
+    );
+  return (
+    <PanelRow label="תפוסה" htmlFor={id}>
+      <NumberField id={id} decimals={0} min={0} value={seated} onChange={onSeated} className="w-20" />
+      <span className={"text-xs " + occupancyInk(seated, seats)}>מתוך {seats}</span>
+    </PanelRow>
+  );
+}
+
 /** How many sit at a table (or round a block), how many of them are spoken for, and on which chair
  *  — the chair asked only once there are chairs, and over a block that mixes chairs it says so.
  *  `children` is what only a lone table has: which of its sides are laid. One body for both. */
@@ -3220,7 +3241,8 @@ function SeatingFields({
   seats: number;
   seated: number;
   onSeats: (n: number) => void;
-  onSeated: (n: number) => void;
+  /** Absent = the event's guest list says how many. */
+  onSeated?: (n: number) => void;
   /** The chair round it ("" = the studio's default), null when a block's tables differ. */
   chair: string | null;
   chairLabel: string;
@@ -3240,10 +3262,7 @@ function SeatingFields({
       {/* Occupancy only once there are chairs: a field reading 0/0 on a cocktail table nobody sits at
           is a question with no answer. */}
       {seats > 0 && (
-        <PanelRow label="תפוסה" htmlFor={`${idPrefix}-seated`}>
-          <NumberField id={`${idPrefix}-seated`} decimals={0} min={0} value={seated} onChange={onSeated} className="w-20" />
-          <span className={"text-xs " + occupancyInk(seated, seats)}>מתוך {seats}</span>
-        </PanelRow>
+        <OccupancyRow id={`${idPrefix}-seated`} seated={seated} seats={seats} onSeated={onSeated} />
       )}
       {/* Which chair stands round it. Most rooms are one chair — the default — so the plan only names
           a table's chair where it differs; this is where it is made to differ. */}

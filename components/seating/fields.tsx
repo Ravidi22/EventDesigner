@@ -52,4 +52,13 @@ export function Hint({ children, tone = "warn" }: { children: string; tone?: "wa
 }
 
 export const partiesText = (n: number) => (n === 1 ? "רשומה אחת" : `${n} רשומות`);
+/** What there is to sit at: "12 שולחנות", "12 שולחנות · 2 בנקטים". */
+export function unitsText(units: readonly { kind: string }[]): string {
+  const benches = units.filter((u) => u.kind === "bench").length;
+  const tables = units.length - benches;
+  const said = [tables === 0 ? "" : tables === 1 ? "שולחן אחד" : `${tables} שולחנות`, benches === 0 ? "" : benches === 1 ? "בנקט אחד" : `${benches} בנקטים`];
+  return said.filter(Boolean).join(" · ");
+}
 export const guestsText = (n: number) => (n === 1 ? "אורח אחד" : `${n} אורחים`);
+/** "ל־12 אורחים", "לאורח אחד". */
+export const toGuestsText = (n: number) => (n === 1 ? "לאורח אחד" : `ל־${n} אורחים`);

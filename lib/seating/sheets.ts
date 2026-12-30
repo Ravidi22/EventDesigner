@@ -6,7 +6,7 @@
 // PURE. No DOM.
 import { SPECIAL_MEALS, SPECIAL_MEAL_LABEL, type SpecialMeal } from "@/lib/hosting/types";
 import { compareGuests, letterOf, type SortBy } from "./sort";
-import { unitIndex, unitOf, type SeatingUnit } from "./units";
+import { unitIndex, unitOf, type SeatingUnit, unitsInOrder } from "./units";
 import { people, sideName, type Guest, type GuestGroup } from "./types";
 
 /** A meal's mark on paper: a letter in a box, with the legend on the last page. */
@@ -82,10 +82,7 @@ export function seatingSheet(guests: readonly Guest[], groups: readonly GuestGro
     meals: mealsOf(list),
     parties: [...list].sort(order).map((g) => ({ id: g.id, name: g.name, count: g.count, group: g.groupId ? (name.get(g.groupId) ?? null) : null, meal: g.meal })),
   });
-  const rank = (u: SeatingUnit) => (!u.unnumbered ? 0 : u.reserve ? 1 : 2);
-  const blocks = [...units]
-    .sort((a, b) => rank(a) - rank(b) || a.number - b.number)
-    .filter((u) => u.seats > 0 || at.has(u.id))
+  const blocks = unitsInOrder(units, new Map([...at].map(([id, list]) => [id, people(list)])))
     .map((u) => block("unit", u.id, u.short, u.label, u.seats, at.get(u.id) ?? []));
   if (waiting.length) blocks.push(block("waiting", "waiting", "", "ללא שולחן", null, waiting));
   if (orphans.length) blocks.push(block("orphan", "orphan", "", "שולחן שהוסר", null, orphans));

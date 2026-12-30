@@ -38,6 +38,13 @@ export function seatingUnits(doc: DesignDocumentContent, benches: BenchLookup): 
   });
 }
 
+/** In the order every list of tables reads: the numbers, then the reserve, then what has no number. A
+ *  table with no seats and nobody at it (a gift table) is left out. */
+export function unitsInOrder(units: readonly SeatingUnit[], seated: ReadonlyMap<string, number>): SeatingUnit[] {
+  const rank = (u: SeatingUnit) => (!u.unnumbered ? 0 : u.reserve ? 1 : 2);
+  return units.filter((u) => u.seats > 0 || (seated.get(u.id) ?? 0) > 0).sort((a, b) => rank(a) - rank(b) || a.number - b.number);
+}
+
 /** Every id a party may point at → its unit. */
 export function unitIndex(units: readonly SeatingUnit[]): Map<string, SeatingUnit> {
   const out = new Map<string, SeatingUnit>();
@@ -63,6 +70,40 @@ export function seatedByUnit(guests: readonly Pick<Guest, "seatAt" | "count">[],
   return out;
 }
 
+/** Each unit's people, for a drawing asked about again and again (the studio's, on every step of a drag):
+ *  the answer is the SAME object until a table joins, leaves, changes its seats or its number, or
+ *  somebody is seated. */
+export function countsReader(): (doc: DesignDocumentContent, benches: BenchLookup, byRef: Readonly<Record<string, number>>) => { units: SeatingUnit[]; byUnit: Map<string, number> } {
+  let last: { byRef: Readonly<Record<string, number>>; said: string; answer: { units: SeatingUnit[]; byUnit: Map<string, number> } } | null = null;
+  return (doc, benches, byRef) => {
+    const units = seatingUnits(doc, benches);
+    const said = JSON.stringify(units);
+    if (last && last.byRef === byRef && last.said === said) return last.answer;
+    const byUnit = seatedByUnit(Object.entries(byRef).map(([seatAt, count]) => ({ seatAt, count })), unitIndex(units));
+    last = { byRef, said, answer: { units, byUnit } };
+    return last.answer;
+  };
+}
+
+/** The question before units somebody sits at leave the drawing: what goes, as the screen calls it. Half
+ *  a block's tables are "חלק מ": the block stays, but whoever sits at it points at its FIRST table, so
+ *  taking that one out leaves all of them without a table. */
+export function removalQuestion(units: readonly SeatingUnit[], ids: ReadonlySet<string>): string {
+  const going = units.filter((u) => (u.placementId ? ids.has(u.placementId) : u.tableIds.some((id) => ids.has(id))));
+  const benches = going.filter((u) => u.kind === "bench").length;
+  if (going.length !== 1) return benches === 0 ? "להסיר את השולחנות?" : benches === going.length ? "להסיר את הבנקטים?" : "להסיר את השולחנות והבנקטים?";
+  const [u] = going;
+  const part = !u.placementId && u.tableIds.some((id) => !ids.has(id));
+  if (part) return u.unnumbered && !u.reserve ? "להסיר חלק מהשולחן?" : `להסיר חלק מ${u.label}?`;
+  if (u.unnumbered && !u.reserve) return u.kind === "bench" ? "להסיר את הבנקט?" : "להסיר את השולחן?";
+  return `להסיר את ${u.label}?`;
+}
+
+/** What it leaves behind, in one line: the names are not deleted. */
+export function removalNote(people: number): string {
+  return people === 1 ? "יושב שם אורח אחד. השם יחזור לרשימה, בלי שולחן." : `יושבים שם ${people} אורחים. השמות יחזרו לרשימה, בלי שולחן.`;
+}
+
 export interface SeatingTotals {
   people: number;
   seated: number;
@@ -85,6 +126,15 @@ export function seatingTotals(guests: readonly Pick<Guest, "seatAt" | "count">[]
   return t;
 }
 
+/** The list's order: the categories in theirs, whoever has none last, and in each the order they were
+ *  added. The server reads it so and the screen keeps it so after a category was moved: who gets the last
+ *  chairs of a table goes by it, and the two must pick the same people. */
+export function inListOrder<G extends Pick<Guest, "groupId" | "position">>(guests: readonly G[], groups: readonly { id: string }[]): G[] {
+  const rank = new Map(groups.map((g, i) => [g.id, i]));
+  const at = (g: G) => (g.groupId ? (rank.get(g.groupId) ?? groups.length) : groups.length);
+  return [...guests].sort((a, b) => at(a) - at(b) || a.position - b.position);
+}
+
 /** Several parties onto one unit: each in list order while it still fits, the rest left where they are.
  *  ONE party is always let in: thirteen at a table for twelve happens, and the count says so in alert
  *  ink. `seated` is how many sit at the unit already, these parties not among them. */
@@ -104,14 +154,29 @@ export function fitParties<P extends Pick<Guest, "id" | "count">>(parties: reado
 
 // ── the derived count, on the drawing ───────────────────────────────────────────────────────────
 
+const derivedList = new WeakMap<object, readonly unknown[]>();
+const derivedDoc = new WeakMap<DesignDocumentContent, DesignDocumentContent>();
+
+/** `next`, as the array already known when it says the same thing: the source itself when nothing in it
+ *  changed, else the one derived from it last time. The canvas memoises on the arrays, not only on what
+ *  is in them. */
+function same<T>(source: T[], next: T[]): T[] {
+  const equal = (a: readonly unknown[] | undefined) => !!a && a.length === next.length && next.every((x, i) => x === a[i]);
+  if (equal(source)) return source;
+  const hit = derivedList.get(source);
+  if (equal(hit)) return hit as T[];
+  derivedList.set(source, next);
+  return next;
+}
+
 const derivedTable = new WeakMap<DesignTable, { seated: number; table: DesignTable }>();
 const derivedBench = new WeakMap<DesignDocumentContent["placements"][number], { seated: number; placement: DesignDocumentContent["placements"][number] }>();
 
 /** The drawing as every surface that prints `n/seats` should read it for an event with a guest list:
  *  each unit's people in place of the typed `seated` (on a block's first member, the rest 0, so its sum
  *  is the unit's). For DRAWING only, never saved: the typed numbers stay in the document and come back
- *  if the list is deleted (spec §2.4). An untouched table keeps its object from call to call, so a drag
- *  re-draws only what it moved. `null` = no guest list: the document as it is. */
+ *  if the list is deleted (spec §2.4). What nothing changed keeps its object from call to call (the
+ *  table, the list of them, the document), so a drag re-draws only what it moved. `null` = no guest list: the document as it is. */
 export function withSeated<D extends DesignDocumentContent>(doc: D, seated: ReadonlyMap<string, number> | null, units: readonly SeatingUnit[]): D {
   if (!seated) return doc;
   const of = new Map<string, number>();
@@ -119,9 +184,9 @@ export function withSeated<D extends DesignDocumentContent>(doc: D, seated: Read
     if (u.placementId) of.set(u.placementId, seated.get(u.id) ?? 0);
     u.tableIds.forEach((id, i) => of.set(id, i === 0 ? (seated.get(u.id) ?? 0) : 0));
   }
-  return {
-    ...doc,
-    tables: doc.tables.map((t) => {
+  const tables = same(
+    doc.tables,
+    doc.tables.map((t) => {
       const n = of.get(t.id) ?? 0;
       if ((t.seated ?? 0) === n) return t;
       const hit = derivedTable.get(t);
@@ -130,7 +195,10 @@ export function withSeated<D extends DesignDocumentContent>(doc: D, seated: Read
       derivedTable.set(t, { seated: n, table });
       return table;
     }),
-    placements: doc.placements.map((p) => {
+  );
+  const placements = same(
+    doc.placements,
+    doc.placements.map((p) => {
       if (!p.bench) return p;
       const n = of.get(p.id) ?? 0;
       if ((p.bench.seated ?? 0) === n) return p;
@@ -140,5 +208,11 @@ export function withSeated<D extends DesignDocumentContent>(doc: D, seated: Read
       derivedBench.set(p, { seated: n, placement });
       return placement;
     }),
-  };
+  );
+  if (tables === doc.tables && placements === doc.placements) return doc;
+  const hit = derivedDoc.get(doc) as D | undefined;
+  if (hit && hit.tables === tables && hit.placements === placements) return hit;
+  const out = { ...doc, tables, placements };
+  derivedDoc.set(doc, out);
+  return out;
 }

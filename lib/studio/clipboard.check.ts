@@ -270,6 +270,21 @@ assert(nextPasteStep() === 1, "a fresh copy starts the count again");
   assert(!heldClipWasCut(), "…and a plain copy after it does not");
 }
 
+// A CUT table comes back as itself (EVE-213): the guests seated at it point at its id.
+{
+  const bench = { ...free("p-bench", "bench", 0, 0), bench: { number: 9, back: { kind: "chairs", seats: 5 } } } as unknown as Placement;
+  const cutClip = copySelection({ ...doc, placements: [...doc.placements, bench] }, [{ kind: "table", id: "t1" }, { kind: "placement", id: "p-bench" }], isDrape);
+  const into = (...taken: string[]) => pasteInto(cutClip, { dx: 0, dy: 0, firstNumber: 9, newId, taken: new Set(taken) });
+  const back = into("t2");
+  assert(back.tables[0].id === "t1", "a table whose original is gone keeps its id");
+  assert(back.placements.filter((p) => p.tableId === "t1").length === 2, "…with what it wears still on it");
+  assert(back.placements.some((p) => p.id === "p-bench"), "…and so does a banquette");
+  assert(!back.placements.some((p) => p.id === "p-cloth"), "a cloth nobody points at is a new one");
+  const again = into("t1", "p-bench");
+  assert(again.tables[0].id !== "t1" && !again.placements.some((p) => p.id === "p-bench"), "pasted a second time, or with the cut undone, it is a copy");
+  assert(pasteInto(cutClip, { dx: 0, dy: 0, firstNumber: 9, newId }).tables[0].id !== "t1", "a copy never keeps an id");
+}
+
 // A COPY KEEPS EVERYTHING BUT WHAT A PASTE MUST CHANGE (EVE-119, the 2026-12 evaluation: "copying a
 // rotated table gives a copy that is no longer rotated"). Every field of the ORIGINAL in the document
 // — not of the clip, so a copySelection that drops a field fails as surely as a pasteInto that does

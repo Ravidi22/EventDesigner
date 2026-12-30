@@ -24,8 +24,9 @@ export interface Seating {
   totals: ReturnType<typeof seatingTotals>;
   error: string | null;
   clearError: () => void;
-  /** Draw `change`, send `call`. Resolves to its answer, or null when it was refused or failed. */
-  write: <T extends { revision: number }>(change: ((list: SeatingList) => SeatingList) | null, call: () => Promise<T | { error: string }>) => Promise<T | null>;
+  /** Draw `change`, send `call`. Resolves to its answer, or null when it was refused or failed. `settle`
+   *  draws what the answer says was really done, when that may differ from `change`. */
+  write: <T extends { revision: number }>(change: ((list: SeatingList) => SeatingList) | null, call: () => Promise<T | { error: string }>, settle?: (list: SeatingList, answer: T) => SeatingList) => Promise<T | null>;
   reload: () => Promise<void>;
   setGuestTotal: (guests: number) => void;
   /** The person may no longer read this list: the names are gone from the screen. */
@@ -61,7 +62,7 @@ export function useSeating(initial: SeatingView, initialPlan: SeatingPlan | null
   }, [eventId]);
 
   const write = useCallback(
-    <T extends { revision: number }>(change: ((list: SeatingList) => SeatingList) | null, call: () => Promise<T | { error: string }>): Promise<T | null> => {
+    <T extends { revision: number }>(change: ((list: SeatingList) => SeatingList) | null, call: () => Promise<T | { error: string }>, settle?: (list: SeatingList, answer: T) => SeatingList): Promise<T | null> => {
       setError(null);
       if (change) setView((v) => ({ ...v, list: change(v.list) }));
       waiting.current += 1;
@@ -72,6 +73,9 @@ export function useSeating(initial: SeatingView, initialPlan: SeatingPlan | null
           if (answer.revision !== known.current + 1) behind.current = true;
           known.current = answer.revision;
           done = answer;
+          // With another change already drawn over this one, the list is fetched once they are all in.
+          if (settle && waiting.current > 1) behind.current = true;
+          else if (settle) setView((v) => ({ ...v, list: settle(v.list, answer) }));
         } else {
           setError(answer.error);
           behind.current = true;
