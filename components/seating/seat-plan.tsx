@@ -7,7 +7,8 @@
 // the arrows walk the tables in reading order, and Enter or Space presses the one in focus.
 import { memo, useCallback, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { CanvasStage, type SelectionRef } from "@/app/(app)/studio/canvas-stage";
-import { FootprintShape, placementFootprint, tableFootprint } from "@/components/footprint-shape";
+import { blockLabelRoom, FootprintShape, placementFootprint, tableBlock, tableFootprint, tableLabelPoint } from "@/components/footprint-shape";
+import type { CanvasLayerContext } from "@/components/plan-canvas";
 import { primeCatalogToo } from "@/lib/catalog/storage";
 import { MIRROR_TRANSFORM } from "@/lib/design-document/mirror";
 import { eventPlan } from "@/lib/events/plan";
@@ -66,7 +67,10 @@ export const SeatPlan = memo(function SeatPlan({
             const t = tables.get(id);
             return t ? [{ id, at: t.position, turn: t.rotation, mirrored: t.mirrored, footprint: tableFootprint(t) }] : [];
           });
-      return { unit, parts };
+      // The letter that tells this table with no number from the others (units.ts), over its count.
+      const members = unit.mark && !bench ? unit.tableIds.flatMap((id) => tables.get(id) ?? []) : [];
+      const block = members.length > 1 ? tableBlock(members) : null;
+      return { unit, parts, letterAt: block ? blockLabelRoom(block) : members[0] ? tableLabelPoint(members[0]) : null };
     });
   }, [plan.content, units]);
 
@@ -111,11 +115,18 @@ export const SeatPlan = memo(function SeatPlan({
   }, []);
 
   const overlay = useCallback(
-    () => (
+    (ctx: CanvasLayerContext) => (
       <g role="group" aria-label="השולחנות על התוכנית. החיצים עוברים ביניהם" onBlur={leave}>
         {spots.map(({ unit, parts }) => (
           <UnitSpot key={unit.id} unit={unit} parts={parts} people={seated.get(unit.id) ?? 0} over={over} choosing={choosing} stop={unit.id === stop} onUnit={onUnit} onKey={onKey} onFocus={setActive} />
         ))}
+        {spots.map(({ unit, letterAt }) =>
+          letterAt ? (
+            <text key={unit.id} aria-hidden x={letterAt.x} y={letterAt.y - ctx.mm(11)} fontSize={ctx.mm(14)} textAnchor="middle" dominantBaseline="central" fontWeight={600} fill="var(--color-ink)" pointerEvents="none">
+              {unit.mark}
+            </text>
+          ) : null,
+        )}
       </g>
     ),
     [spots, seated, over, choosing, stop, onUnit, onKey, leave],
