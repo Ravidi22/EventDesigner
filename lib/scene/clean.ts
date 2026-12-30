@@ -79,6 +79,8 @@ export function cleanSceneSettings(input: unknown): SceneSettings | { error: str
   }
   const out: SceneSettings = { mood, viewpoints, tour };
   if (input.tableware === false) out.tableware = false;
+  if (input.darkHall === true) out.darkHall = true;
+  if (input.upLights === true) out.upLights = true;
   const exportSetup = cleanExportSetup(input.exportSetup);
   if (exportSetup) out.exportSetup = exportSetup;
   return out;

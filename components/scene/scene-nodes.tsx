@@ -50,7 +50,7 @@ import type { PartKey } from "@/lib/catalog/part-registry";
 import { type DrawnBody, SET_MIRROR, instanceMatrixIn, instanceQuaternion, mergeBodies } from "./drawn-bodies";
 import { GeometryCache, outlineGeometry } from "./scene-geometry";
 import { MaterialCache, refsOf } from "./scene-materials";
-import { BOUNCE_BY_MOOD, CONTACT_BY_MOOD, GLOW_BY_MOOD, LIT_BY_MOOD, OUTLINE_PX, splitMirrored } from "./scene-rules";
+import { BOUNCE_BY_MOOD, CONTACT_BY_MOOD, GLOW_BY_MOOD, LIT_BY_MOOD, OUTLINE_PX, WASH_BY_MOOD, splitMirrored } from "./scene-rules";
 import { HALO_BY_MOOD, castsShadow, floorRank, hasFarBox, lodMatters, lodVisibility, renderOrderOf, surfaceDetailOf } from "./scene-rules";
 import { DealtMesh, FormDealer, hasForms, judgedHeight, stretchOf, trianglesOf } from "./scene-forms";
 import { useCameraSettle } from "./scene-settle";
@@ -590,7 +590,9 @@ export function SceneNodes({
     const contact = caches.material.setContact(CONTACT_BY_MOOD[mood]);
     // …and so are petals hung overhead as bright.
     const bounce = caches.material.setBounce(BOUNCE_BY_MOOD[mood]);
-    if (glow || lit || contact || bounce) invalidate();
+    // …and the up-lights on the curtains as strong.
+    const wash = caches.material.setWash(WASH_BY_MOOD[mood]);
+    if (glow || lit || contact || bounce || wash) invalidate();
   }, [mood, bodies, caches, invalidate]);
 
   // The bodies register in their own layout effects, which run before this one: a new scene is

@@ -6,7 +6,7 @@
 import { AddEquation, BackSide, CustomBlending, DoubleSide, FrontSide, Matrix4, OneFactor, OneMinusSrcAlphaFactor, ShaderChunk, ShaderLib, SRGBColorSpace, Texture, Vector3, ZeroFactor, type DataTexture, type Material } from "three";
 import { GeometryCache, bodyGeometry, geometrySignature, partGeometry, proxyGeometry } from "@/components/scene/scene-geometry";
 import { previewScene } from "@/components/scene/preview-scene";
-import { bleedClear, MaterialCache, refsOf, SHADOW_SHARE_ANCHOR, SURFACE_LONG_SIDE, tint, wearPhoto, withLitFalloff, withShadowShare, type PictureLoader } from "@/components/scene/scene-materials";
+import { bleedClear, MaterialCache, refsOf, SHADOW_SHARE_ANCHOR, SURFACE_LONG_SIDE, tint, wearPhoto, withLitFalloff, withShadowShare, withWash, type PictureLoader } from "@/components/scene/scene-materials";
 import { GLASS_KINDS, glassCloud, INSIDE_GLASS_ORDER, isPhysicalGlass } from "@/components/scene/glass-materials";
 import { GLASS_KIND_NAMES } from "@/lib/scene/types";
 import { bulbKindOf } from "@/lib/catalog/types";
@@ -406,6 +406,14 @@ assert(glass.transparent && near(glass.opacity, 0.35) && glass.depthWrite === fa
   // The lit falloff's anchor must be in three's physical shader, or every lit shade goes flat.
   const litPatched = withLitFalloff(ShaderLib.physical.fragmentShader);
   assert(litPatched !== null && litPatched.includes("totalEmissiveRadiance *= mix("), "lit: three's physical shader still has the emissive-map anchor");
+  // …and so must the up-lights' two, or every curtain loses its light.
+  const washPatched = withWash({ vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader });
+  assert(!!washPatched && washPatched.fragmentShader.includes("washPool") && washPatched.vertexShader.includes("vWashAt ="), "up-lights: three's physical shader still has both anchors");
+  const washCache = new MaterialCache();
+  const cloth = (atMm: number) => washCache.get({ colour: "#4e372c", kind: "fabric", wash: { kind: "line", x: 1, y: 0, atMm, everyMm: 2800 } }, false);
+  assert(cloth(0) !== cloth(900) && cloth(0).customProgramCacheKey() === cloth(900).customProgramCacheKey(), "up-lights: lamps elsewhere are another material and the same program");
+  assert(cloth(0).emissiveIntensity === 0 && washCache.setWash(1) && cloth(0).emissiveIntensity === 1 && !washCache.setWash(1), "up-lights: off in the studio, and the mood's strength is a uniform");
+  washCache.dispose();
   // The cache starts at the studio's level (the dialog's default mood): no hand-copied literal to drift.
   const fresh = new MaterialCache(undefined, 4, true);
   fresh.get({ colour: "#e8c49a", kind: "lit" }, false);

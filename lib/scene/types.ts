@@ -132,6 +132,11 @@ export const GLASS_KIND_NAMES: readonly GlassKind[] = ["clear-wall", "clear-soli
 
 export type { BulbKind };
 
+/** Where the up-lights stand under a cloth (./wash.ts), plan mm. `line`: a lamp every `everyMm` along the
+ *  unit direction (x, y), one of them at `atMm` along it. `even`: no lamp of its own — a bend, a ring, the
+ *  cloth in the air, which takes what the walls send up. */
+export type ClothWash = { kind: "line"; x: number; y: number; atMm: number; everyMm: number } | { kind: "even"; share: number };
+
 export interface MaterialRef {
   colour: string;
   kind: MaterialKind;
@@ -159,6 +164,9 @@ export interface MaterialRef {
   /** Petals hung overhead (`petal`, `florets`), seen from below against the light: they pass some of it on,
    *  as much as the MOOD says (BOUNCE_BY_MOOD), so white ones are white and not the grey of their shade. */
   hung?: true;
+  /** Cloth lit by the hall's up-lights (SceneSettings.upLights): the viewer adds the light to the cloth's own
+   *  colour, as much as the MOOD says (WASH_BY_MOOD) — no light in the room, so a phone has it too. */
+  wash?: ClothWash;
   /** 0–1; absent = opaque. Glass and halos use it. */
   opacity?: number;
   /** Seen from both faces — a lamp shade, a pendant's shade open underneath: its inside shows. */
@@ -595,10 +603,19 @@ export interface SceneSettings {
   /** A place setting at every seat (./tableware.ts) — an illustration, never counted or quoted.
    *  Absent = on. */
   tableware?: boolean;
+  /** The hall's walls and ceiling are dark (an event hall draped in the dark). Absent = the light plaster. */
+  darkHall?: true;
+  /** Up-lights along the foot of every curtain, in the evening and at night (./wash.ts). A picture of the
+   *  room: never counted, packed or quoted. Absent = none. */
+  upLights?: true;
   /** The designer's last 3D-export choices (./export-setup.ts). The designer's alone: `forClient`
    *  (./clean.ts) strips it from everything a client or a share link reads. */
   exportSetup?: ExportSetup;
 }
+
+/** The settings the BUILDER reads (the mood and the camera work are the viewer's): what a screen that
+ *  rebuilds only when one of them changes hands `buildScene`. */
+export const builtSettings = (s: Pick<SceneSettings, "tableware" | "darkHall" | "upLights">): SceneSettings => ({ ...DEFAULT_SETTINGS, tableware: s.tableware, darkHall: s.darkHall, upLights: s.upLights });
 
 export const DEFAULT_SETTINGS: SceneSettings = { mood: "evening", viewpoints: [], tour: null };
 /** The author camera's and every generated viewpoint's vertical field of view. 45° since 2026-12-10
