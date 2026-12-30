@@ -11,7 +11,7 @@ import { resolve } from "@/lib/studio/catalog-resolver";
 import { isRailed } from "@/lib/studio/rail";
 import { anchorOffset, blockTarget, centreOver, hangTarget, targetUnder, type HangTarget } from "@/lib/studio/hang";
 import { footprintPolygons, insidePolys } from "@/lib/studio/proximity";
-import { featureFootprint, type VenueStructure } from "@/lib/venues/structure";
+import { featureFootprint, isGroundFeature, type VenueStructure } from "@/lib/venues/structure";
 import { placementFootprint, tableBlock, tableFootprint } from "@/components/footprint-shape";
 import { fromLocalFrame } from "@/lib/studio/geometry";
 
@@ -46,7 +46,7 @@ export function hangTargetsOf(doc: DesignDocumentContent, structure: VenueStruct
     out.push(hangTarget(`placement:${p.id}`, placementFootprint(p), p.position, p.rotation ?? 0, !!p.mirrored, p.stage ? 1 : p.scale || 1));
   }
   for (const f of structure.features) {
-    if (f.kind === "surface" || f.kind === "curtain") continue; // the ground is not furniture; a curtain is the wall
+    if (isGroundFeature(f) || f.kind === "curtain") continue; // the ground is not furniture; a curtain is the wall
     if (f.kind === "led") continue; // …and a strip of light is the wall's (or the edge's) too
     if (f.kind === "item" && f.item?.layer === "ceiling") continue; // a venue's own chandelier hangs; nothing hangs over it
     out.push(hangTarget(`feature:${f.id}`, featureFootprint(f), { x: f.x, y: f.y }, f.rotationDeg ?? 0));

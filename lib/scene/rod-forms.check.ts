@@ -735,10 +735,12 @@ assert(notArms(beaded) === notArms(plain) && notArms(leafy) === notArms(plain), 
   assert(rising.a.z === 100 && rising.b.z === 300, "…an arm that rises still starts at its foot (only a part read from the top is turned round)");
 
   // The parametric back legs: one piece with the post until now, split where they enter the seat.
+  // A skirt keeps a style on its own recipe: plain, it is its measured model, whose rear legs are its own.
+  const RECIPE = { skirt: "straight" } as const;
   const SEAT_BOTTOM = 410; // seatHeight(900) 450 − the 40 mm seat
-  for (const style of ["chiavari", "crossback", "folding", "ring", "loops", "scroll", "pad", "napoleon", "lattice", "wishbone"] as const) {
-    const parts = chairParts(style, 450, 480, 900, chairLookOf("#c9a24a", "metal")).parts;
-    const legTop = style === "folding" ? 450 - 24 : SEAT_BOTTOM;
+  for (const style of ["chiavari", "crossback", "ring", "loops", "scroll", "pad", "napoleon", "lattice", "wishbone"] as const) {
+    const parts = chairParts(style, 450, 480, 900, chairLookOf("#c9a24a", "metal", undefined, RECIPE)).parts;
+    const legTop = SEAT_BOTTOM;
     const legs = rodRuns(parts).filter((r) => r.piece === "legs");
     const want = style === "wishbone" ? 6 : 4;
     assert(legs.length === want && legs.every((r) => Math.abs(r.a.z - legTop) < 1e-9 && Math.abs(r.b.z) < 1e-9), `${style}: ${want} legs, each a run from the seat's underside (${legTop}) to the floor`);
@@ -753,7 +755,7 @@ assert(notArms(beaded) === notArms(plain) && notArms(leafy) === notArms(plain), 
     // A row whose legs finish is not its frame's (PR #73 review): the split back leg is a LEG below the
     // seat — in the legs' finish, as the front legs are — and the post above stays the frame's. Before
     // 7b the whole post was the frame's; this pins the change on purpose.
-    const base = chairLookOf("#c9a24a", "metal");
+    const base = chairLookOf("#c9a24a", "metal", undefined, RECIPE);
     const legsM: MaterialRef = { ...base.frame, colour: "#2b6cb0" };
     const two = chairParts(style, 450, 480, 900, { ...base, legs: legsM, key: `${base.key}|legs` }).parts;
     const tone = (m: MaterialRef | undefined) => m?.colour;

@@ -1,4 +1,6 @@
 import { candleSpecOf } from "@/lib/catalog/candles";
+import { ClearAreaMark } from "@/components/clear-area-mark";
+import { clearReasonOf } from "@/lib/venues/clear-area";
 import { fireSpecOf } from "@/lib/catalog/fire";
 import { VenueItemGlyph, itemHasPicture } from "@/components/venue-item";
 import { BackToStudio } from "./back-to-studio";
@@ -20,7 +22,7 @@ import {
   wallSegmentD,
 } from "@/lib/studio/geometry";
 import type { EventPlan } from "@/lib/events/plan";
-import { featureFootprint, isDoor, isWindow, nodeMap, plantSpecies, surfaceMaterial, wallPoints, type StructureFeature } from "@/lib/venues/structure";
+import { featureFootprint, groundFirst, isDoor, isGroundFeature, isWindow, nodeMap, plantSpecies, surfaceMaterial, wallPoints, type StructureFeature } from "@/lib/venues/structure";
 import { WindowGlazing } from "@/components/window-glazing";
 import { DoorSymbol } from "@/components/door-symbol";
 import { doorLookOf, isGlazedLeaf } from "@/lib/venues/door-look";
@@ -947,7 +949,10 @@ export function PlacementMap({
           {/* Venue features in their own colours, as the quote and the studio draw them — the crew
               sheets too: a lawn, a palm and a pool read faster in colour than as labelled outlines.
               Flattened to one pale tone each in the B&W booklet (`mono`). */}
-          {groundFirst(structure.features).map((f) => <ColourFeature key={f.id} f={f} den={den} mono={mono} pieces={f.kind === "curtain" ? curtainPieces(structure, f, over) : f.kind === "led" ? ledPieces(structure, f) : undefined} gaps={f.kind === "curtain" ? curtainGaps(structure, f) : undefined} />)}
+          {/* An area kept clear of tables is the crew's to know, never the client's quote. */}
+          {groundFirst(colour ? structure.features.filter((f) => f.kind !== "clear") : structure.features).map((f) => <ColourFeature key={f.id} f={f} den={den} mono={mono} pieces={f.kind === "curtain" ? curtainPieces(structure, f, over) : f.kind === "led" ? ledPieces(structure, f) : undefined} gaps={f.kind === "curtain" ? curtainGaps(structure, f) : undefined} />)}
+
+          {!colour && doc.clearAreas?.map((c) => <ClearAreaMark key={c.id} outline={c.outline} reason={c.reason} id={`p-${c.id}`} labelPx={2.6 * den} ink={INK_SOFT} print />)}
 
           {/* THE FLOOR, back to front (stackOrder). Tables: "full" is the studio's own shape and style;
               "ghost" flattens every table to the same faint dot pattern, numbered only where the
@@ -1817,11 +1822,6 @@ export function TableGlyph({
   );
 }
 
-/** The ground first, so a lawn laid after the palms never buries them (venue-plan.tsx's rule). */
-function groundFirst(features: StructureFeature[]): StructureFeature[] {
-  return [...features.filter((f) => f.kind === "surface"), ...features.filter((f) => f.kind !== "surface")];
-}
-
 /** A venue feature as the studio draws it (venue-plan.tsx, FeatureNode): a plant is its picture, a
  *  surface its material, anything else its outline in its own style with its name. Every sheet —
  *  crew and quote — draws the venue this way.
@@ -1869,6 +1869,8 @@ function ColourFeature({ f, den, mono = false, pieces, gaps }: { f: StructureFea
                   />
                 )}
               </>
+            ) : f.kind === "clear" ? (
+              <ClearAreaMark footprint={fp} reason={clearReasonOf(f)} id={`m-${f.id}`} labelPx={2.6 * den} turnDeg={f.rotationDeg} ink={INK_SOFT} print />
             ) : f.kind === "surface" ? (
               <FootprintShape footprint={fp} fill={MONO.ground} stroke={MUTED} strokeWidth={LINE_WEIGHTS.annotation} vectorEffect="non-scaling-stroke" />
             ) : isClimb(f.kind) ? (
@@ -1927,7 +1929,7 @@ function ColourFeature({ f, den, mono = false, pieces, gaps }: { f: StructureFea
             )}
           </g>
         </g>
-        {f.kind !== "plant" && f.kind !== "surface" && f.kind !== "seating" && f.kind !== "column" && f.kind !== "fountain" && f.kind !== "curtain" && f.kind !== "pergola" && !(f.kind === "item" && itemHasPicture(f)) && !isClimb(f.kind) && f.label && (
+        {f.kind !== "plant" && !isGroundFeature(f) && f.kind !== "seating" && f.kind !== "column" && f.kind !== "fountain" && f.kind !== "curtain" && f.kind !== "pergola" && !(f.kind === "item" && itemHasPicture(f)) && !isClimb(f.kind) && f.label && (
           <text x={f.x} y={f.y} textAnchor="middle" dominantBaseline="central" fontSize={2.6 * den} fontFamily="Assistant, sans-serif" fill={INK_SOFT} stroke="#ffffff" strokeWidth={0.5 * den} strokeLinejoin="round" paintOrder="stroke">
             {f.label}
           </text>
@@ -1951,6 +1953,8 @@ function ColourFeature({ f, den, mono = false, pieces, gaps }: { f: StructureFea
           {rim ? (
             // The band in its own material, the water (or the surface's own) inside — as the screen.
             <RimFill f={f} seed={`q-${f.id}`} />
+          ) : f.kind === "clear" ? (
+            <ClearAreaMark footprint={featureFootprint(f)} reason={clearReasonOf(f)} id={`q-${f.id}`} labelPx={2.6 * den} turnDeg={f.rotationDeg} ink={INK_SOFT} print />
           ) : f.kind === "surface" || f.kind === "pool" ? (
             // The pool is water (the same texture the screen draws it in); the booklet's mono look
             // above hatches it instead, as its key says.
@@ -2007,7 +2011,7 @@ function ColourFeature({ f, den, mono = false, pieces, gaps }: { f: StructureFea
         </g>
       </g>
       {/* Upright, outside the turn — a name drawn at the feature's angle reads as a mark. */}
-      {f.kind !== "plant" && f.kind !== "surface" && f.kind !== "seating" && f.kind !== "column" && f.kind !== "fountain" && f.kind !== "curtain" && f.kind !== "pergola" && !(f.kind === "item" && itemHasPicture(f)) && !isClimb(f.kind) && f.label && (
+      {f.kind !== "plant" && !isGroundFeature(f) && f.kind !== "seating" && f.kind !== "column" && f.kind !== "fountain" && f.kind !== "curtain" && f.kind !== "pergola" && !(f.kind === "item" && itemHasPicture(f)) && !isClimb(f.kind) && f.label && (
         <text x={f.x} y={f.y} textAnchor="middle" dominantBaseline="central" fontSize={2.6 * den} fontFamily="Assistant, sans-serif" fill={INK_SOFT}>
           {f.label}
         </text>

@@ -11,7 +11,8 @@
 // to, the item's `at` in the room (or a table's frame, composed by the caller) — the SVG nesting,
 // in data.
 import { applyTransform, compose } from "./frame";
-import { contactRequest, footprintBox } from "./contact";
+import { withCutBeads } from "./gems";
+import { contactRequest, footprintBox, type ContactOn } from "./contact";
 import type { Footprint } from "@/lib/studio/footprint";
 import { type BodyNode, type EmitterNode, type LabelNode, type MaterialRef, type NodeTag, type Part, type SceneNode, type Transform, type Vec3 } from "./types";
 
@@ -118,16 +119,16 @@ export class SceneCollector {
 
   /** A contact shadow (./contact.ts) under a footprint `widthMm` × `depthMm` centred on `at`'s
    *  origin, on the floor `at` stands on — merged with every contact of its size in the room. */
-  contact(widthMm: number, depthMm: number, at: Transform, centre?: { x: number; y: number }): void {
-    const req = contactRequest(widthMm, depthMm, centre && (centre.x || centre.y) ? { at: { x: centre.x, y: centre.y, z: 0 }, rotationDeg: 0 } : undefined);
+  contact(widthMm: number, depthMm: number, at: Transform, centre?: { x: number; y: number }, on: ContactOn = Math.abs(at.at.z) < 1 ? "floor" : "platform", minMm?: number): void {
+    const req = contactRequest(widthMm, depthMm, centre && (centre.x || centre.y) ? { at: { x: centre.x, y: centre.y, z: 0 }, rotationDeg: 0 } : undefined, on, minMm);
     if (req) this.instance(req, at);
   }
 
   /** A contact under a footprint, at the thing's own transform `at` (`share` of its box — ./contact.ts
    *  footprintBox). */
-  contactUnder(footprint: Footprint, at: Transform, share = 1): void {
+  contactUnder(footprint: Footprint, at: Transform, share = 1, minMm?: number): void {
     const box = footprintBox(footprint, share);
-    this.contact(box.w, box.d, at, box.centre);
+    this.contact(box.w, box.d, at, box.centre, undefined, minMm);
   }
 
   emit(e: EmitterRequest, outer?: Transform): void {
@@ -141,7 +142,9 @@ export class SceneCollector {
 
   /** Place a whole `ItemBuild` at `at`: its own parts as one body there, its instanced parts
    *  merged by key, its emitters carried into the room. */
-  item(id: string, tag: NodeTag, build: ItemBuild, at: Transform, extra?: Partial<Pick<BodyNode, "lod" | "castShadow">>): void {
+  item(id: string, tag: NodeTag, built: ItemBuild, at: Transform, extra?: Partial<Pick<BodyNode, "lod" | "castShadow">>): void {
+    // Its crystal beads as cut stones (./gems.ts), once every pass that moves a part is done.
+    const build = withCutBeads(built);
     this.body(id, tag, build.material, build.parts, [at], extra);
     for (const req of build.instanced) this.instance(req, at);
     for (const e of build.emitters) this.emit(e, at);

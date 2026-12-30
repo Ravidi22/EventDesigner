@@ -193,6 +193,13 @@ assert(AREA_BUDGET.nearMm === 5500 && AREA_BUDGET_PHONE.nearMm * MODEST.lodScale
   const mops = forty.instanced.filter((r) => /:hydrangea:/.test(r.key));
   assert(mops.length > 0 && mops.every((r) => r.material.kind === (r.key.startsWith("area-far") || r.key.startsWith("area-edge-far") ? "blooms" : "florets") && r.parts.every((p) => p.shape === "bloom" && (p.form === "mop" || p.form === "mop-far"))), `every mophead is its florets, near and far, never a model (${mops.length})`);
   assert(of(forty, "edge:").length > 0 && of(forty, "edge:").length === of(forty, "edge-far").length, `${of(forty, "edge:").length} more flowers fill the slope, each with its far one`);
+  // The side of a bed is a wall at its rim: beside three areas sharing the budget it was a dark band with a flower here and there.
+  const third = areaBuild(areaOf(40), floor, { type: "flowers" }, { ...AREA_BUDGET, instances: Math.floor(AREA_BUDGET.instances / 3) });
+  const foot = of(third, "edge:").filter((r) => r.at.at.z < H * 0.4).length;
+  const rim = third.instanced.filter((r) => r.key.endsWith(":rim"));
+  assert(foot > 100 && rim.length > 100 && rim.every((r) => r.parts.filter((p) => p.shape === "bloom").length === 4), `a bed's side has flowers down to its foot, on a third of the budget too: ${foot} low ones and four on each of ${rim.length} clumps`);
+  const dips = rim.flatMap((r) => r.parts.flatMap((p) => (p.shape === "bloom" ? [r.at.at.z + p.at.z - p.r * 0.9] : [])));
+  assert(Math.min(...dips) >= 12, `…none of them down in the bed's contact shadow (the lowest ${Math.round(Math.min(...dips))} mm up)`);
   const second = hundred.instanced.filter((r) => r.key.endsWith(":low"));
   assert(second.length > 0 && second.every((r) => r.parts.filter((p) => p.shape === "bloom").length <= 12), `100 m²: ${second.length} clumps carry a second layer`);
   const casting = second.map((r) => r.parts.filter((p) => castsShadow(("material" in p && p.material) || r.material)).map((p) => p.shape).join());

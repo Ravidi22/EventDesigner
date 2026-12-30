@@ -318,16 +318,25 @@ function plateSection(role: PlateRole, rim: PlateRim): [number, number][] {
     ];
   // The well's edge: a wide rim is a narrow well.
   const w = rim === "wide" ? 0.5 : 0.62;
+  // A foot ring, a flange that rises in one soft curve and a lip of its own thickness; the well dips from it.
   return [
-    [0, 0],
-    [w - 0.07, 0],
-    [w - 0.02, 0.12],
-    [0.95, 0.8],
-    [1, 1],
-    [0.97, 1],
-    [w + 0.12, 0.72],
-    [w + 0.02, 0.3],
-    [0, 0.3],
+    [0, 0.06],
+    [w - 0.12, 0.06],
+    [w - 0.1, 0],
+    [w - 0.06, 0],
+    [w - 0.04, 0.12],
+    [w + 0.08, 0.36],
+    [0.86, 0.68],
+    [0.97, 0.84],
+    [1, 0.92],
+    [0.99, 1],
+    [0.96, 0.99],
+    [0.86, 0.86],
+    [w + 0.13, 0.66],
+    [w + 0.06, 0.52],
+    [w + 0.01, 0.36],
+    [w - 0.05, 0.3],
+    [0, 0.28],
   ];
 }
 
@@ -454,7 +463,7 @@ type UV = [number, number];
 
 /** The handle's right side, from the neck (`v0`, its half width `u0`) down to its end at the axis.
  *  `k` = the handle's reference half width as a share of W (a spoon's bowl is wider than its handle). */
-function handle(line: CutleryLine, v0: number, u0: number, k: number): UV[] {
+export function cutleryHandle(line: CutleryLine, v0: number, u0: number, k: number): UV[] {
   if (line === "modern") {
     const u = 0.17 * k;
     return [
@@ -541,7 +550,7 @@ function spoonBowl(len: number): UV[] {
  *  the plate's right), the spine curving to the tip on +x. */
 function knife(line: CutleryLine, butter: boolean, k: number): UV[] {
   const bladeEnd = butter ? -0.08 : 0.0;
-  const hand = handle(line, bladeEnd + 0.03, 0.2 * k, k);
+  const hand = cutleryHandle(line, bladeEnd + 0.03, 0.2 * k, k);
   const right: UV[] = butter
     ? [
         [0.0, -0.5],
@@ -586,13 +595,13 @@ export function cutleryOutline(piece: CutleryPiece, line: CutleryLine, W: number
     case "fork":
     case "dessert-fork": {
       const head = forkHead(piece === "fork" ? 4 : 3, 0.2);
-      uv = mirrored([...head, ...handle(line, -0.05, 0.12 * k, k)]);
+      uv = mirrored([...head, ...cutleryHandle(line, -0.05, 0.12 * k, k)]);
       break;
     }
     case "spoon":
     case "dessert-spoon": {
       const bowl = piece === "spoon" ? 0.34 : 0.3;
-      uv = mirrored([...spoonBowl(bowl), ...handle(line, -0.5 + bowl + 0.04, 0.1 * k, k)]);
+      uv = mirrored([...spoonBowl(bowl), ...cutleryHandle(line, -0.5 + bowl + 0.04, 0.1 * k, k)]);
       break;
     }
     case "knife":

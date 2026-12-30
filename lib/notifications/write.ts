@@ -34,8 +34,9 @@ export interface NotificationDraft {
 /** One row per recipient, and the email where the kind has one. Never throws.
  *
  *  `awaitMail`: a script (the late-payments sweep) has no response to send the mail after, and would
- *  exit before a detached send finished — it waits for the sends instead. */
-export async function notify(recipients: readonly string[], draft: NotificationDraft, opts: { awaitMail?: boolean } = {}): Promise<boolean> {
+ *  exit before a detached send finished — it waits for the sends instead.
+ *  `mailOnly`: of the recipients, the ones who may be mailed (a chat is one mail, not one a line). */
+export async function notify(recipients: readonly string[], draft: NotificationDraft, opts: { awaitMail?: boolean; mailOnly?: readonly string[] } = {}): Promise<boolean> {
   const ids = [...new Set(recipients)];
   if (ids.length === 0) return false;
   // An operator's read-only view (EVE-41, D5): nobody is told anything. The insert would be refused by
@@ -50,7 +51,7 @@ export async function notify(recipients: readonly string[], draft: NotificationD
     return false;
   }
   try {
-    const sends = await mailsFor(ids, draft);
+    const sends = await mailsFor(opts.mailOnly ? ids.filter((id) => opts.mailOnly!.includes(id)) : ids, draft);
     if (opts.awaitMail) await Promise.all(sends.map((send) => send()));
     else for (const send of sends) sendLater(send);
   } catch (err) {
@@ -71,7 +72,7 @@ async function mailsFor(ids: string[], draft: NotificationDraft): Promise<(() =>
     const toClient = r.kind === "client";
     const message = notificationEmail({ kind: draft.kind, payload: draft.payload, url, toClient });
     // A client's mail comes from the studio by name, as their invitation did; the rest is Eve's.
-    const fromName = toClient ? draft.payload.actorName || "Eve" : "Eve";
+    const fromName = toClient ? draft.payload.studioName || draft.payload.actorName || "Eve" : "Eve";
     return () => sendEmail({ to: r.email, ...message, fromName });
   });
 }

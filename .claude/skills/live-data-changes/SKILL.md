@@ -40,6 +40,7 @@ A request that names אמרה ("on אמרה — add …") means BOTH the feature
 - Develop: `npm run db:migrate` (Neon *direct* host; through the pooler it hangs silently).
 - Production: **Ravid runs `npm run db:migrate:prod`** (`scripts/db-migrate.ts`, which lists what is pending and asks for "prod"; `-- --status` lists only). Your job is to say which migrations are pending and that they must land BEFORE the code that reads them. If a migration lives only on an unmerged branch, it must be run from that branch's checkout.
 - `npm run catalog:standard -- --db PROD_DATABASE_URL --dry-run` is allowed as a read. Installing rows into a customer's catalog is a write to their account — ask Ravid.
+- Suppliers on production: Ravid runs `npm run suppliers:prod -- <names|all>` (`-- … --status` only lists). It opens no supplier login, checks where the photos go, and asks for "prod". Undo per supplier: `delete-organization.ts`; it also drops the supplier's row from each studio's list, and copies already in a studio's catalog stay.
 - The whole release, migration order and checks included: `docs/release.md`.
 
 ## Red flags — stop

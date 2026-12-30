@@ -7,6 +7,7 @@ paths:
   - "**/setting-pieces*"
   - "**/setting-categories*"
   - "lib/scene/tableware*"
+  - "lib/scene/table-pieces*"
   - "**/piece-look*"
   - "**/piece-form*"
   - "**/set-editor*"
@@ -25,6 +26,7 @@ What stands in front of each chair: plates, glasses, cutlery, napkin, ring, menu
   - Cleaned where it leaves the catalog or arrives from a browser: `cleanSetting` (lib/design-document/setting-clean.ts: ≤40 pieces, ids once, ±1.5 m, three folds) — `withCleanSetting` in `writeProduct`, and a table a client's proposal ADDS (`mergeChanges`; `sanitize` refuses one whose pieces the drawing does not use).
 - **On the sketch the pieces are PLACED (1a): a drag at any seat moves it at every seat, one undo entry.** Drawn only in the עיצוב שולחן plane at near zoom (`lod-near`), OUTSIDE the table's dimmed `<g>`; a picked piece is screen state beside a table selection (`settingPick`), not a selection kind. Arrows step 1/10 of a table's step. Presets pick rows by `presetRow` (plates by size, cutlery by `symbolStyle`, glasses by name); the charger's near rim 15 mm from the edge (`EDGE_MM`). A preset worn as laid is NAMED by it, derived (`settingName`), never marked on the copy. Plates, glasses and cutlery start "של האולם" (`venueByDefault`).
 - **In 3D the pieces are their rows (`lib/scene/setting-pieces.ts`, `check:scene-setting-pieces`, wired in tables.ts, `check:tables`).** One instanced geometry per row-shade-fold, in the settings' cells, near LOD, `castShadow: false`, stacked by `on`. A ring with its own setting draws it WHATEVER `SceneSettings.tableware` says and never the illustration; the illustration's gap is 15 mm too. `place-settings` rows have no 3D chip.
+- **A piece is a SOLID, read by the light along it (2026-12-30; `lib/scene/table-pieces.ts`).** The illustration lays the same pieces. Closed skins (Part `sheet` + `closed`), widths from the sketch's outline. A ring goes ROUND the napkin folded through it. Glass is a crystal vessel marked `thin`; a plate's shadow a `contact` marked `laid`. `NodeTag.loose` = nothing is laid on it. Beads are one skin a row, never a sphere each. Budgets: `check:scene-forms`.
 - **Counted by SEATS, never by drawn places (DECIDE 10; `lib/design-document/setting-count.ts`, catalog- and geometry-free).** Packing: seats × each studio piece + its spare (`settingSpare`, "+N רזרבה", 5% rounded up per ring); the venue's pieces never packed, ordered or quoted. Procurement buys pieces + spares (`settingRows`). A composite's tables pack theirs among its parts.
 - **The quote: ONE line per distinct setting, section "כלי שולחן" before the chairs.** The set's package price when worn unchanged, else the sum of its studio pieces; a venue-only setting makes no line; `studio_settings.quote_place_settings` (0039) off = no line at all.
 - **The crew gets a card per distinct setting (`place-setting-card.tsx`, `settingKinds`).** One place at 1:5 (the scale ladder's only 1:5 drawing), numbered, ours vs "מהאולם — לא נארז" (dashed), the tables with their seats. The room-scale plan draws no settings.

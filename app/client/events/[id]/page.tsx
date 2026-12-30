@@ -38,7 +38,7 @@ export default async function ClientEventPage({ params, searchParams }: { params
   const studio = event.studio;
 
   return (
-    <div dir="rtl" className="page-ground flex min-h-dvh flex-col gap-3 p-3">
+    <div dir="rtl" className="page-ground flex min-h-dvh flex-col gap-3 p-3 lg:h-dvh lg:min-h-[36rem]">
       <header className="flex min-h-16 shrink-0 flex-wrap items-center gap-3 rounded-lg bg-surface px-4 py-2 shadow-card">
         <BackToEvents />
         <Wordmark tone="mono" className="hidden text-[22px] sm:block" />
@@ -87,7 +87,7 @@ export default async function ClientEventPage({ params, searchParams }: { params
           </div>
         )}
 
-        <ClientTabs sketch={sketch} initialTab={tab === "seating" ? "seating" : "sketch"} />
+        <ClientTabs sketch={sketch} initialTab={tab === "seating" ? "seating" : tab === "quote" && sketch.prices !== "off" ? "quote" : "sketch"} />
       </main>
     </div>
   );

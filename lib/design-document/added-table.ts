@@ -15,13 +15,13 @@ import type { DesignDocumentContent, DesignTable, Placement, Point } from "./typ
 
 /** What the client sets on a table they add. Its type, its size and its counts are held to the catalog
  *  by the portal (lib/client-portal/studio-tables.ts), which has the rows. */
-const CLIENT_FIELDS = ["id", "type", "variantId", "number", "position", "rotation", "diameterMm", "widthMm", "depthMm", "sizeMm", "seats", "seated"] as const;
+const CLIENT_FIELDS = ["id", "type", "variantId", "number", "position", "rotation", "diameterMm", "widthMm", "depthMm", "sizeMm", "seats", "seated", "unnumbered", "reserve"] as const;
 /** What a copy takes from the table it is a copy of, and is known by: one that has any of it otherwise is
  *  not its table. A new field of a table is not carried until it is listed here or in LOOSE_FIELDS. */
 const OWN_FIELDS = ["chairVariantId", "setting", "heightMm", "footprint"] as const;
 /** …and what it takes as the studio has it now: a look, a place in the stack, a closed side. The studio
  *  changing one of these does not make the copy another table's. */
-const LOOSE_FIELDS = ["unnumbered", "reserve", "style", "mirrored", "arranged", "order", "blockedSides"] as const;
+const LOOSE_FIELDS = ["style", "mirrored", "arranged", "order", "blockedSides"] as const;
 type Field = (typeof OWN_FIELDS)[number] | (typeof LOOSE_FIELDS)[number];
 /** Read only while it is still the same kind of table: a retype drops them. */
 const SHAPE_FIELDS: readonly Field[] = ["blockedSides", "footprint"];

@@ -6,6 +6,7 @@
 // billing detail, a cost or a margin (DECIDE 7). A drawing is read as a LIST — tables by number,
 // items by name, each in its zone — never as coordinates (D5); the one position given is `atCm`, an
 // item's centre from its zone's top-left corner, the same frame place_items' `at` takes.
+import { CLEAR_REASON_LABEL } from "@/lib/venues/clear-area";
 import type { DesignDocumentContent, DesignTable, Placement, Point } from "@/lib/design-document/types";
 import type { EventSummary } from "@/lib/events/types";
 import { eventStatus, STATUS_LABEL } from "@/lib/events/types";
@@ -254,9 +255,18 @@ export function designView(doc: DesignDocumentContent, plan: Pick<EventPlan, "zo
     ...areaOf(p),
   }));
 
+  // The areas this event keeps free of tables (EVE-212), each by its middle and its size. World mm.
+  const clearAreas = (doc.clearAreas ?? []).map((a) => {
+    const xs = a.outline.map((p) => p.x);
+    const ys = a.outline.map((p) => p.y);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    return { id: a.id, reason: CLEAR_REASON_LABEL[a.reason], ...at({ x: (x0 + x1) / 2 / mmPer, y: (y0 + y1) / 2 / mmPer }), sizeCm: { width: cm(x1 - x0), depth: cm(y1 - y0) } };
+  });
+
   return {
     tables,
     items,
+    ...(clearAreas.length ? { clearAreas } : {}),
     totals: {
       tables: doc.tables.length,
       // The reserve tables' places are counted apart, as on every sheet (seat-count.ts).
@@ -288,6 +298,7 @@ const FEATURE_WORD: Partial<Record<StructureFeature["kind"], string>> = {
   item: "פריט",
   table: "שולחן",
   other: "אחר",
+  clear: "אין שולחנות כאן",
 };
 
 const MAX_FEATURES = 150;

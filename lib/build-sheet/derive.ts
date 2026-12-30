@@ -345,6 +345,14 @@ function cardOf(part: Part): PartCard {
       for (let i = 1; i < part.path.length; i++) length += Math.hypot(part.path[i].x - part.path[i - 1].x, part.path[i].y - part.path[i - 1].y, part.path[i].z - part.path[i - 1].z);
       return { kind: "rod", dTop: r1(2 * part.r[1]), dBottom: r1(2 * part.r[0]), length: r1(length), ...(part.section !== "round" ? { section: part.section } : {}) };
     }
+    case "tube": {
+      // A measured chair's rod (lib/scene/chairs.ts), the same: its thickness where it starts and ends.
+      if (part.closed) return { kind: "mass" };
+      let length = 0;
+      for (let i = 1; i < part.points.length; i++) length += Math.hypot(part.points[i].x - part.points[i - 1].x, part.points[i].y - part.points[i - 1].y, part.points[i].z - part.points[i - 1].z);
+      const thick = (i: number) => r1(2 * (part.radii?.[i] ?? part.r));
+      return { kind: "rod", dTop: thick(part.points.length - 1), dBottom: thick(0), length: r1(length) };
+    }
     default:
       return { kind: "mass" };
   }
@@ -447,6 +455,7 @@ export function signatureOf(s: Solid): string {
   // A sweep's path has its plan bearing baked into x and y (it has no `rotDeg`), so six identical arms
   // would never group: sign it by what a turn or a mirror on the plan leaves alone.
   if (p.shape === "sweep") return `${s.piece ?? "-"}|${JSON.stringify(norm({ ...p, path: undefined, profile: sweepProfile(p.path) }))}`;
+  if (p.shape === "tube" && !p.closed) return `${s.piece ?? "-"}|${JSON.stringify(norm({ ...p, points: undefined, profile: sweepProfile(p.points) }))}`;
   return `${s.piece ?? "-"}|${JSON.stringify(norm(p))}`;
 }
 
@@ -717,8 +726,9 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
     const ar = topArea(i);
     if (ar >= 0.15 * W * D && h <= 0.25 * H) {
       levelSet.add(r0(s.box.max.z));
-      // Dimensioned on the plan only when nothing stands over it (a shelf under a top is not seen).
-      const seen = !solids.some((o, j) => j !== i && !o.organic && o.box.max.z > s.box.max.z + 1 && o.box.min.x < s.box.max.x && o.box.max.x > s.box.min.x && o.box.min.y < s.box.max.y && o.box.max.y > s.box.min.y);
+      // Dimensioned on the plan only when nothing stands over it (a shelf under a top is not seen). A rod
+      // hides nothing: a seat shows through the hoop of its back.
+      const seen = !solids.some((o, j) => j !== i && !o.organic && cardOf(o.part).kind !== "rod" && o.box.max.z > s.box.max.z + 1 && o.box.min.x < s.box.max.x && o.box.max.x > s.box.min.x && o.box.min.y < s.box.max.y && o.box.max.y > s.box.min.y);
       if (seen && (!biggest || ar > biggest.area)) biggest = { i, area: ar };
     }
   });

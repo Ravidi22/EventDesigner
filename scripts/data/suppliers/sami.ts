@@ -5,6 +5,7 @@
 // the shades) in sami-classified.json — with what the app cannot show of it as gaps.
 import type { RevolvePoint } from "@/lib/catalog/types";
 import { CHANDELIER_PROFILES, PENDANT_GLASS } from "@/lib/catalog/chandelier";
+import type { LampForm } from "@/lib/catalog/lamp";
 import { LAMP_PROFILES } from "@/lib/catalog/body-profiles";
 import type { AppearanceDef, MaterialName, PieceLooksDef, ProductDef, SupplierDef } from "./types";
 import type { Gap } from "./gaps";
@@ -651,7 +652,7 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   46378: { profile: [[0.44, 0], [0.36, 0.54], [1, 0.56], [1, 1]], lamp: { ribs: { count: 24, colour: "#1F1F1F", widthMm: 7 }, plinth: { shape: "round", colour: "#1F1F1F" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#F4EFE6" }, base: { material: "ceramic", colour: "#1F1F1F" } } },
   45503: { profile: WIDE_JAR_COOLIE, lamp: { plinth: { shape: "round", colour: "#1F1F1F" }, neck: { colour: "#1F1F1F" }, glow: true }, pieces: { base: { material: "stone", colour: "#CCA888" } } },
   45505: { profile: WIDE_JAR_COOLIE, lamp: { handles: "lug", plinth: { shape: "round", colour: "#1F1F1F" }, neck: { colour: "#1F1F1F" }, glow: true }, pieces: { base: { material: "stone", colour: "#CCA888" } } },
-  15570: { profile: TALL_BALUSTER_BELL, lamp: { plinth: { shape: "square", colour: "#1F1F1F" }, neck: { colour: "#C9A24A" }, fringe: { lengthMm: 55, colour: "#EEF3F6" }, glow: true }, pieces: { base: { material: "metal", colour: "#1F1F1F" } } },
+  15570: { profile: TALL_BALUSTER_BELL, lamp: { form: "beaded-bell", plinth: { shape: "square", colour: "#1F1F1F" }, neck: { colour: "#C9A24A" }, fringe: { lengthMm: 55, colour: "#EEF3F6" }, glow: true }, pieces: { base: { material: "metal", colour: "#1F1F1F" } } },
   16714: { profile: TALL_BALUSTER_EMPIRE, lamp: { pleats: true, neck: { colour: "#C0C4C8" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#1F1F1F" }, base: { material: "ceramic", colour: "#1A1A1C" } } },
   34992: { profile: TALL_BALUSTER_EMPIRE, lamp: { trim: "#2A2420", plinth: { shape: "round", colour: "#5C442C" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#F4ECE4" }, base: { material: "metal", colour: "#C6835C" } } },
   15571: { profile: [[0.44, 0], [0.58, 0.16], [0.54, 0.28], [0.22, 0.56], [0.16, 0.62], [1, 0.64], [0.64, 1]], lamp: { baseRelief: "hammered", pleats: true, glow: true } },
@@ -929,7 +930,7 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   15730: { lamp: { dense: true, armStyle: "empire-arms" }, pieces: { frame: { material: "metal", colour: "#C8CDD4" } } },
   15731: { lamp: { dense: true, armStyle: "empire-arms" }, pieces: { frame: { material: "metal", colour: "#C8CDD4" } } },
   15735: { lamp: { dense: true, armStyle: "empire-arms" }, pieces: { frame: { material: "metal", colour: "#C8CDD4" } } },
-  46016: { chandelier: { tiers: 2, fitting: "brass" }, lamp: { dense: true, armStyle: "empire-arms" }, pieces: { frame: { material: "metal", colour: "#C9A24A" } } },
+  46016: { chandelier: { tiers: 2, fitting: "brass" }, lamp: { form: "renaissance-basket" }, pieces: { frame: { material: "metal", colour: "#C9A24A" } } },
   15617: { chandelier: { tiers: 3, fitting: "brass" }, lamp: { dense: true } },
   17681: { chandelier: { tiers: 2, fitting: "brass" }, lamp: { dense: true } },
   15620: { chandelier: { tiers: 3, fitting: "brass" }, lamp: { dense: true, armStyle: "empire-arms" } },
@@ -955,7 +956,7 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   16885: { pieces: { frame: { material: "metal", colour: "#1A1A1C" }, arms: { material: "metal", colour: "#1A1A1C" }, crystal: { colour: "#2A2A2E" } } },
   16712: { candles: { kind: "taper", armShape: "s", shades: true, drops: "full", heights: "stepped" }, pieces: { shade: { material: "velvet", colour: "#E8C446" } } },
   16713: { candles: { kind: "taper", armShape: "s", shades: true, drops: "full", heights: "stepped" }, pieces: { shade: { material: "velvet", colour: "#F4EAD4" } } },
-  15757: { candles: { kind: "taper", armShape: "s", drops: "full", heights: "stepped" } },
+  15757: { lamp: { form: "rico-candelabrum" }, candles: { kind: "taper", armShape: "s", drops: "full", heights: "stepped" } },
   16883: { candles: { kind: "taper", armShape: "s", drops: "full", heights: "stepped" } },
   35079: { profile: [[0.85, 0], [0.85, 0.06], [0.56, 0.16], [0.34, 0.28], [0.62, 0.44], [0.26, 0.58], [0.56, 0.74], [0.3, 0.88], [1, 0.96], [1, 1]] },
   41807: { shades: [{ name: "עץ טבעי", swatch: "#A0764A", material: "wood" }, { name: "זהב", swatch: "#C9A24A" }, { name: "שחור", swatch: "#222222" }, { name: "לבן", swatch: "#F2F0EA" }] },
@@ -972,6 +973,20 @@ function shadeTaper(src: Source | undefined, look: string): number | undefined {
   const top = Number(/קוטר עליון:?\s*(\d+)/.exec(src?.short ?? "")?.[1] ?? /(\d+) למעלה/.exec(look)?.[1]);
   return bottom > 0 && top > 0 ? Math.min(1, top / bottom) : undefined;
 }
+
+/** Rows measured off their own photographs as one piece (lib/scene/crystal-arms.ts). What the rest of a row
+ *  says - its arms, tiers, shades and colours - still builds it, and is what the general picture reads the
+ *  moment a designer lays its levels or strings its crystal. */
+const MEASURED = new Map<number, LampForm>(
+  (
+    [
+      ["maria-theresa", [15598, 15601, 15602, 15605, 15606, 15607, 15609, 15612, 15614, 15722, 15723, 34947, 34952, 46179, 46180, 46216, 46220]],
+      ["iron-gold", [15798]],
+      ["crystal-candelabrum", [16712, 16713]],
+      ["east-candlestick", [16884, 16885, 16886, 16889, 16890]],
+    ] as const
+  ).flatMap(([form, ids]) => ids.map((id) => [id, form] as const)),
+);
 
 function productOf(c0: Classified): ProductDef {
   const ov0 = AUDIT[c0.id];
@@ -1081,7 +1096,8 @@ function productOf(c0: Classified): ProductDef {
       autoLamp.glow = true;
     }
   }
-  const lampSpec = Object.keys(autoLamp).length || ov?.lamp ? { ...autoLamp, ...(lampSpec2 ?? {}), ...(ov?.lamp ?? {}) } : lampSpec2;
+  const measured = MEASURED.get(c.id);
+  const lampSpec = Object.keys(autoLamp).length || ov?.lamp || measured ? { ...autoLamp, ...(lampSpec2 ?? {}), ...(ov?.lamp ?? {}), ...(measured ? { form: measured } : {}) } : lampSpec2;
   // Special glass the relief can say (lib/catalog/glass.ts): prismatic / holophane ribs, cut crystal,
   // an iridescent lustre. Tiffany, mosaic and blown glass are not built.
   const glassSpec =

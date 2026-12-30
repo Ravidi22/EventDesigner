@@ -2,6 +2,14 @@
 paths:
   - "lib/client-portal/**"
   - "lib/proposals/**"
+  - "lib/comments/**"
+  - "components/comments/**"
+  - "lib/studio/keep-out.ts"
+  - "lib/studio/table-layout-gen.ts"
+  - "lib/venues/clear-area.ts"
+  - "lib/mcp/tools-client.ts"
+  - "lib/mcp/client-input.ts"
+  - "app/*/dashboard/client-*"
   - "lib/notifications/**"
   - "app/client/**"
   - "app/join/**"
@@ -24,3 +32,13 @@ A client never edits the drawing; they edit a PROPOSAL the designer approves. Pr
 - **A proposal carries only what the client's screen can make (EVE-225, 2026-12-30).** An added table is a bare one of the studio's types or a copy of a table of the drawing: `addedTable` (lib/design-document/added-table.ts) reads its dressing, chairs, place setting and height off `base`, each thing once and only where a table of `base` has it EXACTLY so — never the nearest like it. A NEW FIELD of a table a copy should keep goes on `OWN_FIELDS` there (a difference makes it another table: chairs, setting) or `LOOSE_FIELDS` (the studio's value now is taken: a look, the stack, a closed side); where a thing stands on its table is loose too. `clientProposal` (lib/client-portal/filter.ts) is the WHOLE filter, run at all three doors (`saveProposal`, `submitProposal`, `fetchSubmittedProposal`): each id once, values that are what the field is, sizes and places held to the catalog (`withStudioTables`). A new check goes in it, never in one door. `rebaseDraft` drops a copy whose original the studio dressed otherwise or removed, and says so (`copy-changed`). `mergeChanges`' `restore` turns this off and is only for the client's screen undoing its own removal. The review lists what comes with the table (`describeBrought`).
 
 - **A draft is asked for before it is edited, and the plan says so (EVE-223, 2026-12-30).** From the press on "הצעת שינויים" / "משיכת ההצעה" until the server's draft is here, `preparing` covers the plan (no drag can start, so none is lost); a call that rejects shows a message, and pressing again is safe (a lost answer is not an error). A new step that ends in edit mode sets it too.
+
+- **Client side phase 2 (EVE-212, 2026-12-30).** Migration 0045 BEFORE the code. Long form: docs/decisions/client-side.md, same title.
+  - **What is open** is `event_client_access`, one row per event, written only by `saveClientAccess`; `canOpen` (lib/client-portal/access.ts, `check:client-openable`) says which categories ever can be. The server's filter holds it at all three doors, never the screen. Closed since it was sent: seen by the studio as `closed`, never dropped in silence.
+  - **Prices**: `lib/client-portal/prices.ts` is the one door, as a map BESIDE the products. `clientProduct` stays priceless. The quote is the ISSUED one, never a draft. `check:client-prices`, `check:costs`.
+  - **A new layout is DERIVED and decided whole** (`newLayoutOf`/`splitsLayout`, delta.ts): `resolveProposal` refuses half. `changeRows(changes, base)` always takes the base.
+  - **Starts** (`lib/client-portal/layouts.ts`, `check:client-start`): one generator (`check:layout-gen`) for the client's screen, the studio's card and the AI. A laid table wears copies of the drawing's own, so the filter keeps them. `start` decides what is OFFERED; an empty hall is no privilege.
+  - **"אין שולחנות כאן"** (`lib/studio/keep-out.ts`, `check:keep-out`): the sketch WARNS, the generator OBEYS. World mm. Never in 3D, counted, quoted, packed or on the client's quote sketch.
+  - **Comments** (lib/comments): every action starts at `commentActor`. A pin's number is derived; a deleted one is emptied, never removed. Never for the crew, a venue or a supplier; never printed.
+  - **3D** is the designer's room, or their own open proposal (`fetchClientScene(id, true)`, `?mine=1`); `/v` never gets one.
+  - **AI** (lib/mcp/tools-client.ts): no tool answers a proposal; what a client wrote is named as data in every tool that returns it; `ai.client_access_changed` is written inside `writeAccess`.

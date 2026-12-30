@@ -2,7 +2,7 @@
 
 // The dock's bars while a FLOWER AREA is started (EVE-211 step 7): what is drawn and where, and, when the
 // studio has no mix yet, the drawn shape waiting for its first one. The pen itself is canvas-stage.tsx's.
-import { Flower2, Plus } from "lucide-react";
+import { Ban, Flower2, Plus } from "lucide-react";
 import { Button } from "@/components/button";
 import { Bar } from "@/components/inspector-bar";
 import { SegmentedToggle } from "@/components/plan-canvas";
@@ -39,6 +39,22 @@ export function AreaDrawBar({
           always the second row, or the bar grew a third as the chosen word got wider. */}
       <div className="max-w-full max-md:order-last max-md:basis-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <SegmentedToggle value={shape} options={DRAW_SHAPES.map(([value, label]) => ({ value, label }))} onChange={onShape} ariaLabel="צורת האזור" />
+      </div>
+      <PenBackButton />
+      <div className="min-w-3 flex-1" />
+      <Button size="sm" variant="ghost" onClick={onClose} title="יציאה מהכלי · Esc">
+        ביטול
+      </Button>
+    </Bar>
+  );
+}
+
+/** The pen for an area kept clear of tables (lib/venues/clear-area.ts). */
+export function ClearDrawBar({ shape, onShape, onClose }: { shape: AreaShape; onShape: (shape: AreaShape) => void; onClose: () => void }) {
+  return (
+    <Bar icon={Ban} title="אין שולחנות כאן" facts="סימון השטח על התוכנית">
+      <div className="max-w-full max-md:order-last max-md:basis-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <SegmentedToggle value={shape} options={DRAW_SHAPES.map(([value, label]) => ({ value, label }))} onChange={onShape} ariaLabel="צורת השטח" />
       </div>
       <PenBackButton />
       <div className="min-w-3 flex-1" />

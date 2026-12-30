@@ -16,7 +16,7 @@ import { flowerAreaIn, resolve, aisleOf, chairBlockOf, planRugJoins, withResolve
 import { itemProductOf, itemVariantId } from "@/lib/venues/item";
 import { placementFootprint } from "@/components/footprint-shape";
 import { catalogBox, type Footprint } from "@/lib/studio/footprint";
-import { chairStyleOf, curtainStyleOf, symbolOf } from "@/lib/catalog/symbols";
+import { type SymbolKind, chairStyleOf, curtainStyleOf, symbolOf } from "@/lib/catalog/symbols";
 import { DEFAULT_TONE } from "@/components/item-symbol";
 import { chairRowsLayout } from "@/lib/design-document/chair-rows";
 import { hangHeightOf } from "@/lib/studio/hang";
@@ -36,14 +36,14 @@ import { type RoofAt, isRailed, isRodRow, offsetPath, railLines, railOf, rodPost
 import type { Placement } from "@/lib/design-document/types";
 import type { Point } from "@/lib/studio/hall";
 import { SceneCollector } from "./collect";
-import { casts } from "./contact";
+import { VESSEL_CONTACT_MIN_MM, casts } from "./contact";
 import { LED_COLOUR, isLedStrip, ledColour, ledLines, ledRail } from "@/lib/venues/led";
 import type { RailLine } from "@/lib/studio/rail";
 import { SCREEN_FRAME, ledStripBody, screenBody, stripBaseMm } from "./led";
 import { envelopeNodes } from "./envelope";
 import { RUG_MM, elevationOf, type Elevation } from "./elevation";
 import { roomTransform } from "./frame";
-import { chairLookOfRow, chairRequest, itemBody, rootDressed, vesselInsideOf, vesselRimShare } from "./items";
+import { chairLookOfRow, chairRequest, itemBody, rootDressed, vesselBaseShare, vesselInsideOf, vesselRimShare } from "./items";
 import { droopOf } from "./hung-floor";
 import { formsRequest, storedForms, storedSizes } from "./part-forms";
 import { vesselOf } from "@/lib/catalog/vessel";
@@ -57,6 +57,7 @@ import { curtainTieOf, hemMm } from "@/lib/studio/curtain-tie";
 import { ceilingDrapeBody, sailBody } from "./overhead";
 import { clothView, starStands } from "@/lib/studio/ceiling-cloth";
 import { chairSpecOf, itemContextOf, tableNodes, topsOf } from "./tables";
+import { sightWalls } from "./sight-walls";
 import { stageNodes, venueStageNodes, type StageOpts } from "./stage";
 import { type Scene, type SceneInput, WALL_THICK_MM, transform, vec3 } from "./types";
 import type { StagePlacement } from "@/lib/design-document/stage";
@@ -122,7 +123,7 @@ export function buildScene(input: SceneInput): Scene {
       else floorPlacement(input, out, p, elevation, roofOf(p.position));
     });
   }
-  return { nodes: out.nodes(), bounds: input.plan.bounds, roofedMm, stats: out.stats() };
+  return { nodes: out.nodes(), bounds: input.plan.bounds, roofedMm, walls: sightWalls(input.structure, input.plan.all), stats: out.stats() };
 }
 
 /** The scene's drawn FLOWER AREAS (EVE-211), each with its share of what they may draw together. */
@@ -256,18 +257,18 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
     return;
   }
   const z = floorOf(footprint);
-  // Its contact shadow on what it stands on (./contact.ts) — once, under the vessel when it has one.
-  if (casts(kind)) out.contactUnder(footprint, roomTransform(p, z));
   // A chuppah hung with no posts rides on cables to the ceiling over it (lib/venues/roofs.ts).
   if (kind === "chuppah" && roofedMm && roofedMm > z + ctx.heightMm) ctx.chainMm = roofedMm - z - ctx.heightMm;
   // An arrangement standing on the floor IN A VESSEL (lib/catalog/vessel.ts) — an urn, or a PLINTH it
   // is set on: the vessel first, the flowers raised to where it holds them, as on a table (./tables.ts
   // dressingOf). Before 2026-11-13 the floor path built the flowers alone, on the floor.
   let lift = 0;
+  let stands = { kind, ctx, footprint };
   if (kind === "flowers" || kind === "centerpiece") {
     const vaseId = vesselOf(p, (id) => resolve(id)?.product);
     const vase = vaseId ? contextOf(input, { id: `${p.id}:vase`, variantId: vaseId, layer: "floor", quantity: 1, position: p.position, rotation: p.rotation, scale: 1 }) : null;
     if (vase?.product) {
+      stands = { kind: vase.kind, ctx: vase.ctx, footprint: vase.footprint };
       out.item(`${p.id}:vase`, { type: "item", id: p.id, label: vase.product.name }, itemBody(vase.kind, vase.ctx), roomTransform(p, z));
       lift = vesselRimShare(vase.product, vase.ctx.resolved?.variant?.id) * (vase.product.dimensions.heightMm || 0);
       // …and a structured arrangement's stems go into its mouth (seen through glass).
@@ -277,7 +278,18 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
       if (lift > 0) ctx.standMm = lift;
     }
   }
+  // Its contact shadow on what it stands on (./contact.ts) — once, under the vessel when it has one.
+  // A saved table setting is a square of cloth lying flat: its plates lay their own.
+  if (casts(kind) && product?.category !== "place-settings") contactOf(out, stands.kind, stands.ctx, stands.footprint, roomTransform(p, z));
   out.item(p.id, tagOf(kind, p, product?.name), itemBody(kind, ctx), roomTransform(p, z + lift));
+}
+
+/** A thing's contact on what it stands on: its footprint's, a vessel's under its FOOT alone — and a clear one
+ *  none: light passes it, and the dark patch showed through its own bottom. */
+function contactOf(out: SceneCollector, kind: SymbolKind | null, ctx: ItemContext, footprint: Footprint, at: ReturnType<typeof transform>): void {
+  if (kind === "vase" && vesselInsideOf(ctx)?.glass) return;
+  if (kind === "vase") out.contactUnder(footprint, at, vesselBaseShare(ctx.product, ctx.widthMm, ctx.depthMm, ctx.heightMm), VESSEL_CONTACT_MIN_MM);
+  else out.contactUnder(footprint, at);
 }
 
 /** A design item standing on a banquette: where the plan spreads it along the strip, on its top. */
@@ -286,7 +298,7 @@ function perched(input: SceneInput, out: SceneCollector, p: Placement, elevation
   if (!perch) return; // its banquette is gone: the plan draws nothing either
   const { product, kind, ctx, footprint } = contextOf(input, p);
   const at = transform(vec3(perch.at.x, perch.at.y, perch.zMm), p.rotation ?? 0, p.mirrored, p.scale);
-  if (casts(kind)) out.contactUnder(footprint, at);
+  if (casts(kind)) contactOf(out, kind, ctx, footprint, at);
   out.item(p.id, tagOf(kind, p, product?.name), itemBody(kind, ctx), at);
 }
 

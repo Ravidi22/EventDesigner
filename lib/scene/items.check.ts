@@ -21,6 +21,7 @@ import { applyTransform } from "./frame";
 import { normalizeScene } from "./parity";
 import { SceneCollector } from "./collect";
 import { refKey } from "./item-primitives";
+import { partBox } from "@/lib/build-sheet/solids";
 import { chairRing } from "./tables";
 import type { BodyNode, SceneNode } from "./types";
 import { finishesFor, type Pattern } from "@/lib/catalog/finish";
@@ -142,15 +143,22 @@ const crystal = itemBody("candlestick", ctxOf({ kind: "circle", diameterMm: 300 
 assert(crystal.parts.some((p) => p.shape === "box" && p.material?.kind === "glass"), "a crystal piece's arms are faint glass, not white metal");
 
 // Chairs.
-const chiavari = chairParts("chiavari", 420, 340, 900, "#f7f6fc");
-assert(chiavari.parts.some((p) => p.shape === "extrude" && p.at.z === 410 && p.h === 40), "chiavari: a seat slab 40 thick under 450");
+// Plain, a style is drawn as its measured model (chairs.ts STYLE_MODEL): a turned Tiffany, not a sketch of
+// one. A design no model reads (a skirt) keeps the style's own recipe.
+const tiffany = chairParts("chiavari", 420, 340, 900, "#f7f6fc");
+assert(tiffany.parts.length > 20 && tiffany.parts.filter((p) => p.piece === "seat").every((p) => (p.material ?? tiffany.material).colour === "#f7f6fc") && !tiffany.parts.some((p) => p.shape === "sphere" && p.r > 20), "a plain chiavari is the measured one: bamboo rods, its seat in the row's own colour, no ball on a post");
+const SKIRTED = { skirt: "straight" } as const;
+const recipeLook = (tone: string, extra: Record<string, unknown> = {}) => chairLookOf(tone, undefined, undefined, { ...SKIRTED, ...extra });
+const chiavari = chairParts("chiavari", 420, 340, 900, recipeLook("#f7f6fc"));
+assert(chiavari.parts.filter((p) => p.piece === "seat").every((p) => p.shape === "sheet" && !!p.closed && Math.min(...p.rows.flat().map((v) => v.z)) === 410 && Math.max(...p.rows.flat().map((v) => v.z)) === 450), "the recipe: a stuffed seat 40 thick under 450");
+assert(chairParts("chiavari", 420, 340, 900, chairLookOf("#b98c5e", "wood", undefined, SKIRTED)).parts.some((p) => p.shape === "extrude" && p.piece === "seat" && p.at.z === 410 && p.h === 40), "…a wooden one a flat board, its edge rounded");
 assert(Math.abs(Math.max(...chiavari.parts.map(top)) - 900) < 1e-6, "…and its posts reach 900");
 // Its back legs run on up as the posts, built as two pieces split at the seat's underside (plan
 // 2026-12-16 part shapes 7, G8): four round legs, two round posts over the back two.
 assert(chiavari.parts.filter((p) => p.shape === "cylinder" && p.piece === "legs").length === 4 && chiavari.parts.filter((p) => p.shape === "cylinder" && p.piece === "frame").length === 2, "…on four round legs, the back two running on up as its posts");
 for (const style of ["dining", "crossback", "ghost", "folding", "armchair", "bench"] as const) {
   const c = chairParts(style, 450, 450, 900, "#e4dfd6");
-  assert(c.parts.length > 0 && Math.max(...c.parts.map(top)) <= 900 + 1e-9, `${style} builds under 900`);
+  assert(c.parts.length > 0 && Math.max(...c.parts.map((p) => partBox(p)?.max.z ?? 0)) <= 900 + 1e-9, `${style} builds under 900`);
   assert(Math.min(...c.parts.map((p) => p.at.z)) === 0, `${style} stands on the floor`);
 }
 assert(chairParts("ghost", 450, 450, 900, "#f7f6fc").material.opacity === 0.35, "a ghost chair is see-through");
@@ -296,7 +304,8 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   assert(velvet.cushion?.material.colour === "#8b2d3a" && velvet.key !== plain.key, "…its cushion in the seat's colour; a key of its own");
   const withCushion = chairParts("chiavari", 450, 450, 900, chairLookOf("#c9a24a", "metal", looksOf({ pieces: { cushion: { colour: "#ffffff" } } }), "seat"));
   const bare = chairParts("chiavari", 450, 450, 900, chairLookOf("#c9a24a", "metal"));
-  assert(withCushion.parts.length === bare.parts.length + 1 && withCushion.parts.some((p) => p.material?.colour === "#ffffff" && p.material.kind === "fabric"), "a gold chiavari's white cushion is one more part, in cloth");
+  const added = withCushion.parts.filter((p) => p.piece === "cushion");
+  assert(added.length === withCushion.parts.length - bare.parts.length && added.length === 2 && added.every((p) => p.material?.kind === "fabric" && p.material.colour === "#ffffff"), "a gold chiavari's white cushion and its welt are all that is added, in cloth");
   assert(bare.parts.every((p) => !p.material || p.material.kind === "metal"), "…and a metal chair is metal throughout");
   const ownFrame = chairLookOf("#ffffff", undefined, looksOf({ pieces: { frame: { material: "wood" } } }));
   assert(ownFrame.frame.kind === "matte" && ownFrame.frame.texture === "timber" && ownFrame.seat.kind === "matte", "a frame with a material of its own and no colour is in that material's tone (a chair's wood drawn as solid timber, QA cycle 3 R8)");
@@ -372,10 +381,10 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
 {
   for (const st of ["ring", "loops", "napoleon", "lattice", "bentwood", "wishbone", "scroll", "bolster"] as const) {
     const built = chairParts(st, 450, 480, 950, chairLookOf("#c9a24a", "metal"));
-    assert(built.parts.length >= 6 && Math.max(...built.parts.map((p) => (p.shape === "torus" ? p.at.z + p.r : p.at.z + ("h" in p ? (p.h as number) : 0)))) > 800, `${st}: a back reaching up`);
+    assert(built.parts.length >= 6 && Math.max(...built.parts.map((p) => partBox(p)?.max.z ?? 0)) > 800, `${st}: a back reaching up`);
   }
   const bar = chairParts("dining", 450, 480, 1050, chairLookOf("#1f1f1f", "velvet", undefined, { seatMm: 750, seat: "round", skirt: "scalloped", pattern: "stripes", patternColour: "#e8b23a" }));
-  const disc = bar.parts.find((p) => p.shape === "cylinder" && p.at.z === 750 - 40);
+  const disc = bar.parts.find((p) => p.piece === "seat" && p.shape === "lathe" && p.at.z === 750 - 40);
   assert(!!disc && disc.material?.pattern?.kind === "stripes" && disc.material.pattern.colours.join() === "tone,#e8b23a" && disc.material.pattern.widthsMm.join() === "45,45", "a bar chair: its round seat at 75 cm, striped");
   assert(bar.parts.some((p) => p.shape === "ribbon" && p.pleatMm) && bar.parts.some((p) => p.shape === "torus" && p.at.z < 300), "…a scalloped skirt, and the ring for the feet");
   // The pattern is the finish model's reading (lib/catalog/finish.ts chairPatternOf): the seat's own
@@ -495,10 +504,10 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   assert(!!bolster && bolster.material?.kind === "fabric", "a pad back: a velvet bolster floating high");
   // The posts rise from the back legs, split at the seat's underside (plan 2026-12-16 part shapes 7, G8).
   assert(pad.parts.filter((p) => p.shape === "cylinder" && p.rTop === 7 && p.piece === "frame").length === 2 && pad.parts.filter((p) => p.shape === "cylinder" && p.rTop === 7 && p.piece === "legs").length === 2, "…on two thin posts, rising from two thin back legs");
-  const filled = chairParts("ring", 450, 480, 950, chairLookOf("#b98c5e", "wood", undefined, { pattern: "cane", backPanel: true }));
-  const open = chairParts("ring", 450, 480, 950, chairLookOf("#b98c5e", "wood", undefined, { pattern: "cane" }));
+  const filled = chairParts("ring", 450, 480, 950, chairLookOf("#b98c5e", "wood", undefined, { ...SKIRTED, pattern: "cane", backPanel: true }));
+  const open = chairParts("ring", 450, 480, 950, chairLookOf("#b98c5e", "wood", undefined, { ...SKIRTED, pattern: "cane" }));
   assert(filled.parts.length === open.parts.length + 1 && filled.parts.some((p) => p.shape === "cylinder" && p.tiltDeg === 90 && p.material?.pattern?.kind === "cane"), "a filled ring: one cane disc inside it");
-  assert(chairParts("chiavari", 420, 340, 900, chairLookOf("#b98c5e", "wood", undefined, { backPanel: true })).parts.length === chiavari.parts.length + 1, "a filled chiavari: one panel behind the rails");
+  assert(chairParts("chiavari", 420, 340, 900, chairLookOf("#b98c5e", "wood", undefined, { ...SKIRTED, backPanel: true })).parts.length === chiavari.parts.length + 1, "a filled chiavari: one panel behind the rails");
   const tripod = itemBody("lamp", ctxOf({ kind: "circle", diameterMm: 450 }, 1600, { tone: "#f4efe6", lamp: { base: "tripod" } }));
   assert(tripod.parts.filter((p) => p.shape === "cylinder" && p.tiltDeg && p.at.z === 0).length === 3, "a tripod: three legs leaning in from the floor");
   const shaded = itemBody("candlestick", candleRowCtx({ kind: "circle", diameterMm: 400 }, 600, { pieces: { shade: { material: "velvet", colour: "#ede3cf" } } }, { count: 5, drawStyle: "ring", candles: { shades: true } }));

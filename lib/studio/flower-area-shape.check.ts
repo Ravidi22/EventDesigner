@@ -105,7 +105,7 @@ assert(near(carpetAreaMm2(circle)! / 1e6, Math.PI * 4, 0.05), "a circle 4 m acro
   assert("waiting" in waits && fillWaiting("m", waits.waiting, rows[0]) === null, "…a row saved as anything else does not");
   const screen = readFileSync("app/(app)/studio/studio-screen.tsx", "utf8");
   for (const [what, line] of [
-    ["the pen's shape goes to the tool", "onArea={areaTool ? finishAreaTool :"],
+    ["the pen's shape goes to the tool", "onArea={clearTool ? finishClearTool : areaTool ? finishAreaTool :"],
     ["what it makes is asked here", "const made = closedShape(uid(), areaTool.surface, shape, areaMix);\n    if (\"area\" in made) placeArea(made.area);\n    else setAreaDraft(made.waiting);"],
     ["the area is added to the drawing", "act({ type: \"addPlacement\", placement: area });"],
     ["a row saved for it fills it", "const area = fillWaiting(uid(), areaDraft, p);\n      if (area) placeArea(area);"],

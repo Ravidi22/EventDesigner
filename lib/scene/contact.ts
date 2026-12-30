@@ -34,6 +34,8 @@ export const CONTACT_MARGIN_SHARE = 0.15;
 /** A footprint narrower than this both ways casts none: a stem, a bud vase, a single candle grounds
  *  itself — a 20 cm dark patch under a 7 cm stem read as a stain (seen headless, 2026-12-10). */
 export const CONTACT_MIN_MM = 150;
+/** A vessel's contact is as wide as its foot (./items.ts vesselBaseShare), so a slim one keeps its small one. */
+export const VESSEL_CONTACT_MIN_MM = 40;
 
 export const CONTACT_MATERIAL: MaterialRef = { colour: "#000000", kind: "contact" };
 
@@ -67,12 +69,17 @@ export function contactSize(widthMm: number, depthMm: number): { w: number; d: n
   return { w: up(widthMm), d: up(depthMm) };
 }
 
+/** What the thing stands on. On the room's FLOOR its shadow is drawn before every standing thing, so nothing
+ *  is darkened by the shadow it stands in; on a TABLE it lies exactly where it is put; on a deck it is
+ *  pulled over the deck's face. Each its own body. */
+export type ContactOn = "floor" | "table" | "platform";
+
 /** A contact under a footprint `widthMm` × `depthMm` centred on the thing's origin, at `at` (in the
  *  frame the caller hands the collector — the thing's own transform, or one inside it). Null when the
- *  footprint is nothing, or under CONTACT_MIN_MM both ways. */
-export function contactRequest(widthMm: number, depthMm: number, at: Transform = transform(vec3(0, 0, 0))): InstanceRequest | null {
+ *  footprint is nothing, or under `minMm` both ways (a vessel's foot is measured, so it says less). */
+export function contactRequest(widthMm: number, depthMm: number, at: Transform = transform(vec3(0, 0, 0)), on: ContactOn = "platform", minMm = CONTACT_MIN_MM): InstanceRequest | null {
   if (!(widthMm > 0) || !(depthMm > 0)) return null;
-  if (Math.max(widthMm, depthMm) < CONTACT_MIN_MM) return null;
+  if (Math.max(widthMm, depthMm) < minMm) return null;
   const { w, d } = contactSize(widthMm, depthMm);
   const hw = w / 2;
   const hd = d / 2;
@@ -83,9 +90,9 @@ export function contactRequest(widthMm: number, depthMm: number, at: Transform =
     { x: -hw, y: hd },
   ];
   return {
-    key: `contact:${w}x${d}`,
+    key: `contact:${on === "platform" ? "" : `${on}:`}${w}x${d}`,
     parts: [{ shape: "plane", outline: { outline }, at: vec3(0, 0, CONTACT_LIFT_MM) }],
-    material: CONTACT_MATERIAL,
+    material: on === "platform" ? CONTACT_MATERIAL : { ...CONTACT_MATERIAL, [on === "table" ? "laid" : "floor"]: true },
     tag: { type: "contact" },
     castShadow: false,
     at,

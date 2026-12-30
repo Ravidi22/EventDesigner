@@ -7,7 +7,7 @@
 // so a pure module with a self-check is the difference between verified and hoped-for.
 import type { Point } from "@/lib/studio/hall";
 import { pointAtDistance, polygonCentroid } from "@/lib/studio/geometry";
-import { nodeMap, wallPoints, type VenueStructure } from "./structure";
+import { isGroundFeature, nodeMap, wallPoints, type VenueStructure } from "./structure";
 import type { ResolvedZone } from "./zone";
 
 export type PlanSelectionKind = "zone" | "wall" | "node" | "door" | "feature";
@@ -100,7 +100,7 @@ export function hitsInBox(structure: VenueStructure, zones: ResolvedZone[], box:
   for (const f of structure.features) {
     const b = featureBounds(f);
     const hit =
-      f.kind === "surface"
+      isGroundFeature(f)
         ? b.minX >= box.minX && b.maxX <= box.maxX && b.minY >= box.minY && b.maxY <= box.maxY
         : b.maxX >= box.minX && b.minX <= box.maxX && b.maxY >= box.minY && b.minY <= box.maxY;
     if (hit) hits.push({ kind: "feature", id: f.id });

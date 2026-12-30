@@ -1,12 +1,14 @@
 "use client";
 
+import { ClearAreaMark } from "@/components/clear-area-mark";
+import { clearReasonOf } from "@/lib/venues/clear-area";
 import { doorGeometry, fromLocalFrame, outlinePathD, polygonAreaMm2, polygonCentroid, projectOntoWall, resizeFromEdge, toLocalFrame, wallLengthMm, wallSegmentD } from "@/lib/studio/geometry";
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { isDark, resolveStyle } from "@/lib/element-style";
 import { usesDiameter } from "@/lib/catalog/types";
 import { isAdditiveClick } from "@/lib/keyboard";
-import { featureFootprint, isWindow, nodeMap, plantSpecies, surfaceMaterial, wallPoints, type StructureFeature, type VenueStructure, featureEdgeItems, featurePlacement } from "@/lib/venues/structure";
+import { featureFootprint, groundFirst, isGroundFeature, isWindow, nodeMap, plantSpecies, surfaceMaterial, wallPoints, type StructureFeature, type VenueStructure, featureEdgeItems, featurePlacement } from "@/lib/venues/structure";
 import { ItemSymbol } from "@/components/item-symbol";
 import { VenueItemGlyph, itemHasPicture } from "@/components/venue-item";
 import { VenueTableGlyph } from "@/components/venue-table";
@@ -814,13 +816,6 @@ function ShapedOutlineHandles({
   );
 }
 
-/** The drawing order with every surface moved beneath everything else, each group keeping its own
- *  order. A lawn laid after the palms must not bury them: the ground is under what stands on it
- *  whatever order it was added in, and restacking reorders surfaces only among themselves. */
-function groundFirst(features: StructureFeature[]): StructureFeature[] {
-  return [...features.filter((f) => f.kind === "surface"), ...features.filter((f) => f.kind !== "surface")];
-}
-
 /** Fixed things a designer plans around and cannot move — the pool, a built stage, a permanent bar. */
 export function StructureFeatures({
   structure,
@@ -1048,7 +1043,7 @@ function wantsLabel(f: StructureFeature): boolean {
   if (featureEdgeItems(f).some((it) => it.kind === "ramp")) return true;
   if (f.kind === "item") return !itemHasPicture(f) && !!f.label;
   if (f.kind === "table") return false;
-  return f.kind !== "plant" && f.kind !== "surface" && f.kind !== "stairs" && !!f.label;
+  return f.kind !== "plant" && f.kind !== "surface" && f.kind !== "stairs" && (f.kind === "clear" || !!f.label);
 }
 
 type FeatureHandlers = {
@@ -1103,7 +1098,7 @@ const FeatureNode = memo(function FeatureNode({
         // never dragged, and a sketch takes it down rather than moving it.
         // An LED strip likewise rides its rail (lib/venues/led.ts) — its ends slide, its body does not.
         const pinned = !!f.locked || followsWalls(f) || f.kind === "curtain" || f.kind === "led";
-        const onMove = pinned || (f.kind === "surface" && !selected) ? undefined : onMoveProp;
+        const onMove = pinned || (isGroundFeature(f) && !selected) ? undefined : onMoveProp;
         // Chairs in rows are resized by their rows (the bar's "שורות"), never by a handle that
         // would stretch the box away from the chairs in it (lib/venues/seating.ts).
         const onResize = pinned || f.kind === "seating" ? undefined : onResizeProp;
@@ -1158,6 +1153,8 @@ const FeatureNode = memo(function FeatureNode({
                       <FootprintShape footprint={featureFootprint(f)} fill="none" stroke="var(--color-accent)" strokeWidth={2} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
                     )}
                   </>
+                ) : f.kind === "clear" ? (
+                  <ClearAreaMark footprint={featureFootprint(f)} reason={clearReasonOf(f)} id={f.id} labelPx={labelPx} turnDeg={f.rotationDeg} selected={selected} />
                 ) : f.kind === "surface" ? (
                   <>
                     {/* The ground: a real-scale texture filling its own shape, with the same
@@ -1376,7 +1373,7 @@ const FeatureNode = memo(function FeatureNode({
                   <path d={`M ${-mm(2.8)} ${-mm(1)} v ${-mm(1.6)} a ${mm(2.8)} ${mm(2.8)} 0 0 1 ${mm(5.6)} 0 v ${mm(1.6)}`} fill="none" stroke="var(--color-accent)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
                 </g>
               )}
-              {f.kind !== "plant" && f.kind !== "surface" && f.kind !== "seating" && f.kind !== "column" && f.kind !== "fountain" && f.kind !== "curtain" && f.kind !== "pergola" && f.kind !== "led" && f.kind !== "screen" && f.kind !== "table" && !(f.kind === "item" && itemHasPicture(f)) && !isClimb(f.kind) && <text
+              {f.kind !== "plant" && !isGroundFeature(f) && f.kind !== "seating" && f.kind !== "column" && f.kind !== "fountain" && f.kind !== "curtain" && f.kind !== "pergola" && f.kind !== "led" && f.kind !== "screen" && f.kind !== "table" && !(f.kind === "item" && itemHasPicture(f)) && !isClimb(f.kind) && <text
                 x={f.x}
                 y={f.y}
                 textAnchor="middle"

@@ -171,9 +171,10 @@ import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyli
   const wallRot = left!.rotDeg!;
   const frame = byId("door-frame:door-1");
   // EVE-135: a door SET — a trim on each jamb and a head across the top, in the leaf's own finish.
-  assert(!!frame && frame.tag.type === "door" && frame.tag.id === "door-1" && frame.parts.length === 3, "the door has a frame of two trims and a head, tagged door");
+  assert(!!frame && frame.tag.type === "door" && frame.tag.id === "door-1" && frame.parts.length === 3 + 12, "the door has a frame of two trims and a head, tagged door, and a casing of two boards a side on both faces");
   const [trimA, trimB, headTrim] = frame!.parts;
   assert([trimA, trimB].every((p) => p.shape === "box" && p.w === FRAME_TRIM_MM && p.d === WALL_THICK_MM + 2 * FRAME_PROUD_MM && near(p.at.x, 0)), "…each trim 40 wide, proud of both faces, on the wall's line");
+  assert(frame!.parts.slice(3).every((p) => p.shape === "box" && Math.abs(p.at.x) + p.d / 2 > WALL_THICK_MM / 2 && Math.abs(p.at.x) - p.d / 2 < WALL_THICK_MM / 2 && (p.at.z > DOOR_HEIGHT_MM - 1 || Math.abs(p.at.y - 2000) - p.w / 2 > 499)), "…every casing board on a face of the wall, outside the opening");
   const trimYs = [trimA, trimB].map((p) => p.at.y).sort((a, b) => a - b);
   assert(near(trimYs[0], 1500) && near(trimYs[1], 2500), "…one on each jamb of the opening");
   assert(headTrim.shape === "box" && headTrim.at.z + headTrim.h === DOOR_HEIGHT_MM + FRAME_TRIM_MM && near(headTrim.w, 1000 + FRAME_TRIM_MM) && near(headTrim.at.y, 2000), "…and the head across the top of the opening, over both trims, FRAME_TRIM_MM over the door");

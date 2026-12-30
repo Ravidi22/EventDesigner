@@ -31,6 +31,7 @@ import { Switch } from "@/components/toggle";
 import { Menu } from "@/components/menu";
 import { CloseButton } from "@/components/close-button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ClientAccessRules } from "./client-access-rules";
 import { DrawerSection } from "./drawer-section";
 
 /** wa.me wants the number in international form, digits only: 050-1234567 → 972501234567. */
@@ -141,7 +142,11 @@ export function ClientAccessCard({ event, bare }: { event: EventSummary; bare?: 
           <div className="mt-3 flex flex-col gap-3 border-t border-border-soft pt-3">
             <TextField id="client-share-name" label="שם" value={name} onChange={setName} autoComplete="off" />
             <TextField id="client-share-email" label="אימייל" type="email" dir="ltr" value={email} onChange={setEmail} placeholder="name@example.com" autoComplete="off" />
-            <Switch checked={editor} onChange={setEditor} label="יכול/ה להציע שינויים בסקיצה" />
+            {/* A Switch draws no words of its own. */}
+            <div className="flex items-center gap-3">
+              <Switch checked={editor} onChange={setEditor} label="יכול/ה להציע שינויים בסקיצה" />
+              <span aria-hidden className="text-[13px] text-ink-soft">יכול/ה להציע שינויים בסקיצה</span>
+            </div>
             {error && <p className="text-[13px] font-semibold text-alert-ink">{error}</p>}
             <div className="flex gap-2">
               <Button size="sm" onClick={() => void share()} disabled={busy || !email.trim()} className="flex-1">
@@ -157,6 +162,9 @@ export function ClientAccessCard({ event, bare }: { event: EventSummary; bare?: 
             {clients && clients.length > 0 ? "+ שיתוף עם עוד מישהו" : "שיתוף עם הלקוח"}
           </Button>
         )}
+
+      {/* Asked once there is somebody to ask it about: the first share seeds it from the studio's default. */}
+      {clients && clients.length > 0 && <ClientAccessRules eventId={event.id} />}
 
       <ConfirmDialog
         open={removing !== null}

@@ -33,8 +33,9 @@ export function SheetStage({
 }: {
   /** What counts as a page in the column (`article.sheet`, `[data-quote-page]`). */
   pageSelector: string;
-  client: boolean;
-  onClient: (on: boolean) => void;
+  /** The quote's "תצוגת לקוח". Both absent where there is nothing else to look at: the client portal. */
+  client?: boolean;
+  onClient?: (on: boolean) => void;
   /** The column of pages — the PDF builders query it. */
   contentRef?: RefObject<HTMLDivElement | null>;
   /** Changing it (another document) goes back to fit and to the first page. */
@@ -139,8 +140,12 @@ export function SheetStage({
           {Math.round(zoom * 100)}%
         </button>
         <StripIcon icon={Plus} label="הגדלה" onClick={() => step(STEP)} disabled={zoom >= MAX} />
-        <StripDivider />
-        <ClientChip on={client} onChange={onClient} />
+        {onClient && (
+          <>
+            <StripDivider />
+            <ClientChip on={!!client} onChange={onClient} />
+          </>
+        )}
       </FloatStrip>
       <div ref={scroller} className="min-h-0 flex-1 overflow-auto print:overflow-visible">
         <div
