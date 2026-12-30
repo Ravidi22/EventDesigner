@@ -56,8 +56,7 @@ export const STUDIO_ONLY: ReadonlySet<ToolName> = new Set<ToolName>(
   (Object.keys(TOOL_SCOPES) as ToolName[]).filter((t) => TOOL_SCOPES[t].startsWith("events:") || t === "create_flower_mix"),
 );
 
-/** The flower areas' tools (EVE-211): offered once the studio draws areas (FLOWER_AREAS_OPEN), since until
- *  then every write drops an area's mark and a mix's. */
+/** The flower areas' tools (EVE-211): offered while the studio offers them (FLOWER_AREAS_OPEN). */
 export const AREA_TOOL_NAMES: ReadonlySet<ToolName> = new Set<ToolName>(["create_flower_mix", "draw_flower_area", "set_flower_area"]);
 
 // No cast (PR #91 review): a name in TOOL_SCOPES with no registration fails the build here, instead

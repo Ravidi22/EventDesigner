@@ -16,19 +16,11 @@ import { carpetAreaMm2, carpetPolygon, carpetShape } from "@/lib/studio/cover";
 import { outlineAreaMm2 } from "@/lib/studio/shaped-outline";
 import type { DesignDocumentContent, FlowerArea, Placement, Point } from "./types";
 
+export { FLOWER_AREAS_OPEN } from "./flower-areas-open";
 export { AREA_MIX_CATEGORY, isAreaMix };
 
 /** The least an area is, as every refusal says it: AREA_MIN_MM2 in words. */
 export const AREA_MIN_WORDS = `${AREA_MIN_MM2 / 1e6} מ״ר`;
-
-/** Whether a designer is offered an area mix at all. OFF until step 7 of the spec's §12, the studio's own
- *  tool: until something can draw an area, a mix would be a switch that leads nowhere. While it is off the
- *  drawer shows no switch, and everything WRITTEN loses the marks (`withAreaMix`, `cleanFlowerAreas`):
- *  every server action is a public endpoint. Reading and counting do not ask it.
- *
- *  ⚠ Turned off again after areas exist, it strips their marks for good, a drawing at a time as each is
- *  saved, and a mix's as its row is. To hide the feature later, hide the tool, not the writes. */
-export const FLOWER_AREAS_OPEN: boolean = false;
 
 export type FlowerDensity = "light" | "regular" | "dense";
 
@@ -150,7 +142,7 @@ export function soundOutline(p: Placement): boolean {
 
 /** One placement that says it is an area, made safe. An area is ONE, with no holes. A shape the geometry
  *  cannot be handed goes with the mark: left there, every reader of the plan would meet it. */
-function cleanArea(p: Placement, open: boolean): Placement {
+function cleanArea(p: Placement): Placement {
   const { flowerArea: stored, holes: _holes, ...rest } = p;
   void _holes;
   if (!soundOutline(p)) {
@@ -160,7 +152,7 @@ function cleanArea(p: Placement, open: boolean): Placement {
     void _size;
     return plain;
   }
-  const flowerArea = open && !areaTooSmall(rest) && !areaCrosses(rest) ? cleanFlowerArea(stored) : undefined;
+  const flowerArea = !areaTooSmall(rest) && !areaCrosses(rest) ? cleanFlowerArea(stored) : undefined;
   if (!flowerArea) {
     const { flowerArea: _mark, ...plain } = p;
     void _mark;
@@ -171,17 +163,16 @@ function cleanArea(p: Placement, open: boolean): Placement {
 
 /** The drawing with every area in it clean, on its way to the database: a bad density let go of, and
  *  the mark with it where there is no area to fill (the item stays, a plain one). The SAME object when
- *  there was nothing to clean: an older drawing is written exactly as it was. `open`: see
- *  FLOWER_AREAS_OPEN; only the checks pass it. */
-export function cleanFlowerAreas<T extends Pick<DesignDocumentContent, "placements">>(content: T, open: boolean = FLOWER_AREAS_OPEN): T {
+ *  there was nothing to clean: an older drawing is written exactly as it was. */
+export function cleanFlowerAreas<T extends Pick<DesignDocumentContent, "placements">>(content: T): T {
   if (!Array.isArray(content.placements)) return content;
   let changed = false;
   const placements = content.placements.map((p) => {
     if (!p || typeof p !== "object" || !("flowerArea" in p)) return p;
-    const sound = open && !("holes" in p) && p.quantity === 1 && soundOutline(p) && !areaTooSmall(p) && !areaCrosses(p);
+    const sound = !("holes" in p) && p.quantity === 1 && soundOutline(p) && !areaTooSmall(p) && !areaCrosses(p);
     if (sound && JSON.stringify(cleanFlowerArea(p.flowerArea)) === JSON.stringify(p.flowerArea)) return p;
     changed = true;
-    return cleanArea(p, open);
+    return cleanArea(p);
   });
   return changed ? { ...content, placements } : content;
 }
@@ -198,18 +189,17 @@ export const stemAmountWithSpare = (planned: number, weighted: number, spare: nu
 // ── the row, on save ──
 
 /** What a save makes of a row that says it is an area mix: priced per m², no table garden, never
- *  standing on a table nor in a vase. The mark is dropped where the row cannot be one, and everywhere
- *  while no mix is offered (`open`, FLOWER_AREAS_OPEN; only the checks pass it). A composite's own drawing
+ *  standing on a table nor in a vase. The mark is dropped where the row cannot be one. A composite's own drawing
  *  is cleaned with it. Any other row is the same object. The drawer and every server write that makes a
  *  row run it (lib/catalog/product-write.ts, the marketplace's copy, a studio joined to another). */
-export function withAreaMix<P extends Pick<Product, "category" | "appearance" | "layer" | "priceUnit" | "categoryFields" | "composition">>(row: P, open: boolean = FLOWER_AREAS_OPEN): P {
-  const composition = row.composition ? cleanFlowerAreas(row.composition, open) : row.composition;
+export function withAreaMix<P extends Pick<Product, "category" | "appearance" | "layer" | "priceUnit" | "categoryFields" | "composition">>(row: P): P {
+  const composition = row.composition ? cleanFlowerAreas(row.composition) : row.composition;
   const p = composition === row.composition ? row : { ...row, composition };
   const arrangement = p.appearance?.arrangement;
   if (!p.appearance || !arrangement || typeof arrangement !== "object" || !("area" in arrangement)) return p;
   const { area: _area, ...rest } = arrangement;
   void _area;
-  if (!open || !isAreaMix(p)) {
+  if (!isAreaMix(p)) {
     const { arrangement: _old, ...look } = p.appearance;
     void _old;
     return { ...p, appearance: Object.keys(rest).length ? { ...look, arrangement: rest } : look };

@@ -19,6 +19,7 @@ import { newMixFrom } from "./mix-input";
 import { movedAreaProblem, planDrawArea, planSetArea, type DrawAreaInput } from "./tools-areas";
 import type { EventScope } from "./event-read";
 import { isAreaMix } from "@/lib/catalog/area-mix";
+import { FLOWER_AREAS_OPEN } from "@/lib/design-document/flower-areas-open";
 import { primeCatalog } from "@/lib/catalog/storage";
 import type { Placement } from "@/lib/design-document/types";
 import { FIXTURE_PRODUCTS } from "@/lib/scene/fixture";
@@ -538,21 +539,21 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   assert(/in groups or scattered/.test(serverInstructions(toolsFor(allScopes, "studio"))), "…and so do the server's instructions");
 }
 
-// FLOWER AREAS (EVE-211 step 6): three tools, offered to nobody until the studio's own tool is open.
+// FLOWER AREAS (EVE-211 step 6): three tools, offered while the studio's own tool is.
 {
   const NEW: ToolName[] = ["create_flower_mix", "draw_flower_area", "set_flower_area"];
   const offered = (kind: "studio" | "supplier", open?: boolean) => NEW.filter((t) => toolsFor(allScopes, kind, open).includes(t));
-  assert(offered("studio").length === 0 && !/flower_area|flower mix/i.test(serverInstructions(toolsFor(allScopes, "studio"))), "closed, no AI app is offered them or told of them");
+  assert(offered("studio", false).length === 0 && !/flower_area|flower mix/i.test(serverInstructions(toolsFor(allScopes, "studio", false))), "closed, no AI app is offered them or told of them");
+  assert(offered("studio").length === (FLOWER_AREAS_OPEN ? 3 : 0), "…and what is offered is what the switch says");
   assert(offered("studio", true).length === 3 && offered("supplier", true).length === 0, "open, a studio's is offered all three and a supplier's none");
   assert(/draw_flower_area/.test(serverInstructions(toolsFor(allScopes, "studio", true))), "…and is told how");
   assert(TOOL_SCOPES.create_flower_mix === "catalog:write" && TOOL_SCOPES.draw_flower_area === "events:write" && TOOL_SCOPES.set_flower_area === "events:write", "a mix is a catalog write, an area an event's");
 
   const flowers = [{ name: "ורד", stemsPerM2: 12, colour: "#e8a0b4" }, { name: "הידראנגאה", stemsPerM2: 4 }];
-  const mix = made(newMixFrom({ name: "גינת ורדים", pricePerM2: 900, flowers }, ctx(), true));
+  const mix = made(newMixFrom({ name: "גינת ורדים", pricePerM2: 900, flowers }, ctx()));
   assert(mix.priceUnit === "m2" && mix.unitPrice === 900 && isAreaMix(mix) && mix.visibility === "private" && mix.flowers?.map((f) => f.qty).join() === "12,4" && mix.dimensions.heightMm === 400, "a mix: private, by the m² at the price that was typed, its stems per m², 40 cm high unless asked");
-  assert(!(made(newMixFrom({ name: "x", flowers }, ctx(), true)).unitPrice! > 0), "…with no price typed it has none, and none is worked out");
-  assert(!isAreaMix(made(newMixFrom({ name: "x", flowers }, ctx()))), "…and while closed no mark is written");
-  assert(why(newMixFrom({ name: "x", flowers: [flowers[0], flowers[0]] }, ctx(), true)).includes("פעמיים") && why(newMixFrom({ name: "x", flowers: [{ name: "ורד", stemsPerM2: 0 }] }, ctx(), true)).includes("מספר שלם") && why(newMixFrom({ name: "x", flowers: [] }, ctx(), true)) !== "", "a flower twice, no stems, no flowers: refused in words");
+  assert(!(made(newMixFrom({ name: "x", flowers }, ctx())).unitPrice! > 0), "…with no price typed it has none, and none is worked out");
+  assert(why(newMixFrom({ name: "x", flowers: [flowers[0], flowers[0]] }, ctx())).includes("פעמיים") && why(newMixFrom({ name: "x", flowers: [{ name: "ורד", stemsPerM2: 0 }] }, ctx())).includes("מספר שלם") && why(newMixFrom({ name: "x", flowers: [] }, ctx())) !== "", "a flower twice, no stems, no flowers: refused in words");
 
   const room: ResolvedZone = {
     zone: { id: "h", venueId: "v", name: "אולם", kind: "hall", source: { kind: "polygon", points: [] }, ceilingHeightMm: 3000, createdAt: 0 } as unknown as ResolvedZone["zone"],
