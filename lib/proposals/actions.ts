@@ -18,7 +18,7 @@ import type { DesignDocumentContent } from "@/lib/design-document/types";
 import { diffDocuments } from "@/lib/design-document/delta";
 import { clientProposal, leftBehind } from "@/lib/client-portal/filter";
 import { catalogOf } from "@/lib/client-portal/reads";
-import { hasGuestList } from "@/lib/seating/reads";
+import { hasGuestList } from "@/lib/seating/listed";
 import { saveDocument } from "@/lib/studio/actions";
 import { eventClientRecipients, notify } from "@/lib/notifications/write";
 

@@ -1,0 +1,13 @@
+// Whether an event has a guest list: yes or no, and nothing of what is on it (EVE-213). A module of its own,
+// so what asks only this (the filter of a client's proposal) has no way to a name: `check:guest-boundary`.
+//
+// ⚠ A PLAIN module, never "use server": it takes an event and its business and trusts them.
+import { and, eq } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { guests } from "@/lib/db/schema";
+
+/** THE RULE (spec §2.4): an event has a guest list when it has a party. */
+export async function hasGuestList(e: { organizationId: string; eventId: string }): Promise<boolean> {
+  const [row] = await db().select({ id: guests.id }).from(guests).where(and(eq(guests.eventId, e.eventId), eq(guests.organizationId, e.organizationId))).limit(1);
+  return !!row;
+}
