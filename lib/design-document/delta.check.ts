@@ -337,6 +337,12 @@ const base = doc([T("a", 1, 0), T("b", 2, 3000), T("c", 3, 6000)], [cloth("ca", 
   assert(JSON.stringify(again.tables.map((t) => Object.entries(t).sort())) === JSON.stringify(honest.tables.map((t) => Object.entries(t).sort())) && again.placements.length === 3 && !leftBehind(from, honest, again), "an honest stored proposal is unchanged");
   assert(!leftBehind(from, again, clientProposal(from, again, rows, again)), "…and filtering twice is filtering once");
   const tainted = doc([...from.tables, good], [...from.placements, { ...cloth("cn", "n"), quantity: 50 }]);
+  // A row the studio renamed since: the tables take its new name, and nothing was left out.
+  const renamed = rows.map((p) => ({ ...p, name: `${p.name} חדש` }));
+  const named = clientProposal(from, honest, renamed, honest);
+  assert(named.tables.find((t) => t.id === "b")?.type === "מלבן 240 חדש" && !leftBehind(from, honest, named), "a renamed row is no loss");
+  const wide = { ...honest, tables: honest.tables.map((t) => (t.id === "b" ? { ...t, widthMm: 90000 } : t)) };
+  assert(leftBehind(from, wide, clientProposal(from, wide, renamed, wide)), "…while a size that was not its row's is");
   // A type archived while the client was drawing: theirs once it is stored, and only a table's row.
   const oldie = { ...T("o", 9, 12000), type: "ישן", variantId: "v-old", diameterMm: 1500 };
   const midDraft = doc([...from.tables, oldie], from.placements);
