@@ -414,6 +414,7 @@ export function StudioScreen({
   // Crew draws and dresses the plan but writes no catalog row (EVE-182; the actions refuse it by a
   // throw): no drawer, no "save as an item / a set / a design", no stage basics installed for it.
   const canCatalog = useRoleCan("catalog");
+  const seesMoney = useRoleCan("money");
   // A new catalog item made from the rail (its "+"), so a client asking for something the catalog
   // lacks does not end the meeting. The form is the catalog's own drawer; in the meeting's passes it
   // opens without anything a client must not see, and offers only the categories this pass's rail
@@ -426,7 +427,7 @@ export function StudioScreen({
   // the rail for the next placing — not armed, since what it was made of is already on the plan. The
   // drawer offers no delete from here (a row placed on this very plan is archived, not deleted — that
   // question belongs to /catalog).
-  const [drawer, setDrawer] = useState<{ product: Product; mode: "new" | "edit" | "composite" } | null>(null);
+  const [drawer, setDrawer] = useState<{ product: Product; mode: "new" | "edit" | "composite"; priceFrom?: FlowerDensity } | null>(null);
   // The tables a set opened from their "סט חדש" is for (EVE-147): worn once it is saved.
   const newSetFor = useRef<string[] | null>(null);
   const [addedIds, setAddedIds] = useState<string[]>([]);
@@ -5058,8 +5059,8 @@ export function StudioScreen({
   /** The one selected placement as a flower area (./area-panel.tsx), or null. */
   const areaPanel = useMemo(() => {
     if (sole?.kind !== "placement" || !doc.placements.some((p) => p.id === sole.id && p.flowerArea)) return null;
-    return areaPanelOf(doc, sole.id, areaRoofAt, mode === "full");
-  }, [sole, doc, areaRoofAt, mode]);
+    return areaPanelOf(doc, sole.id, areaRoofAt, mode === "full", seesMoney);
+  }, [sole, doc, areaRoofAt, mode, seesMoney]);
 
   /** A typed height for the selected table, or every table of the selected block (EVE-203), as ONE
    *  undo entry: whole centimetres, each table's own row's height — or null — takes the field away
@@ -6777,6 +6778,12 @@ export function StudioScreen({
     rugDrawing: rugDraw,
     area: areaPanel,
     onAreaDensity: (id, density) => act({ type: "setPlacementDensity", id, density }),
+    onAreaPrice: canCatalog
+      ? (productId, density) => {
+          const product = productById(productId);
+          if (product) setDrawer({ product, mode: "edit", priceFrom: density });
+        }
+      : undefined,
     onRedrawArea: (id) => startOutline(id, "אזור הפרחים"),
     onRugPrintUpload: uploadRugPrint,
     onRugPrint: (id: string, print: RugPrint | null) => act({ type: "setPlacementPrint", id, print }),
@@ -7776,6 +7783,7 @@ export function StudioScreen({
         // Never opened for crew (canCatalog): every way in is left out for them, and this holds it.
         product={canCatalog ? (drawer?.product ?? null) : null}
         internal={mode === "full"}
+        priceFrom={drawer?.priceFrom}
         categories={drawerCategories}
         // Answered: the drawer closes once the row is saved, and stays open on the draft with the
         // reason when it is not (QA 2026-11-20, PR-2).
