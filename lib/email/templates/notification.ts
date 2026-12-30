@@ -8,6 +8,8 @@ import { renderEmail, type RenderedEmail } from "./layout";
 const ACTION: Partial<Record<NotificationKind, string>> = {
   "proposal.submitted": "לצפייה בשינויים",
   "proposal.resolved": "לסקיצה שלכם",
+  "comment.added": "לתגובה",
+  "comment.added_client": "לתגובה",
   "link.invited": "לפרטי ההזמנה",
   "order.sent": "להזמנה",
   "order.answered": "להזמנות שלי",
@@ -29,6 +31,9 @@ function paragraphs(kind: NotificationKind, p: NotificationPayload): string[] {
           ? "השינויים שאושרו כבר מופיעים בסקיצה. אפשר להיכנס ולראות, ולהציע שינויים נוספים."
           : "הסקיצה נשארה כפי שהייתה. אפשר להיכנס ולהציע שינויים נוספים.",
       ].filter(Boolean);
+    case "comment.added":
+    case "comment.added_client":
+      return [p.reply ? `"${p.reply}"` : "", "אפשר להשיב בסקיצה, ליד הסימון של התגובה."].filter(Boolean);
     case "link.invited":
       return [
         `${p.actorName || "אולם"} ביקשו שתעצבו את האירוע${p.eventLabel ? ` של ${p.eventLabel}` : ""}.`,

@@ -97,6 +97,8 @@ export const ACCOUNT_TABLES: Record<string, TableRule> = {
   event_scenes: org(),
   scene_links: org("delete", { omit: ["token_hash"] }),
   sketch_proposals: org(),
+  sketch_comments: org(),
+  event_client_access: org(),
   // EVE-213. Guests' names are the business's data about its event, so they are in its export. They
   // are never kept: an event whose skeleton stays for its billing records keeps no name (ERASE_ORDER).
   event_seating: org(),
@@ -158,6 +160,8 @@ export const ERASE_ORDER: readonly string[] = [
   "event_scenes",
   "event_links",
   "scene_links",
+  "sketch_comments",
+  "event_client_access",
   "sketch_proposals",
   "guests",
   "guest_groups",

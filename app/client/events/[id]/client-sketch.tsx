@@ -38,6 +38,10 @@ import { NumberField } from "@/components/number-field";
 import { Button } from "@/components/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useSeated } from "@/components/seating/use-seated";
+import { useComments } from "@/components/comments/use-comments";
+import { CommentPins, CommentsButton } from "@/components/comments/comment-pins";
+import { CommentsCard } from "@/components/comments/comments-card";
+import type { CanvasLayerContext } from "@/components/plan-canvas";
 import { discardProposal, saveProposal, startProposal, submitProposal, withdrawProposal } from "@/lib/client-portal/actions";
 import type { ClientSketch, ProposalView } from "@/lib/client-portal/types";
 
@@ -178,6 +182,10 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
   const changes: DocChange[] = useMemo(() => (proposal ? diffDocuments(proposal.base, doc) : []), [proposal, doc]);
   const marks = useMemo(() => (showDelta && proposal ? deltaMarks(changes, doc, { focused }) : []), [showDelta, proposal, changes, doc, focused]);
   const extraOverlay = useCallback((ctx: { mm: (px: number) => number }) => (marks.length ? <SketchDelta marks={marks} mm={ctx.mm} /> : null), [marks]);
+
+  // What was said about the sketch, pinned to it (EVE-212). A viewer writes here too.
+  const comments = useComments(eventId);
+  const pins = useCallback((ctx: CanvasLayerContext) => <CommentPins comments={comments} doc={doc} ctx={ctx} />, [comments, doc]);
 
   // Everyone who sits — at the tables, on the banquettes, on the sofas (lib/design-document/seat-count.ts).
   // A reserve table is not for a guest (EVE-175): it and its places are out of both counts, said on
@@ -419,6 +427,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
             onDisarm={() => setArmed(null)}
             showTableNumbers
             extraOverlay={extraOverlay}
+            pressOverlay={comments.on ? pins : undefined}
           />
         </div>
 
@@ -442,6 +451,9 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
               {showDelta ? "מסמן את השינויים" : "השינויים מוסתרים"}
             </button>
           )}
+          <div className="rounded-md border border-border bg-surface p-0.5 shadow-lifted">
+            <CommentsButton comments={comments} />
+          </div>
           {editing && tableTypes.length > 0 && (
             // Downwards: this bar runs along the canvas's TOP edge, and Popover's default opens up (EVE-216).
             <Popover label="שולחן חדש" icon={Plus} value={armed ? armed.name : undefined} side="bottom" panelClassName="w-72">
@@ -465,6 +477,8 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
             <p className="rounded-pill bg-ink/85 px-4 py-2 text-[13px] text-canvas">לחצו על התוכנית כדי להניח את השולחן · Esc לביטול</p>
           </div>
         )}
+
+        {comments.on && <CommentsCard comments={comments} doc={doc} />}
 
         {/* The selection's bar, bottom centre — the studio's inspector bar, a client's verbs on it. */}
         {(sole || block) && (

@@ -183,12 +183,15 @@ import { AlignCenterVertical, BringToFront, ClipboardPaste, Copy, FlipHorizontal
 import { duplicateBeside, edgeClipLabel, edgeClipOf, pasteEdgeAt, type EdgeClip } from "@/lib/design-document/edge-copy";
 import { alignItems, type AlignPanel } from "./align-menu";
 import { ProposalReview } from "./proposal-review";
+import { useComments } from "@/components/comments/use-comments";
+import { CommentPins, CommentsButton } from "@/components/comments/comment-pins";
+import { CommentsCard } from "@/components/comments/comments-card";
 import { fetchSubmittedProposal, resolveProposal, type SubmittedProposal } from "@/lib/proposals/actions";
 import { diffDocuments } from "@/lib/design-document/delta";
 // A plain import now that the canvas is the app's shared SVG one: it renders on the server like any
 // other component, so there is nothing left to defer and no "loading the studio" flash to cover.
 import { CanvasStage, type SelectionKind, type SelectionRef, type SpinMode } from "./canvas-stage";
-import type { ContextMenuItem, MarqueeMode } from "@/components/plan-canvas";
+import type { CanvasLayerContext, ContextMenuItem, MarqueeMode } from "@/components/plan-canvas";
 import { VenueAccessNotice, NoEventNotice, VenueUnsetNotice } from "@/components/venue-access-notice";
 import { WorkspaceFailed } from "@/components/workspace-failed";
 import { EventPalette } from "@/components/event-palette";
@@ -795,6 +798,10 @@ export function StudioScreen({
     primeCovers({ structure: plan.structure, deckOf });
     return () => primeCovers({});
   }, [plan.structure]);
+
+  // What the client and the studio wrote on the sketch, pinned to it (EVE-212, lib/comments/).
+  const comments = useComments(workspace?.event?.id ?? null);
+  const pins = useCallback((ctx: CanvasLayerContext) => <CommentPins comments={comments} doc={doc} ctx={ctx} />, [comments, doc]);
 
   // A CLIENT'S PROPOSAL waiting on this event (lib/proposals/, the client side): read when the event
   // resolves and whenever the window comes back into focus — the bell tells the designer, this is
@@ -7168,11 +7175,14 @@ export function StudioScreen({
             // top-start corner went unseen (the user, 2026-11-10: "the 3D toggle cannot be seen — also
             // relocate it"). Pressed, in the segment look, while the card is up.
             stripExtras={
-              <SceneToggleButton
-                open={scenePane.open}
-                onToggle={toggleScene}
-                title={scenePane.open ? "סגירת התלת־ממד" : "התלת־ממד של הסקיצה - עוקב אחרי מה שנבחר"}
-              />
+              <>
+                {workspace?.event && <CommentsButton comments={comments} />}
+                <SceneToggleButton
+                  open={scenePane.open}
+                  onToggle={toggleScene}
+                  title={scenePane.open ? "סגירת התלת־ממד" : "התלת־ממד של הסקיצה - עוקב אחרי מה שנבחר"}
+                />
+              </>
             }
             onResizeTable={(id, sizeMm, position) => {
               drag({ type: "resizeTable", id, sizeMm });
@@ -7319,11 +7329,13 @@ export function StudioScreen({
             // The number and seat count on each table: the hall pass is ABOUT the numbering and the
             // seating, the design pass is about the dressing and is drawn clean.
             showTableNumbers={mode !== "design"}
+            pressOverlay={comments.on ? pins : undefined}
             onExitDressing={() => setDressing(null)}
             onArrangeDressing={(tableId, positions) => drag({ type: "arrangeDressing", tableId, positions })}
             onArrangeBlock={(positions) => drag({ type: "arrangeOnTables", positions })}
             onSetEdgeSides={setKantSides}
           />
+          {comments.on && !reviewing && <CommentsCard comments={comments} doc={doc} />}
           {/* A client sent changes: the review over the canvas (the line that says so is in the hint
               row, below). */}
           {proposal && reviewing && (
@@ -7332,6 +7344,7 @@ export function StudioScreen({
               current={doc}
               plan={plan}
               seated={people}
+              comments={comments}
               onClose={() => setReviewing(false)}
               onApply={async (merged, accepted, rejected, reply) => {
                 // Answered FIRST — resolveProposal writes the merged drawing before it marks the

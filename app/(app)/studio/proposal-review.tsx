@@ -29,6 +29,10 @@ import { Button } from "@/components/button";
 import { ALL_PLANES_VISIBLE } from "@/lib/studio/planes";
 import { removalNote } from "@/lib/seating/units";
 import type { Seated } from "@/components/seating/use-seated";
+import { CommentPins, CommentsButton } from "@/components/comments/comment-pins";
+import { CommentsCard } from "@/components/comments/comments-card";
+import type { Comments } from "@/components/comments/use-comments";
+import type { CanvasLayerContext } from "@/components/plan-canvas";
 
 const NOOP = () => {};
 const NO_CLEARANCE = { subjects: [], issues: [] };
@@ -38,6 +42,7 @@ export function ProposalReview({
   current,
   plan,
   seated,
+  comments,
   onApply,
   onClose,
 }: {
@@ -46,6 +51,8 @@ export function ProposalReview({
   plan: EventPlan;
   /** The event's guests at its tables (EVE-213), null with no guest list. */
   seated: Seated | null;
+  /** What was written on the sketch: a change is often the answer to a comment. */
+  comments: Comments;
   /** Accepted = what to put into the drawing (`merged`); the rest are answered as not taken. */
   onApply: (merged: DesignDocumentContent, accepted: string[], rejected: string[], reply: string) => Promise<void>;
   onClose: () => void;
@@ -81,6 +88,8 @@ export function ProposalReview({
     return deltaMarks(changes, merged.doc, { held, conflicts: stillConflicting, focused });
   }, [changes, ticked, conflicts, merged, focused]);
   const extraOverlay = useCallback((ctx: { mm: (px: number) => number }) => <SketchDelta marks={marks} mm={ctx.mm} />, [marks]);
+
+  const pins = useCallback((ctx: CanvasLayerContext) => <CommentPins comments={comments} doc={merged.doc} ctx={ctx} />, [comments, merged.doc]);
 
   const toggle = (keys: string[]) =>
     setTicked((cur) => {
@@ -140,7 +149,10 @@ export function ProposalReview({
           onPickFront={NOOP}
           showTableNumbers
           extraOverlay={extraOverlay}
+          pressOverlay={comments.on ? pins : undefined}
+          stripExtras={<CommentsButton comments={comments} />}
         />
+        {comments.on && <CommentsCard comments={comments} doc={merged.doc} />}
         <p className="pointer-events-none absolute inset-x-3 top-3 text-center">
           <span className="rounded-pill bg-surface/95 px-3 py-1.5 text-xs font-semibold text-ink-soft shadow-lifted">
             כך תיראה הסקיצה עם השינויים המסומנים · קו מקווקו = איפה שזה היה
