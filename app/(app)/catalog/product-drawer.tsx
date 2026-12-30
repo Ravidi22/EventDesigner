@@ -1357,7 +1357,7 @@ export function ProductDrawer({
                 <Segmented
                   label="איפה זה עומד?"
                   value={draft.layer}
-                  options={PLACES.map((p) => [p.layer, p.label] as const)}
+                  options={PLACES.filter((p) => !areaMix || p.layer !== "table").map((p) => [p.layer, p.label] as const)}
                   onChange={(v) => patch({ layer: v })}
                 />
               )}

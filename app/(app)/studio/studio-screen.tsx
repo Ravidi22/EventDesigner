@@ -5060,7 +5060,9 @@ export function StudioScreen({
   const areaPanel = useMemo(() => {
     if (sole?.kind !== "placement" || !doc.placements.some((p) => p.id === sole.id && p.flowerArea)) return null;
     return areaPanelOf(doc, sole.id, areaRoofAt, mode === "full", seesMoney);
-  }, [sole, doc, areaRoofAt, mode, seesMoney]);
+    // `catalog`: its mix is read through the resolver, and a price just typed on it must show here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sole, doc, areaRoofAt, mode, seesMoney, catalog]);
 
   /** A typed height for the selected table, or every table of the selected block (EVE-203), as ONE
    *  undo entry: whole centimetres, each table's own row's height — or null — takes the field away

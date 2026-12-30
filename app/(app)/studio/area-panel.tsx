@@ -86,16 +86,18 @@ export const areaDensityGroup = (area: AreaPanel, onDensity: (density: FlowerDen
     <>
       <Segmented label="כמה הפרחים צפופים" value={area.density} options={DENSITIES.map((d) => [d, DENSITY_WORD[d]] as const)} onChange={onDensity} />
       {area.price !== undefined && (
-        <PanelRow label="מחיר המיקס">
-          {onPrice ? (
-            <Button size="sm" variant="outline" onClick={onPrice}>
-              {priceWords(area.price)}
-              <Pencil className="h-3 w-3" strokeWidth={2} />
-            </Button>
-          ) : (
-            <span className="text-sm text-ink">{priceWords(area.price)}</span>
-          )}
-        </PanelRow>
+        <div className="mt-2">
+          <PanelRow label="מחיר המיקס">
+            {onPrice ? (
+              <Button size="sm" variant="outline" onClick={onPrice}>
+                {priceWords(area.price)}
+                <Pencil className="h-3 w-3" strokeWidth={2} />
+              </Button>
+            ) : (
+              <span className="text-sm text-ink">{priceWords(area.price)}</span>
+            )}
+          </PanelRow>
+        </div>
       )}
       <Note>
         {stemWords(area.stems[area.density])}, לפי המיקס בקטלוג. הצפיפות משנה את הפרחים בתוכנית ואת הכמויות להזמנה. המחיר למ״ר לא משתנה.

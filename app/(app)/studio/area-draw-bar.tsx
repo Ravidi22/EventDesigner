@@ -34,7 +34,10 @@ export function AreaDrawBar({
   return (
     <Bar icon={Flower2} title="אזור פרחים" facts={mix ?? "עוד אין מיקס"}>
       <SegmentedToggle value={surface} options={SURFACES} onChange={onSurface} ariaLabel="איפה הפרחים" />
-      <SegmentedToggle value={shape} options={DRAW_SHAPES.map(([value, label]) => ({ value, label }))} onChange={onShape} ariaLabel="צורת האזור" />
+      {/* Four choices: on a canvas narrower than they are, they scroll inside the bar. */}
+      <div className="max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <SegmentedToggle value={shape} options={DRAW_SHAPES.map(([value, label]) => ({ value, label }))} onChange={onShape} ariaLabel="צורת האזור" />
+      </div>
       <div className="min-w-3 flex-1" />
       <Button size="sm" variant="ghost" onClick={onClose} title="יציאה מהכלי · Esc">
         ביטול
