@@ -71,12 +71,22 @@ const LOW_R = 65;
 /** …over the leaves of their clump, a wide one sunk among them so it stands no higher than the rest. */
 const LOW_LIFT_MM = 22;
 /** The rows of flowers along the edge: how far in, and how far apart; the share of the budget they may take;
- *  and how uneven they stand. */
-const EDGE_ROWS = [[12, 115], [70, 125], [140, 125], [215, 135]] as const;
+ *  and how uneven they stand. A bed is a wall at its rim, so the rows are even up its SIDE (about 6, 15, 24, 31 and
+ *  37 cm up one of 45 cm), not across the ground: twelve cm in was ten cm up, and the next row already 24. */
+const EDGE_ROWS = [[4, 92], [28, 98], [70, 104], [130, 112], [205, 122]] as const;
 /** …overhead: its top line, its foot, and between the two. */
 const EDGE_ROWS_HUNG = [[12, 125], [70, 150], [35, 150]] as const;
 const EDGE_SHARE = 0.2;
 const EDGE_RAGGED_MM = 90;
+/** The clumps at a bed's rim carry this many far flowers of their own: they fill its side between the rows, and
+ *  cost the budget nothing however many areas share it. */
+const RIM_LOW = 4;
+/** Half as wide as one of these is. */
+const RIM_WIDE = 125;
+/** …and none of its flowers' middles is nearer the ground than this share of itself: dipped into the bed's own
+ *  contact shadow, a white one was grey underneath. The ground is where it is to one of these steps. */
+const LOW_CLEAR = 0.9;
+const RIM_GROUND_MM = 20;
 /** The slope at the edge is filled in with one more of every flower on it no wider than this. */
 const EDGE_MOST_R = 100;
 /** The lowest a clump's top may be: at the very rim the bed is lower than its flowers are thick. */
@@ -317,17 +327,17 @@ export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cove
   const little = all.filter((k) => k.r <= LOW_R);
   const wide = all.find((k) => k.r > LOW_R);
   const most = (little.length ? [little[0], wide, little[1] ?? little[0]] : all.slice(0, 3)).filter((k) => k !== undefined);
-  const lowOnes = (r: number, up: number): Part[] => (most.length ? Array.from({ length: low }, (_, i) => {
+  const lowOnes = (r: number, up: number, low: number, ground = -Infinity): Part[] => (most.length ? Array.from({ length: low }, (_, i) => {
     const k = most[i % most.length];
     const out = Math.sqrt((i + 0.6) / low) * 0.86;
     const a = i * 2.39996 + 1;
-    return { shape: "bloom" as const, form: k.look === "mop" ? ("mop-low" as const) : farForm(k.look), r: k.r, seed: 1, at: vec3(r * out * Math.cos(a), r * out * Math.sin(a), up * Math.sqrt(1 - out * out) + k.r * (k.r > LOW_R ? -0.12 : 0.2) + LOW_LIFT_MM), // The mound casts the shadow; its flowers do not, as none of the others does.
+    return { shape: "bloom" as const, form: k.look === "mop" ? ("mop-low" as const) : farForm(k.look), r: k.r, seed: 1, at: vec3(r * out * Math.cos(a), r * out * Math.sin(a), Math.max(ground + k.r * LOW_CLEAR, up * Math.sqrt(1 - out * out) + k.r * (k.r > LOW_R ? -0.12 : 0.2) + LOW_LIFT_MM)), // The mound casts the shadow; its flowers do not, as none of the others does.
       material: { ...skin(k.look, k.col, hung, k.look === "mop" ? "near" : "far"), noShadow: true } };
   }) : []);
   // Room above it for leaves on the back of the clumps by its edge, which from outside are its top line.
   const ragged = hung && hungMm >= BACK_OPEN_MM;
   const mounds: Mound[] = [];
-  const clump = (shape: number, x: number, y: number, d: number, wide: number, inner = false, atTop = false) => {
+  const clump = (shape: number, x: number, y: number, d: number, wide: number, lows = 0, atTop = false) => {
     const piece = pieceAt(shape);
     if (piece.skip) return;
     // Its top lies under the heads. In a low bed it is flat, and no wider than it can be flat for.
@@ -343,24 +353,26 @@ export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cove
     const middle = atTop ? r * squash : top - r * squash;
     if (atTop && top - r * squash - middle < TOP_ROW_MM) return;
     mounds.push({ x, y, z: piece.zMm + middle, r, squash });
+    const rim = lows > 0 && wide === RIM_WIDE;
+    const ground = rim ? Math.ceil((GROUND_MM - middle) / RIM_GROUND_MM) * RIM_GROUND_MM : undefined;
     put({
-      key: `area-mass:${tag.id ?? ""}:${greenCol}:${r}:${squash}${d < BACK_MM && ragged ? ":back" : ""}${inner && low ? ":low" : ""}`,
+      key: `area-mass:${tag.id ?? ""}:${greenCol}:${r}:${squash}${d < BACK_MM && ragged ? ":back" : ""}${rim ? `:${ground}:rim` : lows ? ":low" : ""}`,
       parts: [
         { shape: "blob", r, at: vec3(0, 0, 0), seed: 5, lumps: 9, rough: 0.2, squash, detail: 1, flatUv: true },
         { shape: "leaves", at: vec3(0, 0, 0), centre: vec3(0, 0, -r), cards: d < BACK_MM && ragged ? [...sprigs(r, r * squash), ...backs(r, r * squash)] : sprigs(r, r * squash), material: { colour: mixHex(greenCol, UNDER_GREEN, 0.92), kind: "leaves" } },
-        ...(inner ? lowOnes(r, r * squash) : []),
+        ...lowOnes(r, r * squash, lows, ground),
       ],
       material: leafy,
       at: transform(vec3(x, y, piece.zMm + middle), (build.instanced.length * 67) % 360),
       castShadow: true,
     });
   };
-  for (const s of mass.spots) if (!hung || s.d > HUNG_RIM_MM) clump(s.shape, s.x, s.y, s.d, mass.step * 0.9, s.d > mass.step * 0.9 + LOW_R);
+  for (const s of mass.spots) if (!hung || s.d > HUNG_RIM_MM) clump(s.shape, s.x, s.y, s.d, mass.step * 0.9, s.d > mass.step * 0.9 + LOW_R ? low : 0);
   // Overhead the outermost row would be a green rope along the top: there the flowers themselves are the edge.
   const rows = hung ? RIM_HUNG_MM : RIM_IN_MM;
   shapes.forEach((s, i) => rows.forEach((inMm, row) => rimSpots(s.poly, RIM_STEP_MM, inMm, Math.min(RIM_MAX, share(RIM_SHARE) / shapes.length / (hung ? 3 : 2))).forEach((q) => {
-    clump(i, q.x, q.y, q.d, 125);
-    if (hung && !row) clump(i, q.x, q.y, q.d, 125, false, true);
+    clump(i, q.x, q.y, q.d, RIM_WIDE, hung ? 0 : RIM_LOW);
+    if (hung && !row) clump(i, q.x, q.y, q.d, RIM_WIDE, 0, true);
   })));
 
   // Overhead nothing hides a head that stands in nothing: each is drawn in to the leaves nearest to it.
