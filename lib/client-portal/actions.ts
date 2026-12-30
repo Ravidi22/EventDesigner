@@ -435,7 +435,11 @@ export async function withdrawProposal(eventId: string): Promise<ProposalView | 
     .set({ status: "draft", submittedAt: null, submittedBy: null, updatedAt: new Date() })
     .where(and(eq(sketchProposals.eventId, event.id), eq(sketchProposals.status, "submitted")))
     .returning();
-  if (!row) return { error: "המעצב כבר השיב על ההצעה", stale: true };
+  if (!row) {
+    // Already taken back: the first answer was lost on the way, or the partner did it. Hand the draft over.
+    const open = await openProposal(event.id);
+    return open?.status === "draft" ? toView(open) : { error: "המעצב כבר השיב על ההצעה", stale: true };
+  }
   // The bump makes any device still holding the submitted copy re-read before it saves.
   const [bumped] = await db()
     .update(sketchProposals)
