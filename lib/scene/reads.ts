@@ -11,6 +11,7 @@ import { db } from "@/lib/db";
 import { eventScenes, eventZones } from "@/lib/db/schema";
 import { clientCatalog, designerDocument, eventGeometry, studioContact } from "@/lib/client-portal/reads";
 import { cleanSceneSettings, forClient } from "./clean";
+import type { DesignDocumentContent } from "@/lib/design-document/types";
 import type { ClientScene, ClientSceneEvent } from "./client";
 import { DEFAULT_SETTINGS, type SceneSettings } from "./types";
 
@@ -23,15 +24,18 @@ export async function storedSceneSettings(organizationId: string, eventId: strin
   return "error" in clean ? DEFAULT_SETTINGS : clean;
 }
 
-/** Everything a client's 3D view needs, for an event its caller has already proven access to. */
+/** Everything a client's 3D view needs, for an event its caller has already proven access to. `drawing` is
+ *  the client's own proposal in place of the designer's drawing (EVE-212, DECIDE 13), already filtered; the
+ *  no-login link never passes one. */
 export async function clientSceneFor(
   organizationId: string,
   venueId: string | null,
   event: ClientSceneEvent,
   studioFallbackName: string,
+  drawing?: DesignDocumentContent,
 ): Promise<ClientScene> {
-  const [designer, geometry, zoneRows, studio, settings] = await Promise.all([
-    designerDocument(organizationId, event.id),
+  const [document, geometry, zoneRows, studio, settings] = await Promise.all([
+    drawing ?? designerDocument(organizationId, event.id).then((d) => d.content),
     eventGeometry(organizationId, venueId),
     db().select({ id: eventZones.zoneId }).from(eventZones).where(eq(eventZones.eventId, event.id)).orderBy(asc(eventZones.position)),
     studioContact(organizationId, studioFallbackName),
@@ -43,8 +47,8 @@ export async function clientSceneFor(
     venueId,
     geometry,
     zoneIds: zoneRows.map((z) => z.id),
-    document: designer.content,
-    products: await clientCatalog(organizationId, designer.content),
+    document,
+    products: await clientCatalog(organizationId, document),
     settings: forClient(settings),
   };
 }

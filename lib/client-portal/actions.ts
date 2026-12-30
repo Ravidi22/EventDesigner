@@ -296,16 +296,24 @@ export async function fetchClientQuote(eventId: string): Promise<ClientQuote | n
 /** The event in 3D, for the client it is shared with (spec §6.3): the designer's live drawing, the
  *  venue, the allow-listed catalog and the designer's viewpoints and tour — the same assembly the
  *  no-login link reads (lib/scene/reads.ts), so the portal and the link never differ. A viewer and
- *  an editor see the same thing: the 3D view edits nothing. */
-export async function fetchClientScene(eventId: string): Promise<ClientScene> {
+ *  an editor see the same thing: the 3D view edits nothing.
+ *
+ *  `mine`: their own open proposal in place of the designer's drawing (EVE-212, DECIDE 13), as the sketch
+ *  shows it. `shows` says which came back, and is null when they have none open. */
+export async function fetchClientScene(eventId: string, mine = false): Promise<ClientScene & { shows: "studio" | "mine" | null }> {
   const { event } = await sharedEvent(eventId);
   const d = event.detail;
-  return clientSceneFor(
+  const open = await openProposal(event.id);
+  // As the sketch shows it: a draft held to today's rules, one already sent as it was sent.
+  const drawing = open && mine === true ? (open.status === "draft" ? (await heldTo(event)).keep(open.base, open.content, open.content) : open.content) : undefined;
+  const scene = await clientSceneFor(
     event.organizationId,
     event.venueId,
     { id: event.id, title: event.clientName, date: d.date, time: d.time, where: d.where, venueName: d.venueName },
     d.studioName,
+    drawing,
   );
+  return { ...scene, shows: open ? (drawing ? "mine" : "studio") : null };
 }
 
 /** Open a draft on the designer's current drawing — or hand back the one already open. */

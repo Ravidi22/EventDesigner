@@ -808,7 +808,7 @@ async function main() {
     const stage4 = toolJson(await call("create_products", { products: [{ name: "מפה לבנה", category: "tablecloths", sizeCm: { width: 300, depth: 300 } }, { name: "שנדליר קריסטל", category: "chandeliers", sizeCm: { diameter: 80, height: 100 } }] }));
     check(stage4?.created?.length === 2, `12h. a cloth and a chandelier for the walk (${JSON.stringify(stage4).slice(0, 160)})`);
     const rowsNow = await catalogOf(org.id);
-    const roundTable = rowsNow.find((r) => r.name === "שולחן עגול 180" && !r.archived);
+    const roundTable = rowsNow.find((r) => r.name === "שולחן עגול 180" && !r.archived && Number(r.categoryFields?.seats) === 12);
     const cloth = rowsNow.find((r) => r.name === "מפה לבנה");
     const chandelier = rowsNow.find((r) => r.name === "שנדליר קריסטל");
     const napoleon = rowsNow.find((r) => r.name === "כיסא נפוליאון זהב");

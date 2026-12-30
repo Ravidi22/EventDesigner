@@ -16,7 +16,7 @@
 //   sent — waiting for the designer: the client's copy, read-only, and "משיכת ההצעה".
 import { keepOutBreaches, keepOutWords, meantAreas } from "@/lib/studio/keep-out";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Armchair, ArrowRight, Eye, EyeOff, Plus, Redo2, RotateCcw, Send, Shapes, Table2, Trash2, Undo2 } from "lucide-react";
+import { Box, Armchair, ArrowRight, Eye, EyeOff, Plus, Redo2, RotateCcw, Send, Shapes, Table2, Trash2, Undo2 } from "lucide-react";
 import { CanvasStage, type SelectionRef } from "@/app/(app)/studio/canvas-stage";
 import { initHistory, type Action, type History } from "@/lib/design-document/actions";
 import { noTidy, sketchEdits } from "@/lib/studio/sketch-history";
@@ -26,6 +26,7 @@ import type { DesignDocumentContent, DesignTable, Placement, Point } from "@/lib
 import { eventPlan } from "@/lib/events/plan";
 import { formatPrice, formatUnitPrice } from "@/lib/catalog/format";
 import { primeCatalog } from "@/lib/catalog/storage";
+import { useRouter } from "next/navigation";
 import type { Product } from "@/lib/catalog/types";
 import { defaultVariantId, resolve, seatLookups } from "@/lib/studio/catalog-resolver";
 import { reserveLine, seatCount } from "@/lib/design-document/seat-count";
@@ -480,6 +481,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
     return p ? formatUnitPrice(p.price, p.unit) : null;
   };
   const ready = save === "saved";
+  const router = useRouter();
   const closed = new Set(proposal?.dropped.filter((c) => c.reason === "closed").map((c) => c.key)).size;
   const overridden = (proposal?.dropped.length ?? 0) - (proposal?.dropped.filter((c) => c.reason === "closed").length ?? 0);
 
@@ -781,6 +783,11 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
         {proposal && changes.length > 0 && (
           <section className="rounded-lg bg-surface p-4 shadow-card">
             <h3 className="text-sm font-bold text-ink">מה שיניתם</h3>
+            {/* Not before the last change is saved: the room is built from what the server holds. */}
+            <Button size="sm" variant="outline" disabled={!ready} onClick={() => router.push(`/client/events/${eventId}/scene?mine=1`)} className="mt-2 w-full">
+              <Box className="h-4 w-4" strokeWidth={1.75} />
+              ההצעה שלכם בתלת-ממד
+            </Button>
             <ul className="mt-2 flex flex-col">
               {rows.map((row) => {
                 const c = row.change;
