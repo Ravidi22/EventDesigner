@@ -12,7 +12,9 @@ import { readSupplier, readSupplierNames, writeSupplier } from "@/lib/suppliers/
 import { appNameOf } from "@/lib/ai-connections/audit";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { auditText } from "@/lib/audit/render";
+import { isAreaMix } from "@/lib/catalog/area-mix";
 import type { Product } from "@/lib/catalog/types";
+import { UNPRICED_NOTE, unpricedMix } from "@/lib/studio/flower-area";
 import type { Supplier } from "@/lib/suppliers/types";
 import { readLiveNames, readLiveProducts, readProduct } from "./catalog-read";
 import { categoriesFor, detail, examplesOf, findDuplicates, searchProducts, summarize, type SummaryContext } from "./catalog-view";
@@ -143,7 +145,8 @@ async function createRows(w: Caller, list: Product[]) {
     return refused({ error: FAILED });
   }
   const ctx = await summaryContext(w);
-  return json({ created: list.map((p) => summarize(p, ctx)) });
+  const unpriced = list.some((p) => isAreaMix(p) && unpricedMix(p));
+  return json({ created: list.map((p) => summarize(p, ctx)), ...(unpriced ? { notes: [UNPRICED_NOTE] } : {}) });
 }
 
 type Register = (server: McpServer) => void;

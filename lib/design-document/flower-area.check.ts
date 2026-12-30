@@ -57,7 +57,7 @@ assert(withAreaMix(plain) === plain && withAreaMix(row("y", { priceUnit: "m", ap
 const filed = { ...mix, category: "arches" };
 assert(switchesMix(plain, mix) && switchesMix(mix, plain) && switchesMix(mix, filed) && switchesMix({ ...mix, appearance: null }, mix), "marked, unmarked or filed elsewhere, a mix has switched");
 assert(!switchesMix(mix, { ...mix, name: "x" } as Product) && !switchesMix(plain, { ...plain, category: "arches" }), "…and any other save has not");
-assert(/if \(existing && switchesMix\(existing, row\)\) \{[^]{0,400}isPlacedIn\([^]{0,120}AREA_MIX_PLACED_REFUSAL/.test(readFileSync("lib/catalog/product-write.ts", "utf8")), "…the save compares the STORED row, and refuses one in use");
+assert(/transaction\([^]*\.for\("update"\);\s*if \(stored && switchesMix\(stored, row\)\) \{[^]{0,400}isPlacedIn\([^]{0,90}, tx\)\) throw new AreaMixPlaced/.test(readFileSync("lib/catalog/product-write.ts", "utf8")), "…the save compares the STORED row, held inside its own transaction, and refuses one in use");
 
 // ── the placement ──
 assert(same(cleanFlowerArea({ density: "dense" }), { density: "dense" }) && same(cleanFlowerArea({ density: "light", x: 1 }), { density: "light" }), "a known density is kept, nothing else");
@@ -300,6 +300,9 @@ assert(FLOWER_AREAS_OPEN === false, "no mix is offered before the studio can dra
   for (const [what, shape] of [["none", null], ["one with a hole", { outline: square, holes: [tiny] }], ["one that crosses itself", { outline: eight }], ["one too small", { outline: tiny }]] as const)
     assert(apply(at, { type: "setPlacementOutline", id: "a", shape: shape as never, position: { x: 0, y: 0 }, rotation: 0 }) === at, `an outline that would lose the mark, ${what}, leaves the area as it was`);
   assert(apply(at, { type: "resizePlacement", id: "a", sizeMm: { widthMm: 100, depthMm: 100 } }).placements[0] === at.placements[0], "…and so does a stretch to nothing");
+  assert(apply(at, { type: "resizePlacement", id: "a", sizeMm: { widthMm: 210000, depthMm: 3000 }, position: { x: 90000, y: 0 } }).placements[0] === at.placements[0], "…or past 200 m, which the save would drop: neither its size nor its place changes");
+  const wider = act(at, { type: "resizePlacement", id: "a", sizeMm: { widthMm: 4000, depthMm: 3000 }, position: { x: 500, y: 0 } });
+  assert(wider.sizeMm?.widthMm === 4000 && wider.position.x === 500, "one that is taken lands where its other side stays");
 }
 
 // ── the sealed, the archived, the deleted ──

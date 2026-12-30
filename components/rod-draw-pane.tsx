@@ -23,6 +23,7 @@
 // gesture — the press is its first end (or the one already put), the release its last. A press that
 // never travels is still the click it was, so two clicks draw it too.
 import { useEffect, useRef, useState } from "react";
+import { AREA_MIN_MM2 } from "@/lib/catalog/flower-cover";
 import type { Point } from "@/lib/studio/hall";
 import type { CanvasLayerContext } from "@/components/plan-canvas";
 import { constrainNext, firstSideAngles, laterSideAngles } from "@/lib/studio/stage-draw";
@@ -34,8 +35,6 @@ import { endpointFromLengthAngle } from "@/lib/studio/geometry";
 
 /** A rod shorter than this is a slip of the mouse, not a rod. */
 const MIN_ROD_MM = 300;
-/** …and an area smaller than this (0.1 m²) is a slip, not an area. */
-const MIN_AREA_MM2 = 100_000;
 
 /** Where a point of a cloth lands (a sail's tie): the point, and whether it is TIED to something (a
  *  wall, a thing's corner — drawn as a ring) or stands on a post of its own. */
@@ -165,7 +164,7 @@ export function RodDrawPane({
     setEntry(EMPTY_ENTRY);
     // An area closes on its first point: a last point dropped on it is the closing click, not a corner.
     const shape = closed && clean.length > 3 && Math.hypot(clean[0].x - clean[clean.length - 1].x, clean[0].y - clean[clean.length - 1].y) <= 1 ? clean.slice(0, -1) : clean;
-    const big = closed ? Math.abs(shoelace(shape)) >= MIN_AREA_MM2 : length >= MIN_ROD_MM;
+    const big = closed ? Math.abs(shoelace(shape)) >= AREA_MIN_MM2 : length >= MIN_ROD_MM;
     if (shape.length >= fewest && big) onFinish(shape, keep);
     else onCancel();
   };

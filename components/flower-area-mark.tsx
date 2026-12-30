@@ -105,8 +105,9 @@ export function FlowerHatchDefs({ ink }: { ink: string }) {
 
 export const hatchOf = (d: FlowerDensity) => `flowers-${d}` as const;
 
-/** "גינת ורדים · 12.4 מ״ר" in the middle of it, upright; nothing where it does not fit. */
-export function FlowerAreaName({ view, placement, ink = "var(--color-ink)" }: { view: FlowerAreaView; placement: Placement; ink?: string }) {
+/** "גינת ורדים · 12.4 מ״ר" in the middle of it, upright; nothing where it does not fit.
+ *  `halo` is the ground it is read on: the app's own surface, which turns dark with its ink; white on paper. */
+export function FlowerAreaName({ view, placement, ink = "var(--color-ink)", halo = "var(--color-surface)" }: { view: FlowerAreaView; placement: Placement; ink?: string; halo?: string }) {
   const text = `${view.name} · ${areaSizeWords(view.mm2)}`;
   const at = areaNameFit(placement, text.length, 1, 130, 340);
   if (!at) return null;
@@ -120,7 +121,7 @@ export function FlowerAreaName({ view, placement, ink = "var(--color-ink)" }: { 
       fontWeight={600}
       fontFamily="Assistant, sans-serif"
       fill={ink}
-      stroke="#ffffff"
+      stroke={halo}
       strokeWidth={at.size * 0.22}
       strokeLinejoin="round"
       paintOrder="stroke"

@@ -16,7 +16,7 @@ import { dressPlacement, floorBoxes, spreadLimit, nextNumbers, planMeasures, typ
 import { apply } from "@/lib/design-document/actions";
 import { applied } from "./design-change";
 import { newMixFrom } from "./mix-input";
-import { planDrawArea, planSetArea, type DrawAreaInput } from "./tools-areas";
+import { movedAreaProblem, planDrawArea, planSetArea, type DrawAreaInput } from "./tools-areas";
 import type { EventScope } from "./event-read";
 import { isAreaMix } from "@/lib/catalog/area-mix";
 import { primeCatalog } from "@/lib/catalog/storage";
@@ -561,7 +561,7 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   const vase = { ...mix, id: "vase", name: "אגרטל", appearance: { shape: "circle" }, priceUnit: "unit", variants: [{ id: "v-vase", name: "לבן" }] } as unknown as Product;
   const row = { ...mix, id: "mix", variants: [{ id: "v-mix", name: "ורוד" }] } as Product;
   primeCatalog([...FIXTURE_PRODUCTS, vase, row]);
-  const scope = (placements: Placement[] = []) => ({ event: { venueId: "v" }, stored: null, doc: { tables: [], groups: [], placements } as unknown as DesignDocumentContent, plan: { zones: [room], all: [room], mmPerUnit: 1, structure: { nodes: [], walls: [], entrances: [], features: [] } }, products: [vase, row] }) as unknown as EventScope;
+  const scope = (placements: Placement[] = []) => ({ event: { venueId: "v" }, stored: null, doc: { tables: [], groups: [], placements } as unknown as DesignDocumentContent, plan: { zones: [room], all: [room], mmPerUnit: 1, structure: { nodes: [{ id: "a", x: 9000, y: 0 }, { id: "b", x: 9000, y: 2000 }], walls: [{ id: "w", a: "a", b: "b", kind: "wall" }], entrances: [], features: [] } }, products: [vase, row] }) as unknown as EventScope;
   const draw = (over: Partial<DrawAreaInput> = {}, s = scope()) => planDrawArea(s, { mixId: "mix", surface: "floor", shape: { kind: "rectangle", atCm: { x: 500, y: 400 }, widthCm: 400, depthCm: 300 }, ...over });
   const drawn = draw({ density: "dense" });
   if ("error" in drawn) throw new Error("FAIL: " + drawn.error);
@@ -572,6 +572,20 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   const refused = (over: Partial<DrawAreaInput>) => { const p = draw(over); return "error" in p ? p.error : ""; };
   assert(refused({ mixId: "vase" }).includes("אינו מיקס") && refused({ hangCm: 250 }).includes("רק לאזור תקרה"), "a product that is no mix, or a hang height on the floor: refused");
   assert(refused({ shape: { kind: "points", pointsCm: [{ x: 100, y: 100 }, { x: 400, y: 400 }, { x: 400, y: 100 }, { x: 100, y: 450 }] } }).includes("חוצים") && refused({ shape: { kind: "ellipse", atCm: { x: 900, y: 400 }, widthCm: 400, depthCm: 100 } }).includes("יוצא מהגבול") && refused({ shape: { kind: "rectangle", atCm: { x: 500, y: 400 }, widthCm: 20, depthCm: 20 } }).includes("0.1"), "a shape that crosses itself, leaves the zone or is too small: refused in words, nothing drawn");
+  assert(refused({ shape: { kind: "rectangle", atCm: { x: 850, y: 100 }, widthCm: 200, depthCm: 150 } }).includes("קיר"), "through a wall that stands in the zone: refused");
+  const field = { ...room, boundary: [{ x: 0, y: 0 }, { x: 210000, y: 0 }, { x: 210000, y: 20000 }, { x: 0, y: 20000 }] } as ResolvedZone;
+  const inField = scope();
+  Object.assign(inField.plan, { zones: [field], all: [field] });
+  const whole = planDrawArea(inField, { mixId: "mix", surface: "floor", shape: { kind: "zone", marginCm: 0 } });
+  assert("error" in whole && whole.error.includes("200 מטר"), "a zone of 210 × 20 m is refused, never drawn and lost on the save");
+  const box = { name: "אולם", polygon: room.boundary } as unknown as Parameters<typeof movedAreaProblem>[3];
+  const moved = (x: number, y: number) => movedAreaProblem(scope([garden]), garden, { x, y }, box);
+  assert(moved(5000, 5000) === null && !!moved(9500, 5000)?.includes("יוצא מהגבול") && !!moved(7900, 1700)?.includes("קיר"), "moved: inside is fine, over the zone's edge or onto a wall is refused");
+  assert(!("notes" in drawn.answer), "a priced mix clear of everything: nothing to note");
+  primeCatalog([...FIXTURE_PRODUCTS, vase, { ...row, unitPrice: undefined } as Product]);
+  const unpriced = draw();
+  assert(!("error" in unpriced) && JSON.stringify(unpriced.answer.notes).includes("אין מחיר"), "a mix with no price: the answer says so");
+  primeCatalog([...FIXTURE_PRODUCTS, vase, row]);
   const set = planSetArea(scope([garden]), { itemId: garden.id, density: "light", heightCm: 60 });
   if ("error" in set) throw new Error("FAIL: " + set.error);
   const after = applied({ ...scope([garden]).doc }, set.actions).placements[0];

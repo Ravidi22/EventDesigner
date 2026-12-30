@@ -111,7 +111,7 @@ import {
 } from "@/lib/design-document/stage";
 import { deleteStageTemplate, fetchStageRules, fetchStageTemplates, saveStageTemplate } from "@/lib/settings/actions";
 import { TableDesignsPanel, type WearMode } from "./table-designs-panel";
-import { cleanOutline, type AreaShape } from "@/lib/studio/stage-draw";
+import { cleanOutline, type AreaShape as DrawShape } from "@/lib/studio/stage-draw";
 import { MIN_EDGE_ITEM_MM, separateEdgeItems, isRoundPiece, isShapedPiece, pieceOutline, placeEdgeItem, plainRect, pushTogether, settleEdgeItems, shapedRect, shareSide, stageBox, stageShapeOf, stageSide, type Frame } from "@/lib/design-document/stage";
 
 /** The room as a frame: what a stage's pieces are carried into to stand in room coordinates
@@ -119,7 +119,7 @@ import { MIN_EDGE_ITEM_MM, separateEdgeItems, isRoundPiece, isShapedPiece, piece
 const ROOM_FRAME: Frame = { position: { x: 0, y: 0 }, rotation: 0 };
 /** What the fill tool's layout is laid FROM — a change to any of these lays it afresh. */
 const FILL_LAID_FROM = ["polygon", "front", "smooth", "chosen", "exceed", "roundedMm", "roundedAt", "bowMm", "pieces"] as const satisfies readonly (keyof Extract<StageFillState, { phase: "pick" }>)[];
-import { StageDrawBar, StageFillPanel, sameDeckRef, type DeckAction, type DeckRef, type PickedDeck, type StageFillPanelProps, type StageFillState } from "./stage-fill-panel";
+import { drawHint, StageDrawBar, StageFillPanel, sameDeckRef, type DeckAction, type DeckRef, type PickedDeck, type StageFillPanelProps, type StageFillState } from "./stage-fill-panel";
 import { growStage } from "@/lib/studio/stage-grow";
 import { EDGE_KIND_LABEL } from "./inspector";
 import { boundsOf, deckBox, snapDeck } from "@/lib/studio/deck-move";
@@ -145,8 +145,14 @@ import { clearanceSubjects, itemGeometry, type ItemGeometry } from "./plan-geome
 import { adoptHung, hangCentreOf, hangPointOf, hangTargetsOf, positionHungAt, tableUnderHang } from "./hang-targets";
 import { COVERABLE_FEATURES, adoptCovers, featureName, layCover, primeCovers } from "@/lib/studio/cover";
 import { ellipseOutline, type RugForm } from "@/lib/studio/rug-shape";
-import { isAreaMix } from "@/lib/catalog/area-mix";
+import { AREA_MIX_CATEGORY, isAreaMix } from "@/lib/catalog/area-mix";
+import { starterMix } from "@/lib/catalog/starter-mix";
+import { areaEditProblem, penShape, shapeMm2, shapeRing, type AreaShape as FlowerAreaShape } from "@/lib/studio/flower-area-shape";
+import { areaSizeWords } from "@/lib/studio/flower-area";
+import { FLOWER_AREAS_OPEN, type FlowerDensity } from "@/lib/design-document/flower-area";
 import { areaPanelOf } from "./area-panel";
+import { AreaDrawBar, AreaMixBar } from "./area-draw-bar";
+import { mixForNewArea, newArea, type AreaSurface } from "@/lib/studio/flower-area-tool";
 import { newPrint } from "@/lib/studio/rug-print";
 import { pictureAspect } from "@/lib/files/picture-aspect";
 import { featureFootprint, type StructureFeature } from "@/lib/venues/structure";
@@ -408,6 +414,7 @@ export function StudioScreen({
   // Crew draws and dresses the plan but writes no catalog row (EVE-182; the actions refuse it by a
   // throw): no drawer, no "save as an item / a set / a design", no stage basics installed for it.
   const canCatalog = useRoleCan("catalog");
+  const seesMoney = useRoleCan("money");
   // A new catalog item made from the rail (its "+"), so a client asking for something the catalog
   // lacks does not end the meeting. The form is the catalog's own drawer; in the meeting's passes it
   // opens without anything a client must not see, and offers only the categories this pass's rail
@@ -420,7 +427,7 @@ export function StudioScreen({
   // the rail for the next placing — not armed, since what it was made of is already on the plan. The
   // drawer offers no delete from here (a row placed on this very plan is archived, not deleted — that
   // question belongs to /catalog).
-  const [drawer, setDrawer] = useState<{ product: Product; mode: "new" | "edit" | "composite" } | null>(null);
+  const [drawer, setDrawer] = useState<{ product: Product; mode: "new" | "edit" | "composite"; priceFrom?: FlowerDensity } | null>(null);
   // The tables a set opened from their "סט חדש" is for (EVE-147): worn once it is saved.
   const newSetFor = useRef<string[] | null>(null);
   const [addedIds, setAddedIds] = useState<string[]>([]);
@@ -873,6 +880,10 @@ export function StudioScreen({
     // eslint-disable-next-line react-hooks/purity -- runs in a handler, never during render: the id only makes a re-arm a new tool
     setClothDraw({ ...draw, id: Date.now() });
   };
+  // THE FLOWER AREA TOOL (EVE-211): the pen, the surface it draws on and the mix it fills with (absent =
+  // the one mixForNewArea picks); and a drawn shape waiting for the studio's first mix, never in the document.
+  const [areaTool, setAreaTool] = useState<{ surface: AreaSurface; shape: DrawShape; productId?: string } | null>(null);
+  const [areaDraft, setAreaDraft] = useState<{ surface: AreaSurface; shape: FlowerAreaShape } | null>(null);
   /** The drawing ended: the new sail or drape placed on its rail, or the redrawn one's rail replaced
    *  — keeping what was typed for it (heights, width, sag, scallops). */
   /** A rod drawn with the rod tool: a BARE ROD of the row along what was drawn — straight, a ר or
@@ -1035,6 +1046,13 @@ export function StudioScreen({
     const tool = rowsTool(productId);
     const product = productById(tool.productId);
     if (!product) return false;
+
+    // An area mix is an amount per m², not a thing to put down: letting one go takes up the area tool.
+    if (isAreaMix(product)) {
+      startAreaTool(product.id);
+      showHint(`״${product.name}״ ממלא אזור - ציירו את האזור על התוכנית`);
+      return false;
+    }
 
     // Dressing a table: what is let go lands on IT (its block) or hangs over it — never on a table or
     // the floor behind the scrim, where it was added unseen and became the selection.
@@ -4324,6 +4342,12 @@ export function StudioScreen({
       return;
     }
     if (clothDraw?.tool) setClothDraw(null);
+    // …and an AREA MIX is drawn: arming its row takes up the area tool with it.
+    if (productId && isAreaMix(catalog.find((p) => p.id === productId && !p.archived))) {
+      startAreaTool(productId);
+      return;
+    }
+    setAreaTool(null);
     const rodRow = productId ? catalog.find((p) => p.id === productId && !p.archived && isRodRow(p)) : undefined;
     if (rodRow) {
       setPlacing(null);
@@ -4340,6 +4364,25 @@ export function StudioScreen({
     // the next click.
     if (productId) setPlacing(null);
   };
+  // Any other tool taken up ends the area tool, and lets go of a shape still waiting for its mix.
+  if ((areaTool || areaDraft) && (stageFill || stageTool || rugDraw || rodDraw || rodTool || clothDraw || armedId || placing)) {
+    setAreaTool(null);
+    setAreaDraft(null);
+  }
+  const areaMix = areaTool ? mixForNewArea(catalog, doc.placements, areaTool.productId) : null;
+  const areaGhost = useMemo(() => (areaDraft ? shapeRing(areaDraft.shape) : null), [areaDraft]);
+  // Escape lets go of a drawn shape that has no mix (the pen's own Escape is the canvas').
+  useEffect(() => {
+    if (!areaDraft) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || keyIsDialogs(e) || escapeLeavesField(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setAreaDraft(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [areaDraft]);
   const placeArmed = (at: Point, keep: boolean) => {
     if (!armed || !dropProduct(armedRows ? rowsToolId(armed.id) : armed.id, at.x, at.y)) return;
     if (placesOnce(CATEGORY_BY_ID[armed.category]) && !keep) {
@@ -5005,11 +5048,21 @@ export function StudioScreen({
     return { heightMm: Math.round(placedHeightMm(p, product) * s), catalogMm: product.dimensions.heightMm ?? 0, custom: hasOwnHeight(p, product) || s !== 1 };
   }, [sole, doc.placements, doc.tables, groupPanel]);
 
+  // The same function while the roofs stand where they did, whatever else on the plan changes: a big
+  // area asks it of thousands of points, and keeps the answers by it (lib/studio/flower-area.ts).
+  const sketchRoofsKey = useMemo(() => JSON.stringify(sketchPergolas(doc.placements, (v) => resolve(v)?.product)), [doc.placements]);
+  const areaRoofAt = useMemo(
+    () => roofHeightAt(arrangedStructure(plan.structure, { features: doc.features } as DesignDocumentContent), plan.all, JSON.parse(sketchRoofsKey) as ReturnType<typeof sketchPergolas>),
+    [plan.structure, plan.all, doc.features, sketchRoofsKey],
+  );
+
   /** The one selected placement as a flower area (./area-panel.tsx), or null. */
   const areaPanel = useMemo(() => {
     if (sole?.kind !== "placement" || !doc.placements.some((p) => p.id === sole.id && p.flowerArea)) return null;
-    return areaPanelOf(doc, sole.id, roofHeightAt(arrangedStructure(plan.structure, doc), plan.all, sketchPergolas(doc.placements, (v) => resolve(v)?.product)));
-  }, [sole, doc, plan.structure, plan.all]);
+    return areaPanelOf(doc, sole.id, areaRoofAt, mode === "full", seesMoney);
+    // `catalog`: its mix is read through the resolver, and a price just typed on it must show here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sole, doc, areaRoofAt, mode, seesMoney, catalog]);
 
   /** A typed height for the selected table, or every table of the selected block (EVE-203), as ONE
    *  undo entry: whole centimetres, each table's own row's height — or null — takes the field away
@@ -6095,7 +6148,7 @@ export function StudioScreen({
     const options = live.filter((p) => (areas ? isAreaMix(p) : !unswappable(p) && swapClass(p) === cls && (!isAreaMix(p) || p.id === current)));
     if (options.every((p) => p.id === current)) return null;
     const similar = current ? doc.placements.filter((p) => !p.stage && resolve(p.variantId)?.product.id === current).length : 0;
-    return { kind: "items", count: items.length, current, similar, options };
+    return { kind: "items", count: items.length, current, similar, options, ...(areas ? { areas } : {}) };
   }, [selected, doc, catalog, railCategories, docRefs]);
 
   /** Tables to another row. A block swapped whole is re-closed about its middle (refitBlock), so a run
@@ -6154,7 +6207,7 @@ export function StudioScreen({
         ];
       }),
     );
-    showHint(items.length === 1 ? `הוחלף ל${product.name}` : `${items.length} פריטים הוחלפו ל${product.name}`);
+    showHint(items.length === 1 ? `הוחלף ל${product.name}` : `${items.length} ${items.every((p) => p.flowerArea) ? "אזורים" : "פריטים"} הוחלפו ל${product.name}`);
   };
 
   const swapSelection = (productId: string, all: boolean) => {
@@ -6727,6 +6780,12 @@ export function StudioScreen({
     rugDrawing: rugDraw,
     area: areaPanel,
     onAreaDensity: (id, density) => act({ type: "setPlacementDensity", id, density }),
+    onAreaPrice: canCatalog
+      ? (productId, density) => {
+          const product = productById(productId);
+          if (product) setDrawer({ product, mode: "edit", priceFrom: density });
+        }
+      : undefined,
     onRedrawArea: (id) => startOutline(id, "אזור הפרחים"),
     onRugPrintUpload: uploadRugPrint,
     onRugPrint: (id: string, print: RugPrint | null) => act({ type: "setPlacementPrint", id, print }),
@@ -6850,7 +6909,7 @@ export function StudioScreen({
   const stageJoinOn = stageFill?.phase === "draw" && stageTool?.kind !== "level" && !rugDraw;
   const stageJoinExcept = stageFill?.phase === "draw" ? stageFill.editing : undefined;
   const stageJoin = useMemo(() => (stageJoinOn ? { except: stageJoinExcept } : undefined), [stageJoinOn, stageJoinExcept]);
-  const fillToolOut = (stageFill?.phase === "draw" && stageTool?.kind !== "level") || stageFill?.phase === "pick";
+  const fillToolOut = (stageFill?.phase === "draw" && stageTool?.kind !== "level") || stageFill?.phase === "pick" || !!areaTool || !!areaDraft;
   // The fill tool's pick phase is, like the selection, ONE component rendered twice over ONE object:
   // its quick bar in the dock, its groups in the end panel (in place of the selection's).
   const fillProps: StageFillPanelProps | null =
@@ -6898,10 +6957,13 @@ export function StudioScreen({
           onEditProduct={canCatalog ? editProduct : undefined}
           onDuplicateProduct={canCatalog ? duplicateProduct : undefined}
           addedIds={addedIds}
-          armedId={armed ? armedId : clothDraw?.tool ? (clothDraw.productId ?? null) : (rodTool?.productId ?? null)}
+          armedId={armed ? armedId : clothDraw?.tool ? (clothDraw.productId ?? null) : (rodTool?.productId ?? areaTool?.productId ?? null)}
           onArm={arm}
           onStageFill={startStageFill}
           stageFillActive={stageFill !== null}
+          // Flowers are the design's: the hall pass neither draws an area nor shows one.
+          onFlowerArea={FLOWER_AREAS_OPEN && mode !== "hall" ? () => (areaTool || areaDraft ? closeAreaTool() : startAreaTool()) : undefined}
+          flowerAreaActive={!!areaTool || !!areaDraft}
         />
         {/* `relative`: the 3D card is positioned against this column (its bottom-start corner, above
             the quick bar), so it sits on the canvas whatever the rail and the end panel are doing —
@@ -6988,6 +7050,12 @@ export function StudioScreen({
                 drag({ type: "setPlacementStage", id, stage, position });
                 return;
               }
+              // A flower area is stretched and moved as one: past what it may be, or through a wall, the
+              // handle holds.
+              if (was?.flowerArea) {
+                if (!areaEditProblem(was, { ...was, sizeMm, position }, stageWalls)) drag({ type: "resizePlacement", id, sizeMm, position });
+                return;
+              }
               drag({ type: "resizePlacement", id, sizeMm });
               drag({ type: "movePlacement", id, position });
             }}
@@ -7020,9 +7088,10 @@ export function StudioScreen({
               drag({ type: "resizeTable", id, sizeMm });
               drag({ type: "moveTable", id, position });
             }}
-            drawArea={stageFill?.phase === "draw" || stageTool?.kind === "level" || !!rugDraw}
-            drawWhat={areaDrawn ? "area" : rugDraw ? "rug" : "stage"}
-            drawPlane={areaDrawn?.layer}
+            drawArea={stageFill?.phase === "draw" || stageTool?.kind === "level" || !!rugDraw || !!areaTool}
+            drawWhat={areaDrawn || areaTool ? "area" : rugDraw ? "rug" : "stage"}
+            drawPlane={areaTool?.surface ?? areaDrawn?.layer}
+            areaGhost={areaGhost}
             rodDraw={
               rodDraw
                 ? {
@@ -7055,13 +7124,14 @@ export function StudioScreen({
                   : undefined
             }
             clothDraw={clothDraw ? { id: clothDraw.id, kind: clothDraw.kind, star: !!clothDraw.placementId && doc.placements.find((x) => x.id === clothDraw.placementId)?.rail?.type === "star", start: clothDraw.start, onFinish: finishClothDraw, onCancel: () => setClothDraw(null) } : undefined}
-            areaShape={!rugDraw && stageFill?.phase === "draw" && stageTool?.kind !== "level" ? (stageFill.shape ?? "corners") : "corners"}
-            onArea={rugDraw ? finishRugDraw : stageTool?.kind === "level" ? addLevel : openStageFill}
+            areaShape={areaTool ? areaTool.shape : !rugDraw && stageFill?.phase === "draw" && stageTool?.kind !== "level" ? (stageFill.shape ?? "corners") : "corners"}
+            onArea={areaTool ? finishAreaTool : rugDraw ? finishRugDraw : stageTool?.kind === "level" ? addLevel : openStageFill}
             stageJoin={stageJoin}
             onCancelArea={() => {
               setStageFill(null);
               setStageTool(null);
               setRugDraw(null);
+              setAreaTool(null);
             }}
             // While a rectangle is rounded or bowed the canvas shows the SHAPED outline (and the decks
             // held to it); the state underneath stays the plain rectangle.
@@ -7114,7 +7184,7 @@ export function StudioScreen({
                 : (polygon, front) => setStageFill((cur) => (cur?.phase === "pick" ? { ...cur, polygon, front } : cur))
             }
             // A rug is cut to any length: the decks' lengths are a stage's.
-            areaLengthSnap={rugDraw ? undefined : stageTool?.kind === "level" ? levelLengthSnap : areaLengthSnap}
+            areaLengthSnap={rugDraw || areaTool ? undefined : stageTool?.kind === "level" ? levelLengthSnap : areaLengthSnap}
             stageRailings={stageRailings}
             activeEdgeItem={activeEdge}
             stageWallDistance={wallDistanceFor}
@@ -7203,10 +7273,21 @@ export function StudioScreen({
               keeps the bar clear of the save pill in the bottom-start corner). */}
           <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center ps-[124px]">
             <div className="pointer-events-auto flex min-w-0 justify-center">
-              {stageFill?.phase === "draw" && stageTool?.kind !== "level" ? (
+              {areaTool ? (
+                <AreaDrawBar
+                  surface={areaTool.surface}
+                  onSurface={(surface) => setAreaTool({ ...areaTool, surface })}
+                  shape={areaTool.shape}
+                  onShape={(shape) => setAreaTool({ ...areaTool, shape })}
+                  mix={areaMix?.product.name ?? null}
+                  onClose={closeAreaTool}
+                />
+              ) : areaDraft ? (
+                <AreaMixBar size={areaSizeWords(shapeMm2(areaDraft.shape))} onNewMix={newAreaMix} onClose={closeAreaTool} />
+              ) : stageFill?.phase === "draw" && stageTool?.kind !== "level" ? (
                 <StageDrawBar
                   shape={stageFill.shape ?? "corners"}
-                  onShape={(shape: AreaShape) => setStageFill((cur) => (cur?.phase === "draw" ? { ...cur, shape } : cur))}
+                  onShape={(shape: DrawShape) => setStageFill((cur) => (cur?.phase === "draw" ? { ...cur, shape } : cur))}
                   templates={templates}
                   onTemplate={(id) => {
                     const t = templates.find((x) => x.id === id);
@@ -7354,16 +7435,9 @@ export function StudioScreen({
             )}
             {/* What the area tool is waiting for. */}
             {stageFill?.phase === "draw" && (
-              <HintPill>
-                {stageFill.shape === "circle"
-                  ? "לחצו על מרכז הבמה ואז על השפה · הקלדת מספר ו־Enter קובעת קוטר בס״מ · Alt בלי עיגול ל־10 ס״מ · Esc ליציאה"
-                  : stageFill.shape === "ellipse"
-                    ? "לחצו על פינה אחת ואז על הפינה שמולה · Shift לעיגול · Alt בלי עיגול ל־10 ס״מ · Esc ליציאה"
-                    : stageFill.shape === "half"
-                      ? "סמנו את שני קצות הקוטר (מספר ו־Enter קובע אורך בס״מ), ואז לחצו בצד שאליו הקשת פונה · Esc ליציאה"
-                      : "סמנו את פינות האזור · הקלדת מספר ו־Enter קובעת אורך בס״מ · Alt לקו חופשי · לחיצה כפולה או Enter לסגירה · Esc ליציאה"}
-              </HintPill>
+              <HintPill>{drawHint(stageFill.shape ?? "corners", "הבמה")}</HintPill>
             )}
+            {areaTool && <HintPill>{drawHint(areaTool.shape, "האזור")}</HintPill>}
             {stageFill?.phase === "pick" && (
               <HintPill>
                 {stageFill.smooth?.length
@@ -7711,6 +7785,7 @@ export function StudioScreen({
         // Never opened for crew (canCatalog): every way in is left out for them, and this holds it.
         product={canCatalog ? (drawer?.product ?? null) : null}
         internal={mode === "full"}
+        priceFrom={drawer?.priceFrom}
         categories={drawerCategories}
         // Answered: the drawer closes once the row is saved, and stays open on the draft with the
         // reason when it is not (QA 2026-11-20, PR-2).
@@ -7751,6 +7826,54 @@ export function StudioScreen({
     return answer;
   }
 
+  /** The flower area tool taken up, with `mixId` when a mix was picked for it. It opens on the plane being
+   *  worked in, else the one the mix is filed on. */
+  function startAreaTool(mixId?: string) {
+    // Crew draws with the studio's mixes and makes none: said before a shape is drawn for nothing.
+    if (!canCatalog && !mixForNewArea(catalog, doc.placements, mixId)) {
+      showHint("אין בקטלוג מיקס לאזור פרחים - בעלי העסק או המעצבים יכולים להוסיף אותו");
+      return;
+    }
+    setStageFill(null);
+    setStageTool(null);
+    setRugDraw(null);
+    setRodDraw(null);
+    setRodTool(null);
+    setClothDraw(null);
+    setArmedId(null);
+    setPlacing(null);
+    setDressing(null);
+    setSelected([]);
+    setAreaDraft(null);
+    const plane = activeLayer ?? (mixId ? productById(mixId)?.layer : undefined);
+    setAreaTool({ surface: plane === "ceiling" ? "ceiling" : "floor", shape: "corners", productId: mixId });
+  }
+  function closeAreaTool() {
+    setAreaTool(null);
+    setAreaDraft(null);
+  }
+  /** The pen closed: the shape filled with the mix at once, or waiting for one to be made. */
+  function finishAreaTool(polygon: Point[], smooth?: number[]) {
+    if (!areaTool) return;
+    const shape = penShape(polygon, smooth);
+    setAreaTool(null);
+    if (areaMix) placeArea(shape, areaTool.surface, areaMix.variantId);
+    else setAreaDraft({ shape, surface: areaTool.surface });
+  }
+  function placeArea(shape: FlowerAreaShape, surface: AreaSurface, variantId: string) {
+    const id = uid();
+    act({ type: "addPlacement", placement: newArea(id, variantId, surface, shape) });
+    landNew([{ kind: "placement", id }]);
+    setAreaDraft(null);
+    setSelected([{ kind: "placement", id }]);
+    // Drawn on a plane that is hidden, or while another was being worked in, it would land out of reach.
+    setLayerVisible((v) => (v[surface] ? v : { ...v, [surface]: true }));
+    if (activeLayer && activeLayer !== surface) setActiveLayer(surface);
+  }
+  function newAreaMix() {
+    setDrawer({ product: starterMix(blankProduct(CATEGORY_BY_ID[AREA_MIX_CATEGORY]), uid), mode: "new" });
+  }
+
   async function addProduct(p: Product): Promise<true | string> {
     // "שטיח מותאם…" (lib/studio/cover.ts): the new rug was made for a surface or a stage, and is laid
     // over it once saved — not armed. Read before the save: the drawer's close clears it.
@@ -7766,6 +7889,13 @@ export function StudioScreen({
       return answer;
     }
     setAddedIds((ids) => [p.id, ...ids]);
+    // The first mix, made for a shape already drawn (EVE-211): it fills it at once. A row saved as
+    // anything else leaves the shape waiting.
+    if (areaDraft) {
+      if (isAreaMix(p)) placeArea(areaDraft.shape, areaDraft.surface, defaultVariantId(p));
+      hint(isAreaMix(p) ? `״${p.name}״ נשמר בקטלוג ומילא את האזור` : `${p.name} נוסף לקטלוג, אבל הוא לא מיקס לאזור פרחים`);
+      return answer;
+    }
     // A set made from a table's "סט חדש" (EVE-147): that table — its block — wears it at once.
     const wearer = newSetFor.current;
     newSetFor.current = null;

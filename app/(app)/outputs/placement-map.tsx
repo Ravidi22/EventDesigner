@@ -2117,7 +2117,7 @@ function FlowerAreaGlyph({ placement, view, overhead, colour, mono }: { placemen
       {colour ? (
         <>
           <FlowerAreaDrawing view={view} overhead={overhead} tone={r?.swatch ?? r?.product.appearance?.style?.fill} />
-          <FlowerAreaName view={view} placement={placement} ink={INK} />
+          <FlowerAreaName view={view} placement={placement} ink={INK} halo="#ffffff" />
         </>
       ) : (
         <FlowerAreaHatch view={view} fill={fl ? (overhead ? (fl.overhead ?? "#ffffff") : fl.flowers) : "#ffffff"} ink={INK} overhead={overhead} width={overhead ? LINE_WEIGHTS.overhead : LINE_WEIGHTS.furniture} />
