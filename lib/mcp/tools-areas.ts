@@ -10,7 +10,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Product } from "@/lib/catalog/types";
 import type { Action } from "@/lib/design-document/actions";
 import { arrangedStructure } from "@/lib/design-document/features";
-import { AREA_MIN_WORDS, isAreaMix, isFlowerArea, type FlowerDensity } from "@/lib/design-document/flower-area";
+import { AREA_MIN_MM2 } from "@/lib/catalog/flower-cover";
+import { AREA_MAX_MM, AREA_MIN_WORDS, isAreaMix, isFlowerArea, type FlowerDensity } from "@/lib/design-document/flower-area";
 import { heightEdit } from "@/lib/design-document/placed-size";
 import type { Placement, Point } from "@/lib/design-document/types";
 import { resolve } from "@/lib/studio/catalog-resolver";
@@ -71,7 +72,7 @@ export const AREA_TOOLS = {
         title: "Draw a flower area",
         description: [
           "Draws one area filled with flowers on the event's plan: a garden on the floor, or flowers under the ceiling. It is filled with a flower mix (a search_catalog product with flowerMix: true, or a new one from create_flower_mix), counted in m² and priced by the mix's price per m².",
-          "The shape stays inside one zone; one that leaves it, crosses itself, goes through a wall or is over 200 m either way, or under 0.1 m² is refused and nothing is drawn.",
+          `The shape stays inside one zone; one that leaves it, crosses itself, goes through a wall, is over ${AREA_MAX_MM / 1000} m either way or under ${AREA_MIN_MM2 / 1e6} m² is refused and nothing is drawn.`,
           "A floor area lies under everything, so tables may stand in it. A ceiling area with no hangCm lies against the ceiling.",
         ].join(" "),
         inputSchema: {
