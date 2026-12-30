@@ -21,6 +21,7 @@ This file holds only what applies everywhere. The rest lives beside the code it 
   | `catalog-csv` | the catalog's CSV import, template and export, and the formula guard on every CSV export |
   | `ceiling-cloth-rods` | ceiling drapes and the star tent, rods at the ceiling, curtains tied on a rod |
   | `scene-3d` | `lib/scene` builder, `components/scene` viewer, the shared 3D card (/studio, /halls), the product 3D dialog, picture/video export, client links |
+  | `scene-crystal` | cut crystal, crystal vessels and metal in 3D, pieces modelled from their photos |
   | `scene-part-shapes` | a part's own shape and typed size in 3D: the rod pass's `sweep`, the size pass, the cut pass |
   | `outputs-documents` | placement map set, the quote, document directions and settings |
   | `billing` | numbered billing documents, collection |
