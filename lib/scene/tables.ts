@@ -683,19 +683,19 @@ export function dressingOf(
     // cover, not a mass; an item in a bed stands among flowers, and a dark patch on the top under the
     // bed would only show through its stems.
     // …and light passes a clear glass vessel: its own bottom would only show the patch.
-    if (!spot.runner && !spot.inBed && casts(kind) && !(kind === "vase" && vesselInsideOf(ctx)?.glass)) {
-      const vessel = kind === "vase";
-      const box = footprintBox(footprint, vessel ? vesselBaseShare(product, ctx.widthMm, ctx.depthMm, ctx.heightMm) : (FOOT_SHARE_BY_KIND[kind ?? ""] ?? 1));
+    const vaseId = vesselOf(p, (id) => resolve(id)?.product);
+    const vase = vaseId ? resolve(vaseId) : undefined;
+    const vaseCtx = vase ? contextFor(vase.product, vase, resolveFootprint(vase.product), author) : undefined;
+    const vessel = vaseCtx ?? (kind === "vase" ? ctx : undefined);
+    if (!spot.runner && !spot.inBed && casts(kind) && !(vessel && vesselInsideOf(vessel)?.glass)) {
+      const box = vessel ? footprintBox(vessel.footprint, vesselBaseShare(vessel.product, vessel.widthMm, vessel.depthMm, vessel.heightMm)) : footprintBox(footprint, FOOT_SHARE_BY_KIND[kind ?? ""] ?? 1);
       // A candlestick stands on its foot: never less than CANDLE_FOOT_MM, never more than two.
       const foot = (v: number) => Math.min(Math.max(v, CANDLE_FOOT_MM), 2 * CANDLE_FOOT_MM);
       const w = kind === "candlestick" ? foot(box.w) : box.w;
       const d = kind === "candlestick" ? foot(box.d) : box.d;
       out.contact(w, d, standAt(topZ), box.centre, "table", vessel ? VESSEL_CONTACT_MIN_MM : undefined);
     }
-    const vaseId = vesselOf(p, (id) => resolve(id)?.product);
-    const vase = vaseId ? resolve(vaseId) : undefined;
-    if (vase) {
-      const vaseCtx = contextFor(vase.product, vase, resolveFootprint(vase.product), author);
+    if (vase && vaseCtx) {
       out.item(`${key}:vase`, { type: "item", id: p.id, label: vase.product.name }, itemBody("vase", vaseCtx), standAt(z));
       z += vesselRimShare(vase.product, vase.variant?.id) * (vase.product.dimensions.heightMm || 0);
       const inside = vesselInsideOf(vaseCtx);

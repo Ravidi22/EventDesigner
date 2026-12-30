@@ -219,10 +219,12 @@ const VESSEL_FRAGMENT = `
   vec3 gemS = gemStrips( reflect( gemV, gemN ) ) * ( gemF * 1.4 + 0.07 ) + vec3( gemI.rg, gemStrips( gemU + gemN * 0.05 ).b ) * mix( 0.17, 0.5, 1.0 - gemC );
   // A blown wall is too thin to bend much: its middle passes the room as it is, its outline holds the light.
   float gemW = mix( 1.0, 0.06 + 0.75 * pow( 1.0 - gemC, 2.2 ), gemThin );
-  gemS *= gemLamps * gemW;
+  // …and only so much of it: at a cut wall's evening level forty drinking glasses are forty lamps.
+  float gemQ = mix( 1.0, min( 1.0, 0.5 / max( 0.01, gemLamps ) ), gemThin );
+  gemS *= gemLamps * gemW * gemQ;
   float gemR = smoothstep( 0.25, 1.0, 1.0 - gemC );
   float gemB = 0.02 + 0.4 * gemR * gemR * gemR;
-  outgoingLight = diffuseColor.rgb * ( gemS + gemAir * gemB );
+  outgoingLight = diffuseColor.rgb * ( gemS + gemAir * gemQ * gemB );
   // Where a rib shows the dark between two lamps it hides a little of what is behind it.
   diffuseColor.a = clamp( gemB * 0.8 + dot( gemS, vec3( 0.3 ) ) + gemShade * mix( 1.0, 0.55, gemThin ) * ( 1.0 - gemC ) * ( 1.0 - min( 1.0, gemI.g * 2.0 ) ), 0.0, 0.96 );
   ${FRAGMENT_ANCHOR}`;

@@ -257,19 +257,18 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
     return;
   }
   const z = floorOf(footprint);
-  // Its contact shadow on what it stands on (./contact.ts) — once, under the vessel when it has one.
-  // A saved table setting is a square of cloth lying flat: its plates lay their own.
-  if (casts(kind) && product?.category !== "place-settings") contactOf(out, kind, ctx, footprint, roomTransform(p, z));
   // A chuppah hung with no posts rides on cables to the ceiling over it (lib/venues/roofs.ts).
   if (kind === "chuppah" && roofedMm && roofedMm > z + ctx.heightMm) ctx.chainMm = roofedMm - z - ctx.heightMm;
   // An arrangement standing on the floor IN A VESSEL (lib/catalog/vessel.ts) — an urn, or a PLINTH it
   // is set on: the vessel first, the flowers raised to where it holds them, as on a table (./tables.ts
   // dressingOf). Before 2026-11-13 the floor path built the flowers alone, on the floor.
   let lift = 0;
+  let stands = { kind, ctx, footprint };
   if (kind === "flowers" || kind === "centerpiece") {
     const vaseId = vesselOf(p, (id) => resolve(id)?.product);
     const vase = vaseId ? contextOf(input, { id: `${p.id}:vase`, variantId: vaseId, layer: "floor", quantity: 1, position: p.position, rotation: p.rotation, scale: 1 }) : null;
     if (vase?.product) {
+      stands = { kind: vase.kind, ctx: vase.ctx, footprint: vase.footprint };
       out.item(`${p.id}:vase`, { type: "item", id: p.id, label: vase.product.name }, itemBody(vase.kind, vase.ctx), roomTransform(p, z));
       lift = vesselRimShare(vase.product, vase.ctx.resolved?.variant?.id) * (vase.product.dimensions.heightMm || 0);
       // …and a structured arrangement's stems go into its mouth (seen through glass).
@@ -279,6 +278,9 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
       if (lift > 0) ctx.standMm = lift;
     }
   }
+  // Its contact shadow on what it stands on (./contact.ts) — once, under the vessel when it has one.
+  // A saved table setting is a square of cloth lying flat: its plates lay their own.
+  if (casts(kind) && product?.category !== "place-settings") contactOf(out, stands.kind, stands.ctx, stands.footprint, roomTransform(p, z));
   out.item(p.id, tagOf(kind, p, product?.name), itemBody(kind, ctx), roomTransform(p, z + lift));
 }
 
