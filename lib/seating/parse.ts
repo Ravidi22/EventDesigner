@@ -42,6 +42,14 @@ export interface ParseResult {
 }
 
 export const MAX_TEXT_BYTES = 200_000;
+/** A line of a plain list, and a cell of a table: a whole list on one line fits, a book does not. */
+const MAX_LINE = 5000;
+const MAX_CELL = 1000;
+/** Past this a text is no name, and is not searched for a count. */
+const MAX_READ = 400;
+
+/** A cell cut to its limit, with no piece of a phone left where it was cut. */
+const capCell = (cell: string) => (cell.length <= MAX_CELL ? cell : cell.slice(0, MAX_CELL).replace(/(?<![\d\s-])[\d\s-]+$/, ""));
 
 export const CONTACTS_NOTE = "מספרי טלפון וכתובות מייל לא נשמרים";
 
@@ -113,9 +121,10 @@ const tidyName = (s: string) =>
     .replace(/\*+|_{2,}|~+/g, " ")
     .replace(/\(\s*\)|\[\s*\]/g, " ")
     .replace(/ {2,}/g, " ")
-    .replace(/^[\s\-–—,:;.|+]+|[\s\-–—,:;|+]+$/g, "");
+    .replace(/^[\s\-–—,:;.|+]+|(?<![\s\-–—,:;|+])[\s\-–—,:;|+]+$/g, "");
 
 function countIn(text: string): Counted {
+  if (text.length > MAX_READ) return { name: text, count: 1, written: false };
   let rest = text;
   for (const re of COUNTS) {
     const m = re.exec(rest);
@@ -163,7 +172,7 @@ export function parseMeal(text: string): { meal: SpecialMeal | null; note: strin
 
 /** "(טבעוני)" beside a name is that party's meal. */
 function mealIn(text: string): { text: string; meal: SpecialMeal | null } {
-  const m = /[([]([^)\]\d]+)[)\]]/.exec(text);
+  const m = text.length > MAX_READ ? null : /[([]([^)\]\d]+)[)\]]/.exec(text);
   if (!m) return { text, meal: null };
   const hit = MEALS.find(([re]) => re.test(m[1]));
   return hit ? { text: text.replace(m[0], " "), meal: hit[1] } : { text, meal: null };
@@ -188,7 +197,7 @@ function headingOf(line: string, contact: boolean): Partial<Where> | null {
   const side = SHARED.test(text) ? { side: null, group: null } : SIDE.test(text) && !/\d/.test(text) ? { side: text, group: null } : null;
   if (side) return side;
   if (contact || (!bold && !/:$/.test(line))) return null;
-  if (countIn(text).written || text.length > MAX_GROUP_NAME) return null;
+  if (text.length > MAX_GROUP_NAME || countIn(text).written) return null;
   return { group: text };
 }
 
@@ -206,6 +215,7 @@ const WHY = {
   noName: "אין שם בשורה",
   zero: "הכמות היא 0",
   many: `יותר מ־${MAX_COUNT} אנשים בשורה אחת: כדאי לחלק לכמה שורות`,
+  longLine: "השורה ארוכה מדי: כדאי לחלק אותה לכמה שורות",
   long: `השם ארוך מ־${MAX_NAME} תווים`,
   title: "כותרת הרשימה",
 };
@@ -216,7 +226,7 @@ class Reader {
   contacts = false;
 
   skip(line: number, text: string, why: string) {
-    this.skipped.push({ line, text: (dropContacts(text).text || (text ? "פרטי קשר" : "")).slice(0, 80), why });
+    this.skipped.push({ line, text: (dropContacts(capCell(text)).text || (text ? "פרטי קשר" : "")).slice(0, 80), why });
   }
 
   add(line: number, raw: string, p: Omit<ParsedParty, "line">) {
@@ -242,6 +252,7 @@ function readList(lines: string[], out: Reader) {
   let at: Where = { group: null, side: null };
   lines.forEach((source, i) => {
     const no = i + 1;
+    if (source.length > MAX_LINE) return out.skip(no, source, WHY.longLine);
     const stamped = WA_STAMP.exec(source.replace(INVISIBLE, "").trimStart());
     let text = cleanText(source);
     if (stamped) {
@@ -420,7 +431,7 @@ function countCell(text: string): number | null {
 }
 
 function readTable(table: { cells: string[]; line: number }[], out: Reader) {
-  const rows = table.map((r) => ({ line: r.line, cells: r.cells.map(cleanText) })).filter((r) => r.cells.some(Boolean));
+  const rows = table.map((r) => ({ line: r.line, cells: r.cells.map((c) => cleanText(capCell(c))) })).filter((r) => r.cells.some(Boolean));
   if (rows.length === 0) return;
   // A sheet often opens with a title of its own above the header.
   const headerAt = rows.slice(0, 3).findIndex((r) => headerOf(r.cells) !== null);

@@ -6,7 +6,7 @@
 // true list back. Between writes a poll every 15 s asks for the two stamps and fetches the half that
 // moved (DECIDE 15).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { fetchGuestList, fetchSeatingPlan, fetchSeatingStamp } from "@/lib/seating/actions";
+import { fetchGuestList, fetchSeating, fetchSeatingPlan, fetchSeatingStamp } from "@/lib/seating/actions";
 import { benchLookupIn } from "@/lib/seating/benches";
 import { seatedByUnit, seatingTotals, seatingUnits, unitIndex } from "@/lib/seating/units";
 import { canEditSeating, type SeatingList, type SeatingPlan, type SeatingView } from "@/lib/seating/view";
@@ -44,6 +44,7 @@ export function useSeating(initial: SeatingView, initialPlan: SeatingPlan | null
   const behind = useRef(false);
 
   const [closed, setClosed] = useState(false);
+  const shut = useRef(false);
 
   const reload = useCallback(async () => {
     // Until it is here we are behind, so a fetch that fails is asked for again by the poll.
@@ -95,10 +96,22 @@ export function useSeating(initial: SeatingView, initialPlan: SeatingPlan | null
         if (!live || waiting.current > 0) return;
         if (!stamp) {
           behind.current = true;
+          shut.current = true;
+          drawn.current = null;
           setPlan(null);
           setView((v) => ({ ...v, mayWrite: false, canManage: false, list: { revision: 0, sideLabels: [], lockedAt: null, groups: [], guests: [] } }));
           setClosed(true);
           return;
+        }
+        if (shut.current) {
+          // Let in again: what they may do is read anew with the list.
+          const back = await fetchSeating(eventId);
+          if (!live || waiting.current > 0) return;
+          shut.current = false;
+          behind.current = false;
+          known.current = back.list.revision;
+          setView(back);
+          setClosed(false);
         }
         if (behind.current || stamp.revision !== known.current) await reload();
         if (live && stamp.drawingAt !== drawn.current) {

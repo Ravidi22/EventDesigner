@@ -31,6 +31,7 @@ import { Menu } from "@/components/menu";
 import { NumberField } from "@/components/number-field";
 import { StatusChip } from "@/components/status-chip";
 import { TextField } from "@/components/text-field";
+import { HALL_CREW_READS_NAMES } from "@/lib/seating/types";
 import { useRoleCan } from "@/components/studio-role-context";
 import { DrawerSection, SectionAction } from "../dashboard/drawer-section";
 import { KIND_ICON, kindTheme } from "../dashboard/dashboard-view-utils";
@@ -376,7 +377,7 @@ export function BookingDrawer({
                     סקיצת האולם של המעצב
                   </Link>
                 )}
-                {link.state === "active" && (
+                {link.state === "active" && (HALL_CREW_READS_NAMES || money) && (
                   <Link href={`/bookings/${event.id}/seating`} className="flex items-center gap-1.5 text-sm font-semibold text-accent hover:text-accent-hover">
                     <Armchair className="h-4 w-4" strokeWidth={1.75} />
                     סידור ההושבה
