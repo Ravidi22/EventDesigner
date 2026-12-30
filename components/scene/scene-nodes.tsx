@@ -55,6 +55,9 @@ import { CONTACT_ORDER, HALO_BY_MOOD, castsShadow, floorRank, hasFarBox, lodMatt
 import { DealtMesh, FormDealer, hasForms, judgedHeight, stretchOf, trianglesOf } from "./scene-forms";
 import { useCameraSettle } from "./scene-settle";
 
+/** The picture's height at its full pixel ratio, also while it is drawn with fewer (MotionQuality). */
+const fullHeight = (s: { size: { height: number }; viewport: { dpr: number } }): number => s.size.height * s.viewport.dpr;
+
 /** What a shadow may fall on. Receiving is one lookup per fragment; casting is what costs, and
  *  the builder decides that per body. */
 const RECEIVES = new Set<NodeType>(["ground", "floor", "ceiling", "wall", "deck", "stage", "table", "cloth", "feature"]);
@@ -534,7 +537,9 @@ export function SceneNodes({
   const invalidate = useThree((s) => s.invalidate);
   const get = useThree((s) => s.get);
   // The picture's height: a bigger one keeps the full shapes farther.
-  const heightPx = useThree((s) => s.size.height * s.viewport.dpr);
+  // The store's ratio and never the canvas's own: that one falls while the camera moves (MotionQuality),
+  // and shapes must not change with it.
+  const heightPx = useThree(fullHeight);
   // Created once per mount; disposed on unmount. A disposed geometry or texture is re-uploaded by
   // three on its next draw, so a StrictMode double-mount costs an upload, never a blank frame.
   const gl = useThree((s) => s.gl);
@@ -554,8 +559,7 @@ export function SceneNodes({
     () =>
       registry.onForm(() => {
         if (lent.current) return;
-        const { camera, gl: now } = get();
-        if (registry.evaluate(camera, ...detail.current, now.domElement.height)) invalidate();
+        if (registry.evaluate(get().camera, ...detail.current, fullHeight(get()))) invalidate();
       }),
     [registry, get, invalidate],
   );
@@ -598,11 +602,11 @@ export function SceneNodes({
   // The bodies register in their own layout effects, which run before this one: a new scene is
   // evaluated against the camera where it stands before its first frame.
   useLayoutEffect(() => {
-    registry.evaluate(get().camera, lodScale, areaScale, get().gl.domElement.height);
+    registry.evaluate(get().camera, lodScale, areaScale, fullHeight(get()));
     invalidate();
   }, [scene, lodScale, areaScale, registry, get, invalidate, heightPx]);
   useCameraSettle((camera) => {
-    if (registry.evaluate(camera, lodScale, areaScale, get().gl.domElement.height)) invalidate();
+    if (registry.evaluate(camera, lodScale, areaScale, fullHeight(get()))) invalidate();
   });
   // Nothing is made while the camera moves (./scene-forms.ts). On a walk or a tour the things ahead take
   // their finer forms on the way, every REDEAL_M, before this very frame is drawn: waiting for the camera
@@ -611,13 +615,13 @@ export function SceneNodes({
   useFrame(({ camera }) => {
     if (pose.current.equals(camera.matrixWorld)) return;
     pose.current.copy(camera.matrixWorld);
-    registry.cameraMoved(camera, lodScale, get().gl.domElement.height, lent.current);
+    registry.cameraMoved(camera, lodScale, fullHeight(get()), lent.current);
   });
   useEffect(() => {
     if (!lodRef) return;
     lodRef.current = (camera, scale, areas) => {
       lent.current = camera !== get().camera;
-      registry.evaluate(camera, scale, areas, judgedHeight(get().gl.domElement.height, lent.current));
+      registry.evaluate(camera, scale, areas, judgedHeight(fullHeight(get()), lent.current));
     };
     return () => {
       lodRef.current = null;
