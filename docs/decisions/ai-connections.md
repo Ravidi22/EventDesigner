@@ -274,13 +274,40 @@ Ravid: Gemini worked, ChatGPT hit a snag, and "the MCP has too little informatio
 
 2026-12-30. Ravid asked that new actions reach the AI apps. Nothing noticed when one did not, so the list is now part of the build: an action of the drawing (`Action["type"]`) or a server action with no row fails CI.
 
-- **A row is one of three.** `{ tools }` (with `via`, the plain function or equal action the tool uses), `{ why, note }` from a closed list of reasons, or `{ gap }` with the Jira key of the round that builds it. A tool that reaches only part of an action says so in `missing`, which counts as a gap: `create_products` makes an arrangement and refuses its flowers.
+- **A row is one of three.** `{ tools }` (with `via`, the plain function or equal action the tool uses), `{ why, note }` from a closed list of reasons, or `{ gap }` with the Jira key of the round that builds it. A tool that reaches only part of an action says so in `missing`, which counts as a gap.
 - **A `tools` row is proved from code.** The check reads lib/mcp's syntax tree: a drawing action counts where a `{ type: "x" }` is built, a server action where it is imported from its own module and used. A comment, a tool's description or an unused import proves nothing, and `lib/billing`'s `fetchDocument` is not taken for `lib/studio`'s. It does not prove that the named tool is the one that calls it.
-- **`GAP_MAX` is the count of gaps.** Lower it when one closes. The check only says so when it is too high; it fails when it is too low.
+- **`GAP_MAX` is the count of gaps**, 0 since EVE-224. Lower it when one closes. The check only says so when it is too high; it fails when it is too low.
+
+## **The 65 gaps, closed (EVE-224, 2026-12-30)**
+
+58 got a tool, 7 a written reason. Twenty-six new tools, and existing ones reach further.
+
+**What was built.**
+- **What is already drawn** (`events:write`): `edit_tables` (another table row, own size and height, seats, colour, numbering, reserve), `number_tables`, `group_items`, `turn_items`, `edit_items` (shade, another product, hang height, the table it hangs over, the vase, seats of a sofa, chair rows, front or back), `arrange_table` (where each thing stands on one table), `apply_table_design` (one table's design, or a saved one, onto others, by a pattern in the room too), `arrange_venue_fixtures`. `place_items` places a composite whole; `move_items`, `remove_items` and `dress_tables` treat a block of joined tables as the one table it is.
+- **The working days**: `list_meetings`, `save_meeting`, `get_production`, `set_event_crew`, `set_event_palette`, `set_spares`, `list_saved_sketches`, `save_sketch`, `load_saved_sketch`.
+- **Where things come from**: `get_procurement`, `list_orders`, `set_sourcing`, `search_marketplace`, `add_from_marketplace`, `create_arrangement` (an arrangement WITH its flowers).
+- **The guest list**: `split_guest`, `update_guest_category`, `name_guest_sides`.
+
+**What was not, and why.**
+- `fetchEventMargin`, `fetchExpenses`, `saveExpense`: an AI app is never shown a cost or a margin of an event (DECIDE-7). The same rule strips every cost from `get_procurement` and `list_orders`, and every sum from `get_production`: a late payment is said to be late, not how much (lib/mcp/work-view.ts, `check:mcp-work`).
+- `fetchIncomingOrders`: a supplier's side; a supplier's app has the catalog alone (D2).
+- `setTableBlockedSides`: picked on the plan by hand. `styleTable` and `assignSupplierMany`: another tool gives the same.
+
+**The rules of an edit are the studio screen's own.** What studio-screen.tsx decided inline (which seats a swapped table keeps, how a block turns, what a number swap does) moved to `app/(app)/studio/moves.ts`, plain functions that return the reducer's actions. The screen and the tools both call them. It is the one place lib/ imports from app/: the module has no React and no state, and a second copy of those rules in lib/mcp would have drifted.
+
+**The audit row is written inside the action.** These writes go through each area's own `"use server"` action, which has no `afterWrite` (a browser could hand one in). `auditAiWrite` (lib/ai-connections/audit.ts), called in the action's own transaction, writes the `ai.*` row when a connection is acting and nothing when a person is. Holding an outer transaction around the action was rejected: the action takes its own connection from the pool, so ten at once could wait on each other.
+
+**A saved sketch replaces a whole drawing**, so `load_saved_sketch` is refused on an event with anything drawn unless `replace: true`, which its description ties to the person's yes. `undo_last_change` puts the old drawing back.
+
+**Nobody is told.** A crew set or a meeting moved sends no message, and the tools' descriptions say so.
+
+**An app already connected gets these at once.** They stand under `events:read`, `events:write`, `catalog:*` and `guests:write`, which its person approved, so it is not asked again. The approval page's lines now name the diary, production, orders and crew for whoever connects from here on.
+
+**Checks.** `check:mcp-drawing` runs every drawing plan on a small room through the reducer; `check:mcp-work` the views and the meeting merge; `db:verify:ai-connections` 12j walks the rest against a database, and another business's event through ten of them.
 
 ## The guests' own permission (EVE-213, 2026-12-30)
 
-`guests:read` (`get_seating`) and `guests:write` (`import_guests`, `seat_guests`, `update_guest`), studios only. The tools and their rules are in `docs/decisions/seating.md`.
+`guests:read` (`get_seating`) and `guests:write` (`import_guests`, `seat_guests`, `update_guest`; `split_guest`, `update_guest_category` and `name_guest_sides` since EVE-224), studios only. The tools and their rules are in `docs/decisions/seating.md`.
 
 **An app connected before keeps what it had, and gets these by connecting again.** An app's registration (`oauth_clients.scopes`) holds the scopes that existed when it registered, and the provider refuses an authorization that asks for more (`invalid_scope`). Our own 401 tells every app to ask for all of today's, so with each new scope an app that keeps its client id was locked out the next time it connected: after a disconnection, or 30 days unused. The registration is now brought up to date when its app comes to `/oauth2/authorize` (`lib/auth/oauth-clients.ts`, one statement in front of the plugin), so there is no data to migrate and the next scope does not do it again.
 

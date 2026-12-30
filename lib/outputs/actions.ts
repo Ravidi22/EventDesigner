@@ -11,6 +11,7 @@
 // says what was printed, when, and from which drawing — which is what makes a sheet in a crew's
 // hands checkable against the current design instead of merely numbered.
 import { and, desc, eq } from "drizzle-orm";
+import { auditAiWrite } from "@/lib/ai-connections/audit";
 import { db } from "@/lib/db";
 import { currentOrg } from "@/lib/db/org";
 import { events, exports, packingSpares } from "@/lib/db/schema";
@@ -73,19 +74,17 @@ export async function saveSpare(
   const organizationId = await currentOrg();
   await assertEventOwned(organizationId, eventId);
 
-  if (quantity === 0) {
-    await db()
-      .delete(packingSpares)
-      .where(and(eq(packingSpares.eventId, eventId), eq(packingSpares.variantId, variantId)));
-  } else {
-    await db()
-      .insert(packingSpares)
-      .values({ eventId, variantId, quantity })
-      .onConflictDoUpdate({
-        target: [packingSpares.eventId, packingSpares.variantId],
-        set: { quantity },
-      });
-  }
+  await db().transaction(async (tx) => {
+    if (quantity === 0) {
+      await tx.delete(packingSpares).where(and(eq(packingSpares.eventId, eventId), eq(packingSpares.variantId, variantId)));
+    } else {
+      await tx
+        .insert(packingSpares)
+        .values({ eventId, variantId, quantity })
+        .onConflictDoUpdate({ target: [packingSpares.eventId, packingSpares.variantId], set: { quantity } });
+    }
+    await auditAiWrite(tx, organizationId, { action: "ai.event_updated", target: { kind: "event", id: eventId }, what: `רזרבה ברשימת הציוד: ${quantity}`, details: { eventId, variantId, quantity, changed: ["spares"] } });
+  });
   return fetchSpares(eventId);
 }
 

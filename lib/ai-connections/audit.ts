@@ -8,6 +8,8 @@ import type { Database } from "@/lib/audit/write";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { auditText, personToken } from "@/lib/audit/render";
 import { oauthClients } from "@/lib/db/schema";
+import { actingAiConnection } from "@/lib/auth/acting-person";
+import type { AuditAction } from "@/lib/audit/types";
 
 const UNNAMED = "אפליקציית AI";
 
@@ -16,6 +18,24 @@ export async function appNameOf(database: Database, clientId: string): Promise<s
   const [row] = await database.select({ name: oauthClients.name }).from(oauthClients).where(eq(oauthClients.clientId, clientId)).limit(1);
   const name = row?.name?.replace(/\s+/g, " ").trim();
   return name ? auditText(name.slice(0, 60)) : UNNAMED;
+}
+
+/** The row a write leaves when an AI connection made it (EVE-224), and nothing when a person did: called
+ *  by the write itself, in its own transaction, so neither stands without the other. `what` is the Hebrew
+ *  line after the app's name; text a person or an app typed enters it through auditText. */
+export async function auditAiWrite(database: Database, organizationId: string, entry: { action: AuditAction; target?: { kind: string; id: string }; what: string; details?: Record<string, unknown> }): Promise<void> {
+  const ai = actingAiConnection();
+  if (!ai) return;
+  const app = await appNameOf(database, ai.clientId);
+  await recordAudit(database, {
+    organizationId,
+    actorUserId: ai.userId,
+    action: entry.action,
+    ...(entry.target ? { target: entry.target } : {}),
+    summary: `דרך ${app}: ${entry.what}`,
+    people: await peopleOf(database, [ai.userId]),
+    details: { clientId: ai.clientId, app, ...entry.details },
+  });
 }
 
 /** A person approved an app (lib/ai-connections/actions.ts decideConnection). */

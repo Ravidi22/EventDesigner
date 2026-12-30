@@ -29,17 +29,13 @@ export type Coverage<Tool extends string = ToolName> =
   | { why: Reason; note: string }
   | { gap: string; note?: string };
 
-/** The round that builds the missing tools (§13, 3). Every gap row carries its Jira key. */
-const NEXT_ROUND = "EVE-224";
-
-/** How many gaps there may be, `missing` parts included. Lower it as they close; raise it only in a PR
- *  that says why. */
-export const GAP_MAX = 65;
+/** How many gaps there may be, `missing` parts included. None since EVE-224: an action that
+ *  arrives with no tool and no reason is written `{ gap: "EVE-…", note }`, and this is raised in a PR that
+ *  says why. */
+export const GAP_MAX = 0;
 
 const tools = (names: readonly ToolName[], via?: string): Coverage => (via ? { tools: names, via } : { tools: names });
 const why = (reason: Reason, note: string): Coverage => ({ why: reason, note });
-const partly = (names: readonly ToolName[], note: string): Coverage => ({ tools: names, missing: { gap: NEXT_ROUND, note } });
-const gap = (note: string): Coverage => ({ gap: NEXT_ROUND, note });
 
 // ── The drawing ─────────────────────────────────────────────────────────────────────────────────
 
@@ -71,43 +67,43 @@ export const REDUCER_COVERAGE: Record<Action["type"], Coverage> = {
   setPlacementSpread: tools(["dress_tables"], "applyToTables"), // on a table
 
   // Dressing.
-  arrangeDressing: gap("Where each item stands on one table."),
-  arrangeOnTables: gap("The same across a block of tables."),
-  resetDressing: gap("Back to the automatic layout of a table."),
-  copyDressing: gap("One table's whole dressing onto others."),
-  wearItems: gap("A table pattern put on tables."),
-  setPlacementVessel: gap("The vase an arrangement stands in."),
-  setPlacementHang: partly(["draw_flower_area", "set_flower_area"], "How high a ceiling item that is no flower area hangs."),
+  arrangeDressing: tools(["arrange_table"], "dressSurface"),
+  arrangeOnTables: tools(["arrange_table"], "dressSurface"),
+  resetDressing: tools(["arrange_table"]),
+  copyDressing: tools(["apply_table_design"], "unitDressingActions"),
+  wearItems: tools(["apply_table_design"], "unitDressingActions"),
+  setPlacementVessel: tools(["edit_items"]),
+  setPlacementHang: tools(["draw_flower_area", "set_flower_area", "edit_items"]),
 
   // Tables.
-  renumberTable: gap("A table's number."),
-  setTablesNumbered: gap("Tables in or out of the numbering."),
-  setTablesReserve: gap("Reserve tables."),
-  retypeTable: gap("A table swapped for another catalog table."),
-  resizeTable: gap("A table's own width and depth."),
-  rotateTable: gap("Which way a table faces."),
-  setTableBlockedSides: gap("Sides of a table with no chairs."),
-  setTableHeight: gap("A table's own height."),
-  setTableSeated: gap("How many of a table's seats are taken."),
-  setTableSeats: gap("How many seats a table that stands has."),
-  styleTable: gap("One table's colour and look."),
-  patchTableStyles: gap("One change of look over several tables."),
-  group: gap("Tables and items joined into one block."),
-  ungroup: gap("A block taken apart."),
-  renumberGroup: gap("A block's number."),
+  renumberTable: tools(["number_tables"], "renumberActions"),
+  setTablesNumbered: tools(["number_tables"]),
+  setTablesReserve: tools(["number_tables"]),
+  retypeTable: tools(["edit_tables"], "retypeActions"),
+  resizeTable: tools(["edit_tables"]),
+  rotateTable: tools(["turn_items"], "faceActions"),
+  setTableBlockedSides: why("hand", "Which sides of a table have no chairs, picked on the plan."),
+  setTableHeight: tools(["edit_tables"], "tableHeightActions"),
+  setTableSeated: tools(["edit_tables"]),
+  setTableSeats: tools(["edit_tables"], "seatActions"),
+  styleTable: why("superseded", "One table's look at a time. edit_tables changes the same through patchTableStyles."),
+  patchTableStyles: tools(["edit_tables"]),
+  group: tools(["group_items"], "groupAction"),
+  ungroup: tools(["group_items"], "ungroupActions"),
+  renumberGroup: tools(["number_tables"], "renumberActions"),
 
   // Items.
-  mirrorMany: gap("A selection mirrored."),
-  rotateMany: gap("A selection turned together."),
-  rotatePlacement: gap("Which way an item faces."),
+  mirrorMany: tools(["turn_items"], "mirrorAction"),
+  rotateMany: tools(["turn_items"], "faceActions"),
+  rotatePlacement: tools(["turn_items"], "faceActions"),
   setLocked: why("person", "Pinning says what nobody may move, an AI included. The tools leave pinned things alone."),
-  restack: gap("Which item lies in front."),
-  setChairRows: gap("Chair rows changed after they are placed."),
-  setPlacementVariant: partly(["set_flower_area"], "A placed item that is no flower area in another shade."),
-  setPlacementOver: gap("Which table a ceiling item hangs over."),
-  setPlacementSeating: gap("Whether a sofa counts as seats."),
-  composite: gap("A composite row placed as one thing."),
-  uncomposite: gap("A placed composite taken apart."),
+  restack: tools(["edit_items"], "restackAction"),
+  setChairRows: tools(["edit_items"], "chairRowsAction"),
+  setPlacementVariant: tools(["set_flower_area", "edit_items"]),
+  setPlacementOver: tools(["edit_items"]),
+  setPlacementSeating: tools(["edit_items"]),
+  composite: tools(["place_items"], "clipActions"),
+  uncomposite: tools(["group_items"]),
 
   // Stages, rugs, drapes and edges.
   setPlacementStage: why("hand", STAGE),
@@ -131,13 +127,13 @@ export const REDUCER_COVERAGE: Record<Action["type"], Coverage> = {
   // The venue's fixtures, moved for this event alone.
   setClearArea: tools(["place_items"]),
   removeClearArea: tools(["remove_items"]),
-  arrangeFeature: gap("Where this event stands one of the venue's movable fixtures."),
-  arrangeFeatures: gap("The same for several fixtures."),
-  removeFeatures: gap("A movable fixture taken out for this event."),
-  resetFeature: gap("A fixture back where the venue has it."),
-  restoreFeatures: gap("A removed fixture brought back."),
+  arrangeFeature: tools(["arrange_venue_fixtures"], "arrangeFeatures"),
+  arrangeFeatures: tools(["arrange_venue_fixtures"]),
+  removeFeatures: tools(["arrange_venue_fixtures"]),
+  resetFeature: tools(["arrange_venue_fixtures"]),
+  restoreFeatures: tools(["arrange_venue_fixtures"]),
 
-  loadDocument: why("screen", "Puts a whole drawing in place of the open one. seedEventDocument and fetchSketchTemplateContent carry the need."),
+  loadDocument: tools(["load_saved_sketch"]),
 };
 
 // ── The server actions ──────────────────────────────────────────────────────────────────────────
@@ -164,6 +160,7 @@ const GOOGLE = "The person's own Google Calendar connection.";
 const HALL = "The linked venue's side of the guest list. A venue cannot connect an AI app.";
 const GUEST_LIST = "No tool deletes from the guest list: a party or a category goes by a person's hand.";
 const DELETES = "Deletes for good. No tool deletes a business's record.";
+const MONEY = "What the business pays and what it keeps. An AI app is never shown a cost or a margin (round 1, DECIDE-7).";
 const EVERY_DESIGN_READ: readonly ToolName[] = ["get_event_design", "get_packing_list", "get_quote"];
 const EVERY_DESIGN_WRITE: readonly ToolName[] = ["place_items", "dress_tables", "move_items", "remove_items", "set_item_measures"];
 
@@ -255,11 +252,7 @@ export const SERVER_COVERAGE: Record<string, Coverage> = {
   // The catalog and its library.
   "lib/catalog/actions.ts#fetchCatalogShades": why("screen", "Colour chips for the event form. search_catalog lists each product's shades."),
   "lib/catalog/actions.ts#fetchProducts": tools(["search_catalog", "get_product", "find_duplicates"], "readLiveProducts"),
-  "lib/catalog/actions.ts#importProducts": {
-    tools: ["create_products", "create_flower_mix"],
-    via: "writeNewProducts",
-    missing: { gap: NEXT_ROUND, note: "Flowers on a new arrangement: create_products refuses a flower spec." },
-  },
+  "lib/catalog/actions.ts#importProducts": tools(["create_products", "create_flower_mix", "create_arrangement"], "writeNewProducts"),
   "lib/catalog/actions.ts#installStageBasics": why("hand", "The decks the stage tool draws with, added from the tool itself."),
   "lib/catalog/actions.ts#installStageParts": why("hand", "The stage parts its tool draws with, added from the tool itself."),
   "lib/catalog/actions.ts#isPlacedAnywhere": why("screen", "Tells the drawer whether a row will be deleted or archived."),
@@ -374,27 +367,27 @@ export const SERVER_COVERAGE: Record<string, Coverage> = {
 
   // Suppliers, procurement, orders, the marketplace, expenses.
   "lib/suppliers/actions.ts#assignSupplier": why("superseded", "One product's supplier from the procurement screen. update_product sets it."),
-  "lib/suppliers/actions.ts#assignSupplierMany": gap("One supplier for many products at once."),
-  "lib/suppliers/actions.ts#fetchEventMargin": gap("What an event cost against its quote, for people who see money."),
-  "lib/suppliers/actions.ts#fetchExpenses": gap("The business's expenses, for people who see money."),
-  "lib/suppliers/actions.ts#fetchProcurement": gap("What to order for the coming events, and from whom."),
+  "lib/suppliers/actions.ts#assignSupplierMany": why("superseded", "One supplier for many products. set_sourcing does it, with how they are held."),
+  "lib/suppliers/actions.ts#fetchEventMargin": why("person", MONEY),
+  "lib/suppliers/actions.ts#fetchExpenses": why("person", MONEY),
+  "lib/suppliers/actions.ts#fetchProcurement": tools(["get_procurement"]),
   "lib/suppliers/actions.ts#fetchProcurementSetup": why("screen", "Explains an empty procurement table on its own screen."),
   "lib/suppliers/actions.ts#fetchSuppliers": tools(["list_suppliers"]),
   "lib/suppliers/actions.ts#removeExpense": why("person", DELETES),
   "lib/suppliers/actions.ts#removeSupplier": why("person", "No tool deletes or archives a supplier."),
-  "lib/suppliers/actions.ts#saveExpense": gap("An expense written down, for people who see money."),
+  "lib/suppliers/actions.ts#saveExpense": why("person", MONEY),
   "lib/suppliers/actions.ts#saveSupplier": tools(["create_supplier", "update_supplier"], "writeSupplier"),
-  "lib/suppliers/actions.ts#setSourcing": gap("Owned, rented or bought, and the supplier, for many products at once."),
+  "lib/suppliers/actions.ts#setSourcing": tools(["set_sourcing"]),
   "lib/orders/actions.ts#answerOrder": why("person", "A supplier's commitment to a studio, given by the supplier."),
-  "lib/orders/actions.ts#fetchIncomingOrders": gap("The orders a supplier received."),
-  "lib/orders/actions.ts#fetchOrders": gap("The orders a studio sent, and their answers."),
+  "lib/orders/actions.ts#fetchIncomingOrders": why("other", "A supplier's side of a studio's orders. A supplier's AI app has the catalog alone (round 2, D2)."),
+  "lib/orders/actions.ts#fetchOrders": tools(["list_orders"]),
   "lib/orders/actions.ts#sendOrder": why("person", "Orders goods from a supplier. The person presses send."),
   "lib/orders/actions.ts#setOrderStatus": why("person", "Marks an order confirmed or closed with the supplier."),
   "lib/marketplace/actions.ts#acceptSourcePrice": why("person", "Takes a supplier's new price as the cost. The person agrees to it."),
-  "lib/marketplace/actions.ts#addToCatalog": gap("A marketplace product copied into the catalog."),
+  "lib/marketplace/actions.ts#addToCatalog": tools(["add_from_marketplace"]),
   "lib/marketplace/actions.ts#fetchMarketFlowers": why("screen", "Suggestions for the flower rows of the product drawer."),
   "lib/marketplace/actions.ts#fetchMarketShops": why("screen", "The marketplace's shop fronts, a digest of fetchMarketplace."),
-  "lib/marketplace/actions.ts#fetchMarketplace": gap("What suppliers publish in the marketplace."),
+  "lib/marketplace/actions.ts#fetchMarketplace": tools(["search_marketplace"]),
   "lib/marketplace/actions.ts#fetchSourceStatus": why("screen", "The line under a copied product that offers acceptSourcePrice."),
 
   // The guest list and the seating.
@@ -416,12 +409,12 @@ export const SERVER_COVERAGE: Record<string, Coverage> = {
   "lib/seating/actions.ts#lockSeating": why("person", "Locked means it was printed or sent. The person locks it."),
   "lib/seating/actions.ts#moveGuests": tools(["update_guest"], "saveGuest"),
   "lib/seating/actions.ts#reorderGroups": why("screen", "The order the categories are listed in on the seating screen."),
-  "lib/seating/actions.ts#saveGroup": gap("A category renamed, or given a side."),
+  "lib/seating/actions.ts#saveGroup": tools(["update_guest_category"]),
   "lib/seating/actions.ts#saveGuest": tools(["update_guest"]),
   "lib/seating/actions.ts#seatGuests": tools(["seat_guests"]),
   "lib/seating/actions.ts#sendSeating": why("person", "Tells the studio and the venue that the seating is finished. The person says so."),
-  "lib/seating/actions.ts#setSideLabels": gap("The names of the two sides."),
-  "lib/seating/actions.ts#splitGuest": gap("One party over two tables."),
+  "lib/seating/actions.ts#setSideLabels": tools(["name_guest_sides"]),
+  "lib/seating/actions.ts#splitGuest": tools(["split_guest"]),
   "lib/seating/actions.ts#unlockSeating": why("person", "Opens a list that was printed or sent. The person decides."),
 
   // An event's daily work.
@@ -436,22 +429,22 @@ export const SERVER_COVERAGE: Record<string, Coverage> = {
   "lib/events/actions.ts#reachStep": why("screen", "Remembers how far a meeting got on its own screen."),
   "lib/events/actions.ts#reopenEvent": why("person", "Takes back the client's answer: the person decides."),
   "lib/events/actions.ts#saveEvent": tools(["create_event", "update_event"], "writeEvent"),
-  "lib/events/actions.ts#saveEventShades": gap("The event's palette."),
+  "lib/events/actions.ts#saveEventShades": tools(["set_event_palette"], "writeEventShades"),
   "lib/events/actions.ts#saveSetupDay": tools(["set_setup_day"], "writeSetupDay"),
   "lib/events/workspace.ts#fetchEventWorkspace": why("screen", "One read for opening a screen on an event. get_event and get_event_design give the same."),
   "lib/appointments/actions.ts#deleteAppointment": why("person", DELETES),
-  "lib/appointments/actions.ts#fetchAppointments": gap("The studio's meetings."),
-  "lib/appointments/actions.ts#saveAppointment": gap("A meeting set or moved."),
-  "lib/appointments/actions.ts#setAppointmentDone": gap("A meeting marked as held."),
-  "lib/production/actions.ts#fetchEventProduction": gap("One event's production facts and what is late."),
-  "lib/production/actions.ts#fetchLoadIn": gap("Who arrives and what is delivered on the setup day."),
-  "lib/production/actions.ts#fetchRunway": gap("Every coming event and what it still needs."),
-  "lib/production/actions.ts#setEventCrew": gap("Who works an event."),
+  "lib/appointments/actions.ts#fetchAppointments": tools(["list_meetings"]),
+  "lib/appointments/actions.ts#saveAppointment": tools(["save_meeting"]),
+  "lib/appointments/actions.ts#setAppointmentDone": tools(["save_meeting"]),
+  "lib/production/actions.ts#fetchEventProduction": tools(["get_production"]),
+  "lib/production/actions.ts#fetchLoadIn": tools(["get_production"]),
+  "lib/production/actions.ts#fetchRunway": tools(["get_production"]),
+  "lib/production/actions.ts#setEventCrew": tools(["set_event_crew"]),
   "lib/outputs/actions.ts#fetchExports": why("screen", "The history of sheets a person printed or sent."),
   "lib/outputs/actions.ts#fetchNextExportNumber": why("screen", "The number the next printed sheet carries."),
-  "lib/outputs/actions.ts#fetchSpares": gap("The spare quantities on the packing list."),
+  "lib/outputs/actions.ts#fetchSpares": tools(["get_packing_list"]),
   "lib/outputs/actions.ts#recordExport": why("screen", "Records that a person printed or sent a sheet."),
-  "lib/outputs/actions.ts#saveSpare": gap("A spare quantity on the packing list."),
+  "lib/outputs/actions.ts#saveSpare": tools(["set_spares"]),
   "lib/gallery/actions.ts#deletePresentation": why("person", DELETES),
   "lib/gallery/actions.ts#fetchFolder": why("screen", PHOTOS_READ),
   "lib/gallery/actions.ts#fetchImages": why("screen", PHOTOS_READ),
@@ -470,9 +463,9 @@ export const SERVER_COVERAGE: Record<string, Coverage> = {
   "lib/studio/actions.ts#saveDocument": tools(["create_event", "undo_last_change", ...EVERY_DESIGN_WRITE], "writeDrawing"),
   "lib/studio/actions.ts#sealDocument": tools(EVERY_DESIGN_WRITE),
   "lib/studio/sketch-actions.ts#deleteSketchTemplate": why("person", DELETES),
-  "lib/studio/sketch-actions.ts#fetchSketchTemplateContent": gap("What a saved sketch holds."),
-  "lib/studio/sketch-actions.ts#fetchSketchTemplates": gap("The studio's saved sketches."),
-  "lib/studio/sketch-actions.ts#saveSketchTemplate": gap("A drawing kept as a saved sketch."),
-  "lib/studio/sketch-actions.ts#seedEventDocument": gap("A new event started from a saved sketch."),
+  "lib/studio/sketch-actions.ts#fetchSketchTemplateContent": tools(["load_saved_sketch"]),
+  "lib/studio/sketch-actions.ts#fetchSketchTemplates": tools(["list_saved_sketches"]),
+  "lib/studio/sketch-actions.ts#saveSketchTemplate": tools(["save_sketch"]),
+  "lib/studio/sketch-actions.ts#seedEventDocument": tools(["load_saved_sketch"], "fetchSketchTemplateContent"), // after create_event
   "lib/studio/sketch-actions.ts#setSketchPhoto": why("screen", "The photograph on a saved sketch's card in the meeting."),
 };

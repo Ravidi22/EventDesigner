@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { amend, dispatch, initHistory, type Action, type History, type RetypedTable } from "@/lib/design-document/actions";
+import { amend, dispatch, initHistory, type Action, type History } from "@/lib/design-document/actions";
 import { designWrites } from "@/lib/studio/colour-writes";
 import { sketchEdits } from "@/lib/studio/sketch-history";
 import { prunePerches } from "@/lib/design-document/perch";
@@ -10,7 +10,7 @@ import { deleteSketchTemplate, fetchSketchTemplateContent, fetchSketchTemplates,
 import { uploadFile } from "@/lib/files/upload";
 import type { SketchTemplateSummary } from "@/lib/studio/sketches";
 import type { BenchSide, BenchSpec, ChairRows, DesignDocumentContent, DesignTable, PlaceSetting, Placement, PlacementSpread, Point as DocPoint, RugPrint, StageBuild, StageEdgeKind, StagePiece, StageStair, StageTemplate } from "@/lib/design-document/types";
-import { NEW_BLOCK, chairRowsCount, chairRowsLayout, chairRowsMove, cleanRows } from "@/lib/design-document/chair-rows";
+import { NEW_BLOCK, chairRowsCount, cleanRows } from "@/lib/design-document/chair-rows";
 import { carriedRowsOf, rowsTool, rowsToolId } from "@/lib/studio/drag-payload";
 import { emptyDocument } from "@/lib/design-document/types";
 import { wantsLayout, withLayout } from "@/lib/venues/venue-table";
@@ -19,11 +19,10 @@ import { useEventWorkspace } from "@/lib/events/use-workspace";
 import { saveDocument } from "@/lib/studio/actions";
 import { SaveQueue, type SaveState } from "@/lib/studio/save-queue";
 import { DEFAULT_SCENE_PREVIEW, loadScenePreview, loadScratch, saveScenePreview, saveScratch, type ScenePreviewPrefs } from "@/lib/studio/storage";
-import { fromLocalFrame, toLocalFrame } from "@/lib/studio/geometry";
 import { ALL_PLANES_VISIBLE, PLANES, type Plane } from "@/lib/studio/planes";
 import type { Point } from "@/lib/studio/hall";
 import { pointInPolygon } from "@/lib/venues/faces";
-import { lies, benchOf, coverOn, deckOf, defaultVariantId, firstVariantId, primeEventShades, resolve, shadesOf } from "@/lib/studio/catalog-resolver";
+import { benchOf, coverOn, deckOf, defaultVariantId, firstVariantId, primeEventShades, resolve, shadesOf } from "@/lib/studio/catalog-resolver";
 import { BENCH_TABLE_DEPTH_MM, benchIsNumbered, benchSideRows, benchSpecOf, patchBenchSide, sofaFacingTable, standaloneBench, type BenchFrame } from "@/lib/design-document/bench";
 import { seatLookups } from "@/lib/studio/catalog-resolver";
 import { reservePlaces, seatCount } from "@/lib/design-document/seat-count";
@@ -52,20 +51,18 @@ import {
   membersOf,
   nextTableNumber,
   orderedNumbering,
-  refitBlock,
-  reserveLabels,
+    reserveLabels,
   soleGroupId,
   spreadSeated,
   tableLabel,
-  tableNumber,
-  spreadSeats,
+    spreadSeats,
   type NumberingOptions,
 } from "@/lib/design-document/groups";
 import { compositeMembers, partsKey, placedComposite, soleCompositeId, tagComposite, taggedOf, touchesComposite } from "@/lib/design-document/composites";
 import { arrangedFeature, arrangedStructure, isFeatureMoved, isFeatureRemoved, removedFeatures } from "@/lib/design-document/features";
 import { FEATURE_KIND_LABEL, featureMovable } from "@/lib/venues/structure";
 import { ALIGN_LABEL, alignedCentres, alignGuide, alignUnits, needsThree, type AlignOp } from "@/lib/studio/align";
-import { mirrorFlips, type MirrorAxis, type MirrorSubject } from "@/lib/design-document/mirror";
+import { type MirrorAxis } from "@/lib/design-document/mirror";
 import { axisGap, clearanceIssues, distributedCentres, footprintPolygons, placeAtGap, polysGap, spacedCentres, spreadAxis, type CentredBox } from "@/lib/studio/proximity";
 import { defaultFront, lengthSnapper, polygonsOverlap, resizeRect, signedArea, type DeckType } from "@/lib/studio/stage-fill";
 import type { PieceInfo } from "@/lib/studio/stage-rim";
@@ -129,22 +126,50 @@ import { boundsOf, deckBox, snapDeck } from "@/lib/studio/deck-move";
 import { heldPieces, keepDeckPick } from "@/lib/studio/deck-move";
 import { crossesWalls, wallPolylines } from "@/lib/studio/wall-clip";
 import { WALL_HUG_MM } from "@/lib/design-document/stage";
-import { catalogBox, clampSize, footprintBounds, resizeAxes, resizeSpecOf, sizedFootprint } from "@/lib/studio/footprint";
-import { catalogTableHeightMm, hasOwnHeight, hasOwnTableHeight, ownHeightOf, ownMeasureActions, ownSizeOf, placedHeightMm, tableHeightEdit, tableHeightMm } from "@/lib/design-document/placed-size";
+import { catalogBox, clampSize, footprintBounds, resizeAxes, resizeSpecOf } from "@/lib/studio/footprint";
+import { catalogTableHeightMm, hasOwnHeight, hasOwnTableHeight, ownHeightOf, ownMeasureActions, ownSizeOf, placedHeightMm, tableHeightMm } from "@/lib/design-document/placed-size";
 import { KANT_LOOK, chipBox, dressBlockOf, dressingSpots, holdSpreadsWhile, kantRunIn, spotsHeldWhileLive, spreadEdgeMaxCm, spreadEpoch, subscribeSpreadEpoch, onePerPlacement, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
 import { DEFAULT_GROUP, SPREAD_LABEL, SPREAD_MAX } from "@/lib/design-document/scatter";
 import { carryKantPick, kantBandDelete } from "@/lib/design-document/block-kant";
-import { arrange, clampToTable, fromTableFrame, spineOf, toTableFrame, type ArrangeKind, type TableBox } from "@/lib/design-document/dressing";
+import { arrange, clampToTable, fromTableFrame, spineOf, toTableFrame, type ArrangeKind } from "@/lib/design-document/dressing";
 import { alongRuns, runsParam, spanAlong } from "@/lib/studio/spine";
-import { blockTableBox } from "@/lib/design-document/block";
-import { isVessel, takesVessel, vesselOf } from "@/lib/catalog/vessel";
-import { hungCopy, relativeSpot, type HeightWave, type OverFrame } from "@/lib/studio/hang-over";
+import { isVessel, takesVessel } from "@/lib/catalog/vessel";
+import { relativeSpot, type HeightWave, type OverFrame } from "@/lib/studio/hang-over";
 import { setOnly, setOnlyHint } from "@/lib/studio/table-apply";
 import { tableLine } from "@/lib/studio/table-patterns";
 import { DressingBar, type SpreadAction } from "./dressing-bar";
 import { ApplyTablesButton, ApplyTablesDialog, applyButtonLabel, type ApplyWhat, type PatternGroup } from "./apply-tables-dialog";
-import { carriedDressing, coverOf, isBlock, landOn, memberAt, patternUnits, tableFrame, unitOf, unitPlaces, unitsOf, type DressUnit } from "./dressing-units";
+import { coverOf, isBlock, landOn, patternUnits, tableFrame, unitOf, unitPlaces, unitsOf, type DressUnit } from "./dressing-units";
 import { clearanceSubjects, itemGeometry, type ItemGeometry } from "./plan-geometry";
+import {
+  chairRowsAction,
+  classifyStack,
+  clipActions,
+  coverIdsOf,
+  dressSurface as dressSurfaceOf,
+  faceActions,
+  featureOffset as offsetOfFeature,
+  featureTurn as turnOfFeature,
+  groupAction,
+  hangCopies,
+  hungOver as hungOverOf,
+  intoLooseVase,
+  looseVasesOn,
+  mirrorAction,
+  renumberActions,
+  restackAction,
+  retypeActions,
+  seatActions,
+  stackBoxesOf,
+  swapActions,
+  swapClass,
+  tableFields,
+  tableHeightActions,
+  ungroupActions,
+  unitDressingActions,
+  unswappable,
+  wearSetActions,
+} from "./moves";
 import { adoptHung, hangCentreOf, hangPointOf, hangTargetsOf, positionHungAt, tableUnderHang } from "./hang-targets";
 import { COVERABLE_FEATURES, adoptCovers, featureName, layCover, primeCovers } from "@/lib/studio/cover";
 import { ellipseOutline, type RugForm } from "@/lib/studio/rug-shape";
@@ -165,10 +190,10 @@ import { pictureAspect } from "@/lib/files/picture-aspect";
 import { featureFootprint, type StructureFeature } from "@/lib/venues/structure";
 import { Frame as RugIcon, Plus } from "lucide-react";
 import { centreOver, hangHeightOf } from "@/lib/studio/hang";
-import { autoStack, floorStack, isStackable, landOnTop, restackTo, type StackBox, type StackEntry, type StackKind, type StackRef } from "@/lib/design-document/stacking";
+import { autoStack, floorStack, isStackable, landOnTop, type StackEntry, type StackRef } from "@/lib/design-document/stacking";
 import { clipCount, copyBlocked, copySelection, heldClip, heldClipWasCut, holdClip, nextPasteStep, pasteInto, pasteOffset, type Clip } from "@/lib/studio/clipboard";
 import { arrowDelta, arrowsOwnedByControl } from "@/lib/studio/nudge";
-import { carryChair, chairNameOf, chairTravels, defaultChair, patternChair } from "@/lib/catalog/chairs";
+import { carryChair, chairNameOf, chairTravels, defaultChair } from "@/lib/catalog/chairs";
 import { carrySetting, changedFromSet, cleanSetting, nearestSeat, PRESET_LABEL, SETTING_PRESETS, settingName, unitSetting, wornFrom } from "@/lib/design-document/place-setting";
 import { addPiece, laidPreset, movePiece, patchPiece, removePiece, retarget, seatDelta } from "@/lib/studio/setting-edit";
 import type { PlaceSettingPanel } from "./place-setting-group";
@@ -267,43 +292,9 @@ const RAIL: Record<StudioMode, { groups?: CategoryGroupId[]; hint?: string }> = 
 /** The catalog categories a stage may be built from (see deckTypes in the screen below). */
 const STAGE_PIECE_CATEGORIES = ["stages", "stage-decks"];
 
-/** What a table takes from its catalog row — on drop, and again when it is swapped for another. */
-function tableFields(product: Product): RetypedTable {
-  const d = product.dimensions;
-  const seats = Number(product.categoryFields?.seats);
-  return {
-    type: product.name,
-    variantId: defaultVariantId(product),
-    ...(d.diameterMm ? { diameterMm: d.diameterMm } : { widthMm: d.widthMm ?? 0, depthMm: d.depthMm ?? 0 }),
-    ...(seats > 0 ? { seats } : {}),
-  };
-}
-
 /** Which catalog row a table is, for "every one like this" — its product, or for a table drawn
  *  before tables came from the catalog, the name it was given. */
 const tableKind = (t: DesignTable) => (t.variantId ? resolve(t.variantId)?.product.id : undefined) ?? `type:${t.type}`;
-
-/** Design items swap only for rows that sit where they sit: on a table or on the floor, worn as a
- *  cloth or standing, hung on a wall or stretched like a rug. A centrepiece cannot become a drape. */
-const swapClass = (p: Product) => {
-  const cat = CATEGORY_BY_ID[p.category];
-  return `${p.layer}|${anchorOf(p)}|${cat?.sizing ?? "fixed"}`;
-};
-/** Which kind of floor thing a placement is for the stack (lib/design-document/stacking.ts) — or
- *  none for what is not on the floor at all: a drape hangs on a wall, a cloth or a chip belongs to a
- *  table, a candle on a banquette to the banquette, and a chandelier is overhead and painted last
- *  whatever the stack says. The same answer the canvas paints by (canvas-stage's classify). */
-const classifyStack = (p: Placement): StackKind | undefined => {
-  const r = resolve(p.variantId);
-  if (r?.anchor === "wall") return undefined;
-  if (p.layer === "ceiling") return undefined;
-  if (p.layer === "table" && p.tableId) return undefined;
-  if (p.perch) return undefined;
-  return lies(p);
-};
-
-/** Never swap targets: tables have their own swap, and stages are built, not picked. */
-const unswappable = (p: Product) => p.category === "tables" || CATEGORY_BY_ID[p.category]?.group === "grp-stages" || !!p.composition;
 
 /** One thing the spacing command moves: a loose item, or a whole group as one block. */
 type SpacingUnit = {
@@ -1777,7 +1768,7 @@ export function StudioScreen({
     const row = catalog.find((p) => isRodRow(p) && !p.archived);
     return row ? firstVariantId(row) : undefined;
   }, [catalog]);
-  const coverIds = useMemo(() => catalog.filter((p) => anchorOf(p) === "table").flatMap((p) => [p.id, ...p.variants.map((v) => v.id)]), [catalog]);
+  const coverIds = useMemo(() => coverIdsOf(catalog), [catalog]);
   /** What a placement is replaced BY on a table it is applied to: any cloth, for a cloth; the
    *  product's other shades, for anything else. */
   const replacesFor = (variantId: string): string[] => (resolve(variantId)?.anchor === "table" ? coverIds : shadesOf(variantId).map((sh) => sh.id));
@@ -1889,15 +1880,7 @@ export function StudioScreen({
   /** Every floor thing's turned box, keyed the way the stacker keys them — what tells it which thing
    *  stands on which (autoStack after a drag, and the cargo "to the front" carries). */
   const stackBoxes = useCallback(
-    (present: DesignDocumentContent, s: StackEntry[]) => {
-      const arranged = arrangedStructure(plan.structure, present);
-      const boxes = new Map<string, StackBox>();
-      for (const e of s) {
-        const g = itemGeometry(present, arranged, plan.structure, e.ref);
-        if (g) boxes.set(`${e.ref.kind}:${e.ref.id}`, g.box);
-      }
-      return boxes;
-    },
+    (present: DesignDocumentContent, s: StackEntry[]) => stackBoxesOf(present, plan.structure, s),
     [plan.structure],
   );
 
@@ -1916,34 +1899,6 @@ export function StudioScreen({
     [stackBoxes],
   );
 
-  /** The actions that put a re-id'd fragment on the plan — one batch, so one undo entry. */
-  const clipActions = (fresh: Clip): Action[] => [
-      ...fresh.tables.map((table) => ({ type: "addTable" as const, table })),
-      ...fresh.placements.map((placement) => ({ type: "addPlacement" as const, placement })),
-      // The members already carry their new groupId, but the group ROW only exists once something
-      // creates it — and this is also what gives the pasted block its own number. A block copied
-      // whole pastes as another block; the reducer prunes any that arrived with only one member
-      // left (a group whose other half was a drape the copy refused).
-      ...fresh.groups.map((g) => ({
-        type: "group" as const,
-        groupId: g.id,
-        refs: [
-          ...fresh.tables.filter((t) => t.groupId === g.id).map((t) => ({ kind: "table" as const, id: t.id })),
-          ...fresh.placements.filter((x) => x.groupId === g.id).map((x) => ({ kind: "placement" as const, id: x.id })),
-        ],
-        ...(g.number === undefined ? {} : { number: g.number }),
-      })),
-      // …and a placed composite's row, the same way (lib/design-document/composites.ts).
-      ...(fresh.composites ?? []).map((c) => ({
-        type: "composite" as const,
-        id: c.id,
-        productId: c.productId,
-        refs: [
-          ...fresh.tables.filter((t) => t.compositeId === c.id).map((t) => ({ kind: "table" as const, id: t.id })),
-          ...fresh.placements.filter((x) => x.compositeId === c.id).map((x) => ({ kind: "placement" as const, id: x.id })),
-        ],
-      })),
-    ];
   /** A re-id'd fragment put on the plan and selected — what a paste and a loaded sketch share. */
   const addClip = useCallback((fresh: Clip, extra: { actions: Action[]; selected: SelectionRef[] } = { actions: [], selected: [] }) => {
     batch([...clipActions(fresh), ...extra.actions]);
@@ -2261,20 +2216,10 @@ export function StudioScreen({
       return;
     }
     const groupId = uid();
-    // The number the block keeps is the LOWEST its members brought with them. A room numbered 1..12
-    // that loses 4 and 5 into one block still reads in order, which is what the number is for; a
-    // fresh number off the end would send the crew looking for table 13 in the middle of the room.
-    // The number each SHOWS — a table pulled out of another block shows that block's, not the one
-    // hidden underneath it — and none from a table out of the numbering.
-    const numbers = refs
-      .filter((r) => r.kind === "table")
-      .map((r) => doc.tables.find((t) => t.id === r.id))
-      .filter((t): t is DesignTable => !!t && !t.unnumbered)
-      .map((t) => tableNumber(doc, t));
-    const positive = numbers.filter((n) => n > 0);
-    // Head tables pushed together are the head table still (0), not a block with no name.
-    const number = positive.length ? Math.min(...positive) : numbers.length ? 0 : undefined;
-    act({ type: "group", groupId, refs, ...(number === undefined ? {} : { number }) });
+    // The block keeps the lowest number its members show (./moves.ts groupAction).
+    const joined = groupAction(doc, refs, groupId);
+    const number = joined.number;
+    act(joined);
     // Tables grouped are ONE table — one number, one ring of chairs, one top to dress. Grouped while
     // standing apart, that is rarely what was meant, so it is said.
     const tables = refs.filter((r) => r.kind === "table").map((r) => doc.tables.find((t) => t.id === r.id)).filter((t): t is DesignTable => !!t);
@@ -2289,16 +2234,8 @@ export function StudioScreen({
 
   const ungroupSelection = useCallback(() => {
     if (!soleGroup) return;
-    // A block laid out as ONE (dressBlockOf) draws its items over every table of it; taken apart,
-    // each table would lay out only its own and they would jump. So each item is first handed to
-    // the table it is DRAWN over, at that place, in the same entry.
-    const member = doc.tables.find((t) => t.groupId === soleGroup);
-    const s = member ? dressSurface(member.id) : null;
-    const freeze: Action[] = s?.isBlock && s.chips.length ? [s.write(s.chips.map((sp) => ({ id: sp.p.id, local: sp.local })))] : [];
-    batch([...freeze, { type: "ungroup", groupId: soleGroup }]);
+    batch(ungroupActions(doc, units, soleGroup));
     showHint("הקבוצה פורקה - הפריטים נשארו במקומם");
-    // dressSurface reads the document and the units, both of which change with `doc`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [soleGroup, batch, doc, units]);
 
   // --- a placed COMPOSITE (lib/design-document/composites.ts, EVE-125) ---------------------------
@@ -2354,21 +2291,9 @@ export function StudioScreen({
   // OFFSET from wherever /halls puts it (see lib/design-document/features.ts) — and this is the one
   // place that knows both, so this is where the conversion lives. The canvas stays uniform and the
   // reducer stays offsets-only; nothing in between has to hold both ideas at once.
-  const featureOffset = useCallback(
-    (id: string, abs: { x: number; y: number }) => {
-      const f = plan.structure.features.find((x) => x.id === id);
-      return f ? { dx: Math.round(abs.x - f.x), dy: Math.round(abs.y - f.y) } : { dx: 0, dy: 0 };
-    },
-    [plan.structure],
-  );
+  const featureOffset = useCallback((id: string, abs: { x: number; y: number }) => offsetOfFeature(plan.structure, id, abs), [plan.structure]);
   /** The same for a facing: the document stores the turn ON TOP of the property's own. */
-  const featureTurn = useCallback(
-    (id: string, absDeg: number) => {
-      const f = plan.structure.features.find((x) => x.id === id);
-      return absDeg - (f?.rotationDeg ?? 0);
-    },
-    [plan.structure],
-  );
+  const featureTurn = useCallback((id: string, absDeg: number) => turnOfFeature(plan.structure, id, absDeg), [plan.structure]);
 
   const moveFeature = useCallback(
     (id: string, pos: { x: number; y: number }) => drag({ type: "arrangeFeature", featureId: id, ...featureOffset(id, pos) }),
@@ -2464,19 +2389,17 @@ export function StudioScreen({
 
   const restack = useCallback(
     (to: "front" | "back") => {
-      // With the boxes, "to the front" brings along what stands on the moved things — the head table
-      // on a stage comes up with the stage instead of being left underneath it.
-      const assign = restackTo(stack, stackRefs(selected), to, stackBoxes(doc, stack));
-      // Empty means it is already there — say so, rather than opening a history entry that changes
+      const action = restackAction(doc, plan.structure, docRefs(selected), to);
+      // Null means it is already there — say so, rather than opening a history entry that changes
       // nothing and leaving the designer to wonder whether the button worked.
-      if (assign.length === 0) {
+      if (!action) {
         showHint(to === "front" ? "כבר בחזית" : "כבר מאחור");
         return;
       }
-      act({ type: "restack", assign });
+      act(action);
       showHint(to === "front" ? "הובא לחזית" : "נשלח לאחור");
     },
-    [selected, act, stack, stackRefs, stackBoxes, doc],
+    [selected, act, docRefs, plan.structure, doc],
   );
 
 
@@ -2604,22 +2527,8 @@ export function StudioScreen({
     (seats: number) => {
       const ids = docRefs(selected).filter((r) => r.kind === "table").map((r) => r.id);
       if (ids.length === 0) return;
-      // A BLOCK is one table here, as it is everywhere else: the number is spread over its members
-      // (spreadSeats), never written onto each of them — two tables grouped as a head table seat
-      // the number typed between them, not twice it.
-      const actions: Action[] = [];
-      const blocks = new Set<string>();
-      let units = 0;
-      for (const id of ids) {
-        const t = doc.tables.find((x) => x.id === id);
-        if (!t) continue;
-        if (t.groupId) {
-          if (blocks.has(t.groupId)) continue;
-          blocks.add(t.groupId);
-          actions.push(...spreadSeats(doc, t.groupId, seats).map((x) => ({ type: "setTableSeats" as const, id: x.id, seats: x.seats })));
-        } else actions.push({ type: "setTableSeats" as const, id, seats });
-        units++;
-      }
+      // A block is one table here: the number is spread over its members (./moves.ts seatActions).
+      const { actions, units } = seatActions(doc, ids, seats);
       batch(actions);
       showHint(`${units} שולחנות - ${seats} כסאות`);
     },
@@ -2637,86 +2546,15 @@ export function StudioScreen({
     [selected, act, docRefs],
   );
 
-  /** Where a feature currently stands, absolute — so that turning it in place can restate the offset
-   *  it already had rather than dropping it. */
-  function arrangedFeatureAt(id: string): { x: number; y: number } {
-    const f = plan.structure.features.find((x) => x.id === id);
-    if (!f) return { x: 0, y: 0 };
-    const here = arrangedFeature(doc, f);
-    return { x: here.x, y: here.y };
-  }
-
   /** Turn everything selected to one absolute angle — which is what the inspector's number field
-   *  means, as against the canvas handle's sweep about a shared pivot. Each LOOSE thing turns about
-   *  its OWN centre: squaring a scattered handful of items to the room is the case, and they do not
-   *  move, they all just end up facing the same way. A GROUP turns as the one block it is, about the
-   *  block's middle: a head table of two squared to 0° stays a head table, rather than two tables each
-   *  spinning on its own spot and opening a gap at the seam (which is what "each about its own centre"
-   *  did to it). The block's facing is its first member's — the frame its chairs are laid in. */
+   *  means, as against the canvas handle's sweep about a shared pivot. A loose thing turns about its
+   *  own centre, a group as the one block it is (./moves.ts faceActions). */
   const faceSelection = useCallback(
     (deg: number) => {
       // A locked member keeps its facing; the rest of the selection turns.
-      const refs = unlocked;
-      if (refs.length === 0) return;
-      const turns: { kind: "table" | "placement"; id: string; position: Point; rotation: number }[] = [];
-      const features: Action[] = [];
-      const byGroup = new Map<string, { kind: "table" | "placement"; id: string }[]>();
-      const loose: Placement[] = [];
-      // How each table being turned turns — about its own middle, or its block's — so what HANGS
-      // over it can turn the same way about the same point. A pendant turned "about its own centre"
-      // beside a table turned about the table's span round on the spot and ended up over the floor.
-      const tableTurn = new Map<string, { pivot: Point; delta: number }>();
-      const turned = (kind: "table" | "placement", m: { id: string; position: Point; rotation?: number }, pivot: Point, delta: number) => {
-        const moved = fromLocalFrame(toLocalFrame(m.position, pivot, 0), pivot, delta);
-        turns.push({ kind, id: m.id, position: { x: Math.round(moved.x), y: Math.round(moved.y) }, rotation: (m.rotation || 0) + delta });
-      };
-      for (const r of refs) {
-        if (r.kind === "feature") {
-          features.push({ type: "arrangeFeature", featureId: r.id, ...featureOffset(r.id, arrangedFeatureAt(r.id)), rotationDeg: featureTurn(r.id, deg) });
-          continue;
-        }
-        const kind: "table" | "placement" = r.kind === "table" ? "table" : "placement";
-        const it = kind === "table" ? doc.tables.find((t) => t.id === r.id) : doc.placements.find((p) => p.id === r.id);
-        if (!it) continue;
-        // A placed composite turns as ONE thing, whatever blocks are inside it (lib/design-document/composites.ts).
-        const unit = it.compositeId && placedComposite(doc, it.compositeId) ? `composite:${it.compositeId}` : it.groupId;
-        if (unit) byGroup.set(unit, [...(byGroup.get(unit) ?? []), { kind, id: r.id }]);
-        else if (kind === "table") {
-          turns.push({ kind, id: r.id, position: it.position, rotation: deg });
-          tableTurn.set(r.id, { pivot: it.position, delta: deg - (it.rotation || 0) });
-        } else loose.push(it as Placement);
-      }
-      for (const [unit, members] of byGroup) {
-        // In the DOCUMENT's order, not the selection's: the block's facing is its first member's,
-        // and the member that happened to be clicked must not decide which way the block turns.
-        const tables = doc.tables.filter((t) => members.some((m) => m.kind === "table" && m.id === t.id));
-        const items = doc.placements.filter((p) => members.some((m) => m.kind === "placement" && m.id === p.id));
-        const all: { id: string; position: Point; rotation?: number }[] = [...tables, ...items];
-        if (all.length === 0) continue;
-        const block = tables.length ? tableBlock(tables) : null;
-        const facing = block?.rotation ?? (all[0].rotation || 0);
-        // A composite turns about the middle of everything in it — its tables may be a block with its
-        // chairs and a bar beside them, and the block's middle would swing the bar round the room.
-        const middle = (axis: "x" | "y") => (Math.min(...all.map((m) => m.position[axis])) + Math.max(...all.map((m) => m.position[axis]))) / 2;
-        const pivot = unit.startsWith("composite:")
-          ? { x: middle("x"), y: middle("y") }
-          : (block?.centre ?? { x: all.reduce((t, m) => t + m.position.x, 0) / all.length, y: all.reduce((t, m) => t + m.position.y, 0) / all.length });
-        const delta = deg - facing;
-        tables.forEach((t) => {
-          turned("table", t, pivot, delta);
-          tableTurn.set(t.id, { pivot, delta });
-        });
-        items.forEach((p) => turned("placement", p, pivot, delta));
-      }
-      for (const p of loose) {
-        const with_ = p.layer === "ceiling" && p.over ? tableTurn.get(p.over) : undefined;
-        if (with_) turned("placement", p, with_.pivot, with_.delta);
-        else turns.push({ kind: "placement", id: p.id, position: p.position, rotation: deg });
-      }
-      batch([...(turns.length ? [{ type: "rotateMany" as const, turns }] : []), ...features]);
+      if (unlocked.length > 0) batch(faceActions(doc, plan.structure, unlocked, deg));
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [unlocked, batch, featureOffset, featureTurn, doc, plan.structure],
+    [unlocked, batch, doc, plan.structure],
   );
 
   /** The one facing a selection shares, or null when they disagree — what the inspector's rotation
@@ -2800,40 +2638,11 @@ export function StudioScreen({
         showHint(selected.some(isLockedRef) ? "נעול - שחרור הנעילה לפני היפוך" : "אין כאן מה להפוך");
         return;
       }
-      const subjects: MirrorSubject<SelectionKind>[] = geos.map(({ ref }) => {
-        if (ref.kind === "table") {
-          const t = doc.tables.find((x) => x.id === ref.id)!;
-          return { kind: "table", id: ref.id, position: t.position, rotation: t.rotation || 0, mirrored: t.mirrored };
-        }
-        if (ref.kind === "placement") {
-          const p = doc.placements.find((x) => x.id === ref.id)!;
-          return { kind: "placement", id: ref.id, position: p.position, rotation: p.rotation || 0, mirrored: p.mirrored };
-        }
-        const here = arrangedFeatureAt(ref.id);
-        const f = plan.structure.features.find((x) => x.id === ref.id);
-        return { kind: "feature", id: ref.id, position: here, rotation: f ? (arrangedFeature(doc, f).rotationDeg ?? 0) : 0 };
-      });
-      const boxes = geos.map((g) => g.box);
-      const pivot =
-        geos.length === 1
-          ? geos[0].centre
-          : {
-              x: (Math.min(...boxes.map((b) => b.x - b.widthMm / 2)) + Math.max(...boxes.map((b) => b.x + b.widthMm / 2))) / 2,
-              y: (Math.min(...boxes.map((b) => b.y - b.depthMm / 2)) + Math.max(...boxes.map((b) => b.y + b.depthMm / 2))) / 2,
-            };
-      act({
-        type: "mirrorMany",
-        flips: mirrorFlips(subjects, axis, pivot).map((f) =>
-          f.kind === "feature"
-            ? { ...f, position: (({ dx, dy }) => ({ x: dx, y: dy }))(featureOffset(f.id, f.position)), rotation: featureTurn(f.id, f.rotation) }
-            : f,
-        ),
-      });
+      act(mirrorAction(doc, plan.structure, geos, axis));
       const skipped = selected.length - geos.length;
       showHint(skipped > 0 ? "הבחירה הופכה - מפות ווילונות נשארו כמו שהם" : axis === "horizontal" ? "הופך מצד לצד" : "הופך מלמעלה למטה");
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selected, unlocked, isLockedRef, mirrorable, geometryOf, doc, plan.structure, act, featureOffset, featureTurn],
+    [selected, unlocked, isLockedRef, mirrorable, geometryOf, doc, plan.structure, act],
   );
   const canMirror = selected.some(mirrorable);
 
@@ -5175,13 +4984,9 @@ export function StudioScreen({
    *  (placed-size.ts tableHeightEdit). */
   const editTableHeight = useCallback(
     (ids: readonly string[], heightMm: number | null) => {
-      const actions: Action[] = ids.flatMap((id) => {
-        const t = doc.tables.find((x) => x.id === id);
-        return t ? [{ type: "setTableHeight" as const, id, heightMm: tableHeightEdit(t.variantId ? resolve(t.variantId)?.product : undefined, heightMm) }] : [];
-      });
-      batch(actions);
+      batch(tableHeightActions(doc, ids, heightMm));
     },
-    [doc.tables, batch],
+    [doc, batch],
   );
 
   /** A typed height or width × depth for one placed copy (EVE-177), as ONE undo entry — the actions
@@ -5247,15 +5052,10 @@ export function StudioScreen({
    *  facing the chuppah, holds still, and so does its middle line (the aisle). One history entry. */
   const changeChairRows = useCallback(
     (id: string, rows: ChairRows | null) => {
-      const p = doc.placements.find((x) => x.id === id);
-      const r = p ? resolve(p.variantId) : undefined;
-      if (!p || !r) return;
-      const chair = catalogBox(r.product);
-      const before = p.rows ? chairRowsLayout(p.rows, chair) : chair;
-      const after = rows ? chairRowsLayout(rows, chair) : chair;
-      act({ type: "setChairRows", id, rows, position: chairRowsMove(p.position, p.rotation ?? 0, before, after) });
+      const action = chairRowsAction(doc, id, rows);
+      if (action) act(action);
     },
-    [doc.placements, act],
+    [doc, act],
   );
 
   /** A typed size, snapped to the module and held in range; null goes back to the catalog's. It
@@ -5295,17 +5095,9 @@ export function StudioScreen({
 
   const renumberAll = useCallback(() => {
     if (renumbering.length === 0) return;
-    batch(
-      renumbering.map((r) =>
-        r.kind === "table"
-          ? { type: "renumberTable" as const, id: r.id, number: r.number }
-          : r.kind === "group"
-            ? { type: "renumberGroup" as const, groupId: r.id, number: r.number }
-            : { type: "setPlacementBench" as const, id: r.id, bench: { ...doc.placements.find((p) => p.id === r.id)?.bench, number: r.number } },
-      ),
-    );
+    batch(renumberActions(doc, renumbering));
     showHint(`${renumbering.length} שולחנות מוספרו מחדש`);
-  }, [renumbering, batch, doc.placements]);
+  }, [renumbering, batch, doc]);
 
   // ── The end panel (components/end-panel.tsx) ─────────────────────────────────────────────────
   // What is on the plan, per plane (lib/studio/plan-list.ts), read off the drawing as it SETTLES
@@ -5397,49 +5189,8 @@ export function StudioScreen({
   );
 
   /** The table being dressed as ONE surface in one frame — the table itself, or its whole BLOCK
-   *  (lib/design-document/block.ts's frame and box): what stands on every table of it, where in that
-   *  frame, and the action that writes places in that frame back onto the tables. On a block an item
-   *  goes to whichever table is under its new place — slid across the seam of a head table, a
-   *  candlestick belongs to the other half — and is not held to its own half's top: the block's is
-   *  its top, so a centrepiece may stand on the seam. */
-  const dressSurface = (tableId: string) => {
-    const t = doc.tables.find((x) => x.id === tableId);
-    if (!t) return null;
-    const unit = unitOf(units, tableId);
-    const block = unit && isBlock(unit) ? unit : null;
-    const members = block ? block.ids.map((id) => doc.tables.find((x) => x.id === id)).filter((x): x is DesignTable => !!x) : [t];
-    const blk = block ? tableBlock(members) : null;
-    const frame = blk ? { position: blk.centre, rotation: blk.rotation, mirrored: false } : { position: t.position, rotation: t.rotation, mirrored: t.mirrored };
-    // The block's spine runs through its tables (lib/design-document/block.ts blockSkeleton, handed
-    // over by blockTableBox): read off its footprint it was the largest member's, and פיזור spread
-    // along half a head table; walked along its one outline it bunched at the elbow of an L. A T or a
-    // cross has arms besides.
-    const box: TableBox = blk ? blockTableBox(blk) : tableBox(t);
-    const chips = members.flatMap((m) => spotsOn(m).map((sp) => ({ ...sp, tableId: m.id, local: blk ? toTableFrame(frame, sp.at) : sp.local })));
-    const hung = members.flatMap((m) => hungOn(m.id));
-    /** A point in the surface's frame: the table it is on, and its place in THAT table's frame. A
-     *  point in the AIR of a block — the hollow of a ח, the pinch between two rounds, where its box
-     *  says there is table — goes onto the nearest table's top (for an item of `size`): only the
-     *  block's box keeps what is held, and its box is not its shape. */
-    const place = (local: DocPoint, size?: { widthMm: number; depthMm: number }): { tableId: string; position: DocPoint } => {
-      if (!block) return { tableId: t.id, position: local };
-      const room = fromTableFrame(frame, local);
-      const on = tableUnder(members, room);
-      if (on) return { tableId: on.id, position: toTableFrame(on, room) };
-      const m = memberAt(doc, block, room) ?? t;
-      return { tableId: m.id, position: clampToTable(tableBox(m), size ?? { widthMm: 0, depthMm: 0 }, toTableFrame(m, room)) };
-    };
-    const sizeOf = (id: string) => {
-      const p = doc.placements.find((x) => x.id === id);
-      return p ? chipBox(p) : undefined;
-    };
-    /** The one action that puts these items at these places (surface frame) — send every item. */
-    const write = (positions: { id: string; local: DocPoint }[]): Action =>
-      blk
-        ? { type: "arrangeOnTables", positions: positions.map(({ id, local }) => ({ id, ...place(local, sizeOf(id)) })) }
-        : { type: "arrangeDressing", tableId: t.id, positions: positions.map(({ id, local }) => ({ id, position: local })) };
-    return { t, members, frame, box, chips, hung, place, write, isBlock: !!blk };
-  };
+   *  (./moves.ts dressSurface) — its spreads read as the plan holds them while a drag is live. */
+  const dressSurface = (tableId: string) => dressSurfaceOf(doc, units, tableId, spotsOn);
 
   /** An arrange action on the table being dressed (its whole block) — on the selected items when
    *  there are some (two or more; one is enough for "to the centre"), on all of them otherwise. One
@@ -5718,63 +5469,13 @@ export function StudioScreen({
   const dressedHint = (n: number, mode: "add" | "replace", chair?: string) =>
     `${mode === "replace" ? `${tablesWord(n)} עוצבו מחדש` : `העיצוב הוחל על ${tablesWord(n)}`}${chair ? ` · הכיסא: ${chair}` : ""}`;
   /** What hangs over any table of a unit. */
-  const hungOver = (u: DressUnit) => doc.placements.filter((p) => p.layer === "ceiling" && !!p.over && u.ids.includes(p.over));
-
-  /** Ceiling items hung again over other units at the same relative spot (lib/studio/hang-over.ts),
-   *  each linked to the table of the unit under its hang point. "add" gives a unit what it lacks: a
-   *  variant already above any of its tables is not hung twice, and another shade of the same
-   *  product above it is RECOLOURED rather than joined by a second chandelier. "replace" takes down
-   *  what hung over every table of the target first. */
-  const hangCopies = (items: Placement[], from: OverFrame, targets: { unit: DressUnit; variantId?: string }[], mode: "add" | "replace"): Action[] => {
-    const actions: Action[] = [];
-    const hangs: { tableId: string; items: Omit<Placement, "id" | "over" | "tableId">[] }[] = [];
-    for (const { unit, variantId } of targets) {
-      const above = hungOver(unit);
-      if (mode === "replace") for (const id of unit.ids) hangs.push({ tableId: id, items: [] });
-      for (const p of items) {
-        const v = variantId ?? p.variantId;
-        if (mode === "add") {
-          if (above.some((x) => x.variantId === v)) continue;
-          const shades = new Set(shadesOf(v).map((sh) => sh.id));
-          const other = above.find((x) => shades.has(x.variantId));
-          if (other) {
-            actions.push({ type: "setPlacementVariant", id: other.id, variantId: v });
-            continue;
-          }
-        }
-        const { id: _i, over: _o, tableId: _t, groupId: _g, ...rest } = p;
-        void _i; void _o; void _t; void _g;
-        const copy = { ...hungCopy(rest, from, unit.frame), variantId: v };
-        const over = memberAt(doc, unit, hangPointOf({ ...p, ...copy }))?.id ?? unit.ids[0];
-        hangs.push({ tableId: over, items: [copy] });
-      }
-    }
-    if (hangs.length) actions.push({ type: "hangOverTables", hangs, mode });
-    return actions;
-  };
+  const hungOver = (u: DressUnit) => hungOverOf(doc, u);
 
   /** One item onto a set of tables. A unit already showing it is left alone; one showing another
    *  shade of the same product is recoloured; a CLOTH goes on every table of a block (each in place
    *  of the cloth it wore); anything else lands ONCE per unit, at the same relative spot it has on
    *  its own table, on the member under that spot. A table the designer took it off (an exception,
    *  F-5.3) keeps it off. Two shades in alternation are one history entry. */
-  /** An arrangement that stands in a vase, applied to tables that already have that vase standing
-   *  loose: it goes INTO the vase — the vase's placement becomes the arrangement in it, as a drop does
-   *  — rather than bringing a second vase (two drawn, two packed). Takes the vase out of `pool`.
-   *  True when it went in. */
-  const intoLooseVase = (item: Pick<Placement, "variantId" | "vessel">, variantId: string, pool: Placement[], actions: Action[]): boolean => {
-    const v = vesselOf({ ...item, variantId }, (id) => resolve(id)?.product);
-    const i = v ? pool.findIndex((x) => x.variantId === v) : -1;
-    if (i < 0) return false;
-    const vase = pool.splice(i, 1)[0];
-    actions.push({ type: "setPlacementVariant", id: vase.id, variantId });
-    if (item.vessel !== undefined) actions.push({ type: "setPlacementVessel", ids: [vase.id], vessel: item.vessel });
-    if ((vase.scale || 1) !== 1) actions.push({ type: "setPlacementScale", id: vase.id, scale: 1 });
-    return true;
-  };
-  const looseVasesOn = (ids: readonly string[]) =>
-    doc.placements.filter((x) => x.layer === "table" && !!x.tableId && ids.includes(x.tableId) && isVessel(resolve(x.variantId)?.product));
-
   const applyItemTo = (placementId: string, groups: PatternGroup[], inBlock: boolean) => {
     const p = doc.placements.find((x) => x.id === placementId);
     if (!p) return;
@@ -5786,7 +5487,7 @@ export function StudioScreen({
       const from = fromTable ? (inBlock ? tableFrame(fromTable) : overFrameOf(fromTable.id)) : null;
       if (!from) return;
       const targets = groups.flatMap((g) => targetUnits(g.keys, inBlock).map((unit) => ({ unit, variantId: g.variantId })));
-      const actions = hangCopies([p], from, targets, "add");
+      const actions = hangCopies(doc, [p], from, targets, "add");
       if (actions.length === 0) {
         showHint(`${name} כבר תלוי מעל השולחנות האלה`);
         return;
@@ -5834,7 +5535,7 @@ export function StudioScreen({
           reached++;
           continue;
         }
-        if (intoLooseVase(p, v, looseVasesOn(u.ids), actions)) {
+        if (intoLooseVase(p, v, looseVasesOn(doc, u.ids), actions)) {
           reached++;
           continue;
         }
@@ -5853,39 +5554,10 @@ export function StudioScreen({
     showHint(`${name} הוחל על ${tablesWord(reached)}${two}`);
   };
 
-  /** A unit's whole dressing — what stands on every table of it and what hangs over them — onto other
-   *  units (carriedDressing). "replace" makes each target match; "add" gives it what it lacks, a
-   *  block judged as one: a candlestick the head table already has on either half is not added to
-   *  the other. Answers how many units it dressed and, when it re-seated any of them, the chair's
+  /** A unit's whole dressing onto other units (./moves.ts unitDressingActions). Answers how many units it dressed and, when it re-seated any of them, the chair's
    *  name — for the hint, the one place "העתקת עיצוב" can say so (it has no panel). */
   const applyUnitDressing = (from: DressUnit, targets: DressUnit[], mode: "add" | "replace"): { count: number; chair?: string; setOn: number } => {
-    const actions: Action[] = [];
-    // Never onto itself — nor onto the block its source table stands in, which holds it.
-    const to = targets.filter((u) => !u.ids.some((id) => from.ids.includes(id)));
-    for (const u of to) {
-      const has = mode === "add" ? new Set(doc.placements.filter((x) => x.layer === "table" && !!x.tableId && u.ids.includes(x.tableId)).map((x) => x.variantId)) : null;
-      // An arrangement in a vase goes into the vase a target already has standing loose (add only —
-      // a replace makes the target match the source exactly anyway).
-      const pool = mode === "add" ? looseVasesOn(u.ids) : [];
-      for (const [tableId, { items, arranged }] of carriedDressing(doc, from, u)) {
-        const wear = (has ? items.filter((it) => resolve(it.variantId)?.anchor === "table" || !has.has(it.variantId)) : items).filter(
-          (it) => !pool.length || !intoLooseVase(it, it.variantId, pool, actions),
-        );
-        actions.push({ type: "wearItems", tableId, items: wear, arranged, mode, replaces: coverIds });
-      }
-    }
-    const hung = hungOver(from);
-    if (hung.length) actions.push(...hangCopies(hung, from.frame, to.map((unit) => ({ unit })), mode));
-    // The chair is part of the table's design (EVE-140): "מחליפים" seats every target in the source's
-    // chair, the default included; "מוסיפים" only a chair the source NAMES (lib/catalog/chairs.ts
-    // patternChair — Ravid on PR #76's review).
-    const source = doc.tables.find((t) => t.id === from.ids[0]);
-    const chair = source ? patternChair(source, to.flatMap((u) => u.ids), mode, defaultChair() !== undefined) : null;
-    if (chair) actions.push(chair);
-    // …and so is the place setting (EVE-132): the chair's rule, "add" only onto a table without one —
-    // the unit's setting as the sketch draws it (unitSetting), not only its first member's.
-    const setting = source ? carrySetting({ setting: unitSetting(doc.tables, from.ids)?.setting }, to.flatMap((u) => u.ids), mode, doc.tables) : null;
-    if (setting) actions.push(setting);
+    const { actions, to, source, chair, setting } = unitDressingActions(doc, from, targets, mode, coverIds);
     batch(actions);
     const reseated = !!chair && doc.tables.some((t) => chair.ids.includes(t.id) && (t.chairVariantId ?? null) !== chair.variantId);
     // How many units the set went onto ("add" skips a table with a set of its own), for the hint.
@@ -5966,45 +5638,7 @@ export function StudioScreen({
     const set = product.composition;
     const unit = unitOf(units, tableId);
     if (!set || !unit) return false;
-    const from: OverFrame = {
-      position: { x: 0, y: 0 },
-      rotation: 0,
-      widthMm: set.frame?.widthMm ?? unit.frame.widthMm,
-      depthMm: set.frame?.depthMm ?? unit.frame.depthMm,
-    };
-    const per = new Map<string, Omit<Placement, "id" | "tableId">[]>(unit.ids.map((id) => [id, []]));
-    const hung: Placement[] = [];
-    for (const part of set.placements) {
-      if (part.layer === "ceiling") {
-        hung.push(part);
-        continue;
-      }
-      const { id: _i, tableId: _t, over: _o, groupId: _g, order: _r, ...rest } = part;
-      void _i; void _t; void _o; void _g; void _r;
-      const worn: Omit<Placement, "id" | "tableId"> = { ...rest, layer: "table" };
-      if (resolve(part.variantId)?.anchor === "table") {
-        for (const id of unit.ids) per.get(id)!.push({ ...worn, position: { x: 0, y: 0 } });
-        continue;
-      }
-      const landed = landOn(doc, from, unit, part.position, chipBox({ ...worn, id: "_" }));
-      if (landed) per.get(landed.table.id)?.push({ ...worn, position: landed.local });
-    }
-    // A set of pieces stands where it was put; a whole table's design as that table did.
-    const arranged = set.frame ? !!set.arranged : true;
-    const actions: Action[] = [...per].map(([id, items]): Action => ({ type: "wearItems", tableId: id, items, arranged, mode, replaces: coverIds }));
-    if (hung.length) actions.push(...hangCopies(hung, from, [{ unit }], mode));
-    // A design that names its chair seats the unit in it when worn in place of what was there.
-    if (set.chairVariantId) {
-      const chair = carryChair({ chairVariantId: set.chairVariantId }, unit.ids, mode);
-      if (chair) actions.push(chair);
-    }
-    // …and its place setting, cleaned on the way in (a catalog row is read, not trusted).
-    const setting = cleanSetting(set.setting);
-    if (setting) {
-      const carried = carrySetting({ setting }, unit.ids, mode, doc.tables);
-      if (carried) actions.push(carried);
-    }
-    batch(actions);
+    batch(wearSetActions(doc, unit, set, mode, coverIds));
     showHint(
       mode === "replace"
         ? `${isBlock(unit) ? "הבלוק הולבש" : "השולחן הולבש"} ב״${product.name}״ - להחלה על שולחנות נוספים: ״דפוס״`
@@ -6261,62 +5895,17 @@ export function StudioScreen({
     return { kind: "items", count: items.length, current, similar, options, ...(areas ? { areas } : {}) };
   }, [selected, doc, catalog, railCategories, docRefs]);
 
-  /** Tables to another row. A block swapped whole is re-closed about its middle (refitBlock), so a run
-   *  of tables pushed end to end stays end to end at the new length; anything else keeps its centre. */
+  /** Tables to another row (./moves.ts retypeActions: a block swapped whole is re-closed). */
   const retypeTables = (ids: string[], product: Product) => {
-    const fields = tableFields(product);
-    const to = footprintBounds(sizedFootprint(product));
     const tables = doc.tables.filter((t) => ids.includes(t.id));
-    const blocks = new Map<string, DesignTable[]>();
-    for (const t of tables) if (t.groupId) blocks.set(t.groupId, [...(blocks.get(t.groupId) ?? []), t]);
-    const at = new Map<string, DocPoint>();
-    for (const [groupId, members] of blocks) {
-      // Half a block swapped has no one scale to re-close it by — its tables keep their centres.
-      if (doc.tables.filter((t) => t.groupId === groupId).length !== members.length) continue;
-      const fit = refitBlock(
-        members.map((t) => ({ id: t.id, position: t.position, rotation: t.rotation, from: footprintBounds(tableFootprint(t)), to })),
-      );
-      fit?.forEach((position, id) => at.set(id, position));
-    }
-    batch(tables.map((t) => ({ type: "retypeTable" as const, id: t.id, table: fields, ...(at.has(t.id) ? { position: at.get(t.id) } : {}) })));
+    batch(retypeActions(doc, ids, product));
     showHint(tables.length === 1 ? `השולחן הוחלף ל${product.name}` : `${tables.length} שולחנות הוחלפו ל${product.name}`);
   };
 
-  /** Design items to another row. The shade goes back to the new row's first: the old one's colours
-   *  are not the new one's. A size typed for the old row goes too — unless both are stretched to the
-   *  plan (a rug for a rug), where the size is the room's and not the product's — and so does a
-   *  height typed for it (EVE-177): it was that row's copy's. */
+  /** Design items to another row (./moves.ts swapActions: what was the old row's goes with it). */
   const replaceItems = (ids: string[], product: Product) => {
-    const variantId = defaultVariantId(product);
-    const keepSize = CATEGORY_BY_ID[product.category]?.sizing === "stretch";
-    const items = doc.placements.filter((p) => ids.includes(p.id) && !p.stage);
-    // A STANDALONE BANQUETTE (QA BQ-8): one swapped for another keeps the length it was stretched to;
-    // one swapped for anything else lets go of its banquette spec — its number with it, never held
-    // hidden; and anything swapped INTO a banquette gets what a drop gets — the next number, and
-    // table depth when its row is shallower.
-    const toBench = product.category === "stage-benches";
-    const box = catalogBox(product);
-    let nextBench = nextNumber();
-    batch(
-      items.flatMap((p): Action[] => {
-        // A flower area's size, height and hang height are the room's, not the old mix's.
-        if (p.flowerArea) return isAreaMix(product) ? [{ type: "setPlacementVariant", id: p.id, variantId }] : [];
-        const wasBench = !!benchOf(p);
-        // BOTH stretched: a chair typed 60×60 and swapped into a rug had a typed size, not the room's.
-        const roomSize = keepSize && resolve(p.variantId)?.sizing === "stretch";
-        return [
-          { type: "setPlacementVariant", id: p.id, variantId },
-          ...(p.sizeMm && !roomSize && !(wasBench && toBench) ? [{ type: "resizePlacement" as const, id: p.id, sizeMm: null }] : []),
-          ...(p.heightMm !== undefined ? [{ type: "setPlacementHeight" as const, id: p.id, heightMm: null }] : []),
-          ...(wasBench && !toBench && p.bench ? [{ type: "setPlacementBench" as const, id: p.id, bench: null }] : []),
-          ...(!wasBench && toBench ? [{ type: "setPlacementBench" as const, id: p.id, bench: { number: nextBench++ } }] : []),
-          ...(!wasBench && toBench && box.depthMm < BENCH_TABLE_DEPTH_MM ? [{ type: "resizePlacement" as const, id: p.id, sizeMm: { widthMm: box.widthMm, depthMm: BENCH_TABLE_DEPTH_MM } }] : []),
-          // A block of chairs swapped for another chair stays a block; swapped for anything else it is
-          // one of that thing — not twenty-five sofas (lib/design-document/chair-rows.ts).
-          ...(p.rows && product.category !== "chairs" ? [{ type: "setChairRows" as const, id: p.id, rows: null }] : []),
-        ];
-      }),
-    );
+    const { actions, items } = swapActions(doc, ids, product, nextNumber());
+    batch(actions);
     showHint(items.length === 1 ? `הוחלף ל${product.name}` : `${items.length} ${items.every((p) => p.flowerArea) ? "אזורים" : "פריטים"} הוחלפו ל${product.name}`);
   };
 

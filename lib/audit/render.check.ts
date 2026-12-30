@@ -55,13 +55,14 @@ function sources(dir: string, out: string[] = []): string[] {
 const text = [...sources("lib"), ...sources("app")].map((p) => readFileSync(p, "utf8")).join("\n");
 const writes = (action: string) => {
   for (let i = text.indexOf(`"${action}"`); i >= 0; i = text.indexOf(`"${action}"`, i + 1)) {
-    if (text.slice(Math.max(0, i - 400), i).includes("recordAudit(")) return true;
+    // auditAiWrite calls recordAudit when an AI connection is acting (lib/ai-connections/audit.ts).
+    if (/(recordAudit|auditAiWrite)\(/.test(text.slice(Math.max(0, i - 400), i))) return true;
   }
   return false;
 };
 for (const action of AUDIT_ACTIONS) {
   if (PENDING.includes(action)) continue;
-  assert(writes(action), `${action} is never written (no recordAudit( … "${action}" in lib/ or app/)`);
+  assert(writes(action), `${action} is never written (no recordAudit( or auditAiWrite( … "${action}" in lib/ or app/)`);
 }
 
 if (failures.length) {

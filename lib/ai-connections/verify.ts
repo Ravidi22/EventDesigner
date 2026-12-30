@@ -57,6 +57,7 @@ import { setMemberRole } from "@/lib/team/actions";
 import { decideConnection, disconnectAi, fetchAiConnections } from "./actions";
 import { authorizeQuery, BETA_REFUSAL, newLinesFor, SCOPE_LINES, scopeLinesFor } from "./rules";
 import { recordConnected } from "./audit";
+import type { AuditAction } from "@/lib/audit/types";
 import sharp from "sharp";
 import { rm } from "node:fs/promises";
 import { resolve as resolvePath } from "node:path";
@@ -502,7 +503,7 @@ async function main() {
 
       const more = await buy(await decide(await askFor(hint), true));
       const now = await toolsOf(more.body.access_token);
-      say(more.status === 200 && guest(now).length === 4 && before.every((t) => now.includes(t)), `a yes gives it the guests' tools beside its own (${now.length})`);
+      say(more.status === 200 && guest(now).length === 7 && before.every((t) => now.includes(t)), `a yes gives it the guests' tools beside its own (${now.length})`);
       await database.update(organizations).set({ kind: "supplier" }).where(eq(organizations.id, org.id));
       const supplier = await toolsOf(more.body.access_token);
       await database.update(organizations).set({ kind: "studio" }).where(eq(organizations.id, org.id));
@@ -1145,6 +1146,100 @@ async function main() {
     check(throttled.status === 429, `12. past ${MCP_LIMITS.calls.max} calls a minute → 429 (${throttled.status})`);
     await database.delete(authRateLimits).where(like(authRateLimits.key, "mcp:%"));
     check((await mcp(live, "tools/list")).status === 200, "12. …served again in the next window");
+
+    // 12j. The rest of a studio's work (EVE-224): the diary, production, crew, palette, spares, saved
+    //      sketches, ordering, the marketplace, an arrangement with its flowers, the guests' categories
+    //      and what is already drawn. As the person, audited, and never another business's.
+    {
+      await database.delete(authRateLimits).where(like(authRateLimits.key, "mcp:%"));
+      const aiRows = async (action: AuditAction) => (await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, action))));
+      const work = toolJson(await call("create_event", { name: "אירוע לעבודה", date: "2027-11-04", venue: "אולמי הבדיקה", zones: ["אולם"] }))?.eventId as string;
+      const met = toolJson(await call("save_meeting", { date: "2027-10-20", time: "16:30", eventId: work, note: "להביא דוגמאות" }))?.created;
+      check(met?.with === "אירוע לעבודה" && met.time === "16:30" && met.eventId === work, `12j. save_meeting sets a meeting on an event (${JSON.stringify(met)})`);
+      const moved = toolJson(await call("save_meeting", { meetingId: met?.id, date: "2027-10-21" }))?.updated;
+      const held = await call("save_meeting", { meetingId: met?.id, held: true });
+      const diary = toolJson(await call("list_meetings", { from: "2027-10-21", to: "2027-10-21" }));
+      check(moved?.note === "להביא דוגמאות" && !toolRefused(held) && diary?.meetings?.length === 1 && diary.meetings[0].held === true && diary.meetings[0].event === "אירוע לעבודה", `12j. …moves it, marks it held, and list_meetings reads it (${JSON.stringify(diary)})`);
+      check((await aiRows("ai.meeting_saved")).length === 3, "12j. each meeting write is audited");
+      check(toolRefused(await call("save_meeting", { date: "2027-02-31" })) && toolRefused(await call("save_meeting", { date: "2027-03-01", eventId: strangerEvent })) && toolRefused(await call("save_meeting", { meetingId: randomUUID(), held: true })), "12j. a day that is not, another business's event, and an unknown meeting are refused");
+
+      const runway = toolJson(await call("get_production", {}));
+      check(runway?.events?.some((e: { eventId: string }) => e.eventId === work) && !JSON.stringify(runway).includes("אירוע של עסק אחר"), "12j. get_production lists the coming events, this business's alone");
+      const one = toolJson(await call("get_production", { eventId: work }));
+      const member = one?.team?.[0] as { id: string; name: string } | undefined;
+      check(!!member && !JSON.stringify(one).includes("@"), "12j. …one event with the team by name, no address");
+      const crewed = await call("set_event_crew", { eventId: work, people: [member?.id] });
+      check(!toolRefused(crewed) && toolJson(await call("get_production", { eventId: work }))?.crew?.length === 1, `12j. set_event_crew writes the crew (${JSON.stringify(toolJson(crewed))})`);
+      check(toolRefused(await call("set_event_crew", { eventId: work, people: ["אין אדם כזה"] })), "12j. …and refuses a name the team does not have");
+      check(!toolRefused(await call("set_event_palette", { eventId: work, shades: ["לבן", "זהב"] })) && toolJson(await call("get_event", { eventId: work }))?.event?.palette?.join() === "לבן,זהב", "12j. set_event_palette writes the palette, and get_event reads it");
+
+      const bouquet = toolJson(await call("create_arrangement", { name: "סידור ורדים", sizeCm: { diameter: 40, height: 45 }, price: 260, flowers: [{ name: "ורד", stems: 18 }, { name: "אקליפטוס", stems: 6 }] }));
+      const bouquetId = bouquet?.created?.[0]?.id as string | undefined;
+      const [bouquetRow] = bouquetId ? await database.select().from(products).where(eq(products.id, bouquetId)) : [];
+      check((bouquetRow?.flowers as { qty: number }[] | null)?.map((f) => f.qty).join() === "18,6" && bouquetRow?.visibility === "private", `12j. create_arrangement keeps its flowers (${JSON.stringify(bouquet).slice(0, 160)})`);
+      const sourcedMany = await call("set_sourcing", { productIds: [bouquetId, roundTable?.id], stockKind: "rented", supplier: "פרחי השרון" });
+      const [rented] = bouquetId ? await database.select().from(products).where(eq(products.id, bouquetId)) : [];
+      check(!toolRefused(sourcedMany) && rented?.stockKind === "rented" && !!rented.supplierId && (await aiRows("ai.sourcing_changed")).length === 1, `12j. set_sourcing changes many at once, audited (${JSON.stringify(toolJson(sourcedMany))})`);
+
+      await call("place_items", { eventId: work, productId: roundTable?.id, count: 3, zone: "אולם", layout: "grid" });
+      const seatsSet = await call("edit_tables", { eventId: work, tables: { all: true }, changes: { seats: 8 } });
+      const eight = toolJson(await call("get_event_design", { eventId: work }));
+      check(!toolRefused(seatsSet) && eight?.tables?.length >= 3 && eight.tables.every((t: { seats: number }) => t.seats === 8), `12j. edit_tables changes the tables that stand (${JSON.stringify(toolJson(seatsSet)).slice(0, 200)})`);
+      const packed = (toolJson(await call("get_packing_list", { eventId: work }))?.groups ?? []).flatMap((g: { rows: { rowId?: string; item: string }[] }) => g.rows) as { rowId?: string; item: string; extra?: number }[];
+      const tableRow = packed.find((r) => r.item.includes("שולחן עגול 180"));
+      const spared = await call("set_spares", { eventId: work, spares: [{ rowId: tableRow?.rowId, quantity: 2 }] });
+      const rowsAfter = (toolJson(await call("get_packing_list", { eventId: work }))?.groups ?? []).flatMap((g: { rows: { rowId?: string; extra?: number }[] }) => g.rows) as { rowId?: string; extra?: number }[];
+      check(!toolRefused(spared) && rowsAfter.find((r) => r.rowId === tableRow?.rowId)?.extra === 2, `12j. set_spares, read back in get_packing_list (${JSON.stringify(toolJson(spared))})`);
+      check(toolRefused(await call("set_spares", { eventId: work, spares: [{ rowId: randomUUID(), quantity: 2 }] })), "12j. …and a row the list does not have is refused");
+
+      await database.delete(authRateLimits).where(like(authRateLimits.key, "mcp:%"));
+      const kept = toolJson(await call("save_sketch", { eventId: work, name: "סקיצת בדיקה" }))?.saved;
+      check(kept?.tables === eight?.tables?.length && toolJson(await call("list_saved_sketches", {}))?.sketches?.some((s: { id: string }) => s.id === kept?.id) && (await aiRows("ai.sketch_saved")).length === 1, `12j. save_sketch keeps the drawing, listed and audited (${JSON.stringify(kept)})`);
+      const second = toolJson(await call("create_event", { name: "אירוע מסקיצה", date: "2027-11-05", venue: "אולמי הבדיקה", zones: ["אולם"] }))?.eventId as string;
+      await call("place_items", { eventId: second, productId: roundTable?.id, count: 1, zone: "אולם", layout: "center" });
+      const unasked = await call("load_saved_sketch", { eventId: second, sketchId: kept?.id });
+      const loaded = await call("load_saved_sketch", { eventId: second, sketchId: kept?.id, replace: true });
+      const fromSketch = toolJson(await call("get_event_design", { eventId: second }));
+      check(toolRefused(unasked) && !toolRefused(loaded) && fromSketch?.tables?.length === kept?.tables && fromSketch.tables.every((t: { seats: number }) => t.seats === 8), `12j. load_saved_sketch replaces a drawing only when told to (${JSON.stringify(toolJson(loaded)).slice(0, 160)})`);
+      const back = await call("undo_last_change", { eventId: second });
+      check(!toolRefused(back) && toolJson(await call("get_event_design", { eventId: second }))?.tables?.length === 1, "12j. …and an undo puts the old one back");
+
+      const toOrder = await call("get_procurement", { from: "2027-06-01", to: "2027-09-20" });
+      check(!toolRefused(toOrder) && !/cost|price|margin/i.test(JSON.stringify(toolJson(toOrder))), `12j. get_procurement says what to order and no cost (${JSON.stringify(toolJson(toOrder)).slice(0, 200)})`);
+      check(toolRefused(await call("get_procurement", { from: "2027-01-01", to: "2027-12-31" })) && !toolRefused(await call("list_orders", {})), "12j. …a window too long is refused; list_orders answers");
+
+      await database.update(organizations).set({ kind: "supplier" }).where(eq(organizations.id, otherOrg.id));
+      const [shown] = await database.select({ id: products.id }).from(products).where(eq(products.organizationId, otherOrg.id));
+      await database.update(products).set({ visibility: "public" }).where(eq(products.id, shown.id));
+      const market = toolJson(await call("search_marketplace", { query: "נפוליאון" }));
+      const offered = market?.items?.find((i: { id: string }) => i.id === shown.id);
+      const copied = toolJson(await call("add_from_marketplace", { itemId: shown.id }));
+      const [copy] = copied?.productId ? await database.select().from(products).where(eq(products.id, copied.productId)) : [];
+      check(!!offered && !("costPrice" in offered) && copy?.organizationId === org.id && copy.unitPrice === null, `12j. the marketplace is searched, and a product copied with no client price (${JSON.stringify(offered)})`);
+      check(toolRefused(await call("add_from_marketplace", { itemId: roundTable?.id })), "12j. …and only what is published there is copied");
+      await database.update(organizations).set({ kind: "studio" }).where(eq(organizations.id, otherOrg.id));
+
+      await call("import_guests", { eventId: work, text: "חברים:\nדנה 5" });
+      const split = toolJson(await call("split_guest", { eventId: work, guest: "דנה", people: 2, name: "דנה ב" }));
+      const sided = await call("update_guest_category", { eventId: work, category: "חברים", newName: "חברים של הכלה", side: 1 });
+      const sides = toolJson(await call("name_guest_sides", { eventId: work, sides: ["צד הכלה", "צד החתן"] }));
+      const list = toolJson(await call("get_seating", { eventId: work, category: "חברים של הכלה" }));
+      check(split?.stays?.count === 3 && !toolRefused(sided) && sides?.sides?.length === 2 && list?.guests?.map((g: { count: number }) => g.count).sort().join() === "2,3", `12j. a party is split, a category renamed, the sides named (${JSON.stringify(split)})`);
+
+      const foreign = [
+        ["set_event_crew", { people: [] }],
+        ["set_event_palette", { shades: [] }],
+        ["set_spares", { spares: [{ rowId: randomUUID(), quantity: 1 }] }],
+        ["save_sketch", { name: "x" }],
+        ["load_saved_sketch", { sketchId: kept?.id }],
+        ["edit_tables", { tables: { all: true }, changes: { seats: 1 } }],
+        ["split_guest", { guest: "x", people: 1 }],
+        ["update_guest_category", { category: "x", newName: "y" }],
+        ["name_guest_sides", { sides: [] }],
+        ["get_production", {}],
+      ] as const;
+      for (const [tool, args] of foreign) check(toolRefused(await call(tool, { eventId: strangerEvent, ...args })), `12j. ${tool} finds no event of another business`);
+    }
 
     // 13. A photo by its address (step 5). Refusals go through /api/mcp; nothing here reaches the
     //     network — an address that would be fetched is handed bytes instead, in-process.

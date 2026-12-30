@@ -24,6 +24,7 @@
 // reduction still lives in procurement.ts and still runs under node — this file only assembles its
 // inputs.
 import { and, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+import { auditAiWrite } from "@/lib/ai-connections/audit";
 import { db } from "@/lib/db";
 import { currentActor, currentOrg } from "@/lib/db/org";
 import { catalogActor, moneyActor } from "@/lib/team/role-guard";
@@ -153,10 +154,20 @@ export async function setSourcing(productIds: string[], patch: SourcingPatch): P
   if (set.stockKind === undefined && set.supplierId === undefined) return;
   const { organizationId } = await catalogActor();
   if (set.supplierId) await assertSupplierOwned(organizationId, set.supplierId);
-  await db()
-    .update(products)
-    .set(set)
-    .where(and(inArray(products.id, productIds), eq(products.organizationId, organizationId)));
+  await db().transaction(async (tx) => {
+    const done = await tx
+      .update(products)
+      .set(set)
+      .where(and(inArray(products.id, productIds), eq(products.organizationId, organizationId)))
+      .returning({ id: products.id });
+    if (done.length) {
+      await auditAiWrite(tx, organizationId, {
+        action: "ai.sourcing_changed",
+        what: `מקור האספקה של ${done.length} מוצרים`,
+        details: { productIds: done.map((p) => p.id), ...(set.stockKind ? { stockKind: set.stockKind } : {}), ...(set.supplierId !== undefined ? { supplierId: set.supplierId } : {}) },
+      });
+    }
+  });
 }
 
 const isStockKind = (v: unknown): v is StockKind => v === "owned" || v === "rented" || v === "consumable";

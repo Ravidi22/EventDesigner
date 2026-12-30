@@ -13,7 +13,7 @@ import type { Product, Variant } from "./types";
 
 /** How many shades an event may name. A palette, not an inventory — and every drop walks the list. */
 export const MAX_EVENT_SHADES = 12;
-const MAX_SHADE_LENGTH = 40;
+export const MAX_SHADE_LENGTH = 40;
 
 /** The key two spellings of one shade share: trimmed, inner whitespace collapsed, case-folded, and
  *  the Hebrew points (niqqud and cantillation, U+0591–U+05C7) dropped — "זָהָב" is "זהב". */
