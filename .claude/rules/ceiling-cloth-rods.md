@@ -1,5 +1,6 @@
 ---
 paths:
+  - "lib/scene/wash*.ts"
   - "lib/studio/ceiling-cloth*.ts"
   - "lib/studio/curtain-tie*.ts"
   - "lib/studio/rail*.ts"
@@ -27,3 +28,4 @@ The cloth in the air and the rods a curtain hangs from. The older ceiling-drape 
 - **A star is billed by its arms' plan length, whatever its look (DECIDE 13).** Open, closed, with tails or to the walls: `railLengthMm` through `ctx.railLengthMm` (the walls). The gores' m² and the tails' metres are an info line on the bar, never a price; posts, pole, ties and tails are never quoted (`check:measure`).
 
 - **The 3D pane frames a ceiling cloth from UNDER it (2026-12-28, headless).** `clothSubject`'s `underMm` caps the eye `UNDER_CLOTH_MM` under the cloth's lowest point (`check:scene-focus`). A star to the walls is the size of the room; without the cap the eye rose between its back and the ceiling and the pane showed grey.
+- **A dark hall and lit curtains (2026-12-30).** `darkHall`, `upLights`: saved settings, both off. A lamp under cloth is a `wash` on its material (lib/scene/wash.ts), never a light. `check:scene-wash`.
