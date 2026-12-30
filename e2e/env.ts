@@ -33,6 +33,8 @@ export function appEnv(): Record<string, string> {
     APP_URL: BASE_URL,
     // Signs the sessions of a database that is thrown away with the run.
     BETTER_AUTH_SECRET: "e2e-only-not-a-secret-0123456789abcdef",
+    // Flow 5 issues an invoice and a receipt. The same switch production opens billing with, not a test's own.
+    NEXT_PUBLIC_BILLING_OPEN: "1",
     NEXT_TELEMETRY_DISABLED: "1",
   };
 }

@@ -9,6 +9,7 @@ import { fetchProcurement } from "@/lib/suppliers/actions";
 import { toOrder, type EventProgress } from "@/lib/suppliers/to-order";
 import type { Order } from "@/lib/orders/types";
 import { fetchEventBilling, type EventBilling } from "@/lib/billing/actions";
+import { billingOpen } from "@/lib/billing/billing-open";
 import { saveSetupDay } from "@/lib/events/actions";
 import type { SetupDay } from "@/lib/events/setup-day";
 import type { SetupRules } from "@/lib/production/setup-rules";
@@ -244,7 +245,14 @@ export function EventPanel({
         </Section>
       )}
 
-      {money && (
+      {/* Billing not open yet (lib/billing/billing-open.ts), and no order from before: the quote alone. */}
+      {money && !billingOpen() && !billing?.ledger.order && (
+        <Section title="הצעת מחיר" last>
+          {!billing ? <SkeletonText width="60%" /> : <p className="text-[13px] text-muted">{billing.quote ? formatPrice(billing.quote.total) : "עוד לא נשלחה הצעת מחיר."}</p>}
+        </Section>
+      )}
+
+      {money && (billingOpen() || billing?.ledger.order) && (
         <Section title="גבייה" aside={<Link href="/billing" className="text-xs font-semibold text-accent hover:text-accent-hover">למסמכים ←</Link>} last>
           {!billing ? (
             <SkeletonText width="60%" />

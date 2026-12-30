@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AudiencePage, SignUpLink, audienceMetadata, pageHead } from "@/components/marketing/audience-page";
+import { billingOpen } from "@/lib/billing/billing-open";
 import { landHead, landLead, wordLink } from "@/components/marketing/parts";
 import { Shot } from "@/components/marketing/shot";
 
@@ -83,7 +84,7 @@ export default function DesignersPage() {
 
       <section className="px-(--gutter) pt-[clamp(88px,11vw,200px)]">
         <p className="max-w-[30em] font-display text-[clamp(1.5rem,1rem+1.9vw,3.25rem)] leading-[1.25] font-bold text-pretty">
-          על אותו אירוע נמצאים גם התלת־ממד, ההזמנות מספקים והחשבונות.{" "}
+          על אותו אירוע נמצאים גם התלת־ממד, {billingOpen() ? "ההזמנות מספקים והחשבונות" : "וההזמנות מספקים"}.{" "}
           <Link href="/#features" className={wordLink}>
             ומהסקיצה יוצאים כל המסמכים
           </Link>

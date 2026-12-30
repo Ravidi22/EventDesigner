@@ -66,6 +66,7 @@ export const KNOWN_VARIABLES = [
   "OPERATOR_EMAILS",
   "SUPPORT_EMAIL",
   "AI_CONNECTIONS_BETA",
+  "NEXT_PUBLIC_BILLING_OPEN",
 ];
 
 const BUSINESS_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -181,6 +182,13 @@ export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] 
   else if (notIds.length) say("ai-beta", "error", `AI_CONNECTIONS_BETA holds ${notIds.length} value(s) that are not a business id or "all" - they open nothing`);
   else if (beta.some((v) => v.toLowerCase() === "all")) say("ai-beta", "ok", "AI connections open to every business");
   else say("ai-beta", "ok", `AI connections open to ${beta.length} business(es)`);
+
+  // ── Billing (lib/billing/billing-open.ts, EVE-16) ─────────────────────────────────────────────
+  // Unset is CLOSED, by design. Any word but 1 is closed too, which is the one mistake worth saying.
+  const billing = cleanEnv(env.NEXT_PUBLIC_BILLING_OPEN);
+  if (!billing) say("billing", "ok", "billing is closed (NEXT_PUBLIC_BILLING_OPEN) - no order, invoice or receipt can be issued");
+  else if (billing !== "1") say("billing", "error", "NEXT_PUBLIC_BILLING_OPEN opens billing only when it is exactly 1 - it is closed");
+  else say("billing", production ? "warn" : "ok", "billing is OPEN - studios issue numbered tax documents (EVE-16 must be done)");
 
   // ── What a paste left round a value ───────────────────────────────────────────────────────────
   // Said for every variable, cleaned by its reader or not: a secret with a line break after it

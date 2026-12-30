@@ -181,6 +181,6 @@ On Linux, or in CI. A throwaway Postgres as in [browser-tests.md](browser-tests.
 
 ```
 npm ci --prefix cloudflare
-npm run cf:build
+NEXT_PUBLIC_BILLING_OPEN=1 npm run cf:build   # flow 5 issues an invoice; never deploy this build
 E2E_ON=workers npm run e2e
 ```
