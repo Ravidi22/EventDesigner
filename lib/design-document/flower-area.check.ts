@@ -98,6 +98,31 @@ assert(kept(sized(400, 250)) && !kept(sized(390, 250)) && !kept(sized(20, 20)) &
   const loop = { ...square, sizeMm: undefined, edgeCurves: [{ c1: { x: 0, y: 3500 }, c2: { x: 0, y: 3500 } }, null, null, null] };
   assert(kept(square) && !kept(loop), "…a curve that crosses the far side too");
 }
+{
+  // Two points meant to be one are a rounding error apart, and which side they fall on is chance: an
+  // honest outline was refused in 118 and 87 of these 300 (2026-12-30).
+  const turned = (q: readonly [number, number][], i: number, round: boolean) => {
+    const [c, s] = [Math.cos(i * 0.7131), Math.sin(i * 0.7131)];
+    const to = (v: number) => (round ? Math.round(v) : v);
+    return q.map(([x, y]) => ({ x: to((x * c - y * s) * 1000), y: to((x * s + y * c) * 1000) }));
+  };
+  const each = (n: number, ok: (i: number) => boolean) => Array.from({ length: n }, (_, i) => i).filter(ok).length;
+  const crosses = (outline: { x: number; y: number }[], patch: Partial<Placement> = {}) => areaCrosses(area("a", {}, { sizeMm: undefined, outline, ...patch }));
+  const touching: [number, number][] = [[0, 0], [4, 1.3], [4, 4], [2, 0.65], [0, 3]];
+  assert(each(300, (i) => crosses(turned(touching, i, i % 2 === 0))) === 0, "a corner laid on the middle of a slanted side touches it, whichever way the shape is turned");
+  const closed = (i: number) => {
+    const ring = turned([[0, 0], [4, 0.4], [4.4, 3], [0.6, 3.3]], i, false);
+    return [...ring, { x: ring[0].x + Math.sin(i * 3.1) * 0.4, y: ring[0].y + Math.cos(i * 1.7) * 0.4 }];
+  };
+  assert(each(300, (i) => crosses(closed(i))) === 0, "…and so does a ring whose last point is its first, but for a rounding error");
+  const over: [number, number][] = [[0, 0], [4, 1.3], [4, 4], [2, 0.62], [0, 3]];
+  assert(each(300, (i) => crosses(turned(over, i, i % 2 === 0))) === 300, "3 cm past the side is a crossing, whichever way it is turned");
+  // Stretched, the answer is the drawing's: a save after a stretch would otherwise drop the mark unasked.
+  const flips = each(300, (i) => [0.3, 0.9, 1.7, 6].some((k) => crosses(turned(touching, i, true), { sizeMm: { widthMm: 5000 * k, depthMm: 5000 / k } }) || !crosses(turned(over, i, true), { sizeMm: { widthMm: 5000 * k, depthMm: 5000 / k } })));
+  assert(flips === 0, "a stretch never changes whether it crosses");
+  const small = turned([[0, 0], [0.4, 0], [0.4, 0.4], [0.2, -0.004], [0, 0.4]], 3, false);
+  assert(crosses(small), "a small shape is allowed less");
+}
 assert(cleanFlowerAreas({} as DesignDocumentContent) !== null && cleanFlowerAreas({ ...old, placements: [null as never] }).placements[0] === null, "…and a document that is not one does not throw here");
 
 {
