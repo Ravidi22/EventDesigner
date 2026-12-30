@@ -10,6 +10,8 @@ export interface BloomMesh {
   positions: number[];
   colours: number[];
   indices: number[];
+  /** Where each vertex lies in its material's picture (0–1, v up); absent = the plan's own x and y. */
+  uvs?: number[];
 }
 
 export const emptyMesh = (): BloomMesh => ({ positions: [], colours: [], indices: [] });
@@ -196,6 +198,24 @@ export function rng(seed: number): () => number {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/** How far out the mesh reaches from its axis. */
+export function widestRing(m: BloomMesh): number {
+  let rho = 0;
+  for (let i = 0; i < m.positions.length; i += 3) rho = Math.max(rho, Math.hypot(m.positions[i], m.positions[i + 1]));
+  return rho;
+}
+
+/** How far out it reaches on AVERAGE, going round it: the mean of what each of 16 sectors reaches. */
+export function meanRim(m: BloomMesh): number {
+  const reach = new Array<number>(16).fill(0);
+  for (let i = 0; i < m.positions.length; i += 3) {
+    const [x, y] = [m.positions[i], m.positions[i + 1]];
+    const s = Math.min(15, Math.floor(((Math.atan2(y, x) + Math.PI) / (2 * Math.PI)) * 16));
+    reach[s] = Math.max(reach[s], Math.hypot(x, y));
+  }
+  return reach.reduce((a, b) => a + b, 0) / 16;
 }
 
 /** Scale `m` so its widest ring about the z axis is `r`, and centre it on the middle of its height —

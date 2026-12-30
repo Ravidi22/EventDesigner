@@ -24,13 +24,13 @@
 // either — the /scene tab and the sketch's card are as they were.
 import { Component, type MutableRefObject, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, addAfterEffect, useFrame, useThree } from "@react-three/fiber";
-import { type Camera, type Object3D, NeutralToneMapping, Raycaster, SRGBColorSpace, Vector2 } from "three";
+import { type Camera, type Object3D, NeutralToneMapping, Quaternion, Raycaster, SRGBColorSpace, Vector2, Vector3 } from "three";
 import { Box, RotateCw } from "lucide-react";
 import type { ResolvedZone } from "@/lib/venues/zone";
 import { DEFAULT_FOV_DEG, type EmitterNode, type Scene, type SceneSettings, type Tour, type Viewpoint } from "@/lib/scene/types";
 import type { PieceHit } from "@/lib/scene/pieces";
 import type { RoomFrame } from "./camera-rules";
-import { type DeviceProfile, resolveDevice } from "./device";
+import { type DeviceProfile, hasSteppedDown, resolveDevice, shownProfile, slowWatch, stepDown } from "./device";
 import { type CameraPose, SceneCamera } from "./scene-camera";
 import { type AssignOpts, EmitterLights, type RigLock, SceneLights } from "./scene-lights";
 import { roofsOf } from "./light-rig";
@@ -373,24 +373,32 @@ function Grab({
   relightRef,
   rigRef,
   lodScale,
+  areaScale,
   room,
+  busy,
 }: {
   onHandle: (handle: ViewerHandle | null) => void;
-  lodRef: MutableRefObject<((camera: Camera, lodScale: number) => void) | null>;
+  lodRef: MutableRefObject<((camera: Camera, lodScale: number, areaScale: number) => void) | null>;
   relightRef: MutableRefObject<((camera: Camera, opts?: AssignOpts) => void) | null>;
   rigRef: MutableRefObject<RigLock | null>;
   lodScale: number;
+  areaScale: number;
   room: RoomFrame;
+  /** True while another camera holds the rig (an export). */
+  busy: MutableRefObject<boolean>;
 }) {
   const get = useThree((s) => s.get);
   const latest = useRef(onHandle);
   // Read through a ref: a rebuilt scene's new bounds object must not mint a new handle (the export
   // renderer is keyed by it).
   const roomRef = useRef(room);
+  // …nor may a machine that steps down.
+  const liveDetail = useRef([lodScale, areaScale] as const);
   useLayoutEffect(() => {
     latest.current = onHandle;
     roomRef.current = room;
-  }, [onHandle, room]);
+    liveDetail.current = [lodScale, areaScale];
+  }, [onHandle, room, lodScale, areaScale]);
   useEffect(() => {
     const handle: ViewerHandle = {
       get gl() {
@@ -406,9 +414,9 @@ function Grab({
         return get().camera;
       },
       setDetail(camera) {
-        if (camera) lodRef.current?.(camera, EXPORT_LOD_SCALE * Math.max(1, lodScale));
+        if (camera) lodRef.current?.(camera, EXPORT_LOD_SCALE, 1);
         else {
-          lodRef.current?.(get().camera, lodScale);
+          lodRef.current?.(get().camera, ...liveDetail.current);
           get().invalidate();
         }
       },
@@ -421,6 +429,7 @@ function Grab({
         }
       },
       rig(camera, fadeS) {
+        busy.current = camera !== null;
         // No rig mounted (cannot happen inside the viewer): the studio box, as it always was.
         return rigRef.current?.(camera, fadeS) ?? { indoor: true, sky: null, moodSky: null, lights: null };
       },
@@ -430,7 +439,30 @@ function Grab({
     };
     latest.current(handle);
     return () => latest.current(null);
-  }, [get, lodRef, relightRef, rigRef, lodScale]);
+  }, [get, lodRef, relightRef, rigRef, busy]);
+  return null;
+}
+
+/** Inside the Canvas of a machine whose card's name promises nothing (`DeviceProfile.watch`): times its
+ *  real frames while the camera moves, from a frame's start to the browser's next one — so an idle spell
+ *  is never a slow frame — and says once that they stayed slow. Deaf while the export draws (`rigRef`'s
+ *  holder is what makes those frames slow). */
+function SlowWatch({ busy, onSlow }: { busy: RefObject<boolean>; onSlow: () => void }) {
+  const [push] = useState(slowWatch);
+  const last = useRef({ p: new Vector3(), q: new Quaternion() });
+  const asked = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(asked.current), []);
+  useFrame(({ camera }) => {
+    const l = last.current;
+    const moved = !(l.p.equals(camera.position) && l.q.equals(camera.quaternion));
+    l.p.copy(camera.position);
+    l.q.copy(camera.quaternion);
+    if (!moved || busy.current) return;
+    const from = performance.now();
+    asked.current = requestAnimationFrame(() => {
+      if (!busy.current && document.visibilityState !== "hidden" && push(performance.now() - from)) onSlow();
+    });
+  });
   return null;
 }
 
@@ -545,14 +577,21 @@ export default function SceneViewer({
     setWebgl(hasWebGL());
     setAttempt((n) => n + 1);
   }, []);
-  const profile = useMemo(() => resolveDevice(device), [device]);
+  // Down once, never up (device.ts slowWatch), and for the page: a viewer opened again starts there.
+  const [eased, setEased] = useState(hasSteppedDown);
+  const profile = useMemo(() => shownProfile(resolveDevice(device), eased), [device, eased]);
+  const exporting = useRef(false);
+  const onSlow = useCallback(() => {
+    stepDown();
+    setEased(true);
+  }, []);
   const [perf] = useState(perfAsked);
   const [accent] = useState(accentColour);
   // False only while a compile has been running a moment (FrameGate) — the pill, not a blank box.
   const [warm, setWarm] = useState(true);
   const readout = useRef<HTMLSpanElement>(null);
   // The handle's windows into the nodes and the lights; only handed to them when the host asks.
-  const lodRef = useRef<((camera: Camera, lodScale: number) => void) | null>(null);
+  const lodRef = useRef<((camera: Camera, lodScale: number, areaScale: number) => void) | null>(null);
   const relightRef = useRef<((camera: Camera, opts?: AssignOpts) => void) | null>(null);
   const rigRef = useRef<RigLock | null>(null);
   const roofs = useMemo(() => roofsOf(scene), [scene]);
@@ -597,12 +636,13 @@ export default function SceneViewer({
             roofedMm={scene.roofedMm}
             roofs={roofs}
             shadows={profile.shadows}
+            stillShadows={profile.stillShadows}
             fogScale={profile.fogScale}
             skyEnvironment={skyEnvironment}
             lockRef={onHandle ? rigRef : undefined}
           />
           <EmitterLights emitters={emitters} mood={settings.mood} count={profile.pointLights} relightRef={onHandle ? relightRef : undefined} />
-          <SceneNodes scene={scene} mood={settings.mood} author={author} lodScale={profile.lodScale} highlight={highlight} outlineColour={accent} lodRef={onHandle ? lodRef : undefined} physicalGlass={physicalGlass && profile.transmission} />
+          <SceneNodes scene={scene} mood={settings.mood} author={author} lodScale={profile.lodScale} areaScale={profile.areaScale} highlight={highlight} outlineColour={accent} lodRef={onHandle ? lodRef : undefined} physicalGlass={physicalGlass && profile.transmission} />
           <SceneCamera
             mode={mode}
             // Hidden, the camera takes no key; as the studio's small card (`compact`), only while the
@@ -624,10 +664,11 @@ export default function SceneViewer({
             stepBackUpright={stepBackUpright}
             onCamera={onCamera}
           />
+          {profile.watch && <SlowWatch busy={exporting} onSlow={onSlow} />}
           {perf && <PerfProbe target={readout} stats={scene.stats} />}
           {onPick && <Picker onPick={onPick} onOpen={onOpen} />}
           {onPick && <OutlineWarmup colour={accent} />}
-          {onHandle && <Grab onHandle={onHandle} lodRef={lodRef} relightRef={relightRef} rigRef={rigRef} lodScale={profile.lodScale} room={scene.bounds} />}
+          {onHandle && <Grab onHandle={onHandle} lodRef={lodRef} relightRef={relightRef} rigRef={rigRef} lodScale={profile.lodScale} areaScale={profile.areaScale} room={scene.bounds} busy={exporting} />}
           <FrameGate scene={scene} hidden={hidden} onWarm={setWarm} />
         </Canvas>
       </CanvasBoundary>

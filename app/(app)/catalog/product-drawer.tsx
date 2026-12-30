@@ -45,7 +45,8 @@ import {
 } from "@/lib/catalog/types";
 import { cleanFlowers, flowerPickPatch, knownFlowersOf, stemCount, type KnownFlower } from "@/lib/catalog/flowers";
 import { structureCounts, withStructure } from "@/lib/catalog/flower-structure";
-import { AREA_MIX_CATEGORY, FLOWER_AREAS_OPEN, isAreaMix, withAreaMix } from "@/lib/design-document/flower-area";
+import { AREA_MIX_CATEGORY, FLOWER_AREAS_OPEN, isAreaMix, withAreaMix, type FlowerDensity } from "@/lib/design-document/flower-area";
+import { areaStemsPerM2, DENSITY_WORD } from "@/lib/studio/flower-area";
 import { FLOWER_KIND_BY_ID, type FlowerKindId, type FlowerRole } from "@/lib/catalog/flower-kinds";
 import { LENGTH_MAX_CM, LENGTH_MIN_CM, STRUCTURE_BY_ID, plantOfLine, shownVarietyOf, typicalLengthCm, varietyPatch } from "@/lib/catalog/flower-library";
 import { DEFAULT_SHADE } from "@/lib/catalog/flower-draw";
@@ -658,7 +659,7 @@ type RequiredKey = "name" | "shape" | "dims" | "height";
 /** The folded rows a row opens with: every one folded, but an aisle's make-up — the piece that lines
  *  it is the first thing asked of it — and a table piece's design (EVE-147), what it IS. */
 const openRowsFor = (p: Product | null): ReadonlySet<RowKey> =>
-  new Set<RowKey>(p?.category === AISLE_CATEGORY ? ["aisle"] : isSettingPiece(p?.category) ? ["piece"] : p?.category === "place-settings" ? ["set"] : []);
+  new Set<RowKey>(p?.category === AISLE_CATEGORY ? ["aisle"] : isSettingPiece(p?.category) ? ["piece"] : p?.category === "place-settings" ? ["set"] : isAreaMix(p ?? undefined) && !p?.id ? ["flowers", "price"] : []);
 
 /** "מוצר חדש" / "עריכת מוצר" — the catalog's product drawer (2026-11-09, the user's redesign from
  *  claude.ai/design, "Create Product.dc.html"):
@@ -689,7 +690,10 @@ export function ProductDrawer({
   onView3D,
   onBuildSheet,
   onOpenProduct,
+  priceFrom,
 }: {
+  /** Opened from a flower area's price (EVE-211): at the price field, with that area's density beside it. */
+  priceFrom?: FlowerDensity;
   /** Opens another row of the catalog in this drawer — a set's piece, "עיצוב החלק" (EVE-147). Offered
    *  only while this draft has nothing unsaved, so nothing is lost. Absent = not offered. */
   onOpenProduct?: (productId: string) => void;
@@ -798,7 +802,7 @@ export function ProductDrawer({
       setQuery("");
       // Nothing of the last row's drawer carries over (QA PR-14): an aisle opens with its make-up out
       // (it was opened folded), the order-unit box shut, the tag box empty.
-      setRows(openRowsFor(product));
+      setRows(priceFrom ? new Set<RowKey>([...openRowsFor(product), "price"]) : openRowsFor(product));
       setOrderUnitOpen(false);
       setNewTag("");
       setFlash(false);
@@ -813,6 +817,17 @@ export function ProductDrawer({
     },
     [],
   );
+
+  // Opened for its price: that field is where the typing goes, once the drawer has taken the focus itself.
+  useEffect(() => {
+    if (!product || !priceFrom) return;
+    const t = window.setTimeout(() => {
+      const field = document.getElementById("p-price");
+      field?.scrollIntoView({ block: "center" });
+      field?.focus({ preventScroll: true });
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [product, priceFrom]);
 
   const productId = product?.id;
   useEffect(() => {
@@ -1342,7 +1357,7 @@ export function ProductDrawer({
                 <Segmented
                   label="איפה זה עומד?"
                   value={draft.layer}
-                  options={PLACES.map((p) => [p.layer, p.label] as const)}
+                  options={PLACES.filter((p) => !areaMix || p.layer !== "table").map((p) => [p.layer, p.label] as const)}
                   onChange={(v) => patch({ layer: v })}
                 />
               )}
@@ -1830,6 +1845,11 @@ export function ProductDrawer({
                     />
                   </div>
                 </div>
+                {priceFrom && areaMix && (
+                  <p className="mt-2 text-xs leading-relaxed text-ink-soft">
+                    האזור שפתחתם ממנו: {DENSITY_WORD[priceFrom]} · {areaStemsPerM2(draft, priceFrom)} גבעולים למ״ר. המחיר הוא של המיקס וחל על כל האזורים שלו.
+                  </p>
+                )}
               </FoldRow>
             ) : (
               <p className="border-t border-border-soft px-4 py-3 text-xs leading-relaxed text-ink-soft">מחיר, ספק ומלאי משלימים אחר כך במסך הקטלוג.</p>

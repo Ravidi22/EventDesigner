@@ -60,7 +60,7 @@ for (const [who, phone, whole] of [["a computer", false, AREA_BUDGET], ["a phone
   for (const instances of [300, 600, 1500]) {
     const build = areaBuild(view.spec, () => ({ zMm: 0, heightMm: 400 }), { type: "flowers" }, { instances, modelled: 0, nearMm: 8000 });
     const green = build.instanced.filter((r) => r.key.startsWith("area-mass:")).length;
-    const heads = build.instanced.filter((r) => r.key.startsWith("area-near:")).length;
+    const heads = build.instanced.filter((r) => /^area-(near|edge):/.test(r.key)).length;
     assert(build.instanced.length <= instances && green <= instances * 0.27 && heads > instances * 0.25, `30 m² in ${instances} instances: ${heads} flowers and ${green} of foliage`);
   }
 }
@@ -127,9 +127,9 @@ for (const [where, eye] of [["the door", { x: 10900, y: 11000, z: 1650 }], ["ins
 }
 {
   bodiesOf(room([])); // warm
-  const without = Array.from({ length: 5 }, () => { const s = performance.now(); buildScene(room([])); return performance.now() - s; }).sort((a, b) => a - b)[2];
-  const withIt = Array.from({ length: 5 }, (_, i) => { const s = performance.now(); buildScene(room([area(`h${i}`, garden, 12500, 8000, 9000, 6000)])); return performance.now() - s; }).sort((a, b) => a - b)[2];
-  // The limit is the spec's, at a busy CI machine's pace.
-  assert(withIt - without < 300, `100 m² add ${Math.round(withIt - without)} ms to a build (the spec's limit is 100 on a designer's machine)`);
+  const without = Array.from({ length: 5 }, () => { const s = performance.now(); buildScene(room([])); return performance.now() - s; }).sort((a, b) => a - b)[0];
+  const withIt = Array.from({ length: 5 }, (_, i) => { const s = performance.now(); buildScene(room([area(`h${i}`, garden, 12500, 8000, 9000, 6000)])); return performance.now() - s; }).sort((a, b) => a - b)[0];
+  // The best of five of each: a busy CI machine only ever makes one slower.
+  assert(withIt - without < 150, `100 m² add ${Math.round(withIt - without)} ms to a build (the spec's limit is 100 on a designer's machine)`);
 }
 console.log("scene flower-areas self-check passed");

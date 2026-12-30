@@ -1296,6 +1296,10 @@ export function PlacementMap({
             roomCentre={roomCentre}
             notes={[...hangNotes, ...ownNotes, ...words.under]}
           />
+          {/* A plain box behind them: on the hatch, a halo alone leaves flowers between the letters. */}
+          {words.boxes.map((b, i) => (
+            <rect key={`area-box-${words.inside[i].key}`} x={b.minX} y={b.minY} width={b.maxX - b.minX} height={b.maxY - b.minY} rx={den} fill="#ffffff" />
+          ))}
           {words.inside.map(({ key, at, size, lines }) => (
             <text key={`area-${key}`} textAnchor="middle" dominantBaseline="central" fontSize={size} fontFamily="Assistant, sans-serif" fill={INK} stroke="#ffffff" strokeWidth={size * 0.35} strokeLinejoin="round" paintOrder="stroke" className="nums">
               {lines.map((l, i) => (
@@ -2113,7 +2117,7 @@ function FlowerAreaGlyph({ placement, view, overhead, colour, mono }: { placemen
       {colour ? (
         <>
           <FlowerAreaDrawing view={view} overhead={overhead} tone={r?.swatch ?? r?.product.appearance?.style?.fill} />
-          <FlowerAreaName view={view} placement={placement} ink={INK} />
+          <FlowerAreaName view={view} placement={placement} ink={INK} halo="#ffffff" />
         </>
       ) : (
         <FlowerAreaHatch view={view} fill={fl ? (overhead ? (fl.overhead ?? "#ffffff") : fl.flowers) : "#ffffff"} ink={INK} overhead={overhead} width={overhead ? LINE_WEIGHTS.overhead : LINE_WEIGHTS.furniture} />

@@ -14,6 +14,8 @@ import { carpetAreaMm2, carpetFootprint, carpetPolygon, carpetShape } from "./co
 import type { Footprint } from "./footprint";
 import { hangHeightOf, HANG_OPEN_SKY_MM } from "./hang";
 import { labelAnchor } from "./label-anchor";
+import { stemsOf } from "@/lib/catalog/flowers";
+import { crossesWalls } from "./wall-clip";
 
 export const DENSITY_WORD: Record<FlowerDensity, string> = { light: "דליל", regular: "רגיל", dense: "צפוף" };
 
@@ -31,22 +33,33 @@ export interface FlowerAreaView {
   name: string;
 }
 
-/** What `p` looks like as an area of `product`, or null when it is not one. */
+/** The last view of each area's flowers. A drag asks for one every frame, and nothing in it changes: the
+ *  SAME object back is what lets the plan keep thousands of drawn petals (components/flower-area-mark.tsx). */
+const views = new WeakMap<FlowerDrawSpec, { key: string; view: FlowerAreaView }>();
+
+/** What `p` looks like as an area of `product`, or null when it is not one. The same object while nothing
+ *  in it changed: neither its place nor its turn is part of it. */
 export function flowerAreaOf(p: Placement, product: Product | undefined, shade?: string): FlowerAreaView | null {
   if (!product || !isFlowerArea(p, product)) return null;
   const shape = carpetShape(p);
   if (!shape) return null;
   const density = densityOf(p, true);
   const footprint = carpetFootprint(shape);
-  return {
+  // Twice the stems stand 1/√2 as far apart.
+  const spec = flowerAreaSpecOf(product, footprint, p.id, 1 / Math.sqrt(DENSITY_FACTOR[density]), shade);
+  const view: FlowerAreaView = {
     footprint,
-    // Twice the stems stand 1/√2 as far apart.
-    spec: flowerAreaSpecOf(product, footprint, p.id, 1 / Math.sqrt(DENSITY_FACTOR[density]), shade),
+    spec,
     mm2: carpetAreaMm2(p) ?? 0,
     heightMm: Math.max(LEAST_HIGH_MM, placedHeightMm(p, product) || NO_HEIGHT_MM),
     density,
     name: product.name,
   };
+  const key = JSON.stringify([footprint, view.mm2, view.heightMm, density]);
+  const last = views.get(spec);
+  if (last?.key === key) return last.view;
+  views.set(spec, { key, view });
+  return view;
 }
 
 /** "12.4 מ״ר": to one decimal, as an area is spoken of; the quote keeps two. */
@@ -60,10 +73,29 @@ function onPlan(p: Placement, q: Point): Point {
   return { x: p.position.x + x * Math.cos(t) - y * Math.sin(t), y: p.position.y + x * Math.sin(t) + y * Math.cos(t) };
 }
 
-/** The area's outline on the plan, curves sampled. */
+// A placement is never changed in place, so what is read off one is kept by it: an area's notes are asked for
+// at every change of the document, and a big curved outline is thousands of points.
+const outlines = new WeakMap<Placement, Point[]>();
+const roofsOver = new WeakMap<Placement, { roofAt: (q: Point) => number | null; heights: number[] }>();
+const overlaps = new WeakMap<Placement, WeakMap<Placement, boolean>>();
+
+/** The area's outline on the plan, curves sampled. Shared: not the caller's to change. */
 export function areaOutline(p: Placement): Point[] {
+  const had = outlines.get(p);
+  if (had) return had;
   const shape = carpetShape(p);
-  return shape ? carpetPolygon(shape).map((q) => onPlan(p, q)) : [];
+  const ring = shape ? carpetPolygon(shape).map((q) => onPlan(p, q)) : [];
+  outlines.set(p, ring);
+  return ring;
+}
+
+/** Every height of roof over any of the area, each once; empty under open sky. */
+function roofHeights(p: Placement, roofAt: (q: Point) => number | null): number[] {
+  const had = roofsOver.get(p);
+  if (had?.roofAt === roofAt) return had.heights;
+  const heights = [...new Set([...areaOutline(p), areaLabelPoint(p)].map(roofAt).filter((v): v is number => v !== null && v > 0))];
+  roofsOver.set(p, { roofAt, heights });
+  return heights;
 }
 
 /** Where its name goes: the roomiest point inside it, on the plan. */
@@ -87,7 +119,7 @@ export function areaCorners(p: Placement): Point[] {
 /** How a ceiling area hangs: its underside above the floor, and the LOWEST roof over any of it (null = open
  *  sky). With no height typed it lies against the ceiling, and it never reaches through one. */
 export function areaHangOf(p: Placement, product: Product | undefined, heightMm: number, roofAt: (q: Point) => number | null): { zMm: number; roofMm: number | null } {
-  const roofs = [...areaOutline(p), areaLabelPoint(p)].map(roofAt).filter((v): v is number => v !== null && v > 0);
+  const roofs = roofHeights(p, roofAt);
   const typed = hangHeightOf(p, product);
   if (roofs.length === 0) return { zMm: typed ?? HANG_OPEN_SKY_MM, roofMm: null };
   const roofMm = Math.min(...roofs);
@@ -116,3 +148,78 @@ export function areaNameFit(p: Placement, chars: number, lines: number, least: n
   }
   return null;
 }
+
+/** Whether two areas on one surface lie over each other: both are drawn, and both are billed in full. */
+function areasOverlap(a: Placement, b: Placement): boolean {
+  if (a.layer !== b.layer) return false;
+  let of = overlaps.get(a);
+  if (!of) overlaps.set(a, (of = new WeakMap()));
+  const had = of.get(b);
+  if (had !== undefined) return had;
+  const over = outlinesOverlap(a, b);
+  of.set(b, over);
+  return over;
+}
+
+function outlinesOverlap(a: Placement, b: Placement): boolean {
+  const [ra, rb] = [areaOutline(a), areaOutline(b)];
+  if (ra.length < 3 || rb.length < 3) return false;
+  const [ba, bb] = [boundsOf(ra), boundsOf(rb)];
+  if (ba.x1 < bb.x0 || bb.x1 < ba.x0 || ba.y1 < bb.y0 || bb.y1 < ba.y0) return false;
+  // The cheap question first: it settles most that do lie over each other.
+  const holds = (ring: Point[], q: Point) => insidePoly(ring, q.x, q.y);
+  return holds(ra, areaLabelPoint(b)) || holds(rb, areaLabelPoint(a)) || throughEachOther(coarse(ra), coarse(rb));
+}
+
+const throughEachOther = (a: Point[], b: Point[]): boolean => crossesWalls(a, [[...b, b[0]]]) || crossesWalls(b, [[...a, a[0]]]);
+
+/** An outline with the points let go of that its neighbours' line passes within a centimetre of: well inside
+ *  what crossesWalls calls touching, and a big curved outline is hundreds of times quicker to ask about. */
+function coarse(ring: Point[], tol = 10): Point[] {
+  const out: Point[] = [];
+  for (let i = 0; i < ring.length; ) {
+    const a = ring[i];
+    out.push(a);
+    let j = i + 1;
+    for (; j + 1 < ring.length; j++) {
+      const b = ring[j + 1];
+      const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      if (ring.slice(i + 1, j + 1).some((q) => Math.abs((b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x)) / l > tol)) break;
+    }
+    i = j;
+  }
+  return out;
+}
+
+const boundsOf = (ring: readonly Point[]) =>
+  ring.reduce((b, q) => ({ x0: Math.min(b.x0, q.x), x1: Math.max(b.x1, q.x), y0: Math.min(b.y0, q.y), y1: Math.max(b.y1, q.y) }), { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity });
+
+/** A mix with no price of its own adds nothing to the quote, and nothing else would say so. */
+export const UNPRICED_NOTE = "למיקס אין מחיר למ״ר, ולכן האזור לא מוסיף סכום להצעת המחיר.";
+export const unpricedMix = (product: Pick<Product, "unitPrice">): boolean => !((product.unitPrice ?? 0) > 0);
+
+const cmWords = (mm: number) => `${Math.round(mm / 10)} ס״מ`;
+
+/** What the designer should know about an area as it stands, in words: the panel says them and the AI's
+ *  tools answer with them. `others`: the drawing's other flower areas. */
+export function areaNotes(p: Placement, product: Product | undefined, roofAt: (q: Point) => number | null, others: readonly Placement[]): string[] {
+  const view = flowerAreaOf(p, product);
+  if (!view) return [];
+  const notes: string[] = [];
+  if (p.layer === "ceiling") {
+    const { zMm, roofMm } = areaHangOf(p, product, view.heightMm, roofAt);
+    const typed = hangHeightOf(p, product);
+    if (roofMm === null && !typed) notes.push(`אין תקרה מעל האזור. עד שמקלידים גובה תלייה הוא תלוי בגובה ${cmWords(HANG_OPEN_SKY_MM)}.`);
+    if (roofMm !== null && typed && zMm < typed) notes.push(`בגובה שהוקלד הפרחים עוברים את התקרה, לכן הם תלויים צמוד אליה, בגובה ${cmWords(zMm)}.`);
+    if (roofHeights(p, roofAt).length > 1) notes.push("מעל האזור יש תקרות בכמה גבהים. הוא תלוי לפי הנמוכה.");
+  }
+  if (others.some((q) => q.id !== p.id && areasOverlap(p, q))) notes.push("האזור חופף לאזור פרחים אחר באותו משטח. שניהם נספרים בהצעת המחיר במלואם.");
+  if (product && unpricedMix(product)) notes.push(UNPRICED_NOTE);
+  return notes;
+}
+
+/** An area's stems per m² at its density, as its panel and the AI's tools say them. */
+export const areaStemsPerM2 = (product: Product, density: FlowerDensity): number => Math.round(stemsOf(product) * DENSITY_FACTOR[density]);
+
+/** Greenery may trail this far below the height a ceiling area is hung at, cm: said beside the field. */
+export const TRAIL_CM = 15;

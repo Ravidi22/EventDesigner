@@ -5,14 +5,16 @@
 //
 // ⚠ SERVER ONLY. Runs inside runAsAiConnection (lib/auth/acting-person.ts): currentActor() here IS
 // the person who approved the connection.
+import { FLOWER_AREAS_OPEN } from "@/lib/design-document/flower-area";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CATALOG_TOOLS } from "./tools-catalog";
 import { EVENT_READ_TOOLS } from "./tools-events";
 import { EVENT_WRITE_TOOLS } from "./tools-event-write";
+import { AREA_TOOLS } from "./tools-areas";
 import { DESIGN_TOOLS } from "./tools-design";
 import { QUOTE_TOOLS } from "./tools-quote";
 
-export { CHANGE_FIELDS, CREATE_MAX, PRODUCT_FIELDS, SUPPLIER_FIELDS } from "./tools-catalog";
+export { CHANGE_FIELDS, CREATE_MAX, MIX_FIELDS, PRODUCT_FIELDS, SUPPLIER_FIELDS } from "./tools-catalog";
 
 /** Every tool, and the scope it needs. Read tools need a :read scope, writes a :write one. */
 export const TOOL_SCOPES = {
@@ -24,6 +26,7 @@ export const TOOL_SCOPES = {
   create_products: "catalog:write",
   update_product: "catalog:write",
   attach_photo: "catalog:write",
+  create_flower_mix: "catalog:write",
   create_supplier: "catalog:write",
   update_supplier: "catalog:write",
   list_events: "events:read",
@@ -41,6 +44,8 @@ export const TOOL_SCOPES = {
   move_items: "events:write",
   remove_items: "events:write",
   set_item_measures: "events:write",
+  draw_flower_area: "events:write",
+  set_flower_area: "events:write",
   undo_last_change: "events:write",
   update_quote_draft: "events:write",
 } as const;
@@ -48,13 +53,17 @@ export type ToolName = keyof typeof TOOL_SCOPES;
 
 /** Tools offered only to a STUDIO's connection (DECIDE D2): a supplier has no events or drawings. */
 export const STUDIO_ONLY: ReadonlySet<ToolName> = new Set<ToolName>(
-  (Object.keys(TOOL_SCOPES) as ToolName[]).filter((t) => TOOL_SCOPES[t].startsWith("events:")),
+  (Object.keys(TOOL_SCOPES) as ToolName[]).filter((t) => TOOL_SCOPES[t].startsWith("events:") || t === "create_flower_mix"),
 );
+
+/** The flower areas' tools (EVE-211): offered once the studio draws areas (FLOWER_AREAS_OPEN), since until
+ *  then every write drops an area's mark and a mix's. */
+export const AREA_TOOL_NAMES: ReadonlySet<ToolName> = new Set<ToolName>(["create_flower_mix", "draw_flower_area", "set_flower_area"]);
 
 // No cast (PR #91 review): a name in TOOL_SCOPES with no registration fails the build here, instead
 // of `REGISTER[name] is not a function` on every /api/mcp call of that scope. check:mcp-tools also
 // holds the other direction, a registration with no scope.
-const REGISTER = { ...CATALOG_TOOLS, ...EVENT_READ_TOOLS, ...EVENT_WRITE_TOOLS, ...DESIGN_TOOLS, ...QUOTE_TOOLS } satisfies Record<ToolName, (server: McpServer) => void>;
+const REGISTER = { ...CATALOG_TOOLS, ...EVENT_READ_TOOLS, ...EVENT_WRITE_TOOLS, ...DESIGN_TOOLS, ...AREA_TOOLS, ...QUOTE_TOOLS } satisfies Record<ToolName, (server: McpServer) => void>;
 /** Every tool that has a registration, for check:mcp-tools. */
 export const REGISTERED_TOOLS: readonly string[] = Object.keys(REGISTER);
 
@@ -80,6 +89,9 @@ const EVENT_WRITE_LINES = [
   "update_quote_draft fills the quote's draft (people who see money only); the quote's lines come from the drawing, and the person sends it from Eve.",
 ];
 
+const AREA_LINE =
+  "Flower areas: a garden on the floor or flowers under the ceiling is ONE drawn area, never many placed arrangements - draw_flower_area with a flower mix (create_flower_mix when there is none), set_flower_area to change it. The price is per m² and is the person's to say; density changes the stems, never the price.";
+
 /** What the server tells the AI — only what the tools it was given can do. */
 export function serverInstructions(tools: readonly ToolName[]): string {
   return [
@@ -88,14 +100,15 @@ export function serverInstructions(tools: readonly ToolName[]): string {
     ...(tools.some((t) => TOOL_SCOPES[t].startsWith("catalog")) ? CATALOG_LINES : []),
     ...(tools.some((t) => TOOL_SCOPES[t] === "events:read") ? EVENT_READ_LINES : []),
     ...(tools.some((t) => TOOL_SCOPES[t] === "events:write") ? EVENT_WRITE_LINES : []),
+    ...(tools.includes("draw_flower_area") ? [AREA_LINE] : []),
     "Refusals come back in Hebrew: pass them on to the person as they are.",
   ].join(" ");
 }
 
 /** The tools a connection is offered: what its scopes allow, and only a studio's the studio tools. */
-export function toolsFor(scopes: readonly string[], organizationKind: string | null): ToolName[] {
+export function toolsFor(scopes: readonly string[], organizationKind: string | null, areas: boolean = FLOWER_AREAS_OPEN): ToolName[] {
   return (Object.keys(TOOL_SCOPES) as ToolName[]).filter(
-    (name) => scopes.includes(TOOL_SCOPES[name]) && (!STUDIO_ONLY.has(name) || organizationKind === "studio"),
+    (name) => scopes.includes(TOOL_SCOPES[name]) && (!STUDIO_ONLY.has(name) || organizationKind === "studio") && (areas || !AREA_TOOL_NAMES.has(name)),
   );
 }
 

@@ -182,9 +182,9 @@ So `lib/outputs/quote.ts`, `quote-sections.ts` and `composites.ts` need no chang
 
 | Tier | What | Limit |
 | --- | --- | --- |
-| Modelled | The plant's own model, spread evenly among the rest | 400 in the whole scene |
-| Near, up to 8 m | The simple petal heads that exist today (up to 170 triangles) in the mix's colours | |
-| Far, past 8 m | A small bump in the flower's colour, about 24 triangles | |
+| Modelled | The plant's own model, spread evenly among the rest. Not for roses, peonies and hydrangeas, whose simple heads read better | 400 in the whole scene |
+| Near, up to 5.5 m | The simple petal heads that exist today (up to 170 triangles) in the mix's colours | |
+| Far, past 5.5 m | A small bump in the flower's colour, about 24 triangles | |
 | All flowers together | | 12,000 instances in the scene; past it, areas thin out evenly and the foliage carries the colour |
 
 On a phone `lodScale` 0.5 already halves the distances, and the modelled limit there is 150.
@@ -192,8 +192,11 @@ On a phone `lodScale` 0.5 already halves the distances, and the modelled limit t
 **Targets, measured in the PR before it merges:**
 
 - a 100 m² area adds under 100 ms to a scene rebuild, and nothing when another item changed (cached by outline, mix, shade, density and height);
-- a hall with a 40 m² garden and a 20 m² ceiling stays within 25% of its frame time without them on the RTX 3060, and adds at most 700,000 triangles on the phone profile from the client's opening view;
+- a hall with a 40 m² garden and a 20 m² ceiling adds at most 5 ms to a frame on the RTX 3060 at 2160×1350. (Restated 2026-12-30; it was "within 25% of its frame time". The bare hall takes under 2 ms, so a percentage of it says nothing. A smooth screen has 16.7 ms for a frame, and 5 leaves two thirds of it to the rest of a full event.);
+- the same hall draws at most 700,000 triangles on the phone profile from the client's opening view;
 - flowers cast no shadow. The foliage body casts one, and the floor area gets a contact shadow.
+
+**Open: a laptop with integrated graphics.** `components/scene/device.ts` calls any machine without touch and with six cores or more capable, so such a laptop gets the full picture of about a million triangles. It has not been measured. Proposed as its own task, since it touches every scene: read the graphics card's name and give an integrated one a lighter profile (no shadow map, fewer pixels, nearer far forms).
 
 These limits are design targets, not measurements. If one is missed, the PR lowers the counts, never the size of a flower.
 
@@ -221,7 +224,7 @@ These limits are design targets, not measurements. If one is missed, the PR lowe
 | `set_flower_area` | `events:write` | By item id: mix, density, height, hang height, or a new shape. Only what is named changes. |
 
 - **Shapes:** the whole zone with a margin; a rectangle or an ellipse (point, width, depth); or 3–60 points. All in cm from the zone's top-left corner, the frame `atCm` already uses.
-- A shape that leaves the zone, crosses itself or goes through a wall is refused in Hebrew, with nothing drawn. The refusal is the same function the pen uses.
+- A shape that leaves the zone, crosses itself or goes through a wall is refused in Hebrew, with nothing drawn. The refusal is the same function the pen uses; the crossing is `areaCrosses`, which also guards what is written.
 - `move_items`, `remove_items` and `undo_last_change` already work on any item.
 - `get_event_design` reports each area's surface, m², density, height and shape. `get_packing_list` and `get_quote` follow from §4 and §5.
 - **To fix with it:** `floorBoxes` (`lib/mcp/tools-design.ts`) treats every floor item as an obstacle by its box. A garden must be skipped there, or the AI could place nothing near it.
@@ -337,7 +340,8 @@ Small PRs, each shippable. Steps 1 and 3 can start now. Start the rest after #20
 4. **The model and the counts.** `flowerArea`, the area mix in the drawer, m² on the quote, density-weighted stems in packing and ordering. Nothing can draw an area yet.
 5. **How it looks.** Plan node, placement map, 3D with the measured limits.
 6. **The actions and their MCP tools together,** so no action lands without a route.
-7. **The studio tool and panel,** with density beside the price, and the browser check.
+   As built (2026-12-30): with them the selected area's own panel (mix, density, height, hang height, notes), its stretch handles and its outline drawn again.
+7. **The studio tool,** which starts an area (the rail's card, floor or ceiling, a mix), bending a side, density beside the price, the AI tools' database case, opening `FLOWER_AREAS_OPEN`, and the browser check.
 
 **Rules files.** `studio-sketch.md` and `ai-connections.md` are 12 bytes under their 12,000-byte limit. The area's rules go in a new `.claude/rules/flower-areas.md` with its own `paths:`, the long form in `docs/decisions/flower-areas.md`, and one row in CLAUDE.md. The one coverage line in `ai-connections.md` needs a trim first.
 
