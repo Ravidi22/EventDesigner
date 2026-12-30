@@ -11,7 +11,7 @@ import { floorStack } from "@/lib/design-document/stacking";
 import type { DesignDocumentContent, Placement, Point } from "@/lib/design-document/types";
 import { pointInPolygon } from "@/lib/venues/faces";
 import { flowerAreaIn, lies } from "./catalog-resolver";
-import { areaCorners, areaHangOf, areaLabelPoint, areaNameFit, areaOutline, areaSizeWords, flowerAreaOf } from "./flower-area";
+import { areaCorners, areaNotes, areaStemsPerM2, areaHangOf, areaLabelPoint, areaNameFit, areaOutline, areaSizeWords, flowerAreaOf } from "./flower-area";
 import { HANG_OPEN_SKY_MM } from "./hang";
 
 const assert = (ok: boolean, what: string) => {
@@ -86,6 +86,20 @@ assert(areaHangOf(up({ hangHeightMm: 3900 }), above, 400, flat).zMm === 3600, "�
 const slope = (q: Point) => 3000 + (q.x - 8000) / 4;
 assert(near(areaHangOf(up(), above, 400, slope).roofMm!, 3000) && near(areaHangOf(up(), above, 400, slope).zMm, 2600), "under a slope it lies level against the lowest of it");
 assert(areaHangOf(up(), above, 400, () => null).zMm === HANG_OPEN_SKY_MM && areaHangOf(up(), above, 400, () => null).roofMm === null, "over an open terrace it hangs at the open sky's height");
+
+// ── what its panel and the AI's tools say of it ──
+{
+  const says = (p: Placement, roof: (q: Point) => number | null, others: Placement[] = []) => areaNotes(p, above, roof, others);
+  assert(says(up({ hangHeightMm: 2600 }), flat).length === 0 && says(up(), flat).length === 0, "nothing to say of a ceiling area that hangs clear, or against the ceiling");
+  assert(says(up({ hangHeightMm: 3900 }), flat)[0]?.includes("360 ס״מ"), "typed through the ceiling: said, with where it hangs");
+  assert(says(up(), () => null)[0]?.includes("אין תקרה") && says(up({ hangHeightMm: 2600 }), () => null).length === 0, "open sky: said until a height is typed");
+  assert(says(up(), slope).some((n) => n.includes("בכמה גבהים")), "several ceiling heights: said");
+  const beside = up({ id: "b", position: { x: 20000, y: 5000 } });
+  const over = up({ id: "b", position: { x: 11000, y: 5000 } });
+  assert(says(up(), flat, [beside]).length === 0 && says(up(), flat, [over]).some((n) => n.includes("חופף")), "two that lie over each other are both billed in full: said");
+  assert(says(up(), flat, [{ ...over, layer: "floor" }]).length === 0, "…a garden under a ceiling is no overlap");
+  assert(areaStemsPerM2(mix, "light") === 10 && areaStemsPerM2(mix, "regular") === 16 && areaStemsPerM2(mix, "dense") === 24, "16 stems per m² are 10 thin and 24 dense");
+}
 
 // ── it lies, as a rug does ──
 assert(lies(area("a")) === "carpet" && lies(area("b", { variantId: "v-bar", outline: undefined, flowerArea: undefined })) !== "carpet", "a garden lies on the floor; a bar stands");

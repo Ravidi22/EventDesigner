@@ -11,6 +11,7 @@ import { ownMeasureWords } from "./placed-size";
 import { switchesMix } from "@/lib/catalog/area-mix";
 import { canBeAislePiece } from "@/lib/catalog/aisle";
 import { AREA_MAX_MM, AREA_MAX_POINTS, areaCrosses, areaTooSmall, cleanFlowerArea, cleanFlowerAreas as cleanAreas, densityOf, DENSITY_FACTOR, FLOWER_AREAS_OPEN, isAreaMix, withAreaMix as asMix } from "./flower-area";
+import { apply, type Action } from "./actions";
 import { partsKey } from "./composites";
 import { measureTotals, stemAmounts } from "./measure";
 import type { DesignDocumentContent, Placement } from "./types";
@@ -274,9 +275,31 @@ assert(FLOWER_AREAS_OPEN === false, "no mix is offered before the studio can dra
     // What writes the mark on a row, or on a placement: the drawer's one switch, behind the constant.
     if (/\barea: true|flowerArea:/.test(text)) offers.push(f.replaceAll("\\", "/"));
   }
-  assert(same(offers, ["app/(app)/catalog/product-drawer.tsx"]), `the drawer alone makes a mix; no other screen and no AI tool does (${offers.join(", ")})`);
+  // The AI's three tools are behind it too (./tools.ts toolsFor, check:mcp-tools); event-view only reads.
+  assert(same(offers, ["app/(app)/catalog/product-drawer.tsx", "lib/mcp/event-view.ts", "lib/mcp/mix-input.ts", "lib/mcp/tools-areas.ts"]), `the drawer and the AI's own tools make a mix or an area; no other screen does (${offers.join(", ")})`);
   const drawer = readFileSync(offers[0], "utf8");
   assert((drawer.match(/setAreaMix\(/g) ?? []).length === 1 && /\{FLOWER_AREAS_OPEN && [^\n]*\n(?:[^\n]*\n){0,2}[^\n]*setAreaMix\(/.test(drawer), "…from one switch, shown only when the constant is on");
+}
+
+// ── what its panel and the AI's tools change (step 6) ──
+{
+  const at = docOf(area("a", { density: "dense" }, { heightMm: 600, hangHeightMm: 2500 }));
+  const act = (d: DesignDocumentContent, action: Action) => apply(d, action).placements[0];
+  const light = act(at, { type: "setPlacementDensity", id: "a", density: "light" });
+  assert(same(light.flowerArea, { density: "light" }) && same(act(at, { type: "setPlacementDensity", id: "a", density: "regular" }).flowerArea, {}), "a density is set, and רגיל is none");
+  assert(apply(at, { type: "setPlacementDensity", id: "a", density: "dense" }) === at && apply(old, { type: "setPlacementDensity", id: old.placements[0].id, density: "dense" }) === old, "…the same one again, or one on an ordinary item, changes nothing");
+  assert(apply(at, { type: "setPlacementDensity", id: "a", density: "huge" as never }).placements[0].flowerArea?.density !== ("huge" as never), "…and one that is none is never stored");
+  assert(apply(at, { type: "setPlacementScale", id: "a", scale: 2 }) === at, "an area takes no drawing scale: it would look bigger and be billed the same");
+  const swapped = act(at, { type: "setPlacementVariant", id: "a", variantId: "other" });
+  assert(swapped.variantId === "other" && same([swapped.outline, swapped.heightMm, swapped.hangHeightMm, swapped.flowerArea], [at.placements[0].outline, 600, 2500, { density: "dense" }]), "another mix keeps its shape, height, hang height and density");
+  const square = [[0, 0], [3000, 0], [3000, 3000], [0, 3000]].map(([x, y]) => ({ x, y }));
+  const redrawn = act(at, { type: "setPlacementOutline", id: "a", shape: { outline: square }, position: { x: 0, y: 0 }, rotation: 0 });
+  assert(redrawn.outline!.length === 4 && same([redrawn.heightMm, redrawn.hangHeightMm, redrawn.flowerArea], [600, 2500, { density: "dense" }]), "drawn again, it keeps them too");
+  const eight = [[0, 0], [3000, 3000], [3000, 0], [0, 3500]].map(([x, y]) => ({ x, y }));
+  const tiny = square.map((q) => ({ x: q.x / 20, y: q.y / 20 }));
+  for (const [what, shape] of [["none", null], ["one with a hole", { outline: square, holes: [tiny] }], ["one that crosses itself", { outline: eight }], ["one too small", { outline: tiny }]] as const)
+    assert(apply(at, { type: "setPlacementOutline", id: "a", shape: shape as never, position: { x: 0, y: 0 }, rotation: 0 }) === at, `an outline that would lose the mark, ${what}, leaves the area as it was`);
+  assert(apply(at, { type: "resizePlacement", id: "a", sizeMm: { widthMm: 100, depthMm: 100 } }).placements[0] === at.placements[0], "…and so does a stretch to nothing");
 }
 
 // ── the sealed, the archived, the deleted ──

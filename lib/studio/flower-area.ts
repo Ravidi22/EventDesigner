@@ -14,6 +14,8 @@ import { carpetAreaMm2, carpetFootprint, carpetPolygon, carpetShape } from "./co
 import type { Footprint } from "./footprint";
 import { hangHeightOf, HANG_OPEN_SKY_MM } from "./hang";
 import { labelAnchor } from "./label-anchor";
+import { stemsOf } from "@/lib/catalog/flowers";
+import { crossesWalls } from "./wall-clip";
 
 export const DENSITY_WORD: Record<FlowerDensity, string> = { light: "דליל", regular: "רגיל", dense: "צפוף" };
 
@@ -127,3 +129,38 @@ export function areaNameFit(p: Placement, chars: number, lines: number, least: n
   }
   return null;
 }
+
+/** Whether two areas on one surface lie over each other: both are drawn, and both are billed in full. */
+function areasOverlap(a: Placement, b: Placement): boolean {
+  if (a.layer !== b.layer) return false;
+  const [ra, rb] = [areaOutline(a), areaOutline(b)];
+  if (ra.length < 3 || rb.length < 3) return false;
+  const holds = (ring: Point[], q: Point) => insidePoly(ring, q.x, q.y);
+  return crossesWalls(ra, [[...rb, rb[0]]]) || crossesWalls(rb, [[...ra, ra[0]]]) || holds(ra, areaLabelPoint(b)) || holds(rb, areaLabelPoint(a));
+}
+
+const cmWords = (mm: number) => `${Math.round(mm / 10)} ס״מ`;
+
+/** What the designer should know about an area as it stands, in words: the panel says them and the AI's
+ *  tools answer with them. `others`: the drawing's other flower areas. */
+export function areaNotes(p: Placement, product: Product | undefined, roofAt: (q: Point) => number | null, others: readonly Placement[]): string[] {
+  const view = flowerAreaOf(p, product);
+  if (!view) return [];
+  const notes: string[] = [];
+  if (p.layer === "ceiling") {
+    const { zMm, roofMm } = areaHangOf(p, product, view.heightMm, roofAt);
+    const typed = hangHeightOf(p, product);
+    const roofs = new Set([...areaOutline(p), areaLabelPoint(p)].map(roofAt).filter((v): v is number => v !== null && v > 0));
+    if (roofMm === null && !typed) notes.push(`אין תקרה מעל האזור. עד שמקלידים גובה תלייה הוא תלוי בגובה ${cmWords(HANG_OPEN_SKY_MM)}.`);
+    if (roofMm !== null && typed && zMm < typed) notes.push(`בגובה שהוקלד הפרחים עוברים את התקרה, לכן הם תלויים צמוד אליה, בגובה ${cmWords(zMm)}.`);
+    if (roofs.size > 1) notes.push("מעל האזור יש תקרות בכמה גבהים. הוא תלוי לפי הנמוכה.");
+  }
+  if (others.some((q) => q.id !== p.id && areasOverlap(p, q))) notes.push("האזור חופף לאזור פרחים אחר באותו משטח. שניהם נספרים בהצעת המחיר במלואם.");
+  return notes;
+}
+
+/** An area's stems per m² at its density, as its panel and the AI's tools say them. */
+export const areaStemsPerM2 = (product: Product, density: FlowerDensity): number => Math.round(stemsOf(product) * DENSITY_FACTOR[density]);
+
+/** Greenery may trail this far below the height a ceiling area is hung at, cm: said beside the field. */
+export const TRAIL_CM = 15;
