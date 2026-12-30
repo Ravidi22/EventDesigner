@@ -3,7 +3,7 @@ import type { DesignDocumentContent, Placement } from "./types";
 import { type DeckLookup } from "./stage";
 import { type BenchLookup } from "./bench";
 import { type SofaLookup } from "@/lib/catalog/sofa";
-import { besideTablesWords, reserveLine, reservePlaces, seatCount, type SeatLookups } from "./seat-count";
+import { besideTablesWords, reserveLine, reserveSeatedWords, reservePlaces, seatCount, type SeatLookups } from "./seat-count";
 
 // ponytail: self-check. Run: npm run check:seat-count
 const assert = (c: boolean, m: string) => {
@@ -79,6 +79,18 @@ assert(besideTablesWords(all) === "על ספות ובנקטים" && besideTables
   assert(reserveLine(one) === "רזרבה: 10 מקומות בשולחן אחד", "the reserve line, one table");
   assert(reserveLine(block) === "רזרבה: 30 מקומות ב־2 שולחנות", "…and several");
   assert(reservePlaces({ reserve: 1, reserveTables: 1 }) === "מקום אחד בשולחן אחד" && reservePlaces({ reserve: 0, reserveTables: 2 }) === "2 שולחנות", "one place in words; a reserve with no chairs is its tables alone");
+}
+
+// ── with a guest list (EVE-213): the derived count, not the typed notes ──
+{
+  const plan = { tables: [table, { ...table, id: "r", number: 9, seats: 10, seated: 4, unnumbered: true, reserve: true }], placements: [item("f", "bench", { bench: { back: { kind: "chairs" }, seated: 3 } })] } as unknown as DesignDocumentContent;
+  const typed = seatCount(plan, lookups);
+  assert(typed.reserveSeated === 0 && seatCount(plan, lookups, null).seated === typed.seated, "no list: the typed notes, as ever");
+  const derived = seatCount(plan, lookups, new Map([[table.id, 5], ["r", 4], ["f", 2]]));
+  assert(derived.seated === 11 && derived.reserveSeated === 4, "a list: its people, the reserve's among them");
+  assert(derived.total === typed.total && derived.reserve === typed.reserve, "…and the places are the same places");
+  assert(seatCount(plan, lookups, new Map()).seated === 0, "a list that seats nobody seats nobody");
+  assert(reserveSeatedWords(derived) === "ברזרבה יושבים 4" && reserveSeatedWords(typed) === "", "the reserve's people, in words");
 }
 
 console.log("seat-count self-check passed");

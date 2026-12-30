@@ -27,6 +27,10 @@
 // (it bills chairs, not places), the place settings to pack (setting-count.ts — a reserve table's
 // included), or procurement. Those read their own facts.
 //
+// An event with a GUEST LIST (EVE-213) does not read the typed notes at all: `seatedByUnit`
+// (lib/seating/units.ts) is how many of its guests sit at each unit, and `seated` is their sum, the ones
+// at a reserve table among them (`reserveSeated` says how many those are).
+//
 // Pure, no DOM: the catalog comes in through the three lookups (lib/studio/catalog-resolver.ts
 // `seatLookups`). Self-checked: `npm run check:seat-count`.
 import type { DesignDocumentContent } from "./types";
@@ -53,26 +57,33 @@ export interface SeatCount {
   /** Everyone: tables + benches + sofas — the reserve's places not among them. */
   total: number;
   /** How many of the places are spoken for — the tables' typed occupancy (a reserve table's left
-   *  out, as its places are) and a standalone banquette's. */
+   *  out, as its places are) and a standalone banquette's. With a guest list: everyone it seats. */
   seated: number;
   /** At the reserve tables (DesignTable.reserve): counted apart, never in `total`. */
   reserve: number;
   /** How many reserve tables — a block of them counting once. */
   reserveTables: number;
+  /** Of `seated`, the ones a guest list sits at a reserve table. 0 with no list. */
+  reserveSeated: number;
 }
 
-export function seatCount(doc: Pick<DesignDocumentContent, "tables" | "placements">, lookups: SeatLookups): SeatCount {
+export function seatCount(doc: Pick<DesignDocumentContent, "tables" | "placements">, lookups: SeatLookups, seatedByUnit?: ReadonlyMap<string, number> | null): SeatCount {
   let tables = 0;
   let seated = 0;
   let reserve = 0;
+  let reserveSeated = 0;
   // A block is a reserve table when every one of its tables is (groups.ts isReserve).
   const blockReserve = new Map<string, boolean>();
   for (const t of doc.tables) if (t.groupId) blockReserve.set(t.groupId, (blockReserve.get(t.groupId) ?? true) && isReserveTable(t));
   let reserveTables = [...blockReserve.values()].filter(Boolean).length;
+  for (const [id, isReserve] of blockReserve) if (isReserve) reserveSeated += seatedByUnit?.get(id) ?? 0;
   for (const t of doc.tables) {
     if (t.groupId ? blockReserve.get(t.groupId) : isReserveTable(t)) {
       reserve += t.seats ?? 0;
-      if (!t.groupId) reserveTables += 1;
+      if (!t.groupId) {
+        reserveTables += 1;
+        reserveSeated += seatedByUnit?.get(t.id) ?? 0;
+      }
       continue;
     }
     tables += t.seats ?? 0;
@@ -81,9 +92,10 @@ export function seatCount(doc: Pick<DesignDocumentContent, "tables" | "placement
   // A standalone banquette's own typed note (BenchSpec.seated) — its places are counted below, so its
   // people are in `seated` too. (A stage's edge banquette carries no such note.)
   for (const p of doc.placements) if (p.bench?.seated && standaloneBench(p, lookups.benchOf)) seated += p.bench.seated;
+  if (seatedByUnit) seated = [...seatedByUnit.values()].reduce((n, k) => n + k, 0);
   const benches = benchSeats(doc.placements, lookups.deckOf) + standaloneBenchSeats(doc.placements, lookups.benchOf);
   const sofas = sofaSeats(doc.placements, lookups.sofaOf);
-  return { tables, benches, sofas, total: tables + benches + sofas, seated, reserve, reserveTables };
+  return { tables, benches, sofas, total: tables + benches + sofas, seated, reserve, reserveTables, reserveSeated };
 }
 
 /** "10 מקומות בשולחן אחד", "20 מקומות ב־2 שולחנות" — the reserve tables' places, for a row already
@@ -100,6 +112,13 @@ export function reservePlaces(c: Pick<SeatCount, "reserve" | "reserveTables">): 
 export function reserveLine(c: Pick<SeatCount, "reserve" | "reserveTables">): string {
   const words = reservePlaces(c);
   return words ? `רזרבה: ${words}` : "";
+}
+
+/** "ברזרבה יושבים 4" — said beside the seated count when a guest list sits people at a reserve table,
+ *  since their places are not in the total they are compared with; empty with none. */
+export function reserveSeatedWords(c: Pick<SeatCount, "reserveSeated">): string {
+  if (c.reserveSeated <= 0) return "";
+  return c.reserveSeated === 1 ? "ברזרבה יושב אורח אחד" : `ברזרבה יושבים ${c.reserveSeated}`;
 }
 
 /** "על ספות ובנקטים" — where the places that are not at a table are, for a printed line's "מהם …";

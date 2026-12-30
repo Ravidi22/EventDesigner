@@ -61,7 +61,8 @@ const uid = () => crypto.randomUUID();
 /** `trimmed`: the server took something out of the draft when it was sent, and it was not sent. */
 type SaveState = "saved" | "saving" | "error" | "stale" | "trimmed";
 
-export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
+/** `active`: this tab is the one on the screen. Off it, the sketch hears no keys. */
+export function ClientSketchView({ sketch, active = true }: { sketch: ClientSketch; active?: boolean }) {
   const eventId = sketch.event.id;
   const canEdit = sketch.event.role === "editor";
   // The rows the canvas resolves every placement against WHILE RENDERING (lib/catalog/storage.ts):
@@ -280,6 +281,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
 
   // Keys: the studio's, the few that apply here. Physical keys (isShortcut), so a Hebrew layout works.
   useEffect(() => {
+    if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       if (isTypingTarget()) return;
       if (e.key === "Escape") {
@@ -306,7 +308,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [armed, editing, duplicate, removeSelected, edits]);
+  }, [active, armed, editing, duplicate, removeSelected, edits]);
 
   // ── the proposal's life ─────────────────────────────────────────────────────────────────────
   const begin = async () => {

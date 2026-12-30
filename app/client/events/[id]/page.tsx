@@ -10,7 +10,8 @@ import { NotificationBell } from "@/components/notification-bell";
 import { ClientAccountMenu } from "@/components/client-account-menu";
 import { StudioClosed, closedStudioEvent } from "../../studio-closed";
 import { hasPasswordLogin } from "@/lib/auth/logins";
-import { BackToEvents, ClientSketchView } from "./client-sketch";
+import { BackToEvents } from "./client-sketch";
+import { ClientTabs } from "./client-tabs";
 import { NO_INDEX } from "@/lib/seo/site";
 
 // A token page: whoever holds the link reads it, and no search engine lists it (EVE-48).
@@ -21,9 +22,10 @@ export const metadata: Metadata = { title: "My Sketch", robots: NO_INDEX };
 // Read on the SERVER in one action (fetchClientSketch — the event_clients join is the permission
 // check; an event that is not shared with this person is a 404, not an error page that admits it
 // exists). The sketch itself is a client component: it is a canvas.
-export default async function ClientEventPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ClientEventPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string | string[] }> }) {
   const session = await requireClient();
   const { id } = await params;
+  const { tab } = await searchParams;
   const sketch = await fetchClientSketch(id).catch(() => null);
   const needsPassword = await hasPasswordLogin(session.userId);
   if (!sketch) {
@@ -85,7 +87,7 @@ export default async function ClientEventPage({ params }: { params: Promise<{ id
           </div>
         )}
 
-        <ClientSketchView sketch={sketch} />
+        <ClientTabs sketch={sketch} initialTab={tab === "seating" ? "seating" : "sketch"} />
       </main>
     </div>
   );

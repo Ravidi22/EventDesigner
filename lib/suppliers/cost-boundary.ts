@@ -75,6 +75,9 @@ export const CLIENT_FACING = [
   "app/(app)/studio/canvas-stage.tsx",
   "lib/design-document/actions.ts",
   "lib/studio/sketch-history.ts",
+  // The guest list and its seating (EVE-213): the client's own tab, and the linked hall's.
+  "lib/seating",
+  "components/seating",
 ];
 
 /** What none of them may reference. Import paths and identifiers, not loose words: matching the

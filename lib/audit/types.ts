@@ -16,6 +16,7 @@ export type AuditAction =
   | "billing.original_marked"
   | "billing.entity_changed"
   | "event.deleted"
+  | "seating.cleared"
   | "product.deleted"
   | "export.downloaded"
   | "business.closed"
@@ -54,6 +55,7 @@ export const AUDIT_ACTIONS: readonly AuditAction[] = [
   "billing.original_marked",
   "billing.entity_changed",
   "event.deleted",
+  "seating.cleared",
   "product.deleted",
   "export.downloaded",
   "business.closed",
@@ -98,6 +100,8 @@ export const AUDIT_GROUP: Record<AuditAction, AuditGroup> = {
   // entity's, and the business's own against the organisation (EVE-162).
   "billing.entity_changed": "documents",
   "event.deleted": "deletions",
+  // EVE-213: a whole guest list, by the studio or by the client. How many, never who.
+  "seating.cleared": "deletions",
   "product.deleted": "deletions",
   "export.downloaded": "account",
   "business.closed": "account",

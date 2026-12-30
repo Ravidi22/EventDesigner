@@ -35,19 +35,19 @@ export interface NotificationDraft {
  *
  *  `awaitMail`: a script (the late-payments sweep) has no response to send the mail after, and would
  *  exit before a detached send finished — it waits for the sends instead. */
-export async function notify(recipients: readonly string[], draft: NotificationDraft, opts: { awaitMail?: boolean } = {}): Promise<void> {
+export async function notify(recipients: readonly string[], draft: NotificationDraft, opts: { awaitMail?: boolean } = {}): Promise<boolean> {
   const ids = [...new Set(recipients)];
-  if (ids.length === 0) return;
+  if (ids.length === 0) return false;
   // An operator's read-only view (EVE-41, D5): nobody is told anything. The insert would be refused by
   // the database anyway; the mail after it would not.
-  if (inViewAs()) return;
+  if (inViewAs()) return false;
   try {
     await db()
       .insert(notifications)
       .values(ids.map((userId) => ({ ...draft, userId })));
   } catch (err) {
     console.error("notify failed", draft.kind, err);
-    return;
+    return false;
   }
   try {
     const sends = await mailsFor(ids, draft);
@@ -56,6 +56,7 @@ export async function notify(recipients: readonly string[], draft: NotificationD
   } catch (err) {
     console.error("notify mail failed", draft.kind, err);
   }
+  return true;
 }
 
 /** The sends this notification makes: one per mail target. None when the kind has no email, or mail
